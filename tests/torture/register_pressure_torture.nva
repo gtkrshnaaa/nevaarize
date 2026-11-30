@@ -64,3 +64,38 @@ nested = leaf(leaf(leaf(1, 2), leaf(3, 4)), arr[idxMap(leaf(2, 1))])
 // leaf(1,2)=5, leaf(3,4)=13 -> leaf(5,13)=28; leaf(2,1)=7 -> idxMap(7)=3 -> arr[3]=40 -> leaf(28,40)=124
 // Plus v20*8 + 6 = 124 + 160 + 6 = 290
 print(nested + v20 * 8 + 6)
+
+struct SpillNode {
+    v1
+    v2
+    v3
+    v4
+}
+
+func combineEight(a, b, c, d, e, f, g, h) {
+    return (a + b) * (c + d) - (e - f) + (g * h)
+}
+
+func makeNestedMap(k) {
+    return {"a": k + 1, "b": k * 2, "c": (k + 3) * (k + 4)}
+}
+
+accumNonBinary = 0
+for (loopIdx in Range(1, 5)) {
+    limitCount = loopIdx + 3
+    runningWeight = loopIdx * 10
+    iter = 0
+    while (iter < limitCount) {
+        holder = SpillNode(combineEight(loopIdx, iter, 1, 2, 3, 4, 5, 6), [loopIdx + iter, iter + 2, makeNestedMap(iter)["c"]][2], makeNestedMap(iter).has("b") + makeNestedMap(iter)["a"], runningWeight)
+        holder.v4 = combineEight(holder.v1, holder.v2, holder.v3, iter, loopIdx, 2, 3, 4) + combineEight(1, 2, 3, 4, iter, loopIdx, holder.v2, holder.v3)
+        bucket = [holder.v1]
+        bucket.push(holder.v2 + makeNestedMap(iter + 1)["b"])
+        accumNonBinary = accumNonBinary + holder.v4 + bucket[1]
+        runningWeight = runningWeight + 1
+        iter = iter + 1
+    }
+}
+
+if (accumNonBinary != 20554) {
+    throw "non-binary register spill accumulator mismatch"
+}

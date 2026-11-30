@@ -3937,12 +3937,8 @@ JIT::JIT()
     , currentAST(nullptr)
     , inFunctionCall(false) {
     execMem = std::make_unique<ExecutableMemory>(65536);
-    std::memset(regInUse, 0, sizeof(regInUse));
+    resetRegAllocator();
     std::memset(xmmInUse, 0, sizeof(xmmInUse));
-    
-    // Reserve some registers
-    regInUse[static_cast<int>(X64Reg::RSP)] = true;
-    regInUse[static_cast<int>(X64Reg::RBP)] = true;
 
     // Reserve XMM0/XMM1 as scratch registers for float arithmetic
     xmmInUse[0] = true;
@@ -4390,6 +4386,17 @@ void JIT::emitEpilogue() {
     buf.emit8(0xC3);
 }
 
+void JIT::resetRegAllocator() {
+    std::memset(regInUse, 0, sizeof(regInUse));
+    std::memset(regPinned, 0, sizeof(regPinned));
+    regInUse[static_cast<int>(X64Reg::RSP)] = true;
+    regInUse[static_cast<int>(X64Reg::RBP)] = true;
+    regPinned[static_cast<int>(X64Reg::RSP)] = true;
+    regPinned[static_cast<int>(X64Reg::RBP)] = true;
+    regAllocOrder.clear();
+    spilledRegStack.clear();
+}
+
 X64Reg JIT::allocateReg() {
     // Prefer caller-saved registers: RAX, RCX, RDX, R8-R11
     static const X64Reg preferred[] = {
@@ -4401,6 +4408,7 @@ X64Reg JIT::allocateReg() {
         int idx = static_cast<int>(reg);
         if (!regInUse[idx]) {
             regInUse[idx] = true;
+            regAllocOrder.push_back(reg);
             return reg;
         }
     }
@@ -4409,18 +4417,65 @@ X64Reg JIT::allocateReg() {
     for (int i = 0; i < 16; ++i) {
         if (!regInUse[i]) {
             regInUse[i] = true;
-            return static_cast<X64Reg>(i);
+            X64Reg reg = static_cast<X64Reg>(i);
+            regAllocOrder.push_back(reg);
+            return reg;
         }
     }
     
-    return X64Reg::RAX; // Out of registers
+    // Out of free registers: FIFO spill the oldest unpinned allocation to stack
+    for (size_t i = 0; i < regAllocOrder.size(); ++i) {
+        X64Reg candidate = regAllocOrder[i];
+        int idx = static_cast<int>(candidate);
+        if (!regPinned[idx]) {
+            int32_t slot = allocateStackSlot();
+            emitStoreDisp32(codegen.getCode(), X64Reg::RBP, slot, candidate);
+            spilledRegStack.push_back({candidate, slot});
+            regAllocOrder.erase(regAllocOrder.begin() + static_cast<ptrdiff_t>(i));
+            regAllocOrder.push_back(candidate);
+            regInUse[idx] = true;
+            return candidate;
+        }
+    }
+    
+    for (int i = 0; i < 16; ++i) {
+        if (!regPinned[i]) {
+            X64Reg candidate = static_cast<X64Reg>(i);
+            int32_t slot = allocateStackSlot();
+            emitStoreDisp32(codegen.getCode(), X64Reg::RBP, slot, candidate);
+            spilledRegStack.push_back({candidate, slot});
+            regAllocOrder.push_back(candidate);
+            regInUse[i] = true;
+            return candidate;
+        }
+    }
+    
+    throw std::runtime_error("Compiler Error: Exhausted all non-pinned general-purpose registers");
 }
 
 void JIT::freeReg(X64Reg reg) {
     int idx = static_cast<int>(reg);
-    if (idx != static_cast<int>(X64Reg::RSP) && 
-        idx != static_cast<int>(X64Reg::RBP)) {
-        regInUse[idx] = false;
+    if (idx == static_cast<int>(X64Reg::RSP) ||
+        idx == static_cast<int>(X64Reg::RBP) ||
+        regPinned[idx]) {
+        return;
+    }
+
+    for (auto it = spilledRegStack.rbegin(); it != spilledRegStack.rend(); ++it) {
+        if (it->reg == reg) {
+            emitLoadDisp32(codegen.getCode(), reg, X64Reg::RBP, it->stackSlot);
+            spilledRegStack.erase(std::next(it).base());
+            regInUse[idx] = true;
+            return;
+        }
+    }
+
+    regInUse[idx] = false;
+    for (auto it = regAllocOrder.rbegin(); it != regAllocOrder.rend(); ++it) {
+        if (*it == reg) {
+            regAllocOrder.erase(std::next(it).base());
+            break;
+        }
     }
 }
 
@@ -5031,9 +5086,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 for (int r = 0; r < 16; ++r) {
                     if (!regInUse[r]) freeRegs++;
                 }
-                bool rightIsComplex = (rNode.type == NodeType::BINARY_OP ||
-                                       rNode.type == NodeType::UNARY_OP ||
-                                       freeRegs <= 8);
+                bool rightIsTrivial = (rNode.type == NodeType::LITERAL_INT ||
+                                       rNode.type == NodeType::LITERAL_FLOAT ||
+                                       rNode.type == NodeType::LITERAL_BOOL ||
+                                       rNode.type == NodeType::LITERAL_NIL ||
+                                       rNode.type == NodeType::IDENTIFIER);
+                bool rightIsComplex = (!rightIsTrivial || freeRegs <= 8);
 
                 if (rightHasCalls || rightIsComplex) {
                     int32_t savedLeftValSlot = allocateStackSlot();
@@ -7202,6 +7260,37 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             slots.push_back(s);
                         };
 
+                        auto padSlotImm = [&](std::vector<int32_t>& slots, int32_t imm) {
+                            CodeBuffer& b = codegen.getCode();
+                            int32_t s = allocateStackSlot();
+                            b.emit8(0x48); b.emit8(0xC7); b.emit8(0x85);
+                            b.emit32(static_cast<uint32_t>(s));
+                            b.emit32(static_cast<uint32_t>(imm));
+                            slots.push_back(s);
+                        };
+
+                        auto evalTypedArgsToSlots = [&](const std::vector<NodeIndex>& children, size_t maxArgs) -> std::vector<int32_t> {
+                            CodeBuffer& b = codegen.getCode();
+                            std::vector<int32_t> slots;
+                            for (size_t i = 0; i < maxArgs; ++i) {
+                                if (i < children.size() && children[i] != INVALID_NODE) {
+                                    JITValue v = compileExpr(ast, children[i]);
+                                    int32_t vs = allocateStackSlot();
+                                    int32_t ts = allocateStackSlot();
+                                    emitStoreDisp32(b, X64Reg::RBP, vs, v.valueReg);
+                                    emitStoreDisp32(b, X64Reg::RBP, ts, v.typeReg);
+                                    freeReg(v.valueReg);
+                                    freeReg(v.typeReg);
+                                    slots.push_back(vs);
+                                    slots.push_back(ts);
+                                } else {
+                                    padSlotZero(slots);
+                                    padSlotZero(slots);
+                                }
+                            }
+                            return slots;
+                        };
+
                         if (moduleName == "csv" && (memberName == "WriteCSV" || memberName == "writeCSV" || 
                                                     memberName == "WriteFile" || memberName == "writeFile" || 
                                                     memberName == "SaveCSV" || memberName == "saveCSV")) {
@@ -7294,8 +7383,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         }
                         
                         if (moduleName == "string") {
-                            CodeBuffer& buf = codegen.getCode();
-                            
                             // Check method arity and prepare operands
                             int requiredArgs = 1;
                             if (memberName == "split" || memberName == "contains" || memberName == "indexOf" || 
@@ -7308,43 +7395,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 std::cerr << "Runtime Error: Invalid arguments for std.string." << memberName << std::endl;
                                 exit(1);
                             }
-                            
-                            // Compile arguments
-                            JITValue arg1 = compileExpr(ast, node.children[0]); // Target string
-                            JITValue arg2, arg3;
-                            if (requiredArgs >= 2) arg2 = compileExpr(ast, node.children[1]);
-                            if (requiredArgs == 3) arg3 = compileExpr(ast, node.children[2]);
-                            
-                            // Save Caller-Saved Registers to Stack
-                            buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                            buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                            buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-                            
-                            // Prepare Arg1 (RDI)
-                            bool arg1High = static_cast<uint8_t>(arg1.valueReg) >= 8;
-                            buf.emit8(0x48 | (arg1High ? 0x04 : 0));
-                            buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg1.valueReg) & 0x7) << 3) | 7);
-                            
-                            // Prepare Arg2 (RSI) if exists
-                            if (requiredArgs >= 2) {
-                                bool arg2High = static_cast<uint8_t>(arg2.valueReg) >= 8;
-                                buf.emit8(0x48 | (arg2High ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg2.valueReg) & 0x7) << 3) | 6);
-                            }
-                            
-                            // Prepare Arg3 (RDX) if exists
-                            if (requiredArgs == 3) {
-                                bool arg3High = static_cast<uint8_t>(arg3.valueReg) >= 8;
-                                buf.emit8(0x48 | (arg3High ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg3.valueReg) & 0x7) << 3) | 2);
-                            }
-                            
-                            // Stack Alignment (16-byte boundary)
-                            buf.emit8(0x53); // push rbx
-                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-                            
-                            // Setup Call Pointer
+
+                            auto slots = evalArgsToSlots(node.children);
+                            slots.resize(static_cast<size_t>(requiredArgs));
+
                             uint64_t fnPtr = 0;
                             int64_t retType = 4; // Default to String return (Type 4)
                             
@@ -7365,40 +7419,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 std::cerr << "Runtime Error: Unknown string method " << memberName << std::endl;
                                 exit(1);
                             }
-                            
-                            emitMovImm64(buf, X64Reg::RAX, fnPtr);
-                            buf.emit8(0xFF); buf.emit8(0xD0); // call rax
-                            
-                            // Restore Align
-                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                            buf.emit8(0x5B); // pop rbx
-                            
-                            // Save Return (RAX) avoiding scratch restoration corrupting it
-                            int32_t retSlot = allocateStackSlot();
-                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                            buf.emit32(static_cast<uint32_t>(retSlot));
-                            
-                            // Restore Scratch
-                            buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                            buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                            buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-                            
-                            // Free Argument Registers
-                            freeReg(arg1.valueReg); freeReg(arg1.typeReg);
-                            if (requiredArgs >= 2) { freeReg(arg2.valueReg); freeReg(arg2.typeReg); }
-                            if (requiredArgs == 3) { freeReg(arg3.valueReg); freeReg(arg3.typeReg); }
-                            
-                            // Construct Destination Variable
-                            X64Reg dst = allocateReg();
-                            bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                            buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                            buf.emit8(0x8B);
-                            buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                            buf.emit32(static_cast<uint32_t>(retSlot));
-                            
-                            JITValue result; result.valueReg = dst; result.typeReg = allocateReg();
-                            emitMovImm64(buf, result.typeReg, retType);
-                            return result;
+
+                            return emitNativeCall(fnPtr, slots, retType);
                         }
                         
                         if (moduleName == "json" && (memberName == "Stringify" || memberName == "stringify")) {
@@ -7621,69 +7643,17 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                     std::cerr << "Runtime Error: Invalid arguments for claw." << memberName << std::endl;
                                     exit(1);
                                 }
-                                JITValue arg1 = compileExpr(ast, node.children[0]);
-                                JITValue arg2 = compileExpr(ast, node.children[1]);
-
-                                buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                                buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                                buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-
-                                // Align Stack
-                                buf.emit8(0x53); // push rbx
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
-                                // RDI = arg1
-                                bool arg1High = static_cast<uint8_t>(arg1.valueReg) >= 8;
-                                buf.emit8(0x48 | (arg1High ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg1.valueReg) & 0x7) << 3) | 7);
-
-                                // RSI = arg2
-                                bool arg2High = static_cast<uint8_t>(arg2.valueReg) >= 8;
-                                buf.emit8(0x48 | (arg2High ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg2.valueReg) & 0x7) << 3) | 6);
-
+                                auto slots = evalArgsToSlots(node.children);
+                                slots.resize(2);
+                                uint64_t fnPtr = reinterpret_cast<uint64_t>(jit_claw_save_json);
+                                int64_t retType = 1;
                                 if (memberName == "Select") {
-                                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_claw_select));
+                                    fnPtr = reinterpret_cast<uint64_t>(jit_claw_select);
+                                    retType = 5;
                                 } else if (memberName == "SaveCSV") {
-                                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_claw_save_csv));
-                                } else {
-                                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_claw_save_json));
+                                    fnPtr = reinterpret_cast<uint64_t>(jit_claw_save_csv);
                                 }
-                                buf.emit8(0xFF); buf.emit8(0xD0);
-
-                                // Restore Stack
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                                buf.emit8(0x5B); // pop rbx
-
-                                int32_t retSlot = allocateStackSlot();
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                                buf.emit32(static_cast<uint32_t>(retSlot));
-
-                                buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                                buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                                buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-
-                                freeReg(arg1.valueReg); freeReg(arg1.typeReg);
-                                freeReg(arg2.valueReg); freeReg(arg2.typeReg);
-
-                                X64Reg dst = allocateReg();
-                                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                                buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                                buf.emit8(0x8B);
-                                buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                                buf.emit32(static_cast<uint32_t>(retSlot));
-
-                                JITValue result;
-                                result.valueReg = dst;
-                                result.typeReg = allocateReg();
-
-                                int64_t retType = 5; // Array for Select
-                                if (memberName == "SaveCSV" || memberName == "SaveJSON") {
-                                    retType = 1; // Bool for save status
-                                }
-                                emitMovImm64(buf, result.typeReg, retType);
-                                return result;
+                                return emitNativeCall(fnPtr, slots, retType);
                             }
                         }
 
@@ -7850,132 +7820,17 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 return result;
                             } else if (memberName == "RandomInt") {
                                 size_t nArgs = node.children.size();
-                                JITValue arg1 = compileExpr(ast, nArgs >= 1 ? node.children[0] : INVALID_NODE);
-                                JITValue arg2 = (nArgs >= 2) ? compileExpr(ast, node.children[1]) : JITValue{X64Reg::RAX, X64Reg::RAX};
-
-                                buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                                buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                                buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-
-                                bool a1vHigh = static_cast<uint8_t>(arg1.valueReg) >= 8;
-                                buf.emit8(0x48 | (a1vHigh ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg1.valueReg) & 0x7) << 3) | 7);
-
-                                bool a1tHigh = static_cast<uint8_t>(arg1.typeReg) >= 8;
-                                buf.emit8(0x48 | (a1tHigh ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg1.typeReg) & 0x7) << 3) | 6);
-
-                                if (nArgs >= 2) {
-                                    bool a2vHigh = static_cast<uint8_t>(arg2.valueReg) >= 8;
-                                    buf.emit8(0x48 | (a2vHigh ? 0x04 : 0));
-                                    buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg2.valueReg) & 0x7) << 3) | 2);
-
-                                    bool a2tHigh = static_cast<uint8_t>(arg2.typeReg) >= 8;
-                                    buf.emit8(0x48 | (a2tHigh ? 0x04 : 0));
-                                    buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg2.typeReg) & 0x7) << 3) | 1);
-                                } else {
-                                    emitMovImm64(buf, X64Reg::RDX, 0);
-                                    emitMovImm64(buf, X64Reg::RCX, 0);
-                                }
-
-                                emitMovImm64(buf, X64Reg::R8, nArgs);
-
-                                buf.emit8(0x53); // push rbx
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
-                                emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_math_random_int));
-                                buf.emit8(0xFF); buf.emit8(0xD0);
-
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                                buf.emit8(0x5B); // pop rbx
-
-                                int32_t retSlot = allocateStackSlot();
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                                buf.emit32(static_cast<uint32_t>(retSlot));
-
-                                buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                                buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                                buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-
-                                freeReg(arg1.valueReg); freeReg(arg1.typeReg);
-                                if (nArgs >= 2) { freeReg(arg2.valueReg); freeReg(arg2.typeReg); }
-
-                                X64Reg dst = allocateReg();
-                                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                                buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                                buf.emit8(0x8B);
-                                buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                                buf.emit32(static_cast<uint32_t>(retSlot));
-
-                                JITValue result;
-                                result.valueReg = dst;
-                                result.typeReg = allocateReg();
-                                emitMovImm64(buf, result.typeReg, 0); // Int
-                                return result;
+                                auto slots = evalTypedArgsToSlots(node.children, 2);
+                                padSlotImm(slots, static_cast<int32_t>(nArgs));
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_math_random_int), slots, 0); // Int
                             } else if (memberName == "Pow" || memberName == "Min" || memberName == "Max" || memberName == "Atan2") {
-                                JITValue arg1 = compileExpr(ast, node.children.size() >= 1 ? node.children[0] : INVALID_NODE);
-                                JITValue arg2 = compileExpr(ast, node.children.size() >= 2 ? node.children[1] : INVALID_NODE);
-
-                                buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                                buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                                buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-
-                                bool a1vHigh = static_cast<uint8_t>(arg1.valueReg) >= 8;
-                                buf.emit8(0x48 | (a1vHigh ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg1.valueReg) & 0x7) << 3) | 7);
-
-                                bool a1tHigh = static_cast<uint8_t>(arg1.typeReg) >= 8;
-                                buf.emit8(0x48 | (a1tHigh ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg1.typeReg) & 0x7) << 3) | 6);
-
-                                bool a2vHigh = static_cast<uint8_t>(arg2.valueReg) >= 8;
-                                buf.emit8(0x48 | (a2vHigh ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg2.valueReg) & 0x7) << 3) | 2);
-
-                                bool a2tHigh = static_cast<uint8_t>(arg2.typeReg) >= 8;
-                                buf.emit8(0x48 | (a2tHigh ? 0x04 : 0));
-                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg2.typeReg) & 0x7) << 3) | 1);
-
+                                auto slots = evalTypedArgsToSlots(node.children, 2);
                                 uint64_t fnPtr = 0;
                                 if (memberName == "Pow") fnPtr = reinterpret_cast<uint64_t>(jit_math_pow);
                                 else if (memberName == "Min") fnPtr = reinterpret_cast<uint64_t>(jit_math_min);
                                 else if (memberName == "Max") fnPtr = reinterpret_cast<uint64_t>(jit_math_max);
                                 else if (memberName == "Atan2") fnPtr = reinterpret_cast<uint64_t>(jit_math_atan2);
-
-                                buf.emit8(0x53); // push rbx
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
-                                emitMovImm64(buf, X64Reg::RAX, fnPtr);
-                                buf.emit8(0xFF); buf.emit8(0xD0);
-
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                                buf.emit8(0x5B); // pop rbx
-
-                                int32_t retSlot = allocateStackSlot();
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                                buf.emit32(static_cast<uint32_t>(retSlot));
-
-                                buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                                buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                                buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-
-                                freeReg(arg1.valueReg); freeReg(arg1.typeReg);
-                                freeReg(arg2.valueReg); freeReg(arg2.typeReg);
-
-                                X64Reg dst = allocateReg();
-                                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                                buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                                buf.emit8(0x8B);
-                                buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                                buf.emit32(static_cast<uint32_t>(retSlot));
-
-                                JITValue result;
-                                result.valueReg = dst;
-                                result.typeReg = allocateReg();
-                                emitMovImm64(buf, result.typeReg, 1); // Float
-                                return result;
+                                return emitNativeCall(fnPtr, slots, 1); // Float
                             } else {
                                 JITValue arg = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);
 
@@ -8610,34 +8465,24 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 // Model object method: model.train(xData, yData, config)
                 if (memberName == "train" || memberName == "Train") {
                     int32_t objSlot = allocateStackSlot();
-                    bool objSaveHigh = static_cast<uint8_t>(objVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (objSaveHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(objVal.valueReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(objSlot));
+                    emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                    freeReg(objVal.valueReg);
+                    freeReg(objVal.typeReg);
 
                     JITValue xVal = compileExpr(ast, node.children.size() >= 1 ? node.children[0] : INVALID_NODE);
                     int32_t xSlot = allocateStackSlot();
-                    bool xHigh = static_cast<uint8_t>(xVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (xHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(xVal.valueReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(xSlot));
+                    emitStoreDisp32(buf, X64Reg::RBP, xSlot, xVal.valueReg);
                     freeReg(xVal.valueReg); freeReg(xVal.typeReg);
 
                     JITValue yVal = compileExpr(ast, node.children.size() >= 2 ? node.children[1] : INVALID_NODE);
                     int32_t ySlot = allocateStackSlot();
-                    bool yHigh = static_cast<uint8_t>(yVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (yHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(yVal.valueReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(ySlot));
+                    emitStoreDisp32(buf, X64Reg::RBP, ySlot, yVal.valueReg);
                     freeReg(yVal.valueReg); freeReg(yVal.typeReg);
 
                     int32_t cfgSlot = allocateStackSlot();
                     if (node.children.size() >= 3) {
                         JITValue cVal = compileExpr(ast, node.children[2]);
-                        bool cHigh = static_cast<uint8_t>(cVal.valueReg) >= 8;
-                        buf.emit8(0x48 | (cHigh ? 0x04 : 0));
-                        buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(cVal.valueReg) & 0x7) << 3));
-                        buf.emit32(static_cast<uint32_t>(cfgSlot));
+                        emitStoreDisp32(buf, X64Reg::RBP, cfgSlot, cVal.valueReg);
                         freeReg(cVal.valueReg); freeReg(cVal.typeReg);
                     } else {
                         buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
@@ -8645,108 +8490,23 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         buf.emit32(0);
                     }
 
-                    int32_t retSlot = allocateStackSlot();
-
-                    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-
-                    buf.emit8(0x53); // push rbx
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
-                    // RDI = [rbp + objSlot]
-                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xBD); buf.emit32(static_cast<uint32_t>(objSlot));
-                    // RSI = [rbp + xSlot]
-                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5); buf.emit32(static_cast<uint32_t>(xSlot));
-                    // RDX = [rbp + ySlot]
-                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x95); buf.emit32(static_cast<uint32_t>(ySlot));
-                    // RCX = [rbp + cfgSlot]
-                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x8D); buf.emit32(static_cast<uint32_t>(cfgSlot));
-
-                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_ai_train));
-                    buf.emit8(0xFF); buf.emit8(0xD0);
-
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                    buf.emit8(0x5B); // pop rbx
-
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85); buf.emit32(static_cast<uint32_t>(retSlot));
-
-                    buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                    buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                    buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-
-                    freeReg(objVal.valueReg); freeReg(objVal.typeReg);
-
-                    X64Reg dst = allocateReg();
-                    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                    buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                    buf.emit8(0x8B); buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(retSlot));
-
-                    JITValue result;
-                    result.valueReg = dst;
-                    result.typeReg = allocateReg();
-                    emitMovImm64(buf, result.typeReg, 1); // Float
-                    return result;
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_ai_train), {objSlot, xSlot, ySlot, cfgSlot}, 1); // Float
                 }
 
                 // Model object method: model.save(path) / model.saveModel(path)
                 if (memberName == "save" || memberName == "Save" || memberName == "saveModel" || memberName == "SaveModel") {
                     int32_t objSlot = allocateStackSlot();
-                    bool objSaveHigh = static_cast<uint8_t>(objVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (objSaveHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(objVal.valueReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(objSlot));
+                    emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                    freeReg(objVal.valueReg);
+                    freeReg(objVal.typeReg);
 
                     JITValue argVal = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);
                     int32_t argSlot = allocateStackSlot();
-                    bool argHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (argHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(argSlot));
+                    emitStoreDisp32(buf, X64Reg::RBP, argSlot, argVal.valueReg);
+                    freeReg(argVal.valueReg);
+                    freeReg(argVal.typeReg);
 
-                    int32_t retSlot = allocateStackSlot();
-
-                    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-
-                    buf.emit8(0x53); // push rbx
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
-                    // RDI = [rbp + objSlot]
-                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xBD); buf.emit32(static_cast<uint32_t>(objSlot));
-                    // RSI = [rbp + argSlot]
-                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5); buf.emit32(static_cast<uint32_t>(argSlot));
-
-                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_ai_save_model));
-                    buf.emit8(0xFF); buf.emit8(0xD0);
-
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                    buf.emit8(0x5B); // pop rbx
-
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85); buf.emit32(static_cast<uint32_t>(retSlot));
-
-                    buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                    buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                    buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-
-                    freeReg(objVal.valueReg); freeReg(objVal.typeReg);
-                    freeReg(argVal.valueReg); freeReg(argVal.typeReg);
-
-                    X64Reg dst = allocateReg();
-                    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                    buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                    buf.emit8(0x8B); buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(retSlot));
-
-                    JITValue result;
-                    result.valueReg = dst;
-                    result.typeReg = allocateReg();
-                    emitMovImm64(buf, result.typeReg, 2); // Bool
-                    return result;
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_ai_save_model), {objSlot, argSlot}, 2); // Bool
                 }
 
                 // Model object method: model.info() / model.getModelInfo()
@@ -8932,10 +8692,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     
                     // Save objVal to stack slot to protect against clobber during compileExpr
                     int32_t objSlot = allocateStackSlot();
-                    bool objSaveHigh = static_cast<uint8_t>(objVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (objSaveHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(objVal.valueReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(objSlot));
+                    emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                    freeReg(objVal.valueReg);
+                    freeReg(objVal.typeReg);
 
                     // Compile argument (the value to push)
                     JITValue argVal = compileExpr(ast, node.children[0]);
@@ -8943,18 +8702,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     // Allocate dedicated stack slots for argument value and type to eliminate register clobbering
                     int32_t valSlot = allocateStackSlot();
                     int32_t typeSlot = allocateStackSlot();
-
-                    // Spill argVal.valueReg to [rbp + valSlot]
-                    bool argValHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (argValHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(valSlot));
-
-                    // Spill argVal.typeReg to [rbp + typeSlot]
-                    bool argTypeHigh = static_cast<uint8_t>(argVal.typeReg) >= 8;
-                    buf.emit8(0x48 | (argTypeHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(argVal.typeReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(typeSlot));
+                    emitStoreDisp32(buf, X64Reg::RBP, valSlot, argVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, typeSlot, argVal.typeReg);
+                    freeReg(argVal.valueReg);
+                    freeReg(argVal.typeReg);
                     
                     // Save caller-save scratch registers (rcx, rdx, rsi, rdi, r8-r11) - don't save rax
                     buf.emit8(0x51); buf.emit8(0x52); // push rcx, rdx
@@ -8998,11 +8749,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58); // pop r9, r8
                     buf.emit8(0x5F); buf.emit8(0x5E);                                   // pop rdi, rsi
                     buf.emit8(0x5A); buf.emit8(0x59);                                   // pop rdx, rcx
-                    
-                    freeReg(argVal.valueReg);
-                    freeReg(argVal.typeReg);
-                    freeReg(objVal.valueReg);
-                    freeReg(objVal.typeReg);
 
                     // Update target container if array was reallocated
                     if (ast.get(node.left).left != INVALID_NODE) {
@@ -9263,101 +9009,35 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 if (memberName == "has") {
                     // map.has(key)
                     if (node.children.empty()) return objVal;
-                    JITValue argVal = compileExpr(ast, node.children[0]);
-                    int32_t retSlot = allocateStackSlot();
-                    
-                    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-                    
-                    bool objHi = static_cast<uint8_t>(objReg) >= 8;
-                    buf.emit8(0x48 | (objHi ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0xC7 | ((static_cast<uint8_t>(objReg) & 0x7) << 3));
-                    
-                    bool argHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (argHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0xC6 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3));
-                    
-                    buf.emit8(0x48); buf.emit8(0xB8);
-                    buf.emit64(reinterpret_cast<uint64_t>(jit_map_has));
-                    buf.emit8(0xFF); buf.emit8(0xD0);
-                    
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                    buf.emit32(static_cast<uint32_t>(retSlot));
-                    
-                    buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                    buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                    buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-                    
-                    freeReg(argVal.valueReg);
-                    freeReg(argVal.typeReg);
+                    int32_t objSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
                     freeReg(objVal.valueReg);
                     freeReg(objVal.typeReg);
-                    
-                    X64Reg dst = allocateReg();
-                    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                    buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                    buf.emit8(0x8B); buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(retSlot));
-                    
-                    JITValue result;
-                    result.valueReg = dst;
-                    result.typeReg = allocateReg();
-                    bool tHigh = static_cast<uint8_t>(result.typeReg) >= 8;
-                    buf.emit8(0x48 | (tHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-                    buf.emit64(0); // Type tag 0 = INT (JIT convention)
-                    return result;
+
+                    JITValue argVal = compileExpr(ast, node.children[0]);
+                    int32_t argSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, argSlot, argVal.valueReg);
+                    freeReg(argVal.valueReg);
+                    freeReg(argVal.typeReg);
+
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_map_has), {objSlot, argSlot}, 0);
                 }
                 
                 if (memberName == "remove") {
                     // map.remove(key)
                     if (node.children.empty()) return objVal;
-                    JITValue argVal = compileExpr(ast, node.children[0]);
-                    int32_t retSlot = allocateStackSlot();
-                    
-                    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-                    
-                    bool objHi = static_cast<uint8_t>(objReg) >= 8;
-                    buf.emit8(0x48 | (objHi ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0xC7 | ((static_cast<uint8_t>(objReg) & 0x7) << 3));
-                    
-                    bool argHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
-                    buf.emit8(0x48 | (argHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0xC6 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3));
-                    
-                    buf.emit8(0x48); buf.emit8(0xB8);
-                    buf.emit64(reinterpret_cast<uint64_t>(jit_map_remove));
-                    buf.emit8(0xFF); buf.emit8(0xD0);
-                    
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                    buf.emit32(static_cast<uint32_t>(retSlot));
-                    
-                    buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                    buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                    buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-                    
-                    freeReg(argVal.valueReg);
-                    freeReg(argVal.typeReg);
+                    int32_t objSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
                     freeReg(objVal.valueReg);
                     freeReg(objVal.typeReg);
-                    
-                    X64Reg dst = allocateReg();
-                    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                    buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                    buf.emit8(0x8B); buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(retSlot));
-                    
-                    JITValue result;
-                    result.valueReg = dst;
-                    result.typeReg = allocateReg();
-                    bool tHigh = static_cast<uint8_t>(result.typeReg) >= 8;
-                    buf.emit8(0x48 | (tHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-                    buf.emit64(0); // Type tag 0 = INT (JIT convention)
-                    return result;
+
+                    JITValue argVal = compileExpr(ast, node.children[0]);
+                    int32_t argSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, argSlot, argVal.valueReg);
+                    freeReg(argVal.valueReg);
+                    freeReg(argVal.typeReg);
+
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_map_remove), {objSlot, argSlot}, 0);
                 }
                 
                 if (memberName == "keys") {
@@ -9495,43 +9175,17 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 if (memberName == "dot" || memberName == "add" || memberName == "sub" || memberName == "mul" || memberName == "scale") {
                     if (!node.children.empty()) {
                         int32_t objSlot = allocateStackSlot();
-                        bool objSaveHigh = static_cast<uint8_t>(objVal.valueReg) >= 8;
-                        buf.emit8(0x48 | (objSaveHigh ? 0x04 : 0));
-                        buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(objVal.valueReg) & 0x7) << 3));
-                        buf.emit32(static_cast<uint32_t>(objSlot));
+                        emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                        freeReg(objVal.valueReg);
+                        freeReg(objVal.typeReg);
 
                         JITValue argVal = compileExpr(ast, node.children[0]);
                         int32_t argValSlot = allocateStackSlot();
                         int32_t argTypeSlot = allocateStackSlot();
-                        
-                        bool argValHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
-                        buf.emit8(0x48 | (argValHigh ? 0x04 : 0));
-                        buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3));
-                        buf.emit32(static_cast<uint32_t>(argValSlot));
-
-                        bool argTypeHigh = static_cast<uint8_t>(argVal.typeReg) >= 8;
-                        buf.emit8(0x48 | (argTypeHigh ? 0x04 : 0));
-                        buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(argVal.typeReg) & 0x7) << 3));
-                        buf.emit32(static_cast<uint32_t>(argTypeSlot));
-
-                        int32_t retSlot = allocateStackSlot();
-                        buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                        buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                        buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-
-                        buf.emit8(0x53); // push rbx
-                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
-                        // RDI = [rbp + objSlot]
-                        buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xBD);
-                        buf.emit32(static_cast<uint32_t>(objSlot));
-                        // RSI = [rbp + argValSlot]
-                        buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5);
-                        buf.emit32(static_cast<uint32_t>(argValSlot));
-                        // RDX = [rbp + argTypeSlot]
-                        buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x95);
-                        buf.emit32(static_cast<uint32_t>(argTypeSlot));
+                        emitStoreDisp32(buf, X64Reg::RBP, argValSlot, argVal.valueReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, argTypeSlot, argVal.typeReg);
+                        freeReg(argVal.valueReg);
+                        freeReg(argVal.typeReg);
 
                         uint64_t targetFn = reinterpret_cast<uint64_t>(jit_simd_add);
                         int64_t resType = 5; // ARRAY
@@ -9540,39 +9194,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         else if (memberName == "dot") { targetFn = reinterpret_cast<uint64_t>(jit_simd_dot); resType = 1; }
                         else if (memberName == "scale") targetFn = reinterpret_cast<uint64_t>(jit_simd_scale);
 
-                        buf.emit8(0x48); buf.emit8(0xB8);
-                        buf.emit64(targetFn);
-                        buf.emit8(0xFF); buf.emit8(0xD0);
-
-                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                        buf.emit8(0x5B); // pop rbx
-
-                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                        buf.emit32(static_cast<uint32_t>(retSlot));
-
-                        buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                        buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                        buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-
-                        freeReg(argVal.valueReg);
-                        freeReg(argVal.typeReg);
-                        freeReg(objVal.valueReg);
-                        freeReg(objVal.typeReg);
-
-                        X64Reg dst = allocateReg();
-                        bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                        buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                        buf.emit8(0x8B); buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                        buf.emit32(static_cast<uint32_t>(retSlot));
-
-                        JITValue result;
-                        result.valueReg = dst;
-                        result.typeReg = allocateReg();
-                        bool tHigh = static_cast<uint8_t>(result.typeReg) >= 8;
-                        buf.emit8(0x48 | (tHigh ? 0x01 : 0));
-                        buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-                        buf.emit64(resType);
-                        return result;
+                        return emitNativeCall(targetFn, {objSlot, argValSlot, argTypeSlot}, resType);
                     }
                 }
                 
@@ -10683,9 +10305,7 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
     variables.clear();
     stackSize = 0;
     nextStackSlot = 0;
-    std::memset(regInUse, 0, sizeof(regInUse));
-    regInUse[static_cast<int>(X64Reg::RSP)] = true;
-    regInUse[static_cast<int>(X64Reg::RBP)] = true;
+    resetRegAllocator();
     
     CodeBuffer& buf = codegen.getCode();
     const ASTNode& forStmt = ast.get(forNode);
@@ -10807,9 +10427,7 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
 CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
     codegen = CodeGenerator();
     variables.clear();
-    std::memset(regInUse, 0, sizeof(regInUse));
-    regInUse[static_cast<int>(X64Reg::RSP)] = true;
-    regInUse[static_cast<int>(X64Reg::RBP)] = true;
+    resetRegAllocator();
     
     emitPrologue();
     
@@ -10898,9 +10516,7 @@ CompiledFunc JIT::compile(const AST& ast) {
     currentAST = &ast;
     stackSize = 0;
     nextStackSlot = 0;
-    std::memset(regInUse, 0, sizeof(regInUse));
-    regInUse[static_cast<int>(X64Reg::RSP)] = true;
-    regInUse[static_cast<int>(X64Reg::RBP)] = true;
+    resetRegAllocator();
     
     emitPrologue();
     CodeBuffer& buf = codegen.getCode();
@@ -11278,32 +10894,35 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             // obj.field = value
             CodeBuffer& buf = codegen.getCode();
             
-            // Fast-path Object Resolution (Avoid Double-Tax)
+            // Fast-path Object Resolution (Avoid Double-Tax and protect across RHS evaluation)
             X64Reg objReg = X64Reg::RAX;
-            bool freeObjVal = false, freeObjType = false;
-            JITValue targetVal;
+            bool freeObjVal = false;
+            int32_t spilledObjSlot = 0;
+            bool hasSpilledObjSlot = false;
             
             const ASTNode& leftNode = ast.get(node.left);
             auto objIt = (leftNode.type == NodeType::IDENTIFIER) ? variables.find(leftNode.name) : variables.end();
             if (objIt != variables.end() && objIt->second.isRegister && !objIt->second.isXMMRegister) {
                 objReg = objIt->second.reg;
             } else if (objIt != variables.end() && !objIt->second.isRegister) {
-                objReg = allocateReg();
+                spilledObjSlot = objIt->second.stackOffset;
+                hasSpilledObjSlot = true;
                 freeObjVal = true;
-                int32_t offset = objIt->second.stackOffset;
-                bool objHigh = static_cast<uint8_t>(objReg) >= 8;
-                buf.emit8(0x48 | (objHigh ? 0x04 : 0));
-                buf.emit8(0x8B);
-                buf.emit8(0x85 | ((static_cast<uint8_t>(objReg) & 0x7) << 3));
-                buf.emit32(static_cast<uint32_t>(offset));
             } else {
-                targetVal = compileExpr(ast, node.left);
-                objReg = targetVal.valueReg;
+                JITValue targetVal = compileExpr(ast, node.left);
+                spilledObjSlot = allocateStackSlot();
+                emitStoreDisp32(buf, X64Reg::RBP, spilledObjSlot, targetVal.valueReg);
+                freeReg(targetVal.valueReg);
+                freeReg(targetVal.typeReg);
+                hasSpilledObjSlot = true;
                 freeObjVal = true;
-                freeObjType = true;
             }
             
             JITValue value = compileExpr(ast, node.right);
+            if (hasSpilledObjSlot) {
+                objReg = allocateReg();
+                emitLoadDisp32(buf, objReg, X64Reg::RBP, spilledObjSlot);
+            }
             
             // Resolve field access (fast static offset if unique across structs, else dynamic structId lookup)
             std::unordered_set<int32_t> distinctIndices;
@@ -11422,12 +11041,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             freeReg(value.typeReg);
             
             if (freeObjVal) {
-                if (freeObjType) {
-                    freeReg(targetVal.valueReg);
-                    freeReg(targetVal.typeReg);
-                } else {
-                    freeReg(objReg);
-                }
+                freeReg(objReg);
             }
             break;
         }
@@ -11817,6 +11431,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     buf.emit32(static_cast<uint32_t>(oldCounterLoc.stackOffset));
                     
                     regInUse[static_cast<int>(X64Reg::R12)] = true;
+                    regPinned[static_cast<int>(X64Reg::R12)] = true;
                 }
             }
             
@@ -11837,6 +11452,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     buf.emit32(static_cast<uint32_t>(oldLimitLoc.stackOffset));
                     
                     regInUse[static_cast<int>(X64Reg::R13)] = true;
+                    regPinned[static_cast<int>(X64Reg::R13)] = true;
                 }
             }
         }
@@ -11870,6 +11486,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 newLoc.reg = targetReg;
                 variables[varName] = newLoc;
                 regInUse[static_cast<int>(targetReg)] = true;
+                regPinned[static_cast<int>(targetReg)] = true;
                 
                 // R14/R15/RBX preserved in emitPrologue
                 bool regHigh = static_cast<uint8_t>(targetReg) >= 8;
@@ -12192,6 +11809,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit32(static_cast<uint32_t>(oldCounterLoc.stackOffset));
         variables[pinnedCounter] = oldCounterLoc;
         regInUse[static_cast<int>(X64Reg::R12)] = false;
+        regPinned[static_cast<int>(X64Reg::R12)] = false;
     }
     if (limitPinned) {
         // mov [rbp + offset], r13
@@ -12199,6 +11817,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit32(static_cast<uint32_t>(oldLimitLoc.stackOffset));
         variables[pinnedLimit] = oldLimitLoc;
         regInUse[static_cast<int>(X64Reg::R13)] = false;
+        regPinned[static_cast<int>(X64Reg::R13)] = false;
     }
 
     // Restore dynamically pinned variables to stack context
@@ -12210,6 +11829,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit32(static_cast<uint32_t>(pv.oldLoc.stackOffset));
         variables[pv.name] = pv.oldLoc;
         regInUse[static_cast<int>(pv.reg)] = false;
+        regPinned[static_cast<int>(pv.reg)] = false;
     }
 
     // Callee-saved registers restored in emitEpilogue
@@ -12594,6 +12214,7 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         iterLoc.isRegister = true;
         iterLoc.reg = X64Reg::R12;
         regInUse[static_cast<int>(X64Reg::R12)] = true;
+        regPinned[static_cast<int>(X64Reg::R12)] = true;
         iterPinned = true;
     }
     variables[iterName] = iterLoc;
@@ -12609,6 +12230,7 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         buf.emit8(0xC5 | ((static_cast<uint8_t>(endVal.valueReg) & 0x7) << 3));
 
         regInUse[static_cast<int>(X64Reg::R13)] = true;
+        regPinned[static_cast<int>(X64Reg::R13)] = true;
         limitPinned = true;
     } else {
         limitSlot = allocateStackSlot();
@@ -12650,6 +12272,7 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
                 newLoc.reg = targetReg;
                 variables[varName] = newLoc;
                 regInUse[static_cast<int>(targetReg)] = true;
+                regPinned[static_cast<int>(targetReg)] = true;
 
                 bool regHigh = static_cast<uint8_t>(targetReg) >= 8;
                 buf.emit8(0x48 | (regHigh ? 0x04 : 0));
@@ -12904,11 +12527,13 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         buf.emit32(static_cast<uint32_t>(oldIterLoc.stackOffset));
         variables[iterName] = oldIterLoc;
         regInUse[static_cast<int>(X64Reg::R12)] = false;
+        regPinned[static_cast<int>(X64Reg::R12)] = false;
     }
 
     // Restore limit register
     if (limitPinned) {
         regInUse[static_cast<int>(X64Reg::R13)] = false;
+        regPinned[static_cast<int>(X64Reg::R13)] = false;
     }
 
     // Restore dynamically pinned variables to stack
@@ -12920,6 +12545,7 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         buf.emit32(static_cast<uint32_t>(pv.oldLoc.stackOffset));
         variables[pv.name] = pv.oldLoc;
         regInUse[static_cast<int>(pv.reg)] = false;
+        regPinned[static_cast<int>(pv.reg)] = false;
     }
 
     // Restore XMM-pinned float variables to stack
@@ -13732,9 +13358,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     stackSize = 0;
     nextStackSlot = 0;
     prologueStackSizePatch = 0;
-    std::memset(regInUse, 0, sizeof(regInUse));
-    regInUse[static_cast<int>(X64Reg::RSP)] = true;
-    regInUse[static_cast<int>(X64Reg::RBP)] = true;
+    resetRegAllocator();
     std::memset(xmmInUse, 0, sizeof(xmmInUse));
     inFunctionCall = false;
     compilingStandaloneFn = true;

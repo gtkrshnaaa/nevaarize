@@ -250,8 +250,17 @@ private:
     void emitPrintSpace();
     void emitPrintNewline();
 
+    struct SpilledRegEntry {
+        X64Reg reg;
+        int32_t stackSlot;
+    };
+
     // Register allocation state
     bool regInUse[16];
+    bool regPinned[16];
+    std::vector<X64Reg> regAllocOrder;
+    std::vector<SpilledRegEntry> spilledRegStack;
+    void resetRegAllocator();
 };
 
 } // namespace nevaarize
