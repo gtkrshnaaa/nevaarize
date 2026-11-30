@@ -140,10 +140,12 @@ private:
         std::vector<size_t> callPatches; // rel32 CALL offsets for standalone calls
         std::vector<size_t> addrPatches; // 64-bit address patches for async spawns
         std::vector<size_t> recursiveCallPatches;
+        std::unordered_set<std::string> visibleGlobals;
         int32_t startStackSlot = 0;
     };
     std::unordered_map<std::string, FuncInfo> userFunctions;
     std::unordered_map<std::string, VarLocation> topLevelVars;
+    std::unordered_set<std::string> activeVisibleGlobals;
     std::vector<std::string> pendingFunctionQueue;
     bool compilingStandaloneFn = false;
     bool disableOptimizations = false;
@@ -232,6 +234,9 @@ private:
     void compileStandaloneFunction(const std::string& funcName);
     void emitLoadGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg);
     void emitStoreGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg);
+    bool isVisibleGlobal(const std::string& name) const {
+        return compilingStandaloneFn && activeVisibleGlobals.count(name) > 0 && topLevelVars.count(name) > 0;
+    }
     std::string resolveUserFunctionName(const std::string& rawName) const;
     JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType);
     

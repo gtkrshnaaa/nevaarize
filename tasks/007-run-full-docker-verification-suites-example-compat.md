@@ -17,7 +17,7 @@ Run full Docker verification suites, example compatibility, and sync branches
 - [x] Support `time` stdlib `Nano`, `micros`, `format`, and fail-loud unknown stdlib method error
 - [x] Support scientific notation in lexer and `break`/`continue` in frontend and JIT
 - [x] Fix `JITArray` and `JITMap` forwarding on resize so aliased references stay valid
-- [ ] Scope standalone function `visibleGlobals` to prevent future top-level variables from shadowing locals
+- [x] Scope standalone function `visibleGlobals` to prevent future top-level variables from shadowing locals
 - [ ] Tests green in Docker (`scripts/test.sh verify` + 266/266 `examples/runExamples.sh`)
 - [ ] Documentation and verification report updated
 

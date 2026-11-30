@@ -4736,7 +4736,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         case NodeType::IDENTIFIER: {
             auto it = variables.find(node.name);
             if (it == variables.end()) {
-                if (compilingStandaloneFn && topLevelVars.count(node.name)) {
+                if (isVisibleGlobal(node.name)) {
                     JITValue result;
                     result.valueReg = allocateReg();
                     result.typeReg = allocateReg();
@@ -9022,7 +9022,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                      buf.emit8(0x89);
                                      buf.emit8(0xC0 | (static_cast<uint8_t>(targetReg) & 0x7)); // mov targetReg, rax
                                  }
-                             } else if (compilingStandaloneFn && topLevelVars.count(varName)) {
+                             } else if (isVisibleGlobal(varName)) {
                                  int32_t gOff = topLevelVars.at(varName).stackOffset;
                                  buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
                                  buf.emit32(static_cast<uint32_t>(retSlot));
@@ -10438,7 +10438,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     
     // Peephole Optimization: Direct Arithmetic for Accumulators (Registers & Stack)
     bool peepholeOptimized = false;
-    bool isGlobalAssign = compilingStandaloneFn && !variables.count(node.name) && topLevelVars.count(node.name);
+    bool isGlobalAssign = !variables.count(node.name) && isVisibleGlobal(node.name);
     if (!disableOptimizations && !isReplMode && !isGlobalAssign && node.left != INVALID_NODE) {
         const ASTNode& exprNode = ast.get(node.left);
         if (exprNode.type == NodeType::BINARY_OP && 
@@ -10865,6 +10865,7 @@ CompiledFunc JIT::compile(const AST& ast) {
     codegen = CodeGenerator();
     variables.clear();
     topLevelVars.clear();
+    activeVisibleGlobals.clear();
     pendingFunctionQueue.clear();
     compilingStandaloneFn = false;
     currentModulePrefix.clear();
@@ -11007,6 +11008,7 @@ CompiledFunc JIT::compile(const AST& ast) {
         compileStandaloneFunction(pendingFunctionQueue[qi]);
     }
     compilingStandaloneFn = false;
+    activeVisibleGlobals.clear();
     currentModulePrefix.clear();
 
     // Resolve all direct native CALL targets
@@ -11172,7 +11174,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                         buf.emit8(0x89);
                         buf.emit8(0xC0 | (static_cast<uint8_t>(targetReg) & 0x7));
                     }
-                } else if (srcNode.type == NodeType::IDENTIFIER && compilingStandaloneFn && topLevelVars.count(srcNode.name)) {
+                } else if (srcNode.type == NodeType::IDENTIFIER && isVisibleGlobal(srcNode.name)) {
                     int32_t gOff = topLevelVars.at(srcNode.name).stackOffset;
                     buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
                     buf.emit32(static_cast<uint32_t>(arrSlot));
@@ -11251,7 +11253,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                         buf.emit8(0x89);
                         buf.emit8(0xC0 | (static_cast<uint8_t>(targetReg) & 0x7));
                     }
-                } else if (srcNode.type == NodeType::IDENTIFIER && compilingStandaloneFn && topLevelVars.count(srcNode.name)) {
+                } else if (srcNode.type == NodeType::IDENTIFIER && isVisibleGlobal(srcNode.name)) {
                     int32_t gOff = topLevelVars.at(srcNode.name).stackOffset;
                     buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
                     buf.emit32(static_cast<uint32_t>(arrSlot));
@@ -13736,6 +13738,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     std::memset(xmmInUse, 0, sizeof(xmmInUse));
     inFunctionCall = false;
     compilingStandaloneFn = true;
+    activeVisibleGlobals = info.visibleGlobals;
     currentModulePrefix = info.modulePrefix;
 
     CodeBuffer& buf = codegen.getCode();
@@ -13847,6 +13850,14 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
     FuncInfo& funcInfo = it->second;
     if (!funcInfo.queued) {
         funcInfo.queued = true;
+        if (!compilingStandaloneFn) {
+            funcInfo.visibleGlobals.clear();
+            for (const auto& kv : variables) {
+                funcInfo.visibleGlobals.insert(kv.first);
+            }
+        } else {
+            funcInfo.visibleGlobals = activeVisibleGlobals;
+        }
         pendingFunctionQueue.push_back(targetName);
     }
 
