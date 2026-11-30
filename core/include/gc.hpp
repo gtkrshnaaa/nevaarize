@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <vector>
+#include <map>
 #include <memory>
 #include <cstring>
 #include <algorithm>
@@ -129,6 +130,10 @@ public:
             free(block.base);
         }
         overflow.clear();
+        for (const auto& kv : trackedBlocks) {
+            free(const_cast<uint8_t*>(kv.first));
+        }
+        trackedBlocks.clear();
     }
 
     void* allocate(size_t bytes, size_t alignment = 8) {
@@ -146,6 +151,39 @@ public:
         return ptr;
     }
 
+    void* allocateTracked(size_t bytes, std::vector<void*>& taskBlocks) {
+        size_t allocSize = bytes > 0 ? bytes : 1;
+        void* ptr = std::calloc(1, allocSize);
+        if (!ptr) return nullptr;
+        std::lock_guard<std::mutex> lock(mutex);
+        trackedBlocks.emplace(static_cast<const uint8_t*>(ptr), allocSize);
+        taskBlocks.push_back(ptr);
+        return ptr;
+    }
+
+    void freeTrackedBatch(std::vector<void*>& taskBlocks) {
+        if (taskBlocks.empty()) return;
+        std::lock_guard<std::mutex> lock(mutex);
+        for (void* ptr : taskBlocks) {
+            if (ptr) {
+                trackedBlocks.erase(static_cast<const uint8_t*>(ptr));
+                std::free(ptr);
+            }
+        }
+        taskBlocks.clear();
+    }
+
+    bool isPermanent(const void* ptr) const {
+        if (!ptr) return false;
+        std::lock_guard<std::mutex> lock(mutex);
+        const uint8_t* p = static_cast<const uint8_t*>(ptr);
+        if (data && p >= data && p < (data + used)) return true;
+        for (const auto& block : overflow) {
+            if (p >= block.base && p < (block.base + block.size)) return true;
+        }
+        return false;
+    }
+
     bool contains(const void* ptr) const {
         if (!ptr) return false;
         std::lock_guard<std::mutex> lock(mutex);
@@ -153,6 +191,11 @@ public:
         if (data && p >= data && p < (data + used)) return true;
         for (const auto& block : overflow) {
             if (p >= block.base && p < (block.base + block.size)) return true;
+        }
+        auto it = trackedBlocks.upper_bound(p);
+        if (it != trackedBlocks.begin()) {
+            --it;
+            if (p < it->first + it->second) return true;
         }
         return false;
     }
@@ -167,14 +210,10 @@ private:
     size_t used;
     mutable std::mutex mutex;
     std::vector<OverflowBlock> overflow;
+    std::map<const uint8_t*, size_t> trackedBlocks;
 };
 
-/**
- * Allocate shared memory for cross-thread objects with an immortal GCHeader.
- */
-inline void* allocateShared(size_t size) {
-    size_t total = sizeof(GCHeader) + size;
-    void* mem = SharedMemoryRegion::instance().allocate(total);
+inline void* initSharedHeader(void* mem, size_t size) {
     if (!mem) return nullptr;
     GCHeader* hdr = static_cast<GCHeader*>(mem);
     hdr->size = static_cast<uint32_t>(size);
@@ -184,6 +223,21 @@ inline void* allocateShared(size_t size) {
     hdr->reserved = 0;
     hdr->next = nullptr;
     return static_cast<uint8_t*>(mem) + sizeof(GCHeader);
+}
+
+/**
+ * Allocate shared memory for cross-thread objects with an immortal GCHeader.
+ */
+inline void* allocateShared(size_t size) {
+    return initSharedHeader(SharedMemoryRegion::instance().allocate(sizeof(GCHeader) + size), size);
+}
+
+/**
+ * Allocate reclaimable shared memory owned by an async task arena.
+ */
+inline void* allocateSharedTracked(size_t size, std::vector<void*>& taskBlocks) {
+    return initSharedHeader(
+        SharedMemoryRegion::instance().allocateTracked(sizeof(GCHeader) + size, taskBlocks), size);
 }
 
 /**

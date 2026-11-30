@@ -1396,48 +1396,63 @@ const uint32_t JIT_TASK_MAGIC = 0x5441534B; // "TASK"
 struct JITTask {
     uint32_t magic{JIT_TASK_MAGIC};
     std::shared_future<JITTaskResult> future;
+    std::mutex arenaMutex;
+    std::vector<void*> sharedBlocks;
+
+    ~JITTask() {
+        std::lock_guard<std::mutex> lock(arenaMutex);
+        nevaarize::SharedMemoryRegion::instance().freeTrackedBatch(sharedBlocks);
+    }
 };
 
 static std::mutex g_taskRegistryMutex;
-static std::unordered_map<JITTask*, std::unique_ptr<JITTask>> g_taskRegistry;
+static std::unordered_map<JITTask*, std::shared_ptr<JITTask>> g_taskRegistry;
+
+static std::shared_ptr<JITTask> lookup_task(void* ptr) {
+    if (!ptr) return nullptr;
+    uintptr_t uaddr = reinterpret_cast<uintptr_t>(ptr);
+    if (uaddr < 0x1000 || (uaddr & 0x7) != 0) return nullptr;
+    std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
+    auto it = g_taskRegistry.find(static_cast<JITTask*>(ptr));
+    if (it == g_taskRegistry.end()) return nullptr;
+    return it->second;
+}
 
 static bool is_valid_task(void* ptr) {
-    if (!ptr) return false;
-    uintptr_t uaddr = reinterpret_cast<uintptr_t>(ptr);
-    if (uaddr < 0x1000 || (uaddr & 0x7) != 0) return false;
-    std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-    return g_taskRegistry.count(static_cast<JITTask*>(ptr)) > 0;
+    return lookup_task(ptr) != nullptr;
 }
 
 using JITCompiledFunc = JITExceptionValue (*)(const int64_t*, int64_t);
 
-static void* cloneStringToShared(const char* str) {
+template <typename AllocFn>
+static void* cloneStringWithAllocator(const char* str, AllocFn&& allocFn) {
     if (!str) return nullptr;
     int64_t len = static_cast<int64_t>(strlen(str));
     size_t totalBytes = sizeof(JITString) + len + 1;
-    void* mem = nevaarize::allocateShared(totalBytes);
+    void* mem = allocFn(totalBytes);
     if (!mem) return nullptr;
     JITString* s = reinterpret_cast<JITString*>(mem);
     s->magic = JIT_STRING_MAGIC;
     s->padding = 0;
     s->capacity = len + 1;
-    s->length = len;
+    s->length = static_cast<int32_t>(len);
     memcpy(s->data, str, len);
     s->data[len] = '\0';
     return s->data;
 }
 
-static void* cloneForCrossThread(void* ptr, int64_t type) {
+template <typename AllocFn>
+static void* cloneValueWithAllocator(void* ptr, int64_t type, AllocFn&& allocFn) {
     if (!ptr) return nullptr;
-    if (nevaarize::SharedMemoryRegion::instance().contains(ptr)) {
+    if (nevaarize::SharedMemoryRegion::instance().isPermanent(ptr)) {
         return ptr;
     }
-    
+
     if (type == 4) { // STRING
         JITString* s = reinterpret_cast<JITString*>(static_cast<char*>(ptr) - offsetof(JITString, data));
         if (s->magic == JIT_STRING_MAGIC) {
             size_t totalBytes = sizeof(JITString) + s->length + 1;
-            void* mem = nevaarize::allocateShared(totalBytes);
+            void* mem = allocFn(totalBytes);
             if (!mem) return ptr;
             JITString* cloned = reinterpret_cast<JITString*>(mem);
             cloned->magic = JIT_STRING_MAGIC;
@@ -1455,14 +1470,14 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
             int64_t cap = arr->capacity > arr->size ? arr->capacity : arr->size;
             if (cap < 8) cap = 8;
             size_t totalBytes = jit_array_alloc_bytes(cap);
-            void* mem = nevaarize::allocateShared(totalBytes);
+            void* mem = allocFn(totalBytes);
             if (!mem) return ptr;
             std::memset(mem, 0, totalBytes);
             JITArray* cloned = reinterpret_cast<JITArray*>(mem);
             cloned->magic = JIT_ARRAY_MAGIC;
             cloned->elemType = arr->elemType;
             cloned->capacity = cap;
-            cloned->size = arr->size;
+            cloned->size = 0;
             uint8_t* srcTags = jit_array_type_tags(arr);
             uint8_t* dstTags = jit_array_type_tags(cloned);
             for (int64_t i = 0; i < arr->size; ++i) {
@@ -1470,11 +1485,12 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
                 dstTags[i] = et;
                 if (et == 4 || et == 5 || et == 6 || et == 7) {
                     cloned->data[i] = reinterpret_cast<int64_t>(
-                        cloneForCrossThread(reinterpret_cast<void*>(arr->data[i]), static_cast<int64_t>(et))
+                        cloneValueWithAllocator(reinterpret_cast<void*>(arr->data[i]), static_cast<int64_t>(et), allocFn)
                     );
                 } else {
                     cloned->data[i] = arr->data[i];
                 }
+                cloned->size = i + 1;
             }
             return cloned->data;
         }
@@ -1483,7 +1499,7 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
         if (rawMap->magic == JIT_MAP_MAGIC) {
             JITMap* map = jit_map_from_entries(ptr);
             size_t totalBytes = sizeof(JITMap) + (map->capacity > 0 ? map->capacity - 1 : 0) * sizeof(JITMapEntry);
-            void* mem = nevaarize::allocateShared(totalBytes);
+            void* mem = allocFn(totalBytes);
             if (!mem) return ptr;
             std::memset(mem, 0, totalBytes);
             JITMap* cloned = reinterpret_cast<JITMap*>(mem);
@@ -1492,21 +1508,22 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
             cloned->capacity = map->capacity;
             cloned->size = map->size;
             for (int64_t i = 0; i < map->capacity; ++i) {
-                cloned->entries[i] = map->entries[i];
-                if (cloned->entries[i].state == 1) {
-                    int8_t kt = cloned->entries[i].keyType;
+                JITMapEntry entry = map->entries[i];
+                if (entry.state == 1) {
+                    int8_t kt = entry.keyType;
                     if (kt == 4 || kt == 5 || kt == 6 || kt == 7) {
-                        cloned->entries[i].key = reinterpret_cast<int64_t>(
-                            cloneForCrossThread(reinterpret_cast<void*>(cloned->entries[i].key), static_cast<int64_t>(kt))
+                        entry.key = reinterpret_cast<int64_t>(
+                            cloneValueWithAllocator(reinterpret_cast<void*>(entry.key), static_cast<int64_t>(kt), allocFn)
                         );
                     }
-                    int8_t vt = cloned->entries[i].valType;
+                    int8_t vt = entry.valType;
                     if (vt == 4 || vt == 5 || vt == 6 || vt == 7) {
-                        cloned->entries[i].value = reinterpret_cast<int64_t>(
-                            cloneForCrossThread(reinterpret_cast<void*>(cloned->entries[i].value), static_cast<int64_t>(vt))
+                        entry.value = reinterpret_cast<int64_t>(
+                            cloneValueWithAllocator(reinterpret_cast<void*>(entry.value), static_cast<int64_t>(vt), allocFn)
                         );
                     }
                 }
+                cloned->entries[i] = entry;
             }
             return cloned->entries;
         }
@@ -1515,18 +1532,19 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
         if (st->magic == JIT_STRUCT_MAGIC) {
             size_t count = st->numFields > 0 ? static_cast<size_t>(st->numFields) : 1;
             size_t totalBytes = sizeof(JITStruct) + (count - 1) * sizeof(JITStructField);
-            void* mem = nevaarize::allocateShared(totalBytes);
+            void* mem = allocFn(totalBytes);
             if (!mem) return ptr;
+            std::memset(mem, 0, totalBytes);
             JITStruct* cloned = reinterpret_cast<JITStruct*>(mem);
             cloned->magic = JIT_STRUCT_MAGIC;
             cloned->numFields = st->numFields;
             cloned->reserved = st->reserved;
             for (size_t i = 0; i < count; ++i) {
-                cloned->fields[i].type = st->fields[i].type;
                 int64_t ft = st->fields[i].type;
+                cloned->fields[i].type = ft;
                 if (ft == 4 || ft == 5 || ft == 6 || ft == 7) {
                     cloned->fields[i].value = reinterpret_cast<int64_t>(
-                        cloneForCrossThread(reinterpret_cast<void*>(st->fields[i].value), ft)
+                        cloneValueWithAllocator(reinterpret_cast<void*>(st->fields[i].value), ft, allocFn)
                     );
                 } else {
                     cloned->fields[i].value = st->fields[i].value;
@@ -1536,6 +1554,26 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
         }
     }
     return ptr;
+}
+
+static void* cloneForTaskArena(JITTask& task, void* ptr, int64_t type) {
+    std::lock_guard<std::mutex> lock(task.arenaMutex);
+    return cloneValueWithAllocator(ptr, type, [&task](size_t bytes) {
+        return nevaarize::allocateSharedTracked(bytes, task.sharedBlocks);
+    });
+}
+
+static void* cloneStringForTaskArena(JITTask& task, const char* str) {
+    std::lock_guard<std::mutex> lock(task.arenaMutex);
+    return cloneStringWithAllocator(str, [&task](size_t bytes) {
+        return nevaarize::allocateSharedTracked(bytes, task.sharedBlocks);
+    });
+}
+
+static void* cloneToLocalGC(void* ptr, int64_t type) {
+    return cloneValueWithAllocator(ptr, type, [](size_t bytes) {
+        return jitGC.allocate(bytes);
+    });
 }
 
 struct AsyncWorkerGCScope {
@@ -1548,71 +1586,78 @@ struct AsyncWorkerGCScope {
     }
 };
 
+static JITTaskResult executeAsyncWorker(const std::shared_ptr<JITTask>& task,
+                                          JITCompiledFunc fn,
+                                          const int64_t* rawArgs,
+                                          int64_t argCount) {
+    AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
+    int64_t prevCallDepth = jit_call_depth;
+    jit_call_depth = 0;
+    void* prevExFrame = current_exception_frame;
+    current_exception_frame = nullptr;
+    JITTaskResult result;
+    jmp_buf env;
+    current_async_task_env = &env;
+    if (setjmp(env) == 0) {
+        try {
+            JITExceptionValue ret = fn(rawArgs, argCount);
+            int64_t safeVal = ret.val;
+            if (ret.type == 4 || ret.type == 5 || ret.type == 6 || ret.type == 7) {
+                safeVal = reinterpret_cast<int64_t>(
+                    cloneForTaskArena(*task, reinterpret_cast<void*>(ret.val), ret.type)
+                );
+            }
+            result.val = safeVal;
+            result.type = ret.type;
+            result.hasError = false;
+        } catch (const std::exception& e) {
+            result.hasError = true;
+            result.errorType = 4;
+            result.errorVal = reinterpret_cast<int64_t>(cloneStringForTaskArena(*task, e.what()));
+            result.errorMsg = e.what();
+        } catch (...) {
+            result.hasError = true;
+            result.errorType = 4;
+            result.errorVal = reinterpret_cast<int64_t>(cloneStringForTaskArena(*task, "Unknown runtime exception in async task"));
+            result.errorMsg = "Unknown runtime exception in async task";
+        }
+    } else {
+        result.hasError = true;
+        result.errorType = current_exception_type;
+        result.errorVal = reinterpret_cast<int64_t>(
+            cloneForTaskArena(*task, reinterpret_cast<void*>(current_exception_val), current_exception_type)
+        );
+        if (current_exception_type == 4 && current_exception_val != 0) {
+            JITString* s = reinterpret_cast<JITString*>(
+                reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
+            result.errorMsg = std::string(s->data, s->length);
+        } else {
+            result.errorMsg = "Task threw exception: " + std::to_string(current_exception_val);
+        }
+    }
+    current_async_task_env = nullptr;
+    current_exception_frame = prevExFrame;
+    jit_call_depth = prevCallDepth;
+    return result;
+}
+
 extern "C" void* jit_async_spawn(void* funcPtr) {
     JITExecutionGuard guard;
     auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
-    auto ownedTask = std::make_unique<JITTask>();
-    JITTask* task = ownedTask.get();
+    auto task = std::make_shared<JITTask>();
     {
         std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-        g_taskRegistry.emplace(task, std::move(ownedTask));
+        g_taskRegistry.emplace(task.get(), task);
     }
-    task->future = nevaarize::ThreadPool::instance().submit([fn]() -> JITTaskResult {
-        AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
-        int64_t prevCallDepth = jit_call_depth;
-        jit_call_depth = 0;
-        void* prevExFrame = current_exception_frame;
-        current_exception_frame = nullptr;
-        JITTaskResult result;
-        jmp_buf env;
-        current_async_task_env = &env;
-        if (setjmp(env) == 0) {
-            try {
-                JITExceptionValue ret = fn(nullptr, 0);
-                int64_t safeVal = ret.val;
-                if (ret.type == 4 || ret.type == 5 || ret.type == 6 || ret.type == 7) {
-                    safeVal = reinterpret_cast<int64_t>(
-                        cloneForCrossThread(reinterpret_cast<void*>(ret.val), ret.type)
-                    );
-                }
-                result.val = safeVal;
-                result.type = ret.type;
-                result.hasError = false;
-            } catch (const std::exception& e) {
-                result.hasError = true;
-                result.errorType = 4;
-                result.errorVal = reinterpret_cast<int64_t>(cloneStringToShared(e.what()));
-                result.errorMsg = e.what();
-            } catch (...) {
-                result.hasError = true;
-                result.errorType = 4;
-                result.errorVal = reinterpret_cast<int64_t>(cloneStringToShared("Unknown runtime exception in async task"));
-                result.errorMsg = "Unknown runtime exception in async task";
-            }
-        } else {
-            result.hasError = true;
-            result.errorType = current_exception_type;
-            result.errorVal = reinterpret_cast<int64_t>(
-                cloneForCrossThread(reinterpret_cast<void*>(current_exception_val), current_exception_type)
-            );
-            if (current_exception_type == 4 && current_exception_val != 0) {
-                JITString* s = reinterpret_cast<JITString*>(
-                    reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
-                result.errorMsg = std::string(s->data, s->length);
-            } else {
-                result.errorMsg = "Task threw exception: " + std::to_string(current_exception_val);
-            }
-        }
-        current_async_task_env = nullptr;
-        current_exception_frame = prevExFrame;
-        jit_call_depth = prevCallDepth;
-        return result;
+    task->future = nevaarize::ThreadPool::instance().submit([task, fn]() -> JITTaskResult {
+        return executeAsyncWorker(task, fn, nullptr, 0);
     });
-    return static_cast<void*>(task);
+    return static_cast<void*>(task.get());
 }
 
 extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, int64_t argCount) {
     JITExecutionGuard guard;
+    auto task = std::make_shared<JITTask>();
     std::vector<int64_t> clonedArgs;
     if (argCount > 0 && argsBuf) {
         clonedArgs.resize(static_cast<size_t>(argCount) * 2);
@@ -1621,7 +1666,7 @@ extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, in
             int64_t t = argsBuf[2 * i + 1];
             if (t == 4 || t == 5 || t == 6 || t == 7) {
                 v = reinterpret_cast<int64_t>(
-                    cloneForCrossThread(reinterpret_cast<void*>(v), t)
+                    cloneForTaskArena(*task, reinterpret_cast<void*>(v), t)
                 );
             }
             clonedArgs[2 * static_cast<size_t>(i)] = v;
@@ -1630,66 +1675,16 @@ extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, in
     }
 
     auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
-    auto ownedTask = std::make_unique<JITTask>();
-    JITTask* task = ownedTask.get();
     {
         std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-        g_taskRegistry.emplace(task, std::move(ownedTask));
+        g_taskRegistry.emplace(task.get(), task);
     }
     task->future = nevaarize::ThreadPool::instance().submit(
-        [fn, args = std::move(clonedArgs), argCount]() -> JITTaskResult {
-        AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
-        int64_t prevCallDepth = jit_call_depth;
-        jit_call_depth = 0;
-        void* prevExFrame = current_exception_frame;
-        current_exception_frame = nullptr;
-        JITTaskResult result;
-        jmp_buf env;
-        current_async_task_env = &env;
-        if (setjmp(env) == 0) {
-            try {
-                const int64_t* rawPtr = args.empty() ? nullptr : args.data();
-                JITExceptionValue ret = fn(rawPtr, argCount);
-                int64_t safeVal = ret.val;
-                if (ret.type == 4 || ret.type == 5 || ret.type == 6 || ret.type == 7) {
-                    safeVal = reinterpret_cast<int64_t>(
-                        cloneForCrossThread(reinterpret_cast<void*>(ret.val), ret.type)
-                    );
-                }
-                result.val = safeVal;
-                result.type = ret.type;
-                result.hasError = false;
-            } catch (const std::exception& e) {
-                result.hasError = true;
-                result.errorType = 4;
-                result.errorVal = reinterpret_cast<int64_t>(cloneStringToShared(e.what()));
-                result.errorMsg = e.what();
-            } catch (...) {
-                result.hasError = true;
-                result.errorType = 4;
-                result.errorVal = reinterpret_cast<int64_t>(cloneStringToShared("Unknown runtime exception in async task"));
-                result.errorMsg = "Unknown runtime exception in async task";
-            }
-        } else {
-            result.hasError = true;
-            result.errorType = current_exception_type;
-            result.errorVal = reinterpret_cast<int64_t>(
-                cloneForCrossThread(reinterpret_cast<void*>(current_exception_val), current_exception_type)
-            );
-            if (current_exception_type == 4 && current_exception_val != 0) {
-                JITString* s = reinterpret_cast<JITString*>(
-                    reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
-                result.errorMsg = std::string(s->data, s->length);
-            } else {
-                result.errorMsg = "Task threw exception: " + std::to_string(current_exception_val);
-            }
-        }
-        current_async_task_env = nullptr;
-        current_exception_frame = prevExFrame;
-        jit_call_depth = prevCallDepth;
-        return result;
+        [task, fn, args = std::move(clonedArgs), argCount]() -> JITTaskResult {
+        const int64_t* rawPtr = args.empty() ? nullptr : args.data();
+        return executeAsyncWorker(task, fn, rawPtr, argCount);
     });
-    return static_cast<void*>(task);
+    return static_cast<void*>(task.get());
 }
 
 extern "C" void* jit_async_spawn_with_arg(void* funcPtr, int64_t argVal, int64_t argType) {
@@ -1699,26 +1694,70 @@ extern "C" void* jit_async_spawn_with_arg(void* funcPtr, int64_t argVal, int64_t
 
 extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
     JITExecutionGuard guard;
-    if (!taskPtr || !is_valid_task(taskPtr)) {
+    bool hasDirectFallback = false;
+    bool shouldThrow = false;
+    int64_t throwVal = 0;
+    int64_t throwType = 0;
+    int64_t localVal = 0;
+    int64_t localType = 0;
+
+    {
+        std::shared_ptr<JITTask> task = lookup_task(taskPtr);
+        if (!task) {
+            hasDirectFallback = true;
+        } else {
+            JITTaskResult res;
+            try {
+                res = task->future.get();
+            } catch (const std::exception& e) {
+                res.hasError = true;
+                res.errorType = 4;
+                res.errorVal = reinterpret_cast<int64_t>(jit_alloc_string(e.what()));
+            } catch (...) {
+                res.hasError = true;
+                res.errorType = 4;
+                res.errorVal = reinterpret_cast<int64_t>(jit_alloc_string("Async task error"));
+            }
+
+            if (!res.hasError) {
+                localVal = res.val;
+                if (res.type == 4 || res.type == 5 || res.type == 6 || res.type == 7) {
+                    localVal = reinterpret_cast<int64_t>(
+                        cloneToLocalGC(reinterpret_cast<void*>(res.val), res.type)
+                    );
+                }
+                localType = res.type;
+            } else {
+                shouldThrow = true;
+                throwVal = res.errorVal;
+                throwType = res.errorType;
+                if (res.errorType == 4 || res.errorType == 5 || res.errorType == 6 || res.errorType == 7) {
+                    if (nevaarize::SharedMemoryRegion::instance().contains(reinterpret_cast<const void*>(res.errorVal))) {
+                        throwVal = reinterpret_cast<int64_t>(
+                            cloneToLocalGC(reinterpret_cast<void*>(res.errorVal), res.errorType)
+                        );
+                    }
+                }
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(task->arenaMutex);
+                nevaarize::SharedMemoryRegion::instance().freeTrackedBatch(task->sharedBlocks);
+            }
+            {
+                std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
+                g_taskRegistry.erase(task.get());
+            }
+        }
+    } // Ensure task and res destructors run before any longjmp-based throw
+
+    if (hasDirectFallback) {
         return {reinterpret_cast<int64_t>(taskPtr), 0};
     }
-    JITTask* task = static_cast<JITTask*>(taskPtr);
-    JITTaskResult res;
-    try {
-        res = task->future.get();
-    } catch (const std::exception& e) {
-        res.hasError = true;
-        res.errorType = 4;
-        res.errorVal = reinterpret_cast<int64_t>(cloneStringToShared(e.what()));
-    } catch (...) {
-        res.hasError = true;
-        res.errorType = 4;
-        res.errorVal = reinterpret_cast<int64_t>(cloneStringToShared("Async task error"));
+    if (shouldThrow) {
+        jit_throw_from_runtime(throwVal, throwType);
     }
-    if (res.hasError) {
-        jit_throw_from_runtime(res.errorVal, res.errorType);
-    }
-    return {res.val, res.type};
+    return {localVal, localType};
 }
 
 extern "C" int64_t jit_is_task(void* taskPtr) {
@@ -1727,8 +1766,8 @@ extern "C" int64_t jit_is_task(void* taskPtr) {
 
 extern "C" void* jit_task_status(void* taskPtr) {
     JITExecutionGuard guard;
-    if (!is_valid_task(taskPtr)) return jit_alloc_string("invalid");
-    JITTask* task = static_cast<JITTask*>(taskPtr);
+    std::shared_ptr<JITTask> task = lookup_task(taskPtr);
+    if (!task) return jit_alloc_string("invalid");
     
     auto status = task->future.wait_for(std::chrono::seconds(0));
     if (status == std::future_status::ready) {

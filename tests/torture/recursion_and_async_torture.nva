@@ -99,3 +99,33 @@ try {
     faultCaught = 1
 }
 print("asyncFaultCaught=" + faultCaught)
+
+async function asyncMakeNestedPayload(seed) {
+    items = []
+    for (k in Range(0, 6)) {
+        items.push(seed + k)
+    }
+    return {"items": items, "tag": "t" + seed}
+}
+
+asyncLoopSum = 0
+asyncLoopErr = 0
+for (iter in Range(0, 400)) {
+    th = asyncMakeNestedPayload(iter)
+    resMap = await th
+    arr = resMap["items"]
+    asyncLoopSum = asyncLoopSum + arr[0] + arr[5]
+    if (iter % 20 == 0) {
+        badTask = asyncWillThrow(-iter - 1)
+        try {
+            v = await badTask
+        } catch (ex) {
+            asyncLoopErr = asyncLoopErr + 1
+        }
+    }
+}
+
+// 400 iterations * (2*iter + 5) = 2 * (399*400/2) + 400*5 = 159600 + 2000 = 161600
+if (asyncLoopSum != 161600 or asyncLoopErr != 20) {
+    throw "async reclaim loop mismatch"
+}
