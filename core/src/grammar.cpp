@@ -132,7 +132,8 @@ void GrammarChecker::initBuiltins() {
     };
 
     stdlibMethods["time"] = {
-        "nanos", "millis", "clock", "sleep", "format"
+        "nanos", "Nano", "micros", "millis", "timestamp", "clock", "sleep", "format",
+        "year", "month", "day", "hour", "minute", "second"
     };
 
     stdlibMethods["io"] = {

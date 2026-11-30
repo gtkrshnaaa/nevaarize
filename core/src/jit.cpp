@@ -33,6 +33,9 @@
 #include <cstring>
 #include <cstdio>
 #include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
 #include <fstream>
 #include <filesystem>
 #include <thread>
@@ -2004,6 +2007,12 @@ extern "C" int64_t jit_time_nanos() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
 }
 
+extern "C" int64_t jit_time_micros() {
+    JITExecutionGuard guard;
+    auto now = std::chrono::steady_clock::now();
+    return std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
+}
+
 extern "C" uint64_t jit_time_clock() {
     JITExecutionGuard guard;
     auto now = std::chrono::high_resolution_clock::now();
@@ -2033,6 +2042,38 @@ extern "C" int64_t jit_time_timestamp() {
     JITExecutionGuard guard;
     auto now = std::chrono::system_clock::now();
     return std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+}
+
+extern "C" void* jit_alloc_string(const char* s);
+
+extern "C" void* jit_time_format(const char* fmtPtr) {
+    JITExecutionGuard guard;
+    const char* fmt = (fmtPtr && fmtPtr[0] != '\0') ? fmtPtr : "%Y-%m-%d %H:%M:%S";
+    auto now = std::chrono::system_clock::now();
+    std::time_t t = std::chrono::system_clock::to_time_t(now);
+    std::tm tmBuf{};
+    localtime_r(&t, &tmBuf);
+    std::ostringstream oss;
+    oss << std::put_time(&tmBuf, fmt);
+    std::string formatted = oss.str();
+    return jit_alloc_string(formatted.c_str());
+}
+
+extern "C" int64_t jit_time_part(int64_t partId) {
+    JITExecutionGuard guard;
+    auto now = std::chrono::system_clock::now();
+    std::time_t t = std::chrono::system_clock::to_time_t(now);
+    std::tm tmBuf{};
+    localtime_r(&t, &tmBuf);
+    switch (partId) {
+        case 0: return tmBuf.tm_year + 1900;
+        case 1: return tmBuf.tm_mon + 1;
+        case 2: return tmBuf.tm_mday;
+        case 3: return tmBuf.tm_hour;
+        case 4: return tmBuf.tm_min;
+        case 5: return tmBuf.tm_sec;
+        default: return 0;
+    }
 }
 
 static inline double jit_to_double(uint64_t bits, int64_t type) {
@@ -7592,8 +7633,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                         if (moduleName == "time") {
                             CodeBuffer& buf = codegen.getCode();
-                            if (memberName == "millis" || memberName == "nanos" || 
-                                memberName == "timestamp" || memberName == "clock") {
+                            if (memberName == "millis" || memberName == "Millis" ||
+                                memberName == "nanos" || memberName == "Nanos" ||
+                                memberName == "nano" || memberName == "Nano" ||
+                                memberName == "micros" || memberName == "Micros" ||
+                                memberName == "timestamp" || memberName == "Timestamp" ||
+                                memberName == "clock" || memberName == "Clock") {
                                 buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
                                 buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
                                 buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
@@ -7604,10 +7649,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                                 uint64_t fnPtr = 0;
                                 int64_t retType = 0; // Int
-                                if (memberName == "millis") fnPtr = reinterpret_cast<uint64_t>(jit_time_millis);
-                                else if (memberName == "nanos") fnPtr = reinterpret_cast<uint64_t>(jit_time_nanos);
-                                else if (memberName == "timestamp") fnPtr = reinterpret_cast<uint64_t>(jit_time_timestamp);
-                                else if (memberName == "clock") { fnPtr = reinterpret_cast<uint64_t>(jit_time_clock); retType = 1; }
+                                if (memberName == "millis" || memberName == "Millis") fnPtr = reinterpret_cast<uint64_t>(jit_time_millis);
+                                else if (memberName == "nanos" || memberName == "Nanos" || memberName == "nano" || memberName == "Nano") fnPtr = reinterpret_cast<uint64_t>(jit_time_nanos);
+                                else if (memberName == "micros" || memberName == "Micros") fnPtr = reinterpret_cast<uint64_t>(jit_time_micros);
+                                else if (memberName == "timestamp" || memberName == "Timestamp") fnPtr = reinterpret_cast<uint64_t>(jit_time_timestamp);
+                                else if (memberName == "clock" || memberName == "Clock") { fnPtr = reinterpret_cast<uint64_t>(jit_time_clock); retType = 1; }
 
                                 emitMovImm64(buf, X64Reg::RAX, fnPtr);
                                 buf.emit8(0xFF); buf.emit8(0xD0);
@@ -7635,7 +7681,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 result.typeReg = allocateReg();
                                 emitMovImm64(buf, result.typeReg, retType);
                                 return result;
-                            } else if (memberName == "sleep") {
+                            } else if (memberName == "sleep" || memberName == "Sleep") {
                                 JITValue arg = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);
                                 buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
                                 buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
@@ -7670,8 +7716,25 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 result.valueReg = allocateReg();
                                 result.typeReg = allocateReg();
                                 emitMovImm64(buf, result.valueReg, 0);
-                                emitMovImm64(buf, result.typeReg, 6); // Nil
+                                emitMovImm64(buf, result.typeReg, 3); // Nil
                                 return result;
+                            } else if (memberName == "format" || memberName == "Format") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_format), slots, 4); // String
+                            } else if (memberName == "year" || memberName == "month" || memberName == "day" ||
+                                       memberName == "hour" || memberName == "minute" || memberName == "second") {
+                                int64_t partId = 0;
+                                if (memberName == "month") partId = 1;
+                                else if (memberName == "day") partId = 2;
+                                else if (memberName == "hour") partId = 3;
+                                else if (memberName == "minute") partId = 4;
+                                else if (memberName == "second") partId = 5;
+                                int32_t s = allocateStackSlot();
+                                buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+                                buf.emit32(static_cast<uint32_t>(s));
+                                buf.emit32(static_cast<uint32_t>(partId));
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_part), {s}, 0); // Int
                             }
                         }
 
@@ -8351,6 +8414,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 while (slots.size() < 1) padSlotZero(slots);
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_task_free), slots, 0);
                             }
+                        }
+
+                        if (!variables.count(aliasNode.name)) {
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module '" + moduleName + "'");
                         }
                     }
                 }
