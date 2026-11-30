@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <cstdlib>
 #include <vector>
 #include <memory>
 #include <cstring>
@@ -181,23 +182,41 @@ inline void* allocateShared(size_t size) {
 }
 
 /**
- * Generational garbage collector with mark-sweep.
+ * Non-moving mark-sweep garbage collector with O(1) live payload validation.
  */
 class GarbageCollector {
 public:
-    static constexpr size_t YOUNG_SIZE = 1024 * 1024;
-    static constexpr size_t OLD_SIZE = 16 * 1024 * 1024;
+    static constexpr size_t INITIAL_BYTE_THRESHOLD = 1024 * 1024;
+    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 4096;
 
     GarbageCollector()
-        : youngGen(YOUNG_SIZE)
-        , oldGen(OLD_SIZE)
-        , totalAllocated(0)
+        : totalAllocated(0)
+        , liveObjects(0)
+        , liveBytes(0)
         , allocsSinceCollect(0)
         , bytesSinceCollect(0)
         , collectCount(0)
         , objectList(nullptr)
         , stackTop(nullptr)
-        , gcInhibitCount(0) {}
+        , gcInhibitCount(0)
+        , bucketCount(0)
+        , tableSize(2048) {
+        buckets.assign(tableSize, 0);
+        markWorklist.reserve(1024);
+    }
+
+    ~GarbageCollector() {
+        GCHeader* cur = objectList;
+        while (cur) {
+            GCHeader* next = cur->next;
+            std::free(cur);
+            cur = next;
+        }
+        objectList = nullptr;
+    }
+
+    GarbageCollector(const GarbageCollector&) = delete;
+    GarbageCollector& operator=(const GarbageCollector&) = delete;
 
     void setStackTop(void* top) { stackTop = top; }
     void* getStackTop() const { return stackTop; }
@@ -207,42 +226,32 @@ public:
     bool isGCLocked() const { return gcInhibitCount > 0; }
 
     /**
-     * Allocate memory from young generation or fallback to old generation/overflow.
+     * Allocate zeroed GC-tracked memory after checking adaptive collection thresholds.
      */
     void* allocate(size_t size) {
-        size_t totalSize = sizeof(GCHeader) + size;
+        if (!isGCLocked()) {
+#ifdef NEVAARIZE_STRESS_GC
+            if (allocsSinceCollect >= 2) {
+                collectYoung();
+            }
+#else
+            size_t byteLimit = std::max(INITIAL_BYTE_THRESHOLD, liveBytes);
+            size_t allocLimit = std::max(INITIAL_ALLOC_THRESHOLD, liveObjects);
+            if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit) {
+                collectYoung();
+            }
+#endif
+        }
 
-        void* ptr = youngGen.allocate(totalSize);
+        size_t totalSize = sizeof(GCHeader) + size;
+        void* ptr = std::calloc(1, totalSize);
         if (!ptr) {
             if (!isGCLocked()) {
-                collectYoung();
-                ptr = youngGen.allocate(totalSize);
+                collectFull();
+                ptr = std::calloc(1, totalSize);
             }
             if (!ptr) {
-                ptr = oldGen.allocate(totalSize);
-                if (!ptr) {
-                    if (!isGCLocked()) {
-                        collectFull();
-                        ptr = youngGen.allocate(totalSize);
-                        if (!ptr) {
-                            ptr = oldGen.allocate(totalSize);
-                        }
-                    }
-                    if (!ptr) {
-                        for (auto& reg : overflowRegions) {
-                            ptr = reg->allocate(totalSize);
-                            if (ptr) break;
-                        }
-                        if (!ptr) {
-                            size_t overflowSize = totalSize > YOUNG_SIZE ? totalSize * 2 : YOUNG_SIZE;
-                            overflowRegions.push_back(std::make_unique<MemoryRegion>(overflowSize));
-                            ptr = overflowRegions.back()->allocate(totalSize);
-                            if (!ptr) {
-                                return nullptr;
-                            }
-                        }
-                    }
-                }
+                return nullptr;
             }
         }
 
@@ -250,38 +259,27 @@ public:
         header->size = static_cast<uint32_t>(size);
         header->type = 0;
         header->marked = 0;
-        header->generation = youngGen.contains(ptr) ? 0 : 1;
+        header->generation = 0;
         header->next = objectList;
         objectList = header;
 
+        uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
+        insertPayload(reinterpret_cast<uintptr_t>(payload));
+
+        liveObjects++;
+        liveBytes += size;
         totalAllocated += size;
         allocsSinceCollect++;
         bytesSinceCollect += totalSize;
 
-        // Adaptive collection: trigger when young generation threshold or allocation count is reached
-        if (!isGCLocked() && (bytesSinceCollect >= (YOUNG_SIZE * 4) / 5 || allocsSinceCollect >= 4096)) {
-            collectYoung();
-        }
-
-        return static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
+        return payload;
     }
 
     /**
      * Expand an existing allocation.
-     * Returns true if expanded in-place, false if reallocation is needed.
+     * In-place expansion is disabled to preserve immutable string value semantics.
      */
-    bool expand(void* ptr, size_t newSize) {
-        if (!ptr) return false;
-
-        GCHeader* header = reinterpret_cast<GCHeader*>(static_cast<uint8_t*>(ptr) - sizeof(GCHeader));
-        size_t oldTotal = sizeof(GCHeader) + header->size;
-        size_t newTotal = sizeof(GCHeader) + newSize;
-
-        if (youngGen.expand(header, oldTotal, newTotal)) {
-            totalAllocated += (newSize - header->size);
-            header->size = static_cast<uint32_t>(newSize);
-            return true;
-        }
+    bool expand(void*, size_t) {
         return false;
     }
 
@@ -307,7 +305,7 @@ public:
      */
     void markFromRoots() {
         for (void** root : roots) {
-            if (*root) {
+            if (root && *root) {
                 scanCandidatePointer(*root);
             }
         }
@@ -317,15 +315,40 @@ public:
      * Conservative stack scanning across active JIT execution stack.
      * Inspects active stack memory from current RSP to stackTop and marks live objects.
      */
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((no_sanitize("address")))
+    __attribute__((noinline))
+#endif
     void scanStackRoots() {
         if (!stackTop) return;
 
         jmp_buf cpuRegs;
         setjmp(cpuRegs);
 
+        volatile uintptr_t spilledRegs[6] = {0, 0, 0, 0, 0, 0};
+#if defined(__x86_64__) || defined(_M_X64)
+        __asm__ __volatile__(
+            "mov %%rbx, %0\n\t"
+            "mov %%rbp, %1\n\t"
+            "mov %%r12, %2\n\t"
+            "mov %%r13, %3\n\t"
+            "mov %%r14, %4\n\t"
+            "mov %%r15, %5\n\t"
+            : "=m"(spilledRegs[0]), "=m"(spilledRegs[1]), "=m"(spilledRegs[2]),
+              "=m"(spilledRegs[3]), "=m"(spilledRegs[4]), "=m"(spilledRegs[5])
+            :
+            : "memory"
+        );
+#endif
+        for (size_t i = 0; i < 6; ++i) {
+            if (spilledRegs[i]) {
+                scanCandidatePointer(reinterpret_cast<void*>(spilledRegs[i]));
+            }
+        }
+
         void* currentSp = nullptr;
 #if defined(__x86_64__) || defined(_M_X64)
-        asm volatile("mov %%rsp, %0" : "=r"(currentSp));
+        __asm__ __volatile__("mov %%rsp, %0" : "=r"(currentSp));
 #else
         currentSp = __builtin_frame_address(0);
 #endif
@@ -338,8 +361,8 @@ public:
             std::swap(low, high);
         }
 
-        if (high - low > 2 * 1024 * 1024) {
-            low = high - (2 * 1024 * 1024);
+        if (high - low > 8 * 1024 * 1024) {
+            low = high - (8 * 1024 * 1024);
         }
 
         low &= ~static_cast<uintptr_t>(sizeof(void*) - 1);
@@ -353,176 +376,130 @@ public:
     }
 
     /**
-     * Evaluates a candidate pointer against GC memory regions and marks enclosing object.
+     * Evaluate a candidate pointer using exact live payload hash lookups before dereferencing.
      */
     void scanCandidatePointer(void* candidate) {
         if (!candidate) return;
-        uintptr_t uaddr = reinterpret_cast<uintptr_t>(candidate);
-        if (uaddr < 0x1000 || (uaddr & 0x7) != 0) return;
+        uintptr_t u = reinterpret_cast<uintptr_t>(candidate);
+        if (u < 0x1000 || (u & 0x7) != 0) return;
 
-        bool inGC = youngGen.contains(candidate) || oldGen.contains(candidate);
-        if (!inGC) {
-            for (const auto& reg : overflowRegions) {
-                if (reg->contains(candidate)) {
-                    inGC = true;
-                    break;
-                }
+        GCHeader* hit = nullptr;
+        if (containsPayload(u)) {
+            hit = reinterpret_cast<GCHeader*>(u - sizeof(GCHeader));
+        } else if (u >= 0x1010 && containsPayload(u - 16)) {
+            const uint32_t* magicPtr = reinterpret_cast<const uint32_t*>(u - 16);
+            if (*magicPtr == 0x53545255) { // "STRU"
+                hit = reinterpret_cast<GCHeader*>(u - 16 - sizeof(GCHeader));
             }
-        }
-        if (!inGC) return;
-
-        const uint8_t* p = static_cast<const uint8_t*>(candidate);
-
-        // O(1) Fast Path: Check known JIT object layouts before falling back to linear search.
-        // Array or String payload: candidate points to arr->data / str->data (offset 24 from JIT object start)
-        const uint8_t* arrayOrStrHdr = p - 24 - sizeof(GCHeader);
-        if (youngGen.contains(arrayOrStrHdr) || oldGen.contains(arrayOrStrHdr)) {
-            const uint32_t* magicPtr = reinterpret_cast<const uint32_t*>(p - 24);
-            if (*magicPtr == 0x41525259 || *magicPtr == 0x4E455641) { // "ARRY" or "NEVA"
-                GCHeader* cur = reinterpret_cast<GCHeader*>(const_cast<uint8_t*>(arrayOrStrHdr));
-                if (!cur->marked) {
-                    markObject(cur);
-                }
-                return;
+        } else if (u >= 0x1018 && containsPayload(u - 24)) {
+            const uint32_t* magicPtr = reinterpret_cast<const uint32_t*>(u - 24);
+            if (*magicPtr == 0x41525259 || *magicPtr == 0x4E455641 || *magicPtr == 0x4D415053) { // "ARRY", "NEVA", "MAPS"
+                hit = reinterpret_cast<GCHeader*>(u - 24 - sizeof(GCHeader));
             }
         }
 
-        // Map or Struct payload: candidate points to JITMap / JITStruct start (offset 0 from payload start)
-        const uint8_t* mapOrStructHdr = p - sizeof(GCHeader);
-        if (youngGen.contains(mapOrStructHdr) || oldGen.contains(mapOrStructHdr)) {
-            const uint32_t* magicPtr = reinterpret_cast<const uint32_t*>(p);
-            if (*magicPtr == 0x4D415053 || *magicPtr == 0x53545255) { // "MAPS" or "STRU"
-                GCHeader* cur = reinterpret_cast<GCHeader*>(const_cast<uint8_t*>(mapOrStructHdr));
-                if (!cur->marked) {
-                    markObject(cur);
-                }
-                return;
-            }
+        if (hit && !hit->marked) {
+            hit->marked = 1;
+            markWorklist.push_back(hit);
         }
-
-        // Check overflow regions for fast path matches
-        for (const auto& reg : overflowRegions) {
-            if (reg->contains(arrayOrStrHdr)) {
-                const uint32_t* magicPtr = reinterpret_cast<const uint32_t*>(p - 24);
-                if (*magicPtr == 0x41525259 || *magicPtr == 0x4E455641) {
-                    GCHeader* cur = reinterpret_cast<GCHeader*>(const_cast<uint8_t*>(arrayOrStrHdr));
-                    if (!cur->marked) {
-                        markObject(cur);
-                    }
-                    return;
-                }
-            }
-            if (reg->contains(mapOrStructHdr)) {
-                const uint32_t* magicPtr = reinterpret_cast<const uint32_t*>(p);
-                if (*magicPtr == 0x4D415053 || *magicPtr == 0x53545255) {
-                    GCHeader* cur = reinterpret_cast<GCHeader*>(const_cast<uint8_t*>(mapOrStructHdr));
-                    if (!cur->marked) {
-                        markObject(cur);
-                    }
-                    return;
-                }
-            }
-        }
-        // Valid Nevaarize JIT pointers always match known magic patterns above.
     }
 
     /**
-     * Mark an object and transitively trace interior GC pointers.
+     * Iteratively drain the mark worklist and trace interior GC pointers without C++ recursion.
      */
-    void markObject(GCHeader* header) {
-        if (!header || header->marked) return;
-        header->marked = 1;
+    void drainMarkWorklist() {
+        while (!markWorklist.empty()) {
+            GCHeader* header = markWorklist.back();
+            markWorklist.pop_back();
 
-        uint8_t* payload = reinterpret_cast<uint8_t*>(header) + sizeof(GCHeader);
-        size_t words = header->size / sizeof(void*);
-        void** slots = reinterpret_cast<void**>(payload);
-        for (size_t i = 0; i < words; ++i) {
-            void* slotVal = slots[i];
-            if (slotVal) {
-                scanCandidatePointer(slotVal);
+            uint8_t* payload = reinterpret_cast<uint8_t*>(header) + sizeof(GCHeader);
+            if (header->size >= sizeof(uint32_t)) {
+                uint32_t magic = *reinterpret_cast<const uint32_t*>(payload);
+                if (magic == 0x4E455641) { // "NEVA" string contains no nested heap pointers
+                    continue;
+                }
+            }
+
+            size_t words = header->size / sizeof(void*);
+            void** slots = reinterpret_cast<void**>(payload);
+            for (size_t i = 0; i < words; ++i) {
+                void* slotVal = slots[i];
+                if (slotVal) {
+                    scanCandidatePointer(slotVal);
+                }
             }
         }
     }
 
     /**
-     * Sweep phase: unmark live objects, reclaim dead blocks.
+     * Sweep phase: unmark live objects, remove dead entries, and free dead blocks immediately.
      */
     size_t sweep(bool isFull = false) {
+        (void)isFull;
         size_t freedBytes = 0;
+        size_t freedObjects = 0;
         GCHeader** prev = &objectList;
         GCHeader* current = objectList;
-        bool hasLiveInYoung = false;
-        bool hasLiveInOld = false;
-        std::vector<bool> overflowHasLive(overflowRegions.size(), false);
 
         while (current) {
             if (current->marked) {
                 current->marked = 0;
-                if (youngGen.contains(current)) {
-                    hasLiveInYoung = true;
-                } else if (oldGen.contains(current)) {
-                    hasLiveInOld = true;
-                } else {
-                    for (size_t i = 0; i < overflowRegions.size(); ++i) {
-                        if (overflowRegions[i]->contains(current)) {
-                            overflowHasLive[i] = true;
-                            break;
-                        }
-                    }
-                }
                 prev = &current->next;
                 current = current->next;
             } else {
-                freedBytes += current->size;
-                *prev = current->next;
+                GCHeader* dead = current;
                 current = current->next;
-            }
-        }
+                *prev = current;
 
-        if (!hasLiveInYoung) {
-            youngGen.reset();
-        }
-        if (isFull && !hasLiveInOld) {
-            oldGen.reset();
-        }
-
-        if (!overflowRegions.empty()) {
-            size_t writeIdx = 0;
-            for (size_t i = 0; i < overflowRegions.size(); ++i) {
-                if (overflowHasLive[i]) {
-                    if (writeIdx != i) {
-                        overflowRegions[writeIdx] = std::move(overflowRegions[i]);
-                    }
-                    writeIdx++;
+                freedBytes += dead->size;
+                freedObjects++;
+                if (liveBytes >= dead->size) {
+                    liveBytes -= dead->size;
+                } else {
+                    liveBytes = 0;
                 }
+                if (liveObjects > 0) {
+                    liveObjects--;
+                }
+
+                uintptr_t payloadAddr = reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
+                erasePayload(payloadAddr);
+                std::free(dead);
             }
-            overflowRegions.resize(writeIdx);
+        }
+
+        if (freedObjects > 0 && (tombstoneCount > liveObjects || (tableSize > 2048 && liveObjects * 4 < tableSize))) {
+            rehashTable();
         }
 
         return freedBytes;
     }
 
     /**
-     * Collect young generation with conservative stack mark-sweep.
+     * Collect unreachable objects using conservative root/stack mark-sweep.
      */
     void collectYoung() {
         if (isGCLocked()) return;
         collectCount++;
+        markWorklist.clear();
         markFromRoots();
         scanStackRoots();
+        drainMarkWorklist();
         sweep(false);
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
     }
 
     /**
-     * Full garbage collection across young and old generations.
+     * Full garbage collection pass.
      */
     void collectFull() {
         if (isGCLocked()) return;
         collectCount++;
+        markWorklist.clear();
         markFromRoots();
         scanStackRoots();
+        drainMarkWorklist();
         sweep(true);
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
@@ -533,17 +510,106 @@ public:
     size_t getRootCount() const { return roots.size(); }
 
 private:
-    MemoryRegion youngGen;
-    MemoryRegion oldGen;
-    std::vector<std::unique_ptr<MemoryRegion>> overflowRegions;
+    static constexpr uintptr_t EMPTY_BUCKET = 0;
+    static constexpr uintptr_t TOMBSTONE_BUCKET = 1;
+
+    static inline size_t hashPtr(uintptr_t addr) {
+        uint64_t x = static_cast<uint64_t>(addr) >> 3;
+        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+        return static_cast<size_t>(x ^ (x >> 31));
+    }
+
+    void rehashTable(size_t requestedSize = 0) {
+        size_t newSize = requestedSize;
+        if (newSize == 0) {
+            newSize = 2048;
+            while (newSize < liveObjects * 4) {
+                newSize *= 2;
+            }
+        }
+        std::vector<uintptr_t> newBuckets(newSize, EMPTY_BUCKET);
+        size_t mask = newSize - 1;
+        size_t newCount = 0;
+        for (uintptr_t val : buckets) {
+            if (val != EMPTY_BUCKET && val != TOMBSTONE_BUCKET) {
+                size_t idx = hashPtr(val) & mask;
+                while (newBuckets[idx] != EMPTY_BUCKET) {
+                    idx = (idx + 1) & mask;
+                }
+                newBuckets[idx] = val;
+                newCount++;
+            }
+        }
+        buckets = std::move(newBuckets);
+        tableSize = newSize;
+        bucketCount = newCount;
+        tombstoneCount = 0;
+    }
+
+    void insertPayload(uintptr_t addr) {
+        if ((bucketCount + tombstoneCount + 1) * 10 >= tableSize * 7) {
+            size_t nextCap = (bucketCount * 2 >= tableSize) ? tableSize * 2 : tableSize;
+            rehashTable(nextCap);
+        }
+        size_t mask = tableSize - 1;
+        size_t idx = hashPtr(addr) & mask;
+        size_t firstTombstone = tableSize;
+        while (buckets[idx] != EMPTY_BUCKET) {
+            if (buckets[idx] == addr) return;
+            if (buckets[idx] == TOMBSTONE_BUCKET && firstTombstone == tableSize) {
+                firstTombstone = idx;
+            }
+            idx = (idx + 1) & mask;
+        }
+        size_t target = (firstTombstone != tableSize) ? firstTombstone : idx;
+        if (buckets[target] == TOMBSTONE_BUCKET && tombstoneCount > 0) {
+            tombstoneCount--;
+        }
+        buckets[target] = addr;
+        bucketCount++;
+    }
+
+    void erasePayload(uintptr_t addr) {
+        size_t mask = tableSize - 1;
+        size_t idx = hashPtr(addr) & mask;
+        while (buckets[idx] != EMPTY_BUCKET) {
+            if (buckets[idx] == addr) {
+                buckets[idx] = TOMBSTONE_BUCKET;
+                if (bucketCount > 0) bucketCount--;
+                tombstoneCount++;
+                return;
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    bool containsPayload(uintptr_t addr) const {
+        if (tableSize == 0) return false;
+        size_t mask = tableSize - 1;
+        size_t idx = hashPtr(addr) & mask;
+        while (buckets[idx] != EMPTY_BUCKET) {
+            if (buckets[idx] == addr) return true;
+            idx = (idx + 1) & mask;
+        }
+        return false;
+    }
+
     size_t totalAllocated;
+    size_t liveObjects;
+    size_t liveBytes;
     size_t allocsSinceCollect;
     size_t bytesSinceCollect;
     size_t collectCount;
     GCHeader* objectList;
     std::vector<void**> roots;
+    std::vector<GCHeader*> markWorklist;
     void* stackTop;
     size_t gcInhibitCount;
+    std::vector<uintptr_t> buckets;
+    size_t bucketCount;
+    size_t tombstoneCount = 0;
+    size_t tableSize;
 };
 
 /**

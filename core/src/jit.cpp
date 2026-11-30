@@ -947,34 +947,10 @@ extern "C" char* jit_string_concat(char* s1, char* s2) {
     size_t l1 = str1->length;
     size_t l2 = str2->length;
     size_t newLength = l1 + l2;
-    
-    // Fast path: In-place append ONLY if capacity allows AND it's a mutable runtime string
-    // Compile-time literals have capacity == length, preventing mutation.
-    if (str1->capacity > (int64_t)str1->length && str1->capacity >= (int64_t)newLength) {
-        memcpy(str1->data + l1, s2, l2);
-        str1->length = newLength;
-        str1->data[newLength] = '\0';
-        return str1->data;
-    }
-    
-    // Growth path
-    int64_t newCapacity = str1->capacity * 2;
-    if (newCapacity < (int64_t)newLength) {
-        newCapacity = newLength + 127; // Use 127 for fast growth 
-    }
-    
-    // ZERO-COPY PATH: Attempt to expand block directly in the Bump Allocator
-    // We can rely entirely on GC checking if it's the tip of the allocator.
-    size_t totalBytes = sizeof(JITString) + newCapacity;
-    if (jitGC.expand(str1, totalBytes)) {
-        str1->capacity = newCapacity;
-        memcpy(str1->data + l1, s2, l2);
-        str1->length = newLength;
-        str1->data[newLength] = '\0';
-        return str1->data;
-    }
-    
-    // Slow path: Allocate fresh buffer and copy
+    int64_t newCapacity = static_cast<int64_t>(newLength + 1);
+    size_t totalBytes = sizeof(JITString) + newLength + 1;
+
+    // Preserve string immutability so aliased references are never mutated in place
     void* mem = jitGC.allocate(totalBytes);
     if (!mem) mem = malloc(totalBytes);
     if (!mem) return nullptr;
@@ -1144,6 +1120,15 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
     return ptr;
 }
 
+struct AsyncWorkerGCScope {
+    explicit AsyncWorkerGCScope(void* top) {
+        jitGC.setStackTop(top);
+    }
+    ~AsyncWorkerGCScope() {
+        jitGC.setStackTop(nullptr);
+    }
+};
+
 extern "C" void* jit_async_spawn(void* funcPtr) {
     JITExecutionGuard guard;
     auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
@@ -1153,6 +1138,7 @@ extern "C" void* jit_async_spawn(void* funcPtr) {
         g_taskRegistry.insert(task);
     }
     task->future = nevaarize::ThreadPool::instance().submit([fn]() -> JITTaskResult {
+        AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
         JITTaskResult result;
         jmp_buf env;
         current_async_task_env = &env;
@@ -1209,6 +1195,7 @@ extern "C" void* jit_async_spawn_with_arg(void* funcPtr, int64_t argVal, int64_t
         g_taskRegistry.insert(task);
     }
     task->future = nevaarize::ThreadPool::instance().submit([fn, safeArgVal]() -> JITTaskResult {
+        AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
         JITTaskResult result;
         jmp_buf env;
         current_async_task_env = &env;
