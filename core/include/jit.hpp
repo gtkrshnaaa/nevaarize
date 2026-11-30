@@ -103,6 +103,11 @@ public:
      */
     void retainReplAST(std::shared_ptr<AST> ast) { replASTHistory.push_back(std::move(ast)); }
 
+    /**
+     * Toggle compiler optimization passes (constant folding, static type specialization, loop pinning).
+     */
+    void setDisableOptimizations(bool disabled) { disableOptimizations = disabled; }
+
 private:
     std::unique_ptr<ExecutableMemory> execMem;
     CodeGenerator codegen;
@@ -124,16 +129,26 @@ private:
     
     // User function storage
     struct FuncInfo {
-        NodeIndex bodyIndex;
+        NodeIndex bodyIndex = INVALID_NODE;
         std::vector<std::string> paramNames;
-        size_t compiledOffset;
-        bool isCompiled;
-        bool isAsync;
-        const AST* sourceAST;  // Which AST contains this function (nullptr = currentAST)
-        std::vector<size_t> recursiveCallPatches; // Track locations of recursive calls that need patching
-        int32_t startStackSlot = 0; // Stack slot at function entry for dynamic recursive frame calculation
+        size_t compiledOffset = 0;
+        bool isCompiled = false;
+        bool isAsync = false;
+        bool queued = false;
+        const AST* sourceAST = nullptr;  // Which AST contains this function (nullptr = currentAST)
+        std::string modulePrefix;
+        std::vector<size_t> callPatches; // rel32 CALL offsets for standalone calls
+        std::vector<size_t> addrPatches; // 64-bit address patches for async spawns
+        std::vector<size_t> recursiveCallPatches;
+        int32_t startStackSlot = 0;
     };
     std::unordered_map<std::string, FuncInfo> userFunctions;
+    std::unordered_map<std::string, VarLocation> topLevelVars;
+    std::vector<std::string> pendingFunctionQueue;
+    bool compilingStandaloneFn = false;
+    bool disableOptimizations = false;
+    std::string currentModulePrefix;
+    void* mainFrameRbp = nullptr;
     
     // Struct storage
     struct StructInfo {
@@ -204,6 +219,10 @@ private:
     void compileCall(const AST& ast, NodeIndex idx);
     void compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync = false);
     JITValue compileUserCall(const AST& ast, NodeIndex idx, const std::string& funcName);
+    void compileStandaloneFunction(const std::string& funcName);
+    void emitLoadGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg);
+    void emitStoreGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg);
+    std::string resolveUserFunctionName(const std::string& rawName) const;
     JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType);
     
     // Native function call emission

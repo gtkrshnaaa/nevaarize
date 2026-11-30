@@ -255,7 +255,7 @@ case "$MODE" in
     diff)
         COUNT="${2:-500}"
         SEED="${3:-1337}"
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/differential/diff_runner.py --count ${COUNT} --seed ${SEED}"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/differential/diff_runner.py --check-no-opt --count ${COUNT} --seed ${SEED}"
         ;;
 
     fuzz)

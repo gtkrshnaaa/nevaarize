@@ -72,6 +72,11 @@ public:
         code[offset + 3] = static_cast<uint8_t>((value >> 24) & 0xFF);
     }
 
+    void patch64(size_t offset, uint64_t value) {
+        patch32(offset, static_cast<uint32_t>(value & 0xFFFFFFFFULL));
+        patch32(offset + 4, static_cast<uint32_t>((value >> 32) & 0xFFFFFFFFULL));
+    }
+
     void patch8(size_t offset, uint8_t value) {
         if (offset < code.size()) {
             code[offset] = value;

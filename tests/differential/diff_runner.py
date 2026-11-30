@@ -357,6 +357,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Nevaarize differential random program runner")
     parser.add_argument("--bin", default="./bin/nevaarize", help="Path to optimized JIT binary")
     parser.add_argument("--no-opt-bin", default=None, help="Optional secondary binary/flag comparison")
+    parser.add_argument("--check-no-opt", action="store_true", help="Also verify against --jit-no-opt mode")
     parser.add_argument("--count", type=int, default=500, help="Number of seeded programs to test")
     parser.add_argument("--seed", type=int, default=1337, help="Base PRNG seed")
     args = parser.parse_args()
@@ -396,7 +397,23 @@ def main() -> int:
                 if failures >= 5:
                     print("[!] Stopping early after 5 differential mismatches.")
                     break
-            elif (idx + 1) % 100 == 0:
+            elif args.check_no_opt:
+                rc_no, out_no, err_no = run_binary(binary, tmp_path, ["--jit-no-opt"])
+                if rc_no != 0 or out_no != expected_out:
+                    failures += 1
+                    fail_file = fail_dir / f"repro_seed_{cur_seed}_noopt.nva"
+                    fail_file.write_text(source, encoding="utf-8")
+                    exp_file = fail_dir / f"repro_seed_{cur_seed}_noopt.expected"
+                    exp_file.write_text(expected_out, encoding="utf-8")
+                    print(f"[NO-OPT FAIL] seed={cur_seed} rc={rc_no}")
+                    print(f"       expected={expected_out.strip()!r}")
+                    print(f"       actual  ={out_no.strip()!r}")
+                    if err_no:
+                        print(f"       stderr  ={err_no.strip()!r}")
+                    if failures >= 5:
+                        print("[!] Stopping early after 5 differential mismatches.")
+                        break
+            if (idx + 1) % 100 == 0:
                 print(f"[*] Differential progress: {idx + 1}/{args.count} passed...")
     finally:
         if tmp_path.exists():
