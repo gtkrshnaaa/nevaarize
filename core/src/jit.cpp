@@ -29,7 +29,10 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
+#include <pthread.h>
 #endif
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <cstdio>
 #include <chrono>
@@ -57,9 +60,37 @@ namespace fs = std::filesystem;
 thread_local bool in_jit_execution = false;
 thread_local sigjmp_buf jit_recovery_env;
 
-// Recursion depth guard per execution thread
-constexpr int64_t JIT_MAX_CALL_DEPTH = 4096;
+// Recursion depth guard per execution thread (scaled dynamically from thread stack bounds)
+constexpr int64_t JIT_DEFAULT_MAX_CALL_DEPTH = 4096;
 thread_local int64_t jit_call_depth = 0;
+thread_local int64_t jit_dynamic_max_depth = JIT_DEFAULT_MAX_CALL_DEPTH;
+thread_local uintptr_t jit_stack_limit_low = 0;
+
+static void jit_init_thread_stack_bounds() {
+    jit_dynamic_max_depth = JIT_DEFAULT_MAX_CALL_DEPTH;
+    jit_stack_limit_low = 0;
+    pthread_attr_t attr;
+    if (pthread_getattr_np(pthread_self(), &attr) == 0) {
+        void* stackAddr = nullptr;
+        size_t stackSize = 0;
+        if (pthread_attr_getstack(&attr, &stackAddr, &stackSize) == 0 && stackAddr != nullptr && stackSize > 0) {
+#if defined(__SANITIZE_ADDRESS__)
+            constexpr size_t kSafetyMargin = 512 * 1024;
+            constexpr size_t kFrameEstimate = 512;
+#else
+            constexpr size_t kSafetyMargin = 256 * 1024;
+            constexpr size_t kFrameEstimate = 256;
+#endif
+            uintptr_t low = reinterpret_cast<uintptr_t>(stackAddr);
+            size_t usable = stackSize > kSafetyMargin ? (stackSize - kSafetyMargin) : (stackSize / 2);
+            jit_stack_limit_low = low + (stackSize > kSafetyMargin ? kSafetyMargin : (stackSize / 2));
+            jit_dynamic_max_depth = std::clamp<int64_t>(
+                static_cast<int64_t>(usable / kFrameEstimate), 1024, 65536
+            );
+        }
+        pthread_attr_destroy(&attr);
+    }
+}
 
 // Hardware trap handler
 extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *unused) {
@@ -337,7 +368,9 @@ static void* jit_alloc_immortal_string(const std::string& text) {
 
 extern "C" void jit_enter_call() {
     jit_call_depth++;
-    if (jit_call_depth > JIT_MAX_CALL_DEPTH) {
+    uintptr_t frameAddr = reinterpret_cast<uintptr_t>(__builtin_frame_address(0));
+    if ((jit_stack_limit_low != 0 && frameAddr <= jit_stack_limit_low) ||
+        jit_call_depth > jit_dynamic_max_depth) {
         JITExecutionGuard guard;
         jit_call_depth--;
         void* err = jit_alloc_immortal_string("Maximum call stack depth exceeded");
@@ -1507,6 +1540,7 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
 
 struct AsyncWorkerGCScope {
     explicit AsyncWorkerGCScope(void* top) {
+        jit_init_thread_stack_bounds();
         jitGC.setStackTop(top);
     }
     ~AsyncWorkerGCScope() {
@@ -10454,6 +10488,7 @@ CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
 int64_t JIT::execute(CompiledFunc fn) {
     in_jit_execution = true;
     jit_call_depth = 0;
+    jit_init_thread_stack_bounds();
     current_exception_frame = nullptr;
     void* stack_top = __builtin_frame_address(0);
     jitGC.setStackTop(stack_top);

@@ -35,6 +35,9 @@ func d2(x) { return d3(x) + d3(x) }
 func d1(x) { return d2(x) + d2(x) }
 
 print("sumDown=" + sumDown(2000, 0))
+if (sumDown(6000, 0) != 18003000) {
+    throw "deep recursion sumDown(6000) mismatch"
+}
 print("mutual=" + (ping(200) == 1 and ping(201) == 0))
 print("diamond=" + d1(0))
 
