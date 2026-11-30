@@ -23,46 +23,162 @@ void CodeGenerator::generate(const IRFunction& func) {
     emitPush(X64Reg::RBP);
     emitMov(X64Reg::RBP, X64Reg::RSP);
 
-    // Reserve stack space for locals
-    if (func.localCount > 0) {
-        size_t stackSize = func.localCount * 8;
+    // Reserve fixed stack slots covering locals + IR virtual registers
+    uint32_t maxSlotIndex = func.localCount;
+    for (const auto& block : func.blocks) {
+        for (const auto& inst : block.instructions) {
+            if (inst.dest != IR_INVALID) maxSlotIndex = std::max(maxSlotIndex, inst.dest + 1);
+            if (inst.src1 != IR_INVALID) maxSlotIndex = std::max(maxSlotIndex, inst.src1 + 1);
+            if (inst.src2 != IR_INVALID) maxSlotIndex = std::max(maxSlotIndex, inst.src2 + 1);
+        }
+    }
+    if (maxSlotIndex > 0) {
+        size_t stackSize = static_cast<size_t>(maxSlotIndex) * 8;
         stackSize = (stackSize + 15) & ~15;
         emitMovImm32(X64Reg::RAX, static_cast<int32_t>(stackSize));
         emitSub(X64Reg::RSP, X64Reg::RAX);
     }
 
-    // Generate code for each basic block
+    auto slotDisp = [](IRIndex idx) -> int32_t {
+        return -static_cast<int32_t>((idx + 1) * 8);
+    };
+    auto emitLoadSlot = [&](X64Reg dst, IRIndex idx) {
+        int32_t disp = slotDisp(idx);
+        emitRex(true, static_cast<uint8_t>(dst) >= 8, false, false);
+        buffer.emit8(0x8B);
+        buffer.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
+        buffer.emit32(static_cast<uint32_t>(disp));
+    };
+    auto emitStoreSlot = [&](IRIndex idx, X64Reg src) {
+        int32_t disp = slotDisp(idx);
+        emitRex(true, static_cast<uint8_t>(src) >= 8, false, false);
+        buffer.emit8(0x89);
+        buffer.emit8(0x85 | ((static_cast<uint8_t>(src) & 0x7) << 3));
+        buffer.emit32(static_cast<uint32_t>(disp));
+    };
+
+    std::vector<size_t> blockOffsets(func.blocks.size(), 0);
+    struct PatchSite { size_t immOffset; size_t targetBlock; };
+    std::vector<PatchSite> patches;
+
     for (size_t i = 0; i < func.blocks.size(); ++i) {
         const BasicBlock& block = func.blocks[i];
+        blockOffsets[i] = buffer.getOffset();
         labels[block.label] = buffer.getOffset();
 
         for (const IRInst& inst : block.instructions) {
             switch (inst.opcode) {
                 case IROpcode::CONST_INT:
+                case IROpcode::CONST_BOOL:
                     emitMovImm64(X64Reg::RAX, inst.intVal);
+                    if (inst.dest != IR_INVALID) emitStoreSlot(inst.dest, X64Reg::RAX);
+                    break;
+
+                case IROpcode::LOAD_VAR:
+                    if (inst.src1 != IR_INVALID && inst.dest != IR_INVALID) {
+                        emitLoadSlot(X64Reg::RAX, inst.src1);
+                        emitStoreSlot(inst.dest, X64Reg::RAX);
+                    }
+                    break;
+
+                case IROpcode::STORE_VAR:
+                    if (inst.src1 != IR_INVALID && inst.dest != IR_INVALID) {
+                        emitLoadSlot(X64Reg::RAX, inst.src1);
+                        emitStoreSlot(inst.dest, X64Reg::RAX);
+                    }
                     break;
 
                 case IROpcode::ADD:
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
+                    emitLoadSlot(X64Reg::RCX, inst.src2);
                     emitAdd(X64Reg::RAX, X64Reg::RCX);
+                    if (inst.dest != IR_INVALID) emitStoreSlot(inst.dest, X64Reg::RAX);
                     break;
 
                 case IROpcode::SUB:
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
+                    emitLoadSlot(X64Reg::RCX, inst.src2);
                     emitSub(X64Reg::RAX, X64Reg::RCX);
+                    if (inst.dest != IR_INVALID) emitStoreSlot(inst.dest, X64Reg::RAX);
                     break;
 
                 case IROpcode::MUL:
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
+                    emitLoadSlot(X64Reg::RCX, inst.src2);
                     emitMul(X64Reg::RCX);
+                    if (inst.dest != IR_INVALID) emitStoreSlot(inst.dest, X64Reg::RAX);
                     break;
 
                 case IROpcode::DIV:
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
+                    emitLoadSlot(X64Reg::RCX, inst.src2);
+                    buffer.emit8(0x48); buffer.emit8(0x99); // cqo
                     emitDiv(X64Reg::RCX);
+                    if (inst.dest != IR_INVALID) emitStoreSlot(inst.dest, X64Reg::RAX);
+                    break;
+
+                case IROpcode::MOD:
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
+                    emitLoadSlot(X64Reg::RCX, inst.src2);
+                    buffer.emit8(0x48); buffer.emit8(0x99); // cqo
+                    emitDiv(X64Reg::RCX);
+                    if (inst.dest != IR_INVALID) emitStoreSlot(inst.dest, X64Reg::RDX);
                     break;
 
                 case IROpcode::NEG:
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
                     emitNeg(X64Reg::RAX);
+                    if (inst.dest != IR_INVALID) emitStoreSlot(inst.dest, X64Reg::RAX);
+                    break;
+
+                case IROpcode::EQ:
+                case IROpcode::NEQ:
+                case IROpcode::LT:
+                case IROpcode::LTE:
+                case IROpcode::GT:
+                case IROpcode::GTE: {
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
+                    emitLoadSlot(X64Reg::RCX, inst.src2);
+                    emitCmp(X64Reg::RAX, X64Reg::RCX);
+                    uint8_t cc = 0x94;
+                    if (inst.opcode == IROpcode::NEQ) cc = 0x95;
+                    else if (inst.opcode == IROpcode::LT) cc = 0x9C;
+                    else if (inst.opcode == IROpcode::LTE) cc = 0x9E;
+                    else if (inst.opcode == IROpcode::GT) cc = 0x9F;
+                    else if (inst.opcode == IROpcode::GTE) cc = 0x9D;
+                    buffer.emit8(0x0F); buffer.emit8(cc); buffer.emit8(0xC0);
+                    buffer.emit8(0x48); buffer.emit8(0x0F); buffer.emit8(0xB6); buffer.emit8(0xC0);
+                    if (inst.dest != IR_INVALID) emitStoreSlot(inst.dest, X64Reg::RAX);
+                    break;
+                }
+
+                case IROpcode::JUMP:
+                    emitJmp(0);
+                    if (inst.intVal >= 0 && static_cast<size_t>(inst.intVal) < func.blocks.size()) {
+                        patches.push_back({buffer.getOffset() - 4, static_cast<size_t>(inst.intVal)});
+                    }
+                    break;
+
+                case IROpcode::JUMP_IF:
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
+                    emitTest(X64Reg::RAX, X64Reg::RAX);
+                    emitJne(0);
+                    if (inst.intVal >= 0 && static_cast<size_t>(inst.intVal) < func.blocks.size()) {
+                        patches.push_back({buffer.getOffset() - 4, static_cast<size_t>(inst.intVal)});
+                    }
+                    break;
+
+                case IROpcode::JUMP_IF_NOT:
+                    emitLoadSlot(X64Reg::RAX, inst.src1);
+                    emitTest(X64Reg::RAX, X64Reg::RAX);
+                    emitJe(0);
+                    if (inst.intVal >= 0 && static_cast<size_t>(inst.intVal) < func.blocks.size()) {
+                        patches.push_back({buffer.getOffset() - 4, static_cast<size_t>(inst.intVal)});
+                    }
                     break;
 
                 case IROpcode::RETURN:
+                    if (inst.src1 != IR_INVALID) emitLoadSlot(X64Reg::RAX, inst.src1);
                     emitMov(X64Reg::RSP, X64Reg::RBP);
                     emitPop(X64Reg::RBP);
                     emitRet();
@@ -76,6 +192,11 @@ void CodeGenerator::generate(const IRFunction& func) {
                     break;
             }
         }
+    }
+
+    for (const auto& p : patches) {
+        int32_t rel = static_cast<int32_t>(blockOffsets[p.targetBlock]) - static_cast<int32_t>(p.immOffset + 4);
+        buffer.patch32(p.immOffset, static_cast<uint32_t>(rel));
     }
 
     // Function epilogue (if no explicit return)

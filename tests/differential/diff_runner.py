@@ -361,6 +361,8 @@ def main() -> int:
     parser.add_argument("--bin", default="./bin/nevaarize", help="Path to optimized JIT binary")
     parser.add_argument("--no-opt-bin", default=None, help="Optional secondary binary/flag comparison")
     parser.add_argument("--check-no-opt", action="store_true", help="Also verify against --jit-no-opt mode")
+    parser.add_argument("--check-eval-oracle", action="store_true", help="Also verify against C++23 --eval-oracle reference evaluator")
+    parser.add_argument("--check-ir-opt", action="store_true", help="Also verify --ir-opt IR/Optimizer pipeline alongside execution")
     parser.add_argument("--count", type=int, default=500, help="Number of seeded programs to test")
     parser.add_argument("--seed", type=int, default=1337, help="Base PRNG seed")
     args = parser.parse_args()
@@ -413,6 +415,38 @@ def main() -> int:
                     print(f"       actual  ={out_no.strip()!r}")
                     if err_no:
                         print(f"       stderr  ={err_no.strip()!r}")
+                    if failures >= 5:
+                        print("[!] Stopping early after 5 differential mismatches.")
+                        break
+            if rc == 0 and actual_out == expected_out and args.check_eval_oracle:
+                rc_ev, out_ev, err_ev = run_binary(binary, tmp_path, ["--eval-oracle"])
+                if rc_ev != 0 or out_ev != expected_out:
+                    failures += 1
+                    fail_file = fail_dir / f"repro_seed_{cur_seed}_eval.nva"
+                    fail_file.write_text(source, encoding="utf-8")
+                    exp_file = fail_dir / f"repro_seed_{cur_seed}_eval.expected"
+                    exp_file.write_text(expected_out, encoding="utf-8")
+                    print(f"[EVAL-ORACLE FAIL] seed={cur_seed} rc={rc_ev}")
+                    print(f"       expected={expected_out.strip()!r}")
+                    print(f"       actual  ={out_ev.strip()!r}")
+                    if err_ev:
+                        print(f"       stderr  ={err_ev.strip()!r}")
+                    if failures >= 5:
+                        print("[!] Stopping early after 5 differential mismatches.")
+                        break
+            if rc == 0 and actual_out == expected_out and args.check_ir_opt:
+                rc_ir, out_ir, err_ir = run_binary(binary, tmp_path, ["--ir-opt"])
+                if rc_ir != 0 or out_ir != expected_out:
+                    failures += 1
+                    fail_file = fail_dir / f"repro_seed_{cur_seed}_iropt.nva"
+                    fail_file.write_text(source, encoding="utf-8")
+                    exp_file = fail_dir / f"repro_seed_{cur_seed}_iropt.expected"
+                    exp_file.write_text(expected_out, encoding="utf-8")
+                    print(f"[IR-OPT FAIL] seed={cur_seed} rc={rc_ir}")
+                    print(f"       expected={expected_out.strip()!r}")
+                    print(f"       actual  ={out_ir.strip()!r}")
+                    if err_ir:
+                        print(f"       stderr  ={err_ir.strip()!r}")
                     if failures >= 5:
                         print("[!] Stopping early after 5 differential mismatches.")
                         break

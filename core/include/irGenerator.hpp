@@ -26,9 +26,20 @@ public:
     IRGenerator();
 
     /**
+     * Generate a full IRModule from a parsed AST.
+     */
+    IRModule generateModule(const AST& ast);
+
+    /**
      * Generate IR for a function body (for loop, expression, etc.)
      */
     IRFunction generateLoop(const AST& ast, NodeIndex forStmt);
+
+    /**
+     * Generate IR for a statement, updating current block index if control flow splits.
+     */
+    IRIndex generateStmt(IRFunction& func, IRIndex& blockIdx,
+                         const AST& ast, NodeIndex stmtIdx);
 
     /**
      * Generate IR for an expression.
@@ -43,7 +54,9 @@ public:
 
 private:
     uint32_t tempCounter;
+    std::unordered_map<std::string, IRIndex> varLocals;
 
+    IRIndex getOrCreateLocal(IRFunction& func, const std::string& name);
     IRIndex emitConst(IRFunction& func, IRIndex blockIdx, int64_t value);
     IRIndex emitBinaryOp(IRFunction& func, IRIndex blockIdx, 
                          IROpcode op, IRIndex left, IRIndex right);

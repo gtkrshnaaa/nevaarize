@@ -10,6 +10,8 @@
 
 #include "optimizer.hpp"
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
@@ -55,11 +57,23 @@ bool OptimizationPass::constantFold(IRFunction& func) {
                     int64_t result = 0;
 
                     switch (inst.opcode) {
-                        case IROpcode::ADD: result = a + b; break;
-                        case IROpcode::SUB: result = a - b; break;
-                        case IROpcode::MUL: result = a * b; break;
-                        case IROpcode::DIV: result = (b != 0) ? a / b : 0; break;
-                        case IROpcode::MOD: result = (b != 0) ? a % b : 0; break;
+                        case IROpcode::ADD:
+                            result = static_cast<int64_t>(static_cast<uint64_t>(a) + static_cast<uint64_t>(b));
+                            break;
+                        case IROpcode::SUB:
+                            result = static_cast<int64_t>(static_cast<uint64_t>(a) - static_cast<uint64_t>(b));
+                            break;
+                        case IROpcode::MUL:
+                            result = static_cast<int64_t>(static_cast<uint64_t>(a) * static_cast<uint64_t>(b));
+                            break;
+                        case IROpcode::DIV:
+                            if (b == 0 || (a == std::numeric_limits<int64_t>::min() && b == -1)) continue;
+                            result = a / b;
+                            break;
+                        case IROpcode::MOD:
+                            if (b == 0 || (a == std::numeric_limits<int64_t>::min() && b == -1)) continue;
+                            result = a % b;
+                            break;
                         default: continue;
                     }
 
@@ -82,7 +96,10 @@ bool OptimizationPass::constantFold(IRFunction& func) {
                         case IROpcode::ADD: result = a + b; break;
                         case IROpcode::SUB: result = a - b; break;
                         case IROpcode::MUL: result = a * b; break;
-                        case IROpcode::DIV: result = (b != 0.0) ? a / b : 0.0; break;
+                        case IROpcode::DIV:
+                            if (b == 0.0) continue;
+                            result = a / b;
+                            break;
                         default: continue;
                     }
 

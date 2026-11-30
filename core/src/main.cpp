@@ -11,6 +11,9 @@
 #include "lexer.hpp"
 #include "parser.hpp"
 #include "jit.hpp"
+#include "irGenerator.hpp"
+#include "optimizer.hpp"
+#include "evaluator.hpp"
 #include "model.hpp"
 #include "grammar.hpp"
 #include "repl.hpp"
@@ -38,9 +41,10 @@ std::string readFile(const std::string& path) {
 }
 
 /**
- * Run a script file with native JIT compilation.
+ * Run a script file with native JIT compilation, IR optimizer inspection, or C++ reference evaluator oracle.
  */
-int runScript(const std::string& scriptPath, bool disableOpt = false) {
+int runScript(const std::string& scriptPath, bool disableOpt = false,
+              bool useEvalOracle = false, bool runIrOpt = false) {
     std::string source;
     try {
         source = readFile(scriptPath);
@@ -71,6 +75,24 @@ int runScript(const std::string& scriptPath, bool disableOpt = false) {
 
     try {
         auto ast = std::make_shared<AST>(std::move(parser.getAST()));
+
+        if (runIrOpt) {
+            IRGenerator irGen;
+            IRModule irMod = irGen.generateModule(*ast);
+            Optimizer::optimize(irMod, disableOpt ? OptLevel::O0 : OptLevel::O3);
+            if (!useEvalOracle) {
+                for (const auto& fn : irMod.getFunctions()) {
+                    CodeGenerator cg;
+                    cg.generate(fn);
+                }
+            }
+        }
+
+        if (useEvalOracle) {
+            Evaluator evaluator;
+            evaluator.execute(*ast);
+            return 0;
+        }
         
         JIT jit;
         jit.setDisableOptimizations(disableOpt);
@@ -158,6 +180,8 @@ void printUsage(const char* program) {
     std::cout << "  -i, --interactive Start interactive REPL session" << std::endl;
     std::cout << "  -grammar          Run static analysis (syntax, naming, performance)" << std::endl;
     std::cout << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << std::endl;
+    std::cout << "  --eval-oracle     Execute via native C++23 reference AST evaluator" << std::endl;
+    std::cout << "  --ir-opt          Run AST -> IRModule -> Optimizer pipeline" << std::endl;
 }
 
 /**
@@ -183,6 +207,8 @@ int main(int argc, char* argv[]) {
     }
 
     bool disableOpt = false;
+    bool useEvalOracle = false;
+    bool runIrOpt = false;
     std::string scriptPath;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -209,6 +235,14 @@ int main(int argc, char* argv[]) {
             disableOpt = true;
             continue;
         }
+        if (arg == "--eval-oracle") {
+            useEvalOracle = true;
+            continue;
+        }
+        if (arg == "--ir-opt") {
+            runIrOpt = true;
+            continue;
+        }
         if (scriptPath.empty()) {
             scriptPath = arg;
         }
@@ -220,5 +254,5 @@ int main(int argc, char* argv[]) {
     }
 
     // Run script
-    return runScript(scriptPath, disableOpt);
+    return runScript(scriptPath, disableOpt, useEvalOracle, runIrOpt);
 }
