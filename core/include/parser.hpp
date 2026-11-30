@@ -54,6 +54,8 @@ private:
     size_t current;
     AST ast;
     std::vector<std::string> errorMessages;
+    int parseDepth = 0;
+    static constexpr int MAX_PARSE_DEPTH = 256;
 
     // Token navigation
     const Token& peek() const;

@@ -163,9 +163,12 @@ std::string Lexer::formatError(const std::string& message, int32_t errLine, int3
 }
 
 Token Lexer::errorToken(const std::string& message) {
-    std::string formattedMsg = formatError(message, line, column, current);
-    errorMessages.push_back(formattedMsg);
-    return Token::makeError(formattedMsg, line, column);
+    size_t clampedOffset = std::min(current, source.size());
+    errorMessages.push_back(formatError(message, line, column, clampedOffset));
+
+    size_t tokStart = std::min(start, source.size());
+    size_t tokLen = (clampedOffset > tokStart) ? (clampedOffset - tokStart) : 0;
+    return Token::makeError(source.substr(tokStart, tokLen), line, startColumn);
 }
 
 void Lexer::skipWhitespace() {
