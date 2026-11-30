@@ -1,0 +1,91 @@
+// EXPECT_EXACT_OUT:
+// | arraysOk=1
+// | mapsOk=1
+// | structsOk=1
+// | stringsOk=1
+
+struct NodeItem {
+    id,
+    label,
+    score
+}
+
+// 1. Array allocation + reallocation survival across heavy churn
+keptArrays = []
+for (i in Range(0, 400)) {
+    sub = []
+    sub.push(i)
+    sub.push(i * 2)
+    sub.push("item-" + i)
+    keptArrays.push(sub)
+
+    // Temporary garbage arrays
+    trash = [i, i + 1, i + 2, i + 3, i + 4, i + 5]
+}
+
+arrOk = 1
+for (i in Range(0, 400)) {
+    entry = keptArrays[i]
+    if (entry[0] != i or entry[1] != i * 2) {
+        arrOk = 0
+    }
+}
+print("arraysOk=" + arrOk)
+
+// 2. Map tombstone churn + resize + survival
+mp = {}
+for (i in Range(0, 300)) {
+    k = "k" + i
+    mp[k] = i * 3 + 0.5
+}
+for (i in Range(0, 150)) {
+    k = "k" + i
+    mp.remove(k)
+}
+for (i in Range(300, 500)) {
+    k = "k" + i
+    mp[k] = i * 3 + 0.5
+}
+
+mapOk = 1
+if (mp.size() != 350) {
+    mapOk = 0
+}
+for (i in Range(0, 150)) {
+    if (mp.has("k" + i) != 0) {
+        mapOk = 0
+    }
+}
+for (i in Range(150, 500)) {
+    expected = i * 3 + 0.5
+    if (mp["k" + i] != expected) {
+        mapOk = 0
+    }
+}
+print("mapsOk=" + mapOk)
+
+// 3. Struct retention across GC cycles (must keep structs alive on stack/arrays)
+nodes = []
+for (i in Range(0, 250)) {
+    nd = NodeItem(i, "node-" + i, i + 0.25)
+    nodes.push(nd)
+    // Heavy garbage structs/strings to force collections
+    tmp = NodeItem(999, "garbage-" + i, 9.9)
+}
+
+structOk = 1
+for (i in Range(0, 250)) {
+    nd = nodes[i]
+    if (nd.id != i or nd.score != (i + 0.25)) {
+        structOk = 0
+    }
+}
+print("structsOk=" + structOk)
+
+// 4. String growth & retention
+accStr = ""
+for (i in Range(0, 1500)) {
+    accStr = accStr + "x"
+    junk = "temp-" + i
+}
+print("stringsOk=" + (len(accStr) == 1500))

@@ -1,0 +1,4 @@
+// EXPECT_EXIT: nonzero
+// EXPECT_ERR_CONTAINS: Undefined
+
+print(neverDeclaredVariable)

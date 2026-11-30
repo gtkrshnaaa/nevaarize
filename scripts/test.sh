@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Nevaarize Isolated Test Runner
-# Executes test suites and benchmarks inside a resource-constrained container.
-# Enforces a hard 50% cap on host CPU cores and physical RAM to prevent
-# host lockups, swap thrashing, or thermal reboots.
+# Executes test suites, fuzzers, and benchmarks inside a resource-constrained
+# Docker container enforcing 50% of currently free host CPU and RAM.
 # ==============================================================================
 
 set -euo pipefail
@@ -12,38 +11,103 @@ IMAGE_NAME="nevaarize-test:latest"
 WORKSPACE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # ------------------------------------------------------------------------------
-# Resource Discovery & 50% Boundary Calculation
+# Live Free Resource Discovery & 50% Ceiling Calculation
 # ------------------------------------------------------------------------------
-HOST_CORES=$(nproc)
-LIMIT_CORES=$(( HOST_CORES / 2 ))
-if [ "$LIMIT_CORES" -lt 1 ]; then
-    LIMIT_CORES=1
+RESOURCE_PERCENT="${CONTAINER_RESOURCE_PERCENT:-50}"
+MIN_CPU_BUDGET="${CONTAINER_MIN_CPU_BUDGET:-0.5}"
+MIN_MEM_BUDGET_MB="${CONTAINER_MIN_MEM_BUDGET_MB:-768}"
+
+resource_cpu_sample() {
+    awk '/^cpu / {
+        limit = NF < 9 ? NF : 9;
+        idle = $5 + $6;
+        total = 0;
+        for (i = 2; i <= limit; i++) total += $i;
+        print idle, total;
+        exit;
+    }' /proc/stat
+}
+
+read -r idle_a total_a < <(resource_cpu_sample)
+sleep 0.25
+read -r idle_b total_b < <(resource_cpu_sample)
+
+TOTAL_CORES="$(nproc)"
+FREE_CORES="$(awk -v t="$TOTAL_CORES" -v i="$((idle_b - idle_a))" -v a="$((total_b - total_a))" 'BEGIN {
+    f = a > 0 ? t * (i / a) : t;
+    if (f < 0) f = 0;
+    if (f > t) f = t;
+    printf "%.2f", f;
+}')"
+CONTAINER_CPUS="$(awk -v f="$FREE_CORES" -v p="$RESOURCE_PERCENT" 'BEGIN { printf "%.2f", f * (p / 100) }')"
+AVAILABLE_MB="$(awk '/^MemAvailable:/ {print int($2 / 1024); exit}' /proc/meminfo)"
+CONTAINER_MEM_MB=$((AVAILABLE_MB * RESOURCE_PERCENT / 100))
+
+if awk -v v="$CONTAINER_CPUS" -v m="$MIN_CPU_BUDGET" 'BEGIN { exit !(v < m) }'; then
+    echo "[x] Insufficient free CPU headroom: ${FREE_CORES} free, ${CONTAINER_CPUS} budget, minimum ${MIN_CPU_BUDGET}." >&2
+    exit 1
+fi
+if [ "$CONTAINER_MEM_MB" -lt "$MIN_MEM_BUDGET_MB" ]; then
+    echo "[x] Insufficient free RAM headroom: ${AVAILABLE_MB} MB free, ${CONTAINER_MEM_MB} MB budget, minimum ${MIN_MEM_BUDGET_MB} MB." >&2
+    exit 1
 fi
 
-TOTAL_MEM_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-LIMIT_MEM_MB=$(( TOTAL_MEM_KB / 1024 / 2 ))
+export CONTAINER_CPUS CONTAINER_MEM_MB
 
 echo "================================================================================"
 echo "[*] Nevaarize Isolated Container Sandbox"
 echo "--------------------------------------------------------------------------------"
-echo "[*] Host CPU Cores   : ${HOST_CORES} -> Limit (50%): ${LIMIT_CORES} cores"
-echo "[*] Host Total RAM   : $(( TOTAL_MEM_KB / 1024 )) MB -> Limit (50%): ${LIMIT_MEM_MB} MB"
+echo "[*] Host Free CPU    : ${FREE_CORES}/${TOTAL_CORES} cores -> Budget (${RESOURCE_PERCENT}%): ${CONTAINER_CPUS} cores"
+echo "[*] Host Free RAM    : ${AVAILABLE_MB} MB -> Budget (${RESOURCE_PERCENT}%): ${CONTAINER_MEM_MB} MB"
 echo "[*] Swap Thrash Guard: Enforced (Swap Limit = Memory Limit)"
 echo "================================================================================"
 
 # ------------------------------------------------------------------------------
-# Pre-flight Image Check
+# Pre-flight Image Check & Offline-Safe Fallback
 # ------------------------------------------------------------------------------
-if ! docker image inspect "${IMAGE_NAME}" >/dev/null 2>&1; then
-    echo "[*] Docker image ${IMAGE_NAME} not found. Building..."
-    docker build -t "${IMAGE_NAME}" -f "${WORKSPACE_DIR}/Dockerfile" "${WORKSPACE_DIR}"
-    echo "[OK] Image build completed."
-fi
+RESOLVED_IMAGE="${IMAGE_NAME}"
+
+ensure_image() {
+    if [ -n "${NEVAARIZE_TEST_IMAGE:-}" ]; then
+        RESOLVED_IMAGE="${NEVAARIZE_TEST_IMAGE}"
+        return 0
+    fi
+
+    if docker image inspect "${IMAGE_NAME}" >/dev/null 2>&1; then
+        RESOLVED_IMAGE="${IMAGE_NAME}"
+        return 0
+    fi
+
+    if docker image inspect "aicodeeditor-builder:latest" >/dev/null 2>&1; then
+        if ! timeout 2 bash -c 'cat < /dev/null > /dev/tcp/archive.ubuntu.com/80' >/dev/null 2>&1; then
+            RESOLVED_IMAGE="aicodeeditor-builder:latest"
+            echo "[!] Network offline; using cached sandbox image ${RESOLVED_IMAGE}."
+            return 0
+        fi
+    fi
+
+    echo "[*] Building Docker image ${IMAGE_NAME}..."
+    if docker build -t "${IMAGE_NAME}" -f "${WORKSPACE_DIR}/Dockerfile" "${WORKSPACE_DIR}"; then
+        RESOLVED_IMAGE="${IMAGE_NAME}"
+        echo "[OK] Image build completed."
+        return 0
+    fi
+
+    if docker image inspect "aicodeeditor-builder:latest" >/dev/null 2>&1; then
+        RESOLVED_IMAGE="aicodeeditor-builder:latest"
+        echo "[!] Docker apt build unavailable; falling back to cached ${RESOLVED_IMAGE}."
+        return 0
+    fi
+
+    echo "[x] No suitable Docker sandbox image available." >&2
+    exit 1
+}
 
 # ------------------------------------------------------------------------------
 # Execution Helper
 # ------------------------------------------------------------------------------
 run_sandbox() {
+    ensure_image
     local tty_arg=""
     if [ -t 0 ] && [ -t 1 ]; then
         tty_arg="-it"
@@ -53,12 +117,15 @@ run_sandbox() {
 
     set +e
     docker run --rm ${tty_arg} \
-        --memory="${LIMIT_MEM_MB}m" \
-        --memory-swap="${LIMIT_MEM_MB}m" \
-        --cpus="${LIMIT_CORES}.0" \
+        --network=none \
+        --memory="${CONTAINER_MEM_MB}m" \
+        --memory-swap="${CONTAINER_MEM_MB}m" \
+        --cpus="${CONTAINER_CPUS}" \
+        -e HOME=/tmp \
+        -e TMPDIR=/workspace/build/tmp \
         -v "${WORKSPACE_DIR}:/workspace" \
         -w /workspace \
-        "${IMAGE_NAME}" \
+        "${RESOLVED_IMAGE}" \
         "$@"
     local exit_code=$?
     set -e
@@ -66,7 +133,7 @@ run_sandbox() {
     if [ $exit_code -eq 137 ]; then
         echo "--------------------------------------------------------------------------------"
         echo "[!] Container terminated with exit code 137 (OOMKilled)."
-        echo "[!] Memory exceeded the 50% host threshold (${LIMIT_MEM_MB} MB)."
+        echo "[!] Memory exceeded the ${RESOURCE_PERCENT}% free host threshold (${CONTAINER_MEM_MB} MB)."
         echo "[!] Host system remains fully protected and responsive."
         echo "--------------------------------------------------------------------------------"
         return 137
@@ -83,22 +150,40 @@ run_sandbox() {
 MODE="${1:-all}"
 
 case "$MODE" in
+    rebuild-image)
+        echo "[*] Rebuilding Docker image ${IMAGE_NAME}..."
+        docker build --no-cache -t "${IMAGE_NAME}" -f "${WORKSPACE_DIR}/Dockerfile" "${WORKSPACE_DIR}"
+        echo "[OK] Image rebuild completed."
+        ;;
+
     all)
-        echo "[*] Running default test suite: clean build and smoke tests..."
-        run_sandbox bash -c "make clean && make release && ./bin/nevaarize examples/basics.nva"
-        echo "[OK] Test suite execution finished successfully."
+        echo "[*] Running clean build, smoke check, and core golden/negative tests..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture"
+        echo "[OK] Default verification finished successfully."
         ;;
 
     build)
         echo "[*] Compiling release binary in sandbox..."
-        run_sandbox make release
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release"
         echo "[OK] Build completed."
         ;;
 
     build-asan)
         echo "[*] Compiling AddressSanitizer/LeakSanitizer binary in sandbox..."
-        run_sandbox bash -c "make clean && make debug CXXFLAGS_DEBUG='-std=c++23 -Wall -Wextra -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP'"
-        echo "[OK] ASan build completed (bin/nevaarize-debug)."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) asan"
+        echo "[OK] ASan build completed (bin/nevaarize-asan)."
+        ;;
+
+    build-stress-gc)
+        echo "[*] Compiling STRESS_GC binary in sandbox..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) stress-gc"
+        echo "[OK] STRESS_GC build completed (bin/nevaarize-stress-gc)."
+        ;;
+
+    build-fuzz)
+        echo "[*] Compiling libFuzzer targets in sandbox..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) fuzz"
+        echo "[OK] Fuzz targets built (bin/nevaarize-fuzz-frontend, bin/nevaarize-fuzz-jit)."
         ;;
 
     run)
@@ -106,7 +191,7 @@ case "$MODE" in
             echo "[x] Error: specify script path. Usage: ./scripts/test.sh run <path/to/script.nva>"
             exit 1
         fi
-        run_sandbox bash -c "test -f bin/nevaarize || make release"
+        run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release"
         echo "[*] Executing script: $2"
         run_sandbox ./bin/nevaarize "$2"
         ;;
@@ -116,10 +201,19 @@ case "$MODE" in
             echo "[x] Error: specify script path. Usage: ./scripts/test.sh asan <path/to/script.nva>"
             exit 1
         fi
-        echo "[*] Ensuring ASan debug binary is built..."
-        run_sandbox bash -c "test -f bin/nevaarize-debug || make debug CXXFLAGS_DEBUG='-std=c++23 -Wall -Wextra -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP'"
+        run_sandbox bash -c "test -f bin/nevaarize-asan || make -j\$(nproc) asan"
         echo "[*] Running script with AddressSanitizer & LeakSanitizer: $2"
-        run_sandbox ./bin/nevaarize-debug "$2"
+        run_sandbox ./bin/nevaarize-asan "$2"
+        ;;
+
+    stress-gc)
+        if [ -z "${2:-}" ]; then
+            echo "[x] Error: specify script path. Usage: ./scripts/test.sh stress-gc <path/to/script.nva>"
+            exit 1
+        fi
+        run_sandbox bash -c "test -f bin/nevaarize-stress-gc || make -j\$(nproc) stress-gc"
+        echo "[*] Running script under STRESS_GC: $2"
+        run_sandbox ./bin/nevaarize-stress-gc "$2"
         ;;
 
     valgrind)
@@ -127,19 +221,51 @@ case "$MODE" in
             echo "[x] Error: specify script path. Usage: ./scripts/test.sh valgrind <path/to/script.nva>"
             exit 1
         fi
-        echo "[*] Ensuring debug binary without AVX-512 is built for Valgrind..."
-        run_sandbox bash -c "test -f bin/nevaarize-debug || make debug"
+        echo "[*] Ensuring debug binary is built for Valgrind..."
+        run_sandbox bash -c "test -f bin/nevaarize-debug || make -j\$(nproc) debug"
         echo "[*] Running Valgrind leak check on: $2"
         run_sandbox valgrind \
             --leak-check=full \
             --show-leak-kinds=all \
             --track-origins=yes \
+            --error-exitcode=1 \
             ./bin/nevaarize-debug "$2"
+        ;;
+
+    golden)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/runner.py --suite golden"
+        ;;
+
+    negative)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/runner.py --suite negative"
+        ;;
+
+    torture)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/runner.py --suite torture"
+        ;;
+
+    stress-gc-suite)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) stress-gc && python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture"
+        ;;
+
+    asan-suite)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) asan && python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture"
+        ;;
+
+    diff)
+        COUNT="${2:-500}"
+        SEED="${3:-1337}"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/differential/diff_runner.py --count ${COUNT} --seed ${SEED}"
+        ;;
+
+    fuzz)
+        SECONDS_PER_TARGET="${2:-15}"
+        run_sandbox bash -c "mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit && make -j\$(nproc) fuzz && ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=${SECONDS_PER_TARGET} -max_len=4096"
         ;;
 
     quarantine)
         echo "[*] Ensuring release binary is compiled..."
-        run_sandbox bash -c "test -f bin/nevaarize || make release"
+        run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release"
         echo "[*] Executing quarantine test suite across examples/richcodesample/*.nva..."
         run_sandbox bash -c '
             passed=0
@@ -166,10 +292,32 @@ case "$MODE" in
 
     examples)
         echo "[*] Ensuring release binary is compiled..."
-        run_sandbox bash -c "test -f bin/nevaarize || make release"
+        run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release"
         echo "[*] Executing comprehensive example suite and regenerating verification report..."
         run_sandbox bash examples/runExamples.sh
         echo "[OK] Example suite verification completed."
+        ;;
+
+    verify)
+        echo "[*] Running complete multi-layer Nevaarize verification pipeline..."
+        run_sandbox bash -c "
+            set -euo pipefail
+            mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit
+            make -j\$(nproc) release debug stress-gc asan fuzz
+            python3 tests/runner.py --bin ./bin/nevaarize --suite golden --suite negative --suite torture
+            python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture
+            python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture
+            python3 tests/differential/diff_runner.py --count 2000 --seed 2026
+            ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=15 -max_len=4096
+            ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=15 -max_len=4096
+            if command -v valgrind >/dev/null 2>&1; then
+                valgrind --leak-check=full --error-exitcode=1 ./bin/nevaarize-debug tests/torture/memory_gc_torture.nva
+            else
+                echo '[!] valgrind not installed in fallback image; ASan+LSan checks already executed.'
+            fi
+            bash examples/runExamples.sh
+        "
+        echo "[OK] Full verification pipeline passed."
         ;;
 
     shell)
@@ -186,17 +334,29 @@ case "$MODE" in
         echo "Usage: ./scripts/test.sh [command] [args]"
         echo ""
         echo "Commands:"
-        echo "  all                  Clean build and run smoke tests (default)"
-        echo "  build                Compile release binary inside container"
-        echo "  build-asan           Compile binary with AddressSanitizer/LeakSanitizer"
-        echo "  quarantine           Run quarantine test suite across rich code samples"
-        echo "  examples             Run comprehensive test runner (examples/runExamples.sh) in sandbox"
-        echo "  run <script.nva>     Execute script inside container"
-        echo "  asan <script.nva>    Execute script under AddressSanitizer & LeakSanitizer"
-        echo "  valgrind <script>    Run Valgrind memcheck on script"
-        echo "  shell                Spawn interactive bash shell inside container"
-        echo "  stats                Stream live container CPU/RAM stats"
-        echo "  help                 Display this help reference"
+        echo "  all                   Build release and run golden/negative/torture suites (default)"
+        echo "  verify                Run full multi-layer suite (golden, negative, torture, stress-gc, asan, diff, fuzz, valgrind, examples)"
+        echo "  build                 Compile release binary inside container"
+        echo "  build-asan            Compile binary with AddressSanitizer/LeakSanitizer"
+        echo "  build-stress-gc       Compile binary with NEVAARIZE_STRESS_GC enabled"
+        echo "  build-fuzz            Compile libFuzzer targets with clang++"
+        echo "  rebuild-image         Rebuild Docker image from Dockerfile"
+        echo "  golden                Run positive golden assertion suite"
+        echo "  negative              Run negative error-contract test suite"
+        echo "  torture               Run combinatorial micro-semantics torture suite"
+        echo "  stress-gc-suite       Run golden & torture suites under STRESS_GC"
+        echo "  asan-suite            Run golden & torture suites under ASan/LSan"
+        echo "  diff [N] [seed]       Run N differential random programs against reference oracle"
+        echo "  fuzz [seconds]        Run libFuzzer on frontend and JIT for N seconds each"
+        echo "  quarantine            Run quarantine test suite across rich code samples"
+        echo "  examples              Run comprehensive example runner (examples/runExamples.sh)"
+        echo "  run <script.nva>      Execute script inside container"
+        echo "  asan <script.nva>     Execute script under AddressSanitizer & LeakSanitizer"
+        echo "  stress-gc <script>    Execute script under STRESS_GC"
+        echo "  valgrind <script>     Run Valgrind memcheck on script"
+        echo "  shell                 Spawn interactive bash shell inside container"
+        echo "  stats                 Stream live container CPU/RAM stats"
+        echo "  help                  Display this help reference"
         ;;
 
     *)

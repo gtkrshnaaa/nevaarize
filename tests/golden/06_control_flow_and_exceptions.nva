@@ -1,0 +1,73 @@
+// EXPECT_EXACT_OUT:
+// | 2.5
+// | 10
+// | 0
+// | 1
+// | 3
+// | 6
+// | 10
+// | 15
+// | 21
+// | 28
+// | 36
+// | 32.0
+// | 60.0
+// | caught=divzero
+// | finallyDone
+// | outer=rethrow
+
+// Type change across branches (int -> float in one branch, int in other)
+func branchValue(flag) {
+    v = 5
+    if (flag == 1) {
+        v = 2.5
+    } else {
+        v = 10
+    }
+    return v
+}
+print(branchValue(1))
+print(branchValue(0))
+
+// Unroll boundary tests for N = 0..8
+for (n in Range(0, 9)) {
+    s = 0
+    i = 0
+    while (i < n) {
+        s = s + (i + 1)
+        i = i + 1
+    }
+    print(s)
+}
+
+// Non-additive float loop (cannot use naive 0-init shadow accumulator sum)
+prod = 1.0
+k = 0
+while (k < 5) {
+    prod = prod * 2.0
+    k = k + 1
+}
+print(prod)
+
+// Float assignment inside loop
+lastVal = 0.0
+m = 1
+while (m <= 6) {
+    lastVal = m * 10.0
+    m = m + 1
+}
+print(lastVal)
+
+// Exception handling and finally
+try {
+    try {
+        throw "divzero"
+    } catch (inner) {
+        print("caught=" + inner)
+        throw "rethrow"
+    } finally {
+        print("finallyDone")
+    }
+} catch (outer) {
+    print("outer=" + outer)
+}

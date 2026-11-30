@@ -1,0 +1,89 @@
+struct Alpha { x, y, z }
+struct Beta { z, x, y }
+sa = Alpha(40, 35, 46)
+sb = Beta(38, 24, 37)
+print(sa.x, sa.y, sb.x, sb.z)
+func triSum(n) {
+    if (n <= 0) { return 0 }
+    return n + triSum(n - 1)
+}
+print(triSum(12))
+iv0 = 49
+iv1 = (-8)
+iv2 = (-1)
+iv3 = 31
+iv4 = (-4)
+iv5 = (-11)
+iv6 = 0
+iv7 = 39
+iv8 = (-24)
+iv9 = 47
+fv0 = (-2.5)
+fv1 = 1.5
+fv2 = 3.75
+fv3 = 1.5
+iv5 = (42 > iv1)
+fv1 = ((fv2 * (-3.5)) - (-3.5))
+if (iv3 > -8) {
+    iv1 = iv1 + 10
+} else {
+    iv1 = iv1 - 7
+}
+fv2 = ((fv1 * 1.0) + ((iv8 + 0.0) + (-3.5)))
+if (iv9 > 9) {
+    iv0 = iv0 + 17
+} else {
+    iv0 = iv0 - 16
+}
+fv2 = ((0.0 * 1.5) * (fv2 + 2.25))
+iv0 = (42 >= (iv9 > iv2))
+fv3 = (fv2 * fv3)
+for (li8 in Range(0, 11)) {
+    iv7 = iv7 + 5
+}
+iv0 = (((2 < iv4) >> 11) | 5)
+if (iv5 > -15) {
+    iv4 = iv4 + 16
+} else {
+    iv4 = iv4 - 17
+}
+for (li11 in Range(0, 6)) {
+    iv2 = iv2 + 1
+}
+fv3 = ((4.75 + (iv8 + 0.0)) + fv0)
+if (iv2 > 12) {
+    iv9 = iv9 + 2
+} else {
+    iv9 = iv9 - 18
+}
+fv0 = (4.75 + ((iv3 + 0.0) * fv1))
+fv3 = (((-3.5) - (-1.25)) - (0.5 + fv1))
+iv2 = (((iv6 - iv8) ^ (iv1 | (-1))) > (-100))
+for (li17 in Range(0, 10)) {
+    iv3 = iv3 + 1
+}
+for (li18 in Range(0, 10)) {
+    iv6 = iv6 + 3
+}
+for (li19 in Range(0, 2)) {
+    iv0 = iv0 + 7
+}
+iv5 = (((-409) < (3 <= iv2)) - (-1))
+iv6 = (35 | (0 >= (iv8 >= iv4)))
+dynArr = []
+dynArr.push(91)
+dynArr.push(81)
+poppedVal = dynArr.pop()
+print(poppedVal, dynArr.size())
+dynMap = {}
+dynMap["k2"] = 53
+dynMap["k5"] = 899
+dynMap["k3"] = 376
+dynMap["k6"] = 334
+dynMap["k0"] = 796
+dynMap["k2"] = 599
+dynMap["k4"] = 339
+dynMap.remove("k5")
+print(dynMap.size(), dynMap.has("k1"))
+print(iv0 + iv1 + iv2 + iv3 + iv4 + iv5 + iv6 + iv7 + iv8 + iv9)
+print(fv0 + fv1 + fv2 + fv3)

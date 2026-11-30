@@ -1,0 +1,68 @@
+struct Alpha { x, y, z }
+struct Beta { z, x, y }
+sa = Alpha(29, 24, 37)
+sb = Beta(3, 20, 21)
+print(sa.x, sa.y, sb.x, sb.z)
+func triSum(n) {
+    if (n <= 0) { return 0 }
+    return n + triSum(n - 1)
+}
+print(triSum(14))
+iv0 = (-3)
+iv1 = 41
+iv2 = (-27)
+iv3 = (-49)
+iv4 = 4
+iv5 = (-26)
+iv6 = (-13)
+iv7 = 1
+iv8 = 34
+iv9 = (-42)
+fv0 = (-0.5)
+fv1 = (-0.5)
+fv2 = 0.5
+fv3 = 3.75
+iv0 = (7 ^ ((iv8 % 1) + (iv5 / 13)))
+iv2 = (((iv8 ^ 100) >= 100) + (-1))
+iv9 = (iv0 >> 7)
+if (iv0 > -5) {
+    iv1 = iv1 + 17
+} else {
+    iv1 = iv1 - 6
+}
+fv0 = (fv3 - (fv2 * fv1))
+fv0 = (fv2 - ((iv8 + 0.0) + (iv0 + 0.0)))
+iv9 = (((iv5 != iv9) % iv5) / iv0)
+fv0 = ((-3.5) - 1.0)
+iv7 = (iv8 > ((iv3 < iv5) >> 9))
+if (iv9 > -11) {
+    iv9 = iv9 + 2
+} else {
+    iv9 = iv9 - 14
+}
+if (iv9 > -19) {
+    iv5 = iv5 + 20
+} else {
+    iv5 = iv5 - 2
+}
+fv0 = ((fv1 + (iv9 + 0.0)) - 0.5)
+fv3 = (1.5 * (fv3 - fv0))
+iv3 = (iv6 >= (iv5 & (iv2 | 13)))
+fv2 = ((fv1 * 0.0) - fv0)
+dynArr = []
+dynArr.push(47)
+dynMap = {}
+dynMap["k3"] = 802
+dynMap["k2"] = 454
+dynMap["k0"] = 658
+dynMap["k2"] = 726
+dynMap["k5"] = 453
+dynMap["k2"] = 601
+dynMap["k4"] = 59
+dynMap["k3"] = 230
+dynMap["k0"] = 190
+dynMap["k1"] = 538
+dynMap.remove("k2")
+print(dynMap.size(), dynMap.has("k3"))
+print(iv0 + iv1 + iv2 + iv3 + iv4 + iv5 + iv6 + iv7 + iv8 + iv9)
+print(fv0 + fv1 + fv2 + fv3)

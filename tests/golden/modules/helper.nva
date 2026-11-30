@@ -1,0 +1,12 @@
+func addScaled(a, b) {
+    return (a + b) * 2
+}
+
+struct PairBox {
+    left,
+    right
+}
+
+func sumPair(box) {
+    return box.left + box.right
+}

@@ -1,0 +1,98 @@
+// EXPECT_EXACT_OUT:
+// | sumDown=2001000
+// | mutual=1
+// | diamond=16
+// | asyncSum=499500
+// | asyncBatchOk=1
+// | asyncFaultCaught=1
+
+func sumDown(n, acc) {
+    if (n <= 0) {
+        return acc
+    }
+    return sumDown(n - 1, acc + n)
+}
+
+func ping(n) {
+    if (n == 0) {
+        return 1
+    }
+    return pong(n - 1)
+}
+
+func pong(n) {
+    if (n == 0) {
+        return 0
+    }
+    return ping(n - 1)
+}
+
+// Diamond call graph (tests against exponential code blowup)
+func d5(x) { return x + 1 }
+func d4(x) { return d5(x) + d5(x) }
+func d3(x) { return d4(x) + d4(x) }
+func d2(x) { return d3(x) + d3(x) }
+func d1(x) { return d2(x) + d2(x) }
+
+print("sumDown=" + sumDown(2000, 0))
+print("mutual=" + (ping(200) == 1 and ping(201) == 0))
+print("diamond=" + d1(0))
+
+// True concurrent async functions with multi-arg and heap return values
+async function asyncRangeSum(start, end) {
+    s = 0
+    for (i in Range(start, end)) {
+        s = s + i
+    }
+    return s
+}
+
+async function asyncBuildPayload(id, count) {
+    arr = []
+    for (i in Range(0, count)) {
+        arr.push(id * 100 + i)
+    }
+    return arr
+}
+
+async function asyncWillThrow(code) {
+    if (code < 0) {
+        throw "asyncError:" + code
+    }
+    return code
+}
+
+singleTask = asyncRangeSum(0, 1000)
+print("asyncSum=" + (await singleTask))
+
+t1 = asyncBuildPayload(1, 5)
+t2 = asyncBuildPayload(2, 5)
+t3 = asyncBuildPayload(3, 5)
+t4 = asyncBuildPayload(4, 5)
+t5 = asyncRangeSum(10, 20)
+t6 = asyncRangeSum(20, 30)
+
+a1 = await t1
+a2 = await t2
+a3 = await t3
+a4 = await t4
+s5 = await t5
+s6 = await t6
+
+batchOk = 1
+if (a1[4] != 104 or a2[4] != 204 or a3[4] != 304 or a4[4] != 404) {
+    batchOk = 0
+}
+if (s5 != 145 or s6 != 245) {
+    batchOk = 0
+}
+print("asyncBatchOk=" + batchOk)
+
+faultCaught = 0
+try {
+    bad = asyncWillThrow(-7)
+    val = await bad
+} catch (err) {
+    faultCaught = 1
+}
+print("asyncFaultCaught=" + faultCaught)

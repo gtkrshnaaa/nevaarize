@@ -1,0 +1,53 @@
+// EXPECT_EXACT_OUT:
+// | 20
+// | 120
+// | 1
+// | 0
+// | 1
+// | 0
+// | 55
+// | 40
+// | 15
+
+import "modules/helper.nva" as h
+
+func fib(n) {
+    if (n <= 1) {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+func fact(n) {
+    if (n <= 1) {
+        return 1
+    }
+    return n * fact(n - 1)
+}
+
+// Mutual recursion
+func isEven(n) {
+    if (n == 0) {
+        return 1
+    }
+    return isOdd(n - 1)
+}
+
+func isOdd(n) {
+    if (n == 0) {
+        return 0
+    }
+    return isEven(n - 1)
+}
+
+// Multiple independent calls to same function
+print(h.addScaled(3, 7))
+print(fact(5))
+print(isEven(10))
+print(isOdd(10))
+print(isOdd(11))
+print(isEven(11))
+print(fib(10))
+print(h.addScaled(5, 15))
+pb = PairBox(7, 8)
+print(h.sumPair(pb))

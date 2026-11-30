@@ -1,0 +1,5 @@
+// EXPECT_EXIT: nonzero
+// EXPECT_ERR_CONTAINS: not found
+
+import "doesNotExistModule.nva" as missing
+print(1)
