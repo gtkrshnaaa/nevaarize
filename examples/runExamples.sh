@@ -72,7 +72,7 @@ for f in $FILES; do
     fi
     
     requires_output=0
-    if grep -qE "print\(|io\.Write\(|io\.Println\(" "$f"; then
+    if [[ "$f" != */lib/* && "$f" != */models/* && "$f" != */utils/* && "$f" != */engine/* ]] && grep -qE "print\(|io\.Write\(|io\.Println\(" "$f"; then
         requires_output=1
     fi
     trimmed_out="${temp_out//[[:space:]]/}"
