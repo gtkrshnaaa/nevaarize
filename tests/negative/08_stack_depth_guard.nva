@@ -1,0 +1,8 @@
+// EXPECT_EXIT: nonzero
+// EXPECT_ERR_CONTAINS: Maximum call stack depth exceeded
+
+func infiniteRecurse(n) {
+    return infiniteRecurse(n + 1)
+}
+
+print(infiniteRecurse(0))

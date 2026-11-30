@@ -1,0 +1,54 @@
+// EXPECT_EXACT_OUT:
+// | 4950
+// | async-done
+// | 3
+// | 30
+// | caught-async=bad-input
+
+async function sumUpTo(n) {
+    acc = 0
+    for (i in Range(0, n)) {
+        acc = acc + i
+    }
+    return acc
+}
+
+async function formatLabel(prefix) {
+    return prefix + "-done"
+}
+
+async function makeTriplet(base) {
+    res = []
+    res.push(base * 10)
+    res.push(base * 20)
+    res.push(base * 30)
+    return res
+}
+
+async function mayFail(flag) {
+    if (flag < 0) {
+        throw "bad-input"
+    }
+    return 1
+}
+
+t1 = sumUpTo(100)
+t2 = formatLabel("async")
+t3 = makeTriplet(1)
+
+r1 = await t1
+r2 = await t2
+r3 = await t3
+
+print(r1)
+print(r2)
+print(r3.size())
+print(r3[2])
+
+try {
+    bad = mayFail(-1)
+    v = await bad
+    print("unexpected=" + v)
+} catch (err) {
+    print("caught-async=" + err)
+}

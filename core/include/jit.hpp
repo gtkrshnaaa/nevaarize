@@ -34,6 +34,7 @@ struct VarLocation {
     bool isRegister = false;      // Pinned to a general-purpose register
     bool isXMMRegister = false;   // Pinned to an XMM register (for float variables)
     X64Reg reg = X64Reg::RAX;     // GPR or XMM register depending on which flag is set
+    std::string structType;       // Known struct type name if bound to a struct variable
 };
 
 /**
@@ -41,8 +42,8 @@ struct VarLocation {
  * Holds register for value bits and register for type tag.
  */
 struct JITValue {
-    X64Reg valueReg;
-    X64Reg typeReg;
+    X64Reg valueReg = X64Reg::RSP;
+    X64Reg typeReg = X64Reg::RSP;
 };
 
 /**
@@ -102,6 +103,11 @@ public:
      */
     void retainReplAST(std::shared_ptr<AST> ast) { replASTHistory.push_back(std::move(ast)); }
 
+    /**
+     * Toggle compiler optimization passes (constant folding, static type specialization, loop pinning).
+     */
+    void setDisableOptimizations(bool disabled) { disableOptimizations = disabled; }
+
 private:
     std::unique_ptr<ExecutableMemory> execMem;
     CodeGenerator codegen;
@@ -123,23 +129,37 @@ private:
     
     // User function storage
     struct FuncInfo {
-        NodeIndex bodyIndex;
+        NodeIndex bodyIndex = INVALID_NODE;
         std::vector<std::string> paramNames;
-        size_t compiledOffset;
-        bool isCompiled;
-        bool isAsync;
-        const AST* sourceAST;  // Which AST contains this function (nullptr = currentAST)
-        std::vector<size_t> recursiveCallPatches; // Track locations of recursive calls that need patching
-        int32_t startStackSlot = 0; // Stack slot at function entry for dynamic recursive frame calculation
+        size_t compiledOffset = 0;
+        bool isCompiled = false;
+        bool isAsync = false;
+        bool queued = false;
+        const AST* sourceAST = nullptr;  // Which AST contains this function (nullptr = currentAST)
+        std::string modulePrefix;
+        std::vector<size_t> callPatches; // rel32 CALL offsets for standalone calls
+        std::vector<size_t> addrPatches; // 64-bit address patches for async spawns
+        std::vector<size_t> recursiveCallPatches;
+        std::unordered_set<std::string> visibleGlobals;
+        int32_t startStackSlot = 0;
     };
     std::unordered_map<std::string, FuncInfo> userFunctions;
+    std::unordered_map<std::string, VarLocation> topLevelVars;
+    std::unordered_set<std::string> activeVisibleGlobals;
+    std::vector<std::string> pendingFunctionQueue;
+    bool compilingStandaloneFn = false;
+    bool disableOptimizations = false;
+    std::string currentModulePrefix;
+    void* mainFrameRbp = nullptr;
     
     // Struct storage
     struct StructInfo {
+        int64_t structId = 0;
         std::vector<std::string> fieldNames;
-        size_t size;
+        size_t size = 0;
     };
     std::unordered_map<std::string, StructInfo> structs;
+    int64_t nextStructId = 1;
     
     // Module storage (for IMPORT_FILE)
     struct ModuleInfo {
@@ -166,6 +186,16 @@ private:
 
     // Jump patches for return statements inside inlined function bodies
     std::vector<size_t> inlinedReturnPatches;
+    std::vector<NodeIndex> activeFinallyBlocks;
+    size_t tryFrameDepth = 0;
+
+    struct LoopContext {
+        std::vector<size_t> breakPatches;
+        std::vector<size_t> continuePatches;
+        size_t finallyDepth = 0;
+        size_t tryDepth = 0;
+    };
+    std::vector<LoopContext> loopStack;
 
     // XMM register pinning for float variables in hot loops
     bool xmmInUse[8];  // XMM0-XMM7 usage tracking
@@ -184,6 +214,8 @@ private:
     JITValue compileExpr(const AST& ast, NodeIndex idx);
     bool isStaticInt(const AST& ast, NodeIndex idx) const;
     bool isStaticFloat(const AST& ast, NodeIndex idx) const;
+    void invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx);
+    bool isPureAdditiveFloatAccum(const AST& ast, NodeIndex bodyIdx, const std::string& varName) const;
     
     // AST compilation - statements
     void compileStatement(const AST& ast, NodeIndex idx);
@@ -192,12 +224,20 @@ private:
     void compileIf(const AST& ast, NodeIndex idx);
     void compileWhile(const AST& ast, NodeIndex idx);
     void compileFor(const AST& ast, NodeIndex idx);
+    void compileBreakOrContinue(const AST& ast, bool isBreak);
     void compileReturn(const AST& ast, NodeIndex idx);
     void compileTryCatch(const AST& ast, NodeIndex idx);
     void compileThrow(const AST& ast, NodeIndex idx);
     void compileCall(const AST& ast, NodeIndex idx);
     void compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync = false);
     JITValue compileUserCall(const AST& ast, NodeIndex idx, const std::string& funcName);
+    void compileStandaloneFunction(const std::string& funcName);
+    void emitLoadGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg);
+    void emitStoreGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg);
+    bool isVisibleGlobal(const std::string& name) const {
+        return compilingStandaloneFn && activeVisibleGlobals.count(name) > 0 && topLevelVars.count(name) > 0;
+    }
+    std::string resolveUserFunctionName(const std::string& rawName) const;
     JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType);
     
     // Native function call emission

@@ -1,0 +1,1059 @@
+import stdlib time as t
+
+// Higher-Order Function Pipeline Suite: Map, Filter, Fold, and Zip Transforms
+// Technical characteristics:
+// - Composable higher-order functional pipeline engine processing structured list streams
+// - Dynamic stage transformation pipeline chaining map, filter, fold, scan, flatMap, and zip transforms
+// - Functor, Monad, and Fold algebraic property and duality verification
+// - Pairwise stream combinators (zip, unzip, zipWith) with boundary truncation handling
+// - Fold left and fold right directional accumulator evaluation and non-associative operator duality
+// - Single-pass pipeline fusion optimization compared against multi-pass staged evaluation
+// - Domain simulation pipelines: Moving-average signal conditioning, Collatz orbit analytics, and vector kinematics
+// - High-throughput stress benchmark executing 25,000+ element multi-stage pipeline transformations
+// - Strict camelCase naming conventions enforced across all symbols (No-Underscore Policy)
+// - Zero external dependencies, zero emojis, and zero em dashes in code and output
+
+print("=== Nevaarize Higher-Order Function Pipeline Suite ===")
+suiteStartTime = t.millis()
+testSuiteFailures = 0
+
+// --- Function Registry Identifier Constants ---
+
+// Unary Function Identifiers
+fnIdIdentity = 1
+fnIdNegate = 2
+fnIdSquare = 3
+fnIdDouble = 4
+fnIdIncrement = 5
+fnIdDecrement = 6
+fnIdCollatzStep = 7
+fnIdAbs = 8
+fnIdMod10 = 9
+fnIdModularHash = 10
+fnIdCube = 11
+fnIdMultiplyByK = 12
+fnIdAddConst = 13
+fnIdClamp = 14
+fnIdCollatzLength = 15
+
+// FlatMap Function Identifiers
+fnIdFlatMapDuplicate = 1
+fnIdFlatMapTripleRange = 2
+fnIdFlatMapDivisors = 3
+
+// Pipeline Stage Type Identifiers
+stageTypeMap = 1
+stageTypeFilter = 2
+stageTypeFlatMap = 3
+stageTypeTake = 4
+stageTypeDrop = 5
+stageTypeScan = 6
+stageTypeZipWith = 7
+
+// Predicate Identifiers
+predIdIsEven = 20
+predIdIsOdd = 21
+predIdIsPositive = 22
+predIdIsNegative = 23
+predIdIsDivisibleBy3 = 24
+predIdIsDivisibleBy5 = 25
+predIdIsPrime = 26
+predIdGreaterThanThreshold = 27
+predIdLessThanThreshold = 28
+predIdInRange = 29
+
+// Binary Combinator Identifiers
+binIdAdd = 40
+binIdSubtract = 41
+binIdMultiply = 42
+binIdMax = 43
+binIdMin = 44
+binIdXor = 45
+binIdHypotSquared = 46
+binIdModAdd = 47
+binIdModMul = 48
+binIdDotProductPair = 49
+binIdWeightedSum = 50
+binIdEuclideanDistanceSquared = 51
+
+// --- Telemetry Counters ---
+
+transformCount = [0]
+predicateCount = [0]
+foldCount = [0]
+zipCount = [0]
+itemsProcessed = [0]
+
+// --- Helper Functions ---
+
+func isPrime(n) {
+    if (n <= 1) {
+        return false
+    }
+    if (n <= 3) {
+        return true
+    }
+    if (n % 2 == 0 or n % 3 == 0) {
+        return false
+    }
+    d = 5
+    while (d * d <= n) {
+        if (n % d == 0 or n % (d + 2) == 0) {
+            return false
+        }
+        d = d + 6
+    }
+    return true
+}
+
+func compareArrays(arr1, arr2) {
+    sz1 = arr1.size()
+    sz2 = arr2.size()
+    if (sz1 != sz2) {
+        return false
+    }
+    idx = 0
+    while (idx < sz1) {
+        if (arr1[idx] != arr2[idx]) {
+            return false
+        }
+        idx = idx + 1
+    }
+    return true
+}
+
+func shallowCopyArray(srcArr) {
+    newArr = []
+    for (elem in srcArr) {
+        newArr.push(elem)
+    }
+    return newArr
+}
+
+func computeCollatzLength(seed) {
+    if (seed <= 1) {
+        return 0
+    }
+    steps = 0
+    curr = seed
+    while (curr > 1) {
+        if (curr % 2 == 0) {
+            curr = curr / 2
+        } else {
+            curr = (curr * 3) + 1
+        }
+        steps = steps + 1
+    }
+    return steps
+}
+
+// --- Dispatch Registries ---
+
+func dispatchUnary(fnId, x, param1, param2) {
+    transformCount[0] = transformCount[0] + 1
+    if (fnId == 1) {
+        // fnIdIdentity
+        return x
+    } elif (fnId == 2) {
+        // fnIdNegate
+        return 0 - x
+    } elif (fnId == 3) {
+        // fnIdSquare
+        return x * x
+    } elif (fnId == 4) {
+        // fnIdDouble
+        return x * 2
+    } elif (fnId == 5) {
+        // fnIdIncrement
+        return x + 1
+    } elif (fnId == 6) {
+        // fnIdDecrement
+        return x - 1
+    } elif (fnId == 7) {
+        // fnIdCollatzStep
+        if (x % 2 == 0) {
+            return x / 2
+        }
+        return (x * 3) + 1
+    } elif (fnId == 8) {
+        // fnIdAbs
+        if (x < 0) {
+            return 0 - x
+        }
+        return x
+    } elif (fnId == 9) {
+        // fnIdMod10
+        rem = x % 10
+        if (rem < 0) {
+            return rem + 10
+        }
+        return rem
+    } elif (fnId == 10) {
+        // fnIdModularHash
+        return (x * 16777619) % 2147483647
+    } elif (fnId == 11) {
+        // fnIdCube
+        return x * x * x
+    } elif (fnId == 12) {
+        // fnIdMultiplyByK
+        prod = x * param1
+        if (param2 > 0) {
+            return prod % param2
+        }
+        return prod
+    } elif (fnId == 13) {
+        // fnIdAddConst
+        return x + param1
+    } elif (fnId == 14) {
+        // fnIdClamp (low = param1, high = param2)
+        if (x < param1) {
+            return param1
+        }
+        if (x > param2) {
+            return param2
+        }
+        return x
+    } elif (fnId == 15) {
+        // fnIdCollatzLength
+        return computeCollatzLength(x)
+    }
+    return x
+}
+
+func dispatchPredicate(predId, x, param1, param2) {
+    predicateCount[0] = predicateCount[0] + 1
+    if (predId == 20) {
+        // predIdIsEven
+        return (x % 2 == 0)
+    } elif (predId == 21) {
+        // predIdIsOdd
+        return (x % 2 != 0)
+    } elif (predId == 22) {
+        // predIdIsPositive
+        return (x > 0)
+    } elif (predId == 23) {
+        // predIdIsNegative
+        return (x < 0)
+    } elif (predId == 24) {
+        // predIdIsDivisibleBy3
+        return (x % 3 == 0)
+    } elif (predId == 25) {
+        // predIdIsDivisibleBy5
+        return (x % 5 == 0)
+    } elif (predId == 26) {
+        // predIdIsPrime
+        return isPrime(x)
+    } elif (predId == 27) {
+        // predIdGreaterThanThreshold
+        return (x > param1)
+    } elif (predId == 28) {
+        // predIdLessThanThreshold
+        return (x < param1)
+    } elif (predId == 29) {
+        // predIdInRange
+        return (x >= param1 and x <= param2)
+    }
+    return true
+}
+
+func dispatchBinary(binId, a, b, param1) {
+    foldCount[0] = foldCount[0] + 1
+    if (binId == 40) {
+        // binIdAdd
+        return a + b
+    } elif (binId == 41) {
+        // binIdSubtract
+        return a - b
+    } elif (binId == 42) {
+        // binIdMultiply
+        return a * b
+    } elif (binId == 43) {
+        // binIdMax
+        if (a > b) {
+            return a
+        }
+        return b
+    } elif (binId == 44) {
+        // binIdMin
+        if (a < b) {
+            return a
+        }
+        return b
+    } elif (binId == 45) {
+        // binIdXor
+        return a ^ b
+    } elif (binId == 46) {
+        // binIdHypotSquared
+        return (a * a) + (b * b)
+    } elif (binId == 47) {
+        // binIdModAdd
+        return (a + b) % 1000000007
+    } elif (binId == 48) {
+        // binIdModMul
+        return (a * b) % 1000000007
+    } elif (binId == 49) {
+        // binIdDotProductPair
+        return a * b
+    } elif (binId == 50) {
+        // binIdWeightedSum
+        return a + (b * param1)
+    } elif (binId == 51) {
+        // binIdEuclideanDistanceSquared
+        diff = a - b
+        return diff * diff
+    }
+    return a
+}
+
+// --- Core List Combinators ---
+
+func mapList(fnId, list, param1, param2) {
+    result = []
+    for (elem in list) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        transformed = dispatchUnary(fnId, elem, param1, param2)
+        result.push(transformed)
+    }
+    return result
+}
+
+func filterList(predId, list, param1, param2) {
+    result = []
+    for (elem in list) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        matches = dispatchPredicate(predId, elem, param1, param2)
+        if (matches) {
+            result.push(elem)
+        }
+    }
+    return result
+}
+
+func foldList(binId, initialAcc, list, param1) {
+    acc = initialAcc
+    for (elem in list) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        acc = dispatchBinary(binId, acc, elem, param1)
+    }
+    return acc
+}
+
+func comparePairArrays(arr1, arr2) {
+    sz1 = arr1.size()
+    sz2 = arr2.size()
+    if (sz1 != sz2) {
+        return false
+    }
+    idx = 0
+    while (idx < sz1) {
+        if (arr1[idx][0] != arr2[idx][0] or arr1[idx][1] != arr2[idx][1]) {
+            return false
+        }
+        idx = idx + 1
+    }
+    return true
+}
+
+func zipLists(listA, listB) {
+    result = []
+    szA = listA.size()
+    szB = listB.size()
+    minSz = szA
+    if (szB < minSz) {
+        minSz = szB
+    }
+    idx = 0
+    while (idx < minSz) {
+        zipCount[0] = zipCount[0] + 1
+        itemsProcessed[0] = itemsProcessed[0] + 2
+        pair = [listA[idx], listB[idx]]
+        result.push(pair)
+        idx = idx + 1
+    }
+    return result
+}
+
+func unzipLists(pairList) {
+    listA = []
+    listB = []
+    for (pair in pairList) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        listA.push(pair[0])
+        listB.push(pair[1])
+    }
+    return [listA, listB]
+}
+
+func zipWithLists(binId, listA, listB, param1) {
+    result = []
+    szA = listA.size()
+    szB = listB.size()
+    minSz = szA
+    if (szB < minSz) {
+        minSz = szB
+    }
+    idx = 0
+    while (idx < minSz) {
+        zipCount[0] = zipCount[0] + 1
+        itemsProcessed[0] = itemsProcessed[0] + 2
+        combined = dispatchBinary(binId, listA[idx], listB[idx], param1)
+        result.push(combined)
+        idx = idx + 1
+    }
+    return result
+}
+
+func foldRightList(binId, initialAcc, list, param1) {
+    acc = initialAcc
+    sz = list.size()
+    idx = sz - 1
+    while (idx >= 0) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        acc = dispatchBinary(binId, list[idx], acc, param1)
+        idx = idx - 1
+    }
+    return acc
+}
+
+func scanList(binId, initialAcc, list, param1) {
+    result = []
+    acc = initialAcc
+    result.push(acc)
+    for (elem in list) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        acc = dispatchBinary(binId, acc, elem, param1)
+        result.push(acc)
+    }
+    return result
+}
+
+func takeList(list, count) {
+    result = []
+    limit = count
+    sz = list.size()
+    if (limit > sz) {
+        limit = sz
+    }
+    idx = 0
+    while (idx < limit) {
+        result.push(list[idx])
+        idx = idx + 1
+    }
+    return result
+}
+
+func dropList(list, count) {
+    result = []
+    sz = list.size()
+    idx = count
+    if (idx < 0) {
+        idx = 0
+    }
+    while (idx < sz) {
+        result.push(list[idx])
+        idx = idx + 1
+    }
+    return result
+}
+
+func partitionList(predId, list, param1, param2) {
+    passed = []
+    failed = []
+    for (elem in list) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        if (dispatchPredicate(predId, elem, param1, param2)) {
+            passed.push(elem)
+        } else {
+            failed.push(elem)
+        }
+    }
+    return [passed, failed]
+}
+
+func windowList(list, windowSize) {
+    result = []
+    sz = list.size()
+    if (windowSize <= 0 or windowSize > sz) {
+        return result
+    }
+    idx = 0
+    while (idx <= sz - windowSize) {
+        win = []
+        wIdx = 0
+        while (wIdx < windowSize) {
+            win.push(list[idx + wIdx])
+            wIdx = wIdx + 1
+        }
+        result.push(win)
+        idx = idx + 1
+    }
+    return result
+}
+
+// --- Test Case 1: Functor Laws, Predicates, and Boundary Conditions ---
+
+print("--- Running Test Case 1: Functor Laws, Predicates, and Boundaries ---")
+
+sampleList = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+// 1. Identity law: map(id, xs) == xs
+mappedId = mapList(fnIdIdentity, sampleList, 0, 0)
+if (compareArrays(mappedId, sampleList) == false) {
+    print("[FAIL] Test Case 1 Identity law failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 2. Composition law: map(g, map(f, xs)) == map(g o f, xs)
+// f = Square, g = Increment: (x^2) + 1
+mappedF = mapList(fnIdSquare, sampleList, 0, 0)
+mappedGF = mapList(fnIdIncrement, mappedF, 0, 0)
+expectedGF = [2, 5, 10, 17, 26, 37, 50, 65, 82, 101]
+if (compareArrays(mappedGF, expectedGF) == false) {
+    print("[FAIL] Test Case 1 Functor composition law failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 3. Predicate filtering: IsEven and IsPrime
+filteredEven = filterList(predIdIsEven, sampleList, 0, 0)
+expectedEven = [2, 4, 6, 8, 10]
+if (compareArrays(filteredEven, expectedEven) == false) {
+    print("[FAIL] Test Case 1 IsEven filter failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+filteredPrime = filterList(predIdIsPrime, sampleList, 0, 0)
+expectedPrime = [2, 3, 5, 7]
+if (compareArrays(filteredPrime, expectedPrime) == false) {
+    print("[FAIL] Test Case 1 IsPrime filter failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 4. Boundary cases: empty list, all matching, none matching
+emptyList = []
+emptyMapped = mapList(fnIdDouble, emptyList, 0, 0)
+if (emptyMapped.size() != 0) {
+    print("[FAIL] Test Case 1 Empty map failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+emptyFiltered = filterList(predIdIsEven, emptyList, 0, 0)
+if (emptyFiltered.size() != 0) {
+    print("[FAIL] Test Case 1 Empty filter failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+noneMatching = filterList(predIdGreaterThanThreshold, sampleList, 100, 0)
+if (noneMatching.size() != 0) {
+    print("[FAIL] Test Case 1 None-matching filter failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+allMatching = filterList(predIdGreaterThanThreshold, sampleList, 0, 0)
+if (compareArrays(allMatching, sampleList) == false) {
+    print("[FAIL] Test Case 1 All-matching filter failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 5. Commutativity of independent filter intersections
+filterStageA = filterList(predIdGreaterThanThreshold, sampleList, 3, 0)
+filterStageAB = filterList(predIdLessThanThreshold, filterStageA, 8, 0)
+
+filterStageB = filterList(predIdLessThanThreshold, sampleList, 8, 0)
+filterStageBA = filterList(predIdGreaterThanThreshold, filterStageB, 3, 0)
+
+expectedIntersect = [4, 5, 6, 7]
+if (compareArrays(filterStageAB, expectedIntersect) == false or compareArrays(filterStageBA, expectedIntersect) == false) {
+    print("[FAIL] Test Case 1 Filter commutativity failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Test Case 1 Passed Functor Laws, Predicates, and Boundary Conditions")
+
+// --- Test Case 2: Zip, Unzip, and ZipWith Pairwise Combinators ---
+
+print("--- Running Test Case 2: Zip, Unzip, and ZipWith Pairwise Combinators ---")
+
+listX = [10, 20, 30, 40, 50]
+listY = [1, 2, 3, 4, 5]
+
+// 1. Equal-length zip
+zippedXY = zipLists(listX, listY)
+if (zippedXY.size() != 5) {
+    print("[FAIL] Test Case 2 Zip size mismatch: expected 5, got ", zippedXY.size())
+    testSuiteFailures = testSuiteFailures + 1
+}
+if (zippedXY[0][0] != 10 or zippedXY[0][1] != 1 or zippedXY[4][0] != 50 or zippedXY[4][1] != 5) {
+    print("[FAIL] Test Case 2 Zip content mismatch")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 2. Zip-Unzip Isomorphism: unzip(zip(xs, ys)) == [xs, ys]
+unzippedXY = unzipLists(zippedXY)
+if (compareArrays(unzippedXY[0], listX) == false or compareArrays(unzippedXY[1], listY) == false) {
+    print("[FAIL] Test Case 2 Zip-Unzip isomorphism failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 3. Asymmetric truncation boundary handling
+listShort = [100, 200]
+listLong = [1, 2, 3, 4, 5, 6, 7]
+
+zipShortLong = zipLists(listShort, listLong)
+if (zipShortLong.size() != 2 or zipShortLong[1][0] != 200 or zipShortLong[1][1] != 2) {
+    print("[FAIL] Test Case 2 Asymmetric zip truncation (left shorter) failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+zipLongShort = zipLists(listLong, listShort)
+if (zipLongShort.size() != 2 or zipLongShort[1][0] != 2 or zipLongShort[1][1] != 200) {
+    print("[FAIL] Test Case 2 Asymmetric zip truncation (right shorter) failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+zipWithEmpty = zipLists(listShort, [])
+if (zipWithEmpty.size() != 0) {
+    print("[FAIL] Test Case 2 Zip with empty list failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 4. ZipWith Dot Product: zipWith(mul, vA, vB) followed by fold(add, 0)
+vecA = [3, 4, 5, 6]
+vecB = [7, 8, 9, 10]
+pairwiseProducts = zipWithLists(binIdMultiply, vecA, vecB, 0)
+expectedProducts = [21, 32, 45, 60]
+if (compareArrays(pairwiseProducts, expectedProducts) == false) {
+    print("[FAIL] Test Case 2 ZipWith multiply failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+dotProduct = foldList(binIdAdd, 0, pairwiseProducts, 0)
+if (dotProduct != 158) {
+    print("[FAIL] Test Case 2 Dot product aggregation failed: expected 158, got ", dotProduct)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 5. ZipWith Squared Euclidean Distance: dx^2 + dy^2
+ptsA = [0, 10, 20]
+ptsB = [3, 6, 25]
+distSqList = zipWithLists(binIdEuclideanDistanceSquared, ptsA, ptsB, 0)
+expectedDistSq = [9, 16, 25]
+if (compareArrays(distSqList, expectedDistSq) == false) {
+    print("[FAIL] Test Case 2 ZipWith Euclidean distance squared failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Test Case 2 Passed Zip, Unzip, and ZipWith Pairwise Combinators")
+
+// --- FlatMap Dispatch and Combinator ---
+
+func dispatchFlatMap(fnId, x, param1) {
+    if (fnId == 1) {
+        // fnIdFlatMapDuplicate: [x, x]
+        return [x, x]
+    } elif (fnId == 2) {
+        // fnIdFlatMapTripleRange: [x, x + 1, x + 2]
+        return [x, x + 1, x + 2]
+    } elif (fnId == 3) {
+        // fnIdFlatMapDivisors: proper and improper divisors of x
+        divs = []
+        if (x <= 0) {
+            return divs
+        }
+        d = 1
+        while (d <= x) {
+            if (x % d == 0) {
+                divs.push(d)
+            }
+            d = d + 1
+        }
+        return divs
+    }
+    return [x]
+}
+
+func flatMapList(fnId, list, param1) {
+    result = []
+    for (elem in list) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        subList = dispatchFlatMap(fnId, elem, param1)
+        for (subElem in subList) {
+            result.push(subElem)
+        }
+    }
+    return result
+}
+
+// --- Composable Pipeline Constructors and Engine ---
+
+func createStageMap(fnId, param1, param2) {
+    return [1, fnId, param1, param2]
+}
+
+func createStageFilter(predId, param1, param2) {
+    return [2, predId, param1, param2]
+}
+
+func createStageFlatMap(fnId, param1) {
+    return [3, fnId, param1, 0]
+}
+
+func createStageTake(count) {
+    return [4, count, 0, 0]
+}
+
+func createStageDrop(count) {
+    return [5, count, 0, 0]
+}
+
+func createStageScan(binId, initialAcc, param1) {
+    return [6, binId, initialAcc, param1]
+}
+
+func createStageZipWith(binId, secondList, param1) {
+    return [7, binId, secondList, param1]
+}
+
+func executePipeline(stages, initialList) {
+    currList = initialList
+    for (stage in stages) {
+        stType = stage[0]
+        if (stType == 1) {
+            currList = mapList(stage[1], currList, stage[2], stage[3])
+        } elif (stType == 2) {
+            currList = filterList(stage[1], currList, stage[2], stage[3])
+        } elif (stType == 3) {
+            currList = flatMapList(stage[1], currList, stage[2])
+        } elif (stType == 4) {
+            currList = takeList(currList, stage[1])
+        } elif (stType == 5) {
+            currList = dropList(currList, stage[1])
+        } elif (stType == 6) {
+            currList = scanList(stage[1], stage[2], currList, stage[3])
+        } elif (stType == 7) {
+            currList = zipWithLists(stage[1], currList, stage[2], stage[3])
+        }
+    }
+    return currList
+}
+
+func executeFusedMapFilter(mapFnId, mapP1, mapP2, filterPredId, filterP1, filterP2, list) {
+    result = []
+    for (elem in list) {
+        itemsProcessed[0] = itemsProcessed[0] + 1
+        transformed = dispatchUnary(mapFnId, elem, mapP1, mapP2)
+        if (dispatchPredicate(filterPredId, transformed, filterP1, filterP2)) {
+            result.push(transformed)
+        }
+    }
+    return result
+}
+
+// --- Test Case 3: Fold Left, Fold Right, and Algebraic Dualities ---
+
+print("--- Running Test Case 3: Fold Left, Fold Right, and Dualities ---")
+
+foldTestList = [1, 2, 3, 4]
+
+// 1. Non-associative subtraction fold left vs fold right
+// Fold left: (((0 - 1) - 2) - 3) - 4 = -10
+subFoldLeft = foldList(binIdSubtract, 0, foldTestList, 0)
+if (subFoldLeft != -10) {
+    print("[FAIL] Test Case 3 Fold left subtraction failed: expected -10, got ", subFoldLeft)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// Fold right: 1 - (2 - (3 - (4 - 0))) = -2
+subFoldRight = foldRightList(binIdSubtract, 0, foldTestList, 0)
+if (subFoldRight != -2) {
+    print("[FAIL] Test Case 3 Fold right subtraction failed: expected -2, got ", subFoldRight)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 2. Fold-Map Duality: reconstructing map via manual accumulator iteration
+mapTargetList = [2, 4, 6, 8]
+directMap = mapList(fnIdSquare, mapTargetList, 0, 0)
+foldMapped = []
+for (elem in mapTargetList) {
+    foldMapped.push(dispatchUnary(fnIdSquare, elem, 0, 0))
+}
+if (compareArrays(directMap, foldMapped) == false) {
+    print("[FAIL] Test Case 3 Fold-Map duality failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 3. Fold-Filter Duality: reconstructing filter via manual accumulator iteration
+directFilter = filterList(predIdIsEven, sampleList, 0, 0)
+foldFiltered = []
+for (elem in sampleList) {
+    if (dispatchPredicate(predIdIsEven, elem, 0, 0)) {
+        foldFiltered.push(elem)
+    }
+}
+if (compareArrays(directFilter, foldFiltered) == false) {
+    print("[FAIL] Test Case 3 Fold-Filter duality failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 4. Prefix scan running accumulations: scan(add, 0, [1, 2, 3, 4, 5]) -> [0, 1, 3, 6, 10, 15]
+scanInput = [1, 2, 3, 4, 5]
+scanResult = scanList(binIdAdd, 0, scanInput, 0)
+expectedScan = [0, 1, 3, 6, 10, 15]
+if (compareArrays(scanResult, expectedScan) == false) {
+    print("[FAIL] Test Case 3 Prefix scan failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Test Case 3 Passed Fold Left, Fold Right, and Dualities")
+
+// --- Test Case 4: FlatMap, Partition, Windowing, and Stream Slicing ---
+
+print("--- Running Test Case 4: FlatMap, Partition, and Windowing ---")
+
+// 1. FlatMap duplicate expansion: [1, 2, 3] -> [1, 1, 2, 2, 3, 3]
+flatDupl = flatMapList(fnIdFlatMapDuplicate, [1, 2, 3], 0)
+expectedDupl = [1, 1, 2, 2, 3, 3]
+if (compareArrays(flatDupl, expectedDupl) == false) {
+    print("[FAIL] Test Case 4 FlatMap duplicate failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 2. FlatMap triple range: [10, 20] -> [10, 11, 12, 20, 21, 22]
+flatRange = flatMapList(fnIdFlatMapTripleRange, [10, 20], 0)
+expectedRange = [10, 11, 12, 20, 21, 22]
+if (compareArrays(flatRange, expectedRange) == false) {
+    print("[FAIL] Test Case 4 FlatMap triple range failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 3. FlatMap divisors: [6, 10] -> [1, 2, 3, 6, 1, 2, 5, 10]
+flatDivs = flatMapList(fnIdFlatMapDivisors, [6, 10], 0)
+expectedDivs = [1, 2, 3, 6, 1, 2, 5, 10]
+if (compareArrays(flatDivs, expectedDivs) == false) {
+    print("[FAIL] Test Case 4 FlatMap divisors failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 4. Partition parity
+partitionResult = partitionList(predIdIsEven, sampleList, 0, 0)
+evenPart = partitionResult[0]
+oddPart = partitionResult[1]
+if (evenPart.size() != 5 or oddPart.size() != 5) {
+    print("[FAIL] Test Case 4 Partition sizes failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+if (evenPart.size() + oddPart.size() != sampleList.size()) {
+    print("[FAIL] Test Case 4 Partition total size mismatch")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 5. Take and Drop duality: take(k) + drop(k) reconstructs original list
+takePart = takeList(sampleList, 4)
+dropPart = dropList(sampleList, 4)
+reconstructed = []
+for (elem in takePart) {
+    reconstructed.push(elem)
+}
+for (elem in dropPart) {
+    reconstructed.push(elem)
+}
+if (compareArrays(reconstructed, sampleList) == false) {
+    print("[FAIL] Test Case 4 Take and drop reconstruction failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 6. Sliding window sums of size 3: [1, 2, 3, 4, 5, 6] -> windows [[1,2,3], [2,3,4], [3,4,5], [4,5,6]] -> sums [6, 9, 12, 15]
+winInput = [1, 2, 3, 4, 5, 6]
+windows = windowList(winInput, 3)
+winSums = []
+for (win in windows) {
+    winSum = foldList(binIdAdd, 0, win, 0)
+    winSums.push(winSum)
+}
+expectedWinSums = [6, 9, 12, 15]
+if (compareArrays(winSums, expectedWinSums) == false) {
+    print("[FAIL] Test Case 4 Sliding window sums failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Test Case 4 Passed FlatMap, Partition, and Windowing")
+
+// --- Test Case 5: Complex Composed Pipelines (Domain Simulations) ---
+
+print("--- Running Test Case 5: Complex Composed Pipelines ---")
+
+// Pipeline A: Signal Conditioning & Normalization
+// Stages: Filter range [-50, 150] -> Map multiply by 3 -> ZipWith baseline reference signal -> Fold sum
+rawSignal = [-200, 12, 18, 25, 300, 30, 22, 15, -150, 10]
+baselineSignal = [30, 50, 70, 90, 60, 40, 30]
+
+pipelineAStages = [
+    createStageFilter(predIdInRange, -50, 150),
+    createStageMap(fnIdMultiplyByK, 3, 0),
+    createStageZipWith(binIdSubtract, baselineSignal, 0)
+]
+pipelineAResult = executePipeline(pipelineAStages, rawSignal)
+expectedPipelineAResult = [6, 4, 5, 0, 6, 5, 0]
+if (compareArrays(pipelineAResult, expectedPipelineAResult) == false) {
+    print("[FAIL] Test Case 5 Pipeline A result mismatch")
+    testSuiteFailures = testSuiteFailures + 1
+}
+pipelineAAggregate = foldList(binIdAdd, 0, pipelineAResult, 0)
+if (pipelineAAggregate != 26) {
+    print("[FAIL] Test Case 5 Pipeline A aggregate failed: expected 26, got ", pipelineAAggregate)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// Pipeline B: Collatz Orbit Analytics
+// Seeds [1..12] -> Map to Collatz lengths -> Filter > 5 -> Fold maximum
+collatzSeeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+pipelineBStages = [
+    createStageMap(fnIdCollatzLength, 0, 0),
+    createStageFilter(predIdGreaterThanThreshold, 5, 0)
+]
+pipelineBResult = executePipeline(pipelineBStages, collatzSeeds)
+expectedPipelineBResult = [7, 8, 16, 19, 6, 14, 9]
+if (compareArrays(pipelineBResult, expectedPipelineBResult) == false) {
+    print("[FAIL] Test Case 5 Pipeline B result mismatch")
+    testSuiteFailures = testSuiteFailures + 1
+}
+maxOrbitLength = foldList(binIdMax, 0, pipelineBResult, 0)
+if (maxOrbitLength != 19) {
+    print("[FAIL] Test Case 5 Pipeline B max orbit length failed: expected 19, got ", maxOrbitLength)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// Pipeline C: 2D Kinematics Trajectory Simulation
+// Time steps t in [0..5] -> s(t) = 5*t + t^2 -> v(t) = 5 + 2*t -> ZipWith Multiply -> Fold sum = 1650
+timeSteps = [0, 1, 2, 3, 4, 5]
+positions = []
+velocities = []
+for (tVal in timeSteps) {
+    positions.push((5 * tVal) + (tVal * tVal))
+    velocities.push(5 + (2 * tVal))
+}
+kinematicsProducts = zipWithLists(binIdMultiply, positions, velocities, 0)
+kinematicsEnergy = foldList(binIdAdd, 0, kinematicsProducts, 0)
+if (kinematicsEnergy != 1650) {
+    print("[FAIL] Test Case 5 Pipeline C kinematics aggregate failed: expected 1650, got ", kinematicsEnergy)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Test Case 5 Passed Complex Composed Pipelines")
+
+// --- Test Case 6: Pipeline Fusion Equivalence ---
+
+print("--- Running Test Case 6: Pipeline Fusion Equivalence ---")
+
+fusionInput = []
+fIdx = 1
+while (fIdx <= 100) {
+    fusionInput.push(fIdx)
+    fIdx = fIdx + 1
+}
+
+// Staged multi-pass pipeline:
+// Stage 1: Map multiply by 7
+// Stage 2: Filter divisible by 5
+// Stage 3: Map add 3
+// Stage 4: Filter is even
+stagedPipeline = [
+    createStageMap(fnIdMultiplyByK, 7, 0),
+    createStageFilter(predIdIsDivisibleBy5, 0, 0),
+    createStageMap(fnIdAddConst, 3, 0),
+    createStageFilter(predIdIsEven, 0, 0)
+]
+stagedResult = executePipeline(stagedPipeline, fusionInput)
+
+// Fused single-pass execution:
+fusedResult = []
+for (elem in fusionInput) {
+    v1 = dispatchUnary(fnIdMultiplyByK, elem, 7, 0)
+    if (dispatchPredicate(predIdIsDivisibleBy5, v1, 0, 0)) {
+        v2 = dispatchUnary(fnIdAddConst, v1, 3, 0)
+        if (dispatchPredicate(predIdIsEven, v2, 0, 0)) {
+            fusedResult.push(v2)
+        }
+    }
+}
+
+if (compareArrays(stagedResult, fusedResult) == false) {
+    print("[FAIL] Test Case 6 Pipeline fusion equivalence failed")
+    testSuiteFailures = testSuiteFailures + 1
+}
+if (stagedResult.size() != 10 or stagedResult[0] != 38 or stagedResult[9] != 668) {
+    print("[FAIL] Test Case 6 Staged result values mismatch")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Test Case 6 Passed Pipeline Fusion Equivalence")
+
+// --- Test Case 7: High-Throughput Stress Benchmark (25,000 Items) ---
+
+print("--- Running Test Case 7: High-Throughput Benchmark (25,000 Items) ---")
+
+benchmarkStartTime = t.millis()
+
+benchRaw = []
+bIdx = 1
+while (bIdx <= 25000) {
+    benchRaw.push(bIdx)
+    bIdx = bIdx + 1
+}
+
+// Stage 1: Filter odd numbers only (25,000 -> 12,500)
+// Stage 2: Map multiply by 17 mod 1000007
+// Stage 3: Drop first 2,500 items (12,500 -> 10,000)
+// Stage 4: Take first 5,000 items (10,000 -> 5,000)
+// Stage 5: ZipWith linear index weights [1..5000] using binIdModMul
+// Stage 6: Fold using binIdModAdd
+
+benchWeights = []
+bwIdx = 1
+while (bwIdx <= 5000) {
+    benchWeights.push(bwIdx)
+    bwIdx = bwIdx + 1
+}
+
+benchPipeline = [
+    createStageFilter(predIdIsOdd, 0, 0),
+    createStageMap(fnIdMultiplyByK, 17, 1000007),
+    createStageDrop(2500),
+    createStageTake(5000),
+    createStageZipWith(binIdModMul, benchWeights, 0)
+]
+
+benchProcessed = executePipeline(benchPipeline, benchRaw)
+benchChecksum = foldList(binIdModAdd, 0, benchProcessed, 0)
+
+benchmarkEndTime = t.millis()
+benchmarkDuration = benchmarkEndTime - benchmarkStartTime
+
+if (benchProcessed.size() != 5000) {
+    print("[FAIL] Test Case 7 Processed stream size expected 5000, got ", benchProcessed.size())
+    testSuiteFailures = testSuiteFailures + 1
+}
+if (benchChecksum != 591635147) {
+    print("[FAIL] Test Case 7 Deterministic checksum mismatch: expected 591635147, got ", benchChecksum)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Test Case 7 Passed High-Throughput Benchmark (25,000 items in ", benchmarkDuration, " ms, checksum= ", benchChecksum, ")")
+
+// --- Telemetry Report ---
+
+suiteEndTime = t.millis()
+suiteTotalDuration = suiteEndTime - suiteStartTime
+
+print("--- Telemetry Report ---")
+print("  Total Items Processed : ", itemsProcessed[0])
+print("  Unary Transforms      : ", transformCount[0])
+print("  Predicate Evaluations : ", predicateCount[0])
+print("  Binary Folds / Reduces: ", foldCount[0])
+print("  Zip Pairs Formed      : ", zipCount[0])
+print("  Suite Elapsed Time(ms): ", suiteTotalDuration)
+
+if (testSuiteFailures > 0) {
+    print("[FAIL] Higher-Order Function Pipeline Suite encountered ", testSuiteFailures, " failures")
+} else {
+    print("[PASS] Higher-Order Function Pipeline Suite executed successfully in ", suiteTotalDuration, " ms")
+}

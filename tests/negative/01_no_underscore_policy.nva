@@ -1,0 +1,5 @@
+// EXPECT_EXIT: nonzero
+// EXPECT_ERR_CONTAINS: No-Underscore Policy
+
+my_bad_var = 42
+print(my_bad_var)

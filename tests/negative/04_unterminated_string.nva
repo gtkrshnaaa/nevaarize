@@ -1,0 +1,5 @@
+// EXPECT_EXIT: nonzero
+// EXPECT_ERR_CONTAINS: Unterminated string
+
+s = "hello world
+print(s)

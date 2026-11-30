@@ -54,6 +54,9 @@ private:
     size_t current;
     AST ast;
     std::vector<std::string> errorMessages;
+    int parseDepth = 0;
+    int loopDepth = 0;
+    static constexpr int MAX_PARSE_DEPTH = 256;
 
     // Token navigation
     const Token& peek() const;
@@ -83,6 +86,8 @@ private:
     NodeIndex ifStatement();
     NodeIndex forStatement();
     NodeIndex whileStatement();
+    NodeIndex breakStatement();
+    NodeIndex continueStatement();
     NodeIndex returnStatement();
     NodeIndex tryStatement();
     NodeIndex throwStatement();

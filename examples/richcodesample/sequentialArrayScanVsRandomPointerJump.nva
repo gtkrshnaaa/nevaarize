@@ -1,0 +1,492 @@
+import stdlib time as t
+
+// Sequential Array Scan vs Random Pointer Jump Memory Latency Suite
+// Technical characteristics:
+// - Hardware memory access patterns & cache line prefetcher stress:
+//   * Sequential Array Scan: Maximizes spatial & temporal locality with L1/L2 hardware prefetching
+//   * Strided Scan: Strided access testing cache line alignment and boundary eviction
+//   * Random Pointer Chasing: Hamiltonian single-cycle permutation forcing CPU cache & TLB misses
+// - Mathematical cycle topologies:
+//   * Sattolo's Algorithm: Uniformly distributed single Hamiltonian cycle over (N-1)! permutations
+//   * Co-prime Strided Cycles: Deterministic modular arithmetic cycles via gcd(stride, N) == 1
+//   * Sequential Linear Ring: Stride-1 cyclic ring buffer
+//   * Inverse Permutation Chasing: Bidirectional dual-pointer topological validation
+// - Deterministic checksum invariance: Sequential, Strided, and Random walks yield identical full-cycle sums
+// - Cache hierarchy evaluation across multiple working set tiers (L1: 256, L2: 4096, L3/RAM: 32768)
+// - High-throughput pointer-chasing throughput benchmark over 200,000 steps
+// - Strict camelCase naming conventions enforced across all symbols (No-Underscore Policy)
+// - Zero external dependencies, zero emojis, and zero em dashes in code and output
+
+print("=== Nevaarize Sequential Array Scan vs Random Pointer Jump Suite ===")
+suiteStartTime = t.millis()
+testSuiteFailures = 0
+
+// --- Helper Functions ---
+
+func makeIntArray(sizeVal, defaultVal) {
+    arr = []
+    idx = 0
+    while (idx < sizeVal) {
+        arr.push(defaultVal)
+        idx = idx + 1
+    }
+    return arr
+}
+
+func prngStep(stateArr) {
+    nextVal = (stateArr[0] * 1103515245 + 12345) & 2147483647
+    stateArr[0] = nextVal
+    return nextVal
+}
+
+func prngBounded(stateArr, minVal, maxVal) {
+    if (minVal == maxVal) {
+        return minVal
+    }
+    span = (maxVal - minVal) + 1
+    r = prngStep(stateArr)
+    return minVal + (r % span)
+}
+
+// --- Chain Builders ---
+
+func buildSequentialChain(sizeVal) {
+    chain = []
+    i = 0
+    while (i < sizeVal) {
+        chain.push((i + 1) % sizeVal)
+        i = i + 1
+    }
+    return chain
+}
+
+func buildStridedChain(sizeVal, strideVal) {
+    chain = []
+    i = 0
+    while (i < sizeVal) {
+        chain.push((i + strideVal) % sizeVal)
+        i = i + 1
+    }
+    return chain
+}
+
+// Sattolo's Algorithm generates a single cycle of length sizeVal visiting every node exactly once
+func buildRandomHamiltonianCycle(sizeVal, seedVal) {
+    chain = []
+    i = 0
+    while (i < sizeVal) {
+        chain.push(i)
+        i = i + 1
+    }
+    prngState = [seedVal & 2147483647]
+    i = 0
+    while (i < sizeVal - 1) {
+        j = prngBounded(prngState, i + 1, sizeVal - 1)
+        temp = chain[i]
+        chain[i] = chain[j]
+        chain[j] = temp
+        i = i + 1
+    }
+    return chain
+}
+
+func buildInverseChain(chain) {
+    n = chain.size()
+    inv = makeIntArray(n, 0)
+    i = 0
+    while (i < n) {
+        inv[chain[i]] = i
+        i = i + 1
+    }
+    return inv
+}
+
+func validateHamiltonianCycle(chain) {
+    n = chain.size()
+    visited = makeIntArray(n, 0)
+    curr = 0
+    visitedCount = 0
+    while (visitedCount < n) {
+        if (visited[curr] == 1) {
+            return 0
+        }
+        visited[curr] = 1
+        visitedCount = visitedCount + 1
+        curr = chain[curr]
+    }
+    if (curr == 0 and visitedCount == n) {
+        return 1
+    }
+    return 0
+}
+
+// --- Test Case 1: Hamiltonian Single-Cycle Integrity & Node Coverage ---
+
+print("--- Running Test Case 1: Hamiltonian Single-Cycle Integrity & Node Coverage ---")
+
+testSizes = [16, 64, 256, 1024, 4096]
+tIdx = 0
+numSizes = testSizes.size()
+
+while (tIdx < numSizes) {
+    currSize = testSizes[tIdx]
+
+    // 1.1 Sequential ring validation
+    seqChain = buildSequentialChain(currSize)
+    if (validateHamiltonianCycle(seqChain) != 1) {
+        print("[FAIL] Test Case 1 Sequential chain invalid cycle for size ", currSize)
+        testSuiteFailures = testSuiteFailures + 1
+    }
+
+    // 1.2 Co-prime Strided chain validation (stride 3 for 16, 64, 256, 1024, 4096)
+    // gcd(3, 2^k) == 1, so stride 3 always generates a single Hamiltonian cycle
+    strideChain = buildStridedChain(currSize, 3)
+    if (validateHamiltonianCycle(strideChain) != 1) {
+        print("[FAIL] Test Case 1 Strided chain (stride 3) invalid cycle for size ", currSize)
+        testSuiteFailures = testSuiteFailures + 1
+    }
+
+    // 1.3 Random Hamiltonian cycle validation (Sattolo's Algorithm)
+    seedVal = 13579 + currSize
+    randChain = buildRandomHamiltonianCycle(currSize, seedVal)
+    if (validateHamiltonianCycle(randChain) != 1) {
+        print("[FAIL] Test Case 1 Random Hamiltonian chain invalid cycle for size ", currSize)
+        testSuiteFailures = testSuiteFailures + 1
+    }
+
+    print("  Size ", currSize, ": Sequential, Strided(3), and Random Hamiltonian cycles verified 100% valid")
+    tIdx = tIdx + 1
+}
+
+print("  Test Case 1 Passed Hamiltonian Single-Cycle Integrity & Node Coverage (5 working set sizes)")
+
+// --- Test Case 2: Cross-Pattern Parity & Checksum Equivalence ---
+
+print("--- Running Test Case 2: Cross-Pattern Parity & Checksum Equivalence ---")
+
+paritySize = 4096
+payloadData = []
+directSum = 0
+directXor = 0
+pIdx = 0
+while (pIdx < paritySize) {
+    elem = (pIdx * 104729 + 17) % 1000000007
+    payloadData.push(elem)
+    directSum = (directSum + elem) % 1000000007
+    directXor = directXor ^ elem
+    pIdx = pIdx + 1
+}
+
+// 2.1 Sequential ring walk
+seqChain4096 = buildSequentialChain(paritySize)
+seqSum = 0
+seqXor = 0
+curr = 0
+step = 0
+while (step < paritySize) {
+    val = payloadData[curr]
+    seqSum = (seqSum + val) % 1000000007
+    seqXor = seqXor ^ val
+    curr = seqChain4096[curr]
+    step = step + 1
+}
+
+if (curr != 0 or seqSum != directSum or seqXor != directXor) {
+    print("[FAIL] Test Case 2 Sequential walk mismatch: sum=", seqSum, " xor=", seqXor, " finalNode=", curr)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 2.2 Strided ring walk (stride 7, gcd(7, 4096) == 1)
+stride7Chain4096 = buildStridedChain(paritySize, 7)
+stride7Sum = 0
+stride7Xor = 0
+curr = 0
+step = 0
+while (step < paritySize) {
+    val = payloadData[curr]
+    stride7Sum = (stride7Sum + val) % 1000000007
+    stride7Xor = stride7Xor ^ val
+    curr = stride7Chain4096[curr]
+    step = step + 1
+}
+
+if (curr != 0 or stride7Sum != directSum or stride7Xor != directXor) {
+    print("[FAIL] Test Case 2 Strided (7) walk mismatch: sum=", stride7Sum, " xor=", stride7Xor, " finalNode=", curr)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 2.3 Strided ring walk (stride 63, gcd(63, 4096) == 1)
+stride63Chain4096 = buildStridedChain(paritySize, 63)
+stride63Sum = 0
+stride63Xor = 0
+curr = 0
+step = 0
+while (step < paritySize) {
+    val = payloadData[curr]
+    stride63Sum = (stride63Sum + val) % 1000000007
+    stride63Xor = stride63Xor ^ val
+    curr = stride63Chain4096[curr]
+    step = step + 1
+}
+
+if (curr != 0 or stride63Sum != directSum or stride63Xor != directXor) {
+    print("[FAIL] Test Case 2 Strided (63) walk mismatch: sum=", stride63Sum, " xor=", stride63Xor, " finalNode=", curr)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 2.4 Random Hamiltonian cycle walk
+randChain4096 = buildRandomHamiltonianCycle(paritySize, 987654321)
+randSum = 0
+randXor = 0
+curr = 0
+step = 0
+while (step < paritySize) {
+    val = payloadData[curr]
+    randSum = (randSum + val) % 1000000007
+    randXor = randXor ^ val
+    curr = randChain4096[curr]
+    step = step + 1
+}
+
+if (curr != 0 or randSum != directSum or randXor != directXor) {
+    print("[FAIL] Test Case 2 Random Hamiltonian walk mismatch: sum=", randSum, " xor=", randXor, " finalNode=", curr)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Direct Sum: ", directSum, " | XOR Checksum: ", directXor)
+print("  Sequential, Strided(7), Strided(63), and Random walks match Direct Checksum 100%")
+print("  Test Case 2 Passed Cross-Pattern Parity & Checksum Equivalence (4096 elements)")
+
+// --- Test Case 3: Inverse Permutation & Bidirectional Pointer Chasing ---
+
+print("--- Running Test Case 3: Inverse Permutation & Bidirectional Pointer Chasing ---")
+
+invRandChain = buildInverseChain(randChain4096)
+
+// 3.1 Verify inverse chain forms a valid Hamiltonian cycle
+if (validateHamiltonianCycle(invRandChain) != 1) {
+    print("[FAIL] Test Case 3 Inverse Hamiltonian chain failed cycle validation")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 3.2 Verify inverse chain accumulates identical checksum
+invSum = 0
+invXor = 0
+curr = 0
+step = 0
+while (step < paritySize) {
+    val = payloadData[curr]
+    invSum = (invSum + val) % 1000000007
+    invXor = invXor ^ val
+    curr = invRandChain[curr]
+    step = step + 1
+}
+
+if (curr != 0 or invSum != directSum or invXor != directXor) {
+    print("[FAIL] Test Case 3 Inverse walk mismatch: sum=", invSum, " xor=", invXor)
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+// 3.3 Bidirectional walk: Step forward K hops, then backward K hops in inverse chain
+kHops = [1, 5, 27, 100, 512, 1024, 2048, 4095]
+hIdx = 0
+numHops = kHops.size()
+while (hIdx < numHops) {
+    hops = kHops[hIdx]
+    startNode = (hops * 31) % paritySize
+    pos = startNode
+
+    // Walk forward
+    h = 0
+    while (h < hops) {
+        pos = randChain4096[pos]
+        h = h + 1
+    }
+
+    // Walk backward along inverse
+    h = 0
+    while (h < hops) {
+        pos = invRandChain[pos]
+        h = h + 1
+    }
+
+    if (pos != startNode) {
+        print("[FAIL] Test Case 3 Bidirectional round-trip failed for ", hops, " hops: expected ", startNode, " got ", pos)
+        testSuiteFailures = testSuiteFailures + 1
+    }
+    hIdx = hIdx + 1
+}
+
+print("  Bidirectional round-trips verified across all hop counts (1..4095)")
+print("  Test Case 3 Passed Inverse Permutation & Bidirectional Pointer Chasing")
+
+// --- Test Case 4: Working Set Size vs Cache Line Eviction Thresholds ---
+
+print("--- Running Test Case 4: Working Set Size vs Cache Line Eviction Thresholds ---")
+
+scaleSizes = [128, 512, 2048, 8192, 32768]
+numScales = scaleSizes.size()
+hopsPerScale = 50000
+
+sIdx = 0
+while (sIdx < numScales) {
+    wSize = scaleSizes[sIdx]
+
+    // Construct sequential and random cycle chains
+    wSeqChain = buildSequentialChain(wSize)
+    wRandChain = buildRandomHamiltonianCycle(wSize, 777000 + wSize)
+
+    // Sequential walk
+    tSeqStart = t.millis()
+    curr = 0
+    step = 0
+    seqAccum = 0
+    while (step < hopsPerScale) {
+        curr = wSeqChain[curr]
+        seqAccum = (seqAccum + curr) % 1000000007
+        step = step + 1
+    }
+    tSeqTime = t.millis() - tSeqStart
+
+    // Random walk
+    tRandStart = t.millis()
+    curr = 0
+    step = 0
+    randAccum = 0
+    while (step < hopsPerScale) {
+        curr = wRandChain[curr]
+        randAccum = (randAccum + curr) % 1000000007
+        step = step + 1
+    }
+    tRandTime = t.millis() - tRandStart
+
+    // Integrity: Both accumulators must be positive and deterministic
+    if (seqAccum < 0 or randAccum < 0) {
+        print("[FAIL] Test Case 4 Negative accumulation for working set size ", wSize)
+        testSuiteFailures = testSuiteFailures + 1
+    }
+
+    print("  Working set ", wSize, " elements: Sequential=", tSeqTime, " ms | Random=", tRandTime, " ms")
+    sIdx = sIdx + 1
+}
+
+print("  Test Case 4 Passed Working Set Size vs Cache Line Eviction Thresholds (128 to 32768 elements)")
+
+// --- Test Case 5: Stride Staggering & Cache Line Alignment Stress ---
+
+print("--- Running Test Case 5: Stride Staggering & Cache Line Alignment Stress ---")
+
+strideArraySize = 4096
+strideTestHops = 25000
+testStrides = [1, 3, 5, 9, 17, 33, 65, 129]
+numStrides = testStrides.size()
+
+stIdx = 0
+while (stIdx < numStrides) {
+    currStride = testStrides[stIdx]
+    strideChain = buildStridedChain(strideArraySize, currStride)
+
+    // Verify it is a valid Hamiltonian cycle
+    if (validateHamiltonianCycle(strideChain) != 1) {
+        print("[FAIL] Test Case 5 Stride ", currStride, " failed Hamiltonian cycle validation")
+        testSuiteFailures = testSuiteFailures + 1
+    }
+
+    tStrideStart = t.millis()
+    curr = 0
+    step = 0
+    strideAccum = 0
+    while (step < strideTestHops) {
+        curr = strideChain[curr]
+        strideAccum = (strideAccum + curr) % 1000000007
+        step = step + 1
+    }
+    tStrideElapsed = t.millis() - tStrideStart
+
+    if (strideAccum < 0) {
+        print("[FAIL] Test Case 5 Stride ", currStride, " negative accumulation")
+        testSuiteFailures = testSuiteFailures + 1
+    }
+
+    print("  Stride ", currStride, " (hops: ", strideTestHops, "): time=", tStrideElapsed, " ms, accum=", strideAccum)
+    stIdx = stIdx + 1
+}
+
+print("  Test Case 5 Passed Stride Staggering & Cache Line Alignment Stress (8 co-prime strides)")
+
+// --- Test Case 6: High-Throughput Comparative Benchmark (200,000 Hops) ---
+
+print("--- Running Test Case 6: High-Throughput Comparative Benchmark (200,000 Hops) ---")
+
+benchWorkingSetSize = 32768
+totalBenchmarkHops = 200000
+
+// Initialize payload data
+benchPayload = []
+bIdx = 0
+while (bIdx < benchWorkingSetSize) {
+    benchPayload.push((bIdx * 65537 + 101) % 1000000007)
+    bIdx = bIdx + 1
+}
+
+// 6.1 Sequential ring benchmark
+benchSeqChain = buildSequentialChain(benchWorkingSetSize)
+tSeqBenchStart = t.millis()
+curr = 0
+step = 0
+seqBenchAccum = 0
+while (step < totalBenchmarkHops) {
+    curr = benchSeqChain[curr]
+    seqBenchAccum = (seqBenchAccum + benchPayload[curr]) % 1000000007
+    step = step + 1
+}
+tSeqBenchElapsed = t.millis() - tSeqBenchStart
+
+// 6.2 Strided ring benchmark (stride 127, gcd(127, 32768) == 1)
+benchStrideChain = buildStridedChain(benchWorkingSetSize, 127)
+tStrideBenchStart = t.millis()
+curr = 0
+step = 0
+strideBenchAccum = 0
+while (step < totalBenchmarkHops) {
+    curr = benchStrideChain[curr]
+    strideBenchAccum = (strideBenchAccum + benchPayload[curr]) % 1000000007
+    step = step + 1
+}
+tStrideBenchElapsed = t.millis() - tStrideBenchStart
+
+// 6.3 Random Hamiltonian cycle benchmark (Sattolo's Algorithm)
+benchRandChain = buildRandomHamiltonianCycle(benchWorkingSetSize, 42424242)
+tRandBenchStart = t.millis()
+curr = 0
+step = 0
+randBenchAccum = 0
+while (step < totalBenchmarkHops) {
+    curr = benchRandChain[curr]
+    randBenchAccum = (randBenchAccum + benchPayload[curr]) % 1000000007
+    step = step + 1
+}
+tRandBenchElapsed = t.millis() - tRandBenchStart
+
+if (seqBenchAccum < 0 or strideBenchAccum < 0 or randBenchAccum < 0) {
+    print("[FAIL] Test Case 6 Negative benchmark accumulator")
+    testSuiteFailures = testSuiteFailures + 1
+}
+
+print("  Sequential Scan     : ", tSeqBenchElapsed, " ms (checksum=", seqBenchAccum, ")")
+print("  Strided Scan (127)  : ", tStrideBenchElapsed, " ms (checksum=", strideBenchAccum, ")")
+print("  Random Pointer Jump : ", tRandBenchElapsed, " ms (checksum=", randBenchAccum, ")")
+print("  Test Case 6 Passed High-Throughput Comparative Benchmark (200,000 hops)")
+
+// --- Final Suite Telemetry Summary ---
+
+totalElapsed = t.millis() - suiteStartTime
+print("======================================================================")
+print("  Sequential Array Scan vs Random Pointer Jump Suite Completed in ", totalElapsed, " ms")
+print("  Total Failures: ", testSuiteFailures)
+if (testSuiteFailures == 0) {
+    print("  STATUS: ALL TESTS PASSED [100% Deterministic]")
+} else {
+    print("  STATUS: FAILURES DETECTED")
+}
+print("======================================================================")

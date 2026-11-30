@@ -1,0 +1,108 @@
+// EXPECT_EXACT_OUT:
+// | 42
+// | 99
+// | 105
+// | 10
+// | 27
+// | 33.0
+// | loopFloat=6.5
+
+func earlyReturnWhile(target) {
+    i = 0
+    while (i < 100) {
+        if (i == target) {
+            return i * 2
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func earlyReturnFor(target) {
+    for (i in Range(0, 50)) {
+        for (j in Range(0, 50)) {
+            if (i * 10 + j == target) {
+                return target + 9
+            }
+        }
+    }
+    return -1
+}
+
+print(earlyReturnWhile(21))
+print(earlyReturnFor(90))
+
+// Throw inside nested loop caught outside
+acc = 0
+try {
+    i = 0
+    while (i < 20) {
+        j = 0
+        while (j < 5) {
+            acc = acc + (i * 5 + j)
+            if (i == 2 and j == 4) {
+                throw "stopLoop"
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+} catch (err) {
+    // 0+1+...+14 = 105
+    print(acc)
+}
+
+// Mid-loop bound mutation in while loop
+limit = 20
+steps = 0
+k = 0
+while (k < limit) {
+    steps = steps + 1
+    limit = limit - 1
+    k = k + 1
+}
+// Meets at k=10, limit=10 -> steps=10
+print(steps)
+
+// 3-level nested loop with function call inside
+func incOne(x) {
+    return x + 1
+}
+
+total = 0
+for (a in Range(0, 3)) {
+    for (b in Range(0, 3)) {
+        for (c in Range(0, 3)) {
+            total = incOne(total)
+        }
+    }
+}
+print(total)
+
+// Dynamic type change inside while loop (int -> float)
+dyn = 1
+idx = 0
+while (idx < 4) {
+    if (idx == 2) {
+        dyn = dyn + 0.5
+    } else {
+        dyn = dyn + 10
+    }
+    idx = idx + 1
+}
+// 1 -> 11 -> 21 -> 21.5 -> 31.5? Wait: idx=0: 1+10=11; idx=1: 11+10=21; idx=2: 21+0.5=21.5; idx=3: 21.5+10=31.5.
+// Adding 1.5 gives 33.0
+print(dyn + 1.5)
+
+// Loop with float conditional reassignment inside
+fv = 0.0
+n = 0
+while (n < 7) {
+    if (n == 6) {
+        fv = 6.5
+    } else {
+        fv = fv + 1.0
+    }
+    n = n + 1
+}
+print("loopFloat=" + fv)

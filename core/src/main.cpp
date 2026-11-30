@@ -40,7 +40,7 @@ std::string readFile(const std::string& path) {
 /**
  * Run a script file with native JIT compilation.
  */
-int runScript(const std::string& scriptPath) {
+int runScript(const std::string& scriptPath, bool disableOpt = false) {
     std::string source;
     try {
         source = readFile(scriptPath);
@@ -73,6 +73,7 @@ int runScript(const std::string& scriptPath) {
         auto ast = std::make_shared<AST>(std::move(parser.getAST()));
         
         JIT jit;
+        jit.setDisableOptimizations(disableOpt);
         fs::path scriptDir = fs::path(scriptPath).parent_path();
         if (scriptDir.empty()) {
             scriptDir = fs::current_path();
@@ -156,6 +157,7 @@ void printUsage(const char* program) {
     std::cout << "  -v, --version     Show version information" << std::endl;
     std::cout << "  -i, --interactive Start interactive REPL session" << std::endl;
     std::cout << "  -grammar          Run static analysis (syntax, naming, performance)" << std::endl;
+    std::cout << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << std::endl;
 }
 
 /**
@@ -180,32 +182,43 @@ int main(int argc, char* argv[]) {
         return repl.run();
     }
 
-    std::string arg1 = argv[1];
-
-    // Handle options
-    if (arg1 == "-h" || arg1 == "--help") {
-        printUsage(argv[0]);
-        return 0;
+    bool disableOpt = false;
+    std::string scriptPath;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "-h" || arg == "--help") {
+            printUsage(argv[0]);
+            return 0;
+        }
+        if (arg == "-v" || arg == "--version") {
+            printVersion();
+            return 0;
+        }
+        if (arg == "-i" || arg == "--interactive" || arg == "-repl") {
+            Repl repl;
+            return repl.run();
+        }
+        if (arg == "-grammar") {
+            if (i + 1 >= argc) {
+                std::cerr << "Usage: " << argv[0] << " -grammar <file.nva> [file2.nva ...]" << std::endl;
+                return 1;
+            }
+            return runGrammar(argc, argv, i + 1);
+        }
+        if (arg == "--jit-no-opt") {
+            disableOpt = true;
+            continue;
+        }
+        if (scriptPath.empty()) {
+            scriptPath = arg;
+        }
     }
-    
-    if (arg1 == "-v" || arg1 == "--version") {
-        printVersion();
-        return 0;
-    }
 
-    if (arg1 == "-i" || arg1 == "--interactive" || arg1 == "-repl") {
+    if (scriptPath.empty()) {
         Repl repl;
         return repl.run();
     }
 
-    if (arg1 == "-grammar") {
-        if (argc < 3) {
-            std::cerr << "Usage: " << argv[0] << " -grammar <file.nva> [file2.nva ...]" << std::endl;
-            return 1;
-        }
-        return runGrammar(argc, argv, 2);
-    }
-
     // Run script
-    return runScript(arg1);
+    return runScript(scriptPath, disableOpt);
 }

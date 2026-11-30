@@ -7,6 +7,7 @@ This directory contains technical documentation describing the architecture, exe
 ## Table of Contents
 
 - [JIT Architecture & Stack Conventions](./jit-architecture.md): Deep dive into x86-64 machine code generation, dual-word stack frames, register allocation, hardware trap recovery, and conservative GC stack root scanning.
+- [Verification, Fuzzing & Native JIT Hardening Plan](./testing-and-hardening-plan.md): Canonical engineering plan covering global/specific verification goals, differential testing, fuzzing, GC torture testing, and phased native JIT hardening.
 - [Language Grammar & Lexical Specification](../spec/grammar-syntax.md): Lexical conventions, operator precedence, and statement grammar rules.
 - [Type System & Heap Object Layouts](../spec/type-system.md): In-memory representations of numbers, strings, arrays, maps, and structures.
 - [Concurrency & Thread Safety Model](../spec/concurrency.md): Thread pools, async tasks, and cross-thread heap isolation.
@@ -21,13 +22,13 @@ All development workflows and tests must be executed inside the containerized Do
 
 ```bash
 # Execute quarantine test suite
-./test.sh quarantine
+./scripts/test.sh quarantine
 
 # Execute full test suite
-./test.sh all
+./scripts/test.sh all
 
 # Build native compiler binary
-./test.sh build
+./scripts/test.sh build
 ```
 
 ### 2. Code Organization

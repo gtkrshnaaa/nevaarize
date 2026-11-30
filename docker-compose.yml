@@ -11,9 +11,9 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '4.0'
-          memory: 3840M
-    memswap_limit: 3840M
+          cpus: "${CONTAINER_CPUS:-2.0}"
+          memory: "${CONTAINER_MEM_MB:-1536}M"
+    memswap_limit: "${CONTAINER_MEM_MB:-1536}M"
     stdin_open: true
     tty: true
     command: ["bash"]
@@ -29,7 +29,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '4.0'
-          memory: 3840M
-    memswap_limit: 3840M
+          cpus: "${CONTAINER_CPUS:-2.0}"
+          memory: "${CONTAINER_MEM_MB:-1536}M"
+    memswap_limit: "${CONTAINER_MEM_MB:-1536}M"
     command: ["valgrind", "--leak-check=full", "--show-leak-kinds=all", "--track-origins=yes", "./bin/nevaarize", "examples/basics.nva"]

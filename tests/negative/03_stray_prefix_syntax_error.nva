@@ -1,0 +1,5 @@
+// EXPECT_EXIT: nonzero
+// EXPECT_ERR_CONTAINS: error
+
+let invalidVar = 10
+print(invalidVar)

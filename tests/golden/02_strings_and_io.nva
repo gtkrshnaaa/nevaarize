@@ -1,0 +1,55 @@
+// EXPECT_EXACT_OUT:
+// | Hello Nevaarize
+// | 15
+// | HELLO NEVAARIZE
+// | hello nevaarize
+// | trimmed
+// | 1
+// | 0
+// | 6
+// | 1
+// | 1
+// | Neva
+// | Hello World
+// | 3
+// | a
+// | b
+// | c
+// | val=42
+// | alias=1
+// | IO Write:OK
+
+import stdlib string as s
+import stdlib io as io
+
+msg = "Hello Nevaarize"
+print(msg)
+print(s.length(msg))
+print(s.toUpperCase(msg))
+print(s.toLowerCase(msg))
+print(s.trim("  trimmed  "))
+print(s.contains(msg, "Neva"))
+print(s.contains(msg, "Missing"))
+print(s.indexOf(msg, "Neva"))
+print(s.startsWith(msg, "Hello"))
+print(s.endsWith(msg, "rize"))
+print(s.substring(msg, 6, 4))
+print(s.replace(msg, "Nevaarize", "World"))
+
+parts = s.split("a,b,c", ",")
+print(parts.size())
+for (p in parts) {
+    print(p)
+}
+
+num = 42
+print("val=" + num)
+
+// Immutable string semantics check: mutating a must not corrupt alias b
+orig = "abc"
+copy = orig
+orig = orig + "def"
+print("alias=" + (copy == "abc"))
+
+io.Write("IO Write:")
+io.Println("OK")

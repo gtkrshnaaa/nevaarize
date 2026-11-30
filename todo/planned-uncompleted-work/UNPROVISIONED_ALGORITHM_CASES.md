@@ -914,35 +914,35 @@ This document lists all 245 algorithm cases that are planned for implementation 
   - **Target File**: `examples/richcodesample/jitDeoptimizationUnexpectedTypeFallback.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: JIT de-optimization fallback triggered by sudden unexpected variable type mutation.
-- [ ] **#981** `feat(algorithms): implement multiMegabyteNumericArraySortRecursion in richcodesamples`
+- [x] **#981** `feat(algorithms): implement multiMegabyteNumericArraySortRecursion in richcodesamples`
   - **Target File**: `examples/richcodesample/multiMegabyteNumericArraySortRecursion.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: Sorting large numeric arrays testing in-place algorithm stability and recursion depth.
-- [ ] **#982** `feat(algorithms): implement matrixMultiplicationColumnMajorCacheMiss in richcodesamples`
+- [x] **#982** `feat(algorithms): implement matrixMultiplicationColumnMajorCacheMiss in richcodesamples`
   - **Target File**: `examples/richcodesample/matrixMultiplicationColumnMajorCacheMiss.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: Large matrix multiplication traversing column-major orders testing cache miss resilience.
-- [ ] **#983** `feat(algorithms): implement sequentialArrayScanVsRandomPointerJump in richcodesamples`
+- [x] **#983** `feat(algorithms): implement sequentialArrayScanVsRandomPointerJump in richcodesamples`
   - **Target File**: `examples/richcodesample/sequentialArrayScanVsRandomPointerJump.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: Comparative memory access latency benchmark comparing sequential array scans and random pointer jumps.
-- [ ] **#984** `feat(algorithms): implement pseudoRandomSeedDeterministicReproduction in richcodesamples`
+- [x] **#984** `feat(algorithms): implement pseudoRandomSeedDeterministicReproduction in richcodesamples`
   - **Target File**: `examples/richcodesample/pseudoRandomSeedDeterministicReproduction.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: Pseudo-random number generator verifying strict deterministic seed reproduction across runs.
-- [ ] **#985** `feat(algorithms): implement nestedIfElseConditionLadder100Branches in richcodesamples`
+- [x] **#985** `feat(algorithms): implement nestedIfElseConditionLadder100Branches in richcodesamples`
   - **Target File**: `examples/richcodesample/nestedIfElseConditionLadder100Branches.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: 100-branch nested if-else condition ladder verifying VM branch jump offset encoding.
-- [ ] **#986** `feat(algorithms): implement simulatedLargeSwitchSparseJumpTable in richcodesamples`
+- [x] **#986** `feat(algorithms): implement simulatedLargeSwitchSparseJumpTable in richcodesamples`
   - **Target File**: `examples/richcodesample/simulatedLargeSwitchSparseJumpTable.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: Simulated large jump table with sparse non-contiguous cases.
-- [ ] **#987** `feat(algorithms): implement higherOrderFunctionsMapFilterFoldZipPipeline in richcodesamples`
+- [x] **#987** `feat(algorithms): implement higherOrderFunctionsMapFilterFoldZipPipeline in richcodesamples`
   - **Target File**: `examples/richcodesample/higherOrderFunctionsMapFilterFoldZipPipeline.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: Higher-order function pipeline composing map, filter, fold, and zip transforms.
-- [ ] **#988** `feat(algorithms): implement deepCurryingPartialApplicationChains in richcodesamples`
+- [x] **#988** `feat(algorithms): implement deepCurryingPartialApplicationChains in richcodesamples`
   - **Target File**: `examples/richcodesample/deepCurryingPartialApplicationChains.nva`
   - **Complexity**: Time `O(1) - O(N^2)` | Space `O(1) - O(N)`
   - **Objective**: Deep currying and partial application stress creating chained single-argument closures.

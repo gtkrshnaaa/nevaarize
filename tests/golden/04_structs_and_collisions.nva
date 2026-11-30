@@ -1,0 +1,37 @@
+// EXPECT_EXACT_OUT:
+// | 10
+// | 20
+// | 999
+// | alpha
+// | 77
+// | 1.5
+// | 2.5
+// | 42
+
+struct FirstPoint {
+    x,
+    y
+}
+
+struct ReversedMeta {
+    tag,
+    y,
+    x,
+    scale
+}
+
+p = FirstPoint(10, 20)
+r = ReversedMeta("alpha", 999, 77, 1.5)
+
+print(p.x)
+print(p.y)
+print(r.y)
+print(r.tag)
+print(r.x)
+print(r.scale)
+
+// Struct field mutation
+r.scale = 2.5
+p.x = 42
+print(r.scale)
+print(p.x)

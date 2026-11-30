@@ -8,10 +8,19 @@
  */
 
 #include "parser.hpp"
+#include <functional>
 #include <sstream>
 #include <iomanip>
 
 namespace nevaarize {
+
+namespace {
+struct ParseDepthGuard {
+    int& depth;
+    explicit ParseDepthGuard(int& d) : depth(d) { ++depth; }
+    ~ParseDepthGuard() { --depth; }
+};
+} // namespace
 
 Parser::Parser(const std::vector<Token>& toks, std::string_view src)
     : tokens(toks)
@@ -76,11 +85,14 @@ std::string Parser::formatError(const Token& tok, const std::string& message) co
         return oss.str();
     }
 
-    // Calculate offset of the token in the source string
-    size_t offset = tok.lexeme.data() - source.data();
-    if (offset >= source.size()) {
-       return oss.str();
+    // Verify tok.lexeme points into source before subtracting pointers (prevents UB on synthetic tokens)
+    const char* lexPtr = tok.lexeme.data();
+    const char* srcBegin = source.data();
+    const char* srcEnd = srcBegin + source.size();
+    if (!lexPtr || std::less<const char*>()(lexPtr, srcBegin) || !std::less<const char*>()(lexPtr, srcEnd)) {
+        return oss.str();
     }
+    size_t offset = static_cast<size_t>(lexPtr - srcBegin);
 
     // Find the start of the line
     size_t lineStart = offset;
@@ -102,7 +114,8 @@ std::string Parser::formatError(const Token& tok, const std::string& message) co
     oss << "  \033[34m|\033[0m ";
     
     // Calculate pointer position taking into account leading spaces
-    for (size_t i = 0; i < (size_t)(tok.column - 1); i++) {
+    size_t colOffset = (tok.column > 1) ? static_cast<size_t>(tok.column - 1) : 0;
+    for (size_t i = 0; i < colOffset; i++) {
         if (i < errorLineView.size() && errorLineView[i] == '\t') {
             oss << '\t';
         } else {
@@ -179,6 +192,13 @@ NodeIndex Parser::program() {
 }
 
 NodeIndex Parser::declaration() {
+    ParseDepthGuard guard(parseDepth);
+    if (parseDepth > MAX_PARSE_DEPTH) {
+        error(peek(), "Maximum nesting depth exceeded");
+        if (!isAtEnd()) advance();
+        return INVALID_NODE;
+    }
+
     try {
         if (match(TokenType::ASYNC)) {
             return funcDeclaration(true);
@@ -221,7 +241,10 @@ NodeIndex Parser::funcDeclaration(bool isAsync) {
 
     skipNewlines();
     consume(TokenType::LBRACE, "Expected '{' before function body");
+    int savedLoopDepth = loopDepth;
+    loopDepth = 0;
     node.left = block();
+    loopDepth = savedLoopDepth;
 
     return ast.addNode(std::move(node));
 }
@@ -237,11 +260,17 @@ NodeIndex Parser::structDeclaration() {
     skipNewlines();
 
     while (!check(TokenType::RBRACE) && !isAtEnd()) {
+        size_t beforePos = current;
         Token field = consume(TokenType::IDENTIFIER, "Expected field name");
-        node.paramNames.push_back(std::string(field.lexeme));
+        if (field.type == TokenType::IDENTIFIER) {
+            node.paramNames.push_back(std::string(field.lexeme));
+        }
 
         if (!check(TokenType::RBRACE)) {
             match(TokenType::COMMA);
+        }
+        if (current == beforePos && !isAtEnd()) {
+            advance();
         }
         skipNewlines();
     }
@@ -288,6 +317,8 @@ NodeIndex Parser::statement() {
     if (match(TokenType::IF)) return ifStatement();
     if (match(TokenType::FOR)) return forStatement();
     if (match(TokenType::WHILE)) return whileStatement();
+    if (match(TokenType::BREAK)) return breakStatement();
+    if (match(TokenType::CONTINUE)) return continueStatement();
     if (match(TokenType::RETURN)) return returnStatement();
     if (match(TokenType::TRY)) return tryStatement();
     if (match(TokenType::THROW)) return throwStatement();
@@ -364,7 +395,9 @@ NodeIndex Parser::forStatement() {
 
     skipNewlines();
     consume(TokenType::LBRACE, "Expected '{' after for clause");
+    loopDepth++;
     NodeIndex body = block();
+    loopDepth--;
 
     ASTNode node(NodeType::FOR_STMT, forToken.line, forToken.column);
     node.name = std::string(iterVar.lexeme);
@@ -382,13 +415,45 @@ NodeIndex Parser::whileStatement() {
 
     skipNewlines();
     consume(TokenType::LBRACE, "Expected '{' after while condition");
+    loopDepth++;
     NodeIndex body = block();
+    loopDepth--;
 
     ASTNode node(NodeType::WHILE_STMT, whileToken.line, whileToken.column);
     node.left = condition;
     node.right = body;
 
     return ast.addNode(std::move(node));
+}
+
+NodeIndex Parser::breakStatement() {
+    Token tok = previous();
+    if (loopDepth <= 0) {
+        error(tok, "'break' used outside of a loop");
+        return INVALID_NODE;
+    }
+    if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+        !check(TokenType::RBRACE) && !isAtEnd()) {
+        error(peek(), "Unexpected token after 'break'");
+        synchronize();
+        return INVALID_NODE;
+    }
+    return ast.addNode(ASTNode(NodeType::BREAK_STMT, tok.line, tok.column));
+}
+
+NodeIndex Parser::continueStatement() {
+    Token tok = previous();
+    if (loopDepth <= 0) {
+        error(tok, "'continue' used outside of a loop");
+        return INVALID_NODE;
+    }
+    if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+        !check(TokenType::RBRACE) && !isAtEnd()) {
+        error(peek(), "Unexpected token after 'continue'");
+        synchronize();
+        return INVALID_NODE;
+    }
+    return ast.addNode(ASTNode(NodeType::CONTINUE_STMT, tok.line, tok.column));
 }
 
 NodeIndex Parser::tryStatement() {
@@ -453,14 +518,25 @@ NodeIndex Parser::returnStatement() {
 }
 
 NodeIndex Parser::block() {
+    ParseDepthGuard guard(parseDepth);
+    if (parseDepth > MAX_PARSE_DEPTH) {
+        error(peek(), "Maximum nesting depth exceeded");
+        if (!isAtEnd()) advance();
+        return INVALID_NODE;
+    }
+
     Token startToken = previous();
     ASTNode node(NodeType::BLOCK, startToken.line, startToken.column);
 
     skipNewlines();
     while (!check(TokenType::RBRACE) && !isAtEnd()) {
+        size_t beforePos = current;
         NodeIndex stmt = declaration();
         if (stmt != INVALID_NODE) {
             node.children.push_back(stmt);
+        }
+        if (current == beforePos && !isAtEnd()) {
+            advance();
         }
         skipNewlines();
     }
@@ -490,9 +566,22 @@ NodeIndex Parser::assignmentOrExprStmt() {
         return INVALID_NODE;
     }
 
+    auto requireStmtEnd = [this]() -> bool {
+        if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+            !check(TokenType::RBRACE) && !isAtEnd()) {
+            error(peek(), "Unexpected token after statement");
+            synchronize();
+            return false;
+        }
+        return true;
+    };
+
     if (match(TokenType::EQUAL)) {
         NodeIndex value = expression();
         if (value == INVALID_NODE) {
+            return INVALID_NODE;
+        }
+        if (!requireStmtEnd()) {
             return INVALID_NODE;
         }
 
@@ -517,7 +606,11 @@ NodeIndex Parser::assignmentOrExprStmt() {
             return ast.addNode(std::move(node));
         }
 
-        error(ast.get(expr).type == NodeType::IDENTIFIER ? previous() : previous(), "Invalid assignment target");
+        error(previous(), "Invalid assignment target");
+        return INVALID_NODE;
+    }
+
+    if (!requireStmtEnd()) {
         return INVALID_NODE;
     }
 
@@ -528,6 +621,13 @@ NodeIndex Parser::assignmentOrExprStmt() {
 }
 
 NodeIndex Parser::expression() {
+    ParseDepthGuard guard(parseDepth);
+    if (parseDepth > MAX_PARSE_DEPTH) {
+        error(peek(), "Maximum expression nesting depth exceeded");
+        if (!isAtEnd()) advance();
+        return INVALID_NODE;
+    }
+
     if (match(TokenType::AWAIT)) {
         Token awaitToken = previous();
         NodeIndex expr = expression();
@@ -723,6 +823,13 @@ NodeIndex Parser::factor() {
 }
 
 NodeIndex Parser::unary() {
+    ParseDepthGuard guard(parseDepth);
+    if (parseDepth > MAX_PARSE_DEPTH) {
+        error(peek(), "Maximum expression nesting depth exceeded");
+        if (!isAtEnd()) advance();
+        return INVALID_NODE;
+    }
+
     if (matchAny({TokenType::MINUS, TokenType::BANG, TokenType::NOT, TokenType::TILDE})) {
         Token op = previous();
         NodeIndex right = unary();

@@ -16,6 +16,7 @@ BIN_DIR := bin
 
 # Source files
 SOURCES_CORE := $(wildcard $(SRC_DIR)/*.cpp)
+SOURCES_CORE_LIB := $(filter-out $(SRC_DIR)/main.cpp,$(SOURCES_CORE))
 SOURCES_STDLIB := $(wildcard $(STDLIB_SRC)/*.cpp)
 OBJECTS_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES_CORE))
 OBJECTS_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/stdlib/%.o,$(SOURCES_STDLIB))
@@ -23,10 +24,24 @@ OBJECTS := $(OBJECTS_CORE) $(OBJECTS_STDLIB)
 OBJECTS_DEBUG_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/debug/%.o,$(SOURCES_CORE))
 OBJECTS_DEBUG_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/debug/stdlib/%.o,$(SOURCES_STDLIB))
 OBJECTS_DEBUG := $(OBJECTS_DEBUG_CORE) $(OBJECTS_DEBUG_STDLIB)
+OBJECTS_STRESS_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/stress/%.o,$(SOURCES_CORE))
+OBJECTS_STRESS_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/stress/stdlib/%.o,$(SOURCES_STDLIB))
+OBJECTS_STRESS := $(OBJECTS_STRESS_CORE) $(OBJECTS_STRESS_STDLIB)
+OBJECTS_ASAN_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/asan/%.o,$(SOURCES_CORE))
+OBJECTS_ASAN_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/asan/stdlib/%.o,$(SOURCES_STDLIB))
+OBJECTS_ASAN := $(OBJECTS_ASAN_CORE) $(OBJECTS_ASAN_STDLIB)
 
 # Target
 TARGET := $(BIN_DIR)/nevaarize
 TARGET_DEBUG := $(BIN_DIR)/nevaarize-debug
+TARGET_STRESS_GC := $(BIN_DIR)/nevaarize-stress-gc
+TARGET_ASAN := $(BIN_DIR)/nevaarize-asan
+TARGET_FUZZ_FRONTEND := $(BIN_DIR)/nevaarize-fuzz-frontend
+TARGET_FUZZ_JIT := $(BIN_DIR)/nevaarize-fuzz-jit
+
+CXXFLAGS_STRESS := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZE_STRESS_GC -MMD -MP
+CXXFLAGS_ASAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
+CXXFLAGS_FUZZ := -std=c++23 -Wall -Wextra -g -O1 -fsanitize=fuzzer,address -fno-omit-frame-pointer -DDEBUG
 
 # Include path
 INCLUDES := -I$(INC_DIR) -I$(STDLIB_INC)
@@ -63,6 +78,54 @@ $(BUILD_DIR)/debug/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/debug
 $(BUILD_DIR)/debug/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/debug/stdlib
 	$(CXX) $(CXXFLAGS_DEBUG) $(INCLUDES) -c $< -o $@
 
+# Stress-GC build
+.PHONY: stress-gc
+stress-gc: $(TARGET_STRESS_GC)
+
+$(TARGET_STRESS_GC): $(OBJECTS_STRESS) | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS_STRESS) $(OBJECTS_STRESS) -o $@
+	@echo "Stress-GC build complete: $@"
+
+$(BUILD_DIR)/stress/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/stress
+	$(CXX) $(CXXFLAGS_STRESS) $(INCLUDES) -c $< -o $@
+
+$(BUILD_DIR)/stress/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/stress/stdlib
+	$(CXX) $(CXXFLAGS_STRESS) $(INCLUDES) -c $< -o $@
+
+# ASan/LSan build
+.PHONY: asan
+asan: $(TARGET_ASAN)
+
+$(TARGET_ASAN): $(OBJECTS_ASAN) | $(BIN_DIR)
+	$(CXX) -no-pie $(CXXFLAGS_ASAN) $(OBJECTS_ASAN) -o $@
+	@echo "ASan build complete: $@"
+
+$(BUILD_DIR)/asan/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/asan
+	$(CXX) $(CXXFLAGS_ASAN) $(INCLUDES) -c $< -o $@
+
+$(BUILD_DIR)/asan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/asan/stdlib
+	$(CXX) $(CXXFLAGS_ASAN) $(INCLUDES) -c $< -o $@
+
+# Fuzz targets (uses clang++ libFuzzer when available, otherwise portable g++ ASan driver)
+.PHONY: fuzz
+fuzz: $(TARGET_FUZZ_FRONTEND) $(TARGET_FUZZ_JIT)
+
+$(TARGET_FUZZ_FRONTEND): tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
+	@if command -v clang++ >/dev/null 2>&1; then \
+		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+	else \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+	fi
+	@echo "Fuzzer build complete: $@"
+
+$(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
+	@if command -v clang++ >/dev/null 2>&1; then \
+		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_jit.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+	else \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+	fi
+	@echo "Fuzzer build complete: $@"
+
 # Create directories
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -75,6 +138,18 @@ $(BUILD_DIR)/debug:
 
 $(BUILD_DIR)/debug/stdlib:
 	mkdir -p $(BUILD_DIR)/debug/stdlib
+
+$(BUILD_DIR)/stress:
+	mkdir -p $(BUILD_DIR)/stress
+
+$(BUILD_DIR)/stress/stdlib:
+	mkdir -p $(BUILD_DIR)/stress/stdlib
+
+$(BUILD_DIR)/asan:
+	mkdir -p $(BUILD_DIR)/asan
+
+$(BUILD_DIR)/asan/stdlib:
+	mkdir -p $(BUILD_DIR)/asan/stdlib
 
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
@@ -199,3 +274,5 @@ help:
 # Include generated dependencies
 -include $(OBJECTS:.o=.d)
 -include $(OBJECTS_DEBUG:.o=.d)
+-include $(OBJECTS_STRESS:.o=.d)
+-include $(OBJECTS_ASAN:.o=.d)

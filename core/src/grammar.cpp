@@ -132,7 +132,8 @@ void GrammarChecker::initBuiltins() {
     };
 
     stdlibMethods["time"] = {
-        "nanos", "millis", "clock", "sleep", "format"
+        "nanos", "Nano", "micros", "millis", "timestamp", "clock", "sleep", "format",
+        "year", "month", "day", "hour", "minute", "second"
     };
 
     stdlibMethods["io"] = {
@@ -848,7 +849,9 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
 
                 const ASTNode& childNode = ast.get(child);
                 if (childNode.type == NodeType::RETURN_STMT ||
-                    childNode.type == NodeType::THROW_STMT) {
+                    childNode.type == NodeType::THROW_STMT ||
+                    childNode.type == NodeType::BREAK_STMT ||
+                    childNode.type == NodeType::CONTINUE_STMT) {
                     foundReturn = true;
                 }
             }

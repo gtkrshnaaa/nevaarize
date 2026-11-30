@@ -1,0 +1,46 @@
+// EXPECT_EXACT_OUT:
+// | 5
+// | 10
+// | 50
+// | 50
+// | 4
+// | 40
+// | 3
+// | hello
+// | 2.5
+// | 1
+// | 5242880
+// | 1.5
+// | ok
+// | 2
+// | 0
+// | 3
+
+// Array growth across capacity boundaries
+arr = []
+for (i in Range(1, 6)) {
+    arr.push(i * 10)
+}
+print(arr.size())
+print(arr[0])
+print(arr[4])
+print(arr.pop())
+print(arr.size())
+print(arr[3])
+
+// Heterogeneous array access preserves element types
+mixed = [10, "hello", 2.5, true]
+print(mixed[0] + 1 - 8)
+print(mixed[1])
+print(mixed[2])
+print(mixed[3])
+
+// Map with aligned integer keys near pointer range (0x500000 = 5242880), floats, strings
+m = {"num": 5242880, "pi": 1.5, "status": "ok", 7: 77}
+print(m["num"])
+print(m["pi"])
+print(m["status"])
+print(m.has("pi") + m.has(7))
+m.remove("pi")
+print(m.has("pi"))
+print(m.size())

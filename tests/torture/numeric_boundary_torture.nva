@@ -1,0 +1,61 @@
+// EXPECT_EXACT_OUT:
+// | negZeroEq=1
+// | nanEq=0
+// | nanNeq=1
+// | nanLt=0
+// | nanGt=0
+// | negMod=-2
+// | posNegMod=2
+// | divZeroCaught=1
+// | intMinOverflowCaught=1
+// | shiftOk=1
+// | largeInt=9223372036854775807
+
+// IEEE-754 special values
+posZero = 0.0
+negZero = -0.0
+print("negZeroEq=" + (posZero == negZero))
+
+nanVal = 0.0 / 0.0
+print("nanEq=" + (nanVal == nanVal))
+print("nanNeq=" + (nanVal != nanVal))
+print("nanLt=" + (nanVal < 1.0))
+print("nanGt=" + (nanVal > 1.0))
+
+// Negative modulo semantics
+a = -17
+b = 5
+print("negMod=" + (a % b))
+c = 17
+d = -5
+print("posNegMod=" + (c % d))
+
+// Integer division by zero caught cleanly by try/catch
+divCaught = 0
+try {
+    z = 0
+    bad = 100 / z
+} catch (err) {
+    divCaught = 1
+}
+print("divZeroCaught=" + divCaught)
+
+// INT64_MIN / -1 signed overflow SIGFPE caught cleanly by try/catch
+minInt = -9223372036854775807 - 1
+ovCaught = 0
+try {
+    negOne = -1
+    badOv = minInt / negOne
+} catch (err) {
+    ovCaught = 1
+}
+print("intMinOverflowCaught=" + ovCaught)
+
+// Bitwise shifts across boundaries
+s0 = 1 << 0
+s62 = 1 << 62
+sr = 16 >> 2
+print("shiftOk=" + (s0 == 1 and s62 == 4611686018427387904 and sr == 4))
+
+maxInt = 9223372036854775807
+print("largeInt=" + maxInt)
