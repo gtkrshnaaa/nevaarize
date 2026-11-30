@@ -71,6 +71,7 @@ extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *un
 
 // Hardware trap initialization (called from main)
 void setup_hardware_traps() {
+#if !defined(__SANITIZE_ADDRESS__)
     // Alternate signal stack for Stack Overflow recovery
     static constexpr size_t ALT_STACK_SIZE = 64 * 1024;
     static uint8_t altstack[ALT_STACK_SIZE];
@@ -88,7 +89,8 @@ void setup_hardware_traps() {
     sigaction(SIGSEGV, &sa, NULL); 
     sigaction(SIGILL, &sa, NULL);  
     sigaction(SIGBUS, &sa, NULL);  
-    sigaction(SIGFPE, &sa, NULL);  
+    sigaction(SIGFPE, &sa, NULL);
+#endif
 }
 
 static inline bool jit_is_whole_printable_double(double val) {
@@ -584,7 +586,7 @@ struct JITStruct {
 
 static std::mutex g_structMetaMutex;
 static std::vector<std::unordered_map<std::string, int32_t>> g_structFieldMaps(1);
-static std::unordered_map<std::string, const char*> g_internedFieldNames;
+static std::unordered_map<std::string, std::unique_ptr<std::string>> g_internedFieldNames;
 
 static int64_t jit_register_struct_meta(const std::vector<std::string>& fieldNames) {
     std::lock_guard<std::mutex> lock(g_structMetaMutex);
@@ -600,10 +602,10 @@ static int64_t jit_register_struct_meta(const std::vector<std::string>& fieldNam
 static const char* jit_intern_field_name(const std::string& name) {
     std::lock_guard<std::mutex> lock(g_structMetaMutex);
     auto it = g_internedFieldNames.find(name);
-    if (it != g_internedFieldNames.end()) return it->second;
-    auto* persistent = new std::string(name);
+    if (it != g_internedFieldNames.end()) return it->second->c_str();
+    auto persistent = std::make_unique<std::string>(name);
     const char* cstr = persistent->c_str();
-    g_internedFieldNames.emplace(name, cstr);
+    g_internedFieldNames.emplace(name, std::move(persistent));
     return cstr;
 }
 
@@ -1307,7 +1309,7 @@ struct JITTask {
 };
 
 static std::mutex g_taskRegistryMutex;
-static std::unordered_set<JITTask*> g_taskRegistry;
+static std::unordered_map<JITTask*, std::unique_ptr<JITTask>> g_taskRegistry;
 
 static bool is_valid_task(void* ptr) {
     if (!ptr) return false;
@@ -1456,10 +1458,11 @@ struct AsyncWorkerGCScope {
 extern "C" void* jit_async_spawn(void* funcPtr) {
     JITExecutionGuard guard;
     auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
-    JITTask* task = new JITTask();
+    auto ownedTask = std::make_unique<JITTask>();
+    JITTask* task = ownedTask.get();
     {
         std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-        g_taskRegistry.insert(task);
+        g_taskRegistry.emplace(task, std::move(ownedTask));
     }
     task->future = nevaarize::ThreadPool::instance().submit([fn]() -> JITTaskResult {
         AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
@@ -1534,10 +1537,11 @@ extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, in
     }
 
     auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
-    JITTask* task = new JITTask();
+    auto ownedTask = std::make_unique<JITTask>();
+    JITTask* task = ownedTask.get();
     {
         std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-        g_taskRegistry.insert(task);
+        g_taskRegistry.emplace(task, std::move(ownedTask));
     }
     task->future = nevaarize::ThreadPool::instance().submit(
         [fn, args = std::move(clonedArgs), argCount]() -> JITTaskResult {
@@ -1644,14 +1648,9 @@ extern "C" void* jit_task_status(void* taskPtr) {
 extern "C" void jit_task_free(void* taskPtr) {
     JITExecutionGuard guard;
     if (!taskPtr) return;
-    if (is_valid_task(taskPtr)) {
-        JITTask* task = static_cast<JITTask*>(taskPtr);
-        {
-            std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-            g_taskRegistry.erase(task);
-        }
-        delete task;
-    }
+    JITTask* task = static_cast<JITTask*>(taskPtr);
+    std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
+    g_taskRegistry.erase(task);
 }
 
 // ============================================================================

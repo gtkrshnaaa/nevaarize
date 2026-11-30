@@ -97,7 +97,7 @@ $(BUILD_DIR)/stress/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/stress/stdlib
 asan: $(TARGET_ASAN)
 
 $(TARGET_ASAN): $(OBJECTS_ASAN) | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS_ASAN) $(OBJECTS_ASAN) -o $@
+	$(CXX) -no-pie $(CXXFLAGS_ASAN) $(OBJECTS_ASAN) -o $@
 	@echo "ASan build complete: $@"
 
 $(BUILD_DIR)/asan/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/asan
@@ -114,7 +114,7 @@ $(TARGET_FUZZ_FRONTEND): tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp
 	@if command -v clang++ >/dev/null 2>&1; then \
 		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	else \
-		$(CXX) $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
 
@@ -122,7 +122,7 @@ $(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES
 	@if command -v clang++ >/dev/null 2>&1; then \
 		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_jit.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	else \
-		$(CXX) $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
 

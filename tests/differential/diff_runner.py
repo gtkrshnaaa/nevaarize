@@ -7,6 +7,7 @@ native x86-64 JIT binary (and optional --no-opt-bin oracle).
 """
 
 import argparse
+import math
 import os
 import random
 import subprocess
@@ -167,8 +168,8 @@ def eval_ast(node: Any, env: dict[str, Any]) -> Any:
 
 def format_nevaarize_number(val: Any) -> str:
     if isinstance(val, float):
-        if val == int(val) and abs(val) < 1e15:
-            return f"{int(val)}.0"
+        if math.isfinite(val) and -9007199254740992.0 <= val <= 9007199254740992.0 and val == int(val):
+            return f"{val:.1f}"
         return f"{val:g}"
     return str(val)
 
@@ -313,7 +314,9 @@ def synthesize_program(seed: int) -> tuple[str, str]:
     oracle_out.append(str(expected_checksum))
 
     float_sum_expr = " + ".join(float_names)
-    expected_float_sum = sum(env_float[n] for n in float_names)
+    expected_float_sum = env_float[float_names[0]]
+    for fn in float_names[1:]:
+        expected_float_sum += env_float[fn]
     lines.append(f"print({float_sum_expr})")
     oracle_out.append(format_nevaarize_number(expected_float_sum))
 

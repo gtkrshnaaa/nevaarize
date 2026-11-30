@@ -303,11 +303,13 @@ case "$MODE" in
         run_sandbox bash -c "
             set -euo pipefail
             mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit
-            make -j\$(nproc) release debug stress-gc asan fuzz
+            for target in release debug stress-gc asan fuzz; do
+                make -j2 "\$target"
+            done
             python3 tests/runner.py --bin ./bin/nevaarize --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture
-            python3 tests/differential/diff_runner.py --count 2000 --seed 2026
+            python3 tests/differential/diff_runner.py --check-no-opt --count 5000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=15 -max_len=4096
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=15 -max_len=4096
             if command -v valgrind >/dev/null 2>&1; then
