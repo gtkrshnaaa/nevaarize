@@ -369,6 +369,19 @@ static inline size_t jit_array_alloc_bytes(int64_t capacity) {
     return sizeof(JITArray) + static_cast<size_t>(capacity) * (sizeof(int64_t) + sizeof(uint8_t));
 }
 
+static inline JITArray* jit_array_from_data(void* dataPtr) {
+    if (!dataPtr) return nullptr;
+    JITArray* arr = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
+    while (arr->magic == JIT_ARRAY_MAGIC && arr->size < 0 && arr->data[0] != 0) {
+        arr = reinterpret_cast<JITArray*>(reinterpret_cast<char*>(arr->data[0]) - offsetof(JITArray, data));
+    }
+    return arr;
+}
+
+static inline const JITArray* jit_array_from_data_const(const void* dataPtr) {
+    return jit_array_from_data(const_cast<void*>(dataPtr));
+}
+
 extern "C" void* jit_alloc_array(int64_t size) {
     JITExecutionGuard guard;
     int64_t capacity = size > 8 ? size : 8;
@@ -512,8 +525,7 @@ extern "C" void jit_repl_print_result(int64_t val, int64_t type) {
                 std::cout << "nil" << std::endl;
                 break;
             }
-            JITArray* arr = reinterpret_cast<JITArray*>(
-                reinterpret_cast<char*>(dataPtr) - offsetof(JITArray, data));
+            JITArray* arr = jit_array_from_data(dataPtr);
             uint8_t* tags = jit_array_type_tags(arr);
             std::cout << "[";
             for (int64_t i = 0; i < arr->size; ++i) {
@@ -673,15 +685,16 @@ extern "C" void* jit_alloc_struct(int64_t numFields) {
 
 extern "C" int64_t jit_array_get_type(void* dataPtr) {
     JITExecutionGuard guard;
-    if (!dataPtr) return 0;
-    JITArray* arr = (JITArray*)((char*)dataPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (!arr) return 0;
     return static_cast<int64_t>(arr->elemType);
 }
 
 extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type) {
     JITExecutionGuard guard;
     if (!dataPtr) return nullptr;
-    JITArray* arr = (JITArray*)((char*)dataPtr - offsetof(JITArray, data));
+    JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(dataPtr);
     
     if (arr->size >= arr->capacity) {
         int64_t oldCap = arr->capacity;
@@ -701,6 +714,14 @@ extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type
         newArr->size = arr->size;
         std::memcpy(newArr->data, arr->data, static_cast<size_t>(arr->size) * sizeof(int64_t));
         std::memcpy(jit_array_type_tags(newArr), jit_array_type_tags(arr), static_cast<size_t>(arr->size));
+        arr->size = -1;
+        arr->data[0] = reinterpret_cast<int64_t>(newArr->data);
+        if (oldCap > 1) {
+            std::memset(arr->data + 1, 0, static_cast<size_t>(oldCap - 1) * sizeof(int64_t));
+        }
+        if (orig != arr && orig->magic == JIT_ARRAY_MAGIC && orig->size < 0) {
+            orig->data[0] = reinterpret_cast<int64_t>(newArr->data);
+        }
         arr = newArr;
     }
     
@@ -722,8 +743,9 @@ extern "C" void* jit_array_push(void* dataPtr, int64_t value) {
 extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value, int64_t type) {
     JITExecutionGuard guard;
     if (!dataPtr) return nullptr;
-    JITArray* arr = (JITArray*)((char*)dataPtr - offsetof(JITArray, data));
-    if (index < 0) return dataPtr;
+    JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (index < 0) return static_cast<void*>(arr->data);
     if (index >= arr->capacity) {
         int64_t oldCap = arr->capacity;
         int64_t newCap = std::max<int64_t>(oldCap * 2, index + 1);
@@ -734,7 +756,7 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
         if (!newMem) {
             newMem = std::calloc(1, newBytes);
         }
-        if (!newMem) return dataPtr;
+        if (!newMem) return static_cast<void*>(arr->data);
 
         JITArray* newArr = static_cast<JITArray*>(newMem);
         newArr->magic = arr->magic;
@@ -743,6 +765,14 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
         newArr->size = arr->size;
         std::memcpy(newArr->data, arr->data, static_cast<size_t>(arr->size) * sizeof(int64_t));
         std::memcpy(jit_array_type_tags(newArr), jit_array_type_tags(arr), static_cast<size_t>(arr->size));
+        arr->size = -1;
+        arr->data[0] = reinterpret_cast<int64_t>(newArr->data);
+        if (oldCap > 1) {
+            std::memset(arr->data + 1, 0, static_cast<size_t>(oldCap - 1) * sizeof(int64_t));
+        }
+        if (orig != arr && orig->magic == JIT_ARRAY_MAGIC && orig->size < 0) {
+            orig->data[0] = reinterpret_cast<int64_t>(newArr->data);
+        }
         arr = newArr;
     }
     arr->data[index] = value;
@@ -770,8 +800,8 @@ struct JITArrayGetResult {
 
 extern "C" JITArrayGetResult jit_array_get(void* dataPtr, int64_t index) {
     JITExecutionGuard guard;
-    if (!dataPtr) return {0, 0};
-    JITArray* arr = (JITArray*)((char*)dataPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (!arr) return {0, 0};
     if (index >= 0 && index < arr->size) {
         return {arr->data[index], static_cast<int64_t>(jit_array_type_tags(arr)[index])};
     }
@@ -784,15 +814,15 @@ extern "C" JITArrayGetResult jit_array_get(void* dataPtr, int64_t index) {
  */
 extern "C" int64_t jit_array_size(void* dataPtr) {
     JITExecutionGuard guard;
-    if (!dataPtr) return 0;
-    JITArray* arr = (JITArray*)((char*)dataPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (!arr) return 0;
     return arr->size;
 }
 
 extern "C" JITArrayGetResult jit_array_pop(void* dataPtr) {
     JITExecutionGuard guard;
-    if (!dataPtr) return {0, 0};
-    JITArray* arr = (JITArray*)((char*)dataPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (!arr) return {0, 0};
     if (arr->size > 0) {
         arr->size--;
         return {arr->data[arr->size], static_cast<int64_t>(jit_array_type_tags(arr)[arr->size])};
@@ -818,6 +848,15 @@ struct JITMap {
     JITMapEntry entries[1]; // Flexible array member
 };
 
+static inline JITMap* jit_map_from_entries(void* entriesPtr) {
+    if (!entriesPtr) return nullptr;
+    JITMap* map = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
+    while (map->magic == JIT_MAP_MAGIC && map->size < 0 && map->entries[0].key != 0) {
+        map = reinterpret_cast<JITMap*>(reinterpret_cast<char*>(map->entries[0].key) - offsetof(JITMap, entries));
+    }
+    return map;
+}
+
 extern "C" int64_t jit_len(void* ptr, int64_t type) {
     JITExecutionGuard guard;
     if (!ptr) return 0;
@@ -827,23 +866,23 @@ extern "C" int64_t jit_len(void* ptr, int64_t type) {
         return 0;
     }
     if (type == 5) {
-        JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
-        if (arr->magic == JIT_ARRAY_MAGIC) return arr->size;
+        JITArray* arr = jit_array_from_data(ptr);
+        if (arr && arr->magic == JIT_ARRAY_MAGIC) return arr->size;
         return 0;
     }
     if (type == 6) {
-        JITMap* m = (JITMap*)((char*)ptr - offsetof(JITMap, entries));
-        if (m->magic == JIT_MAP_MAGIC) return m->size;
+        JITMap* m = jit_map_from_entries(ptr);
+        if (m && m->magic == JIT_MAP_MAGIC) return m->size;
         return 0;
     }
     uint64_t uval = reinterpret_cast<uint64_t>(ptr);
     if (jit_is_tracked_heap_ptr(uval, offsetof(JITArray, data))) {
-        JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
-        if (arr->magic == JIT_ARRAY_MAGIC) return arr->size;
+        JITArray* rawArr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+        if (rawArr->magic == JIT_ARRAY_MAGIC) return jit_array_from_data(ptr)->size;
         JITString* s = (JITString*)((char*)ptr - offsetof(JITString, data));
         if (s->magic == JIT_STRING_MAGIC) return s->length;
-        JITMap* m = (JITMap*)((char*)ptr - offsetof(JITMap, entries));
-        if (m->magic == JIT_MAP_MAGIC) return m->size;
+        JITMap* rawMap = (JITMap*)((char*)ptr - offsetof(JITMap, entries));
+        if (rawMap->magic == JIT_MAP_MAGIC) return jit_map_from_entries(ptr)->size;
     }
     return 0;
 }
@@ -998,6 +1037,16 @@ static void* jit_map_resize(JITMap* old) {
             newMap->size++;
         }
     }
+    int64_t oldCap = old->capacity;
+    old->size = -1;
+    old->entries[0].state = 0;
+    old->entries[0].key = reinterpret_cast<int64_t>(newMap->entries);
+    old->entries[0].value = 0;
+    old->entries[0].keyType = 0;
+    old->entries[0].valType = 0;
+    if (oldCap > 1) {
+        std::memset(&old->entries[1], 0, static_cast<size_t>(oldCap - 1) * sizeof(JITMapEntry));
+    }
     return static_cast<void*>(newMap);
 }
 
@@ -1007,11 +1056,16 @@ static void* jit_map_resize(JITMap* old) {
 extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value, int64_t keyType, int64_t valType) {
     JITExecutionGuard guard;
     if (!entriesPtr) return nullptr;
-    JITMap* map = (JITMap*)((char*)entriesPtr - offsetof(JITMap, entries));
+    JITMap* orig = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
+    JITMap* map = jit_map_from_entries(entriesPtr);
 
     // Ensure load factor < 0.75
     if (map->size >= map->capacity * 0.75) {
-        map = (JITMap*)jit_map_resize(map);
+        JITMap* resized = (JITMap*)jit_map_resize(map);
+        if (orig != map && orig->magic == JIT_MAP_MAGIC && orig->size < 0) {
+            orig->entries[0].key = reinterpret_cast<int64_t>(resized->entries);
+        }
+        map = resized;
     }
 
     uint64_t hash = jit_hash_key(key);
@@ -1050,8 +1104,8 @@ extern "C" void* jit_map_set(void* entriesPtr, int64_t key, int64_t value) {
  */
 extern "C" JITArrayGetResult jit_map_get_typed(void* entriesPtr, int64_t key) {
     JITExecutionGuard guard;
-    if (!entriesPtr) return {0, 0};
-    JITMap* map = (JITMap*)((char*)entriesPtr - offsetof(JITMap, entries));
+    JITMap* map = jit_map_from_entries(entriesPtr);
+    if (!map) return {0, 0};
 
     uint64_t hash = jit_hash_key(key);
     int64_t index = hash & (map->capacity - 1);
@@ -1078,8 +1132,8 @@ extern "C" int64_t jit_map_get(void* entriesPtr, int64_t key) {
  */
 extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key) {
     JITExecutionGuard guard;
-    if (!entriesPtr) return 0;
-    JITMap* map = (JITMap*)((char*)entriesPtr - offsetof(JITMap, entries));
+    JITMap* map = jit_map_from_entries(entriesPtr);
+    if (!map) return 0;
 
     uint64_t hash = jit_hash_key(key);
     int64_t index = hash & (map->capacity - 1);
@@ -1100,8 +1154,8 @@ extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key) {
  */
 extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key) {
     JITExecutionGuard guard;
-    if (!entriesPtr) return 0;
-    JITMap* map = (JITMap*)((char*)entriesPtr - offsetof(JITMap, entries));
+    JITMap* map = jit_map_from_entries(entriesPtr);
+    if (!map) return 0;
 
     uint64_t hash = jit_hash_key(key);
     int64_t index = hash & (map->capacity - 1);
@@ -1120,8 +1174,8 @@ extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key) {
  */
 extern "C" int64_t jit_map_size(void* entriesPtr) {
     JITExecutionGuard guard;
-    if (!entriesPtr) return 0;
-    JITMap* map = (JITMap*)((char*)entriesPtr - offsetof(JITMap, entries));
+    JITMap* map = jit_map_from_entries(entriesPtr);
+    if (!map) return 0;
     return map->size;
 }
 
@@ -1130,8 +1184,8 @@ extern "C" int64_t jit_map_size(void* entriesPtr) {
  */
 extern "C" void* jit_map_keys(void* entriesPtr) {
     JITExecutionGuard guard;
-    if (!entriesPtr) return jit_alloc_array(0);
-    JITMap* map = (JITMap*)((char*)entriesPtr - offsetof(JITMap, entries));
+    JITMap* map = jit_map_from_entries(entriesPtr);
+    if (!map) return jit_alloc_array(0);
 
     void* arr = jit_alloc_array(0);
     for (int64_t i = 0; i < map->capacity; ++i) {
@@ -1147,8 +1201,8 @@ extern "C" void* jit_map_keys(void* entriesPtr) {
  */
 extern "C" void* jit_map_values(void* entriesPtr) {
     JITExecutionGuard guard;
-    if (!entriesPtr) return jit_alloc_array(0);
-    JITMap* map = (JITMap*)((char*)entriesPtr - offsetof(JITMap, entries));
+    JITMap* map = jit_map_from_entries(entriesPtr);
+    if (!map) return jit_alloc_array(0);
 
     void* arr = jit_alloc_array(0);
     for (int64_t i = 0; i < map->capacity; ++i) {
@@ -1362,8 +1416,9 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
             return cloned->data;
         }
     } else if (type == 5) { // ARRAY
-        JITArray* arr = reinterpret_cast<JITArray*>(static_cast<char*>(ptr) - offsetof(JITArray, data));
-        if (arr->magic == JIT_ARRAY_MAGIC) {
+        JITArray* rawArr = reinterpret_cast<JITArray*>(static_cast<char*>(ptr) - offsetof(JITArray, data));
+        if (rawArr->magic == JIT_ARRAY_MAGIC) {
+            JITArray* arr = jit_array_from_data(ptr);
             int64_t cap = arr->capacity > arr->size ? arr->capacity : arr->size;
             if (cap < 8) cap = 8;
             size_t totalBytes = jit_array_alloc_bytes(cap);
@@ -1391,8 +1446,9 @@ static void* cloneForCrossThread(void* ptr, int64_t type) {
             return cloned->data;
         }
     } else if (type == 6) { // MAP
-        JITMap* map = reinterpret_cast<JITMap*>(static_cast<char*>(ptr) - offsetof(JITMap, entries));
-        if (map->magic == JIT_MAP_MAGIC) {
+        JITMap* rawMap = reinterpret_cast<JITMap*>(static_cast<char*>(ptr) - offsetof(JITMap, entries));
+        if (rawMap->magic == JIT_MAP_MAGIC) {
+            JITMap* map = jit_map_from_entries(ptr);
             size_t totalBytes = sizeof(JITMap) + (map->capacity > 0 ? map->capacity - 1 : 0) * sizeof(JITMapEntry);
             void* mem = nevaarize::allocateShared(totalBytes);
             if (!mem) return ptr;
@@ -1912,7 +1968,7 @@ static nevaarize::Value jit_to_value_typed(int64_t val, int64_t explicitType) {
             return nevaarize::Value::fromString(std::string(s->data, s->length));
         }
         case 5: {
-            JITArray* arr = (JITArray*)((char*)val - offsetof(JITArray, data));
+            JITArray* arr = jit_array_from_data(reinterpret_cast<void*>(val));
             uint8_t* tags = jit_array_type_tags(arr);
             std::vector<nevaarize::Value> vec;
             vec.reserve(arr->size);
@@ -1922,7 +1978,7 @@ static nevaarize::Value jit_to_value_typed(int64_t val, int64_t explicitType) {
             return nevaarize::Value::fromArray(vec);
         }
         case 6: {
-            JITMap* map = (JITMap*)((char*)val - offsetof(JITMap, entries));
+            JITMap* map = jit_map_from_entries(reinterpret_cast<void*>(val));
             auto mapInst = std::make_shared<nevaarize::MapInstance>();
             for (int64_t i = 0; i < map->capacity; ++i) {
                 if (map->entries[i].state == 1) {
@@ -1942,8 +1998,8 @@ static nevaarize::Value jit_to_value(int64_t val) {
 }
 
 static nevaarize::Value jit_array_to_value(void* dataPtr) {
-    if (!dataPtr) return nevaarize::Value::fromArray({});
-    JITArray* arr = (JITArray*)((char*)dataPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (!arr) return nevaarize::Value::fromArray({});
     uint8_t* tags = jit_array_type_tags(arr);
     std::vector<nevaarize::Value> vec;
     vec.reserve(arr->size);
