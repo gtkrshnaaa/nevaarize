@@ -2,7 +2,7 @@
 id: "009"
 title: "Complete real HTTP stdlib server bindings and fail-loud audit"
 type: "feat"
-status: "todo"
+status: "done"
 created_at: "2026-11-30"
 updated_at: "2026-11-30"
 ---
@@ -16,10 +16,10 @@ Eliminate the remaining mocked/stubbed stdlib bridges in `core/src/jit.cpp` (`SG
 3. Add golden/negative test coverage for HTTP parsing/stringify/server bindings and fail-loud stdlib error cases.
 
 ## Acceptance Criteria
-- [ ] `jit_http_route` and `jit_http_serve` bind to real `HTTPServer` (`core/stdlib/src/http.cpp`) rather than mock/no-op stubs
-- [ ] All `http` methods declared in `core/src/grammar.cpp` (`Server`, `Route`, `Listen`, `Get`, `Post`, plus `route`, `serve`, `parse`, `stringify`) are consistently handled or fail loudly with explicit errors
-- [ ] Audit of `core/src/jit.cpp` confirms zero silent no-op stubs or unhandled AST/type fallthroughs
-- [ ] Automated tests in `tests/` verify HTTP bindings and fail-loud stdlib diagnostics under Docker sandbox
+- [x] `jit_http_route` and `jit_http_serve` bind to real `HTTPServer` (`core/stdlib/src/http.cpp`) rather than mock/no-op stubs
+- [x] All `http` methods declared in `core/src/grammar.cpp` (`Server`, `Route`, `Listen`, `Get`, `Post`, plus `route`, `serve`, `parse`, `stringify`) are consistently handled or fail loudly with explicit errors
+- [x] Audit of `core/src/jit.cpp` confirms zero silent no-op stubs or unhandled AST/type fallthroughs
+- [x] Automated tests in `tests/` verify HTTP bindings and fail-loud stdlib diagnostics under Docker sandbox
 
 ## Context / Notes
 - Target files: `core/src/jit.cpp`, `core/stdlib/include/http.hpp`, `core/stdlib/src/http.cpp`, `core/src/grammar.cpp`, `tests/golden/`, `tests/negative/`
