@@ -1,0 +1,50 @@
+// EXPECT_EXACT_OUT:
+// | jsonOk=1
+// | hello=200:hello-nevaarize
+// | echo=200:echo:ping-payload
+// | static=200:{"ok":1}
+// | missing=404
+// | stop=1
+
+import stdlib http as http
+
+parsed = http.Parse("{\"name\":\"nva\",\"ver\":1}")
+serialized = http.Stringify(parsed)
+jsonOk = 0
+if (parsed["name"] == "nva" and serialized != "") {
+    jsonOk = 1
+}
+print("jsonOk=" + jsonOk)
+
+func handleHello(req) {
+    return "hello-nevaarize"
+}
+
+func handleEcho(req) {
+    return "echo:" + req["body"]
+}
+
+srv = http.Server(0)
+http.Route(srv, "GET", "/hello", handleHello)
+http.Route(srv, "POST", "/echo", handleEcho)
+http.Route(srv, "GET", "/static", "{\"ok\":1}")
+
+port = http.ListenAsync(srv)
+if (port <= 0) {
+    throw "Failed to bind ephemeral HTTP port"
+}
+
+rHello = http.Get("http://127.0.0.1:" + port + "/hello")
+print("hello=" + rHello["status"] + ":" + rHello["body"])
+
+rEcho = http.Post("http://127.0.0.1:" + port + "/echo", "ping-payload", "text/plain")
+print("echo=" + rEcho["status"] + ":" + rEcho["body"])
+
+rStatic = http.Get("http://127.0.0.1:" + port + "/static")
+print("static=" + rStatic["status"] + ":" + rStatic["body"])
+
+rMissing = http.Get("http://127.0.0.1:" + port + "/missing")
+print("missing=" + rMissing["status"])
+
+stopped = http.Stop(srv)
+print("stop=" + stopped)

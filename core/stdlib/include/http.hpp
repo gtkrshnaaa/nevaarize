@@ -15,6 +15,9 @@
 #include <unordered_map>
 #include <functional>
 #include <memory>
+#include <thread>
+#include <atomic>
+#include <mutex>
 
 namespace nevaarize {
 
@@ -68,27 +71,54 @@ public:
     void post(const std::string& path, HTTPHandler handler);
 
     /**
+     * Register a handler for an arbitrary HTTP method (GET, POST, etc.).
+     */
+    void registerRoute(const std::string& method, const std::string& path, HTTPHandler handler);
+
+    /**
+     * Bind socket and enter listening state. Throws std::runtime_error on failure.
+     */
+    bool bindAndListen();
+
+    /**
      * Start the server (blocking).
      */
     void run();
 
     /**
-     * Stop the server.
+     * Bind synchronously then serve requests on a managed background thread.
+     */
+    bool startAsync();
+
+    /**
+     * Stop the server cleanly and wait for its listener thread.
      */
     void stop();
 
     /**
+     * Update listen port (only when stopped).
+     */
+    void setPort(int port) { port_ = port; }
+
+    /**
+     * Return bound listen port (resolves ephemeral port 0 after bind).
+     */
+    int port() const { return port_; }
+
+    /**
      * Check if server is running.
      */
-    bool isRunning() const { return running_; }
+    bool isRunning() const { return running_.load(); }
 
 private:
     int port_;
     int serverSocket_;
-    bool running_;
-    std::unordered_map<std::string, HTTPHandler> getHandlers_;
-    std::unordered_map<std::string, HTTPHandler> postHandlers_;
+    std::atomic<bool> running_;
+    std::mutex routesMutex_;
+    std::unordered_map<std::string, std::unordered_map<std::string, HTTPHandler>> routes_;
+    std::thread serverThread_;
 
+    void acceptLoop();
     void handleClient(int clientSocket);
     HTTPRequest parseRequest(const std::string& raw);
 };

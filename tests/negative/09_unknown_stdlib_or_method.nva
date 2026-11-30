@@ -1,0 +1,7 @@
+// EXPECT_EXIT: nonzero
+// EXPECT_ERR_CONTAINS: Unknown stdlib method
+
+import stdlib http as http
+
+res = http.NoSuchEndpointMethod()
+print(res)

@@ -3824,15 +3824,279 @@ extern "C" void* jit_ai_clip_grad_norm(void* gPtr, uint64_t maxNormBits) {
 }
 
 // --- HTTP Module Bridges ---
-extern "C" void* jit_http_route(const char* /*method*/, const char* /*path*/, void* /*handlerFn*/) {
-    JITExecutionGuard guard;
+static std::mutex g_httpRegistryMutex;
+static int64_t g_nextHttpServerId = 1;
+static int64_t g_defaultHttpServerId = 0;
+static std::unordered_map<int64_t, std::shared_ptr<nevaarize::HTTPServer>> g_httpServers;
+
+static void jit_shutdown_http_servers() {
+    std::vector<std::shared_ptr<nevaarize::HTTPServer>> toStop;
+    {
+        std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+        for (auto& [id, srv] : g_httpServers) {
+            toStop.push_back(srv);
+        }
+        g_httpServers.clear();
+        g_defaultHttpServerId = 0;
+    }
+    for (auto& srv : toStop) {
+        if (srv) srv->stop();
+    }
+}
+
+static std::shared_ptr<nevaarize::HTTPServer> getOrCreateDefaultHTTPServer(int portIfCreate = 8080) {
+    std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+    if (g_defaultHttpServerId != 0) {
+        auto it = g_httpServers.find(g_defaultHttpServerId);
+        if (it != g_httpServers.end()) return it->second;
+    }
+    auto srv = std::make_shared<nevaarize::HTTPServer>(portIfCreate);
+    int64_t id = g_nextHttpServerId++;
+    g_httpServers.emplace(id, srv);
+    g_defaultHttpServerId = id;
+    return srv;
+}
+
+static std::shared_ptr<nevaarize::HTTPServer> lookupHTTPServer(int64_t serverId) {
+    std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+    auto it = g_httpServers.find(serverId);
+    return it != g_httpServers.end() ? it->second : nullptr;
+}
+
+static void jit_fail_runtime(const char* message) {
+    if (in_jit_execution) {
+        void* err = jit_alloc_string(message ? message : "Runtime error");
+        jit_throw_from_runtime(reinterpret_cast<int64_t>(err), 4);
+    }
+    throw std::runtime_error(message ? message : "Runtime error");
+}
+
+static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64_t handlerType) {
+    if (handlerType == 4 && handlerVal != 0) {
+        JITString* s = reinterpret_cast<JITString*>(
+            reinterpret_cast<char*>(handlerVal) - offsetof(JITString, data));
+        std::string staticBody = (s->magic == JIT_STRING_MAGIC)
+            ? std::string(s->data, s->length)
+            : std::string(reinterpret_cast<const char*>(handlerVal));
+        return [staticBody = std::move(staticBody)](const nevaarize::HTTPRequest&) -> nevaarize::HTTPResponse {
+            nevaarize::HTTPResponse res;
+            res.setStatus(200);
+            if (!staticBody.empty() && (staticBody[0] == '{' || staticBody[0] == '[')) {
+                res.setJSON(staticBody);
+            } else {
+                res.setText(staticBody);
+            }
+            return res;
+        };
+    }
+
+    if (handlerType == 8 && handlerVal != 0) {
+        auto fn = reinterpret_cast<JITCompiledFunc>(handlerVal);
+        return [fn](const nevaarize::HTTPRequest& req) -> nevaarize::HTTPResponse {
+            AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
+            int64_t prevCallDepth = jit_call_depth;
+            jit_call_depth = 0;
+            void* prevExFrame = current_exception_frame;
+            current_exception_frame = nullptr;
+
+            nevaarize::HTTPResponse res;
+            volatile bool threw = false;
+            std::string bodyOut;
+            volatile bool isJsonOut = false;
+
+            jmp_buf env;
+            current_async_task_env = &env;
+            if (setjmp(env) == 0) {
+                try {
+                    void* reqMap = jit_alloc_map(8);
+                    reqMap = jit_map_set_typed(reqMap,
+                        reinterpret_cast<int64_t>(jit_alloc_string("method")),
+                        reinterpret_cast<int64_t>(jit_alloc_string(req.method.c_str())), 4, 4);
+                    reqMap = jit_map_set_typed(reqMap,
+                        reinterpret_cast<int64_t>(jit_alloc_string("path")),
+                        reinterpret_cast<int64_t>(jit_alloc_string(req.path.c_str())), 4, 4);
+                    reqMap = jit_map_set_typed(reqMap,
+                        reinterpret_cast<int64_t>(jit_alloc_string("body")),
+                        reinterpret_cast<int64_t>(jit_alloc_string(req.body.c_str())), 4, 4);
+
+                    int64_t argsBuf[2] = {reinterpret_cast<int64_t>(reqMap), 6};
+                    JITExceptionValue ret = fn(argsBuf, 1);
+                    if (ret.type == 6 && ret.val != 0) {
+                        void* sPtr = jit_json_stringify(ret.val);
+                        if (sPtr) {
+                            JITString* js = reinterpret_cast<JITString*>(
+                                reinterpret_cast<char*>(sPtr) - offsetof(JITString, data));
+                            bodyOut.assign(js->data, js->length);
+                            isJsonOut = true;
+                        }
+                    } else if (ret.type == 4 && ret.val != 0) {
+                        JITString* js = reinterpret_cast<JITString*>(
+                            reinterpret_cast<char*>(ret.val) - offsetof(JITString, data));
+                        if (js->magic == JIT_STRING_MAGIC) {
+                            bodyOut.assign(js->data, js->length);
+                        } else {
+                            bodyOut = reinterpret_cast<const char*>(ret.val);
+                        }
+                        if (!bodyOut.empty() && (bodyOut[0] == '{' || bodyOut[0] == '[')) {
+                            isJsonOut = true;
+                        }
+                    } else if (ret.type == 0) {
+                        bodyOut = std::to_string(ret.val);
+                    } else if (ret.type == 1) {
+                        double d = 0.0;
+                        std::memcpy(&d, &ret.val, sizeof(double));
+                        std::ostringstream oss;
+                        oss << d;
+                        bodyOut = oss.str();
+                    } else if (ret.type == 2) {
+                        bodyOut = ret.val ? "true" : "false";
+                    }
+                } catch (const std::exception& e) {
+                    threw = true;
+                    bodyOut = std::string("{\"error\": \"") + e.what() + "\"}";
+                }
+            } else {
+                threw = true;
+                if (current_exception_type == 4 && current_exception_val != 0) {
+                    JITString* s = reinterpret_cast<JITString*>(
+                        reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
+                    bodyOut = std::string("{\"error\": \"") + std::string(s->data, s->length) + "\"}";
+                } else {
+                    bodyOut = "{\"error\": \"Handler threw runtime exception\"}";
+                }
+            }
+
+            current_async_task_env = nullptr;
+            current_exception_frame = prevExFrame;
+            jit_call_depth = prevCallDepth;
+
+            if (threw) {
+                res.setStatus(500);
+                res.setJSON(bodyOut);
+            } else if (isJsonOut) {
+                res.setStatus(200);
+                res.setJSON(bodyOut);
+            } else {
+                res.setStatus(200);
+                res.setText(bodyOut);
+            }
+            return res;
+        };
+    }
+
+    jit_fail_runtime("HTTP route handler must be a compiled function or response string");
     return nullptr;
 }
 
-extern "C" void* jit_http_serve(int64_t port) {
+extern "C" int64_t jit_http_server_create(int64_t port) {
     JITExecutionGuard guard;
-    std::cout << "Nevaarize HTTP Server running on http://127.0.0.1:" << port << std::endl;
-    return nullptr;
+    if (port < 0 || port > 65535) {
+        jit_fail_runtime("HTTP server port out of valid range (0..65535)");
+    }
+    auto srv = std::make_shared<nevaarize::HTTPServer>(static_cast<int>(port));
+    std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+    int64_t id = g_nextHttpServerId++;
+    g_httpServers.emplace(id, std::move(srv));
+    return id;
+}
+
+extern "C" int64_t jit_http_server_route(int64_t serverId, const char* method, const char* path,
+                                         int64_t handlerVal, int64_t handlerType) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.Route");
+    }
+    if (!method || !path) {
+        jit_fail_runtime("http.Route requires non-null method and path strings");
+    }
+    auto handler = makeNevaarizeHTTPHandler(handlerVal, handlerType);
+    srv->registerRoute(method, path, std::move(handler));
+    return 1;
+}
+
+extern "C" int64_t jit_http_server_listen(int64_t serverId) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.Listen");
+    }
+    try {
+        srv->run();
+    } catch (const std::exception& e) {
+        jit_fail_runtime(e.what());
+    }
+    return 1;
+}
+
+extern "C" int64_t jit_http_server_listen_async(int64_t serverId) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.ListenAsync");
+    }
+    try {
+        srv->startAsync();
+        return static_cast<int64_t>(srv->port());
+    } catch (const std::exception& e) {
+        jit_fail_runtime(e.what());
+    }
+    return 0;
+}
+
+extern "C" int64_t jit_http_server_port(int64_t serverId) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.Port");
+    }
+    return static_cast<int64_t>(srv->port());
+}
+
+extern "C" int64_t jit_http_server_stop(int64_t serverId) {
+    JITExecutionGuard guard;
+    std::shared_ptr<nevaarize::HTTPServer> srv;
+    {
+        std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+        auto it = g_httpServers.find(serverId);
+        if (it == g_httpServers.end()) {
+            jit_fail_runtime("Invalid HTTP server handle passed to http.Stop");
+        }
+        srv = it->second;
+        g_httpServers.erase(it);
+        if (g_defaultHttpServerId == serverId) {
+            g_defaultHttpServerId = 0;
+        }
+    }
+    if (srv) srv->stop();
+    return 1;
+}
+
+extern "C" int64_t jit_http_route(const char* method, const char* path,
+                                  int64_t handlerVal, int64_t handlerType) {
+    JITExecutionGuard guard;
+    if (!method || !path) {
+        jit_fail_runtime("http.route requires non-null method and path strings");
+    }
+    auto srv = getOrCreateDefaultHTTPServer(8080);
+    auto handler = makeNevaarizeHTTPHandler(handlerVal, handlerType);
+    srv->registerRoute(method, path, std::move(handler));
+    return 1;
+}
+
+extern "C" int64_t jit_http_serve(int64_t port) {
+    JITExecutionGuard guard;
+    if (port < 0 || port > 65535) {
+        jit_fail_runtime("HTTP server port out of valid range (0..65535)");
+    }
+    auto srv = getOrCreateDefaultHTTPServer(static_cast<int>(port));
+    srv->setPort(static_cast<int>(port));
+    try {
+        srv->run();
+    } catch (const std::exception& e) {
+        jit_fail_runtime(e.what());
+    }
+    return 1;
 }
 
 extern "C" void* jit_http_parse(const char* jsonStr) {
@@ -3847,7 +4111,8 @@ extern "C" void* jit_http_stringify(void* mapPtr) {
     return jit_json_stringify(reinterpret_cast<int64_t>(mapPtr));
 }
 
-extern "C" void* jit_http_get(const char* url) {
+static void* jit_http_perform_request(const char* httpMethod, const char* url,
+                                      const char* postBody, const char* contentType) {
     JITExecutionGuard guard;
     void* respMap = jit_alloc_map(8);
     if (!url) return respMap;
@@ -3869,80 +4134,7 @@ extern "C" void* jit_http_get(const char* url) {
     int port = std::atoi(portStr.c_str());
     if (port <= 0) port = 80;
 
-    int statusCode = 0;
-    std::string body = "";
-#ifdef __linux__
-    int sock = socket(AF_INET, SOCK_STREAM, 0);
-    if (sock >= 0) {
-        struct hostent* he = gethostbyname(host.c_str());
-        if (he && he->h_addr_list[0]) {
-            sockaddr_in addr{};
-            addr.sin_family = AF_INET;
-            addr.sin_port = htons(port);
-            std::memcpy(&addr.sin_addr, he->h_addr_list[0], sizeof(in_addr));
-            
-            struct timeval tv{2, 0};
-            setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-            setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-            
-            if (connect(sock, (sockaddr*)&addr, sizeof(addr)) == 0) {
-                std::string req = "GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n";
-                send(sock, req.c_str(), req.size(), 0);
-                
-                char buf[4096];
-                std::string response;
-                ssize_t bytes;
-                while ((bytes = recv(sock, buf, sizeof(buf) - 1, 0)) > 0) {
-                    buf[bytes] = '\0';
-                    response += buf;
-                }
-                
-                auto firstLineEnd = response.find("\r\n");
-                if (firstLineEnd != std::string::npos) {
-                    std::string statusLine = response.substr(0, firstLineEnd);
-                    std::istringstream ss(statusLine);
-                    std::string proto;
-                    ss >> proto >> statusCode;
-                }
-                auto bodyStart = response.find("\r\n\r\n");
-                if (bodyStart != std::string::npos) {
-                    body = response.substr(bodyStart + 4);
-                }
-            }
-            close(sock);
-        } else {
-            close(sock);
-        }
-    }
-#endif
-    
-    jit_map_set(respMap, reinterpret_cast<int64_t>(jit_alloc_string("status")), statusCode);
-    jit_map_set(respMap, reinterpret_cast<int64_t>(jit_alloc_string("body")), reinterpret_cast<int64_t>(jit_alloc_string(body.c_str())));
-    jit_map_set(respMap, reinterpret_cast<int64_t>(jit_alloc_string("statusText")), reinterpret_cast<int64_t>(jit_alloc_string(statusCode == 200 ? "OK" : "Error")));
-    return respMap;
-}
-
-extern "C" void* jit_http_post(const char* url, const char* postBody, const char* contentType) {
-    JITExecutionGuard guard;
-    void* respMap = jit_alloc_map(8);
-    if (!url) return respMap;
-    std::string urlStr(url);
-    std::string host, path = "/", portStr = "80";
-    if (urlStr.starts_with("http://")) urlStr = urlStr.substr(7);
-    auto slashPos = urlStr.find('/');
-    if (slashPos != std::string::npos) {
-        host = urlStr.substr(0, slashPos);
-        path = urlStr.substr(slashPos);
-    } else {
-        host = urlStr;
-    }
-    auto colonPos = host.find(':');
-    if (colonPos != std::string::npos) {
-        portStr = host.substr(colonPos + 1);
-        host = host.substr(0, colonPos);
-    }
-    int port = std::atoi(portStr.c_str());
-    if (port <= 0) port = 80;
+    std::string method = httpMethod ? httpMethod : "GET";
     std::string ct = contentType ? contentType : "application/json";
     std::string payload = postBody ? postBody : "";
 
@@ -3951,32 +4143,42 @@ extern "C" void* jit_http_post(const char* url, const char* postBody, const char
 #ifdef __linux__
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock >= 0) {
-        struct hostent* he = gethostbyname(host.c_str());
-        if (he && he->h_addr_list[0]) {
-            sockaddr_in addr{};
-            addr.sin_family = AF_INET;
-            addr.sin_port = htons(port);
-            std::memcpy(&addr.sin_addr, he->h_addr_list[0], sizeof(in_addr));
-            
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(static_cast<uint16_t>(port));
+        bool resolved = (inet_pton(AF_INET, host.c_str(), &addr.sin_addr) == 1);
+        if (!resolved) {
+            struct hostent* he = gethostbyname(host.c_str());
+            if (he && he->h_addr_list[0]) {
+                std::memcpy(&addr.sin_addr, he->h_addr_list[0], sizeof(in_addr));
+                resolved = true;
+            }
+        }
+        if (resolved) {
             struct timeval tv{2, 0};
             setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
             setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-            
-            if (connect(sock, (sockaddr*)&addr, sizeof(addr)) == 0) {
-                std::string req = "POST " + path + " HTTP/1.1\r\nHost: " + host + 
-                                  "\r\nContent-Type: " + ct + 
-                                  "\r\nContent-Length: " + std::to_string(payload.size()) + 
-                                  "\r\nConnection: close\r\n\r\n" + payload;
-                send(sock, req.c_str(), req.size(), 0);
-                
+
+            if (connect(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
+                std::ostringstream req;
+                req << method << " " << path << " HTTP/1.1\r\n"
+                    << "Host: " << host << "\r\n";
+                if (!payload.empty() || method == "POST") {
+                    req << "Content-Type: " << ct << "\r\n"
+                        << "Content-Length: " << payload.size() << "\r\n";
+                }
+                req << "Connection: close\r\n\r\n" << payload;
+                std::string reqStr = req.str();
+                send(sock, reqStr.data(), reqStr.size(), 0);
+
                 char buf[4096];
                 std::string response;
                 ssize_t bytes;
                 while ((bytes = recv(sock, buf, sizeof(buf) - 1, 0)) > 0) {
                     buf[bytes] = '\0';
-                    response += buf;
+                    response.append(buf, static_cast<size_t>(bytes));
                 }
-                
+
                 auto firstLineEnd = response.find("\r\n");
                 if (firstLineEnd != std::string::npos) {
                     std::string statusLine = response.substr(0, firstLineEnd);
@@ -3989,17 +4191,26 @@ extern "C" void* jit_http_post(const char* url, const char* postBody, const char
                     respBody = response.substr(bodyStart + 4);
                 }
             }
-            close(sock);
-        } else {
-            close(sock);
         }
+        close(sock);
     }
 #endif
-    
-    jit_map_set(respMap, reinterpret_cast<int64_t>(jit_alloc_string("status")), statusCode);
-    jit_map_set(respMap, reinterpret_cast<int64_t>(jit_alloc_string("body")), reinterpret_cast<int64_t>(jit_alloc_string(respBody.c_str())));
-    jit_map_set(respMap, reinterpret_cast<int64_t>(jit_alloc_string("statusText")), reinterpret_cast<int64_t>(jit_alloc_string(statusCode == 200 ? "OK" : "Error")));
+
+    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("status")),
+                                statusCode, 4, 0);
+    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("body")),
+                                reinterpret_cast<int64_t>(jit_alloc_string(respBody.c_str())), 4, 4);
+    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("statusText")),
+                                reinterpret_cast<int64_t>(jit_alloc_string(statusCode == 200 ? "OK" : "Error")), 4, 4);
     return respMap;
+}
+
+extern "C" void* jit_http_get(const char* url) {
+    return jit_http_perform_request("GET", url, nullptr, nullptr);
+}
+
+extern "C" void* jit_http_post(const char* url, const char* postBody, const char* contentType) {
+    return jit_http_perform_request("POST", url, postBody, contentType);
 }
 
 namespace nevaarize {
@@ -4018,7 +4229,9 @@ JIT::JIT()
     xmmInUse[1] = true;
 }
 
-JIT::~JIT() = default;
+JIT::~JIT() {
+    jit_shutdown_http_servers();
+}
 
 // --- Helper Functions ---
 
@@ -4869,6 +5082,24 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     result.valueReg = allocateReg();
                     result.typeReg = allocateReg();
                     emitLoadGlobalVar(node.name, result.valueReg, result.typeReg);
+                    return result;
+                }
+                std::string resolvedFn = resolveUserFunctionName(node.name);
+                if (!resolvedFn.empty()) {
+                    FuncInfo& fi = userFunctions.at(resolvedFn);
+                    if (!fi.isCompiled && !fi.queued) {
+                        fi.queued = true;
+                        pendingFunctionQueue.push_back(resolvedFn);
+                    }
+                    JITValue result;
+                    result.valueReg = allocateReg();
+                    result.typeReg = allocateReg();
+                    bool valHigh = static_cast<uint8_t>(result.valueReg) >= 8;
+                    buf.emit8(0x48 | (valHigh ? 0x01 : 0));
+                    buf.emit8(0xB8 + (static_cast<uint8_t>(result.valueReg) & 0x7));
+                    fi.addrPatches.push_back(buf.getOffset());
+                    buf.emit64(0);
+                    emitMovImm64(buf, result.typeReg, 8); // Compiled function pointer
                     return result;
                 }
                 throw std::runtime_error("Undefined variable: " + node.name);
@@ -6997,10 +7228,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         case NodeType::CALL: {
             // Handle function call as expression
             if (node.left == INVALID_NODE) {
-                JITValue nullVal;
-                nullVal.valueReg = X64Reg::RAX;
-                nullVal.typeReg = X64Reg::RAX;
-                return nullVal;
+                throw std::runtime_error("Invalid call expression with missing callee");
             }
             const ASTNode& callee = ast.get(node.left);
             if (callee.type == NodeType::IDENTIFIER) {
@@ -7124,31 +7352,24 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 }
                 
                 if (funcName == "int" || funcName == "float") {
-                    // Just pass through the argument value for now
-                    if (!node.children.empty()) {
-                        return compileExpr(ast, node.children[0]);
+                    if (node.children.empty()) {
+                        throw std::runtime_error("Builtin '" + funcName + "' requires an argument");
                     }
-                    JITValue nullVal;
-                    nullVal.valueReg = X64Reg::RAX;
-                    nullVal.typeReg = X64Reg::RAX;
-                    return nullVal;
+                    return compileExpr(ast, node.children[0]);
                 }
                 
                 if (funcName == "str") {
-                    if (!node.children.empty()) {
-                        JITValue val = compileExpr(ast, node.children[0]);
-                        // Explicitly set type to String (4)
-                        CodeBuffer& buf = codegen.getCode();
-                        bool typeHigh = static_cast<uint8_t>(val.typeReg) >= 8;
-                        buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
-                        buf.emit8(0xB8 + (static_cast<uint8_t>(val.typeReg) & 0x7));
-                        buf.emit64(4); // String type
-                        return val;
+                    if (node.children.empty()) {
+                        throw std::runtime_error("Builtin 'str' requires an argument");
                     }
-                    JITValue nullVal;
-                    nullVal.valueReg = X64Reg::RAX;
-                    nullVal.typeReg = X64Reg::RAX;
-                    return nullVal;
+                    JITValue val = compileExpr(ast, node.children[0]);
+                    // Explicitly set type to String (4)
+                    CodeBuffer& buf = codegen.getCode();
+                    bool typeHigh = static_cast<uint8_t>(val.typeReg) >= 8;
+                    buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
+                    buf.emit8(0xB8 + (static_cast<uint8_t>(val.typeReg) & 0x7));
+                    buf.emit64(4); // String type
+                    return val;
                 }
                 
                 // Struct constructor - check if funcName is a registered struct
@@ -8284,6 +8505,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         }
 
                         if (moduleName == "http") {
+                            if (memberName == "Server" || memberName == "server") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_server_create), slots, 0);
+                            }
                             if (memberName == "get" || memberName == "Get") {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < 1) padSlotZero(slots);
@@ -8305,9 +8531,40 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_stringify), slots, 4);
                             }
                             if (memberName == "route" || memberName == "Route") {
+                                if (node.children.size() >= 4) {
+                                    std::vector<int32_t> prefix = evalArgsToSlots(
+                                        {node.children[0], node.children[1], node.children[2]});
+                                    auto handler = evalTypedArgsToSlots({node.children[3]}, 1);
+                                    prefix.insert(prefix.end(), handler.begin(), handler.end());
+                                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_server_route), prefix, 0);
+                                }
+                                if (node.children.size() < 3) {
+                                    throw std::runtime_error("http.route requires (method, path, handler) or (server, method, path, handler)");
+                                }
+                                std::vector<int32_t> prefix = evalArgsToSlots({node.children[0], node.children[1]});
+                                auto handler = evalTypedArgsToSlots({node.children[2]}, 1);
+                                prefix.insert(prefix.end(), handler.begin(), handler.end());
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_route), prefix, 0);
+                            }
+                            if (memberName == "Listen" || memberName == "listen") {
                                 auto slots = evalArgsToSlots(node.children);
-                                while (slots.size() < 3) padSlotZero(slots);
-                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_route), slots, 0);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_server_listen), slots, 0);
+                            }
+                            if (memberName == "ListenAsync" || memberName == "listenAsync") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_server_listen_async), slots, 0);
+                            }
+                            if (memberName == "Port" || memberName == "port") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_server_port), slots, 0);
+                            }
+                            if (memberName == "Stop" || memberName == "stop") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_server_stop), slots, 0);
                             }
                             if (memberName == "serve" || memberName == "Serve") {
                                 auto slots = evalArgsToSlots(node.children);
@@ -8735,27 +8992,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     result.valueReg = dst;
                     result.typeReg = allocateReg();
                     emitMovImm64(buf, result.typeReg, resType);
-                    return result;
-                }
-                
-                // HTTP module functions (mocked for testing)
-                if (memberName == "route") {
-                    X64Reg dst = allocateReg();
-                    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                    buf.emit8(0x48 | (dstHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(dst) & 0x7));
-                    buf.emit64(0);
-                    
-                    freeReg(objVal.valueReg);
-                    freeReg(objVal.typeReg);
-                    
-                    JITValue result;
-                    result.valueReg = dst;
-                    result.typeReg = allocateReg();
-                    bool typeHigh = static_cast<uint8_t>(result.typeReg) >=  8;
-                    buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-                    buf.emit64(0); // Int
                     return result;
                 }
                 
@@ -9271,35 +9507,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     }
                 }
                 
-                if (memberName == "serve") {
-                    // http.serve() - mock implementation
-                    X64Reg dst = allocateReg();
-                    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                    buf.emit8(0x48 | (dstHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(dst) & 0x7));
-                    buf.emit64(0);
-                    
-                    freeReg(objVal.valueReg);
-                    freeReg(objVal.typeReg);
-                    
-                    JITValue result;
-                    result.valueReg = dst;
-                    result.typeReg = allocateReg();
-                    bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
-                    buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-                    buf.emit64(0);
-                    return result;
-                }
-                
                 freeReg(objVal.valueReg);
                 freeReg(objVal.typeReg);
             }
 
-            JITValue nullVal;
-            nullVal.valueReg = X64Reg::RAX;
-            nullVal.typeReg = X64Reg::RAX;
-            return nullVal;
+            throw std::runtime_error("Unsupported call or unknown function/method: '" + callee.name + "'");
         }
         
         case NodeType::ARRAY_LITERAL: {
@@ -13699,7 +13911,9 @@ void JIT::compileCall(const AST& ast, NodeIndex idx) {
     if (node.left == INVALID_NODE) return;
     const ASTNode& callee = ast.get(node.left);
     
-    if (callee.type != NodeType::IDENTIFIER && callee.type != NodeType::MEMBER_ACCESS) return;
+    if (callee.type != NodeType::IDENTIFIER && callee.type != NodeType::MEMBER_ACCESS) {
+        throw std::runtime_error("Unsupported callee expression in call statement");
+    }
     
     CodeBuffer& buf = codegen.getCode();
     std::string funcName = callee.name;
@@ -13708,21 +13922,6 @@ void JIT::compileCall(const AST& ast, NodeIndex idx) {
     // Check for MEMBER_ACCESS (module calls)
     if (callee.type == NodeType::MEMBER_ACCESS) {
         const std::string& memberName = callee.name;
-        
-        // HTTP module functions (mocked for testing)
-        if (memberName == "route") {
-            return;
-        }
-        
-        if (memberName == "serve") {
-            JITValue argVal;
-            if (!node.children.empty()) {
-                argVal = compileExpr(ast, node.children[0]);
-                freeReg(argVal.valueReg);
-                freeReg(argVal.typeReg);
-            }
-            return;
-        }
         
         // Check for module namespace calls (e.g., math.square())
         if (callee.left != INVALID_NODE) {
@@ -13910,9 +14109,12 @@ void JIT::compileCall(const AST& ast, NodeIndex idx) {
             JITValue val = compileUserCall(ast, idx, resolvedFunc);
             freeReg(val.valueReg);
             freeReg(val.typeReg);
+        } else {
+            JITValue val = compileExpr(ast, idx);
+            freeReg(val.valueReg);
+            freeReg(val.typeReg);
         }
     }
-    // Other built-in functions can be added here
 }
 
 } // namespace nevaarize

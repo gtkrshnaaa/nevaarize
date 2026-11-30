@@ -10,6 +10,9 @@
 #include "http.hpp"
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <thread>
 #include <vector>
@@ -19,6 +22,7 @@
 #include <netinet/in.h>
 #include <unistd.h>
 #include <arpa/inet.h>
+#include <poll.h>
 #endif
 
 namespace nevaarize {
@@ -77,11 +81,21 @@ HTTPServer::~HTTPServer() {
 }
 
 void HTTPServer::get(const std::string& path, HTTPHandler handler) {
-    getHandlers_[path] = std::move(handler);
+    registerRoute("GET", path, std::move(handler));
 }
 
 void HTTPServer::post(const std::string& path, HTTPHandler handler) {
-    postHandlers_[path] = std::move(handler);
+    registerRoute("POST", path, std::move(handler));
+}
+
+void HTTPServer::registerRoute(const std::string& method, const std::string& path, HTTPHandler handler) {
+    std::string upperMethod = method.empty() ? "GET" : method;
+    for (char& ch : upperMethod) {
+        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    }
+    std::string normalizedPath = path.empty() ? "/" : path;
+    std::lock_guard<std::mutex> lock(routesMutex_);
+    routes_[upperMethod][normalizedPath] = std::move(handler);
 }
 
 HTTPRequest HTTPServer::parseRequest(const std::string& raw) {
@@ -143,101 +157,189 @@ HTTPRequest HTTPServer::parseRequest(const std::string& raw) {
 
 void HTTPServer::handleClient(int clientSocket) {
 #ifdef __linux__
-    char buffer[8192];
-    ssize_t bytesRead = recv(clientSocket, buffer, sizeof(buffer) - 1, 0);
-    
-    if (bytesRead <= 0) {
+    std::string rawRequest;
+    char buffer[4096];
+    size_t expectedTotal = std::string::npos;
+
+    while (true) {
+        ssize_t bytesRead = recv(clientSocket, buffer, sizeof(buffer), 0);
+        if (bytesRead <= 0) break;
+        rawRequest.append(buffer, static_cast<size_t>(bytesRead));
+
+        if (expectedTotal == std::string::npos) {
+            size_t headerEnd = rawRequest.find("\r\n\r\n");
+            if (headerEnd != std::string::npos) {
+                size_t contentLength = 0;
+                std::string headersPart = rawRequest.substr(0, headerEnd);
+                std::istringstream hss(headersPart);
+                std::string hline;
+                while (std::getline(hss, hline)) {
+                    auto colon = hline.find(':');
+                    if (colon != std::string::npos) {
+                        std::string k = hline.substr(0, colon);
+                        for (char& c : k) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                        if (k == "content-length") {
+                            contentLength = static_cast<size_t>(std::strtoull(hline.c_str() + colon + 1, nullptr, 10));
+                        }
+                    }
+                }
+                expectedTotal = headerEnd + 4 + contentLength;
+            }
+        }
+        if (expectedTotal != std::string::npos && rawRequest.size() >= expectedTotal) {
+            break;
+        }
+    }
+
+    if (rawRequest.empty()) {
         close(clientSocket);
         return;
     }
-    
-    buffer[bytesRead] = '\0';
-    HTTPRequest req = parseRequest(std::string(buffer));
-    
+
+    HTTPRequest req = parseRequest(rawRequest);
     HTTPResponse res;
-    bool handled = false;
-    
-    if (req.method == "GET") {
-        auto it = getHandlers_.find(req.path);
-        if (it != getHandlers_.end()) {
-            res = it->second(req);
-            handled = true;
-        }
-    } else if (req.method == "POST") {
-        auto it = postHandlers_.find(req.path);
-        if (it != postHandlers_.end()) {
-            res = it->second(req);
-            handled = true;
+    HTTPHandler handler;
+    {
+        std::lock_guard<std::mutex> lock(routesMutex_);
+        auto methodIt = routes_.find(req.method);
+        if (methodIt != routes_.end()) {
+            auto pathIt = methodIt->second.find(req.path);
+            if (pathIt != methodIt->second.end()) {
+                handler = pathIt->second;
+            }
         }
     }
-    
-    if (!handled) {
+
+    if (handler) {
+        try {
+            res = handler(req);
+        } catch (const std::exception& e) {
+            res.setStatus(500);
+            res.setJSON("{\"error\": \"" + std::string(e.what()) + "\"}");
+        }
+    } else {
         res.setStatus(404);
         res.setJSON("{\"error\": \"Not Found\"}");
     }
-    
+
     std::string response = res.build();
-    send(clientSocket, response.c_str(), response.size(), 0);
+    size_t sent = 0;
+    while (sent < response.size()) {
+        ssize_t n = send(clientSocket, response.data() + sent, response.size() - sent, 0);
+        if (n <= 0) break;
+        sent += static_cast<size_t>(n);
+    }
     close(clientSocket);
 #endif
 }
 
-void HTTPServer::run() {
+bool HTTPServer::bindAndListen() {
 #ifdef __linux__
+    if (port_ < 0 || port_ > 65535) {
+        throw std::runtime_error("Invalid HTTP server port: " + std::to_string(port_));
+    }
+    if (serverSocket_ >= 0) {
+        return true;
+    }
+
     serverSocket_ = socket(AF_INET, SOCK_STREAM, 0);
     if (serverSocket_ < 0) {
-        std::cerr << "Failed to create socket" << std::endl;
-        return;
+        throw std::runtime_error("Failed to create HTTP server socket");
     }
-    
+
     int opt = 1;
     setsockopt(serverSocket_, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-    
+
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port = htons(port_);
-    
+    addr.sin_port = htons(static_cast<uint16_t>(port_));
+
     if (bind(serverSocket_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
-        std::cerr << "Failed to bind to port " << port_ << std::endl;
+        int errPort = port_;
         close(serverSocket_);
-        return;
+        serverSocket_ = -1;
+        throw std::runtime_error("Failed to bind HTTP server to port " + std::to_string(errPort));
     }
-    
-    if (listen(serverSocket_, 128) < 0) {
-        std::cerr << "Failed to listen" << std::endl;
-        close(serverSocket_);
-        return;
-    }
-    
-    std::cout << "Nevaarize HTTP Server running on http://127.0.0.1:" << port_ << std::endl;
-    running_ = true;
-    
-    while (running_) {
-        sockaddr_in clientAddr{};
-        socklen_t clientLen = sizeof(clientAddr);
-        int clientSocket = accept(serverSocket_, reinterpret_cast<sockaddr*>(&clientAddr), &clientLen);
-        
-        if (clientSocket >= 0) {
-            // Handle in thread for basic concurrency
-            std::thread(&HTTPServer::handleClient, this, clientSocket).detach();
+
+    if (port_ == 0) {
+        sockaddr_in boundAddr{};
+        socklen_t boundLen = sizeof(boundAddr);
+        if (getsockname(serverSocket_, reinterpret_cast<sockaddr*>(&boundAddr), &boundLen) == 0) {
+            port_ = static_cast<int>(ntohs(boundAddr.sin_port));
         }
     }
-    
-    close(serverSocket_);
+
+    if (listen(serverSocket_, 128) < 0) {
+        close(serverSocket_);
+        serverSocket_ = -1;
+        throw std::runtime_error("Failed to listen on HTTP server socket");
+    }
+
+    running_.store(true);
+    return true;
 #else
-    std::cerr << "HTTP server only supported on Linux" << std::endl;
+    throw std::runtime_error("HTTP server only supported on Linux");
 #endif
 }
 
-void HTTPServer::stop() {
-    running_ = false;
+void HTTPServer::acceptLoop() {
 #ifdef __linux__
-    if (serverSocket_ >= 0) {
-        close(serverSocket_);
-        serverSocket_ = -1;
+    while (running_.load()) {
+        int sock = serverSocket_;
+        if (sock < 0) break;
+        struct pollfd pfd{};
+        pfd.fd = sock;
+        pfd.events = POLLIN;
+        int ready = poll(&pfd, 1, 50);
+        if (ready <= 0) continue;
+        if (!running_.load()) break;
+
+        sockaddr_in clientAddr{};
+        socklen_t clientLen = sizeof(clientAddr);
+        int clientSocket = accept(sock, reinterpret_cast<sockaddr*>(&clientAddr), &clientLen);
+        if (clientSocket >= 0) {
+            handleClient(clientSocket);
+        }
     }
 #endif
+}
+
+void HTTPServer::run() {
+    if (serverThread_.joinable()) {
+        serverThread_.join();
+        return;
+    }
+    if (!running_.load() && serverSocket_ < 0) {
+        bindAndListen();
+    }
+    acceptLoop();
+}
+
+bool HTTPServer::startAsync() {
+    if (running_.load() && serverThread_.joinable()) {
+        return true;
+    }
+    if (serverSocket_ < 0) {
+        bindAndListen();
+    }
+    serverThread_ = std::thread(&HTTPServer::acceptLoop, this);
+    return true;
+}
+
+void HTTPServer::stop() {
+    running_.store(false);
+#ifdef __linux__
+    int sock = serverSocket_;
+    if (sock >= 0) {
+        serverSocket_ = -1;
+        shutdown(sock, SHUT_RDWR);
+        close(sock);
+    }
+#endif
+    if (serverThread_.joinable()) {
+        serverThread_.join();
+    }
 }
 
 // JSON utilities

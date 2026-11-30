@@ -159,7 +159,10 @@ void GrammarChecker::initBuiltins() {
     };
 
     stdlibMethods["http"] = {
-        "Server", "Route", "Listen", "Get", "Post"
+        "Server", "Route", "Listen", "ListenAsync", "Serve", "Stop", "Port",
+        "Get", "Post", "Parse", "Stringify",
+        "server", "route", "listen", "listenAsync", "serve", "stop", "port",
+        "get", "post", "parse", "stringify"
     };
 
     stdlibMethods["csv"] = {
@@ -726,7 +729,7 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
                     // Validate known stdlib module
                     if (knownStdlibModules.find(childNode.name) == knownStdlibModules.end()) {
                         addDiag(DiagLevel::ERROR, childNode.line, childNode.column,
-                                "Unknown stdlib module '" + childNode.name + "' — known modules: math, time, io, ai, http",
+                                "Unknown stdlib module '" + childNode.name + "' - known modules: math, time, io, ai, http",
                                 "semantic.unknownStdlib");
                     }
                 } else if (childNode.type == NodeType::IMPORT_FILE) {
