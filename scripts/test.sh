@@ -174,6 +174,12 @@ case "$MODE" in
         echo "[OK] ASan build completed (bin/nevaarize-asan)."
         ;;
 
+    build-ubsan)
+        echo "[*] Compiling UndefinedBehaviorSanitizer binary in sandbox..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) ubsan"
+        echo "[OK] UBSan build completed (bin/nevaarize-ubsan)."
+        ;;
+
     build-stress-gc)
         echo "[*] Compiling STRESS_GC binary in sandbox..."
         run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) stress-gc"
@@ -252,10 +258,14 @@ case "$MODE" in
         run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) asan && python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture"
         ;;
 
+    ubsan-suite)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) ubsan && python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite torture"
+        ;;
+
     diff)
         COUNT="${2:-500}"
         SEED="${3:-1337}"
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/differential/diff_runner.py --check-no-opt --count ${COUNT} --seed ${SEED}"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count ${COUNT} --seed ${SEED}"
         ;;
 
     fuzz)
@@ -303,19 +313,20 @@ case "$MODE" in
         run_sandbox bash -c "
             set -euo pipefail
             mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit
-            for target in release debug stress-gc asan fuzz; do
-                make -j2 "\$target"
+            for target in release debug stress-gc asan ubsan fuzz; do
+                make -j\$(nproc) \"\$target\"
             done
             python3 tests/runner.py --bin ./bin/nevaarize --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture
-            python3 tests/differential/diff_runner.py --check-no-opt --count 5000 --seed 2026
+            python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite torture
+            python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=15 -max_len=4096
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=15 -max_len=4096
             if command -v valgrind >/dev/null 2>&1; then
                 valgrind --leak-check=full --error-exitcode=1 ./bin/nevaarize-debug tests/torture/memory_gc_torture.nva
             else
-                echo '[!] valgrind not installed in fallback image; ASan+LSan checks already executed.'
+                echo '[!] valgrind not installed in fallback image; ASan+LSan+UBSan checks already executed.'
             fi
             bash examples/runExamples.sh
         "
@@ -340,6 +351,7 @@ case "$MODE" in
         echo "  verify                Run full multi-layer suite (golden, negative, torture, stress-gc, asan, diff, fuzz, valgrind, examples)"
         echo "  build                 Compile release binary inside container"
         echo "  build-asan            Compile binary with AddressSanitizer/LeakSanitizer"
+        echo "  build-ubsan           Compile binary with UndefinedBehaviorSanitizer"
         echo "  build-stress-gc       Compile binary with NEVAARIZE_STRESS_GC enabled"
         echo "  build-fuzz            Compile libFuzzer targets with clang++"
         echo "  rebuild-image         Rebuild Docker image from Dockerfile"
@@ -348,6 +360,7 @@ case "$MODE" in
         echo "  torture               Run combinatorial micro-semantics torture suite"
         echo "  stress-gc-suite       Run golden & torture suites under STRESS_GC"
         echo "  asan-suite            Run golden & torture suites under ASan/LSan"
+        echo "  ubsan-suite           Run golden & torture suites under UBSan"
         echo "  diff [N] [seed]       Run N differential random programs against reference oracle"
         echo "  fuzz [seconds]        Run libFuzzer on frontend and JIT for N seconds each"
         echo "  quarantine            Run quarantine test suite across rich code samples"
