@@ -71,9 +71,24 @@ for f in $FILES; do
         PEAK_CPU_TEST=$f
     fi
     
+    requires_output=0
+    if grep -qE "print\(|io\.Write\(|io\.Println\(" "$f"; then
+        requires_output=1
+    fi
+    trimmed_out="${temp_out//[[:space:]]/}"
+
     echo -n " [ " >> "$REPORT_FILE"
     
-    if [ $exit_code -eq 0 ]; then
+    if [ $exit_code -eq 0 ] && [ $requires_output -eq 1 ] && [ -z "$trimmed_out" ]; then
+        echo -e "\033[0;31m FAIL (Empty Output) \033[0m (RAM: ${RAM_KB}KB, CPU: ${CPU_PCT}%)"
+        echo " ] $f: FAIL (Empty Output) (RAM: ${RAM_KB}KB, CPU: ${CPU_PCT}%)" >> "$REPORT_FILE"
+        echo "    Error Details: Script contains output statements but produced empty stdout/stderr" >> "$REPORT_FILE"
+    elif [ $exit_code -eq 0 ] && [ "$f" = "examples/benchmarks/benchmark.nva" ] && { ! grep -q "ALL BENCHMARKS COMPLETE" <<< "$temp_out" || ! grep -q "Check: 10000000" <<< "$temp_out" || ! grep -q "Check: 9999999" <<< "$temp_out"; }; then
+        echo -e "\033[0;31m FAIL (Benchmark Invariant) \033[0m (RAM: ${RAM_KB}KB, CPU: ${CPU_PCT}%)"
+        echo " ] $f: FAIL (Benchmark Invariant Mismatch) (RAM: ${RAM_KB}KB, CPU: ${CPU_PCT}%)" >> "$REPORT_FILE"
+        echo "    Output Details:" >> "$REPORT_FILE"
+        echo "$temp_out" | sed 's/^/      /' >> "$REPORT_FILE"
+    elif [ $exit_code -eq 0 ]; then
         echo -e "\033[0;32m PASS \033[0m (RAM: ${RAM_KB}KB, CPU: ${CPU_PCT}%)"
         PASSED=$((PASSED + 1))
         echo "x] $f: PASS (RAM: ${RAM_KB}KB, CPU: ${CPU_PCT}%)" >> "$REPORT_FILE"
@@ -119,3 +134,8 @@ echo "PERFORMANCE METRICS:" >> "$REPORT_FILE"
 echo "Peak RAM:    ${PEAK_RAM} KB (by $PEAK_RAM_TEST)" >> "$REPORT_FILE"
 echo "Peak CPU:    ${PEAK_CPU}% (by $PEAK_CPU_TEST)" >> "$REPORT_FILE"
 echo "==========================================================" >> "$REPORT_FILE"
+
+if [ "$PASSED" -ne "$TOTAL" ]; then
+    echo "Example suite failed: $PASSED/$TOTAL passed." >&2
+    exit 1
+fi
