@@ -1,0 +1,1460 @@
+#include "jit_internal.hpp"
+
+namespace nevaarize {
+
+
+JIT::JIT() 
+    : stackSize(0)
+    , nextStackSlot(0)
+    , currentAST(nullptr)
+    , inFunctionCall(false) {
+    execMem = std::make_unique<ExecutableMemory>(65536);
+    resetRegAllocator();
+    std::memset(xmmInUse, 0, sizeof(xmmInUse));
+
+    // Reserve XMM0/XMM1 as scratch registers for float arithmetic
+    xmmInUse[0] = true;
+    xmmInUse[1] = true;
+}
+
+JIT::~JIT() {
+    jit_shutdown_http_servers();
+}
+
+
+void JIT::emitPrologue() {
+    CodeBuffer& buf = codegen.getCode();
+    
+    // push rbp
+    buf.emit8(0x55);
+    
+    // Preserve all callee-saved registers used by compileWhile optimizations
+    // push rbx
+    buf.emit8(0x53);
+    // push r12
+    buf.emit8(0x41); buf.emit8(0x54);
+    // push r13
+    buf.emit8(0x41); buf.emit8(0x55);
+    // push r14
+    buf.emit8(0x41); buf.emit8(0x56);
+    // push r15
+    buf.emit8(0x41); buf.emit8(0x57);
+    
+    // mov rbp, rsp
+    buf.emit8(0x48);
+    buf.emit8(0x89);
+    buf.emit8(0xE5);
+    
+    // sub rsp, stackSize (will patch later)
+    buf.emit8(0x48);
+    buf.emit8(0x81);
+    buf.emit8(0xEC);
+    prologueStackSizePatch = buf.getOffset();
+    buf.emit32(16384); // Reserve initial headroom for locals
+
+    if (!compilingStandaloneFn) {
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(&mainFrameRbp));
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x28); // mov [rax], rbp
+    }
+}
+
+
+void JIT::emitLoadGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg) {
+    CodeBuffer& buf = codegen.getCode();
+    int32_t gOff = topLevelVars.at(varName).stackOffset;
+    emitMovImm64(buf, typeReg, reinterpret_cast<uint64_t>(&mainFrameRbp));
+    emitLoadDisp32(buf, typeReg, typeReg, 0);
+    emitLoadDisp32(buf, valReg, typeReg, gOff);
+    emitLoadDisp32(buf, typeReg, typeReg, gOff + 8);
+}
+
+void JIT::emitStoreGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg) {
+    CodeBuffer& buf = codegen.getCode();
+    int32_t gOff = topLevelVars.at(varName).stackOffset;
+    X64Reg baseReg = allocateReg();
+    emitMovImm64(buf, baseReg, reinterpret_cast<uint64_t>(&mainFrameRbp));
+    emitLoadDisp32(buf, baseReg, baseReg, 0);
+    emitStoreDisp32(buf, baseReg, gOff, valReg);
+    if (typeReg != X64Reg::RSP) {
+        emitStoreDisp32(buf, baseReg, gOff + 8, typeReg);
+    }
+    freeReg(baseReg);
+}
+
+std::string JIT::resolveUserFunctionName(const std::string& rawName) const {
+    if (!currentModulePrefix.empty()) {
+        std::string prefixed = currentModulePrefix + rawName;
+        if (userFunctions.count(prefixed)) {
+            return prefixed;
+        }
+    }
+    if (userFunctions.count(rawName)) {
+        return rawName;
+    }
+    return "";
+}
+
+void JIT::emitEpilogue() {
+    CodeBuffer& buf = codegen.getCode();
+    
+    // mov rsp, rbp
+    buf.emit8(0x48);
+    buf.emit8(0x89);
+    buf.emit8(0xEC);
+
+    // Restore callee-saved registers (reverse order of push)
+    // pop r15
+    buf.emit8(0x41); buf.emit8(0x5F);
+    // pop r14
+    buf.emit8(0x41); buf.emit8(0x5E);
+    // pop r13
+    buf.emit8(0x41); buf.emit8(0x5D);
+    // pop r12
+    buf.emit8(0x41); buf.emit8(0x5C);
+    // pop rbx
+    buf.emit8(0x5B);
+    
+    // pop rbp
+    buf.emit8(0x5D);
+    
+    // ret
+    buf.emit8(0xC3);
+}
+
+void JIT::resetRegAllocator() {
+    std::memset(regInUse, 0, sizeof(regInUse));
+    std::memset(regPinned, 0, sizeof(regPinned));
+    regInUse[static_cast<int>(X64Reg::RSP)] = true;
+    regInUse[static_cast<int>(X64Reg::RBP)] = true;
+    regPinned[static_cast<int>(X64Reg::RSP)] = true;
+    regPinned[static_cast<int>(X64Reg::RBP)] = true;
+    regAllocOrder.clear();
+    spilledRegStack.clear();
+}
+
+X64Reg JIT::allocateReg() {
+    // Prefer caller-saved registers: RAX, RCX, RDX, R8-R11
+    static const X64Reg preferred[] = {
+        X64Reg::RAX, X64Reg::RCX, X64Reg::RDX,
+        X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+    };
+    
+    for (auto reg : preferred) {
+        int idx = static_cast<int>(reg);
+        if (!regInUse[idx]) {
+            regInUse[idx] = true;
+            regAllocOrder.push_back(reg);
+            return reg;
+        }
+    }
+    
+    // Fallback to callee-saved
+    for (int i = 0; i < 16; ++i) {
+        if (!regInUse[i]) {
+            regInUse[i] = true;
+            X64Reg reg = static_cast<X64Reg>(i);
+            regAllocOrder.push_back(reg);
+            return reg;
+        }
+    }
+    
+    // Out of free registers: FIFO spill the oldest unpinned allocation to stack
+    for (size_t i = 0; i < regAllocOrder.size(); ++i) {
+        X64Reg candidate = regAllocOrder[i];
+        int idx = static_cast<int>(candidate);
+        if (!regPinned[idx]) {
+            int32_t slot = allocateStackSlot();
+            emitStoreDisp32(codegen.getCode(), X64Reg::RBP, slot, candidate);
+            spilledRegStack.push_back({candidate, slot});
+            regAllocOrder.erase(regAllocOrder.begin() + static_cast<ptrdiff_t>(i));
+            regAllocOrder.push_back(candidate);
+            regInUse[idx] = true;
+            return candidate;
+        }
+    }
+    
+    for (int i = 0; i < 16; ++i) {
+        if (!regPinned[i]) {
+            X64Reg candidate = static_cast<X64Reg>(i);
+            int32_t slot = allocateStackSlot();
+            emitStoreDisp32(codegen.getCode(), X64Reg::RBP, slot, candidate);
+            spilledRegStack.push_back({candidate, slot});
+            regAllocOrder.push_back(candidate);
+            regInUse[i] = true;
+            return candidate;
+        }
+    }
+    
+    throw std::runtime_error("Compiler Error: Exhausted all non-pinned general-purpose registers");
+}
+
+void JIT::freeReg(X64Reg reg) {
+    int idx = static_cast<int>(reg);
+    if (idx == static_cast<int>(X64Reg::RSP) ||
+        idx == static_cast<int>(X64Reg::RBP) ||
+        regPinned[idx]) {
+        return;
+    }
+
+    for (auto it = spilledRegStack.rbegin(); it != spilledRegStack.rend(); ++it) {
+        if (it->reg == reg) {
+            emitLoadDisp32(codegen.getCode(), reg, X64Reg::RBP, it->stackSlot);
+            spilledRegStack.erase(std::next(it).base());
+            regInUse[idx] = true;
+            return;
+        }
+    }
+
+    regInUse[idx] = false;
+    for (auto it = regAllocOrder.rbegin(); it != regAllocOrder.rend(); ++it) {
+        if (*it == reg) {
+            regAllocOrder.erase(std::next(it).base());
+            break;
+        }
+    }
+}
+
+X64Reg JIT::allocateXMMReg() {
+    // XMM0/XMM1 reserved for scratch, XMM2-XMM7 available for pinning
+    for (int i = 2; i < 8; ++i) {
+        if (!xmmInUse[i]) {
+            xmmInUse[i] = true;
+            return static_cast<X64Reg>(static_cast<int>(X64Reg::XMM0) + i);
+        }
+    }
+    return X64Reg::XMM0; // Fallback (should not happen)
+}
+
+void JIT::freeXMMReg(X64Reg reg) {
+    int idx = static_cast<int>(reg) - static_cast<int>(X64Reg::XMM0);
+    if (idx >= 2 && idx < 8) {
+        xmmInUse[idx] = false;
+    }
+}
+
+int32_t JIT::allocateStackSlot() {
+    nextStackSlot += 16; // Reserve 16 bytes: 8 for Value, 8 for Tag
+    if (nextStackSlot > stackSize) {
+        stackSize = nextStackSlot;
+    }
+    return -nextStackSlot;
+}
+
+JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType) {
+    CodeBuffer& buf = codegen.getCode();
+    
+    // 1. Save caller-saved registers
+    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); // push rax, rcx, rdx
+    buf.emit8(0x56); buf.emit8(0x57);                   // push rsi, rdi
+    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51); // push r8, r9
+    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53); // push r10, r11
+
+    // 2. Load arguments from stack slots into System V registers
+    static const X64Reg argRegs[] = {
+        X64Reg::RDI, X64Reg::RSI, X64Reg::RDX, X64Reg::RCX, X64Reg::R8, X64Reg::R9
+    };
+    for (size_t i = 0; i < argSlots.size() && i < 6; ++i) {
+        X64Reg r = argRegs[i];
+        bool rHigh = static_cast<uint8_t>(r) >= 8;
+        buf.emit8(0x48 | (rHigh ? 0x04 : 0));
+        buf.emit8(0x8B);
+        buf.emit8(0x85 | ((static_cast<uint8_t>(r) & 0x7) << 3));
+        buf.emit32(static_cast<uint32_t>(argSlots[i]));
+    }
+
+    // 3. Align stack for CALL
+    buf.emit8(0x53); // push rbx
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+    // 4. Call native function
+    emitMovImm64(buf, X64Reg::RAX, fnPtr);
+    buf.emit8(0xFF); buf.emit8(0xD0);
+
+    // 5. Restore stack pointer
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+    buf.emit8(0x5B); // pop rbx
+
+    // 6. Save RAX (and RDX if dynamic type) to temporary stack slots
+    int32_t retSlot = allocateStackSlot();
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(retSlot));
+    int32_t retTypeSlot = 0;
+    if (returnType < 0) {
+        retTypeSlot = allocateStackSlot();
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x95);
+        buf.emit32(static_cast<uint32_t>(retTypeSlot));
+    }
+
+    // 7. Restore caller-saved registers
+    buf.emit8(0x41); buf.emit8(0x5B); // pop r11
+    buf.emit8(0x41); buf.emit8(0x5A); // pop r10
+    buf.emit8(0x41); buf.emit8(0x59); // pop r9
+    buf.emit8(0x41); buf.emit8(0x58); // pop r8
+    buf.emit8(0x5F); buf.emit8(0x5E); // pop rdi, rsi
+    buf.emit8(0x5A); // pop rdx
+    buf.emit8(0x59); // pop rcx
+    buf.emit8(0x58); // pop rax
+
+    // 8. Load return value into newly allocated dst register
+    X64Reg dst = allocateReg();
+    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+    buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
+    buf.emit8(0x8B);
+    buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
+    buf.emit32(static_cast<uint32_t>(retSlot));
+
+    JITValue result;
+    result.valueReg = dst;
+    result.typeReg = allocateReg();
+    if (returnType < 0) {
+        bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
+        buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
+        buf.emit8(0x8B);
+        buf.emit8(0x85 | ((static_cast<uint8_t>(result.typeReg) & 0x7) << 3));
+        buf.emit32(static_cast<uint32_t>(retTypeSlot));
+    } else {
+        emitMovImm64(buf, result.typeReg, returnType);
+    }
+    return result;
+}
+
+void JIT::emitReplPrint(JITValue val) {
+    CodeBuffer& buf = codegen.getCode();
+
+    // 1. Save caller-saved registers
+    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); // push rax, rcx, rdx
+    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51); // push r8, r9
+    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53); // push r10, r11
+
+    // 2. Transfer registers safely using push/pop to prevent overlap
+    bool vHigh = static_cast<uint8_t>(val.valueReg) >= 8;
+    if (vHigh) buf.emit8(0x41);
+    buf.emit8(0x50 + (static_cast<uint8_t>(val.valueReg) & 0x7)); // push valueReg
+
+    bool tHigh = static_cast<uint8_t>(val.typeReg) >= 8;
+    if (tHigh) buf.emit8(0x41);
+    buf.emit8(0x50 + (static_cast<uint8_t>(val.typeReg) & 0x7)); // push typeReg
+
+    buf.emit8(0x5E); // pop rsi (arg 2: type)
+    buf.emit8(0x5F); // pop rdi (arg 1: value)
+
+    // 3. Align stack to 16 bytes
+    buf.emit8(0x53); // push rbx
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+    // 4. Call jit_repl_print_result
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_repl_print_result));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+
+    // 5. Restore stack pointer
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+    buf.emit8(0x5B); // pop rbx
+
+    // 6. Restore caller-saved registers
+    buf.emit8(0x41); buf.emit8(0x5B); // pop r11
+    buf.emit8(0x41); buf.emit8(0x5A); // pop r10
+    buf.emit8(0x41); buf.emit8(0x59); // pop r9
+    buf.emit8(0x41); buf.emit8(0x58); // pop r8
+    buf.emit8(0x5A); // pop rdx
+    buf.emit8(0x59); // pop rcx
+    buf.emit8(0x58); // pop rax
+}
+
+void JIT::resetReplState() {
+    replVariables.clear();
+    replASTHistory.clear();
+    userFunctions.clear();
+    structs.clear();
+    stdlibAliases.clear();
+    modules.clear();
+    importedFiles.clear();
+    importedASTs.clear();
+}
+
+bool JIT::canCompileLoop(const AST& ast, NodeIndex forNode) {
+    if (forNode == INVALID_NODE) return false;
+    
+    const ASTNode& node = ast.get(forNode);
+    if (node.type != NodeType::FOR_STMT) return false;
+    
+    // Check if iterable is a Range call
+    if (node.left == INVALID_NODE) return false;
+    const ASTNode& iterable = ast.get(node.left);
+    
+    if (iterable.type != NodeType::CALL) return false;
+    if (iterable.left == INVALID_NODE) return false;
+    
+    const ASTNode& callee = ast.get(iterable.left);
+    if (callee.type != NodeType::IDENTIFIER || callee.name != "Range") {
+        return false;
+    }
+    
+    // Check if Range has 2 numeric arguments
+    if (iterable.children.size() != 2) return false;
+    
+    for (NodeIndex argIdx : iterable.children) {
+        const ASTNode& arg = ast.get(argIdx);
+        if (arg.type != NodeType::LITERAL_INT) {
+            return false;
+        }
+    }
+    
+    return true;
+}
+
+
+CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
+                                      int64_t start, int64_t end) {
+    codegen = CodeGenerator();
+    variables.clear();
+    stackSize = 0;
+    nextStackSlot = 0;
+    resetRegAllocator();
+    
+    CodeBuffer& buf = codegen.getCode();
+    const ASTNode& forStmt = ast.get(forNode);
+    
+    emitPrologue();
+    
+    // Allocate result variable (sum)
+    VarLocation resultLoc;
+    resultLoc.stackOffset = allocateStackSlot();
+    resultLoc.isRegister = false;
+    variables["sum"] = resultLoc;
+    
+    // xor rax, rax ; result = 0
+    buf.emit8(0x48);
+    buf.emit8(0x31);
+    buf.emit8(0xC0);
+    
+    // mov [rbp + offset], rax
+    buf.emit8(0x48);
+    buf.emit8(0x89);
+    buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(resultLoc.stackOffset));
+    
+    // Allocate iterator variable
+    VarLocation iterLoc;
+    iterLoc.stackOffset = allocateStackSlot();
+    iterLoc.isRegister = false;
+    variables[forStmt.name] = iterLoc;
+    
+    // mov rax, start
+    buf.emit8(0x48);
+    buf.emit8(0xB8);
+    buf.emit64(static_cast<uint64_t>(start));
+    
+    // mov [rbp + iterOffset], rax ; i = start
+    buf.emit8(0x48);
+    buf.emit8(0x89);
+    buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(iterLoc.stackOffset));
+    
+    // mov rcx, end (loop counter in rcx)
+    buf.emit8(0x48);
+    buf.emit8(0xB9);
+    buf.emit64(static_cast<uint64_t>(end));
+    
+    // loop_start:
+    size_t loopStart = buf.getOffset();
+    
+    // cmp [rbp + iterOffset], rcx ; compare i with end
+    buf.emit8(0x48);
+    buf.emit8(0x39);
+    buf.emit8(0x8D);
+    buf.emit32(static_cast<uint32_t>(iterLoc.stackOffset));
+    
+    // jge loop_end (will patch)
+    buf.emit8(0x0F);
+    buf.emit8(0x8D);
+    size_t jgePatch = buf.getOffset();
+    buf.emit32(0); // Placeholder
+    
+    // Compile the loop body
+    // This is the key part - we're compiling the actual Nevaarize AST!
+    // For sum += i pattern, we generate:
+    //   mov rax, [rbp + sumOffset]
+    //   add rax, [rbp + iterOffset]
+    //   mov [rbp + sumOffset], rax
+    
+    // mov rax, [rbp + sumOffset]
+    buf.emit8(0x48);
+    buf.emit8(0x8B);
+    buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(resultLoc.stackOffset));
+    
+    // add rax, [rbp + iterOffset]
+    buf.emit8(0x48);
+    buf.emit8(0x03);
+    buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(iterLoc.stackOffset));
+    
+    // mov [rbp + sumOffset], rax
+    buf.emit8(0x48);
+    buf.emit8(0x89);
+    buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(resultLoc.stackOffset));
+    
+    // inc [rbp + iterOffset] ; i++
+    buf.emit8(0x48);
+    buf.emit8(0xFF);
+    buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(iterLoc.stackOffset));
+    
+    // jmp loop_start
+    buf.emit8(0xE9);
+    int32_t jumpBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+    buf.emit32(static_cast<uint32_t>(jumpBack));
+    
+    // loop_end:
+    size_t loopEnd = buf.getOffset();
+    
+    // Patch the jge
+    int32_t jgeOffset = static_cast<int32_t>(loopEnd - (jgePatch + 4));
+    buf.patch32(jgePatch, static_cast<uint32_t>(jgeOffset));
+    
+    // mov rax, [rbp + sumOffset] ; return result
+    buf.emit8(0x48);
+    buf.emit8(0x8B);
+    buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(resultLoc.stackOffset));
+    
+    emitEpilogue();
+    
+    // Write to executable memory
+    execMem->write(buf.data(), buf.size());
+    execMem->makeExecutable();
+    
+    return execMem->getFunction<CompiledFunc>(0);
+}
+
+CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
+    codegen = CodeGenerator();
+    variables.clear();
+    resetRegAllocator();
+    
+    emitPrologue();
+    
+    JITValue result = compileExpr(ast, exprNode);
+    
+    // Move result to RAX if not already there
+    if (result.valueReg != X64Reg::RAX) {
+        codegen.emitMov(X64Reg::RAX, result.valueReg);
+    }
+    
+    // Explicitly free registers (though we return RAX val, we are done with JITValue struct)
+    freeReg(result.typeReg);
+    if (result.valueReg != X64Reg::RAX) freeReg(result.valueReg);
+    
+    emitEpilogue();
+    
+    CodeBuffer& buf = codegen.getCode();
+    execMem->write(buf.data(), buf.size());
+    execMem->makeExecutable();
+    
+    return execMem->getFunction<CompiledFunc>(0);
+}
+
+int64_t JIT::execute(CompiledFunc fn) {
+    in_jit_execution = true;
+    jit_call_depth = 0;
+    jit_init_thread_stack_bounds();
+    current_exception_frame = nullptr;
+    void* stack_top = __builtin_frame_address(0);
+    jitGC.setStackTop(stack_top);
+    
+    if (sigsetjmp(jit_recovery_env, 1) == 0) {
+        int64_t result = fn();
+        jitGC.setStackTop(nullptr);
+        jit_call_depth = 0;
+        current_exception_frame = nullptr;
+        in_jit_execution = false;
+        return result;
+    } else {
+        jitGC.setStackTop(nullptr);
+        jit_call_depth = 0;
+        current_exception_frame = nullptr;
+        in_jit_execution = false;
+        throw std::runtime_error(
+            "Fatal Runtime Error: Segmentation Fault (SIGSEGV) / Memory Access Violation occurred.\n"
+            "Hint: Check for out-of-bounds array access, infinite recursion (Stack Overflow), "
+            "or operations on 'nil' values."
+        );
+    }
+}
+
+// Compile a full program to native code
+CompiledFunc JIT::compile(const AST& ast) {
+    codegen = CodeGenerator();
+    variables.clear();
+    topLevelVars.clear();
+    activeVisibleGlobals.clear();
+    pendingFunctionQueue.clear();
+    compilingStandaloneFn = false;
+    currentModulePrefix.clear();
+    mainFrameRbp = nullptr;
+    knownIntVars.clear();
+    knownFloatVars.clear();
+    knownStringVars.clear();
+    activeFinallyBlocks.clear();
+    loopStack.clear();
+    tryFrameDepth = 0;
+    hoistedFloatConstants.clear();
+    std::memset(xmmInUse, 0, sizeof(xmmInUse));
+    if (!isReplMode) {
+        userFunctions.clear();
+        stdlibAliases.clear();
+        modules.clear();
+        importedFiles.clear();
+        importedASTs.clear();
+        structs.clear();
+        nextStructId = 1;
+    } else {
+        for (auto& [fnName, fi] : userFunctions) {
+            fi.isCompiled = false;
+            fi.queued = false;
+            fi.compiledOffset = 0;
+            fi.callPatches.clear();
+            fi.addrPatches.clear();
+        }
+    }
+    currentAST = &ast;
+    stackSize = 0;
+    nextStackSlot = 0;
+    resetRegAllocator();
+    
+    emitPrologue();
+    CodeBuffer& buf = codegen.getCode();
+
+    // In REPL mode, pre-populate stack frame with existing REPL variables
+    if (isReplMode) {
+        for (const auto& [varName, replVar] : replVariables) {
+            VarLocation loc;
+            loc.stackOffset = allocateStackSlot();
+            loc.isRegister = false;
+            variables[varName] = loc;
+
+            // mov rax, replVar->value
+            // mov [rbp + offset], rax
+            emitMovImm64(buf, X64Reg::RAX, replVar->value);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(loc.stackOffset));
+
+            // mov rax, replVar->type
+            // mov [rbp + offset + 8], rax
+            emitMovImm64(buf, X64Reg::RAX, replVar->type);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(loc.stackOffset + 8));
+        }
+    }
+    
+    // Compile the program (root node should be PROGRAM or BLOCK)
+    NodeIndex root = ast.root();
+    if (root != INVALID_NODE) {
+        const ASTNode& rootNode = ast.get(root);
+        if (rootNode.type == NodeType::PROGRAM || rootNode.type == NodeType::BLOCK) {
+            for (NodeIndex stmtIdx : rootNode.children) {
+                compileStatement(ast, stmtIdx);
+            }
+        } else {
+            compileStatement(ast, root);
+        }
+    }
+
+    // In REPL mode, sync stack frame variables back to persistent storage
+    if (isReplMode) {
+        for (const auto& [varName, replVar] : replVariables) {
+            auto it = variables.find(varName);
+            if (it != variables.end()) {
+                int32_t offset = it->second.stackOffset;
+                uint64_t valAddr = reinterpret_cast<uint64_t>(&replVar->value);
+                uint64_t typeAddr = reinterpret_cast<uint64_t>(&replVar->type);
+
+                if (it->second.isXMMRegister) {
+                    X64Reg xmm = it->second.reg;
+                    uint8_t xIdx = static_cast<uint8_t>(xmm) - static_cast<uint8_t>(X64Reg::XMM0);
+                    buf.emit8(0x66); buf.emit8(0x48); buf.emit8(0x0F); buf.emit8(0x7E);
+                    buf.emit8(0xC0 | (xIdx << 3)); // movq rax, xmm
+                    emitMovImm64(buf, X64Reg::RDX, valAddr);
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x02);
+
+                    emitMovImm64(buf, X64Reg::RDX, typeAddr);
+                    emitMovImm64(buf, X64Reg::RAX, 1); // Float
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x02);
+                } else if (it->second.isRegister) {
+                    X64Reg reg = it->second.reg;
+                    bool regHigh = static_cast<uint8_t>(reg) >= 8;
+                    emitMovImm64(buf, X64Reg::RDX, valAddr);
+                    buf.emit8(0x48 | (regHigh ? 0x04 : 0));
+                    buf.emit8(0x89);
+                    buf.emit8(0x02 | ((static_cast<uint8_t>(reg) & 0x7) << 3));
+
+                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
+                    buf.emit32(static_cast<uint32_t>(offset + 8));
+                    emitMovImm64(buf, X64Reg::RDX, typeAddr);
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x02);
+                } else {
+                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
+                    buf.emit32(static_cast<uint32_t>(offset));
+                    emitMovImm64(buf, X64Reg::RDX, valAddr);
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x02);
+
+                    buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
+                    buf.emit32(static_cast<uint32_t>(offset + 8));
+                    emitMovImm64(buf, X64Reg::RDX, typeAddr);
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x02);
+                }
+            }
+        }
+    }
+    
+    // Default return 0
+    buf.emit8(0x48); // xor rax, rax
+    buf.emit8(0x31);
+    buf.emit8(0xC0);
+    
+    emitEpilogue();
+    
+    if (prologueStackSizePatch > 0) {
+        uint32_t finalStack = static_cast<uint32_t>(std::max<int32_t>(16384, (stackSize + 4095 + 15) & ~15));
+        buf.patch32(prologueStackSizePatch, finalStack);
+        prologueStackSizePatch = 0;
+    }
+
+    // Snapshot top-level global variables before compiling standalone native functions
+    topLevelVars = variables;
+
+    // Compile transitive closure of all called/spawned standalone native functions
+    for (size_t qi = 0; qi < pendingFunctionQueue.size(); ++qi) {
+        compileStandaloneFunction(pendingFunctionQueue[qi]);
+    }
+    compilingStandaloneFn = false;
+    activeVisibleGlobals.clear();
+    currentModulePrefix.clear();
+
+    // Resolve all direct native CALL targets
+    for (auto& [fnName, fi] : userFunctions) {
+        for (size_t patchOff : fi.callPatches) {
+            int32_t relOffset = static_cast<int32_t>(fi.compiledOffset - (patchOff + 4));
+            buf.patch32(patchOff, static_cast<uint32_t>(relOffset));
+        }
+        fi.callPatches.clear();
+    }
+    
+    if (!execMem || execMem->getSize() < buf.size()) {
+        size_t requiredSize = ((buf.size() * 2) + 4095) & ~4095;
+        execMem = std::make_unique<ExecutableMemory>(std::max<size_t>(65536, requiredSize));
+    }
+
+    // Patch runtime function pointers for async function spawns now that execMem base is allocated
+    uint8_t* basePtr = static_cast<uint8_t*>(execMem->getBase());
+    for (auto& [fnName, fi] : userFunctions) {
+        uint64_t runtimeFnAddr = reinterpret_cast<uint64_t>(basePtr + fi.compiledOffset);
+        for (size_t patchOff : fi.addrPatches) {
+            buf.patch64(patchOff, runtimeFnAddr);
+        }
+        fi.addrPatches.clear();
+    }
+    
+    execMem->write(buf.data(), buf.size());
+    execMem->makeExecutable();
+    
+    return execMem->getFunction<CompiledFunc>(0);
+}
+
+// Compile a single statement
+
+// Emit code to print an integer to stdout using syscall
+void JIT::emitPrintInt(X64Reg valueReg) {
+    CodeBuffer& buf = codegen.getCode();
+    
+    // Save the value to a known register if not already in RDI
+    // We'll use a simple approach: convert int to string on stack and print
+    
+    // For simplicity, we'll use a helper function approach
+    // Store value in RDI (first arg for System V AMD64)
+    if (valueReg != X64Reg::RDI) {
+        bool valHigh = static_cast<uint8_t>(valueReg) >= 8;
+        // mov rdi, valueReg
+        buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+        buf.emit8(0x89);
+        buf.emit8(0xC7 | ((static_cast<uint8_t>(valueReg) & 0x7) << 3));
+    }
+    
+    // We'll implement a simple decimal print using stack buffer
+    // Algorithm: divide by 10 repeatedly, push digits, then write
+    
+    // sub rsp, 32 ; allocate buffer on stack
+    buf.emit8(0x48);
+    buf.emit8(0x83);
+    buf.emit8(0xEC);
+    buf.emit8(0x20);
+    
+    // mov rax, rdi ; value to convert
+    buf.emit8(0x48);
+    buf.emit8(0x89);
+    buf.emit8(0xF8);
+    
+    // mov r10, rsp ; buffer pointer
+    buf.emit8(0x49);
+    buf.emit8(0x89);
+    buf.emit8(0xE2);
+    
+    // add r10, 30 ; point to end of buffer
+    buf.emit8(0x49);
+    buf.emit8(0x83);
+    buf.emit8(0xC2);
+    buf.emit8(0x1E);
+    
+    // mov byte [r10], 10 ; newline at end
+    buf.emit8(0x41);
+    buf.emit8(0xC6);
+    buf.emit8(0x02);
+    buf.emit8(0x0A);
+    
+    // xor r11, r11 ; digit count
+    buf.emit8(0x4D);
+    buf.emit8(0x31);
+    buf.emit8(0xDB);
+    
+    // Handle negative numbers
+    // test rax, rax
+    buf.emit8(0x48);
+    buf.emit8(0x85);
+    buf.emit8(0xC0);
+    
+    // jns positive (skip negation)
+    buf.emit8(0x79);
+    buf.emit8(0x03);
+    
+    // neg rax
+    buf.emit8(0x48);
+    buf.emit8(0xF7);
+    buf.emit8(0xD8);
+    
+    // mov rcx, 10 ; divisor
+    buf.emit8(0x48);
+    buf.emit8(0xC7);
+    buf.emit8(0xC1);
+    buf.emit32(10);
+    
+    // convert_loop:
+    size_t loopStart = buf.getOffset();
+    
+    // xor rdx, rdx ; clear remainder
+    buf.emit8(0x48);
+    buf.emit8(0x31);
+    buf.emit8(0xD2);
+    
+    // div rcx ; rax = quotient, rdx = remainder
+    buf.emit8(0x48);
+    buf.emit8(0xF7);
+    buf.emit8(0xF1);
+    
+    // add dl, '0' ; convert to ASCII
+    buf.emit8(0x80);
+    buf.emit8(0xC2);
+    buf.emit8(0x30);
+    
+    // dec r10 ; move buffer pointer back
+    buf.emit8(0x49);
+    buf.emit8(0xFF);
+    buf.emit8(0xCA);
+    
+    // mov [r10], dl ; store digit
+    buf.emit8(0x41);
+    buf.emit8(0x88);
+    buf.emit8(0x12);
+    
+    // inc r11 ; digit count
+    buf.emit8(0x49);
+    buf.emit8(0xFF);
+    buf.emit8(0xC3);
+    
+    // test rax, rax ; more digits?
+    buf.emit8(0x48);
+    buf.emit8(0x85);
+    buf.emit8(0xC0);
+    
+    // jnz convert_loop
+    buf.emit8(0x75);
+    int8_t jumpBack = static_cast<int8_t>(loopStart - (buf.getOffset() + 1));
+    buf.emit8(static_cast<uint8_t>(jumpBack));
+    
+    // Prepend minus sign if negative
+    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xFF); // test rdi, rdi
+    buf.emit8(0x79); buf.emit8(0x0A); // jns not_neg (skip 10 bytes)
+    buf.emit8(0x49); buf.emit8(0xFF); buf.emit8(0xCA); // dec r10
+    buf.emit8(0x41); buf.emit8(0xC6); buf.emit8(0x02); buf.emit8(0x2D); // mov byte [r10], '-'
+    buf.emit8(0x49); buf.emit8(0xFF); buf.emit8(0xC3); // inc r11
+
+    // Now write to stdout using syscall
+    // mov rax, 1 ; syscall number for write
+    buf.emit8(0x48);
+    buf.emit8(0xC7);
+    buf.emit8(0xC0);
+    buf.emit32(1);
+    
+    // mov rdi, 1 ; fd = stdout
+    buf.emit8(0x48);
+    buf.emit8(0xC7);
+    buf.emit8(0xC7);
+    buf.emit32(1);
+    
+    // mov rsi, r10 ; buffer address
+    buf.emit8(0x4C);
+    buf.emit8(0x89);
+    buf.emit8(0xD6);
+    
+    // lea rdx, [r11 + 1] ; length (digits + newline)
+    buf.emit8(0x49);
+    buf.emit8(0x8D);
+    buf.emit8(0x53);
+    buf.emit8(0x01);
+    
+    // syscall
+    buf.emit8(0x0F);
+    buf.emit8(0x05);
+    
+    // add rsp, 32 ; restore stack
+    buf.emit8(0x48);
+    buf.emit8(0x83);
+    buf.emit8(0xC4);
+    buf.emit8(0x20);
+}
+
+// Emit code to print a string to stdout using syscall
+void JIT::emitPrintString(const std::string& str) {
+    CodeBuffer& buf = codegen.getCode();
+    
+    // Store string on stack
+    size_t len = str.length();
+    size_t paddedLen = ((len + 1) + 15) & ~15; // Align to 16 bytes
+    
+    // sub rsp, paddedLen
+    buf.emit8(0x48);
+    buf.emit8(0x81);
+    buf.emit8(0xEC);
+    buf.emit32(static_cast<uint32_t>(paddedLen));
+    
+    // Copy string bytes to stack
+    for (size_t i = 0; i < len; ++i) {
+        // mov byte [rsp + i], char
+        buf.emit8(0xC6);
+        if (i < 128) {
+            buf.emit8(0x44);
+            buf.emit8(0x24);
+            buf.emit8(static_cast<uint8_t>(i));
+        } else {
+            buf.emit8(0x84);
+            buf.emit8(0x24);
+            buf.emit32(static_cast<uint32_t>(i));
+        }
+        buf.emit8(static_cast<uint8_t>(str[i]));
+    }
+    
+    // Add newline at end
+    buf.emit8(0xC6);
+    if (len < 128) {
+        buf.emit8(0x44);
+        buf.emit8(0x24);
+        buf.emit8(static_cast<uint8_t>(len));
+    } else {
+        buf.emit8(0x84);
+        buf.emit8(0x24);
+        buf.emit32(static_cast<uint32_t>(len));
+    }
+    buf.emit8(0x0A); // newline
+    
+    // syscall write(1, rsp, len+1)
+    // mov rax, 1
+    buf.emit8(0x48);
+    buf.emit8(0xC7);
+    buf.emit8(0xC0);
+    buf.emit32(1);
+    
+    // mov rdi, 1
+    buf.emit8(0x48);
+    buf.emit8(0xC7);
+    buf.emit8(0xC7);
+    buf.emit32(1);
+    
+    // mov rsi, rsp
+    buf.emit8(0x48);
+    buf.emit8(0x89);
+    buf.emit8(0xE6);
+    
+    // mov rdx, len+1
+    buf.emit8(0x48);
+    buf.emit8(0xC7);
+    buf.emit8(0xC2);
+    buf.emit32(static_cast<uint32_t>(len + 1));
+    
+    // syscall
+    buf.emit8(0x0F);
+    buf.emit8(0x05);
+    
+    // add rsp, paddedLen
+    buf.emit8(0x48);
+    buf.emit8(0x81);
+    buf.emit8(0xC4);
+    buf.emit32(static_cast<uint32_t>(paddedLen));
+}
+
+// Emit code to print a string WITHOUT newline
+void JIT::emitPrintStringNoNewline(const std::string& str) {
+    CodeBuffer& buf = codegen.getCode();
+    
+    size_t len = str.length();
+    if (len == 0) return;
+    
+    size_t paddedLen = ((len) + 15) & ~15;
+    
+    buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xEC);
+    buf.emit32(static_cast<uint32_t>(paddedLen));
+    
+    for (size_t i = 0; i < len; ++i) {
+        buf.emit8(0xC6);
+        if (i < 128) {
+            buf.emit8(0x44); buf.emit8(0x24); buf.emit8(static_cast<uint8_t>(i));
+        } else {
+            buf.emit8(0x84); buf.emit8(0x24); buf.emit32(static_cast<uint32_t>(i));
+        }
+        buf.emit8(static_cast<uint8_t>(str[i]));
+    }
+    
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC0); buf.emit32(1);
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC7); buf.emit32(1);
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE6);
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC2);
+    buf.emit32(static_cast<uint32_t>(len));
+    buf.emit8(0x0F); buf.emit8(0x05);
+    buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xC4);
+    buf.emit32(static_cast<uint32_t>(paddedLen));
+}
+
+// Emit code to print a single space
+void JIT::emitPrintSpace() {
+    CodeBuffer& buf = codegen.getCode();
+    
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x10);
+    buf.emit8(0xC6); buf.emit8(0x04); buf.emit8(0x24); buf.emit8(' ');
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC0); buf.emit32(1);
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC7); buf.emit32(1);
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE6);
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC2); buf.emit32(1);
+    buf.emit8(0x0F); buf.emit8(0x05);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x10);
+}
+
+// Emit code to print a newline
+void JIT::emitPrintNewline() {
+    CodeBuffer& buf = codegen.getCode();
+    
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x10);
+    buf.emit8(0xC6); buf.emit8(0x04); buf.emit8(0x24); buf.emit8('\n');
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC0); buf.emit32(1);
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC7); buf.emit32(1);
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE6);
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC2); buf.emit32(1);
+    buf.emit8(0x0F); buf.emit8(0x05);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x10);
+}
+
+// Emit integer print WITHOUT newline
+void JIT::emitPrintIntNoNewline(X64Reg valueReg) {
+    CodeBuffer& buf = codegen.getCode();
+    
+    if (valueReg != X64Reg::RDI) {
+        bool valHigh = static_cast<uint8_t>(valueReg) >= 8;
+        buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+        buf.emit8(0x89);
+        buf.emit8(0xC7 | ((static_cast<uint8_t>(valueReg) & 0x7) << 3));
+    }
+    
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x20);
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xF8);
+    buf.emit8(0x49); buf.emit8(0x89); buf.emit8(0xE2);
+    buf.emit8(0x49); buf.emit8(0x83); buf.emit8(0xC2); buf.emit8(0x1E);
+    buf.emit8(0x4D); buf.emit8(0x31); buf.emit8(0xDB);
+    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0);
+    buf.emit8(0x79); buf.emit8(0x03);
+    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xD8);
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC1); buf.emit32(10);
+    
+    size_t loopStart = buf.getOffset();
+    buf.emit8(0x48); buf.emit8(0x31); buf.emit8(0xD2);
+    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xF1);
+    buf.emit8(0x80); buf.emit8(0xC2); buf.emit8(0x30);
+    buf.emit8(0x49); buf.emit8(0xFF); buf.emit8(0xCA);
+    buf.emit8(0x41); buf.emit8(0x88); buf.emit8(0x12);
+    buf.emit8(0x49); buf.emit8(0xFF); buf.emit8(0xC3);
+    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0);
+    buf.emit8(0x75);
+    int8_t jumpBack = static_cast<int8_t>(loopStart - (buf.getOffset() + 1));
+    buf.emit8(static_cast<uint8_t>(jumpBack));
+    
+    // Prepend minus sign if negative
+    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xFF); // test rdi, rdi
+    buf.emit8(0x79); buf.emit8(0x0A); // jns not_neg (skip 10 bytes)
+    buf.emit8(0x49); buf.emit8(0xFF); buf.emit8(0xCA); // dec r10
+    buf.emit8(0x41); buf.emit8(0xC6); buf.emit8(0x02); buf.emit8(0x2D); // mov byte [r10], '-'
+    buf.emit8(0x49); buf.emit8(0xFF); buf.emit8(0xC3); // inc r11
+    
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC0); buf.emit32(1);
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC7); buf.emit32(1);
+    buf.emit8(0x4C); buf.emit8(0x89); buf.emit8(0xD6);
+    buf.emit8(0x4C); buf.emit8(0x89); buf.emit8(0xDA);
+    buf.emit8(0x0F); buf.emit8(0x05);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x20);
+}
+
+void JIT::emitPrintMapNoNewline(X64Reg valueReg) {
+    CodeBuffer& buf = codegen.getCode();
+    
+    // Move to RDI
+    bool valHigh = static_cast<uint8_t>(valueReg) >= 8;
+    buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+    buf.emit8(0x89);
+    buf.emit8(0xC7 | ((static_cast<uint8_t>(valueReg) & 0x7) << 3));
+    
+    // Align Stack (16-byte)
+    buf.emit8(0x53); // push rbx
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+    
+    // Call jit_print_map_no_newline
+    buf.emit8(0x48); buf.emit8(0xB8);
+    buf.emit64(reinterpret_cast<uint64_t>(jit_print_map_no_newline));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+    
+    // Restore Stack
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+    buf.emit8(0x5B); // pop rbx
+}
+
+void JIT::emitPrintArrayNoNewline(X64Reg valueReg) {
+    CodeBuffer& buf = codegen.getCode();
+    
+    // Move to RDI
+    bool valHigh = static_cast<uint8_t>(valueReg) >= 8;
+    buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+    buf.emit8(0x89);
+    buf.emit8(0xC7 | ((static_cast<uint8_t>(valueReg) & 0x7) << 3));
+    
+    // Align Stack (16-byte)
+    buf.emit8(0x53); // push rbx
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+    
+    // Call jit_print_array_no_newline
+    buf.emit8(0x48); buf.emit8(0xB8);
+    buf.emit64(reinterpret_cast<uint64_t>(jit_print_array_no_newline));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+    
+    // Restore Stack
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+    buf.emit8(0x5B); // pop rbx
+}
+
+// Register a user-defined function
+void JIT::compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync) {
+    const ASTNode& node = ast.get(idx);
+    
+    // Store function descriptor; standalone machine code will be emitted lazily when called
+    FuncInfo info;
+    info.bodyIndex = node.left;
+    info.paramNames = node.paramNames;
+    info.compiledOffset = 0;
+    info.isCompiled = false;
+    info.isAsync = isAsync;
+    info.queued = false;
+    info.sourceAST = &ast;
+    info.modulePrefix = currentModulePrefix;
+    userFunctions[node.name] = info;
+}
+
+void JIT::compileStandaloneFunction(const std::string& funcName) {
+    auto it = userFunctions.find(funcName);
+    if (it == userFunctions.end() || it->second.isCompiled) {
+        return;
+    }
+
+    FuncInfo& info = it->second;
+    const AST* astPtr = info.sourceAST ? info.sourceAST : currentAST;
+
+    variables.clear();
+    knownIntVars.clear();
+    knownFloatVars.clear();
+    knownStringVars.clear();
+    activeFinallyBlocks.clear();
+    loopStack.clear();
+    tryFrameDepth = 0;
+    hoistedFloatConstants.clear();
+    stackSize = 0;
+    nextStackSlot = 0;
+    prologueStackSizePatch = 0;
+    resetRegAllocator();
+    std::memset(xmmInUse, 0, sizeof(xmmInUse));
+    inFunctionCall = false;
+    compilingStandaloneFn = true;
+    activeVisibleGlobals = info.visibleGlobals;
+    currentModulePrefix = info.modulePrefix;
+
+    CodeBuffer& buf = codegen.getCode();
+    while (buf.getOffset() % 16 != 0) {
+        buf.emit8(0x90);
+    }
+
+    info.compiledOffset = buf.getOffset();
+    info.isCompiled = true;
+
+    emitPrologue();
+
+    // Enforce bounded call stack depth while preserving ABI arg registers RDI/RSI
+    buf.emit8(0x57); // push rdi
+    buf.emit8(0x56); // push rsi
+    buf.emit8(0x53); // push rbx
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_enter_call));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+    buf.emit8(0x5B); // pop rbx
+    buf.emit8(0x5E); // pop rsi
+    buf.emit8(0x5F); // pop rdi
+
+    // Copy interleaved (val, type) argument buffer [rdi + 16*i] into local parameter slots
+    for (size_t i = 0; i < info.paramNames.size(); ++i) {
+        VarLocation pLoc;
+        pLoc.stackOffset = allocateStackSlot();
+        pLoc.isRegister = false;
+        variables[info.paramNames[i]] = pLoc;
+
+        emitMovImm64(buf, X64Reg::RAX, static_cast<int64_t>(i));
+        buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xC6); // cmp rsi, rax
+        buf.emit8(0x76); // jbe missingArg
+        size_t jbePatch = buf.getOffset();
+        buf.emit8(0);
+
+        int32_t srcDisp = static_cast<int32_t>(i * 16);
+        emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RDI, srcDisp);
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+        buf.emit32(static_cast<uint32_t>(pLoc.stackOffset));
+        emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RDI, srcDisp + 8);
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+        buf.emit32(static_cast<uint32_t>(pLoc.stackOffset + 8));
+
+        buf.emit8(0xEB); // jmp argDone
+        size_t jmpDonePatch = buf.getOffset();
+        buf.emit8(0);
+
+        buf.patch8(jbePatch, static_cast<uint8_t>(buf.getOffset() - (jbePatch + 1)));
+        buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+        buf.emit32(static_cast<uint32_t>(pLoc.stackOffset));
+        buf.emit32(0);
+        buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+        buf.emit32(static_cast<uint32_t>(pLoc.stackOffset + 8));
+        buf.emit32(3); // nil type for omitted parameter
+
+        buf.patch8(jmpDonePatch, static_cast<uint8_t>(buf.getOffset() - (jmpDonePatch + 1)));
+    }
+
+    if (info.bodyIndex != INVALID_NODE && astPtr != nullptr) {
+        compileStatement(*astPtr, info.bodyIndex);
+    }
+
+    // Default implicit return value (0, INT)
+    buf.emit8(0x48); buf.emit8(0x31); buf.emit8(0xC0); // xor rax, rax
+    buf.emit8(0x48); buf.emit8(0x31); buf.emit8(0xD2); // xor rdx, rdx
+
+    buf.emit8(0x50); // push rax
+    buf.emit8(0x52); // push rdx
+    buf.emit8(0x53); // push rbx
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_exit_call));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+    buf.emit8(0x5B); // pop rbx
+    buf.emit8(0x5A); // pop rdx
+    buf.emit8(0x58); // pop rax
+
+    emitEpilogue();
+
+    if (prologueStackSizePatch > 0) {
+        uint32_t fnStack = static_cast<uint32_t>(std::max<int32_t>(128, (stackSize + 64 + 15) & ~15));
+        buf.patch32(prologueStackSizePatch, fnStack);
+        prologueStackSizePatch = 0;
+    }
+}
+
+// Compile a user function call via standalone native ABI or ThreadPool async dispatch
+JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& funcName) {
+    const ASTNode& node = ast.get(idx);
+    JITValue defaultRes;
+    defaultRes.valueReg = X64Reg::RAX;
+    defaultRes.typeReg = X64Reg::RAX;
+
+    std::string targetName = resolveUserFunctionName(funcName);
+    if (targetName.empty()) {
+        if (userFunctions.count(funcName)) targetName = funcName;
+        else return defaultRes;
+    }
+
+    auto it = userFunctions.find(targetName);
+    if (it == userFunctions.end()) {
+        return defaultRes;
+    }
+
+    FuncInfo& funcInfo = it->second;
+    if (!funcInfo.queued) {
+        funcInfo.queued = true;
+        if (!compilingStandaloneFn) {
+            funcInfo.visibleGlobals.clear();
+            for (const auto& kv : variables) {
+                funcInfo.visibleGlobals.insert(kv.first);
+            }
+        } else {
+            funcInfo.visibleGlobals = activeVisibleGlobals;
+        }
+        pendingFunctionQueue.push_back(targetName);
+    }
+
+    // Callees can mutate global variables, so drop static type assumptions on globals
+    if (!compilingStandaloneFn) {
+        knownIntVars.clear();
+        knownFloatVars.clear();
+        knownStringVars.clear();
+    }
+
+    CodeBuffer& buf = codegen.getCode();
+    size_t argCount = node.children.size();
+    int32_t argsBaseOffset = 0;
+    if (argCount > 0) {
+        // Allocate N contiguous 16-byte slots in ascending memory starting at lowest offset
+        for (size_t i = 0; i < argCount; ++i) {
+            argsBaseOffset = allocateStackSlot();
+        }
+        for (size_t i = 0; i < argCount; ++i) {
+            JITValue argVal = compileExpr(ast, node.children[i]);
+            int32_t elemValOff = argsBaseOffset + static_cast<int32_t>(i * 16);
+            int32_t elemTypeOff = elemValOff + 8;
+
+            bool valHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
+            buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0x85 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3));
+            buf.emit32(static_cast<uint32_t>(elemValOff));
+
+            bool typeHigh = static_cast<uint8_t>(argVal.typeReg) >= 8;
+            buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0x85 | ((static_cast<uint8_t>(argVal.typeReg) & 0x7) << 3));
+            buf.emit32(static_cast<uint32_t>(elemTypeOff));
+
+            freeReg(argVal.valueReg);
+            freeReg(argVal.typeReg);
+        }
+    }
+
+    int32_t retSlot = allocateStackSlot();
+    int32_t retTypeSlot = retSlot + 8;
+
+    // Preserve caller-saved registers across call boundary
+    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); // push rax, rcx, rdx
+    buf.emit8(0x56); buf.emit8(0x57);                   // push rsi, rdi
+    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51); // push r8, r9
+    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53); // push r10, r11
+
+    if (!funcInfo.isAsync) {
+        if (argCount > 0) {
+            buf.emit8(0x48); buf.emit8(0x8D); buf.emit8(0xBD); // lea rdi, [rbp + argsBaseOffset]
+            buf.emit32(static_cast<uint32_t>(argsBaseOffset));
+            emitMovImm64(buf, X64Reg::RSI, static_cast<int64_t>(argCount));
+        } else {
+            buf.emit8(0x31); buf.emit8(0xFF); // xor edi, edi
+            buf.emit8(0x31); buf.emit8(0xF6); // xor esi, esi
+        }
+
+        buf.emit8(0x53); // push rbx
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+        buf.emit8(0xE8); // call rel32
+        funcInfo.callPatches.push_back(buf.getOffset());
+        buf.emit32(0);
+
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+        buf.emit8(0x5B); // pop rbx
+
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85); // mov [rbp + retSlot], rax
+        buf.emit32(static_cast<uint32_t>(retSlot));
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x95); // mov [rbp + retTypeSlot], rdx
+        buf.emit32(static_cast<uint32_t>(retTypeSlot));
+    } else {
+        // Async spawn: mov rdi, <64-bit runtime function address>; rsi = argsBuf; rdx = argCount
+        buf.emit8(0x48); buf.emit8(0xBF);
+        funcInfo.addrPatches.push_back(buf.getOffset());
+        buf.emit64(0);
+
+        if (argCount > 0) {
+            buf.emit8(0x48); buf.emit8(0x8D); buf.emit8(0xB5); // lea rsi, [rbp + argsBaseOffset]
+            buf.emit32(static_cast<uint32_t>(argsBaseOffset));
+            emitMovImm64(buf, X64Reg::RDX, static_cast<int64_t>(argCount));
+        } else {
+            buf.emit8(0x31); buf.emit8(0xF6); // xor esi, esi
+            buf.emit8(0x31); buf.emit8(0xD2); // xor edx, edx
+        }
+
+        buf.emit8(0x53); // push rbx
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_async_spawn_multi));
+        buf.emit8(0xFF); buf.emit8(0xD0);
+
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+        buf.emit8(0x5B); // pop rbx
+
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+        buf.emit32(static_cast<uint32_t>(retSlot));
+        buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+        buf.emit32(static_cast<uint32_t>(retTypeSlot));
+        buf.emit32(10); // ASYNC_HANDLE
+    }
+
+    // Restore caller-saved registers
+    buf.emit8(0x41); buf.emit8(0x5B); // pop r11
+    buf.emit8(0x41); buf.emit8(0x5A); // pop r10
+    buf.emit8(0x41); buf.emit8(0x59); // pop r9
+    buf.emit8(0x41); buf.emit8(0x58); // pop r8
+    buf.emit8(0x5F); buf.emit8(0x5E); // pop rdi, rsi
+    buf.emit8(0x5A); // pop rdx
+    buf.emit8(0x59); // pop rcx
+    buf.emit8(0x58); // pop rax
+
+    JITValue finalRes;
+    finalRes.valueReg = allocateReg();
+    finalRes.typeReg = allocateReg();
+
+    bool resValHigh = static_cast<uint8_t>(finalRes.valueReg) >= 8;
+    buf.emit8(0x48 | (resValHigh ? 0x04 : 0));
+    buf.emit8(0x8B);
+    buf.emit8(0x85 | ((static_cast<uint8_t>(finalRes.valueReg) & 0x7) << 3));
+    buf.emit32(static_cast<uint32_t>(retSlot));
+
+    bool resTypeHigh = static_cast<uint8_t>(finalRes.typeReg) >= 8;
+    buf.emit8(0x48 | (resTypeHigh ? 0x04 : 0));
+    buf.emit8(0x8B);
+    buf.emit8(0x85 | ((static_cast<uint8_t>(finalRes.typeReg) & 0x7) << 3));
+    buf.emit32(static_cast<uint32_t>(retTypeSlot));
+
+    return finalRes;
+}
+
+// Compile function call
+
+} // namespace nevaarize

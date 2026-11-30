@@ -1,0 +1,2426 @@
+#include "jit_internal.hpp"
+
+// ============================================================================
+// STDLIB FFI: STRING
+// ============================================================================
+
+extern "C" void* jit_string_to_upper(void* strPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr) return nullptr;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    void* newStrPtr = jit_alloc_string_len(str->length);
+    if (!newStrPtr) return nullptr;
+    char* newData = static_cast<char*>(newStrPtr);
+    for (int64_t i = 0; i < str->length; ++i) {
+        newData[i] = std::toupper(static_cast<unsigned char>(str->data[i]));
+    }
+    newData[str->length] = '\0';
+    return newStrPtr;
+}
+
+extern "C" void* jit_string_to_lower(void* strPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr) return nullptr;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    void* newStrPtr = jit_alloc_string_len(str->length);
+    if (!newStrPtr) return nullptr;
+    char* newData = static_cast<char*>(newStrPtr);
+    for (int64_t i = 0; i < str->length; ++i) {
+        newData[i] = std::tolower(static_cast<unsigned char>(str->data[i]));
+    }
+    newData[str->length] = '\0';
+    return newStrPtr;
+}
+
+extern "C" void* jit_string_trim(void* strPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr) return nullptr;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    int64_t start = 0;
+    while (start < str->length && std::isspace(static_cast<unsigned char>(str->data[start]))) start++;
+    int64_t end = str->length - 1;
+    while (end >= start && std::isspace(static_cast<unsigned char>(str->data[end]))) end--;
+    int64_t newLen = (end >= start) ? (end - start + 1) : 0;
+    void* newStrPtr = jit_alloc_string_len(newLen);
+    if (!newStrPtr) return nullptr;
+    if (newLen > 0) {
+        memcpy(newStrPtr, str->data + start, newLen);
+    }
+    static_cast<char*>(newStrPtr)[newLen] = '\0';
+    return newStrPtr;
+}
+
+extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !delimPtr) return jit_alloc_array(0);
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(delimPtr) - offsetof(JITString, data));
+    
+    std::string text(str->data, str->length);
+    std::string delimiter(delim->data, delim->length);
+    std::vector<void*> tokens;
+    
+    if (delimiter.empty()) {
+        for (char c : text) {
+            void* tokenPtr = jit_alloc_string_len(1);
+            if (tokenPtr) {
+                static_cast<char*>(tokenPtr)[0] = c;
+                static_cast<char*>(tokenPtr)[1] = '\0';
+                tokens.push_back(tokenPtr);
+            }
+        }
+    } else {
+        size_t pos = 0;
+        while ((pos = text.find(delimiter)) != std::string::npos) {
+            void* tokenPtr = jit_alloc_string_len(pos);
+            if (tokenPtr) {
+                memcpy(tokenPtr, text.data(), pos);
+                static_cast<char*>(tokenPtr)[pos] = '\0';
+                tokens.push_back(tokenPtr);
+            }
+            text.erase(0, pos + delimiter.length());
+        }
+        void* tokenPtr = jit_alloc_string_len(text.length());
+        if (tokenPtr) {
+            memcpy(tokenPtr, text.data(), text.length());
+            static_cast<char*>(tokenPtr)[text.length()] = '\0';
+            tokens.push_back(tokenPtr);
+        }
+    }
+    
+    void* arrPtr = jit_alloc_typed_array(tokens.size(), 4);
+    if (!arrPtr) return nullptr;
+    for (size_t i = 0; i < tokens.size(); ++i) {
+        arrPtr = jit_array_set_typed(arrPtr, i, reinterpret_cast<int64_t>(tokens[i]), 4);
+    }
+    return arrPtr;
+}
+
+extern "C" void* jit_string_replace(void* strPtr, void* oldPtr, void* newPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !oldPtr || !newPtr) return strPtr;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    JITString* oldS = reinterpret_cast<JITString*>(static_cast<char*>(oldPtr) - offsetof(JITString, data));
+    JITString* newS = reinterpret_cast<JITString*>(static_cast<char*>(newPtr) - offsetof(JITString, data));
+    
+    if (oldS->length == 0) {
+        void* result = jit_alloc_string_len(str->length);
+        if (result) {
+            memcpy(result, str->data, str->length);
+            static_cast<char*>(result)[str->length] = '\0';
+        }
+        return result;
+    }
+    
+    std::string text(str->data, str->length);
+    std::string from(oldS->data, oldS->length);
+    std::string to(newS->data, newS->length);
+    
+    size_t start_pos = 0;
+    while ((start_pos = text.find(from, start_pos)) != std::string::npos) {
+        text.replace(start_pos, from.length(), to);
+        start_pos += to.length(); 
+    }
+    
+    void* resPtr = jit_alloc_string_len(text.length());
+    if (resPtr) {
+        memcpy(resPtr, text.data(), text.length());
+        static_cast<char*>(resPtr)[text.length()] = '\0';
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_string_substring(void* strPtr, int64_t start, int64_t length) {
+    JITExecutionGuard guard;
+    if (!strPtr) return nullptr;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    if (start < 0) start = 0;
+    if (start >= str->length) return jit_alloc_string_len(0);
+    if (length < 0) length = 0;
+    
+    int64_t actualLen = std::min(length, str->length - start);
+    void* newStrPtr = jit_alloc_string_len(actualLen);
+    if (newStrPtr) {
+        memcpy(newStrPtr, str->data + start, actualLen);
+        static_cast<char*>(newStrPtr)[actualLen] = '\0';
+    }
+    return newStrPtr;
+}
+
+extern "C" void* jit_string_char_at(void* strPtr, int64_t index) {
+    JITExecutionGuard guard;
+    if (!strPtr) return nullptr;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    if (index < 0 || index >= str->length) return jit_alloc_string_len(0);
+    void* newStrPtr = jit_alloc_string_len(1);
+    if (newStrPtr) {
+        static_cast<char*>(newStrPtr)[0] = str->data[index];
+        static_cast<char*>(newStrPtr)[1] = '\0';
+    }
+    return newStrPtr;
+}
+
+extern "C" int64_t jit_string_char_code_at(void* strPtr, int64_t index) {
+    JITExecutionGuard guard;
+    if (!strPtr) return -1;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    if (index < 0 || index >= str->length) return -1;
+    return static_cast<int64_t>(static_cast<unsigned char>(str->data[index]));
+}
+
+extern "C" int64_t jit_string_eq(void* strPtr1, void* strPtr2) {
+    JITExecutionGuard guard;
+    if (strPtr1 == strPtr2) return 1;
+    if (!strPtr1 || !strPtr2) return 0;
+    JITString* s1 = reinterpret_cast<JITString*>(static_cast<char*>(strPtr1) - offsetof(JITString, data));
+    JITString* s2 = reinterpret_cast<JITString*>(static_cast<char*>(strPtr2) - offsetof(JITString, data));
+    if (s1->length != s2->length) return 0;
+    return (memcmp(s1->data, s2->data, s1->length) == 0) ? 1 : 0;
+}
+
+extern "C" int64_t jit_string_contains(void* strPtr, void* subPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !subPtr) return 0;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    JITString* sub = reinterpret_cast<JITString*>(static_cast<char*>(subPtr) - offsetof(JITString, data));
+    std::string text(str->data, str->length);
+    std::string pattern(sub->data, sub->length);
+    return (text.find(pattern) != std::string::npos) ? 1 : 0;
+}
+
+extern "C" int64_t jit_string_index_of(void* strPtr, void* subPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !subPtr) return -1;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    JITString* sub = reinterpret_cast<JITString*>(static_cast<char*>(subPtr) - offsetof(JITString, data));
+    std::string text(str->data, str->length);
+    std::string pattern(sub->data, sub->length);
+    size_t pos = text.find(pattern);
+    return (pos == std::string::npos) ? -1 : static_cast<int64_t>(pos);
+}
+
+extern "C" int64_t jit_string_starts_with(void* strPtr, void* prefixPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !prefixPtr) return 0;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    JITString* prefix = reinterpret_cast<JITString*>(static_cast<char*>(prefixPtr) - offsetof(JITString, data));
+    if (prefix->length > str->length) return 0;
+    return (memcmp(str->data, prefix->data, prefix->length) == 0) ? 1 : 0;
+}
+
+extern "C" int64_t jit_string_ends_with(void* strPtr, void* suffixPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr || !suffixPtr) return 0;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    JITString* suffix = reinterpret_cast<JITString*>(static_cast<char*>(suffixPtr) - offsetof(JITString, data));
+    if (suffix->length > str->length) return 0;
+    return (memcmp(str->data + (str->length - suffix->length), suffix->data, suffix->length) == 0) ? 1 : 0;
+}
+
+extern "C" int64_t jit_string_length(void* strPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr) return 0;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    return str->length;
+}
+
+// Global source directory for CSV path resolution (set per-compilation)
+std::string jit_csv_source_dir;
+std::string jit_json_source_dir;
+std::string jit_claw_source_dir;
+
+
+static JITValueResult jit_value_to_result(const nevaarize::Value& val);
+
+// Convert JIT value to Nevaarize Value using explicit type tag when available
+static nevaarize::Value jit_to_value_typed(int64_t val, int64_t explicitType) {
+    int64_t type = (explicitType >= 0) ? explicitType : jit_detect_type(val);
+    switch (type) {
+        case 0:
+            return nevaarize::Value::fromInt(val);
+        case 1: {
+            double d;
+            std::memcpy(&d, &val, sizeof(d));
+            return nevaarize::Value::fromFloat(d);
+        }
+        case 2:
+            return nevaarize::Value::fromBool(val != 0);
+        case 3:
+            return nevaarize::Value::nil();
+        case 4: {
+            JITString* s = (JITString*)((char*)val - offsetof(JITString, data));
+            return nevaarize::Value::fromString(std::string(s->data, s->length));
+        }
+        case 5: {
+            JITArray* arr = jit_array_from_data(reinterpret_cast<void*>(val));
+            uint8_t* tags = jit_array_type_tags(arr);
+            std::vector<nevaarize::Value> vec;
+            vec.reserve(arr->size);
+            for (int64_t i = 0; i < arr->size; ++i) {
+                vec.push_back(jit_to_value_typed(arr->data[i], static_cast<int64_t>(tags[i])));
+            }
+            return nevaarize::Value::fromArray(vec);
+        }
+        case 6: {
+            JITMap* map = jit_map_from_entries(reinterpret_cast<void*>(val));
+            auto mapInst = std::make_shared<nevaarize::MapInstance>();
+            for (int64_t i = 0; i < map->capacity; ++i) {
+                if (map->entries[i].state == 1) {
+                    nevaarize::Value k = jit_to_value_typed(map->entries[i].key, static_cast<int64_t>(map->entries[i].keyType));
+                    nevaarize::Value v = jit_to_value_typed(map->entries[i].value, static_cast<int64_t>(map->entries[i].valType));
+                    mapInst->entries[k] = v;
+                }
+            }
+            return nevaarize::Value::fromMap(mapInst);
+        }
+    }
+    return nevaarize::Value::nil();
+}
+
+static nevaarize::Value jit_to_value(int64_t val) {
+    return jit_to_value_typed(val, -1);
+}
+
+static nevaarize::Value jit_array_to_value(void* dataPtr) {
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (!arr) return nevaarize::Value::fromArray({});
+    uint8_t* tags = jit_array_type_tags(arr);
+    std::vector<nevaarize::Value> vec;
+    vec.reserve(arr->size);
+
+    for (int64_t i = 0; i < arr->size; ++i) {
+        vec.push_back(jit_to_value_typed(arr->data[i], static_cast<int64_t>(tags[i])));
+    }
+    return nevaarize::Value::fromArray(std::move(vec));
+}
+
+extern "C" void* jit_claw_crawl_file(const char* path) {
+    JITExecutionGuard guard;
+    if (!path) return jit_alloc_array(0);
+    auto result = nevaarize::stdlib::parseHTMLFile(path, jit_claw_source_dir);
+    JITValueResult res = jit_value_to_result(result);
+    return res.ptr;
+}
+
+extern "C" void* jit_claw_crawl_string(const char* content) {
+    JITExecutionGuard guard;
+    if (!content) return jit_alloc_array(0);
+    auto result = nevaarize::stdlib::parseHTMLString(content);
+    JITValueResult res = jit_value_to_result(result);
+    return res.ptr;
+}
+
+extern "C" void* jit_claw_select(void* elementsPtr, const char* selector) {
+    JITExecutionGuard guard;
+    if (!selector) return jit_alloc_array(0);
+    nevaarize::Value elements = jit_array_to_value(elementsPtr);
+    auto result = nevaarize::stdlib::selectElements(elements, selector);
+    JITValueResult res = jit_value_to_result(result);
+    return res.ptr;
+}
+
+extern "C" int64_t jit_claw_save_csv(const char* path, void* elementsPtr) {
+    JITExecutionGuard guard;
+    if (!path) return 0;
+    nevaarize::Value elements = jit_array_to_value(elementsPtr);
+    bool ok = nevaarize::stdlib::writeCSVFile(path, elements, jit_claw_source_dir);
+    return ok ? 1 : 0;
+}
+
+extern "C" int64_t jit_claw_save_json(const char* path, void* elementsPtr) {
+    JITExecutionGuard guard;
+    if (!path) return 0;
+    nevaarize::Value elements = jit_array_to_value(elementsPtr);
+    bool ok = nevaarize::stdlib::writeJSONFile(path, elements, jit_claw_source_dir);
+    return ok ? 1 : 0;
+}
+
+extern "C" int64_t jit_time_millis() {
+    JITExecutionGuard guard;
+    auto now = std::chrono::steady_clock::now();
+    return std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+}
+
+extern "C" int64_t jit_time_nanos() {
+    JITExecutionGuard guard;
+    auto now = std::chrono::steady_clock::now();
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
+}
+
+extern "C" int64_t jit_time_micros() {
+    JITExecutionGuard guard;
+    auto now = std::chrono::steady_clock::now();
+    return std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
+}
+
+extern "C" uint64_t jit_time_clock() {
+    JITExecutionGuard guard;
+    auto now = std::chrono::high_resolution_clock::now();
+    auto epoch = now.time_since_epoch();
+    double seconds = std::chrono::duration<double>(epoch).count();
+    uint64_t bits;
+    std::memcpy(&bits, &seconds, sizeof(bits));
+    return bits;
+}
+
+extern "C" void jit_time_sleep(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    int64_t ms = 0;
+    if (type == 1) {
+        double d;
+        std::memcpy(&d, &bits, sizeof(double));
+        ms = static_cast<int64_t>(d);
+    } else {
+        ms = static_cast<int64_t>(bits);
+    }
+    if (ms > 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+    }
+}
+
+extern "C" int64_t jit_time_timestamp() {
+    JITExecutionGuard guard;
+    auto now = std::chrono::system_clock::now();
+    return std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+}
+
+extern "C" void* jit_alloc_string(const char* s);
+
+extern "C" void* jit_time_format(const char* fmtPtr) {
+    JITExecutionGuard guard;
+    const char* fmt = (fmtPtr && fmtPtr[0] != '\0') ? fmtPtr : "%Y-%m-%d %H:%M:%S";
+    auto now = std::chrono::system_clock::now();
+    std::time_t t = std::chrono::system_clock::to_time_t(now);
+    std::tm tmBuf{};
+    localtime_r(&t, &tmBuf);
+    std::ostringstream oss;
+    oss << std::put_time(&tmBuf, fmt);
+    std::string formatted = oss.str();
+    return jit_alloc_string(formatted.c_str());
+}
+
+extern "C" int64_t jit_time_part(int64_t partId) {
+    JITExecutionGuard guard;
+    auto now = std::chrono::system_clock::now();
+    std::time_t t = std::chrono::system_clock::to_time_t(now);
+    std::tm tmBuf{};
+    localtime_r(&t, &tmBuf);
+    switch (partId) {
+        case 0: return tmBuf.tm_year + 1900;
+        case 1: return tmBuf.tm_mon + 1;
+        case 2: return tmBuf.tm_mday;
+        case 3: return tmBuf.tm_hour;
+        case 4: return tmBuf.tm_min;
+        case 5: return tmBuf.tm_sec;
+        default: return 0;
+    }
+}
+
+static inline double jit_to_double(uint64_t bits, int64_t type) {
+    if (type == 0) {
+        return static_cast<double>(static_cast<int64_t>(bits));
+    }
+    double d;
+    std::memcpy(&d, &bits, sizeof(double));
+    return d;
+}
+
+static inline uint64_t jit_from_double(double d) {
+    uint64_t bits;
+    std::memcpy(&bits, &d, sizeof(double));
+    return bits;
+}
+
+extern "C" uint64_t jit_math_random() {
+    JITExecutionGuard guard;
+    static thread_local std::random_device rd;
+    static thread_local std::mt19937_64 gen(rd());
+    static thread_local std::uniform_real_distribution<double> dis(0.0, 1.0);
+    return jit_from_double(dis(gen));
+}
+
+extern "C" int64_t jit_math_random_int(uint64_t minBits, int64_t minType, uint64_t maxBits, int64_t maxType, int64_t numArgs) {
+    JITExecutionGuard guard;
+    static thread_local std::random_device rd;
+    static thread_local std::mt19937_64 gen(rd());
+    int64_t minVal = 0;
+    int64_t maxVal = 100;
+    if (numArgs >= 2) {
+        minVal = static_cast<int64_t>(jit_to_double(minBits, minType));
+        maxVal = static_cast<int64_t>(jit_to_double(maxBits, maxType));
+    } else if (numArgs == 1) {
+        maxVal = static_cast<int64_t>(jit_to_double(minBits, minType));
+    }
+    if (minVal > maxVal) std::swap(minVal, maxVal);
+    std::uniform_int_distribution<int64_t> dis(minVal, maxVal);
+    return dis(gen);
+}
+
+extern "C" uint64_t jit_math_sqrt(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    double v = jit_to_double(bits, type);
+    return jit_from_double(v < 0 ? 0.0 : std::sqrt(v));
+}
+
+extern "C" uint64_t jit_math_abs(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    double v = jit_to_double(bits, type);
+    return jit_from_double(std::abs(v));
+}
+
+extern "C" uint64_t jit_math_pow(uint64_t bBits, int64_t bType, uint64_t eBits, int64_t eType) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::pow(jit_to_double(bBits, bType), jit_to_double(eBits, eType)));
+}
+
+extern "C" uint64_t jit_math_floor(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::floor(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_ceil(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::ceil(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_round(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::round(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_sin(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::sin(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_cos(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::cos(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_tan(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::tan(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_asin(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::asin(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_acos(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::acos(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_atan(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::atan(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_atan2(uint64_t yBits, int64_t yType, uint64_t xBits, int64_t xType) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::atan2(jit_to_double(yBits, yType), jit_to_double(xBits, xType)));
+}
+
+extern "C" uint64_t jit_math_log(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::log(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_log10(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::log10(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_exp(uint64_t bits, int64_t type) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::exp(jit_to_double(bits, type)));
+}
+
+extern "C" uint64_t jit_math_min(uint64_t aBits, int64_t aType, uint64_t bBits, int64_t bType) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::min(jit_to_double(aBits, aType), jit_to_double(bBits, bType)));
+}
+
+extern "C" uint64_t jit_math_max(uint64_t aBits, int64_t aType, uint64_t bBits, int64_t bType) {
+    JITExecutionGuard guard;
+    return jit_from_double(std::max(jit_to_double(aBits, aType), jit_to_double(bBits, bType)));
+}
+
+// ============================================================================
+// SIMD Vector Operations Bridges
+// ============================================================================
+
+extern "C" char* jit_simd_detect() {
+    JITExecutionGuard guard;
+    nevaarize::SIMDLevel lvl = nevaarize::detectSIMD();
+    const char* str = nevaarize::simdLevelToString(lvl);
+    return static_cast<char*>(jit_alloc_string(str));
+}
+
+extern "C" int64_t jit_simd_level() {
+    JITExecutionGuard guard;
+    return static_cast<int64_t>(nevaarize::detectSIMD());
+}
+
+extern "C" void* jit_simd_add(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return nullptr;
+    JITArray* arrA = reinterpret_cast<JITArray*>((char*)aPtr - offsetof(JITArray, data));
+    JITArray* arrB = reinterpret_cast<JITArray*>((char*)bPtr - offsetof(JITArray, data));
+    if (arrA->magic != JIT_ARRAY_MAGIC || arrB->magic != JIT_ARRAY_MAGIC) return nullptr;
+    
+    int64_t n = arrA->size < arrB->size ? arrA->size : arrB->size;
+    void* resData = jit_alloc_array(n);
+    if (!resData) return nullptr;
+    JITArray* resArr = reinterpret_cast<JITArray*>((char*)resData - offsetof(JITArray, data));
+    
+    if (arrA->elemType == 1 || arrB->elemType == 1) {
+        resArr->elemType = 1;
+        nevaarize::vecAdd_f64(reinterpret_cast<double*>(resArr->data),
+                              reinterpret_cast<const double*>(arrA->data),
+                              reinterpret_cast<const double*>(arrB->data), n);
+    } else {
+        resArr->elemType = 0;
+        nevaarize::vecAdd_i64(resArr->data, arrA->data, arrB->data, n);
+    }
+    return resData;
+}
+
+extern "C" void* jit_simd_sub(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return nullptr;
+    JITArray* arrA = reinterpret_cast<JITArray*>((char*)aPtr - offsetof(JITArray, data));
+    JITArray* arrB = reinterpret_cast<JITArray*>((char*)bPtr - offsetof(JITArray, data));
+    if (arrA->magic != JIT_ARRAY_MAGIC || arrB->magic != JIT_ARRAY_MAGIC) return nullptr;
+    
+    int64_t n = arrA->size < arrB->size ? arrA->size : arrB->size;
+    void* resData = jit_alloc_array(n);
+    if (!resData) return nullptr;
+    JITArray* resArr = reinterpret_cast<JITArray*>((char*)resData - offsetof(JITArray, data));
+    
+    if (arrA->elemType == 1 || arrB->elemType == 1) {
+        resArr->elemType = 1;
+        nevaarize::vecSub_f64(reinterpret_cast<double*>(resArr->data),
+                              reinterpret_cast<const double*>(arrA->data),
+                              reinterpret_cast<const double*>(arrB->data), n);
+    } else {
+        resArr->elemType = 0;
+        nevaarize::vecSub_i64(resArr->data, arrA->data, arrB->data, n);
+    }
+    return resData;
+}
+
+extern "C" void* jit_simd_mul(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return nullptr;
+    JITArray* arrA = reinterpret_cast<JITArray*>((char*)aPtr - offsetof(JITArray, data));
+    JITArray* arrB = reinterpret_cast<JITArray*>((char*)bPtr - offsetof(JITArray, data));
+    if (arrA->magic != JIT_ARRAY_MAGIC || arrB->magic != JIT_ARRAY_MAGIC) return nullptr;
+    
+    int64_t n = arrA->size < arrB->size ? arrA->size : arrB->size;
+    void* resData = jit_alloc_array(n);
+    if (!resData) return nullptr;
+    JITArray* resArr = reinterpret_cast<JITArray*>((char*)resData - offsetof(JITArray, data));
+    
+    if (arrA->elemType == 1 || arrB->elemType == 1) {
+        resArr->elemType = 1;
+        nevaarize::vecMul_f64(reinterpret_cast<double*>(resArr->data),
+                              reinterpret_cast<const double*>(arrA->data),
+                              reinterpret_cast<const double*>(arrB->data), n);
+    } else {
+        resArr->elemType = 0;
+        nevaarize::vecMul_i64(resArr->data, arrA->data, arrB->data, n);
+    }
+    return resData;
+}
+
+extern "C" uint64_t jit_simd_dot(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return 0;
+    JITArray* arrA = reinterpret_cast<JITArray*>((char*)aPtr - offsetof(JITArray, data));
+    JITArray* arrB = reinterpret_cast<JITArray*>((char*)bPtr - offsetof(JITArray, data));
+    if (arrA->magic != JIT_ARRAY_MAGIC || arrB->magic != JIT_ARRAY_MAGIC) return 0;
+    
+    int64_t n = arrA->size < arrB->size ? arrA->size : arrB->size;
+    if (arrA->elemType == 1 || arrB->elemType == 1) {
+        double d = nevaarize::vecDot_f64(reinterpret_cast<const double*>(arrA->data),
+                                         reinterpret_cast<const double*>(arrB->data), n);
+        uint64_t bits;
+        memcpy(&bits, &d, sizeof(double));
+        return bits;
+    } else {
+        int64_t sum = 0;
+        for (int64_t i = 0; i < n; ++i) {
+            sum += arrA->data[i] * arrB->data[i];
+        }
+        return static_cast<uint64_t>(sum);
+    }
+}
+
+extern "C" uint64_t jit_simd_sum(void* arrPtr) {
+    JITExecutionGuard guard;
+    if (!arrPtr) return 0;
+    JITArray* arr = reinterpret_cast<JITArray*>((char*)arrPtr - offsetof(JITArray, data));
+    if (arr->magic != JIT_ARRAY_MAGIC) return 0;
+    
+    if (arr->elemType == 1) {
+        double d = nevaarize::vecSum_f64(reinterpret_cast<const double*>(arr->data), arr->size);
+        uint64_t bits;
+        memcpy(&bits, &d, sizeof(double));
+        return bits;
+    } else {
+        int64_t s = nevaarize::vecSum_i64(arr->data, arr->size);
+        return static_cast<uint64_t>(s);
+    }
+}
+
+extern "C" void* jit_simd_scale(void* arrPtr, uint64_t scalarBits, int64_t scalarType) {
+    JITExecutionGuard guard;
+    if (!arrPtr) return nullptr;
+    JITArray* arr = reinterpret_cast<JITArray*>((char*)arrPtr - offsetof(JITArray, data));
+    if (arr->magic != JIT_ARRAY_MAGIC) return nullptr;
+    
+    int64_t n = arr->size;
+    void* resData = jit_alloc_array(n);
+    if (!resData) return nullptr;
+    JITArray* resArr = reinterpret_cast<JITArray*>((char*)resData - offsetof(JITArray, data));
+    
+    if (arr->elemType == 1 || scalarType == 1) {
+        resArr->elemType = 1;
+        double s = 0.0;
+        if (scalarType == 1) memcpy(&s, &scalarBits, sizeof(double));
+        else s = static_cast<double>(static_cast<int64_t>(scalarBits));
+        
+        nevaarize::vecScalarMul_f64(reinterpret_cast<double*>(resArr->data),
+                                    reinterpret_cast<const double*>(arr->data), s, n);
+    } else {
+        resArr->elemType = 0;
+        int64_t s = static_cast<int64_t>(scalarBits);
+        for (int64_t i = 0; i < n; ++i) {
+            resArr->data[i] = arr->data[i] * s;
+        }
+    }
+    return resData;
+}
+
+extern "C" int64_t jit_simd_sum_loop(int64_t n) {
+    JITExecutionGuard guard;
+    return nevaarize::simdSumLoop(n);
+}
+
+/**
+ * FFI bridge: Parse a CSV file from JIT-compiled code.
+ * Returns a JITArray of JITArrays (rows of string pointers).
+ * Each cell is a jit_alloc_string data pointer.
+ */
+extern "C" void* jit_csv_parse_file(const char* path) {
+    JITExecutionGuard guard;
+    std::string pathStr(path);
+    auto result = nevaarize::stdlib::parseCSVFile(pathStr, jit_csv_source_dir);
+
+    if (!result.isArray() || !result.arrayVal || result.arrayVal->empty()) {
+        return jit_alloc_array(0);
+    }
+
+    size_t numRows = result.arrayVal->size();
+    void* outerArr = jit_alloc_typed_array(numRows, 5);
+    int64_t* outerData = static_cast<int64_t*>(outerArr);
+
+    size_t i = 0;
+    for (const auto& row : *result.arrayVal) {
+        if (!row.isArray() || !row.arrayVal) {
+            outerData[i++] = reinterpret_cast<int64_t>(jit_alloc_typed_array(0, 4));
+            continue;
+        }
+
+        size_t numCols = row.arrayVal->size();
+        void* innerArr = jit_alloc_typed_array(numCols, 4);
+        int64_t* innerData = static_cast<int64_t*>(innerArr);
+
+        size_t j = 0;
+        for (const auto& cell : *row.arrayVal) {
+            if (cell.isString() && cell.stringVal) {
+                void* strPtr = jit_alloc_string(cell.stringVal->c_str());
+                innerData[j++] = reinterpret_cast<int64_t>(strPtr);
+            } else {
+                void* strPtr = jit_alloc_string("");
+                innerData[j++] = reinterpret_cast<int64_t>(strPtr);
+            }
+        }
+        outerData[i++] = reinterpret_cast<int64_t>(innerArr);
+    }
+    return outerArr;
+}
+
+/**
+ * FFI bridge: Convert Nevaarize Value to JIT-compatible results.
+ */
+static JITValueResult jit_value_to_result(const nevaarize::Value& val) {
+    JITValueResult res;
+    if (val.isNil()) {
+        res.ptr = nullptr;
+        res.type = static_cast<int64_t>(nevaarize::ValueType::NIL);
+    } else if (val.isInt()) {
+        res.ptr = reinterpret_cast<void*>(val.intVal);
+        res.type = static_cast<int64_t>(nevaarize::ValueType::INT);
+    } else if (val.isFloat()) {
+        union { double d; void* p; } u;
+        u.d = val.floatVal;
+        res.ptr = u.p;
+        res.type = static_cast<int64_t>(nevaarize::ValueType::FLOAT);
+    } else if (val.isBool()) {
+        res.ptr = reinterpret_cast<void*>(val.boolVal ? 1 : 0);
+        res.type = static_cast<int64_t>(nevaarize::ValueType::BOOL);
+    } else if (val.isString() && val.stringVal) {
+        res.ptr = jit_alloc_string(val.stringVal->c_str());
+        res.type = static_cast<int64_t>(nevaarize::ValueType::STRING);
+    } else if (val.isArray() && val.arrayVal) {
+        void* arr = jit_alloc_array(val.arrayVal->size());
+        for (size_t i = 0; i < val.arrayVal->size(); ++i) {
+            JITValueResult child = jit_value_to_result((*val.arrayVal)[i]);
+            arr = jit_array_set_typed(arr, static_cast<int64_t>(i), reinterpret_cast<int64_t>(child.ptr), child.type);
+        }
+        res.ptr = arr;
+        res.type = static_cast<int64_t>(nevaarize::ValueType::ARRAY);
+    } else if (val.isMap() && val.mapVal) {
+        void* mapData = jit_alloc_map(val.mapVal->entries.size());
+        for (const auto& [k, v] : val.mapVal->entries) {
+            JITValueResult keyRes = jit_value_to_result(k);
+            JITValueResult valRes = jit_value_to_result(v);
+            mapData = jit_map_set_typed(mapData, reinterpret_cast<int64_t>(keyRes.ptr),
+                                        reinterpret_cast<int64_t>(valRes.ptr), keyRes.type, valRes.type);
+        }
+        res.ptr = mapData;
+        res.type = static_cast<int64_t>(nevaarize::ValueType::MAP);
+    } else {
+        res.ptr = nullptr;
+        res.type = 0;
+    }
+    return res;
+}
+
+/**
+ * FFI bridge: Parse a JSON file from JIT-compiled code.
+ */
+extern "C" void* jit_json_parse_file(const char* path, int64_t* typePtr) {
+    JITExecutionGuard guard;
+    auto result = nevaarize::stdlib::parseJSONFile(path, jit_json_source_dir);
+    JITValueResult res = jit_value_to_result(result);
+    if (typePtr) *typePtr = res.type;
+    return res.ptr;
+}
+
+/**
+ * FFI bridge: Parse a JSON string from JIT-compiled code.
+ */
+extern "C" void* jit_json_parse_string(const char* content, int64_t* typePtr) {
+    JITExecutionGuard guard;
+    auto result = nevaarize::stdlib::parseJSONString(content);
+    JITValueResult res = jit_value_to_result(result);
+    if (typePtr) *typePtr = res.type;
+    return res.ptr;
+}
+
+/**
+ * FFI bridge: Parse a CSV string from JIT-compiled code.
+ */
+extern "C" void* jit_csv_parse_string(const char* csvContent) {
+    JITExecutionGuard guard;
+    if (!csvContent) {
+        return jit_alloc_array(0);
+    }
+    
+    std::string content(csvContent);
+    auto result = nevaarize::stdlib::parseCSVString(content);
+
+    if (!result.isArray() || !result.arrayVal || result.arrayVal->empty()) {
+        return jit_alloc_array(0);
+    }
+
+    size_t numRows = result.arrayVal->size();
+    void* outerArr = jit_alloc_typed_array(numRows, 5);
+    int64_t* outerData = static_cast<int64_t*>(outerArr);
+
+    size_t i = 0;
+    for (const auto& row : *result.arrayVal) {
+        if (!row.isArray() || !row.arrayVal) {
+            outerData[i++] = reinterpret_cast<int64_t>(jit_alloc_typed_array(0, 4));
+            continue;
+        }
+
+        size_t numCols = row.arrayVal->size();
+        void* innerArr = jit_alloc_typed_array(numCols, 4);
+        int64_t* innerData = static_cast<int64_t*>(innerArr);
+
+        size_t j = 0;
+        for (const auto& cell : *row.arrayVal) {
+            if (cell.isString() && cell.stringVal) {
+                void* strPtr = jit_alloc_string(cell.stringVal->c_str());
+                innerData[j++] = reinterpret_cast<int64_t>(strPtr);
+            } else {
+                void* strPtr = jit_alloc_string("");
+                innerData[j++] = reinterpret_cast<int64_t>(strPtr);
+            }
+        }
+        outerData[i++] = reinterpret_cast<int64_t>(innerArr);
+    }
+    return outerArr;
+}
+
+// --- IO Module Bridges ---
+extern "C" void* jit_io_read_file(const char* path) {
+    JITExecutionGuard guard;
+    if (!path) return jit_alloc_string("");
+    std::string pathStr(path);
+    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
+        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
+    }
+    std::ifstream file(pathStr);
+    if (!file) return jit_alloc_string("");
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    return jit_alloc_string(buffer.str().c_str());
+}
+
+extern "C" int64_t jit_io_write_file(const char* path, const char* content) {
+    JITExecutionGuard guard;
+    if (!path || !content) return 0;
+    std::string pathStr(path);
+    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
+        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
+    }
+    std::ofstream file(pathStr);
+    if (!file) return 0;
+    file << content;
+    return 1;
+}
+
+extern "C" int64_t jit_io_append_file(const char* path, const char* content) {
+    JITExecutionGuard guard;
+    if (!path || !content) return 0;
+    std::string pathStr(path);
+    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
+        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
+    }
+    std::ofstream file(pathStr, std::ios::app);
+    if (!file) return 0;
+    file << content;
+    return 1;
+}
+
+extern "C" int64_t jit_io_file_exists(const char* path) {
+    JITExecutionGuard guard;
+    if (!path) return 0;
+    std::string pathStr(path);
+    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
+        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
+    }
+    return fs::exists(pathStr) ? 1 : 0;
+}
+
+extern "C" void* jit_io_read_line() {
+    JITExecutionGuard guard;
+    std::string line;
+    if (std::getline(std::cin, line)) {
+        return jit_alloc_string(line.c_str());
+    }
+    return jit_alloc_string("");
+}
+
+extern "C" void* jit_io_input(const char* prompt) {
+    JITExecutionGuard guard;
+    if (prompt && *prompt) {
+        std::cout << prompt;
+        std::cout.flush();
+    }
+    std::string line;
+    if (std::getline(std::cin, line)) {
+        return jit_alloc_string(line.c_str());
+    }
+    return jit_alloc_string("");
+}
+
+// --- JSON & CSV Bridges ---
+static std::string value_to_json_string(const nevaarize::Value& val) {
+    if (val.isNil()) return "null";
+    if (val.isBool()) return val.boolVal ? "true" : "false";
+    if (val.isInt()) return std::to_string(val.intVal);
+    if (val.isFloat()) {
+        std::ostringstream oss;
+        oss << val.floatVal;
+        return oss.str();
+    }
+    if (val.isString()) {
+        std::string s = "\"";
+        if (val.stringVal) {
+            for (char c : *val.stringVal) {
+                if (c == '"') s += "\\\"";
+                else if (c == '\\') s += "\\\\";
+                else if (c == '\n') s += "\\n";
+                else if (c == '\t') s += "\\t";
+                else s += c;
+            }
+        }
+        s += "\"";
+        return s;
+    }
+    if (val.isArray()) {
+        if (!val.arrayVal) return "[]";
+        std::string s = "[";
+        for (size_t i = 0; i < val.arrayVal->size(); ++i) {
+            if (i > 0) s += ", ";
+            s += value_to_json_string((*val.arrayVal)[i]);
+        }
+        s += "]";
+        return s;
+    }
+    if (val.isMap()) {
+        if (!val.mapVal) return "{}";
+        std::string s = "{";
+        bool first = true;
+        for (const auto& [k, v] : val.mapVal->entries) {
+            if (!first) s += ", ";
+            first = false;
+            std::string keyStr = k.isString() && k.stringVal ? *k.stringVal : k.toString();
+            s += "\"" + keyStr + "\": " + value_to_json_string(v);
+        }
+        s += "}";
+        return s;
+    }
+    return "null";
+}
+
+extern "C" void* jit_json_stringify_typed(int64_t val, int64_t explicitType) {
+    JITExecutionGuard guard;
+    nevaarize::Value v = jit_to_value_typed(val, explicitType);
+    std::string jsonStr = value_to_json_string(v);
+    return jit_alloc_string(jsonStr.c_str());
+}
+
+extern "C" void* jit_json_stringify(int64_t val) {
+    JITExecutionGuard guard;
+    nevaarize::Value v = jit_to_value(val);
+    std::string jsonStr = value_to_json_string(v);
+    return jit_alloc_string(jsonStr.c_str());
+}
+
+extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr) {
+    JITExecutionGuard guard;
+    if (!path || !arrayPtr) return 0;
+    std::string pathStr(path);
+    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
+        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
+    }
+    std::ofstream file(pathStr);
+    if (!file) return 0;
+    
+    JITArray* rows = (JITArray*)((char*)arrayPtr - offsetof(JITArray, data));
+    for (int64_t r = 0; r < rows->size; ++r) {
+        void* rowPtr = reinterpret_cast<void*>(rows->data[r]);
+        if (rowPtr) {
+            JITArray* row = (JITArray*)((char*)rowPtr - offsetof(JITArray, data));
+            for (int64_t c = 0; c < row->size; ++c) {
+                if (c > 0) file << ",";
+                const char* cell = reinterpret_cast<const char*>(row->data[c]);
+                if (cell) {
+                    bool needQuote = (std::strchr(cell, ',') || std::strchr(cell, '"') || std::strchr(cell, '\n'));
+                    if (needQuote) file << "\"";
+                    for (const char* p = cell; *p; ++p) {
+                        if (*p == '"') file << "\"\"";
+                        else file << *p;
+                    }
+                    if (needQuote) file << "\"";
+                }
+            }
+        }
+        file << "\n";
+    }
+    return 1;
+}
+
+// --- AI Module Bridges ---
+static std::unordered_map<int64_t, std::shared_ptr<nevaarize::Model>> jit_ai_models;
+static int64_t jit_ai_next_model_id = 1;
+
+static double jit_get_array_num(JITArray* arr, size_t i) {
+    if (arr->elemType == 1) { // FLOAT
+        double d;
+        std::memcpy(&d, &arr->data[i], sizeof(double));
+        return d;
+    } else { // INT
+        return static_cast<double>(arr->data[i]);
+    }
+}
+
+static void jit_set_array_float(JITArray* arr, size_t i, double d) {
+    uint64_t bits;
+    std::memcpy(&bits, &d, sizeof(double));
+    arr->data[i] = static_cast<int64_t>(bits);
+}
+
+extern "C" void* jit_ai_zeros(int64_t r, int64_t c) {
+    JITExecutionGuard guard;
+    int64_t total = (c > 0) ? (r * c) : r;
+    if (total < 0) total = 0;
+    void* ptr = jit_alloc_typed_array(total, 1);
+    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, 0.0);
+    return ptr;
+}
+
+extern "C" void* jit_ai_ones(int64_t r, int64_t c) {
+    JITExecutionGuard guard;
+    int64_t total = (c > 0) ? (r * c) : r;
+    if (total < 0) total = 0;
+    void* ptr = jit_alloc_typed_array(total, 1);
+    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, 1.0);
+    return ptr;
+}
+
+extern "C" void* jit_ai_full(int64_t r, int64_t c, uint64_t valBits) {
+    JITExecutionGuard guard;
+    int64_t total = (c > 0) ? (r * c) : r;
+    if (total < 0) total = 0;
+    double val;
+    std::memcpy(&val, &valBits, sizeof(double));
+    void* ptr = jit_alloc_typed_array(total, 1);
+    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, val);
+    return ptr;
+}
+
+extern "C" void* jit_ai_randn(int64_t r, int64_t c) {
+    JITExecutionGuard guard;
+    int64_t total = (c > 0) ? (r * c) : r;
+    if (total < 0) total = 0;
+    static std::mt19937 gen(1337);
+    std::normal_distribution<double> dist(0.0, 1.0);
+    void* ptr = jit_alloc_typed_array(total, 1);
+    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, dist(gen));
+    return ptr;
+}
+
+extern "C" void* jit_ai_randu(int64_t r, int64_t c) {
+    JITExecutionGuard guard;
+    int64_t total = (c > 0) ? (r * c) : r;
+    if (total < 0) total = 0;
+    static std::mt19937 gen(1337);
+    std::uniform_real_distribution<double> dist(0.0, 1.0);
+    void* ptr = jit_alloc_typed_array(total, 1);
+    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, dist(gen));
+    return ptr;
+}
+
+extern "C" void* jit_ai_add(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return bPtr;
+    if (!bPtr) return aPtr;
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    int64_t sz = std::min(a->size, b->size);
+    void* resPtr = jit_alloc_typed_array(sz, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < sz; ++i) {
+        jit_set_array_float(res, i, jit_get_array_num(a, i) + jit_get_array_num(b, i));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_sub(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    int64_t sz = std::min(a->size, b->size);
+    void* resPtr = jit_alloc_typed_array(sz, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < sz; ++i) {
+        jit_set_array_float(res, i, jit_get_array_num(a, i) - jit_get_array_num(b, i));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_mul(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    int64_t sz = std::min(a->size, b->size);
+    void* resPtr = jit_alloc_typed_array(sz, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < sz; ++i) {
+        jit_set_array_float(res, i, jit_get_array_num(a, i) * jit_get_array_num(b, i));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_div(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    int64_t sz = std::min(a->size, b->size);
+    void* resPtr = jit_alloc_typed_array(sz, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < sz; ++i) {
+        double d = jit_get_array_num(b, i);
+        jit_set_array_float(res, i, d != 0.0 ? (jit_get_array_num(a, i) / d) : 0.0);
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_scale(void* aPtr, uint64_t scalarBits) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    double scalar;
+    std::memcpy(&scalar, &scalarBits, sizeof(double));
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    void* resPtr = jit_alloc_typed_array(a->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < a->size; ++i) {
+        jit_set_array_float(res, i, jit_get_array_num(a, i) * scalar);
+    }
+    return resPtr;
+}
+
+extern "C" uint64_t jit_ai_sum(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return 0;
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    double sum = 0.0;
+    for (int64_t i = 0; i < a->size; ++i) sum += jit_get_array_num(a, i);
+    uint64_t bits;
+    std::memcpy(&bits, &sum, sizeof(double));
+    return bits;
+}
+
+extern "C" uint64_t jit_ai_mean(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return 0;
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    if (a->size == 0) return 0;
+    double sum = 0.0;
+    for (int64_t i = 0; i < a->size; ++i) sum += jit_get_array_num(a, i);
+    double mean = sum / a->size;
+    uint64_t bits;
+    std::memcpy(&bits, &mean, sizeof(double));
+    return bits;
+}
+
+extern "C" uint64_t jit_ai_max(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return 0;
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    if (a->size == 0) return 0;
+    double m = jit_get_array_num(a, 0);
+    for (int64_t i = 1; i < a->size; ++i) m = std::max(m, jit_get_array_num(a, i));
+    uint64_t bits;
+    std::memcpy(&bits, &m, sizeof(double));
+    return bits;
+}
+
+extern "C" uint64_t jit_ai_min(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return 0;
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    if (a->size == 0) return 0;
+    double m = jit_get_array_num(a, 0);
+    for (int64_t i = 1; i < a->size; ++i) m = std::min(m, jit_get_array_num(a, i));
+    uint64_t bits;
+    std::memcpy(&bits, &m, sizeof(double));
+    return bits;
+}
+
+extern "C" int64_t jit_ai_argmax(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return -1;
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    if (a->size == 0) return -1;
+    int64_t bestIdx = 0;
+    double bestVal = jit_get_array_num(a, 0);
+    for (int64_t i = 1; i < a->size; ++i) {
+        double v = jit_get_array_num(a, i);
+        if (v > bestVal) {
+            bestVal = v;
+            bestIdx = i;
+        }
+    }
+    return bestIdx;
+}
+
+extern "C" int64_t jit_ai_argmin(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return -1;
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    if (a->size == 0) return -1;
+    int64_t bestIdx = 0;
+    double bestVal = jit_get_array_num(a, 0);
+    for (int64_t i = 1; i < a->size; ++i) {
+        double v = jit_get_array_num(a, i);
+        if (v < bestVal) {
+            bestVal = v;
+            bestIdx = i;
+        }
+    }
+    return bestIdx;
+}
+
+extern "C" uint64_t jit_ai_dot(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return 0;
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    int64_t sz = std::min(a->size, b->size);
+    double dot = 0.0;
+    for (int64_t i = 0; i < sz; ++i) {
+        dot += jit_get_array_num(a, i) * jit_get_array_num(b, i);
+    }
+    uint64_t bits;
+    std::memcpy(&bits, &dot, sizeof(double));
+    return bits;
+}
+
+extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int64_t n) {
+    JITExecutionGuard guard;
+    if (!aPtr || !bPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    if (m <= 0 || k <= 0 || n <= 0) {
+        int64_t sz = std::min(a->size, b->size);
+        int64_t dim = static_cast<int64_t>(std::sqrt(sz));
+        if (dim * dim == sz && dim > 0) {
+            m = dim; k = dim; n = dim;
+        } else {
+            m = 1; k = sz; n = 1;
+        }
+    }
+    void* resPtr = jit_alloc_typed_array(m * n, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t r = 0; r < m; ++r) {
+        for (int64_t c = 0; c < n; ++c) {
+            double sum = 0.0;
+            for (int64_t p = 0; p < k; ++p) {
+                sum += jit_get_array_num(a, r * k + p) * jit_get_array_num(b, p * n + c);
+            }
+            jit_set_array_float(res, r * n + c, sum);
+        }
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_transpose(void* aPtr, int64_t rows, int64_t cols) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    if (rows <= 0 || cols <= 0) {
+        int64_t dim = static_cast<int64_t>(std::sqrt(a->size));
+        if (dim * dim == a->size && dim > 0) {
+            rows = dim; cols = dim;
+        } else {
+            rows = 1; cols = a->size;
+        }
+    }
+    void* resPtr = jit_alloc_typed_array(rows * cols, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t r = 0; r < rows; ++r) {
+        for (int64_t c = 0; c < cols; ++c) {
+            jit_set_array_float(res, c * rows + r, jit_get_array_num(a, r * cols + c));
+        }
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_relu(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    void* resPtr = jit_alloc_typed_array(a->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < a->size; ++i) {
+        double v = jit_get_array_num(a, i);
+        jit_set_array_float(res, i, v > 0.0 ? v : 0.0);
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_sigmoid(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    void* resPtr = jit_alloc_typed_array(a->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < a->size; ++i) {
+        double v = jit_get_array_num(a, i);
+        jit_set_array_float(res, i, 1.0 / (1.0 + std::exp(-v)));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_tanh(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    void* resPtr = jit_alloc_typed_array(a->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < a->size; ++i) {
+        jit_set_array_float(res, i, std::tanh(jit_get_array_num(a, i)));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_softmax(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    if (a->size == 0) return jit_alloc_typed_array(0, 1);
+    double maxVal = jit_get_array_num(a, 0);
+    for (int64_t i = 1; i < a->size; ++i) maxVal = std::max(maxVal, jit_get_array_num(a, i));
+    double sum = 0.0;
+    std::vector<double> exps(a->size);
+    for (int64_t i = 0; i < a->size; ++i) {
+        exps[i] = std::exp(jit_get_array_num(a, i) - maxVal);
+        sum += exps[i];
+    }
+    void* resPtr = jit_alloc_typed_array(a->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < a->size; ++i) {
+        jit_set_array_float(res, i, sum > 0.0 ? (exps[i] / sum) : 0.0);
+    }
+    return resPtr;
+}
+
+extern "C" int64_t jit_ai_load_model(const char* path) {
+    JITExecutionGuard guard;
+    if (!path) return -1;
+    std::string pathStr(path);
+    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
+        std::string full = (fs::path(jit_csv_source_dir) / pathStr).string();
+        if (fs::exists(full)) {
+            pathStr = full;
+        }
+    }
+    auto model = nevaarize::Model::load(pathStr);
+    if (!model) return -1;
+    int64_t id = jit_ai_next_model_id++;
+    jit_ai_models[id] = model;
+    return id;
+}
+
+extern "C" int64_t jit_ai_save_model(int64_t modelId, const char* path) {
+    JITExecutionGuard guard;
+    if (!path) return 0;
+    auto it = jit_ai_models.find(modelId);
+    if (it == jit_ai_models.end()) return 0;
+    std::string pathStr(path);
+    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
+        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
+    }
+    if (fs::path(pathStr).has_parent_path()) {
+        std::error_code ec;
+        fs::create_directories(fs::path(pathStr).parent_path(), ec);
+    }
+    return it->second->save(pathStr) ? 1 : 0;
+}
+
+extern "C" void* jit_ai_get_model_info(int64_t modelId) {
+    JITExecutionGuard guard;
+    void* arrPtr = jit_alloc_array(5);
+    auto it = jit_ai_models.find(modelId);
+    if (it == jit_ai_models.end()) return arrPtr;
+    auto& m = it->second;
+    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    arr->data[0] = static_cast<int64_t>(m->getInputSize());
+    arr->data[1] = static_cast<int64_t>(m->getOutputSize());
+    arr->data[2] = static_cast<int64_t>(m->getEpoch());
+    double loss = m->getFinalLoss();
+    uint64_t lossBits;
+    std::memcpy(&lossBits, &loss, sizeof(double));
+    arr->data[3] = static_cast<int64_t>(lossBits);
+    arr->data[4] = m->isTrained() ? 1 : 0;
+    return arrPtr;
+}
+
+extern "C" int64_t jit_ai_model_num_layers(int64_t modelId) {
+    JITExecutionGuard guard;
+    auto it = jit_ai_models.find(modelId);
+    if (it == jit_ai_models.end()) return 0;
+    return static_cast<int64_t>(it->second->numLayers());
+}
+
+extern "C" void* jit_ai_predict(int64_t modelId, void* inputPtr) {
+    JITExecutionGuard guard;
+    auto it = jit_ai_models.find(modelId);
+    if (it == jit_ai_models.end() || !inputPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* inArr = (JITArray*)((char*)inputPtr - offsetof(JITArray, data));
+    if (inArr->size == 0) return jit_alloc_typed_array(0, 1);
+
+    if (inArr->elemType == 5 || (inArr->size > 0 && inArr->elemType == 0 && inArr->data[0] != 0)) {
+        void* firstElem = reinterpret_cast<void*>(inArr->data[0]);
+        JITArray* checkSub = (JITArray*)((char*)firstElem - offsetof(JITArray, data));
+        if (checkSub->magic == JIT_ARRAY_MAGIC) {
+            void* batchOutPtr = jit_alloc_typed_array(inArr->size, 5);
+            JITArray* batchOut = (JITArray*)((char*)batchOutPtr - offsetof(JITArray, data));
+            for (int64_t b = 0; b < inArr->size; ++b) {
+                void* subPtr = reinterpret_cast<void*>(inArr->data[b]);
+                if (!subPtr) continue;
+                JITArray* subArr = (JITArray*)((char*)subPtr - offsetof(JITArray, data));
+                std::vector<float> sample(subArr->size);
+                for (int64_t i = 0; i < subArr->size; ++i) {
+                    sample[i] = static_cast<float>(jit_get_array_num(subArr, i));
+                }
+                auto out = it->second->predict(sample);
+                void* rowOutPtr = jit_alloc_typed_array(out.size(), 1);
+                JITArray* rowOut = (JITArray*)((char*)rowOutPtr - offsetof(JITArray, data));
+                for (size_t i = 0; i < out.size(); ++i) {
+                    jit_set_array_float(rowOut, i, static_cast<double>(out[i]));
+                }
+                batchOut->data[b] = reinterpret_cast<int64_t>(rowOutPtr);
+            }
+            return batchOutPtr;
+        }
+    }
+
+    std::vector<float> input(inArr->size);
+    for (int64_t i = 0; i < inArr->size; ++i) {
+        input[i] = static_cast<float>(jit_get_array_num(inArr, i));
+    }
+    auto output = it->second->predict(input);
+    void* outArrPtr = jit_alloc_typed_array(output.size(), 1);
+    JITArray* outArr = (JITArray*)((char*)outArrPtr - offsetof(JITArray, data));
+    for (size_t i = 0; i < output.size(); ++i) {
+        jit_set_array_float(outArr, i, static_cast<double>(output[i]));
+    }
+    return outArrPtr;
+}
+
+extern "C" int64_t jit_ai_sequential(void* layersArrPtr) {
+    JITExecutionGuard guard;
+    if (!layersArrPtr) return -1;
+    auto model = std::make_shared<nevaarize::Model>();
+    JITArray* outer = (JITArray*)((char*)layersArrPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < outer->size; ++i) {
+        void* layerPtr = reinterpret_cast<void*>(outer->data[i]);
+        if (!layerPtr) continue;
+        JITArray* layerArr = (JITArray*)((char*)layerPtr - offsetof(JITArray, data));
+        if (layerArr->size == 0) continue;
+        const char* typeStr = reinterpret_cast<const char*>(layerArr->data[0]);
+        if (!typeStr) continue;
+        std::string layerType(typeStr);
+        nevaarize::Layer layer;
+        layer.type = nevaarize::stringToLayerType(layerType);
+        if (layerType == "linear" && layerArr->size >= 3) {
+            layer.inputSize = static_cast<size_t>(jit_get_array_num(layerArr, 1));
+            layer.outputSize = static_cast<size_t>(jit_get_array_num(layerArr, 2));
+        } else if (layerType == "leakyrelu" && layerArr->size >= 2) {
+            layer.param = static_cast<float>(jit_get_array_num(layerArr, 1));
+        } else if (layerType == "dropout" && layerArr->size >= 2) {
+            layer.param = static_cast<float>(jit_get_array_num(layerArr, 1));
+        } else if (layerType == "layernorm" && layerArr->size >= 2) {
+            layer.inputSize = static_cast<size_t>(jit_get_array_num(layerArr, 1));
+            layer.outputSize = layer.inputSize;
+        }
+        model->addLayer(layer);
+    }
+    model->initializeWeights();
+    int64_t id = jit_ai_next_model_id++;
+    jit_ai_models[id] = model;
+    return id;
+}
+
+extern "C" uint64_t jit_ai_train(int64_t modelId, void* xDataPtr, void* yDataPtr, void* configPtr) {
+    JITExecutionGuard guard;
+    auto it = jit_ai_models.find(modelId);
+    if (it == jit_ai_models.end() || !xDataPtr || !yDataPtr) return 0;
+    auto& model = it->second;
+    JITArray* xArr = (JITArray*)((char*)xDataPtr - offsetof(JITArray, data));
+    JITArray* yArr = (JITArray*)((char*)yDataPtr - offsetof(JITArray, data));
+    std::vector<std::vector<float>> xData;
+    for (int64_t i = 0; i < xArr->size; ++i) {
+        void* samplePtr = reinterpret_cast<void*>(xArr->data[i]);
+        if (samplePtr) {
+            JITArray* sampleArr = (JITArray*)((char*)samplePtr - offsetof(JITArray, data));
+            std::vector<float> sample(sampleArr->size);
+            for (int64_t j = 0; j < sampleArr->size; ++j) {
+                sample[j] = static_cast<float>(jit_get_array_num(sampleArr, j));
+            }
+            xData.push_back(sample);
+        }
+    }
+    std::vector<int> yData;
+    for (int64_t i = 0; i < yArr->size; ++i) {
+        yData.push_back(static_cast<int>(jit_get_array_num(yArr, i)));
+    }
+    int epochs = 100;
+    float lr = 0.001f;
+    std::string optimizer = "adam";
+    std::string loss = "crossentropy";
+    if (configPtr) {
+        JITArray* cArr = (JITArray*)((char*)configPtr - offsetof(JITArray, data));
+        if (cArr->magic == JIT_ARRAY_MAGIC) {
+            if (cArr->size >= 1) epochs = static_cast<int>(jit_get_array_num(cArr, 0));
+            if (cArr->size >= 2) lr = static_cast<float>(jit_get_array_num(cArr, 1));
+            if (cArr->size >= 3) {
+                const char* opt = reinterpret_cast<const char*>(cArr->data[2]);
+                if (opt) optimizer = opt;
+            }
+            if (cArr->size >= 4) {
+                const char* l = reinterpret_cast<const char*>(cArr->data[3]);
+                if (l) loss = l;
+            }
+        }
+    }
+    model->train(xData, yData, epochs, lr, optimizer, loss, true);
+    double finalLoss = model->getFinalLoss();
+    uint64_t lossBits;
+    std::memcpy(&lossBits, &finalLoss, sizeof(double));
+    return lossBits;
+}
+
+extern "C" void* jit_ai_leaky_relu(void* aPtr, uint64_t alphaBits) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    double alpha = 0.01;
+    if (alphaBits != 0) std::memcpy(&alpha, &alphaBits, sizeof(double));
+    void* resPtr = jit_alloc_typed_array(a->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < a->size; ++i) {
+        double v = jit_get_array_num(a, i);
+        jit_set_array_float(res, i, v > 0.0 ? v : alpha * v);
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_gelu(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    void* resPtr = jit_alloc_typed_array(a->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    constexpr double sqrt2pi = 0.7978845608;
+    constexpr double coef = 0.044715;
+    for (int64_t i = 0; i < a->size; ++i) {
+        double x = jit_get_array_num(a, i);
+        double x3 = x * x * x;
+        double val = 0.5 * x * (1.0 + std::tanh(sqrt2pi * (x + coef * x3)));
+        jit_set_array_float(res, i, val);
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_silu(void* aPtr) {
+    JITExecutionGuard guard;
+    if (!aPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    void* resPtr = jit_alloc_typed_array(a->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < a->size; ++i) {
+        double x = jit_get_array_num(a, i);
+        jit_set_array_float(res, i, x / (1.0 + std::exp(-x)));
+    }
+    return resPtr;
+}
+
+extern "C" uint64_t jit_ai_mse_loss(void* predPtr, void* targetPtr) {
+    JITExecutionGuard guard;
+    if (!predPtr || !targetPtr) return 0;
+    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
+    JITArray* tgt = (JITArray*)((char*)targetPtr - offsetof(JITArray, data));
+    int64_t n = std::min(pred->size, tgt->size);
+    if (n <= 0) return 0;
+    double sum = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        double d = jit_get_array_num(pred, i) - jit_get_array_num(tgt, i);
+        sum += d * d;
+    }
+    double loss = sum / static_cast<double>(n);
+    uint64_t bits;
+    std::memcpy(&bits, &loss, sizeof(double));
+    return bits;
+}
+
+extern "C" uint64_t jit_ai_l1_loss(void* predPtr, void* targetPtr) {
+    JITExecutionGuard guard;
+    if (!predPtr || !targetPtr) return 0;
+    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
+    JITArray* tgt = (JITArray*)((char*)targetPtr - offsetof(JITArray, data));
+    int64_t n = std::min(pred->size, tgt->size);
+    if (n <= 0) return 0;
+    double sum = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        sum += std::abs(jit_get_array_num(pred, i) - jit_get_array_num(tgt, i));
+    }
+    double loss = sum / static_cast<double>(n);
+    uint64_t bits;
+    std::memcpy(&bits, &loss, sizeof(double));
+    return bits;
+}
+
+extern "C" uint64_t jit_ai_bce_loss(void* predPtr, void* targetPtr) {
+    JITExecutionGuard guard;
+    if (!predPtr || !targetPtr) return 0;
+    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
+    JITArray* tgt = (JITArray*)((char*)targetPtr - offsetof(JITArray, data));
+    int64_t n = std::min(pred->size, tgt->size);
+    if (n <= 0) return 0;
+    constexpr double eps = 1e-7;
+    double sum = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        double p = std::clamp(jit_get_array_num(pred, i), eps, 1.0 - eps);
+        double t = jit_get_array_num(tgt, i);
+        sum -= t * std::log(p) + (1.0 - t) * std::log(1.0 - p);
+    }
+    double loss = sum / static_cast<double>(n);
+    uint64_t bits;
+    std::memcpy(&bits, &loss, sizeof(double));
+    return bits;
+}
+
+extern "C" uint64_t jit_ai_cross_entropy_loss(void* predPtr, void* targetPtrOrIdx) {
+    JITExecutionGuard guard;
+    if (!predPtr) return 0;
+    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
+    if (pred->size == 0) return 0;
+    double maxVal = jit_get_array_num(pred, 0);
+    for (int64_t i = 1; i < pred->size; ++i) {
+        maxVal = std::max(maxVal, jit_get_array_num(pred, i));
+    }
+    double sum = 0.0;
+    std::vector<double> softmaxed(pred->size);
+    for (int64_t i = 0; i < pred->size; ++i) {
+        softmaxed[i] = std::exp(jit_get_array_num(pred, i) - maxVal);
+        sum += softmaxed[i];
+    }
+    for (int64_t i = 0; i < pred->size; ++i) {
+        softmaxed[i] = (sum > 0.0) ? (softmaxed[i] / sum) : 0.0;
+    }
+    constexpr double eps = 1e-7;
+    double loss = 0.0;
+    if (targetPtrOrIdx) {
+        JITArray* tgt = (JITArray*)((char*)targetPtrOrIdx - offsetof(JITArray, data));
+        if (tgt->magic == JIT_ARRAY_MAGIC) {
+            int64_t n = std::min(pred->size, tgt->size);
+            for (int64_t i = 0; i < n; ++i) {
+                double t = jit_get_array_num(tgt, i);
+                loss -= t * std::log(std::max(softmaxed[i], eps));
+            }
+            uint64_t bits;
+            std::memcpy(&bits, &loss, sizeof(double));
+            return bits;
+        }
+    }
+    int64_t targetIdx = reinterpret_cast<int64_t>(targetPtrOrIdx);
+    if (targetIdx >= 0 && targetIdx < pred->size) {
+        loss = -std::log(std::max(softmaxed[targetIdx], eps));
+    }
+    uint64_t bits;
+    std::memcpy(&bits, &loss, sizeof(double));
+    return bits;
+}
+
+extern "C" uint64_t jit_ai_huber_loss(void* predPtr, void* targetPtr, uint64_t deltaBits) {
+    JITExecutionGuard guard;
+    if (!predPtr || !targetPtr) return 0;
+    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
+    JITArray* tgt = (JITArray*)((char*)targetPtr - offsetof(JITArray, data));
+    int64_t n = std::min(pred->size, tgt->size);
+    if (n <= 0) return 0;
+    double delta = 1.0;
+    if (deltaBits != 0) std::memcpy(&delta, &deltaBits, sizeof(double));
+    if (delta <= 0.0) delta = 1.0;
+    double sum = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        double diff = std::abs(jit_get_array_num(pred, i) - jit_get_array_num(tgt, i));
+        if (diff <= delta) {
+            sum += 0.5 * diff * diff;
+        } else {
+            sum += delta * (diff - 0.5 * delta);
+        }
+    }
+    double loss = sum / static_cast<double>(n);
+    uint64_t bits;
+    std::memcpy(&bits, &loss, sizeof(double));
+    return bits;
+}
+
+extern "C" void* jit_ai_layer(const char* typeStr, int64_t inSize, int64_t outSize, uint64_t paramBits) {
+    JITExecutionGuard guard;
+    void* arrPtr = jit_alloc_array(4);
+    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    arr->data[0] = reinterpret_cast<int64_t>(typeStr ? jit_alloc_string(typeStr) : jit_alloc_string("relu"));
+    arr->data[1] = inSize;
+    arr->data[2] = outSize;
+    arr->data[3] = static_cast<int64_t>(paramBits);
+    return arrPtr;
+}
+
+extern "C" void* jit_ai_linear(int64_t inSize, int64_t outSize) {
+    JITExecutionGuard guard;
+    void* arrPtr = jit_alloc_array(3);
+    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    arr->data[0] = reinterpret_cast<int64_t>(jit_alloc_string("linear"));
+    arr->data[1] = inSize;
+    arr->data[2] = outSize;
+    return arrPtr;
+}
+
+extern "C" void* jit_ai_dropout(uint64_t paramBits) {
+    JITExecutionGuard guard;
+    void* arrPtr = jit_alloc_array(2);
+    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    arr->data[0] = reinterpret_cast<int64_t>(jit_alloc_string("dropout"));
+    arr->data[1] = static_cast<int64_t>(paramBits);
+    return arrPtr;
+}
+
+extern "C" void* jit_ai_layer_norm(void* xPtr, void* gammaPtr, void* betaPtr, uint64_t epsBits) {
+    JITExecutionGuard guard;
+    if (!xPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* x = (JITArray*)((char*)xPtr - offsetof(JITArray, data));
+    if (x->size == 0) return jit_alloc_typed_array(0, 1);
+    JITArray* gamma = gammaPtr ? (JITArray*)((char*)gammaPtr - offsetof(JITArray, data)) : nullptr;
+    JITArray* beta = betaPtr ? (JITArray*)((char*)betaPtr - offsetof(JITArray, data)) : nullptr;
+    double eps = 1e-5;
+    if (epsBits != 0) std::memcpy(&eps, &epsBits, sizeof(double));
+    double sum = 0.0;
+    for (int64_t i = 0; i < x->size; ++i) sum += jit_get_array_num(x, i);
+    double mean = sum / static_cast<double>(x->size);
+    double varSum = 0.0;
+    for (int64_t i = 0; i < x->size; ++i) {
+        double d = jit_get_array_num(x, i) - mean;
+        varSum += d * d;
+    }
+    double var = varSum / static_cast<double>(x->size);
+    double invStd = 1.0 / std::sqrt(var + eps);
+    void* resPtr = jit_alloc_typed_array(x->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < x->size; ++i) {
+        double g = (gamma && i < gamma->size) ? jit_get_array_num(gamma, i) : 1.0;
+        double b = (beta && i < beta->size) ? jit_get_array_num(beta, i) : 0.0;
+        double val = g * (jit_get_array_num(x, i) - mean) * invStd + b;
+        jit_set_array_float(res, i, val);
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_one_hot(int64_t idx, int64_t numClasses) {
+    JITExecutionGuard guard;
+    if (numClasses <= 0) return jit_alloc_typed_array(0, 1);
+    void* resPtr = jit_alloc_typed_array(numClasses, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < numClasses; ++i) {
+        jit_set_array_float(res, i, (i == idx) ? 1.0 : 0.0);
+    }
+    return resPtr;
+}
+
+extern "C" int64_t jit_ai_shape(void* arrPtr) {
+    JITExecutionGuard guard;
+    if (!arrPtr) return 0;
+    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    if (arr->magic != JIT_ARRAY_MAGIC) return 0;
+    return arr->size;
+}
+
+extern "C" void* jit_ai_flatten(void* arrPtr) {
+    JITExecutionGuard guard;
+    if (!arrPtr) return jit_alloc_typed_array(0, 1);
+    std::vector<double> flattened;
+    std::function<void(void*)> recurse = [&](void* ptr) {
+        if (!ptr) return;
+        JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+        if (arr->magic != JIT_ARRAY_MAGIC) return;
+        if (arr->elemType == 5) {
+            for (int64_t i = 0; i < arr->size; ++i) {
+                recurse(reinterpret_cast<void*>(arr->data[i]));
+            }
+        } else {
+            for (int64_t i = 0; i < arr->size; ++i) {
+                flattened.push_back(jit_get_array_num(arr, i));
+            }
+        }
+    };
+    recurse(arrPtr);
+    void* resPtr = jit_alloc_typed_array(flattened.size(), 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (size_t i = 0; i < flattened.size(); ++i) {
+        jit_set_array_float(res, i, flattened[i]);
+    }
+    return resPtr;
+}
+
+extern "C" int64_t jit_ai_sample_token(void* logitsPtr, uint64_t tempBits) {
+    JITExecutionGuard guard;
+    if (!logitsPtr) return 0;
+    JITArray* arr = (JITArray*)((char*)logitsPtr - offsetof(JITArray, data));
+    if (arr->size == 0) return 0;
+    double temp = 1.0;
+    if (tempBits != 0) std::memcpy(&temp, &tempBits, sizeof(double));
+    if (temp < 1e-6) temp = 1e-6;
+    double maxVal = jit_get_array_num(arr, 0) / temp;
+    for (int64_t i = 1; i < arr->size; ++i) {
+        maxVal = std::max(maxVal, jit_get_array_num(arr, i) / temp);
+    }
+    std::vector<double> probs(arr->size);
+    double sum = 0.0;
+    for (int64_t i = 0; i < arr->size; ++i) {
+        probs[i] = std::exp((jit_get_array_num(arr, i) / temp) - maxVal);
+        sum += probs[i];
+    }
+    for (int64_t i = 0; i < arr->size; ++i) {
+        probs[i] = sum > 0.0 ? (probs[i] / sum) : 0.0;
+    }
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    std::uniform_real_distribution<double> dis(0.0, 1.0);
+    double r = dis(gen);
+    double cum = 0.0;
+    for (int64_t i = 0; i < arr->size; ++i) {
+        cum += probs[i];
+        if (r <= cum) return i;
+    }
+    return arr->size - 1;
+}
+
+extern "C" void* jit_ai_embedding(void* tablePtr, int64_t tokenIdx, int64_t embedDim) {
+    JITExecutionGuard guard;
+    if (!tablePtr || embedDim <= 0) return jit_alloc_typed_array(0, 1);
+    JITArray* table = (JITArray*)((char*)tablePtr - offsetof(JITArray, data));
+    int64_t offset = tokenIdx * embedDim;
+    if (offset < 0 || offset + embedDim > table->size) return jit_alloc_typed_array(0, 1);
+    void* resPtr = jit_alloc_typed_array(embedDim, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < embedDim; ++i) {
+        jit_set_array_float(res, i, jit_get_array_num(table, offset + i));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_top_k(void* logitsPtr, int64_t k) {
+    JITExecutionGuard guard;
+    if (!logitsPtr || k <= 0) return jit_alloc_typed_array(0, 0);
+    JITArray* arr = (JITArray*)((char*)logitsPtr - offsetof(JITArray, data));
+    if (k > arr->size) k = arr->size;
+    std::vector<int64_t> indices(arr->size);
+    std::iota(indices.begin(), indices.end(), 0);
+    std::partial_sort(indices.begin(), indices.begin() + k, indices.end(),
+        [&arr](int64_t a, int64_t b) {
+            return jit_get_array_num(arr, a) > jit_get_array_num(arr, b);
+        });
+    void* resPtr = jit_alloc_typed_array(k, 0);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < k; ++i) {
+        res->data[i] = indices[i];
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_xavier_init(int64_t fanIn, int64_t fanOut) {
+    JITExecutionGuard guard;
+    if (fanIn <= 0 || fanOut <= 0) return jit_alloc_typed_array(0, 1);
+    int64_t sz = fanIn * fanOut;
+    double stddev = std::sqrt(2.0 / static_cast<double>(fanIn + fanOut));
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    std::normal_distribution<double> dis(0.0, stddev);
+    void* resPtr = jit_alloc_typed_array(sz, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < sz; ++i) {
+        jit_set_array_float(res, i, dis(gen));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_he_init(int64_t fanIn, int64_t fanOut) {
+    JITExecutionGuard guard;
+    if (fanIn <= 0 || fanOut <= 0) return jit_alloc_typed_array(0, 1);
+    int64_t sz = fanIn * fanOut;
+    double stddev = std::sqrt(2.0 / static_cast<double>(fanIn));
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    std::normal_distribution<double> dis(0.0, stddev);
+    void* resPtr = jit_alloc_typed_array(sz, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < sz; ++i) {
+        jit_set_array_float(res, i, dis(gen));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_sgd_update(void* wPtr, void* gPtr, uint64_t lrBits) {
+    JITExecutionGuard guard;
+    if (!wPtr || !gPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* w = (JITArray*)((char*)wPtr - offsetof(JITArray, data));
+    JITArray* g = (JITArray*)((char*)gPtr - offsetof(JITArray, data));
+    int64_t n = std::min(w->size, g->size);
+    double lr = 0.001;
+    if (lrBits != 0) std::memcpy(&lr, &lrBits, sizeof(double));
+    void* resPtr = jit_alloc_typed_array(n, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < n; ++i) {
+        jit_set_array_float(res, i, jit_get_array_num(w, i) - lr * jit_get_array_num(g, i));
+    }
+    return resPtr;
+}
+
+extern "C" void* jit_ai_adam_update(void* wPtr, void* gPtr, void* mPtr, void* vPtr,
+                                    uint64_t lrBits, uint64_t b1Bits, uint64_t b2Bits,
+                                    int64_t t, uint64_t epsBits) {
+    JITExecutionGuard guard;
+    if (!wPtr || !gPtr || !mPtr || !vPtr) return jit_alloc_typed_array(0, 5);
+    JITArray* w = (JITArray*)((char*)wPtr - offsetof(JITArray, data));
+    JITArray* g = (JITArray*)((char*)gPtr - offsetof(JITArray, data));
+    JITArray* m = (JITArray*)((char*)mPtr - offsetof(JITArray, data));
+    JITArray* v = (JITArray*)((char*)vPtr - offsetof(JITArray, data));
+    int64_t n = std::min({w->size, g->size, m->size, v->size});
+    double lr = 0.001, beta1 = 0.9, beta2 = 0.999, eps = 1e-8;
+    if (lrBits != 0) std::memcpy(&lr, &lrBits, sizeof(double));
+    if (b1Bits != 0) std::memcpy(&beta1, &b1Bits, sizeof(double));
+    if (b2Bits != 0) std::memcpy(&beta2, &b2Bits, sizeof(double));
+    if (epsBits != 0) std::memcpy(&eps, &epsBits, sizeof(double));
+    if (t < 1) t = 1;
+    double beta1_t = std::pow(beta1, static_cast<double>(t));
+    double beta2_t = std::pow(beta2, static_cast<double>(t));
+
+    void* newWPtr = jit_alloc_typed_array(n, 1);
+    void* newMPtr = jit_alloc_typed_array(n, 1);
+    void* newVPtr = jit_alloc_typed_array(n, 1);
+    JITArray* newW = (JITArray*)((char*)newWPtr - offsetof(JITArray, data));
+    JITArray* newM = (JITArray*)((char*)newMPtr - offsetof(JITArray, data));
+    JITArray* newV = (JITArray*)((char*)newVPtr - offsetof(JITArray, data));
+
+    for (int64_t i = 0; i < n; ++i) {
+        double grad = jit_get_array_num(g, i);
+        double mVal = beta1 * jit_get_array_num(m, i) + (1.0 - beta1) * grad;
+        double vVal = beta2 * jit_get_array_num(v, i) + (1.0 - beta2) * grad * grad;
+        double mHat = mVal / (1.0 - beta1_t);
+        double vHat = vVal / (1.0 - beta2_t);
+        double wVal = jit_get_array_num(w, i) - lr * mHat / (std::sqrt(vHat) + eps);
+        jit_set_array_float(newM, i, mVal);
+        jit_set_array_float(newV, i, vVal);
+        jit_set_array_float(newW, i, wVal);
+    }
+    void* resPtr = jit_alloc_typed_array(3, 5);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    res->data[0] = reinterpret_cast<int64_t>(newWPtr);
+    res->data[1] = reinterpret_cast<int64_t>(newMPtr);
+    res->data[2] = reinterpret_cast<int64_t>(newVPtr);
+    return resPtr;
+}
+
+extern "C" void* jit_ai_clip_grad_norm(void* gPtr, uint64_t maxNormBits) {
+    JITExecutionGuard guard;
+    if (!gPtr) return jit_alloc_typed_array(0, 1);
+    JITArray* g = (JITArray*)((char*)gPtr - offsetof(JITArray, data));
+    double maxNorm = 1.0;
+    if (maxNormBits != 0) std::memcpy(&maxNorm, &maxNormBits, sizeof(double));
+    double sum = 0.0;
+    for (int64_t i = 0; i < g->size; ++i) {
+        double v = jit_get_array_num(g, i);
+        sum += v * v;
+    }
+    double norm = std::sqrt(sum);
+    double scale = (norm > maxNorm && norm > 0.0) ? (maxNorm / norm) : 1.0;
+    void* resPtr = jit_alloc_typed_array(g->size, 1);
+    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    for (int64_t i = 0; i < g->size; ++i) {
+        jit_set_array_float(res, i, jit_get_array_num(g, i) * scale);
+    }
+    return resPtr;
+}
+
+// --- HTTP Module Bridges ---
+static std::mutex g_httpRegistryMutex;
+static int64_t g_nextHttpServerId = 1;
+static int64_t g_defaultHttpServerId = 0;
+static std::unordered_map<int64_t, std::shared_ptr<nevaarize::HTTPServer>> g_httpServers;
+
+void jit_shutdown_http_servers() {
+    std::vector<std::shared_ptr<nevaarize::HTTPServer>> toStop;
+    {
+        std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+        for (auto& [id, srv] : g_httpServers) {
+            toStop.push_back(srv);
+        }
+        g_httpServers.clear();
+        g_defaultHttpServerId = 0;
+    }
+    for (auto& srv : toStop) {
+        if (srv) srv->stop();
+    }
+}
+
+static std::shared_ptr<nevaarize::HTTPServer> getOrCreateDefaultHTTPServer(int portIfCreate = 8080) {
+    std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+    if (g_defaultHttpServerId != 0) {
+        auto it = g_httpServers.find(g_defaultHttpServerId);
+        if (it != g_httpServers.end()) return it->second;
+    }
+    auto srv = std::make_shared<nevaarize::HTTPServer>(portIfCreate);
+    int64_t id = g_nextHttpServerId++;
+    g_httpServers.emplace(id, srv);
+    g_defaultHttpServerId = id;
+    return srv;
+}
+
+static std::shared_ptr<nevaarize::HTTPServer> lookupHTTPServer(int64_t serverId) {
+    std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+    auto it = g_httpServers.find(serverId);
+    return it != g_httpServers.end() ? it->second : nullptr;
+}
+
+static void jit_fail_runtime(const char* message) {
+    if (in_jit_execution) {
+        void* err = jit_alloc_string(message ? message : "Runtime error");
+        jit_throw_from_runtime(reinterpret_cast<int64_t>(err), 4);
+    }
+    throw std::runtime_error(message ? message : "Runtime error");
+}
+
+static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64_t handlerType) {
+    if (handlerType == 4 && handlerVal != 0) {
+        JITString* s = reinterpret_cast<JITString*>(
+            reinterpret_cast<char*>(handlerVal) - offsetof(JITString, data));
+        std::string staticBody = (s->magic == JIT_STRING_MAGIC)
+            ? std::string(s->data, s->length)
+            : std::string(reinterpret_cast<const char*>(handlerVal));
+        return [staticBody = std::move(staticBody)](const nevaarize::HTTPRequest&) -> nevaarize::HTTPResponse {
+            nevaarize::HTTPResponse res;
+            res.setStatus(200);
+            if (!staticBody.empty() && (staticBody[0] == '{' || staticBody[0] == '[')) {
+                res.setJSON(staticBody);
+            } else {
+                res.setText(staticBody);
+            }
+            return res;
+        };
+    }
+
+    if (handlerType == 8 && handlerVal != 0) {
+        auto fn = reinterpret_cast<JITCompiledFunc>(handlerVal);
+        return [fn](const nevaarize::HTTPRequest& req) -> nevaarize::HTTPResponse {
+            AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
+            int64_t prevCallDepth = jit_call_depth;
+            jit_call_depth = 0;
+            void* prevExFrame = current_exception_frame;
+            current_exception_frame = nullptr;
+
+            nevaarize::HTTPResponse res;
+            volatile bool threw = false;
+            std::string bodyOut;
+            volatile bool isJsonOut = false;
+
+            jmp_buf env;
+            current_async_task_env = &env;
+            if (setjmp(env) == 0) {
+                try {
+                    void* reqMap = jit_alloc_map(8);
+                    reqMap = jit_map_set_typed(reqMap,
+                        reinterpret_cast<int64_t>(jit_alloc_string("method")),
+                        reinterpret_cast<int64_t>(jit_alloc_string(req.method.c_str())), 4, 4);
+                    reqMap = jit_map_set_typed(reqMap,
+                        reinterpret_cast<int64_t>(jit_alloc_string("path")),
+                        reinterpret_cast<int64_t>(jit_alloc_string(req.path.c_str())), 4, 4);
+                    reqMap = jit_map_set_typed(reqMap,
+                        reinterpret_cast<int64_t>(jit_alloc_string("body")),
+                        reinterpret_cast<int64_t>(jit_alloc_string(req.body.c_str())), 4, 4);
+
+                    int64_t argsBuf[2] = {reinterpret_cast<int64_t>(reqMap), 6};
+                    JITExceptionValue ret = fn(argsBuf, 1);
+                    if (ret.type == 6 && ret.val != 0) {
+                        void* sPtr = jit_json_stringify(ret.val);
+                        if (sPtr) {
+                            JITString* js = reinterpret_cast<JITString*>(
+                                reinterpret_cast<char*>(sPtr) - offsetof(JITString, data));
+                            bodyOut.assign(js->data, js->length);
+                            isJsonOut = true;
+                        }
+                    } else if (ret.type == 4 && ret.val != 0) {
+                        JITString* js = reinterpret_cast<JITString*>(
+                            reinterpret_cast<char*>(ret.val) - offsetof(JITString, data));
+                        if (js->magic == JIT_STRING_MAGIC) {
+                            bodyOut.assign(js->data, js->length);
+                        } else {
+                            bodyOut = reinterpret_cast<const char*>(ret.val);
+                        }
+                        if (!bodyOut.empty() && (bodyOut[0] == '{' || bodyOut[0] == '[')) {
+                            isJsonOut = true;
+                        }
+                    } else if (ret.type == 0) {
+                        bodyOut = std::to_string(ret.val);
+                    } else if (ret.type == 1) {
+                        double d = 0.0;
+                        std::memcpy(&d, &ret.val, sizeof(double));
+                        std::ostringstream oss;
+                        oss << d;
+                        bodyOut = oss.str();
+                    } else if (ret.type == 2) {
+                        bodyOut = ret.val ? "true" : "false";
+                    }
+                } catch (const std::exception& e) {
+                    threw = true;
+                    bodyOut = std::string("{\"error\": \"") + e.what() + "\"}";
+                }
+            } else {
+                threw = true;
+                if (current_exception_type == 4 && current_exception_val != 0) {
+                    JITString* s = reinterpret_cast<JITString*>(
+                        reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
+                    bodyOut = std::string("{\"error\": \"") + std::string(s->data, s->length) + "\"}";
+                } else {
+                    bodyOut = "{\"error\": \"Handler threw runtime exception\"}";
+                }
+            }
+
+            current_async_task_env = nullptr;
+            current_exception_frame = prevExFrame;
+            jit_call_depth = prevCallDepth;
+
+            if (threw) {
+                res.setStatus(500);
+                res.setJSON(bodyOut);
+            } else if (isJsonOut) {
+                res.setStatus(200);
+                res.setJSON(bodyOut);
+            } else {
+                res.setStatus(200);
+                res.setText(bodyOut);
+            }
+            return res;
+        };
+    }
+
+    jit_fail_runtime("HTTP route handler must be a compiled function or response string");
+    return nullptr;
+}
+
+extern "C" int64_t jit_http_server_create(int64_t port) {
+    JITExecutionGuard guard;
+    if (port < 0 || port > 65535) {
+        jit_fail_runtime("HTTP server port out of valid range (0..65535)");
+    }
+    auto srv = std::make_shared<nevaarize::HTTPServer>(static_cast<int>(port));
+    std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+    int64_t id = g_nextHttpServerId++;
+    g_httpServers.emplace(id, std::move(srv));
+    return id;
+}
+
+extern "C" int64_t jit_http_server_route(int64_t serverId, const char* method, const char* path,
+                                         int64_t handlerVal, int64_t handlerType) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.Route");
+    }
+    if (!method || !path) {
+        jit_fail_runtime("http.Route requires non-null method and path strings");
+    }
+    auto handler = makeNevaarizeHTTPHandler(handlerVal, handlerType);
+    srv->registerRoute(method, path, std::move(handler));
+    return 1;
+}
+
+extern "C" int64_t jit_http_server_listen(int64_t serverId) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.Listen");
+    }
+    try {
+        srv->run();
+    } catch (const std::exception& e) {
+        jit_fail_runtime(e.what());
+    }
+    return 1;
+}
+
+extern "C" int64_t jit_http_server_listen_async(int64_t serverId) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.ListenAsync");
+    }
+    try {
+        srv->startAsync();
+        return static_cast<int64_t>(srv->port());
+    } catch (const std::exception& e) {
+        jit_fail_runtime(e.what());
+    }
+    return 0;
+}
+
+extern "C" int64_t jit_http_server_port(int64_t serverId) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.Port");
+    }
+    return static_cast<int64_t>(srv->port());
+}
+
+extern "C" int64_t jit_http_server_stop(int64_t serverId) {
+    JITExecutionGuard guard;
+    std::shared_ptr<nevaarize::HTTPServer> srv;
+    {
+        std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+        auto it = g_httpServers.find(serverId);
+        if (it == g_httpServers.end()) {
+            jit_fail_runtime("Invalid HTTP server handle passed to http.Stop");
+        }
+        srv = it->second;
+        g_httpServers.erase(it);
+        if (g_defaultHttpServerId == serverId) {
+            g_defaultHttpServerId = 0;
+        }
+    }
+    if (srv) srv->stop();
+    return 1;
+}
+
+extern "C" int64_t jit_http_route(const char* method, const char* path,
+                                  int64_t handlerVal, int64_t handlerType) {
+    JITExecutionGuard guard;
+    if (!method || !path) {
+        jit_fail_runtime("http.route requires non-null method and path strings");
+    }
+    auto srv = getOrCreateDefaultHTTPServer(8080);
+    auto handler = makeNevaarizeHTTPHandler(handlerVal, handlerType);
+    srv->registerRoute(method, path, std::move(handler));
+    return 1;
+}
+
+extern "C" int64_t jit_http_serve(int64_t port) {
+    JITExecutionGuard guard;
+    if (port < 0 || port > 65535) {
+        jit_fail_runtime("HTTP server port out of valid range (0..65535)");
+    }
+    auto srv = getOrCreateDefaultHTTPServer(static_cast<int>(port));
+    srv->setPort(static_cast<int>(port));
+    try {
+        srv->run();
+    } catch (const std::exception& e) {
+        jit_fail_runtime(e.what());
+    }
+    return 1;
+}
+
+extern "C" void* jit_http_parse(const char* jsonStr) {
+    JITExecutionGuard guard;
+    if (!jsonStr) return jit_alloc_map(8);
+    int64_t type = 0;
+    return jit_json_parse_string(jsonStr, &type);
+}
+
+extern "C" void* jit_http_stringify(void* mapPtr) {
+    JITExecutionGuard guard;
+    return jit_json_stringify(reinterpret_cast<int64_t>(mapPtr));
+}
+
+static void* jit_http_perform_request(const char* httpMethod, const char* url,
+                                      const char* postBody, const char* contentType) {
+    JITExecutionGuard guard;
+    void* respMap = jit_alloc_map(8);
+    if (!url) return respMap;
+    std::string urlStr(url);
+    std::string host, path = "/", portStr = "80";
+    if (urlStr.starts_with("http://")) urlStr = urlStr.substr(7);
+    auto slashPos = urlStr.find('/');
+    if (slashPos != std::string::npos) {
+        host = urlStr.substr(0, slashPos);
+        path = urlStr.substr(slashPos);
+    } else {
+        host = urlStr;
+    }
+    auto colonPos = host.find(':');
+    if (colonPos != std::string::npos) {
+        portStr = host.substr(colonPos + 1);
+        host = host.substr(0, colonPos);
+    }
+    int port = std::atoi(portStr.c_str());
+    if (port <= 0) port = 80;
+
+    std::string method = httpMethod ? httpMethod : "GET";
+    std::string ct = contentType ? contentType : "application/json";
+    std::string payload = postBody ? postBody : "";
+
+    int statusCode = 0;
+    std::string respBody = "";
+#ifdef __linux__
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock >= 0) {
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(static_cast<uint16_t>(port));
+        bool resolved = (inet_pton(AF_INET, host.c_str(), &addr.sin_addr) == 1);
+        if (!resolved) {
+            struct hostent* he = gethostbyname(host.c_str());
+            if (he && he->h_addr_list[0]) {
+                std::memcpy(&addr.sin_addr, he->h_addr_list[0], sizeof(in_addr));
+                resolved = true;
+            }
+        }
+        if (resolved) {
+            struct timeval tv{2, 0};
+            setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+            setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+            if (connect(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
+                std::ostringstream req;
+                req << method << " " << path << " HTTP/1.1\r\n"
+                    << "Host: " << host << "\r\n";
+                if (!payload.empty() || method == "POST") {
+                    req << "Content-Type: " << ct << "\r\n"
+                        << "Content-Length: " << payload.size() << "\r\n";
+                }
+                req << "Connection: close\r\n\r\n" << payload;
+                std::string reqStr = req.str();
+                send(sock, reqStr.data(), reqStr.size(), 0);
+
+                char buf[4096];
+                std::string response;
+                ssize_t bytes;
+                while ((bytes = recv(sock, buf, sizeof(buf) - 1, 0)) > 0) {
+                    buf[bytes] = '\0';
+                    response.append(buf, static_cast<size_t>(bytes));
+                }
+
+                auto firstLineEnd = response.find("\r\n");
+                if (firstLineEnd != std::string::npos) {
+                    std::string statusLine = response.substr(0, firstLineEnd);
+                    std::istringstream ss(statusLine);
+                    std::string proto;
+                    ss >> proto >> statusCode;
+                }
+                auto bodyStart = response.find("\r\n\r\n");
+                if (bodyStart != std::string::npos) {
+                    respBody = response.substr(bodyStart + 4);
+                }
+            }
+        }
+        close(sock);
+    }
+#endif
+
+    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("status")),
+                                statusCode, 4, 0);
+    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("body")),
+                                reinterpret_cast<int64_t>(jit_alloc_string(respBody.c_str())), 4, 4);
+    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("statusText")),
+                                reinterpret_cast<int64_t>(jit_alloc_string(statusCode == 200 ? "OK" : "Error")), 4, 4);
+    return respMap;
+}
+
+extern "C" void* jit_http_get(const char* url) {
+    return jit_http_perform_request("GET", url, nullptr, nullptr);
+}
+
+extern "C" void* jit_http_post(const char* url, const char* postBody, const char* contentType) {
+    return jit_http_perform_request("POST", url, postBody, contentType);
+}
+

@@ -16,18 +16,19 @@ BIN_DIR := bin
 
 # Source files
 SOURCES_CORE := $(wildcard $(SRC_DIR)/*.cpp)
-SOURCES_CORE_LIB := $(filter-out $(SRC_DIR)/main.cpp,$(SOURCES_CORE))
+SOURCES_JIT := $(wildcard $(SRC_DIR)/jit/*.cpp)
+SOURCES_CORE_LIB := $(filter-out $(SRC_DIR)/main.cpp,$(SOURCES_CORE)) $(SOURCES_JIT)
 SOURCES_STDLIB := $(wildcard $(STDLIB_SRC)/*.cpp)
-OBJECTS_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES_CORE))
+OBJECTS_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES_CORE)) $(patsubst $(SRC_DIR)/jit/%.cpp,$(BUILD_DIR)/jit/%.o,$(SOURCES_JIT))
 OBJECTS_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/stdlib/%.o,$(SOURCES_STDLIB))
 OBJECTS := $(OBJECTS_CORE) $(OBJECTS_STDLIB)
-OBJECTS_DEBUG_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/debug/%.o,$(SOURCES_CORE))
+OBJECTS_DEBUG_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/debug/%.o,$(SOURCES_CORE)) $(patsubst $(SRC_DIR)/jit/%.cpp,$(BUILD_DIR)/debug/jit/%.o,$(SOURCES_JIT))
 OBJECTS_DEBUG_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/debug/stdlib/%.o,$(SOURCES_STDLIB))
 OBJECTS_DEBUG := $(OBJECTS_DEBUG_CORE) $(OBJECTS_DEBUG_STDLIB)
-OBJECTS_STRESS_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/stress/%.o,$(SOURCES_CORE))
+OBJECTS_STRESS_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/stress/%.o,$(SOURCES_CORE)) $(patsubst $(SRC_DIR)/jit/%.cpp,$(BUILD_DIR)/stress/jit/%.o,$(SOURCES_JIT))
 OBJECTS_STRESS_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/stress/stdlib/%.o,$(SOURCES_STDLIB))
 OBJECTS_STRESS := $(OBJECTS_STRESS_CORE) $(OBJECTS_STRESS_STDLIB)
-OBJECTS_ASAN_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/asan/%.o,$(SOURCES_CORE))
+OBJECTS_ASAN_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/asan/%.o,$(SOURCES_CORE)) $(patsubst $(SRC_DIR)/jit/%.cpp,$(BUILD_DIR)/asan/jit/%.o,$(SOURCES_JIT))
 OBJECTS_ASAN_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/asan/stdlib/%.o,$(SOURCES_STDLIB))
 OBJECTS_ASAN := $(OBJECTS_ASAN_CORE) $(OBJECTS_ASAN_STDLIB)
 
@@ -61,6 +62,9 @@ $(TARGET): $(OBJECTS) | $(BIN_DIR)
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
 
+$(BUILD_DIR)/jit/%.o: $(SRC_DIR)/jit/%.cpp | $(BUILD_DIR)/jit
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+
 $(BUILD_DIR)/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/stdlib
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
 
@@ -73,6 +77,9 @@ $(TARGET_DEBUG): $(OBJECTS_DEBUG) | $(BIN_DIR)
 	@echo "Debug build complete: $@"
 
 $(BUILD_DIR)/debug/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/debug
+	$(CXX) $(CXXFLAGS_DEBUG) $(INCLUDES) -c $< -o $@
+
+$(BUILD_DIR)/debug/jit/%.o: $(SRC_DIR)/jit/%.cpp | $(BUILD_DIR)/debug/jit
 	$(CXX) $(CXXFLAGS_DEBUG) $(INCLUDES) -c $< -o $@
 
 $(BUILD_DIR)/debug/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/debug/stdlib
@@ -89,6 +96,9 @@ $(TARGET_STRESS_GC): $(OBJECTS_STRESS) | $(BIN_DIR)
 $(BUILD_DIR)/stress/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/stress
 	$(CXX) $(CXXFLAGS_STRESS) $(INCLUDES) -c $< -o $@
 
+$(BUILD_DIR)/stress/jit/%.o: $(SRC_DIR)/jit/%.cpp | $(BUILD_DIR)/stress/jit
+	$(CXX) $(CXXFLAGS_STRESS) $(INCLUDES) -c $< -o $@
+
 $(BUILD_DIR)/stress/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/stress/stdlib
 	$(CXX) $(CXXFLAGS_STRESS) $(INCLUDES) -c $< -o $@
 
@@ -101,6 +111,9 @@ $(TARGET_ASAN): $(OBJECTS_ASAN) | $(BIN_DIR)
 	@echo "ASan build complete: $@"
 
 $(BUILD_DIR)/asan/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/asan
+	$(CXX) $(CXXFLAGS_ASAN) $(INCLUDES) -c $< -o $@
+
+$(BUILD_DIR)/asan/jit/%.o: $(SRC_DIR)/jit/%.cpp | $(BUILD_DIR)/asan/jit
 	$(CXX) $(CXXFLAGS_ASAN) $(INCLUDES) -c $< -o $@
 
 $(BUILD_DIR)/asan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/asan/stdlib
@@ -130,11 +143,17 @@ $(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
+$(BUILD_DIR)/jit:
+	mkdir -p $(BUILD_DIR)/jit
+
 $(BUILD_DIR)/stdlib:
 	mkdir -p $(BUILD_DIR)/stdlib
 
 $(BUILD_DIR)/debug:
 	mkdir -p $(BUILD_DIR)/debug
+
+$(BUILD_DIR)/debug/jit:
+	mkdir -p $(BUILD_DIR)/debug/jit
 
 $(BUILD_DIR)/debug/stdlib:
 	mkdir -p $(BUILD_DIR)/debug/stdlib
@@ -142,11 +161,17 @@ $(BUILD_DIR)/debug/stdlib:
 $(BUILD_DIR)/stress:
 	mkdir -p $(BUILD_DIR)/stress
 
+$(BUILD_DIR)/stress/jit:
+	mkdir -p $(BUILD_DIR)/stress/jit
+
 $(BUILD_DIR)/stress/stdlib:
 	mkdir -p $(BUILD_DIR)/stress/stdlib
 
 $(BUILD_DIR)/asan:
 	mkdir -p $(BUILD_DIR)/asan
+
+$(BUILD_DIR)/asan/jit:
+	mkdir -p $(BUILD_DIR)/asan/jit
 
 $(BUILD_DIR)/asan/stdlib:
 	mkdir -p $(BUILD_DIR)/asan/stdlib

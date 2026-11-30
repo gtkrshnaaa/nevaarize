@@ -1,0 +1,531 @@
+#ifndef NEVAARIZE_JIT_INTERNAL_HPP
+#define NEVAARIZE_JIT_INTERNAL_HPP
+
+#include "jit.hpp"
+#include "parser.hpp"
+#include "lexer.hpp"
+#include "gc.hpp"
+#include "threadPool.hpp"
+#include "csv.hpp"
+#include "json.hpp"
+#include "claw.hpp"
+#include "io.hpp"
+#include "http.hpp"
+#include "ai.hpp"
+#include "model.hpp"
+#include "simd.hpp"
+#include "vectorOps.hpp"
+#include "tensor.hpp"
+
+#ifdef __linux__
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <unistd.h>
+#include <pthread.h>
+#endif
+
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <csetjmp>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <future>
+#include <iomanip>
+#include <iostream>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+struct JITString {
+    uint32_t magic;
+    uint32_t padding;
+    int64_t capacity;
+    int64_t length;
+    char data[1];
+};
+
+struct JITExceptionValue {
+    int64_t val;
+    int64_t type;
+};
+
+struct JITArray {
+    uint32_t magic;
+    uint32_t elemType;
+    int64_t capacity;
+    int64_t size;
+    int64_t data[1];
+};
+
+struct JITArrayGetResult {
+    int64_t value;
+    int64_t type;
+};
+
+struct JITStructField {
+    int64_t value;
+    int64_t type;
+};
+
+struct JITStruct {
+    uint32_t magic;
+    uint32_t numFields;
+    int64_t reserved;
+    JITStructField fields[1];
+};
+
+struct JITMapEntry {
+    int64_t key;
+    int64_t value;
+    int8_t state;
+    int8_t keyType;
+    int8_t valType;
+};
+
+struct JITMap {
+    uint32_t magic;
+    uint32_t padding;
+    int64_t capacity;
+    int64_t size;
+    JITMapEntry entries[1];
+};
+
+struct JITValueResult {
+    void* ptr;
+    int64_t type;
+};
+
+constexpr uint32_t JIT_STRING_MAGIC = 0x4E455641;
+constexpr uint32_t JIT_ARRAY_MAGIC  = 0x41525259;
+constexpr uint32_t JIT_MAP_MAGIC    = 0x4D415053;
+constexpr uint32_t JIT_STRUCT_MAGIC = 0x53545255;
+constexpr uint32_t JIT_TASK_MAGIC   = 0x5441534B;
+
+constexpr int64_t JIT_DEFAULT_MAX_CALL_DEPTH = 4096;
+
+using JITCompiledFunc = JITExceptionValue (*)(const int64_t*, int64_t);
+
+extern thread_local bool in_jit_execution;
+extern thread_local sigjmp_buf jit_recovery_env;
+extern thread_local int64_t jit_call_depth;
+extern thread_local int64_t jit_dynamic_max_depth;
+extern thread_local uintptr_t jit_stack_limit_low;
+extern thread_local void* current_exception_frame;
+extern thread_local int64_t current_exception_val;
+extern thread_local int64_t current_exception_type;
+extern thread_local jmp_buf* current_async_task_env;
+extern thread_local nevaarize::GarbageCollector jitGC;
+
+extern std::string jit_csv_source_dir;
+extern std::string jit_json_source_dir;
+extern std::string jit_claw_source_dir;
+
+void jit_init_thread_stack_bounds();
+void* jit_alloc_immortal_string(const std::string& text);
+int64_t jit_register_struct_meta(const std::vector<std::string>& fieldNames);
+const char* jit_intern_field_name(const std::string& name);
+void jit_shutdown_http_servers();
+
+struct AsyncWorkerGCScope {
+    explicit AsyncWorkerGCScope(void* top) {
+        jit_init_thread_stack_bounds();
+        jitGC.setStackTop(top);
+    }
+    ~AsyncWorkerGCScope() {
+        jitGC.setStackTop(nullptr);
+    }
+};
+
+inline uint8_t* jit_array_type_tags(JITArray* arr) {
+    return reinterpret_cast<uint8_t*>(arr->data + arr->capacity);
+}
+
+inline size_t jit_array_alloc_bytes(int64_t capacity) {
+    return sizeof(JITArray) + (capacity > 0 ? capacity - 1 : 0) * sizeof(int64_t) +
+           static_cast<size_t>(capacity);
+}
+
+inline JITArray* jit_array_from_data(void* dataPtr) {
+    if (!dataPtr) return nullptr;
+    JITArray* arr = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
+    while (arr->magic == JIT_ARRAY_MAGIC && arr->size < 0 && arr->data[0] != 0) {
+        arr = reinterpret_cast<JITArray*>(reinterpret_cast<char*>(arr->data[0]) - offsetof(JITArray, data));
+    }
+    return arr;
+}
+
+inline const JITArray* jit_array_from_data_const(const void* dataPtr) {
+    return jit_array_from_data(const_cast<void*>(dataPtr));
+}
+
+inline JITMap* jit_map_from_entries(void* entriesPtr) {
+    if (!entriesPtr) return nullptr;
+    JITMap* map = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
+    while (map->magic == JIT_MAP_MAGIC && map->size < 0 && map->entries[0].key != 0) {
+        map = reinterpret_cast<JITMap*>(reinterpret_cast<char*>(map->entries[0].key) - offsetof(JITMap, entries));
+    }
+    return map;
+}
+
+inline bool jit_is_tracked_heap_ptr(uint64_t uaddr, size_t headerOffset) {
+    if (uaddr < 0x400000 || (uaddr & 0x7) != 0 || uaddr > 0x7fffffffffff) return false;
+    uintptr_t payloadAddr = static_cast<uintptr_t>(uaddr - headerOffset);
+    return jitGC.isTrackedPayload(payloadAddr) ||
+           nevaarize::SharedMemoryRegion::instance().contains(reinterpret_cast<const void*>(payloadAddr));
+}
+
+extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *unused);
+extern "C" void jit_print_double(double val);
+extern "C" void jit_print_double_no_newline(double val);
+extern "C" int64_t jit_get_nanos();
+extern "C" int64_t jit_get_clock_ns();
+extern "C" void jit_unhandled_exception();
+extern "C" [[noreturn]] void jit_throw_from_runtime(int64_t val, int64_t type);
+extern "C" void jit_push_exception_frame(void** framePtr);
+extern "C" void jit_pop_exception_frame(void** framePtr);
+extern "C" JITExceptionValue jit_get_current_exception();
+extern "C" void jit_pop_frames_for_rbp(void* targetRbp);
+extern "C" void jit_print_jitstring_no_newline(void* dataPtr);
+extern "C" void jit_debug_value_type(int64_t value, int64_t type);
+extern "C" void jit_print_map_no_newline(void* dataPtr);
+extern "C" void jit_print_array_no_newline(void* dataPtr);
+extern "C" void jit_enter_call();
+extern "C" void jit_exit_call();
+extern "C" void* jit_alloc_array(int64_t size);
+extern "C" void* jit_alloc_typed_array(int64_t size, int64_t elemType);
+extern "C" void jit_print_value_no_newline(int64_t val, int64_t type);
+extern "C" void jit_repl_print_result(int64_t val, int64_t type);
+extern "C" int64_t jit_struct_get_field_offset(void* fieldsPtr, const char* fieldName);
+extern "C" void* jit_struct_get_field_ptr(void* fieldsPtr, const char* fieldName);
+extern "C" void* jit_alloc_struct_typed(int64_t numFields, int64_t structId);
+extern "C" void* jit_alloc_struct(int64_t numFields);
+extern "C" int64_t jit_array_get_type(void* dataPtr);
+extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type);
+extern "C" void* jit_array_push(void* dataPtr, int64_t value);
+extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value, int64_t type);
+extern "C" void* jit_array_set(void* dataPtr, int64_t index, int64_t value);
+extern "C" JITArrayGetResult jit_array_get(void* dataPtr, int64_t index);
+extern "C" int64_t jit_array_size(void* dataPtr);
+extern "C" JITArrayGetResult jit_array_pop(void* dataPtr);
+extern "C" int64_t jit_len(void* ptr, int64_t type);
+extern "C" int64_t jit_detect_type(int64_t val);
+extern "C" void* jit_alloc_map(int64_t initial_capacity);
+extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value, int64_t keyType, int64_t valType);
+extern "C" void* jit_map_set(void* entriesPtr, int64_t key, int64_t value);
+extern "C" JITArrayGetResult jit_map_get_typed(void* entriesPtr, int64_t key);
+extern "C" int64_t jit_map_get(void* entriesPtr, int64_t key);
+extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key);
+extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key);
+extern "C" int64_t jit_map_size(void* entriesPtr);
+extern "C" void* jit_map_keys(void* entriesPtr);
+extern "C" void* jit_map_values(void* entriesPtr);
+extern "C" void* jit_alloc_string_len(int64_t len);
+extern "C" void* jit_alloc_string(const char* s);
+extern "C" void jit_gc_collect();
+extern "C" void jit_gc_inhibit();
+extern "C" void jit_gc_resume();
+extern "C" char* jit_string_concat(char* s1, char* s2);
+extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2);
+extern "C" void* jit_async_spawn(void* funcPtr);
+extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, int64_t argCount);
+extern "C" void* jit_async_spawn_with_arg(void* funcPtr, int64_t argVal, int64_t argType);
+extern "C" JITExceptionValue jit_await_task(void* taskPtr);
+extern "C" int64_t jit_is_task(void* taskPtr);
+extern "C" void* jit_task_status(void* taskPtr);
+extern "C" void jit_task_free(void* taskPtr);
+extern "C" void* jit_string_to_upper(void* strPtr);
+extern "C" void* jit_string_to_lower(void* strPtr);
+extern "C" void* jit_string_trim(void* strPtr);
+extern "C" void* jit_string_split(void* strPtr, void* delimPtr);
+extern "C" void* jit_string_replace(void* strPtr, void* oldPtr, void* newPtr);
+extern "C" void* jit_string_substring(void* strPtr, int64_t start, int64_t length);
+extern "C" void* jit_string_char_at(void* strPtr, int64_t index);
+extern "C" int64_t jit_string_char_code_at(void* strPtr, int64_t index);
+extern "C" int64_t jit_string_eq(void* strPtr1, void* strPtr2);
+extern "C" int64_t jit_string_contains(void* strPtr, void* subPtr);
+extern "C" int64_t jit_string_index_of(void* strPtr, void* subPtr);
+extern "C" int64_t jit_string_starts_with(void* strPtr, void* prefixPtr);
+extern "C" int64_t jit_string_ends_with(void* strPtr, void* suffixPtr);
+extern "C" int64_t jit_string_length(void* strPtr);
+extern "C" void* jit_claw_crawl_file(const char* path);
+extern "C" void* jit_claw_crawl_string(const char* content);
+extern "C" void* jit_claw_select(void* elementsPtr, const char* selector);
+extern "C" int64_t jit_claw_save_csv(const char* path, void* elementsPtr);
+extern "C" int64_t jit_claw_save_json(const char* path, void* elementsPtr);
+extern "C" int64_t jit_time_millis();
+extern "C" int64_t jit_time_nanos();
+extern "C" int64_t jit_time_micros();
+extern "C" uint64_t jit_time_clock();
+extern "C" void jit_time_sleep(uint64_t bits, int64_t type);
+extern "C" int64_t jit_time_timestamp();
+extern "C" void* jit_alloc_string(const char* s);  extern "C" void* jit_time_format(const char* fmtPtr);
+extern "C" int64_t jit_time_part(int64_t partId);
+extern "C" uint64_t jit_math_random();
+extern "C" int64_t jit_math_random_int(uint64_t minBits, int64_t minType, uint64_t maxBits, int64_t maxType, int64_t numArgs);
+extern "C" uint64_t jit_math_sqrt(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_abs(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_pow(uint64_t bBits, int64_t bType, uint64_t eBits, int64_t eType);
+extern "C" uint64_t jit_math_floor(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_ceil(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_round(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_sin(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_cos(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_tan(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_asin(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_acos(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_atan(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_atan2(uint64_t yBits, int64_t yType, uint64_t xBits, int64_t xType);
+extern "C" uint64_t jit_math_log(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_log10(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_exp(uint64_t bits, int64_t type);
+extern "C" uint64_t jit_math_min(uint64_t aBits, int64_t aType, uint64_t bBits, int64_t bType);
+extern "C" uint64_t jit_math_max(uint64_t aBits, int64_t aType, uint64_t bBits, int64_t bType);
+extern "C" char* jit_simd_detect();
+extern "C" int64_t jit_simd_level();
+extern "C" void* jit_simd_add(void* aPtr, void* bPtr);
+extern "C" void* jit_simd_sub(void* aPtr, void* bPtr);
+extern "C" void* jit_simd_mul(void* aPtr, void* bPtr);
+extern "C" uint64_t jit_simd_dot(void* aPtr, void* bPtr);
+extern "C" uint64_t jit_simd_sum(void* arrPtr);
+extern "C" void* jit_simd_scale(void* arrPtr, uint64_t scalarBits, int64_t scalarType);
+extern "C" int64_t jit_simd_sum_loop(int64_t n);
+extern "C" void* jit_csv_parse_file(const char* path);
+extern "C" void* jit_json_parse_file(const char* path, int64_t* typePtr);
+extern "C" void* jit_json_parse_string(const char* content, int64_t* typePtr);
+extern "C" void* jit_csv_parse_string(const char* csvContent);
+extern "C" void* jit_io_read_file(const char* path);
+extern "C" int64_t jit_io_write_file(const char* path, const char* content);
+extern "C" int64_t jit_io_append_file(const char* path, const char* content);
+extern "C" int64_t jit_io_file_exists(const char* path);
+extern "C" void* jit_io_read_line();
+extern "C" void* jit_io_input(const char* prompt);
+extern "C" void* jit_json_stringify_typed(int64_t val, int64_t explicitType);
+extern "C" void* jit_json_stringify(int64_t val);
+extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr);
+extern "C" void* jit_ai_zeros(int64_t r, int64_t c);
+extern "C" void* jit_ai_ones(int64_t r, int64_t c);
+extern "C" void* jit_ai_full(int64_t r, int64_t c, uint64_t valBits);
+extern "C" void* jit_ai_randn(int64_t r, int64_t c);
+extern "C" void* jit_ai_randu(int64_t r, int64_t c);
+extern "C" void* jit_ai_add(void* aPtr, void* bPtr);
+extern "C" void* jit_ai_sub(void* aPtr, void* bPtr);
+extern "C" void* jit_ai_mul(void* aPtr, void* bPtr);
+extern "C" void* jit_ai_div(void* aPtr, void* bPtr);
+extern "C" void* jit_ai_scale(void* aPtr, uint64_t scalarBits);
+extern "C" uint64_t jit_ai_sum(void* aPtr);
+extern "C" uint64_t jit_ai_mean(void* aPtr);
+extern "C" uint64_t jit_ai_max(void* aPtr);
+extern "C" uint64_t jit_ai_min(void* aPtr);
+extern "C" int64_t jit_ai_argmax(void* aPtr);
+extern "C" int64_t jit_ai_argmin(void* aPtr);
+extern "C" uint64_t jit_ai_dot(void* aPtr, void* bPtr);
+extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int64_t n);
+extern "C" void* jit_ai_transpose(void* aPtr, int64_t rows, int64_t cols);
+extern "C" void* jit_ai_relu(void* aPtr);
+extern "C" void* jit_ai_sigmoid(void* aPtr);
+extern "C" void* jit_ai_tanh(void* aPtr);
+extern "C" void* jit_ai_softmax(void* aPtr);
+extern "C" int64_t jit_ai_load_model(const char* path);
+extern "C" int64_t jit_ai_save_model(int64_t modelId, const char* path);
+extern "C" void* jit_ai_get_model_info(int64_t modelId);
+extern "C" int64_t jit_ai_model_num_layers(int64_t modelId);
+extern "C" void* jit_ai_predict(int64_t modelId, void* inputPtr);
+extern "C" int64_t jit_ai_sequential(void* layersArrPtr);
+extern "C" uint64_t jit_ai_train(int64_t modelId, void* xDataPtr, void* yDataPtr, void* configPtr);
+extern "C" void* jit_ai_leaky_relu(void* aPtr, uint64_t alphaBits);
+extern "C" void* jit_ai_gelu(void* aPtr);
+extern "C" void* jit_ai_silu(void* aPtr);
+extern "C" uint64_t jit_ai_mse_loss(void* predPtr, void* targetPtr);
+extern "C" uint64_t jit_ai_l1_loss(void* predPtr, void* targetPtr);
+extern "C" uint64_t jit_ai_bce_loss(void* predPtr, void* targetPtr);
+extern "C" uint64_t jit_ai_cross_entropy_loss(void* predPtr, void* targetPtrOrIdx);
+extern "C" uint64_t jit_ai_huber_loss(void* predPtr, void* targetPtr, uint64_t deltaBits);
+extern "C" void* jit_ai_layer(const char* typeStr, int64_t inSize, int64_t outSize, uint64_t paramBits);
+extern "C" void* jit_ai_linear(int64_t inSize, int64_t outSize);
+extern "C" void* jit_ai_dropout(uint64_t paramBits);
+extern "C" void* jit_ai_layer_norm(void* xPtr, void* gammaPtr, void* betaPtr, uint64_t epsBits);
+extern "C" void* jit_ai_one_hot(int64_t idx, int64_t numClasses);
+extern "C" int64_t jit_ai_shape(void* arrPtr);
+extern "C" void* jit_ai_flatten(void* arrPtr);
+extern "C" int64_t jit_ai_sample_token(void* logitsPtr, uint64_t tempBits);
+extern "C" void* jit_ai_embedding(void* tablePtr, int64_t tokenIdx, int64_t embedDim);
+extern "C" void* jit_ai_top_k(void* logitsPtr, int64_t k);
+extern "C" void* jit_ai_xavier_init(int64_t fanIn, int64_t fanOut);
+extern "C" void* jit_ai_he_init(int64_t fanIn, int64_t fanOut);
+extern "C" void* jit_ai_sgd_update(void* wPtr, void* gPtr, uint64_t lrBits);
+extern "C" void* jit_ai_adam_update(void* wPtr, void* gPtr, void* mPtr, void* vPtr, uint64_t lrBits, uint64_t b1Bits, uint64_t b2Bits, int64_t t, uint64_t epsBits);
+extern "C" void* jit_ai_clip_grad_norm(void* gPtr, uint64_t maxNormBits);
+extern "C" int64_t jit_http_server_create(int64_t port);
+extern "C" int64_t jit_http_server_route(int64_t serverId, const char* method, const char* path, int64_t handlerVal, int64_t handlerType);
+extern "C" int64_t jit_http_server_listen(int64_t serverId);
+extern "C" int64_t jit_http_server_listen_async(int64_t serverId);
+extern "C" int64_t jit_http_server_port(int64_t serverId);
+extern "C" int64_t jit_http_server_stop(int64_t serverId);
+extern "C" int64_t jit_http_route(const char* method, const char* path, int64_t handlerVal, int64_t handlerType);
+extern "C" int64_t jit_http_serve(int64_t port);
+extern "C" void* jit_http_parse(const char* jsonStr);
+extern "C" void* jit_http_stringify(void* mapPtr);
+extern "C" void* jit_http_get(const char* url);
+extern "C" void* jit_http_post(const char* url, const char* postBody, const char* contentType);
+extern "C" [[noreturn]] void jit_throw_arithmetic_error(int64_t isOverflow);
+
+namespace nevaarize {
+
+inline void emitXorReg(CodeBuffer& buf, X64Reg reg) {
+    uint8_t r = static_cast<uint8_t>(reg);
+    bool high = r >= 8;
+    buf.emit8(0x48 | (high ? 0x05 : 0));
+    buf.emit8(0x31);
+    buf.emit8(0xC0 | ((r & 0x7) << 3) | (r & 0x7));
+}
+
+inline void emitMovImm64(CodeBuffer& buf, X64Reg reg, uint64_t imm) {
+    uint8_t r = static_cast<uint8_t>(reg);
+    bool high = r >= 8;
+    buf.emit8(0x48 | (high ? 0x01 : 0));
+    buf.emit8(0xB8 + (r & 0x7));
+    buf.emit64(imm);
+}
+
+inline void emitFloatComparison(CodeBuffer& buf, BinaryOp op, X64Reg dstReg) {
+    bool dstHi = static_cast<uint8_t>(dstReg) >= 8;
+    uint8_t dstCode = static_cast<uint8_t>(dstReg) & 0x7;
+
+    if (op == BinaryOp::LT || op == BinaryOp::LTE) {
+        buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x2E); buf.emit8(0xC8);
+        uint8_t setcc = (op == BinaryOp::LT) ? 0x97 : 0x93;
+        buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+        buf.emit8(0x0F); buf.emit8(setcc); buf.emit8(0xC0 | dstCode);
+    } else if (op == BinaryOp::GT || op == BinaryOp::GTE) {
+        buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x2E); buf.emit8(0xC1);
+        uint8_t setcc = (op == BinaryOp::GT) ? 0x97 : 0x93;
+        buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+        buf.emit8(0x0F); buf.emit8(setcc); buf.emit8(0xC0 | dstCode);
+    } else {
+        X64Reg tmpReg = (dstReg == X64Reg::RAX) ? X64Reg::RCX : X64Reg::RAX;
+        uint8_t tmpCode = static_cast<uint8_t>(tmpReg);
+        buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x2E); buf.emit8(0xC1);
+        buf.emit8(0x50 + tmpCode);
+        if (op == BinaryOp::EQ) {
+            buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+            buf.emit8(0x0F); buf.emit8(0x94); buf.emit8(0xC0 | dstCode);
+            buf.emit8(0x40);
+            buf.emit8(0x0F); buf.emit8(0x9B); buf.emit8(0xC0 | tmpCode);
+            buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+            buf.emit8(0x20); buf.emit8(0xC0 | (tmpCode << 3) | dstCode);
+        } else {
+            buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+            buf.emit8(0x0F); buf.emit8(0x95); buf.emit8(0xC0 | dstCode);
+            buf.emit8(0x40);
+            buf.emit8(0x0F); buf.emit8(0x9A); buf.emit8(0xC0 | tmpCode);
+            buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+            buf.emit8(0x08); buf.emit8(0xC0 | (tmpCode << 3) | dstCode);
+        }
+        buf.emit8(0x58 + tmpCode);
+    }
+
+    buf.emit8(0x48 | (dstHi ? 0x05 : 0));
+    buf.emit8(0x0F); buf.emit8(0xB6);
+    buf.emit8(0xC0 | (dstCode << 3) | dstCode);
+}
+
+inline void emitCheckedIntDivMod(CodeBuffer& buf, X64Reg lhsReg, X64Reg rhsReg,
+                                 bool isMod, const bool regInUse[16]) {
+    bool saveRax = regInUse[static_cast<int>(X64Reg::RAX)] && lhsReg != X64Reg::RAX;
+    bool saveRdx = regInUse[static_cast<int>(X64Reg::RDX)] && lhsReg != X64Reg::RDX;
+    bool saveRcx = regInUse[static_cast<int>(X64Reg::RCX)] && lhsReg != X64Reg::RCX;
+
+    if (saveRax) buf.emit8(0x50);
+    if (saveRdx) buf.emit8(0x52);
+    if (saveRcx) buf.emit8(0x51);
+
+    if (static_cast<uint8_t>(rhsReg) >= 8) buf.emit8(0x41);
+    buf.emit8(0x50 | (static_cast<uint8_t>(rhsReg) & 0x7));
+    if (static_cast<uint8_t>(lhsReg) >= 8) buf.emit8(0x41);
+    buf.emit8(0x50 | (static_cast<uint8_t>(lhsReg) & 0x7));
+    buf.emit8(0x58);
+    buf.emit8(0x59);
+
+    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC9);
+    buf.emit8(0x75); size_t jnzZero = buf.getOffset(); buf.emit8(0);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+    buf.emit8(0x31); buf.emit8(0xFF);
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_throw_arithmetic_error));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+    buf.patch8(jnzZero, static_cast<uint8_t>(buf.getOffset() - (jnzZero + 1)));
+
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xF9); buf.emit8(0xFF);
+    buf.emit8(0x75); size_t jneNotNegOne = buf.getOffset(); buf.emit8(0);
+    emitMovImm64(buf, X64Reg::RDX, 0x8000000000000000ULL);
+    buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xD0);
+    buf.emit8(0x75); size_t jneNotMinInt = buf.getOffset(); buf.emit8(0);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+    buf.emit8(0xBF); buf.emit32(1);
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_throw_arithmetic_error));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+    size_t okOvTarget = buf.getOffset();
+    buf.patch8(jneNotNegOne, static_cast<uint8_t>(okOvTarget - (jneNotNegOne + 1)));
+    buf.patch8(jneNotMinInt, static_cast<uint8_t>(okOvTarget - (jneNotMinInt + 1)));
+
+    buf.emit8(0x48); buf.emit8(0x99);
+    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xF9);
+
+    X64Reg srcReg = isMod ? X64Reg::RDX : X64Reg::RAX;
+    if (lhsReg != srcReg) {
+        bool dstHi = static_cast<uint8_t>(lhsReg) >= 8;
+        buf.emit8(0x48 | (dstHi ? 0x01 : 0));
+        buf.emit8(0x89);
+        buf.emit8(0xC0 | ((static_cast<uint8_t>(srcReg) & 0x7) << 3) | (static_cast<uint8_t>(lhsReg) & 0x7));
+    }
+
+    if (saveRcx) buf.emit8(0x59);
+    if (saveRdx) buf.emit8(0x5A);
+    if (saveRax) buf.emit8(0x58);
+}
+
+inline void emitLoadDisp32(CodeBuffer& buf, X64Reg dst, X64Reg base, int32_t disp) {
+    bool dHi = static_cast<uint8_t>(dst) >= 8;
+    bool bHi = static_cast<uint8_t>(base) >= 8;
+    uint8_t dCode = static_cast<uint8_t>(dst) & 0x7;
+    uint8_t bCode = static_cast<uint8_t>(base) & 0x7;
+    buf.emit8(0x48 | (dHi ? 0x04 : 0) | (bHi ? 0x01 : 0));
+    buf.emit8(0x8B);
+    buf.emit8(0x80 | (dCode << 3) | bCode);
+    if (bCode == 4) buf.emit8(0x24);
+    buf.emit32(static_cast<uint32_t>(disp));
+}
+
+inline void emitStoreDisp32(CodeBuffer& buf, X64Reg base, int32_t disp, X64Reg src) {
+    bool sHi = static_cast<uint8_t>(src) >= 8;
+    bool bHi = static_cast<uint8_t>(base) >= 8;
+    uint8_t sCode = static_cast<uint8_t>(src) & 0x7;
+    uint8_t bCode = static_cast<uint8_t>(base) & 0x7;
+    buf.emit8(0x48 | (sHi ? 0x04 : 0) | (bHi ? 0x01 : 0));
+    buf.emit8(0x89);
+    buf.emit8(0x80 | (sCode << 3) | bCode);
+    if (bCode == 4) buf.emit8(0x24);
+    buf.emit32(static_cast<uint32_t>(disp));
+}
+
+} // namespace nevaarize
+
+#endif // NEVAARIZE_JIT_INTERNAL_HPP
