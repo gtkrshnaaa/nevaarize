@@ -2,7 +2,7 @@
 id: "007"
 title: "Run full Docker verification suites, example compatibility, and sync branches"
 type: "test"
-status: "in-progress"
+status: "done"
 created_at: "2026-11-30"
 updated_at: "2026-11-30"
 ---
@@ -18,8 +18,8 @@ Run full Docker verification suites, example compatibility, and sync branches
 - [x] Support scientific notation in lexer and `break`/`continue` in frontend and JIT
 - [x] Fix `JITArray` and `JITMap` forwarding on resize so aliased references stay valid
 - [x] Scope standalone function `visibleGlobals` to prevent future top-level variables from shadowing locals
-- [ ] Tests green in Docker (`scripts/test.sh verify` + 266/266 `examples/runExamples.sh`)
-- [ ] Documentation and verification report updated
+- [x] Tests green in Docker (`scripts/test.sh verify` + 266/266 `examples/runExamples.sh`)
+- [x] Documentation and verification report updated
 
 ## Context / Notes
 - Target files: 
