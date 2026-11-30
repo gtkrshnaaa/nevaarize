@@ -185,6 +185,15 @@ private:
     // Jump patches for return statements inside inlined function bodies
     std::vector<size_t> inlinedReturnPatches;
     std::vector<NodeIndex> activeFinallyBlocks;
+    size_t tryFrameDepth = 0;
+
+    struct LoopContext {
+        std::vector<size_t> breakPatches;
+        std::vector<size_t> continuePatches;
+        size_t finallyDepth = 0;
+        size_t tryDepth = 0;
+    };
+    std::vector<LoopContext> loopStack;
 
     // XMM register pinning for float variables in hot loops
     bool xmmInUse[8];  // XMM0-XMM7 usage tracking
@@ -213,6 +222,7 @@ private:
     void compileIf(const AST& ast, NodeIndex idx);
     void compileWhile(const AST& ast, NodeIndex idx);
     void compileFor(const AST& ast, NodeIndex idx);
+    void compileBreakOrContinue(const AST& ast, bool isBreak);
     void compileReturn(const AST& ast, NodeIndex idx);
     void compileTryCatch(const AST& ast, NodeIndex idx);
     void compileThrow(const AST& ast, NodeIndex idx);

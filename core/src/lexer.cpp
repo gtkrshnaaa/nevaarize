@@ -24,7 +24,7 @@ struct KeywordEntry {
     TokenType type;
 };
 
-constexpr std::array<KeywordEntry, 23> keywords = {{
+constexpr std::array<KeywordEntry, 25> keywords = {{
     {"function", TokenType::FUNC},
     {"func", TokenType::FUNC},
     {"async", TokenType::ASYNC},
@@ -36,6 +36,8 @@ constexpr std::array<KeywordEntry, 23> keywords = {{
     {"for", TokenType::FOR},
     {"while", TokenType::WHILE},
     {"in", TokenType::IN},
+    {"break", TokenType::BREAK},
+    {"continue", TokenType::CONTINUE},
     {"struct", TokenType::STRUCT},
     {"import", TokenType::IMPORT},
     {"as", TokenType::AS},
@@ -226,6 +228,19 @@ Token Lexer::scanNumber() {
         isFloat = true;
         advance();
         while (isDigit(peek())) advance();
+    }
+
+    if (peek() == 'e' || peek() == 'E') {
+        char next = peekNext();
+        if (isDigit(next) ||
+            ((next == '+' || next == '-') && (current + 2 < source.size()) && isDigit(source[current + 2]))) {
+            isFloat = true;
+            advance();
+            if (peek() == '+' || peek() == '-') {
+                advance();
+            }
+            while (isDigit(peek())) advance();
+        }
     }
 
     std::string_view lexeme = source.substr(start, current - start);

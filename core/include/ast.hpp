@@ -56,6 +56,8 @@ enum class NodeType : uint8_t {
     IF_STMT,
     FOR_STMT,
     WHILE_STMT,
+    BREAK_STMT,
+    CONTINUE_STMT,
     RETURN_STMT,
     TRY_STMT,
     CATCH_STMT,
@@ -227,6 +229,8 @@ inline constexpr const char* nodeTypeToString(NodeType type) {
         case NodeType::IF_STMT: return "IF_STMT";
         case NodeType::FOR_STMT: return "FOR_STMT";
         case NodeType::WHILE_STMT: return "WHILE_STMT";
+        case NodeType::BREAK_STMT: return "BREAK_STMT";
+        case NodeType::CONTINUE_STMT: return "CONTINUE_STMT";
         case NodeType::RETURN_STMT: return "RETURN_STMT";
         case NodeType::TRY_STMT: return "TRY_STMT";
         case NodeType::CATCH_STMT: return "CATCH_STMT";

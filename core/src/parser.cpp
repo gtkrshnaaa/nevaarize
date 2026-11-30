@@ -241,7 +241,10 @@ NodeIndex Parser::funcDeclaration(bool isAsync) {
 
     skipNewlines();
     consume(TokenType::LBRACE, "Expected '{' before function body");
+    int savedLoopDepth = loopDepth;
+    loopDepth = 0;
     node.left = block();
+    loopDepth = savedLoopDepth;
 
     return ast.addNode(std::move(node));
 }
@@ -314,6 +317,8 @@ NodeIndex Parser::statement() {
     if (match(TokenType::IF)) return ifStatement();
     if (match(TokenType::FOR)) return forStatement();
     if (match(TokenType::WHILE)) return whileStatement();
+    if (match(TokenType::BREAK)) return breakStatement();
+    if (match(TokenType::CONTINUE)) return continueStatement();
     if (match(TokenType::RETURN)) return returnStatement();
     if (match(TokenType::TRY)) return tryStatement();
     if (match(TokenType::THROW)) return throwStatement();
@@ -390,7 +395,9 @@ NodeIndex Parser::forStatement() {
 
     skipNewlines();
     consume(TokenType::LBRACE, "Expected '{' after for clause");
+    loopDepth++;
     NodeIndex body = block();
+    loopDepth--;
 
     ASTNode node(NodeType::FOR_STMT, forToken.line, forToken.column);
     node.name = std::string(iterVar.lexeme);
@@ -408,13 +415,45 @@ NodeIndex Parser::whileStatement() {
 
     skipNewlines();
     consume(TokenType::LBRACE, "Expected '{' after while condition");
+    loopDepth++;
     NodeIndex body = block();
+    loopDepth--;
 
     ASTNode node(NodeType::WHILE_STMT, whileToken.line, whileToken.column);
     node.left = condition;
     node.right = body;
 
     return ast.addNode(std::move(node));
+}
+
+NodeIndex Parser::breakStatement() {
+    Token tok = previous();
+    if (loopDepth <= 0) {
+        error(tok, "'break' used outside of a loop");
+        return INVALID_NODE;
+    }
+    if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+        !check(TokenType::RBRACE) && !isAtEnd()) {
+        error(peek(), "Unexpected token after 'break'");
+        synchronize();
+        return INVALID_NODE;
+    }
+    return ast.addNode(ASTNode(NodeType::BREAK_STMT, tok.line, tok.column));
+}
+
+NodeIndex Parser::continueStatement() {
+    Token tok = previous();
+    if (loopDepth <= 0) {
+        error(tok, "'continue' used outside of a loop");
+        return INVALID_NODE;
+    }
+    if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+        !check(TokenType::RBRACE) && !isAtEnd()) {
+        error(peek(), "Unexpected token after 'continue'");
+        synchronize();
+        return INVALID_NODE;
+    }
+    return ast.addNode(ASTNode(NodeType::CONTINUE_STMT, tok.line, tok.column));
 }
 
 NodeIndex Parser::tryStatement() {

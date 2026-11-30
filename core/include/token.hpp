@@ -41,6 +41,8 @@ enum class TokenType : uint8_t {
     FOR,
     WHILE,
     IN,
+    BREAK,
+    CONTINUE,
     STRUCT,
     IMPORT,
     AS,
@@ -159,6 +161,8 @@ inline constexpr const char* tokenTypeToString(TokenType type) {
         case TokenType::FOR: return "FOR";
         case TokenType::WHILE: return "WHILE";
         case TokenType::IN: return "IN";
+        case TokenType::BREAK: return "BREAK";
+        case TokenType::CONTINUE: return "CONTINUE";
         case TokenType::STRUCT: return "STRUCT";
         case TokenType::IMPORT: return "IMPORT";
         case TokenType::AS: return "AS";

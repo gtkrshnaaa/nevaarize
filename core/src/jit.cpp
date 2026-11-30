@@ -10817,6 +10817,8 @@ CompiledFunc JIT::compile(const AST& ast) {
     knownFloatVars.clear();
     knownStringVars.clear();
     activeFinallyBlocks.clear();
+    loopStack.clear();
+    tryFrameDepth = 0;
     hoistedFloatConstants.clear();
     std::memset(xmmInUse, 0, sizeof(xmmInUse));
     if (!isReplMode) {
@@ -11420,6 +11422,14 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         case NodeType::FOR_STMT:
             compileFor(ast, idx);
             break;
+
+        case NodeType::BREAK_STMT:
+            compileBreakOrContinue(ast, true);
+            break;
+
+        case NodeType::CONTINUE_STMT:
+            compileBreakOrContinue(ast, false);
+            break;
             
         case NodeType::RETURN_STMT:
             compileReturn(ast, idx);
@@ -11700,7 +11710,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
              (currNode.binaryOp == BinaryOp::DIV || currNode.binaryOp == BinaryOp::MOD))) {
             loopHasCalls = true;
         }
-        if (currNode.type == NodeType::WHILE_STMT || currNode.type == NodeType::FOR_STMT) {
+        if (currNode.type == NodeType::WHILE_STMT || currNode.type == NodeType::FOR_STMT ||
+            currNode.type == NodeType::BREAK_STMT || currNode.type == NodeType::CONTINUE_STMT) {
             loopHasNestedLoops = true;
         }
         if (currNode.type == NodeType::IDENTIFIER || currNode.type == NodeType::VAR_ASSIGN) {
@@ -11994,6 +12005,11 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     std::vector<ShadowAccum> shadowAccums;
     std::vector<size_t> unrollExitPatches; // Local vector for unrolled early-exit patch points
     
+    LoopContext loopCtx;
+    loopCtx.finallyDepth = activeFinallyBlocks.size();
+    loopCtx.tryDepth = tryFrameDepth;
+    loopStack.push_back(std::move(loopCtx));
+
     if (inlineCondition && counterPinned && limitPinned && !loopHasNestedLoops) {
         // Allocate shadow accumulators ONLY for pure additive XMM-pinned float accumulators
         for (const auto& xpv : xmmPins) {
@@ -12073,6 +12089,13 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             compileStatement(ast, node.right);
         }
     }
+
+    LoopContext finishedWhileCtx = std::move(loopStack.back());
+    loopStack.pop_back();
+
+    for (size_t patchOffset : finishedWhileCtx.continuePatches) {
+        buf.patch32(patchOffset, static_cast<uint32_t>(static_cast<int32_t>(loopStart - (patchOffset + 4))));
+    }
     
     // jmp loop_start
     buf.emit8(0xE9);
@@ -12088,6 +12111,10 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     for (size_t patchOffset : unrollExitPatches) {
         int32_t earlyExitOffset = static_cast<int32_t>(loopEnd - (patchOffset + 4));
         buf.patch32(patchOffset, static_cast<uint32_t>(earlyExitOffset));
+    }
+
+    for (size_t patchOffset : finishedWhileCtx.breakPatches) {
+        buf.patch32(patchOffset, static_cast<uint32_t>(static_cast<int32_t>(loopEnd - (patchOffset + 4))));
     }
 
     // Merge shadow accumulators into primary: addsd primary, shadow
@@ -12376,9 +12403,22 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         knownFloatVars.erase(iterName);
         knownStringVars.erase(iterName);
 
+        LoopContext collLoopCtx;
+        collLoopCtx.finallyDepth = activeFinallyBlocks.size();
+        collLoopCtx.tryDepth = tryFrameDepth;
+        loopStack.push_back(std::move(collLoopCtx));
+
         // Compile loop body
         if (node.right != INVALID_NODE) {
             compileStatement(ast, node.right);
+        }
+
+        LoopContext finishedCollCtx = std::move(loopStack.back());
+        loopStack.pop_back();
+
+        size_t continueTarget = buf.getOffset();
+        for (size_t patchOffset : finishedCollCtx.continuePatches) {
+            buf.patch32(patchOffset, static_cast<uint32_t>(static_cast<int32_t>(continueTarget - (patchOffset + 4))));
         }
         
         // Increment idx: inc qword ptr [rbp + idxSlot]
@@ -12393,6 +12433,9 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         // Patch loop exit
         size_t loopEnd = buf.getOffset();
         buf.patch32(jgePatch, static_cast<int32_t>(loopEnd - (jgePatch + 4)));
+        for (size_t patchOffset : finishedCollCtx.breakPatches) {
+            buf.patch32(patchOffset, static_cast<uint32_t>(static_cast<int32_t>(loopEnd - (patchOffset + 4))));
+        }
         
         // Cleanup iterator variable and restore loop-invariant static types
         intersectSet(knownIntVars, loopEntryInt);
@@ -12462,7 +12505,8 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
              (currNode.binaryOp == BinaryOp::DIV || currNode.binaryOp == BinaryOp::MOD))) {
             loopHasCalls = true;
         }
-        if (currNode.type == NodeType::WHILE_STMT || currNode.type == NodeType::FOR_STMT) {
+        if (currNode.type == NodeType::WHILE_STMT || currNode.type == NodeType::FOR_STMT ||
+            currNode.type == NodeType::BREAK_STMT || currNode.type == NodeType::CONTINUE_STMT) {
             loopHasNestedLoops = true;
         }
         if (currNode.type == NodeType::IDENTIFIER || currNode.type == NodeType::VAR_ASSIGN) {
@@ -12682,6 +12726,11 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
     std::vector<ShadowAccum> shadowAccums;
     std::vector<size_t> unrollExitPatches;
 
+    LoopContext rangeLoopCtx;
+    rangeLoopCtx.finallyDepth = activeFinallyBlocks.size();
+    rangeLoopCtx.tryDepth = tryFrameDepth;
+    loopStack.push_back(std::move(rangeLoopCtx));
+
     if (iterPinned && limitPinned && !loopHasNestedLoops) {
         // Allocate shadow accumulators ONLY for pure additive XMM-pinned float variables
         for (const auto& xpv : xmmPins) {
@@ -12738,10 +12787,20 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
                 it->second.reg = sa.primaryXMM;
             }
         }
+        LoopContext finishedRangeCtx = std::move(loopStack.back());
+        loopStack.pop_back();
     } else {
         // Non-unrolled fallback
         if (node.right != INVALID_NODE) {
             compileStatement(ast, node.right);
+        }
+
+        LoopContext finishedRangeCtx = std::move(loopStack.back());
+        loopStack.pop_back();
+
+        size_t continueTarget = buf.getOffset();
+        for (size_t patchOffset : finishedRangeCtx.continuePatches) {
+            buf.patch32(patchOffset, static_cast<uint32_t>(static_cast<int32_t>(continueTarget - (patchOffset + 4))));
         }
 
         // Increment iterator
@@ -12750,6 +12809,10 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         } else {
             buf.emit8(0x48); buf.emit8(0xFF); buf.emit8(0x85); // inc [rbp+offset]
             buf.emit32(static_cast<uint32_t>(oldIterLoc.stackOffset));
+        }
+
+        for (size_t patchOffset : finishedRangeCtx.breakPatches) {
+            unrollExitPatches.push_back(patchOffset);
         }
     }
 
@@ -12904,6 +12967,7 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
         buf.emit32(0);
 
         emitPushFrame(finallyCatchRipPatch);
+        tryFrameDepth++;
         activeFinallyBlocks.push_back(finallyNode);
     }
 
@@ -12918,11 +12982,13 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
     if (node.right != INVALID_NODE) {
         size_t catchRipPatch = 0;
         emitPushFrame(catchRipPatch);
+        tryFrameDepth++;
 
         if (node.left != INVALID_NODE) {
             compileStatement(ast, node.left);
         }
 
+        tryFrameDepth--;
         emitPopFrame();
 
         buf.emit8(0xE9);
@@ -12966,6 +13032,7 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
 
     if (hasFinally) {
         activeFinallyBlocks.pop_back();
+        tryFrameDepth--;
 
         // Normal completion: pop finally frame and jump to finally block
         emitPopFrame();
@@ -13043,6 +13110,44 @@ void JIT::compileThrow(const AST& ast, NodeIndex idx) {
 }
 
 // Compile return statement
+void JIT::compileBreakOrContinue(const AST& ast, bool isBreak) {
+    if (loopStack.empty()) {
+        throw std::runtime_error(isBreak ? "'break' used outside of loop" : "'continue' used outside of loop");
+    }
+    CodeBuffer& buf = codegen.getCode();
+    const LoopContext& loopCtx = loopStack.back();
+
+    for (size_t i = tryFrameDepth; i > loopCtx.tryDepth; --i) {
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE7); // mov rdi, rsp
+        buf.emit8(0x53); // push rbx
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_pop_exception_frame));
+        buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+        buf.emit8(0x5B); // pop rbx
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(48); // add rsp, 48
+    }
+
+    if (activeFinallyBlocks.size() > loopCtx.finallyDepth) {
+        auto savedFinally = activeFinallyBlocks;
+        for (size_t i = savedFinally.size(); i > loopCtx.finallyDepth; --i) {
+            activeFinallyBlocks.assign(savedFinally.begin(), savedFinally.begin() + static_cast<ptrdiff_t>(i - 1));
+            compileStatement(ast, savedFinally[i - 1]);
+        }
+        activeFinallyBlocks = std::move(savedFinally);
+    }
+
+    buf.emit8(0xE9); // jmp rel32
+    size_t patchOff = buf.getOffset();
+    buf.emit32(0);
+    if (isBreak) {
+        loopStack.back().breakPatches.push_back(patchOff);
+    } else {
+        loopStack.back().continuePatches.push_back(patchOff);
+    }
+}
+
 void JIT::compileReturn(const AST& ast, NodeIndex idx) {
     const ASTNode& node = ast.get(idx);
     CodeBuffer& buf = codegen.getCode();
@@ -13563,6 +13668,8 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     knownFloatVars.clear();
     knownStringVars.clear();
     activeFinallyBlocks.clear();
+    loopStack.clear();
+    tryFrameDepth = 0;
     hoistedFloatConstants.clear();
     stackSize = 0;
     nextStackSlot = 0;

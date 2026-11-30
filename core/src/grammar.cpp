@@ -849,7 +849,9 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
 
                 const ASTNode& childNode = ast.get(child);
                 if (childNode.type == NodeType::RETURN_STMT ||
-                    childNode.type == NodeType::THROW_STMT) {
+                    childNode.type == NodeType::THROW_STMT ||
+                    childNode.type == NodeType::BREAK_STMT ||
+                    childNode.type == NodeType::CONTINUE_STMT) {
                     foundReturn = true;
                 }
             }
