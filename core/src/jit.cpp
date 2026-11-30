@@ -3790,6 +3790,116 @@ static inline void emitMovImm64(CodeBuffer& buf, X64Reg reg, uint64_t imm) {
     buf.emit64(imm);
 }
 
+static inline void emitFloatComparison(CodeBuffer& buf, BinaryOp op, X64Reg dstReg) {
+    bool dstHi = static_cast<uint8_t>(dstReg) >= 8;
+    uint8_t dstCode = static_cast<uint8_t>(dstReg) & 0x7;
+
+    if (op == BinaryOp::LT || op == BinaryOp::LTE) {
+        // ucomisd xmm1, xmm0 (reverse so unordered sets CF=1/ZF=1 -> seta/setae cleanly returns 0 on NaN)
+        buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x2E); buf.emit8(0xC8);
+        uint8_t setcc = (op == BinaryOp::LT) ? 0x97 : 0x93; // seta / setae
+        buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+        buf.emit8(0x0F); buf.emit8(setcc); buf.emit8(0xC0 | dstCode);
+    } else if (op == BinaryOp::GT || op == BinaryOp::GTE) {
+        // ucomisd xmm0, xmm1
+        buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x2E); buf.emit8(0xC1);
+        uint8_t setcc = (op == BinaryOp::GT) ? 0x97 : 0x93; // seta / setae
+        buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+        buf.emit8(0x0F); buf.emit8(setcc); buf.emit8(0xC0 | dstCode);
+    } else {
+        // EQ or NEQ must explicitly handle NaN parity flag (PF=1 when unordered)
+        X64Reg tmpReg = (dstReg == X64Reg::RAX) ? X64Reg::RCX : X64Reg::RAX;
+        uint8_t tmpCode = static_cast<uint8_t>(tmpReg);
+        buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x2E); buf.emit8(0xC1);
+        buf.emit8(0x50 + tmpCode); // push tmp (preserves EFLAGS)
+        if (op == BinaryOp::EQ) {
+            buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+            buf.emit8(0x0F); buf.emit8(0x94); buf.emit8(0xC0 | dstCode); // sete dst8
+            buf.emit8(0x40);
+            buf.emit8(0x0F); buf.emit8(0x9B); buf.emit8(0xC0 | tmpCode); // setnp tmp8
+            buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+            buf.emit8(0x20); buf.emit8(0xC0 | (tmpCode << 3) | dstCode); // and dst8, tmp8
+        } else {
+            buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+            buf.emit8(0x0F); buf.emit8(0x95); buf.emit8(0xC0 | dstCode); // setne dst8
+            buf.emit8(0x40);
+            buf.emit8(0x0F); buf.emit8(0x9A); buf.emit8(0xC0 | tmpCode); // setp tmp8
+            buf.emit8(0x40 | (dstHi ? 0x01 : 0));
+            buf.emit8(0x08); buf.emit8(0xC0 | (tmpCode << 3) | dstCode); // or dst8, tmp8
+        }
+        buf.emit8(0x58 + tmpCode); // pop tmp
+    }
+
+    // movzx dst, dst8
+    buf.emit8(0x48 | (dstHi ? 0x05 : 0));
+    buf.emit8(0x0F); buf.emit8(0xB6);
+    buf.emit8(0xC0 | (dstCode << 3) | dstCode);
+}
+
+extern "C" [[noreturn]] void jit_throw_arithmetic_error(int64_t isOverflow) {
+    JITExecutionGuard guard;
+    const char* msg = isOverflow ? "Signed integer division overflow" : "Division by zero";
+    void* s = jit_alloc_immortal_string(msg);
+    jit_throw_from_runtime(reinterpret_cast<int64_t>(s), 4);
+}
+
+static inline void emitCheckedIntDivMod(CodeBuffer& buf, X64Reg lhsReg, X64Reg rhsReg,
+                                        bool isMod, const bool regInUse[16]) {
+    bool saveRax = regInUse[static_cast<int>(X64Reg::RAX)] && lhsReg != X64Reg::RAX;
+    bool saveRdx = regInUse[static_cast<int>(X64Reg::RDX)] && lhsReg != X64Reg::RDX;
+    bool saveRcx = regInUse[static_cast<int>(X64Reg::RCX)] && lhsReg != X64Reg::RCX;
+
+    if (saveRax) buf.emit8(0x50);
+    if (saveRdx) buf.emit8(0x52);
+    if (saveRcx) buf.emit8(0x51);
+
+    // Push rhs then lhs, pop dividend -> RAX and divisor -> RCX safely for any register pair
+    if (static_cast<uint8_t>(rhsReg) >= 8) buf.emit8(0x41);
+    buf.emit8(0x50 | (static_cast<uint8_t>(rhsReg) & 0x7));
+    if (static_cast<uint8_t>(lhsReg) >= 8) buf.emit8(0x41);
+    buf.emit8(0x50 | (static_cast<uint8_t>(lhsReg) & 0x7));
+    buf.emit8(0x58); // pop rax (dividend)
+    buf.emit8(0x59); // pop rcx (divisor)
+
+    // Guard division / modulo by zero
+    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC9); // test rcx, rcx
+    buf.emit8(0x75); size_t jnzZero = buf.getOffset(); buf.emit8(0);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+    buf.emit8(0x31); buf.emit8(0xFF); // xor edi, edi
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_throw_arithmetic_error));
+    buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+    buf.patch8(jnzZero, static_cast<uint8_t>(buf.getOffset() - (jnzZero + 1)));
+
+    // Guard INT64_MIN / -1 signed overflow SIGFPE trap
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xF9); buf.emit8(0xFF); // cmp rcx, -1
+    buf.emit8(0x75); size_t jneNotNegOne = buf.getOffset(); buf.emit8(0);
+    emitMovImm64(buf, X64Reg::RDX, 0x8000000000000000ULL);
+    buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xD0); // cmp rax, rdx
+    buf.emit8(0x75); size_t jneNotMinInt = buf.getOffset(); buf.emit8(0);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+    buf.emit8(0xBF); buf.emit32(1); // mov edi, 1
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_throw_arithmetic_error));
+    buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+    size_t okOvTarget = buf.getOffset();
+    buf.patch8(jneNotNegOne, static_cast<uint8_t>(okOvTarget - (jneNotNegOne + 1)));
+    buf.patch8(jneNotMinInt, static_cast<uint8_t>(okOvTarget - (jneNotMinInt + 1)));
+
+    buf.emit8(0x48); buf.emit8(0x99); // cqo
+    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xF9); // idiv rcx
+
+    X64Reg srcReg = isMod ? X64Reg::RDX : X64Reg::RAX;
+    if (lhsReg != srcReg) {
+        bool dstHi = static_cast<uint8_t>(lhsReg) >= 8;
+        buf.emit8(0x48 | (dstHi ? 0x01 : 0));
+        buf.emit8(0x89);
+        buf.emit8(0xC0 | ((static_cast<uint8_t>(srcReg) & 0x7) << 3) | (static_cast<uint8_t>(lhsReg) & 0x7));
+    }
+
+    if (saveRcx) buf.emit8(0x59);
+    if (saveRdx) buf.emit8(0x5A);
+    if (saveRax) buf.emit8(0x58);
+}
+
 // Check if an AST node is statically known to be an Int
 bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
     if (idx == INVALID_NODE) return false;
@@ -4328,11 +4438,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 bool folded = true;
 
                 switch (node.binaryOp) {
-                    case BinaryOp::ADD: resFold = leftVal + rightVal; break;
-                    case BinaryOp::SUB: resFold = leftVal - rightVal; break;
-                    case BinaryOp::MUL: resFold = leftVal * rightVal; break;
-                    case BinaryOp::DIV: if (rightVal != 0) resFold = leftVal / rightVal; else folded = false; break;
-                    case BinaryOp::MOD: if (rightVal != 0) resFold = leftVal % rightVal; else folded = false; break;
+                    case BinaryOp::ADD: resFold = static_cast<int64_t>(static_cast<uint64_t>(leftVal) + static_cast<uint64_t>(rightVal)); break;
+                    case BinaryOp::SUB: resFold = static_cast<int64_t>(static_cast<uint64_t>(leftVal) - static_cast<uint64_t>(rightVal)); break;
+                    case BinaryOp::MUL: resFold = static_cast<int64_t>(static_cast<uint64_t>(leftVal) * static_cast<uint64_t>(rightVal)); break;
+                    case BinaryOp::DIV: if (rightVal != 0 && !(leftVal == (-9223372036854775807LL - 1) && rightVal == -1)) resFold = leftVal / rightVal; else folded = false; break;
+                    case BinaryOp::MOD: if (rightVal != 0 && !(leftVal == (-9223372036854775807LL - 1) && rightVal == -1)) resFold = leftVal % rightVal; else folded = false; break;
                     case BinaryOp::EQ:  resFold = (leftVal == rightVal); break;
                     case BinaryOp::NEQ: resFold = (leftVal != rightVal); break;
                     case BinaryOp::LT:  resFold = (leftVal < rightVal); break;
@@ -4342,7 +4452,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     case BinaryOp::BIT_AND: resFold = leftVal & rightVal; break;
                     case BinaryOp::BIT_OR:  resFold = leftVal | rightVal; break;
                     case BinaryOp::BIT_XOR: resFold = leftVal ^ rightVal; break;
-                    case BinaryOp::SHL:     resFold = leftVal << (rightVal & 63); break;
+                    case BinaryOp::SHL:     resFold = static_cast<int64_t>(static_cast<uint64_t>(leftVal) << (rightVal & 63)); break;
                     case BinaryOp::SHR:     resFold = static_cast<int64_t>(static_cast<uint64_t>(leftVal) >> (rightVal & 63)); break;
                     default: folded = false; break;
                 }
@@ -4401,6 +4511,97 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 }
             }
 
+            if (node.binaryOp == BinaryOp::AND || node.binaryOp == BinaryOp::OR) {
+                bool isAnd = (node.binaryOp == BinaryOp::AND);
+                int32_t resSlot = allocateStackSlot();
+
+                auto emitTruthyTest = [&](JITValue& val) {
+                    bool vHi = static_cast<uint8_t>(val.valueReg) >= 8;
+                    bool tHi = static_cast<uint8_t>(val.typeReg) >= 8;
+                    uint8_t vCode = static_cast<uint8_t>(val.valueReg) & 0x7;
+                    uint8_t tCode = static_cast<uint8_t>(val.typeReg) & 0x7;
+
+                    // nil (type == 5) is always falsy
+                    buf.emit8(0x48 | (tHi ? 0x01 : 0));
+                    buf.emit8(0x83);
+                    buf.emit8(0xF8 | tCode);
+                    buf.emit8(5);
+                    buf.emit8(0x75); size_t notNilPatch = buf.getOffset(); buf.emit8(0);
+                    emitXorReg(buf, val.valueReg);
+                    buf.patch8(notNilPatch, static_cast<uint8_t>(buf.getOffset() - (notNilPatch + 1)));
+
+                    // Float (type == 1): shift left 1 to treat -0.0 symmetrically with +0.0
+                    buf.emit8(0x48 | (tHi ? 0x01 : 0));
+                    buf.emit8(0x83);
+                    buf.emit8(0xF8 | tCode);
+                    buf.emit8(1);
+                    buf.emit8(0x75); size_t notFloatPatch = buf.getOffset(); buf.emit8(0);
+                    buf.emit8(0x48 | (vHi ? 0x04 : 0) | (tHi ? 0x01 : 0));
+                    buf.emit8(0x89);
+                    buf.emit8(0xC0 | (vCode << 3) | tCode);
+                    buf.emit8(0x48 | (tHi ? 0x01 : 0));
+                    buf.emit8(0xD1);
+                    buf.emit8(0xE0 | tCode);
+                    buf.emit8(0x48 | (tHi ? 0x04 : 0) | (vHi ? 0x01 : 0));
+                    buf.emit8(0x89);
+                    buf.emit8(0xC0 | (tCode << 3) | vCode);
+                    buf.patch8(notFloatPatch, static_cast<uint8_t>(buf.getOffset() - (notFloatPatch + 1)));
+
+                    // test val.valueReg, val.valueReg
+                    buf.emit8(0x48 | (vHi ? 0x05 : 0));
+                    buf.emit8(0x85);
+                    buf.emit8(0xC0 | (vCode << 3) | vCode);
+                };
+
+                JITValue left = compileExpr(ast, node.left);
+                emitTruthyTest(left);
+                freeReg(left.valueReg);
+                freeReg(left.typeReg);
+
+                buf.emit8(0x0F); buf.emit8(isAnd ? 0x84 : 0x85);
+                size_t scJumpPatch = buf.getOffset();
+                buf.emit32(0);
+
+                JITValue right = compileExpr(ast, node.right);
+                emitTruthyTest(right);
+                bool rvHi = static_cast<uint8_t>(right.valueReg) >= 8;
+                uint8_t rvCode = static_cast<uint8_t>(right.valueReg) & 0x7;
+                buf.emit8(0x40 | (rvHi ? 0x01 : 0));
+                buf.emit8(0x0F); buf.emit8(0x95); buf.emit8(0xC0 | rvCode); // setnz right8
+                buf.emit8(0x48 | (rvHi ? 0x05 : 0));
+                buf.emit8(0x0F); buf.emit8(0xB6); buf.emit8(0xC0 | (rvCode << 3) | rvCode);
+                buf.emit8(0x48 | (rvHi ? 0x04 : 0));
+                buf.emit8(0x89);
+                buf.emit8(0x85 | (rvCode << 3));
+                buf.emit32(static_cast<uint32_t>(resSlot));
+                freeReg(right.valueReg);
+                freeReg(right.typeReg);
+
+                buf.emit8(0xE9);
+                size_t doneJumpPatch = buf.getOffset();
+                buf.emit32(0);
+
+                size_t scTarget = buf.getOffset();
+                buf.patch32(scJumpPatch, static_cast<uint32_t>(scTarget - (scJumpPatch + 4)));
+                buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+                buf.emit32(static_cast<uint32_t>(resSlot));
+                buf.emit32(isAnd ? 0 : 1);
+
+                size_t doneTarget = buf.getOffset();
+                buf.patch32(doneJumpPatch, static_cast<uint32_t>(doneTarget - (doneJumpPatch + 4)));
+
+                JITValue result;
+                result.valueReg = allocateReg();
+                result.typeReg = allocateReg();
+                bool resHi = static_cast<uint8_t>(result.valueReg) >= 8;
+                buf.emit8(0x48 | (resHi ? 0x04 : 0));
+                buf.emit8(0x8B);
+                buf.emit8(0x85 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3));
+                buf.emit32(static_cast<uint32_t>(resSlot));
+                emitXorReg(buf, result.typeReg);
+                return result;
+            }
+
             JITValue left = compileExpr(ast, node.left);
             JITValue right = {X64Reg::RAX, X64Reg::RAX}; // Initialize to silence warning
             bool rightIsImm = false;
@@ -4440,6 +4641,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         n.type == NodeType::MEMBER_ACCESS ||
                         n.type == NodeType::ARRAY_LITERAL ||
                         n.type == NodeType::MAP_LITERAL ||
+                        n.type == NodeType::STRUCT_INIT ||
                         n.type == NodeType::AWAIT_EXPR) {
                         rightHasCalls = true;
                         break;
@@ -4456,7 +4658,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 }
                 bool rightIsComplex = (rNode.type == NodeType::BINARY_OP ||
                                        rNode.type == NodeType::UNARY_OP ||
-                                       freeRegs < 6);
+                                       freeRegs <= 8);
 
                 if (rightHasCalls || rightIsComplex) {
                     int32_t savedLeftValSlot = allocateStackSlot();
@@ -5006,79 +5208,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                      break;
                 }
                 case BinaryOp::DIV: {
-                    bool needSaveRax = regInUse[static_cast<int>(X64Reg::RAX)] && 
-                                       result.valueReg != X64Reg::RAX && 
-                                       right.valueReg != X64Reg::RAX;
-                    bool needSaveRdx = regInUse[static_cast<int>(X64Reg::RDX)] && 
-                                       result.valueReg != X64Reg::RDX && 
-                                       right.valueReg != X64Reg::RDX;
-                    if (needSaveRax) buf.emit8(0x50); // push rax
-                    if (needSaveRdx) buf.emit8(0x52); // push rdx
-
-                    // push right (divisor) to stack
-                    bool rValHigh = static_cast<uint8_t>(right.valueReg) >= 8;
-                    if (rValHigh) buf.emit8(0x41);
-                    buf.emit8(0x50 | (static_cast<uint8_t>(right.valueReg) & 0x7));
-
-                    // mov rax, result (dividend)
-                    if (result.valueReg != X64Reg::RAX) {
-                        bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
-                        buf.emit8(0x48 | (resHigh ? 0x04 : 0));
-                        buf.emit8(0x89);
-                        buf.emit8(0xC0 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3));
-                    }
-                    buf.emit8(0x48); buf.emit8(0x99); // cqo
-                    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0x3C); buf.emit8(0x24); // idiv qword ptr [rsp]
-                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
-
-                    // mov result, rax (quotient)
-                    if (result.valueReg != X64Reg::RAX) {
-                        bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
-                        buf.emit8(0x48 | (resHigh ? 0x01 : 0));
-                        buf.emit8(0x89);
-                        buf.emit8(0xC0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
-                    }
-
-                    if (needSaveRdx) buf.emit8(0x5A); // pop rdx
-                    if (needSaveRax) buf.emit8(0x58); // pop rax
+                    emitCheckedIntDivMod(buf, result.valueReg, right.valueReg, false, regInUse);
                     break;
                 }
                 case BinaryOp::MOD: {
-                    bool needSaveRax = regInUse[static_cast<int>(X64Reg::RAX)] && 
-                                       result.valueReg != X64Reg::RAX && 
-                                       right.valueReg != X64Reg::RAX;
-                    bool needSaveRdx = regInUse[static_cast<int>(X64Reg::RDX)] && 
-                                       result.valueReg != X64Reg::RDX && 
-                                       right.valueReg != X64Reg::RDX;
-                    if (needSaveRax) buf.emit8(0x50); // push rax
-                    if (needSaveRdx) buf.emit8(0x52); // push rdx
-
-                    // push right (divisor) to stack
-                    bool rValHigh = static_cast<uint8_t>(right.valueReg) >= 8;
-                    if (rValHigh) buf.emit8(0x41);
-                    buf.emit8(0x50 | (static_cast<uint8_t>(right.valueReg) & 0x7));
-
-                    // mov rax, result (dividend)
-                    if (result.valueReg != X64Reg::RAX) {
-                        bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
-                        buf.emit8(0x48 | (resHigh ? 0x04 : 0));
-                        buf.emit8(0x89);
-                        buf.emit8(0xC0 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3));
-                    }
-                    buf.emit8(0x48); buf.emit8(0x99); // cqo
-                    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0x3C); buf.emit8(0x24); // idiv qword ptr [rsp]
-                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
-
-                    // mov result, rdx (remainder)
-                    if (result.valueReg != X64Reg::RDX) {
-                        bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
-                        buf.emit8(0x48 | (resHigh ? 0x01 : 0));
-                        buf.emit8(0x89);
-                        buf.emit8(0xD0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
-                    }
-
-                    if (needSaveRdx) buf.emit8(0x5A); // pop rdx
-                    if (needSaveRax) buf.emit8(0x58); // pop rax
+                    emitCheckedIntDivMod(buf, result.valueReg, right.valueReg, true, regInUse);
                     break;
                 }
                 case BinaryOp::AND: {
@@ -5352,30 +5486,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                      node.binaryOp == BinaryOp::EQ  || node.binaryOp == BinaryOp::NEQ);
                 bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
                 if (isComparison) {
-                    // ucomisd xmm0, xmm1
-                    buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x2E); buf.emit8(0xC1);
-                    uint8_t setcc = 0;
-                    switch (node.binaryOp) {
-                        case BinaryOp::LT:  setcc = 0x92; break; // setb
-                        case BinaryOp::GT:  setcc = 0x97; break; // seta
-                        case BinaryOp::LTE: setcc = 0x96; break; // setbe
-                        case BinaryOp::GTE: setcc = 0x93; break; // setae
-                        case BinaryOp::EQ:  setcc = 0x94; break; // sete
-                        case BinaryOp::NEQ: setcc = 0x95; break; // setne
-                        default: break;
-                    }
-                    buf.emit8(0x40 | (resHigh ? 0x01 : 0));
-                    buf.emit8(0x0F);
-                    buf.emit8(setcc);
-                    buf.emit8(0xC0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
-                    
-                    // movzx result, result
-                    buf.emit8(0x48 | (resHigh ? 0x04 : 0) | (resHigh ? 0x01 : 0));
-                    buf.emit8(0x0F);
-                    buf.emit8(0xB6);
-                    buf.emit8(0xC0 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3) | (static_cast<uint8_t>(result.valueReg) & 0x7));
-                    
-                    // Set type to INT/BOOL (0)
+                    emitFloatComparison(buf, node.binaryOp, result.valueReg);
                     emitXorReg(buf, result.typeReg);
                 } else {
                     switch (node.binaryOp) {
@@ -5414,7 +5525,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.patch32(patch, static_cast<uint32_t>(offset));
                 }
 
-                // Runtime type guard: if type > 1 (not INT/FLOAT), skip float path
+                // Runtime type guard: if either operand has type > 1 (not INT/FLOAT), skip float path
                 // and use integer comparison instead (for MAP, ARRAY, STRING, etc.)
                 bool lTypeHighG = static_cast<uint8_t>(left.typeReg) >= 8;
                 buf.emit8(0x48 | (lTypeHighG ? 0x01 : 0));
@@ -5425,6 +5536,18 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 buf.emit8(0x0F); buf.emit8(0x87); // JA near (jump if type > 1)
                 size_t jaIntPathPatch = buf.getOffset();
                 buf.emit32(0);
+
+                size_t jaRightIntPathPatch = 0;
+                if (!rightIsImm) {
+                    bool rTypeHighG = static_cast<uint8_t>(right.typeReg) >= 8;
+                    buf.emit8(0x48 | (rTypeHighG ? 0x01 : 0));
+                    buf.emit8(0x83);
+                    buf.emit8(0xF8 | (static_cast<uint8_t>(right.typeReg) & 0x7));
+                    buf.emit8(0x01);
+                    buf.emit8(0x0F); buf.emit8(0x87);
+                    jaRightIntPathPatch = buf.getOffset();
+                    buf.emit32(0);
+                }
                 
                 // Check Left Type
                 bool lTypeHigh = static_cast<uint8_t>(left.typeReg) >= 8;
@@ -5483,7 +5606,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                      buf.emit8(0x48 | (tHigh ? 0x01 : 0));
                      buf.emit8(0x0F);
                      buf.emit8(0x2A);
-                     buf.emit8(0xCB | (static_cast<uint8_t>(result.typeReg) & 0x7)); // xmm1 = 0xCB? (1 << 3) | reg. Yes.
+                     buf.emit8(0xC8 | (static_cast<uint8_t>(result.typeReg) & 0x7)); // xmm1
                 } else {
                     // Similar checks for Right
                     bool rTypeHigh = static_cast<uint8_t>(right.typeReg) >= 8;
@@ -5528,30 +5651,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                      node.binaryOp == BinaryOp::EQ  || node.binaryOp == BinaryOp::NEQ);
                 bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
                 if (isComparison) {
-                    // ucomisd xmm0, xmm1
-                    buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x2E); buf.emit8(0xC1);
-                    uint8_t setcc = 0;
-                    switch (node.binaryOp) {
-                        case BinaryOp::LT:  setcc = 0x92; break; // setb
-                        case BinaryOp::GT:  setcc = 0x97; break; // seta
-                        case BinaryOp::LTE: setcc = 0x96; break; // setbe
-                        case BinaryOp::GTE: setcc = 0x93; break; // setae
-                        case BinaryOp::EQ:  setcc = 0x94; break; // sete
-                        case BinaryOp::NEQ: setcc = 0x95; break; // setne
-                        default: break;
-                    }
-                    buf.emit8(0x40 | (resHigh ? 0x01 : 0));
-                    buf.emit8(0x0F);
-                    buf.emit8(setcc);
-                    buf.emit8(0xC0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
-                    
-                    // movzx result, result
-                    buf.emit8(0x48 | (resHigh ? 0x04 : 0) | (resHigh ? 0x01 : 0));
-                    buf.emit8(0x0F);
-                    buf.emit8(0xB6);
-                    buf.emit8(0xC0 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3) | (static_cast<uint8_t>(result.valueReg) & 0x7));
-                    
-                    // Set type to INT/BOOL (0)
+                    emitFloatComparison(buf, node.binaryOp, result.valueReg);
                     emitXorReg(buf, result.typeReg);
                 } else {
                     switch(node.binaryOp) {
@@ -5585,12 +5685,15 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 }
 
                 // Jump over intCompStart for the FLOAT path
-                buf.emit8(0xEB); 
+                buf.emit8(0xE9); 
                 size_t jmpOverIntComp = buf.getOffset();
-                buf.emit8(0x00);
+                buf.emit32(0);
                 // === INTEGER COMPARISON PATH (for non-INT/FLOAT types: MAP, ARRAY, STRING, etc.) ===
                 size_t intCompStart = buf.getOffset();
                 buf.patch32(jaIntPathPatch, static_cast<uint32_t>(intCompStart - (jaIntPathPatch + 4)));
+                if (jaRightIntPathPatch != 0) {
+                    buf.patch32(jaRightIntPathPatch, static_cast<uint32_t>(intCompStart - (jaRightIntPathPatch + 4)));
+                }
 
                 // result.valueReg already contains left value from IDENTIFIER load
                 // Perform integer comparison (CMP + SETcc)
@@ -5623,9 +5726,19 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         buf.emit8(0x0F); buf.emit8(0x9C); // SETL
                         buf.emit8(0xC0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
                         break;
+                    case BinaryOp::LTE:
+                        buf.emit8(0x40 | (resHighI ? 0x01 : 0));
+                        buf.emit8(0x0F); buf.emit8(0x9E); // SETLE
+                        buf.emit8(0xC0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
+                        break;
                     case BinaryOp::GT:
                         buf.emit8(0x40 | (resHighI ? 0x01 : 0));
                         buf.emit8(0x0F); buf.emit8(0x9F); // SETG
+                        buf.emit8(0xC0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
+                        break;
+                    case BinaryOp::GTE:
+                        buf.emit8(0x40 | (resHighI ? 0x01 : 0));
+                        buf.emit8(0x0F); buf.emit8(0x9D); // SETGE
                         buf.emit8(0xC0 | (static_cast<uint8_t>(result.valueReg) & 0x7));
                         break;
                     default:
@@ -5651,7 +5764,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 size_t trueEndPos = buf.getOffset();
 
                 // 1. Patch the float path's jump over intCompStart
-                buf.patch8(jmpOverIntComp, static_cast<uint8_t>(trueEndPos - (jmpOverIntComp + 1)));
+                buf.patch32(jmpOverIntComp, static_cast<uint32_t>(trueEndPos - (jmpOverIntComp + 4)));
 
                 // 2. Patch the integer path's jump to the VERY END
                 int32_t jmpOffset = static_cast<int32_t>(trueEndPos - (jmpPatch + 4));
@@ -6337,29 +6450,27 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     
                 case UnaryOp::NOT: {
                     bool valHigh = static_cast<uint8_t>(operand.valueReg) >= 8;
-                    
+                    uint8_t valCode = static_cast<uint8_t>(operand.valueReg) & 0x7;
+
                     // test operand, operand
                     buf.emit8(0x48 | (valHigh ? 0x05 : 0));
                     buf.emit8(0x85);
-                    buf.emit8(0xC0 | ((static_cast<uint8_t>(operand.valueReg) & 0x7) << 3) | 
-                              (static_cast<uint8_t>(operand.valueReg) & 0x7));
-                    
-                    // setz al
+                    buf.emit8(0xC0 | (valCode << 3) | valCode);
+
+                    // setz operand8 (preserves RAX when operand != RAX)
+                    buf.emit8(0x40 | (valHigh ? 0x01 : 0));
                     buf.emit8(0x0F);
                     buf.emit8(0x94);
-                    buf.emit8(0xC0);
-                    
-                    // movzx operand, al
-                    buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+                    buf.emit8(0xC0 | valCode);
+
+                    // movzx operand, operand8
+                    buf.emit8(0x48 | (valHigh ? 0x05 : 0));
                     buf.emit8(0x0F);
                     buf.emit8(0xB6);
-                    buf.emit8(0xC0 | ((static_cast<uint8_t>(operand.valueReg) & 0x7) << 3));
-                    
+                    buf.emit8(0xC0 | (valCode << 3) | valCode);
+
                     // Set type to INT (0)
-                    bool typeHigh = static_cast<uint8_t>(operand.typeReg) >= 8;
-                    buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(operand.typeReg) & 0x7));
-                    buf.emit64(0);
+                    emitXorReg(buf, operand.typeReg);
                     break;
                 }
 

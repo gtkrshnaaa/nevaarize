@@ -169,6 +169,7 @@ private:
 
     // Jump patches for return statements inside inlined function bodies
     std::vector<size_t> inlinedReturnPatches;
+    std::vector<NodeIndex> activeFinallyBlocks;
 
     // XMM register pinning for float variables in hot loops
     bool xmmInUse[8];  // XMM0-XMM7 usage tracking
@@ -187,6 +188,8 @@ private:
     JITValue compileExpr(const AST& ast, NodeIndex idx);
     bool isStaticInt(const AST& ast, NodeIndex idx) const;
     bool isStaticFloat(const AST& ast, NodeIndex idx) const;
+    void invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx);
+    bool isPureAdditiveFloatAccum(const AST& ast, NodeIndex bodyIdx, const std::string& varName) const;
     
     // AST compilation - statements
     void compileStatement(const AST& ast, NodeIndex idx);
