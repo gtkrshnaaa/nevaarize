@@ -34,6 +34,7 @@ struct VarLocation {
     bool isRegister = false;      // Pinned to a general-purpose register
     bool isXMMRegister = false;   // Pinned to an XMM register (for float variables)
     X64Reg reg = X64Reg::RAX;     // GPR or XMM register depending on which flag is set
+    std::string structType;       // Known struct type name if bound to a struct variable
 };
 
 /**
@@ -41,8 +42,8 @@ struct VarLocation {
  * Holds register for value bits and register for type tag.
  */
 struct JITValue {
-    X64Reg valueReg;
-    X64Reg typeReg;
+    X64Reg valueReg = X64Reg::RSP;
+    X64Reg typeReg = X64Reg::RSP;
 };
 
 /**
@@ -136,10 +137,12 @@ private:
     
     // Struct storage
     struct StructInfo {
+        int64_t structId = 0;
         std::vector<std::string> fieldNames;
-        size_t size;
+        size_t size = 0;
     };
     std::unordered_map<std::string, StructInfo> structs;
+    int64_t nextStructId = 1;
     
     // Module storage (for IMPORT_FILE)
     struct ModuleInfo {

@@ -125,8 +125,8 @@ public:
     ~SharedMemoryRegion() {
         std::lock_guard<std::mutex> lock(mutex);
         if (data) free(data);
-        for (void* p : overflow) {
-            free(p);
+        for (const auto& block : overflow) {
+            free(block.base);
         }
         overflow.clear();
     }
@@ -141,7 +141,7 @@ public:
         }
         void* ptr = malloc(bytes);
         if (ptr) {
-            overflow.push_back(ptr);
+            overflow.push_back({static_cast<uint8_t*>(ptr), bytes});
         }
         return ptr;
     }
@@ -149,19 +149,24 @@ public:
     bool contains(const void* ptr) const {
         if (!ptr) return false;
         std::lock_guard<std::mutex> lock(mutex);
-        if (data && ptr >= data && ptr < (data + used)) return true;
-        for (void* p : overflow) {
-            if (p == ptr) return true;
+        const uint8_t* p = static_cast<const uint8_t*>(ptr);
+        if (data && p >= data && p < (data + used)) return true;
+        for (const auto& block : overflow) {
+            if (p >= block.base && p < (block.base + block.size)) return true;
         }
         return false;
     }
 
 private:
+    struct OverflowBlock {
+        uint8_t* base;
+        size_t size;
+    };
     uint8_t* data;
     size_t capacity;
     size_t used;
     mutable std::mutex mutex;
-    std::vector<void*> overflow;
+    std::vector<OverflowBlock> overflow;
 };
 
 /**
@@ -508,6 +513,7 @@ public:
     size_t getTotalAllocated() const { return totalAllocated; }
     size_t getCollectCount() const { return collectCount; }
     size_t getRootCount() const { return roots.size(); }
+    bool isTrackedPayload(uintptr_t addr) const { return containsPayload(addr); }
 
 private:
     static constexpr uintptr_t EMPTY_BUCKET = 0;

@@ -490,9 +490,22 @@ NodeIndex Parser::assignmentOrExprStmt() {
         return INVALID_NODE;
     }
 
+    auto requireStmtEnd = [this]() -> bool {
+        if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+            !check(TokenType::RBRACE) && !isAtEnd()) {
+            error(peek(), "Unexpected token after statement");
+            synchronize();
+            return false;
+        }
+        return true;
+    };
+
     if (match(TokenType::EQUAL)) {
         NodeIndex value = expression();
         if (value == INVALID_NODE) {
+            return INVALID_NODE;
+        }
+        if (!requireStmtEnd()) {
             return INVALID_NODE;
         }
 
@@ -517,7 +530,11 @@ NodeIndex Parser::assignmentOrExprStmt() {
             return ast.addNode(std::move(node));
         }
 
-        error(ast.get(expr).type == NodeType::IDENTIFIER ? previous() : previous(), "Invalid assignment target");
+        error(previous(), "Invalid assignment target");
+        return INVALID_NODE;
+    }
+
+    if (!requireStmtEnd()) {
         return INVALID_NODE;
     }
 
