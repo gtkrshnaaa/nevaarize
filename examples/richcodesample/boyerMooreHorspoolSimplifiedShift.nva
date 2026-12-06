@@ -1,0 +1,36 @@
+// Boyer-Moore-Horspool Simplified Shift String Search
+
+func testHorspool() {
+    // Alphabet 0..3, Pattern: [1, 2, 3, 2] (m = 4)
+    pat = [1, 2, 3, 2]
+    m = 4
+    shift = [4, 4, 4, 4]
+    k = 0
+    while (k < m - 1) {
+        shift[pat[k]] = m - 1 - k
+        k = k + 1
+    }
+    txt = [0, 0, 1, 2, 3, 2, 0]
+    n = 7
+    pos = 0
+    found = -1
+    while (pos <= n - m) {
+        j = m - 1
+        while (j >= 0 and pat[j] == txt[pos + j]) {
+            j = j - 1
+        }
+        if (j < 0) {
+            found = pos
+            pos = n
+        } else {
+            pos = pos + shift[txt[pos + m - 1]]
+        }
+    }
+    if (found == 2) {
+        print("PASS: boyerMooreHorspoolSimplifiedShift")
+    } else {
+        print("FAIL: boyerMooreHorspoolSimplifiedShift")
+    }
+}
+
+testHorspool()

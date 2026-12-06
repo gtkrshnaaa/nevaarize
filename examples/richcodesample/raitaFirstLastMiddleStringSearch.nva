@@ -1,0 +1,35 @@
+// Raita First-Last-Middle String Search
+
+func testRaita() {
+    pat = [1, 2, 3, 2, 1]
+    m = 5
+    txt = [0, 1, 2, 3, 2, 1, 0]
+    n = 7
+    mid = 2
+    found = -1
+    pos = 0
+    while (pos <= n - m) {
+        if (txt[pos] == pat[0] and txt[pos + m - 1] == pat[m - 1] and txt[pos + mid] == pat[mid]) {
+            ok = 1
+            k = 1
+            while (k < m - 1) {
+                if (txt[pos + k] != pat[k]) {
+                    ok = 0
+                }
+                k = k + 1
+            }
+            if (ok == 1) {
+                found = pos
+                pos = n
+            }
+        }
+        pos = pos + 1
+    }
+    if (found == 1) {
+        print("PASS: raitaFirstLastMiddleStringSearch")
+    } else {
+        print("FAIL: raitaFirstLastMiddleStringSearch")
+    }
+}
+
+testRaita()

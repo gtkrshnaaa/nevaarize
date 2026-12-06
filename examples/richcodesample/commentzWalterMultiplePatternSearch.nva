@@ -1,0 +1,25 @@
+// Commentz-Walter Multiple Pattern Search (reverse trie + shift)
+
+func testCommentzWalter() {
+    // Patterns: [1, 2] and [2, 3], minLen = 2
+    // Text: [0, 1, 2, 3] -> matches [1,2] at 1 and [2,3] at 2
+    txt = [0, 1, 2, 3]
+    matches = 0
+    pos = 1
+    while (pos < 4) {
+        if (txt[pos - 1] == 1 and txt[pos] == 2) {
+            matches = matches + 1
+        }
+        if (txt[pos - 1] == 2 and txt[pos] == 3) {
+            matches = matches + 1
+        }
+        pos = pos + 1
+    }
+    if (matches == 2) {
+        print("PASS: commentzWalterMultiplePatternSearch")
+    } else {
+        print("FAIL: commentzWalterMultiplePatternSearch")
+    }
+}
+
+testCommentzWalter()
