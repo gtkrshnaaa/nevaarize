@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [115-implement-homomorphic-and-lfsr-batch102.md](tasks/115-implement-homomorphic-and-lfsr-batch102.md)
+Last completed: [116-implement-prng-and-security-batch103.md](tasks/116-implement-prng-and-security-batch103.md)
 Status: idle

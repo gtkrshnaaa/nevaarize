@@ -1,0 +1,20 @@
+// Xorshift128+ PRNG Engine
+
+func xorshift128Plus(state) {
+    m = 4294967296
+    s1 = state[0]
+    s0 = state[1]
+    state[0] = s0
+    s1 = (s1 + (s1 * 8388608) % m) % m
+    s1 = (s1 + s1 / 131072) % m
+    s1 = (s1 + s0 + s0 / 67108864) % m
+    state[1] = s1
+    return (s1 + s0) % m
+}
+
+state = [123456789, 362436069]
+i = 0
+while (i < 4) {
+    print("Xorshift128+[" + i + "]:", xorshift128Plus(state))
+    i = i + 1
+}

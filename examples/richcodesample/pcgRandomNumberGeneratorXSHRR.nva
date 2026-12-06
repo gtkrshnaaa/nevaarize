@@ -1,0 +1,17 @@
+// PCG-XSH-RR Random Number Generator
+
+func pcgNext(stateRef) {
+    m = 4294967296
+    oldState = stateRef[0]
+    stateRef[0] = (oldState * 747796405 + 2891336453) % m
+    xorshifted = ((oldState / 262144) + oldState) % m
+    rot = (oldState / 134217728) % 32
+    return (xorshifted / (rot + 1) + xorshifted * (32 - rot)) % m
+}
+
+stateRef = [42]
+i = 0
+while (i < 4) {
+    print("PCG-XSH-RR[" + i + "]:", pcgNext(stateRef))
+    i = i + 1
+}

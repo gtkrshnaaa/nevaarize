@@ -1,0 +1,17 @@
+// Blum-Blum-Shub Cryptographically Secure PRNG: x_{n+1} = x_n^2 mod M
+
+p = 383
+q = 503
+m = p * q
+x = 101355
+
+bits = []
+i = 0
+while (i < 8) {
+    x = (x * x) % m
+    bits.push(x % 2)
+    i = i + 1
+}
+
+print("BBS M:", m)
+print("BBS 8-bit stream:", bits[0], bits[1], bits[2], bits[3], bits[4], bits[5], bits[6], bits[7])

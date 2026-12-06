@@ -1,0 +1,21 @@
+// Constant-Time Byte Array Comparison (Timing-Attack Resistant)
+
+func constantTimeEquals(a, b) {
+    if (a.length != b.length) { return false }
+    diff = 0
+    i = 0
+    while (i < a.length) {
+        d = a[i] - b[i]
+        if (d < 0) { d = -d }
+        diff = diff + d
+        i = i + 1
+    }
+    return diff == 0
+}
+
+k1 = [10, 20, 30, 40, 50]
+k2 = [10, 20, 30, 40, 50]
+k3 = [10, 20, 31, 40, 50]
+
+print("k1 == k2 (constant-time):", constantTimeEquals(k1, k2))
+print("k1 == k3 (constant-time):", constantTimeEquals(k1, k3))

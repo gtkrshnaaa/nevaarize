@@ -1,0 +1,26 @@
+// Mersenne Twister MT19937-style State Initialization & Tempering (Compact)
+
+func initMT(seed) {
+    mt = [seed % 4294967296]
+    i = 1
+    while (i < 16) {
+        prev = mt[i - 1]
+        val = (1812433253 * (prev + prev / 1073741824) + i) % 4294967296
+        mt.push(val)
+        i = i + 1
+    }
+    return mt
+}
+
+func temperMT(y) {
+    m = 4294967296
+    y = (y + y / 2048) % m
+    y = (y + (y * 128) % m) % m
+    y = (y + (y * 32768) % m) % m
+    return (y + y / 262144) % m
+}
+
+mt = initMT(5489)
+print("MT19937[0] tempered:", temperMT(mt[0]))
+print("MT19937[1] tempered:", temperMT(mt[1]))
+print("MT19937[2] tempered:", temperMT(mt[2]))
