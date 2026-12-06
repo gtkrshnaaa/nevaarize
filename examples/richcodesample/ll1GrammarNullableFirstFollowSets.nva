@@ -1,0 +1,33 @@
+import stdlib io as io
+
+// LL(1) Grammar Nullable, FIRST, and FOLLOW sets computation
+// Non-terminals: 0=S, 1=A, 2=B; Terminals: "a"=0, "b"=1, "$"=2
+// Productions: S -> A B, A -> "a" | eps, B -> "b" | eps
+func computeNullableFirstFollow() {
+    nullable = [0, 1, 1]
+    // Fixpoint for S -> A B
+    if (nullable[1] == 1 && nullable[2] == 1) {
+        nullable[0] = 1
+    }
+
+    // FIRST sets as bitmasks: bit0="a", bit1="b"
+    firstA = 1
+    firstB = 2
+    firstS = firstA
+    if (nullable[1] == 1) {
+        firstS = firstS + firstB
+    }
+
+    // FOLLOW sets as bitmasks: bit0="a", bit1="b", bit2="$"
+    followS = 4
+    followA = firstB
+    if (nullable[2] == 1) {
+        followA = followA + followS
+    }
+    followB = followS
+
+    return [nullable[0], firstS, followA, followB]
+}
+
+res = computeNullableFirstFollow()
+io.print("LL(1) nullable(S), FIRST(S), FOLLOW(A), FOLLOW(B):", res[0], res[1], res[2], res[3])

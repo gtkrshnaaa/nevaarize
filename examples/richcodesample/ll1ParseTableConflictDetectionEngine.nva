@@ -1,0 +1,27 @@
+import stdlib io as io
+
+// LL(1) Parse Table construction and conflict detection
+func buildLL1Table(productions) {
+    // Each production: [nonTermIdx, terminalIdx, prodId]
+    // Table size: 2 non-terminals x 3 terminals
+    table = [[-1, -1, -1], [-1, -1, -1]]
+    conflicts = 0
+
+    i = 0
+    while (i < productions.length()) {
+        nt = productions[i][0]
+        term = productions[i][1]
+        pid = productions[i][2]
+        if (table[nt][term] != -1) {
+            conflicts = conflicts + 1
+        } else {
+            table[nt][term] = pid
+        }
+        i = i + 1
+    }
+    return conflicts
+}
+
+prodsClean = [[0, 0, 1], [0, 1, 2], [1, 2, 3]]
+prodsConflict = [[0, 0, 1], [0, 0, 2], [1, 1, 3]]
+io.print("LL(1) conflicts (clean, ambiguous):", buildLL1Table(prodsClean), buildLL1Table(prodsConflict))

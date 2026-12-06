@@ -1,0 +1,29 @@
+import stdlib io as io
+import stdlib math as math
+
+// Ziggurat algorithm for fast normal distribution sampling (4-layer demo)
+func normalPdf(x) {
+    return math.exp(-0.5 * x * x)
+}
+
+func zigguratSample(layer, uSign, uX, uY) {
+    // Precomputed layer boundaries x_i for 4-layer ziggurat
+    xTab = [0.0, 0.75, 1.25, 1.85, 2.50]
+    x = uX * xTab[layer + 1]
+    if (x < xTab[layer]) {
+        if (uSign < 0.5) { return -x }
+        return x
+    }
+    y0 = normalPdf(xTab[layer])
+    y1 = normalPdf(xTab[layer + 1])
+    y = y1 + uY * (y0 - y1)
+    if (y < normalPdf(x)) {
+        if (uSign < 0.5) { return -x }
+        return x
+    }
+    return 0.0
+}
+
+s1 = zigguratSample(1, 0.8, 0.4, 0.2)
+s2 = zigguratSample(2, 0.2, 0.9, 0.1)
+io.print("Ziggurat samples:", math.round(s1 * 10000.0) / 10000.0, math.round(s2 * 10000.0) / 10000.0)

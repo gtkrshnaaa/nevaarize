@@ -1,0 +1,56 @@
+import stdlib io as io
+
+// Pratt top-down operator precedence parser
+func lbp(op) {
+    if (op == "+" || op == "-") { return 10 }
+    if (op == "*" || op == "/") { return 20 }
+    if (op == "^") { return 30 }
+    return 0
+}
+
+func nudVal(tok) {
+    if (tok == "2") { return 2 }
+    if (tok == "3") { return 3 }
+    if (tok == "4") { return 4 }
+    if (tok == "5") { return 5 }
+    return 1
+}
+
+func prattParse(tokens, posRef, minBp) {
+    tok = tokens[posRef[0]]
+    posRef[0] = posRef[0] + 1
+    left = nudVal(tok)
+
+    while (posRef[0] < tokens.length()) {
+        op = tokens[posRef[0]]
+        bp = lbp(op)
+        if (bp <= minBp) {
+            break
+        }
+        posRef[0] = posRef[0] + 1
+        nextMin = bp
+        if (op == "^") {
+            nextMin = bp - 1
+        }
+        right = prattParse(tokens, posRef, nextMin)
+        if (op == "+") { left = left + right }
+        if (op == "-") { left = left - right }
+        if (op == "*") { left = left * right }
+        if (op == "/") { left = left / right }
+        if (op == "^") {
+            p = 1
+            k = 0
+            while (k < right) {
+                p = p * left
+                k = k + 1
+            }
+            left = p
+        }
+    }
+    return left
+}
+
+tokens = ["2", "+", "3", "*", "4", "^", "2"]
+posRef = [0]
+res = prattParse(tokens, posRef, 0)
+io.print("Pratt eval 2 + 3 * 4 ^ 2:", res)
