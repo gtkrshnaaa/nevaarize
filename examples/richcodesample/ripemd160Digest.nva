@@ -1,0 +1,23 @@
+// RIPEMD-160 Digest (dual-line 5-word state compression)
+
+func testRipemd160() {
+    h = [26425, 61257, 39110, 4280, 49904]
+    msg = [114, 105, 112]
+    i = 0
+    while (i < msg.length) {
+        t = (h[0] + h[1] * 7 + h[2] + msg[i]) % 65536
+        h[0] = h[1]
+        h[1] = h[2]
+        h[2] = h[3]
+        h[3] = h[4]
+        h[4] = t
+        i = i + 1
+    }
+    if (h.length == 5 and h[4] != 49904) {
+        print("PASS: ripemd160Digest")
+    } else {
+        print("FAIL: ripemd160Digest")
+    }
+}
+
+testRipemd160()

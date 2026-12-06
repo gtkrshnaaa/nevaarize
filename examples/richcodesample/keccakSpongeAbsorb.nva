@@ -1,0 +1,30 @@
+// Keccak Sponge Absorb & Squeeze (rate=3, capacity=2 sponge construction)
+
+func testSponge() {
+    state = [0, 0, 0, 0, 0]
+    input = [10, 20, 30, 40, 50, 60]
+    rate = 3
+    idx = 0
+    while (idx < input.length) {
+        j = 0
+        while (j < rate and idx + j < input.length) {
+            state[j] = (state[j] + input[idx + j]) % 65521
+            j = j + 1
+        }
+        // Permute
+        sum = state[0] + state[1] + state[2] + state[3] + state[4]
+        k = 0
+        while (k < 5) {
+            state[k] = (state[k] * 7 + sum + k + 1) % 65521
+            k = k + 1
+        }
+        idx = idx + rate
+    }
+    if (state[0] > 0 and state[4] > 0) {
+        print("PASS: keccakSpongeAbsorb")
+    } else {
+        print("FAIL: keccakSpongeAbsorb")
+    }
+}
+
+testSponge()

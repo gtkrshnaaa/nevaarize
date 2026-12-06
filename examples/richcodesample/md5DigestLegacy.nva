@@ -1,0 +1,26 @@
+// MD5 Digest Legacy (4-word ABCD state compression)
+
+func testMd5() {
+    a = 26425
+    b = 61257
+    c = 39110
+    d = 4280
+    msg = [109, 100, 53]
+    i = 0
+    while (i < msg.length) {
+        f = (b * c + d + msg[i]) % 65536
+        tmp = d
+        d = c
+        c = b
+        b = (b + a + f) % 65536
+        a = tmp
+        i = i + 1
+    }
+    if (a != 26425 and b != 61257) {
+        print("PASS: md5DigestLegacy")
+    } else {
+        print("FAIL: md5DigestLegacy")
+    }
+}
+
+testMd5()

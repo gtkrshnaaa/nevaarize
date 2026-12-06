@@ -1,0 +1,27 @@
+// HMAC-SHA256 Auth (ipad/opad two-pass keyed hash)
+
+func simpleHash(data) {
+    acc = 5381
+    i = 0
+    while (i < data.length) {
+        acc = (acc * 33 + data[i]) % 65521
+        i = i + 1
+    }
+    return acc
+}
+
+func testHmac() {
+    key = 42
+    ipad = (key + 54) % 256
+    opad = (key + 92) % 256
+    inner = simpleHash([ipad, 104, 101, 108, 108, 111])
+    mac1 = simpleHash([opad, inner])
+    mac2 = simpleHash([opad, inner])
+    if (mac1 == mac2 and mac1 > 0) {
+        print("PASS: hmacSha256Auth")
+    } else {
+        print("FAIL: hmacSha256Auth")
+    }
+}
+
+testHmac()

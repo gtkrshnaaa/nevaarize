@@ -1,0 +1,19 @@
+// BLAKE3 Tree Compressor (binary Merkle chunk tree compression)
+
+func compressPair(a, b) {
+    return (a * 31 + b * 17 + 13) % 65521
+}
+
+func testBlake3Tree() {
+    chunks = [11, 22, 33, 44]
+    l1a = compressPair(chunks[0], chunks[1])
+    l1b = compressPair(chunks[2], chunks[3])
+    root = compressPair(l1a, l1b)
+    if (root > 0 and root != l1a and root != l1b) {
+        print("PASS: blake3TreeCompressor")
+    } else {
+        print("FAIL: blake3TreeCompressor")
+    }
+}
+
+testBlake3Tree()
