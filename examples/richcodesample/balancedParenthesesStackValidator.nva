@@ -1,0 +1,36 @@
+// Balanced Parentheses Stack Validator ((), [], {} matching)
+
+func isBalanced(tokens) {
+    // 1='(', -1=')', 2='[', -2=']', 3='{', -3='}'
+    stack = []
+    i = 0
+    while (i < tokens.length) {
+        t = tokens[i]
+        if (t > 0) {
+            stack.push(t)
+        } else {
+            if (stack.length == 0) {
+                return false
+            }
+            top = stack[stack.length - 1]
+            stack.pop()
+            if (top + t != 0) {
+                return false
+            }
+        }
+        i = i + 1
+    }
+    return stack.length == 0
+}
+
+func testBalanced() {
+    ok1 = isBalanced([1, 2, 3, -3, -2, -1])
+    ok2 = isBalanced([1, 2, -1, -2])
+    if (ok1 and !ok2) {
+        print("PASS: balancedParenthesesStackValidator")
+    } else {
+        print("FAIL: balancedParenthesesStackValidator")
+    }
+}
+
+testBalanced()

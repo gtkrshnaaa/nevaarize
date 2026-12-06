@@ -1,0 +1,18 @@
+// Affine Cipher Modular Arithmetic Key (a=5, b=8, inv(5) mod 26 = 21)
+
+func testAffineCipher() {
+    a = 5
+    b = 8
+    aInv = 21
+    // Encrypt x=0..25, e.g. x=7 ('H') -> (5*7+8)%26 = 17 ('R')
+    x = 7
+    c = (a * x + b) % 26
+    d = (aInv * (c - b + 26)) % 26
+    if (c == 17 and d == 7) {
+        print("PASS: affineCipherModularArithmeticKey")
+    } else {
+        print("FAIL: affineCipherModularArithmeticKey")
+    }
+}
+
+testAffineCipher()

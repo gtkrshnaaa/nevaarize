@@ -1,0 +1,32 @@
+// CSV RFC 4180 Streaming Parser (quoted fields & comma delimiters)
+
+func countCsvFields(codes) {
+    // 34='"', 44=','
+    fields = 1
+    inQuotes = false
+    i = 0
+    while (i < codes.length) {
+        c = codes[i]
+        if (c == 34) {
+            inQuotes = !inQuotes
+        } else {
+            if (c == 44 and !inQuotes) {
+                fields = fields + 1
+            }
+        }
+        i = i + 1
+    }
+    return fields
+}
+
+func testCsvParser() {
+    // "a,b",c,d -> 3 fields
+    codes = [34, 97, 44, 98, 34, 44, 99, 44, 100]
+    if (countCsvFields(codes) == 3) {
+        print("PASS: csvRFC4180StreamingParserQuotes")
+    } else {
+        print("FAIL: csvRFC4180StreamingParserQuotes")
+    }
+}
+
+testCsvParser()

@@ -1,0 +1,33 @@
+// Enigma Machine 3-Rotor + Reflector + Plugboard (symmetric involution)
+
+func enigmaStep(ch, r1, r2, r3, refl, plug) {
+    c = plug[ch]
+    c = r1[c]
+    c = r2[c]
+    c = r3[c]
+    c = refl[c]
+    // Inverse pass (using involution for compact 6-letter alphabet demo)
+    c = r3[c]
+    c = r2[c]
+    c = r1[c]
+    c = plug[c]
+    return c
+}
+
+func testEnigma() {
+    // 6-symbol involutions so forward == backward for each stage
+    r1 = [1, 0, 3, 2, 5, 4]
+    r2 = [2, 3, 0, 1, 5, 4]
+    r3 = [3, 2, 1, 0, 4, 5]
+    refl = [5, 4, 3, 2, 1, 0]
+    plug = [0, 2, 1, 3, 5, 4]
+    enc = enigmaStep(0, r1, r2, r3, refl, plug)
+    dec = enigmaStep(enc, r1, r2, r3, refl, plug)
+    if (enc != 0 and dec == 0) {
+        print("PASS: enigmaMachine3RotorsReflectorPlugboard")
+    } else {
+        print("FAIL: enigmaMachine3RotorsReflectorPlugboard")
+    }
+}
+
+testEnigma()
