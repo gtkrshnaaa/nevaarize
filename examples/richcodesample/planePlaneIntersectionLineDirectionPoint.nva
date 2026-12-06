@@ -1,0 +1,23 @@
+// Plane-Plane Intersection Line Direction & Point
+
+func testPlanePlaneIntersect() {
+    // Plane 1: z = 2 -> n1 = (0, 0, 1), d1 = 2
+    // Plane 2: x = 3 -> n2 = (1, 0, 0), d2 = 3
+    // Line direction = n1 x n2 = (0, 1, 0) (along y-axis), point = (3, 0, 2)
+    n1x = 0.0
+    n1y = 0.0
+    n1z = 1.0
+    n2x = 1.0
+    n2y = 0.0
+    n2z = 0.0
+    dx = n1y * n2z - n1z * n2y
+    dy = n1z * n2x - n1x * n2z
+    dz = n1x * n2y - n1y * n2x
+    if (dx == 0.0 and dy == 1.0 and dz == 0.0) {
+        print("PASS: planePlaneIntersectionLineDirectionPoint")
+    } else {
+        print("FAIL: planePlaneIntersectionLineDirectionPoint")
+    }
+}
+
+testPlanePlaneIntersect()

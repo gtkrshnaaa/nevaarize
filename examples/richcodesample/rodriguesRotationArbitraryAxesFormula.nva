@@ -1,0 +1,29 @@
+// Rodrigues Rotation Formula around Arbitrary Unit Axis
+
+func testRodrigues() {
+    // Rotate v = (1, 0, 0) around k = (0, 0, 1) by 90 degrees (cos=0, sin=1)
+    // v_rot = v*cos + (k x v)*sin + k*(k.v)*(1-cos) = (0, 1, 0)
+    vx = 1.0
+    vy = 0.0
+    vz = 0.0
+    kx = 0.0
+    ky = 0.0
+    kz = 1.0
+    cosT = 0.0
+    sinT = 1.0
+    // k x v
+    cx = ky * vz - kz * vy
+    cy = kz * vx - kx * vz
+    cz = kx * vy - ky * vx
+    kDotV = kx * vx + ky * vy + kz * vz
+    rx = vx * cosT + cx * sinT + kx * kDotV * (1.0 - cosT)
+    ry = vy * cosT + cy * sinT + ky * kDotV * (1.0 - cosT)
+    rz = vz * cosT + cz * sinT + kz * kDotV * (1.0 - cosT)
+    if (rx > -0.01 and rx < 0.01 and ry > 0.99 and ry < 1.01 and rz > -0.01 and rz < 0.01) {
+        print("PASS: rodriguesRotationArbitraryAxesFormula")
+    } else {
+        print("FAIL: rodriguesRotationArbitraryAxesFormula")
+    }
+}
+
+testRodrigues()

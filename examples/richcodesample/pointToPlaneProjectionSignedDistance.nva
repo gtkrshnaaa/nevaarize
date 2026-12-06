@@ -1,0 +1,24 @@
+// Point to Plane Projection & Signed Distance
+
+func testPointPlaneProj() {
+    // Plane normal n = (0, 0, 1), d = -5 (z = 5)
+    // Point P = (3, 4, 8) -> signedDist = 8 - 5 = 3, projected = (3, 4, 5)
+    nx = 0.0
+    ny = 0.0
+    nz = 1.0
+    d = -5.0
+    px = 3.0
+    py = 4.0
+    pz = 8.0
+    signedDist = nx * px + ny * py + nz * pz + d
+    projX = px - signedDist * nx
+    projY = py - signedDist * ny
+    projZ = pz - signedDist * nz
+    if (signedDist > 2.99 and signedDist < 3.01 and projZ > 4.99 and projZ < 5.01 and projX == 3.0 and projY == 4.0) {
+        print("PASS: pointToPlaneProjectionSignedDistance")
+    } else {
+        print("FAIL: pointToPlaneProjectionSignedDistance")
+    }
+}
+
+testPointPlaneProj()

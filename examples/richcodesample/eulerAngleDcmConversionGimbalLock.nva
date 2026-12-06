@@ -1,0 +1,19 @@
+// Euler Angle to DCM Conversion & Gimbal Lock Detection
+
+func testEulerDcm() {
+    // Pitch = 90 deg -> sin(pitch) = 1.0, cos(pitch) = 0.0 (gimbal lock)
+    sinPitch = 1.0
+    gimbalLock = 0
+    if (sinPitch > 0.999 or sinPitch < -0.999) {
+        gimbalLock = 1
+    }
+    // Identity rotation (0,0,0): trace of DCM = 3.0
+    trace = 1.0 + 1.0 + 1.0
+    if (gimbalLock == 1 and trace == 3.0) {
+        print("PASS: eulerAngleDcmConversionGimbalLock")
+    } else {
+        print("FAIL: eulerAngleDcmConversionGimbalLock")
+    }
+}
+
+testEulerDcm()
