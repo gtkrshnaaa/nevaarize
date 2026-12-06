@@ -1,0 +1,29 @@
+// Extended Golay Code (24,12) Weight & Parity Check Demo
+
+func popcount24(arr) {
+    c = 0
+    i = 0
+    while (i < arr.length) {
+        if (arr[i] == 1) { c = c + 1 }
+        i = i + 1
+    }
+    return c
+}
+
+func overallParity24(arr) {
+    return popcount24(arr) % 2
+}
+
+// Simulate 24-bit codeword with 12-bit data + 12-bit parity
+cw = []
+i = 0
+while (i < 24) {
+    if (i % 3 == 0) { cw.push(1) } else { cw.push(0) }
+    i = i + 1
+}
+
+print("Golay(24,12) weight:", popcount24(cw))
+print("Overall parity:", overallParity24(cw))
+// Inject single-bit error
+cw[5] = (cw[5] + 1) % 2
+print("After 1-bit error parity:", overallParity24(cw))

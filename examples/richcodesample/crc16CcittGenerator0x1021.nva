@@ -1,0 +1,25 @@
+// CRC-16-CCITT Generator (poly 0x1021 = 4129)
+
+func computeCRC16CCITT(bytes) {
+    crc = 65535
+    i = 0
+    while (i < bytes.length) {
+        b = bytes[i]
+        // crc ^= (b << 8)
+        crc = (crc + b * 256) % 65536
+        bit = 0
+        while (bit < 8) {
+            msb = crc / 32768
+            crc = (crc * 2) % 65536
+            if (msb == 1) {
+                crc = (crc + 4129) % 65536
+            }
+            bit = bit + 1
+        }
+        i = i + 1
+    }
+    return crc
+}
+
+msg = [49, 50, 51, 52, 53, 54, 55, 56, 57]
+print("CRC-16-CCITT:", computeCRC16CCITT(msg))

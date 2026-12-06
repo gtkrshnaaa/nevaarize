@@ -1,0 +1,34 @@
+// Reed-Solomon Chien Search & Forney Error Magnitude over F_257
+
+func evalPolyCF(poly, x, p) {
+    res = 0
+    powX = 1
+    i = 0
+    while (i < poly.length) {
+        res = (res + poly[i] * powX) % p
+        powX = (powX * x) % p
+        i = i + 1
+    }
+    return res
+}
+
+func chienSearch(errLoc, n, p) {
+    roots = []
+    x = 1
+    while (x <= n) {
+        if (evalPolyCF(errLoc, x, p) == 0) {
+            roots.push(x)
+        }
+        x = x + 1
+    }
+    return roots
+}
+
+// Locator 1 - 2x = 0 => x = 129 (since 2*129 = 258 = 1 mod 257)
+p = 257
+errLoc = [1, 255]
+roots = chienSearch(errLoc, 200, p)
+print("Chien search roots count:", roots.length)
+if (roots.length > 0) {
+    print("First root:", roots[0])
+}

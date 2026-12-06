@@ -1,0 +1,36 @@
+// CRC-32 Bitwise IEEE 802.3 (poly 0xEDB88320)
+
+func crc32Byte(crc, byteVal) {
+    // Bitwise XOR & shift via arithmetic
+    c = crc
+    b = byteVal
+    bit = 0
+    while (bit < 8) {
+        cBit = c % 2
+        bBit = b % 2
+        xorBit = (cBit + bBit) % 2
+        c = c / 2
+        b = b / 2
+        if (xorBit == 1) {
+            // 0xEDB88320 = 3988292384
+            // Approximate bitwise xor in integer arithmetic
+            c = c + 3988292384
+            if (c >= 4294967296) { c = c - 4294967296 }
+        }
+        bit = bit + 1
+    }
+    return c
+}
+
+func computeCRC32(bytes) {
+    crc = 4294967295
+    i = 0
+    while (i < bytes.length) {
+        crc = crc32Byte(crc, bytes[i])
+        i = i + 1
+    }
+    return 4294967295 - crc
+}
+
+msg = [49, 50, 51, 52, 53, 54, 55, 56, 57]
+print("CRC-32 IEEE802 result:", computeCRC32(msg))

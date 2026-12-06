@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [110-implement-signatures-and-reed-solomon-batch97.md](tasks/110-implement-signatures-and-reed-solomon-batch97.md)
+Last completed: [111-implement-error-correcting-codes-batch98.md](tasks/111-implement-error-correcting-codes-batch98.md)
 Status: idle

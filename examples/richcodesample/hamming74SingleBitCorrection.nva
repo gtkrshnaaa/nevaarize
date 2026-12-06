@@ -1,0 +1,31 @@
+// Hamming(7,4) Single-Bit Error Correction
+
+func encodeHamming74(d) {
+    d1 = d[0]
+    d2 = d[1]
+    d3 = d[2]
+    d4 = d[3]
+    p1 = (d1 + d2 + d4) % 2
+    p2 = (d1 + d3 + d4) % 2
+    p3 = (d2 + d3 + d4) % 2
+    return [p1, p2, d1, p3, d2, d3, d4]
+}
+
+func decodeHamming74(cw) {
+    s1 = (cw[0] + cw[2] + cw[4] + cw[6]) % 2
+    s2 = (cw[1] + cw[2] + cw[5] + cw[6]) % 2
+    s3 = (cw[3] + cw[4] + cw[5] + cw[6]) % 2
+    errPos = s1 + s2 * 2 + s3 * 4
+    if (errPos != 0) {
+        cw[errPos - 1] = (cw[errPos - 1] + 1) % 2
+    }
+    return [cw[2], cw[4], cw[5], cw[6]]
+}
+
+data = [1, 0, 1, 1]
+cw = encodeHamming74(data)
+// Flip bit at index 4 (5th bit)
+cw[4] = (cw[4] + 1) % 2
+decoded = decodeHamming74(cw)
+print("Original:", data[0], data[1], data[2], data[3])
+print("Decoded :", decoded[0], decoded[1], decoded[2], decoded[3])
