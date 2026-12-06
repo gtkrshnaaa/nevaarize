@@ -1,0 +1,47 @@
+// Gap Buffer Localized Cursor Model
+// Supports O(1) amortized cursor-local insertions and cursor movement.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Gap Buffer ===")
+
+cap = 16
+buf = []
+i = 0
+while (i < cap) {
+    buf.push(0)
+    i = i + 1
+}
+gapStart = 0
+gapEnd = cap
+
+func gapInsert(ch) {
+    if (gapStart < gapEnd) {
+        buf[gapStart] = ch
+        gapStart = gapStart + 1
+    }
+}
+
+func moveLeft() {
+    if (gapStart > 0) {
+        gapStart = gapStart - 1
+        gapEnd = gapEnd - 1
+        buf[gapEnd] = buf[gapStart]
+    }
+}
+
+func gapLen() {
+    return cap - (gapEnd - gapStart)
+}
+
+gapInsert(65)
+gapInsert(66)
+gapInsert(68)
+moveLeft()
+gapInsert(67)
+
+print("Gap Buffer length:", gapLen(), "gapStart:", gapStart, "gapEnd:", gapEnd)
+if (gapLen() == 4 && buf[2] == 67 && buf[gapEnd] == 68) {
+    print("PASS: Gap Buffer cursor insertion verified")
+} else {
+    print("FAIL: Gap Buffer mismatch")
+}

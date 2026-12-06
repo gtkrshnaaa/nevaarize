@@ -1,0 +1,75 @@
+// Robin Hood Hashing with Backward-Shift Deletion
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Robin Hood Hashing ===")
+
+cap = 16
+keys = []
+psl = []
+i = 0
+while (i < cap) {
+    keys.push(-1)
+    psl.push(-1)
+    i = i + 1
+}
+
+func rhHash(k) { return k % cap }
+
+func rhInsert(k) {
+    idx = rhHash(k)
+    dist = 0
+    cur = k
+    while (dist < cap) {
+        if (keys[idx] == -1) {
+            keys[idx] = cur
+            psl[idx] = dist
+            return 1
+        }
+        if (psl[idx] < dist) {
+            tmpK = keys[idx]
+            tmpD = psl[idx]
+            keys[idx] = cur
+            psl[idx] = dist
+            cur = tmpK
+            dist = tmpD
+        }
+        idx = (idx + 1) % cap
+        dist = dist + 1
+    }
+    return 0
+}
+
+func rhDelete(k) {
+    idx = rhHash(k)
+    dist = 0
+    while (dist < cap && keys[idx] != -1) {
+        if (keys[idx] == k) {
+            cur = idx
+            next = (cur + 1) % cap
+            while (keys[next] != -1 && psl[next] > 0) {
+                keys[cur] = keys[next]
+                psl[cur] = psl[next] - 1
+                cur = next
+                next = (cur + 1) % cap
+            }
+            keys[cur] = -1
+            psl[cur] = -1
+            return 1
+        }
+        idx = (idx + 1) % cap
+        dist = dist + 1
+    }
+    return 0
+}
+
+rhInsert(1)
+rhInsert(17)
+rhInsert(33)
+rhDelete(17)
+
+print("After backward-shift delete(17), slot 1:", keys[1], "slot 2:", keys[2])
+if (keys[1] == 1 && keys[2] == 33 && keys[3] == -1) {
+    print("PASS: Robin Hood backward-shift deletion verified")
+} else {
+    print("FAIL: Robin Hood backward-shift mismatch")
+}

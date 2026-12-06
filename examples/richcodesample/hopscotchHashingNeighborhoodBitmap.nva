@@ -1,0 +1,58 @@
+// Hopscotch Hashing with Neighborhood Bitmap (H = 4)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Hopscotch Hashing ===")
+
+cap = 16
+H = 4
+table = []
+hop = []
+i = 0
+while (i < cap) {
+    table.push(-1)
+    hop.push(0)
+    i = i + 1
+}
+
+func hashKey(k) { return k % cap }
+
+func hopInsert(k) {
+    idx = hashKey(k)
+    d = 0
+    while (d < H) {
+        pos = (idx + d) % cap
+        if (table[pos] == -1) {
+            table[pos] = k
+            bit = 1
+            s = 0
+            while (s < d) { bit = bit * 2; s = s + 1 }
+            hop[idx] = hop[idx] + bit
+            return 1
+        }
+        d = d + 1
+    }
+    return 0
+}
+
+func hopFind(k) {
+    idx = hashKey(k)
+    d = 0
+    while (d < H) {
+        pos = (idx + d) % cap
+        if (table[pos] == k) { return 1 }
+        d = d + 1
+    }
+    return 0
+}
+
+hopInsert(5)
+hopInsert(21)
+hopInsert(37)
+hopInsert(53)
+
+print("Hopscotch bitmap at bucket 5:", hop[5])
+if (hopFind(5) == 1 && hopFind(21) == 1 && hopFind(37) == 1 && hopFind(53) == 1 && hopFind(99) == 0) {
+    print("PASS: Hopscotch Hashing neighborhood verified")
+} else {
+    print("FAIL: Hopscotch Hashing lookup failed")
+}

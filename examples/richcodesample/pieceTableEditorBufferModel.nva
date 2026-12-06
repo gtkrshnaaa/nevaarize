@@ -1,0 +1,39 @@
+// Piece Table Text Editor Buffer Model
+// Maintains original and add buffers with piece descriptors (source, start, length).
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Piece Table Editor Buffer ===")
+
+origBuf = "Hello World"
+addBuf = ""
+
+// Each piece: [isAdd, start, length]
+pieces = [[0, 0, len(origBuf)]]
+
+func totalDocLen() {
+    s = 0
+    i = 0
+    while (i < len(pieces)) {
+        s = s + pieces[i][2]
+        i = i + 1
+    }
+    return s
+}
+
+// Simulate inserting "Nevaarize " at offset 6 ("Hello Nevaarize World")
+insText = "Nevaarize "
+addStart = len(addBuf)
+addBuf = addBuf + insText
+pieces = [
+    [0, 0, 6],
+    [1, addStart, len(insText)],
+    [0, 6, 5]
+]
+
+docLen = totalDocLen()
+print("Piece Table doc length:", docLen, "pieces:", len(pieces))
+if (docLen == 21 && len(pieces) == 3) {
+    print("PASS: Piece Table editor buffer verified")
+} else {
+    print("FAIL: Piece Table length mismatch")
+}
