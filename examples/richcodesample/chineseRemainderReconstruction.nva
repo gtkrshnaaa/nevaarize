@@ -1,0 +1,27 @@
+// Chinese Remainder Theorem Reconstruction (pairwise coprime moduli)
+
+func testCrt() {
+    // x ≡ 2 (mod 3), x ≡ 3 (mod 5), x ≡ 2 (mod 7) -> x = 23
+    a = [2, 3, 2]
+    m = [3, 5, 7]
+    prod = 3 * 5 * 7
+    x = 0
+    i = 0
+    while (i < 3) {
+        mi = prod / m[i]
+        // Find inverse of mi mod m[i]
+        inv = 1
+        while ((mi * inv) % m[i] != 1) {
+            inv = inv + 1
+        }
+        x = (x + a[i] * mi * inv) % prod
+        i = i + 1
+    }
+    if (x == 23) {
+        print("PASS: chineseRemainderReconstruction")
+    } else {
+        print("FAIL: chineseRemainderReconstruction")
+    }
+}
+
+testCrt()

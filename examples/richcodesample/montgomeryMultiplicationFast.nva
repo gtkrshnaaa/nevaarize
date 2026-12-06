@@ -1,0 +1,29 @@
+// Montgomery Multiplication Fast (R=256, N=193, N'=-N^-1 mod R = 63)
+
+func montReduce(t, n, nPrime, r) {
+    m = ((t % r) * nPrime) % r
+    u = (t + m * n) / r
+    if (u >= n) { u = u - n }
+    return u
+}
+
+func testMontgomery() {
+    n = 193
+    r = 256
+    // 193 * 63 = 12159 = 47*256 + 127 -> wait: 193 * 193 mod 256 = 129, let's check N' = 193?
+    // 193 * 65 = 12545 = 49*256 + 1 -> N^-1 mod 256 = 65 -> N' = 256 - 65 = 191
+    nPrime = 191
+    a = 42
+    b = 73
+    aBar = (a * r) % n
+    bBar = (b * r) % n
+    cBar = montReduce(aBar * bBar, n, nPrime, r)
+    c = montReduce(cBar, n, nPrime, r)
+    if (c == (a * b) % n) {
+        print("PASS: montgomeryMultiplicationFast")
+    } else {
+        print("FAIL: montgomeryMultiplicationFast")
+    }
+}
+
+testMontgomery()
