@@ -1,0 +1,56 @@
+// BiCGSTAB (Biconjugate Gradient Stabilized) for Non-Symmetric Linear Systems
+
+func matVecBiCG(a, v) {
+    out = []
+    i = 0
+    while (i < 2) {
+        out.push(a[i][0] * v[0] + a[i][1] * v[1])
+        i = i + 1
+    }
+    return out
+}
+
+func dotBiCG(u, v) {
+    return u[0] * v[0] + u[1] * v[1]
+}
+
+a = [[3.0, 1.0], [1.0, 2.0]]
+b = [9.0, 8.0]
+x = [0.0, 0.0]
+r = [9.0, 8.0]
+rHat = [9.0, 8.0]
+rho = 1.0
+alpha = 1.0
+omega = 1.0
+v = [0.0, 0.0]
+p = [0.0, 0.0]
+
+iter = 0
+while (iter < 5) {
+    rhoNew = dotBiCG(rHat, r)
+    if (rhoNew < 0.000000000001 and rhoNew > -0.000000000001) { break }
+    beta = (rhoNew / rho) * (alpha / omega)
+    i = 0
+    while (i < 2) {
+        p[i] = r[i] + beta * (p[i] - omega * v[i])
+        i = i + 1
+    }
+    v = matVecBiCG(a, p)
+    alpha = rhoNew / dotBiCG(rHat, v)
+    s = [r[0] - alpha * v[0], r[1] - alpha * v[1]]
+    if (dotBiCG(s, s) < 0.000000000001) {
+        x[0] = x[0] + alpha * p[0]
+        x[1] = x[1] + alpha * p[1]
+        break
+    }
+    t = matVecBiCG(a, s)
+    omega = dotBiCG(t, s) / dotBiCG(t, t)
+    x[0] = x[0] + alpha * p[0] + omega * s[0]
+    x[1] = x[1] + alpha * p[1] + omega * s[1]
+    r[0] = s[0] - omega * t[0]
+    r[1] = s[1] - omega * t[1]
+    rho = rhoNew
+    iter = iter + 1
+}
+
+print("BiCGSTAB x:", x[0], x[1])

@@ -1,0 +1,27 @@
+// Successive Over-Relaxation (SOR) with relaxation factor omega = 1.1
+
+a = [[4.0, -1.0, 0.0], [-1.0, 4.0, -1.0], [0.0, -1.0, 4.0]]
+b = [15.0, 10.0, 10.0]
+x = [0.0, 0.0, 0.0]
+omega = 1.1
+
+iter = 0
+while (iter < 12) {
+    i = 0
+    while (i < 3) {
+        sigma = 0.0
+        j = 0
+        while (j < 3) {
+            if (j != i) {
+                sigma = sigma + a[i][j] * x[j]
+            }
+            j = j + 1
+        }
+        gs = (b[i] - sigma) / a[i][i]
+        x[i] = (1.0 - omega) * x[i] + omega * gs
+        i = i + 1
+    }
+    iter = iter + 1
+}
+
+print("SOR (omega=1.1) x:", x[0], x[1], x[2])

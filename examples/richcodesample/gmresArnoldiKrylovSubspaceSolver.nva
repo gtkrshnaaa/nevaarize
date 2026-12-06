@@ -1,0 +1,45 @@
+// GMRES (Arnoldi Krylov Subspace) Solver for 2x2 System
+
+func sqrtGM(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) { g = 0.5 * (g + x / g); i = i + 1 }
+    return g
+}
+
+func matVecGM(a, v) {
+    return [a[0][0] * v[0] + a[0][1] * v[1], a[1][0] * v[0] + a[1][1] * v[1]]
+}
+
+func dotGM(u, v) {
+    return u[0] * v[0] + u[1] * v[1]
+}
+
+a = [[3.0, 1.0], [1.0, 2.0]]
+b = [9.0, 8.0]
+beta = sqrtGM(dotGM(b, b))
+q0 = [b[0] / beta, b[1] / beta]
+
+// Arnoldi step 1
+w = matVecGM(a, q0)
+h00 = dotGM(q0, w)
+w[0] = w[0] - h00 * q0[0]
+w[1] = w[1] - h00 * q0[1]
+h10 = sqrtGM(dotGM(w, w))
+q1 = [w[0] / h10, w[1] / h10]
+
+// Arnoldi step 2
+w2 = matVecGM(a, q1)
+h01 = dotGM(q0, w2)
+h11 = dotGM(q1, w2)
+
+// Solve 2x2 Hessenberg system H * y = [beta, 0]
+det = h00 * h11 - h01 * h10
+y0 = (h11 * beta) / det
+y1 = (-h10 * beta) / det
+
+x0 = y0 * q0[0] + y1 * q1[0]
+x1 = y0 * q0[1] + y1 * q1[1]
+print("GMRES x:", x0, x1)

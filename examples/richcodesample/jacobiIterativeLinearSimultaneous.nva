@@ -1,0 +1,27 @@
+// Jacobi Iterative Linear Solver (Simultaneous Update)
+
+a = [[4.0, -1.0, 0.0], [-1.0, 4.0, -1.0], [0.0, -1.0, 4.0]]
+b = [15.0, 10.0, 10.0]
+x = [0.0, 0.0, 0.0]
+
+iter = 0
+while (iter < 20) {
+    xNew = [0.0, 0.0, 0.0]
+    i = 0
+    while (i < 3) {
+        sigma = 0.0
+        j = 0
+        while (j < 3) {
+            if (j != i) {
+                sigma = sigma + a[i][j] * x[j]
+            }
+            j = j + 1
+        }
+        xNew[i] = (b[i] - sigma) / a[i][i]
+        i = i + 1
+    }
+    x = xNew
+    iter = iter + 1
+}
+
+print("Jacobi x:", x[0], x[1], x[2])
