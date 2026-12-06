@@ -1,0 +1,21 @@
+// Hamming Distance on Equal-Length Sequences
+
+func testHammingDistance() {
+    a = [1, 0, 1, 1, 0, 1]
+    b = [1, 1, 1, 0, 0, 1]
+    dist = 0
+    i = 0
+    while (i < 6) {
+        if (a[i] != b[i]) {
+            dist = dist + 1
+        }
+        i = i + 1
+    }
+    if (dist == 2) {
+        print("PASS: hammingDistanceEqualLengthStrings")
+    } else {
+        print("FAIL: hammingDistanceEqualLengthStrings")
+    }
+}
+
+testHammingDistance()

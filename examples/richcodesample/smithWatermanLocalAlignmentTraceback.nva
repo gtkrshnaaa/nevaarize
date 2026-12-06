@@ -1,0 +1,52 @@
+// Smith-Waterman Local Sequence Alignment (zero-clamped DP)
+
+func max4(a, b, c, d) {
+    m = a
+    if (b > m) {
+        m = b
+    }
+    if (c > m) {
+        m = c
+    }
+    if (d > m) {
+        m = d
+    }
+    return m
+}
+
+func testSmithWaterman() {
+    // a = [9, 1, 2, 8], b = [7, 1, 2, 6] -> local match [1, 2] scores 2 * 3 = 6
+    a = [9, 1, 2, 8]
+    b = [7, 1, 2, 6]
+    dp = []
+    k = 0
+    while (k < 25) {
+        dp.push(0)
+        k = k + 1
+    }
+    best = 0
+    i = 1
+    while (i <= 4) {
+        j = 1
+        while (j <= 4) {
+            sc = -2
+            if (a[i - 1] == b[j - 1]) {
+                sc = 3
+            }
+            val = max4(0, dp[(i - 1) * 5 + j - 1] + sc, dp[(i - 1) * 5 + j] - 2, dp[i * 5 + j - 1] - 2)
+            dp[i * 5 + j] = val
+            if (val > best) {
+                best = val
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (best == 6) {
+        print("PASS: smithWatermanLocalAlignmentTraceback")
+    } else {
+        print("FAIL: smithWatermanLocalAlignmentTraceback")
+    }
+}
+
+testSmithWaterman()
