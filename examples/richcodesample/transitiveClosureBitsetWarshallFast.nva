@@ -1,0 +1,31 @@
+// Transitive Closure via Bitset-Packed Warshall Algorithm
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Transitive Closure (Bitset Warshall) ===")
+
+// 4-node DAG: 0->1, 1->2, 2->3 represented as bitmasks
+// Bit i = 2^i: row[0]=2 (bit 1), row[1]=4 (bit 2), row[2]=8 (bit 3), row[3]=0
+row = [2, 4, 8, 0]
+
+k = 0
+while (k < 4) {
+    bitK = 1
+    s = 0
+    while (s < k) { bitK = bitK * 2; s = s + 1 }
+    i = 0
+    while (i < 4) {
+        if ((row[i] & bitK) != 0) {
+            row[i] = row[i] | row[k]
+        }
+        i = i + 1
+    }
+    k = k + 1
+}
+
+// Node 0 should reach 1, 2, 3 -> bitmask 2 + 4 + 8 = 14
+print("Node 0 reachability bitmask:", row[0])
+if (row[0] == 14 && row[1] == 12 && row[2] == 8) {
+    print("PASS: Bitset Warshall transitive closure verified")
+} else {
+    print("FAIL: Bitmask reachability mismatch")
+}

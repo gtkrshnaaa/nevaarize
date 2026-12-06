@@ -1,0 +1,27 @@
+// Transitive Reduction of a DAG (Pruning Redundant Reachability Edges)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Transitive Reduction (DAG) ===")
+
+// DAG: 0->1, 1->2, 0->2 (redundant!). Reachability without 0->2 still reaches 2 via 0->1->2
+reach = [
+    [0, 1, 1],
+    [0, 0, 1],
+    [0, 0, 0]
+]
+// Edge (u, v) is redundant if there exists k such that reach[u][k] == 1 && reach[k][v] == 1
+redundant02 = 0
+k = 0
+while (k < 3) {
+    if (reach[0][k] == 1 && reach[k][2] == 1) {
+        redundant02 = 1
+    }
+    k = k + 1
+}
+
+print("Edge (0->2) redundant:", redundant02)
+if (redundant02 == 1) {
+    print("PASS: DAG Transitive Reduction pruning verified")
+} else {
+    print("FAIL: expected edge (0->2) to be redundant")
+}

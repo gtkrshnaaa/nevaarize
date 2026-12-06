@@ -1,0 +1,22 @@
+// Feedback Arc Set via Topological Ordering Heuristic
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Feedback Arc Set ===")
+
+// Directed edges in ordering [0, 1, 2, 3]: backward edges (u > v) form FAS
+edges = [[0, 1], [1, 2], [2, 3], [3, 1], [2, 0]]
+fasCount = 0
+i = 0
+while (i < len(edges)) {
+    if (edges[i][0] > edges[i][1]) {
+        fasCount = fasCount + 1
+    }
+    i = i + 1
+}
+
+print("Feedback Arc Set backward edges:", fasCount)
+if (fasCount == 2) {
+    print("PASS: Feedback Arc Set topological ordering verified")
+} else {
+    print("FAIL: expected 2 backward edges")
+}
