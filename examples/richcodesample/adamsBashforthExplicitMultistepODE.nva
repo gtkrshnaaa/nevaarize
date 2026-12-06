@@ -1,0 +1,21 @@
+// Adams-Bashforth 2-Step Explicit Multistep ODE Solver for dy/dt = -y
+
+func fAB(y) {
+    return -y
+}
+
+h = 0.05
+y0 = 1.0
+// Bootstrap y1 using Heun
+k1 = fAB(y0)
+y1 = y0 + 0.5 * h * (k1 + fAB(y0 + h * k1))
+
+i = 1
+while (i < 20) {
+    yNext = y1 + h * (1.5 * fAB(y1) - 0.5 * fAB(y0))
+    y0 = y1
+    y1 = yNext
+    i = i + 1
+}
+
+print("Adams-Bashforth 2-step y(1.0):", y1)

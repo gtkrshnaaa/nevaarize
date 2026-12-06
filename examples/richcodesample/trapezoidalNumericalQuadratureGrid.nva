@@ -1,0 +1,19 @@
+// Composite Trapezoidal Numerical Quadrature on Uniform Grid
+
+func fQuad(x) {
+    return x * x * x + 2.0 * x
+}
+
+func trapezoidal(a, b, n) {
+    h = (b - a) / n
+    sumVal = 0.5 * (fQuad(a) + fQuad(b))
+    i = 1
+    while (i < n) {
+        sumVal = sumVal + fQuad(a + i * h)
+        i = i + 1
+    }
+    return sumVal * h
+}
+
+// Integral of (x^3 + 2x) from 0 to 2 = [x^4/4 + x^2]_0^2 = 4 + 4 = 8
+print("Trapezoidal (n=100):", trapezoidal(0.0, 2.0, 100))

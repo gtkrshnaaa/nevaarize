@@ -1,0 +1,37 @@
+// Leapfrog Symplectic Orbital Integrator (2D Kepler-style Central Force)
+
+x = 1.0
+y = 0.0
+vx = 0.0
+vy = 1.0
+dt = 0.02
+steps = 50
+
+// Kick-Drift-Kick Leapfrog
+i = 0
+while (i < steps) {
+    r2 = x * x + y * y
+    r3 = r2 * 1.0
+    // Unit-mass central force F = -r / r^3
+    r = 1.0
+    j = 0
+    while (j < 10) { r = 0.5 * (r + r2 / r); j = j + 1 }
+    r3 = r * r2
+    ax = -x / r3
+    ay = -y / r3
+    vxHalf = vx + 0.5 * dt * ax
+    vyHalf = vy + 0.5 * dt * ay
+    x = x + dt * vxHalf
+    y = y + dt * vyHalf
+    r2n = x * x + y * y
+    rn = 1.0
+    j = 0
+    while (j < 10) { rn = 0.5 * (rn + r2n / rn); j = j + 1 }
+    r3n = rn * r2n
+    vx = vxHalf + 0.5 * dt * (-x / r3n)
+    vy = vyHalf + 0.5 * dt * (-y / r3n)
+    i = i + 1
+}
+
+print("Leapfrog orbit pos:", x, y)
+print("Radius:", x * x + y * y)

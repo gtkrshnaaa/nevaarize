@@ -1,0 +1,21 @@
+// Euler-Heun Predictor-Corrector (RK2) for dy/dt = -y, y(0) = 1
+
+func fHeun(t, y) {
+    return -y
+}
+
+t = 0.0
+y = 1.0
+h = 0.05
+steps = 20
+i = 0
+while (i < steps) {
+    k1 = fHeun(t, y)
+    yPred = y + h * k1
+    k2 = fHeun(t + h, yPred)
+    y = y + 0.5 * h * (k1 + k2)
+    t = t + h
+    i = i + 1
+}
+
+print("Heun y(1.0):", y)
