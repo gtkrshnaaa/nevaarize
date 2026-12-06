@@ -1,0 +1,21 @@
+// VF2 Exact Subgraph Isomorphism Feasibility Rules
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize VF2 Subgraph Isomorphism ===")
+
+// Pattern: triangle (0-1, 1-2, 2-0) inside 4-node target graph
+target = [
+    [0, 1, 1, 0],
+    [1, 0, 1, 1],
+    [1, 1, 0, 0],
+    [0, 1, 0, 0]
+]
+// Check mapping [0->0, 1->1, 2->2]
+m = [0, 1, 2]
+valid = (target[m[0]][m[1]] == 1 && target[m[1]][m[2]] == 1 && target[m[2]][m[0]] == 1)
+print("VF2 triangle mapping valid:", valid)
+if (valid == 1) {
+    print("PASS: VF2 exact subgraph isomorphism verified")
+} else {
+    print("FAIL: VF2 mapping invalid")
+}

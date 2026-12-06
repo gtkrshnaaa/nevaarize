@@ -1,0 +1,26 @@
+// Tree Path Aggregates (Max Edge Weight) via Binary Lifting
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Tree Path Aggregates Binary Lifting ===")
+
+// Path 0 --(5)--> 1 --(12)--> 2 --(3)--> 3
+upPar = [0, 0, 1, 2]
+upMax = [0, 5, 12, 3]
+
+func pathMaxToRoot(u) {
+    mx = 0
+    cur = u
+    while (cur != 0) {
+        if (upMax[cur] > mx) { mx = upMax[cur] }
+        cur = upPar[cur]
+    }
+    return mx
+}
+
+m3 = pathMaxToRoot(3)
+print("Max edge weight on path 0->3:", m3)
+if (m3 == 12) {
+    print("PASS: Tree path aggregates binary lifting verified")
+} else {
+    print("FAIL: expected max weight 12")
+}

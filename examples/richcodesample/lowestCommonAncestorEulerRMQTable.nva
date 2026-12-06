@@ -1,0 +1,36 @@
+// Lowest Common Ancestor via Euler Tour + RMQ Table
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize LCA via Euler Tour RMQ ===")
+
+// Tree: 0->{1,2}, 1->{3,4}
+// Euler tour: [0, 1, 3, 1, 4, 1, 0, 2, 0]
+eulerNode = [0, 1, 3, 1, 4, 1, 0, 2, 0]
+eulerDepth = [0, 1, 2, 1, 2, 1, 0, 1, 0]
+firstOcc = [0, 1, 7, 2, 4]
+
+func lcaEuler(u, v) {
+    l = firstOcc[u]
+    r = firstOcc[v]
+    if (l > r) { tmp = l; l = r; r = tmp }
+    bestDepth = 1000
+    bestNode = -1
+    i = l
+    while (i <= r) {
+        if (eulerDepth[i] < bestDepth) {
+            bestDepth = eulerDepth[i]
+            bestNode = eulerNode[i]
+        }
+        i = i + 1
+    }
+    return bestNode
+}
+
+a1 = lcaEuler(3, 4)
+a2 = lcaEuler(3, 2)
+print("LCA(3,4):", a1, "LCA(3,2):", a2)
+if (a1 == 1 && a2 == 0) {
+    print("PASS: LCA Euler Tour RMQ verified")
+} else {
+    print("FAIL: LCA Euler RMQ mismatch")
+}
