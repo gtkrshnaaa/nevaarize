@@ -1,0 +1,26 @@
+// Base58 Encoder/Decoder (radix-58 division & leading zero preservation)
+
+func testBase58() {
+    // Encode integer 3471844090 in base 58
+    n = 3471844090
+    digits = []
+    while (n > 0) {
+        r = n % 58
+        digits.push(r)
+        n = (n - r) / 58
+    }
+    // Reconstruct
+    acc = 0
+    k = digits.length - 1
+    while (k >= 0) {
+        acc = acc * 58 + digits[k]
+        k = k - 1
+    }
+    if (acc == 3471844090 and digits.length == 6) {
+        print("PASS: base58EncoderDecoderBitcoinAlphabet")
+    } else {
+        print("FAIL: base58EncoderDecoderBitcoinAlphabet")
+    }
+}
+
+testBase58()

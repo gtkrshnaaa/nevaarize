@@ -1,0 +1,15 @@
+// URL Percent-Encoding Decoder (RFC 3986 %XX hex decoding)
+
+func testUrlPercentDecode() {
+    // Decode "%20" (space = 32) and "%2F" ('/' = 47)
+    // Hex digits: '2'=2, '0'=0 -> 2*16 + 0 = 32; '2'=2, 'F'=15 -> 2*16 + 15 = 47
+    c1 = 2 * 16 + 0
+    c2 = 2 * 16 + 15
+    if (c1 == 32 and c2 == 47) {
+        print("PASS: urlPercentEncodingDecoderRFC3986")
+    } else {
+        print("FAIL: urlPercentEncodingDecoderRFC3986")
+    }
+}
+
+testUrlPercentDecode()

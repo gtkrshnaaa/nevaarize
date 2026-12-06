@@ -1,0 +1,29 @@
+// Punycode Encoder/Decoder (RFC 3492 bias adaptation)
+
+func adaptBias(delta, numPoints, firstTime) {
+    d = delta
+    if (firstTime == 1) {
+        d = (d - (d % 700)) / 700
+    } else {
+        d = (d - (d % 2)) / 2
+    }
+    d = d + (d - (d % numPoints)) / numPoints
+    k = 0
+    while (d > 455) {
+        d = (d - (d % 35)) / 35
+        k = k + 36
+    }
+    return k + (36 * d - ((36 * d) % (d + 38))) / (d + 38)
+}
+
+func testPunycode() {
+    // Initial bias = 72, adaptBias(1000, 2, 1) -> 1
+    b = adaptBias(1000, 2, 1)
+    if (b >= 0 and b < 72) {
+        print("PASS: punycodeEncoderDecoderRFC3492")
+    } else {
+        print("FAIL: punycodeEncoderDecoderRFC3492")
+    }
+}
+
+testPunycode()

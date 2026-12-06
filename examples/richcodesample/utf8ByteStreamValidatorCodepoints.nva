@@ -1,0 +1,20 @@
+// UTF-8 Byte Stream Validator & Codepoint Decoder
+
+func testUtf8Validator() {
+    // 1-byte ASCII 'A' = [65]
+    // 2-byte 'é' (U+00E9 = 233) = [195, 169] -> ((195 & 31) << 6) | (169 & 63) = 3*64 + 41 = 233
+    b0 = 195
+    b1 = 169
+    valid2 = 0
+    if (b0 >= 194 and b0 <= 223 and b1 >= 128 and b1 <= 191) {
+        valid2 = 1
+    }
+    cp = (b0 - 192) * 64 + (b1 - 128)
+    if (valid2 == 1 and cp == 233) {
+        print("PASS: utf8ByteStreamValidatorCodepoints")
+    } else {
+        print("FAIL: utf8ByteStreamValidatorCodepoints")
+    }
+}
+
+testUtf8Validator()

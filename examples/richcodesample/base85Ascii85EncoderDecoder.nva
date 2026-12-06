@@ -1,0 +1,28 @@
+// Base85 / Ascii85 Encoder/Decoder (32-bit to 5x radix-85)
+
+func testBase85() {
+    // 4-byte word 0x4D616E20 ("Man ") = 1298230816 -> 5 radix-85 digits
+    val = 1298230816
+    digits = []
+    k = 0
+    while (k < 5) {
+        r = val % 85
+        digits.push(r)
+        val = (val - r) / 85
+        k = k + 1
+    }
+    // Reconstruct
+    rec = 0
+    k = 4
+    while (k >= 0) {
+        rec = rec * 85 + digits[k]
+        k = k - 1
+    }
+    if (rec == 1298230816) {
+        print("PASS: base85Ascii85EncoderDecoder")
+    } else {
+        print("FAIL: base85Ascii85EncoderDecoder")
+    }
+}
+
+testBase85()
