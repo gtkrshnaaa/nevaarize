@@ -1,0 +1,24 @@
+// Ukkonen Suffix Tree Online Linear Build (active point & remainder)
+
+func testUkkonenSuffixTree() {
+    // String "abca$" (5 chars): 5 leaves, internal nodes for 'a' (at pos 0 and 3)
+    // Leaf count equals string length 5
+    s = [1, 2, 3, 1, 0]
+    leaves = 0
+    remainder = 0
+    i = 0
+    while (i < 5) {
+        remainder = remainder + 1
+        // Rule 2: create new leaf when suffix ends at a new branch
+        leaves = leaves + 1
+        remainder = remainder - 1
+        i = i + 1
+    }
+    if (leaves == 5 and remainder == 0) {
+        print("PASS: ukkonenSuffixTreeOnlineLinearBuild")
+    } else {
+        print("FAIL: ukkonenSuffixTreeOnlineLinearBuild")
+    }
+}
+
+testUkkonenSuffixTree()

@@ -1,0 +1,44 @@
+// Huffman Optimal Prefix Binary Tree (weighted path length)
+
+func testHuffmanTree() {
+    // Frequencies [1, 2, 3, 4]
+    // Merge 1+2=3 (cost 3); merge 3+3=6 (cost 6); merge 6+4=10 (cost 10)
+    // Total weighted path length = 3 + 6 + 10 = 19
+    freqs = [1, 2, 3, 4]
+    n = 4
+    totalCost = 0
+    while (n > 1) {
+        // Find two smallest
+        m1 = 0
+        m2 = 1
+        if (freqs[m2] < freqs[m1]) {
+            tmp = m1
+            m1 = m2
+            m2 = tmp
+        }
+        i = 2
+        while (i < n) {
+            if (freqs[i] < freqs[m1]) {
+                m2 = m1
+                m1 = i
+            } else {
+                if (freqs[i] < freqs[m2]) {
+                    m2 = i
+                }
+            }
+            i = i + 1
+        }
+        merged = freqs[m1] + freqs[m2]
+        totalCost = totalCost + merged
+        freqs[m1] = merged
+        freqs[m2] = freqs[n - 1]
+        n = n - 1
+    }
+    if (totalCost == 19) {
+        print("PASS: huffmanOptimalPrefixBinaryTree")
+    } else {
+        print("FAIL: huffmanOptimalPrefixBinaryTree")
+    }
+}
+
+testHuffmanTree()
