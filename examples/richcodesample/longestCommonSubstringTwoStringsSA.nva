@@ -1,0 +1,30 @@
+// Longest Common Substring of Two Strings (DP / SA-LCP equivalent)
+
+func testLongestCommonSubstring() {
+    // s1 = [1, 2, 3, 4], s2 = [0, 2, 3, 5] -> LCS = [2, 3] (len 2)
+    s1 = [1, 2, 3, 4]
+    s2 = [0, 2, 3, 5]
+    best = 0
+    i = 0
+    while (i < 4) {
+        j = 0
+        while (j < 4) {
+            k = 0
+            while (i + k < 4 and j + k < 4 and s1[i + k] == s2[j + k]) {
+                k = k + 1
+            }
+            if (k > best) {
+                best = k
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (best == 2) {
+        print("PASS: longestCommonSubstringTwoStringsSA")
+    } else {
+        print("FAIL: longestCommonSubstringTwoStringsSA")
+    }
+}
+
+testLongestCommonSubstring()

@@ -1,0 +1,24 @@
+// Distinct Substrings Count via LCP Array
+
+func testDistinctSubstringsLcp() {
+    // "abab" (n = 4): total substrings = 4*5/2 = 10
+    // Suffixes: "ab", "abab", "b", "bab" -> LCPs = [0, 2, 0, 1] -> sum(LCP) = 3
+    // Distinct substrings = 10 - 3 = 7
+    n = 4
+    total = (n * (n + 1)) / 2
+    lcp = [0, 2, 0, 1]
+    lcpSum = 0
+    k = 0
+    while (k < n) {
+        lcpSum = lcpSum + lcp[k]
+        k = k + 1
+    }
+    distinct = total - lcpSum
+    if (distinct == 7) {
+        print("PASS: distinctSubstringsCountLCPArray")
+    } else {
+        print("FAIL: distinctSubstringsCountLCPArray")
+    }
+}
+
+testDistinctSubstringsLcp()

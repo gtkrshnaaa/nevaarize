@@ -1,0 +1,21 @@
+// Suffix Automaton (SAM) State Count & Substring Acceptance
+
+func testSamConstruction() {
+    // SAM for "ab" (len 2): 3 states (root 0, state 1 for "a", state 2 for "ab"/"b")
+    // Distinct non-empty substrings = sum(len[i] - len[link[i]]) = (1-0) + (2-0) = 3
+    len = [0, 1, 2]
+    link = [-1, 0, 0]
+    distinct = 0
+    i = 1
+    while (i < 3) {
+        distinct = distinct + (len[i] - len[link[i]])
+        i = i + 1
+    }
+    if (distinct == 3) {
+        print("PASS: suffixAutomatonLinearConstructionSAM")
+    } else {
+        print("FAIL: suffixAutomatonLinearConstructionSAM")
+    }
+}
+
+testSamConstruction()

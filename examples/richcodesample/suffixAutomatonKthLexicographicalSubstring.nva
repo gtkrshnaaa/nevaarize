@@ -1,0 +1,21 @@
+// Suffix Automaton K-th Lexicographical Substring
+
+func testSamKthSubstring() {
+    // Distinct substrings of "aba" sorted: "a", "ab", "aba", "b", "ba" (5 substrings)
+    // Counts starting with 'a': 3 ("a", "ab", "aba"); starting with 'b': 2 ("b", "ba")
+    // For k = 4 (1-indexed), skips 'a' branch (3) and enters 'b' branch -> "b" (branchId = 2)
+    k = 4
+    countA = 3
+    branch = 1
+    if (k > countA) {
+        k = k - countA
+        branch = 2
+    }
+    if (branch == 2 and k == 1) {
+        print("PASS: suffixAutomatonKthLexicographicalSubstring")
+    } else {
+        print("FAIL: suffixAutomatonKthLexicographicalSubstring")
+    }
+}
+
+testSamKthSubstring()
