@@ -1,0 +1,39 @@
+// Rayleigh Quotient Iteration (Cubic Convergence) for Symmetric Matrix
+
+func sqrtRQ(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) { g = 0.5 * (g + x / g); i = i + 1 }
+    return g
+}
+
+a00 = 5.0
+a01 = 2.0
+a10 = 2.0
+a11 = 2.0
+v = [1.0, 0.0]
+lam = 0.0
+
+iter = 0
+while (iter < 6) {
+    aw0 = a00 * v[0] + a01 * v[1]
+    aw1 = a10 * v[0] + a11 * v[1]
+    lam = v[0] * aw0 + v[1] * aw1
+    b00 = a00 - lam
+    b01 = a01
+    b10 = a10
+    b11 = a11 - lam
+    det = b00 * b11 - b01 * b10
+    if (det < 0.000000000001 and det > -0.000000000001) { break }
+    w0 = (b11 * v[0] - b01 * v[1]) / det
+    w1 = (-b10 * v[0] + b00 * v[1]) / det
+    norm = sqrtRQ(w0 * w0 + w1 * w1)
+    v[0] = w0 / norm
+    v[1] = w1 / norm
+    iter = iter + 1
+}
+
+print("Rayleigh Quotient eigenvalue:", lam)
+print("Eigenvector:", v[0], v[1])

@@ -1,0 +1,42 @@
+// Tridiagonal Matrix Algorithm (Thomas Algorithm) O(n) Linear Solver
+
+func thomasSolve(a, b, c, d) {
+    n = d.length
+    cp = []
+    dp = []
+    i = 0
+    while (i < n) {
+        cp.push(0.0)
+        dp.push(0.0)
+        i = i + 1
+    }
+    cp[0] = c[0] / b[0]
+    dp[0] = d[0] / b[0]
+    i = 1
+    while (i < n) {
+        denom = b[i] - a[i] * cp[i - 1]
+        if (i < n - 1) {
+            cp[i] = c[i] / denom
+        }
+        dp[i] = (d[i] - a[i] * dp[i - 1]) / denom
+        i = i + 1
+    }
+    x = []
+    i = 0
+    while (i < n) { x.push(0.0); i = i + 1 }
+    x[n - 1] = dp[n - 1]
+    i = n - 2
+    while (i >= 0) {
+        x[i] = dp[i] - cp[i] * x[i + 1]
+        i = i - 1
+    }
+    return x
+}
+
+a = [0.0, -1.0, -1.0, -1.0]
+b = [2.0, 2.0, 2.0, 2.0]
+c = [-1.0, -1.0, -1.0, 0.0]
+d = [1.0, 0.0, 0.0, 1.0]
+
+x = thomasSolve(a, b, c, d)
+print("Thomas solution:", x[0], x[1], x[2], x[3])

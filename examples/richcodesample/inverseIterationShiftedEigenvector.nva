@@ -1,0 +1,40 @@
+// Shifted Inverse Iteration for Eigenvector & Eigenvalue nearest to mu
+
+func sqrtII(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) { g = 0.5 * (g + x / g); i = i + 1 }
+    return g
+}
+
+// 2x2 Matrix A = [[4, 1], [2, 3]], shift mu = 2.1 (near eigenvalue 2)
+a00 = 4.0
+a01 = 1.0
+a10 = 2.0
+a11 = 3.0
+mu = 2.1
+
+b00 = a00 - mu
+b01 = a01
+b10 = a10
+b11 = a11 - mu
+det = b00 * b11 - b01 * b10
+
+v = [1.0, 0.0]
+iter = 0
+while (iter < 10) {
+    w0 = (b11 * v[0] - b01 * v[1]) / det
+    w1 = (-b10 * v[0] + b00 * v[1]) / det
+    norm = sqrtII(w0 * w0 + w1 * w1)
+    v[0] = w0 / norm
+    v[1] = w1 / norm
+    iter = iter + 1
+}
+
+aw0 = a00 * v[0] + a01 * v[1]
+aw1 = a10 * v[0] + a11 * v[1]
+lam = v[0] * aw0 + v[1] * aw1
+print("Inverse iteration eigenvalue:", lam)
+print("Eigenvector:", v[0], v[1])

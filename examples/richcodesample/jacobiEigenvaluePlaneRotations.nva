@@ -1,0 +1,29 @@
+// Jacobi Eigenvalue Method via Plane Rotations for 2x2 Symmetric Matrix
+
+func sqrtJac(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) { g = 0.5 * (g + x / g); i = i + 1 }
+    return g
+}
+
+a00 = 5.0
+a01 = 2.0
+a11 = 2.0
+
+// Compute rotation angle to zero out a01
+tau = (a11 - a00) / (2.0 * a01)
+t = 0.0
+if (tau >= 0.0) {
+    t = 1.0 / (tau + sqrtJac(1.0 + tau * tau))
+} else {
+    t = -1.0 / (-tau + sqrtJac(1.0 + tau * tau))
+}
+c = 1.0 / sqrtJac(1.0 + t * t)
+s = t * c
+
+d0 = c * c * a00 - 2.0 * s * c * a01 + s * s * a11
+d1 = s * s * a00 + 2.0 * s * c * a01 + c * c * a11
+print("Jacobi eigenvalues:", d0, d1)

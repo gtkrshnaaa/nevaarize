@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [119-implement-linear-algebra-eigen-batch106.md](tasks/119-implement-linear-algebra-eigen-batch106.md)
+Last completed: [120-implement-iterative-linear-solvers-batch107.md](tasks/120-implement-iterative-linear-solvers-batch107.md)
 Status: idle

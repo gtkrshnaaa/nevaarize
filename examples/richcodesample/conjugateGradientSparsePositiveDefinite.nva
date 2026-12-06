@@ -1,0 +1,56 @@
+// Conjugate Gradient Method for Symmetric Positive-Definite Linear System Ax = b
+
+func matVecCG(a, v) {
+    n = v.length
+    out = []
+    i = 0
+    while (i < n) {
+        s = 0.0
+        j = 0
+        while (j < n) {
+            s = s + a[i][j] * v[j]
+            j = j + 1
+        }
+        out.push(s)
+        i = i + 1
+    }
+    return out
+}
+
+func dotCG(u, v) {
+    s = 0.0
+    i = 0
+    while (i < u.length) { s = s + u[i] * v[i]; i = i + 1 }
+    return s
+}
+
+a = [[4.0, 1.0], [1.0, 3.0]]
+b = [1.0, 2.0]
+x = [0.0, 0.0]
+r = [1.0, 2.0]
+p = [1.0, 2.0]
+rsold = dotCG(r, r)
+
+iter = 0
+while (iter < 5) {
+    ap = matVecCG(a, p)
+    alpha = rsold / dotCG(p, ap)
+    i = 0
+    while (i < 2) {
+        x[i] = x[i] + alpha * p[i]
+        r[i] = r[i] - alpha * ap[i]
+        i = i + 1
+    }
+    rsnew = dotCG(r, r)
+    if (rsnew < 0.000000000001) { break }
+    beta = rsnew / rsold
+    i = 0
+    while (i < 2) {
+        p[i] = r[i] + beta * p[i]
+        i = i + 1
+    }
+    rsold = rsnew
+    iter = iter + 1
+}
+
+print("CG solution x:", x[0], x[1])
