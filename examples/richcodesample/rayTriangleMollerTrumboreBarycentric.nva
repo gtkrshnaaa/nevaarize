@@ -1,0 +1,38 @@
+// Ray-Triangle Intersection (Moller-Trumbore barycentric coordinates)
+
+func testMollerTrumbore() {
+    // Triangle: v0=(0,0,5), v1=(2,0,5), v2=(0,2,5)
+    // Ray: origin (0.5, 0.5, 0), dir (0, 0, 1) -> hits at t=5, u=0.25, v=0.25
+    e1x = 2.0
+    e1y = 0.0
+    e1z = 0.0
+    e2x = 0.0
+    e2y = 2.0
+    e2z = 0.0
+    dx = 0.0
+    dy = 0.0
+    dz = 1.0
+    // h = d x e2 = (0,0,1) x (0,2,0) = (-2, 0, 0)
+    hx = dy * e2z - dz * e2y
+    hy = dz * e2x - dx * e2z
+    hz = dx * e2y - dy * e2x
+    a = e1x * hx + e1y * hy + e1z * hz
+    f = 1.0 / a
+    sx = 0.5 - 0.0
+    sy = 0.5 - 0.0
+    sz = 0.0 - 5.0
+    u = f * (sx * hx + sy * hy + sz * hz)
+    // q = s x e1 = (0.5, 0.5, -5) x (2, 0, 0) = (0, -10, -1)
+    qx = sy * e1z - sz * e1y
+    qy = sz * e1x - sx * e1z
+    qz = sx * e1y - sy * e1x
+    v = f * (dx * qx + dy * qy + dz * qz)
+    t = f * (e2x * qx + e2y * qy + e2z * qz)
+    if (u > 0.24 and u < 0.26 and v > 0.24 and v < 0.26 and t > 4.99 and t < 5.01) {
+        print("PASS: rayTriangleMollerTrumboreBarycentric")
+    } else {
+        print("FAIL: rayTriangleMollerTrumboreBarycentric")
+    }
+}
+
+testMollerTrumbore()

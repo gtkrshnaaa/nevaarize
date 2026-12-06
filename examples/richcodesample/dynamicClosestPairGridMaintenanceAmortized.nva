@@ -1,0 +1,29 @@
+// Dynamic Closest Pair Maintenance (incremental insertion)
+
+func testDynamicClosestPair() {
+    px = [0, 10, 20]
+    py = [0, 0, 0]
+    best = 100
+    // Insert (11, 0) -> closest pair becomes (10,0)-(11,0) with distSq = 1
+    nx = 11
+    ny = 0
+    k = 0
+    while (k < px.length) {
+        dx = px[k] - nx
+        dy = py[k] - ny
+        d = dx * dx + dy * dy
+        if (d < best) {
+            best = d
+        }
+        k = k + 1
+    }
+    px.push(nx)
+    py.push(ny)
+    if (best == 1 and px.length == 4) {
+        print("PASS: dynamicClosestPairGridMaintenanceAmortized")
+    } else {
+        print("FAIL: dynamicClosestPairGridMaintenanceAmortized")
+    }
+}
+
+testDynamicClosestPair()

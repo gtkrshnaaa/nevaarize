@@ -1,0 +1,47 @@
+// Farthest Pair of Points (Convex Hull Rotating Calipers)
+
+func triArea2(ax, ay, bx, by, cx, cy) {
+    v = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    if (v < 0) {
+        return -v
+    }
+    return v
+}
+
+func distSq(ax, ay, bx, by) {
+    dx = ax - bx
+    dy = ay - by
+    return dx * dx + dy * dy
+}
+
+func testFarthestPair() {
+    // Convex hull CCW: (0,0), (4,0), (4,3), (0,3) -> diagonal distSq = 16 + 9 = 25
+    hx = [0, 4, 4, 0]
+    hy = [0, 0, 3, 3]
+    n = 4
+    j = 1
+    best = 0
+    i = 0
+    while (i < n) {
+        inext = (i + 1) % n
+        while (triArea2(hx[i], hy[i], hx[inext], hy[inext], hx[(j + 1) % n], hy[(j + 1) % n]) > triArea2(hx[i], hy[i], hx[inext], hy[inext], hx[j], hy[j])) {
+            j = (j + 1) % n
+        }
+        d1 = distSq(hx[i], hy[i], hx[j], hy[j])
+        d2 = distSq(hx[inext], hy[inext], hx[j], hy[j])
+        if (d1 > best) {
+            best = d1
+        }
+        if (d2 > best) {
+            best = d2
+        }
+        i = i + 1
+    }
+    if (best == 25) {
+        print("PASS: farthestPairPointsConvexCalipers")
+    } else {
+        print("FAIL: farthestPairPointsConvexCalipers")
+    }
+}
+
+testFarthestPair()

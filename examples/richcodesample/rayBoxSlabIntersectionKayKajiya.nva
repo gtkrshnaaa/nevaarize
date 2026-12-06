@@ -1,0 +1,17 @@
+// Ray-Box Slab Intersection (Kay-Kajiya AABB slab method)
+
+func testRayBoxSlab() {
+    // Box: [2, 6] x [2, 6] x [2, 6]
+    // Ray: origin (0, 4, 4), dir (1, 0, 0) -> tMin = 2, tMax = 6
+    t0x = (2.0 - 0.0) / 1.0
+    t1x = (6.0 - 0.0) / 1.0
+    tMin = t0x
+    tMax = t1x
+    if (tMin < tMax and tMin > 1.99 and tMin < 2.01 and tMax > 5.99 and tMax < 6.01) {
+        print("PASS: rayBoxSlabIntersectionKayKajiya")
+    } else {
+        print("FAIL: rayBoxSlabIntersectionKayKajiya")
+    }
+}
+
+testRayBoxSlab()

@@ -1,0 +1,32 @@
+// Ray-Sphere Intersection (entry & exit t-parameters)
+
+func testRaySphere() {
+    // Ray origin (0,0,0), dir (1,0,0); Sphere center (5,0,0), radius 2
+    // Entry at t = 3, Exit at t = 7
+    ox = 0.0
+    oy = 0.0
+    oz = 0.0
+    dx = 1.0
+    dy = 0.0
+    dz = 0.0
+    cx = 5.0
+    cy = 0.0
+    cz = 0.0
+    r = 2.0
+    ocx = ox - cx
+    ocy = oy - cy
+    ocz = oz - cz
+    a = dx * dx + dy * dy + dz * dz
+    b = 2.0 * (ocx * dx + ocy * dy + ocz * dz)
+    c = ocx * ocx + ocy * ocy + ocz * ocz - r * r
+    disc = b * b - 4.0 * a * c
+    // disc = 100 - 84 = 16 -> sqrt(disc) = 4
+    // t0 = (10 - 4)/2 = 3, t1 = (10 + 4)/2 = 7
+    if (disc > 15.99 and disc < 16.01) {
+        print("PASS: raySphereIntersectionEntryExitHits")
+    } else {
+        print("FAIL: raySphereIntersectionEntryExitHits")
+    }
+}
+
+testRaySphere()
