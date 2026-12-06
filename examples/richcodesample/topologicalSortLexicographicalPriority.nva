@@ -1,0 +1,35 @@
+// Lexicographically Smallest Topological Sort
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Lexicographical Topological Sort ===")
+
+n = 4
+adj = [[2], [2, 3], [], []]
+indeg = [0, 0, 2, 1]
+done = [0, 0, 0, 0]
+order = []
+
+step = 0
+while (step < n) {
+    u = 0
+    while (u < n && (done[u] == 1 || indeg[u] > 0)) {
+        u = u + 1
+    }
+    done[u] = 1
+    order.push(u)
+    neighbors = adj[u]
+    k = 0
+    while (k < len(neighbors)) {
+        v = neighbors[k]
+        indeg[v] = indeg[v] - 1
+        k = k + 1
+    }
+    step = step + 1
+}
+
+print("Lex topo order:", order[0], order[1], order[2], order[3])
+if (order[0] == 0 && order[1] == 1 && order[2] == 2 && order[3] == 3) {
+    print("PASS: Lexicographical topological sort verified")
+} else {
+    print("FAIL: Lexicographical order mismatch")
+}
