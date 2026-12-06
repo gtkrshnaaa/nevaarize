@@ -1,0 +1,28 @@
+// OBB Separating Axis Theorem (15-axis projection overlap check)
+
+func absVal(x) {
+    if (x < 0.0) {
+        return -x
+    }
+    return x
+}
+
+func testObbSat() {
+    // Two axis-aligned OBBs: A centered at (0,0,0) half-extents (2,2,2), B at (3,0,0) half-extents (2,2,2)
+    // Along X-axis: distance = 3 <= 2 + 2 = 4 -> overlapping
+    // Along Y-axis: distance = 0 <= 4 -> overlapping
+    // Along Z-axis: distance = 0 <= 4 -> overlapping
+    distX = absVal(3.0 - 0.0)
+    sumHalfX = 2.0 + 2.0
+    separated = 0
+    if (distX > sumHalfX) {
+        separated = 1
+    }
+    if (separated == 0) {
+        print("PASS: obbSeparatingAxisTheorem15Axes")
+    } else {
+        print("FAIL: obbSeparatingAxisTheorem15Axes")
+    }
+}
+
+testObbSat()

@@ -1,0 +1,28 @@
+// Frustum Culling for Bounding Spheres (plane signed distance)
+
+func testFrustumCulling() {
+    // Frustum planes: x >= -5, x <= 5, z >= 1, z <= 20
+    // Sphere 1: center (0, 0, 10), radius 2 -> inside
+    // Sphere 2: center (8, 0, 10), radius 2 -> outside (8 - 2 = 6 > 5)
+    s1x = 0
+    s1z = 10
+    s1r = 2
+    in1 = 0
+    if (s1x + s1r >= -5 and s1x - s1r <= 5 and s1z + s1r >= 1 and s1z - s1r <= 20) {
+        in1 = 1
+    }
+    s2x = 8
+    s2z = 10
+    s2r = 2
+    in2 = 0
+    if (s2x + s2r >= -5 and s2x - s2r <= 5 and s2z + s2r >= 1 and s2z - s2r <= 20) {
+        in2 = 1
+    }
+    if (in1 == 1 and in2 == 0) {
+        print("PASS: frustumCullingSpheresBoundingBoxes")
+    } else {
+        print("FAIL: frustumCullingSpheresBoundingBoxes")
+    }
+}
+
+testFrustumCulling()

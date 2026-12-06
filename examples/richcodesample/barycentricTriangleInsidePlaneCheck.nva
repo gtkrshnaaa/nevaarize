@@ -1,0 +1,36 @@
+// Barycentric Coordinates Triangle Inside Check
+
+func testBarycentricInside() {
+    // Triangle A=(0,0), B=(4,0), C=(0,4); Test point P=(1,1)
+    // u = 1/4 = 0.25, v = 1/4 = 0.25, w = 0.5 -> all >= 0, inside
+    ax = 0.0
+    ay = 0.0
+    bx = 4.0
+    by = 0.0
+    cx = 0.0
+    cy = 4.0
+    px = 1.0
+    py = 1.0
+    v0x = bx - ax
+    v0y = by - ay
+    v1x = cx - ax
+    v1y = cy - ay
+    v2x = px - ax
+    v2y = py - ay
+    d00 = v0x * v0x + v0y * v0y
+    d01 = v0x * v1x + v0y * v1y
+    d11 = v1x * v1x + v1y * v1y
+    d20 = v2x * v0x + v2y * v0y
+    d21 = v2x * v1x + v2y * v1y
+    denom = d00 * d11 - d01 * d01
+    v = (d11 * d20 - d01 * d21) / denom
+    w = (d00 * d21 - d01 * d20) / denom
+    u = 1.0 - v - w
+    if (u >= 0.0 and v >= 0.0 and w >= 0.0 and u > 0.49 and u < 0.51) {
+        print("PASS: barycentricTriangleInsidePlaneCheck")
+    } else {
+        print("FAIL: barycentricTriangleInsidePlaneCheck")
+    }
+}
+
+testBarycentricInside()

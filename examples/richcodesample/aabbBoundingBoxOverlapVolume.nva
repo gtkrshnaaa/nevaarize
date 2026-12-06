@@ -1,0 +1,32 @@
+// 3D AABB Bounding Box Overlap Volume
+
+func maxVal(a, b) {
+    if (a > b) {
+        return a
+    }
+    return b
+}
+
+func minVal(a, b) {
+    if (a < b) {
+        return a
+    }
+    return b
+}
+
+func testAabbOverlap() {
+    // Box A: [0, 4] x [0, 4] x [0, 4]
+    // Box B: [2, 6] x [1, 5] x [3, 7]
+    // Overlap: [2,4] x [1,4] x [3,4] -> 2 * 3 * 1 = 6
+    ox = maxVal(0, minVal(4, 6) - maxVal(0, 2))
+    oy = maxVal(0, minVal(4, 5) - maxVal(0, 1))
+    oz = maxVal(0, minVal(4, 7) - maxVal(0, 3))
+    vol = ox * oy * oz
+    if (vol == 6) {
+        print("PASS: aabbBoundingBoxOverlapVolume")
+    } else {
+        print("FAIL: aabbBoundingBoxOverlapVolume")
+    }
+}
+
+testAabbOverlap()
