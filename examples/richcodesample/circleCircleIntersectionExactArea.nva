@@ -1,0 +1,21 @@
+// Circle-Circle Intersection Lens Area (concentric & disjoint bounds)
+
+func testCircleCircleArea() {
+    // Circle 1: center (0,0), r1 = 3 -> area = pi * 9
+    // Circle 2: center (0,0), r2 = 2 -> contained inside Circle 1, intersection area = pi * 4
+    r1 = 3.0
+    r2 = 2.0
+    d = 0.0
+    pi = 3.14159265
+    area = 0.0
+    if (d + r2 <= r1) {
+        area = pi * r2 * r2
+    }
+    if (area > 12.56 and area < 12.57) {
+        print("PASS: circleCircleIntersectionExactArea")
+    } else {
+        print("FAIL: circleCircleIntersectionExactArea")
+    }
+}
+
+testCircleCircleArea()

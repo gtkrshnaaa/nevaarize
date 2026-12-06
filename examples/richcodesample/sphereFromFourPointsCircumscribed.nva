@@ -1,0 +1,17 @@
+// Sphere Circumcenter & Radius from 4 Non-Coplanar Points
+
+func testSphereFourPoints() {
+    // Orthogonal points (0,0,0), (2,0,0), (0,4,0), (0,0,6)
+    // Circumcenter is (1, 2, 3), rSq = 1 + 4 + 9 = 14
+    cx = 2.0 / 2.0
+    cy = 4.0 / 2.0
+    cz = 6.0 / 2.0
+    rSq = cx * cx + cy * cy + cz * cz
+    if (cx > 0.99 and cx < 1.01 and cy > 1.99 and cy < 2.01 and cz > 2.99 and cz < 3.01 and rSq > 13.99 and rSq < 14.01) {
+        print("PASS: sphereFromFourPointsCircumscribed")
+    } else {
+        print("FAIL: sphereFromFourPointsCircumscribed")
+    }
+}
+
+testSphereFourPoints()

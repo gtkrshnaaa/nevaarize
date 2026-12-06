@@ -1,0 +1,25 @@
+// Circle Circumcenter & Radius from 3 Non-Collinear Points
+
+func testCircleThreePoints() {
+    // Points (0, 0), (4, 0), (0, 6) -> circumcenter (2, 3), rSq = 4 + 9 = 13
+    ax = 0.0
+    ay = 0.0
+    bx = 4.0
+    by = 0.0
+    cx = 0.0
+    cy = 6.0
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    a2 = ax * ax + ay * ay
+    b2 = bx * bx + by * by
+    c2 = cx * cx + cy * cy
+    ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+    uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+    rSq = (ax - ux) * (ax - ux) + (ay - uy) * (ay - uy)
+    if (ux > 1.99 and ux < 2.01 and uy > 2.99 and uy < 3.01 and rSq > 12.99 and rSq < 13.01) {
+        print("PASS: circleFromThreePointsNonCollinear")
+    } else {
+        print("FAIL: circleFromThreePointsNonCollinear")
+    }
+}
+
+testCircleThreePoints()

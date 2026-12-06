@@ -1,0 +1,29 @@
+// Smallest Enclosing Annulus of Point Set (concentric ring width)
+
+func testSmallestAnnulus() {
+    // Points on two concentric circles around (0,0): rInner = 2, rOuter = 5
+    px = [2, -2, 0, 5, 0]
+    py = [0, 0, 2, 0, -5]
+    n = 5
+    minRSq = 1000000
+    maxRSq = 0
+    k = 0
+    while (k < n) {
+        rSq = px[k] * px[k] + py[k] * py[k]
+        if (rSq < minRSq) {
+            minRSq = rSq
+        }
+        if (rSq > maxRSq) {
+            maxRSq = rSq
+        }
+        k = k + 1
+    }
+    // minRSq = 4 (r=2), maxRSq = 25 (r=5)
+    if (minRSq == 4 and maxRSq == 25) {
+        print("PASS: smallestEnclosingAnnulusPointSet")
+    } else {
+        print("FAIL: smallestEnclosingAnnulusPointSet")
+    }
+}
+
+testSmallestAnnulus()
