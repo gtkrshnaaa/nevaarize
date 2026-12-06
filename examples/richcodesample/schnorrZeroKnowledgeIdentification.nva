@@ -1,0 +1,33 @@
+// Schnorr Zero-Knowledge Identification Protocol (Interactive 3-move)
+
+func modPowZKP(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+p = 47
+q = 23
+g = 2
+secretX = 9
+pubY = modPowZKP(g, secretX, p)
+
+// 1. Prover commitment
+r = 14
+t = modPowZKP(g, r, p)
+// 2. Verifier challenge
+c = 7
+// 3. Prover response
+s = (r + c * secretX) % q
+
+// Verification: g^s == t * y^c (mod p)
+lhs = modPowZKP(g, s, p)
+rhs = (t * modPowZKP(pubY, c, p)) % p
+print("Schnorr ZKP t:", t, "s:", s)
+print("Schnorr ZKP verified?:", lhs == rhs)

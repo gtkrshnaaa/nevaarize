@@ -1,0 +1,32 @@
+// Pedersen Commitment (Perfect Hiding & Computational Binding): C = g^m * h^r (mod p)
+
+func modPowPed(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+p = 47
+q = 23
+g = 2
+h = 3
+
+m1 = 8
+r1 = 12
+c1 = (modPowPed(g, m1, p) * modPowPed(h, r1, p)) % p
+
+m2 = 5
+r2 = 7
+c2 = (modPowPed(g, m2, p) * modPowPed(h, r2, p)) % p
+
+// Homomorphic addition: C1 * C2 == Commit(m1 + m2, r1 + r2)
+cProd = (c1 * c2) % p
+cSum = (modPowPed(g, (m1 + m2) % q, p) * modPowPed(h, (r1 + r2) % q, p)) % p
+print("Pedersen C1:", c1, "C2:", c2)
+print("Homomorphic C1*C2 == C(m1+m2, r1+r2)?:", cProd == cSum)

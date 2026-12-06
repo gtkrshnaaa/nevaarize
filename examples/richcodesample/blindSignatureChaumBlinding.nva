@@ -1,0 +1,53 @@
+// Chaum Blind Signature Protocol over RSA
+
+func modInvChaum(a, m) {
+    t = 0
+    newT = 1
+    r = m
+    newR = a % m
+    if (newR < 0) { newR = newR + m }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + m }
+    return t
+}
+
+func modPowChaum(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+p = 61
+q = 53
+n = p * q
+phi = (p - 1) * (q - 1)
+e = 17
+d = modInvChaum(e, phi)
+
+msg = 42
+r = 13
+// 1. User blinds message: m' = m * r^e mod n
+mBlind = (msg * modPowChaum(r, e, n)) % n
+// 2. Signer signs blinded message: s' = (m')^d mod n
+sBlind = modPowChaum(mBlind, d, n)
+// 3. User unblinds: s = s' * r^(-1) mod n
+s = (sBlind * modInvChaum(r, n)) % n
+
+// Verify: s^e mod n == msg
+check = modPowChaum(s, e, n)
+print("Chaum blind sig:", s)
+print("Unblinded sig verified?:", check == msg)

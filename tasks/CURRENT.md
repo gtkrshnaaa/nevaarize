@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [113-implement-hashing-and-merkle-trees-batch100.md](tasks/113-implement-hashing-and-merkle-trees-batch100.md)
+Last completed: [114-implement-zkp-and-commitments-batch101.md](tasks/114-implement-zkp-and-commitments-batch101.md)
 Status: idle
