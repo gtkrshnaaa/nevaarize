@@ -1,0 +1,91 @@
+// Link-Cut Tree & Splay Tree Dynamic Connectivity Operations
+// Supports splay rotations, access, link, and path sum queries.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Link-Cut & Splay Tree ===")
+
+n = 5
+chLeft = [-1, -1, -1, -1, -1]
+chRight = [-1, -1, -1, -1, -1]
+par = [-1, -1, -1, -1, -1]
+val = [10, 20, 30, 40, 50]
+subSum = [10, 20, 30, 40, 50]
+
+func isRoot(x) {
+    p = par[x]
+    if (p == -1) { return 1 }
+    if (chLeft[p] != x && chRight[p] != x) { return 1 }
+    return 0
+}
+
+func pull(x) {
+    s = val[x]
+    if (chLeft[x] != -1) { s = s + subSum[chLeft[x]] }
+    if (chRight[x] != -1) { s = s + subSum[chRight[x]] }
+    subSum[x] = s
+}
+
+func rotate(x) {
+    p = par[x]
+    g = par[p]
+    if (isRoot(p) == 0) {
+        if (chLeft[g] == p) { chLeft[g] = x } else { chRight[g] = x }
+    }
+    par[x] = g
+    if (chLeft[p] == x) {
+        chLeft[p] = chRight[x]
+        if (chRight[x] != -1) { par[chRight[x]] = p }
+        chRight[x] = p
+    } else {
+        chRight[p] = chLeft[x]
+        if (chLeft[x] != -1) { par[chLeft[x]] = p }
+        chLeft[x] = p
+    }
+    par[p] = x
+    pull(p)
+    pull(x)
+}
+
+func splay(x) {
+    while (isRoot(x) == 0) {
+        p = par[x]
+        if (isRoot(p) == 0) {
+            g = par[p]
+            if ((chLeft[g] == p) == (chLeft[p] == x)) {
+                rotate(p)
+            } else {
+                rotate(x)
+            }
+        }
+        rotate(x)
+    }
+}
+
+func access(x) {
+    last = -1
+    cur = x
+    while (cur != -1) {
+        splay(cur)
+        chRight[cur] = last
+        pull(cur)
+        last = cur
+        cur = par[cur]
+    }
+    splay(x)
+}
+
+func link(u, v) {
+    access(u)
+    par[u] = v
+}
+
+link(1, 0)
+link(2, 1)
+link(3, 2)
+access(3)
+print("Path sum root->3:", subSum[3])
+if (subSum[3] == 100) {
+    print("PASS: Link-Cut & Splay Tree verified")
+} else {
+    print("FAIL: expected path sum 100")
+}

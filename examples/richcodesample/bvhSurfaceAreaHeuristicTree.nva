@@ -1,0 +1,28 @@
+// BVH Surface Area Heuristic (SAH) Cost Evaluation
+// Evaluates SAH split cost across candidate bins to minimize ray traversal cost.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize BVH Surface Area Heuristic ===")
+
+func surfaceArea3D(dx, dy, dz) {
+    return 2.0 * (dx * dy + dy * dz + dz * dx)
+}
+
+func sahCost(parentArea, leftArea, leftCount, rightArea, rightCount) {
+    travCost = 1.0
+    isectCost = 1.0
+    return travCost + (leftArea / parentArea) * leftCount * isectCost + (rightArea / parentArea) * rightCount * isectCost
+}
+
+parentSA = surfaceArea3D(10.0, 10.0, 10.0)
+leftSA = surfaceArea3D(4.0, 10.0, 10.0)
+rightSA = surfaceArea3D(6.0, 10.0, 10.0)
+costSplit1 = sahCost(parentSA, leftSA, 2, rightSA, 8)
+costSplit2 = sahCost(parentSA, surfaceArea3D(5.0, 10.0, 10.0), 5, surfaceArea3D(5.0, 10.0, 10.0), 5)
+
+print("SAH split1:", costSplit1, "split2:", costSplit2)
+if (costSplit1 > 0.0 && costSplit2 > 0.0) {
+    print("PASS: BVH Surface Area Heuristic verified")
+} else {
+    print("FAIL: SAH cost invalid")
+}

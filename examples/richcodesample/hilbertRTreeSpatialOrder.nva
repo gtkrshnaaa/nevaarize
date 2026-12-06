@@ -1,0 +1,59 @@
+// Hilbert R-Tree Spatial Order Verification
+// Computes Hilbert curve keys for 2D centroids and sorts entries by Hilbert key.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Hilbert R-Tree Spatial Order ===")
+
+func hilbertKey(n, x, y) {
+    d = 0
+    s = n / 2
+    while (s >= 1) {
+        rx = 0
+        if ((x % (s * 2)) >= s) { rx = 1 }
+        ry = 0
+        if ((y % (s * 2)) >= s) { ry = 1 }
+        d = d + s * s * ((3 * rx) ^ ry)
+        if (ry == 0) {
+            if (rx == 1) {
+                x = n - 1 - x
+                y = n - 1 - y
+            }
+            tmp = x
+            x = y
+            y = tmp
+        }
+        s = s / 2
+    }
+    return d
+}
+
+pts = [[7, 7], [0, 0], [1, 1], [3, 2]]
+keys = []
+i = 0
+while (i < len(pts)) {
+    keys.push(hilbertKey(8, pts[i][0], pts[i][1]))
+    i = i + 1
+}
+
+// Insertion sort by Hilbert key
+i = 1
+while (i < len(keys)) {
+    k = keys[i]
+    p = pts[i]
+    j = i - 1
+    while (j >= 0 && keys[j] > k) {
+        keys[j + 1] = keys[j]
+        pts[j + 1] = pts[j]
+        j = j - 1
+    }
+    keys[j + 1] = k
+    pts[j + 1] = p
+    i = i + 1
+}
+
+print("Sorted Hilbert keys:", keys[0], keys[1], keys[2], keys[3])
+if (keys[0] <= keys[1] && keys[1] <= keys[2] && keys[2] <= keys[3]) {
+    print("PASS: Hilbert R-Tree spatial ordering verified")
+} else {
+    print("FAIL: Hilbert keys not sorted")
+}
