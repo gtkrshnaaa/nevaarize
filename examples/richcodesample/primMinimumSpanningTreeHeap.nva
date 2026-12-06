@@ -1,0 +1,46 @@
+// Prim's Minimum Spanning Tree (Dense / Priority-Key Selection)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Prim's Minimum Spanning Tree ===")
+
+n = 4
+w = [
+    [0, 2, 6, 1000],
+    [2, 0, 3, 8],
+    [6, 3, 0, 1],
+    [1000, 8, 1, 0]
+]
+inMst = [0, 0, 0, 0]
+key = [0, 1000, 1000, 1000]
+totalMst = 0
+
+step = 0
+while (step < n) {
+    u = -1
+    best = 1000000
+    i = 0
+    while (i < n) {
+        if (inMst[i] == 0 && key[i] < best) {
+            best = key[i]
+            u = i
+        }
+        i = i + 1
+    }
+    inMst[u] = 1
+    totalMst = totalMst + best
+    v = 0
+    while (v < n) {
+        if (inMst[v] == 0 && w[u][v] < key[v]) {
+            key[v] = w[u][v]
+        }
+        v = v + 1
+    }
+    step = step + 1
+}
+
+print("Prim MST total weight:", totalMst)
+if (totalMst == 6) {
+    print("PASS: Prim's MST verified")
+} else {
+    print("FAIL: expected MST weight 6")
+}

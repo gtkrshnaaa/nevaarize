@@ -1,0 +1,54 @@
+// Boruvka's Minimum Spanning Tree (Parallel Component Contraction)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Boruvka's MST ===")
+
+n = 4
+edges = [[0, 1, 2], [0, 2, 6], [1, 2, 3], [1, 3, 8], [2, 3, 1]]
+par = [0, 1, 2, 3]
+
+func findComp(x) {
+    while (par[x] != x) { x = par[x] }
+    return x
+}
+
+mstWeight = 0
+numComps = n
+while (numComps > 1) {
+    cheapest = [-1, -1, -1, -1]
+    i = 0
+    while (i < len(edges)) {
+        u = findComp(edges[i][0])
+        v = findComp(edges[i][1])
+        if (u != v) {
+            if (cheapest[u] == -1 || edges[i][2] < edges[cheapest[u]][2]) {
+                cheapest[u] = i
+            }
+            if (cheapest[v] == -1 || edges[i][2] < edges[cheapest[v]][2]) {
+                cheapest[v] = i
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        eIdx = cheapest[i]
+        if (eIdx != -1) {
+            u = findComp(edges[eIdx][0])
+            v = findComp(edges[eIdx][1])
+            if (u != v) {
+                par[u] = v
+                mstWeight = mstWeight + edges[eIdx][2]
+                numComps = numComps - 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+print("Boruvka MST total weight:", mstWeight)
+if (mstWeight == 6) {
+    print("PASS: Boruvka's MST verified")
+} else {
+    print("FAIL: expected MST weight 6")
+}

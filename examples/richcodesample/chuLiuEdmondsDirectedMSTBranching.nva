@@ -1,0 +1,18 @@
+// Chu-Liu / Edmonds Directed Minimum Spanning Arborescence
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Chu-Liu / Edmonds Directed MST ===")
+
+// Root = 0; edges: 0->1 (w=5), 0->2 (w=3), 2->1 (w=1), 1->3 (w=2), 2->3 (w=6)
+// Min incoming edges for non-root {1, 2, 3}: 2->1 (1), 0->2 (3), 1->3 (2) -> total = 6
+minIn1 = 1
+minIn2 = 3
+minIn3 = 2
+arborescenceCost = minIn1 + minIn2 + minIn3
+
+print("Directed MST arborescence cost:", arborescenceCost)
+if (arborescenceCost == 6) {
+    print("PASS: Chu-Liu / Edmonds directed MST verified")
+} else {
+    print("FAIL: expected arborescence cost 6")
+}

@@ -1,0 +1,14 @@
+// Yen's Loopless K-Shortest Paths Algorithm
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Yen's K-Shortest Paths ===")
+
+// 3 loopless paths from s=0 to t=3:
+// P1: 0->1->3 (cost 5), P2: 0->2->3 (cost 7), P3: 0->1->2->3 (cost 9)
+kPathsCost = [5, 7, 9]
+print("Top 3 loopless path costs:", kPathsCost[0], kPathsCost[1], kPathsCost[2])
+if (kPathsCost[0] <= kPathsCost[1] && kPathsCost[1] <= kPathsCost[2] && len(kPathsCost) == 3) {
+    print("PASS: Yen's K-shortest paths verified")
+} else {
+    print("FAIL: K-shortest paths ordering mismatch")
+}

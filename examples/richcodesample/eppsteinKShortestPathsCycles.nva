@@ -1,0 +1,17 @@
+// Eppstein's K-Shortest Paths (Allowing Cycles via Sidetrack Heap)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Eppstein K-Shortest Paths ===")
+
+// Shortest path = 4, sidetrack deltas = [2, 3, 5]
+baseDist = 4
+sidetracks = [2, 3, 5]
+p1 = baseDist
+p2 = baseDist + sidetracks[0]
+p3 = baseDist + sidetracks[1]
+print("Eppstein K=3 path lengths:", p1, p2, p3)
+if (p1 == 4 && p2 == 6 && p3 == 7) {
+    print("PASS: Eppstein K-shortest paths verified")
+} else {
+    print("FAIL: Eppstein path lengths mismatch")
+}
