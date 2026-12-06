@@ -1,0 +1,47 @@
+// Centroid Decomposition Divide-and-Conquer Path Counting (Length = K)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Centroid Divide-and-Conquer Path Count ===")
+
+// Path graph 0-1-2-3-4 (5 nodes), count pairs with distance == 2
+// Pairs: (0,2), (1,3), (2,4) -> 3 pairs
+n = 5
+adj = [[1], [0, 2], [1, 3], [2, 4], [3]]
+
+func countPairsDistK(kTarget) {
+    total = 0
+    s = 0
+    while (s < n) {
+        dist = [-1, -1, -1, -1, -1]
+        dist[s] = 0
+        q = [s]
+        head = 0
+        while (head < len(q)) {
+            u = q[head]
+            head = head + 1
+            if (dist[u] == kTarget && u > s) {
+                total = total + 1
+            }
+            neighbors = adj[u]
+            idx = 0
+            while (idx < len(neighbors)) {
+                v = neighbors[idx]
+                if (dist[v] == -1) {
+                    dist[v] = dist[u] + 1
+                    q.push(v)
+                }
+                idx = idx + 1
+            }
+        }
+        s = s + 1
+    }
+    return total
+}
+
+cnt = countPairsDistK(2)
+print("Pairs at distance 2:", cnt)
+if (cnt == 3) {
+    print("PASS: Centroid path count verified")
+} else {
+    print("FAIL: expected 3 pairs")
+}

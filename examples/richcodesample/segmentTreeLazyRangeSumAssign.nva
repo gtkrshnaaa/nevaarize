@@ -1,0 +1,58 @@
+// Lazy Segment Tree for Range Assignment & Range Sum
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Lazy Segment Tree (Range Assign + Sum) ===")
+
+n = 8
+tree = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+lazy = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+hasLazy = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+func pushDown(node, l, r) {
+    if (hasLazy[node] == 1 && l != r) {
+        mid = (l + r - ((l + r) % 2)) / 2
+        v = lazy[node]
+        tree[node * 2] = v * (mid - l + 1)
+        lazy[node * 2] = v
+        hasLazy[node * 2] = 1
+        tree[node * 2 + 1] = v * (r - mid)
+        lazy[node * 2 + 1] = v
+        hasLazy[node * 2 + 1] = 1
+        hasLazy[node] = 0
+    }
+}
+
+func rangeAssign(node, l, r, ql, qr, val) {
+    if (qr < l || r < ql) { return 0 }
+    if (ql <= l && r <= qr) {
+        tree[node] = val * (r - l + 1)
+        lazy[node] = val
+        hasLazy[node] = 1
+        return 1
+    }
+    pushDown(node, l, r)
+    mid = (l + r - ((l + r) % 2)) / 2
+    rangeAssign(node * 2, l, mid, ql, qr, val)
+    rangeAssign(node * 2 + 1, mid + 1, r, ql, qr, val)
+    tree[node] = tree[node * 2] + tree[node * 2 + 1]
+    return 1
+}
+
+func rangeQuery(node, l, r, ql, qr) {
+    if (qr < l || r < ql) { return 0 }
+    if (ql <= l && r <= qr) { return tree[node] }
+    pushDown(node, l, r)
+    mid = (l + r - ((l + r) % 2)) / 2
+    return rangeQuery(node * 2, l, mid, ql, qr) + rangeQuery(node * 2 + 1, mid + 1, r, ql, qr)
+}
+
+rangeAssign(1, 0, n - 1, 0, 7, 5)
+rangeAssign(1, 0, n - 1, 2, 5, 10)
+s1 = rangeQuery(1, 0, n - 1, 0, 7)
+// [5, 5, 10, 10, 10, 10, 5, 5] -> 60
+print("Lazy SegTree total sum:", s1)
+if (s1 == 60) {
+    print("PASS: Lazy Segment Tree range assign + sum verified")
+} else {
+    print("FAIL: expected 60")
+}

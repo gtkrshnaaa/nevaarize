@@ -1,0 +1,40 @@
+// Bipartite DSU with Odd-Cycle Parity Tracking
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Bipartite DSU (Odd-Cycle Parity) ===")
+
+par = [0, 1, 2, 3]
+parity = [0, 0, 0, 0]
+
+func findParity(x) {
+    if (par[x] == x) { return [x, 0] }
+    res = findParity(par[x])
+    par[x] = res[0]
+    parity[x] = parity[x] ^ res[1]
+    return [par[x], parity[x]]
+}
+
+func addEdge(u, v) {
+    ru = findParity(u)
+    rv = findParity(v)
+    if (ru[0] == rv[0]) {
+        if (ru[1] == rv[1]) {
+            return 0
+        }
+        return 1
+    }
+    par[ru[0]] = rv[0]
+    parity[ru[0]] = ru[1] ^ rv[1] ^ 1
+    return 1
+}
+
+e1 = addEdge(0, 1)
+e2 = addEdge(1, 2)
+e3 = addEdge(2, 0)
+
+print("Edges (0-1, 1-2, 2-0) bipartite status:", e1, e2, e3)
+if (e1 == 1 && e2 == 1 && e3 == 0) {
+    print("PASS: Bipartite DSU odd-cycle detection verified")
+} else {
+    print("FAIL: Odd-cycle detection mismatch")
+}
