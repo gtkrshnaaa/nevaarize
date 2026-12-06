@@ -1,0 +1,21 @@
+// Snappy Byte-Oriented Compressor Model (literal vs copy-tag)
+
+func testSnappyModel() {
+    // Stream of tags: tag 0 = literal run of len 3, tag 1 = copy(offset=3, len=4)
+    // Total decompressed length = 3 + 4 = 7
+    tags = [0, 1]
+    lens = [3, 4]
+    totalOut = 0
+    i = 0
+    while (i < 2) {
+        totalOut = totalOut + lens[i]
+        i = i + 1
+    }
+    if (totalOut == 7) {
+        print("PASS: snappyByteOrientedCompressorModel")
+    } else {
+        print("FAIL: snappyByteOrientedCompressorModel")
+    }
+}
+
+testSnappyModel()

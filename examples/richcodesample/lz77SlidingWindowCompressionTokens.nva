@@ -1,0 +1,29 @@
+// LZ77 Sliding Window Compression Tokens (offset, length, next)
+
+func testLz77() {
+    // Input: [1, 2, 1, 2, 3]
+    // Find longest match in sliding window at pos = 2: matches [1, 2] at offset 2, length 2
+    s = [1, 2, 1, 2, 3]
+    pos = 2
+    bestLen = 0
+    bestOff = 0
+    w = 0
+    while (w < pos) {
+        l = 0
+        while (pos + l < 5 and s[w + l] == s[pos + l]) {
+            l = l + 1
+        }
+        if (l > bestLen) {
+            bestLen = l
+            bestOff = pos - w
+        }
+        w = w + 1
+    }
+    if (bestOff == 2 and bestLen == 2) {
+        print("PASS: lz77SlidingWindowCompressionTokens")
+    } else {
+        print("FAIL: lz77SlidingWindowCompressionTokens")
+    }
+}
+
+testLz77()
