@@ -1,0 +1,71 @@
+// 2D Fenwick Tree (Binary Indexed Tree) for Submatrix Sum Queries
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 2D Fenwick Tree ===")
+
+rows = 4
+cols = 4
+bit = []
+r = 0
+while (r <= rows) {
+    rowArr = []
+    c = 0
+    while (c <= cols) {
+        rowArr.push(0)
+        c = c + 1
+    }
+    bit.push(rowArr)
+    r = r + 1
+}
+
+func lowbit(x) {
+    p = 1
+    while ((x % (p * 2)) == 0) {
+        p = p * 2
+    }
+    return p
+}
+
+func update2D(x, y, val) {
+    i = x
+    while (i <= rows) {
+        j = y
+        while (j <= cols) {
+            bit[i][j] = bit[i][j] + val
+            j = j + lowbit(j)
+        }
+        i = i + lowbit(i)
+    }
+}
+
+func query2D(x, y) {
+    sum = 0
+    i = x
+    while (i > 0) {
+        j = y
+        while (j > 0) {
+            sum = sum + bit[i][j]
+            j = j - lowbit(j)
+        }
+        i = i - lowbit(i)
+    }
+    return sum
+}
+
+func rectSum(x1, y1, x2, y2) {
+    return query2D(x2, y2) - query2D(x1 - 1, y2) - query2D(x2, y1 - 1) + query2D(x1 - 1, y1 - 1)
+}
+
+update2D(1, 1, 5)
+update2D(2, 2, 10)
+update2D(3, 3, 15)
+update2D(4, 4, 20)
+
+s1 = rectSum(2, 2, 3, 3)
+s2 = rectSum(1, 1, 4, 4)
+print("Submatrix (2,2)-(3,3):", s1, "Full (1,1)-(4,4):", s2)
+if (s1 == 25 && s2 == 50) {
+    print("PASS: 2D Fenwick Tree verified")
+} else {
+    print("FAIL: 2D Fenwick Tree mismatch")
+}

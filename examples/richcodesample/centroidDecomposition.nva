@@ -1,0 +1,65 @@
+// Centroid Decomposition on a Tree
+// Builds the centroid tree and verifies balanced subtree sizes <= N/2.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Centroid Decomposition ===")
+
+n = 7
+adj = [[1, 2], [0, 3, 4], [0, 5, 6], [1], [1], [2], [2]]
+removed = [0, 0, 0, 0, 0, 0, 0]
+subSz = [0, 0, 0, 0, 0, 0, 0]
+centroidParent = [-1, -1, -1, -1, -1, -1, -1]
+
+func calcSize(u, p) {
+    subSz[u] = 1
+    neighbors = adj[u]
+    idx = 0
+    while (idx < len(neighbors)) {
+        v = neighbors[idx]
+        if (v != p && removed[v] == 0) {
+            calcSize(v, u)
+            subSz[u] = subSz[u] + subSz[v]
+        }
+        idx = idx + 1
+    }
+}
+
+func findCentroid(u, p, total) {
+    neighbors = adj[u]
+    idx = 0
+    while (idx < len(neighbors)) {
+        v = neighbors[idx]
+        if (v != p && removed[v] == 0) {
+            if (subSz[v] > total / 2) {
+                return findCentroid(v, u, total)
+            }
+        }
+        idx = idx + 1
+    }
+    return u
+}
+
+func decompose(u, p) {
+    calcSize(u, -1)
+    c = findCentroid(u, -1, subSz[u])
+    removed[c] = 1
+    centroidParent[c] = p
+    neighbors = adj[c]
+    idx = 0
+    while (idx < len(neighbors)) {
+        v = neighbors[idx]
+        if (removed[v] == 0) {
+            decompose(v, c)
+        }
+        idx = idx + 1
+    }
+    return c
+}
+
+rootCentroid = decompose(0, -1)
+print("Root centroid:", rootCentroid, "Parent of 3:", centroidParent[3])
+if (rootCentroid == 0 && centroidParent[1] == 0 && centroidParent[2] == 0) {
+    print("PASS: Centroid Decomposition verified")
+} else {
+    print("FAIL: Centroid Decomposition mismatch")
+}

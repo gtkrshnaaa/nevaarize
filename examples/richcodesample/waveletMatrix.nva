@@ -1,0 +1,102 @@
+// Wavelet Matrix for Range Kth Smallest (Quantile) Queries
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Wavelet Matrix ===")
+
+arr = [3, 1, 4, 1, 5, 9, 2, 6]
+n = len(arr)
+maxBits = 4
+
+// Build bit-level rank tables
+levels = []
+midPoints = []
+
+cur = []
+i = 0
+while (i < n) {
+    cur.push(arr[i])
+    i = i + 1
+}
+
+b = maxBits - 1
+while (b >= 0) {
+    bitVal = 1
+    k = 0
+    while (k < b) {
+        bitVal = bitVal * 2
+        k = k + 1
+    }
+    zeros = []
+    ones = []
+    pref = [0]
+    zCount = 0
+    i = 0
+    while (i < n) {
+        v = cur[i]
+        isOne = 0
+        if ((v % (bitVal * 2)) >= bitVal) {
+            isOne = 1
+        }
+        if (isOne == 0) {
+            zeros.push(v)
+            zCount = zCount + 1
+        } else {
+            ones.push(v)
+        }
+        pref.push(zCount)
+        i = i + 1
+    }
+    levels.push(pref)
+    midPoints.push(zCount)
+    nextCur = []
+    i = 0
+    while (i < len(zeros)) {
+        nextCur.push(zeros[i])
+        i = i + 1
+    }
+    i = 0
+    while (i < len(ones)) {
+        nextCur.push(ones[i])
+        i = i + 1
+    }
+    cur = nextCur
+    b = b - 1
+}
+
+func kthSmallest(l, r, k) {
+    ans = 0
+    lvl = 0
+    while (lvl < maxBits) {
+        b = maxBits - 1 - lvl
+        bitVal = 1
+        s = 0
+        while (s < b) {
+            bitVal = bitVal * 2
+            s = s + 1
+        }
+        pref = levels[lvl]
+        zL = pref[l]
+        zR = pref[r]
+        zerosInRange = zR - zL
+        if (k < zerosInRange) {
+            l = zL
+            r = zR
+        } else {
+            ans = ans + bitVal
+            k = k - zerosInRange
+            l = midPoints[lvl] + (l - zL)
+            r = midPoints[lvl] + (r - zR)
+        }
+        lvl = lvl + 1
+    }
+    return ans
+}
+
+// Subarray [1, 4, 1, 5, 9] (indices 1..6), 3rd smallest (k=2) -> 4
+q1 = kthSmallest(1, 6, 2)
+print("3rd smallest in [1,4,1,5,9]:", q1)
+if (q1 == 4) {
+    print("PASS: Wavelet Matrix range quantile verified")
+} else {
+    print("FAIL: expected 4")
+}
