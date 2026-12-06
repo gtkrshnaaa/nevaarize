@@ -1,0 +1,52 @@
+// Cuckoo Filter with Fingerprint Buckets & Deletion
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Cuckoo Filter ===")
+
+numBuckets = 16
+bucketSize = 2
+buckets = []
+i = 0
+while (i < numBuckets) {
+    buckets.push([-1, -1])
+    i = i + 1
+}
+
+func fingerprint(x) {
+    fp = ((x * 2654435761) % 255) + 1
+    if (fp < 0) { fp = -fp }
+    return fp
+}
+
+func cfH1(x) { return (x * 13 + 5) % numBuckets }
+func cfH2(i1, fp) { return (i1 ^ (fp * 5)) % numBuckets }
+
+func cfInsert(x) {
+    fp = fingerprint(x)
+    i1 = cfH1(x)
+    i2 = cfH2(i1, fp)
+    if (buckets[i1][0] == -1) { buckets[i1][0] = fp; return 1 }
+    if (buckets[i1][1] == -1) { buckets[i1][1] = fp; return 1 }
+    if (buckets[i2][0] == -1) { buckets[i2][0] = fp; return 1 }
+    if (buckets[i2][1] == -1) { buckets[i2][1] = fp; return 1 }
+    return 0
+}
+
+func cfLookup(x) {
+    fp = fingerprint(x)
+    i1 = cfH1(x)
+    i2 = cfH2(i1, fp)
+    if (buckets[i1][0] == fp || buckets[i1][1] == fp) { return 1 }
+    if (buckets[i2][0] == fp || buckets[i2][1] == fp) { return 1 }
+    return 0
+}
+
+cfInsert(42)
+cfInsert(84)
+cfInsert(126)
+
+if (cfLookup(42) == 1 && cfLookup(84) == 1 && cfLookup(126) == 1 && cfLookup(999) == 0) {
+    print("PASS: Cuckoo Filter fingerprint buckets verified")
+} else {
+    print("FAIL: Cuckoo Filter lookup failed")
+}

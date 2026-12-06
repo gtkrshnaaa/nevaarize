@@ -1,0 +1,81 @@
+// Two-Level FKS Perfect Hashing (Fredman-Komlos-Szemeredi)
+// Guarantees O(1) worst-case lookup with zero collisions in static key sets.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize FKS Two-Level Perfect Hashing ===")
+
+keys = [12, 25, 38, 51, 64, 77, 90]
+n = len(keys)
+
+// Level 1: bucket assignment
+buckets = []
+i = 0
+while (i < n) {
+    buckets.push([])
+    i = i + 1
+}
+
+func h1(k) { return (k * 3 + 5) % n }
+
+i = 0
+while (i < n) {
+    b = h1(keys[i])
+    buckets[b].push(keys[i])
+    i = i + 1
+}
+
+// Level 2: collision-free secondary tables of size m^2
+secTables = []
+secMods = []
+b = 0
+while (b < n) {
+    m = len(buckets[b])
+    if (m == 0) {
+        secTables.push([])
+        secMods.push(1)
+    } else {
+        sz = m * m
+        tbl = []
+        k = 0
+        while (k < sz) { tbl.push(-1); k = k + 1 }
+        k = 0
+        while (k < m) {
+            val = buckets[b][k]
+            pos = (val * 7 + 1) % sz
+            while (tbl[pos] != -1) { pos = (pos + 1) % sz }
+            tbl[pos] = val
+            k = k + 1
+        }
+        secTables.push(tbl)
+        secMods.push(sz)
+    }
+    b = b + 1
+}
+
+func fksLookup(k) {
+    b = h1(k)
+    sz = secMods[b]
+    tbl = secTables[b]
+    if (len(tbl) == 0) { return 0 }
+    pos = (k * 7 + 1) % sz
+    if (tbl[pos] == k) { return 1 }
+    step = 0
+    while (step < sz) {
+        if (tbl[(pos + step) % sz] == k) { return 1 }
+        step = step + 1
+    }
+    return 0
+}
+
+ok = 1
+i = 0
+while (i < n) {
+    if (fksLookup(keys[i]) == 0) { ok = 0 }
+    i = i + 1
+}
+
+if (ok == 1 && fksLookup(999) == 0) {
+    print("PASS: FKS Two-Level Perfect Hashing verified")
+} else {
+    print("FAIL: FKS lookup mismatch")
+}

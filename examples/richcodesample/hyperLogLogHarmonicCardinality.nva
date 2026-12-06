@@ -1,0 +1,68 @@
+// HyperLogLog Harmonic Mean Cardinality Estimator
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize HyperLogLog Harmonic Cardinality ===")
+
+m = 32
+regs = []
+i = 0
+while (i < m) {
+    regs.push(0)
+    i = i + 1
+}
+
+func hllHash(x) {
+    h = (x * 1664525 + 1013904223) % 4294967296
+    if (h < 0) { h = -h }
+    return h
+}
+
+func leadingZeroRank(v) {
+    if (v == 0) { return 24 }
+    r = 1
+    b = 1
+    while (r < 24) {
+        if ((v % (b * 2)) >= b) { return r }
+        b = b * 2
+        r = r + 1
+    }
+    return r
+}
+
+func addElem(x) {
+    h = hllHash(x)
+    idx = h % m
+    w = (h - (h % m)) / m
+    r = leadingZeroRank(w)
+    if (r > regs[idx]) { regs[idx] = r }
+}
+
+func negPow2(k) {
+    res = 1.0
+    p = 0
+    while (p < k) {
+        res = res * 0.5
+        p = p + 1
+    }
+    return res
+}
+
+i = 0
+while (i < 300) {
+    addElem(i)
+    i = i + 1
+}
+
+harmSum = 0.0
+i = 0
+while (i < m) {
+    harmSum = harmSum + negPow2(regs[i])
+    i = i + 1
+}
+est = 0.697 * m * m / harmSum
+print("True: 300, HLL harmonic estimate:", est)
+if (est > 100.0 && est < 1000.0) {
+    print("PASS: HyperLogLog harmonic cardinality verified")
+} else {
+    print("FAIL: HLL estimate out of range")
+}

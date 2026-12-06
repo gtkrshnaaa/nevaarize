@@ -1,0 +1,55 @@
+// Counting Bloom Filter with Deletion Support
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Counting Bloom Filter ===")
+
+m = 64
+counters = []
+i = 0
+while (i < m) {
+    counters.push(0)
+    i = i + 1
+}
+
+func cbfH1(x) { return (x * 17 + 3) % m }
+func cbfH2(x) { return (x * 31 + 7) % m }
+func cbfH3(x) { return (x * 43 + 11) % m }
+
+func cbfAdd(x) {
+    i1 = cbfH1(x)
+    i2 = cbfH2(x)
+    i3 = cbfH3(x)
+    counters[i1] = counters[i1] + 1
+    counters[i2] = counters[i2] + 1
+    counters[i3] = counters[i3] + 1
+}
+
+func cbfRemove(x) {
+    i1 = cbfH1(x)
+    i2 = cbfH2(x)
+    i3 = cbfH3(x)
+    if (counters[i1] > 0) { counters[i1] = counters[i1] - 1 }
+    if (counters[i2] > 0) { counters[i2] = counters[i2] - 1 }
+    if (counters[i3] > 0) { counters[i3] = counters[i3] - 1 }
+}
+
+func cbfContains(x) {
+    if (counters[cbfH1(x)] == 0) { return 0 }
+    if (counters[cbfH2(x)] == 0) { return 0 }
+    if (counters[cbfH3(x)] == 0) { return 0 }
+    return 1
+}
+
+cbfAdd(101)
+cbfAdd(202)
+cbfAdd(303)
+beforeDel = cbfContains(202)
+cbfRemove(202)
+afterDel = cbfContains(202)
+
+print("Before delete(202):", beforeDel, "After delete(202):", afterDel)
+if (beforeDel == 1 && afterDel == 0 && cbfContains(101) == 1) {
+    print("PASS: Counting Bloom Filter deletion verified")
+} else {
+    print("FAIL: Counting Bloom Filter mismatch")
+}

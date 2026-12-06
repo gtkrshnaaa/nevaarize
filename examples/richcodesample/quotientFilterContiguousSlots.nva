@@ -1,0 +1,55 @@
+// Quotient Filter with Contiguous Linear-Probed Slots
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Quotient Filter ===")
+
+cap = 16
+remTable = []
+occupied = []
+i = 0
+while (i < cap) {
+    remTable.push(-1)
+    occupied.push(0)
+    i = i + 1
+}
+
+func qfInsert(key) {
+    q = (key / 16) % cap
+    r = key % 16
+    occupied[q] = 1
+    pos = q
+    step = 0
+    while (step < cap) {
+        if (remTable[pos] == -1) {
+            remTable[pos] = r
+            return 1
+        }
+        pos = (pos + 1) % cap
+        step = step + 1
+    }
+    return 0
+}
+
+func qfMayContain(key) {
+    q = (key / 16) % cap
+    r = key % 16
+    if (occupied[q] == 0) { return 0 }
+    pos = q
+    step = 0
+    while (step < cap && remTable[pos] != -1) {
+        if (remTable[pos] == r) { return 1 }
+        pos = (pos + 1) % cap
+        step = step + 1
+    }
+    return 0
+}
+
+qfInsert(25)
+qfInsert(41)
+qfInsert(100)
+
+if (qfMayContain(25) == 1 && qfMayContain(41) == 1 && qfMayContain(100) == 1 && qfMayContain(200) == 0) {
+    print("PASS: Quotient Filter contiguous slots verified")
+} else {
+    print("FAIL: Quotient Filter lookup mismatch")
+}
