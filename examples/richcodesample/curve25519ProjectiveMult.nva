@@ -1,0 +1,76 @@
+// Curve25519-style Montgomery Curve Projective X25519 Ladder (Toy Prime Field)
+
+func modInvM25(a, p) {
+    t = 0
+    newT = 1
+    r = p
+    newR = a % p
+    if (newR < 0) { newR = newR + p }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + p }
+    return t
+}
+
+func x25519Step(x2, z2, x3, z3, x1, a24, p) {
+    a = (x2 + z2) % p
+    aa = (a * a) % p
+    b = (x2 - z2 + p) % p
+    bb = (b * b) % p
+    e = (aa - bb + p) % p
+    c = (x3 + z3) % p
+    d = (x3 - z3 + p) % p
+    da = (d * a) % p
+    cb = (c * b) % p
+    nx3 = ((da + cb) % p * (da + cb) % p) % p
+    diff = (da - cb + p) % p
+    nz3 = (x1 * ((diff * diff) % p)) % p
+    nx2 = (aa * bb) % p
+    nz2 = (e * ((aa + a24 * e) % p)) % p
+    return [nx2, nz2, nx3, nz3]
+}
+
+func x25519Ladder(u, k, a24, p) {
+    x1 = u % p
+    x2 = 1
+    z2 = 0
+    x3 = u % p
+    z3 = 1
+    bits = []
+    e = k
+    while (e > 0) {
+        bits.push(e % 2)
+        e = e / 2
+    }
+    i = bits.length - 1
+    while (i >= 0) {
+        if (bits[i] == 1) {
+            st = x25519Step(x3, z3, x2, z2, x1, a24, p)
+            x3 = st[0]
+            z3 = st[1]
+            x2 = st[2]
+            z2 = st[3]
+        } else {
+            st = x25519Step(x2, z2, x3, z3, x1, a24, p)
+            x2 = st[0]
+            z2 = st[1]
+            x3 = st[2]
+            z3 = st[3]
+        }
+        i = i - 1
+    }
+    return (x2 * modInvM25(z2, p)) % p
+}
+
+p = 1009
+a24 = 121
+u = 9
+res = x25519Ladder(u, 13, a24, p)
+print("X25519 projective ladder result:", res)

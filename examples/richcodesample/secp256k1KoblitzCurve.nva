@@ -1,0 +1,51 @@
+// Koblitz Curve y^2 = x^3 + 7 (mod p) over small prime field F_p
+
+func modInvKob(a, p) {
+    t = 0
+    newT = 1
+    r = p
+    newR = a % p
+    if (newR < 0) { newR = newR + p }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + p }
+    return t
+}
+
+func koblitzAdd(p1, p2, p) {
+    if (p1[2] == 0) { return p2 }
+    if (p2[2] == 0) { return p1 }
+    x1 = p1[0]
+    y1 = p1[1]
+    x2 = p2[0]
+    y2 = p2[1]
+    if (x1 == x2 and (y1 + y2) % p == 0) { return [0, 0, 0] }
+    lam = 0
+    if (x1 == x2 and y1 == y2) {
+        lam = ((3 * x1 * x1) % p * modInvKob(2 * y1, p)) % p
+    } else {
+        num = (y2 - y1) % p
+        if (num < 0) { num = num + p }
+        lam = (num * modInvKob(x2 - x1, p)) % p
+    }
+    x3 = (lam * lam - x1 - x2) % p
+    if (x3 < 0) { x3 = x3 + p }
+    y3 = (lam * (x1 - x3) - y1) % p
+    if (y3 < 0) { y3 = y3 + p }
+    return [x3, y3, 1]
+}
+
+// Toy Koblitz curve y^2 = x^3 + 7 (mod 43), G = (2, 12) since 12^2=144=15, 2^3+7=15
+p = 43
+g = [2, 12, 1]
+g2 = koblitzAdd(g, g, p)
+g3 = koblitzAdd(g2, g, p)
+print("Koblitz 2G:", g2[0], g2[1])
+print("Koblitz 3G:", g3[0], g3[1])

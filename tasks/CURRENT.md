@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [108-implement-ecc-and-dh-crypto-batch95.md](tasks/108-implement-ecc-and-dh-crypto-batch95.md)
+Last completed: [109-implement-elliptic-curves-and-sigs-batch96.md](tasks/109-implement-elliptic-curves-and-sigs-batch96.md)
 Status: idle

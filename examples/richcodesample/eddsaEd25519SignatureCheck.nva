@@ -1,0 +1,66 @@
+// EdDSA (Ed25519-style) Signature Check over Twisted Edwards Curve
+
+func modInvEdDSA(a, p) {
+    t = 0
+    newT = 1
+    r = p
+    newR = a % p
+    if (newR < 0) { newR = newR + p }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + p }
+    return t
+}
+
+func edAddDSA(p1, p2, a, d, p) {
+    x1 = p1[0]
+    y1 = p1[1]
+    x2 = p2[0]
+    y2 = p2[1]
+    x1y2 = (x1 * y2) % p
+    y1x2 = (y1 * x2) % p
+    y1y2 = (y1 * y2) % p
+    x1x2 = (x1 * x2) % p
+    dxxyy = (d * ((x1x2 * y1y2) % p)) % p
+    x3 = ((x1y2 + y1x2) % p * modInvEdDSA((1 + dxxyy) % p, p)) % p
+    numY = (y1y2 - (a * x1x2) % p + p) % p
+    denY = (1 - dxxyy + p) % p
+    y3 = (numY * modInvEdDSA(denY, p)) % p
+    return [x3, y3]
+}
+
+func edMulDSA(pt, k, a, d, p) {
+    res = [0, 1]
+    cur = pt
+    e = k
+    while (e > 0) {
+        if (e % 2 == 1) { res = edAddDSA(res, cur, a, d, p) }
+        cur = edAddDSA(cur, cur, a, d, p)
+        e = e / 2
+    }
+    return res
+}
+
+p = 97
+a = 96
+d = 5
+lOrder = 97
+g = [1, 0]
+priv = 13
+pub = edMulDSA(g, priv, a, d, p)
+
+rScalar = 29
+rPt = edMulDSA(g, rScalar, a, d, p)
+h = (rPt[0] * 31 + pub[0] * 17 + 42) % lOrder
+s = (rScalar + h * priv) % lOrder
+
+lhs = edMulDSA(g, s, a, d, p)
+rhs = edAddDSA(rPt, edMulDSA(pub, h, a, d, p), a, d, p)
+print("EdDSA verified?:", lhs[0] == rhs[0] and lhs[1] == rhs[1])

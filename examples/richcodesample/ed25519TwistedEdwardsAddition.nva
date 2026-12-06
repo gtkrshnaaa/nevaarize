@@ -1,0 +1,45 @@
+// Twisted Edwards Curve Addition: a*x^2 + y^2 = 1 + d*x^2*y^2 (mod p)
+
+func modInvEd(a, p) {
+    t = 0
+    newT = 1
+    r = p
+    newR = a % p
+    if (newR < 0) { newR = newR + p }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + p }
+    return t
+}
+
+func edwardsAdd(p1, p2, a, d, p) {
+    x1 = p1[0]
+    y1 = p1[1]
+    x2 = p2[0]
+    y2 = p2[1]
+    x1y2 = (x1 * y2) % p
+    y1x2 = (y1 * x2) % p
+    y1y2 = (y1 * y2) % p
+    x1x2 = (x1 * x2) % p
+    dxxyy = (d * ((x1x2 * y1y2) % p)) % p
+    x3 = ((x1y2 + y1x2) % p * modInvEd((1 + dxxyy) % p, p)) % p
+    numY = (y1y2 - (a * x1x2) % p + p) % p
+    denY = (1 - dxxyy + p) % p
+    y3 = (numY * modInvEd(denY, p)) % p
+    return [x3, y3]
+}
+
+// Toy Twisted Edwards curve over F_97 with a = 96 (-1), d = 5
+p = 97
+a = 96
+d = 5
+g = [1, 0]
+g2 = edwardsAdd(g, g, a, d, p)
+print("Edwards 2G:", g2[0], g2[1])
