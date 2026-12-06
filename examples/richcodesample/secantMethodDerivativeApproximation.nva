@@ -1,0 +1,20 @@
+// Secant Method for Root Finding (Derivative-Free Approximation)
+
+func fSec(x) {
+    return x * x * x - x - 2.0
+}
+
+x0 = 1.0
+x1 = 2.0
+iter = 0
+while (iter < 15) {
+    f0 = fSec(x0)
+    f1 = fSec(x1)
+    if (f1 - f0 < 0.000000000001 and f1 - f0 > -0.000000000001) { break }
+    x2 = x1 - f1 * (x1 - x0) / (f1 - f0)
+    x0 = x1
+    x1 = x2
+    iter = iter + 1
+}
+
+print("Secant root:", x1, "f(x1):", fSec(x1))

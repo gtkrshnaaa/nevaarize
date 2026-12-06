@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [126-implement-poly-gcd-and-root-finding-batch113.md](tasks/126-implement-poly-gcd-and-root-finding-batch113.md)
+Last completed: [127-implement-root-finding-and-ode-batch114.md](tasks/127-implement-root-finding-and-ode-batch114.md)
 Status: idle

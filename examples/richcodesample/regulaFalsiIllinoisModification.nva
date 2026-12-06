@@ -1,0 +1,33 @@
+// Regula Falsi (False Position) with Illinois Modification
+
+func fIll(x) {
+    return x * x * x - x - 2.0
+}
+
+a = 1.0
+b = 2.0
+fa = fIll(a)
+fb = fIll(b)
+c = a
+side = 0
+
+iter = 0
+while (iter < 25) {
+    c = (a * fb - b * fa) / (fb - fa)
+    fc = fIll(c)
+    if (fc < 0.000000000001 and fc > -0.000000000001) { break }
+    if (fc * fa > 0.0) {
+        a = c
+        fa = fc
+        if (side == -1) { fb = fb * 0.5 }
+        side = -1
+    } else {
+        b = c
+        fb = fc
+        if (side == 1) { fa = fa * 0.5 }
+        side = 1
+    }
+    iter = iter + 1
+}
+
+print("Illinois Regula Falsi root:", c, "f(c):", fIll(c))

@@ -1,0 +1,43 @@
+// Broyden's Quasi-Newton Method for 2x2 Nonlinear System:
+// f1(x, y) = x^2 + y^2 - 4 = 0, f2(x, y) = x - y - 0.5 = 0
+
+func evalF(x, y) {
+    return [x * x + y * y - 4.0, x - y - 0.5]
+}
+
+x = 1.5
+y = 1.0
+// Initial inverse Jacobian B_inv = I
+b00 = 0.5
+b01 = 0.0
+b10 = 0.0
+b11 = 0.5
+
+f = evalF(x, y)
+iter = 0
+while (iter < 15) {
+    dx = -(b00 * f[0] + b01 * f[1])
+    dy = -(b10 * f[0] + b11 * f[1])
+    x = x + dx
+    y = y + dy
+    fNew = evalF(x, y)
+    df0 = fNew[0] - f[0]
+    df1 = fNew[1] - f[1]
+    // Sherman-Morrison Broyden update
+    u0 = dx - (b00 * df0 + b01 * df1)
+    u1 = dy - (b10 * df0 + b11 * df1)
+    denom = dx * (b00 * df0 + b01 * df1) + dy * (b10 * df0 + b11 * df1)
+    if (denom > 0.000000000001 or denom < -0.000000000001) {
+        sB0 = dx * b00 + dy * b10
+        sB1 = dx * b01 + dy * b11
+        b00 = b00 + (u0 * sB0) / denom
+        b01 = b01 + (u0 * sB1) / denom
+        b10 = b10 + (u1 * sB0) / denom
+        b11 = b11 + (u1 * sB1) / denom
+    }
+    f = fNew
+    iter = iter + 1
+}
+
+print("Broyden root (x, y):", x, y)
+print("Residual f1, f2:", f[0], f[1])

@@ -1,0 +1,61 @@
+// Brent-Dekker Hybrid Root-Finding Method (Bisection + Secant + IQI)
+
+func fBrent(x) {
+    return x * x * x - x - 2.0
+}
+
+func absB(x) {
+    if (x < 0.0) { return -x }
+    return x
+}
+
+a = 1.0
+b = 2.0
+fa = fBrent(a)
+fb = fBrent(b)
+c = a
+fc = fa
+d = b - a
+e = d
+
+iter = 0
+while (iter < 30) {
+    if (absB(fc) < absB(fb)) {
+        a = b; b = c; c = a
+        fa = fb; fb = fc; fc = fa
+    }
+    tol = 0.000000000001
+    m = 0.5 * (c - b)
+    if (absB(m) <= tol or fb == 0.0) { break }
+    if (absB(e) >= tol and absB(fa) > absB(fb)) {
+        s = fb / fa
+        p = 2.0 * m * s
+        q = 1.0 - s
+        if (p > 0.0) { q = -q } else { p = -p }
+        if (2.0 * p < 3.0 * m * q - absB(tol * q) and 2.0 * p < absB(e * q)) {
+            e = d
+            d = p / q
+        } else {
+            d = m
+            e = d
+        }
+    } else {
+        d = m
+        e = d
+    }
+    a = b
+    fa = fb
+    if (absB(d) > tol) { b = b + d } else {
+        if (m > 0.0) { b = b + tol } else { b = b - tol }
+    }
+    fb = fBrent(b)
+    if ((fb > 0.0 and fc > 0.0) or (fb < 0.0 and fc < 0.0)) {
+        c = a
+        fc = fa
+        d = b - a
+        e = d
+    }
+    iter = iter + 1
+}
+
+print("Brent-Dekker root:", b, "f(b):", fBrent(b))
