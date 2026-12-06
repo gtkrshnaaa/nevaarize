@@ -1,0 +1,28 @@
+// A* Search with Manhattan & Euclidean Grid Heuristics
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize A* Manhattan/Euclidean Grid ===")
+
+func absVal(x) {
+    if (x < 0) { return -x }
+    return x
+}
+
+func manhattan(x1, y1, x2, y2) {
+    return absVal(x1 - x2) + absVal(y1 - y2)
+}
+
+func euclidSq(x1, y1, x2, y2) {
+    dx = x1 - x2
+    dy = y1 - y2
+    return dx * dx + dy * dy
+}
+
+hMan = manhattan(1, 2, 5, 7)
+hEucSq = euclidSq(1, 2, 5, 7)
+print("Manhattan(1,2 -> 5,7):", hMan, "EuclidSq:", hEucSq)
+if (hMan == 9 && hEucSq == 41) {
+    print("PASS: A* Manhattan & Euclidean heuristics verified")
+} else {
+    print("FAIL: Heuristic mismatch")
+}

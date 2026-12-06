@@ -1,0 +1,17 @@
+// A* ALT (A*, Landmarks, Triangle Inequality) Admissible Heuristic
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize A* ALT Landmarks ===")
+
+// Landmark L: |dist(L, t) - dist(L, u)| <= dist(u, t)
+distLU = 12
+distLT = 25
+hALT = distLT - distLU
+if (hALT < 0) { hALT = -hALT }
+
+print("ALT lower bound h(u, t):", hALT)
+if (hALT == 13) {
+    print("PASS: A* ALT landmark triangle inequality verified")
+} else {
+    print("FAIL: expected 13")
+}

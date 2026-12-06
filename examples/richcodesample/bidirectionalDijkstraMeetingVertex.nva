@@ -1,0 +1,25 @@
+// Bidirectional Dijkstra Meeting-Vertex Shortest Path
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Bidirectional Dijkstra ===")
+
+// 5-node path 0-1-2-3-4 with weights [2, 3, 4, 1]
+distF = [0, 2, 5, 1000, 1000]
+distB = [1000, 1000, 5, 1, 0]
+
+// Meeting at vertex 2: distF[2] + distB[2] = 5 + 5 = 10
+best = 1000
+v = 0
+while (v < 5) {
+    if (distF[v] + distB[v] < best) {
+        best = distF[v] + distB[v]
+    }
+    v = v + 1
+}
+
+print("Bidirectional Dijkstra shortest path:", best)
+if (best == 10) {
+    print("PASS: Bidirectional Dijkstra meeting-vertex verified")
+} else {
+    print("FAIL: expected 10")
+}

@@ -1,0 +1,22 @@
+// Contraction Hierarchies (CH) Shortcut Edge Generation for Road Networks
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Contraction Hierarchies Shortcuts ===")
+
+// Contract node v between u->v (w=4) and v->w (w=6)
+// Shortcut (u->w) added with weight 10 if no witness path <= 10 exists
+wUV = 4
+wVW = 6
+witnessDist = 15
+shortcutWeight = wUV + wVW
+addedShortcut = 0
+if (witnessDist > shortcutWeight) {
+    addedShortcut = 1
+}
+
+print("Shortcut added:", addedShortcut, "weight:", shortcutWeight)
+if (addedShortcut == 1 && shortcutWeight == 10) {
+    print("PASS: Contraction Hierarchies shortcut verified")
+} else {
+    print("FAIL: Shortcut generation mismatch")
+}

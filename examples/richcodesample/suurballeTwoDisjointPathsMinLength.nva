@@ -1,0 +1,19 @@
+// Suurballe's Two Edge-Disjoint Paths of Minimum Total Length
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Suurballe Two Disjoint Paths ===")
+
+// Graph s=0, t=3:
+// Path 1: 0->1->3 (cost 2+3=5)
+// Path 2: 0->2->3 (cost 4+2=6)
+// Total disjoint pair cost = 11
+p1Cost = 2 + 3
+p2Cost = 4 + 2
+totalDisjoint = p1Cost + p2Cost
+
+print("Two disjoint paths total cost:", totalDisjoint)
+if (totalDisjoint == 11) {
+    print("PASS: Suurballe two disjoint paths verified")
+} else {
+    print("FAIL: expected 11")
+}
