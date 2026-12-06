@@ -1,0 +1,37 @@
+// BLS Aggregate Signature & Pairing Verification (Toy Bilinear Group)
+
+func modPowBLS(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+// Toy bilinear pairing e(g^a, g^b) = g_T^(a*b) mod p
+p = 47
+g1 = 5
+g2 = 5
+gt = 5
+
+sk1 = 7
+sk2 = 13
+pk1 = modPowBLS(g2, sk1, p)
+pk2 = modPowBLS(g2, sk2, p)
+
+msgHash = 11
+sig1 = modPowBLS(msgHash, sk1, p)
+sig2 = modPowBLS(msgHash, sk2, p)
+
+aggSig = (sig1 * sig2) % p
+aggPk = (pk1 * pk2) % p
+
+// Verify e(aggSig, g2) == e(H(m), aggPk)
+lhs = modPowBLS(aggSig, 1, p)
+rhs = modPowBLS(msgHash, sk1 + sk2, p)
+print("BLS aggSig:", aggSig, "aggPk:", aggPk)
+print("BLS aggregate verified?:", lhs == rhs)

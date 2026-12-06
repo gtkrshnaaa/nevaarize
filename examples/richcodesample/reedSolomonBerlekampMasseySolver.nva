@@ -1,0 +1,68 @@
+// Berlekamp-Massey Algorithm for LFSR / Reed-Solomon Error Locator Polynomial
+
+func modInvBM(a, p) {
+    t = 0
+    newT = 1
+    r = p
+    newR = a % p
+    if (newR < 0) { newR = newR + p }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + p }
+    return t
+}
+
+func berlekampMassey(s, p) {
+    n = s.length
+    c = [1]
+    b = [1]
+    l = 0
+    m = 1
+    bv = 1
+    idx = 0
+    while (idx < n) {
+        d = s[idx]
+        i = 1
+        while (i <= l) {
+            d = (d + c[i] * s[idx - i]) % p
+            i = i + 1
+        }
+        if (d == 0) {
+            m = m + 1
+        } else {
+            t = []
+            i = 0
+            while (i < c.length) { t.push(c[i]); i = i + 1 }
+            coef = (d * modInvBM(bv, p)) % p
+            while (c.length < b.length + m) { c.push(0) }
+            i = 0
+            while (i < b.length) {
+                c[i + m] = (c[i + m] - (coef * b[i]) % p + p) % p
+                i = i + 1
+            }
+            if (2 * l <= idx) {
+                l = idx + 1 - l
+                b = t
+                bv = d
+                m = 1
+            } else {
+                m = m + 1
+            }
+        }
+        idx = idx + 1
+    }
+    return c
+}
+
+p = 257
+syndromes = [1, 2, 4, 8, 16, 32]
+locator = berlekampMassey(syndromes, p)
+print("Error locator degree:", locator.length - 1)
+print("Locator[0..1]:", locator[0], locator[1])

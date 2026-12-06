@@ -1,0 +1,65 @@
+// Reed-Solomon Systematic Encoder over F_257
+
+func polyMulRS(a, b, p) {
+    res = []
+    i = 0
+    while (i < a.length + b.length - 1) {
+        res.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < a.length) {
+        j = 0
+        while (j < b.length) {
+            res[i + j] = (res[i + j] + a[i] * b[j]) % p
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return res
+}
+
+func buildGeneratorRS(nsym, p) {
+    g = [1]
+    root = 1
+    i = 0
+    while (i < nsym) {
+        g = polyMulRS(g, [1, (p - root) % p], p)
+        root = (root * 3) % p
+        i = i + 1
+    }
+    return g
+}
+
+func encodeRS(msg, nsym, p) {
+    gen = buildGeneratorRS(nsym, p)
+    out = []
+    i = 0
+    while (i < msg.length) { out.push(msg[i]); i = i + 1 }
+    i = 0
+    while (i < nsym) { out.push(0); i = i + 1 }
+    i = 0
+    while (i < msg.length) {
+        coef = out[i]
+        if (coef != 0) {
+            j = 0
+            while (j < gen.length) {
+                out[i + j] = (out[i + j] - (coef * gen[j]) % p + p) % p
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < msg.length) {
+        out[i] = msg[i]
+        i = i + 1
+    }
+    return out
+}
+
+p = 257
+msg = [10, 20, 30, 40]
+cw = encodeRS(msg, 4, p)
+print("RS codeword length:", cw.length)
+print("RS parity[0..1]:", cw[4], cw[5])
