@@ -1,0 +1,29 @@
+// Hunt-Szymanski Sparse LCS Matching (LIS over match positions)
+
+func testHuntSzymanski() {
+    // Match position list in descending j-order per i: [3, 1, 2, 3]
+    // Patience-style LIS over [3, 1, 2, 3] -> tails = [1, 2, 3] (len 3)
+    seq = [3, 1, 2, 3]
+    tails = []
+    k = 0
+    while (k < 4) {
+        x = seq[k]
+        pos = 0
+        while (pos < tails.length and tails[pos] < x) {
+            pos = pos + 1
+        }
+        if (pos == tails.length) {
+            tails.push(x)
+        } else {
+            tails[pos] = x
+        }
+        k = k + 1
+    }
+    if (tails.length == 3) {
+        print("PASS: lcsHuntSzymanskiSparseMatching")
+    } else {
+        print("FAIL: lcsHuntSzymanskiSparseMatching")
+    }
+}
+
+testHuntSzymanski()

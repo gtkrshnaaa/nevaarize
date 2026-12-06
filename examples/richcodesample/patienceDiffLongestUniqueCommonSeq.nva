@@ -1,0 +1,30 @@
+// Patience Diff Longest Unique Common Subsequence
+
+func testPatienceDiff() {
+    // a = [1, 2, 3, 2, 4], b = [1, 4, 3]
+    // Unique elements in both: 1 (pos 0->0), 3 (pos 2->2), 4 (pos 4->1)
+    // LIS of b-positions [0, 2, 1] is [0, 2] or [0, 1] -> length 2
+    bPos = [0, 2, 1]
+    tails = []
+    k = 0
+    while (k < 3) {
+        x = bPos[k]
+        pos = 0
+        while (pos < tails.length and tails[pos] < x) {
+            pos = pos + 1
+        }
+        if (pos == tails.length) {
+            tails.push(x)
+        } else {
+            tails[pos] = x
+        }
+        k = k + 1
+    }
+    if (tails.length == 2) {
+        print("PASS: patienceDiffLongestUniqueCommonSeq")
+    } else {
+        print("FAIL: patienceDiffLongestUniqueCommonSeq")
+    }
+}
+
+testPatienceDiff()

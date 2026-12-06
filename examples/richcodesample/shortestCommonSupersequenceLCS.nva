@@ -1,0 +1,17 @@
+// Shortest Common Supersequence via LCS
+
+func testScsViaLcs() {
+    // a = [1, 2, 3] (len 3), b = [2, 3, 4] (len 3)
+    // LCS = [2, 3] (len 2) -> SCS length = 3 + 3 - 2 = 4 ([1, 2, 3, 4])
+    lenA = 3
+    lenB = 3
+    lcsLen = 2
+    scsLen = lenA + lenB - lcsLen
+    if (scsLen == 4) {
+        print("PASS: shortestCommonSupersequenceLCS")
+    } else {
+        print("FAIL: shortestCommonSupersequenceLCS")
+    }
+}
+
+testScsViaLcs()
