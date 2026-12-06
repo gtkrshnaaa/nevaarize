@@ -1,0 +1,46 @@
+// Weiszfeld Geometric Median Iteration (1D/2D weighted center)
+
+func absVal(x) {
+    if (x < 0.0) {
+        return -x
+    }
+    return x
+}
+
+func testWeiszfeld() {
+    // Symmetric points around (2, 2): (0,2), (4,2), (2,0), (2,4)
+    // Geometric median is (2, 2)
+    px = [0.0, 4.0, 2.0, 2.0]
+    py = [2.0, 2.0, 0.0, 4.0]
+    mx = 1.5
+    my = 1.5
+    iter = 0
+    while (iter < 10) {
+        numX = 0.0
+        numY = 0.0
+        den = 0.0
+        k = 0
+        while (k < 4) {
+            dx = px[k] - mx
+            dy = py[k] - my
+            dist = absVal(dx) + absVal(dy)
+            if (dist > 0.0001) {
+                w = 1.0 / dist
+                numX = numX + w * px[k]
+                numY = numY + w * py[k]
+                den = den + w
+            }
+            k = k + 1
+        }
+        mx = numX / den
+        my = numY / den
+        iter = iter + 1
+    }
+    if (mx > 1.95 and mx < 2.05 and my > 1.95 and my < 2.05) {
+        print("PASS: weiszfeldGeometricMedianIteration")
+    } else {
+        print("FAIL: weiszfeldGeometricMedianIteration")
+    }
+}
+
+testWeiszfeld()

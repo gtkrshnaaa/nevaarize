@@ -1,0 +1,31 @@
+// Bounding Interval Hierarchy (BIH) Spatial Traversal
+
+func testBihTraversal() {
+    // Root splits X at leftMax = 4, rightMin = 6
+    // Query point x = 5 falls in the gap (neither left nor right child)
+    // Query point x = 3 visits left child; x = 7 visits right child
+    leftMax = 4
+    rightMin = 6
+    q1 = 3
+    q2 = 7
+    q3 = 5
+    hit1 = 0
+    if (q1 <= leftMax) {
+        hit1 = 1
+    }
+    hit2 = 0
+    if (q2 >= rightMin) {
+        hit2 = 1
+    }
+    hit3 = 0
+    if (q3 <= leftMax or q3 >= rightMin) {
+        hit3 = 1
+    }
+    if (hit1 == 1 and hit2 == 1 and hit3 == 0) {
+        print("PASS: boundingIntervalHierarchySpatialTraversal")
+    } else {
+        print("FAIL: boundingIntervalHierarchySpatialTraversal")
+    }
+}
+
+testBihTraversal()

@@ -1,0 +1,22 @@
+// Polyhedron Inertia Tensor & Mass Matrix (axis-aligned box)
+
+func testInertiaTensor() {
+    // Solid box of mass M = 12, dimensions w = 2, h = 4, d = 6
+    // Ixx = M * (h^2 + d^2) / 12 = 12 * (16 + 36) / 12 = 52
+    // Iyy = M * (w^2 + d^2) / 12 = 12 * (4 + 36) / 12 = 40
+    // Izz = M * (w^2 + h^2) / 12 = 12 * (4 + 16) / 12 = 20
+    m = 12.0
+    w = 2.0
+    h = 4.0
+    d = 6.0
+    ixx = m * (h * h + d * d) / 12.0
+    iyy = m * (w * w + d * d) / 12.0
+    izz = m * (w * w + h * h) / 12.0
+    if (ixx > 51.99 and ixx < 52.01 and iyy > 39.99 and iyy < 40.01 and izz > 19.99 and izz < 20.01) {
+        print("PASS: polyhedronInertiaTensorMassMatrix")
+    } else {
+        print("FAIL: polyhedronInertiaTensorMassMatrix")
+    }
+}
+
+testInertiaTensor()

@@ -1,0 +1,45 @@
+// Euclidean MST on 2D Points (Prim's algorithm on squared distances)
+
+func testEuclideanMst() {
+    // 4 points: (0,0), (1,0), (0,2), (3,2)
+    // MST edges: (0,0)-(1,0) [1], (0,0)-(0,2) [4], (0,2)-(3,2) [9] -> total = 14
+    px = [0, 1, 0, 3]
+    py = [0, 0, 2, 2]
+    n = 4
+    inMst = [1, 0, 0, 0]
+    totalWeight = 0
+    step = 0
+    while (step < n - 1) {
+        bestW = 1000000
+        bestV = -1
+        u = 0
+        while (u < n) {
+            if (inMst[u] == 1) {
+                v = 0
+                while (v < n) {
+                    if (inMst[v] == 0) {
+                        dx = px[u] - px[v]
+                        dy = py[u] - py[v]
+                        w = dx * dx + dy * dy
+                        if (w < bestW) {
+                            bestW = w
+                            bestV = v
+                        }
+                    }
+                    v = v + 1
+                }
+            }
+            u = u + 1
+        }
+        inMst[bestV] = 1
+        totalWeight = totalWeight + bestW
+        step = step + 1
+    }
+    if (totalWeight == 13) {
+        print("PASS: euclideanMstDelaunayReduction2D")
+    } else {
+        print("FAIL: euclideanMstDelaunayReduction2D")
+    }
+}
+
+testEuclideanMst()

@@ -1,0 +1,18 @@
+// Polyhedron Volume via Divergence Theorem (signed tetrahedron sum)
+
+func signedTetVol6(ax, ay, az, bx, by, bz, cx, cy, cz) {
+    return ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
+}
+
+func testPolyhedronVolume() {
+    // Unit tetrahedron (0,0,0), (1,0,0), (0,1,0), (0,0,1) -> volume = 1/6
+    // Face (1,0,0)-(0,1,0)-(0,0,1) gives 6*V = 1
+    v6 = signedTetVol6(1, 0, 0, 0, 1, 0, 0, 0, 1)
+    if (v6 == 1) {
+        print("PASS: polyhedronVolumeDivergenceTheorem3D")
+    } else {
+        print("FAIL: polyhedronVolumeDivergenceTheorem3D")
+    }
+}
+
+testPolyhedronVolume()
