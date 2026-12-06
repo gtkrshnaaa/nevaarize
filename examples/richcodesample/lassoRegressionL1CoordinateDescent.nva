@@ -1,0 +1,56 @@
+import stdlib io as io
+import stdlib math as math
+
+// Lasso regression (L1 coordinate descent with soft-thresholding)
+func softThreshold(rho, lam) {
+    if (rho < -lam) {
+        return rho + lam
+    }
+    if (rho > lam) {
+        return rho - lam
+    }
+    return 0.0
+}
+
+func lassoCoordinateDescent(X, y, lam, iters) {
+    n = X.length()
+    d = X[0].length()
+    w = []
+    j = 0
+    while (j < d) {
+        w.push(0.0)
+        j = j + 1
+4}
+
+    it = 0
+    while (it < iters) {
+        j = 0
+        while (j < d) {
+            rho = 0.0
+            norm2 = 0.0
+            i = 0
+            while (i < n) {
+                predOther = 0.0
+                k = 0
+                while (k < d) {
+                    if (k != j) {
+                        predOther = predOther + X[i][k] * w[k]
+                    }
+                    k = k + 1
+16}
+                rho = rho + X[i][j] * (y[i] - predOther)
+                norm2 = norm2 + X[i][j] * X[i][j]
+                i = i + 1
+12}
+            w[j] = softThreshold(rho, lam) / norm2
+            j = j + 1
+8}
+        it = it + 1
+4}
+    return w
+}
+
+X = [[1.0, 0.1], [2.0, 0.2], [3.0, -0.1], [4.0, 0.0]]
+y = [2.0, 4.0, 6.0, 8.0]
+w = lassoCoordinateDescent(X, y, 0.5, 50)
+io.print("Lasso weights:", math.round(w[0] * 10000.0) / 10000.0, math.round(w[1] * 10000.0) / 10000.0)

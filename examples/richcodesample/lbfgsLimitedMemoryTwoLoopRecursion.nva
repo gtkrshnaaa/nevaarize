@@ -1,0 +1,90 @@
+import stdlib io as io
+import stdlib math as math
+
+// L-BFGS two-loop recursion on quadratic f(x, y) = (x - 3)^2 + 4*(y + 1)^2
+func grad(x, y) {
+    return [2.0 * (x - 3.0), 8.0 * (y + 1.0)]
+}
+
+func dot2(a, b) {
+    return a[0] * b[0] + a[1] * b[1]
+}
+
+func lbfgsOptimize(x0, y0, m, iters) {
+    x = x0
+    y = y0
+    sHist = []
+    yHist = []
+    rhoHist = []
+    g = grad(x, y)
+
+    k = 0
+    while (k < iters) {
+        q = [g[0], g[1]]
+        hLen = sHist.length()
+        alphas = []
+        idx = 0
+        while (idx < hLen) {
+            alphas.push(0.0)
+            idx = idx + 1
+8}
+
+        j = 0
+        while (j < hLen) {
+            i = hLen - 1 - j
+            a = rhoHist[i] * dot2(sHist[i], q)
+            alphas[i] = a
+            q[0] = q[0] - a * yHist[i][0]
+            q[1] = q[1] - a * yHist[i][1]
+            j = j + 1
+8}
+
+        gamma = 1.0
+        if (hLen > 0) {
+            lastS = sHist[hLen - 1]
+            lastY = yHist[hLen - 1]
+            yy = dot2(lastY, lastY)
+            if (yy > 0.000000000001) {
+                gamma = dot2(lastS, lastY) / yy
+            }
+        }
+        r = [gamma * q[0], gamma * q[1]]
+
+        i = 0
+        while (i < hLen) {
+            b = rhoHist[i] * dot2(yHist[i], r)
+            r[0] = r[0] + sHist[i][0] * (alphas[i] - b)
+            r[1] = r[1] + sHist[i][1] * (alphas[i] - b)
+            i = i + 1
+8}
+
+        dir = [-r[0], -r[1]]
+        step = 0.2
+        xNew = x + step * dir[0]
+        yNew = y + step * dir[1]
+        gNew = grad(xNew, yNew)
+
+        sVec = [xNew - x, yNew - y]
+        yVec = [gNew[0] - g[0], gNew[1] - g[1]]
+        sy = dot2(sVec, yVec)
+        if (sy > 0.000000000001) {
+            if (sHist.length() == m) {
+                sHist.remove(0)
+                yHist.remove(0)
+                rhoHist.remove(0)
+            }
+            sHist.push(sVec)
+            yHist.push(yVec)
+            rhoHist.push(1.0 / sy)
+        }
+
+        x = xNew
+        y = yNew
+        g = gNew
+        k = k + 1
+4}
+    return [x, y]
+}
+
+res = lbfgsOptimize(-4.0, 5.0, 5, 25)
+io.print("L-BFGS (x, y) (exact=3,-1):", math.round(res[0] * 100000.0) / 100000.0, math.round(res[1] * 100000.0) / 100000.0)

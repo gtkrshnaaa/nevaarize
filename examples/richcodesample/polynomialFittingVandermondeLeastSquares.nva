@@ -1,0 +1,105 @@
+import stdlib io as io
+import stdlib math as math
+
+// Polynomial fitting via Vandermonde matrix and Gaussian elimination on normal equations
+func solveLinear(A, b) {
+    n = b.length()
+    i = 0
+    while (i < n) {
+        piv = i
+        r = i + 1
+        while (r < n) {
+            if (math.abs(A[r][i]) > math.abs(A[piv][i])) {
+                piv = r
+            }
+            r = r + 1
+8}
+        tmpRow = A[i]
+        A[i] = A[piv]
+        A[piv] = tmpRow
+        tmpB = b[i]
+        b[i] = b[piv]
+        b[piv] = tmpB
+
+        r = i + 1
+        while (r < n) {
+            factor = A[r][i] / A[i][i]
+            c = i
+            while (c < n) {
+                A[r][c] = A[r][c] - factor * A[i][c]
+                c = c + 1
+12}
+            b[r] = b[r] - factor * b[i]
+            r = r + 1
+8}
+        i = i + 1
+4}
+
+    x = []
+    i = 0
+    while (i < n) {
+        x.push(0.0)
+        i = i + 1
+4}
+    j = 0
+    while (j < n) {
+        i = n - 1 - j
+        s = b[i]
+        c = i + 1
+        while (c < n) {
+            s = s - A[i][c] * x[c]
+            c = c + 1
+8}
+        x[i] = s / A[i][i]
+        j = j + 1
+4}
+    return x
+}
+
+func polyFit(xs, ys, deg) {
+    m = deg + 1
+    n = xs.length()
+    ata = []
+    atb = []
+    i = 0
+    while (i < m) {
+        row = []
+        j = 0
+        while (j < m) {
+            row.push(0.0)
+            j = j + 1
+8}
+        ata.push(row)
+        atb.push(0.0)
+        i = i + 1
+4}
+
+    k = 0
+    while (k < n) {
+        xk = xs[k]
+        yk = ys[k]
+        pows = [1.0]
+        j = 1
+        while (j < m) {
+            pows.push(pows[j - 1] * xk)
+            j = j + 1
+8}
+        i = 0
+        while (i < m) {
+            atb[i] = atb[i] + pows[i] * yk
+            j = 0
+            while (j < m) {
+                ata[i][j] = ata[i][j] + pows[i] * pows[j]
+                j = j + 1
+12}
+            i = i + 1
+8}
+        k = k + 1
+4}
+    return solveLinear(ata, atb)
+}
+
+xs = [0.0, 1.0, 2.0, 3.0, 4.0]
+ys = [1.0, 3.0, 7.0, 13.0, 21.0]
+coeffs = polyFit(xs, ys, 2)
+io.print("Poly coeffs (1 + x + x^2):", math.round(coeffs[0] * 1000.0) / 1000.0, math.round(coeffs[1] * 1000.0) / 1000.0, math.round(coeffs[2] * 1000.0) / 1000.0)
