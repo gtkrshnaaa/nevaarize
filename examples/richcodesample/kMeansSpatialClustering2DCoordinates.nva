@@ -1,0 +1,44 @@
+// K-Means Spatial Clustering on 2D Coordinates
+
+func testKMeans2D() {
+    px = [0.0, 2.0, 10.0, 12.0]
+    py = [0.0, 0.0, 10.0, 10.0]
+    cx = [0.0, 12.0]
+    cy = [0.0, 10.0]
+    iter = 0
+    while (iter < 3) {
+        sx0 = 0.0
+        sy0 = 0.0
+        n0 = 0
+        sx1 = 0.0
+        sy1 = 0.0
+        n1 = 0
+        i = 0
+        while (i < 4) {
+            d0 = (px[i] - cx[0]) * (px[i] - cx[0]) + (py[i] - cy[0]) * (py[i] - cy[0])
+            d1 = (px[i] - cx[1]) * (px[i] - cx[1]) + (py[i] - cy[1]) * (py[i] - cy[1])
+            if (d0 <= d1) {
+                sx0 = sx0 + px[i]
+                sy0 = sy0 + py[i]
+                n0 = n0 + 1
+            } else {
+                sx1 = sx1 + px[i]
+                sy1 = sy1 + py[i]
+                n1 = n1 + 1
+            }
+            i = i + 1
+        }
+        cx[0] = sx0 / n0
+        cy[0] = sy0 / n0
+        cx[1] = sx1 / n1
+        cy[1] = sy1 / n1
+        iter = iter + 1
+    }
+    if (cx[0] > 0.99 and cx[0] < 1.01 and cx[1] > 10.99 and cx[1] < 11.01) {
+        print("PASS: kMeansSpatialClustering2DCoordinates")
+    } else {
+        print("FAIL: kMeansSpatialClustering2DCoordinates")
+    }
+}
+
+testKMeans2D()

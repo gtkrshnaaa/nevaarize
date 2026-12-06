@@ -1,0 +1,32 @@
+// K-Means++ Probabilistic Seeding (D^2 weighting)
+
+func testKMeansPlusPlus() {
+    // Seed 0 at x = 0; candidates at x = 1, 2, 10
+    // D^2 weights: 1, 4, 100 -> total 105; cumulative: 1, 5, 105
+    dSq = [1, 4, 100]
+    total = 0
+    k = 0
+    while (k < 3) {
+        total = total + dSq[k]
+        k = k + 1
+    }
+    // Target draw r = 50 selects index 2 (x = 10)
+    r = 50
+    acc = 0
+    chosen = -1
+    k = 0
+    while (k < 3) {
+        acc = acc + dSq[k]
+        if (acc >= r and chosen == -1) {
+            chosen = k
+        }
+        k = k + 1
+    }
+    if (total == 105 and chosen == 2) {
+        print("PASS: kMeansPlusPlusProbabilisticSeeding")
+    } else {
+        print("FAIL: kMeansPlusPlusProbabilisticSeeding")
+    }
+}
+
+testKMeansPlusPlus()

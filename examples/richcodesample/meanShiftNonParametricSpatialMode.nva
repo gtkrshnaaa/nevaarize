@@ -1,0 +1,34 @@
+// Mean Shift Non-Parametric Spatial Mode Seeking
+
+func testMeanShift() {
+    // 1D points: 1.0, 2.0, 3.0, 20.0 with flat kernel bandwidth h = 3.0
+    pts = [1.0, 2.0, 3.0, 20.0]
+    x = 1.2
+    iter = 0
+    while (iter < 3) {
+        sumX = 0.0
+        cnt = 0
+        k = 0
+        while (k < 4) {
+            diff = pts[k] - x
+            if (diff < 0.0) {
+                diff = -diff
+            }
+            if (diff <= 3.0) {
+                sumX = sumX + pts[k]
+                cnt = cnt + 1
+            }
+            k = k + 1
+        }
+        x = sumX / cnt
+        iter = iter + 1
+    }
+    // Converges to mode 2.0
+    if (x > 1.99 and x < 2.01) {
+        print("PASS: meanShiftNonParametricSpatialMode")
+    } else {
+        print("FAIL: meanShiftNonParametricSpatialMode")
+    }
+}
+
+testMeanShift()

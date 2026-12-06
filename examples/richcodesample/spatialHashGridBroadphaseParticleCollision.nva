@@ -1,0 +1,27 @@
+// Spatial Hash Grid Broadphase Particle Collision
+
+func testSpatialHashGrid() {
+    // Cell size = 4; particles at (1,1), (2,2), (9,9)
+    // Cells: (0,0), (0,0), (2,2) -> particles 0 and 1 share cell (0,0)
+    px = [1, 2, 9]
+    py = [1, 2, 9]
+    cx = [0, 0, 0]
+    cy = [0, 0, 0]
+    i = 0
+    while (i < 3) {
+        cx[i] = (px[i] - (px[i] % 4)) / 4
+        cy[i] = (py[i] - (py[i] % 4)) / 4
+        i = i + 1
+    }
+    sameCell = 0
+    if (cx[0] == cx[1] and cy[0] == cy[1] and cx[0] != cx[2]) {
+        sameCell = 1
+    }
+    if (sameCell == 1) {
+        print("PASS: spatialHashGridBroadphaseParticleCollision")
+    } else {
+        print("FAIL: spatialHashGridBroadphaseParticleCollision")
+    }
+}
+
+testSpatialHashGrid()
