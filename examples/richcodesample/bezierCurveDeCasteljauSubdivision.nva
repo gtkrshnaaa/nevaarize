@@ -1,0 +1,27 @@
+// Bezier Curve Evaluation via De Casteljau Subdivision
+
+func testDeCasteljau() {
+    // Cubic Bezier control points: P0=(0,0), P1=(0,4), P2=(4,4), P3=(4,0)
+    // At t = 0.5: x = 2.0, y = 3.0
+    px = [0.0, 0.0, 4.0, 4.0]
+    py = [0.0, 4.0, 4.0, 0.0]
+    t = 0.5
+    u = 1.0 - t
+    r = 1
+    while (r < 4) {
+        i = 0
+        while (i < 4 - r) {
+            px[i] = u * px[i] + t * px[i + 1]
+            py[i] = u * py[i] + t * py[i + 1]
+            i = i + 1
+        }
+        r = r + 1
+    }
+    if (px[0] > 1.99 and px[0] < 2.01 and py[0] > 2.99 and py[0] < 3.01) {
+        print("PASS: bezierCurveDeCasteljauSubdivision")
+    } else {
+        print("FAIL: bezierCurveDeCasteljauSubdivision")
+    }
+}
+
+testDeCasteljau()

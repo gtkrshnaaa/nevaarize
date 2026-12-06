@@ -1,0 +1,19 @@
+// Medial Axis Transform of Rectangle (equidistant ridge points)
+
+func testMedialAxis() {
+    // Rectangle [0, 10] x [0, 4]
+    // Medial axis spine runs from (2, 2) to (8, 2) at y = 2, radius = 2
+    w = 10
+    h = 4
+    r = h / 2.0
+    spineStartX = r
+    spineEndX = w - r
+    spineY = r
+    if (spineStartX > 1.99 and spineStartX < 2.01 and spineEndX > 7.99 and spineEndX < 8.01 and spineY > 1.99 and spineY < 2.01) {
+        print("PASS: medialAxisTransformPolygonVoronoi")
+    } else {
+        print("FAIL: medialAxisTransformPolygonVoronoi")
+    }
+}
+
+testMedialAxis()

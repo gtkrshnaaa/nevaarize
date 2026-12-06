@@ -1,0 +1,17 @@
+// Polygon Offsetting (parallel edge inward/outward offset)
+
+func testPolygonOffset() {
+    // Square [0, 10] x [0, 10] inset by d = 2 -> [2, 8] x [2, 8] (area = 36)
+    xMin = 0 + 2
+    xMax = 10 - 2
+    yMin = 0 + 2
+    yMax = 10 - 2
+    area = (xMax - xMin) * (yMax - yMin)
+    if (area == 36) {
+        print("PASS: polygonOffsettingParallelEdgeOffsets")
+    } else {
+        print("FAIL: polygonOffsettingParallelEdgeOffsets")
+    }
+}
+
+testPolygonOffset()

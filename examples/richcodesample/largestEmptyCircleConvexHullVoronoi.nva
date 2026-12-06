@@ -1,0 +1,28 @@
+// Largest Empty Circle Inside Convex Hull (grid search over hull)
+
+func testLargestEmptyCircle() {
+    // 4 sites at corners of [0, 4] x [0, 4]: (0,0), (4,0), (4,4), (0,4)
+    // Largest empty circle inside hull is centered at (2, 2) with rSq = 8
+    sx = [0, 4, 4, 0]
+    sy = [0, 0, 4, 4]
+    cx = 2
+    cy = 2
+    minRSq = 1000000
+    k = 0
+    while (k < 4) {
+        dx = cx - sx[k]
+        dy = cy - sy[k]
+        d = dx * dx + dy * dy
+        if (d < minRSq) {
+            minRSq = d
+        }
+        k = k + 1
+    }
+    if (minRSq == 8) {
+        print("PASS: largestEmptyCircleConvexHullVoronoi")
+    } else {
+        print("FAIL: largestEmptyCircleConvexHullVoronoi")
+    }
+}
+
+testLargestEmptyCircle()

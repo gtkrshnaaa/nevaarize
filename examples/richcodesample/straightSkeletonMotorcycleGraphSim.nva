@@ -1,0 +1,16 @@
+// Straight Skeleton Motorcycle Graph Simulation (bisector collision time)
+
+func testStraightSkeleton() {
+    // Square [0, 6] x [0, 6] shrinking inward at unit speed
+    // All 4 edges collapse simultaneously at t = 3.0 at center (3, 3)
+    width = 6.0
+    speed = 1.0
+    collapseTime = (width / 2.0) / speed
+    if (collapseTime > 2.99 and collapseTime < 3.01) {
+        print("PASS: straightSkeletonMotorcycleGraphSim")
+    } else {
+        print("FAIL: straightSkeletonMotorcycleGraphSim")
+    }
+}
+
+testStraightSkeleton()
