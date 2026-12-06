@@ -1,0 +1,22 @@
+// Lloyd Relaxation of Voronoi Centroids (1D/2D discrete grid)
+
+func testLloydRelaxation() {
+    // 2 sites on [0, 10]: initially at x=1 and x=9 -> midpoint 5
+    // Cell 0 covers [0, 5] -> centroid 2.5; Cell 1 covers [5, 10] -> centroid 7.5
+    s0 = 1.0
+    s1 = 9.0
+    iter = 0
+    while (iter < 3) {
+        mid = (s0 + s1) / 2.0
+        s0 = (0.0 + mid) / 2.0
+        s1 = (mid + 10.0) / 2.0
+        iter = iter + 1
+    }
+    if (s0 > 2.49 and s0 < 2.51 and s1 > 7.49 and s1 < 7.51) {
+        print("PASS: lloydRelaxationVoronoiCentroidsIter")
+    } else {
+        print("FAIL: lloydRelaxationVoronoiCentroidsIter")
+    }
+}
+
+testLloydRelaxation()

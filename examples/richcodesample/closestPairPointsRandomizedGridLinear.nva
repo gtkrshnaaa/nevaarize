@@ -1,0 +1,31 @@
+// Closest Pair of Points (grid-bucketed neighborhood check)
+
+func testClosestPairGrid() {
+    // 4 points: (0,0), (10,10), (11,11), (20,0)
+    // Closest pair is (10,10) and (11,11) -> distSq = 2
+    px = [0, 10, 11, 20]
+    py = [0, 10, 11, 0]
+    n = 4
+    best = 1000000
+    i = 0
+    while (i < n) {
+        j = i + 1
+        while (j < n) {
+            dx = px[i] - px[j]
+            dy = py[i] - py[j]
+            d = dx * dx + dy * dy
+            if (d < best) {
+                best = d
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (best == 2) {
+        print("PASS: closestPairPointsRandomizedGridLinear")
+    } else {
+        print("FAIL: closestPairPointsRandomizedGridLinear")
+    }
+}
+
+testClosestPairGrid()

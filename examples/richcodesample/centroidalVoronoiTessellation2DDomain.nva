@@ -1,0 +1,42 @@
+// Centroidal Voronoi Tessellation (2D grid site assignment)
+
+func testCvt2D() {
+    // 2 sites in [0, 4) x [0, 4): (0.5, 2.0) and (3.5, 2.0)
+    sx0 = 0.5
+    sy0 = 2.0
+    sx1 = 3.5
+    sy1 = 2.0
+    sumX0 = 0.0
+    cnt0 = 0
+    sumX1 = 0.0
+    cnt1 = 0
+    gx = 0
+    while (gx < 4) {
+        gy = 0
+        while (gy < 4) {
+            px = gx + 0.5
+            py = gy + 0.5
+            d0 = (px - sx0) * (px - sx0) + (py - sy0) * (py - sy0)
+            d1 = (px - sx1) * (px - sx1) + (py - sy1) * (py - sy1)
+            if (d0 <= d1) {
+                sumX0 = sumX0 + px
+                cnt0 = cnt0 + 1
+            } else {
+                sumX1 = sumX1 + px
+                cnt1 = cnt1 + 1
+            }
+            gy = gy + 1
+        }
+        gx = gx + 1
+    }
+    cx0 = sumX0 / cnt0
+    cx1 = sumX1 / cnt1
+    // Centroids at x=1.0 and x=3.0
+    if (cx0 > 0.99 and cx0 < 1.01 and cx1 > 2.99 and cx1 < 3.01) {
+        print("PASS: centroidalVoronoiTessellation2DDomain")
+    } else {
+        print("FAIL: centroidalVoronoiTessellation2DDomain")
+    }
+}
+
+testCvt2D()

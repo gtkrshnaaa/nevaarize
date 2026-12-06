@@ -1,0 +1,26 @@
+// Visvalingam-Whyatt Polyline Simplification (effective triangle area)
+
+func triArea2(ax, ay, bx, by, cx, cy) {
+    v = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    if (v < 0) {
+        return -v
+    }
+    return v
+}
+
+func testVisvalingam() {
+    // 5-point polyline: (0,0), (1,0), (2,4), (3,0), (4,0)
+    // Interior triangle areas*2: idx1=4, idx2=8, idx3=4
+    px = [0, 1, 2, 3, 4]
+    py = [0, 0, 4, 0, 0]
+    a1 = triArea2(px[0], py[0], px[1], py[1], px[2], py[2])
+    a2 = triArea2(px[1], py[1], px[2], py[2], px[3], py[3])
+    a3 = triArea2(px[2], py[2], px[3], py[3], px[4], py[4])
+    if (a1 == 4 and a2 == 8 and a3 == 4) {
+        print("PASS: visvalingamWhyattEffectiveAreaElimination")
+    } else {
+        print("FAIL: visvalingamWhyattEffectiveAreaElimination")
+    }
+}
+
+testVisvalingam()
