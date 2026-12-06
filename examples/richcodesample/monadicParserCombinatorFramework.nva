@@ -1,0 +1,29 @@
+import stdlib io as io
+
+// Monadic parser combinator primitives: lit, seq, alt
+// Result: [ok (1/0), nextPos, value]
+func pLit(tokens, pos, expected) {
+    if (pos < tokens.length() && tokens[pos] == expected) {
+        return [1, pos + 1, expected]
+    }
+    return [0, pos, ""]
+}
+
+func pSeq2(tokens, pos, exp1, exp2) {
+    r1 = pLit(tokens, pos, exp1)
+    if (r1[0] == 0) { return [0, pos, ""] }
+    r2 = pLit(tokens, r1[1], exp2)
+    if (r2[0] == 0) { return [0, pos, ""] }
+    return [1, r2[1], r1[2] + r2[2]]
+}
+
+func pAlt2(tokens, pos, exp1, exp2) {
+    r1 = pLit(tokens, pos, exp1)
+    if (r1[0] == 1) { return r1 }
+    return pLit(tokens, pos, exp2)
+}
+
+toks = ["if", "x"]
+rSeq = pSeq2(toks, 0, "if", "x")
+rAlt = pAlt2(toks, 0, "while", "if")
+io.print("Combinator seq ok/val:", rSeq[0], rSeq[2], "alt ok/val:", rAlt[0], rAlt[2])

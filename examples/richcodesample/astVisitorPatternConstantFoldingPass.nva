@@ -1,0 +1,26 @@
+import stdlib io as io
+
+// AST Visitor pattern constant folding pass
+// Node encoding: ["lit", val, 0] or ["add", left, right] or ["mul", left, right]
+func foldAst(node) {
+    kind = node[0]
+    if (kind == "lit") {
+        return node
+    }
+    left = foldAst(node[1])
+    right = foldAst(node[2])
+    if (left[0] == "lit" && right[0] == "lit") {
+        if (kind == "add") {
+            return ["lit", left[1] + right[1], 0]
+        }
+        if (kind == "mul") {
+            return ["lit", left[1] * right[1], 0]
+        }
+    }
+    return [kind, left, right]
+}
+
+// (2 + 3) * 4 -> 20
+ast = ["mul", ["add", ["lit", 2, 0], ["lit", 3, 0]], ["lit", 4, 0]]
+folded = foldAst(ast)
+io.print("AST constant folded:", folded[0], folded[1])

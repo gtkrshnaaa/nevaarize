@@ -1,0 +1,57 @@
+import stdlib io as io
+
+// Canonical LR(1) parser with full 1-token lookahead
+// Grammar: 0: S -> C C, 1: C -> c C, 2: C -> d
+// Shift-reduce driver on pre-built LR(1) action/goto table
+func lr1Parse(tokens) {
+    // State stack & symbol stack
+    states = [0]
+    pos = 0
+    steps = 0
+    while (steps < 50) {
+        st = states[states.length() - 1]
+        tok = tokens[pos]
+
+        // Simplified LR(1) deterministic transitions for S -> C C, C -> c C | d
+        if (st == 0 && tok == "c") { states.push(3); pos = pos + 1 }
+        else { if (st == 0 && tok == "d") { states.push(4); pos = pos + 1 }
+        else { if (st == 3 && tok == "c") { states.push(3); pos = pos + 1 }
+        else { if (st == 3 && tok == "d") { states.push(4); pos = pos + 1 }
+        else { if (st == 4 && (tok == "c" || tok == "d" || tok == "$")) {
+            // Reduce C -> d (pop 1)
+            states.pop()
+            prev = states[states.length() - 1]
+            if (prev == 0) { states.push(2) }
+            else { if (prev == 2) { states.push(5) }
+            else { if (prev == 3) { states.push(8) }
+            else { states.push(9) } } }
+        }
+        else { if (st == 8 && (tok == "c" || tok == "d")) {
+            // Reduce C -> c C (pop 2)
+            states.pop(); states.pop()
+            prev = states[states.length() - 1]
+            if (prev == 0) { states.push(2) } else { states.push(8) }
+        }
+        else { if (st == 9 && tok == "$") {
+            // Reduce C -> c C (pop 2)
+            states.pop(); states.pop()
+            prev = states[states.length() - 1]
+            if (prev == 2) { states.push(5) } else { states.push(9) }
+        }
+        else { if (st == 2 && tok == "c") { states.push(6); pos = pos + 1 }
+        else { if (st == 2 && tok == "d") { states.push(4); pos = pos + 1 }
+        else { if (st == 6 && tok == "c") { states.push(6); pos = pos + 1 }
+        else { if (st == 6 && tok == "d") { states.push(4); pos = pos + 1 }
+        else { if (st == 5 && tok == "$") {
+            return 1
+        }
+        else {
+            return 0
+        } } } } } } } } } } } }
+        steps = steps + 1
+    }
+    return 0
+}
+
+io.print("Canonical LR(1) parse cdd$:", lr1Parse(["c", "d", "d", "$"]))
+io.print("Canonical LR(1) parse cd$:", lr1Parse(["c", "d", "$"]))

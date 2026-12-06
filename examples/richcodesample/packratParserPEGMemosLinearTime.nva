@@ -1,0 +1,32 @@
+import stdlib io as io
+
+// Packrat PEG parser with memoization table for linear-time backtracking
+// Grammar: S <- "a" S "b" / "a" "b"
+func packratParseS(tokens, pos, memo) {
+    if (memo[pos] != -2) {
+        return memo[pos]
+    }
+    n = tokens.length()
+    if (pos >= n || tokens[pos] != "a") {
+        memo[pos] = -1
+        return -1
+    }
+    // Try alt 1: "a" S "b"
+    nextPos = packratParseS(tokens, pos + 1, memo)
+    if (nextPos != -1 && nextPos < n && tokens[nextPos] == "b") {
+        memo[pos] = nextPos + 1
+        return nextPos + 1
+    }
+    // Try alt 2: "a" "b"
+    if (pos + 1 < n && tokens[pos + 1] == "b") {
+        memo[pos] = pos + 2
+        return pos + 2
+    }
+    memo[pos] = -1
+    return -1
+}
+
+tokens = ["a", "a", "b", "b"]
+memo = [-2, -2, -2, -2, -2]
+endPos = packratParseS(tokens, 0, memo)
+io.print("Packrat PEG aabb endPos (exact=4):", endPos)

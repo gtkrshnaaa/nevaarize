@@ -1,0 +1,29 @@
+import stdlib io as io
+
+// Canonical term rewriter to normal form (x + 0 -> x, x * 1 -> x, x * 0 -> 0)
+func rewriteTerm(node) {
+    kind = node[0]
+    if (kind == "lit" || kind == "var") {
+        return node
+    }
+    l = rewriteTerm(node[1])
+    r = rewriteTerm(node[2])
+
+    if (kind == "add") {
+        if (r[0] == "lit" && r[1] == 0) { return l }
+        if (l[0] == "lit" && l[1] == 0) { return r }
+    }
+    if (kind == "mul") {
+        if ((r[0] == "lit" && r[1] == 0) || (l[0] == "lit" && l[1] == 0)) {
+            return ["lit", 0, 0]
+        }
+        if (r[0] == "lit" && r[1] == 1) { return l }
+        if (l[0] == "lit" && l[1] == 1) { return r }
+    }
+    return [kind, l, r]
+}
+
+// (x + 0) * 1 -> var x
+term = ["mul", ["add", ["var", "x", 0], ["lit", 0, 0]], ["lit", 1, 0]]
+nf = rewriteTerm(term)
+io.print("Canonical normal form:", nf[0], nf[1])
