@@ -1,0 +1,40 @@
+// Dynamic Bitset with Arbitrary Width Bitwise Operations
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Dynamic Bitset ===")
+
+numWords = 4
+bsA = [0, 0, 0, 0]
+bsB = [0, 0, 0, 0]
+
+func setBit(bs, pos) {
+    w = (pos - (pos % 32)) / 32
+    b = pos % 32
+    mask = 1
+    k = 0
+    while (k < b) { mask = mask * 2; k = k + 1 }
+    bs[w] = bs[w] | mask
+}
+
+func testBit(bs, pos) {
+    w = (pos - (pos % 32)) / 32
+    b = pos % 32
+    mask = 1
+    k = 0
+    while (k < b) { mask = mask * 2; k = k + 1 }
+    if ((bs[w] & mask) != 0) { return 1 }
+    return 0
+}
+
+setBit(bsA, 5)
+setBit(bsA, 70)
+setBit(bsB, 70)
+setBit(bsB, 100)
+
+andVal = bsA[2] & bsB[2]
+print("Word 2 AND:", andVal, "bit 70 in A:", testBit(bsA, 70), "bit 100 in A:", testBit(bsA, 100))
+if (andVal != 0 && testBit(bsA, 70) == 1 && testBit(bsA, 100) == 0) {
+    print("PASS: Dynamic Bitset arbitrary width ops verified")
+} else {
+    print("FAIL: Dynamic Bitset mismatch")
+}

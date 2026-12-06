@@ -1,0 +1,84 @@
+// Dynamic Aho-Corasick Trie with Failure Links
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Dynamic Aho-Corasick Failure Links ===")
+
+// Alphabet: a=0, b=1, c=2
+acNext = [[-1, -1, -1]]
+acFail = [0]
+acOut = [0]
+
+func newAcNode() {
+    idx = len(acNext)
+    acNext.push([-1, -1, -1])
+    acFail.push(0)
+    acOut.push(0)
+    return idx
+}
+
+func insertPattern(pat) {
+    cur = 0
+    i = 0
+    while (i < len(pat)) {
+        ch = pat[i]
+        if (acNext[cur][ch] == -1) {
+            acNext[cur][ch] = newAcNode()
+        }
+        cur = acNext[cur][ch]
+        i = i + 1
+    }
+    acOut[cur] = acOut[cur] + 1
+}
+
+insertPattern([0, 1])
+insertPattern([1, 2])
+insertPattern([0, 1, 2])
+
+// Build BFS failure links
+q = []
+head = 0
+c = 0
+while (c < 3) {
+    nxt = acNext[0][c]
+    if (nxt != -1) {
+        acFail[nxt] = 0
+        q.push(nxt)
+    } else {
+        acNext[0][c] = 0
+    }
+    c = c + 1
+}
+
+while (head < len(q)) {
+    u = q[head]
+    head = head + 1
+    c = 0
+    while (c < 3) {
+        v = acNext[u][c]
+        if (v != -1) {
+            acFail[v] = acNext[acFail[u]][c]
+            acOut[v] = acOut[v] + acOut[acFail[v]]
+            q.push(v)
+        } else {
+            acNext[u][c] = acNext[acFail[u]][c]
+        }
+        c = c + 1
+    }
+}
+
+text = [0, 1, 2, 0, 1]
+state = 0
+matches = 0
+i = 0
+while (i < len(text)) {
+    state = acNext[state][text[i]]
+    matches = matches + acOut[state]
+    i = i + 1
+}
+
+print("Aho-Corasick total pattern matches:", matches)
+if (matches == 4) {
+    print("PASS: Dynamic Aho-Corasick failure links verified")
+} else {
+    print("FAIL: expected 4 matches")
+}

@@ -1,0 +1,47 @@
+// Patricia Trie (Radix Tree) Longest Prefix Routing Table
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Patricia Trie Radix Routing ===")
+
+// Routes: [prefixBits, prefixLen, nextHop]
+routes = [
+    [[1, 1, 0, 0], 2, 10],
+    [[1, 1, 0, 1], 4, 20],
+    [[1, 0, 0, 0], 1, 30]
+]
+
+func matchPrefix(addr, pref, pLen) {
+    i = 0
+    while (i < pLen) {
+        if (addr[i] != pref[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func longestPrefixMatch(addr) {
+    bestLen = -1
+    bestHop = -1
+    i = 0
+    while (i < len(routes)) {
+        r = routes[i]
+        if (matchPrefix(addr, r[0], r[1]) == 1) {
+            if (r[1] > bestLen) {
+                bestLen = r[1]
+                bestHop = r[2]
+            }
+        }
+        i = i + 1
+    }
+    return bestHop
+}
+
+hop1 = longestPrefixMatch([1, 1, 0, 1])
+hop2 = longestPrefixMatch([1, 1, 1, 1])
+hop3 = longestPrefixMatch([1, 0, 1, 0])
+print("LPM hops:", hop1, hop2, hop3)
+if (hop1 == 20 && hop2 == 10 && hop3 == 30) {
+    print("PASS: Patricia Trie longest prefix routing verified")
+} else {
+    print("FAIL: Patricia Trie routing mismatch")
+}

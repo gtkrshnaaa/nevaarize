@@ -1,0 +1,48 @@
+// Compact Suffix Trie for Substring Membership Queries
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Compact Suffix Trie ===")
+
+// Alphabet: 0='b', 1='a', 2='n' for "banana" -> [0, 1, 2, 1, 2, 1]
+text = [0, 1, 2, 1, 2, 1]
+stNext = [[-1, -1, -1]]
+
+func newStNode() {
+    idx = len(stNext)
+    stNext.push([-1, -1, -1])
+    return idx
+}
+
+i = 0
+while (i < len(text)) {
+    cur = 0
+    j = i
+    while (j < len(text)) {
+        ch = text[j]
+        if (stNext[cur][ch] == -1) {
+            stNext[cur][ch] = newStNode()
+        }
+        cur = stNext[cur][ch]
+        j = j + 1
+    }
+    i = i + 1
+}
+
+func hasSubstring(pat) {
+    cur = 0
+    i = 0
+    while (i < len(pat)) {
+        ch = pat[i]
+        if (stNext[cur][ch] == -1) { return 0 }
+        cur = stNext[cur][ch]
+        i = i + 1
+    }
+    return 1
+}
+
+// "nan" -> [2, 1, 2], "nab" -> [2, 1, 0]
+if (hasSubstring([2, 1, 2]) == 1 && hasSubstring([1, 2, 1]) == 1 && hasSubstring([2, 1, 0]) == 0) {
+    print("PASS: Compact Suffix Trie substring queries verified")
+} else {
+    print("FAIL: Suffix Trie mismatch")
+}
