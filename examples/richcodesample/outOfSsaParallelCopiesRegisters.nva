@@ -1,0 +1,57 @@
+import stdlib io as io
+
+// Out-of-SSA parallel copy sequentialization (cycle breaking with temp register)
+// Parallel copy: (dst[i] <- src[i])
+func sequentializeParallelCopies(dsts, srcs) {
+    n = dsts.length()
+    done = []
+    i = 0
+    while (i < n) {
+        done.push(0)
+        i = i + 1
+    }
+
+    ops = []
+    remaining = n
+    while (remaining > 0) {
+        progressed = 0
+        i = 0
+        while (i < n) {
+            if (done[i] == 0) {
+                // Check if dsts[i] is used as a source by any unfinished copy
+                usedAsSrc = 0
+                j = 0
+                while (j < n) {
+                    if (done[j] == 0 && j != i && srcs[j] == dsts[i]) {
+                        usedAsSrc = 1
+                    }
+                    j = j + 1
+                }
+                if (usedAsSrc == 0) {
+                    ops.push([dsts[i], srcs[i]])
+                    done[i] = 1
+                    remaining = remaining - 1
+                    progressed = 1
+                }
+            }
+            i = i + 1
+        }
+        if (progressed == 0) {
+            // Break cycle using temp register "t0"
+            i = 0
+            while (i < n) {
+                if (done[i] == 0) {
+                    ops.push(["t0", srcs[i]])
+                    srcs[i] = "t0"
+                    break
+                }
+                i = i + 1
+            }
+        }
+    }
+    return ops
+}
+
+// Swap r1 <-> r2
+ops = sequentializeParallelCopies(["r1", "r2"], ["r2", "r1"])
+io.print("Parallel copy swap op count (exact=3):", ops.length())

@@ -1,0 +1,21 @@
+import stdlib io as io
+
+// Sparse Conditional Constant Propagation (SCCP) lattice evaluation
+// Lattice: 0=TOP(undef), 1=CONST, 2=BOTTOM(overdefined)
+func sccpMeet(latA, valA, latB, valB) {
+    if (latA == 0) { return [latB, valB] }
+    if (latB == 0) { return [latA, valA] }
+    if (latA == 2 || latB == 2) { return [2, 0] }
+    if (valA == valB) { return [1, valA] }
+    return [2, 0]
+}
+
+// Evaluate x1 = 5; x2 = 5; x3 = phi(x1, x2); x4 = x3 + 2
+r1 = [1, 5]
+r2 = [1, 5]
+r3 = sccpMeet(r1[0], r1[1], r2[0], r2[1])
+r4 = [2, 0]
+if (r3[0] == 1) {
+    r4 = [1, r3[1] + 2]
+}
+io.print("SCCP x4 lattice/val (exact=1,7):", r4[0], r4[1])

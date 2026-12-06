@@ -1,0 +1,33 @@
+import stdlib io as io
+
+// Common Subexpression Elimination (CSE) via expression DAG value hashing
+func cseDag(ops) {
+    hashes = []
+    ids = []
+    reused = 0
+
+    i = 0
+    while (i < ops.length()) {
+        h = ops[i][0] + "(" + ops[i][1] + "," + ops[i][2] + ")"
+        found = -1
+        j = 0
+        while (j < hashes.length()) {
+            if (hashes[j] == h) {
+                found = ids[j]
+                break
+            }
+            j = j + 1
+        }
+        if (found != -1) {
+            reused = reused + 1
+        } else {
+            hashes.push(h)
+            ids.push(i)
+        }
+        i = i + 1
+    }
+    return [hashes.length(), reused]
+}
+
+res = cseDag([["add", "a", "b"], ["mul", "t0", "c"], ["add", "a", "b"], ["sub", "t0", "d"]])
+io.print("CSE unique nodes / reused:", res[0], res[1])
