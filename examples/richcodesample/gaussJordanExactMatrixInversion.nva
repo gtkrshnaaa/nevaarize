@@ -1,0 +1,55 @@
+// Gauss-Jordan Matrix Inversion (2x2 and 3x3)
+
+func invertMatrix(a, n) {
+    aug = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = 0
+        while (j < n) { row.push(a[i][j]); j = j + 1 }
+        j = 0
+        while (j < n) {
+            if (i == j) { row.push(1.0) } else { row.push(0.0) }
+            j = j + 1
+        }
+        aug.push(row)
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        piv = aug[i][i]
+        j = 0
+        while (j < 2 * n) {
+            aug[i][j] = aug[i][j] / piv
+            j = j + 1
+        }
+        r = 0
+        while (r < n) {
+            if (r != i) {
+                factor = aug[r][i]
+                j = 0
+                while (j < 2 * n) {
+                    aug[r][j] = aug[r][j] - factor * aug[i][j]
+                    j = j + 1
+                }
+            }
+            r = r + 1
+        }
+        i = i + 1
+    }
+    inv = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = n
+        while (j < 2 * n) { row.push(aug[i][j]); j = j + 1 }
+        inv.push(row)
+        i = i + 1
+    }
+    return inv
+}
+
+a = [[4.0, 7.0], [2.0, 6.0]]
+inv = invertMatrix(a, 2)
+print("Inv[0]:", inv[0][0], inv[0][1])
+print("Inv[1]:", inv[1][0], inv[1][1])

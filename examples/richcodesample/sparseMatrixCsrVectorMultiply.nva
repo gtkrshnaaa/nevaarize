@@ -1,0 +1,26 @@
+// Sparse Matrix-Vector Multiplication (SpMV) in Compressed Sparse Row (CSR) Format
+
+func csrSpMV(rowPtr, colIdx, vals, x) {
+    n = rowPtr.length - 1
+    y = []
+    i = 0
+    while (i < n) {
+        s = 0.0
+        k = rowPtr[i]
+        while (k < rowPtr[i + 1]) {
+            s = s + vals[k] * x[colIdx[k]]
+            k = k + 1
+        }
+        y.push(s)
+        i = i + 1
+    }
+    return y
+}
+
+rowPtr = [0, 2, 4, 5]
+colIdx = [0, 2, 1, 2, 0]
+vals = [10.0, 20.0, 30.0, 40.0, 50.0]
+x = [1.0, 2.0, 3.0]
+
+y = csrSpMV(rowPtr, colIdx, vals, x)
+print("CSR SpMV y:", y[0], y[1], y[2])

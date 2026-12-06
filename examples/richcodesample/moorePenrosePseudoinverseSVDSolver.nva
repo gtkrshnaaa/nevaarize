@@ -1,0 +1,12 @@
+// Moore-Penrose Pseudoinverse for Full-Column-Rank Matrix: A+ = (A^T A)^(-1) A^T
+
+func pinv2x1(a0, a1) {
+    ata = a0 * a0 + a1 * a1
+    return [a0 / ata, a1 / ata]
+}
+
+// Least-squares solution to [1, 2]^T * x = [3, 4]^T
+p = pinv2x1(1.0, 2.0)
+xLS = p[0] * 3.0 + p[1] * 4.0
+print("Moore-Penrose pseudoinverse:", p[0], p[1])
+print("Least-squares x:", xLS)
