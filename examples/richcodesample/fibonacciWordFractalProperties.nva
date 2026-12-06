@@ -1,0 +1,31 @@
+// Fibonacci Word Fractal Properties (length = Fibonacci number)
+
+func testFibonacciWord() {
+    // F0=[0], F1=[0,1], F2=[0,1,0], F3=[0,1,0,0,1], F4=[0,1,0,0,1,0,1,0] (len 8)
+    a = [0]
+    b = [0, 1]
+    step = 0
+    while (step < 3) {
+        c = []
+        i = 0
+        while (i < b.length) {
+            c.push(b[i])
+            i = i + 1
+        }
+        i = 0
+        while (i < a.length) {
+            c.push(a[i])
+            i = i + 1
+        }
+        a = b
+        b = c
+        step = step + 1
+    }
+    if (b.length == 8 and b[0] == 0 and b[2] == 0 and b[3] == 0 and b[7] == 0) {
+        print("PASS: fibonacciWordFractalProperties")
+    } else {
+        print("FAIL: fibonacciWordFractalProperties")
+    }
+}
+
+testFibonacciWord()

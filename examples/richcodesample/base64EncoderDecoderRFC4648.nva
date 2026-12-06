@@ -1,0 +1,23 @@
+// Base64 Encoder/Decoder (RFC 4648 24-bit to 4x6-bit grouping)
+
+func testBase64() {
+    // Bytes [77, 97, 110] ("Man") -> 24-bit = (77 << 16) | (97 << 8) | 110 = 5071214
+    // 6-bit groups: 19 ('T'), 22 ('W'), 5 ('F'), 46 ('u') -> "TWFu"
+    b0 = 77
+    b1 = 97
+    b2 = 110
+    n = b0 * 65536 + b1 * 256 + b2
+    c3 = n % 64
+    n = (n - c3) / 64
+    c2 = n % 64
+    n = (n - c2) / 64
+    c1 = n % 64
+    c0 = (n - c1) / 64
+    if (c0 == 19 and c1 == 22 and c2 == 5 and c3 == 46) {
+        print("PASS: base64EncoderDecoderRFC4648")
+    } else {
+        print("FAIL: base64EncoderDecoderRFC4648")
+    }
+}
+
+testBase64()

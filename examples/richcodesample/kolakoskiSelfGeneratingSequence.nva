@@ -1,0 +1,25 @@
+// Kolakoski Self-Generating Sequence (run-length = sequence itself)
+
+func testKolakoski() {
+    // Sequence: 1, 2, 2, 1, 1, 2, 1, 2, 2, 1
+    seq = [1, 2, 2]
+    val = 1
+    idx = 2
+    while (seq.length < 10) {
+        runLen = seq[idx]
+        k = 0
+        while (k < runLen and seq.length < 10) {
+            seq.push(val)
+            k = k + 1
+        }
+        val = 3 - val
+        idx = idx + 1
+    }
+    if (seq[3] == 1 and seq[4] == 1 and seq[5] == 2 and seq[9] == 1) {
+        print("PASS: kolakoskiSelfGeneratingSequence")
+    } else {
+        print("FAIL: kolakoskiSelfGeneratingSequence")
+    }
+}
+
+testKolakoski()

@@ -1,0 +1,19 @@
+// Base32 Encoder/Decoder (RFC 4648 5-bit grouping)
+
+func testBase32() {
+    // 5 bytes = 40 bits = 8 x 5-bit groups
+    // Test 2-byte prefix [77, 97] (16 bits) -> first 5-bit group = 77 >> 3 = 9 ('J')
+    // Second 5-bit group = ((77 & 7) << 2) | (97 >> 6) = (5 * 4) + 1 = 21 ('V')
+    b0 = 77
+    b1 = 97
+    g0 = (b0 - (b0 % 8)) / 8
+    rem0 = b0 % 8
+    g1 = rem0 * 4 + (b1 - (b1 % 64)) / 64
+    if (g0 == 9 and g1 == 21) {
+        print("PASS: base32EncoderDecoderRFC4648")
+    } else {
+        print("FAIL: base32EncoderDecoderRFC4648")
+    }
+}
+
+testBase32()

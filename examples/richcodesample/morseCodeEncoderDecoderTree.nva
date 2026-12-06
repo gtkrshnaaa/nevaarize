@@ -1,0 +1,15 @@
+// Morse Code Binary Tree Encoder/Decoder (dot=1, dash=2)
+
+func testMorseTree() {
+    // Binary heap-indexed Morse tree: root=0, dot->2*i+1, dash->2*i+2
+    // 'E' (dot) -> idx 1; 'T' (dash) -> idx 2; 'A' (dot-dash) -> 2*1+2 = 4; 'N' (dash-dot) -> 2*2+1 = 5
+    idxA = 2 * (2 * 0 + 1) + 2
+    idxN = 2 * (2 * 0 + 2) + 1
+    if (idxA == 4 and idxN == 5) {
+        print("PASS: morseCodeEncoderDecoderTree")
+    } else {
+        print("FAIL: morseCodeEncoderDecoderTree")
+    }
+}
+
+testMorseTree()
