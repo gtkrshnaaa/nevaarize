@@ -1,0 +1,37 @@
+import stdlib io as io
+
+// SSA variable renaming with version stacks across dominator tree traversal
+func renameBlock(block, domChildren, defsInBlock, usesInBlock, counterRef, stack, outVersions) {
+    pushed = 0
+    if (defsInBlock[block] == 1) {
+        v = counterRef[0]
+        counterRef[0] = v + 1
+        stack.push(v)
+        pushed = pushed + 1
+    }
+    if (usesInBlock[block] == 1) {
+        topV = stack[stack.length() - 1]
+        outVersions.push(topV)
+    }
+
+    children = domChildren[block]
+    i = 0
+    while (i < children.length()) {
+        renameBlock(children[i], domChildren, defsInBlock, usesInBlock, counterRef, stack, outVersions)
+        i = i + 1
+    }
+
+    while (pushed > 0) {
+        stack.pop()
+        pushed = pushed - 1
+    }
+}
+
+domChildren = [[1, 2], [3], [], [], []]
+defsInBlock = [1, 1, 0, 0, 0]
+usesInBlock = [0, 1, 1, 1, 0]
+counterRef = [1]
+stack = []
+outVersions = []
+renameBlock(0, domChildren, defsInBlock, usesInBlock, counterRef, stack, outVersions)
+io.print("SSA renamed use versions:", outVersions[0], outVersions[1], outVersions[2])

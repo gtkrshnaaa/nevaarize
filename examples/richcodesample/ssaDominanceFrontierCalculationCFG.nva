@@ -1,0 +1,44 @@
+import stdlib io as io
+
+// SSA Dominance Frontier (DF) calculation on CFG
+// Using Cooper-Harvey-Kennedy algorithm: walk up idom tree from each predecessor of join node
+func computeDF(n, preds, idom) {
+    df = []
+    i = 0
+    while (i < n) {
+        df.push([])
+        i = i + 1
+    }
+
+    b = 0
+    while (b < n) {
+        pList = preds[b]
+        if (pList.length() >= 2) {
+            k = 0
+            while (k < pList.length()) {
+                runner = pList[k]
+                while (runner != idom[b] && runner != -1) {
+                    // Add b to df[runner] if not present
+                    found = 0
+                    m = 0
+                    while (m < df[runner].length()) {
+                        if (df[runner][m] == b) { found = 1 }
+                        m = m + 1
+                    }
+                    if (found == 0) {
+                        df[runner].push(b)
+                    }
+                    runner = idom[runner]
+                }
+                k = k + 1
+            }
+        }
+        b = b + 1
+    }
+    return df
+}
+
+preds = [[], [0], [0], [1, 2], [3]]
+idom = [-1, 0, 0, 0, 3]
+df = computeDF(5, preds, idom)
+io.print("DF(1) and DF(2) sizes:", df[1].length(), df[2].length())

@@ -1,0 +1,44 @@
+import stdlib io as io
+
+// Cytron et al. minimal Phi-node placement in SSA form
+func placePhiNodes(n, df, defBlocks) {
+    hasPhi = []
+    everOnWorklist = []
+    i = 0
+    while (i < n) {
+        hasPhi.push(0)
+        everOnWorklist.push(0)
+        i = i + 1
+    }
+
+    worklist = []
+    i = 0
+    while (i < defBlocks.length()) {
+        b = defBlocks[i]
+        everOnWorklist[b] = 1
+        worklist.push(b)
+        i = i + 1
+    }
+
+    while (worklist.length() > 0) {
+        b = worklist.pop()
+        frontier = df[b]
+        j = 0
+        while (j < frontier.length()) {
+            d = frontier[j]
+            if (hasPhi[d] == 0) {
+                hasPhi[d] = 1
+                if (everOnWorklist[d] == 0) {
+                    everOnWorklist[d] = 1
+                    worklist.push(d)
+                }
+            }
+            j = j + 1
+        }
+    }
+    return hasPhi
+}
+
+df = [[], [3], [3], [], []]
+phi = placePhiNodes(5, df, [1, 2])
+io.print("Phi placement at block 3 (exact=1):", phi[3])
