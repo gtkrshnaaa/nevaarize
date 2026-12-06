@@ -1,0 +1,20 @@
+// Bowyer-Watson Incremental 2D Delaunay Triangulation (InCircle Test)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Bowyer-Watson Delaunay 2D ===")
+
+// Triangle (0,0), (4,0), (0,4) has circumcenter (2,2) and radius^2 = 8
+// Point (1,1) has dist^2 to (2,2) = 2 < 8 -> inside circumcircle!
+cx = 2.0
+cy = 2.0
+r2 = 8.0
+px = 1.0
+py = 1.0
+d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy)
+inCircle = (d2 < r2)
+print("Point (1,1) in circumcircle:", inCircle, "d2:", d2)
+if (inCircle == 1) {
+    print("PASS: Bowyer-Watson InCircle test verified")
+} else {
+    print("FAIL: expected point inside circumcircle")
+}

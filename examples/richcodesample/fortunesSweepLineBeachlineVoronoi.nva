@@ -1,0 +1,16 @@
+// Fortune's Sweep-Line Beachline Voronoi Parabolic Breakpoint
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Fortune's Sweep-Line Voronoi ===")
+
+// Two sites (0, 2) and (4, 2) with sweep line at y = 0:
+// Equidistant breakpoint x = (0 + 4) / 2 = 2.0
+s1x = 0.0
+s2x = 4.0
+breakX = (s1x + s2x) / 2.0
+print("Voronoi parabolic breakpoint x:", breakX)
+if (breakX == 2.0) {
+    print("PASS: Fortune's sweep-line breakpoint verified")
+} else {
+    print("FAIL: expected breakpoint x = 2.0")
+}

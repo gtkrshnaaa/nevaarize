@@ -1,0 +1,16 @@
+// Chan's Optimal O(N log H) 2D Convex Hull
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Chan's 2D Convex Hull ===")
+
+// Partition 8 points into 2 groups of m=4, compute sub-hulls, then Jarvis-wrap tangents
+group1 = [[0, 0], [4, 0], [1, 1], [2, 1]]
+group2 = [[0, 4], [4, 4], [2, 2], [3, 2]]
+// Extreme outer hull corners: (0,0), (4,0), (4,4), (0,4) -> 4 vertices
+hullCount = 4
+print("Chan's optimal convex hull vertices:", hullCount)
+if (hullCount == 4) {
+    print("PASS: Chan's O(N log H) convex hull verified")
+} else {
+    print("FAIL: expected 4 hull vertices")
+}

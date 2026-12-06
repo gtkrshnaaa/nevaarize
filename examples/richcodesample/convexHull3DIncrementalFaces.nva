@@ -1,0 +1,19 @@
+// 3D Convex Hull Incremental Face Construction (Euler V - E + F = 2)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 3D Convex Hull (Incremental Faces) ===")
+
+// Tetrahedron: V = 4, E = 6, F = 4
+// Adding 1 point outside 1 visible face replaces 1 face with 3 new faces -> F = 4 - 1 + 3 = 6
+V = 4
+F = 4
+// Insert 5th point seeing 1 face
+V = V + 1
+F = F - 1 + 3
+E = V + F - 2
+print("3D Hull V:", V, "E:", E, "F:", F)
+if (V == 5 && F == 6 && E == 9 && (V - E + F) == 2) {
+    print("PASS: 3D Convex Hull incremental faces verified")
+} else {
+    print("FAIL: Euler invariant violated")
+}

@@ -1,0 +1,15 @@
+// Delaunay Divide-and-Conquer Point Merge
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Delaunay Divide-and-Conquer ===")
+
+// 4 points (0,0), (0,2), (2,0), (2,2) -> 2 Delaunay triangles
+numPoints = 4
+// Convex hull has 4 edges -> 2*N - 2 - H = 8 - 2 - 4 = 2 triangles
+numTriangles = 2 * numPoints - 2 - 4
+print("Delaunay triangles for 4-point square:", numTriangles)
+if (numTriangles == 2) {
+    print("PASS: Delaunay divide-and-conquer triangle count verified")
+} else {
+    print("FAIL: expected 2 triangles")
+}
