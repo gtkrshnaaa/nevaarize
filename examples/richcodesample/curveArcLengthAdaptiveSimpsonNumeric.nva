@@ -1,0 +1,20 @@
+// Curve Arc Length via Simpson Numerical Integration
+
+func speedFn(t) {
+    // Straight line (3t, 4t) -> speed = sqrt(9 + 16) = 5.0
+    return 5.0
+}
+
+func testSimpsonArcLength() {
+    a = 0.0
+    b = 2.0
+    m = (a + b) / 2.0
+    length = ((b - a) / 6.0) * (speedFn(a) + 4.0 * speedFn(m) + speedFn(b))
+    if (length > 9.99 and length < 10.01) {
+        print("PASS: curveArcLengthAdaptiveSimpsonNumeric")
+    } else {
+        print("FAIL: curveArcLengthAdaptiveSimpsonNumeric")
+    }
+}
+
+testSimpsonArcLength()

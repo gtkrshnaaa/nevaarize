@@ -1,0 +1,17 @@
+// B-Spline Basis Evaluation (Cox-de Boor linear/quadratic)
+
+func testBSplineBasis() {
+    // Uniform knot vector [0, 1, 2, 3, 4], degree 1 at u = 1.5
+    // N_{1,1}(1.5) = 0.5, N_{2,1}(1.5) = 0.5 -> partition of unity = 1.0
+    u = 1.5
+    n1 = (2.0 - u) / (2.0 - 1.0)
+    n2 = (u - 1.0) / (2.0 - 1.0)
+    sumN = n1 + n2
+    if (sumN > 0.999 and sumN < 1.001 and n1 > 0.49 and n1 < 0.51) {
+        print("PASS: bSplineCoxDeBoorKnotRecursion")
+    } else {
+        print("FAIL: bSplineCoxDeBoorKnotRecursion")
+    }
+}
+
+testBSplineBasis()

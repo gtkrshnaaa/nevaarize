@@ -1,0 +1,20 @@
+// Catmull-Rom Cubic Spline Interpolation
+
+func testCatmullRom() {
+    // Control points y = [0, 1, 2, 3] (collinear) at t = 0.5 -> y = 1.5
+    p0 = 0.0
+    p1 = 1.0
+    p2 = 2.0
+    p3 = 3.0
+    t = 0.5
+    t2 = t * t
+    t3 = t2 * t
+    y = 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+    if (y > 1.49 and y < 1.51) {
+        print("PASS: catmullRomCubicSplineTangents")
+    } else {
+        print("FAIL: catmullRomCubicSplineTangents")
+    }
+}
+
+testCatmullRom()

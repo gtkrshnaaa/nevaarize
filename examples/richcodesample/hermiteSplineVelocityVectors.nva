@@ -1,0 +1,24 @@
+// Cubic Hermite Spline (position & velocity tangent vectors)
+
+func testHermiteSpline() {
+    // p0 = 0, p1 = 10, m0 = 0, m1 = 0 at t = 0.5 -> p = 5.0
+    p0 = 0.0
+    p1 = 10.0
+    m0 = 0.0
+    m1 = 0.0
+    t = 0.5
+    t2 = t * t
+    t3 = t2 * t
+    h00 = 2.0 * t3 - 3.0 * t2 + 1.0
+    h10 = t3 - 2.0 * t2 + t
+    h01 = -2.0 * t3 + 3.0 * t2
+    h11 = t3 - t2
+    val = h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1
+    if (val > 4.99 and val < 5.01) {
+        print("PASS: hermiteSplineVelocityVectors")
+    } else {
+        print("FAIL: hermiteSplineVelocityVectors")
+    }
+}
+
+testHermiteSpline()
