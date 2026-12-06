@@ -1,0 +1,57 @@
+// Gap Buffer for text editing with O(1) amortized local insertions
+
+func createGapBuffer(cap) {
+    buf = []
+    i = 0
+    while (i < cap) {
+        buf.push(0)
+        i = i + 1
+    }
+    // [buf, gapStart, gapEnd, cap]
+    return [buf, 0, cap, cap]
+}
+
+func moveCursorGB(gb, pos) {
+    buf = gb[0]
+    gs = gb[1]
+    ge = gb[2]
+    while (pos < gs) {
+        gs = gs - 1
+        ge = ge - 1
+        buf[ge] = buf[gs]
+    }
+    while (pos > gs) {
+        buf[gs] = buf[ge]
+        gs = gs + 1
+        ge = ge + 1
+    }
+    gb[1] = gs
+    gb[2] = ge
+}
+
+func insertGB(gb, val) {
+    if (gb[1] < gb[2]) {
+        gb[0][gb[1]] = val
+        gb[1] = gb[1] + 1
+    }
+}
+
+func deleteGB(gb) {
+    if (gb[1] > 0) {
+        gb[1] = gb[1] - 1
+    }
+}
+
+func lengthGB(gb) {
+    return gb[3] - (gb[2] - gb[1])
+}
+
+gb = createGapBuffer(16)
+insertGB(gb, 65)
+insertGB(gb, 66)
+insertGB(gb, 67)
+moveCursorGB(gb, 1)
+insertGB(gb, 88)
+deleteGB(gb)
+print("GapBuffer length:", lengthGB(gb))
+print("Gap range:", gb[1], "to", gb[2])

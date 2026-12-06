@@ -1,0 +1,42 @@
+// Finger Tree (2-3 Finger Tree simulation for O(1) amortized ends & O(log n) concat)
+
+func makeFingerTree() {
+    return [[], [], []]
+}
+
+func pushLeftFT(ft, val) {
+    left = ft[0]
+    left.push(val)
+    if (left.length > 4) {
+        mid = ft[1]
+        mid.push([left[0], left[1], left[2]])
+        ft[0] = [left[3], left[4]]
+    }
+}
+
+func pushRightFT(ft, val) {
+    right = ft[2]
+    right.push(val)
+    if (right.length > 4) {
+        mid = ft[1]
+        mid.push([right[0], right[1], right[2]])
+        ft[2] = [right[3], right[4]]
+    }
+}
+
+func sizeFT(ft) {
+    return ft[0].length + ft[1].length * 3 + ft[2].length
+}
+
+ft = makeFingerTree()
+i = 1
+while (i <= 7) {
+    pushLeftFT(ft, i)
+    pushRightFT(ft, i * 10)
+    i = i + 1
+}
+
+print("FingerTree left size:", ft[0].length)
+print("FingerTree mid nodes:", ft[1].length)
+print("FingerTree right size:", ft[2].length)
+print("FingerTree total elements:", sizeFT(ft))

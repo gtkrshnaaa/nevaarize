@@ -1,0 +1,54 @@
+// Piece Table for efficient text editor buffer operations
+
+func createPieceTable(initial) {
+    // [original, addBuffer, pieces] where each piece is [bufType (0=orig, 1=add), start, len]
+    return [initial, "", [[0, 0, initial.length]]]
+}
+
+func insertPiece(pt, pos, text) {
+    addStart = pt[1].length
+    pt[1] = pt[1] + text
+    newPiece = [1, addStart, text.length]
+    pieces = pt[2]
+    out = []
+    cur = 0
+    inserted = false
+    i = 0
+    while (i < pieces.length) {
+        p = pieces[i]
+        pLen = p[2]
+        if (!inserted and pos >= cur and pos <= cur + pLen) {
+            offset = pos - cur
+            if (offset > 0) {
+                out.push([p[0], p[1], offset])
+            }
+            out.push(newPiece)
+            if (offset < pLen) {
+                out.push([p[0], p[1] + offset, pLen - offset])
+            }
+            inserted = true
+        } else {
+            out.push(p)
+        }
+        cur = cur + pLen
+        i = i + 1
+    }
+    pt[2] = out
+}
+
+func totalLengthPT(pt) {
+    total = 0
+    pieces = pt[2]
+    i = 0
+    while (i < pieces.length) {
+        total = total + pieces[i][2]
+        i = i + 1
+    }
+    return total
+}
+
+pt = createPieceTable("Hello World")
+insertPiece(pt, 5, " Nevaarize")
+insertPiece(pt, 0, ">>> ")
+print("Piece count:", pt[2].length)
+print("Total length:", totalLengthPT(pt))

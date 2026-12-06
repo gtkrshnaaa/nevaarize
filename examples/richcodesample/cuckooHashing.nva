@@ -1,0 +1,72 @@
+// Cuckoo Hashing with two hash tables for O(1) worst-case lookup
+
+func hash1(key, size) {
+    return (key * 2654435761) % size
+}
+
+func hash2(key, size) {
+    return ((key / size) * 2246822519 + 1) % size
+}
+
+func createCuckoo(size) {
+    t1 = []
+    t2 = []
+    i = 0
+    while (i < size) {
+        t1.push(-1)
+        t2.push(-1)
+        i = i + 1
+    }
+    return [t1, t2, size]
+}
+
+func insertCuckoo(ht, key) {
+    size = ht[2]
+    cur = key
+    tableIdx = 0
+    steps = 0
+    while (steps < size * 2) {
+        if (tableIdx == 0) {
+            pos = hash1(cur, size)
+            if (ht[0][pos] == -1 or ht[0][pos] == cur) {
+                ht[0][pos] = cur
+                return true
+            }
+            evicted = ht[0][pos]
+            ht[0][pos] = cur
+            cur = evicted
+            tableIdx = 1
+        } else {
+            pos = hash2(cur, size)
+            if (ht[1][pos] == -1 or ht[1][pos] == cur) {
+                ht[1][pos] = cur
+                return true
+            }
+            evicted = ht[1][pos]
+            ht[1][pos] = cur
+            cur = evicted
+            tableIdx = 0
+        }
+        steps = steps + 1
+    }
+    return false
+}
+
+func lookupCuckoo(ht, key) {
+    size = ht[2]
+    if (ht[0][hash1(key, size)] == key) { return true }
+    if (ht[1][hash2(key, size)] == key) { return true }
+    return false
+}
+
+ht = createCuckoo(17)
+keys = [10, 22, 31, 4, 15, 28, 17, 88, 59]
+i = 0
+while (i < keys.length) {
+    insertCuckoo(ht, keys[i])
+    i = i + 1
+}
+
+print("Lookup 31:", lookupCuckoo(ht, 31))
+print("Lookup 88:", lookupCuckoo(ht, 88))
+print("Lookup 99:", lookupCuckoo(ht, 99))
