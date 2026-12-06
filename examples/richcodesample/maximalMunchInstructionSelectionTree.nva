@@ -1,0 +1,38 @@
+import stdlib io as io
+
+// Maximal Munch instruction selection on expression IR tree
+// Tiles: LOAD_OFF(mem(add(reg, const))) = 1 instr, ADD_IMM(add(reg, const)) = 1 instr, etc.
+func selectInstrs(node, out) {
+    kind = node[0]
+    if (kind == "reg" || kind == "const") {
+        return
+    }
+    if (kind == "mem") {
+        child = node[1]
+        if (child[0] == "add" && child[2][0] == "const") {
+            selectInstrs(child[1], out)
+            out.push("LOAD_OFF")
+            return
+        }
+        selectInstrs(child, out)
+        out.push("LOAD")
+        return
+    }
+    if (kind == "add") {
+        if (node[2][0] == "const") {
+            selectInstrs(node[1], out)
+            out.push("ADD_IMM")
+            return
+        }
+        selectInstrs(node[1], out)
+        selectInstrs(node[2], out)
+        out.push("ADD")
+        return
+    }
+}
+
+// mem(add(reg r0, const 8)) -> single LOAD_OFF instruction
+ir = ["mem", ["add", ["reg", "r0"], ["const", 8]]]
+out = []
+selectInstrs(ir, out)
+io.print("Maximal Munch instrs:", out.length(), out[0])

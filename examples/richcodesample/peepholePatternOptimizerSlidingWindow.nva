@@ -1,0 +1,25 @@
+import stdlib io as io
+
+// Peephole pattern optimizer with sliding window (PUSH x + POP x -> nop, ADD 0 -> nop)
+func peepholeOptimize(instrs) {
+    out = []
+    i = 0
+    n = instrs.length()
+    while (i < n) {
+        if (i + 1 < n && instrs[i][0] == "PUSH" && instrs[i + 1][0] == "POP" && instrs[i][1] == instrs[i + 1][1]) {
+            i = i + 2
+        } else {
+            if (instrs[i][0] == "ADD" && instrs[i][1] == 0) {
+                i = i + 1
+            } else {
+                out.push(instrs[i])
+                i = i + 1
+            }
+        }
+    }
+    return out
+}
+
+prog = [["LOAD", "a"], ["PUSH", "r1"], ["POP", "r1"], ["ADD", 0], ["RET", 0]]
+opt = peepholeOptimize(prog)
+io.print("Peephole remaining instrs (exact=2):", opt.length())

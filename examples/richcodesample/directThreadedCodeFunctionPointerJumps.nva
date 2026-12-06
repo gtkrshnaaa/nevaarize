@@ -1,0 +1,27 @@
+import stdlib io as io
+
+// Direct-threaded code dispatch simulation using handler index table
+// Handlers: 0=ADD1, 1=MUL2, 2=HALT
+func execHandler(hid, acc) {
+    if (hid == 0) { return acc + 1 }
+    if (hid == 1) { return acc * 2 }
+    return acc
+}
+
+func runDirectThreaded(threadTable) {
+    acc = 1
+    ip = 0
+    while (ip < threadTable.length()) {
+        hid = threadTable[ip]
+        if (hid == 2) {
+            break
+        }
+        acc = execHandler(hid, acc)
+        ip = ip + 1
+    }
+    return acc
+}
+
+// (((1 + 1) * 2) + 1) * 2 = 10
+thread = [0, 1, 0, 1, 2]
+io.print("Direct-threaded acc (exact=10):", runDirectThreaded(thread))
