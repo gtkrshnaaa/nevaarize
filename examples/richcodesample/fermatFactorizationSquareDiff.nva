@@ -1,0 +1,29 @@
+// Fermat's Factorization Method (n = a^2 - b^2)
+
+func isqrtFermat(n) {
+    x = 1
+    while (x * x < n) {
+        x = x + 1
+    }
+    return x
+}
+
+func fermatFactor(n) {
+    if (n % 2 == 0) { return [2, n / 2] }
+    a = isqrtFermat(n)
+    b2 = a * a - n
+    while (true) {
+        b = isqrtFermat(b2)
+        if (b * b == b2) {
+            return [a - b, a + b]
+        }
+        a = a + 1
+        b2 = a * a - n
+    }
+}
+
+res1 = fermatFactor(5959)
+print("5959 =", res1[0], "*", res1[1])
+
+res2 = fermatFactor(10403)
+print("10403 =", res2[0], "*", res2[1])

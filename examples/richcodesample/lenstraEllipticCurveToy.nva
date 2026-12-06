@@ -1,0 +1,95 @@
+// Lenstra Elliptic Curve Factorization (Toy Projective / Affine Demo)
+
+func gcdECM(a, b) {
+    if (a < 0) { a = -a }
+    if (b < 0) { b = -b }
+    while (b != 0) {
+        t = a % b
+        a = b
+        b = t
+    }
+    return a
+}
+
+func modInvECM(a, n) {
+    g = gcdECM(a, n)
+    if (g != 1) { return -g }
+    t = 0
+    newT = 1
+    r = n
+    newR = a % n
+    if (newR < 0) { newR = newR + n }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + n }
+    return t
+}
+
+func ecmAdd(p1, p2, a, n) {
+    if (p1[2] == 0) { return p2 }
+    if (p2[2] == 0) { return p1 }
+    x1 = p1[0]
+    y1 = p1[1]
+    x2 = p2[0]
+    y2 = p2[1]
+    if (x1 == x2 and (y1 + y2) % n == 0) {
+        return [0, 0, 0, 1]
+    }
+    num = 0
+    den = 0
+    if (x1 == x2 and y1 == y2) {
+        num = (3 * x1 * x1 + a) % n
+        den = (2 * y1) % n
+    } else {
+        num = (y2 - y1) % n
+        den = (x2 - x1) % n
+    }
+    if (den < 0) { den = den + n }
+    inv = modInvECM(den, n)
+    if (inv < 0) {
+        return [0, 0, 0, -inv]
+    }
+    lam = (num * inv) % n
+    if (lam < 0) { lam = lam + n }
+    x3 = (lam * lam - x1 - x2) % n
+    if (x3 < 0) { x3 = x3 + n }
+    y3 = (lam * (x1 - x3) - y1) % n
+    if (y3 < 0) { y3 = y3 + n }
+    return [x3, y3, 1, 1]
+}
+
+func ecmMul(p, k, a, n) {
+    res = [0, 0, 0, 1]
+    cur = p
+    e = k
+    while (e > 0) {
+        if (e % 2 == 1) {
+            res = ecmAdd(res, cur, a, n)
+            if (res[3] > 1) { return res }
+        }
+        cur = ecmAdd(cur, cur, a, n)
+        if (cur[3] > 1) { return cur }
+        e = e / 2
+    }
+    return res
+}
+
+n = 1403
+p = [1, 2, 1, 1]
+a = 3
+k = 2
+while (k <= 10) {
+    p = ecmMul(p, k, a, n)
+    if (p[3] > 1 and p[3] < n) {
+        print("ECM found factor of", n, ":", p[3], "and", n / p[3])
+        break
+    }
+    k = k + 1
+}

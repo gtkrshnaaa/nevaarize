@@ -1,0 +1,42 @@
+// Pollard's p-1 Factorization for smooth-factor composites
+
+func gcdPM1(a, b) {
+    while (b != 0) {
+        t = a % b
+        a = b
+        b = t
+    }
+    return a
+}
+
+func modPowPM1(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+func pollardPMinus1(n, boundB) {
+    a = 2
+    j = 2
+    while (j <= boundB) {
+        a = modPowPM1(a, j, n)
+        d = gcdPM1(a - 1, n)
+        if (d > 1 and d < n) { return d }
+        j = j + 1
+    }
+    return 1
+}
+
+n1 = 1403
+f1 = pollardPMinus1(n1, 10)
+print("Factor of", n1, ":", f1, "and", n1 / f1)
+
+n2 = 10403
+f2 = pollardPMinus1(n2, 20)
+print("Factor of", n2, ":", f2, "and", n2 / f2)

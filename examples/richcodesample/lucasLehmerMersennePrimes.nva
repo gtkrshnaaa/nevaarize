@@ -1,0 +1,28 @@
+// Lucas-Lehmer Primality Test for Mersenne Numbers M_p = 2^p - 1
+
+func lucasLehmer(p) {
+    if (p == 2) { return true }
+    m = 1
+    i = 0
+    while (i < p) {
+        m = m * 2
+        i = i + 1
+    }
+    m = m - 1
+    s = 4
+    i = 0
+    while (i < p - 2) {
+        s = (s * s - 2) % m
+        if (s < 0) { s = s + m }
+        i = i + 1
+    }
+    return s == 0
+}
+
+primes = [2, 3, 5, 7, 11, 13, 17, 19]
+i = 0
+while (i < primes.length) {
+    p = primes[i]
+    print("M_" + p + " prime?:", lucasLehmer(p))
+    i = i + 1
+}
