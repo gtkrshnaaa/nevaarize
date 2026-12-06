@@ -1,0 +1,32 @@
+// Grid File Multi-Key Directory Spatial Index
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Grid File Multi-Key Directory ===")
+
+// 2x2 grid directory mapping (x, y) scales to bucket IDs
+gridDir = [[0, 1], [2, 3]]
+buckets = [[], [], [], []]
+
+func gridCell(v) {
+    if (v < 50) { return 0 }
+    return 1
+}
+
+func gridInsert(x, y, id) {
+    gx = gridCell(x)
+    gy = gridCell(y)
+    bId = gridDir[gx][gy]
+    buckets[bId].push(id)
+}
+
+gridInsert(10, 20, 1001)
+gridInsert(30, 40, 1002)
+gridInsert(70, 20, 1003)
+gridInsert(80, 90, 1004)
+
+print("Bucket 0 count:", len(buckets[0]), "Bucket 3 count:", len(buckets[3]))
+if (len(buckets[0]) == 2 && len(buckets[2]) == 1 && len(buckets[3]) == 1) {
+    print("PASS: Grid File multi-key directory verified")
+} else {
+    print("FAIL: Grid File bucket count mismatch")
+}

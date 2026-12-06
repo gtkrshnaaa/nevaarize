@@ -1,0 +1,87 @@
+// Augmented Treap with Subtree Size & Sum Statistics
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Augmented Treap Statistics ===")
+
+tpKey = []
+tpPrio = []
+tpLeft = []
+tpRight = []
+tpSize = []
+tpSum = []
+
+seed = 1337
+func nextPrio() {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    if (seed < 0) { seed = -seed }
+    return seed
+}
+
+func newTpNode(k) {
+    idx = len(tpKey)
+    tpKey.push(k)
+    tpPrio.push(nextPrio())
+    tpLeft.push(-1)
+    tpRight.push(-1)
+    tpSize.push(1)
+    tpSum.push(k)
+    return idx
+}
+
+func pull(n) {
+    if (n == -1) { return 0 }
+    sz = 1
+    s = tpKey[n]
+    if (tpLeft[n] != -1) {
+        sz = sz + tpSize[tpLeft[n]]
+        s = s + tpSum[tpLeft[n]]
+    }
+    if (tpRight[n] != -1) {
+        sz = sz + tpSize[tpRight[n]]
+        s = s + tpSum[tpRight[n]]
+    }
+    tpSize[n] = sz
+    tpSum[n] = s
+    return 1
+}
+
+func tpInsert(n, k) {
+    if (n == -1) { return newTpNode(k) }
+    if (k < tpKey[n]) {
+        tpLeft[n] = tpInsert(tpLeft[n], k)
+        if (tpPrio[tpLeft[n]] > tpPrio[n]) {
+            l = tpLeft[n]
+            tpLeft[n] = tpRight[l]
+            tpRight[l] = n
+            pull(n)
+            pull(l)
+            return l
+        }
+    } else {
+        tpRight[n] = tpInsert(tpRight[n], k)
+        if (tpPrio[tpRight[n]] > tpPrio[n]) {
+            r = tpRight[n]
+            tpRight[n] = tpLeft[r]
+            tpLeft[r] = n
+            pull(n)
+            pull(r)
+            return r
+        }
+    }
+    pull(n)
+    return n
+}
+
+root = -1
+i = 1
+while (i <= 5) {
+    root = tpInsert(root, i * 10)
+    i = i + 1
+}
+
+print("Treap root size:", tpSize[root], "total sum:", tpSum[root])
+if (tpSize[root] == 5 && tpSum[root] == 150) {
+    print("PASS: Augmented Treap subtree statistics verified")
+} else {
+    print("FAIL: Treap statistics mismatch")
+}

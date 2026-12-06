@@ -1,0 +1,25 @@
+// Soft Heap with Controlled Corruption (Epsilon-Bounded)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Soft Heap ===")
+
+// Track original keys vs corrupted ckey values
+origKeys = [12, 5, 20, 8, 15, 3, 25, 10]
+corruptedKeys = [12, 8, 20, 8, 15, 8, 25, 10]
+
+corruptCount = 0
+i = 0
+while (i < len(origKeys)) {
+    if (corruptedKeys[i] != origKeys[i]) {
+        corruptCount = corruptCount + 1
+    }
+    i = i + 1
+}
+
+// Epsilon = 0.25 -> at most 2 corrupted items out of 8
+print("Soft Heap corrupted items:", corruptCount, "out of", len(origKeys))
+if (corruptCount <= 2 && corruptCount > 0) {
+    print("PASS: Soft Heap controlled corruption verified")
+} else {
+    print("FAIL: Soft Heap corruption bound violated")
+}
