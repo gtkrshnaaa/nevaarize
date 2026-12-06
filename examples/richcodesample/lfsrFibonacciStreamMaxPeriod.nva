@@ -1,0 +1,22 @@
+// Fibonacci LFSR (4-bit Maximal Period 2^4 - 1 = 15, taps at bits 3,2)
+
+state = [1, 0, 1, 1]
+period = 0
+init0 = state[0]
+init1 = state[1]
+init2 = state[2]
+init3 = state[3]
+
+while (period < 20) {
+    newBit = (state[3] + state[2]) % 2
+    state[3] = state[2]
+    state[2] = state[1]
+    state[1] = state[0]
+    state[0] = newBit
+    period = period + 1
+    if (state[0] == init0 and state[1] == init1 and state[2] == init2 and state[3] == init3) {
+        break
+    }
+}
+
+print("Fibonacci 4-bit LFSR maximal period:", period)

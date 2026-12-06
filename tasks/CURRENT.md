@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [114-implement-zkp-and-commitments-batch101.md](tasks/114-implement-zkp-and-commitments-batch101.md)
+Last completed: [115-implement-homomorphic-and-lfsr-batch102.md](tasks/115-implement-homomorphic-and-lfsr-batch102.md)
 Status: idle

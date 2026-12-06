@@ -1,0 +1,30 @@
+// Linkable Ring Signature (Key Image Linkability Demo)
+
+func modPowRing(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+p = 47
+q = 23
+g = 2
+ringKeys = [modPowRing(g, 3, p), modPowRing(g, 7, p), modPowRing(g, 11, p)]
+signerIdx = 1
+sk = 7
+
+// Key image I = H_p(P_s)^sk mod p
+hp = 5
+keyImage1 = modPowRing(hp, sk, p)
+// Second signature by same signer produces identical key image
+keyImage2 = modPowRing(hp, sk, p)
+
+print("Ring size:", ringKeys.length)
+print("Key image 1:", keyImage1, "Key image 2:", keyImage2)
+print("Linkable (double-spend detected)?:", keyImage1 == keyImage2)
