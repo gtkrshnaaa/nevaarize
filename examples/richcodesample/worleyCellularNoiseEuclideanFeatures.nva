@@ -1,0 +1,44 @@
+import stdlib io as io
+import stdlib math as math
+
+// Worley cellular noise (Euclidean F1 and F2 feature distances)
+func hash2D(ix, iy, seed) {
+    h = (ix * 374761393 + iy * 668265263 + seed * 1442695041) % 10000
+    if (h < 0) { h = h + 10000 }
+    return h / 10000.0
+}
+
+func worley2D(x, y) {
+    ix = math.floor(x)
+    iy = math.floor(y)
+    f1 = 1000000.0
+    f2 = 1000000.0
+
+    dy = -1
+    while (dy <= 1) {
+        dx = -1
+        while (dx <= 1) {
+            cx = ix + dx
+            cy = iy + dy
+            px = cx + hash2D(cx, cy, 1)
+            py = cy + hash2D(cx, cy, 2)
+            vx = px - x
+            vy = py - y
+            d = math.sqrt(vx * vx + vy * vy)
+            if (d < f1) {
+                f2 = f1
+                f1 = d
+            } else {
+                if (d < f2) {
+                    f2 = d
+                }
+            }
+            dx = dx + 1
+        }
+        dy = dy + 1
+    }
+    return [f1, f2]
+}
+
+res = worley2D(2.4, 3.7)
+io.print("Worley 2D (F1, F2):", math.round(res[0] * 10000.0) / 10000.0, math.round(res[1] * 10000.0) / 10000.0)

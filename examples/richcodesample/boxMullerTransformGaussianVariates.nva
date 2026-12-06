@@ -1,0 +1,15 @@
+import stdlib io as io
+import stdlib math as math
+
+// Box-Muller transform for generating standard normal Gaussian variates
+func boxMuller(u1, u2) {
+    pi = 3.141592653589793
+    r = math.sqrt(-2.0 * math.log(u1))
+    theta = 2.0 * pi * u2
+    z0 = r * math.cos(theta)
+    z1 = r * math.sin(theta)
+    return [z0, z1]
+}
+
+z = boxMuller(0.35, 0.72)
+io.print("Box-Muller (z0, z1):", math.round(z[0] * 10000.0) / 10000.0, math.round(z[1] * 10000.0) / 10000.0)

@@ -1,0 +1,26 @@
+import stdlib io as io
+import stdlib math as math
+
+// Halton quasi-random low-discrepancy sequence in bases 2 and 3
+func halton(index, base) {
+    f = 1.0
+    r = 0.0
+    i = index
+    while (i > 0) {
+        f = f / base
+        rem = i % base
+        r = r + f * rem
+        i = (i - rem) / base
+    }
+    return r
+}
+
+pts = []
+k = 1
+while (k <= 5) {
+    x = halton(k, 2)
+    y = halton(k, 3)
+    pts.push([math.round(x * 10000.0) / 10000.0, math.round(y * 10000.0) / 10000.0])
+    k = k + 1
+}
+io.print("Halton 2D first 5:", pts)

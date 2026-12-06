@@ -1,0 +1,52 @@
+import stdlib io as io
+import stdlib math as math
+
+// Sobol quasi-Monte Carlo 1D sequence via Gray code and direction vectors
+func sobolSequence(nSamples) {
+    // Direction numbers v[k] = 2^(31 - k) for k = 1..30 (scaled by 2^31)
+    scale = 2147483648.0
+    v = []
+    k = 0
+    while (k < 31) {
+        v.push(math.pow(2.0, 30 - k))
+        k = k + 1
+    }
+
+    res = []
+    x = 0
+    i = 1
+    while (i <= nSamples) {
+        // Find lowest zero bit of (i - 1)
+        c = 0
+        val = i - 1
+        while ((val % 2) == 1) {
+            val = math.floor(val / 2)
+            c = c + 1
+        }
+        // XOR with v[c] using bit-by-bit simulation for 31 bits
+        vx = math.floor(v[c])
+        nx = 0
+        bit = 1
+        b = 0
+        tx = x
+        tv = vx
+        while (b < 31) {
+            bx = tx % 2
+            bv = tv % 2
+            if (bx != bv) {
+                nx = nx + bit
+            }
+            tx = math.floor(tx / 2)
+            tv = math.floor(tv / 2)
+            bit = bit * 2
+            b = b + 1
+        }
+        x = nx
+        res.push(math.round((x / scale) * 10000.0) / 10000.0)
+        i = i + 1
+    }
+    return res
+}
+
+seq = sobolSequence(6)
+io.print("Sobol 1D first 6:", seq)

@@ -1,0 +1,17 @@
+import stdlib io as io
+import stdlib math as math
+
+// Marsaglia polar method for standard normal variates (avoids trig calls)
+func marsagliaPolar(u1, u2) {
+    v1 = 2.0 * u1 - 1.0
+    v2 = 2.0 * u2 - 1.0
+    s = v1 * v1 + v2 * v2
+    if (s >= 1.0 || s == 0.0) {
+        return [0.0, 0.0]
+    }
+    mul = math.sqrt(-2.0 * math.log(s) / s)
+    return [v1 * mul, v2 * mul]
+}
+
+z = marsagliaPolar(0.65, 0.30)
+io.print("Marsaglia polar (z0, z1):", math.round(z[0] * 10000.0) / 10000.0, math.round(z[1] * 10000.0) / 10000.0)
