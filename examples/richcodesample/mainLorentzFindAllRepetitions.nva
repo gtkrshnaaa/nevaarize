@@ -1,0 +1,34 @@
+// Main-Lorentz Find All Tandem Repetitions (squares ww)
+
+func testMainLorentz() {
+    // String [1, 2, 1, 2, 3] -> tandem repeat [1, 2, 1, 2] of half-len 2 at index 0
+    s = [1, 2, 1, 2, 3]
+    n = 5
+    tandemCount = 0
+    l = 1
+    while (l <= 2) {
+        i = 0
+        while (i + 2 * l <= n) {
+            ok = 1
+            k = 0
+            while (k < l) {
+                if (s[i + k] != s[i + l + k]) {
+                    ok = 0
+                }
+                k = k + 1
+            }
+            if (ok == 1) {
+                tandemCount = tandemCount + 1
+            }
+            i = i + 1
+        }
+        l = l + 1
+    }
+    if (tandemCount == 1) {
+        print("PASS: mainLorentzFindAllRepetitions")
+    } else {
+        print("FAIL: mainLorentzFindAllRepetitions")
+    }
+}
+
+testMainLorentz()

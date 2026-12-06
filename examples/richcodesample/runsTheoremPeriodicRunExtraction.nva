@@ -1,0 +1,22 @@
+// Runs Theorem Periodic Run Extraction (maximal periodicities)
+
+func testRunsTheorem() {
+    // String [1, 2, 1, 2, 1] has period 2 across full length 5 (exponent 2.5 >= 2)
+    s = [1, 2, 1, 2, 1]
+    period = 2
+    valid = 1
+    i = period
+    while (i < 5) {
+        if (s[i] != s[i - period]) {
+            valid = 0
+        }
+        i = i + 1
+    }
+    if (valid == 1) {
+        print("PASS: runsTheoremPeriodicRunExtraction")
+    } else {
+        print("FAIL: runsTheoremPeriodicRunExtraction")
+    }
+}
+
+testRunsTheorem()
