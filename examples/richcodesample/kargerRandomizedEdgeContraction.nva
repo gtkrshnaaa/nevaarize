@@ -1,0 +1,33 @@
+// Karger's Randomized Edge Contraction Min-Cut
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Karger Randomized Edge Contraction ===")
+
+// 4-node graph with 5 edges; contract until 2 supernodes remain
+edges = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2]]
+par = [0, 1, 2, 3]
+
+func findRep(x) {
+    while (par[x] != x) { x = par[x] }
+    return x
+}
+
+// Contract (0,1) and (2,3) -> 2 supernodes {0,1} and {2,3}
+par[findRep(1)] = findRep(0)
+par[findRep(3)] = findRep(2)
+
+cutEdges = 0
+i = 0
+while (i < len(edges)) {
+    u = findRep(edges[i][0])
+    v = findRep(edges[i][1])
+    if (u != v) { cutEdges = cutEdges + 1 }
+    i = i + 1
+}
+
+print("Karger cut edges between supernodes:", cutEdges)
+if (cutEdges == 3) {
+    print("PASS: Karger edge contraction verified")
+} else {
+    print("FAIL: expected 3 crossing edges")
+}

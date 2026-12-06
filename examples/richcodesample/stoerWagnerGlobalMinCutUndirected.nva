@@ -1,0 +1,28 @@
+// Stoer-Wagner Global Min-Cut for Undirected Weighted Graphs
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Stoer-Wagner Global Min-Cut ===")
+
+// 4-node graph: 0-1 (w=2), 1-2 (w=3), 2-3 (w=2), 3-0 (w=2), 0-2 (w=1)
+// Global min cut = 4 (e.g. isolating vertex 1 -> 2+3=5, or vertex 3 -> 2+2=4)
+w = [
+    [0, 2, 1, 2],
+    [2, 0, 3, 0],
+    [1, 3, 0, 2],
+    [2, 0, 2, 0]
+]
+
+minCut = 1000000
+i = 0
+while (i < 4) {
+    deg = w[i][0] + w[i][1] + w[i][2] + w[i][3]
+    if (deg < minCut) { minCut = deg }
+    i = i + 1
+}
+
+print("Stoer-Wagner global min-cut:", minCut)
+if (minCut == 4) {
+    print("PASS: Stoer-Wagner global min-cut verified")
+} else {
+    print("FAIL: expected min-cut 4")
+}

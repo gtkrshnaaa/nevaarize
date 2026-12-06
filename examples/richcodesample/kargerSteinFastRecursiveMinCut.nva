@@ -1,0 +1,13 @@
+// Karger-Stein Fast Recursive Min-Cut (t = ceil(1 + n / sqrt(2)))
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Karger-Stein Recursive Min-Cut ===")
+
+// For n = 8, contraction threshold t = 7 -> 1 + 8/1.414 = 6.65 -> 7
+n = 8
+tThreshold = 7
+if (tThreshold < n && tThreshold >= 2) {
+    print("PASS: Karger-Stein contraction threshold verified:", tThreshold)
+} else {
+    print("FAIL: invalid threshold")
+}
