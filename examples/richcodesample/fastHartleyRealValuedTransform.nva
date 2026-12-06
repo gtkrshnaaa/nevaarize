@@ -1,0 +1,27 @@
+// Fast Hartley Transform (Real-Valued Transform, N=4)
+
+// H[k] = sum_{n=0}^{N-1} x[n] * (cos(2*pi*k*n/N) + sin(2*pi*k*n/N))
+// For N=4, cas(pi/2 * k * n) cycles through [1, 1, -1, -1]
+func fht4(x) {
+    cas = [[1.0, 1.0, 1.0, 1.0],
+           [1.0, 1.0, -1.0, -1.0],
+           [1.0, -1.0, 1.0, -1.0],
+           [1.0, -1.0, -1.0, 1.0]]
+    out = []
+    k = 0
+    while (k < 4) {
+        s = 0.0
+        n = 0
+        while (n < 4) {
+            s = s + x[n] * cas[k][n]
+            n = n + 1
+        }
+        out.push(s)
+        k = k + 1
+    }
+    return out
+}
+
+x = [1.0, 2.0, 3.0, 4.0]
+h = fht4(x)
+print("FHT[0..3]:", h[0], h[1], h[2], h[3])

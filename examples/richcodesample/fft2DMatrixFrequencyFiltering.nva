@@ -1,0 +1,17 @@
+// 2D FFT (2x2 Matrix) + Frequency Filtering
+
+func fft2D2x2(m) {
+    // Row 1D transforms
+    r0 = [m[0][0] + m[0][1], m[0][0] - m[0][1]]
+    r1 = [m[1][0] + m[1][1], m[1][0] - m[1][1]]
+    // Column 1D transforms
+    return [[r0[0] + r1[0], r0[1] + r1[1]],
+            [r0[0] - r1[0], r0[1] - r1[1]]]
+}
+
+mat = [[1.0, 2.0], [3.0, 4.0]]
+freq = fft2D2x2(mat)
+print("2D FFT DC:", freq[0][0], "High-freq:", freq[1][1])
+// Low-pass filter: zero out highest frequency
+freq[1][1] = 0.0
+print("Filtered High-freq:", freq[1][1])
