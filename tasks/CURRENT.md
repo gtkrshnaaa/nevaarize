@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [107-implement-crypto-and-dlog-batch94.md](tasks/107-implement-crypto-and-dlog-batch94.md)
+Last completed: [108-implement-ecc-and-dh-crypto-batch95.md](tasks/108-implement-ecc-and-dh-crypto-batch95.md)
 Status: idle

@@ -1,0 +1,61 @@
+// Elliptic Curve Scalar Multiplication via Double-and-Add
+
+func modInvDA(a, p) {
+    t = 0
+    newT = 1
+    r = p
+    newR = a % p
+    if (newR < 0) { newR = newR + p }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + p }
+    return t
+}
+
+func ecAddDA(p1, p2, a, p) {
+    if (p1[2] == 0) { return p2 }
+    if (p2[2] == 0) { return p1 }
+    x1 = p1[0]
+    y1 = p1[1]
+    x2 = p2[0]
+    y2 = p2[1]
+    if (x1 == x2 and (y1 + y2) % p == 0) { return [0, 0, 0] }
+    lam = 0
+    if (x1 == x2 and y1 == y2) {
+        lam = ((3 * x1 * x1 + a) % p * modInvDA(2 * y1, p)) % p
+    } else {
+        num = (y2 - y1) % p
+        if (num < 0) { num = num + p }
+        lam = (num * modInvDA(x2 - x1, p)) % p
+    }
+    x3 = (lam * lam - x1 - x2) % p
+    if (x3 < 0) { x3 = x3 + p }
+    y3 = (lam * (x1 - x3) - y1) % p
+    if (y3 < 0) { y3 = y3 + p }
+    return [x3, y3, 1]
+}
+
+func scalarMulDA(pt, k, a, p) {
+    res = [0, 0, 0]
+    cur = pt
+    e = k
+    while (e > 0) {
+        if (e % 2 == 1) { res = ecAddDA(res, cur, a, p) }
+        cur = ecAddDA(cur, cur, a, p)
+        e = e / 2
+    }
+    return res
+}
+
+p = 97
+a = 2
+g = [3, 6, 1]
+res = scalarMulDA(g, 7, a, p)
+print("7G:", res[0], res[1])
