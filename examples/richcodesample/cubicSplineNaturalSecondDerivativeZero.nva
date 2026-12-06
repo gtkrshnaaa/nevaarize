@@ -1,0 +1,69 @@
+import stdlib io as io
+import stdlib math as math
+
+// Natural cubic spline interpolation (second derivative = 0 at endpoints)
+func naturalCubicSplineEval(xs, ys, xQuery) {
+    n = xs.length() - 1
+    h = []
+    i = 0
+    while (i < n) {
+        h.push(xs[i + 1] - xs[i])
+        i = i + 1
+    }
+
+    alpha = [0.0]
+    i = 1
+    while (i < n) {
+        val = (3.0 / h[i]) * (ys[i + 1] - ys[i]) - (3.0 / h[i - 1]) * (ys[i] - ys[i - 1])
+        alpha.push(val)
+        i = i + 1
+    }
+
+    l = [1.0]
+    mu = [0.0]
+    z = [0.0]
+    i = 1
+    while (i < n) {
+        li = 2.0 * (xs[i + 1] - xs[i - 1]) - h[i - 1] * mu[i - 1]
+        l.push(li)
+        mu.push(h[i] / li)
+        z.push((alpha[i] - h[i - 1] * z[i - 1]) / li)
+        i = i + 1
+    }
+
+    c = []
+    b = []
+    d = []
+    i = 0
+    while (i <= n) {
+        c.push(0.0)
+        b.push(0.0)
+        d.push(0.0)
+        i = i + 1
+    }
+
+    j = n - 1
+    while (j >= 0) {
+        c[j] = z[j] - mu[j] * c[j + 1]
+        b[j] = (ys[j + 1] - ys[j]) / h[j] - h[j] * (c[j + 1] + 2.0 * c[j]) / 3.0
+        d[j] = (c[j + 1] - c[j]) / (3.0 * h[j])
+        j = j - 1
+    }
+
+    seg = 0
+    i = 0
+    while (i < n) {
+        if (xQuery >= xs[i] && xQuery <= xs[i + 1]) {
+            seg = i
+            break
+        }
+        i = i + 1
+    }
+    dx = xQuery - xs[seg]
+    return ys[seg] + b[seg] * dx + c[seg] * dx * dx + d[seg] * dx * dx * dx
+}
+
+xs = [0.0, 1.0, 2.0, 3.0]
+ys = [0.0, 1.0, 4.0, 9.0]
+res = naturalCubicSplineEval(xs, ys, 1.5)
+io.print("Natural cubic spline at 1.5:", math.round(res * 10000.0) / 10000.0)

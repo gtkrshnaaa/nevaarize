@@ -1,0 +1,46 @@
+import stdlib io as io
+import stdlib math as math
+
+// Barycentric Lagrange interpolation with precomputed weights
+func barycentricWeights(xs) {
+    n = xs.length()
+    w = []
+    i = 0
+    while (i < n) {
+        prod = 1.0
+        j = 0
+        while (j < n) {
+            if (j != i) {
+                prod = prod * (xs[i] - xs[j])
+            }
+            j = j + 1
+        }
+        w.push(1.0 / prod)
+        i = i + 1
+    }
+    return w
+}
+
+func barycentricEval(xs, ys, w, x) {
+    n = xs.length()
+    num = 0.0
+    den = 0.0
+    i = 0
+    while (i < n) {
+        diff = x - xs[i]
+        if (math.abs(diff) < 0.000000000001) {
+            return ys[i]
+        }
+        term = w[i] / diff
+        num = num + term * ys[i]
+        den = den + term
+        i = i + 1
+    }
+    return num / den
+}
+
+xs = [0.0, 1.0, 2.0, 4.0]
+ys = [1.0, 2.0, 5.0, 17.0]
+w = barycentricWeights(xs)
+res = barycentricEval(xs, ys, w, 3.0)
+io.print("Barycentric Lagrange at x=3 (exact=10):", math.round(res * 10000.0) / 10000.0)

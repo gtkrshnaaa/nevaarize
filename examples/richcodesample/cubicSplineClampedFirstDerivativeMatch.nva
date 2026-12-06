@@ -1,0 +1,78 @@
+import stdlib io as io
+import stdlib math as math
+
+// Clamped cubic spline interpolation (first derivatives fp0, fpn specified at endpoints)
+func clampedCubicSplineEval(xs, ys, fp0, fpn, xQuery) {
+    n = xs.length() - 1
+    h = []
+    i = 0
+    while (i < n) {
+        h.push(xs[i + 1] - xs[i])
+        i = i + 1
+    }
+
+    alpha = []
+    i = 0
+    while (i <= n) {
+        alpha.push(0.0)
+        i = i + 1
+    }
+    alpha[0] = 3.0 * (ys[1] - ys[0]) / h[0] - 3.0 * fp0
+    alpha[n] = 3.0 * fpn - 3.0 * (ys[n] - ys[n - 1]) / h[n - 1]
+    i = 1
+    while (i < n) {
+        alpha[i] = (3.0 / h[i]) * (ys[i + 1] - ys[i]) - (3.0 / h[i - 1]) * (ys[i] - ys[i - 1])
+        i = i + 1
+    }
+
+    l = [2.0 * h[0]]
+    mu = [0.5]
+    z = [alpha[0] / l[0]]
+    i = 1
+    while (i < n) {
+        li = 2.0 * (xs[i + 1] - xs[i - 1]) - h[i - 1] * mu[i - 1]
+        l.push(li)
+        mu.push(h[i] / li)
+        z.push((alpha[i] - h[i - 1] * z[i - 1]) / li)
+        i = i + 1
+    }
+    ln = h[n - 1] * (2.0 - mu[n - 1])
+    zn = (alpha[n] - h[n - 1] * z[n - 1]) / ln
+
+    c = []
+    b = []
+    d = []
+    i = 0
+    while (i <= n) {
+        c.push(0.0)
+        b.push(0.0)
+        d.push(0.0)
+        i = i + 1
+    }
+    c[n] = zn
+
+    j = n - 1
+    while (j >= 0) {
+        c[j] = z[j] - mu[j] * c[j + 1]
+        b[j] = (ys[j + 1] - ys[j]) / h[j] - h[j] * (c[j + 1] + 2.0 * c[j]) / 3.0
+        d[j] = (c[j + 1] - c[j]) / (3.0 * h[j])
+        j = j - 1
+    }
+
+    seg = 0
+    i = 0
+    while (i < n) {
+        if (xQuery >= xs[i] && xQuery <= xs[i + 1]) {
+            seg = i
+            break
+        }
+        i = i + 1
+    }
+    dx = xQuery - xs[seg]
+    return ys[seg] + b[seg] * dx + c[seg] * dx * dx + d[seg] * dx * dx * dx
+}
+
+xs = [0.0, 1.0, 2.0, 3.0]
+ys = [0.0, 1.0, 4.0, 9.0]
+res = clampedCubicSplineEval(xs, ys, 0.0, 6.0, 1.5)
+io.print("Clamped cubic spline at 1.5 (exact=2.25):", math.round(res * 10000.0) / 10000.0)

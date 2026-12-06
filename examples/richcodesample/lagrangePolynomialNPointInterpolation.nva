@@ -1,0 +1,27 @@
+import stdlib io as io
+import stdlib math as math
+
+// Lagrange polynomial n-point interpolation
+func lagrangeEval(xs, ys, x) {
+    n = xs.length()
+    total = 0.0
+    i = 0
+    while (i < n) {
+        basis = 1.0
+        j = 0
+        while (j < n) {
+            if (j != i) {
+                basis = basis * (x - xs[j]) / (xs[i] - xs[j])
+            }
+            j = j + 1
+        }
+        total = total + ys[i] * basis
+        i = i + 1
+    }
+    return total
+}
+
+xs = [0.0, 1.0, 2.0, 4.0]
+ys = [1.0, 2.0, 5.0, 17.0]
+res = lagrangeEval(xs, ys, 3.0)
+io.print("Lagrange at x=3 (exact=10):", math.round(res * 10000.0) / 10000.0)
