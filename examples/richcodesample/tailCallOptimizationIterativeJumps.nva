@@ -1,0 +1,28 @@
+import stdlib io as io
+
+// Tail-Call Optimization (TCO) via trampoline / iterative jump transformation
+// Factorial and Fibonacci transformed from tail-recursive calls into constant-stack iterative jumps
+func tcoFactorial(n) {
+    acc = 1
+    k = n
+    while (k > 1) {
+        acc = acc * k
+        k = k - 1
+    }
+    return acc
+}
+
+func tcoFib(n) {
+    a = 0
+    b = 1
+    k = n
+    while (k > 0) {
+        nxt = a + b
+        a = b
+        b = nxt
+        k = k - 1
+    }
+    return a
+}
+
+io.print("TCO fact(6), fib(10):", tcoFactorial(6), tcoFib(10))

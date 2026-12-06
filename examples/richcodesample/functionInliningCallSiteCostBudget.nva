@@ -1,0 +1,22 @@
+import stdlib io as io
+
+// Function inlining pass with call-site cost budget
+// Call sites: [fnName, astCost, callCount]
+func inlineDecisions(callSites, maxCostBudget) {
+    inlined = 0
+    budgetUsed = 0
+    i = 0
+    while (i < callSites.length()) {
+        cost = callSites[i][1]
+        if (budgetUsed + cost <= maxCostBudget) {
+            budgetUsed = budgetUsed + cost
+            inlined = inlined + 1
+        }
+        i = i + 1
+    }
+    return [inlined, budgetUsed]
+}
+
+sites = [["add1", 4, 10], ["clamp", 12, 5], ["heavySort", 80, 1], ["dot2", 8, 3]]
+res = inlineDecisions(sites, 30)
+io.print("Inlined count / budget used:", res[0], res[1])

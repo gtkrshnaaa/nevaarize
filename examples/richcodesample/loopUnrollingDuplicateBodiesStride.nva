@@ -1,0 +1,20 @@
+import stdlib io as io
+
+// Loop unrolling with stride 4 and epilogue remainder loop
+func unrolledSum4(arr) {
+    n = arr.length()
+    sum = 0
+    i = 0
+    while (i + 3 < n) {
+        sum = sum + arr[i] + arr[i + 1] + arr[i + 2] + arr[i + 3]
+        i = i + 4
+    }
+    while (i < n) {
+        sum = sum + arr[i]
+        i = i + 1
+    }
+    return sum
+}
+
+arr = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+io.print("Unrolled-4 sum (exact=55):", unrolledSum4(arr))

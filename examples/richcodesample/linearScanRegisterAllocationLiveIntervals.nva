@@ -1,0 +1,50 @@
+import stdlib io as io
+
+// Linear Scan Register Allocation on sorted live intervals [start, end]
+func linearScanAlloc(intervals, numRegs) {
+    activeEnds = []
+    spills = 0
+    assigned = 0
+
+    i = 0
+    while (i < intervals.length()) {
+        curStart = intervals[i][0]
+        curEnd = intervals[i][1]
+
+        // Expire old intervals
+        nextActive = []
+        j = 0
+        while (j < activeEnds.length()) {
+            if (activeEnds[j] > curStart) {
+                nextActive.push(activeEnds[j])
+            }
+            j = j + 1
+        }
+        activeEnds = nextActive
+
+        if (activeEnds.length() == numRegs) {
+            // Spill interval with furthest end point
+            maxIdx = 0
+            j = 1
+            while (j < activeEnds.length()) {
+                if (activeEnds[j] > activeEnds[maxIdx]) {
+                    maxIdx = j
+                }
+                j = j + 1
+            }
+            if (activeEnds[maxIdx] > curEnd) {
+                activeEnds[maxIdx] = curEnd
+            }
+            spills = spills + 1
+        } else {
+            activeEnds.push(curEnd)
+            assigned = assigned + 1
+        }
+        i = i + 1
+    }
+    return [assigned, spills]
+}
+
+intervals = [[1, 5], [2, 8], [3, 6], [7, 10]]
+res = linearScanAlloc(intervals, 2)
+io.print("Linear scan assigned / spills:", res[0], res[1])
