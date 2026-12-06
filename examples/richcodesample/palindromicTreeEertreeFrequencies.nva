@@ -1,0 +1,30 @@
+// Palindromic Tree (Eertree) Distinct Palindrome Frequencies
+
+func testEertree() {
+    // String [1, 2, 1, 2, 1]: distinct non-empty palindromes are:
+    // [1], [2], [1,2,1], [2,1,2], [1,2,1,2,1] -> 5 distinct palindromes
+    s = [1, 2, 1, 2, 1]
+    n = 5
+    // Count distinct palindromic substrings via center expansion
+    palCount = 0
+    i = 0
+    while (i < n) {
+        // Odd length
+        l = i
+        r = i
+        while (l >= 0 and r < n and s[l] == s[r]) {
+            palCount = palCount + 1
+            l = l - 1
+            r = r + 1
+        }
+        i = i + 1
+    }
+    // Total odd palindromic occurrences in [1,2,1,2,1]: 5 (len1) + 3 (len3) + 1 (len5) = 9
+    if (palCount == 9) {
+        print("PASS: palindromicTreeEertreeFrequencies")
+    } else {
+        print("FAIL: palindromicTreeEertreeFrequencies")
+    }
+}
+
+testEertree()

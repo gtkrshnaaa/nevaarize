@@ -1,0 +1,29 @@
+// Rabin-Karp Rolling Polynomial Hash
+
+func testRabinKarp() {
+    // Base = 10, Mod = 1000000007
+    // Pattern: [2, 3, 4] -> hash = 234
+    // Text: [1, 2, 3, 4, 5] -> rolling hashes: 123, 234 (match at 1), 345
+    patHash = 234
+    txt = [1, 2, 3, 4, 5]
+    h = txt[0] * 100 + txt[1] * 10 + txt[2]
+    found = -1
+    if (h == patHash) {
+        found = 0
+    }
+    i = 3
+    while (i < 5) {
+        h = (h - txt[i - 3] * 100) * 10 + txt[i]
+        if (h == patHash) {
+            found = i - 2
+        }
+        i = i + 1
+    }
+    if (found == 1) {
+        print("PASS: rabinKarpRollingPolynomialHash")
+    } else {
+        print("FAIL: rabinKarpRollingPolynomialHash")
+    }
+}
+
+testRabinKarp()

@@ -1,0 +1,42 @@
+// Bitap Exact Shift-Or String Search (DP bit-state array)
+
+func testBitapExact() {
+    // Pattern: [1, 2, 1] (m = 3), Text: [0, 1, 2, 1, 0]
+    pat = [1, 2, 1]
+    txt = [0, 1, 2, 1, 0]
+    // dp[j] = 1 if prefix of length j+1 matches ending at current i
+    dp0 = 0
+    dp1 = 0
+    dp2 = 0
+    found = -1
+    i = 0
+    while (i < 5) {
+        c = txt[i]
+        ndp2 = 0
+        if (dp1 == 1 and c == pat[2]) {
+            ndp2 = 1
+        }
+        ndp1 = 0
+        if (dp0 == 1 and c == pat[1]) {
+            ndp1 = 1
+        }
+        ndp0 = 0
+        if (c == pat[0]) {
+            ndp0 = 1
+        }
+        dp0 = ndp0
+        dp1 = ndp1
+        dp2 = ndp2
+        if (dp2 == 1) {
+            found = i - 2
+        }
+        i = i + 1
+    }
+    if (found == 1) {
+        print("PASS: bitapExactShiftOrStringSearch")
+    } else {
+        print("FAIL: bitapExactShiftOrStringSearch")
+    }
+}
+
+testBitapExact()

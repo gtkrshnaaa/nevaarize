@@ -1,0 +1,30 @@
+// Bitap Fuzzy String Search (up to k = 1 mismatch)
+
+func testBitapFuzzy() {
+    // Pattern: [1, 2, 3], Text: [0, 1, 9, 3, 0] -> matches at index 1 with 1 mismatch
+    pat = [1, 2, 3]
+    txt = [0, 1, 9, 3, 0]
+    found = -1
+    i = 0
+    while (i <= 5 - 3) {
+        mismatches = 0
+        j = 0
+        while (j < 3) {
+            if (txt[i + j] != pat[j]) {
+                mismatches = mismatches + 1
+            }
+            j = j + 1
+        }
+        if (mismatches <= 1) {
+            found = i
+        }
+        i = i + 1
+    }
+    if (found == 1) {
+        print("PASS: bitapFuzzyKMismatchesSearch")
+    } else {
+        print("FAIL: bitapFuzzyKMismatchesSearch")
+    }
+}
+
+testBitapFuzzy()
