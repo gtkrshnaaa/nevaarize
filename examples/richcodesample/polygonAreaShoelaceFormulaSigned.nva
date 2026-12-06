@@ -1,0 +1,23 @@
+// Polygon Signed Area via Shoelace Formula
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Polygon Signed Area (Shoelace) ===")
+
+// Triangle (0,0), (4,0), (0,3) -> area = 6.0
+sx = [0.0, 4.0, 0.0]
+sy = [0.0, 0.0, 3.0]
+n = len(sx)
+area2 = 0.0
+i = 0
+while (i < n) {
+    j = (i + 1) % n
+    area2 = area2 + (sx[i] * sy[j] - sx[j] * sy[i])
+    i = i + 1
+}
+signedArea = area2 / 2.0
+print("Shoelace signed area:", signedArea)
+if (signedArea == 6.0) {
+    print("PASS: Shoelace signed area verified")
+} else {
+    print("FAIL: expected area 6.0")
+}

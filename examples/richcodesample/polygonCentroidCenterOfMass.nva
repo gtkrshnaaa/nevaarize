@@ -1,0 +1,28 @@
+// Polygon Centroid (Center of Mass) via Signed Area Moments
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Polygon Centroid ===")
+
+// Square [0,4] x [0,4] -> centroid = (2.0, 2.0)
+px = [0.0, 4.0, 4.0, 0.0]
+py = [0.0, 0.0, 4.0, 4.0]
+cx = 0.0
+cy = 0.0
+area2 = 0.0
+i = 0
+while (i < 4) {
+    j = (i + 1) % 4
+    cross = px[i] * py[j] - px[j] * py[i]
+    area2 = area2 + cross
+    cx = cx + (px[i] + px[j]) * cross
+    cy = cy + (py[i] + py[j]) * cross
+    i = i + 1
+}
+cx = cx / (3.0 * area2)
+cy = cy / (3.0 * area2)
+print("Polygon centroid:", cx, cy)
+if (cx == 2.0 && cy == 2.0) {
+    print("PASS: Polygon centroid verified")
+} else {
+    print("FAIL: expected centroid (2.0, 2.0)")
+}

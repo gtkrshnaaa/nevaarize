@@ -1,0 +1,38 @@
+// Point in Convex Polygon via Radial Binary Search O(log N)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Point in Convex Polygon (Radial Binary Search) ===")
+
+// Convex CCW polygon: (0,0), (4,0), (4,4), (0,4)
+vx = [0.0, 4.0, 4.0, 0.0]
+vy = [0.0, 0.0, 4.0, 4.0]
+
+func crossP(ax, ay, bx, by, cx, cy) {
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+}
+
+func inConvex(qx, qy) {
+    if (crossP(vx[0], vy[0], vx[1], vy[1], qx, qy) < 0.0) { return 0 }
+    if (crossP(vx[0], vy[0], vx[3], vy[3], qx, qy) > 0.0) { return 0 }
+    lo = 1
+    hi = 3
+    while (hi - lo > 1) {
+        mid = (lo + hi - ((lo + hi) % 2)) / 2
+        if (crossP(vx[0], vy[0], vx[mid], vy[mid], qx, qy) >= 0.0) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    if (crossP(vx[lo], vy[lo], vx[hi], vy[hi], qx, qy) >= 0.0) { return 1 }
+    return 0
+}
+
+r1 = inConvex(2.0, 2.0)
+r2 = inConvex(5.0, 2.0)
+print("inConvex(2,2):", r1, "inConvex(5,2):", r2)
+if (r1 == 1 && r2 == 0) {
+    print("PASS: Point in convex polygon O(log N) verified")
+} else {
+    print("FAIL: Convex polygon check mismatch")
+}

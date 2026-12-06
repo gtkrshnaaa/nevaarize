@@ -1,0 +1,40 @@
+// Point-in-Polygon Winding Number Algorithm
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Point-in-Polygon Winding Number ===")
+
+px = [0.0, 4.0, 4.0, 0.0]
+py = [0.0, 0.0, 4.0, 4.0]
+
+func isLeft(ax, ay, bx, by, cx, cy) {
+    return (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+}
+
+func windingNumber(qx, qy) {
+    wn = 0
+    n = len(px)
+    i = 0
+    while (i < n) {
+        nxt = (i + 1) % n
+        if (py[i] <= qy) {
+            if (py[nxt] > qy && isLeft(px[i], py[i], px[nxt], py[nxt], qx, qy) > 0.0) {
+                wn = wn + 1
+            }
+        } else {
+            if (py[nxt] <= qy && isLeft(px[i], py[i], px[nxt], py[nxt], qx, qy) < 0.0) {
+                wn = wn - 1
+            }
+        }
+        i = i + 1
+    }
+    return wn
+}
+
+w1 = windingNumber(2.0, 2.0)
+w2 = windingNumber(6.0, 2.0)
+print("Winding(2,2):", w1, "Winding(6,2):", w2)
+if (w1 == 1 && w2 == 0) {
+    print("PASS: Winding number point-in-polygon verified")
+} else {
+    print("FAIL: Winding number mismatch")
+}

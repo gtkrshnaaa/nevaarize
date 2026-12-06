@@ -1,0 +1,50 @@
+// Sutherland-Hodgman Polygon Clipping Against Axis-Aligned Window
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Sutherland-Hodgman Polygon Clipping ===")
+
+// Clip triangle (0,0)-(6,0)-(0,6) against x <= 3
+// Clipped vertices: (0,0), (3,0), (3,3), (0,6) -> 4 vertices
+inX = [0.0, 6.0, 0.0]
+inY = [0.0, 0.0, 6.0]
+outX = []
+outY = []
+xMax = 3.0
+
+n = len(inX)
+i = 0
+while (i < n) {
+    j = (i + 1) % n
+    x1 = inX[i]
+    y1 = inY[i]
+    x2 = inX[j]
+    y2 = inY[j]
+    in1 = (x1 <= xMax)
+    in2 = (x2 <= xMax)
+    if (in1 == 1 && in2 == 1) {
+        outX.push(x2)
+        outY.push(y2)
+    } else {
+        if (in1 == 1 && in2 == 0) {
+            t = (xMax - x1) / (x2 - x1)
+            outX.push(xMax)
+            outY.push(y1 + t * (y2 - y1))
+        } else {
+            if (in1 == 0 && in2 == 1) {
+                t = (xMax - x1) / (x2 - x1)
+                outX.push(xMax)
+                outY.push(y1 + t * (y2 - y1))
+                outX.push(x2)
+                outY.push(y2)
+            }
+        }
+    }
+    i = i + 1
+}
+
+print("Clipped polygon vertices:", len(outX))
+if (len(outX) == 4) {
+    print("PASS: Sutherland-Hodgman polygon clipping verified")
+} else {
+    print("FAIL: expected 4 clipped vertices")
+}
