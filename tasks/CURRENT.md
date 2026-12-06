@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [111-implement-error-correcting-codes-batch98.md](tasks/111-implement-error-correcting-codes-batch98.md)
+Last completed: [112-implement-checksums-and-noncrypto-hashes-batch99.md](tasks/112-implement-checksums-and-noncrypto-hashes-batch99.md)
 Status: idle

@@ -1,0 +1,18 @@
+// Adler-32 Modular Accumulation Checksum (mod 65521)
+
+func adler32(bytes) {
+    modAdler = 65521
+    a = 1
+    b = 0
+    i = 0
+    while (i < bytes.length) {
+        a = (a + bytes[i]) % modAdler
+        b = (b + a) % modAdler
+        i = i + 1
+    }
+    return b * 65536 + a
+}
+
+// "Wikipedia" ASCII bytes
+msg = [87, 105, 107, 105, 112, 101, 100, 105, 97]
+print("Adler-32(Wikipedia):", adler32(msg))

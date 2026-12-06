@@ -1,0 +1,30 @@
+// Fletcher-16 & Fletcher-32 Block Checksum
+
+func fletcher16(bytes) {
+    sum1 = 0
+    sum2 = 0
+    i = 0
+    while (i < bytes.length) {
+        sum1 = (sum1 + bytes[i]) % 255
+        sum2 = (sum2 + sum1) % 255
+        i = i + 1
+    }
+    return sum2 * 256 + sum1
+}
+
+func fletcher32(words) {
+    sum1 = 0
+    sum2 = 0
+    i = 0
+    while (i < words.length) {
+        sum1 = (sum1 + words[i]) % 65535
+        sum2 = (sum2 + sum1) % 65535
+        i = i + 1
+    }
+    return sum2 * 65536 + sum1
+}
+
+bytes = [97, 98, 99, 100, 101]
+words = [24930, 25444, 25958]
+print("Fletcher-16:", fletcher16(bytes))
+print("Fletcher-32:", fletcher32(words))

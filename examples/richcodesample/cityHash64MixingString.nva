@@ -1,0 +1,25 @@
+// CityHash-style 64-bit Mixing for Strings (Arithmetic Simulation)
+
+func cityMix(val, k0, k1) {
+    m = 4294967296
+    x = (val * k0) % m
+    x = (x + x / 65536) % m
+    x = (x * k1) % m
+    return x
+}
+
+func cityHashString(bytes) {
+    k0 = 3281885245
+    k1 = 2654435761
+    m = 4294967296
+    h = (bytes.length * k0) % m
+    i = 0
+    while (i < bytes.length) {
+        h = cityMix((h + bytes[i] * 131) % m, k0, k1)
+        i = i + 1
+    }
+    return h
+}
+
+msg = [67, 105, 116, 121, 72, 97, 115, 104]
+print("CityHash:", cityHashString(msg))

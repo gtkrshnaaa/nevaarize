@@ -1,0 +1,33 @@
+// xxHash32 Stripes & Rounds
+
+func xxRound(acc, input) {
+    m = 4294967296
+    p2 = 2246822519
+    p1 = 2654435761
+    acc = (acc + input * p2) % m
+    acc = (acc * 8192 + acc / 524288) % m
+    return (acc * p1) % m
+}
+
+func xxHash32(bytes, seed) {
+    m = 4294967296
+    p1 = 2654435761
+    p2 = 2246822519
+    p3 = 3266489917
+    p4 = 668265263
+    p5 = 374761393
+    h = (seed + p5) % m
+    i = 0
+    while (i < bytes.length) {
+        h = (h + bytes[i] * p5) % m
+        h = ((h * 2048 + h / 2097152) * p1) % m
+        i = i + 1
+    }
+    h = (h + bytes.length) % m
+    h = ((h + h / 32768) * p2) % m
+    h = ((h + h / 8192) * p3) % m
+    return (h + h / 65536) % m
+}
+
+msg = [120, 120, 72, 97, 115, 104, 51, 50]
+print("xxHash32:", xxHash32(msg, 0))

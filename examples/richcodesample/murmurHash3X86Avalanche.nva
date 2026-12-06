@@ -1,0 +1,32 @@
+// MurmurHash3-x86-32 Finalizer & Avalanche Mixing
+
+func fmix32(h) {
+    m = 4294967296
+    h = (h * 2246822519) % m
+    h = ((h / 65536) + h * 32768) % m
+    h = (h * 3266489917) % m
+    h = ((h / 8192) + h * 65536) % m
+    return h
+}
+
+func murmur3(bytes, seed) {
+    m = 4294967296
+    c1 = 3432918353
+    c2 = 461845907
+    h = seed % m
+    i = 0
+    while (i < bytes.length) {
+        k = (bytes[i] * c1) % m
+        k = (k * 32768 + k / 131072) % m
+        k = (k * c2) % m
+        h = (h + k) % m
+        h = (h * 8192 + h / 524288) % m
+        h = (h * 5 + 3864292196) % m
+        i = i + 1
+    }
+    h = (h + bytes.length) % m
+    return fmix32(h)
+}
+
+msg = [78, 101, 118, 97, 97, 114, 105, 122, 101]
+print("MurmurHash3:", murmur3(msg, 42))
