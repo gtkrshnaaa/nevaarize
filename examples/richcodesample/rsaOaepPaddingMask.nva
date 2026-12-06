@@ -1,0 +1,55 @@
+// RSA-OAEP Padding & MGF1 Mask Generation (Toy Byte-Array Demo)
+
+func mgf1Toy(seedBytes, outLen) {
+    mask = []
+    c = 0
+    while (mask.length < outLen) {
+        i = 0
+        while (i < seedBytes.length and mask.length < outLen) {
+            val = (seedBytes[i] * 31 + c * 17 + mask.length * 13) % 256
+            mask.push(val)
+            i = i + 1
+        }
+        c = c + 1
+    }
+    return mask
+}
+
+func xorBytes(a, b) {
+    out = []
+    i = 0
+    while (i < a.length) {
+        // Simulated byte-level mixing
+        out.push((a[i] + b[i]) % 256)
+        i = i + 1
+    }
+    return out
+}
+
+func unxorBytes(a, b) {
+    out = []
+    i = 0
+    while (i < a.length) {
+        v = (a[i] - b[i]) % 256
+        if (v < 0) { v = v + 256 }
+        out.push(v)
+        i = i + 1
+    }
+    return out
+}
+
+msg = [72, 101, 108, 108, 111]
+seed = [19, 42, 87, 103]
+dbMask = mgf1Toy(seed, msg.length)
+maskedDB = xorBytes(msg, dbMask)
+seedMask = mgf1Toy(maskedDB, seed.length)
+maskedSeed = xorBytes(seed, seedMask)
+
+// Unpad
+recSeedMask = mgf1Toy(maskedDB, seed.length)
+recSeed = unxorBytes(maskedSeed, recSeedMask)
+recDbMask = mgf1Toy(recSeed, msg.length)
+recMsg = unxorBytes(maskedDB, recDbMask)
+
+print("OAEP recovered msg[0..2]:", recMsg[0], recMsg[1], recMsg[2])
+print("OAEP roundtrip match:", recMsg[0] == msg[0] and recMsg[4] == msg[4])

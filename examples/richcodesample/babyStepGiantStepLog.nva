@@ -1,0 +1,48 @@
+// Baby-Step Giant-Step (BSGS) Discrete Logarithm: g^x = h (mod p)
+
+func modPowBSGS(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+func bsgs(g, h, p) {
+    m = 1
+    while (m * m < p) { m = m + 1 }
+    babyVals = []
+    babyIdx = []
+    cur = 1
+    j = 0
+    while (j < m) {
+        babyVals.push(cur)
+        babyIdx.push(j)
+        cur = (cur * g) % p
+        j = j + 1
+    }
+    gInvM = modPowBSGS(g, p - 1 - m, p)
+    gamma = h % p
+    i = 0
+    while (i <= m) {
+        k = 0
+        while (k < babyVals.length) {
+            if (babyVals[k] == gamma) {
+                return i * m + babyIdx[k]
+            }
+            k = k + 1
+        }
+        gamma = (gamma * gInvM) % p
+        i = i + 1
+    }
+    return -1
+}
+
+x1 = bsgs(2, 22, 29)
+print("2^x = 22 (mod 29) => x =", x1)
+x2 = bsgs(5, 3, 23)
+print("5^x = 3 (mod 23) => x =", x2)

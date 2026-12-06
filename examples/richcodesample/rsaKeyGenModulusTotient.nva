@@ -1,0 +1,54 @@
+// RSA Key Generation (Modulus, Totient, Public/Private Exponents)
+
+func gcdRSA(a, b) {
+    while (b != 0) {
+        t = a % b
+        a = b
+        b = t
+    }
+    return a
+}
+
+func modInvRSA(e, phi) {
+    t = 0
+    newT = 1
+    r = phi
+    newR = e
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + phi }
+    return t
+}
+
+func modPowRSA(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+p = 61
+q = 53
+n = p * q
+phi = (p - 1) * (q - 1)
+e = 17
+d = modInvRSA(e, phi)
+
+msg = 42
+cipher = modPowRSA(msg, e, n)
+plain = modPowRSA(cipher, d, n)
+
+print("RSA n:", n, "phi:", phi, "d:", d)
+print("Msg:", msg, "Cipher:", cipher, "Decrypted:", plain)

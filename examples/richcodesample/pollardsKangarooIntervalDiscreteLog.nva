@@ -1,0 +1,54 @@
+// Pollard's Kangaroo (Lambda) Discrete Log in interval [a, b]
+
+func modPowKang(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+func jumpSize(y) {
+    s = 1
+    r = y % 4
+    i = 0
+    while (i < r) {
+        s = s * 2
+        i = i + 1
+    }
+    return s
+}
+
+func kangarooDLog(g, h, p, a, b) {
+    tameX = b
+    tameY = modPowKang(g, b, p)
+    steps = 0
+    while (steps < 20) {
+        s = jumpSize(tameY)
+        tameX = tameX + s
+        tameY = (tameY * modPowKang(g, s, p)) % p
+        steps = steps + 1
+    }
+    wildX = 0
+    wildY = h % p
+    maxDist = tameX - a
+    while (wildX <= maxDist) {
+        if (wildY == tameY) {
+            return tameX - wildX
+        }
+        s = jumpSize(wildY)
+        wildX = wildX + s
+        wildY = (wildY * modPowKang(g, s, p)) % p
+    }
+    return -1
+}
+
+p = 101
+g = 2
+h = modPowKang(g, 37, p)
+x = kangarooDLog(g, h, p, 20, 50)
+print("Kangaroo found x for 2^x = h (mod 101):", x)
