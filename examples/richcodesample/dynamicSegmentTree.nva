@@ -1,0 +1,51 @@
+// Dynamic Segment Tree (Sparse / Lazy Node Allocation)
+
+func newDynNode() {
+    return [0, -1, -1]
+}
+
+func dynUpdate(nodes, nodeIdx, l, r, pos, val) {
+    if (l == r) {
+        nodes[nodeIdx][0] = nodes[nodeIdx][0] + val
+        return 0
+    }
+    mid = (l + r) / 2
+    if (pos <= mid) {
+        if (nodes[nodeIdx][1] == -1) {
+            nodes.push(newDynNode())
+            nodes[nodeIdx][1] = nodes.length - 1
+        }
+        dynUpdate(nodes, nodes[nodeIdx][1], l, mid, pos, val)
+    } else {
+        if (nodes[nodeIdx][2] == -1) {
+            nodes.push(newDynNode())
+            nodes[nodeIdx][2] = nodes.length - 1
+        }
+        dynUpdate(nodes, nodes[nodeIdx][2], mid + 1, r, pos, val)
+    }
+    leftSum = 0
+    if (nodes[nodeIdx][1] != -1) { leftSum = nodes[nodes[nodeIdx][1]][0] }
+    rightSum = 0
+    if (nodes[nodeIdx][2] != -1) { rightSum = nodes[nodes[nodeIdx][2]][0] }
+    nodes[nodeIdx][0] = leftSum + rightSum
+}
+
+func dynQuery(nodes, nodeIdx, l, r, ql, qr) {
+    if (nodeIdx == -1 or ql > r or qr < l) { return 0 }
+    if (ql <= l and r <= qr) { return nodes[nodeIdx][0] }
+    mid = (l + r) / 2
+    s1 = dynQuery(nodes, nodes[nodeIdx][1], l, mid, ql, qr)
+    s2 = dynQuery(nodes, nodes[nodeIdx][2], mid + 1, r, ql, qr)
+    return s1 + s2
+}
+
+nodes = [newDynNode()]
+maxCoord = 1000000
+dynUpdate(nodes, 0, 0, maxCoord, 5, 10)
+dynUpdate(nodes, 0, 0, maxCoord, 500000, 25)
+dynUpdate(nodes, 0, 0, maxCoord, 999999, 15)
+dynUpdate(nodes, 0, 0, maxCoord, 500000, 5)
+
+print("Sum [0, 1000]:", dynQuery(nodes, 0, 0, maxCoord, 0, 1000))
+print("Sum [1000, 600000]:", dynQuery(nodes, 0, 0, maxCoord, 1000, 600000))
+print("Sum [0, 1000000]:", dynQuery(nodes, 0, 0, maxCoord, 0, maxCoord))

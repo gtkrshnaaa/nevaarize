@@ -1,0 +1,87 @@
+// Segment Tree Beats (Range chmin and Range Sum)
+
+INF = 1000000000
+
+func buildBeats(arr, tree, idx, l, r) {
+    if (l == r) {
+        tree[idx] = [arr[l], arr[l], -INF, 1]
+        return 0
+    }
+    mid = (l + r) / 2
+    buildBeats(arr, tree, idx * 2, l, mid)
+    buildBeats(arr, tree, idx * 2 + 1, mid + 1, r)
+    pullBeats(tree, idx)
+}
+
+func pullBeats(tree, idx) {
+    lc = tree[idx * 2]
+    rc = tree[idx * 2 + 1]
+    sumVal = lc[0] + rc[0]
+    if (lc[1] == rc[1]) {
+        max1 = lc[1]
+        cnt = lc[3] + rc[3]
+        max2 = lc[2]
+        if (rc[2] > max2) { max2 = rc[2] }
+        tree[idx] = [sumVal, max1, max2, cnt]
+    } elif (lc[1] > rc[1]) {
+        max1 = lc[1]
+        cnt = lc[3]
+        max2 = lc[2]
+        if (rc[1] > max2) { max2 = rc[1] }
+        tree[idx] = [sumVal, max1, max2, cnt]
+    } else {
+        max1 = rc[1]
+        cnt = rc[3]
+        max2 = rc[2]
+        if (lc[1] > max2) { max2 = lc[1] }
+        tree[idx] = [sumVal, max1, max2, cnt]
+    }
+}
+
+func pushTag(tree, idx, val) {
+    if (val >= tree[idx][1]) { return 0 }
+    tree[idx][0] = tree[idx][0] - (tree[idx][1] - val) * tree[idx][3]
+    tree[idx][1] = val
+}
+
+func pushDown(tree, idx) {
+    pushTag(tree, idx * 2, tree[idx][1])
+    pushTag(tree, idx * 2 + 1, tree[idx][1])
+}
+
+func rangeChmin(tree, idx, l, r, ql, qr, val) {
+    if (ql > r or qr < l or tree[idx][1] <= val) { return 0 }
+    if (ql <= l and r <= qr and tree[idx][2] < val) {
+        pushTag(tree, idx, val)
+        return 0
+    }
+    pushDown(tree, idx)
+    mid = (l + r) / 2
+    rangeChmin(tree, idx * 2, l, mid, ql, qr, val)
+    rangeChmin(tree, idx * 2 + 1, mid + 1, r, ql, qr, val)
+    pullBeats(tree, idx)
+}
+
+func querySumBeats(tree, idx, l, r, ql, qr) {
+    if (ql > r or qr < l) { return 0 }
+    if (ql <= l and r <= qr) { return tree[idx][0] }
+    pushDown(tree, idx)
+    mid = (l + r) / 2
+    s1 = querySumBeats(tree, idx * 2, l, mid, ql, qr)
+    s2 = querySumBeats(tree, idx * 2 + 1, mid + 1, r, ql, qr)
+    return s1 + s2
+}
+
+arr = [10, 20, 30, 40, 50]
+n = arr.length
+tree = []
+i = 0
+while (i < 4 * n + 4) {
+    tree.push([0, 0, -INF, 0])
+    i = i + 1
+}
+buildBeats(arr, tree, 1, 0, n - 1)
+print("Initial sum [0, 4]:", querySumBeats(tree, 1, 0, n - 1, 0, 4))
+rangeChmin(tree, 1, 0, n - 1, 1, 4, 25)
+print("After chmin(1, 4, 25) sum [0, 4]:", querySumBeats(tree, 1, 0, n - 1, 0, 4))
+print("Sum [2, 3]:", querySumBeats(tree, 1, 0, n - 1, 2, 3))

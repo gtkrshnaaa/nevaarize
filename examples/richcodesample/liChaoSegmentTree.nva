@@ -1,0 +1,54 @@
+// Li Chao Segment Tree for minimum y = m*x + b queries
+
+infLC = 1000000000000
+
+func evalLine(line, x) {
+    return line[0] * x + line[1]
+}
+
+func addLine(tree, idx, l, r, newLine) {
+    mid = (l + r) / 2
+    leftBetter = evalLine(newLine, l) < evalLine(tree[idx], l)
+    midBetter = evalLine(newLine, mid) < evalLine(tree[idx], mid)
+    if (midBetter) {
+        tmp = tree[idx]
+        tree[idx] = newLine
+        newLine = tmp
+    }
+    if (l == r) { return 0 }
+    if (leftBetter != midBetter) {
+        addLine(tree, idx * 2, l, mid, newLine)
+    } else {
+        addLine(tree, idx * 2 + 1, mid + 1, r, newLine)
+    }
+}
+
+func queryLiChao(tree, idx, l, r, x) {
+    res = evalLine(tree[idx], x)
+    if (l == r) { return res }
+    mid = (l + r) / 2
+    if (x <= mid) {
+        sub = queryLiChao(tree, idx * 2, l, mid, x)
+        if (sub < res) { res = sub }
+    } else {
+        sub = queryLiChao(tree, idx * 2 + 1, mid + 1, r, x)
+        if (sub < res) { res = sub }
+    }
+    return res
+}
+
+maxX = 64
+tree = []
+i = 0
+while (i < 4 * maxX + 4) {
+    tree.push([0, infLC])
+    i = i + 1
+}
+
+addLine(tree, 1, 0, maxX, [2, 10])
+addLine(tree, 1, 0, maxX, [-1, 30])
+addLine(tree, 1, 0, maxX, [0, 18])
+
+print("Min at x=2:", queryLiChao(tree, 1, 0, maxX, 2))
+print("Min at x=8:", queryLiChao(tree, 1, 0, maxX, 8))
+print("Min at x=20:", queryLiChao(tree, 1, 0, maxX, 20))

@@ -1,0 +1,48 @@
+// Monotone Convex Hull Trick (decreasing slopes, increasing queries)
+
+func isBad(l1, l2, l3) {
+    // (l3[1] - l1[1]) / (l1[0] - l3[0]) <= (l2[1] - l1[1]) / (l1[0] - l2[0])
+    lhs = (l3[1] - l1[1]) * (l1[0] - l2[0])
+    rhs = (l2[1] - l1[1]) * (l1[0] - l3[0])
+    return lhs <= rhs
+}
+
+func addCHTLine(hull, m, b) {
+    newLine = [m, b]
+    while (hull.length >= 2) {
+        n = hull.length
+        if (isBad(hull[n - 2], hull[n - 1], newLine)) {
+            hull.pop()
+        } else {
+            break
+        }
+    }
+    hull.push(newLine)
+}
+
+func queryCHT(hull, ptrRef, x) {
+    while (ptrRef[0] + 1 < hull.length) {
+        p = ptrRef[0]
+        v1 = hull[p][0] * x + hull[p][1]
+        v2 = hull[p + 1][0] * x + hull[p + 1][1]
+        if (v2 <= v1) {
+            ptrRef[0] = p + 1
+        } else {
+            break
+        }
+    }
+    p = ptrRef[0]
+    return hull[p][0] * x + hull[p][1]
+}
+
+hull = []
+addCHTLine(hull, 5, 1)
+addCHTLine(hull, 3, 5)
+addCHTLine(hull, 1, 15)
+addCHTLine(hull, -2, 40)
+
+ptr = [0]
+print("CHT x=1:", queryCHT(hull, ptr, 1))
+print("CHT x=3:", queryCHT(hull, ptr, 3))
+print("CHT x=6:", queryCHT(hull, ptr, 6))
+print("CHT x=10:", queryCHT(hull, ptr, 10))

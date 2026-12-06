@@ -1,0 +1,59 @@
+// Interval Tree (Array-backed BST) for interval overlap queries
+
+func createNode(lo, hi) {
+    return [lo, hi, hi, -1, -1]
+}
+
+func insertInterval(nodes, root, lo, hi) {
+    if (root == -1) {
+        nodes.push(createNode(lo, hi))
+        return nodes.length - 1
+    }
+    if (lo < nodes[root][0]) {
+        leftChild = insertInterval(nodes, nodes[root][3], lo, hi)
+        nodes[root][3] = leftChild
+    } else {
+        rightChild = insertInterval(nodes, nodes[root][4], lo, hi)
+        nodes[root][4] = rightChild
+    }
+    if (hi > nodes[root][2]) {
+        nodes[root][2] = hi
+    }
+    return root
+}
+
+func overlaps(lo1, hi1, lo2, hi2) {
+    return lo1 <= hi2 and lo2 <= hi1
+}
+
+func queryOverlap(nodes, root, qLo, qHi, results) {
+    if (root == -1) { return 0 }
+    if (overlaps(nodes[root][0], nodes[root][1], qLo, qHi)) {
+        results.push([nodes[root][0], nodes[root][1]])
+    }
+    left = nodes[root][3]
+    if (left != -1 and nodes[left][2] >= qLo) {
+        queryOverlap(nodes, left, qLo, qHi, results)
+    }
+    right = nodes[root][4]
+    if (right != -1) {
+        queryOverlap(nodes, right, qLo, qHi, results)
+    }
+}
+
+nodes = []
+root = -1
+intervals = [[15, 20], [10, 30], [17, 19], [5, 20], [12, 15], [30, 40]]
+i = 0
+while (i < intervals.length) {
+    root = insertInterval(nodes, root, intervals[i][0], intervals[i][1])
+    i = i + 1
+}
+
+res1 = []
+queryOverlap(nodes, root, 14, 16, res1)
+print("Overlaps with [14, 16]: count =", res1.length)
+
+res2 = []
+queryOverlap(nodes, root, 21, 23, res2)
+print("Overlaps with [21, 23]: count =", res2.length)
