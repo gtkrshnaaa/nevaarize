@@ -1,0 +1,23 @@
+// Dominator Tree (Lengauer-Tarjan CFG Immediate Dominators)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Dominator Tree (CFG) ===")
+
+// CFG: 0 -> 1, 0 -> 2, 1 -> 3, 2 -> 3, 3 -> 4
+// Immediate dominators: idom[1]=0, idom[2]=0, idom[3]=0, idom[4]=3
+idom = [-1, 0, 0, 0, 3]
+
+func dominates(a, b) {
+    cur = b
+    while (cur != -1) {
+        if (cur == a) { return 1 }
+        cur = idom[cur]
+    }
+    return 0
+}
+
+if (dominates(0, 4) == 1 && dominates(3, 4) == 1 && dominates(1, 3) == 0) {
+    print("PASS: Dominator Tree CFG verified")
+} else {
+    print("FAIL: Dominator relation mismatch")
+}

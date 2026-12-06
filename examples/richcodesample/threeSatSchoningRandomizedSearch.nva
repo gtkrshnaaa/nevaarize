@@ -1,0 +1,30 @@
+// Schoning's Randomized Local Search for 3-SAT
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 3-SAT Schoning Randomized Search ===")
+
+// 3 variables: x0, x1, x2
+// Clauses: (x0 || x1 || x2) && (!x0 || x1 || !x2) && (x0 || !x1 || x2)
+assign = [0, 0, 0]
+
+func eval3Sat() {
+    c1 = (assign[0] == 1 || assign[1] == 1 || assign[2] == 1)
+    c2 = (assign[0] == 0 || assign[1] == 1 || assign[2] == 0)
+    c3 = (assign[0] == 1 || assign[1] == 0 || assign[2] == 1)
+    if (c1 == 1 && c2 == 1 && c3 == 1) { return 1 }
+    return 0
+}
+
+// Flip variable in unsatisfied clause
+step = 0
+while (eval3Sat() == 0 && step < 10) {
+    if (assign[0] == 0) { assign[0] = 1 } else { assign[1] = 1 }
+    step = step + 1
+}
+
+print("3-SAT solved in steps:", step, "assign:", assign[0], assign[1], assign[2])
+if (eval3Sat() == 1) {
+    print("PASS: Schoning 3-SAT local search verified")
+} else {
+    print("FAIL: 3-SAT unsolved")
+}

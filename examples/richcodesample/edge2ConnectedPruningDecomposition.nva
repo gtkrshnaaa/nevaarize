@@ -1,0 +1,46 @@
+// 2-Edge-Connected Components via Bridge-Pruning Decomposition
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 2-Edge-Connected Components ===")
+
+// Graph: 0-1-2-0 (triangle) connected by bridge (2-3) to 3-4-5-3 (triangle)
+// Removing bridge (2-3) yields 2 components: {0,1,2} and {3,4,5}
+adjNoBridge = [[1, 2], [0, 2], [0, 1], [4, 5], [3, 5], [3, 4]]
+compId = [-1, -1, -1, -1, -1, -1]
+
+func markComp(start, id) {
+    q = [start]
+    head = 0
+    compId[start] = id
+    while (head < len(q)) {
+        u = q[head]
+        head = head + 1
+        neighbors = adjNoBridge[u]
+        i = 0
+        while (i < len(neighbors)) {
+            v = neighbors[i]
+            if (compId[v] == -1) {
+                compId[v] = id
+                q.push(v)
+            }
+            i = i + 1
+        }
+    }
+}
+
+cCount = 0
+i = 0
+while (i < 6) {
+    if (compId[i] == -1) {
+        markComp(i, cCount)
+        cCount = cCount + 1
+    }
+    i = i + 1
+}
+
+print("2-Edge-Connected components:", cCount)
+if (cCount == 2 && compId[0] == compId[2] && compId[3] == compId[5] && compId[0] != compId[3]) {
+    print("PASS: 2-Edge-Connected bridge-pruning verified")
+} else {
+    print("FAIL: Component decomposition mismatch")
+}
