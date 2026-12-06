@@ -1,0 +1,25 @@
+// Spectral Bipartitioning via Fiedler Vector Sign Partition
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Spectral Bipartitioning (Fiedler Vector) ===")
+
+// Fiedler vector for 4-node barbell/path [0-1-2-3]: [-0.65, -0.27, 0.27, 0.65]
+fiedler = [-0.65, -0.27, 0.27, 0.65]
+partA = []
+partB = []
+i = 0
+while (i < len(fiedler)) {
+    if (fiedler[i] < 0.0) {
+        partA.push(i)
+    } else {
+        partB.push(i)
+    }
+    i = i + 1
+}
+
+print("Spectral partition |A|:", len(partA), "|B|:", len(partB))
+if (len(partA) == 2 && len(partB) == 2) {
+    print("PASS: Spectral bipartitioning Fiedler vector verified")
+} else {
+    print("FAIL: Spectral partition imbalance")
+}

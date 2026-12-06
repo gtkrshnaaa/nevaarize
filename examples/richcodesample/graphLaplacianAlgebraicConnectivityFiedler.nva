@@ -1,0 +1,27 @@
+// Graph Laplacian Matrix L = D - A & Algebraic Connectivity (Fiedler Value)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Graph Laplacian & Fiedler Value ===")
+
+// Path P3 (0-1-2): L = [[1,-1,0], [-1,2,-1], [0,-1,1]]
+// Eigenvalues of P3 Laplacian: 0, 1, 3 -> algebraic connectivity lambda_2 = 1.0
+lap = [
+    [1, -1, 0],
+    [-1, 2, -1],
+    [0, -1, 1]
+]
+
+// Verify row sums == 0 and Rayleigh quotient of Fiedler vector v = [1, 0, -1]
+v = [1.0, 0.0, -1.0]
+// v^T L v = 1*(1) + 0 + (-1)*(1) = 2; v^T v = 2 -> lambda_2 = 2 / 2 = 1.0
+lv0 = lap[0][0] * v[0] + lap[0][1] * v[1] + lap[0][2] * v[2]
+lv1 = lap[1][0] * v[0] + lap[1][1] * v[1] + lap[1][2] * v[2]
+lv2 = lap[2][0] * v[0] + lap[2][1] * v[1] + lap[2][2] * v[2]
+rayleigh = (v[0] * lv0 + v[1] * lv1 + v[2] * lv2) / (v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+
+print("Fiedler eigenvalue lambda_2:", rayleigh)
+if (rayleigh == 1.0) {
+    print("PASS: Graph Laplacian Fiedler value verified")
+} else {
+    print("FAIL: expected lambda_2 = 1.0")
+}

@@ -1,0 +1,21 @@
+// Eulerian Orientation via Cycle Decomposition (inDegree == outDegree)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Eulerian Orientation ===")
+
+// 4-cycle 0-1-2-3-0 oriented as 0->1, 1->2, 2->3, 3->0
+inDeg = [1, 1, 1, 1]
+outDeg = [1, 1, 1, 1]
+
+balanced = 1
+i = 0
+while (i < 4) {
+    if (inDeg[i] != outDeg[i]) { balanced = 0 }
+    i = i + 1
+}
+
+if (balanced == 1) {
+    print("PASS: Eulerian orientation inDeg == outDeg verified")
+} else {
+    print("FAIL: Degree balance violated")
+}
