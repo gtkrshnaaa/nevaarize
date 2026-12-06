@@ -1,0 +1,60 @@
+// Count-Min Sketch with Conservative Update
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Count-Min Sketch (Conservative Update) ===")
+
+rows = 3
+cols = 32
+tbl = []
+r = 0
+while (r < rows) {
+    row = []
+    c = 0
+    while (c < cols) { row.push(0); c = c + 1 }
+    tbl.push(row)
+    r = r + 1
+}
+
+func cmsHash(rIdx, x) {
+    return (x * (rIdx * 17 + 13) + (rIdx * 7 + 3)) % cols
+}
+
+func cmsAddConservative(x) {
+    c0 = tbl[0][cmsHash(0, x)]
+    c1 = tbl[1][cmsHash(1, x)]
+    c2 = tbl[2][cmsHash(2, x)]
+    mn = c0
+    if (c1 < mn) { mn = c1 }
+    if (c2 < mn) { mn = c2 }
+    target = mn + 1
+    if (tbl[0][cmsHash(0, x)] < target) { tbl[0][cmsHash(0, x)] = target }
+    if (tbl[1][cmsHash(1, x)] < target) { tbl[1][cmsHash(1, x)] = target }
+    if (tbl[2][cmsHash(2, x)] < target) { tbl[2][cmsHash(2, x)] = target }
+}
+
+func cmsQuery(x) {
+    c0 = tbl[0][cmsHash(0, x)]
+    c1 = tbl[1][cmsHash(1, x)]
+    c2 = tbl[2][cmsHash(2, x)]
+    mn = c0
+    if (c1 < mn) { mn = c1 }
+    if (c2 < mn) { mn = c2 }
+    return mn
+}
+
+i = 0
+while (i < 50) {
+    cmsAddConservative(7)
+    i = i + 1
+}
+cmsAddConservative(19)
+cmsAddConservative(19)
+
+q7 = cmsQuery(7)
+q19 = cmsQuery(19)
+print("CMS conservative est(7):", q7, "est(19):", q19)
+if (q7 >= 50 && q19 >= 2 && q7 < 60) {
+    print("PASS: Count-Min Sketch conservative update verified")
+} else {
+    print("FAIL: CMS estimate mismatch")
+}

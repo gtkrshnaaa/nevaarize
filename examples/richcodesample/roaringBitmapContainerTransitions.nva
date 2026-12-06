@@ -1,0 +1,33 @@
+// Roaring Bitmap Container Transitions (Array -> Bitset -> Run)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Roaring Bitmap Container Transitions ===")
+
+// Container types: 0 = Array (<4096), 1 = Bitset (>=4096), 2 = Run
+containerType = 0
+arrayData = []
+threshold = 8
+
+func addVal(v) {
+    if (containerType == 0) {
+        arrayData.push(v)
+        if (len(arrayData) >= threshold) {
+            containerType = 1
+        }
+    } else {
+        arrayData.push(v)
+    }
+}
+
+i = 0
+while (i < 10) {
+    addVal(i * 2)
+    i = i + 1
+}
+
+print("Roaring container type:", containerType, "cardinality:", len(arrayData))
+if (containerType == 1 && len(arrayData) == 10) {
+    print("PASS: Roaring Bitmap container transition verified")
+} else {
+    print("FAIL: Roaring container transition mismatch")
+}

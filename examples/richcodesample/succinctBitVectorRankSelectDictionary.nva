@@ -1,0 +1,44 @@
+// Succinct BitVector with Rank and Select Dictionary
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Succinct BitVector Rank/Select ===")
+
+bits = [1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1]
+prefRank = [0]
+s = 0
+i = 0
+while (i < len(bits)) {
+    s = s + bits[i]
+    prefRank.push(s)
+    i = i + 1
+}
+
+func rank1(pos) {
+    return prefRank[pos + 1]
+}
+
+func select1(k) {
+    // 1-indexed k-th set bit
+    lo = 0
+    hi = len(bits) - 1
+    ans = -1
+    while (lo <= hi) {
+        mid = (lo + hi - ((lo + hi) % 2)) / 2
+        if (rank1(mid) >= k) {
+            ans = mid
+            hi = mid - 1
+        } else {
+            lo = mid + 1
+        }
+    }
+    return ans
+}
+
+r = rank1(6)
+sel = select1(4)
+print("rank1(6):", r, "select1(4):", sel)
+if (r == 4 && sel == 6) {
+    print("PASS: Succinct BitVector rank/select verified")
+} else {
+    print("FAIL: rank/select mismatch")
+}

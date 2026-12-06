@@ -1,0 +1,63 @@
+// Misra-Gries Heavy Hitters Streaming Algorithm
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Misra-Gries Heavy Hitters ===")
+
+k = 3
+keys = []
+counts = []
+
+func mgProcess(x) {
+    idx = 0
+    while (idx < len(keys)) {
+        if (keys[idx] == x) {
+            counts[idx] = counts[idx] + 1
+            return 1
+        }
+        idx = idx + 1
+    }
+    if (len(keys) < k - 1) {
+        keys.push(x)
+        counts.push(1)
+        return 1
+    }
+    idx = 0
+    while (idx < len(counts)) {
+        counts[idx] = counts[idx] - 1
+        idx = idx + 1
+    }
+    newK = []
+    newC = []
+    idx = 0
+    while (idx < len(counts)) {
+        if (counts[idx] > 0) {
+            newK.push(keys[idx])
+            newC.push(counts[idx])
+        }
+        idx = idx + 1
+    }
+    keys = newK
+    counts = newC
+    return 1
+}
+
+stream = [1, 2, 1, 3, 1, 4, 1, 2, 1, 5, 1, 1]
+i = 0
+while (i < len(stream)) {
+    mgProcess(stream[i])
+    i = i + 1
+}
+
+foundOne = 0
+i = 0
+while (i < len(keys)) {
+    if (keys[i] == 1) { foundOne = 1 }
+    i = i + 1
+}
+
+print("Heavy hitter candidates:", len(keys), "contains 1:", foundOne)
+if (foundOne == 1) {
+    print("PASS: Misra-Gries heavy hitters verified")
+} else {
+    print("FAIL: Heavy hitter 1 missing")
+}

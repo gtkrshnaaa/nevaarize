@@ -1,0 +1,37 @@
+// Morris Counter (Logarithmic Probabilistic Approximate Counter)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Morris Counter ===")
+
+seed = 12345
+func nextRand() {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    if (seed < 0) { seed = -seed }
+    return seed
+}
+
+c = 0
+i = 0
+while (i < 100) {
+    // Probability 1 / 2^c
+    pow2 = 1
+    p = 0
+    while (p < c) { pow2 = pow2 * 2; p = p + 1 }
+    r = nextRand() % pow2
+    if (r == 0) {
+        c = c + 1
+    }
+    i = i + 1
+}
+
+est = 1
+p = 0
+while (p < c) { est = est * 2; p = p + 1 }
+est = est - 1
+
+print("True count: 100, Morris exponent c:", c, "estimate:", est)
+if (c >= 4 && c <= 10) {
+    print("PASS: Morris Counter logarithmic estimation verified")
+} else {
+    print("FAIL: Morris Counter out of expected range")
+}
