@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [103-implement-hashing-filters-batch90.md](tasks/103-implement-hashing-filters-batch90.md)
+Last completed: [104-implement-streaming-and-persistent-ds-batch91.md](tasks/104-implement-streaming-and-persistent-ds-batch91.md)
 Status: idle

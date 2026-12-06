@@ -1,0 +1,66 @@
+// Quotient Filter (fingerprint-based compact hash filter)
+
+func qfHash(key) {
+    return (key * 2654435761) % 65536
+}
+
+func createQuotientFilter(qBits) {
+    size = 1
+    i = 0
+    while (i < qBits) {
+        size = size * 2
+        i = i + 1
+    }
+    slots = []
+    i = 0
+    while (i < size) {
+        // -1 = empty
+        slots.push(-1)
+        i = i + 1
+    }
+    return [slots, size, qBits]
+}
+
+func insertQF(qf, key) {
+    slots = qf[0]
+    size = qf[1]
+    h = qfHash(key)
+    fq = h % size
+    fr = h / size
+    idx = fq
+    steps = 0
+    while (steps < size) {
+        if (slots[idx] == -1 or slots[idx] == fr) {
+            slots[idx] = fr
+            return true
+        }
+        idx = (idx + 1) % size
+        steps = steps + 1
+    }
+    return false
+}
+
+func lookupQF(qf, key) {
+    slots = qf[0]
+    size = qf[1]
+    h = qfHash(key)
+    fq = h % size
+    fr = h / size
+    idx = fq
+    steps = 0
+    while (steps < size) {
+        if (slots[idx] == -1) { return false }
+        if (slots[idx] == fr) { return true }
+        idx = (idx + 1) % size
+        steps = steps + 1
+    }
+    return false
+}
+
+qf = createQuotientFilter(5)
+insertQF(qf, 101)
+insertQF(qf, 202)
+insertQF(qf, 303)
+print("Lookup 202:", lookupQF(qf, 202))
+print("Lookup 303:", lookupQF(qf, 303))
+print("Lookup 999:", lookupQF(qf, 999))

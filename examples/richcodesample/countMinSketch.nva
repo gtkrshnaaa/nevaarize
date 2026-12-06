@@ -1,0 +1,61 @@
+// Count-Min Sketch for streaming frequency estimation
+
+func cmsHash(key, seed, width) {
+    return ((key * seed + 13) % 1000003) % width
+}
+
+func createCMS(width, depth) {
+    table = []
+    i = 0
+    while (i < depth) {
+        row = []
+        j = 0
+        while (j < width) {
+            row.push(0)
+            j = j + 1
+        }
+        table.push(row)
+        i = i + 1
+    }
+    return [table, width, depth, [31, 53, 97, 131]]
+}
+
+func updateCMS(cms, key, count) {
+    table = cms[0]
+    width = cms[1]
+    depth = cms[2]
+    seeds = cms[3]
+    i = 0
+    while (i < depth) {
+        idx = cmsHash(key, seeds[i], width)
+        table[i][idx] = table[i][idx] + count
+        i = i + 1
+    }
+}
+
+func queryCMS(cms, key) {
+    table = cms[0]
+    width = cms[1]
+    depth = cms[2]
+    seeds = cms[3]
+    minVal = 1000000000
+    i = 0
+    while (i < depth) {
+        idx = cmsHash(key, seeds[i], width)
+        if (table[i][idx] < minVal) {
+            minVal = table[i][idx]
+        }
+        i = i + 1
+    }
+    return minVal
+}
+
+cms = createCMS(32, 4)
+updateCMS(cms, 10, 5)
+updateCMS(cms, 10, 3)
+updateCMS(cms, 25, 12)
+updateCMS(cms, 40, 2)
+
+print("Est freq 10:", queryCMS(cms, 10))
+print("Est freq 25:", queryCMS(cms, 25))
+print("Est freq 99:", queryCMS(cms, 99))
