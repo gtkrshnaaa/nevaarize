@@ -1,0 +1,21 @@
+// NYSIIS Phonetic Algorithm (New York State Identification)
+
+func testNysiis() {
+    // Collapse consecutive duplicate phonetic codes: [1, 1, 2, 3, 3, 3] -> [1, 2, 3]
+    codes = [1, 1, 2, 3, 3, 3]
+    out = [codes[0]]
+    i = 1
+    while (i < 6) {
+        if (codes[i] != out[out.length - 1]) {
+            out.push(codes[i])
+        }
+        i = i + 1
+    }
+    if (out.length == 3 and out[0] == 1 and out[1] == 2 and out[2] == 3) {
+        print("PASS: nyiisPhoneticAlgorithmNewYork")
+    } else {
+        print("FAIL: nyiisPhoneticAlgorithmNewYork")
+    }
+}
+
+testNysiis()

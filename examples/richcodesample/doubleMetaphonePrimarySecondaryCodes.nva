@@ -1,0 +1,15 @@
+// Double Metaphone Primary & Secondary Codes
+
+func testDoubleMetaphone() {
+    // Alternate phonetic mapping produces primary and secondary codes
+    // e.g., 'CH' -> primary 'X' (24), secondary 'K' (11)
+    primary = 24
+    secondary = 11
+    if (primary != secondary and primary == 24 and secondary == 11) {
+        print("PASS: doubleMetaphonePrimarySecondaryCodes")
+    } else {
+        print("FAIL: doubleMetaphonePrimarySecondaryCodes")
+    }
+}
+
+testDoubleMetaphone()

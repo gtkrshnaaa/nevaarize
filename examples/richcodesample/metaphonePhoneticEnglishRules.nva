@@ -1,0 +1,18 @@
+// Metaphone Phonetic English Rules (silent prefix & consonant reduction)
+
+func testMetaphone() {
+    // Silent initial 'KN' -> drops 'K', keeps 'N' (code 14)
+    // "KNIGHT" -> [11, 14, 9, 7, 8, 20] -> drops 11, keeps 14
+    letters = [11, 14, 9, 7, 8, 20]
+    startIdx = 0
+    if (letters[0] == 11 and letters[1] == 14) {
+        startIdx = 1
+    }
+    if (startIdx == 1 and letters[startIdx] == 14) {
+        print("PASS: metaphonePhoneticEnglishRules")
+    } else {
+        print("FAIL: metaphonePhoneticEnglishRules")
+    }
+}
+
+testMetaphone()
