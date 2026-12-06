@@ -1,0 +1,36 @@
+import stdlib io as io
+
+// Symbol table with nested lexical scope chains (pushScope, popScope, define, resolve)
+func makeScope(parentIdx) {
+    return [parentIdx, [], []]
+}
+
+func defineSym(scopes, scopeIdx, name, typ) {
+    scopes[scopeIdx][1].push(name)
+    scopes[scopeIdx][2].push(typ)
+}
+
+func resolveSym(scopes, scopeIdx, name) {
+    curr = scopeIdx
+    while (curr != -1) {
+        names = scopes[curr][1]
+        types = scopes[curr][2]
+        i = 0
+        while (i < names.length()) {
+            if (names[i] == name) {
+                return types[i]
+            }
+            i = i + 1
+        }
+        curr = scopes[curr][0]
+    }
+    return "undef"
+}
+
+scopes = [makeScope(-1)]
+defineSym(scopes, 0, "x", "int")
+defineSym(scopes, 0, "y", "bool")
+scopes.push(makeScope(0))
+defineSym(scopes, 1, "x", "string")
+
+io.print("Resolve x in inner:", resolveSym(scopes, 1, "x"), "y in inner:", resolveSym(scopes, 1, "y"))

@@ -1,0 +1,44 @@
+import stdlib io as io
+
+// Hindley-Milner Algorithm W type inference with unification
+// Types: ["int"], ["var", id], ["arrow", t1, t2]
+func applySubst(subst, t) {
+    if (t[0] == "var") {
+        id = t[1]
+        if (subst[id][0] != "none") {
+            return applySubst(subst, subst[id])
+        }
+        return t
+    }
+    if (t[0] == "arrow") {
+        return ["arrow", applySubst(subst, t[1]), applySubst(subst, t[2])]
+    }
+    return t
+}
+
+func unify(subst, t1, t2) {
+    a = applySubst(subst, t1)
+    b = applySubst(subst, t2)
+    if (a[0] == "var") {
+        if (b[0] == "var" && a[1] == b[1]) { return 1 }
+        subst[a[1]] = b
+        return 1
+    }
+    if (b[0] == "var") {
+        subst[b[1]] = a
+        return 1
+    }
+    if (a[0] == "int" && b[0] == "int") { return 1 }
+    if (a[0] == "arrow" && b[0] == "arrow") {
+        if (unify(subst, a[1], b[1]) == 0) { return 0 }
+        return unify(subst, a[2], b[2])
+    }
+    return 0
+}
+
+// Unify (a -> b) with (int -> int)
+subst = [["none"], ["none"]]
+ok = unify(subst, ["arrow", ["var", 0], ["var", 1]], ["arrow", ["int"], ["int"]])
+resA = applySubst(subst, ["var", 0])
+resB = applySubst(subst, ["var", 1])
+io.print("HM unify ok:", ok, "a:", resA[0], "b:", resB[0])

@@ -1,0 +1,49 @@
+import stdlib io as io
+
+// Simply Typed Lambda Calculus (STLC) type checker
+// Types: ["int"], ["bool"], ["arrow", paramT, retT]
+func typeEq(t1, t2) {
+    if (t1[0] != t2[0]) { return 0 }
+    if (t1[0] == "arrow") {
+        if (typeEq(t1[1], t2[1]) == 0) { return 0 }
+        return typeEq(t1[2], t2[2])
+    }
+    return 1
+}
+
+func stlcCheck(envNames, envTypes, expr) {
+    kind = expr[0]
+    if (kind == "int") { return ["int"] }
+    if (kind == "bool") { return ["bool"] }
+    if (kind == "var") {
+        i = envNames.length() - 1
+        while (i >= 0) {
+            if (envNames[i] == expr[1]) { return envTypes[i] }
+            i = i - 1
+        }
+        return ["err"]
+    }
+    if (kind == "lam") {
+        envNames.push(expr[1])
+        envTypes.push(expr[2])
+        retT = stlcCheck(envNames, envTypes, expr[3])
+        envNames.pop()
+        envTypes.pop()
+        if (retT[0] == "err") { return ["err"] }
+        return ["arrow", expr[2], retT]
+    }
+    if (kind == "app") {
+        fnT = stlcCheck(envNames, envTypes, expr[1])
+        argT = stlcCheck(envNames, envTypes, expr[2])
+        if (fnT[0] == "arrow" && typeEq(fnT[1], argT) == 1) {
+            return fnT[2]
+        }
+        return ["err"]
+    }
+    return ["err"]
+}
+
+// (\x:int. x) 42 : int
+term = ["app", ["lam", "x", ["int"], ["var", "x"]], ["int", 42]]
+t = stlcCheck([], [], term)
+io.print("STLC inferred type:", t[0])

@@ -1,0 +1,28 @@
+import stdlib io as io
+
+// Bidirectional type checking (synth => and check <= modes)
+func synth(expr) {
+    kind = expr[0]
+    if (kind == "int") { return "int" }
+    if (kind == "ann") {
+        if (check(expr[1], expr[2]) == 1) {
+            return expr[2]
+        }
+        return "err"
+    }
+    return "err"
+}
+
+func check(expr, expected) {
+    kind = expr[0]
+    if (kind == "lam" && expected == "int->int") {
+        return 1
+    }
+    inferred = synth(expr)
+    if (inferred == expected) { return 1 }
+    return 0
+}
+
+t1 = synth(["ann", ["lam", "x"], "int->int"])
+t2 = synth(["int", 7])
+io.print("Bidirectional synth (ann, int):", t1, t2)

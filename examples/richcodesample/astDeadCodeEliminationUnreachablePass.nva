@@ -1,0 +1,32 @@
+import stdlib io as io
+
+// AST Dead Code Elimination (DCE) pass: remove statements after return and false-branch if(0)
+func eliminateDeadCode(stmts) {
+    out = []
+    i = 0
+    while (i < stmts.length()) {
+        st = stmts[i]
+        kind = st[0]
+        if (kind == "if_const") {
+            if (st[1] != 0) {
+                out.push(["stmt", st[2]])
+            }
+        } else {
+            out.push(st)
+            if (kind == "return") {
+                break
+            }
+        }
+        i = i + 1
+    }
+    return out
+}
+
+stmts = [
+    ["assign", "x", 10],
+    ["if_const", 0, "dead_branch"],
+    ["return", "x", 0],
+    ["assign", "y", 20]
+]
+cleaned = eliminateDeadCode(stmts)
+io.print("DCE remaining statement count (exact=2):", cleaned.length())
