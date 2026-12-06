@@ -1,0 +1,27 @@
+import stdlib io as io
+import stdlib math as math
+
+// 1D Wave equation explicit finite-difference solver (Courant number cfl <= 1)
+func wave1DSolve(cfl, steps) {
+    uPrev = [0.0, 0.5, 1.0, 0.5, 0.0]
+    uCurr = [0.0, 0.5, 1.0, 0.5, 0.0]
+    n = uCurr.length()
+    c2 = cfl * cfl
+
+    s = 0
+    while (s < steps) {
+        uNext = [0.0, 0.0, 0.0, 0.0, 0.0]
+        i = 1
+        while (i < n - 1) {
+            uNext[i] = 2.0 * uCurr[i] - uPrev[i] + c2 * (uCurr[i + 1] - 2.0 * uCurr[i] + uCurr[i - 1])
+            i = i + 1
+        }
+        uPrev = uCurr
+        uCurr = uNext
+        s = s + 1
+    }
+    return uCurr
+}
+
+res = wave1DSolve(0.5, 4)
+io.print("Wave 1D center after 4 steps:", math.round(res[2] * 10000.0) / 10000.0)

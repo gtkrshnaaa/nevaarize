@@ -1,0 +1,79 @@
+import stdlib io as io
+import stdlib math as math
+
+// Fast Marching Method (FMM) for 2D Eikonal equation |grad T| = 1 on 4x4 grid
+func fmmEikonal2D(n) {
+    inf = 1000000.0
+    dist = []
+    known = []
+    i = 0
+    while (i < n) {
+        rowD = []
+        rowK = []
+        j = 0
+        while (j < n) {
+            rowD.push(inf)
+            rowK.push(0)
+            j = j + 1
+        }
+        dist.push(rowD)
+        known.push(rowK)
+        i = i + 1
+    }
+
+    dist[0][0] = 0.0
+    total = n * n
+    step = 0
+    while (step < total) {
+        bestD = inf
+        bi = -1
+        bj = -1
+        i = 0
+        while (i < n) {
+            j = 0
+            while (j < n) {
+                if (known[i][j] == 0 && dist[i][j] < bestD) {
+                    bestD = dist[i][j]
+                    bi = i
+                    bj = j
+                }
+                j = j + 1
+            }
+            i = i + 1
+        }
+        if (bi == -1) {
+            break
+        }
+        known[bi][bj] = 1
+
+        dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+        d = 0
+        while (d < 4) {
+            ni = bi + dirs[d][0]
+            nj = bj + dirs[d][1]
+            if (ni >= 0 && ni < n && nj >= 0 && nj < n && known[ni][nj] == 0) {
+                tx = inf
+                if (ni > 0 && dist[ni - 1][nj] < tx) { tx = dist[ni - 1][nj] }
+                if (ni + 1 < n && dist[ni + 1][nj] < tx) { tx = dist[ni + 1][nj] }
+                ty = inf
+                if (nj > 0 && dist[ni][nj - 1] < ty) { ty = dist[ni][nj - 1] }
+                if (nj + 1 < n && dist[ni][nj + 1] < ty) { ty = dist[ni][nj + 1] }
+
+                cand = tx + 1.0
+                if (ty + 1.0 < cand) { cand = ty + 1.0 }
+                if (math.abs(tx - ty) < 1.0) {
+                    cand = 0.5 * (tx + ty + math.sqrt(2.0 - (tx - ty) * (tx - ty)))
+                }
+                if (cand < dist[ni][nj]) {
+                    dist[ni][nj] = cand
+                }
+            }
+            d = d + 1
+        }
+        step = step + 1
+    }
+    return dist
+}
+
+grid = fmmEikonal2D(4)
+io.print("FMM Eikonal dist[3][3]:", math.round(grid[3][3] * 10000.0) / 10000.0)
