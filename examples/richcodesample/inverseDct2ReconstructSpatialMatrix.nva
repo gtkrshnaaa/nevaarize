@@ -1,0 +1,29 @@
+// Inverse DCT-II (IDCT) Spatial Reconstruction
+
+func cosIDCT(x) {
+    x2 = x * x
+    return 1.0 - x2 / 2.0 + (x2 * x2) / 24.0 - (x2 * x2 * x2) / 720.0
+}
+
+func idct1D(coeffs) {
+    pi = 3.1415926535
+    n = coeffs.length
+    out = []
+    i = 0
+    while (i < n) {
+        s = coeffs[0] * 0.5
+        k = 1
+        while (k < n) {
+            s = s + coeffs[k] * cosIDCT(pi * k * (2 * i + 1) / (2.0 * n))
+            k = k + 1
+        }
+        out.push(s * (2.0 / n))
+        i = i + 1
+    }
+    return out
+}
+
+// Reconstruct from DC-only or full DCT coefficients
+coeffs = [100.0, -22.304, 0.0, -1.585]
+rec = idct1D(coeffs)
+print("IDCT reconstructed[0..3]:", rec[0], rec[1], rec[2], rec[3])

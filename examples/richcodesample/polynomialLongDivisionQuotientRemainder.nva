@@ -1,0 +1,32 @@
+// Polynomial Long Division (Quotient & Remainder)
+
+// Polynomials represented as [c0, c1, ..., cn] (lowest degree first)
+func polyDiv(num, den) {
+    rem = []
+    i = 0
+    while (i < num.length) { rem.push(num[i]); i = i + 1 }
+    degNum = num.length - 1
+    degDen = den.length - 1
+    quot = []
+    i = 0
+    while (i <= degNum - degDen) { quot.push(0.0); i = i + 1 }
+    k = degNum - degDen
+    while (k >= 0) {
+        q = rem[k + degDen] / den[degDen]
+        quot[k] = q
+        j = 0
+        while (j <= degDen) {
+            rem[k + j] = rem[k + j] - q * den[j]
+            j = j + 1
+        }
+        k = k - 1
+    }
+    return [quot, rem]
+}
+
+// (x^3 - 2x^2 + 0x - 4) / (x - 3) => quot = x^2 + x + 3, rem = 5
+num = [-4.0, 0.0, -2.0, 1.0]
+den = [-3.0, 1.0]
+res = polyDiv(num, den)
+print("Quotient:", res[0][0], res[0][1], res[0][2])
+print("Remainder[0]:", res[1][0])

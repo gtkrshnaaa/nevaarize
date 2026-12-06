@@ -1,0 +1,41 @@
+// Exact Polynomial Multiplication via NTT modulo 998244353
+
+func modPowPM(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+func ntt4PM(a, invert) {
+    mod = 998244353
+    g = 3
+    if (invert) { g = modPowPM(3, mod - 2, mod) }
+    w = modPowPM(g, (mod - 1) / 4, mod)
+    b0 = (a[0] + a[2]) % mod
+    b1 = (a[0] - a[2] + mod) % mod
+    b2 = (a[1] + a[3]) % mod
+    b3 = (a[1] - a[3] + mod) % mod
+    t3 = (b3 * w) % mod
+    res = [(b0 + b2) % mod, (b1 + t3) % mod, (b0 - b2 + mod) % mod, (b1 - t3 + mod) % mod]
+    if (invert) {
+        invN = modPowPM(4, mod - 2, mod)
+        i = 0
+        while (i < 4) { res[i] = (res[i] * invN) % mod; i = i + 1 }
+    }
+    return res
+}
+
+// (1 + 2x) * (3 + 4x) = 3 + 10x + 8x^2
+fa = ntt4PM([1, 2, 0, 0], false)
+fb = ntt4PM([3, 4, 0, 0], false)
+fc = []
+i = 0
+while (i < 4) { fc.push((fa[i] * fb[i]) % 998244353); i = i + 1 }
+c = ntt4PM(fc, true)
+print("NTT PolyMul:", c[0], c[1], c[2], c[3])
