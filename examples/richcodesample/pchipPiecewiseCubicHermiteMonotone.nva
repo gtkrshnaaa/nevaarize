@@ -1,0 +1,57 @@
+import stdlib io as io
+import stdlib math as math
+
+// PCHIP (Piecewise Cubic Hermite Interpolating Polynomial) monotone interpolation
+func pchipEval(xs, ys, xQuery) {
+    n = xs.length()
+    h = []
+    delta = []
+    i = 0
+    while (i < n - 1) {
+        hi = xs[i + 1] - xs[i]
+        h.push(hi)
+        delta.push((ys[i + 1] - ys[i]) / hi)
+        i = i + 1
+    }
+
+    d = []
+    i = 0
+    while (i < n) {
+        d.push(0.0)
+        i = i + 1
+    }
+    d[0] = delta[0]
+    d[n - 1] = delta[n - 2]
+
+    i = 1
+    while (i < n - 1) {
+        if (delta[i - 1] * delta[i] > 0.0) {
+            w1 = 2.0 * h[i] + h[i - 1]
+            w2 = h[i] + 2.0 * h[i - 1]
+            d[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i])
+        }
+        i = i + 1
+    }
+
+    seg = 0
+    i = 0
+    while (i < n - 1) {
+        if (xQuery >= xs[i] && xQuery <= xs[i + 1]) {
+            seg = i
+            break
+        }
+        i = i + 1
+    }
+    hs = h[seg]
+    t = (xQuery - xs[seg]) / hs
+    h00 = (1.0 + 2.0 * t) * (1.0 - t) * (1.0 - t)
+    h10 = t * (1.0 - t) * (1.0 - t)
+    h01 = t * t * (3.0 - 2.0 * t)
+    h11 = t * t * (t - 1.0)
+    return h00 * ys[seg] + h10 * hs * d[seg] + h01 * ys[seg + 1] + h11 * hs * d[seg + 1]
+}
+
+xs = [0.0, 1.0, 2.0, 3.0, 4.0]
+ys = [0.0, 0.0, 1.0, 1.0, 1.0]
+res = pchipEval(xs, ys, 1.5)
+io.print("PCHIP at 1.5:", math.round(res * 10000.0) / 10000.0)

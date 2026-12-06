@@ -1,0 +1,74 @@
+import stdlib io as io
+import stdlib math as math
+
+// Barnes-Hut 2D N-body force approximation using center-of-mass multipole acceptance (theta)
+func barnesHutForce(px, py, mass, targetIdx, theta) {
+    // Compute total cluster mass and center of mass for distant bodies
+    n = px.length()
+    tx = px[targetIdx]
+    ty = py[targetIdx]
+    fx = 0.0
+    fy = 0.0
+    soft = 0.01
+
+    // Group bodies into 2x2 quadrants around origin
+    qMass = [0.0, 0.0, 0.0, 0.0]
+    qCx = [0.0, 0.0, 0.0, 0.0]
+    qCy = [0.0, 0.0, 0.0, 0.0]
+    i = 0
+    while (i < n) {
+        if (i != targetIdx) {
+            q = 0
+            if (px[i] >= 0.0) { q = q + 1 }
+            if (py[i] >= 0.0) { q = q + 2 }
+            qMass[q] = qMass[q] + mass[i]
+            qCx[q] = qCx[q] + mass[i] * px[i]
+            qCy[q] = qCy[q] + mass[i] * py[i]
+        }
+        i = i + 1
+    }
+
+    q = 0
+    while (q < 4) {
+        if (qMass[q] > 0.0) {
+            cx = qCx[q] / qMass[q]
+            cy = qCy[q] / qMass[q]
+            dx = cx - tx
+            dy = cy - ty
+            dist2 = dx * dx + dy * dy + soft
+            dist = math.sqrt(dist2)
+            if (1.0 / dist < theta) {
+                f = qMass[q] / (dist2 * dist)
+                fx = fx + f * dx
+                fy = fy + f * dy
+            } else {
+                i = 0
+                while (i < n) {
+                    if (i != targetIdx) {
+                        qi = 0
+                        if (px[i] >= 0.0) { qi = qi + 1 }
+                        if (py[i] >= 0.0) { qi = qi + 2 }
+                        if (qi == q) {
+                            ix = px[i] - tx
+                            iy = py[i] - ty
+                            id2 = ix * ix + iy * iy + soft
+                            id = math.sqrt(id2)
+                            fi = mass[i] / (id2 * id)
+                            fx = fx + fi * ix
+                            fy = fy + fi * iy
+                        }
+                    }
+                    i = i + 1
+                }
+            }
+        }
+        q = q + 1
+    }
+    return [fx, fy]
+}
+
+px = [-2.0, -1.8, 2.0, 2.2]
+py = [-2.0, -1.5, 2.0, 1.8]
+mass = [1.0, 1.0, 2.0, 2.0]
+f = barnesHutForce(px, py, mass, 0, 0.5)
+io.print("Barnes-Hut force on body 0:", math.round(f[0] * 10000.0) / 10000.0, math.round(f[1] * 10000.0) / 10000.0)

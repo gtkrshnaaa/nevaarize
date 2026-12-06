@@ -1,0 +1,53 @@
+import stdlib io as io
+import stdlib math as math
+
+// 1D Fast Multipole Method (FMM) approximation for gravitational/Coulomb potential
+func fmm1DPotential(sources, masses, target, pOrder) {
+    // Partition into two well-separated clusters and expand multipole moments
+    center = 0.0
+    moments = []
+    k = 0
+    while (k <= pOrder) {
+        moments.push(0.0)
+        k = k + 1
+    }
+
+    n = sources.length()
+    i = 0
+    while (i < n) {
+        dx = sources[i] - center
+        pow = 1.0
+        k = 0
+        while (k <= pOrder) {
+            moments[k] = moments[k] + masses[i] * pow
+            pow = pow * dx
+            k = k + 1
+        }
+        i = i + 1
+    }
+
+    r = target - center
+    invR = 1.0 / r
+    pot = 0.0
+    invPow = invR
+    k = 0
+    while (k <= pOrder) {
+        pot = pot + moments[k] * invPow
+        invPow = invPow * invR
+        k = k + 1
+    }
+    return pot
+}
+
+sources = [-0.5, -0.2, 0.1, 0.4]
+masses = [1.0, 2.0, 1.5, 0.5]
+target = 5.0
+fmmPot = fmm1DPotential(sources, masses, target, 4)
+
+exactPot = 0.0
+i = 0
+while (i < sources.length()) {
+    exactPot = exactPot + masses[i] / (target - sources[i])
+    i = i + 1
+}
+io.print("FMM 1D potential vs exact:", math.round(fmmPot * 100000.0) / 100000.0, math.round(exactPot * 100000.0) / 100000.0)

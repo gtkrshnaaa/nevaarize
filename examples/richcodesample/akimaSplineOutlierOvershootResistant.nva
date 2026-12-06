@@ -1,0 +1,64 @@
+import stdlib io as io
+import stdlib math as math
+
+// Akima spline interpolation (outlier/overshoot resistant)
+func akimaEval(xs, ys, xQuery) {
+    n = xs.length()
+    m = []
+    i = 0
+    while (i < n - 1) {
+        m.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]))
+        i = i + 1
+    }
+
+    t = []
+    i = 0
+    while (i < n) {
+        if (i == 0) {
+            t.push(m[0])
+        } else {
+            if (i == n - 1) {
+                t.push(m[n - 2])
+            } else {
+                if (i == 1) {
+                    t.push(0.5 * (m[0] + m[1]))
+                } else {
+                    if (i == n - 2) {
+                        t.push(0.5 * (m[n - 3] + m[n - 2]))
+                    } else {
+                        w1 = math.abs(m[i + 1] - m[i])
+                        w2 = math.abs(m[i - 1] - m[i - 2])
+                        if (w1 + w2 < 0.000000000001) {
+                            t.push(0.5 * (m[i - 1] + m[i]))
+                        } else {
+                            t.push((w1 * m[i - 1] + w2 * m[i]) / (w1 + w2))
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+
+    seg = 0
+    i = 0
+    while (i < n - 1) {
+        if (xQuery >= xs[i] && xQuery <= xs[i + 1]) {
+            seg = i
+            break
+        }
+        i = i + 1
+    }
+    h = xs[seg + 1] - xs[seg]
+    dx = xQuery - xs[seg]
+    a = ys[seg]
+    b = t[seg]
+    c = (3.0 * m[seg] - 2.0 * t[seg] - t[seg + 1]) / h
+    d = (t[seg] + t[seg + 1] - 2.0 * m[seg]) / (h * h)
+    return a + b * dx + c * dx * dx + d * dx * dx * dx
+}
+
+xs = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+ys = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+res = akimaEval(xs, ys, 2.5)
+io.print("Akima spline at 2.5:", math.round(res * 10000.0) / 10000.0)
