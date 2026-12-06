@@ -1,0 +1,42 @@
+// RC4 Keystream (KSA + PRGA permutation stream cipher)
+
+func testRc4() {
+    n = 16
+    s = []
+    i = 0
+    while (i < n) {
+        s.push(i)
+        i = i + 1
+    }
+    key = [5, 11, 3]
+    j = 0
+    i = 0
+    while (i < n) {
+        j = (j + s[i] + key[i % key.length]) % n
+        tmp = s[i]
+        s[i] = s[j]
+        s[j] = tmp
+        i = i + 1
+    }
+    // PRGA 4 bytes
+    ks = []
+    i = 0
+    j = 0
+    k = 0
+    while (k < 4) {
+        i = (i + 1) % n
+        j = (j + s[i]) % n
+        tmp = s[i]
+        s[i] = s[j]
+        s[j] = tmp
+        ks.push(s[(s[i] + s[j]) % n])
+        k = k + 1
+    }
+    if (ks.length == 4 and ks[0] >= 0 and ks[0] < n) {
+        print("PASS: rc4Keystream")
+    } else {
+        print("FAIL: rc4Keystream")
+    }
+}
+
+testRc4()

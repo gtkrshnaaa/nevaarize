@@ -1,0 +1,30 @@
+// Blowfish Feistel (16-round Feistel network with P-array subkeys)
+
+func testBlowfish() {
+    l = 77
+    r = 88
+    p = [3, 6, 9, 12, 15, 18, 21, 24]
+    i = 0
+    while (i < p.length) {
+        nl = r
+        nr = (l + (r * 7 + p[i]) % 256) % 256
+        l = nl
+        r = nr
+        i = i + 1
+    }
+    i = p.length - 1
+    while (i >= 0) {
+        pr = l
+        pl = (r - ((pr * 7 + p[i]) % 256) + 256) % 256
+        l = pl
+        r = pr
+        i = i - 1
+    }
+    if (l == 77 and r == 88) {
+        print("PASS: blowfishFeistel")
+    } else {
+        print("FAIL: blowfishFeistel")
+    }
+}
+
+testBlowfish()

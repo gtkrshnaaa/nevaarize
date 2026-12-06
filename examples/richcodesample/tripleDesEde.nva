@@ -1,0 +1,25 @@
+// Triple-DES EDE (Encrypt-Decrypt-Encrypt 3-key composition)
+
+func encBlock(x, k) {
+    return (x + k) % 256
+}
+
+func decBlock(x, k) {
+    return (x - k + 256) % 256
+}
+
+func testTripleDes() {
+    pt = 123
+    k1 = 17
+    k2 = 53
+    k3 = 89
+    ct = encBlock(decBlock(encBlock(pt, k1), k2), k3)
+    dec = decBlock(encBlock(decBlock(ct, k3), k2), k1)
+    if (dec == pt and ct != pt) {
+        print("PASS: tripleDesEde")
+    } else {
+        print("FAIL: tripleDesEde")
+    }
+}
+
+testTripleDes()
