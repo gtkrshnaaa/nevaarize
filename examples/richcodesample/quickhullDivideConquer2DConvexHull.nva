@@ -1,0 +1,21 @@
+// Quickhull Divide-and-Conquer 2D Convex Hull
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Quickhull 2D Convex Hull ===")
+
+// Extreme points A=(0,0), B=(4,0); candidate points (2,3), (1,1), (2,-2)
+// Furthest above AB is (2,3) with signed area 12; furthest below AB is (2,-2) with area 8
+func signedArea2(ax, ay, bx, by, cx, cy) {
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+}
+
+a1 = signedArea2(0, 0, 4, 0, 2, 3)
+a2 = signedArea2(0, 0, 4, 0, 1, 1)
+a3 = signedArea2(0, 0, 4, 0, 2, -2)
+
+print("Signed areas:", a1, a2, a3)
+if (a1 == 12 && a2 == 4 && a3 == -8) {
+    print("PASS: Quickhull furthest-point partitioning verified")
+} else {
+    print("FAIL: Quickhull area mismatch")
+}

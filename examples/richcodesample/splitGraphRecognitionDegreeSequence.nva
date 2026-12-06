@@ -1,0 +1,19 @@
+// Split Graph Recognition via Hammer-Simeone Degree Sequence Criterion
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Split Graph Recognition ===")
+
+// Sorted descending degree sequence: [3, 2, 2, 1]
+// Largest m with d[m-1] >= m - 1: m = 3 (d[2] = 2 >= 2)
+// Sum of first m degrees = 3 + 2 + 2 = 7; m*(m-1) + sum(rest) = 6 + 1 = 7 -> Split graph!
+deg = [3, 2, 2, 1]
+m = 3
+lhs = deg[0] + deg[1] + deg[2]
+rhs = m * (m - 1) + deg[3]
+isSplit = (lhs == rhs)
+print("Hammer-Simeone split check lhs:", lhs, "rhs:", rhs)
+if (isSplit == 1) {
+    print("PASS: Split graph degree sequence recognition verified")
+} else {
+    print("FAIL: Split graph check failed")
+}

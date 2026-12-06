@@ -1,0 +1,57 @@
+// Andrew's Monotone Chain 2D Convex Hull
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Andrew's Monotone Chain 2D Convex Hull ===")
+
+// Points sorted by x: (0,0), (1,1), (2,0), (2,2), (0,2)
+px = [0, 0, 1, 2, 2]
+py = [0, 2, 1, 0, 2]
+
+func cross(oX, oY, aX, aY, bX, bY) {
+    return (aX - oX) * (bY - oY) - (aY - oY) * (bX - oX)
+}
+
+// Lower hull
+lower = []
+i = 0
+while (i < 5) {
+    while (len(lower) >= 2) {
+        s = len(lower)
+        a = lower[s - 2]
+        b = lower[s - 1]
+        if (cross(px[a], py[a], px[b], py[b], px[i], py[i]) <= 0) {
+            lower.pop()
+        } else {
+            s = 0
+            break
+        }
+    }
+    lower.push(i)
+    i = i + 1
+}
+
+// Upper hull
+upper = []
+i = 4
+while (i >= 0) {
+    while (len(upper) >= 2) {
+        s = len(upper)
+        a = upper[s - 2]
+        b = upper[s - 1]
+        if (cross(px[a], py[a], px[b], py[b], px[i], py[i]) <= 0) {
+            upper.pop()
+        } else {
+            break
+        }
+    }
+    upper.push(i)
+    i = i - 1
+}
+
+hullVerts = len(lower) + len(upper) - 2
+print("Convex hull vertices:", hullVerts)
+if (hullVerts == 4) {
+    print("PASS: Andrew's Monotone Chain 2D Convex Hull verified")
+} else {
+    print("FAIL: expected 4 hull vertices")
+}

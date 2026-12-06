@@ -1,0 +1,37 @@
+// Jarvis March (Gift Wrapping) Output-Sensitive 2D Convex Hull
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Jarvis March (Gift Wrapping) ===")
+
+px = [0, 2, 1, 2, 0]
+py = [0, 0, 1, 2, 2]
+n = 5
+
+func crossJM(oX, oY, aX, aY, bX, bY) {
+    return (aX - oX) * (bY - oY) - (aY - oY) * (bX - oX)
+}
+
+hull = []
+p = 0
+step = 0
+while (step < n) {
+    hull.push(p)
+    q = (p + 1) % n
+    i = 0
+    while (i < n) {
+        if (crossJM(px[p], py[p], px[i], py[i], px[q], py[q]) < 0) {
+            q = i
+        }
+        i = i + 1
+    }
+    p = q
+    if (p == 0) { break }
+    step = step + 1
+}
+
+print("Jarvis March hull size:", len(hull))
+if (len(hull) == 4) {
+    print("PASS: Jarvis March gift wrapping verified")
+} else {
+    print("FAIL: expected 4 hull vertices")
+}

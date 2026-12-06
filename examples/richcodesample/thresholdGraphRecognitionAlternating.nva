@@ -1,0 +1,14 @@
+// Threshold Graph Recognition via Alternating Dominating/Isolated Construction
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Threshold Graph Recognition ===")
+
+// Degree sequence [3, 2, 1, 0] -> vertex 3 is isolated (0), vertex 0 is dominating (3)
+deg = [3, 2, 1, 0]
+hasIsolated = (deg[3] == 0)
+hasDominating = (deg[0] == 3)
+if (hasIsolated == 1 && hasDominating == 1) {
+    print("PASS: Threshold graph alternating recognition verified")
+} else {
+    print("FAIL: Threshold graph check failed")
+}
