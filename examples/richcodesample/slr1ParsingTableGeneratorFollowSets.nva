@@ -1,0 +1,22 @@
+import stdlib io as io
+
+// SLR(1) parsing table conflict check using FOLLOW sets
+// State actions: shift on "a", reduce by A -> b on FOLLOW(A) = {"a", "b", "$"}
+func slr1Check(followA, shiftTerms) {
+    conflicts = 0
+    i = 0
+    while (i < followA.length()) {
+        t = followA[i]
+        j = 0
+        while (j < shiftTerms.length()) {
+            if (shiftTerms[j] == t) {
+                conflicts = conflicts + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return conflicts
+}
+
+io.print("SLR(1) shift/reduce conflicts (disjoint vs overlap):", slr1Check(["$"], ["a", "b"]), slr1Check(["a", "$"], ["a", "b"]))
