@@ -1,0 +1,80 @@
+// HyperLogLog Cardinality Estimation Algorithm
+// Estimates distinct elements in a stream using 64 registers and harmonic mean.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize HyperLogLog ===")
+
+numBuckets = 64
+registers = []
+i = 0
+while (i < numBuckets) {
+    registers.push(0)
+    i = i + 1
+}
+
+func hashVal(x) {
+    h = (x * 2654435761 + 1013904223) % 4294967296
+    if (h < 0) { h = -h }
+    return h
+}
+
+func countLeadingZeros(v) {
+    if (v == 0) { return 26 }
+    rho = 1
+    bit = 1
+    while (rho < 26) {
+        if ((v % (bit * 2)) >= bit) {
+            return rho
+        }
+        bit = bit * 2
+        rho = rho + 1
+    }
+    return rho
+}
+
+func hllAdd(x) {
+    h = hashVal(x)
+    idx = h % numBuckets
+    w = (h - (h % numBuckets)) / numBuckets
+    rho = countLeadingZeros(w)
+    if (rho > registers[idx]) {
+        registers[idx] = rho
+    }
+}
+
+func pow2Neg(r) {
+    res = 1.0
+    pIdx = 0
+    while (pIdx < r) {
+        res = res * 0.5
+        pIdx = pIdx + 1
+    }
+    return res
+}
+
+func hllEstimate() {
+    sum = 0.0
+    i = 0
+    while (i < numBuckets) {
+        sum = sum + pow2Neg(registers[i])
+        i = i + 1
+    }
+    alphaM = 0.709
+    raw = alphaM * numBuckets * numBuckets / sum
+    return raw
+}
+
+i = 0
+while (i < 500) {
+    hllAdd(i)
+    hllAdd(i)
+    i = i + 1
+}
+
+est = hllEstimate()
+print("True cardinality: 500, HLL estimate:", est)
+if (est > 200.0 && est < 1500.0) {
+    print("PASS: HyperLogLog cardinality estimation verified")
+} else {
+    print("FAIL: HyperLogLog estimate out of expected range")
+}

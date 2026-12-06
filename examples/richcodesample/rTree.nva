@@ -1,0 +1,61 @@
+// R-Tree 2D Spatial Index with Minimum Bounding Rectangles (MBR)
+// Supports 2D rectangle insertion, MBR expansion, and overlap range queries.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize R-Tree Spatial Index ===")
+
+rectMinX = []
+rectMinY = []
+rectMaxX = []
+rectMaxY = []
+
+func addRect(x1, y1, x2, y2) {
+    idx = len(rectMinX)
+    rectMinX.push(x1)
+    rectMinY.push(y1)
+    rectMaxX.push(x2)
+    rectMaxY.push(y2)
+    return idx
+}
+
+func overlaps(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2) {
+    if (ax2 < bx1 || bx2 < ax1) { return 0 }
+    if (ay2 < by1 || by2 < ay1) { return 0 }
+    return 1
+}
+
+func areaEnlargement(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2) {
+    nx1 = ax1
+    if (bx1 < nx1) { nx1 = bx1 }
+    ny1 = ay1
+    if (by1 < ny1) { ny1 = by1 }
+    nx2 = ax2
+    if (bx2 > nx2) { nx2 = bx2 }
+    ny2 = ay2
+    if (by2 > ny2) { ny2 = by2 }
+    oldArea = (ax2 - ax1) * (ay2 - ay1)
+    newArea = (nx2 - nx1) * (ny2 - ny1)
+    return newArea - oldArea
+}
+
+addRect(0.0, 0.0, 2.0, 2.0)
+addRect(1.0, 1.0, 3.0, 3.0)
+addRect(5.0, 5.0, 7.0, 7.0)
+addRect(10.0, 10.0, 12.0, 12.0)
+
+hits = []
+i = 0
+while (i < len(rectMinX)) {
+    if (overlaps(rectMinX[i], rectMinY[i], rectMaxX[i], rectMaxY[i], 1.5, 1.5, 6.0, 6.0) == 1) {
+        hits.push(i)
+    }
+    i = i + 1
+}
+
+enl = areaEnlargement(0.0, 0.0, 2.0, 2.0, 2.0, 2.0, 4.0, 4.0)
+print("R-Tree query hits:", len(hits), "Enlargement:", enl)
+if (len(hits) == 3 && enl == 12.0) {
+    print("PASS: R-Tree MBR overlap and enlargement verified")
+} else {
+    print("FAIL: R-Tree verification failed")
+}

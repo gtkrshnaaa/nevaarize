@@ -1,0 +1,154 @@
+// Octree 3D Spatial Partitioning Implementation
+// Supports 3D point insertion, recursive octant subdivision, and AABB range queries.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 3D Octree Spatial Partitioning ===")
+
+// Node storage (arena arrays)
+nodeCx = []
+nodeCy = []
+nodeCz = []
+nodeHalf = []
+nodeIsLeaf = []
+nodePoints = []
+nodeChildren = []
+
+ptX = []
+ptY = []
+ptZ = []
+
+maxCap = 2
+
+func allocNode(cx, cy, cz, half) {
+    idx = len(nodeCx)
+    nodeCx.push(cx)
+    nodeCy.push(cy)
+    nodeCz.push(cz)
+    nodeHalf.push(half)
+    nodeIsLeaf.push(1)
+    nodePoints.push([])
+    nodeChildren.push([-1, -1, -1, -1, -1, -1, -1, -1])
+    return idx
+}
+
+func inBounds(cx, cy, cz, half, x, y, z) {
+    if (x < cx - half || x > cx + half) { return 0 }
+    if (y < cy - half || y > cy + half) { return 0 }
+    if (z < cz - half || z > cz + half) { return 0 }
+    return 1
+}
+
+func subdivide(nodeIdx) {
+    cx = nodeCx[nodeIdx]
+    cy = nodeCy[nodeIdx]
+    cz = nodeCz[nodeIdx]
+    nh = nodeHalf[nodeIdx] / 2.0
+    children = nodeChildren[nodeIdx]
+    subIdx = 0
+    while (subIdx < 8) {
+        ox = -nh
+        if ((subIdx % 2) == 1) { ox = nh }
+        oy = -nh
+        if (subIdx == 2 || subIdx == 3 || subIdx == 6 || subIdx == 7) { oy = nh }
+        oz = -nh
+        if (subIdx >= 4) { oz = nh }
+        children[subIdx] = allocNode(cx + ox, cy + oy, cz + oz, nh)
+        subIdx = subIdx + 1
+    }
+    nodeIsLeaf[nodeIdx] = 0
+}
+
+func getOctant(nodeIdx, x, y, z) {
+    oct = 0
+    if (x >= nodeCx[nodeIdx]) { oct = oct + 1 }
+    if (y >= nodeCy[nodeIdx]) { oct = oct + 2 }
+    if (z >= nodeCz[nodeIdx]) { oct = oct + 4 }
+    return oct
+}
+
+func insertPoint(nodeIdx, ptIdx) {
+    x = ptX[ptIdx]
+    y = ptY[ptIdx]
+    z = ptZ[ptIdx]
+    if (inBounds(nodeCx[nodeIdx], nodeCy[nodeIdx], nodeCz[nodeIdx], nodeHalf[nodeIdx], x, y, z) == 0) {
+        return 0
+    }
+    if (nodeIsLeaf[nodeIdx] == 1) {
+        pts = nodePoints[nodeIdx]
+        if (len(pts) < maxCap || nodeHalf[nodeIdx] < 0.25) {
+            pts.push(ptIdx)
+            return 1
+        }
+        subdivide(nodeIdx)
+        oldPts = nodePoints[nodeIdx]
+        nodePoints[nodeIdx] = []
+        k = 0
+        while (k < len(oldPts)) {
+            op = oldPts[k]
+            oct = getOctant(nodeIdx, ptX[op], ptY[op], ptZ[op])
+            insertPoint(nodeChildren[nodeIdx][oct], op)
+            k = k + 1
+        }
+    }
+    oct = getOctant(nodeIdx, x, y, z)
+    return insertPoint(nodeChildren[nodeIdx][oct], ptIdx)
+}
+
+func queryRange(rootIdx, qx, qy, qz, qh, out) {
+    stack = [rootIdx]
+    while (len(stack) > 0) {
+        nodeIdx = stack[len(stack) - 1]
+        stack.pop()
+        cx = nodeCx[nodeIdx]
+        cy = nodeCy[nodeIdx]
+        cz = nodeCz[nodeIdx]
+        nh = nodeHalf[nodeIdx]
+        if (cx + nh >= qx - qh && cx - nh <= qx + qh && cy + nh >= qy - qh && cy - nh <= qy + qh && cz + nh >= qz - qh && cz - nh <= qz + qh) {
+            if (nodeIsLeaf[nodeIdx] == 1) {
+                pts = nodePoints[nodeIdx]
+                pIdx = 0
+                while (pIdx < len(pts)) {
+                    p = pts[pIdx]
+                    if (inBounds(qx, qy, qz, qh, ptX[p], ptY[p], ptZ[p]) == 1) {
+                        out.push(p)
+                    }
+                    pIdx = pIdx + 1
+                }
+            } else {
+                children = nodeChildren[nodeIdx]
+                cIdx = 0
+                while (cIdx < 8) {
+                    stack.push(children[cIdx])
+                    cIdx = cIdx + 1
+                }
+            }
+        }
+    }
+    return 1
+}
+
+root = allocNode(0.0, 0.0, 0.0, 16.0)
+sampleCoords = [
+    [1.0, 1.0, 1.0], [2.0, 2.0, 2.0], [3.0, 3.0, 3.0],
+    [-5.0, -5.0, -5.0], [-4.0, -4.0, -4.0], [10.0, -2.0, 4.0],
+    [0.5, 0.5, 0.5], [12.0, 12.0, 12.0]
+]
+
+i = 0
+while (i < len(sampleCoords)) {
+    c = sampleCoords[i]
+    ptX.push(c[0])
+    ptY.push(c[1])
+    ptZ.push(c[2])
+    insertPoint(root, i)
+    i = i + 1
+}
+
+found = []
+queryRange(root, 1.5, 1.5, 1.5, 2.0, found)
+print("Points in query box:", len(found))
+if (len(found) != 4) {
+    print("FAIL: expected 4 points in query box")
+} else {
+    print("PASS: Octree range query verified")
+}
