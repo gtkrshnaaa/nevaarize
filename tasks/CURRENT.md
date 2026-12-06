@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [104-implement-streaming-and-persistent-ds-batch91.md](tasks/104-implement-streaming-and-persistent-ds-batch91.md)
+Last completed: [105-implement-tree-decomp-and-flow-batch92.md](tasks/105-implement-tree-decomp-and-flow-batch92.md)
 Status: idle
