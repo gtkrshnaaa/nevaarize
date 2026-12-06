@@ -1,0 +1,47 @@
+// GF(2^8) Rijndael Field (xtime & Russian peasant multiplication mod 0x11B)
+
+func xor256(a, b) {
+    res = 0
+    bit = 1
+    i = 0
+    while (i < 8) {
+        ba = (a / bit) % 2
+        bb = (b / bit) % 2
+        if ((ba + bb) % 2 == 1) {
+            res = res + bit
+        }
+        bit = bit * 2
+        i = i + 1
+    }
+    return res
+}
+
+func gfMul(a, b) {
+    p = 0
+    i = 0
+    while (i < 8) {
+        if (b % 2 == 1) {
+            p = xor256(p, a)
+        }
+        hi = a / 128
+        a = (a * 2) % 256
+        if (hi == 1) {
+            a = xor256(a, 27)
+        }
+        b = b / 2
+        i = i + 1
+    }
+    return p
+}
+
+func testGf256() {
+    // In Rijndael GF(2^8), 0x57 * 0x83 = 0xC1 (87 * 131 = 193)
+    res = gfMul(87, 131)
+    if (res == 193) {
+        print("PASS: gf256RijndaelField")
+    } else {
+        print("FAIL: gf256RijndaelField")
+    }
+}
+
+testGf256()

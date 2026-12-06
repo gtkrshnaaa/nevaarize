@@ -1,0 +1,41 @@
+// GF(2^128) Carryless Multiplication (polynomial multiplication without carry)
+
+func testCarrylessMul() {
+    // 8-bit carryless mul: (x^2 + 1) * (x + 1) = x^3 + x^2 + x + 1 -> 5 clmul 3 = 15
+    a = 5
+    b = 3
+    res = 0
+    i = 0
+    while (i < 8) {
+        if ((b / (1)) % 2 == 1) {
+            // XOR res with a shifted by i
+            shiftA = a
+            k = 0
+            while (k < i) {
+                shiftA = shiftA * 2
+                k = k + 1
+            }
+            // 8-bit XOR
+            bit = 1
+            j = 0
+            while (j < 8) {
+                if (((res / bit) % 2 + (shiftA / bit) % 2) % 2 == 1) {
+                    if ((res / bit) % 2 == 0) { res = res + bit }
+                } else {
+                    if ((res / bit) % 2 == 1) { res = res - bit }
+                }
+                bit = bit * 2
+                j = j + 1
+            }
+        }
+        b = b / 2
+        i = i + 1
+    }
+    if (res == 15) {
+        print("PASS: gf2Power128CarrylessMul")
+    } else {
+        print("FAIL: gf2Power128CarrylessMul")
+    }
+}
+
+testCarrylessMul()

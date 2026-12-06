@@ -1,0 +1,56 @@
+// GF(2^8) Log/Exp Tables Lookup (generator 3 discrete log & exp multiplication)
+
+func xorL(a, b) {
+    res = 0
+    bit = 1
+    i = 0
+    while (i < 8) {
+        if (((a / bit) % 2 + (b / bit) % 2) % 2 == 1) { res = res + bit }
+        bit = bit * 2
+        i = i + 1
+    }
+    return res
+}
+
+func gfMulL(a, b) {
+    p = 0
+    i = 0
+    while (i < 8) {
+        if (b % 2 == 1) { p = xorL(p, a) }
+        hi = a / 128
+        a = (a * 2) % 256
+        if (hi == 1) { a = xorL(a, 27) }
+        b = b / 2
+        i = i + 1
+    }
+    return p
+}
+
+func testLogExp() {
+    expT = []
+    logT = []
+    i = 0
+    while (i < 256) {
+        expT.push(0)
+        logT.push(0)
+        i = i + 1
+    }
+    x = 1
+    i = 0
+    while (i < 255) {
+        expT[i] = x
+        logT[x] = i
+        x = gfMulL(x, 3)
+        i = i + 1
+    }
+    a = 87
+    b = 131
+    prod = expT[(logT[a] + logT[b]) % 255]
+    if (prod == 193) {
+        print("PASS: gf256LogExpTablesLookup")
+    } else {
+        print("FAIL: gf256LogExpTablesLookup")
+    }
+}
+
+testLogExp()

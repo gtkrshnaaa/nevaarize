@@ -1,0 +1,54 @@
+// GF(2^8) Inversion (Fermat's Little Theorem a^254 in GF(2^8) -> a * a^-1 == 1)
+
+func xor8(a, b) {
+    res = 0
+    bit = 1
+    i = 0
+    while (i < 8) {
+        if (((a / bit) % 2 + (b / bit) % 2) % 2 == 1) {
+            res = res + bit
+        }
+        bit = bit * 2
+        i = i + 1
+    }
+    return res
+}
+
+func gfMul8(a, b) {
+    p = 0
+    i = 0
+    while (i < 8) {
+        if (b % 2 == 1) { p = xor8(p, a) }
+        hi = a / 128
+        a = (a * 2) % 256
+        if (hi == 1) { a = xor8(a, 27) }
+        b = b / 2
+        i = i + 1
+    }
+    return p
+}
+
+func gfInv8(a) {
+    // a^254 = a^(2+4+8+16+32+64+128)
+    res = 1
+    cur = a
+    i = 0
+    while (i < 7) {
+        cur = gfMul8(cur, cur)
+        res = gfMul8(res, cur)
+        i = i + 1
+    }
+    return res
+}
+
+func testGfInv() {
+    a = 83
+    inv = gfInv8(a)
+    if (gfMul8(a, inv) == 1) {
+        print("PASS: gf256InversionEuclidean")
+    } else {
+        print("FAIL: gf256InversionEuclidean")
+    }
+}
+
+testGfInv()

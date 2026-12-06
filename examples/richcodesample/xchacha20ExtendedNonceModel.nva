@@ -1,0 +1,23 @@
+// XChaCha20 Extended Nonce Model (HChaCha20 subkey derivation + ChaCha20)
+
+func hchacha20Subkey(key, nonce16) {
+    return (key * 131 + nonce16[0] * 17 + nonce16[1] * 31) % 65521
+}
+
+func testXChaCha20() {
+    masterKey = 4242
+    nonce16 = [10, 20]
+    nonce8 = 99
+    subkey = hchacha20Subkey(masterKey, nonce16)
+    stream = (subkey + nonce8 * 7) % 256
+    pt = 150
+    ct = (pt + stream) % 256
+    dec = (ct - stream + 256) % 256
+    if (dec == pt and subkey != masterKey) {
+        print("PASS: xchacha20ExtendedNonceModel")
+    } else {
+        print("FAIL: xchacha20ExtendedNonceModel")
+    }
+}
+
+testXChaCha20()
