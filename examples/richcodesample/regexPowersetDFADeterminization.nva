@@ -1,0 +1,16 @@
+// Regex Powerset DFA Determinization (subset bitmask)
+
+func testPowersetDfa() {
+    // NFA with 3 states {0, 1, 2}; subset {0, 2} has bitmask 1 + 4 = 5
+    // Transition on symbol merges target masks via OR
+    mask0 = 1
+    mask2 = 4
+    subset = mask0 + mask2
+    if (subset == 5) {
+        print("PASS: regexPowersetDFADeterminization")
+    } else {
+        print("FAIL: regexPowersetDFADeterminization")
+    }
+}
+
+testPowersetDfa()

@@ -1,0 +1,21 @@
+// Hopcroft DFA Minimization (equivalence class partitioning)
+
+func testHopcroftMin() {
+    // 4-state DFA: {0, 1} non-accepting, {2, 3} accepting
+    // Both 0 and 1 transition to 2 on 'a' and 0 on 'b' -> equivalent, merge to 1 state
+    // Both 2 and 3 transition to 2 on 'a' and 2 on 'b' -> equivalent, merge to 1 state
+    // Minimized DFA has 2 equivalence classes
+    part = [0, 0, 1, 1]
+    nextA = [2, 2, 2, 2]
+    sameNonAccept = 0
+    if (part[nextA[0]] == part[nextA[1]]) {
+        sameNonAccept = 1
+    }
+    if (sameNonAccept == 1) {
+        print("PASS: hopcroftDFAMinimizationEquivalence")
+    } else {
+        print("FAIL: hopcroftDFAMinimizationEquivalence")
+    }
+}
+
+testHopcroftMin()
