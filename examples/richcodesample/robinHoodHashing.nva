@@ -1,0 +1,74 @@
+// Robin Hood Hashing (open addressing with probe-distance stealing)
+
+func rhHash(key, cap) {
+    return (key * 2654435761) % cap
+}
+
+func createRobinHood(cap) {
+    keys = []
+    dists = []
+    i = 0
+    while (i < cap) {
+        keys.push(-1)
+        dists.push(0)
+        i = i + 1
+    }
+    return [keys, dists, cap]
+}
+
+func insertRobinHood(ht, key) {
+    keys = ht[0]
+    dists = ht[1]
+    cap = ht[2]
+    idx = rhHash(key, cap)
+    curKey = key
+    curDist = 0
+    steps = 0
+    while (steps < cap) {
+        if (keys[idx] == -1) {
+            keys[idx] = curKey
+            dists[idx] = curDist
+            return true
+        }
+        if (keys[idx] == curKey) { return true }
+        if (dists[idx] < curDist) {
+            tmpKey = keys[idx]
+            tmpDist = dists[idx]
+            keys[idx] = curKey
+            dists[idx] = curDist
+            curKey = tmpKey
+            curDist = tmpDist
+        }
+        idx = (idx + 1) % cap
+        curDist = curDist + 1
+        steps = steps + 1
+    }
+    return false
+}
+
+func lookupRobinHood(ht, key) {
+    keys = ht[0]
+    dists = ht[1]
+    cap = ht[2]
+    idx = rhHash(key, cap)
+    d = 0
+    while (d < cap) {
+        if (keys[idx] == -1 or d > dists[idx]) { return false }
+        if (keys[idx] == key) { return true }
+        idx = (idx + 1) % cap
+        d = d + 1
+    }
+    return false
+}
+
+ht = createRobinHood(16)
+vals = [5, 21, 37, 53, 14, 30, 46]
+i = 0
+while (i < vals.length) {
+    insertRobinHood(ht, vals[i])
+    i = i + 1
+}
+
+print("Lookup 37:", lookupRobinHood(ht, 37))
+print("Lookup 46:", lookupRobinHood(ht, 46))
+print("Lookup 100:", lookupRobinHood(ht, 100))

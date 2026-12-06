@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [102-implement-cht-and-text-buffers-batch89.md](tasks/102-implement-cht-and-text-buffers-batch89.md)
+Last completed: [103-implement-hashing-filters-batch90.md](tasks/103-implement-hashing-filters-batch90.md)
 Status: idle

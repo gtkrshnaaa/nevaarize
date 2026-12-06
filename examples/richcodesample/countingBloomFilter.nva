@@ -1,0 +1,63 @@
+// Counting Bloom Filter supporting insertions, deletions, and membership queries
+
+func cbfHash(key, seed, size) {
+    return ((key * seed + 17) % 1000003) % size
+}
+
+func createCBF(size) {
+    counters = []
+    i = 0
+    while (i < size) {
+        counters.push(0)
+        i = i + 1
+    }
+    return [counters, size, [31, 53, 97]]
+}
+
+func addCBF(cbf, key) {
+    counters = cbf[0]
+    size = cbf[1]
+    seeds = cbf[2]
+    i = 0
+    while (i < seeds.length) {
+        idx = cbfHash(key, seeds[i], size)
+        counters[idx] = counters[idx] + 1
+        i = i + 1
+    }
+}
+
+func removeCBF(cbf, key) {
+    counters = cbf[0]
+    size = cbf[1]
+    seeds = cbf[2]
+    i = 0
+    while (i < seeds.length) {
+        idx = cbfHash(key, seeds[i], size)
+        if (counters[idx] > 0) {
+            counters[idx] = counters[idx] - 1
+        }
+        i = i + 1
+    }
+}
+
+func containsCBF(cbf, key) {
+    counters = cbf[0]
+    size = cbf[1]
+    seeds = cbf[2]
+    i = 0
+    while (i < seeds.length) {
+        idx = cbfHash(key, seeds[i], size)
+        if (counters[idx] == 0) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+cbf = createCBF(64)
+addCBF(cbf, 42)
+addCBF(cbf, 108)
+addCBF(cbf, 256)
+print("Contains 108:", containsCBF(cbf, 108))
+removeCBF(cbf, 108)
+print("Contains 108 after remove:", containsCBF(cbf, 108))
+print("Contains 42:", containsCBF(cbf, 42))

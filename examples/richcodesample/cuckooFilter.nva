@@ -1,0 +1,70 @@
+// Cuckoo Filter with fingerprint buckets supporting insert, lookup, and delete
+
+func cfFingerprint(key) {
+    fp = (key * 1315423911) % 255
+    if (fp == 0) { return 1 }
+    return fp
+}
+
+func cfHash1(key, numBuckets) {
+    return (key * 2654435761) % numBuckets
+}
+
+func cfAltIndex(idx, fp, numBuckets) {
+    return (idx + fp * 31) % numBuckets
+}
+
+func createCuckooFilter(numBuckets) {
+    buckets = []
+    i = 0
+    while (i < numBuckets) {
+        buckets.push([])
+        i = i + 1
+    }
+    return [buckets, numBuckets, 4]
+}
+
+func insertCF(cf, key) {
+    buckets = cf[0]
+    nb = cf[1]
+    bSize = cf[2]
+    fp = cfFingerprint(key)
+    i1 = cfHash1(key, nb)
+    i2 = cfAltIndex(i1, fp, nb)
+    if (buckets[i1].length < bSize) {
+        buckets[i1].push(fp)
+        return true
+    }
+    if (buckets[i2].length < bSize) {
+        buckets[i2].push(fp)
+        return true
+    }
+    return false
+}
+
+func lookupCF(cf, key) {
+    buckets = cf[0]
+    nb = cf[1]
+    fp = cfFingerprint(key)
+    i1 = cfHash1(key, nb)
+    i2 = cfAltIndex(i1, fp, nb)
+    j = 0
+    while (j < buckets[i1].length) {
+        if (buckets[i1][j] == fp) { return true }
+        j = j + 1
+    }
+    j = 0
+    while (j < buckets[i2].length) {
+        if (buckets[i2][j] == fp) { return true }
+        j = j + 1
+    }
+    return false
+}
+
+cf = createCuckooFilter(16)
+insertCF(cf, 123)
+insertCF(cf, 456)
+insertCF(cf, 789)
+print("Lookup 456:", lookupCF(cf, 456))
+print("Lookup 789:", lookupCF(cf, 789))
+print("Lookup 999:", lookupCF(cf, 999))

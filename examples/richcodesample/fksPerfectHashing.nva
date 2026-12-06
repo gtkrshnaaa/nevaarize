@@ -1,0 +1,69 @@
+// FKS Two-Level Perfect Hashing for static key sets
+
+func fksHash(key, a, b, mod) {
+    return ((a * key + b) % 1000003) % mod
+}
+
+func buildFKS(keys) {
+    n = keys.length
+    buckets = []
+    i = 0
+    while (i < n) {
+        buckets.push([])
+        i = i + 1
+    }
+    a1 = 31
+    b1 = 17
+    i = 0
+    while (i < n) {
+        idx = fksHash(keys[i], a1, b1, n)
+        buckets[idx].push(keys[i])
+        i = i + 1
+    }
+    subTables = []
+    subParams = []
+    i = 0
+    while (i < n) {
+        bkt = buckets[i]
+        m = bkt.length * bkt.length
+        if (m == 0) {
+            subTables.push([])
+            subParams.push([0, 0, 0])
+        } else {
+            a2 = 13
+            b2 = 7
+            tbl = []
+            j = 0
+            while (j < m) {
+                tbl.push(-1)
+                j = j + 1
+            }
+            j = 0
+            while (j < bkt.length) {
+                pos = fksHash(bkt[j], a2, b2, m)
+                tbl[pos] = bkt[j]
+                j = j + 1
+            }
+            subTables.push(tbl)
+            subParams.push([a2, b2, m])
+        }
+        i = i + 1
+    }
+    return [n, a1, b1, subTables, subParams]
+}
+
+func lookupFKS(fks, key) {
+    n = fks[0]
+    idx = fksHash(key, fks[1], fks[2], n)
+    params = fks[4][idx]
+    m = params[2]
+    if (m == 0) { return false }
+    pos = fksHash(key, params[0], params[1], m)
+    return fks[3][idx][pos] == key
+}
+
+keys = [101, 205, 317, 419, 523, 631, 743]
+fks = buildFKS(keys)
+print("Lookup 317:", lookupFKS(fks, 317))
+print("Lookup 743:", lookupFKS(fks, 743))
+print("Lookup 999:", lookupFKS(fks, 999))

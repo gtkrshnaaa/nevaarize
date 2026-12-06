@@ -1,0 +1,77 @@
+// Hopscotch Hashing with neighborhood size H = 4
+
+func hopHash(key, cap) {
+    return (key * 2654435761) % cap
+}
+
+func createHopscotch(cap, h) {
+    keys = []
+    i = 0
+    while (i < cap) {
+        keys.push(-1)
+        i = i + 1
+    }
+    return [keys, cap, h]
+}
+
+func insertHopscotch(ht, key) {
+    keys = ht[0]
+    cap = ht[1]
+    h = ht[2]
+    home = hopHash(key, cap)
+    d = 0
+    while (d < cap) {
+        idx = (home + d) % cap
+        if (keys[idx] == key) { return true }
+        if (keys[idx] == -1) {
+            while (d >= h) {
+                moved = false
+                step = h - 1
+                while (step >= 1) {
+                    cand = (idx - step + cap) % cap
+                    candHome = hopHash(keys[cand], cap)
+                    distFromCandHome = (idx - candHome + cap) % cap
+                    if (distFromCandHome < h) {
+                        keys[idx] = keys[cand]
+                        keys[cand] = -1
+                        idx = cand
+                        d = (idx - home + cap) % cap
+                        moved = true
+                        break
+                    }
+                    step = step - 1
+                }
+                if (!moved) { return false }
+            }
+            keys[idx] = key
+            return true
+        }
+        d = d + 1
+    }
+    return false
+}
+
+func lookupHopscotch(ht, key) {
+    keys = ht[0]
+    cap = ht[1]
+    h = ht[2]
+    home = hopHash(key, cap)
+    d = 0
+    while (d < h) {
+        if (keys[(home + d) % cap] == key) { return true }
+        d = d + 1
+    }
+    return false
+}
+
+ht = createHopscotch(16, 4)
+vals = [12, 28, 44, 60, 7, 23, 39]
+i = 0
+while (i < vals.length) {
+    insertHopscotch(ht, vals[i])
+    i = i + 1
+}
+
+print("Lookup 44:", lookupHopscotch(ht, 44))
+print("Lookup 23:", lookupHopscotch(ht, 23))
+print("Lookup 99:", lookupHopscotch(ht, 99))
