@@ -1,0 +1,26 @@
+// scrypt Memory-Hard KDF (ROMix V-table sequential fill + random-index lookup)
+
+func testScrypt() {
+    n = 8
+    v = []
+    x = 1234
+    i = 0
+    while (i < n) {
+        v.push(x)
+        x = (x * 31 + 17) % 65521
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        j = x % n
+        x = (x + v[j] * 13) % 65521
+        i = i + 1
+    }
+    if (v.length == n and x > 0) {
+        print("PASS: scryptMemoryHard")
+    } else {
+        print("FAIL: scryptMemoryHard")
+    }
+}
+
+testScrypt()

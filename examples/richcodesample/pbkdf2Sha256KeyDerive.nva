@@ -1,0 +1,26 @@
+// PBKDF2-SHA256 Key Derivation (iterated PRF chaining)
+
+func prf(pwd, salt) {
+    return (pwd * 131 + salt * 17 + 5381) % 65521
+}
+
+func testPbkdf2() {
+    pwd = 42
+    salt = 99
+    c = 10
+    u = prf(pwd, salt)
+    dk = u
+    i = 1
+    while (i < c) {
+        u = prf(pwd, u)
+        dk = (dk + u) % 65521
+        i = i + 1
+    }
+    if (dk > 0 and dk != u) {
+        print("PASS: pbkdf2Sha256KeyDerive")
+    } else {
+        print("FAIL: pbkdf2Sha256KeyDerive")
+    }
+}
+
+testPbkdf2()

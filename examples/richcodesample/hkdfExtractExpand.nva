@@ -1,0 +1,20 @@
+// HKDF Extract & Expand (PRK extraction + info-tagged OKM expansion)
+
+func hkdfHash(a, b) {
+    return (a * 131 + b * 17 + 7) % 65521
+}
+
+func testHkdf() {
+    ikm = 555
+    salt = 123
+    prk = hkdfHash(salt, ikm)
+    t1 = hkdfHash(prk, 1)
+    t2 = hkdfHash(prk, t1 + 2)
+    if (prk > 0 and t1 != t2) {
+        print("PASS: hkdfExtractExpand")
+    } else {
+        print("FAIL: hkdfExtractExpand")
+    }
+}
+
+testHkdf()

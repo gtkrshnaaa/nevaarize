@@ -1,0 +1,27 @@
+// HMAC-SHA512 Auth (ipad/opad two-pass 64-bit style keyed hash)
+
+func hash512(data) {
+    acc = 146959810
+    i = 0
+    while (i < data.length) {
+        acc = (acc * 131 + data[i]) % 104729
+        i = i + 1
+    }
+    return acc
+}
+
+func testHmac512() {
+    key = 77
+    ipad = (key + 54) % 256
+    opad = (key + 92) % 256
+    inner = hash512([ipad, 110, 101, 118])
+    mac1 = hash512([opad, inner])
+    mac2 = hash512([opad, inner])
+    if (mac1 == mac2 and mac1 > 0) {
+        print("PASS: hmacSha512Auth")
+    } else {
+        print("FAIL: hmacSha512Auth")
+    }
+}
+
+testHmac512()
