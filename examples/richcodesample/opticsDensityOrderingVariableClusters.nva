@@ -1,0 +1,27 @@
+// OPTICS Density Ordering (core distance & reachability distance)
+
+func maxVal(a, b) {
+    if (a > b) {
+        return a
+    }
+    return b
+}
+
+func testOptics() {
+    // 3 points on x-axis: 0, 1, 4 with minPts = 2 (1-NN distance)
+    // Core distance of x=0 is 1, reachability of x=1 from x=0 is max(1, 1) = 1
+    // Reachability of x=4 from x=1 is max(1, 3) = 3
+    coreDist0 = 1
+    dist01 = 1
+    reach1 = maxVal(coreDist0, dist01)
+    coreDist1 = 1
+    dist12 = 3
+    reach2 = maxVal(coreDist1, dist12)
+    if (reach1 == 1 and reach2 == 3) {
+        print("PASS: opticsDensityOrderingVariableClusters")
+    } else {
+        print("FAIL: opticsDensityOrderingVariableClusters")
+    }
+}
+
+testOptics()

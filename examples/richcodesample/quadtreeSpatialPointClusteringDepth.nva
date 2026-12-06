@@ -1,0 +1,29 @@
+// Quadtree Spatial Point Clustering (quadrant subdivision depth)
+
+func testQuadtreeClustering() {
+    // Subdivide [0, 8]x[0, 8] until cell size <= 2
+    // Depth 0: 8, Depth 1: 4, Depth 2: 2 -> depth = 2
+    size = 8
+    depth = 0
+    while (size > 2) {
+        size = (size - (size % 2)) / 2
+        depth = depth + 1
+    }
+    // Point (1, 6) in [0,8]x[0,8]: x < 4, y >= 4 -> quadrant 2 (top-left)
+    px = 1
+    py = 6
+    quad = 0
+    if (px >= 4) {
+        quad = quad + 1
+    }
+    if (py >= 4) {
+        quad = quad + 2
+    }
+    if (depth == 2 and quad == 2) {
+        print("PASS: quadtreeSpatialPointClusteringDepth")
+    } else {
+        print("FAIL: quadtreeSpatialPointClusteringDepth")
+    }
+}
+
+testQuadtreeClustering()

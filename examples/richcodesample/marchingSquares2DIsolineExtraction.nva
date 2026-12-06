@@ -1,0 +1,32 @@
+// Marching Squares 2D Isoline Extraction (4-corner bitmask)
+
+func cellCase(v0, v1, v2, v3, iso) {
+    mask = 0
+    if (v0 >= iso) {
+        mask = mask + 1
+    }
+    if (v1 >= iso) {
+        mask = mask + 2
+    }
+    if (v2 >= iso) {
+        mask = mask + 4
+    }
+    if (v3 >= iso) {
+        mask = mask + 8
+    }
+    return mask
+}
+
+func testMarchingSquares() {
+    // Bottom-left inside (1), top-right & bottom-right inside (1+2+4=7), all inside (15)
+    c1 = cellCase(2.0, 0.0, 0.0, 0.0, 1.0)
+    c2 = cellCase(2.0, 2.0, 2.0, 0.0, 1.0)
+    c3 = cellCase(2.0, 2.0, 2.0, 2.0, 1.0)
+    if (c1 == 1 and c2 == 7 and c3 == 15) {
+        print("PASS: marchingSquares2DIsolineExtraction")
+    } else {
+        print("FAIL: marchingSquares2DIsolineExtraction")
+    }
+}
+
+testMarchingSquares()

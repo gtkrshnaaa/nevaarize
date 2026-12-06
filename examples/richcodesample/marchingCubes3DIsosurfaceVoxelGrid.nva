@@ -1,0 +1,24 @@
+// Marching Cubes 3D Isosurface Voxel Grid (8-corner bitmask)
+
+func testMarchingCubes() {
+    // 8 corners of a voxel: corners 0 and 1 >= iso (mask = 1 + 2 = 3)
+    vals = [1.5, 1.2, 0.4, 0.2, 0.1, 0.3, 0.0, 0.5]
+    iso = 1.0
+    mask = 0
+    bit = 1
+    k = 0
+    while (k < 8) {
+        if (vals[k] >= iso) {
+            mask = mask + bit
+        }
+        bit = bit * 2
+        k = k + 1
+    }
+    if (mask == 3) {
+        print("PASS: marchingCubes3DIsosurfaceVoxelGrid")
+    } else {
+        print("FAIL: marchingCubes3DIsosurfaceVoxelGrid")
+    }
+}
+
+testMarchingCubes()
