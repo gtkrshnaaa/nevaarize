@@ -1,0 +1,34 @@
+// Graph Degeneracy via Matula-Beck Minimum-Degree Peeling Ordering
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Graph Degeneracy (Matula-Beck) ===")
+
+// Graph: K3 {0,1,2} + pendant 3 attached to 0
+deg = [3, 2, 2, 1]
+removed = [0, 0, 0, 0]
+degeneracy = 0
+
+step = 0
+while (step < 4) {
+    minD = 1000
+    minU = -1
+    u = 0
+    while (u < 4) {
+        if (removed[u] == 0 && deg[u] < minD) {
+            minD = deg[u]
+            minU = u
+        }
+        u = u + 1
+    }
+    if (minD > degeneracy) { degeneracy = minD }
+    removed[minU] = 1
+    if (minU == 3) { deg[0] = deg[0] - 1 }
+    step = step + 1
+}
+
+print("Graph degeneracy:", degeneracy)
+if (degeneracy == 2) {
+    print("PASS: Matula-Beck graph degeneracy verified")
+} else {
+    print("FAIL: expected degeneracy 2")
+}

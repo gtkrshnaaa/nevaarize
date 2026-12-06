@@ -1,0 +1,37 @@
+// Triangle Counting via Node-Iterator Degree-Oriented Intersection
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Triangle Counting ===")
+
+// K4 has C(4, 3) = 4 triangles
+adj = [
+    [0, 1, 1, 1],
+    [1, 0, 1, 1],
+    [1, 1, 0, 1],
+    [1, 1, 1, 0]
+]
+triangles = 0
+u = 0
+while (u < 4) {
+    v = u + 1
+    while (v < 4) {
+        if (adj[u][v] == 1) {
+            w = v + 1
+            while (w < 4) {
+                if (adj[u][w] == 1 && adj[v][w] == 1) {
+                    triangles = triangles + 1
+                }
+                w = w + 1
+            }
+        }
+        v = v + 1
+    }
+    u = u + 1
+}
+
+print("Triangles counted in K4:", triangles)
+if (triangles == 4) {
+    print("PASS: Triangle counting node-iterator verified")
+} else {
+    print("FAIL: expected 4 triangles")
+}
