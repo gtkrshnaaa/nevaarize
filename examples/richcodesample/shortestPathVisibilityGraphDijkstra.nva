@@ -1,0 +1,32 @@
+// Shortest Path in Visibility Graph (Dijkstra on 4-node obstacle graph)
+
+func testShortestVisPath() {
+    // Adjacency matrix (scaled by 10, 9999 = blocked)
+    // 0: start, 1: cornerA, 2: cornerB, 3: goal
+    w01 = 50
+    w02 = 30
+    w13 = 40
+    w23 = 50
+    w03 = 9999
+    dist = [0, 9999, 9999, 9999]
+    if (dist[0] + w01 < dist[1]) {
+        dist[1] = dist[0] + w01
+    }
+    if (dist[0] + w02 < dist[2]) {
+        dist[2] = dist[0] + w02
+    }
+    if (dist[1] + w13 < dist[3]) {
+        dist[3] = dist[1] + w13
+    }
+    if (dist[2] + w23 < dist[3]) {
+        dist[3] = dist[2] + w23
+    }
+    // Best path: 0 -> 2 -> 3 = 30 + 50 = 80
+    if (dist[3] == 80) {
+        print("PASS: shortestPathVisibilityGraphDijkstra")
+    } else {
+        print("FAIL: shortestPathVisibilityGraphDijkstra")
+    }
+}
+
+testShortestVisPath()

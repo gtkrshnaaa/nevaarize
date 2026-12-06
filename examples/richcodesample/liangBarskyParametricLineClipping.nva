@@ -1,0 +1,36 @@
+// Liang-Barsky Parametric Line Clipping
+
+func testLiangBarsky() {
+    // Clip segment (0, 0) -> (10, 10) against [2, 8] x [3, 7]
+    x0 = 0.0
+    y0 = 0.0
+    dx = 10.0
+    dy = 10.0
+    t0 = 0.0
+    t1 = 1.0
+    // p = [-dx, dx, -dy, dy], q = [x0 - 2, 8 - x0, y0 - 3, 7 - y0]
+    ps = [-10.0, 10.0, -10.0, 10.0]
+    qs = [-2.0, 8.0, -3.0, 7.0]
+    k = 0
+    while (k < 4) {
+        r = qs[k] / ps[k]
+        if (ps[k] < 0.0) {
+            if (r > t0) {
+                t0 = r
+            }
+        } else {
+            if (r < t1) {
+                t1 = r
+            }
+        }
+        k = k + 1
+    }
+    // t0 = 0.3 (x=3, y=3), t1 = 0.7 (x=7, y=7)
+    if (t0 > 0.29 and t0 < 0.31 and t1 > 0.69 and t1 < 0.71) {
+        print("PASS: liangBarskyParametricLineClipping")
+    } else {
+        print("FAIL: liangBarskyParametricLineClipping")
+    }
+}
+
+testLiangBarsky()

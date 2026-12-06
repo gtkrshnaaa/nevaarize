@@ -1,0 +1,30 @@
+// Visibility Polygon Radial Angular Sweep (ray-segment distance check)
+
+func raySegHit(dx, dy, ax, ay, bx, by) {
+    // Ray from (0,0) in direction (dx, dy) against segment (ax,ay)-(bx,by)
+    ex = bx - ax
+    ey = by - ay
+    denom = dx * ey - dy * ex
+    if (denom == 0) {
+        return 1000000.0
+    }
+    t = (ax * ey - ay * ex) / (denom * 1.0)
+    u = (ax * dy - ay * dx) / (denom * 1.0)
+    if (t >= 0.0 and u >= 0.0 and u <= 1.0) {
+        return t
+    }
+    return 1000000.0
+}
+
+func testVisibilityPolygon() {
+    // Wall segment from (4, -2) to (4, 2)
+    t1 = raySegHit(1, 0, 4, -2, 4, 2)
+    t2 = raySegHit(0, 1, 4, -2, 4, 2)
+    if (t1 > 3.99 and t1 < 4.01 and t2 > 999999.0) {
+        print("PASS: visibilityPolygonRadialAngularSweep")
+    } else {
+        print("FAIL: visibilityPolygonRadialAngularSweep")
+    }
+}
+
+testVisibilityPolygon()
