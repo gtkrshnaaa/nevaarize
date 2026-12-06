@@ -1,0 +1,20 @@
+// Hill Cipher 2x2 Matrix Modulo 26 (encryption & modular inverse decryption)
+
+func testHillCipher() {
+    // Key matrix [[3, 3], [2, 5]], det = 15 - 6 = 9, inv(9) mod 26 = 3
+    // Inverse matrix: 3 * [[5, -3], [-2, 3]] mod 26 = [[15, 17], [20, 9]]
+    // Plaintext vector [7, 4] ("HE")
+    p0 = 7
+    p1 = 4
+    c0 = (3 * p0 + 3 * p1) % 26
+    c1 = (2 * p0 + 5 * p1) % 26
+    d0 = (15 * c0 + 17 * c1) % 26
+    d1 = (20 * c0 + 9 * c1) % 26
+    if (c0 == 7 and c1 == 8 and d0 == 7 and d1 == 4) {
+        print("PASS: hillCipher2x2MatrixModulo26")
+    } else {
+        print("FAIL: hillCipher2x2MatrixModulo26")
+    }
+}
+
+testHillCipher()

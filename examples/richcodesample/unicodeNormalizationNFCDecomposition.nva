@@ -1,0 +1,26 @@
+// Unicode Normalization NFC/NFD Decomposition (canonical combining class ordering)
+
+func testUnicodeNfc() {
+    // Simulate NFD: base 'e' (101) + combining acute (769) -> NFC 'e-acute' (233)
+    base = 101
+    comb = 769
+    composed = 0
+    if (base == 101 and comb == 769) {
+        composed = 233
+    }
+    // Canonical ordering of combining marks: ccc(769)=230, ccc(803)=220 -> 803 before 769
+    marks = [769, 803]
+    cccs = [230, 220]
+    if (cccs[0] > cccs[1]) {
+        tmp = marks[0]
+        marks[0] = marks[1]
+        marks[1] = tmp
+    }
+    if (composed == 233 and marks[0] == 803 and marks[1] == 769) {
+        print("PASS: unicodeNormalizationNFCDecomposition")
+    } else {
+        print("FAIL: unicodeNormalizationNFCDecomposition")
+    }
+}
+
+testUnicodeNfc()

@@ -1,0 +1,30 @@
+// Caesar & Vigenere Polyalphabetic Ciphers (modulo-26 shift & keystream)
+
+func testCiphers() {
+    // Plaintext [7, 4, 11, 11, 14] ("HELLO"), key [10, 4, 24] ("KEY")
+    pt = [7, 4, 11, 11, 14]
+    key = [10, 4, 24]
+    ct = []
+    i = 0
+    while (i < pt.length) {
+        k = key[i % key.length]
+        ct.push((pt[i] + k) % 26)
+        i = i + 1
+    }
+    // Decrypt
+    dec = []
+    j = 0
+    while (j < ct.length) {
+        k = key[j % key.length]
+        dec.push((ct[j] - k + 26) % 26)
+        j = j + 1
+    }
+    ok = (ct[0] == 17 and ct[1] == 8 and ct[2] == 9 and dec[0] == 7 and dec[4] == 14)
+    if (ok) {
+        print("PASS: caesarVigenerePolyalphabeticCiphers")
+    } else {
+        print("FAIL: caesarVigenerePolyalphabeticCiphers")
+    }
+}
+
+testCiphers()

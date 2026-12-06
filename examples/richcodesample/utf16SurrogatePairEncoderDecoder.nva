@@ -1,0 +1,17 @@
+// UTF-16 Surrogate Pair Encoder/Decoder (BMP & supplementary plane U+10000..U+10FFFF)
+
+func testUtf16Surrogate() {
+    // U+1F600 (128512) -> high 0xD83D (55357), low 0xDE00 (56832)
+    cp = 128512
+    u = cp - 65536
+    high = 55296 + ((u - (u % 1024)) / 1024)
+    low = 56320 + (u % 1024)
+    decoded = 65536 + (high - 55296) * 1024 + (low - 56320)
+    if (high == 55357 and low == 56832 and decoded == 128512) {
+        print("PASS: utf16SurrogatePairEncoderDecoder")
+    } else {
+        print("FAIL: utf16SurrogatePairEncoderDecoder")
+    }
+}
+
+testUtf16Surrogate()
