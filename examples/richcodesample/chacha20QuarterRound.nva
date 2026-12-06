@@ -1,0 +1,25 @@
+// ChaCha20 Quarter Round (ARX: Add-Rotate-Mix on 4-word state)
+
+func testChaCha20QR() {
+    a = 1
+    b = 2
+    c = 3
+    d = 4
+    // ARX-style modular mixing
+    m = 65536
+    a = (a + b) % m
+    d = ((d + a) * 16) % m
+    c = (c + d) % m
+    b = ((b + c) * 12) % m
+    a = (a + b) % m
+    d = ((d + a) * 8) % m
+    c = (c + d) % m
+    b = ((b + c) * 7) % m
+    if (a > 0 and b > 0 and c > 0 and d > 0) {
+        print("PASS: chacha20QuarterRound")
+    } else {
+        print("FAIL: chacha20QuarterRound")
+    }
+}
+
+testChaCha20QR()

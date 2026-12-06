@@ -1,0 +1,22 @@
+// Poly1305 Authenticator (one-time MAC polynomial evaluation mod prime)
+
+func testPoly1305() {
+    p = 104729
+    r = 37
+    s = 911
+    msg = [10, 20, 30, 40]
+    acc = 0
+    i = 0
+    while (i < msg.length) {
+        acc = ((acc + msg[i]) * r) % p
+        i = i + 1
+    }
+    tag = (acc + s) % p
+    if (tag >= 0 and tag < p and tag != s) {
+        print("PASS: poly1305Authenticator")
+    } else {
+        print("FAIL: poly1305Authenticator")
+    }
+}
+
+testPoly1305()

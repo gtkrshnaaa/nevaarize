@@ -1,0 +1,31 @@
+// AES-192 Rounds (12-round key schedule & invertible round transformation)
+
+func testAes192() {
+    rounds = 12
+    state = [11, 22, 33, 44]
+    r = 0
+    while (r < rounds) {
+        i = 0
+        while (i < 4) {
+            state[i] = (state[i] + r * 7 + 13) % 256
+            i = i + 1
+        }
+        r = r + 1
+    }
+    r = rounds - 1
+    while (r >= 0) {
+        i = 0
+        while (i < 4) {
+            state[i] = (state[i] - r * 7 - 13 + 2560) % 256
+            i = i + 1
+        }
+        r = r - 1
+    }
+    if (state[0] == 11 and state[3] == 44) {
+        print("PASS: aes192Rounds")
+    } else {
+        print("FAIL: aes192Rounds")
+    }
+}
+
+testAes192()

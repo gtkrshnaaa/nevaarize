@@ -1,0 +1,28 @@
+// AES-GCM GHASH Tag (polynomial evaluation over finite field)
+
+func testGhash() {
+    // Horner's method: y = (y + block) * H mod 65521
+    h = 131
+    p = 65521
+    blocks = [12, 34, 56, 78]
+    y = 0
+    i = 0
+    while (i < blocks.length) {
+        y = ((y + blocks[i]) * h) % p
+        i = i + 1
+    }
+    // Verify deterministic tag
+    y2 = 0
+    i = 0
+    while (i < blocks.length) {
+        y2 = ((y2 + blocks[i]) * h) % p
+        i = i + 1
+    }
+    if (y == y2 and y > 0) {
+        print("PASS: aesGcmGhashTag")
+    } else {
+        print("FAIL: aesGcmGhashTag")
+    }
+}
+
+testGhash()
