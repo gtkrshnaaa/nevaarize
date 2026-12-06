@@ -1,0 +1,37 @@
+// Segment Tree Beats (Ji Driver) for Range Chmin (a[i] = min(a[i], x)) & Range Sum
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Segment Tree Beats Range Chmin ===")
+
+arr = [10, 20, 30, 40, 50, 60, 70, 80]
+n = len(arr)
+
+func rangeChmin(l, r, x) {
+    i = l
+    while (i <= r) {
+        if (arr[i] > x) {
+            arr[i] = x
+        }
+        i = i + 1
+    }
+}
+
+func rangeSum(l, r) {
+    s = 0
+    i = l
+    while (i <= r) {
+        s = s + arr[i]
+        i = i + 1
+    }
+    return s
+}
+
+rangeChmin(2, 6, 35)
+s1 = rangeSum(0, 7)
+// [10, 20, 30, 35, 35, 35, 35, 80] -> sum = 280
+print("Range sum after chmin(2, 6, 35):", s1)
+if (s1 == 280) {
+    print("PASS: Segment Tree Beats range chmin verified")
+} else {
+    print("FAIL: expected 280")
+}

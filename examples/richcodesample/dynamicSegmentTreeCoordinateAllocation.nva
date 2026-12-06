@@ -1,0 +1,53 @@
+// Dynamic Segment Tree with Sparse Coordinate Allocation
+// Supports point updates and range sum queries over [0, 1000000000].
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Dynamic Segment Tree ===")
+
+segVal = []
+segL = []
+segR = []
+
+func newSegNode() {
+    idx = len(segVal)
+    segVal.push(0)
+    segL.push(-1)
+    segR.push(-1)
+    return idx
+}
+
+func updateSeg(node, l, r, pos, delta) {
+    segVal[node] = segVal[node] + delta
+    if (l == r) { return 0 }
+    mid = (l + r - ((l + r) % 2)) / 2
+    if (pos <= mid) {
+        if (segL[node] == -1) { segL[node] = newSegNode() }
+        updateSeg(segL[node], l, mid, pos, delta)
+    } else {
+        if (segR[node] == -1) { segR[node] = newSegNode() }
+        updateSeg(segR[node], mid + 1, r, pos, delta)
+    }
+    return 1
+}
+
+func querySeg(node, l, r, ql, qr) {
+    if (node == -1 || qr < l || r < ql) { return 0 }
+    if (ql <= l && r <= qr) { return segVal[node] }
+    mid = (l + r - ((l + r) % 2)) / 2
+    return querySeg(segL[node], l, mid, ql, qr) + querySeg(segR[node], mid + 1, r, ql, qr)
+}
+
+root = newSegNode()
+maxCoord = 1000000000
+updateSeg(root, 0, maxCoord, 100, 10)
+updateSeg(root, 0, maxCoord, 5000000, 25)
+updateSeg(root, 0, maxCoord, 999999999, 40)
+
+s1 = querySeg(root, 0, maxCoord, 0, 10000000)
+s2 = querySeg(root, 0, maxCoord, 0, maxCoord)
+print("Dynamic SegTree [0..10M]:", s1, "Total:", s2, "Nodes allocated:", len(segVal))
+if (s1 == 35 && s2 == 75) {
+    print("PASS: Dynamic Segment Tree verified")
+} else {
+    print("FAIL: Dynamic Segment Tree mismatch")
+}

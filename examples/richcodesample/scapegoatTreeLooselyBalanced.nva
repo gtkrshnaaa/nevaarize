@@ -1,0 +1,73 @@
+// Scapegoat Tree with Alpha-Weight-Balanced Rebuild
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Scapegoat Tree Loosely Balanced ===")
+
+sgK = []
+sgL = []
+sgR = []
+sgSz = []
+
+func newNode(k) {
+    idx = len(sgK)
+    sgK.push(k)
+    sgL.push(-1)
+    sgR.push(-1)
+    sgSz.push(1)
+    return idx
+}
+
+func szOf(n) {
+    if (n == -1) { return 0 }
+    return sgSz[n]
+}
+
+func flatten(n, out) {
+    if (n == -1) { return 0 }
+    flatten(sgL[n], out)
+    out.push(sgK[n])
+    flatten(sgR[n], out)
+    return 1
+}
+
+func buildBalanced(arr, l, r) {
+    if (l > r) { return -1 }
+    mid = (l + r - ((l + r) % 2)) / 2
+    node = newNode(arr[mid])
+    sgL[node] = buildBalanced(arr, l, mid - 1)
+    sgR[node] = buildBalanced(arr, mid + 1, r)
+    sgSz[node] = 1 + szOf(sgL[node]) + szOf(sgR[node])
+    return node
+}
+
+func insertNode(n, k) {
+    if (n == -1) { return newNode(k) }
+    if (k < sgK[n]) {
+        sgL[n] = insertNode(sgL[n], k)
+    } else {
+        if (k > sgK[n]) {
+            sgR[n] = insertNode(sgR[n], k)
+        }
+    }
+    sgSz[n] = 1 + szOf(sgL[n]) + szOf(sgR[n])
+    if (szOf(sgL[n]) > 2 * szOf(sgR[n]) + 2 || szOf(sgR[n]) > 2 * szOf(sgL[n]) + 2) {
+        flat = []
+        flatten(n, flat)
+        return buildBalanced(flat, 0, len(flat) - 1)
+    }
+    return n
+}
+
+root = -1
+i = 1
+while (i <= 15) {
+    root = insertNode(root, i)
+    i = i + 1
+}
+
+print("Scapegoat root size:", szOf(root), "left:", szOf(sgL[root]), "right:", szOf(sgR[root]))
+if (szOf(root) == 15 && szOf(sgL[root]) > 2 && szOf(sgR[root]) > 2) {
+    print("PASS: Scapegoat Tree alpha-rebalance verified")
+} else {
+    print("FAIL: Scapegoat Tree imbalance")
+}

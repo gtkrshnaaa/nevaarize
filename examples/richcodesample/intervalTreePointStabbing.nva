@@ -1,0 +1,63 @@
+// Interval Tree for Point Stabbing Queries
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Interval Tree Point Stabbing ===")
+
+ivLow = []
+ivHigh = []
+ivMax = []
+ivLeft = []
+ivRight = []
+
+func newIv(lo, hi) {
+    idx = len(ivLow)
+    ivLow.push(lo)
+    ivHigh.push(hi)
+    ivMax.push(hi)
+    ivLeft.push(-1)
+    ivRight.push(-1)
+    return idx
+}
+
+func insertIv(n, lo, hi) {
+    if (n == -1) { return newIv(lo, hi) }
+    if (lo < ivLow[n]) {
+        ivLeft[n] = insertIv(ivLeft[n], lo, hi)
+    } else {
+        ivRight[n] = insertIv(ivRight[n], lo, hi)
+    }
+    if (hi > ivMax[n]) { ivMax[n] = hi }
+    return n
+}
+
+func stabPoint(n, p, out) {
+    if (n == -1) { return 0 }
+    if (p > ivMax[n]) { return 0 }
+    if (ivLeft[n] != -1 && ivMax[ivLeft[n]] >= p) {
+        stabPoint(ivLeft[n], p, out)
+    }
+    if (ivLow[n] <= p && p <= ivHigh[n]) {
+        out.push(n)
+    }
+    if (p >= ivLow[n]) {
+        stabPoint(ivRight[n], p, out)
+    }
+    return 1
+}
+
+root = -1
+root = insertIv(root, 15, 20)
+root = insertIv(root, 10, 30)
+root = insertIv(root, 17, 19)
+root = insertIv(root, 5, 20)
+root = insertIv(root, 12, 15)
+root = insertIv(root, 30, 40)
+
+hits = []
+stabPoint(root, 18, hits)
+print("Intervals stabbing x=18:", len(hits))
+if (len(hits) == 4) {
+    print("PASS: Interval Tree point stabbing verified")
+} else {
+    print("FAIL: expected 4 intervals")
+}
