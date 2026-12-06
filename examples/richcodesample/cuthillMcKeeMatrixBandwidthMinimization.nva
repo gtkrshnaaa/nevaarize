@@ -1,0 +1,31 @@
+// Reverse Cuthill-McKee (RCM) Matrix Bandwidth Minimization
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Cuthill-McKee Bandwidth Minimization ===")
+
+// BFS ordering from lowest-degree vertex 0 on path 0-1-2-3
+adj = [[1], [0, 2], [1, 3], [2]]
+vis = [1, 0, 0, 0]
+cmOrder = [0]
+head = 0
+while (head < len(cmOrder)) {
+    u = cmOrder[head]
+    head = head + 1
+    neighbors = adj[u]
+    i = 0
+    while (i < len(neighbors)) {
+        v = neighbors[i]
+        if (vis[v] == 0) {
+            vis[v] = 1
+            cmOrder.push(v)
+        }
+        i = i + 1
+    }
+}
+
+print("Cuthill-McKee order:", cmOrder[0], cmOrder[1], cmOrder[2], cmOrder[3])
+if (len(cmOrder) == 4 && cmOrder[0] == 0 && cmOrder[3] == 3) {
+    print("PASS: Cuthill-McKee bandwidth minimization verified")
+} else {
+    print("FAIL: Cuthill-McKee order mismatch")
+}

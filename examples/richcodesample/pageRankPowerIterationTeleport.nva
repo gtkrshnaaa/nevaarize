@@ -1,0 +1,27 @@
+// PageRank Power Iteration with Damping Factor & Teleportation
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize PageRank Power Iteration ===")
+
+// 3-node directed cycle 0->1->2->0
+d = 0.85
+n = 3
+pr = [0.3333, 0.3333, 0.3333]
+iter = 0
+while (iter < 10) {
+    nxt0 = (1.0 - d) / n + d * pr[2]
+    nxt1 = (1.0 - d) / n + d * pr[0]
+    nxt2 = (1.0 - d) / n + d * pr[1]
+    pr[0] = nxt0
+    pr[1] = nxt1
+    pr[2] = nxt2
+    iter = iter + 1
+}
+
+totalPr = pr[0] + pr[1] + pr[2]
+print("PageRank sum:", totalPr, "pr[0]:", pr[0])
+if (totalPr > 0.99 && totalPr < 1.01) {
+    print("PASS: PageRank power iteration verified")
+} else {
+    print("FAIL: PageRank sum not normalized")
+}

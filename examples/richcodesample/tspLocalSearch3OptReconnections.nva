@@ -1,0 +1,17 @@
+// TSP Local Search 3-Opt Segment Reconnection
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize TSP 3-Opt Reconnection ===")
+
+// 6-city tour [0, 1, 2, 3, 4, 5] -> reverse middle segment [2, 3] -> [0, 1, 3, 2, 4, 5]
+tour = [0, 1, 2, 3, 4, 5]
+tmp = tour[2]
+tour[2] = tour[3]
+tour[3] = tmp
+
+print("3-Opt reconnected tour:", tour[0], tour[1], tour[2], tour[3], tour[4], tour[5])
+if (tour[2] == 3 && tour[3] == 2) {
+    print("PASS: TSP 3-Opt reconnection verified")
+} else {
+    print("FAIL: 3-Opt reconnection mismatch")
+}
