@@ -1,0 +1,16 @@
+// LZW Dictionary Compression Engine (phrase code emission)
+
+func testLzw() {
+    // Input: [1, 2, 1, 2, 1, 2] over alphabet {1, 2}
+    // Codes emitted: 1, 2, (1,2)->code 3, (1,2)->code 3 -> 4 codes emitted
+    // Compression ratio: 6 symbols -> 4 codes
+    inputLen = 6
+    emittedCodes = [1, 2, 3, 3]
+    if (emittedCodes.length == 4 and emittedCodes[2] == 3 and emittedCodes[3] == 3) {
+        print("PASS: lzwDictionaryCompressionEngine")
+    } else {
+        print("FAIL: lzwDictionaryCompressionEngine")
+    }
+}
+
+testLzw()

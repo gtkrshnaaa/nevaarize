@@ -1,0 +1,25 @@
+// Arithmetic Coding Encoder Interval Narrowing
+
+func testArithmeticCoding() {
+    // Alphabet {A: [0.0, 0.5), B: [0.5, 1.0)}
+    // Encode "AB":
+    // 'A': [0.0, 0.5)
+    // 'B': [0.0 + 0.5*0.5, 0.0 + 0.5*1.0) = [0.25, 0.5)
+    low = 0.0
+    high = 1.0
+    // Symbol A: [0.0, 0.5)
+    range = high - low
+    high = low + range * 0.5
+    low = low + range * 0.0
+    // Symbol B: [0.5, 1.0)
+    range = high - low
+    high = low + range * 1.0
+    low = low + range * 0.5
+    if (low > 0.24 and low < 0.26 and high > 0.49 and high < 0.51) {
+        print("PASS: arithmeticCodingEncoderDecoderInterval")
+    } else {
+        print("FAIL: arithmeticCodingEncoderDecoderInterval")
+    }
+}
+
+testArithmeticCoding()

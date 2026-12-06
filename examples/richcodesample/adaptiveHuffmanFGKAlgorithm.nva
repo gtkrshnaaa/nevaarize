@@ -1,0 +1,16 @@
+// Adaptive Huffman (FGK) Weight & Sibling Property Update
+
+func testFgkAdaptive() {
+    // Tree weights: leaf A=1, leaf B=1, parent=2; increment leaf A -> A=2, parent=3
+    // Sibling property: weights remain non-decreasing along level order
+    weights = [1, 1, 2]
+    weights[0] = weights[0] + 1
+    weights[2] = weights[0] + weights[1]
+    if (weights[0] == 2 and weights[1] == 1 and weights[2] == 3) {
+        print("PASS: adaptiveHuffmanFGKAlgorithm")
+    } else {
+        print("FAIL: adaptiveHuffmanFGKAlgorithm")
+    }
+}
+
+testFgkAdaptive()

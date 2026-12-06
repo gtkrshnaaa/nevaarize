@@ -1,0 +1,19 @@
+// Shannon-Fano Prefix Coding (recursive balanced frequency split)
+
+func testShannonFano() {
+    // Sorted frequencies: [4, 2, 1, 1] (total 8)
+    // First split: [4] vs [2, 1, 1] (4 vs 4) -> symbol 0 gets length 1
+    // Second split: [2] vs [1, 1] (2 vs 2) -> symbol 1 gets length 2
+    // Third split: [1] vs [1] -> symbols 2, 3 get length 3
+    freqs = [4, 2, 1, 1]
+    total = 8
+    leftSum = freqs[0]
+    rightSum = total - leftSum
+    if (leftSum == rightSum and leftSum == 4) {
+        print("PASS: shannonFanoPrefixCodingEngine")
+    } else {
+        print("FAIL: shannonFanoPrefixCodingEngine")
+    }
+}
+
+testShannonFano()

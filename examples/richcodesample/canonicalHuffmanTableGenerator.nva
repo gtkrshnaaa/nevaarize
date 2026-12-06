@@ -1,0 +1,31 @@
+// Canonical Huffman Code Table Generator
+
+func testCanonicalHuffman() {
+    // Code lengths sorted by (length, symbol): [1, 2, 3, 3]
+    // Canonical codes:
+    // len 1: 0 (0)
+    // len 2: (0 + 1) * 2 = 2 -> 10
+    // len 3: (2 + 1) * 2 = 6 -> 110
+    // len 3: 6 + 1 = 7 -> 111
+    lengths = [1, 2, 3, 3]
+    codes = [0, 0, 0, 0]
+    code = 0
+    prevLen = lengths[0]
+    i = 0
+    while (i < 4) {
+        while (prevLen < lengths[i]) {
+            code = code * 2
+            prevLen = prevLen + 1
+        }
+        codes[i] = code
+        code = code + 1
+        i = i + 1
+    }
+    if (codes[0] == 0 and codes[1] == 2 and codes[2] == 6 and codes[3] == 7) {
+        print("PASS: canonicalHuffmanTableGenerator")
+    } else {
+        print("FAIL: canonicalHuffmanTableGenerator")
+    }
+}
+
+testCanonicalHuffman()
