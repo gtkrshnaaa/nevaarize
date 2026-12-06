@@ -1,0 +1,75 @@
+// 3D Fenwick Tree (Binary Indexed Tree) for Subvolume Sum Queries
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 3D Fenwick Tree ===")
+
+nx = 3
+ny = 3
+nz = 3
+strideY = nz + 1
+strideX = (ny + 1) * strideY
+totalSize = (nx + 1) * strideX
+
+bit = []
+idx = 0
+while (idx < totalSize) {
+    bit.push(0)
+    idx = idx + 1
+}
+
+func lowbit(x) {
+    p = 1
+    while ((x % (p * 2)) == 0) {
+        p = p * 2
+    }
+    return p
+}
+
+func update3D(x, y, z, val) {
+    i = x
+    while (i <= nx) {
+        j = y
+        while (j <= ny) {
+            k = z
+            while (k <= nz) {
+                pos = i * strideX + j * strideY + k
+                bit[pos] = bit[pos] + val
+                k = k + lowbit(k)
+            }
+            j = j + lowbit(j)
+        }
+        i = i + lowbit(i)
+    }
+}
+
+func query3D(x, y, z) {
+    sum = 0
+    i = x
+    while (i > 0) {
+        j = y
+        while (j > 0) {
+            k = z
+            while (k > 0) {
+                pos = i * strideX + j * strideY + k
+                sum = sum + bit[pos]
+                k = k - lowbit(k)
+            }
+            j = j - lowbit(j)
+        }
+        i = i - lowbit(i)
+    }
+    return sum
+}
+
+update3D(1, 1, 1, 5)
+update3D(2, 2, 2, 10)
+update3D(3, 3, 3, 15)
+
+s1 = query3D(2, 2, 2)
+s2 = query3D(3, 3, 3)
+print("Prefix (2,2,2):", s1, "Prefix (3,3,3):", s2)
+if (s1 == 15 && s2 == 30) {
+    print("PASS: 3D Fenwick Tree verified")
+} else {
+    print("FAIL: 3D Fenwick Tree mismatch")
+}

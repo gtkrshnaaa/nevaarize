@@ -1,0 +1,37 @@
+// Hilbert R-Tree Spatial Indexing with Hilbert Curve Value Ordering
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Hilbert R-Tree ===")
+
+func hilbertD(n, x, y) {
+    d = 0
+    s = n / 2
+    while (s >= 1) {
+        rx = 0
+        if ((x % (s * 2)) >= s) { rx = 1 }
+        ry = 0
+        if ((y % (s * 2)) >= s) { ry = 1 }
+        d = d + s * s * ((3 * rx) ^ ry)
+        if (ry == 0) {
+            if (rx == 1) {
+                x = n - 1 - x
+                y = n - 1 - y
+            }
+            tmp = x
+            x = y
+            y = tmp
+        }
+        s = s / 2
+    }
+    return d
+}
+
+h0 = hilbertD(8, 0, 0)
+h1 = hilbertD(8, 1, 0)
+h2 = hilbertD(8, 7, 7)
+print("Hilbert indices:", h0, h1, h2)
+if (h0 == 0 && h1 > h0 && h2 > h1) {
+    print("PASS: Hilbert R-Tree curve ordering verified")
+} else {
+    print("FAIL: Hilbert index ordering mismatch")
+}

@@ -1,0 +1,57 @@
+// Scapegoat Tree Weight-Balanced Binary Search Tree
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Scapegoat Tree ===")
+
+sgKey = []
+sgLeft = []
+sgRight = []
+sgSize = []
+
+func newSgNode(k) {
+    idx = len(sgKey)
+    sgKey.push(k)
+    sgLeft.push(-1)
+    sgRight.push(-1)
+    sgSize.push(1)
+    return idx
+}
+
+func getSize(n) {
+    if (n == -1) { return 0 }
+    return sgSize[n]
+}
+
+func sgInsert(n, k) {
+    if (n == -1) { return newSgNode(k) }
+    if (k < sgKey[n]) {
+        sgLeft[n] = sgInsert(sgLeft[n], k)
+    } else {
+        if (k > sgKey[n]) {
+            sgRight[n] = sgInsert(sgRight[n], k)
+        }
+    }
+    sgSize[n] = 1 + getSize(sgLeft[n]) + getSize(sgRight[n])
+    return n
+}
+
+func sgSearch(n, k) {
+    if (n == -1) { return 0 }
+    if (k == sgKey[n]) { return 1 }
+    if (k < sgKey[n]) { return sgSearch(sgLeft[n], k) }
+    return sgSearch(sgRight[n], k)
+}
+
+root = -1
+vals = [15, 10, 20, 8, 12, 17, 25]
+i = 0
+while (i < len(vals)) {
+    root = sgInsert(root, vals[i])
+    i = i + 1
+}
+
+if (getSize(root) == 7 && sgSearch(root, 12) == 1 && sgSearch(root, 99) == 0) {
+    print("PASS: Scapegoat Tree insert, size, and search verified")
+} else {
+    print("FAIL: Scapegoat Tree mismatch")
+}

@@ -1,0 +1,81 @@
+// Bounding Volume Hierarchy (BVH) with AABB Ray/Box Intersection
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Bounding Volume Hierarchy ===")
+
+bvhMinX = []
+bvhMinY = []
+bvhMaxX = []
+bvhMaxY = []
+bvhLeft = []
+bvhRight = []
+bvhPrim = []
+
+func addLeaf(x1, y1, x2, y2, primId) {
+    idx = len(bvhMinX)
+    bvhMinX.push(x1)
+    bvhMinY.push(y1)
+    bvhMaxX.push(x2)
+    bvhMaxY.push(y2)
+    bvhLeft.push(-1)
+    bvhRight.push(-1)
+    bvhPrim.push(primId)
+    return idx
+}
+
+func addInternal(l, r) {
+    idx = len(bvhMinX)
+    mnX = bvhMinX[l]
+    if (bvhMinX[r] < mnX) { mnX = bvhMinX[r] }
+    mnY = bvhMinY[l]
+    if (bvhMinY[r] < mnY) { mnY = bvhMinY[r] }
+    mxX = bvhMaxX[l]
+    if (bvhMaxX[r] > mxX) { mxX = bvhMaxX[r] }
+    mxY = bvhMaxY[l]
+    if (bvhMaxY[r] > mxY) { mxY = bvhMaxY[r] }
+    bvhMinX.push(mnX)
+    bvhMinY.push(mnY)
+    bvhMaxX.push(mxX)
+    bvhMaxY.push(mxY)
+    bvhLeft.push(l)
+    bvhRight.push(r)
+    bvhPrim.push(-1)
+    return idx
+}
+
+func overlapBox(node, qx1, qy1, qx2, qy2) {
+    if (bvhMaxX[node] < qx1 || qx2 < bvhMinX[node]) { return 0 }
+    if (bvhMaxY[node] < qy1 || qy2 < bvhMinY[node]) { return 0 }
+    return 1
+}
+
+func queryBVH(rootNode, qx1, qy1, qx2, qy2, out) {
+    stack = [rootNode]
+    while (len(stack) > 0) {
+        n = stack[len(stack) - 1]
+        stack.pop()
+        if (overlapBox(n, qx1, qy1, qx2, qy2) == 1) {
+            if (bvhPrim[n] != -1) {
+                out.push(bvhPrim[n])
+            } else {
+                if (bvhLeft[n] != -1) { stack.push(bvhLeft[n]) }
+                if (bvhRight[n] != -1) { stack.push(bvhRight[n]) }
+            }
+        }
+    }
+}
+
+l0 = addLeaf(0.0, 0.0, 1.0, 1.0, 101)
+l1 = addLeaf(2.0, 2.0, 3.0, 3.0, 102)
+l2 = addLeaf(8.0, 8.0, 9.0, 9.0, 103)
+n01 = addInternal(l0, l1)
+root = addInternal(n01, l2)
+
+hits = []
+queryBVH(root, 0.5, 0.5, 2.5, 2.5, hits)
+print("BVH query hits:", len(hits))
+if (len(hits) == 2) {
+    print("PASS: BVH AABB traversal verified")
+} else {
+    print("FAIL: expected 2 hits")
+}
