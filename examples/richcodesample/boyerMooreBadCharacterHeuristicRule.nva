@@ -1,0 +1,40 @@
+// Boyer-Moore Bad Character Heuristic Rule
+
+func testBoyerMooreBadChar() {
+    // Alphabet size 4 (0..3), Pattern: [1, 2, 3, 1] (m = 4)
+    // Last occurrence: 1->3, 2->1, 3->2, 0->-1
+    pat = [1, 2, 3, 1]
+    badChar = [-1, -1, -1, -1]
+    k = 0
+    while (k < 4) {
+        badChar[pat[k]] = k
+        k = k + 1
+    }
+    // Text: [0, 0, 0, 0, 1, 2, 3, 1]
+    txt = [0, 0, 0, 0, 1, 2, 3, 1]
+    s = 0
+    matchPos = -1
+    while (s <= 8 - 4) {
+        j = 3
+        while (j >= 0 and pat[j] == txt[s + j]) {
+            j = j - 1
+        }
+        if (j < 0) {
+            matchPos = s
+            s = s + 4
+        } else {
+            shift = j - badChar[txt[s + j]]
+            if (shift < 1) {
+                shift = 1
+            }
+            s = s + shift
+        }
+    }
+    if (matchPos == 4) {
+        print("PASS: boyerMooreBadCharacterHeuristicRule")
+    } else {
+        print("FAIL: boyerMooreBadCharacterHeuristicRule")
+    }
+}
+
+testBoyerMooreBadChar()

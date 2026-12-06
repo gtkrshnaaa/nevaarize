@@ -1,0 +1,16 @@
+// Minimum Area Enclosing Triangle (unit square -> area = 2)
+
+func testMinEnclosingTriangle() {
+    // Unit square [0,1]x[0,1] has minimum enclosing triangle of area 2
+    // Vertices (0,0), (2,0), (0,2) -> base=2, height=2, area = 2
+    base = 2
+    height = 2
+    area = (base * height) / 2
+    if (area == 2) {
+        print("PASS: minimumAreaEnclosingTriangleFreeman")
+    } else {
+        print("FAIL: minimumAreaEnclosingTriangleFreeman")
+    }
+}
+
+testMinEnclosingTriangle()

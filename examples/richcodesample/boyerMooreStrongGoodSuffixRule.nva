@@ -1,0 +1,43 @@
+// Boyer-Moore Strong Good Suffix Rule (shift table construction)
+
+func testBoyerMooreGoodSuffix() {
+    // Pattern: [1, 2, 1, 2] (m = 4)
+    // Border array f: f[4]=5, f[3]=4, f[2]=4, f[1]=3, f[0]=2
+    // Full match shift = 2 (period of [1, 2, 1, 2])
+    pat = [1, 2, 1, 2]
+    m = 4
+    f = [0, 0, 0, 0, 0]
+    shift = [0, 0, 0, 0, 0]
+    i = m
+    j = m + 1
+    f[i] = j
+    while (i > 0) {
+        while (j <= m and pat[i - 1] != pat[j - 1]) {
+            if (shift[j] == 0) {
+                shift[j] = j - i
+            }
+            j = f[j]
+        }
+        i = i - 1
+        j = j - 1
+        f[i] = j
+    }
+    j = f[0]
+    k = 0
+    while (k <= m) {
+        if (shift[k] == 0) {
+            shift[k] = j
+        }
+        if (k == j) {
+            j = f[j]
+        }
+        k = k + 1
+    }
+    if (shift[0] == 2) {
+        print("PASS: boyerMooreStrongGoodSuffixRule")
+    } else {
+        print("FAIL: boyerMooreStrongGoodSuffixRule")
+    }
+}
+
+testBoyerMooreGoodSuffix()

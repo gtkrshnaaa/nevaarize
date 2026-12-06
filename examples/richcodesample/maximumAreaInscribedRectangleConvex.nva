@@ -1,0 +1,23 @@
+// Maximum Area Inscribed Rectangle in Convex Polygon (triangle)
+
+func testMaxInscribedRect() {
+    // Right triangle (0,0), (4,0), (0,4): max inscribed axis-aligned rectangle
+    // has width = 2, height = 2 -> area = 4 (half of triangle area 8)
+    bestArea = 0
+    w = 1
+    while (w < 4) {
+        h = 4 - w
+        area = w * h
+        if (area > bestArea) {
+            bestArea = area
+        }
+        w = w + 1
+    }
+    if (bestArea == 4) {
+        print("PASS: maximumAreaInscribedRectangleConvex")
+    } else {
+        print("FAIL: maximumAreaInscribedRectangleConvex")
+    }
+}
+
+testMaxInscribedRect()
