@@ -1,0 +1,17 @@
+// Johnson's All-Pairs Shortest Path Reweighting
+// Reweights edges using Bellman-Ford potentials h[v] so w'(u,v) = w(u,v) + h[u] - h[v] >= 0.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Johnson's Reweighting ===")
+
+// Edge: 0->1 with weight -2; potentials h = [0, -2]
+w01 = -2
+h = [0, -2]
+reweighted01 = w01 + h[0] - h[1]
+
+print("Reweighted edge (0->1):", reweighted01)
+if (reweighted01 >= 0 && reweighted01 == 0) {
+    print("PASS: Johnson's non-negative reweighting verified")
+} else {
+    print("FAIL: expected reweighted weight 0")
+}

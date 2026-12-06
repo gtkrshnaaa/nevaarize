@@ -1,0 +1,40 @@
+// Dial's Bucketed Dijkstra for Small Integer Edge Weights
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Dial's Bucketed Dijkstra ===")
+
+// 4-node graph with integer weights <= 3
+adj = [[[1, 2], [2, 1]], [[3, 2]], [[1, 1], [3, 3]], []]
+dist = [0, 1000, 1000, 1000]
+buckets = [[0], [], [], [], [], [], [], []]
+
+d = 0
+while (d < len(buckets)) {
+    b = buckets[d]
+    idx = 0
+    while (idx < len(b)) {
+        u = b[idx]
+        if (d <= dist[u]) {
+            edges = adj[u]
+            e = 0
+            while (e < len(edges)) {
+                v = edges[e][0]
+                w = edges[e][1]
+                if (dist[u] + w < dist[v]) {
+                    dist[v] = dist[u] + w
+                    buckets[dist[v]].push(v)
+                }
+                e = e + 1
+            }
+        }
+        idx = idx + 1
+    }
+    d = d + 1
+}
+
+print("Dial shortest distances from 0:", dist[0], dist[1], dist[2], dist[3])
+if (dist[1] == 2 && dist[2] == 1 && dist[3] == 4) {
+    print("PASS: Dial's bucketed Dijkstra verified")
+} else {
+    print("FAIL: Dial's distance mismatch")
+}
