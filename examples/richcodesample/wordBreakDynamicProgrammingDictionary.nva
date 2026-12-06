@@ -1,0 +1,27 @@
+// Word Break Dynamic Programming Dictionary (segmentation feasibility)
+
+func testWordBreak() {
+    // Sequence [1, 2, 3, 4], dict = {[1, 2], [3, 4]}
+    s = [1, 2, 3, 4]
+    n = s.length
+    dp = [true, false, false, false, false]
+    i = 1
+    while (i <= n) {
+        // Check 2-element dictionary words [1,2] and [3,4]
+        if (i >= 2 and dp[i - 2]) {
+            a = s[i - 2]
+            b = s[i - 1]
+            if ((a == 1 and b == 2) or (a == 3 and b == 4)) {
+                dp[i] = true
+            }
+        }
+        i = i + 1
+    }
+    if (dp[n]) {
+        print("PASS: wordBreakDynamicProgrammingDictionary")
+    } else {
+        print("FAIL: wordBreakDynamicProgrammingDictionary")
+    }
+}
+
+testWordBreak()

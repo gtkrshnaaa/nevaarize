@@ -1,0 +1,38 @@
+// Count Palindromic Substrings (Manacher-style center expansion)
+
+func countPalindromes(s) {
+    n = s.length
+    total = 0
+    c = 0
+    while (c < n) {
+        // Odd length
+        l = c
+        r = c
+        while (l >= 0 and r < n and s[l] == s[r]) {
+            total = total + 1
+            l = l - 1
+            r = r + 1
+        }
+        // Even length
+        l = c
+        r = c + 1
+        while (l >= 0 and r < n and s[l] == s[r]) {
+            total = total + 1
+            l = l - 1
+            r = r + 1
+        }
+        c = c + 1
+    }
+    return total
+}
+
+func testManacherCount() {
+    // "aaa" -> [1, 1, 1] -> 6 palindromic substrings
+    if (countPalindromes([1, 1, 1]) == 6 and countPalindromes([1, 2, 1]) == 4) {
+        print("PASS: countPalindromicSubstringsManacher")
+    } else {
+        print("FAIL: countPalindromicSubstringsManacher")
+    }
+}
+
+testManacherCount()

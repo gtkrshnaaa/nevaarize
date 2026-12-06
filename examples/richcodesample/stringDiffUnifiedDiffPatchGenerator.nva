@@ -1,0 +1,46 @@
+// String Diff Unified Diff Patch Generator (LCS-based add/del hunk count)
+
+func testUnifiedDiff() {
+    a = [1, 2, 3, 4]
+    b = [1, 5, 3, 4, 6]
+    // LCS of a and b is [1, 3, 4] (len 3); deletions = 4-3 = 1, insertions = 5-3 = 2
+    n = a.length
+    m = b.length
+    dp = []
+    i = 0
+    while (i <= n) {
+        row = []
+        j = 0
+        while (j <= m) {
+            row.push(0)
+            j = j + 1
+        }
+        dp.push(row)
+        i = i + 1
+    }
+    i = 1
+    while (i <= n) {
+        j = 1
+        while (j <= m) {
+            if (a[i - 1] == b[j - 1]) {
+                dp[i][j] = dp[i - 1][j - 1] + 1
+            } else {
+                v1 = dp[i - 1][j]
+                v2 = dp[i][j - 1]
+                if (v1 > v2) { dp[i][j] = v1 } else { dp[i][j] = v2 }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    lcs = dp[n][m]
+    dels = n - lcs
+    ins = m - lcs
+    if (lcs == 3 and dels == 1 and ins == 2) {
+        print("PASS: stringDiffUnifiedDiffPatchGenerator")
+    } else {
+        print("FAIL: stringDiffUnifiedDiffPatchGenerator")
+    }
+}
+
+testUnifiedDiff()

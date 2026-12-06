@@ -1,0 +1,46 @@
+// Longest Palindromic Subsequence DP (2D interval DP)
+
+func testLps() {
+    // "bbbab" -> [2, 2, 2, 1, 2], LPS length = 4 ("bbbb")
+    s = [2, 2, 2, 1, 2]
+    n = s.length
+    dp = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = 0
+        while (j < n) {
+            if (i == j) { row.push(1) } else { row.push(0) }
+            j = j + 1
+        }
+        dp.push(row)
+        i = i + 1
+    }
+    len = 2
+    while (len <= n) {
+        i = 0
+        while (i <= n - len) {
+            j = i + len - 1
+            if (s[i] == s[j]) {
+                if (len == 2) {
+                    dp[i][j] = 2
+                } else {
+                    dp[i][j] = dp[i + 1][j - 1] + 2
+                }
+            } else {
+                v1 = dp[i + 1][j]
+                v2 = dp[i][j - 1]
+                if (v1 > v2) { dp[i][j] = v1 } else { dp[i][j] = v2 }
+            }
+            i = i + 1
+        }
+        len = len + 1
+    }
+    if (dp[0][n - 1] == 4) {
+        print("PASS: longestPalindromicSubsequenceDP")
+    } else {
+        print("FAIL: longestPalindromicSubsequenceDP")
+    }
+}
+
+testLps()

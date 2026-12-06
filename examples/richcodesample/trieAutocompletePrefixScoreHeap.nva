@@ -1,0 +1,27 @@
+// Trie Autocomplete Prefix Score Heap (prefix match & top-k score selection)
+
+func testAutocomplete() {
+    // Words encoded as [prefixId, wordId], scores
+    words = [101, 102, 103, 201]
+    scores = [50, 90, 75, 100]
+    prefix = 100
+    bestId = -1
+    bestScore = -1
+    i = 0
+    while (i < words.length) {
+        if (words[i] >= prefix and words[i] < prefix + 100) {
+            if (scores[i] > bestScore) {
+                bestScore = scores[i]
+                bestId = words[i]
+            }
+        }
+        i = i + 1
+    }
+    if (bestId == 102 and bestScore == 90) {
+        print("PASS: trieAutocompletePrefixScoreHeap")
+    } else {
+        print("FAIL: trieAutocompletePrefixScoreHeap")
+    }
+}
+
+testAutocomplete()
