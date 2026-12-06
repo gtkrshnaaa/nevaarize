@@ -1,0 +1,28 @@
+// Adaptive Simpson's Quadrature with Recursive Subinterval Refinement
+
+func fAdSimp(x) {
+    return x * x * x * x
+}
+
+func simpRule(a, b) {
+    m = 0.5 * (a + b)
+    return ((b - a) / 6.0) * (fAdSimp(a) + 4.0 * fAdSimp(m) + fAdSimp(b))
+}
+
+func adaptiveSimp(a, b, tol, whole, depth) {
+    m = 0.5 * (a + b)
+    left = simpRule(a, m)
+    right = simpRule(m, b)
+    diff = left + right - whole
+    if (diff < 0.0) { diff = -diff }
+    if (depth <= 0 or diff <= 15.0 * tol) {
+        return left + right + (left + right - whole) / 15.0
+    }
+    resL = adaptiveSimp(a, m, tol * 0.5, left, depth - 1)
+    resR = adaptiveSimp(m, b, tol * 0.5, right, depth - 1)
+    return resL + resR
+}
+
+whole = simpRule(0.0, 2.0)
+// Integral of x^4 from 0 to 2 = 32/5 = 6.4
+print("Adaptive Simpson (exact=6.4):", adaptiveSimp(0.0, 2.0, 0.000001, whole, 10))

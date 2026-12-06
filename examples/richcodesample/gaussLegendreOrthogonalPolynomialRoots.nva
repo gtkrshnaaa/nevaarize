@@ -1,0 +1,23 @@
+// Gauss-Legendre 3-Point Quadrature (exact for degree <= 5 polynomials)
+
+func fGL(x) {
+    return x * x * x * x * x + x * x
+}
+
+func gaussLegendre3(a, b) {
+    // 3-point nodes and weights on [-1, 1]
+    nodes = [-0.7745966692414834, 0.0, 0.7745966692414834]
+    weights = [0.5555555555555556, 0.8888888888888888, 0.5555555555555556]
+    half = 0.5 * (b - a)
+    mid = 0.5 * (a + b)
+    s = 0.0
+    i = 0
+    while (i < 3) {
+        s = s + weights[i] * fGL(half * nodes[i] + mid)
+        i = i + 1
+    }
+    return half * s
+}
+
+// Integral of (x^5 + x^2) from 0 to 2 = 64/6 + 8/3 = 10.6667 + 2.6667 = 13.3333
+print("Gauss-Legendre 3-pt (exact=13.3333):", gaussLegendre3(0.0, 2.0))

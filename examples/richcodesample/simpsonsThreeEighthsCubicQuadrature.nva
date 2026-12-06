@@ -1,0 +1,22 @@
+// Simpson's 3/8 Cubic Quadrature Rule
+
+func fS38(x) {
+    return x * x * x + 2.0 * x
+}
+
+func simpson38(a, b, n) {
+    h = (b - a) / n
+    s = fS38(a) + fS38(b)
+    i = 1
+    while (i < n) {
+        if (i % 3 == 0) {
+            s = s + 2.0 * fS38(a + i * h)
+        } else {
+            s = s + 3.0 * fS38(a + i * h)
+        }
+        i = i + 1
+    }
+    return s * (3.0 * h / 8.0)
+}
+
+print("Simpson 3/8 (n=9, exact=8.0):", simpson38(0.0, 2.0, 9))
