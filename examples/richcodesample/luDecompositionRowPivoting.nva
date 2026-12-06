@@ -1,0 +1,51 @@
+// LU Decomposition with Partial Row Pivoting (PA = LU)
+
+func absVal(x) {
+    if (x < 0) { return -x }
+    return x
+}
+
+func luDecompose(a, n) {
+    perm = []
+    i = 0
+    while (i < n) { perm.push(i); i = i + 1 }
+    k = 0
+    while (k < n) {
+        piv = k
+        maxV = absVal(a[k][k])
+        i = k + 1
+        while (i < n) {
+            if (absVal(a[i][k]) > maxV) {
+                maxV = absVal(a[i][k])
+                piv = i
+            }
+            i = i + 1
+        }
+        if (piv != k) {
+            tmpRow = a[k]
+            a[k] = a[piv]
+            a[piv] = tmpRow
+            tmpP = perm[k]
+            perm[k] = perm[piv]
+            perm[piv] = tmpP
+        }
+        i = k + 1
+        while (i < n) {
+            factor = a[i][k] / a[k][k]
+            a[i][k] = factor
+            j = k + 1
+            while (j < n) {
+                a[i][j] = a[i][j] - factor * a[k][j]
+                j = j + 1
+            }
+            i = i + 1
+        }
+        k = k + 1
+    }
+    return perm
+}
+
+mat = [[2.0, 1.0, 1.0], [4.0, -6.0, 0.0], [-2.0, 7.0, 2.0]]
+perm = luDecompose(mat, 3)
+print("LU Pivot order:", perm[0], perm[1], perm[2])
+print("U[0][0], U[1][1], U[2][2]:", mat[0][0], mat[1][1], mat[2][2])

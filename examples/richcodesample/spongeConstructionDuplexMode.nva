@@ -1,0 +1,41 @@
+// Sponge Construction in Duplex Mode (Absorb + Squeeze Permutation)
+
+func spongePermute(state) {
+    m = 4294967296
+    r = 0
+    while (r < 4) {
+        s0 = (state[0] * 2654435761 + state[1] + r * 31) % m
+        s1 = (state[1] * 2246822519 + state[2] + 17) % m
+        s2 = (state[2] * 3266489917 + state[3] + 53) % m
+        s3 = (state[3] * 668265263 + s0 + 97) % m
+        state[0] = s0
+        state[1] = s1
+        state[2] = s2
+        state[3] = s3
+        r = r + 1
+    }
+}
+
+func spongeDuplex(inputs, outLen) {
+    state = [0, 0, 0, 0]
+    // Absorb phase (rate = 2)
+    i = 0
+    while (i < inputs.length) {
+        state[i % 2] = (state[i % 2] + inputs[i]) % 4294967296
+        if (i % 2 == 1 or i == inputs.length - 1) {
+            spongePermute(state)
+        }
+        i = i + 1
+    }
+    // Squeeze phase
+    out = []
+    while (out.length < outLen) {
+        out.push(state[0])
+        if (out.length < outLen) { out.push(state[1]) }
+        spongePermute(state)
+    }
+    return out
+}
+
+digest = spongeDuplex([10, 20, 30, 40, 50], 3)
+print("Sponge duplex digest[0..2]:", digest[0], digest[1], digest[2])

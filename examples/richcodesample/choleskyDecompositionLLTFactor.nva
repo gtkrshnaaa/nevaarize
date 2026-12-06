@@ -1,0 +1,49 @@
+// Cholesky Decomposition A = L * L^T for Symmetric Positive-Definite Matrix
+
+func sqrtNewton(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) {
+        g = 0.5 * (g + x / g)
+        i = i + 1
+    }
+    return g
+}
+
+func cholesky(a, n) {
+    l = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = 0
+        while (j < n) { row.push(0.0); j = j + 1 }
+        l.push(row)
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        j = 0
+        while (j <= i) {
+            sumVal = 0.0
+            k = 0
+            while (k < j) {
+                sumVal = sumVal + l[i][k] * l[j][k]
+                k = k + 1
+            }
+            if (i == j) {
+                l[i][j] = sqrtNewton(a[i][i] - sumVal)
+            } else {
+                l[i][j] = (a[i][j] - sumVal) / l[j][j]
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return l
+}
+
+a = [[4.0, 12.0, -16.0], [12.0, 37.0, -43.0], [-16.0, -43.0, 98.0]]
+l = cholesky(a, 3)
+print("Cholesky L[0][0]:", l[0][0], "L[1][1]:", l[1][1], "L[2][2]:", l[2][2])

@@ -1,0 +1,62 @@
+// QR Decomposition via Householder Reflections (3x3 Matrix)
+
+func sqrtQR(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) {
+        g = 0.5 * (g + x / g)
+        i = i + 1
+    }
+    return g
+}
+
+func qrHouseholder(a, m, n) {
+    k = 0
+    while (k < n) {
+        normSq = 0.0
+        i = k
+        while (i < m) {
+            normSq = normSq + a[i][k] * a[i][k]
+            i = i + 1
+        }
+        normX = sqrtQR(normSq)
+        if (normX > 0.000000001) {
+            v = []
+            i = 0
+            while (i < m) { v.push(0.0); i = i + 1 }
+            i = k
+            while (i < m) { v[i] = a[i][k]; i = i + 1 }
+            if (a[k][k] >= 0.0) {
+                v[k] = v[k] + normX
+            } else {
+                v[k] = v[k] - normX
+            }
+            vNormSq = 0.0
+            i = k
+            while (i < m) { vNormSq = vNormSq + v[i] * v[i]; i = i + 1 }
+            if (vNormSq > 0.000000001) {
+                j = k
+                while (j < n) {
+                    dot = 0.0
+                    i = k
+                    while (i < m) { dot = dot + v[i] * a[i][j]; i = i + 1 }
+                    scale = 2.0 * dot / vNormSq
+                    i = k
+                    while (i < m) {
+                        a[i][j] = a[i][j] - scale * v[i]
+                        i = i + 1
+                    }
+                    j = j + 1
+                }
+            }
+        }
+        k = k + 1
+    }
+    return a
+}
+
+a = [[12.0, -51.0, 4.0], [6.0, 167.0, -68.0], [-4.0, 24.0, -41.0]]
+rMat = qrHouseholder(a, 3, 3)
+print("QR R[0][0]:", rMat[0][0], "R[1][1]:", rMat[1][1], "R[2][2]:", rMat[2][2])

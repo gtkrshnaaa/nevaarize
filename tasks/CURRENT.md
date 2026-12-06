@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [117-implement-classic-and-modern-crypto-batch104.md](tasks/117-implement-classic-and-modern-crypto-batch104.md)
+Last completed: [118-implement-sponge-and-matrix-factorizations-batch105.md](tasks/118-implement-sponge-and-matrix-factorizations-batch105.md)
 Status: idle

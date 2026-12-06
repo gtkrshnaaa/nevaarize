@@ -1,0 +1,46 @@
+// LDL^T Decomposition (Square-Root-Free Cholesky)
+
+func ldltDecompose(a, n) {
+    l = []
+    d = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = 0
+        while (j < n) {
+            if (i == j) { row.push(1.0) } else { row.push(0.0) }
+            j = j + 1
+        }
+        l.push(row)
+        d.push(0.0)
+        i = i + 1
+    }
+    j = 0
+    while (j < n) {
+        sumD = 0.0
+        k = 0
+        while (k < j) {
+            sumD = sumD + l[j][k] * l[j][k] * d[k]
+            k = k + 1
+        }
+        d[j] = a[j][j] - sumD
+        i = j + 1
+        while (i < n) {
+            sumL = 0.0
+            k = 0
+            while (k < j) {
+                sumL = sumL + l[i][k] * l[j][k] * d[k]
+                k = k + 1
+            }
+            l[i][j] = (a[i][j] - sumL) / d[j]
+            i = i + 1
+        }
+        j = j + 1
+    }
+    return [l, d]
+}
+
+a = [[4.0, 12.0, -16.0], [12.0, 37.0, -43.0], [-16.0, -43.0, 98.0]]
+res = ldltDecompose(a, 3)
+d = res[1]
+print("LDLT D:", d[0], d[1], d[2])
