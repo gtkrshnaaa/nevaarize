@@ -1,0 +1,54 @@
+// Elias-Fano Monotone Sequence Quasi-Succinct Encoding
+// Splits each integer into lower l bits and upper bits for O(1) access.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Elias-Fano Monotone Encoding ===")
+
+seq = [2, 3, 5, 7, 11, 13, 24]
+lBits = 2
+lowMask = 4
+
+lowArr = []
+highBuckets = []
+i = 0
+while (i < 16) {
+    highBuckets.push(0)
+    i = i + 1
+}
+
+i = 0
+while (i < len(seq)) {
+    v = seq[i]
+    lowArr.push(v % lowMask)
+    hi = (v - (v % lowMask)) / lowMask
+    highBuckets[hi] = highBuckets[hi] + 1
+    i = i + 1
+}
+
+func efAccess(idx) {
+    // Reconstruct from highBuckets + lowArr
+    rem = idx + 1
+    hi = 0
+    while (hi < len(highBuckets)) {
+        if (rem <= highBuckets[hi]) {
+            return hi * lowMask + lowArr[idx]
+        }
+        rem = rem - highBuckets[hi]
+        hi = hi + 1
+    }
+    return -1
+}
+
+ok = 1
+i = 0
+while (i < len(seq)) {
+    if (efAccess(i) != seq[i]) { ok = 0 }
+    i = i + 1
+}
+
+print("Elias-Fano decoded[6]:", efAccess(6), "all match:", ok)
+if (ok == 1) {
+    print("PASS: Elias-Fano monotone encoding verified")
+} else {
+    print("FAIL: Elias-Fano decode mismatch")
+}

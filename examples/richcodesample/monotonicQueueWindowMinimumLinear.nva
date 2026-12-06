@@ -1,0 +1,32 @@
+// Monotonic Queue Sliding Window Minimum in O(N)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Monotonic Queue Window Minimum ===")
+
+nums = [4, 2, 12, 3, 1, 5, 7, 2]
+k = 3
+dq = []
+head = 0
+mins = []
+
+i = 0
+while (i < len(nums)) {
+    while (head < len(dq) && dq[head] <= i - k) {
+        head = head + 1
+    }
+    while (len(dq) > head && nums[dq[len(dq) - 1]] >= nums[i]) {
+        dq.pop()
+    }
+    dq.push(i)
+    if (i >= k - 1) {
+        mins.push(nums[dq[head]])
+    }
+    i = i + 1
+}
+
+print("Window minimums:", mins[0], mins[1], mins[2], mins[3], mins[4], mins[5])
+if (mins[0] == 2 && mins[1] == 2 && mins[2] == 1 && mins[3] == 1 && mins[4] == 1 && mins[5] == 2) {
+    print("PASS: Monotonic Queue O(N) window minimum verified")
+} else {
+    print("FAIL: Window minimum mismatch")
+}

@@ -1,0 +1,46 @@
+// Cartesian Tree Linear-Time Construction via Monotonic Stack
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Cartesian Tree (Monotonic Stack) ===")
+
+arr = [9, 3, 7, 1, 8, 12, 10, 20, 15, 18, 5]
+n = len(arr)
+parent = []
+leftC = []
+rightC = []
+i = 0
+while (i < n) {
+    parent.push(-1)
+    leftC.push(-1)
+    rightC.push(-1)
+    i = i + 1
+}
+
+stk = []
+i = 0
+while (i < n) {
+    last = -1
+    while (len(stk) > 0 && arr[stk[len(stk) - 1]] > arr[i]) {
+        last = stk[len(stk) - 1]
+        stk.pop()
+    }
+    if (len(stk) > 0) {
+        p = stk[len(stk) - 1]
+        parent[i] = p
+        rightC[p] = i
+    }
+    if (last != -1) {
+        parent[last] = i
+        leftC[i] = last
+    }
+    stk.push(i)
+    i = i + 1
+}
+
+rootIdx = stk[0]
+print("Cartesian Tree root idx:", rootIdx, "val:", arr[rootIdx])
+if (rootIdx == 3 && arr[rootIdx] == 1 && leftC[3] == 1 && rightC[3] == 10) {
+    print("PASS: Cartesian Tree O(N) monotonic stack verified")
+} else {
+    print("FAIL: Cartesian Tree structure mismatch")
+}

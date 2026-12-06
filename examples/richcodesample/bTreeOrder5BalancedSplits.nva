@@ -1,0 +1,46 @@
+// B-Tree Order 5 with Balanced Node Splits
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize B-Tree Order 5 ===")
+
+btKeys = []
+btChildren = []
+btLeaf = []
+
+func newBtNode(isLeaf) {
+    idx = len(btKeys)
+    btKeys.push([])
+    btChildren.push([])
+    btLeaf.push(isLeaf)
+    return idx
+}
+
+func splitChild(parentIdx, i) {
+    childIdx = btChildren[parentIdx][i]
+    newRight = newBtNode(btLeaf[childIdx])
+    cKeys = btKeys[childIdx]
+    midKey = cKeys[2]
+    btKeys[newRight] = [cKeys[3], cKeys[4]]
+    btKeys[childIdx] = [cKeys[0], cKeys[1]]
+    if (btLeaf[childIdx] == 0) {
+        cCh = btChildren[childIdx]
+        btChildren[newRight] = [cCh[3], cCh[4], cCh[5]]
+        btChildren[childIdx] = [cCh[0], cCh[1], cCh[2]]
+    }
+    pKeys = btKeys[parentIdx]
+    pKeys.push(midKey)
+    btChildren[parentIdx].push(newRight)
+}
+
+root = newBtNode(1)
+btKeys[root] = [10, 20, 30, 40, 50]
+newRoot = newBtNode(0)
+btChildren[newRoot].push(root)
+splitChild(newRoot, 0)
+
+print("New root key:", btKeys[newRoot][0], "left keys:", len(btKeys[btChildren[newRoot][0]]), "right keys:", len(btKeys[btChildren[newRoot][1]]))
+if (btKeys[newRoot][0] == 30 && len(btKeys[btChildren[newRoot][0]]) == 2 && len(btKeys[btChildren[newRoot][1]]) == 2) {
+    print("PASS: B-Tree Order 5 balanced split verified")
+} else {
+    print("FAIL: B-Tree Order 5 split mismatch")
+}
