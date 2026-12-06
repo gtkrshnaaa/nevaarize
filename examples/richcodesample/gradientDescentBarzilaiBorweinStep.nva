@@ -1,0 +1,31 @@
+// Gradient Descent with Barzilai-Borwein Step Size on f(x, y) = 2x^2 + 5y^2
+
+func gradBB(x, y) {
+    return [4.0 * x, 10.0 * y]
+}
+
+x = 3.0
+y = 2.0
+g = gradBB(x, y)
+alpha = 0.1
+
+iter = 0
+while (iter < 10) {
+    nx = x - alpha * g[0]
+    ny = y - alpha * g[1]
+    ng = gradBB(nx, ny)
+    sx = nx - x
+    sy = ny - y
+    yx = ng[0] - g[0]
+    yy = ng[1] - g[1]
+    denom = sx * yx + sy * yy
+    if (denom > 0.000000000001) {
+        alpha = (sx * sx + sy * sy) / denom
+    }
+    x = nx
+    y = ny
+    g = ng
+    iter = iter + 1
+}
+
+print("Barzilai-Borwein GD (x, y):", x, y)

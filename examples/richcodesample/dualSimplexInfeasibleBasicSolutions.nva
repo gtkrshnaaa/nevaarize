@@ -1,0 +1,58 @@
+// Dual Simplex Method for Dual-Feasible / Primal-Infeasible Tableau
+// Minimize Z = 2x1 + 3x2 s.t. x1 + x2 >= 2, x1 + 2x2 >= 3, x1,x2 >= 0
+
+tab = [[-1.0, -1.0, 1.0, 0.0, -2.0],
+       [-1.0, -2.0, 0.0, 1.0, -3.0],
+       [2.0, 3.0, 0.0, 0.0, 0.0]]
+
+rows = 3
+cols = 5
+
+while (true) {
+    // Leaving row: most negative RHS
+    pivRow = -1
+    minRHS = -0.000000001
+    i = 0
+    while (i < rows - 1) {
+        if (tab[i][cols - 1] < minRHS) {
+            minRHS = tab[i][cols - 1]
+            pivRow = i
+        }
+        i = i + 1
+    }
+    if (pivRow == -1) { break }
+
+    // Entering col: min |c_j / a_{pivRow, j}| for a_{pivRow, j} < 0
+    pivCol = -1
+    minRatio = 1000000000.0
+    j = 0
+    while (j < cols - 1) {
+        if (tab[pivRow][j] < -0.000000001) {
+            ratio = -tab[rows - 1][j] / tab[pivRow][j]
+            if (ratio < minRatio) {
+                minRatio = ratio
+                pivCol = j
+            }
+        }
+        j = j + 1
+    }
+    if (pivCol == -1) { break }
+
+    pivVal = tab[pivRow][pivCol]
+    j = 0
+    while (j < cols) { tab[pivRow][j] = tab[pivRow][j] / pivVal; j = j + 1 }
+    i = 0
+    while (i < rows) {
+        if (i != pivRow) {
+            factor = tab[i][pivCol]
+            j = 0
+            while (j < cols) {
+                tab[i][j] = tab[i][j] - factor * tab[pivRow][j]
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+print("Dual Simplex Optimal -Z:", tab[rows - 1][cols - 1])

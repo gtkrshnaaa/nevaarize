@@ -1,0 +1,37 @@
+// Golden-Section Search for Unimodal Minimum of f(x) = (x - 2.5)^2 + 1
+
+func fGS(x) {
+    d = x - 2.5
+    return d * d + 1.0
+}
+
+phi = 1.618033988749895
+resphi = 2.0 - phi
+
+a = 0.0
+b = 5.0
+x1 = a + resphi * (b - a)
+x2 = b - resphi * (b - a)
+f1 = fGS(x1)
+f2 = fGS(x2)
+
+iter = 0
+while (iter < 35) {
+    if (f1 < f2) {
+        b = x2
+        x2 = x1
+        f2 = f1
+        x1 = a + resphi * (b - a)
+        f1 = fGS(x1)
+    } else {
+        a = x1
+        x1 = x2
+        f1 = f2
+        x2 = b - resphi * (b - a)
+        f2 = fGS(x2)
+    }
+    iter = iter + 1
+}
+
+xmin = 0.5 * (a + b)
+print("Golden-Section min x (exact=2.5):", xmin, "f(x):", fGS(xmin))

@@ -1,0 +1,38 @@
+// Nelder-Mead Downhill Simplex Optimization on f(x, y) = (x - 2)^2 + (y + 1)^2
+
+func fNM(p) {
+    dx = p[0] - 2.0
+    dy = p[1] + 1.0
+    return dx * dx + dy * dy
+}
+
+pts = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]
+iter = 0
+while (iter < 30) {
+    // Sort 3 vertices by fNM
+    i = 0
+    while (i < 2) {
+        j = i + 1
+        while (j < 3) {
+            if (fNM(pts[j]) < fNM(pts[i])) {
+                tmp = pts[i]; pts[i] = pts[j]; pts[j] = tmp
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    best = pts[0]
+    good = pts[1]
+    worst = pts[2]
+    mid = [0.5 * (best[0] + good[0]), 0.5 * (best[1] + good[1])]
+    refl = [2.0 * mid[0] - worst[0], 2.0 * mid[1] - worst[1]]
+    if (fNM(refl) < fNM(good)) {
+        pts[2] = refl
+    } else {
+        // Contract
+        pts[2] = [0.5 * (mid[0] + worst[0]), 0.5 * (mid[1] + worst[1])]
+    }
+    iter = iter + 1
+}
+
+print("Nelder-Mead min at:", pts[0][0], pts[0][1], "f:", fNM(pts[0]))

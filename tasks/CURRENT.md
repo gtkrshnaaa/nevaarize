@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [130-implement-autodiff-and-simplex-batch117.md](tasks/130-implement-autodiff-and-simplex-batch117.md)
+Last completed: [131-implement-optimization-methods-batch118.md](tasks/131-implement-optimization-methods-batch118.md)
 Status: idle

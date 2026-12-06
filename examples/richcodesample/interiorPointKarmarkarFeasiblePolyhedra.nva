@@ -1,0 +1,25 @@
+// Interior-Point (Barrier / Log-Barrier Newton Step) on Feasible Polyhedron
+// Minimize c^T x = -x - 2y subject to x >= 0, y >= 0, x + y <= 4
+
+x = 1.0
+y = 1.0
+mu = 1.0
+step = 0
+while (step < 8) {
+    // Gradient of f(x,y) = -x - 2y - mu*(ln(x) + ln(y) + ln(4 - x - y))
+    slack = 4.0 - x - y
+    gx = -1.0 - mu * (1.0 / x - 1.0 / slack)
+    gy = -2.0 - mu * (1.0 / y - 1.0 / slack)
+    alpha = 0.05
+    nx = x - alpha * gx
+    ny = y - alpha * gy
+    if (nx > 0.01 and ny > 0.01 and nx + ny < 3.99) {
+        x = nx
+        y = ny
+    }
+    mu = mu * 0.5
+    step = step + 1
+}
+
+print("Interior-point (x, y):", x, y)
+print("Objective (-x - 2y):", -x - 2.0 * y)
