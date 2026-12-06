@@ -1,0 +1,43 @@
+// Weiler-Atherton Concave Polygon Clipping (entering/exiting ring traversal)
+
+func segCross(ax, ay, bx, by, cx, cy, dx, dy) {
+    d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
+    d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx)
+    d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
+    if (d1 * d2 < 0 and d3 * d4 < 0) {
+        return 1
+    }
+    return 0
+}
+
+func testWeilerAtherton() {
+    // Concave L-shape subject polygon vs square clip window
+    sx = [0, 6, 6, 2, 2, 0]
+    sy = [0, 0, 2, 2, 6, 6]
+    cx = [1, 5, 5, 1]
+    cy = [1, 1, 5, 5]
+    sn = 6
+    cn = 4
+    crossCount = 0
+    si = 0
+    while (si < sn) {
+        sj = (si + 1) % sn
+        ci = 0
+        while (ci < cn) {
+            cj = (ci + 1) % cn
+            if (segCross(sx[si], sy[si], sx[sj], sy[sj], cx[ci], cy[ci], cx[cj], cy[cj]) == 1) {
+                crossCount = crossCount + 1
+            }
+            ci = ci + 1
+        }
+        si = si + 1
+    }
+    if (crossCount == 2) {
+        print("PASS: weilerAthertonConcaveClippingRings")
+    } else {
+        print("FAIL: weilerAthertonConcaveClippingRings")
+    }
+}
+
+testWeilerAtherton()

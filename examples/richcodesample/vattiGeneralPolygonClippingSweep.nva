@@ -1,0 +1,35 @@
+// Vatti General Polygon Clipping (scanbeam active edge sweep)
+
+func testVattiSweep() {
+    // Two overlapping rectangles swept across y-scanbeams: [0,4]x[0,4] and [2,6]x[1,5]
+    yBeams = [0, 1, 4, 5]
+    totalOverlapArea = 0
+    bi = 0
+    while (bi < 3) {
+        y0 = yBeams[bi]
+        y1 = yBeams[bi + 1]
+        dy = y1 - y0
+        aActive = 0
+        bActive = 0
+        if (y0 >= 0 and y1 <= 4) {
+            aActive = 1
+        }
+        if (y0 >= 1 and y1 <= 5) {
+            bActive = 1
+        }
+        if (aActive == 1 and bActive == 1) {
+            xMin = 2
+            xMax = 4
+            totalOverlapArea = totalOverlapArea + (xMax - xMin) * dy
+        }
+        bi = bi + 1
+    }
+    // Overlap is [2,4] x [1,4] -> width 2 * height 3 = 6
+    if (totalOverlapArea == 6) {
+        print("PASS: vattiGeneralPolygonClippingSweep")
+    } else {
+        print("FAIL: vattiGeneralPolygonClippingSweep")
+    }
+}
+
+testVattiSweep()

@@ -1,0 +1,47 @@
+// Minkowski Sum of Two Convex Polygons (CCW edge-angle merge)
+
+func cross2D(ax, ay, bx, by) {
+    return ax * by - ay * bx
+}
+
+func testMinkowskiSum() {
+    // Polygon A: unit square (0,0)-(1,0)-(1,1)-(0,1)
+    ax = [0, 1, 1, 0]
+    ay = [0, 0, 1, 1]
+    // Polygon B: triangle (0,0)-(2,0)-(1,2)
+    bx = [0, 2, 1]
+    by = [0, 0, 2]
+    na = 4
+    nb = 3
+    ia = 0
+    ib = 0
+    rx = []
+    ry = []
+    while (ia < na or ib < nb) {
+        rx.push(ax[ia % na] + bx[ib % nb])
+        ry.push(ay[ia % na] + by[ib % nb])
+        eax = ax[(ia + 1) % na] - ax[ia % na]
+        eay = ay[(ia + 1) % na] - ay[ia % na]
+        ebx = bx[(ib + 1) % nb] - bx[ib % nb]
+        eby = by[(ib + 1) % nb] - by[ib % nb]
+        c = cross2D(eax, eay, ebx, eby)
+        if (c > 0) {
+            ia = ia + 1
+        } else {
+            if (c < 0) {
+                ib = ib + 1
+            } else {
+                ia = ia + 1
+                ib = ib + 1
+            }
+        }
+    }
+    // Collinear bottom edge merges, yielding 6 vertices
+    if (rx.length == 6 and ry[3] == 3) {
+        print("PASS: minkowskiSumConvexPolygonMerge")
+    } else {
+        print("FAIL: minkowskiSumConvexPolygonMerge")
+    }
+}
+
+testMinkowskiSum()

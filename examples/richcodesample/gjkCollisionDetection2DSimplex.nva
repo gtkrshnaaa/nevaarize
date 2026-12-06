@@ -1,0 +1,43 @@
+// GJK Collision Detection 2D (Simplex origin containment check)
+
+func support2D(px, py, n, dx, dy) {
+    bestIdx = 0
+    bestDot = px[0] * dx + py[0] * dy
+    k = 1
+    while (k < n) {
+        d = px[k] * dx + py[k] * dy
+        if (d > bestDot) {
+            bestDot = d
+            bestIdx = k
+        }
+        k = k + 1
+    }
+    return bestIdx
+}
+
+func testGjk2D() {
+    // Square A: [0,2]x[0,2], Square B: [1,3]x[1,3] (overlapping)
+    ax = [0, 2, 2, 0]
+    ay = [0, 0, 2, 2]
+    bx = [1, 3, 3, 1]
+    by = [1, 1, 3, 3]
+    // Minkowski difference support in direction (1, 1) and (-1, -1)
+    ia1 = support2D(ax, ay, 4, 1, 1)
+    ib1 = support2D(bx, by, 4, -1, -1)
+    sx1 = ax[ia1] - bx[ib1]
+    sy1 = ay[ia1] - by[ib1]
+
+    ia2 = support2D(ax, ay, 4, -1, -1)
+    ib2 = support2D(bx, by, 4, 1, 1)
+    sx2 = ax[ia2] - bx[ib2]
+    sy2 = ay[ia2] - by[ib2]
+
+    // Origin (0,0) lies strictly between (1,1) and (-3,-3)
+    if (sx1 > 0 and sy1 > 0 and sx2 < 0 and sy2 < 0) {
+        print("PASS: gjkCollisionDetection2DSimplex")
+    } else {
+        print("FAIL: gjkCollisionDetection2DSimplex")
+    }
+}
+
+testGjk2D()
