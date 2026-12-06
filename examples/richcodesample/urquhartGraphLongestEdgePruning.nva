@@ -1,0 +1,30 @@
+// Urquhart Graph (longest edge removal per Delaunay triangle)
+
+func testUrquhartGraph() {
+    // Single triangle with squared edge lengths [5, 5, 16] -> longest edge (16) removed -> 2 edges remain
+    edgeLenSq = [5, 5, 16]
+    removed = [0, 0, 0]
+    maxIdx = 0
+    if (edgeLenSq[1] > edgeLenSq[maxIdx]) {
+        maxIdx = 1
+    }
+    if (edgeLenSq[2] > edgeLenSq[maxIdx]) {
+        maxIdx = 2
+    }
+    removed[maxIdx] = 1
+    kept = 0
+    k = 0
+    while (k < 3) {
+        if (removed[k] == 0) {
+            kept = kept + 1
+        }
+        k = k + 1
+    }
+    if (kept == 2 and removed[2] == 1) {
+        print("PASS: urquhartGraphLongestEdgePruning")
+    } else {
+        print("FAIL: urquhartGraphLongestEdgePruning")
+    }
+}
+
+testUrquhartGraph()

@@ -1,0 +1,46 @@
+// Relative Neighborhood Graph (empty lune condition)
+
+func distSq(ax, ay, bx, by) {
+    dx = ax - bx
+    dy = ay - by
+    return dx * dx + dy * dy
+}
+
+func testRng() {
+    // Points: (0,0), (4,0), (2,1)
+    // (0,0)-(4,0) has d^2=16, while (2,1) has d^2=5 to both -> inside lune, so edge excluded
+    px = [0, 4, 2]
+    py = [0, 0, 1]
+    edges = 0
+    i = 0
+    while (i < 3) {
+        j = i + 1
+        while (j < 3) {
+            dij = distSq(px[i], py[i], px[j], py[j])
+            empty = 1
+            k = 0
+            while (k < 3) {
+                if (k != i and k != j) {
+                    dik = distSq(px[i], py[i], px[k], py[k])
+                    djk = distSq(px[j], py[j], px[k], py[k])
+                    if (dik < dij and djk < dij) {
+                        empty = 0
+                    }
+                }
+                k = k + 1
+            }
+            if (empty == 1) {
+                edges = edges + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (edges == 2) {
+        print("PASS: relativeNeighborhoodGraphEmptyLune")
+    } else {
+        print("FAIL: relativeNeighborhoodGraphEmptyLune")
+    }
+}
+
+testRng()

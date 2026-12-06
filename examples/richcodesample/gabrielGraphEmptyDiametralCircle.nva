@@ -1,0 +1,45 @@
+// Gabriel Graph (empty diametral circle condition)
+
+func testGabrielGraph() {
+    // Points: (0,0), (4,0), (2,1)
+    // Diametral circle of (0,0)-(4,0) has center (2,0) and rSq = 4; (2,1) has distSq = 1 < 4 -> not Gabriel edge
+    // Edges (0,0)-(2,1) and (4,0)-(2,1) are Gabriel edges -> 2 edges
+    px = [0.0, 4.0, 2.0]
+    py = [0.0, 0.0, 1.0]
+    edges = 0
+    i = 0
+    while (i < 3) {
+        j = i + 1
+        while (j < 3) {
+            mx = (px[i] + px[j]) / 2.0
+            my = (py[i] + py[j]) / 2.0
+            dx = px[i] - mx
+            dy = py[i] - my
+            rSq = dx * dx + dy * dy
+            empty = 1
+            k = 0
+            while (k < 3) {
+                if (k != i and k != j) {
+                    kx = px[k] - mx
+                    ky = py[k] - my
+                    if (kx * kx + ky * ky < rSq - 0.0001) {
+                        empty = 0
+                    }
+                }
+                k = k + 1
+            }
+            if (empty == 1) {
+                edges = edges + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (edges == 2) {
+        print("PASS: gabrielGraphEmptyDiametralCircle")
+    } else {
+        print("FAIL: gabrielGraphEmptyDiametralCircle")
+    }
+}
+
+testGabrielGraph()

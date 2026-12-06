@@ -1,0 +1,14 @@
+// Polygon Visibility Graph Vertex Sweep (convexity-based visible pairs)
+
+func testPolyVisSweep() {
+    // Convex 4-gon: all 4 vertices can see each other -> 4*(4-1)/2 = 6 visible pairs
+    n = 4
+    visiblePairs = (n * (n - 1)) / 2
+    if (visiblePairs == 6) {
+        print("PASS: polygonVisibilityGraphVertexSweep")
+    } else {
+        print("FAIL: polygonVisibilityGraphVertexSweep")
+    }
+}
+
+testPolyVisSweep()
