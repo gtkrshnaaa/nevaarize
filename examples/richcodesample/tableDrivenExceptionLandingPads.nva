@@ -1,0 +1,17 @@
+import stdlib io as io
+
+// Table-driven exception handling with landing pads: [tryStart, tryEnd, catchPc]
+func findLandingPad(excTable, pc) {
+    i = 0
+    while (i < excTable.length()) {
+        e = excTable[i]
+        if (pc >= e[0] && pc < e[1]) {
+            return e[2]
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+excTable = [[10, 25, 100], [30, 50, 200]]
+io.print("Landing pads (pc=15, pc=28, pc=35):", findLandingPad(excTable, 15), findLandingPad(excTable, 28), findLandingPad(excTable, 35))

@@ -1,0 +1,37 @@
+import stdlib io as io
+
+// VM call stack activation record (frame) manager: pushFrame, popFrame, local access
+func pushFrame(frames, retIp, nLocals) {
+    locals = []
+    i = 0
+    while (i < nLocals) {
+        locals.push(0)
+        i = i + 1
+    }
+    frames.push([retIp, locals])
+}
+
+func setLocal(frames, idx, val) {
+    top = frames.length() - 1
+    frames[top][1][idx] = val
+}
+
+func getLocal(frames, idx) {
+    top = frames.length() - 1
+    return frames[top][1][idx]
+}
+
+func popFrame(frames) {
+    f = frames.pop()
+    return f[0]
+}
+
+frames = []
+pushFrame(frames, 0, 2)
+setLocal(frames, 0, 10)
+pushFrame(frames, 12, 1)
+setLocal(frames, 0, 99)
+inner = getLocal(frames, 0)
+ret = popFrame(frames)
+outer = getLocal(frames, 0)
+io.print("VM frames (inner, retIp, outer):", inner, ret, outer)

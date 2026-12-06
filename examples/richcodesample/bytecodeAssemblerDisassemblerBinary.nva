@@ -1,0 +1,26 @@
+import stdlib io as io
+
+// Bytecode assembler and disassembler (mnemonic <-> 16-bit packed opcode/operand)
+func assemble(op, arg) {
+    code = 0
+    if (op == "LOAD") { code = 1 }
+    if (op == "ADD") { code = 2 }
+    if (op == "HALT") { code = 3 }
+    return code * 256 + (arg % 256)
+}
+
+func disassemble(word) {
+    op = (word - (word % 256)) / 256
+    arg = word % 256
+    name = "UNK"
+    if (op == 1) { name = "LOAD" }
+    if (op == 2) { name = "ADD" }
+    if (op == 3) { name = "HALT" }
+    return [name, arg]
+}
+
+w1 = assemble("LOAD", 42)
+w2 = assemble("ADD", 7)
+d1 = disassemble(w1)
+d2 = disassemble(w2)
+io.print("Assembled/Disassembled:", w1, d1[0], d1[1], "|", w2, d2[0], d2[1])

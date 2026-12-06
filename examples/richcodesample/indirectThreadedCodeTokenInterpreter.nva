@@ -1,0 +1,22 @@
+import stdlib io as io
+
+// Indirect-threaded code (token-threaded) interpreter
+// Token stream indexes into handler dispatch table
+func runIndirectThreaded(tokens, handlerTable) {
+    acc = 0
+    ip = 0
+    while (ip < tokens.length()) {
+        tok = tokens[ip]
+        op = handlerTable[tok]
+        if (op == "INC") { acc = acc + 1 }
+        if (op == "DBL") { acc = acc * 2 }
+        if (op == "DEC") { acc = acc - 1 }
+        if (op == "HALT") { break }
+        ip = ip + 1
+    }
+    return acc
+}
+
+handlers = ["INC", "DBL", "DEC", "HALT"]
+tokens = [0, 0, 1, 1, 2, 3]
+io.print("Indirect-threaded acc (exact=7):", runIndirectThreaded(tokens, handlers))

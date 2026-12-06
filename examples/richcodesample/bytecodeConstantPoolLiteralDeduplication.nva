@@ -1,0 +1,21 @@
+import stdlib io as io
+
+// Bytecode constant pool with literal deduplication
+func addConstant(pool, val) {
+    i = 0
+    while (i < pool.length()) {
+        if (pool[i] == val) {
+            return i
+        }
+        i = i + 1
+    }
+    pool.push(val)
+    return pool.length() - 1
+}
+
+pool = []
+i0 = addConstant(pool, 100)
+i1 = addConstant(pool, 200)
+i2 = addConstant(pool, 100)
+i3 = addConstant(pool, 300)
+io.print("Constant pool indices (0,1,0,2) & size:", i0, i1, i2, i3, pool.length())
