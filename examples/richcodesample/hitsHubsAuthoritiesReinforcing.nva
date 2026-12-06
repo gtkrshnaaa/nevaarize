@@ -1,0 +1,29 @@
+// HITS (Hyperlink-Induced Topic Search) Hubs & Authorities
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize HITS Hubs & Authorities ===")
+
+// Directed: 0->2, 1->2 (node 2 is pure authority, 0 & 1 are hubs)
+hub = [1.0, 1.0, 1.0]
+auth = [0.0, 0.0, 0.0]
+
+iter = 0
+while (iter < 5) {
+    auth[0] = 0.0
+    auth[1] = 0.0
+    auth[2] = hub[0] + hub[1]
+    hub[0] = auth[2]
+    hub[1] = auth[2]
+    hub[2] = 0.0
+    norm = hub[0] + hub[1]
+    hub[0] = hub[0] / norm
+    hub[1] = hub[1] / norm
+    iter = iter + 1
+}
+
+print("HITS authority[2]:", auth[2], "hub[0]:", hub[0])
+if (auth[2] > 0.9 && hub[0] == 0.5) {
+    print("PASS: HITS hubs and authorities verified")
+} else {
+    print("FAIL: HITS convergence mismatch")
+}

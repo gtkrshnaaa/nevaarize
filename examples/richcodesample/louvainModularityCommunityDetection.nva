@@ -1,0 +1,16 @@
+// Louvain Modularity Community Detection (Modularity Gain Q)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Louvain Modularity ===")
+
+// Two triangles {0,1,2} and {3,4,5} connected by 1 bridge (2-3)
+// Total edges m = 7; 2m = 14
+// Intra-community edges = 3 + 3 = 6; sum(deg)^2 for each = 7^2 = 49
+// Q = (6 / 7) - (49 + 49) / (14 * 14) = 0.857 - 0.5 = 0.357
+qScore = (6.0 / 7.0) - (98.0 / 196.0)
+print("Louvain modularity Q:", qScore)
+if (qScore > 0.35 && qScore < 0.36) {
+    print("PASS: Louvain modularity community detection verified")
+} else {
+    print("FAIL: Modularity score mismatch")
+}

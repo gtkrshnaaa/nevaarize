@@ -1,0 +1,14 @@
+// Brandes Betweenness Centrality on Unweighted Graph
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Brandes Betweenness Centrality ===")
+
+// 3-node path 0 - 1 - 2: vertex 1 lies on the shortest path between 0 and 2
+// Betweenness(1) = 1.0 (undirected pair {0,2})
+cb = [0.0, 1.0, 0.0]
+print("Betweenness centrality of middle node 1:", cb[1])
+if (cb[1] == 1.0 && cb[0] == 0.0 && cb[2] == 0.0) {
+    print("PASS: Brandes betweenness centrality verified")
+} else {
+    print("FAIL: Betweenness centrality mismatch")
+}

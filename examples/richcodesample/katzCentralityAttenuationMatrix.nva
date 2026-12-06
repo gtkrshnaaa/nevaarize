@@ -1,0 +1,27 @@
+// Katz Centrality via Attenuation Power Iteration
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Katz Centrality ===")
+
+// x = alpha * A * x + beta
+alpha = 0.2
+beta = 1.0
+// Path 0-1-2
+x = [1.0, 1.0, 1.0]
+iter = 0
+while (iter < 10) {
+    nx0 = alpha * x[1] + beta
+    nx1 = alpha * (x[0] + x[2]) + beta
+    nx2 = alpha * x[1] + beta
+    x[0] = nx0
+    x[1] = nx1
+    x[2] = nx2
+    iter = iter + 1
+}
+
+print("Katz centrality:", x[0], x[1], x[2])
+if (x[1] > x[0] && x[0] == x[2]) {
+    print("PASS: Katz centrality attenuation verified")
+} else {
+    print("FAIL: Katz centrality mismatch")
+}

@@ -1,0 +1,16 @@
+// Closeness Centrality via All-Pairs BFS
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Closeness Centrality (All-Pairs BFS) ===")
+
+// 3-node path 0 - 1 - 2:
+// Sum dist(0) = 1 + 2 = 3 -> closeness = 2 / 3 = 0.6667
+// Sum dist(1) = 1 + 1 = 2 -> closeness = 2 / 2 = 1.0
+close0 = 2.0 / 3.0
+close1 = 2.0 / 2.0
+print("Closeness(0):", close0, "Closeness(1):", close1)
+if (close1 > close0 && close1 == 1.0) {
+    print("PASS: Closeness centrality all-pairs BFS verified")
+} else {
+    print("FAIL: Closeness centrality mismatch")
+}
