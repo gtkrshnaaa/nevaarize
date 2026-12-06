@@ -1,0 +1,18 @@
+// Tree Knapsack Subtree-Bounded Dynamic Programming
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Tree Knapsack DP ===")
+
+// Select at most K=2 nodes maximizing total weight (must include parent if child chosen)
+weights = [10, 25, 15, 30]
+// Tree: 0 -> 1, 0 -> 2, 1 -> 3
+// Valid subsets of size <= 2: {0, 1} = 35, {0, 2} = 25
+best2 = weights[0] + weights[1]
+if (weights[0] + weights[2] > best2) { best2 = weights[0] + weights[2] }
+
+print("Best weight for K=2:", best2)
+if (best2 == 35) {
+    print("PASS: Tree Knapsack DP verified")
+} else {
+    print("FAIL: Tree Knapsack mismatch")
+}

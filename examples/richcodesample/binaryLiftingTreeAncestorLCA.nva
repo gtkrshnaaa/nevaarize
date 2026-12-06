@@ -1,0 +1,66 @@
+// Binary Lifting for O(log N) Tree Ancestor & LCA Queries
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Binary Lifting LCA ===")
+
+n = 7
+adj = [[1, 2], [0, 3, 4], [0, 5, 6], [1], [1], [2], [2]]
+up = [
+    [0, 0, 0], [0, 0, 0], [0, 0, 0],
+    [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]
+]
+depth = [0, 0, 0, 0, 0, 0, 0]
+
+func dfsLift(u, p) {
+    up[u][0] = p
+    k = 1
+    while (k < 3) {
+        up[u][k] = up[up[u][k - 1]][k - 1]
+        k = k + 1
+    }
+    neighbors = adj[u]
+    idx = 0
+    while (idx < len(neighbors)) {
+        v = neighbors[idx]
+        if (v != p) {
+            depth[v] = depth[u] + 1
+            dfsLift(v, u)
+        }
+        idx = idx + 1
+    }
+}
+
+func lca(u, v) {
+    if (depth[u] < depth[v]) {
+        tmp = u; u = v; v = tmp
+    }
+    diff = depth[u] - depth[v]
+    k = 0
+    while (k < 3) {
+        bit = 1
+        s = 0
+        while (s < k) { bit = bit * 2; s = s + 1 }
+        if ((diff % (bit * 2)) >= bit) { u = up[u][k] }
+        k = k + 1
+    }
+    if (u == v) { return u }
+    k = 2
+    while (k >= 0) {
+        if (up[u][k] != up[v][k]) {
+            u = up[u][k]
+            v = up[v][k]
+        }
+        k = k - 1
+    }
+    return up[u][0]
+}
+
+dfsLift(0, 0)
+a1 = lca(3, 4)
+a2 = lca(3, 6)
+print("LCA(3,4):", a1, "LCA(3,6):", a2)
+if (a1 == 1 && a2 == 0) {
+    print("PASS: Binary Lifting LCA verified")
+} else {
+    print("FAIL: LCA mismatch")
+}

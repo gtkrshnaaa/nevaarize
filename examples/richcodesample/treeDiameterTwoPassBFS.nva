@@ -1,0 +1,44 @@
+// Tree Diameter via Two-Pass BFS
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Tree Diameter (Two-Pass BFS) ===")
+
+n = 6
+adj = [[1], [0, 2, 3], [1], [1, 4], [3, 5], [4]]
+
+func bfsFarthest(start) {
+    dist = [-1, -1, -1, -1, -1, -1]
+    dist[start] = 0
+    q = [start]
+    head = 0
+    farNode = start
+    maxD = 0
+    while (head < len(q)) {
+        u = q[head]
+        head = head + 1
+        if (dist[u] > maxD) {
+            maxD = dist[u]
+            farNode = u
+        }
+        neighbors = adj[u]
+        i = 0
+        while (i < len(neighbors)) {
+            v = neighbors[i]
+            if (dist[v] == -1) {
+                dist[v] = dist[u] + 1
+                q.push(v)
+            }
+            i = i + 1
+        }
+    }
+    return [farNode, maxD]
+}
+
+p1 = bfsFarthest(0)
+p2 = bfsFarthest(p1[0])
+print("Tree diameter endpoints:", p1[0], "->", p2[0], "length:", p2[1])
+if (p2[1] == 4) {
+    print("PASS: Tree Diameter Two-Pass BFS verified")
+} else {
+    print("FAIL: expected diameter 4")
+}

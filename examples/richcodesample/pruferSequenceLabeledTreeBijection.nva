@@ -1,0 +1,48 @@
+// Prufer Sequence to Labeled Tree Bijection
+// Reconstructs a 5-vertex labeled tree from Prufer code [2, 2, 3].
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Prufer Sequence Bijection ===")
+
+prufer = [2, 2, 3]
+n = len(prufer) + 2
+deg = []
+i = 0
+while (i <= n) { deg.push(1); i = i + 1 }
+i = 0
+while (i < len(prufer)) {
+    deg[prufer[i]] = deg[prufer[i]] + 1
+    i = i + 1
+}
+
+edges = []
+i = 0
+while (i < len(prufer)) {
+    v = prufer[i]
+    leaf = 1
+    while (leaf <= n && deg[leaf] != 1) {
+        leaf = leaf + 1
+    }
+    edges.push([leaf, v])
+    deg[leaf] = deg[leaf] - 1
+    deg[v] = deg[v] - 1
+    i = i + 1
+}
+
+lastU = -1
+lastV = -1
+k = 1
+while (k <= n) {
+    if (deg[k] == 1) {
+        if (lastU == -1) { lastU = k } else { lastV = k }
+    }
+    k = k + 1
+}
+edges.push([lastU, lastV])
+
+print("Reconstructed edges:", len(edges), "last edge:", lastU, "-", lastV)
+if (len(edges) == 4 && lastU == 3 && lastV == 5) {
+    print("PASS: Prufer Sequence bijection verified")
+} else {
+    print("FAIL: Prufer reconstruction mismatch")
+}
