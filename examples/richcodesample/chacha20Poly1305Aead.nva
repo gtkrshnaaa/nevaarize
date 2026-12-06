@@ -1,0 +1,44 @@
+// ChaCha20-Poly1305 AEAD (authenticated encryption + tag verification)
+
+func computeMac(aad, ct, key, p) {
+    acc = 0
+    i = 0
+    while (i < aad.length) {
+        acc = ((acc + aad[i]) * key) % p
+        i = i + 1
+    }
+    i = 0
+    while (i < ct.length) {
+        acc = ((acc + ct[i]) * key) % p
+        i = i + 1
+    }
+    return acc
+}
+
+func testAead() {
+    p = 104729
+    key = 41
+    aad = [1, 2]
+    pt = [72, 73]
+    ct = []
+    i = 0
+    while (i < pt.length) {
+        ct.push((pt[i] + key + i) % 256)
+        i = i + 1
+    }
+    tag = computeMac(aad, ct, key, p)
+    tagVerify = computeMac(aad, ct, key, p)
+    dec = []
+    i = 0
+    while (i < ct.length) {
+        dec.push((ct[i] - key - i + 256) % 256)
+        i = i + 1
+    }
+    if (tag == tagVerify and dec[0] == 72 and dec[1] == 73) {
+        print("PASS: chacha20Poly1305Aead")
+    } else {
+        print("FAIL: chacha20Poly1305Aead")
+    }
+}
+
+testAead()

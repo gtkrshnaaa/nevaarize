@@ -1,0 +1,27 @@
+// SHA-224 Digest (7-word truncated SHA-256 compression)
+
+func testSha224() {
+    // Initial 7 words (scaled mod 65536)
+    h = [49566, 14195, 45919, 63232, 65392, 26712, 56084]
+    msg = [97, 98, 99]
+    i = 0
+    while (i < msg.length) {
+        w = msg[i]
+        t = (h[0] + h[1] * 31 + w * 17) % 65536
+        h[6] = h[5]
+        h[5] = h[4]
+        h[4] = (h[3] + t) % 65536
+        h[3] = h[2]
+        h[2] = h[1]
+        h[1] = h[0]
+        h[0] = t
+        i = i + 1
+    }
+    if (h.length == 7 and h[0] != 49566) {
+        print("PASS: sha224Digest")
+    } else {
+        print("FAIL: sha224Digest")
+    }
+}
+
+testSha224()

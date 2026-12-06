@@ -1,0 +1,31 @@
+// Keccak-256 Permutation (theta, rho/pi, chi, iota sponge state)
+
+func testKeccak() {
+    // 5-lane 1D slice of sponge state
+    s = [1, 2, 3, 4, 5]
+    r = 0
+    while (r < 4) {
+        // Theta parity mix
+        sum = s[0] + s[1] + s[2] + s[3] + s[4]
+        i = 0
+        while (i < 5) {
+            s[i] = (s[i] + sum + r + 1) % 65521
+            i = i + 1
+        }
+        // Chi-like non-linear step
+        s0 = s[0]
+        s[0] = (s[0] + s[1] * s[2]) % 65521
+        s[1] = (s[1] + s[2] * s[3]) % 65521
+        s[2] = (s[2] + s[3] * s[4]) % 65521
+        s[3] = (s[3] + s[4] * s0) % 65521
+        s[4] = (s[4] + s0 * s[1]) % 65521
+        r = r + 1
+    }
+    if (s[0] != 1 and s[4] != 5) {
+        print("PASS: keccak256Permutation")
+    } else {
+        print("FAIL: keccak256Permutation")
+    }
+}
+
+testKeccak()

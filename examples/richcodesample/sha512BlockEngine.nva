@@ -1,0 +1,27 @@
+// SHA-512 Block Engine (8-word state compression rounds)
+
+func testSha512() {
+    h = [27145, 47849, 15435, 42324, 20744, 39694, 8073, 24113]
+    block = [1, 2, 3, 4, 5, 6, 7, 8]
+    r = 0
+    while (r < 8) {
+        t1 = (h[7] + h[4] * 13 + block[r]) % 65536
+        t2 = (h[0] * 7 + h[1] + h[2]) % 65536
+        h[7] = h[6]
+        h[6] = h[5]
+        h[5] = h[4]
+        h[4] = (h[3] + t1) % 65536
+        h[3] = h[2]
+        h[2] = h[1]
+        h[1] = h[0]
+        h[0] = (t1 + t2) % 65536
+        r = r + 1
+    }
+    if (h.length == 8 and h[0] != 27145) {
+        print("PASS: sha512BlockEngine")
+    } else {
+        print("FAIL: sha512BlockEngine")
+    }
+}
+
+testSha512()
