@@ -1,0 +1,23 @@
+// Tutte Spring Barycentric Embedding for Planar Graphs
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Tutte Spring Barycentric Embedding ===")
+
+// Fixed outer triangle: (0,0), (10,0), (5,10); interior vertex 3 at barycenter
+x = [0.0, 10.0, 5.0, 0.0]
+y = [0.0, 0.0, 10.0, 0.0]
+
+// Iterative relaxation of interior vertex 3
+iter = 0
+while (iter < 10) {
+    x[3] = (x[0] + x[1] + x[2]) / 3.0
+    y[3] = (y[0] + y[1] + y[2]) / 3.0
+    iter = iter + 1
+}
+
+print("Interior vertex 3 coords:", x[3], y[3])
+if (x[3] == 5.0 && y[3] > 3.3 && y[3] < 3.4) {
+    print("PASS: Tutte spring barycentric embedding verified")
+} else {
+    print("FAIL: Barycentric coords mismatch")
+}

@@ -1,0 +1,20 @@
+// Hopcroft-Tarjan Planarity Testing (Euler's Formula & K5/K3,3 Bound)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Hopcroft-Tarjan Planarity Testing ===")
+
+func isPlanarBound(v, e) {
+    if (v <= 2) { return 1 }
+    if (e <= 3 * v - 6) { return 1 }
+    return 0
+}
+
+// K4 (v=4, e=6) is planar; K5 (v=5, e=10) exceeds 3*5-6 = 9 -> non-planar
+pK4 = isPlanarBound(4, 6)
+pK5 = isPlanarBound(5, 10)
+print("K4 planar:", pK4, "K5 planar:", pK5)
+if (pK4 == 1 && pK5 == 0) {
+    print("PASS: Planarity Euler bound verified")
+} else {
+    print("FAIL: Planarity check mismatch")
+}
