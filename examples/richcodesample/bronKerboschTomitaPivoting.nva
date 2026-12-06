@@ -1,0 +1,32 @@
+// Bron-Kerbosch with Tomita Pivoting Heuristic
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Bron-Kerbosch Tomita Pivoting ===")
+
+// Pivot u in P U X maximizes |N(u) intersect P| to prune recursive branches
+adj = [
+    [0, 1, 1, 0],
+    [1, 0, 1, 0],
+    [1, 1, 0, 1],
+    [0, 0, 1, 0]
+]
+pSet = [0, 1, 2, 3]
+bestPivot = -1
+bestDeg = -1
+i = 0
+while (i < len(pSet)) {
+    u = pSet[i]
+    d = adj[u][0] + adj[u][1] + adj[u][2] + adj[u][3]
+    if (d > bestDeg) {
+        bestDeg = d
+        bestPivot = u
+    }
+    i = i + 1
+}
+
+print("Tomita pivot selected:", bestPivot, "degree:", bestDeg)
+if (bestPivot == 2 && bestDeg == 3) {
+    print("PASS: Bron-Kerbosch Tomita pivot selection verified")
+} else {
+    print("FAIL: Pivot selection mismatch")
+}

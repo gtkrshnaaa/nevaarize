@@ -1,0 +1,27 @@
+// Minimum Vertex Cover 2-Approximation via Maximal Matching
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Minimum Vertex Cover (2-Approx) ===")
+
+edges = [[0, 1], [1, 2], [2, 3], [3, 4]]
+inCover = [0, 0, 0, 0, 0]
+coverSize = 0
+
+i = 0
+while (i < len(edges)) {
+    u = edges[i][0]
+    v = edges[i][1]
+    if (inCover[u] == 0 && inCover[v] == 0) {
+        inCover[u] = 1
+        inCover[v] = 1
+        coverSize = coverSize + 2
+    }
+    i = i + 1
+}
+
+print("2-Approx Vertex Cover size:", coverSize)
+if (coverSize == 4) {
+    print("PASS: Minimum Vertex Cover 2-approx verified")
+} else {
+    print("FAIL: expected cover size 4")
+}

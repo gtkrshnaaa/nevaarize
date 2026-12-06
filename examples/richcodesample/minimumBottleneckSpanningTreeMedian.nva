@@ -1,0 +1,49 @@
+// Minimum Bottleneck Spanning Tree (MBST) via Threshold Connectivity
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Minimum Bottleneck Spanning Tree ===")
+
+n = 4
+edges = [[0, 1, 5], [1, 2, 3], [2, 3, 4], [0, 3, 10], [0, 2, 8]]
+
+func canSpan(limit) {
+    par = [0, 1, 2, 3]
+    comps = n
+    i = 0
+    while (i < len(edges)) {
+        if (edges[i][2] <= limit) {
+            u = edges[i][0]
+            v = edges[i][1]
+            while (par[u] != u) { u = par[u] }
+            while (par[v] != v) { v = par[v] }
+            if (u != v) {
+                par[u] = v
+                comps = comps - 1
+            }
+        }
+        i = i + 1
+    }
+    if (comps == 1) { return 1 }
+    return 0
+}
+
+// Binary search bottleneck weight
+lo = 1
+hi = 10
+ans = hi
+while (lo <= hi) {
+    mid = (lo + hi - ((lo + hi) % 2)) / 2
+    if (canSpan(mid) == 1) {
+        ans = mid
+        hi = mid - 1
+    } else {
+        lo = mid + 1
+    }
+}
+
+print("Minimum bottleneck spanning tree weight:", ans)
+if (ans == 5) {
+    print("PASS: Minimum Bottleneck Spanning Tree verified")
+} else {
+    print("FAIL: expected bottleneck 5")
+}

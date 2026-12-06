@@ -1,0 +1,51 @@
+// Bron-Kerbosch Maximal Cliques Backtracking
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Bron-Kerbosch Maximal Cliques ===")
+
+// 4-vertex graph: triangle {0,1,2} + edge {2,3}
+// Maximal cliques: {0,1,2} and {2,3} -> 2 maximal cliques
+adj = [
+    [0, 1, 1, 0],
+    [1, 0, 1, 0],
+    [1, 1, 0, 1],
+    [0, 0, 1, 0]
+]
+cliqueCount = 0
+
+func bk(rSz, pList, xList) {
+    if (len(pList) == 0 && len(xList) == 0) {
+        cliqueCount = cliqueCount + 1
+        return 1
+    }
+    i = 0
+    while (i < len(pList)) {
+        v = pList[i]
+        newP = []
+        j = i + 1
+        while (j < len(pList)) {
+            u = pList[j]
+            if (adj[v][u] == 1) { newP.push(u) }
+            j = j + 1
+        }
+        newX = []
+        j = 0
+        while (j < len(xList)) {
+            u = xList[j]
+            if (adj[v][u] == 1) { newX.push(u) }
+            j = j + 1
+        }
+        bk(rSz + 1, newP, newX)
+        xList.push(v)
+        i = i + 1
+    }
+    return 1
+}
+
+bk(0, [0, 1, 2, 3], [])
+print("Maximal cliques found:", cliqueCount)
+if (cliqueCount == 2) {
+    print("PASS: Bron-Kerbosch maximal cliques verified")
+} else {
+    print("FAIL: expected 2 maximal cliques")
+}

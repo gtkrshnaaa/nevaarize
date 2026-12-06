@@ -1,0 +1,44 @@
+// Maximum Independent Set via Branch-and-Bound
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Maximum Independent Set ===")
+
+// 5-vertex path 0-1-2-3-4 -> MIS is {0, 2, 4} of size 3
+adj = [
+    [0, 1, 0, 0, 0],
+    [1, 0, 1, 0, 0],
+    [0, 1, 0, 1, 0],
+    [0, 0, 1, 0, 1],
+    [0, 0, 0, 1, 0]
+]
+bestMis = 0
+
+func solveMis(idx, chosen) {
+    if (idx == 5) {
+        if (len(chosen) > bestMis) { bestMis = len(chosen) }
+        return 1
+    }
+    if (len(chosen) + (5 - idx) <= bestMis) { return 0 }
+    // Check if idx is adjacent to any chosen vertex
+    canTake = 1
+    i = 0
+    while (i < len(chosen)) {
+        if (adj[idx][chosen[i]] == 1) { canTake = 0 }
+        i = i + 1
+    }
+    if (canTake == 1) {
+        chosen.push(idx)
+        solveMis(idx + 1, chosen)
+        chosen.pop()
+    }
+    solveMis(idx + 1, chosen)
+    return 1
+}
+
+solveMis(0, [])
+print("Maximum Independent Set size:", bestMis)
+if (bestMis == 3) {
+    print("PASS: Maximum Independent Set branch-and-bound verified")
+} else {
+    print("FAIL: expected MIS size 3")
+}
