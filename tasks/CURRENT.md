@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [116-implement-prng-and-security-batch103.md](tasks/116-implement-prng-and-security-batch103.md)
+Last completed: [117-implement-classic-and-modern-crypto-batch104.md](tasks/117-implement-classic-and-modern-crypto-batch104.md)
 Status: idle

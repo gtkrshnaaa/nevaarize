@@ -1,0 +1,29 @@
+// One-Time Pad (Information-Theoretic Secrecy over mod 256)
+
+func otpEncrypt(plain, key) {
+    out = []
+    i = 0
+    while (i < plain.length) {
+        out.push((plain[i] + key[i]) % 256)
+        i = i + 1
+    }
+    return out
+}
+
+func otpDecrypt(cipher, key) {
+    out = []
+    i = 0
+    while (i < cipher.length) {
+        v = (cipher[i] - key[i]) % 256
+        if (v < 0) { v = v + 256 }
+        out.push(v)
+        i = i + 1
+    }
+    return out
+}
+
+plain = [78, 69, 86, 65, 65]
+key = [142, 77, 219, 34, 190]
+ct = otpEncrypt(plain, key)
+pt = otpDecrypt(ct, key)
+print("OTP roundtrip match:", pt[0] == plain[0] and pt[4] == plain[4])

@@ -1,0 +1,32 @@
+// Diffie-Hellman Man-in-the-Middle (MITM) Attack Simulation
+
+func modPowMITM(base, exp, mod) {
+    res = 1
+    b = base % mod
+    e = exp
+    while (e > 0) {
+        if (e % 2 == 1) { res = (res * b) % mod }
+        b = (b * b) % mod
+        e = e / 2
+    }
+    return res
+}
+
+p = 23
+g = 5
+alicePriv = 6
+bobPriv = 15
+malloryPriv = 9
+
+alicePub = modPowMITM(g, alicePriv, p)
+bobPub = modPowMITM(g, bobPriv, p)
+malloryPub = modPowMITM(g, malloryPriv, p)
+
+// Mallory intercepts and substitutes malloryPub
+aliceSecret = modPowMITM(malloryPub, alicePriv, p)
+bobSecret = modPowMITM(malloryPub, bobPriv, p)
+malloryWithAlice = modPowMITM(alicePub, malloryPriv, p)
+malloryWithBob = modPowMITM(bobPub, malloryPriv, p)
+
+print("MITM Alice==Mallory:", aliceSecret == malloryWithAlice)
+print("MITM Bob==Mallory:", bobSecret == malloryWithBob)

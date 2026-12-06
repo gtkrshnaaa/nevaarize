@@ -1,0 +1,53 @@
+// Merkle-Hellman Knapsack Cryptosystem (Superincreasing Sequence)
+
+func modInvMH(a, m) {
+    t = 0
+    newT = 1
+    r = m
+    newR = a % m
+    if (newR < 0) { newR = newR + m }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + m }
+    return t
+}
+
+w = [2, 3, 7, 14, 30, 57]
+q = 120
+r = 41
+pub = []
+i = 0
+while (i < w.length) {
+    pub.push((w[i] * r) % q)
+    i = i + 1
+}
+
+bits = [1, 0, 1, 1, 0, 1]
+cipher = 0
+i = 0
+while (i < bits.length) {
+    cipher = cipher + bits[i] * pub[i]
+    i = i + 1
+}
+
+rInv = modInvMH(r, q)
+s = (cipher * rInv) % q
+rec = [0, 0, 0, 0, 0, 0]
+i = w.length - 1
+while (i >= 0) {
+    if (s >= w[i]) {
+        rec[i] = 1
+        s = s - w[i]
+    }
+    i = i - 1
+}
+
+print("Knapsack cipher:", cipher)
+print("Recovered bits[0..2]:", rec[0], rec[1], rec[2])
