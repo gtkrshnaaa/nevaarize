@@ -1,0 +1,16 @@
+// Newton-Raphson Iterative Root Finding: f(x) = x^3 - 2x - 5
+
+func fNR(x) { return x * x * x - 2.0 * x - 5.0 }
+func dfNR(x) { return 3.0 * x * x - 2.0 }
+
+x = 2.0
+iter = 0
+while (iter < 10) {
+    fx = fNR(x)
+    dfx = dfNR(x)
+    if (fx < 0.000000000001 and fx > -0.000000000001) { break }
+    x = x - fx / dfx
+    iter = iter + 1
+}
+
+print("Newton-Raphson root:", x, "f(x):", fNR(x))

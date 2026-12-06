@@ -1,0 +1,66 @@
+// Polynomial GCD via Euclidean Algorithm over F_p
+
+func trimPoly(p) {
+    while (p.length > 1 and p[p.length - 1] == 0) {
+        p.pop()
+    }
+    return p
+}
+
+func modInvPGCD(a, mod) {
+    t = 0
+    newT = 1
+    r = mod
+    newR = a % mod
+    if (newR < 0) { newR = newR + mod }
+    while (newR != 0) {
+        q = r / newR
+        tmpT = t - q * newT
+        t = newT
+        newT = tmpT
+        tmpR = r - q * newR
+        r = newR
+        newR = tmpR
+    }
+    if (t < 0) { t = t + mod }
+    return t
+}
+
+func polyMod(a, b, mod) {
+    rem = []
+    i = 0
+    while (i < a.length) { rem.push(a[i]); i = i + 1 }
+    rem = trimPoly(rem)
+    b = trimPoly(b)
+    degB = b.length - 1
+    invLead = modInvPGCD(b[degB], mod)
+    while (rem.length >= b.length and !(rem.length == 1 and rem[0] == 0)) {
+        shift = rem.length - b.length
+        coef = (rem[rem.length - 1] * invLead) % mod
+        j = 0
+        while (j < b.length) {
+            rem[shift + j] = (rem[shift + j] - (coef * b[j]) % mod + mod) % mod
+            j = j + 1
+        }
+        rem = trimPoly(rem)
+    }
+    return rem
+}
+
+func polyGCD(a, b, mod) {
+    a = trimPoly(a)
+    b = trimPoly(b)
+    while (!(b.length == 1 and b[0] == 0)) {
+        r = polyMod(a, b, mod)
+        a = b
+        b = r
+    }
+    return a
+}
+
+// (x^2 - 1) and (x^2 - 2x + 1) mod 17 => GCD is (x - 1)
+p = 17
+a = [16, 0, 1]
+b = [1, 15, 1]
+g = polyGCD(a, b, p)
+print("Poly GCD degree:", g.length - 1, "coeffs:", g[0], g[1])

@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [125-implement-poly-dct-fwht-batch112.md](tasks/125-implement-poly-dct-fwht-batch112.md)
+Last completed: [126-implement-poly-gcd-and-root-finding-batch113.md](tasks/126-implement-poly-gcd-and-root-finding-batch113.md)
 Status: idle

@@ -1,0 +1,19 @@
+// Halley's Method (Cubic Convergence) Root Finding: f(x) = x^3 - 2x - 5
+
+func fHal(x) { return x * x * x - 2.0 * x - 5.0 }
+func dfHal(x) { return 3.0 * x * x - 2.0 }
+func ddfHal(x) { return 6.0 * x }
+
+x = 2.0
+iter = 0
+while (iter < 6) {
+    fx = fHal(x)
+    dfx = dfHal(x)
+    ddfx = ddfHal(x)
+    if (fx < 0.000000000001 and fx > -0.000000000001) { break }
+    denom = 2.0 * dfx * dfx - fx * ddfx
+    x = x - (2.0 * fx * dfx) / denom
+    iter = iter + 1
+}
+
+print("Halley root:", x, "f(x):", fHal(x))
