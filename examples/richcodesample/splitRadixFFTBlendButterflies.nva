@@ -1,0 +1,20 @@
+// Split-Radix FFT L-Shaped Butterfly (Radix-2 + Radix-4 Blend)
+
+func cAddSR(a, b) { return [a[0] + b[0], a[1] + b[1]] }
+func cSubSR(a, b) { return [a[0] - b[0], a[1] - b[1]] }
+
+func splitRadixButterfly(x0, x1, x2, x3) {
+    // Even part (radix-2)
+    u0 = cAddSR(x0, x2)
+    u1 = cAddSR(x1, x3)
+    // Odd part (radix-4)
+    d0 = cSubSR(x0, x2)
+    d1 = cSubSR(x1, x3)
+    d1mI = [d1[1], -d1[0]]
+    return [cAddSR(u0, u1), cAddSR(d0, d1mI), cSubSR(u0, u1), cSubSR(d0, d1mI)]
+}
+
+res = splitRadixButterfly([1.0, 0.0], [2.0, 0.0], [3.0, 0.0], [4.0, 0.0])
+print("Split-Radix Y[0]:", res[0][0], res[0][1])
+print("Split-Radix Y[1]:", res[1][0], res[1][1])
+print("Split-Radix Y[2]:", res[2][0], res[2][1])

@@ -1,0 +1,31 @@
+// Cooley-Tukey Radix-2 Decimation-in-Time (DIT) FFT (N=4)
+
+// Complex number as [re, im]
+func cAdd(a, b) { return [a[0] + b[0], a[1] + b[1]] }
+func cSub(a, b) { return [a[0] - b[0], a[1] - b[1]] }
+func cMul(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]] }
+
+func fftDIT4(x) {
+    // Bit-reversal for N=4: [0, 2, 1, 3]
+    a0 = [x[0], 0.0]
+    a1 = [x[2], 0.0]
+    a2 = [x[1], 0.0]
+    a3 = [x[3], 0.0]
+
+    // Stage 1 (size 2)
+    b0 = cAdd(a0, a1)
+    b1 = cSub(a0, a1)
+    b2 = cAdd(a2, a3)
+    b3 = cSub(a2, a3)
+
+    // Stage 2 (size 4), W_4^0 = (1,0), W_4^1 = (0,-1)
+    w1 = [0.0, -1.0]
+    t2 = cMul([1.0, 0.0], b2)
+    t3 = cMul(w1, b3)
+    return [cAdd(b0, t2), cAdd(b1, t3), cSub(b0, t2), cSub(b1, t3)]
+}
+
+res = fftDIT4([1.0, 2.0, 3.0, 4.0])
+print("DIT FFT[0]:", res[0][0], res[0][1])
+print("DIT FFT[1]:", res[1][0], res[1][1])
+print("DIT FFT[2]:", res[2][0], res[2][1])

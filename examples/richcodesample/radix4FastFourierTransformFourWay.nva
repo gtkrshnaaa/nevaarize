@@ -1,0 +1,23 @@
+// Radix-4 Fast Fourier Transform (4-Way Butterfly)
+
+func cAddR4(a, b) { return [a[0] + b[0], a[1] + b[1]] }
+func cSubR4(a, b) { return [a[0] - b[0], a[1] - b[1]] }
+
+func radix4Butterfly(x0, x1, x2, x3) {
+    t0 = cAddR4(x0, x2)
+    t1 = cSubR4(x0, x2)
+    t2 = cAddR4(x1, x3)
+    t3 = cSubR4(x1, x3)
+    // Multiply t3 by -i: (a + bi)*(-i) = b - ai
+    t3mI = [t3[1], -t3[0]]
+    y0 = cAddR4(t0, t2)
+    y1 = cAddR4(t1, t3mI)
+    y2 = cSubR4(t0, t2)
+    y3 = cSubR4(t1, t3mI)
+    return [y0, y1, y2, y3]
+}
+
+res = radix4Butterfly([1.0, 0.0], [2.0, 0.0], [3.0, 0.0], [4.0, 0.0])
+print("Radix-4 Y[0]:", res[0][0], res[0][1])
+print("Radix-4 Y[1]:", res[1][0], res[1][1])
+print("Radix-4 Y[3]:", res[3][0], res[3][1])

@@ -1,0 +1,26 @@
+// Sparse Matrix Transpose-Vector Multiply (A^T * x) in CSC Format
+
+func cscTransposeSpMV(colPtr, rowIdx, vals, x) {
+    m = colPtr.length - 1
+    y = []
+    j = 0
+    while (j < m) {
+        s = 0.0
+        k = colPtr[j]
+        while (k < colPtr[j + 1]) {
+            s = s + vals[k] * x[rowIdx[k]]
+            k = k + 1
+        }
+        y.push(s)
+        j = j + 1
+    }
+    return y
+}
+
+colPtr = [0, 2, 3, 5]
+rowIdx = [0, 2, 1, 0, 1]
+vals = [10.0, 50.0, 30.0, 20.0, 40.0]
+x = [1.0, 2.0, 3.0]
+
+y = cscTransposeSpMV(colPtr, rowIdx, vals, x)
+print("CSC Transpose SpMV y:", y[0], y[1], y[2])

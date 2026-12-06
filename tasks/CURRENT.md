@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [122-implement-matrix-ops-and-csr-batch109.md](tasks/122-implement-matrix-ops-and-csr-batch109.md)
+Last completed: [123-implement-csc-and-fft-butterflies-batch110.md](tasks/123-implement-csc-and-fft-butterflies-batch110.md)
 Status: idle
