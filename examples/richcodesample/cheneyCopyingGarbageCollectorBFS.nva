@@ -1,0 +1,43 @@
+import stdlib io as io
+
+// Cheney's copying garbage collector using scan/free BFS pointers in to-space
+func cheneyCopy(refs, roots) {
+    n = refs.length()
+    forwarded = []
+    i = 0
+    while (i < n) {
+        forwarded.push(-1)
+        i = i + 1
+    }
+
+    toSpace = []
+    scan = 0
+    i = 0
+    while (i < roots.length()) {
+        r = roots[i]
+        if (forwarded[r] == -1) {
+            forwarded[r] = toSpace.length()
+            toSpace.push(r)
+        }
+        i = i + 1
+    }
+
+    while (scan < toSpace.length()) {
+        obj = toSpace[scan]
+        j = 0
+        while (j < refs[obj].length()) {
+            child = refs[obj][j]
+            if (forwarded[child] == -1) {
+                forwarded[child] = toSpace.length()
+                toSpace.push(child)
+            }
+            j = j + 1
+        }
+        scan = scan + 1
+    }
+    return toSpace.length()
+}
+
+refs = [[1], [2], [], [4], []]
+copied = cheneyCopy(refs, [0])
+io.print("Cheney copying GC live objects copied (exact=3):", copied)

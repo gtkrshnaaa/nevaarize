@@ -1,0 +1,48 @@
+import stdlib io as io
+
+// Mark-and-Sweep Garbage Collector from root set
+func markAndSweep(refs, roots) {
+    n = refs.length()
+    marked = []
+    i = 0
+    while (i < n) {
+        marked.push(0)
+        i = i + 1
+    }
+
+    work = []
+    i = 0
+    while (i < roots.length()) {
+        r = roots[i]
+        marked[r] = 1
+        work.push(r)
+        i = i + 1
+    }
+
+    while (work.length() > 0) {
+        u = work.pop()
+        j = 0
+        while (j < refs[u].length()) {
+            v = refs[u][j]
+            if (marked[v] == 0) {
+                marked[v] = 1
+                work.push(v)
+            }
+            j = j + 1
+        }
+    }
+
+    live = 0
+    swept = 0
+    i = 0
+    while (i < n) {
+        if (marked[i] == 1) { live = live + 1 } else { swept = swept + 1 }
+        i = i + 1
+    }
+    return [live, swept]
+}
+
+// 6 objects: roots=[0], 0->[1], 1->[2], 3->[4], 4->[3], 5 isolated
+refs = [[1], [2], [], [4], [3], []]
+res = markAndSweep(refs, [0])
+io.print("Mark-Sweep live / swept:", res[0], res[1])

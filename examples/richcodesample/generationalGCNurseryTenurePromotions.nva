@@ -1,0 +1,30 @@
+import stdlib io as io
+
+// Generational GC: nursery survival age tracking and tenure promotion
+// Objects: [id, age, alive(1/0)]
+func generationalMinorGC(nursery, tenureThreshold) {
+    survivors = []
+    promoted = 0
+    reclaimed = 0
+
+    i = 0
+    while (i < nursery.length()) {
+        obj = nursery[i]
+        if (obj[2] == 1) {
+            newAge = obj[1] + 1
+            if (newAge >= tenureThreshold) {
+                promoted = promoted + 1
+            } else {
+                survivors.push([obj[0], newAge, 1])
+            }
+        } else {
+            reclaimed = reclaimed + 1
+        }
+        i = i + 1
+    }
+    return [survivors.length(), promoted, reclaimed]
+}
+
+nursery = [[1, 0, 1], [2, 2, 1], [3, 1, 0], [4, 2, 1], [5, 0, 0]]
+res = generationalMinorGC(nursery, 3)
+io.print("GenGC survivors / promoted / reclaimed:", res[0], res[1], res[2])

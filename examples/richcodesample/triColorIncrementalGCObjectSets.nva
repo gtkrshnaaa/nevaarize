@@ -1,0 +1,48 @@
+import stdlib io as io
+
+// Tri-color incremental GC (0=white, 1=gray, 2=black)
+func triColorGC(refs, roots) {
+    n = refs.length()
+    color = []
+    i = 0
+    while (i < n) {
+        color.push(0)
+        i = i + 1
+    }
+
+    gray = []
+    i = 0
+    while (i < roots.length()) {
+        r = roots[i]
+        color[r] = 1
+        gray.push(r)
+        i = i + 1
+    }
+
+    while (gray.length() > 0) {
+        u = gray.pop()
+        j = 0
+        while (j < refs[u].length()) {
+            v = refs[u][j]
+            if (color[v] == 0) {
+                color[v] = 1
+                gray.push(v)
+            }
+            j = j + 1
+        }
+        color[u] = 2
+    }
+
+    black = 0
+    white = 0
+    i = 0
+    while (i < n) {
+        if (color[i] == 2) { black = black + 1 } else { white = white + 1 }
+        i = i + 1
+    }
+    return [black, white]
+}
+
+refs = [[1, 2], [], [3], [], [5], []]
+res = triColorGC(refs, [0])
+io.print("Tri-color GC black / white:", res[0], res[1])
