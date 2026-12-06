@@ -1,0 +1,48 @@
+// Fenwick Tree with Range Update & Point Query (Difference Array BIT)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Fenwick Tree Range Update / Point Query ===")
+
+n = 8
+bit = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+func lowbit(x) {
+    p = 1
+    while ((x % (p * 2)) == 0) { p = p * 2 }
+    return p
+}
+
+func bitAdd(idx, val) {
+    i = idx
+    while (i <= n) {
+        bit[i] = bit[i] + val
+        i = i + lowbit(i)
+    }
+}
+
+func rangeAdd(l, r, val) {
+    bitAdd(l, val)
+    bitAdd(r + 1, -val)
+}
+
+func pointQuery(idx) {
+    s = 0
+    i = idx
+    while (i > 0) {
+        s = s + bit[i]
+        i = i - lowbit(i)
+    }
+    return s
+}
+
+rangeAdd(2, 5, 10)
+rangeAdd(4, 7, 5)
+p3 = pointQuery(3)
+p4 = pointQuery(4)
+p6 = pointQuery(6)
+print("Point queries p3:", p3, "p4:", p4, "p6:", p6)
+if (p3 == 10 && p4 == 15 && p6 == 5) {
+    print("PASS: Fenwick Tree range update / point query verified")
+} else {
+    print("FAIL: Fenwick point query mismatch")
+}

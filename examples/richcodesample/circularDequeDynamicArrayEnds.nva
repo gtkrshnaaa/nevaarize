@@ -1,0 +1,53 @@
+// Circular Deque with Dynamic Array Ends
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Circular Deque ===")
+
+cap = 8
+buf = [0, 0, 0, 0, 0, 0, 0, 0]
+head = 0
+tail = 0
+cnt = 0
+
+func pushBack(v) {
+    if (cnt == cap) { return 0 }
+    buf[tail] = v
+    tail = (tail + 1) % cap
+    cnt = cnt + 1
+    return 1
+}
+
+func pushFront(v) {
+    if (cnt == cap) { return 0 }
+    head = (head - 1 + cap) % cap
+    buf[head] = v
+    cnt = cnt + 1
+    return 1
+}
+
+func popFront() {
+    if (cnt == 0) { return -1 }
+    v = buf[head]
+    head = (head + 1) % cap
+    cnt = cnt - 1
+    return v
+}
+
+func popBack() {
+    if (cnt == 0) { return -1 }
+    tail = (tail - 1 + cap) % cap
+    cnt = cnt - 1
+    return buf[tail]
+}
+
+pushBack(10)
+pushBack(20)
+pushFront(5)
+f = popFront()
+b = popBack()
+print("Popped front:", f, "back:", b, "remaining:", cnt)
+if (f == 5 && b == 20 && cnt == 1) {
+    print("PASS: Circular Deque dynamic ends verified")
+} else {
+    print("FAIL: Circular Deque mismatch")
+}

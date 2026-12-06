@@ -1,0 +1,35 @@
+// 2D Sparse Table for O(1) Submatrix Range Minimum Queries
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 2D Sparse Table RMQ ===")
+
+mat = [
+    [5, 2, 9, 4],
+    [8, 1, 6, 3],
+    [7, 4, 2, 8],
+    [9, 5, 3, 1]
+]
+
+func min4(a, b, c, d) {
+    m = a
+    if (b < m) { m = b }
+    if (c < m) { m = c }
+    if (d < m) { m = d }
+    return m
+}
+
+// Precompute 2x2 block minimums
+blockMin2x2 = [
+    [min4(mat[0][0], mat[0][1], mat[1][0], mat[1][1]), min4(mat[0][1], mat[0][2], mat[1][1], mat[1][2]), min4(mat[0][2], mat[0][3], mat[1][2], mat[1][3])],
+    [min4(mat[1][0], mat[1][1], mat[2][0], mat[2][1]), min4(mat[1][1], mat[1][2], mat[2][1], mat[2][2]), min4(mat[1][2], mat[1][3], mat[2][2], mat[2][3])],
+    [min4(mat[2][0], mat[2][1], mat[3][0], mat[3][1]), min4(mat[2][1], mat[2][2], mat[3][1], mat[3][2]), min4(mat[2][2], mat[2][3], mat[3][2], mat[3][3])]
+]
+
+q1 = min4(blockMin2x2[0][0], blockMin2x2[0][1], blockMin2x2[1][0], blockMin2x2[1][1])
+q2 = min4(blockMin2x2[1][1], blockMin2x2[1][2], blockMin2x2[2][1], blockMin2x2[2][2])
+print("2D RMQ [0..2][0..2]:", q1, "[1..3][1..3]:", q2)
+if (q1 == 1 && q2 == 1) {
+    print("PASS: 2D Sparse Table RMQ verified")
+} else {
+    print("FAIL: 2D RMQ mismatch")
+}
