@@ -1,0 +1,66 @@
+// Merkle Tree Construction & Audit Path Inclusion Verification
+
+func hashPair(a, b) {
+    return (a * 131 + b * 257 + 17) % 1000000007
+}
+
+func buildMerkleTree(leaves) {
+    levels = [leaves]
+    cur = leaves
+    while (cur.length > 1) {
+        nxt = []
+        i = 0
+        while (i < cur.length) {
+            left = cur[i]
+            right = left
+            if (i + 1 < cur.length) { right = cur[i + 1] }
+            nxt.push(hashPair(left, right))
+            i = i + 2
+        }
+        levels.push(nxt)
+        cur = nxt
+    }
+    return levels
+}
+
+func getAuditPath(levels, idx) {
+    path = []
+    curIdx = idx
+    lvl = 0
+    while (lvl < levels.length - 1) {
+        layer = levels[lvl]
+        if (curIdx % 2 == 0) {
+            sibIdx = curIdx + 1
+            if (sibIdx >= layer.length) { sibIdx = curIdx }
+            path.push([layer[sibIdx], 1])
+        } else {
+            path.push([layer[curIdx - 1], 0])
+        }
+        curIdx = curIdx / 2
+        lvl = lvl + 1
+    }
+    return path
+}
+
+func verifyAuditPath(leaf, path, root) {
+    cur = leaf
+    i = 0
+    while (i < path.length) {
+        sib = path[i][0]
+        isRight = path[i][1]
+        if (isRight == 1) {
+            cur = hashPair(cur, sib)
+        } else {
+            cur = hashPair(sib, cur)
+        }
+        i = i + 1
+    }
+    return cur == root
+}
+
+leaves = [101, 202, 303, 404]
+levels = buildMerkleTree(leaves)
+root = levels[levels.length - 1][0]
+path = getAuditPath(levels, 2)
+print("Merkle root:", root)
+print("Inclusion verified for leaf 2?:", verifyAuditPath(leaves[2], path, root))

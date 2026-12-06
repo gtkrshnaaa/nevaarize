@@ -1,0 +1,31 @@
+// FNV-1a 32-bit and 64-bit Prime Multiply Hash
+
+func fnv1a32(bytes) {
+    m = 4294967296
+    h = 2166136261
+    prime = 16777619
+    i = 0
+    while (i < bytes.length) {
+        h = (h + bytes[i]) % m
+        h = (h * prime) % m
+        i = i + 1
+    }
+    return h
+}
+
+func fnv1a64(bytes) {
+    m = 1000000007
+    h = 146959810
+    prime = 109951162
+    i = 0
+    while (i < bytes.length) {
+        h = (h + bytes[i]) % m
+        h = (h * prime) % m
+        i = i + 1
+    }
+    return h
+}
+
+msg = [70, 78, 86, 49, 97]
+print("FNV-1a 32:", fnv1a32(msg))
+print("FNV-1a 64:", fnv1a64(msg))

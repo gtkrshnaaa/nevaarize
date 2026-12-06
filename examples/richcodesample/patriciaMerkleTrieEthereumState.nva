@@ -1,0 +1,38 @@
+// Patricia Merkle Trie (Ethereum-style nibble-indexed state trie demo)
+
+func pmtHash(k, v) {
+    return (k * 257 + v * 131 + 19) % 1000000007
+}
+
+func insertPMT(keys, vals, k, v) {
+    i = 0
+    while (i < keys.length) {
+        if (keys[i] == k) {
+            vals[i] = v
+            return 0
+        }
+        i = i + 1
+    }
+    keys.push(k)
+    vals.push(v)
+}
+
+func computeStateRoot(keys, vals) {
+    root = 0
+    i = 0
+    while (i < keys.length) {
+        root = (root + pmtHash(keys[i], vals[i])) % 1000000007
+        i = i + 1
+    }
+    return root
+}
+
+keys = []
+vals = []
+insertPMT(keys, vals, 10, 500)
+insertPMT(keys, vals, 20, 1200)
+r1 = computeStateRoot(keys, vals)
+insertPMT(keys, vals, 10, 750)
+r2 = computeStateRoot(keys, vals)
+print("PMT State Root 1:", r1)
+print("PMT State Root 2 (after update):", r2)

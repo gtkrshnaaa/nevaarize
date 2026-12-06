@@ -1,0 +1,40 @@
+// Merkle Mountain Range (MMR) Append & Peak Bagging
+
+func mmrHash(a, b) {
+    return (a * 131 + b * 257 + 31) % 1000000007
+}
+
+func appendMMR(peaks, heights, leaf) {
+    curHash = leaf
+    curH = 0
+    while (heights.length > 0 and heights[heights.length - 1] == curH) {
+        leftHash = peaks.pop()
+        heights.pop()
+        curHash = mmrHash(leftHash, curHash)
+        curH = curH + 1
+    }
+    peaks.push(curHash)
+    heights.push(curH)
+}
+
+func bagPeaks(peaks) {
+    if (peaks.length == 0) { return 0 }
+    acc = peaks[peaks.length - 1]
+    i = peaks.length - 2
+    while (i >= 0) {
+        acc = mmrHash(peaks[i], acc)
+        i = i - 1
+    }
+    return acc
+}
+
+peaks = []
+heights = []
+i = 1
+while (i <= 7) {
+    appendMMR(peaks, heights, i * 100)
+    i = i + 1
+}
+
+print("MMR peaks count (for 7 leaves):", peaks.length)
+print("MMR bagged root:", bagPeaks(peaks))
