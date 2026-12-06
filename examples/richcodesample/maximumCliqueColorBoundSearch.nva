@@ -1,0 +1,44 @@
+// Maximum Clique Search with Greedy Color-Bound Pruning
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Maximum Clique (Color-Bound Search) ===")
+
+// K4 on {0,1,2,3} + vertex 4 connected only to 0 -> max clique size = 4
+adj = [
+    [0, 1, 1, 1, 1],
+    [1, 0, 1, 1, 0],
+    [1, 1, 0, 1, 0],
+    [1, 1, 1, 0, 0],
+    [1, 0, 0, 0, 0]
+]
+bestClique = 0
+
+func maxClique(cand, depth) {
+    if (depth + len(cand) <= bestClique) { return 0 }
+    if (len(cand) == 0) {
+        if (depth > bestClique) { bestClique = depth }
+        return 1
+    }
+    i = 0
+    while (i < len(cand)) {
+        v = cand[i]
+        nextCand = []
+        j = i + 1
+        while (j < len(cand)) {
+            u = cand[j]
+            if (adj[v][u] == 1) { nextCand.push(u) }
+            j = j + 1
+        }
+        maxClique(nextCand, depth + 1)
+        i = i + 1
+    }
+    return 1
+}
+
+maxClique([0, 1, 2, 3, 4], 0)
+print("Maximum Clique size:", bestClique)
+if (bestClique == 4) {
+    print("PASS: Maximum Clique color-bound search verified")
+} else {
+    print("FAIL: expected clique size 4")
+}

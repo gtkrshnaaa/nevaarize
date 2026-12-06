@@ -1,0 +1,64 @@
+// DSATUR (Degree of Saturation) Graph Coloring Heuristic
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize DSATUR Graph Coloring ===")
+
+adj = [[1, 2, 3], [0, 2], [0, 1], [0]]
+color = [-1, -1, -1, -1]
+deg = [3, 2, 2, 1]
+
+step = 0
+while (step < 4) {
+    bestU = -1
+    bestSat = -1
+    bestDeg = -1
+    u = 0
+    while (u < 4) {
+        if (color[u] == -1) {
+            seenCol = [0, 0, 0, 0]
+            sat = 0
+            neighbors = adj[u]
+            k = 0
+            while (k < len(neighbors)) {
+                c = color[neighbors[k]]
+                if (c != -1 && seenCol[c] == 0) {
+                    seenCol[c] = 1
+                    sat = sat + 1
+                }
+                k = k + 1
+            }
+            if (sat > bestSat || (sat == bestSat && deg[u] > bestDeg)) {
+                bestSat = sat
+                bestDeg = deg[u]
+                bestU = u
+            }
+        }
+        u = u + 1
+    }
+    used = [0, 0, 0, 0]
+    neighbors = adj[bestU]
+    k = 0
+    while (k < len(neighbors)) {
+        c = color[neighbors[k]]
+        if (c != -1) { used[c] = 1 }
+        k = k + 1
+    }
+    c = 0
+    while (used[c] == 1) { c = c + 1 }
+    color[bestU] = c
+    step = step + 1
+}
+
+maxCol = 0
+i = 0
+while (i < 4) {
+    if (color[i] > maxCol) { maxCol = color[i] }
+    i = i + 1
+}
+
+print("DSATUR colors used:", maxCol + 1)
+if (maxCol + 1 == 3) {
+    print("PASS: DSATUR graph coloring verified")
+} else {
+    print("FAIL: expected 3 colors")
+}

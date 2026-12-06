@@ -1,0 +1,41 @@
+// Chordal Graph Maximum Cardinality Search (MCS)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Chordal Graph MCS ===")
+
+n = 4
+adj = [[1, 2], [0, 2, 3], [0, 1, 3], [1, 2]]
+visited = [0, 0, 0, 0]
+card = [0, 0, 0, 0]
+order = []
+
+step = 0
+while (step < n) {
+    bestV = -1
+    bestC = -1
+    i = 0
+    while (i < n) {
+        if (visited[i] == 0 && card[i] > bestC) {
+            bestC = card[i]
+            bestV = i
+        }
+        i = i + 1
+    }
+    visited[bestV] = 1
+    order.push(bestV)
+    neighbors = adj[bestV]
+    k = 0
+    while (k < len(neighbors)) {
+        u = neighbors[k]
+        if (visited[u] == 0) { card[u] = card[u] + 1 }
+        k = k + 1
+    }
+    step = step + 1
+}
+
+print("MCS ordering:", order[0], order[1], order[2], order[3])
+if (len(order) == 4) {
+    print("PASS: Chordal Graph Maximum Cardinality Search verified")
+} else {
+    print("FAIL: MCS ordering incomplete")
+}

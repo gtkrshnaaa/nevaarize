@@ -1,0 +1,47 @@
+// Perfect Elimination Ordering (PEO) Validation for Chordal Graphs
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Perfect Elimination Ordering Validation ===")
+
+// Diamond graph: 0-1, 0-2, 1-2, 1-3, 2-3; PEO = [0, 3, 1, 2]
+adj = [
+    [0, 1, 1, 0],
+    [1, 0, 1, 1],
+    [1, 1, 0, 1],
+    [0, 1, 1, 0]
+]
+peo = [0, 3, 1, 2]
+pos = [0, 2, 3, 1]
+
+isPeo = 1
+i = 0
+while (i < 4) {
+    v = peo[i]
+    laterNeighbors = []
+    u = 0
+    while (u < 4) {
+        if (adj[v][u] == 1 && pos[u] > pos[v]) {
+            laterNeighbors.push(u)
+        }
+        u = u + 1
+    }
+    a = 0
+    while (a < len(laterNeighbors)) {
+        b = a + 1
+        while (b < len(laterNeighbors)) {
+            if (adj[laterNeighbors[a]][laterNeighbors[b]] == 0) {
+                isPeo = 0
+            }
+            b = b + 1
+        }
+        a = a + 1
+    }
+    i = i + 1
+}
+
+print("PEO valid:", isPeo)
+if (isPeo == 1) {
+    print("PASS: Perfect Elimination Ordering validation verified")
+} else {
+    print("FAIL: PEO validation failed")
+}
