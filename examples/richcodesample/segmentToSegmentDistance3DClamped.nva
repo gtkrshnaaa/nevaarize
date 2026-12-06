@@ -1,0 +1,56 @@
+// 3D Segment-to-Segment Minimum Distance (clamped parameters)
+
+func testSegSeg3D() {
+    // Seg1: (0,0,0)->(2,0,0), Seg2: (1,3,0)->(1,5,0)
+    // Closest points: (1,0,0) and (1,3,0), distSq = 9
+    ax = 0.0
+    ay = 0.0
+    az = 0.0
+    bx = 2.0
+    by = 0.0
+    bz = 0.0
+    cx = 1.0
+    cy = 3.0
+    cz = 0.0
+    dx = 1.0
+    dy = 5.0
+    dz = 0.0
+    ux = bx - ax
+    uy = by - ay
+    uz = bz - az
+    vx = dx - cx
+    vy = dy - cy
+    vz = dz - cz
+    wx = ax - cx
+    wy = ay - cy
+    wz = az - cz
+    a = ux * ux + uy * uy + uz * uz
+    c = vx * vx + vy * vy + vz * vz
+    d = ux * wx + uy * wy + uz * wz
+    e = vx * wx + vy * wy + vz * wz
+    s = -d / a
+    t = e / c
+    if (s < 0.0) {
+        s = 0.0
+    }
+    if (s > 1.0) {
+        s = 1.0
+    }
+    if (t < 0.0) {
+        t = 0.0
+    }
+    if (t > 1.0) {
+        t = 1.0
+    }
+    rx = wx + s * ux - t * vx
+    ry = wy + s * uy - t * vy
+    rz = wz + s * uz - t * vz
+    distSq = rx * rx + ry * ry + rz * rz
+    if (distSq > 8.99 and distSq < 9.01) {
+        print("PASS: segmentToSegmentDistance3DClamped")
+    } else {
+        print("FAIL: segmentToSegmentDistance3DClamped")
+    }
+}
+
+testSegSeg3D()

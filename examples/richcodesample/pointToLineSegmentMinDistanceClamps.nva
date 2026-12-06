@@ -1,0 +1,34 @@
+// Point to Line Segment Minimum Distance (clamped projection)
+
+func pointSegDistSq(px, py, ax, ay, bx, by) {
+    abx = bx - ax
+    aby = by - ay
+    apx = px - ax
+    apy = py - ay
+    abLenSq = abx * abx + aby * aby
+    t = (apx * abx + apy * aby) / (abLenSq * 1.0)
+    if (t < 0.0) {
+        t = 0.0
+    }
+    if (t > 1.0) {
+        t = 1.0
+    }
+    cx = ax + t * abx
+    cy = ay + t * aby
+    dx = px - cx
+    dy = py - cy
+    return dx * dx + dy * dy
+}
+
+func testPointSegDist() {
+    d1 = pointSegDistSq(2, 3, 0, 0, 4, 0)
+    d2 = pointSegDistSq(6, 3, 0, 0, 4, 0)
+    // d1 = 3^2 = 9, d2 = (6-4)^2 + 3^2 = 4 + 9 = 13
+    if (d1 > 8.99 and d1 < 9.01 and d2 > 12.99 and d2 < 13.01) {
+        print("PASS: pointToLineSegmentMinDistanceClamps")
+    } else {
+        print("FAIL: pointToLineSegmentMinDistanceClamps")
+    }
+}
+
+testPointSegDist()

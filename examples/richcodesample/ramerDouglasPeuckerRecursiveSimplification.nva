@@ -1,0 +1,54 @@
+// Ramer-Douglas-Peucker Polyline Simplification (iterative stack)
+
+func perpDistSq(px, py, ax, ay, bx, by) {
+    dx = bx - ax
+    dy = by - ay
+    lenSq = dx * dx + dy * dy
+    if (lenSq == 0) {
+        ex = px - ax
+        ey = py - ay
+        return ex * ex + ey * ey
+    }
+    cross = (px - ax) * dy - (py - ay) * dx
+    return (1.0 * cross * cross) / lenSq
+}
+
+func testRdp() {
+    px = [0, 1, 2, 3, 4]
+    py = [0, 0, 3, 0, 0]
+    keep = [1, 0, 0, 0, 1]
+    epsSq = 1.0
+    stackL = [0]
+    stackR = [4]
+    while (stackL.length > 0) {
+        l = stackL.pop()
+        r = stackR.pop()
+        maxDist = 0.0
+        maxIdx = -1
+        idx = l + 1
+        while (idx < r) {
+            d = perpDistSq(px[idx], py[idx], px[l], py[l], px[r], py[r])
+            if (d > maxDist) {
+                maxDist = d
+                maxIdx = idx
+            }
+            idx = idx + 1
+        }
+        if (maxDist > epsSq and maxIdx != -1) {
+            keep[maxIdx] = 1
+            stackL.push(l)
+            stackR.push(maxIdx)
+            stackL.push(maxIdx)
+            stackR.push(r)
+        }
+    }
+    keptCount = keep[0] + keep[1] + keep[2] + keep[3] + keep[4]
+    // Keeps (0,0), (2,3), (4,0) -> 3 points
+    if (keptCount == 3 and keep[2] == 1) {
+        print("PASS: ramerDouglasPeuckerRecursiveSimplification")
+    } else {
+        print("FAIL: ramerDouglasPeuckerRecursiveSimplification")
+    }
+}
+
+testRdp()

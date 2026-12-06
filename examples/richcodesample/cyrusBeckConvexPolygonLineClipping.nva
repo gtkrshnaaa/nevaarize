@@ -1,0 +1,38 @@
+// Cyrus-Beck Convex Polygon Line Clipping
+
+func testCyrusBeck() {
+    // Clipping segment P0=(0,0) -> P1=(6,6) against square [1,4]x[1,4]
+    // Normals pointing inward: (1,0), (-1,0), (0,1), (0,-1)
+    nx = [1, -1, 0, 0]
+    ny = [0, 0, 1, -1]
+    px = [1, 4, 1, 4]
+    py = [1, 1, 1, 4]
+    dx = 6.0
+    dy = 6.0
+    tEnter = 0.0
+    tLeave = 1.0
+    k = 0
+    while (k < 4) {
+        denom = nx[k] * dx + ny[k] * dy
+        num = nx[k] * (0.0 - px[k]) + ny[k] * (0.0 - py[k])
+        t = -num / denom
+        if (denom > 0.0) {
+            if (t > tEnter) {
+                tEnter = t
+            }
+        } else {
+            if (t < tLeave) {
+                tLeave = t
+            }
+        }
+        k = k + 1
+    }
+    // tEnter = 1/6, tLeave = 4/6 = 2/3
+    if (tEnter > 0.16 and tEnter < 0.17 and tLeave > 0.66 and tLeave < 0.67) {
+        print("PASS: cyrusBeckConvexPolygonLineClipping")
+    } else {
+        print("FAIL: cyrusBeckConvexPolygonLineClipping")
+    }
+}
+
+testCyrusBeck()

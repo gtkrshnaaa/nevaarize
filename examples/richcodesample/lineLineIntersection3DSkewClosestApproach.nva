@@ -1,0 +1,26 @@
+// 3D Skew Line-Line Closest Approach Distance
+
+func testSkewLines3D() {
+    // Line 1: p1=(0,0,0) + t*(1,0,0) (x-axis)
+    // Line 2: p2=(0,3,4) + s*(0,1,0) (parallel to y-axis at z=4)
+    // Closest points are (0,0,0) and (0,0,4), distance = 4
+    w0x = 0.0 - 0.0
+    w0y = 0.0 - 3.0
+    w0z = 0.0 - 4.0
+    // u=(1,0,0), v=(0,1,0) -> a=1, b=0, c=1
+    d = w0x * 1.0 + w0y * 0.0 + w0z * 0.0
+    e = w0x * 0.0 + w0y * 1.0 + w0z * 0.0
+    t = -d
+    s = e
+    cx = w0x + t * 1.0 - s * 0.0
+    cy = w0y + t * 0.0 - s * 1.0
+    cz = w0z + t * 0.0 - s * 0.0
+    distSq = cx * cx + cy * cy + cz * cz
+    if (distSq > 15.99 and distSq < 16.01) {
+        print("PASS: lineLineIntersection3DSkewClosestApproach")
+    } else {
+        print("FAIL: lineLineIntersection3DSkewClosestApproach")
+    }
+}
+
+testSkewLines3D()
