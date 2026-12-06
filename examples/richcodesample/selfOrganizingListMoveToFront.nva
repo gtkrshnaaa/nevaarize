@@ -1,0 +1,37 @@
+// Self-Organizing List with Move-To-Front (MTF) Heuristic
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Self-Organizing List (Move-To-Front) ===")
+
+list = [10, 20, 30, 40, 50]
+
+func mtfAccess(target) {
+    idx = -1
+    i = 0
+    while (i < len(list)) {
+        if (list[i] == target) {
+            idx = i
+            i = len(list)
+        } else {
+            i = i + 1
+        }
+    }
+    if (idx <= 0) { return idx }
+    val = list[idx]
+    j = idx
+    while (j > 0) {
+        list[j] = list[j - 1]
+        j = j - 1
+    }
+    list[0] = val
+    return idx
+}
+
+mtfAccess(40)
+mtfAccess(20)
+print("Front after accessing 40 then 20:", list[0], list[1])
+if (list[0] == 20 && list[1] == 40) {
+    print("PASS: Self-Organizing Move-To-Front list verified")
+} else {
+    print("FAIL: MTF order mismatch")
+}

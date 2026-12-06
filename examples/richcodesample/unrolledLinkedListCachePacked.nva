@@ -1,0 +1,48 @@
+// Unrolled Linked List (Cache-Packed Node Arrays)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Unrolled Linked List ===")
+
+blockCap = 4
+blocks = [[]]
+nextBlock = [-1]
+
+func unrolledPush(val) {
+    cur = 0
+    while (nextBlock[cur] != -1) {
+        cur = nextBlock[cur]
+    }
+    if (len(blocks[cur]) < blockCap) {
+        blocks[cur].push(val)
+    } else {
+        newIdx = len(blocks)
+        blocks.push([val])
+        nextBlock.push(-1)
+        nextBlock[cur] = newIdx
+    }
+}
+
+func unrolledGet(idx) {
+    cur = 0
+    rem = idx
+    while (cur != -1) {
+        sz = len(blocks[cur])
+        if (rem < sz) { return blocks[cur][rem] }
+        rem = rem - sz
+        cur = nextBlock[cur]
+    }
+    return -1
+}
+
+i = 0
+while (i < 10) {
+    unrolledPush(i * 10)
+    i = i + 1
+}
+
+print("Blocks allocated:", len(blocks), "elem[7]:", unrolledGet(7))
+if (len(blocks) == 3 && unrolledGet(7) == 70 && unrolledGet(9) == 90) {
+    print("PASS: Unrolled Linked List cache-packed blocks verified")
+} else {
+    print("FAIL: Unrolled Linked List mismatch")
+}

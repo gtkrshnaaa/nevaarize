@@ -1,0 +1,70 @@
+// Multi-Level Probabilistic Skip List
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Multi-Level Skip List ===")
+
+maxLvl = 4
+slKey = [-1000000]
+slNext = [[-1, -1, -1, -1]]
+
+seed = 777
+func randLevel() {
+    lvl = 1
+    while (lvl < maxLvl) {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        if (seed < 0) { seed = -seed }
+        if ((seed % 2) == 0) { return lvl }
+        lvl = lvl + 1
+    }
+    return lvl
+}
+
+func slInsert(k) {
+    update = [0, 0, 0, 0]
+    cur = 0
+    lvl = maxLvl - 1
+    while (lvl >= 0) {
+        while (slNext[cur][lvl] != -1 && slKey[slNext[cur][lvl]] < k) {
+            cur = slNext[cur][lvl]
+        }
+        update[lvl] = cur
+        lvl = lvl - 1
+    }
+    newIdx = len(slKey)
+    slKey.push(k)
+    slNext.push([-1, -1, -1, -1])
+    rLvl = randLevel()
+    lvl = 0
+    while (lvl < rLvl) {
+        slNext[newIdx][lvl] = slNext[update[lvl]][lvl]
+        slNext[update[lvl]][lvl] = newIdx
+        lvl = lvl + 1
+    }
+}
+
+func slSearch(k) {
+    cur = 0
+    lvl = maxLvl - 1
+    while (lvl >= 0) {
+        while (slNext[cur][lvl] != -1 && slKey[slNext[cur][lvl]] < k) {
+            cur = slNext[cur][lvl]
+        }
+        lvl = lvl - 1
+    }
+    nxt = slNext[cur][0]
+    if (nxt != -1 && slKey[nxt] == k) { return 1 }
+    return 0
+}
+
+vals = [10, 30, 20, 50, 40, 25]
+i = 0
+while (i < len(vals)) {
+    slInsert(vals[i])
+    i = i + 1
+}
+
+if (slSearch(25) == 1 && slSearch(50) == 1 && slSearch(99) == 0) {
+    print("PASS: Multi-Level Skip List verified")
+} else {
+    print("FAIL: Skip List search mismatch")
+}

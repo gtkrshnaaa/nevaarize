@@ -1,0 +1,37 @@
+// XOR Doubly Linked List (Memory-Efficient Pointer-Diff Traversal)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize XOR Doubly Linked List ===")
+
+// Using 1-based node IDs so 0 represents null
+vals = [0, 100, 200, 300, 400]
+npx = [0, 0 ^ 2, 1 ^ 3, 2 ^ 4, 3 ^ 0]
+
+// Forward traversal
+fwd = []
+prev = 0
+cur = 1
+while (cur != 0) {
+    fwd.push(vals[cur])
+    nxt = prev ^ npx[cur]
+    prev = cur
+    cur = nxt
+}
+
+// Backward traversal from tail (node 4)
+bwd = []
+nxtNode = 0
+cur = 4
+while (cur != 0) {
+    bwd.push(vals[cur])
+    prv = nxtNode ^ npx[cur]
+    nxtNode = cur
+    cur = prv
+}
+
+print("Forward:", fwd[0], fwd[3], "Backward:", bwd[0], bwd[3])
+if (fwd[0] == 100 && fwd[3] == 400 && bwd[0] == 400 && bwd[3] == 100) {
+    print("PASS: XOR Doubly Linked List traversal verified")
+} else {
+    print("FAIL: XOR Linked List mismatch")
+}
