@@ -1,0 +1,32 @@
+// Power Iteration for Dominant Eigenvalue & Eigenvector
+
+func sqrtPI(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) {
+        g = 0.5 * (g + x / g)
+        i = i + 1
+    }
+    return g
+}
+
+a = [[4.0, 1.0], [2.0, 3.0]]
+v = [1.0, 1.0]
+lam = 0.0
+iter = 0
+while (iter < 20) {
+    w0 = a[0][0] * v[0] + a[0][1] * v[1]
+    w1 = a[1][0] * v[0] + a[1][1] * v[1]
+    norm = sqrtPI(w0 * w0 + w1 * w1)
+    v[0] = w0 / norm
+    v[1] = w1 / norm
+    aw0 = a[0][0] * v[0] + a[0][1] * v[1]
+    aw1 = a[1][0] * v[0] + a[1][1] * v[1]
+    lam = v[0] * aw0 + v[1] * aw1
+    iter = iter + 1
+}
+
+print("Dominant eigenvalue:", lam)
+print("Dominant eigenvector:", v[0], v[1])

@@ -1,0 +1,44 @@
+// Eigenvalues via QR Algorithm with Rayleigh Quotient Shift (2x2 Matrix)
+
+func sqrtQRAlg(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) {
+        g = 0.5 * (g + x / g)
+        i = i + 1
+    }
+    return g
+}
+
+a00 = 4.0
+a01 = 1.0
+a10 = 2.0
+a11 = 3.0
+
+iter = 0
+while (iter < 12) {
+    mu = a11
+    b00 = a00 - mu
+    b01 = a01
+    b10 = a10
+    b11 = a11 - mu
+    r = sqrtQRAlg(b00 * b00 + b10 * b10)
+    if (r > 0.000000001) {
+        c = b00 / r
+        s = b10 / r
+        // R = Q^T * B
+        r00 = c * b00 + s * b10
+        r01 = c * b01 + s * b11
+        r11 = -s * b01 + c * b11
+        // A_next = R * Q + mu * I
+        a00 = r00 * c + r01 * s + mu
+        a01 = -r00 * s + r01 * c
+        a10 = r11 * s
+        a11 = r11 * c + mu
+    }
+    iter = iter + 1
+}
+
+print("QR Algorithm eigenvalues:", a00, a11)

@@ -1,0 +1,59 @@
+// Modified Gram-Schmidt Orthogonalization (MGS)
+
+func sqrtMGS(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) {
+        g = 0.5 * (g + x / g)
+        i = i + 1
+    }
+    return g
+}
+
+func dotVec(u, v) {
+    s = 0.0
+    i = 0
+    while (i < u.length) {
+        s = s + u[i] * v[i]
+        i = i + 1
+    }
+    return s
+}
+
+func modifiedGramSchmidt(vecs) {
+    k = vecs.length
+    n = vecs[0].length
+    q = []
+    i = 0
+    while (i < k) {
+        v = []
+        j = 0
+        while (j < n) { v.push(vecs[i][j]); j = j + 1 }
+        j = 0
+        while (j < i) {
+            proj = dotVec(q[j], v)
+            m = 0
+            while (m < n) {
+                v[m] = v[m] - proj * q[j][m]
+                m = m + 1
+            }
+            j = j + 1
+        }
+        norm = sqrtMGS(dotVec(v, v))
+        m = 0
+        while (m < n) {
+            v[m] = v[m] / norm
+            m = m + 1
+        }
+        q.push(v)
+        i = i + 1
+    }
+    return q
+}
+
+vecs = [[1.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]
+q = modifiedGramSchmidt(vecs)
+print("MGS dot(q0, q1):", dotVec(q[0], q[1]))
+print("MGS norm(q0)^2:", dotVec(q[0], q[0]))

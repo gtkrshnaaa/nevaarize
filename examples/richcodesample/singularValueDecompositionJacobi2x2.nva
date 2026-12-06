@@ -1,0 +1,26 @@
+// Singular Value Decomposition (2x2 Jacobi SVD)
+
+func sqrtSVD(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 25) {
+        g = 0.5 * (g + x / g)
+        i = i + 1
+    }
+    return g
+}
+
+// Compute singular values of 2x2 matrix A via eigenvalues of A^T * A
+a = [[3.0, 1.0], [1.0, 3.0]]
+ata00 = a[0][0] * a[0][0] + a[1][0] * a[1][0]
+ata01 = a[0][0] * a[0][1] + a[1][0] * a[1][1]
+ata11 = a[0][1] * a[0][1] + a[1][1] * a[1][1]
+
+tr = ata00 + ata11
+det = ata00 * ata11 - ata01 * ata01
+disc = sqrtSVD(tr * tr - 4.0 * det)
+lam1 = (tr + disc) / 2.0
+lam2 = (tr - disc) / 2.0
+print("SVD singular values:", sqrtSVD(lam1), sqrtSVD(lam2))
