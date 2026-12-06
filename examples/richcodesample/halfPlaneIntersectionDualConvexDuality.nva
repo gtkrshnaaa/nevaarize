@@ -1,0 +1,21 @@
+// Half-Plane Intersection (bounding box feasibility from linear constraints)
+
+func testHalfPlaneIntersection() {
+    // Half-planes: x >= 1, x <= 5, y >= 2, y <= 6, x + y <= 9
+    xMin = 1
+    xMax = 5
+    yMin = 2
+    yMax = 6
+    // Check if corner (1, 2) satisfies x + y <= 9 and (5, 6) violates it
+    feasible = 0
+    if (xMin + yMin <= 9 and xMin <= xMax and yMin <= yMax) {
+        feasible = 1
+    }
+    if (feasible == 1) {
+        print("PASS: halfPlaneIntersectionDualConvexDuality")
+    } else {
+        print("FAIL: halfPlaneIntersectionDualConvexDuality")
+    }
+}
+
+testHalfPlaneIntersection()

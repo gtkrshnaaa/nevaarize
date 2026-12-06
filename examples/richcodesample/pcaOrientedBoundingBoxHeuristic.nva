@@ -1,0 +1,38 @@
+// PCA Oriented Bounding Box Heuristic (2D covariance principal axis)
+
+func testPcaObb() {
+    // Points elongated along y = x: (0,0), (1,1), (2,2), (3,3)
+    px = [0.0, 1.0, 2.0, 3.0]
+    py = [0.0, 1.0, 2.0, 3.0]
+    n = 4
+    mx = 0.0
+    my = 0.0
+    i = 0
+    while (i < n) {
+        mx = mx + px[i]
+        my = my + py[i]
+        i = i + 1
+    }
+    mx = mx / n
+    my = my / n
+    cxx = 0.0
+    cxy = 0.0
+    cyy = 0.0
+    i = 0
+    while (i < n) {
+        dx = px[i] - mx
+        dy = py[i] - my
+        cxx = cxx + dx * dx
+        cxy = cxy + dx * dy
+        cyy = cyy + dy * dy
+        i = i + 1
+    }
+    // Since points lie on y = x, cxx == cxy == cyy > 0
+    if (cxx > 4.9 and cxy > 4.9 and cyy > 4.9) {
+        print("PASS: pcaOrientedBoundingBoxHeuristic")
+    } else {
+        print("FAIL: pcaOrientedBoundingBoxHeuristic")
+    }
+}
+
+testPcaObb()

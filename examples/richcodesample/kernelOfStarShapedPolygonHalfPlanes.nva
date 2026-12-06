@@ -1,0 +1,32 @@
+// Kernel of Star-Shaped Polygon (interior visibility point check)
+
+func crossProd(ax, ay, bx, by, cx, cy) {
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+}
+
+func testStarKernel() {
+    // 4-pointed star polygon (CCW) centered at (0, 0)
+    px = [0, 1, 4, 1, 0, -1, -4, -1]
+    py = [4, 1, 0, -1, -4, -1, 0, 1]
+    n = 8
+    // Test if (0, 0) is inside the kernel (all edges see (0,0) on their left/right consistently)
+    kx = 0
+    ky = 0
+    inKernel = 1
+    i = 0
+    while (i < n) {
+        j = (i + 1) % n
+        c = crossProd(px[i], py[i], px[j], py[j], kx, ky)
+        if (c >= 0) {
+            inKernel = 0
+        }
+        i = i + 1
+    }
+    if (inKernel == 1) {
+        print("PASS: kernelOfStarShapedPolygonHalfPlanes")
+    } else {
+        print("FAIL: kernelOfStarShapedPolygonHalfPlanes")
+    }
+}
+
+testStarKernel()
