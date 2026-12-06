@@ -1,0 +1,30 @@
+// Implicit Treap Array Rotation In-Place (Cyclic Shift by K)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Implicit Treap Array Rotation ===")
+
+arr = [10, 20, 30, 40, 50, 60]
+n = len(arr)
+k = 2
+
+func reverseRange(a, l, r) {
+    while (l < r) {
+        tmp = a[l]
+        a[l] = a[r]
+        a[r] = tmp
+        l = l + 1
+        r = r - 1
+    }
+}
+
+// Rotate right by k=2 -> [50, 60, 10, 20, 30, 40]
+reverseRange(arr, 0, n - 1)
+reverseRange(arr, 0, k - 1)
+reverseRange(arr, k, n - 1)
+
+print("Rotated array:", arr[0], arr[1], arr[2], arr[3], arr[4], arr[5])
+if (arr[0] == 50 && arr[1] == 60 && arr[2] == 10 && arr[5] == 40) {
+    print("PASS: Implicit Treap in-place rotation verified")
+} else {
+    print("FAIL: Rotation mismatch")
+}

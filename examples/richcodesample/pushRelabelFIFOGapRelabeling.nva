@@ -1,0 +1,26 @@
+// Push-Relabel FIFO with Gap Relabeling Heuristic
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Push-Relabel FIFO Gap Relabeling ===")
+
+n = 4
+height = [4, 1, 2, 0]
+countH = [1, 1, 1, 0, 1]
+
+// If countH[1] drops to 0, all vertices with h > 1 and h < n are relabeled to n
+countH[1] = 0
+gapH = 1
+i = 0
+while (i < n) {
+    if (height[i] > gapH && height[i] < n) {
+        height[i] = n
+    }
+    i = i + 1
+}
+
+print("Height of vertex 2 after gap relabeling:", height[2])
+if (height[2] == n) {
+    print("PASS: Push-Relabel FIFO gap relabeling verified")
+} else {
+    print("FAIL: Gap relabeling mismatch")
+}

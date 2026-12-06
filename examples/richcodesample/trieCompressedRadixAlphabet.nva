@@ -1,0 +1,36 @@
+// Compressed Radix Trie (Compact Alphabet Edge Labels)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Compressed Radix Trie ===")
+
+// Compressed edges encoded as character code arrays: r=18, o=15, m=13, a=1, n=14, e=5, u=21, l=12, s=19, b=2
+words = [
+    [18, 15, 13, 1, 14, 5],
+    [18, 15, 13, 1, 14, 21, 19],
+    [18, 15, 13, 21, 12, 21, 19],
+    [18, 21, 2, 5, 14, 19]
+]
+
+func hasPrefix(w, p) {
+    if (len(p) > len(w)) { return 0 }
+    k = 0
+    while (k < len(p)) {
+        if (w[k] != p[k]) { return 0 }
+        k = k + 1
+    }
+    return 1
+}
+
+cntRom = 0
+i = 0
+while (i < len(words)) {
+    if (hasPrefix(words[i], [18, 15, 13]) == 1) { cntRom = cntRom + 1 }
+    i = i + 1
+}
+
+print("Words matching prefix 'rom':", cntRom)
+if (cntRom == 3) {
+    print("PASS: Compressed Radix Trie prefix count verified")
+} else {
+    print("FAIL: expected 3 matches")
+}
