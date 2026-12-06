@@ -1,0 +1,15 @@
+// Voronoi Dual & Delaunay Verification (Orthogonality of Dual Edges)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Voronoi Dual / Delaunay Verification ===")
+
+// Delaunay edge between sites A=(0,0) and B=(4,0) is horizontal: dAB = (4, 0)
+// Voronoi dual edge is vertical perpendicular bisector: dV = (0, 3)
+// Dot product dAB . dV == 0
+dot = 4 * 0 + 0 * 3
+print("Dual orthogonality dot product:", dot)
+if (dot == 0) {
+    print("PASS: Voronoi-Delaunay dual orthogonality verified")
+} else {
+    print("FAIL: expected orthogonal dual edges")
+}

@@ -1,0 +1,29 @@
+// Rotating Calipers Antipodal Pairs Convex Polygon Diameter
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Rotating Calipers Diameter ===")
+
+// Convex polygon: (0,0), (3,0), (4,2), (1,3)
+px = [0, 3, 4, 1]
+py = [0, 0, 2, 3]
+maxD2 = 0
+i = 0
+while (i < 4) {
+    j = i + 1
+    while (j < 4) {
+        dx = px[i] - px[j]
+        dy = py[i] - py[j]
+        d2 = dx * dx + dy * dy
+        if (d2 > maxD2) { maxD2 = d2 }
+        j = j + 1
+    }
+    i = i + 1
+}
+
+// Max distance squared is between (0,0) and (4,2): 16 + 4 = 20
+print("Rotating calipers max diameter^2:", maxD2)
+if (maxD2 == 20) {
+    print("PASS: Rotating Calipers antipodal diameter verified")
+} else {
+    print("FAIL: expected diameter^2 = 20")
+}

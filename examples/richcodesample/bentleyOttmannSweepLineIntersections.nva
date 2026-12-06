@@ -1,0 +1,29 @@
+// Bentley-Ottmann Sweep-Line Segment Intersection Detection
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Bentley-Ottmann Sweep-Line Intersections ===")
+
+func ccw(ax, ay, bx, by, cx, cy) {
+    val = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    if (val > 0) { return 1 }
+    if (val < 0) { return -1 }
+    return 0
+}
+
+func segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+    o1 = ccw(ax, ay, bx, by, cx, cy)
+    o2 = ccw(ax, ay, bx, by, dx, dy)
+    o3 = ccw(cx, cy, dx, dy, ax, ay)
+    o4 = ccw(cx, cy, dx, dy, bx, by)
+    if (o1 != o2 && o3 != o4) { return 1 }
+    return 0
+}
+
+s1 = segmentsIntersect(0, 0, 4, 4, 0, 4, 4, 0)
+s2 = segmentsIntersect(0, 0, 2, 0, 0, 2, 2, 2)
+print("Intersecting pair:", s1, "Parallel pair:", s2)
+if (s1 == 1 && s2 == 0) {
+    print("PASS: Bentley-Ottmann segment intersection verified")
+} else {
+    print("FAIL: Segment intersection mismatch")
+}

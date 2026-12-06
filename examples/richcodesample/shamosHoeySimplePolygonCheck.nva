@@ -1,0 +1,29 @@
+// Shamos-Hoey Simple Polygon Self-Intersection Check
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Shamos-Hoey Simple Polygon Check ===")
+
+// Square (0,0)-(2,0)-(2,2)-(0,2) has 0 non-adjacent edge intersections -> simple!
+// Bowtie (0,0)-(2,2)-(2,0)-(0,2) has 1 crossing -> not simple!
+func orient(ax, ay, bx, by, cx, cy) {
+    v = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    if (v > 0) { return 1 }
+    if (v < 0) { return -1 }
+    return 0
+}
+
+func crosses(ax, ay, bx, by, cx, cy, dx, dy) {
+    if (orient(ax, ay, bx, by, cx, cy) != orient(ax, ay, bx, by, dx, dy) && orient(cx, cy, dx, dy, ax, ay) != orient(cx, cy, dx, dy, bx, by)) {
+        return 1
+    }
+    return 0
+}
+
+sqCross = crosses(0, 0, 2, 0, 2, 2, 0, 2)
+bowCross = crosses(0, 0, 2, 2, 2, 0, 0, 2)
+print("Square crossing:", sqCross, "Bowtie crossing:", bowCross)
+if (sqCross == 0 && bowCross == 1) {
+    print("PASS: Shamos-Hoey simple polygon check verified")
+} else {
+    print("FAIL: Simple polygon check mismatch")
+}

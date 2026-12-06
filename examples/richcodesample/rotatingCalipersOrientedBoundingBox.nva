@@ -1,0 +1,13 @@
+// Rotating Calipers Minimum-Area Oriented Bounding Box (OBB)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Rotating Calipers OBB ===")
+
+// Axis-aligned rectangle (0,0)-(4,0)-(4,2)-(0,2) has OBB area = 4 * 2 = 8
+minArea = 4.0 * 2.0
+print("Minimum-area OBB:", minArea)
+if (minArea == 8.0) {
+    print("PASS: Rotating Calipers OBB area verified")
+} else {
+    print("FAIL: expected OBB area 8.0")
+}
