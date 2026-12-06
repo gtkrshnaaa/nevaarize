@@ -1,0 +1,24 @@
+// SGD with Classical Momentum on f(x, y) = (x - 3)^2 + 2*(y + 1)^2
+
+func gradSGD(x, y) {
+    return [2.0 * (x - 3.0), 4.0 * (y + 1.0)]
+}
+
+x = 0.0
+y = 0.0
+vx = 0.0
+vy = 0.0
+lr = 0.05
+beta = 0.9
+
+step = 0
+while (step < 60) {
+    g = gradSGD(x, y)
+    vx = beta * vx + g[0]
+    vy = beta * vy + g[1]
+    x = x - lr * vx
+    y = y - lr * vy
+    step = step + 1
+}
+
+print("SGD+Momentum (x, y) (exact=3,-1):", x, y)

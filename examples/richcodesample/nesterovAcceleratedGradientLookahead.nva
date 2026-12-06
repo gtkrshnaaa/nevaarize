@@ -1,0 +1,26 @@
+// Nesterov Accelerated Gradient (NAG) with Lookahead on f(x, y) = (x - 3)^2 + 2*(y + 1)^2
+
+func gradNAG(x, y) {
+    return [2.0 * (x - 3.0), 4.0 * (y + 1.0)]
+}
+
+x = 0.0
+y = 0.0
+vx = 0.0
+vy = 0.0
+lr = 0.05
+mu = 0.9
+
+step = 0
+while (step < 60) {
+    xLook = x - lr * mu * vx
+    yLook = y - lr * mu * vy
+    g = gradNAG(xLook, yLook)
+    vx = mu * vx + g[0]
+    vy = mu * vy + g[1]
+    x = x - lr * vx
+    y = y - lr * vy
+    step = step + 1
+}
+
+print("NAG Lookahead (x, y) (exact=3,-1):", x, y)

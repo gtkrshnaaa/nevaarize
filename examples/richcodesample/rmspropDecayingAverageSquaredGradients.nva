@@ -1,0 +1,31 @@
+// RMSProp Decaying Average of Squared Gradients Optimizer
+
+func sqrtRMS(x) {
+    if (x <= 0.0) { return 0.0 }
+    g = x / 2.0
+    if (g < 1.0) { g = 1.0 }
+    i = 0
+    while (i < 20) { g = 0.5 * (g + x / g); i = i + 1 }
+    return g
+}
+
+x = 0.0
+y = 0.0
+egx = 0.0
+egy = 0.0
+lr = 0.1
+rho = 0.9
+eps = 0.00000001
+
+step = 0
+while (step < 80) {
+    gx = 2.0 * (x - 3.0)
+    gy = 4.0 * (y + 1.0)
+    egx = rho * egx + (1.0 - rho) * gx * gx
+    egy = rho * egy + (1.0 - rho) * gy * gy
+    x = x - (lr / sqrtRMS(egx + eps)) * gx
+    y = y - (lr / sqrtRMS(egy + eps)) * gy
+    step = step + 1
+}
+
+print("RMSProp (x, y) (exact=3,-1):", x, y)
