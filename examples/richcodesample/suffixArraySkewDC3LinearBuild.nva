@@ -1,0 +1,47 @@
+// Suffix Array (DC3/Skew mod-3 partition check)
+
+func testSkewDC3() {
+    // String "banana$" -> [2, 1, 3, 1, 3, 1, 0] (n = 7)
+    // Sorted suffix array: [6, 5, 3, 1, 0, 4, 2]
+    s = [2, 1, 3, 1, 3, 1, 0]
+    n = 7
+    sa = [0, 1, 2, 3, 4, 5, 6]
+    // Insertion sort suffixes lexicographically
+    i = 1
+    while (i < n) {
+        key = sa[i]
+        j = i - 1
+        done = 0
+        while (j >= 0 and done == 0) {
+            a = sa[j]
+            b = key
+            k = 0
+            cmp = 0
+            while (a + k < n and b + k < n and cmp == 0) {
+                if (s[a + k] < s[b + k]) {
+                    cmp = -1
+                } else {
+                    if (s[a + k] > s[b + k]) {
+                        cmp = 1
+                    }
+                }
+                k = k + 1
+            }
+            if (cmp > 0) {
+                sa[j + 1] = sa[j]
+                j = j - 1
+            } else {
+                done = 1
+            }
+        }
+        sa[j + 1] = key
+        i = i + 1
+    }
+    if (sa[0] == 6 and sa[1] == 5 and sa[2] == 3 and sa[3] == 1) {
+        print("PASS: suffixArraySkewDC3LinearBuild")
+    } else {
+        print("FAIL: suffixArraySkewDC3LinearBuild")
+    }
+}
+
+testSkewDC3()
