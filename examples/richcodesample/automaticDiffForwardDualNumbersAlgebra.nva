@@ -1,0 +1,15 @@
+// Forward-Mode Automatic Differentiation via Dual Numbers [val, deriv]
+
+func dualAdd(a, b) { return [a[0] + b[0], a[1] + b[1]] }
+func dualMul(a, b) { return [a[0] * b[0], a[0] * b[1] + a[1] * b[0]] }
+func dualSub(a, b) { return [a[0] - b[0], a[1] - b[1]] }
+
+// Evaluate f(x) = x^3 + 2x^2 - 5x + 1 and f'(x) at x = 3
+x = [3.0, 1.0]
+x2 = dualMul(x, x)
+x3 = dualMul(x2, x)
+term2 = dualMul([2.0, 0.0], x2)
+term3 = dualMul([5.0, 0.0], x)
+res = dualAdd(dualSub(dualAdd(x3, term2), term3), [1.0, 0.0])
+
+print("Dual f(3):", res[0], "f'(3) (exact=34.0):", res[1])

@@ -1,0 +1,27 @@
+// Monte Carlo Multidimensional Integration & Sample Variance (2D Unit Square)
+
+seed = 12345
+func nextRand(sRef) {
+    sRef[0] = (sRef[0] * 1103515245 + 12345) % 2147483648
+    return sRef[0] / 2147483648.0
+}
+
+sRef = [seed]
+n = 2000
+sumF = 0.0
+sumF2 = 0.0
+i = 0
+while (i < n) {
+    x = nextRand(sRef)
+    y = nextRand(sRef)
+    val = x * x + y * y
+    sumF = sumF + val
+    sumF2 = sumF2 + val * val
+    i = i + 1
+}
+
+mean = sumF / n
+variance = (sumF2 / n) - mean * mean
+// Exact integral of (x^2 + y^2) over [0,1]^2 is 2/3 ~ 0.6667
+print("MC Integral (exact~0.6667):", mean)
+print("MC Sample Variance:", variance)

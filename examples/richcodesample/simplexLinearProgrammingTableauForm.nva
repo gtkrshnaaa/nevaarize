@@ -1,0 +1,60 @@
+// Simplex Linear Programming (Tableau Form)
+// Maximize Z = 3x1 + 2x2 subject to x1 + x2 <= 4, 2x1 + x2 <= 5, x1,x2 >= 0
+
+// Tableau rows: [x1, x2, s1, s2, RHS]
+tab = [[1.0, 1.0, 1.0, 0.0, 4.0],
+       [2.0, 1.0, 0.0, 1.0, 5.0],
+       [-3.0, -2.0, 0.0, 0.0, 0.0]]
+
+rows = 3
+cols = 5
+
+while (true) {
+    // Find entering variable (most negative in objective row)
+    pivCol = -1
+    minVal = -0.000000001
+    j = 0
+    while (j < cols - 1) {
+        if (tab[rows - 1][j] < minVal) {
+            minVal = tab[rows - 1][j]
+            pivCol = j
+        }
+        j = j + 1
+    }
+    if (pivCol == -1) { break }
+
+    // Minimum ratio test
+    pivRow = -1
+    minRatio = 1000000000.0
+    i = 0
+    while (i < rows - 1) {
+        if (tab[i][pivCol] > 0.000000001) {
+            ratio = tab[i][cols - 1] / tab[i][pivCol]
+            if (ratio < minRatio) {
+                minRatio = ratio
+                pivRow = i
+            }
+        }
+        i = i + 1
+    }
+    if (pivRow == -1) { break }
+
+    // Pivot
+    pivVal = tab[pivRow][pivCol]
+    j = 0
+    while (j < cols) { tab[pivRow][j] = tab[pivRow][j] / pivVal; j = j + 1 }
+    i = 0
+    while (i < rows) {
+        if (i != pivRow) {
+            factor = tab[i][pivCol]
+            j = 0
+            while (j < cols) {
+                tab[i][j] = tab[i][j] - factor * tab[pivRow][j]
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+print("Simplex Optimal Z (exact=9.0):", tab[rows - 1][cols - 1])

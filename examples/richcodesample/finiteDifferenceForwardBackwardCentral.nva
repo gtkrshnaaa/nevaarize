@@ -1,0 +1,16 @@
+// Finite Difference Derivatives: Forward, Backward, and Central
+
+func fFD(x) {
+    return x * x * x + 2.0 * x
+}
+
+x = 2.0
+h = 0.001
+// Exact f'(2) = 3*(4) + 2 = 14
+fwd = (fFD(x + h) - fFD(x)) / h
+bwd = (fFD(x) - fFD(x - h)) / h
+cen = (fFD(x + h) - fFD(x - h)) / (2.0 * h)
+
+print("Forward diff:", fwd)
+print("Backward diff:", bwd)
+print("Central diff (exact=14.0):", cen)

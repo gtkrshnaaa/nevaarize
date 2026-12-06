@@ -1,5 +1,5 @@
 # Current Task
 
 Active: none
-Last completed: [129-implement-numerical-quadrature-batch116.md](tasks/129-implement-numerical-quadrature-batch116.md)
+Last completed: [130-implement-autodiff-and-simplex-batch117.md](tasks/130-implement-autodiff-and-simplex-batch117.md)
 Status: idle

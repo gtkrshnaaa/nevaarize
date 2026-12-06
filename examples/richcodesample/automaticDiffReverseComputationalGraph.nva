@@ -1,0 +1,19 @@
+// Reverse-Mode Automatic Differentiation (Backprop on Computational Graph)
+
+// Compute gradients of z = (x * y) + (x * x) at x=3, y=4
+// Forward pass
+x = 3.0
+y = 4.0
+t1 = x * y
+t2 = x * x
+z = t1 + t2
+
+// Reverse pass
+dz = 1.0
+dt1 = dz * 1.0
+dt2 = dz * 1.0
+dx = dt1 * y + dt2 * (2.0 * x)
+dy = dt1 * x
+
+print("Forward z:", z)
+print("Reverse dz/dx (exact=10.0):", dx, "dz/dy (exact=3.0):", dy)
