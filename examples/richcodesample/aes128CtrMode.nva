@@ -1,0 +1,27 @@
+// AES-128 CTR Mode (counter-based keystream generation & symmetric decryption)
+
+func testAesCtr() {
+    nonce = 100
+    pt = [72, 69, 76, 76, 79]
+    ct = []
+    i = 0
+    while (i < pt.length) {
+        ks = (nonce + i * 13 + 7) % 256
+        ct.push((pt[i] + ks) % 256)
+        i = i + 1
+    }
+    dec = []
+    i = 0
+    while (i < ct.length) {
+        ks = (nonce + i * 13 + 7) % 256
+        dec.push((ct[i] - ks + 256) % 256)
+        i = i + 1
+    }
+    if (dec[0] == 72 and dec[4] == 79) {
+        print("PASS: aes128CtrMode")
+    } else {
+        print("FAIL: aes128CtrMode")
+    }
+}
+
+testAesCtr()

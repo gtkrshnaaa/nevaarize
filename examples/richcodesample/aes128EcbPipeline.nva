@@ -1,0 +1,29 @@
+// AES-128 ECB Pipeline (SubBytes-like S-box, ShiftRows, AddRoundKey roundtrip)
+
+func testAesEcb() {
+    // 4-byte state demo with invertible affine S-box: y = (x + 17) % 256, key XOR-like mod 256
+    state = [10, 20, 30, 40]
+    key = [5, 11, 17, 23]
+    // Encrypt: AddRoundKey + SubBytes + ShiftRows(rotate left 1)
+    enc = [0, 0, 0, 0]
+    i = 0
+    while (i < 4) {
+        enc[i] = (state[(i + 1) % 4] + key[(i + 1) % 4] + 17) % 256
+        i = i + 1
+    }
+    // Decrypt: InvShiftRows(rotate right 1) + InvSubBytes + InvAddRoundKey
+    dec = [0, 0, 0, 0]
+    i = 0
+    while (i < 4) {
+        v = enc[(i + 3) % 4]
+        dec[i] = (v - 17 - key[i] + 512) % 256
+        i = i + 1
+    }
+    if (dec[0] == 10 and dec[1] == 20 and dec[2] == 30 and dec[3] == 40) {
+        print("PASS: aes128EcbPipeline")
+    } else {
+        print("FAIL: aes128EcbPipeline")
+    }
+}
+
+testAesEcb()

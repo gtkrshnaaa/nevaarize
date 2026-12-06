@@ -1,0 +1,59 @@
+// Regular Expression Matching Kleene Star DP ('.' any char, '*' zero or more of preceding)
+
+func regexMatch(s, p) {
+    // 46='.', 42='*'
+    n = s.length
+    m = p.length
+    dp = []
+    i = 0
+    while (i <= n) {
+        row = []
+        j = 0
+        while (j <= m) {
+            row.push(false)
+            j = j + 1
+        }
+        dp.push(row)
+        i = i + 1
+    }
+    dp[0][0] = true
+    j = 2
+    while (j <= m) {
+        if (p[j - 1] == 42) {
+            dp[0][j] = dp[0][j - 2]
+        }
+        j = j + 1
+    }
+    i = 1
+    while (i <= n) {
+        j = 1
+        while (j <= m) {
+            if (p[j - 1] == 42) {
+                dp[i][j] = dp[i][j - 2]
+                if (p[j - 2] == 46 or p[j - 2] == s[i - 1]) {
+                    if (dp[i - 1][j]) { dp[i][j] = true }
+                }
+            } else {
+                if (p[j - 1] == 46 or p[j - 1] == s[i - 1]) {
+                    dp[i][j] = dp[i - 1][j - 1]
+                }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return dp[n][m]
+}
+
+func testRegexDP() {
+    // "aab" vs "c*a*b" -> true
+    s = [97, 97, 98]
+    p = [99, 42, 97, 42, 98]
+    if (regexMatch(s, p) and !regexMatch([97, 98], [97, 99])) {
+        print("PASS: regularExpressionMatchingKleeneStarDP")
+    } else {
+        print("FAIL: regularExpressionMatchingKleeneStarDP")
+    }
+}
+
+testRegexDP()

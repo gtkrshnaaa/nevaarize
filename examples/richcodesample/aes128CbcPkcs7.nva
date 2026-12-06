@@ -1,0 +1,32 @@
+// AES-128 CBC Mode with PKCS#7 Padding
+
+func testAesCbcPkcs7() {
+    // Block size 4, message [65, 66] -> PKCS#7 pad with [2, 2]
+    msg = [65, 66]
+    padLen = 4 - (msg.length % 4)
+    padded = [65, 66, padLen, padLen]
+    iv = [1, 2, 3, 4]
+    key = 7
+    // CBC encrypt: c[i] = (padded[i] + iv[i] + key) % 256
+    c = []
+    i = 0
+    while (i < 4) {
+        c.push((padded[i] + iv[i] + key) % 256)
+        i = i + 1
+    }
+    // CBC decrypt & unpad
+    dec = []
+    i = 0
+    while (i < 4) {
+        dec.push((c[i] - iv[i] - key + 512) % 256)
+        i = i + 1
+    }
+    unpad = dec[3]
+    if (unpad == 2 and dec[0] == 65 and dec[1] == 66) {
+        print("PASS: aes128CbcPkcs7")
+    } else {
+        print("FAIL: aes128CbcPkcs7")
+    }
+}
+
+testAesCbcPkcs7()
