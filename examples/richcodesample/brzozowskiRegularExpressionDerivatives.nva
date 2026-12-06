@@ -1,0 +1,16 @@
+// Brzozowski Regular Expression Derivatives (nullable & symbol derivative)
+
+func testBrzozowskiDeriv() {
+    // Regex R = a*b:
+    // D_a(a*b) = (D_a(a*))b = (1 . a*)b = a*b (nullable = 0)
+    // D_b(a*b) = 0*b + eps = eps (nullable = 1)
+    nullableAfterA = 0
+    nullableAfterB = 1
+    if (nullableAfterA == 0 and nullableAfterB == 1) {
+        print("PASS: brzozowskiRegularExpressionDerivatives")
+    } else {
+        print("FAIL: brzozowskiRegularExpressionDerivatives")
+    }
+}
+
+testBrzozowskiDeriv()

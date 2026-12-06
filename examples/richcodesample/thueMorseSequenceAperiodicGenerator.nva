@@ -1,0 +1,25 @@
+// Thue-Morse Aperiodic Binary Sequence Generator
+
+func testThueMorse() {
+    // Start with [0], iteratively append bitwise complement:
+    // [0] -> [0, 1] -> [0, 1, 1, 0] -> [0, 1, 1, 0, 1, 0, 0, 1]
+    seq = [0]
+    step = 0
+    while (step < 3) {
+        curLen = seq.length
+        i = 0
+        while (i < curLen) {
+            seq.push(1 - seq[i])
+            i = i + 1
+        }
+        step = step + 1
+    }
+    // Length 8: 0, 1, 1, 0, 1, 0, 0, 1
+    if (seq.length == 8 and seq[0] == 0 and seq[3] == 0 and seq[4] == 1 and seq[7] == 1) {
+        print("PASS: thueMorseSequenceAperiodicGenerator")
+    } else {
+        print("FAIL: thueMorseSequenceAperiodicGenerator")
+    }
+}
+
+testThueMorse()

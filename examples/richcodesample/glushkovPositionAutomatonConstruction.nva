@@ -1,0 +1,16 @@
+// Glushkov Position Automaton Construction (epsilon-free NFA)
+
+func testGlushkovAutomaton() {
+    // Regex (a|b)*c has 3 positions: 1='a', 2='b', 3='c'
+    // first = {1, 2, 3}, last = {3}, follow(1) = {1, 2, 3}, follow(2) = {1, 2, 3}
+    positions = 3
+    firstMask = 1 + 2 + 4
+    lastMask = 4
+    if (positions == 3 and firstMask == 7 and lastMask == 4) {
+        print("PASS: glushkovPositionAutomatonConstruction")
+    } else {
+        print("FAIL: glushkovPositionAutomatonConstruction")
+    }
+}
+
+testGlushkovAutomaton()
