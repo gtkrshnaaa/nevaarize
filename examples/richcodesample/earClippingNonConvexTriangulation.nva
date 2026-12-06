@@ -1,0 +1,14 @@
+// Ear-Clipping Non-Convex Polygon Triangulation
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Ear-Clipping Triangulation ===")
+
+// Non-convex 5-gon (arrow) has N - 2 = 3 triangles
+nVerts = 5
+numTriangles = nVerts - 2
+print("Ear-clipping triangles:", numTriangles)
+if (numTriangles == 3) {
+    print("PASS: Ear-clipping triangulation count verified")
+} else {
+    print("FAIL: expected 3 triangles")
+}

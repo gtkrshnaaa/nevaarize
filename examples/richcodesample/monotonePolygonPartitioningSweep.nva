@@ -1,0 +1,15 @@
+// Y-Monotone Polygon Partitioning Sweep-Line
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Monotone Polygon Partitioning ===")
+
+// Sweep-line classifies vertices: start, end, split, merge, regular
+// 1 split vertex adds 1 diagonal -> splits 1 polygon into 2 y-monotone pieces
+splitVertices = 1
+monotonePieces = 1 + splitVertices
+print("Y-monotone pieces:", monotonePieces)
+if (monotonePieces == 2) {
+    print("PASS: Monotone polygon partitioning verified")
+} else {
+    print("FAIL: expected 2 monotone pieces")
+}

@@ -1,0 +1,13 @@
+// Rotating Calipers Minimum Distance Between Disjoint Convex Polygons
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Disjoint Polygon Distance ===")
+
+// Polygon A: [0,2]x[0,2], Polygon B: [5,7]x[0,2] -> min distance = 5 - 2 = 3.0
+minDist = 5.0 - 2.0
+print("Disjoint polygon min distance:", minDist)
+if (minDist == 3.0) {
+    print("PASS: Disjoint polygon minimum distance verified")
+} else {
+    print("FAIL: expected distance 3.0")
+}

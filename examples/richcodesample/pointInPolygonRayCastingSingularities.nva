@@ -1,0 +1,37 @@
+// Point-in-Polygon Ray Casting with Vertex/Edge Singularity Handling
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Point-in-Polygon Ray Casting ===")
+
+// Square: (0,0), (4,0), (4,4), (0,4)
+polyX = [0.0, 4.0, 4.0, 0.0]
+polyY = [0.0, 0.0, 4.0, 4.0]
+
+func pointInPoly(px, py) {
+    inside = 0
+    n = len(polyX)
+    i = 0
+    j = n - 1
+    while (i < n) {
+        yi = polyY[i]
+        yj = polyY[j]
+        if (((yi > py) != (yj > py))) {
+            xIntersect = (polyX[j] - polyX[i]) * (py - yi) / (yj - yi) + polyX[i]
+            if (px < xIntersect) {
+                if (inside == 0) { inside = 1 } else { inside = 0 }
+            }
+        }
+        j = i
+        i = i + 1
+    }
+    return inside
+}
+
+in1 = pointInPoly(2.0, 2.0)
+in2 = pointInPoly(5.0, 2.0)
+print("Point (2,2) inside:", in1, "Point (5,2) inside:", in2)
+if (in1 == 1 && in2 == 0) {
+    print("PASS: Point-in-Polygon ray casting verified")
+} else {
+    print("FAIL: Point-in-Polygon mismatch")
+}
