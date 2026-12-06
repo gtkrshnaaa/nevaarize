@@ -1,0 +1,44 @@
+// Judy Array Sparse Digital Tree (256-way Byte-Indexed Radix)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Judy Array Sparse Digital Tree ===")
+
+// 2-level sparse digital tree: high byte (0..15) -> low nibble (0..15)
+judyTop = []
+i = 0
+while (i < 16) {
+    judyTop.push(-1)
+    i = i + 1
+}
+judyLeaves = []
+
+func judySet(key, val) {
+    hi = (key - (key % 16)) / 16
+    lo = key % 16
+    if (judyTop[hi] == -1) {
+        leafIdx = len(judyLeaves)
+        leaf = []
+        j = 0
+        while (j < 16) { leaf.push(-1); j = j + 1 }
+        judyLeaves.push(leaf)
+        judyTop[hi] = leafIdx
+    }
+    judyLeaves[judyTop[hi]][lo] = val
+}
+
+func judyGet(key) {
+    hi = (key - (key % 16)) / 16
+    lo = key % 16
+    if (judyTop[hi] == -1) { return -1 }
+    return judyLeaves[judyTop[hi]][lo]
+}
+
+judySet(5, 100)
+judySet(42, 200)
+judySet(250, 300)
+
+if (judyGet(5) == 100 && judyGet(42) == 200 && judyGet(250) == 300 && judyGet(99) == -1) {
+    print("PASS: Judy Array sparse digital tree verified")
+} else {
+    print("FAIL: Judy Array lookup mismatch")
+}

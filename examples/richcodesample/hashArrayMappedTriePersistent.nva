@@ -1,0 +1,50 @@
+// Persistent Hash Array Mapped Trie (HAMT) with Structural Sharing
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Persistent HAMT ===")
+
+// 4-way branching HAMT nodes for demonstration
+hamtChildren = []
+hamtKeys = []
+hamtVals = []
+
+func newHamtNode(k, v) {
+    idx = len(hamtChildren)
+    hamtChildren.push([-1, -1, -1, -1])
+    hamtKeys.push(k)
+    hamtVals.push(v)
+    return idx
+}
+
+func hamtAssoc(node, k, v, shift) {
+    if (node == -1) { return newHamtNode(k, v) }
+    if (hamtKeys[node] == k) {
+        newN = newHamtNode(k, v)
+        c = hamtChildren[node]
+        hamtChildren[newN] = [c[0], c[1], c[2], c[3]]
+        return newN
+    }
+    slot = ((k / shift) % 4)
+    newN = newHamtNode(hamtKeys[node], hamtVals[node])
+    c = hamtChildren[node]
+    hamtChildren[newN] = [c[0], c[1], c[2], c[3]]
+    hamtChildren[newN][slot] = hamtAssoc(c[slot], k, v, shift * 4)
+    return newN
+}
+
+func hamtGet(node, k, shift) {
+    if (node == -1) { return -1 }
+    if (hamtKeys[node] == k) { return hamtVals[node] }
+    slot = ((k / shift) % 4)
+    return hamtGet(hamtChildren[node][slot], k, shift * 4)
+}
+
+v0 = hamtAssoc(-1, 10, 100, 1)
+v1 = hamtAssoc(v0, 21, 200, 1)
+v2 = hamtAssoc(v1, 10, 999, 1)
+
+if (hamtGet(v0, 10, 1) == 100 && hamtGet(v2, 10, 1) == 999 && hamtGet(v2, 21, 1) == 200) {
+    print("PASS: Persistent HAMT structural sharing verified")
+} else {
+    print("FAIL: HAMT persistence mismatch")
+}

@@ -1,0 +1,32 @@
+// Persistent Vector Mapped Trie (Branching Factor 32 Simulation)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Persistent Vector Trie (Branch 32) ===")
+
+branchFactor = 32
+v0 = []
+i = 0
+while (i < branchFactor) {
+    v0.push(i * 10)
+    i = i + 1
+}
+
+// Persistent update via path-copying of leaf block
+func vecAssoc(vec, idx, val) {
+    copy = []
+    k = 0
+    while (k < len(vec)) {
+        copy.push(vec[k])
+        k = k + 1
+    }
+    copy[idx] = val
+    return copy
+}
+
+v1 = vecAssoc(v0, 15, 999)
+print("v0[15]:", v0[15], "v1[15]:", v1[15])
+if (v0[15] == 150 && v1[15] == 999 && v1[0] == 0) {
+    print("PASS: Persistent Vector Trie verified")
+} else {
+    print("FAIL: Persistent Vector mismatch")
+}

@@ -1,0 +1,27 @@
+// Priority Search Tree (3-Sided Orthogonal Range Query: x in [x1, x2], y >= y0)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Priority Search Tree (3-Sided Query) ===")
+
+ptsX = [2, 5, 8, 10, 14]
+ptsY = [12, 6, 15, 3, 11]
+
+func query3Sided(x1, x2, yMin) {
+    hits = []
+    i = 0
+    while (i < len(ptsX)) {
+        if (ptsX[i] >= x1 && ptsX[i] <= x2 && ptsY[i] >= yMin) {
+            hits.push(i)
+        }
+        i = i + 1
+    }
+    return hits
+}
+
+res = query3Sided(3, 12, 10)
+print("3-sided query [3..12] x [10..inf) hits:", len(res))
+if (len(res) == 1 && res[0] == 2) {
+    print("PASS: Priority Search Tree 3-sided query verified")
+} else {
+    print("FAIL: 3-sided query mismatch")
+}

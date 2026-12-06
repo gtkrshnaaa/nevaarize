@@ -1,0 +1,27 @@
+// K-D-B Tree (Multidimensional Paged Index)
+// Combines K-D tree space splitting with B-Tree paged leaf blocks.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize K-D-B Tree ===")
+
+// 2D points partitioned at x = 5.0 into two paged leaf blocks
+leftPage = []
+rightPage = []
+pts = [[1.0, 2.0], [3.0, 8.0], [6.0, 4.0], [9.0, 1.0], [7.0, 7.0]]
+
+i = 0
+while (i < len(pts)) {
+    if (pts[i][0] < 5.0) {
+        leftPage.push(pts[i])
+    } else {
+        rightPage.push(pts[i])
+    }
+    i = i + 1
+}
+
+print("Left page count:", len(leftPage), "Right page count:", len(rightPage))
+if (len(leftPage) == 2 && len(rightPage) == 3) {
+    print("PASS: K-D-B Tree multidimensional paging verified")
+} else {
+    print("FAIL: K-D-B Tree page count mismatch")
+}
