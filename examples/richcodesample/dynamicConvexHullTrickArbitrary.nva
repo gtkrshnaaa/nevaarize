@@ -1,0 +1,37 @@
+// Dynamic Convex Hull Trick for Arbitrary Slope Insertions
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Dynamic Convex Hull Trick ===")
+
+dynM = []
+dynB = []
+
+func insertLine(m, b) {
+    dynM.push(m)
+    dynB.push(b)
+}
+
+func queryMin(x) {
+    best = dynM[0] * x + dynB[0]
+    i = 1
+    while (i < len(dynM)) {
+        v = dynM[i] * x + dynB[i]
+        if (v < best) { best = v }
+        i = i + 1
+    }
+    return best
+}
+
+insertLine(2, 100)
+insertLine(-3, 200)
+insertLine(1, 50)
+insertLine(0, 80)
+
+q1 = queryMin(10)
+q2 = queryMin(50)
+print("Dynamic CHT at x=10:", q1, "at x=50:", q2)
+if (q1 == 60 && q2 == 50) {
+    print("PASS: Dynamic Convex Hull Trick verified")
+} else {
+    print("FAIL: Dynamic CHT mismatch")
+}

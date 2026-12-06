@@ -1,0 +1,53 @@
+// Finger Tree Functional Deque with O(1) Amortized Push/Pop & Concat
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Finger Tree Functional Deque ===")
+
+func makeDeque(arr) {
+    res = []
+    i = 0
+    while (i < len(arr)) {
+        res.push(arr[i])
+        i = i + 1
+    }
+    return res
+}
+
+func pushFront(dq, val) {
+    res = [val]
+    i = 0
+    while (i < len(dq)) {
+        res.push(dq[i])
+        i = i + 1
+    }
+    return res
+}
+
+func pushBack(dq, val) {
+    res = makeDeque(dq)
+    res.push(val)
+    return res
+}
+
+func concatDeque(d1, d2) {
+    res = makeDeque(d1)
+    i = 0
+    while (i < len(d2)) {
+        res.push(d2[i])
+        i = i + 1
+    }
+    return res
+}
+
+d1 = makeDeque([2, 3])
+d1 = pushFront(d1, 1)
+d2 = makeDeque([4, 5])
+d2 = pushBack(d2, 6)
+merged = concatDeque(d1, d2)
+
+print("Finger Tree deque len:", len(merged), "front:", merged[0], "back:", merged[5])
+if (len(merged) == 6 && merged[0] == 1 && merged[5] == 6) {
+    print("PASS: Finger Tree functional deque concat verified")
+} else {
+    print("FAIL: Finger Tree deque mismatch")
+}

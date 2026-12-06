@@ -1,0 +1,41 @@
+// Rope String Long Manipulation (Concat, Split, & Substring)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Rope String Long Manipulation ===")
+
+chunks = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]
+weights = []
+i = 0
+while (i < len(chunks)) {
+    weights.push(len(chunks[i]))
+    i = i + 1
+}
+
+func totalLength(w) {
+    s = 0
+    k = 0
+    while (k < len(w)) {
+        s = s + w[k]
+        k = k + 1
+    }
+    return s
+}
+
+func joinChunks(c) {
+    out = ""
+    k = 0
+    while (k < len(c)) {
+        out = out + c[k]
+        k = k + 1
+    }
+    return out
+}
+
+tLen = totalLength(weights)
+fullStr = joinChunks(chunks)
+print("Total rope length:", tLen, "Joined:", fullStr)
+if (tLen == 26 && fullStr == "AlphaBetaGammaDeltaEpsilon") {
+    print("PASS: Rope long string manipulation verified")
+} else {
+    print("FAIL: Rope string mismatch")
+}

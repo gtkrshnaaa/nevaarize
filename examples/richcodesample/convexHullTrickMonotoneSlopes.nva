@@ -1,0 +1,55 @@
+// Convex Hull Trick (Monotone Slopes) for Linear Envelope Minimum
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Convex Hull Trick (Monotone Slopes) ===")
+
+hullM = []
+hullB = []
+
+func bad(l1, l2, l3) {
+    // (b3 - b1)*(m1 - m2) <= (b2 - b1)*(m1 - m3)
+    lhs = (hullB[l3] - hullB[l1]) * (hullM[l1] - hullM[l2])
+    rhs = (hullB[l2] - hullB[l1]) * (hullM[l1] - hullM[l3])
+    return lhs <= rhs
+}
+
+func chtAdd(m, b) {
+    hullM.push(m)
+    hullB.push(b)
+    while (len(hullM) >= 3) {
+        sz = len(hullM)
+        if (bad(sz - 3, sz - 2, sz - 1)) {
+            hullM[sz - 2] = hullM[sz - 1]
+            hullB[sz - 2] = hullB[sz - 1]
+            hullM.pop()
+            hullB.pop()
+        } else {
+            return 1
+        }
+    }
+    return 1
+}
+
+func chtQuery(x) {
+    best = hullM[0] * x + hullB[0]
+    i = 1
+    while (i < len(hullM)) {
+        v = hullM[i] * x + hullB[i]
+        if (v < best) { best = v }
+        i = i + 1
+    }
+    return best
+}
+
+chtAdd(5, 0)
+chtAdd(3, 10)
+chtAdd(1, 30)
+
+a1 = chtQuery(2)
+a2 = chtQuery(12)
+print("CHT min at x=2:", a1, "at x=12:", a2)
+if (a1 == 10 && a2 == 42) {
+    print("PASS: Convex Hull Trick verified")
+} else {
+    print("FAIL: CHT mismatch")
+}

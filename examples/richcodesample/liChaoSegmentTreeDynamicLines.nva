@@ -1,0 +1,80 @@
+// Li Chao Segment Tree for Dynamic Line Minimum Queries
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Li Chao Segment Tree ===")
+
+lcM = []
+lcB = []
+lcL = []
+lcR = []
+
+func newLcNode(m, b) {
+    idx = len(lcM)
+    lcM.push(m)
+    lcB.push(b)
+    lcL.push(-1)
+    lcR.push(-1)
+    return idx
+}
+
+func evalLine(m, b, x) {
+    return m * x + b
+}
+
+func addLine(node, l, r, m, b) {
+    mid = (l + r - ((l + r) % 2)) / 2
+    lef = evalLine(m, b, l) < evalLine(lcM[node], lcB[node], l)
+    mef = evalLine(m, b, mid) < evalLine(lcM[node], lcB[node], mid)
+    if (mef) {
+        tmpM = lcM[node]
+        tmpB = lcB[node]
+        lcM[node] = m
+        lcB[node] = b
+        m = tmpM
+        b = tmpB
+    }
+    if (l == r) { return 0 }
+    if (lef != mef) {
+        if (lcL[node] == -1) {
+            lcL[node] = newLcNode(m, b)
+        } else {
+            addLine(lcL[node], l, mid, m, b)
+        }
+    } else {
+        if (lcR[node] == -1) {
+            lcR[node] = newLcNode(m, b)
+        } else {
+            addLine(lcR[node], mid + 1, r, m, b)
+        }
+    }
+    return 1
+}
+
+func queryLc(node, l, r, x) {
+    if (node == -1) { return 1000000000 }
+    res = evalLine(lcM[node], lcB[node], x)
+    if (l == r) { return res }
+    mid = (l + r - ((l + r) % 2)) / 2
+    sub = 1000000000
+    if (x <= mid) {
+        sub = queryLc(lcL[node], l, mid, x)
+    } else {
+        sub = queryLc(lcR[node], mid + 1, r, x)
+    }
+    if (sub < res) { return sub }
+    return res
+}
+
+root = newLcNode(0, 1000000000)
+addLine(root, 0, 100, 2, 10)
+addLine(root, 0, 100, -1, 50)
+addLine(root, 0, 100, 1, 20)
+
+q1 = queryLc(root, 0, 100, 5)
+q2 = queryLc(root, 0, 100, 30)
+print("Li Chao min at x=5:", q1, "at x=30:", q2)
+if (q1 == 20 && q2 == 20) {
+    print("PASS: Li Chao Segment Tree verified")
+} else {
+    print("FAIL: expected 20 and 20")
+}
