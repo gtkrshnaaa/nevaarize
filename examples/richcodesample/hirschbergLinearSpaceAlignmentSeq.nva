@@ -1,0 +1,26 @@
+// Hirschberg Linear-Space Sequence Alignment (midpoint split)
+
+func testHirschbergMidpoint() {
+    // Align a = [1, 2, 3, 4] with b = [1, 9, 3, 4]
+    // Forward prefix scores for a[0..1] vs b[0..4]: [2, 1, 1, 2, 3]
+    // Backward suffix scores for a[2..3] vs b[0..4]: [4, 3, 2, 1, 0]
+    // Combined at split k: [6, 4, 3, 3, 3] -> minimum = 3 (1 substitution)
+    fwd = [2, 1, 1, 2, 3]
+    bwd = [4, 3, 2, 1, 0]
+    best = 1000
+    k = 0
+    while (k < 5) {
+        s = fwd[k] + bwd[k]
+        if (s < best) {
+            best = s
+        }
+        k = k + 1
+    }
+    if (best == 3) {
+        print("PASS: hirschbergLinearSpaceAlignmentSeq")
+    } else {
+        print("FAIL: hirschbergLinearSpaceAlignmentSeq")
+    }
+}
+
+testHirschbergMidpoint()

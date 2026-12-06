@@ -1,0 +1,47 @@
+// Wagner-Fischer Weighted Edit Operations
+
+func min3(a, b, c) {
+    m = a
+    if (b < m) {
+        m = b
+    }
+    if (c < m) {
+        m = c
+    }
+    return m
+}
+
+func testWagnerFischer() {
+    // Weights: insert=2, delete=3, substitute=4
+    // a = [1, 2], b = [1, 9] -> substitute 2->9 costs 4 (cheaper than del+ins = 5)
+    a = [1, 2]
+    b = [1, 9]
+    prev = [0, 2, 4]
+    curr = [0, 0, 0]
+    i = 1
+    while (i <= 2) {
+        curr[0] = i * 3
+        j = 1
+        while (j <= 2) {
+            subCost = 4
+            if (a[i - 1] == b[j - 1]) {
+                subCost = 0
+            }
+            curr[j] = min3(prev[j] + 3, curr[j - 1] + 2, prev[j - 1] + subCost)
+            j = j + 1
+        }
+        j = 0
+        while (j <= 2) {
+            prev[j] = curr[j]
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (prev[2] == 4) {
+        print("PASS: wagnerFischerWeightedEditOperations")
+    } else {
+        print("FAIL: wagnerFischerWeightedEditOperations")
+    }
+}
+
+testWagnerFischer()
