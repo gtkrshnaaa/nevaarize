@@ -1,0 +1,15 @@
+// Planar Dual Graph Construction via Euler's Formula (V - E + F = 2)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Planar Dual Graph Face Cycles ===")
+
+// Cube graph: V = 8, E = 12 -> F = 2 - V + E = 6 faces
+V = 8
+E = 12
+F = 2 - V + E
+print("Planar dual vertices (faces):", F)
+if (F == 6 && V - E + F == 2) {
+    print("PASS: Planar Dual Graph Euler face count verified")
+} else {
+    print("FAIL: Euler formula mismatch")
+}

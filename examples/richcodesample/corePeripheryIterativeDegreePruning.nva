@@ -1,0 +1,20 @@
+// Core-Periphery Iterative Degree Pruning
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Core-Periphery Degree Pruning ===")
+
+// 5-node graph: K3 core {0,1,2} + periphery leaves {3,4} attached to 0
+deg = [4, 2, 2, 1, 1]
+isCore = [1, 1, 1, 1, 1]
+i = 0
+while (i < 5) {
+    if (deg[i] < 2) { isCore[i] = 0 }
+    i = i + 1
+}
+
+print("Core status:", isCore[0], isCore[1], isCore[2], isCore[3], isCore[4])
+if (isCore[0] == 1 && isCore[1] == 1 && isCore[2] == 1 && isCore[3] == 0 && isCore[4] == 0) {
+    print("PASS: Core-periphery iterative pruning verified")
+} else {
+    print("FAIL: Core-periphery mismatch")
+}

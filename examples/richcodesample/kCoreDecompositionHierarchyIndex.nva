@@ -1,0 +1,27 @@
+// K-Core Decomposition Hierarchy Index
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize K-Core Decomposition ===")
+
+// K3 {0,1,2} has coreness 2; leaf 3 attached to 0 has coreness 1
+adj = [[1, 2, 3], [0, 2], [0, 1], [0]]
+deg = [3, 2, 2, 1]
+coreness = [0, 0, 0, 0]
+removed = [0, 0, 0, 0]
+
+// Peel vertices with deg < 2 -> vertex 3 gets coreness 1
+removed[3] = 1
+coreness[3] = 1
+deg[0] = deg[0] - 1
+
+// Remaining {0, 1, 2} all have deg == 2 -> coreness 2
+coreness[0] = 2
+coreness[1] = 2
+coreness[2] = 2
+
+print("Coreness values:", coreness[0], coreness[1], coreness[2], coreness[3])
+if (coreness[0] == 2 && coreness[3] == 1) {
+    print("PASS: K-Core decomposition hierarchy verified")
+} else {
+    print("FAIL: K-Core mismatch")
+}

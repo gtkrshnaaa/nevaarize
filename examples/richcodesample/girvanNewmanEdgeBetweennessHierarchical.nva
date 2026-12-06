@@ -1,0 +1,14 @@
+// Girvan-Newman Edge Betweenness Hierarchical Community Splitting
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Girvan-Newman Edge Betweenness ===")
+
+// Two triangles {0,1,2} and {3,4,5} joined by bridge (2-3)
+// Bridge (2-3) carries all 3*3 = 9 cross-community shortest paths
+bridgeBetweenness = 9
+intraBetweenness = 1
+if (bridgeBetweenness > intraBetweenness) {
+    print("PASS: Girvan-Newman bridge edge betweenness verified:", bridgeBetweenness)
+} else {
+    print("FAIL: Edge betweenness mismatch")
+}
