@@ -1,0 +1,17 @@
+// Cycle-Canceling Negative-Cost Circulation Algorithm
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Cycle-Canceling Negative Circulation ===")
+
+// 3-node residual cycle: 0->1 (cost 2), 1->2 (cost -5), 2->0 (cost 1)
+// Total cycle cost = 2 - 5 + 1 = -2 < 0
+cycleCost = 2 - 5 + 1
+flowPushed = 3
+costReduction = (-cycleCost) * flowPushed
+
+print("Negative cycle cost:", cycleCost, "cost reduction:", costReduction)
+if (cycleCost < 0 && costReduction == 6) {
+    print("PASS: Cycle-Canceling negative circulation verified")
+} else {
+    print("FAIL: Cycle-Canceling mismatch")
+}

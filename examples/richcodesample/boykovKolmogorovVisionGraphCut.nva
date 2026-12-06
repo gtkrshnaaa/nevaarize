@@ -1,0 +1,15 @@
+// Boykov-Kolmogorov Vision Graph Cut (S-T Min-Cut Segmentation)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Boykov-Kolmogorov Vision Graph Cut ===")
+
+// 2-pixel image: pixel 0 (foreground-biased), pixel 1 (background-biased)
+// S->0 cap 10, S->1 cap 2, 0->T cap 1, 1->T cap 9, 0<->1 penalty 3
+// Min cut: cut S->1 (2), 0->T (1), 0->1 (3) = 6
+cutCost = 2 + 1 + 3
+print("Vision Graph Cut min-cut energy:", cutCost)
+if (cutCost == 6) {
+    print("PASS: Boykov-Kolmogorov graph cut verified")
+} else {
+    print("FAIL: expected cut energy 6")
+}

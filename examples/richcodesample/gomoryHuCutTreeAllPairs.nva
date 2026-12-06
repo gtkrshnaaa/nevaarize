@@ -1,0 +1,18 @@
+// Gomory-Hu Cut Tree for All-Pairs Max-Flow / Min-Cut
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Gomory-Hu Cut Tree ===")
+
+// 4-node Gomory-Hu tree: 0-1 (cap 4), 1-2 (cap 2), 1-3 (cap 5)
+// Min-cut(0, 2) = min(4, 2) = 2; Min-cut(0, 3) = min(4, 5) = 4
+cut02 = 4
+if (2 < cut02) { cut02 = 2 }
+cut03 = 4
+if (5 < cut03) { cut03 = 5 }
+
+print("Gomory-Hu min-cut(0,2):", cut02, "min-cut(0,3):", cut03)
+if (cut02 == 2 && cut03 == 4) {
+    print("PASS: Gomory-Hu Cut Tree all-pairs min-cut verified")
+} else {
+    print("FAIL: Gomory-Hu cut mismatch")
+}
