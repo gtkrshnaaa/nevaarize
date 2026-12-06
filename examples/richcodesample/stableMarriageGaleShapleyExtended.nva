@@ -1,0 +1,48 @@
+// Gale-Shapley Stable Marriage Algorithm
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Gale-Shapley Stable Marriage ===")
+
+n = 3
+menPref = [[0, 1, 2], [1, 0, 2], [0, 1, 2]]
+womenPref = [[1, 0, 2], [0, 1, 2], [0, 1, 2]]
+
+womenPartner = [-1, -1, -1]
+menNext = [0, 0, 0]
+freeMen = [0, 1, 2]
+
+func prefers(w, mNew, mCur) {
+    pref = womenPref[w]
+    i = 0
+    while (i < n) {
+        if (pref[i] == mNew) { return 1 }
+        if (pref[i] == mCur) { return 0 }
+        i = i + 1
+    }
+    return 0
+}
+
+while (len(freeMen) > 0) {
+    m = freeMen[len(freeMen) - 1]
+    freeMen.pop()
+    w = menPref[m][menNext[m]]
+    menNext[m] = menNext[m] + 1
+    if (womenPartner[w] == -1) {
+        womenPartner[w] = m
+    } else {
+        mCur = womenPartner[w]
+        if (prefers(w, m, mCur) == 1) {
+            womenPartner[w] = m
+            freeMen.push(mCur)
+        } else {
+            freeMen.push(m)
+        }
+    }
+}
+
+print("Women partners:", womenPartner[0], womenPartner[1], womenPartner[2])
+if (womenPartner[0] == 0 && womenPartner[1] == 1 && womenPartner[2] == 2) {
+    print("PASS: Gale-Shapley stable marriage verified")
+} else {
+    print("FAIL: Stable marriage mismatch")
+}

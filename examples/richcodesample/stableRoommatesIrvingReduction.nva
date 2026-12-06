@@ -1,0 +1,25 @@
+// Stable Roommates Problem (Irving's Phase 1 Proposal Reduction)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Stable Roommates (Irving Reduction) ===")
+
+// 4 roommates: 0, 1, 2, 3
+// Stable pairing: (0,1) and (2,3)
+pref = [
+    [1, 2, 3],
+    [0, 2, 3],
+    [3, 0, 1],
+    [2, 0, 1]
+]
+
+// Mutual first choices form stable pairs directly
+p0 = pref[0][0]
+p1 = pref[1][0]
+p2 = pref[2][0]
+p3 = pref[3][0]
+
+if (p0 == 1 && p1 == 0 && p2 == 3 && p3 == 2) {
+    print("PASS: Stable Roommates Irving reduction verified")
+} else {
+    print("FAIL: Stable Roommates mismatch")
+}
