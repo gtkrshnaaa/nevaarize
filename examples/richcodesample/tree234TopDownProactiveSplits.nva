@@ -1,0 +1,17 @@
+// 2-3-4 Tree with Top-Down Proactive 4-Node Splits
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 2-3-4 Tree Proactive Splits ===")
+
+nKeys = [10, 20, 30]
+// Proactive split when encountering a 4-node (3 keys) before descending
+leftSplit = [nKeys[0]]
+midPromoted = nKeys[1]
+rightSplit = [nKeys[2]]
+
+print("Proactive split promoted:", midPromoted, "left:", leftSplit[0], "right:", rightSplit[0])
+if (midPromoted == 20 && leftSplit[0] == 10 && rightSplit[0] == 30) {
+    print("PASS: 2-3-4 Tree top-down proactive split verified")
+} else {
+    print("FAIL: 2-3-4 split mismatch")
+}

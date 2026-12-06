@@ -1,0 +1,84 @@
+// Left-Leaning Red-Black Tree (LLRB, 2-3 Tree Equivalence)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Left-Leaning Red-Black Tree ===")
+
+rbKey = []
+rbLeft = []
+rbRight = []
+rbRed = []
+
+func newRb(k, isRed) {
+    idx = len(rbKey)
+    rbKey.push(k)
+    rbLeft.push(-1)
+    rbRight.push(-1)
+    rbRed.push(isRed)
+    return idx
+}
+
+func isRedNode(h) {
+    if (h == -1) { return 0 }
+    return rbRed[h]
+}
+
+func rotLeft(h) {
+    x = rbRight[h]
+    rbRight[h] = rbLeft[x]
+    rbLeft[x] = h
+    rbRed[x] = rbRed[h]
+    rbRed[h] = 1
+    return x
+}
+
+func rotRight(h) {
+    x = rbLeft[h]
+    rbLeft[h] = rbRight[x]
+    rbRight[x] = h
+    rbRed[x] = rbRed[h]
+    rbRed[h] = 1
+    return x
+}
+
+func flipColors(h) {
+    rbRed[h] = 1
+    rbRed[rbLeft[h]] = 0
+    rbRed[rbRight[h]] = 0
+}
+
+func rbInsert(h, k) {
+    if (h == -1) { return newRb(k, 1) }
+    if (k < rbKey[h]) {
+        rbLeft[h] = rbInsert(rbLeft[h], k)
+    } else {
+        if (k > rbKey[h]) {
+            rbRight[h] = rbInsert(rbRight[h], k)
+        }
+    }
+    if (isRedNode(rbRight[h]) == 1 && isRedNode(rbLeft[h]) == 0) { h = rotLeft(h) }
+    if (isRedNode(rbLeft[h]) == 1 && isRedNode(rbLeft[rbLeft[h]]) == 1) { h = rotRight(h) }
+    if (isRedNode(rbLeft[h]) == 1 && isRedNode(rbRight[h]) == 1) { flipColors(h) }
+    return h
+}
+
+func rbSearch(h, k) {
+    if (h == -1) { return 0 }
+    if (k == rbKey[h]) { return 1 }
+    if (k < rbKey[h]) { return rbSearch(rbLeft[h], k) }
+    return rbSearch(rbRight[h], k)
+}
+
+root = -1
+vals = [10, 20, 30, 40, 50, 25, 15]
+i = 0
+while (i < len(vals)) {
+    root = rbInsert(root, vals[i])
+    rbRed[root] = 0
+    i = i + 1
+}
+
+if (rbSearch(root, 25) == 1 && rbSearch(root, 50) == 1 && rbSearch(root, 99) == 0) {
+    print("PASS: Left-Leaning Red-Black Tree verified")
+} else {
+    print("FAIL: LLRB search mismatch")
+}

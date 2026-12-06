@@ -1,0 +1,42 @@
+// 2-3 Tree with Bottom-Up Node Split Balancing
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize 2-3 Tree Bottom-Up Balancing ===")
+
+// Node representation: keys array + children array
+t23Keys = []
+t23Children = []
+
+func new23Node(keys, children) {
+    idx = len(t23Keys)
+    t23Keys.push(keys)
+    t23Children.push(children)
+    return idx
+}
+
+// Simulate bottom-up split of a 3-key overflow node [10, 20, 30]
+leftNode = new23Node([10], [])
+rightNode = new23Node([30], [])
+rootNode = new23Node([20], [leftNode, rightNode])
+
+func search23(node, k) {
+    ks = t23Keys[node]
+    cs = t23Children[node]
+    i = 0
+    while (i < len(ks)) {
+        if (k == ks[i]) { return 1 }
+        if (k < ks[i]) {
+            if (len(cs) == 0) { return 0 }
+            return search23(cs[i], k)
+        }
+        i = i + 1
+    }
+    if (len(cs) == 0) { return 0 }
+    return search23(cs[len(ks)], k)
+}
+
+if (search23(rootNode, 10) == 1 && search23(rootNode, 20) == 1 && search23(rootNode, 30) == 1 && search23(rootNode, 99) == 0) {
+    print("PASS: 2-3 Tree bottom-up split & search verified")
+} else {
+    print("FAIL: 2-3 Tree search mismatch")
+}

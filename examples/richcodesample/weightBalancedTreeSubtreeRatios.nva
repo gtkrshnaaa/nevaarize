@@ -1,0 +1,79 @@
+// Weight-Balanced Tree (BB[alpha]) with Subtree Size Ratios
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Weight-Balanced Tree ===")
+
+wbKey = []
+wbLeft = []
+wbRight = []
+wbSz = []
+
+func newWb(k) {
+    idx = len(wbKey)
+    wbKey.push(k)
+    wbLeft.push(-1)
+    wbRight.push(-1)
+    wbSz.push(1)
+    return idx
+}
+
+func wbSize(n) {
+    if (n == -1) { return 0 }
+    return wbSz[n]
+}
+
+func wbUpdate(n) {
+    wbSz[n] = 1 + wbSize(wbLeft[n]) + wbSize(wbRight[n])
+}
+
+func wbRotLeft(n) {
+    r = wbRight[n]
+    wbRight[n] = wbLeft[r]
+    wbLeft[r] = n
+    wbUpdate(n)
+    wbUpdate(r)
+    return r
+}
+
+func wbRotRight(n) {
+    l = wbLeft[n]
+    wbLeft[n] = wbRight[l]
+    wbRight[l] = n
+    wbUpdate(n)
+    wbUpdate(l)
+    return l
+}
+
+func wbInsert(n, k) {
+    if (n == -1) { return newWb(k) }
+    if (k < wbKey[n]) {
+        wbLeft[n] = wbInsert(wbLeft[n], k)
+    } else {
+        if (k > wbKey[n]) {
+            wbRight[n] = wbInsert(wbRight[n], k)
+        }
+    }
+    wbUpdate(n)
+    if (wbSize(wbLeft[n]) + 1 > 3 * (wbSize(wbRight[n]) + 1)) {
+        n = wbRotRight(n)
+    } else {
+        if (wbSize(wbRight[n]) + 1 > 3 * (wbSize(wbLeft[n]) + 1)) {
+            n = wbRotLeft(n)
+        }
+    }
+    return n
+}
+
+root = -1
+i = 1
+while (i <= 12) {
+    root = wbInsert(root, i)
+    i = i + 1
+}
+
+print("Weight-Balanced root size:", wbSize(root), "left:", wbSize(wbLeft[root]), "right:", wbSize(wbRight[root]))
+if (wbSize(root) == 12 && wbSize(wbLeft[root]) >= 2 && wbSize(wbRight[root]) >= 2) {
+    print("PASS: Weight-Balanced Tree subtree ratios verified")
+} else {
+    print("FAIL: Weight-Balanced Tree imbalance")
+}
