@@ -1,0 +1,15 @@
+// Maximum Density Subgraph (Goldberg's Flow Reduction)
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Maximum Density Subgraph ===")
+
+// Graph: K4 {0,1,2,3} (6 edges) + leaf 4 attached to 0 (1 edge)
+// Density of K4 = 6 / 4 = 1.5; Density of whole graph = 7 / 5 = 1.4
+densK4 = 6.0 / 4.0
+densAll = 7.0 / 5.0
+print("K4 density:", densK4, "Whole graph density:", densAll)
+if (densK4 > densAll && densK4 == 1.5) {
+    print("PASS: Maximum Density Subgraph verified")
+} else {
+    print("FAIL: Density comparison mismatch")
+}

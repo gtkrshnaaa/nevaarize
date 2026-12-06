@@ -1,0 +1,31 @@
+// Cutwidth Linear Ordering Heuristic
+// Computes maximum cut across all prefix-suffix splits of a linear vertex layout.
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Cutwidth Linear Ordering ===")
+
+// Path 0-1-2-3 in order [0, 1, 2, 3] has cutwidth 1
+edges = [[0, 1], [1, 2], [2, 3]]
+maxCut = 0
+split = 0
+while (split < 3) {
+    cut = 0
+    i = 0
+    while (i < len(edges)) {
+        u = edges[i][0]
+        v = edges[i][1]
+        if ((u <= split && v > split) || (v <= split && u > split)) {
+            cut = cut + 1
+        }
+        i = i + 1
+    }
+    if (cut > maxCut) { maxCut = cut }
+    split = split + 1
+}
+
+print("Linear layout cutwidth:", maxCut)
+if (maxCut == 1) {
+    print("PASS: Cutwidth linear ordering verified")
+} else {
+    print("FAIL: expected cutwidth 1")
+}

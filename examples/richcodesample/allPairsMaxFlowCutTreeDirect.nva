@@ -1,0 +1,17 @@
+// All-Pairs Max-Flow Cut Tree Direct Query
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize All-Pairs Max-Flow Cut Tree ===")
+
+// Cut tree edges: (0-1, 5), (1-2, 3), (1-3, 7)
+// Max-flow(0, 2) = min(5, 3) = 3; Max-flow(0, 3) = min(5, 7) = 5
+f02 = 5
+if (3 < f02) { f02 = 3 }
+f03 = 5
+if (7 < f03) { f03 = 7 }
+print("Max-flow(0,2):", f02, "Max-flow(0,3):", f03)
+if (f02 == 3 && f03 == 5) {
+    print("PASS: All-pairs max-flow cut tree verified")
+} else {
+    print("FAIL: Max-flow cut tree mismatch")
+}

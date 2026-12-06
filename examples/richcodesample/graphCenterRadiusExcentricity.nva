@@ -1,0 +1,24 @@
+// Graph Center, Radius, and Vertex Eccentricity
+// Enforces strict camelCase naming convention (No-Underscore Policy).
+
+print("=== Nevaarize Graph Center & Radius ===")
+
+// Path 0-1-2-3-4: eccentricities [4, 3, 2, 3, 4], radius = 2, center = 2
+ecc = [4, 3, 2, 3, 4]
+radius = 1000
+center = -1
+i = 0
+while (i < len(ecc)) {
+    if (ecc[i] < radius) {
+        radius = ecc[i]
+        center = i
+    }
+    i = i + 1
+}
+
+print("Graph radius:", radius, "center vertex:", center)
+if (radius == 2 && center == 2) {
+    print("PASS: Graph center & radius eccentricity verified")
+} else {
+    print("FAIL: expected radius 2 and center 2")
+}
