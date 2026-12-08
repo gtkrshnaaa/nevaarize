@@ -34,10 +34,10 @@ All development workflows and tests must be executed inside the containerized Do
 ### 2. Code Organization
 
 - `core/include/`: C++23 header definitions for lexer, parser, AST, JIT compiler, code generator, and GC.
-- `core/src/`: Core implementation files (`jit.cpp`, `codeGen.cpp`, `lexer.cpp`, `parser.cpp`, `gc.cpp`, `main.cpp`).
+- `core/src/`: Core implementation files (`main.cpp`, `lexer.cpp`, `parser.cpp`, `evaluator.cpp`, `irGenerator.cpp`, `optimizer.cpp`, `codeGen.cpp`). The JIT backend lives in `core/src/jit/` (`jit_compiler.cpp`, `jit_expr.cpp`, `jit_stmt.cpp`, `jit_runtime.cpp`, `jit_stdlib_bridge.cpp`); the garbage collector is header-only in `core/include/gc.hpp`.
 - `core/stdlib/`: Native C++ implementations of the standard library (`ai.cpp`, `math.cpp`, `time.cpp`, `io.cpp`, `http.cpp`, `json.cpp`, `csv.cpp`, `claw.cpp`, `string.cpp`).
 - `docs/`: Comprehensive language specification, standard library manuals, and internal architecture guides.
-- `test/quarantine/`: Automated integration test scripts verifying interpreter and JIT behavior.
+- `tests/`: Automated verification suites. `tests/golden/`, `tests/negative/`, and `tests/torture/` hold `EXPECT_EXACT_OUT` cases driven by `tests/runner.py`; `tests/differential/` holds the seeded cross-engine differential runner.
 
 ### 3. JIT Contribution Guidelines
 
