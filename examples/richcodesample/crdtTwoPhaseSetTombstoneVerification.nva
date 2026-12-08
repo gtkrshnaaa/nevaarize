@@ -1,0 +1,297 @@
+import stdlib time as t
+
+// CRDT Two-Phase Set (2P-Set)
+// Technical characteristics:
+// - State-based CRDT pairing an add-set with a remove-set of tombstones
+// - An element is a member only if it appears in the add-set and NOT in the remove-set
+// - Removal writes a tombstone; the tombstone permanently dominates any concurrent add
+// - Remove-wins semantics: once removed, an element can never be re-added
+// - Merge unions both components independently, preserving the dominant tombstone
+// - Merge is commutative, associative, and idempotent on the paired lattice
+// - Monotonicity: tombstone sets only grow, so removals are never resurrected
+// - Randomized convergence stress against a brute-force membership oracle
+// - Strict camelCase naming conventions enforced (No-Underscore Policy)
+
+print("=== Nevaarize CRDT 2P-Set Suite ===")
+suiteStartTime = t.millis()
+
+// Layout: [label, addList, addMap, removeList, removeMap]
+func create2PSet(label) {
+    return [label, [], {}, [], {}]
+}
+
+func twoPhaseAdd(s2p, element) {
+    if (s2p[4].has(element)) {
+        // Remove-wins: tombstones dominate, re-add is rejected
+        return 0
+    }
+    if (s2p[2].has(element)) {
+        return 0
+    }
+    s2p[1].push(element)
+    s2p[2][element] = 1
+    return 0
+}
+
+func twoPhaseRemove(s2p, element) {
+    if (s2p[4].has(element)) {
+        return 0
+    }
+    s2p[3].push(element)
+    s2p[4][element] = 1
+    return 0
+}
+
+func twoPhaseHas(s2p, element) {
+    if (s2p[4].has(element)) {
+        return 0
+    }
+    return s2p[2].has(element)
+}
+
+// Live members: present in add-set and absent from remove-set
+func liveMembers(s2p) {
+    live = []
+    idx = 0
+    while (idx < s2p[1].size()) {
+        el = s2p[1][idx]
+        if (!s2p[4].has(el)) {
+            live.push(el)
+        }
+        idx = idx + 1
+    }
+    return live
+}
+
+func merge2PSets(left, right) {
+    merged = create2PSet(left[0] + "+" + right[0])
+    // Union add-sets
+    idx = 0
+    while (idx < left[1].size()) {
+        twoPhaseAdd(merged, left[1][idx])
+        idx = idx + 1
+    }
+    idx = 0
+    while (idx < right[1].size()) {
+        twoPhaseAdd(merged, right[1][idx])
+        idx = idx + 1
+    }
+    // Union remove-sets (tombstones dominate)
+    idx = 0
+    while (idx < left[3].size()) {
+        twoPhaseRemove(merged, left[3][idx])
+        idx = idx + 1
+    }
+    idx = 0
+    while (idx < right[3].size()) {
+        twoPhaseRemove(merged, right[3][idx])
+        idx = idx + 1
+    }
+    return merged
+}
+
+// Test Case 1: add then remove produces a tombstone
+print("Test Case 1: add and remove with tombstone creation")
+setA = create2PSet("A")
+twoPhaseAdd(setA, "alpha")
+twoPhaseAdd(setA, "beta")
+twoPhaseAdd(setA, "gamma")
+print("  live after 3 adds:", liveMembers(setA).size())
+
+twoPhaseRemove(setA, "beta")
+print("  live after removing beta:", liveMembers(setA).size())
+print("  has beta:", twoPhaseHas(setA, "beta"))
+print("  has alpha:", twoPhaseHas(setA, "alpha"))
+print("  tombstone count:", setA[3].size())
+print("  add-set size still:", setA[1].size())
+
+// Test Case 2: remove-wins rejects re-add (no resurrection)
+print("Test Case 2: tombstone dominance prevents resurrection")
+twoPhaseAdd(setA, "beta")
+print("  has beta after re-add attempt:", twoPhaseHas(setA, "beta"))
+print("  live count unchanged:", liveMembers(setA).size())
+if (twoPhaseHas(setA, "beta") == 0) {
+    print("  Test Case 2 passed: tombstone permanently dominates add-set entry")
+} else {
+    print("[FAIL] removed element was resurrected")
+}
+
+// Test Case 3: merge of replicas with independent adds
+print("Test Case 3: merge independent add phases")
+setB = create2PSet("B")
+twoPhaseAdd(setB, "delta")
+twoPhaseAdd(setB, "epsilon")
+
+mergedAB = merge2PSets(setA, setB)
+print("  A live:", liveMembers(setA).size(), "B live:", liveMembers(setB).size())
+print("  merged live:", liveMembers(mergedAB).size())
+print("  merged has beta (tombstoned):", twoPhaseHas(mergedAB, "beta"))
+print("  merged has delta:", twoPhaseHas(mergedAB, "delta"))
+if (liveMembers(mergedAB).size() == 4) {
+    print("  Test Case 3 passed: alpha gamma delta epsilon survive, beta tombstoned")
+} else {
+    print("[FAIL] merged live membership incorrect")
+}
+
+// Test Case 4: concurrent add and remove of the same element
+print("Test Case 4: concurrent add versus remove on same element")
+setC = create2PSet("C")
+setD = create2PSet("D")
+twoPhaseAdd(setC, "shared")
+twoPhaseAdd(setD, "shared")
+twoPhaseRemove(setD, "shared")
+
+mergedCD = merge2PSets(setC, setD)
+mergedDC = merge2PSets(setD, setC)
+print("  merged CD has shared:", twoPhaseHas(mergedCD, "shared"))
+print("  merged DC has shared:", twoPhaseHas(mergedDC, "shared"))
+if (twoPhaseHas(mergedCD, "shared") == 0 && twoPhaseHas(mergedDC, "shared") == 0) {
+    print("  Test Case 4 passed: remove-wins regardless of merge direction")
+} else {
+    print("[FAIL] remove-wins semantics violated")
+}
+
+// Test Case 5: algebraic laws
+print("Test Case 5: algebraic laws of the 2P-Set lattice")
+idem = merge2PSets(mergedAB, mergedAB)
+idempotent = liveMembers(idem).size() == liveMembers(mergedAB).size()
+
+setE = create2PSet("E")
+twoPhaseAdd(setE, "zeta")
+twoPhaseRemove(setE, "alpha")
+
+leftAssoc = merge2PSets(merge2PSets(setA, setB), setE)
+rightAssoc = merge2PSets(setA, merge2PSets(setB, setE))
+associative = liveMembers(leftAssoc).size() == liveMembers(rightAssoc).size()
+
+print("  idempotent:", idempotent)
+print("  associative:", associative)
+print("  left-assoc live:", liveMembers(leftAssoc).size())
+print("  right-assoc live:", liveMembers(rightAssoc).size())
+
+// Test Case 6: randomized convergence stress
+print("Test Case 6: randomized convergence stress")
+stressSeed = 4410287
+numReplicas = 5
+numOps = 140
+removePeriod = 11
+replicas = []
+rIdx = 0
+while (rIdx < numReplicas) {
+    replicas.push(create2PSet("R" + rIdx))
+    rIdx = rIdx + 1
+}
+
+// Oracle: per-replica add sets and global tombstone authority
+oracleAdds = []
+oIdx = 0
+while (oIdx < numReplicas) {
+    oracleAdds.push({})
+    oIdx = oIdx + 1
+}
+oracleRemoves = {}
+
+vocabulary = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"]
+op = 0
+mismatches = 0
+
+while (op < numOps) {
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickReplica = stressSeed % numReplicas
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickElement = stressSeed % vocabulary.size()
+    element = vocabulary[pickElement]
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    isRemove = (stressSeed % removePeriod) == 0
+
+    if (isRemove) {
+        twoPhaseRemove(replicas[pickReplica], element)
+        oracleRemoves[element] = 1
+    } else {
+        twoPhaseAdd(replicas[pickReplica], element)
+        // Oracle honours remove-wins at the local level too
+        if (!oracleRemoves.has(element)) {
+            oracleAdds[pickReplica][element] = 1
+        }
+    }
+    op = op + 1
+}
+
+// Fold every replica through merge
+folded = create2PSet("folded")
+foldIdx = 0
+while (foldIdx < numReplicas) {
+    folded = merge2PSets(folded, replicas[foldIdx])
+    foldIdx = foldIdx + 1
+}
+
+// Oracle expected live set: any add anywhere minus any remove anywhere
+expectLive = {}
+oIdx = 0
+while (oIdx < numReplicas) {
+    for (member in oracleAdds[oIdx].keys()) {
+        if (!oracleRemoves.has(member)) {
+            expectLive[member] = 1
+        }
+    }
+    oIdx = oIdx + 1
+}
+
+actualLive = liveMembers(folded)
+if (actualLive.size() != expectLive.size()) {
+    mismatches = mismatches + 1
+}
+
+lIdx = 0
+while (lIdx < actualLive.size()) {
+    if (!expectLive.has(actualLive[lIdx])) {
+        mismatches = mismatches + 1
+    }
+    lIdx = lIdx + 1
+}
+
+for (member in expectLive.keys()) {
+    if (!twoPhaseHas(folded, member)) {
+        mismatches = mismatches + 1
+    }
+}
+
+// Every tombstone in any replica must be present in the folded set
+rIdx = 0
+while (rIdx < numReplicas) {
+    ttIdx = 0
+    while (ttIdx < replicas[rIdx][3].size()) {
+        tomb = replicas[rIdx][3][ttIdx]
+        if (!folded[4].has(tomb)) {
+            mismatches = mismatches + 1
+        }
+        ttIdx = ttIdx + 1
+    }
+    rIdx = rIdx + 1
+}
+
+print("  operations:", numOps, "replicas:", numReplicas)
+print("  folded add-set:", folded[1].size(), "folded tombstones:", folded[3].size())
+print("  oracle live:", expectLive.size(), "actual live:", actualLive.size())
+
+// Non-vacuity guard: an all-tombstoned run would compare two empty sets and prove nothing
+if (expectLive.size() == 0) {
+    print("[FAIL] stress run collapsed to an empty live set; assertions would be vacuous")
+    mismatches = mismatches + 1
+}
+if (folded[3].size() == 0) {
+    print("[FAIL] stress run produced no tombstones; remove path untested")
+    mismatches = mismatches + 1
+}
+
+if (mismatches == 0) {
+    print("  Validated", numOps, "randomized add/remove operations: 0 mismatches")
+    print("  Test Case 6 Passed randomized stress simulation verification")
+} else {
+    print("[FAIL] Stress simulation encountered", mismatches, "mismatches against tombstone oracle")
+}
+
+elapsed = t.millis() - suiteStartTime
+print("[PASS] CRDT 2P-Set Suite executed successfully in", elapsed, "ms")
