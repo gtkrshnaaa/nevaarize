@@ -225,25 +225,136 @@ extern "C" void jit_debug_value_type(int64_t value, int64_t type) {
     std::cout << "DEBUG_JIT: value=0x" << std::hex << value << " type=" << std::dec << type << std::endl;
 }
 
-extern "C" void jit_print_map_no_newline(void* dataPtr) {
-    JITExecutionGuard guard;
+// Recursive container renderer. Guards against cycles and pathological nesting
+// because JIT arrays and maps are mutable and may legitimately contain
+// themselves, which would otherwise recurse until the stack is exhausted.
+static void jit_render_typed_value(int64_t val, int64_t type, int depth, int containerCap);
+
+static constexpr int JIT_RENDER_MAX_DEPTH = 8;
+static constexpr int JIT_RENDER_MAX_ELEMENTS = 256;
+
+static void jit_render_container(int64_t val, int64_t type, int depth, int containerCap) {
+    void* dataPtr = reinterpret_cast<void*>(val);
     if (!dataPtr) {
-        std::cout << "nil";
-        std::cout.flush();
+        std::printf("nil");
         return;
     }
-    std::cout << "[Map at " << dataPtr << "]";
+    if (depth >= JIT_RENDER_MAX_DEPTH) {
+        std::printf(type == 5 ? "[...]" : "{...}");
+        return;
+    }
+
+    if (type == 5) {
+        JITArray* arr = jit_array_from_data(dataPtr);
+        if (!arr || arr->magic != JIT_ARRAY_MAGIC) {
+            std::printf("[Array at %p]", dataPtr);
+            return;
+        }
+        int64_t size = arr->size > 0 ? arr->size : 0;
+        const uint8_t* tags = jit_array_type_tags(arr);
+        std::printf("[");
+        for (int64_t i = 0; i < size; ++i) {
+            if (i > 0) std::printf(", ");
+            if (containerCap > 0 && i >= containerCap) {
+                std::printf("... %lld more", static_cast<long long>(size - i));
+                break;
+            }
+            jit_render_typed_value(arr->data[i], static_cast<int64_t>(tags[i]), depth + 1, containerCap);
+        }
+        std::printf("]");
+        return;
+    }
+
+    JITMap* map = jit_map_from_entries(dataPtr);
+    if (!map || map->magic != JIT_MAP_MAGIC) {
+        std::printf("[Map at %p]", dataPtr);
+        return;
+    }
+    std::printf("{");
+    bool first = true;
+    int emitted = 0;
+    for (int64_t i = 0; i < map->capacity; ++i) {
+        if (map->entries[i].state != 1) continue;
+        if (containerCap > 0 && emitted >= containerCap) {
+            std::printf(", ...");
+            break;
+        }
+        if (!first) std::printf(", ");
+        first = false;
+        ++emitted;
+        jit_render_typed_value(map->entries[i].key,
+                               static_cast<int64_t>(map->entries[i].keyType),
+                               depth + 1, containerCap);
+        std::printf(": ");
+        jit_render_typed_value(map->entries[i].value,
+                               static_cast<int64_t>(map->entries[i].valType),
+                               depth + 1, containerCap);
+    }
+    std::printf("}");
+}
+
+static void jit_render_typed_value(int64_t val, int64_t type, int depth, int containerCap) {
+    switch (type) {
+        case 0: // INT
+            std::printf("%lld", static_cast<long long>(val));
+            return;
+        case 1: { // FLOAT
+            double d = 0.0;
+            std::memcpy(&d, &val, sizeof(d));
+            if (jit_is_whole_printable_double(d)) {
+                std::printf("%.1f", d);
+            } else {
+                std::printf("%g", d);
+            }
+            return;
+        }
+        case 2: // BOOL
+            std::printf("%lld", static_cast<long long>(val ? 1 : 0));
+            return;
+        case 3: // NIL
+            std::printf("nil");
+            return;
+        case 4: { // STRING
+            void* dataPtr = reinterpret_cast<void*>(val);
+            if (!dataPtr) {
+                std::printf("nil");
+                return;
+            }
+            JITString* str = reinterpret_cast<JITString*>(
+                reinterpret_cast<char*>(dataPtr) - offsetof(JITString, data));
+            if (str->magic == JIT_STRING_MAGIC && str->length > 0) {
+                std::fwrite(str->data, 1, static_cast<size_t>(str->length), stdout);
+            }
+            return;
+        }
+        case 5: // ARRAY
+        case 6: // MAP
+            jit_render_container(val, type, depth, containerCap);
+            return;
+        case 7: { // STRUCT
+            void* dataPtr = reinterpret_cast<void*>(val);
+            if (!dataPtr) {
+                std::printf("nil");
+            } else {
+                std::printf("[Struct at %p]", dataPtr);
+            }
+            return;
+        }
+        default:
+            std::printf("%lld", static_cast<long long>(val));
+            return;
+    }
+}
+
+extern "C" void jit_print_map_no_newline(void* dataPtr) {
+    JITExecutionGuard guard;
+    jit_render_container(reinterpret_cast<int64_t>(dataPtr), 6, 0, 0);
     std::cout.flush();
 }
 
 extern "C" void jit_print_array_no_newline(void* dataPtr) {
     JITExecutionGuard guard;
-    if (!dataPtr) {
-        std::cout << "nil";
-        std::cout.flush();
-        return;
-    }
-    std::cout << "[Array at " << dataPtr << "]";
+    jit_render_container(reinterpret_cast<int64_t>(dataPtr), 5, 0, 0);
     std::cout.flush();
 }
 
@@ -374,24 +485,12 @@ extern "C" void jit_print_value_no_newline(int64_t val, int64_t type) {
             }
             break;
         }
-        case 5: { // ARRAY
-            void* dataPtr = reinterpret_cast<void*>(val);
-            if (!dataPtr) {
-                std::printf("nil");
-            } else {
-                std::printf("[Array at %p]", dataPtr);
-            }
+        case 5: // ARRAY
+            jit_render_container(val, 5, 0, 0);
             break;
-        }
-        case 6: { // MAP
-            void* dataPtr = reinterpret_cast<void*>(val);
-            if (!dataPtr) {
-                std::printf("nil");
-            } else {
-                std::printf("[Map at %p]", dataPtr);
-            }
+        case 6: // MAP
+            jit_render_container(val, 6, 0, 0);
             break;
-        }
         case 7: { // STRUCT
             void* dataPtr = reinterpret_cast<void*>(val);
             if (!dataPtr) {
