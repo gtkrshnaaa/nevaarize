@@ -336,9 +336,13 @@ def run_binary(binary: Path, script_path: Path, extra_args: list[str] | None = N
 
 
 def shrink_source(source: str, oracle_out: str, binary: Path, tmp_file: Path) -> str:
-    """Delta-debugging statement shrinker preserving failure against oracle_out."""
+    """Delta-debugging statement shrinker preserving failure against oracle_out.
+
+    A candidate is retained only when it still reproduces the same mismatch
+    against the oracle output, so the minimized program keeps the original
+    defect instead of degenerating into an unrelated runtime error.
+    """
     lines = source.splitlines()
-    # Simple greedy line removal for standalone print/assignment lines (conservative)
     best = lines[:]
     changed = True
     while changed and len(best) > 4:
@@ -349,11 +353,25 @@ def shrink_source(source: str, oracle_out: str, binary: Path, tmp_file: Path) ->
             candidate = best[:i] + best[i + 1 :]
             tmp_file.write_text("\n".join(candidate) + "\n", encoding="utf-8")
             rc, out, _ = run_binary(binary, tmp_file)
-            if rc != 0:
+            reproduces = (rc != 0) or (out != oracle_out)
+            if reproduces:
                 best = candidate
                 changed = True
                 break
     return "\n".join(best) + "\n"
+
+
+def write_failure(fail_dir: Path, stem: str, source: str, expected: str, binary: Path, tmp_file: Path) -> None:
+    """Persist a reproducible failure plus its delta-minimized source."""
+    (fail_dir / f"{stem}.nva").write_text(source, encoding="utf-8")
+    (fail_dir / f"{stem}.expected").write_text(expected, encoding="utf-8")
+    try:
+        shrunk = shrink_source(source, expected, binary, tmp_file)
+    except OSError:
+        return
+    if shrunk != source:
+        (fail_dir / f"{stem}.min.nva").write_text(shrunk, encoding="utf-8")
+        print(f"       minimized -> {stem}.min.nva")
 
 
 def main() -> int:
@@ -390,10 +408,7 @@ def main() -> int:
             rc, actual_out, stderr = run_binary(binary, tmp_path)
             if rc != 0 or actual_out != expected_out:
                 failures += 1
-                fail_file = fail_dir / f"repro_seed_{cur_seed}.nva"
-                fail_file.write_text(source, encoding="utf-8")
-                exp_file = fail_dir / f"repro_seed_{cur_seed}.expected"
-                exp_file.write_text(expected_out, encoding="utf-8")
+                write_failure(fail_dir, f"repro_seed_{cur_seed}", source, expected_out, binary, tmp_path)
                 print(f"[FAIL] seed={cur_seed} rc={rc}")
                 print(f"       expected={expected_out.strip()!r}")
                 print(f"       actual  ={actual_out.strip()!r}")
@@ -406,10 +421,7 @@ def main() -> int:
                 rc_no, out_no, err_no = run_binary(binary, tmp_path, ["--jit-no-opt"])
                 if rc_no != 0 or out_no != expected_out:
                     failures += 1
-                    fail_file = fail_dir / f"repro_seed_{cur_seed}_noopt.nva"
-                    fail_file.write_text(source, encoding="utf-8")
-                    exp_file = fail_dir / f"repro_seed_{cur_seed}_noopt.expected"
-                    exp_file.write_text(expected_out, encoding="utf-8")
+                    write_failure(fail_dir, f"repro_seed_{cur_seed}_noopt", source, expected_out, binary, tmp_path)
                     print(f"[NO-OPT FAIL] seed={cur_seed} rc={rc_no}")
                     print(f"       expected={expected_out.strip()!r}")
                     print(f"       actual  ={out_no.strip()!r}")
@@ -422,10 +434,7 @@ def main() -> int:
                 rc_ev, out_ev, err_ev = run_binary(binary, tmp_path, ["--eval-oracle"])
                 if rc_ev != 0 or out_ev != expected_out:
                     failures += 1
-                    fail_file = fail_dir / f"repro_seed_{cur_seed}_eval.nva"
-                    fail_file.write_text(source, encoding="utf-8")
-                    exp_file = fail_dir / f"repro_seed_{cur_seed}_eval.expected"
-                    exp_file.write_text(expected_out, encoding="utf-8")
+                    write_failure(fail_dir, f"repro_seed_{cur_seed}_eval", source, expected_out, binary, tmp_path)
                     print(f"[EVAL-ORACLE FAIL] seed={cur_seed} rc={rc_ev}")
                     print(f"       expected={expected_out.strip()!r}")
                     print(f"       actual  ={out_ev.strip()!r}")
