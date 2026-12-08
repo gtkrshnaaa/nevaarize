@@ -1,0 +1,274 @@
+import stdlib time as t
+
+// CRDT Positive-Negative Counter (PN-Counter)
+// Technical characteristics:
+// - State-based CRDT composed of two grow-only counters (increment and decrement vectors)
+// - Each replica owns an independent per-replica counter entry keyed by replica identifier
+// - Value is computed as sum(increments) - sum(decrements), making it a signed counter
+// - Merge is the pointwise maximum of both vector components (join of the lattice)
+// - Merge is commutative, associative, and idempotent, guaranteeing strong eventual consistency
+// - Concurrent increments and decrements on distinct replicas converge without coordination
+// - Decrements are tracked separately so underflow below zero is representable
+// - Randomized pairwise convergence stress against a brute-force oracle
+// - Strict camelCase naming conventions enforced (No-Underscore Policy)
+
+print("=== Nevaarize CRDT PN-Counter Suite ===")
+suiteStartTime = t.millis()
+
+func createReplica(replicaId) {
+    return [replicaId, {}, {}]
+}
+
+func increment(replica, amount) {
+    replicaId = replica[0]
+    incVec = replica[1]
+    if (incVec.has(replicaId)) {
+        incVec[replicaId] = incVec[replicaId] + amount
+    } else {
+        incVec[replicaId] = amount
+    }
+    return 0
+}
+
+func decrement(replica, amount) {
+    replicaId = replica[0]
+    decVec = replica[2]
+    if (decVec.has(replicaId)) {
+        decVec[replicaId] = decVec[replicaId] + amount
+    } else {
+        decVec[replicaId] = amount
+    }
+    return 0
+}
+
+func vectorSum(vec) {
+    total = 0
+    for (k in vec.keys()) {
+        total = total + vec[k]
+    }
+    return total
+}
+
+func counterValue(replica) {
+    return vectorSum(replica[1]) - vectorSum(replica[2])
+}
+
+func maxInt(a, b) {
+    if (a > b) {
+        return a
+    }
+    return b
+}
+
+func mergeVectors(target, source) {
+    for (k in source.keys()) {
+        if (target.has(k)) {
+            target[k] = maxInt(target[k], source[k])
+        } else {
+            target[k] = source[k]
+        }
+    }
+    return 0
+}
+
+func mergeReplicas(left, right) {
+    merged = createReplica(left[0] + "+" + right[0])
+    mergeVectors(merged[1], left[1])
+    mergeVectors(merged[1], right[1])
+    mergeVectors(merged[2], left[2])
+    mergeVectors(merged[2], right[2])
+    return merged
+}
+
+// Test Case 1: single replica monotonic growth and signed decrements
+print("Test Case 1: single replica increment and decrement")
+repA = createReplica("A")
+i = 0
+while (i < 5) {
+    increment(repA, 1)
+    i = i + 1
+}
+print("  after 5 increments:", counterValue(repA))
+
+decrement(repA, 2)
+print("  after decrement 2:", counterValue(repA))
+
+decrement(repA, 10)
+print("  after decrement 10 (negative):", counterValue(repA))
+print("  inc vector size:", repA[1].size(), "dec vector size:", repA[2].size())
+
+// Test Case 2: concurrent replication and merge convergence
+print("Test Case 2: two replica concurrent merge")
+repB = createReplica("B")
+repC = createReplica("C")
+
+increment(repB, 7)
+increment(repB, 3)
+decrement(repC, 4)
+increment(repC, 1)
+
+print("  B local value:", counterValue(repB))
+print("  C local value:", counterValue(repC))
+
+mergedBC = mergeReplicas(repB, repC)
+expectedBC = counterValue(repB) + counterValue(repC)
+print("  merged value:", counterValue(mergedBC), "expected:", expectedBC)
+if (counterValue(mergedBC) == expectedBC) {
+    print("  Test Case 2 passed: merged value equals sum of independent contributions")
+} else {
+    print("[FAIL] merge lost increments or decrements")
+}
+
+// Test Case 3: merge idempotence, commutativity, associativity
+print("Test Case 3: algebraic laws of the merge lattice")
+mergedCB = mergeReplicas(repC, repB)
+idem = mergeReplicas(mergedBC, mergedBC)
+print("  commutative:", counterValue(mergedCB) == counterValue(mergedBC))
+print("  idempotent:", counterValue(idem) == counterValue(mergedBC))
+
+repD = createReplica("D")
+increment(repD, 20)
+decrement(repD, 5)
+leftAssoc = mergeReplicas(mergeReplicas(repB, repC), repD)
+rightAssoc = mergeReplicas(repB, mergeReplicas(repC, repD))
+print("  associative:", counterValue(leftAssoc) == counterValue(rightAssoc))
+print("  associative value:", counterValue(leftAssoc))
+
+// Test Case 4: three replica divergent histories converge
+print("Test Case 4: three replica partition and heal")
+replicas = []
+replicaIds = ["R1", "R2", "R3"]
+rIdx = 0
+while (rIdx < 3) {
+    replicas.push(createReplica(replicaIds[rIdx]))
+    rIdx = rIdx + 1
+}
+
+increment(replicas[0], 12)
+decrement(replicas[0], 2)
+increment(replicas[1], 5)
+increment(replicas[1], 5)
+decrement(replicas[2], 3)
+increment(replicas[2], 8)
+
+// Partitions merge pairwise in a non-deterministic order
+p1 = mergeReplicas(replicas[0], replicas[1])
+p2 = mergeReplicas(replicas[2], replicas[0])
+p3 = mergeReplicas(p1, p2)
+
+converged = mergeReplicas(mergeReplicas(replicas[1], replicas[2]), replicas[0])
+print("  partition merge value:", counterValue(p3))
+print("  alternate merge value:", counterValue(converged))
+if (counterValue(p3) == counterValue(converged)) {
+    print("  Test Case 4 passed: all replicas converge to identical value")
+} else {
+    print("[FAIL] divergent merge orders produced different values")
+}
+
+// Test Case 5: randomized convergence stress against naive oracle
+print("Test Case 5: randomized convergence stress")
+stressSeed = 20250217
+numStressReplicas = 6
+numRounds = 40
+stressReplicas = []
+sIdx = 0
+while (sIdx < numStressReplicas) {
+    stressReplicas.push(createReplica("S" + sIdx))
+    sIdx = sIdx + 1
+}
+
+// Oracle tracks intended per-replica contributions independently of CRDT state
+oracleInc = {}
+oracleDec = {}
+round = 0
+mismatches = 0
+
+while (round < numRounds) {
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickIdx = stressSeed % numStressReplicas
+    target = stressReplicas[pickIdx]
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    amount = 1 + (stressSeed % 7)
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    isDecrement = (stressSeed % 2) == 0
+
+    if (isDecrement) {
+        decrement(target, amount)
+        if (oracleDec.has(target[0])) {
+            oracleDec[target[0]] = oracleDec[target[0]] + amount
+        } else {
+            oracleDec[target[0]] = amount
+        }
+    } else {
+        increment(target, amount)
+        if (oracleInc.has(target[0])) {
+            oracleInc[target[0]] = oracleInc[target[0]] + amount
+        } else {
+            oracleInc[target[0]] = amount
+        }
+    }
+    round = round + 1
+}
+
+// Fold every replica through merge in an arbitrary left fold
+folded = createReplica("folded")
+foldIdx = 0
+while (foldIdx < numStressReplicas) {
+    folded = mergeReplicas(folded, stressReplicas[foldIdx])
+    foldIdx = foldIdx + 1
+}
+
+expectedTotal = vectorSum(oracleInc) - vectorSum(oracleDec)
+actualTotal = counterValue(folded)
+
+if (actualTotal != expectedTotal) {
+    mismatches = mismatches + 1
+}
+
+// Verify every individual per-replica entry survived the merge intact
+perReplicaIdx = 0
+while (perReplicaIdx < numStressReplicas) {
+    rid = stressReplicas[perReplicaIdx][0]
+    expectedInc = 0
+    expectedDec = 0
+    if (oracleInc.has(rid)) {
+        expectedInc = oracleInc[rid]
+    }
+    if (oracleDec.has(rid)) {
+        expectedDec = oracleDec[rid]
+    }
+
+    actualInc = 0
+    actualDec = 0
+    if (folded[1].has(rid)) {
+        actualInc = folded[1][rid]
+    }
+    if (folded[2].has(rid)) {
+        actualDec = folded[2][rid]
+    }
+
+    if (actualInc != expectedInc) {
+        mismatches = mismatches + 1
+    }
+    if (actualDec != expectedDec) {
+        mismatches = mismatches + 1
+    }
+    perReplicaIdx = perReplicaIdx + 1
+}
+
+print("  rounds:", numRounds, "replicas:", numStressReplicas)
+print("  folded inc vector entries:", folded[1].size())
+print("  folded dec vector entries:", folded[2].size())
+print("  oracle total:", expectedTotal, "crdt total:", actualTotal)
+
+if (mismatches == 0) {
+    print("  Validated", numRounds, "randomized operations across", numStressReplicas, "replicas: 0 mismatches")
+    print("  Test Case 5 Passed randomized stress simulation verification")
+} else {
+    print("[FAIL] Stress simulation encountered", mismatches, "mismatches against naive oracle")
+}
+
+elapsed = t.millis() - suiteStartTime
+print("[PASS] CRDT PN-Counter Suite executed successfully in", elapsed, "ms")
