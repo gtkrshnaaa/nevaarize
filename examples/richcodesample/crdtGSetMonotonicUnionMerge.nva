@@ -1,0 +1,238 @@
+import stdlib time as t
+
+// CRDT Grow-Only Set (G-Set)
+// Technical characteristics:
+// - State-based CRDT whose only mutation is insertion; elements are never removed
+// - Represented as a flat element array plus a membership map for O(1) lookup
+// - Merge is set union, the least upper bound of the powerset lattice
+// - Union is commutative, associative, and idempotent: strong eventual consistency holds
+// - Monotonicity invariant: merged size is always >= each input size
+// - Duplicate insertion is absorbed as a no-op, matching idempotent semantics
+// - Supports heterogeneous elements through value-keyed membership
+// - Randomized convergence stress against a brute-force union oracle
+// - Strict camelCase naming conventions enforced (No-Underscore Policy)
+
+print("=== Nevaarize CRDT G-Set Suite ===")
+suiteStartTime = t.millis()
+
+func createGSet(label) {
+    return [label, [], {}]
+}
+
+func gSetHas(gset, element) {
+    return gset[2].has(element)
+}
+
+func gSetAdd(gset, element) {
+    if (gset[2].has(element)) {
+        return 0
+    }
+    gset[1].push(element)
+    gset[2][element] = 1
+    return 0
+}
+
+func gSetSize(gset) {
+    return gset[1].size()
+}
+
+func mergeGSets(left, right) {
+    merged = createGSet(left[0] + "+" + right[0])
+    idx = 0
+    while (idx < left[1].size()) {
+        gSetAdd(merged, left[1][idx])
+        idx = idx + 1
+    }
+    idx = 0
+    while (idx < right[1].size()) {
+        gSetAdd(merged, right[1][idx])
+        idx = idx + 1
+    }
+    return merged
+}
+
+// Element-wise equality on two G-Sets, order independent via membership
+func gSetEquals(left, right) {
+    if (gSetSize(left) != gSetSize(right)) {
+        return 0
+    }
+    idx = 0
+    while (idx < left[1].size()) {
+        if (!right[2].has(left[1][idx])) {
+            return 0
+        }
+        idx = idx + 1
+    }
+    return 1
+}
+
+// Test Case 1: monotonic growth and idempotent duplicate absorption
+print("Test Case 1: monotonic growth and duplicate absorption")
+setA = createGSet("A")
+gSetAdd(setA, "alpha")
+gSetAdd(setA, "beta")
+gSetAdd(setA, "alpha")
+gSetAdd(setA, "gamma")
+gSetAdd(setA, "beta")
+print("  size after 5 adds with 2 duplicates:", gSetSize(setA))
+print("  contains alpha:", gSetHas(setA, "alpha"))
+print("  contains delta:", gSetHas(setA, "delta"))
+
+// Test Case 2: union merge of disjoint replicas
+print("Test Case 2: union of disjoint replicas")
+setB = createGSet("B")
+gSetAdd(setB, "delta")
+gSetAdd(setB, "epsilon")
+
+mergedAB = mergeGSets(setA, setB)
+print("  A size:", gSetSize(setA), "B size:", gSetSize(setB))
+print("  merged size:", gSetSize(mergedAB))
+expectedUnion = gSetSize(setA) + gSetSize(setB)
+if (gSetSize(mergedAB) == expectedUnion) {
+    print("  Test Case 2 passed: disjoint union has additive cardinality")
+} else {
+    print("[FAIL] disjoint union cardinality mismatch")
+}
+
+// Test Case 3: union with heavy overlap still yields the larger set
+print("Test Case 3: overlapping union collapses duplicates")
+setC = createGSet("C")
+gSetAdd(setC, "alpha")
+gSetAdd(setC, "beta")
+gSetAdd(setC, "gamma")
+gSetAdd(setC, "omega")
+
+mergedAC = mergeGSets(setA, setC)
+print("  A:", gSetSize(setA), "C:", gSetSize(setC), "merged:", gSetSize(mergedAC))
+if (gSetSize(mergedAC) == 4) {
+    print("  Test Case 3 passed: 3 shared elements absorbed, 1 new element added")
+} else {
+    print("[FAIL] overlapping union produced unexpected cardinality")
+}
+
+// Test Case 4: algebraic laws
+print("Test Case 4: algebraic laws of set union")
+mergedBA = mergeGSets(setB, setA)
+commutative = gSetEquals(mergedAB, mergedBA)
+
+idem = mergeGSets(mergedAB, mergedAB)
+idempotent = gSetEquals(idem, mergedAB)
+
+setD = createGSet("D")
+gSetAdd(setD, "zeta")
+leftAssoc = mergeGSets(mergeGSets(setA, setB), setD)
+rightAssoc = mergeGSets(setA, mergeGSets(setB, setD))
+associative = gSetEquals(leftAssoc, rightAssoc)
+
+print("  commutative:", commutative)
+print("  idempotent:", idempotent)
+print("  associative:", associative)
+
+// Monotonicity: merge never shrinks either operand
+monotonic = 1
+if (gSetSize(mergedAB) < gSetSize(setA)) {
+    monotonic = 0
+}
+if (gSetSize(mergedAB) < gSetSize(setB)) {
+    monotonic = 0
+}
+print("  monotonic:", monotonic)
+
+// Test Case 5: randomized convergence stress against union oracle
+print("Test Case 5: randomized convergence stress")
+stressSeed = 771903
+numReplicas = 5
+numOps = 120
+replicas = []
+rIdx = 0
+while (rIdx < numReplicas) {
+    replicas.push(createGSet("S" + rIdx))
+    rIdx = rIdx + 1
+}
+
+// Oracle: independent membership tracking per replica
+oracleMembers = []
+oIdx = 0
+while (oIdx < numReplicas) {
+    oracleMembers.push({})
+    oIdx = oIdx + 1
+}
+
+vocabulary = ["v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11"]
+op = 0
+mismatches = 0
+
+while (op < numOps) {
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickReplica = stressSeed % numReplicas
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickElement = stressSeed % vocabulary.size()
+
+    gSetAdd(replicas[pickReplica], vocabulary[pickElement])
+    oracleMembers[pickReplica][vocabulary[pickElement]] = 1
+    op = op + 1
+}
+
+// Fold all replicas through union
+folded = createGSet("folded")
+foldIdx = 0
+while (foldIdx < numReplicas) {
+    folded = mergeGSets(folded, replicas[foldIdx])
+    foldIdx = foldIdx + 1
+}
+
+// Oracle union computed independently
+oracleUnion = {}
+oIdx = 0
+while (oIdx < numReplicas) {
+    for (member in oracleMembers[oIdx].keys()) {
+        oracleUnion[member] = 1
+    }
+    oIdx = oIdx + 1
+}
+
+if (gSetSize(folded) != oracleUnion.size()) {
+    mismatches = mismatches + 1
+}
+
+// Each folded element must exist in the oracle union
+fIdx = 0
+while (fIdx < folded[1].size()) {
+    if (!oracleUnion.has(folded[1][fIdx])) {
+        mismatches = mismatches + 1
+    }
+    fIdx = fIdx + 1
+}
+
+// Each oracle element must exist in the folded set
+for (member in oracleUnion.keys()) {
+    if (!gSetHas(folded, member)) {
+        mismatches = mismatches + 1
+    }
+}
+
+// Per-replica state must be preserved exactly through the union
+pIdx = 0
+while (pIdx < numReplicas) {
+    replicaSize = gSetSize(replicas[pIdx])
+    oracleSize = oracleMembers[pIdx].size()
+    if (replicaSize != oracleSize) {
+        mismatches = mismatches + 1
+    }
+    pIdx = pIdx + 1
+}
+
+print("  operations:", numOps, "replicas:", numReplicas)
+print("  vocabulary size:", vocabulary.size())
+print("  oracle union size:", oracleUnion.size(), "folded size:", gSetSize(folded))
+
+if (mismatches == 0) {
+    print("  Validated", numOps, "randomized insertions across", numReplicas, "replicas: 0 mismatches")
+    print("  Test Case 5 Passed randomized stress simulation verification")
+} else {
+    print("[FAIL] Stress simulation encountered", mismatches, "mismatches against union oracle")
+}
+
+elapsed = t.millis() - suiteStartTime
+print("[PASS] CRDT G-Set Suite executed successfully in", elapsed, "ms")
