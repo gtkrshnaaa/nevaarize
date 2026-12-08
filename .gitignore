@@ -19,7 +19,16 @@ Thumbs.db
 
 # Test outputs
 tests/output/
+tests/differential/failures/
 *.log
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Generated example runtime data
+examples/stdlibtest/stdClaw/data/*.csv
+examples/stdlibtest/stdClaw/data/*.json
 
 # Documentation generated files (keep index.html)
 docs/*.html
