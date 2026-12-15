@@ -1,0 +1,157 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Token bucket rate limiter with sustained refill rate and burst capacity
+
+print("=== Nevaarize Token Bucket Rate Limiter Burst Capacity Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+// Bucket state: [tokensScaled, capScaled, ratePerSecond, lastTimeMs, allowed, rejected]
+func createBucket(capacity, ratePerSecond) {
+    capScaled = capacity * 1000
+    return [capScaled, capScaled, ratePerSecond, 0, 0, 0]
+}
+
+func bucketRefill(bucket, nowMs) {
+    elapsed = nowMs - bucket[3]
+    if (elapsed < 0) { elapsed = 0 }
+    added = elapsed * bucket[2]
+    tokens = bucket[0] + added
+    if (tokens > bucket[1]) {
+        tokens = bucket[1]
+    }
+    bucket[0] = tokens
+    if (nowMs > bucket[3]) {
+        bucket[3] = nowMs
+    }
+}
+
+func bucketAllow(bucket, nowMs, cost) {
+    if (nowMs < bucket[3]) {
+        bucket[5] = bucket[5] + 1
+        return 0
+    }
+    bucketRefill(bucket, nowMs)
+    needed = cost * 1000
+    if (needed > bucket[1]) {
+        bucket[5] = bucket[5] + 1
+        return 0
+    }
+    if (bucket[0] >= needed) {
+        bucket[0] = bucket[0] - needed
+        bucket[4] = bucket[4] + 1
+        return 1
+    }
+    bucket[5] = bucket[5] + 1
+    return 0
+}
+
+// Case 1: immediate burst consumes full capacity then rejects
+b1 = createBucket(5, 10)
+passed = 0
+i = 0
+while (i < 5) {
+    if (bucketAllow(b1, 0, 1) == 1) {
+        passed = passed + 1
+    }
+    i = i + 1
+}
+check(passed == 5, "case1 full burst accepted")
+check(b1[0] == 0, "case1 tokens exhausted")
+check(bucketAllow(b1, 0, 1) == 0, "case1 over burst rejected")
+check(b1[4] == 5 && b1[5] == 1, "case1 counters")
+
+// Case 2: sustained rate over one second plus burst capacity
+b2 = createBucket(2, 10)
+check(bucketAllow(b2, 0, 1) == 1, "case2 burst one")
+check(bucketAllow(b2, 0, 1) == 1, "case2 burst two")
+check(bucketAllow(b2, 0, 1) == 0, "case2 burst exceeded")
+step = 1
+while (step <= 10) {
+    now = step * 100
+    res = bucketAllow(b2, now, 1)
+    check(res == 1, "case2 sustained request accepted at step")
+    step = step + 1
+}
+check(b2[4] == 12, "case2 total allowed equals burst plus rate")
+check(bucketAllow(b2, 1000, 1) == 0, "case2 same timestamp extra rejected")
+check(b2[0] == 0, "case2 tokens empty after sustained stream")
+
+// Case 3: fractional refill preserved across rejected request
+b3 = createBucket(10, 10)
+i = 0
+while (i < 10) {
+    bucketAllow(b3, 0, 1)
+    i = i + 1
+}
+check(b3[0] == 0, "case3 drained")
+check(bucketAllow(b3, 50, 1) == 0, "case3 half token insufficient")
+check(b3[0] == 500, "case3 fractional token retained")
+check(bucketAllow(b3, 100, 1) == 1, "case3 accumulated token accepted")
+check(b3[0] == 0, "case3 token consumed cleanly")
+
+// Case 4: cost larger than capacity always rejected and leaves tokens intact
+b4 = createBucket(10, 5)
+check(bucketAllow(b4, 0, 11) == 0, "case4 oversized cost rejected")
+check(b4[0] == 10000, "case4 tokens untouched after oversized cost")
+check(bucketAllow(b4, 0, 10) == 1, "case4 full capacity cost accepted")
+check(b4[0] == 0, "case4 tokens consumed")
+check(bucketAllow(b4, 500, 3) == 0, "case4 partial refill cannot cover larger cost")
+check(b4[0] == 2500, "case4 refill saved before rejected larger cost")
+
+// Case 5: non-monotonic timestamp rejected without corrupting state
+b5 = createBucket(3, 8)
+check(bucketAllow(b5, 200, 1) == 1, "case5 initial request accepted")
+tokensBefore = b5[0]
+lastBefore = b5[3]
+allowedBefore = b5[4]
+check(bucketAllow(b5, 100, 1) == 0, "case5 past timestamp rejected")
+check(b5[0] == tokensBefore && b5[3] == lastBefore, "case5 state unchanged on clock rollback")
+check(b5[4] == allowedBefore, "case5 allowed counter unchanged")
+check(bucketAllow(b5, 325, 1) == 1, "case5 normal time after rollback accepted")
+
+// Case 6: refill clamps at burst capacity after long idle
+b6 = createBucket(5, 20)
+i = 0
+while (i < 5) {
+    bucketAllow(b6, 0, 1)
+    i = i + 1
+}
+check(b6[0] == 0, "case6 drained")
+check(bucketAllow(b6, 0, 1) == 0, "case6 empty rejects")
+check(bucketAllow(b6, 60000, 1) == 1, "case6 idle refill accepted")
+check(b6[0] == 4000, "case6 refill clamped below capacity")
+burstAfterIdle = 1
+i = 0
+while (i < 4) {
+    if (bucketAllow(b6, 60000, 1) == 1) {
+        burstAfterIdle = burstAfterIdle + 1
+    }
+    i = i + 1
+}
+check(burstAfterIdle == 5, "case6 idle burst equals capacity")
+check(bucketAllow(b6, 60000, 1) == 0, "case6 capacity cap prevents extra burst")
+
+// Case 7: boundary sustained rate exact integer milliseconds
+b7 = createBucket(1, 4)
+check(bucketAllow(b7, 0, 1) == 1, "case7 initial token")
+check(bucketAllow(b7, 249, 1) == 0, "case7 before quarter second rejects")
+check(bucketAllow(b7, 250, 1) == 1, "case7 exact quarter second accepts")
+check(bucketAllow(b7, 499, 1) == 0, "case7 next partial window rejects")
+check(bucketAllow(b7, 500, 1) == 1, "case7 second quarter second accepts")
+
+print("  Bucket 2 allowed:", b2[4], "rejected:", b2[5])
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] tokenBucketRateLimiterBurstCapacity verified in", elapsed, "ms")
+} else {
+    print("[FAIL] tokenBucketRateLimiterBurstCapacity had", failureCount[0], "assertion failures")
+}
