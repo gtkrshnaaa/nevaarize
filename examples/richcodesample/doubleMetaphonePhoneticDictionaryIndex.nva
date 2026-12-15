@@ -1,0 +1,314 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Double Metaphone phonetic dictionary index with primary and secondary keys
+
+print("=== Nevaarize Double Metaphone Phonetic Dictionary Index ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func upperText(name) {
+    out = ""
+    lowerAlpha = "abcdefghijklmnopqrstuvwxyz"
+    upperAlpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    i = 0
+    n = s.length(name)
+    while (i < n) {
+        ch = s.charAt(name, i)
+        idx = s.indexOf(lowerAlpha, ch)
+        if (idx >= 0) {
+            out = out + s.charAt(upperAlpha, idx)
+        } elif (s.indexOf(upperAlpha, ch) >= 0) {
+            out = out + ch
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func isVowelChar(ch) {
+    return s.indexOf("AEIOU", ch) >= 0
+}
+
+func appendSeq(curr, seq) {
+    out = curr
+    i = 0
+    while (i < s.length(seq)) {
+        ch = s.charAt(seq, i)
+        if (s.length(out) == 0 || s.charAt(out, s.length(out) - 1) != ch) {
+            out = out + ch
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func encodeDoubleMetaphone(name) {
+    norm = upperText(name)
+    n = s.length(norm)
+    if (n == 0) {
+        return ["", ""]
+    }
+    primary = ""
+    secondary = ""
+    i = 0
+    while (i < n) {
+        ch = s.charAt(norm, i)
+        next1 = ""
+        if (i + 1 < n) {
+            next1 = s.charAt(norm, i + 1)
+        }
+        code = ""
+        alt = ""
+        consumed = 1
+        pair = ch + next1
+        if (i == 0 && isVowelChar(ch)) {
+            code = "A"
+            alt = "A"
+        } elif (i == 0 && (pair == "GN" || pair == "KN" || pair == "PN" || pair == "WR")) {
+            code = ""
+            alt = ""
+            consumed = 1
+        } elif (pair == "PH") {
+            code = "F"
+            alt = "F"
+            consumed = 2
+        } elif (pair == "TH") {
+            code = "0"
+            alt = "0"
+            consumed = 2
+        } elif (pair == "SH") {
+            code = "X"
+            alt = "X"
+            consumed = 2
+        } elif (pair == "CH") {
+            code = "X"
+            alt = "K"
+            consumed = 2
+        } elif (pair == "CK") {
+            code = "K"
+            alt = "K"
+            consumed = 2
+        } elif (pair == "QU") {
+            code = "K"
+            alt = "K"
+            consumed = 2
+        } elif (pair == "GH") {
+            code = ""
+            alt = ""
+            consumed = 2
+        } elif (isVowelChar(ch)) {
+            code = ""
+            alt = ""
+        } else {
+            if (ch == "B") {
+                code = "P"
+                alt = "P"
+            } elif (ch == "P") {
+                code = "P"
+                alt = "P"
+            } elif (ch == "F" || ch == "V") {
+                code = "F"
+                alt = "F"
+            } elif (ch == "T" || ch == "D") {
+                code = "T"
+                alt = "T"
+            } elif (ch == "K" || ch == "Q") {
+                code = "K"
+                alt = "K"
+            } elif (ch == "C") {
+                if (next1 == "E" || next1 == "I" || next1 == "Y") {
+                    code = "S"
+                    alt = "S"
+                } else {
+                    code = "K"
+                    alt = "K"
+                }
+            } elif (ch == "G") {
+                if (next1 == "E" || next1 == "I" || next1 == "Y") {
+                    code = "J"
+                    alt = "K"
+                } else {
+                    code = "K"
+                    alt = "K"
+                }
+            } elif (ch == "S" || ch == "Z") {
+                code = "S"
+                alt = "S"
+            } elif (ch == "X") {
+                code = "KS"
+                alt = "KS"
+            } elif (ch == "J") {
+                code = "J"
+                alt = "J"
+            } elif (ch == "L") {
+                code = "L"
+                alt = "L"
+            } elif (ch == "M") {
+                code = "M"
+                alt = "M"
+            } elif (ch == "N") {
+                code = "N"
+                alt = "N"
+            } elif (ch == "R") {
+                code = "R"
+                alt = "R"
+            } elif (ch == "H") {
+                prevVowel = 0
+                if (i > 0 && isVowelChar(s.charAt(norm, i - 1))) {
+                    prevVowel = 1
+                }
+                if (prevVowel == 1 && isVowelChar(next1)) {
+                    code = "H"
+                    alt = "H"
+                }
+            } elif (ch == "W" || ch == "Y") {
+                if (isVowelChar(next1)) {
+                    code = ch
+                    alt = ch
+                }
+            }
+        }
+        if (code != "" || alt != "") {
+            primary = appendSeq(primary, code)
+            if (alt == "") {
+                alt = code
+            }
+            secondary = appendSeq(secondary, alt)
+        }
+        i = i + consumed
+    }
+    return [primary, secondary]
+}
+
+func addCodeIndex(codeIndex, code, name) {
+    if (codeIndex.has(code)) {
+        bucket = codeIndex[code]
+        bucket.push(name)
+        codeIndex[code] = bucket
+    } else {
+        codeIndex[code] = [name]
+    }
+}
+
+func indexPerson(codeIndex, name) {
+    codes = encodeDoubleMetaphone(name)
+    addCodeIndex(codeIndex, codes[0], name)
+    if (codes[1] != codes[0]) {
+        addCodeIndex(codeIndex, codes[1], name)
+    }
+}
+
+func lookupName(codeIndex, name) {
+    codes = encodeDoubleMetaphone(name)
+    seen = {}
+    result = []
+    k = 0
+    while (k < 2) {
+        code = codes[k]
+        if (code != "" && codeIndex.has(code)) {
+            bucket = codeIndex[code]
+            j = 0
+            while (j < bucket.size()) {
+                person = bucket[j]
+                if (!seen.has(person)) {
+                    seen[person] = 1
+                    result.push(person)
+                }
+                j = j + 1
+            }
+        }
+        k = k + 1
+    }
+    return result
+}
+
+func containsString(arr, target) {
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] == target) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+failures = 0
+smithA = encodeDoubleMetaphone("Smith")
+smithB = encodeDoubleMetaphone("Smyth")
+failures = failures + check(smithA[0] == "SM0" && smithA[0] == smithB[0], "Smith and Smyth must fold to shared phonetic key")
+
+cathA = encodeDoubleMetaphone("Catherine")
+cathB = encodeDoubleMetaphone("Katherine")
+failures = failures + check(cathA[0] == "K0RN" && cathA[0] == cathB[0], "Catherine and Katherine must share phonetic key")
+
+stevenA = encodeDoubleMetaphone("Steven")
+stevenB = encodeDoubleMetaphone("Stephen")
+failures = failures + check(stevenA[0] == "STFN" && stevenA[0] == stevenB[0], "Steven and Stephen must share phonetic key")
+
+philipA = encodeDoubleMetaphone("Philip")
+philipB = encodeDoubleMetaphone("Filip")
+failures = failures + check(philipA[0] == "FLP" && philipA[0] == philipB[0], "Philip and Filip must share phonetic key")
+
+johnA = encodeDoubleMetaphone("John")
+johnB = encodeDoubleMetaphone("Jon")
+failures = failures + check(johnA[0] == "JN" && johnA[0] == johnB[0], "John and Jon must share phonetic key")
+
+michael = encodeDoubleMetaphone("Michael")
+mikael = encodeDoubleMetaphone("Mikael")
+failures = failures + check(michael[0] != michael[1], "Michael must produce distinct primary and secondary keys")
+failures = failures + check(michael[1] == mikael[0], "Michael secondary key must match Mikael primary key")
+
+punctA = encodeDoubleMetaphone("O'Brien")
+punctB = encodeDoubleMetaphone("OBrien")
+failures = failures + check(punctA[0] == punctB[0] && punctB[0] == "APRN", "punctuation must be ignored during normalization")
+failures = failures + check(encodeDoubleMetaphone("")[0] == "" && encodeDoubleMetaphone("")[1] == "", "empty name boundary must yield empty codes")
+
+people = ["Smith", "Smyth", "Catherine", "Katherine", "Steven", "Stephen", "Philip", "Filip", "John", "Jon", "Michael", "Mikael", "George", "Zoe", "Nguyen", "Garcia", "Lopez", "Schmidt"]
+codeIndex = {}
+i = 0
+while (i < people.size()) {
+    indexPerson(codeIndex, people[i])
+    i = i + 1
+}
+
+resSmyth = lookupName(codeIndex, "Smyth")
+failures = failures + check(resSmyth.size() == 2, "Smyth lookup must find exactly two indexed names")
+failures = failures + check(containsString(resSmyth, "Smith") == 1 && containsString(resSmyth, "Smyth") == 1, "Smyth lookup must include Smith and Smyth")
+
+resKatherine = lookupName(codeIndex, "Katherine")
+failures = failures + check(containsString(resKatherine, "Catherine") == 1 && containsString(resKatherine, "Katherine") == 1, "Katherine lookup must include both spelling variants")
+
+resFilip = lookupName(codeIndex, "Filip")
+failures = failures + check(containsString(resFilip, "Philip") == 1 && containsString(resFilip, "Filip") == 1, "Filip lookup must include Philip and Filip")
+
+resJon = lookupName(codeIndex, "Jon")
+failures = failures + check(containsString(resJon, "John") == 1 && containsString(resJon, "Jon") == 1, "Jon lookup must include John and Jon")
+
+resMikael = lookupName(codeIndex, "Mikael")
+failures = failures + check(containsString(resMikael, "Michael") == 1 && containsString(resMikael, "Mikael") == 1, "Mikael lookup must reach Michael through secondary key")
+
+resUpper = lookupName(codeIndex, "SMYTH")
+failures = failures + check(resUpper.size() == 2 && containsString(resUpper, "Smith") == 1, "uppercase query must match case folded index")
+failures = failures + check(lookupName(codeIndex, "Xylophone").size() == 0, "unmatched name must return empty lookup")
+failures = failures + check(lookupName(codeIndex, "").size() == 0, "empty query must return empty lookup")
+failures = failures + check(lookupName(codeIndex, "Zoe")[0] == "Zoe", "exact unique name must match itself")
+
+print("  Indexed names:", people.size())
+print("  Michael primary:", michael[0], "secondary:", michael[1])
+print("  Smyth lookup results:", resSmyth.size())
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] doubleMetaphonePhoneticDictionaryIndex verified in", elapsed, "ms")
+} else {
+    print("[FAIL] doubleMetaphonePhoneticDictionaryIndex had", failures, "assertion failures")
+}
