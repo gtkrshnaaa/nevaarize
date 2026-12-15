@@ -1,0 +1,320 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Dekker Turn Variable Mutual Exclusion ===")
+
+func createDekkerState(rounds0, rounds1, initialTurn) {
+    phases = [0, 0]
+    if (rounds0 <= 0) {
+        phases[0] = 4
+    }
+    if (rounds1 <= 0) {
+        phases[1] = 4
+    }
+    return [[0, 0], initialTurn, [0, 0], [0, 0], [0, 0], 0, phases, [0, 0], [0, 0], [rounds0, rounds1], [0, 0]]
+}
+
+func cloneDekkerState(state) {
+    flags = [state[0][0], state[0][1]]
+    inCS = [state[2][0], state[2][1]]
+    waits = [state[3][0], state[3][1]]
+    entries = [state[4][0], state[4][1]]
+    phases = [state[6][0], state[6][1]]
+    work = [state[7][0], state[7][1]]
+    completed = [state[8][0], state[8][1]]
+    remaining = [state[9][0], state[9][1]]
+    yields = [state[10][0], state[10][1]]
+    return [flags, state[1], inCS, waits, entries, state[5], phases, work, completed, remaining, yields]
+}
+
+func dekkerEnabled(state, tid) {
+    phase = state[6][tid]
+    if (phase == 4) {
+        return 0
+    }
+    if (phase == 0) {
+        if (state[9][tid] <= 0) {
+            return 0
+        }
+        return 1
+    }
+    if (phase == 1) {
+        other = 1 - tid
+        if (state[0][other] == 0) {
+            return 1
+        }
+        if (state[1] != tid) {
+            return 1
+        }
+        return 0
+    }
+    if (phase == 2) {
+        if (state[1] == tid) {
+            return 1
+        }
+        return 0
+    }
+    if (phase == 3) {
+        return 1
+    }
+    return 0
+}
+
+func dekkerStep(state, tid, workLen) {
+    other = 1 - tid
+    phase = state[6][tid]
+    if (phase == 4) {
+        return 0
+    }
+    if (phase == 0) {
+        if (state[9][tid] <= 0) {
+            state[6][tid] = 4
+            return 0
+        }
+        state[0][tid] = 1
+        state[6][tid] = 1
+        return 1
+    }
+    if (phase == 1) {
+        if (state[0][other] == 0) {
+            if (state[2][other] == 1) {
+                state[5] = state[5] + 1
+            }
+            if (state[2][tid] == 1) {
+                state[5] = state[5] + 1
+            }
+            state[2][tid] = 1
+            state[4][tid] = state[4][tid] + 1
+            state[7][tid] = workLen
+            state[6][tid] = 3
+            return 1
+        }
+        if (state[1] != tid) {
+            state[0][tid] = 0
+            state[10][tid] = state[10][tid] + 1
+            state[6][tid] = 2
+            return 1
+        }
+        state[3][tid] = state[3][tid] + 1
+        return 0
+    }
+    if (phase == 2) {
+        if (state[1] == tid) {
+            state[0][tid] = 1
+            state[6][tid] = 1
+            return 1
+        }
+        state[3][tid] = state[3][tid] + 1
+        return 0
+    }
+    if (phase == 3) {
+        rem = state[7][tid] - 1
+        if (rem <= 0) {
+            state[2][tid] = 0
+            state[1] = other
+            state[0][tid] = 0
+            state[9][tid] = state[9][tid] - 1
+            state[8][tid] = state[8][tid] + 1
+            if (state[9][tid] > 0) {
+                state[6][tid] = 0
+            } else {
+                state[6][tid] = 4
+            }
+        } else {
+            state[7][tid] = rem
+        }
+        return 1
+    }
+    return 0
+}
+
+func dekkerDfs(state, workLen, stats) {
+    if (state[2][0] == 1 && state[2][1] == 1) {
+        stats[3] = stats[3] + 1
+    }
+    if (state[6][0] == 4 && state[6][1] == 4) {
+        stats[0] = stats[0] + 1
+        if (state[4][0] != 1 || state[4][1] != 1 || state[5] != 0) {
+            stats[2] = stats[2] + 1
+        }
+        return
+    }
+    e0 = dekkerEnabled(state, 0)
+    e1 = dekkerEnabled(state, 1)
+    if (e0 == 0 && e1 == 0) {
+        stats[1] = stats[1] + 1
+        return
+    }
+    if (e0 == 1) {
+        nextState = cloneDekkerState(state)
+        dekkerStep(nextState, 0, workLen)
+        dekkerDfs(nextState, workLen, stats)
+    }
+    if (e1 == 1) {
+        nextState = cloneDekkerState(state)
+        dekkerStep(nextState, 1, workLen)
+        dekkerDfs(nextState, workLen, stats)
+    }
+}
+
+func runDekkerRoundRobin(state, workLen, maxGuard) {
+    guard = 0
+    while (guard < maxGuard) {
+        if (state[6][0] == 4 && state[6][1] == 4) {
+            break
+        }
+        dekkerStep(state, 0, workLen)
+        dekkerStep(state, 1, workLen)
+        guard = guard + 1
+    }
+    return guard
+}
+
+failures = 0
+
+solo = createDekkerState(2, 0, 0)
+guard = runDekkerRoundRobin(solo, 2, 200)
+if (guard >= 200 || solo[4][0] != 2 || solo[8][0] != 2 || solo[5] != 0) {
+    print("[FAIL] solo thread rounds failed")
+    failures = failures + 1
+}
+if (solo[0][0] != 0 || solo[2][0] != 0 || solo[1] != 1 || solo[6][0] != 4 || solo[6][1] != 4) {
+    print("[FAIL] solo thread final state or turn handoff mismatch")
+    failures = failures + 1
+}
+if (solo[10][0] != 0 || solo[4][1] != 0) {
+    print("[FAIL] solo thread yielded or idle thread entered")
+    failures = failures + 1
+}
+print("  Single thread entry, exit, and turn handoff verified")
+
+s1 = createDekkerState(1, 1, 0)
+dekkerStep(s1, 0, 2)
+dekkerStep(s1, 1, 2)
+if (s1[0][0] != 1 || s1[0][1] != 1) {
+    print("[FAIL] duel flags not raised")
+    failures = failures + 1
+}
+if (dekkerEnabled(s1, 0) != 0) {
+    print("[FAIL] turn owner should spin while peer flag raised")
+    failures = failures + 1
+}
+if (dekkerStep(s1, 0, 2) != 0 || s1[3][0] != 1) {
+    print("[FAIL] turn owner spin wait count mismatch")
+    failures = failures + 1
+}
+if (dekkerStep(s1, 1, 2) != 1) {
+    print("[FAIL] non turn thread did not defer")
+    failures = failures + 1
+}
+if (s1[0][1] != 0 || s1[10][1] != 1 || s1[6][1] != 2) {
+    print("[FAIL] deferring thread did not lower flag and wait")
+    failures = failures + 1
+}
+if (dekkerEnabled(s1, 1) != 0) {
+    print("[FAIL] deferring thread entered before turn acquisition")
+    failures = failures + 1
+}
+if (dekkerStep(s1, 0, 2) != 1 || s1[2][0] != 1 || s1[4][0] != 1) {
+    print("[FAIL] turn owner failed to enter critical section")
+    failures = failures + 1
+}
+if (s1[5] != 0) {
+    print("[FAIL] mutual exclusion violation in duel")
+    failures = failures + 1
+}
+dekkerStep(s1, 0, 2)
+dekkerStep(s1, 0, 2)
+if (s1[2][0] != 0 || s1[1] != 1 || s1[0][0] != 0 || s1[6][0] != 4) {
+    print("[FAIL] turn owner exit handoff failed")
+    failures = failures + 1
+}
+if (dekkerEnabled(s1, 1) != 1) {
+    print("[FAIL] deferring thread not enabled by turn handoff")
+    failures = failures + 1
+}
+if (dekkerStep(s1, 1, 2) != 1 || s1[0][1] != 1 || s1[6][1] != 1) {
+    print("[FAIL] deferring thread did not raise flag on turn")
+    failures = failures + 1
+}
+if (dekkerStep(s1, 1, 2) != 1 || s1[2][1] != 1 || s1[4][1] != 1) {
+    print("[FAIL] deferring thread did not enter after turn handoff")
+    failures = failures + 1
+}
+dekkerStep(s1, 1, 2)
+dekkerStep(s1, 1, 2)
+if (s1[2][1] != 0 || s1[1] != 0 || s1[0][1] != 0 || s1[6][1] != 4 || s1[5] != 0) {
+    print("[FAIL] second thread exit state mismatch")
+    failures = failures + 1
+}
+if (s1[4][0] != 1 || s1[4][1] != 1 || s1[8][0] != 1 || s1[8][1] != 1) {
+    print("[FAIL] duel completion counts mismatch")
+    failures = failures + 1
+}
+print("  Flag deferral and turn variable handoff verified")
+
+s2 = createDekkerState(3, 3, 0)
+guard = runDekkerRoundRobin(s2, 3, 2000)
+if (guard >= 2000 || s2[4][0] != 3 || s2[4][1] != 3) {
+    print("[FAIL] repeated round robin entry counts mismatch")
+    failures = failures + 1
+}
+if (s2[8][0] != 3 || s2[8][1] != 3 || s2[5] != 0) {
+    print("[FAIL] repeated round robin completion or exclusion failed")
+    failures = failures + 1
+}
+if (s2[2][0] != 0 || s2[2][1] != 0 || s2[0][0] != 0 || s2[0][1] != 0) {
+    print("[FAIL] repeated round robin final state not clean")
+    failures = failures + 1
+}
+if (s2[3][0] + s2[3][1] == 0 || s2[10][0] + s2[10][1] == 0) {
+    print("[FAIL] expected waiting and yielding contention counters")
+    failures = failures + 1
+}
+print("  Repeated rounds verified with yields", s2[10][0], s2[10][1], "waits", s2[3][0], s2[3][1])
+
+s3 = createDekkerState(2, 2, 1)
+dekkerStep(s3, 1, 2)
+dekkerStep(s3, 1, 2)
+dekkerStep(s3, 1, 2)
+guard = runDekkerRoundRobin(s3, 2, 2000)
+if (guard >= 2000 || s3[4][0] != 2 || s3[4][1] != 2 || s3[8][0] != 2 || s3[8][1] != 2) {
+    print("[FAIL] asymmetric start progress mismatch")
+    failures = failures + 1
+}
+if (s3[5] != 0) {
+    print("[FAIL] asymmetric start caused exclusion violation")
+    failures = failures + 1
+}
+print("  Asymmetric start with initial turn preference verified")
+
+dfsStatsA = [0, 0, 0, 0]
+dfsStateA = createDekkerState(1, 1, 0)
+dekkerDfs(dfsStateA, 1, dfsStatsA)
+dfsStatsB = [0, 0, 0, 0]
+dfsStateB = createDekkerState(1, 1, 1)
+dekkerDfs(dfsStateB, 1, dfsStatsB)
+if (dfsStatsA[0] == 0 || dfsStatsB[0] == 0) {
+    print("[FAIL] exhaustive interleaving search found no schedules")
+    failures = failures + 1
+}
+if (dfsStatsA[1] != 0 || dfsStatsB[1] != 0) {
+    print("[FAIL] deadlock detected in exhaustive interleaving search")
+    failures = failures + 1
+}
+if (dfsStatsA[2] != 0 || dfsStatsB[2] != 0) {
+    print("[FAIL] completed schedule failed entry or exclusion check")
+    failures = failures + 1
+}
+if (dfsStatsA[3] != 0 || dfsStatsB[3] != 0) {
+    print("[FAIL] both threads were inside critical section in a schedule")
+    failures = failures + 1
+}
+print("  Exhaustive interleaving verification covered", dfsStatsA[0] + dfsStatsB[0], "schedules")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] dekkersTurnVariableMutualExclusion verified in", elapsed, "ms")
+} else {
+    print("[FAIL] dekkersTurnVariableMutualExclusion failures:", failures)
+}
