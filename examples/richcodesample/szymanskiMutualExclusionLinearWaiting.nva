@@ -1,0 +1,315 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Szymanski Linear Waiting Mutual Exclusion Suite ===")
+
+// Szymanski flag states: 0 passive, 1 entry intent, 2 waiting for door out,
+// 3 inside doorway, 4 waiting room or critical section
+func createSzymanskiState(numProcs, requestsPerProc) {
+    flags = []
+    procState = []
+    remaining = []
+    waitTicks = []
+    startDelay = []
+    csHold = []
+    i = 0
+    while (i < numProcs) {
+        flags.push(0)
+        procState.push(0)
+        remaining.push(requestsPerProc)
+        waitTicks.push(0)
+        startDelay.push(0)
+        csHold.push(0)
+        i = i + 1
+    }
+    maxWaitBox = [0]
+    return [flags, procState, remaining, waitTicks, startDelay, csHold, [], [], maxWaitBox]
+}
+
+// Internal protocol states: 0 idle, 1 await flags below 3, 2 set doorway flag 3,
+// 3 doorway decision, 4 await flag 4, 5 set flag 4, 6 await lower priorities,
+// 7 critical section, 8 exit protocol, 9 done
+func szymanskiStep(sim, pid, tick) {
+    flags = sim[0]
+    procState = sim[1]
+    remaining = sim[2]
+    waitTicks = sim[3]
+    startDelay = sim[4]
+    csHold = sim[5]
+    entryPids = sim[6]
+    maxWaitBox = sim[8]
+
+    n = flags.size()
+    st = procState[pid]
+
+    if (st == 0) {
+        if (remaining[pid] <= 0) {
+            return 0
+        }
+        if (tick < startDelay[pid]) {
+            return 0
+        }
+        flags[pid] = 1
+        procState[pid] = 1
+        return 0
+    }
+
+    if (st == 1) {
+        doorOpen = 1
+        j = 0
+        while (j < n) {
+            if (flags[j] >= 3) {
+                doorOpen = 0
+            }
+            j = j + 1
+        }
+        if (doorOpen == 1) {
+            procState[pid] = 2
+            return 0
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        if (waitTicks[pid] > maxWaitBox[0]) { maxWaitBox[0] = waitTicks[pid] }
+        return 0
+    }
+
+    if (st == 2) {
+        flags[pid] = 3
+        procState[pid] = 3
+        return 0
+    }
+
+    if (st == 3) {
+        anyIntent = 0
+        j = 0
+        while (j < n) {
+            if (flags[j] == 1) {
+                anyIntent = 1
+            }
+            j = j + 1
+        }
+        if (anyIntent == 1) {
+            flags[pid] = 2
+            procState[pid] = 4
+            return 0
+        }
+        procState[pid] = 5
+        return 0
+    }
+
+    if (st == 4) {
+        anyInWaitingRoom = 0
+        j = 0
+        while (j < n) {
+            if (flags[j] == 4) {
+                anyInWaitingRoom = 1
+            }
+            j = j + 1
+        }
+        if (anyInWaitingRoom == 1) {
+            procState[pid] = 5
+            return 0
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        if (waitTicks[pid] > maxWaitBox[0]) { maxWaitBox[0] = waitTicks[pid] }
+        return 0
+    }
+
+    if (st == 5) {
+        flags[pid] = 4
+        procState[pid] = 6
+        return 0
+    }
+
+    if (st == 6) {
+        lowerClear = 1
+        j = 0
+        while (j < pid) {
+            if (flags[j] >= 2) {
+                lowerClear = 0
+            }
+            j = j + 1
+        }
+        if (lowerClear == 1) {
+            procState[pid] = 7
+            csHold[pid] = 2
+            entryPids.push(pid)
+            waitTicks[pid] = 0
+            return 1
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        if (waitTicks[pid] > maxWaitBox[0]) { maxWaitBox[0] = waitTicks[pid] }
+        return 0
+    }
+
+    if (st == 7) {
+        csHold[pid] = csHold[pid] - 1
+        if (csHold[pid] <= 0) {
+            procState[pid] = 8
+            return 2
+        }
+        return 0
+    }
+
+    if (st == 8) {
+        exitClear = 1
+        j = pid + 1
+        while (j < n) {
+            if (flags[j] >= 2 && flags[j] <= 3) {
+                exitClear = 0
+            }
+            j = j + 1
+        }
+        if (exitClear == 1) {
+            flags[pid] = 0
+            remaining[pid] = remaining[pid] - 1
+            waitTicks[pid] = 0
+            if (remaining[pid] > 0) {
+                procState[pid] = 0
+            } else {
+                procState[pid] = 9
+            }
+        } else {
+            waitTicks[pid] = waitTicks[pid] + 1
+            if (waitTicks[pid] > maxWaitBox[0]) { maxWaitBox[0] = waitTicks[pid] }
+        }
+        return 0
+    }
+
+    return 0
+}
+
+func runSzymanskiSimulation(numProcs, requestsPerProc, startDelays) {
+    sim = createSzymanskiState(numProcs, requestsPerProc)
+    delayArr = sim[4]
+    i = 0
+    while (i < numProcs) {
+        delayArr[i] = startDelays[i]
+        i = i + 1
+    }
+    procState = sim[1]
+    flags = sim[0]
+    csActive = 0
+    meViolations = 0
+    flagViolations = 0
+    tick = 0
+    maxTicks = 200000
+    allDone = 0
+    while (tick < maxTicks && allDone == 0) {
+        p = 0
+        while (p < numProcs) {
+            event = szymanskiStep(sim, p, tick)
+            if (event == 1) {
+                csActive = csActive + 1
+            }
+            if (event == 2) {
+                csActive = csActive - 1
+            }
+            if (csActive > 1 || csActive < 0) {
+                meViolations = meViolations + 1
+            }
+            p = p + 1
+        }
+        j = 0
+        while (j < numProcs) {
+            if (flags[j] < 0 || flags[j] > 4) {
+                flagViolations = flagViolations + 1
+            }
+            j = j + 1
+        }
+        tick = tick + 1
+        allDone = 1
+        p = 0
+        while (p < numProcs) {
+            if (procState[p] != 9) {
+                allDone = 0
+            }
+            p = p + 1
+        }
+    }
+    finalFlagsClear = 1
+    j = 0
+    while (j < numProcs) {
+        if (flags[j] != 0) {
+            finalFlagsClear = 0
+        }
+        j = j + 1
+    }
+    return [meViolations, allDone, tick, sim[6], sim[8][0], flagViolations, finalFlagsClear]
+}
+
+// Scenario 1: simultaneous lockstep starts, lower priority ordering in first batch
+lockstep = runSzymanskiSimulation(4, 4, [0, 0, 0, 0])
+lockstepPids = lockstep[3]
+lastIndex = lockstepPids.size() - 1
+firstBatchOk = 1
+i = 0
+while (i < 4) {
+    if (lockstepPids[i] != i) {
+        firstBatchOk = 0
+    }
+    i = i + 1
+}
+countsOk = 1
+p = 0
+while (p < 4) {
+    c = 0
+    i = 0
+    while (i < lockstepPids.size()) {
+        if (lockstepPids[i] == p) {
+            c = c + 1
+        }
+        i = i + 1
+    }
+    if (c != 4) { countsOk = 0 }
+    p = p + 1
+}
+print("  lockstep case: entries:", lockstepPids.size(), "ticks:", lockstep[2], "max wait:", lockstep[4])
+
+// Scenario 2: staggered arrivals exercise doorway and waiting room flags
+staggered = runSzymanskiSimulation(4, 3, [0, 4, 2, 6])
+staggeredPids = staggered[3]
+staggeredCountsOk = 1
+p = 0
+while (p < 4) {
+    c = 0
+    i = 0
+    while (i < staggeredPids.size()) {
+        if (staggeredPids[i] == p) {
+            c = c + 1
+        }
+        i = i + 1
+    }
+    if (c != 3) { staggeredCountsOk = 0 }
+    p = p + 1
+}
+print("  staggered case: entries:", staggeredPids.size(), "ticks:", staggered[2], "max wait:", staggered[4])
+
+// Scenario 3: single process and two process boundaries
+single = runSzymanskiSimulation(1, 3, [0])
+pair = runSzymanskiSimulation(2, 4, [0, 0])
+singleOk = 1
+if (single[1] != 1 || single[3].size() != 3) { singleOk = 0 }
+i = 0
+while (i < single[3].size()) {
+    if (single[3][i] != 0) { singleOk = 0 }
+    i = i + 1
+}
+
+allGood = 1
+if (lockstep[0] != 0 || lockstep[1] != 1) { allGood = 0 }
+if (lockstep[5] != 0 || lockstep[6] != 1) { allGood = 0 }
+if (lockstepPids.size() != 16 || firstBatchOk != 1 || countsOk != 1) { allGood = 0 }
+if (lockstep[4] > 5000) { allGood = 0 }
+if (staggered[0] != 0 || staggered[1] != 1) { allGood = 0 }
+if (staggered[5] != 0 || staggered[6] != 1) { allGood = 0 }
+if (staggeredPids.size() != 12 || staggeredCountsOk != 1) { allGood = 0 }
+if (staggered[4] > 5000) { allGood = 0 }
+if (pair[0] != 0 || pair[1] != 1 || pair[3].size() != 8) { allGood = 0 }
+if (single[0] != 0 || single[5] != 0 || single[6] != 1 || singleOk != 1) { allGood = 0 }
+
+if (allGood == 1) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] szymanskiMutualExclusionLinearWaiting verified in", elapsed, "ms")
+} else {
+    print("[FAIL] szymanskiMutualExclusionLinearWaiting assertion mismatch")
+}
