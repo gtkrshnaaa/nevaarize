@@ -1,0 +1,221 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Distributed Two Phase Commit Audit ===")
+
+// Participant states: 0 init, 1 prepared, 2 committed, 3 aborted.
+func makeStates(n) {
+    states = []
+    i = 0
+    while (i < n) {
+        states.push(0)
+        i = i + 1
+    }
+    return states
+}
+
+func preparePhase(states, dropPrepare, dropVote, noVote) {
+    yes = 0
+    no = 0
+    i = 0
+    while (i < states.size()) {
+        if (i != dropPrepare) {
+            if (i == noVote) {
+                states[i] = 3
+                if (i != dropVote) {
+                    no = no + 1
+                }
+            } else {
+                states[i] = 1
+                if (i != dropVote) {
+                    yes = yes + 1
+                }
+            }
+        }
+        i = i + 1
+    }
+    return [yes, no]
+}
+
+func decideCommit(yesVotes, noVotes, total) {
+    if (yesVotes == total && noVotes == 0) {
+        return 1
+    }
+    return 0
+}
+
+func applyDecision(states, decision, dropDecision, healed) {
+    i = 0
+    while (i < states.size()) {
+        if (states[i] == 1) {
+            if (i != dropDecision || healed == 1) {
+                if (decision == 1) {
+                    states[i] = 2
+                } else {
+                    states[i] = 3
+                }
+            } else {
+                if (decision == 0) {
+                    states[i] = 3
+                }
+            }
+        } else {
+            if (states[i] == 0) {
+                if (decision == 0) {
+                    states[i] = 3
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+func countState(states, target) {
+    count = 0
+    i = 0
+    while (i < states.size()) {
+        if (states[i] == target) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+failures = 0
+participantCount = 3
+
+// Scenario 1: clean commit all participants vote yes.
+s1 = makeStates(participantCount)
+votes1 = preparePhase(s1, -1, -1, -1)
+if (votes1[0] != 3 || votes1[1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] clean prepare vote count mismatch")
+}
+if (decideCommit(votes1[0], votes1[1], participantCount) != 1) {
+    failures = failures + 1
+    print("  [FAIL] clean scenario should commit")
+}
+applyDecision(s1, 1, -1, 0)
+if (countState(s1, 2) != 3 || countState(s1, 3) != 0) {
+    failures = failures + 1
+    print("  [FAIL] clean scenario did not commit all participants")
+}
+
+// Scenario 2: one explicit no vote forces global abort.
+s2 = makeStates(participantCount)
+votes2 = preparePhase(s2, -1, -1, 1)
+if (votes2[1] != 1) {
+    failures = failures + 1
+    print("  [FAIL] explicit no vote not recorded")
+}
+if (decideCommit(votes2[0], votes2[1], participantCount) != 0) {
+    failures = failures + 1
+    print("  [FAIL] no vote should force abort decision")
+}
+applyDecision(s2, 0, -1, 0)
+if (countState(s2, 3) != 3 || countState(s2, 2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] abort decision did not abort all participants")
+}
+
+// Scenario 3: prepare message lost to a participant causes timeout abort.
+s3 = makeStates(participantCount)
+votes3 = preparePhase(s3, 1, -1, -1)
+if (votes3[0] != 2) {
+    failures = failures + 1
+    print("  [FAIL] dropped prepare should reduce yes votes")
+}
+if (decideCommit(votes3[0], votes3[1], participantCount) != 0) {
+    failures = failures + 1
+    print("  [FAIL] missing prepare vote should abort")
+}
+applyDecision(s3, 0, -1, 0)
+if (countState(s3, 3) != 3 || countState(s3, 1) != 0) {
+    failures = failures + 1
+    print("  [FAIL] timeout abort left non aborted participant")
+}
+
+// Scenario 4: commit decision message lost during partition.
+// Prepared participant stays in doubt, never aborts while partitioned.
+s4 = makeStates(participantCount)
+votes4 = preparePhase(s4, -1, -1, -1)
+decision4 = decideCommit(votes4[0], votes4[1], participantCount)
+if (decision4 != 1) {
+    failures = failures + 1
+    print("  [FAIL] scenario 4 prepare should commit")
+}
+applyDecision(s4, decision4, 0, 0)
+if (s4[0] != 1) {
+    failures = failures + 1
+    print("  [FAIL] partitioned prepared node should stay in doubt")
+}
+if (countState(s4, 2) != 2 || countState(s4, 3) != 0) {
+    failures = failures + 1
+    print("  [FAIL] partition created mixed commit and abort states")
+}
+// Partition heals and coordinator log replay delivers commit decision.
+applyDecision(s4, decision4, 0, 1)
+if (countState(s4, 2) != 3 || countState(s4, 3) != 0) {
+    failures = failures + 1
+    print("  [FAIL] healed partition did not complete commit")
+}
+
+// Scenario 5: vote response lost, coordinator times out and aborts.
+s5 = makeStates(participantCount)
+votes5 = preparePhase(s5, -1, 2, -1)
+if (votes5[0] != 2) {
+    failures = failures + 1
+    print("  [FAIL] dropped vote response count mismatch")
+}
+if (decideCommit(votes5[0], votes5[1], participantCount) != 0) {
+    failures = failures + 1
+    print("  [FAIL] lost vote response should abort")
+}
+applyDecision(s5, 0, -1, 0)
+if (countState(s5, 3) != 3 || countState(s5, 2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] dropped vote abort did not abort all")
+}
+
+// Scenario 6: prepare and abort decision both dropped to same node.
+// Node times out and aborts so global atomic abort still holds.
+s6 = makeStates(participantCount)
+votes6 = preparePhase(s6, 2, -1, -1)
+decision6 = decideCommit(votes6[0], votes6[1], participantCount)
+if (decision6 != 0) {
+    failures = failures + 1
+    print("  [FAIL] incomplete prepare should abort")
+}
+applyDecision(s6, decision6, 2, 0)
+if (countState(s6, 3) != 3 || countState(s6, 2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] partitioned abort left mixed states")
+}
+
+// Scenario 7: healed commit replay is idempotent for already committed nodes.
+applyDecision(s4, 1, -1, 1)
+if (countState(s4, 2) != 3 || countState(s4, 3) != 0) {
+    failures = failures + 1
+    print("  [FAIL] repeated decision replay changed committed states")
+}
+
+// Boundary: single participant cluster commits cleanly.
+s7 = makeStates(1)
+votes7 = preparePhase(s7, -1, -1, -1)
+if (decideCommit(votes7[0], votes7[1], 1) != 1) {
+    failures = failures + 1
+    print("  [FAIL] single participant should commit")
+}
+applyDecision(s7, 1, -1, 0)
+if (s7[0] != 2) {
+    failures = failures + 1
+    print("  [FAIL] single participant commit state mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] distributedTwoPhaseCommitNetworkPartition verified in", elapsed, "ms")
+} else {
+    print("[FAIL] distributedTwoPhaseCommitNetworkPartition had", failures, "assertion failures")
+}
