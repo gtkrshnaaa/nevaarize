@@ -1,0 +1,366 @@
+import stdlib time as t
+import stdlib string as s
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Avro Binary Schema Based Decoder ===")
+
+failures = 0
+
+func zigzagEncode(value) {
+    if (value >= 0) { return value * 2 }
+    return (-value) * 2 - 1
+}
+
+func zigzagDecode(encoded) {
+    if (encoded % 2 == 0) { return encoded / 2 }
+    return -((encoded / 2) + 1)
+}
+
+func appendVarint(dst, value) {
+    v = value
+    if (v == 0) {
+        dst.push(0)
+        return 0
+    }
+    while (v > 0) {
+        chunk = v % 128
+        v = v / 128
+        if (v > 0) { chunk = chunk + 128 }
+        dst.push(chunk)
+    }
+    return 0
+}
+
+func appendLong(dst, value) {
+    appendVarint(dst, zigzagEncode(value))
+    return 0
+}
+
+func appendByte(dst, value) {
+    dst.push(value)
+    return 0
+}
+
+func appendString(dst, text) {
+    appendLong(dst, s.length(text))
+    idx = 0
+    while (idx < s.length(text)) {
+        appendByte(dst, s.charCodeAt(text, idx))
+        idx = idx + 1
+    }
+    return 0
+}
+
+func decodeLong(bytes, offset) {
+    if (offset < 0 || offset >= bytes.size()) {
+        return [0, offset, 0]
+    }
+    value = 0
+    shift = 1
+    idx = offset
+    count = 0
+    while (idx < bytes.size() && count < 10) {
+        b = bytes[idx]
+        idx = idx + 1
+        if (b < 0 || b > 255) {
+            return [0, idx, 0]
+        }
+        value = value + (b % 128) * shift
+        if (b < 128) {
+            return [zigzagDecode(value), idx, 1]
+        }
+        shift = shift * 128
+        count = count + 1
+    }
+    return [0, idx, 0]
+}
+
+func sliceBytes(bytes, start, count) {
+    out = []
+    idx = 0
+    while (idx < count) {
+        out.push(bytes[start + idx])
+        idx = idx + 1
+    }
+    return out
+}
+
+func bytesToText(raw) {
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    out = ""
+    idx = 0
+    while (idx < raw.size()) {
+        code = raw[idx]
+        if (code < 97 || code > 122) {
+            return ""
+        }
+        out = out + s.charAt(letters, code - 97)
+        idx = idx + 1
+    }
+    return out
+}
+
+func decodeValue(schema, bytes, offset) {
+    tag = schema[0]
+    if (tag == "long") {
+        result = decodeLong(bytes, offset)
+        return [result[0], result[1], result[2]]
+    } elif (tag == "int") {
+        result = decodeLong(bytes, offset)
+        return [result[0], result[1], result[2]]
+    } elif (tag == "boolean") {
+        if (offset < 0 || offset >= bytes.size()) {
+            return [0, offset, 0]
+        }
+        flag = bytes[offset]
+        if (flag != 0 && flag != 1) {
+            return [0, offset + 1, 0]
+        }
+        return [flag, offset + 1, 1]
+    } elif (tag == "string") {
+        lengthResult = decodeLong(bytes, offset)
+        if (lengthResult[2] != 1) {
+            return ["", lengthResult[1], 0]
+        }
+        textLen = lengthResult[0]
+        start = lengthResult[1]
+        if (textLen < 0 || start + textLen > bytes.size()) {
+            return ["", start, 0]
+        }
+        raw = sliceBytes(bytes, start, textLen)
+        text = bytesToText(raw)
+        if (textLen > 0 && s.length(text) != textLen) {
+            return ["", start + textLen, 0]
+        }
+        return [text, start + textLen, 1]
+    } elif (tag == "array") {
+        itemSchema = schema[1]
+        items = []
+        idx = offset
+        status = 1
+        keepGoing = 1
+        blocks = 0
+        while (keepGoing == 1 && status == 1 && blocks < 1000) {
+            countResult = decodeLong(bytes, idx)
+            if (countResult[2] != 1) {
+                status = 0
+            } else {
+                count = countResult[0]
+                idx = countResult[1]
+                if (count == 0) {
+                    keepGoing = 0
+                } else {
+                    if (count < 0) {
+                        count = -count
+                        byteSizeResult = decodeLong(bytes, idx)
+                        if (byteSizeResult[2] != 1 || byteSizeResult[0] < 0) {
+                            status = 0
+                        } else {
+                            idx = byteSizeResult[1]
+                        }
+                    }
+                    itemIdx = 0
+                    while (itemIdx < count && status == 1 && items.size() < 10000) {
+                        itemResult = decodeValue(itemSchema, bytes, idx)
+                        if (itemResult[2] != 1) {
+                            status = 0
+                        } else {
+                            items.push(itemResult[0])
+                            idx = itemResult[1]
+                        }
+                        itemIdx = itemIdx + 1
+                    }
+                }
+            }
+            blocks = blocks + 1
+        }
+        return [items, idx, status]
+    } elif (tag == "record") {
+        fields = schema[1]
+        out = {}
+        idx = offset
+        status = 1
+        fieldIdx = 0
+        while (fieldIdx < fields.size() && status == 1) {
+            field = fields[fieldIdx]
+            fieldName = field[0]
+            fieldSchema = field[1]
+            valueResult = decodeValue(fieldSchema, bytes, idx)
+            if (valueResult[2] != 1) {
+                status = 0
+            } else {
+                out[fieldName] = valueResult[0]
+                idx = valueResult[1]
+            }
+            fieldIdx = fieldIdx + 1
+        }
+        return [out, idx, status]
+    } elif (tag == "union") {
+        branches = schema[1]
+        indexResult = decodeLong(bytes, offset)
+        if (indexResult[2] != 1) {
+            return [0, indexResult[1], 0]
+        }
+        branchIdx = indexResult[0]
+        if (branchIdx < 0 || branchIdx >= branches.size()) {
+            return [0, indexResult[1], 0]
+        }
+        return decodeValue(branches[branchIdx], bytes, indexResult[1])
+    }
+    return [0, offset, 0]
+}
+
+schema = ["record", [
+    ["id", ["long"]],
+    ["name", ["string"]],
+    ["active", ["boolean"]],
+    ["scores", ["array", ["int"]]],
+    ["nested", ["record", [
+        ["city", ["string"]],
+        ["zip", ["long"]]
+    ]]],
+    ["role", ["union", [["string"], ["long"]]]]
+]]
+
+encoded = []
+appendLong(encoded, 42)
+appendString(encoded, "alice")
+appendByte(encoded, 1)
+appendLong(encoded, 3)
+appendLong(encoded, 10)
+appendLong(encoded, -2)
+appendLong(encoded, 7)
+appendLong(encoded, 0)
+appendString(encoded, "paris")
+appendLong(encoded, -5)
+appendLong(encoded, 1)
+appendLong(encoded, 1234)
+
+decoded = decodeValue(schema, encoded, 0)
+if (decoded[2] != 1 || decoded[1] != encoded.size()) {
+    failures = failures + 1
+    print("  [FAIL] schema record decode did not complete cleanly")
+} else {
+    record = decoded[0]
+    if (record["id"] != 42) {
+        failures = failures + 1
+        print("  [FAIL] id field mismatch")
+    }
+    if (record["name"] != "alice") {
+        failures = failures + 1
+        print("  [FAIL] name field mismatch")
+    }
+    if (record["active"] != 1) {
+        failures = failures + 1
+        print("  [FAIL] active field mismatch")
+    }
+    scores = record["scores"]
+    if (scores.size() != 3 || scores[0] != 10 || scores[1] != -2 || scores[2] != 7) {
+        failures = failures + 1
+        print("  [FAIL] int array block mismatch")
+    }
+    nested = record["nested"]
+    if (nested["city"] != "paris" || nested["zip"] != -5) {
+        failures = failures + 1
+        print("  [FAIL] nested record mismatch")
+    }
+    if (record["role"] != 1234) {
+        failures = failures + 1
+        print("  [FAIL] union branch value mismatch")
+    }
+}
+
+boundarySchema = ["record", [
+    ["minInt", ["long"]],
+    ["zeroVal", ["long"]],
+    ["maxSmall", ["long"]],
+    ["emptyText", ["string"]],
+    ["noScores", ["array", ["int"]]],
+    ["flag", ["boolean"]],
+    ["branch", ["union", [["string"], ["long"]]]]
+]]
+boundaryBytes = []
+appendLong(boundaryBytes, -2147483648)
+appendLong(boundaryBytes, 0)
+appendLong(boundaryBytes, 2147483647)
+appendString(boundaryBytes, "")
+appendLong(boundaryBytes, 0)
+appendByte(boundaryBytes, 0)
+appendLong(boundaryBytes, 0)
+appendString(boundaryBytes, "ok")
+boundaryDecoded = decodeValue(boundarySchema, boundaryBytes, 0)
+if (boundaryDecoded[2] != 1 || boundaryDecoded[1] != boundaryBytes.size()) {
+    failures = failures + 1
+    print("  [FAIL] boundary record decode status mismatch")
+} else {
+    bRec = boundaryDecoded[0]
+    if (bRec["minInt"] != -2147483648 || bRec["zeroVal"] != 0 || bRec["maxSmall"] != 2147483647) {
+        failures = failures + 1
+        print("  [FAIL] signed boundary long mismatch")
+    }
+    if (bRec["emptyText"] != "" || bRec["noScores"].size() != 0) {
+        failures = failures + 1
+        print("  [FAIL] empty string or empty array mismatch")
+    }
+    if (bRec["flag"] != 0 || bRec["branch"] != "ok") {
+        failures = failures + 1
+        print("  [FAIL] boolean zero or union branch zero mismatch")
+    }
+}
+
+negativeBlockSchema = ["record", [["vals", ["array", ["int"]]]]]
+negativeBlockBytes = []
+appendLong(negativeBlockBytes, -2)
+appendLong(negativeBlockBytes, 2)
+appendLong(negativeBlockBytes, -1)
+appendLong(negativeBlockBytes, 2)
+appendLong(negativeBlockBytes, 0)
+negativeDecoded = decodeValue(negativeBlockSchema, negativeBlockBytes, 0)
+if (negativeDecoded[2] != 1 || negativeDecoded[1] != negativeBlockBytes.size()) {
+    failures = failures + 1
+    print("  [FAIL] negative block array decode failed")
+} else {
+    nVals = negativeDecoded[0]["vals"]
+    if (nVals.size() != 2 || nVals[0] != -1 || nVals[1] != 2) {
+        failures = failures + 1
+        print("  [FAIL] negative block array values mismatch")
+    }
+}
+
+negLenBytes = []
+appendLong(negLenBytes, -1)
+badUnionBytes = []
+appendLong(badUnionBytes, 2)
+partialRecordBytes = []
+appendLong(partialRecordBytes, 1)
+if (decodeValue(["boolean"], [2], 0)[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] invalid boolean accepted")
+}
+if (decodeValue(["string"], negLenBytes, 0)[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] negative string length accepted")
+}
+if (decodeValue(["union", [["string"], ["long"]]], badUnionBytes, 0)[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] out of range union index accepted")
+}
+if (decodeValue(["long"], [128], 0)[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] truncated long accepted")
+}
+if (decodeValue(["string"], [10, 97], 0)[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] truncated string accepted")
+}
+if (decodeValue(["record", [["a", ["long"]], ["b", ["long"]]]], partialRecordBytes, 0)[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] record with missing field accepted")
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] avroBinarySchemaBasedDecoderRecords verified in", elapsed, "ms")
+} else {
+    print("[FAIL] avroBinarySchemaBasedDecoderRecords had", failures, "assertion failures")
+}
