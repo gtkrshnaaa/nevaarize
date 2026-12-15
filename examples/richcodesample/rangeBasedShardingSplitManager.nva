@@ -1,0 +1,250 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Range based sharding manager with contiguous boundaries and automatic splits
+print("=== Nevaarize Range Based Sharding Split Manager ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+shardIds = []
+shardMin = []
+shardMax = []
+shardKeys = []
+nextShardIdBox = [1]
+splitThreshold = 3
+
+// Initial shard s0 covers the full integer key space [0, 100]
+shardIds.push("s0")
+shardMin.push(0)
+shardMax.push(100)
+shardKeys.push([])
+
+func findShardForKey(key) {
+    i = 0
+    while (i < shardIds.size()) {
+        if (key >= shardMin[i] && key <= shardMax[i]) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func shardContainsKey(index, key) {
+    keys = shardKeys[index]
+    i = 0
+    while (i < keys.size()) {
+        if (keys[i] == key) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func insertSortedKey(index, key) {
+    keys = shardKeys[index]
+    out = []
+    inserted = 0
+    i = 0
+    while (i < keys.size()) {
+        if (inserted == 0 && key < keys[i]) {
+            out.push(key)
+            inserted = 1
+        }
+        out.push(keys[i])
+        i = i + 1
+    }
+    if (inserted == 0) {
+        out.push(key)
+    }
+    shardKeys[index] = out
+}
+
+func insertShardAt(index, id, minK, maxK, keys) {
+    n = shardIds.size()
+    shardIds.push("")
+    shardMin.push(0)
+    shardMax.push(0)
+    shardKeys.push([])
+    i = n
+    while (i > index) {
+        shardIds[i] = shardIds[i - 1]
+        shardMin[i] = shardMin[i - 1]
+        shardMax[i] = shardMax[i - 1]
+        shardKeys[i] = shardKeys[i - 1]
+        i = i - 1
+    }
+    shardIds[index] = id
+    shardMin[index] = minK
+    shardMax[index] = maxK
+    shardKeys[index] = keys
+}
+
+func splitShardAt(index) {
+    keys = shardKeys[index]
+    if (keys.size() < 2) {
+        return 0
+    }
+    mid = keys.size() / 2
+    left = []
+    right = []
+    i = 0
+    while (i < mid) {
+        left.push(keys[i])
+        i = i + 1
+    }
+    while (i < keys.size()) {
+        right.push(keys[i])
+        i = i + 1
+    }
+    oldMax = shardMax[index]
+    boundary = left[left.size() - 1]
+    newId = "s" + nextShardIdBox[0]
+    nextShardIdBox[0] = nextShardIdBox[0] + 1
+    shardKeys[index] = left
+    shardMax[index] = boundary
+    insertShardAt(index + 1, newId, boundary + 1, oldMax, right)
+    return 1
+}
+
+func insertKey(key) {
+    index = findShardForKey(key)
+    if (index == -1) {
+        return 0
+    }
+    if (shardContainsKey(index, key) == 1) {
+        return 2
+    }
+    insertSortedKey(index, key)
+    if (shardKeys[index].size() > splitThreshold) {
+        splitShardAt(index)
+    }
+    return 1
+}
+
+func managerTotalKeys() {
+    total = 0
+    i = 0
+    while (i < shardIds.size()) {
+        total = total + shardKeys[i].size()
+        i = i + 1
+    }
+    return total
+}
+
+func validateManager() {
+    n = shardIds.size()
+    if (n == 0) {
+        return 0
+    }
+    if (shardMin[0] != 0 || shardMax[n - 1] != 100) {
+        return 0
+    }
+    i = 0
+    while (i < n) {
+        if (shardMin[i] > shardMax[i]) {
+            return 0
+        }
+        if (i > 0 && shardMin[i] != shardMax[i - 1] + 1) {
+            return 0
+        }
+        keys = shardKeys[i]
+        if (keys.size() > splitThreshold) {
+            return 0
+        }
+        j = 0
+        while (j < keys.size()) {
+            if (keys[j] < shardMin[i] || keys[j] > shardMax[i]) {
+                return 0
+            }
+            if (j > 0 && keys[j] <= keys[j - 1]) {
+                return 0
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func runSuite() {
+inputKeys = [10, 20, 40, 30, 25, 50, 35, 60, 5, 15]
+i = 0
+while (i < inputKeys.size()) {
+    res = insertKey(inputKeys[i])
+    expect(res == 1, "fresh key insert must succeed")
+    i = i + 1
+}
+
+expect(shardIds.size() == 5, "ten keys with threshold three must produce five shards")
+expect(managerTotalKeys() == 10, "total keys must equal ten")
+expect(validateManager() == 1, "shard ranges must stay contiguous and sorted")
+
+// Expected layout from deterministic median splits
+expect(shardIds[0] == "s0" && shardMin[0] == 0 && shardMax[0] == 10, "first shard range mismatch")
+expect(shardKeys[0].size() == 2 && shardKeys[0][0] == 5 && shardKeys[0][1] == 10, "first shard keys mismatch")
+expect(shardIds[1] == "s4" && shardMin[1] == 11 && shardMax[1] == 20, "second shard range mismatch")
+expect(shardKeys[1].size() == 2 && shardKeys[1][0] == 15 && shardKeys[1][1] == 20, "second shard keys mismatch")
+expect(shardIds[2] == "s1" && shardMin[2] == 21 && shardMax[2] == 30, "third shard range mismatch")
+expect(shardKeys[2].size() == 2 && shardKeys[2][0] == 25 && shardKeys[2][1] == 30, "third shard keys mismatch")
+expect(shardIds[3] == "s2" && shardMin[3] == 31 && shardMax[3] == 40, "fourth shard range mismatch")
+expect(shardKeys[3].size() == 2 && shardKeys[3][0] == 35 && shardKeys[3][1] == 40, "fourth shard keys mismatch")
+expect(shardIds[4] == "s3" && shardMin[4] == 41 && shardMax[4] == 100, "fifth shard range mismatch")
+expect(shardKeys[4].size() == 2 && shardKeys[4][0] == 50 && shardKeys[4][1] == 60, "fifth shard keys mismatch")
+
+// Boundary routing includes both range endpoints
+expect(findShardForKey(0) == 0, "lower global boundary routes to first shard")
+expect(findShardForKey(10) == 0, "split boundary lower key routes to left shard")
+expect(findShardForKey(11) == 1, "boundary plus one routes to right shard")
+expect(findShardForKey(20) == 1, "second shard upper boundary routes correctly")
+expect(findShardForKey(21) == 2, "third shard lower boundary routes correctly")
+expect(findShardForKey(30) == 2, "third shard upper boundary routes correctly")
+expect(findShardForKey(31) == 3, "fourth shard lower boundary routes correctly")
+expect(findShardForKey(41) == 4, "empty gap key routes to right shard")
+expect(findShardForKey(100) == 4, "upper global boundary routes to last shard")
+expect(findShardForKey(101) == -1, "key above global range routes nowhere")
+expect(findShardForKey(-1) == -1, "key below global range routes nowhere")
+
+// Duplicate and out of range inserts must not change state
+beforeIds = shardIds.size()
+beforeTotal = managerTotalKeys()
+expect(insertKey(30) == 2, "duplicate key reports duplicate code")
+expect(insertKey(101) == 0, "out of range high key is rejected")
+expect(insertKey(-5) == 0, "out of range low key is rejected")
+expect(shardIds.size() == beforeIds, "rejected inserts must not spawn shards")
+expect(managerTotalKeys() == beforeTotal, "rejected inserts must not add rows")
+expect(validateManager() == 1, "manager invariants hold after rejected inserts")
+
+// Every inserted key remains reachable and unique across shards
+seenIds = {}
+i = 0
+while (i < shardIds.size()) {
+    expect(!seenIds.has(shardIds[i]), "shard ids must be unique")
+    seenIds[shardIds[i]] = 1
+    i = i + 1
+}
+i = 0
+while (i < inputKeys.size()) {
+    key = inputKeys[i]
+    idx = findShardForKey(key)
+    expect(idx != -1 && shardContainsKey(idx, key) == 1, "inserted key must route to owning shard")
+    i = i + 1
+}
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] rangeBasedShardingSplitManager verified in", elapsed, "ms")
+} else {
+    print("[FAIL] rangeBasedShardingSplitManager had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
