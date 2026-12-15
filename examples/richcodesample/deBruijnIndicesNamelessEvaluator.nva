@@ -1,0 +1,157 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize de Bruijn Nameless Evaluator ===")
+
+// Term layout: ["var", index], ["lam", body], ["app", fn, arg]
+
+func shiftTerm(term, delta, cutoff) {
+    kind = term[0]
+    if (kind == "var") {
+        idx = term[1]
+        if (idx >= cutoff) {
+            return ["var", idx + delta]
+        }
+        return ["var", idx]
+    }
+    if (kind == "lam") {
+        return ["lam", shiftTerm(term[1], delta, cutoff + 1)]
+    }
+    if (kind == "app") {
+        return ["app", shiftTerm(term[1], delta, cutoff), shiftTerm(term[2], delta, cutoff)]
+    }
+    return term
+}
+
+func substTerm(term, target, replacement) {
+    kind = term[0]
+    if (kind == "var") {
+        if (term[1] == target) {
+            return replacement
+        }
+        return term
+    }
+    if (kind == "lam") {
+        lifted = shiftTerm(replacement, 1, 0)
+        return ["lam", substTerm(term[1], target + 1, lifted)]
+    }
+    if (kind == "app") {
+        return ["app", substTerm(term[1], target, replacement), substTerm(term[2], target, replacement)]
+    }
+    return term
+}
+
+func betaReduce(body, arg) {
+    shiftedArg = shiftTerm(arg, 1, 0)
+    substituted = substTerm(body, 0, shiftedArg)
+    return shiftTerm(substituted, -1, 0)
+}
+
+func normalizeTerm(term, stats) {
+    kind = term[0]
+    if (kind == "var") {
+        return term
+    }
+    if (kind == "lam") {
+        return ["lam", normalizeTerm(term[1], stats)]
+    }
+    if (kind == "app") {
+        fnNorm = normalizeTerm(term[1], stats)
+        if (fnNorm[0] == "lam") {
+            stats[0] = stats[0] + 1
+            reduced = betaReduce(fnNorm[1], term[2])
+            return normalizeTerm(reduced, stats)
+        }
+        return ["app", fnNorm, normalizeTerm(term[2], stats)]
+    }
+    return term
+}
+
+func termEquals(left, right) {
+    if (left[0] != right[0]) {
+        return 0
+    }
+    if (left[0] == "var") {
+        if (left[1] == right[1]) {
+            return 1
+        }
+        return 0
+    }
+    if (left[0] == "lam") {
+        return termEquals(left[1], right[1])
+    }
+    if (left[0] == "app") {
+        if (termEquals(left[1], right[1]) == 1 && termEquals(left[2], right[2]) == 1) {
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+func checkCase(condition, label) {
+    if (condition) {
+        print("  ok:", label)
+        return 0
+    }
+    print("  FAIL:", label)
+    return 1
+}
+
+failures = 0
+
+identityTerm = ["lam", ["var", 0]]
+constTerm = ["lam", ["lam", ["var", 1]]]
+falseTerm = ["lam", ["lam", ["var", 0]]]
+trueTerm = ["lam", ["lam", ["var", 1]]]
+
+// Test 1: identity applied to identity
+stats = [0]
+term1 = ["app", identityTerm, identityTerm]
+norm1 = normalizeTerm(term1, stats)
+failures = failures + checkCase(termEquals(norm1, identityTerm) == 1 && stats[0] == 1, "identity applied to identity normalizes in one beta step")
+
+// Test 2: K I K reduces to I
+stats = [0]
+term2 = ["app", ["app", constTerm, identityTerm], constTerm]
+norm2 = normalizeTerm(term2, stats)
+failures = failures + checkCase(termEquals(norm2, identityTerm) == 1 && stats[0] == 2, "K applied to I and K selects I in two beta steps")
+
+// Test 3: capture avoidance for an open term under a lambda
+stats = [0]
+openTerm = ["app", constTerm, ["var", 0]]
+norm3 = normalizeTerm(openTerm, stats)
+expectedOpen = ["lam", ["var", 1]]
+failures = failures + checkCase(termEquals(norm3, expectedOpen) == 1, "free variable shifts under lambda instead of being captured")
+
+// Test 4: normalization under lambda body
+stats = [0]
+underLam = ["lam", ["app", identityTerm, ["var", 0]]]
+norm4 = normalizeTerm(underLam, stats)
+expectedUnder = ["lam", ["var", 0]]
+failures = failures + checkCase(termEquals(norm4, expectedUnder) == 1 && stats[0] == 1, "normalization reduces under lambda bodies")
+
+// Test 5: Church boolean negation via de Bruijn terms
+notTerm = ["lam", ["app", ["app", ["var", 0], falseTerm], trueTerm]]
+stats = [0]
+notTrue = ["app", notTerm, trueTerm]
+norm5 = normalizeTerm(notTrue, stats)
+failures = failures + checkCase(termEquals(norm5, falseTerm) == 1 && stats[0] >= 3, "not true normalizes to false in nameless form")
+
+stats = [0]
+notFalse = ["app", notTerm, falseTerm]
+norm6 = normalizeTerm(notFalse, stats)
+failures = failures + checkCase(termEquals(norm6, trueTerm) == 1 && stats[0] >= 3, "not false normalizes to true in nameless form")
+
+// Test 6: nested binding substitution keeps binder indices aligned
+nested = ["app", ["lam", ["lam", ["var", 1]]], ["lam", ["var", 0]]]
+stats = [0]
+norm7 = normalizeTerm(nested, stats)
+expectedNested = ["lam", ["lam", ["var", 0]]]
+failures = failures + checkCase(termEquals(norm7, expectedNested) == 1, "K applied to identity yields lambda wrapping identity")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] deBruijnIndicesNamelessEvaluator verified in", elapsed, "ms")
+} else {
+    print("[FAIL] deBruijnIndicesNamelessEvaluator had", failures, "failed assertions")
+}
