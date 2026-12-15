@@ -1,0 +1,319 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Adaptive Replacement Cache (ARC) tuning a recency list T1 and frequency list T2
+// through ghost lists B1 and B2 and an adaptive target size p.
+// State layout: c, p, t1, t2, b1, b2, hits, misses, ghostHits, evictions.
+
+print("=== Nevaarize ARC Adaptive Replacement Recency Frequency Suite ===")
+
+failureCount = [0]
+func check(pCond, pMsg) {
+    if (!pCond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", pMsg)
+    }
+}
+
+func shiftRemove(pArr, pIdx) {
+    srLen = pArr.size()
+    srJ = pIdx
+    while (srJ < srLen - 1) {
+        pArr[srJ] = pArr[srJ + 1]
+        srJ = srJ + 1
+    }
+    pArr.pop()
+}
+
+func createArc(pC) {
+    return [pC, 0, [], [], [], [], 0, 0, 0, 0]
+}
+
+func findIndex(pArr, pVal) {
+    fiIdx = 0
+    while (fiIdx < pArr.size()) {
+        if (pArr[fiIdx] == pVal) {
+            return fiIdx
+        }
+        fiIdx = fiIdx + 1
+    }
+    return -1
+}
+
+func arcRemoveValue(pArr, pVal) {
+    arIdx = findIndex(pArr, pVal)
+    if (arIdx >= 0) {
+        shiftRemove(pArr, arIdx)
+        return 1
+    }
+    return 0
+}
+
+func arcReplace(pState, pX) {
+    rpC = pState[0]
+    rpTarget = pState[1]
+    rpT1 = pState[2]
+    rpT2 = pState[3]
+    rpB1 = pState[4]
+    rpB2 = pState[5]
+    if (rpT1.size() + rpT2.size() < rpC) {
+        return 0
+    }
+    rpXInB2 = 0
+    if (findIndex(rpB2, pX) >= 0) {
+        rpXInB2 = 1
+    }
+    rpEvictT1 = 0
+    if (rpT1.size() >= 1) {
+        if (rpT1.size() > rpTarget) {
+            rpEvictT1 = 1
+        }
+        if (rpXInB2 == 1 && rpT1.size() == rpTarget) {
+            rpEvictT1 = 1
+        }
+    }
+    if (rpEvictT1 == 1) {
+        rpEv = rpT1[0]
+        shiftRemove(rpT1, 0)
+        rpB1.push(rpEv)
+        pState[9] = pState[9] + 1
+        return 1
+    }
+    if (rpT2.size() >= 1) {
+        rpEv = rpT2[0]
+        shiftRemove(rpT2, 0)
+        rpB2.push(rpEv)
+        pState[9] = pState[9] + 1
+        return 1
+    }
+    return 0
+}
+
+func arcAccess(pState, pX) {
+    acT1 = pState[2]
+    acT2 = pState[3]
+    acB1 = pState[4]
+    acB2 = pState[5]
+    if (findIndex(acT1, pX) >= 0) {
+        arcRemoveValue(acT1, pX)
+        acT2.push(pX)
+        pState[6] = pState[6] + 1
+        return 1
+    }
+    if (findIndex(acT2, pX) >= 0) {
+        arcRemoveValue(acT2, pX)
+        acT2.push(pX)
+        pState[6] = pState[6] + 1
+        return 1
+    }
+    if (findIndex(acB1, pX) >= 0) {
+        pState[7] = pState[7] + 1
+        pState[8] = pState[8] + 1
+        acB1Size = acB1.size()
+        acB2Size = acB2.size()
+        acDelta = acB2Size / acB1Size
+        if (acDelta < 1) {
+            acDelta = 1
+        }
+        acNewP = pState[1] + acDelta
+        if (acNewP > pState[0]) {
+            acNewP = pState[0]
+        }
+        pState[1] = acNewP
+        arcReplace(pState, pX)
+        arcRemoveValue(acB1, pX)
+        acT2.push(pX)
+        return 0
+    }
+    if (findIndex(acB2, pX) >= 0) {
+        pState[7] = pState[7] + 1
+        pState[8] = pState[8] + 1
+        acB1Size = acB1.size()
+        acB2Size = acB2.size()
+        acDelta = acB1Size / acB2Size
+        if (acDelta < 1) {
+            acDelta = 1
+        }
+        acNewP = pState[1] - acDelta
+        if (acNewP < 0) {
+            acNewP = 0
+        }
+        pState[1] = acNewP
+        arcReplace(pState, pX)
+        arcRemoveValue(acB2, pX)
+        acT2.push(pX)
+        return 0
+    }
+    pState[7] = pState[7] + 1
+    acC = pState[0]
+    if (acT1.size() + acB1.size() == acC) {
+        if (acT1.size() < acC) {
+            if (acB1.size() > 0) {
+                shiftRemove(acB1, 0)
+            }
+            arcReplace(pState, pX)
+        } else {
+            if (acT1.size() > 0) {
+                shiftRemove(acT1, 0)
+            }
+        }
+    } else {
+        acTotal = acT1.size() + acT2.size() + acB1.size() + acB2.size()
+        while (acTotal >= 2 * acC && acB2.size() > 0) {
+            shiftRemove(acB2, 0)
+            acTotal = acTotal - 1
+        }
+        arcReplace(pState, pX)
+    }
+    acT1.push(pX)
+    return 0
+}
+
+func arcInvariantsOk(pState) {
+    ivC = pState[0]
+    if (ivC < 1) {
+        return 0
+    }
+    if (pState[2].size() + pState[3].size() > ivC) {
+        return 0
+    }
+    if (pState[4].size() + pState[5].size() > ivC) {
+        return 0
+    }
+    if (pState[1] < 0 || pState[1] > ivC) {
+        return 0
+    }
+    ivSeen = {}
+    ivLists = [pState[2], pState[3], pState[4], pState[5]]
+    ivLi = 0
+    while (ivLi < ivLists.size()) {
+        ivArr = ivLists[ivLi]
+        ivI = 0
+        while (ivI < ivArr.size()) {
+            ivV = ivArr[ivI]
+            if (ivSeen.has(ivV)) {
+                return 0
+            }
+            ivSeen[ivV] = 1
+            ivI = ivI + 1
+        }
+        ivLi = ivLi + 1
+    }
+    return 1
+}
+
+print("Adaptive target p and ghost list transitions")
+cache1 = createArc(4)
+arcAccess(cache1, 1)
+arcAccess(cache1, 2)
+arcAccess(cache1, 3)
+arcAccess(cache1, 4)
+check(cache1[2].size() == 4 && cache1[3].size() == 0, "cold inserts fill T1")
+check(cache1[7] == 4 && cache1[6] == 0, "initial misses recorded")
+check(arcAccess(cache1, 1) == 1, "T1 hit")
+check(arcAccess(cache1, 2) == 1, "second T1 hit")
+check(cache1[2].size() == 2 && cache1[3].size() == 2, "hits migrate pages to T2")
+check(cache1[6] == 2, "hit counter")
+check(arcAccess(cache1, 99) == 0, "new page miss triggers T1 eviction")
+check(cache1[1] == 0, "p stays zero before ghost hits")
+check(findIndex(cache1[4], 3) >= 0, "evicted T1 page enters B1 ghost")
+check(findIndex(cache1[2], 4) >= 0 && findIndex(cache1[2], 99) >= 0, "T1 holds surviving and new pages")
+check(arcAccess(cache1, 3) == 0, "B1 ghost hit counted as miss")
+check(cache1[1] == 1, "B1 ghost hit raises target p")
+check(cache1[8] == 1, "ghost hit counter")
+check(findIndex(cache1[4], 4) >= 0 && findIndex(cache1[4], 3) < 0, "ghost B1 updated on replacement")
+check(findIndex(cache1[3], 3) >= 0 && findIndex(cache1[2], 99) >= 0, "ghost hit inserted into T2")
+check(arcAccess(cache1, 4) == 0, "second B1 ghost hit")
+check(cache1[1] == 2, "target p grows again")
+check(findIndex(cache1[5], 1) >= 0, "T2 victim recorded in B2 ghost")
+check(arcAccess(cache1, 1) == 0, "B2 ghost hit counted as miss")
+check(cache1[1] == 1, "B2 ghost hit reduces target p")
+check(cache1[2].size() == 0 && cache1[3].size() == 4, "B2 hit shifts mix toward T2")
+check(findIndex(cache1[4], 99) >= 0 && findIndex(cache1[5], 1) < 0, "ghost state updated after B2 hit")
+check(cache1[6] == 2 && cache1[7] == 8 && cache1[8] == 3, "cache1 counters")
+check(cache1[9] == 4, "cache1 eviction count")
+check(arcInvariantsOk(cache1) == 1, "cache1 invariants hold")
+
+print("Scan resistance with protected T2 frequency pages")
+cache2 = createArc(4)
+h = 0
+while (h < 4) {
+    arcAccess(cache2, 10 + h * 10)
+    h = h + 1
+}
+h = 0
+while (h < 4) {
+    check(arcAccess(cache2, 10 + h * 10) == 1, "second warm pass hits T1")
+    h = h + 1
+}
+check(cache2[2].size() == 0 && cache2[3].size() == 4, "warm pages promoted into T2")
+check(cache2[6] == 4 && cache2[7] == 4, "warm counters")
+invariantOk = 1
+scan = 0
+while (scan < 20) {
+    arcAccess(cache2, 100 + scan)
+    if (arcInvariantsOk(cache2) != 1) {
+        invariantOk = 0
+    }
+    scan = scan + 1
+}
+check(invariantOk == 1, "invariants hold through sequential scan")
+check(findIndex(cache2[3], 20) >= 0 && findIndex(cache2[3], 30) >= 0 && findIndex(cache2[3], 40) >= 0, "T2 hot pages survive scan")
+check(findIndex(cache2[5], 10) >= 0, "first hot page retained in B2 ghost")
+hitsBefore = cache2[6]
+check(arcAccess(cache2, 20) == 1, "hot page 20 still resident")
+check(arcAccess(cache2, 30) == 1, "hot page 30 still resident")
+check(arcAccess(cache2, 40) == 1, "hot page 40 still resident")
+check(cache2[6] == hitsBefore + 3, "hot hits counted after scan")
+ghostsBefore = cache2[8]
+missesBefore = cache2[7]
+check(arcAccess(cache2, 10) == 0, "evicted hot page returns through B2 ghost")
+check(cache2[8] == ghostsBefore + 1 && cache2[7] == missesBefore + 1, "B2 return counted as ghost miss")
+check(findIndex(cache2[3], 10) >= 0 && cache2[3].size() == 4, "all hot pages restored in T2")
+check(arcInvariantsOk(cache2) == 1, "cache2 invariants hold")
+print("  scan misses absorbed without losing T2 pages")
+
+print("Capacity one boundary")
+cache3 = createArc(1)
+check(arcAccess(cache3, 1) == 0, "single slot cold miss")
+check(arcAccess(cache3, 1) == 1, "single slot hit moves to T2")
+check(arcAccess(cache3, 2) == 0, "single slot new miss")
+check(findIndex(cache3[5], 1) >= 0, "single slot evicted page enters B2 ghost")
+check(arcAccess(cache3, 1) == 0, "single slot ghost return")
+check(findIndex(cache3[3], 1) >= 0 && cache3[3].size() == 1, "single slot resident restored to T2")
+check(findIndex(cache3[4], 2) >= 0, "single slot displaced page enters B1 ghost")
+check(arcAccess(cache3, 1) == 1, "single slot repeated hit")
+check(cache3[6] == 2 && cache3[7] == 3 && cache3[8] == 1, "cache3 counters")
+check(cache3[9] == 2, "cache3 eviction count")
+check(arcInvariantsOk(cache3) == 1, "cache3 invariants hold")
+
+print("Randomized stress invariants")
+cache4 = createArc(4)
+rng = [555777]
+steps = 300
+step = 0
+invariantFailures = 0
+while (step < steps) {
+    rngVal = (rng[0] * 1103515245 + 12345) % 2147483648
+    if (rngVal < 0) {
+        rngVal = 0 - rngVal
+    }
+    rng[0] = rngVal
+    key = ((rngVal / 1024) % 15) + 1
+    arcAccess(cache4, key)
+    if (arcInvariantsOk(cache4) != 1) {
+        invariantFailures = invariantFailures + 1
+    }
+    step = step + 1
+}
+check(invariantFailures == 0, "ARC invariants hold across stress run")
+check(cache4[6] + cache4[7] == steps, "hits plus misses equal access count")
+check(cache4[8] <= cache4[7], "ghost hits bounded by misses")
+print("  stress hits:", cache4[6], "misses:", cache4[7], "ghostHits:", cache4[8], "evictions:", cache4[9])
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] arcAdaptiveReplacementRecencyFrequency verified in", elapsed, "ms")
+} else {
+    print("[FAIL] arcAdaptiveReplacementRecencyFrequency had", failureCount[0], "assertion failures")
+}
