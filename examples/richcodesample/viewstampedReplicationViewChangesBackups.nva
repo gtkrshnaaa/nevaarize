@@ -1,0 +1,308 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Viewstamped Replication Suite ===")
+
+func vrQuorumThreshold(n) {
+    if (n <= 1) {
+        return 1
+    }
+    if (n == 2) {
+        return 2
+    }
+    if (n == 3) {
+        return 2
+    }
+    return 3
+}
+
+func createReplica(view) {
+    return [view, 0, [], 0, 0, []]
+}
+
+func primaryForView(view) {
+    return view % 3
+}
+
+func copyLogEntries(log) {
+    out = []
+    i = 0
+    while (i < log.size()) {
+        out.push([log[i][0], log[i][1], log[i][2]])
+        i = i + 1
+    }
+    return out
+}
+
+func applyCommitted(rep) {
+    log = rep[2]
+    commitCount = rep[3]
+    applied = rep[4]
+    executed = rep[5]
+    while (applied < commitCount) {
+        executed.push(log[applied][2])
+        applied = applied + 1
+    }
+    rep[4] = applied
+    return executed.size()
+}
+
+// Replica layout: [view, status, log, commitCount, appliedCount, executed]
+func appendEntryToReplica(rep, view, opNum, op) {
+    if (rep[0] != view || rep[1] != 0) {
+        return 0
+    }
+    log = rep[2]
+    if (opNum <= log.size()) {
+        existing = log[opNum - 1]
+        if (existing[0] == view && existing[2] == op) {
+            return 1
+        }
+        return 0
+    }
+    if (opNum == log.size() + 1) {
+        log.push([view, opNum, op])
+        return 1
+    }
+    return 0
+}
+
+func prepareRequest(replicas, activeIds, view, op, threshold) {
+    primary = primaryForView(view)
+    found = 0
+    i = 0
+    while (i < activeIds.size()) {
+        if (activeIds[i] == primary) {
+            found = 1
+        }
+        i = i + 1
+    }
+    if (found == 0) {
+        return [0, 0, 0, primary]
+    }
+    if (replicas[primary][0] != view || replicas[primary][1] != 0) {
+        return [0, 0, 0, primary]
+    }
+    log = replicas[primary][2]
+    opNum = log.size() + 1
+    log.push([view, opNum, op])
+    acks = 1
+    i = 0
+    while (i < activeIds.size()) {
+        id = activeIds[i]
+        if (id != primary) {
+            if (appendEntryToReplica(replicas[id], view, opNum, op) == 1) {
+                acks = acks + 1
+            }
+        }
+        i = i + 1
+    }
+    if (acks < threshold) {
+        return [0, acks, opNum, primary]
+    }
+    replicas[primary][3] = opNum
+    applyCommitted(replicas[primary])
+    i = 0
+    while (i < activeIds.size()) {
+        id = activeIds[i]
+        if (id != primary) {
+            rep = replicas[id]
+            if (rep[2].size() >= opNum) {
+                entry = rep[2][opNum - 1]
+                if (entry[0] == view && entry[2] == op) {
+                    if (rep[3] < opNum) {
+                        rep[3] = opNum
+                    }
+                    applyCommitted(rep)
+                }
+            }
+        }
+        i = i + 1
+    }
+    return [1, acks, opNum, primary]
+}
+
+func startViewChange(replicas, id, newView) {
+    rep = replicas[id]
+    if (newView < rep[0]) {
+        return 0
+    }
+    if (newView == rep[0]) {
+        if (rep[1] == 1) {
+            return 1
+        }
+        return 0
+    }
+    rep[0] = newView
+    rep[1] = 1
+    return 1
+}
+
+func lastStampedEntry(replicas, id) {
+    log = replicas[id][2]
+    if (log.size() == 0) {
+        return [-1, 0]
+    }
+    last = log[log.size() - 1]
+    return [last[0], last[1]]
+}
+
+func isNewerStamp(a, b) {
+    if (a[0] > b[0]) {
+        return 1
+    }
+    if (a[0] == b[0] && a[1] > b[1]) {
+        return 1
+    }
+    return 0
+}
+
+func selectLatestReplica(replicas, voterIds) {
+    bestId = voterIds[0]
+    bestStamp = lastStampedEntry(replicas, bestId)
+    i = 1
+    while (i < voterIds.size()) {
+        id = voterIds[i]
+        stamp = lastStampedEntry(replicas, id)
+        if (isNewerStamp(stamp, bestStamp) == 1) {
+            bestId = id
+            bestStamp = stamp
+        }
+        i = i + 1
+    }
+    return bestId
+}
+
+func startViewBroadcast(replicas, activeIds, newView, newPrimary, authoritativeLog, threshold) {
+    acks = 0
+    i = 0
+    while (i < activeIds.size()) {
+        id = activeIds[i]
+        rep = replicas[id]
+        if (id == newPrimary) {
+            rep[2] = copyLogEntries(authoritativeLog)
+        } else {
+            rep[2] = copyLogEntries(authoritativeLog)
+        }
+        rep[0] = newView
+        rep[1] = 0
+        acks = acks + 1
+        i = i + 1
+    }
+    if (acks < threshold) {
+        return [0, acks, authoritativeLog.size()]
+    }
+    i = 0
+    while (i < activeIds.size()) {
+        id = activeIds[i]
+        rep = replicas[id]
+        if (rep[3] < authoritativeLog.size()) {
+            rep[3] = authoritativeLog.size()
+        }
+        applyCommitted(rep)
+        i = i + 1
+    }
+    return [1, acks, authoritativeLog.size()]
+}
+
+func logsMatch(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i][0] != b[i][0] || a[i][1] != b[i][1] || a[i][2] != b[i][2]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+threshold = vrQuorumThreshold(3)
+failures = 0
+
+replicas = [createReplica(0), createReplica(0), createReplica(0)]
+firstReq = prepareRequest(replicas, [0, 1, 2], 0, "setX=1", threshold)
+if (firstReq[0] != 1 || firstReq[1] != 3) { failures = failures + 1 }
+if (firstReq[2] != 1 || firstReq[3] != 0) { failures = failures + 1 }
+checkIdx = 0
+while (checkIdx < 3) {
+    if (replicas[checkIdx][2].size() != 1) { failures = failures + 1 }
+    if (replicas[checkIdx][3] != 1) { failures = failures + 1 }
+    if (replicas[checkIdx][4] != 1) { failures = failures + 1 }
+    if (replicas[checkIdx][5].size() != 1 || replicas[checkIdx][5][0] != "setX=1") { failures = failures + 1 }
+    checkIdx = checkIdx + 1
+}
+
+replicas[0][2].push([0, 2, "setY=2"])
+partialLogAck = appendEntryToReplica(replicas[1], 0, 2, "setY=2")
+duplicateLogAck = appendEntryToReplica(replicas[1], 0, 2, "setY=2")
+gapLogAck = appendEntryToReplica(replicas[1], 0, 4, "gapOp")
+if (partialLogAck != 1 || duplicateLogAck != 1) { failures = failures + 1 }
+if (gapLogAck != 0) { failures = failures + 1 }
+if (replicas[1][2].size() != 2) { failures = failures + 1 }
+if (replicas[0][3] != 1 || replicas[1][3] != 1) { failures = failures + 1 }
+
+voteOne = startViewChange(replicas, 1, 1)
+voteTwo = startViewChange(replicas, 2, 1)
+if (voteOne != 1 || voteTwo != 1) { failures = failures + 1 }
+if (replicas[1][0] != 1 || replicas[1][1] != 1) { failures = failures + 1 }
+if (replicas[2][0] != 1 || replicas[2][1] != 1) { failures = failures + 1 }
+
+bestReplica = selectLatestReplica(replicas, [1, 2])
+if (bestReplica != 1) { failures = failures + 1 }
+authoritativeLog = copyLogEntries(replicas[bestReplica][2])
+startViewResult = startViewBroadcast(replicas, [1, 2], 1, bestReplica, authoritativeLog, threshold)
+if (startViewResult[0] != 1 || startViewResult[1] != 2) { failures = failures + 1 }
+if (startViewResult[2] != 2) { failures = failures + 1 }
+if (replicas[1][0] != 1 || replicas[1][1] != 0) { failures = failures + 1 }
+if (replicas[2][0] != 1 || replicas[2][1] != 0) { failures = failures + 1 }
+if (logsMatch(replicas[1][2], replicas[2][2]) != 1) { failures = failures + 1 }
+if (replicas[1][5].size() != 2 || replicas[1][5][1] != "setY=2") { failures = failures + 1 }
+if (replicas[2][5].size() != 2 || replicas[2][5][1] != "setY=2") { failures = failures + 1 }
+if (replicas[1][3] != 2 || replicas[2][3] != 2) { failures = failures + 1 }
+
+secondReq = prepareRequest(replicas, [1, 2], 1, "setZ=3", threshold)
+if (secondReq[0] != 1 || secondReq[1] != 2) { failures = failures + 1 }
+if (secondReq[2] != 3 || secondReq[3] != 1) { failures = failures + 1 }
+if (replicas[1][5].size() != 3 || replicas[1][5][2] != "setZ=3") { failures = failures + 1 }
+if (replicas[2][5].size() != 3 || replicas[2][5][2] != "setZ=3") { failures = failures + 1 }
+
+stalePrepare = appendEntryToReplica(replicas[2], 0, 3, "staleOp")
+duplicateCurrent = appendEntryToReplica(replicas[2], 1, 3, "setZ=3")
+conflictingCurrent = appendEntryToReplica(replicas[2], 1, 3, "wrongOp")
+gapCurrent = appendEntryToReplica(replicas[2], 1, 5, "gapOp")
+if (stalePrepare != 0 || conflictingCurrent != 0 || gapCurrent != 0) { failures = failures + 1 }
+if (duplicateCurrent != 1) { failures = failures + 1 }
+if (replicas[2][2].size() != 3) { failures = failures + 1 }
+
+freshReplicas = [createReplica(0), createReplica(0), createReplica(0)]
+singleVote = startViewChange(freshReplicas, 0, 1)
+if (singleVote != 1) { failures = failures + 1 }
+if (singleVote >= threshold) { failures = failures + 1 }
+secondVote = startViewChange(freshReplicas, 1, 1)
+if (singleVote + secondVote < threshold) { failures = failures + 1 }
+staleViewVote = startViewChange(freshReplicas, 0, 0)
+duplicateViewVote = startViewChange(freshReplicas, 0, 1)
+if (staleViewVote != 0) { failures = failures + 1 }
+if (duplicateViewVote != 1) { failures = failures + 1 }
+
+singleActiveReplicas = [createReplica(0), createReplica(0), createReplica(0)]
+soloReq = prepareRequest(singleActiveReplicas, [0], 0, "soloOp", threshold)
+if (soloReq[0] != 0 || soloReq[1] != 1) { failures = failures + 1 }
+if (singleActiveReplicas[0][3] != 0 || singleActiveReplicas[0][4] != 0) { failures = failures + 1 }
+if (singleActiveReplicas[0][2].size() != 1) { failures = failures + 1 }
+
+pairActiveReplicas = [createReplica(0), createReplica(0), createReplica(0)]
+pairReq = prepareRequest(pairActiveReplicas, [0, 1], 0, "pairOp", threshold)
+if (pairReq[0] != 1 || pairReq[1] != 2) { failures = failures + 1 }
+if (pairActiveReplicas[0][3] != 1 || pairActiveReplicas[1][3] != 1) { failures = failures + 1 }
+if (pairActiveReplicas[0][5].size() != 1 || pairActiveReplicas[1][5].size() != 1) { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] viewstampedReplicationViewChangesBackups verified in", elapsed, "ms")
+} else {
+    print("[FAIL] viewstampedReplicationViewChangesBackups assertion mismatch", failures)
+}
