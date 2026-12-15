@@ -1,0 +1,394 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Lock-Free Skip List Atomic Marked Nodes ===")
+
+func createSkipList() {
+    return [[-1], [0], [-1], [-1], [0], [1], 0, 0, 0]
+}
+
+func getNext(state, level, node) {
+    if (level == 0) {
+        return state[2][node]
+    }
+    return state[3][node]
+}
+
+func setNext(state, level, node, target) {
+    if (level == 0) {
+        state[2][node] = target
+    } else {
+        state[3][node] = target
+    }
+}
+
+func casNext(state, level, pred, expected, target) {
+    if (getNext(state, level, pred) == expected) {
+        setNext(state, level, pred, target)
+        return 1
+    }
+    state[7] = state[7] + 1
+    return 0
+}
+
+func findPredWithHelp(state, level, key) {
+    curr = 0
+    guard = 0
+    while (guard < 2000) {
+        guard = guard + 1
+        nxt = getNext(state, level, curr)
+        if (nxt == -1) {
+            return [curr, -1]
+        }
+        if (state[4][nxt] == 1) {
+            nn = getNext(state, level, nxt)
+            if (getNext(state, level, curr) == nxt) {
+                if (casNext(state, level, curr, nxt, nn) == 1) {
+                    state[8] = state[8] + 1
+                }
+            }
+            continue
+        }
+        if (state[0][nxt] < key) {
+            curr = nxt
+        } else {
+            return [curr, nxt]
+        }
+    }
+    return [curr, -1]
+}
+
+func insertKey(state, key, val) {
+    guard = 0
+    while (guard < 2000) {
+        guard = guard + 1
+        pr = findPredWithHelp(state, 0, key)
+        pred = pr[0]
+        nxt = pr[1]
+        if (nxt != -1 && state[0][nxt] == key && state[4][nxt] == 0) {
+            state[1][nxt] = val
+            return 1
+        }
+        promoted = 0
+        if (key % 4 == 0) {
+            promoted = 1
+        }
+        idx = state[0].size()
+        state[0].push(key)
+        state[1].push(val)
+        state[2].push(nxt)
+        state[3].push(-1)
+        state[4].push(0)
+        state[5].push(promoted)
+        if (casNext(state, 0, pred, nxt, idx) == 1) {
+            state[6] = state[6] + 1
+        } else {
+            return 0
+        }
+        if (promoted == 1) {
+            topDone = 0
+            topGuard = 0
+            while (topDone == 0 && topGuard < 2000) {
+                topGuard = topGuard + 1
+                tpr = findPredWithHelp(state, 1, key)
+                tpred = tpr[0]
+                tnxt = tpr[1]
+                state[3][idx] = tnxt
+                if (casNext(state, 1, tpred, tnxt, idx) == 1) {
+                    topDone = 1
+                }
+            }
+        }
+        return 1
+    }
+    return 0
+}
+
+func deleteKey(state, key) {
+    guard = 0
+    while (guard < 2000) {
+        guard = guard + 1
+        pr = findPredWithHelp(state, 0, key)
+        nxt = pr[1]
+        if (nxt != -1 && state[0][nxt] == key && state[4][nxt] == 0) {
+            state[4][nxt] = 1
+            state[6] = state[6] - 1
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+func lookupKey(state, key) {
+    curr = 0
+    guard = 0
+    while (guard < 2000) {
+        guard = guard + 1
+        nxt = getNext(state, 0, curr)
+        if (nxt == -1) {
+            return -1
+        }
+        if (state[4][nxt] == 1) {
+            nn = getNext(state, 0, nxt)
+            if (getNext(state, 0, curr) == nxt) {
+                if (casNext(state, 0, curr, nxt, nn) == 1) {
+                    state[8] = state[8] + 1
+                }
+            }
+            continue
+        }
+        if (state[0][nxt] == key) {
+            return state[1][nxt]
+        }
+        if (state[0][nxt] > key) {
+            return -1
+        }
+        curr = nxt
+    }
+    return -1
+}
+
+func cleanupLevel(state, level) {
+    removed = 0
+    curr = 0
+    guard = 0
+    while (guard < 3000) {
+        guard = guard + 1
+        nxt = getNext(state, level, curr)
+        if (nxt == -1) {
+            break
+        }
+        if (state[4][nxt] == 1) {
+            nn = getNext(state, level, nxt)
+            if (getNext(state, level, curr) == nxt) {
+                if (casNext(state, level, curr, nxt, nn) == 1) {
+                    removed = removed + 1
+                    state[8] = state[8] + 1
+                }
+            }
+        } else {
+            curr = nxt
+        }
+    }
+    return removed
+}
+
+func verifySortedLevel(state, level) {
+    curr = 0
+    prev = -1000000
+    count = 0
+    guard = 0
+    while (guard < 3000) {
+        guard = guard + 1
+        nxt = getNext(state, level, curr)
+        if (nxt == -1) {
+            break
+        }
+        if (state[4][nxt] == 1) {
+            return -1
+        }
+        key = state[0][nxt]
+        if (key <= prev) {
+            return -1
+        }
+        prev = key
+        count = count + 1
+        curr = nxt
+    }
+    return count
+}
+
+func rawContainsKey(state, level, key) {
+    curr = 0
+    guard = 0
+    while (guard < 3000) {
+        guard = guard + 1
+        nxt = getNext(state, level, curr)
+        if (nxt == -1) {
+            return 0
+        }
+        if (state[0][nxt] == key) {
+            return 1
+        }
+        curr = nxt
+    }
+    return 0
+}
+
+func verifyPromotedTop(state) {
+    curr = 0
+    guard = 0
+    while (guard < 3000) {
+        guard = guard + 1
+        nxt = getNext(state, 1, curr)
+        if (nxt == -1) {
+            break
+        }
+        if (state[5][nxt] != 1 || state[0][nxt] % 4 != 0) {
+            return 0
+        }
+        curr = nxt
+    }
+    return 1
+}
+
+func collectLevelKeys(state, level) {
+    keys = []
+    curr = 0
+    guard = 0
+    while (guard < 3000) {
+        guard = guard + 1
+        nxt = getNext(state, level, curr)
+        if (nxt == -1) {
+            break
+        }
+        if (state[4][nxt] == 0) {
+            keys.push(state[0][nxt])
+        }
+        curr = nxt
+    }
+    return keys
+}
+
+failures = 0
+
+sl = createSkipList()
+if (lookupKey(sl, 10) != -1 || deleteKey(sl, 10) != 0) {
+    print("[FAIL] empty skip list lookup or delete failed")
+    failures = failures + 1
+}
+allKeys = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+i = 0
+while (i < allKeys.size()) {
+    k = allKeys[i]
+    if (insertKey(sl, k, k * 2) != 1) {
+        print("[FAIL] insert failed at", k)
+        failures = failures + 1
+    }
+    i = i + 1
+}
+if (sl[6] != 10) {
+    print("[FAIL] active count expected 10 got", sl[6])
+    failures = failures + 1
+}
+if (lookupKey(sl, 20) != 40 || lookupKey(sl, 90) != 180 || lookupKey(sl, 15) != -1 || lookupKey(sl, 5) != -1 || lookupKey(sl, 105) != -1) {
+    print("[FAIL] lookup boundary checks failed")
+    failures = failures + 1
+}
+if (insertKey(sl, 30, 999) != 1 || lookupKey(sl, 30) != 999 || sl[6] != 10) {
+    print("[FAIL] duplicate update failed")
+    failures = failures + 1
+}
+bottomCount = verifySortedLevel(sl, 0)
+topCount = verifySortedLevel(sl, 1)
+if (bottomCount != 10 || topCount != 5 || verifyPromotedTop(sl) != 1) {
+    print("[FAIL] level structure mismatch bottom", bottomCount, "top", topCount)
+    failures = failures + 1
+}
+topKeys = collectLevelKeys(sl, 1)
+if (topKeys.size() != 5 || topKeys[0] != 20 || topKeys[4] != 100) {
+    print("[FAIL] promoted top keys mismatch")
+    failures = failures + 1
+}
+print("  Two level skip list sorted chain and promotion verified")
+
+if (deleteKey(sl, 30) != 1 || sl[6] != 9) {
+    print("[FAIL] delete existing key failed")
+    failures = failures + 1
+}
+if (rawContainsKey(sl, 0, 30) != 1) {
+    print("[FAIL] deleted node was not logically marked while linked")
+    failures = failures + 1
+}
+helpedBefore = sl[8]
+if (lookupKey(sl, 30) != -1) {
+    print("[FAIL] marked node still visible to lookup")
+    failures = failures + 1
+}
+if (lookupKey(sl, 40) != 80) {
+    print("[FAIL] lookup after marked unlink failed")
+    failures = failures + 1
+}
+if (rawContainsKey(sl, 0, 30) != 0) {
+    print("[FAIL] marked node not physically unlinked on traversal")
+    failures = failures + 1
+}
+if (sl[8] <= helpedBefore) {
+    print("[FAIL] helped unlink counter did not advance")
+    failures = failures + 1
+}
+if (deleteKey(sl, 30) != 0 || deleteKey(sl, 25) != 0) {
+    print("[FAIL] delete absent key returned success")
+    failures = failures + 1
+}
+
+if (deleteKey(sl, 40) != 1) {
+    print("[FAIL] delete promoted node failed")
+    failures = failures + 1
+}
+if (rawContainsKey(sl, 1, 40) != 1 || rawContainsKey(sl, 0, 40) != 1) {
+    print("[FAIL] promoted node not marked in both levels before cleanup")
+    failures = failures + 1
+}
+topRemoved = cleanupLevel(sl, 1)
+bottomRemoved = cleanupLevel(sl, 0)
+if (topRemoved < 1 || bottomRemoved < 1) {
+    print("[FAIL] cleanup did not unlink marked promoted node")
+    failures = failures + 1
+}
+if (verifySortedLevel(sl, 0) != 8 || verifySortedLevel(sl, 1) != 4 || verifyPromotedTop(sl) != 1) {
+    print("[FAIL] structure invalid after promoted cleanup")
+    failures = failures + 1
+}
+if (lookupKey(sl, 40) != -1 || lookupKey(sl, 10) != 20 || lookupKey(sl, 100) != 200) {
+    print("[FAIL] lookup after promoted cleanup mismatch")
+    failures = failures + 1
+}
+print("  Marked node logical deletion, helping unlink, and cleanup verified")
+
+remaining = [10, 20, 50, 60, 70, 80, 90, 100]
+i = 0
+while (i < remaining.size()) {
+    if (deleteKey(sl, remaining[i]) != 1) {
+        print("[FAIL] final delete failed at", remaining[i])
+        failures = failures + 1
+    }
+    i = i + 1
+}
+cleanupLevel(sl, 0)
+cleanupLevel(sl, 1)
+if (sl[6] != 0 || verifySortedLevel(sl, 0) != 0 || verifySortedLevel(sl, 1) != 0) {
+    print("[FAIL] skip list not empty after full deletion")
+    failures = failures + 1
+}
+
+sl2 = createSkipList()
+insertKey(sl2, 10, 10)
+insertKey(sl2, 30, 30)
+prStale = findPredWithHelp(sl2, 0, 25)
+predIdx = prStale[0]
+oldNextIdx = prStale[1]
+insertKey(sl2, 20, 20)
+failsBefore = sl2[7]
+if (casNext(sl2, 0, predIdx, oldNextIdx, 0) != 0) {
+    print("[FAIL] stale predecessor CAS unexpectedly succeeded")
+    failures = failures + 1
+}
+if (sl2[7] != failsBefore + 1) {
+    print("[FAIL] CAS failure counter not updated")
+    failures = failures + 1
+}
+insertKey(sl2, 25, 25)
+if (verifySortedLevel(sl2, 0) != 4 || lookupKey(sl2, 25) != 25) {
+    print("[FAIL] skip list corrupted after stale CAS rejection")
+    failures = failures + 1
+}
+print("  Stale predecessor CAS rejection verified, total CAS failures:", sl2[7])
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] lockFreeSkipListAtomicMarkedNodes verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lockFreeSkipListAtomicMarkedNodes failures:", failures)
+}
