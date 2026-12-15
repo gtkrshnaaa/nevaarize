@@ -1,0 +1,205 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+print("=== Nevaarize Rigid Body Physics 2D Impulse Collision ===")
+
+func absVal(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+// Body layout: x, y, vx, vy, mass, invMass, inertia, invInertia, radius, omega.
+func makeCircleBody(x, y, vx, vy, mass, radius, omega) {
+    inertia = 0.5 * mass * radius * radius
+    return [x, y, vx, vy, mass, 1.0 / mass, inertia, 1.0 / inertia, radius, omega]
+}
+
+func kineticEnergy(a, b) {
+    ea = 0.5 * a[4] * (a[2] * a[2] + a[3] * a[3]) + 0.5 * a[6] * a[9] * a[9]
+    eb = 0.5 * b[4] * (b[2] * b[2] + b[3] * b[3]) + 0.5 * b[6] * b[9] * b[9]
+    return ea + eb
+}
+
+func momentumX(body) {
+    return body[4] * body[2]
+}
+
+func momentumY(body) {
+    return body[4] * body[3]
+}
+
+func angularMomentum(body) {
+    orbital = body[0] * momentumY(body) - body[1] * momentumX(body)
+    return orbital + body[6] * body[9]
+}
+
+func resolveCollision(a, b, restitution, friction) {
+    dx = b[0] - a[0]
+    dy = b[1] - a[1]
+    dist2 = dx * dx + dy * dy
+    rsum = a[8] + b[8]
+    if (dist2 > rsum * rsum + 0.000000001) {
+        return 0
+    }
+    if (dist2 < 0.000000000001) {
+        return 0
+    }
+    dist = m.Sqrt(dist2)
+    nx = dx / dist
+    ny = dy / dist
+
+    raX = nx * a[8]
+    raY = ny * a[8]
+    rbX = -nx * b[8]
+    rbY = -ny * b[8]
+
+    vaX = a[2] - a[9] * raY
+    vaY = a[3] + a[9] * raX
+    vbX = b[2] - b[9] * rbY
+    vbY = b[3] + b[9] * rbX
+    rvx = vbX - vaX
+    rvy = vbY - vaY
+    vn = rvx * nx + rvy * ny
+    if (vn >= 0.0) {
+        return 0
+    }
+
+    raCrossN = raX * ny - raY * nx
+    rbCrossN = rbX * ny - rbY * nx
+    denom = a[5] + b[5] + raCrossN * raCrossN * a[7] + rbCrossN * rbCrossN * b[7]
+    if (denom <= 0.0) {
+        return 0
+    }
+    jn = -(1.0 + restitution) * vn / denom
+
+    tx = -ny
+    ty = nx
+    vt = rvx * tx + rvy * ty
+    raCrossT = raX * ty - raY * tx
+    rbCrossT = rbX * ty - rbY * tx
+    denomT = a[5] + b[5] + raCrossT * raCrossT * a[7] + rbCrossT * rbCrossT * b[7]
+    jt = 0.0
+    if (denomT > 0.0) {
+        jt = -vt / denomT
+        maxFriction = friction * jn
+        if (jt > maxFriction) {
+            jt = maxFriction
+        }
+        if (jt < -maxFriction) {
+            jt = -maxFriction
+        }
+    }
+
+    jx = jn * nx + jt * tx
+    jy = jn * ny + jt * ty
+
+    a[2] = a[2] - jx * a[5]
+    a[3] = a[3] - jy * a[5]
+    b[2] = b[2] + jx * b[5]
+    b[3] = b[3] + jy * b[5]
+
+    torqueA = raX * (-jy) - raY * (-jx)
+    torqueB = rbX * jy - rbY * jx
+    a[9] = a[9] + torqueA * a[7]
+    b[9] = b[9] + torqueB * b[7]
+    return 1
+}
+
+failures = 0
+
+// Two discs exactly touching along the 3-4-5 normal with offset velocity.
+bodyA = makeCircleBody(0.0, 0.0, 2.0, 0.2, 2.0, 1.0, 0.0)
+bodyB = makeCircleBody(1.6, 1.2, -1.0, 1.5, 1.0, 1.0, 0.0)
+
+pxBefore = momentumX(bodyA) + momentumX(bodyB)
+pyBefore = momentumY(bodyA) + momentumY(bodyB)
+angBefore = angularMomentum(bodyA) + angularMomentum(bodyB)
+keBefore = kineticEnergy(bodyA, bodyB)
+
+hit = resolveCollision(bodyA, bodyB, 0.5, 0.4)
+if (hit != 1) {
+    failures = failures + 1
+    print("  [FAIL] touching approaching bodies should collide")
+}
+
+pxAfter = momentumX(bodyA) + momentumX(bodyB)
+pyAfter = momentumY(bodyA) + momentumY(bodyB)
+if (absVal(pxAfter - pxBefore) > 0.000001 || absVal(pyAfter - pyBefore) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] linear momentum not conserved by impulse")
+}
+
+angAfter = angularMomentum(bodyA) + angularMomentum(bodyB)
+if (absVal(angAfter - angBefore) > 0.00001) {
+    failures = failures + 1
+    print("  [FAIL] angular momentum not conserved by impulse")
+}
+
+keAfter = kineticEnergy(bodyA, bodyB)
+if (keAfter > keBefore + 0.000000001) {
+    failures = failures + 1
+    print("  [FAIL] collision increased kinetic energy")
+}
+
+if (absVal(bodyA[9]) < 0.000001 || absVal(bodyB[9]) < 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] tangential friction did not update angular velocities")
+}
+
+// Second call must find separating velocities and return no impulse.
+vxA = bodyA[2]
+vyA = bodyA[3]
+vxB = bodyB[2]
+vyB = bodyB[3]
+if (resolveCollision(bodyA, bodyB, 0.5, 0.4) != 0) {
+    failures = failures + 1
+    print("  [FAIL] separating bodies should not collide again")
+}
+if (bodyA[2] != vxA || bodyA[3] != vyA || bodyB[2] != vxB || bodyB[3] != vyB) {
+    failures = failures + 1
+    print("  [FAIL] separating check mutated velocities")
+}
+
+// Boundary: non overlapping distant bodies produce no impulse.
+farA = makeCircleBody(0.0, 0.0, 3.0, 0.0, 1.0, 1.0, 0.0)
+farB = makeCircleBody(5.0, 0.0, -3.0, 0.0, 1.0, 1.0, 0.0)
+if (resolveCollision(farA, farB, 0.8, 0.2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] separated bodies reported collision")
+}
+if (farA[2] != 3.0 || farB[2] != -3.0) {
+    failures = failures + 1
+    print("  [FAIL] separated bodies changed velocity")
+}
+
+// Boundary: elastic head on collision swaps momentum correctly.
+headA = makeCircleBody(0.0, 0.0, 2.0, 0.0, 2.0, 1.0, 0.0)
+headB = makeCircleBody(2.0, 0.0, -1.0, 0.0, 1.0, 1.0, 0.0)
+hpx = momentumX(headA) + momentumX(headB)
+hke = kineticEnergy(headA, headB)
+if (resolveCollision(headA, headB, 1.0, 0.0) != 1) {
+    failures = failures + 1
+    print("  [FAIL] elastic head on collision missed")
+}
+if (absVal(momentumX(headA) + momentumX(headB) - hpx) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] elastic momentum mismatch")
+}
+if (absVal(kineticEnergy(headA, headB) - hke) > 0.00001) {
+    failures = failures + 1
+    print("  [FAIL] elastic kinetic energy not conserved")
+}
+if (headA[2] >= headB[2]) {
+    failures = failures + 1
+    print("  [FAIL] elastic bodies not separating after collision")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] rigidBodyPhysics2DImpulseCollision verified in", elapsed, "ms")
+} else {
+    print("[FAIL] rigidBodyPhysics2DImpulseCollision had", failures, "assertion failures")
+}
