@@ -1,0 +1,203 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Text normalization pipeline with Unicode case folding, accent stripping, stopword filtering
+
+print("=== Nevaarize Stopwords Case Folding Normalization ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func foldLatinOne(cp) {
+    if (cp >= 192 && cp <= 197) { return "a" }
+    elif (cp == 198) { return "ae" }
+    elif (cp == 199) { return "c" }
+    elif (cp == 208) { return "d" }
+    elif (cp >= 200 && cp <= 203) { return "e" }
+    elif (cp >= 204 && cp <= 207) { return "i" }
+    elif (cp == 209) { return "n" }
+    elif (cp >= 210 && cp <= 214) { return "o" }
+    elif (cp == 216) { return "o" }
+    elif (cp >= 217 && cp <= 220) { return "u" }
+    elif (cp == 221) { return "y" }
+    elif (cp == 222) { return "th" }
+    elif (cp == 223) { return "ss" }
+    elif (cp >= 224 && cp <= 229) { return "a" }
+    elif (cp == 230) { return "ae" }
+    elif (cp == 231) { return "c" }
+    elif (cp == 240) { return "d" }
+    elif (cp >= 232 && cp <= 235) { return "e" }
+    elif (cp >= 236 && cp <= 239) { return "i" }
+    elif (cp == 241) { return "n" }
+    elif (cp >= 242 && cp <= 246) { return "o" }
+    elif (cp == 248) { return "o" }
+    elif (cp >= 249 && cp <= 252) { return "u" }
+    elif (cp == 253) { return "y" }
+    elif (cp == 254) { return "th" }
+    elif (cp == 255) { return "y" }
+    return ""
+}
+
+func normalizeText(text) {
+    out = ""
+    i = 0
+    n = s.length(text)
+    while (i < n) {
+        b = s.charCodeAt(text, i)
+        if (b >= 65 && b <= 90) {
+            out = out + s.charAt("abcdefghijklmnopqrstuvwxyz", b - 65)
+            i = i + 1
+        } elif (b >= 97 && b <= 122) {
+            out = out + s.substring(text, i, 1)
+            i = i + 1
+        } elif (b >= 194 && b <= 223) {
+            if (i + 1 < n) {
+                cp = ((b & 31) << 6) | (s.charCodeAt(text, i + 1) & 63)
+                folded = foldLatinOne(cp)
+                if (folded != "") {
+                    out = out + folded
+                }
+                i = i + 2
+            } else {
+                i = n
+            }
+        } elif (b >= 224 && b <= 239) {
+            if (i + 2 < n) {
+                i = i + 3
+            } else {
+                i = n
+            }
+        } elif (b >= 240) {
+            if (i + 3 < n) {
+                i = i + 4
+            } else {
+                i = n
+            }
+        } elif (b >= 128) {
+            i = i + 1
+        } else {
+            out = out + s.substring(text, i, 1)
+            i = i + 1
+        }
+    }
+    return out
+}
+
+func tokenizeNormalized(norm) {
+    tokens = []
+    current = ""
+    allowed = "abcdefghijklmnopqrstuvwxyz0123456789"
+    i = 0
+    n = s.length(norm)
+    while (i < n) {
+        ch = s.charAt(norm, i)
+        if (s.indexOf(allowed, ch) >= 0) {
+            current = current + ch
+        } else {
+            if (current != "") {
+                tokens.push(current)
+                current = ""
+            }
+        }
+        i = i + 1
+    }
+    if (current != "") {
+        tokens.push(current)
+    }
+    return tokens
+}
+
+func buildStopSet() {
+    words = [
+        "a", "an", "and", "are", "as", "at", "be", "been", "by", "for",
+        "from", "in", "is", "it", "of", "on", "or", "that", "the", "this",
+        "to", "was", "were", "with"
+    ]
+    stopSet = {}
+    i = 0
+    while (i < words.size()) {
+        stopSet[words[i]] = 1
+        i = i + 1
+    }
+    return stopSet
+}
+
+func filterStopwords(tokens, stopSet) {
+    result = []
+    i = 0
+    while (i < tokens.size()) {
+        tok = tokens[i]
+        if (!stopSet.has(tok)) {
+            result.push(tok)
+        }
+        i = i + 1
+    }
+    return result
+}
+
+func normalizeAndFilter(text, stopSet) {
+    norm = normalizeText(text)
+    tokens = tokenizeNormalized(norm)
+    filtered = filterStopwords(tokens, stopSet)
+    return [norm, tokens, filtered]
+}
+
+func equalStringArray(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+stopSet = buildStopSet()
+
+case1 = normalizeAndFilter("The Café, naïve RÉSUMÉ and Über façade!", stopSet)
+failures = failures + check(case1[0] == "the cafe, naive resume and uber facade!", "accent folding and ascii lowercasing must normalize mixed case text")
+failures = failures + check(equalStringArray(case1[2], ["cafe", "naive", "resume", "uber", "facade"]) == 1, "stopword filtering must retain content tokens")
+
+case2 = normalizeAndFilter("ÀÉÎÕÜ Ç Ñ Straße Æther", stopSet)
+failures = failures + check(case2[0] == "aeiou c n strasse aether", "uppercase accented letters and ligatures must fold to ascii")
+failures = failures + check(equalStringArray(case2[2], ["aeiou", "c", "n", "strasse", "aether"]) == 1, "folded tokens must keep all content words")
+
+case3 = normalizeAndFilter("The and OF to in is are", stopSet)
+failures = failures + check(case3[0] == "the and of to in is are", "stopword only text must still normalize")
+failures = failures + check(case3[2].size() == 0, "stopword only text must filter to empty list")
+
+case4 = normalizeAndFilter("state-of-the-art compiler 2026", stopSet)
+failures = failures + check(equalStringArray(case4[2], ["state", "art", "compiler", "2026"]) == 1, "hyphen and digit tokenization must preserve alphanumeric tokens")
+
+case5 = normalizeAndFilter("", stopSet)
+failures = failures + check(case5[0] == "" && case5[1].size() == 0 && case5[2].size() == 0, "empty input boundary must yield empty outputs")
+
+case6 = normalizeAndFilter("Hello, HELLO world!", stopSet)
+failures = failures + check(equalStringArray(case6[1], ["hello", "hello", "world"]) == 1, "tokenization must preserve repeated words")
+
+case7 = normalizeAndFilter("München", stopSet)
+failures = failures + check(case7[0] == "munchen" && equalStringArray(case7[2], ["munchen"]) == 1, "single accented word must strip diacritic")
+
+failures = failures + check(normalizeText("ASCII 123 !?") == "ascii 123 !?", "punctuation and digits must pass through unchanged")
+
+print("  Stopword count:", stopSet.keys().size())
+print("  Mixed case normalized:", case1[0])
+print("  Filtered tokens:", case1[2].size())
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] stopwordsCaseFoldingNormalization verified in", elapsed, "ms")
+} else {
+    print("[FAIL] stopwordsCaseFoldingNormalization had", failures, "assertion failures")
+}
