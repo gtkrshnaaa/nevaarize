@@ -1,0 +1,216 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Wireworld cellular automaton states: 0 empty, 1 head, 2 tail, 3 conductor.
+
+print("=== Nevaarize Wireworld Cellular Automaton Logic Gates Suite ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func makeZeroGrid(rows, cols) {
+    grid = []
+    r = 0
+    while (r < rows) {
+        row = []
+        c = 0
+        while (c < cols) {
+            row.push(0)
+            c = c + 1
+        }
+        grid.push(row)
+        r = r + 1
+    }
+    return grid
+}
+
+func cloneGrid(grid, rows, cols) {
+    out = []
+    r = 0
+    while (r < rows) {
+        row = []
+        c = 0
+        while (c < cols) {
+            row.push(grid[r][c])
+            c = c + 1
+        }
+        out.push(row)
+        r = r + 1
+    }
+    return out
+}
+
+func wireStep(grid, rows, cols) {
+    next = []
+    r = 0
+    while (r < rows) {
+        row = []
+        c = 0
+        while (c < cols) {
+            state = grid[r][c]
+            if (state == 0) {
+                row.push(0)
+            } elif (state == 1) {
+                row.push(2)
+            } elif (state == 2) {
+                row.push(3)
+            } else {
+                heads = 0
+                if (r > 0 && grid[r - 1][c] == 1) {
+                    heads = heads + 1
+                }
+                if (r < rows - 1 && grid[r + 1][c] == 1) {
+                    heads = heads + 1
+                }
+                if (c > 0 && grid[r][c - 1] == 1) {
+                    heads = heads + 1
+                }
+                if (c < cols - 1 && grid[r][c + 1] == 1) {
+                    heads = heads + 1
+                }
+                if (heads == 1 || heads == 2) {
+                    row.push(1)
+                } else {
+                    row.push(3)
+                }
+            }
+            c = c + 1
+        }
+        next.push(row)
+        r = r + 1
+    }
+    return next
+}
+
+func countHeads(grid, rows, cols) {
+    total = 0
+    r = 0
+    while (r < rows) {
+        c = 0
+        while (c < cols) {
+            if (grid[r][c] == 1) {
+                total = total + 1
+            }
+            c = c + 1
+        }
+        r = r + 1
+    }
+    return total
+}
+
+failures = 0
+
+// Local rule verification on a single center cell.
+gEmpty = makeZeroGrid(3, 3)
+gEmpty[1][1] = 0
+gEmpty[0][1] = 1
+gEmpty[1][0] = 0
+nEmpty = wireStep(gEmpty, 3, 3)
+failures = failures + check(nEmpty[1][1] == 0, "empty cell stays empty despite adjacent head")
+
+gHead = makeZeroGrid(3, 3)
+gHead[1][1] = 1
+failures = failures + check(wireStep(gHead, 3, 3)[1][1] == 2, "electron head becomes tail")
+
+gTail = makeZeroGrid(3, 3)
+gTail[1][1] = 2
+failures = failures + check(wireStep(gTail, 3, 3)[1][1] == 3, "electron tail becomes conductor")
+
+gZero = makeZeroGrid(3, 3)
+gZero[1][1] = 3
+failures = failures + check(wireStep(gZero, 3, 3)[1][1] == 3, "conductor with zero heads stays conductor")
+
+gOne = makeZeroGrid(3, 3)
+gOne[1][1] = 3
+gOne[0][1] = 1
+failures = failures + check(wireStep(gOne, 3, 3)[1][1] == 1, "conductor with one head becomes head")
+
+gTwo = makeZeroGrid(3, 3)
+gTwo[1][1] = 3
+gTwo[0][1] = 1
+gTwo[1][0] = 1
+failures = failures + check(wireStep(gTwo, 3, 3)[1][1] == 1, "conductor with two heads becomes head")
+
+gThree = makeZeroGrid(3, 3)
+gThree[1][1] = 3
+gThree[0][1] = 1
+gThree[1][0] = 1
+gThree[2][1] = 1
+failures = failures + check(wireStep(gThree, 3, 3)[1][1] == 3, "conductor with three heads is suppressed")
+
+rows = 11
+cols = 13
+grid = makeZeroGrid(rows, cols)
+c = 0
+while (c < cols) {
+    grid[5][c] = 3
+    c = c + 1
+}
+r = 1
+while (r < 10) {
+    grid[r][6] = 3
+    r = r + 1
+}
+grid[5][0] = 2
+grid[5][1] = 1
+
+original = cloneGrid(grid, rows, cols)
+maxHeads = 0
+stepCount = 0
+while (stepCount < 12) {
+    grid = wireStep(grid, rows, cols)
+    heads = countHeads(grid, rows, cols)
+    if (heads > maxHeads) {
+        maxHeads = heads
+    }
+    stepCount = stepCount + 1
+}
+
+failures = failures + check(maxHeads >= 3, "splitter junction branches pulse into three heads")
+
+emptyUntouched = 1
+r = 0
+while (r < rows) {
+    c = 0
+    while (c < cols) {
+        if (original[r][c] == 0 && grid[r][c] != 0) {
+            emptyUntouched = 0
+        }
+        c = c + 1
+    }
+    r = r + 1
+}
+failures = failures + check(emptyUntouched == 1, "empty cells never become conductive")
+
+// Deterministic replay from same initial state.
+grid2 = cloneGrid(original, rows, cols)
+stepCount = 0
+while (stepCount < 12) {
+    grid2 = wireStep(grid2, rows, cols)
+    stepCount = stepCount + 1
+}
+sameGrid = 1
+r = 0
+while (r < rows) {
+    c = 0
+    while (c < cols) {
+        if (grid[r][c] != grid2[r][c]) {
+            sameGrid = 0
+        }
+        c = c + 1
+    }
+    r = r + 1
+}
+failures = failures + check(sameGrid == 1, "replay produces identical wireworld state")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] wireworldCellularAutomatonLogicGates verified in", elapsed, "ms")
+} else {
+    print("[FAIL] wireworldCellularAutomatonLogicGates had", failures, "assertion failures")
+}
