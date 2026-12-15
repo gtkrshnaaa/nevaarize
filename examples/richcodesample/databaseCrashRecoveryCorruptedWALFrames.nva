@@ -1,0 +1,163 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Database WAL Crash Recovery Audit ===")
+
+func walChecksum(lsn, pageId, val) {
+    return (lsn * 31 + pageId * 17 + val * 13 + 7) % 251
+}
+
+func makeFrame(lsn, pageId, val) {
+    return [lsn, pageId, val, walChecksum(lsn, pageId, val)]
+}
+
+func copyPages(pages) {
+    copy = []
+    i = 0
+    while (i < pages.size()) {
+        copy.push(pages[i])
+        i = i + 1
+    }
+    return copy
+}
+
+func recoverSnapshot(basePages, frames) {
+    pages = copyPages(basePages)
+    valid = 0
+    corrupt = 0
+    i = 0
+    while (i < frames.size() && corrupt == 0) {
+        fr = frames[i]
+        expectedLsn = i + 1
+        checksumOk = fr[3] == walChecksum(fr[0], fr[1], fr[2])
+        pageOk = fr[1] >= 0 && fr[1] < pages.size()
+        lsnOk = fr[0] == expectedLsn
+        if (!checksumOk || !pageOk || !lsnOk) {
+            corrupt = 1
+        } else {
+            pages[fr[1]] = fr[2]
+            valid = valid + 1
+            i = i + 1
+        }
+    }
+    return [pages, valid, corrupt]
+}
+
+failures = 0
+base = [10, 20, 30]
+
+// Clean WAL applies every frame in order.
+cleanFrames = [
+    makeFrame(1, 0, 5),
+    makeFrame(2, 1, 25),
+    makeFrame(3, 2, 35),
+    makeFrame(4, 0, 7),
+    makeFrame(5, 2, 40)
+]
+cleanRes = recoverSnapshot(base, cleanFrames)
+if (cleanRes[1] != 5 || cleanRes[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] clean WAL should apply all frames")
+}
+if (cleanRes[0][0] != 7 || cleanRes[0][1] != 25 || cleanRes[0][2] != 40) {
+    failures = failures + 1
+    print("  [FAIL] clean WAL final page values mismatch")
+}
+if (base[0] != 10 || base[1] != 20 || base[2] != 30) {
+    failures = failures + 1
+    print("  [FAIL] recovery mutated base page array")
+}
+
+// Corrupted middle frame with valid trailing frames must stop at the first bad frame.
+corruptFrames = [
+    makeFrame(1, 0, 5),
+    makeFrame(2, 1, 25),
+    makeFrame(3, 2, 35),
+    makeFrame(4, 0, 7),
+    makeFrame(5, 1, 99)
+]
+corruptFrames[2][2] = 36 // value changed without updating checksum
+corruptRes = recoverSnapshot(base, corruptFrames)
+if (corruptRes[1] != 2 || corruptRes[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] corrupted frame not detected at expected position")
+}
+if (corruptRes[0][0] != 5 || corruptRes[0][1] != 25 || corruptRes[0][2] != 30) {
+    failures = failures + 1
+    print("  [FAIL] recovery applied frames beyond corrupted checkpoint")
+}
+
+// Corrupted trailing frame: all prior frames recover safely.
+tailFrames = [
+    makeFrame(1, 0, 11),
+    makeFrame(2, 1, 22),
+    makeFrame(3, 2, 33),
+    makeFrame(4, 0, 44)
+]
+tailFrames[3][3] = 0 // torn trailing checksum
+tailRes = recoverSnapshot(base, tailFrames)
+if (tailRes[1] != 3 || tailRes[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] corrupted trailing frame not isolated")
+}
+if (tailRes[0][0] != 11 || tailRes[0][1] != 22 || tailRes[0][2] != 33) {
+    failures = failures + 1
+    print("  [FAIL] valid prefix before torn tail not applied")
+}
+
+// First frame corrupted means no dirty page updates are applied.
+firstBad = [
+    makeFrame(1, 0, 9),
+    makeFrame(2, 1, 8)
+]
+firstBad[0][1] = 1 // swap page id after checksum generation
+firstRes = recoverSnapshot(base, firstBad)
+if (firstRes[1] != 0 || firstRes[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] corrupted first frame should reject whole tail")
+}
+if (firstRes[0][0] != 10 || firstRes[0][1] != 20 || firstRes[0][2] != 30) {
+    failures = failures + 1
+    print("  [FAIL] corrupted first frame changed pages")
+}
+
+// LSN gap with valid checksum must also be treated as corruption.
+gapFrames = [
+    makeFrame(1, 0, 12),
+    makeFrame(3, 1, 24)
+]
+gapRes = recoverSnapshot(base, gapFrames)
+if (gapRes[1] != 1 || gapRes[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] LSN discontinuity not detected")
+}
+if (gapRes[0][0] != 12 || gapRes[0][1] != 20) {
+    failures = failures + 1
+    print("  [FAIL] frame after LSN gap should not be applied")
+}
+
+// Boundary: out of range page id with matching checksum is rejected.
+badPage = [makeFrame(1, 3, 77)]
+badPageRes = recoverSnapshot(base, badPage)
+if (badPageRes[1] != 0 || badPageRes[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] out of range page id not rejected")
+}
+
+// Empty WAL keeps base pages intact.
+emptyRes = recoverSnapshot(base, [])
+if (emptyRes[1] != 0 || emptyRes[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty WAL should be clean no-op")
+}
+if (emptyRes[0][0] != 10 || emptyRes[0][1] != 20 || emptyRes[0][2] != 30) {
+    failures = failures + 1
+    print("  [FAIL] empty WAL changed base pages")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] databaseCrashRecoveryCorruptedWALFrames verified in", elapsed, "ms")
+} else {
+    print("[FAIL] databaseCrashRecoveryCorruptedWALFrames had", failures, "assertion failures")
+}
