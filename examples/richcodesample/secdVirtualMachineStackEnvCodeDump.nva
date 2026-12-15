@@ -1,0 +1,218 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize SECD Virtual Machine ===")
+
+// AST layout: ["int", n], ["var", idx], ["lam", body], ["app", fn, arg], ["add", a, b], ["mul", a, b]
+
+func appendAll(dst, src) {
+    i = 0
+    while (i < src.size()) {
+        dst.push(src[i])
+        i = i + 1
+    }
+    return 0
+}
+
+func cloneArray(src) {
+    out = []
+    appendAll(out, src)
+    return out
+}
+
+func tailArray(arr) {
+    out = []
+    i = 1
+    while (i < arr.size()) {
+        out.push(arr[i])
+        i = i + 1
+    }
+    return out
+}
+
+func astInt(value) {
+    return ["int", value]
+}
+
+func astVar(index) {
+    return ["var", index]
+}
+
+func astLam(body) {
+    return ["lam", body]
+}
+
+func astApp(fn, arg) {
+    return ["app", fn, arg]
+}
+
+func astAdd(left, right) {
+    return ["add", left, right]
+}
+
+func astMul(left, right) {
+    return ["mul", left, right]
+}
+
+func compileExpr(term) {
+    kind = term[0]
+    out = []
+    if (kind == "int") {
+        out.push(["const", term[1]])
+    } elif (kind == "var") {
+        out.push(["var", term[1]])
+    } elif (kind == "lam") {
+        bodyCode = compileExpr(term[1])
+        bodyCode.push(["ret"])
+        out.push(["closure", bodyCode])
+    } elif (kind == "app") {
+        appendAll(out, compileExpr(term[1]))
+        appendAll(out, compileExpr(term[2]))
+        out.push(["app"])
+    } elif (kind == "add") {
+        appendAll(out, compileExpr(term[1]))
+        appendAll(out, compileExpr(term[2]))
+        out.push(["add"])
+    } elif (kind == "mul") {
+        appendAll(out, compileExpr(term[1]))
+        appendAll(out, compileExpr(term[2]))
+        out.push(["mul"])
+    }
+    return out
+}
+
+func lookupEnv(env, idx) {
+    return env[env.size() - 1 - idx]
+}
+
+func runSecd(term, maxSteps) {
+    code = compileExpr(term)
+    stack = []
+    env = []
+    dump = []
+    steps = 0
+    status = "running"
+    result = 0
+
+    while (status == "running") {
+        if (code.size() == 0) {
+            if (stack.size() == 1) {
+                status = "done"
+                result = stack[0]
+            } else {
+                status = "stackError"
+            }
+        } elif (steps >= maxSteps) {
+            status = "timeout"
+        } else {
+            instr = code[0]
+            code = tailArray(code)
+            steps = steps + 1
+            tag = instr[0]
+            if (tag == "const") {
+                stack.push(instr[1])
+            } elif (tag == "var") {
+                idx = instr[1]
+                if (idx < 0 || idx >= env.size()) {
+                    status = "envError"
+                } else {
+                    stack.push(lookupEnv(env, idx))
+                }
+            } elif (tag == "add") {
+                right = stack.pop()
+                left = stack.pop()
+                stack.push(left + right)
+            } elif (tag == "mul") {
+                right = stack.pop()
+                left = stack.pop()
+                stack.push(left * right)
+            } elif (tag == "closure") {
+                stack.push(["clo", instr[1], cloneArray(env)])
+            } elif (tag == "app") {
+                argVal = stack.pop()
+                fnVal = stack.pop()
+                if (fnVal[0] != "clo") {
+                    status = "typeError"
+                } else {
+                    dump.push([cloneArray(stack), cloneArray(env), cloneArray(code)])
+                    newEnv = cloneArray(fnVal[2])
+                    newEnv.push(argVal)
+                    env = newEnv
+                    code = cloneArray(fnVal[1])
+                    stack = []
+                }
+            } elif (tag == "ret") {
+                if (dump.size() == 0) {
+                    status = "dumpError"
+                } else {
+                    returnVal = stack.pop()
+                    frame = dump.pop()
+                    stack = frame[0]
+                    env = frame[1]
+                    code = frame[2]
+                    stack.push(returnVal)
+                }
+            } else {
+                status = "badInstruction"
+            }
+        }
+    }
+
+    return [status, result, steps, dump.size()]
+}
+
+func checkCase(condition, label) {
+    if (condition) {
+        print("  ok:", label)
+        return 0
+    }
+    print("  FAIL:", label)
+    return 1
+}
+
+failures = 0
+
+// Test 1: literal constant
+out1 = runSecd(astInt(42), 1000)
+failures = failures + checkCase(out1[0] == "done" && out1[1] == 42 && out1[2] == 1, "constant literal evaluates to 42")
+
+// Test 2: identity lambda application
+identity = astLam(astVar(0))
+out2 = runSecd(astApp(identity, astInt(7)), 1000)
+failures = failures + checkCase(out2[0] == "done" && out2[1] == 7, "identity lambda applied to 7 yields 7")
+
+// Test 3: lambda arithmetic
+doubleLam = astLam(astAdd(astVar(0), astVar(0)))
+out3 = runSecd(astApp(doubleLam, astInt(21)), 1000)
+failures = failures + checkCase(out3[0] == "done" && out3[1] == 42, "lambda doubling 21 yields 42")
+
+// Test 4: K combinator selection
+kTerm = astLam(astLam(astVar(1)))
+out4 = runSecd(astApp(astApp(kTerm, astInt(5)), astInt(9)), 1000)
+failures = failures + checkCase(out4[0] == "done" && out4[1] == 5, "K combinator selects first argument 5")
+
+// Test 5: closure captures outer environment across nested frames
+capture = astApp(astLam(astApp(astLam(astAdd(astVar(0), astVar(1))), astInt(3))), astInt(4))
+out5 = runSecd(capture, 1000)
+failures = failures + checkCase(out5[0] == "done" && out5[1] == 7, "nested closure restores captured outer variable from dump")
+
+// Test 6: higher order composition inc (double 10)
+compose = astLam(astLam(astLam(astApp(astVar(2), astApp(astVar(1), astVar(0))))))
+inc = astLam(astAdd(astVar(0), astInt(1)))
+composeTerm = astApp(astApp(astApp(compose, inc), doubleLam), astInt(10))
+out6 = runSecd(composeTerm, 1000)
+failures = failures + checkCase(out6[0] == "done" && out6[1] == 21, "composed closure inc after double on 10 yields 21")
+
+// Test 7: multiplication and dump fully restored
+out7 = runSecd(astMul(astInt(6), astInt(7)), 1000)
+failures = failures + checkCase(out7[0] == "done" && out7[1] == 42 && out7[3] == 0, "multiplication yields 42 with empty dump")
+
+// Test 8: timeout guard stays bounded
+out8 = runSecd(composeTerm, 3)
+failures = failures + checkCase(out8[0] == "timeout" && out8[2] == 3, "step bound halts machine execution deterministically")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] secdVirtualMachineStackEnvCodeDump verified in", elapsed, "ms")
+} else {
+    print("[FAIL] secdVirtualMachineStackEnvCodeDump had", failures, "failed assertions")
+}
