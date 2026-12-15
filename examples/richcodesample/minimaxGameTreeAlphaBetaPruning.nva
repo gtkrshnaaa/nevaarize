@@ -1,0 +1,270 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Minimax Game Tree Alpha Beta Pruning ===")
+
+failures = 0
+
+func buildTree(depth, maxDepth, seed) {
+    if (depth == maxDepth) {
+        seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+        return [seed[0] % 100, []]
+    }
+    children = []
+    i = 0
+    while (i < 3) {
+        children.push(buildTree(depth + 1, maxDepth, seed))
+        i = i + 1
+    }
+    return [0, children]
+}
+
+func minimaxFull(node, isMax, counter) {
+    counter[0] = counter[0] + 1
+    children = node[1]
+    if (children.size() == 0) {
+        return node[0]
+    }
+    best = -1000000
+    if (isMax == 0) { best = 1000000 }
+    i = 0
+    while (i < children.size()) {
+        childVal = minimaxFull(children[i], 1 - isMax, counter)
+        if (isMax == 1) {
+            if (childVal > best) { best = childVal }
+        } else {
+            if (childVal < best) { best = childVal }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+func minimaxAlphaBeta(node, isMax, alpha, beta, stats) {
+    stats[0] = stats[0] + 1
+    children = node[1]
+    if (children.size() == 0) {
+        return node[0]
+    }
+    alphaVal = alpha
+    betaVal = beta
+    if (isMax == 1) {
+        value = -1000000
+        i = 0
+        while (i < children.size()) {
+            childVal = minimaxAlphaBeta(children[i], 0, alphaVal, betaVal, stats)
+            if (childVal > value) { value = childVal }
+            if (value > alphaVal) { alphaVal = value }
+            if (betaVal <= alphaVal) {
+                stats[1] = stats[1] + 1
+                return value
+            }
+            i = i + 1
+        }
+        return value
+    }
+    value = 1000000
+    i = 0
+    while (i < children.size()) {
+        childVal = minimaxAlphaBeta(children[i], 1, alphaVal, betaVal, stats)
+        if (childVal < value) { value = childVal }
+        if (value < betaVal) { betaVal = value }
+        if (betaVal <= alphaVal) {
+            stats[1] = stats[1] + 1
+            return value
+        }
+        i = i + 1
+    }
+    return value
+}
+
+func tttCheckWin(board, player) {
+    if (board[0] == player && board[1] == player && board[2] == player) { return 1 }
+    if (board[3] == player && board[4] == player && board[5] == player) { return 1 }
+    if (board[6] == player && board[7] == player && board[8] == player) { return 1 }
+    if (board[0] == player && board[3] == player && board[6] == player) { return 1 }
+    if (board[1] == player && board[4] == player && board[7] == player) { return 1 }
+    if (board[2] == player && board[5] == player && board[8] == player) { return 1 }
+    if (board[0] == player && board[4] == player && board[8] == player) { return 1 }
+    if (board[2] == player && board[4] == player && board[6] == player) { return 1 }
+    return 0
+}
+
+func tttIsFull(board) {
+    i = 0
+    while (i < 9) {
+        if (board[i] == 0) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func tttSearch(board, player, alpha, beta, stats) {
+    stats[0] = stats[0] + 1
+    if (tttCheckWin(board, 1) == 1) { return 1 }
+    if (tttCheckWin(board, 2) == 1) { return -1 }
+    if (tttIsFull(board) == 1) { return 0 }
+    alphaVal = alpha
+    betaVal = beta
+    if (player == 1) {
+        best = -2
+        i = 0
+        while (i < 9) {
+            if (board[i] == 0) {
+                board[i] = 1
+                val = tttSearch(board, 2, alphaVal, betaVal, stats)
+                board[i] = 0
+                if (val > best) { best = val }
+                if (best > alphaVal) { alphaVal = best }
+                if (betaVal <= alphaVal) {
+                    stats[1] = stats[1] + 1
+                    return best
+                }
+            }
+            i = i + 1
+        }
+        return best
+    }
+    best = 2
+    i = 0
+    while (i < 9) {
+        if (board[i] == 0) {
+            board[i] = 2
+            val = tttSearch(board, 1, alphaVal, betaVal, stats)
+            board[i] = 0
+            if (val < best) { best = val }
+            if (best < betaVal) { betaVal = best }
+            if (betaVal <= alphaVal) {
+                stats[1] = stats[1] + 1
+                return best
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+// Manual root max tree with beta cutoff
+manualTree = [
+    0,
+    [
+        [0, [[3, []], [5, []]]],
+        [0, [[2, []], [8, []]]]
+    ]
+]
+fullCount = [0]
+fullValue = minimaxFull(manualTree, 1, fullCount)
+if (fullValue != 3 || fullCount[0] != 7) {
+    failures = failures + 1
+    print("  [FAIL] manual full minimax mismatch")
+}
+alphaStats = [0, 0]
+alphaValue = minimaxAlphaBeta(manualTree, 1, -1000, 1000, alphaStats)
+if (alphaValue != 3) {
+    failures = failures + 1
+    print("  [FAIL] manual alpha beta value mismatch")
+}
+if (alphaStats[0] != 6 || alphaStats[1] != 1) {
+    failures = failures + 1
+    print("  [FAIL] manual beta cutoff statistics mismatch")
+}
+
+// Manual root min tree with alpha cutoff
+minTree = [
+    0,
+    [
+        [0, [[8, []], [5, []]]],
+        [0, [[9, []], [3, []], [7, []]]]
+    ]
+]
+minCount = [0]
+minFullValue = minimaxFull(minTree, 0, minCount)
+if (minFullValue != 8 || minCount[0] != 8) {
+    failures = failures + 1
+    print("  [FAIL] manual min full minimax mismatch")
+}
+minStats = [0, 0]
+minAlphaValue = minimaxAlphaBeta(minTree, 0, -1000, 1000, minStats)
+if (minAlphaValue != 8) {
+    failures = failures + 1
+    print("  [FAIL] manual min alpha beta value mismatch")
+}
+if (minStats[0] != 6 || minStats[1] != 1) {
+    failures = failures + 1
+    print("  [FAIL] manual alpha cutoff statistics mismatch")
+}
+
+// Generated depth four tree compares pruned and full search
+seed = [7]
+generatedTree = buildTree(0, 4, seed)
+genFullCount = [0]
+genFullValue = minimaxFull(generatedTree, 1, genFullCount)
+genStats = [0, 0]
+genAlphaValue = minimaxAlphaBeta(generatedTree, 1, -1000, 1000, genStats)
+if (genFullValue != genAlphaValue) {
+    failures = failures + 1
+    print("  [FAIL] generated tree root value mismatch")
+}
+if (genStats[0] > genFullCount[0] || genStats[0] <= 0) {
+    failures = failures + 1
+    print("  [FAIL] generated tree visit count mismatch")
+}
+
+// Tic tac toe win detection lines
+rowWin = [1, 1, 1, 0, 0, 0, 0, 0, 0]
+colWin = [2, 0, 0, 2, 0, 0, 2, 0, 0]
+diagWin = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+antiWin = [0, 0, 2, 0, 2, 0, 2, 0, 0]
+if (tttCheckWin(rowWin, 1) != 1 || tttCheckWin(rowWin, 2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] row win detection mismatch")
+}
+if (tttCheckWin(colWin, 2) != 1 || tttCheckWin(colWin, 1) != 0) {
+    failures = failures + 1
+    print("  [FAIL] column win detection mismatch")
+}
+if (tttCheckWin(diagWin, 1) != 1 || tttCheckWin(antiWin, 2) != 1) {
+    failures = failures + 1
+    print("  [FAIL] diagonal win detection mismatch")
+}
+
+// Full draw board terminates with zero score
+drawBoard = [1, 2, 1, 1, 2, 2, 2, 1, 1]
+if (tttCheckWin(drawBoard, 1) != 0 || tttCheckWin(drawBoard, 2) != 0 || tttIsFull(drawBoard) != 1) {
+    failures = failures + 1
+    print("  [FAIL] draw board terminal detection mismatch")
+}
+drawStats = [0, 0]
+drawScore = tttSearch(drawBoard, 1, -2, 2, drawStats)
+if (drawScore != 0) {
+    failures = failures + 1
+    print("  [FAIL] draw board score mismatch")
+}
+
+// Tic tac toe immediate winning move for player one
+winBoard = [1, 2, 1, 2, 1, 2, 0, 0, 0]
+winStats = [0, 0]
+winScore = tttSearch(winBoard, 1, -2, 2, winStats)
+if (winScore != 1) {
+    failures = failures + 1
+    print("  [FAIL] tic tac toe winning search score mismatch")
+}
+if (winBoard[6] != 0 || winBoard[7] != 0 || winBoard[8] != 0) {
+    failures = failures + 1
+    print("  [FAIL] tic tac toe board restoration mismatch")
+}
+if (winStats[0] <= 0 || winStats[1] < 0) {
+    failures = failures + 1
+    print("  [FAIL] tic tac toe search statistics mismatch")
+}
+
+print("  Manual alpha beta visited and cutoffs:", alphaStats[0], alphaStats[1])
+print("  Generated tree minimax and pruned value:", genFullValue, genAlphaValue)
+print("  Tic tac toe winning score:", winScore)
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] minimaxGameTreeAlphaBetaPruning verified in", elapsed, "ms")
+} else {
+    print("[FAIL] minimaxGameTreeAlphaBetaPruning had", failures, "assertion failures")
+}
