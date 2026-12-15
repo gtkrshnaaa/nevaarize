@@ -1,0 +1,153 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Ten Layer Lexical Scope Chain Simulator ===")
+
+func addFrame(frames, parentIdx) {
+    frames.push([parentIdx, {}])
+    return frames.size() - 1
+}
+
+func defineCell(frames, idx, name, value) {
+    frames[idx][1][name] = [value]
+}
+
+func lookupCell(frames, envIdx, name) {
+    cur = envIdx
+    while (cur != -1) {
+        bindings = frames[cur][1]
+        if (bindings.has(name)) {
+            return bindings[name]
+        }
+        cur = frames[cur][0]
+    }
+    return []
+}
+
+func makeClosure(envIdx, delta, marker) {
+    return [envIdx, delta, marker]
+}
+
+func invokeClosure(frames, closure) {
+    envIdx = closure[0]
+    delta = closure[1]
+    marker = closure[2]
+    sharedCell = lookupCell(frames, envIdx, "shared")
+    sharedCell[0] = sharedCell[0] + delta
+    logCell = lookupCell(frames, envIdx, "log")
+    logCell[0].push(marker)
+    return sharedCell[0]
+}
+
+failures = [0]
+
+frames = []
+rootIdx = addFrame(frames, -1)
+defineCell(frames, rootIdx, "shared", 0)
+defineCell(frames, rootIdx, "log", [])
+defineCell(frames, rootIdx, "tag", "root")
+
+depths = []
+parent = rootIdx
+i = 1
+while (i <= 10) {
+    idx = addFrame(frames, parent)
+    defineCell(frames, idx, "layer" + i, i)
+    if (i == 5) {
+        defineCell(frames, idx, "tag", "shadowFive")
+    }
+    depths.push(idx)
+    parent = idx
+    i = i + 1
+}
+
+closures = []
+i = 0
+while (i < depths.size()) {
+    closures.push(makeClosure(depths[i], i + 1, "layer" + (i + 1)))
+    i = i + 1
+}
+
+if (frames.size() != 11) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] frame count mismatch")
+}
+
+expected = 0
+i = 0
+while (i < closures.size()) {
+    got = invokeClosure(frames, closures[i])
+    expected = expected + (i + 1)
+    if (got != expected) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] chained closure mutation mismatch at depth", i + 1)
+    }
+    i = i + 1
+}
+
+deepClosure = closures[9]
+got1 = invokeClosure(frames, deepClosure)
+got2 = invokeClosure(frames, deepClosure)
+got3 = invokeClosure(frames, deepClosure)
+if (got1 != 65 || got2 != 75 || got3 != 85) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] repeated deep closure mutation mismatch")
+}
+
+shallowResult = invokeClosure(frames, closures[0])
+if (shallowResult != 86) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] shallow closure did not observe shared outer state")
+}
+
+deepestTag = lookupCell(frames, depths[9], "tag")
+if (deepestTag.size() == 0 || deepestTag[0] != "shadowFive") {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] deepest lexical lookup did not find nearest shadowed tag")
+}
+midTag = lookupCell(frames, depths[3], "tag")
+if (midTag.size() == 0 || midTag[0] != "root") {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] intermediate lexical lookup should resolve outer tag")
+}
+deepLayer = lookupCell(frames, depths[9], "layer10")
+shallowLayer = lookupCell(frames, depths[0], "layer1")
+if (deepLayer.size() == 0 || deepLayer[0] != 10 || shallowLayer.size() == 0 || shallowLayer[0] != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] layer binding resolution mismatch")
+}
+sharedFromShallow = lookupCell(frames, depths[0], "shared")
+sharedFromDeep = lookupCell(frames, depths[9], "shared")
+if (sharedFromShallow[0] != 86 || sharedFromDeep[0] != 86) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] shared outer cell not visible across chain")
+}
+
+log = lookupCell(frames, rootIdx, "log")[0]
+if (log.size() != 14) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] closure invocation log length mismatch")
+} else {
+    if (log[0] != "layer1" || log[9] != "layer10" || log[12] != "layer10" || log[13] != "layer1") {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] closure invocation log order mismatch")
+    }
+}
+
+chainHops = 0
+cur = depths[9]
+while (cur != -1) {
+    chainHops = chainHops + 1
+    cur = frames[cur][0]
+}
+if (chainHops != 11) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] lexical chain parent hop count mismatch")
+}
+
+print("  Frames:", frames.size(), "Closures:", closures.size(), "Shared counter:", sharedFromDeep[0])
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] nestedClosure10LayerLexicalScopeChain verified in", elapsed, "ms")
+} else {
+    print("[FAIL] nestedClosure10LayerLexicalScopeChain had", failures[0], "assertion failures")
+}
