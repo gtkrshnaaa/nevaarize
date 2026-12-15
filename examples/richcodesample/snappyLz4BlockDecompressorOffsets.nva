@@ -1,0 +1,273 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Snappy style block decompressor with literal runs and back-reference copies
+
+print("=== Nevaarize Snappy LZ4 Block Decompressor Offsets Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func bytesEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func pushVarint(out, value) {
+    v = value
+    if (v < 128) {
+        out.push(v)
+        return 0
+    }
+    out.push((v % 128) + 128)
+    pushVarint(out, v / 128)
+    return 0
+}
+
+func compressBlock(input) {
+    n = input.size()
+    out = []
+    pushVarint(out, n)
+    if (n == 0) {
+        return out
+    }
+    litStart = 0
+    i = 0
+    while (i < n) {
+        bestLen = 0
+        bestOff = 0
+        windowStart = i - 96
+        if (windowStart < 0) {
+            windowStart = 0
+        }
+        j = windowStart
+        while (j < i) {
+            if (input[j] == input[i]) {
+                mlen = 0
+                while (mlen < 11 && i + mlen < n && input[j + mlen] == input[i + mlen]) {
+                    mlen = mlen + 1
+                }
+                if (mlen >= 4 && mlen > bestLen) {
+                    bestLen = mlen
+                    bestOff = i - j
+                }
+            }
+            j = j + 1
+        }
+        if (bestLen >= 4) {
+            litLen = i - litStart
+            if (litLen > 0) {
+                if (litLen < 60) {
+                    out.push((litLen - 1) * 4)
+                } else {
+                    out.push(240)
+                    out.push(litLen - 1)
+                }
+                k = litStart
+                while (k < i) {
+                    out.push(input[k])
+                    k = k + 1
+                }
+            }
+            if (bestOff < 2048) {
+                tag = 1 + (bestLen - 4) * 4 + (bestOff / 256) * 32
+                out.push(tag)
+                out.push(bestOff % 256)
+            } else {
+                tag = 2 + (bestLen - 1) * 4
+                out.push(tag)
+                out.push(bestOff % 256)
+                out.push((bestOff / 256) % 256)
+            }
+            i = i + bestLen
+            litStart = i
+        } else {
+            i = i + 1
+        }
+    }
+    litLen = n - litStart
+    if (litLen > 0) {
+        if (litLen < 60) {
+            out.push((litLen - 1) * 4)
+        } else {
+            out.push(240)
+            out.push(litLen - 1)
+        }
+        k = litStart
+        while (k < n) {
+            out.push(input[k])
+            k = k + 1
+        }
+    }
+    return out
+}
+
+func decompressBlock(data) {
+    n = data.size()
+    if (n == 0) {
+        return []
+    }
+    expected = 0
+    shift = 1
+    ip = 0
+    keepReading = 1
+    while (ip < n && keepReading == 1 && shift < 268435456) {
+        b = data[ip]
+        ip = ip + 1
+        expected = expected + (b % 128) * shift
+        if (b < 128) {
+            keepReading = 0
+        }
+        shift = shift * 128
+    }
+    out = []
+    while (ip < n) {
+        tag = data[ip]
+        ip = ip + 1
+        tagType = tag % 4
+        if (tagType == 0) {
+            lenCode = tag / 4
+            litLen = 0
+            if (lenCode < 60) {
+                litLen = lenCode + 1
+            } else {
+                byteCount = lenCode - 59
+                val = 0
+                mul = 1
+                bIdx = 0
+                while (bIdx < byteCount && ip < n) {
+                    val = val + data[ip] * mul
+                    ip = ip + 1
+                    mul = mul * 256
+                    bIdx = bIdx + 1
+                }
+                litLen = val + 1
+            }
+            k = 0
+            while (k < litLen && ip < n) {
+                out.push(data[ip])
+                ip = ip + 1
+                k = k + 1
+            }
+        } elif (tagType == 1) {
+            copyLen = 4 + (tag / 4) % 8
+            highOff = (tag / 32) * 256
+            lowOff = 0
+            if (ip < n) {
+                lowOff = data[ip]
+                ip = ip + 1
+            }
+            offset = highOff + lowOff
+            k = 0
+            while (k < copyLen && offset > 0 && offset <= out.size()) {
+                src = out[out.size() - offset]
+                out.push(src)
+                k = k + 1
+            }
+        } elif (tagType == 2) {
+            copyLen = (tag / 4) + 1
+            offset = 0
+            if (ip + 1 < n) {
+                offset = data[ip] + data[ip + 1] * 256
+                ip = ip + 2
+            }
+            k = 0
+            while (k < copyLen && offset > 0 && offset <= out.size()) {
+                src = out[out.size() - offset]
+                out.push(src)
+                k = k + 1
+            }
+        } else {
+            copyLen = (tag / 4) + 1
+            offset = 0
+            if (ip + 3 < n) {
+                offset = data[ip] + data[ip + 1] * 256 + data[ip + 2] * 65536 + data[ip + 3] * 16777216
+                ip = ip + 4
+            }
+            k = 0
+            while (k < copyLen && offset > 0 && offset <= out.size()) {
+                src = out[out.size() - offset]
+                out.push(src)
+                k = k + 1
+            }
+        }
+    }
+    if (out.size() != expected) {
+        return out
+    }
+    return out
+}
+
+// Case 1: repeated pattern uses literal plus copy1 back reference
+src1 = [97, 98, 99, 97, 98, 99, 97, 98, 99, 97, 98, 99]
+enc1 = compressBlock(src1)
+dec1 = decompressBlock(enc1)
+check(bytesEqual(dec1, src1), "case1 repeated pattern roundtrip")
+check(enc1.size() < src1.size(), "case1 compression shrinks repeated pattern")
+check(enc1.size() == 7 && enc1[0] == 12 && enc1[5] == 21 && enc1[6] == 3, "case1 stream layout")
+
+// Case 2: literal only input
+src2 = [104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100]
+enc2 = compressBlock(src2)
+dec2 = decompressBlock(enc2)
+check(bytesEqual(dec2, src2), "case2 literal only roundtrip")
+check(enc2[0] == 11, "case2 uncompressed length varint")
+
+// Case 3: handcrafted copy1 back reference
+raw3 = [8, 12, 97, 98, 99, 100, 1, 4]
+exp3 = [97, 98, 99, 100, 97, 98, 99, 100]
+check(bytesEqual(decompressBlock(raw3), exp3), "case3 handcrafted copy1 offset four")
+
+// Case 4: handcrafted copy2 back reference with two byte offset
+raw4 = [8, 8, 120, 121, 122, 18, 3, 0]
+exp4 = [120, 121, 122, 120, 121, 122, 120, 121]
+check(bytesEqual(decompressBlock(raw4), exp4), "case4 handcrafted copy2 offset three")
+
+// Case 5: overlapping copy with offset one repeats a single byte
+raw5 = [11, 0, 97, 25, 1]
+exp5 = [97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97]
+check(bytesEqual(decompressBlock(raw5), exp5), "case5 overlapping offset one copy")
+
+// Case 6: extended literal length beyond sixty bytes
+lit6 = []
+i = 0
+while (i < 70) {
+    lit6.push((i * 7 + 3) % 251)
+    i = i + 1
+}
+raw6 = [70, 240, 69]
+i = 0
+while (i < 70) {
+    raw6.push(lit6[i])
+    i = i + 1
+}
+check(bytesEqual(decompressBlock(raw6), lit6), "case6 extended literal length")
+
+// Case 7: empty input block
+check(decompressBlock(compressBlock([])).size() == 0, "case7 empty block roundtrip")
+
+// Case 8: compression with stale window literal and multi copy
+src8 = [1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 9]
+enc8 = compressBlock(src8)
+check(bytesEqual(decompressBlock(enc8), src8), "case8 multi copy roundtrip")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] snappyLz4BlockDecompressorOffsets verified in", elapsed, "ms")
+} else {
+    print("[FAIL] snappyLz4BlockDecompressorOffsets had", failureCount[0], "assertion failures")
+}
