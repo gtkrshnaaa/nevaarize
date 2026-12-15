@@ -1,0 +1,533 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Context-free grammar CNF converter with epsilon, unit, terminal, and long rule normalization.
+// Grammar shape: [nonterminals, terminals, startSymbol, rules]; rule shape: [lhsArray, rhsArray].
+print("=== Nevaarize CFG Chomsky Normal Form Converter ===")
+
+failCount = 0
+
+func check(cond, label) {
+    if (cond) {
+        print("  ok:", label)
+    } else {
+        print("  fail:", label)
+        failCount = failCount + 1
+    }
+}
+
+func indexOfStr(arr, val) {
+    i = 0
+    while (i < len(arr)) {
+        if (arr[i] == val) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func symInArray(arr, sym) {
+    if (indexOfStr(arr, sym) >= 0) {
+        return 1
+    }
+    return 0
+}
+
+func isNt(nts, sym) {
+    return symInArray(nts, sym)
+}
+
+func ruleKey(lhs, rhs) {
+    key = ""
+    i = 0
+    while (i < len(lhs)) {
+        key = key + "L" + lhs[i] + "|"
+        i = i + 1
+    }
+    key = key + ">"
+    i = 0
+    while (i < len(rhs)) {
+        key = key + "R" + rhs[i] + "|"
+        i = i + 1
+    }
+    return key
+}
+
+func addUniqueRule(rules, seen, lhs, rhs) {
+    key = ruleKey(lhs, rhs)
+    if (!seen.has(key)) {
+        seen[key] = 1
+        rules.push([lhs, rhs])
+    }
+}
+
+func freshName(used, prefix, gen) {
+    name = prefix + gen[0]
+    gen[0] = gen[0] + 1
+    while (used.has(name)) {
+        name = prefix + gen[0]
+        gen[0] = gen[0] + 1
+    }
+    used[name] = 1
+    return name
+}
+
+func convertToCnf(grammar) {
+    origNts = grammar[0]
+    terms = grammar[1]
+    startSym = grammar[2]
+    origRules = grammar[3]
+
+    used = {}
+    i = 0
+    while (i < len(origNts)) {
+        used[origNts[i]] = 1
+        i = i + 1
+    }
+    i = 0
+    while (i < len(terms)) {
+        used[terms[i]] = 1
+        i = i + 1
+    }
+    gen = [0]
+    newStart = freshName(used, "S", gen)
+    nts = []
+    i = 0
+    while (i < len(origNts)) {
+        nts.push(origNts[i])
+        i = i + 1
+    }
+    nts.push(newStart)
+
+    rules0 = []
+    seen0 = {}
+    i = 0
+    while (i < len(origRules)) {
+        addUniqueRule(rules0, seen0, origRules[i][0], origRules[i][1])
+        i = i + 1
+    }
+    addUniqueRule(rules0, seen0, [newStart], [startSym])
+
+    // Nullable nonterminals via fixpoint.
+    nullable = {}
+    changed = 1
+    while (changed == 1) {
+        changed = 0
+        r = 0
+        while (r < len(rules0)) {
+            rule = rules0[r]
+            lhs = rule[0][0]
+            rhs = rule[1]
+            if (!nullable.has(lhs)) {
+                allNull = 1
+                if (len(rhs) > 0) {
+                    j = 0
+                    while (j < len(rhs)) {
+                        sym = rhs[j]
+                        if (isNt(nts, sym) == 0 || !nullable.has(sym)) {
+                            allNull = 0
+                        }
+                        j = j + 1
+                    }
+                }
+                if (allNull == 1) {
+                    nullable[lhs] = 1
+                    changed = 1
+                }
+            }
+            r = r + 1
+        }
+    }
+
+    // Eliminate epsilon productions; keep only a possible start epsilon.
+    rules1 = []
+    seen1 = {}
+    r = 0
+    while (r < len(rules0)) {
+        rule = rules0[r]
+        lhs = rule[0]
+        rhs = rule[1]
+        if (len(rhs) > 0) {
+            nullPos = []
+            j = 0
+            while (j < len(rhs)) {
+                sym = rhs[j]
+                if (isNt(nts, sym) == 1 && nullable.has(sym)) {
+                    nullPos.push(j)
+                }
+                j = j + 1
+            }
+            totalCombos = 1
+            k = 0
+            while (k < len(nullPos)) {
+                totalCombos = totalCombos * 2
+                k = k + 1
+            }
+            combo = 0
+            while (combo < totalCombos) {
+                newRhs = []
+                j = 0
+                np = 0
+                mask = combo
+                while (j < len(rhs)) {
+                    drop = 0
+                    if (np < len(nullPos) && nullPos[np] == j) {
+                        if (mask % 2 == 1) {
+                            drop = 1
+                        }
+                        mask = mask / 2
+                        np = np + 1
+                    }
+                    if (drop == 0) {
+                        newRhs.push(rhs[j])
+                    }
+                    j = j + 1
+                }
+                if (len(newRhs) > 0) {
+                    addUniqueRule(rules1, seen1, lhs, newRhs)
+                } elif (lhs[0] == newStart) {
+                    addUniqueRule(rules1, seen1, lhs, newRhs)
+                }
+                combo = combo + 1
+            }
+        }
+        r = r + 1
+    }
+
+    // Unit production closure and elimination.
+    unitPairs = []
+    nonUnitRules = []
+    r = 0
+    while (r < len(rules1)) {
+        rule = rules1[r]
+        lhs = rule[0]
+        rhs = rule[1]
+        if (len(rhs) == 1 && isNt(nts, rhs[0]) == 1) {
+            pairFound = 0
+            pi = 0
+            while (pi < len(unitPairs)) {
+                if (unitPairs[pi][0] == lhs[0] && unitPairs[pi][1] == rhs[0]) {
+                    pairFound = 1
+                }
+                pi = pi + 1
+            }
+            if (pairFound == 0) {
+                unitPairs.push([lhs[0], rhs[0]])
+            }
+        } else {
+            nonUnitRules.push(rule)
+        }
+        r = r + 1
+    }
+
+    rules2 = []
+    seen2 = {}
+    ai = 0
+    while (ai < len(nts)) {
+        a = nts[ai]
+        reachable = [a]
+        closureChanged = 1
+        while (closureChanged == 1) {
+            closureChanged = 0
+            pi = 0
+            while (pi < len(unitPairs)) {
+                fromSym = unitPairs[pi][0]
+                toSym = unitPairs[pi][1]
+                if (symInArray(reachable, fromSym) == 1 && symInArray(reachable, toSym) == 0) {
+                    reachable.push(toSym)
+                    closureChanged = 1
+                }
+                pi = pi + 1
+            }
+        }
+        ri = 0
+        while (ri < len(nonUnitRules)) {
+            rule = nonUnitRules[ri]
+            if (symInArray(reachable, rule[0][0]) == 1) {
+                addUniqueRule(rules2, seen2, [a], rule[1])
+            }
+            ri = ri + 1
+        }
+        ai = ai + 1
+    }
+
+    // Replace mixed terminals and split long right hand sides into binary rules.
+    rules3 = []
+    seen3 = {}
+    helperTerms = []
+    helperNts = []
+    r = 0
+    while (r < len(rules2)) {
+        rule = rules2[r]
+        lhs = rule[0][0]
+        rhs = rule[1]
+        if (len(rhs) == 0) {
+            addUniqueRule(rules3, seen3, rule[0], rhs)
+        } elif (len(rhs) == 1) {
+            addUniqueRule(rules3, seen3, rule[0], rhs)
+        } else {
+            transRhs = []
+            j = 0
+            while (j < len(rhs)) {
+                sym = rhs[j]
+                if (isNt(nts, sym) == 1) {
+                    transRhs.push(sym)
+                } else {
+                    hidx = indexOfStr(helperTerms, sym)
+                    if (hidx < 0) {
+                        hname = freshName(used, "T", gen)
+                        helperTerms.push(sym)
+                        helperNts.push(hname)
+                        nts.push(hname)
+                        addUniqueRule(rules3, seen3, [hname], [sym])
+                        transRhs.push(hname)
+                    } else {
+                        transRhs.push(helperNts[hidx])
+                    }
+                }
+                j = j + 1
+            }
+            if (len(transRhs) == 2) {
+                addUniqueRule(rules3, seen3, [lhs], transRhs)
+            } else {
+                curLhs = lhs
+                idx = 0
+                while (idx < len(transRhs) - 2) {
+                    aux = freshName(used, "X", gen)
+                    nts.push(aux)
+                    addUniqueRule(rules3, seen3, [curLhs], [transRhs[idx], aux])
+                    curLhs = aux
+                    idx = idx + 1
+                }
+                addUniqueRule(rules3, seen3, [curLhs], [transRhs[len(transRhs) - 2], transRhs[len(transRhs) - 1]])
+            }
+        }
+        r = r + 1
+    }
+    return [nts, terms, newStart, rules3]
+}
+
+func isCnfGrammar(grammar) {
+    nts = grammar[0]
+    terms = grammar[1]
+    start = grammar[2]
+    rules = grammar[3]
+    if (symInArray(nts, start) == 0) {
+        return 0
+    }
+    ri = 0
+    while (ri < len(rules)) {
+        rule = rules[ri]
+        lhs = rule[0]
+        rhs = rule[1]
+        if (len(lhs) != 1 || symInArray(nts, lhs[0]) == 0) {
+            return 0
+        }
+        if (symInArray(rhs, start) == 1) {
+            return 0
+        }
+        if (len(rhs) == 0) {
+            if (lhs[0] != start) {
+                return 0
+            }
+        } elif (len(rhs) == 1) {
+            if (symInArray(terms, rhs[0]) == 0 || symInArray(nts, rhs[0]) == 1) {
+                return 0
+            }
+        } elif (len(rhs) == 2) {
+            if (symInArray(nts, rhs[0]) == 0 || symInArray(nts, rhs[1]) == 0) {
+                return 0
+            }
+        } else {
+            return 0
+        }
+        ri = ri + 1
+    }
+    return 1
+}
+
+func countUnitRules(grammar) {
+    nts = grammar[0]
+    rules = grammar[3]
+    count = 0
+    ri = 0
+    while (ri < len(rules)) {
+        rhs = rules[ri][1]
+        if (len(rhs) == 1 && symInArray(nts, rhs[0]) == 1) {
+            count = count + 1
+        }
+        ri = ri + 1
+    }
+    return count
+}
+
+func cnfAccepts(grammar, wordArr) {
+    nts = grammar[0]
+    start = grammar[2]
+    rules = grammar[3]
+    n = len(wordArr)
+    startIdx = indexOfStr(nts, start)
+    if (n == 0) {
+        ri = 0
+        while (ri < len(rules)) {
+            if (rules[ri][0][0] == start && len(rules[ri][1]) == 0) {
+                return 1
+            }
+            ri = ri + 1
+        }
+        return 0
+    }
+    m = len(nts)
+    dp = []
+    ni = 0
+    while (ni < m) {
+        mat = []
+        rowIdx = 0
+        while (rowIdx < n) {
+            row = []
+            colIdx = 0
+            while (colIdx < n) {
+                row.push(0)
+                colIdx = colIdx + 1
+            }
+            mat.push(row)
+            rowIdx = rowIdx + 1
+        }
+        dp.push(mat)
+        ni = ni + 1
+    }
+
+    ri = 0
+    while (ri < len(rules)) {
+        rule = rules[ri]
+        lhsIdx = indexOfStr(nts, rule[0][0])
+        rhs = rule[1]
+        if (len(rhs) == 1 && indexOfStr(nts, rhs[0]) < 0) {
+            pos = 0
+            while (pos < n) {
+                if (wordArr[pos] == rhs[0]) {
+                    dp[lhsIdx][pos][0] = 1
+                }
+                pos = pos + 1
+            }
+        }
+        ri = ri + 1
+    }
+
+    binRules = []
+    ri = 0
+    while (ri < len(rules)) {
+        rule = rules[ri]
+        rhs = rule[1]
+        if (len(rhs) == 2) {
+            aIdx = indexOfStr(nts, rule[0][0])
+            bIdx = indexOfStr(nts, rhs[0])
+            cIdx = indexOfStr(nts, rhs[1])
+            if (aIdx >= 0 && bIdx >= 0 && cIdx >= 0) {
+                binRules.push([aIdx, bIdx, cIdx])
+            }
+        }
+        ri = ri + 1
+    }
+
+    spanLen = 2
+    while (spanLen <= n) {
+        i = 0
+        while (i <= n - spanLen) {
+            bi = 0
+            while (bi < len(binRules)) {
+                br = binRules[bi]
+                split = 1
+                while (split < spanLen) {
+                    if (dp[br[1]][i][split - 1] == 1 && dp[br[2]][i + split][spanLen - split - 1] == 1) {
+                        dp[br[0]][i][spanLen - 1] = 1
+                    }
+                    split = split + 1
+                }
+                bi = bi + 1
+            }
+            i = i + 1
+        }
+        spanLen = spanLen + 1
+    }
+    return dp[startIdx][0][n - 1]
+}
+
+g1 = [
+    ["S", "A", "B"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["a", "A", "B"]],
+        [["S"], ["A", "B"]],
+        [["S"], []],
+        [["A"], ["a", "A"]],
+        [["A"], []],
+        [["B"], ["b", "B"]],
+        [["B"], []]
+    ]
+]
+c1 = convertToCnf(g1)
+check(isCnfGrammar(c1) == 1, "nullable long mixed grammar converts to valid CNF")
+check(c1[2] != "S" && symInArray(c1[0], c1[2]) == 1, "converter introduces fresh start nonterminal")
+check(countUnitRules(c1) == 0, "CNF conversion removes all unit productions")
+check(cnfAccepts(c1, ["a", "b"]) == 1, "CNF grammar accepts ab")
+check(cnfAccepts(c1, ["a", "a", "a", "b", "b", "b"]) == 1, "CNF grammar accepts aaabbb")
+check(cnfAccepts(c1, ["a"]) == 1 && cnfAccepts(c1, ["b"]) == 1, "CNF grammar accepts single terminal words")
+check(cnfAccepts(c1, []) == 1, "CNF grammar preserves empty word membership")
+check(cnfAccepts(c1, ["b", "a"]) == 0, "CNF grammar rejects ba")
+check(cnfAccepts(c1, ["a", "a", "b", "b", "b", "a"]) == 0, "CNF grammar rejects interleaved symbols")
+
+g2 = [
+    ["S"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["a", "S", "b"]],
+        [["S"], []]
+    ]
+]
+c2 = convertToCnf(g2)
+check(isCnfGrammar(c2) == 1, "nested balanced grammar converts to valid CNF")
+check(cnfAccepts(c2, []) == 1 && cnfAccepts(c2, ["a", "b"]) == 1, "CNF nested grammar accepts empty and ab")
+check(cnfAccepts(c2, ["a", "a", "b", "b"]) == 1, "CNF nested grammar accepts aabb")
+check(cnfAccepts(c2, ["a", "a", "a", "b", "b", "b"]) == 1, "CNF nested grammar accepts aaabbb")
+check(cnfAccepts(c2, ["a", "a", "b"]) == 0 && cnfAccepts(c2, ["a", "b", "b"]) == 0, "CNF nested grammar rejects unbalanced words")
+
+g3 = [
+    ["S", "A", "B", "C"],
+    ["x", "y"],
+    "S",
+    [
+        [["S"], ["A"]],
+        [["A"], ["B"]],
+        [["B"], ["C"]],
+        [["C"], ["x", "y"]],
+        [["C"], ["x"]]
+    ]
+]
+c3 = convertToCnf(g3)
+check(isCnfGrammar(c3) == 1, "unit chain grammar converts to valid CNF")
+check(countUnitRules(c3) == 0, "unit chain grammar eliminates all unit rules")
+check(cnfAccepts(c3, ["x"]) == 1 && cnfAccepts(c3, ["x", "y"]) == 1, "unit chain grammar preserves terminal language")
+check(cnfAccepts(c3, ["y"]) == 0 && cnfAccepts(c3, ["x", "x"]) == 0, "unit chain grammar rejects nonderivable words")
+
+g4 = [
+    ["S"],
+    ["a"],
+    "S",
+    [
+        [["S"], ["a"]]
+    ]
+]
+c4 = convertToCnf(g4)
+check(isCnfGrammar(c4) == 1, "single terminal grammar converts to valid CNF")
+check(cnfAccepts(c4, ["a"]) == 1 && cnfAccepts(c4, []) == 0 && cnfAccepts(c4, ["a", "a"]) == 0, "single terminal grammar preserves exact language")
+
+elapsed = t.millis() - suiteStartTime
+if (failCount == 0) {
+    print("[PASS] contextFreeGrammarCNFConverterRules verified in", elapsed, "ms")
+} else {
+    print("[FAIL] contextFreeGrammarCNFConverterRules failed", failCount, "checks in", elapsed, "ms")
+}
