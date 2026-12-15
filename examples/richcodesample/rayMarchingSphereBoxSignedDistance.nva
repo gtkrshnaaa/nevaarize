@@ -1,0 +1,131 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+// Ray marching renderer evaluating sphere and box signed distance fields
+// Camera at z negative five looks along positive z toward the scene
+
+print("=== Nevaarize Ray Marching Sphere Box Signed Distance ===")
+
+func absF(x) {
+    if (x < 0.0) { return -x }
+    return x
+}
+
+func minF(a, b) {
+    if (a < b) { return a }
+    return b
+}
+
+func maxF(a, b) {
+    if (a > b) { return a }
+    return b
+}
+
+func sphereSdf(px, py, pz, cx, cy, cz, radius) {
+    dx = px - cx
+    dy = py - cy
+    dz = pz - cz
+    return m.Sqrt(dx * dx + dy * dy + dz * dz) - radius
+}
+
+func boxSdf(px, py, pz, cx, cy, cz, hx, hy, hz) {
+    qx = absF(px - cx) - hx
+    qy = absF(py - cy) - hy
+    qz = absF(pz - cz) - hz
+    ox = maxF(qx, 0.0)
+    oy = maxF(qy, 0.0)
+    oz = maxF(qz, 0.0)
+    outside = m.Sqrt(ox * ox + oy * oy + oz * oz)
+    inside = minF(maxF(qx, maxF(qy, qz)), 0.0)
+    return outside + inside
+}
+
+func sceneSdf(px, py, pz) {
+    ds = sphereSdf(px, py, pz, -1.0, 0.0, 0.0, 0.9)
+    db = boxSdf(px, py, pz, 1.2, 0.0, 0.0, 0.8, 0.8, 0.8)
+    return minF(ds, db)
+}
+
+func marchRay(ox, oy, oz, dx, dy, dz) {
+    tRay = 0.0
+    hit = 0
+    steps = 0
+    while (steps < 128 && tRay < 20.0 && hit == 0) {
+        px = ox + tRay * dx
+        py = oy + tRay * dy
+        pz = oz + tRay * dz
+        d = sceneSdf(px, py, pz)
+        if (d < 0.001) {
+            hit = 1
+        } else {
+            tRay = tRay + d
+        }
+        steps = steps + 1
+    }
+    return [hit, tRay]
+}
+
+camZ = -5.0
+targetsX = [-3.0, -1.0, 0.0, 1.2, 3.0]
+hits = [0, 0, 0, 0, 0]
+hitT = [0.0, 0.0, 0.0, 0.0, 0.0]
+i = 0
+while (i < targetsX.size()) {
+    res = marchRay(targetsX[i], 0.0, camZ, 0.0, 0.0, 1.0)
+    hits[i] = res[0]
+    hitT[i] = res[1]
+    print("Ray", i, "offset x", targetsX[i], "hit", hits[i], "distance", hitT[i])
+    i = i + 1
+}
+
+sphereCenter = sphereSdf(-1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.9)
+sphereSurface = sphereSdf(-0.1, 0.0, 0.0, -1.0, 0.0, 0.0, 0.9)
+boxCenter = boxSdf(1.2, 0.0, 0.0, 1.2, 0.0, 0.0, 0.8, 0.8, 0.8)
+boxSurface = boxSdf(2.0, 0.0, 0.0, 1.2, 0.0, 0.0, 0.8, 0.8, 0.8)
+boxFar = boxSdf(3.2, 0.0, 0.0, 1.2, 0.0, 0.0, 0.8, 0.8, 0.8)
+
+failures = 0
+if (m.Abs(sphereCenter + 0.9) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] sphere interior SDF value wrong:", sphereCenter)
+}
+if (m.Abs(sphereSurface) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] sphere surface SDF not zero:", sphereSurface)
+}
+if (m.Abs(boxCenter + 0.8) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] box interior SDF value wrong:", boxCenter)
+}
+if (m.Abs(boxSurface) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] box surface SDF not zero:", boxSurface)
+}
+if (m.Abs(boxFar - 1.2) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] box exterior SDF value wrong:", boxFar)
+}
+if (hits[1] != 1 || m.Abs(hitT[1] - 4.1) > 0.01) {
+    failures = failures + 1
+    print("  [FAIL] sphere center ray distance wrong:", hitT[1])
+}
+if (hits[3] != 1 || m.Abs(hitT[3] - 4.2) > 0.01) {
+    failures = failures + 1
+    print("  [FAIL] box center ray distance wrong:", hitT[3])
+}
+if (hits[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] gap ray should miss both primitives")
+}
+if (hits[0] != 0 || hits[4] != 0) {
+    failures = failures + 1
+    print("  [FAIL] outside rays should miss the scene")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] rayMarchingSphereBoxSignedDistance verified in", elapsed, "ms")
+} else {
+    print("[FAIL] rayMarchingSphereBoxSignedDistance had", failures, "assertion failures")
+}
