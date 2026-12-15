@@ -1,0 +1,91 @@
+import stdlib time as t
+
+// Monomorphic inline cache caching one direct method target per call site
+print("=== Nevaarize Monomorphic Inline Cache ===")
+suiteStartTime = t.millis()
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+// cache layout: [cachedShape, cachedTarget, hits, misses]
+func icLookup(cache, methodTable, shape) {
+    if (cache[0] == shape) {
+        cache[2] = cache[2] + 1
+        return cache[1]
+    }
+    cache[3] = cache[3] + 1
+    addr = methodTable[shape]
+    cache[0] = shape
+    cache[1] = addr
+    return addr
+}
+
+methodTable = [4100, 4200, 4300, 4400]
+fails = 0
+
+// Uniform receiver type hits after first population miss
+cache1 = [-1, -1, 0, 0]
+fails = fails + (1 - ok(cache1[0] == -1 && cache1[1] == -1))
+i = 0
+while (i < 5) {
+    got = icLookup(cache1, methodTable, 2)
+    fails = fails + (1 - ok(got == 4300))
+    i = i + 1
+}
+fails = fails + (1 - ok(cache1[0] == 2))
+fails = fails + (1 - ok(cache1[1] == 4300))
+fails = fails + (1 - ok(cache1[2] == 4))
+fails = fails + (1 - ok(cache1[3] == 1))
+print("  uniform shape 2 hits:", cache1[2], "misses:", cache1[3])
+
+// Alternating receiver types force repatching every call
+cache2 = [-1, -1, 0, 0]
+seq2 = [0, 1, 0, 1, 0]
+expected2 = [4100, 4200, 4100, 4200, 4100]
+i = 0
+while (i < seq2.size()) {
+    got = icLookup(cache2, methodTable, seq2[i])
+    fails = fails + (1 - ok(got == expected2[i]))
+    fails = fails + (1 - ok(got == methodTable[seq2[i]]))
+    i = i + 1
+}
+fails = fails + (1 - ok(cache2[0] == 0))
+fails = fails + (1 - ok(cache2[1] == 4100))
+fails = fails + (1 - ok(cache2[2] == 0))
+fails = fails + (1 - ok(cache2[3] == 5))
+print("  alternating hits:", cache2[2], "misses:", cache2[3])
+
+// Warmup then stable repeated type patches once
+cache3 = [-1, -1, 0, 0]
+seq3 = [3, 3, 2, 2, 2]
+expected3 = [4400, 4400, 4300, 4300, 4300]
+i = 0
+while (i < seq3.size()) {
+    got = icLookup(cache3, methodTable, seq3[i])
+    fails = fails + (1 - ok(got == expected3[i]))
+    i = i + 1
+}
+fails = fails + (1 - ok(cache3[0] == 2))
+fails = fails + (1 - ok(cache3[1] == 4300))
+fails = fails + (1 - ok(cache3[2] == 3))
+fails = fails + (1 - ok(cache3[3] == 2))
+
+// Boundary: single call site use from cold cache
+cache4 = [-1, -1, 0, 0]
+got4 = icLookup(cache4, methodTable, 1)
+fails = fails + (1 - ok(got4 == 4200))
+fails = fails + (1 - ok(cache4[0] == 1))
+fails = fails + (1 - ok(cache4[1] == 4200))
+fails = fails + (1 - ok(cache4[2] == 0))
+fails = fails + (1 - ok(cache4[3] == 1))
+
+print("  patched shape:", cache3[0], "target:", cache3[1])
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] monomorphicInlineCacheDirectHit verified in", elapsed, "ms")
+} else {
+    print("[FAIL] monomorphicInlineCacheDirectHit assertion failures:", fails)
+}
