@@ -1,0 +1,336 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Octree Color Quantization Leaf Reduction ===")
+
+failures = 0
+
+func addOctreeNode(tr, depth) {
+    idx = tr[0].size()
+    tr[0].push([-1, -1, -1, -1, -1, -1, -1, -1])
+    tr[1].push(0)
+    tr[2].push(depth)
+    tr[3].push(0)
+    tr[4].push(0)
+    tr[5].push(0)
+    tr[6].push(0)
+    return idx
+}
+
+func createOctree() {
+    tr = [[], [], [], [], [], [], [], [0]]
+    addOctreeNode(tr, 0)
+    return tr
+}
+
+func insertColorNode(tr, nodeIdx, r, g, b, depth, powVal) {
+    if (depth == 8) {
+        if (tr[1][nodeIdx] == 0) {
+            tr[1][nodeIdx] = 1
+            tr[7][0] = tr[7][0] + 1
+        }
+        tr[3][nodeIdx] = tr[3][nodeIdx] + 1
+        tr[4][nodeIdx] = tr[4][nodeIdx] + r
+        tr[5][nodeIdx] = tr[5][nodeIdx] + g
+        tr[6][nodeIdx] = tr[6][nodeIdx] + b
+        return 1
+    }
+    bitR = (r / powVal) % 2
+    bitG = (g / powVal) % 2
+    bitB = (b / powVal) % 2
+    oct = bitR * 4 + bitG * 2 + bitB
+    child = tr[0][nodeIdx][oct]
+    if (child == -1) {
+        child = addOctreeNode(tr, depth + 1)
+        tr[0][nodeIdx][oct] = child
+    }
+    return insertColorNode(tr, child, r, g, b, depth + 1, powVal / 2)
+}
+
+func insertColor(tr, r, g, b) {
+    return insertColorNode(tr, 0, r, g, b, 0, 128)
+}
+
+func nodeHasLeafChild(tr, idx) {
+    ch = tr[0][idx]
+    k = 0
+    while (k < 8) {
+        c = ch[k]
+        if (c != -1 && tr[1][c] == 1) { return 1 }
+        k = k + 1
+    }
+    return 0
+}
+
+func deepestReducibleParent(tr) {
+    bestIdx = -1
+    bestDepth = -1
+    i = 0
+    while (i < tr[2].size()) {
+        if (tr[1][i] == 0 && tr[2][i] < 8 && nodeHasLeafChild(tr, i) == 1) {
+            if (tr[2][i] > bestDepth) {
+                bestDepth = tr[2][i]
+                bestIdx = i
+            }
+        }
+        i = i + 1
+    }
+    return [bestIdx, bestDepth]
+}
+
+func collapseTreeNode(tr, idx) {
+    ch = tr[0][idx]
+    cntSum = 0
+    sumR = 0
+    sumG = 0
+    sumB = 0
+    removedLeaves = 0
+    k = 0
+    while (k < 8) {
+        c = ch[k]
+        if (c != -1 && tr[1][c] == 1) {
+            cntSum = cntSum + tr[3][c]
+            sumR = sumR + tr[4][c]
+            sumG = sumG + tr[5][c]
+            sumB = sumB + tr[6][c]
+            removedLeaves = removedLeaves + 1
+        }
+        k = k + 1
+    }
+    tr[1][idx] = 1
+    tr[0][idx] = [-1, -1, -1, -1, -1, -1, -1, -1]
+    tr[3][idx] = tr[3][idx] + cntSum
+    tr[4][idx] = tr[4][idx] + sumR
+    tr[5][idx] = tr[5][idx] + sumG
+    tr[6][idx] = tr[6][idx] + sumB
+    tr[7][0] = tr[7][0] - removedLeaves + 1
+    return 1
+}
+
+func reduceOctree(tr, maxColors) {
+    guard = 0
+    while (tr[7][0] > maxColors && guard < 16) {
+        info = deepestReducibleParent(tr)
+        targetDepth = info[1]
+        if (info[0] == -1) {
+            guard = 16
+        } else {
+            i = 0
+            while (i < tr[2].size()) {
+                if (tr[1][i] == 0 && tr[2][i] == targetDepth && nodeHasLeafChild(tr, i) == 1) {
+                    collapseTreeNode(tr, i)
+                }
+                i = i + 1
+            }
+            guard = guard + 1
+        }
+    }
+    return tr[7][0]
+}
+
+func collectLeaves(tr) {
+    leaves = []
+    stack = [0]
+    guard = 0
+    while (stack.size() > 0 && guard < 4096) {
+        idx = stack[stack.size() - 1]
+        stack.pop()
+        if (tr[1][idx] == 1) {
+            leaves.push(idx)
+        } else {
+            ch = tr[0][idx]
+            k = 0
+            while (k < 8) {
+                c = ch[k]
+                if (c != -1) {
+                    stack.push(c)
+                }
+                k = k + 1
+            }
+        }
+        guard = guard + 1
+    }
+    return leaves
+}
+
+func paletteFromLeaves(tr, leaves) {
+    palette = []
+    i = 0
+    while (i < leaves.size()) {
+        idx = leaves[i]
+        cnt = tr[3][idx]
+        palette.push([tr[4][idx] / cnt, tr[5][idx] / cnt, tr[6][idx] / cnt])
+        i = i + 1
+    }
+    return palette
+}
+
+func totalLeafCount(tr, leaves) {
+    total = 0
+    i = 0
+    while (i < leaves.size()) {
+        total = total + tr[3][leaves[i]]
+        i = i + 1
+    }
+    return total
+}
+
+func paletteMatches(palette, expected) {
+    if (palette.size() != expected.size()) { return 0 }
+    i = 0
+    while (i < palette.size()) {
+        if (palette[i].size() != expected[i].size()) { return 0 }
+        j = 0
+        while (j < palette[i].size()) {
+            if (palette[i][j] != expected[i][j]) { return 0 }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func paletteContains(palette, color) {
+    i = 0
+    while (i < palette.size()) {
+        if (palette[i][0] == color[0] && palette[i][1] == color[1] && palette[i][2] == color[2]) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+// Four colors merged down to a single leaf average
+mergeColors = [
+    [100, 100, 100],
+    [100, 100, 110],
+    [100, 100, 120],
+    [100, 100, 130]
+]
+trMerge = createOctree()
+i = 0
+while (i < mergeColors.size()) {
+    c = mergeColors[i]
+    insertColor(trMerge, c[0], c[1], c[2])
+    i = i + 1
+}
+reduceOctree(trMerge, 1)
+leavesMerge = collectLeaves(trMerge)
+paletteMerge = paletteFromLeaves(trMerge, leavesMerge)
+if (leavesMerge.size() != 1 || trMerge[7][0] != 1) {
+    failures = failures + 1
+    print("  [FAIL] merge leaf count mismatch")
+}
+if (paletteMatches(paletteMerge, [[100, 100, 115]]) == 0) {
+    failures = failures + 1
+    print("  [FAIL] merged palette average mismatch")
+}
+if (totalLeafCount(trMerge, leavesMerge) != 4) {
+    failures = failures + 1
+    print("  [FAIL] merged palette pixel count mismatch")
+}
+
+// Four separated colors fit within four palette entries exactly
+exactColors = [
+    [0, 0, 0],
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255]
+]
+trExact = createOctree()
+i = 0
+while (i < exactColors.size()) {
+    c = exactColors[i]
+    insertColor(trExact, c[0], c[1], c[2])
+    i = i + 1
+}
+reduceOctree(trExact, 4)
+leavesExact = collectLeaves(trExact)
+paletteExact = paletteFromLeaves(trExact, leavesExact)
+if (leavesExact.size() != 4 || totalLeafCount(trExact, leavesExact) != 4) {
+    failures = failures + 1
+    print("  [FAIL] exact leaf count mismatch")
+}
+i = 0
+while (i < exactColors.size()) {
+    if (paletteContains(paletteExact, exactColors[i]) == 0) {
+        failures = failures + 1
+        print("  [FAIL] exact color missing from palette")
+    }
+    i = i + 1
+}
+
+// Boundary white single color
+trWhite = createOctree()
+insertColor(trWhite, 255, 255, 255)
+reduceOctree(trWhite, 1)
+leavesWhite = collectLeaves(trWhite)
+paletteWhite = paletteFromLeaves(trWhite, leavesWhite)
+if (paletteMatches(paletteWhite, [[255, 255, 255]]) == 0) {
+    failures = failures + 1
+    print("  [FAIL] boundary white palette mismatch")
+}
+
+// Duplicate colors accumulate count into one leaf
+trDup = createOctree()
+insertColor(trDup, 12, 34, 56)
+insertColor(trDup, 12, 34, 56)
+insertColor(trDup, 12, 34, 56)
+reduceOctree(trDup, 2)
+leavesDup = collectLeaves(trDup)
+paletteDup = paletteFromLeaves(trDup, leavesDup)
+if (leavesDup.size() != 1 || paletteMatches(paletteDup, [[12, 34, 56]]) == 0) {
+    failures = failures + 1
+    print("  [FAIL] duplicate color accumulation mismatch")
+}
+if (totalLeafCount(trDup, leavesDup) != 3) {
+    failures = failures + 1
+    print("  [FAIL] duplicate color pixel count mismatch")
+}
+
+// Eight colors reduced to at most two leaves while conserving pixels
+trReduce = createOctree()
+i = 0
+while (i < 8) {
+    insertColor(trReduce, 10 + i, 20 + i, 30 + i)
+    insertColor(trReduce, 200 + i, 210 + i, 220 + i)
+    i = i + 1
+}
+reduceOctree(trReduce, 2)
+leavesReduce = collectLeaves(trReduce)
+paletteReduce = paletteFromLeaves(trReduce, leavesReduce)
+if (leavesReduce.size() > 2 || leavesReduce.size() == 0) {
+    failures = failures + 1
+    print("  [FAIL] reduced leaf budget mismatch")
+}
+if (totalLeafCount(trReduce, leavesReduce) != 16) {
+    failures = failures + 1
+    print("  [FAIL] reduced pixel count not conserved")
+}
+if (paletteReduce.size() != leavesReduce.size()) {
+    failures = failures + 1
+    print("  [FAIL] reduced palette size mismatch")
+}
+
+// Target above color count leaves palette unchanged
+trUpper = createOctree()
+insertColor(trUpper, 5, 6, 7)
+insertColor(trUpper, 250, 251, 252)
+reduceOctree(trUpper, 256)
+leavesUpper = collectLeaves(trUpper)
+paletteUpper = paletteFromLeaves(trUpper, leavesUpper)
+if (leavesUpper.size() != 2 || paletteUpper.size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] large target palette size mismatch")
+}
+
+print("  Exact palette leaves:", leavesExact.size())
+print("  Reduced cluster leaves:", leavesReduce.size(), "pixels:", totalLeafCount(trReduce, leavesReduce))
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] octreeColorQuantizationLeafReduction verified in", elapsed, "ms")
+} else {
+    print("[FAIL] octreeColorQuantizationLeafReduction had", failures, "assertion failures")
+}
