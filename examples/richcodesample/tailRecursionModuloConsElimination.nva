@@ -1,0 +1,326 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Tail Recursion Modulo Cons Elimination Suite ===")
+
+func evalPlain(ast, env) {
+    op = ast[0]
+    if (op == "var") {
+        return env[ast[1]]
+    }
+    if (op == "const") {
+        return ast[1]
+    }
+    if (op == "nil") {
+        return []
+    }
+    if (op == "add") {
+        return evalPlain(ast[1], env) + evalPlain(ast[2], env)
+    }
+    if (op == "sub") {
+        return evalPlain(ast[1], env) - evalPlain(ast[2], env)
+    }
+    if (op == "mul") {
+        return evalPlain(ast[1], env) * evalPlain(ast[2], env)
+    }
+    if (op == "le") {
+        if (evalPlain(ast[1], env) <= evalPlain(ast[2], env)) {
+            return 1
+        }
+        return 0
+    }
+    if (op == "eq") {
+        if (evalPlain(ast[1], env) == evalPlain(ast[2], env)) {
+            return 1
+        }
+        return 0
+    }
+    if (op == "if") {
+        if (evalPlain(ast[1], env) != 0) {
+            return evalPlain(ast[2], env)
+        }
+        return evalPlain(ast[3], env)
+    }
+    if (op == "cons") {
+        h = evalPlain(ast[1], env)
+        tl = evalPlain(ast[2], env)
+        return [h, tl]
+    }
+    return 0
+}
+
+func evalRecursive(ast, env, fnName, paramName, body, state) {
+    op = ast[0]
+    if (op == "call") {
+        state[0] = state[0] + 1
+        argVal = evalRecursive(ast[2], env, fnName, paramName, body, state)
+        saved = env[paramName]
+        env[paramName] = argVal
+        result = evalRecursive(body, env, fnName, paramName, body, state)
+        env[paramName] = saved
+        return result
+    }
+    if (op == "if") {
+        if (evalRecursive(ast[1], env, fnName, paramName, body, state) != 0) {
+            return evalRecursive(ast[2], env, fnName, paramName, body, state)
+        }
+        return evalRecursive(ast[3], env, fnName, paramName, body, state)
+    }
+    if (op == "cons") {
+        h = evalRecursive(ast[1], env, fnName, paramName, body, state)
+        tl = evalRecursive(ast[2], env, fnName, paramName, body, state)
+        return [h, tl]
+    }
+    if (op == "nil") {
+        return []
+    }
+    if (op == "var") {
+        return env[ast[1]]
+    }
+    if (op == "const") {
+        return ast[1]
+    }
+    if (op == "add") {
+        return evalRecursive(ast[1], env, fnName, paramName, body, state) + evalRecursive(ast[2], env, fnName, paramName, body, state)
+    }
+    if (op == "sub") {
+        return evalRecursive(ast[1], env, fnName, paramName, body, state) - evalRecursive(ast[2], env, fnName, paramName, body, state)
+    }
+    if (op == "mul") {
+        return evalRecursive(ast[1], env, fnName, paramName, body, state) * evalRecursive(ast[2], env, fnName, paramName, body, state)
+    }
+    if (op == "le") {
+        if (evalRecursive(ast[1], env, fnName, paramName, body, state) <= evalRecursive(ast[2], env, fnName, paramName, body, state)) {
+            return 1
+        }
+        return 0
+    }
+    if (op == "eq") {
+        if (evalRecursive(ast[1], env, fnName, paramName, body, state) == evalRecursive(ast[2], env, fnName, paramName, body, state)) {
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+func decomposeTrMc(expr, fnName) {
+    op = expr[0]
+    if (op == "call") {
+        if (expr[1] == fnName) {
+            return [1, [], expr[2]]
+        }
+        return [0, [], 0]
+    }
+    if (op == "cons") {
+        inner = decomposeTrMc(expr[2], fnName)
+        if (inner[0] == 1) {
+            heads = [expr[1]]
+            j = 0
+            while (j < inner[1].size()) {
+                heads.push(inner[1][j])
+                j = j + 1
+            }
+            return [1, heads, inner[2]]
+        }
+    }
+    return [0, [], 0]
+}
+
+func hasCall(expr, fnName) {
+    op = expr[0]
+    if (op == "call") {
+        if (expr[1] == fnName) {
+            return 1
+        }
+        return hasCall(expr[2], fnName)
+    }
+    if (op == "var" || op == "const" || op == "nil") {
+        return 0
+    }
+    if (op == "if") {
+        if (hasCall(expr[1], fnName) == 1 || hasCall(expr[2], fnName) == 1 || hasCall(expr[3], fnName) == 1) {
+            return 1
+        }
+        return 0
+    }
+    if (op == "cons" || op == "add" || op == "sub" || op == "mul" || op == "le" || op == "eq") {
+        if (hasCall(expr[1], fnName) == 1 || hasCall(expr[2], fnName) == 1) {
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+func buildTrMcSpec(fnName, paramName, body) {
+    if (body[0] != "if") {
+        return [0, 0]
+    }
+    dec = decomposeTrMc(body[3], fnName)
+    if (dec[0] != 1) {
+        return [0, 0]
+    }
+    if (hasCall(body[2], fnName) == 1) {
+        return [0, 0]
+    }
+    return [1, [paramName, body[1], body[2], dec[1], dec[2]]]
+}
+
+func arenaToNested(idx, nodes) {
+    if (idx == -1) {
+        return []
+    }
+    return [nodes[idx][0], arenaToNested(nodes[idx][1], nodes)]
+}
+
+func runTrMc(spec, argVal, state) {
+    paramName = spec[0]
+    baseCond = spec[1]
+    baseExpr = spec[2]
+    heads = spec[3]
+    nextArg = spec[4]
+    nodes = []
+    headIdx = -1
+    lastIdx = -1
+    curVal = argVal
+    iter = 0
+    while (iter < 500) {
+        env = {}
+        env[paramName] = curVal
+        if (evalPlain(baseCond, env) != 0) {
+            break
+        }
+        j = 0
+        while (j < heads.size()) {
+            hVal = evalPlain(heads[j], env)
+            idx = nodes.size()
+            nodes.push([hVal, -1])
+            if (headIdx == -1) {
+                headIdx = idx
+            } else {
+                nodes[lastIdx][1] = idx
+            }
+            lastIdx = idx
+            j = j + 1
+        }
+        curVal = evalPlain(nextArg, env)
+        state[1] = state[1] + 1
+        iter = iter + 1
+    }
+    return arenaToNested(headIdx, nodes)
+}
+
+func listsEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    if (a.size() == 0) {
+        return 1
+    }
+    if (a[0] != b[0]) {
+        return 0
+    }
+    return listsEqual(a[1], b[1])
+}
+
+func listToArray(lst) {
+    out = []
+    cur = lst
+    while (cur.size() > 0) {
+        out.push(cur[0])
+        cur = cur[1]
+    }
+    return out
+}
+
+func arrayEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func expectedArray(kind, n) {
+    out = []
+    val = n
+    while (val > 0) {
+        if (kind == 0) {
+            out.push(val)
+        } elif (kind == 1) {
+            out.push(val * val)
+        } else {
+            out.push(val)
+            out.push(0 - val)
+        }
+        val = val - 1
+    }
+    return out
+}
+
+failures = [0]
+
+func check(cond, label, failures) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [CHECK FAIL]", label)
+    }
+    return 0
+}
+
+countDownBody = ["if", ["le", ["var", "n"], ["const", 0]], ["nil"], ["cons", ["var", "n"], ["call", "countDown", ["sub", ["var", "n"], ["const", 1]]]]]
+squaresDownBody = ["if", ["le", ["var", "n"], ["const", 0]], ["nil"], ["cons", ["mul", ["var", "n"], ["var", "n"]], ["call", "squaresDown", ["sub", ["var", "n"], ["const", 1]]]]]
+pairsDownBody = ["if", ["le", ["var", "n"], ["const", 0]], ["nil"], ["cons", ["var", "n"], ["cons", ["sub", ["const", 0], ["var", "n"]], ["call", "pairsDown", ["sub", ["var", "n"], ["const", 1]]]]]]
+
+bodyList = [countDownBody, squaresDownBody, pairsDownBody]
+nameList = ["countDown", "squaresDown", "pairsDown"]
+depthList = [1, 1, 2]
+samples = [0, 1, 2, 5, 8]
+
+fi = 0
+while (fi < bodyList.size()) {
+    fnName = nameList[fi]
+    body = bodyList[fi]
+    built = buildTrMcSpec(fnName, "n", body)
+    check(built[0] == 1, "trmc transformation detected", failures)
+    spec = built[1]
+    check(spec[3].size() == depthList[fi], "modulo cons prefix depth", failures)
+    si = 0
+    while (si < samples.size()) {
+        n = samples[si]
+        recState = [0, 0]
+        env = {"n": n}
+        recList = evalRecursive(body, env, fnName, "n", body, recState)
+        loopState = [0, 0]
+        loopList = runTrMc(spec, n, loopState)
+        check(listsEqual(recList, loopList) == 1, "iterative list matches recursive list", failures)
+        expected = expectedArray(fi, n)
+        check(arrayEqual(listToArray(loopList), expected) == 1, "expected list contents", failures)
+        if (n > 0) {
+            check(loopState[1] == n, "tail recursion replaced by n iterations", failures)
+            check(recState[0] == n, "recursive oracle call count", failures)
+        } else {
+            check(loopState[1] == 0, "base case performs zero iterations", failures)
+        }
+        si = si + 1
+    }
+    fi = fi + 1
+}
+
+badSpec = buildTrMcSpec("nonTrMc", "n", ["if", ["le", ["var", "n"], ["const", 0]], ["cons", ["var", "n"], ["nil"]], ["nil"]])
+check(badSpec[0] == 0, "non modulo cons construction rejected", failures)
+
+print("  Functions transformed:", bodyList.size())
+elapsed = t.millis() - suiteStartTime
+if (failures[0] == 0) {
+    print("[PASS] tailRecursionModuloConsElimination verified in", elapsed, "ms")
+} else {
+    print("[FAIL] tailRecursionModuloConsElimination failures:", failures[0])
+}
