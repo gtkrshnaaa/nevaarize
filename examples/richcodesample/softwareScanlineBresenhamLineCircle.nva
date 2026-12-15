@@ -1,0 +1,212 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Bresenham integer line and midpoint circle rasterization
+// Produces discrete pixel coordinate lists without floating point arithmetic
+
+print("=== Nevaarize Bresenham Line and Midpoint Circle Rasterizer ===")
+
+func absI(x) {
+    if (x < 0) { return -x }
+    return x
+}
+
+func bresenhamLine(x0, y0, x1, y1) {
+    pts = []
+    dx = absI(x1 - x0)
+    dy = absI(y1 - y0)
+    sx = 1
+    if (x1 < x0) { sx = -1 }
+    sy = 1
+    if (y1 < y0) { sy = -1 }
+    err = dx - dy
+    x = x0
+    y = y0
+    guard = 0
+    while (guard < 1000) {
+        pts.push(x)
+        pts.push(y)
+        if (x == x1 && y == y1) {
+            return pts
+        }
+        e2 = 2 * err
+        if (e2 > -dy) {
+            err = err - dy
+            x = x + sx
+        }
+        if (e2 < dx) {
+            err = err + dx
+            y = y + sy
+        }
+        guard = guard + 1
+    }
+    return pts
+}
+
+func pushCircleOctants(pts, cx, cy, x, y) {
+    pts.push(cx + x)
+    pts.push(cy + y)
+    pts.push(cx - x)
+    pts.push(cy + y)
+    pts.push(cx + x)
+    pts.push(cy - y)
+    pts.push(cx - x)
+    pts.push(cy - y)
+    pts.push(cx + y)
+    pts.push(cy + x)
+    pts.push(cx - y)
+    pts.push(cy + x)
+    pts.push(cx + y)
+    pts.push(cy - x)
+    pts.push(cx - y)
+    pts.push(cy - x)
+}
+
+func midpointCircle(cx, cy, r) {
+    pts = []
+    x = 0
+    y = r
+    d = 3 - 2 * r
+    guard = 0
+    while (x <= y && guard < 1000) {
+        pushCircleOctants(pts, cx, cy, x, y)
+        if (d < 0) {
+            d = d + 4 * x + 6
+        } else {
+            d = d + 4 * (x - y) + 10
+            y = y - 1
+        }
+        x = x + 1
+        guard = guard + 1
+    }
+    return pts
+}
+
+func hasPixel(pts, x, y) {
+    i = 0
+    while (i < pts.size()) {
+        if (pts[i] == x && pts[i + 1] == y) {
+            return 1
+        }
+        i = i + 2
+    }
+    return 0
+}
+
+func pixelKey(x, y) {
+    return (x + 200) * 1000 + (y + 200)
+}
+
+func uniquePixels(pts) {
+    seen = {}
+    out = []
+    i = 0
+    while (i < pts.size()) {
+        px = pts[i]
+        py = pts[i + 1]
+        key = pixelKey(px, py)
+        if (!seen.has(key)) {
+            seen[key] = 1
+            out.push(px)
+            out.push(py)
+        }
+        i = i + 2
+    }
+    return out
+}
+
+func checkLineConnected(pts) {
+    i = 0
+    while (i + 3 < pts.size()) {
+        dx = absI(pts[i + 2] - pts[i])
+        dy = absI(pts[i + 3] - pts[i + 1])
+        if (dx > 1 || dy > 1 || dx + dy == 0) {
+            return 0
+        }
+        i = i + 2
+    }
+    return 1
+}
+
+line1 = bresenhamLine(0, 0, 6, 4)
+line2 = bresenhamLine(0, 0, 5, 0)
+line3 = bresenhamLine(2, -3, 2, 2)
+line4 = bresenhamLine(0, 0, 2, 5)
+circle5Raw = midpointCircle(0, 0, 5)
+circle5 = uniquePixels(circle5Raw)
+circle0Raw = midpointCircle(2, -1, 0)
+circle0 = uniquePixels(circle0Raw)
+circle1Raw = midpointCircle(0, 0, 1)
+circle1 = uniquePixels(circle1Raw)
+
+print("Line (0,0)-(6,4) pixels:", line1.size() / 2)
+print("Circle radius 5 unique pixels:", circle5.size() / 2)
+print("Circle radius 0 unique pixels:", circle0.size() / 2)
+
+failures = 0
+if (line1.size() != 14 || !hasPixel(line1, 0, 0) || !hasPixel(line1, 6, 4)) {
+    failures = failures + 1
+    print("  [FAIL] diagonal line pixel count or endpoints wrong")
+}
+if (checkLineConnected(line1) != 1) {
+    failures = failures + 1
+    print("  [FAIL] diagonal line contains a gap")
+}
+if (line2.size() != 12) {
+    failures = failures + 1
+    print("  [FAIL] horizontal line pixel count wrong")
+}
+if (line3.size() != 12) {
+    failures = failures + 1
+    print("  [FAIL] vertical line pixel count wrong")
+}
+if (line4.size() != 12 || !hasPixel(line4, 0, 0) || !hasPixel(line4, 2, 5)) {
+    failures = failures + 1
+    print("  [FAIL] steep line pixel count or endpoints wrong")
+}
+if (checkLineConnected(line2) != 1 || checkLineConnected(line3) != 1 || checkLineConnected(line4) != 1) {
+    failures = failures + 1
+    print("  [FAIL] line continuity failed")
+}
+if (circle5.size() / 2 != 28) {
+    failures = failures + 1
+    print("  [FAIL] circle radius 5 unique pixel count wrong:", circle5.size() / 2)
+}
+if (!hasPixel(circle5, 0, 5) || !hasPixel(circle5, 5, 0) || !hasPixel(circle5, 3, 4) || !hasPixel(circle5, -4, -3)) {
+    failures = failures + 1
+    print("  [FAIL] expected circle pixels missing")
+}
+if (circle0.size() != 2 || circle0[0] != 2 || circle0[1] != -1) {
+    failures = failures + 1
+    print("  [FAIL] zero radius circle should yield single center pixel")
+}
+if (circle1.size() / 2 != 4 || !hasPixel(circle1, 0, 1) || !hasPixel(circle1, 1, 0)) {
+    failures = failures + 1
+    print("  [FAIL] unit radius circle pixels wrong")
+}
+
+badCircle = 0
+i = 0
+while (i < circle5.size()) {
+    px = circle5[i]
+    py = circle5[i + 1]
+    err = absI(px * px + py * py - 25)
+    if (err > 5) { badCircle = 1 }
+    if (!hasPixel(circle5, -px, py) || !hasPixel(circle5, px, -py)) { badCircle = 1 }
+    if (!hasPixel(circle5, py, px) || !hasPixel(circle5, -py, -px)) { badCircle = 1 }
+    if (px != 0 && py != 0) {
+        if (!hasPixel(circle5, -px, -py) || !hasPixel(circle5, py, -px)) { badCircle = 1 }
+    }
+    i = i + 2
+}
+if (badCircle != 0) {
+    failures = failures + 1
+    print("  [FAIL] circle radial error or symmetry check failed")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] softwareScanlineBresenhamLineCircle verified in", elapsed, "ms")
+} else {
+    print("[FAIL] softwareScanlineBresenhamLineCircle had", failures, "assertion failures")
+}
