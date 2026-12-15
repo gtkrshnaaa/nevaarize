@@ -839,6 +839,32 @@ extern "C" JITArrayGetResult jit_array_pop(void* dataPtr) {
     return {0, 0};
 }
 
+extern "C" int64_t jit_array_remove(void* dataPtr, int64_t index) {
+    JITExecutionGuard guard;
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (!arr || arr->magic != JIT_ARRAY_MAGIC) return 0;
+    if (index < 0) index += arr->size;
+    if (index < 0 || index >= arr->size) return 0;
+    uint8_t* tags = jit_array_type_tags(arr);
+    for (int64_t i = index; i + 1 < arr->size; ++i) {
+        arr->data[i] = arr->data[i + 1];
+        tags[i] = tags[i + 1];
+    }
+    arr->size--;
+    return 1;
+}
+
+extern "C" int64_t jit_remove_value(int64_t container, int64_t type, int64_t key) {
+    JITExecutionGuard guard;
+    if (type == 5) {
+        return jit_array_remove(reinterpret_cast<void*>(container), key);
+    }
+    if (type == 6) {
+        return jit_map_remove(reinterpret_cast<void*>(container), key);
+    }
+    return 0;
+}
+
 
 // Structure to track heap-allocated maps in JIT
 

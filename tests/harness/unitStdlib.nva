@@ -1,0 +1,85 @@
+import stdlib buffer as b
+import stdlib string as s
+import stdlib json as j
+import stdlib time as t
+
+failures = 0
+start = t.millis()
+
+func check(condition, label) {
+    if (condition == 0) {
+        print("[FAIL]", label)
+        failures = failures + 1
+    }
+}
+
+// Buffer growth and linear append behavior
+buf = b.create(8)
+i = 0
+while (i < 5000) {
+    b.append(buf, "ab")
+    i = i + 1
+}
+check(b.length(buf) == 10000, "buffer length after 5000 appends")
+check(b.capacity(buf) >= 10000, "buffer capacity growth")
+b.appendInt(buf, 42)
+b.appendChar(buf, 233)
+b.appendLine(buf)
+text = b.toString(buf)
+check(s.byteLength(text) == 10005, "buffer byte length with utf8 and newline")
+check(b.getByte(buf, 10000) == 52, "buffer byte access")
+check(b.toString(buf) == text, "buffer toString deterministic")
+b.clear(buf)
+check(b.length(buf) == 0, "buffer clear length")
+check(b.capacity(buf) >= 10000, "buffer clear keeps capacity")
+check(b.free(buf) == 1, "buffer free")
+check(b.length(buf) == -1, "buffer handle invalid after free")
+
+// String operations and escaping
+check(s.byteLength("hello") == 5, "string byteLength")
+check(s.isValidUtf8("hello") == 1, "valid ascii utf8")
+check(s.isValidUtf8("café") == 1, "valid multibyte utf8")
+check(s.join(["alpha", "beta", "gamma"], "|") == "alpha|beta|gamma", "string join")
+check(s.repeat("xy", 4) == "xyxyxyxy", "string repeat")
+check(s.repeat("xy", 0) == "", "string repeat zero")
+parts = s.split("a,b,,c", ",")
+check(parts.size() == 4, "split preserves empty field")
+check(parts[2] == "", "split empty field value")
+check(s.replace("a-b-c", "-", "::") == "a::b::c", "string replace")
+check(s.indexOf("hello world", "world") == 6, "string indexOf")
+check(s.contains("hello world", "lo wo") == 1, "string contains")
+
+// Strict JSON parser and byte-stable serializer
+sample = "{\"b\": 2, \"a\": [true, false, null, 1.5, \"x\\n\\u00e9\\uD83D\\uDE00\"]}"
+check(j.IsValid(sample) == 1, "valid json")
+parsed = j.ParseJSONString(sample)
+serialized = j.Stringify(parsed)
+check(s.contains(serialized, "\"b\": 2"), "deterministic json key ordering")
+check(s.contains(serialized, "\"x\\n"), "json newline escape")
+check(s.contains(serialized, "\"a\": [true, false, null, 1.5,"), "json primitive types preserved")
+check(parsed["b"] == 2, "json integer value")
+check(parsed["a"][3] == 1.5, "json float value")
+check(s.byteLength(parsed["a"][4]) == 8, "json unicode escape encoded as utf8")
+check(s.isValidUtf8(parsed["a"][4]) == 1, "json unicode output valid utf8")
+check(j.IsValid("{bad}") == 0, "reject invalid object")
+check(s.contains(j.LastError(), "byte"), "json error offset")
+check(j.IsValid("{\"a\":1,}") == 0, "reject trailing comma")
+check(j.IsValid("[1, 2,]") == 0, "reject array trailing comma")
+check(j.IsValid("01") == 0, "reject leading zero")
+check(j.IsValid("\"\\uD800\"") == 0, "reject lone high surrogate")
+check(j.IsValid("\"\\uD83D\\uDE00\"") == 1, "accept surrogate pair")
+check(j.IsValid("{}") == 1, "empty object")
+check(j.IsValid("[]") == 1, "empty array")
+
+// Array removal regression
+arr = [10, 20, 30, 40]
+check(arr.remove(1) == 1, "array remove return")
+check(arr.size() == 3, "array remove size")
+check(arr[1] == 30 && arr[2] == 40, "array remove shift")
+
+elapsed = t.millis() - start
+if (failures == 0) {
+    print("[PASS] unitStdlib verified in", elapsed, "ms")
+} else {
+    print("[FAIL] unitStdlib failures:", failures)
+}

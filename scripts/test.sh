@@ -308,6 +308,12 @@ case "$MODE" in
         echo "[OK] Example suite verification completed."
         ;;
 
+    harness)
+        echo "[*] Running headless JSON harness and stdlib verification suite..."
+        run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release && python3 tests/harness/run_tests.py"
+        echo "[OK] Harness verification finished successfully."
+        ;;
+
     verify)
         echo "[*] Running complete multi-layer Nevaarize verification pipeline..."
         run_sandbox bash -c "
@@ -364,6 +370,7 @@ case "$MODE" in
         echo "  diff [N] [seed]       Run N differential random programs against reference oracle"
         echo "  fuzz [seconds]        Run libFuzzer on frontend and JIT for N seconds each"
         echo "  quarantine            Run quarantine test suite across rich code samples"
+        echo "  harness               Run headless JSON harness protocol and stdlib tests"
         echo "  examples              Run comprehensive example runner (examples/runExamples.sh)"
         echo "  run <script.nva>      Execute script inside container"
         echo "  asan <script.nva>     Execute script under AddressSanitizer & LeakSanitizer"

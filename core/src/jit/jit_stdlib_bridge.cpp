@@ -55,43 +55,54 @@ extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
     if (!strPtr || !delimPtr) return jit_alloc_array(0);
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(delimPtr) - offsetof(JITString, data));
-    
-    std::string text(str->data, str->length);
-    std::string delimiter(delim->data, delim->length);
+    const char* text = str->data;
+    size_t textLen = static_cast<size_t>(str->length);
+    const char* delimiter = delim->data;
+    size_t delimLen = static_cast<size_t>(delim->length);
+
     std::vector<void*> tokens;
-    
-    if (delimiter.empty()) {
-        for (char c : text) {
+    if (delimLen == 0) {
+        tokens.reserve(textLen);
+        for (size_t i = 0; i < textLen; ++i) {
             void* tokenPtr = jit_alloc_string_len(1);
             if (tokenPtr) {
-                static_cast<char*>(tokenPtr)[0] = c;
+                static_cast<char*>(tokenPtr)[0] = text[i];
                 static_cast<char*>(tokenPtr)[1] = '\0';
                 tokens.push_back(tokenPtr);
             }
         }
     } else {
-        size_t pos = 0;
-        while ((pos = text.find(delimiter)) != std::string::npos) {
-            void* tokenPtr = jit_alloc_string_len(pos);
-            if (tokenPtr) {
-                memcpy(tokenPtr, text.data(), pos);
-                static_cast<char*>(tokenPtr)[pos] = '\0';
-                tokens.push_back(tokenPtr);
+        size_t scan = 0;
+        size_t segmentStart = 0;
+        while (scan + delimLen <= textLen) {
+            if (text[scan] == delimiter[0] &&
+                (delimLen == 1 || std::memcmp(text + scan, delimiter, delimLen) == 0)) {
+                size_t segLen = scan - segmentStart;
+                void* tokenPtr = jit_alloc_string_len(static_cast<int64_t>(segLen));
+                if (tokenPtr) {
+                    if (segLen > 0) std::memcpy(tokenPtr, text + segmentStart, segLen);
+                    static_cast<char*>(tokenPtr)[segLen] = '\0';
+                    tokens.push_back(tokenPtr);
+                }
+                scan += delimLen;
+                segmentStart = scan;
+            } else {
+                ++scan;
             }
-            text.erase(0, pos + delimiter.length());
         }
-        void* tokenPtr = jit_alloc_string_len(text.length());
+        size_t segLen = textLen - segmentStart;
+        void* tokenPtr = jit_alloc_string_len(static_cast<int64_t>(segLen));
         if (tokenPtr) {
-            memcpy(tokenPtr, text.data(), text.length());
-            static_cast<char*>(tokenPtr)[text.length()] = '\0';
+            if (segLen > 0) std::memcpy(tokenPtr, text + segmentStart, segLen);
+            static_cast<char*>(tokenPtr)[segLen] = '\0';
             tokens.push_back(tokenPtr);
         }
     }
-    
-    void* arrPtr = jit_alloc_typed_array(tokens.size(), 4);
+
+    void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(tokens.size()), 4);
     if (!arrPtr) return nullptr;
     for (size_t i = 0; i < tokens.size(); ++i) {
-        arrPtr = jit_array_set_typed(arrPtr, i, reinterpret_cast<int64_t>(tokens[i]), 4);
+        arrPtr = jit_array_set_typed(arrPtr, static_cast<int64_t>(i), reinterpret_cast<int64_t>(tokens[i]), 4);
     }
     return arrPtr;
 }
@@ -102,30 +113,42 @@ extern "C" void* jit_string_replace(void* strPtr, void* oldPtr, void* newPtr) {
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     JITString* oldS = reinterpret_cast<JITString*>(static_cast<char*>(oldPtr) - offsetof(JITString, data));
     JITString* newS = reinterpret_cast<JITString*>(static_cast<char*>(newPtr) - offsetof(JITString, data));
-    
-    if (oldS->length == 0) {
-        void* result = jit_alloc_string_len(str->length);
+    const char* source = str->data;
+    size_t sourceLen = static_cast<size_t>(str->length);
+    const char* fromData = oldS->data;
+    size_t fromLen = static_cast<size_t>(oldS->length);
+    const char* toData = newS->data;
+    size_t toLen = static_cast<size_t>(newS->length);
+
+    if (fromLen == 0) {
+        void* result = jit_alloc_string_len(static_cast<int64_t>(sourceLen));
         if (result) {
-            memcpy(result, str->data, str->length);
-            static_cast<char*>(result)[str->length] = '\0';
+            if (sourceLen > 0) std::memcpy(result, source, sourceLen);
+            static_cast<char*>(result)[sourceLen] = '\0';
         }
         return result;
     }
-    
-    std::string text(str->data, str->length);
-    std::string from(oldS->data, oldS->length);
-    std::string to(newS->data, newS->length);
-    
-    size_t start_pos = 0;
-    while ((start_pos = text.find(from, start_pos)) != std::string::npos) {
-        text.replace(start_pos, from.length(), to);
-        start_pos += to.length(); 
+
+    std::string out;
+    out.reserve(sourceLen);
+    size_t scan = 0;
+    size_t segmentStart = 0;
+    while (scan + fromLen <= sourceLen) {
+        if (source[scan] == fromData[0] &&
+            (fromLen == 1 || std::memcmp(source + scan, fromData, fromLen) == 0)) {
+            out.append(source + segmentStart, scan - segmentStart);
+            out.append(toData, toLen);
+            scan += fromLen;
+            segmentStart = scan;
+        } else {
+            ++scan;
+        }
     }
-    
-    void* resPtr = jit_alloc_string_len(text.length());
+    out.append(source + segmentStart, sourceLen - segmentStart);
+    void* resPtr = jit_alloc_string_len(static_cast<int64_t>(out.size()));
     if (resPtr) {
-        memcpy(resPtr, text.data(), text.length());
-        static_cast<char*>(resPtr)[text.length()] = '\0';
+        if (!out.empty()) std::memcpy(resPtr, out.data(), out.size());
+        static_cast<char*>(resPtr)[out.size()] = '\0';
     }
     return resPtr;
 }
@@ -178,14 +201,29 @@ extern "C" int64_t jit_string_eq(void* strPtr1, void* strPtr2) {
     return (memcmp(s1->data, s2->data, s1->length) == 0) ? 1 : 0;
 }
 
+static size_t findBytes(const char* haystack, size_t hayLen, const char* needle, size_t needleLen) {
+    if (needleLen == 0) return 0;
+    if (needleLen > hayLen) return SIZE_MAX;
+    if (needleLen == 1) {
+        const void* found = std::memchr(haystack, needle[0], hayLen);
+        return found ? static_cast<size_t>(static_cast<const char*>(found) - haystack) : SIZE_MAX;
+    }
+    const size_t last = hayLen - needleLen;
+    for (size_t i = 0; i <= last; ++i) {
+        if (haystack[i] == needle[0] && std::memcmp(haystack + i + 1, needle + 1, needleLen - 1) == 0) {
+            return i;
+        }
+    }
+    return SIZE_MAX;
+}
+
 extern "C" int64_t jit_string_contains(void* strPtr, void* subPtr) {
     JITExecutionGuard guard;
     if (!strPtr || !subPtr) return 0;
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     JITString* sub = reinterpret_cast<JITString*>(static_cast<char*>(subPtr) - offsetof(JITString, data));
-    std::string text(str->data, str->length);
-    std::string pattern(sub->data, sub->length);
-    return (text.find(pattern) != std::string::npos) ? 1 : 0;
+    return findBytes(str->data, static_cast<size_t>(str->length),
+                     sub->data, static_cast<size_t>(sub->length)) != SIZE_MAX ? 1 : 0;
 }
 
 extern "C" int64_t jit_string_index_of(void* strPtr, void* subPtr) {
@@ -193,10 +231,9 @@ extern "C" int64_t jit_string_index_of(void* strPtr, void* subPtr) {
     if (!strPtr || !subPtr) return -1;
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     JITString* sub = reinterpret_cast<JITString*>(static_cast<char*>(subPtr) - offsetof(JITString, data));
-    std::string text(str->data, str->length);
-    std::string pattern(sub->data, sub->length);
-    size_t pos = text.find(pattern);
-    return (pos == std::string::npos) ? -1 : static_cast<int64_t>(pos);
+    size_t pos = findBytes(str->data, static_cast<size_t>(str->length),
+                           sub->data, static_cast<size_t>(sub->length));
+    return (pos == SIZE_MAX) ? -1 : static_cast<int64_t>(pos);
 }
 
 extern "C" int64_t jit_string_starts_with(void* strPtr, void* prefixPtr) {
@@ -222,6 +259,281 @@ extern "C" int64_t jit_string_length(void* strPtr) {
     if (!strPtr) return 0;
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     return str->length;
+}
+
+extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
+    JITExecutionGuard guard;
+    if (!arrayPtr || !delimPtr) return jit_alloc_string("");
+    JITArray* arr = jit_array_from_data(arrayPtr);
+    if (!arr || arr->magic != JIT_ARRAY_MAGIC) return jit_alloc_string("");
+    JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(delimPtr) - offsetof(JITString, data));
+    const char* delimData = delim->data;
+    size_t delimLen = static_cast<size_t>(delim->length);
+    uint8_t* tags = jit_array_type_tags(arr);
+    size_t estimated = 0;
+    for (int64_t i = 0; i < arr->size; ++i) {
+        if (tags[i] == 4 && arr->data[i] != 0) {
+            JITString* part = reinterpret_cast<JITString*>(
+                reinterpret_cast<char*>(arr->data[i]) - offsetof(JITString, data));
+            if (part->magic == JIT_STRING_MAGIC) estimated += static_cast<size_t>(part->length);
+        }
+        if (i > 0) estimated += delimLen;
+    }
+    std::string out;
+    out.reserve(estimated);
+    for (int64_t i = 0; i < arr->size; ++i) {
+        if (i > 0) out.append(delimData, delimLen);
+        if (tags[i] == 4 && arr->data[i] != 0) {
+            JITString* part = reinterpret_cast<JITString*>(
+                reinterpret_cast<char*>(arr->data[i]) - offsetof(JITString, data));
+            if (part->magic == JIT_STRING_MAGIC) {
+                out.append(part->data, static_cast<size_t>(part->length));
+            }
+        }
+    }
+    void* result = jit_alloc_string_len(static_cast<int64_t>(out.size()));
+    if (result) {
+        if (!out.empty()) std::memcpy(result, out.data(), out.size());
+        static_cast<char*>(result)[out.size()] = '\0';
+    }
+    return result;
+}
+
+extern "C" void* jit_string_repeat(void* strPtr, int64_t count) {
+    JITExecutionGuard guard;
+    if (!strPtr || count <= 0) return jit_alloc_string("");
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    const size_t unit = static_cast<size_t>(str->length);
+    if (unit > 0 && static_cast<size_t>(count) > (64ull * 1024ull * 1024ull) / unit) {
+        return jit_alloc_string("");
+    }
+    size_t total = unit * static_cast<size_t>(count);
+    void* result = jit_alloc_string_len(static_cast<int64_t>(total));
+    if (!result) return result;
+    char* dst = static_cast<char*>(result);
+    for (int64_t i = 0; i < count; ++i) {
+        std::memcpy(dst + static_cast<size_t>(i) * unit, str->data, unit);
+    }
+    dst[total] = '\0';
+    return result;
+}
+
+static bool isValidUtf8Bytes(const unsigned char* data, size_t len) {
+    size_t i = 0;
+    while (i < len) {
+        unsigned char c = data[i];
+        if (c <= 0x7F) {
+            i += 1;
+        } else if (c >= 0xC2 && c <= 0xDF) {
+            if (i + 1 >= len || (data[i + 1] & 0xC0) != 0x80) return false;
+            i += 2;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            if (i + 2 >= len) return false;
+            unsigned char c1 = data[i + 1];
+            unsigned char c2 = data[i + 2];
+            if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80) return false;
+            if (c == 0xE0 && c1 < 0xA0) return false;
+            if (c == 0xED && c1 >= 0xA0) return false;
+            i += 3;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            if (i + 3 >= len) return false;
+            unsigned char c1 = data[i + 1];
+            unsigned char c2 = data[i + 2];
+            unsigned char c3 = data[i + 3];
+            if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 || (c3 & 0xC0) != 0x80) return false;
+            if (c == 0xF0 && c1 < 0x90) return false;
+            if (c == 0xF4 && c1 >= 0x90) return false;
+            i += 4;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+extern "C" int64_t jit_string_is_valid_utf8(void* strPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr) return 0;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    if (str->magic != JIT_STRING_MAGIC || str->length < 0) return 0;
+    return isValidUtf8Bytes(reinterpret_cast<const unsigned char*>(str->data),
+                            static_cast<size_t>(str->length)) ? 1 : 0;
+}
+
+extern "C" int64_t jit_buffer_create(int64_t initialCapacity) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().create(initialCapacity);
+}
+
+extern "C" int64_t jit_buffer_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().release(handle);
+}
+
+extern "C" int64_t jit_buffer_clear(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().clear(handle);
+}
+
+extern "C" int64_t jit_buffer_reserve(int64_t handle, int64_t capacity) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().reserve(handle, capacity);
+}
+
+extern "C" int64_t jit_buffer_append(int64_t handle, void* strPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr) return -1;
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    if (str->magic != JIT_STRING_MAGIC || str->length < 0) return -1;
+    return nevaarize::stdlib::BufferManager::instance().appendBytes(
+        handle, str->data, static_cast<size_t>(str->length));
+}
+
+extern "C" int64_t jit_buffer_appendInt(int64_t handle, int64_t value) {
+    JITExecutionGuard guard;
+    std::string text = std::to_string(value);
+    return nevaarize::stdlib::BufferManager::instance().appendBytes(handle, text.data(), text.size());
+}
+
+extern "C" int64_t jit_buffer_appendChar(int64_t handle, int64_t codepoint) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().appendChar(handle, codepoint);
+}
+
+extern "C" int64_t jit_buffer_appendLine(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().appendLine(handle);
+}
+
+extern "C" int64_t jit_buffer_appendSpaces(int64_t handle, int64_t count) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().appendSpaces(handle, count);
+}
+
+extern "C" int64_t jit_buffer_length(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().length(handle);
+}
+
+extern "C" int64_t jit_buffer_capacity(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().capacity(handle);
+}
+
+extern "C" int64_t jit_buffer_getByte(int64_t handle, int64_t index) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().getByte(handle, index);
+}
+
+extern "C" void* jit_buffer_toString(int64_t handle) {
+    JITExecutionGuard guard;
+    std::string text;
+    if (!nevaarize::stdlib::BufferManager::instance().copyToString(handle, text)) {
+        return jit_alloc_string("");
+    }
+    void* result = jit_alloc_string_len(static_cast<int64_t>(text.size()));
+    if (result && !text.empty()) {
+        std::memcpy(result, text.data(), text.size());
+    }
+    if (result) {
+        static_cast<char*>(result)[text.size()] = '\0';
+    }
+    return result;
+}
+
+extern "C" int64_t jit_buffer_activeCount() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::BufferManager::instance().activeCount();
+}
+
+static bool jitExtractString(void* strPtr, const char*& data, size_t& length) {
+    if (!strPtr) {
+        data = "";
+        length = 0;
+        return false;
+    }
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    if (str->magic != JIT_STRING_MAGIC || str->length < 0) {
+        data = static_cast<const char*>(strPtr);
+        length = std::strlen(data);
+        return true;
+    }
+    data = str->data;
+    length = static_cast<size_t>(str->length);
+    return true;
+}
+
+extern "C" void* jit_harness_read_line() {
+    JITExecutionGuard guard;
+    std::string line;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().readLine(line)) {
+        return jit_alloc_string("");
+    }
+    void* result = jit_alloc_string_len(static_cast<int64_t>(line.size()));
+    if (result) {
+        if (!line.empty()) std::memcpy(result, line.data(), line.size());
+        static_cast<char*>(result)[line.size()] = '\0';
+    }
+    return result;
+}
+
+extern "C" int64_t jit_harness_eof() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().eof() ? 1 : 0;
+}
+
+extern "C" int64_t jit_harness_last_line_truncated() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().lastLineTruncated() ? 1 : 0;
+}
+
+extern "C" int64_t jit_harness_write_line(void* strPtr) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(strPtr, data, length);
+    return nevaarize::stdlib::HarnessRuntime::instance().writeLine(data, length);
+}
+
+extern "C" int64_t jit_harness_write(void* strPtr) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(strPtr, data, length);
+    return nevaarize::stdlib::HarnessRuntime::instance().writeRaw(data, length);
+}
+
+extern "C" int64_t jit_harness_flush() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().flushStreams();
+}
+
+extern "C" int64_t jit_harness_log(void* strPtr) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(strPtr, data, length);
+    return nevaarize::stdlib::HarnessRuntime::instance().logLine(data, length);
+}
+
+extern "C" int64_t jit_harness_bytesRead() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().bytesRead();
+}
+
+extern "C" int64_t jit_harness_bytesWritten() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().bytesWritten();
+}
+
+extern "C" int64_t jit_harness_linesRead() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().linesRead();
+}
+
+extern "C" int64_t jit_harness_resetMetrics() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().resetMetrics();
 }
 
 // Global source directory for CSV path resolution (set per-compilation)
@@ -761,31 +1073,36 @@ static JITValueResult jit_value_to_result(const nevaarize::Value& val) {
     JITValueResult res;
     if (val.isNil()) {
         res.ptr = nullptr;
-        res.type = static_cast<int64_t>(nevaarize::ValueType::NIL);
+        res.type = 3; // JIT_NIL
     } else if (val.isInt()) {
         res.ptr = reinterpret_cast<void*>(val.intVal);
-        res.type = static_cast<int64_t>(nevaarize::ValueType::INT);
+        res.type = 0; // JIT_INT
     } else if (val.isFloat()) {
         union { double d; void* p; } u;
         u.d = val.floatVal;
         res.ptr = u.p;
-        res.type = static_cast<int64_t>(nevaarize::ValueType::FLOAT);
+        res.type = 1; // JIT_FLOAT
     } else if (val.isBool()) {
         res.ptr = reinterpret_cast<void*>(val.boolVal ? 1 : 0);
-        res.type = static_cast<int64_t>(nevaarize::ValueType::BOOL);
+        res.type = 2; // JIT_BOOL
     } else if (val.isString() && val.stringVal) {
-        res.ptr = jit_alloc_string(val.stringVal->c_str());
-        res.type = static_cast<int64_t>(nevaarize::ValueType::STRING);
+        void* str = jit_alloc_string_len(static_cast<int64_t>(val.stringVal->size()));
+        if (str) {
+            if (!val.stringVal->empty()) std::memcpy(str, val.stringVal->data(), val.stringVal->size());
+            static_cast<char*>(str)[val.stringVal->size()] = '\0';
+        }
+        res.ptr = str;
+        res.type = 4; // JIT_STRING
     } else if (val.isArray() && val.arrayVal) {
-        void* arr = jit_alloc_array(val.arrayVal->size());
+        void* arr = jit_alloc_typed_array(static_cast<int64_t>(val.arrayVal->size()), 0);
         for (size_t i = 0; i < val.arrayVal->size(); ++i) {
             JITValueResult child = jit_value_to_result((*val.arrayVal)[i]);
             arr = jit_array_set_typed(arr, static_cast<int64_t>(i), reinterpret_cast<int64_t>(child.ptr), child.type);
         }
         res.ptr = arr;
-        res.type = static_cast<int64_t>(nevaarize::ValueType::ARRAY);
+        res.type = 5; // JIT_ARRAY
     } else if (val.isMap() && val.mapVal) {
-        void* mapData = jit_alloc_map(val.mapVal->entries.size());
+        void* mapData = jit_alloc_map(static_cast<int64_t>(val.mapVal->entries.size()));
         for (const auto& [k, v] : val.mapVal->entries) {
             JITValueResult keyRes = jit_value_to_result(k);
             JITValueResult valRes = jit_value_to_result(v);
@@ -793,10 +1110,10 @@ static JITValueResult jit_value_to_result(const nevaarize::Value& val) {
                                         reinterpret_cast<int64_t>(valRes.ptr), keyRes.type, valRes.type);
         }
         res.ptr = mapData;
-        res.type = static_cast<int64_t>(nevaarize::ValueType::MAP);
+        res.type = 6; // JIT_MAP
     } else {
         res.ptr = nullptr;
-        res.type = 0;
+        res.type = 3;
     }
     return res;
 }
@@ -817,7 +1134,18 @@ extern "C" void* jit_json_parse_file(const char* path, int64_t* typePtr) {
  */
 extern "C" void* jit_json_parse_string(const char* content, int64_t* typePtr) {
     JITExecutionGuard guard;
-    auto result = nevaarize::stdlib::parseJSONString(content);
+    std::string text;
+    if (content) {
+        const JITString* header = reinterpret_cast<const JITString*>(
+            reinterpret_cast<const char*>(content) - offsetof(JITString, data));
+        if (header->magic == JIT_STRING_MAGIC && header->length >= 0 &&
+            header->length <= static_cast<int64_t>(64ll * 1024ll * 1024ll)) {
+            text.assign(header->data, static_cast<size_t>(header->length));
+        } else {
+            text.assign(content);
+        }
+    }
+    auto result = nevaarize::stdlib::parseJSONString(text);
     JITValueResult res = jit_value_to_result(result);
     if (typePtr) *typePtr = res.type;
     return res.ptr;
@@ -943,67 +1271,162 @@ extern "C" void* jit_io_input(const char* prompt) {
 }
 
 // --- JSON & CSV Bridges ---
-static std::string value_to_json_string(const nevaarize::Value& val) {
-    if (val.isNil()) return "null";
-    if (val.isBool()) return val.boolVal ? "true" : "false";
-    if (val.isInt()) return std::to_string(val.intVal);
+static void appendJsonString(std::string& out, const std::string& text) {
+    out.push_back('"');
+    for (unsigned char c : text) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    static const char hex[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out.push_back(hex[(c >> 4) & 0xF]);
+                    out.push_back(hex[c & 0xF]);
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+                break;
+        }
+    }
+    out.push_back('"');
+}
+
+static void appendJsonValue(std::string& out, const nevaarize::Value& val, int depth) {
+    if (depth > 512) {
+        out += "null";
+        return;
+    }
+    if (val.isNil()) {
+        out += "null";
+        return;
+    }
+    if (val.isBool()) {
+        out += val.boolVal ? "true" : "false";
+        return;
+    }
+    if (val.isInt()) {
+        out += std::to_string(val.intVal);
+        return;
+    }
     if (val.isFloat()) {
+        if (!std::isfinite(val.floatVal)) {
+            out += "null";
+            return;
+        }
         std::ostringstream oss;
+        oss.precision(17);
         oss << val.floatVal;
-        return oss.str();
+        std::string number = oss.str();
+        if (number.find('.') == std::string::npos &&
+            number.find('e') == std::string::npos &&
+            number.find('E') == std::string::npos) {
+            number += ".0";
+        }
+        out += number;
+        return;
     }
     if (val.isString()) {
-        std::string s = "\"";
-        if (val.stringVal) {
-            for (char c : *val.stringVal) {
-                if (c == '"') s += "\\\"";
-                else if (c == '\\') s += "\\\\";
-                else if (c == '\n') s += "\\n";
-                else if (c == '\t') s += "\\t";
-                else s += c;
-            }
-        }
-        s += "\"";
-        return s;
+        appendJsonString(out, val.stringVal ? *val.stringVal : std::string());
+        return;
     }
     if (val.isArray()) {
-        if (!val.arrayVal) return "[]";
-        std::string s = "[";
-        for (size_t i = 0; i < val.arrayVal->size(); ++i) {
-            if (i > 0) s += ", ";
-            s += value_to_json_string((*val.arrayVal)[i]);
+        out.push_back('[');
+        if (val.arrayVal) {
+            for (size_t i = 0; i < val.arrayVal->size(); ++i) {
+                if (i > 0) out += ", ";
+                appendJsonValue(out, (*val.arrayVal)[i], depth + 1);
+            }
         }
-        s += "]";
-        return s;
+        out.push_back(']');
+        return;
     }
     if (val.isMap()) {
-        if (!val.mapVal) return "{}";
-        std::string s = "{";
-        bool first = true;
-        for (const auto& [k, v] : val.mapVal->entries) {
-            if (!first) s += ", ";
-            first = false;
-            std::string keyStr = k.isString() && k.stringVal ? *k.stringVal : k.toString();
-            s += "\"" + keyStr + "\": " + value_to_json_string(v);
+        out.push_back('{');
+        if (val.mapVal) {
+            std::vector<std::pair<std::string, const nevaarize::Value*>> fields;
+            fields.reserve(val.mapVal->entries.size());
+            for (const auto& [k, v] : val.mapVal->entries) {
+                std::string keyStr = k.isString() && k.stringVal ? *k.stringVal : k.toString();
+                fields.emplace_back(std::move(keyStr), &v);
+            }
+            std::sort(fields.begin(), fields.end(),
+                      [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (size_t i = 0; i < fields.size(); ++i) {
+                if (i > 0) out += ", ";
+                appendJsonString(out, fields[i].first);
+                out += ": ";
+                appendJsonValue(out, *fields[i].second, depth + 1);
+            }
         }
-        s += "}";
-        return s;
+        out.push_back('}');
+        return;
     }
-    return "null";
+    out += "null";
+}
+
+static std::string value_to_json_string(const nevaarize::Value& val) {
+    std::string out;
+    out.reserve(64);
+    appendJsonValue(out, val, 0);
+    return out;
 }
 
 extern "C" void* jit_json_stringify_typed(int64_t val, int64_t explicitType) {
     JITExecutionGuard guard;
     nevaarize::Value v = jit_to_value_typed(val, explicitType);
     std::string jsonStr = value_to_json_string(v);
-    return jit_alloc_string(jsonStr.c_str());
+    void* result = jit_alloc_string_len(static_cast<int64_t>(jsonStr.size()));
+    if (result) {
+        if (!jsonStr.empty()) std::memcpy(result, jsonStr.data(), jsonStr.size());
+        static_cast<char*>(result)[jsonStr.size()] = '\0';
+    }
+    return result;
 }
 
 extern "C" void* jit_json_stringify(int64_t val) {
     JITExecutionGuard guard;
     nevaarize::Value v = jit_to_value(val);
     std::string jsonStr = value_to_json_string(v);
-    return jit_alloc_string(jsonStr.c_str());
+    void* result = jit_alloc_string_len(static_cast<int64_t>(jsonStr.size()));
+    if (result) {
+        if (!jsonStr.empty()) std::memcpy(result, jsonStr.data(), jsonStr.size());
+        static_cast<char*>(result)[jsonStr.size()] = '\0';
+    }
+    return result;
+}
+
+extern "C" int64_t jit_json_is_valid(void* strPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr) {
+        nevaarize::stdlib::parseJSONString("");
+        return nevaarize::stdlib::lastJSONError().empty() ? 1 : 0;
+    }
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    std::string text;
+    if (str->magic == JIT_STRING_MAGIC && str->length >= 0) {
+        text.assign(str->data, static_cast<size_t>(str->length));
+    } else {
+        text.assign(static_cast<char*>(strPtr));
+    }
+    nevaarize::stdlib::parseJSONString(text);
+    return nevaarize::stdlib::lastJSONError().empty() ? 1 : 0;
+}
+
+extern "C" void* jit_json_last_error() {
+    JITExecutionGuard guard;
+    std::string error = nevaarize::stdlib::lastJSONError();
+    void* result = jit_alloc_string_len(static_cast<int64_t>(error.size()));
+    if (result) {
+        if (!error.empty()) std::memcpy(result, error.data(), error.size());
+        static_cast<char*>(result)[error.size()] = '\0';
+    }
+    return result;
 }
 
 extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr) {

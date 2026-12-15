@@ -35,6 +35,11 @@ Value parseJSONFile(const std::string& filePath, const std::string& sourceDir);
  */
 Value parseJSONString(const std::string& jsonContent);
 
+/**
+ * Last JSON parse error description including byte offset.
+ */
+std::string lastJSONError();
+
 } // namespace stdlib
 } // namespace nevaarize
 

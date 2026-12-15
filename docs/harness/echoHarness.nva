@@ -1,0 +1,69 @@
+import stdlib harness as h
+import stdlib json as j
+
+requestCount = 0
+running = 1
+nilValue = j.ParseJSONString("null")
+lastError = ""
+
+while (running == 1) {
+    line = h.readLine()
+    if (line == "" && h.eof() == 1) {
+        running = 0
+    } elif (h.lastLineTruncated() == 1) {
+        overhead = {"jsonrpc": "2.0", "id": nilValue, "error": {"code": -32700, "message": "frame_too_large"}}
+        h.writeLine(j.Stringify(overhead))
+    } else {
+        valid = j.IsValid(line)
+        if (valid == 0) {
+            err = {"jsonrpc": "2.0", "id": nilValue, "error": {"code": -32700, "message": j.LastError()}}
+            h.writeLine(j.Stringify(err))
+        } else {
+            parsed = j.ParseJSONString(line)
+            if (parsed.has("method") == 0) {
+                bad = {"jsonrpc": "2.0", "id": nilValue, "error": {"code": -32600, "message": "missing_method"}}
+                h.writeLine(j.Stringify(bad))
+            } else {
+                requestId = nilValue
+                if (parsed.has("id")) {
+                    requestId = parsed["id"]
+                }
+                method = parsed["method"]
+                params = {}
+                if (parsed.has("params")) {
+                    params = parsed["params"]
+                }
+                requestCount = requestCount + 1
+                if (method == "system.ping") {
+                    result = {"ok": 1, "protocol": "1.0"}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                } elif (method == "system.capabilities") {
+                    result = {"protocol": "1.0", "methods": ["system.ping", "system.capabilities", "system.metrics", "system.shutdown", "echo", "stream.echo", "job.cancel"]}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                } elif (method == "system.metrics") {
+                    result = {"requests": requestCount, "linesRead": h.linesRead(), "bytesRead": h.bytesRead(), "bytesWritten": h.bytesWritten()}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                } elif (method == "echo") {
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": params}))
+                } elif (method == "stream.echo") {
+                    first = {"jsonrpc": "2.0", "method": "event.chunk", "params": {"id": requestId, "seq": 1, "data": "first"}}
+                    second = {"jsonrpc": "2.0", "method": "event.chunk", "params": {"id": requestId, "seq": 2, "data": "second"}}
+                    h.writeLine(j.Stringify(first))
+                    h.writeLine(j.Stringify(second))
+                    finalResult = {"streamed": 2, "requestId": requestId}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": finalResult}))
+                } elif (method == "job.cancel") {
+                    result = {"cancelled": 1, "jobId": params["jobId"]}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                } elif (method == "system.shutdown") {
+                    result = {"shutdown": 1}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                    running = 0
+                } else {
+                    err = {"jsonrpc": "2.0", "id": requestId, "error": {"code": -32601, "message": "method_not_found"}}
+                    h.writeLine(j.Stringify(err))
+                }
+            }
+        }
+    }
+}

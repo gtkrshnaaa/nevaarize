@@ -108,7 +108,7 @@ void GrammarChecker::initBuiltins() {
 
     // Known stdlib module names
     knownStdlibModules = {
-        "math", "time", "io", "ai", "http", "csv", "json", "string", "claw", "simd"
+        "math", "time", "io", "ai", "http", "csv", "json", "string", "claw", "simd", "buffer", "harness"
     };
 
     // Known methods per stdlib module
@@ -170,7 +170,8 @@ void GrammarChecker::initBuiltins() {
     };
 
     stdlibMethods["json"] = {
-        "ParseJSON", "ParseJSONString"
+        "ParseJSON", "ParseJSONString", "Stringify", "stringify",
+        "IsValid", "isValid", "LastError", "lastError"
     };
 
     stdlibMethods["claw"] = {
@@ -179,7 +180,24 @@ void GrammarChecker::initBuiltins() {
 
     stdlibMethods["string"] = {
         "toUpperCase", "toLowerCase", "trim", "split", "replace",
-        "substring", "contains", "indexOf", "startsWith", "endsWith", "length"
+        "substring", "contains", "indexOf", "startsWith", "endsWith", "length",
+        "join", "repeat", "byteLength", "charCodeAt", "isValidUtf8"
+    };
+
+    stdlibMethods["buffer"] = {
+        "create", "free", "clear", "reserve", "append", "appendInt",
+        "appendChar", "appendLine", "appendSpaces", "length", "capacity",
+        "getByte", "toString", "activeCount",
+        "Create", "Free", "Clear", "Reserve", "Append", "AppendInt",
+        "AppendChar", "AppendLine", "AppendSpaces", "Length", "Capacity",
+        "GetByte", "ToString", "ActiveCount"
+    };
+
+    stdlibMethods["harness"] = {
+        "readLine", "eof", "lastLineTruncated", "writeLine", "write",
+        "flush", "log", "bytesRead", "bytesWritten", "linesRead", "resetMetrics",
+        "ReadLine", "Eof", "LastLineTruncated", "WriteLine", "Write",
+        "Flush", "Log", "BytesRead", "BytesWritten", "LinesRead", "ResetMetrics"
     };
 }
 
@@ -729,7 +747,7 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
                     // Validate known stdlib module
                     if (knownStdlibModules.find(childNode.name) == knownStdlibModules.end()) {
                         addDiag(DiagLevel::ERROR, childNode.line, childNode.column,
-                                "Unknown stdlib module '" + childNode.name + "' - known modules: math, time, io, ai, http",
+                                "Unknown stdlib module '" + childNode.name + "' - known modules: math, time, io, ai, http, csv, json, string, claw, simd, buffer, harness",
                                 "semantic.unknownStdlib");
                     }
                 } else if (childNode.type == NodeType::IMPORT_FILE) {

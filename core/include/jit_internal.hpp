@@ -8,6 +8,8 @@
 #include "threadPool.hpp"
 #include "csv.hpp"
 #include "json.hpp"
+#include "buffer.hpp"
+#include "harness.hpp"
 #include "claw.hpp"
 #include "io.hpp"
 #include "http.hpp"
@@ -234,6 +236,8 @@ extern "C" void* jit_map_set(void* entriesPtr, int64_t key, int64_t value);
 extern "C" JITArrayGetResult jit_map_get_typed(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_get(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key);
+extern "C" int64_t jit_array_remove(void* dataPtr, int64_t index);
+extern "C" int64_t jit_remove_value(int64_t container, int64_t type, int64_t key);
 extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_size(void* entriesPtr);
 extern "C" void* jit_map_keys(void* entriesPtr);
@@ -266,6 +270,34 @@ extern "C" int64_t jit_string_index_of(void* strPtr, void* subPtr);
 extern "C" int64_t jit_string_starts_with(void* strPtr, void* prefixPtr);
 extern "C" int64_t jit_string_ends_with(void* strPtr, void* suffixPtr);
 extern "C" int64_t jit_string_length(void* strPtr);
+extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr);
+extern "C" void* jit_string_repeat(void* strPtr, int64_t count);
+extern "C" int64_t jit_string_is_valid_utf8(void* strPtr);
+extern "C" int64_t jit_buffer_create(int64_t initialCapacity);
+extern "C" int64_t jit_buffer_free(int64_t handle);
+extern "C" int64_t jit_buffer_clear(int64_t handle);
+extern "C" int64_t jit_buffer_reserve(int64_t handle, int64_t capacity);
+extern "C" int64_t jit_buffer_append(int64_t handle, void* strPtr);
+extern "C" int64_t jit_buffer_appendInt(int64_t handle, int64_t value);
+extern "C" int64_t jit_buffer_appendChar(int64_t handle, int64_t codepoint);
+extern "C" int64_t jit_buffer_appendLine(int64_t handle);
+extern "C" int64_t jit_buffer_appendSpaces(int64_t handle, int64_t count);
+extern "C" int64_t jit_buffer_length(int64_t handle);
+extern "C" int64_t jit_buffer_capacity(int64_t handle);
+extern "C" int64_t jit_buffer_getByte(int64_t handle, int64_t index);
+extern "C" void* jit_buffer_toString(int64_t handle);
+extern "C" int64_t jit_buffer_activeCount();
+extern "C" void* jit_harness_read_line();
+extern "C" int64_t jit_harness_eof();
+extern "C" int64_t jit_harness_last_line_truncated();
+extern "C" int64_t jit_harness_write_line(void* strPtr);
+extern "C" int64_t jit_harness_write(void* strPtr);
+extern "C" int64_t jit_harness_flush();
+extern "C" int64_t jit_harness_log(void* strPtr);
+extern "C" int64_t jit_harness_bytesRead();
+extern "C" int64_t jit_harness_bytesWritten();
+extern "C" int64_t jit_harness_linesRead();
+extern "C" int64_t jit_harness_resetMetrics();
 extern "C" void* jit_claw_crawl_file(const char* path);
 extern "C" void* jit_claw_crawl_string(const char* content);
 extern "C" void* jit_claw_select(void* elementsPtr, const char* selector);
@@ -320,6 +352,8 @@ extern "C" void* jit_io_read_line();
 extern "C" void* jit_io_input(const char* prompt);
 extern "C" void* jit_json_stringify_typed(int64_t val, int64_t explicitType);
 extern "C" void* jit_json_stringify(int64_t val);
+extern "C" int64_t jit_json_is_valid(void* strPtr);
+extern "C" void* jit_json_last_error();
 extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr);
 extern "C" void* jit_ai_zeros(int64_t r, int64_t c);
 extern "C" void* jit_ai_ones(int64_t r, int64_t c);

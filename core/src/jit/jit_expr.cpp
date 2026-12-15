@@ -2918,7 +2918,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             if (memberName == "split" || memberName == "contains" || memberName == "indexOf" || 
                                 memberName == "startsWith" || memberName == "endsWith" ||
                                 memberName == "charAt" || memberName == "CharAt" ||
-                                memberName == "charCodeAt" || memberName == "CharCodeAt") requiredArgs = 2;
+                                memberName == "charCodeAt" || memberName == "CharCodeAt" ||
+                                memberName == "join" || memberName == "repeat") requiredArgs = 2;
                             else if (memberName == "replace" || memberName == "substring" || memberName == "Substring") requiredArgs = 3;
                             
                             if (node.children.size() < (size_t)requiredArgs) {
@@ -2945,6 +2946,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "startsWith") { fnPtr = reinterpret_cast<uint64_t>(jit_string_starts_with); retType = 0; }
                             else if (memberName == "endsWith") { fnPtr = reinterpret_cast<uint64_t>(jit_string_ends_with); retType = 0; }
                             else if (memberName == "length" || memberName == "Length") { fnPtr = reinterpret_cast<uint64_t>(jit_string_length); retType = 0; }
+                            else if (memberName == "byteLength" || memberName == "ByteLength") { fnPtr = reinterpret_cast<uint64_t>(jit_string_length); retType = 0; }
+                            else if (memberName == "join" || memberName == "Join") { fnPtr = reinterpret_cast<uint64_t>(jit_string_join); retType = 4; }
+                            else if (memberName == "repeat" || memberName == "Repeat") { fnPtr = reinterpret_cast<uint64_t>(jit_string_repeat); retType = 4; }
+                            else if (memberName == "isValidUtf8" || memberName == "IsValidUtf8") { fnPtr = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); retType = 0; }
                             else {
                                 std::cerr << "Runtime Error: Unknown string method " << memberName << std::endl;
                                 exit(1);
@@ -2952,7 +2957,60 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                             return emitNativeCall(fnPtr, slots, retType);
                         }
+
+                        if (moduleName == "buffer") {
+                            uint64_t fnPtr = 0;
+                            int64_t retType = 0;
+                            int requiredArgs = 1;
+                            if (memberName == "create" || memberName == "Create") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_create); requiredArgs = 1; }
+                            else if (memberName == "free" || memberName == "Free") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_free); requiredArgs = 1; }
+                            else if (memberName == "clear" || memberName == "Clear") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_clear); requiredArgs = 1; }
+                            else if (memberName == "reserve" || memberName == "Reserve") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_reserve); requiredArgs = 2; }
+                            else if (memberName == "append" || memberName == "Append") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_append); requiredArgs = 2; }
+                            else if (memberName == "appendInt" || memberName == "AppendInt") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_appendInt); requiredArgs = 2; }
+                            else if (memberName == "appendChar" || memberName == "AppendChar") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_appendChar); requiredArgs = 2; }
+                            else if (memberName == "appendLine" || memberName == "AppendLine") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_appendLine); requiredArgs = 1; }
+                            else if (memberName == "appendSpaces" || memberName == "AppendSpaces") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_appendSpaces); requiredArgs = 2; }
+                            else if (memberName == "length" || memberName == "Length") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_length); requiredArgs = 1; }
+                            else if (memberName == "capacity" || memberName == "Capacity") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_capacity); requiredArgs = 1; }
+                            else if (memberName == "getByte" || memberName == "GetByte") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_getByte); requiredArgs = 2; }
+                            else if (memberName == "toString" || memberName == "ToString") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_toString); requiredArgs = 1; retType = 4; }
+                            else if (memberName == "activeCount" || memberName == "ActiveCount") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_activeCount); requiredArgs = 0; }
+                            else {
+                                std::cerr << "Runtime Error: Unknown buffer method " << memberName << std::endl;
+                                exit(1);
+                            }
+                            auto slots = evalArgsToSlots(node.children);
+                            while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                            if (slots.size() > static_cast<size_t>(requiredArgs)) slots.resize(static_cast<size_t>(requiredArgs));
+                            return emitNativeCall(fnPtr, slots, retType);
+                        }
                         
+                        if (moduleName == "harness") {
+                            uint64_t fnPtr = 0;
+                            int64_t retType = 0;
+                            int requiredArgs = 0;
+                            if (memberName == "readLine" || memberName == "ReadLine") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_read_line); requiredArgs = 0; retType = 4; }
+                            else if (memberName == "eof" || memberName == "Eof") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_eof); requiredArgs = 0; }
+                            else if (memberName == "lastLineTruncated" || memberName == "LastLineTruncated") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_last_line_truncated); requiredArgs = 0; }
+                            else if (memberName == "writeLine" || memberName == "WriteLine") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_write_line); requiredArgs = 1; }
+                            else if (memberName == "write" || memberName == "Write") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_write); requiredArgs = 1; }
+                            else if (memberName == "flush" || memberName == "Flush") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_flush); requiredArgs = 0; }
+                            else if (memberName == "log" || memberName == "Log") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_log); requiredArgs = 1; }
+                            else if (memberName == "bytesRead" || memberName == "BytesRead") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_bytesRead); requiredArgs = 0; }
+                            else if (memberName == "bytesWritten" || memberName == "BytesWritten") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_bytesWritten); requiredArgs = 0; }
+                            else if (memberName == "linesRead" || memberName == "LinesRead") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_linesRead); requiredArgs = 0; }
+                            else if (memberName == "resetMetrics" || memberName == "ResetMetrics") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_resetMetrics); requiredArgs = 0; }
+                            else {
+                                std::cerr << "Runtime Error: Unknown harness method " << memberName << std::endl;
+                                exit(1);
+                            }
+                            auto slots = evalArgsToSlots(node.children);
+                            while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                            if (slots.size() > static_cast<size_t>(requiredArgs)) slots.resize(static_cast<size_t>(requiredArgs));
+                            return emitNativeCall(fnPtr, slots, retType);
+                        }
+
                         if (moduleName == "json" && (memberName == "Stringify" || memberName == "stringify")) {
                             CodeBuffer& buf = codegen.getCode();
                             if (node.children.empty()) {
@@ -3011,6 +3069,16 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             JITValue result; result.valueReg = dst; result.typeReg = allocateReg();
                             emitMovImm64(buf, result.typeReg, 4);
                             return result;
+                        }
+
+                        if (moduleName == "json" && (memberName == "IsValid" || memberName == "isValid")) {
+                            auto slots = evalArgsToSlots(node.children);
+                            while (slots.size() < 1) padSlotZero(slots);
+                            slots.resize(1);
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_is_valid), slots, 0);
+                        }
+                        if (moduleName == "json" && (memberName == "LastError" || memberName == "lastError")) {
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_last_error), {}, 4);
                         }
 
                         if (moduleName == "json" && (memberName == "ParseJSON" || memberName == "ParseJSONString")) {
@@ -4569,10 +4637,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 }
                 
                 if (memberName == "remove") {
-                    // map.remove(key)
+                    // map.remove(key) or array.remove(index)
                     if (node.children.empty()) return objVal;
                     int32_t objSlot = allocateStackSlot();
+                    int32_t objTypeSlot = allocateStackSlot();
                     emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, objTypeSlot, objVal.typeReg);
                     freeReg(objVal.valueReg);
                     freeReg(objVal.typeReg);
 
@@ -4582,7 +4652,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     freeReg(argVal.valueReg);
                     freeReg(argVal.typeReg);
 
-                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_map_remove), {objSlot, argSlot}, 0);
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_remove_value), {objSlot, objTypeSlot, argSlot}, 0);
                 }
                 
                 if (memberName == "keys") {
