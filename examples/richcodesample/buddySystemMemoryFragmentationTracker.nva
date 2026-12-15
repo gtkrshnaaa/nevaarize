@@ -1,0 +1,433 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Buddy system memory allocator tracking internal and external fragmentation.
+// State layout: maxOrder, totalSize, freeLists, pow2, allocOffset, allocOrder,
+// allocReq, allocSize, allocLive, tagMap, allocatedUnits, internalFrag, oomCount.
+
+print("=== Nevaarize Buddy System Memory Fragmentation Tracker Suite ===")
+
+failureCount = [0]
+func check(pCond, pMsg) {
+    if (!pCond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", pMsg)
+    }
+}
+
+func shiftRemove(pArr, pIdx) {
+    srLen = pArr.size()
+    srJ = pIdx
+    while (srJ < srLen - 1) {
+        pArr[srJ] = pArr[srJ + 1]
+        srJ = srJ + 1
+    }
+    pArr.pop()
+}
+
+func createBuddy(pMaxOrder) {
+    cbPow = []
+    cbFreeLists = []
+    cbV = 1
+    cbI = 0
+    while (cbI <= pMaxOrder) {
+        cbPow.push(cbV)
+        cbFreeLists.push([])
+        cbV = cbV * 2
+        cbI = cbI + 1
+    }
+    cbFreeLists[pMaxOrder].push(0)
+    return [pMaxOrder, cbPow[pMaxOrder], cbFreeLists, cbPow, [], [], [], [], [], {}, 0, 0, 0]
+}
+
+func findIndex(pArr, pVal) {
+    fiIdx = 0
+    while (fiIdx < pArr.size()) {
+        if (pArr[fiIdx] == pVal) {
+            return fiIdx
+        }
+        fiIdx = fiIdx + 1
+    }
+    return -1
+}
+
+func buddyAlloc(pState, pTag, pReqSize) {
+    baMaxOrder = pState[0]
+    baTotal = pState[1]
+    baFreeLists = pState[2]
+    baPow = pState[3]
+    baTagMap = pState[9]
+    if (pReqSize <= 0 || pReqSize > baTotal) {
+        pState[12] = pState[12] + 1
+        return -1
+    }
+    if (baTagMap.has(pTag) && baTagMap[pTag] >= 0 && pState[8][baTagMap[pTag]] == 1) {
+        pState[12] = pState[12] + 1
+        return -1
+    }
+    baNeeded = 0
+    while (baNeeded < baMaxOrder && baPow[baNeeded] < pReqSize) {
+        baNeeded = baNeeded + 1
+    }
+    baFoundOrder = -1
+    baK = baNeeded
+    while (baK <= baMaxOrder && baFoundOrder < 0) {
+        if (baFreeLists[baK].size() > 0) {
+            baFoundOrder = baK
+        }
+        baK = baK + 1
+    }
+    if (baFoundOrder < 0) {
+        pState[12] = pState[12] + 1
+        return -1
+    }
+    baK = baFoundOrder
+    while (baK > baNeeded) {
+        baLastIdx = baFreeLists[baK].size() - 1
+        baBlockOff = baFreeLists[baK][baLastIdx]
+        baFreeLists[baK].pop()
+        baHalf = baPow[baK - 1]
+        baFreeLists[baK - 1].push(baBlockOff)
+        baFreeLists[baK - 1].push(baBlockOff + baHalf)
+        baK = baK - 1
+    }
+    baLastIdx = baFreeLists[baNeeded].size() - 1
+    baOff = baFreeLists[baNeeded][baLastIdx]
+    baFreeLists[baNeeded].pop()
+    baBlockSize = baPow[baNeeded]
+    baIdx = pState[4].size()
+    pState[4].push(baOff)
+    pState[5].push(baNeeded)
+    pState[6].push(pReqSize)
+    pState[7].push(baBlockSize)
+    pState[8].push(1)
+    baTagMap[pTag] = baIdx
+    pState[10] = pState[10] + baBlockSize
+    pState[11] = pState[11] + (baBlockSize - pReqSize)
+    return baOff
+}
+
+func buddyFree(pState, pTag) {
+    bfTagMap = pState[9]
+    if (!bfTagMap.has(pTag)) {
+        return 0
+    }
+    bfIdx = bfTagMap[pTag]
+    if (bfIdx < 0 || pState[8][bfIdx] != 1) {
+        return 0
+    }
+    bfOff = pState[4][bfIdx]
+    bfOrder = pState[5][bfIdx]
+    bfReq = pState[6][bfIdx]
+    bfSize = pState[7][bfIdx]
+    pState[8][bfIdx] = 0
+    bfTagMap[pTag] = -1
+    pState[10] = pState[10] - bfSize
+    pState[11] = pState[11] - (bfSize - bfReq)
+    bfMaxOrder = pState[0]
+    bfFreeLists = pState[2]
+    bfPow = pState[3]
+    bfCurOff = bfOff
+    bfCurOrder = bfOrder
+    bfMerging = 1
+    while (bfCurOrder < bfMaxOrder && bfMerging == 1) {
+        bfCurSize = bfPow[bfCurOrder]
+        bfBuddyOff = -1
+        if (bfCurOff % (2 * bfCurSize) == 0) {
+            bfBuddyOff = bfCurOff + bfCurSize
+        } else {
+            bfBuddyOff = bfCurOff - bfCurSize
+        }
+        bfBuddyIdx = findIndex(bfFreeLists[bfCurOrder], bfBuddyOff)
+        if (bfBuddyIdx >= 0) {
+            shiftRemove(bfFreeLists[bfCurOrder], bfBuddyIdx)
+            if (bfBuddyOff < bfCurOff) {
+                bfCurOff = bfBuddyOff
+            }
+            bfCurOrder = bfCurOrder + 1
+        } else {
+            bfMerging = 0
+        }
+    }
+    bfFreeLists[bfCurOrder].push(bfCurOff)
+    return 1
+}
+
+func buddyLargestFree(pState) {
+    blOrder = pState[0]
+    while (blOrder >= 0) {
+        if (pState[2][blOrder].size() > 0) {
+            return pState[3][blOrder]
+        }
+        blOrder = blOrder - 1
+    }
+    return 0
+}
+
+func buddyMetrics(pState) {
+    bmAllocated = pState[10]
+    bmInternal = pState[11]
+    bmFreeUnits = pState[1] - bmAllocated
+    bmLargest = buddyLargestFree(pState)
+    bmExternal = bmFreeUnits - bmLargest
+    bmBlockCount = 0
+    bmI = 0
+    while (bmI < pState[2].size()) {
+        bmBlockCount = bmBlockCount + pState[2][bmI].size()
+        bmI = bmI + 1
+    }
+    return [bmAllocated, bmInternal, bmFreeUnits, bmLargest, bmExternal, bmBlockCount]
+}
+
+func buddyInvariantsOk(pState) {
+    biMaxOrder = pState[0]
+    biTotal = pState[1]
+    biFreeLists = pState[2]
+    biPow = pState[3]
+    if (biMaxOrder < 0 || biPow.size() != biMaxOrder + 1 || biFreeLists.size() != biMaxOrder + 1) {
+        return 0
+    }
+    if (biPow[biMaxOrder] != biTotal) {
+        return 0
+    }
+    biOccupancy = []
+    biU = 0
+    while (biU < biTotal) {
+        biOccupancy.push(0)
+        biU = biU + 1
+    }
+    biFreeSum = 0
+    biK = 0
+    while (biK <= biMaxOrder) {
+        biSize = biPow[biK]
+        biList = biFreeLists[biK]
+        biJ = 0
+        while (biJ < biList.size()) {
+            biOff = biList[biJ]
+            if (biOff < 0 || biOff + biSize > biTotal) {
+                return 0
+            }
+            if (biOff % biSize != 0) {
+                return 0
+            }
+            biPos = biOff
+            while (biPos < biOff + biSize) {
+                if (biOccupancy[biPos] != 0) {
+                    return 0
+                }
+                biOccupancy[biPos] = 1
+                biPos = biPos + 1
+            }
+            biFreeSum = biFreeSum + biSize
+            if (biK < biMaxOrder) {
+                biBuddyOff = -1
+                if (biOff % (2 * biSize) == 0) {
+                    biBuddyOff = biOff + biSize
+                } else {
+                    biBuddyOff = biOff - biSize
+                }
+                if (biBuddyOff >= 0 && biBuddyOff + biSize <= biTotal) {
+                    if (findIndex(biList, biBuddyOff) >= 0) {
+                        return 0
+                    }
+                }
+            }
+            biJ = biJ + 1
+        }
+        biK = biK + 1
+    }
+    if (biFreeSum != biTotal - pState[10]) {
+        return 0
+    }
+    biIdx = 0
+    biAllocSum = 0
+    biInternalSum = 0
+    while (biIdx < pState[4].size()) {
+        if (pState[8][biIdx] == 1) {
+            biOff = pState[4][biIdx]
+            biOrder = pState[5][biIdx]
+            biReq = pState[6][biIdx]
+            biBlockSize = pState[7][biIdx]
+            if (biOrder < 0 || biOrder > biMaxOrder) {
+                return 0
+            }
+            if (biBlockSize != biPow[biOrder]) {
+                return 0
+            }
+            if (biReq <= 0 || biReq > biBlockSize) {
+                return 0
+            }
+            if (biOff < 0 || biOff + biBlockSize > biTotal) {
+                return 0
+            }
+            if (biOff % biBlockSize != 0) {
+                return 0
+            }
+            biPos = biOff
+            while (biPos < biOff + biBlockSize) {
+                if (biOccupancy[biPos] != 0) {
+                    return 0
+                }
+                biOccupancy[biPos] = 2
+                biPos = biPos + 1
+            }
+            biAllocSum = biAllocSum + biBlockSize
+            biInternalSum = biInternalSum + (biBlockSize - biReq)
+        } elif (pState[8][biIdx] != 0) {
+            return 0
+        }
+        biIdx = biIdx + 1
+    }
+    if (biAllocSum != pState[10]) {
+        return 0
+    }
+    if (biInternalSum != pState[11]) {
+        return 0
+    }
+    biPos = 0
+    while (biPos < biTotal) {
+        if (biOccupancy[biPos] == 0) {
+            return 0
+        }
+        biPos = biPos + 1
+    }
+    return 1
+}
+
+print("Initial state and incremental splitting")
+c1 = createBuddy(6)
+m0 = buddyMetrics(c1)
+check(m0[0] == 0 && m0[1] == 0 && m0[2] == 64, "initial memory fully free")
+check(m0[3] == 64 && m0[4] == 0 && m0[5] == 1, "initial single block has zero external fragmentation")
+check(buddyInvariantsOk(c1) == 1, "c1 initial invariants")
+
+off1 = buddyAlloc(c1, 1, 1)
+check(off1 >= 0 && off1 < 64, "first allocation offset in range")
+m1 = buddyMetrics(c1)
+check(m1[0] == 1 && m1[1] == 0, "one unit allocated with no internal fragmentation")
+check(m1[2] == 63 && m1[3] == 32 && m1[4] == 31 && m1[5] == 6, "split creates six free blocks")
+check(buddyInvariantsOk(c1) == 1, "c1 after first allocation")
+
+off2 = buddyAlloc(c1, 2, 5)
+check(off2 >= 0 && off2 % 8 == 0, "five unit request rounds to aligned order three block")
+m2 = buddyMetrics(c1)
+check(m2[0] == 9 && m2[1] == 3, "internal fragmentation records three unused units")
+check(m2[2] == 55 && m2[3] == 32 && m2[4] == 23 && m2[5] == 5, "metrics after order three allocation")
+check(buddyInvariantsOk(c1) == 1, "c1 after second allocation")
+
+off3 = buddyAlloc(c1, 3, 4)
+check(off3 >= 0 && off3 % 4 == 0, "exact power of two request aligned")
+m3 = buddyMetrics(c1)
+check(m3[0] == 13 && m3[1] == 3 && m3[2] == 51 && m3[3] == 32, "allocated and free totals after third allocation")
+check(m3[4] == 19 && m3[5] == 4, "external fragmentation and block count")
+check(buddyInvariantsOk(c1) == 1, "c1 after third allocation")
+
+check(buddyFree(c1, 2) == 1, "free order three block succeeds")
+m4 = buddyMetrics(c1)
+check(m4[0] == 5 && m4[1] == 0, "internal fragmentation released for freed request")
+check(m4[2] == 59 && m4[3] == 32 && m4[4] == 27 && m4[5] == 5, "metrics after first free")
+check(buddyInvariantsOk(c1) == 1, "c1 after first free")
+
+check(buddyFree(c1, 3) == 1, "free order two block succeeds")
+m5 = buddyMetrics(c1)
+check(m5[0] == 1 && m5[1] == 0 && m5[2] == 63 && m5[3] == 32 && m5[4] == 31 && m5[5] == 6, "metrics restored before final free")
+check(buddyFree(c1, 1) == 1, "free final block succeeds")
+m6 = buddyMetrics(c1)
+check(m6[0] == 0 && m6[1] == 0 && m6[2] == 64 && m6[3] == 64 && m6[4] == 0 && m6[5] == 1, "all blocks coalesce into one")
+check(buddyInvariantsOk(c1) == 1, "c1 final invariants")
+
+print("Internal fragmentation tracking")
+c2 = createBuddy(6)
+a2 = buddyAlloc(c2, 10, 3)
+check(a2 >= 0 && a2 % 4 == 0, "three unit request aligned to block four")
+m2a = buddyMetrics(c2)
+check(m2a[0] == 4 && m2a[1] == 1 && m2a[2] == 60 && m2a[3] == 32 && m2a[4] == 28 && m2a[5] == 4, "internal fragmentation of one unit")
+b2 = buddyAlloc(c2, 11, 9)
+check(b2 >= 0 && b2 % 16 == 0, "nine unit request aligned to block sixteen")
+m2b = buddyMetrics(c2)
+check(m2b[0] == 20 && m2b[1] == 8 && m2b[2] == 44 && m2b[3] == 32 && m2b[4] == 12 && m2b[5] == 3, "internal fragmentation accumulates")
+check(buddyInvariantsOk(c2) == 1, "c2 invariants with two live blocks")
+check(buddyFree(c2, 10) == 1, "free first request")
+m2c = buddyMetrics(c2)
+check(m2c[0] == 16 && m2c[1] == 7 && m2c[2] == 48, "freeing request updates internal fragmentation")
+check(buddyInvariantsOk(c2) == 1, "c2 invariants after first free")
+check(buddyFree(c2, 10) == 0, "double free rejected")
+check(buddyFree(c2, 11) == 1, "free second request")
+m2d = buddyMetrics(c2)
+check(m2d[0] == 0 && m2d[1] == 0 && m2d[2] == 64 && m2d[3] == 64 && m2d[4] == 0 && m2d[5] == 1, "both frees restore single block")
+check(buddyInvariantsOk(c2) == 1, "c2 final invariants")
+
+print("Exhaustion and boundary requests")
+c3 = createBuddy(6)
+check(buddyAlloc(c3, 1, 65) == -1, "request above total rejected")
+check(buddyAlloc(c3, 2, 0) == -1, "zero request rejected")
+check(buddyAlloc(c3, 3, -4) == -1, "negative request rejected")
+check(c3[12] == 3, "invalid requests increment rejection counter")
+i = 0
+while (i < 4) {
+    off = buddyAlloc(c3, 100 + i, 16)
+    check(off >= 0 && off % 16 == 0, "order four allocation aligned")
+    i = i + 1
+}
+mFull = buddyMetrics(c3)
+check(mFull[0] == 64 && mFull[1] == 0 && mFull[2] == 0 && mFull[3] == 0 && mFull[4] == 0 && mFull[5] == 0, "memory exhausted cleanly")
+check(buddyInvariantsOk(c3) == 1, "c3 full invariants")
+check(buddyAlloc(c3, 104, 16) == -1, "allocation on exhausted memory fails")
+check(c3[12] == 4, "exhaustion increments rejection counter")
+i = 0
+while (i < 4) {
+    check(buddyFree(c3, 100 + i) == 1, "free allocated block succeeds")
+    i = i + 1
+}
+mBack = buddyMetrics(c3)
+check(mBack[0] == 0 && mBack[2] == 64 && mBack[3] == 64 && mBack[4] == 0 && mBack[5] == 1, "full coalescing after freeing all blocks")
+check(buddyInvariantsOk(c3) == 1, "c3 restored invariants")
+check(buddyAlloc(c3, 200, 8) >= 0, "allocation after reset succeeds")
+check(buddyAlloc(c3, 200, 8) == -1, "duplicate live tag rejected")
+check(c3[12] == 5, "duplicate tag increments rejection counter")
+check(buddyFree(c3, 200) == 1, "free live tag")
+check(buddyFree(c3, 200) == 0, "second free rejected")
+check(buddyInvariantsOk(c3) == 1, "c3 final invariants")
+
+print("Mixed allocation fragmentation metrics")
+c4 = createBuddy(6)
+i = 0
+while (i < 8) {
+    off = buddyAlloc(c4, 300 + i, 7)
+    check(off >= 0 && off % 8 == 0, "seven unit request aligned to block eight")
+    i = i + 1
+}
+mAll = buddyMetrics(c4)
+check(mAll[0] == 64 && mAll[1] == 8 && mAll[2] == 0 && mAll[3] == 0 && mAll[5] == 0, "eight requests fill memory with internal fragmentation")
+check(buddyInvariantsOk(c4) == 1, "c4 full invariants")
+i = 0
+while (i < 8) {
+    if (i % 2 == 0) {
+        check(buddyFree(c4, 300 + i) == 1, "free alternating block")
+    }
+    i = i + 1
+}
+mMix = buddyMetrics(c4)
+check(mMix[0] == 32 && mMix[1] == 4 && mMix[2] == 32, "alternating frees leave half allocated")
+check(mMix[3] >= 8 && mMix[3] <= 32, "largest free block bounded by free units")
+check(mMix[4] == mMix[2] - mMix[3], "external fragmentation equals free minus largest block")
+check(mMix[5] > 0, "free blocks remain split by live allocations")
+print("  mixed fragmentation allocated:", mMix[0], "internal:", mMix[1], "external:", mMix[4])
+check(buddyInvariantsOk(c4) == 1, "c4 mixed invariants")
+i = 0
+while (i < 8) {
+    if (i % 2 == 1) {
+        check(buddyFree(c4, 300 + i) == 1, "free remaining block")
+    }
+    i = i + 1
+}
+mEnd = buddyMetrics(c4)
+check(mEnd[0] == 0 && mEnd[1] == 0 && mEnd[2] == 64 && mEnd[3] == 64 && mEnd[4] == 0 && mEnd[5] == 1, "final coalescing restores complete memory")
+check(buddyInvariantsOk(c4) == 1, "c4 end invariants")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] buddySystemMemoryFragmentationTracker verified in", elapsed, "ms")
+} else {
+    print("[FAIL] buddySystemMemoryFragmentationTracker had", failureCount[0], "assertion failures")
+}
