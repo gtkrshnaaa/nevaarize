@@ -225,6 +225,38 @@ inline void* allocateSharedTracked(size_t size, std::vector<void*>& taskBlocks) 
 }
 
 /**
+ * Annotate conservative stack scan ranges as defined for Valgrind Memcheck.
+ * JIT-generated stack frames are not instrumented by Memcheck, so raw stack
+ * reads would otherwise be reported as uninitialised even though they are valid
+ * conservative root candidates. Outside Valgrind this is a no-op instruction
+ * sequence with no library dependency.
+ */
+static inline void gcMarkStackDefinedForValgrind(const void* addr, size_t len) {
+#if defined(__x86_64__) && defined(__linux__)
+    if (!addr || len == 0) return;
+    volatile unsigned long args[6];
+    unsigned long result = 0;
+    args[0] = 1296236546UL; // VG_USERREQ__MAKE_MEM_DEFINED
+    args[1] = reinterpret_cast<unsigned long>(addr);
+    args[2] = static_cast<unsigned long>(len);
+    args[3] = 0;
+    args[4] = 0;
+    args[5] = 0;
+    __asm__ volatile(
+        "rolq $3,  %%rdi ; rolq $13, %%rdi\n\t"
+        "rolq $61, %%rdi ; rolq $51, %%rdi\n\t"
+        "xchgq %%rbx, %%rbx"
+        : "=d"(result)
+        : "a"(&args[0]), "0"(result)
+        : "cc", "memory"
+    );
+#else
+    (void)addr;
+    (void)len;
+#endif
+}
+
+/**
  * Non-moving mark-sweep garbage collector with O(1) live payload validation.
  */
 class GarbageCollector {
@@ -430,6 +462,7 @@ public:
         // configured stack top. Thread stack bounds are already derived from
         // pthread attributes, so no hidden fixed megabyte cap is needed here.
         low &= ~static_cast<uintptr_t>(sizeof(void*) - 1);
+        gcMarkStackDefinedForValgrind(reinterpret_cast<const void*>(low), high - low);
 
         for (uintptr_t p = low; p < high; p += sizeof(void*)) {
             void* candidate = *reinterpret_cast<void**>(p);
