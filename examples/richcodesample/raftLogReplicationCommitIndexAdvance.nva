@@ -1,0 +1,242 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Raft Log Replication Suite ===")
+
+func majorityThreshold(n) {
+    if (n <= 1) {
+        return 1
+    }
+    if (n == 2) {
+        return 2
+    }
+    if (n == 3) {
+        return 2
+    }
+    if (n == 4) {
+        return 3
+    }
+    return 3
+}
+
+func copyEntry(e) {
+    return [e[0], e[1]]
+}
+
+func copyLogSlice(log, startIdx) {
+    out = []
+    i = startIdx
+    while (i < log.size()) {
+        out.push(copyEntry(log[i]))
+        i = i + 1
+    }
+    return out
+}
+
+func copyLog(log) {
+    return copyLogSlice(log, 0)
+}
+
+func appendEntries(logs, target, prevIdx, prevTerm, entries) {
+    log = logs[target]
+    if (prevIdx > log.size()) {
+        return [0, -1]
+    }
+    if (prevIdx > 0 && log[prevIdx - 1][0] != prevTerm) {
+        return [0, -1]
+    }
+    updated = []
+    copyIdx = 0
+    while (copyIdx < log.size()) {
+        updated.push(copyEntry(log[copyIdx]))
+        copyIdx = copyIdx + 1
+    }
+    entryIdx = 0
+    while (entryIdx < entries.size()) {
+        logIdx = prevIdx + entryIdx
+        e = entries[entryIdx]
+        if (logIdx < updated.size()) {
+            if (updated[logIdx][0] != e[0]) {
+                trimmed = []
+                keepIdx = 0
+                while (keepIdx < logIdx) {
+                    trimmed.push(updated[keepIdx])
+                    keepIdx = keepIdx + 1
+                }
+                updated = trimmed
+                updated.push(copyEntry(e))
+            }
+        } else {
+            if (logIdx != updated.size()) {
+                return [0, -1]
+            }
+            updated.push(copyEntry(e))
+        }
+        entryIdx = entryIdx + 1
+    }
+    logs[target] = updated
+    return [1, prevIdx + entries.size()]
+}
+
+func replicateOne(leaderLog, logs, target) {
+    nextIdx = leaderLog.size() + 1
+    attempts = 0
+    matched = -1
+    done = 0
+    while (done == 0 && attempts < leaderLog.size() + 4) {
+        prevIdx = nextIdx - 1
+        prevTerm = 0
+        if (prevIdx > 0) {
+            prevTerm = leaderLog[prevIdx - 1][0]
+        }
+        entries = copyLogSlice(leaderLog, prevIdx)
+        res = appendEntries(logs, target, prevIdx, prevTerm, entries)
+        attempts = attempts + 1
+        if (res[0] == 1) {
+            matched = res[1]
+            nextIdx = matched + 1
+            done = 1
+        } else {
+            nextIdx = nextIdx - 1
+            if (nextIdx < 1) {
+                nextIdx = 1
+            }
+        }
+    }
+    return [matched, attempts]
+}
+
+func computeCommitIndex(leaderLog, allMatch, leaderId, currentTerm, n) {
+    threshold = majorityThreshold(n)
+    idx = leaderLog.size()
+    while (idx > 0) {
+        count = 0
+        k = 0
+        while (k < n) {
+            if (k == leaderId) {
+                if (leaderLog.size() >= idx) {
+                    count = count + 1
+                }
+            } else {
+                if (allMatch[k] >= idx) {
+                    count = count + 1
+                }
+            }
+            k = k + 1
+        }
+        if (count >= threshold && leaderLog[idx - 1][0] == currentTerm) {
+            return idx
+        }
+        idx = idx - 1
+    }
+    return 0
+}
+
+func applyCommitted(stateMachine, log, oldCommit, newCommit) {
+    idx = oldCommit
+    while (idx < newCommit) {
+        stateMachine.push(log[idx][1])
+        idx = idx + 1
+    }
+    return stateMachine.size()
+}
+
+func logsEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i][0] != b[i][0] || a[i][1] != b[i][1]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+leaderLog = [[1, "setA"], [1, "setB"], [2, "setC"], [2, "setD"]]
+logs = [
+    copyLog(leaderLog),
+    [],
+    [[1, "setA"], [0, "staleX"]],
+    [[1, "setA"], [1, "setB"]],
+    [[1, "setA"], [1, "setB"], [1, "staleY"]]
+]
+matchIndex = [-1, -1, -1, -1, -1]
+
+failures = 0
+r1 = replicateOne(leaderLog, logs, 1)
+matchIndex[1] = r1[0]
+commitAfterOne = computeCommitIndex(leaderLog, matchIndex, 0, 2, 5)
+if (r1[0] != 4 || r1[1] < 4) { failures = failures + 1 }
+if (commitAfterOne != 0) { failures = failures + 1 }
+
+r2 = replicateOne(leaderLog, logs, 2)
+matchIndex[2] = r2[0]
+commitAfterTwo = computeCommitIndex(leaderLog, matchIndex, 0, 2, 5)
+if (r2[0] != 4) { failures = failures + 1 }
+if (commitAfterTwo != 4) { failures = failures + 1 }
+
+r3 = replicateOne(leaderLog, logs, 3)
+matchIndex[3] = r3[0]
+r4 = replicateOne(leaderLog, logs, 4)
+matchIndex[4] = r4[0]
+commitFinal = computeCommitIndex(leaderLog, matchIndex, 0, 2, 5)
+if (r3[0] != 4 || r4[0] != 4 || commitFinal != 4) { failures = failures + 1 }
+
+checkIdx = 0
+while (checkIdx < 5) {
+    if (logsEqual(logs[checkIdx], leaderLog) != 1) {
+        failures = failures + 1
+    }
+    checkIdx = checkIdx + 1
+}
+if (logs[2][1][1] != "setB") { failures = failures + 1 }
+if (logs[4][2][1] != "setC" || logs[4][3][1] != "setD") { failures = failures + 1 }
+
+stateMachine = []
+applyCommitted(stateMachine, leaderLog, 0, commitFinal)
+if (stateMachine.size() != 4) { failures = failures + 1 }
+if (stateMachine[0] != "setA" || stateMachine[3] != "setD") { failures = failures + 1 }
+
+safetyLog = [[1, "oldEntry"], [2, "beforeTerm"]]
+safetyMatch = [-1, 2, 2, -1, -1]
+unsafeCommit = computeCommitIndex(safetyLog, safetyMatch, 0, 3, 5)
+if (unsafeCommit != 0) { failures = failures + 1 }
+
+safetyLogs = [copyLog(safetyLog), copyLog(safetyLog), copyLog(safetyLog), [], []]
+appendOne = appendEntries(safetyLogs, 1, 2, 2, [[3, "termThree"]])
+appendTwo = appendEntries(safetyLogs, 2, 2, 2, [[3, "termThree"]])
+safetyLog.push([3, "termThree"])
+safetyMatch[1] = appendOne[1]
+safetyMatch[2] = appendTwo[1]
+safeCommit = computeCommitIndex(safetyLog, safetyMatch, 0, 3, 5)
+if (appendOne[0] != 1 || appendTwo[0] != 1) { failures = failures + 1 }
+if (safeCommit != 3) { failures = failures + 1 }
+safetyMachine = []
+applyCommitted(safetyMachine, safetyLog, 0, safeCommit)
+if (safetyMachine.size() != 3 || safetyMachine[2] != "termThree") { failures = failures + 1 }
+
+boundaryLogs = [[], [[1, "a"]], [[1, "a"], [0, "bad"]]]
+b0 = appendEntries(boundaryLogs, 0, 0, 0, [[1, "a"], [1, "b"]])
+b0Size = boundaryLogs[0].size()
+b1 = appendEntries(boundaryLogs, 1, 1, 1, [[1, "b"]])
+b2 = appendEntries(boundaryLogs, 2, 1, 1, [[1, "b"]])
+b3 = appendEntries(boundaryLogs, 1, 5, 1, [[1, "c"]])
+b4 = appendEntries(boundaryLogs, 1, 1, 0, [[1, "c"]])
+b5 = appendEntries(boundaryLogs, 0, 1, 1, [[1, "b"], [2, "c"]])
+if (b0[0] != 1 || b0Size != 2) { failures = failures + 1 }
+if (b1[0] != 1 || logsEqual(boundaryLogs[1], [[1, "a"], [1, "b"]]) != 1) { failures = failures + 1 }
+if (b2[0] != 1 || logsEqual(boundaryLogs[2], [[1, "a"], [1, "b"]]) != 1) { failures = failures + 1 }
+if (b3[0] != 0) { failures = failures + 1 }
+if (b4[0] != 0) { failures = failures + 1 }
+if (b5[0] != 1 || boundaryLogs[0].size() != 3) { failures = failures + 1 }
+if (boundaryLogs[0][2][1] != "c") { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] raftLogReplicationCommitIndexAdvance verified in", elapsed, "ms")
+} else {
+    print("[FAIL] raftLogReplicationCommitIndexAdvance assertion mismatch", failures)
+}
