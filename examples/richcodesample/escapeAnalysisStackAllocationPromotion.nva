@@ -1,0 +1,241 @@
+import stdlib time as t
+
+// Escape analysis pass marking local objects eligible for stack allocation
+print("=== Nevaarize Escape Analysis Stack Promotion ===")
+suiteStartTime = t.millis()
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func hasInt(arr, value) {
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] == value) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func analyzeEscape(instrs, regCount, objCount, fieldCount) {
+    regPts = []
+    i = 0
+    while (i < regCount) {
+        regPts.push(0)
+        i = i + 1
+    }
+    fieldPts = []
+    i = 0
+    while (i < objCount * fieldCount) {
+        fieldPts.push(0)
+        i = i + 1
+    }
+    changed = 1
+    iters = 0
+    while (changed == 1 && iters < 100) {
+        changed = 0
+        ii = 0
+        while (ii < instrs.size()) {
+            ins = instrs[ii]
+            kind = ins[0]
+            if (kind == 1) {
+                reg = ins[1]
+                obj = ins[2]
+                bit = 1 << obj
+                old = regPts[reg]
+                newMask = old | bit
+                if (newMask != old) {
+                    regPts[reg] = newMask
+                    changed = 1
+                }
+            } elif (kind == 2) {
+                dst = ins[1]
+                src = ins[2]
+                old = regPts[dst]
+                newMask = old | regPts[src]
+                if (newMask != old) {
+                    regPts[dst] = newMask
+                    changed = 1
+                }
+            } elif (kind == 3) {
+                contReg = ins[1]
+                fld = ins[2]
+                srcReg = ins[3]
+                cmask = regPts[contReg]
+                smask = regPts[srcReg]
+                if (smask != 0) {
+                    o = 0
+                    while (o < objCount) {
+                        if ((cmask & (1 << o)) != 0) {
+                            idx = o * fieldCount + fld
+                            old = fieldPts[idx]
+                            newMask = old | smask
+                            if (newMask != old) {
+                                fieldPts[idx] = newMask
+                                changed = 1
+                            }
+                        }
+                        o = o + 1
+                    }
+                }
+            } elif (kind == 4) {
+                dst = ins[1]
+                contReg = ins[2]
+                fld = ins[3]
+                cmask = regPts[contReg]
+                addMask = 0
+                o = 0
+                while (o < objCount) {
+                    if ((cmask & (1 << o)) != 0) {
+                        addMask = addMask | fieldPts[o * fieldCount + fld]
+                    }
+                    o = o + 1
+                }
+                old = regPts[dst]
+                newMask = old | addMask
+                if (newMask != old) {
+                    regPts[dst] = newMask
+                    changed = 1
+                }
+            }
+            ii = ii + 1
+        }
+        iters = iters + 1
+    }
+    escaped = 0
+    ii = 0
+    while (ii < instrs.size()) {
+        ins = instrs[ii]
+        kind = ins[0]
+        if (kind == 5) {
+            escaped = escaped | regPts[ins[1]]
+        } elif (kind == 6) {
+            escaped = escaped | regPts[ins[1]]
+        } elif (kind == 7) {
+            escaped = escaped | regPts[ins[1]]
+        }
+        ii = ii + 1
+    }
+    changed = 1
+    guard = 0
+    while (changed == 1 && guard < 100) {
+        changed = 0
+        o = 0
+        while (o < objCount) {
+            if ((escaped & (1 << o)) != 0) {
+                f = 0
+                while (f < fieldCount) {
+                    addMask = fieldPts[o * fieldCount + f]
+                    if ((addMask & escaped) != addMask) {
+                        escaped = escaped | addMask
+                        changed = 1
+                    }
+                    f = f + 1
+                }
+            }
+            o = o + 1
+        }
+        guard = guard + 1
+    }
+    eligibleList = []
+    escapedList = []
+    o = 0
+    while (o < objCount) {
+        if ((escaped & (1 << o)) != 0) {
+            escapedList.push(o)
+        } else {
+            eligibleList.push(o)
+        }
+        o = o + 1
+    }
+    return [escaped, eligibleList, escapedList]
+}
+
+fails = 0
+
+// Local objects with field reference stay stack eligible
+p1 = [
+    [1, 0, 0, 0],
+    [1, 1, 1, 0],
+    [3, 0, 0, 1],
+    [2, 2, 0, 0]
+]
+r1 = analyzeEscape(p1, 3, 2, 1)
+fails = fails + (1 - ok(r1[0] == 0))
+fails = fails + (1 - ok(r1[1].size() == 2))
+fails = fails + (1 - ok(hasInt(r1[1], 0) == 1 && hasInt(r1[1], 1) == 1))
+print("  local case escaped mask:", r1[0], "eligible:", r1[1].size())
+
+// Returned container escapes and propagates escape into its field contents
+p2 = [
+    [1, 0, 0, 0],
+    [1, 1, 1, 0],
+    [3, 1, 0, 0],
+    [6, 1, 0, 0]
+]
+r2 = analyzeEscape(p2, 2, 2, 1)
+fails = fails + (1 - ok(r2[0] == 3))
+fails = fails + (1 - ok(r2[1].size() == 0))
+fails = fails + (1 - ok(r2[2].size() == 2))
+
+// Escaping content does not make local container escape
+p3 = [
+    [1, 0, 0, 0],
+    [1, 1, 1, 0],
+    [3, 0, 0, 1],
+    [5, 1, 0, 0]
+]
+r3 = analyzeEscape(p3, 2, 2, 1)
+fails = fails + (1 - ok(r3[0] == 2))
+fails = fails + (1 - ok(r3[1].size() == 1 && r3[1][0] == 0))
+fails = fails + (1 - ok(r3[2].size() == 1 && r3[2][0] == 1))
+
+// Alias copy and field load propagate points-to sets into call argument
+p4 = [
+    [1, 0, 0, 0],
+    [1, 2, 1, 0],
+    [2, 1, 0, 0],
+    [3, 1, 0, 2],
+    [4, 3, 0, 0],
+    [5, 3, 0, 0]
+]
+r4 = analyzeEscape(p4, 4, 2, 1)
+fails = fails + (1 - ok(r4[0] == 2))
+fails = fails + (1 - ok(r4[1].size() == 1 && r4[1][0] == 0))
+fails = fails + (1 - ok(r4[2].size() == 1 && r4[2][0] == 1))
+
+// Global store escapes deep field chain transitively
+p5 = [
+    [1, 0, 0, 0],
+    [1, 1, 1, 0],
+    [1, 2, 2, 0],
+    [3, 0, 0, 1],
+    [3, 1, 0, 2],
+    [7, 0, 0, 0]
+]
+r5 = analyzeEscape(p5, 3, 3, 1)
+fails = fails + (1 - ok(r5[0] == 7))
+fails = fails + (1 - ok(r5[1].size() == 0))
+fails = fails + (1 - ok(r5[2].size() == 3))
+print("  deep chain escaped mask:", r5[0], "escaped objects:", r5[2].size())
+
+// Multiple fields: only populated escaped fields propagate
+p6 = [
+    [1, 0, 0, 0],
+    [1, 1, 1, 0],
+    [1, 2, 2, 0],
+    [3, 0, 0, 1],
+    [3, 0, 1, 2],
+    [6, 0, 0, 0]
+]
+r6 = analyzeEscape(p6, 3, 3, 2)
+fails = fails + (1 - ok(r6[0] == 7))
+fails = fails + (1 - ok(r6[1].size() == 0))
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] escapeAnalysisStackAllocationPromotion verified in", elapsed, "ms")
+} else {
+    print("[FAIL] escapeAnalysisStackAllocationPromotion assertion failures:", fails)
+}
