@@ -1,0 +1,227 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Free Space Map tracking available space across heap pages with multi-level binary trees
+
+print("=== Nevaarize Free Space Map Binary Tree Page Tracking Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func createSegment(capacity, pageCapacity) {
+    base = 1
+    while (base < capacity) {
+        base = base * 2
+    }
+    tree = []
+    pageFree = []
+    i = 0
+    while (i < base * 2) {
+        tree.push(0)
+        if (i < base) {
+            pageFree.push(0)
+        }
+        i = i + 1
+    }
+    cat = pageCapacity / 32
+    if (cat > 255) {
+        cat = 255
+    }
+    i = 0
+    while (i < capacity) {
+        pageFree[i] = pageCapacity
+        tree[base + i] = cat
+        i = i + 1
+    }
+    node = base - 1
+    while (node >= 1) {
+        left = tree[node * 2]
+        right = tree[node * 2 + 1]
+        if (left >= right) {
+            tree[node] = left
+        } else {
+            tree[node] = right
+        }
+        node = node - 1
+    }
+    return [tree, pageFree, base, pageCapacity, capacity]
+}
+
+func recomputeNode(state, node) {
+    tree = state[0]
+    left = tree[node * 2]
+    right = tree[node * 2 + 1]
+    if (left >= right) {
+        tree[node] = left
+    } else {
+        tree[node] = right
+    }
+}
+
+func updatePage(state, pageIndex, freeBytes) {
+    tree = state[0]
+    base = state[2]
+    state[1][pageIndex] = freeBytes
+    cat = freeBytes / 32
+    if (cat > 255) {
+        cat = 255
+    }
+    tree[base + pageIndex] = cat
+    node = (base + pageIndex) / 2
+    while (node >= 1) {
+        recomputeNode(state, node)
+        node = node / 2
+    }
+}
+
+func findFirstPage(state, neededCat) {
+    tree = state[0]
+    base = state[2]
+    if (tree[1] < neededCat) {
+        return -1
+    }
+    node = 1
+    while (node < base) {
+        left = node * 2
+        if (tree[left] >= neededCat) {
+            node = left
+        } else {
+            node = left + 1
+        }
+    }
+    return node - base
+}
+
+func allocateFromMap(state, bytes) {
+    if (bytes <= 0) {
+        return -1
+    }
+    neededCat = (bytes + 31) / 32
+    page = findFirstPage(state, neededCat)
+    if (page == -1) {
+        return -1
+    }
+    remaining = state[1][page] - bytes
+    if (remaining < 0) {
+        return -1
+    }
+    updatePage(state, page, remaining)
+    return page
+}
+
+func reclaimToPage(state, page, bytes) {
+    cap = state[3]
+    newFree = state[1][page] + bytes
+    if (newFree > cap) {
+        newFree = cap
+    }
+    updatePage(state, page, newFree)
+    return newFree
+}
+
+func treeInvariantHolds(state) {
+    tree = state[0]
+    base = state[2]
+    node = 1
+    while (node < base) {
+        left = tree[node * 2]
+        right = tree[node * 2 + 1]
+        expected = left
+        if (right > expected) {
+            expected = right
+        }
+        if (tree[node] != expected) {
+            return 0
+        }
+        node = node + 1
+    }
+    return 1
+}
+
+// Case 1: initial tree construction and root maximum
+seg = createSegment(8, 1024)
+check(seg[2] == 8, "case1 power of two base")
+check(seg[0].size() == 16, "case1 tree array size")
+check(seg[0][1] == 32, "case1 root stores page capacity category")
+check(treeInvariantHolds(seg) == 1, "case1 initial tree invariant")
+check(findFirstPage(seg, 32) == 0, "case1 first full page query")
+check(findFirstPage(seg, 33) == -1, "case1 query above root fails")
+
+// Case 2: allocations descend to first page with sufficient space
+p0 = allocateFromMap(seg, 1024)
+check(p0 == 0 && seg[1][0] == 0 && seg[0][8] == 0, "case2 full page allocation")
+p1 = allocateFromMap(seg, 1024)
+check(p1 == 1 && seg[1][1] == 0, "case2 second full page allocation")
+p2 = allocateFromMap(seg, 512)
+check(p2 == 2 && seg[1][2] == 512 && seg[0][10] == 16, "case2 partial page allocation")
+p3 = allocateFromMap(seg, 512)
+check(p3 == 2 && seg[1][2] == 0, "case2 first fit reuses partial page")
+p4 = allocateFromMap(seg, 512)
+check(p4 == 3 && seg[1][3] == 512, "case2 next partial page used after fill")
+p5 = allocateFromMap(seg, 800)
+check(p5 == 4 && seg[1][4] == 224 && seg[0][12] == 7, "case2 category floor on partial space")
+check(treeInvariantHolds(seg) == 1, "case2 tree invariant after allocations")
+check(findFirstPage(seg, 25) == 5, "case2 first page for large request")
+check(allocateFromMap(seg, 1056) == -1, "case2 too large request rejected")
+check(seg[1][4] == 224, "case2 rejected allocation leaves page unchanged")
+
+// Case 3: reclaim raises internal maxima and caps at page capacity
+updatePage(seg, 0, 512)
+check(seg[0][8] == 16 && seg[0][4] == 16, "case3 updated leaf propagates to ancestor")
+check(treeInvariantHolds(seg) == 1, "case3 invariant after reclaim")
+reused = allocateFromMap(seg, 512)
+check(reused == 0 && seg[1][0] == 0, "case3 reclaimed page becomes first fit")
+capped = reclaimToPage(seg, 0, 2048)
+check(capped == 1024 && seg[1][0] == 1024 && seg[0][8] == 32, "case3 reclaim capped at capacity")
+allocAgain = allocateFromMap(seg, 1024)
+check(allocAgain == 0 && seg[1][0] == 0, "case3 capped page allocatable again")
+check(treeInvariantHolds(seg) == 1, "case3 invariant after reuse")
+
+// Case 4: partial updates preserve sibling maxima
+seg4 = createSegment(4, 640)
+check(seg4[0][1] == 20, "case4 initial root category")
+updatePage(seg4, 0, 64)
+check(seg4[0][4] == 2 && seg4[0][2] == 20, "case4 leaf update keeps sibling max")
+updatePage(seg4, 2, 128)
+check(seg4[0][6] == 4 && seg4[0][3] == 20, "case4 right subtree leaf update")
+updatePage(seg4, 3, 64)
+check(seg4[0][7] == 2 && seg4[0][3] == 4 && seg4[0][1] == 20, "case4 right subtree max decreases")
+updatePage(seg4, 1, 64)
+check(seg4[0][5] == 2 && seg4[0][2] == 2 && seg4[0][1] == 4, "case4 root max takes larger subtree")
+check(treeInvariantHolds(seg4) == 1, "case4 invariant across sibling changes")
+
+// Case 5: non power of two capacity leaves extra leaves at zero category
+seg2 = createSegment(10, 1024)
+check(seg2[2] == 16, "case5 base rounds up to sixteen")
+check(seg2[0][16 + 10] == 0 && seg2[1][10] == 0, "case5 unused leaves stay zero")
+check(seg2[0][16 + 9] == 32, "case5 last valid page initialized")
+check(findFirstPage(seg2, 32) == 0, "case5 search within valid range")
+check(treeInvariantHolds(seg2) == 1, "case5 non power tree invariant")
+
+// Case 6: boundary allocation with zero available pages
+seg3 = createSegment(4, 512)
+q0 = allocateFromMap(seg3, 512)
+q1 = allocateFromMap(seg3, 512)
+q2 = allocateFromMap(seg3, 512)
+q3 = allocateFromMap(seg3, 512)
+check(q0 == 0 && q1 == 1 && q2 == 2 && q3 == 3, "case6 fill all four pages")
+check(seg3[0][1] == 0 && findFirstPage(seg3, 1) == -1, "case6 empty map query fails")
+q4 = allocateFromMap(seg3, 32)
+check(q4 == -1, "case6 allocation fails when map empty")
+reclaimToPage(seg3, 3, 64)
+check(findFirstPage(seg3, 1) == 3, "case6 reclaimed small page found")
+q5 = allocateFromMap(seg3, 32)
+check(q5 == 3 && seg3[1][3] == 32, "case6 boundary small allocation succeeds")
+check(treeInvariantHolds(seg3) == 1, "case6 final tree invariant")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] freeSpaceMapBinaryTreePageTracking verified in", elapsed, "ms")
+} else {
+    print("[FAIL] freeSpaceMapBinaryTreePageTracking had", failureCount[0], "assertion failures")
+}
