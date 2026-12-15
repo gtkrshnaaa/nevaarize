@@ -1,0 +1,128 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// MVCC tuple header visibility evaluation using xmin xmax and active snapshot boundaries
+
+print("=== Nevaarize MVCC Tuple Header Xmin Xmax Visibility Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func isInActive(xid, active) {
+    i = 0
+    while (i < active.size()) {
+        if (active[i] == xid) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+// Status values: zero unknown, one committed, two in progress, three aborted
+func isXidVisible(xid, snapshot, status, selfXid) {
+    if (selfXid > 0 && xid == selfXid) {
+        return 1
+    }
+    if (xid <= 0) {
+        return 0
+    }
+    snapXmin = snapshot[0]
+    snapXmax = snapshot[1]
+    active = snapshot[2]
+    if (xid >= snapXmax) {
+        return 0
+    }
+    if (xid < snapXmin) {
+        if (status[xid] == 1) {
+            return 1
+        }
+        return 0
+    }
+    if (isInActive(xid, active) == 1) {
+        return 0
+    }
+    if (status[xid] == 1) {
+        return 1
+    }
+    return 0
+}
+
+func tupleVisible(tuple, snapshot, status, selfXid) {
+    xmin = tuple[0]
+    xmax = tuple[1]
+    if (isXidVisible(xmin, snapshot, status, selfXid) != 1) {
+        return 0
+    }
+    if (xmax == 0) {
+        return 1
+    }
+    if (isXidVisible(xmax, snapshot, status, selfXid) == 1) {
+        return 0
+    }
+    return 1
+}
+
+status = [0, 1, 1, 3, 2, 1, 3, 1, 2, 1, 1]
+snap1 = [4, 6, [4]]
+
+// Case 1: xid visibility across snapshot bounds, statuses and active list
+check(isXidVisible(1, snap1, status, 0) == 1, "case1 committed before xmin visible")
+check(isXidVisible(2, snap1, status, 0) == 1, "case1 second committed before xmin visible")
+check(isXidVisible(3, snap1, status, 0) == 0, "case1 aborted before xmin invisible")
+check(isXidVisible(4, snap1, status, 0) == 0, "case1 active transaction invisible")
+check(isXidVisible(5, snap1, status, 0) == 1, "case1 committed inside range invisible only if active")
+check(isXidVisible(6, snap1, status, 0) == 0, "case1 xid equal xmax invisible")
+check(isXidVisible(7, snap1, status, 0) == 0, "case1 xid above xmax invisible")
+check(isXidVisible(0, snap1, status, 0) == 0, "case1 invalid xid zero invisible")
+check(isXidVisible(7, snap1, status, 7) == 1, "case1 own inserting xid always visible")
+check(isXidVisible(6, snap1, status, 7) == 0, "case1 own xid does not bypass other bounds")
+
+// Case 2: active list entry overrides committed status
+snapOverlap = [4, 6, [4, 5]]
+check(isXidVisible(5, snapOverlap, status, 0) == 0, "case2 active list shadows committed status")
+check(isXidVisible(4, snapOverlap, status, 0) == 0, "case2 both active xids invisible")
+snapNoActive = [4, 6, []]
+check(isXidVisible(4, snapNoActive, status, 0) == 0, "case2 in progress xid invisible without active list")
+check(isXidVisible(5, snapNoActive, status, 0) == 1, "case2 committed in range visible")
+
+// Case 3: tuple insertion xmin visibility
+check(tupleVisible([1, 0], snap1, status, 0) == 1, "case3 live tuple inserted before snapshot")
+check(tupleVisible([4, 0], snap1, status, 0) == 0, "case3 insert by active xid invisible")
+check(tupleVisible([3, 0], snap1, status, 0) == 0, "case3 insert by aborted xid invisible")
+check(tupleVisible([5, 0], snap1, status, 0) == 1, "case3 insert by committed in range visible")
+check(tupleVisible([7, 0], snap1, status, 0) == 0, "case3 insert after snapshot invisible")
+
+// Case 4: tuple deletion xmax visibility outcomes
+check(tupleVisible([1, 2], snap1, status, 0) == 0, "case4 committed delete before snapshot hides tuple")
+check(tupleVisible([1, 3], snap1, status, 0) == 1, "case4 aborted delete leaves tuple visible")
+check(tupleVisible([1, 4], snap1, status, 0) == 1, "case4 active deleter leaves tuple visible")
+check(tupleVisible([1, 5], snap1, status, 0) == 0, "case4 committed in range delete hides tuple")
+check(tupleVisible([1, 6], snap1, status, 0) == 1, "case4 delete at snapshot xmax not visible")
+check(tupleVisible([1, 9], snap1, status, 0) == 1, "case4 delete after snapshot leaves tuple visible")
+check(tupleVisible([1, 8], [4, 10, []], status, 0) == 1, "case4 in progress deleter leaves tuple visible")
+
+// Case 5: own transaction mutation visibility rules
+check(tupleVisible([7, 0], snap1, status, 7) == 1, "case5 own inserted tuple visible")
+check(tupleVisible([1, 7], snap1, status, 7) == 0, "case5 own deleted tuple invisible")
+check(tupleVisible([1, 2], snap1, status, 7) == 0, "case5 earlier committed delete still hides tuple")
+check(tupleVisible([7, 2], snap1, status, 7) == 0, "case5 own insert then committed delete invisible")
+
+// Case 6: snapshot boundaries at equal xmin and xmax
+snapEdge = [5, 5, []]
+check(isXidVisible(2, snapEdge, status, 0) == 1, "case6 xid below equal bounds visible")
+check(isXidVisible(5, snapEdge, status, 0) == 0, "case6 xid at equal bounds invisible")
+check(tupleVisible([2, 0], snapEdge, status, 0) == 1, "case6 visible tuple at boundary snapshot")
+check(tupleVisible([1, 2], snapEdge, status, 0) == 0, "case6 committed delete below boundary hides tuple")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mvccTupleHeaderXminXmaxVisibility verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mvccTupleHeaderXminXmaxVisibility had", failureCount[0], "assertion failures")
+}
