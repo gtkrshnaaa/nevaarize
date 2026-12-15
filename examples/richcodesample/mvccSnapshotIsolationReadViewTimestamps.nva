@@ -1,0 +1,179 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize MVCC Snapshot Isolation Read View Timestamps Suite ===")
+
+// Version layout: [createTs, deleteTs, value, isTombstone]
+// A version is visible to a reader when createTs <= snapshotTs and deleteTs > snapshotTs.
+
+func addInitialVersion(chains, key, val) {
+    chains[key] = [[0, 999999, val, 0]]
+    return 0
+}
+
+func readVersion(chains, key, snapshotTs) {
+    if (!chains.has(key)) {
+        return -888888
+    }
+    versions = chains[key]
+    i = 0
+    while (i < versions.size()) {
+        v = versions[i]
+        if (v[0] <= snapshotTs && v[1] > snapshotTs) {
+            if (v[3] == 1) {
+                return -888888
+            }
+            return v[2]
+        }
+        i = i + 1
+    }
+    return -888888
+}
+
+func currentVersionIndex(chains, key) {
+    versions = chains[key]
+    bestIdx = -1
+    bestTs = -1
+    i = 0
+    while (i < versions.size()) {
+        if (versions[i][1] == 999999 && versions[i][0] > bestTs) {
+            bestTs = versions[i][0]
+            bestIdx = i
+        }
+        i = i + 1
+    }
+    return bestIdx
+}
+
+func commitWrite(chains, key, val, commitTs, isDelete) {
+    if (!chains.has(key)) {
+        chains[key] = []
+    }
+    versions = chains[key]
+    oldIdx = currentVersionIndex(chains, key)
+    if (oldIdx >= 0) {
+        versions[oldIdx][1] = commitTs
+    }
+    versions.push([commitTs, 999999, val, isDelete])
+    return 1
+}
+
+func latestCommitTs(chains, key) {
+    if (!chains.has(key)) {
+        return 0
+    }
+    versions = chains[key]
+    maxTs = 0
+    i = 0
+    while (i < versions.size()) {
+        if (versions[i][0] > maxTs) {
+            maxTs = versions[i][0]
+        }
+        i = i + 1
+    }
+    return maxTs
+}
+
+func canWriteAtSnapshot(chains, key, snapshotTs) {
+    if (latestCommitTs(chains, key) > snapshotTs) {
+        return 0
+    }
+    return 1
+}
+
+failures = 0
+chains = {}
+addInitialVersion(chains, "x", 10)
+addInitialVersion(chains, "y", 20)
+addInitialVersion(chains, "z", 30)
+
+// T1 begins at snapshot 0, T2 begins at snapshot 0 and writes x.
+t1Snapshot = 0
+t2Snapshot = 0
+if (readVersion(chains, "x", t1Snapshot) != 10) {
+    failures = failures + 1
+    print("[FAIL] initial read of x mismatch")
+}
+commitWrite(chains, "x", 100, 1, 0)
+if (chains["x"].size() != 2) {
+    failures = failures + 1
+    print("[FAIL] x version chain length mismatch")
+}
+if (readVersion(chains, "x", 0) != 10) {
+    failures = failures + 1
+    print("[FAIL] snapshot 0 did not retain old x")
+}
+if (readVersion(chains, "x", 1) != 100) {
+    failures = failures + 1
+    print("[FAIL] snapshot 1 did not see new x")
+}
+if (canWriteAtSnapshot(chains, "x", 0) != 0 || canWriteAtSnapshot(chains, "x", 1) != 1) {
+    failures = failures + 1
+    print("[FAIL] write conflict timestamp check on x mismatch")
+}
+
+// T4 at snapshot 1 writes y at commit timestamp 2.
+commitWrite(chains, "y", 200, 2, 0)
+if (readVersion(chains, "y", 0) != 20 || readVersion(chains, "y", 1) != 20 || readVersion(chains, "y", 2) != 200) {
+    failures = failures + 1
+    print("[FAIL] y visibility across snapshots mismatch")
+}
+
+// T6 at snapshot 2 writes z at commit timestamp 3; older snapshot must conflict on write.
+commitWrite(chains, "z", 300, 3, 0)
+if (canWriteAtSnapshot(chains, "z", 2) != 0 || canWriteAtSnapshot(chains, "z", 3) != 1) {
+    failures = failures + 1
+    print("[FAIL] z write conflict detection mismatch")
+}
+if (latestCommitTs(chains, "z") != 3 || chains["z"].size() != 2) {
+    failures = failures + 1
+    print("[FAIL] z latest commit timestamp or chain size mismatch")
+}
+if (readVersion(chains, "z", 2) != 30 || readVersion(chains, "z", 3) != 300) {
+    failures = failures + 1
+    print("[FAIL] z boundary snapshot visibility mismatch")
+}
+
+// Tombstone delete of y at commit timestamp 4.
+commitWrite(chains, "y", 0, 4, 1)
+if (chains["y"].size() != 3) {
+    failures = failures + 1
+    print("[FAIL] y tombstone chain length mismatch")
+}
+if (readVersion(chains, "y", 3) != 200) {
+    failures = failures + 1
+    print("[FAIL] snapshot before delete must still see y")
+}
+if (readVersion(chains, "y", 4) != -888888) {
+    failures = failures + 1
+    print("[FAIL] snapshot at delete timestamp must see tombstone")
+}
+if (latestCommitTs(chains, "y") != 4 || latestCommitTs(chains, "x") != 1) {
+    failures = failures + 1
+    print("[FAIL] latest commit timestamps mismatch")
+}
+if (readVersion(chains, "missing", 4) != -888888) {
+    failures = failures + 1
+    print("[FAIL] absent key read behavior mismatch")
+}
+
+// Boundary: write to a brand new key at snapshot 4 is allowed and creates a chain.
+if (canWriteAtSnapshot(chains, "fresh", 4) != 1) {
+    failures = failures + 1
+    print("[FAIL] new key should allow write at snapshot 4")
+}
+commitWrite(chains, "fresh", 55, 4, 0)
+if (chains["fresh"].size() != 1 || readVersion(chains, "fresh", 4) != 55) {
+    failures = failures + 1
+    print("[FAIL] new key commit visibility mismatch")
+}
+if (readVersion(chains, "fresh", 3) != -888888) {
+    failures = failures + 1
+    print("[FAIL] new key must not be visible before creation timestamp")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mvccSnapshotIsolationReadViewTimestamps verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mvccSnapshotIsolationReadViewTimestamps had", failures, "assertion failures")
+}
