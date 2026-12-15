@@ -1,0 +1,330 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Hazard Pointers Safe Memory Reclamation ===")
+
+func createHpState(threadCount) {
+    hazards = []
+    i = 0
+    while (i < threadCount) {
+        hazards.push(-1)
+        i = i + 1
+    }
+    return [[], [], [], -1, hazards, [], 0, 0, 0, 0]
+}
+
+func pushKey(state, key) {
+    keys = state[0]
+    nexts = state[1]
+    idx = keys.size()
+    keys.push(key)
+    nexts.push(state[3])
+    state[2].push(0)
+    state[3] = idx
+    return idx
+}
+
+func popHead(state) {
+    head = state[3]
+    if (head == -1) {
+        return -1
+    }
+    state[3] = state[1][head]
+    return head
+}
+
+func hpAcquire(state, tid) {
+    guard = 0
+    while (guard < 100) {
+        guard = guard + 1
+        head = state[3]
+        if (head == -1) {
+            state[4][tid] = -1
+            return -1
+        }
+        state[4][tid] = head
+        if (state[3] == head) {
+            return head
+        }
+        state[4][tid] = -1
+        state[9] = state[9] + 1
+    }
+    return -1
+}
+
+func hpTryPublishAndValidate(state, tid, observedHead) {
+    state[4][tid] = observedHead
+    if (state[3] == observedHead) {
+        return observedHead
+    }
+    state[4][tid] = -1
+    state[9] = state[9] + 1
+    return -1
+}
+
+func hpRelease(state, tid) {
+    state[4][tid] = -1
+}
+
+func hpReadSafe(state, tid, node) {
+    if (node == -1) {
+        return -1
+    }
+    if (state[2][node] == 1) {
+        state[8] = state[8] + 1
+        return -999999
+    }
+    return state[0][node]
+}
+
+func hpScan(state) {
+    guarded = []
+    if (state[3] != -1) {
+        guarded.push(state[3])
+    }
+    i = 0
+    while (i < state[4].size()) {
+        if (state[4][i] != -1) {
+            guarded.push(state[4][i])
+        }
+        i = i + 1
+    }
+    remaining = []
+    reclaimedNow = 0
+    retired = state[5]
+    i = 0
+    while (i < retired.size()) {
+        node = retired[i]
+        if (state[2][node] == 0) {
+            isProtected = 0
+            j = 0
+            while (j < guarded.size()) {
+                if (guarded[j] == node) {
+                    isProtected = 1
+                }
+                j = j + 1
+            }
+            if (isProtected == 1) {
+                remaining.push(node)
+            } else {
+                state[2][node] = 1
+                state[6] = state[6] + 1
+                reclaimedNow = reclaimedNow + 1
+            }
+        }
+        i = i + 1
+    }
+    state[5] = remaining
+    state[7] = state[7] + 1
+    return reclaimedNow
+}
+
+func hpRetireAndMaybeScan(state, node, threshold) {
+    if (node != -1) {
+        state[5].push(node)
+    }
+    if (state[5].size() >= threshold) {
+        return hpScan(state)
+    }
+    return 0
+}
+
+failures = 0
+
+s1 = createHpState(2)
+if (hpAcquire(s1, 0) != -1) {
+    print("[FAIL] empty list acquire returned node")
+    failures = failures + 1
+}
+n0 = pushKey(s1, 1)
+n1 = pushKey(s1, 2)
+n2 = pushKey(s1, 3)
+if (hpScan(s1) != 0) {
+    print("[FAIL] empty retired scan returned reclamation")
+    failures = failures + 1
+}
+if (popHead(s1) != n2 || popHead(s1) != n1) {
+    print("[FAIL] pop order mismatch")
+    failures = failures + 1
+}
+hpRetireAndMaybeScan(s1, n2, 10)
+hpRetireAndMaybeScan(s1, n1, 10)
+if (s1[5].size() != 2) {
+    print("[FAIL] retired nodes missing before scan")
+    failures = failures + 1
+}
+if (hpScan(s1) != 2) {
+    print("[FAIL] unprotected retired nodes not reclaimed")
+    failures = failures + 1
+}
+if (s1[2][n2] != 1 || s1[2][n1] != 1 || s1[2][n0] != 0) {
+    print("[FAIL] reclaimed flags mismatch after first scan")
+    failures = failures + 1
+}
+last = popHead(s1)
+hpRetireAndMaybeScan(s1, last, 10)
+if (last != n0 || hpScan(s1) != 1 || s1[2][n0] != 1 || s1[3] != -1) {
+    print("[FAIL] final node reclamation mismatch")
+    failures = failures + 1
+}
+if (popHead(s1) != -1) {
+    print("[FAIL] pop on empty list returned node")
+    failures = failures + 1
+}
+print("  Basic hazard pointer retirement and scan verified")
+
+s2 = createHpState(2)
+pushKey(s2, 10)
+pushKey(s2, 20)
+pushKey(s2, 30)
+held = hpAcquire(s2, 0)
+if (held != 2 || hpReadSafe(s2, 0, held) != 30) {
+    print("[FAIL] hazard acquisition failed")
+    failures = failures + 1
+}
+poppedFirst = popHead(s2)
+if (poppedFirst != held) {
+    print("[FAIL] popped node did not match guarded head")
+    failures = failures + 1
+}
+hpRetireAndMaybeScan(s2, poppedFirst, 10)
+if (hpScan(s2) != 0 || s2[2][held] != 0) {
+    print("[FAIL] guarded node was reclaimed")
+    failures = failures + 1
+}
+poppedSecond = popHead(s2)
+hpRetireAndMaybeScan(s2, poppedSecond, 10)
+if (hpScan(s2) != 1 || s2[2][poppedSecond] != 1 || s2[2][held] != 0) {
+    print("[FAIL] scan did not reclaim only unprotected node")
+    failures = failures + 1
+}
+if (hpReadSafe(s2, 0, held) != 30 || s2[8] != 0) {
+    print("[FAIL] guarded read failed or use after free detected")
+    failures = failures + 1
+}
+hpRelease(s2, 0)
+if (s2[4][0] != -1) {
+    print("[FAIL] release did not clear hazard slot")
+    failures = failures + 1
+}
+if (hpScan(s2) != 1 || s2[2][held] != 1) {
+    print("[FAIL] released node was not reclaimed")
+    failures = failures + 1
+}
+if (hpReadSafe(s2, 1, poppedSecond) != -999999 || s2[8] != 1) {
+    print("[FAIL] reclaimed node access was not detected")
+    failures = failures + 1
+}
+print("  Protected node lifetime extended across scans verified")
+
+s3 = createHpState(2)
+pushKey(s3, 5)
+pushKey(s3, 6)
+staleHead = s3[3]
+staleNode = popHead(s3)
+hpRetireAndMaybeScan(s3, staleNode, 1)
+if (s3[2][staleNode] != 1) {
+    print("[FAIL] stale unpublished node should be reclaimable")
+    failures = failures + 1
+}
+if (hpTryPublishAndValidate(s3, 0, staleHead) != -1) {
+    print("[FAIL] stale hazard validation unexpectedly succeeded")
+    failures = failures + 1
+}
+if (s3[4][0] != -1 || s3[9] != 1) {
+    print("[FAIL] failed validation did not clear hazard or count retry")
+    failures = failures + 1
+}
+validHead = hpAcquire(s3, 0)
+if (validHead == -1 || s3[4][0] != validHead || hpReadSafe(s3, 0, validHead) != 5) {
+    print("[FAIL] acquire retry did not obtain current head")
+    failures = failures + 1
+}
+hpRelease(s3, 0)
+if (s3[8] != 0) {
+    print("[FAIL] validation retry caused use after free")
+    failures = failures + 1
+}
+print("  Stale head validation retry verified")
+
+s4 = createHpState(3)
+m0 = pushKey(s4, 10)
+m1 = pushKey(s4, 20)
+m2 = pushKey(s4, 30)
+m3 = pushKey(s4, 40)
+if (hpAcquire(s4, 0) != m3 || hpReadSafe(s4, 0, m3) != 40) {
+    print("[FAIL] thread0 hazard acquire failed")
+    failures = failures + 1
+}
+p3 = popHead(s4)
+if (p3 != m3) {
+    print("[FAIL] first pop mismatch")
+    failures = failures + 1
+}
+if (hpRetireAndMaybeScan(s4, p3, 2) != 0) {
+    print("[FAIL] threshold scan triggered too early")
+    failures = failures + 1
+}
+p2 = popHead(s4)
+if (p2 != m2) {
+    print("[FAIL] second pop mismatch")
+    failures = failures + 1
+}
+if (hpRetireAndMaybeScan(s4, p2, 2) != 1) {
+    print("[FAIL] threshold scan did not reclaim unprotected node")
+    failures = failures + 1
+}
+if (s4[2][m2] != 1 || s4[2][m3] != 0) {
+    print("[FAIL] threshold scan reclaimed wrong node set")
+    failures = failures + 1
+}
+if (hpAcquire(s4, 1) != m1 || hpReadSafe(s4, 1, m1) != 20) {
+    print("[FAIL] thread1 hazard acquire failed")
+    failures = failures + 1
+}
+p1 = popHead(s4)
+if (p1 != m1) {
+    print("[FAIL] third pop mismatch")
+    failures = failures + 1
+}
+hpRetireAndMaybeScan(s4, p1, 10)
+if (hpScan(s4) != 0) {
+    print("[FAIL] scan reclaimed a currently guarded node")
+    failures = failures + 1
+}
+if (s4[2][m3] != 0 || s4[2][m1] != 0 || s4[4][0] != m3 || s4[4][1] != m1) {
+    print("[FAIL] multi hazard protection state mismatch")
+    failures = failures + 1
+}
+hpRelease(s4, 0)
+if (hpScan(s4) != 1 || s4[2][m3] != 1 || s4[2][m1] != 0) {
+    print("[FAIL] release of first hazard reclaimed wrong node")
+    failures = failures + 1
+}
+hpRelease(s4, 1)
+if (hpScan(s4) != 1 || s4[2][m1] != 1) {
+    print("[FAIL] release of second hazard failed to reclaim node")
+    failures = failures + 1
+}
+p0 = popHead(s4)
+hpRetireAndMaybeScan(s4, p0, 10)
+if (p0 != m0 || hpScan(s4) != 1 || s4[2][m0] != 1 || s4[5].size() != 0) {
+    print("[FAIL] final multi hazard reclamation mismatch")
+    failures = failures + 1
+}
+if (s4[6] != 4 || s4[8] != 0) {
+    print("[FAIL] multi hazard totals mismatch reclaimed", s4[6], "uaf", s4[8])
+    failures = failures + 1
+}
+if (s1[8] != 0 || s2[8] != 1 || s4[8] != 0) {
+    print("[FAIL] unexpected use after free accounting")
+    failures = failures + 1
+}
+print("  Multi thread hazard slots and threshold scans verified, reclaimed:", s4[6])
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] hazardPointersSafeMemoryReclamation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] hazardPointersSafeMemoryReclamation failures:", failures)
+}
