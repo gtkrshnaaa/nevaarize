@@ -1,0 +1,244 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Token Ring Deterministic Channel Access Suite ===")
+
+func ringNext(node, numNodes) {
+    next = node + 1
+    if (next >= numNodes) {
+        next = 0
+    }
+    return next
+}
+
+func ringDistance(src, dst, numNodes) {
+    if (dst >= src) {
+        return dst - src
+    }
+    return dst + numNodes - src
+}
+
+func ringPath(src, dst, numNodes) {
+    path = []
+    if (src == dst) {
+        return path
+    }
+    cur = ringNext(src, numNodes)
+    while (cur != dst) {
+        path.push(cur)
+        cur = ringNext(cur, numNodes)
+    }
+    path.push(dst)
+    return path
+}
+
+func vecEqualsHolders(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func simulateTokenRing(numNodes, initialQueues, holdLimit) {
+    queues = []
+    heads = []
+    i = 0
+    while (i < numNodes) {
+        q = []
+        source = initialQueues[i]
+        j = 0
+        while (j < source.size()) {
+            q.push([source[j][0], source[j][1]])
+            j = j + 1
+        }
+        queues.push(q)
+        heads.push(0)
+        i = i + 1
+    }
+    totalFrames = 0
+    i = 0
+    while (i < numNodes) {
+        totalFrames = totalFrames + queues[i].size()
+        i = i + 1
+    }
+    inboxes = []
+    visits = []
+    i = 0
+    while (i < numNodes) {
+        inboxes.push([])
+        visits.push(0)
+        i = i + 1
+    }
+    delivered = 0
+    totalHops = 0
+    totalVisits = 0
+    tokenHolder = 0
+    holdersLog = []
+    sendPerVisit = []
+    maxVisits = totalFrames * (numNodes + 2) + numNodes + 10
+    while (delivered < totalFrames && totalVisits < maxVisits) {
+        holdersLog.push(tokenHolder)
+        visits[tokenHolder] = visits[tokenHolder] + 1
+        sent = 0
+        head = heads[tokenHolder]
+        qLen = queues[tokenHolder].size()
+        while (sent < holdLimit && head < qLen) {
+            frame = queues[tokenHolder][head]
+            head = head + 1
+            frameId = frame[0]
+            dst = frame[1]
+            if (dst >= 0 && dst < numNodes) {
+                inboxes[dst].push(frameId)
+                totalHops = totalHops + ringDistance(tokenHolder, dst, numNodes)
+                delivered = delivered + 1
+            }
+            sent = sent + 1
+        }
+        heads[tokenHolder] = head
+        sendPerVisit.push(sent)
+        tokenHolder = ringNext(tokenHolder, numNodes)
+        totalVisits = totalVisits + 1
+    }
+    remaining = 0
+    i = 0
+    while (i < numNodes) {
+        remaining = remaining + (queues[i].size() - heads[i])
+        i = i + 1
+    }
+    return [delivered, inboxes, visits, sendPerVisit, totalHops, holdersLog, totalVisits, remaining]
+}
+
+failures = 0
+
+queues = [[], [], [], []]
+queues[0].push([101, 1])
+queues[0].push([102, 2])
+queues[1].push([201, 3])
+queues[3].push([301, 0])
+queues[3].push([302, 1])
+queues[3].push([303, 1])
+
+res = simulateTokenRing(4, queues, 2)
+if (res[0] != 6 || res[7] != 0) {
+    failures = failures + 1
+    print("[FAIL] delivered or remaining frame count mismatch")
+}
+if (res[6] != 8) {
+    failures = failures + 1
+    print("[FAIL] total token visits mismatch")
+}
+expectedHolders = [0, 1, 2, 3, 0, 1, 2, 3]
+if (vecEqualsHolders(res[5], expectedHolders) != 1) {
+    failures = failures + 1
+    print("[FAIL] token circulation order mismatch")
+}
+if (res[2][0] != 2 || res[2][1] != 2 || res[2][2] != 2 || res[2][3] != 2) {
+    failures = failures + 1
+    print("[FAIL] station token visit fairness mismatch")
+}
+expectedSendCounts = [2, 1, 0, 2, 0, 0, 0, 1]
+if (vecEqualsHolders(res[3], expectedSendCounts) != 1) {
+    failures = failures + 1
+    print("[FAIL] per visit send count mismatch")
+}
+i = 0
+sumSent = 0
+while (i < res[3].size()) {
+    if (res[3][i] > 2 || res[3][i] < 0) {
+        failures = failures + 1
+        print("[FAIL] hold limit violated")
+    }
+    sumSent = sumSent + res[3][i]
+    i = i + 1
+}
+if (sumSent != 6) {
+    failures = failures + 1
+    print("[FAIL] sum of sent frames mismatch")
+}
+if (res[4] != 10) {
+    failures = failures + 1
+    print("[FAIL] total ring hop count mismatch")
+}
+inboxes = res[1]
+if (inboxes[0].size() != 1 || inboxes[0][0] != 301) {
+    failures = failures + 1
+    print("[FAIL] inbox 0 mismatch")
+}
+if (inboxes[1].size() != 3 || inboxes[1][0] != 101 || inboxes[1][1] != 302 || inboxes[1][2] != 303) {
+    failures = failures + 1
+    print("[FAIL] inbox 1 mismatch")
+}
+if (inboxes[2].size() != 1 || inboxes[2][0] != 102) {
+    failures = failures + 1
+    print("[FAIL] inbox 2 mismatch")
+}
+if (inboxes[3].size() != 1 || inboxes[3][0] != 201) {
+    failures = failures + 1
+    print("[FAIL] inbox 3 mismatch")
+}
+if (queues[0].size() != 2 || queues[3].size() != 3) {
+    failures = failures + 1
+    print("[FAIL] simulation mutated caller queues")
+}
+
+// Ring geometry checks.
+if (ringDistance(0, 2, 4) != 2 || ringDistance(3, 1, 4) != 2 || ringDistance(2, 2, 4) != 0) {
+    failures = failures + 1
+    print("[FAIL] ring distance mismatch")
+}
+pathA = ringPath(0, 2, 4)
+pathB = ringPath(3, 1, 4)
+pathSelf = ringPath(2, 2, 4)
+if (pathA.size() != 2 || pathA[0] != 1 || pathA[1] != 2) {
+    failures = failures + 1
+    print("[FAIL] forward ring path mismatch")
+}
+if (pathB.size() != 2 || pathB[0] != 0 || pathB[1] != 1) {
+    failures = failures + 1
+    print("[FAIL] wrap ring path mismatch")
+}
+if (pathSelf.size() != 0) {
+    failures = failures + 1
+    print("[FAIL] self ring path should be empty")
+}
+
+// Boundary: empty network terminates immediately with zero visits.
+emptyQueues = [[], [], []]
+resEmpty = simulateTokenRing(3, emptyQueues, 2)
+if (resEmpty[0] != 0 || resEmpty[6] != 0 || resEmpty[5].size() != 0 || resEmpty[7] != 0) {
+    failures = failures + 1
+    print("[FAIL] empty ring boundary mismatch")
+}
+
+// Boundary: single node ring with hold limit one drains one frame per visit.
+singleQueues = [[[11, 0], [12, 0]]]
+resSingle = simulateTokenRing(1, singleQueues, 1)
+if (resSingle[0] != 2 || resSingle[6] != 2 || resSingle[7] != 0) {
+    failures = failures + 1
+    print("[FAIL] single node delivery or visit count mismatch")
+}
+if (resSingle[5][0] != 0 || resSingle[5][1] != 0 || resSingle[2][0] != 2) {
+    failures = failures + 1
+    print("[FAIL] single node token circulation mismatch")
+}
+if (resSingle[1][0].size() != 2 || resSingle[1][0][0] != 11 || resSingle[1][0][1] != 12) {
+    failures = failures + 1
+    print("[FAIL] single node inbox ordering mismatch")
+}
+if (resSingle[4] != 0 || resSingle[3][0] != 1 || resSingle[3][1] != 1) {
+    failures = failures + 1
+    print("[FAIL] single node hold limit or hop count mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] tokenRingDeterministicChannelAccess verified in", elapsed, "ms")
+} else {
+    print("[FAIL] tokenRingDeterministicChannelAccess had", failures, "assertion failures")
+}
