@@ -1,0 +1,239 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Index nested loop join resolving inner matches through binary search on sorted keys.
+
+print("=== Nevaarize Relational Index Nested Loop Join Suite ===")
+
+func buildInnerIndex(inner) {
+    indexMap = {}
+    keyList = []
+    i = 0
+    while (i < inner.size()) {
+        row = inner[i]
+        key = row[0]
+        if (!indexMap.has(key)) {
+            fresh = []
+            fresh.push(row)
+            indexMap[key] = fresh
+            keyList.push(key)
+        } else {
+            bucket = indexMap[key]
+            bucket.push(row)
+            indexMap[key] = bucket
+        }
+        i = i + 1
+    }
+    // Insertion sort the distinct keys in ascending order.
+    i = 1
+    while (i < keyList.size()) {
+        cur = keyList[i]
+        j = i - 1
+        while (j >= 0 && keyList[j] > cur) {
+            keyList[j + 1] = keyList[j]
+            j = j - 1
+        }
+        keyList[j + 1] = cur
+        i = i + 1
+    }
+    return [keyList, indexMap]
+}
+
+func binarySearchKeys(keys, target) {
+    low = 0
+    high = keys.size() - 1
+    comparisons = 0
+    while (low <= high) {
+        mid = (low + high) / 2
+        comparisons = comparisons + 1
+        if (keys[mid] == target) {
+            return [mid, comparisons]
+        }
+        if (keys[mid] < target) {
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return [-1, comparisons]
+}
+
+func indexNestedLoopJoin(outer, inner) {
+    built = buildInnerIndex(inner)
+    keys = built[0]
+    indexMap = built[1]
+    results = []
+    lookups = 0
+    comparisons = 0
+    foundLookups = 0
+    emitted = 0
+    i = 0
+    while (i < outer.size()) {
+        outRow = outer[i]
+        target = outRow[2]
+        lookups = lookups + 1
+        found = binarySearchKeys(keys, target)
+        comparisons = comparisons + found[1]
+        if (found[0] >= 0 && indexMap.has(target)) {
+            foundLookups = foundLookups + 1
+            matches = indexMap[target]
+            j = 0
+            while (j < matches.size()) {
+                inRow = matches[j]
+                results.push([outRow[0], target, inRow[1]])
+                emitted = emitted + 1
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    return [results, [lookups, comparisons, foundLookups, emitted, keys.size()]]
+}
+
+func sameTuple(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameTupleList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (sameTuple(a[i], b[i]) == 0) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameIntList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+outer = [[1, "ann", 10], [2, "bob", 20], [3, "cam", 10], [4, "dan", 30], [5, "eve", 20], [6, "fay", 40], [7, "gus", 99], [8, "hal", 50]]
+inner = [[10, "eng"], [20, "ops"], [30, "fin"], [10, "platform"], [40, "hr"], [20, "sales"], [50, "legal"], [30, "audit"]]
+
+built = buildInnerIndex(inner)
+keys = built[0]
+indexMap = built[1]
+if (!sameIntList(keys, [10, 20, 30, 40, 50])) {
+    failures = failures + 1
+    print("  [FAIL] sorted distinct inner keys mismatch")
+}
+if (!indexMap.has(10) || indexMap[10].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] duplicate inner key bucket size mismatch")
+}
+if (!indexMap.has(20) || indexMap[20].size() != 2 || indexMap[30].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] secondary duplicate inner key buckets mismatch")
+}
+if (indexMap.has(99)) {
+    failures = failures + 1
+    print("  [FAIL] absent key should not exist in index")
+}
+
+runMain = indexNestedLoopJoin(outer, inner)
+mainResults = runMain[0]
+mainStats = runMain[1]
+expected = [
+    [1, 10, "eng"],
+    [1, 10, "platform"],
+    [2, 20, "ops"],
+    [2, 20, "sales"],
+    [3, 10, "eng"],
+    [3, 10, "platform"],
+    [4, 30, "fin"],
+    [4, 30, "audit"],
+    [5, 20, "ops"],
+    [5, 20, "sales"],
+    [6, 40, "hr"],
+    [8, 50, "legal"]
+]
+if (!sameTupleList(mainResults, expected)) {
+    failures = failures + 1
+    print("  [FAIL] index nested loop join output mismatch")
+}
+if (mainStats[0] != 8 || mainStats[2] != 7 || mainStats[3] != 12) {
+    failures = failures + 1
+    print("  [FAIL] lookup, found, or emitted stats mismatch")
+}
+if (mainStats[4] != 5) {
+    failures = failures + 1
+    print("  [FAIL] index key cardinality stat mismatch")
+}
+if (mainStats[1] != 19) {
+    failures = failures + 1
+    print("  [FAIL] expected nineteen binary search comparisons, got", mainStats[1])
+}
+if (mainStats[1] >= outer.size() * inner.size()) {
+    failures = failures + 1
+    print("  [FAIL] indexed lookups should beat full nested scan comparisons")
+}
+if (mainStats[1] > outer.size() * 4) {
+    failures = failures + 1
+    print("  [FAIL] binary search comparisons exceed logarithmic bound")
+}
+
+// Duplicate probe keys reuse the same index bucket.
+dupOuter = [[1, "a", 10], [2, "b", 10], [3, "c", 10]]
+runDup = indexNestedLoopJoin(dupOuter, inner)
+if (runDup[0].size() != 6 || runDup[1][0] != 3 || runDup[1][2] != 3 || runDup[1][3] != 6) {
+    failures = failures + 1
+    print("  [FAIL] repeated probe key join mismatch")
+}
+
+// Boundary: single key index and one matching plus one missing probe.
+runSingle = indexNestedLoopJoin([[1, "a", 10], [2, "b", 99]], [[10, "solo"]])
+if (!sameTupleList(runSingle[0], [[1, 10, "solo"]])) {
+    failures = failures + 1
+    print("  [FAIL] single key index join mismatch")
+}
+if (runSingle[1][0] != 2 || runSingle[1][1] != 2 || runSingle[1][2] != 1 || runSingle[1][3] != 1) {
+    failures = failures + 1
+    print("  [FAIL] single key index stats mismatch")
+}
+
+// Boundary: empty inner relation yields no keys and no matches.
+runEmptyInner = indexNestedLoopJoin(outer, [])
+if (runEmptyInner[0].size() != 0 || runEmptyInner[1][4] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty inner index should emit nothing")
+}
+if (runEmptyInner[1][0] != outer.size() || runEmptyInner[1][1] != 0 || runEmptyInner[1][3] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty inner lookup stats mismatch")
+}
+
+// Boundary: empty outer relation performs no lookups.
+runEmptyOuter = indexNestedLoopJoin([], inner)
+if (runEmptyOuter[0].size() != 0 || runEmptyOuter[1][0] != 0 || runEmptyOuter[1][1] != 0 || runEmptyOuter[1][4] != 5) {
+    failures = failures + 1
+    print("  [FAIL] empty outer index join stats mismatch")
+}
+
+// Boundary: all probe keys missing.
+runAllMiss = indexNestedLoopJoin([[1, "x", 7], [2, "y", 8]], inner)
+if (runAllMiss[0].size() != 0 || runAllMiss[1][0] != 2 || runAllMiss[1][2] != 0 || runAllMiss[1][3] != 0) {
+    failures = failures + 1
+    print("  [FAIL] all missing probe keys mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] relationalIndexNestedLoopJoinLookups verified in", elapsed, "ms")
+} else {
+    print("[FAIL] relationalIndexNestedLoopJoinLookups had", failures, "assertion failures")
+}
