@@ -1,0 +1,282 @@
+import stdlib time as t
+
+// Priority cooperative task scheduler with voluntary yield and sleep rescheduling.
+// Scheduler state: [clock, nextSeq, ready, waiting, tasks, progress, trace, completed]
+// Ready entry: [priority, seq, taskId], lower priority number runs first.
+// Waiting entry: [wakeTick, seq, priority, taskId]
+// Step format: [kind, label, arg], kinds 1 yield, 2 sleep, 3 complete.
+
+print("=== Nevaarize Priority Cooperative Scheduler ===")
+suiteStartTime = t.millis()
+
+func removeAt(arr, idx) {
+    n = arr.size()
+    if (idx < 0 || idx >= n) {
+        return 0
+    }
+    i = idx
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func createScheduler() {
+    return [0, 0, [], [], [], [], [], []]
+}
+
+func registerTask(state, priority, steps) {
+    id = state[4].size()
+    state[4].push(steps)
+    state[5].push(0)
+    seq = state[1]
+    state[1] = seq + 1
+    state[2].push([priority, seq, id])
+    return id
+}
+
+func sortWaitingList(waiting) {
+    i = 1
+    while (i < waiting.size()) {
+        key = waiting[i]
+        j = i - 1
+        while (j >= 0 && (waiting[j][0] > key[0] || (waiting[j][0] == key[0] && waiting[j][1] > key[1]))) {
+            waiting[j + 1] = waiting[j]
+            j = j - 1
+        }
+        waiting[j + 1] = key
+        i = i + 1
+    }
+}
+
+func promoteWaiters(state) {
+    waiting = state[3]
+    if (waiting.size() == 0) {
+        return 0
+    }
+    sortWaitingList(waiting)
+    promoted = 0
+    keep = []
+    i = 0
+    while (i < waiting.size()) {
+        entry = waiting[i]
+        if (entry[0] <= state[0]) {
+            seq = state[1]
+            state[1] = seq + 1
+            state[2].push([entry[2], seq, entry[3]])
+            promoted = promoted + 1
+        } else {
+            keep.push(entry)
+        }
+        i = i + 1
+    }
+    state[3] = keep
+    return promoted
+}
+
+func selectReadyIndex(state) {
+    ready = state[2]
+    bestIdx = -1
+    bestPriority = 0
+    bestSeq = 0
+    i = 0
+    while (i < ready.size()) {
+        entry = ready[i]
+        priority = entry[0]
+        seq = entry[1]
+        if (bestIdx == -1 || priority < bestPriority || (priority == bestPriority && seq < bestSeq)) {
+            bestIdx = i
+            bestPriority = priority
+            bestSeq = seq
+        }
+        i = i + 1
+    }
+    return bestIdx
+}
+
+func runSchedulerStep(state) {
+    promoteWaiters(state)
+    ready = state[2]
+    if (ready.size() == 0) {
+        if (state[3].size() == 0) {
+            return false
+        }
+        sortWaitingList(state[3])
+        state[0] = state[3][0][0]
+        promoteWaiters(state)
+        ready = state[2]
+        if (ready.size() == 0) {
+            return false
+        }
+    }
+    idx = selectReadyIndex(state)
+    entry = ready[idx]
+    removeAt(ready, idx)
+    priority = entry[0]
+    taskId = entry[2]
+    steps = state[4][taskId]
+    progress = state[5][taskId]
+    step = steps[progress]
+    state[5][taskId] = progress + 1
+    kind = step[0]
+    label = step[1]
+    state[6].push(label)
+    if (kind == 1) {
+        seq = state[1]
+        state[1] = seq + 1
+        ready.push([priority, seq, taskId])
+    } elif (kind == 2) {
+        delay = step[2]
+        wake = state[0] + delay
+        seq = state[1]
+        state[1] = seq + 1
+        state[3].push([wake, seq, priority, taskId])
+    } elif (kind == 3) {
+        state[7].push(taskId)
+    }
+    state[0] = state[0] + 1
+    return true
+}
+
+func runScheduler(state, maxSteps) {
+    processed = 0
+    active = true
+    while (active && processed < maxSteps) {
+        if (runSchedulerStep(state)) {
+            processed = processed + 1
+        } else {
+            active = false
+        }
+    }
+    return processed
+}
+
+func traceEquals(actual, expected) {
+    if (actual.size() != expected.size()) {
+        return false
+    }
+    i = 0
+    while (i < actual.size()) {
+        if (actual[i] != expected[i]) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+failures = 0
+
+sched = createScheduler()
+stepsA = [[1, "A1", 0], [1, "A2", 0], [3, "Adone", 0]]
+stepsB = [[1, "B1", 0], [3, "Bdone", 0]]
+stepsC = [[2, "C1", 2], [3, "Cdone", 0]]
+idA = registerTask(sched, 1, stepsA)
+idB = registerTask(sched, 2, stepsB)
+idC = registerTask(sched, 1, stepsC)
+if (idA != 0 || idB != 1 || idC != 2) {
+    failures = failures + 1
+    print("  [FAIL] task registration identifier mismatch")
+}
+if (sched[0] != 0 || sched[6].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] scheduler should not execute before run")
+}
+
+processed = runScheduler(sched, 100)
+if (processed != 7) {
+    failures = failures + 1
+    print("  [FAIL] expected seven dispatched quanta, got", processed)
+}
+expectedOrder = ["A1", "C1", "A2", "Adone", "Cdone", "B1", "Bdone"]
+if (!traceEquals(sched[6], expectedOrder)) {
+    failures = failures + 1
+    print("  [FAIL] cooperative dispatch trace mismatch")
+}
+completed = sched[7]
+if (completed.size() != 3 || completed[0] != idA || completed[1] != idC || completed[2] != idB) {
+    failures = failures + 1
+    print("  [FAIL] completion order mismatch")
+}
+if (sched[0] != 7) {
+    failures = failures + 1
+    print("  [FAIL] scheduler clock mismatch after run")
+}
+if (sched[2].size() != 0 || sched[3].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] scheduler queues not drained")
+}
+
+// Boundary: equal priority tasks alternate via FIFO sequence tie break.
+sched2 = createScheduler()
+t0 = registerTask(sched2, 5, [[1, "X", 0], [3, "Y", 0]])
+t1 = registerTask(sched2, 5, [[1, "P", 0], [3, "Q", 0]])
+processed2 = runScheduler(sched2, 50)
+expected2 = ["X", "P", "Y", "Q"]
+if (processed2 != 4 || !traceEquals(sched2[6], expected2)) {
+    failures = failures + 1
+    print("  [FAIL] equal priority FIFO tie break mismatch")
+}
+if (t0 != 0 || t1 != 1 || sched2[0] != 4) {
+    failures = failures + 1
+    print("  [FAIL] tie break task identifiers or clock mismatch")
+}
+
+// Sleep must hold the task until its wake tick while lower priority work runs.
+sched3 = createScheduler()
+sleeper = registerTask(sched3, 3, [[2, "S1", 2], [3, "Sdone", 0]])
+worker = registerTask(sched3, 2, [[3, "Wdone", 0]])
+processed3 = runScheduler(sched3, 50)
+expected3 = ["Wdone", "S1", "Sdone"]
+if (processed3 != 3 || !traceEquals(sched3[6], expected3)) {
+    failures = failures + 1
+    print("  [FAIL] sleep rescheduling order mismatch")
+}
+if (sched3[0] != 4) {
+    failures = failures + 1
+    print("  [FAIL] sleep scheduler clock mismatch")
+}
+
+// Sleep wake deadline boundary verified through stepwise dispatch.
+sched4 = createScheduler()
+lateTask = registerTask(sched4, 1, [[2, "L1", 3], [3, "Ldone", 0]])
+filler = registerTask(sched4, 2, [[1, "F1", 0], [3, "F2", 0]])
+step1 = runSchedulerStep(sched4)
+step2 = runSchedulerStep(sched4)
+if (!step1 || !step2 || sched4[0] != 2) {
+    failures = failures + 1
+    print("  [FAIL] stepwise dispatch setup mismatch")
+}
+if (sched4[6].size() != 2 || sched4[6][0] != "L1" || sched4[6][1] != "F1") {
+    failures = failures + 1
+    print("  [FAIL] stepwise ordering before sleep wake mismatch")
+}
+if (lateTask != 0 || filler != 1) {
+    failures = failures + 1
+    print("  [FAIL] stepwise task identifiers mismatch")
+}
+// Sleeper wakes at clock three, so filler gets two quanta before resumption.
+runScheduler(sched4, 50)
+expected4 = ["L1", "F1", "F2", "Ldone"]
+if (!traceEquals(sched4[6], expected4)) {
+    failures = failures + 1
+    print("  [FAIL] sleep wake boundary ordering mismatch")
+}
+
+// Boundary: idle scheduler makes no progress.
+idleSched = createScheduler()
+idleStep = runSchedulerStep(idleSched)
+idleProcessed = runScheduler(idleSched, 10)
+if (idleStep != false || idleProcessed != 0 || idleSched[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] idle scheduler reported progress")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] priorityCooperativeTaskScheduler verified in", elapsed, "ms")
+} else {
+    print("[FAIL] priorityCooperativeTaskScheduler had", failures, "assertion failures")
+}
