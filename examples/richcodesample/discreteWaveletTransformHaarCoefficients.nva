@@ -1,0 +1,339 @@
+import stdlib time as t
+import stdlib math as m
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Discrete Wavelet Transform Haar Coefficients ===")
+
+failures = 0
+rootHalf = m.Sqrt(0.5)
+
+func copyVector(vec) {
+    out = []
+    i = 0
+    while (i < vec.size()) {
+        out.push(vec[i] * 1.0)
+        i = i + 1
+    }
+    return out
+}
+
+func copyMatrix(mat) {
+    out = []
+    y = 0
+    while (y < mat.size()) {
+        row = []
+        x = 0
+        while (x < mat[y].size()) {
+            row.push(mat[y][x] * 1.0)
+            x = x + 1
+        }
+        out.push(row)
+        y = y + 1
+    }
+    return out
+}
+
+func vectorNear(a, b, tol) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        d = a[i] - b[i]
+        if (d < 0.0) { d = -d }
+        if (d > tol) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func matrixNear(a, b, tol) {
+    if (a.size() != b.size()) { return 0 }
+    y = 0
+    while (y < a.size()) {
+        if (a[y].size() != b[y].size()) { return 0 }
+        x = 0
+        while (x < a[y].size()) {
+            d = a[y][x] - b[y][x]
+            if (d < 0.0) { d = -d }
+            if (d > tol) { return 0 }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return 1
+}
+
+func vectorEnergy(vec) {
+    total = 0.0
+    i = 0
+    while (i < vec.size()) {
+        total = total + vec[i] * vec[i]
+        i = i + 1
+    }
+    return total
+}
+
+func matrixEnergy(mat) {
+    total = 0.0
+    y = 0
+    while (y < mat.size()) {
+        x = 0
+        while (x < mat[y].size()) {
+            total = total + mat[y][x] * mat[y][x]
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return total
+}
+
+func haarTransform1D(signal) {
+    n = signal.size()
+    arr = copyVector(signal)
+    if (n <= 1) { return arr }
+    length = n
+    guard = 0
+    while (length > 1 && guard < 32) {
+        half = length / 2
+        temp = []
+        i = 0
+        while (i < length) {
+            temp.push(0.0)
+            i = i + 1
+        }
+        i = 0
+        while (i < half) {
+            a = arr[2 * i]
+            b = arr[2 * i + 1]
+            temp[i] = (a + b) * rootHalf
+            temp[half + i] = (a - b) * rootHalf
+            i = i + 1
+        }
+        i = 0
+        while (i < length) {
+            arr[i] = temp[i]
+            i = i + 1
+        }
+        length = half
+        guard = guard + 1
+    }
+    return arr
+}
+
+func haarInverse1D(coeffs) {
+    n = coeffs.size()
+    arr = copyVector(coeffs)
+    if (n <= 1) { return arr }
+    length = 2
+    guard = 0
+    while (length <= n && guard < 32) {
+        half = length / 2
+        temp = []
+        i = 0
+        while (i < length) {
+            temp.push(0.0)
+            i = i + 1
+        }
+        i = 0
+        while (i < half) {
+            a = arr[i]
+            d = arr[half + i]
+            temp[2 * i] = (a + d) * rootHalf
+            temp[2 * i + 1] = (a - d) * rootHalf
+            i = i + 1
+        }
+        i = 0
+        while (i < length) {
+            arr[i] = temp[i]
+            i = i + 1
+        }
+        length = length * 2
+        guard = guard + 1
+    }
+    return arr
+}
+
+func haarTransform2D(matrix) {
+    height = matrix.size()
+    if (height == 0) { return [] }
+    width = matrix[0].size()
+    transformed = []
+    y = 0
+    while (y < height) {
+        transformed.push(haarTransform1D(matrix[y]))
+        y = y + 1
+    }
+    x = 0
+    while (x < width) {
+        col = []
+        y = 0
+        while (y < height) {
+            col.push(transformed[y][x])
+            y = y + 1
+        }
+        tcol = haarTransform1D(col)
+        y = 0
+        while (y < height) {
+            transformed[y][x] = tcol[y]
+            y = y + 1
+        }
+        x = x + 1
+    }
+    return transformed
+}
+
+func haarInverse2D(coeffs) {
+    height = coeffs.size()
+    if (height == 0) { return [] }
+    width = coeffs[0].size()
+    out = copyMatrix(coeffs)
+    x = 0
+    while (x < width) {
+        col = []
+        y = 0
+        while (y < height) {
+            col.push(out[y][x])
+            y = y + 1
+        }
+        icol = haarInverse1D(col)
+        y = 0
+        while (y < height) {
+            out[y][x] = icol[y]
+            y = y + 1
+        }
+        x = x + 1
+    }
+    result = []
+    y = 0
+    while (y < height) {
+        result.push(haarInverse1D(out[y]))
+        y = y + 1
+    }
+    return result
+}
+
+// Classic four point signal transform and reconstruction
+signalFour = [1.0, 3.0, 5.0, 7.0]
+coeffFour = haarTransform1D(signalFour)
+expectedFour = [8.0, -4.0, -2.0 * rootHalf, -2.0 * rootHalf]
+if (vectorNear(coeffFour, expectedFour, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] four point Haar coefficients mismatch")
+}
+reconFour = haarInverse1D(coeffFour)
+if (vectorNear(reconFour, signalFour, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] four point inverse reconstruction mismatch")
+}
+if (vectorNear([vectorEnergy(coeffFour)], [vectorEnergy(signalFour)], 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] four point energy preservation mismatch")
+}
+
+// Constant signal concentrates all energy in first coefficient
+signalConst = [5.0, 5.0, 5.0, 5.0]
+coeffConst = haarTransform1D(signalConst)
+if (vectorNear(coeffConst, [10.0, 0.0, 0.0, 0.0], 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] constant signal coefficients mismatch")
+}
+
+// Impulse preserves energy
+signalImpulse = [1.0, 0.0, 0.0, 0.0]
+coeffImpulse = haarTransform1D(signalImpulse)
+if (vectorNear([vectorEnergy(coeffImpulse)], [1.0], 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] impulse energy preservation mismatch")
+}
+if (vectorNear(haarInverse1D(coeffImpulse), signalImpulse, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] impulse inverse reconstruction mismatch")
+}
+
+// Boundary lengths one and two
+signalOne = [3.5]
+if (vectorNear(haarTransform1D(signalOne), signalOne, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] length one transform mismatch")
+}
+if (vectorNear(haarInverse1D(signalOne), signalOne, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] length one inverse mismatch")
+}
+signalTwo = [1.0, 3.0]
+coeffTwo = haarTransform1D(signalTwo)
+expectedTwo = [4.0 * rootHalf, -2.0 * rootHalf]
+if (vectorNear(coeffTwo, expectedTwo, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] length two transform mismatch")
+}
+if (vectorNear(haarInverse1D(coeffTwo), signalTwo, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] length two inverse mismatch")
+}
+
+// Two dimensional constant block has one nonzero approximation corner
+constMatrix = [
+    [3.0, 3.0, 3.0, 3.0],
+    [3.0, 3.0, 3.0, 3.0],
+    [3.0, 3.0, 3.0, 3.0],
+    [3.0, 3.0, 3.0, 3.0]
+]
+constCoeffs = haarTransform2D(constMatrix)
+if (constCoeffs[0][0] < 11.999999 || constCoeffs[0][0] > 12.000001) {
+    failures = failures + 1
+    print("  [FAIL] constant 2D corner value mismatch")
+}
+otherOk = 1
+y = 0
+while (y < 4) {
+    x = 0
+    while (x < 4) {
+        if (y != 0 || x != 0) {
+            d = constCoeffs[y][x]
+            if (d < 0.0) { d = -d }
+            if (d > 0.0000001) { otherOk = 0 }
+        }
+        x = x + 1
+    }
+    y = y + 1
+}
+if (otherOk == 0) {
+    failures = failures + 1
+    print("  [FAIL] constant 2D detail coefficients mismatch")
+}
+constRecon = haarInverse2D(constCoeffs)
+if (matrixNear(constRecon, constMatrix, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] constant 2D reconstruction mismatch")
+}
+
+// Arbitrary 4x4 matrix transform energy and reconstruction
+arbitraryMatrix = [
+    [1.0, 2.0, 3.0, 4.0],
+    [5.0, 6.0, 7.0, 8.0],
+    [9.0, 10.0, 11.0, 12.0],
+    [13.0, 14.0, 15.0, 16.0]
+]
+arbCoeffs = haarTransform2D(arbitraryMatrix)
+arbRecon = haarInverse2D(arbCoeffs)
+if (matrixNear(arbRecon, arbitraryMatrix, 0.0000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] arbitrary 2D reconstruction mismatch")
+}
+originalEnergy = matrixEnergy(arbitraryMatrix)
+coeffEnergy = matrixEnergy(arbCoeffs)
+if (originalEnergy - coeffEnergy > 0.000001 || coeffEnergy - originalEnergy > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] arbitrary 2D energy preservation mismatch")
+}
+
+print("  Four point coefficients:", coeffFour[0], coeffFour[1])
+print("  Constant 2D corner:", constCoeffs[0][0])
+print("  Matrix energy:", originalEnergy, coeffEnergy)
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] discreteWaveletTransformHaarCoefficients verified in", elapsed, "ms")
+} else {
+    print("[FAIL] discreteWaveletTransformHaarCoefficients had", failures, "assertion failures")
+}
