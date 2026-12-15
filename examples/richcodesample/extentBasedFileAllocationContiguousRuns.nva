@@ -1,0 +1,375 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Extent-based file allocation selecting the largest contiguous free runs
+// to minimize extent metadata fragmentation.
+// File system layout: [bitmap, files, blockCount].
+// File entry layout: [active, extents], extent layout: [start, length].
+
+print("=== Nevaarize Extent Based File Allocation Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] extentBasedFileAllocationContiguousRuns " + label)
+    }
+    return 0
+}
+
+func removeAt(list, idx) {
+    if (idx < 0 || idx >= list.size()) {
+        return 0
+    }
+    i = idx
+    while (i < list.size() - 1) {
+        list[i] = list[i + 1]
+        i = i + 1
+    }
+    list.pop()
+    return 1
+}
+
+func createExtentFs(blockCount) {
+    bitmap = []
+    reserved = []
+    i = 0
+    while (i < blockCount) {
+        bitmap.push(0)
+        reserved.push(0)
+        i = i + 1
+    }
+    return [bitmap, [], blockCount, reserved]
+}
+
+func setBlocks(bitmap, start, count, value) {
+    if (start < 0 || count < 0 || start + count > bitmap.size()) {
+        return 0
+    }
+    i = 0
+    while (i < count) {
+        bitmap[start + i] = value
+        i = i + 1
+    }
+    return 1
+}
+
+func reserveBlocks(fs, start, count) {
+    setBlocks(fs[0], start, count, 1)
+    setBlocks(fs[3], start, count, 1)
+    return 1
+}
+
+func copyBitmap(bitmap) {
+    out = []
+    i = 0
+    while (i < bitmap.size()) {
+        out.push(bitmap[i])
+        i = i + 1
+    }
+    return out
+}
+
+func sameBitmap(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func countBitmapOnes(bitmap) {
+    total = 0
+    i = 0
+    while (i < bitmap.size()) {
+        if (bitmap[i] == 1) {
+            total = total + 1
+        }
+        i = i + 1
+    }
+    return total
+}
+
+func allocateFile(fs, size) {
+    if (size < 0) {
+        return -1
+    }
+    bitmap = fs[0]
+    files = fs[1]
+    n = fs[2]
+    if (size == 0) {
+        id = files.size()
+        files.push([1, []])
+        return id
+    }
+    extents = []
+    remain = size
+    failed = 0
+    while (remain > 0 && failed == 0) {
+        bestStart = -1
+        bestLen = 0
+        i = 0
+        while (i < n) {
+            if (bitmap[i] == 0) {
+                j = i
+                while (j < n && bitmap[j] == 0) {
+                    j = j + 1
+                }
+                runLen = j - i
+                if (runLen > bestLen) {
+                    bestLen = runLen
+                    bestStart = i
+                }
+                i = j
+            } else {
+                i = i + 1
+            }
+        }
+        if (bestLen == 0) {
+            failed = 1
+        } else {
+            take = remain
+            if (bestLen < take) {
+                take = bestLen
+            }
+            k = 0
+            while (k < take) {
+                bitmap[bestStart + k] = 1
+                k = k + 1
+            }
+            extents.push([bestStart, take])
+            remain = remain - take
+        }
+    }
+    if (failed == 1) {
+        e = 0
+        while (e < extents.size()) {
+            ext = extents[e]
+            setBlocks(bitmap, ext[0], ext[1], 0)
+            e = e + 1
+        }
+        return -1
+    }
+    id = files.size()
+    files.push([1, extents])
+    return id
+}
+
+func freeFile(fs, fileId) {
+    files = fs[1]
+    if (fileId < 0 || fileId >= files.size()) {
+        return -1
+    }
+    entry = files[fileId]
+    if (entry[0] != 1) {
+        return -1
+    }
+    extents = entry[1]
+    e = 0
+    while (e < extents.size()) {
+        ext = extents[e]
+        setBlocks(fs[0], ext[0], ext[1], 0)
+        e = e + 1
+    }
+    entry[0] = 0
+    entry[1] = []
+    return 1
+}
+
+func totalExtentBlocks(entry) {
+    total = 0
+    e = 0
+    extents = entry[1]
+    while (e < extents.size()) {
+        total = total + extents[e][1]
+        e = e + 1
+    }
+    return total
+}
+
+func validateExtentFs(fs) {
+    bitmap = fs[0]
+    files = fs[1]
+    n = fs[2]
+    reserved = fs[3]
+    if (bitmap.size() != n || reserved.size() != n) {
+        return 0
+    }
+    owner = []
+    i = 0
+    while (i < n) {
+        owner.push(0)
+        if (bitmap[i] != 0 && bitmap[i] != 1) {
+            return 0
+        }
+        if (reserved[i] != 0 && reserved[i] != 1) {
+            return 0
+        }
+        i = i + 1
+    }
+    f = 0
+    while (f < files.size()) {
+        entry = files[f]
+        if (entry[0] == 1) {
+            extents = entry[1]
+            e = 0
+            while (e < extents.size()) {
+                ext = extents[e]
+                if (ext[0] < 0 || ext[1] <= 0 || ext[0] + ext[1] > n) {
+                    return 0
+                }
+                k = 0
+                while (k < ext[1]) {
+                    pos = ext[0] + k
+                    if (owner[pos] != 0 || reserved[pos] != 0 || bitmap[pos] != 1) {
+                        return 0
+                    }
+                    owner[pos] = 1
+                    k = k + 1
+                }
+                e = e + 1
+            }
+        } elif (entry[0] == 0) {
+            if (entry[1].size() != 0) {
+                return 0
+            }
+        } else {
+            return 0
+        }
+        f = f + 1
+    }
+    i = 0
+    while (i < n) {
+        expected = owner[i] + reserved[i]
+        if (bitmap[i] != expected) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+fs = createExtentFs(20)
+check(validateExtentFs(fs) == 1, "fresh extent disk valid")
+check(allocateFile(fs, -1) == -1, "negative file size rejected")
+id0 = allocateFile(fs, 8)
+check(id0 == 0 && fs[1][0][1].size() == 1, "clean disk allocates single contiguous extent")
+check(fs[1][0][1][0][0] == 0 && fs[1][0][1][0][1] == 8, "first extent covers blocks zero through seven")
+id1 = allocateFile(fs, 4)
+check(id1 == 1 && fs[1][1][1].size() == 1 && fs[1][1][1][0][0] == 8 && fs[1][1][1][0][1] == 4, "second file takes next contiguous run")
+check(countBitmapOnes(fs[0]) == 12, "bitmap marks twelve allocated blocks")
+idZero = allocateFile(fs, 0)
+check(idZero == 2 && fs[1][idZero][1].size() == 0 && countBitmapOnes(fs[0]) == 12, "zero size file uses metadata only")
+check(freeFile(fs, id0) == 1, "contiguous file release succeeds")
+check(freeFile(fs, id0) == -1, "double free rejected")
+check(freeFile(fs, 99) == -1 && freeFile(fs, -1) == -1, "invalid file ids rejected")
+id2 = allocateFile(fs, 6)
+check(id2 == 3 && fs[1][id2][1].size() == 1 && fs[1][id2][1][0][0] == 0 && fs[1][id2][1][0][1] == 6, "released prefix reused contiguously")
+check(fs[0][6] == 0 && fs[0][7] == 0 && countBitmapOnes(fs[0]) == 10, "reuse marks only six blocks")
+check(validateExtentFs(fs) == 1, "extent disk valid after reuse")
+
+frag = createExtentFs(64)
+reserveBlocks(frag, 2, 2)
+reserveBlocks(frag, 7, 3)
+check(validateExtentFs(frag) == 1, "fragmented disk valid")
+fid0 = allocateFile(frag, 4)
+check(frag[1][fid0][1].size() == 1 && frag[1][fid0][1][0][0] == 10 && frag[1][fid0][1][0][1] == 4, "largest run chosen over smaller holes")
+fid1 = allocateFile(frag, 5)
+check(frag[1][fid1][1].size() == 1 && frag[1][fid1][1][0][0] == 14 && frag[1][fid1][1][0][1] == 5, "second allocation continues after used run")
+check(countBitmapOnes(frag[0]) == 14, "fragmented occupancy matches five occupied plus nine allocated")
+check(validateExtentFs(frag) == 1, "fragmented disk valid after allocations")
+
+frag2 = createExtentFs(20)
+reserveBlocks(frag2, 3, 2)
+reserveBlocks(frag2, 7, 2)
+reserveBlocks(frag2, 12, 8)
+check(validateExtentFs(frag2) == 1, "prepared small runs valid")
+mid = allocateFile(frag2, 7)
+check(mid == 0, "multi extent allocation succeeds")
+exts = frag2[1][mid][1]
+check(exts.size() == 3, "seven blocks across three fragmented runs use three extents")
+check(exts[0][0] == 0 && exts[0][1] == 3, "first extent takes earliest largest run")
+check(exts[1][0] == 9 && exts[1][1] == 3, "second extent takes next full run")
+check(exts[2][0] == 5 && exts[2][1] == 1, "third extent takes partial final run")
+check(totalExtentBlocks(frag2[1][mid]) == 7, "extent lengths sum to requested size")
+check(frag2[0][6] == 0 && countBitmapOnes(frag2[0]) == 19, "single leftover free block remains")
+last = allocateFile(frag2, 1)
+check(last == 1 && frag2[1][last][1].size() == 1 && frag2[1][last][1][0][0] == 6, "last free block allocated as one block extent")
+check(allocateFile(frag2, 1) == -1, "full disk rejects further allocation")
+check(validateExtentFs(frag2) == 1, "fragmented small disk valid")
+
+failFs = createExtentFs(10)
+reserveBlocks(failFs, 2, 3)
+reserveBlocks(failFs, 7, 3)
+before = copyBitmap(failFs[0])
+check(allocateFile(failFs, 5) == -1, "allocation larger than total free space fails")
+check(sameBitmap(failFs[0], before) == 1 && failFs[1].size() == 0, "failed allocation rolls back partial extents")
+check(validateExtentFs(failFs) == 1, "disk valid after failed allocation")
+okFile = allocateFile(failFs, 4)
+check(okFile == 0 && failFs[1][okFile][1].size() == 2, "exact free capacity uses two extents")
+check(countBitmapOnes(failFs[0]) == 10, "both runs fully consumed")
+check(freeFile(failFs, okFile) == 1 && countBitmapOnes(failFs[0]) == 6, "multi extent free releases every block")
+check(failFs[0][0] == 0 && failFs[0][1] == 0 && failFs[0][5] == 0 && failFs[0][6] == 0, "freed runs restored")
+check(validateExtentFs(failFs) == 1, "disk valid after multi extent free")
+
+fsS = createExtentFs(48)
+activeIds = []
+activeSizes = []
+seed = 2027
+ops = 0
+bad = 0
+while (ops < 80) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    if (seed % 10 < 6) {
+        size = (seed % 8) + 1
+        fid = allocateFile(fsS, size)
+        if (fid >= 0) {
+            activeIds.push(fid)
+            activeSizes.push(size)
+            if (totalExtentBlocks(fsS[1][fid]) != size) {
+                bad = bad + 1
+            }
+        }
+    } else {
+        if (activeIds.size() > 0) {
+            pick = seed % activeIds.size()
+            fid = activeIds[pick]
+            removeAt(activeIds, pick)
+            removeAt(activeSizes, pick)
+            if (freeFile(fsS, fid) != 1) {
+                bad = bad + 1
+            }
+        }
+    }
+    if (validateExtentFs(fsS) != 1) {
+        bad = bad + 1
+    }
+    ops = ops + 1
+}
+check(bad == 0, "stress allocation and free keeps extents consistent")
+while (activeIds.size() > 0) {
+    lastIdx = activeIds.size() - 1
+    fid = activeIds[lastIdx]
+    removeAt(activeIds, lastIdx)
+    removeAt(activeSizes, lastIdx)
+    if (freeFile(fsS, fid) != 1) {
+        bad = bad + 1
+    }
+}
+check(bad == 0, "stress cleanup frees all extents")
+check(countBitmapOnes(fsS[0]) == 0, "stress bitmap empty after cleanup")
+check(validateExtentFs(fsS) == 1, "stress disk valid after cleanup")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] extentBasedFileAllocationContiguousRuns verified in", elapsed, "ms")
+} else {
+    print("[FAIL] extentBasedFileAllocationContiguousRuns had", fails[0], "failed assertions")
+}
