@@ -1,0 +1,190 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Transaction undo log generation and rollback engine reversing uncommitted mutations
+
+print("=== Nevaarize Transaction Undo Log Rollback Mutations Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func getValue(store, key) {
+    if (!store.has(key)) {
+        return "GONE"
+    }
+    if (store[key] == "TOMBSTONE") {
+        return "GONE"
+    }
+    return store[key]
+}
+
+func currentValue(store, key) {
+    if (!store.has(key)) {
+        return "ABSENT"
+    }
+    if (store[key] == "TOMBSTONE") {
+        return "ABSENT"
+    }
+    return store[key]
+}
+
+func applySet(store, log, key, newValue) {
+    exists = 0
+    oldValue = ""
+    if (store.has(key) && store[key] != "TOMBSTONE") {
+        exists = 1
+        oldValue = store[key]
+    }
+    entry = [1, key, exists, oldValue]
+    log.push(entry)
+    store[key] = newValue
+    return log.size()
+}
+
+func applyDelete(store, log, key) {
+    if (store.has(key) && store[key] != "TOMBSTONE") {
+        oldValue = store[key]
+        entry = [2, key, 1, oldValue]
+        log.push(entry)
+        store[key] = "TOMBSTONE"
+    } else {
+        entry = [2, key, 0, ""]
+        log.push(entry)
+    }
+    return log.size()
+}
+
+func rollback(store, log) {
+    undone = 0
+    while (log.size() > 0) {
+        entry = log[log.size() - 1]
+        log.pop()
+        kind = entry[0]
+        key = entry[1]
+        hadOld = entry[2]
+        oldValue = entry[3]
+        if (kind == 1) {
+            if (hadOld == 1) {
+                store[key] = oldValue
+            } else {
+                store[key] = "TOMBSTONE"
+            }
+        } else {
+            if (hadOld == 1) {
+                store[key] = oldValue
+            }
+        }
+        undone = undone + 1
+    }
+    return undone
+}
+
+func commitLog(log) {
+    discarded = 0
+    while (log.size() > 0) {
+        log.pop()
+        discarded = discarded + 1
+    }
+    return discarded
+}
+
+// Case 1: basic rollback restores overwritten and new keys in reverse order
+store = {}
+log = []
+applySet(store, log, "a", "10")
+applySet(store, log, "b", "20")
+applySet(store, log, "a", "11")
+check(currentValue(store, "a") == "11" && currentValue(store, "b") == "20", "case1 mutations applied")
+check(log.size() == 3, "case1 three undo entries recorded")
+undone1 = rollback(store, log)
+check(undone1 == 3 && log.size() == 0, "case1 rollback consumed all entries")
+check(currentValue(store, "a") == "ABSENT" && currentValue(store, "b") == "ABSENT", "case1 new keys removed")
+check(!store.has("a") || store["a"] == "TOMBSTONE", "case1 removed key tombstone safe")
+
+// Case 2: rollback twice maintains old values
+store2 = {}
+log2 = []
+applySet(store2, log2, "count", "0")
+applySet(store2, log2, "count", "1")
+applySet(store2, log2, "count", "2")
+applySet(store2, log2, "count", "3")
+check(currentValue(store2, "count") == "3", "case2 latest value visible")
+rollback(store2, log2)
+check(currentValue(store2, "count") == "ABSENT", "case2 initial absent value restored")
+
+// Case 3: commit discards undo log and later rollback only reverts new changes
+store3 = {}
+log3 = []
+applySet(store3, log3, "x", "1")
+applySet(store3, log3, "y", "2")
+discarded = commitLog(log3)
+check(discarded == 2 && log3.size() == 0, "case3 commit clears undo entries")
+check(currentValue(store3, "x") == "1" && currentValue(store3, "y") == "2", "case3 committed values durable")
+applySet(store3, log3, "x", "9")
+applyDelete(store3, log3, "y")
+check(currentValue(store3, "x") == "9" && currentValue(store3, "y") == "ABSENT", "case3 second transaction mutated store")
+rollback(store3, log3)
+check(currentValue(store3, "x") == "1" && currentValue(store3, "y") == "2", "case3 rollback restores committed state")
+
+// Case 4: delete rollback restores overwritten value and missing key is no op
+store4 = {}
+log4 = []
+applySet(store4, log4, "k1", "alpha")
+applySet(store4, log4, "k2", "beta")
+commitLog(log4)
+applyDelete(store4, log4, "k1")
+applyDelete(store4, log4, "missing")
+check(currentValue(store4, "k1") == "ABSENT" && currentValue(store4, "missing") == "ABSENT", "case4 deletions applied")
+check(log4.size() == 2, "case4 delete logs recorded including missing key")
+rollback(store4, log4)
+check(currentValue(store4, "k1") == "alpha", "case4 deleted value restored")
+check(currentValue(store4, "k2") == "beta", "case4 untouched value remains")
+check(currentValue(store4, "missing") == "ABSENT", "case4 missing key stays absent")
+
+// Case 5: set then delete rollback reverses in exact reverse chronological order
+store5 = {}
+log5 = []
+applySet(store5, log5, "temp", "v1")
+applySet(store5, log5, "temp", "v2")
+applyDelete(store5, log5, "temp")
+check(currentValue(store5, "temp") == "ABSENT", "case5 temp deleted after overwrite")
+rollback(store5, log5)
+check(currentValue(store5, "temp") == "ABSENT", "case5 rollback returns key to original absent state")
+check(log5.size() == 0, "case5 rollback log empty")
+
+// Case 6: rollback numbered trace confirms LIFO ordering
+store6 = {}
+log6 = []
+applySet(store6, log6, "p", "1")
+applySet(store6, log6, "q", "1")
+applySet(store6, log6, "p", "2")
+applySet(store6, log6, "q", "2")
+applySet(store6, log6, "r", "1")
+check(log6[0][1] == "p" && log6[1][1] == "q" && log6[4][1] == "r", "case6 log order chronological")
+rollback(store6, log6)
+check(currentValue(store6, "r") == "ABSENT", "case6 last key rolled back")
+check(currentValue(store6, "p") == "ABSENT" && currentValue(store6, "q") == "ABSENT", "case6 earliest keys rolled back")
+
+// Case 7: empty log rollback and commit are safe
+store7 = {}
+log7 = []
+check(rollback(store7, log7) == 0, "case7 empty rollback returns zero")
+check(commitLog(log7) == 0, "case7 empty commit returns zero")
+applySet(store7, log7, "solo", "yes")
+applyDelete(store7, log7, "solo")
+applyDelete(store7, log7, "solo")
+check(log7.size() == 3, "case7 repeated delete attempts logged")
+rollback(store7, log7)
+check(currentValue(store7, "solo") == "ABSENT", "case7 repeated delete rollback clean")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] transactionUndoLogRollbackMutations verified in", elapsed, "ms")
+} else {
+    print("[FAIL] transactionUndoLogRollbackMutations had", failureCount[0], "assertion failures")
+}
