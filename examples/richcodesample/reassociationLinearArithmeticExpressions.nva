@@ -1,0 +1,318 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Linear Arithmetic Reassociation Suite ===")
+
+func invalidPoly() {
+    return [0, [], {}, 0]
+}
+
+func copyPoly(p) {
+    names = []
+    coeffs = {}
+    i = 0
+    while (i < p[1].size()) {
+        n = p[1][i]
+        names.push(n)
+        coeffs[n] = p[2][n]
+        i = i + 1
+    }
+    return [p[0], names, coeffs, p[3]]
+}
+
+func polyCombine(a, b, scale) {
+    if (a[0] == 0 || b[0] == 0) {
+        return invalidPoly()
+    }
+    names = []
+    coeffs = {}
+    i = 0
+    while (i < a[1].size()) {
+        n = a[1][i]
+        names.push(n)
+        coeffs[n] = a[2][n]
+        i = i + 1
+    }
+    i = 0
+    while (i < b[1].size()) {
+        n = b[1][i]
+        val = scale * b[2][n]
+        if (coeffs.has(n)) {
+            coeffs[n] = coeffs[n] + val
+        } else {
+            names.push(n)
+            coeffs[n] = val
+        }
+        i = i + 1
+    }
+    return [1, names, coeffs, a[3] + scale * b[3]]
+}
+
+func polyScale(p, factor) {
+    if (p[0] == 0) {
+        return invalidPoly()
+    }
+    if (factor == 0) {
+        return [1, [], {}, 0]
+    }
+    names = []
+    coeffs = {}
+    i = 0
+    while (i < p[1].size()) {
+        n = p[1][i]
+        names.push(n)
+        coeffs[n] = p[2][n] * factor
+        i = i + 1
+    }
+    return [1, names, coeffs, p[3] * factor]
+}
+
+func linearize(expr) {
+    op = expr[0]
+    if (op == "const") {
+        return [1, [], {}, expr[1]]
+    }
+    if (op == "var") {
+        n = expr[1]
+        m = {}
+        m[n] = 1
+        return [1, [n], m, 0]
+    }
+    if (op == "neg") {
+        inner = linearize(expr[1])
+        if (inner[0] == 0) {
+            return invalidPoly()
+        }
+        return polyScale(inner, 0 - 1)
+    }
+    if (op == "add") {
+        left = linearize(expr[1])
+        right = linearize(expr[2])
+        return polyCombine(left, right, 1)
+    }
+    if (op == "sub") {
+        left = linearize(expr[1])
+        right = linearize(expr[2])
+        return polyCombine(left, right, 0 - 1)
+    }
+    if (op == "mul") {
+        left = linearize(expr[1])
+        right = linearize(expr[2])
+        if (left[0] == 0 || right[0] == 0) {
+            return invalidPoly()
+        }
+        if (left[1].size() == 0) {
+            return polyScale(right, left[3])
+        }
+        if (right[1].size() == 0) {
+            return polyScale(left, right[3])
+        }
+        return invalidPoly()
+    }
+    return invalidPoly()
+}
+
+func sortedNames(names) {
+    out = []
+    i = 0
+    while (i < names.size()) {
+        name = names[i]
+        inserted = 0
+        pos = 0
+        res = []
+        while (pos < out.size()) {
+            if (inserted == 0 && name < out[pos]) {
+                res.push(name)
+                inserted = 1
+            }
+            res.push(out[pos])
+            pos = pos + 1
+        }
+        if (inserted == 0) {
+            res.push(name)
+        }
+        out = res
+        i = i + 1
+    }
+    return out
+}
+
+func buildTerm(name, coeff) {
+    if (coeff == 1) {
+        return ["var", name]
+    }
+    if (coeff == -1) {
+        return ["neg", ["var", name]]
+    }
+    return ["mul", ["const", coeff], ["var", name]]
+}
+
+func buildExpr(poly) {
+    names = sortedNames(poly[1])
+    hasAcc = 0
+    accExpr = ["const", 0]
+    i = 0
+    while (i < names.size()) {
+        name = names[i]
+        coeff = poly[2][name]
+        if (coeff != 0) {
+            term = buildTerm(name, coeff)
+            if (hasAcc == 0) {
+                accExpr = term
+                hasAcc = 1
+            } else {
+                accExpr = ["add", accExpr, term]
+            }
+        }
+        i = i + 1
+    }
+    if (poly[3] != 0) {
+        if (hasAcc == 0) {
+            return ["const", poly[3]]
+        }
+        accExpr = ["add", accExpr, ["const", poly[3]]]
+        hasAcc = 1
+    }
+    if (hasAcc == 0) {
+        return ["const", 0]
+    }
+    return accExpr
+}
+
+func reassociate(expr) {
+    op = expr[0]
+    if (op == "var" || op == "const") {
+        return expr
+    }
+    node = expr
+    if (op == "neg") {
+        inner = reassociate(expr[1])
+        node = ["neg", inner]
+    } elif (op == "add" || op == "sub" || op == "mul") {
+        left = reassociate(expr[1])
+        right = reassociate(expr[2])
+        node = [op, left, right]
+    } else {
+        return expr
+    }
+    lin = linearize(node)
+    if (lin[0] == 1) {
+        return buildExpr(lin)
+    }
+    return node
+}
+
+func evalAst(expr, env) {
+    op = expr[0]
+    if (op == "var") {
+        return env[expr[1]]
+    }
+    if (op == "const") {
+        return expr[1]
+    }
+    if (op == "neg") {
+        return 0 - evalAst(expr[1], env)
+    }
+    a = evalAst(expr[1], env)
+    b = evalAst(expr[2], env)
+    if (op == "add") {
+        return a + b
+    } elif (op == "sub") {
+        return a - b
+    } elif (op == "mul") {
+        return a * b
+    }
+    return 0
+}
+
+func exprEqual(a, b) {
+    if (a[0] != b[0]) {
+        return 0
+    }
+    if (a[0] == "var" || a[0] == "const") {
+        if (a[1] == b[1]) {
+            return 1
+        }
+        return 0
+    }
+    if (a[0] == "neg") {
+        return exprEqual(a[1], b[1])
+    }
+    if (exprEqual(a[1], b[1]) == 1 && exprEqual(a[2], b[2]) == 1) {
+        return 1
+    }
+    return 0
+}
+
+failures = [0]
+
+func check(cond, label, failures) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [CHECK FAIL]", label)
+    }
+    return 0
+}
+
+cases = [
+    ["add", ["add", ["var", "x"], ["const", 3]], ["const", 5]],
+    ["sub", ["add", ["var", "x"], ["const", 5]], ["const", 2]],
+    ["mul", ["mul", ["var", "x"], ["const", 2]], ["const", 3]],
+    ["mul", ["const", 2], ["add", ["var", "x"], ["const", 3]]],
+    ["add", ["add", ["var", "x"], ["var", "y"]], ["add", ["const", 3], ["const", 4]]],
+    ["sub", ["var", "x"], ["var", "x"]],
+    ["add", ["mul", ["var", "x"], ["const", 2]], ["mul", ["const", 3], ["var", "x"]]],
+    ["mul", ["var", "x"], ["const", 0]],
+    ["sub", ["const", 10], ["add", ["const", 2], ["const", 3]]],
+    ["add", ["sub", ["mul", ["const", 3], ["var", "x"]], ["const", 4]], ["sub", ["const", 10], ["var", "x"]]],
+    ["mul", ["var", "x"], ["var", "y"]],
+    ["add", ["mul", ["var", "x"], ["var", "y"]], ["const", 2]]
+]
+
+expected = [
+    ["add", ["var", "x"], ["const", 8]],
+    ["add", ["var", "x"], ["const", 3]],
+    ["mul", ["const", 6], ["var", "x"]],
+    ["add", ["mul", ["const", 2], ["var", "x"]], ["const", 6]],
+    ["add", ["add", ["var", "x"], ["var", "y"]], ["const", 7]],
+    ["const", 0],
+    ["mul", ["const", 5], ["var", "x"]],
+    ["const", 0],
+    ["const", 5],
+    ["add", ["mul", ["const", 2], ["var", "x"]], ["const", 6]],
+    ["mul", ["var", "x"], ["var", "y"]],
+    ["add", ["mul", ["var", "x"], ["var", "y"]], ["const", 2]]
+]
+
+xTests = [-3, 0, 2, 7]
+yTests = [1, 5]
+ci = 0
+while (ci < cases.size()) {
+    original = cases[ci]
+    reduced = reassociate(original)
+    check(exprEqual(reduced, expected[ci]) == 1, "reassociated structural form", failures)
+    check(exprEqual(reassociate(reduced), reduced) == 1, "reassociation idempotent", failures)
+    xi = 0
+    while (xi < xTests.size()) {
+        x = xTests[xi]
+        yi = 0
+        while (yi < yTests.size()) {
+            y = yTests[yi]
+            env = {"x": x, "y": y}
+            if (evalAst(original, env) != evalAst(reduced, env)) {
+                check(0, "reassociation semantic mismatch", failures)
+            }
+            yi = yi + 1
+        }
+        xi = xi + 1
+    }
+    ci = ci + 1
+}
+
+print("  Linear expression cases checked:", cases.size())
+elapsed = t.millis() - suiteStartTime
+if (failures[0] == 0) {
+    print("[PASS] reassociationLinearArithmeticExpressions verified in", elapsed, "ms")
+} else {
+    print("[FAIL] reassociationLinearArithmeticExpressions failures:", failures[0])
+}
