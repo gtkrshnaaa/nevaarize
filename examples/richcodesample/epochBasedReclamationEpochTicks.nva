@@ -1,0 +1,333 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Epoch Based Reclamation Epoch Ticks ===")
+
+func createEbrState(threadCount) {
+    active = []
+    local = []
+    held = []
+    i = 0
+    while (i < threadCount) {
+        active.push(0)
+        local.push(0)
+        held.push(-1)
+        i = i + 1
+    }
+    return [[], [], 0, active, local, [], [], 0, 0, 0, held, 0, 0, 0]
+}
+
+func ebrEnter(state, tid) {
+    if (state[3][tid] == 1) {
+        return 0
+    }
+    state[3][tid] = 1
+    state[4][tid] = state[2]
+    state[13] = state[13] + 1
+    return 1
+}
+
+func ebrExit(state, tid) {
+    if (state[3][tid] == 0) {
+        return 0
+    }
+    state[3][tid] = 0
+    state[10][tid] = -1
+    return 1
+}
+
+func ebrAdvance(state) {
+    global = state[2]
+    active = state[3]
+    local = state[4]
+    i = 0
+    while (i < active.size()) {
+        if (active[i] == 1 && local[i] != global) {
+            state[9] = state[9] + 1
+            return 0
+        }
+        i = i + 1
+    }
+    state[2] = global + 1
+    state[8] = state[8] + 1
+    return 1
+}
+
+func ebrRetire(state, key) {
+    idx = state[0].size()
+    state[0].push(key)
+    state[1].push(0)
+    tag = state[2]
+    state[5].push(idx)
+    state[6].push(tag)
+    return [idx, tag]
+}
+
+func ebrSetHeld(state, tid, node) {
+    state[10][tid] = node
+}
+
+func ebrReadHeld(state, tid) {
+    node = state[10][tid]
+    if (node < 0) {
+        return -1
+    }
+    if (state[1][node] == 1) {
+        state[11] = state[11] + 1
+        return -999999
+    }
+    return state[0][node]
+}
+
+func ebrTryReclaim(state) {
+    retiredNodes = state[5]
+    retiredTags = state[6]
+    newNodes = []
+    newTags = []
+    reclaimedNow = 0
+    active = state[3]
+    local = state[4]
+    held = state[10]
+    i = 0
+    while (i < retiredNodes.size()) {
+        node = retiredNodes[i]
+        tag = retiredTags[i]
+        safe = 1
+        j = 0
+        while (j < active.size()) {
+            if (active[j] == 1 && local[j] <= tag) {
+                safe = 0
+            }
+            j = j + 1
+        }
+        if (safe == 1) {
+            j = 0
+            while (j < active.size()) {
+                if (active[j] == 1 && held[j] == node) {
+                    state[11] = state[11] + 1
+                }
+                j = j + 1
+            }
+            state[1][node] = 1
+            state[7] = state[7] + 1
+            reclaimedNow = reclaimedNow + 1
+        } else {
+            newNodes.push(node)
+            newTags.push(tag)
+            state[12] = state[12] + 1
+        }
+        i = i + 1
+    }
+    state[5] = newNodes
+    state[6] = newTags
+    return reclaimedNow
+}
+
+func ebrPending(state) {
+    return state[5].size()
+}
+
+failures = 0
+
+s1 = createEbrState(3)
+if (ebrAdvance(s1) != 1 || ebrAdvance(s1) != 1) {
+    print("[FAIL] quiescent epoch advance failed")
+    failures = failures + 1
+}
+if (s1[2] != 2 || s1[8] != 2) {
+    print("[FAIL] global epoch counter mismatch after advances")
+    failures = failures + 1
+}
+if (ebrEnter(s1, 0) != 1 || ebrEnter(s1, 0) != 0 || ebrEnter(s1, 1) != 1) {
+    print("[FAIL] enter or double enter boundary failed")
+    failures = failures + 1
+}
+if (ebrExit(s1, 2) != 0) {
+    print("[FAIL] exit on inactive thread succeeded")
+    failures = failures + 1
+}
+retA = ebrRetire(s1, 100)
+retB = ebrRetire(s1, 200)
+nodeA = retA[0]
+nodeB = retB[0]
+if (retA[1] != 2 || retB[1] != 2) {
+    print("[FAIL] retirement tag did not match global epoch")
+    failures = failures + 1
+}
+ebrSetHeld(s1, 0, nodeA)
+if (ebrReadHeld(s1, 0) != 100) {
+    print("[FAIL] active reader lost held node")
+    failures = failures + 1
+}
+if (ebrTryReclaim(s1) != 0 || ebrPending(s1) != 2) {
+    print("[FAIL] active epoch blocked reclaim not honored")
+    failures = failures + 1
+}
+if (ebrAdvance(s1) != 1 || s1[2] != 3) {
+    print("[FAIL] advance with all active threads at current epoch failed")
+    failures = failures + 1
+}
+retC = ebrRetire(s1, 300)
+nodeC = retC[0]
+if (retC[1] != 3) {
+    print("[FAIL] new retirement tag mismatch")
+    failures = failures + 1
+}
+if (ebrTryReclaim(s1) != 0 || ebrPending(s1) != 3) {
+    print("[FAIL] stale active local epoch did not block all tags")
+    failures = failures + 1
+}
+if (ebrAdvance(s1) != 0 || s1[2] != 3 || s1[9] == 0) {
+    print("[FAIL] advance should block on stale active epoch")
+    failures = failures + 1
+}
+if (ebrExit(s1, 1) != 1) {
+    print("[FAIL] thread1 exit failed")
+    failures = failures + 1
+}
+if (ebrTryReclaim(s1) != 0) {
+    print("[FAIL] thread0 should still block reclaim")
+    failures = failures + 1
+}
+if (ebrReadHeld(s1, 0) != 100) {
+    print("[FAIL] thread0 held node became invalid early")
+    failures = failures + 1
+}
+if (ebrExit(s1, 0) != 1) {
+    print("[FAIL] thread0 exit failed")
+    failures = failures + 1
+}
+if (ebrTryReclaim(s1) != 3 || ebrPending(s1) != 0) {
+    print("[FAIL] quiescent reclaim after exits failed")
+    failures = failures + 1
+}
+if (s1[1][nodeA] != 1 || s1[1][nodeB] != 1 || s1[1][nodeC] != 1 || s1[7] != 3) {
+    print("[FAIL] reclaimed flags or count mismatch in epoch test")
+    failures = failures + 1
+}
+print("  Active epoch announcement, blocked ticks, and quiescent reclaim verified")
+
+s2 = createEbrState(3)
+ebrEnter(s2, 0)
+retX = ebrRetire(s2, 111)
+nodeX = retX[0]
+ebrSetHeld(s2, 0, nodeX)
+if (ebrReadHeld(s2, 0) != 111) {
+    print("[FAIL] epoch0 held read failed")
+    failures = failures + 1
+}
+if (ebrTryReclaim(s2) != 0) {
+    print("[FAIL] epoch0 active reader failed to block reclaim")
+    failures = failures + 1
+}
+if (ebrAdvance(s2) != 1 || s2[2] != 1) {
+    print("[FAIL] epoch1 advance failed")
+    failures = failures + 1
+}
+if (ebrAdvance(s2) != 0) {
+    print("[FAIL] second advance should block on stale epoch0 local")
+    failures = failures + 1
+}
+ebrExit(s2, 0)
+ebrEnter(s2, 1)
+retY = ebrRetire(s2, 222)
+nodeY = retY[0]
+ebrSetHeld(s2, 1, nodeY)
+if (retY[1] != 1) {
+    print("[FAIL] epoch1 tag mismatch")
+    failures = failures + 1
+}
+if (ebrTryReclaim(s2) != 1 || s2[1][nodeX] != 1 || s2[1][nodeY] != 0) {
+    print("[FAIL] newer epoch allowed old tag reclaim while blocking current tag")
+    failures = failures + 1
+}
+if (ebrReadHeld(s2, 1) != 222) {
+    print("[FAIL] epoch1 held node lost during partial reclaim")
+    failures = failures + 1
+}
+if (ebrAdvance(s2) != 1 || s2[2] != 2) {
+    print("[FAIL] epoch2 advance failed")
+    failures = failures + 1
+}
+ebrExit(s2, 1)
+ebrEnter(s2, 2)
+if (s2[4][2] != 2) {
+    print("[FAIL] thread2 local epoch expected 2")
+    failures = failures + 1
+}
+if (ebrTryReclaim(s2) != 1 || s2[1][nodeY] != 1) {
+    print("[FAIL] older tag not reclaimed under newer active epoch")
+    failures = failures + 1
+}
+retZ = ebrRetire(s2, 333)
+nodeZ = retZ[0]
+if (ebrTryReclaim(s2) != 0 || ebrPending(s2) != 1) {
+    print("[FAIL] current epoch tag should block active thread")
+    failures = failures + 1
+}
+ebrExit(s2, 2)
+if (ebrTryReclaim(s2) != 1 || s2[1][nodeZ] != 1 || ebrPending(s2) != 0) {
+    print("[FAIL] final tag reclaim after exit failed")
+    failures = failures + 1
+}
+if (s2[7] != 3 || s2[11] != 0) {
+    print("[FAIL] epoch selective reclaim totals mismatch", s2[7], s2[11])
+    failures = failures + 1
+}
+print("  Selective reclamation across advancing epoch ticks verified")
+
+s3 = createEbrState(2)
+retU = ebrRetire(s3, 410)
+retV = ebrRetire(s3, 420)
+if (s3[1].size() != 2 || s3[5].size() != 2) {
+    print("[FAIL] node allocation for quiescent retire failed")
+    failures = failures + 1
+}
+if (ebrTryReclaim(s3) != 2 || ebrPending(s3) != 0) {
+    print("[FAIL] immediate quiescent reclamation failed")
+    failures = failures + 1
+}
+if (s3[1][retU[0]] != 1 || s3[1][retV[0]] != 1) {
+    print("[FAIL] immediate reclaim flags mismatch")
+    failures = failures + 1
+}
+ebrEnter(s3, 0)
+ebrEnter(s3, 1)
+retW = ebrRetire(s3, 430)
+nodeW = retW[0]
+ebrExit(s3, 0)
+if (ebrTryReclaim(s3) != 0) {
+    print("[FAIL] remaining active thread failed to block reclaim")
+    failures = failures + 1
+}
+if (ebrAdvance(s3) != 1 || s3[2] != 1) {
+    print("[FAIL] bulk advance with remaining active thread failed")
+    failures = failures + 1
+}
+retQ = ebrRetire(s3, 440)
+nodeQ = retQ[0]
+if (ebrTryReclaim(s3) != 0 || ebrPending(s3) != 2) {
+    print("[FAIL] stale active epoch blocked reclaim handling failed")
+    failures = failures + 1
+}
+if (ebrAdvance(s3) != 0) {
+    print("[FAIL] stale active epoch allowed another tick")
+    failures = failures + 1
+}
+ebrExit(s3, 1)
+if (ebrTryReclaim(s3) != 2 || s3[1][nodeW] != 1 || s3[1][nodeQ] != 1) {
+    print("[FAIL] bulk reclaim after final exit failed")
+    failures = failures + 1
+}
+if (s1[11] != 0 || s2[11] != 0 || s3[11] != 0) {
+    print("[FAIL] epoch use after free invariant violated")
+    failures = failures + 1
+}
+print("  Quiescent bulk retirement and boundary ticks verified")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] epochBasedReclamationEpochTicks verified in", elapsed, "ms")
+} else {
+    print("[FAIL] epochBasedReclamationEpochTicks failures:", failures)
+}
