@@ -1,0 +1,254 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize ADSR Audio Envelope State Amplitude Transitions ===")
+
+failures = 0
+
+func nearValue(a, b) {
+    d = a - b
+    if (d < 0.0) { d = -d }
+    if (d < 0.000000001) { return 1 }
+    return 0
+}
+
+func createEnv(attackLen, decayLen, sustain, releaseLen) {
+    return [0, 0.0, attackLen, decayLen, sustain * 1.0, releaseLen, 0, 0.0]
+}
+
+func envNoteOn(env) {
+    env[0] = 1
+    env[6] = 0
+    return 1
+}
+
+func envNoteOff(env) {
+    if (env[0] == 1 || env[0] == 2 || env[0] == 3) {
+        env[7] = env[1]
+        env[6] = 0
+        env[0] = 4
+    }
+    return 1
+}
+
+func envStep(env) {
+    if (env[0] == 0) {
+        env[1] = 0.0
+        return 0.0
+    }
+    if (env[0] == 1) {
+        if (env[2] <= 0) {
+            env[1] = 1.0
+            env[0] = 2
+            env[6] = 0
+        } else {
+            amp = (env[6] + 1) * 1.0 / (env[2] * 1.0)
+            if (amp > 1.0) { amp = 1.0 }
+            env[1] = amp
+            env[6] = env[6] + 1
+            if (env[6] >= env[2]) {
+                env[0] = 2
+                env[6] = 0
+            }
+            return env[1]
+        }
+    }
+    if (env[0] == 2) {
+        if (env[3] <= 0) {
+            env[1] = env[4]
+            env[0] = 3
+            env[6] = 0
+        } else {
+            ratio = (env[6] + 1) * 1.0 / (env[3] * 1.0)
+            amp = 1.0 + (env[4] - 1.0) * ratio
+            if (amp < env[4]) { amp = env[4] }
+            env[1] = amp
+            env[6] = env[6] + 1
+            if (env[6] >= env[3]) {
+                env[0] = 3
+                env[6] = 0
+            }
+            return env[1]
+        }
+    }
+    if (env[0] == 3) {
+        env[1] = env[4]
+        return env[1]
+    }
+    if (env[0] == 4) {
+        if (env[5] <= 0) {
+            env[1] = 0.0
+            env[0] = 0
+            env[6] = 0
+            return 0.0
+        }
+        ratio = (env[6] + 1) * 1.0 / (env[5] * 1.0)
+        amp = env[7] * (1.0 - ratio)
+        if (ratio >= 1.0) { amp = 0.0 }
+        env[1] = amp
+        env[6] = env[6] + 1
+        if (env[6] >= env[5]) {
+            env[1] = 0.0
+            env[0] = 0
+            env[6] = 0
+        }
+        return env[1]
+    }
+    return env[1]
+}
+
+// Full attack decay sustain release trajectory
+envFull = createEnv(4, 4, 0.5, 4)
+envNoteOn(envFull)
+expectedAttack = [0.25, 0.5, 0.75, 1.0]
+i = 0
+while (i < 4) {
+    val = envStep(envFull)
+    if (nearValue(val, expectedAttack[i]) == 0) {
+        failures = failures + 1
+        print("  [FAIL] attack amplitude mismatch at", i)
+    }
+    i = i + 1
+}
+if (envFull[0] != 2 || nearValue(envFull[1], 1.0) == 0) {
+    failures = failures + 1
+    print("  [FAIL] attack to decay state transition mismatch")
+}
+
+expectedDecay = [0.875, 0.75, 0.625, 0.5]
+i = 0
+while (i < 4) {
+    val = envStep(envFull)
+    if (nearValue(val, expectedDecay[i]) == 0) {
+        failures = failures + 1
+        print("  [FAIL] decay amplitude mismatch at", i)
+    }
+    i = i + 1
+}
+if (envFull[0] != 3 || nearValue(envFull[1], 0.5) == 0) {
+    failures = failures + 1
+    print("  [FAIL] decay to sustain state transition mismatch")
+}
+
+i = 0
+while (i < 2) {
+    val = envStep(envFull)
+    if (nearValue(val, 0.5) == 0) {
+        failures = failures + 1
+        print("  [FAIL] sustain amplitude mismatch")
+    }
+    i = i + 1
+}
+
+envNoteOff(envFull)
+if (envFull[0] != 4) {
+    failures = failures + 1
+    print("  [FAIL] release state entry mismatch")
+}
+expectedRelease = [0.375, 0.25, 0.125, 0.0]
+i = 0
+while (i < 4) {
+    val = envStep(envFull)
+    if (nearValue(val, expectedRelease[i]) == 0) {
+        failures = failures + 1
+        print("  [FAIL] release amplitude mismatch at", i)
+    }
+    i = i + 1
+}
+if (envFull[0] != 0 || nearValue(envFull[1], 0.0) == 0) {
+    failures = failures + 1
+    print("  [FAIL] release to idle state transition mismatch")
+}
+
+// Zero attack and zero decay jump directly to sustain
+envZero = createEnv(0, 0, 0.7, 2)
+envNoteOn(envZero)
+firstZero = envStep(envZero)
+if (nearValue(firstZero, 0.7) == 0 || envZero[0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] zero attack and decay transition mismatch")
+}
+secondZero = envStep(envZero)
+if (nearValue(secondZero, 0.7) == 0) {
+    failures = failures + 1
+    print("  [FAIL] zero attack sustain hold mismatch")
+}
+envNoteOff(envZero)
+relA = envStep(envZero)
+relB = envStep(envZero)
+if (nearValue(relA, 0.35) == 0 || nearValue(relB, 0.0) == 0 || envZero[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] release from sustain mismatch")
+}
+
+// Release triggered during attack uses current amplitude
+envMid = createEnv(4, 4, 0.5, 2)
+envNoteOn(envMid)
+a1 = envStep(envMid)
+a2 = envStep(envMid)
+if (nearValue(a1, 0.25) == 0 || nearValue(a2, 0.5) == 0) {
+    failures = failures + 1
+    print("  [FAIL] attack prefix mismatch")
+}
+envNoteOff(envMid)
+if (envMid[0] != 4) {
+    failures = failures + 1
+    print("  [FAIL] mid attack note off state mismatch")
+}
+m1 = envStep(envMid)
+m2 = envStep(envMid)
+if (nearValue(m1, 0.25) == 0 || nearValue(m2, 0.0) == 0 || envMid[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] mid attack release mismatch")
+}
+
+// Zero release gate closes immediately
+envFast = createEnv(1, 1, 0.6, 0)
+envNoteOn(envFast)
+f1 = envStep(envFast)
+f2 = envStep(envFast)
+if (nearValue(f1, 1.0) == 0 || nearValue(f2, 0.6) == 0 || envFast[0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] fast envelope attack decay mismatch")
+}
+envNoteOff(envFast)
+f3 = envStep(envFast)
+if (nearValue(f3, 0.0) == 0 || envFast[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] zero release transition mismatch")
+}
+
+// Idle envelope ignores note off and emits zero
+envIdle = createEnv(2, 2, 0.5, 2)
+envNoteOff(envIdle)
+idleVal = envStep(envIdle)
+if (nearValue(idleVal, 0.0) == 0 || envIdle[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] idle envelope behavior mismatch")
+}
+
+// Sustain zero decays fully before release
+envZeroSustain = createEnv(1, 1, 0.0, 1)
+envNoteOn(envZeroSustain)
+z1 = envStep(envZeroSustain)
+z2 = envStep(envZeroSustain)
+if (nearValue(z1, 1.0) == 0 || nearValue(z2, 0.0) == 0 || envZeroSustain[0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] zero sustain decay mismatch")
+}
+envNoteOff(envZeroSustain)
+z3 = envStep(envZeroSustain)
+if (nearValue(z3, 0.0) == 0 || envZeroSustain[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] zero sustain release mismatch")
+}
+
+print("  Full envelope release tail:", expectedRelease[0], expectedRelease[3])
+print("  Fast envelope sustain amplitude:", f2)
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] adsrAudioEnvelopeStateAmplitudeTransitions verified in", elapsed, "ms")
+} else {
+    print("[FAIL] adsrAudioEnvelopeStateAmplitudeTransitions had", failures, "assertion failures")
+}
