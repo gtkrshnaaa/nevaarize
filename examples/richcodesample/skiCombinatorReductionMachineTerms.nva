@@ -1,0 +1,136 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize SKI Combinator Reduction Machine ===")
+
+// Term layout: ["s"], ["k"], ["i"], ["v", name], or ["a", fn, arg]
+
+func skiS() {
+    return ["s"]
+}
+
+func skiK() {
+    return ["k"]
+}
+
+func skiI() {
+    return ["i"]
+}
+
+func skiVar(name) {
+    return ["v", name]
+}
+
+func skiApp(fn, arg) {
+    return ["a", fn, arg]
+}
+
+func skiEquals(left, right) {
+    if (left[0] != right[0]) {
+        return 0
+    }
+    if (left[0] == "a") {
+        if (skiEquals(left[1], right[1]) == 1 && skiEquals(left[2], right[2]) == 1) {
+            return 1
+        }
+        return 0
+    }
+    if (left[0] == "v") {
+        if (left[1] == right[1]) {
+            return 1
+        }
+        return 0
+    }
+    return 1
+}
+
+func normalizeSki(term, stats) {
+    if (term[0] != "a") {
+        return term
+    }
+    left = normalizeSki(term[1], stats)
+    if (left[0] == "i") {
+        stats[0] = stats[0] + 1
+        return normalizeSki(term[2], stats)
+    }
+    if (left[0] == "a" && left[1][0] == "k") {
+        stats[0] = stats[0] + 1
+        return normalizeSki(left[2], stats)
+    }
+    if (left[0] == "a" && left[1][0] == "a" && left[1][1][0] == "s") {
+        stats[0] = stats[0] + 1
+        argX = left[1][2]
+        argY = left[2]
+        argZ = term[2]
+        expanded = skiApp(skiApp(argX, argZ), skiApp(argY, argZ))
+        return normalizeSki(expanded, stats)
+    }
+    return skiApp(left, normalizeSki(term[2], stats))
+}
+
+func checkCase(condition, label) {
+    if (condition) {
+        print("  ok:", label)
+        return 0
+    }
+    print("  FAIL:", label)
+    return 1
+}
+
+failures = 0
+
+// Test 1: I S reduces to S
+stats = [0]
+term1 = skiApp(skiI(), skiS())
+norm1 = normalizeSki(term1, stats)
+failures = failures + checkCase(skiEquals(norm1, skiS()) == 1 && stats[0] == 1, "I applied to S yields S in one step")
+
+// Test 2: K S K reduces to S
+stats = [0]
+term2 = skiApp(skiApp(skiK(), skiS()), skiK())
+norm2 = normalizeSki(term2, stats)
+failures = failures + checkCase(skiEquals(norm2, skiS()) == 1 && stats[0] == 1, "K selects first argument S over K")
+
+// Test 3: S K K x reduces to x
+stats = [0]
+xVar = skiVar("x")
+term3 = skiApp(skiApp(skiApp(skiS(), skiK()), skiK()), xVar)
+norm3 = normalizeSki(term3, stats)
+failures = failures + checkCase(skiEquals(norm3, xVar) == 1 && stats[0] == 2, "S K K acts as identity on free variable x")
+
+// Test 4: S K S z reduces to z
+stats = [0]
+zVar = skiVar("z")
+term4 = skiApp(skiApp(skiApp(skiS(), skiK()), skiS()), zVar)
+norm4 = normalizeSki(term4, stats)
+failures = failures + checkCase(skiEquals(norm4, zVar) == 1 && stats[0] == 2, "S K S acts as identity on free variable z")
+
+// Test 5: B combinator B f g x reduces to f (g x)
+stats = [0]
+bTerm = skiApp(skiApp(skiS(), skiApp(skiK(), skiS())), skiK())
+term5 = skiApp(skiApp(skiApp(bTerm, skiI()), skiI()), xVar)
+norm5 = normalizeSki(term5, stats)
+failures = failures + checkCase(skiEquals(norm5, xVar) == 1 && stats[0] > 4, "B I I x reduces to x through S and K contractions")
+
+// Test 6: partial applications are not over-reduced
+stats = [0]
+partialK = skiApp(skiK(), xVar)
+norm6 = normalizeSki(partialK, stats)
+failures = failures + checkCase(skiEquals(norm6, partialK) == 1 && stats[0] == 0, "partial K application remains irreducible")
+
+stats = [0]
+partialS = skiApp(skiApp(skiS(), skiK()), skiK())
+norm7 = normalizeSki(partialS, stats)
+failures = failures + checkCase(skiEquals(norm7, partialS) == 1 && stats[0] == 0, "partial S application remains irreducible")
+
+// Test 7: I is idempotent on combinators
+stats = [0]
+term8 = skiApp(skiI(), skiApp(skiI(), skiK()))
+norm8 = normalizeSki(term8, stats)
+failures = failures + checkCase(skiEquals(norm8, skiK()) == 1 && stats[0] == 2, "nested I applications reduce to K")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] skiCombinatorReductionMachineTerms verified in", elapsed, "ms")
+} else {
+    print("[FAIL] skiCombinatorReductionMachineTerms had", failures, "failed assertions")
+}
