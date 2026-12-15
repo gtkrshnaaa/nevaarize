@@ -1,0 +1,238 @@
+import stdlib time as t
+
+// CSP buffered channels with blocked senders and deterministic multi-select.
+// Channel state: [capacity, queue, waitingReceivers, waitingSenders, promoted, deliveredTo]
+
+print("=== Nevaarize CSP Buffered Channels And Select ===")
+suiteStartTime = t.millis()
+
+func removeAt(arr, idx) {
+    n = arr.size()
+    if (idx < 0 || idx >= n) {
+        return 0
+    }
+    i = idx
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func createBufferedChannel(capacity) {
+    return [capacity, [], [], [], [], []]
+}
+
+func channelSend(chan, senderId, value) {
+    receivers = chan[2]
+    if (receivers.size() > 0) {
+        receiverId = receivers[0]
+        removeAt(receivers, 0)
+        chan[5].push([receiverId, value])
+        return 0
+    }
+    queue = chan[1]
+    if (queue.size() < chan[0]) {
+        queue.push(value)
+        return 0
+    }
+    chan[3].push([senderId, value])
+    return 1
+}
+
+func channelReceive(chan, receiverId) {
+    queue = chan[1]
+    if (queue.size() > 0) {
+        value = queue[0]
+        removeAt(queue, 0)
+        if (chan[3].size() > 0) {
+            pending = chan[3][0]
+            removeAt(chan[3], 0)
+            queue.push(pending[1])
+            chan[4].push(pending[0])
+        }
+        return value
+    }
+    chan[2].push(receiverId)
+    return -1
+}
+
+func selectBranch(channels, branches) {
+    i = 0
+    while (i < branches.size()) {
+        branch = branches[i]
+        kind = branch[0]
+        chan = channels[branch[1]]
+        if (kind == 1) {
+            if (chan[1].size() > 0) {
+                value = channelReceive(chan, branch[2])
+                return [i, value]
+            }
+        } elif (kind == 2) {
+            if (chan[1].size() < chan[0]) {
+                status = channelSend(chan, branch[2], branch[3])
+                return [i, status]
+            }
+        }
+        i = i + 1
+    }
+    return [-1, 0]
+}
+
+failures = 0
+
+chanA = createBufferedChannel(2)
+s1 = channelSend(chanA, 1, 10)
+s2 = channelSend(chanA, 2, 20)
+s3 = channelSend(chanA, 3, 30)
+if (s1 != 0 || s2 != 0) {
+    failures = failures + 1
+    print("  [FAIL] send within capacity should not block")
+}
+if (s3 != 1) {
+    failures = failures + 1
+    print("  [FAIL] send beyond capacity should block")
+}
+if (chanA[1].size() != 2 || chanA[1][0] != 10 || chanA[1][1] != 20) {
+    failures = failures + 1
+    print("  [FAIL] buffered queue contents mismatch")
+}
+if (chanA[3].size() != 1 || chanA[3][0][0] != 3 || chanA[3][0][1] != 30) {
+    failures = failures + 1
+    print("  [FAIL] blocked sender record mismatch")
+}
+
+v1 = channelReceive(chanA, 101)
+if (v1 != 10) {
+    failures = failures + 1
+    print("  [FAIL] first buffered receive mismatch")
+}
+if (chanA[4].size() != 1 || chanA[4][0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] blocked sender not promoted on receive")
+}
+if (chanA[1].size() != 2 || chanA[1][0] != 20 || chanA[1][1] != 30) {
+    failures = failures + 1
+    print("  [FAIL] promoted sender not appended at queue tail")
+}
+if (chanA[3].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] promoted sender left in waiting queue")
+}
+
+v2 = channelReceive(chanA, 102)
+v3 = channelReceive(chanA, 103)
+if (v2 != 20 || v3 != 30 || chanA[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] buffered drain order mismatch")
+}
+
+// Empty receive blocks and is resolved by a later send.
+v4 = channelReceive(chanA, 104)
+if (v4 != -1 || chanA[2].size() != 1 || chanA[2][0] != 104) {
+    failures = failures + 1
+    print("  [FAIL] empty buffered receive did not block")
+}
+s4 = channelSend(chanA, 4, 44)
+if (s4 != 0 || chanA[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] send to waiting receiver should deliver directly")
+}
+if (chanA[5].size() != 1 || chanA[5][0][0] != 104 || chanA[5][0][1] != 44) {
+    failures = failures + 1
+    print("  [FAIL] direct delivery record mismatch")
+}
+if (chanA[2].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] waiting receiver not removed after direct delivery")
+}
+
+// Multi-select picks the first ready branch in priority order.
+chEmpty = createBufferedChannel(1)
+chFull = createBufferedChannel(1)
+fillOk = channelSend(chFull, 9, 100)
+chMulti = createBufferedChannel(2)
+m1 = channelSend(chMulti, 8, 7)
+m2 = channelSend(chMulti, 8, 8)
+if (fillOk != 0 || m1 != 0 || m2 != 0) {
+    failures = failures + 1
+    print("  [FAIL] select test channel setup failed")
+}
+
+channels = [chEmpty, chFull, chMulti]
+branches = [[1, 0, 501], [2, 1, 9, 999], [1, 1, 502]]
+picked = selectBranch(channels, branches)
+if (picked[0] != 2 || picked[1] != 100) {
+    failures = failures + 1
+    print("  [FAIL] select did not pick only ready branch")
+}
+if (chFull[1].size() != 0 || chMulti[1].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] select mutated unselected channels")
+}
+
+// Send branch readiness and FIFO of selected operations.
+branches2 = [[2, 1, 10, 55], [1, 0, 503]]
+picked2 = selectBranch(channels, branches2)
+if (picked2[0] != 0 || picked2[1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] select send branch failed")
+}
+if (chFull[1].size() != 1 || chFull[1][0] != 55) {
+    failures = failures + 1
+    print("  [FAIL] selected send did not enqueue value")
+}
+
+// Both branches ready: lowest branch index wins.
+branches3 = [[1, 2, 504], [1, 1, 505]]
+picked3 = selectBranch(channels, branches3)
+if (picked3[0] != 0 || picked3[1] != 7) {
+    failures = failures + 1
+    print("  [FAIL] select did not respect branch priority")
+}
+if (chMulti[1].size() != 1 || chMulti[1][0] != 8 || chFull[1].size() != 1) {
+    failures = failures + 1
+    print("  [FAIL] unselected branch consumed unexpected item")
+}
+
+// No branch ready returns sentinel without mutation.
+chFullTwo = createBufferedChannel(1)
+blockedSetup = channelSend(chFullTwo, 11, 88)
+noneChannels = [chEmpty, chFullTwo]
+noneBranches = [[1, 0, 601], [2, 1, 12, 77]]
+nonePicked = selectBranch(noneChannels, noneBranches)
+if (blockedSetup != 0 || nonePicked[0] != -1) {
+    failures = failures + 1
+    print("  [FAIL] select on no ready branches should block")
+}
+if (chEmpty[2].size() != 0 || chEmpty[1].size() != 0 || chFullTwo[3].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] blocked select mutated channel state")
+}
+
+// Boundary: capacity one blocked send resumes after drain.
+capOne = createBufferedChannel(1)
+c1 = channelSend(capOne, 21, 1)
+c2 = channelSend(capOne, 22, 2)
+if (c1 != 0 || c2 != 1) {
+    failures = failures + 1
+    print("  [FAIL] capacity one boundary send status mismatch")
+}
+cValue = channelReceive(capOne, 701)
+if (cValue != 1 || capOne[4].size() != 1 || capOne[4][0] != 22) {
+    failures = failures + 1
+    print("  [FAIL] capacity one promotion mismatch")
+}
+cValue2 = channelReceive(capOne, 702)
+if (cValue2 != 2 || capOne[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] capacity one second drain mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] cspBufferedChannelsMultiSelect verified in", elapsed, "ms")
+} else {
+    print("[FAIL] cspBufferedChannelsMultiSelect had", failures, "assertion failures")
+}
