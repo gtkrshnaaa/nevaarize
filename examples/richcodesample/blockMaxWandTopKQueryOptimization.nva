@@ -1,0 +1,364 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Block-Max WAND top-k retrieval bypassing unpromising posting blocks
+print("=== Nevaarize Block-Max WAND Top-K Query Suite ===")
+
+failures = 0
+
+func makeTerm(name, docs, scores, blockSize) {
+    blockMax = []
+    i = 0
+    while (i < docs.size()) {
+        endIdx = i + blockSize
+        if (endIdx > docs.size()) {
+            endIdx = docs.size()
+        }
+        mx = scores[i]
+        j = i + 1
+        while (j < endIdx) {
+            if (scores[j] > mx) {
+                mx = scores[j]
+            }
+            j = j + 1
+        }
+        blockMax.push(mx)
+        i = endIdx
+    }
+    return [name, docs, scores, blockSize, blockMax]
+}
+
+func upperBoundForBlock(term, cursor) {
+    docs = term[1]
+    if (cursor >= docs.size()) {
+        return 0
+    }
+    blockIdx = cursor / term[3]
+    return term[4][blockIdx]
+}
+
+func advanceCursor(term, cursor, targetDoc, stats) {
+    docs = term[1]
+    blockSize = term[3]
+    sz = docs.size()
+    cur = cursor
+    guard = 0
+    while (cur < sz && docs[cur] < targetDoc && guard < 100000) {
+        blockIdx = cur / blockSize
+        blockLast = (blockIdx + 1) * blockSize - 1
+        if (blockLast >= sz) {
+            blockLast = sz - 1
+        }
+        if (docs[blockLast] < targetDoc) {
+            stats[0] = stats[0] + 1
+            cur = blockLast + 1
+        } else {
+            stats[1] = stats[1] + 1
+            cur = cur + 1
+        }
+        guard = guard + 1
+    }
+    return cur
+}
+
+func insertTopK(top, docId, score, k) {
+    if (top.size() == k && k > 0) {
+        worst = top[k - 1]
+        if (score < worst[0] || (score == worst[0] && docId >= worst[1])) {
+            return 0
+        }
+    }
+    top.push([score, docId])
+    i = 1
+    while (i < top.size()) {
+        cur = top[i]
+        j = i - 1
+        done = 0
+        while (j >= 0 && done == 0) {
+            prev = top[j]
+            if (!(prev[0] > cur[0] || (prev[0] == cur[0] && prev[1] < cur[1]))) {
+                top[j + 1] = top[j]
+                j = j - 1
+            } else {
+                done = 1
+            }
+        }
+        top[j + 1] = cur
+        i = i + 1
+    }
+    if (top.size() > k) {
+        top.pop()
+    }
+    return 1
+}
+
+func sortActiveByDoc(terms, cursors, active) {
+    i = 1
+    while (i < active.size()) {
+        curTerm = active[i]
+        curDoc = terms[curTerm][1][cursors[curTerm]]
+        j = i - 1
+        done = 0
+        while (j >= 0 && done == 0) {
+            prevTerm = active[j]
+            prevDoc = terms[prevTerm][1][cursors[prevTerm]]
+            if (prevDoc > curDoc) {
+                active[j + 1] = active[j]
+                j = j - 1
+            } else {
+                done = 1
+            }
+        }
+        active[j + 1] = curTerm
+        i = i + 1
+    }
+}
+
+func bmWandQuery(terms, k, stats) {
+    numTerms = terms.size()
+    cursors = []
+    i = 0
+    while (i < numTerms) {
+        cursors.push(0)
+        i = i + 1
+    }
+    top = []
+    guard = 0
+    maxIter = 100000
+    while (guard < maxIter) {
+        guard = guard + 1
+        active = []
+        i = 0
+        while (i < numTerms) {
+            if (cursors[i] < terms[i][1].size()) {
+                active.push(i)
+            }
+            i = i + 1
+        }
+        if (active.size() == 0) {
+            guard = maxIter
+        } else {
+            sortActiveByDoc(terms, cursors, active)
+            threshold = 0
+            if (top.size() == k && k > 0) {
+                threshold = top[k - 1][0]
+            }
+            cum = 0
+            pivotPos = -1
+            pivotDoc = 0
+            sIdx = 0
+            while (sIdx < active.size() && pivotPos == -1) {
+                termIdx = active[sIdx]
+                term = terms[termIdx]
+                cum = cum + upperBoundForBlock(term, cursors[termIdx])
+                cond = 0
+                if (top.size() == k && k > 0) {
+                    if (cum > threshold) {
+                        cond = 1
+                    }
+                } else {
+                    if (cum > 0) {
+                        cond = 1
+                    }
+                }
+                if (cond == 1) {
+                    pivotPos = sIdx
+                    pivotDoc = term[1][cursors[termIdx]]
+                }
+                sIdx = sIdx + 1
+            }
+            if (pivotPos == -1) {
+                guard = maxIter
+            } else {
+                minTerm = active[0]
+                minDoc = terms[minTerm][1][cursors[minTerm]]
+                if (minDoc < pivotDoc) {
+                    cursors[minTerm] = advanceCursor(terms[minTerm], cursors[minTerm], pivotDoc, stats)
+                } else {
+                    docId = pivotDoc
+                    score = 0
+                    tIdx = 0
+                    while (tIdx < numTerms) {
+                        if (cursors[tIdx] < terms[tIdx][1].size()) {
+                            d = terms[tIdx][1][cursors[tIdx]]
+                            if (d == docId) {
+                                score = score + terms[tIdx][2][cursors[tIdx]]
+                                cursors[tIdx] = cursors[tIdx] + 1
+                            }
+                        }
+                        tIdx = tIdx + 1
+                    }
+                    stats[2] = stats[2] + 1
+                    insertTopK(top, docId, score, k)
+                }
+            }
+        }
+    }
+    return top
+}
+
+func bruteTopK(terms, k) {
+    seen = {}
+    unionDocs = []
+    i = 0
+    while (i < terms.size()) {
+        docs = terms[i][1]
+        j = 0
+        while (j < docs.size()) {
+            d = docs[j]
+            if (!seen.has(d)) {
+                seen[d] = 1
+                unionDocs.push(d)
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    top = []
+    i = 0
+    while (i < unionDocs.size()) {
+        docId = unionDocs[i]
+        score = 0
+        tIdx = 0
+        while (tIdx < terms.size()) {
+            tDocs = terms[tIdx][1]
+            tScores = terms[tIdx][2]
+            j = 0
+            while (j < tDocs.size()) {
+                if (tDocs[j] == docId) {
+                    score = score + tScores[j]
+                }
+                j = j + 1
+            }
+            tIdx = tIdx + 1
+        }
+        insertTopK(top, docId, score, k)
+        i = i + 1
+    }
+    return top
+}
+
+func topKEquals(topA, topB) {
+    if (topA.size() != topB.size()) {
+        return 0
+    }
+    i = 0
+    while (i < topA.size()) {
+        if (topA[i][0] != topB[i][0] || topA[i][1] != topB[i][1]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func buildScores(docs, base, mod) {
+    scores = []
+    i = 0
+    while (i < docs.size()) {
+        scores.push(base + (docs[i] % mod))
+        i = i + 1
+    }
+    return scores
+}
+
+// Main overlapping posting lists with block maxima
+docs1 = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+docs2 = [2, 3, 4, 7, 8, 11, 12, 15, 16, 19, 20, 23, 24, 27, 28, 31]
+docs3 = [4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 28, 29]
+termArray1 = [
+    makeTerm("w1", docs1, buildScores(docs1, 10, 7), 4),
+    makeTerm("w2", docs2, buildScores(docs2, 7, 5), 4),
+    makeTerm("w3", docs3, buildScores(docs3, 5, 3), 4)
+]
+stats1 = [0, 0, 0]
+top1 = bmWandQuery(termArray1, 5, stats1)
+brute1 = bruteTopK(termArray1, 5)
+if (!topKEquals(top1, brute1)) {
+    failures = failures + 1
+    print("  [FAIL] Block-Max WAND top 5 mismatch against exhaustive")
+}
+if (top1.size() != 5) {
+    failures = failures + 1
+    print("  [FAIL] expected 5 results got", top1.size())
+}
+if (stats1[2] <= 0 || stats1[2] >= 34) {
+    failures = failures + 1
+    print("  [FAIL] scored candidate count out of expected bounds")
+}
+// Descending score invariant
+i = 1
+while (i < top1.size()) {
+    if (top1[i - 1][0] < top1[i][0]) {
+        failures = failures + 1
+        print("  [FAIL] top results not sorted by descending score")
+    }
+    i = i + 1
+}
+
+// Dedicated sparse low-score block that should be skipped
+lowDocs = [1, 2, 3, 4, 100, 101]
+lowScores = [1, 1, 1, 1, 1, 1]
+highDocs = [50, 51, 52, 53, 54, 55]
+highScores = [100, 90, 80, 70, 60, 50]
+termArraySkip = [
+    makeTerm("low", lowDocs, lowScores, 4),
+    makeTerm("high", highDocs, highScores, 4)
+]
+statsSkip = [0, 0, 0]
+topSkip = bmWandQuery(termArraySkip, 1, statsSkip)
+if (topSkip.size() != 1 || topSkip[0][0] != 100 || topSkip[0][1] != 50) {
+    failures = failures + 1
+    print("  [FAIL] block skip query top 1 mismatch")
+}
+if (!(statsSkip[0] > 0)) {
+    failures = failures + 1
+    print("  [FAIL] expected whole block skip during advance")
+}
+if (!(statsSkip[2] < 12)) {
+    failures = failures + 1
+    print("  [FAIL] expected block max pruning to score fewer than all docs")
+}
+if (!topKEquals(topSkip, bruteTopK(termArraySkip, 1))) {
+    failures = failures + 1
+    print("  [FAIL] block skip query mismatch against exhaustive")
+}
+
+// Boundary k larger than result universe
+statsAll = [0, 0, 0]
+topAll = bmWandQuery(termArraySkip, 100, statsAll)
+bruteAll = bruteTopK(termArraySkip, 100)
+if (topAll.size() != 12 || !topKEquals(topAll, bruteAll)) {
+    failures = failures + 1
+    print("  [FAIL] k larger than universe mismatch")
+}
+
+// Boundary single term tied scores and top 2 tie breaking by doc id
+singleTerms = [makeTerm("low", lowDocs, lowScores, 4)]
+statsSingle = [0, 0, 0]
+topSingle = bmWandQuery(singleTerms, 2, statsSingle)
+if (topSingle.size() != 2 || topSingle[0][1] != 1 || topSingle[1][1] != 2) {
+    failures = failures + 1
+    print("  [FAIL] single term tie breaking mismatch")
+}
+
+// Boundary empty term list and k zero
+statsEmpty = [0, 0, 0]
+emptyTop = bmWandQuery([], 3, statsEmpty)
+if (emptyTop.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty term list should return no results")
+}
+statsZero = [0, 0, 0]
+zeroTop = bmWandQuery(termArraySkip, 0, statsZero)
+if (zeroTop.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] k zero should return no results")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] blockMaxWandTopKQueryOptimization verified in", elapsed, "ms")
+} else {
+    print("[FAIL] blockMaxWandTopKQueryOptimization had", failures, "assertion failures")
+}
