@@ -1,0 +1,264 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Ant Colony Optimization with pheromone deposit and evaporation for TSP tours
+print("=== Nevaarize Ant Colony Optimization Pheromone Evaporation ===")
+
+failRef = [0]
+
+func check(cond, label, fails) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func nextRandom(state) {
+    nextVal = (state[0] * 1103515245 + 12345) & 2147483647
+    state[0] = nextVal
+    return nextVal
+}
+
+func randUnit(state) {
+    return nextRandom(state) / 2147483647.0
+}
+
+cityCount = 5
+distMatrix = [
+    [0, 2, 9, 10, 7],
+    [2, 0, 6, 4, 3],
+    [9, 6, 0, 8, 5],
+    [10, 4, 8, 0, 1],
+    [7, 3, 5, 1, 0]
+]
+
+func tourLength(tour, dist) {
+    n = tour.size()
+    total = 0
+    i = 0
+    while (i < n) {
+        a = tour[i]
+        b = tour[(i + 1) % n]
+        total = total + dist[a][b]
+        i = i + 1
+    }
+    return total
+}
+
+func validateTour(tour, n) {
+    if (tour.size() != n) {
+        return 0
+    }
+    seen = []
+    i = 0
+    while (i < n) {
+        seen.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        c = tour[i]
+        if (c < 0 || c >= n) {
+            return 0
+        }
+        if (seen[c] == 1) {
+            return 0
+        }
+        seen[c] = 1
+        i = i + 1
+    }
+    return 1
+}
+
+func dfsOptimalTour(cur, depth, cost, dist, n, visited, bestRef) {
+    if (depth == n) {
+        total = cost + dist[cur][0]
+        if (total < bestRef[0]) {
+            bestRef[0] = total
+        }
+        return
+    }
+    i = 1
+    while (i < n) {
+        if (visited[i] == 0) {
+            visited[i] = 1
+            dfsOptimalTour(i, depth + 1, cost + dist[cur][i], dist, n, visited, bestRef)
+            visited[i] = 0
+        }
+        i = i + 1
+    }
+}
+
+func bruteForceOptimalTour(dist, n) {
+    bestRef = [1000000]
+    visited = []
+    i = 0
+    while (i < n) {
+        visited.push(0)
+        i = i + 1
+    }
+    visited[0] = 1
+    dfsOptimalTour(0, 1, 0, dist, n, visited, bestRef)
+    return bestRef[0]
+}
+
+func runAco(seedVal, antCount, iterations, rho, qValue) {
+    rng = [seedVal]
+    n = cityCount
+    tau = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = 0
+        while (j < n) {
+            row.push(1.0)
+            j = j + 1
+        }
+        tau.push(row)
+        i = i + 1
+    }
+    bestLen = 1000000
+    bestTour = []
+    iter = 0
+    while (iter < iterations) {
+        antTours = []
+        antLens = []
+        ant = 0
+        while (ant < antCount) {
+            visited = []
+            i = 0
+            while (i < n) {
+                visited.push(0)
+                i = i + 1
+            }
+            start = ant % n
+            tour = [start]
+            visited[start] = 1
+            cur = start
+            step = 1
+            while (step < n) {
+                totalWeight = 0.0
+                j = 0
+                while (j < n) {
+                    if (visited[j] == 0) {
+                        d = distMatrix[cur][j]
+                        inv = 1.0 / d
+                        totalWeight = totalWeight + tau[cur][j] * inv * inv
+                    }
+                    j = j + 1
+                }
+                r = randUnit(rng) * totalWeight
+                chosen = -1
+                cum = 0.0
+                j = 0
+                while (j < n) {
+                    if (visited[j] == 0) {
+                        d = distMatrix[cur][j]
+                        inv = 1.0 / d
+                        weight = tau[cur][j] * inv * inv
+                        cum = cum + weight
+                        if (chosen == -1 && r <= cum) {
+                            chosen = j
+                        }
+                    }
+                    j = j + 1
+                }
+                if (chosen == -1) {
+                    j = 0
+                    while (j < n) {
+                        if (visited[j] == 0 && chosen == -1) {
+                            chosen = j
+                        }
+                        j = j + 1
+                    }
+                }
+                tour.push(chosen)
+                visited[chosen] = 1
+                cur = chosen
+                step = step + 1
+            }
+            len = tourLength(tour, distMatrix)
+            antTours.push(tour)
+            antLens.push(len)
+            if (len < bestLen) {
+                bestLen = len
+                bestTour = tour
+            }
+            ant = ant + 1
+        }
+        // Pheromone evaporation with floor clamp
+        i = 0
+        while (i < n) {
+            j = 0
+            while (j < n) {
+                tau[i][j] = tau[i][j] * (1.0 - rho)
+                if (tau[i][j] < 0.01) {
+                    tau[i][j] = 0.01
+                }
+                j = j + 1
+            }
+            i = i + 1
+        }
+        // Pheromone deposit proportional to inverse tour length
+        ant = 0
+        while (ant < antCount) {
+            deposit = qValue / antLens[ant]
+            tour = antTours[ant]
+            k = 0
+            while (k < n) {
+                a = tour[k]
+                b = tour[(k + 1) % n]
+                tau[a][b] = tau[a][b] + deposit
+                tau[b][a] = tau[b][a] + deposit
+                if (tau[a][b] > 10.0) {
+                    tau[a][b] = 10.0
+                }
+                if (tau[b][a] > 10.0) {
+                    tau[b][a] = 10.0
+                }
+                k = k + 1
+            }
+            ant = ant + 1
+        }
+        iter = iter + 1
+    }
+    return [bestLen, bestTour]
+}
+
+identityTour = [0, 1, 2, 3, 4]
+identityLen = tourLength(identityTour, distMatrix)
+optimalLen = bruteForceOptimalTour(distMatrix, cityCount)
+check(validateTour(identityTour, cityCount) == 1, "identity tour should be valid", failRef)
+check(validateTour([0, 0, 1, 2, 3], cityCount) == 0, "duplicate tour should be invalid", failRef)
+check(tourLength([0, 1], [[0, 5], [5, 0]]) == 10, "two city tour length mismatch", failRef)
+check(optimalLen > 0 && optimalLen <= identityLen, "brute force optimum out of range", failRef)
+check(optimalLen < identityLen, "expected optimum strictly better than identity tour", failRef)
+
+resultA = runAco(54321, 8, 20, 0.5, 20.0)
+resultB = runAco(54321, 8, 20, 0.5, 20.0)
+check(validateTour(resultA[1], cityCount) == 1, "aco returned invalid tour", failRef)
+check(tourLength(resultA[1], distMatrix) == resultA[0], "aco best length mismatch", failRef)
+check(resultA[0] >= optimalLen, "aco tour shorter than true optimum impossible", failRef)
+check(resultA[0] <= identityLen, "aco should beat or match identity tour", failRef)
+check(resultA[0] == resultB[0], "aco best length not deterministic", failRef)
+sameTour = 1
+i = 0
+while (i < cityCount) {
+    if (resultA[1][i] != resultB[1][i]) {
+        sameTour = 0
+    }
+    i = i + 1
+}
+check(sameTour == 1, "aco best tour not deterministic", failRef)
+
+print("  cities: 5, ants: 8, iterations: 20")
+print("  brute force optimum:", optimalLen)
+print("  identity tour length:", identityLen)
+print("  aco best tour length:", resultA[0], "tour:", resultA[1])
+
+if (failRef[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] antColonyOptimizationPheromoneEvaporation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] antColonyOptimizationPheromoneEvaporation had", failRef[0], "assertion failures")
+}
