@@ -1,0 +1,243 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Sparse Conditional Constant Propagation Suite ===")
+
+func meetConst(lattice, dest, val, changed) {
+    cur = lattice[dest]
+    if (cur[0] == 0) {
+        lattice[dest] = [1, val]
+        changed[0] = 1
+    } elif (cur[0] == 1) {
+        if (cur[1] != val) {
+            lattice[dest] = [2, 0]
+            changed[0] = 1
+        }
+    }
+    return 0
+}
+
+func meetOver(lattice, dest, changed) {
+    cur = lattice[dest]
+    if (cur[0] != 2) {
+        lattice[dest] = [2, 0]
+        changed[0] = 1
+    }
+    return 0
+}
+
+func applyBinOp(op, a, b) {
+    if (op == "add") {
+        return a + b
+    } elif (op == "sub") {
+        return a - b
+    } elif (op == "mul") {
+        return a * b
+    } elif (op == "lt") {
+        if (a < b) {
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+func evalInstr(instr, lattice, execEdges, bid, changed) {
+    op = instr[0]
+    dest = instr[1]
+    if (op == "const") {
+        meetConst(lattice, dest, instr[2], changed)
+    } elif (op == "unknown") {
+        meetOver(lattice, dest, changed)
+    } elif (op == "copy") {
+        src = lattice[instr[2]]
+        if (src[0] == 1) {
+            meetConst(lattice, dest, src[1], changed)
+        } elif (src[0] == 2) {
+            meetOver(lattice, dest, changed)
+        }
+    } elif (op == "phi") {
+        incoming = instr[2]
+        considered = 0
+        hasUndef = 0
+        hasOver = 0
+        hasConflict = 0
+        gotConst = 0
+        cand = 0
+        j = 0
+        while (j < incoming.size()) {
+            pred = incoming[j][0]
+            valName = incoming[j][1]
+            if (execEdges.has(pred * 1000 + bid)) {
+                considered = considered + 1
+                st = lattice[valName]
+                if (st[0] == 0) {
+                    hasUndef = 1
+                } elif (st[0] == 2) {
+                    hasOver = 1
+                } else {
+                    if (gotConst == 0) {
+                        cand = st[1]
+                        gotConst = 1
+                    } elif (cand != st[1]) {
+                        hasConflict = 1
+                    }
+                }
+            }
+            j = j + 1
+        }
+        if (considered > 0 && hasUndef == 0) {
+            if (hasOver == 1 || hasConflict == 1) {
+                meetOver(lattice, dest, changed)
+            } elif (gotConst == 1) {
+                meetConst(lattice, dest, cand, changed)
+            }
+        }
+    } else {
+        la = lattice[instr[2]]
+        rb = lattice[instr[3]]
+        if (la[0] == 0 || rb[0] == 0) {
+            return 0
+        }
+        if (la[0] == 2 || rb[0] == 2) {
+            meetOver(lattice, dest, changed)
+        } else {
+            val = applyBinOp(op, la[1], rb[1])
+            meetConst(lattice, dest, val, changed)
+        }
+    }
+    return 0
+}
+
+func markEdge(fromId, toId, execBlocks, execEdges, changed) {
+    key = fromId * 1000 + toId
+    if (!execEdges.has(key)) {
+        execEdges[key] = 1
+        changed[0] = 1
+    }
+    if (!execBlocks.has(toId)) {
+        execBlocks[toId] = 1
+        changed[0] = 1
+    }
+    return 0
+}
+
+func runSccp(blocks) {
+    lattice = {}
+    i = 0
+    while (i < blocks.size()) {
+        instrs = blocks[i][1]
+        j = 0
+        while (j < instrs.size()) {
+            lattice[instrs[j][1]] = [0, 0]
+            j = j + 1
+        }
+        i = i + 1
+    }
+    execBlocks = {}
+    execEdges = {}
+    execBlocks[0] = 1
+    changed = [1]
+    rounds = 0
+    while (changed[0] == 1 && rounds < 100) {
+        changed[0] = 0
+        b = 0
+        while (b < blocks.size()) {
+            if (execBlocks.has(b)) {
+                block = blocks[b]
+                instrs = block[1]
+                j = 0
+                while (j < instrs.size()) {
+                    evalInstr(instrs[j], lattice, execEdges, b, changed)
+                    j = j + 1
+                }
+                term = block[2]
+                top = term[0]
+                if (top == "jump") {
+                    markEdge(b, term[1], execBlocks, execEdges, changed)
+                } elif (top == "br") {
+                    condName = term[1]
+                    cst = lattice[condName]
+                    if (cst[0] == 1) {
+                        target = term[3]
+                        if (cst[1] != 0) {
+                            target = term[2]
+                        }
+                        markEdge(b, target, execBlocks, execEdges, changed)
+                    } elif (cst[0] == 2) {
+                        markEdge(b, term[2], execBlocks, execEdges, changed)
+                        markEdge(b, term[3], execBlocks, execEdges, changed)
+                    }
+                }
+            }
+            b = b + 1
+        }
+        rounds = rounds + 1
+    }
+    return [lattice, execBlocks, execEdges, rounds]
+}
+
+failures = [0]
+
+func check(cond, label, failures) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [CHECK FAIL]", label)
+    }
+    return 0
+}
+
+// Branch folds statically, dead block stays unexecuted, phi resolves constant 40
+blocksA = [
+    [0, [["const", "v1", 6], ["const", "v2", 7], ["const", "v0", 20], ["add", "v3", "v1", "v2"], ["lt", "v4", "v3", "v0"]], ["br", "v4", 1, 2]],
+    [1, [["const", "v5", 3], ["mul", "v6", "v5", "v3"]], ["jump", 3]],
+    [2, [["const", "v7", 999], ["mul", "v8", "v7", "v3"]], ["ret", "v8"]],
+    [3, [["phi", "v9", [[1, "v6"], [2, "v8"]]], ["const", "v11", 1], ["add", "v10", "v9", "v11"]], ["ret", "v10"]]
+]
+
+resA = runSccp(blocksA)
+latA = resA[0]
+execA = resA[1]
+check(latA["v3"][0] == 1 && latA["v3"][1] == 13, "v3 constant 13", failures)
+check(latA["v4"][0] == 1 && latA["v4"][1] == 1, "branch condition constant true", failures)
+check(latA["v10"][0] == 1 && latA["v10"][1] == 40, "phi result constant 40", failures)
+check(execA.has(0) && execA.has(1) && execA.has(3), "live blocks executed", failures)
+check(!execA.has(2), "dead block not executed", failures)
+check(latA["v8"][0] == 0, "dead block instruction remains undefined", failures)
+print("  Case A result:", latA["v10"][1])
+
+// Overdefined input turns both branches live, phi conflict becomes overdefined
+blocksB = [
+    [0, [["unknown", "n1"], ["const", "c1", 5], ["lt", "c2", "n1", "c1"]], ["br", "c2", 1, 2]],
+    [1, [["const", "a1", 10]], ["jump", 3]],
+    [2, [["const", "a2", 20]], ["jump", 3]],
+    [3, [["phi", "m1", [[1, "a1"], [2, "a2"]]], ["add", "m2", "m1", "c1"]], ["ret", "m2"]]
+]
+
+resB = runSccp(blocksB)
+latB = resB[0]
+execB = resB[1]
+check(latB["c2"][0] == 2, "unknown branch condition overdefined", failures)
+check(execB.has(1) && execB.has(2) && execB.has(3), "both branch paths executed", failures)
+check(latB["m1"][0] == 2 && latB["m2"][0] == 2, "conflicting phi overdefined", failures)
+check(resB[3] > 0 && resB[3] < 100, "fixed point converges", failures)
+
+// Two live branches produce identical constants, phi stays constant
+blocksC = [
+    [0, [["unknown", "p1"], ["const", "c3", 2], ["lt", "p2", "p1", "c3"]], ["br", "p2", 1, 2]],
+    [1, [["const", "k1", 7]], ["jump", 3]],
+    [2, [["const", "k2", 7]], ["jump", 3]],
+    [3, [["phi", "j1", [[1, "k1"], [2, "k2"]]], ["const", "k3", 3], ["add", "j2", "j1", "k3"]], ["ret", "j2"]]
+]
+
+resC = runSccp(blocksC)
+latC = resC[0]
+check(latC["j1"][0] == 1 && latC["j1"][1] == 7, "identical phi operands stay constant", failures)
+check(latC["j2"][0] == 1 && latC["j2"][1] == 10, "downstream constant fold after phi", failures)
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] constantPropagationSparseConditionalSSA verified in", elapsed, "ms")
+} else {
+    print("[FAIL] constantPropagationSparseConditionalSSA failures:", failures[0])
+}
