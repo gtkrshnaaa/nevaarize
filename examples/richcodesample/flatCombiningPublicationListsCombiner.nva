@@ -1,0 +1,322 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Flat Combining Publication Lists ===")
+
+func createFlatState(counterSize) {
+    counters = []
+    i = 0
+    while (i < counterSize) {
+        counters.push(0)
+        i = i + 1
+    }
+    return [counters, 0, 0, 0, 0, 0]
+}
+
+func createSlot() {
+    return [0, 0, 0, 0, 0, 0, -1, 0]
+}
+
+func createPubList(threadCount) {
+    slots = []
+    i = 0
+    while (i < threadCount) {
+        slots.push(createSlot())
+        i = i + 1
+    }
+    return slots
+}
+
+func publishRequest(slot, ownerTid, opType, key, val, seq) {
+    slot[0] = 1
+    slot[1] = opType
+    slot[2] = key
+    slot[3] = val
+    slot[4] = 0
+    slot[5] = 0
+    slot[6] = ownerTid
+    slot[7] = seq
+}
+
+func applyOp(counters, opType, key, val) {
+    if (opType == 1) {
+        counters[key] = counters[key] + val
+        return counters[key]
+    }
+    if (opType == 2) {
+        counters[key] = val
+        return val
+    }
+    if (opType == 3) {
+        return counters[key]
+    }
+    if (opType == 4) {
+        counters[key] = counters[key] - val
+        return counters[key]
+    }
+    return -1
+}
+
+func applySlot(state, slot) {
+    if (slot[0] == 0) {
+        return 0
+    }
+    result = applyOp(state[0], slot[1], slot[2], slot[3])
+    slot[5] = result
+    slot[4] = 1
+    slot[0] = 0
+    state[2] = state[2] + 1
+    return 1
+}
+
+func scanOnce(state, slots) {
+    applied = 0
+    i = 0
+    while (i < slots.size()) {
+        if (slots[i][0] == 1) {
+            applied = applied + applySlot(state, slots[i])
+        }
+        i = i + 1
+    }
+    return applied
+}
+
+func tryAcquireCombiner(state, tid) {
+    if (state[1] == 0) {
+        state[1] = 1
+        return 1
+    }
+    state[5] = state[5] + 1
+    return 0
+}
+
+func releaseCombiner(state) {
+    state[1] = 0
+}
+
+func recordCombinerRun(state, total) {
+    state[3] = state[3] + 1
+    if (total > state[4]) {
+        state[4] = total
+    }
+}
+
+func combineLoop(state, slots) {
+    total = 0
+    passes = 0
+    while (passes < 200) {
+        passes = passes + 1
+        applied = scanOnce(state, slots)
+        total = total + applied
+        if (applied == 0) {
+            break
+        }
+    }
+    recordCombinerRun(state, total)
+    return total
+}
+
+func combinerAcquireAndRun(state, slots, tid) {
+    if (tryAcquireCombiner(state, tid) == 0) {
+        return -1
+    }
+    total = combineLoop(state, slots)
+    releaseCombiner(state)
+    return total
+}
+
+func buildThreadOps(tid, opCount) {
+    ops = []
+    privateKey = 10 + tid
+    amount = tid + 2
+    privateAcc = 0
+    j = 0
+    while (j < opCount) {
+        mode = j % 3
+        if (mode == 0) {
+            privateAcc = privateAcc + amount
+            ops.push([1, privateKey, amount, privateAcc])
+        } elif (mode == 1) {
+            ops.push([1, 0, 1, -1])
+        } else {
+            ops.push([3, privateKey, 0, privateAcc])
+        }
+        j = j + 1
+    }
+    return ops
+}
+
+failures = 0
+
+state1 = createFlatState(20)
+slots1 = createPubList(1)
+if (combinerAcquireAndRun(state1, slots1, 0) != 0) {
+    print("[FAIL] empty publication scan should return zero")
+    failures = failures + 1
+}
+if (state1[1] != 0 || state1[2] != 0) {
+    print("[FAIL] empty combiner run mutated state or lock")
+    failures = failures + 1
+}
+publishRequest(slots1[0], 0, 2, 1, 5, 0)
+if (combinerAcquireAndRun(state1, slots1, 0) != 1) {
+    print("[FAIL] single publication apply failed")
+    failures = failures + 1
+}
+if (state1[0][1] != 5 || slots1[0][4] != 1 || slots1[0][5] != 5 || slots1[0][0] != 0) {
+    print("[FAIL] set publication result mismatch")
+    failures = failures + 1
+}
+publishRequest(slots1[0], 0, 4, 1, 2, 1)
+combinerAcquireAndRun(state1, slots1, 0)
+publishRequest(slots1[0], 0, 3, 1, 0, 2)
+combinerAcquireAndRun(state1, slots1, 0)
+if (state1[0][1] != 3 || slots1[0][5] != 3) {
+    print("[FAIL] decrement and get publication mismatch")
+    failures = failures + 1
+}
+print("  Single thread publication lifecycle and empty scan verified")
+
+threadCount = 4
+opCount = 12
+slotsMain = createPubList(threadCount)
+stateMain = createFlatState(20)
+allOps = []
+tid = 0
+while (tid < threadCount) {
+    allOps.push(buildThreadOps(tid, opCount))
+    tid = tid + 1
+}
+opIndex = [0, 0, 0, 0]
+completedThreads = [0, 0, 0, 0]
+resultChecks = 0
+totalOps = threadCount * opCount
+guard = 0
+while (guard < 2000) {
+    guard = guard + 1
+    // observe completions and publish next requests
+    tid = 0
+    while (tid < threadCount) {
+        slot = slotsMain[tid]
+        if (slot[0] == 0 && slot[4] == 1) {
+            opRef = allOps[tid][opIndex[tid] - 1]
+            expected = opRef[3]
+            if (expected >= 0) {
+                resultChecks = resultChecks + 1
+                if (slot[5] != expected) {
+                    print("[FAIL] thread result mismatch tid", tid, "got", slot[5], "expected", expected)
+                    failures = failures + 1
+                }
+            }
+            completedThreads[tid] = completedThreads[tid] + 1
+            slot[4] = 0
+        }
+        if (opIndex[tid] < opCount && slot[0] == 0 && slot[4] == 0) {
+            op = allOps[tid][opIndex[tid]]
+            publishRequest(slot, tid, op[0], op[1], op[2], opIndex[tid])
+            opIndex[tid] = opIndex[tid] + 1
+        }
+        tid = tid + 1
+    }
+    activeCount = 0
+    tid = 0
+    while (tid < threadCount) {
+        if (slotsMain[tid][0] == 1) {
+            activeCount = activeCount + 1
+        }
+        tid = tid + 1
+    }
+    if (activeCount > 0) {
+        combinerTid = -1
+        tid = 0
+        while (tid < threadCount) {
+            if (combinerTid == -1 && slotsMain[tid][0] == 1) {
+                combinerTid = tid
+            }
+            tid = tid + 1
+        }
+        if (tryAcquireCombiner(stateMain, combinerTid) == 1) {
+            tid = 0
+            while (tid < threadCount) {
+                if (tid != combinerTid && slotsMain[tid][0] == 1) {
+                    tryAcquireCombiner(stateMain, tid)
+                }
+                tid = tid + 1
+            }
+            combineLoop(stateMain, slotsMain)
+            releaseCombiner(stateMain)
+        }
+    }
+    doneAll = 1
+    tid = 0
+    while (tid < threadCount) {
+        if (completedThreads[tid] < opCount || slotsMain[tid][0] == 1) {
+            doneAll = 0
+        }
+        tid = tid + 1
+    }
+    if (doneAll == 1) {
+        break
+    }
+}
+if (stateMain[2] != totalOps || resultChecks != 32) {
+    print("[FAIL] application or result check count mismatch:", stateMain[2], resultChecks)
+    failures = failures + 1
+}
+if (stateMain[0][0] != 16 || stateMain[0][10] != 8 || stateMain[0][11] != 12 || stateMain[0][12] != 16 || stateMain[0][13] != 20) {
+    print("[FAIL] shared or private counters mismatch")
+    failures = failures + 1
+}
+if (stateMain[3] != 12 || stateMain[4] != 4) {
+    print("[FAIL] combiner run or batch metric mismatch runs", stateMain[3], "max", stateMain[4])
+    failures = failures + 1
+}
+if (stateMain[5] == 0 || stateMain[1] != 0) {
+    print("[FAIL] combiner contention or lock release check failed")
+    failures = failures + 1
+}
+factorPercent = (stateMain[2] * 100) / stateMain[3]
+if (factorPercent != 400) {
+    print("[FAIL] combining factor percent mismatch:", factorPercent)
+    failures = failures + 1
+}
+print("  Multi thread combine batches verified:", stateMain[2], "ops in", stateMain[3], "runs, max batch", stateMain[4], "contention", stateMain[5])
+
+state3 = createFlatState(8)
+slots3 = createPubList(3)
+publishRequest(slots3[0], 0, 1, 1, 4, 0)
+publishRequest(slots3[1], 1, 1, 2, 7, 0)
+if (tryAcquireCombiner(state3, 0) != 1) {
+    print("[FAIL] combiner acquire failed")
+    failures = failures + 1
+}
+if (tryAcquireCombiner(state3, 1) != 0) {
+    print("[FAIL] second combiner acquired locked section")
+    failures = failures + 1
+}
+firstPass = scanOnce(state3, slots3)
+publishRequest(slots3[2], 2, 1, 1, 6, 0)
+secondPass = scanOnce(state3, slots3)
+thirdPass = scanOnce(state3, slots3)
+recordCombinerRun(state3, firstPass + secondPass)
+releaseCombiner(state3)
+if (firstPass != 2 || secondPass != 1 || thirdPass != 0) {
+    print("[FAIL] late publication scan counts mismatch:", firstPass, secondPass, thirdPass)
+    failures = failures + 1
+}
+if (state3[0][1] != 10 || state3[0][2] != 7 || slots3[2][4] != 1 || state3[1] != 0) {
+    print("[FAIL] late arrival state mismatch")
+    failures = failures + 1
+}
+if (state3[3] != 1 || state3[4] != 3) {
+    print("[FAIL] late arrival combiner metrics mismatch")
+    failures = failures + 1
+}
+print("  Late publication during locked combiner scan verified")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] flatCombiningPublicationListsCombiner verified in", elapsed, "ms")
+} else {
+    print("[FAIL] flatCombiningPublicationListsCombiner failures:", failures)
+}
