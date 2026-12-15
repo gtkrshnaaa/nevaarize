@@ -1,0 +1,167 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Single Tape Deterministic Turing Machine ===")
+
+// Tape is a sparse map position -> symbol; blank is supplied per machine
+// Transition rule layout: [nextState, writeSymbol, moveDelta]
+
+func addTransition(delta, fromState, readSymbol, toState, writeSymbol, moveDelta) {
+    if (!delta.has(fromState)) {
+        delta[fromState] = {}
+    }
+    delta[fromState][readSymbol] = [toState, writeSymbol, moveDelta]
+    return 0
+}
+
+func tapeRead(tape, pos, blank) {
+    if (tape.has(pos)) {
+        return tape[pos]
+    }
+    return blank
+}
+
+func tapeWindow(tape, left, right, blank) {
+    out = ""
+    pos = left
+    while (pos <= right) {
+        out = out + tapeRead(tape, pos, blank)
+        pos = pos + 1
+    }
+    return out
+}
+
+func countSymbol(tape, left, right, symbol, blank) {
+    count = 0
+    pos = left
+    while (pos <= right) {
+        if (tapeRead(tape, pos, blank) == symbol) {
+            count = count + 1
+        }
+        pos = pos + 1
+    }
+    return count
+}
+
+// Returns [status, state, steps, head, tape] where status is accept, reject, stuck, timeout
+func runTm(delta, startState, inputSymbols, blank, acceptState, rejectState, maxSteps) {
+    tape = {}
+    i = 0
+    while (i < inputSymbols.size()) {
+        tape[i] = inputSymbols[i]
+        i = i + 1
+    }
+    state = startState
+    head = 0
+    steps = 0
+    status = "running"
+
+    while (status == "running") {
+        if (state == acceptState) {
+            status = "accept"
+        } elif (state == rejectState) {
+            status = "reject"
+        } elif (steps >= maxSteps) {
+            status = "timeout"
+        } else {
+            symbol = tapeRead(tape, head, blank)
+            if (!delta.has(state)) {
+                status = "stuck"
+            } elif (!delta[state].has(symbol)) {
+                status = "stuck"
+            } else {
+                rule = delta[state][symbol]
+                tape[head] = rule[1]
+                state = rule[0]
+                head = head + rule[2]
+                steps = steps + 1
+            }
+        }
+    }
+
+    return [status, state, steps, head, tape]
+}
+
+func checkCase(condition, label) {
+    if (condition) {
+        print("  ok:", label)
+        return 0
+    }
+    print("  FAIL:", label)
+    return 1
+}
+
+failures = 0
+
+// Machine 1: bit complement scanning right until blank
+flipDelta = {}
+addTransition(flipDelta, "scan", "0", "scan", "1", 1)
+addTransition(flipDelta, "scan", "1", "scan", "0", 1)
+addTransition(flipDelta, "scan", "b", "done", "b", 0)
+
+result1 = runTm(flipDelta, "scan", ["1", "0", "1", "1"], "b", "done", "reject", 1000)
+window1 = tapeWindow(result1[4], 0, 3, "b")
+failures = failures + checkCase(result1[0] == "accept" && result1[1] == "done" && result1[2] == 5 && result1[3] == 4 && window1 == "0100", "bit complement machine flips 1011 to 0100 in five steps")
+
+// Empty input boundary on same machine
+result2 = runTm(flipDelta, "scan", [], "b", "done", "reject", 1000)
+window2 = tapeWindow(result2[4], 0, 0, "b")
+failures = failures + checkCase(result2[0] == "accept" && result2[2] == 1 && result2[3] == 0 && window2 == "b", "empty input halts on blank transition in one step")
+
+// Machine 2: binary increment with carry propagation
+incDelta = {}
+addTransition(incDelta, "start", "0", "start", "0", 1)
+addTransition(incDelta, "start", "1", "start", "1", 1)
+addTransition(incDelta, "start", "b", "carry", "b", -1)
+addTransition(incDelta, "carry", "1", "carry", "0", -1)
+addTransition(incDelta, "carry", "0", "accept", "1", -1)
+addTransition(incDelta, "carry", "b", "accept", "1", 1)
+
+result3 = runTm(incDelta, "start", ["1", "0", "1", "1"], "b", "accept", "reject", 1000)
+window3 = tapeWindow(result3[4], 0, 3, "b")
+failures = failures + checkCase(result3[0] == "accept" && result3[2] == 8 && window3 == "1100", "binary increment turns 1011 into 1100")
+
+// Carry propagation across all ones extends tape to negative index
+result4 = runTm(incDelta, "start", ["1", "1", "1"], "b", "accept", "reject", 1000)
+window4 = tapeWindow(result4[4], -1, 2, "b")
+failures = failures + checkCase(result4[0] == "accept" && result4[2] == 8 && result4[3] == 0 && window4 == "1000", "binary increment of 111 writes carry at negative tape cell producing 1000")
+
+// Machine 3: classic three state busy beaver on blank symbol 0
+bbDelta = {}
+addTransition(bbDelta, "A", "0", "B", "1", 1)
+addTransition(bbDelta, "A", "1", "H", "1", 1)
+addTransition(bbDelta, "B", "0", "C", "0", 1)
+addTransition(bbDelta, "B", "1", "B", "1", 1)
+addTransition(bbDelta, "C", "0", "C", "1", -1)
+addTransition(bbDelta, "C", "1", "A", "1", -1)
+
+busy1 = runTm(bbDelta, "A", [], "0", "H", "R", 1000)
+windowBusy1 = tapeWindow(busy1[4], -1, 4, "0")
+onesBusy = countSymbol(busy1[4], -1, 4, "1", "0")
+failures = failures + checkCase(busy1[0] == "accept" && busy1[1] == "H" && busy1[2] == 14 && busy1[3] == 2 && windowBusy1 == "111111" && onesBusy == 6, "three state busy beaver halts in 14 steps with six ones")
+
+busy2 = runTm(bbDelta, "A", [], "0", "H", "R", 1000)
+windowBusy2 = tapeWindow(busy2[4], -1, 4, "0")
+deterministic = busy1[0] == busy2[0] && busy1[1] == busy2[1] && busy1[2] == busy2[2] && busy1[3] == busy2[3] && windowBusy1 == windowBusy2
+failures = failures + checkCase(deterministic, "repeated busy beaver run produces identical state, head, steps, and tape window")
+
+// Missing transition halts as stuck without inventing a step count
+stuckDelta = {}
+stuckResult = runTm(stuckDelta, "start", ["1"], "b", "done", "reject", 100)
+failures = failures + checkCase(stuckResult[0] == "stuck" && stuckResult[2] == 0 && stuckResult[3] == 0, "missing transition reports stuck with zero steps")
+
+// Explicit reject state
+rejectDelta = {}
+addTransition(rejectDelta, "start", "0", "reject", "0", 0)
+rejectResult = runTm(rejectDelta, "start", ["0"], "b", "accept", "reject", 100)
+failures = failures + checkCase(rejectResult[0] == "reject" && rejectResult[1] == "reject" && rejectResult[2] == 1, "transition into reject state halts with reject status")
+
+// Step bound stops long running machine
+timeoutResult = runTm(bbDelta, "A", [], "0", "H", "R", 5)
+failures = failures + checkCase(timeoutResult[0] == "timeout" && timeoutResult[2] == 5, "step bound halts busy beaver at five steps")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] singleTapeDeterministicTuringMachine verified in", elapsed, "ms")
+} else {
+    print("[FAIL] singleTapeDeterministicTuringMachine had", failures, "failed assertions")
+}
