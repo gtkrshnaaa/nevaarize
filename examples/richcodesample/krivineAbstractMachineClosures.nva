@@ -1,0 +1,182 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Krivine Abstract Machine ===")
+
+// Term layout: ["var", index], ["lam", body], ["app", fn, arg]
+
+func appendAll(dst, src) {
+    i = 0
+    while (i < src.size()) {
+        dst.push(src[i])
+        i = i + 1
+    }
+    return 0
+}
+
+func astVar(index) {
+    return ["var", index]
+}
+
+func astLam(body) {
+    return ["lam", body]
+}
+
+func astApp(fn, arg) {
+    return ["app", fn, arg]
+}
+
+func termEquals(left, right) {
+    if (left[0] != right[0]) {
+        return 0
+    }
+    if (left[0] == "var") {
+        if (left[1] == right[1]) {
+            return 1
+        }
+        return 0
+    }
+    if (left[0] == "lam") {
+        return termEquals(left[1], right[1])
+    }
+    if (left[0] == "app") {
+        if (termEquals(left[1], right[1]) == 1 && termEquals(left[2], right[2]) == 1) {
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+func termIsClosed(term, depth) {
+    kind = term[0]
+    if (kind == "var") {
+        if (term[1] < depth) {
+            return 1
+        }
+        return 0
+    }
+    if (kind == "lam") {
+        return termIsClosed(term[1], depth + 1)
+    }
+    if (kind == "app") {
+        if (termIsClosed(term[1], depth) == 1 && termIsClosed(term[2], depth) == 1) {
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+// Environment array is indexed directly by de Bruijn index; each entry is a closure [term, env]
+func evalKrivine(term, maxSteps) {
+    control = term
+    env = []
+    stack = []
+    steps = 0
+    status = "running"
+    resultTerm = []
+    resultEnv = []
+
+    while (status == "running") {
+        if (steps >= maxSteps) {
+            status = "timeout"
+        } else {
+            tag = control[0]
+            if (tag == "app") {
+                stack.push([control[2], env])
+                control = control[1]
+                steps = steps + 1
+            } elif (tag == "lam") {
+                if (stack.size() == 0) {
+                    status = "whnf"
+                    resultTerm = control
+                    if (termIsClosed(control, 0) == 1) {
+                        resultEnv = []
+                    } else {
+                        resultEnv = env
+                    }
+                } else {
+                    argClosure = stack.pop()
+                    newEnv = []
+                    newEnv.push(argClosure)
+                    appendAll(newEnv, env)
+                    env = newEnv
+                    control = control[1]
+                    steps = steps + 1
+                }
+            } elif (tag == "var") {
+                idx = control[1]
+                if (idx < 0 || idx >= env.size()) {
+                    status = "stuck"
+                } else {
+                    closure = env[idx]
+                    control = closure[0]
+                    env = closure[1]
+                    steps = steps + 1
+                }
+            } else {
+                status = "badTerm"
+            }
+        }
+    }
+
+    return [status, resultTerm, resultEnv, steps, stack.size()]
+}
+
+func checkCase(condition, label) {
+    if (condition) {
+        print("  ok:", label)
+        return 0
+    }
+    print("  FAIL:", label)
+    return 1
+}
+
+failures = 0
+
+identityTerm = astLam(astVar(0))
+constTerm = astLam(astLam(astVar(1)))
+trueTerm = astLam(astLam(astVar(1)))
+falseTerm = astLam(astLam(astVar(0)))
+
+// Test 1: identity applied to identity
+out1 = evalKrivine(astApp(identityTerm, identityTerm), 1000)
+failures = failures + checkCase(out1[0] == "whnf" && termEquals(out1[1], identityTerm) == 1 && out1[2].size() == 0, "identity applied to identity yields identity closure")
+
+// Test 2: K applied to I and K selects I
+out2 = evalKrivine(astApp(astApp(constTerm, identityTerm), constTerm), 1000)
+failures = failures + checkCase(out2[0] == "whnf" && termEquals(out2[1], identityTerm) == 1 && out2[2].size() == 0, "K applied to I and K selects I closure")
+
+// Test 3: call by name discards divergent argument without evaluating it
+selfApp = astLam(astApp(astVar(0), astVar(0)))
+omega = astApp(selfApp, selfApp)
+out3 = evalKrivine(astApp(astApp(constTerm, identityTerm), omega), 1000)
+failures = failures + checkCase(out3[0] == "whnf" && termEquals(out3[1], identityTerm) == 1 && out3[3] < 20, "call by name discards omega argument supplied to K")
+
+// Test 4: Church boolean negation on true
+notTerm = astLam(astApp(astApp(astVar(0), falseTerm), trueTerm))
+out4 = evalKrivine(astApp(notTerm, trueTerm), 1000)
+failures = failures + checkCase(out4[0] == "whnf" && termEquals(out4[1], falseTerm) == 1 && out4[2].size() == 0, "not true evaluates to false closure")
+
+// Test 5: Church boolean negation on false
+out5 = evalKrivine(astApp(notTerm, falseTerm), 1000)
+failures = failures + checkCase(out5[0] == "whnf" && termEquals(out5[1], trueTerm) == 1 && out5[2].size() == 0, "not false evaluates to true closure")
+
+// Test 6: environment closure re-entry under self application
+out6 = evalKrivine(astApp(selfApp, identityTerm), 1000)
+failures = failures + checkCase(out6[0] == "whnf" && termEquals(out6[1], identityTerm) == 1 && out6[2].size() == 0, "self application of identity with closure environment yields identity")
+
+// Test 7: partial application returns lambda closure with captured argument
+partial = evalKrivine(astApp(constTerm, identityTerm), 1000)
+failures = failures + checkCase(partial[0] == "whnf" && partial[1][0] == "lam" && partial[2].size() == 1, "K applied to I returns lambda closure carrying captured environment")
+
+// Test 8: step limit bounds non terminating self application
+out8 = evalKrivine(omega, 25)
+failures = failures + checkCase(out8[0] == "timeout" && out8[3] == 25, "step limit stops evaluation of omega deterministically")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] krivineAbstractMachineClosures verified in", elapsed, "ms")
+} else {
+    print("[FAIL] krivineAbstractMachineClosures had", failures, "failed assertions")
+}
