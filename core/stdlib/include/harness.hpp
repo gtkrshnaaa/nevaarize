@@ -1,16 +1,26 @@
 #ifndef NEVAARIZE_STDLIB_HARNESS_HPP
 #define NEVAARIZE_STDLIB_HARNESS_HPP
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace nevaarize {
 namespace stdlib {
 
-// Native transport primitives for the headless JSON harness runtime.
-// stdout is reserved for protocol frames; diagnostics go to stderr.
+struct WorkerResult {
+    int exitCode = -1;
+    bool timedOut = false;
+    std::string stdoutText;
+    std::string stderrText;
+};
+
+// Native transport, capability, session, job, and worker isolation runtime
+// for the headless JSON harness.
 class HarnessRuntime {
 public:
     static HarnessRuntime& instance();
@@ -28,6 +38,28 @@ public:
     int64_t resetMetrics();
     size_t maxLineBytes() const;
 
+    int64_t listenUnix(const std::string& path);
+    int64_t acceptUnix();
+    int64_t closeUnix();
+
+    std::string env(const std::string& name) const;
+    int64_t setCapabilities(int64_t mask);
+    int64_t capabilities() const;
+    bool hasCapability(uint32_t bit) const;
+
+    int64_t jobOpen(const std::string& jobId);
+    int64_t jobClose(const std::string& jobId);
+    int64_t jobCancel(const std::string& jobId);
+    int64_t jobIsCancelled(const std::string& jobId) const;
+    int64_t jobActiveCount() const;
+    int64_t setMaxJobs(int64_t maxJobs);
+    int64_t sessionOpen(const std::string& sessionId);
+    int64_t sessionClose(const std::string& sessionId);
+    int64_t sessionExists(const std::string& sessionId) const;
+    int64_t sessionCount() const;
+
+    WorkerResult runWorker(const std::string& scriptPath, const std::string& input, int64_t timeoutMs);
+
 private:
     HarnessRuntime();
     bool fillReadBuffer();
@@ -38,12 +70,27 @@ private:
     char readBuffer[65536];
     size_t readPos;
     size_t readLen;
+    int inputFd;
+    int outputFd;
     bool eofFlag;
     bool truncatedFlag;
     size_t maxLineBytesLimit;
     int64_t totalBytesRead;
     int64_t totalBytesWritten;
     int64_t totalLinesRead;
+
+    std::mutex unixMutex;
+    int listenFd;
+    int clientFd;
+    std::string unixPath;
+
+    std::atomic<uint32_t> capabilityMask;
+
+    mutable std::mutex jobMutex;
+    std::unordered_map<std::string, bool> activeJobs;
+    std::unordered_map<std::string, bool> cancelledJobs;
+    std::unordered_set<std::string> sessions;
+    size_t maxConcurrentJobs;
 };
 
 } // namespace stdlib

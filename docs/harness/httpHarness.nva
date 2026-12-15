@@ -1,0 +1,37 @@
+import stdlib http as http
+import stdlib json as j
+import stdlib harness as h
+
+func handleRpc(req) {
+    bodyText = req["body"]
+    if (j.IsValid(bodyText) == 0) {
+        return j.Stringify({"jsonrpc": "2.0", "id": 0, "error": {"code": -32700, "message": j.LastError()}})
+    }
+    parsed = j.ParseJSONString(bodyText)
+    requestId = 0
+    if (parsed.has("id")) {
+        requestId = parsed["id"]
+    }
+    methodName = ""
+    if (parsed.has("method")) {
+        methodName = parsed["method"]
+    }
+    if (methodName == "system.ping") {
+        return j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": {"ok": 1, "protocol": "1.0"}})
+    }
+    if (methodName == "echo") {
+        params = {}
+        if (parsed.has("params")) {
+            params = parsed["params"]
+        }
+        return j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": params})
+    }
+    return j.Stringify({"jsonrpc": "2.0", "id": requestId, "error": {"code": -32601, "message": "method_not_found"}})
+}
+
+server = http.Server(0)
+http.Route(server, "POST", "/rpc", handleRpc)
+portNumber = http.ListenAsync(server)
+h.writeLine("HARNESS_HTTP_PORT=" + portNumber)
+line = h.readLine()
+http.Stop(server)

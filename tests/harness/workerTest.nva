@@ -1,0 +1,8 @@
+import stdlib harness as h
+import stdlib json as j
+
+echoResult = h.runWorker("tests/harness/workerEcho.nva", "hello", 2000)
+crashResult = h.runWorker("tests/harness/workerCrash.nva", "", 2000)
+slowResult = h.runWorker("tests/harness/workerSleep.nva", "", 50)
+combined = {"echo": echoResult, "crash": crashResult, "slow": slowResult}
+print(j.Stringify(combined))

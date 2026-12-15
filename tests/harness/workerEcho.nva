@@ -1,0 +1,4 @@
+import stdlib harness as h
+
+line = h.readLine()
+print("worker:" + line)

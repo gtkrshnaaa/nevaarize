@@ -361,6 +361,7 @@ extern "C" int64_t jit_string_is_valid_utf8(void* strPtr) {
 }
 
 static bool jitExtractString(void* strPtr, const char*& data, size_t& length);
+static JITValueResult jit_value_to_result(const nevaarize::Value& val);
 
 extern "C" int64_t jit_string_view_root(void* strPtr) {
     JITExecutionGuard guard;
@@ -583,6 +584,113 @@ extern "C" int64_t jit_harness_linesRead() {
 extern "C" int64_t jit_harness_resetMetrics() {
     JITExecutionGuard guard;
     return nevaarize::stdlib::HarnessRuntime::instance().resetMetrics();
+}
+
+static std::string jitExtractStringValue(void* strPtr) {
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(strPtr, data, length);
+    return std::string(data ? data : "", length);
+}
+
+extern "C" int64_t jit_harness_listenUnix(void* pathPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().listenUnix(jitExtractStringValue(pathPtr));
+}
+
+extern "C" int64_t jit_harness_acceptUnix() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().acceptUnix();
+}
+
+extern "C" int64_t jit_harness_closeUnix() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().closeUnix();
+}
+
+extern "C" void* jit_harness_env(void* namePtr) {
+    JITExecutionGuard guard;
+    std::string value = nevaarize::stdlib::HarnessRuntime::instance().env(jitExtractStringValue(namePtr));
+    void* result = jit_alloc_string_len(static_cast<int64_t>(value.size()));
+    if (result) {
+        if (!value.empty()) std::memcpy(result, value.data(), value.size());
+        static_cast<char*>(result)[value.size()] = '\0';
+    }
+    return result;
+}
+
+extern "C" int64_t jit_harness_setCapabilities(int64_t mask) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().setCapabilities(mask);
+}
+
+extern "C" int64_t jit_harness_capabilities() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().capabilities();
+}
+
+extern "C" int64_t jit_harness_jobOpen(void* idPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().jobOpen(jitExtractStringValue(idPtr));
+}
+
+extern "C" int64_t jit_harness_jobClose(void* idPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().jobClose(jitExtractStringValue(idPtr));
+}
+
+extern "C" int64_t jit_harness_jobCancel(void* idPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().jobCancel(jitExtractStringValue(idPtr));
+}
+
+extern "C" int64_t jit_harness_jobIsCancelled(void* idPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().jobIsCancelled(jitExtractStringValue(idPtr));
+}
+
+extern "C" int64_t jit_harness_jobActiveCount() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().jobActiveCount();
+}
+
+extern "C" int64_t jit_harness_setMaxJobs(int64_t maxJobs) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().setMaxJobs(maxJobs);
+}
+
+extern "C" int64_t jit_harness_sessionOpen(void* idPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().sessionOpen(jitExtractStringValue(idPtr));
+}
+
+extern "C" int64_t jit_harness_sessionClose(void* idPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().sessionClose(jitExtractStringValue(idPtr));
+}
+
+extern "C" int64_t jit_harness_sessionExists(void* idPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().sessionExists(jitExtractStringValue(idPtr));
+}
+
+extern "C" int64_t jit_harness_sessionCount() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().sessionCount();
+}
+
+extern "C" void* jit_harness_runWorker(void* scriptPtr, void* inputPtr, int64_t timeoutMs) {
+    JITExecutionGuard guard;
+    nevaarize::stdlib::WorkerResult res = nevaarize::stdlib::HarnessRuntime::instance().runWorker(
+        jitExtractStringValue(scriptPtr), jitExtractStringValue(inputPtr), timeoutMs);
+    auto mapInst = std::make_shared<nevaarize::MapInstance>();
+    mapInst->entries[nevaarize::Value::fromString("exitCode")] = nevaarize::Value::fromInt(res.exitCode);
+    mapInst->entries[nevaarize::Value::fromString("timedOut")] = nevaarize::Value::fromBool(res.timedOut);
+    mapInst->entries[nevaarize::Value::fromString("stdout")] = nevaarize::Value::fromString(res.stdoutText);
+    mapInst->entries[nevaarize::Value::fromString("stderr")] = nevaarize::Value::fromString(res.stderrText);
+    nevaarize::Value value = nevaarize::Value::fromMap(mapInst);
+    JITValueResult converted = jit_value_to_result(value);
+    return converted.ptr;
 }
 
 // Global source directory for CSV path resolution (set per-compilation)
@@ -1249,6 +1357,7 @@ extern "C" void* jit_csv_parse_string(const char* csvContent) {
 // --- IO Module Bridges ---
 extern "C" void* jit_io_read_file(const char* path) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(1)) return jit_alloc_string("");
     if (!path) return jit_alloc_string("");
     std::string pathStr(path);
     if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
@@ -1263,6 +1372,7 @@ extern "C" void* jit_io_read_file(const char* path) {
 
 extern "C" int64_t jit_io_write_file(const char* path, const char* content) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(2)) return 0;
     if (!path || !content) return 0;
     std::string pathStr(path);
     if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
@@ -1276,6 +1386,7 @@ extern "C" int64_t jit_io_write_file(const char* path, const char* content) {
 
 extern "C" int64_t jit_io_append_file(const char* path, const char* content) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(2)) return 0;
     if (!path || !content) return 0;
     std::string pathStr(path);
     if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
@@ -1289,6 +1400,7 @@ extern "C" int64_t jit_io_append_file(const char* path, const char* content) {
 
 extern "C" int64_t jit_io_file_exists(const char* path) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(1)) return 0;
     if (!path) return 0;
     std::string pathStr(path);
     if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
@@ -2969,10 +3081,14 @@ static void* jit_http_perform_request(const char* httpMethod, const char* url,
 }
 
 extern "C" void* jit_http_get(const char* url) {
+    JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(4)) return jit_alloc_map(0);
     return jit_http_perform_request("GET", url, nullptr, nullptr);
 }
 
 extern "C" void* jit_http_post(const char* url, const char* postBody, const char* contentType) {
+    JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(4)) return jit_alloc_map(0);
     return jit_http_perform_request("POST", url, postBody, contentType);
 }
 

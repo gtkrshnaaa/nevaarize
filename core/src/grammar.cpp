@@ -204,8 +204,14 @@ void GrammarChecker::initBuiltins() {
     stdlibMethods["harness"] = {
         "readLine", "eof", "lastLineTruncated", "writeLine", "write",
         "flush", "log", "bytesRead", "bytesWritten", "linesRead", "resetMetrics",
+        "listenUnix", "acceptUnix", "closeUnix", "env", "setCapabilities", "capabilities",
+        "jobOpen", "jobClose", "jobCancel", "jobIsCancelled", "jobActiveCount", "setMaxJobs",
+        "sessionOpen", "sessionClose", "sessionExists", "sessionCount", "runWorker",
         "ReadLine", "Eof", "LastLineTruncated", "WriteLine", "Write",
-        "Flush", "Log", "BytesRead", "BytesWritten", "LinesRead", "ResetMetrics"
+        "Flush", "Log", "BytesRead", "BytesWritten", "LinesRead", "ResetMetrics",
+        "ListenUnix", "AcceptUnix", "CloseUnix", "Env", "SetCapabilities", "Capabilities",
+        "JobOpen", "JobClose", "JobCancel", "JobIsCancelled", "JobActiveCount", "SetMaxJobs",
+        "SessionOpen", "SessionClose", "SessionExists", "SessionCount", "RunWorker"
     };
 }
 

@@ -1,0 +1,24 @@
+import stdlib harness as h
+import stdlib io as io
+
+initialCapabilities = h.capabilities()
+h.setCapabilities(0)
+zeroCapabilities = h.capabilities()
+readDenied = io.ReadFile("README.md")
+writeDenied = io.WriteFile("/tmp/nva_capability_test", "denied")
+existsDenied = io.FileExists("README.md")
+envDenied = h.env("NEVAARIZE_TEST_ENV")
+
+h.setCapabilities(8)
+envAllowed = h.env("NEVAARIZE_TEST_ENV")
+readStillDenied = io.ReadFile("README.md")
+
+if (initialCapabilities == 15 && zeroCapabilities == 0 && readDenied == "" && writeDenied == 0 && existsDenied == 0 && envDenied == "") {
+    if (envAllowed == "ok" && readStillDenied == "") {
+        print("[PASS] capabilityTest")
+    } else {
+        print("[FAIL] capability select bits")
+    }
+} else {
+    print("[FAIL] capability default or deny")
+}

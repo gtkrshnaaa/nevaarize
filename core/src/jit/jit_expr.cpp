@@ -3019,6 +3019,23 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "bytesWritten" || memberName == "BytesWritten") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_bytesWritten); requiredArgs = 0; }
                             else if (memberName == "linesRead" || memberName == "LinesRead") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_linesRead); requiredArgs = 0; }
                             else if (memberName == "resetMetrics" || memberName == "ResetMetrics") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_resetMetrics); requiredArgs = 0; }
+                            else if (memberName == "listenUnix" || memberName == "ListenUnix") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_listenUnix); requiredArgs = 1; }
+                            else if (memberName == "acceptUnix" || memberName == "AcceptUnix") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_acceptUnix); requiredArgs = 0; }
+                            else if (memberName == "closeUnix" || memberName == "CloseUnix") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_closeUnix); requiredArgs = 0; }
+                            else if (memberName == "env" || memberName == "Env") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_env); requiredArgs = 1; retType = 4; }
+                            else if (memberName == "setCapabilities" || memberName == "SetCapabilities") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_setCapabilities); requiredArgs = 1; }
+                            else if (memberName == "capabilities" || memberName == "Capabilities") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_capabilities); requiredArgs = 0; }
+                            else if (memberName == "jobOpen" || memberName == "JobOpen") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobOpen); requiredArgs = 1; }
+                            else if (memberName == "jobClose" || memberName == "JobClose") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobClose); requiredArgs = 1; }
+                            else if (memberName == "jobCancel" || memberName == "JobCancel") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobCancel); requiredArgs = 1; }
+                            else if (memberName == "jobIsCancelled" || memberName == "JobIsCancelled") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobIsCancelled); requiredArgs = 1; }
+                            else if (memberName == "jobActiveCount" || memberName == "JobActiveCount") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobActiveCount); requiredArgs = 0; }
+                            else if (memberName == "setMaxJobs" || memberName == "SetMaxJobs") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_setMaxJobs); requiredArgs = 1; }
+                            else if (memberName == "sessionOpen" || memberName == "SessionOpen") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_sessionOpen); requiredArgs = 1; }
+                            else if (memberName == "sessionClose" || memberName == "SessionClose") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_sessionClose); requiredArgs = 1; }
+                            else if (memberName == "sessionExists" || memberName == "SessionExists") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_sessionExists); requiredArgs = 1; }
+                            else if (memberName == "sessionCount" || memberName == "SessionCount") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_sessionCount); requiredArgs = 0; }
+                            else if (memberName == "runWorker" || memberName == "RunWorker") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_runWorker); requiredArgs = 3; retType = 6; }
                             else {
                                 std::cerr << "Runtime Error: Unknown harness method " << memberName << std::endl;
                                 exit(1);

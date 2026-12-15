@@ -1,10 +1,48 @@
 import stdlib harness as h
 import stdlib json as j
+import stdlib time as t
 
 requestCount = 0
 running = 1
 nilValue = j.ParseJSONString("null")
-lastError = ""
+transportKind = h.env("HARNESS_TRANSPORT")
+
+if (transportKind == "unix") {
+    socketPath = h.env("HARNESS_SOCKET_PATH")
+    started = h.listenUnix(socketPath)
+    if (started != 1) {
+        throw "Failed to listen on unix socket"
+    }
+    accepted = h.acceptUnix()
+    if (accepted != 1) {
+        throw "Failed to accept unix client"
+    }
+}
+
+async function runJob(jobId, steps) {
+    step = 0
+    cancelled = 0
+    while (step < steps) {
+        if (h.jobIsCancelled(jobId) == 1) {
+            cancelled = 1
+            step = steps
+        } else {
+            progress = {"jsonrpc": "2.0", "method": "event.job", "params": {"jobId": jobId, "status": "progress", "step": step}}
+            h.writeLine(j.Stringify(progress))
+            t.sleep(2)
+            step = step + 1
+        }
+    }
+    if (cancelled == 1) {
+        done = {"jsonrpc": "2.0", "method": "event.job", "params": {"jobId": jobId, "status": "cancelled", "step": step}}
+        h.writeLine(j.Stringify(done))
+    } else {
+        done = {"jsonrpc": "2.0", "method": "event.job", "params": {"jobId": jobId, "status": "completed", "step": step}}
+        h.writeLine(j.Stringify(done))
+    }
+    h.jobClose(jobId)
+    return cancelled
+}
 
 while (running == 1) {
     line = h.readLine()
@@ -38,10 +76,10 @@ while (running == 1) {
                     result = {"ok": 1, "protocol": "1.0"}
                     h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
                 } elif (method == "system.capabilities") {
-                    result = {"protocol": "1.0", "methods": ["system.ping", "system.capabilities", "system.metrics", "system.shutdown", "echo", "stream.echo", "job.cancel"]}
+                    result = {"protocol": "1.0", "methods": ["system.ping", "system.capabilities", "system.metrics", "system.shutdown", "echo", "stream.echo", "job.cancel", "job.setMaxConcurrent", "session.create", "session.close"]}
                     h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
                 } elif (method == "system.metrics") {
-                    result = {"requests": requestCount, "linesRead": h.linesRead(), "bytesRead": h.bytesRead(), "bytesWritten": h.bytesWritten()}
+                    result = {"requests": requestCount, "linesRead": h.linesRead(), "bytesRead": h.bytesRead(), "bytesWritten": h.bytesWritten(), "sessions": h.sessionCount(), "activeJobs": h.jobActiveCount(), "capabilities": h.capabilities()}
                     h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
                 } elif (method == "echo") {
                     h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": params}))
@@ -52,8 +90,33 @@ while (running == 1) {
                     h.writeLine(j.Stringify(second))
                     finalResult = {"streamed": 2, "requestId": requestId}
                     h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": finalResult}))
+                } elif (method == "session.create") {
+                    sessionId = params["id"]
+                    result = {"created": h.sessionOpen(sessionId), "id": sessionId}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                } elif (method == "session.close") {
+                    sessionId = params["id"]
+                    result = {"closed": h.sessionClose(sessionId), "id": sessionId}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                } elif (method == "job.submit") {
+                    jobId = params["jobId"]
+                    steps = params["steps"]
+                    if (h.jobOpen(jobId) == 0) {
+                        err = {"jsonrpc": "2.0", "id": requestId, "error": {"code": -32000, "message": "overloaded"}}
+                        h.writeLine(j.Stringify(err))
+                    } else {
+                        runJob(jobId, steps)
+                        result = {"accepted": 1, "jobId": jobId, "steps": steps}
+                        h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                    }
                 } elif (method == "job.cancel") {
-                    result = {"cancelled": 1, "jobId": params["jobId"]}
+                    jobId = params["jobId"]
+                    cancelFlag = h.jobCancel(jobId)
+                    result = {"cancelled": cancelFlag, "jobId": jobId}
+                    h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
+                } elif (method == "job.setMaxConcurrent") {
+                    updatedMax = h.setMaxJobs(params["maxJobs"])
+                    result = {"maxJobs": updatedMax}
                     h.writeLine(j.Stringify({"jsonrpc": "2.0", "id": requestId, "result": result}))
                 } elif (method == "system.shutdown") {
                     result = {"shutdown": 1}
@@ -66,4 +129,8 @@ while (running == 1) {
             }
         }
     }
+}
+
+if (transportKind == "unix") {
+    h.closeUnix()
 }
