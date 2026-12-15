@@ -1,0 +1,367 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Chomsky hierarchy classifier for grammars in [nonterminals, terminals, start, rules] form.
+// Each rule is [lhsSymbolArray, rhsSymbolArray]; epsilon has an empty rhs array.
+print("=== Nevaarize Chomsky Hierarchy Grammar Type Classifier ===")
+
+failCount = 0
+
+func check(cond, label) {
+    if (cond) {
+        print("  ok:", label)
+    } else {
+        print("  fail:", label)
+        failCount = failCount + 1
+    }
+}
+
+func symInArray(arr, sym) {
+    i = 0
+    while (i < len(arr)) {
+        if (arr[i] == sym) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func isNonterminal(grammar, sym) {
+    return symInArray(grammar[0], sym)
+}
+
+func isTerminal(grammar, sym) {
+    return symInArray(grammar[1], sym)
+}
+
+func allSymbolsKnown(grammar, symbols) {
+    i = 0
+    while (i < len(symbols)) {
+        if (isNonterminal(grammar, symbols[i]) == 0 && isTerminal(grammar, symbols[i]) == 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func containsNonterminal(grammar, symbols) {
+    i = 0
+    while (i < len(symbols)) {
+        if (isNonterminal(grammar, symbols[i]) == 1) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func isContextFreeRule(grammar, rule) {
+    lhs = rule[0]
+    rhs = rule[1]
+    if (len(lhs) != 1) {
+        return 0
+    }
+    if (isNonterminal(grammar, lhs[0]) == 0) {
+        return 0
+    }
+    if (allSymbolsKnown(grammar, lhs) == 0 || allSymbolsKnown(grammar, rhs) == 0) {
+        return 0
+    }
+    return 1
+}
+
+func isRightLinearRule(grammar, rule) {
+    lhs = rule[0]
+    rhs = rule[1]
+    if (len(lhs) != 1) {
+        return 0
+    }
+    if (isNonterminal(grammar, lhs[0]) == 0) {
+        return 0
+    }
+    ntCount = 0
+    ntPos = -1
+    i = 0
+    while (i < len(rhs)) {
+        sym = rhs[i]
+        if (isNonterminal(grammar, sym) == 1) {
+            ntCount = ntCount + 1
+            ntPos = i
+        } elif (isTerminal(grammar, sym) == 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    if (ntCount > 1) {
+        return 0
+    }
+    if (ntCount == 1 && ntPos != len(rhs) - 1) {
+        return 0
+    }
+    return 1
+}
+
+func isLeftLinearRule(grammar, rule) {
+    lhs = rule[0]
+    rhs = rule[1]
+    if (len(lhs) != 1) {
+        return 0
+    }
+    if (isNonterminal(grammar, lhs[0]) == 0) {
+        return 0
+    }
+    ntCount = 0
+    ntPos = -1
+    i = 0
+    while (i < len(rhs)) {
+        sym = rhs[i]
+        if (isNonterminal(grammar, sym) == 1) {
+            ntCount = ntCount + 1
+            ntPos = i
+        } elif (isTerminal(grammar, sym) == 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    if (ntCount > 1) {
+        return 0
+    }
+    if (ntCount == 1 && ntPos != 0) {
+        return 0
+    }
+    return 1
+}
+
+func isRegularGrammar(grammar) {
+    rules = grammar[3]
+    allRight = 1
+    allLeft = 1
+    i = 0
+    while (i < len(rules)) {
+        if (isRightLinearRule(grammar, rules[i]) == 0) {
+            allRight = 0
+        }
+        if (isLeftLinearRule(grammar, rules[i]) == 0) {
+            allLeft = 0
+        }
+        i = i + 1
+    }
+    if (allRight == 1 || allLeft == 1) {
+        return 1
+    }
+    return 0
+}
+
+func isContextFreeGrammar(grammar) {
+    rules = grammar[3]
+    i = 0
+    while (i < len(rules)) {
+        if (isContextFreeRule(grammar, rules[i]) == 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func isContextSensitiveGrammar(grammar) {
+    start = grammar[2]
+    rules = grammar[3]
+    startOnRhs = 0
+    i = 0
+    while (i < len(rules)) {
+        rhs = rules[i][1]
+        if (symInArray(rhs, start) == 1) {
+            startOnRhs = 1
+        }
+        i = i + 1
+    }
+    ri = 0
+    while (ri < len(rules)) {
+        rule = rules[ri]
+        lhs = rule[0]
+        rhs = rule[1]
+        if (len(lhs) == 0) {
+            return 0
+        }
+        if (allSymbolsKnown(grammar, lhs) == 0 || allSymbolsKnown(grammar, rhs) == 0) {
+            return 0
+        }
+        if (len(lhs) <= len(rhs)) {
+            if (containsNonterminal(grammar, lhs) == 0) {
+                return 0
+            }
+        } else {
+            allowedStartEpsilon = 0
+            if (len(lhs) == 1 && lhs[0] == start && len(rhs) == 0 && startOnRhs == 0) {
+                allowedStartEpsilon = 1
+            }
+            if (allowedStartEpsilon == 0) {
+                return 0
+            }
+        }
+        ri = ri + 1
+    }
+    return 1
+}
+
+func classifyGrammar(grammar) {
+    if (isRegularGrammar(grammar) == 1) {
+        return "Type 3"
+    }
+    if (isContextFreeGrammar(grammar) == 1) {
+        return "Type 2"
+    }
+    if (isContextSensitiveGrammar(grammar) == 1) {
+        return "Type 1"
+    }
+    return "Type 0"
+}
+
+rightLinear = [
+    ["S"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["a", "S"]],
+        [["S"], ["b"]],
+        [["S"], []]
+    ]
+]
+check(classifyGrammar(rightLinear) == "Type 3", "right linear grammar is Type 3")
+check(isRegularGrammar(rightLinear) == 1 && isContextFreeGrammar(rightLinear) == 1, "right linear grammar satisfies regular and context free predicates")
+
+leftLinear = [
+    ["S"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["S", "a"]],
+        [["S"], ["b"]]
+    ]
+]
+check(classifyGrammar(leftLinear) == "Type 3", "left linear grammar is Type 3")
+check(isRightLinearRule(leftLinear, leftLinear[3][0]) == 0, "left recursive rule fails right linear form")
+
+mixedLinear = [
+    ["S", "A", "B"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["a", "A"]],
+        [["A"], ["B", "a"]],
+        [["B"], ["b"]]
+    ]
+]
+check(classifyGrammar(mixedLinear) == "Type 2", "mixed left and right linear grammar is Type 2")
+check(isRegularGrammar(mixedLinear) == 0 && isContextFreeGrammar(mixedLinear) == 1, "mixed linear grammar is context free but not regular")
+
+nestedBalanced = [
+    ["S"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["a", "S", "b"]],
+        [["S"], []]
+    ]
+]
+check(classifyGrammar(nestedBalanced) == "Type 2", "a to n b to n grammar is Type 2")
+check(isRegularGrammar(nestedBalanced) == 0, "nested balanced grammar is not regular")
+
+contextSensitive = [
+    ["S", "B", "C"],
+    ["a", "b", "c"],
+    "S",
+    [
+        [["S"], ["a", "S", "B", "C"]],
+        [["S"], ["a", "B", "C"]],
+        [["C", "B"], ["B", "C"]],
+        [["a", "B"], ["a", "b"]],
+        [["b", "B"], ["b", "b"]],
+        [["b", "C"], ["b", "c"]],
+        [["c", "C"], ["c", "c"]]
+    ]
+]
+check(classifyGrammar(contextSensitive) == "Type 1", "a to n b to n c to n grammar is Type 1")
+check(isContextFreeGrammar(contextSensitive) == 0 && isContextSensitiveGrammar(contextSensitive) == 1, "context sensitive grammar fails context free and passes context sensitive")
+
+unrestricted = [
+    ["S", "A", "B"],
+    ["a"],
+    "S",
+    [
+        [["S"], ["A", "B"]],
+        [["A", "B"], []]
+    ]
+]
+check(classifyGrammar(unrestricted) == "Type 0", "contracting multi symbol rule is Type 0")
+check(isContextSensitiveGrammar(unrestricted) == 0, "contracting rule fails context sensitive predicate")
+
+epsilonException = [
+    ["S", "A", "B"],
+    ["a"],
+    "S",
+    [
+        [["S"], []],
+        [["S"], ["a", "A", "B"]],
+        [["A", "B"], ["B", "A"]]
+    ]
+]
+check(classifyGrammar(epsilonException) == "Type 1", "start epsilon exception is allowed in Type 1")
+check(isContextSensitiveGrammar(epsilonException) == 1, "start epsilon exception passes context sensitive predicate")
+
+epsilonForbidden = [
+    ["S", "A", "B"],
+    ["a"],
+    "S",
+    [
+        [["S"], []],
+        [["S"], ["A", "B"]],
+        [["A", "B"], ["A", "B", "S"]]
+    ]
+]
+check(classifyGrammar(epsilonForbidden) == "Type 0", "start epsilon with start on rhs fails Type 1")
+check(isContextSensitiveGrammar(epsilonForbidden) == 0, "start on rhs invalidates start epsilon exception")
+
+epsilonOnly = [
+    ["S"],
+    ["a"],
+    "S",
+    [
+        [["S"], []]
+    ]
+]
+check(classifyGrammar(epsilonOnly) == "Type 3", "epsilon only grammar is Type 3")
+
+unitChain = [
+    ["S", "A", "B"],
+    ["a"],
+    "S",
+    [
+        [["S"], ["A"]],
+        [["A"], ["B"]],
+        [["B"], ["a"]]
+    ]
+]
+check(classifyGrammar(unitChain) == "Type 3", "single nonterminal rules satisfy both linear orientations")
+
+terminalLhs = [
+    ["S"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["a"]],
+        [["a"], ["b"]]
+    ]
+]
+check(classifyGrammar(terminalLhs) == "Type 0", "terminal left hand side rule is Type 0")
+check(isContextSensitiveGrammar(terminalLhs) == 0, "lhs without nonterminal fails context sensitive predicate")
+
+elapsed = t.millis() - suiteStartTime
+if (failCount == 0) {
+    print("[PASS] chomskyHierarchyGrammarTypeClassifier verified in", elapsed, "ms")
+} else {
+    print("[FAIL] chomskyHierarchyGrammarTypeClassifier failed", failCount, "checks in", elapsed, "ms")
+}
