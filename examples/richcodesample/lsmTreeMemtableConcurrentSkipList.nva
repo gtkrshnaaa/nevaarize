@@ -1,0 +1,316 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// LSM-Tree Memtable implemented as a skip list with write-ahead logging.
+// Interleaved writers append ordered WAL records and update keyed entries with tombstones.
+
+print("=== Nevaarize LSM Memtable Skip List Suite ===")
+
+maxLevel = 4
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] lsmTreeMemtableConcurrentSkipList " + label)
+    }
+    return 0
+}
+
+func levelFor(key) {
+    lvl = 1
+    if (key % 2 == 0) {
+        lvl = 2
+    }
+    if (key % 4 == 0) {
+        lvl = 3
+    }
+    if (key % 8 == 0) {
+        lvl = 4
+    }
+    return lvl
+}
+
+func createSkipList() {
+    keys = [-999999]
+    vals = [0]
+    seqs = [0]
+    tombs = [0]
+    headLinks = []
+    lvl = 0
+    while (lvl < maxLevel) {
+        headLinks.push(-1)
+        lvl = lvl + 1
+    }
+    nexts = [headLinks]
+    walSeqs = []
+    walKinds = []
+    walKeys = []
+    walVals = []
+    // Layout: keys, vals, seqs, tombs, nexts, wal seqs, wal kinds, wal keys, wal vals, max seq, live count
+    return [keys, vals, seqs, tombs, nexts, walSeqs, walKinds, walKeys, walVals, 0, 0]
+}
+
+func findNode(sl, key) {
+    keys = sl[0]
+    nexts = sl[4]
+    cur = 0
+    lvl = maxLevel - 1
+    while (lvl >= 0) {
+        nxt = nexts[cur][lvl]
+        while (nxt != -1 && keys[nxt] < key) {
+            cur = nxt
+            nxt = nexts[cur][lvl]
+        }
+        lvl = lvl - 1
+    }
+    cand = nexts[cur][0]
+    if (cand != -1 && keys[cand] == key) {
+        return cand
+    }
+    return -1
+}
+
+func insertNewNode(sl, key, val, seq, tomb) {
+    keys = sl[0]
+    nexts = sl[4]
+    update = []
+    lvl = 0
+    while (lvl < maxLevel) {
+        update.push(0)
+        lvl = lvl + 1
+    }
+    cur = 0
+    lvl = maxLevel - 1
+    while (lvl >= 0) {
+        nxt = nexts[cur][lvl]
+        while (nxt != -1 && keys[nxt] < key) {
+            cur = nxt
+            nxt = nexts[cur][lvl]
+        }
+        update[lvl] = cur
+        lvl = lvl - 1
+    }
+    newIdx = keys.size()
+    keys.push(key)
+    sl[1].push(val)
+    sl[2].push(seq)
+    sl[3].push(tomb)
+    links = []
+    lvl2 = 0
+    while (lvl2 < maxLevel) {
+        links.push(-1)
+        lvl2 = lvl2 + 1
+    }
+    nexts.push(links)
+    rLvl = levelFor(key)
+    lvl3 = 0
+    while (lvl3 < rLvl) {
+        links[lvl3] = nexts[update[lvl3]][lvl3]
+        nexts[update[lvl3]][lvl3] = newIdx
+        lvl3 = lvl3 + 1
+    }
+    return newIdx
+}
+
+func applyPutDirect(sl, key, val, seq) {
+    idx = findNode(sl, key)
+    if (idx != -1) {
+        if (sl[3][idx] == 1) {
+            sl[10] = sl[10] + 1
+        }
+        sl[1][idx] = val
+        sl[2][idx] = seq
+        sl[3][idx] = 0
+        return idx
+    }
+    newIdx = insertNewNode(sl, key, val, seq, 0)
+    sl[10] = sl[10] + 1
+    return newIdx
+}
+
+func applyDeleteDirect(sl, key, seq) {
+    idx = findNode(sl, key)
+    if (idx == -1) {
+        return insertNewNode(sl, key, 0, seq, 1)
+    }
+    if (sl[3][idx] == 0) {
+        sl[10] = sl[10] - 1
+    }
+    sl[1][idx] = 0
+    sl[2][idx] = seq
+    sl[3][idx] = 1
+    return idx
+}
+
+func applyWrite(sl, kind, key, val) {
+    seq = sl[9] + 1
+    sl[9] = seq
+    sl[5].push(seq)
+    sl[6].push(kind)
+    sl[7].push(key)
+    sl[8].push(val)
+    if (kind == 0) {
+        applyPutDirect(sl, key, val, seq)
+    } else {
+        applyDeleteDirect(sl, key, seq)
+    }
+    return seq
+}
+
+func getValue(sl, key) {
+    idx = findNode(sl, key)
+    if (idx == -1) {
+        return -1
+    }
+    if (sl[3][idx] == 1) {
+        return -1
+    }
+    return sl[1][idx]
+}
+
+func replayWal(sourceSl) {
+    fresh = createSkipList()
+    walSeqs = sourceSl[5]
+    walKinds = sourceSl[6]
+    walKeys = sourceSl[7]
+    walVals = sourceSl[8]
+    i = 0
+    while (i < walSeqs.size()) {
+        seq = walSeqs[i]
+        kind = walKinds[i]
+        key = walKeys[i]
+        val = walVals[i]
+        if (kind == 0) {
+            applyPutDirect(fresh, key, val, seq)
+        } else {
+            applyDeleteDirect(fresh, key, seq)
+        }
+        fresh[9] = seq
+        i = i + 1
+    }
+    return fresh
+}
+
+func collectLevelZero(sl) {
+    keys = sl[0]
+    nexts = sl[4]
+    res = []
+    cur = nexts[0][0]
+    while (cur != -1) {
+        res.push(keys[cur])
+        cur = nexts[cur][0]
+    }
+    return res
+}
+
+func levelCount(sl, lvl) {
+    keys = sl[0]
+    nexts = sl[4]
+    cur = 0
+    count = 0
+    while (nexts[cur][lvl] != -1) {
+        cur = nexts[cur][lvl]
+        count = count + 1
+    }
+    return count
+}
+
+func validateSkipList(sl) {
+    keys = sl[0]
+    nexts = sl[4]
+    i = 0
+    while (i < keys.size()) {
+        lvl = 0
+        while (lvl < maxLevel) {
+            nxt = nexts[i][lvl]
+            if (nxt != -1 && keys[nxt] <= keys[i]) {
+                return 0
+            }
+            lvl = lvl + 1
+        }
+        i = i + 1
+    }
+    lvl2 = 1
+    prevCount = levelCount(sl, 0)
+    while (lvl2 < maxLevel) {
+        curCount = levelCount(sl, lvl2)
+        if (curCount > prevCount) {
+            return 0
+        }
+        prevCount = curCount
+        lvl2 = lvl2 + 1
+    }
+    return 1
+}
+
+emptySl = createSkipList()
+check(getValue(emptySl, 1) == -1 && emptySl[10] == 0, "empty memtable misses every key")
+check(validateSkipList(emptySl) == 1, "empty skip list structure is valid")
+
+edgeSl = createSkipList()
+applyWrite(edgeSl, 0, 1, 11)
+check(getValue(edgeSl, 1) == 11 && edgeSl[10] == 1, "initial put stores value and live count")
+applyWrite(edgeSl, 1, 1, 0)
+check(getValue(edgeSl, 1) == -1 && edgeSl[10] == 0, "delete creates visible tombstone and decrements live count")
+applyWrite(edgeSl, 0, 1, 111)
+check(getValue(edgeSl, 1) == 111 && edgeSl[10] == 1, "put on tombstone resurrects entry and increments live count")
+check(edgeSl[0].size() - 1 == 1 && edgeSl[5].size() == 3, "updates reuse existing skip list node")
+check(validateSkipList(edgeSl) == 1, "edge case memtable maintains ordered levels")
+
+sl = createSkipList()
+opsA = [[0, 12, 120], [0, 7, 70], [1, 5, 0], [0, 10, 100], [0, 22, 220]]
+opsB = [[0, 10, 200], [0, 4, 40], [1, 12, 0], [0, 7, 77], [0, 9, 90]]
+step = 0
+while (step < 5) {
+    applyWrite(sl, opsA[step][0], opsA[step][1], opsA[step][2])
+    applyWrite(sl, opsB[step][0], opsB[step][1], opsB[step][2])
+    step = step + 1
+}
+
+check(sl[5].size() == 10 && sl[9] == 10, "write ahead log records ten ordered operations")
+walOrderOk = 1
+i = 0
+while (i < sl[5].size()) {
+    if (sl[5][i] != i + 1) {
+        walOrderOk = 0
+    }
+    i = i + 1
+}
+check(walOrderOk == 1, "write ahead log sequence numbers are contiguous")
+check(sl[0].size() - 1 == 7 && sl[10] == 5, "memtable holds seven nodes and five live keys")
+check(getValue(sl, 10) == 100 && getValue(sl, 7) == 77, "later interleaved updates overwrite earlier values")
+check(getValue(sl, 4) == 40 && getValue(sl, 22) == 220 && getValue(sl, 9) == 90, "independent writer keys preserved")
+check(getValue(sl, 5) == -1 && getValue(sl, 12) == -1, "tombstones hide deleted keys from reads")
+check(getValue(sl, 99) == -1, "missing key lookup returns absence")
+check(validateSkipList(sl) == 1, "skip list forward pointers preserve strict ordering")
+
+orderedKeys = collectLevelZero(sl)
+expectedKeys = [4, 5, 7, 9, 10, 12, 22]
+orderOk = orderedKeys.size() == expectedKeys.size()
+if (orderOk) {
+    j = 0
+    while (j < expectedKeys.size()) {
+        if (orderedKeys[j] != expectedKeys[j]) {
+            orderOk = 0
+        }
+        j = j + 1
+    }
+}
+check(orderOk == 1, "level zero chain enumerates keys in ascending order")
+check(levelCount(sl, 1) == 4 && levelCount(sl, 2) == 2 && levelCount(sl, 3) == 0, "tower promotion matches deterministic key levels")
+
+rebuilt = replayWal(sl)
+check(rebuilt[5].size() == 0 && rebuilt[9] == 10, "replayed memtable restores highest sequence without duplicating wal")
+check(rebuilt[0].size() - 1 == 7 && rebuilt[10] == 5, "replayed memtable has identical node and live counts")
+check(getValue(rebuilt, 10) == 100 && getValue(rebuilt, 7) == 77 && getValue(rebuilt, 4) == 40, "replayed live values match original memtable")
+check(getValue(rebuilt, 22) == 220 && getValue(rebuilt, 9) == 90, "replayed writer keys match original memtable")
+check(getValue(rebuilt, 5) == -1 && getValue(rebuilt, 12) == -1 && getValue(rebuilt, 99) == -1, "replayed tombstones and misses match original")
+check(validateSkipList(rebuilt) == 1, "replayed skip list maintains structural invariants")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] lsmTreeMemtableConcurrentSkipList verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lsmTreeMemtableConcurrentSkipList had", fails[0], "failed assertions")
+}
