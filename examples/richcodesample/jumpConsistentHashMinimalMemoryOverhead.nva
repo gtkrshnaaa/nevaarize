@@ -1,0 +1,138 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Jump Consistent Hash mapping keys to buckets with constant memory per lookup.
+
+print("=== Nevaarize Jump Consistent Hash Minimal Memory Overhead Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func jumpHash(key, buckets) {
+    if (buckets <= 0) {
+        return -1
+    }
+    state = key % 2147483647
+    if (state < 0) {
+        state = 0 - state
+    }
+    if (state == 0) {
+        state = 1
+    }
+    b = -1
+    j = 0
+    guard = 0
+    while (j < buckets && guard < 200) {
+        b = j
+        state = (state * 48271) % 2147483647
+        if (state == 0) {
+            state = 1
+        }
+        denom = state + 1
+        j = ((b + 1) * 2147483648) / denom
+        guard = guard + 1
+    }
+    return b
+}
+
+print("Boundary checks")
+check(jumpHash(12345, 0) == -1, "zero buckets returns invalid bucket")
+k = 1
+singleBad = 0
+while (k <= 100) {
+    if (jumpHash(k * 97, 1) != 0) {
+        singleBad = singleBad + 1
+    }
+    k = k + 1
+}
+check(singleBad == 0, "single bucket always maps to zero")
+check(jumpHash(0, 64) >= 0 && jumpHash(0, 64) < 64, "zero key stays in range")
+check(jumpHash(-99, 64) >= 0 && jumpHash(-99, 64) < 64, "negative key stays in range")
+check(jumpHash(777, 64) == jumpHash(777, 64), "hash is deterministic")
+
+print("Consistency under bucket growth")
+growthViolations = 0
+k = 1
+while (k <= 200) {
+    h10 = jumpHash(k, 10)
+    m = 10
+    while (m <= 20) {
+        hm = jumpHash(k, m)
+        if (!(hm == h10 || hm >= 10)) {
+            growthViolations = growthViolations + 1
+        }
+        m = m + 1
+    }
+    k = k + 1
+}
+check(growthViolations == 0, "keys stay or move only to newly added buckets")
+
+print("Distribution across 2000 keys and 16 buckets")
+bucketCounts = {}
+bi = 0
+while (bi < 16) {
+    bucketCounts[bi] = 0
+    bi = bi + 1
+}
+badBuckets = 0
+totalKeys = 2000
+k = 1
+while (k <= totalKeys) {
+    b = jumpHash(k * 7919 + 13, 16)
+    if (b < 0 || b >= 16) {
+        badBuckets = badBuckets + 1
+    } else {
+        bucketCounts[b] = bucketCounts[b] + 1
+    }
+    k = k + 1
+}
+minCount = totalKeys + 1
+maxCount = 0
+sumCounts = 0
+bi = 0
+while (bi < 16) {
+    c = bucketCounts[bi]
+    sumCounts = sumCounts + c
+    if (c < minCount) {
+        minCount = c
+    }
+    if (c > maxCount) {
+        maxCount = c
+    }
+    bi = bi + 1
+}
+check(badBuckets == 0, "all mapped buckets are in range")
+check(sumCounts == totalKeys, "bucket histogram sums to key total")
+check(minCount >= 50 && maxCount <= 220, "bucket load is balanced")
+print("  min bucket load:", minCount, "max bucket load:", maxCount)
+
+print("Minimal disruption on expansion from 16 to 17 buckets")
+moved = 0
+misrouted = 0
+k = 1
+while (k <= 1000) {
+    a = jumpHash(k * 104729 + 7, 16)
+    b = jumpHash(k * 104729 + 7, 17)
+    if (b != a) {
+        moved = moved + 1
+        if (b != 16) {
+            misrouted = misrouted + 1
+        }
+    }
+    k = k + 1
+}
+check(misrouted == 0, "only keys routed to the new bucket change")
+check(moved > 0 && moved < 250, "moved key count stays minimal")
+print("  keys remapped on expansion:", moved)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] jumpConsistentHashMinimalMemoryOverhead verified in", elapsed, "ms")
+} else {
+    print("[FAIL] jumpConsistentHashMinimalMemoryOverhead had", failureCount[0], "assertion failures")
+}
