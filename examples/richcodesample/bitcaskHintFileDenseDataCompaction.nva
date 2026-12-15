@@ -1,0 +1,196 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Bitcask compaction generating dense data files and hint files for directory rebuilds.
+print("=== Nevaarize Bitcask Hint File Dense Data Compaction ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+// Old log record layout: [key, value, deletedFlag].
+// Dense data record layout: [key, value, newOffset].
+// Hint record layout: [key, newOffset].
+
+func buildDirectory(log) {
+    dir = {}
+    i = 0
+    while (i < log.size()) {
+        rec = log[i]
+        dir[rec[0]] = i
+        i = i + 1
+    }
+    return dir
+}
+
+func rebuildFromHint(recordCount, hintFile) {
+    dir = {}
+    i = 0
+    while (i < hintFile.size()) {
+        rec = hintFile[i]
+        offset = rec[1]
+        if (offset >= 0 && offset < recordCount) {
+            dir[rec[0]] = offset
+        }
+        i = i + 1
+    }
+    return dir
+}
+
+func rebuildFromData(denseData) {
+    dir = {}
+    i = 0
+    while (i < denseData.size()) {
+        rec = denseData[i]
+        dir[rec[0]] = i
+        i = i + 1
+    }
+    return dir
+}
+
+func compactBitcaskLog(log) {
+    oldDir = buildDirectory(log)
+    denseData = []
+    hintFile = []
+    i = 0
+    while (i < log.size()) {
+        rec = log[i]
+        key = rec[0]
+        if (oldDir[key] == i && rec[2] == 0) {
+            newOffset = denseData.size()
+            denseData.push([key, rec[1], newOffset])
+            hintFile.push([key, newOffset])
+        }
+        i = i + 1
+    }
+    dirFromHint = rebuildFromHint(denseData.size(), hintFile)
+    dirFromScan = rebuildFromData(denseData)
+    return [denseData, hintFile, dirFromHint, dirFromScan]
+}
+
+func lookupLive(log, dir, key) {
+    if (!dir.has(key)) {
+        return [0, 0]
+    }
+    rec = log[dir[key]]
+    if (rec[2] == 1) {
+        return [0, 0]
+    }
+    return [1, rec[1]]
+}
+
+func lookupDense(denseData, dir, key) {
+    if (!dir.has(key)) {
+        return [0, 0]
+    }
+    rec = denseData[dir[key]]
+    return [1, rec[1]]
+}
+
+func mapsEqual(a, b) {
+    if (a.keys().size() != b.keys().size()) {
+        return 0
+    }
+    keys = a.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        if (!b.has(k)) {
+            return 0
+        }
+        if (a[k] != b[k]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+oldLog = [
+    ["alpha", 10, 0],
+    ["beta", 20, 0],
+    ["alpha", 11, 0],
+    ["gamma", 30, 0],
+    ["beta", 21, 0],
+    ["delta", 40, 0],
+    ["gamma", 31, 1]
+]
+oldDir = buildDirectory(oldLog)
+failures = failures + check(oldDir["alpha"] == 2, "old directory offset for alpha mismatch")
+failures = failures + check(oldDir["gamma"] == 6, "old directory offset for gamma mismatch")
+
+compacted = compactBitcaskLog(oldLog)
+dense = compacted[0]
+hint = compacted[1]
+dirHint = compacted[2]
+dirScan = compacted[3]
+
+failures = failures + check(dense.size() == 3, "dense data must keep three live records")
+failures = failures + check(hint.size() == 3, "hint file must hold three entries")
+failures = failures + check(mapsEqual(dirHint, dirScan) == 1, "hint rebuild must match data scan rebuild")
+failures = failures + check(dense[0][0] == "alpha" && dense[0][1] == 11 && dense[0][2] == 0, "dense record zero mismatch")
+failures = failures + check(dense[1][0] == "beta" && dense[1][1] == 21 && dense[1][2] == 1, "dense record one mismatch")
+failures = failures + check(dense[2][0] == "delta" && dense[2][1] == 40 && dense[2][2] == 2, "dense record two mismatch")
+failures = failures + check(hint[0][0] == "alpha" && hint[0][1] == 0, "hint record zero mismatch")
+failures = failures + check(hint[1][0] == "beta" && hint[1][1] == 1, "hint record one mismatch")
+failures = failures + check(hint[2][0] == "delta" && hint[2][1] == 2, "hint record two mismatch")
+failures = failures + check(!dirHint.has("gamma"), "deleted key must not appear in rebuilt directory")
+
+ra = lookupDense(dense, dirHint, "alpha")
+failures = failures + check(ra[0] == 1 && ra[1] == 11, "compacted alpha lookup mismatch")
+rb = lookupDense(dense, dirHint, "beta")
+failures = failures + check(rb[0] == 1 && rb[1] == 21, "compacted beta lookup mismatch")
+rg = lookupDense(dense, dirHint, "gamma")
+failures = failures + check(rg[0] == 0, "compacted gamma must be absent")
+rz = lookupDense(dense, dirHint, "omega")
+failures = failures + check(rz[0] == 0, "compacted unknown key must be absent")
+
+i = 0
+while (i < hint.size()) {
+    if (hint[i][1] != i || dense[i][0] != hint[i][0]) {
+        failures = failures + 1
+        print("  [FAIL] hint entry does not match dense data offset")
+    }
+    i = i + 1
+}
+
+failures = failures + check(oldLog.size() == 7, "compaction must not mutate original log")
+failures = failures + check(oldDir["alpha"] == 2, "old directory must remain intact after compaction")
+
+// Boundary case: empty log produces empty dense and hint structures.
+emptyResult = compactBitcaskLog([])
+failures = failures + check(emptyResult[0].size() == 0 && emptyResult[1].size() == 0, "empty log compaction mismatch")
+failures = failures + check(mapsEqual(emptyResult[2], emptyResult[3]) == 1, "empty log rebuilt directories mismatch")
+
+// Boundary case: every record is deleted.
+deletedLog = [["x", 1, 1], ["y", 2, 1], ["x", 3, 1]]
+deletedResult = compactBitcaskLog(deletedLog)
+failures = failures + check(deletedResult[0].size() == 0 && deletedResult[1].size() == 0, "all deleted log must compact empty")
+failures = failures + check(deletedResult[2].keys().size() == 0, "all deleted hint directory must be empty")
+
+// Boundary case: repeated overwrites of one key collapse to latest value.
+overwriteLog = [["k", 1, 0], ["k", 2, 0], ["k", 3, 0]]
+overwriteResult = compactBitcaskLog(overwriteLog)
+failures = failures + check(overwriteResult[0].size() == 1, "overwrite compaction must keep one record")
+failures = failures + check(overwriteResult[0][0][1] == 3, "overwrite compaction must keep latest value")
+failures = failures + check(overwriteResult[1][0][0] == "k" && overwriteResult[1][0][1] == 0, "overwrite hint mismatch")
+
+// Boundary case: newer tombstone removes an older live value.
+tombstoneLog = [["a", 1, 0], ["b", 2, 0], ["a", 9, 0], ["b", 8, 1]]
+tombstoneResult = compactBitcaskLog(tombstoneLog)
+failures = failures + check(tombstoneResult[0].size() == 1, "tombstone compaction must keep only a")
+failures = failures + check(tombstoneResult[0][0][0] == "a" && tombstoneResult[0][0][1] == 9, "tombstone compaction value mismatch")
+failures = failures + check(!tombstoneResult[2].has("b"), "tombstone key must be excluded")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] bitcaskHintFileDenseDataCompaction verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bitcaskHintFileDenseDataCompaction had", failures, "assertion failures")
+}
