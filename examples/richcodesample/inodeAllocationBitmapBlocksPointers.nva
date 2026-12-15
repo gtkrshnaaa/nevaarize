@@ -1,0 +1,483 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// File system inode allocation using free bitmaps, direct pointers, and one indirect block.
+// Inode layout: [used, direct0, direct1, direct2, direct3, indirect, sizeBlocks].
+// File system layout: [inodeBitmap, blockBitmap, inodes, blocks].
+
+print("=== Nevaarize Inode Allocation Bitmap Pointers Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] inodeAllocationBitmapBlocksPointers " + label)
+    }
+    return 0
+}
+
+func removeAt(list, idx) {
+    if (idx < 0 || idx >= list.size()) {
+        return 0
+    }
+    i = idx
+    while (i < list.size() - 1) {
+        list[i] = list[i + 1]
+        i = i + 1
+    }
+    list.pop()
+    return 1
+}
+
+func createFs(inodeCount, blockCount) {
+    inodeBitmap = []
+    blockBitmap = []
+    blocks = []
+    inodes = []
+    i = 0
+    while (i < inodeCount) {
+        inodeBitmap.push(0)
+        inodes.push([0, -1, -1, -1, -1, -1, 0])
+        i = i + 1
+    }
+    i = 0
+    while (i < blockCount) {
+        blockBitmap.push(0)
+        blocks.push(0)
+        i = i + 1
+    }
+    return [inodeBitmap, blockBitmap, inodes, blocks]
+}
+
+func allocBit(bitmap) {
+    i = 0
+    while (i < bitmap.size()) {
+        if (bitmap[i] == 0) {
+            bitmap[i] = 1
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func freeBit(bitmap, idx) {
+    if (idx < 0 || idx >= bitmap.size()) {
+        return 0
+    }
+    if (bitmap[idx] != 1) {
+        return 0
+    }
+    bitmap[idx] = 0
+    return 1
+}
+
+func countBits(bitmap) {
+    total = 0
+    i = 0
+    while (i < bitmap.size()) {
+        if (bitmap[i] == 1) {
+            total = total + 1
+        }
+        i = i + 1
+    }
+    return total
+}
+
+func allocInode(fs) {
+    idx = allocBit(fs[0])
+    if (idx == -1) {
+        return -1
+    }
+    inode = fs[2][idx]
+    inode[0] = 1
+    inode[1] = -1
+    inode[2] = -1
+    inode[3] = -1
+    inode[4] = -1
+    inode[5] = -1
+    inode[6] = 0
+    return idx
+}
+
+func allocDataBlock(fs) {
+    b = allocBit(fs[1])
+    if (b == -1) {
+        return -1
+    }
+    fs[3][b] = 0
+    return b
+}
+
+func createFile(fs, sizeBlocks) {
+    if (sizeBlocks < 0 || sizeBlocks > 8) {
+        return -1
+    }
+    ino = allocInode(fs)
+    if (ino == -1) {
+        return -1
+    }
+    inode = fs[2][ino]
+    allocated = []
+    failed = 0
+    k = 0
+    while (k < sizeBlocks && failed == 0) {
+        if (k == 4) {
+            ib = allocDataBlock(fs)
+            if (ib == -1) {
+                failed = 1
+            } else {
+                inode[5] = ib
+                fs[3][ib] = []
+            }
+        }
+        if (failed == 0) {
+            b = allocDataBlock(fs)
+            if (b == -1) {
+                failed = 1
+            } else {
+                fs[3][b] = ino * 100 + k
+                if (k < 4) {
+                    inode[1 + k] = b
+                } else {
+                    fs[3][inode[5]].push(b)
+                }
+                allocated.push(b)
+            }
+        }
+        k = k + 1
+    }
+    if (failed == 1) {
+        i = 0
+        while (i < allocated.size()) {
+            b = allocated[i]
+            freeBit(fs[1], b)
+            fs[3][b] = 0
+            i = i + 1
+        }
+        if (inode[5] >= 0) {
+            ib = inode[5]
+            freeBit(fs[1], ib)
+            fs[3][ib] = 0
+            inode[5] = -1
+        }
+        inode[0] = 0
+        inode[1] = -1
+        inode[2] = -1
+        inode[3] = -1
+        inode[4] = -1
+        inode[5] = -1
+        inode[6] = 0
+        freeBit(fs[0], ino)
+        return -1
+    }
+    inode[6] = sizeBlocks
+    return ino
+}
+
+func freeFile(fs, ino) {
+    if (ino < 0 || ino >= fs[0].size()) {
+        return -1
+    }
+    inode = fs[2][ino]
+    if (inode[0] != 1) {
+        return -1
+    }
+    k = 0
+    while (k < 4) {
+        b = inode[1 + k]
+        if (b >= 0) {
+            freeBit(fs[1], b)
+            fs[3][b] = 0
+        }
+        k = k + 1
+    }
+    if (inode[5] >= 0) {
+        ib = inode[5]
+        indirect = fs[3][ib]
+        i = 0
+        while (i < indirect.size()) {
+            child = indirect[i]
+            if (child >= 0) {
+                freeBit(fs[1], child)
+                fs[3][child] = 0
+            }
+            i = i + 1
+        }
+        freeBit(fs[1], ib)
+        fs[3][ib] = 0
+    }
+    inode[0] = 0
+    inode[1] = -1
+    inode[2] = -1
+    inode[3] = -1
+    inode[4] = -1
+    inode[5] = -1
+    inode[6] = 0
+    freeBit(fs[0], ino)
+    return 1
+}
+
+func readInodeBlock(fs, ino, k) {
+    if (ino < 0 || ino >= fs[0].size()) {
+        return -1
+    }
+    inode = fs[2][ino]
+    if (inode[0] != 1 || k < 0 || k >= inode[6]) {
+        return -1
+    }
+    ptr = -1
+    if (k < 4) {
+        ptr = inode[1 + k]
+    } else {
+        ib = inode[5]
+        if (ib < 0) {
+            return -1
+        }
+        indirect = fs[3][ib]
+        if (k - 4 >= indirect.size()) {
+            return -1
+        }
+        ptr = indirect[k - 4]
+    }
+    if (ptr < 0) {
+        return -1
+    }
+    return fs[3][ptr]
+}
+
+func validateFs(fs) {
+    inodeCount = fs[0].size()
+    blockCount = fs[1].size()
+    owner = []
+    i = 0
+    while (i < blockCount) {
+        owner.push(0)
+        i = i + 1
+    }
+    usedInodes = 0
+    usedBlocks = 0
+    i = 0
+    while (i < inodeCount) {
+        inode = fs[2][i]
+        if (inode[0] == 1) {
+            usedInodes = usedInodes + 1
+            if (inode[6] < 0 || inode[6] > 8) {
+                return 0
+            }
+            if (inode[6] <= 4) {
+                k = 0
+                while (k < 4) {
+                    if (k < inode[6]) {
+                        ptr = inode[1 + k]
+                        if (ptr < 0 || ptr >= blockCount) {
+                            return 0
+                        }
+                        if (owner[ptr] != 0 || fs[1][ptr] != 1) {
+                            return 0
+                        }
+                        owner[ptr] = 1
+                        usedBlocks = usedBlocks + 1
+                    } else {
+                        if (inode[1 + k] != -1) {
+                            return 0
+                        }
+                    }
+                    k = k + 1
+                }
+                if (inode[5] != -1) {
+                    return 0
+                }
+            } else {
+                k = 0
+                while (k < 4) {
+                    ptr = inode[1 + k]
+                    if (ptr < 0 || ptr >= blockCount) {
+                        return 0
+                    }
+                    if (owner[ptr] != 0 || fs[1][ptr] != 1) {
+                        return 0
+                    }
+                    owner[ptr] = 1
+                    usedBlocks = usedBlocks + 1
+                    k = k + 1
+                }
+                ib = inode[5]
+                if (ib < 0 || ib >= blockCount) {
+                    return 0
+                }
+                if (owner[ib] != 0 || fs[1][ib] != 1) {
+                    return 0
+                }
+                owner[ib] = 1
+                usedBlocks = usedBlocks + 1
+                indirect = fs[3][ib]
+                if (indirect.size() != inode[6] - 4) {
+                    return 0
+                }
+                j = 0
+                while (j < indirect.size()) {
+                    child = indirect[j]
+                    if (child < 0 || child >= blockCount) {
+                        return 0
+                    }
+                    if (owner[child] != 0 || fs[1][child] != 1) {
+                        return 0
+                    }
+                    owner[child] = 1
+                    usedBlocks = usedBlocks + 1
+                    j = j + 1
+                }
+            }
+        } else {
+            if (inode[0] != 0 || inode[6] != 0) {
+                return 0
+            }
+            k = 1
+            while (k <= 5) {
+                if (inode[k] != -1) {
+                    return 0
+                }
+                k = k + 1
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < blockCount) {
+        if (fs[1][i] != 0 && fs[1][i] != 1) {
+            return 0
+        }
+        if (fs[1][i] == 1 && owner[i] != 1) {
+            return 0
+        }
+        if (fs[1][i] == 0 && owner[i] != 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    if (countBits(fs[0]) != usedInodes || countBits(fs[1]) != usedBlocks) {
+        return 0
+    }
+    return 1
+}
+
+fs = createFs(8, 32)
+check(validateFs(fs) == 1, "fresh file system valid")
+check(countBits(fs[0]) == 0 && countBits(fs[1]) == 0, "fresh bitmaps zero")
+check(createFile(fs, -1) == -1 && createFile(fs, 9) == -1, "invalid file sizes rejected")
+
+inoA = createFile(fs, 6)
+check(inoA == 0, "first inode allocated at zero")
+check(countBits(fs[0]) == 1 && countBits(fs[1]) == 7, "six block file uses seven blocks with indirect")
+inodeA = fs[2][inoA]
+check(inodeA[1] == 0 && inodeA[2] == 1 && inodeA[3] == 2 && inodeA[4] == 3 && inodeA[5] == 4, "direct and indirect pointers assigned")
+check(fs[3][4].size() == 2 && fs[3][4][0] == 5 && fs[3][4][1] == 6, "indirect block points to overflow data")
+check(readInodeBlock(fs, inoA, 0) == 0 && readInodeBlock(fs, inoA, 3) == 3, "direct pointers readable")
+check(readInodeBlock(fs, inoA, 4) == 4 && readInodeBlock(fs, inoA, 5) == 5, "indirect pointers readable")
+check(readInodeBlock(fs, inoA, 6) == -1 && readInodeBlock(fs, inoA, -1) == -1, "out of range offsets rejected")
+check(validateFs(fs) == 1, "file system valid after first file")
+
+inoB = createFile(fs, 3)
+check(inoB == 1 && fs[2][inoB][5] == -1, "three block file has no indirect block")
+check(readInodeBlock(fs, inoB, 0) == 100 && readInodeBlock(fs, inoB, 2) == 102, "second file values readable")
+check(countBits(fs[0]) == 2 && countBits(fs[1]) == 10, "bitmap counts after second file")
+
+inoC = createFile(fs, 8)
+check(inoC == 2 && fs[2][inoC][6] == 8, "maximum size file accepted")
+check(fs[3][fs[2][inoC][5]].size() == 4, "maximum file fills four indirect pointers")
+check(readInodeBlock(fs, inoC, 7) == 207, "last block of maximum file readable")
+check(countBits(fs[0]) == 3 && countBits(fs[1]) == 19, "maximum file consumes nine blocks")
+
+inoD = createFile(fs, 0)
+check(inoD == 3 && fs[2][inoD][6] == 0, "empty file allocates inode only")
+check(countBits(fs[0]) == 4 && countBits(fs[1]) == 19, "empty file allocates no blocks")
+check(readInodeBlock(fs, inoD, 0) == -1, "empty file block read rejected")
+check(validateFs(fs) == 1, "file system valid with mixed file sizes")
+
+check(freeFile(fs, inoA) == 1, "freeing first file succeeds")
+check(countBits(fs[0]) == 3 && countBits(fs[1]) == 12, "file free releases data and indirect blocks")
+check(fs[1][4] == 0 && fs[3][4] == 0, "indirect block marked free")
+check(readInodeBlock(fs, inoA, 0) == -1 && readInodeBlock(fs, inoA, 5) == -1, "freed inode unreadable")
+check(freeFile(fs, inoA) == -1, "double free rejected")
+check(freeFile(fs, -1) == -1 && freeFile(fs, 99) == -1, "invalid inode free rejected")
+check(validateFs(fs) == 1, "file system valid after free")
+
+inoE = createFile(fs, 2)
+check(inoE == 0, "freed inode zero reused first")
+check(fs[2][inoE][1] == 0 && fs[2][inoE][2] == 1, "freed blocks zero and one reused first")
+check(readInodeBlock(fs, inoE, 0) == 0 && readInodeBlock(fs, inoE, 1) == 1, "reused file values written")
+check(countBits(fs[0]) == 4 && countBits(fs[1]) == 14, "reuse restores block count")
+check(validateFs(fs) == 1, "file system valid after reuse")
+
+small = createFs(4, 5)
+sFail = createFile(small, 5)
+check(sFail == -1, "allocation failure reported when blocks exhausted")
+check(countBits(small[0]) == 0 && countBits(small[1]) == 0, "failed allocation rolls back inode and blocks")
+check(validateFs(small) == 1, "file system valid after rollback")
+
+exact = createFs(2, 6)
+eOk = createFile(exact, 5)
+check(eOk == 0 && countBits(exact[1]) == 6, "exact fit five block file uses all six blocks")
+check(readInodeBlock(exact, eOk, 4) == 4 && exact[3][exact[2][eOk][5]][0] == 5, "exact fit indirect data readable")
+check(createFile(exact, 1) == -1 && countBits(exact[0]) == 1 && countBits(exact[1]) == 6, "no space failure leaves existing file intact")
+check(freeFile(exact, eOk) == 1 && countBits(exact[0]) == 0 && countBits(exact[1]) == 0, "exact fit file fully released")
+
+fsS = createFs(12, 80)
+active = []
+seed = 4242
+ops = 0
+bad = 0
+while (ops < 70) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    if (seed % 10 < 6) {
+        size = seed % 9
+        ino = createFile(fsS, size)
+        if (ino >= 0) {
+            active.push(ino)
+            k = 0
+            while (k < size) {
+                if (readInodeBlock(fsS, ino, k) != ino * 100 + k) {
+                    bad = bad + 1
+                }
+                k = k + 1
+            }
+            if (readInodeBlock(fsS, ino, size) != -1) {
+                bad = bad + 1
+            }
+        }
+    } else {
+        if (active.size() > 0) {
+            pick = seed % active.size()
+            ino = active[pick]
+            removeAt(active, pick)
+            if (freeFile(fsS, ino) != 1) {
+                bad = bad + 1
+            }
+        }
+    }
+    if (validateFs(fsS) != 1) {
+        bad = bad + 1
+    }
+    ops = ops + 1
+}
+check(bad == 0, "stress create free cycle maintains bitmap invariants")
+while (active.size() > 0) {
+    lastIdx = active.size() - 1
+    ino = active[lastIdx]
+    removeAt(active, lastIdx)
+    if (freeFile(fsS, ino) != 1) {
+        bad = bad + 1
+    }
+}
+check(bad == 0, "stress cleanup releases all files")
+check(countBits(fsS[0]) == 0 && countBits(fsS[1]) == 0, "stress bitmaps empty after cleanup")
+check(validateFs(fsS) == 1, "stress file system valid after cleanup")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] inodeAllocationBitmapBlocksPointers verified in", elapsed, "ms")
+} else {
+    print("[FAIL] inodeAllocationBitmapBlocksPointers had", fails[0], "failed assertions")
+}
