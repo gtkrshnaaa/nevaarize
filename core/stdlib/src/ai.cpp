@@ -10,6 +10,7 @@
 #include "ai.hpp"
 #include "harness.hpp"
 #include "jit.hpp"
+#include "vectorOps.hpp"
 #include <cmath>
 #include <algorithm>
 #include <numeric>
@@ -49,99 +50,23 @@ Value fromFloatVector(const std::vector<float>& vec) {
 }
 
 float simdDotProduct(const float* a, const float* b, size_t n) {
-    float sum = 0.0f;
-    size_t i = 0;
-    
-#ifdef __AVX2__
-    __m256 acc = _mm256_setzero_ps();
-    for (; i + 8 <= n; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);
-        __m256 vb = _mm256_loadu_ps(b + i);
-        acc = _mm256_fmadd_ps(va, vb, acc);
-    }
-    float temp[8];
-    _mm256_storeu_ps(temp, acc);
-    sum = temp[0] + temp[1] + temp[2] + temp[3] + 
-          temp[4] + temp[5] + temp[6] + temp[7];
-#endif
-    
-    for (; i < n; ++i) {
-        sum += a[i] * b[i];
-    }
-    return sum;
+    return vecDot_f32(a, b, n);
 }
 
 void simdAdd(float* dst, const float* a, const float* b, size_t n) {
-    size_t i = 0;
-    
-#ifdef __AVX2__
-    for (; i + 8 <= n; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);
-        __m256 vb = _mm256_loadu_ps(b + i);
-        __m256 vc = _mm256_add_ps(va, vb);
-        _mm256_storeu_ps(dst + i, vc);
-    }
-#endif
-    
-    for (; i < n; ++i) {
-        dst[i] = a[i] + b[i];
-    }
+    vecAdd_f32(dst, a, b, n);
 }
 
 void simdMul(float* dst, const float* a, const float* b, size_t n) {
-    size_t i = 0;
-    
-#ifdef __AVX2__
-    for (; i + 8 <= n; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);
-        __m256 vb = _mm256_loadu_ps(b + i);
-        __m256 vc = _mm256_mul_ps(va, vb);
-        _mm256_storeu_ps(dst + i, vc);
-    }
-#endif
-    
-    for (; i < n; ++i) {
-        dst[i] = a[i] * b[i];
-    }
+    vecMul_f32(dst, a, b, n);
 }
 
 void simdSub(float* dst, const float* a, const float* b, size_t n) {
-    size_t i = 0;
-
-#ifdef __AVX2__
-    for (; i + 8 <= n; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);
-        __m256 vb = _mm256_loadu_ps(b + i);
-        __m256 vc = _mm256_sub_ps(va, vb);
-        _mm256_storeu_ps(dst + i, vc);
-    }
-#endif
-
-    for (; i < n; ++i) {
-        dst[i] = a[i] - b[i];
-    }
+    vecSub_f32(dst, a, b, n);
 }
 
 float simdSum(const float* data, size_t n) {
-    float sum = 0.0f;
-    size_t i = 0;
-    
-#ifdef __AVX2__
-    __m256 acc = _mm256_setzero_ps();
-    for (; i + 8 <= n; i += 8) {
-        __m256 v = _mm256_loadu_ps(data + i);
-        acc = _mm256_add_ps(acc, v);
-    }
-    float temp[8];
-    _mm256_storeu_ps(temp, acc);
-    sum = temp[0] + temp[1] + temp[2] + temp[3] + 
-          temp[4] + temp[5] + temp[6] + temp[7];
-#endif
-    
-    for (; i < n; ++i) {
-        sum += data[i];
-    }
-    return sum;
+    return vecSum_f32(data, n);
 }
 
 void simdMatMul(float* C, const float* A, const float* B, 
@@ -241,20 +166,7 @@ void simdMatMul(float* C, const float* A, const float* B,
 }
 
 void simdReLU(float* dst, const float* src, size_t n) {
-    size_t i = 0;
-    
-#ifdef __AVX2__
-    __m256 zero = _mm256_setzero_ps();
-    for (; i + 8 <= n; i += 8) {
-        __m256 v = _mm256_loadu_ps(src + i);
-        __m256 r = _mm256_max_ps(v, zero);
-        _mm256_storeu_ps(dst + i, r);
-    }
-#endif
-    
-    for (; i < n; ++i) {
-        dst[i] = std::max(0.0f, src[i]);
-    }
+    vecReLU_f32(dst, src, n);
 }
 
 void simdSigmoid(float* dst, const float* src, size_t n) {

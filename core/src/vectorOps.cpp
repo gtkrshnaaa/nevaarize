@@ -16,11 +16,148 @@
 
 namespace nevaarize {
 
+
+#if defined(__x86_64__)
+#define NVA_AVX2_TARGET __attribute__((target("avx2,fma")))
+
+NVA_AVX2_TARGET static void vecAdd_f32_avx2(float* dst, const float* a, const float* b, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] + b[i];
+}
+NVA_AVX2_TARGET static void vecAdd_f64_avx2(double* dst, const double* a, const double* b, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] + b[i];
+}
+NVA_AVX2_TARGET static void vecAdd_i64_avx2(int64_t* dst, const int64_t* a, const int64_t* b, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] + b[i];
+}
+NVA_AVX2_TARGET static void vecSub_f32_avx2(float* dst, const float* a, const float* b, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] - b[i];
+}
+NVA_AVX2_TARGET static void vecSub_f64_avx2(double* dst, const double* a, const double* b, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] - b[i];
+}
+NVA_AVX2_TARGET static void vecSub_i64_avx2(int64_t* dst, const int64_t* a, const int64_t* b, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] - b[i];
+}
+NVA_AVX2_TARGET static void vecMul_f32_avx2(float* dst, const float* a, const float* b, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] * b[i];
+}
+NVA_AVX2_TARGET static void vecMul_f64_avx2(double* dst, const double* a, const double* b, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] * b[i];
+}
+NVA_AVX2_TARGET static void vecFMA_f32_avx2(float* dst, const float* a, const float* b, const float* c, size_t n) {
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        __m256 va = _mm256_loadu_ps(a + i);
+        __m256 vb = _mm256_loadu_ps(b + i);
+        __m256 vc = _mm256_loadu_ps(c + i);
+        _mm256_storeu_ps(dst + i, _mm256_fmadd_ps(va, vb, vc));
+    }
+    for (; i < n; ++i) dst[i] = a[i] * b[i] + c[i];
+}
+NVA_AVX2_TARGET static void vecFMA_f64_avx2(double* dst, const double* a, const double* b, const double* c, size_t n) {
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) {
+        __m256d va = _mm256_loadu_pd(a + i);
+        __m256d vb = _mm256_loadu_pd(b + i);
+        __m256d vc = _mm256_loadu_pd(c + i);
+        _mm256_storeu_pd(dst + i, _mm256_fmadd_pd(va, vb, vc));
+    }
+    for (; i < n; ++i) dst[i] = a[i] * b[i] + c[i];
+}
+NVA_AVX2_TARGET static void vecScalarMul_f32_avx2(float* dst, const float* a, float scalar, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] * scalar;
+}
+NVA_AVX2_TARGET static void vecScalarMul_f64_avx2(double* dst, const double* a, double scalar, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] * scalar;
+}
+NVA_AVX2_TARGET static void vecScalarAdd_f32_avx2(float* dst, const float* a, float scalar, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] + scalar;
+}
+NVA_AVX2_TARGET static void vecScalarAdd_f64_avx2(double* dst, const double* a, double scalar, size_t n) {
+    for (size_t i = 0; i < n; ++i) dst[i] = a[i] + scalar;
+}
+NVA_AVX2_TARGET static float vecSum_f32_avx2(const float* a, size_t n) {
+    __m256 vsum = _mm256_setzero_ps();
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) vsum = _mm256_add_ps(vsum, _mm256_loadu_ps(a + i));
+    __m128 hi = _mm256_extractf128_ps(vsum, 1);
+    __m128 lo = _mm256_castps256_ps128(vsum);
+    __m128 s = _mm_add_ps(lo, hi);
+    s = _mm_hadd_ps(s, s);
+    s = _mm_hadd_ps(s, s);
+    float sum = _mm_cvtss_f32(s);
+    for (; i < n; ++i) sum += a[i];
+    return sum;
+}
+NVA_AVX2_TARGET static double vecSum_f64_avx2(const double* a, size_t n) {
+    __m256d vsum = _mm256_setzero_pd();
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) vsum = _mm256_add_pd(vsum, _mm256_loadu_pd(a + i));
+    __m128d hi = _mm256_extractf128_pd(vsum, 1);
+    __m128d lo = _mm256_castpd256_pd128(vsum);
+    __m128d s = _mm_hadd_pd(_mm_add_pd(lo, hi), _mm_add_pd(lo, hi));
+    double sum = _mm_cvtsd_f64(s);
+    for (; i < n; ++i) sum += a[i];
+    return sum;
+}
+NVA_AVX2_TARGET static int64_t vecSum_i64_avx2(const int64_t* a, size_t n) {
+    __m256i vsum = _mm256_setzero_si256();
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) {
+        vsum = _mm256_add_epi64(vsum, _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a + i)));
+    }
+    alignas(32) int64_t temp[4];
+    _mm256_store_si256(reinterpret_cast<__m256i*>(temp), vsum);
+    int64_t sum = temp[0] + temp[1] + temp[2] + temp[3];
+    for (; i < n; ++i) sum += a[i];
+    return sum;
+}
+NVA_AVX2_TARGET static float vecDot_f32_avx2(const float* a, const float* b, size_t n) {
+    __m256 vsum = _mm256_setzero_ps();
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        vsum = _mm256_fmadd_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i), vsum);
+    }
+    __m128 hi = _mm256_extractf128_ps(vsum, 1);
+    __m128 lo = _mm256_castps256_ps128(vsum);
+    __m128 s = _mm_add_ps(lo, hi);
+    s = _mm_hadd_ps(s, s);
+    s = _mm_hadd_ps(s, s);
+    float sum = _mm_cvtss_f32(s);
+    for (; i < n; ++i) sum += a[i] * b[i];
+    return sum;
+}
+NVA_AVX2_TARGET static double vecDot_f64_avx2(const double* a, const double* b, size_t n) {
+    __m256d vsum = _mm256_setzero_pd();
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) {
+        vsum = _mm256_fmadd_pd(_mm256_loadu_pd(a + i), _mm256_loadu_pd(b + i), vsum);
+    }
+    __m128d hi = _mm256_extractf128_pd(vsum, 1);
+    __m128d lo = _mm256_castpd256_pd128(vsum);
+    __m128d s = _mm_hadd_pd(_mm_add_pd(lo, hi), _mm_add_pd(lo, hi));
+    double sum = _mm_cvtsd_f64(s);
+    for (; i < n; ++i) sum += a[i] * b[i];
+    return sum;
+}
+NVA_AVX2_TARGET static void vecReLU_f32_avx2(float* dst, const float* src, size_t n) {
+    __m256 zero = _mm256_setzero_ps();
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        _mm256_storeu_ps(dst + i, _mm256_max_ps(_mm256_loadu_ps(src + i), zero));
+    }
+    for (; i < n; ++i) dst[i] = src[i] > 0.0f ? src[i] : 0.0f;
+}
+#endif
+
 // ============================================================================
 // Vector Addition
 // ============================================================================
 
 void vecAdd_f32(float* dst, const float* a, const float* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecAdd_f32_avx2(dst, a, b, n); return; }
+#endif
 #if defined(__AVX2__)
     size_t i = 0;
     for (; i + 8 <= n; i += 8) {
@@ -40,6 +177,9 @@ void vecAdd_f32(float* dst, const float* a, const float* b, size_t n) {
 }
 
 void vecAdd_f64(double* dst, const double* a, const double* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecAdd_f64_avx2(dst, a, b, n); return; }
+#endif
 #if defined(__AVX2__)
     size_t i = 0;
     for (; i + 4 <= n; i += 4) {
@@ -59,6 +199,9 @@ void vecAdd_f64(double* dst, const double* a, const double* b, size_t n) {
 }
 
 void vecAdd_i64(int64_t* dst, const int64_t* a, const int64_t* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecAdd_i64_avx2(dst, a, b, n); return; }
+#endif
 #if defined(__AVX2__)
     size_t i = 0;
     for (; i + 4 <= n; i += 4) {
@@ -82,6 +225,9 @@ void vecAdd_i64(int64_t* dst, const int64_t* a, const int64_t* b, size_t n) {
 // ============================================================================
 
 void vecSub_f32(float* dst, const float* a, const float* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecSub_f32_avx2(dst, a, b, n); return; }
+#endif
 #if defined(__AVX2__)
     size_t i = 0;
     for (; i + 8 <= n; i += 8) {
@@ -101,6 +247,9 @@ void vecSub_f32(float* dst, const float* a, const float* b, size_t n) {
 }
 
 void vecSub_f64(double* dst, const double* a, const double* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecSub_f64_avx2(dst, a, b, n); return; }
+#endif
 #if defined(__AVX2__)
     size_t i = 0;
     for (; i + 4 <= n; i += 4) {
@@ -120,6 +269,9 @@ void vecSub_f64(double* dst, const double* a, const double* b, size_t n) {
 }
 
 void vecSub_i64(int64_t* dst, const int64_t* a, const int64_t* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecSub_i64_avx2(dst, a, b, n); return; }
+#endif
 #if defined(__AVX2__)
     size_t i = 0;
     for (; i + 4 <= n; i += 4) {
@@ -143,6 +295,9 @@ void vecSub_i64(int64_t* dst, const int64_t* a, const int64_t* b, size_t n) {
 // ============================================================================
 
 void vecMul_f32(float* dst, const float* a, const float* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecMul_f32_avx2(dst, a, b, n); return; }
+#endif
 #if defined(__AVX2__)
     size_t i = 0;
     for (; i + 8 <= n; i += 8) {
@@ -162,6 +317,9 @@ void vecMul_f32(float* dst, const float* a, const float* b, size_t n) {
 }
 
 void vecMul_f64(double* dst, const double* a, const double* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecMul_f64_avx2(dst, a, b, n); return; }
+#endif
 #if defined(__AVX2__)
     size_t i = 0;
     for (; i + 4 <= n; i += 4) {
@@ -192,6 +350,9 @@ void vecMul_i64(int64_t* dst, const int64_t* a, const int64_t* b, size_t n) {
 // ============================================================================
 
 void vecFMA_f32(float* dst, const float* a, const float* b, const float* c, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecFMA_f32_avx2(dst, a, b, c, n); return; }
+#endif
 #if defined(__AVX2__) && defined(__FMA__)
     size_t i = 0;
     for (; i + 8 <= n; i += 8) {
@@ -212,6 +373,9 @@ void vecFMA_f32(float* dst, const float* a, const float* b, const float* c, size
 }
 
 void vecFMA_f64(double* dst, const double* a, const double* b, const double* c, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecFMA_f64_avx2(dst, a, b, c, n); return; }
+#endif
 #if defined(__AVX2__) && defined(__FMA__)
     size_t i = 0;
     for (; i + 4 <= n; i += 4) {
@@ -236,6 +400,9 @@ void vecFMA_f64(double* dst, const double* a, const double* b, const double* c, 
 // ============================================================================
 
 void vecScalarMul_f32(float* dst, const float* a, float scalar, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecScalarMul_f32_avx2(dst, a, scalar, n); return; }
+#endif
 #if defined(__AVX2__)
     __m256 vs = _mm256_set1_ps(scalar);
     size_t i = 0;
@@ -255,6 +422,9 @@ void vecScalarMul_f32(float* dst, const float* a, float scalar, size_t n) {
 }
 
 void vecScalarMul_f64(double* dst, const double* a, double scalar, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecScalarMul_f64_avx2(dst, a, scalar, n); return; }
+#endif
 #if defined(__AVX2__)
     __m256d vs = _mm256_set1_pd(scalar);
     size_t i = 0;
@@ -274,6 +444,9 @@ void vecScalarMul_f64(double* dst, const double* a, double scalar, size_t n) {
 }
 
 void vecScalarAdd_f32(float* dst, const float* a, float scalar, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecScalarAdd_f32_avx2(dst, a, scalar, n); return; }
+#endif
 #if defined(__AVX2__)
     __m256 vs = _mm256_set1_ps(scalar);
     size_t i = 0;
@@ -293,6 +466,9 @@ void vecScalarAdd_f32(float* dst, const float* a, float scalar, size_t n) {
 }
 
 void vecScalarAdd_f64(double* dst, const double* a, double scalar, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecScalarAdd_f64_avx2(dst, a, scalar, n); return; }
+#endif
 #if defined(__AVX2__)
     __m256d vs = _mm256_set1_pd(scalar);
     size_t i = 0;
@@ -316,6 +492,9 @@ void vecScalarAdd_f64(double* dst, const double* a, double scalar, size_t n) {
 // ============================================================================
 
 float vecSum_f32(const float* a, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) return vecSum_f32_avx2(a, n);
+#endif
 #if defined(__AVX2__)
     __m256 vsum = _mm256_setzero_ps();
     size_t i = 0;
@@ -346,6 +525,9 @@ float vecSum_f32(const float* a, size_t n) {
 }
 
 double vecSum_f64(const double* a, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) return vecSum_f64_avx2(a, n);
+#endif
 #if defined(__AVX2__)
     __m256d vsum = _mm256_setzero_pd();
     size_t i = 0;
@@ -375,6 +557,9 @@ double vecSum_f64(const double* a, size_t n) {
 }
 
 int64_t vecSum_i64(const int64_t* a, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) return vecSum_i64_avx2(a, n);
+#endif
 #if defined(__AVX2__)
     __m256i vsum = _mm256_setzero_si256();
     size_t i = 0;
@@ -406,6 +591,9 @@ int64_t vecSum_i64(const int64_t* a, size_t n) {
 // ============================================================================
 
 float vecDot_f32(const float* a, const float* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) return vecDot_f32_avx2(a, b, n);
+#endif
 #if defined(__AVX2__)
     __m256 vsum = _mm256_setzero_ps();
     size_t i = 0;
@@ -441,6 +629,9 @@ float vecDot_f32(const float* a, const float* b, size_t n) {
 }
 
 double vecDot_f64(const double* a, const double* b, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) return vecDot_f64_avx2(a, b, n);
+#endif
 #if defined(__AVX2__)
     __m256d vsum = _mm256_setzero_pd();
     size_t i = 0;
@@ -479,6 +670,9 @@ double vecDot_f64(const double* a, const double* b, size_t n) {
 // ============================================================================
 
 void vecReLU_f32(float* dst, const float* src, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) { vecReLU_f32_avx2(dst, src, n); return; }
+#endif
 #if defined(__AVX2__)
     __m256 zeros = _mm256_setzero_ps();
     size_t i = 0;
