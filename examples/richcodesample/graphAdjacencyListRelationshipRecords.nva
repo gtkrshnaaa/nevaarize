@@ -1,0 +1,265 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Graph database adjacency list storage managing directed relationship records.
+print("=== Nevaarize Graph Adjacency List Relationship Records ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+// Global graph store: adjacency indices plus relationship records and properties.
+gNodeCount = 0
+gOutIndex = []
+gInIndex = []
+gRels = []
+gRelProps = {}
+
+func graphReset(nodeCount) {
+    gNodeCount = nodeCount
+    gOutIndex = []
+    gInIndex = []
+    i = 0
+    while (i < nodeCount) {
+        gOutIndex.push([])
+        gInIndex.push([])
+        i = i + 1
+    }
+    gRels = []
+    gRelProps = {}
+}
+
+func graphValidNode(nodeId) {
+    if (nodeId < 0 || nodeId >= gNodeCount) {
+        return 0
+    }
+    return 1
+}
+
+// Relationship record layout: [relId, fromId, toId, relType, weight, activeFlag].
+func addRelationship(fromId, toId, relType, weight) {
+    if (graphValidNode(fromId) == 0 || graphValidNode(toId) == 0) {
+        return -1
+    }
+    relId = gRels.size()
+    gRels.push([relId, fromId, toId, relType, weight, 1])
+    gOutIndex[fromId].push(relId)
+    gInIndex[toId].push(relId)
+    gRelProps[relId] = {}
+    return relId
+}
+
+func relationActive(relId) {
+    if (relId < 0 || relId >= gRels.size()) {
+        return 0
+    }
+    return gRels[relId][5]
+}
+
+func deleteRelationship(relId) {
+    if (relationActive(relId) == 0) {
+        return 0
+    }
+    old = gRels[relId]
+    gRels[relId] = [old[0], old[1], old[2], old[3], old[4], 0]
+    return 1
+}
+
+func activeRelationshipCount() {
+    count = 0
+    i = 0
+    while (i < gRels.size()) {
+        if (gRels[i][5] == 1) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func outNeighbors(nodeId) {
+    result = []
+    if (graphValidNode(nodeId) == 0) {
+        return result
+    }
+    relIds = gOutIndex[nodeId]
+    i = 0
+    while (i < relIds.size()) {
+        relId = relIds[i]
+        if (relationActive(relId) == 1) {
+            result.push(gRels[relId][2])
+        }
+        i = i + 1
+    }
+    return result
+}
+
+func inNeighbors(nodeId) {
+    result = []
+    if (graphValidNode(nodeId) == 0) {
+        return result
+    }
+    relIds = gInIndex[nodeId]
+    i = 0
+    while (i < relIds.size()) {
+        relId = relIds[i]
+        if (relationActive(relId) == 1) {
+            result.push(gRels[relId][1])
+        }
+        i = i + 1
+    }
+    return result
+}
+
+func outByType(nodeId, relType) {
+    result = []
+    if (graphValidNode(nodeId) == 0) {
+        return result
+    }
+    relIds = gOutIndex[nodeId]
+    i = 0
+    while (i < relIds.size()) {
+        relId = relIds[i]
+        if (relationActive(relId) == 1 && gRels[relId][3] == relType) {
+            result.push(gRels[relId][2])
+        }
+        i = i + 1
+    }
+    return result
+}
+
+func inByType(nodeId, relType) {
+    result = []
+    if (graphValidNode(nodeId) == 0) {
+        return result
+    }
+    relIds = gInIndex[nodeId]
+    i = 0
+    while (i < relIds.size()) {
+        relId = relIds[i]
+        if (relationActive(relId) == 1 && gRels[relId][3] == relType) {
+            result.push(gRels[relId][1])
+        }
+        i = i + 1
+    }
+    return result
+}
+
+func setRelProperty(relId, key, value) {
+    if (relationActive(relId) == 0) {
+        return 0
+    }
+    props = gRelProps[relId]
+    props[key] = value
+    gRelProps[relId] = props
+    return 1
+}
+
+func relProperty(relId, key) {
+    if (relId < 0 || relId >= gRels.size()) {
+        return -999
+    }
+    props = gRelProps[relId]
+    if (!props.has(key)) {
+        return -999
+    }
+    return props[key]
+}
+
+func arrayEquals(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+graphReset(6)
+
+invalidFrom = addRelationship(-1, 0, "knows", 0)
+failures = failures + check(invalidFrom == -1, "negative source node must be rejected")
+invalidTo = addRelationship(0, 99, "knows", 0)
+failures = failures + check(invalidTo == -1, "out of range target node must be rejected")
+
+r0 = addRelationship(0, 1, "knows", 1)
+r1 = addRelationship(0, 2, "knows", 2)
+r2 = addRelationship(0, 2, "follows", 3)
+r3 = addRelationship(1, 2, "knows", 4)
+r4 = addRelationship(2, 3, "follows", 5)
+r5 = addRelationship(3, 0, "knows", 6)
+r6 = addRelationship(2, 2, "self", 7)
+failures = failures + check(r0 == 0 && r1 == 1 && r2 == 2 && r3 == 3 && r4 == 4 && r5 == 5 && r6 == 6, "relationship id sequence mismatch")
+failures = failures + check(gRels.size() == 7, "relationship store size mismatch")
+failures = failures + check(activeRelationshipCount() == 7, "active relationship count mismatch")
+
+out0 = outNeighbors(0)
+failures = failures + check(arrayEquals(out0, [1, 2, 2]) == 1, "outgoing neighbors with parallel edges mismatch")
+in2 = inNeighbors(2)
+failures = failures + check(arrayEquals(in2, [0, 0, 1, 2]) == 1, "incoming neighbors mismatch")
+outFollows = outByType(0, "follows")
+failures = failures + check(arrayEquals(outFollows, [2]) == 1, "filtered outgoing follows mismatch")
+outKnows = outByType(0, "knows")
+failures = failures + check(arrayEquals(outKnows, [1, 2]) == 1, "filtered outgoing knows mismatch")
+inKnows = inByType(2, "knows")
+failures = failures + check(arrayEquals(inKnows, [0, 1]) == 1, "filtered incoming knows mismatch")
+
+// Isolated node and invalid node boundaries.
+failures = failures + check(outNeighbors(5).size() == 0, "isolated node must have no outgoing edges")
+failures = failures + check(inNeighbors(5).size() == 0, "isolated node must have no incoming edges")
+failures = failures + check(outNeighbors(99).size() == 0, "invalid node query must be empty")
+out2 = outNeighbors(2)
+failures = failures + check(arrayEquals(out2, [3, 2]) == 1, "self loop must appear once in outgoing list")
+
+// Relationship property lifecycle.
+set0 = setRelProperty(r0, "since", 2020)
+set1 = setRelProperty(r0, "quality", 5)
+set2 = setRelProperty(r2, "since", 2021)
+failures = failures + check(set0 == 1 && set1 == 1 && set2 == 1, "setting properties must succeed")
+failures = failures + check(relProperty(r0, "since") == 2020, "property since mismatch")
+failures = failures + check(relProperty(r0, "quality") == 5, "property quality mismatch")
+failures = failures + check(relProperty(r0, "missing") == -999, "missing property must return sentinel")
+failures = failures + check(relProperty(r2, "since") == 2021, "second relationship property mismatch")
+failures = failures + check(setRelProperty(r0, "since", 2022) == 1, "updating property must succeed")
+failures = failures + check(relProperty(r0, "since") == 2022, "updated property mismatch")
+
+// Logical deletion keeps record history but hides it from traversals.
+del1 = deleteRelationship(r0)
+del2 = deleteRelationship(r0)
+failures = failures + check(del1 == 1 && del2 == 0, "delete must be idempotent for inactive record")
+failures = failures + check(activeRelationshipCount() == 6, "active count after deletion mismatch")
+failures = failures + check(gRels.size() == 7, "logical delete must retain relationship record")
+failures = failures + check(relationActive(r0) == 0, "deleted relationship must be inactive")
+failures = failures + check(relProperty(r0, "since") == 2022, "deleted relationship property remains stored")
+failures = failures + check(setRelProperty(r0, "late", 1) == 0, "property update on deleted record must fail")
+
+out0After = outNeighbors(0)
+failures = failures + check(arrayEquals(out0After, [2, 2]) == 1, "outgoing list after delete mismatch")
+in1After = inNeighbors(1)
+failures = failures + check(in1After.size() == 0, "incoming list of node one after delete must be empty")
+outKnowsAfter = outByType(0, "knows")
+failures = failures + check(arrayEquals(outKnowsAfter, [2]) == 1, "filtered knows after delete mismatch")
+
+// Zero node boundary graph.
+graphReset(0)
+invalidEmpty = addRelationship(0, 1, "knows", 1)
+failures = failures + check(invalidEmpty == -1, "empty graph must reject relationships")
+failures = failures + check(activeRelationshipCount() == 0, "empty graph active count must be zero")
+failures = failures + check(outNeighbors(0).size() == 0, "empty graph neighbor query must be empty")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] graphAdjacencyListRelationshipRecords verified in", elapsed, "ms")
+} else {
+    print("[FAIL] graphAdjacencyListRelationshipRecords had", failures, "assertion failures")
+}
