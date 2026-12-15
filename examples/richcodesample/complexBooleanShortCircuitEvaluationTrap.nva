@@ -1,0 +1,92 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Nested boolean expression evaluation, precedence, and short circuit results.
+
+print("=== Nevaarize Complex Boolean Expression Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func twice(x) {
+    return x * 2
+}
+
+// Full boolean truth tables with normalized 0 or 1 results.
+expect((true && true) == 1, "true and true mismatch")
+expect((true && false) == 0, "true and false mismatch")
+expect((false && true) == 0, "false and true mismatch")
+expect((false && false) == 0, "false and false mismatch")
+expect((true || true) == 1, "true or true mismatch")
+expect((true || false) == 1, "true or false mismatch")
+expect((false || true) == 1, "false or true mismatch")
+expect((false || false) == 0, "false or false mismatch")
+
+// Truthy and falsy operand normalization.
+expect((7 && 9) == 1, "truthy and truthy must normalize to one")
+expect((7 || 9) == 1, "truthy or truthy must normalize to one")
+expect((0 && 9) == 0, "zero and truthy must be zero")
+expect((0 || 0) == 0, "zero or zero must be zero")
+expect((0 || 5) == 1, "zero or truthy must be one")
+expect((1.5 && 2) == 1, "truthy float and int mismatch")
+expect((0.0 || 0) == 0, "zero float or zero int mismatch")
+expect((0.0 || 2.5) == 1, "zero float or truthy float mismatch")
+expect(("text" && 1) == 1, "nonempty string is truthy")
+
+// Operator precedence and grouping.
+expect((true || false && false) == 1, "and must bind tighter than or on left true")
+expect((false && false || true) == 1, "and must bind tighter than or on right true")
+expect((false && (false || true)) == 0, "grouped right or mismatch")
+expect(((true || false) && false) == 0, "grouped left or mismatch")
+
+// Negation combinations.
+expect((!false && !false) == 1, "double negation and mismatch")
+expect((!(false && true)) == 1, "negated false and true mismatch")
+expect((!true || !false) == 1, "negation or mismatch")
+expect((!(true || false)) == 0, "negated true or false mismatch")
+expect((!0) == 1, "not zero mismatch")
+expect((!5) == 0, "not nonzero mismatch")
+
+// Nested comparison and arithmetic predicates.
+a = 4
+b = 9
+c = 0
+d = 12
+f = 2.5
+
+expect(((a < b) && (b < d)) == 1, "ordered comparison chain mismatch")
+expect(((a > b) && (b < d)) == 0, "false leading comparison mismatch")
+expect((((a < b) || (d < b)) && (b == 9)) == 1, "mixed or and chain mismatch")
+expect(((a == 4 && b == 9) || (c == 5)) == 1, "mixed equality grouping mismatch")
+expect(((a == 0 || c == 0) && (d / a == 3)) == 1, "arithmetic predicate mismatch")
+expect(((((a * 2) == 8) && ((b - a) == 5)) == 1), "nested arithmetic conjunction mismatch")
+expect((((!(a == b) && (d > b)) || (f < 0.0)) == 1), "negated comparison disjunction mismatch")
+expect((((f > 2.0 && a < b) || (c != 0)) == 1), "float and int predicate mismatch")
+expect((((f < 2.0) || ((c == 0) && (b > a))) == 1), "grouped fallback predicate mismatch")
+expect((((f > 0.0) && (c == 0) && !(a > b)) == 1), "triple conjunction mismatch")
+expect(((((a == 0) || (b == 0)) || (c == 0)) == 1), "three or chain mismatch")
+expect(((((a == 0) || (b == 0)) || (d == 0)) == 0), "false three or chain mismatch")
+
+// Bounded guard style conjunction over safe indexes.
+arr = [10, 20, 30, 40]
+idx = 2
+expect((((idx >= 0) && (idx < arr.size())) && (arr[idx] == 30)) == 1, "guard style conjunction mismatch")
+
+// Pure helper calls on both sides of logical operators.
+expect((false && (twice(5) == 10)) == 0, "false left conjunction mismatch")
+expect((true || (twice(5) == 11)) == 1, "true left disjunction mismatch")
+expect(((twice(3) == 6) && (twice(4) == 8)) == 1, "pure helper conjunction mismatch")
+expect(((twice(3) == 7) || (twice(4) == 8)) == 1, "pure helper disjunction mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] complexBooleanShortCircuitEvaluationTrap verified in", elapsed, "ms")
+} else {
+    print("[FAIL] complexBooleanShortCircuitEvaluationTrap had", failures[0], "assertion failures")
+}
