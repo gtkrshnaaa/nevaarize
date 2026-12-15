@@ -1,0 +1,267 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// Immutable SSTable block layout with binary search index and bloom filter.
+// Lookups probe the bloom filter first, then binary search index and data block keys.
+
+print("=== Nevaarize LSM SSTable Binary Search Bloom Suite ===")
+
+fails = [0]
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+bloomBits = []
+i = 0
+while (i < 256) {
+    bloomBits.push(0)
+    i = i + 1
+}
+bloomSize = 256
+bloomHashes = 3
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] lsmTreeSSTableBinarySearchBloomFilter " + label)
+    }
+    return 0
+}
+
+func compareStrings(cmpA, cmpB) {
+    cntLa = s.length(cmpA)
+    cntLb = s.length(cmpB)
+    cntN = cntLa
+    if (cntLb < cntLa) {
+        cntN = cntLb
+    }
+    cntI = 0
+    while (cntI < cntN) {
+        cntRa = s.indexOf(alphabet, s.charAt(cmpA, cntI))
+        cntRb = s.indexOf(alphabet, s.charAt(cmpB, cntI))
+        if (cntRa < cntRb) {
+            return -1
+        }
+        if (cntRa > cntRb) {
+            return 1
+        }
+        cntI = cntI + 1
+    }
+    if (cntLa < cntLb) {
+        return -1
+    }
+    if (cntLa > cntLb) {
+        return 1
+    }
+    return 0
+}
+
+func hashKey(hkKey) {
+    hkH = 7
+    hkI = 0
+    hkN = s.length(hkKey)
+    while (hkI < hkN) {
+        hkCode = s.indexOf(alphabet, s.charAt(hkKey, hkI))
+        if (hkCode < 0) {
+            hkCode = 0
+        }
+        hkH = (hkH * 31 + hkCode + 1) % 1000003
+        hkI = hkI + 1
+    }
+    return hkH
+}
+
+func bloomAdd(baKey) {
+    baH1 = hashKey(baKey)
+    baH2 = (baH1 * 17 + 13) % 997 + 1
+    baJ = 0
+    while (baJ < bloomHashes) {
+        baPos = (baH1 + baJ * baH2 + baJ * baJ) % bloomSize
+        if (baPos < 0) {
+            baPos = 0 - baPos
+        }
+        bloomBits[baPos] = 1
+        baJ = baJ + 1
+    }
+    return 0
+}
+
+func bloomMaybe(bmKey) {
+    bmH1 = hashKey(bmKey)
+    bmH2 = (bmH1 * 17 + 13) % 997 + 1
+    bmJ = 0
+    while (bmJ < bloomHashes) {
+        bmPos = (bmH1 + bmJ * bmH2 + bmJ * bmJ) % bloomSize
+        if (bmPos < 0) {
+            bmPos = 0 - bmPos
+        }
+        if (bloomBits[bmPos] == 0) {
+            return 0
+        }
+        bmJ = bmJ + 1
+    }
+    return 1
+}
+
+keys = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima"]
+values = []
+i = 0
+while (i < keys.size()) {
+    values.push((i + 1) * 100)
+    bloomAdd(keys[i])
+    i = i + 1
+}
+
+blockSize = 4
+blocks = []
+blockFirst = []
+blockOffset = []
+blockLength = []
+b = 0
+while (b * blockSize < keys.size()) {
+    start = b * blockSize
+    end = start + blockSize
+    if (end > keys.size()) {
+        end = keys.size()
+    }
+    block = []
+    i = start
+    while (i < end) {
+        block.push([keys[i], values[i]])
+        i = i + 1
+    }
+    blocks.push(block)
+    blockFirst.push(block[0][0])
+    blockOffset.push(start)
+    blockLength.push(end - start)
+    b = b + 1
+}
+
+func lookupTable(ltKey, ltUseBloom) {
+    if (ltUseBloom == 1 && bloomMaybe(ltKey) == 0) {
+        return [0, -1, 0, 1]
+    }
+    ltLo = 0
+    ltHi = blockFirst.size() - 1
+    ltCand = -1
+    while (ltLo <= ltHi) {
+        ltMid = (ltLo + ltHi) / 2
+        ltCmp = compareStrings(blockFirst[ltMid], ltKey)
+        if (ltCmp <= 0) {
+            ltCand = ltMid
+            ltLo = ltMid + 1
+        } else {
+            ltHi = ltMid - 1
+        }
+    }
+    if (ltCand == -1) {
+        return [0, -1, 0, 0]
+    }
+    ltBlock = blocks[ltCand]
+    ltLo2 = 0
+    ltHi2 = ltBlock.size() - 1
+    while (ltLo2 <= ltHi2) {
+        ltMid2 = (ltLo2 + ltHi2) / 2
+        ltCmp2 = compareStrings(ltBlock[ltMid2][0], ltKey)
+        if (ltCmp2 == 0) {
+            return [1, ltBlock[ltMid2][1], 1, 0]
+        }
+        if (ltCmp2 < 0) {
+            ltLo2 = ltMid2 + 1
+        } else {
+            ltHi2 = ltMid2 - 1
+        }
+    }
+    return [0, -1, 1, 0]
+}
+
+check(blocks.size() == 3 && blockLength[0] == 4 && blockLength[1] == 4 && blockLength[2] == 4, "sstables split twelve keys into three equal blocks")
+check(blockOffset[0] == 0 && blockOffset[1] == 4 && blockOffset[2] == 8, "block offsets follow fixed block size")
+check(blockFirst[0] == "alpha" && blockFirst[1] == "echo" && blockFirst[2] == "india", "index stores first key of every block")
+
+layoutSorted = 1
+b2 = 0
+while (b2 < blocks.size()) {
+    blk = blocks[b2]
+    j = 1
+    while (j < blk.size()) {
+        if (compareStrings(blk[j - 1][0], blk[j][0]) >= 0) {
+            layoutSorted = 0
+        }
+        j = j + 1
+    }
+    b2 = b2 + 1
+}
+check(layoutSorted == 1, "keys within every block are strictly sorted")
+check(compareStrings("alpha", "bravo") < 0 && compareStrings("lima", "kilo") > 0 && compareStrings("echo", "echo") == 0, "string comparator orders boundary examples")
+
+noFalseNegatives = 1
+i = 0
+while (i < keys.size()) {
+    if (bloomMaybe(keys[i]) == 0) {
+        noFalseNegatives = 0
+    }
+    i = i + 1
+}
+check(noFalseNegatives == 1, "bloom filter has zero false negatives for all stored keys")
+
+allPresentOk = 1
+i = 0
+while (i < keys.size()) {
+    rBloom = lookupTable(keys[i], 1)
+    rPlain = lookupTable(keys[i], 0)
+    if (rBloom[0] != 1 || rBloom[1] != values[i]) {
+        allPresentOk = 0
+    }
+    if (rPlain[0] != 1 || rPlain[1] != values[i]) {
+        allPresentOk = 0
+    }
+    i = i + 1
+}
+check(allPresentOk == 1, "bloom and plain lookups agree on every stored key value")
+
+edgeAlpha = lookupTable("alpha", 1)
+edgeDelta = lookupTable("delta", 1)
+edgeEcho = lookupTable("echo", 1)
+edgeHotel = lookupTable("hotel", 1)
+edgeIndia = lookupTable("india", 1)
+edgeLima = lookupTable("lima", 1)
+check(edgeAlpha[0] == 1 && edgeAlpha[1] == 100, "minimum key boundary lookup")
+check(edgeDelta[0] == 1 && edgeDelta[1] == 400 && edgeEcho[0] == 1 && edgeEcho[1] == 500, "block boundary lookups delta and echo")
+check(edgeHotel[0] == 1 && edgeHotel[1] == 800 && edgeIndia[0] == 1 && edgeIndia[1] == 900, "block boundary lookups hotel and india")
+check(edgeLima[0] == 1 && edgeLima[1] == 1200, "maximum key boundary lookup")
+
+absentKeys = ["aardvark", "bob", "carol", "drew", "eggs", "frank", "gina", "henry", "igor", "jerry", "kevin", "lucas", "omega", "zulu"]
+absentOk = 1
+bloomProbes = 0
+plainProbes = 0
+bloomRejected = 0
+i = 0
+while (i < absentKeys.size()) {
+    k = absentKeys[i]
+    rb = lookupTable(k, 1)
+    rp = lookupTable(k, 0)
+    if (rb[0] != 0 || rp[0] != 0) {
+        absentOk = 0
+    }
+    if (rb[1] != -1 || rp[1] != -1) {
+        absentOk = 0
+    }
+    bloomProbes = bloomProbes + rb[2]
+    plainProbes = plainProbes + rp[2]
+    bloomRejected = bloomRejected + rb[3]
+    i = i + 1
+}
+check(absentOk == 1, "absent keys return not found through both lookup paths")
+check(bloomRejected > 0, "bloom filter rejects absent keys before block access")
+check(bloomProbes < plainProbes, "bloom filter reduces data block probes on absent keys")
+
+beforeMin = lookupTable("aardvark", 1)
+afterMax = lookupTable("zulu", 0)
+check(beforeMin[0] == 0 && beforeMin[2] == 0, "key below minimum avoids data block probe")
+check(afterMax[0] == 0 && afterMax[2] == 1, "key above maximum probes final candidate block without finding match")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] lsmTreeSSTableBinarySearchBloomFilter verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lsmTreeSSTableBinarySearchBloomFilter had", fails[0], "failed assertions")
+}
