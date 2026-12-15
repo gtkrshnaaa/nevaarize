@@ -1,0 +1,468 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Copy-on-Write B+ tree storage engine with immutable root snapshots.
+// Node layout: [isLeaf, keys, vals, children].
+// Tree layout: [nodeStore, rootId]. Maximum three keys per node.
+
+print("=== Nevaarize Copy on Write B Tree Immutable Roots Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] copyOnWriteBTreeStorageImmutableRoots " + label)
+    }
+    return 0
+}
+
+func pushNode(store, node) {
+    id = store.size()
+    store.push(node)
+    return id
+}
+
+func copyRange(arr, start, end) {
+    out = []
+    i = start
+    while (i < end) {
+        out.push(arr[i])
+        i = i + 1
+    }
+    return out
+}
+
+func insertAt(arr, idx, val) {
+    arr.push(0)
+    j = arr.size() - 1
+    while (j > idx) {
+        arr[j] = arr[j - 1]
+        j = j - 1
+    }
+    arr[idx] = val
+}
+
+func createBTree() {
+    store = []
+    root = pushNode(store, [1, [], [], []])
+    return [store, root]
+}
+
+func btreePut(tree, key, value) {
+    store = tree[0]
+    pathNodes = []
+    pathIdx = []
+    curId = tree[1]
+    while (store[curId][0] != 1) {
+        node = store[curId]
+        keys = node[1]
+        ci = 0
+        while (ci < keys.size() && key >= keys[ci]) {
+            ci = ci + 1
+        }
+        pathNodes.push(curId)
+        pathIdx.push(ci)
+        curId = node[3][ci]
+    }
+    leaf = store[curId]
+    newKeys = copyRange(leaf[1], 0, leaf[1].size())
+    newVals = copyRange(leaf[2], 0, leaf[2].size())
+    pos = 0
+    found = 0
+    while (pos < newKeys.size()) {
+        if (newKeys[pos] == key) {
+            found = 1
+            break
+        }
+        if (newKeys[pos] > key) {
+            break
+        }
+        pos = pos + 1
+    }
+    if (found == 1) {
+        newVals[pos] = value
+    } else {
+        insertAt(newKeys, pos, key)
+        insertAt(newVals, pos, value)
+    }
+    childId = -1
+    carryKey = -1
+    carryRight = -1
+    if (newKeys.size() <= 3) {
+        childId = pushNode(store, [1, newKeys, newVals, []])
+    } else {
+        mid = newKeys.size() / 2
+        promoted = newKeys[mid]
+        leftKeys = copyRange(newKeys, 0, mid)
+        leftVals = copyRange(newVals, 0, mid)
+        rightKeys = copyRange(newKeys, mid, newKeys.size())
+        rightVals = copyRange(newVals, mid, newVals.size())
+        leftId = pushNode(store, [1, leftKeys, leftVals, []])
+        rightId = pushNode(store, [1, rightKeys, rightVals, []])
+        childId = leftId
+        carryKey = promoted
+        carryRight = rightId
+    }
+    idx = pathNodes.size() - 1
+    while (idx >= 0) {
+        parentId = pathNodes[idx]
+        ci = pathIdx[idx]
+        parent = store[parentId]
+        newKeys = copyRange(parent[1], 0, parent[1].size())
+        newChildren = copyRange(parent[3], 0, parent[3].size())
+        newChildren[ci] = childId
+        if (carryKey != -1) {
+            insertAt(newKeys, ci, carryKey)
+            insertAt(newChildren, ci + 1, carryRight)
+        }
+        if (newKeys.size() <= 3) {
+            childId = pushNode(store, [0, newKeys, [], newChildren])
+            carryKey = -1
+            carryRight = -1
+        } else {
+            mid = newKeys.size() / 2
+            promoted = newKeys[mid]
+            leftKeys = copyRange(newKeys, 0, mid)
+            rightKeys = copyRange(newKeys, mid + 1, newKeys.size())
+            leftChildren = copyRange(newChildren, 0, mid + 1)
+            rightChildren = copyRange(newChildren, mid + 1, newChildren.size())
+            leftId = pushNode(store, [0, leftKeys, [], leftChildren])
+            rightId = pushNode(store, [0, rightKeys, [], rightChildren])
+            childId = leftId
+            carryKey = promoted
+            carryRight = rightId
+        }
+        idx = idx - 1
+    }
+    if (carryKey == -1) {
+        tree[1] = childId
+    } else {
+        newRoot = pushNode(store, [0, [carryKey], [], [childId, carryRight]])
+        tree[1] = newRoot
+    }
+    return tree[1]
+}
+
+func btreeGetAt(store, rootId, key) {
+    cur = rootId
+    steps = 0
+    while (steps <= store.size()) {
+        if (cur < 0 || cur >= store.size()) {
+            return -1
+        }
+        node = store[cur]
+        if (node[0] == 1) {
+            keys = node[1]
+            i = 0
+            while (i < keys.size()) {
+                if (keys[i] == key) {
+                    return node[2][i]
+                }
+                if (keys[i] > key) {
+                    return -1
+                }
+                i = i + 1
+            }
+            return -1
+        }
+        keys = node[1]
+        ci = 0
+        while (ci < keys.size() && key >= keys[ci]) {
+            ci = ci + 1
+        }
+        cur = node[3][ci]
+        steps = steps + 1
+    }
+    return -1
+}
+
+func btreeGet(tree, key) {
+    return btreeGetAt(tree[0], tree[1], key)
+}
+
+func collectLeafKeys(store, rootId) {
+    keysOut = []
+    queue = [rootId]
+    head = 0
+    while (head < queue.size()) {
+        if (head > store.size() + 2) {
+            return keysOut
+        }
+        nodeId = queue[head]
+        head = head + 1
+        if (nodeId < 0 || nodeId >= store.size()) {
+            return keysOut
+        }
+        node = store[nodeId]
+        if (node[0] == 1) {
+            i = 0
+            while (i < node[1].size()) {
+                keysOut.push(node[1][i])
+                i = i + 1
+            }
+        } else {
+            ci = 0
+            while (ci < node[3].size()) {
+                queue.push(node[3][ci])
+                ci = ci + 1
+            }
+        }
+    }
+    i = 1
+    while (i < keysOut.size()) {
+        key = keysOut[i]
+        j = i - 1
+        while (j >= 0 && keysOut[j] > key) {
+            keysOut[j + 1] = keysOut[j]
+            j = j - 1
+        }
+        keysOut[j + 1] = key
+        i = i + 1
+    }
+    return keysOut
+}
+
+func validateRoot(store, rootId) {
+    qNode = [rootId]
+    qLower = [-1000000]
+    qUpper = [1000000]
+    qDepth = [0]
+    head = 0
+    leafDepth = -1
+    while (head < qNode.size()) {
+        if (head > store.size() + 2) {
+            return 0
+        }
+        nodeId = qNode[head]
+        lower = qLower[head]
+        upper = qUpper[head]
+        depth = qDepth[head]
+        head = head + 1
+        if (nodeId < 0 || nodeId >= store.size()) {
+            return 0
+        }
+        node = store[nodeId]
+        keys = node[1]
+        i = 1
+        while (i < keys.size()) {
+            if (keys[i] <= keys[i - 1]) {
+                return 0
+            }
+            i = i + 1
+        }
+        if (node[0] == 1) {
+            if (keys.size() > 3) {
+                return 0
+            }
+            if (node[2].size() != keys.size() || node[3].size() != 0) {
+                return 0
+            }
+            i = 0
+            while (i < keys.size()) {
+                if (keys[i] < lower || keys[i] >= upper) {
+                    return 0
+                }
+                i = i + 1
+            }
+            if (leafDepth == -1) {
+                leafDepth = depth
+            } elif (leafDepth != depth) {
+                return 0
+            }
+        } elif (node[0] == 0) {
+            if (keys.size() < 1 || keys.size() > 3) {
+                return 0
+            }
+            if (node[2].size() != 0 || node[3].size() != keys.size() + 1) {
+                return 0
+            }
+            i = 0
+            while (i < keys.size()) {
+                if (keys[i] < lower || keys[i] >= upper) {
+                    return 0
+                }
+                i = i + 1
+            }
+            ci = 0
+            while (ci < node[3].size()) {
+                childLower = lower
+                if (ci > 0) {
+                    childLower = keys[ci - 1]
+                }
+                childUpper = upper
+                if (ci < keys.size()) {
+                    childUpper = keys[ci]
+                }
+                qNode.push(node[3][ci])
+                qLower.push(childLower)
+                qUpper.push(childUpper)
+                qDepth.push(depth + 1)
+                ci = ci + 1
+            }
+        } else {
+            return 0
+        }
+    }
+    return 1
+}
+
+func reachableNodes(store, rootId) {
+    seen = []
+    i = 0
+    while (i < store.size()) {
+        seen.push(0)
+        i = i + 1
+    }
+    out = []
+    queue = [rootId]
+    head = 0
+    while (head < queue.size()) {
+        if (head > store.size() + 2) {
+            return out
+        }
+        cur = queue[head]
+        head = head + 1
+        if (cur >= 0 && cur < store.size() && seen[cur] == 0) {
+            seen[cur] = 1
+            out.push(cur)
+            node = store[cur]
+            if (node[0] == 0) {
+                ci = 0
+                while (ci < node[3].size()) {
+                    queue.push(node[3][ci])
+                    ci = ci + 1
+                }
+            }
+        }
+    }
+    return out
+}
+
+topTree = createBTree()
+topStore = topTree[0]
+topVersions = [topTree[1]]
+topI = 1
+while (topI <= 25) {
+    btreePut(topTree, topI, topI * 10)
+    topVersions.push(topTree[1])
+    if (btreeGet(topTree, topI) != topI * 10) {
+        check(0 == 1, "inserted key readable")
+    }
+    topI = topI + 1
+}
+check(topVersions.size() == 26, "twenty six version roots captured")
+check(topVersions[0] == 0, "initial empty root uses node zero")
+check(topStore[0][1].size() == 0 && topStore[0][2].size() == 0, "initial root node remains immutable")
+
+topBadVersions = 0
+topV = 0
+while (topV < topVersions.size()) {
+    if (validateRoot(topStore, topVersions[topV]) != 1) {
+        topBadVersions = topBadVersions + 1
+    }
+    topKeys = collectLeafKeys(topStore, topVersions[topV])
+    if (topKeys.size() != topV) {
+        topBadVersions = topBadVersions + 1
+    }
+    topJ = 0
+    while (topJ < topKeys.size()) {
+        if (topKeys[topJ] != topJ + 1) {
+            topBadVersions = topBadVersions + 1
+        }
+        if (btreeGetAt(topStore, topVersions[topV], topKeys[topJ]) != (topJ + 1) * 10) {
+            topBadVersions = topBadVersions + 1
+        }
+        topJ = topJ + 1
+    }
+    topV = topV + 1
+}
+check(topBadVersions == 0, "all historical roots preserve keys values and structure")
+check(btreeGetAt(topStore, topVersions[0], 1) == -1, "empty snapshot misses keys")
+check(btreeGetAt(topStore, topVersions[10], 10) == 100 && btreeGetAt(topStore, topVersions[10], 11) == -1, "mid version boundary lookups")
+check(btreeGetAt(topStore, topVersions[25], 1) == 10 && btreeGetAt(topStore, topVersions[25], 25) == 250, "latest snapshot sees all keys")
+check(btreeGet(topTree, 99) == -1 && btreeGet(topTree, 0) == -1, "missing keys return minus one")
+
+topOldNodes = reachableNodes(topStore, topVersions[10])
+topNewNodes = reachableNodes(topStore, topVersions[11])
+topShared = 0
+topA = 0
+while (topA < topOldNodes.size()) {
+    topB = 0
+    while (topB < topNewNodes.size()) {
+        if (topOldNodes[topA] == topNewNodes[topB]) {
+            topShared = topShared + 1
+        }
+        topB = topB + 1
+    }
+    topA = topA + 1
+}
+check(topVersions[10] != topVersions[11], "update creates new root id")
+check(topShared >= 1, "unchanged subtrees are structurally shared")
+
+topTree2 = createBTree()
+topStore2 = topTree2[0]
+topUpRoots = [topTree2[1]]
+btreePut(topTree2, 5, 50)
+topUpRoots.push(topTree2[1])
+btreePut(topTree2, 5, 55)
+topUpRoots.push(topTree2[1])
+btreePut(topTree2, 5, 66)
+topUpRoots.push(topTree2[1])
+check(btreeGetAt(topStore2, topUpRoots[0], 5) == -1, "snapshot before insert misses key")
+check(btreeGetAt(topStore2, topUpRoots[1], 5) == 50, "first snapshot retains original value")
+check(btreeGetAt(topStore2, topUpRoots[2], 5) == 55, "second snapshot retains second value")
+check(btreeGetAt(topStore2, topUpRoots[3], 5) == 66, "latest snapshot exposes updated value")
+check(topUpRoots[1] != topUpRoots[2] && topUpRoots[2] != topUpRoots[3], "value updates produce fresh roots")
+topBadUpdate = 0
+topU = 0
+while (topU < topUpRoots.size()) {
+    if (validateRoot(topStore2, topUpRoots[topU]) != 1) {
+        topBadUpdate = topBadUpdate + 1
+    }
+    topU = topU + 1
+}
+check(topBadUpdate == 0, "update snapshots structurally valid")
+
+topTree3 = createBTree()
+topStore3 = topTree3[0]
+topDescRoots = [topTree3[1]]
+topKey = 9
+while (topKey >= 1) {
+    btreePut(topTree3, topKey, topKey * 20)
+    topDescRoots.push(topTree3[1])
+    if (btreeGet(topTree3, topKey) != topKey * 20) {
+        check(0 == 1, "descending insert readable")
+    }
+    topKey = topKey - 1
+}
+check(validateRoot(topStore3, topDescRoots[3]) == 1, "early descending snapshot valid")
+topEarlyKeys = collectLeafKeys(topStore3, topDescRoots[3])
+check(topEarlyKeys.size() == 3 && topEarlyKeys[0] == 7 && topEarlyKeys[1] == 8 && topEarlyKeys[2] == 9, "early descending snapshot contains first three keys")
+topFinalKeys = collectLeafKeys(topStore3, topDescRoots[9])
+check(topFinalKeys.size() == 9 && topFinalKeys[0] == 1 && topFinalKeys[8] == 9, "final descending snapshot sorted complete")
+topJ = 0
+while (topJ < topFinalKeys.size()) {
+    if (topFinalKeys[topJ] != topJ + 1) {
+        check(0 == 1, "descending keys sorted without gaps")
+    }
+    if (topFinalKeys[topJ] < 7) {
+        if (btreeGetAt(topStore3, topDescRoots[3], topFinalKeys[topJ]) != -1) {
+            check(0 == 1, "early snapshot unchanged by later inserts")
+        }
+    } else {
+        if (btreeGetAt(topStore3, topDescRoots[3], topFinalKeys[topJ]) != topFinalKeys[topJ] * 20) {
+            check(0 == 1, "early snapshot retains original values")
+        }
+    }
+    topJ = topJ + 1
+}
+check(btreeGetAt(topStore3, topDescRoots[3], 1) == -1 && btreeGetAt(topStore3, topDescRoots[3], 9) == 180, "descending snapshot boundary queries")
+check(validateRoot(topStore3, topDescRoots[9]) == 1, "descending final snapshot valid")
+
+topElapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] copyOnWriteBTreeStorageImmutableRoots verified in", topElapsed, "ms")
+} else {
+    print("[FAIL] copyOnWriteBTreeStorageImmutableRoots had", fails[0], "failed assertions")
+}
