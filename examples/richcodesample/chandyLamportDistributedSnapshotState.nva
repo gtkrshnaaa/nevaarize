@@ -1,0 +1,208 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Chandy-Lamport distributed snapshot over three processes with FIFO channels.
+// Records local states on first marker and channel states until matching markers arrive.
+
+print("=== Nevaarize Chandy-Lamport Distributed Snapshot Suite ===")
+
+processCount = 3
+channelCount = 6
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] chandyLamportDistributedSnapshotState " + label)
+    }
+    return 0
+}
+
+chFrom = [0, 1, 1, 2, 2, 0]
+chTo = [1, 0, 2, 1, 0, 2]
+chDelay = [4, 5, 5, 4, 2, 6]
+
+local = [100, 100, 100]
+snapLocal = [0, 0, 0]
+recorded = [0, 0, 0]
+recording = []
+i = 0
+while (i < processCount) {
+    row = []
+    j = 0
+    while (j < channelCount) {
+        row.push(0)
+        j = j + 1
+    }
+    recording.push(row)
+    i = i + 1
+}
+channelState = [0, 0, 0, 0, 0, 0]
+evTick = []
+evChannel = []
+evKind = []
+evAmount = []
+markerCount = [0]
+
+func scheduleEvent(atTick, channel, kind, amount) {
+    evTick.push(atTick)
+    evChannel.push(channel)
+    evKind.push(kind)
+    evAmount.push(amount)
+    return 0
+}
+
+func sendTransfer(fromProc, toProc, amount, tick) {
+    channel = -1
+    c = 0
+    while (c < channelCount) {
+        if (chFrom[c] == fromProc && chTo[c] == toProc) {
+            channel = c
+        }
+        c = c + 1
+    }
+    if (channel >= 0 && local[fromProc] >= amount) {
+        local[fromProc] = local[fromProc] - amount
+        scheduleEvent(tick + chDelay[channel], channel, 0, amount)
+    }
+    return 0
+}
+
+func sendMarkers(proc, tick) {
+    c = 0
+    while (c < channelCount) {
+        if (chFrom[c] == proc) {
+            scheduleEvent(tick + chDelay[c], c, 1, 0)
+            markerCount[0] = markerCount[0] + 1
+        }
+        c = c + 1
+    }
+    return 0
+}
+
+func startSnapshot(proc, tick) {
+    snapLocal[proc] = local[proc]
+    recorded[proc] = 1
+    c = 0
+    while (c < channelCount) {
+        if (chTo[c] == proc) {
+            recording[proc][c] = 1
+        }
+        c = c + 1
+    }
+    sendMarkers(proc, tick)
+    return 0
+}
+
+func deliverMessage(channel, kind, amount, tick) {
+    receiver = chTo[channel]
+    if (kind == 1) {
+        if (recorded[receiver] == 0) {
+            snapLocal[receiver] = local[receiver]
+            recorded[receiver] = 1
+            c = 0
+            while (c < channelCount) {
+                if (chTo[c] == receiver) {
+                    recording[receiver][c] = 1
+                }
+                c = c + 1
+            }
+            recording[receiver][channel] = 0
+            sendMarkers(receiver, tick)
+        } else {
+            recording[receiver][channel] = 0
+        }
+    } else {
+        if (recorded[receiver] == 1 && recording[receiver][channel] == 1) {
+            channelState[channel] = channelState[channel] + amount
+        } else {
+            local[receiver] = local[receiver] + amount
+        }
+    }
+    return 0
+}
+
+tick = 0
+while (tick <= 20) {
+    if (tick == 0) {
+        sendTransfer(0, 1, 40, tick)
+    }
+    if (tick == 1) {
+        sendTransfer(2, 0, 15, tick)
+    }
+    if (tick == 2) {
+        startSnapshot(0, tick)
+    }
+    if (tick == 4) {
+        sendTransfer(1, 2, 25, tick)
+    }
+    if (tick == 5) {
+        sendTransfer(0, 2, 20, tick)
+    }
+    if (tick == 6) {
+        sendTransfer(2, 1, 5, tick)
+    }
+    if (tick == 7) {
+        sendTransfer(1, 0, 7, tick)
+    }
+
+    idx = 0
+    while (idx < evTick.size()) {
+        if (evTick[idx] == tick) {
+            evTick[idx] = -1
+            deliverMessage(evChannel[idx], evKind[idx], evAmount[idx], tick)
+        }
+        idx = idx + 1
+    }
+    tick = tick + 1
+}
+
+allRecorded = 1
+i = 0
+while (i < processCount) {
+    if (recorded[i] != 1) {
+        allRecorded = 0
+    }
+    i = i + 1
+}
+check(allRecorded == 1, "all processes record local state on first marker")
+check(markerCount[0] == 6, "initiator and forwarded markers cover all directed channels")
+
+snapSum = 0
+i = 0
+while (i < processCount) {
+    snapSum = snapSum + snapLocal[i]
+    i = i + 1
+}
+channelSum = 0
+c = 0
+while (c < channelCount) {
+    channelSum = channelSum + channelState[c]
+    c = c + 1
+}
+check(snapSum + channelSum == 300, "global snapshot conserves total money")
+check(snapLocal[0] == 60 && snapLocal[1] == 115 && snapLocal[2] == 80, "recorded local balances match event timeline")
+check(channelState[4] == 15 && channelState[2] == 25 && channelState[3] == 5, "in transit transfers captured on recorded channels")
+check(channelState[0] == 0 && channelState[5] == 0 && channelState[1] == 0, "marker channels and late transfers contribute zero state")
+
+recordingStopped = 1
+i = 0
+while (i < processCount) {
+    c2 = 0
+    while (c2 < channelCount) {
+        if (chTo[c2] == i && recording[i][c2] != 0) {
+            recordingStopped = 0
+        }
+        c2 = c2 + 1
+    }
+    i = i + 1
+}
+check(recordingStopped == 1, "all channel recordings terminate when matching marker arrives")
+check(local[2] == 100 && local[0] == 47 && local[1] == 108, "post snapshot runtime balances evolve independently")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] chandyLamportDistributedSnapshotState verified in", elapsed, "ms")
+} else {
+    print("[FAIL] chandyLamportDistributedSnapshotState had", fails[0], "failed assertions")
+}
