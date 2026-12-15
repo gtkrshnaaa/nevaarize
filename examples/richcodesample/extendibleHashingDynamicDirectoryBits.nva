@@ -1,0 +1,245 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Extendible hashing engine with dynamic directory doubling and local depth bits
+print("=== Nevaarize Extendible Hashing Dynamic Directory Bits ===")
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func hashKey(key) {
+    return ((key * 73) + 19) % 1024
+}
+
+func newExtendible(capacity) {
+    dir = [0]
+    buckets = [[]]
+    local = [0]
+    return [dir, buckets, local, 0, capacity, 0, 0, 0]
+}
+
+func containsKey(state, key) {
+    gd = state[3]
+    idx = hashKey(key) & ((1 << gd) - 1)
+    bId = state[0][idx]
+    keys = state[1][bId]
+    i = 0
+    while (i < keys.size()) {
+        if (keys[i] == key) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func splitBucket(state, bId) {
+    oldLocal = state[2][bId]
+    gd = state[3]
+    if (oldLocal == gd) {
+        dir = state[0]
+        oldSize = dir.size()
+        newDir = []
+        i = 0
+        while (i < oldSize) {
+            newDir.push(dir[i])
+            i = i + 1
+        }
+        i = 0
+        while (i < oldSize) {
+            newDir.push(dir[i])
+            i = i + 1
+        }
+        state[0] = newDir
+        state[3] = gd + 1
+        state[6] = state[6] + 1
+    }
+    keys = state[1][bId]
+    kept = []
+    moved = []
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        hk = hashKey(k)
+        if (((hk >> oldLocal) & 1) == 1) {
+            moved.push(k)
+        } else {
+            kept.push(k)
+        }
+        i = i + 1
+    }
+    state[1][bId] = kept
+    newId = state[1].size()
+    state[1].push(moved)
+    state[2].push(oldLocal + 1)
+    state[2][bId] = oldLocal + 1
+    dir = state[0]
+    i = 0
+    while (i < dir.size()) {
+        if (dir[i] == bId && (((i >> oldLocal) & 1) == 1)) {
+            dir[i] = newId
+        }
+        i = i + 1
+    }
+    state[5] = state[5] + 1
+}
+
+func insertKey(state, key) {
+    h = hashKey(key)
+    gd = state[3]
+    idx = h & ((1 << gd) - 1)
+    bId = state[0][idx]
+    keys = state[1][bId]
+    i = 0
+    while (i < keys.size()) {
+        if (keys[i] == key) { return 0 }
+        i = i + 1
+    }
+    guard = 0
+    while (guard < 64) {
+        gd = state[3]
+        idx = h & ((1 << gd) - 1)
+        bId = state[0][idx]
+        keys = state[1][bId]
+        if (keys.size() < state[4]) {
+            keys.push(key)
+            state[7] = state[7] + 1
+            return 1
+        }
+        splitBucket(state, bId)
+        guard = guard + 1
+    }
+    return 0
+}
+
+func verifyExtendible(state) {
+    dir = state[0]
+    buckets = state[1]
+    local = state[2]
+    gd = state[3]
+    cap = state[4]
+    dirSize = 1 << gd
+    if (dir.size() != dirSize) { return 0 }
+    if (buckets.size() != local.size()) { return 0 }
+    total = 0
+    b = 0
+    while (b < buckets.size()) {
+        if (local[b] < 0 || local[b] > gd) { return 0 }
+        if (buckets[b].size() > cap) { return 0 }
+        total = total + buckets[b].size()
+        k = 0
+        while (k < buckets[b].size()) {
+            key = buckets[b][k]
+            hk = hashKey(key)
+            idx = hk & (dirSize - 1)
+            if (dir[idx] != b) { return 0 }
+            k = k + 1
+        }
+        b = b + 1
+    }
+    if (total != state[7]) { return 0 }
+    i = 0
+    while (i < dirSize) {
+        bId = dir[i]
+        if (bId < 0 || bId >= buckets.size()) { return 0 }
+        d = local[bId]
+        j = 0
+        while (j < dirSize) {
+            if ((j & ((1 << d) - 1)) == (i & ((1 << d) - 1))) {
+                if (dir[j] != bId) { return 0 }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    b = 0
+    while (b < buckets.size()) {
+        found = 0
+        i = 0
+        while (i < dirSize) {
+            if (dir[i] == b) { found = 1 }
+            i = i + 1
+        }
+        if (found == 0) { return 0 }
+        b = b + 1
+    }
+    return 1
+}
+
+fails = 0
+
+// Boundary empty table and single insert
+emptyState = newExtendible(2)
+fails = fails + (1 - ok(verifyExtendible(emptyState) == 1))
+fails = fails + (1 - ok(emptyState[3] == 0 && emptyState[0].size() == 1))
+fails = fails + (1 - ok(containsKey(emptyState, 123) == 0))
+singleState = newExtendible(2)
+fails = fails + (1 - ok(insertKey(singleState, 7) == 1))
+fails = fails + (1 - ok(insertKey(singleState, 7) == 0))
+fails = fails + (1 - ok(singleState[7] == 1 && containsKey(singleState, 7) == 1))
+fails = fails + (1 - ok(verifyExtendible(singleState) == 1))
+
+// Main table with capacity 3 and 40 keys
+state = newExtendible(3)
+inserted = 0
+i = 0
+while (i < 40) {
+    inserted = inserted + insertKey(state, i)
+    i = i + 1
+}
+fails = fails + (1 - ok(inserted == 40))
+fails = fails + (1 - ok(state[7] == 40))
+fails = fails + (1 - ok(verifyExtendible(state) == 1))
+fails = fails + (1 - ok(state[3] >= 4))
+fails = fails + (1 - ok(state[6] == state[3]))
+fails = fails + (1 - ok(state[1].size() == 1 + state[5]))
+fails = fails + (1 - ok(state[0].size() == (1 << state[3])))
+i = 0
+while (i < 40) {
+    fails = fails + (1 - ok(containsKey(state, i) == 1))
+    i = i + 1
+}
+i = 40
+while (i < 60) {
+    fails = fails + (1 - ok(containsKey(state, i) == 0))
+    i = i + 1
+}
+fails = fails + (1 - ok(insertKey(state, 5) == 0))
+fails = fails + (1 - ok(state[7] == 40))
+fails = fails + (1 - ok(verifyExtendible(state) == 1))
+print("Main table directory", state[0].size(), "global depth", state[3], "buckets", state[1].size(), "splits", state[5], "doublings", state[6])
+
+// Capacity 1 stress table forces repeated splits and directory growth
+stressState = newExtendible(1)
+inserted2 = 0
+i = 0
+while (i < 16) {
+    inserted2 = inserted2 + insertKey(stressState, i + 10)
+    i = i + 1
+}
+fails = fails + (1 - ok(inserted2 == 16))
+fails = fails + (1 - ok(stressState[7] == 16))
+fails = fails + (1 - ok(verifyExtendible(stressState) == 1))
+fails = fails + (1 - ok(stressState[3] >= 4))
+fails = fails + (1 - ok(stressState[1].size() == 1 + stressState[5]))
+fails = fails + (1 - ok(stressState[6] == stressState[3]))
+fails = fails + (1 - ok(stressState[5] >= 15))
+i = 0
+while (i < stressState[2].size()) {
+    fails = fails + (1 - ok(stressState[2][i] >= 1 && stressState[2][i] <= stressState[3]))
+    i = i + 1
+}
+i = 10
+while (i < 26) {
+    fails = fails + (1 - ok(containsKey(stressState, i) == 1))
+    i = i + 1
+}
+fails = fails + (1 - ok(containsKey(stressState, 99) == 0))
+print("Stress table directory", stressState[0].size(), "global depth", stressState[3], "buckets", stressState[1].size(), "splits", stressState[5], "doublings", stressState[6])
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] extendibleHashingDynamicDirectoryBits verified in", elapsed, "ms")
+} else {
+    print("[FAIL] extendibleHashingDynamicDirectoryBits assertion failures:", fails)
+}
