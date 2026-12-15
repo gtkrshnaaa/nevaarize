@@ -1,0 +1,311 @@
+import stdlib time as t
+import stdlib math as m
+suiteStartTime = t.millis()
+
+// Okapi BM25 ranking with document length normalization and term saturation
+print("=== Nevaarize BM25 Ranking Suite ===")
+
+failures = 0
+
+func countTerm(tokens, term) {
+    count = 0
+    i = 0
+    while (i < tokens.size()) {
+        if (tokens[i] == term) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func buildDfMap(docs) {
+    df = {}
+    i = 0
+    while (i < docs.size()) {
+        tokens = docs[i]
+        seen = {}
+        j = 0
+        while (j < tokens.size()) {
+            term = tokens[j]
+            if (!seen.has(term)) {
+                seen[term] = 1
+                if (df.has(term)) {
+                    df[term] = df[term] + 1
+                } else {
+                    df[term] = 1
+                }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return df
+}
+
+func corpusAvgLength(docs) {
+    if (docs.size() == 0) {
+        return 0.0
+    }
+    total = 0
+    i = 0
+    while (i < docs.size()) {
+        total = total + docs[i].size()
+        i = i + 1
+    }
+    return (total * 1.0) / (docs.size() * 1.0)
+}
+
+func bm25Idf(nDocs, df) {
+    ratio = ((nDocs - df) * 1.0 + 0.5) / (df * 1.0 + 0.5)
+    return m.Log(1.0 + ratio)
+}
+
+func bm25TermWeight(tf, docLen, avgLen, k1, b) {
+    if (avgLen <= 0.0) {
+        return 0.0
+    }
+    numerator = tf * (k1 + 1.0)
+    norm = 1.0 - b + b * ((docLen * 1.0) / avgLen)
+    denominator = tf + k1 * norm
+    if (denominator <= 0.0) {
+        return 0.0
+    }
+    return numerator / denominator
+}
+
+func bm25Score(tokens, queryTerms, dfMap, nDocs, avgLen, k1, b) {
+    if (nDocs == 0 || avgLen <= 0.0) {
+        return 0.0
+    }
+    total = 0.0
+    i = 0
+    while (i < queryTerms.size()) {
+        term = queryTerms[i]
+        tf = countTerm(tokens, term)
+        if (tf > 0 && dfMap.has(term)) {
+            idf = bm25Idf(nDocs, dfMap[term])
+            weight = bm25TermWeight(tf, tokens.size(), avgLen, k1, b)
+            total = total + idf * weight
+        }
+        i = i + 1
+    }
+    return total
+}
+
+func insertRank(rank, score, docId) {
+    rank.push([score, docId])
+    i = rank.size() - 1
+    done = 0
+    while (i > 0 && done == 0) {
+        prev = rank[i - 1]
+        cur = rank[i]
+        if (prev[0] > cur[0] || (prev[0] == cur[0] && prev[1] < cur[1])) {
+            done = 1
+        } else {
+            rank[i - 1] = cur
+            rank[i] = prev
+            i = i - 1
+        }
+    }
+}
+
+func rankBm25(docs, queryTerms, k1, b) {
+    rank = []
+    if (docs.size() == 0) {
+        return rank
+    }
+    dfMap = buildDfMap(docs)
+    avgLen = corpusAvgLength(docs)
+    i = 0
+    while (i < docs.size()) {
+        score = bm25Score(docs[i], queryTerms, dfMap, docs.size(), avgLen, k1, b)
+        insertRank(rank, score, i)
+        i = i + 1
+    }
+    return rank
+}
+
+func approxEqual(aVal, bVal, eps) {
+    diff = aVal - bVal
+    if (diff < 0.0) {
+        diff = 0.0 - diff
+    }
+    return diff < eps
+}
+
+func arrayEqualsInts(arr, expected) {
+    if (arr.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func rankDocIds(rank) {
+    ids = []
+    i = 0
+    while (i < rank.size()) {
+        ids.push(rank[i][1])
+        i = i + 1
+    }
+    return ids
+}
+
+docs = [
+    ["red", "apple", "sweet"],
+    ["green", "apple", "tart"],
+    ["red", "apple", "apple", "pie"],
+    ["banana", "sweet", "yellow", "fruit"]
+]
+avgLen = corpusAvgLength(docs)
+if (!approxEqual(avgLen, 3.5, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] average document length mismatch")
+}
+dfMap = buildDfMap(docs)
+if (dfMap["apple"] != 3 || dfMap["red"] != 2 || dfMap["sweet"] != 2 || dfMap["banana"] != 1) {
+    failures = failures + 1
+    print("  [FAIL] BM25 document frequency map mismatch")
+}
+
+k1 = 1.2
+bParam = 0.75
+
+// Ranking for repeated term with saturation and length normalization
+rankApple = rankBm25(docs, ["apple"], k1, bParam)
+if (!arrayEqualsInts(rankDocIds(rankApple), [2, 0, 1, 3])) {
+    failures = failures + 1
+    print("  [FAIL] apple BM25 ranking order mismatch")
+}
+expectedDoc2 = bm25Idf(4, 3) * bm25TermWeight(2, 4, 3.5, k1, bParam)
+if (!approxEqual(rankApple[0][0], expectedDoc2, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] doc 2 BM25 score mismatch")
+}
+if (!approxEqual(rankApple[0][0], 0.4715, 0.001)) {
+    failures = failures + 1
+    print("  [FAIL] doc 2 BM25 score numeric expectation mismatch")
+}
+if (!approxEqual(rankApple[3][0], 0.0, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] non matching doc should have zero score")
+}
+
+// Multi term query with different term document frequencies
+rankMixed = rankBm25(docs, ["red", "banana"], k1, bParam)
+if (!arrayEqualsInts(rankDocIds(rankMixed), [3, 0, 2, 1])) {
+    failures = failures + 1
+    print("  [FAIL] mixed term BM25 ranking order mismatch")
+}
+if (!(rankMixed[0][0] > rankMixed[1][0] && rankMixed[1][0] > rankMixed[2][0] && rankMixed[2][0] > rankMixed[3][0])) {
+    failures = failures + 1
+    print("  [FAIL] mixed term scores not strictly descending")
+}
+
+// IDF decreases with higher document frequency and remains positive
+if (!(bm25Idf(4, 1) > bm25Idf(4, 2) && bm25Idf(4, 2) > bm25Idf(4, 3) && bm25Idf(4, 3) > bm25Idf(4, 4) && bm25Idf(4, 4) > 0.0)) {
+    failures = failures + 1
+    print("  [FAIL] BM25 IDF monotonicity mismatch")
+}
+
+// Term saturation is increasing, concave, and bounded by k1 plus one
+w1 = bm25TermWeight(1, 3, 3.5, k1, bParam)
+w2 = bm25TermWeight(2, 3, 3.5, k1, bParam)
+w3 = bm25TermWeight(3, 3, 3.5, k1, bParam)
+w4 = bm25TermWeight(4, 3, 3.5, k1, bParam)
+w5 = bm25TermWeight(5, 3, 3.5, k1, bParam)
+w10 = bm25TermWeight(10, 3, 3.5, k1, bParam)
+if (!(w1 < w2 && w2 < w3 && w3 < w4 && w4 < w5 && w5 < w10 && w10 < k1 + 1.0)) {
+    failures = failures + 1
+    print("  [FAIL] term saturation monotonicity or bound mismatch")
+}
+if (!((w2 - w1) > (w3 - w2) && (w3 - w2) > (w4 - w3) && (w4 - w3) > (w5 - w4))) {
+    failures = failures + 1
+    print("  [FAIL] term saturation concavity mismatch")
+}
+
+// Length normalization behavior at b zero and b positive
+if (!approxEqual(bm25TermWeight(1, 2, 3.5, k1, 0.0), bm25TermWeight(1, 10, 3.5, k1, 0.0), 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] b zero should remove length normalization")
+}
+if (!approxEqual(bm25TermWeight(1, 2, 3.5, k1, 0.0), 1.0, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] tf one with b zero should equal one")
+}
+shortWeight = bm25TermWeight(1, 3, 3.5, k1, bParam)
+longWeight = bm25TermWeight(1, 4, 3.5, k1, bParam)
+veryLongWeight = bm25TermWeight(1, 10, 3.5, k1, bParam)
+if (!(shortWeight > longWeight && longWeight > veryLongWeight)) {
+    failures = failures + 1
+    print("  [FAIL] shorter documents should receive higher length normalized weight")
+}
+
+// Larger k1 slows saturation and allows a higher marginal gain
+slowWeight1 = bm25TermWeight(1, 3, 3.5, 2.0, 0.75)
+slowWeight2 = bm25TermWeight(2, 3, 3.5, 2.0, 0.75)
+if (!(slowWeight1 > w1 && slowWeight2 - slowWeight1 > w2 - w1 && slowWeight2 < 3.0)) {
+    failures = failures + 1
+    print("  [FAIL] higher k1 should slow saturation")
+}
+
+// Absent terms and empty query produce zero scores in doc id order
+rankAbsent = rankBm25(docs, ["missing"], k1, bParam)
+if (!arrayEqualsInts(rankDocIds(rankAbsent), [0, 1, 2, 3])) {
+    failures = failures + 1
+    print("  [FAIL] absent term ranking order mismatch")
+}
+aIdx = 0
+while (aIdx < rankAbsent.size()) {
+    if (!approxEqual(rankAbsent[aIdx][0], 0.0, 0.000001)) {
+        failures = failures + 1
+        print("  [FAIL] absent term score should be zero")
+    }
+    aIdx = aIdx + 1
+}
+rankEmptyQuery = rankBm25(docs, [], k1, bParam)
+if (!arrayEqualsInts(rankDocIds(rankEmptyQuery), [0, 1, 2, 3])) {
+    failures = failures + 1
+    print("  [FAIL] empty query tie break mismatch")
+}
+
+// Single document corpus boundary
+docsSingle = [["solo"]]
+rankSingle = rankBm25(docsSingle, ["solo"], k1, bParam)
+if (rankSingle.size() != 1 || rankSingle[0][1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] single document corpus ranking mismatch")
+}
+if (!approxEqual(rankSingle[0][0], bm25Idf(1, 1), 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] single document BM25 score mismatch")
+}
+if (!approxEqual(rankSingle[0][0], 0.287682, 0.001)) {
+    failures = failures + 1
+    print("  [FAIL] single document BM25 numeric expectation mismatch")
+}
+
+// Empty corpus and zero average length guards
+emptyRank = rankBm25([], ["solo"], k1, bParam)
+if (emptyRank.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty corpus should return empty ranking")
+}
+if (!approxEqual(bm25Score(["solo"], ["solo"], {}, 0, 0.0, k1, bParam), 0.0, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] empty corpus score guard mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] bm25RankingLengthNormalizationSaturation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bm25RankingLengthNormalizationSaturation had", failures, "assertion failures")
+}
