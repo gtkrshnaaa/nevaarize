@@ -1,0 +1,135 @@
+import stdlib time as t
+
+// CountDownLatch simulation: waiters block until the counter reaches zero.
+// Latch state: [count, waiters, released, releaseOrder]
+
+print("=== Nevaarize CountDownLatch Zero Counter ===")
+suiteStartTime = t.millis()
+
+func createLatch(initialCount) {
+    return [initialCount, [], 0, []]
+}
+
+func latchAwait(latch, partyId) {
+    if (latch[0] == 0) {
+        latch[2] = 1
+        latch[3].push(partyId)
+        return true
+    }
+    latch[1].push(partyId)
+    return false
+}
+
+func latchCountDown(latch) {
+    if (latch[0] <= 0) {
+        return 0
+    }
+    latch[0] = latch[0] - 1
+    if (latch[0] == 0) {
+        waiters = latch[1]
+        i = 0
+        while (i < waiters.size()) {
+            latch[3].push(waiters[i])
+            i = i + 1
+        }
+        latch[1] = []
+        latch[2] = 1
+        return 2
+    }
+    return 1
+}
+
+failures = 0
+
+latch = createLatch(3)
+a1 = latchAwait(latch, 101)
+a2 = latchAwait(latch, 102)
+if (a1 != false || a2 != false) {
+    failures = failures + 1
+    print("  [FAIL] waiters passed before counter reached zero")
+}
+if (latch[1].size() != 2 || latch[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] waiters not recorded while blocked")
+}
+
+d1 = latchCountDown(latch)
+if (d1 != 1 || latch[0] != 2 || latch[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] first countDown state mismatch")
+}
+a3 = latchAwait(latch, 103)
+if (a3 != false) {
+    failures = failures + 1
+    print("  [FAIL] third waiter passed early")
+}
+d2 = latchCountDown(latch)
+if (d2 != 1 || latch[0] != 1) {
+    failures = failures + 1
+    print("  [FAIL] second countDown state mismatch")
+}
+d3 = latchCountDown(latch)
+if (d3 != 2 || latch[0] != 0 || latch[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] final countDown did not release latch")
+}
+if (latch[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] waiter list not cleared after release")
+}
+order = latch[3]
+if (order.size() != 3 || order[0] != 101 || order[1] != 102 || order[2] != 103) {
+    failures = failures + 1
+    print("  [FAIL] release order mismatch")
+}
+
+// Post-release awaits pass immediately and countDown is a no-op.
+a4 = latchAwait(latch, 104)
+d4 = latchCountDown(latch)
+if (a4 != true || d4 != 0 || latch[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] post-release await or countDown incorrect")
+}
+if (latch[3].size() != 4 || latch[3][3] != 104) {
+    failures = failures + 1
+    print("  [FAIL] immediate await not recorded")
+}
+
+// Boundary: zero initial count behaves as already released.
+zeroLatch = createLatch(0)
+z1 = latchAwait(zeroLatch, 201)
+z2 = latchAwait(zeroLatch, 202)
+if (z1 != true || z2 != true || zeroLatch[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] zero latch await failed")
+}
+if (zeroLatch[3].size() != 2 || zeroLatch[3][0] != 201 || zeroLatch[3][1] != 202) {
+    failures = failures + 1
+    print("  [FAIL] zero latch order mismatch")
+}
+z3 = latchCountDown(zeroLatch)
+if (z3 != 0 || zeroLatch[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] zero latch countDown changed counter")
+}
+
+// Boundary: single-count latch releases exactly one waiter.
+oneLatch = createLatch(1)
+o1 = latchAwait(oneLatch, 301)
+o2 = latchCountDown(oneLatch)
+o3 = latchCountDown(oneLatch)
+if (o1 != false || o2 != 2 || o3 != 0) {
+    failures = failures + 1
+    print("  [FAIL] single count latch transitions mismatch")
+}
+if (oneLatch[3].size() != 1 || oneLatch[3][0] != 301) {
+    failures = failures + 1
+    print("  [FAIL] single count latch release mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] countDownLatchZeroCounterWaiters verified in", elapsed, "ms")
+} else {
+    print("[FAIL] countDownLatchZeroCounterWaiters had", failures, "assertion failures")
+}
