@@ -1,0 +1,306 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Readers Writers Reader Preference Suite ===")
+
+func removeAt(arr, idx) {
+    i = idx
+    while (i < arr.size() - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 0
+}
+
+// Lock layout: 0 activeReaders, 1 activeWriters, 2 waitingReaders,
+// 3 waitingWriters, 4 granted flags, 5 reader bypass grants
+func createRwReaderLock(numProcs) {
+    granted = []
+    i = 0
+    while (i < numProcs) {
+        granted.push(0)
+        i = i + 1
+    }
+    return [0, 0, [], [], granted, 0]
+}
+
+func grantAllWaitingReadersReaderPref(lock) {
+    q = lock[2]
+    granted = lock[4]
+    while (q.size() > 0) {
+        r = q[0]
+        removeAt(q, 0)
+        lock[0] = lock[0] + 1
+        granted[r] = 1
+    }
+}
+
+func grantNextWaitingWriterReaderPref(lock) {
+    writers = lock[3]
+    w = writers[0]
+    removeAt(writers, 0)
+    lock[1] = 1
+    granted = lock[4]
+    granted[w] = 1
+}
+
+func rwAcquireReadReaderPref(lock, pid) {
+    if (lock[1] > 0) {
+        lock[2].push(pid)
+        return 0
+    }
+    lock[0] = lock[0] + 1
+    if (lock[3].size() > 0) {
+        lock[5] = lock[5] + 1
+    }
+    return 1
+}
+
+func rwAcquireWriteReaderPref(lock, pid) {
+    if (lock[1] == 0 && lock[0] == 0) {
+        lock[1] = 1
+        return 1
+    }
+    lock[3].push(pid)
+    return 0
+}
+
+func rwReleaseReadReaderPref(lock) {
+    lock[0] = lock[0] - 1
+    if (lock[0] == 0) {
+        if (lock[2].size() > 0) {
+            grantAllWaitingReadersReaderPref(lock)
+        } elif (lock[3].size() > 0) {
+            grantNextWaitingWriterReaderPref(lock)
+        }
+    }
+}
+
+func rwReleaseWriteReaderPref(lock) {
+    lock[1] = 0
+    if (lock[2].size() > 0) {
+        grantAllWaitingReadersReaderPref(lock)
+    } elif (lock[3].size() > 0) {
+        grantNextWaitingWriterReaderPref(lock)
+    }
+}
+
+func createReaderWorld(numProcs, procTypes, requestsPerProc, csHolds, startDelays) {
+    pc = []
+    remaining = []
+    csHoldCurrent = []
+    waitTicks = []
+    startDelayCopy = []
+    holds = []
+    i = 0
+    while (i < numProcs) {
+        pc.push(0)
+        remaining.push(requestsPerProc)
+        csHoldCurrent.push(0)
+        waitTicks.push(0)
+        startDelayCopy.push(startDelays[i])
+        holds.push(csHolds[i])
+        i = i + 1
+    }
+    maxWriterWaitBox = [0]
+    maxReaderWaitBox = [0]
+    return [procTypes, pc, remaining, csHoldCurrent, waitTicks, startDelayCopy, [], [], holds, maxWriterWaitBox, maxReaderWaitBox]
+}
+
+// Internal states: 0 idle, 2 waiting grant, 3 critical section, 4 done
+func rwReaderPrefStep(lock, world, pid, tick) {
+    pType = world[0]
+    pc = world[1]
+    remaining = world[2]
+    csHoldCurrent = world[3]
+    waitTicks = world[4]
+    startDelay = world[5]
+    entryPids = world[6]
+    entryTypes = world[7]
+    holds = world[8]
+    maxWriterWaitBox = world[9]
+    maxReaderWaitBox = world[10]
+
+    st = pc[pid]
+    if (st == 0) {
+        if (remaining[pid] <= 0) {
+            return 0
+        }
+        if (tick < startDelay[pid]) {
+            return 0
+        }
+        got = 0
+        if (pType[pid] == 1) {
+            got = rwAcquireReadReaderPref(lock, pid)
+        } else {
+            got = rwAcquireWriteReaderPref(lock, pid)
+        }
+        if (got == 1) {
+            pc[pid] = 3
+            csHoldCurrent[pid] = holds[pid]
+            entryPids.push(pid)
+            entryTypes.push(pType[pid])
+            waitTicks[pid] = 0
+            return 1
+        }
+        pc[pid] = 2
+        return 0
+    }
+    if (st == 2) {
+        granted = lock[4]
+        if (granted[pid] == 1) {
+            granted[pid] = 0
+            pc[pid] = 3
+            csHoldCurrent[pid] = holds[pid]
+            entryPids.push(pid)
+            entryTypes.push(pType[pid])
+            waitTicks[pid] = 0
+            return 1
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        if (pType[pid] == 2) {
+            if (waitTicks[pid] > maxWriterWaitBox[0]) {
+                maxWriterWaitBox[0] = waitTicks[pid]
+            }
+        } else {
+            if (waitTicks[pid] > maxReaderWaitBox[0]) {
+                maxReaderWaitBox[0] = waitTicks[pid]
+            }
+        }
+        return 0
+    }
+    if (st == 3) {
+        if (csHoldCurrent[pid] > 1) {
+            csHoldCurrent[pid] = csHoldCurrent[pid] - 1
+            return 0
+        }
+        if (pType[pid] == 1) {
+            rwReleaseReadReaderPref(lock)
+        } else {
+            rwReleaseWriteReaderPref(lock)
+        }
+        remaining[pid] = remaining[pid] - 1
+        if (remaining[pid] > 0) {
+            pc[pid] = 0
+        } else {
+            pc[pid] = 4
+        }
+        return 2
+    }
+    return 0
+}
+
+func runReaderPrefSimulation(numProcs, procTypes, requestsPerProc, csHolds, startDelays) {
+    lock = createRwReaderLock(numProcs)
+    world = createReaderWorld(numProcs, procTypes, requestsPerProc, csHolds, startDelays)
+    pc = world[1]
+    csActive = 0
+    meViolations = 0
+    tick = 0
+    maxTicks = 3000
+    maxActiveReaders = 0
+    maxActiveWriters = 0
+    allDone = 0
+    while (tick < maxTicks && allDone == 0) {
+        p = 0
+        while (p < numProcs) {
+            event = rwReaderPrefStep(lock, world, p, tick)
+            if (event == 1) { csActive = csActive + 1 }
+            if (event == 2) { csActive = csActive - 1 }
+            if (lock[0] > 0 && lock[1] > 0) { meViolations = meViolations + 1 }
+            if (lock[1] > 1 || lock[0] < 0 || lock[1] < 0) { meViolations = meViolations + 1 }
+            if (lock[0] > maxActiveReaders) { maxActiveReaders = lock[0] }
+            if (lock[1] > maxActiveWriters) { maxActiveWriters = lock[1] }
+            p = p + 1
+        }
+        tick = tick + 1
+        allDone = 1
+        p = 0
+        while (p < numProcs) {
+            if (pc[p] != 4) {
+                allDone = 0
+            }
+            p = p + 1
+        }
+    }
+    returnedLockEmpty = 0
+    if (lock[0] == 0 && lock[1] == 0 && lock[2].size() == 0 && lock[3].size() == 0) {
+        returnedLockEmpty = 1
+    }
+    return [meViolations, allDone, tick, world[6], world[7], maxActiveReaders, maxActiveWriters, world[9][0], world[10][0], lock[5], returnedLockEmpty, lock]
+}
+
+// Boundary checks: reader preference allows concurrent readers to bypass queued writer
+boundaryFailures = [0]
+bl = createRwReaderLock(4)
+r0 = rwAcquireReadReaderPref(bl, 0)
+r1 = rwAcquireReadReaderPref(bl, 1)
+w2 = rwAcquireWriteReaderPref(bl, 2)
+r3 = rwAcquireReadReaderPref(bl, 3)
+if (r0 != 1 || r1 != 1 || w2 != 0 || r3 != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (bl[0] != 3 || bl[3].size() != 1 || bl[5] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+rwReleaseReadReaderPref(bl)
+rwReleaseReadReaderPref(bl)
+rwReleaseReadReaderPref(bl)
+if (bl[0] != 0 || bl[1] != 1 || bl[4][2] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+rwReleaseWriteReaderPref(bl)
+if (bl[1] != 0 || bl[0] != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+
+bl2 = createRwReaderLock(5)
+w0 = rwAcquireWriteReaderPref(bl2, 0)
+if (w0 != 1 || bl2[1] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+q1 = rwAcquireReadReaderPref(bl2, 1)
+q2 = rwAcquireReadReaderPref(bl2, 2)
+q3 = rwAcquireWriteReaderPref(bl2, 3)
+if (q1 != 0 || q2 != 0 || q3 != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+rwReleaseWriteReaderPref(bl2)
+if (bl2[1] != 0 || bl2[0] != 2 || bl2[4][1] != 1 || bl2[4][2] != 1 || bl2[3].size() != 1) {
+    boundaryFailures[0] = boundaryFailures[0] + 1
+}
+r4 = rwAcquireReadReaderPref(bl2, 4)
+if (r4 != 1 || bl2[0] != 3 || bl2[5] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+rwReleaseReadReaderPref(bl2)
+rwReleaseReadReaderPref(bl2)
+rwReleaseReadReaderPref(bl2)
+if (bl2[0] != 0 || bl2[1] != 1 || bl2[4][3] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+rwReleaseWriteReaderPref(bl2)
+if (bl2[1] != 0 || bl2[0] != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+
+// Stress scenario: staggered reader holds maximize overlap while writer waits
+types = [1, 1, 1, 1, 2]
+holds = [3, 4, 5, 3, 2]
+delays = [0, 0, 0, 0, 0]
+mainResult = runReaderPrefSimulation(5, types, 5, holds, delays)
+entryTypes = mainResult[4]
+readerEntries = 0
+writerEntries = 0
+i = 0
+while (i < entryTypes.size()) {
+    if (entryTypes[i] == 1) {
+        readerEntries = readerEntries + 1
+    } else {
+        writerEntries = writerEntries + 1
+    }
+    i = i + 1
+}
+print("  main case: entries:", mainResult[3].size(), "readers:", readerEntries, "writers:", writerEntries)
+print("  max readers:", mainResult[5], "max writers:", mainResult[6], "max writer wait:", mainResult[7])
+print("  reader bypass grants:", mainResult[9], "ticks:", mainResult[2])
+
+allGood = 1
+if (boundaryFailures[0] != 0) { allGood = 0 }
+if (mainResult[0] != 0 || mainResult[1] != 1) { allGood = 0 }
+if (mainResult[10] != 1) { allGood = 0 }
+if (mainResult[3].size() != 25 || readerEntries != 20 || writerEntries != 5) { allGood = 0 }
+if (mainResult[5] < 3 || mainResult[6] > 1) { allGood = 0 }
+if (mainResult[9] <= 0) { allGood = 0 }
+if (mainResult[7] <= 0) { allGood = 0 }
+if (mainResult[2] >= 3000) { allGood = 0 }
+
+if (allGood == 1) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] readersWritersReaderPreferenceMaxThroughput verified in", elapsed, "ms")
+} else {
+    print("[FAIL] readersWritersReaderPreferenceMaxThroughput assertion mismatch")
+}
