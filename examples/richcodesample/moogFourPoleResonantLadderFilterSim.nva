@@ -1,0 +1,252 @@
+import stdlib time as t
+import stdlib math as m
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Moog Four Pole Resonant Ladder Filter Simulation ===")
+
+failures = 0
+
+func absValue(x) {
+    if (x < 0.0) { return -x }
+    return x
+}
+
+func nearWithTolerance(a, b, tol) {
+    if (absValue(a - b) < tol) { return 1 }
+    return 0
+}
+
+func softClip(v) {
+    if (v < 0.0) {
+        return v / (1.0 - v)
+    }
+    return v / (1.0 + v)
+}
+
+func createFilterState() {
+    return [0.0, 0.0, 0.0, 0.0]
+}
+
+func filterStep(state, input, cutoff, resonance) {
+    g = cutoff
+    if (g < 0.0) { g = 0.0 }
+    if (g > 1.0) { g = 1.0 }
+    feedback = input - resonance * state[3]
+    u = softClip(feedback)
+    y1 = state[0] + g * (u - state[0])
+    y2 = state[1] + g * (y1 - state[1])
+    y3 = state[2] + g * (y2 - state[2])
+    y4 = state[3] + g * (y3 - state[3])
+    state[0] = y1
+    state[1] = y2
+    state[2] = y3
+    state[3] = y4
+    return y4
+}
+
+func processSignal(samples, cutoff, resonance) {
+    state = createFilterState()
+    out = []
+    i = 0
+    while (i < samples.size()) {
+        out.push(filterStep(state, samples[i], cutoff, resonance))
+        i = i + 1
+    }
+    return out
+}
+
+func rmsFrom(samples, startIdx) {
+    if (startIdx >= samples.size()) { return 0.0 }
+    sum = 0.0
+    i = startIdx
+    while (i < samples.size()) {
+        v = samples[i]
+        sum = sum + v * v
+        i = i + 1
+    }
+    cnt = samples.size() - startIdx
+    return m.Sqrt(sum / (cnt * 1.0))
+}
+
+// Unit cutoff collapses the ladder into a single state recurrence
+impulseUnit = [0.4]
+i = 0
+while (i < 5) {
+    impulseUnit.push(0.0)
+    i = i + 1
+}
+outUnit = processSignal(impulseUnit, 1.0, 1.0)
+expectedUnitA = softClip(0.4)
+expectedUnitB = softClip(-expectedUnitA)
+if (nearWithTolerance(outUnit[0], expectedUnitA, 0.000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] unit cutoff first impulse response mismatch")
+}
+if (nearWithTolerance(outUnit[1], expectedUnitB, 0.000001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] unit cutoff resonant second response mismatch")
+}
+if (outUnit[1] >= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] resonant unit cutoff expected negative ring sample")
+}
+
+// DC convergence with zero resonance reaches the saturator steady state
+dcSamples = []
+i = 0
+while (i < 300) {
+    dcSamples.push(0.5)
+    i = i + 1
+}
+outDc = processSignal(dcSamples, 0.2, 0.0)
+expectedDc = softClip(0.5)
+if (nearWithTolerance(outDc[299], expectedDc, 0.001) == 0) {
+    failures = failures + 1
+    print("  [FAIL] DC convergence mismatch")
+}
+if (outDc[0] <= 0.0 || outDc[0] >= outDc[299]) {
+    failures = failures + 1
+    print("  [FAIL] DC step monotonic rise mismatch")
+}
+
+// Zero input with resonant state stays at zero
+zeroSamples = []
+i = 0
+while (i < 50) {
+    zeroSamples.push(0.0)
+    i = i + 1
+}
+outZero = processSignal(zeroSamples, 0.5, 2.0)
+zeroOk = 1
+i = 0
+while (i < outZero.size()) {
+    if (nearWithTolerance(outZero[i], 0.0, 0.000000001) == 0) { zeroOk = 0 }
+    i = i + 1
+}
+if (zeroOk == 0) {
+    failures = failures + 1
+    print("  [FAIL] zero input resonance state mismatch")
+}
+
+// Zero cutoff leaves the state frozen at zero
+outFrozen = processSignal(impulseUnit, 0.0, 1.0)
+frozenOk = 1
+i = 0
+while (i < outFrozen.size()) {
+    if (nearWithTolerance(outFrozen[i], 0.0, 0.000000001) == 0) { frozenOk = 0 }
+    i = i + 1
+}
+if (frozenOk == 0) {
+    failures = failures + 1
+    print("  [FAIL] zero cutoff frozen state mismatch")
+}
+
+// Zero resonance impulse decays without negative samples
+impulsePlain = [1.0]
+i = 0
+while (i < 99) {
+    impulsePlain.push(0.0)
+    i = i + 1
+}
+outPlain = processSignal(impulsePlain, 0.2, 0.0)
+plainOk = 1
+i = 0
+while (i < outPlain.size()) {
+    if (outPlain[i] < -0.000001) { plainOk = 0 }
+    i = i + 1
+}
+if (plainOk == 0 || outPlain[0] <= 0.0 || outPlain[99] >= 0.0001) {
+    failures = failures + 1
+    print("  [FAIL] zero resonance impulse decay mismatch")
+}
+
+// High resonance step impulse stays bounded and rings negative
+ringSamples = []
+i = 0
+while (i < 8) {
+    ringSamples.push(1.0)
+    i = i + 1
+}
+while (i < 200) {
+    ringSamples.push(0.0)
+    i = i + 1
+}
+outRing = processSignal(ringSamples, 0.3, 3.0)
+boundedOk = 1
+negativeCount = 0
+maxAbs = 0.0
+i = 0
+while (i < outRing.size()) {
+    v = outRing[i]
+    if (absValue(v) > maxAbs) { maxAbs = absValue(v) }
+    if (absValue(v) > 1.000001) { boundedOk = 0 }
+    if (v < -0.000001) { negativeCount = negativeCount + 1 }
+    i = i + 1
+}
+if (boundedOk == 0) {
+    failures = failures + 1
+    print("  [FAIL] resonant ladder bounded output violation")
+}
+if (negativeCount == 0 || maxAbs <= 0.01) {
+    failures = failures + 1
+    print("  [FAIL] resonant ladder ringing mismatch")
+}
+
+// High drive saturation remains bounded and converges without resonance
+driveSamples = []
+i = 0
+while (i < 100) {
+    driveSamples.push(2.0)
+    i = i + 1
+}
+outDrive = processSignal(driveSamples, 0.5, 0.0)
+driveOk = 1
+i = 0
+while (i < outDrive.size()) {
+    if (absValue(outDrive[i]) > 1.000001) { driveOk = 0 }
+    i = i + 1
+}
+if (driveOk == 0 || nearWithTolerance(outDrive[99], softClip(2.0), 0.01) == 0) {
+    failures = failures + 1
+    print("  [FAIL] high drive saturation bound mismatch")
+}
+outDriveRes = processSignal(driveSamples, 0.5, 4.0)
+driveResOk = 1
+i = 0
+while (i < outDriveRes.size()) {
+    if (absValue(outDriveRes[i]) > 1.000001) { driveResOk = 0 }
+    i = i + 1
+}
+if (driveResOk == 0) {
+    failures = failures + 1
+    print("  [FAIL] high drive resonant saturation bound mismatch")
+}
+
+// Low cutoff passes low frequency sine while attenuating high frequency
+lowFreqSignal = []
+highFreqSignal = []
+i = 0
+while (i < 500) {
+    lowFreqSignal.push(m.Sin(2.0 * m.PI * 5.0 * i / 1000.0))
+    highFreqSignal.push(m.Sin(2.0 * m.PI * 200.0 * i / 1000.0))
+    i = i + 1
+}
+outLow = processSignal(lowFreqSignal, 0.05, 0.0)
+outHigh = processSignal(highFreqSignal, 0.05, 0.0)
+lowRms = rmsFrom(outLow, 300)
+highRms = rmsFrom(outHigh, 300)
+if (lowRms <= 0.1 || lowRms <= highRms * 2.0) {
+    failures = failures + 1
+    print("  [FAIL] low pass frequency attenuation mismatch")
+}
+
+print("  Unit cutoff negative ring amplitude:", outUnit[1])
+print("  Low and high frequency RMS:", lowRms, highRms)
+print("  Resonant ringing samples:", negativeCount, "max abs:", maxAbs)
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] moogFourPoleResonantLadderFilterSim verified in", elapsed, "ms")
+} else {
+    print("[FAIL] moogFourPoleResonantLadderFilterSim had", failures, "assertion failures")
+}
