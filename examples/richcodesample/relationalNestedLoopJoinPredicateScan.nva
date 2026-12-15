@@ -1,0 +1,191 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Relational nested loop join scanning all tuple pairs against a join predicate.
+
+print("=== Nevaarize Relational Nested Loop Join Suite ===")
+
+func joinPredicateMatches(outerRow, innerRow, predMode, threshold) {
+    if (outerRow[2] != innerRow[0]) {
+        return 0
+    }
+    if (predMode == 1) {
+        return 1
+    }
+    if (predMode == 2) {
+        if (outerRow[0] > threshold) {
+            return 1
+        }
+        return 0
+    }
+    if (predMode == 3) {
+        if (innerRow[0] >= threshold) {
+            return 1
+        }
+        return 0
+    }
+    return 0
+}
+
+func nestedLoopJoin(outer, inner, predMode, threshold) {
+    results = []
+    comparisons = 0
+    emitted = 0
+    oi = 0
+    while (oi < outer.size()) {
+        o = outer[oi]
+        ii = 0
+        while (ii < inner.size()) {
+            r = inner[ii]
+            comparisons = comparisons + 1
+            if (joinPredicateMatches(o, r, predMode, threshold) == 1) {
+                results.push([o[0], o[1], o[2], r[0], r[1]])
+                emitted = emitted + 1
+            }
+            ii = ii + 1
+        }
+        oi = oi + 1
+    }
+    return [results, [comparisons, emitted, outer.size(), inner.size()]]
+}
+
+func sameTuple(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameTupleList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (sameTuple(a[i], b[i]) == 0) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+employees = [[1, "ann", 10], [2, "bob", 20], [3, "cam", 10], [4, "dan", 30], [5, "eve", 20]]
+depts = [[10, "eng"], [20, "ops"], [30, "fin"], [10, "platform"], [40, "hr"]]
+
+// Equi join predicate across every outer and inner tuple pair.
+runMain = nestedLoopJoin(employees, depts, 1, 0)
+mainResults = runMain[0]
+mainStats = runMain[1]
+expectedMain = [
+    [1, "ann", 10, 10, "eng"],
+    [1, "ann", 10, 10, "platform"],
+    [2, "bob", 20, 20, "ops"],
+    [3, "cam", 10, 10, "eng"],
+    [3, "cam", 10, 10, "platform"],
+    [4, "dan", 30, 30, "fin"],
+    [5, "eve", 20, 20, "ops"]
+]
+if (!sameTupleList(mainResults, expectedMain)) {
+    failures = failures + 1
+    print("  [FAIL] nested loop equi join output mismatch")
+}
+if (mainStats[0] != 25 || mainStats[1] != 7) {
+    failures = failures + 1
+    print("  [FAIL] nested loop comparison or emitted count mismatch")
+}
+if (mainStats[2] != 5 || mainStats[3] != 5) {
+    failures = failures + 1
+    print("  [FAIL] relation cardinality metadata mismatch")
+}
+
+// Predicate mode 2 filters outer tuples by id threshold during the scan.
+runFiltered = nestedLoopJoin(employees, depts, 2, 1)
+expectedFiltered = [
+    [2, "bob", 20, 20, "ops"],
+    [3, "cam", 10, 10, "eng"],
+    [3, "cam", 10, 10, "platform"],
+    [4, "dan", 30, 30, "fin"],
+    [5, "eve", 20, 20, "ops"]
+]
+if (!sameTupleList(runFiltered[0], expectedFiltered)) {
+    failures = failures + 1
+    print("  [FAIL] outer id predicate join output mismatch")
+}
+if (runFiltered[1][0] != 25 || runFiltered[1][1] != 5) {
+    failures = failures + 1
+    print("  [FAIL] outer id predicate stats mismatch")
+}
+if (!sameTupleList(nestedLoopJoin(employees, depts, 2, 0)[0], expectedMain)) {
+    failures = failures + 1
+    print("  [FAIL] threshold zero should accept every outer tuple")
+}
+if (nestedLoopJoin(employees, depts, 2, 5)[0].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] high outer id threshold should emit nothing")
+}
+
+// Predicate mode 3 tests inner key threshold boundary equality.
+runInnerBound = nestedLoopJoin(employees, depts, 3, 20)
+expectedInnerBound = [
+    [2, "bob", 20, 20, "ops"],
+    [4, "dan", 30, 30, "fin"],
+    [5, "eve", 20, 20, "ops"]
+]
+if (!sameTupleList(runInnerBound[0], expectedInnerBound)) {
+    failures = failures + 1
+    print("  [FAIL] inner key threshold join output mismatch")
+}
+if (runInnerBound[1][0] != 25 || runInnerBound[1][1] != 3) {
+    failures = failures + 1
+    print("  [FAIL] inner key threshold stats mismatch")
+}
+
+// Unknown predicate mode evaluates all pairs and emits nothing.
+runUnknown = nestedLoopJoin(employees, depts, 0, 0)
+if (runUnknown[0].size() != 0 || runUnknown[1][0] != 25 || runUnknown[1][1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] unknown predicate mode mismatch")
+}
+
+// Boundary: duplicate keys on both relations produce full Cartesian matches.
+dupOuter = [[1, "a", 7], [2, "b", 7]]
+dupInner = [[7, "x"], [7, "y"], [7, "z"]]
+runDup = nestedLoopJoin(dupOuter, dupInner, 1, 0)
+if (runDup[0].size() != 6 || runDup[1][0] != 6 || runDup[1][1] != 6) {
+    failures = failures + 1
+    print("  [FAIL] duplicate key join Cartesian count mismatch")
+}
+
+// Boundary: no matching keys still scans every pair.
+noMatchOuter = [[1, "a", 99], [2, "b", 98]]
+runNoMatch = nestedLoopJoin(noMatchOuter, depts, 1, 0)
+if (runNoMatch[0].size() != 0 || runNoMatch[1][0] != 10 || runNoMatch[1][1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] unmatched relation scan stats mismatch")
+}
+
+// Boundary: empty outer and empty inner relations.
+runEmptyOuter = nestedLoopJoin([], depts, 1, 0)
+if (runEmptyOuter[0].size() != 0 || runEmptyOuter[1][0] != 0 || runEmptyOuter[1][1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty outer join should perform no comparisons")
+}
+runEmptyInner = nestedLoopJoin(employees, [], 1, 0)
+if (runEmptyInner[0].size() != 0 || runEmptyInner[1][0] != 0 || runEmptyInner[1][1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty inner join should perform no comparisons")
+}
+runSingle = nestedLoopJoin([[1, "z", 10]], [[10, "eng"]], 1, 0)
+if (runSingle[0].size() != 1 || runSingle[1][0] != 1 || runSingle[1][1] != 1) {
+    failures = failures + 1
+    print("  [FAIL] single tuple join mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] relationalNestedLoopJoinPredicateScan verified in", elapsed, "ms")
+} else {
+    print("[FAIL] relationalNestedLoopJoinPredicateScan had", failures, "assertion failures")
+}
