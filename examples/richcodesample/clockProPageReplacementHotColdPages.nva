@@ -1,0 +1,403 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// CLOCK-Pro page replacement tracking cold pages in a reference-bit clock,
+// hot pages in a protected list, and ghost history for reuse detection.
+// State layout: cap, clockKey, clockState, clockRef, hot, ghosts, hand,
+// resident, coldCount, hits, misses, ghostHits, evictions, coldMap, promotions.
+
+print("=== Nevaarize CLOCK-Pro Hot Cold Page Replacement Suite ===")
+
+failureCount = [0]
+func check(pCond, pMsg) {
+    if (!pCond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", pMsg)
+    }
+}
+
+func shiftRemove(pArr, pIdx) {
+    srLen = pArr.size()
+    srJ = pIdx
+    while (srJ < srLen - 1) {
+        pArr[srJ] = pArr[srJ + 1]
+        srJ = srJ + 1
+    }
+    pArr.pop()
+}
+
+func createClockPro(pCap) {
+    ccKey = []
+    ccState = []
+    ccRef = []
+    ccI = 0
+    while (ccI < pCap) {
+        ccKey.push(-1)
+        ccState.push(0)
+        ccRef.push(0)
+        ccI = ccI + 1
+    }
+    return [pCap, ccKey, ccState, ccRef, [], [], 0, 0, 0, 0, 0, 0, 0, {}, 0]
+}
+
+func findIndex(pArr, pVal) {
+    fiIdx = 0
+    while (fiIdx < pArr.size()) {
+        if (pArr[fiIdx] == pVal) {
+            return fiIdx
+        }
+        fiIdx = fiIdx + 1
+    }
+    return -1
+}
+
+func addGhost(pCache, pPage) {
+    agGhosts = pCache[5]
+    agGhosts.push(pPage)
+    if (agGhosts.size() > pCache[0]) {
+        shiftRemove(agGhosts, 0)
+    }
+}
+
+func evictVictim(pCache) {
+    if (pCache[7] < pCache[0]) {
+        return 0
+    }
+    evCap = pCache[0]
+    if (pCache[8] > 0) {
+        evClockKey = pCache[1]
+        evClockState = pCache[2]
+        evClockRef = pCache[3]
+        evColdMap = pCache[13]
+        evGuard = 0
+        while (evGuard < evCap * 2 + 4) {
+            evGuard = evGuard + 1
+            evS = pCache[6]
+            pCache[6] = (evS + 1) % evCap
+            if (evClockState[evS] == 1) {
+                if (evClockRef[evS] == 1) {
+                    evClockRef[evS] = 0
+                } else {
+                    evictedKey = evClockKey[evS]
+                    evClockState[evS] = 0
+                    evClockRef[evS] = 0
+                    evColdMap[evictedKey] = -1
+                    pCache[8] = pCache[8] - 1
+                    pCache[7] = pCache[7] - 1
+                    pCache[12] = pCache[12] + 1
+                    addGhost(pCache, evictedKey)
+                    return 1
+                }
+            }
+        }
+        return 0
+    }
+    evHot = pCache[4]
+    if (evHot.size() > 0) {
+        evictedKey = evHot[0]
+        shiftRemove(evHot, 0)
+        pCache[7] = pCache[7] - 1
+        pCache[12] = pCache[12] + 1
+        addGhost(pCache, evictedKey)
+        return 1
+    }
+    return 0
+}
+
+func clockProAccess(pCache, pPage) {
+    caHot = pCache[4]
+    caHIdx = findIndex(caHot, pPage)
+    if (caHIdx >= 0) {
+        shiftRemove(caHot, caHIdx)
+        caHot.push(pPage)
+        pCache[9] = pCache[9] + 1
+        return 1
+    }
+    caColdMap = pCache[13]
+    if (caColdMap.has(pPage) && caColdMap[pPage] >= 0) {
+        caSlot = caColdMap[pPage]
+        if (pCache[2][caSlot] == 1 && pCache[1][caSlot] == pPage) {
+            pCache[2][caSlot] = 0
+            pCache[3][caSlot] = 0
+            caColdMap[pPage] = -1
+            pCache[8] = pCache[8] - 1
+            pCache[9] = pCache[9] + 1
+            caHot.push(pPage)
+            pCache[14] = pCache[14] + 1
+            return 1
+        }
+    }
+    caGhosts = pCache[5]
+    caGIdx = findIndex(caGhosts, pPage)
+    if (caGIdx >= 0) {
+        shiftRemove(caGhosts, caGIdx)
+        pCache[10] = pCache[10] + 1
+        pCache[11] = pCache[11] + 1
+        caHot.push(pPage)
+        pCache[14] = pCache[14] + 1
+        pCache[7] = pCache[7] + 1
+        if (pCache[7] > pCache[0]) {
+            evictVictim(pCache)
+        }
+        return 0
+    }
+    pCache[10] = pCache[10] + 1
+    if (pCache[7] >= pCache[0]) {
+        evictVictim(pCache)
+    }
+    caCap = pCache[0]
+    caFreeSlot = -1
+    caScan = 0
+    while (caScan < caCap && caFreeSlot < 0) {
+        caS = pCache[6]
+        pCache[6] = (caS + 1) % caCap
+        if (pCache[2][caS] == 0) {
+            caFreeSlot = caS
+        }
+        caScan = caScan + 1
+    }
+    if (caFreeSlot < 0) {
+        evictVictim(pCache)
+        caS = pCache[6]
+        pCache[6] = (caS + 1) % caCap
+        caFreeSlot = caS
+    }
+    pCache[1][caFreeSlot] = pPage
+    pCache[2][caFreeSlot] = 1
+    pCache[3][caFreeSlot] = 1
+    caColdMap[pPage] = caFreeSlot
+    pCache[8] = pCache[8] + 1
+    pCache[7] = pCache[7] + 1
+    return 0
+}
+
+func isHotCache(pCache, pPage) {
+    ihIdx = findIndex(pCache[4], pPage)
+    if (ihIdx >= 0) {
+        return 1
+    }
+    return 0
+}
+
+func isColdResident(pCache, pPage) {
+    icMap = pCache[13]
+    if (icMap.has(pPage) && icMap[pPage] >= 0) {
+        icS = icMap[pPage]
+        if (pCache[2][icS] == 1 && pCache[1][icS] == pPage) {
+            return 1
+        }
+    }
+    return 0
+}
+
+func isGhostCache(pCache, pPage) {
+    igIdx = findIndex(pCache[5], pPage)
+    if (igIdx >= 0) {
+        return 1
+    }
+    return 0
+}
+
+func clockProInvariantsOk(pCache) {
+    ciCap = pCache[0]
+    if (ciCap < 1) {
+        return 0
+    }
+    if (pCache[1].size() != ciCap || pCache[2].size() != ciCap || pCache[3].size() != ciCap) {
+        return 0
+    }
+    if (pCache[6] < 0 || pCache[6] >= ciCap) {
+        return 0
+    }
+    ciHot = pCache[4]
+    ciGhosts = pCache[5]
+    if (pCache[7] != ciHot.size() + pCache[8]) {
+        return 0
+    }
+    if (pCache[7] > ciCap) {
+        return 0
+    }
+    if (pCache[8] < 0 || pCache[8] > ciCap) {
+        return 0
+    }
+    if (ciGhosts.size() > ciCap) {
+        return 0
+    }
+    ciSeen = {}
+    ciColdActual = 0
+    ciI = 0
+    while (ciI < ciCap) {
+        ciSt = pCache[2][ciI]
+        if (ciSt == 1) {
+            ciColdActual = ciColdActual + 1
+            ciK = pCache[1][ciI]
+            if (ciSeen.has(ciK)) {
+                return 0
+            }
+            ciSeen[ciK] = 1
+            if (!pCache[13].has(ciK) || pCache[13][ciK] != ciI) {
+                return 0
+            }
+            if (pCache[3][ciI] != 0 && pCache[3][ciI] != 1) {
+                return 0
+            }
+        } elif (ciSt == 0) {
+            if (pCache[3][ciI] != 0) {
+                return 0
+            }
+        } else {
+            return 0
+        }
+        ciI = ciI + 1
+    }
+    if (ciColdActual != pCache[8]) {
+        return 0
+    }
+    ciI = 0
+    while (ciI < ciHot.size()) {
+        ciK = ciHot[ciI]
+        if (ciSeen.has(ciK)) {
+            return 0
+        }
+        ciSeen[ciK] = 1
+        if (pCache[13].has(ciK) && pCache[13][ciK] >= 0) {
+            ciS = pCache[13][ciK]
+            if (pCache[2][ciS] == 1 && pCache[1][ciS] == ciK) {
+                return 0
+            }
+        }
+        ciI = ciI + 1
+    }
+    ciI = 0
+    while (ciI < ciGhosts.size()) {
+        ciK = ciGhosts[ciI]
+        if (ciSeen.has(ciK)) {
+            return 0
+        }
+        ciSeen[ciK] = 1
+        if (pCache[13].has(ciK) && pCache[13][ciK] >= 0) {
+            ciS = pCache[13][ciK]
+            if (pCache[2][ciS] == 1 && pCache[1][ciS] == ciK) {
+                return 0
+            }
+        }
+        ciI = ciI + 1
+    }
+    return 1
+}
+
+print("Cold eviction and ghost reuse promotion")
+cp1 = createClockPro(2)
+check(clockProAccess(cp1, 10) == 0, "first page cold miss")
+check(isColdResident(cp1, 10) == 1 && isHotCache(cp1, 10) == 0, "new page enters cold clock")
+check(cp1[7] == 1 && cp1[8] == 1, "resident and cold counters after first insert")
+check(clockProAccess(cp1, 20) == 0, "second cold miss")
+check(cp1[7] == 2 && cp1[8] == 2, "cache reaches capacity")
+check(clockProAccess(cp1, 30) == 0, "insertion at capacity evicts cold page")
+check(cp1[12] == 1, "eviction counter")
+check(cp1[5].size() == 1, "evicted page moved to ghost history")
+evKey = cp1[5][0]
+check(isGhostCache(cp1, evKey) == 1, "evicted page is ghost")
+check(isColdResident(cp1, evKey) == 0 && isHotCache(cp1, evKey) == 0, "ghost page not resident")
+check(cp1[7] == 2 && cp1[8] == 2, "resident count restored after insert")
+check(clockProInvariantsOk(cp1) == 1, "cp1 invariants after eviction")
+check(clockProAccess(cp1, evKey) == 0, "ghost reuse counted as miss")
+check(isHotCache(cp1, evKey) == 1, "ghost reuse promotes to hot")
+check(isGhostCache(cp1, evKey) == 0, "promoted ghost removed from history")
+check(cp1[11] == 1, "ghost hit counter")
+check(cp1[14] == 1, "promotion counter")
+check(cp1[12] == 2, "cold eviction frees capacity for promotion")
+check(cp1[7] == 2 && cp1[8] == 1, "one hot and one cold resident remain")
+check(clockProInvariantsOk(cp1) == 1, "cp1 invariants after ghost reuse")
+check(clockProAccess(cp1, evKey) == 1, "hot page hit")
+check(cp1[9] == 1, "hit counter")
+coldKey = -1
+i = 0
+while (i < 2) {
+    if (cp1[2][i] == 1) {
+        coldKey = cp1[1][i]
+    }
+    i = i + 1
+}
+check(coldKey != -1 && coldKey != evKey, "cold survivor found in clock")
+check(clockProAccess(cp1, coldKey) == 1, "cold resident hit promotes to hot")
+check(isHotCache(cp1, coldKey) == 1 && cp1[8] == 0, "cold resident moved to hot list")
+check(cp1[14] == 2, "promotion counter includes cold hit")
+check(cp1[7] == 2, "resident count unchanged by promotion")
+check(clockProInvariantsOk(cp1) == 1, "cp1 invariants at end")
+check(cp1[10] == 4 && cp1[9] == 2, "cp1 hit and miss totals")
+
+print("Scan resistance with protected hot pages")
+cp2 = createClockPro(4)
+check(clockProAccess(cp2, 1) == 0, "hot candidate first miss")
+check(clockProAccess(cp2, 1) == 1, "hot candidate promoted on repeat")
+check(clockProAccess(cp2, 2) == 0, "second hot candidate miss")
+check(clockProAccess(cp2, 2) == 1, "second hot candidate promoted")
+check(isHotCache(cp2, 1) == 1 && isHotCache(cp2, 2) == 1, "hot set formed")
+check(clockProAccess(cp2, 10) == 0, "cold page ten inserted")
+check(clockProAccess(cp2, 11) == 0, "cold page eleven inserted")
+check(cp2[7] == 4 && cp2[8] == 2, "two hot and two cold pages resident")
+scanOk = 1
+scan = 0
+while (scan < 20) {
+    clockProAccess(cp2, 1000 + scan)
+    if (clockProInvariantsOk(cp2) != 1) {
+        scanOk = 0
+    }
+    scan = scan + 1
+}
+check(scanOk == 1, "cp2 invariants hold through scan")
+check(isHotCache(cp2, 1) == 1 && isHotCache(cp2, 2) == 1, "hot pages survive cold scan")
+check(cp2[4].size() == 2 && cp2[8] == 2, "hot and cold partitions remain balanced")
+check(cp2[9] == 2, "scan produces no hot hits")
+hitsBefore = cp2[9]
+check(clockProAccess(cp2, 1) == 1 && clockProAccess(cp2, 2) == 1, "hot pages hit after scan")
+check(cp2[9] == hitsBefore + 2, "post scan hit counter increments")
+check(clockProInvariantsOk(cp2) == 1, "cp2 invariants at end")
+print("  scan evictions:", cp2[12])
+
+print("Capacity one boundary")
+cp3 = createClockPro(1)
+check(clockProAccess(cp3, 5) == 0, "single slot cold miss")
+check(isColdResident(cp3, 5) == 1 && isHotCache(cp3, 5) == 0, "single slot starts cold")
+check(clockProAccess(cp3, 5) == 1, "single slot repeat promotes")
+check(isHotCache(cp3, 5) == 1 && cp3[8] == 0 && cp3[7] == 1, "single slot hot residency")
+check(clockProAccess(cp3, 6) == 0, "single slot miss evicts hot page")
+check(isHotCache(cp3, 5) == 0 && isGhostCache(cp3, 5) == 1, "hot eviction enters ghost")
+check(isColdResident(cp3, 6) == 1 && cp3[7] == 1, "new cold page installed")
+check(clockProAccess(cp3, 5) == 0, "single slot ghost return is miss")
+check(isHotCache(cp3, 5) == 1 && isGhostCache(cp3, 6) == 1, "ghost return displaces cold page")
+check(cp3[11] == 1 && cp3[12] == 2, "single slot ghost hit and eviction counters")
+check(cp3[9] == 1 && cp3[10] == 3 && cp3[14] == 2, "single slot totals")
+check(clockProInvariantsOk(cp3) == 1, "cp3 invariants hold")
+
+print("Randomized stress invariants")
+cp4 = createClockPro(3)
+rng = [777333]
+steps = 120
+step = 0
+invariantFailures = 0
+while (step < steps) {
+    rngVal = (rng[0] * 1103515245 + 12345) % 2147483648
+    if (rngVal < 0) {
+        rngVal = 0 - rngVal
+    }
+    rng[0] = rngVal
+    key = ((rngVal / 1024) % 7) + 1
+    clockProAccess(cp4, key)
+    if (clockProInvariantsOk(cp4) != 1) {
+        invariantFailures = invariantFailures + 1
+    }
+    step = step + 1
+}
+check(invariantFailures == 0, "CLOCK-Pro invariants hold across stress run")
+check(cp4[9] + cp4[10] == steps, "hits plus misses equal access count")
+check(cp4[5].size() <= 3, "ghost history bounded by capacity")
+print("  stress hits:", cp4[9], "misses:", cp4[10], "ghostHits:", cp4[11], "evictions:", cp4[12])
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] clockProPageReplacementHotColdPages verified in", elapsed, "ms")
+} else {
+    print("[FAIL] clockProPageReplacementHotColdPages had", failureCount[0], "assertion failures")
+}
