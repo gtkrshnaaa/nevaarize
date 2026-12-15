@@ -185,14 +185,14 @@ mismatches = 0
 
 while (round < numRounds) {
     stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
-    pickIdx = stressSeed % numStressReplicas
+    pickIdx = (stressSeed / 65536) % numStressReplicas
     target = stressReplicas[pickIdx]
 
     stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
-    amount = 1 + (stressSeed % 7)
+    amount = 1 + ((stressSeed / 65536) % 7)
 
     stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
-    isDecrement = (stressSeed % 2) == 0
+    isDecrement = ((stressSeed / 65536) % 2) == 0
 
     if (isDecrement) {
         decrement(target, amount)
