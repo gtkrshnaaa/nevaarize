@@ -1,0 +1,543 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Hierarchical Navigable Small World graph for approximate nearest neighbor search.
+print("=== Nevaarize HNSW Hierarchical Small World Graph Search ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func hnswAbs(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+func hnswApprox(a, b) {
+    if (hnswAbs(a - b) <= 0.000001) {
+        return 1
+    }
+    return 0
+}
+
+maxHnswNodes = 32
+maxHnswLevels = 4
+hnswM = 2
+hnswEfConstruct = 6
+
+hnswPoints = []
+hnswLevels = []
+hnswAdj = []
+hnswCount = 0
+hnswEntry = -1
+hnswMaxLevel = -1
+
+func resetHnsw() {
+    hnswPoints = []
+    hnswLevels = []
+    hnswAdj = []
+    total = maxHnswNodes * maxHnswLevels
+    i = 0
+    while (i < total) {
+        hnswAdj.push([])
+        i = i + 1
+    }
+    hnswCount = 0
+    hnswEntry = -1
+    hnswMaxLevel = -1
+}
+
+func hnswAdjIndex(level, node) {
+    return level * maxHnswNodes + node
+}
+
+func hnswDistSq(a, b) {
+    sum = 0.0
+    i = 0
+    while (i < a.size()) {
+        d = a[i] - b[i]
+        sum = sum + d * d
+        i = i + 1
+    }
+    return sum
+}
+
+func hnswHasEdge(u, v, level) {
+    list = hnswAdj[hnswAdjIndex(level, u)]
+    i = 0
+    while (i < list.size()) {
+        if (list[i] == v) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func hnswAddEdge(u, v, level) {
+    if (u == v) {
+        return 0
+    }
+    if (hnswHasEdge(u, v, level) == 0) {
+        hnswAdj[hnswAdjIndex(level, u)].push(v)
+    }
+    if (hnswHasEdge(v, u, level) == 0) {
+        hnswAdj[hnswAdjIndex(level, v)].push(u)
+    }
+    return 1
+}
+
+func hnswGreedyOnLayer(startNode, query, level) {
+    cur = startNode
+    curDist = hnswDistSq(query, hnswPoints[cur])
+    moved = 1
+    steps = 0
+    while (moved == 1 && steps < 64) {
+        moved = 0
+        best = cur
+        bestDist = curDist
+        nbs = hnswAdj[hnswAdjIndex(level, cur)]
+        i = 0
+        while (i < nbs.size()) {
+            nb = nbs[i]
+            d = hnswDistSq(query, hnswPoints[nb])
+            if (d < bestDist || (d == bestDist && nb < best)) {
+                best = nb
+                bestDist = d
+                moved = 1
+            }
+            i = i + 1
+        }
+        cur = best
+        curDist = bestDist
+        steps = steps + 1
+    }
+    return cur
+}
+
+// Bounded layered candidate exploration used during insertion.
+func hnswLayerCandidates(startNode, query, level) {
+    visited = []
+    i = 0
+    while (i < hnswCount) {
+        visited.push(0)
+        i = i + 1
+    }
+    queue = [startNode]
+    visited[startNode] = 1
+    head = 0
+    while (head < queue.size() && head < maxHnswNodes) {
+        u = queue[head]
+        head = head + 1
+        nbs = hnswAdj[hnswAdjIndex(level, u)]
+        j = 0
+        while (j < nbs.size()) {
+            v = nbs[j]
+            if (visited[v] == 0) {
+                visited[v] = 1
+                queue.push(v)
+            }
+            j = j + 1
+        }
+    }
+    ranked = []
+    k = 0
+    while (k < queue.size()) {
+        id = queue[k]
+        ranked.push([id, hnswDistSq(query, hnswPoints[id])])
+        k = k + 1
+    }
+    idx = 1
+    while (idx < ranked.size()) {
+        cur = ranked[idx]
+        j = idx - 1
+        while (j >= 0 && (ranked[j][1] > cur[1] || (ranked[j][1] == cur[1] && ranked[j][0] > cur[0]))) {
+            ranked[j + 1] = ranked[j]
+            j = j - 1
+        }
+        ranked[j + 1] = cur
+        idx = idx + 1
+    }
+    result = []
+    k = 0
+    while (k < ranked.size()) {
+        result.push(ranked[k][0])
+        k = k + 1
+    }
+    return result
+}
+
+func hnswPickNearest(candidates, query, excludeId, maxCount) {
+    ranked = []
+    i = 0
+    while (i < candidates.size()) {
+        id = candidates[i]
+        if (id != excludeId) {
+            ranked.push([id, hnswDistSq(query, hnswPoints[id])])
+        }
+        i = i + 1
+    }
+    idx = 1
+    while (idx < ranked.size()) {
+        cur = ranked[idx]
+        j = idx - 1
+        while (j >= 0 && (ranked[j][1] > cur[1] || (ranked[j][1] == cur[1] && ranked[j][0] > cur[0]))) {
+            ranked[j + 1] = ranked[j]
+            j = j - 1
+        }
+        ranked[j + 1] = cur
+        idx = idx + 1
+    }
+    out = []
+    k = 0
+    while (k < ranked.size() && k < maxCount) {
+        out.push(ranked[k][0])
+        k = k + 1
+    }
+    return out
+}
+
+func hnswInsert(vector, level) {
+    nodeId = hnswCount
+    hnswPoints.push(vector)
+    hnswLevels.push(level)
+    hnswCount = hnswCount + 1
+    l = 0
+    while (l < maxHnswLevels) {
+        hnswAdj[hnswAdjIndex(l, nodeId)] = []
+        l = l + 1
+    }
+    if (hnswEntry == -1) {
+        hnswEntry = nodeId
+        hnswMaxLevel = level
+        return nodeId
+    }
+    ep = hnswEntry
+    l = hnswMaxLevel
+    while (l > level) {
+        ep = hnswGreedyOnLayer(ep, vector, l)
+        l = l - 1
+    }
+    top = level
+    if (top > hnswMaxLevel) {
+        top = hnswMaxLevel
+    }
+    l = top
+    while (l >= 0) {
+        cands = hnswLayerCandidates(ep, vector, l)
+        selected = hnswPickNearest(cands, vector, nodeId, hnswM)
+        i = 0
+        while (i < selected.size()) {
+            hnswAddEdge(nodeId, selected[i], l)
+            i = i + 1
+        }
+        if (selected.size() > 0) {
+            ep = selected[0]
+        }
+        l = l - 1
+    }
+    if (level > hnswMaxLevel) {
+        hnswMaxLevel = level
+        hnswEntry = nodeId
+    }
+    return nodeId
+}
+
+func hnswRemoveAt(arr, idx) {
+    n = arr.size()
+    if (idx < 0 || idx >= n) {
+        return 0
+    }
+    i = idx
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func hnswWorstIndex(results, query) {
+    worstIdx = 0
+    worstDist = hnswDistSq(query, hnswPoints[results[0]])
+    i = 1
+    while (i < results.size()) {
+        d = hnswDistSq(query, hnswPoints[results[i]])
+        if (d > worstDist || (d == worstDist && results[i] > results[worstIdx])) {
+            worstIdx = i
+            worstDist = d
+        }
+        i = i + 1
+    }
+    return worstIdx
+}
+
+func hnswBestCandidateIndex(candidates, query) {
+    bestIdx = 0
+    bestId = candidates[0]
+    bestDist = hnswDistSq(query, hnswPoints[bestId])
+    i = 1
+    while (i < candidates.size()) {
+        id = candidates[i]
+        d = hnswDistSq(query, hnswPoints[id])
+        if (d < bestDist || (d == bestDist && id < bestId)) {
+            bestIdx = i
+            bestId = id
+            bestDist = d
+        }
+        i = i + 1
+    }
+    return bestIdx
+}
+
+// Returns [bestId, bestDistSq].
+func hnswSearch(query, efParam) {
+    if (hnswCount == 0) {
+        return [-1, 0.0]
+    }
+    ef = efParam
+    if (ef < 1) {
+        ef = 1
+    }
+    ep = hnswEntry
+    l = hnswMaxLevel
+    while (l > 0) {
+        ep = hnswGreedyOnLayer(ep, query, l)
+        l = l - 1
+    }
+    visited = []
+    i = 0
+    while (i < hnswCount) {
+        visited.push(0)
+        i = i + 1
+    }
+    visited[ep] = 1
+    candidates = [ep]
+    results = [ep]
+    steps = 0
+    stop = 0
+    while (candidates.size() > 0 && steps < 128 && stop == 0) {
+        steps = steps + 1
+        bi = hnswBestCandidateIndex(candidates, query)
+        candId = candidates[bi]
+        hnswRemoveAt(candidates, bi)
+        candDist = hnswDistSq(query, hnswPoints[candId])
+        if (results.size() >= ef) {
+            wi = hnswWorstIndex(results, query)
+            worstDist = hnswDistSq(query, hnswPoints[results[wi]])
+            if (candDist > worstDist) {
+                stop = 1
+            }
+        }
+        if (stop == 0) {
+            nbs = hnswAdj[hnswAdjIndex(0, candId)]
+            j = 0
+            while (j < nbs.size()) {
+                nb = nbs[j]
+                if (visited[nb] == 0) {
+                    visited[nb] = 1
+                    d = hnswDistSq(query, hnswPoints[nb])
+                    shouldAdd = 1
+                    if (results.size() >= ef) {
+                        wi2 = hnswWorstIndex(results, query)
+                        worstDist2 = hnswDistSq(query, hnswPoints[results[wi2]])
+                        if (d >= worstDist2) {
+                            shouldAdd = 0
+                        }
+                    }
+                    if (shouldAdd == 1) {
+                        candidates.push(nb)
+                        results.push(nb)
+                        if (results.size() > ef) {
+                            wi3 = hnswWorstIndex(results, query)
+                            hnswRemoveAt(results, wi3)
+                        }
+                    }
+                }
+                j = j + 1
+            }
+        }
+    }
+    bestId = results[0]
+    bestDist = hnswDistSq(query, hnswPoints[bestId])
+    i = 1
+    while (i < results.size()) {
+        id = results[i]
+        d = hnswDistSq(query, hnswPoints[id])
+        if (d < bestDist || (d == bestDist && id < bestId)) {
+            bestId = id
+            bestDist = d
+        }
+        i = i + 1
+    }
+    return [bestId, bestDist]
+}
+
+func hnswBruteForce(query) {
+    bestId = 0
+    bestDist = hnswDistSq(query, hnswPoints[0])
+    i = 1
+    while (i < hnswCount) {
+        d = hnswDistSq(query, hnswPoints[i])
+        if (d < bestDist || (d == bestDist && i < bestId)) {
+            bestId = i
+            bestDist = d
+        }
+        i = i + 1
+    }
+    return [bestId, bestDist]
+}
+
+func hnswCountReachable(level, startNode) {
+    visited = []
+    i = 0
+    while (i < hnswCount) {
+        visited.push(0)
+        i = i + 1
+    }
+    queue = [startNode]
+    visited[startNode] = 1
+    head = 0
+    while (head < queue.size() && head < maxHnswNodes) {
+        u = queue[head]
+        head = head + 1
+        nbs = hnswAdj[hnswAdjIndex(level, u)]
+        j = 0
+        while (j < nbs.size()) {
+            v = nbs[j]
+            if (visited[v] == 0) {
+                visited[v] = 1
+                queue.push(v)
+            }
+            j = j + 1
+        }
+    }
+    return queue.size()
+}
+
+func runHnswSuite() {
+    failures = 0
+    resetHnsw()
+
+    vectors = [
+        [0.0, 0.0],
+        [1.0, 0.0],
+        [0.0, 1.0],
+        [1.0, 1.0],
+        [5.0, 0.0],
+        [6.0, 0.0],
+        [5.0, 1.0],
+        [6.0, 1.0],
+        [10.0, 0.0],
+        [11.0, 0.0],
+        [10.0, 1.0],
+        [11.0, 1.0]
+    ]
+    levels = [2, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0]
+
+    i = 0
+    while (i < vectors.size()) {
+        nodeId = hnswInsert(vectors[i], levels[i])
+        if (nodeId != i) {
+            failures = failures + 1
+            print("  [FAIL] inserted node id mismatch")
+        }
+        i = i + 1
+    }
+
+    failures = failures + check(hnswCount == 12, "HNSW node count mismatch")
+    failures = failures + check(hnswEntry == 0, "HNSW entry point mismatch")
+    failures = failures + check(hnswMaxLevel == 2, "HNSW max level mismatch")
+    failures = failures + check(hnswCountReachable(0, 0) == 12, "layer zero must reach all nodes")
+
+    // Level one reachability over upper level nodes.
+    reachableLevelOne = hnswCountReachable(1, 0)
+    failures = failures + check(reachableLevelOne == 4, "layer one must reach four nodes")
+
+    // Symmetry and level membership invariants.
+    lvl = 0
+    while (lvl <= hnswMaxLevel) {
+        u = 0
+        while (u < hnswCount) {
+            list = hnswAdj[hnswAdjIndex(lvl, u)]
+            j = 0
+            while (j < list.size()) {
+                v = list[j]
+                if (levels[v] < lvl) {
+                    failures = failures + 1
+                    print("  [FAIL] neighbor level below edge level")
+                }
+                if (hnswHasEdge(v, u, lvl) == 0) {
+                    failures = failures + 1
+                    print("  [FAIL] adjacency edge not symmetric")
+                }
+                j = j + 1
+            }
+            u = u + 1
+        }
+        lvl = lvl + 1
+    }
+
+    // Full beam width search must match brute force exactly on connected graph.
+    selfQueryIdx = 0
+    while (selfQueryIdx < vectors.size()) {
+        resSelf = hnswSearch(vectors[selfQueryIdx], 12)
+        failures = failures + check(resSelf[0] == selfQueryIdx && hnswApprox(resSelf[1], 0.0) == 1, "self query must return exact node")
+        selfQueryIdx = selfQueryIdx + 1
+    }
+
+    testQueries = [
+        [0.2, 0.1],
+        [5.8, 0.1],
+        [10.2, 0.1],
+        [-0.3, 0.2],
+        [1.1, 0.9],
+        [9.9, 10.2]
+    ]
+    qi = 0
+    while (qi < testQueries.size()) {
+        q = testQueries[qi]
+        exact = hnswBruteForce(q)
+        full = hnswSearch(q, 12)
+        failures = failures + check(full[0] == exact[0] && hnswApprox(full[1], exact[1]) == 1, "full beam search must match brute force")
+        qi = qi + 1
+    }
+
+    // Approximate narrow beam search must return valid candidate no better than exact.
+    ai = 0
+    while (ai < testQueries.size()) {
+        q = testQueries[ai]
+        exact = hnswBruteForce(q)
+        narrow = hnswSearch(q, 2)
+        failures = failures + check(narrow[0] >= 0 && narrow[0] < 12, "narrow beam candidate id out of range")
+        failures = failures + check(narrow[1] >= exact[1] - 0.000001, "narrow beam distance must not undercut exact")
+        ai = ai + 1
+    }
+
+    // Boundary: empty index search.
+    resetHnsw()
+    emptyRes = hnswSearch([1.0, 2.0], 4)
+    failures = failures + check(emptyRes[0] == -1, "empty HNSW search must miss")
+
+    // Boundary: single node index.
+    singleId = hnswInsert([2.0, 3.0], 0)
+    failures = failures + check(singleId == 0, "single node id mismatch")
+    singleRes = hnswSearch([2.1, 3.0], 4)
+    failures = failures + check(singleRes[0] == 0 && hnswApprox(singleRes[1], 0.01) == 1, "single node search mismatch")
+    failures = failures + check(hnswCount == 1 && hnswEntry == 0 && hnswMaxLevel == 0, "single node metadata mismatch")
+
+    if (failures == 0) {
+        elapsed = t.millis() - suiteStartTime
+        print("[PASS] hnswHierarchicalSmallWorldGraphSearch verified in", elapsed, "ms")
+    } else {
+        print("[FAIL] hnswHierarchicalSmallWorldGraphSearch had", failures, "assertion failures")
+    }
+}
+
+runHnswSuite()
