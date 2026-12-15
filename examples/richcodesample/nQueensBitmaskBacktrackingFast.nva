@@ -1,0 +1,157 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// N-Queens solver using bitmask column and diagonal conflict tracking
+print("=== Nevaarize N-Queens Bitmask Backtracking Fast ===")
+
+failRef = [0]
+
+func check(cond, label, fails) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func absInt(v) {
+    if (v < 0) {
+        return 0 - v
+    }
+    return v
+}
+
+func lowestBit(mask) {
+    bit = 1
+    while ((mask & bit) == 0) {
+        bit = bit << 1
+    }
+    return bit
+}
+
+func bitIndex(bit) {
+    idx = 0
+    cur = 1
+    while (cur != bit) {
+        cur = cur << 1
+        idx = idx + 1
+    }
+    return idx
+}
+
+func solveMask(fullMask, cols, diagLeft, diagRight, countRef) {
+    if (cols == fullMask) {
+        countRef[0] = countRef[0] + 1
+        return
+    }
+    avail = fullMask & ~(cols | diagLeft | diagRight)
+    while (avail != 0) {
+        bit = lowestBit(avail)
+        avail = avail ^ bit
+        nextCols = cols | bit
+        nextLeft = ((diagLeft | bit) << 1) & fullMask
+        nextRight = (diagRight | bit) >> 1
+        solveMask(fullMask, nextCols, nextLeft, nextRight, countRef)
+    }
+}
+
+func solveCount(n) {
+    fullMask = (1 << n) - 1
+    countRef = [0]
+    solveMask(fullMask, 0, 0, 0, countRef)
+    return countRef[0]
+}
+
+func solveFirstPlacement(fullMask, row, cols, diagLeft, diagRight, placement, foundRef) {
+    if (cols == fullMask) {
+        foundRef[0] = 1
+        return
+    }
+    avail = fullMask & ~(cols | diagLeft | diagRight)
+    while (avail != 0 && foundRef[0] == 0) {
+        bit = lowestBit(avail)
+        avail = avail ^ bit
+        placement[row] = bitIndex(bit)
+        solveFirstPlacement(fullMask, row + 1, cols | bit, ((diagLeft | bit) << 1) & fullMask, (diagRight | bit) >> 1, placement, foundRef)
+    }
+}
+
+func firstSolution(n) {
+    fullMask = (1 << n) - 1
+    placement = []
+    i = 0
+    while (i < n) {
+        placement.push(0)
+        i = i + 1
+    }
+    foundRef = [0]
+    solveFirstPlacement(fullMask, 0, 0, 0, 0, placement, foundRef)
+    if (foundRef[0] == 0) {
+        return []
+    }
+    return placement
+}
+
+func validPlacement(cols, n) {
+    if (cols.size() != n) {
+        return 0
+    }
+    seen = []
+    i = 0
+    while (i < n) {
+        seen.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        c = cols[i]
+        if (c < 0 || c >= n) {
+            return 0
+        }
+        if (seen[c] == 1) {
+            return 0
+        }
+        seen[c] = 1
+        j = 0
+        while (j < i) {
+            if (absInt(cols[i] - cols[j]) == i - j) {
+                return 0
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+check(lowestBit(8) == 8, "lowest bit of single bit mask mismatch", failRef)
+check(lowestBit(12) == 4, "lowest bit of multi bit mask mismatch", failRef)
+check(bitIndex(1) == 0 && bitIndex(32) == 5, "bit index conversion mismatch", failRef)
+
+expectedCounts = [1, 1, 0, 0, 2, 10, 4, 40, 92]
+n = 1
+while (n <= 8) {
+    count = solveCount(n)
+    check(count == expectedCounts[n], "queens solution count mismatch", failRef)
+    n = n + 1
+}
+
+firstFour = firstSolution(4)
+check(firstFour.size() == 4 && validPlacement(firstFour, 4) == 1, "first 4 queens placement invalid", failRef)
+check(validPlacement([0, 1, 2, 3], 4) == 0, "column conflict placement should be invalid", failRef)
+check(validPlacement([0, 2, 1, 3], 4) == 0, "diagonal conflict placement should be invalid", failRef)
+check(firstSolution(2).size() == 0, "no solution should exist for n equals 2", failRef)
+check(firstSolution(3).size() == 0, "no solution should exist for n equals 3", failRef)
+
+firstEight = firstSolution(8)
+check(firstEight.size() == 8 && validPlacement(firstEight, 8) == 1, "first 8 queens placement invalid", failRef)
+
+print("  solutions n=1..8:", solveCount(1), solveCount(2), solveCount(3), solveCount(4), solveCount(5), solveCount(6), solveCount(7), solveCount(8))
+print("  first n=4 placement:", firstFour)
+print("  first n=8 placement:", firstEight)
+
+if (failRef[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] nQueensBitmaskBacktrackingFast verified in", elapsed, "ms")
+} else {
+    print("[FAIL] nQueensBitmaskBacktrackingFast had", failRef[0], "assertion failures")
+}
