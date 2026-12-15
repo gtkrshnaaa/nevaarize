@@ -1,0 +1,289 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Peterson Two Thread Mutual Exclusion ===")
+
+func createPetersonState(rounds0, rounds1) {
+    phases = [0, 0]
+    if (rounds0 <= 0) {
+        phases[0] = 4
+    }
+    if (rounds1 <= 0) {
+        phases[1] = 4
+    }
+    return [[0, 0], -1, [0, 0], [0, 0], [0, 0], 0, phases, [0, 0], [0, 0], [rounds0, rounds1]]
+}
+
+func clonePetersonState(state) {
+    flags = [state[0][0], state[0][1]]
+    inCS = [state[2][0], state[2][1]]
+    waits = [state[3][0], state[3][1]]
+    entries = [state[4][0], state[4][1]]
+    phases = [state[6][0], state[6][1]]
+    work = [state[7][0], state[7][1]]
+    completed = [state[8][0], state[8][1]]
+    remaining = [state[9][0], state[9][1]]
+    return [flags, state[1], inCS, waits, entries, state[5], phases, work, completed, remaining]
+}
+
+func petersenEnabled(state, tid) {
+    phase = state[6][tid]
+    if (phase == 4) {
+        return 0
+    }
+    if (phase == 0) {
+        if (state[9][tid] <= 0) {
+            return 0
+        }
+        return 1
+    }
+    if (phase == 1) {
+        return 1
+    }
+    if (phase == 2) {
+        other = 1 - tid
+        if (state[0][other] == 1 && state[1] == other) {
+            return 0
+        }
+        return 1
+    }
+    if (phase == 3) {
+        return 1
+    }
+    return 0
+}
+
+func petersenStep(state, tid, workLen) {
+    other = 1 - tid
+    phase = state[6][tid]
+    if (phase == 4) {
+        return 0
+    }
+    if (phase == 0) {
+        if (state[9][tid] <= 0) {
+            state[6][tid] = 4
+            return 0
+        }
+        state[0][tid] = 1
+        state[6][tid] = 1
+        return 1
+    }
+    if (phase == 1) {
+        state[1] = other
+        state[6][tid] = 2
+        return 1
+    }
+    if (phase == 2) {
+        if (state[0][other] == 1 && state[1] == other) {
+            state[3][tid] = state[3][tid] + 1
+            return 0
+        }
+        if (state[2][other] == 1) {
+            state[5] = state[5] + 1
+        }
+        if (state[2][tid] == 1) {
+            state[5] = state[5] + 1
+        }
+        state[2][tid] = 1
+        state[4][tid] = state[4][tid] + 1
+        state[7][tid] = workLen
+        state[6][tid] = 3
+        return 1
+    }
+    if (phase == 3) {
+        rem = state[7][tid] - 1
+        if (rem <= 0) {
+            state[2][tid] = 0
+            state[0][tid] = 0
+            state[9][tid] = state[9][tid] - 1
+            state[8][tid] = state[8][tid] + 1
+            if (state[9][tid] > 0) {
+                state[6][tid] = 0
+            } else {
+                state[6][tid] = 4
+            }
+        } else {
+            state[7][tid] = rem
+        }
+        return 1
+    }
+    return 0
+}
+
+func petersenDfs(state, workLen, stats) {
+    if (state[2][0] == 1 && state[2][1] == 1) {
+        stats[3] = stats[3] + 1
+    }
+    if (state[6][0] == 4 && state[6][1] == 4) {
+        stats[0] = stats[0] + 1
+        if (state[4][0] != 1 || state[4][1] != 1 || state[5] != 0) {
+            stats[2] = stats[2] + 1
+        }
+        return
+    }
+    e0 = petersenEnabled(state, 0)
+    e1 = petersenEnabled(state, 1)
+    if (e0 == 0 && e1 == 0) {
+        stats[1] = stats[1] + 1
+        return
+    }
+    if (e0 == 1) {
+        nextState = clonePetersonState(state)
+        petersenStep(nextState, 0, workLen)
+        petersenDfs(nextState, workLen, stats)
+    }
+    if (e1 == 1) {
+        nextState = clonePetersonState(state)
+        petersenStep(nextState, 1, workLen)
+        petersenDfs(nextState, workLen, stats)
+    }
+}
+
+func runRoundRobin(state, workLen, maxGuard) {
+    guard = 0
+    while (guard < maxGuard) {
+        if (state[6][0] == 4 && state[6][1] == 4) {
+            break
+        }
+        petersenStep(state, 0, workLen)
+        petersenStep(state, 1, workLen)
+        guard = guard + 1
+    }
+    return guard
+}
+
+failures = 0
+
+solo = createPetersonState(2, 0)
+guard = runRoundRobin(solo, 2, 200)
+if (guard >= 200 || solo[4][0] != 2 || solo[8][0] != 2 || solo[5] != 0) {
+    print("[FAIL] solo thread rounds failed")
+    failures = failures + 1
+}
+if (solo[0][0] != 0 || solo[2][0] != 0 || solo[6][0] != 4 || solo[6][1] != 4) {
+    print("[FAIL] solo thread final state mismatch")
+    failures = failures + 1
+}
+if (solo[9][1] != 0 || solo[4][1] != 0) {
+    print("[FAIL] idle thread made progress")
+    failures = failures + 1
+}
+print("  Single thread entry, exit, and flag reset verified")
+
+s1 = createPetersonState(1, 1)
+petersenStep(s1, 0, 2)
+petersenStep(s1, 1, 2)
+petersenStep(s1, 0, 2)
+petersenStep(s1, 1, 2)
+if (s1[0][0] != 1 || s1[0][1] != 1 || s1[1] != 0) {
+    print("[FAIL] duel setup failed flags or turn mismatch")
+    failures = failures + 1
+}
+if (petersenEnabled(s1, 0) != 1 || petersenEnabled(s1, 1) != 0) {
+    print("[FAIL] turn did not disable the yielding thread")
+    failures = failures + 1
+}
+if (petersenStep(s1, 1, 2) != 0) {
+    print("[FAIL] yielding thread entered critical section")
+    failures = failures + 1
+}
+if (s1[3][1] != 1 || s1[2][1] != 0) {
+    print("[FAIL] waiting counter or critical section state wrong")
+    failures = failures + 1
+}
+if (petersenStep(s1, 0, 2) != 1 || s1[2][0] != 1 || s1[4][0] != 1) {
+    print("[FAIL] turn owner failed to enter critical section")
+    failures = failures + 1
+}
+if (s1[5] != 0) {
+    print("[FAIL] mutual exclusion violation on entry")
+    failures = failures + 1
+}
+petersenStep(s1, 0, 2)
+petersenStep(s1, 0, 2)
+if (s1[2][0] != 0 || s1[0][0] != 0 || s1[6][0] != 4) {
+    print("[FAIL] turn owner did not exit cleanly")
+    failures = failures + 1
+}
+if (petersenEnabled(s1, 1) != 1) {
+    print("[FAIL] waiting thread did not become enabled")
+    failures = failures + 1
+}
+if (petersenStep(s1, 1, 2) != 1 || s1[2][1] != 1 || s1[4][1] != 1) {
+    print("[FAIL] waiting thread did not enter after release")
+    failures = failures + 1
+}
+petersenStep(s1, 1, 2)
+petersenStep(s1, 1, 2)
+if (s1[2][1] != 0 || s1[0][1] != 0 || s1[6][1] != 4 || s1[5] != 0) {
+    print("[FAIL] waiting thread exit or exclusion check failed")
+    failures = failures + 1
+}
+if (s1[4][0] != 1 || s1[4][1] != 1 || s1[8][0] != 1 || s1[8][1] != 1) {
+    print("[FAIL] duel entry or completion counts mismatch")
+    failures = failures + 1
+}
+print("  Turn variable yielding and sequential critical section entry verified")
+
+s2 = createPetersonState(3, 3)
+guard = runRoundRobin(s2, 3, 1000)
+if (guard >= 1000 || s2[4][0] != 3 || s2[4][1] != 3) {
+    print("[FAIL] repeated round robin entry counts mismatch")
+    failures = failures + 1
+}
+if (s2[8][0] != 3 || s2[8][1] != 3 || s2[5] != 0) {
+    print("[FAIL] repeated round robin completion or exclusion failed")
+    failures = failures + 1
+}
+if (s2[2][0] != 0 || s2[2][1] != 0 || s2[0][0] != 0 || s2[0][1] != 0) {
+    print("[FAIL] repeated round robin final state not clean")
+    failures = failures + 1
+}
+if (s2[3][0] + s2[3][1] == 0) {
+    print("[FAIL] expected waiting contention in repeated rounds")
+    failures = failures + 1
+}
+print("  Repeated rounds verified with waiting counts", s2[3][0], s2[3][1])
+
+s3 = createPetersonState(2, 2)
+petersenStep(s3, 0, 2)
+petersenStep(s3, 0, 2)
+petersenStep(s3, 0, 2)
+guard = runRoundRobin(s3, 2, 1000)
+if (guard >= 1000 || s3[4][0] != 2 || s3[4][1] != 2 || s3[8][0] != 2 || s3[8][1] != 2) {
+    print("[FAIL] late arriving thread progress mismatch")
+    failures = failures + 1
+}
+if (s3[5] != 0) {
+    print("[FAIL] late arriving thread caused exclusion violation")
+    failures = failures + 1
+}
+print("  Delayed start progress without deadlock verified")
+
+dfsState = createPetersonState(1, 1)
+stats = [0, 0, 0, 0]
+petersenDfs(dfsState, 2, stats)
+if (stats[0] == 0) {
+    print("[FAIL] exhaustive interleaving search found no schedules")
+    failures = failures + 1
+}
+if (stats[1] != 0) {
+    print("[FAIL] deadlock detected in interleaving search:", stats[1])
+    failures = failures + 1
+}
+if (stats[2] != 0) {
+    print("[FAIL] completed schedule failed entry or exclusion check:", stats[2])
+    failures = failures + 1
+}
+if (stats[3] != 0) {
+    print("[FAIL] both threads were inside critical section in a schedule")
+    failures = failures + 1
+}
+print("  Exhaustive interleaving verification covered", stats[0], "schedules")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] petersonsTwoThreadMutualExclusion verified in", elapsed, "ms")
+} else {
+    print("[FAIL] petersonsTwoThreadMutualExclusion failures:", failures)
+}
