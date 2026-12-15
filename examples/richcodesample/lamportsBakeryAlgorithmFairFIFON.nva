@@ -1,0 +1,297 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Lamport Bakery Mutual Exclusion Suite ===")
+
+func createBakery(numProcs, requestsPerProc) {
+    choosing = []
+    tickets = []
+    procState = []
+    remaining = []
+    waitTicks = []
+    startDelay = []
+    i = 0
+    while (i < numProcs) {
+        choosing.push(0)
+        tickets.push(0)
+        procState.push(0)
+        remaining.push(requestsPerProc)
+        waitTicks.push(0)
+        startDelay.push(0)
+        i = i + 1
+    }
+    maxWaitBox = [0]
+    return [choosing, tickets, procState, remaining, waitTicks, startDelay, [], [], maxWaitBox]
+}
+
+// State encoding: 0 idle, 1 choosing ticket, 2 waiting for turn, 3 critical section, 4 done
+func bakeryStep(bakery, pid, tick) {
+    choosing = bakery[0]
+    tickets = bakery[1]
+    procState = bakery[2]
+    remaining = bakery[3]
+    waitTicks = bakery[4]
+    startDelay = bakery[5]
+    entryPids = bakery[6]
+    entryTickets = bakery[7]
+    maxWaitBox = bakery[8]
+
+    st = procState[pid]
+    if (st == 0) {
+        if (remaining[pid] <= 0) {
+            return 0
+        }
+        if (tick < startDelay[pid]) {
+            return 0
+        }
+        choosing[pid] = 1
+        procState[pid] = 1
+        return 0
+    }
+
+    if (st == 1) {
+        maxTicket = 0
+        n = tickets.size()
+        i = 0
+        while (i < n) {
+            if (tickets[i] > maxTicket) {
+                maxTicket = tickets[i]
+            }
+            i = i + 1
+        }
+        tickets[pid] = maxTicket + 1
+        choosing[pid] = 0
+        procState[pid] = 2
+        return 0
+    }
+
+    if (st == 2) {
+        canEnter = 1
+        n = tickets.size()
+        j = 0
+        while (j < n) {
+            if (j != pid) {
+                if (choosing[j] == 1) {
+                    canEnter = 0
+                }
+                if (tickets[j] != 0) {
+                    if (tickets[j] < tickets[pid]) {
+                        canEnter = 0
+                    }
+                    if (tickets[j] == tickets[pid] && j < pid) {
+                        canEnter = 0
+                    }
+                }
+            }
+            j = j + 1
+        }
+        if (canEnter == 1) {
+            procState[pid] = 3
+            entryPids.push(pid)
+            entryTickets.push(tickets[pid])
+            waitTicks[pid] = 0
+            return 1
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        if (waitTicks[pid] > maxWaitBox[0]) {
+            maxWaitBox[0] = waitTicks[pid]
+        }
+        return 0
+    }
+
+    if (st == 3) {
+        tickets[pid] = 0
+        choosing[pid] = 0
+        waitTicks[pid] = 0
+        remaining[pid] = remaining[pid] - 1
+        if (remaining[pid] > 0) {
+            procState[pid] = 0
+        } else {
+            procState[pid] = 4
+        }
+        return 2
+    }
+
+    return 0
+}
+
+func runBakerySimulation(numProcs, requestsPerProc, startDelays) {
+    bakery = createBakery(numProcs, requestsPerProc)
+    delayArr = bakery[5]
+    i = 0
+    while (i < numProcs) {
+        delayArr[i] = startDelays[i]
+        i = i + 1
+    }
+    procState = bakery[2]
+    csActive = 0
+    meViolations = 0
+    tick = 0
+    maxTicks = 200000
+    allDone = 0
+    while (tick < maxTicks && allDone == 0) {
+        p = 0
+        while (p < numProcs) {
+            event = bakeryStep(bakery, p, tick)
+            if (event == 1) {
+                csActive = csActive + 1
+            }
+            if (event == 2) {
+                csActive = csActive - 1
+            }
+            if (csActive > 1 || csActive < 0) {
+                meViolations = meViolations + 1
+            }
+            p = p + 1
+        }
+        tick = tick + 1
+        allDone = 1
+        p = 0
+        while (p < numProcs) {
+            if (procState[p] != 4) {
+                allDone = 0
+            }
+            p = p + 1
+        }
+    }
+    return [meViolations, allDone, tick, bakery[6], bakery[7], bakery[8][0]]
+}
+
+// Boundary checks on choosing flag, stale tickets, and ticket tie-breaking
+func runBakeryBoundaryChecks(failures) {
+    b = createBakery(2, 1)
+    choosing = b[0]
+    tickets = b[1]
+    procState = b[2]
+    choosing[0] = 1
+    tickets[0] = 0
+    tickets[1] = 1
+    procState[1] = 2
+    blockedEvent = bakeryStep(b, 1, 0)
+    if (blockedEvent != 0 || procState[1] != 2) {
+        failures[0] = failures[0] + 1
+    }
+    choosing[0] = 0
+    tickets[0] = 2
+    allowedEvent = bakeryStep(b, 1, 0)
+    if (allowedEvent != 1 || procState[1] != 3) {
+        failures[0] = failures[0] + 1
+    }
+
+    tie = createBakery(2, 1)
+    tie[1][0] = 2
+    tie[1][1] = 2
+    tie[2][0] = 2
+    tie[2][1] = 2
+    tieEvent0 = bakeryStep(tie, 0, 0)
+    tieEvent1 = bakeryStep(tie, 1, 0)
+    if (tieEvent0 != 1 || tieEvent1 != 0) {
+        failures[0] = failures[0] + 1
+    }
+    return failures[0]
+}
+
+boundaryFailures = [0]
+runBakeryBoundaryChecks(boundaryFailures)
+if (boundaryFailures[0] != 0) {
+    print("  boundary checks failed:", boundaryFailures[0])
+}
+
+// Scenario 1: all processes contend simultaneously, first cycle follows ticket order
+lockstep = runBakerySimulation(4, 4, [0, 0, 0, 0])
+lockstepViolations = lockstep[0]
+lockstepDone = lockstep[1]
+lockstepTicks = lockstep[2]
+lockstepPids = lockstep[3]
+lockstepTickets = lockstep[4]
+lockstepMaxWait = lockstep[5]
+print("  lockstep case: entries:", lockstepPids.size(), "ticks:", lockstepTicks, "max wait:", lockstepMaxWait)
+
+firstOrderOk = 1
+i = 0
+while (i < 4) {
+    if (lockstepPids[i] != i) {
+        firstOrderOk = 0
+    }
+    if (lockstepTickets[i] != i + 1) {
+        firstOrderOk = 0
+    }
+    i = i + 1
+}
+
+fifoOk = 1
+i = 0
+while (i < lockstepPids.size()) {
+    p = lockstepPids[i]
+    countBefore = 0
+    j = 0
+    while (j < i) {
+        if (lockstepPids[j] == p) {
+            countBefore = countBefore + 1
+        }
+        j = j + 1
+    }
+    if (countBefore >= 4) {
+        fifoOk = 0
+    }
+    i = i + 1
+}
+
+countsOk = 1
+p = 0
+while (p < 4) {
+    count = 0
+    i = 0
+    while (i < lockstepPids.size()) {
+        if (lockstepPids[i] == p) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    if (count != 4) {
+        countsOk = 0
+    }
+    p = p + 1
+}
+
+// Scenario 2: staggered arrivals exercise choosing flag and bounded waiting
+staggered = runBakerySimulation(3, 3, [5, 0, 2])
+staggeredViolations = staggered[0]
+staggeredDone = staggered[1]
+staggeredTicks = staggered[2]
+staggeredMaxWait = staggered[5]
+print("  staggered case: entries:", staggered[3].size(), "ticks:", staggeredTicks, "max wait:", staggeredMaxWait)
+
+// Scenario 3: single process boundary
+single = runBakerySimulation(1, 3, [0])
+singleViolations = single[0]
+singleDone = single[1]
+singleEntries = single[3]
+singleCountOk = 1
+i = 0
+while (i < singleEntries.size()) {
+    if (singleEntries[i] != 0) {
+        singleCountOk = 0
+    }
+    i = i + 1
+}
+if (singleEntries.size() != 3) {
+    singleCountOk = 0
+}
+
+allGood = 1
+if (boundaryFailures[0] != 0) { allGood = 0 }
+if (lockstepViolations != 0 || lockstepDone != 1) { allGood = 0 }
+if (lockstepPids.size() != 16 || firstOrderOk != 1 || countsOk != 1 || fifoOk != 1) { allGood = 0 }
+if (lockstepMaxWait <= 0 || lockstepMaxWait > 5000) { allGood = 0 }
+if (staggeredViolations != 0 || staggeredDone != 1) { allGood = 0 }
+if (staggered[3].size() != 9 || staggeredMaxWait > 5000) { allGood = 0 }
+if (staggered[3][0] != 1) { allGood = 0 }
+if (singleViolations != 0 || singleDone != 1 || singleCountOk != 1) { allGood = 0 }
+
+if (allGood == 1) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lamportsBakeryAlgorithmFairFIFON verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lamportsBakeryAlgorithmFairFIFON assertion mismatch")
+}
