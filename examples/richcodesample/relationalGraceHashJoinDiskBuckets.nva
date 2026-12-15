@@ -1,0 +1,275 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Grace hash join partitioning both relations into disk buckets then probing.
+
+print("=== Nevaarize Relational Grace Hash Join Suite ===")
+
+func hashBucket(key, bucketCount) {
+    return (key * 7 + key / 3) % bucketCount
+}
+
+func graceHashJoin(outer, inner, bucketCount) {
+    bCount = bucketCount
+    if (bCount <= 0) {
+        bCount = 1
+    }
+    outerBuckets = []
+    innerBuckets = []
+    b = 0
+    while (b < bCount) {
+        outerBuckets.push([])
+        innerBuckets.push([])
+        b = b + 1
+    }
+    diskWrites = 0
+    i = 0
+    while (i < outer.size()) {
+        row = outer[i]
+        bIdx = hashBucket(row[1], bCount)
+        outerBuckets[bIdx].push(row)
+        diskWrites = diskWrites + 1
+        i = i + 1
+    }
+    i = 0
+    while (i < inner.size()) {
+        row = inner[i]
+        bIdx = hashBucket(row[0], bCount)
+        innerBuckets[bIdx].push(row)
+        diskWrites = diskWrites + 1
+        i = i + 1
+    }
+    results = []
+    hashTableBuilds = 0
+    probedRows = 0
+    emitted = 0
+    skippedBuckets = 0
+    b = 0
+    while (b < bCount) {
+        oBucket = outerBuckets[b]
+        iBucket = innerBuckets[b]
+        if (oBucket.size() == 0 || iBucket.size() == 0) {
+            skippedBuckets = skippedBuckets + 1
+        } else {
+            table = {}
+            j = 0
+            while (j < iBucket.size()) {
+                inRow = iBucket[j]
+                key = inRow[0]
+                if (!table.has(key)) {
+                    table[key] = []
+                }
+                bucketList = table[key]
+                bucketList.push(inRow)
+                table[key] = bucketList
+                j = j + 1
+            }
+            hashTableBuilds = hashTableBuilds + 1
+            oi = 0
+            while (oi < oBucket.size()) {
+                outRow = oBucket[oi]
+                key = outRow[1]
+                probedRows = probedRows + 1
+                if (table.has(key)) {
+                    matches = table[key]
+                    k = 0
+                    while (k < matches.size()) {
+                        results.push([outRow[0], key, outRow[2], matches[k][1]])
+                        emitted = emitted + 1
+                        k = k + 1
+                    }
+                }
+                oi = oi + 1
+            }
+        }
+        b = b + 1
+    }
+    return [results, [diskWrites, bCount, hashTableBuilds, probedRows, emitted, skippedBuckets], outerBuckets, innerBuckets]
+}
+
+func nestedLoopReference(outer, inner) {
+    results = []
+    oi = 0
+    while (oi < outer.size()) {
+        o = outer[oi]
+        ii = 0
+        while (ii < inner.size()) {
+            r = inner[ii]
+            if (o[1] == r[0]) {
+                results.push([o[0], o[1], o[2], r[1]])
+            }
+            ii = ii + 1
+        }
+        oi = oi + 1
+    }
+    return results
+}
+
+func sameTuple(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameTupleList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (sameTuple(a[i], b[i]) == 0) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameJoinMultiset(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    used = []
+    i = 0
+    while (i < b.size()) {
+        used.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < a.size()) {
+        found = -1
+        j = 0
+        while (j < b.size() && found == -1) {
+            if (used[j] == 0 && sameTuple(a[i], b[j]) == 1) {
+                found = j
+            }
+            j = j + 1
+        }
+        if (found == -1) {
+            return 0
+        }
+        used[found] = 1
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+outer = [[1, 10, 100], [2, 20, 200], [3, 30, 300], [4, 10, 150], [5, 40, 400], [6, 20, 250], [7, 50, 500], [8, 10, 120]]
+inner = [[10, "eng"], [20, "ops"], [30, "fin"], [10, "platform"], [40, "hr"], [20, "sales"], [60, "legal"]]
+
+if (hashBucket(10, 4) != 1 || hashBucket(20, 4) != 2 || hashBucket(30, 4) != 0) {
+    failures = failures + 1
+    print("  [FAIL] hash bucket function mismatch")
+}
+if (hashBucket(40, 4) != 1 || hashBucket(50, 4) != 2 || hashBucket(60, 4) != 0) {
+    failures = failures + 1
+    print("  [FAIL] hash bucket function second range mismatch")
+}
+if (hashBucket(10, 1) != 0) {
+    failures = failures + 1
+    print("  [FAIL] single bucket hash should be zero")
+}
+
+runMain = graceHashJoin(outer, inner, 4)
+mainResults = runMain[0]
+mainStats = runMain[1]
+outerBuckets = runMain[2]
+innerBuckets = runMain[3]
+expected = [
+    [3, 30, 300, "fin"],
+    [1, 10, 100, "eng"],
+    [1, 10, 100, "platform"],
+    [4, 10, 150, "eng"],
+    [4, 10, 150, "platform"],
+    [5, 40, 400, "hr"],
+    [8, 10, 120, "eng"],
+    [8, 10, 120, "platform"],
+    [2, 20, 200, "ops"],
+    [2, 20, 200, "sales"],
+    [6, 20, 250, "ops"],
+    [6, 20, 250, "sales"]
+]
+if (!sameTupleList(mainResults, expected)) {
+    failures = failures + 1
+    print("  [FAIL] grace hash join output mismatch")
+}
+if (mainStats[0] != 15 || mainStats[1] != 4) {
+    failures = failures + 1
+    print("  [FAIL] grace partition disk write or bucket count mismatch")
+}
+if (mainStats[2] != 3 || mainStats[3] != 8 || mainStats[4] != 12 || mainStats[5] != 1) {
+    failures = failures + 1
+    print("  [FAIL] grace probe phase statistics mismatch")
+}
+if (outerBuckets.size() != 4 || innerBuckets.size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] bucket array count mismatch")
+}
+if (outerBuckets[0].size() != 1 || outerBuckets[1].size() != 4 || outerBuckets[2].size() != 3 || outerBuckets[3].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] outer bucket partition sizes mismatch")
+}
+if (innerBuckets[0].size() != 2 || innerBuckets[1].size() != 3 || innerBuckets[2].size() != 2 || innerBuckets[3].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] inner bucket partition sizes mismatch")
+}
+if (outerBuckets[0].size() + outerBuckets[1].size() + outerBuckets[2].size() + outerBuckets[3].size() != outer.size()) {
+    failures = failures + 1
+    print("  [FAIL] outer partition lost tuples")
+}
+if (innerBuckets[0].size() + innerBuckets[1].size() + innerBuckets[2].size() + innerBuckets[3].size() != inner.size()) {
+    failures = failures + 1
+    print("  [FAIL] inner partition lost tuples")
+}
+reference = nestedLoopReference(outer, inner)
+if (!sameJoinMultiset(mainResults, reference)) {
+    failures = failures + 1
+    print("  [FAIL] grace join differs from nested loop reference")
+}
+
+// Boundary: one bucket degenerates to a single in memory partition.
+runOne = graceHashJoin(outer, inner, 1)
+if (runOne[1][0] != 15 || runOne[1][1] != 1 || runOne[1][2] != 1 || runOne[1][5] != 0) {
+    failures = failures + 1
+    print("  [FAIL] single bucket grace stats mismatch")
+}
+if (!sameJoinMultiset(runOne[0], reference)) {
+    failures = failures + 1
+    print("  [FAIL] single bucket grace join result mismatch")
+}
+
+// Boundary: defensive zero bucket count normalizes to one.
+runZero = graceHashJoin(outer, inner, 0)
+if (runZero[1][1] != 1 || !sameJoinMultiset(runZero[0], reference)) {
+    failures = failures + 1
+    print("  [FAIL] zero bucket count fallback mismatch")
+}
+
+// Boundary: empty inner relation skips every bucket and emits nothing.
+runEmptyInner = graceHashJoin(outer, [], 4)
+if (runEmptyInner[0].size() != 0 || runEmptyInner[1][0] != 8) {
+    failures = failures + 1
+    print("  [FAIL] grace join with empty inner output or writes mismatch")
+}
+if (runEmptyInner[1][2] != 0 || runEmptyInner[1][3] != 0 || runEmptyInner[1][5] != 4) {
+    failures = failures + 1
+    print("  [FAIL] grace join with empty inner probe stats mismatch")
+}
+
+// Boundary: empty outer relation only partitions inner tuples.
+runEmptyOuter = graceHashJoin([], inner, 4)
+if (runEmptyOuter[0].size() != 0 || runEmptyOuter[1][0] != 7) {
+    failures = failures + 1
+    print("  [FAIL] grace join with empty outer output or writes mismatch")
+}
+if (runEmptyOuter[1][2] != 0 || runEmptyOuter[1][3] != 0 || runEmptyOuter[1][5] != 4) {
+    failures = failures + 1
+    print("  [FAIL] grace join with empty outer probe stats mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] relationalGraceHashJoinDiskBuckets verified in", elapsed, "ms")
+} else {
+    print("[FAIL] relationalGraceHashJoinDiskBuckets had", failures, "assertion failures")
+}
