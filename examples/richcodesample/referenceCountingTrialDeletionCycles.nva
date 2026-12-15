@@ -1,0 +1,277 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Reference counting manager with trial deletion cycle detection.
+// Heap layout: [refCounts, children, alive, freedCount, liveCount, totalAllocated]
+
+print("=== Nevaarize Reference Counting Trial Deletion Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] referenceCountingTrialDeletionCycles " + label)
+    }
+    return 0
+}
+
+func createHeap() {
+    return [[], [], [], 0, 0, 0]
+}
+
+func isValidNode(heap, id) {
+    if (id < 0 || id >= heap[2].size()) {
+        return 0
+    }
+    return 1
+}
+
+func newObject(heap) {
+    id = heap[0].size()
+    heap[0].push(0)
+    heap[1].push([])
+    heap[2].push(1)
+    heap[4] = heap[4] + 1
+    heap[5] = heap[5] + 1
+    return id
+}
+
+func addRef(heap, id) {
+    if (isValidNode(heap, id) == 0 || heap[2][id] == 0) {
+        return -1
+    }
+    heap[0][id] = heap[0][id] + 1
+    return 0
+}
+
+func addEdge(heap, fromId, toId) {
+    if (isValidNode(heap, fromId) == 0 || isValidNode(heap, toId) == 0) {
+        return -1
+    }
+    if (heap[2][fromId] == 0 || heap[2][toId] == 0) {
+        return -1
+    }
+    heap[1][fromId].push(toId)
+    addRef(heap, toId)
+    return 0
+}
+
+func freeDirect(heap, id) {
+    if (isValidNode(heap, id) == 0 || heap[2][id] == 0) {
+        return 0
+    }
+    kids = heap[1][id]
+    heap[2][id] = 0
+    heap[1][id] = []
+    heap[0][id] = 0
+    heap[4] = heap[4] - 1
+    heap[3] = heap[3] + 1
+    i = 0
+    while (i < kids.size()) {
+        child = kids[i]
+        if (isValidNode(heap, child) == 1 && heap[2][child] == 1) {
+            heap[0][child] = heap[0][child] - 1
+            if (heap[0][child] <= 0) {
+                freeDirect(heap, child)
+            }
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func release(heap, id) {
+    if (isValidNode(heap, id) == 0 || heap[2][id] == 0) {
+        return -1
+    }
+    if (heap[0][id] <= 0) {
+        return -1
+    }
+    heap[0][id] = heap[0][id] - 1
+    if (heap[0][id] == 0) {
+        freeDirect(heap, id)
+    }
+    return 0
+}
+
+// Global trial deletion over all live nodes.
+// Residual references after subtracting internal edges mark externally rooted nodes.
+// Nodes unreachable from any externally rooted node form cyclic garbage closures.
+func collectCycleGarbage(heap) {
+    n = heap[0].size()
+    if (n == 0) {
+        return 0
+    }
+    internalIncoming = []
+    i = 0
+    while (i < n) {
+        internalIncoming.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        if (heap[2][i] == 1) {
+            kids = heap[1][i]
+            j = 0
+            while (j < kids.size()) {
+                v = kids[j]
+                if (v >= 0 && v < n && heap[2][v] == 1) {
+                    internalIncoming[v] = internalIncoming[v] + 1
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    kept = []
+    i = 0
+    while (i < n) {
+        kept.push(0)
+        i = i + 1
+    }
+    queue = []
+    i = 0
+    while (i < n) {
+        if (heap[2][i] == 1) {
+            residual = heap[0][i] - internalIncoming[i]
+            if (residual > 0) {
+                kept[i] = 1
+                queue.push(i)
+            }
+        }
+        i = i + 1
+    }
+    head = 0
+    while (head < queue.size()) {
+        u = queue[head]
+        head = head + 1
+        kids = heap[1][u]
+        j = 0
+        while (j < kids.size()) {
+            v = kids[j]
+            if (v >= 0 && v < n && heap[2][v] == 1 && kept[v] == 0) {
+                kept[v] = 1
+                queue.push(v)
+            }
+            j = j + 1
+        }
+    }
+    garbage = []
+    i = 0
+    while (i < n) {
+        if (heap[2][i] == 1 && kept[i] == 0) {
+            garbage.push(i)
+        }
+        i = i + 1
+    }
+    g = 0
+    while (g < garbage.size()) {
+        id = garbage[g]
+        heap[2][id] = 0
+        heap[4] = heap[4] - 1
+        heap[3] = heap[3] + 1
+        g = g + 1
+    }
+    g = 0
+    while (g < garbage.size()) {
+        id = garbage[g]
+        kids = heap[1][id]
+        j = 0
+        while (j < kids.size()) {
+            v = kids[j]
+            if (v >= 0 && v < n && heap[0][v] > 0) {
+                heap[0][v] = heap[0][v] - 1
+            }
+            j = j + 1
+        }
+        heap[1][id] = []
+        heap[0][id] = 0
+        g = g + 1
+    }
+    return garbage.size()
+}
+
+// Boundary case: empty heap collection
+emptyHeap = createHeap()
+check(collectCycleGarbage(emptyHeap) == 0, "empty heap returns zero garbage")
+
+// Acyclic cascade free
+heapA = createHeap()
+a1 = newObject(heapA)
+a2 = newObject(heapA)
+check(addRef(heapA, a1) == 0, "root reference on acyclic head")
+check(addEdge(heapA, a1, a2) == 0, "edge from a1 to a2")
+check(heapA[0][a1] == 1 && heapA[0][a2] == 1, "initial acyclic reference counts")
+check(release(heapA, a1) == 0, "release acyclic root")
+check(heapA[2][a1] == 0 && heapA[2][a2] == 0, "cascade frees acyclic chain")
+check(heapA[4] == 0 && heapA[3] == 2 && heapA[5] == 2, "acyclic free statistics")
+check(release(heapA, a1) == -1, "double release rejected")
+
+// Circular graph rooted externally then unrooted
+heapB = createHeap()
+x = newObject(heapB)
+y = newObject(heapB)
+z = newObject(heapB)
+addRef(heapB, x)
+addEdge(heapB, x, y)
+addEdge(heapB, y, x)
+addEdge(heapB, x, z)
+check(heapB[0][x] == 2 && heapB[0][y] == 1 && heapB[0][z] == 1, "cycle reference counts")
+check(collectCycleGarbage(heapB) == 0, "externally rooted cycle retained")
+check(heapB[2][x] == 1 && heapB[2][y] == 1 && heapB[2][z] == 1, "cycle nodes live while rooted")
+check(release(heapB, x) == 0, "release cycle external root")
+check(heapB[2][x] == 1 && heapB[2][y] == 1 && heapB[2][z] == 1 && heapB[4] == 3, "cycle survives external release")
+check(collectCycleGarbage(heapB) == 3, "trial deletion detects three node cycle closure")
+check(heapB[2][x] == 0 && heapB[2][y] == 0 && heapB[2][z] == 0 && heapB[4] == 0, "cycle nodes reclaimed")
+check(heapB[3] == 3 && heapB[5] == 3, "cycle free statistics")
+check(collectCycleGarbage(heapB) == 0, "repeated collection finds no garbage")
+check(collectCycleGarbage(heapB) == 0 && heapB[3] == 3, "collection is idempotent")
+
+// Self loop boundary
+heapC = createHeap()
+s = newObject(heapC)
+addRef(heapC, s)
+addEdge(heapC, s, s)
+check(heapC[0][s] == 2, "self loop contributes reference")
+check(collectCycleGarbage(heapC) == 0 && heapC[2][s] == 1, "rooted self loop retained")
+release(heapC, s)
+check(heapC[2][s] == 1 && heapC[0][s] == 1, "unrooted self loop survives decrement")
+check(collectCycleGarbage(heapC) == 1, "self loop reclaimed by trial deletion")
+check(heapC[2][s] == 0 && heapC[4] == 0 && heapC[3] == 1, "self loop statistics")
+
+// Cycle reachable from an externally rooted node stays alive until root drops
+heapD = createHeap()
+root = newObject(heapD)
+na = newObject(heapD)
+nb = newObject(heapD)
+addRef(heapD, root)
+addEdge(heapD, root, na)
+addEdge(heapD, na, nb)
+addEdge(heapD, nb, na)
+check(collectCycleGarbage(heapD) == 0 && heapD[4] == 3, "cycle reachable from live root retained")
+release(heapD, root)
+check(heapD[2][root] == 0 && heapD[2][na] == 1 && heapD[2][nb] == 1 && heapD[4] == 2, "root release detaches unreachable cycle")
+check(collectCycleGarbage(heapD) == 2, "detached cycle reclaimed")
+check(heapD[4] == 0 && heapD[3] == 3 && heapD[5] == 3, "rooted cycle final statistics")
+
+// Duplicate edges and invalid handles
+heapE = createHeap()
+p = newObject(heapE)
+q = newObject(heapE)
+check(addEdge(heapE, 99, p) == -1, "invalid edge source rejected")
+check(addEdge(heapE, p, 99) == -1, "invalid edge target rejected")
+addRef(heapE, p)
+addEdge(heapE, p, q)
+addEdge(heapE, p, q)
+check(heapE[0][q] == 2, "duplicate edges increment reference count twice")
+release(heapE, p)
+check(heapE[2][p] == 0 && heapE[2][q] == 0 && heapE[4] == 0, "duplicate edges release cleanly")
+check(addRef(heapE, p) == -1 && release(heapE, p) == -1, "operations on freed object rejected")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] referenceCountingTrialDeletionCycles verified in", elapsed, "ms")
+} else {
+    print("[FAIL] referenceCountingTrialDeletionCycles had", fails[0], "failed assertions")
+}
