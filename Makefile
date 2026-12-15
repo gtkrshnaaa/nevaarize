@@ -43,6 +43,7 @@ TARGET_ASAN := $(BIN_DIR)/nevaarize-asan
 TARGET_UBSAN := $(BIN_DIR)/nevaarize-ubsan
 TARGET_FUZZ_FRONTEND := $(BIN_DIR)/nevaarize-fuzz-frontend
 TARGET_FUZZ_JIT := $(BIN_DIR)/nevaarize-fuzz-jit
+TARGET_FUZZ_JSON := $(BIN_DIR)/nevaarize-fuzz-json
 
 CXXFLAGS_STRESS := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZE_STRESS_GC -MMD -MP
 CXXFLAGS_ASAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
@@ -143,7 +144,7 @@ $(BUILD_DIR)/ubsan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/ubsan/stdlib
 
 # Fuzz targets (uses clang++ libFuzzer when available, otherwise portable g++ ASan driver)
 .PHONY: fuzz
-fuzz: $(TARGET_FUZZ_FRONTEND) $(TARGET_FUZZ_JIT)
+fuzz: $(TARGET_FUZZ_FRONTEND) $(TARGET_FUZZ_JIT) $(TARGET_FUZZ_JSON)
 
 $(TARGET_FUZZ_FRONTEND): tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
 	@if command -v clang++ >/dev/null 2>&1; then \
@@ -158,6 +159,14 @@ $(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES
 		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_jit.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	else \
 		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+	fi
+	@echo "Fuzzer build complete: $@"
+
+$(TARGET_FUZZ_JSON): tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
+	@if command -v clang++ >/dev/null 2>&1; then \
+		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_json.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+	else \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
 

@@ -189,7 +189,7 @@ case "$MODE" in
     build-fuzz)
         echo "[*] Compiling libFuzzer targets in sandbox..."
         run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) fuzz"
-        echo "[OK] Fuzz targets built (bin/nevaarize-fuzz-frontend, bin/nevaarize-fuzz-jit)."
+        echo "[OK] Fuzz targets built (bin/nevaarize-fuzz-frontend, bin/nevaarize-fuzz-jit, bin/nevaarize-fuzz-json)."
         ;;
 
     run)
@@ -270,7 +270,7 @@ case "$MODE" in
 
     fuzz)
         SECONDS_PER_TARGET="${2:-15}"
-        run_sandbox bash -c "mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit && make -j\$(nproc) fuzz && ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=${SECONDS_PER_TARGET} -max_len=4096"
+        run_sandbox bash -c "mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json && make -j\$(nproc) fuzz && ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=${SECONDS_PER_TARGET} -max_len=65536"
         ;;
 
     quarantine)
@@ -335,6 +335,7 @@ case "$MODE" in
             python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=15 -max_len=4096
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=15 -max_len=4096
+            ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=15 -max_len=65536
             if command -v valgrind >/dev/null 2>&1; then
                 valgrind --leak-check=full --error-exitcode=1 ./bin/nevaarize-debug tests/torture/memory_gc_torture.nva
             else
