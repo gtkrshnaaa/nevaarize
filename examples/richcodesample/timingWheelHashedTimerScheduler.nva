@@ -1,0 +1,205 @@
+import stdlib time as t
+
+// Hashed timing wheel with O(1) registration, O(1) cancellation, and slot ticks.
+// Wheel state: [wheelSize, tickMs, currentTick, nextId, buckets, active, fired]
+
+print("=== Nevaarize Hashed Timing Wheel Scheduler ===")
+suiteStartTime = t.millis()
+
+func createTimingWheel(wheelSize, tickMs) {
+    buckets = []
+    i = 0
+    while (i < wheelSize) {
+        buckets.push([])
+        i = i + 1
+    }
+    return [wheelSize, tickMs, 0, 0, buckets, [], []]
+}
+
+func wheelRegister(wheel, delayMs, payload) {
+    ticks = (delayMs + wheel[1] - 1) / wheel[1]
+    if (delayMs <= 0) {
+        ticks = 1
+    }
+    if (ticks < 1) {
+        ticks = 1
+    }
+    id = wheel[3]
+    wheel[3] = id + 1
+    expiry = wheel[2] + ticks
+    slot = expiry % wheel[0]
+    wheel[4][slot].push([id, expiry, payload])
+    wheel[5].push(1)
+    return id
+}
+
+func wheelCancel(wheel, id) {
+    if (id < 0 || id >= wheel[5].size()) {
+        return false
+    }
+    if (wheel[5][id] == 0) {
+        return false
+    }
+    wheel[5][id] = 0
+    return true
+}
+
+func wheelAdvanceOne(wheel) {
+    wheel[2] = wheel[2] + 1
+    slot = wheel[2] % wheel[0]
+    bucket = wheel[4][slot]
+    keep = []
+    firedNow = []
+    i = 0
+    while (i < bucket.size()) {
+        entry = bucket[i]
+        id = entry[0]
+        if (wheel[5][id] == 1) {
+            if (entry[1] <= wheel[2]) {
+                wheel[5][id] = 0
+                firedNow.push(entry)
+            } else {
+                keep.push(entry)
+            }
+        }
+        i = i + 1
+    }
+    wheel[4][slot] = keep
+    f = 0
+    while (f < firedNow.size()) {
+        entry = firedNow[f]
+        wheel[6].push([entry[0], entry[2], wheel[2]])
+        f = f + 1
+    }
+}
+
+func wheelAdvance(wheel, steps) {
+    i = 0
+    while (i < steps) {
+        wheelAdvanceOne(wheel)
+        i = i + 1
+    }
+}
+
+failures = 0
+
+wheel = createTimingWheel(16, 10)
+id0 = wheelRegister(wheel, 25, 100)
+id1 = wheelRegister(wheel, 5, 50)
+id2 = wheelRegister(wheel, 160, 160)
+id3 = wheelRegister(wheel, 10, 10)
+id4 = wheelRegister(wheel, 1, 1)
+
+if (id0 != 0 || id1 != 1 || id2 != 2 || id3 != 3 || id4 != 4) {
+    failures = failures + 1
+    print("  [FAIL] sequential timer identifier mismatch")
+}
+if (wheel[4][3].size() != 1 || wheel[4][1].size() != 3 || wheel[4][0].size() != 1) {
+    failures = failures + 1
+    print("  [FAIL] slot modulo placement mismatch")
+}
+
+cancelOne = wheelCancel(wheel, id3)
+cancelAgain = wheelCancel(wheel, id3)
+cancelMissing = wheelCancel(wheel, 99)
+cancelNegative = wheelCancel(wheel, -1)
+if (!cancelOne || cancelAgain != false || cancelMissing != false || cancelNegative != false) {
+    failures = failures + 1
+    print("  [FAIL] cancellation status mismatch")
+}
+
+// Delay smaller than tick duration rounds up to one tick.
+wheelAdvanceOne(wheel)
+if (wheel[6].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] expected two timers to fire at tick one")
+} else {
+    if (wheel[6][0][0] != id1 || wheel[6][0][1] != 50 || wheel[6][0][2] != 1) {
+        failures = failures + 1
+        print("  [FAIL] first fire record mismatch")
+    }
+    if (wheel[6][1][0] != id4 || wheel[6][1][1] != 1 || wheel[6][1][2] != 1) {
+        failures = failures + 1
+        print("  [FAIL] sub tick boundary fire mismatch")
+    }
+}
+if (wheel[5][id3] != 0 || wheel[5][id1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] active flags not cleared after cancel or fire")
+}
+
+wheelAdvanceOne(wheel)
+if (wheel[6].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] unexpected fire at tick two")
+}
+wheelAdvanceOne(wheel)
+if (wheel[6].size() != 3 || wheel[6][2][0] != id0 || wheel[6][2][2] != 3) {
+    failures = failures + 1
+    print("  [FAIL] 25 ms timer did not fire at tick three")
+}
+
+wheelAdvance(wheel, 10)
+if (wheel[6].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] unexpected fires between tick three and thirteen")
+}
+wheelAdvance(wheel, 3)
+if (wheel[6].size() != 4 || wheel[6][3][0] != id2 || wheel[6][3][2] != 16) {
+    failures = failures + 1
+    print("  [FAIL] wrapped full rotation timer did not fire at tick sixteen")
+}
+if (wheelCancel(wheel, id0) != false) {
+    failures = failures + 1
+    print("  [FAIL] cancelling already fired timer should fail")
+}
+
+// Registration is relative to the current tick after wrap around.
+id5 = wheelRegister(wheel, 35, 350)
+if (id5 != 5) {
+    failures = failures + 1
+    print("  [FAIL] post wrap registration id mismatch")
+}
+wheelAdvance(wheel, 3)
+if (wheel[6].size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] 35 ms timer fired earlier than four ticks")
+}
+wheelAdvanceOne(wheel)
+if (wheel[6].size() != 5 || wheel[6][4][0] != id5 || wheel[6][4][2] != 20) {
+    failures = failures + 1
+    print("  [FAIL] ceiling tick calculation mismatch after wrap")
+}
+
+// Boundary: zero delay is clamped to one tick.
+id6 = wheelRegister(wheel, 0, 0)
+wheelAdvanceOne(wheel)
+if (wheel[6].size() != 6 || wheel[6][5][0] != id6 || wheel[6][5][2] != 21) {
+    failures = failures + 1
+    print("  [FAIL] zero delay boundary timer mismatch")
+}
+
+// Same due tick timers fire in registration order.
+id7 = wheelRegister(wheel, 10, 700)
+id8 = wheelRegister(wheel, 10, 800)
+wheelAdvanceOne(wheel)
+if (wheel[6].size() != 8) {
+    failures = failures + 1
+    print("  [FAIL] same due timers fire count mismatch")
+} else {
+    if (wheel[6][6][0] != id7 || wheel[6][7][0] != id8) {
+        failures = failures + 1
+        print("  [FAIL] same due timer ordering mismatch")
+    }
+}
+if (wheel[2] != 22) {
+    failures = failures + 1
+    print("  [FAIL] wheel tick counter mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] timingWheelHashedTimerScheduler verified in", elapsed, "ms")
+} else {
+    print("[FAIL] timingWheelHashedTimerScheduler had", failures, "assertion failures")
+}
