@@ -1,0 +1,314 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// Knuth-Bendix completion over free monoid term rewriting rules
+
+print("=== Nevaarize Knuth-Bendix Completion Confluent Rewriting Suite ===")
+
+func matchesAt(word, pos, pattern) {
+    plen = s.length(pattern)
+    wlen = s.length(word)
+    if (pos + plen > wlen) { return 0 }
+    j = 0
+    while (j < plen) {
+        if (s.charAt(word, pos + j) != s.charAt(pattern, j)) { return 0 }
+        j = j + 1
+    }
+    return 1
+}
+
+func indexOfWord(word, pattern, start) {
+    n = s.length(word)
+    m = s.length(pattern)
+    if (m == 0) { return start }
+    i = start
+    while (i + m <= n) {
+        j = 0
+        match = 1
+        while (j < m && match == 1) {
+            if (s.charAt(word, i + j) != s.charAt(pattern, j)) {
+                match = 0
+            } else {
+                j = j + 1
+            }
+        }
+        if (match == 1) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+func charRank(ch) {
+    return indexOfWord("abc", ch, 0)
+}
+
+func replaceRange(word, pos, rangeLen, repl) {
+    prefix = ""
+    if (pos > 0) { prefix = s.substring(word, 0, pos) }
+    suffix = ""
+    startSuffix = pos + rangeLen
+    total = s.length(word)
+    if (startSuffix < total) {
+        suffix = s.substring(word, startSuffix, total - startSuffix)
+    }
+    return prefix + repl + suffix
+}
+
+func compareShortlex(a, b) {
+    na = s.length(a)
+    nb = s.length(b)
+    if (na > nb) { return 1 }
+    if (na < nb) { return -1 }
+    i = 0
+    while (i < na) {
+        ra = charRank(s.charAt(a, i))
+        rb = charRank(s.charAt(b, i))
+        if (ra > rb) { return 1 }
+        if (ra < rb) { return -1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func normalizeWord(word, rules, maxSteps) {
+    cur = word
+    steps = 0
+    changed = 1
+    while (changed == 1 && steps < maxSteps) {
+        changed = 0
+        ri = 0
+        while (ri < rules.size() && changed == 0) {
+            lhs = rules[ri][0]
+            rhs = rules[ri][1]
+            pos = indexOfWord(cur, lhs, 0)
+            if (pos >= 0) {
+                cur = replaceRange(cur, pos, s.length(lhs), rhs)
+                changed = 1
+            }
+            ri = ri + 1
+        }
+        if (changed == 1) { steps = steps + 1 }
+    }
+    return cur
+}
+
+func ruleExists(rules, lhs, rhs) {
+    i = 0
+    while (i < rules.size()) {
+        if (rules[i][0] == lhs && rules[i][1] == rhs) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func pairExists(pairs, a, b) {
+    i = 0
+    while (i < pairs.size()) {
+        if (pairs[i][0] == a && pairs[i][1] == b) { return 1 }
+        if (pairs[i][0] == b && pairs[i][1] == a) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func addPair(pairs, a, b) {
+    if (a != b && pairExists(pairs, a, b) == 0) {
+        pairs.push([a, b])
+    }
+}
+
+func prefixMatchesSuffix(lhsI, p, lhsJ, k) {
+    j = 0
+    while (j < k) {
+        if (s.charAt(lhsI, p + j) != s.charAt(lhsJ, j)) { return 0 }
+        j = j + 1
+    }
+    return 1
+}
+
+func criticalPairs(rules) {
+    pairs = []
+    ri = 0
+    while (ri < rules.size()) {
+        lhsI = rules[ri][0]
+        rhsI = rules[ri][1]
+        li = s.length(lhsI)
+        rj = 0
+        while (rj < rules.size()) {
+            lhsJ = rules[rj][0]
+            rhsJ = rules[rj][1]
+            lj = s.length(lhsJ)
+            if (lj > 0) {
+                p = 0
+                while (p < li) {
+                    k = li - p
+                    if (lj <= k) {
+                        if (matchesAt(lhsI, p, lhsJ) == 1) {
+                            redI = replaceRange(lhsI, 0, li, rhsI)
+                            redJ = replaceRange(lhsI, p, lj, rhsJ)
+                            addPair(pairs, redI, redJ)
+                        }
+                    } else {
+                        if (prefixMatchesSuffix(lhsI, p, lhsJ, k) == 1) {
+                            suffixLen = lj - k
+                            suffixJ = ""
+                            if (suffixLen > 0) {
+                                suffixJ = s.substring(lhsJ, k, suffixLen)
+                            }
+                            prefixI = ""
+                            if (p > 0) {
+                                prefixI = s.substring(lhsI, 0, p)
+                            }
+                            redI = rhsI + suffixJ
+                            redJ = prefixI + rhsJ
+                            addPair(pairs, redI, redJ)
+                        }
+                    }
+                    p = p + 1
+                }
+            }
+            rj = rj + 1
+        }
+        ri = ri + 1
+    }
+    return pairs
+}
+
+initialEqs = [["ab", "c"], ["ba", "c"]]
+rules = []
+eqIdx = 0
+while (eqIdx < initialEqs.size()) {
+    left = initialEqs[eqIdx][0]
+    right = initialEqs[eqIdx][1]
+    cmp = compareShortlex(left, right)
+    if (cmp > 0) {
+        rules.push([left, right])
+    } elif (cmp < 0) {
+        rules.push([right, left])
+    }
+    eqIdx = eqIdx + 1
+}
+
+addedCount = 0
+rounds = 0
+changed = 1
+while (changed == 1 && rounds < 40 && rules.size() < 16) {
+    changed = 0
+    rounds = rounds + 1
+    pairs = criticalPairs(rules)
+    pi = 0
+    while (pi < pairs.size() && changed == 0) {
+        na = normalizeWord(pairs[pi][0], rules, 120)
+        nb = normalizeWord(pairs[pi][1], rules, 120)
+        if (na != nb) {
+            cmp = compareShortlex(na, nb)
+            newL = ""
+            newR = ""
+            if (cmp > 0) {
+                newL = na
+                newR = nb
+            } elif (cmp < 0) {
+                newL = nb
+                newR = na
+            }
+            if (newL != "" && ruleExists(rules, newL, newR) == 0) {
+                rules.push([newL, newR])
+                addedCount = addedCount + 1
+                changed = 1
+            }
+        }
+        pi = pi + 1
+    }
+}
+
+failures = 0
+
+if (rules.size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] final rule count mismatch", rules.size())
+}
+
+if (addedCount != 2) {
+    failures = failures + 1
+    print("  [FAIL] completed rule additions mismatch", addedCount)
+}
+
+if (rules.size() >= 4) {
+    if (rules[0][0] != "ab" || rules[0][1] != "c") {
+        failures = failures + 1
+        print("  [FAIL] first rule orientation mismatch")
+    }
+    if (rules[1][0] != "ba" || rules[1][1] != "c") {
+        failures = failures + 1
+        print("  [FAIL] second rule orientation mismatch")
+    }
+    if (rules[2][0] != "ca" || rules[2][1] != "ac") {
+        failures = failures + 1
+        print("  [FAIL] first critical pair rule mismatch")
+    }
+    if (rules[3][0] != "cb" || rules[3][1] != "bc") {
+        failures = failures + 1
+        print("  [FAIL] second critical pair rule mismatch")
+    }
+}
+
+remainingPairs = criticalPairs(rules)
+unresolved = 0
+pi = 0
+while (pi < remainingPairs.size()) {
+    na = normalizeWord(remainingPairs[pi][0], rules, 120)
+    nb = normalizeWord(remainingPairs[pi][1], rules, 120)
+    if (na != nb) {
+        unresolved = unresolved + 1
+        print("  [FAIL] critical pair did not converge", na, nb)
+    }
+    pi = pi + 1
+}
+if (unresolved != 0) {
+    failures = failures + unresolved
+}
+
+normAb = normalizeWord("ab", rules, 100)
+normBa = normalizeWord("ba", rules, 100)
+if (normAb != "c" || normBa != "c") {
+    failures = failures + 1
+    print("  [FAIL] base equation normal forms mismatch", normAb, normBa)
+}
+if (normalizeWord("ca", rules, 100) != "ac") {
+    failures = failures + 1
+    print("  [FAIL] ca normal form mismatch")
+}
+if (normalizeWord("cb", rules, 100) != "bc") {
+    failures = failures + 1
+    print("  [FAIL] cb normal form mismatch")
+}
+
+nf1 = normalizeWord("abab", rules, 100)
+nf2 = normalizeWord("baba", rules, 100)
+if (nf1 != "cc" || nf2 != "cc") {
+    failures = failures + 1
+    print("  [FAIL] equivalent word normal forms mismatch", nf1, nf2)
+}
+
+nf3 = normalizeWord("aba", rules, 100)
+if (nf3 != "ac") {
+    failures = failures + 1
+    print("  [FAIL] overlapping word normal form mismatch", nf3)
+}
+
+if (normalizeWord("", rules, 100) != "") {
+    failures = failures + 1
+    print("  [FAIL] empty word normal form mismatch")
+}
+if (normalizeWord("cc", rules, 100) != "cc") {
+    failures = failures + 1
+    print("  [FAIL] irreducible word changed")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] knuthBendixCompletionConfluentRewriting verified in", elapsed, "ms")
+} else {
+    print("[FAIL] knuthBendixCompletionConfluentRewriting had", failures, "assertion failures")
+}
