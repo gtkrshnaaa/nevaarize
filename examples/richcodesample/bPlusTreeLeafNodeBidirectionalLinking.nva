@@ -1,0 +1,459 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// B+ Tree index with bidirectional leaf links, root promotion, and sibling borrowing.
+// Maximum keys per node is three and minimum occupancy is one key.
+
+print("=== Nevaarize B Plus Tree Leaf Linking Suite ===")
+
+maxKeys = 3
+minKeys = 1
+fails = [0]
+
+nodeKeys = []
+nodeVals = []
+nodeChildren = []
+nodeLeaf = []
+nodeNext = []
+nodePrev = []
+nodeParent = []
+rootId = 0
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] bPlusTreeLeafNodeBidirectionalLinking " + label)
+    }
+    return 0
+}
+
+func newNode(isLeaf) {
+    id = nodeKeys.size()
+    nodeKeys.push([])
+    nodeVals.push([])
+    nodeChildren.push([])
+    nodeLeaf.push(isLeaf)
+    nodeNext.push(-1)
+    nodePrev.push(-1)
+    nodeParent.push(-1)
+    return id
+}
+
+func sliceArr(arr, start, endExcl) {
+    res = []
+    i = start
+    while (i < endExcl) {
+        res.push(arr[i])
+        i = i + 1
+    }
+    return res
+}
+
+func insertAt(arr, value, pos) {
+    arr.push(value)
+    i = arr.size() - 1
+    while (i > pos) {
+        arr[i] = arr[i - 1]
+        i = i - 1
+    }
+    arr[pos] = value
+    return 0
+}
+
+func findChildIndex(parent, child) {
+    ch = nodeChildren[parent]
+    i = 0
+    while (i < ch.size()) {
+        if (ch[i] == child) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func insertKey(key, val) {
+    cur = rootId
+    while (nodeLeaf[cur] == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && key >= ks[i]) {
+            i = i + 1
+        }
+        cur = nodeChildren[cur][i]
+    }
+
+    ks = nodeKeys[cur]
+    vs = nodeVals[cur]
+    pos = 0
+    while (pos < ks.size() && ks[pos] < key) {
+        pos = pos + 1
+    }
+    if (pos < ks.size() && ks[pos] == key) {
+        vs[pos] = val
+        return 1
+    }
+    insertAt(ks, key, pos)
+    insertAt(vs, val, pos)
+
+    if (ks.size() <= maxKeys) {
+        return 1
+    }
+
+    mid = ks.size() / 2
+    rightKeys = sliceArr(ks, mid, ks.size())
+    rightVals = sliceArr(vs, mid, vs.size())
+    leftKeys = sliceArr(ks, 0, mid)
+    leftVals = sliceArr(vs, 0, mid)
+    newRight = newNode(1)
+    nodeKeys[cur] = leftKeys
+    nodeVals[cur] = leftVals
+    nodeKeys[newRight] = rightKeys
+    nodeVals[newRight] = rightVals
+
+    oldNext = nodeNext[cur]
+    nodeNext[cur] = newRight
+    nodePrev[newRight] = cur
+    nodeNext[newRight] = oldNext
+    if (oldNext != -1) {
+        nodePrev[oldNext] = newRight
+    }
+
+    promoted = rightKeys[0]
+    parent = nodeParent[cur]
+    if (parent == -1) {
+        newRoot = newNode(0)
+        nodeKeys[newRoot] = [promoted]
+        nodeChildren[newRoot] = [cur, newRight]
+        nodeParent[cur] = newRoot
+        nodeParent[newRight] = newRoot
+        rootId = newRoot
+        return 1
+    }
+
+    idx = findChildIndex(parent, cur)
+    insertAt(nodeKeys[parent], promoted, idx)
+    insertAt(nodeChildren[parent], newRight, idx + 1)
+    nodeParent[newRight] = parent
+
+    curParent = parent
+    while (nodeKeys[curParent].size() > maxKeys) {
+        pk = nodeKeys[curParent]
+        pch = nodeChildren[curParent]
+        midK = pk.size() / 2
+        upKey = pk[midK]
+        rightK = sliceArr(pk, midK + 1, pk.size())
+        leftK = sliceArr(pk, 0, midK)
+        rightC = sliceArr(pch, midK + 1, pch.size())
+        leftC = sliceArr(pch, 0, midK + 1)
+
+        newInt = newNode(0)
+        nodeKeys[curParent] = leftK
+        nodeChildren[curParent] = leftC
+        nodeKeys[newInt] = rightK
+        nodeChildren[newInt] = rightC
+        j = 0
+        while (j < rightC.size()) {
+            nodeParent[rightC[j]] = newInt
+            j = j + 1
+        }
+        grand = nodeParent[curParent]
+        nodeParent[newInt] = grand
+        if (grand == -1) {
+            newRoot2 = newNode(0)
+            nodeKeys[newRoot2] = [upKey]
+            nodeChildren[newRoot2] = [curParent, newInt]
+            nodeParent[curParent] = newRoot2
+            nodeParent[newInt] = newRoot2
+            rootId = newRoot2
+            return 1
+        }
+        gIdx = findChildIndex(grand, curParent)
+        insertAt(nodeKeys[grand], upKey, gIdx)
+        insertAt(nodeChildren[grand], newInt, gIdx + 1)
+        curParent = grand
+    }
+    return 1
+}
+
+func searchKey(key) {
+    cur = rootId
+    while (nodeLeaf[cur] == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && key >= ks[i]) {
+            i = i + 1
+        }
+        cur = nodeChildren[cur][i]
+    }
+    ks = nodeKeys[cur]
+    i = 0
+    while (i < ks.size()) {
+        if (ks[i] == key) {
+            return nodeVals[cur][i]
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func collapseRootIfNeeded(parent) {
+    if (parent == rootId && nodeKeys[parent].size() == 0 && nodeChildren[parent].size() == 1) {
+        newRoot = nodeChildren[parent][0]
+        rootId = newRoot
+        nodeParent[newRoot] = -1
+    }
+    return 0
+}
+
+func withoutAt(arr, skipPos) {
+    waRes = []
+    waI = 0
+    while (waI < arr.size()) {
+        if (waI != skipPos) {
+            waRes.push(arr[waI])
+        }
+        waI = waI + 1
+    }
+    return waRes
+}
+
+func deleteKey(key) {
+    cur = rootId
+    while (nodeLeaf[cur] == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && key >= ks[i]) {
+            i = i + 1
+        }
+        cur = nodeChildren[cur][i]
+    }
+    ks = nodeKeys[cur]
+    pos = -1
+    i = 0
+    while (i < ks.size()) {
+        if (ks[i] == key) {
+            pos = i
+        }
+        i = i + 1
+    }
+    if (pos == -1) {
+        return 0
+    }
+    nodeKeys[cur] = withoutAt(nodeKeys[cur], pos)
+    nodeVals[cur] = withoutAt(nodeVals[cur], pos)
+    ks = nodeKeys[cur]
+    vs = nodeVals[cur]
+
+    if (cur == rootId) {
+        return 1
+    }
+    if (ks.size() >= minKeys) {
+        return 1
+    }
+
+    parent = nodeParent[cur]
+    pch = nodeChildren[parent]
+    idx = findChildIndex(parent, cur)
+
+    if (idx > 0) {
+        prevId = pch[idx - 1]
+        prevKs = nodeKeys[prevId]
+        if (prevKs.size() > minKeys) {
+            lastPos = prevKs.size() - 1
+            mvK = prevKs[lastPos]
+            mvV = nodeVals[prevId][lastPos]
+            nodeKeys[prevId] = withoutAt(prevKs, lastPos)
+            nodeVals[prevId] = withoutAt(nodeVals[prevId], lastPos)
+            insertAt(nodeKeys[cur], mvK, 0)
+            insertAt(nodeVals[cur], mvV, 0)
+            nodeKeys[parent][idx - 1] = nodeKeys[cur][0]
+            return 1
+        }
+    }
+
+    if (idx < pch.size() - 1) {
+        nextId = pch[idx + 1]
+        nextKs = nodeKeys[nextId]
+        if (nextKs.size() > minKeys) {
+            mvK = nextKs[0]
+            mvV = nodeVals[nextId][0]
+            nodeKeys[nextId] = withoutAt(nextKs, 0)
+            nodeVals[nextId] = withoutAt(nodeVals[nextId], 0)
+            nodeKeys[cur].push(mvK)
+            nodeVals[cur].push(mvV)
+            nodeKeys[parent][idx] = nodeKeys[nextId][0]
+            return 1
+        }
+    }
+
+    if (idx > 0) {
+        prevId = pch[idx - 1]
+        prevKs = nodeKeys[prevId]
+        prevVs = nodeVals[prevId]
+        curKs = nodeKeys[cur]
+        curVs = nodeVals[cur]
+        j = 0
+        while (j < curKs.size()) {
+            prevKs.push(curKs[j])
+            prevVs.push(curVs[j])
+            j = j + 1
+        }
+        nextAfter = nodeNext[cur]
+        nodeNext[prevId] = nextAfter
+        if (nextAfter != -1) {
+            nodePrev[nextAfter] = prevId
+        }
+        nodeKeys[parent] = withoutAt(nodeKeys[parent], idx - 1)
+        nodeChildren[parent] = withoutAt(nodeChildren[parent], idx)
+        collapseRootIfNeeded(parent)
+    } else {
+        nextId = pch[idx + 1]
+        nextKs = nodeKeys[nextId]
+        nextVs = nodeVals[nextId]
+        curKs2 = nodeKeys[cur]
+        curVs2 = nodeVals[cur]
+        j = 0
+        while (j < nextKs.size()) {
+            curKs2.push(nextKs[j])
+            curVs2.push(nextVs[j])
+            j = j + 1
+        }
+        nextAfter = nodeNext[nextId]
+        nodeNext[cur] = nextAfter
+        if (nextAfter != -1) {
+            nodePrev[nextAfter] = cur
+        }
+        nodeKeys[parent] = withoutAt(nodeKeys[parent], idx)
+        nodeChildren[parent] = withoutAt(nodeChildren[parent], idx + 1)
+        collapseRootIfNeeded(parent)
+    }
+    return 1
+}
+
+func leftmostLeaf() {
+    cur = rootId
+    while (nodeLeaf[cur] == 0) {
+        cur = nodeChildren[cur][0]
+    }
+    return cur
+}
+
+func collectLeafKeys() {
+    res = []
+    cur = leftmostLeaf()
+    while (cur != -1) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size()) {
+            res.push(ks[i])
+            i = i + 1
+        }
+        cur = nodeNext[cur]
+    }
+    return res
+}
+
+func checkLeafLinks() {
+    cur = leftmostLeaf()
+    prev = -1
+    ok = 1
+    while (cur != -1) {
+        if (nodePrev[cur] != prev) {
+            ok = 0
+        }
+        if (nodeLeaf[cur] != 1) {
+            ok = 0
+        }
+        prev = cur
+        cur = nodeNext[cur]
+    }
+    return ok
+}
+
+func rangeScan(low, high) {
+    res = []
+    cur = rootId
+    while (nodeLeaf[cur] == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && low >= ks[i]) {
+            i = i + 1
+        }
+        cur = nodeChildren[cur][i]
+    }
+    done = 0
+    while (cur != -1 && done == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && done == 0) {
+            if (ks[i] >= low) {
+                if (ks[i] > high) {
+                    done = 1
+                } else {
+                    res.push(ks[i])
+                }
+            }
+            i = i + 1
+        }
+        cur = nodeNext[cur]
+    }
+    return res
+}
+
+rootId = newNode(1)
+insertKey(10, 100)
+insertKey(20, 200)
+insertKey(30, 300)
+check(rootId == 0 && nodeLeaf[rootId] == 1 && nodeKeys[rootId].size() == 3, "initial leaf holds three keys")
+check(searchKey(20) == 200 && searchKey(99) == -1, "search on single leaf handles hit and miss")
+
+insertKey(40, 400)
+check(nodeLeaf[rootId] == 0 && nodeKeys[rootId].size() == 1 && nodeKeys[rootId][0] == 30, "first leaf split promotes root separator")
+left0 = nodeChildren[rootId][0]
+right0 = nodeChildren[rootId][1]
+check(nodeNext[left0] == right0 && nodePrev[right0] == left0 && nodePrev[left0] == -1 && nodeNext[right0] == -1, "leaf split establishes bidirectional links")
+check(nodeKeys[left0].size() == 2 && nodeKeys[right0].size() == 2, "split balances leaf keys")
+
+insertKey(25, 250)
+insertKey(27, 270)
+insertKey(35, 350)
+check(nodeKeys[rootId].size() == 2 && nodeKeys[rootId][0] == 25 && nodeKeys[rootId][1] == 30, "second split promotes middle separator")
+check(collectLeafKeys().size() == 7 && checkLeafLinks() == 1, "all leaves form consistent doubly linked chain")
+check(searchKey(25) == 250 && searchKey(27) == 270 && searchKey(35) == 350 && searchKey(40) == 400, "all inserted keys resolve to values")
+rangeA = rangeScan(15, 35)
+check(rangeA.size() == 5, "range scan returns five keys between boundaries")
+check(rangeA[0] == 20 && rangeA[1] == 25 && rangeA[2] == 27 && rangeA[3] == 30 && rangeA[4] == 35, "range scan ordering matches sorted leaf chain")
+
+check(deleteKey(10) == 1, "delete existing key ten")
+check(nodeKeys[leftmostLeaf()][0] == 20 && searchKey(10) == -1, "leaf remains occupied after delete")
+check(deleteKey(20) == 1, "delete boundary key twenty")
+check(nodeKeys[nodeChildren[rootId][0]].size() == 1 && nodeKeys[nodeChildren[rootId][0]][0] == 25, "leaf borrows smallest key from right sibling")
+check(nodeKeys[nodeChildren[rootId][1]].size() == 1 && nodeKeys[nodeChildren[rootId][1]][0] == 27, "lender sibling retains minimum occupancy")
+check(nodeKeys[rootId][0] == 27, "parent separator updated after borrowing from right sibling")
+check(checkLeafLinks() == 1 && searchKey(20) == -1 && searchKey(25) == 250, "links and searches valid after right borrow")
+
+check(deleteKey(27) == 1, "delete key twenty seven")
+check(nodeKeys[nodeChildren[rootId][1]][0] == 30 && nodeKeys[rootId][1] == 35, "second right borrow updates separator and lender")
+check(deleteKey(30) == 1, "delete key thirty")
+check(nodeKeys[nodeChildren[rootId][1]][0] == 35 && nodeKeys[rootId][1] == 40, "third right borrow advances separator")
+check(nodeKeys[nodeChildren[rootId][0]][0] == 25 && nodeKeys[nodeChildren[rootId][2]][0] == 40, "outer leaves unchanged after borrow")
+check(checkLeafLinks() == 1, "links intact after multiple borrows")
+
+check(deleteKey(35) == 1, "delete key thirty five")
+check(nodeChildren[rootId].size() == 2 && nodeKeys[rootId].size() == 1 && nodeKeys[rootId][0] == 40, "empty leaf merges into previous and removes separator")
+check(nodeKeys[nodeChildren[rootId][0]][0] == 25 && nodeKeys[nodeChildren[rootId][1]][0] == 40 && checkLeafLinks() == 1, "merged leaf links skip removed node and preserve order")
+
+check(deleteKey(40) == 1, "delete key forty")
+check(deleteKey(25) == 1, "delete final key twenty five")
+check(rootId == 0 || nodeLeaf[rootId] == 1, "root collapses to leaf when internal root empties")
+check(nodeLeaf[rootId] == 1 && nodeKeys[rootId].size() == 0, "tree becomes empty leaf after root collapse")
+check(nodeNext[rootId] == -1 && nodePrev[rootId] == -1, "collapsed root leaf has no sibling links")
+check(collectLeafKeys().size() == 0 && searchKey(25) == -1, "empty tree returns no keys or values")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] bPlusTreeLeafNodeBidirectionalLinking verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bPlusTreeLeafNodeBidirectionalLinking had", fails[0], "failed assertions")
+}
