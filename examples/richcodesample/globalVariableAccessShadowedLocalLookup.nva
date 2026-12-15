@@ -1,0 +1,88 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// High frequency global scalar reads and shadowed local lookup stress
+print("=== Nevaarize Global Variable Access Shadowed Local Lookup Suite ===")
+
+failureCount = [0]
+func check(cond, label) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+globalBase = 37
+globalStep = 5
+globalReads = [0]
+
+func globalAccessLoop(iterations) {
+    i = 0
+    total = 0
+    while (i < iterations) {
+        total = total + globalBase + globalStep
+        globalReads[0] = globalReads[0] + 1
+        i = i + 1
+    }
+    return total
+}
+
+func shadowedParameterLoop(globalBase, globalStep, iterations) {
+    i = 0
+    total = 0
+    while (i < iterations) {
+        total = total + globalBase + globalStep
+        i = i + 1
+    }
+    return total
+}
+
+func mixedLookupLoop(globalBase, iterations) {
+    i = 0
+    total = 0
+    while (i < iterations) {
+        total = total + globalBase + globalStep
+        i = i + 1
+    }
+    return total
+}
+
+func shadowedUpdateLoop(globalBase, iterations) {
+    i = 0
+    while (i < iterations) {
+        globalBase = globalBase + 3
+        i = i + 1
+    }
+    return globalBase
+}
+
+iterations = 200000
+globalTotal = globalAccessLoop(iterations)
+check(globalTotal == iterations * 42, "global access loop total matches forty two per iteration")
+check(globalReads[0] == iterations, "global access counter matches iteration count")
+check(globalBase == 37, "global base unchanged after global access loop")
+check(globalStep == 5, "global step unchanged after global access loop")
+
+shadowTotal = shadowedParameterLoop(11, 7, iterations)
+check(shadowTotal == iterations * 18, "shadowed parameter loop total matches eighteen per iteration")
+check(globalBase == 37, "global base unchanged after shadowed parameter loop")
+check(globalStep == 5, "global step unchanged after shadowed parameter loop")
+
+mixedTotal = mixedLookupLoop(11, 50000)
+check(mixedTotal == 800000, "mixed local and global lookup total exact")
+check(globalBase == 37, "global base unchanged after mixed lookup call")
+check(globalStep == 5, "global step unchanged after mixed lookup call")
+
+updatedBase = shadowedUpdateLoop(11, 50000)
+check(updatedBase == 150011, "shadowed local update result exact")
+check(globalBase == 37, "shadowed update did not overwrite global base")
+check(globalStep == 5, "shadowed update did not overwrite global step")
+check(globalReads[0] == 200000, "global counter array retained exact total")
+
+print("  global loop iterations:", iterations, "read count:", globalReads[0], "mixed total:", mixedTotal)
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] globalVariableAccessShadowedLocalLookup verified in", elapsed, "ms")
+} else {
+    print("[FAIL] globalVariableAccessShadowedLocalLookup assertion failures:", failureCount[0])
+}
