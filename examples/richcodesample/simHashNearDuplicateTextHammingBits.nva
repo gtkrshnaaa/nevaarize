@@ -1,0 +1,173 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// SimHash 64-bit fingerprint generation for near duplicate text detection
+
+print("=== Nevaarize SimHash Near Duplicate Text Hamming Bits ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func tokenizeWords(text) {
+    words = []
+    current = ""
+    i = 0
+    n = s.length(text)
+    while (i < n) {
+        ch = s.charAt(text, i)
+        if (s.indexOf("abcdefghijklmnopqrstuvwxyz", ch) >= 0) {
+            current = current + ch
+        } else {
+            if (current != "") {
+                words.push(current)
+                current = ""
+            }
+        }
+        i = i + 1
+    }
+    if (current != "") {
+        words.push(current)
+    }
+    return words
+}
+
+func tokenFingerprint(token) {
+    w0 = 1
+    w1 = 3
+    w2 = 5
+    w3 = 7
+    i = 0
+    while (i < s.length(token)) {
+        code = s.charCodeAt(token, i)
+        w0 = (w0 * 257 + code) % 65521
+        w1 = (w1 * 263 + code) % 65521
+        w2 = (w2 * 269 + code) % 65521
+        w3 = (w3 * 271 + code) % 65521
+        i = i + 1
+    }
+    return [w0, w1, w2, w3]
+}
+
+func simHash64(text) {
+    tokens = tokenizeWords(text)
+    buckets = []
+    i = 0
+    while (i < 64) {
+        buckets.push(0)
+        i = i + 1
+    }
+    tIdx = 0
+    while (tIdx < tokens.size()) {
+        fp = tokenFingerprint(tokens[tIdx])
+        w = 0
+        while (w < 4) {
+            word = fp[w]
+            b = 0
+            while (b < 16) {
+                bit = (word >> b) & 1
+                pos = w * 16 + b
+                if (bit == 1) {
+                    buckets[pos] = buckets[pos] + 1
+                } else {
+                    buckets[pos] = buckets[pos] - 1
+                }
+                b = b + 1
+            }
+            w = w + 1
+        }
+        tIdx = tIdx + 1
+    }
+    packed = []
+    w = 0
+    while (w < 4) {
+        word = 0
+        b = 0
+        while (b < 16) {
+            if (buckets[w * 16 + b] > 0) {
+                word = word + (1 << b)
+            }
+            b = b + 1
+        }
+        packed.push(word)
+        w = w + 1
+    }
+    return packed
+}
+
+func hammingDistance(fpA, fpB) {
+    dist = 0
+    w = 0
+    while (w < 4) {
+        diff = fpA[w] ^ fpB[w]
+        b = 0
+        while (b < 16) {
+            dist = dist + ((diff >> b) & 1)
+            b = b + 1
+        }
+        w = w + 1
+    }
+    return dist
+}
+
+func equalFingerprint(fpA, fpB) {
+    return hammingDistance(fpA, fpB) == 0
+}
+
+failures = 0
+baseText = "the quick brown fox jumps over the lazy dog while the calm river flows past the quiet green valley today"
+nearText = "the quick brown fox jumps over the lazy dog while the calm river flows past the quiet green valley tonight"
+farText = "quantum mechanics describes probability waves and discrete particles across energetic physical systems everywhere"
+reorderedText = "today valley green quiet the past flows river calm the while dog lazy the over jumps fox brown quick the"
+
+baseFp = simHash64(baseText)
+nearFp = simHash64(nearText)
+farFp = simHash64(farText)
+baseCopyFp = simHash64(baseText)
+reorderedFp = simHash64(reorderedText)
+emptyFp = simHash64("")
+
+failures = failures + check(equalFingerprint(baseFp, baseCopyFp) == 1, "identical text must produce identical fingerprint")
+failures = failures + check(hammingDistance(baseFp, nearFp) <= 28, "near duplicate with one changed token must stay close")
+failures = failures + check(hammingDistance(baseFp, farFp) >= 16, "unrelated text must be far in hamming space")
+failures = failures + check(hammingDistance(baseFp, nearFp) < hammingDistance(baseFp, farFp), "near duplicate must be closer than unrelated text")
+failures = failures + check(equalFingerprint(baseFp, reorderedFp) == 1, "bag of words simhash must be order invariant")
+
+emptyZero = 1
+w = 0
+while (w < 4) {
+    if (emptyFp[w] != 0) {
+        emptyZero = 0
+    }
+    w = w + 1
+}
+failures = failures + check(emptyZero == 1, "empty text boundary must produce zero fingerprint")
+failures = failures + check(hammingDistance(emptyFp, baseFp) > 0, "empty fingerprint must differ from populated text")
+
+rangeOk = 1
+w = 0
+while (w < 4) {
+    if (baseFp[w] < 0 || baseFp[w] > 65535) {
+        rangeOk = 0
+    }
+    w = w + 1
+}
+failures = failures + check(rangeOk == 1, "packed fingerprint words must fit in sixteen bits")
+
+nearDist = hammingDistance(baseFp, nearFp)
+farDist = hammingDistance(baseFp, farFp)
+print("  Near duplicate hamming distance:", nearDist)
+print("  Far unrelated hamming distance:", farDist)
+print("  Fingerprint word 0:", baseFp[0], "word 1:", baseFp[1])
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] simHashNearDuplicateTextHammingBits verified in", elapsed, "ms")
+} else {
+    print("[FAIL] simHashNearDuplicateTextHammingBits had", failures, "assertion failures")
+}
