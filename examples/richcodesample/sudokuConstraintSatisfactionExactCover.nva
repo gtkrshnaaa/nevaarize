@@ -1,0 +1,341 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Sudoku Exact Cover Backtracking ===")
+
+func copyGrid(boardArg) {
+    copyOut = []
+    copyRowIdx = 0
+    while (copyRowIdx < 9) {
+        copyRow = []
+        copyColIdx = 0
+        while (copyColIdx < 9) {
+            copyRow.push(boardArg[copyRowIdx][copyColIdx])
+            copyColIdx = copyColIdx + 1
+        }
+        copyOut.push(copyRow)
+        copyRowIdx = copyRowIdx + 1
+    }
+    return copyOut
+}
+
+func rowDigitCol(rowPos, digitVal) {
+    return 81 + rowPos * 9 + (digitVal - 1)
+}
+
+func colDigitCol(colPos, digitVal) {
+    return 162 + colPos * 9 + (digitVal - 1)
+}
+
+func boxDigitCol(rowPos, colPos, digitVal) {
+    boxIndex = (rowPos / 3) * 3 + (colPos / 3)
+    return 243 + boxIndex * 9 + (digitVal - 1)
+}
+
+func buildCandidates() {
+    candidateRows = []
+    buildCell = 0
+    while (buildCell < 81) {
+        candidateRows.push([])
+        buildCell = buildCell + 1
+    }
+    buildTotal = 0
+    buildRow = 0
+    while (buildRow < 9) {
+        buildCol = 0
+        while (buildCol < 9) {
+            buildCellIdx = buildRow * 9 + buildCol
+            buildDigit = 1
+            while (buildDigit <= 9) {
+                candidateRows[buildCellIdx].push([buildDigit, rowDigitCol(buildRow, buildDigit), colDigitCol(buildCol, buildDigit), boxDigitCol(buildRow, buildCol, buildDigit)])
+                buildTotal = buildTotal + 1
+                buildDigit = buildDigit + 1
+            }
+            buildCol = buildCol + 1
+        }
+        buildRow = buildRow + 1
+    }
+    return [candidateRows, buildTotal]
+}
+
+func sudokuSearch(searchGrid, searchCovered, searchByCell) {
+    searchTarget = -1
+    searchCell = 0
+    while (searchCell < 81) {
+        searchRow = searchCell / 9
+        searchCol = searchCell % 9
+        if (searchGrid[searchRow][searchCol] == 0) {
+            searchTarget = searchCell
+            searchCell = 81
+        } else {
+            searchCell = searchCell + 1
+        }
+    }
+    if (searchTarget == -1) {
+        return 1
+    }
+    searchRow = searchTarget / 9
+    searchCol = searchTarget % 9
+    searchCandidates = searchByCell[searchTarget]
+    searchIdx = 0
+    while (searchIdx < searchCandidates.size()) {
+        searchCand = searchCandidates[searchIdx]
+        searchDigit = searchCand[0]
+        searchCr = searchCand[1]
+        searchCc = searchCand[2]
+        searchCb = searchCand[3]
+        if (searchCovered[searchCr] == 0 && searchCovered[searchCc] == 0 && searchCovered[searchCb] == 0 && searchCovered[searchTarget] == 0) {
+            searchGrid[searchRow][searchCol] = searchDigit
+            searchCovered[searchTarget] = 1
+            searchCovered[searchCr] = 1
+            searchCovered[searchCc] = 1
+            searchCovered[searchCb] = 1
+            if (sudokuSearch(searchGrid, searchCovered, searchByCell) == 1) {
+                return 1
+            }
+            searchCovered[searchTarget] = 0
+            searchCovered[searchCr] = 0
+            searchCovered[searchCc] = 0
+            searchCovered[searchCb] = 0
+            searchGrid[searchRow][searchCol] = 0
+        }
+        searchIdx = searchIdx + 1
+    }
+    return 0
+}
+
+func solveSudoku(boardArg, candidateTable) {
+    solveGrid = copyGrid(boardArg)
+    solveCovered = []
+    solveIdx = 0
+    while (solveIdx < 324) {
+        solveCovered.push(0)
+        solveIdx = solveIdx + 1
+    }
+    solveRow = 0
+    while (solveRow < 9) {
+        solveCol = 0
+        while (solveCol < 9) {
+            solveDigit = solveGrid[solveRow][solveCol]
+            if (solveDigit != 0) {
+                solveCellIdx = solveRow * 9 + solveCol
+                solveCr = rowDigitCol(solveRow, solveDigit)
+                solveCc = colDigitCol(solveCol, solveDigit)
+                solveCb = boxDigitCol(solveRow, solveCol, solveDigit)
+                if (solveCovered[solveCellIdx] == 1 || solveCovered[solveCr] == 1 || solveCovered[solveCc] == 1 || solveCovered[solveCb] == 1) {
+                    return []
+                }
+                solveCovered[solveCellIdx] = 1
+                solveCovered[solveCr] = 1
+                solveCovered[solveCc] = 1
+                solveCovered[solveCb] = 1
+            }
+            solveCol = solveCol + 1
+        }
+        solveRow = solveRow + 1
+    }
+    if (sudokuSearch(solveGrid, solveCovered, candidateTable) == 1) {
+        return solveGrid
+    }
+    return []
+}
+
+func validSudoku(checkBoard) {
+    if (checkBoard.size() != 9) {
+        return 0
+    }
+    checkRow = 0
+    while (checkRow < 9) {
+        rowSeen = []
+        checkIdx = 0
+        while (checkIdx < 10) {
+            rowSeen.push(0)
+            checkIdx = checkIdx + 1
+        }
+        checkCol = 0
+        while (checkCol < 9) {
+            checkDigit = checkBoard[checkRow][checkCol]
+            if (checkDigit < 1 || checkDigit > 9 || rowSeen[checkDigit] == 1) {
+                return 0
+            }
+            rowSeen[checkDigit] = 1
+            checkCol = checkCol + 1
+        }
+        checkRow = checkRow + 1
+    }
+    checkCol = 0
+    while (checkCol < 9) {
+        colSeen = []
+        checkIdx = 0
+        while (checkIdx < 10) {
+            colSeen.push(0)
+            checkIdx = checkIdx + 1
+        }
+        checkRow = 0
+        while (checkRow < 9) {
+            checkDigit = checkBoard[checkRow][checkCol]
+            if (checkDigit < 1 || checkDigit > 9 || colSeen[checkDigit] == 1) {
+                return 0
+            }
+            colSeen[checkDigit] = 1
+            checkRow = checkRow + 1
+        }
+        checkCol = checkCol + 1
+    }
+    boxScan = 0
+    while (boxScan < 9) {
+        boxSeen = []
+        checkIdx = 0
+        while (checkIdx < 10) {
+            boxSeen.push(0)
+            checkIdx = checkIdx + 1
+        }
+        boxRowBase = (boxScan / 3) * 3
+        boxColBase = (boxScan % 3) * 3
+        boxDr = 0
+        while (boxDr < 3) {
+            boxDc = 0
+            while (boxDc < 3) {
+                checkDigit = checkBoard[boxRowBase + boxDr][boxColBase + boxDc]
+                if (checkDigit < 1 || checkDigit > 9 || boxSeen[checkDigit] == 1) {
+                    return 0
+                }
+                boxSeen[checkDigit] = 1
+                boxDc = boxDc + 1
+            }
+            boxDr = boxDr + 1
+        }
+        boxScan = boxScan + 1
+    }
+    return 1
+}
+
+failures = [0]
+
+built = buildCandidates()
+byCell = built[0]
+totalCandidates = built[1]
+if (byCell.size() != 81) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] candidate cell table size mismatch")
+}
+if (totalCandidates != 729) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] exact cover candidate row count mismatch")
+}
+if (byCell[0].size() != 9 || byCell[80].size() != 9) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] per cell candidate count mismatch")
+}
+
+columnCounts = []
+i = 0
+while (i < 324) {
+    columnCounts.push(0)
+    i = i + 1
+}
+r = 0
+while (r < 9) {
+    c = 0
+    while (c < 9) {
+        cellIdx = r * 9 + c
+        columnCounts[cellIdx] = columnCounts[cellIdx] + 1
+        cands = byCell[cellIdx]
+        j = 0
+        while (j < cands.size()) {
+            cand = cands[j]
+            columnCounts[cand[1]] = columnCounts[cand[1]] + 1
+            columnCounts[cand[2]] = columnCounts[cand[2]] + 1
+            columnCounts[cand[3]] = columnCounts[cand[3]] + 1
+            j = j + 1
+        }
+        c = c + 1
+    }
+    r = r + 1
+}
+coveredColumns = 0
+i = 0
+while (i < 324) {
+    if (columnCounts[i] > 0) {
+        coveredColumns = coveredColumns + 1
+    }
+    i = i + 1
+}
+if (coveredColumns != 324) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] exact cover columns not fully referenced")
+}
+
+puzzle = [
+    [5, 3, 0, 0, 7, 0, 0, 0, 0],
+    [6, 0, 0, 1, 9, 5, 0, 0, 0],
+    [0, 9, 8, 0, 0, 0, 0, 6, 0],
+    [8, 0, 0, 0, 6, 0, 0, 0, 3],
+    [4, 0, 0, 8, 0, 3, 0, 0, 1],
+    [7, 0, 0, 0, 2, 0, 0, 0, 6],
+    [0, 6, 0, 0, 0, 0, 2, 8, 0],
+    [0, 0, 0, 4, 1, 9, 0, 0, 5],
+    [0, 0, 0, 0, 8, 0, 0, 7, 9]
+]
+expected = [
+    [5, 3, 4, 6, 7, 8, 9, 1, 2],
+    [6, 7, 2, 1, 9, 5, 3, 4, 8],
+    [1, 9, 8, 3, 4, 2, 5, 6, 7],
+    [8, 5, 9, 7, 6, 1, 4, 2, 3],
+    [4, 2, 6, 8, 5, 3, 7, 9, 1],
+    [7, 1, 3, 9, 2, 4, 8, 5, 6],
+    [9, 6, 1, 5, 3, 7, 2, 8, 4],
+    [2, 8, 7, 4, 1, 9, 6, 3, 5],
+    [3, 4, 5, 2, 8, 6, 1, 7, 9]
+]
+
+solved = solveSudoku(puzzle, byCell)
+if (solved.size() != 9) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] solver did not return a full board")
+} else {
+    mismatches = 0
+    givenMismatch = 0
+    r = 0
+    while (r < 9) {
+        c = 0
+        while (c < 9) {
+            if (solved[r][c] != expected[r][c]) {
+                mismatches = mismatches + 1
+            }
+            if (puzzle[r][c] != 0 && solved[r][c] != puzzle[r][c]) {
+                givenMismatch = givenMismatch + 1
+            }
+            c = c + 1
+        }
+        r = r + 1
+    }
+    if (mismatches != 0) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] solved grid mismatches expected solution")
+    }
+    if (givenMismatch != 0) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] solved grid overwrote a given clue")
+    }
+    if (validSudoku(solved) != 1) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] solved grid violates sudoku constraints")
+    }
+}
+
+// Boundary: duplicate given creates an immediate empty constraint conflict.
+badPuzzle = copyGrid(puzzle)
+badPuzzle[0][1] = 5
+badSolved = solveSudoku(badPuzzle, byCell)
+if (badSolved.size() != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] contradictory puzzle should have no solution")
+}
+
+print("  Candidate rows:", totalCandidates, "Columns:", coveredColumns)
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] sudokuConstraintSatisfactionExactCover verified in", elapsed, "ms")
+} else {
+    print("[FAIL] sudokuConstraintSatisfactionExactCover had", failures[0], "assertion failures")
+}
