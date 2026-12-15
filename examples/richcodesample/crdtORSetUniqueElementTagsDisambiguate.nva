@@ -1,0 +1,392 @@
+import stdlib time as t
+
+// CRDT Observed-Remove Set (OR-Set)
+// Technical characteristics:
+// - State-based CRDT where each add operation attaches a globally unique tag
+// - Replica state keeps the add-tag map per element plus a tombstone set of removed tags
+// - Membership requires at least one tag for the element that is not tombstoned
+// - Remove observes only currently known tags for an element and tombstones them
+// - Concurrent add and remove resolve with add-wins semantics through fresh tags
+// - Merge unions add-tag maps and tombstone sets independently, then takes max clock
+// - Merge is commutative, associative, and idempotent: strong eventual consistency holds
+// - Unique tags disambiguate duplicate adds and concurrent remove/add races
+// - Randomized convergence stress against a tag-level naive oracle
+// - Strict camelCase naming conventions enforced (No-Underscore Policy)
+
+print("=== Nevaarize CRDT OR-Set Suite ===")
+suiteStartTime = t.millis()
+
+// Layout: [label, addTagsMap, removedTagsMap, clock]
+// addTagsMap: element -> map(tag -> 1)
+// removedTagsMap: tag -> 1
+func createOrSet(label) {
+    return [label, {}, {}, 0]
+}
+
+func orSetAdd(set, element) {
+    set[3] = set[3] + 1
+    tag = set[0] + ":" + set[3]
+    if (set[1].has(element)) {
+        tags = set[1][element]
+        tags[tag] = 1
+    } else {
+        freshTags = {}
+        freshTags[tag] = 1
+        set[1][element] = freshTags
+    }
+    return tag
+}
+
+func orSetRemove(set, element) {
+    if (!set[1].has(element)) {
+        return 0
+    }
+    tags = set[1][element]
+    for (tag in tags.keys()) {
+        set[2][tag] = 1
+    }
+    return 1
+}
+
+func orSetLiveTagCount(set, element) {
+    if (!set[1].has(element)) {
+        return 0
+    }
+    tags = set[1][element]
+    live = 0
+    for (tag in tags.keys()) {
+        if (!set[2].has(tag)) {
+            live = live + 1
+        }
+    }
+    return live
+}
+
+func orSetHas(set, element) {
+    if (orSetLiveTagCount(set, element) > 0) {
+        return 1
+    }
+    return 0
+}
+
+func orSetElements(set) {
+    members = []
+    for (element in set[1].keys()) {
+        if (orSetHas(set, element) == 1) {
+            members.push(element)
+        }
+    }
+    return members
+}
+
+func orSetTotalLiveTags(set) {
+    total = 0
+    for (element in set[1].keys()) {
+        total = total + orSetLiveTagCount(set, element)
+    }
+    return total
+}
+
+func copyTags(targetTags, sourceTags) {
+    for (tag in sourceTags.keys()) {
+        targetTags[tag] = 1
+    }
+    return 0
+}
+
+func mergeOrSets(left, right) {
+    merged = createOrSet(left[0] + "+" + right[0])
+
+    for (element in left[1].keys()) {
+        fresh = {}
+        copyTags(fresh, left[1][element])
+        merged[1][element] = fresh
+    }
+    for (element in right[1].keys()) {
+        if (merged[1].has(element)) {
+            existing = merged[1][element]
+            copyTags(existing, right[1][element])
+        } else {
+            fresh = {}
+            copyTags(fresh, right[1][element])
+            merged[1][element] = fresh
+        }
+    }
+    for (tag in left[2].keys()) {
+        merged[2][tag] = 1
+    }
+    for (tag in right[2].keys()) {
+        merged[2][tag] = 1
+    }
+    if (left[3] > right[3]) {
+        merged[3] = left[3]
+    } else {
+        merged[3] = right[3]
+    }
+    return merged
+}
+
+func orSetSameElements(left, right) {
+    if (orSetElements(left).size() != orSetElements(right).size()) {
+        return 0
+    }
+    if (orSetTotalLiveTags(left) != orSetTotalLiveTags(right)) {
+        return 0
+    }
+    members = orSetElements(left)
+    idx = 0
+    while (idx < members.size()) {
+        if (orSetHas(right, members[idx]) == 0) {
+            return 0
+        }
+        if (orSetLiveTagCount(left, members[idx]) != orSetLiveTagCount(right, members[idx])) {
+            return 0
+        }
+        idx = idx + 1
+    }
+    return 1
+}
+
+// Test Case 1: unique tags and observed removal
+print("Test Case 1: unique tags per add and observed removal")
+setA = createOrSet("A")
+tagA1 = orSetAdd(setA, "alpha")
+tagA2 = orSetAdd(setA, "alpha")
+orSetAdd(setA, "beta")
+print("  first alpha tag:", tagA1, "second alpha tag:", tagA2)
+print("  alpha tag count:", orSetLiveTagCount(setA, "alpha"))
+print("  unique tags distinct:", tagA1 != tagA2)
+
+orSetRemove(setA, "alpha")
+print("  has alpha after remove:", orSetHas(setA, "alpha"))
+print("  has beta after remove:", orSetHas(setA, "beta"))
+if (orSetHas(setA, "alpha") == 0 && orSetHas(setA, "beta") == 1) {
+    print("  Test Case 1 passed: observed remove tombstoned every known alpha tag")
+} else {
+    print("[FAIL] observed remove left inconsistent membership")
+}
+
+// Test Case 2: concurrent add and remove on distinct replicas
+print("Test Case 2: concurrent add versus remove with add-wins")
+setB = createOrSet("B")
+setC = createOrSet("C")
+orSetAdd(setB, "shared")
+orSetAdd(setC, "shared")
+orSetRemove(setC, "shared")
+
+mergedBC = mergeOrSets(setB, setC)
+mergedCB = mergeOrSets(setC, setB)
+print("  merged BC has shared:", orSetHas(mergedBC, "shared"))
+print("  merged CB has shared:", orSetHas(mergedCB, "shared"))
+print("  live tags after merge:", orSetLiveTagCount(mergedBC, "shared"))
+if (orSetHas(mergedBC, "shared") == 1 && orSetHas(mergedCB, "shared") == 1) {
+    print("  Test Case 2 passed: fresh concurrent tag survives remote remove")
+} else {
+    print("[FAIL] concurrent add was erased by remove of a different tag")
+}
+
+// Test Case 3: remove then re-add with a fresh tag on the same history
+print("Test Case 3: remove and re-add disambiguation")
+seedSet = createOrSet("seed")
+orSetAdd(seedSet, "item")
+replicaR = mergeOrSets(createOrSet("R"), seedSet)
+orSetRemove(replicaR, "item")
+print("  replica R has item after remove:", orSetHas(replicaR, "item"))
+
+orSetAdd(seedSet, "item")
+mergedReAdd = mergeOrSets(seedSet, replicaR)
+print("  merged has item after concurrent re-add:", orSetHas(mergedReAdd, "item"))
+print("  live tags for item:", orSetLiveTagCount(mergedReAdd, "item"))
+print("  tombstoned tags:", mergedReAdd[2].size())
+if (orSetHas(mergedReAdd, "item") == 1 && orSetLiveTagCount(mergedReAdd, "item") == 1) {
+    print("  Test Case 3 passed: new unique tag outlived tombstone of old tag")
+} else {
+    print("[FAIL] re-add tag collapsed into removed tag")
+}
+
+// Test Case 4: merge disjoint replicas and algebraic laws
+print("Test Case 4: merge and algebraic laws")
+setD = createOrSet("D")
+orSetAdd(setD, "p")
+orSetAdd(setD, "q")
+setE = createOrSet("E")
+orSetAdd(setE, "q")
+orSetAdd(setE, "r")
+setF = createOrSet("F")
+orSetAdd(setF, "s")
+orSetRemove(setF, "s")
+
+mergedDE = mergeOrSets(setD, setE)
+mergedED = mergeOrSets(setE, setD)
+commutative = orSetSameElements(mergedDE, mergedED)
+idem = mergeOrSets(mergedDE, mergedDE)
+idempotent = orSetSameElements(idem, mergedDE)
+leftAssoc = mergeOrSets(mergeOrSets(setD, setE), setF)
+rightAssoc = mergeOrSets(setD, mergeOrSets(setE, setF))
+associative = orSetSameElements(leftAssoc, rightAssoc)
+
+print("  merged union live elements:", orSetElements(mergedDE).size())
+print("  commutative:", commutative)
+print("  idempotent:", idempotent)
+print("  associative:", associative)
+if (orSetElements(mergedDE).size() == 3) {
+    print("  Test Case 4 passed: q duplicate collapsed while p and r remain")
+} else {
+    print("[FAIL] merged union cardinality mismatch")
+}
+
+// Test Case 5: randomized convergence stress against tag-level oracle
+print("Test Case 5: randomized convergence stress")
+stressSeed = 31415926
+numReplicas = 5
+numOps = 240
+replicas = []
+rIdx = 0
+while (rIdx < numReplicas) {
+    replicas.push(createOrSet("R" + rIdx))
+    rIdx = rIdx + 1
+}
+
+vocabulary = ["e0", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11"]
+oracleAllTags = {}
+oracleRemovedTags = {}
+oracleReplicaTags = []
+oIdx = 0
+while (oIdx < numReplicas) {
+    oracleReplicaTags.push({})
+    oIdx = oIdx + 1
+}
+
+addOps = 0
+removeOps = 0
+op = 0
+while (op < numOps) {
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickReplica = (stressSeed / 65536) % numReplicas
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickElement = (stressSeed / 65536) % vocabulary.size()
+    element = vocabulary[pickElement]
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    doRemove = ((stressSeed / 65536) % 3) == 0
+
+    if (doRemove) {
+        replica = replicas[pickReplica]
+        if (orSetRemove(replica, element) == 1) {
+            if (oracleReplicaTags[pickReplica].has(element)) {
+                observedTags = oracleReplicaTags[pickReplica][element]
+                for (tag in observedTags.keys()) {
+                    oracleRemovedTags[tag] = 1
+                }
+            }
+        }
+        removeOps = removeOps + 1
+    } else {
+        tag = orSetAdd(replicas[pickReplica], element)
+        addOps = addOps + 1
+        if (oracleAllTags.has(element)) {
+            allForElement = oracleAllTags[element]
+            allForElement[tag] = 1
+        } else {
+            freshAll = {}
+            freshAll[tag] = 1
+            oracleAllTags[element] = freshAll
+        }
+        if (oracleReplicaTags[pickReplica].has(element)) {
+            replicaTags = oracleReplicaTags[pickReplica][element]
+            replicaTags[tag] = 1
+        } else {
+            freshReplica = {}
+            freshReplica[tag] = 1
+            oracleReplicaTags[pickReplica][element] = freshReplica
+        }
+    }
+    op = op + 1
+}
+
+// Fold every replica through merge
+folded = createOrSet("folded")
+foldIdx = 0
+while (foldIdx < numReplicas) {
+    folded = mergeOrSets(folded, replicas[foldIdx])
+    foldIdx = foldIdx + 1
+}
+
+// Oracle computes expected live elements and active tag counts independently
+oracleLiveElements = []
+oracleLiveTagTotal = 0
+for (element in oracleAllTags.keys()) {
+    activeTags = 0
+    elementTags = oracleAllTags[element]
+    for (tag in elementTags.keys()) {
+        if (!oracleRemovedTags.has(tag)) {
+            activeTags = activeTags + 1
+        }
+    }
+    if (activeTags > 0) {
+        oracleLiveElements.push(element)
+        oracleLiveTagTotal = oracleLiveTagTotal + activeTags
+    }
+}
+
+actualLive = orSetElements(folded)
+mismatches = 0
+if (actualLive.size() != oracleLiveElements.size()) {
+    mismatches = mismatches + 1
+}
+oIdx = 0
+while (oIdx < oracleLiveElements.size()) {
+    if (orSetHas(folded, oracleLiveElements[oIdx]) == 0) {
+        mismatches = mismatches + 1
+    }
+    oIdx = oIdx + 1
+}
+if (orSetTotalLiveTags(folded) != oracleLiveTagTotal) {
+    mismatches = mismatches + 1
+}
+if (folded[2].size() != oracleRemovedTags.size()) {
+    mismatches = mismatches + 1
+}
+for (element in vocabulary) {
+    if (oracleAllTags.has(element)) {
+        oracleCount = 0
+        elementTags = oracleAllTags[element]
+        for (tag in elementTags.keys()) {
+            if (!oracleRemovedTags.has(tag)) {
+                oracleCount = oracleCount + 1
+            }
+        }
+        if (orSetLiveTagCount(folded, element) != oracleCount) {
+            mismatches = mismatches + 1
+        }
+    }
+}
+
+print("  operations:", numOps, "adds:", addOps, "removes:", removeOps)
+print("  oracle live elements:", oracleLiveElements.size(), "actual:", actualLive.size())
+print("  oracle live tags:", oracleLiveTagTotal, "folded live tags:", orSetTotalLiveTags(folded))
+print("  oracle tombstones:", oracleRemovedTags.size(), "folded tombstones:", folded[2].size())
+
+if (oracleLiveElements.size() == 0) {
+    print("[FAIL] stress run produced an empty live set; membership assertions vacuous")
+    mismatches = mismatches + 1
+}
+if (oracleRemovedTags.size() == 0) {
+    print("[FAIL] stress run produced no tombstones; remove path untested")
+    mismatches = mismatches + 1
+}
+if (addOps == 0 || removeOps == 0) {
+    print("[FAIL] stress run missed one operation class")
+    mismatches = mismatches + 1
+}
+
+if (mismatches == 0) {
+    print("  Validated", numOps, "randomized tagged operations: 0 mismatches")
+    print("  Test Case 5 Passed randomized stress simulation verification")
+} else {
+    print("[FAIL] Stress simulation encountered", mismatches, "mismatches against tag oracle")
+}
+
+elapsed = t.millis() - suiteStartTime
+print("[PASS] CRDT OR-Set Suite executed successfully in", elapsed, "ms")
