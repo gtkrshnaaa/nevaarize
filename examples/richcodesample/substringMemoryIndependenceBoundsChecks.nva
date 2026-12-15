@@ -1,0 +1,97 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// Substring bounds semantics and slice memory independence checks
+print("=== Nevaarize Substring Memory Independence Bounds Checks Suite ===")
+
+failureCount = [0]
+func check(cond, label) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+base = "NevaarizeRichSample"
+check(s.length(base) == 19, "base string length is nineteen")
+check(s.substring(base, 0, 9) == "Nevaarize", "prefix slice extracts Nevaarize")
+check(s.substring(base, 9, 4) == "Rich", "middle slice extracts Rich")
+check(s.substring(base, 13, 6) == "Sample", "suffix slice extracts Sample")
+check(s.substring(base, 0, 19) == base, "full length slice equals source")
+check(s.substring(base, 0, 100) == base, "length beyond end clamps to source")
+check(s.substring(base, 9, 100) == "RichSample", "length beyond remainder clamps to tail")
+check(s.substring(base, 19, 1) == "", "start at end yields empty string")
+check(s.substring(base, 25, 4) == "", "start beyond end yields empty string")
+check(s.substring(base, -3, 4) == "Neva", "negative start clamps to zero")
+check(s.substring(base, 5, -1) == "", "negative length yields empty string")
+check(s.substring(base, 19, 0) == "", "zero length at end yields empty string")
+check(s.substring("", 0, 5) == "", "empty source with in range start yields empty")
+check(s.substring("", -2, 3) == "", "empty source with negative start yields empty")
+
+check(s.charAt(base, 0) == "N", "charAt first character")
+check(s.charAt(base, 18) == "e", "charAt last character")
+check(s.charAt(base, -1) == "", "charAt negative index returns empty")
+check(s.charAt(base, 19) == "", "charAt at end returns empty")
+check(s.charAt(base, 100) == "", "charAt beyond end returns empty")
+check(s.charAt("", 0) == "", "charAt on empty string returns empty")
+
+check(s.indexOf(base, "Nevaarize") == 0, "indexOf prefix at zero")
+check(s.indexOf(base, "Rich") == 9, "indexOf middle at nine")
+check(s.indexOf(base, "Sample") == 13, "indexOf suffix at thirteen")
+check(s.indexOf(base, "zzz") == -1, "indexOf missing pattern returns minus one")
+check(s.indexOf(base, "") == 0, "indexOf empty pattern at zero")
+
+source = "abcdefghij"
+slice1 = s.substring(source, 2, 4)
+slice2 = s.substring(source, 5, 3)
+check(slice1 == "cdef", "first isolated slice is cdef")
+check(slice2 == "fgh", "second isolated slice is fgh")
+check(s.length(slice1) == 4 && s.length(slice2) == 3, "slice lengths independent")
+
+source = source + "tail"
+check(source == "abcdefghijtail", "source rebound to extended string")
+check(slice1 == "cdef", "first slice unchanged after source rebind")
+check(slice2 == "fgh", "second slice unchanged after source rebind")
+
+combined = slice1 + slice2
+check(combined == "cdeffgh", "concatenated slices preserve contents")
+check(slice1 == "cdef", "first slice unchanged after concatenation")
+check(slice2 == "fgh", "second slice unchanged after concatenation")
+
+nested = s.substring(slice1, 1, 2)
+check(nested == "de", "nested slice extracts de")
+check(slice1 == "cdef", "parent slice unchanged after nested slice")
+check(s.charAt(slice1, 0) == "c", "charAt on slice first character")
+check(s.charAt(slice1, 3) == "f", "charAt on slice last character")
+check(s.charAt(slice1, 4) == "", "charAt on slice past end returns empty")
+
+emptySlice = s.substring(source, 3, 0)
+check(emptySlice == "", "zero length slice from rebound source is empty")
+reused = s.substring(source, 0, 3)
+check(reused == "abc", "slice from rebound source extracts abc")
+check(emptySlice == "", "empty slice unaffected by later extraction")
+check(slice1 == "cdef", "original slice still unaffected by later extraction")
+
+slices = []
+i = 0
+while (i < 10) {
+    piece = s.substring(base, i, 1)
+    slices.push(piece)
+    check(piece == s.charAt(base, i), "indexed slice matches charAt")
+    i = i + 1
+}
+check(slices.size() == 10, "ten one character slices stored")
+check(slices[0] == "N", "slice array first element")
+check(slices[9] == "R", "slice array last element")
+base = base + "Changed"
+check(slices[0] == "N" && slices[9] == "R", "stored slices independent of base rebind")
+check(s.substring(base, 0, 9) == "Nevaarize", "rebound base still yields prefix")
+check(s.substring(base, 19, 7) == "Changed", "rebound base tail is Changed")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] substringMemoryIndependenceBoundsChecks verified in", elapsed, "ms")
+} else {
+    print("[FAIL] substringMemoryIndependenceBoundsChecks assertion failures:", failureCount[0])
+}
