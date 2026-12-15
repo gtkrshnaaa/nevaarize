@@ -1,0 +1,73 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// IEEE-754 signed zero equality and sign bit extraction through reciprocals.
+
+print("=== Nevaarize Float Negative Zero Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func zeroSignBit(value) {
+    reciprocal = 1.0 / value
+    if (reciprocal < 0.0) {
+        return 1
+    }
+    return 0
+}
+
+posZero = 0.0
+negZero = -posZero
+
+// Signed zeros compare equal under IEEE-754 numeric equality.
+expect(posZero == negZero, "positive and negative zero must compare equal")
+expect(!(posZero != negZero), "signed zeros must not compare unequal")
+expect(posZero <= negZero, "positive zero must be less or equal to negative zero")
+expect(posZero >= negZero, "positive zero must be greater or equal to negative zero")
+expect(!(posZero < negZero), "positive zero must not be less than negative zero")
+expect(!(posZero > negZero), "positive zero must not be greater than negative zero")
+expect(posZero == 0, "positive zero must equal integer zero")
+expect(negZero == 0, "negative zero must equal integer zero")
+
+// Reciprocal sign distinguishes the two zero encodings.
+posInf = 1.0 / posZero
+negInf = 1.0 / negZero
+expect(posInf > 0.0, "reciprocal of positive zero must be positive infinity")
+expect(negInf < 0.0, "reciprocal of negative zero must be negative infinity")
+expect(posInf != negInf, "reciprocals must have opposite signs")
+expect(negInf == 0.0 - posInf, "negative reciprocal must equal negated positive infinity")
+
+// Sign bit extraction function behavior.
+expect(zeroSignBit(posZero) == 0, "positive zero sign bit must be zero")
+expect(zeroSignBit(negZero) == 1, "negative zero sign bit must be one")
+expect(zeroSignBit(2.0) == 0, "positive finite sign bit must be zero")
+expect(zeroSignBit(-2.0) == 1, "negative finite sign bit must be one")
+
+// Sign rules for arithmetic producing signed zeros.
+expect(zeroSignBit(posZero + negZero) == 0, "opposite zero sum must be positive zero")
+expect(zeroSignBit(posZero + posZero) == 0, "positive plus positive zero sign mismatch")
+expect(zeroSignBit(negZero + negZero) == 1, "negative plus negative zero sign mismatch")
+expect(zeroSignBit(posZero - posZero) == 0, "positive minus positive zero sign mismatch")
+expect(zeroSignBit(posZero - negZero) == 0, "positive minus negative zero sign mismatch")
+expect(zeroSignBit(negZero - posZero) == 1, "negative minus positive zero sign mismatch")
+expect(zeroSignBit(posZero * -1.0) == 1, "positive zero times negative sign mismatch")
+expect(zeroSignBit(negZero * -1.0) == 0, "negative zero times negative sign mismatch")
+expect(zeroSignBit(posZero / -1.0) == 1, "positive zero divided by negative sign mismatch")
+expect(zeroSignBit(negZero / -1.0) == 0, "negative zero divided by negative sign mismatch")
+expect(zeroSignBit(negZero * 2.0) == 1, "negative zero scaling sign mismatch")
+expect(zeroSignBit(negZero / 2.0) == 1, "negative zero halving sign mismatch")
+expect(zeroSignBit(0.0 - negZero) == 0, "zero minus negative zero sign mismatch")
+expect(zeroSignBit(0.0 - posZero) == 0, "zero minus positive zero sign mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] floatNegativeZeroEqualitySignBitExtraction verified in", elapsed, "ms")
+} else {
+    print("[FAIL] floatNegativeZeroEqualitySignBitExtraction had", failures[0], "assertion failures")
+}
