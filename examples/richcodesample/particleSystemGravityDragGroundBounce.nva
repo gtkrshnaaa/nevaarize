@@ -1,0 +1,191 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+print("=== Nevaarize Particle System Gravity Drag Ground Bounce ===")
+
+func absVal(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+// Particle layout: x, y, vx, vy.
+func makeParticle(x, y, vx, vy) {
+    return [x, y, vx, vy]
+}
+
+// Params layout: gravity, drag, windX, windY, restitution, groundY, dt.
+func stepParticle(p, params) {
+    gravity = params[0]
+    drag = params[1]
+    windX = params[2]
+    windY = params[3]
+    restitution = params[4]
+    groundY = params[5]
+    dt = params[6]
+
+    ax = drag * (windX - p[2])
+    ay = gravity + drag * (windY - p[3])
+    p[2] = p[2] + ax * dt
+    p[3] = p[3] + ay * dt
+    nextX = p[0] + p[2] * dt
+    nextY = p[1] + p[3] * dt
+    bounced = 0
+    if (nextY <= groundY) {
+        nextY = groundY
+        if (p[3] < 0.0) {
+            bounceSpeed = -p[3] * restitution
+            if (bounceSpeed < 0.1) {
+                p[3] = 0.0
+            } else {
+                p[3] = bounceSpeed
+                bounced = 1
+            }
+        } else {
+            p[3] = 0.0
+        }
+    }
+    p[0] = nextX
+    p[1] = nextY
+    return bounced
+}
+
+func mechanicalEnergy(p, gravity, groundY) {
+    kinetic = 0.5 * (p[2] * p[2] + p[3] * p[3])
+    potential = -gravity * (p[1] - groundY)
+    return kinetic + potential
+}
+
+failures = 0
+drop = makeParticle(0.0, 5.0, 0.0, 0.0)
+params = [-9.8, 0.05, 2.0, 0.0, 0.6, 0.0, 0.01]
+initialEnergy = mechanicalEnergy(drop, -9.8, 0.0)
+firstImpactTime = -1
+maxHeightAfterBounce = 0.0
+bounceCount = 0
+sawBounce = 0
+step = 0
+while (step < 600) {
+    bounced = stepParticle(drop, params)
+    if (bounced == 1) {
+        bounceCount = bounceCount + 1
+        if (firstImpactTime < 0) {
+            firstImpactTime = step
+        }
+        sawBounce = 1
+    }
+    if (bounced == 1 && bounceCount == 1) {
+        maxHeightAfterBounce = 0.0
+    }
+    if (bounceCount == 1 && drop[1] > maxHeightAfterBounce) {
+        maxHeightAfterBounce = drop[1]
+    }
+    if (drop[1] < -0.000001) {
+        failures = failures + 1
+        print("  [FAIL] particle penetrated ground")
+    }
+    step = step + 1
+}
+
+if (sawBounce == 0 || bounceCount < 1 || firstImpactTime < 0) {
+    failures = failures + 1
+    print("  [FAIL] particle never bounced on ground")
+}
+if (maxHeightAfterBounce <= 0.2 || maxHeightAfterBounce >= 5.0) {
+    failures = failures + 1
+    print("  [FAIL] bounce height outside expected restitution range")
+}
+finalEnergy = mechanicalEnergy(drop, -9.8, 0.0)
+if (finalEnergy > initialEnergy + 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] drag and bounce should not increase energy")
+}
+if (absVal(drop[1]) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] particle ended below or above ground at rest check")
+}
+if (bounceCount > 200) {
+    failures = failures + 1
+    print("  [FAIL] bounce loop not settling")
+}
+
+// Wind drift: particle accelerates toward wind direction and drifts right.
+windParticle = makeParticle(0.0, 5.0, 0.0, 0.0)
+windParams = [-9.8, 0.2, 3.0, 0.0, 0.6, 0.0, 0.01]
+step = 0
+while (step < 60) {
+    stepParticle(windParticle, windParams)
+    step = step + 1
+}
+if (windParticle[2] <= 0.0 || windParticle[0] <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] wind force did not accelerate particle rightward")
+}
+if (windParticle[2] >= 3.0) {
+    failures = failures + 1
+    print("  [FAIL] particle velocity exceeded wind speed")
+}
+
+// Drag comparison: higher drag yields less downward speed in free fall.
+noDrag = makeParticle(0.0, 10.0, 0.0, 0.0)
+lowDrag = makeParticle(0.0, 10.0, 0.0, 0.0)
+noDragParams = [-9.8, 0.0, 0.0, 0.0, 0.5, 0.0, 0.01]
+highDragParams = [-9.8, 0.5, 0.0, 0.0, 0.5, 0.0, 0.01]
+step = 0
+while (step < 100) {
+    stepParticle(noDrag, noDragParams)
+    stepParticle(lowDrag, highDragParams)
+    step = step + 1
+}
+if (lowDrag[3] <= noDrag[3]) {
+    failures = failures + 1
+    print("  [FAIL] drag did not reduce downward velocity")
+}
+if (lowDrag[1] <= noDrag[1]) {
+    failures = failures + 1
+    print("  [FAIL] drag did not slow fall distance")
+}
+
+// Boundary: zero restitution clamps velocity and stops bouncing.
+dead = makeParticle(0.0, 1.0, 0.0, 0.0)
+deadParams = [-9.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01]
+step = 0
+while (step < 200) {
+    stepParticle(dead, deadParams)
+    step = step + 1
+}
+if (absVal(dead[1]) > 0.000001 || absVal(dead[3]) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] zero restitution particle did not settle on ground")
+}
+
+// Boundary: upward moving particle at ground gets clamped without bounce impulse.
+upward = makeParticle(0.0, 0.0, 0.0, 5.0)
+upParams = [-9.8, 0.0, 0.0, 0.0, 0.8, 0.0, 0.001]
+stepParticle(upward, upParams)
+if (upward[1] <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] upward particle from ground did not leave ground")
+}
+
+// Boundary: horizontal drag damps lateral velocity toward zero.
+damp = makeParticle(0.0, 5.0, 2.0, 0.0)
+dampParams = [0.0, 0.5, 0.0, 0.0, 0.5, 0.0, 0.01]
+step = 0
+while (step < 100) {
+    stepParticle(damp, dampParams)
+    step = step + 1
+}
+if (damp[2] >= 2.0 || damp[2] <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] horizontal drag decay mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] particleSystemGravityDragGroundBounce verified in", elapsed, "ms")
+} else {
+    print("[FAIL] particleSystemGravityDragGroundBounce had", failures, "assertion failures")
+}
