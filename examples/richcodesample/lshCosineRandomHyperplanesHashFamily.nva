@@ -1,0 +1,235 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+import stdlib math as m
+
+// Locality-Sensitive Hashing for cosine similarity using random hyperplane families
+
+print("=== Nevaarize LSH Cosine Random Hyperplanes Hash Family ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func makeHyperplanes(numPlanes, dims) {
+    planes = []
+    seed = 20260317
+    p = 0
+    while (p < numPlanes) {
+        vec = []
+        d = 0
+        while (d < dims) {
+            seed = (seed * 25173 + 13849) % 65536
+            vec.push((seed % 2001) - 1000)
+            d = d + 1
+        }
+        planes.push(vec)
+        p = p + 1
+    }
+    return planes
+}
+
+func dotPlane(plane, vec) {
+    total = 0
+    i = 0
+    while (i < vec.size()) {
+        total = total + plane[i] * vec[i]
+        i = i + 1
+    }
+    return total
+}
+
+func familySignatures(planes, vec, numFamilies, bitsPerFamily) {
+    sigs = []
+    f = 0
+    while (f < numFamilies) {
+        code = 0
+        b = 0
+        while (b < bitsPerFamily) {
+            plane = planes[f * bitsPerFamily + b]
+            projection = dotPlane(plane, vec)
+            code = code * 2
+            if (projection > 0) {
+                code = code + 1
+            }
+            b = b + 1
+        }
+        sigs.push(code)
+        f = f + 1
+    }
+    return sigs
+}
+
+func matchingBits(sigA, sigB, bitsPerFamily) {
+    matches = 0
+    f = 0
+    while (f < sigA.size()) {
+        b = 0
+        while (b < bitsPerFamily) {
+            ba = (sigA[f] >> b) & 1
+            bb = (sigB[f] >> b) & 1
+            if (ba == bb) {
+                matches = matches + 1
+            }
+            b = b + 1
+        }
+        f = f + 1
+    }
+    return matches
+}
+
+func signatureKey(sigs, numFamilies) {
+    key = ""
+    f = 0
+    while (f < numFamilies) {
+        key = key + ":" + sigs[f]
+        f = f + 1
+    }
+    return key
+}
+
+func addToIndex(index, docId, sigs, numFamilies) {
+    f = 0
+    while (f < numFamilies) {
+        bucketKey = "" + f + ":" + sigs[f]
+        if (index.has(bucketKey)) {
+            bucket = index[bucketKey]
+            bucket.push(docId)
+            index[bucketKey] = bucket
+        } else {
+            index[bucketKey] = [docId]
+        }
+        f = f + 1
+    }
+}
+
+func queryIndex(index, querySigs, numFamilies) {
+    seen = {}
+    result = []
+    f = 0
+    while (f < numFamilies) {
+        bucketKey = "" + f + ":" + querySigs[f]
+        if (index.has(bucketKey)) {
+            bucket = index[bucketKey]
+            j = 0
+            while (j < bucket.size()) {
+                id = bucket[j]
+                if (!seen.has(id)) {
+                    seen[id] = 1
+                    result.push(id)
+                }
+                j = j + 1
+            }
+        }
+        f = f + 1
+    }
+    return result
+}
+
+func containsInt(arr, target) {
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] == target) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+failures = 0
+dims = 12
+numFamilies = 8
+bitsPerFamily = 10
+totalBits = numFamilies * bitsPerFamily
+planes = makeHyperplanes(numFamilies * bitsPerFamily, dims)
+
+docA = [1, 2, 3, 1, 0, 2, 1, 0, 1, 2, 1, 0]
+docNear = [1, 2, 2, 1, 1, 2, 1, 0, 1, 2, 0, 0]
+docOpposite = [-1, -2, -3, -1, 0, -2, -1, 0, -1, -2, -1, 0]
+docOther = [1, -2, 3, 0, 1, -2, 1, 0, -1, 2, 1, 0]
+docZero = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+docDuplicate = [1, 2, 3, 1, 0, 2, 1, 0, 1, 2, 1, 0]
+
+sigA = familySignatures(planes, docA, numFamilies, bitsPerFamily)
+sigNear = familySignatures(planes, docNear, numFamilies, bitsPerFamily)
+sigOpposite = familySignatures(planes, docOpposite, numFamilies, bitsPerFamily)
+sigOther = familySignatures(planes, docOther, numFamilies, bitsPerFamily)
+sigZero = familySignatures(planes, docZero, numFamilies, bitsPerFamily)
+sigDuplicate = familySignatures(planes, docDuplicate, numFamilies, bitsPerFamily)
+
+matchSelf = matchingBits(sigA, sigA, bitsPerFamily)
+failures = failures + check(matchSelf == totalBits, "identical vectors must agree on every hyperplane bit")
+failures = failures + check(signatureKey(sigA, numFamilies) == signatureKey(sigDuplicate, numFamilies), "cloned vectors must share family signature key")
+
+matchNear = matchingBits(sigA, sigNear, bitsPerFamily)
+failures = failures + check(matchNear * 4 > totalBits * 3, "near duplicate vectors must have high bit agreement")
+
+matchOpposite = matchingBits(sigA, sigOpposite, bitsPerFamily)
+failures = failures + check(matchOpposite * 10 <= totalBits, "opposite vectors must have low bit agreement")
+
+matchOther = matchingBits(sigA, sigOther, bitsPerFamily)
+failures = failures + check(matchOther * 20 >= totalBits * 3 && matchOther * 20 <= totalBits * 17, "moderately aligned vectors must show mid range agreement")
+
+allZero = 1
+f = 0
+while (f < numFamilies) {
+    if (sigZero[f] != 0) {
+        allZero = 0
+    }
+    f = f + 1
+}
+failures = failures + check(allZero == 1, "zero vector boundary case must hash to all zero signatures")
+
+estSelf = m.Cos(m.PI * (1.0 - (matchSelf * 1.0 / totalBits)))
+estNear = m.Cos(m.PI * (1.0 - (matchNear * 1.0 / totalBits)))
+estOpposite = m.Cos(m.PI * (1.0 - (matchOpposite * 1.0 / totalBits)))
+failures = failures + check(estSelf > 0.999, "estimated cosine for identical vectors must be near one")
+failures = failures + check(estNear > 0.8, "estimated cosine for near vectors must stay high")
+failures = failures + check(estOpposite < -0.8, "estimated cosine for opposite vectors must stay low")
+
+index = {}
+docs = [docA, docNear, docOpposite, docOther, docZero, docDuplicate]
+docId = 0
+while (docId < docs.size()) {
+    sigs = familySignatures(planes, docs[docId], numFamilies, bitsPerFamily)
+    addToIndex(index, docId, sigs, numFamilies)
+    docId = docId + 1
+}
+
+candidates = queryIndex(index, sigA, numFamilies)
+failures = failures + check(containsInt(candidates, 0) == 1, "query bucket retrieval must include itself")
+failures = failures + check(containsInt(candidates, 5) == 1, "query bucket retrieval must include exact duplicate")
+zeroCandidates = queryIndex(index, sigZero, numFamilies)
+failures = failures + check(containsInt(zeroCandidates, 4) == 1, "zero vector bucket retrieval must include zero vector document")
+seenCheck = {}
+uniqueOk = 1
+i = 0
+while (i < candidates.size()) {
+    id = candidates[i]
+    if (seenCheck.has(id)) {
+        uniqueOk = 0
+    }
+    seenCheck[id] = 1
+    if (id < 0 || id >= docs.size()) {
+        uniqueOk = 0
+    }
+    i = i + 1
+}
+failures = failures + check(uniqueOk == 1, "candidate retrieval must return unique valid document ids")
+
+print("  Bit agreement self:", matchSelf, "of", totalBits)
+print("  Bit agreement near:", matchNear, "of", totalBits)
+print("  Bit agreement opposite:", matchOpposite, "of", totalBits)
+print("  Candidate count:", candidates.size())
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lshCosineRandomHyperplanesHashFamily verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lshCosineRandomHyperplanesHashFamily had", failures, "assertion failures")
+}
