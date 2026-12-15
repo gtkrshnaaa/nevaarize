@@ -1,0 +1,504 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Partial Redundancy Elimination Suite ===")
+
+func exprKey(e) {
+    op = e[0]
+    if (op == "var") {
+        return "v:" + e[1]
+    }
+    if (op == "const") {
+        return "c:" + e[1]
+    }
+    if (op == "neg") {
+        return "(-" + exprKey(e[1]) + ")"
+    }
+    return "(" + exprKey(e[1]) + op + exprKey(e[2]) + ")"
+}
+
+func exprContainsVar(e, name) {
+    op = e[0]
+    if (op == "var") {
+        if (e[1] == name) {
+            return 1
+        }
+        return 0
+    }
+    if (op == "const") {
+        return 0
+    }
+    if (op == "neg") {
+        return exprContainsVar(e[1], name)
+    }
+    if (exprContainsVar(e[1], name) == 1 || exprContainsVar(e[2], name) == 1) {
+        return 1
+    }
+    return 0
+}
+
+func evalExprCfg(e, vars) {
+    op = e[0]
+    if (op == "var") {
+        return vars[e[1]]
+    }
+    if (op == "const") {
+        return e[1]
+    }
+    if (op == "neg") {
+        return 0 - evalExprCfg(e[1], vars)
+    }
+    a = evalExprCfg(e[1], vars)
+    b = evalExprCfg(e[2], vars)
+    if (op == "add") {
+        return a + b
+    } elif (op == "sub") {
+        return a - b
+    } elif (op == "mul") {
+        return a * b
+    }
+    return 0
+}
+
+func copyMap(m) {
+    out = {}
+    keys = m.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        out[k] = m[k]
+        i = i + 1
+    }
+    return out
+}
+
+func mapsEqual(a, b) {
+    ak = a.keys()
+    bk = b.keys()
+    if (ak.size() != bk.size()) {
+        return 0
+    }
+    i = 0
+    while (i < ak.size()) {
+        k = ak[i]
+        if (!b.has(k)) {
+            return 0
+        }
+        if (a[k] != b[k]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func removeUsingVar(availMap, exprMap, varName) {
+    out = {}
+    keys = availMap.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        if (exprContainsVar(exprMap[k], varName) == 0) {
+            out[k] = availMap[k]
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func transferBlock(inMap, stmts, exprMap) {
+    outMap = copyMap(inMap)
+    i = 0
+    while (i < stmts.size()) {
+        st = stmts[i]
+        op = st[0]
+        if (op == "assign") {
+            dest = st[1]
+            e = st[2]
+            k = exprKey(e)
+            outMap = removeUsingVar(outMap, exprMap, dest)
+            outMap[k] = dest
+        } elif (op == "copy") {
+            dest = st[1]
+            outMap = removeUsingVar(outMap, exprMap, dest)
+        }
+        i = i + 1
+    }
+    return outMap
+}
+
+func mergeMaps(a, b) {
+    out = {}
+    ak = a.keys()
+    i = 0
+    while (i < ak.size()) {
+        k = ak[i]
+        if (b.has(k)) {
+            av = a[k]
+            bv = b[k]
+            if (av == "*" && bv == "*") {
+                out[k] = "*"
+            } elif (av == "*") {
+                out[k] = bv
+            } elif (bv == "*") {
+                out[k] = av
+            } elif (av == bv) {
+                out[k] = av
+            }
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func buildSuccsPreds(blocks) {
+    succs = []
+    preds = []
+    i = 0
+    while (i < blocks.size()) {
+        succs.push([])
+        preds.push([])
+        i = i + 1
+    }
+    b = 0
+    while (b < blocks.size()) {
+        term = blocks[b][2]
+        top = term[0]
+        if (top == "jump") {
+            succs[b].push(term[1])
+        } elif (top == "branch") {
+            succs[b].push(term[2])
+            succs[b].push(term[3])
+        }
+        b = b + 1
+    }
+    b = 0
+    while (b < blocks.size()) {
+        i = 0
+        while (i < succs[b].size()) {
+            tIdx = succs[b][i]
+            preds[tIdx].push(b)
+            i = i + 1
+        }
+        b = b + 1
+    }
+    return [succs, preds]
+}
+
+func collectExprs(blocks) {
+    keys = []
+    exprMap = {}
+    canonMap = {}
+    b = 0
+    while (b < blocks.size()) {
+        stmts = blocks[b][1]
+        s = 0
+        while (s < stmts.size()) {
+            st = stmts[s]
+            if (st[0] == "assign") {
+                e = st[2]
+                k = exprKey(e)
+                if (!exprMap.has(k)) {
+                    exprMap[k] = e
+                    keys.push(k)
+                    canonMap[k] = st[1]
+                }
+            }
+            s = s + 1
+        }
+        b = b + 1
+    }
+    return [keys, exprMap, canonMap]
+}
+
+func availability(blocks, preds, keys, exprMap) {
+    topMap = {}
+    i = 0
+    while (i < keys.size()) {
+        topMap[keys[i]] = "*"
+        i = i + 1
+    }
+    availIn = []
+    availOut = []
+    b = 0
+    while (b < blocks.size()) {
+        availIn.push({})
+        availOut.push({})
+        b = b + 1
+    }
+    b = 1
+    while (b < blocks.size()) {
+        availIn[b] = copyMap(topMap)
+        b = b + 1
+    }
+    changed = 1
+    rounds = 0
+    while (changed == 1 && rounds < 100) {
+        changed = 0
+        b = 0
+        while (b < blocks.size()) {
+            newIn = {}
+            if (b != 0) {
+                pList = preds[b]
+                if (pList.size() > 0) {
+                    newIn = copyMap(availOut[pList[0]])
+                    pi = 1
+                    while (pi < pList.size()) {
+                        newIn = mergeMaps(newIn, availOut[pList[pi]])
+                        pi = pi + 1
+                    }
+                }
+            }
+            newOut = transferBlock(newIn, blocks[b][1], exprMap)
+            if (mapsEqual(newIn, availIn[b]) == 0) {
+                availIn[b] = newIn
+                changed = 1
+            }
+            if (mapsEqual(newOut, availOut[b]) == 0) {
+                availOut[b] = newOut
+                changed = 1
+            }
+            b = b + 1
+        }
+        rounds = rounds + 1
+    }
+    return [availIn, availOut]
+}
+
+func availableConcrete(m, k) {
+    if (!m.has(k)) {
+        return 0
+    }
+    v = m[k]
+    if (v == "*" || v == "") {
+        return 0
+    }
+    return 1
+}
+
+func blockHasCompute(block, key) {
+    stmts = block[1]
+    i = 0
+    while (i < stmts.size()) {
+        st = stmts[i]
+        if (st[0] == "assign" && exprKey(st[2]) == key) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func countComputes(blocks, key) {
+    count = 0
+    b = 0
+    while (b < blocks.size()) {
+        stmts = blocks[b][1]
+        i = 0
+        while (i < stmts.size()) {
+            st = stmts[i]
+            if (st[0] == "assign" && exprKey(st[2]) == key) {
+                count = count + 1
+            }
+            i = i + 1
+        }
+        b = b + 1
+    }
+    return count
+}
+
+func runPre(blocks) {
+    meta = collectExprs(blocks)
+    keys = meta[0]
+    exprMap = meta[1]
+    canonMap = meta[2]
+    sp = buildSuccsPreds(blocks)
+    preds = sp[1]
+    avail = availability(blocks, preds, keys, exprMap)
+    inserted = 0
+    b = 0
+    while (b < blocks.size()) {
+        stmts = blocks[b][1]
+        s = 0
+        while (s < stmts.size()) {
+            st = stmts[s]
+            if (st[0] == "assign") {
+                e = st[2]
+                k = exprKey(e)
+                if (preds[b].size() >= 2 && availableConcrete(avail[0][b], k) == 0) {
+                    haveCount = 0
+                    missingPreds = []
+                    pi = 0
+                    while (pi < preds[b].size()) {
+                        p = preds[b][pi]
+                        if (availableConcrete(avail[1][p], k) == 1) {
+                            haveCount = 1
+                        } else {
+                            missingPreds.push(p)
+                        }
+                        pi = pi + 1
+                    }
+                    if (haveCount == 1 && missingPreds.size() > 0) {
+                        canon = canonMap[k]
+                        mi = 0
+                        while (mi < missingPreds.size()) {
+                            p = missingPreds[mi]
+                            if (blockHasCompute(blocks[p], k) == 0) {
+                                blocks[p][1].push(["assign", canon, e])
+                                inserted = inserted + 1
+                            }
+                            mi = mi + 1
+                        }
+                    }
+                }
+            }
+            s = s + 1
+        }
+        b = b + 1
+    }
+    avail2 = availability(blocks, preds, keys, exprMap)
+    eliminated = 0
+    b = 0
+    while (b < blocks.size()) {
+        running = copyMap(avail2[0][b])
+        stmts = blocks[b][1]
+        newStmts = []
+        s = 0
+        while (s < stmts.size()) {
+            st = stmts[s]
+            op = st[0]
+            if (op == "assign") {
+                dest = st[1]
+                e = st[2]
+                k = exprKey(e)
+                if (availableConcrete(running, k) == 1 && running[k] != dest) {
+                    newStmts.push(["copy", dest, running[k]])
+                    eliminated = eliminated + 1
+                    running = removeUsingVar(running, exprMap, dest)
+                } else {
+                    newStmts.push(st)
+                    running = removeUsingVar(running, exprMap, dest)
+                    running[k] = dest
+                }
+            } elif (op == "copy") {
+                newStmts.push(st)
+                running = removeUsingVar(running, exprMap, st[1])
+            } else {
+                newStmts.push(st)
+            }
+            s = s + 1
+        }
+        blocks[b][1] = newStmts
+        b = b + 1
+    }
+    return [blocks, [inserted, eliminated]]
+}
+
+func runCfg(blocks, inputs) {
+    vars = copyMap(inputs)
+    current = 0
+    steps = 0
+    done = 0
+    result = -1
+    while (steps < 200 && done == 0) {
+        block = blocks[current]
+        stmts = block[1]
+        i = 0
+        while (i < stmts.size()) {
+            st = stmts[i]
+            op = st[0]
+            if (op == "assign") {
+                vars[st[1]] = evalExprCfg(st[2], vars)
+            } elif (op == "copy") {
+                vars[st[1]] = vars[st[2]]
+            }
+            i = i + 1
+        }
+        term = block[2]
+        top = term[0]
+        if (top == "jump") {
+            current = term[1]
+        } elif (top == "branch") {
+            if (vars[term[1]] != 0) {
+                current = term[2]
+            } else {
+                current = term[3]
+            }
+        } elif (top == "halt") {
+            result = vars[term[1]]
+            done = 1
+        }
+        steps = steps + 1
+    }
+    return result
+}
+
+failures = [0]
+
+func check(cond, label, failures) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [CHECK FAIL]", label)
+    }
+    return 0
+}
+
+cfgA = [
+    [0, [], ["branch", "cond", 1, 2]],
+    [1, [["assign", "p", ["add", ["var", "x"], ["var", "y"]]], ["assign", "q", ["mul", ["var", "p"], ["var", "a"]]]], ["jump", 3]],
+    [2, [["assign", "r", ["sub", ["var", "z"], ["var", "a"]]]], ["jump", 3]],
+    [3, [["assign", "s", ["add", ["var", "x"], ["var", "y"]]], ["assign", "t", ["mul", ["var", "s"], ["var", "b"]]], ["assign", "w", ["add", ["var", "t"], ["var", "s"]]]], ["halt", "w"]]
+]
+
+inputsA1 = {"x": 2, "y": 3, "a": 4, "b": 5, "z": 7, "cond": 1}
+inputsA2 = {"x": 2, "y": 3, "a": 4, "b": 5, "z": 7, "cond": 0}
+inputsA3 = {"x": 4, "y": 6, "a": 3, "b": 7, "z": 2, "cond": 1}
+inputsA4 = {"x": 4, "y": 6, "a": 3, "b": 7, "z": 2, "cond": 0}
+origA1 = runCfg(cfgA, inputsA1)
+origA2 = runCfg(cfgA, inputsA2)
+origA3 = runCfg(cfgA, inputsA3)
+origA4 = runCfg(cfgA, inputsA4)
+preA = runPre(cfgA)
+statsA = preA[1]
+check(origA1 == 30 && origA2 == 30, "case A original result", failures)
+check(statsA[0] == 1, "case A inserted one predecessor computation", failures)
+check(statsA[1] == 1, "case A eliminated one redundant computation", failures)
+check(runCfg(cfgA, inputsA1) == origA1 && runCfg(cfgA, inputsA2) == origA2, "case A transformed result matches", failures)
+check(runCfg(cfgA, inputsA3) == origA3 && runCfg(cfgA, inputsA4) == origA4, "case A second input matches", failures)
+keyXY = exprKey(["add", ["var", "x"], ["var", "y"]])
+check(countComputes(cfgA, keyXY) == 2, "case A expression computed on both branches", failures)
+check(blockHasCompute(cfgA[2], keyXY) == 1, "case A inserted in under available branch", failures)
+check(cfgA[3][1][0][0] == "copy" && cfgA[3][1][0][2] == "p", "case A merge block uses copy from p", failures)
+
+cfgB = [
+    [0, [["assign", "p", ["add", ["var", "x"], ["var", "y"]]]], ["jump", 1]],
+    [1, [["assign", "s", ["add", ["var", "x"], ["var", "y"]]], ["assign", "t", ["mul", ["var", "s"], ["var", "a"]]]], ["halt", "t"]]
+]
+inputsB = {"x": 2, "y": 3, "a": 4}
+origB = runCfg(cfgB, inputsB)
+preB = runPre(cfgB)
+statsB = preB[1]
+check(origB == 20, "case B original result", failures)
+check(statsB[0] == 0 && statsB[1] == 1, "case B full redundancy only eliminates", failures)
+check(runCfg(cfgB, inputsB) == origB, "case B transformed result matches", failures)
+check(cfgB[1][1][0][0] == "copy" && cfgB[1][1][0][2] == "p", "case B replaced by copy", failures)
+
+cfgC = [
+    [0, [["assign", "u", ["mul", ["add", ["var", "x"], ["var", "y"]], ["var", "a"]]]], ["jump", 1]],
+    [1, [["assign", "v", ["mul", ["add", ["var", "x"], ["var", "y"]], ["var", "a"]]], ["assign", "w", ["add", ["var", "v"], ["var", "z"]]]], ["halt", "w"]]
+]
+inputsC = {"x": 2, "y": 3, "a": 4, "z": 9}
+origC = runCfg(cfgC, inputsC)
+preC = runPre(cfgC)
+statsC = preC[1]
+check(origC == 29, "case C original result", failures)
+check(statsC[0] == 0 && statsC[1] == 1, "case C nested expression eliminated", failures)
+check(runCfg(cfgC, inputsC) == origC, "case C transformed result matches", failures)
+
+print("  Case A inserted:", statsA[0], "eliminated:", statsA[1])
+elapsed = t.millis() - suiteStartTime
+if (failures[0] == 0) {
+    print("[PASS] partialRedundancyEliminationLazyCode verified in", elapsed, "ms")
+} else {
+    print("[FAIL] partialRedundancyEliminationLazyCode failures:", failures[0])
+}
