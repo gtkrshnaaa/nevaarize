@@ -1,0 +1,244 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+// Flat vector index performing exhaustive L2 and cosine nearest neighbor search.
+print("=== Nevaarize Vector Flat Exhaustive L2 Cosine Search ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func vecAbs(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+func vecApprox(a, b) {
+    if (vecAbs(a - b) <= 0.000001) {
+        return 1
+    }
+    return 0
+}
+
+func l2Squared(a, b) {
+    sum = 0.0
+    i = 0
+    while (i < a.size()) {
+        d = a[i] - b[i]
+        sum = sum + d * d
+        i = i + 1
+    }
+    return sum
+}
+
+func l2Distance(a, b) {
+    return m.Sqrt(l2Squared(a, b))
+}
+
+func dotProduct(a, b) {
+    sum = 0.0
+    i = 0
+    while (i < a.size()) {
+        sum = sum + a[i] * b[i]
+        i = i + 1
+    }
+    return sum
+}
+
+func vectorNorm(a) {
+    return m.Sqrt(dotProduct(a, a))
+}
+
+func cosineSimilarity(a, b) {
+    normA = vectorNorm(a)
+    normB = vectorNorm(b)
+    if (normA <= 0.000000001 || normB <= 0.000000001) {
+        return 0.0
+    }
+    return dotProduct(a, b) / (normA * normB)
+}
+
+// Entries layout: [id, vector]. Returns array of [id, distanceSquared] ranked ascending.
+func rankL2(query, entries) {
+    ranked = []
+    i = 0
+    while (i < entries.size()) {
+        e = entries[i]
+        ranked.push([e[0], l2Squared(query, e[1])])
+        i = i + 1
+    }
+    i = 1
+    while (i < ranked.size()) {
+        cur = ranked[i]
+        j = i - 1
+        while (j >= 0 && (ranked[j][1] > cur[1] || (ranked[j][1] == cur[1] && ranked[j][0] > cur[0]))) {
+            ranked[j + 1] = ranked[j]
+            j = j - 1
+        }
+        ranked[j + 1] = cur
+        i = i + 1
+    }
+    return ranked
+}
+
+// Returns array of [id, similarity] ranked descending similarity, tie smaller id.
+func rankCosine(query, entries) {
+    ranked = []
+    i = 0
+    while (i < entries.size()) {
+        e = entries[i]
+        ranked.push([e[0], cosineSimilarity(query, e[1])])
+        i = i + 1
+    }
+    i = 1
+    while (i < ranked.size()) {
+        cur = ranked[i]
+        j = i - 1
+        while (j >= 0 && (ranked[j][1] < cur[1] || (ranked[j][1] == cur[1] && ranked[j][0] > cur[0]))) {
+            ranked[j + 1] = ranked[j]
+            j = j - 1
+        }
+        ranked[j + 1] = cur
+        i = i + 1
+    }
+    return ranked
+}
+
+func nearestL2(query, entries) {
+    if (entries.size() == 0) {
+        return [-1, 0.0]
+    }
+    ranked = rankL2(query, entries)
+    return ranked[0]
+}
+
+func nearestCosine(query, entries) {
+    if (entries.size() == 0) {
+        return [-1, 0.0]
+    }
+    ranked = rankCosine(query, entries)
+    return ranked[0]
+}
+
+func topK(ranked, k) {
+    limit = k
+    if (limit < 0) {
+        limit = 0
+    }
+    if (limit > ranked.size()) {
+        limit = ranked.size()
+    }
+    out = []
+    i = 0
+    while (i < limit) {
+        out.push(ranked[i])
+        i = i + 1
+    }
+    return out
+}
+
+func runFlatSuite() {
+    failures = 0
+
+    entries = [
+        [0, [1.0, 0.0, 0.0]],
+        [1, [0.0, 1.0, 0.0]],
+        [2, [2.0, 0.0, 0.0]],
+        [3, [0.0, 2.0, 0.0]],
+        [4, [1.0, 1.0, 0.0]],
+        [5, [-1.0, 0.0, 0.0]],
+        [6, [0.0, 0.0, 1.0]]
+    ]
+
+    q1 = [1.0, 0.0, 0.0]
+    l2Rank = rankL2(q1, entries)
+    expectedOrder = [0, 2, 4, 1, 6, 5, 3]
+    i = 0
+    while (i < expectedOrder.size()) {
+        failures = failures + check(l2Rank[i][0] == expectedOrder[i], "L2 ranking order mismatch")
+        i = i + 1
+    }
+    failures = failures + check(vecApprox(l2Rank[0][1], 0.0), "L2 exact match distance must be zero")
+    failures = failures + check(vecApprox(l2Rank[1][1], 1.0), "L2 second nearest squared distance mismatch")
+    failures = failures + check(vecApprox(l2Distance(q1, entries[2][1]), 1.0), "L2 Euclidean distance mismatch")
+
+    nnL2 = nearestL2(q1, entries)
+    failures = failures + check(nnL2[0] == 0 && vecApprox(nnL2[1], 0.0), "nearest L2 for unit query mismatch")
+    top3L2 = topK(l2Rank, 3)
+    failures = failures + check(top3L2.size() == 3, "topK three size mismatch")
+    failures = failures + check(top3L2[0][0] == 0 && top3L2[1][0] == 2 && top3L2[2][0] == 4, "topK L2 ids mismatch")
+    failures = failures + check(vecApprox(top3L2[2][1], 1.0), "topK third distance mismatch")
+    failures = failures + check(topK(l2Rank, 0).size() == 0, "topK zero size mismatch")
+    failures = failures + check(topK(l2Rank, 100).size() == 7, "topK over size clamp mismatch")
+
+    cosRank = rankCosine(q1, entries)
+    expectedCosOrder = [0, 2, 4, 1, 3, 6, 5]
+    i = 0
+    while (i < expectedCosOrder.size()) {
+        failures = failures + check(cosRank[i][0] == expectedCosOrder[i], "cosine ranking order mismatch")
+        i = i + 1
+    }
+    failures = failures + check(vecApprox(cosRank[0][1], 1.0), "cosine identical direction similarity must be one")
+    failures = failures + check(vecApprox(cosRank[2][1], 0.70710678), "cosine forty five degree similarity mismatch")
+    failures = failures + check(vecApprox(cosRank[6][1], -1.0), "cosine opposite similarity must be minus one")
+
+    nnCos = nearestCosine(q1, entries)
+    failures = failures + check(nnCos[0] == 0 && vecApprox(nnCos[1], 1.0), "nearest cosine tie break mismatch")
+    qOpp = [-1.0, 0.0, 0.0]
+    nnOpp = nearestCosine(qOpp, entries)
+    failures = failures + check(nnOpp[0] == 5 && vecApprox(nnOpp[1], 1.0), "nearest cosine for opposite query mismatch")
+
+    // Zero query vector boundary: cosine falls back to zero similarity, L2 still ranks.
+    qZero = [0.0, 0.0, 0.0]
+    cosZero = rankCosine(qZero, entries)
+    i = 0
+    while (i < cosZero.size()) {
+        failures = failures + check(vecApprox(cosZero[i][1], 0.0), "zero vector cosine similarity must be zero")
+        i = i + 1
+    }
+    nnZeroCos = nearestCosine(qZero, entries)
+    failures = failures + check(nnZeroCos[0] == 0 && vecApprox(nnZeroCos[1], 0.0), "zero vector cosine nearest tie mismatch")
+    nnZeroL2 = nearestL2(qZero, entries)
+    failures = failures + check(nnZeroL2[0] == 0 && vecApprox(nnZeroL2[1], 1.0), "zero query L2 nearest mismatch")
+
+    // Monotonic distance and similarity bounds.
+    i = 1
+    while (i < l2Rank.size()) {
+        failures = failures + check(l2Rank[i - 1][1] <= l2Rank[i][1], "L2 ranked distances must be nondecreasing")
+        i = i + 1
+    }
+    i = 0
+    while (i < cosRank.size()) {
+        sim = cosRank[i][1]
+        failures = failures + check(sim >= -1.000001 && sim <= 1.000001, "cosine similarity must stay in range")
+        i = i + 1
+    }
+
+    // Empty and single entry boundaries.
+    emptyL2 = nearestL2(q1, [])
+    failures = failures + check(emptyL2[0] == -1, "empty index nearest L2 must miss")
+    emptyCos = nearestCosine(q1, [])
+    failures = failures + check(emptyCos[0] == -1, "empty index nearest cosine must miss")
+    failures = failures + check(rankL2(q1, []).size() == 0, "empty index L2 rank must be empty")
+    single = [[7, [3.0, 4.0, 0.0]]]
+    singleL2 = nearestL2([3.0, 4.0, 0.0], single)
+    failures = failures + check(singleL2[0] == 7 && vecApprox(singleL2[1], 0.0), "single entry L2 search mismatch")
+    singleCos = nearestCosine([3.0, 4.0, 0.0], single)
+    failures = failures + check(singleCos[0] == 7 && vecApprox(singleCos[1], 1.0), "single entry cosine search mismatch")
+
+    if (failures == 0) {
+        elapsed = t.millis() - suiteStartTime
+        print("[PASS] vectorFlatExhaustiveL2CosineSearch verified in", elapsed, "ms")
+    } else {
+        print("[FAIL] vectorFlatExhaustiveL2CosineSearch had", failures, "assertion failures")
+    }
+}
+
+runFlatSuite()
