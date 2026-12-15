@@ -1,0 +1,266 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// Boolean query parser with AND, OR, NOT, grouping, and field prefixes
+
+print("=== Nevaarize Boolean Query String Parser AST Suite ===")
+
+func isQueryDelim(ch) {
+    if (ch == " ") { return 1 }
+    if (ch == "(") { return 1 }
+    if (ch == ")") { return 1 }
+    if (ch == ":") { return 1 }
+    return 0
+}
+
+func tokenizeQuery(q) {
+    toks = []
+    n = s.length(q)
+    i = 0
+    while (i < n) {
+        ch = s.charAt(q, i)
+        if (ch == " ") {
+            i = i + 1
+        } elif (ch == "(" || ch == ")" || ch == ":") {
+            toks.push(ch)
+            i = i + 1
+        } else {
+            word = ""
+            active = 1
+            while (i < n && active == 1) {
+                c = s.charAt(q, i)
+                if (isQueryDelim(c) == 1) {
+                    active = 0
+                } else {
+                    word = word + c
+                    i = i + 1
+                }
+            }
+            toks.push(word)
+        }
+    }
+    return toks
+}
+
+func parseOrExpr(tokens, pos) {
+    leftRes = parseAndExpr(tokens, pos)
+    node = leftRes[0]
+    cur = leftRes[1]
+    while (cur < tokens.size() && tokens[cur] == "OR") {
+        rightRes = parseAndExpr(tokens, cur + 1)
+        node = ["or", node, rightRes[0]]
+        cur = rightRes[1]
+    }
+    return [node, cur]
+}
+
+func parseAndExpr(tokens, pos) {
+    leftRes = parseNotExpr(tokens, pos)
+    node = leftRes[0]
+    cur = leftRes[1]
+    while (cur < tokens.size() && tokens[cur] == "AND") {
+        rightRes = parseNotExpr(tokens, cur + 1)
+        node = ["and", node, rightRes[0]]
+        cur = rightRes[1]
+    }
+    return [node, cur]
+}
+
+func parseNotExpr(tokens, pos) {
+    if (pos < tokens.size() && tokens[pos] == "NOT") {
+        childRes = parseNotExpr(tokens, pos + 1)
+        return [["not", childRes[0]], childRes[1]]
+    }
+    return parsePrimaryExpr(tokens, pos)
+}
+
+func parsePrimaryExpr(tokens, pos) {
+    tok = tokens[pos]
+    if (tok == "(") {
+        inner = parseOrExpr(tokens, pos + 1)
+        endPos = inner[1]
+        if (endPos < tokens.size() && tokens[endPos] == ")") {
+            endPos = endPos + 1
+        }
+        return [inner[0], endPos]
+    }
+    if (pos + 2 < tokens.size() && tokens[pos + 1] == ":") {
+        return [["term", tok, tokens[pos + 2]], pos + 3]
+    }
+    return [["term", "", tok], pos + 1]
+}
+
+func parseQueryText(q) {
+    toks = tokenizeQuery(q)
+    res = parseOrExpr(toks, 0)
+    return res[0]
+}
+
+func parseQueryWithPos(q) {
+    toks = tokenizeQuery(q)
+    res = parseOrExpr(toks, 0)
+    return [res[0], res[1], toks.size()]
+}
+
+func astToText(node) {
+    kind = node[0]
+    if (kind == "term") {
+        if (node[1] == "") { return node[2] }
+        return node[1] + ":" + node[2]
+    }
+    if (kind == "not") {
+        return "NOT(" + astToText(node[1]) + ")"
+    }
+    if (kind == "and") {
+        return "(" + astToText(node[1]) + " AND " + astToText(node[2]) + ")"
+    }
+    return "(" + astToText(node[1]) + " OR " + astToText(node[2]) + ")"
+}
+
+func containsSubstring(hay, needle) {
+    n = s.length(hay)
+    m = s.length(needle)
+    if (m == 0) { return 1 }
+    i = 0
+    while (i + m <= n) {
+        j = 0
+        match = 1
+        while (j < m && match == 1) {
+            if (s.charAt(hay, i + j) != s.charAt(needle, j)) {
+                match = 0
+            } else {
+                j = j + 1
+            }
+        }
+        if (match == 1) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func evalBoolAst(node, doc) {
+    kind = node[0]
+    if (kind == "term") {
+        field = node[1]
+        val = node[2]
+        if (field == "") {
+            if (containsSubstring(doc[1], val) == 1) { return 1 }
+            if (containsSubstring(doc[2], val) == 1) { return 1 }
+            return 0
+        }
+        if (field == "title") {
+            return containsSubstring(doc[1], val)
+        }
+        if (field == "body") {
+            return containsSubstring(doc[2], val)
+        }
+        return 0
+    }
+    if (kind == "not") {
+        return 1 - evalBoolAst(node[1], doc)
+    }
+    if (kind == "and") {
+        if (evalBoolAst(node[1], doc) == 0) { return 0 }
+        return evalBoolAst(node[2], doc)
+    }
+    if (evalBoolAst(node[1], doc) == 1) { return 1 }
+    return evalBoolAst(node[2], doc)
+}
+
+doc1 = ["d1", "fast boolean query parser", "supports field prefixes and boolean logic"]
+doc2 = ["d2", "graph traversal notes", "slow breadth first search"]
+doc3 = ["d3", "fast search engine", "boolean query with negation and grouping"]
+doc4 = ["d4", "fast parser guide", "slow legacy mode"]
+
+q1 = "title:fast AND parser OR NOT body:slow"
+ast1 = parseQueryText(q1)
+text1 = astToText(ast1)
+
+q2 = "NOT (alpha OR beta) AND gamma"
+ast2 = parseQueryText(q2)
+text2 = astToText(ast2)
+
+q3 = "a OR b AND c"
+ast3 = parseQueryText(q3)
+text3 = astToText(ast3)
+
+q4 = "NOT NOT a"
+ast4 = parseQueryText(q4)
+text4 = astToText(ast4)
+
+q5 = "(((title:graph OR body:graph) AND NOT title:old))"
+ast5Res = parseQueryWithPos(q5)
+ast5 = ast5Res[0]
+text5 = astToText(ast5)
+
+failures = 0
+
+if (text1 != "((title:fast AND parser) OR NOT(body:slow))") {
+    failures = failures + 1
+    print("  [FAIL] query1 AST mismatch", text1)
+}
+if (text2 != "(NOT((alpha OR beta)) AND gamma)") {
+    failures = failures + 1
+    print("  [FAIL] query2 AST mismatch", text2)
+}
+if (text3 != "(a OR (b AND c))") {
+    failures = failures + 1
+    print("  [FAIL] query3 precedence AST mismatch", text3)
+}
+if (text4 != "NOT(NOT(a))") {
+    failures = failures + 1
+    print("  [FAIL] query4 double negation AST mismatch", text4)
+}
+if (text5 != "((title:graph OR body:graph) AND NOT(title:old))") {
+    failures = failures + 1
+    print("  [FAIL] query5 grouping AST mismatch", text5)
+}
+if (ast5Res[1] != ast5Res[2]) {
+    failures = failures + 1
+    print("  [FAIL] query5 parser did not consume all tokens")
+}
+
+if (evalBoolAst(ast1, doc1) != 1) {
+    failures = failures + 1
+    print("  [FAIL] query1 doc1 expected true")
+}
+if (evalBoolAst(ast1, doc2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] query1 doc2 expected false")
+}
+if (evalBoolAst(ast1, doc3) != 1) {
+    failures = failures + 1
+    print("  [FAIL] query1 doc3 expected true")
+}
+if (evalBoolAst(ast1, doc4) != 1) {
+    failures = failures + 1
+    print("  [FAIL] query1 doc4 expected true")
+}
+
+if (evalBoolAst(ast2, ["d5", "notes", "gamma delta"]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] query2 negated group true case")
+}
+if (evalBoolAst(ast2, ["d6", "notes", "alpha gamma"]) != 0) {
+    failures = failures + 1
+    print("  [FAIL] query2 negated group false case")
+}
+
+tokCheck = tokenizeQuery("title:fast AND (parser OR NOT body:slow)")
+if (tokCheck.size() != 12) {
+    failures = failures + 1
+    print("  [FAIL] token count mismatch", tokCheck.size())
+}
+
+if (astToText(parseQueryText("(((a)))")) != "a") {
+    failures = failures + 1
+    print("  [FAIL] redundant parentheses parse mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] booleanQueryStringParserLuceneAST verified in", elapsed, "ms")
+} else {
+    print("[FAIL] booleanQueryStringParserLuceneAST had", failures, "assertion failures")
+}
