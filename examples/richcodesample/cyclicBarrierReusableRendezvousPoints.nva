@@ -1,0 +1,111 @@
+import stdlib time as t
+
+// Cyclic barrier simulation with reusable rendezvous generations.
+// Barrier state: [parties, arrived, generation, waiters, history]
+
+print("=== Nevaarize Cyclic Barrier Rendezvous ===")
+suiteStartTime = t.millis()
+
+func createBarrier(parties) {
+    return [parties, 0, 0, [], []]
+}
+
+func barrierAwait(barrier, partyId) {
+    barrier[1] = barrier[1] + 1
+    waiters = barrier[3]
+    waiters.push(partyId)
+    if (barrier[1] == barrier[0]) {
+        gen = barrier[2] + 1
+        released = []
+        i = 0
+        while (i < waiters.size()) {
+            released.push(waiters[i])
+            i = i + 1
+        }
+        barrier[2] = gen
+        barrier[1] = 0
+        barrier[3] = []
+        barrier[4].push([gen, released])
+        return [gen, released]
+    }
+    return [0, []]
+}
+
+failures = 0
+
+barrier = createBarrier(3)
+r1 = barrierAwait(barrier, 10)
+r2 = barrierAwait(barrier, 11)
+r3 = barrierAwait(barrier, 12)
+if (r1[0] != 0 || r1[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] first arrival released early")
+}
+if (r2[0] != 0 || r2[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] second arrival released early")
+}
+if (r3[0] != 1 || r3[1].size() != 3 || r3[1][0] != 10 || r3[1][1] != 11 || r3[1][2] != 12) {
+    failures = failures + 1
+    print("  [FAIL] first rendezvous release mismatch")
+}
+if (barrier[1] != 0 || barrier[3].size() != 0 || barrier[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] barrier state not reset after rendezvous")
+}
+
+// Barrier must be reusable for subsequent generations.
+t1 = barrierAwait(barrier, 20)
+t2 = barrierAwait(barrier, 21)
+t3 = barrierAwait(barrier, 22)
+if (t1[0] != 0 || t2[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] second generation released early")
+}
+if (t3[0] != 2 || t3[1][0] != 20 || t3[1][1] != 21 || t3[1][2] != 22) {
+    failures = failures + 1
+    print("  [FAIL] second rendezvous mismatch")
+}
+
+u1 = barrierAwait(barrier, 30)
+u2 = barrierAwait(barrier, 31)
+if (u1[0] != 0 || u2[0] != 0 || barrier[1] != 2) {
+    failures = failures + 1
+    print("  [FAIL] partial arrival state incorrect")
+}
+u3 = barrierAwait(barrier, 32)
+if (u3[0] != 3 || u3[1].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] third rendezvous mismatch")
+}
+
+history = barrier[4]
+if (history.size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] expected three rendezvous events")
+} else {
+    if (history[0][0] != 1 || history[1][0] != 2 || history[2][0] != 3) {
+        failures = failures + 1
+        print("  [FAIL] generation sequence not monotonic")
+    }
+}
+
+// Boundary case: single party barrier trips on every call.
+single = createBarrier(1)
+s1 = barrierAwait(single, 7)
+s2 = barrierAwait(single, 7)
+if (s1[0] != 1 || s1[1].size() != 1 || s1[1][0] != 7) {
+    failures = failures + 1
+    print("  [FAIL] single party first trip mismatch")
+}
+if (s2[0] != 2 || s2[1].size() != 1 || single[2] != 2) {
+    failures = failures + 1
+    print("  [FAIL] single party barrier not reusable")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] cyclicBarrierReusableRendezvousPoints verified in", elapsed, "ms")
+} else {
+    print("[FAIL] cyclicBarrierReusableRendezvousPoints had", failures, "assertion failures")
+}
