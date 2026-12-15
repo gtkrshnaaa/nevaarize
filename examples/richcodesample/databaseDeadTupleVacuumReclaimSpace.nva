@@ -1,0 +1,262 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Database dead tuple vacuum engine removing dead records and reclaiming slotted page space
+
+print("=== Nevaarize Database Dead Tuple Vacuum Reclaim Space Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func pageSize() {
+    return 160
+}
+
+func readU16(bytes, pos) {
+    return bytes[pos] + bytes[pos + 1] * 256
+}
+
+func writeU16(bytes, pos, val) {
+    bytes[pos] = val % 256
+    bytes[pos + 1] = (val / 256) % 256
+}
+
+func bytesEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func createPage() {
+    size = pageSize()
+    bytes = []
+    i = 0
+    while (i < size) {
+        bytes.push(0)
+        i = i + 1
+    }
+    bytes[0] = 0
+    writeU16(bytes, 1, size)
+    return [bytes, []]
+}
+
+func insertTuple(page, tupleBytes) {
+    bytes = page[0]
+    size = pageSize()
+    count = bytes[0]
+    freeStart = readU16(bytes, 1)
+    headerEnd = 4 + count * 4
+    len = tupleBytes.size()
+    if (len + 4 > freeStart - headerEnd) {
+        return -1
+    }
+    newOffset = freeStart - len
+    i = 0
+    while (i < len) {
+        bytes[newOffset + i] = tupleBytes[i]
+        i = i + 1
+    }
+    slotPos = 4 + count * 4
+    writeU16(bytes, slotPos, newOffset)
+    writeU16(bytes, slotPos + 2, len)
+    bytes[0] = count + 1
+    writeU16(bytes, 1, newOffset)
+    page[1].push(1)
+    return count
+}
+
+func readTuple(page, slot) {
+    bytes = page[0]
+    if (slot < 0 || slot >= bytes[0]) {
+        return []
+    }
+    slotPos = 4 + slot * 4
+    offset = readU16(bytes, slotPos)
+    len = readU16(bytes, slotPos + 2)
+    out = []
+    i = 0
+    while (i < len) {
+        out.push(bytes[offset + i])
+        i = i + 1
+    }
+    return out
+}
+
+func markDead(page, slot) {
+    if (slot < 0 || slot >= page[1].size()) {
+        return 0
+    }
+    if (page[1][slot] == 0) {
+        return 0
+    }
+    page[1][slot] = 0
+    return 1
+}
+
+func vacuumPage(page) {
+    bytes = page[0]
+    flags = page[1]
+    count = bytes[0]
+    oldFreeStart = readU16(bytes, 1)
+    liveTuples = []
+    deadCount = 0
+    i = 0
+    while (i < count) {
+        if (flags[i] == 1) {
+            slotPos = 4 + i * 4
+            offset = readU16(bytes, slotPos)
+            len = readU16(bytes, slotPos + 2)
+            rec = []
+            j = 0
+            while (j < len) {
+                rec.push(bytes[offset + j])
+                j = j + 1
+            }
+            liveTuples.push(rec)
+        } else {
+            deadCount = deadCount + 1
+        }
+        i = i + 1
+    }
+    size = pageSize()
+    newBytes = []
+    i = 0
+    while (i < size) {
+        newBytes.push(0)
+        i = i + 1
+    }
+    newCount = liveTuples.size()
+    newBytes[0] = newCount
+    cursor = size
+    idx = 0
+    while (idx < newCount) {
+        rec = liveTuples[idx]
+        len = rec.size()
+        cursor = cursor - len
+        j = 0
+        while (j < len) {
+            newBytes[cursor + j] = rec[j]
+            j = j + 1
+        }
+        slotPos = 4 + idx * 4
+        writeU16(newBytes, slotPos, cursor)
+        writeU16(newBytes, slotPos + 2, len)
+        idx = idx + 1
+    }
+    writeU16(newBytes, 1, cursor)
+    reclaimed = (cursor - oldFreeStart) + deadCount * 4
+    newFlags = []
+    idx = 0
+    while (idx < newCount) {
+        newFlags.push(1)
+        idx = idx + 1
+    }
+    page[0] = newBytes
+    page[1] = newFlags
+    return [reclaimed, deadCount, newCount]
+}
+
+// Case 1: insert tuples then vacuum scattered dead tuples with compaction
+page = createPage()
+rowA = [65, 66, 67, 68]
+rowB = [69, 70, 71, 72]
+rowC = [73, 74, 75, 76, 77]
+rowD = [78, 79, 80, 81]
+ta = insertTuple(page, rowA)
+tb = insertTuple(page, rowB)
+tc = insertTuple(page, rowC)
+td = insertTuple(page, rowD)
+check(ta == 0 && tb == 1 && tc == 2 && td == 3, "case1 four tuples inserted")
+check(readU16(page[0], 1) == 143 && page[0][0] == 4, "case1 free pointer after insert")
+check(bytesEqual(readTuple(page, 1), rowB), "case1 inserted row readable")
+check(markDead(page, 1) == 1 && markDead(page, 1) == 0, "case1 mark dead idempotence")
+check(markDead(page, 3) == 1, "case1 second dead tuple marked")
+st1 = vacuumPage(page)
+check(st1[0] == 16, "case1 reclaimed data plus slot bytes")
+check(st1[1] == 2 && st1[2] == 2, "case1 dead removed and live count")
+check(page[0][0] == 2 && page[1].size() == 2, "case1 page header compacted")
+check(readU16(page[0], 1) == 151, "case1 free start raised after compact")
+check(readU16(page[0], 4) == 156 && readU16(page[0], 6) == 4, "case1 first live slot location")
+check(readU16(page[0], 8) == 151 && readU16(page[0], 10) == 5, "case1 second live slot location")
+check(bytesEqual(readTuple(page, 0), rowA), "case1 first live row preserved")
+check(bytesEqual(readTuple(page, 1), rowC), "case1 second live row shifted into place")
+
+// Case 2: vacuum on page with no dead tuples is a no op
+st2 = vacuumPage(page)
+check(st2[0] == 0 && st2[1] == 0 && st2[2] == 2, "case2 clean page vacuum no change")
+check(readU16(page[0], 1) == 151, "case2 free start stable")
+
+// Case 3: reclaimed space accepts new tuple and then rejects overflow
+blob = []
+i = 0
+while (i < 130) {
+    blob.push(9)
+    i = i + 1
+}
+slotBig = insertTuple(page, blob)
+check(slotBig == 2, "case3 large tuple fits reclaimed space")
+check(readU16(page[0], 1) == 21, "case3 free start after large insert")
+check(bytesEqual(readTuple(page, 2), blob), "case3 large tuple roundtrip")
+rejected = insertTuple(page, [1, 2, 3, 4, 5, 6])
+check(rejected == -1, "case3 overflow rejected after reclaim")
+check(page[0][0] == 3, "case3 rejected insert preserves count")
+
+// Case 4: exact fit boundary fills page completely
+tight = createPage()
+exact = []
+i = 0
+while (i < 152) {
+    exact.push(i % 251)
+    i = i + 1
+}
+fitSlot = insertTuple(tight, exact)
+check(fitSlot == 0, "case4 exact capacity tuple accepted")
+check(readU16(tight[0], 1) == 8 && tight[0][0] == 1, "case4 header meets bottom data")
+check(bytesEqual(readTuple(tight, 0), exact), "case4 exact tuple roundtrip")
+check(insertTuple(tight, [7]) == -1, "case4 no room for extra tuple")
+markDead(tight, 0)
+st4 = vacuumPage(tight)
+check(st4[0] == 156 && st4[1] == 1 && st4[2] == 0, "case4 full page reclaimed completely")
+check(readU16(tight[0], 1) == 160 && tight[0][0] == 0, "case4 free pointer reset to bottom")
+check(tight[1].size() == 0, "case4 no live tuple flags remain")
+
+// Case 5: multiple vacuum rounds reclaim only newly dead tuples
+page5 = createPage()
+insertTuple(page5, [1, 1, 1])
+insertTuple(page5, [2, 2, 2, 2])
+insertTuple(page5, [3, 3, 3, 3, 3])
+markDead(page5, 0)
+st5a = vacuumPage(page5)
+check(st5a[0] == 7 && st5a[1] == 1 && st5a[2] == 2, "case5 first round reclaims tuple zero")
+markDead(page5, 0)
+st5b = vacuumPage(page5)
+check(st5b[0] == 8 && st5b[1] == 1 && st5b[2] == 1, "case5 second round reclaims newly shifted head")
+check(readU16(page5[0], 1) == 155, "case5 free pointer after second vacuum")
+check(bytesEqual(readTuple(page5, 0), [3, 3, 3, 3, 3]), "case5 last tuple survives both rounds")
+
+// Case 6: invalid slot operations are rejected safely
+page6 = createPage()
+check(readTuple(page6, 0).size() == 0, "case6 read empty page slot is empty")
+check(markDead(page6, 0) == 0, "case6 mark dead invalid slot rejected")
+check(markDead(page6, -1) == 0, "case6 negative slot rejected")
+check(vacuumPage(page6)[0] == 0, "case6 empty page vacuum safe")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] databaseDeadTupleVacuumReclaimSpace verified in", elapsed, "ms")
+} else {
+    print("[FAIL] databaseDeadTupleVacuumReclaimSpace had", failureCount[0], "assertion failures")
+}
