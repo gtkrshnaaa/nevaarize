@@ -1,0 +1,208 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Geographic bounding box filter using a uniform lat/lon spatial grid
+
+print("=== Nevaarize Geo Bounding Box Spatial Grid Filter Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+lonCells = 6
+latCells = 3
+
+func lonCell(lon) {
+    cell = 0
+    while (cell < lonCells - 1 && lon >= -120.0 + 60.0 * cell) {
+        cell = cell + 1
+    }
+    return cell
+}
+
+func latCell(lat) {
+    cell = 0
+    while (cell < latCells - 1 && lat >= -30.0 + 60.0 * cell) {
+        cell = cell + 1
+    }
+    return cell
+}
+
+func cellIndex(lat, lon) {
+    return latCell(lat) * lonCells + lonCell(lon)
+}
+
+func buildGrid(points) {
+    grid = []
+    i = 0
+    while (i < latCells * lonCells) {
+        grid.push([])
+        i = i + 1
+    }
+    i = 0
+    while (i < points.size()) {
+        p = points[i]
+        ci = cellIndex(p["lat"], p["lon"])
+        grid[ci].push(p)
+        i = i + 1
+    }
+    return grid
+}
+
+func inBox(point, minLat, maxLat, minLon, maxLon) {
+    lat = point["lat"]
+    lon = point["lon"]
+    if (lat < minLat || lat > maxLat) {
+        return 0
+    }
+    if (lon < minLon || lon > maxLon) {
+        return 0
+    }
+    return 1
+}
+
+func queryGrid(grid, minLat, maxLat, minLon, maxLon) {
+    result = []
+    if (minLat > maxLat || minLon > maxLon) {
+        return result
+    }
+    r0 = latCell(minLat)
+    r1 = latCell(maxLat)
+    c0 = lonCell(minLon)
+    c1 = lonCell(maxLon)
+    r = r0
+    while (r <= r1) {
+        c = c0
+        while (c <= c1) {
+            bucket = grid[r * lonCells + c]
+            bi = 0
+            while (bi < bucket.size()) {
+                p = bucket[bi]
+                if (inBox(p, minLat, maxLat, minLon, maxLon) == 1) {
+                    result.push(p["id"])
+                }
+                bi = bi + 1
+            }
+            c = c + 1
+        }
+        r = r + 1
+    }
+    return result
+}
+
+func queryLinear(points, minLat, maxLat, minLon, maxLon) {
+    result = []
+    if (minLat > maxLat || minLon > maxLon) {
+        return result
+    }
+    i = 0
+    while (i < points.size()) {
+        if (inBox(points[i], minLat, maxLat, minLon, maxLon) == 1) {
+            result.push(points[i]["id"])
+        }
+        i = i + 1
+    }
+    return result
+}
+
+func containsId(ids, target) {
+    i = 0
+    while (i < ids.size()) {
+        if (ids[i] == target) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func sameIdSet(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (containsId(b, a[i]) == 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func makePoint(id, lat, lon) {
+    p = {}
+    p["id"] = id
+    p["lat"] = lat
+    p["lon"] = lon
+    return p
+}
+
+points = []
+points.push(makePoint(1, 51.5, 0.0))
+points.push(makePoint(2, 48.85, 2.35))
+points.push(makePoint(3, 40.71, -74.0))
+points.push(makePoint(4, 35.68, 139.69))
+points.push(makePoint(5, 0.0, 0.0))
+points.push(makePoint(6, -33.86, 151.2))
+points.push(makePoint(7, 60.0, 60.0))
+points.push(makePoint(8, -60.0, -60.0))
+points.push(makePoint(9, 30.0, 30.0))
+points.push(makePoint(10, 30.0, 90.0))
+points.push(makePoint(11, -30.0, -120.0))
+points.push(makePoint(12, 89.9, 179.9))
+
+grid = buildGrid(points)
+
+r1 = queryGrid(grid, 45.0, 55.0, -10.0, 10.0)
+o1 = queryLinear(points, 45.0, 55.0, -10.0, 10.0)
+check(sameIdSet(r1, o1), "europe box matches linear oracle")
+check(r1.size() == 2, "europe box returns London and Paris")
+check(containsId(r1, 1) == 1 && containsId(r1, 2) == 1, "europe box membership")
+
+r2 = queryGrid(grid, 30.0, 30.0, 30.0, 90.0)
+o2 = queryLinear(points, 30.0, 30.0, 30.0, 90.0)
+check(sameIdSet(r2, o2), "inclusive boundary line matches oracle")
+check(r2.size() == 2, "inclusive boundary includes both edge points")
+check(containsId(r2, 9) == 1 && containsId(r2, 10) == 1, "boundary points included")
+check(containsId(r2, 2) == 0, "outside latitude excluded")
+
+r3 = queryGrid(grid, -0.01, 0.01, -0.01, 0.01)
+check(r3.size() == 1 && r3[0] == 5, "origin exact point")
+
+r4 = queryGrid(grid, 10.0, 20.0, 10.0, 20.0)
+check(r4.size() == 0, "empty box no points")
+
+r5 = queryGrid(grid, 20.0, 10.0, 10.0, 20.0)
+check(r5.size() == 0, "inverted latitude box empty")
+
+r6 = queryGrid(grid, 10.0, 20.0, 20.0, 10.0)
+check(r6.size() == 0, "inverted longitude box empty")
+
+r7 = queryGrid(grid, -90.0, 90.0, -180.0, 180.0)
+check(r7.size() == points.size(), "world box returns all points")
+
+r8 = queryGrid(grid, 30.0, 30.0, 90.0, 90.0)
+check(r8.size() == 1 && r8[0] == 10, "single corner boundary point")
+
+r9 = queryGrid(grid, -35.0, -25.0, 145.0, 155.0)
+o9 = queryLinear(points, -35.0, -25.0, 145.0, 155.0)
+check(sameIdSet(r9, o9), "southern hemisphere box oracle agreement")
+check(r9.size() == 1 && r9[0] == 6, "sydney box")
+
+r10 = queryGrid(grid, 30.0, 30.01, 30.0, 30.01)
+check(r10.size() == 1 && r10[0] == 9, "lower-left inclusive corner")
+
+r11 = queryGrid(grid, 29.99, 30.0, 29.99, 30.0)
+check(r11.size() == 1 && r11[0] == 9, "upper-right inclusive corner")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] geoBoundingBoxSpatialGridFilter verified in", elapsed, "ms")
+} else {
+    print("[FAIL] geoBoundingBoxSpatialGridFilter had", failures, "assertion failures")
+}
