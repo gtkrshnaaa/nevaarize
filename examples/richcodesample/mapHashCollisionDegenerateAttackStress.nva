@@ -1,0 +1,180 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+print("=== Nevaarize Hash Map Degenerate Collision Stress ===")
+
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+
+func bucketFor(lookupKey) {
+    charPosition = s.indexOf(alphabet, s.charAt(lookupKey, 0))
+    if (charPosition < 0) {
+        charPosition = 0
+    }
+    return charPosition % 16
+}
+
+func createHashMap() {
+    mapSlots = []
+    slotIdx = 0
+    while (slotIdx < 16) {
+        mapSlots.push([])
+        slotIdx = slotIdx + 1
+    }
+    return mapSlots
+}
+
+func mapInsert(tableRef, entryKey, entryValue, counterBox) {
+    foundSlot = bucketFor(entryKey)
+    chain = tableRef[foundSlot]
+    chainIdx = 0
+    while (chainIdx < chain.size()) {
+        counterBox[0] = counterBox[0] + 1
+        if (chain[chainIdx][0] == entryKey) {
+            chain[chainIdx][1] = entryValue
+            return foundSlot
+        }
+        chainIdx = chainIdx + 1
+    }
+    chain.push([entryKey, entryValue])
+    return foundSlot
+}
+
+func mapGet(tableRef, entryKey, counterBox) {
+    foundSlot = bucketFor(entryKey)
+    chain = tableRef[foundSlot]
+    chainIdx = 0
+    while (chainIdx < chain.size()) {
+        counterBox[0] = counterBox[0] + 1
+        if (chain[chainIdx][0] == entryKey) {
+            return chain[chainIdx][1]
+        }
+        chainIdx = chainIdx + 1
+    }
+    return -1
+}
+
+failures = [0]
+if (bucketFor("a") != 0 || bucketFor("k") != 10 || bucketFor("z") != 9) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] bucket hash mapping mismatch")
+}
+if (bucketFor("!") != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] unknown first character should fall back to bucket zero")
+}
+
+hm = createHashMap()
+insertProbes = [0]
+inserted = 0
+i = 0
+while (i < 1000) {
+    key = "k" + i
+    value = i * 3 + 1
+    b = mapInsert(hm, key, value, insertProbes)
+    if (b != 10) {
+        failures[0] = failures[0] + 1
+    }
+    inserted = inserted + 1
+    i = i + 1
+}
+
+if (inserted != 1000) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] insertion loop count mismatch")
+}
+if (hm[10].size() != 1000) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] collision bucket did not collect all keys")
+}
+if (insertProbes[0] != 499500) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] degenerate insertion probe count mismatch", insertProbes[0])
+}
+nonEmpty = 0
+i = 0
+while (i < 16) {
+    if (hm[i].size() > 0) {
+        nonEmpty = nonEmpty + 1
+    }
+    i = i + 1
+}
+if (nonEmpty != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] all colliding keys should occupy one bucket")
+}
+
+// Update a deterministic subset in the deep chain and check size stability.
+updateProbes = [0]
+i = 0
+while (i < 20) {
+    pos = i * 50
+    key = "k" + pos
+    newValue = i * 11 + 500
+    mapInsert(hm, key, newValue, updateProbes)
+    i = i + 1
+}
+if (hm[10].size() != 1000) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] duplicate key update changed bucket size")
+}
+if (updateProbes[0] != 9520) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] collision update probe count mismatch", updateProbes[0])
+}
+
+entryErrors = 0
+i = 0
+while (i < 1000) {
+    entry = hm[10][i]
+    expectedKey = "k" + i
+    expectedVal = i * 3 + 1
+    if (i % 50 == 0) {
+        expectedVal = (i / 50) * 11 + 500
+    }
+    if (entry[0] != expectedKey || entry[1] != expectedVal) {
+        entryErrors = entryErrors + 1
+    }
+    i = i + 1
+}
+if (entryErrors != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] chain entries corrupted after collision updates")
+}
+
+lookupProbes = [0]
+spotKeys = [0, 50, 123, 456, 950, 999]
+i = 0
+while (i < spotKeys.size()) {
+    pos = spotKeys[i]
+    value = mapGet(hm, "k" + pos, lookupProbes)
+    expectedVal = pos * 3 + 1
+    if (pos % 50 == 0) {
+        expectedVal = (pos / 50) * 11 + 500
+    }
+    if (value != expectedVal) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] colliding lookup value mismatch for key", pos)
+    }
+    i = i + 1
+}
+if (mapGet(hm, "k1000", lookupProbes) != -1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] absent key in collision chain returned value")
+}
+absentProbesBefore = lookupProbes[0]
+if (mapGet(hm, "z1", lookupProbes) != -1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] absent key in empty bucket returned value")
+}
+if (lookupProbes[0] != absentProbesBefore) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] empty bucket lookup should not probe any chain entries")
+}
+
+print("  Chain length:", hm[10].size(), "Insert probes:", insertProbes[0], "Update probes:", updateProbes[0])
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mapHashCollisionDegenerateAttackStress verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mapHashCollisionDegenerateAttackStress had", failures[0], "assertion failures")
+}
