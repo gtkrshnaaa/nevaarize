@@ -1,0 +1,295 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Strict Two Phase Locking Prevent Cascading Suite ===")
+
+// Lock entry layout: [txId, mode, granted]
+// mode: 1 shared, 2 exclusive
+
+func findEntryIndex(entries, txId) {
+    i = 0
+    while (i < entries.size()) {
+        if (entries[i][0] == txId) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func hasConflict(entries, txId, mode) {
+    i = 0
+    while (i < entries.size()) {
+        e = entries[i]
+        if (e[0] != txId && e[2] == 1) {
+            if (mode == 2 || e[1] == 2) {
+                return 1
+            }
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func tryGrantWaiters(entries) {
+    i = 0
+    while (i < entries.size()) {
+        e = entries[i]
+        if (e[2] == 0) {
+            if (hasConflict(entries, e[0], e[1]) == 0) {
+                e[2] = 1
+            }
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func requestLock(table, txId, res, mode) {
+    entries = []
+    if (table.has(res)) {
+        entries = table[res]
+    } else {
+        table[res] = entries
+    }
+    idx = findEntryIndex(entries, txId)
+    if (idx >= 0) {
+        e = entries[idx]
+        if (e[1] >= mode) {
+            if (e[2] == 1) {
+                return 1
+            }
+            if (hasConflict(entries, txId, e[1]) == 0) {
+                e[2] = 1
+                return 1
+            }
+            return 0
+        }
+        e[1] = mode
+        e[2] = 0
+        if (hasConflict(entries, txId, mode) == 0) {
+            e[2] = 1
+            return 1
+        }
+        return 0
+    }
+    entry = [txId, mode, 0]
+    entries.push(entry)
+    if (hasConflict(entries, txId, mode) == 0) {
+        entry[2] = 1
+        return 1
+    }
+    return 0
+}
+
+func releaseAll(table, txId) {
+    resources = table.keys()
+    ri = 0
+    while (ri < resources.size()) {
+        res = resources[ri]
+        entries = table[res]
+        kept = []
+        i = 0
+        while (i < entries.size()) {
+            if (entries[i][0] != txId) {
+                kept.push(entries[i])
+            }
+            i = i + 1
+        }
+        tryGrantWaiters(kept)
+        table[res] = kept
+        ri = ri + 1
+    }
+    return 0
+}
+
+func getBlocker(table, res, txId) {
+    if (!table.has(res)) {
+        return -1
+    }
+    entries = table[res]
+    idx = findEntryIndex(entries, txId)
+    if (idx < 0) {
+        return -1
+    }
+    e = entries[idx]
+    if (e[2] == 1) {
+        return -1
+    }
+    i = 0
+    while (i < entries.size()) {
+        g = entries[i]
+        if (g[0] != txId && g[2] == 1 && (e[1] == 2 || g[1] == 2)) {
+            return g[0]
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func locksHeldBy(table, txId) {
+    resources = table.keys()
+    count = 0
+    i = 0
+    while (i < resources.size()) {
+        entries = table[resources[i]]
+        j = 0
+        while (j < entries.size()) {
+            e = entries[j]
+            if (e[0] == txId && e[2] == 1) {
+                count = count + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func holdsMode(table, res, txId) {
+    if (!table.has(res)) {
+        return 0
+    }
+    entries = table[res]
+    idx = findEntryIndex(entries, txId)
+    if (idx < 0) {
+        return 0
+    }
+    if (entries[idx][2] != 1) {
+        return 0
+    }
+    return entries[idx][1]
+}
+
+failures = 0
+table = {}
+values = {"A": 5, "B": 7, "C": 9, "D": 4}
+
+// T1 takes exclusive locks on A and B and keeps them until commit.
+lockTableA = requestLock(table, 1, "A", 2)
+lockTableB = requestLock(table, 1, "B", 2)
+if (lockTableA != 1 || lockTableB != 1 || locksHeldBy(table, 1) != 2) {
+    failures = failures + 1
+    print("[FAIL] T1 exclusive lock acquisition mismatch")
+}
+
+// T2 waits for A; T3 waits for B before T1 commits.
+lockT2A = requestLock(table, 2, "A", 2)
+lockT3B = requestLock(table, 3, "B", 1)
+if (lockT2A != 0 || getBlocker(table, "A", 2) != 1) {
+    failures = failures + 1
+    print("[FAIL] T2 should block behind T1 on A")
+}
+if (lockT3B != 0 || getBlocker(table, "B", 3) != 1) {
+    failures = failures + 1
+    print("[FAIL] T3 should block behind T1 on B")
+}
+if (holdsMode(table, "A", 2) != 0 || holdsMode(table, "B", 3) != 0) {
+    failures = failures + 1
+    print("[FAIL] blocked transactions must not hold locks")
+}
+
+// Uncommitted workspace values are invisible until T1 commits.
+pendingA = 10
+pendingB = 20
+if (values["A"] != 5 || values["B"] != 7) {
+    failures = failures + 1
+    print("[FAIL] committed values changed before commit")
+}
+if (locksHeldBy(table, 1) != 2) {
+    failures = failures + 1
+    print("[FAIL] strict two phase locking released lock before commit")
+}
+
+// T1 commits: apply writes and release all locks together.
+values["A"] = pendingA
+values["B"] = pendingB
+releaseAll(table, 1)
+if (locksHeldBy(table, 1) != 0) {
+    failures = failures + 1
+    print("[FAIL] T1 locks remained after commit")
+}
+if (holdsMode(table, "A", 2) != 2 || holdsMode(table, "B", 3) != 1) {
+    failures = failures + 1
+    print("[FAIL] waiting transactions not granted after T1 commit")
+}
+if (getBlocker(table, "A", 2) != -1 || getBlocker(table, "B", 3) != -1) {
+    failures = failures + 1
+    print("[FAIL] wait edges not cleared after T1 commit")
+}
+t2ReadA = values["A"]
+t3ReadB = values["B"]
+if (t2ReadA != 10 || t3ReadB != 20) {
+    failures = failures + 1
+    print("[FAIL] post commit reads mismatch")
+}
+releaseAll(table, 2)
+releaseAll(table, 3)
+
+// Shared locks on C are compatible; exclusive request waits for both.
+if (requestLock(table, 4, "C", 1) != 1 || requestLock(table, 5, "C", 1) != 1) {
+    failures = failures + 1
+    print("[FAIL] shared lock compatibility mismatch")
+}
+lockT6C = requestLock(table, 6, "C", 2)
+if (lockT6C != 0 || getBlocker(table, "C", 6) != 4) {
+    failures = failures + 1
+    print("[FAIL] T6 must block behind shared holders of C")
+}
+releaseAll(table, 4)
+if (holdsMode(table, "C", 6) != 0 || getBlocker(table, "C", 6) != 5) {
+    failures = failures + 1
+    print("[FAIL] T6 granted before second shared holder released")
+}
+releaseAll(table, 5)
+if (holdsMode(table, "C", 6) != 2) {
+    failures = failures + 1
+    print("[FAIL] T6 exclusive lock not granted after both shared holders released")
+}
+releaseAll(table, 6)
+
+// Boundary: shared to exclusive upgrade waits for the other shared holder.
+if (requestLock(table, 7, "D", 1) != 1 || requestLock(table, 8, "D", 1) != 1) {
+    failures = failures + 1
+    print("[FAIL] shared locks on D mismatch")
+}
+upgradeT7 = requestLock(table, 7, "D", 2)
+if (upgradeT7 != 0 || getBlocker(table, "D", 7) != 8) {
+    failures = failures + 1
+    print("[FAIL] upgrade on D should wait for T8")
+}
+releaseAll(table, 8)
+if (holdsMode(table, "D", 7) != 2) {
+    failures = failures + 1
+    print("[FAIL] upgrade on D not granted after T8 release")
+}
+releaseAll(table, 7)
+
+// Boundary: repeated shared request by same transaction keeps a single entry.
+if (requestLock(table, 9, "A", 1) != 1 || requestLock(table, 9, "A", 1) != 1) {
+    failures = failures + 1
+    print("[FAIL] reentrant shared request mismatch")
+}
+if (locksHeldBy(table, 9) != 1) {
+    failures = failures + 1
+    print("[FAIL] reentrant lock created duplicate entry")
+}
+releaseAll(table, 9)
+
+// Aborted writer releases its lock and never publishes dirty data.
+if (requestLock(table, 10, "B", 2) != 1) {
+    failures = failures + 1
+    print("[FAIL] T10 exclusive lock on B not granted")
+}
+abortedWriteB = 999
+releaseAll(table, 10)
+if (values["B"] != 20 || holdsMode(table, "B", 10) != 0) {
+    failures = failures + 1
+    print("[FAIL] aborted transaction leaked lock or dirty value")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] strictTwoPhaseLockingPreventCascading verified in", elapsed, "ms")
+} else {
+    print("[FAIL] strictTwoPhaseLockingPreventCascading had", failures, "assertion failures")
+}
