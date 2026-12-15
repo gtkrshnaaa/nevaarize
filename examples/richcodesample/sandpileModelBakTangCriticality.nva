@@ -1,0 +1,214 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Abelian sandpile model on a finite grid with open dissipative boundary.
+
+print("=== Nevaarize Sandpile Model Bak-Tang Criticality Suite ===")
+
+failures = [0]
+
+func expect(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func makeGrid(size) {
+    grid = []
+    r = 0
+    while (r < size) {
+        row = []
+        c = 0
+        while (c < size) {
+            row.push(0)
+            c = c + 1
+        }
+        grid.push(row)
+        r = r + 1
+    }
+    return grid
+}
+
+func cloneGrid(grid, size) {
+    out = []
+    r = 0
+    while (r < size) {
+        row = []
+        c = 0
+        while (c < size) {
+            row.push(grid[r][c])
+            c = c + 1
+        }
+        out.push(row)
+        r = r + 1
+    }
+    return out
+}
+
+func stabilize(grid, size) {
+    qRows = []
+    qCols = []
+    r = 0
+    while (r < size) {
+        c = 0
+        while (c < size) {
+            if (grid[r][c] >= 4) {
+                qRows.push(r)
+                qCols.push(c)
+            }
+            c = c + 1
+        }
+        r = r + 1
+    }
+    head = 0
+    topplings = 0
+    lost = 0
+    while (head < qRows.size()) {
+        cr = qRows[head]
+        cc = qCols[head]
+        head = head + 1
+        if (grid[cr][cc] >= 4) {
+            grid[cr][cc] = grid[cr][cc] - 4
+            topplings = topplings + 1
+            if (cr > 0) {
+                grid[cr - 1][cc] = grid[cr - 1][cc] + 1
+                if (grid[cr - 1][cc] >= 4) {
+                    qRows.push(cr - 1)
+                    qCols.push(cc)
+                }
+            } else {
+                lost = lost + 1
+            }
+            if (cr < size - 1) {
+                grid[cr + 1][cc] = grid[cr + 1][cc] + 1
+                if (grid[cr + 1][cc] >= 4) {
+                    qRows.push(cr + 1)
+                    qCols.push(cc)
+                }
+            } else {
+                lost = lost + 1
+            }
+            if (cc > 0) {
+                grid[cr][cc - 1] = grid[cr][cc - 1] + 1
+                if (grid[cr][cc - 1] >= 4) {
+                    qRows.push(cr)
+                    qCols.push(cc - 1)
+                }
+            } else {
+                lost = lost + 1
+            }
+            if (cc < size - 1) {
+                grid[cr][cc + 1] = grid[cr][cc + 1] + 1
+                if (grid[cr][cc + 1] >= 4) {
+                    qRows.push(cr)
+                    qCols.push(cc + 1)
+                }
+            } else {
+                lost = lost + 1
+            }
+            if (grid[cr][cc] >= 4) {
+                qRows.push(cr)
+                qCols.push(cc)
+            }
+        }
+    }
+    return [topplings, lost]
+}
+
+func runSuite() {
+size = 7
+mid = 3
+
+grid = makeGrid(size)
+grid[mid][mid] = grid[mid][mid] + 1
+res = stabilize(grid, size)
+expect(res[0] == 0 && res[1] == 0, "single grain causes no toppling")
+expect(grid[mid][mid] == 1, "single grain rests at drop site")
+
+totalTopplings = 0
+drop = 0
+while (drop < 2) {
+    grid[mid][mid] = grid[mid][mid] + 1
+    res = stabilize(grid, size)
+    totalTopplings = totalTopplings + res[0]
+    drop = drop + 1
+}
+expect(totalTopplings == 0, "three grains stay below threshold")
+expect(grid[mid][mid] == 3, "three grains accumulate at center")
+
+grid[mid][mid] = grid[mid][mid] + 1
+res = stabilize(grid, size)
+totalTopplings = totalTopplings + res[0]
+expect(totalTopplings == 1, "fourth grain triggers exactly one toppling")
+expect(grid[mid][mid] == 0, "center empties after toppling")
+expect(grid[mid - 1][mid] == 1 && grid[mid + 1][mid] == 1 && grid[mid][mid - 1] == 1 && grid[mid][mid + 1] == 1, "single toppling distributes four grains")
+expect(res[1] == 0, "interior toppling loses no grains")
+
+gridA = makeGrid(size)
+gridB = makeGrid(size)
+gridA[mid][mid] = gridA[mid][mid] + 1
+stabilize(gridA, size)
+gridA[mid][mid + 1] = gridA[mid][mid + 1] + 1
+stabilize(gridA, size)
+gridB[mid][mid + 1] = gridB[mid][mid + 1] + 1
+stabilize(gridB, size)
+gridB[mid][mid] = gridB[mid][mid] + 1
+stabilize(gridB, size)
+abelianEqual = 1
+r = 0
+while (r < size) {
+    c = 0
+    while (c < size) {
+        if (gridA[r][c] != gridB[r][c]) {
+            abelianEqual = 0
+        }
+        c = c + 1
+    }
+    r = r + 1
+}
+expect(abelianEqual == 1, "stabilization final state is abelian")
+
+bigGrid = makeGrid(size)
+addedGrains = 0
+lostGrains = 0
+avalancheTotal = 0
+dropIndex = 0
+while (dropIndex < 60) {
+    bigGrid[mid][mid] = bigGrid[mid][mid] + 1
+    addedGrains = addedGrains + 1
+    res = stabilize(bigGrid, size)
+    lostGrains = lostGrains + res[1]
+    avalancheTotal = avalancheTotal + res[0]
+    dropIndex = dropIndex + 1
+}
+
+massOnGrid = 0
+stable = 1
+r = 0
+while (r < size) {
+    c = 0
+    while (c < size) {
+        val = bigGrid[r][c]
+        massOnGrid = massOnGrid + val
+        if (val < 0 || val >= 4) {
+            stable = 0
+        }
+        c = c + 1
+    }
+    r = r + 1
+}
+expect(stable == 1, "all cells below toppling threshold after relaxation")
+expect(massOnGrid + lostGrains == addedGrains, "grain mass conserved including boundary loss")
+expect(avalancheTotal > 0, "repeated drops trigger avalanches")
+expect(massOnGrid > 0, "final sandpile retains grains")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] sandpileModelBakTangCriticality verified in", elapsed, "ms")
+} else {
+    print("[FAIL] sandpileModelBakTangCriticality had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
