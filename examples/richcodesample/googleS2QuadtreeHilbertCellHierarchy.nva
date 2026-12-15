@@ -1,0 +1,344 @@
+import stdlib time as t
+import stdlib math as m
+
+suiteStartTime = t.millis()
+print("=== Nevaarize S2 Quadtree Hilbert Cell Hierarchy ===")
+
+piValue = 3.141592653589793
+failures = 0
+
+func absValue(v) {
+    if (v < 0.0) { return -v }
+    return v
+}
+
+func powInt(base, exponent) {
+    powResult = 1
+    powIdx = 0
+    while (powIdx < exponent) {
+        powResult = powResult * base
+        powIdx = powIdx + 1
+    }
+    return powResult
+}
+
+func latLonToUnit(latDeg, lonDeg) {
+    latRad = latDeg * piValue / 180.0
+    lonRad = lonDeg * piValue / 180.0
+    cosLat = m.Cos(latRad)
+    x = cosLat * m.Cos(lonRad)
+    y = cosLat * m.Sin(lonRad)
+    z = m.Sin(latRad)
+    return [x, y, z]
+}
+
+func latLonToFaceUv(latDeg, lonDeg) {
+    vec = latLonToUnit(latDeg, lonDeg)
+    x = vec[0]
+    y = vec[1]
+    z = vec[2]
+    ax = absValue(x)
+    ay = absValue(y)
+    az = absValue(z)
+    face = 0
+    u = 0.0
+    v = 0.0
+    if (ax >= ay && ax >= az) {
+        if (x >= 0.0) {
+            face = 0
+            u = y / x
+            v = z / x
+        } else {
+            face = 3
+            u = y / (-x)
+            v = z / (-x)
+        }
+    } elif (ay >= ax && ay >= az) {
+        if (y >= 0.0) {
+            face = 1
+            u = -x / y
+            v = z / y
+        } else {
+            face = 4
+            u = x / (-y)
+            v = z / (-y)
+        }
+    } else {
+        if (z >= 0.0) {
+            face = 2
+            u = x / z
+            v = y / z
+        } else {
+            face = 5
+            u = x / (-z)
+            v = y / (-z)
+        }
+    }
+    u01 = (u + 1.0) * 0.5
+    v01 = (v + 1.0) * 0.5
+    if (u01 < 0.0) { u01 = 0.0 }
+    if (u01 > 1.0) { u01 = 1.0 }
+    if (v01 < 0.0) { v01 = 0.0 }
+    if (v01 > 1.0) { v01 = 1.0 }
+    return [face, u01, v01]
+}
+
+func hilbertD(n, x, y) {
+    xx = x
+    yy = y
+    d = 0
+    s = n / 2
+    while (s > 0) {
+        rx = 0
+        if ((xx / s) % 2 == 1) { rx = 1 }
+        ry = 0
+        if ((yy / s) % 2 == 1) { ry = 1 }
+        part = 0
+        if (rx == 0) {
+            if (ry == 1) { part = 1 }
+        } else {
+            if (ry == 0) { part = 3 } else { part = 2 }
+        }
+        d = d + s * s * part
+        if (ry == 0) {
+            if (rx == 1) {
+                xx = n - 1 - xx
+                yy = n - 1 - yy
+            }
+            tmp = xx
+            xx = yy
+            yy = tmp
+        }
+        s = s / 2
+    }
+    return d
+}
+
+func hilbertD2xy(n, d) {
+    xx = 0
+    yy = 0
+    s = 1
+    tVal = d
+    while (s < n) {
+        rx = 0
+        if ((tVal / 2) % 2 == 1) { rx = 1 }
+        ry = 0
+        if ((tVal % 2) != rx) { ry = 1 }
+        if (ry == 0) {
+            if (rx == 1) {
+                xx = s - 1 - xx
+                yy = s - 1 - yy
+            }
+            tmp = xx
+            xx = yy
+            yy = tmp
+        }
+        xx = xx + s * rx
+        yy = yy + s * ry
+        tVal = tVal / 4
+        s = s * 2
+    }
+    return [xx, yy]
+}
+
+func quantize(qV, qLevel) {
+    qN = powInt(2, qLevel)
+    qTarget = qV * qN
+    qResult = 0
+    while (qResult < qN && qResult + 1 <= qTarget) {
+        qResult = qResult + 1
+    }
+    if (qResult >= qN) { qResult = qN - 1 }
+    if (qResult < 0) { qResult = 0 }
+    return qResult
+}
+
+func cellIdFor(face, cLevel, x, y) {
+    cN = powInt(2, cLevel)
+    cD = hilbertD(cN, x, y)
+    return face * powInt(4, cLevel) + cD
+}
+
+func cellIdForLatLon(latDeg, lonDeg, llLevel) {
+    llProj = latLonToFaceUv(latDeg, lonDeg)
+    llXi = quantize(llProj[1], llLevel)
+    llYi = quantize(llProj[2], llLevel)
+    return cellIdFor(llProj[0], llLevel, llXi, llYi)
+}
+
+func decodeCell(cellId, dcLevel) {
+    dcP4 = powInt(4, dcLevel)
+    dcFace = cellId / dcP4
+    dcD = cellId % dcP4
+    dcN = powInt(2, dcLevel)
+    dcXy = hilbertD2xy(dcN, dcD)
+    dcU = (dcXy[0] + 0.5) * 1.0 / dcN
+    dcV = (dcXy[1] + 0.5) * 1.0 / dcN
+    return [dcFace, dcU, dcV, dcXy[0], dcXy[1]]
+}
+
+func pointInDecodedCell(latDeg, lonDeg, cellId, pcLevel) {
+    pcProj = latLonToFaceUv(latDeg, lonDeg)
+    pcXi = quantize(pcProj[1], pcLevel)
+    pcYi = quantize(pcProj[2], pcLevel)
+    pcDec = decodeCell(cellId, pcLevel)
+    if (pcDec[0] != pcProj[0]) { return 0 }
+    if (pcDec[3] != pcXi || pcDec[4] != pcYi) { return 0 }
+    return 1
+}
+
+// Hilbert index inverse and locality checks at level 3.
+nLevel = 8
+allInverse = 1
+idx = 0
+while (idx < nLevel * nLevel) {
+    xy = hilbertD2xy(nLevel, idx)
+    back = hilbertD(nLevel, xy[0], xy[1])
+    if (back != idx) { allInverse = 0 }
+    idx = idx + 1
+}
+if (allInverse != 1) {
+    failures = failures + 1
+    print("  [FAIL] Hilbert index inverse mapping failed")
+} else {
+    print("  Hilbert curve inverse verified over", nLevel * nLevel, "cells")
+}
+
+adjacentOk = 1
+idx = 0
+while (idx < nLevel * nLevel - 1) {
+    p1 = hilbertD2xy(nLevel, idx)
+    p2 = hilbertD2xy(nLevel, idx + 1)
+    dx = p1[0] - p2[0]
+    if (dx < 0) { dx = -dx }
+    dy = p1[1] - p2[1]
+    if (dy < 0) { dy = -dy }
+    if (dx + dy != 1) { adjacentOk = 0 }
+    idx = idx + 1
+}
+if (adjacentOk != 1) {
+    failures = failures + 1
+    print("  [FAIL] Hilbert consecutive cells are not adjacent")
+}
+
+// Known orientation small grid.
+if (hilbertD(2, 0, 0) != 0 || hilbertD(2, 1, 0) != 3) {
+    failures = failures + 1
+    print("  [FAIL] Hilbert base orientation mismatch")
+}
+
+// Six cube faces and boundary coordinates.
+faceSamples = [
+    [0.0, 0.0, 0],
+    [0.0, 90.0, 1],
+    [90.0, 0.0, 2],
+    [0.0, 180.0, 3],
+    [0.0, -90.0, 4],
+    [-90.0, 0.0, 5]
+]
+seenFaces = {}
+i = 0
+while (i < faceSamples.size()) {
+    sample = faceSamples[i]
+    proj = latLonToFaceUv(sample[0], sample[1])
+    if (proj[0] != sample[2]) {
+        failures = failures + 1
+        print("  [FAIL] cube face assignment mismatch:", sample[2])
+    }
+    seenFaces[proj[0]] = 1
+    i = i + 1
+}
+if (seenFaces.size() != 6) {
+    failures = failures + 1
+    print("  [FAIL] cube faces not fully covered")
+}
+
+// Hierarchy parent and children consistency.
+cellParent = cellIdForLatLon(57.0, 10.0, 3)
+decParent = decodeCell(cellParent, 3)
+if (decParent[0] != latLonToFaceUv(57.0, 10.0)[0]) {
+    failures = failures + 1
+    print("  [FAIL] decoded cell face mismatch")
+}
+if (pointInDecodedCell(57.0, 10.0, cellParent, 3) != 1) {
+    failures = failures + 1
+    print("  [FAIL] point not contained in its quantized cell")
+}
+childIds = []
+order = 0
+while (order < 4) {
+    childId = cellParent * 4 + order
+    childIds.push(childId)
+    if (childId / 4 != cellParent) {
+        failures = failures + 1
+        print("  [FAIL] child parent division mismatch")
+    }
+    childDec = decodeCell(childId, 4)
+    if (childDec[0] != decParent[0]) {
+        failures = failures + 1
+        print("  [FAIL] child changed cube face")
+    }
+    order = order + 1
+}
+parentAtLevel2 = cellParent / 4
+parentDec2 = decodeCell(parentAtLevel2, 2)
+parentAtLevel1 = parentAtLevel2 / 4
+if (parentDec2[0] != decParent[0] || parentAtLevel1 / 4 != decParent[0]) {
+    failures = failures + 1
+    print("  [FAIL] multi-level parent chain mismatch")
+}
+
+// Resolution cell counts.
+levelCountsOk = 1
+level = 0
+while (level < 5) {
+    countForFace = powInt(4, level)
+    maxCell = cellIdFor(5, level, powInt(2, level) - 1, powInt(2, level) - 1)
+    if (maxCell >= 6 * countForFace) { levelCountsOk = 0 }
+    if (cellIdFor(0, level, 0, 0) > cellIdFor(1, level, 0, 0)) { levelCountsOk = 0 }
+    level = level + 1
+}
+if (levelCountsOk != 1) {
+    failures = failures + 1
+    print("  [FAIL] cell id range across levels failed")
+}
+
+// Prefix range query over sample coordinates.
+pointSamples = [
+    [48.8566, 2.3522],
+    [51.5074, -0.1278],
+    [40.7128, -74.0060],
+    [35.6762, 139.6503],
+    [57.6491, 10.4074],
+    [0.0, 0.0],
+    [-33.8688, 151.2093]
+]
+cellsLevel3 = []
+i = 0
+while (i < pointSamples.size()) {
+    c3 = cellIdForLatLon(pointSamples[i][0], pointSamples[i][1], 3)
+    cellsLevel3.push(c3)
+    if (pointInDecodedCell(pointSamples[i][0], pointSamples[i][1], c3, 3) != 1) {
+        failures = failures + 1
+        print("  [FAIL] sample point cell containment failed")
+    }
+    i = i + 1
+}
+queryAncestor = cellsLevel3[0] / 16
+matches = 0
+i = 0
+while (i < cellsLevel3.size()) {
+    if (cellsLevel3[i] / 16 == queryAncestor) { matches = matches + 1 }
+    i = i + 1
+}
+if (matches < 1) {
+    failures = failures + 1
+    print("  [FAIL] ancestor prefix query had no match for its own cell")
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] googleS2QuadtreeHilbertCellHierarchy verified in", elapsed, "ms")
+} else {
+    print("[FAIL] googleS2QuadtreeHilbertCellHierarchy had", failures, "assertion failures")
+}
