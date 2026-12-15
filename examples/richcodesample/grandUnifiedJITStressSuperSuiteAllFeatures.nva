@@ -1,0 +1,437 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// Grand unified JIT stress super-suite covering tiering, recursion, arrays, maps, strings, sorting, queues, and math.
+
+print("=== Nevaarize Grand Unified JIT Stress Super Suite ===")
+
+failureCount = [0]
+
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func loopStep(acc, idx) {
+    return (acc * 131 + idx * 17 + 9) % 100003
+}
+
+func runInterpreterOnly(iterations) {
+    acc = 1
+    i = 0
+    while (i < iterations) {
+        acc = loopStep(acc, i)
+        i = i + 1
+    }
+    return acc
+}
+
+func runTiered(iterations, tier1Threshold, tier2Threshold) {
+    acc = 1
+    tier = 0
+    backedges = 0
+    interpIters = 0
+    tier1Iters = 0
+    tier2Iters = 0
+    tier1Compiles = 0
+    tier2Compiles = 0
+    i = 0
+    while (i < iterations) {
+        if (tier == 0 && backedges >= tier1Threshold) {
+            tier = 1
+            tier1Compiles = tier1Compiles + 1
+        } elif (tier == 1 && backedges >= tier2Threshold) {
+            tier = 2
+            tier2Compiles = tier2Compiles + 1
+        }
+        acc = loopStep(acc, i)
+        if (tier == 0) {
+            interpIters = interpIters + 1
+        } elif (tier == 1) {
+            tier1Iters = tier1Iters + 1
+        } else {
+            tier2Iters = tier2Iters + 1
+        }
+        backedges = backedges + 1
+        i = i + 1
+    }
+    return [acc, interpIters, tier1Iters, tier2Iters, tier1Compiles, tier2Compiles, tier]
+}
+
+func gcd(a, b) {
+    if (b == 0) { return a }
+    return gcd(b, a % b)
+}
+
+func modPow(base, exponent, modulus) {
+    result = 1
+    b = base % modulus
+    e = exponent
+    while (e > 0) {
+        if (e % 2 == 1) {
+            result = (result * b) % modulus
+        }
+        b = (b * b) % modulus
+        e = e / 2
+    }
+    return result
+}
+
+func makeFilled(count, value) {
+    arr = []
+    i = 0
+    while (i < count) {
+        arr.push(value)
+        i = i + 1
+    }
+    return arr
+}
+
+func fibMemo(n, memo, calls) {
+    if (memo[n] != -1) { return memo[n] }
+    calls[0] = calls[0] + 1
+    if (n == 0) {
+        memo[0] = 0
+        return 0
+    }
+    if (n == 1) {
+        memo[1] = 1
+        return 1
+    }
+    val = fibMemo(n - 1, memo, calls) + fibMemo(n - 2, memo, calls)
+    memo[n] = val
+    return val
+}
+
+func hanoiMoves(disks) {
+    if (disks == 0) { return 0 }
+    return 1 + 2 * hanoiMoves(disks - 1)
+}
+
+func insertionSort(input) {
+    arr = []
+    i = 0
+    while (i < input.size()) {
+        arr.push(input[i])
+        i = i + 1
+    }
+    i = 1
+    while (i < arr.size()) {
+        key = arr[i]
+        j = i - 1
+        while (j >= 0 && arr[j] > key) {
+            arr[j + 1] = arr[j]
+            j = j - 1
+        }
+        arr[j + 1] = key
+        i = i + 1
+    }
+    return arr
+}
+
+func quickSort(arr, lo, hi) {
+    if (lo >= hi) { return }
+    pivot = arr[hi]
+    i = lo
+    j = lo
+    while (j < hi) {
+        if (arr[j] <= pivot) {
+            temp = arr[i]
+            arr[i] = arr[j]
+            arr[j] = temp
+            i = i + 1
+        }
+        j = j + 1
+    }
+    temp2 = arr[i]
+    arr[i] = arr[hi]
+    arr[hi] = temp2
+    quickSort(arr, lo, i - 1)
+    quickSort(arr, i + 1, hi)
+}
+
+func isSorted(arr) {
+    i = 1
+    while (i < arr.size()) {
+        if (arr[i] < arr[i - 1]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func equalsIntArray(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func binarySearch(arr, target) {
+    lo = 0
+    hi = arr.size() - 1
+    while (lo <= hi) {
+        mid = (lo + hi) / 2
+        if (arr[mid] == target) { return mid }
+        if (arr[mid] < target) {
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return -1
+}
+
+func reverseString(text) {
+    out = ""
+    i = s.length(text) - 1
+    while (i >= 0) {
+        out = out + s.charAt(text, i)
+        i = i - 1
+    }
+    return out
+}
+
+func isPalindrome(text) {
+    i = 0
+    j = s.length(text) - 1
+    while (i < j) {
+        if (s.charAt(text, i) != s.charAt(text, j)) { return 0 }
+        i = i + 1
+        j = j - 1
+    }
+    return 1
+}
+
+func charFrequency(text) {
+    freq = {}
+    i = 0
+    while (i < s.length(text)) {
+        ch = s.charAt(text, i)
+        if (freq.has(ch)) {
+            freq[ch] = freq[ch] + 1
+        } else {
+            freq[ch] = 1
+        }
+        i = i + 1
+    }
+    return freq
+}
+
+func det3(m) {
+    a = m[0][0]
+    b = m[0][1]
+    c = m[0][2]
+    d = m[1][0]
+    e = m[1][1]
+    f = m[1][2]
+    g = m[2][0]
+    h = m[2][1]
+    i = m[2][2]
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+}
+
+func matrixMultiply2(a, b) {
+    return [
+        a[0][0] * b[0][0] + a[0][1] * b[1][0],
+        a[0][0] * b[0][1] + a[0][1] * b[1][1],
+        a[1][0] * b[0][0] + a[1][1] * b[1][0],
+        a[1][0] * b[0][1] + a[1][1] * b[1][1]
+    ]
+}
+
+func dequeue(queue) {
+    if (queue.size() == 0) { return -1 }
+    front = queue[0]
+    i = 0
+    while (i < queue.size() - 1) {
+        queue[i] = queue[i + 1]
+        i = i + 1
+    }
+    queue.pop()
+    return front
+}
+
+func sieveCountAndSum(limit) {
+    flags = [0]
+    i = 1
+    while (i <= limit) {
+        flags.push(1)
+        i = i + 1
+    }
+    flags[0] = 0
+    if (limit >= 1) { flags[1] = 0 }
+    p = 2
+    while (p * p <= limit) {
+        if (flags[p] == 1) {
+            multiple = p * p
+            while (multiple <= limit) {
+                flags[multiple] = 0
+                multiple = multiple + p
+            }
+        }
+        p = p + 1
+    }
+    count = 0
+    total = 0
+    i = 0
+    while (i <= limit) {
+        if (flags[i] == 1) {
+            count = count + 1
+            total = total + i
+        }
+        i = i + 1
+    }
+    return [count, total]
+}
+
+func collatzSteps(start) {
+    n = start
+    steps = 0
+    guard = 0
+    while (n != 1 && guard < 1000) {
+        if (n % 2 == 0) {
+            n = n / 2
+        } else {
+            n = 3 * n + 1
+        }
+        steps = steps + 1
+        guard = guard + 1
+    }
+    return steps
+}
+
+func mixedFold(values) {
+    intSum = 0
+    strChars = 0
+    arrItems = 0
+    i = 0
+    while (i < values.size()) {
+        item = values[i]
+        if (item[0] == "int") {
+            intSum = intSum + item[1]
+        } elif (item[0] == "str") {
+            strChars = strChars + s.length(item[1])
+        } elif (item[0] == "arr") {
+            arrItems = arrItems + item[1].size()
+        }
+        i = i + 1
+    }
+    return [intSum, strChars, arrItems]
+}
+
+// Section 1: JIT tier crossing over a long arithmetic loop.
+tierRun = runTiered(300, 32, 128)
+check(tierRun[0] == runInterpreterOnly(300), "tiered loop result diverged from interpreter")
+check(tierRun[1] == 32 && tierRun[2] == 96 && tierRun[3] == 172, "tiered loop iteration split mismatch")
+check(tierRun[4] == 1 && tierRun[5] == 1 && tierRun[6] == 2, "tiered compile counts mismatch")
+tierShort = runTiered(64, 32, 128)
+check(tierShort[0] == runInterpreterOnly(64), "short tiered loop result mismatch")
+check(tierShort[1] == 32 && tierShort[2] == 32 && tierShort[3] == 0, "short tiered split mismatch")
+check(tierShort[4] == 1 && tierShort[5] == 0 && tierShort[6] == 1, "short tiered compile mismatch")
+
+// Section 2: number theory recursion and modular arithmetic.
+check(gcd(1071, 462) == 21, "gcd 1071 and 462 mismatch")
+check(gcd(17, 13) == 1, "gcd coprime mismatch")
+check(gcd(42, 0) == 42, "gcd zero boundary mismatch")
+check(modPow(2, 10, 1000) == 24, "modPow 2 10 1000 mismatch")
+check(modPow(3, 13, 100) == 23, "modPow 3 13 100 mismatch")
+check(modPow(5, 0, 7) == 1, "modPow zero exponent mismatch")
+check(modPow(7, 1, 5) == 2, "modPow one exponent mismatch")
+fib20Calls = [0]
+fib20 = fibMemo(20, makeFilled(21, -1), fib20Calls)
+check(fib20 == 6765, "fib 20 mismatch")
+check(fib20Calls[0] == 21, "fib memo call count mismatch")
+check(fibMemo(0, makeFilled(1, -1), [0]) == 0, "fib zero mismatch")
+check(fibMemo(10, makeFilled(11, -1), [0]) == 55, "fib ten mismatch")
+check(hanoiMoves(0) == 0, "hanoi zero mismatch")
+check(hanoiMoves(1) == 1, "hanoi one mismatch")
+check(hanoiMoves(10) == 1023, "hanoi ten mismatch")
+
+// Section 3: array sorting and binary search.
+sortedSmall = insertionSort([5, 2, 9, 1, 5, 6, 0, -3])
+check(equalsIntArray(sortedSmall, [-3, 0, 1, 2, 5, 5, 6, 9]) == 1, "insertion sort mismatch")
+quickInput = [8, 3, 7, 1, 9, 2, 6, 4, 5]
+quickSort(quickInput, 0, quickInput.size() - 1)
+check(isSorted(quickInput) == 1, "quick sort output not sorted")
+check(equalsIntArray(quickInput, [1, 2, 3, 4, 5, 6, 7, 8, 9]) == 1, "quick sort exact order mismatch")
+check(binarySearch(quickInput, 7) == 6, "binary search found index mismatch")
+check(binarySearch(quickInput, 1) == 0, "binary search first index mismatch")
+check(binarySearch(quickInput, 10) == -1, "binary search missing target mismatch")
+check(binarySearch([], 3) == -1, "binary search empty array mismatch")
+
+// Section 4: strings and map character histograms.
+check(reverseString("nevaarize") == "eziraaven", "reverse string mismatch")
+check(reverseString("") == "", "reverse empty string mismatch")
+check(isPalindrome("racecar") == 1, "palindrome positive mismatch")
+check(isPalindrome("hello") == 0, "palindrome negative mismatch")
+check(isPalindrome("") == 1, "palindrome empty mismatch")
+freq = charFrequency("abracadabra")
+check(freq["a"] == 5 && freq["b"] == 2 && freq["r"] == 2, "character frequency major keys mismatch")
+check(freq["c"] == 1 && freq["d"] == 1, "character frequency minor keys mismatch")
+check(!freq.has("z"), "character frequency phantom key detected")
+
+// Section 5: matrix operations.
+matrixA = [[1, 2], [3, 4]]
+matrixB = [[5, 6], [7, 8]]
+prod = matrixMultiply2(matrixA, matrixB)
+check(equalsIntArray(prod, [19, 22, 43, 50]) == 1, "matrix multiply mismatch")
+check(det3([[2, -3, 1], [2, 0, -1], [1, 4, -5]]) == -11, "determinant mismatch")
+
+// Section 6: stack and queue discipline without builtin removal helpers.
+stack = []
+stack.push(11)
+stack.push(22)
+stack.push(33)
+check(stack[stack.size() - 1] == 33, "stack top mismatch")
+stack.pop()
+check(stack[stack.size() - 1] == 22 && stack.size() == 2, "stack pop state mismatch")
+queue = []
+queue.push(10)
+queue.push(20)
+queue.push(30)
+check(dequeue(queue) == 10, "queue first dequeue mismatch")
+queue.push(40)
+check(dequeue(queue) == 20, "queue second dequeue mismatch")
+check(equalsIntArray(queue, [30, 40]) == 1, "queue remaining order mismatch")
+check(dequeue([]) == -1, "queue empty dequeue boundary mismatch")
+
+// Section 7: map histogram and mixed tagged dispatch.
+wordCounts = {}
+words = ["core", "net", "ui", "core", "net", "core"]
+i = 0
+while (i < words.size()) {
+    w = words[i]
+    if (wordCounts.has(w)) {
+        wordCounts[w] = wordCounts[w] + 1
+    } else {
+        wordCounts[w] = 1
+    }
+    i = i + 1
+}
+check(wordCounts["core"] == 3 && wordCounts["net"] == 2 && wordCounts["ui"] == 1, "word histogram mismatch")
+check(!wordCounts.has("missing"), "word histogram phantom key detected")
+mixed = [["int", 4], ["str", "neo"], ["arr", [1, 2, 3, 4]], ["int", 6], ["str", "va"], ["bool", 1]]
+mixedTotals = mixedFold(mixed)
+check(mixedTotals[0] == 10 && mixedTotals[1] == 5 && mixedTotals[2] == 4, "mixed tagged fold mismatch")
+
+// Section 8: prime sieve and collatz chain stress.
+sieve = sieveCountAndSum(100)
+check(sieve[0] == 25 && sieve[1] == 1060, "prime sieve count or sum mismatch")
+sieveSmall = sieveCountAndSum(10)
+check(sieveSmall[0] == 4 && sieveSmall[1] == 17, "small prime sieve mismatch")
+check(collatzSteps(27) == 111, "collatz chain length for 27 mismatch")
+check(collatzSteps(1) == 0, "collatz base case mismatch")
+check(collatzSteps(6) == 8, "collatz chain length for 6 mismatch")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] grandUnifiedJITStressSuperSuiteAllFeatures verified in", elapsed, "ms")
+} else {
+    print("[FAIL] grandUnifiedJITStressSuperSuiteAllFeatures had", failureCount[0], "assertion failures")
+}
