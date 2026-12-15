@@ -1,0 +1,212 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Lost update anomaly tester comparing unlocked interleavings with exclusive locks
+
+print("=== Nevaarize Lost Update Concurrent Transaction Tester Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func makeOp(kind, arg, slot) {
+    return [kind, arg, slot]
+}
+
+func makeIncrementProgram(delta) {
+    ops = []
+    ops.push(makeOp("lock", "x", 0))
+    ops.push(makeOp("read", "x", 0))
+    ops.push(makeOp("add", "", delta))
+    ops.push(makeOp("write", "x", 0))
+    ops.push(makeOp("unlock", "x", 0))
+    ops.push(makeOp("end", "", 0))
+    return ops
+}
+
+func totalDelta(programs) {
+    total = 0
+    i = 0
+    while (i < programs.size()) {
+        ops = programs[i]
+        oi = 0
+        while (oi < ops.size()) {
+            if (ops[oi][0] == "add") {
+                total = total + ops[oi][2]
+            }
+            oi = oi + 1
+        }
+        i = i + 1
+    }
+    return total
+}
+
+func runLockedSchedule(initialValue, programs, useLocks) {
+    values = {}
+    values["x"] = initialValue
+    lockOwner = {}
+    lockOwner["x"] = -1
+
+    n = programs.size()
+    pc = []
+    reg = []
+    done = []
+    blocked = []
+    readLogs = []
+    i = 0
+    while (i < n) {
+        pc.push(0)
+        reg.push(0)
+        done.push(0)
+        blocked.push(0)
+        readLogs.push([])
+        i = i + 1
+    }
+
+    tick = 0
+    doneCount = 0
+    idx = 0
+    while (doneCount < n && tick < 500) {
+        tick = tick + 1
+        if (done[idx] == 0) {
+            pcNow = pc[idx]
+            op = programs[idx][pcNow]
+            kind = op[0]
+            leader = 0
+            if (kind == "end") {
+                done[idx] = 1
+                doneCount = doneCount + 1
+                blocked[idx] = 0
+                leader = 1
+            } elif (kind == "lock") {
+                key = op[1]
+                if (!useLocks) {
+                    pc[idx] = pcNow + 1
+                    leader = 1
+                } else {
+                    owner = lockOwner[key]
+                    if (owner == -1 || owner == idx) {
+                        lockOwner[key] = idx
+                        pc[idx] = pcNow + 1
+                        blocked[idx] = 0
+                        leader = 1
+                    } else {
+                        blocked[idx] = 1
+                    }
+                }
+            } elif (kind == "unlock") {
+                key = op[1]
+                if (useLocks) {
+                    if (lockOwner[key] == idx) {
+                        lockOwner[key] = -1
+                    }
+                }
+                pc[idx] = pcNow + 1
+                leader = 1
+            } elif (kind == "read") {
+                key = op[1]
+                seen = values[key]
+                reg[idx] = seen
+                readLogs[idx].push(seen)
+                pc[idx] = pcNow + 1
+                leader = 1
+            } elif (kind == "add") {
+                reg[idx] = reg[idx] + op[2]
+                pc[idx] = pcNow + 1
+                leader = 1
+            } elif (kind == "write") {
+                key = op[1]
+                values[key] = reg[idx]
+                pc[idx] = pcNow + 1
+                leader = 1
+            }
+        }
+        idx = idx + 1
+        if (idx >= n) {
+            idx = 0
+        }
+    }
+    return [values["x"], readLogs, tick, doneCount]
+}
+
+func detectLostUpdate(initialValue, programs, result) {
+    expected = initialValue + totalDelta(programs)
+    if (result[0] != expected) {
+        return 1
+    }
+    return 0
+}
+
+pTwo = []
+pTwo.push(makeIncrementProgram(10))
+pTwo.push(makeIncrementProgram(5))
+
+unsafeTwo = runLockedSchedule(100, pTwo, 0)
+check(unsafeTwo[0] == 105, "unlocked two writers final value lost update")
+check(detectLostUpdate(100, pTwo, unsafeTwo) == 1, "unlocked two writers anomaly detected")
+check(unsafeTwo[1][0][0] == 100 && unsafeTwo[1][1][0] == 100, "both unlocked writers read stale value")
+check(unsafeTwo[3] == 2, "both unlocked transactions finished")
+
+lockedTwo = runLockedSchedule(100, pTwo, 1)
+check(lockedTwo[0] == 115, "locked two writers preserve both increments")
+check(detectLostUpdate(100, pTwo, lockedTwo) == 0, "locked two writers no anomaly")
+check(lockedTwo[1][0][0] == 100, "first locked writer reads initial value")
+check(lockedTwo[1][1][0] == 110, "second locked writer reads first update")
+check(lockedTwo[3] == 2, "both locked transactions finished")
+
+pThree = []
+pThree.push(makeIncrementProgram(10))
+pThree.push(makeIncrementProgram(20))
+pThree.push(makeIncrementProgram(30))
+
+unsafeThree = runLockedSchedule(100, pThree, 0)
+check(unsafeThree[0] == 130, "unlocked three writers last writer wins")
+check(detectLostUpdate(100, pThree, unsafeThree) == 1, "unlocked three writers anomaly detected")
+check(unsafeThree[1][0][0] == 100 && unsafeThree[1][1][0] == 100 && unsafeThree[1][2][0] == 100, "three stale reads")
+
+lockedThree = runLockedSchedule(100, pThree, 1)
+check(lockedThree[0] == 160, "locked three writers preserve all increments")
+check(detectLostUpdate(100, pThree, lockedThree) == 0, "locked three writers no anomaly")
+check(lockedThree[1][0][0] == 100 && lockedThree[1][1][0] == 110 && lockedThree[1][2][0] == 130, "serialized read chain")
+
+pSingle = []
+pSingle.push(makeIncrementProgram(25))
+lockedSingle = runLockedSchedule(100, pSingle, 1)
+check(lockedSingle[0] == 125, "single locked writer result")
+check(detectLostUpdate(100, pSingle, lockedSingle) == 0, "single writer no anomaly")
+
+pDouble = []
+dOps = []
+dOps.push(makeOp("lock", "x", 0))
+dOps.push(makeOp("read", "x", 0))
+dOps.push(makeOp("add", "", 5))
+dOps.push(makeOp("write", "x", 0))
+dOps.push(makeOp("add", "", 5))
+dOps.push(makeOp("write", "x", 0))
+dOps.push(makeOp("unlock", "x", 0))
+dOps.push(makeOp("end", "", 0))
+pDouble.push(dOps)
+doubleRes = runLockedSchedule(100, pDouble, 1)
+check(doubleRes[0] == 110, "single transaction multiple updates accumulate")
+check(doubleRes[1][0][0] == 100, "single transaction reads once")
+check(detectLostUpdate(100, pDouble, doubleRes) == 0, "multiple updates no lost update")
+
+pMixed = []
+pMixed.push(makeIncrementProgram(15))
+pMixed.push(makeIncrementProgram(25))
+mixedUnsafe = runLockedSchedule(50, pMixed, 0)
+mixedLocked = runLockedSchedule(50, pMixed, 1)
+check(detectLostUpdate(50, pMixed, mixedUnsafe) == 1, "mixed unsafe anomaly detected")
+check(mixedLocked[0] == 90, "mixed locked final value")
+check(detectLostUpdate(50, pMixed, mixedLocked) == 0, "mixed locked anomaly prevented")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lostUpdateConcurrentTransactionTester verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lostUpdateConcurrentTransactionTester had", failures[0], "assertion failures")
+}
