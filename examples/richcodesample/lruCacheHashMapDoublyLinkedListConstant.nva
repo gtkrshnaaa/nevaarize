@@ -1,0 +1,273 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// LRU cache with a hash map and a doubly linked list for constant time updates.
+// State layout: cap, map, keys, vals, prev, next, head, tail, size, hits, misses, evictions.
+
+print("=== Nevaarize LRU Cache HashMap Doubly Linked List Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func createLru(cap) {
+    return [cap, {}, [], [], [], [], -1, -1, 0, 0, 0, 0]
+}
+
+func unlinkNode(state, idx) {
+    prev = state[4]
+    next = state[5]
+    p = prev[idx]
+    n = next[idx]
+    if (p != -1) {
+        next[p] = n
+    } else {
+        state[6] = n
+    }
+    if (n != -1) {
+        prev[n] = p
+    } else {
+        state[7] = p
+    }
+    prev[idx] = -1
+    next[idx] = -1
+}
+
+func pushFrontNode(state, idx) {
+    head = state[6]
+    state[4][idx] = -1
+    state[5][idx] = head
+    if (head != -1) {
+        state[4][head] = idx
+    } else {
+        state[7] = idx
+    }
+    state[6] = idx
+}
+
+func moveToFront(state, idx) {
+    unlinkNode(state, idx)
+    pushFrontNode(state, idx)
+}
+
+func lruGet(state, key) {
+    m = state[1]
+    if (m.has(key) && m[key] >= 0) {
+        idx = m[key]
+        state[9] = state[9] + 1
+        moveToFront(state, idx)
+        return state[3][idx]
+    }
+    state[10] = state[10] + 1
+    return -1
+}
+
+func lruPut(state, key, val) {
+    m = state[1]
+    if (m.has(key) && m[key] >= 0) {
+        idx = m[key]
+        state[3][idx] = val
+        moveToFront(state, idx)
+        return 0
+    }
+    idx = state[2].size()
+    state[2].push(key)
+    state[3].push(val)
+    state[4].push(-1)
+    state[5].push(-1)
+    m[key] = idx
+    pushFrontNode(state, idx)
+    state[8] = state[8] + 1
+    if (state[8] > state[0]) {
+        tailIdx = state[7]
+        evKey = state[2][tailIdx]
+        unlinkNode(state, tailIdx)
+        m[evKey] = -1
+        state[8] = state[8] - 1
+        state[11] = state[11] + 1
+    }
+    return 0
+}
+
+func lruPeek(state, key) {
+    m = state[1]
+    if (m.has(key) && m[key] >= 0) {
+        return state[3][m[key]]
+    }
+    return -1
+}
+
+func lruKeys(state) {
+    out = []
+    cur = state[6]
+    while (cur != -1) {
+        out.push(state[2][cur])
+        cur = state[5][cur]
+    }
+    return out
+}
+
+func arrayEquals(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func oracleIndex(keys, key) {
+    i = 0
+    while (i < keys.size()) {
+        if (keys[i] == key) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+print("Eviction and recency ordering")
+cache1 = createLru(3)
+check(lruGet(cache1, 1) == -1, "empty cache misses")
+lruPut(cache1, 1, 10)
+lruPut(cache1, 2, 20)
+lruPut(cache1, 3, 30)
+check(arrayEquals(lruKeys(cache1), [3, 2, 1]) == 1, "inserts ordered MRU to LRU")
+check(lruGet(cache1, 1) == 10, "recent key returns value")
+check(arrayEquals(lruKeys(cache1), [1, 3, 2]) == 1, "get moves key to front")
+lruPut(cache1, 4, 40)
+check(arrayEquals(lruKeys(cache1), [4, 1, 3]) == 1, "capacity evicts least recent tail")
+check(cache1[11] == 1, "eviction counter increments")
+check(lruGet(cache1, 2) == -1, "evicted key misses")
+check(lruGet(cache1, 1) == 10 && lruGet(cache1, 3) == 30, "survivors remain readable")
+check(arrayEquals(lruKeys(cache1), [3, 1, 4]) == 1, "reads refresh recency order")
+lruPut(cache1, 1, 111)
+check(cache1[8] == 3, "update keeps cache size stable")
+check(cache1[11] == 1, "update does not trigger eviction")
+check(lruGet(cache1, 1) == 111, "updated value is returned")
+check(arrayEquals(lruKeys(cache1), [1, 3, 4]) == 1, "update moves key to front")
+check(cache1[9] == 4, "hit counter tracks reads")
+check(cache1[10] == 2, "miss counter tracks absent keys")
+
+print("Capacity one boundary")
+cache2 = createLru(1)
+lruPut(cache2, 7, 70)
+check(lruGet(cache2, 7) == 70, "single slot hit")
+lruPut(cache2, 8, 80)
+check(lruGet(cache2, 7) == -1, "single slot evicts previous page")
+check(lruGet(cache2, 8) == 80, "single slot holds latest page")
+check(arrayEquals(lruKeys(cache2), [8]) == 1, "single slot list holds one key")
+check(cache2[8] == 1 && cache2[11] == 1, "single slot counters")
+
+print("Randomized oracle comparison against reference LRU")
+cache = createLru(5)
+oracleKeys = []
+oracleVals = []
+oracleHits = 0
+oracleMisses = 0
+oracleEvictions = 0
+rng = [987654321]
+steps = 400
+step = 0
+mismatches = 0
+while (step < steps) {
+    rngVal = (rng[0] * 1103515245 + 12345) % 2147483648
+    if (rngVal < 0) {
+        rngVal = 0 - rngVal
+    }
+    rng[0] = rngVal
+    key = (rngVal % 8) + 1
+    rngVal = (rng[0] * 1103515245 + 12345) % 2147483648
+    if (rngVal < 0) {
+        rngVal = 0 - rngVal
+    }
+    rng[0] = rngVal
+    isPut = rngVal % 2
+    if (isPut == 1) {
+        newVal = step + 100
+        lruPut(cache, key, newVal)
+        idx = oracleIndex(oracleKeys, key)
+        newKeys = [key]
+        newVals = [newVal]
+        i = 0
+        while (i < oracleKeys.size()) {
+            if (i != idx) {
+                newKeys.push(oracleKeys[i])
+                newVals.push(oracleVals[i])
+            }
+            i = i + 1
+        }
+        oracleKeys = newKeys
+        oracleVals = newVals
+        if (oracleKeys.size() > 5) {
+            oracleKeys.pop()
+            oracleVals.pop()
+            oracleEvictions = oracleEvictions + 1
+        }
+    } else {
+        got = lruGet(cache, key)
+        idx = oracleIndex(oracleKeys, key)
+        if (idx >= 0) {
+            expected = oracleVals[idx]
+            if (got != expected) {
+                mismatches = mismatches + 1
+            }
+            oracleHits = oracleHits + 1
+            newKeys = [key]
+            newVals = [expected]
+            i = 0
+            while (i < oracleKeys.size()) {
+                if (i != idx) {
+                    newKeys.push(oracleKeys[i])
+                    newVals.push(oracleVals[i])
+                }
+                i = i + 1
+            }
+            oracleKeys = newKeys
+            oracleVals = newVals
+        } else {
+            if (got != -1) {
+                mismatches = mismatches + 1
+            }
+            oracleMisses = oracleMisses + 1
+        }
+    }
+    if (arrayEquals(lruKeys(cache), oracleKeys) != 1) {
+        mismatches = mismatches + 1
+    }
+    probe = 1
+    while (probe <= 8) {
+        ov = -1
+        oi = oracleIndex(oracleKeys, probe)
+        if (oi >= 0) {
+            ov = oracleVals[oi]
+        }
+        if (lruPeek(cache, probe) != ov) {
+            mismatches = mismatches + 1
+        }
+        probe = probe + 1
+    }
+    step = step + 1
+}
+check(mismatches == 0, "randomized operations match reference LRU")
+check(cache[9] == oracleHits && cache[10] == oracleMisses, "hit and miss totals match oracle")
+check(cache[11] == oracleEvictions, "eviction total matches oracle")
+check(cache[8] == oracleKeys.size(), "cache size matches oracle")
+print("  oracle hits:", oracleHits, "misses:", oracleMisses, "evictions:", oracleEvictions)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lruCacheHashMapDoublyLinkedListConstant verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lruCacheHashMapDoublyLinkedListConstant had", failureCount[0], "assertion failures")
+}
