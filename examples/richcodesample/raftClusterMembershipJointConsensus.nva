@@ -1,0 +1,272 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Raft Joint Consensus Membership Suite ===")
+
+func containsValue(arr, target) {
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] == target) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func copyArray(arr) {
+    out = []
+    i = 0
+    while (i < arr.size()) {
+        out.push(arr[i])
+        i = i + 1
+    }
+    return out
+}
+
+func quorumThreshold(n) {
+    if (n <= 1) {
+        return 1
+    }
+    if (n == 2) {
+        return 2
+    }
+    if (n == 3) {
+        return 2
+    }
+    return 3
+}
+
+func countQuorumVotes(voters, votesList) {
+    count = 0
+    i = 0
+    while (i < voters.size()) {
+        if (containsValue(votesList, voters[i]) == 1) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func quorumYes(voters, votesList) {
+    if (voters.size() == 0) {
+        return 0
+    }
+    if (countQuorumVotes(voters, votesList) >= quorumThreshold(voters.size())) {
+        return 1
+    }
+    return 0
+}
+
+// Config layout: [oldVoters, newVoters, jointFlag]
+func configCommitted(config, ackIds) {
+    oldVoters = config[0]
+    newVoters = config[1]
+    joint = config[2]
+    if (joint == 0) {
+        return quorumYes(oldVoters, ackIds)
+    }
+    oldOk = quorumYes(oldVoters, ackIds)
+    newOk = quorumYes(newVoters, ackIds)
+    if (oldOk == 1 && newOk == 1) {
+        return 1
+    }
+    return 0
+}
+
+func singleServerChange(oldVoters, newVoters) {
+    if (oldVoters.size() == 0 || newVoters.size() == 0) {
+        return 0
+    }
+    diff = 0
+    i = 0
+    while (i < oldVoters.size()) {
+        if (containsValue(newVoters, oldVoters[i]) == 0) {
+            diff = diff + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < newVoters.size()) {
+        if (containsValue(oldVoters, newVoters[i]) == 0) {
+            diff = diff + 1
+        }
+        i = i + 1
+    }
+    if (diff == 1) {
+        return 1
+    }
+    return 0
+}
+
+func proposeConfig(currentConfig, newVoters) {
+    if (currentConfig[2] == 1) {
+        return [0, [], []]
+    }
+    if (singleServerChange(currentConfig[0], newVoters) == 0) {
+        return [0, [], []]
+    }
+    oldCopy = copyArray(currentConfig[0])
+    newCopy = copyArray(newVoters)
+    jointConfig = [oldCopy, newCopy, 1]
+    nextConfig = [copyArray(newVoters), [], 0]
+    return [1, jointConfig, nextConfig]
+}
+
+func canWinElection(config, candidateId, votesList) {
+    member = 0
+    if (containsValue(config[0], candidateId) == 1) {
+        member = 1
+    }
+    if (containsValue(config[1], candidateId) == 1) {
+        member = 1
+    }
+    if (member == 0) {
+        return 0
+    }
+    if (containsValue(votesList, candidateId) == 0) {
+        return 0
+    }
+    return configCommitted(config, votesList)
+}
+
+func generateSubsets(voters) {
+    subsets = [[]]
+    i = 0
+    while (i < voters.size()) {
+        baseSize = subsets.size()
+        j = 0
+        while (j < baseSize) {
+            withNew = copyArray(subsets[j])
+            withNew.push(voters[i])
+            subsets.push(withNew)
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return subsets
+}
+
+func containsAny(a, b) {
+    i = 0
+    while (i < a.size()) {
+        if (containsValue(b, a[i]) == 1) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func collectQuorums(voters) {
+    subsets = generateSubsets(voters)
+    threshold = quorumThreshold(voters.size())
+    quorums = []
+    i = 0
+    while (i < subsets.size()) {
+        if (subsets[i].size() >= threshold) {
+            quorums.push(subsets[i])
+        }
+        i = i + 1
+    }
+    return quorums
+}
+
+func verifyQuorumIntersection(voters) {
+    quorums = collectQuorums(voters)
+    i = 0
+    while (i < quorums.size()) {
+        j = i + 1
+        while (j < quorums.size()) {
+            if (containsAny(quorums[i], quorums[j]) == 0) {
+                return 0
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func verifyCrossIntersection(votersA, votersB) {
+    quorumsA = collectQuorums(votersA)
+    quorumsB = collectQuorums(votersB)
+    i = 0
+    while (i < quorumsA.size()) {
+        j = 0
+        while (j < quorumsB.size()) {
+            if (containsAny(quorumsA[i], quorumsB[j]) == 0) {
+                return 0
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+initialConfig = [[0, 1, 2], [], 0]
+addProposal = proposeConfig(initialConfig, [0, 1, 2, 3])
+addOk = addProposal[0]
+jointAdd = addProposal[1]
+configOne = addProposal[2]
+
+removeProposal = proposeConfig(configOne, [1, 2, 3])
+removeOk = removeProposal[0]
+jointRemove = removeProposal[1]
+configTwo = removeProposal[2]
+
+failures = 0
+if (addOk != 1 || removeOk != 1) { failures = failures + 1 }
+if (jointAdd[2] != 1 || jointRemove[2] != 1) { failures = failures + 1 }
+if (configOne[0].size() != 4 || configTwo[0].size() != 3) { failures = failures + 1 }
+if (configOne[2] != 0 || configTwo[2] != 0) { failures = failures + 1 }
+
+if (configCommitted(jointAdd, [0, 1]) != 0) { failures = failures + 1 }
+if (configCommitted(jointAdd, [0, 1, 2]) != 1) { failures = failures + 1 }
+if (configCommitted(jointAdd, [3]) != 0) { failures = failures + 1 }
+if (configCommitted(configOne, [0, 1]) != 0) { failures = failures + 1 }
+if (configCommitted(configOne, [0, 1, 2]) != 1) { failures = failures + 1 }
+if (configCommitted(jointRemove, [1, 2]) != 0) { failures = failures + 1 }
+if (configCommitted(jointRemove, [0, 1, 2]) != 1) { failures = failures + 1 }
+if (configCommitted(jointRemove, [1, 2, 3]) != 1) { failures = failures + 1 }
+if (configCommitted(configTwo, [1]) != 0) { failures = failures + 1 }
+if (configCommitted(configTwo, [1, 2]) != 1) { failures = failures + 1 }
+if (configCommitted(initialConfig, [0, 1]) != 1) { failures = failures + 1 }
+
+if (canWinElection(initialConfig, 0, [0, 1]) != 1) { failures = failures + 1 }
+if (canWinElection(jointAdd, 0, [0, 1]) != 0) { failures = failures + 1 }
+if (canWinElection(jointAdd, 0, [0, 1, 2]) != 1) { failures = failures + 1 }
+if (canWinElection(jointAdd, 1, [1, 2, 3]) != 1) { failures = failures + 1 }
+if (canWinElection(jointRemove, 1, [0, 1]) != 0) { failures = failures + 1 }
+if (canWinElection(jointRemove, 1, [1, 2, 3]) != 1) { failures = failures + 1 }
+if (canWinElection(configTwo, 0, [0, 1, 2]) != 0) { failures = failures + 1 }
+if (canWinElection(configTwo, 1, [1, 2]) != 1) { failures = failures + 1 }
+
+invalidMany = proposeConfig(initialConfig, [0, 1, 2, 4, 5])
+invalidNoop = proposeConfig(initialConfig, [0, 1, 2])
+invalidEmpty = proposeConfig(initialConfig, [])
+invalidNested = proposeConfig(jointAdd, [0, 1, 2, 3, 4])
+if (invalidMany[0] != 0) { failures = failures + 1 }
+if (invalidNoop[0] != 0) { failures = failures + 1 }
+if (invalidEmpty[0] != 0) { failures = failures + 1 }
+if (invalidNested[0] != 0) { failures = failures + 1 }
+
+if (verifyQuorumIntersection([0, 1, 2]) != 1) { failures = failures + 1 }
+if (verifyQuorumIntersection([0, 1, 2, 3]) != 1) { failures = failures + 1 }
+if (verifyQuorumIntersection([1, 2, 3]) != 1) { failures = failures + 1 }
+if (verifyQuorumIntersection([1, 2]) != 1) { failures = failures + 1 }
+if (verifyCrossIntersection([0, 1, 2], [0, 1, 2, 3]) != 1) { failures = failures + 1 }
+if (verifyCrossIntersection([0, 1, 2, 3], [1, 2, 3]) != 1) { failures = failures + 1 }
+
+propagatedJoint = copyArray(jointAdd[0])
+propagatedJoint.push(9)
+if (containsValue(initialConfig[0], 9) == 1) { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] raftClusterMembershipJointConsensus verified in", elapsed, "ms")
+} else {
+    print("[FAIL] raftClusterMembershipJointConsensus assertion mismatch", failures)
+}
