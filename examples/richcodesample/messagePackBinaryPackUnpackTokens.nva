@@ -1,0 +1,574 @@
+import stdlib time as t
+import stdlib string as s
+
+suiteStartTime = t.millis()
+print("=== Nevaarize MessagePack Binary Pack Unpack Tokens ===")
+
+failures = 0
+
+func appendBytes(dst, src) {
+    abIdx = 0
+    while (abIdx < src.size()) {
+        dst.push(src[abIdx])
+        abIdx = abIdx + 1
+    }
+    return 0
+}
+
+func bytesEqual(left, right) {
+    if (left.size() != right.size()) { return 0 }
+    beIdx = 0
+    while (beIdx < left.size()) {
+        if (left[beIdx] != right[beIdx]) { return 0 }
+        beIdx = beIdx + 1
+    }
+    return 1
+}
+
+func stringToBytes(text) {
+    out = []
+    stIdx = 0
+    while (stIdx < s.length(text)) {
+        out.push(s.charCodeAt(text, stIdx))
+        stIdx = stIdx + 1
+    }
+    return out
+}
+
+func bytesToText(raw) {
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    out = ""
+    btIdx = 0
+    while (btIdx < raw.size()) {
+        code = raw[btIdx]
+        if (code < 97 || code > 122) {
+            return ""
+        }
+        out = out + s.charAt(letters, code - 97)
+        btIdx = btIdx + 1
+    }
+    return out
+}
+
+func packInt(n, out) {
+    if (n >= 0) {
+        if (n < 128) {
+            out.push(n)
+        } elif (n < 256) {
+            out.push(204)
+            out.push(n)
+        } elif (n < 65536) {
+            out.push(205)
+            out.push(n / 256)
+            out.push(n % 256)
+        } elif (n < 4294967296) {
+            out.push(206)
+            out.push((n / 16777216) % 256)
+            out.push((n / 65536) % 256)
+            out.push((n / 256) % 256)
+            out.push(n % 256)
+        }
+    } else {
+        if (n >= -32) {
+            out.push(256 + n)
+        } elif (n >= -128) {
+            out.push(208)
+            out.push(n + 256)
+        } elif (n >= -32768) {
+            out.push(209)
+            v = n + 65536
+            out.push(v / 256)
+            out.push(v % 256)
+        } elif (n >= -2147483648) {
+            out.push(210)
+            v = n + 4294967296
+            out.push((v / 16777216) % 256)
+            out.push((v / 65536) % 256)
+            out.push((v / 256) % 256)
+            out.push(v % 256)
+        }
+    }
+    return 0
+}
+
+func packToken(tok, out) {
+    tag = tok[0]
+    if (tag == "i") {
+        packInt(tok[1], out)
+    } elif (tag == "s") {
+        raw = stringToBytes(tok[1])
+        rawLen = raw.size()
+        if (rawLen <= 31) {
+            out.push(160 + rawLen)
+        } elif (rawLen <= 255) {
+            out.push(217)
+            out.push(rawLen)
+        } else {
+            out.push(218)
+            out.push(rawLen / 256)
+            out.push(rawLen % 256)
+        }
+        appendBytes(out, raw)
+    } elif (tag == "a") {
+        items = tok[1]
+        count = items.size()
+        if (count <= 15) {
+            out.push(144 + count)
+        } else {
+            out.push(220)
+            out.push(count / 256)
+            out.push(count % 256)
+        }
+        ptIdx = 0
+        while (ptIdx < count) {
+            packToken(items[ptIdx], out)
+            ptIdx = ptIdx + 1
+        }
+    } elif (tag == "m") {
+        pairs = tok[1]
+        count = pairs.size()
+        if (count <= 15) {
+            out.push(128 + count)
+        } else {
+            out.push(222)
+            out.push(count / 256)
+            out.push(count % 256)
+        }
+        ptIdx = 0
+        while (ptIdx < count) {
+            pair = pairs[ptIdx]
+            packToken(pair[0], out)
+            packToken(pair[1], out)
+            ptIdx = ptIdx + 1
+        }
+    } elif (tag == "b") {
+        if (tok[1] == 1) {
+            out.push(195)
+        } else {
+            out.push(194)
+        }
+    } elif (tag == "n") {
+        out.push(192)
+    } elif (tag == "bin") {
+        raw = tok[1]
+        rawLen = raw.size()
+        if (rawLen <= 255) {
+            out.push(196)
+            out.push(rawLen)
+        } else {
+            out.push(197)
+            out.push(rawLen / 256)
+            out.push(rawLen % 256)
+        }
+        appendBytes(out, raw)
+    }
+    return 0
+}
+
+func unpackArrayPayload(bytes, offset, count) {
+    items = []
+    uaIdx = offset
+    status = 1
+    i = 0
+    while (i < count && status == 1 && i < 10000) {
+        itemRes = unpackToken(bytes, uaIdx)
+        if (itemRes[2] != 1) {
+            status = 0
+        } else {
+            items.push(itemRes[0])
+            uaIdx = itemRes[1]
+        }
+        i = i + 1
+    }
+    if (i < count && status == 1) { status = 0 }
+    return [items, uaIdx, status]
+}
+
+func unpackMapPayload(bytes, offset, count) {
+    pairs = []
+    umIdx = offset
+    status = 1
+    i = 0
+    while (i < count && status == 1 && i < 10000) {
+        keyRes = unpackToken(bytes, umIdx)
+        if (keyRes[2] != 1) {
+            status = 0
+        } else {
+            valRes = unpackToken(bytes, keyRes[1])
+            if (valRes[2] != 1) {
+                status = 0
+            } else {
+                pairs.push([keyRes[0], valRes[0]])
+                umIdx = valRes[1]
+            }
+        }
+        i = i + 1
+    }
+    if (i < count && status == 1) { status = 0 }
+    return [pairs, umIdx, status]
+}
+
+func unpackToken(bytes, offset) {
+    if (offset < 0 || offset >= bytes.size()) {
+        return [0, offset, 0]
+    }
+    b = bytes[offset]
+    if (b < 0 || b > 255) {
+        return [0, offset, 0]
+    }
+    next = offset + 1
+    if (b <= 127) {
+        return [["i", b], next, 1]
+    }
+    if (b <= 143) {
+        count = b - 128
+        parsed = unpackMapPayload(bytes, next, count)
+        return [["m", parsed[0]], parsed[1], parsed[2]]
+    }
+    if (b <= 159) {
+        count = b - 144
+        parsed = unpackArrayPayload(bytes, next, count)
+        return [["a", parsed[0]], parsed[1], parsed[2]]
+    }
+    if (b <= 191) {
+        textLen = b - 160
+        if (next + textLen > bytes.size()) {
+            return [0, next, 0]
+        }
+        raw = []
+        utIdx = 0
+        while (utIdx < textLen) {
+            raw.push(bytes[next + utIdx])
+            utIdx = utIdx + 1
+        }
+        text = bytesToText(raw)
+        if (textLen > 0 && s.length(text) != textLen) {
+            return [0, next + textLen, 0]
+        }
+        return [["s", text], next + textLen, 1]
+    }
+    if (b == 192) {
+        return [["n"], next, 1]
+    }
+    if (b == 194) {
+        return [["b", 0], next, 1]
+    }
+    if (b == 195) {
+        return [["b", 1], next, 1]
+    }
+    if (b == 196) {
+        if (next + 1 > bytes.size()) { return [0, next, 0] }
+        dataLen = bytes[next]
+        start = next + 1
+        if (start + dataLen > bytes.size()) { return [0, start, 0] }
+        raw = []
+        utIdx = 0
+        while (utIdx < dataLen) {
+            raw.push(bytes[start + utIdx])
+            utIdx = utIdx + 1
+        }
+        return [["bin", raw], start + dataLen, 1]
+    }
+    if (b == 204) {
+        if (next + 1 > bytes.size()) { return [0, next, 0] }
+        return [["i", bytes[next]], next + 1, 1]
+    }
+    if (b == 205) {
+        if (next + 2 > bytes.size()) { return [0, next, 0] }
+        value = bytes[next] * 256 + bytes[next + 1]
+        return [["i", value], next + 2, 1]
+    }
+    if (b == 206) {
+        if (next + 4 > bytes.size()) { return [0, next, 0] }
+        value = bytes[next] * 16777216 + bytes[next + 1] * 65536 + bytes[next + 2] * 256 + bytes[next + 3]
+        return [["i", value], next + 4, 1]
+    }
+    if (b == 208) {
+        if (next + 1 > bytes.size()) { return [0, next, 0] }
+        value = bytes[next]
+        if (value >= 128) { value = value - 256 }
+        return [["i", value], next + 1, 1]
+    }
+    if (b == 209) {
+        if (next + 2 > bytes.size()) { return [0, next, 0] }
+        value = bytes[next] * 256 + bytes[next + 1]
+        if (value >= 32768) { value = value - 65536 }
+        return [["i", value], next + 2, 1]
+    }
+    if (b == 210) {
+        if (next + 4 > bytes.size()) { return [0, next, 0] }
+        value = bytes[next] * 16777216 + bytes[next + 1] * 65536 + bytes[next + 2] * 256 + bytes[next + 3]
+        if (value >= 2147483648) { value = value - 4294967296 }
+        return [["i", value], next + 4, 1]
+    }
+    if (b == 217) {
+        if (next + 1 > bytes.size()) { return [0, next, 0] }
+        textLen = bytes[next]
+        start = next + 1
+        if (start + textLen > bytes.size()) { return [0, start, 0] }
+        raw = []
+        utIdx = 0
+        while (utIdx < textLen) {
+            raw.push(bytes[start + utIdx])
+            utIdx = utIdx + 1
+        }
+        text = bytesToText(raw)
+        if (textLen > 0 && s.length(text) != textLen) {
+            return [0, start + textLen, 0]
+        }
+        return [["s", text], start + textLen, 1]
+    }
+    if (b == 218) {
+        if (next + 2 > bytes.size()) { return [0, next, 0] }
+        textLen = bytes[next] * 256 + bytes[next + 1]
+        start = next + 2
+        if (start + textLen > bytes.size()) { return [0, start, 0] }
+        raw = []
+        utIdx = 0
+        while (utIdx < textLen) {
+            raw.push(bytes[start + utIdx])
+            utIdx = utIdx + 1
+        }
+        text = bytesToText(raw)
+        if (textLen > 0 && s.length(text) != textLen) {
+            return [0, start + textLen, 0]
+        }
+        return [["s", text], start + textLen, 1]
+    }
+    if (b == 220) {
+        if (next + 2 > bytes.size()) { return [0, next, 0] }
+        count = bytes[next] * 256 + bytes[next + 1]
+        parsed = unpackArrayPayload(bytes, next + 2, count)
+        return [["a", parsed[0]], parsed[1], parsed[2]]
+    }
+    if (b == 222) {
+        if (next + 2 > bytes.size()) { return [0, next, 0] }
+        count = bytes[next] * 256 + bytes[next + 1]
+        parsed = unpackMapPayload(bytes, next + 2, count)
+        return [["m", parsed[0]], parsed[1], parsed[2]]
+    }
+    if (b >= 224) {
+        return [["i", b - 256], next, 1]
+    }
+    return [0, offset, 0]
+}
+
+func tokensEqual(left, right) {
+    if (left[0] != right[0]) { return 0 }
+    tag = left[0]
+    if (tag == "n") { return 1 }
+    if (tag == "i" || tag == "b") {
+        if (left[1] != right[1]) { return 0 }
+        return 1
+    }
+    if (tag == "s") {
+        if (left[1] != right[1]) { return 0 }
+        return 1
+    }
+    if (tag == "bin") {
+        return bytesEqual(left[1], right[1])
+    }
+    if (tag == "a") {
+        li = left[1]
+        ri = right[1]
+        if (li.size() != ri.size()) { return 0 }
+        teIdx = 0
+        while (teIdx < li.size()) {
+            if (tokensEqual(li[teIdx], ri[teIdx]) == 0) { return 0 }
+            teIdx = teIdx + 1
+        }
+        return 1
+    }
+    if (tag == "m") {
+        lp = left[1]
+        rp = right[1]
+        if (lp.size() != rp.size()) { return 0 }
+        teIdx = 0
+        while (teIdx < lp.size()) {
+            if (tokensEqual(lp[teIdx][0], rp[teIdx][0]) == 0) { return 0 }
+            if (tokensEqual(lp[teIdx][1], rp[teIdx][1]) == 0) { return 0 }
+            teIdx = teIdx + 1
+        }
+        return 1
+    }
+    return 0
+}
+
+// Known wire headers and payloads.
+longWord = ""
+idx = 0
+while (idx < 40) {
+    longWord = longWord + "a"
+    idx = idx + 1
+}
+fifteenItems = []
+sixteenItems = []
+idx = 0
+while (idx < 16) {
+    if (idx < 15) { fifteenItems.push(["i", idx]) }
+    sixteenItems.push(["i", idx])
+    idx = idx + 1
+}
+sixteenPairs = []
+idx = 0
+while (idx < 16) {
+    sixteenPairs.push([["i", idx], ["i", idx * 2]])
+    idx = idx + 1
+}
+
+headerCases = [
+    [["i", 5], [5]],
+    [["i", 127], [127]],
+    [["i", -1], [255]],
+    [["i", -32], [224]],
+    [["i", 128], [204, 128]],
+    [["i", 256], [205, 1, 0]],
+    [["i", 65536], [206, 0, 1, 0, 0]],
+    [["i", -33], [208, 223]],
+    [["s", "hi"], [162, 104, 105]],
+    [["s", ""], [160]],
+    [["a", [["i", 1], ["i", 2]]], [146, 1, 2]],
+    [["m", [[["s", "a"], ["i", 1]]]], [129, 161, 97, 1]],
+    [["b", 1], [195]],
+    [["b", 0], [194]],
+    [["n"], [192]],
+    [["a", []], [144]],
+    [["m", []], [128]]
+]
+idx = 0
+while (idx < headerCases.size()) {
+    packed = []
+    packToken(headerCases[idx][0], packed)
+    if (bytesEqual(packed, headerCases[idx][1]) != 1) {
+        failures = failures + 1
+        print("  [FAIL] wire header mismatch at case", idx)
+    }
+    idx = idx + 1
+}
+
+// Boundary container headers.
+itemsPacked = []
+packToken(["a", fifteenItems], itemsPacked)
+if (itemsPacked[0] != 159) {
+    failures = failures + 1
+    print("  [FAIL] fixarray length 15 header mismatch")
+}
+items16Packed = []
+packToken(["a", sixteenItems], items16Packed)
+if (items16Packed[0] != 220 || items16Packed[1] != 0 || items16Packed[2] != 16) {
+    failures = failures + 1
+    print("  [FAIL] array16 header mismatch")
+}
+pairs16Packed = []
+packToken(["m", sixteenPairs], pairs16Packed)
+if (pairs16Packed[0] != 222 || pairs16Packed[1] != 0 || pairs16Packed[2] != 16) {
+    failures = failures + 1
+    print("  [FAIL] map16 header mismatch")
+}
+strPacked = []
+packToken(["s", longWord], strPacked)
+if (strPacked[0] != 217 || strPacked[1] != 40) {
+    failures = failures + 1
+    print("  [FAIL] str8 header mismatch")
+}
+
+// Roundtrip all token families including boundaries.
+nestedToken = ["a", [
+    ["m", [
+        [["s", "msg"], ["a", [["i", -129], ["s", "ok"]]]],
+        [["s", "flag"], ["b", 1]],
+        [["n"], ["n"]]
+    ]],
+    ["s", longWord],
+    ["bin", [0, 1, 2, 255]]
+]]
+tokensToCheck = [
+    ["i", 0],
+    ["i", 127],
+    ["i", 128],
+    ["i", 255],
+    ["i", 256],
+    ["i", 65535],
+    ["i", 65536],
+    ["i", 4294967295],
+    ["i", -1],
+    ["i", -32],
+    ["i", -33],
+    ["i", -128],
+    ["i", -129],
+    ["i", -32768],
+    ["i", -32769],
+    ["i", -2147483648],
+    ["s", ""],
+    ["s", "alpha"],
+    ["s", longWord],
+    ["a", []],
+    ["a", fifteenItems],
+    ["a", sixteenItems],
+    ["m", []],
+    ["m", sixteenPairs],
+    ["b", 0],
+    ["b", 1],
+    ["n"],
+    nestedToken
+]
+idx = 0
+while (idx < tokensToCheck.size()) {
+    original = tokensToCheck[idx]
+    packed = []
+    packToken(original, packed)
+    unpacked = unpackToken(packed, 0)
+    if (unpacked[2] != 1 || unpacked[1] != packed.size()) {
+        failures = failures + 1
+        print("  [FAIL] roundtrip unpack status mismatch at token", idx)
+    } elif (tokensEqual(original, unpacked[0]) != 1) {
+        failures = failures + 1
+        print("  [FAIL] roundtrip token mismatch at token", idx)
+    }
+    idx = idx + 1
+}
+
+// Known fixture decoding.
+fixtureRes = unpackToken([129, 161, 97, 1], 0)
+if (fixtureRes[2] != 1 || fixtureRes[1] != 4) {
+    failures = failures + 1
+    print("  [FAIL] map fixture unpack failed")
+} elif (tokensEqual(fixtureRes[0], ["m", [[["s", "a"], ["i", 1]]]]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] map fixture content mismatch")
+}
+arrayFixture = unpackToken([146, 1, 2], 0)
+if (arrayFixture[2] != 1 || tokensEqual(arrayFixture[0], ["a", [["i", 1], ["i", 2]]]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] array fixture decode mismatch")
+}
+
+// Malformed buffers must fail cleanly.
+badBuffers = [
+    [],
+    [162, 104],
+    [146, 1],
+    [129, 161, 97],
+    [193],
+    [205, 1],
+    [217],
+    [161, 65],
+    [220, 0],
+    [222, 0, 1]
+]
+idx = 0
+while (idx < badBuffers.size()) {
+    badRes = unpackToken(badBuffers[idx], 0)
+    if (badRes[2] == 1) {
+        failures = failures + 1
+        print("  [FAIL] malformed buffer accepted at case", idx)
+    }
+    idx = idx + 1
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] messagePackBinaryPackUnpackTokens verified in", elapsed, "ms")
+} else {
+    print("[FAIL] messagePackBinaryPackUnpackTokens had", failures, "assertion failures")
+}
