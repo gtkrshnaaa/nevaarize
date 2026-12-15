@@ -1,0 +1,244 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Chase-Lev work-stealing deque simulation with owner push/pop and thief steals
+
+print("=== Nevaarize Chase-Lev Work-Stealing Deque Suite ===")
+
+bufs = []
+tops = []
+bottoms = []
+caps = []
+
+func initWorker(initialCap) {
+    bufs.push([])
+    idx = bufs.size() - 1
+    j = 0
+    while (j < initialCap) {
+        bufs[idx].push(-1)
+        j = j + 1
+    }
+    tops.push(0)
+    bottoms.push(0)
+    caps.push(initialCap)
+}
+
+func growDeque(w) {
+    oldBuf = bufs[w]
+    oldCap = caps[w]
+    newCap = oldCap * 2
+    newBuf = []
+    j = 0
+    while (j < newCap) {
+        newBuf.push(-1)
+        j = j + 1
+    }
+    tr = tops[w]
+    bt = bottoms[w]
+    k = 0
+    while (tr < bt) {
+        newBuf[k] = oldBuf[tr % oldCap]
+        tr = tr + 1
+        k = k + 1
+    }
+    bufs[w] = newBuf
+    caps[w] = newCap
+    tops[w] = 0
+    bottoms[w] = k
+}
+
+func ownerPush(w, val) {
+    bt = bottoms[w]
+    tr = tops[w]
+    if (bt - tr >= caps[w]) {
+        growDeque(w)
+        bt = bottoms[w]
+        tr = tops[w]
+    }
+    bufs[w][bt % caps[w]] = val
+    bottoms[w] = bt + 1
+    return 1
+}
+
+func ownerPop(w) {
+    bt = bottoms[w]
+    tr = tops[w]
+    if (bt == tr) {
+        return -1
+    }
+    bt = bt - 1
+    val = bufs[w][bt % caps[w]]
+    if (bt < tr) {
+        bottoms[w] = tr
+        return -1
+    }
+    bottoms[w] = bt
+    return val
+}
+
+func thiefSteal(w) {
+    tr = tops[w]
+    bt = bottoms[w]
+    if (tr >= bt) {
+        return -1
+    }
+    val = bufs[w][tr % caps[w]]
+    tops[w] = tr + 1
+    return val
+}
+
+func dequeSize(w) {
+    return bottoms[w] - tops[w]
+}
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func removeFirst(arr) {
+    n = arr.size()
+    if (n == 0) { return 0 }
+    i = 0
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+// Case 1: owner LIFO and thief FIFO ordering
+bufs = []
+tops = []
+bottoms = []
+caps = []
+initWorker(8)
+ownerPush(0, 10)
+ownerPush(0, 20)
+ownerPush(0, 30)
+ownerPush(0, 40)
+check(dequeSize(0) == 4, "case1 initial size")
+check(ownerPop(0) == 40, "case1 owner pop returns newest")
+check(ownerPop(0) == 30, "case1 owner second pop")
+check(thiefSteal(0) == 10, "case1 thief steals oldest")
+check(thiefSteal(0) == 20, "case1 thief steals next oldest")
+check(dequeSize(0) == 0, "case1 drained size")
+check(ownerPop(0) == -1, "case1 owner pop empty")
+check(thiefSteal(0) == -1, "case1 thief steal empty")
+
+// Case 2: growth under heavy local pushes preserves order
+bufs = []
+tops = []
+bottoms = []
+caps = []
+initWorker(2)
+v = 1
+while (v <= 17) {
+    ownerPush(0, v)
+    v = v + 1
+}
+check(caps[0] >= 32 || caps[0] == 32, "case2 capacity doubled enough")
+check(dequeSize(0) == 17, "case2 size after growth")
+check(thiefSteal(0) == 1, "case2 steal oldest after growth")
+check(thiefSteal(0) == 2, "case2 second steal after growth")
+check(ownerPop(0) == 17, "case2 owner pop newest after growth")
+check(ownerPop(0) == 16, "case2 owner pop next newest after growth")
+check(dequeSize(0) == 13, "case2 remaining size")
+
+// Case 3: interleaved owner and thieves on two workers
+bufs = []
+tops = []
+bottoms = []
+caps = []
+initWorker(4)
+initWorker(4)
+ownerPush(0, 100)
+ownerPush(1, 200)
+ownerPush(0, 101)
+ownerPush(1, 201)
+check(thiefSteal(0) == 100, "case3 steal worker0 oldest")
+check(ownerPop(0) == 101, "case3 local pop worker0 newest")
+check(ownerPush(0, 102) == 1, "case3 push worker0")
+check(ownerPop(1) == 201, "case3 local pop worker1 newest")
+check(thiefSteal(1) == 200, "case3 steal worker1 oldest")
+check(thiefSteal(0) == 102, "case3 steal last worker0 item")
+check(thiefSteal(0) == -1, "case3 worker0 empty")
+
+// Case 4: deterministic randomized differential test against oracle deques
+workerCount = 3
+bufs = []
+tops = []
+bottoms = []
+caps = []
+oracles = []
+w = 0
+while (w < workerCount) {
+    initWorker(2)
+    oracles.push([])
+    w = w + 1
+}
+
+seed = 4242
+nextVal = 1
+step = 0
+mismatch = 0
+ops = 400
+while (step < ops) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    w = seed % workerCount
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    action = seed % 3
+    oracle = oracles[w]
+    if (action == 0) {
+        ownerPush(w, nextVal)
+        oracle.push(nextVal)
+        nextVal = nextVal + 1
+    } else {
+        if (action == 1) {
+            got = ownerPop(w)
+            expected = -1
+            if (oracle.size() > 0) {
+                lastIdx = oracle.size() - 1
+                expected = oracle[lastIdx]
+                oracle.pop()
+            }
+            if (got != expected) {
+                mismatch = mismatch + 1
+            }
+        } else {
+            got = thiefSteal(w)
+            expected = -1
+            if (oracle.size() > 0) {
+                expected = oracle[0]
+                removeFirst(oracle)
+            }
+            if (got != expected) {
+                mismatch = mismatch + 1
+            }
+        }
+    }
+    if (dequeSize(w) != oracle.size()) {
+        mismatch = mismatch + 1
+    }
+    step = step + 1
+}
+check(mismatch == 0, "case4 randomized differential test mismatch")
+check(nextVal > 50, "case4 generated pushes")
+totalRemaining = 0
+w = 0
+while (w < workerCount) {
+    totalRemaining = totalRemaining + oracles[w].size()
+    w = w + 1
+}
+print("  Differential operations:", ops, "mismatches:", mismatch, "remaining items:", totalRemaining)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] chaseLevWorkStealingDequeThreads verified in", elapsed, "ms")
+} else {
+    print("[FAIL] chaseLevWorkStealingDequeThreads had", failureCount[0], "assertion failures")
+}
