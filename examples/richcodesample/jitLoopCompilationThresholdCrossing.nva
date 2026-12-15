@@ -1,0 +1,134 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// JIT loop compilation tier-up simulator across interpreter, tier 1 compiled, and tier 2 optimized modes.
+
+print("=== Nevaarize JIT Loop Compilation Threshold Crossing ===")
+
+failureCount = [0]
+
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func loopStep(acc, idx) {
+    return (acc * 31 + idx * 7 + 3) % 1000003
+}
+
+func runInterpreterOnly(iterations) {
+    acc = 1
+    i = 0
+    while (i < iterations) {
+        acc = loopStep(acc, i)
+        i = i + 1
+    }
+    return acc
+}
+
+func runWithTiers(iterations, tier1Threshold, tier2Threshold) {
+    acc = 1
+    tier = 0
+    backedges = 0
+    interpIters = 0
+    tier1Iters = 0
+    tier2Iters = 0
+    tier1Compiles = 0
+    tier2Compiles = 0
+    triggerIterations = []
+    i = 0
+    while (i < iterations) {
+        if (tier == 0 && backedges >= tier1Threshold) {
+            tier = 1
+            tier1Compiles = tier1Compiles + 1
+            triggerIterations.push(i)
+        } elif (tier == 1 && backedges >= tier2Threshold) {
+            tier = 2
+            tier2Compiles = tier2Compiles + 1
+            triggerIterations.push(i)
+        }
+        acc = loopStep(acc, i)
+        if (tier == 0) {
+            interpIters = interpIters + 1
+        } elif (tier == 1) {
+            tier1Iters = tier1Iters + 1
+        } else {
+            tier2Iters = tier2Iters + 1
+        }
+        backedges = backedges + 1
+        i = i + 1
+    }
+    return [acc, interpIters, tier1Iters, tier2Iters, tier1Compiles, tier2Compiles, triggerIterations, backedges, tier]
+}
+
+// Case 1: loop crosses both thresholds and continues in tier 2 compiled mode.
+r1 = runWithTiers(120, 50, 100)
+ref1 = runInterpreterOnly(120)
+check(r1[0] == ref1, "case1 compiled result diverged from interpreter")
+check(r1[1] == 50 && r1[2] == 50 && r1[3] == 20, "case1 per-tier iteration split mismatch")
+check(r1[1] + r1[2] + r1[3] == 120, "case1 tier iteration sum mismatch")
+check(r1[4] == 1 && r1[5] == 1, "case1 compile count mismatch")
+check(r1[6].size() == 2 && r1[6][0] == 50 && r1[6][1] == 100, "case1 compilation trigger indices mismatch")
+check(r1[7] == 120, "case1 backedge count mismatch")
+check(r1[8] == 2, "case1 final tier should be two")
+
+// Case 2: loop below first threshold never compiles.
+r2 = runWithTiers(49, 50, 100)
+check(r2[0] == runInterpreterOnly(49), "case2 result mismatch")
+check(r2[1] == 49 && r2[2] == 0 && r2[3] == 0, "case2 iteration split mismatch")
+check(r2[4] == 0 && r2[5] == 0 && r2[6].size() == 0, "case2 should not compile")
+check(r2[8] == 0, "case2 final tier should be zero")
+
+// Case 3: exact first threshold with no remaining iteration does not compile.
+r3 = runWithTiers(50, 50, 100)
+check(r3[0] == runInterpreterOnly(50), "case3 result mismatch")
+check(r3[1] == 50 && r3[2] == 0 && r3[3] == 0, "case3 iteration split mismatch")
+check(r3[4] == 0 && r3[5] == 0, "case3 boundary threshold should not compile")
+check(r3[8] == 0, "case3 final tier should be zero")
+
+// Case 4: one iteration past threshold compiles once and runs one tier 1 iteration.
+r4 = runWithTiers(51, 50, 100)
+check(r4[0] == runInterpreterOnly(51), "case4 result mismatch")
+check(r4[1] == 50 && r4[2] == 1 && r4[3] == 0, "case4 iteration split mismatch")
+check(r4[4] == 1 && r4[5] == 0, "case4 compile count mismatch")
+check(r4[6].size() == 1 && r4[6][0] == 50, "case4 trigger index mismatch")
+check(r4[8] == 1, "case4 final tier should be one")
+
+// Case 5: exact second threshold with no remaining iteration stays in tier 1.
+r5 = runWithTiers(100, 50, 100)
+check(r5[0] == runInterpreterOnly(100), "case5 result mismatch")
+check(r5[1] == 50 && r5[2] == 50 && r5[3] == 0, "case5 iteration split mismatch")
+check(r5[4] == 1 && r5[5] == 0, "case5 boundary second threshold should not compile")
+check(r5[6].size() == 1 && r5[6][0] == 50, "case5 trigger index mismatch")
+check(r5[8] == 1, "case5 final tier should be one")
+
+// Case 6: long loop exercises sustained optimized execution.
+r6 = runWithTiers(1000, 50, 100)
+check(r6[0] == runInterpreterOnly(1000), "case6 long loop result mismatch")
+check(r6[1] == 50 && r6[2] == 50 && r6[3] == 900, "case6 long loop iteration split mismatch")
+check(r6[4] == 1 && r6[5] == 1, "case6 long loop compile count mismatch")
+check(r6[8] == 2, "case6 long loop final tier should be two")
+
+// Case 7: minimal thresholds trigger immediate sequential tier upgrades.
+r7 = runWithTiers(4, 1, 1)
+check(r7[0] == runInterpreterOnly(4), "case7 result mismatch")
+check(r7[1] == 1 && r7[2] == 1 && r7[3] == 2, "case7 iteration split mismatch")
+check(r7[4] == 1 && r7[5] == 1, "case7 compile count mismatch")
+check(r7[6].size() == 2 && r7[6][0] == 1 && r7[6][1] == 2, "case7 trigger indices mismatch")
+check(r7[8] == 2, "case7 final tier should be two")
+
+// Case 8: zero iterations remain entirely interpreted.
+r8 = runWithTiers(0, 50, 100)
+check(r8[0] == 1, "case8 empty loop accumulator mismatch")
+check(r8[1] == 0 && r8[2] == 0 && r8[3] == 0, "case8 iteration counts mismatch")
+check(r8[4] == 0 && r8[5] == 0 && r8[7] == 0, "case8 no work should happen")
+check(r8[8] == 0, "case8 final tier should be zero")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] jitLoopCompilationThresholdCrossing verified in", elapsed, "ms")
+} else {
+    print("[FAIL] jitLoopCompilationThresholdCrossing had", failureCount[0], "assertion failures")
+}
