@@ -1,0 +1,253 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Cross-module mutual import simulator: cycle detection, lazy edge break, topological resolution.
+
+print("=== Nevaarize Module Cross Import Cyclic Dependency Resolution ===")
+
+failureCount = [0]
+
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func indexOfArray(arr, val) {
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] == val) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+func isLazyEdge(lazyEdges, fromName, toName) {
+    i = 0
+    while (i < lazyEdges.size()) {
+        if (lazyEdges[i][0] == fromName && lazyEdges[i][1] == toName) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func buildGraph(moduleNames, edgeList, lazyEdges) {
+    names = []
+    i = 0
+    while (i < moduleNames.size()) {
+        names.push(moduleNames[i])
+        i = i + 1
+    }
+    graph = {}
+    i = 0
+    while (i < names.size()) {
+        graph[names[i]] = []
+        i = i + 1
+    }
+    i = 0
+    while (i < edgeList.size()) {
+        fromName = edgeList[i][0]
+        toName = edgeList[i][1]
+        if (!isLazyEdge(lazyEdges, fromName, toName)) {
+            graph[fromName].push(toName)
+        }
+        i = i + 1
+    }
+    return [names, graph]
+}
+
+func detectDfs(graph, node, colors, stack, result, found) {
+    colors[node] = 1
+    stack.push(node)
+    deps = graph[node]
+    i = 0
+    while (i < deps.size() && found[0] == 0) {
+        dep = deps[i]
+        color = colors[dep]
+        if (color == 0) {
+            detectDfs(graph, dep, colors, stack, result, found)
+        } elif (color == 1) {
+            startIdx = indexOfArray(stack, dep)
+            j = startIdx
+            while (j < stack.size()) {
+                result.push(stack[j])
+                j = j + 1
+            }
+            result.push(dep)
+            found[0] = 1
+        }
+        i = i + 1
+    }
+    stack.pop()
+    colors[node] = 2
+}
+
+func findCycle(graph, names) {
+    colors = {}
+    i = 0
+    while (i < names.size()) {
+        colors[names[i]] = 0
+        i = i + 1
+    }
+    stack = []
+    result = []
+    found = [0]
+    i = 0
+    while (i < names.size() && found[0] == 0) {
+        if (colors[names[i]] == 0) {
+            detectDfs(graph, names[i], colors, stack, result, found)
+        }
+        i = i + 1
+    }
+    return result
+}
+
+func topoVisit(graph, node, visited, order) {
+    if (visited[node] != 0) { return }
+    visited[node] = 1
+    deps = graph[node]
+    i = 0
+    while (i < deps.size()) {
+        dep = deps[i]
+        if (visited[dep] == 0) {
+            topoVisit(graph, dep, visited, order)
+        }
+        i = i + 1
+    }
+    order.push(node)
+}
+
+func topoResolve(graph, names) {
+    visited = {}
+    i = 0
+    while (i < names.size()) {
+        visited[names[i]] = 0
+        i = i + 1
+    }
+    order = []
+    i = 0
+    while (i < names.size()) {
+        if (visited[names[i]] == 0) {
+            topoVisit(graph, names[i], visited, order)
+        }
+        i = i + 1
+    }
+    return order
+}
+
+func eagerOrderValid(order, edgeList, lazyEdges) {
+    i = 0
+    while (i < edgeList.size()) {
+        fromName = edgeList[i][0]
+        toName = edgeList[i][1]
+        if (!isLazyEdge(lazyEdges, fromName, toName)) {
+            fromPos = indexOfArray(order, fromName)
+            toPos = indexOfArray(order, toName)
+            if (fromPos < 0 || toPos < 0) { return 0 }
+            if (toPos >= fromPos) { return 0 }
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Case 1: acyclic diamond graph resolves dependencies before importers.
+diamondNames = ["App", "Auth", "Store", "Db"]
+diamondEdges = [["App", "Auth"], ["App", "Store"], ["Auth", "Db"], ["Store", "Db"]]
+diamondBuild = buildGraph(diamondNames, diamondEdges, [])
+diamondBuiltNames = diamondBuild[0]
+diamondGraph = diamondBuild[1]
+check(findCycle(diamondGraph, diamondBuiltNames).size() == 0, "diamond graph falsely flagged as cyclic")
+diamondOrder = topoResolve(diamondGraph, diamondBuiltNames)
+check(diamondOrder.size() == 4, "diamond order should include all four modules")
+check(indexOfArray(diamondOrder, "Db") < indexOfArray(diamondOrder, "Auth"), "Db must load before Auth")
+check(indexOfArray(diamondOrder, "Db") < indexOfArray(diamondOrder, "Store"), "Db must load before Store")
+check(indexOfArray(diamondOrder, "Auth") < indexOfArray(diamondOrder, "App"), "Auth must load before App")
+check(indexOfArray(diamondOrder, "Store") < indexOfArray(diamondOrder, "App"), "Store must load before App")
+check(eagerOrderValid(diamondOrder, diamondEdges, []) == 1, "diamond eager order invalid")
+
+// Case 2: direct mutual import cycle.
+directNames = ["Alpha", "Beta"]
+directEdges = [["Alpha", "Beta"], ["Beta", "Alpha"]]
+directBuild = buildGraph(directNames, directEdges, [])
+directCycle = findCycle(directBuild[1], directBuild[0])
+check(directCycle.size() == 3, "direct cycle should report three path entries")
+check(directCycle[0] == directCycle[2] && directCycle[0] != directCycle[1], "direct cycle endpoints must match")
+check(directCycle[0] == "Alpha" && directCycle[1] == "Beta", "direct cycle nodes mismatch")
+
+// Case 3: self import cycle.
+selfBuild = buildGraph(["Loop"], [["Loop", "Loop"]], [])
+selfCycle = findCycle(selfBuild[1], selfBuild[0])
+check(selfCycle.size() == 2, "self import should report two path entries")
+check(selfCycle[0] == "Loop" && selfCycle[1] == "Loop", "self import cycle nodes mismatch")
+
+// Case 4: three node cycle traversal.
+triBuild = buildGraph(["X", "Y", "Z"], [["X", "Y"], ["Y", "Z"], ["Z", "X"]], [])
+triCycle = findCycle(triBuild[1], triBuild[0])
+check(triCycle.size() == 4, "three node cycle path length mismatch")
+check(triCycle[0] == triCycle[3] && triCycle[0] == "X", "three node cycle start mismatch")
+check(triCycle[1] == "Y" && triCycle[2] == "Z", "three node cycle traversal mismatch")
+
+// Case 5: cycle located behind an acyclic entry module.
+prefixEdges = [["Main", "CycleA"], ["CycleA", "CycleB"], ["CycleB", "CycleA"]]
+prefixBuild = buildGraph(["Main", "CycleA", "CycleB"], prefixEdges, [])
+prefixCycle = findCycle(prefixBuild[1], prefixBuild[0])
+check(prefixCycle.size() == 3, "cycle behind acyclic prefix length mismatch")
+check(indexOfArray(prefixCycle, "Main") == -1, "acyclic prefix should not be part of cycle")
+check(prefixCycle[0] == "CycleA" && prefixCycle[1] == "CycleB", "prefix cycle nodes mismatch")
+
+// Case 6: two cycles broken by lazy import edges, resolved as one DAG.
+moduleNames = ["Kernel", "Net", "NetProto", "Ui", "UiTheme", "Log"]
+edgeList = [
+    ["Kernel", "Net"], ["Kernel", "Ui"], ["Kernel", "Log"],
+    ["Net", "NetProto"], ["Net", "Log"],
+    ["NetProto", "Net"], ["NetProto", "Log"],
+    ["Ui", "UiTheme"], ["Ui", "Log"],
+    ["UiTheme", "Ui"], ["UiTheme", "Log"]
+]
+lazyEdges = [["NetProto", "Net"], ["UiTheme", "Ui"]]
+originalBuild = buildGraph(moduleNames, edgeList, [])
+check(findCycle(originalBuild[1], originalBuild[0]).size() > 0, "original graph cycle not detected")
+eagerBuild = buildGraph(moduleNames, edgeList, lazyEdges)
+eagerNames = eagerBuild[0]
+eagerGraph = eagerBuild[1]
+check(findCycle(eagerGraph, eagerNames).size() == 0, "eager graph after breaking lazy edges is still cyclic")
+resolvedOrder = topoResolve(eagerGraph, eagerNames)
+check(resolvedOrder.size() == moduleNames.size(), "resolved order length mismatch")
+check(eagerOrderValid(resolvedOrder, edgeList, lazyEdges) == 1, "eager dependency ordering violated")
+check(indexOfArray(resolvedOrder, "Log") == 0, "shared leaf Log must initialize first")
+check(indexOfArray(resolvedOrder, "Net") < indexOfArray(resolvedOrder, "Kernel"), "Net must load before Kernel")
+check(indexOfArray(resolvedOrder, "Ui") < indexOfArray(resolvedOrder, "Kernel"), "Ui must load before Kernel")
+check(indexOfArray(resolvedOrder, "NetProto") < indexOfArray(resolvedOrder, "Net"), "NetProto must load before Net")
+check(indexOfArray(resolvedOrder, "UiTheme") < indexOfArray(resolvedOrder, "Ui"), "UiTheme must load before Ui")
+
+initTime = {}
+initLog = []
+i = 0
+while (i < resolvedOrder.size()) {
+    modName = resolvedOrder[i]
+    check(!initTime.has(modName), "duplicate module initialization")
+    initTime[modName] = i
+    initLog.push(modName)
+    i = i + 1
+}
+deferredResolved = 0
+i = 0
+while (i < lazyEdges.size()) {
+    fromName = lazyEdges[i][0]
+    toName = lazyEdges[i][1]
+    if (initTime.has(fromName) && initTime.has(toName)) {
+        deferredResolved = deferredResolved + 1
+    }
+    i = i + 1
+}
+check(initLog.size() == 6, "init log length mismatch")
+check(deferredResolved == 2, "deferred lazy bindings should resolve after initialization")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] moduleCrossImportCyclicDependencyResolution verified in", elapsed, "ms")
+} else {
+    print("[FAIL] moduleCrossImportCyclicDependencyResolution had", failureCount[0], "assertion failures")
+}
