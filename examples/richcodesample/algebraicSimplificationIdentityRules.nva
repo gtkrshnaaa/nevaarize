@@ -1,0 +1,265 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Algebraic Simplification Identity Rules Suite ===")
+
+func exprEqual(a, b) {
+    if (a[0] != b[0]) {
+        return 0
+    }
+    if (a[0] == "var" || a[0] == "const") {
+        if (a[1] == b[1]) {
+            return 1
+        }
+        return 0
+    }
+    if (a[0] == "neg") {
+        return exprEqual(a[1], b[1])
+    }
+    if (exprEqual(a[1], b[1]) == 1 && exprEqual(a[2], b[2]) == 1) {
+        return 1
+    }
+    return 0
+}
+
+func simplify(expr) {
+    op = expr[0]
+    if (op == "var" || op == "const") {
+        return expr
+    }
+    if (op == "neg") {
+        inner = simplify(expr[1])
+        if (inner[0] == "const") {
+            return ["const", 0 - inner[1]]
+        }
+        if (inner[0] == "neg") {
+            return inner[1]
+        }
+        return ["neg", inner]
+    }
+    left = simplify(expr[1])
+    right = simplify(expr[2])
+    lc = left[0] == "const"
+    rc = right[0] == "const"
+    if (lc == 1 && rc == 1) {
+        lv = left[1]
+        rv = right[1]
+        if (op == "add") {
+            return ["const", lv + rv]
+        } elif (op == "sub") {
+            return ["const", lv - rv]
+        } elif (op == "mul") {
+            return ["const", lv * rv]
+        } elif (op == "pow") {
+            if (rv >= 0 && rv <= 20) {
+                result = 1
+                i = 0
+                while (i < rv) {
+                    result = result * lv
+                    i = i + 1
+                }
+                return ["const", result]
+            }
+        }
+    }
+    if (op == "add") {
+        if (lc == 1 && left[1] == 0) {
+            return right
+        }
+        if (rc == 1 && right[1] == 0) {
+            return left
+        }
+    } elif (op == "sub") {
+        if (rc == 1 && right[1] == 0) {
+            return left
+        }
+        if (exprEqual(left, right) == 1) {
+            return ["const", 0]
+        }
+    } elif (op == "mul") {
+        if (lc == 1 && left[1] == 0) {
+            return ["const", 0]
+        }
+        if (rc == 1 && right[1] == 0) {
+            return ["const", 0]
+        }
+        if (lc == 1 && left[1] == 1) {
+            return right
+        }
+        if (rc == 1 && right[1] == 1) {
+            return left
+        }
+    } elif (op == "pow") {
+        if (rc == 1 && right[1] == 0) {
+            return ["const", 1]
+        }
+        if (rc == 1 && right[1] == 1) {
+            return left
+        }
+        if (lc == 1 && left[1] == 1) {
+            return ["const", 1]
+        }
+    }
+    return [op, left, right]
+}
+
+func evalExpr(expr, env) {
+    op = expr[0]
+    if (op == "var") {
+        return env[expr[1]]
+    }
+    if (op == "const") {
+        return expr[1]
+    }
+    if (op == "neg") {
+        return 0 - evalExpr(expr[1], env)
+    }
+    a = evalExpr(expr[1], env)
+    b = evalExpr(expr[2], env)
+    if (op == "add") {
+        return a + b
+    } elif (op == "sub") {
+        return a - b
+    } elif (op == "mul") {
+        return a * b
+    } elif (op == "pow") {
+        r = 1
+        i = 0
+        while (i < b) {
+            r = r * a
+            i = i + 1
+        }
+        return r
+    }
+    return 0
+}
+
+func hasIdentityPattern(expr) {
+    op = expr[0]
+    if (op == "var" || op == "const") {
+        return 0
+    }
+    if (op == "neg") {
+        return hasIdentityPattern(expr[1])
+    }
+    left = expr[1]
+    right = expr[2]
+    if (hasIdentityPattern(left) == 1 || hasIdentityPattern(right) == 1) {
+        return 1
+    }
+    if (op == "add") {
+        if (left[0] == "const" && left[1] == 0) {
+            return 1
+        }
+        if (right[0] == "const" && right[1] == 0) {
+            return 1
+        }
+    } elif (op == "sub") {
+        if (right[0] == "const" && right[1] == 0) {
+            return 1
+        }
+        if (exprEqual(left, right) == 1) {
+            return 1
+        }
+    } elif (op == "mul") {
+        if (left[0] == "const" && (left[1] == 0 || left[1] == 1)) {
+            return 1
+        }
+        if (right[0] == "const" && (right[1] == 0 || right[1] == 1)) {
+            return 1
+        }
+    } elif (op == "pow") {
+        if (right[0] == "const" && (right[1] == 0 || right[1] == 1)) {
+            return 1
+        }
+        if (left[0] == "const" && left[1] == 1) {
+            return 1
+        }
+    }
+    return 0
+}
+
+failures = [0]
+
+func check(cond, label, failures) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [CHECK FAIL]", label)
+    }
+    return 0
+}
+
+cases = [
+    ["add", ["var", "x"], ["const", 0]],
+    ["add", ["const", 0], ["var", "x"]],
+    ["mul", ["var", "x"], ["const", 1]],
+    ["mul", ["const", 1], ["var", "x"]],
+    ["mul", ["var", "x"], ["const", 0]],
+    ["sub", ["var", "x"], ["const", 0]],
+    ["sub", ["var", "x"], ["var", "x"]],
+    ["pow", ["var", "x"], ["const", 0]],
+    ["pow", ["var", "x"], ["const", 1]],
+    ["mul", ["add", ["var", "x"], ["const", 0]], ["const", 1]],
+    ["pow", ["add", ["mul", ["var", "y"], ["const", 1]], ["const", 0]], ["const", 1]],
+    ["add", ["mul", ["var", "x"], ["const", 0]], ["pow", ["var", "y"], ["const", 0]]],
+    ["add", ["mul", ["const", 2], ["const", 3]], ["const", 4]],
+    ["pow", ["add", ["const", 1], ["const", 1]], ["const", 6]],
+    ["neg", ["neg", ["var", "x"]]],
+    ["neg", ["const", 5]],
+    ["sub", ["var", "x"], ["var", "y"]]
+]
+
+expected = [
+    ["var", "x"],
+    ["var", "x"],
+    ["var", "x"],
+    ["var", "x"],
+    ["const", 0],
+    ["var", "x"],
+    ["const", 0],
+    ["const", 1],
+    ["var", "x"],
+    ["var", "x"],
+    ["var", "y"],
+    ["const", 1],
+    ["const", 10],
+    ["const", 64],
+    ["var", "x"],
+    ["const", -5],
+    ["sub", ["var", "x"], ["var", "y"]]
+]
+
+xTests = [-3, 0, 2, 5]
+yTests = [-1, 3]
+ci = 0
+while (ci < cases.size()) {
+    original = cases[ci]
+    reduced = simplify(original)
+    check(exprEqual(reduced, expected[ci]) == 1, "simplified structural form", failures)
+    check(hasIdentityPattern(reduced) == 0, "identity operations eliminated", failures)
+    check(exprEqual(reduced, simplify(reduced)) == 1, "simplifier idempotent", failures)
+    xi = 0
+    while (xi < xTests.size()) {
+        x = xTests[xi]
+        yi = 0
+        while (yi < yTests.size()) {
+            y = yTests[yi]
+            env = {"x": x, "y": y}
+            if (evalExpr(original, env) != evalExpr(reduced, env)) {
+                check(0, "semantic equivalence mismatch", failures)
+            }
+            yi = yi + 1
+        }
+        xi = xi + 1
+    }
+    ci = ci + 1
+}
+
+print("  Identity cases checked:", cases.size())
+print("  Sample folded constant:", expected[13][1])
+elapsed = t.millis() - suiteStartTime
+if (failures[0] == 0) {
+    print("[PASS] algebraicSimplificationIdentityRules verified in", elapsed, "ms")
+} else {
+    print("[FAIL] algebraicSimplificationIdentityRules failures:", failures[0])
+}
