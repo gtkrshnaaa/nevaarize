@@ -1,0 +1,316 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Consistent hashing ring with virtual nodes for uniform key distribution and minimal remapping.
+
+print("=== Nevaarize Consistent Hashing Ring Virtual Nodes Uniform ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func ringHash(x, ringSize) {
+    hashVal = x % ringSize
+    if (hashVal < 0) {
+        hashVal = 0 - hashVal
+    }
+    hashVal = (hashVal * hashVal + 97 * hashVal + 13) % ringSize
+    hashVal = (hashVal * 1103515245 + 12345) % ringSize
+    hashVal = (hashVal * 1103515245 + 12345) % ringSize
+    return hashVal
+}
+
+// Entries are [position, serverId] sorted by unique ring position.
+func ringHasPosition(entries, pos) {
+    scanIdx = 0
+    while (scanIdx < entries.size()) {
+        if (entries[scanIdx][0] == pos) {
+            return 1
+        }
+        scanIdx = scanIdx + 1
+    }
+    return 0
+}
+
+func ringInsertEntry(entries, entry) {
+    pos = entry[0]
+    place = entries.size()
+    insIdx = 0
+    found = 0
+    while (insIdx < entries.size()) {
+        if (found == 0 && pos < entries[insIdx][0]) {
+            place = insIdx
+            found = 1
+        }
+        insIdx = insIdx + 1
+    }
+    out = []
+    insIdx = 0
+    while (insIdx < entries.size()) {
+        if (insIdx == place) {
+            out.push(entry)
+        }
+        out.push(entries[insIdx])
+        insIdx = insIdx + 1
+    }
+    if (place == entries.size()) {
+        out.push(entry)
+    }
+    return out
+}
+
+func ringBuild(serverCount, vnodeCount, ringSize) {
+    entries = []
+    serverLoop = 0
+    while (serverLoop < serverCount) {
+        v = 0
+        while (v < vnodeCount) {
+            raw = ringHash(serverLoop * 7919 + v * 104729 + 17, ringSize)
+            pos = raw
+            busy = 1
+            guard = 0
+            while (busy == 1 && guard < ringSize) {
+                busy = 0
+                if (ringHasPosition(entries, pos) == 1) {
+                    busy = 1
+                }
+                if (busy == 1) {
+                    pos = (pos + 1) % ringSize
+                }
+                guard = guard + 1
+            }
+            if (busy == 0) {
+                entries = ringInsertEntry(entries, [pos, serverLoop])
+            }
+            v = v + 1
+        }
+        serverLoop = serverLoop + 1
+    }
+    return entries
+}
+
+func ringLookupIndex(entries, pos) {
+    if (entries.size() == 0) {
+        return -1
+    }
+    lo = 0
+    hi = entries.size()
+    res = 0
+    while (lo < hi) {
+        sum = lo + hi
+        mid = (sum - (sum % 2)) / 2
+        if (entries[mid][0] >= pos) {
+            res = mid
+            hi = mid
+        } else {
+            lo = mid + 1
+        }
+    }
+    return res
+}
+
+func ringOwnerAt(entries, pos) {
+    idx = ringLookupIndex(entries, pos)
+    if (idx < 0) {
+        return -1
+    }
+    return entries[idx][1]
+}
+
+func ringAssign(entries, key, ringSize) {
+    pos = ringHash(key, ringSize)
+    return ringOwnerAt(entries, pos)
+}
+
+func ringContainsEntry(entries, pos, server) {
+    containsIdx = 0
+    while (containsIdx < entries.size()) {
+        if (entries[containsIdx][0] == pos && entries[containsIdx][1] == server) {
+            return 1
+        }
+        containsIdx = containsIdx + 1
+    }
+    return 0
+}
+
+func ringPositionsStrictlyIncreasing(entries) {
+    posIdx = 1
+    while (posIdx < entries.size()) {
+        if (entries[posIdx - 1][0] >= entries[posIdx][0]) {
+            return 0
+        }
+        posIdx = posIdx + 1
+    }
+    return 1
+}
+
+failures = 0
+ringSize = 1000003
+serverCount = 4
+vnodes = 64
+keyCount = 2000
+
+ring4 = ringBuild(serverCount, vnodes, ringSize)
+failures = failures + check(ring4.size() == serverCount * vnodes, "4-server ring entry count mismatch")
+failures = failures + check(ringPositionsStrictlyIncreasing(ring4) == 1, "ring positions must be strictly increasing and unique")
+
+// Deterministic rebuild check.
+ring4Again = ringBuild(serverCount, vnodes, ringSize)
+sameBuild = 1
+i = 0
+while (i < ring4.size()) {
+    if (ring4[i][0] != ring4Again[i][0] || ring4[i][1] != ring4Again[i][1]) {
+        sameBuild = 0
+    }
+    i = i + 1
+}
+failures = failures + check(sameBuild == 1, "ring construction must be deterministic")
+
+// Boundary lookup checks around ring start, exact entries, and wrap-around.
+firstPos = ring4[0][0]
+firstServer = ring4[0][1]
+lastIdx = ring4.size() - 1
+lastPos = ring4[lastIdx][0]
+lastServer = ring4[lastIdx][1]
+failures = failures + check(ringLookupIndex(ring4, 0) == 0, "lookup at position zero must start at first entry")
+failures = failures + check(ringOwnerAt(ring4, 0) == firstServer, "position zero must belong to first entry server")
+failures = failures + check(ringOwnerAt(ring4, firstPos) == firstServer, "exact first position must belong to first entry")
+failures = failures + check(ringOwnerAt(ring4, lastPos) == lastServer, "exact last position must belong to last entry")
+wrapPos = (lastPos + 1) % ringSize
+failures = failures + check(ringOwnerAt(ring4, wrapPos) == firstServer, "position after last entry must wrap to first server")
+failures = failures + check(ringLookupIndex([], 0) == -1 && ringOwnerAt([], 0) == -1, "empty ring lookup must return minus one")
+
+// Uniform key distribution across servers with virtual nodes.
+counts = []
+s = 0
+while (s < serverCount) {
+    counts.push(0)
+    s = s + 1
+}
+totalAssigned = 0
+k = 1
+while (k <= keyCount) {
+    owner = ringAssign(ring4, k, ringSize)
+    if (owner >= 0 && owner < serverCount) {
+        counts[owner] = counts[owner] + 1
+        totalAssigned = totalAssigned + 1
+    }
+    k = k + 1
+}
+failures = failures + check(totalAssigned == keyCount, "every key must be assigned to a valid server")
+failures = failures + check(counts[0] + counts[1] + counts[2] + counts[3] == keyCount, "server counts must sum to key count")
+uniformOk = 1
+s = 0
+while (s < serverCount) {
+    if (counts[s] < 300 || counts[s] > 700) {
+        uniformOk = 0
+    }
+    s = s + 1
+}
+failures = failures + check(uniformOk == 1, "virtual nodes must keep server load within 15 to 35 percent band")
+
+// Adding a fifth server preserves old positions and remaps only to the new server.
+ring5 = ringBuild(5, vnodes, ringSize)
+failures = failures + check(ring5.size() == 5 * vnodes, "5-server ring entry count mismatch")
+oldPreserved = 1
+i = 0
+while (i < ring4.size()) {
+    if (ringContainsEntry(ring5, ring4[i][0], ring4[i][1]) == 0) {
+        oldPreserved = 0
+    }
+    i = i + 1
+}
+failures = failures + check(oldPreserved == 1, "new server addition must preserve existing virtual node positions")
+
+changedKeys = 0
+newServerKeys = 0
+badMoves = 0
+k = 1
+while (k <= keyCount) {
+    oldOwner = ringAssign(ring4, k, ringSize)
+    newOwner = ringAssign(ring5, k, ringSize)
+    if (oldOwner != newOwner) {
+        changedKeys = changedKeys + 1
+        if (newOwner != 4) {
+            badMoves = badMoves + 1
+        }
+    }
+    if (newOwner == 4) {
+        newServerKeys = newServerKeys + 1
+    }
+    k = k + 1
+}
+failures = failures + check(badMoves == 0, "adding server must not move keys between old servers")
+failures = failures + check(changedKeys == newServerKeys, "all changed keys must be exactly those moved to new server")
+failures = failures + check(changedKeys > 50 && changedKeys < 800, "added server should receive reasonable share of keys")
+
+// Removing a server remaps only keys previously owned by that server.
+ring3 = ringBuild(3, vnodes, ringSize)
+smallPreserved = 1
+i = 0
+while (i < ring3.size()) {
+    if (ringContainsEntry(ring4, ring3[i][0], ring3[i][1]) == 0) {
+        smallPreserved = 0
+    }
+    i = i + 1
+}
+failures = failures + check(smallPreserved == 1, "server removal must preserve remaining virtual node positions")
+
+oldOnRemoved = 0
+unexpectedMoves = 0
+stillOnRemoved = 0
+k = 1
+while (k <= keyCount) {
+    oldOwner = ringAssign(ring4, k, ringSize)
+    newOwner = ringAssign(ring3, k, ringSize)
+    if (oldOwner == 3) {
+        oldOnRemoved = oldOnRemoved + 1
+        if (newOwner == 3) {
+            stillOnRemoved = stillOnRemoved + 1
+        }
+    } elif (newOwner != oldOwner) {
+        unexpectedMoves = unexpectedMoves + 1
+    }
+    k = k + 1
+}
+failures = failures + check(oldOnRemoved > 0, "removed server must have owned some keys")
+failures = failures + check(stillOnRemoved == 0, "removed server must own no keys afterward")
+failures = failures + check(unexpectedMoves == 0, "removal must not move keys owned by surviving servers")
+
+// Collision probing on a tiny ring keeps positions unique and fully populated.
+smallRing = ringBuild(3, 20, 101)
+failures = failures + check(smallRing.size() == 60, "small collision ring should hold all 60 virtual nodes")
+failures = failures + check(ringPositionsStrictlyIncreasing(smallRing) == 1, "collision probing must produce unique sorted positions")
+smallRingOk = 1
+k = 0
+while (k < 101) {
+    owner = ringAssign(smallRing, k, 101)
+    if (owner < 0 || owner > 2) {
+        smallRingOk = 0
+    }
+    k = k + 1
+}
+failures = failures + check(smallRingOk == 1, "small collision ring assignments must stay in valid server range")
+
+// Single server ring boundary.
+soloRing = ringBuild(1, 1, ringSize)
+soloOk = 1
+k = 0
+while (k < 10) {
+    if (ringAssign(soloRing, k, ringSize) != 0) {
+        soloOk = 0
+    }
+    k = k + 1
+}
+failures = failures + check(soloOk == 1, "single server ring must assign all keys to server zero")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] consistentHashingRingVirtualNodesUniform verified in", elapsed, "ms")
+} else {
+    print("[FAIL] consistentHashingRingVirtualNodesUniform had", failures, "assertion failures")
+}
