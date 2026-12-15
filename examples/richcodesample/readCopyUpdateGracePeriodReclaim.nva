@@ -1,0 +1,278 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Read-Copy-Update Grace Period Reclamation ===")
+
+func createRcuState(initVals, readerCount) {
+    readers = []
+    i = 0
+    while (i < readerCount) {
+        readers.push([0, 0, -1])
+        i = i + 1
+    }
+    return [[initVals], [0], 0, 0, readers, [], 0, 0, 0, 0]
+}
+
+func rcuEnter(state, rid) {
+    slot = state[4][rid]
+    if (slot[0] == 1) {
+        return 0
+    }
+    slot[0] = 1
+    slot[1] = state[3]
+    slot[2] = state[2]
+    return 1
+}
+
+func rcuExit(state, rid) {
+    slot = state[4][rid]
+    if (slot[0] == 0) {
+        return 0
+    }
+    slot[0] = 0
+    return 1
+}
+
+func rcuReadSlot(state, rid, slotIdx) {
+    slot = state[4][rid]
+    if (slot[0] != 1) {
+        return -1
+    }
+    ver = slot[2]
+    if (ver < 0) {
+        return -1
+    }
+    if (state[1][ver] == 1) {
+        state[6] = state[6] + 1
+        return -999999
+    }
+    return state[0][ver][slotIdx]
+}
+
+func rcuUpdate(state, slotIdx, newVal) {
+    oldVer = state[2]
+    oldPayload = state[0][oldVer]
+    newPayload = []
+    i = 0
+    while (i < oldPayload.size()) {
+        newPayload.push(oldPayload[i])
+        i = i + 1
+    }
+    newPayload[slotIdx] = newVal
+    newVer = state[0].size()
+    state[0].push(newPayload)
+    state[1].push(0)
+    state[3] = state[3] + 1
+    targetSeq = state[3]
+    state[5].push([oldVer, targetSeq, 0])
+    state[2] = newVer
+    state[7] = state[7] + 1
+    return newVer
+}
+
+func rcuGraceComplete(state, targetSeq) {
+    readers = state[4]
+    i = 0
+    while (i < readers.size()) {
+        if (readers[i][0] == 1 && readers[i][1] < targetSeq) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func rcuTryReclaim(state) {
+    retired = state[5]
+    readers = state[4]
+    reclaimedNow = 0
+    i = 0
+    while (i < retired.size()) {
+        entry = retired[i]
+        if (entry[2] == 0) {
+            if (rcuGraceComplete(state, entry[1]) == 1) {
+                ver = entry[0]
+                j = 0
+                while (j < readers.size()) {
+                    if (readers[j][0] == 1 && readers[j][2] == ver) {
+                        state[6] = state[6] + 1
+                    }
+                    j = j + 1
+                }
+                if (state[1][ver] == 0) {
+                    state[1][ver] = 1
+                    entry[2] = 1
+                    state[8] = state[8] + 1
+                    reclaimedNow = reclaimedNow + 1
+                }
+            } else {
+                state[9] = state[9] + 1
+            }
+        }
+        i = i + 1
+    }
+    return reclaimedNow
+}
+
+func rcuPending(state) {
+    count = 0
+    i = 0
+    while (i < state[5].size()) {
+        if (state[5][i][2] == 0) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+failures = 0
+
+s1 = createRcuState([10, 20, 30], 2)
+if (rcuReadSlot(s1, 0, 0) != -1) {
+    print("[FAIL] inactive reader returned data")
+    failures = failures + 1
+}
+if (rcuExit(s1, 0) != 0) {
+    print("[FAIL] exit on inactive reader succeeded")
+    failures = failures + 1
+}
+if (rcuEnter(s1, 0) != 1 || rcuEnter(s1, 0) != 0) {
+    print("[FAIL] reader enter boundary failed")
+    failures = failures + 1
+}
+if (rcuReadSlot(s1, 0, 0) != 10 || rcuReadSlot(s1, 0, 1) != 20 || rcuReadSlot(s1, 0, 2) != 30) {
+    print("[FAIL] initial payload read mismatch")
+    failures = failures + 1
+}
+rcuUpdate(s1, 1, 25)
+if (s1[0][0][1] != 20 || s1[0][1][1] != 25) {
+    print("[FAIL] copy on write update mutated old version")
+    failures = failures + 1
+}
+if (rcuTryReclaim(s1) != 0) {
+    print("[FAIL] reclaimed while preexisting reader active")
+    failures = failures + 1
+}
+if (s1[1][0] != 0 || rcuPending(s1) != 1 || s1[9] == 0) {
+    print("[FAIL] grace period block not recorded")
+    failures = failures + 1
+}
+if (rcuReadSlot(s1, 0, 1) != 20) {
+    print("[FAIL] reader lost old version during critical section")
+    failures = failures + 1
+}
+if (rcuExit(s1, 0) != 1) {
+    print("[FAIL] reader exit failed")
+    failures = failures + 1
+}
+if (rcuTryReclaim(s1) != 1 || s1[1][0] != 1 || rcuPending(s1) != 0) {
+    print("[FAIL] reclaim did not complete after grace period")
+    failures = failures + 1
+}
+if (rcuEnter(s1, 1) != 1 || rcuReadSlot(s1, 1, 1) != 25) {
+    print("[FAIL] new reader did not observe updated version")
+    failures = failures + 1
+}
+rcuExit(s1, 1)
+if (s1[6] != 0) {
+    print("[FAIL] use after free detected in basic scenario")
+    failures = failures + 1
+}
+print("  Single reader grace period and copy on write version verified")
+
+s2 = createRcuState([1, 2, 3], 3)
+rcuEnter(s2, 0)
+rcuUpdate(s2, 0, 10)
+rcuEnter(s2, 1)
+rcuUpdate(s2, 1, 20)
+rcuEnter(s2, 2)
+if (rcuReadSlot(s2, 0, 0) != 1 || rcuReadSlot(s2, 1, 0) != 10 || rcuReadSlot(s2, 1, 1) != 2 || rcuReadSlot(s2, 2, 1) != 20) {
+    print("[FAIL] staggered reader snapshots mismatch")
+    failures = failures + 1
+}
+if (rcuTryReclaim(s2) != 0 || rcuPending(s2) != 2) {
+    print("[FAIL] stale readers failed to block reclamation")
+    failures = failures + 1
+}
+rcuExit(s2, 1)
+if (rcuTryReclaim(s2) != 0) {
+    print("[FAIL] oldest reader should still block both versions")
+    failures = failures + 1
+}
+rcuExit(s2, 0)
+if (rcuTryReclaim(s2) != 2 || rcuPending(s2) != 0) {
+    print("[FAIL] grace period did not release both retired versions")
+    failures = failures + 1
+}
+if (rcuReadSlot(s2, 2, 0) != 10 || rcuReadSlot(s2, 2, 1) != 20 || rcuReadSlot(s2, 2, 2) != 3) {
+    print("[FAIL] newer active reader lost its snapshot")
+    failures = failures + 1
+}
+rcuUpdate(s2, 2, 30)
+if (rcuTryReclaim(s2) != 0 || rcuPending(s2) != 1) {
+    print("[FAIL] active preupdate reader did not block newest retire")
+    failures = failures + 1
+}
+if (rcuReadSlot(s2, 2, 2) != 3) {
+    print("[FAIL] reader could not finish reading old version")
+    failures = failures + 1
+}
+rcuExit(s2, 2)
+if (rcuTryReclaim(s2) != 1 || rcuPending(s2) != 0 || s1[6] != 0) {
+    print("[FAIL] staggered reclaim finalization mismatch")
+    failures = failures + 1
+}
+if (s2[8] != 3 || s2[7] != 3) {
+    print("[FAIL] update or reclaim totals mismatch")
+    failures = failures + 1
+}
+if (s2[0][s2[2]][0] != 10 || s2[0][s2[2]][1] != 20 || s2[0][s2[2]][2] != 30) {
+    print("[FAIL] final current version payload wrong")
+    failures = failures + 1
+}
+print("  Staggered readers across multiple grace periods verified")
+
+s3 = createRcuState([5, 6, 7], 1)
+rcuUpdate(s3, 0, 50)
+rcuUpdate(s3, 1, 60)
+rcuUpdate(s3, 2, 70)
+if (rcuTryReclaim(s3) != 3 || rcuPending(s3) != 0) {
+    print("[FAIL] quiescent multi retire reclaim failed")
+    failures = failures + 1
+}
+if (s3[1][0] != 1 || s3[1][1] != 1 || s3[1][2] != 1) {
+    print("[FAIL] retired versions not marked reclaimed")
+    failures = failures + 1
+}
+rcuEnter(s3, 0)
+rcuUpdate(s3, 0, 500)
+if (rcuTryReclaim(s3) != 0) {
+    print("[FAIL] new reader failed to protect current version")
+    failures = failures + 1
+}
+if (rcuReadSlot(s3, 0, 0) != 50) {
+    print("[FAIL] protected reader snapshot value wrong")
+    failures = failures + 1
+}
+rcuExit(s3, 0)
+if (rcuTryReclaim(s3) != 1 || rcuPending(s3) != 0) {
+    print("[FAIL] final single retire reclaim failed")
+    failures = failures + 1
+}
+if (s3[0][s3[2]][0] != 500 || s3[0][s3[2]][1] != 60 || s3[0][s3[2]][2] != 70) {
+    print("[FAIL] final payload mismatch in quiescent scenario")
+    failures = failures + 1
+}
+if (s1[6] != 0 || s2[6] != 0 || s3[6] != 0) {
+    print("[FAIL] use after free counter nonzero")
+    failures = failures + 1
+}
+print("  Quiescent immediate reclamation and boundaries verified")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] readCopyUpdateGracePeriodReclaim verified in", elapsed, "ms")
+} else {
+    print("[FAIL] readCopyUpdateGracePeriodReclaim failures:", failures)
+}
