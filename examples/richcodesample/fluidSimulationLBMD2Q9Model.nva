@@ -1,0 +1,323 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Lattice Boltzmann D2Q9 Fluid Model ===")
+
+func absVal(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+func latticeWeights() {
+    return [0.4444444444444444, 0.1111111111111111, 0.1111111111111111, 0.1111111111111111, 0.1111111111111111, 0.027777777777777776, 0.027777777777777776, 0.027777777777777776, 0.027777777777777776]
+}
+
+func latticeX() {
+    return [0, 1, 0, -1, 0, 1, -1, -1, 1]
+}
+
+func latticeY() {
+    return [0, 0, 1, 0, -1, 1, 1, -1, -1]
+}
+
+func latticeOpp() {
+    return [0, 3, 4, 1, 2, 7, 8, 5, 6]
+}
+
+func isFluid(x, y, nx, ny) {
+    if (x < 0 || x >= nx) {
+        return 0
+    }
+    if (y <= 0 || y >= ny - 1) {
+        return 0
+    }
+    return 1
+}
+
+func equilibriumCell(rho, ux, uy, weights, cx, cy) {
+    cell = []
+    u2 = ux * ux + uy * uy
+    d = 0
+    while (d < 9) {
+        cu = cx[d] * ux + cy[d] * uy
+        val = weights[d] * rho * (1.0 + 3.0 * cu + 4.5 * cu * cu - 1.5 * u2)
+        cell.push(val)
+        d = d + 1
+    }
+    return cell
+}
+
+func initGrid(nx, ny, rhoVal, uxVal, uyVal) {
+    weights = latticeWeights()
+    cx = latticeX()
+    cy = latticeY()
+    grid = []
+    k = 0
+    total = nx * ny
+    while (k < total) {
+        x = k % nx
+        y = (k - x) / nx
+        if (isFluid(x, y, nx, ny) == 1) {
+            grid.push(equilibriumCell(rhoVal, uxVal, uyVal, weights, cx, cy))
+        } else {
+            grid.push(equilibriumCell(0.0, 0.0, 0.0, weights, cx, cy))
+        }
+        k = k + 1
+    }
+    return grid
+}
+
+func lbmStep(grid, nx, ny, tau, forceX) {
+    weights = latticeWeights()
+    cx = latticeX()
+    cy = latticeY()
+    opp = latticeOpp()
+    total = nx * ny
+    next = []
+    k = 0
+    while (k < total) {
+        next.push([])
+        k = k + 1
+    }
+
+    // Streaming with bounceback walls.
+    y = 1
+    while (y < ny - 1) {
+        x = 0
+        while (x < nx) {
+            idx = y * nx + x
+            cellNew = []
+            d = 0
+            while (d < 9) {
+                sx = x - cx[d]
+                sy = y - cy[d]
+                if (isFluid(sx, sy, nx, ny) == 1) {
+                    cellNew.push(grid[sy * nx + sx][d])
+                } else {
+                    cellNew.push(grid[idx][opp[d]])
+                }
+                d = d + 1
+            }
+            next[idx] = cellNew
+            x = x + 1
+        }
+        y = y + 1
+    }
+
+    // BGK collision with optional body force.
+    y = 1
+    while (y < ny - 1) {
+        x = 0
+        while (x < nx) {
+            idx = y * nx + x
+            cell = next[idx]
+            rho = 0.0
+            mx = 0.0
+            my = 0.0
+            d = 0
+            while (d < 9) {
+                f = cell[d]
+                rho = rho + f
+                mx = mx + f * cx[d]
+                my = my + f * cy[d]
+                d = d + 1
+            }
+            if (rho > 0.000000001) {
+                ux = (mx + 0.5 * forceX) / rho
+                uy = my / rho
+                u2 = ux * ux + uy * uy
+                d = 0
+                while (d < 9) {
+                    cu = cx[d] * ux + cy[d] * uy
+                    feq = weights[d] * rho * (1.0 + 3.0 * cu + 4.5 * cu * cu - 1.5 * u2)
+                    cell[d] = cell[d] + (feq - cell[d]) / tau
+                    d = d + 1
+                }
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return next
+}
+
+func totalMass(grid, nx, ny) {
+    mass = 0.0
+    y = 1
+    while (y < ny - 1) {
+        x = 0
+        while (x < nx) {
+            cell = grid[y * nx + x]
+            d = 0
+            while (d < 9) {
+                mass = mass + cell[d]
+                d = d + 1
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return mass
+}
+
+func totalMomentumX(grid, nx, ny, cx) {
+    total = 0.0
+    y = 1
+    while (y < ny - 1) {
+        x = 0
+        while (x < nx) {
+            cell = grid[y * nx + x]
+            d = 0
+            while (d < 9) {
+                total = total + cell[d] * cx[d]
+                d = d + 1
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return total
+}
+
+func cellDensity(grid, nx, x, y) {
+    cell = grid[y * nx + x]
+    rho = 0.0
+    d = 0
+    while (d < 9) {
+        rho = rho + cell[d]
+        d = d + 1
+    }
+    return rho
+}
+
+func cellVelocityX(grid, nx, x, y, cx) {
+    cell = grid[y * nx + x]
+    rho = 0.0
+    mx = 0.0
+    d = 0
+    while (d < 9) {
+        rho = rho + cell[d]
+        mx = mx + cell[d] * cx[d]
+        d = d + 1
+    }
+    if (rho == 0.0) {
+        return 0.0
+    }
+    return mx / rho
+}
+
+func gridFinite(grid) {
+    i = 0
+    while (i < grid.size()) {
+        cell = grid[i]
+        d = 0
+        while (d < cell.size()) {
+            v = cell[d]
+            if (v != v || absVal(v) > 100.0) {
+                return 0
+            }
+            d = d + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+nx = 5
+ny = 5
+cx = latticeX()
+
+// Test 1: uniform equilibrium flow conserves mass and stays near uniform.
+uniform = initGrid(nx, ny, 1.0, 0.1, 0.0)
+initialUniformMass = totalMass(uniform, nx, ny)
+// One collision and streaming step keeps the interior equilibrium uniform.
+step = 0
+while (step < 1) {
+    uniform = lbmStep(uniform, nx, ny, 0.8, 0.0)
+    step = step + 1
+}
+if (absVal(totalMass(uniform, nx, ny) - initialUniformMass) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] uniform flow mass not conserved")
+}
+if (!gridFinite(uniform)) {
+    failures = failures + 1
+    print("  [FAIL] uniform flow produced non finite values")
+}
+centerUx = cellVelocityX(uniform, nx, 2, 2, cx)
+if (centerUx <= 0.02 || centerUx > 0.15) {
+    failures = failures + 1
+    print("  [FAIL] uniform flow center velocity out of range")
+}
+
+// Test 2: localized density perturbation spreads while conserving mass.
+perturbed = initGrid(nx, ny, 1.0, 0.0, 0.0)
+weights = latticeWeights()
+perturbed[2 * nx + 2] = equilibriumCell(1.2, 0.0, 0.0, weights, cx, latticeY())
+initialPerturbMass = totalMass(perturbed, nx, ny)
+centerBefore = cellDensity(perturbed, nx, 2, 2)
+neighborBefore = cellDensity(perturbed, nx, 2, 1)
+step = 0
+while (step < 18) {
+    perturbed = lbmStep(perturbed, nx, ny, 0.7, 0.0)
+    step = step + 1
+}
+if (absVal(totalMass(perturbed, nx, ny) - initialPerturbMass) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] perturbation test mass not conserved")
+}
+centerAfter = cellDensity(perturbed, nx, 2, 2)
+neighborAfter = cellDensity(perturbed, nx, 2, 1)
+if (centerAfter >= centerBefore) {
+    failures = failures + 1
+    print("  [FAIL] density perturbation did not diffuse from center")
+}
+if (neighborAfter <= neighborBefore) {
+    failures = failures + 1
+    print("  [FAIL] neighbor density did not increase from diffusion")
+}
+pressureCenter = centerAfter / 3.0
+pressureCorner = cellDensity(perturbed, nx, 0, 1) / 3.0
+if (pressureCenter <= 0.0 || pressureCorner <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] pressure relation produced non positive values")
+}
+if (!gridFinite(perturbed)) {
+    failures = failures + 1
+    print("  [FAIL] perturbation produced non finite values")
+}
+
+// Test 3: body force accelerates fluid in positive x direction.
+forced = initGrid(nx, ny, 1.0, 0.0, 0.0)
+initialForcedMass = totalMass(forced, nx, ny)
+step = 0
+while (step < 12) {
+    forced = lbmStep(forced, nx, ny, 0.8, 0.002)
+    step = step + 1
+}
+if (absVal(totalMass(forced, nx, ny) - initialForcedMass) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] forced flow mass not conserved")
+}
+momentumAfter = totalMomentumX(forced, nx, ny, cx)
+if (momentumAfter <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] body force did not produce positive x momentum")
+}
+
+// Boundary: single step conserves mass for every state tested.
+oneStep = lbmStep(initGrid(nx, ny, 1.0, 0.0, 0.0), nx, ny, 0.8, 0.0)
+if (absVal(totalMass(oneStep, nx, ny) - 15.0) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] single LBM step changed total mass")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] fluidSimulationLBMD2Q9Model verified in", elapsed, "ms")
+} else {
+    print("[FAIL] fluidSimulationLBMD2Q9Model had", failures, "assertion failures")
+}
