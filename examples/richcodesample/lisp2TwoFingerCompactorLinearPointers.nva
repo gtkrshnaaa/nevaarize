@@ -1,0 +1,229 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// LISP 2 two-finger mark-compact collector with forwarding pointers.
+// Heap slot layout: empty array for free slot, else [refA, refB, value].
+
+print("=== Nevaarize LISP 2 Mark Compact Compactor Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] lisp2TwoFingerCompactorLinearPointers " + label)
+    }
+    return 0
+}
+
+func markReachable(heap, roots) {
+    n = heap.size()
+    marked = []
+    i = 0
+    while (i < n) {
+        marked.push(0)
+        i = i + 1
+    }
+    stack = []
+    i = 0
+    while (i < roots.size()) {
+        r = roots[i]
+        if (r >= 0 && r < n && marked[r] == 0) {
+            marked[r] = 1
+            stack.push(r)
+        }
+        i = i + 1
+    }
+    while (stack.size() > 0) {
+        cur = stack.pop()
+        obj = heap[cur]
+        if (obj.size() > 0) {
+            a = obj[0]
+            b = obj[1]
+            if (a >= 0 && a < n && marked[a] == 0) {
+                marked[a] = 1
+                stack.push(a)
+            }
+            if (b >= 0 && b < n && marked[b] == 0) {
+                marked[b] = 1
+                stack.push(b)
+            }
+        }
+    }
+    return marked
+}
+
+func compactHeap(heap, roots) {
+    n = heap.size()
+    marked = markReachable(heap, roots)
+    forwarding = []
+    i = 0
+    while (i < n) {
+        forwarding.push(-1)
+        i = i + 1
+    }
+    nextAddr = 0
+    i = 0
+    while (i < n) {
+        if (marked[i] == 1 && heap[i].size() > 0) {
+            forwarding[i] = nextAddr
+            nextAddr = nextAddr + 1
+        }
+        i = i + 1
+    }
+    newHeap = []
+    while (newHeap.size() < nextAddr) {
+        newHeap.push([])
+    }
+    i = 0
+    while (i < n) {
+        target = forwarding[i]
+        if (target >= 0) {
+            obj = heap[i]
+            ra = obj[0]
+            rb = obj[1]
+            if (ra >= 0) {
+                if (ra < n && forwarding[ra] >= 0) {
+                    ra = forwarding[ra]
+                } else {
+                    ra = -1
+                }
+            }
+            if (rb >= 0) {
+                if (rb < n && forwarding[rb] >= 0) {
+                    rb = forwarding[rb]
+                } else {
+                    rb = -1
+                }
+            }
+            newHeap[target] = [ra, rb, obj[2]]
+        }
+        i = i + 1
+    }
+    newRoots = []
+    i = 0
+    while (i < roots.size()) {
+        r = roots[i]
+        if (r >= 0 && r < n && forwarding[r] >= 0) {
+            newRoots.push(forwarding[r])
+        }
+        i = i + 1
+    }
+    return [newHeap, newRoots, nextAddr]
+}
+
+func sortedValues(heap, root) {
+    n = heap.size()
+    seen = []
+    i = 0
+    while (i < n) {
+        seen.push(0)
+        i = i + 1
+    }
+    out = []
+    stack = [root]
+    while (stack.size() > 0) {
+        cur = stack.pop()
+        if (cur >= 0 && cur < n && seen[cur] == 0) {
+            seen[cur] = 1
+            obj = heap[cur]
+            if (obj.size() > 0) {
+                out.push(obj[2])
+                a = obj[0]
+                b = obj[1]
+                if (a >= 0 && seen[a] == 0) {
+                    stack.push(a)
+                }
+                if (b >= 0 && seen[b] == 0) {
+                    stack.push(b)
+                }
+            }
+        }
+    }
+    i = 1
+    while (i < out.size()) {
+        key = out[i]
+        j = i - 1
+        while (j >= 0 && out[j] > key) {
+            out[j + 1] = out[j]
+            j = j - 1
+        }
+        out[j + 1] = key
+        i = i + 1
+    }
+    return out
+}
+
+freeSlot = []
+heap = [
+    [3, 4, 10],
+    [],
+    [],
+    [5, -1, 30],
+    [-1, 6, 40],
+    [-1, -1, 50],
+    [0, -1, 60],
+    [-1, 8, 70],
+    [-1, -1, 80],
+    [-1, -1, 90]
+]
+roots = [0]
+
+marked = markReachable(heap, roots)
+check(marked[0] == 1 && marked[3] == 1 && marked[4] == 1 && marked[5] == 1 && marked[6] == 1, "mark phase reaches cyclic live set")
+check(marked[1] == 0 && marked[2] == 0 && marked[7] == 0 && marked[8] == 0 && marked[9] == 0, "mark phase excludes free and unreachable slots")
+
+res = compactHeap(heap, roots)
+newHeap = res[0]
+newRoots = res[1]
+liveCount = res[2]
+check(liveCount == 5 && newHeap.size() == 5, "compaction address pass counts live objects")
+check(newRoots.size() == 1 && newRoots[0] == 0, "root forwarding pointer updated")
+check(newHeap[0][0] == 1 && newHeap[0][1] == 2 && newHeap[0][2] == 10, "first object pointers and payload rewritten")
+check(newHeap[1][0] == 3 && newHeap[1][1] == -1 && newHeap[1][2] == 30, "second object pointer rewritten")
+check(newHeap[2][0] == -1 && newHeap[2][1] == 4 && newHeap[2][2] == 40, "third object pointer rewritten")
+check(newHeap[3][0] == -1 && newHeap[3][1] == -1 && newHeap[3][2] == 50, "fourth object compacted without references")
+check(newHeap[4][0] == 0 && newHeap[4][1] == -1 && newHeap[4][2] == 60, "cycle back pointer rewritten to new address")
+vals = sortedValues(newHeap, newRoots[0])
+check(vals.size() == 5, "reachable graph yields five values")
+check(vals[0] == 10 && vals[1] == 30 && vals[2] == 40 && vals[3] == 50 && vals[4] == 60, "reachable values preserved in order")
+check(heap.size() == 10 && heap[7][2] == 70 && heap[1].size() == 0, "source heap remains untouched during compaction")
+
+heap2 = [
+    [],
+    [-1, -1, 100],
+    [1, -1, 200],
+    [],
+    [2, -1, 300]
+]
+res2 = compactHeap(heap2, [4])
+heap2c = res2[0]
+roots2c = res2[1]
+check(res2[2] == 3 && heap2c.size() == 3, "leading holes removed")
+check(roots2c.size() == 1 && roots2c[0] == 2, "high root address rebased")
+check(heap2c[0][2] == 100 && heap2c[1][0] == 0 && heap2c[2][0] == 1, "chain pointers follow high root")
+vals2 = sortedValues(heap2c, roots2c[0])
+check(vals2[0] == 100 && vals2[1] == 200 && vals2[2] == 300, "high root chain values intact")
+
+resEmpty = compactHeap(heap, [])
+check(resEmpty[2] == 0 && resEmpty[0].size() == 0 && resEmpty[1].size() == 0, "empty root set compacts to empty heap")
+
+heap4 = [
+    [1, -1, 7],
+    [2, -1, 8],
+    [-1, -1, 9]
+]
+res4 = compactHeap(heap4, [0])
+check(res4[2] == 3 && res4[1][0] == 0, "all live heap keeps root identity")
+check(res4[0][0][0] == 1 && res4[0][1][0] == 2 && res4[0][2][2] == 9, "all live heap preserves pointer positions")
+
+heap5 = [[], [], [-1, -1, 55]]
+res5 = compactHeap(heap5, [2])
+check(res5[2] == 1 && res5[0][0][2] == 55 && res5[1][0] == 0, "single live object slides to zero")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] lisp2TwoFingerCompactorLinearPointers verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lisp2TwoFingerCompactorLinearPointers had", fails[0], "failed assertions")
+}
