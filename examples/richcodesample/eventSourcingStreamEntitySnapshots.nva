@@ -1,0 +1,193 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Event sourcing stream replay with periodic entity snapshots
+print("=== Nevaarize Event Sourcing Stream Entity Snapshots ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func initialState() {
+    return {"balance": 0, "status": "closed", "applied": 0, "rejected": 0}
+}
+
+func cloneState(st) {
+    return {
+        "balance": st["balance"],
+        "status": st["status"],
+        "applied": st["applied"],
+        "rejected": st["rejected"]
+    }
+}
+
+func applyEvent(st, ev) {
+    kind = ev[0]
+    val = ev[1]
+    if (kind == "open") {
+        if (st["status"] == "closed" && val > 0) {
+            st["status"] = "open"
+            st["balance"] = val
+            st["applied"] = st["applied"] + 1
+        } else {
+            st["rejected"] = st["rejected"] + 1
+        }
+    } elif (kind == "deposit") {
+        if (st["status"] == "open" && val > 0) {
+            st["balance"] = st["balance"] + val
+            st["applied"] = st["applied"] + 1
+        } else {
+            st["rejected"] = st["rejected"] + 1
+        }
+    } elif (kind == "withdraw") {
+        if (st["status"] == "open" && val > 0 && val <= st["balance"]) {
+            st["balance"] = st["balance"] - val
+            st["applied"] = st["applied"] + 1
+        } else {
+            st["rejected"] = st["rejected"] + 1
+        }
+    }
+    return st
+}
+
+func buildSnapshots(eventsList, interval) {
+    state = initialState()
+    snaps = []
+    i = 0
+    while (i < eventsList.size()) {
+        applyEvent(state, eventsList[i])
+        version = i + 1
+        if (version % interval == 0) {
+            snaps.push([version, cloneState(state)])
+        }
+        i = i + 1
+    }
+    return snaps
+}
+
+func findSnapshotIndex(snaps, targetVersion) {
+    best = -1
+    i = 0
+    while (i < snaps.size()) {
+        if (snaps[i][0] <= targetVersion) {
+            best = i
+        }
+        i = i + 1
+    }
+    return best
+}
+
+func replayTo(eventsList, snaps, targetVersion) {
+    idx = findSnapshotIndex(snaps, targetVersion)
+    st = initialState()
+    startVersion = 0
+    if (idx >= 0) {
+        snap = snaps[idx]
+        startVersion = snap[0]
+        st = cloneState(snap[1])
+    }
+    i = startVersion
+    while (i < targetVersion) {
+        applyEvent(st, eventsList[i])
+        i = i + 1
+    }
+    return st
+}
+
+func fullReplay(eventsList, targetVersion) {
+    return replayTo(eventsList, [], targetVersion)
+}
+
+func statesEqual(a, b) {
+    if (a["balance"] != b["balance"]) {
+        return 0
+    }
+    if (a["status"] != b["status"]) {
+        return 0
+    }
+    if (a["applied"] != b["applied"]) {
+        return 0
+    }
+    if (a["rejected"] != b["rejected"]) {
+        return 0
+    }
+    return 1
+}
+
+eventsA = [
+    ["open", 100],
+    ["deposit", 50],
+    ["withdraw", 30],
+    ["withdraw", 200],
+    ["deposit", 25],
+    ["withdraw", 45]
+]
+snapsA = buildSnapshots(eventsA, 3)
+expect(snapsA.size() == 2, "six events with interval three yield two snapshots")
+expect(snapsA[0][0] == 3 && snapsA[1][0] == 6, "snapshot versions must be three and six")
+expect(snapsA[0][1]["balance"] == 120, "snapshot at version three balance mismatch")
+expect(snapsA[0][1]["rejected"] == 0, "snapshot at version three rejected mismatch")
+expect(snapsA[1][1]["balance"] == 100, "snapshot at version six balance mismatch")
+expect(snapsA[1][1]["rejected"] == 1, "snapshot at version six rejected mismatch")
+expect(snapsA[1][1]["applied"] == 5, "snapshot at version six applied mismatch")
+expect(snapsA[1][1]["status"] == "open", "snapshot at version six status mismatch")
+
+// Replay all versions and compare snapshot accelerated state with full replay
+ver = 0
+while (ver <= 6) {
+    fromSnap = replayTo(eventsA, snapsA, ver)
+    direct = fullReplay(eventsA, ver)
+    expect(statesEqual(fromSnap, direct), "snapshot replay diverged from full replay")
+    ver = ver + 1
+}
+
+// Exact balance boundary and invalid transitions
+eventsC = [
+    ["open", 50],
+    ["withdraw", 50],
+    ["withdraw", 1],
+    ["deposit", -5],
+    ["open", 99]
+]
+snapsC = buildSnapshots(eventsC, 3)
+expect(snapsC.size() == 1 && snapsC[0][0] == 3, "five events with interval three yield one snapshot")
+expect(snapsC[0][1]["balance"] == 0 && snapsC[0][1]["rejected"] == 1, "snapshot after exact withdrawal mismatch")
+stateC2 = replayTo(eventsC, snapsC, 2)
+expect(stateC2["balance"] == 0 && stateC2["applied"] == 2 && stateC2["rejected"] == 0, "withdraw exact balance must be accepted")
+stateC5 = replayTo(eventsC, snapsC, 5)
+expect(stateC5["applied"] == 2 && stateC5["rejected"] == 3, "invalid deposit and reopen must be rejected")
+expect(stateC5["balance"] == 0 && stateC5["status"] == "open", "invalid events must not mutate balance or status")
+
+// Version zero returns initial entity state
+stateZero = replayTo(eventsA, snapsA, 0)
+expect(stateZero["balance"] == 0 && stateZero["status"] == "closed", "version zero must be initial state")
+expect(stateZero["applied"] == 0 && stateZero["rejected"] == 0, "version zero counters must be zero")
+
+// Entity without snapshot replays fully from stream
+eventsB = [["open", 10], ["deposit", 5]]
+snapsB = buildSnapshots(eventsB, 3)
+expect(snapsB.size() == 0, "short stream below interval yields no snapshot")
+stateB = replayTo(eventsB, snapsB, 2)
+expect(stateB["balance"] == 15 && stateB["applied"] == 2 && stateB["rejected"] == 0, "short stream entity state mismatch")
+expect(replayTo(eventsB, snapsB, 1)["balance"] == 10, "short stream version one mismatch")
+
+// Snapshot immutability after later replay and independent rebuild
+balanceBefore = snapsA[0][1]["balance"]
+replayLater = replayTo(eventsA, snapsA, 6)
+expect(balanceBefore == 120 && snapsA[0][1]["balance"] == 120, "snapshot state must not mutate on later replay")
+rebuilt = buildSnapshots(eventsA, 3)
+expect(statesEqual(rebuilt[0][1], snapsA[0][1]), "rebuilt snapshot at version three mismatch")
+expect(statesEqual(rebuilt[1][1], snapsA[1][1]), "rebuilt snapshot at version six mismatch")
+expect(replayLater["balance"] == 100, "final replayed balance mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] eventSourcingStreamEntitySnapshots verified in", elapsed, "ms")
+} else {
+    print("[FAIL] eventSourcingStreamEntitySnapshots had", failures[0], "assertion failures")
+}
