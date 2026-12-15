@@ -1,0 +1,200 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Snapshot isolation harness detecting concurrent write skew anomalies
+
+print("=== Nevaarize Repeatable Read Write Skew Detector Snapshot Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func makeEvent(kind, tid, key, value) {
+    return [kind, tid, key, value]
+}
+
+func copyMap(src) {
+    dst = {}
+    keys = src.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        dst[k] = src[k]
+        i = i + 1
+    }
+    return dst
+}
+
+func runSnapshot(initial, events, txnCount) {
+    state = copyMap(initial)
+    versions = {}
+    initKeys = initial.keys()
+    i = 0
+    while (i < initKeys.size()) {
+        versions[initKeys[i]] = 0
+        i = i + 1
+    }
+    globalSeq = 0
+
+    snapshots = []
+    snapshotSeqs = []
+    buffers = []
+    reads = []
+    committedFlags = []
+    abortedFlags = []
+    i = 0
+    while (i < txnCount) {
+        snapshots.push({})
+        snapshotSeqs.push(0)
+        buffers.push({})
+        reads.push([])
+        committedFlags.push(0)
+        abortedFlags.push(0)
+        i = i + 1
+    }
+
+    ei = 0
+    while (ei < events.size()) {
+        ev = events[ei]
+        kind = ev[0]
+        tid = ev[1]
+        key = ev[2]
+        val = ev[3]
+        if (kind == "begin") {
+            snapshots[tid] = copyMap(state)
+            snapshotSeqs[tid] = globalSeq
+            buffers[tid] = {}
+            reads[tid] = []
+        } elif (kind == "read") {
+            seen = 0
+            if (buffers[tid].has(key)) {
+                seen = buffers[tid][key]
+            } elif (snapshots[tid].has(key)) {
+                seen = snapshots[tid][key]
+            }
+            reads[tid].push(seen)
+        } elif (kind == "write") {
+            buffers[tid][key] = val
+        } elif (kind == "commit") {
+            localKeys = buffers[tid].keys()
+            conflict = 0
+            ki = 0
+            while (ki < localKeys.size()) {
+                ck = localKeys[ki]
+                if (versions.has(ck)) {
+                    if (versions[ck] > snapshotSeqs[tid]) {
+                        conflict = 1
+                    }
+                }
+                ki = ki + 1
+            }
+            if (conflict == 1) {
+                abortedFlags[tid] = 1
+                buffers[tid] = {}
+            } else {
+                globalSeq = globalSeq + 1
+                ki = 0
+                while (ki < localKeys.size()) {
+                    ck = localKeys[ki]
+                    state[ck] = buffers[tid][ck]
+                    versions[ck] = globalSeq
+                    ki = ki + 1
+                }
+                committedFlags[tid] = 1
+                buffers[tid] = {}
+            }
+        }
+        ei = ei + 1
+    }
+    return [state, committedFlags, abortedFlags, reads]
+}
+
+func sumTwo(state) {
+    return state["x"] + state["y"]
+}
+
+init = {}
+init["x"] = 1
+init["y"] = 1
+
+eventsSkew = []
+eventsSkew.push(makeEvent("begin", 0, "", 0))
+eventsSkew.push(makeEvent("begin", 1, "", 0))
+eventsSkew.push(makeEvent("read", 0, "x", 0))
+eventsSkew.push(makeEvent("read", 0, "y", 0))
+eventsSkew.push(makeEvent("read", 1, "x", 0))
+eventsSkew.push(makeEvent("read", 1, "y", 0))
+eventsSkew.push(makeEvent("write", 0, "x", 0))
+eventsSkew.push(makeEvent("write", 1, "y", 0))
+eventsSkew.push(makeEvent("commit", 0, "", 0))
+eventsSkew.push(makeEvent("commit", 1, "", 0))
+resSkew = runSnapshot(init, eventsSkew, 2)
+check(resSkew[1][0] == 1 && resSkew[1][1] == 1, "both skewed transactions committed")
+check(resSkew[2][0] == 0 && resSkew[2][1] == 0, "no write write conflict triggered")
+check(resSkew[0]["x"] == 0 && resSkew[0]["y"] == 0, "write skew left inconsistent state")
+check(sumTwo(resSkew[0]) < 1, "invariant broken after write skew")
+check(resSkew[3][0][0] == 1 && resSkew[3][0][1] == 1, "txn zero read snapshot values")
+check(resSkew[3][1][0] == 1 && resSkew[3][1][1] == 1, "txn one read snapshot values")
+
+eventsConflict = []
+eventsConflict.push(makeEvent("begin", 0, "", 0))
+eventsConflict.push(makeEvent("begin", 1, "", 0))
+eventsConflict.push(makeEvent("write", 0, "x", 5))
+eventsConflict.push(makeEvent("write", 1, "x", 9))
+eventsConflict.push(makeEvent("commit", 0, "", 0))
+eventsConflict.push(makeEvent("commit", 1, "", 0))
+resConflict = runSnapshot(init, eventsConflict, 2)
+check(resConflict[1][0] == 1, "first committer succeeds")
+check(resConflict[1][1] == 0, "second committer rejected")
+check(resConflict[2][1] == 1, "second transaction aborted on write conflict")
+check(resConflict[0]["x"] == 5, "first writer value preserved")
+
+initSafe = {}
+initSafe["x"] = 2
+initSafe["y"] = 2
+
+eventsSafe = []
+eventsSafe.push(makeEvent("begin", 0, "", 0))
+eventsSafe.push(makeEvent("read", 0, "x", 0))
+eventsSafe.push(makeEvent("write", 0, "x", 1))
+eventsSafe.push(makeEvent("commit", 0, "", 0))
+eventsSafe.push(makeEvent("begin", 1, "", 0))
+eventsSafe.push(makeEvent("read", 1, "x", 0))
+eventsSafe.push(makeEvent("read", 1, "y", 0))
+eventsSafe.push(makeEvent("write", 1, "y", 1))
+eventsSafe.push(makeEvent("commit", 1, "", 0))
+resSafe = runSnapshot(initSafe, eventsSafe, 2)
+check(resSafe[1][0] == 1 && resSafe[1][1] == 1, "sequential transactions both commit")
+check(resSafe[3][1][0] == 1 && resSafe[3][1][1] == 2, "second transaction sees committed snapshot")
+check(sumTwo(resSafe[0]) == 2, "invariant preserved in safe schedule")
+
+eventsOwn = []
+eventsOwn.push(makeEvent("begin", 0, "", 0))
+eventsOwn.push(makeEvent("write", 0, "x", 10))
+eventsOwn.push(makeEvent("read", 0, "x", 0))
+eventsOwn.push(makeEvent("commit", 0, "", 0))
+resOwn = runSnapshot(init, eventsOwn, 1)
+check(resOwn[3][0][0] == 10, "read your own writes in snapshot")
+check(resOwn[1][0] == 1 && resOwn[0]["x"] == 10, "own write committed")
+check(resOwn[0]["y"] == 1, "untouched key preserved")
+
+eventsAbortRead = []
+eventsAbortRead.push(makeEvent("begin", 0, "", 0))
+eventsAbortRead.push(makeEvent("begin", 1, "", 0))
+eventsAbortRead.push(makeEvent("write", 0, "x", 4))
+eventsAbortRead.push(makeEvent("write", 1, "x", 8))
+eventsAbortRead.push(makeEvent("commit", 0, "", 0))
+eventsAbortRead.push(makeEvent("commit", 1, "", 0))
+resAbort = runSnapshot(init, eventsAbortRead, 2)
+check(resAbort[2][1] == 1 && resAbort[0]["x"] == 4, "aborted writer leaves no trace")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] repeatableReadWriteSkewDetectorSnapshot verified in", elapsed, "ms")
+} else {
+    print("[FAIL] repeatableReadWriteSkewDetectorSnapshot had", failures[0], "assertion failures")
+}
