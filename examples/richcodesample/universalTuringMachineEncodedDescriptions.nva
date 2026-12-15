@@ -1,0 +1,203 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Universal Turing machine reading encoded machine descriptions and inputs.
+print("=== Nevaarize Universal Turing Machine Encoded Description Interpreter ===")
+
+failCount = 0
+
+func check(cond, label) {
+    if (cond) {
+        print("  ok:", label)
+    } else {
+        print("  fail:", label)
+        failCount = failCount + 1
+    }
+}
+
+func makeStringArray(sz, fillVal) {
+    arr = []
+    i = 0
+    while (i < sz) {
+        arr.push(fillVal)
+        i = i + 1
+    }
+    return arr
+}
+
+func digitValue(ch) {
+    if (ch == "0") { return 0 }
+    elif (ch == "1") { return 1 }
+    elif (ch == "2") { return 2 }
+    elif (ch == "3") { return 3 }
+    elif (ch == "4") { return 4 }
+    elif (ch == "5") { return 5 }
+    elif (ch == "6") { return 6 }
+    elif (ch == "7") { return 7 }
+    elif (ch == "8") { return 8 }
+    elif (ch == "9") { return 9 }
+    return -1
+}
+
+func parseSmallInt(txt) {
+    val = 0
+    i = 0
+    n = s.length(txt)
+    while (i < n) {
+        d = digitValue(s.charAt(txt, i))
+        if (d >= 0) {
+            val = val * 10 + d
+        }
+        i = i + 1
+    }
+    return val
+}
+
+func splitByChar(text, delim) {
+    parts = []
+    cur = ""
+    i = 0
+    n = s.length(text)
+    while (i < n) {
+        ch = s.charAt(text, i)
+        if (ch == delim) {
+            parts.push(cur)
+            cur = ""
+        } else {
+            cur = cur + ch
+        }
+        i = i + 1
+    }
+    parts.push(cur)
+    return parts
+}
+
+// Description format: states|start|halt|state,read,write,move,next;...
+// Symbols are single characters, blank is dot, moves are L, R, or S.
+func decodeMachine(desc) {
+    fields = splitByChar(desc, "|")
+    startState = parseSmallInt(fields[1])
+    haltState = parseSmallInt(fields[2])
+    transitions = []
+    rawTransitions = splitByChar(fields[3], ";")
+    i = 0
+    while (i < len(rawTransitions)) {
+        pieces = splitByChar(rawTransitions[i], ",")
+        tr = [
+            parseSmallInt(pieces[0]),
+            pieces[1],
+            pieces[2],
+            pieces[3],
+            parseSmallInt(pieces[4])
+        ]
+        transitions.push(tr)
+        i = i + 1
+    }
+    return [startState, haltState, transitions]
+}
+
+func runUniversal(desc, input, maxSteps) {
+    machine = decodeMachine(desc)
+    startState = machine[0]
+    haltState = machine[1]
+    transitions = machine[2]
+
+    tapeLen = 100
+    startPos = 40
+    tape = makeStringArray(tapeLen, ".")
+    i = 0
+    inputLen = s.length(input)
+    while (i < inputLen) {
+        tape[startPos + i] = s.charAt(input, i)
+        i = i + 1
+    }
+
+    head = startPos
+    state = startState
+    steps = 0
+    stuck = 0
+    while (state != haltState && steps < maxSteps && stuck == 0) {
+        sym = tape[head]
+        chosen = -1
+        ti = 0
+        while (ti < len(transitions)) {
+            tr = transitions[ti]
+            if (chosen == -1 && tr[0] == state && tr[1] == sym) {
+                chosen = ti
+            }
+            ti = ti + 1
+        }
+        if (chosen == -1) {
+            stuck = 1
+        } else {
+            tr = transitions[chosen]
+            tape[head] = tr[2]
+            if (tr[3] == "R") {
+                head = head + 1
+            } elif (tr[3] == "L") {
+                head = head - 1
+            }
+            state = tr[4]
+            steps = steps + 1
+        }
+    }
+    halted = 0
+    if (state == haltState) {
+        halted = 1
+    }
+    return [halted, stuck, steps, state, head, tape]
+}
+
+func compactTape(tape) {
+    out = ""
+    i = 0
+    while (i < len(tape)) {
+        if (tape[i] != ".") {
+            out = out + tape[i]
+        }
+        i = i + 1
+    }
+    return out
+}
+
+flipDesc = "2|0|1|0,0,1,R,0;0,1,0,R,0;0,.,.,S,1"
+incDesc = "3|0|2|0,0,0,R,0;0,1,1,R,0;0,.,.,L,1;1,1,0,L,1;1,0,1,S,2;1,.,1,S,2"
+incAltDesc = "8|5|7|5,0,0,R,5;5,1,1,R,5;5,.,.,L,6;6,1,0,L,6;6,0,1,S,7;6,.,1,S,7"
+
+decoded = decodeMachine(incDesc)
+check(len(decoded[2]) == 6, "decoder parses six transitions")
+check(decoded[0] == 0 && decoded[1] == 2, "decoder reads encoded start and halt states")
+
+flipRun = runUniversal(flipDesc, "0101", 200)
+check(flipRun[0] == 1 && flipRun[1] == 0, "flip machine halts cleanly")
+check(compactTape(flipRun[5]) == "1010", "flip machine complements all bits")
+check(flipRun[2] == 5, "flip machine uses exact encoded step count")
+
+incRun = runUniversal(incDesc, "1011", 200)
+check(incRun[0] == 1 && compactTape(incRun[5]) == "1100", "binary increment machine computes 1011 plus one")
+
+incAltRun = runUniversal(incAltDesc, "1011", 200)
+check(incAltRun[0] == 1 && compactTape(incAltRun[5]) == "1100", "renumbered description yields identical output")
+
+incOverflow = runUniversal(incDesc, "111", 200)
+check(incOverflow[0] == 1 && compactTape(incOverflow[5]) == "1000", "binary increment handles carry overflow")
+
+incZero = runUniversal(incDesc, "0", 200)
+check(incZero[0] == 1 && compactTape(incZero[5]) == "1", "binary increment handles single zero bit")
+
+incEmpty = runUniversal(incDesc, "", 200)
+check(incEmpty[0] == 1 && compactTape(incEmpty[5]) == "1", "binary increment handles empty input")
+
+flipStuck = runUniversal(flipDesc, "2", 200)
+check(flipStuck[0] == 0 && flipStuck[1] == 1 && flipStuck[2] == 0, "undefined symbol transition reports stuck")
+
+incLimited = runUniversal(incDesc, "11111", 3)
+check(incLimited[0] == 0 && incLimited[1] == 0 && incLimited[2] == 3, "step limit bounds encoded machine run")
+
+elapsed = t.millis() - suiteStartTime
+if (failCount == 0) {
+    print("[PASS] universalTuringMachineEncodedDescriptions verified in", elapsed, "ms")
+} else {
+    print("[FAIL] universalTuringMachineEncodedDescriptions failed", failCount, "checks in", elapsed, "ms")
+}
