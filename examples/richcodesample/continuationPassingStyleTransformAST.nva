@@ -1,0 +1,261 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize CPS Transform AST ===")
+
+// Source AST:
+// ["num", n], ["var", name], ["lam", param, body], ["app", fn, arg]
+// ["add", a, b], ["mul", a, b], ["less", a, b], ["if", cond, thenExpr, elseExpr]
+
+func cloneMap(src) {
+    out = {}
+    keys = src.keys()
+    i = 0
+    while (i < keys.size()) {
+        key = keys[i]
+        out[key] = src[key]
+        i = i + 1
+    }
+    return out
+}
+
+func srcNum(value) {
+    return ["num", value]
+}
+
+func srcVar(name) {
+    return ["var", name]
+}
+
+func srcLam(param, body) {
+    return ["lam", param, body]
+}
+
+func srcApp(fn, arg) {
+    return ["app", fn, arg]
+}
+
+func srcAdd(left, right) {
+    return ["add", left, right]
+}
+
+func srcMul(left, right) {
+    return ["mul", left, right]
+}
+
+func srcLess(left, right) {
+    return ["less", left, right]
+}
+
+func srcIf(cond, thenExpr, elseExpr) {
+    return ["if", cond, thenExpr, elseExpr]
+}
+
+func evalDirect(expr, env) {
+    kind = expr[0]
+    if (kind == "num") {
+        return expr[1]
+    }
+    if (kind == "var") {
+        return env[expr[1]]
+    }
+    if (kind == "lam") {
+        return ["clo", expr[1], expr[2], cloneMap(env)]
+    }
+    if (kind == "app") {
+        fnVal = evalDirect(expr[1], env)
+        argVal = evalDirect(expr[2], env)
+        if (fnVal[0] != "clo") {
+            return 0
+        }
+        newEnv = cloneMap(fnVal[3])
+        newEnv[fnVal[1]] = argVal
+        return evalDirect(fnVal[2], newEnv)
+    }
+    if (kind == "add") {
+        leftVal = evalDirect(expr[1], env)
+        rightVal = evalDirect(expr[2], env)
+        return leftVal + rightVal
+    }
+    if (kind == "mul") {
+        leftVal = evalDirect(expr[1], env)
+        rightVal = evalDirect(expr[2], env)
+        return leftVal * rightVal
+    }
+    if (kind == "less") {
+        leftVal = evalDirect(expr[1], env)
+        rightVal = evalDirect(expr[2], env)
+        if (leftVal < rightVal) {
+            return 1
+        }
+        return 0
+    }
+    if (kind == "if") {
+        condVal = evalDirect(expr[1], env)
+        if (condVal != 0) {
+            return evalDirect(expr[2], env)
+        }
+        return evalDirect(expr[3], env)
+    }
+    return 0
+}
+
+func freshName(prefix, counter) {
+    name = prefix + counter[0]
+    counter[0] = counter[0] + 1
+    return name
+}
+
+// k is a continuation AST expression; returns a CPS expression
+func cpsTransform(expr, k, counter) {
+    kind = expr[0]
+    if (kind == "num") {
+        return ["app", k, ["num", expr[1]]]
+    }
+    if (kind == "var") {
+        return ["app", k, ["var", expr[1]]]
+    }
+    if (kind == "lam") {
+        param = expr[1]
+        body = expr[2]
+        kName = freshName("k", counter)
+        cpsBody = cpsTransform(body, ["var", kName], counter)
+        cpsLam = ["lam", param, ["lam", kName, cpsBody]]
+        return ["app", k, cpsLam]
+    }
+    if (kind == "app") {
+        fnExpr = expr[1]
+        argExpr = expr[2]
+        fnName = freshName("f", counter)
+        argName = freshName("a", counter)
+        kArg = ["lam", argName, ["app", ["app", ["var", fnName], ["var", argName]], k]]
+        argCps = cpsTransform(argExpr, kArg, counter)
+        kFn = ["lam", fnName, argCps]
+        return cpsTransform(fnExpr, kFn, counter)
+    }
+    if (kind == "add" || kind == "mul" || kind == "less") {
+        leftName = freshName("a", counter)
+        rightName = freshName("b", counter)
+        opNode = [kind, ["var", leftName], ["var", rightName]]
+        tail = ["app", k, opNode]
+        rightCps = cpsTransform(expr[2], ["lam", rightName, tail], counter)
+        return cpsTransform(expr[1], ["lam", leftName, rightCps], counter)
+    }
+    if (kind == "if") {
+        condName = freshName("c", counter)
+        thenCps = cpsTransform(expr[2], k, counter)
+        elseCps = cpsTransform(expr[3], k, counter)
+        branch = ["if", ["var", condName], thenCps, elseCps]
+        return cpsTransform(expr[1], ["lam", condName, branch], counter)
+    }
+    return ["app", k, ["num", 0]]
+}
+
+func buildCps(expr, counter) {
+    return cpsTransform(expr, ["var", "kroot"], counter)
+}
+
+func evalCpsAst(transformed) {
+    env = {}
+    env["kroot"] = evalDirect(["lam", "vtop", ["var", "vtop"]], {})
+    return evalDirect(transformed, env)
+}
+
+func countTag(expr, tag) {
+    kind = expr[0]
+    count = 0
+    if (kind == tag) {
+        count = 1
+    }
+    if (kind == "lam") {
+        count = count + countTag(expr[2], tag)
+    } elif (kind == "app" || kind == "add" || kind == "mul" || kind == "less") {
+        count = count + countTag(expr[1], tag) + countTag(expr[2], tag)
+    } elif (kind == "if") {
+        count = count + countTag(expr[1], tag) + countTag(expr[2], tag) + countTag(expr[3], tag)
+    }
+    return count
+}
+
+func checkCase(condition, label) {
+    if (condition) {
+        print("  ok:", label)
+        return 0
+    }
+    print("  FAIL:", label)
+    return 1
+}
+
+failures = 0
+
+// Test 1: arithmetic expression
+term1 = srcAdd(srcMul(srcNum(3), srcNum(4)), srcNum(5))
+direct1 = evalDirect(term1, {})
+counter = [0]
+cps1 = buildCps(term1, counter)
+cpsVal1 = evalCpsAst(cps1)
+failures = failures + checkCase(direct1 == 17 && cpsVal1 == 17 && cps1[0] == "app", "arithmetic AST yields 17 in both direct and CPS forms")
+
+// Test 2: lambda application
+term2 = srcApp(srcLam("x", srcAdd(srcVar("x"), srcVar("x"))), srcNum(21))
+direct2 = evalDirect(term2, {})
+counter = [0]
+cps2 = buildCps(term2, counter)
+cpsVal2 = evalCpsAst(cps2)
+failures = failures + checkCase(direct2 == 42 && cpsVal2 == 42, "doubling lambda yields 42 after CPS conversion")
+
+// Test 3: conditional true branch with nested application
+term3 = srcIf(srcLess(srcNum(5), srcNum(10)), srcApp(srcLam("x", srcMul(srcVar("x"), srcNum(2))), srcNum(9)), srcNum(0))
+direct3 = evalDirect(term3, {})
+counter = [0]
+cps3 = buildCps(term3, counter)
+cpsVal3 = evalCpsAst(cps3)
+failures = failures + checkCase(direct3 == 18 && cpsVal3 == 18, "true branch conditional yields 18 in CPS form")
+
+// Test 4: higher order apply twice
+addOne = srcLam("y", srcAdd(srcVar("y"), srcNum(1)))
+twice = srcLam("f", srcLam("x", srcApp(srcVar("f"), srcApp(srcVar("f"), srcVar("x")))))
+term4 = srcApp(srcApp(twice, addOne), srcNum(5))
+direct4 = evalDirect(term4, {})
+counter = [0]
+cps4 = buildCps(term4, counter)
+cpsVal4 = evalCpsAst(cps4)
+sourceLambdas = countTag(term4, "lam")
+cpsLambdas = countTag(cps4, "lam")
+failures = failures + checkCase(direct4 == 7 && cpsVal4 == 7 && cpsLambdas > sourceLambdas && cps4[0] == "app", "apply twice yields 7 with extra continuation lambdas in CPS AST")
+
+// Test 5: higher order composition inc after double
+compose = srcLam("f", srcLam("g", srcLam("x", srcApp(srcVar("f"), srcApp(srcVar("g"), srcVar("x"))))))
+inc = srcLam("n", srcAdd(srcVar("n"), srcNum(1)))
+doubleLam = srcLam("n", srcAdd(srcVar("n"), srcVar("n")))
+term5 = srcApp(srcApp(srcApp(compose, inc), doubleLam), srcNum(10))
+direct5 = evalDirect(term5, {})
+counter = [0]
+cps5 = buildCps(term5, counter)
+cpsVal5 = evalCpsAst(cps5)
+failures = failures + checkCase(direct5 == 21 && cpsVal5 == 21, "CPS compose inc and double yields 21")
+
+// Test 6: conditional false branch
+term6 = srcIf(srcLess(srcNum(9), srcNum(5)), srcNum(100), srcAdd(srcNum(2), srcNum(3)))
+direct6 = evalDirect(term6, {})
+counter = [0]
+cps6 = buildCps(term6, counter)
+cpsVal6 = evalCpsAst(cps6)
+failures = failures + checkCase(direct6 == 5 && cpsVal6 == 5, "false branch conditional yields 5 in CPS form")
+
+// Test 7: nested lexical capture across curried lambdas
+term7 = srcApp(srcApp(srcLam("x", srcLam("y", srcAdd(srcVar("x"), srcVar("y")))), srcNum(10)), srcNum(5))
+direct7 = evalDirect(term7, {})
+counter = [0]
+cps7 = buildCps(term7, counter)
+cpsVal7 = evalCpsAst(cps7)
+failures = failures + checkCase(direct7 == 15 && cpsVal7 == 15 && counter[0] > 0, "curried lambda preserves capture value 15 under fresh CPS names")
+
+print("  source lambdas in apply twice:", sourceLambdas)
+print("  CPS lambdas in apply twice:", cpsLambdas)
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] continuationPassingStyleTransformAST verified in", elapsed, "ms")
+} else {
+    print("[FAIL] continuationPassingStyleTransformAST had", failures, "failed assertions")
+}
