@@ -1,0 +1,158 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Rendezvous hashing selecting the highest random weight node without a ring.
+
+print("=== Nevaarize Rendezvous Highest Random Weight No Coordination Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func mixHash(key, node) {
+    h = (key * 131 + node * 977 + 17) % 2147483647
+    if (h < 0) {
+        h = 0 - h
+    }
+    h = (h * 48271 + 12345) % 2147483647
+    h = (h * 69621 + 54321) % 2147483647
+    h = (h * 48271 + 12345) % 2147483647
+    if (h <= 0) {
+        h = 1
+    }
+    return h
+}
+
+func rendezvousNode(key, nodes) {
+    if (nodes.size() == 0) {
+        return -1
+    }
+    bestIdx = 0
+    bestScore = mixHash(key, nodes[0])
+    i = 1
+    while (i < nodes.size()) {
+        score = mixHash(key, nodes[i])
+        if (score > bestScore) {
+            bestScore = score
+            bestIdx = i
+        } elif (score == bestScore && nodes[i] < nodes[bestIdx]) {
+            bestIdx = i
+        }
+        i = i + 1
+    }
+    return nodes[bestIdx]
+}
+
+print("Boundary checks")
+check(rendezvousNode(55, []) == -1, "empty node set returns invalid node")
+singleNodes = [42]
+check(rendezvousNode(1, singleNodes) == 42, "single node receives all keys")
+check(rendezvousNode(999999, singleNodes) == 42, "single node receives large key")
+check(rendezvousNode(55, [42]) == rendezvousNode(55, [42]), "selection is deterministic")
+
+print("Node order independence")
+nodesA = [10, 20, 30, 40]
+nodesB = [40, 10, 30, 20]
+nodesC = [20, 40, 10, 30]
+orderViolations = 0
+k = 1
+while (k <= 300) {
+    selA = rendezvousNode(k * 31 + 5, nodesA)
+    selB = rendezvousNode(k * 31 + 5, nodesB)
+    selC = rendezvousNode(k * 31 + 5, nodesC)
+    if (selA != selB || selA != selC) {
+        orderViolations = orderViolations + 1
+    }
+    k = k + 1
+}
+check(orderViolations == 0, "node order does not affect selection")
+
+print("Distribution across four nodes")
+counts = {}
+i = 0
+while (i < nodesA.size()) {
+    counts[nodesA[i]] = 0
+    i = i + 1
+}
+totalKeys = 400
+k = 1
+while (k <= totalKeys) {
+    chosen = rendezvousNode(k * 7919 + 3, nodesA)
+    counts[chosen] = counts[chosen] + 1
+    k = k + 1
+}
+minCount = totalKeys + 1
+maxCount = 0
+sumCounts = 0
+i = 0
+while (i < nodesA.size()) {
+    c = counts[nodesA[i]]
+    sumCounts = sumCounts + c
+    if (c < minCount) {
+        minCount = c
+    }
+    if (c > maxCount) {
+        maxCount = c
+    }
+    i = i + 1
+}
+check(sumCounts == totalKeys, "node counts sum to key total")
+check(minCount >= 40 && maxCount <= 180, "keys distribute evenly across nodes")
+print("  min node load:", minCount, "max node load:", maxCount)
+
+print("Minimal disruption on node removal")
+nodesFull = [1, 2, 3, 4, 5]
+nodesRemoved = [1, 2, 4, 5]
+removalViolations = 0
+remappedFromRemoved = 0
+k = 1
+while (k <= 500) {
+    before = rendezvousNode(k * 104729 + 11, nodesFull)
+    after = rendezvousNode(k * 104729 + 11, nodesRemoved)
+    if (before != 3) {
+        if (after != before) {
+            removalViolations = removalViolations + 1
+        }
+    } else {
+        remappedFromRemoved = remappedFromRemoved + 1
+        if (after == 3) {
+            removalViolations = removalViolations + 1
+        }
+    }
+    k = k + 1
+}
+check(removalViolations == 0, "only keys on removed node relocate")
+check(remappedFromRemoved > 0 && remappedFromRemoved < 250, "removed node key share is reasonable")
+print("  keys relocated from removed node:", remappedFromRemoved)
+
+print("Minimal disruption on node addition")
+nodesBase = [1, 2, 3, 4]
+nodesPlus = [1, 2, 3, 4, 5]
+additionViolations = 0
+movedToNew = 0
+k = 1
+while (k <= 500) {
+    before = rendezvousNode(k * 1299709 + 17, nodesBase)
+    after = rendezvousNode(k * 1299709 + 17, nodesPlus)
+    if (before != after) {
+        movedToNew = movedToNew + 1
+        if (after != 5) {
+            additionViolations = additionViolations + 1
+        }
+    }
+    k = k + 1
+}
+check(additionViolations == 0, "added node only takes keys from existing owners")
+check(movedToNew > 0 && movedToNew < 250, "new node receives a bounded key share")
+print("  keys moved to added node:", movedToNew)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] rendezvousHighestRandomWeightNoCoord verified in", elapsed, "ms")
+} else {
+    print("[FAIL] rendezvousHighestRandomWeightNoCoord had", failureCount[0], "assertion failures")
+}
