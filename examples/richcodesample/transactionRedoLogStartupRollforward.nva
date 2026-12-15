@@ -1,0 +1,146 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Transaction redo log startup rollforward engine (analysis plus redo phase)
+print("=== Nevaarize Transaction Redo Log Startup Rollforward ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func classifyTransactions(log) {
+    status = {}
+    i = 0
+    while (i < log.size()) {
+        rec = log[i]
+        txn = rec[1]
+        kind = rec[2]
+        if (kind == "begin") {
+            if (!status.has(txn)) {
+                status[txn] = "pending"
+            }
+        } elif (kind == "commit") {
+            status[txn] = "committed"
+        } elif (kind == "abort") {
+            status[txn] = "aborted"
+        }
+        i = i + 1
+    }
+    return status
+}
+
+func rollforward(state, pageLsn, log) {
+    status = classifyTransactions(log)
+    applied = 0
+    skippedLsn = 0
+    skippedUncommitted = 0
+    i = 0
+    while (i < log.size()) {
+        rec = log[i]
+        lsn = rec[0]
+        txn = rec[1]
+        kind = rec[2]
+        if (kind == "set" || kind == "inc") {
+            st = status[txn]
+            if (st != "committed") {
+                skippedUncommitted = skippedUncommitted + 1
+            } else {
+                key = rec[3]
+                val = rec[4]
+                prevLsn = 0
+                if (pageLsn.has(key)) {
+                    prevLsn = pageLsn[key]
+                }
+                if (lsn <= prevLsn) {
+                    skippedLsn = skippedLsn + 1
+                } else {
+                    if (kind == "set") {
+                        state[key] = val
+                    } else {
+                        cur = 0
+                        if (state.has(key)) {
+                            cur = state[key]
+                        }
+                        state[key] = cur + val
+                    }
+                    pageLsn[key] = lsn
+                    applied = applied + 1
+                }
+            }
+        }
+        i = i + 1
+    }
+    return [applied, skippedLsn, skippedUncommitted]
+}
+
+state = {"a": 1, "b": 10}
+pageLsn = {"a": 2, "b": 3}
+
+log = [
+    [2, "tx0", "set", "a", 999],
+    [3, "tx0", "commit", "", 0],
+    [4, "tx5", "begin", "", 0],
+    [5, "tx5", "set", "c", 50],
+    [6, "tx5", "commit", "", 0],
+    [10, "tx1", "begin", "", 0],
+    [11, "tx1", "set", "a", 5],
+    [12, "tx2", "begin", "", 0],
+    [13, "tx2", "set", "a", 99],
+    [14, "tx2", "abort", "", 0],
+    [15, "tx1", "inc", "b", 5],
+    [16, "tx1", "commit", "", 0],
+    [17, "tx3", "begin", "", 0],
+    [18, "tx3", "set", "d", 7],
+    [19, "tx3", "inc", "b", 100]
+]
+
+statusMap = classifyTransactions(log)
+expect(statusMap["tx1"] == "committed", "tx1 must classify committed")
+expect(statusMap["tx2"] == "aborted", "tx2 must classify aborted")
+expect(statusMap["tx3"] == "pending", "tx3 must classify pending")
+expect(statusMap["tx5"] == "committed", "tx5 must classify committed")
+
+stats = rollforward(state, pageLsn, log)
+expect(stats[0] == 3, "three committed non stale updates must apply")
+expect(stats[1] == 1, "stale lsn record must be skipped")
+expect(stats[2] == 3, "aborted and pending updates must be skipped")
+
+expect(state["a"] == 5, "a must reflect committed tx1 set")
+expect(state["b"] == 15, "b must reflect committed tx1 increment")
+expect(state["c"] == 50, "c must reflect committed tx5 set")
+expect(!state.has("d"), "uncommitted tx3 key d must not exist")
+expect(pageLsn["a"] == 11, "pageLsn a must advance to lsn 11")
+expect(pageLsn["b"] == 15, "pageLsn b must advance to lsn 15")
+expect(pageLsn["c"] == 5, "pageLsn c must advance to lsn 5")
+
+// Replay of the same log must be idempotent
+stats2 = rollforward(state, pageLsn, log)
+expect(stats2[0] == 0, "idempotent replay must apply zero updates")
+expect(stats2[1] == 4, "all four current updates must be skipped on replay")
+expect(state["a"] == 5 && state["b"] == 15 && state["c"] == 50, "state must stay unchanged on replay")
+
+// Boundary: committed update with lsn greater than pageLsn and boundary equality
+stateB = {"x": 7}
+lsnB = {"x": 9}
+logB = [
+    [9, "ta", "set", "x", 70],
+    [10, "ta", "commit", "", 0],
+    [8, "tb", "set", "x", 80],
+    [8, "tb", "commit", "", 0]
+]
+statsB = rollforward(stateB, lsnB, logB)
+expect(statsB[0] == 0, "boundary lsn equal to pageLsn must not reapply")
+expect(stateB["x"] == 7, "boundary state must remain at pageLsn value")
+expect(lsnB["x"] == 9, "boundary pageLsn must remain unchanged")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] transactionRedoLogStartupRollforward verified in", elapsed, "ms")
+} else {
+    print("[FAIL] transactionRedoLogStartupRollforward had", failures[0], "assertion failures")
+}
