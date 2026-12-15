@@ -1,0 +1,198 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+// Software triangle rasterizer with barycentric coverage and z buffering
+// Clips triangle bounding boxes to the viewport and ignores degenerate faces
+
+print("=== Nevaarize Barycentric Triangle Rasterizer with Z Buffer ===")
+
+func absF(x) {
+    if (x < 0.0) { return -x }
+    return x
+}
+
+func edgeFn(ax, ay, bx, by, px, py) {
+    return (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+}
+
+func rasterTriangle(vs, w, h, zbuf, cbuf, colorId) {
+    x0 = vs[0]
+    y0 = vs[1]
+    z0 = vs[2]
+    x1 = vs[3]
+    y1 = vs[4]
+    z1 = vs[5]
+    x2 = vs[6]
+    y2 = vs[7]
+    z2 = vs[8]
+    area = edgeFn(x0, y0, x1, y1, x2, y2)
+    if (m.Abs(area) < 0.0000001) {
+        return 0
+    }
+    minXf = x0
+    if (x1 < minXf) { minXf = x1 }
+    if (x2 < minXf) { minXf = x2 }
+    maxXf = x0
+    if (x1 > maxXf) { maxXf = x1 }
+    if (x2 > maxXf) { maxXf = x2 }
+    minYf = y0
+    if (y1 < minYf) { minYf = y1 }
+    if (y2 < minYf) { minYf = y2 }
+    maxYf = y0
+    if (y1 > maxYf) { maxYf = y1 }
+    if (y2 > maxYf) { maxYf = y2 }
+    startX = 0
+    while (startX < w && startX + 0.5 < minXf) {
+        startX = startX + 1
+    }
+    endX = w - 1
+    while (endX >= 0 && endX + 0.5 > maxXf) {
+        endX = endX - 1
+    }
+    startY = 0
+    while (startY < h && startY + 0.5 < minYf) {
+        startY = startY + 1
+    }
+    endY = h - 1
+    while (endY >= 0 && endY + 0.5 > maxYf) {
+        endY = endY - 1
+    }
+    insideCount = 0
+    y = startY
+    while (y <= endY) {
+        py = y + 0.5
+        x = startX
+        while (x <= endX) {
+            px = x + 0.5
+            w0 = edgeFn(x1, y1, x2, y2, px, py) / area
+            w1 = edgeFn(x2, y2, x0, y0, px, py) / area
+            w2 = edgeFn(x0, y0, x1, y1, px, py) / area
+            if (w0 >= -0.000000001 && w1 >= -0.000000001 && w2 >= -0.000000001) {
+                insideCount = insideCount + 1
+                z = w0 * z0 + w1 * z1 + w2 * z2
+                idx = y * w + x
+                if (z < zbuf[idx]) {
+                    zbuf[idx] = z
+                    cbuf[idx] = colorId
+                }
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return insideCount
+}
+
+func makeBuffer(size, fillValue) {
+    out = []
+    i = 0
+    while (i < size) {
+        out.push(fillValue)
+        i = i + 1
+    }
+    return out
+}
+
+w = 8
+h = 8
+nearTri = [1.0, 1.0, 0.2, 6.0, 1.0, 0.2, 1.0, 6.0, 0.2]
+farTri = [3.0, 3.0, 0.8, 7.0, 3.0, 0.8, 3.0, 7.0, 0.8]
+nearReversed = [1.0, 6.0, 0.2, 6.0, 1.0, 0.2, 1.0, 1.0, 0.2]
+clippedTri = [-2.0, -2.0, 0.1, 5.0, -2.0, 0.1, -2.0, 5.0, 0.1]
+outsideTri = [10.0, 10.0, 0.1, 12.0, 10.0, 0.1, 10.0, 12.0, 0.1]
+degenerateTri = [0.0, 0.0, 0.5, 4.0, 4.0, 0.5, 2.0, 2.0, 0.5]
+
+zbufA = makeBuffer(w * h, 9999.0)
+cbufA = makeBuffer(w * h, 0)
+farCountA = rasterTriangle(farTri, w, h, zbufA, cbufA, 2)
+nearCountA = rasterTriangle(nearTri, w, h, zbufA, cbufA, 1)
+coveredA = 0
+i = 0
+while (i < w * h) {
+    if (cbufA[i] != 0) { coveredA = coveredA + 1 }
+    i = i + 1
+}
+
+zbufB = makeBuffer(w * h, 9999.0)
+cbufB = makeBuffer(w * h, 0)
+nearCountB = rasterTriangle(nearTri, w, h, zbufB, cbufB, 1)
+farCountB = rasterTriangle(farTri, w, h, zbufB, cbufB, 2)
+orderAgree = 1
+i = 0
+while (i < w * h) {
+    if (m.Abs(zbufA[i] - zbufB[i]) > 0.000001 || cbufA[i] != cbufB[i]) {
+        orderAgree = 0
+    }
+    i = i + 1
+}
+
+zbufC = makeBuffer(w * h, 9999.0)
+cbufC = makeBuffer(w * h, 0)
+revCount = rasterTriangle(nearReversed, w, h, zbufC, cbufC, 4)
+
+zbufD = makeBuffer(w * h, 9999.0)
+cbufD = makeBuffer(w * h, 0)
+clipCount = rasterTriangle(clippedTri, w, h, zbufD, cbufD, 3)
+outCount = rasterTriangle(outsideTri, w, h, zbufD, cbufD, 5)
+degCount = rasterTriangle(degenerateTri, w, h, zbufD, cbufD, 6)
+
+print("Near pixel count:", nearCountA, "far pixel count:", farCountA, "union coverage:", coveredA)
+print("Overlap pixel color:", cbufA[27], "depth:", zbufA[27])
+
+failures = 0
+if (nearCountA != 15) {
+    failures = failures + 1
+    print("  [FAIL] near triangle coverage count wrong:", nearCountA)
+}
+if (farCountA != 10) {
+    failures = failures + 1
+    print("  [FAIL] far triangle coverage count wrong:", farCountA)
+}
+if (coveredA != 24) {
+    failures = failures + 1
+    print("  [FAIL] union coverage count wrong:", coveredA)
+}
+if (cbufA[0] != 0 || zbufA[0] < 9998.0) {
+    failures = failures + 1
+    print("  [FAIL] outside pixel was modified")
+}
+if (cbufA[18] != 1 || m.Abs(zbufA[18] - 0.2) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] near-only pixel value or depth wrong")
+}
+if (cbufA[36] != 2 || m.Abs(zbufA[36] - 0.8) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] far-only pixel value or depth wrong")
+}
+if (cbufA[27] != 1 || m.Abs(zbufA[27] - 0.2) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] z buffer failed to keep nearest pixel at overlap")
+}
+if (orderAgree != 1) {
+    failures = failures + 1
+    print("  [FAIL] raster order changed final buffer")
+}
+if (revCount != 15) {
+    failures = failures + 1
+    print("  [FAIL] reversed winding triangle coverage changed:", revCount)
+}
+if (clipCount != 6 || cbufD[0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] bounding box clipped coverage wrong:", clipCount)
+}
+if (outCount != 0) {
+    failures = failures + 1
+    print("  [FAIL] offscreen triangle should rasterize zero pixels")
+}
+if (degCount != 0) {
+    failures = failures + 1
+    print("  [FAIL] degenerate triangle should rasterize zero pixels")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] softwareTriangleRasterizerBarycentricZBuffer verified in", elapsed, "ms")
+} else {
+    print("[FAIL] softwareTriangleRasterizerBarycentricZBuffer had", failures, "assertion failures")
+}
