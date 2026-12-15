@@ -1,0 +1,87 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// 64-bit signed integer overflow, wrap-around, and boundary limits.
+
+print("=== Nevaarize Int64 Signed Overflow Boundary Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+maxInt = 9223372036854775807
+minInt = maxInt + 1
+
+expect(maxInt > 0, "maximum int must be positive")
+expect(minInt < 0, "minimum int must be negative")
+expect(maxInt == 9223372036854775807, "maximum int literal mismatch")
+expect(minInt == maxInt + 1, "maximum increment must wrap to minimum")
+expect(minInt == -maxInt - 1, "minimum int negation identity mismatch")
+expect(-maxInt == minInt + 1, "negated maximum mismatch")
+expect(maxInt > minInt, "signed ordering across extremes mismatch")
+
+// Single step wrap in both directions.
+aboveMax = maxInt + 1
+belowMin = minInt - 1
+expect(aboveMax == minInt, "above maximum wrap mismatch")
+expect(belowMin == maxInt, "below minimum wrap mismatch")
+
+// Boundary subtraction and addition wrap.
+expect((maxInt - minInt) == -1, "max minus min wrap mismatch")
+expect((minInt - maxInt) == 1, "min minus max wrap mismatch")
+expect((minInt + minInt) == 0, "minimum doubled must wrap to zero")
+expect((minInt - minInt) == 0, "minimum minus itself mismatch")
+expect((maxInt + maxInt) == -2, "maximum doubled wrap mismatch")
+expect(((maxInt + maxInt) + 1) == -1, "doubled maximum plus one mismatch")
+
+// Boundary multiplication wrap.
+expect((maxInt * maxInt) == 1, "maximum square wrap mismatch")
+expect((minInt * minInt) == 0, "minimum square wrap mismatch")
+
+// Power of two boundaries.
+pow62 = 4611686018427387904
+pow31 = 2147483648
+expect((pow62 * 2) == minInt, "2^62 doubled must reach minimum")
+expect((pow62 * 2 - 1) == maxInt, "minimum minus one must wrap to maximum")
+expect((pow62 + pow62) == minInt, "2^62 addition wrap mismatch")
+expect((pow31 * pow31) == pow62, "2^31 squared must equal 2^62")
+expect((pow62 - 1) == 4611686018427387903, "largest positive below 2^62 mismatch")
+
+// Safe divisions around boundaries without the min divided by negative one case.
+halfMin = minInt / 2
+expect(halfMin == -pow62, "minimum halved mismatch")
+expect((halfMin * 2) == minInt, "halved minimum doubled mismatch")
+expect((halfMin * -1) == pow62, "negative halved minimum negation mismatch")
+expect((halfMin / -1) == pow62, "negative halved minimum division mismatch")
+expect((maxInt / 2) == pow62 - 1, "maximum halved mismatch")
+expect(((maxInt / 2) * 2) == maxInt - 1, "maximum halved doubled mismatch")
+expect((maxInt % 2) == 1, "maximum parity mismatch")
+
+// Increment and decrement walk across the wrap boundary.
+walk = maxInt
+i = 0
+while (i < 5) {
+    walk = walk + 1
+    i = i + 1
+}
+expect(walk == minInt + 4, "increment wrap walk mismatch")
+
+down = minInt
+j = 0
+while (j < 3) {
+    down = down - 1
+    j = j + 1
+}
+expect(down == maxInt - 2, "decrement wrap walk mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] int64SignedOverflowBoundaryBehavior verified in", elapsed, "ms")
+} else {
+    print("[FAIL] int64SignedOverflowBoundaryBehavior had", failures[0], "assertion failures")
+}
