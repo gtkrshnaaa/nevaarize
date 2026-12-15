@@ -1,0 +1,186 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Nested try-catch-finally unwinding and rethrow across function boundaries.
+
+print("=== Nevaarize Nested Exception Rethrow Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func logMatches(actual, expected) {
+    if (actual.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < actual.size()) {
+        if (actual[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func deepestThrow(code, log) {
+    log.push("enter3")
+    if (code == 1) {
+        throw "alpha"
+    }
+    if (code == 2) {
+        throw 4242
+    }
+    log.push("exit3")
+}
+
+func middlePass(code, log) {
+    try {
+        log.push("enter2")
+        deepestThrow(code, log)
+        log.push("exit2")
+    } catch(err) {
+        throw err
+    } finally {
+        log.push("finally2")
+    }
+}
+
+func outerPass(code, log) {
+    try {
+        log.push("enter1")
+        middlePass(code, log)
+        log.push("exit1")
+    } catch(err) {
+        throw err
+    } finally {
+        log.push("finally1")
+    }
+}
+
+func rethrowBoundary(code, log) {
+    try {
+        deepestThrow(code, log)
+    } catch(err) {
+        if (code == 2) {
+            log.push("caught-int")
+            throw "wrapped:" + err
+        }
+        log.push("caught-str")
+        throw "wrapped:" + err
+    } finally {
+        log.push("rethrow-finally")
+    }
+}
+
+func nestedRethrow(log) {
+    try {
+        log.push("inner-try")
+        throw "nested"
+    } catch(err) {
+        log.push("inner-catch")
+        throw "again:" + err
+    } finally {
+        log.push("inner-finally")
+    }
+}
+
+func throwFromFinally(log) {
+    try {
+        log.push("try-body")
+    } catch(err) {
+        throw err
+    } finally {
+        log.push("finally-body")
+        throw "from-finally"
+    }
+}
+
+// Case 1: string throw unwinds through three function boundaries.
+logA = []
+caughtA = ""
+try {
+    outerPass(1, logA)
+} catch(errA) {
+    caughtA = errA
+}
+expect(caughtA == "alpha", "deep string throw propagation mismatch")
+expect(logMatches(logA, ["enter1", "enter2", "enter3", "finally2", "finally1"]), "unwind finally order mismatch")
+
+// Case 2: integer throw caught, wrapped, and rethrown across a function boundary.
+logB = []
+caughtB = ""
+try {
+    rethrowBoundary(2, logB)
+} catch(errB) {
+    caughtB = errB
+}
+expect(caughtB == "wrapped:4242", "wrapped integer rethrow mismatch")
+expect(logMatches(logB, ["enter3", "caught-int", "rethrow-finally"]), "integer rethrow log mismatch")
+
+// Case 3: string throw caught, wrapped, and rethrown across a function boundary.
+logC = []
+caughtC = ""
+try {
+    rethrowBoundary(1, logC)
+} catch(errC) {
+    caughtC = errC
+}
+expect(caughtC == "wrapped:alpha", "wrapped string rethrow mismatch")
+expect(logMatches(logC, ["enter3", "caught-str", "rethrow-finally"]), "string rethrow log mismatch")
+
+// Case 4: nested catch rethrows after its finally block executes.
+logD = []
+caughtD = ""
+try {
+    nestedRethrow(logD)
+} catch(errD) {
+    caughtD = errD
+}
+expect(caughtD == "again:nested", "nested catch rethrow mismatch")
+expect(logMatches(logD, ["inner-try", "inner-catch", "inner-finally"]), "nested rethrow log mismatch")
+
+// Case 5: inner exception handled while outer finally still runs once.
+innerHandled = 0
+outerCaught = 0
+outerFinally = 0
+try {
+    try {
+        throw "soft"
+    } catch(errE) {
+        innerHandled = innerHandled + 1
+    } finally {
+        innerHandled = innerHandled + 10
+    }
+    outerFinally = outerFinally + 1
+} catch(errF) {
+    outerCaught = outerCaught + 1
+} finally {
+    outerFinally = outerFinally + 100
+}
+expect(innerHandled == 11, "inner handled state mismatch")
+expect(outerCaught == 0, "outer catch must not run for handled inner exception")
+expect(outerFinally == 101, "outer finally state mismatch")
+
+// Case 6: exception raised inside finally propagates to caller catch.
+logF = []
+caughtF = ""
+try {
+    throwFromFinally(logF)
+} catch(errG) {
+    caughtF = errG
+}
+expect(caughtF == "from-finally", "finally throw propagation mismatch")
+expect(logMatches(logF, ["try-body", "finally-body"]), "finally throw log mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] exceptionNestedTryCatchFinallyRethrow verified in", elapsed, "ms")
+} else {
+    print("[FAIL] exceptionNestedTryCatchFinallyRethrow had", failures[0], "assertion failures")
+}
