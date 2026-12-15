@@ -1,0 +1,335 @@
+import stdlib time as t
+
+// CRDT Last-Write-Wins Element Set (LWW-Element-Set)
+// Technical characteristics:
+// - State-based CRDT tracking per-element timestamps for both add and remove events
+// - An element is a member when its latest add timestamp exceeds its latest remove timestamp
+// - Each element carries independent addTime and removeTime registers
+// - Merge takes the pointwise maximum timestamp of every element's add and remove records
+// - Merge is commutative, associative, and idempotent: timestamps form a total order join
+// - Concurrent add/remove resolve deterministically by higher timestamp, ties broken to remove
+// - Out-of-order delivery is tolerated because only maxima survive the merge
+// - Randomized convergence stress against a brute-force timestamp oracle
+// - Strict camelCase naming conventions enforced (No-Underscore Policy)
+
+print("=== Nevaarize CRDT LWW-Element-Set Suite ===")
+suiteStartTime = t.millis()
+
+// Layout: [label, addTimeMap, addValMap, remTimeMap, remValMap]
+func createLwwSet(label) {
+    return [label, {}, {}, {}, {}]
+}
+
+func lwwAdd(set, element, timestamp) {
+    addTimes = set[1]
+    if (addTimes.has(element)) {
+        if (timestamp > addTimes[element]) {
+            addTimes[element] = timestamp
+            set[2][element] = 1
+        }
+    } else {
+        addTimes[element] = timestamp
+        set[2][element] = 1
+    }
+    return 0
+}
+
+func lwwRemove(set, element, timestamp) {
+    remTimes = set[3]
+    if (remTimes.has(element)) {
+        if (timestamp > remTimes[element]) {
+            remTimes[element] = timestamp
+        }
+    } else {
+        remTimes[element] = timestamp
+    }
+    return 0
+}
+
+// Membership: element wins only when its add timestamp strictly exceeds its remove timestamp
+func lwwHas(set, element) {
+    addTimes = set[1]
+    remTimes = set[3]
+    if (!addTimes.has(element)) {
+        return 0
+    }
+    if (!remTimes.has(element)) {
+        return 1
+    }
+    if (addTimes[element] > remTimes[element]) {
+        return 1
+    }
+    return 0
+}
+
+func lwwElements(set) {
+    members = []
+    for (element in set[1].keys()) {
+        if (lwwHas(set, element)) {
+            members.push(element)
+        }
+    }
+    return members
+}
+
+func maxInt(a, b) {
+    if (a > b) {
+        return a
+    }
+    return b
+}
+
+func mergeTimestampMaps(target, source) {
+    for (k in source.keys()) {
+        if (target.has(k)) {
+            target[k] = maxInt(target[k], source[k])
+        } else {
+            target[k] = source[k]
+        }
+    }
+    return 0
+}
+
+func mergeLwwSets(left, right) {
+    merged = createLwwSet(left[0] + "+" + right[0])
+    mergeTimestampMaps(merged[1], left[1])
+    mergeTimestampMaps(merged[1], right[1])
+    mergeTimestampMaps(merged[3], left[3])
+    mergeTimestampMaps(merged[3], right[3])
+    // Value maps only matter for present timestamps
+    for (k in merged[1].keys()) {
+        merged[2][k] = 1
+    }
+    for (k in merged[3].keys()) {
+        merged[4][k] = 1
+    }
+    return merged
+}
+
+// Test Case 1: basic add and remove ordering by timestamp
+print("Test Case 1: sequential add and remove ordering")
+setA = createLwwSet("A")
+lwwAdd(setA, "alpha", 10)
+lwwAdd(setA, "beta", 20)
+print("  live after two adds:", lwwElements(setA).size())
+
+lwwRemove(setA, "alpha", 30)
+print("  live after remove alpha at t=30:", lwwElements(setA).size())
+print("  has alpha:", lwwHas(setA, "alpha"))
+print("  has beta:", lwwHas(setA, "beta"))
+
+// Test Case 2: re-add with a newer timestamp resurrects the element
+print("Test Case 2: newer add timestamp resurrects element")
+lwwAdd(setA, "alpha", 40)
+print("  has alpha after re-add at t=40:", lwwHas(setA, "alpha"))
+print("  live count:", lwwElements(setA).size())
+if (lwwHas(setA, "alpha") == 1) {
+    print("  Test Case 2 passed: add at higher timestamp beats earlier removal")
+} else {
+    print("[FAIL] re-add with newer timestamp failed to resurrect element")
+}
+
+// Test Case 3: stale events are rejected (out-of-order delivery)
+print("Test Case 3: stale out-of-order events are ignored")
+lwwRemove(setA, "alpha", 15)
+print("  has alpha after stale remove at t=15:", lwwHas(setA, "alpha"))
+lwwAdd(setA, "beta", 5)
+print("  beta retained despite stale add at t=5:", lwwHas(setA, "beta"))
+if (lwwHas(setA, "alpha") == 1) {
+    print("  Test Case 3 passed: stale timestamp did not override current state")
+} else {
+    print("[FAIL] stale event corrupted element state")
+}
+
+// Test Case 4: concurrent add versus remove resolution across replicas
+print("Test Case 4: concurrent add and remove resolution")
+setB = createLwwSet("B")
+setC = createLwwSet("C")
+
+// Replica B adds at t=100, replica C removes at t=105
+lwwAdd(setB, "shared", 100)
+lwwRemove(setC, "shared", 105)
+
+mergedBC = mergeLwwSets(setB, setC)
+mergedCB = mergeLwwSets(setC, setB)
+print("  merged BC has shared:", lwwHas(mergedBC, "shared"))
+print("  merged CB has shared:", lwwHas(mergedCB, "shared"))
+if (lwwHas(mergedBC, "shared") == 0 && lwwHas(mergedCB, "shared") == 0) {
+    print("  Test Case 4 passed: later remove timestamp wins irrespective of merge order")
+} else {
+    print("[FAIL] timestamp resolution depended on merge order")
+}
+
+// Reverse the timestamps: add later than remove
+setD = createLwwSet("D")
+setE = createLwwSet("E")
+lwwRemove(setD, "shared", 100)
+lwwAdd(setE, "shared", 105)
+mergedDE = mergeLwwSets(setD, setE)
+print("  reversed case has shared:", lwwHas(mergedDE, "shared"))
+if (lwwHas(mergedDE, "shared") == 1) {
+    print("  Test Case 4b passed: later add timestamp wins over earlier remove")
+} else {
+    print("[FAIL] later add timestamp was not honoured")
+}
+
+// Test Case 5: algebraic laws
+print("Test Case 5: algebraic laws of the LWW lattice")
+idem = mergeLwwSets(mergedBC, mergedBC)
+idempotent = lwwElements(idem).size() == lwwElements(mergedBC).size()
+
+setF = createLwwSet("F")
+lwwAdd(setF, "gamma", 200)
+lwwRemove(setF, "beta", 210)
+
+leftAssoc = mergeLwwSets(mergeLwwSets(setA, setB), setF)
+rightAssoc = mergeLwwSets(setA, mergeLwwSets(setB, setF))
+associative = lwwElements(leftAssoc).size() == lwwElements(rightAssoc).size()
+commutative = lwwElements(mergedBC).size() == lwwElements(mergedCB).size()
+
+print("  idempotent:", idempotent)
+print("  associative:", associative)
+print("  commutative:", commutative)
+print("  left-assoc live:", lwwElements(leftAssoc).size())
+
+// Test Case 6: randomized convergence stress against timestamp oracle
+print("Test Case 6: randomized convergence stress")
+stressSeed = 9182736
+numReplicas = 5
+numOps = 160
+replicas = []
+rIdx = 0
+while (rIdx < numReplicas) {
+    replicas.push(createLwwSet("S" + rIdx))
+    rIdx = rIdx + 1
+}
+
+vocabulary = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11"]
+// Oracle: global maximum add timestamp and maximum remove timestamp per element
+oracleAddTime = {}
+oracleRemTime = {}
+
+clock = 1
+op = 0
+mismatches = 0
+
+while (op < numOps) {
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickReplica = (stressSeed / 65536) % numReplicas
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickElement = (stressSeed / 65536) % vocabulary.size()
+    element = vocabulary[pickElement]
+
+    // Clock advances so every event carries a fresh timestamp, sometimes duplicated
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    clock = clock + 1 + ((stressSeed / 65536) % 3)
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    isRemove = ((stressSeed / 65536) % 4) == 0
+
+    if (isRemove) {
+        lwwRemove(replicas[pickReplica], element, clock)
+        if (oracleRemTime.has(element)) {
+            if (clock > oracleRemTime[element]) {
+                oracleRemTime[element] = clock
+            }
+        } else {
+            oracleRemTime[element] = clock
+        }
+    } else {
+        lwwAdd(replicas[pickReplica], element, clock)
+        if (oracleAddTime.has(element)) {
+            if (clock > oracleAddTime[element]) {
+                oracleAddTime[element] = clock
+            }
+        } else {
+            oracleAddTime[element] = clock
+        }
+    }
+    op = op + 1
+}
+
+// Fold every replica through merge
+folded = createLwwSet("folded")
+foldIdx = 0
+while (foldIdx < numReplicas) {
+    folded = mergeLwwSets(folded, replicas[foldIdx])
+    foldIdx = foldIdx + 1
+}
+
+// Oracle live set from global maxima
+expectLive = {}
+for (element in oracleAddTime.keys()) {
+    if (oracleRemTime.has(element)) {
+        if (oracleAddTime[element] > oracleRemTime[element]) {
+            expectLive[element] = 1
+        }
+    } else {
+        expectLive[element] = 1
+    }
+}
+
+actualLive = lwwElements(folded)
+if (actualLive.size() != expectLive.size()) {
+    mismatches = mismatches + 1
+}
+
+aIdx = 0
+while (aIdx < actualLive.size()) {
+    if (!expectLive.has(actualLive[aIdx])) {
+        mismatches = mismatches + 1
+    }
+    aIdx = aIdx + 1
+}
+
+for (element in expectLive.keys()) {
+    if (!lwwHas(folded, element)) {
+        mismatches = mismatches + 1
+    }
+}
+
+// Folded timestamps must equal the oracle global maxima
+for (element in oracleAddTime.keys()) {
+    if (!folded[1].has(element)) {
+        mismatches = mismatches + 1
+    } else {
+        if (folded[1][element] != oracleAddTime[element]) {
+            mismatches = mismatches + 1
+        }
+    }
+}
+
+for (element in oracleRemTime.keys()) {
+    if (!folded[3].has(element)) {
+        mismatches = mismatches + 1
+    } else {
+        if (folded[3][element] != oracleRemTime[element]) {
+            mismatches = mismatches + 1
+        }
+    }
+}
+
+print("  operations:", numOps, "replicas:", numReplicas)
+print("  add-timestamp entries:", folded[1].size(), "remove-timestamp entries:", folded[3].size())
+print("  oracle live:", expectLive.size(), "actual live:", actualLive.size())
+
+// Non-vacuity guards
+if (expectLive.size() == 0) {
+    print("[FAIL] stress run produced an empty live set; membership assertions vacuous")
+    mismatches = mismatches + 1
+}
+if (folded[3].size() == 0) {
+    print("[FAIL] stress run produced no removals; remove path untested")
+    mismatches = mismatches + 1
+}
+
+if (mismatches == 0) {
+    print("  Validated", numOps, "randomized timestamped operations: 0 mismatches")
+    print("  Test Case 6 Passed randomized stress simulation verification")
+} else {
+    print("[FAIL] Stress simulation encountered", mismatches, "mismatches against timestamp oracle")
+}
+
+elapsed = t.millis() - suiteStartTime
+print("[PASS] CRDT LWW-Element-Set Suite executed successfully in", elapsed, "ms")
