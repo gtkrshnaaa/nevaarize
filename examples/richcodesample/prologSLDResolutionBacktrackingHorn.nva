@@ -1,0 +1,260 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Prolog SLD-resolution engine with depth-first backtracking over Horn clauses
+
+print("=== Nevaarize Prolog SLD-Resolution Backtracking Suite ===")
+
+func pvar(id) { return ["v", id] }
+func patom(name, args) { return ["a", name, args] }
+
+func derefTerm(term, subst) {
+    cur = term
+    guard = 0
+    while (guard < 128) {
+        if (cur[0] != "v") { return cur }
+        found = 0
+        i = 0
+        while (i < subst.size()) {
+            if (subst[i][0] == cur[1]) {
+                cur = subst[i][1]
+                found = 1
+                i = subst.size()
+            } else {
+                i = i + 1
+            }
+        }
+        if (found == 0) { return cur }
+        guard = guard + 1
+    }
+    return cur
+}
+
+func occursVar(varId, term, subst) {
+    resolved = derefTerm(term, subst)
+    if (resolved[0] == "v") {
+        if (resolved[1] == varId) { return 1 }
+        return 0
+    }
+    args = resolved[2]
+    i = 0
+    while (i < args.size()) {
+        if (occursVar(varId, args[i], subst) == 1) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func cloneSubst(subst) {
+    copy = []
+    i = 0
+    while (i < subst.size()) {
+        copy.push(subst[i])
+        i = i + 1
+    }
+    return copy
+}
+
+func unifyP(a, b, subst) {
+    ca = derefTerm(a, subst)
+    cb = derefTerm(b, subst)
+    if (ca[0] == "v") {
+        if (cb[0] == "v" && ca[1] == cb[1]) { return [1, subst] }
+        if (occursVar(ca[1], cb, subst) == 1) { return [0, subst] }
+        ns = cloneSubst(subst)
+        ns.push([ca[1], cb])
+        return [1, ns]
+    }
+    if (cb[0] == "v") {
+        if (occursVar(cb[1], ca, subst) == 1) { return [0, subst] }
+        ns = cloneSubst(subst)
+        ns.push([cb[1], ca])
+        return [1, ns]
+    }
+    if (ca[1] != cb[1]) { return [0, subst] }
+    if (ca[2].size() != cb[2].size()) { return [0, subst] }
+    cur = subst
+    i = 0
+    while (i < ca[2].size()) {
+        r = unifyP(ca[2][i], cb[2][i], cur)
+        if (r[0] == 0) { return [0, subst] }
+        cur = r[1]
+        i = i + 1
+    }
+    return [1, cur]
+}
+
+func applySubstTerm(term, subst) {
+    resolved = derefTerm(term, subst)
+    if (resolved[0] == "v") { return ["v", resolved[1]] }
+    newArgs = []
+    i = 0
+    while (i < resolved[2].size()) {
+        newArgs.push(applySubstTerm(resolved[2][i], subst))
+        i = i + 1
+    }
+    return ["a", resolved[1], newArgs]
+}
+
+func renameTerm(term, oldIds, newIds, counterBox) {
+    if (term[0] == "v") {
+        oldId = term[1]
+        i = 0
+        while (i < oldIds.size()) {
+            if (oldIds[i] == oldId) { return ["v", newIds[i]] }
+            i = i + 1
+        }
+        counterBox[0] = counterBox[0] + 1
+        fresh = counterBox[0]
+        oldIds.push(oldId)
+        newIds.push(fresh)
+        return ["v", fresh]
+    }
+    newArgs = []
+    i = 0
+    while (i < term[2].size()) {
+        newArgs.push(renameTerm(term[2][i], oldIds, newIds, counterBox))
+        i = i + 1
+    }
+    return ["a", term[1], newArgs]
+}
+
+func renameClause(clause, counterBox) {
+    oldIds = []
+    newIds = []
+    head = renameTerm(clause[0], oldIds, newIds, counterBox)
+    body = []
+    i = 0
+    while (i < clause[1].size()) {
+        body.push(renameTerm(clause[1][i], oldIds, newIds, counterBox))
+        i = i + 1
+    }
+    return [head, body]
+}
+
+func resolveGoals(goals, subst, clauses, counterBox, depth, sols) {
+    if (depth > 120) { return }
+    if (goals.size() == 0) {
+        sols.push(cloneSubst(subst))
+        return
+    }
+    goal = goals[0]
+    ci = 0
+    while (ci < clauses.size()) {
+        ren = renameClause(clauses[ci], counterBox)
+        head = ren[0]
+        body = ren[1]
+        ur = unifyP(goal, head, subst)
+        if (ur[0] == 1) {
+            newGoals = []
+            bi = 0
+            while (bi < body.size()) {
+                newGoals.push(body[bi])
+                bi = bi + 1
+            }
+            gi = 1
+            while (gi < goals.size()) {
+                newGoals.push(goals[gi])
+                gi = gi + 1
+            }
+            resolveGoals(newGoals, ur[1], clauses, counterBox, depth + 1, sols)
+        }
+        ci = ci + 1
+    }
+}
+
+func atomName(term) {
+    if (term[0] == "a") { return term[1] }
+    return "unbound"
+}
+
+clauses = [
+    [patom("parent", [patom("tom", []), patom("bob", [])]), []],
+    [patom("parent", [patom("bob", []), patom("ann", [])]), []],
+    [patom("parent", [patom("bob", []), patom("pat", [])]), []],
+    [patom("parent", [patom("pat", []), patom("jim", [])]), []],
+    [
+        patom("ancestor", [pvar(1), pvar(2)]),
+        [patom("parent", [pvar(1), pvar(2)])]
+    ],
+    [
+        patom("ancestor", [pvar(1), pvar(2)]),
+        [
+            patom("parent", [pvar(1), pvar(3)]),
+            patom("ancestor", [pvar(3), pvar(2)])
+        ]
+    ]
+]
+
+failures = 0
+
+counter1 = [100]
+sols1 = []
+query1 = patom("ancestor", [patom("tom", []), pvar(1)])
+resolveGoals([query1], [], clauses, counter1, 0, sols1)
+if (sols1.size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] ancestor(tom, Who) solution count mismatch", sols1.size())
+} else {
+    n0 = atomName(applySubstTerm(pvar(1), sols1[0]))
+    n1 = atomName(applySubstTerm(pvar(1), sols1[1]))
+    n2 = atomName(applySubstTerm(pvar(1), sols1[2]))
+    n3 = atomName(applySubstTerm(pvar(1), sols1[3]))
+    if (n0 != "bob" || n1 != "ann" || n2 != "pat" || n3 != "jim") {
+        failures = failures + 1
+        print("  [FAIL] ancestor(tom, Who) ordering mismatch", n0, n1, n2, n3)
+    }
+}
+
+counter2 = [100]
+sols2 = []
+query2 = patom("ancestor", [pvar(1), patom("jim", [])])
+resolveGoals([query2], [], clauses, counter2, 0, sols2)
+if (sols2.size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] ancestor(Who, jim) solution count mismatch", sols2.size())
+} else {
+    m0 = atomName(applySubstTerm(pvar(1), sols2[0]))
+    m1 = atomName(applySubstTerm(pvar(1), sols2[1]))
+    m2 = atomName(applySubstTerm(pvar(1), sols2[2]))
+    if (m0 != "pat" || m1 != "tom" || m2 != "bob") {
+        failures = failures + 1
+        print("  [FAIL] ancestor(Who, jim) ordering mismatch", m0, m1, m2)
+    }
+}
+
+counter3 = [100]
+sols3 = []
+query3 = patom("parent", [patom("ann", []), patom("bob", [])])
+resolveGoals([query3], [], clauses, counter3, 0, sols3)
+if (sols3.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] failing query produced solutions")
+}
+
+counter4 = [100]
+sols4 = []
+query4 = patom("ancestor", [patom("tom", []), pvar(1)])
+resolveGoals([query4], [], clauses, counter4, 0, sols4)
+if (sols4.size() != sols1.size()) {
+    failures = failures + 1
+    print("  [FAIL] repeated resolution nondeterministic count")
+} else {
+    k = 0
+    while (k < sols4.size()) {
+        p1 = atomName(applySubstTerm(pvar(1), sols1[k]))
+        p2 = atomName(applySubstTerm(pvar(1), sols4[k]))
+        if (p1 != p2) {
+            failures = failures + 1
+            print("  [FAIL] repeated resolution order mismatch", k)
+        }
+        k = k + 1
+    }
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] prologSLDResolutionBacktrackingHorn verified in", elapsed, "ms")
+} else {
+    print("[FAIL] prologSLDResolutionBacktrackingHorn had", failures, "assertion failures")
+}
