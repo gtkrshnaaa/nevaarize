@@ -1,0 +1,209 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// JIT de-optimization simulator: int specialized guard fails on type mutation, falls back to interpreter,
+// and recompiles polymorphic guarded code after a cooldown window.
+
+print("=== Nevaarize JIT Deoptimization Unexpected Type Fallback ===")
+
+failureCount = [0]
+
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func mkInt(value) { return ["int", value] }
+func mkStr(value) { return ["str", value] }
+func mkArr(value) { return ["arr", value] }
+func mkBool(value) { return ["bool", value] }
+
+func sameState(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func applyGeneric(state, item) {
+    tag = item[0]
+    if (tag == "int") {
+        state[0] = state[0] + item[1]
+        state[1] = state[1] + 1
+    } elif (tag == "str") {
+        state[2] = state[2] + item[1]
+        state[3] = state[3] + 1
+    } elif (tag == "arr") {
+        state[4] = state[4] + 1
+        state[5] = state[5] + item[1].size()
+    } else {
+        state[6] = state[6] + 1
+    }
+}
+
+func referenceFold(values) {
+    state = [0, 0, "", 0, 0, 0, 0]
+    i = 0
+    while (i < values.size()) {
+        applyGeneric(state, values[i])
+        i = i + 1
+    }
+    return state
+}
+
+func guardAccepts(mode, tag) {
+    if (mode == 1) { return tag == "int" }
+    if (mode == 2) {
+        if (tag == "int" || tag == "str" || tag == "arr") { return 1 }
+        return 0
+    }
+    return 1
+}
+
+func simulatedFold(values, cooldown) {
+    state = [0, 0, "", 0, 0, 0, 0]
+    mode = 1
+    interpSinceDeopt = 0
+    recompilesToPoly = 0
+    deoptCount = 0
+    intCompiledIters = 0
+    polyCompiledIters = 0
+    interpIters = 0
+    deoptLog = []
+    i = 0
+    while (i < values.size()) {
+        if (mode == 0 && interpSinceDeopt >= cooldown) {
+            mode = 2
+            recompilesToPoly = recompilesToPoly + 1
+            interpSinceDeopt = 0
+        }
+        item = values[i]
+        tag = item[0]
+        if (mode != 0 && guardAccepts(mode, tag) == 0) {
+            oldMode = mode
+            mode = 0
+            deoptCount = deoptCount + 1
+            deoptLog.push([i, tag, oldMode])
+            interpSinceDeopt = 0
+        }
+        if (mode == 1) {
+            state[0] = state[0] + item[1]
+            state[1] = state[1] + 1
+            intCompiledIters = intCompiledIters + 1
+        } elif (mode == 2) {
+            applyGeneric(state, item)
+            polyCompiledIters = polyCompiledIters + 1
+        } else {
+            applyGeneric(state, item)
+            interpIters = interpIters + 1
+            interpSinceDeopt = interpSinceDeopt + 1
+        }
+        i = i + 1
+    }
+    return [state, mode, deoptCount, recompilesToPoly, intCompiledIters, polyCompiledIters, interpIters, deoptLog]
+}
+
+// Case 1: pure int stream stays on the specialized compiled path.
+v1 = [mkInt(1), mkInt(2), mkInt(3), mkInt(4), mkInt(5)]
+r1 = simulatedFold(v1, 2)
+check(sameState(r1[0], referenceFold(v1)) == 1, "case1 int state mismatch")
+check(sameState(r1[0], [15, 5, "", 0, 0, 0, 0]) == 1, "case1 exact int totals mismatch")
+check(r1[1] == 1 && r1[2] == 0 && r1[3] == 0, "case1 should not deopt or recompile")
+check(r1[4] == 5 && r1[5] == 0 && r1[6] == 0, "case1 compiled iteration counts mismatch")
+check(r1[7].size() == 0, "case1 deopt log should be empty")
+
+// Case 2: sudden string mutation triggers deopt, interpreter cooldown, then polymorphic recompile.
+v2 = [mkInt(1), mkInt(2), mkStr("ab"), mkStr("cd"), mkInt(5), mkInt(6)]
+r2 = simulatedFold(v2, 2)
+check(sameState(r2[0], referenceFold(v2)) == 1, "case2 mixed state mismatch")
+check(sameState(r2[0], [14, 4, "abcd", 2, 0, 0, 0]) == 1, "case2 exact mixed totals mismatch")
+check(r2[1] == 2 && r2[2] == 1 && r2[3] == 1, "case2 mode, deopt, recompile counts mismatch")
+check(r2[4] == 2 && r2[5] == 2 && r2[6] == 2, "case2 iteration split mismatch")
+check(r2[7].size() == 1, "case2 deopt log length mismatch")
+check(r2[7][0][0] == 2 && r2[7][0][1] == "str" && r2[7][0][2] == 1, "case2 deopt log entry mismatch")
+
+// Case 3: array mutation triggers deopt and polymorphic recompile handles array payloads.
+v3 = [mkInt(4), mkArr([1, 2, 3]), mkArr([9]), mkInt(1)]
+r3 = simulatedFold(v3, 1)
+check(sameState(r3[0], referenceFold(v3)) == 1, "case3 array state mismatch")
+check(sameState(r3[0], [5, 2, "", 0, 2, 4, 0]) == 1, "case3 exact array totals mismatch")
+check(r3[1] == 2 && r3[2] == 1 && r3[3] == 1, "case3 mode, deopt, recompile counts mismatch")
+check(r3[4] == 1 && r3[5] == 2 && r3[6] == 1, "case3 iteration split mismatch")
+check(r3[7].size() == 1 && r3[7][0][1] == "arr" && r3[7][0][2] == 1, "case3 deopt log mismatch")
+
+// Case 4: unexpected bool after polymorphic recompile triggers a second deopt to interpreter.
+v4 = [mkInt(1), mkStr("x"), mkInt(2), mkInt(3), mkBool(1), mkInt(4)]
+r4 = simulatedFold(v4, 2)
+check(sameState(r4[0], referenceFold(v4)) == 1, "case4 double deopt state mismatch")
+check(sameState(r4[0], [10, 4, "x", 1, 0, 0, 1]) == 1, "case4 exact double deopt totals mismatch")
+check(r4[1] == 0 && r4[2] == 2 && r4[3] == 1, "case4 final mode and counts mismatch")
+check(r4[4] == 1 && r4[5] == 1 && r4[6] == 4, "case4 compiled and interpreter counts mismatch")
+check(r4[7].size() == 2, "case4 deopt log length mismatch")
+check(r4[7][0][0] == 1 && r4[7][0][1] == "str" && r4[7][0][2] == 1, "case4 first deopt log mismatch")
+check(r4[7][1][0] == 4 && r4[7][1][1] == "bool" && r4[7][1][2] == 2, "case4 second deopt log mismatch")
+
+// Case 5: single mutation at end of stream leaves no chance to recompile.
+v5 = [mkStr("z")]
+r5 = simulatedFold(v5, 1)
+check(sameState(r5[0], referenceFold(v5)) == 1, "case5 single element state mismatch")
+check(r5[1] == 0 && r5[2] == 1 && r5[3] == 0, "case5 should deopt without recompiling")
+check(r5[4] == 0 && r5[5] == 0 && r5[6] == 1, "case5 iteration counts mismatch")
+check(r5[7].size() == 1 && r5[7][0][0] == 0, "case5 deopt index should be zero")
+
+// Case 6: cooldown satisfied with one remaining element recompiles polymorphic code.
+v6 = [mkStr("z"), mkInt(1)]
+r6 = simulatedFold(v6, 1)
+check(sameState(r6[0], referenceFold(v6)) == 1, "case6 state mismatch")
+check(sameState(r6[0], [1, 1, "z", 1, 0, 0, 0]) == 1, "case6 exact totals mismatch")
+check(r6[1] == 2 && r6[2] == 1 && r6[3] == 1, "case6 recompile counts mismatch")
+check(r6[4] == 0 && r6[5] == 1 && r6[6] == 1, "case6 iteration split mismatch")
+
+// Case 7: first element wrong type deopts at index zero before any compiled work.
+v7 = [mkStr("q"), mkInt(2), mkInt(3)]
+r7 = simulatedFold(v7, 2)
+check(sameState(r7[0], referenceFold(v7)) == 1, "case7 state mismatch")
+check(sameState(r7[0], [5, 2, "q", 1, 0, 0, 0]) == 1, "case7 exact totals mismatch")
+check(r7[1] == 2 && r7[2] == 1 && r7[3] == 1, "case7 recompile counts mismatch")
+check(r7[4] == 0 && r7[5] == 1 && r7[6] == 2, "case7 iteration split mismatch")
+check(r7[7].size() == 1 && r7[7][0][0] == 0 && r7[7][0][2] == 1, "case7 deopt log mismatch")
+
+// Case 8: empty stream performs no work.
+v8 = []
+r8 = simulatedFold(v8, 2)
+check(sameState(r8[0], [0, 0, "", 0, 0, 0, 0]) == 1, "case8 empty state mismatch")
+check(r8[1] == 1 && r8[2] == 0 && r8[3] == 0, "case8 empty counts mismatch")
+check(r8[4] == 0 && r8[5] == 0 && r8[6] == 0 && r8[7].size() == 0, "case8 work counts mismatch")
+
+// Case 9: deterministic stress stream alternates int, string, and array tags.
+v9 = []
+i = 0
+while (i < 120) {
+    mod = i % 3
+    if (mod == 0) {
+        v9.push(mkInt(i))
+    } elif (mod == 1) {
+        v9.push(mkStr("a"))
+    } else {
+        v9.push(mkArr([i, i + 1]))
+    }
+    i = i + 1
+}
+r9 = simulatedFold(v9, 3)
+check(sameState(r9[0], referenceFold(v9)) == 1, "case9 stress stream state mismatch")
+check(r9[0][0] == 2340 && r9[0][1] == 40, "case9 int totals mismatch")
+check(r9[0][3] == 40 && r9[0][4] == 40 && r9[0][5] == 80, "case9 str and arr totals mismatch")
+check(r9[0][6] == 0, "case9 bool count mismatch")
+check(r9[2] == 1 && r9[3] == 1, "case9 stress should deopt once and recompile once")
+check(r9[4] + r9[5] + r9[6] == 120, "case9 iteration total mismatch")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] jitDeoptimizationUnexpectedTypeFallback verified in", elapsed, "ms")
+} else {
+    print("[FAIL] jitDeoptimizationUnexpectedTypeFallback had", failureCount[0], "assertion failures")
+}
