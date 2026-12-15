@@ -1,0 +1,197 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Circuit breaker state machine with Closed, Open, and HalfOpen transitions
+
+print("=== Nevaarize Circuit Breaker Closed Open HalfOpen States Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+// State layout: [code, failures, openedAt, inFlight, halfSuccess, rejected, trips, closes]
+// Codes: 0 Closed, 1 Open, 2 HalfOpen
+func createCircuit() {
+    return [0, 0, 0, 0, 0, 0, 0, 0]
+}
+
+func stateName(code) {
+    if (code == 0) { return "Closed" }
+    if (code == 1) { return "Open" }
+    return "HalfOpen"
+}
+
+// Params layout: [failureThreshold, resetTimeoutMs, halfOpenMaxCalls, halfOpenSuccessesNeeded]
+func circuitAllow(state, nowMs, params) {
+    if (state[0] == 0) {
+        return 1
+    }
+    if (state[0] == 1) {
+        if (nowMs - state[2] >= params[1]) {
+            state[0] = 2
+            state[3] = 0
+            state[4] = 0
+        } else {
+            state[5] = state[5] + 1
+            return 0
+        }
+    }
+    if (state[0] == 2) {
+        if (state[3] < params[2]) {
+            state[3] = state[3] + 1
+            return 1
+        }
+        state[5] = state[5] + 1
+        return 0
+    }
+    return 0
+}
+
+func circuitSuccess(state, params) {
+    if (state[0] == 0) {
+        state[1] = 0
+        return 1
+    }
+    if (state[0] == 2) {
+        if (state[3] > 0) {
+            state[3] = state[3] - 1
+        }
+        state[4] = state[4] + 1
+        if (state[4] >= params[3]) {
+            state[0] = 0
+            state[1] = 0
+            state[2] = 0
+            state[3] = 0
+            state[4] = 0
+            state[7] = state[7] + 1
+        }
+        return 1
+    }
+    return 0
+}
+
+func circuitFailure(state, nowMs, params) {
+    if (state[0] == 0) {
+        state[1] = state[1] + 1
+        if (state[1] >= params[0]) {
+            state[0] = 1
+            state[2] = nowMs
+            state[3] = 0
+            state[4] = 0
+            state[6] = state[6] + 1
+        }
+        return 1
+    }
+    if (state[0] == 2) {
+        if (state[3] > 0) {
+            state[3] = state[3] - 1
+        }
+        state[0] = 1
+        state[2] = nowMs
+        state[3] = 0
+        state[4] = 0
+        state[6] = state[6] + 1
+        return 1
+    }
+    return 0
+}
+
+// Case 1: Closed state failure counting and success reset
+params1 = [3, 1000, 2, 2]
+cb1 = createCircuit()
+check(cb1[0] == 0, "case1 initial closed")
+check(circuitAllow(cb1, 0, params1) == 1, "case1 closed allows request")
+check(circuitFailure(cb1, 100, params1) == 1, "case1 failure one")
+check(cb1[1] == 1 && cb1[0] == 0, "case1 still closed after one failure")
+check(circuitFailure(cb1, 200, params1) == 1, "case1 failure two")
+check(cb1[1] == 2 && cb1[0] == 0, "case1 still closed after two failures")
+check(circuitSuccess(cb1, params1) == 1, "case1 success recorded")
+check(cb1[1] == 0, "case1 failure counter reset by success")
+check(circuitFailure(cb1, 400, params1) == 1, "case1 failure after reset one")
+check(circuitFailure(cb1, 500, params1) == 1, "case1 failure after reset two")
+check(cb1[0] == 0 && cb1[1] == 2, "case1 closed at threshold minus one")
+check(circuitFailure(cb1, 600, params1) == 1, "case1 threshold failure trips")
+check(cb1[0] == 1 && cb1[2] == 600 && cb1[6] == 1, "case1 open with timestamp and trip count")
+
+// Case 2: Open rejects until exact timeout then transitions to HalfOpen
+check(circuitAllow(cb1, 600, params1) == 0, "case2 open rejects immediately")
+check(circuitAllow(cb1, 1200, params1) == 0, "case2 open rejects midway")
+check(circuitAllow(cb1, 1599, params1) == 0, "case2 open rejects just before timeout")
+check(cb1[0] == 1, "case2 still open before timeout")
+check(circuitAllow(cb1, 1600, params1) == 1, "case2 timeout transitions to half open and allows trial")
+check(cb1[0] == 2 && cb1[3] == 1, "case2 half open with one in flight")
+check(circuitAllow(cb1, 1600, params1) == 1, "case2 second trial allowed up to max")
+check(cb1[3] == 2, "case2 two in flight")
+check(circuitAllow(cb1, 1600, params1) == 0, "case2 excess half open call rejected")
+check(cb1[5] == 4, "case2 rejection counter")
+check(cb1[0] == 2, "case2 state remains half open after rejection")
+
+// Case 3: HalfOpen successes close circuit
+check(circuitSuccess(cb1, params1) == 1, "case3 first half open success")
+check(cb1[0] == 2 && cb1[4] == 1 && cb1[3] == 1, "case3 still half open after one success")
+check(circuitSuccess(cb1, params1) == 1, "case3 second half open success")
+check(cb1[0] == 0 && cb1[1] == 0 && cb1[3] == 0 && cb1[4] == 0, "case3 closes and resets counters")
+check(cb1[7] == 1, "case3 close transition count")
+check(circuitAllow(cb1, 1710, params1) == 1, "case3 closed permits traffic again")
+
+// Case 4: HalfOpen failure immediately reopens and resets timeout
+params4 = [2, 500, 2, 2]
+cb4 = createCircuit()
+circuitFailure(cb4, 0, params4)
+circuitFailure(cb4, 10, params4)
+check(cb4[0] == 1 && cb4[2] == 10 && cb4[6] == 1, "case4 tripped open at time ten")
+check(circuitAllow(cb4, 509, params4) == 0, "case4 one ms before timeout rejected")
+check(cb4[0] == 1, "case4 remains open")
+check(circuitAllow(cb4, 510, params4) == 1, "case4 exact timeout starts half open")
+check(cb4[0] == 2 && cb4[3] == 1, "case4 half open trial active")
+check(circuitFailure(cb4, 512, params4) == 1, "case4 half open failure recorded")
+check(cb4[0] == 1 && cb4[2] == 512 && cb4[6] == 2, "case4 reopens with new timestamp")
+check(cb4[3] == 0 && cb4[4] == 0, "case4 half open counters reset on reopen")
+check(circuitAllow(cb4, 1011, params4) == 0, "case4 rejects before new timeout")
+check(circuitAllow(cb4, 1012, params4) == 1, "case4 allows trial after new timeout")
+check(cb4[0] == 2, "case4 half open again")
+
+// Case 5: partial half open successes keep state until needed count
+params5 = [2, 400, 2, 2]
+cb5 = createCircuit()
+circuitFailure(cb5, 0, params5)
+circuitFailure(cb5, 0, params5)
+check(cb5[0] == 1, "case5 open after two failures")
+check(circuitAllow(cb5, 400, params5) == 1, "case5 trial allowed")
+check(circuitSuccess(cb5, params5) == 1, "case5 trial success one")
+check(cb5[0] == 2 && cb5[4] == 1 && cb5[3] == 0, "case5 half open retains success count")
+check(circuitAllow(cb5, 410, params5) == 1, "case5 another trial allowed")
+check(circuitAllow(cb5, 410, params5) == 1, "case5 second concurrent trial allowed")
+check(circuitAllow(cb5, 410, params5) == 0, "case5 excess concurrent trial rejected")
+check(cb5[3] == 2, "case5 two in flight")
+check(circuitSuccess(cb5, params5) == 1, "case5 success closes threshold")
+check(cb5[0] == 0 && cb5[7] == 1, "case5 closed after needed successes")
+
+// Case 6: results arriving while Open are ignored safely
+params6 = [2, 500, 2, 1]
+cb6 = createCircuit()
+circuitFailure(cb6, 0, params6)
+circuitFailure(cb6, 20, params6)
+check(cb6[0] == 1, "case6 opened")
+openedBefore = cb6[2]
+tripsBefore = cb6[6]
+check(circuitSuccess(cb6, params6) == 0, "case6 success ignored while open")
+check(cb6[0] == 1 && cb6[2] == openedBefore, "case6 open state unchanged by success")
+check(circuitFailure(cb6, 30, params6) == 0, "case6 failure ignored while open")
+check(cb6[0] == 1 && cb6[2] == openedBefore && cb6[6] == tripsBefore, "case6 open state unchanged by failure")
+check(circuitAllow(cb6, 520, params6) == 1, "case6 timeout half open trial")
+check(circuitSuccess(cb6, params6) == 1, "case6 single half open success closes")
+check(cb6[0] == 0 && cb6[7] == 1, "case6 closed after required single success")
+
+print("  Circuit one final state:", stateName(cb1[0]), "trips:", cb1[6], "closes:", cb1[7])
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] circuitBreakerClosedOpenHalfOpenStates verified in", elapsed, "ms")
+} else {
+    print("[FAIL] circuitBreakerClosedOpenHalfOpenStates had", failureCount[0], "assertion failures")
+}
