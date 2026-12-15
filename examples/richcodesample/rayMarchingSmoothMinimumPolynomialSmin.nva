@@ -1,0 +1,151 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+// Ray marching smooth blend between two spheres using polynomial smin
+// Signed distance fields combine with soft fillet of blend radius k
+
+print("=== Nevaarize Ray Marching Polynomial Smooth Minimum ===")
+
+func absF(x) {
+    if (x < 0.0) { return -x }
+    return x
+}
+
+func clampF(x, lo, hi) {
+    if (x < lo) { return lo }
+    if (x > hi) { return hi }
+    return x
+}
+
+func minF(a, b) {
+    if (a < b) { return a }
+    return b
+}
+
+func smoothMin(a, b, k) {
+    h = clampF(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
+    return b * (1.0 - h) + a * h - k * h * (1.0 - h)
+}
+
+func sphereSdf(px, py, pz, cx, cy, cz, radius) {
+    dx = px - cx
+    dy = py - cy
+    dz = pz - cz
+    return m.Sqrt(dx * dx + dy * dy + dz * dz) - radius
+}
+
+func blendSceneSdf(px, py, pz, k) {
+    d1 = sphereSdf(px, py, pz, -0.7, 0.0, 0.0, 1.0)
+    d2 = sphereSdf(px, py, pz, 0.7, 0.0, 0.0, 1.0)
+    return smoothMin(d1, d2, k)
+}
+
+func sharpSceneSdf(px, py, pz) {
+    d1 = sphereSdf(px, py, pz, -0.7, 0.0, 0.0, 1.0)
+    d2 = sphereSdf(px, py, pz, 0.7, 0.0, 0.0, 1.0)
+    return minF(d1, d2)
+}
+
+func marchBlend(ox, oy, oz, dx, dy, dz, k) {
+    tRay = 0.0
+    hit = 0
+    steps = 0
+    while (steps < 128 && tRay < 20.0 && hit == 0) {
+        px = ox + tRay * dx
+        py = oy + tRay * dy
+        pz = oz + tRay * dz
+        d = blendSceneSdf(px, py, pz, k)
+        if (d < 0.001) {
+            hit = 1
+        } else {
+            tRay = tRay + d
+        }
+        steps = steps + 1
+    }
+    return [hit, tRay]
+}
+
+func marchSharp(ox, oy, oz, dx, dy, dz) {
+    tRay = 0.0
+    hit = 0
+    steps = 0
+    while (steps < 128 && tRay < 20.0 && hit == 0) {
+        px = ox + tRay * dx
+        py = oy + tRay * dy
+        pz = oz + tRay * dz
+        d = sharpSceneSdf(px, py, pz)
+        if (d < 0.001) {
+            hit = 1
+        } else {
+            tRay = tRay + d
+        }
+        steps = steps + 1
+    }
+    return [hit, tRay]
+}
+
+kBlend = 0.4
+blendEqual = smoothMin(-0.3, -0.3, kBlend)
+smoothValue = blendSceneSdf(0.0, 0.0, 0.0, kBlend)
+sharpValue = sharpSceneSdf(0.0, 0.0, 0.0)
+symmetricA = smoothMin(0.25, 0.75, kBlend)
+symmetricB = smoothMin(0.75, 0.25, kBlend)
+farApart = smoothMin(0.1, 5.0, 0.2)
+
+camX = 0.0
+camY = 0.0
+camZ = -4.0
+centerBlend = marchBlend(camX, camY, camZ, 0.0, 0.0, 1.0, kBlend)
+centerSharp = marchSharp(camX, camY, camZ, 0.0, 0.0, 1.0)
+leftRay = marchBlend(-0.7, camY, camZ, 0.0, 0.0, 1.0, kBlend)
+outsideRay = marchBlend(4.0, camY, camZ, 0.0, 0.0, 1.0, kBlend)
+
+print("Center smooth hit distance:", centerBlend[1], "sharp hit distance:", centerSharp[1])
+print("Left lobe hit:", leftRay[0], "distance:", leftRay[1])
+print("Outside miss:", outsideRay[0])
+
+failures = 0
+if (m.Abs(blendEqual + 0.4) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] equal distance smin expected -0.4, got:", blendEqual)
+}
+if (m.Abs(symmetricA - symmetricB) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] polynomial smin is not symmetric")
+}
+if (m.Abs(farApart - 0.1) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] separated distances should select minimum:", farApart)
+}
+if (!(smoothValue < sharpValue)) {
+    failures = failures + 1
+    print("  [FAIL] smooth blend should push surface outward at midpoint")
+}
+if (centerBlend[0] != 1 || centerSharp[0] != 1) {
+    failures = failures + 1
+    print("  [FAIL] center rays should hit blended and sharp surfaces")
+}
+if (m.Abs(centerBlend[1] - 3.151472) > 0.01) {
+    failures = failures + 1
+    print("  [FAIL] smooth bridge hit distance wrong:", centerBlend[1])
+}
+if (!(centerBlend[1] < centerSharp[1])) {
+    failures = failures + 1
+    print("  [FAIL] smooth bridge should bulge closer than sharp union")
+}
+if (leftRay[0] != 1 || m.Abs(leftRay[1] - 3.0) > 0.02) {
+    failures = failures + 1
+    print("  [FAIL] left sphere ray distance wrong:", leftRay[1])
+}
+if (outsideRay[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] far outside ray should miss")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] rayMarchingSmoothMinimumPolynomialSmin verified in", elapsed, "ms")
+} else {
+    print("[FAIL] rayMarchingSmoothMinimumPolynomialSmin had", failures, "assertion failures")
+}
