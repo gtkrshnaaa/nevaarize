@@ -1,0 +1,102 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Mutual Tail Recursion Stack Neutrality ===")
+
+func isEven(n) {
+    if (n == 0) {
+        return 1
+    }
+    return isOdd(n - 1)
+}
+
+func isOdd(n) {
+    if (n == 0) {
+        return 0
+    }
+    return isEven(n - 1)
+}
+
+func mutualBounce(state) {
+    kind = state[0]
+    n = state[1]
+    acc = state[2]
+    if (kind == 2) {
+        return state
+    }
+    if (n == 0) {
+        return [2, 0, acc]
+    }
+    return [1 - kind, n - 1, acc + 1]
+}
+
+func runTrampoline(startKind, stepsRequested, maxSteps) {
+    state = [startKind, stepsRequested, 0]
+    steps = 0
+    while (state[0] != 2 && steps < maxSteps) {
+        state = mutualBounce(state)
+        steps = steps + 1
+    }
+    return [state[0], steps, state[2]]
+}
+
+failures = [0]
+
+if (isEven(0) != 1 || isOdd(0) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] zero boundary parity mismatch")
+}
+if (isEven(1) != 0 || isOdd(1) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] unit boundary parity mismatch")
+}
+if (isEven(101) != 0 || isOdd(101) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] odd mutual recursion result mismatch")
+}
+
+directDepth = 4000
+if (isEven(directDepth) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] deep mutual even result mismatch")
+}
+if (isOdd(directDepth) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] deep mutual odd result mismatch")
+}
+if (isOdd(directDepth - 1) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] deep mutual shifted odd result mismatch")
+}
+
+trampolineSteps = 50000
+trampResult = runTrampoline(0, trampolineSteps, 60000)
+if (trampResult[0] != 2) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] trampoline did not terminate")
+}
+if (trampResult[1] != trampolineSteps + 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] trampoline step count mismatch")
+}
+if (trampResult[2] != trampolineSteps) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] trampoline accumulator mismatch")
+}
+zeroTramp = runTrampoline(0, 0, 10)
+if (zeroTramp[0] != 2 || zeroTramp[1] != 1 || zeroTramp[2] != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] zero step trampoline boundary mismatch")
+}
+oddTramp = runTrampoline(0, 12345, 20000)
+if (oddTramp[0] != 2 || oddTramp[1] != 12346 || oddTramp[2] != 12345) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] odd trampoline result mismatch")
+}
+
+print("  Direct mutual depth:", directDepth, "Trampoline steps:", trampResult[1])
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mutualTailRecursionStackNeutralityCheck verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mutualTailRecursionStackNeutralityCheck had", failures[0], "assertion failures")
+}
