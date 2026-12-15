@@ -1,0 +1,290 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// SQLite style B-tree cell binary structure parser for leaf and interior cells.
+print("=== Nevaarize SQLite B-tree Cell Binary Payload Rowids ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func appendVarint(bytes, value) {
+    groups = []
+    v = value
+    if (v == 0) {
+        groups.push(0)
+    }
+    while (v > 0) {
+        groups.push(v % 128)
+        v = v / 128
+    }
+    i = groups.size() - 1
+    while (i >= 0) {
+        b = groups[i]
+        if (i > 0) {
+            b = b + 128
+        }
+        bytes.push(b)
+        i = i - 1
+    }
+}
+
+// Returns [value, nextPos, okFlag].
+func decodeVarint(bytes, pos) {
+    if (pos < 0 || pos >= bytes.size()) {
+        return [0, pos, 0]
+    }
+    val = 0
+    i = pos
+    done = 0
+    count = 0
+    while (i < bytes.size() && done == 0 && count < 9) {
+        b = bytes[i]
+        if (b >= 128) {
+            val = val * 128 + (b - 128)
+            i = i + 1
+            count = count + 1
+        } else {
+            val = val * 128 + b
+            i = i + 1
+            count = count + 1
+            done = 1
+        }
+    }
+    if (done == 0) {
+        return [val, i, 0]
+    }
+    return [val, i, 1]
+}
+
+func appendUint32(bytes, value) {
+    bytes.push((value / 16777216) % 256)
+    bytes.push((value / 65536) % 256)
+    bytes.push((value / 256) % 256)
+    bytes.push(value % 256)
+}
+
+func decodeUint32(bytes, pos) {
+    return bytes[pos] * 16777216 + bytes[pos + 1] * 65536 + bytes[pos + 2] * 256 + bytes[pos + 3]
+}
+
+func appendPayload(bytes, payload) {
+    i = 0
+    while (i < payload.size()) {
+        bytes.push(payload[i])
+        i = i + 1
+    }
+}
+
+func makePayload(size, seed) {
+    arr = []
+    i = 0
+    while (i < size) {
+        arr.push((seed + i * 7) % 256)
+        i = i + 1
+    }
+    return arr
+}
+
+// Table leaf cell: payloadSize varint, rowid varint, payload bytes.
+// Returns [okFlag, payloadSize, rowid, payloadStart, nextPos].
+func parseTableLeafCell(bytes, pos, endPos) {
+    p1 = decodeVarint(bytes, pos)
+    if (p1[2] == 0) {
+        return [0, 0, 0, pos, pos]
+    }
+    p2 = decodeVarint(bytes, p1[1])
+    if (p2[2] == 0) {
+        return [0, 0, 0, pos, pos]
+    }
+    payloadSize = p1[0]
+    payloadStart = p2[1]
+    nextPos = payloadStart + payloadSize
+    if (nextPos > endPos || nextPos > bytes.size()) {
+        return [0, 0, 0, pos, pos]
+    }
+    return [1, payloadSize, p2[0], payloadStart, nextPos]
+}
+
+// Interior table cell: leftChild uint32, rowid key varint.
+// Returns [okFlag, leftChild, rowidKey, nextPos].
+func parseTableInteriorCell(bytes, pos, endPos) {
+    if (pos + 4 > endPos || pos + 4 > bytes.size()) {
+        return [0, 0, 0, pos]
+    }
+    leftChild = decodeUint32(bytes, pos)
+    p1 = decodeVarint(bytes, pos + 4)
+    if (p1[2] == 0 || p1[1] > endPos) {
+        return [0, 0, 0, pos]
+    }
+    return [1, leftChild, p1[0], p1[1]]
+}
+
+// Index leaf cell: payloadSize varint, payload bytes.
+// Returns [okFlag, payloadSize, payloadStart, nextPos].
+func parseIndexLeafCell(bytes, pos, endPos) {
+    p1 = decodeVarint(bytes, pos)
+    if (p1[2] == 0) {
+        return [0, 0, pos, pos]
+    }
+    payloadStart = p1[1]
+    nextPos = payloadStart + p1[0]
+    if (nextPos > endPos || nextPos > bytes.size()) {
+        return [0, 0, pos, pos]
+    }
+    return [1, p1[0], payloadStart, nextPos]
+}
+
+// Index interior cell: leftChild uint32, payloadSize varint, payload bytes.
+// Returns [okFlag, leftChild, payloadSize, payloadStart, nextPos].
+func parseIndexInteriorCell(bytes, pos, endPos) {
+    if (pos + 4 > endPos || pos + 4 > bytes.size()) {
+        return [0, 0, 0, pos, pos]
+    }
+    leftChild = decodeUint32(bytes, pos)
+    p1 = decodeVarint(bytes, pos + 4)
+    if (p1[2] == 0) {
+        return [0, 0, 0, pos, pos]
+    }
+    payloadStart = p1[1]
+    nextPos = payloadStart + p1[0]
+    if (nextPos > endPos || nextPos > bytes.size()) {
+        return [0, 0, 0, pos, pos]
+    }
+    return [1, leftChild, p1[0], payloadStart, nextPos]
+}
+
+func testVarintRoundTrip(value) {
+    bytes = []
+    appendVarint(bytes, value)
+    res = decodeVarint(bytes, 0)
+    if (res[2] != 1 || res[0] != value || res[1] != bytes.size()) {
+        return 0
+    }
+    return 1
+}
+
+failures = 0
+
+// Varint boundary and encoding checks.
+testValues = [0, 1, 42, 127, 128, 129, 300, 16383, 16384, 123456789]
+vIdx = 0
+while (vIdx < testValues.size()) {
+    failures = failures + check(testVarintRoundTrip(testValues[vIdx]) == 1, "varint round trip mismatch")
+    vIdx = vIdx + 1
+}
+
+b128 = [129, 0]
+d128 = decodeVarint(b128, 0)
+failures = failures + check(d128[2] == 1 && d128[0] == 128 && d128[1] == 2, "varint 128 byte layout mismatch")
+b300 = [130, 44]
+d300 = decodeVarint(b300, 0)
+failures = failures + check(d300[2] == 1 && d300[0] == 300 && d300[1] == 2, "varint 300 byte layout mismatch")
+bBig = [129, 128, 0]
+dBig = decodeVarint(bBig, 0)
+failures = failures + check(dBig[2] == 1 && dBig[0] == 16384 && dBig[1] == 3, "varint 16384 byte layout mismatch")
+
+// Truncated varint must report failure without looping.
+badVarint = [129]
+dB = decodeVarint(badVarint, 0)
+failures = failures + check(dB[2] == 0, "truncated varint must fail")
+dEmpty = decodeVarint([], 0)
+failures = failures + check(dEmpty[2] == 0, "empty buffer varint must fail")
+
+// Table leaf cell with boundary payload size 300 and rowid 42.
+payload = makePayload(300, 5)
+leafBytes = []
+appendVarint(leafBytes, 300)
+appendVarint(leafBytes, 42)
+appendPayload(leafBytes, payload)
+failures = failures + check(leafBytes.size() == 303, "leaf cell encoded length mismatch")
+leaf = parseTableLeafCell(leafBytes, 0, leafBytes.size())
+failures = failures + check(leaf[0] == 1, "leaf cell parse must succeed")
+failures = failures + check(leaf[1] == 300, "leaf cell payload size mismatch")
+failures = failures + check(leaf[2] == 42, "leaf cell rowid mismatch")
+failures = failures + check(leaf[3] == 3, "leaf cell payload start mismatch")
+failures = failures + check(leaf[4] == 303, "leaf cell next position mismatch")
+failures = failures + check(leafBytes[leaf[3]] == payload[0], "leaf payload first byte mismatch")
+failures = failures + check(leafBytes[leaf[4] - 1] == payload[299], "leaf payload last byte mismatch")
+
+// Multi cell table leaf page parsing.
+page = []
+rowids = [1, 128, 300]
+sizes = [0, 127, 128]
+cIdx = 0
+while (cIdx < 3) {
+    p = makePayload(sizes[cIdx], cIdx + 3)
+    appendVarint(page, sizes[cIdx])
+    appendVarint(page, rowids[cIdx])
+    appendPayload(page, p)
+    cIdx = cIdx + 1
+}
+pos = 0
+parsedCount = 0
+parsedSizes = []
+parsedRowids = []
+while (pos < page.size() && parsedCount < 10) {
+    cell = parseTableLeafCell(page, pos, page.size())
+    if (cell[0] != 1) {
+        failures = failures + 1
+        print("  [FAIL] multi cell page parse failure")
+        pos = page.size()
+    } else {
+        parsedSizes.push(cell[1])
+        parsedRowids.push(cell[2])
+        pos = cell[4]
+        parsedCount = parsedCount + 1
+    }
+}
+failures = failures + check(parsedCount == 3, "multi cell page should parse three cells")
+failures = failures + check(parsedRowids[0] == 1 && parsedRowids[1] == 128 && parsedRowids[2] == 300, "multi cell rowids mismatch")
+failures = failures + check(parsedSizes[0] == 0 && parsedSizes[1] == 127 && parsedSizes[2] == 128, "multi cell payload sizes mismatch")
+
+// Interior table cell check with 4 byte page number and varint key.
+interiorBytes = []
+appendUint32(interiorBytes, 70000)
+appendVarint(interiorBytes, 500000)
+interior = parseTableInteriorCell(interiorBytes, 0, interiorBytes.size())
+failures = failures + check(interior[0] == 1, "interior cell parse must succeed")
+failures = failures + check(interior[1] == 70000, "interior cell left child mismatch")
+failures = failures + check(interior[2] == 500000, "interior cell rowid key mismatch")
+failures = failures + check(interior[3] == interiorBytes.size(), "interior cell next position mismatch")
+
+// Index leaf cell and index interior cell checks.
+indexLeafBytes = []
+appendVarint(indexLeafBytes, 64)
+appendPayload(indexLeafBytes, makePayload(64, 11))
+indexLeaf = parseIndexLeafCell(indexLeafBytes, 0, indexLeafBytes.size())
+failures = failures + check(indexLeaf[0] == 1 && indexLeaf[1] == 64, "index leaf payload size mismatch")
+failures = failures + check(indexLeaf[3] == indexLeafBytes.size(), "index leaf next position mismatch")
+
+indexInteriorBytes = []
+appendUint32(indexInteriorBytes, 42)
+appendVarint(indexInteriorBytes, 99)
+appendPayload(indexInteriorBytes, makePayload(99, 7))
+indexInterior = parseIndexInteriorCell(indexInteriorBytes, 0, indexInteriorBytes.size())
+failures = failures + check(indexInterior[0] == 1, "index interior parse must succeed")
+failures = failures + check(indexInterior[1] == 42, "index interior left child mismatch")
+failures = failures + check(indexInterior[2] == 99, "index interior payload size mismatch")
+failures = failures + check(indexInterior[4] == indexInteriorBytes.size(), "index interior next position mismatch")
+
+// Truncated and malformed cells.
+truncatedLeaf = parseTableLeafCell([1, 10], 0, 2)
+failures = failures + check(truncatedLeaf[0] == 0, "truncated payload cell must fail")
+shortInterior = parseTableInteriorCell([0, 0], 0, 2)
+failures = failures + check(shortInterior[0] == 0, "short interior cell must fail")
+truncatedIndex = parseIndexLeafCell([10, 1, 2], 0, 3)
+failures = failures + check(truncatedIndex[0] == 0, "truncated index leaf cell must fail")
+truncatedIndexInterior = parseIndexInteriorCell([0, 0, 0, 1], 0, 4)
+failures = failures + check(truncatedIndexInterior[0] == 0, "missing index interior payload length must fail")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] sqliteBtreeCellBinaryPayloadRowids verified in", elapsed, "ms")
+} else {
+    print("[FAIL] sqliteBtreeCellBinaryPayloadRowids had", failures, "assertion failures")
+}
