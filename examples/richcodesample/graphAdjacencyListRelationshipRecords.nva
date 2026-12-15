@@ -19,9 +19,13 @@ gInIndex = []
 gRels = []
 gRelProps = {}
 
+// Read-before-reassign updates global state under lexical shadowing rules.
 func graphReset(nodeCount) {
+    gNodeCount = gNodeCount
     gNodeCount = nodeCount
+    gOutIndex = gOutIndex
     gOutIndex = []
+    gInIndex = gInIndex
     gInIndex = []
     i = 0
     while (i < nodeCount) {
@@ -29,7 +33,9 @@ func graphReset(nodeCount) {
         gInIndex.push([])
         i = i + 1
     }
+    gRels = gRels
     gRels = []
+    gRelProps = gRelProps
     gRelProps = {}
 }
 

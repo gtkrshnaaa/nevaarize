@@ -16,8 +16,11 @@ func check(cond, label) {
 gremlinEdges = []
 gremlinProps = []
 
+// Read-before-reassign updates global state under lexical shadowing rules.
 func traversalReset(nodeCount) {
+    gremlinEdges = gremlinEdges
     gremlinEdges = []
+    gremlinProps = gremlinProps
     gremlinProps = []
     i = 0
     while (i < nodeCount) {

@@ -38,9 +38,13 @@ hnswCount = 0
 hnswEntry = -1
 hnswMaxLevel = -1
 
+// Read-before-reassign updates global state under lexical shadowing rules.
 func resetHnsw() {
+    hnswPoints = hnswPoints
     hnswPoints = []
+    hnswLevels = hnswLevels
     hnswLevels = []
+    hnswAdj = hnswAdj
     hnswAdj = []
     total = maxHnswNodes * maxHnswLevels
     i = 0
@@ -48,8 +52,11 @@ func resetHnsw() {
         hnswAdj.push([])
         i = i + 1
     }
+    hnswCount = hnswCount
     hnswCount = 0
+    hnswEntry = hnswEntry
     hnswEntry = -1
+    hnswMaxLevel = hnswMaxLevel
     hnswMaxLevel = -1
 }
 
@@ -203,7 +210,11 @@ func hnswPickNearest(candidates, query, excludeId, maxCount) {
     return out
 }
 
+// Read globals before conditional updates so branch assignments persist.
 func hnswInsert(vector, level) {
+    hnswCount = hnswCount
+    hnswEntry = hnswEntry
+    hnswMaxLevel = hnswMaxLevel
     nodeId = hnswCount
     hnswPoints.push(vector)
     hnswLevels.push(level)

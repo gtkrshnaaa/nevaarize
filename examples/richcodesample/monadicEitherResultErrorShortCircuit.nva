@@ -278,7 +278,11 @@ func partitionEithers(eitherList) {
 globalStageHits = [0, 0, 0, 0, 0]
 
 func resetStageHits() {
-    globalStageHits = [0, 0, 0, 0, 0]
+    i = 0
+    while (i < globalStageHits.size()) {
+        globalStageHits[i] = 0
+        i = i + 1
+    }
 }
 
 func trackedStageOne(val) {

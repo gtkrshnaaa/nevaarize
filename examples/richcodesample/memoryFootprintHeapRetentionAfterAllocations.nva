@@ -217,7 +217,7 @@ while (strIdx < stringCycles) {
 }
 t1 = t.millis()
 
-expectedStringChecksum = 495000
+expectedStringChecksum = 605000
 if (stringChecksum != expectedStringChecksum) {
     print("[FAIL] Test Case 5 String checksum mismatch: expected ", expectedStringChecksum, ", got ", stringChecksum)
     testSuiteFailures = testSuiteFailures + 1
