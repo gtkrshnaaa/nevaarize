@@ -1,0 +1,190 @@
+import stdlib time as t
+
+// Megamorphic call site resolving every dispatch through a global hash table
+print("=== Nevaarize Megamorphic Call Site Global Table ===")
+suiteStartTime = t.millis()
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func newGlobalTable(cap) {
+    if (cap < 1) { cap = 1 }
+    if (cap > 64) { cap = 64 }
+    keys = []
+    vals = []
+    i = 0
+    while (i < cap) {
+        keys.push(-1)
+        vals.push(-1)
+        i = i + 1
+    }
+    return [keys, vals, cap, 0, 0, 0]
+}
+
+// table layout: [keys, vals, cap, count, lookups, probes]
+func insertGlobal(table, shape, methodId, addr) {
+    cap = table[2]
+    keys = table[0]
+    vals = table[1]
+    key = shape * 1000 + methodId
+    slot = (shape * 131 + methodId * 17) % cap
+    probes = 0
+    while (probes < cap) {
+        cur = keys[slot]
+        if (cur == key) {
+            vals[slot] = addr
+            table[1] = vals
+            return probes + 1
+        }
+        if (cur == -1) {
+            keys[slot] = key
+            vals[slot] = addr
+            table[0] = keys
+            table[1] = vals
+            table[3] = table[3] + 1
+            return probes + 1
+        }
+        slot = (slot + 1) % cap
+        probes = probes + 1
+    }
+    return -1
+}
+
+func lookupGlobal(table, shape, methodId) {
+    cap = table[2]
+    keys = table[0]
+    vals = table[1]
+    key = shape * 1000 + methodId
+    slot = (shape * 131 + methodId * 17) % cap
+    table[4] = table[4] + 1
+    probes = 0
+    found = -1
+    while (probes < cap) {
+        table[5] = table[5] + 1
+        cur = keys[slot]
+        if (cur == key) {
+            found = vals[slot]
+            probes = cap
+        } elif (cur == -1) {
+            probes = cap
+        } else {
+            slot = (slot + 1) % cap
+            probes = probes + 1
+        }
+    }
+    return found
+}
+
+// callStats layout: [calls, unresolved]
+func megaDispatch(callStats, table, shape, methodId) {
+    callStats[0] = callStats[0] + 1
+    target = lookupGlobal(table, shape, methodId)
+    if (target == -1) {
+        callStats[1] = callStats[1] + 1
+    }
+    return target
+}
+
+fails = 0
+
+// Populate global table and verify every entry resolves directly
+table1 = newGlobalTable(32)
+s = 0
+while (s < 4) {
+    m = 0
+    while (m < 3) {
+        addr = 1000 + s * 100 + m * 10 + 7
+        insertRes = insertGlobal(table1, s, m, addr)
+        fails = fails + (1 - ok(insertRes > 0))
+        m = m + 1
+    }
+    s = s + 1
+}
+fails = fails + (1 - ok(table1[3] == 12))
+lookupStart = table1[4]
+probeStart = table1[5]
+s = 0
+while (s < 4) {
+    m = 0
+    while (m < 3) {
+        expectedAddr = 1000 + s * 100 + m * 10 + 7
+        got = lookupGlobal(table1, s, m)
+        fails = fails + (1 - ok(got == expectedAddr))
+        m = m + 1
+    }
+    s = s + 1
+}
+fails = fails + (1 - ok(table1[4] - lookupStart == 12))
+fails = fails + (1 - ok(table1[5] > probeStart))
+print("  global entries:", table1[3], "lookups:", table1[4], "probes:", table1[5])
+
+// Overwrite keeps entry count stable and missing key returns sentinel
+insertGlobal(table1, 0, 0, 7777)
+fails = fails + (1 - ok(table1[3] == 12))
+fails = fails + (1 - ok(lookupGlobal(table1, 0, 0) == 7777))
+fails = fails + (1 - ok(lookupGlobal(table1, 0, 1) == 1017))
+fails = fails + (1 - ok(lookupGlobal(table1, 9, 9) == -1))
+
+// Megamorphic call site dispatches mixed shapes and methods through table
+table2 = newGlobalTable(32)
+s = 0
+while (s < 6) {
+    m = 0
+    while (m < 3) {
+        insertGlobal(table2, s, m, 2000 + s * 100 + m * 10 + 3)
+        m = m + 1
+    }
+    s = s + 1
+}
+fails = fails + (1 - ok(table2[3] == 18))
+callStats = [0, 0]
+seqShapes = [0, 1, 2, 3, 4, 5, 0, 5, 2, 4]
+seqMethods = [0, 2, 1, 0, 2, 1, 2, 0, 0, 1]
+baseLookups = table2[4]
+baseProbes = table2[5]
+idx = 0
+while (idx < seqShapes.size()) {
+    shape = seqShapes[idx]
+    methodId = seqMethods[idx]
+    expectedAddr = 2000 + shape * 100 + methodId * 10 + 3
+    got = megaDispatch(callStats, table2, shape, methodId)
+    fails = fails + (1 - ok(got == expectedAddr))
+    idx = idx + 1
+}
+fails = fails + (1 - ok(callStats[0] == 10))
+fails = fails + (1 - ok(callStats[1] == 0))
+fails = fails + (1 - ok(table2[4] - baseLookups == 10))
+fails = fails + (1 - ok(table2[5] > baseProbes))
+print("  megamorphic calls:", callStats[0], "unresolved:", callStats[1], "table lookups:", table2[4])
+
+// Collision chain uses linear probing and resolves in two probes
+collideTable = newGlobalTable(8)
+insertGlobal(collideTable, 0, 0, 111)
+probeInsert = insertGlobal(collideTable, 1, 5, 222)
+fails = fails + (1 - ok(probeInsert == 2))
+fails = fails + (1 - ok(collideTable[3] == 2))
+beforeProbes = collideTable[5]
+gotCollide = lookupGlobal(collideTable, 1, 5)
+afterProbes = collideTable[5]
+fails = fails + (1 - ok(gotCollide == 222))
+fails = fails + (1 - ok(afterProbes - beforeProbes == 2))
+fails = fails + (1 - ok(lookupGlobal(collideTable, 0, 0) == 111))
+print("  collision probes for second key:", afterProbes - beforeProbes)
+
+// Full table rejects insertion deterministically
+fullTable = newGlobalTable(2)
+insertGlobal(fullTable, 0, 0, 111)
+insertGlobal(fullTable, 1, 5, 222)
+fullRes = insertGlobal(fullTable, 2, 0, 333)
+fails = fails + (1 - ok(fullRes == -1))
+fails = fails + (1 - ok(fullTable[3] == 2))
+fails = fails + (1 - ok(lookupGlobal(fullTable, 2, 0) == -1))
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] megamorphicCallSiteGlobalTableFallback verified in", elapsed, "ms")
+} else {
+    print("[FAIL] megamorphicCallSiteGlobalTableFallback assertion failures:", fails)
+}
