@@ -1,0 +1,219 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Bitmap index creation and bitwise query evaluation engine
+print("=== Nevaarize Bitmap Index Creation Bitwise Query Engine ===")
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func buildBitmapIndex(rows, colNames) {
+    index = {}
+    c = 0
+    while (c < colNames.size()) {
+        valueMap = {}
+        r = 0
+        while (r < rows.size()) {
+            val = rows[r][c]
+            if (!valueMap.has(val)) {
+                valueMap[val] = 0
+            }
+            valueMap[val] = valueMap[val] | (1 << r)
+            r = r + 1
+        }
+        index[colNames[c]] = valueMap
+        c = c + 1
+    }
+    return index
+}
+
+func lookupMask(index, col, val) {
+    if (!index.has(col)) { return 0 }
+    valueMap = index[col]
+    if (!valueMap.has(val)) { return 0 }
+    return valueMap[val]
+}
+
+func evalQuery(query, index, universeMask) {
+    tag = query[0]
+    if (tag == "eq") {
+        return lookupMask(index, query[1], query[2])
+    }
+    if (tag == "and") {
+        return evalQuery(query[1], index, universeMask) & evalQuery(query[2], index, universeMask)
+    }
+    if (tag == "or") {
+        return evalQuery(query[1], index, universeMask) | evalQuery(query[2], index, universeMask)
+    }
+    if (tag == "not") {
+        return (~evalQuery(query[1], index, universeMask)) & universeMask
+    }
+    return 0
+}
+
+func maskFromIndices(indices) {
+    m = 0
+    i = 0
+    while (i < indices.size()) {
+        m = m | (1 << indices[i])
+        i = i + 1
+    }
+    return m
+}
+
+func indicesFromMask(mask, rowCount) {
+    out = []
+    i = 0
+    while (i < rowCount) {
+        if (((mask >> i) & 1) == 1) {
+            out.push(i)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func popcountRows(mask, rowCount) {
+    c = 0
+    i = 0
+    while (i < rowCount) {
+        if (((mask >> i) & 1) == 1) { c = c + 1 }
+        i = i + 1
+    }
+    return c
+}
+
+func arraysEqual(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func verifyPartition(index, col, vals, universeMask, rowCount) {
+    unionMask = 0
+    totalCount = 0
+    i = 0
+    while (i < vals.size()) {
+        m = lookupMask(index, col, vals[i])
+        unionMask = unionMask | m
+        totalCount = totalCount + popcountRows(m, rowCount)
+        j = i + 1
+        while (j < vals.size()) {
+            if ((m & lookupMask(index, col, vals[j])) != 0) { return 0 }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (unionMask != universeMask) { return 0 }
+    if (totalCount != rowCount) { return 0 }
+    return 1
+}
+
+fails = 0
+
+colNames = ["color", "size", "region"]
+rows = [
+    ["red", "large", "north"],
+    ["blue", "small", "south"],
+    ["red", "small", "north"],
+    ["green", "large", "east"],
+    ["blue", "large", "north"],
+    ["red", "large", "south"],
+    ["green", "small", "east"],
+    ["red", "small", "south"],
+    ["blue", "large", "east"],
+    ["green", "large", "north"],
+    ["red", "large", "north"],
+    ["blue", "small", "west"]
+]
+rowCount = rows.size()
+universeMask = (1 << rowCount) - 1
+index = buildBitmapIndex(rows, colNames)
+
+redMask = lookupMask(index, "color", "red")
+expectedRed = maskFromIndices([0, 2, 5, 7, 10])
+fails = fails + (1 - ok(redMask == expectedRed))
+fails = fails + (1 - ok(popcountRows(redMask, rowCount) == 5))
+
+colorVals = ["red", "blue", "green"]
+sizeVals = ["large", "small"]
+regionVals = ["north", "south", "east", "west"]
+fails = fails + (1 - ok(verifyPartition(index, "color", colorVals, universeMask, rowCount) == 1))
+fails = fails + (1 - ok(verifyPartition(index, "size", sizeVals, universeMask, rowCount) == 1))
+fails = fails + (1 - ok(verifyPartition(index, "region", regionVals, universeMask, rowCount) == 1))
+print("Bitmap index built over", rowCount, "rows and", colNames.size(), "columns")
+
+red = lookupMask(index, "color", "red")
+blue = lookupMask(index, "color", "blue")
+green = lookupMask(index, "color", "green")
+large = lookupMask(index, "size", "large")
+small = lookupMask(index, "size", "small")
+fails = fails + (1 - ok((red | blue | green) == universeMask))
+fails = fails + (1 - ok((large | small) == universeMask))
+fails = fails + (1 - ok((large & small) == 0))
+fails = fails + (1 - ok((red & blue) == 0))
+fails = fails + (1 - ok((red | 0) == red && (red & universeMask) == red))
+
+qAnd = ["and", ["eq", "color", "red"], ["eq", "size", "large"]]
+maskAnd = evalQuery(qAnd, index, universeMask)
+idxAnd = indicesFromMask(maskAnd, rowCount)
+fails = fails + (1 - ok(maskAnd == maskFromIndices([0, 5, 10])))
+fails = fails + (1 - ok(arraysEqual(idxAnd, [0, 5, 10]) == 1))
+print("AND query matched", idxAnd.size(), "rows")
+
+qOr = ["or", ["eq", "color", "green"], ["eq", "region", "west"]]
+maskOr = evalQuery(qOr, index, universeMask)
+idxOr = indicesFromMask(maskOr, rowCount)
+fails = fails + (1 - ok(maskOr == maskFromIndices([3, 6, 9, 11])))
+fails = fails + (1 - ok(arraysEqual(idxOr, [3, 6, 9, 11]) == 1))
+print("OR query matched", idxOr.size(), "rows")
+
+qNot = ["not", ["eq", "color", "red"]]
+maskNot = evalQuery(qNot, index, universeMask)
+idxNot = indicesFromMask(maskNot, rowCount)
+fails = fails + (1 - ok(maskNot == ((~red) & universeMask)))
+fails = fails + (1 - ok(arraysEqual(idxNot, [1, 3, 4, 6, 8, 9, 11]) == 1))
+fails = fails + (1 - ok(((~maskNot) & universeMask) == red))
+print("NOT query matched", idxNot.size(), "rows")
+
+qComposite = ["and", qAnd, ["not", ["eq", "region", "south"]]]
+idxComposite = indicesFromMask(evalQuery(qComposite, index, universeMask), rowCount)
+fails = fails + (1 - ok(arraysEqual(idxComposite, [0, 10]) == 1))
+
+qComposite2 = ["and", ["or", ["eq", "color", "blue"], ["eq", "color", "green"]], ["eq", "region", "north"]]
+idxComposite2 = indicesFromMask(evalQuery(qComposite2, index, universeMask), rowCount)
+fails = fails + (1 - ok(arraysEqual(idxComposite2, [4, 9]) == 1))
+print("Composite queries matched", idxComposite.size(), "and", idxComposite2.size(), "rows")
+
+qDeMorgan = ["not", ["or", ["eq", "color", "red"], ["eq", "size", "small"]]]
+maskDeMorgan = evalQuery(qDeMorgan, index, universeMask)
+expectedDeMorgan = ((~red) & universeMask) & ((~small) & universeMask)
+fails = fails + (1 - ok(maskDeMorgan == expectedDeMorgan))
+fails = fails + (1 - ok(arraysEqual(indicesFromMask(maskDeMorgan, rowCount), [3, 4, 8, 9]) == 1))
+fails = fails + (1 - ok((red | small) == maskFromIndices([0, 1, 2, 5, 6, 7, 10, 11])))
+print("De Morgan complement verified with", popcountRows(maskDeMorgan, rowCount), "rows")
+
+qMissing = ["eq", "color", "yellow"]
+maskMissing = evalQuery(qMissing, index, universeMask)
+fails = fails + (1 - ok(maskMissing == 0))
+fails = fails + (1 - ok(indicesFromMask(maskMissing, rowCount).size() == 0))
+qNotMissing = ["not", qMissing]
+maskNotMissing = evalQuery(qNotMissing, index, universeMask)
+fails = fails + (1 - ok(maskNotMissing == universeMask))
+fails = fails + (1 - ok(popcountRows(maskNotMissing, rowCount) == rowCount))
+fails = fails + (1 - ok(evalQuery(["eq", "missingcol", "x"], index, universeMask) == 0))
+fails = fails + (1 - ok(evalQuery(["or", qMissing, ["eq", "color", "red"]], index, universeMask) == expectedRed))
+print("Boundary checks: absent value and column masks")
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] bitmapIndexCreationBitwiseQueryEngine verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bitmapIndexCreationBitwiseQueryEngine assertion failures:", fails)
+}
