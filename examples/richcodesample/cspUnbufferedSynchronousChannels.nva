@@ -1,0 +1,170 @@
+import stdlib time as t
+
+// CSP unbuffered synchronous channels with direct rendezvous handshakes.
+// Channel state: [waitingSenders, senderValues, waitingReceivers, log]
+
+print("=== Nevaarize CSP Unbuffered Channels ===")
+suiteStartTime = t.millis()
+
+func removeAt(arr, idx) {
+    n = arr.size()
+    if (idx < 0 || idx >= n) {
+        return 0
+    }
+    i = idx
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func createChannel() {
+    return [[], [], [], []]
+}
+
+func channelSend(chan, senderId, value) {
+    receivers = chan[2]
+    if (receivers.size() > 0) {
+        receiverId = receivers[0]
+        removeAt(receivers, 0)
+        chan[3].push([senderId, receiverId, value])
+        return true
+    }
+    chan[0].push(senderId)
+    chan[1].push(value)
+    return false
+}
+
+func channelReceive(chan, receiverId) {
+    senders = chan[0]
+    if (senders.size() > 0) {
+        senderId = senders[0]
+        removeAt(senders, 0)
+        value = chan[1][0]
+        removeAt(chan[1], 0)
+        chan[3].push([senderId, receiverId, value])
+        return value
+    }
+    chan[2].push(receiverId)
+    return -1
+}
+
+failures = 0
+
+chan = createChannel()
+
+// Sender blocks until a receiver arrives.
+sendA = channelSend(chan, 1, 10)
+sendB = channelSend(chan, 2, 20)
+if (sendA != false || sendB != false) {
+    failures = failures + 1
+    print("  [FAIL] unbuffered sender completed without receiver")
+}
+if (chan[0].size() != 2 || chan[1].size() != 2 || chan[2].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] pending sender queues mismatch")
+}
+if (chan[1][0] != 10 || chan[1][1] != 20) {
+    failures = failures + 1
+    print("  [FAIL] pending sender values out of order")
+}
+if (chan[3].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] handshake logged before receiver arrived")
+}
+
+r1 = channelReceive(chan, 101)
+if (r1 != 10) {
+    failures = failures + 1
+    print("  [FAIL] first receiver did not get first sender value")
+}
+if (chan[0].size() != 1 || chan[1].size() != 1 || chan[1][0] != 20) {
+    failures = failures + 1
+    print("  [FAIL] sender queue not advanced after first handshake")
+}
+if (chan[3].size() != 1 || chan[3][0][0] != 1 || chan[3][0][1] != 101 || chan[3][0][2] != 10) {
+    failures = failures + 1
+    print("  [FAIL] first handshake record mismatch")
+}
+
+r2 = channelReceive(chan, 102)
+if (r2 != 20 || chan[0].size() != 0 || chan[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] second handshake mismatch")
+}
+if (chan[3].size() != 2 || chan[3][1][0] != 2 || chan[3][1][1] != 102 || chan[3][1][2] != 20) {
+    failures = failures + 1
+    print("  [FAIL] second handshake record mismatch")
+}
+
+// Receiver blocks until a sender arrives.
+recvC = channelReceive(chan, 201)
+recvD = channelReceive(chan, 202)
+if (recvC != -1 || recvD != -1) {
+    failures = failures + 1
+    print("  [FAIL] receiver completed without sender")
+}
+if (chan[2].size() != 2 || chan[2][0] != 201 || chan[2][1] != 202) {
+    failures = failures + 1
+    print("  [FAIL] pending receiver queue mismatch")
+}
+if (chan[0].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] blocked receiver enqueued a sender")
+}
+
+sendC = channelSend(chan, 3, 30)
+if (sendC != true) {
+    failures = failures + 1
+    print("  [FAIL] sender did not rendezvous with waiting receiver")
+}
+if (chan[2].size() != 1 || chan[2][0] != 202) {
+    failures = failures + 1
+    print("  [FAIL] waiting receiver not removed on rendezvous")
+}
+if (chan[3].size() != 3 || chan[3][2][0] != 3 || chan[3][2][1] != 201 || chan[3][2][2] != 30) {
+    failures = failures + 1
+    print("  [FAIL] receiver-first handshake record mismatch")
+}
+
+sendD = channelSend(chan, 4, 40)
+if (sendD != true || chan[2].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] second receiver rendezvous failed")
+}
+if (chan[3].size() != 4 || chan[3][3][0] != 4 || chan[3][3][1] != 202 || chan[3][3][2] != 40) {
+    failures = failures + 1
+    print("  [FAIL] final handshake record mismatch")
+}
+
+// Boundary: interleaved sender and receiver on fresh channels.
+fresh = createChannel()
+p1 = channelReceive(fresh, 301)
+s1 = channelSend(fresh, 5, 55)
+s2 = channelSend(fresh, 6, 66)
+r3 = channelReceive(fresh, 302)
+if (p1 != -1 || s1 != true || s2 != false || r3 != 66) {
+    failures = failures + 1
+    print("  [FAIL] interleaved handshake sequence mismatch")
+}
+if (fresh[0].size() != 0 || fresh[1].size() != 0 || fresh[2].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] blocked sender queue state mismatch")
+}
+if (fresh[3].size() != 2 || fresh[3][0][0] != 5 || fresh[3][1][0] != 6) {
+    failures = failures + 1
+    print("  [FAIL] fresh channel handshake log mismatch")
+}
+if (chan[3].size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] original channel log changed unexpectedly")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] cspUnbufferedSynchronousChannels verified in", elapsed, "ms")
+} else {
+    print("[FAIL] cspUnbufferedSynchronousChannels had", failures, "assertion failures")
+}
