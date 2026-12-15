@@ -1,0 +1,374 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Buddy memory allocator with power of two blocks, binary splitting, and coalescing.
+// Buddy layout: [maxOrder, capacity, freeLists, allocated, freeBytes, allocatedBytes, allocCount, freeCount, splitCount, mergeCount, failedAllocs, failedFrees, liveBlocks]
+
+print("=== Nevaarize Buddy Memory Allocator Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] buddyMemoryPowerOfTwoSplitting " + label)
+    }
+    return 0
+}
+
+func removeAt(arr, idx) {
+    if (idx < 0 || idx >= arr.size()) {
+        return 0
+    }
+    i = idx
+    while (i < arr.size() - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func powerOfTwo(order) {
+    value = 1
+    i = 0
+    while (i < order) {
+        value = value * 2
+        i = i + 1
+    }
+    return value
+}
+
+func orderForSize(size) {
+    order = 0
+    span = 1
+    while (span < size) {
+        span = span * 2
+        order = order + 1
+    }
+    return order
+}
+
+func createBuddy(maxOrder) {
+    capacity = powerOfTwo(maxOrder)
+    freeLists = []
+    i = 0
+    while (i <= maxOrder) {
+        freeLists.push([])
+        i = i + 1
+    }
+    freeLists[maxOrder].push(0)
+    allocated = []
+    i = 0
+    while (i < capacity) {
+        allocated.push(-1)
+        i = i + 1
+    }
+    return [maxOrder, capacity, freeLists, allocated, capacity, 0, 0, 0, 0, 0, 0, 0, 0]
+}
+
+func allocBlock(buddy, requestSize) {
+    if (requestSize <= 0 || requestSize > buddy[1]) {
+        buddy[10] = buddy[10] + 1
+        return [-1, 0, 0]
+    }
+    neededOrder = orderForSize(requestSize)
+    chosenOrder = -1
+    order = neededOrder
+    while (order <= buddy[0]) {
+        if (chosenOrder == -1 && buddy[2][order].size() > 0) {
+            chosenOrder = order
+        }
+        order = order + 1
+    }
+    if (chosenOrder == -1) {
+        buddy[10] = buddy[10] + 1
+        return [-1, 0, 0]
+    }
+    list = buddy[2][chosenOrder]
+    start = list[list.size() - 1]
+    list.pop()
+    currentOrder = chosenOrder
+    while (currentOrder > neededOrder) {
+        currentOrder = currentOrder - 1
+        half = powerOfTwo(currentOrder)
+        rightStart = start + half
+        buddy[2][currentOrder].push(rightStart)
+        buddy[8] = buddy[8] + 1
+    }
+    blockSize = powerOfTwo(neededOrder)
+    buddy[3][start] = neededOrder
+    buddy[4] = buddy[4] - blockSize
+    buddy[5] = buddy[5] + blockSize
+    buddy[6] = buddy[6] + 1
+    buddy[12] = buddy[12] + 1
+    return [start, neededOrder, blockSize]
+}
+
+func findFreeIndex(list, value) {
+    i = 0
+    while (i < list.size()) {
+        if (list[i] == value) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func freeBlock(buddy, handle) {
+    start = handle[0]
+    order = handle[1]
+    if (start < 0 || start >= buddy[1] || order < 0 || order > buddy[0]) {
+        buddy[11] = buddy[11] + 1
+        return [-1, -1]
+    }
+    blockSize = powerOfTwo(order)
+    if (start % blockSize != 0) {
+        buddy[11] = buddy[11] + 1
+        return [-1, -1]
+    }
+    if (buddy[3][start] != order) {
+        buddy[11] = buddy[11] + 1
+        return [-1, -1]
+    }
+    buddy[3][start] = -1
+    buddy[4] = buddy[4] + blockSize
+    buddy[5] = buddy[5] - blockSize
+    buddy[7] = buddy[7] + 1
+    buddy[12] = buddy[12] - 1
+    currentStart = start
+    currentOrder = order
+    merged = 1
+    while (currentOrder < buddy[0] && merged == 1) {
+        half = powerOfTwo(currentOrder)
+        fullSize = half * 2
+        if (currentStart % fullSize == 0) {
+            buddyStart = currentStart + half
+        } else {
+            buddyStart = currentStart - half
+        }
+        idx = findFreeIndex(buddy[2][currentOrder], buddyStart)
+        if (idx == -1) {
+            merged = 0
+        } else {
+            removeAt(buddy[2][currentOrder], idx)
+            if (buddyStart < currentStart) {
+                currentStart = buddyStart
+            }
+            currentOrder = currentOrder + 1
+            buddy[9] = buddy[9] + 1
+        }
+    }
+    buddy[2][currentOrder].push(currentStart)
+    return [currentStart, currentOrder]
+}
+
+func validateBuddy(buddy) {
+    capacity = buddy[1]
+    owner = []
+    i = 0
+    while (i < capacity) {
+        owner.push(0)
+        i = i + 1
+    }
+    freeTotal = 0
+    order = 0
+    while (order <= buddy[0]) {
+        blockSize = powerOfTwo(order)
+        list = buddy[2][order]
+        idx = 0
+        while (idx < list.size()) {
+            start = list[idx]
+            if (start < 0 || start + blockSize > capacity) {
+                return 0
+            }
+            if (start % blockSize != 0) {
+                return 0
+            }
+            j = 0
+            while (j < blockSize) {
+                if (owner[start + j] != 0) {
+                    return 0
+                }
+                owner[start + j] = 1
+                j = j + 1
+            }
+            freeTotal = freeTotal + blockSize
+            idx = idx + 1
+        }
+        order = order + 1
+    }
+    allocTotal = 0
+    start = 0
+    while (start < capacity) {
+        ord = buddy[3][start]
+        if (ord != -1) {
+            if (ord < 0 || ord > buddy[0]) {
+                return 0
+            }
+            blockSize = powerOfTwo(ord)
+            if (start % blockSize != 0) {
+                return 0
+            }
+            if (start + blockSize > capacity) {
+                return 0
+            }
+            j = 0
+            while (j < blockSize) {
+                if (owner[start + j] != 0) {
+                    return 0
+                }
+                owner[start + j] = 1
+                j = j + 1
+            }
+            allocTotal = allocTotal + blockSize
+        }
+        start = start + 1
+    }
+    i = 0
+    while (i < capacity) {
+        if (owner[i] == 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    if (freeTotal != buddy[4]) {
+        return 0
+    }
+    if (allocTotal != buddy[5]) {
+        return 0
+    }
+    if (freeTotal + allocTotal != capacity) {
+        return 0
+    }
+    if (buddy[4] + buddy[5] != capacity) {
+        return 0
+    }
+    if (buddy[6] - buddy[7] != buddy[12]) {
+        return 0
+    }
+    return 1
+}
+
+buddy = createBuddy(6)
+check(buddy[1] == 64 && buddy[4] == 64 && buddy[12] == 0, "buddy initial capacity")
+check(buddy[2][6].size() == 1 && buddy[2][6][0] == 0 && validateBuddy(buddy) == 1, "single root free block")
+
+hOne = allocBlock(buddy, 1)
+check(hOne[0] == 0 && hOne[1] == 0 && hOne[2] == 1, "one byte request rounds to order zero block")
+check(validateBuddy(buddy) == 1 && buddy[4] == 63 && buddy[8] == 6, "splitting six times from order six")
+freedOne = freeBlock(buddy, hOne)
+check(freedOne[0] == 0 && freedOne[1] == 6, "full coalescing returns block to order six")
+check(buddy[2][6].size() == 1 && buddy[2][6][0] == 0 && buddy[4] == 64 && buddy[12] == 0, "buddy coalescing restores whole arena")
+check(buddy[9] == 6 && validateBuddy(buddy) == 1, "six merges restore root block")
+
+e1 = allocBlock(buddy, 8)
+e2 = allocBlock(buddy, 8)
+e3 = allocBlock(buddy, 8)
+e4 = allocBlock(buddy, 8)
+check(e1[0] == 0 && e2[0] == 8 && e3[0] == 16 && e4[0] == 24, "eight byte allocations consume order three lists")
+check(e1[1] == 3 && e4[2] == 8 && validateBuddy(buddy) == 1, "order three allocation metadata")
+check(buddy[4] == 32 && buddy[12] == 4, "free bytes after four allocations")
+
+freeBlock(buddy, e2)
+check(buddy[2][3].size() == 1 && buddy[2][3][0] == 8 && validateBuddy(buddy) == 1, "unpaired buddy stays at order three")
+freeBlock(buddy, e1)
+check(buddy[2][4].size() == 1 && buddy[2][4][0] == 0 && buddy[2][3].size() == 0 && validateBuddy(buddy) == 1, "adjacent buddies merge upward")
+freeBlock(buddy, e3)
+check(buddy[2][3].size() == 1 && buddy[2][3][0] == 16 && validateBuddy(buddy) == 1, "upper half lower buddy isolated")
+freeBlock(buddy, e4)
+check(buddy[2][6].size() == 1 && buddy[2][6][0] == 0 && buddy[4] == 64 && buddy[12] == 0, "coalescing cascades to full root")
+check(validateBuddy(buddy) == 1, "allocator healthy after cascade")
+
+beforeFail = buddy[10]
+z1 = allocBlock(buddy, 0)
+z2 = allocBlock(buddy, -4)
+z3 = allocBlock(buddy, 65)
+check(z1[0] == -1 && z2[0] == -1 && z3[0] == -1 && buddy[10] == beforeFail + 3, "invalid and oversized requests rejected")
+check(buddy[4] == 64 && buddy[12] == 0 && validateBuddy(buddy) == 1, "rejected requests leave allocator unchanged")
+
+full = allocBlock(buddy, 64)
+check(full[0] == 0 && full[1] == 6 && full[2] == 64 && buddy[4] == 0 && validateBuddy(buddy) == 1, "full capacity allocation consumes root")
+fullFail = allocBlock(buddy, 1)
+check(fullFail[0] == -1 && buddy[12] == 1 && validateBuddy(buddy) == 1, "allocation fails when no free blocks remain")
+freeBlock(buddy, full)
+check(buddy[4] == 64 && buddy[2][6].size() == 1 && validateBuddy(buddy) == 1, "freeing root block restores arena")
+
+h = allocBlock(buddy, 5)
+check(h[0] == 0 && h[1] == 3 && h[2] == 8, "five byte request maps to order three")
+beforeFreeFail = buddy[11]
+badOrder = freeBlock(buddy, [h[0], 2, 4])
+check(badOrder[0] == -1 && buddy[11] == beforeFreeFail + 1 && validateBuddy(buddy) == 1, "free with mismatched order rejected")
+freeBlock(buddy, h)
+again = freeBlock(buddy, h)
+check(again[0] == -1 && buddy[11] == beforeFreeFail + 2 && validateBuddy(buddy) == 1, "double free rejected")
+negFree = freeBlock(buddy, [-1, 0, 0])
+check(negFree[0] == -1 && buddy[11] == beforeFreeFail + 3 && validateBuddy(buddy) == 1, "negative block free rejected")
+
+frag = createBuddy(6)
+f1 = allocBlock(frag, 5)
+f2 = allocBlock(frag, 3)
+f3 = allocBlock(frag, 9)
+f4 = allocBlock(frag, 17)
+check(f1[0] == 0 && f1[1] == 3 && f2[0] == 8 && f2[1] == 2, "fragment setup lower blocks")
+check(f3[0] == 16 && f3[1] == 4 && f4[0] == 32 && f4[1] == 5, "fragment setup upper blocks")
+check(frag[4] == 4 && frag[12] == 4 && validateBuddy(frag) == 1, "fragment free bytes and validation")
+freeBlock(frag, f2)
+check(frag[4] == 8 && validateBuddy(frag) == 1, "fragment free after order two block")
+freeBlock(frag, f1)
+check(frag[4] == 16 && frag[2][4].size() == 1 && frag[2][4][0] == 0 && validateBuddy(frag) == 1, "fragment lower half merged to order four")
+freeBlock(frag, f3)
+check(frag[4] == 32 && frag[2][5].size() == 1 && frag[2][5][0] == 0 && validateBuddy(frag) == 1, "fragment free merged to order five")
+freeBlock(frag, f4)
+check(frag[4] == 64 && frag[2][6].size() == 1 && frag[2][6][0] == 0 && validateBuddy(frag) == 1, "fragment fully coalesced")
+
+buddyS = createBuddy(5)
+handles = []
+seed = 24680
+ops = 0
+stressBad = 0
+while (ops < 160) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    choice = seed % 10
+    if (choice < 6) {
+        req = seed % 12 + 1
+        hnd = allocBlock(buddyS, req)
+        if (hnd[0] >= 0) {
+            handles.push(hnd)
+        }
+    } else {
+        if (handles.size() > 0) {
+            pick = seed % handles.size()
+            hnd = handles[pick]
+            removeAt(handles, pick)
+            result = freeBlock(buddyS, hnd)
+            if (result[0] < 0) {
+                stressBad = stressBad + 1
+            }
+        }
+    }
+    if (validateBuddy(buddyS) == 0) {
+        stressBad = stressBad + 1
+    }
+    ops = ops + 1
+}
+i = 0
+while (i < handles.size()) {
+    result = freeBlock(buddyS, handles[i])
+    if (result[0] < 0) {
+        stressBad = stressBad + 1
+    }
+    i = i + 1
+}
+check(stressBad == 0, "randomized allocate and free stress maintains buddy invariants")
+check(buddyS[4] == 32 && buddyS[12] == 0 && validateBuddy(buddyS) == 1, "stress buddy fully coalesced")
+check(buddyS[2][5].size() == 1 && buddyS[2][5][0] == 0, "stress root block restored")
+check(buddyS[6] == buddyS[7] && buddyS[6] > 0, "stress allocation and free totals balance")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] buddyMemoryPowerOfTwoSplitting verified in", elapsed, "ms")
+} else {
+    print("[FAIL] buddyMemoryPowerOfTwoSplitting had", fails[0], "failed assertions")
+}
