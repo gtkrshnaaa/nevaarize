@@ -1,0 +1,195 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Deadlock cycle detection in wait-for graphs via Tarjan SCC decomposition
+
+print("=== Nevaarize Deadlock Cycle Detector Tarjan DFS Graph Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func newTarjanState(n) {
+    index = []
+    low = []
+    onStack = []
+    i = 0
+    while (i < n) {
+        index.push(-1)
+        low.push(-1)
+        onStack.push(0)
+        i = i + 1
+    }
+    return [0, index, low, onStack, [], []]
+}
+
+func strongConnect(v, adj, ts) {
+    counter = ts[0]
+    index = ts[1]
+    low = ts[2]
+    onStack = ts[3]
+    stack = ts[4]
+    components = ts[5]
+
+    index[v] = counter
+    low[v] = counter
+    ts[0] = counter + 1
+    stack.push(v)
+    onStack[v] = 1
+
+    i = 0
+    while (i < adj[v].size()) {
+        w = adj[v][i]
+        if (index[w] == -1) {
+            strongConnect(w, adj, ts)
+            if (low[w] < low[v]) {
+                low[v] = low[w]
+            }
+        } elif (onStack[w] == 1) {
+            if (index[w] < low[v]) {
+                low[v] = index[w]
+            }
+        }
+        i = i + 1
+    }
+
+    if (low[v] == index[v]) {
+        comp = []
+        finished = 0
+        while (finished == 0) {
+            top = stack[stack.size() - 1]
+            stack.pop()
+            onStack[top] = 0
+            comp.push(top)
+            if (top == v) {
+                finished = 1
+            }
+        }
+        components.push(comp)
+    }
+}
+
+func hasSelfLoop(adj, v) {
+    i = 0
+    while (i < adj[v].size()) {
+        if (adj[v][i] == v) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func analyzeGraph(adj) {
+    n = adj.size()
+    ts = newTarjanState(n)
+    index = ts[1]
+    v = 0
+    while (v < n) {
+        if (index[v] == -1) {
+            strongConnect(v, adj, ts)
+        }
+        v = v + 1
+    }
+    components = ts[5]
+    deadlockComponents = 0
+    deadlockedNodes = 0
+    ci = 0
+    while (ci < components.size()) {
+        comp = components[ci]
+        isDeadlock = 0
+        if (comp.size() > 1) {
+            isDeadlock = 1
+        } else {
+            if (hasSelfLoop(adj, comp[0]) == 1) {
+                isDeadlock = 1
+            }
+        }
+        if (isDeadlock == 1) {
+            deadlockComponents = deadlockComponents + 1
+            deadlockedNodes = deadlockedNodes + comp.size()
+        }
+        ci = ci + 1
+    }
+    return [deadlockComponents, deadlockedNodes, components.size()]
+}
+
+func makeAdj(n) {
+    adj = []
+    i = 0
+    while (i < n) {
+        adj.push([])
+        i = i + 1
+    }
+    return adj
+}
+
+g1 = makeAdj(4)
+g1[0].push(1)
+g1[1].push(2)
+g1[2].push(3)
+r1 = analyzeGraph(g1)
+check(r1[0] == 0, "acyclic chain has no deadlock")
+check(r1[2] == 4, "acyclic chain has four singleton components")
+
+g2 = makeAdj(2)
+g2[0].push(1)
+g2[1].push(0)
+r2 = analyzeGraph(g2)
+check(r2[0] == 1, "two node cycle detected")
+check(r2[1] == 2, "two node cycle node count")
+check(r2[2] == 1, "two node cycle single component")
+
+g3 = makeAdj(3)
+g3[0].push(1)
+g3[1].push(2)
+g3[2].push(2)
+r3 = analyzeGraph(g3)
+check(r3[0] == 1, "self loop detected")
+check(r3[1] == 1, "self loop node count")
+check(r3[2] == 3, "self loop graph component count")
+
+g4 = makeAdj(6)
+g4[0].push(1)
+g4[1].push(0)
+g4[2].push(3)
+g4[3].push(4)
+g4[4].push(2)
+r4 = analyzeGraph(g4)
+check(r4[0] == 2, "two disconnected cycles detected")
+check(r4[1] == 5, "two disconnected cycles node total")
+check(r4[2] == 3, "two cycles plus isolated node components")
+
+g5 = makeAdj(4)
+g5[0].push(1)
+g5[0].push(2)
+g5[1].push(3)
+g5[2].push(3)
+r5 = analyzeGraph(g5)
+check(r5[0] == 0, "diamond DAG has no deadlock")
+check(r5[2] == 4, "diamond DAG component count")
+
+g6 = makeAdj(4)
+g6[0].push(1)
+g6[1].push(2)
+g6[2].push(0)
+g6[2].push(3)
+r6 = analyzeGraph(g6)
+check(r6[0] == 1, "three node cycle with tail detected")
+check(r6[1] == 3, "three node cycle node count")
+
+g7 = makeAdj(1)
+g7[0].push(0)
+r7 = analyzeGraph(g7)
+check(r7[0] == 1 && r7[1] == 1, "single node self wait cycle")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] deadlockCycleDetectorTarjanDFSGraph verified in", elapsed, "ms")
+} else {
+    print("[FAIL] deadlockCycleDetectorTarjanDFSGraph had", failures[0], "assertion failures")
+}
