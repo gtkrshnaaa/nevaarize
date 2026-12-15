@@ -1,0 +1,367 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// SQL SELECT parser extracting projections, WHERE trees, and JOIN trees
+
+print("=== Nevaarize SQL SELECT Grammar Parser AST Suite ===")
+
+func isSqlDelim(ch) {
+    if (ch == " ") { return 1 }
+    if (ch == ",") { return 1 }
+    if (ch == "(") { return 1 }
+    if (ch == ")") { return 1 }
+    if (ch == "*") { return 1 }
+    if (ch == "'") { return 1 }
+    if (ch == "=") { return 1 }
+    if (ch == "<") { return 1 }
+    if (ch == ">") { return 1 }
+    if (ch == "!") { return 1 }
+    return 0
+}
+
+func tokenizeSql(q) {
+    toks = []
+    n = s.length(q)
+    i = 0
+    while (i < n) {
+        ch = s.charAt(q, i)
+        if (ch == " ") {
+            i = i + 1
+        } elif (ch == "'") {
+            tok = "'"
+            i = i + 1
+            active = 1
+            while (i < n && active == 1) {
+                c = s.charAt(q, i)
+                if (c == "'") {
+                    tok = tok + "'"
+                    i = i + 1
+                    active = 0
+                } else {
+                    tok = tok + c
+                    i = i + 1
+                }
+            }
+            toks.push(tok)
+        } elif (ch == "(" || ch == ")" || ch == "," || ch == "*") {
+            toks.push(ch)
+            i = i + 1
+        } elif (ch == "<" || ch == ">" || ch == "!" || ch == "=") {
+            if (i + 1 < n && s.charAt(q, i + 1) == "=") {
+                toks.push(ch + "=")
+                i = i + 2
+            } else {
+                toks.push(ch)
+                i = i + 1
+            }
+        } else {
+            word = ""
+            active = 1
+            while (i < n && active == 1) {
+                c = s.charAt(q, i)
+                if (isSqlDelim(c) == 1) {
+                    active = 0
+                } else {
+                    word = word + c
+                    i = i + 1
+                }
+            }
+            toks.push(word)
+        }
+    }
+    return toks
+}
+
+func isDigitChar(ch) {
+    digits = "0123456789"
+    i = 0
+    while (i < s.length(digits)) {
+        if (s.charAt(digits, i) == ch) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func isSqlNumber(tok) {
+    n = s.length(tok)
+    if (n == 0) { return 0 }
+    i = 0
+    if (s.charAt(tok, 0) == "-") { i = 1 }
+    digits = 0
+    while (i < n) {
+        if (isDigitChar(s.charAt(tok, i)) == 1) {
+            digits = digits + 1
+        } else {
+            return 0
+        }
+        i = i + 1
+    }
+    if (digits > 0) { return 1 }
+    return 0
+}
+
+func parseOperand(tok) {
+    if (s.charAt(tok, 0) == "'") { return ["lit", tok] }
+    if (isSqlNumber(tok) == 1) { return ["lit", tok] }
+    return ["col", tok]
+}
+
+func parseSqlOr(tokens, pos) {
+    leftRes = parseSqlAnd(tokens, pos)
+    node = leftRes[0]
+    cur = leftRes[1]
+    while (cur < tokens.size() && tokens[cur] == "OR") {
+        rightRes = parseSqlAnd(tokens, cur + 1)
+        node = ["or", node, rightRes[0]]
+        cur = rightRes[1]
+    }
+    return [node, cur]
+}
+
+func parseSqlAnd(tokens, pos) {
+    leftRes = parseSqlAtom(tokens, pos)
+    node = leftRes[0]
+    cur = leftRes[1]
+    while (cur < tokens.size() && tokens[cur] == "AND") {
+        rightRes = parseSqlAtom(tokens, cur + 1)
+        node = ["and", node, rightRes[0]]
+        cur = rightRes[1]
+    }
+    return [node, cur]
+}
+
+func parseSqlAtom(tokens, pos) {
+    if (tokens[pos] == "(") {
+        inner = parseSqlOr(tokens, pos + 1)
+        endPos = inner[1]
+        if (endPos < tokens.size() && tokens[endPos] == ")") {
+            endPos = endPos + 1
+        }
+        return [inner[0], endPos]
+    }
+    col = tokens[pos]
+    op = tokens[pos + 1]
+    rhs = parseOperand(tokens[pos + 2])
+    return [["cmp", op, col, rhs], pos + 3]
+}
+
+func parseProjections(tokens, pos) {
+    items = []
+    cur = pos
+    active = 1
+    while (active == 1) {
+        if (tokens[cur] == "*") {
+            items.push(["star"])
+            cur = cur + 1
+        } else {
+            colName = tokens[cur]
+            cur = cur + 1
+            alias = ""
+            if (cur < tokens.size() && tokens[cur] == "AS") {
+                alias = tokens[cur + 1]
+                cur = cur + 2
+            }
+            items.push(["col", colName, alias])
+        }
+        if (cur < tokens.size() && tokens[cur] == ",") {
+            cur = cur + 1
+        } else {
+            active = 0
+        }
+    }
+    return [items, cur]
+}
+
+func parseSqlQuery(q) {
+    tokens = tokenizeSql(q)
+    pos = 1
+    projRes = parseProjections(tokens, pos)
+    projections = projRes[0]
+    pos = projRes[1]
+    pos = pos + 1
+    baseTable = tokens[pos]
+    pos = pos + 1
+    joinTree = ["table", baseTable]
+    while (pos < tokens.size() && (tokens[pos] == "JOIN" || tokens[pos] == "INNER" || tokens[pos] == "LEFT" || tokens[pos] == "RIGHT")) {
+        tok = tokens[pos]
+        joinKind = "INNER"
+        if (tok == "INNER") {
+            pos = pos + 1
+            if (pos < tokens.size() && tokens[pos] == "JOIN") { pos = pos + 1 }
+        } elif (tok == "LEFT") {
+            pos = pos + 1
+            if (pos < tokens.size() && tokens[pos] == "OUTER") { pos = pos + 1 }
+            if (pos < tokens.size() && tokens[pos] == "JOIN") { pos = pos + 1 }
+            joinKind = "LEFT"
+        } elif (tok == "RIGHT") {
+            pos = pos + 1
+            if (pos < tokens.size() && tokens[pos] == "OUTER") { pos = pos + 1 }
+            if (pos < tokens.size() && tokens[pos] == "JOIN") { pos = pos + 1 }
+            joinKind = "RIGHT"
+        } else {
+            pos = pos + 1
+        }
+        rightTable = tokens[pos]
+        pos = pos + 1
+        if (pos < tokens.size() && tokens[pos] == "ON") { pos = pos + 1 }
+        condRes = parseSqlOr(tokens, pos)
+        cond = condRes[0]
+        pos = condRes[1]
+        joinTree = ["join", joinKind, joinTree, rightTable, cond]
+    }
+    whereAst = []
+    if (pos < tokens.size() && tokens[pos] == "WHERE") {
+        pos = pos + 1
+        whereRes = parseSqlOr(tokens, pos)
+        whereAst = whereRes[0]
+        pos = whereRes[1]
+    }
+    return [projections, joinTree, whereAst]
+}
+
+func formatProjection(item) {
+    if (item[0] == "star") { return "*" }
+    if (item[2] != "") { return item[1] + " AS " + item[2] }
+    return item[1]
+}
+
+func formatProjections(items) {
+    res = ""
+    i = 0
+    while (i < items.size()) {
+        if (i > 0) { res = res + ", " }
+        res = res + formatProjection(items[i])
+        i = i + 1
+    }
+    return res
+}
+
+func formatCondition(node) {
+    kind = node[0]
+    if (kind == "cmp") {
+        return node[2] + " " + node[1] + " " + node[3][1]
+    }
+    if (kind == "and") {
+        return "(" + formatCondition(node[1]) + " AND " + formatCondition(node[2]) + ")"
+    }
+    return "(" + formatCondition(node[1]) + " OR " + formatCondition(node[2]) + ")"
+}
+
+func formatJoin(node) {
+    if (node[0] == "table") { return node[1] }
+    return "(" + formatJoin(node[2]) + " " + node[1] + " JOIN " + node[3] + " ON " + formatCondition(node[4]) + ")"
+}
+
+q1 = "SELECT u.id, u.name AS username, * FROM users JOIN departments ON users.dept = departments.id LEFT JOIN roles ON users.role = roles.id WHERE users.age >= 18 AND (departments.name = 'engineering' OR users.active = 1)"
+parsed1 = parseSqlQuery(q1)
+projs1 = parsed1[0]
+tree1 = parsed1[1]
+where1 = parsed1[2]
+
+q2 = "SELECT id FROM items"
+parsed2 = parseSqlQuery(q2)
+
+q3 = "SELECT id FROM t WHERE a = 1 OR b = 2 AND c = 3"
+parsed3 = parseSqlQuery(q3)
+
+q4 = "SELECT id, name FROM t WHERE temp < -5 AND code != 'z'"
+parsed4 = parseSqlQuery(q4)
+
+failures = 0
+
+if (projs1.size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] query1 projection count mismatch", projs1.size())
+} else {
+    if (projs1[0][0] != "col" || projs1[0][1] != "u.id" || projs1[0][2] != "") {
+        failures = failures + 1
+        print("  [FAIL] query1 first projection mismatch")
+    }
+    if (projs1[1][0] != "col" || projs1[1][1] != "u.name" || projs1[1][2] != "username") {
+        failures = failures + 1
+        print("  [FAIL] query1 aliased projection mismatch")
+    }
+    if (projs1[2][0] != "star") {
+        failures = failures + 1
+        print("  [FAIL] query1 star projection mismatch")
+    }
+}
+
+if (formatProjections(projs1) != "u.id, u.name AS username, *") {
+    failures = failures + 1
+    print("  [FAIL] query1 projection formatting mismatch")
+}
+
+if (tree1[0] != "join" || tree1[1] != "LEFT" || tree1[3] != "roles") {
+    failures = failures + 1
+    print("  [FAIL] query1 outer join node mismatch")
+} else {
+    innerTree = tree1[2]
+    if (innerTree[0] != "join" || innerTree[1] != "INNER" || innerTree[3] != "departments") {
+        failures = failures + 1
+        print("  [FAIL] query1 inner join node mismatch")
+    } else {
+        if (innerTree[2][0] != "table" || innerTree[2][1] != "users") {
+            failures = failures + 1
+            print("  [FAIL] query1 base table mismatch")
+        }
+        if (innerTree[4][0] != "cmp" || innerTree[4][1] != "=" || innerTree[4][2] != "users.dept" || innerTree[4][3][1] != "departments.id") {
+            failures = failures + 1
+            print("  [FAIL] query1 first join condition mismatch")
+        }
+    }
+    if (tree1[4][0] != "cmp" || tree1[4][1] != "=" || tree1[4][2] != "users.role" || tree1[4][3][1] != "roles.id") {
+        failures = failures + 1
+        print("  [FAIL] query1 second join condition mismatch")
+    }
+}
+
+if (formatJoin(tree1) != "((users INNER JOIN departments ON users.dept = departments.id) LEFT JOIN roles ON users.role = roles.id)") {
+    failures = failures + 1
+    print("  [FAIL] query1 join tree formatting mismatch", formatJoin(tree1))
+}
+
+if (where1[0] != "and" || where1[2][0] != "or") {
+    failures = failures + 1
+    print("  [FAIL] query1 where tree shape mismatch")
+}
+if (formatCondition(where1) != "(users.age >= 18 AND (departments.name = 'engineering' OR users.active = 1))") {
+    failures = failures + 1
+    print("  [FAIL] query1 where formatting mismatch", formatCondition(where1))
+}
+
+projs2 = parsed2[0]
+tree2 = parsed2[1]
+where2 = parsed2[2]
+if (projs2.size() != 1 || projs2[0][1] != "id") {
+    failures = failures + 1
+    print("  [FAIL] query2 projection mismatch")
+}
+if (tree2[0] != "table" || tree2[1] != "items") {
+    failures = failures + 1
+    print("  [FAIL] query2 base table mismatch")
+}
+if (where2.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] query2 unexpected where clause")
+}
+
+where3 = parsed3[2]
+if (formatCondition(where3) != "(a = 1 OR (b = 2 AND c = 3))") {
+    failures = failures + 1
+    print("  [FAIL] query3 precedence where formatting mismatch", formatCondition(where3))
+}
+
+where4 = parsed4[2]
+if (formatCondition(where4) != "(temp < -5 AND code != 'z')") {
+    failures = failures + 1
+    print("  [FAIL] query4 operator and literal formatting mismatch", formatCondition(where4))
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] sqlSelectGrammarParserASTProjections verified in", elapsed, "ms")
+} else {
+    print("[FAIL] sqlSelectGrammarParserASTProjections had", failures, "assertion failures")
+}
