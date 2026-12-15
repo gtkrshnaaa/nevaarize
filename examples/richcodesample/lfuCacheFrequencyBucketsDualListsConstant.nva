@@ -1,0 +1,355 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// LFU cache with frequency buckets and per-bucket doubly linked lists in O(1) operations.
+// State layout: cap, map, keys, vals, freq, prev, next, bucketHead, bucketTail,
+// minFreq, size, hits, misses, evictions.
+
+print("=== Nevaarize LFU Cache Frequency Buckets Dual Lists Suite ===")
+
+failureCount = [0]
+func check(pCond, pMsg) {
+    if (!pCond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", pMsg)
+    }
+}
+
+func shiftRemove(pArr, pIdx) {
+    srLen = pArr.size()
+    srJ = pIdx
+    while (srJ < srLen - 1) {
+        pArr[srJ] = pArr[srJ + 1]
+        srJ = srJ + 1
+    }
+    pArr.pop()
+}
+
+func createLfu(pCap) {
+    return [pCap, {}, [], [], [], [], [], [], [], 0, 0, 0, 0, 0]
+}
+
+func bucketUnlink(pState, pNodeIdx) {
+    buF = pState[4][pNodeIdx]
+    buP = pState[5][pNodeIdx]
+    buN = pState[6][pNodeIdx]
+    if (buP != -1) {
+        pState[6][buP] = buN
+    } else {
+        pState[7][buF] = buN
+    }
+    if (buN != -1) {
+        pState[5][buN] = buP
+    } else {
+        pState[8][buF] = buP
+    }
+    pState[5][pNodeIdx] = -1
+    pState[6][pNodeIdx] = -1
+}
+
+func bucketPushFront(pState, pNodeIdx, pFreq) {
+    while (pState[7].size() <= pFreq) {
+        pState[7].push(-1)
+        pState[8].push(-1)
+    }
+    pState[4][pNodeIdx] = pFreq
+    bpHead = pState[7][pFreq]
+    pState[5][pNodeIdx] = -1
+    pState[6][pNodeIdx] = bpHead
+    if (bpHead != -1) {
+        pState[5][bpHead] = pNodeIdx
+    } else {
+        pState[8][pFreq] = pNodeIdx
+    }
+    pState[7][pFreq] = pNodeIdx
+}
+
+func touchNode(pState, pNodeIdx) {
+    tnOldF = pState[4][pNodeIdx]
+    bucketUnlink(pState, pNodeIdx)
+    tnNewF = tnOldF + 1
+    bucketPushFront(pState, pNodeIdx, tnNewF)
+    if (tnOldF == pState[9] && pState[7][tnOldF] == -1) {
+        pState[9] = tnNewF
+    }
+}
+
+func lfuGet(pState, pKey) {
+    lgMap = pState[1]
+    if (lgMap.has(pKey) && lgMap[pKey] >= 0) {
+        lgIdx = lgMap[pKey]
+        pState[11] = pState[11] + 1
+        touchNode(pState, lgIdx)
+        return pState[3][lgIdx]
+    }
+    pState[12] = pState[12] + 1
+    return -1
+}
+
+func lfuPut(pState, pKey, pVal) {
+    lpMap = pState[1]
+    if (lpMap.has(pKey) && lpMap[pKey] >= 0) {
+        lpIdx = lpMap[pKey]
+        pState[3][lpIdx] = pVal
+        touchNode(pState, lpIdx)
+        return 0
+    }
+    if (pState[10] >= pState[0]) {
+        lpF = pState[9]
+        lpTail = pState[8][lpF]
+        if (lpTail >= 0) {
+            lpEvKey = pState[2][lpTail]
+            bucketUnlink(pState, lpTail)
+            lpMap[lpEvKey] = -1
+            pState[10] = pState[10] - 1
+            pState[13] = pState[13] + 1
+        }
+    }
+    lpNewIdx = pState[2].size()
+    pState[2].push(pKey)
+    pState[3].push(pVal)
+    pState[4].push(0)
+    pState[5].push(-1)
+    pState[6].push(-1)
+    lpMap[pKey] = lpNewIdx
+    bucketPushFront(pState, lpNewIdx, 1)
+    pState[9] = 1
+    pState[10] = pState[10] + 1
+    return 0
+}
+
+func lfuHas(pState, pKey) {
+    lhMap = pState[1]
+    if (lhMap.has(pKey) && lhMap[pKey] >= 0) {
+        return 1
+    }
+    return 0
+}
+
+func lfuPeek(pState, pKey) {
+    lkMap = pState[1]
+    if (lkMap.has(pKey) && lkMap[pKey] >= 0) {
+        return pState[3][lkMap[pKey]]
+    }
+    return -1
+}
+
+func lfuInvariantsOk(pState) {
+    if (pState[0] < 1) {
+        return 0
+    }
+    if (pState[10] > pState[0]) {
+        return 0
+    }
+    ivTotal = 0
+    ivSeen = {}
+    ivF = 1
+    while (ivF < pState[7].size()) {
+        ivCur = pState[7][ivF]
+        ivPrev = -1
+        ivCount = 0
+        ivGuard = 0
+        while (ivCur != -1 && ivGuard < 1000) {
+            ivGuard = ivGuard + 1
+            if (ivCur < 0 || ivCur >= pState[2].size()) {
+                return 0
+            }
+            if (ivSeen.has(ivCur)) {
+                return 0
+            }
+            ivSeen[ivCur] = 1
+            if (pState[4][ivCur] != ivF) {
+                return 0
+            }
+            if (pState[5][ivCur] != ivPrev) {
+                return 0
+            }
+            ivPrev = ivCur
+            ivCount = ivCount + 1
+            ivCur = pState[6][ivCur]
+        }
+        if (ivGuard >= 1000) {
+            return 0
+        }
+        if (pState[8][ivF] != ivPrev) {
+            return 0
+        }
+        if (ivCount > 0 && ivF < pState[9]) {
+            return 0
+        }
+        ivTotal = ivTotal + ivCount
+        ivF = ivF + 1
+    }
+    if (ivTotal != pState[10]) {
+        return 0
+    }
+    if (pState[10] > 0 && (pState[9] < 1 || pState[9] >= pState[7].size())) {
+        return 0
+    }
+    return 1
+}
+
+func oracleIndex(pKeys, pKey) {
+    oiIdx = 0
+    while (oiIdx < pKeys.size()) {
+        if (pKeys[oiIdx] == pKey) {
+            return oiIdx
+        }
+        oiIdx = oiIdx + 1
+    }
+    return -1
+}
+
+print("Eviction and frequency promotion")
+cache1 = createLfu(2)
+check(lfuGet(cache1, 1) == -1, "empty cache misses")
+lfuPut(cache1, 1, 10)
+lfuPut(cache1, 2, 20)
+check(lfuGet(cache1, 1) == 10, "touch increments frequency")
+lfuPut(cache1, 3, 30)
+check(lfuGet(cache1, 2) == -1, "lowest frequency page evicted")
+check(lfuGet(cache1, 1) == 10, "higher frequency page retained")
+check(lfuGet(cache1, 3) == 30, "newly inserted page present")
+check(lfuInvariantsOk(cache1) == 1, "cache1 invariants hold")
+check(cache1[13] == 1, "single eviction recorded")
+
+print("Tie breaking among equal frequencies")
+cache2 = createLfu(2)
+lfuPut(cache2, 1, 10)
+lfuPut(cache2, 2, 20)
+check(lfuGet(cache2, 1) == 10, "first touch")
+check(lfuGet(cache2, 2) == 20, "second touch")
+lfuPut(cache2, 3, 30)
+check(lfuGet(cache2, 1) == -1, "least recent equal frequency page evicted")
+check(lfuGet(cache2, 2) == 20, "most recent equal frequency page retained")
+check(lfuInvariantsOk(cache2) == 1, "cache2 invariants hold")
+
+print("Frequency priority over recency")
+cache3 = createLfu(2)
+lfuPut(cache3, 1, 10)
+lfuPut(cache3, 2, 20)
+lfuGet(cache3, 1)
+lfuGet(cache3, 1)
+lfuGet(cache3, 2)
+lfuPut(cache3, 3, 30)
+check(lfuGet(cache3, 2) == -1, "lower frequency evicted despite recent access")
+check(lfuGet(cache3, 1) == 10, "higher frequency retained")
+check(lfuInvariantsOk(cache3) == 1, "cache3 invariants hold")
+
+print("Capacity one boundary")
+cache4 = createLfu(1)
+check(lfuGet(cache4, 5) == -1, "single slot empty miss")
+lfuPut(cache4, 5, 50)
+check(lfuGet(cache4, 5) == 50, "single slot hit")
+lfuPut(cache4, 6, 60)
+check(lfuGet(cache4, 5) == -1, "single slot evicts resident page")
+check(lfuGet(cache4, 6) == 60, "single slot holds new page")
+check(cache4[13] == 1 && cache4[10] == 1, "single slot counters")
+check(lfuInvariantsOk(cache4) == 1, "cache4 invariants hold")
+
+print("Randomized oracle comparison against reference LFU")
+cache = createLfu(5)
+oKeys = []
+oVals = []
+oFreq = []
+oStamp = []
+oHits = 0
+oMisses = 0
+oEvictions = 0
+rng = [246813579]
+steps = 350
+step = 0
+mismatches = 0
+invariantFailures = 0
+while (step < steps) {
+    rngVal = (rng[0] * 1103515245 + 12345) % 2147483648
+    rng[0] = rngVal
+    key = ((rngVal / 1024) % 9) + 1
+    rngVal = (rng[0] * 1103515245 + 12345) % 2147483648
+    rng[0] = rngVal
+    isPut = (rngVal / 1024) % 2
+    if (isPut == 1) {
+        newVal = step + 200
+        lfuPut(cache, key, newVal)
+        idx = oracleIndex(oKeys, key)
+        if (idx >= 0) {
+            oVals[idx] = newVal
+            oFreq[idx] = oFreq[idx] + 1
+            oStamp[idx] = step
+        } else {
+            if (oKeys.size() >= 5) {
+                victim = 0
+                vf = oFreq[0]
+                vs = oStamp[0]
+                i = 1
+                while (i < oKeys.size()) {
+                    if (oFreq[i] < vf || (oFreq[i] == vf && oStamp[i] < vs)) {
+                        victim = i
+                        vf = oFreq[i]
+                        vs = oStamp[i]
+                    }
+                    i = i + 1
+                }
+                shiftRemove(oKeys, victim)
+                shiftRemove(oVals, victim)
+                shiftRemove(oFreq, victim)
+                shiftRemove(oStamp, victim)
+                oEvictions = oEvictions + 1
+            }
+            oKeys.push(key)
+            oVals.push(newVal)
+            oFreq.push(1)
+            oStamp.push(step)
+        }
+    } else {
+        got = lfuGet(cache, key)
+        idx = oracleIndex(oKeys, key)
+        if (idx >= 0) {
+            if (got != oVals[idx]) {
+                mismatches = mismatches + 1
+            }
+            oHits = oHits + 1
+            oFreq[idx] = oFreq[idx] + 1
+            oStamp[idx] = step
+        } else {
+            if (got != -1) {
+                mismatches = mismatches + 1
+            }
+            oMisses = oMisses + 1
+        }
+    }
+    probe = 1
+    while (probe <= 9) {
+        oi = oracleIndex(oKeys, probe)
+        expectedPresent = 0
+        expectedVal = -1
+        if (oi >= 0) {
+            expectedPresent = 1
+            expectedVal = oVals[oi]
+        }
+        if (lfuHas(cache, probe) != expectedPresent) {
+            mismatches = mismatches + 1
+        }
+        if (expectedPresent == 1 && lfuPeek(cache, probe) != expectedVal) {
+            mismatches = mismatches + 1
+        }
+        probe = probe + 1
+    }
+    if (lfuInvariantsOk(cache) != 1) {
+        invariantFailures = invariantFailures + 1
+    }
+    step = step + 1
+}
+check(mismatches == 0, "randomized operations match reference LFU")
+check(invariantFailures == 0, "LFU invariants hold across all steps")
+check(cache[11] == oHits && cache[12] == oMisses, "hit and miss totals match oracle")
+check(cache[13] == oEvictions, "eviction total matches oracle")
+check(cache[10] == oKeys.size(), "cache size matches oracle")
+print("  oracle hits:", oHits, "misses:", oMisses, "evictions:", oEvictions)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lfuCacheFrequencyBucketsDualListsConstant verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lfuCacheFrequencyBucketsDualListsConstant had", failureCount[0], "assertion failures")
+}
