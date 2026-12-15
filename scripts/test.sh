@@ -189,7 +189,30 @@ case "$MODE" in
         fi
         run_sandbox bash -c "test -f bin/nevaarize-tsan || make -j\${BUILD_JOBS} tsan"
         echo "[*] Running script with ThreadSanitizer: $2"
-        run_sandbox bash -c 'if setarch "$(uname -m)" -R true 2>/dev/null; then exec setarch "$(uname -m)" -R ./bin/nevaarize-tsan "$@"; else exec ./bin/nevaarize-tsan "$@"; fi' -- "${@:2}"
+        run_sandbox bash -c '
+            if setarch "$(uname -m)" -R true 2>/dev/null; then
+                exec setarch "$(uname -m)" -R ./bin/nevaarize-tsan "$@"
+            fi
+            tmp="$(mktemp)"
+            attempt=1
+            while [ "$attempt" -le 64 ]; do
+                set +e
+                ./bin/nevaarize-tsan "$@" 2>"$tmp"
+                rc=$?
+                set -e
+                if [ "$rc" -eq 66 ] && grep -q "ThreadSanitizer: unexpected memory mapping" "$tmp"; then
+                    attempt=$((attempt + 1))
+                    continue
+                fi
+                cat "$tmp" >&2
+                rm -f "$tmp"
+                exit "$rc"
+            done
+            cat "$tmp" >&2
+            rm -f "$tmp"
+            echo "[x] ThreadSanitizer runtime failed to map shadow memory after retries" >&2
+            exit 66
+        ' -- "${@:2}"
         ;;
 
     build-asan)
@@ -361,6 +384,7 @@ case "$MODE" in
             python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite torture
+            python3 tests/adequacy/run_adequacy.py
             python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=15 -max_len=4096
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=15 -max_len=4096
@@ -390,7 +414,10 @@ case "$MODE" in
         echo ""
         echo "Commands:"
         echo "  all                   Build release and run golden/negative/torture suites (default)"
-        echo "  verify                Run full multi-layer suite (golden, negative, torture, stress-gc, asan, diff, fuzz, valgrind, examples)"
+        echo "  verify                Run full multi-layer suite (golden, negative, torture, adequacy, stress-gc, asan, ubsan, diff, fuzz, valgrind, examples)"
+        echo "  adequacy              Run computational adequacy suite and print weighted 100/100 rate"
+        echo "  clean-build           Rebuild release from a clean tree with portable baseline flags"
+        echo "  build-tsan | tsan     Build and run the ThreadSanitizer binary"
         echo "  build                 Compile release binary inside container"
         echo "  build-asan            Compile binary with AddressSanitizer/LeakSanitizer"
         echo "  build-ubsan           Compile binary with UndefinedBehaviorSanitizer"
