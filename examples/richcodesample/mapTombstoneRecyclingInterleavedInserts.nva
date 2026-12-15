@@ -1,0 +1,276 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Open-addressed hash map tombstone recycling stress.
+// Table layout: 0 states, 1 keys, 2 values, 3 used slots, 4 live entries,
+// 5 tombstone creations, 6 tombstone slot reuses, 7 rehashes.
+// State encoding: 0 empty, 1 live, -1 tombstone.
+
+print("=== Nevaarize Map Tombstone Recycling Stress ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func createEmptyTable() {
+    states = []
+    keys = []
+    vals = []
+    i = 0
+    while (i < 512) {
+        states.push(0)
+        keys.push(0)
+        vals.push(0)
+        i = i + 1
+    }
+    return [states, keys, vals, 0, 0, 0, 0, 0]
+}
+
+func mapRebuild(table) {
+    states = table[0]
+    keys = table[1]
+    vals = table[2]
+    cap = states.size()
+    newStates = []
+    newKeys = []
+    newVals = []
+    i = 0
+    while (i < cap) {
+        newStates.push(0)
+        newKeys.push(0)
+        newVals.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < cap) {
+        if (states[i] == 1) {
+            k = keys[i]
+            v = vals[i]
+            idx = ((k * 131) + 17) % cap
+            steps = 0
+            while (steps < cap && newStates[idx] != 0) {
+                idx = (idx + 1) % cap
+                steps = steps + 1
+            }
+            newStates[idx] = 1
+            newKeys[idx] = k
+            newVals[idx] = v
+        }
+        i = i + 1
+    }
+    table[0] = newStates
+    table[1] = newKeys
+    table[2] = newVals
+    table[3] = table[4]
+    table[7] = table[7] + 1
+}
+
+func mapInsert(table, key, value) {
+    if (table[3] >= 448) {
+        mapRebuild(table)
+    }
+    states = table[0]
+    keys = table[1]
+    vals = table[2]
+    cap = states.size()
+    idx = ((key * 131) + 17) % cap
+    firstTomb = -1
+    steps = 0
+    while (steps < cap) {
+        st = states[idx]
+        if (st == 0) {
+            if (firstTomb != -1) {
+                states[firstTomb] = 1
+                keys[firstTomb] = key
+                vals[firstTomb] = value
+                table[4] = table[4] + 1
+                table[6] = table[6] + 1
+                return firstTomb
+            }
+            states[idx] = 1
+            keys[idx] = key
+            vals[idx] = value
+            table[3] = table[3] + 1
+            table[4] = table[4] + 1
+            return idx
+        }
+        if (st == 1 && keys[idx] == key) {
+            vals[idx] = value
+            return idx
+        }
+        if (st == -1 && firstTomb == -1) {
+            firstTomb = idx
+        }
+        idx = (idx + 1) % cap
+        steps = steps + 1
+    }
+    if (firstTomb != -1) {
+        states[firstTomb] = 1
+        keys[firstTomb] = key
+        vals[firstTomb] = value
+        table[4] = table[4] + 1
+        table[6] = table[6] + 1
+        return firstTomb
+    }
+    return -1
+}
+
+func mapDelete(table, key) {
+    states = table[0]
+    keys = table[1]
+    cap = states.size()
+    idx = ((key * 131) + 17) % cap
+    steps = 0
+    while (steps < cap) {
+        st = states[idx]
+        if (st == 0) {
+            return 0
+        }
+        if (st == 1 && keys[idx] == key) {
+            states[idx] = -1
+            table[4] = table[4] - 1
+            table[5] = table[5] + 1
+            return 1
+        }
+        idx = (idx + 1) % cap
+        steps = steps + 1
+    }
+    return 0
+}
+
+func mapLookup(table, key) {
+    states = table[0]
+    keys = table[1]
+    vals = table[2]
+    cap = states.size()
+    idx = ((key * 131) + 17) % cap
+    steps = 0
+    while (steps < cap) {
+        st = states[idx]
+        if (st == 0) {
+            return -1
+        }
+        if (st == 1 && keys[idx] == key) {
+            return vals[idx]
+        }
+        idx = (idx + 1) % cap
+        steps = steps + 1
+    }
+    return -1
+}
+
+// Collision probe chain and tombstone reuse boundary checks.
+collisionTable = createEmptyTable()
+slotA = mapInsert(collisionTable, 1, 10)
+slotB = mapInsert(collisionTable, 513, 20)
+expect(slotA != slotB, "colliding keys must occupy distinct slots")
+expect(mapLookup(collisionTable, 1) == 10, "first colliding key mismatch")
+expect(mapLookup(collisionTable, 513) == 20, "second colliding key mismatch")
+removedA = mapDelete(collisionTable, 1)
+expect(removedA == 1, "delete must report removed key")
+expect(mapLookup(collisionTable, 1) == -1, "deleted key must be absent")
+expect(mapLookup(collisionTable, 513) == 20, "tombstone must not break probe chain")
+slotA2 = mapInsert(collisionTable, 1, 99)
+expect(slotA2 == slotA, "reinsert must reuse tombstone slot")
+expect(mapLookup(collisionTable, 1) == 99, "reinserted value mismatch")
+expect(collisionTable[5] == 1, "tombstone creation count mismatch")
+expect(collisionTable[6] == 1, "tombstone reuse count mismatch")
+expect(mapDelete(collisionTable, 777) == 0, "delete of absent key must fail")
+
+// Interleaved stress: 25000 rounds of one insert and one delete (50000 mutations).
+stressTable = createEmptyTable()
+present = []
+expVal = []
+k = 0
+while (k < 128) {
+    present.push(0)
+    expVal.push(0)
+    k = k + 1
+}
+
+expectedLive = 0
+mismatches = 0
+round = 0
+while (round < 25000) {
+    keyA = round % 128
+    keyB = (round + 64) % 128
+    valA = round + 1000
+
+    slot = mapInsert(stressTable, keyA, valA)
+    if (slot < 0) {
+        mismatches = mismatches + 1
+    }
+    if (present[keyA] == 0) {
+        expectedLive = expectedLive + 1
+    }
+    present[keyA] = 1
+    expVal[keyA] = valA
+
+    removed = mapDelete(stressTable, keyB)
+    if (removed != present[keyB]) {
+        mismatches = mismatches + 1
+    }
+    if (present[keyB] == 1) {
+        expectedLive = expectedLive - 1
+    }
+    present[keyB] = 0
+
+    if (round % 1000 == 0) {
+        fresh = mapLookup(stressTable, keyA)
+        if (fresh != valA) {
+            mismatches = mismatches + 1
+        }
+        if (stressTable[4] != expectedLive) {
+            mismatches = mismatches + 1
+        }
+    }
+    round = round + 1
+}
+
+expect(mismatches == 0, "interleaved mutation oracle mismatches")
+expect(stressTable[4] == expectedLive, "live count mismatch after stress")
+expect(stressTable[5] > 20000, "too few tombstones created")
+expect(stressTable[6] > 20000, "too few tombstone slots recycled")
+expect(stressTable[3] < 512, "tombstones consumed table capacity")
+
+presentCount = 0
+k = 0
+while (k < 128) {
+    v = mapLookup(stressTable, k)
+    if (present[k] == 1) {
+        presentCount = presentCount + 1
+        expect(v == expVal[k], "final present value mismatch")
+    } else {
+        expect(v == -1, "final deleted key resurrected")
+    }
+    k = k + 1
+}
+expect(presentCount == expectedLive, "expected live count mismatch")
+
+occupied = 0
+tombstones = 0
+i = 0
+while (i < 512) {
+    st = stressTable[0][i]
+    if (st == 1) {
+        occupied = occupied + 1
+    } elif (st == -1) {
+        tombstones = tombstones + 1
+    }
+    i = i + 1
+}
+expect(occupied == stressTable[4], "occupied state count mismatch")
+expect(occupied + tombstones == stressTable[3], "used slot accounting mismatch")
+expect(tombstones > 0, "expected live tombstones in table")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mapTombstoneRecyclingInterleavedInserts verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mapTombstoneRecyclingInterleavedInserts had", failures[0], "assertion failures")
+}
