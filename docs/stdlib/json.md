@@ -8,8 +8,8 @@ import stdlib json as json
 
 ## Parser Contract
 
-- Input must be valid UTF-8 and at most 64 MiB.
-- Maximum nesting depth is 512.
+- Input must be valid UTF-8. Payload size is unlimited by default and can be capped with `NEVAARIZE_JSON_MAX_BYTES`.
+- Maximum nesting depth defaults to 512 and can be configured with `NEVAARIZE_JSON_MAX_DEPTH` (`0` means unlimited).
 - Escapes support `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, and `\uXXXX` including UTF-16 surrogate pairs.
 - Raw control characters in strings, leading-zero numbers, trailing commas, trailing data, NaN, and Infinity are rejected.
 - On parse failure, `ParseJSONString` returns `nil` and `LastError` contains a stable message with byte offset.

@@ -7,8 +7,8 @@
 - HTTP adapter transport: `examples/harness/httpHarness.nva` serves `POST /rpc` with one JSON request body per request and returns one JSON response body. Streaming event methods remain NDJSON only.
 - Each frame is one compact JSON object followed by a single LF byte.
 - `stdout` carries protocol frames only. Diagnostics must use `stderr` or `harness.log`.
-- Frame size is capped by `NEVAARIZE_HARNESS_MAX_LINE_BYTES` (default 16 MiB). Oversized frames are drained and reported with error code `-32700` and message `frame_too_large`.
-- JSON is parsed strictly with UTF-8 validation, max nesting depth 512, and max input size 64 MiB.
+- Frame size can be capped by setting `NEVAARIZE_HARNESS_MAX_LINE_BYTES` (default `0`, unlimited). Oversized frames are drained and reported with error code `-32700` and message `frame_too_large`.
+- JSON is parsed strictly with UTF-8 validation. Nesting depth defaults to 512 (`NEVAARIZE_JSON_MAX_DEPTH`) and payload size is unlimited by default (`NEVAARIZE_JSON_MAX_BYTES=0`).
 - `json.StreamCreate`, `StreamFeed`, `StreamFinish`, `StreamStatus`, `StreamValue`, and `StreamError` expose stateful chunked parsing for custom transports; `json.ScanToken` exposes zero-copy byte offsets and `incomplete` status at chunk boundaries.
 
 ## Request Envelope

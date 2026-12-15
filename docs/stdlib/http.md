@@ -1,6 +1,6 @@
 # Standard Library: `http`
 
-The `http` module provides server-side HTTP socket listening, route dispatching, and client HTTP request execution.
+The `http` module provides a threaded HTTP/1.1 server with chunked request decoding, binary-safe request and response bodies, configurable header and body limits, route dispatching, and outbound GET/POST helpers. All server creation, route registration, listen, and outbound requests require capability bit `4` (network). `NEVAARIZE_HTTP_MAX_HEADER_BYTES` and `NEVAARIZE_HTTP_MAX_BODY_BYTES` configure optional request limits (`0` means unlimited); rejected requests receive `431` or `413`.
 
 ```nva
 import stdlib http as http

@@ -25,8 +25,9 @@ import stdlib buffer as b
 
 ## Memory Limits
 
-- `NEVAARIZE_BUFFER_MAX_BYTES` caps a single buffer, default 67,108,864 bytes.
-- `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES` caps aggregate reserved capacity, default 268,435,456 bytes.
+- `NEVAARIZE_BUFFER_MAX_BYTES` caps a single buffer. Default is `0` (unlimited).
+- `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES` caps aggregate reserved capacity. Default is `0` (unlimited).
+- `NEVAARIZE_MAX_HANDLES` caps live buffer handles. Default is `0` (unlimited).
 - Geometry growth doubles capacity until the cap, avoiding quadratic append cost.
 - Buffer content lives outside the GC heap and is released deterministically by `free(handle)` or process exit.
 

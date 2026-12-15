@@ -24,6 +24,9 @@ import stdlib <moduleName> as <alias>
 | `string` | String manipulation, splitting, joining, repeat, UTF-8 validation, and character encoding operations | [string.md](./string.md) |
 | `buffer` | Mutable byte/string buffers with reserved capacity, UTF-8 code point appends, limits, and deterministic release | [buffer.md](./buffer.md) |
 | `harness` | Headless JSON transport primitives, line framing, locked frame writes, diagnostics, and transport metrics | [harness.md](./harness.md) |
+| `system` | Binary-safe file handles, filesystem metadata and mutation, environment, argv, subprocesses, and explicit exit | [system.md](./system.md) |
+| `net` | TCP, UDP, and Unix domain stream sockets with capability gating | [net.md](./net.md) |
+| `sync` | Mutexes, semaphores, channels, cancellation tokens, and 64-bit atomics | [sync.md](./sync.md) |
 
 ## Global Built-in Functions
 
@@ -32,3 +35,34 @@ The following functions are globally available in the root namespace without req
 - `print(arg1, arg2, ...)`: Prints string representations of arguments separated by spaces, terminated by a newline.
 - `write(arg1, arg2, ...)`: Prints string representations of arguments without a trailing newline.
 - `Range(start, end)`: Generates an integer sequence `[start, end)` for use in `for` loops.
+- `len(value)`: Returns the number of bytes, elements, or map entries.
+- `int(value)`, `float(value)`, `str(value)`: Deterministic conversions with strict numeric-string parsing and catchable runtime errors for invalid input.
+- `type(value)`: Returns the runtime type tag (`0` int, `1` float, `2` bool, `3` nil, `4` string, `5` array, `6` map, `7` struct, `8` function, `9` native function, `10` async handle).
+
+## Map Key Semantics
+
+Map keys support int, float, bool, string, nil, and pointer identity values. Numeric keys use language numeric coercion: int, float, and bool values with equal numeric value are the same key (`1`, `1.0`, and `true` collide; `0`, `-0.0`, and `false` collide). Strings compare by exact byte content including embedded NUL bytes. Nil and container keys remain distinct from numeric zero. Equal keys always hash identically in both the JIT map runtime and the reference evaluator.
+
+## Resource Policy
+
+All configurable limits are read from the process environment when the corresponding subsystem starts, except JSON limits which are read per operation. A value of `0` means unlimited where supported.
+
+| Variable | Purpose | Default |
+|:---|:---|:---|
+| `NEVAARIZE_MAX_MEMORY_BYTES` | Tracked GC heap byte budget | Container cgroup memory limit when present, otherwise unlimited |
+| `NEVAARIZE_MAX_PARSE_DEPTH` | Parser nesting depth limit | `16384` |
+| `NEVAARIZE_MAX_CALL_DEPTH` | JIT call depth limit override | Derived from thread stack bounds |
+| `NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH` | Reference evaluator call depth limit | `16384` |
+| `NEVAARIZE_JSON_MAX_BYTES` | JSON payload byte limit | Unlimited |
+| `NEVAARIZE_JSON_MAX_DEPTH` | JSON nesting depth limit | `512` |
+| `NEVAARIZE_MAX_HANDLES` | Per-manager buffer, view, stream, socket, file, and session handle limit | Unlimited |
+| `NEVAARIZE_MAX_ASYNC_QUEUE` | Async thread pool queue limit | Unlimited |
+| `NEVAARIZE_BUFFER_MAX_BYTES` | Single buffer capacity limit | Unlimited |
+| `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES` | Aggregate buffer capacity limit | Unlimited |
+| `NEVAARIZE_HARNESS_MAX_LINE_BYTES` | Harness line frame limit | Unlimited |
+| `NEVAARIZE_HARNESS_MAX_JOBS` | Initial concurrent job cap | Unlimited |
+| `NEVAARIZE_WORKER_MEMORY_BYTES` | Worker child address-space limit | Inherits container cgroup budget |
+| `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request header limit | Unlimited |
+| `NEVAARIZE_HTTP_MAX_BODY_BYTES` | HTTP request body limit | Unlimited |
+| `NEVAARIZE_RENDER_MAX_DEPTH` | Container print recursion guard | Unlimited (cycles are detected) |
+| `NEVAARIZE_RENDER_MAX_ELEMENTS` | Container print element limit | Unlimited |

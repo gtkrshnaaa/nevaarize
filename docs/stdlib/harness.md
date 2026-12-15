@@ -32,26 +32,30 @@ import stdlib harness as h
 - `setCapabilities(mask)` / `SetCapabilities(mask)`: Updates capability bits and returns the effective mask.
 - `capabilities()` / `Capabilities()`: Returns current mask. Default is `15`.
 - Bits: `1` filesystem read, `2` filesystem write, `4` network, `8` environment.
-- When a capability is cleared, `io.ReadFile`, `io.FileExists`, `io.WriteFile`, `io.AppendFile`, `http.Get`, `http.Post`, and `harness.env` deny access deterministically.
+- The capability gate is enforced at every native runtime boundary: `io`, `json.ParseJSON`, `csv.ParseCSV`, `claw.CrawlFile`, `ai.loadModel`, `ai.saveModel`, `system`, `net`, HTTP servers and clients, `harness.listenUnix`, `harness.env`, `harness.runWorker`, `buffer`, stream, and view handles.
+- `harness.runWorker` requires the filesystem read bit and passes the current mask to the child through `NEVAARIZE_CAPABILITY_MASK`; children inherit the exact parent capability mask.
+- Capability denial returns the documented empty, zero, `-1`, or map `exitCode: -1` result, or raises a catchable runtime error for HTTP server creation and routing.
 
 ## Sessions, Jobs, and Backpressure
 
 - `sessionOpen(id)` / `sessionClose(id)` / `sessionExists(id)` / `sessionCount()`: Thread-safe session registry.
 - `jobOpen(id)`: Registers a job if active count is below `setMaxJobs`; returns `0` for duplicate id or overload.
 - `jobClose(id)` / `jobCancel(id)` / `jobIsCancelled(id)` / `jobActiveCount()`: Thread-safe job lifecycle and cooperative cancellation flags.
-- `setMaxJobs(maxJobs)`: Sets concurrent active job cap, clamped to `1..4096`, returned for confirmation.
+- `setMaxJobs(maxJobs)`: Sets the concurrent active job cap. `0` means unlimited; the value is returned for confirmation.
 - Reference harness uses these primitives with async worker tasks, yielding overload errors before queue growth and cooperative cancelling running jobs.
 
 ## Worker Isolation
 
-- `runWorker(scriptPath, inputText, timeoutMs)` / `RunWorker(...)`: Executes a script in a separate child process using `/proc/self/exe`, redirected stdin/stdout/stderr temp files, CPU and address-space resource limits, and parent deadline enforcement. Returns map with `exitCode`, `timedOut`, `stdout`, and `stderr`.
+- `runWorker(scriptPath, inputText, timeoutMs)` / `RunWorker(...)`: Executes a script in a separate child process using `/proc/self/exe`, redirected stdin/stdout/stderr temp files, CPU resource limits, optional address-space limits, inherited capabilities, and parent deadline enforcement. Returns a map with `exitCode`, `timedOut`, `stdout`, and `stderr`.
 - Worker crash or timeout never terminates the parent harness.
+- `NEVAARIZE_WORKER_MEMORY_BYTES` optionally sets the worker `RLIMIT_AS` limit; the default is unlimited and relies on the container cgroup ceiling.
 
 ## Limits
 
-- `NEVAARIZE_HARNESS_MAX_LINE_BYTES` sets the maximum accepted line length, default 16,777,216 bytes.
-- Oversized lines never grow the destination string beyond the limit.
-- Worker timeout default is caller supplied milliseconds; timeout exit code is `137` with `timedOut: true`.
+- `NEVAARIZE_HARNESS_MAX_LINE_BYTES` sets the maximum accepted line length. Default is `0` (unlimited). When non-zero, oversized lines are drained without allocating beyond the limit.
+- `NEVAARIZE_HARNESS_MAX_JOBS` sets the initial concurrent job cap. Default is `0` (unlimited).
+- `NEVAARIZE_MAX_HANDLES` caps live session ids. Default is `0` (unlimited).
+- Worker timeout is caller supplied in milliseconds; timeout exit code is `137` with `timedOut: true`.
 
 ## Minimal Echo Harness
 

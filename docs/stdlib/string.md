@@ -22,10 +22,15 @@ Strings support method-call syntax on instances directly (`strVal.method()`) as 
 - `endsWith(str, suffix)` / `str.endsWith(suffix)`: Returns `1` if string ends with `suffix`, else `0`.
 - `length(str)` / `str.length()`: Returns the number of bytes in the string.
 - `byteLength(str)` / `str.byteLength()`: Returns the byte length of the UTF-8 string.
-- `join(array, delimiter)` / `str.join(delim)`: Joins string elements with a delimiter using a single reserved output allocation.
-- `repeat(str, count)` / `str.repeat(count)`: Repeats a string with a bounded upper limit.
+- `join(array, delimiter)` / `array.join(delimiter)`: Joins string elements with a delimiter using a single reserved output allocation.
+- `repeat(str, count)` / `str.repeat(count)`: Repeats a string until available memory is exhausted; length overflow raises a catchable runtime error.
 - `isValidUtf8(str)` / `str.isValidUtf8()`: Returns `1` for strict valid UTF-8, otherwise `0`.
+- `charAt(str, index)` / `str.charAt(index)`: Returns the one-byte string at index or an empty string.
 - `charCodeAt(str, index)` / `str.charCodeAt(index)`: Returns the unsigned byte value at index or `-1`.
+- `codePointCount(str)` / `str.codePointCount()`: Counts UTF-8 code points; invalid bytes count as one unit.
+- `codePointAt(str, byteOffset)` / `str.codePointAt(byteOffset)`: Decodes the Unicode code point starting at a byte offset or returns `-1`.
+- `fromCodePoint(codePoint)` / `FromCodePoint(codePoint)`: Encodes a valid Unicode scalar value as UTF-8. Surrogates and out-of-range values raise a catchable runtime error.
+- Instance methods are available directly on string values, for example `text.trim()`, `text.split(",")`, and `text.replace("a", "b")`.
 
 ### Zero-Copy Views
 

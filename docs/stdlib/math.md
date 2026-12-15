@@ -33,5 +33,7 @@ import stdlib math as m
 ### Extremum & Randomization
 - `m.Min(a, b)`: Returns smaller value between `a` and `b`.
 - `m.Max(a, b)`: Returns larger value between `a` and `b`.
-- `m.Random()`: Generates uniform floating-point random number in range `[0.0, 1.0)`.
-- `m.RandomInt(min, max)`: Generates uniform integer in inclusive range `[min, max]`.
+- `m.Seed(seed)`: Seeds the deterministic per-thread xorshift PRNG state (value `0` maps to the default non-zero state).
+- `m.Random()`: Generates a deterministic uniform floating-point number in `[0.0, 1.0)` from the current PRNG state.
+- `m.RandomInt(min, max)`: Generates a deterministic integer in the inclusive range `[min, max]`; reversed bounds are normalized.
+- `m.Sqrt(-1.0)` follows IEEE-754 semantics and returns NaN rather than silently returning `0.0`.

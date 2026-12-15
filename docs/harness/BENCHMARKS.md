@@ -1,6 +1,6 @@
 # Headless JSON Harness Benchmarks
 
-Environment: Linux x86-64 Docker sandbox `nevaarize-test:latest`, 50 percent free host CPU and RAM cap, release build with `-O3 -march=native`. Toolchains available inside sandbox: Python 3, Node.js 18, Go 1.22, Rust 1.75.
+Environment: Linux x86-64 Docker sandbox `nevaarize-test:latest`, 50 percent free host CPU and RAM cap, release build with `-O3 -march=x86-64-v2 -mtune=generic`. Toolchains available inside sandbox: Python 3, Node.js 18, Go 1.22, Rust 1.75.
 
 Reproduce inside the sandbox:
 

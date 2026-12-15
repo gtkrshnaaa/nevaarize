@@ -4,7 +4,7 @@
 
 ---
 
-**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. Features include **async/await** concurrency, an integrated **generational garbage collector**, and a modular standard library. Built entirely in C++23 with zero external dependencies.
+**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. Features include **async/await** concurrency, an integrated **mark-sweep garbage collector** with conservative stack scanning and configurable resource budgets, and a modular standard library. Built entirely in C++23 with zero external dependencies.
 
 > **⚠️ Early Development:** Nevaarize is under active development. Only scripts inside the `examples/` directory have been verified to run correctly. Scripts outside the provided examples may encounter unexpected behavior or unsupported edge cases. Features described here reflect the language's current capabilities as demonstrated by the example programs.
 
@@ -98,8 +98,9 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 ### Prerequisites
 
 - **C++23 Compiler**: GCC 13+ or Clang 16+
-- **Linux x86-64 CPU**: SSE4.2+ required, AVX2 recommended
+- **Linux x86-64 CPU**: x86-64-v2 baseline required (SSE4.2 and POPCNT); SIMD helpers use scalar-safe baseline code unless built for a higher target
 - **Linux**: Primary supported platform
+- **Runtime dependencies**: None; the binary links only the system C/C++ runtime libraries
 
 ### Build & Run
 
@@ -138,6 +139,14 @@ The sandbox runner (`scripts/test.sh`) automatically probes host capacity and en
 
 # Compile release binary safely inside container
 ./scripts/test.sh build
+
+# Clean baseline release build, ThreadSanitizer build and check
+./scripts/test.sh clean-build
+./scripts/test.sh build-tsan
+./scripts/test.sh tsan tests/golden/07_async_concurrency.nva
+
+# Run the computational adequacy suite (weighted 100/100 gate)
+./scripts/test.sh adequacy
 ```
 
 #### Alternative Docker Compose Invocations
@@ -192,12 +201,12 @@ Source Code (.nva)
 ```
 
 **Key internals:**
-- **Direct code generation** — no interpreter, pure machine code
-- **Type specialization** — runtime type-based optimization
-- **Generational GC** — bump-pointer allocation with young/old generation collection
-- **Async/Await** — task-based concurrency, no flags required
-- **SIMD acceleration** — AVX2 intrinsics for AI/tensor operations
-- **Zero dependencies** — no LLVM, no external libraries
+- **Direct code generation**: no interpreter and pure machine code
+- **Type specialization**: runtime type-based optimization
+- **Mark-sweep GC**: conservative full-stack root scanning, 64-bit object headers, configurable memory budget, and cycle-safe async cloning
+- **Async/Await**: pooled task-based concurrency with cross-thread exception propagation and explicit task release
+- **Complete system surface**: binary-safe file handles, filesystem operations, TCP/UDP/Unix sockets, subprocesses, synchronization primitives, and chunked HTTP
+- **Zero dependencies**: no LLVM, no third-party libraries, only the C++23 standard library and Linux POSIX interfaces
 
 ---
 
@@ -207,12 +216,18 @@ Source Code (.nva)
 |--------|--------|-----------|
 | **Math** | `import stdlib math as m` | `m.Sqrt()`, `m.Pow()`, `m.Sin()`, `m.Abs()`, etc. |
 | **Time** | `import stdlib time as t` | `t.clock()`, `t.nanos()`, `t.sleep()`, `t.format()` |
-| **IO** | `import stdlib io as io` | `io.Input()`, `io.Println()`, `io.Write()` |
-| **AI** | `import stdlib ai as ai` | Tensor ops, layers, optimizers, model persistence |
-| **JSON** | `import stdlib json as j` | Strict parse, deterministic stringify, validation, token scan |
-| **String** | `import stdlib string as s` | Split, join, repeat, replace, UTF-8 validation, search |
-| **Buffer** | `import stdlib buffer as b` | Mutable builders with reserved capacity and release |
-| **Harness** | `import stdlib harness as h` | Headless JSON line transport, locked frame writes, metrics |
+| **IO** | `import stdlib io as io` | Binary-safe file read/write/append, terminal I/O |
+| **AI** | `import stdlib ai as ai` | Tensor ops, layers, optimizers, model persistence with shape validation |
+| **JSON** | `import stdlib json as j` | Strict parse, deterministic stringify, validation, token/stream scan |
+| **CSV** | `import stdlib csv as csv` | RFC 4180 parsing including multiline quoted fields |
+| **String** | `import stdlib string as s` | Instance methods, split/join/replace, UTF-8 validation, code points, zero-copy views |
+| **Buffer** | `import stdlib buffer as b` | Mutable builders with reserved capacity and deterministic release |
+| **Harness** | `import stdlib harness as h` | Headless JSON line transport, capability sandbox, jobs, sessions, worker isolation |
+| **System** | `import stdlib system as sys` | Binary file handles, filesystem ops, argv/env, subprocess pipelines, explicit exit |
+| **Net** | `import stdlib net as net` | TCP, UDP, and Unix stream sockets with capability gates |
+| **Sync** | `import stdlib sync as syn` | Mutexes, semaphores, channels, cancellation tokens, atomics |
+
+Resource budgets such as `NEVAARIZE_MAX_MEMORY_BYTES`, `NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_JSON_MAX_DEPTH`, `NEVAARIZE_BUFFER_MAX_BYTES`, and `NEVAARIZE_HTTP_MAX_BODY_BYTES` are configurable; see [stdlib reference](docs/stdlib/README.md#resource-policy). Capability bits in `harness.setCapabilities(mask)` gate filesystem reads (`1`), filesystem writes (`2`), network access (`4`), and environment access (`8`) across every native runtime entry point, and worker children inherit the parent mask.
 
 ---
 

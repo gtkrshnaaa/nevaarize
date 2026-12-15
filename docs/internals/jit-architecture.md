@@ -88,7 +88,7 @@ The JIT compiler manages general-purpose registers (GPRs) and Streaming SIMD Ext
 
 ## 4. Garbage Collection Integration
 
-Nevaarize employs a generational, mark-sweep garbage collector designed for zero-overhead JIT execution.
+Nevaarize employs a compact-header mark-sweep garbage collector with conservative full-stack and register root scanning, exact live-payload hash validation, a configurable heap byte budget, and cycle-safe async value cloning designed for zero-overhead JIT execution.
 
 ### Memory Organization
 - **Young Generation (`MemoryRegion`, 1 MB)**: Fast bump-pointer allocation arena where short-lived temporary strings, arrays, and map nodes are allocated.
