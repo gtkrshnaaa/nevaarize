@@ -1,0 +1,224 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Probabilistic CYK Viterbi parser for PCFGs in Chomsky Normal Form.
+// Grammar shape: [nonterminals, terminals, startSymbol, binaryRules, lexicalRules].
+// Binary rule: [lhs, leftNt, rightNt, probability]; lexical rule: [lhs, terminal, probability].
+print("=== Nevaarize PCFG Probabilistic CYK Most Likely Tree ===")
+
+failCount = 0
+
+func check(cond, label) {
+    if (cond) {
+        print("  ok:", label)
+    } else {
+        print("  fail:", label)
+        failCount = failCount + 1
+    }
+}
+
+func indexOfStr(arr, val) {
+    i = 0
+    while (i < len(arr)) {
+        if (arr[i] == val) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func absFloat(x) {
+    if (x < 0.0) {
+        return 0.0 - x
+    }
+    return x
+}
+
+func buildTree(back, ntNames, termNames, ntIdx, pos, spanLen) {
+    entry = back[ntIdx][pos][spanLen]
+    if (len(entry) == 0) {
+        return "?"
+    }
+    if (entry[0] == 0) {
+        return "(" + ntNames[ntIdx] + " " + termNames[entry[4]] + ")"
+    }
+    split = entry[1]
+    leftStr = buildTree(back, ntNames, termNames, entry[2], pos, split)
+    rightStr = buildTree(back, ntNames, termNames, entry[3], pos + split, spanLen - split)
+    return "(" + ntNames[ntIdx] + " " + leftStr + " " + rightStr + ")"
+}
+
+func viterbiParse(grammar, wordArr) {
+    nts = grammar[0]
+    terms = grammar[1]
+    startSym = grammar[2]
+    binRules = grammar[3]
+    lexRules = grammar[4]
+
+    n = len(wordArr)
+    m = len(nts)
+    prob = []
+    back = []
+    ni = 0
+    while (ni < m) {
+        matP = []
+        matB = []
+        i = 0
+        while (i <= n) {
+            rowP = []
+            rowB = []
+            sp = 0
+            while (sp <= n) {
+                rowP.push(0.0)
+                rowB.push([])
+                sp = sp + 1
+            }
+            matP.push(rowP)
+            matB.push(rowB)
+            i = i + 1
+        }
+        prob.push(matP)
+        back.push(matB)
+        ni = ni + 1
+    }
+
+    li = 0
+    while (li < len(lexRules)) {
+        lr = lexRules[li]
+        lhsIdx = indexOfStr(nts, lr[0])
+        termIdx = indexOfStr(terms, lr[1])
+        lp = lr[2]
+        i = 0
+        while (i < n) {
+            if (wordArr[i] == lr[1] && lp > prob[lhsIdx][i][1]) {
+                prob[lhsIdx][i][1] = lp
+                back[lhsIdx][i][1] = [0, 0, -1, -1, termIdx]
+            }
+            i = i + 1
+        }
+        li = li + 1
+    }
+
+    spanLen = 2
+    while (spanLen <= n) {
+        i = 0
+        while (i <= n - spanLen) {
+            ri = 0
+            while (ri < len(binRules)) {
+                br = binRules[ri]
+                lhsIdx = indexOfStr(nts, br[0])
+                leftIdx = indexOfStr(nts, br[1])
+                rightIdx = indexOfStr(nts, br[2])
+                rp = br[3]
+                split = 1
+                while (split < spanLen) {
+                    lp = prob[leftIdx][i][split]
+                    rp2 = prob[rightIdx][i + split][spanLen - split]
+                    if (lp > 0.0 && rp2 > 0.0) {
+                        cand = rp * lp * rp2
+                        if (cand > prob[lhsIdx][i][spanLen]) {
+                            prob[lhsIdx][i][spanLen] = cand
+                            back[lhsIdx][i][spanLen] = [1, split, leftIdx, rightIdx, -1]
+                        }
+                    }
+                    split = split + 1
+                }
+                ri = ri + 1
+            }
+            i = i + 1
+        }
+        spanLen = spanLen + 1
+    }
+
+    startIdx = indexOfStr(nts, startSym)
+    found = 0
+    bestProb = 0.0
+    tree = ""
+    if (n > 0 && startIdx >= 0 && prob[startIdx][0][n] > 0.0) {
+        found = 1
+        bestProb = prob[startIdx][0][n]
+        tree = buildTree(back, nts, terms, startIdx, 0, n)
+    }
+    return [found, bestProb, tree]
+}
+
+pcfg1 = [
+    ["S", "A"],
+    ["a"],
+    "S",
+    [
+        ["S", "S", "A", 0.4],
+        ["S", "A", "S", 0.1],
+        ["S", "A", "A", 0.5]
+    ],
+    [
+        ["A", "a", 1.0]
+    ]
+]
+
+parse1 = viterbiParse(pcfg1, ["a", "a", "a"])
+check(parse1[0] == 1, "ambiguous grammar finds parse for aaa")
+check(absFloat(parse1[1] - 0.2) < 0.000001, "Viterbi selects probability 0.2 parse over 0.05 parse")
+check(parse1[2] == "(S (S (A a) (A a)) (A a))", "backpointer reconstruction yields left branching tree")
+print("  best tree:", parse1[2])
+
+parse2 = viterbiParse(pcfg1, ["a", "a"])
+check(parse2[0] == 1 && absFloat(parse2[1] - 0.5) < 0.000001, "base binary rule probability matches 0.5")
+check(parse2[2] == "(S (A a) (A a))", "base tree reconstruction matches expected shape")
+
+parseNone = viterbiParse(pcfg1, ["a"])
+check(parseNone[0] == 0 && parseNone[1] == 0.0 && parseNone[2] == "", "grammar rejects unparsable single symbol")
+
+parseEmpty = viterbiParse(pcfg1, [])
+check(parseEmpty[0] == 0, "grammar rejects empty word when no epsilon rule exists")
+
+pcfg2 = [
+    ["S", "A", "B", "C"],
+    ["a", "b"],
+    "S",
+    [
+        ["S", "A", "B", 0.7],
+        ["S", "C", "B", 0.3]
+    ],
+    [
+        ["A", "a", 0.9],
+        ["C", "a", 0.2],
+        ["B", "b", 1.0]
+    ]
+]
+
+parse3 = viterbiParse(pcfg2, ["a", "b"])
+check(parse3[0] == 1, "lexically competing grammar parses ab")
+check(absFloat(parse3[1] - 0.63) < 0.000001, "Viterbi chooses 0.63 path over 0.06 path")
+check(parse3[2] == "(S (A a) (B b))", "maximum probability tree selects A over C")
+
+parseBad = viterbiParse(pcfg2, ["b"])
+check(parseBad[0] == 0, "grammar rejects impossible terminal sequence")
+
+pcfgTie = [
+    ["S", "A"],
+    ["a"],
+    "S",
+    [
+        ["S", "S", "A", 0.2],
+        ["S", "A", "S", 0.2],
+        ["S", "A", "A", 0.6]
+    ],
+    [
+        ["A", "a", 1.0]
+    ]
+]
+
+tie1 = viterbiParse(pcfgTie, ["a", "a", "a"])
+tie2 = viterbiParse(pcfgTie, ["a", "a", "a"])
+check(tie1[0] == 1 && absFloat(tie1[1] - 0.12) < 0.000001, "equal probability parses share optimal 0.12 score")
+check(tie1[2] == tie2[2], "tie breaking is deterministic across repeated parses")
+check(tie1[2] == "(S (S (A a) (A a)) (A a))", "earlier declared rule wins equal probability tie")
+
+elapsed = t.millis() - suiteStartTime
+if (failCount == 0) {
+    print("[PASS] pcfgProbabilisticCykMostLikelyTree verified in", elapsed, "ms")
+} else {
+    print("[FAIL] pcfgProbabilisticCykMostLikelyTree failed", failCount, "checks in", elapsed, "ms")
+}
