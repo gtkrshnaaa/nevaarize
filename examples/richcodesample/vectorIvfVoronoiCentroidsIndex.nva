@@ -1,0 +1,375 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Inverted File vector index partitioning space into Voronoi centroid cells.
+print("=== Nevaarize Vector IVF Voronoi Centroids Index ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func ivfAbs(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+func ivfApprox(a, b) {
+    if (ivfAbs(a - b) <= 0.000001) {
+        return 1
+    }
+    return 0
+}
+
+func ivfCopyVec(v) {
+    out = []
+    i = 0
+    while (i < v.size()) {
+        out.push(v[i])
+        i = i + 1
+    }
+    return out
+}
+
+func ivfZeroVec(dim) {
+    out = []
+    i = 0
+    while (i < dim) {
+        out.push(0.0)
+        i = i + 1
+    }
+    return out
+}
+
+func ivfDistSq(a, b) {
+    sum = 0.0
+    i = 0
+    while (i < a.size()) {
+        d = a[i] - b[i]
+        sum = sum + d * d
+        i = i + 1
+    }
+    return sum
+}
+
+func ivfNearestCentroid(vector, centroids) {
+    bestIdx = 0
+    bestDist = ivfDistSq(vector, centroids[0])
+    c = 1
+    while (c < centroids.size()) {
+        d = ivfDistSq(vector, centroids[c])
+        if (d < bestDist) {
+            bestIdx = c
+            bestDist = d
+        }
+        c = c + 1
+    }
+    return bestIdx
+}
+
+func ivfTrainCentroids(points, k, iterations, initIndices) {
+    centroids = []
+    c = 0
+    while (c < k) {
+        centroids.push(ivfCopyVec(points[initIndices[c]]))
+        c = c + 1
+    }
+    dim = points[0].size()
+    iter = 0
+    while (iter < iterations) {
+        sums = []
+        counts = []
+        c = 0
+        while (c < k) {
+            sums.push(ivfZeroVec(dim))
+            counts.push(0)
+            c = c + 1
+        }
+        p = 0
+        while (p < points.size()) {
+            ci = ivfNearestCentroid(points[p], centroids)
+            vec = points[p]
+            row = sums[ci]
+            d = 0
+            while (d < dim) {
+                row[d] = row[d] + vec[d]
+                d = d + 1
+            }
+            sums[ci] = row
+            counts[ci] = counts[ci] + 1
+            p = p + 1
+        }
+        c = 0
+        while (c < k) {
+            if (counts[c] > 0) {
+                row = sums[c]
+                newCentroid = []
+                d = 0
+                while (d < dim) {
+                    newCentroid.push(row[d] / (1.0 * counts[c]))
+                    d = d + 1
+                }
+                centroids[c] = newCentroid
+            }
+            c = c + 1
+        }
+        iter = iter + 1
+    }
+    return centroids
+}
+
+// Returns [centroids, cells]; cells[i] lists vector ids assigned to centroid i.
+func ivfBuildIndex(points, k, iterations, initIndices) {
+    centroids = ivfTrainCentroids(points, k, iterations, initIndices)
+    cells = []
+    c = 0
+    while (c < centroids.size()) {
+        cells.push([])
+        c = c + 1
+    }
+    p = 0
+    while (p < points.size()) {
+        ci = ivfNearestCentroid(points[p], centroids)
+        cells[ci].push(p)
+        p = p + 1
+    }
+    return [centroids, cells]
+}
+
+func ivfRankCentroids(query, centroids) {
+    ranked = []
+    c = 0
+    while (c < centroids.size()) {
+        ranked.push([c, ivfDistSq(query, centroids[c])])
+        c = c + 1
+    }
+    i = 1
+    while (i < ranked.size()) {
+        cur = ranked[i]
+        j = i - 1
+        while (j >= 0 && (ranked[j][1] > cur[1] || (ranked[j][1] == cur[1] && ranked[j][0] > cur[0]))) {
+            ranked[j + 1] = ranked[j]
+            j = j - 1
+        }
+        ranked[j + 1] = cur
+        i = i + 1
+    }
+    return ranked
+}
+
+// Returns [bestId, bestDistSq].
+func ivfSearch(query, points, centroids, cells, nprobe) {
+    if (points.size() == 0 || centroids.size() == 0) {
+        return [-1, 0.0]
+    }
+    k = centroids.size()
+    probe = nprobe
+    if (probe < 1) {
+        probe = 1
+    }
+    if (probe > k) {
+        probe = k
+    }
+    ranked = ivfRankCentroids(query, centroids)
+    bestId = -1
+    bestDist = 0.0
+    pi = 0
+    while (pi < probe) {
+        ci = ranked[pi][0]
+        cell = cells[ci]
+        vi = 0
+        while (vi < cell.size()) {
+            id = cell[vi]
+            d = ivfDistSq(query, points[id])
+            if (bestId == -1 || d < bestDist || (d == bestDist && id < bestId)) {
+                bestId = id
+                bestDist = d
+            }
+            vi = vi + 1
+        }
+        pi = pi + 1
+    }
+    if (bestId == -1) {
+        return [-1, 0.0]
+    }
+    return [bestId, bestDist]
+}
+
+func ivfExhaustive(query, points) {
+    if (points.size() == 0) {
+        return [-1, 0.0]
+    }
+    bestId = 0
+    bestDist = ivfDistSq(query, points[0])
+    i = 1
+    while (i < points.size()) {
+        d = ivfDistSq(query, points[i])
+        if (d < bestDist || (d == bestDist && i < bestId)) {
+            bestId = i
+            bestDist = d
+        }
+        i = i + 1
+    }
+    return [bestId, bestDist]
+}
+
+func ivfResultsEqual(a, b) {
+    if (a[0] != b[0]) {
+        return 0
+    }
+    if (ivfApprox(a[1], b[1]) == 0) {
+        return 0
+    }
+    return 1
+}
+
+func ivfSlicePoints(points, startIdx, endIdx) {
+    out = []
+    i = startIdx
+    while (i < endIdx) {
+        out.push(points[i])
+        i = i + 1
+    }
+    return out
+}
+
+func arrayEquals(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+points = [
+    [0.0, 0.0],
+    [1.0, 0.0],
+    [0.0, 1.0],
+    [1.0, 1.0],
+    [10.0, 0.0],
+    [11.0, 0.0],
+    [10.0, 1.0],
+    [11.0, 1.0],
+    [0.0, 10.0],
+    [1.0, 10.0],
+    [0.0, 11.0],
+    [1.0, 11.0]
+]
+
+index = ivfBuildIndex(points, 3, 4, [0, 4, 8])
+centroids = index[0]
+cells = index[1]
+
+failures = failures + check(centroids.size() == 3, "centroid count mismatch")
+failures = failures + check(ivfApprox(centroids[0][0], 0.5) == 1 && ivfApprox(centroids[0][1], 0.5) == 1, "centroid zero mismatch")
+failures = failures + check(ivfApprox(centroids[1][0], 10.5) == 1 && ivfApprox(centroids[1][1], 0.5) == 1, "centroid one mismatch")
+failures = failures + check(ivfApprox(centroids[2][0], 0.5) == 1 && ivfApprox(centroids[2][1], 10.5) == 1, "centroid two mismatch")
+
+failures = failures + check(arrayEquals(cells[0], [0, 1, 2, 3]) == 1, "cell zero membership mismatch")
+failures = failures + check(arrayEquals(cells[1], [4, 5, 6, 7]) == 1, "cell one membership mismatch")
+failures = failures + check(arrayEquals(cells[2], [8, 9, 10, 11]) == 1, "cell two membership mismatch")
+
+totalInCells = 0
+c = 0
+while (c < cells.size()) {
+    totalInCells = totalInCells + cells[c].size()
+    c = c + 1
+}
+failures = failures + check(totalInCells == 12, "inverted list total size mismatch")
+
+// Verify every point maps to its nearest centroid cell.
+p = 0
+while (p < points.size()) {
+    ci = ivfNearestCentroid(points[p], centroids)
+    found = 0
+    vi = 0
+    while (vi < cells[ci].size()) {
+        if (cells[ci][vi] == p) {
+            found = 1
+        }
+        vi = vi + 1
+    }
+    failures = failures + check(found == 1, "point missing from nearest centroid cell")
+    p = p + 1
+}
+
+qA = [0.2, 0.1]
+qB = [9.8, 0.2]
+qC = [0.4, 10.1]
+resA = ivfSearch(qA, points, centroids, cells, 1)
+resB = ivfSearch(qB, points, centroids, cells, 1)
+resC = ivfSearch(qC, points, centroids, cells, 1)
+failures = failures + check(resA[0] == 0 && ivfApprox(resA[1], 0.05) == 1, "query A nearest mismatch")
+failures = failures + check(resB[0] == 4 && ivfApprox(resB[1], 0.08) == 1, "query B nearest mismatch")
+failures = failures + check(resC[0] == 8 && ivfApprox(resC[1], 0.17) == 1, "query C nearest mismatch")
+
+// Exhaustive comparison across probe counts.
+queries = [
+    [0.2, 0.1],
+    [9.8, 0.2],
+    [0.4, 10.1],
+    [5.0, 0.5],
+    [5.2, 9.8]
+]
+qi = 0
+while (qi < queries.size()) {
+    q = queries[qi]
+    exact = ivfExhaustive(q, points)
+    allProbe = ivfSearch(q, points, centroids, cells, 3)
+    failures = failures + check(ivfResultsEqual(exact, allProbe) == 1, "full probe search must match exhaustive")
+    probeTwo = ivfSearch(q, points, centroids, cells, 2)
+    failures = failures + check(probeTwo[0] >= 0, "two probe search must return a candidate")
+    failures = failures + check(probeTwo[1] >= exact[1] - 0.000001, "probed distance cannot beat exhaustive best")
+    qi = qi + 1
+}
+
+// Probe count boundaries clamp to valid range.
+clampedHigh = ivfSearch(qA, points, centroids, cells, 100)
+exactA = ivfExhaustive(qA, points)
+failures = failures + check(ivfResultsEqual(clampedHigh, exactA) == 1, "oversized probe count must clamp to all cells")
+clampedLow = ivfSearch(qA, points, centroids, cells, 0)
+failures = failures + check(ivfResultsEqual(clampedLow, resA) == 1, "zero probe count must clamp to one cell")
+negativeProbe = ivfSearch(qA, points, centroids, cells, -5)
+failures = failures + check(ivfResultsEqual(negativeProbe, resA) == 1, "negative probe count must clamp to one cell")
+
+// Boundary: single centroid index over one cluster.
+subsetA = ivfSlicePoints(points, 0, 4)
+oneCellIndex = ivfBuildIndex(subsetA, 1, 3, [0])
+oneCentroids = oneCellIndex[0]
+oneCells = oneCellIndex[1]
+failures = failures + check(oneCentroids.size() == 1, "single centroid count mismatch")
+failures = failures + check(ivfApprox(oneCentroids[0][0], 0.5) == 1 && ivfApprox(oneCentroids[0][1], 0.5) == 1, "single centroid mean mismatch")
+failures = failures + check(oneCells.size() == 1 && oneCells[0].size() == 4, "single cell membership mismatch")
+oneRes = ivfSearch(qA, subsetA, oneCentroids, oneCells, 1)
+oneExact = ivfExhaustive(qA, subsetA)
+failures = failures + check(ivfResultsEqual(oneRes, oneExact) == 1, "single cell search must match exhaustive")
+
+// Boundary: single point index.
+singlePoint = [[3.0, 4.0]]
+singleIndex = ivfBuildIndex(singlePoint, 1, 3, [0])
+singleRes = ivfSearch([3.0, 4.0], singlePoint, singleIndex[0], singleIndex[1], 1)
+failures = failures + check(singleRes[0] == 0 && ivfApprox(singleRes[1], 0.0) == 1, "single point search mismatch")
+
+// Boundary: empty index.
+emptySearch = ivfSearch(qA, [], [], [], 1)
+failures = failures + check(emptySearch[0] == -1, "empty IVF index search must miss")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] vectorIvfVoronoiCentroidsIndex verified in", elapsed, "ms")
+} else {
+    print("[FAIL] vectorIvfVoronoiCentroidsIndex had", failures, "assertion failures")
+}
