@@ -1,0 +1,354 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Color space converter between RGB, HSV, HSL, and CIELAB
+// Includes forward transforms, round trips, and D65 reference checks
+
+print("=== Nevaarize Color Space Converter RGB HSV HSL CIELAB ===")
+
+func absF(x) {
+    if (x < 0.0) { return -x }
+    return x
+}
+
+func minF(a, b) {
+    if (a < b) { return a }
+    return b
+}
+
+func maxF(a, b) {
+    if (a > b) { return a }
+    return b
+}
+
+func clampF(x, lo, hi) {
+    if (x < lo) { return lo }
+    if (x > hi) { return hi }
+    return x
+}
+
+func fifthRootPositive(x) {
+    if (x <= 0.0) { return 0.0 }
+    y = 1.0
+    rootIter = 0
+    while (rootIter < 30) {
+        y4 = y * y * y * y
+        y = (4.0 * y + x / y4) / 5.0
+        rootIter = rootIter + 1
+    }
+    return y
+}
+
+func cubeRootPositive(x) {
+    if (x <= 0.0) { return 0.0 }
+    y = 1.0
+    rootIter = 0
+    while (rootIter < 30) {
+        y = (2.0 * y + x / (y * y)) / 3.0
+        rootIter = rootIter + 1
+    }
+    return y
+}
+
+func pow24(c) {
+    if (c <= 0.0) { return 0.0 }
+    c2 = c * c
+    return c2 * fifthRootPositive(c2)
+}
+
+func inversePow24(c) {
+    if (c <= 0.0) { return 0.0 }
+    if (c >= 1.0) { return 1.0 }
+    lo = 0.0
+    hi = 1.0
+    rootIter = 0
+    while (rootIter < 30) {
+        mid = (lo + hi) / 2.0
+        if (pow24(mid) < c) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+        rootIter = rootIter + 1
+    }
+    return (lo + hi) / 2.0
+}
+
+func linearizeChannel(c) {
+    if (c <= 0.04045) {
+        return c / 12.92
+    }
+    compensated = (c + 0.055) / 1.055
+    return pow24(compensated)
+}
+
+func encodeChannel(c) {
+    if (c <= 0.0031308) {
+        return 12.92 * c
+    }
+    return 1.055 * inversePow24(c) - 0.055
+}
+
+func hueFromRgb(r, g, b, maxC, delta) {
+    if (delta == 0.0) { return 0.0 }
+    h = 0.0
+    if (maxC == r) {
+        h = (g - b) / delta
+        if (h < 0.0) { h = h + 6.0 }
+        h = h * 60.0
+    } elif (maxC == g) {
+        h = ((b - r) / delta + 2.0) * 60.0
+    } else {
+        h = ((r - g) / delta + 4.0) * 60.0
+    }
+    return h
+}
+
+func normalizeHue(h) {
+    out = h
+    if (out < 0.0) { out = out + 360.0 }
+    if (out >= 360.0) { out = out - 360.0 }
+    return out
+}
+
+func rgbToHsv(rv, gv, bv) {
+    r = rv / 255.0
+    g = gv / 255.0
+    b = bv / 255.0
+    maxC = maxF(maxF(r, g), b)
+    minC = minF(minF(r, g), b)
+    delta = maxC - minC
+    h = hueFromRgb(r, g, b, maxC, delta)
+    s = 0.0
+    if (maxC > 0.0) { s = delta / maxC }
+    return [h, s, maxC]
+}
+
+func rgbToHsl(rv, gv, bv) {
+    r = rv / 255.0
+    g = gv / 255.0
+    b = bv / 255.0
+    maxC = maxF(maxF(r, g), b)
+    minC = minF(minF(r, g), b)
+    delta = maxC - minC
+    h = hueFromRgb(r, g, b, maxC, delta)
+    l = (maxC + minC) / 2.0
+    s = 0.0
+    if (delta > 0.0) {
+        denom = 1.0 - absF(2.0 * l - 1.0)
+        if (denom > 0.0) { s = delta / denom }
+    }
+    return [h, s, l]
+}
+
+func chromaX(hp, c) {
+    if (hp < 1.0) { return c * hp }
+    if (hp < 2.0) { return c * (2.0 - hp) }
+    if (hp < 3.0) { return c * (hp - 2.0) }
+    if (hp < 4.0) { return c * (4.0 - hp) }
+    if (hp < 5.0) { return c * (hp - 4.0) }
+    return c * (6.0 - hp)
+}
+
+func sectorRgb(h, c, m) {
+    hp = h / 60.0
+    x = chromaX(hp, c)
+    r1 = 0.0
+    g1 = 0.0
+    b1 = 0.0
+    if (hp < 1.0) {
+        r1 = c
+        g1 = x
+    } elif (hp < 2.0) {
+        r1 = x
+        g1 = c
+    } elif (hp < 3.0) {
+        g1 = c
+        b1 = x
+    } elif (hp < 4.0) {
+        g1 = x
+        b1 = c
+    } elif (hp < 5.0) {
+        r1 = x
+        b1 = c
+    } else {
+        r1 = c
+        b1 = x
+    }
+    outR = clampF((r1 + m) * 255.0, 0.0, 255.0)
+    outG = clampF((g1 + m) * 255.0, 0.0, 255.0)
+    outB = clampF((b1 + m) * 255.0, 0.0, 255.0)
+    return [outR, outG, outB]
+}
+
+func hsvToRgb(h, s, v) {
+    hh = normalizeHue(h)
+    c = v * s
+    m = v - c
+    return sectorRgb(hh, c, m)
+}
+
+func hslToRgb(h, s, l) {
+    hh = normalizeHue(h)
+    c = (1.0 - absF(2.0 * l - 1.0)) * s
+    m = l - c / 2.0
+    return sectorRgb(hh, c, m)
+}
+
+func labF(tVal) {
+    if (tVal > 0.008856) {
+        return cubeRootPositive(tVal)
+    }
+    return 7.787 * tVal + 16.0 / 116.0
+}
+
+func labInvF(tVal) {
+    cube = tVal * tVal * tVal
+    if (cube > 0.008856) {
+        return cube
+    }
+    return (tVal - 16.0 / 116.0) / 7.787
+}
+
+func rgbToLab(rv, gv, bv) {
+    rLin = linearizeChannel(rv / 255.0)
+    gLin = linearizeChannel(gv / 255.0)
+    bLin = linearizeChannel(bv / 255.0)
+    xVal = 0.4124564 * rLin + 0.3575761 * gLin + 0.1804375 * bLin
+    yVal = 0.2126729 * rLin + 0.7151522 * gLin + 0.0721750 * bLin
+    zVal = 0.0193339 * rLin + 0.1191920 * gLin + 0.9503041 * bLin
+    fx = labF(xVal / 0.95047)
+    fy = labF(yVal / 1.0)
+    fz = labF(zVal / 1.08883)
+    lVal = 116.0 * fy - 16.0
+    aVal = 500.0 * (fx - fy)
+    bVal = 200.0 * (fy - fz)
+    return [lVal, aVal, bVal]
+}
+
+func labToRgb(lVal, aVal, bVal) {
+    fy = (lVal + 16.0) / 116.0
+    fx = fy + aVal / 500.0
+    fz = fy - bVal / 200.0
+    xVal = labInvF(fx) * 0.95047
+    yVal = labInvF(fy) * 1.0
+    zVal = labInvF(fz) * 1.08883
+    rLin = 3.2404542 * xVal - 1.5371385 * yVal - 0.4985314 * zVal
+    gLin = -0.9692660 * xVal + 1.8760108 * yVal + 0.0415560 * zVal
+    bLin = 0.0556434 * xVal - 0.2040259 * yVal + 1.0572252 * zVal
+    rLin = clampF(rLin, 0.0, 1.0)
+    gLin = clampF(gLin, 0.0, 1.0)
+    bLin = clampF(bLin, 0.0, 1.0)
+    rOut = clampF(encodeChannel(rLin) * 255.0, 0.0, 255.0)
+    gOut = clampF(encodeChannel(gLin) * 255.0, 0.0, 255.0)
+    bOut = clampF(encodeChannel(bLin) * 255.0, 0.0, 255.0)
+    return [rOut, gOut, bOut]
+}
+
+rVals = [255, 0, 0, 255, 0, 255, 128, 255, 0, 255]
+gVals = [0, 255, 0, 255, 0, 255, 128, 128, 255, 0]
+bVals = [0, 0, 255, 255, 0, 0, 128, 0, 255, 255]
+
+hsvMaxErr = 0.0
+hslMaxErr = 0.0
+labMaxErr = 0.0
+i = 0
+while (i < rVals.size()) {
+    hsv = rgbToHsv(rVals[i], gVals[i], bVals[i])
+    hsvBack = hsvToRgb(hsv[0], hsv[1], hsv[2])
+    hsl = rgbToHsl(rVals[i], gVals[i], bVals[i])
+    hslBack = hslToRgb(hsl[0], hsl[1], hsl[2])
+    lab = rgbToLab(rVals[i], gVals[i], bVals[i])
+    labBack = labToRgb(lab[0], lab[1], lab[2])
+    hsvMaxErr = maxF(hsvMaxErr, maxF(absF(hsvBack[0] - rVals[i]), maxF(absF(hsvBack[1] - gVals[i]), absF(hsvBack[2] - bVals[i]))))
+    hslMaxErr = maxF(hslMaxErr, maxF(absF(hslBack[0] - rVals[i]), maxF(absF(hslBack[1] - gVals[i]), absF(hslBack[2] - bVals[i]))))
+    labMaxErr = maxF(labMaxErr, maxF(absF(labBack[0] - rVals[i]), maxF(absF(labBack[1] - gVals[i]), absF(labBack[2] - bVals[i]))))
+    i = i + 1
+}
+
+redHsv = rgbToHsv(255, 0, 0)
+greenHsv = rgbToHsv(0, 255, 0)
+blueHsv = rgbToHsv(0, 0, 255)
+whiteHsl = rgbToHsl(255, 255, 255)
+grayHsv = rgbToHsv(128, 128, 128)
+orangeHsv = rgbToHsv(255, 128, 0)
+yellowHsl = rgbToHsl(255, 255, 0)
+
+redLab = rgbToLab(255, 0, 0)
+greenLab = rgbToLab(0, 255, 0)
+blueLab = rgbToLab(0, 0, 255)
+whiteLab = rgbToLab(255, 255, 255)
+blackLab = rgbToLab(0, 0, 0)
+grayLab = rgbToLab(128, 128, 128)
+
+print("Max round trip error HSV:", hsvMaxErr, "HSL:", hslMaxErr, "LAB:", labMaxErr)
+print("Red HSV hue:", redHsv[0], "Red LAB L:", redLab[0], "a:", redLab[1], "b:", redLab[2])
+
+failures = 0
+if (hsvMaxErr > 0.0001) {
+    failures = failures + 1
+    print("  [FAIL] HSV round trip error too large:", hsvMaxErr)
+}
+if (hslMaxErr > 0.0001) {
+    failures = failures + 1
+    print("  [FAIL] HSL round trip error too large:", hslMaxErr)
+}
+if (labMaxErr > 0.2) {
+    failures = failures + 1
+    print("  [FAIL] CIELAB round trip error too large:", labMaxErr)
+}
+if (absF(redHsv[0]) > 0.000001 || absF(redHsv[1] - 1.0) > 0.000001 || absF(redHsv[2] - 1.0) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] red HSV conversion wrong")
+}
+if (absF(greenHsv[0] - 120.0) > 0.000001 || absF(blueHsv[0] - 240.0) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] green or blue HSV hue wrong")
+}
+if (absF(orangeHsv[0] - 30.117647) > 0.001 || absF(orangeHsv[1] - 1.0) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] orange HSV conversion wrong")
+}
+if (absF(grayHsv[1]) > 0.000001 || absF(grayHsv[2] - 128.0 / 255.0) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] gray HSV saturation or value wrong")
+}
+if (absF(whiteHsl[1]) > 0.000001 || absF(whiteHsl[2] - 1.0) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] white HSL saturation or lightness wrong")
+}
+if (absF(yellowHsl[0] - 60.0) > 0.000001 || absF(yellowHsl[1] - 1.0) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] yellow HSL conversion wrong")
+}
+if (absF(redLab[0] - 53.2408) > 0.2 || absF(redLab[1] - 80.0925) > 0.2 || absF(redLab[2] - 67.2032) > 0.2) {
+    failures = failures + 1
+    print("  [FAIL] red CIELAB reference mismatch")
+}
+if (absF(greenLab[0] - 87.7347) > 0.2 || absF(greenLab[1] + 86.1827) > 0.2) {
+    failures = failures + 1
+    print("  [FAIL] green CIELAB reference mismatch")
+}
+if (absF(blueLab[0] - 32.2970) > 0.2 || absF(blueLab[1] - 79.1875) > 0.2 || absF(blueLab[2] + 107.8602) > 0.2) {
+    failures = failures + 1
+    print("  [FAIL] blue CIELAB reference mismatch")
+}
+if (absF(whiteLab[0] - 100.0) > 0.05 || absF(whiteLab[1]) > 0.01 || absF(whiteLab[2]) > 0.01) {
+    failures = failures + 1
+    print("  [FAIL] white CIELAB reference mismatch")
+}
+if (absF(blackLab[0]) > 0.000001 || absF(blackLab[1]) > 0.000001 || absF(blackLab[2]) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] black CIELAB reference mismatch")
+}
+if (absF(grayLab[0] - 53.585) > 0.2 || absF(grayLab[1]) > 0.02 || absF(grayLab[2]) > 0.02) {
+    failures = failures + 1
+    print("  [FAIL] gray CIELAB reference mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] colorSpaceConverterRgbHsvHslCielab verified in", elapsed, "ms")
+} else {
+    print("[FAIL] colorSpaceConverterRgbHsvHslCielab had", failures, "assertion failures")
+}
