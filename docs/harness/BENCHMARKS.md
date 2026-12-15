@@ -45,4 +45,5 @@ Reproduce inside the sandbox:
 - String split and replace avoid prefix erasing and repeated full-string copies.
 - JSON parser validates UTF-8, escape sequences, surrogate pairs, number grammar, and nesting depth; JSON stringify writes directly into a pre-reserved output buffer with sorted map keys.
 - Harness roundtrip numbers include pipe syscall and request serialization overhead on the Python client side. The Nevaarize reference harness emits one locked frame write per response.
-- The Docker sandbox contains Python 3 and does not ship Node.js, Go, or Rust toolchains; the committed reference runner is therefore Python. Additional reference harnesses can reuse the same protocol script when those runtimes are present.
+- The Docker sandbox includes Python 3, Node.js, Go, and Rust toolchains. The benchmark runner compiles the Go and Rust reference harnesses before timing, and skips a runtime only if its compiler is unavailable.
+- Reference harness implementations live in `tests/harness/reference_echo.py`, `reference_echo.js`, `reference_echo.go`, and `reference_echo.rs`.

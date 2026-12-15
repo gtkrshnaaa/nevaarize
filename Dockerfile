@@ -12,6 +12,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     procps \
     time \
     python3 \
+    nodejs \
+    golang-go \
+    rustc \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 

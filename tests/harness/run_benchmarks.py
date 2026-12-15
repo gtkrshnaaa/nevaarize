@@ -4,6 +4,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,9 @@ BINARY = ROOT / "bin" / "nevaarize"
 BENCH_STDLIB = ROOT / "tests" / "harness" / "benchStdlib.nva"
 HARNESS = ROOT / "docs" / "harness" / "echoHarness.nva"
 PY_HARNESS = ROOT / "tests" / "harness" / "reference_echo.py"
+JS_HARNESS = ROOT / "tests" / "harness" / "reference_echo.js"
+GO_HARNESS = ROOT / "tests" / "harness" / "reference_echo.go"
+RS_HARNESS = ROOT / "tests" / "harness" / "reference_echo.rs"
 
 
 def run_measured(args):
@@ -91,10 +95,9 @@ def bench_harness_roundtrip():
     }
 
 
-def bench_python_reference():
-    n = 300
+def bench_reference_command(label, command, n=300):
     proc = subprocess.Popen(
-        [sys.executable, str(PY_HARNESS)],
+        command,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -108,10 +111,11 @@ def bench_python_reference():
         proc.stdin.flush()
         response = proc.stdout.readline()
         if not response:
-            raise SystemExit("python reference ended early")
+            err = proc.stderr.read()
+            raise RuntimeError(f"{label} reference ended early: {err[:400]}")
         parsed = json.loads(response)
         if parsed.get("result", {}).get("n") != i:
-            raise SystemExit("python reference response mismatch")
+            raise RuntimeError(f"{label} reference response mismatch")
     elapsed_ms = (time.perf_counter() - start) * 1000.0
     proc.stdin.write('{"jsonrpc":"2.0","id":999,"method":"system.shutdown"}\n')
     proc.stdin.flush()
@@ -123,6 +127,47 @@ def bench_python_reference():
         "elapsed_ms": elapsed_ms,
         "messages_per_sec": n / (elapsed_ms / 1000.0),
     }
+
+
+def prepare_compiled_reference(source, out_path, command):
+    try:
+        subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, check=True)
+        return [str(out_path)]
+    except Exception:
+        return None
+
+
+def collect_reference_harnesses():
+    references = {}
+    references["python"] = bench_reference_command("python", [sys.executable, str(PY_HARNESS)])
+
+    node = shutil.which("node")
+    if node:
+        try:
+            references["node"] = bench_reference_command("node", [node, str(JS_HARNESS)])
+        except Exception as exc:
+            references["node"] = {"error": str(exc)}
+
+    go = shutil.which("go")
+    if go:
+        out_go = Path("/tmp/nva_reference_echo_go")
+        cmd = prepare_compiled_reference(GO_HARNESS, out_go, [go, "build", "-o", str(out_go), str(GO_HARNESS)])
+        if cmd:
+            try:
+                references["go"] = bench_reference_command("go", cmd)
+            except Exception as exc:
+                references["go"] = {"error": str(exc)}
+
+    rustc = shutil.which("rustc")
+    if rustc:
+        out_rs = Path("/tmp/nva_reference_echo_rs")
+        cmd = prepare_compiled_reference(RS_HARNESS, out_rs, [rustc, "-O", "-o", str(out_rs), str(RS_HARNESS)])
+        if cmd:
+            try:
+                references["rust"] = bench_reference_command("rust", cmd)
+            except Exception as exc:
+                references["rust"] = {"error": str(exc)}
+    return references
 
 
 def bench_python_json():
@@ -147,12 +192,12 @@ def main():
         return 1
     stdlib = bench_stdlib()
     harness = bench_harness_roundtrip()
-    python_ref = bench_python_reference()
+    references = collect_reference_harnesses()
     python_json = bench_python_json()
     report = {
         "nevaarize": stdlib,
         "harness_roundtrip": harness,
-        "python_reference": python_ref,
+        "references": references,
         "python_json": python_json,
     }
     print("=== Nevaarize Stdlib Benchmarks ===")
