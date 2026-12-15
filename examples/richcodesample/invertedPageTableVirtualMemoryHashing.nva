@@ -1,0 +1,330 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Inverted page table translation backed by hash anchor buckets and frame chains.
+// Table layout: [anchors, owners, pages, nextFrames, buckets, frameCount].
+
+print("=== Nevaarize Inverted Page Table Hashing Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] invertedPageTableVirtualMemoryHashing " + label)
+    }
+    return 0
+}
+
+func removeAt(list, idx) {
+    if (idx < 0 || idx >= list.size()) {
+        return 0
+    }
+    i = idx
+    while (i < list.size() - 1) {
+        list[i] = list[i + 1]
+        i = i + 1
+    }
+    list.pop()
+    return 1
+}
+
+func hashKey(pid, vpn, buckets) {
+    h = (pid * 131 + vpn * 17) % buckets
+    if (h < 0) {
+        h = -h
+    }
+    return h
+}
+
+func makeIpt(frameCount, buckets) {
+    anchors = []
+    i = 0
+    while (i < buckets) {
+        anchors.push(-1)
+        i = i + 1
+    }
+    owners = []
+    pages = []
+    nextFrames = []
+    i = 0
+    while (i < frameCount) {
+        owners.push(-1)
+        pages.push(-1)
+        nextFrames.push(-1)
+        i = i + 1
+    }
+    return [anchors, owners, pages, nextFrames, buckets, frameCount]
+}
+
+func findEntry(fs, pid, vpn) {
+    h = hashKey(pid, vpn, fs[4])
+    cur = fs[0][h]
+    steps = 0
+    while (cur != -1 && steps < fs[5]) {
+        if (fs[1][cur] == pid && fs[2][cur] == vpn) {
+            return cur
+        }
+        cur = fs[3][cur]
+        steps = steps + 1
+    }
+    return -1
+}
+
+func probeSteps(fs, pid, vpn) {
+    h = hashKey(pid, vpn, fs[4])
+    cur = fs[0][h]
+    steps = 0
+    while (cur != -1 && steps < fs[5]) {
+        steps = steps + 1
+        if (fs[1][cur] == pid && fs[2][cur] == vpn) {
+            return steps
+        }
+        cur = fs[3][cur]
+    }
+    return steps
+}
+
+func insertEntry(fs, pid, vpn) {
+    if (pid < 0 || vpn < 0) {
+        return -1
+    }
+    if (findEntry(fs, pid, vpn) != -1) {
+        return -1
+    }
+    frame = -1
+    i = 0
+    while (i < fs[5]) {
+        if (fs[1][i] == -1) {
+            frame = i
+            break
+        }
+        i = i + 1
+    }
+    if (frame == -1) {
+        return -1
+    }
+    h = hashKey(pid, vpn, fs[4])
+    fs[1][frame] = pid
+    fs[2][frame] = vpn
+    fs[3][frame] = fs[0][h]
+    fs[0][h] = frame
+    return frame
+}
+
+func removeEntry(fs, pid, vpn) {
+    h = hashKey(pid, vpn, fs[4])
+    cur = fs[0][h]
+    prev = -1
+    steps = 0
+    while (cur != -1 && steps < fs[5]) {
+        if (fs[1][cur] == pid && fs[2][cur] == vpn) {
+            if (prev == -1) {
+                fs[0][h] = fs[3][cur]
+            } else {
+                fs[3][prev] = fs[3][cur]
+            }
+            fs[1][cur] = -1
+            fs[2][cur] = -1
+            fs[3][cur] = -1
+            return cur
+        }
+        prev = cur
+        cur = fs[3][cur]
+        steps = steps + 1
+    }
+    return -1
+}
+
+func validateIpt(fs) {
+    inChain = []
+    i = 0
+    while (i < fs[5]) {
+        inChain.push(0)
+        i = i + 1
+    }
+    b = 0
+    while (b < fs[4]) {
+        cur = fs[0][b]
+        steps = 0
+        while (cur != -1) {
+            if (cur < 0 || cur >= fs[5]) {
+                return 0
+            }
+            if (steps > fs[5]) {
+                return 0
+            }
+            if (inChain[cur] != 0) {
+                return 0
+            }
+            if (fs[1][cur] == -1) {
+                return 0
+            }
+            if (hashKey(fs[1][cur], fs[2][cur], fs[4]) != b) {
+                return 0
+            }
+            inChain[cur] = 1
+            cur = fs[3][cur]
+            steps = steps + 1
+        }
+        b = b + 1
+    }
+    i = 0
+    while (i < fs[5]) {
+        if (fs[1][i] == -1) {
+            if (inChain[i] != 0 || fs[2][i] != -1 || fs[3][i] != -1) {
+                return 0
+            }
+        } else {
+            if (inChain[i] != 1) {
+                return 0
+            }
+            if (fs[2][i] < 0) {
+                return 0
+            }
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+fs = makeIpt(16, 8)
+check(validateIpt(fs) == 1, "fresh table valid")
+check(findEntry(fs, 1, 1) == -1, "empty table lookup misses")
+check(removeEntry(fs, 1, 1) == -1, "empty table removal misses")
+check(hashKey(1, 1, 8) == hashKey(0, 4, 8), "crafted pair hashes to same bucket")
+
+f0 = insertEntry(fs, 1, 1)
+f1 = insertEntry(fs, 0, 4)
+check(f0 == 0 && f1 == 1, "first entries allocated low frames")
+check(fs[0][4] == 1 && fs[3][1] == 0 && fs[3][0] == -1, "collisions prepend onto anchor chain")
+check(findEntry(fs, 1, 1) == 0 && findEntry(fs, 0, 4) == 1, "chain lookup resolves both owners")
+check(probeSteps(fs, 0, 4) == 1 && probeSteps(fs, 1, 1) == 2, "head and tail probes count chain hops")
+check(insertEntry(fs, 1, 1) == -1, "duplicate mapping rejected")
+check(insertEntry(fs, -1, 5) == -1 && insertEntry(fs, 5, -2) == -1, "negative pid or vpn rejected")
+check(validateIpt(fs) == 1, "table valid after collision insert")
+
+i = 2
+while (i < 16) {
+    frame = insertEntry(fs, i, i * 3)
+    check(frame == i, "sequential frame allocation " + "slot")
+    i = i + 1
+}
+check(validateIpt(fs) == 1, "full table maintains chain invariants")
+check(findEntry(fs, 1, 1) == 0 && findEntry(fs, 0, 4) == 1 && findEntry(fs, 15, 45) == 15, "all inserted frames resolvable")
+check(insertEntry(fs, 99, 99) == -1, "full table rejects new mapping")
+check(probeSteps(fs, 99, 99) >= 0, "probe on absent key terminates")
+
+fs2 = makeIpt(8, 4)
+check(hashKey(0, 0, 4) == 0 && hashKey(1, 1, 4) == 0 && hashKey(2, 2, 4) == 0 && hashKey(0, 4, 4) == 0, "four crafted keys share bucket zero")
+check(insertEntry(fs2, 0, 0) == 0, "first chain entry frame zero")
+check(insertEntry(fs2, 1, 1) == 1, "second chain entry frame one")
+check(insertEntry(fs2, 2, 2) == 2, "third chain entry frame two")
+check(insertEntry(fs2, 0, 4) == 3, "fourth chain entry frame three")
+check(fs2[0][0] == 3 && fs2[3][3] == 2 && fs2[3][2] == 1 && fs2[3][1] == 0, "four node collision chain built")
+check(probeSteps(fs2, 0, 4) == 1, "head probe one step")
+check(probeSteps(fs2, 2, 2) == 2, "second probe two steps")
+check(probeSteps(fs2, 1, 1) == 3, "third probe three steps")
+check(probeSteps(fs2, 0, 0) == 4, "tail probe four steps")
+
+removedMid = removeEntry(fs2, 2, 2)
+check(removedMid == 2, "middle chain entry removed")
+check(fs2[3][3] == 1 && fs2[3][1] == 0, "middle removal relinks predecessor")
+check(findEntry(fs2, 2, 2) == -1 && probeSteps(fs2, 2, 2) == 3, "removed key misses after shortened walk")
+check(probeSteps(fs2, 1, 1) == 2 && probeSteps(fs2, 0, 0) == 3, "remaining chain probes shortened")
+check(validateIpt(fs2) == 1, "table valid after middle removal")
+
+removedHead = removeEntry(fs2, 0, 4)
+check(removedHead == 3 && fs2[0][0] == 1, "head removal advances anchor to next link")
+check(probeSteps(fs2, 1, 1) == 1 && probeSteps(fs2, 0, 0) == 2, "head removal shortens probes")
+check(validateIpt(fs2) == 1, "table valid after head removal")
+
+reused = insertEntry(fs2, 2, 2)
+check(reused == 2, "lowest free frame reused")
+check(fs2[0][0] == 2 && probeSteps(fs2, 2, 2) == 1 && probeSteps(fs2, 1, 1) == 2 && probeSteps(fs2, 0, 0) == 3, "reinserted key heads chain")
+check(validateIpt(fs2) == 1, "table valid after frame reuse")
+
+removedTail = removeEntry(fs2, 0, 0)
+check(removedTail == 0 && findEntry(fs2, 0, 0) == -1, "tail removal clears final link")
+check(fs2[3][1] == -1 && fs2[3][2] == 1, "tail predecessor becomes chain end")
+check(removeEntry(fs2, 0, 0) == -1, "repeated removal misses cleanly")
+check(validateIpt(fs2) == 1, "table valid after tail removal")
+
+fsS = makeIpt(24, 7)
+mPid = []
+mVpn = []
+mFrame = []
+seed = 7777
+ops = 0
+bad = 0
+while (ops < 300) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    if (seed % 10 < 6) {
+        pid = seed % 7
+        vpn = (seed / 7) % 9
+        modelIdx = -1
+        k = 0
+        while (k < mPid.size()) {
+            if (mPid[k] == pid && mVpn[k] == vpn) {
+                modelIdx = k
+            }
+            k = k + 1
+        }
+        frame = insertEntry(fsS, pid, vpn)
+        if (modelIdx != -1) {
+            if (frame != -1) {
+                bad = bad + 1
+            }
+        } else {
+            if (frame == -1) {
+                if (mPid.size() < 24) {
+                    bad = bad + 1
+                }
+            } else {
+                mPid.push(pid)
+                mVpn.push(vpn)
+                mFrame.push(frame)
+            }
+        }
+    } else {
+        if (mPid.size() > 0) {
+            pick = seed % mPid.size()
+            pid = mPid[pick]
+            vpn = mVpn[pick]
+            expectedFrame = mFrame[pick]
+            removeAt(mPid, pick)
+            removeAt(mVpn, pick)
+            removeAt(mFrame, pick)
+            if (removeEntry(fsS, pid, vpn) != expectedFrame) {
+                bad = bad + 1
+            }
+        } else {
+            if (removeEntry(fsS, 1, 2) != -1) {
+                bad = bad + 1
+            }
+        }
+    }
+    if (validateIpt(fsS) != 1) {
+        bad = bad + 1
+    }
+    if (ops % 15 == 0) {
+        k = 0
+        while (k < mPid.size()) {
+            if (findEntry(fsS, mPid[k], mVpn[k]) != mFrame[k]) {
+                bad = bad + 1
+            }
+            k = k + 1
+        }
+    }
+    ops = ops + 1
+}
+check(bad == 0, "randomized lookups inserts and removals match model")
+check(mPid.size() <= 24 && mPid.size() == mFrame.size(), "model size bounded and aligned")
+check(validateIpt(fsS) == 1, "stress table validates after all operations")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] invertedPageTableVirtualMemoryHashing verified in", elapsed, "ms")
+} else {
+    print("[FAIL] invertedPageTableVirtualMemoryHashing had", fails[0], "failed assertions")
+}
