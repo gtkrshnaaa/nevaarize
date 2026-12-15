@@ -1,0 +1,197 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Tabu Search with short term move memory, tenure expiry and aspiration criterion
+print("=== Nevaarize Tabu Search Short Term Memory Tenure ===")
+
+failRef = [0]
+
+func check(cond, label, fails) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+cityCount = 5
+distMatrix = [
+    [0, 4, 9, 7, 6],
+    [4, 0, 3, 8, 5],
+    [9, 3, 0, 2, 7],
+    [7, 8, 2, 0, 4],
+    [6, 5, 7, 4, 0]
+]
+
+func cloneTour(tour) {
+    copy = []
+    i = 0
+    while (i < tour.size()) {
+        copy.push(tour[i])
+        i = i + 1
+    }
+    return copy
+}
+
+func tourLength(tour, dist) {
+    n = tour.size()
+    total = 0
+    i = 0
+    while (i < n) {
+        a = tour[i]
+        b = tour[(i + 1) % n]
+        total = total + dist[a][b]
+        i = i + 1
+    }
+    return total
+}
+
+func tabuKey(a, b) {
+    lo = a
+    hi = b
+    if (lo > hi) {
+        lo = b
+        hi = a
+    }
+    return lo * 100 + hi
+}
+
+func isTabuMove(tabuMap, key, stepIndex) {
+    if (!tabuMap.has(key)) {
+        return 0
+    }
+    if (stepIndex < tabuMap[key]) {
+        return 1
+    }
+    return 0
+}
+
+func dfsOptimalTour(cur, depth, cost, dist, n, visited, bestRef) {
+    if (depth == n) {
+        total = cost + dist[cur][0]
+        if (total < bestRef[0]) {
+            bestRef[0] = total
+        }
+        return
+    }
+    i = 1
+    while (i < n) {
+        if (visited[i] == 0) {
+            visited[i] = 1
+            dfsOptimalTour(i, depth + 1, cost + dist[cur][i], dist, n, visited, bestRef)
+            visited[i] = 0
+        }
+        i = i + 1
+    }
+}
+
+func bruteForceOptimalTour(dist, n) {
+    bestRef = [1000000]
+    visited = []
+    i = 0
+    while (i < n) {
+        visited.push(0)
+        i = i + 1
+    }
+    visited[0] = 1
+    dfsOptimalTour(0, 1, 0, dist, n, visited, bestRef)
+    return bestRef[0]
+}
+
+func runTabuSearch(startTour, dist, maxSteps, tenure) {
+    tour = cloneTour(startTour)
+    bestTour = cloneTour(tour)
+    bestLen = tourLength(tour, dist)
+    tabuMap = {}
+    step = 0
+    improvements = 0
+    while (step < maxSteps) {
+        candBestLen = 1000000
+        candBestTour = []
+        candBestKey = -1
+        i = 0
+        while (i < cityCount) {
+            j = i + 1
+            while (j < cityCount) {
+                candidate = cloneTour(tour)
+                tmp = candidate[i]
+                candidate[i] = candidate[j]
+                candidate[j] = tmp
+                candLen = tourLength(candidate, dist)
+                key = tabuKey(tour[i], tour[j])
+                tabu = isTabuMove(tabuMap, key, step)
+                allowed = 1
+                if (tabu == 1 && candLen >= bestLen) {
+                    allowed = 0
+                }
+                if (allowed == 1 && candLen < candBestLen) {
+                    candBestLen = candLen
+                    candBestTour = candidate
+                    candBestKey = key
+                }
+                j = j + 1
+            }
+            i = i + 1
+        }
+        if (candBestKey == -1) {
+            return [bestLen, bestTour, step, improvements]
+        }
+        tour = candBestTour
+        tabuMap[candBestKey] = step + tenure
+        if (candBestLen < bestLen) {
+            bestLen = candBestLen
+            bestTour = cloneTour(tour)
+            improvements = improvements + 1
+        }
+        step = step + 1
+    }
+    return [bestLen, bestTour, step, improvements]
+}
+
+// Tabu tenure mechanics
+tabuTest = {}
+keyA = tabuKey(1, 3)
+check(keyA == tabuKey(3, 1), "tabu key must be symmetric", failRef)
+check(isTabuMove(tabuTest, keyA, 2) == 0, "empty tabu map should not contain key", failRef)
+tabuTest[keyA] = 5
+check(isTabuMove(tabuTest, keyA, 2) == 1, "move should be tabu before expiry", failRef)
+check(isTabuMove(tabuTest, keyA, 4) == 1, "move should remain tabu one step before expiry", failRef)
+check(isTabuMove(tabuTest, keyA, 5) == 0, "move should expire at tenure boundary", failRef)
+check(isTabuMove(tabuTest, keyA, 9) == 0, "move should stay expired", failRef)
+
+startTour = [0, 2, 4, 1, 3]
+initialLen = tourLength(startTour, distMatrix)
+optimalLen = bruteForceOptimalTour(distMatrix, cityCount)
+resultA = runTabuSearch(startTour, distMatrix, 60, 3)
+resultB = runTabuSearch(startTour, distMatrix, 60, 3)
+
+check(initialLen == 36, "initial tour length mismatch", failRef)
+check(resultA[0] < initialLen, "tabu search should improve initial tour", failRef)
+check(resultA[0] >= optimalLen, "tabu tour shorter than true optimum impossible", failRef)
+check(tourLength(resultA[1], distMatrix) == resultA[0], "tabu best tour length mismatch", failRef)
+check(resultA[2] == 60, "tabu search should complete all steps", failRef)
+check(resultA[3] > 0, "tabu search should record improvements", failRef)
+check(resultA[0] == resultB[0], "tabu search result not deterministic", failRef)
+sameTour = 1
+i = 0
+while (i < cityCount) {
+    if (resultA[1][i] != resultB[1][i]) {
+        sameTour = 0
+    }
+    i = i + 1
+}
+check(sameTour == 1, "tabu best tour not deterministic", failRef)
+
+// Boundary: zero step search returns starting tour unchanged
+zeroResult = runTabuSearch(startTour, distMatrix, 0, 3)
+check(zeroResult[0] == initialLen && zeroResult[2] == 0, "zero step tabu search mismatch", failRef)
+
+print("  cities: 5, steps: 60, tenure: 3")
+print("  initial tour length:", initialLen, "optimal:", optimalLen)
+print("  tabu best tour length:", resultA[0], "tour:", resultA[1], "improvements:", resultA[3])
+
+if (failRef[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] tabuSearchShortTermMemoryTenure verified in", elapsed, "ms")
+} else {
+    print("[FAIL] tabuSearchShortTermMemoryTenure had", failRef[0], "assertion failures")
+}
