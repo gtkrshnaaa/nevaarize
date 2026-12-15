@@ -1,0 +1,215 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize H3 Hexagonal Hierarchical Cell Model ===")
+
+failures = 0
+
+// Child 0 is the center, children 1..6 follow the six axial directions.
+offQ = [0, 1, 1, 0, -1, -1, 0]
+offR = [0, 0, -1, -1, 0, 1, 1]
+
+func absValue(v) {
+    if (v < 0) { return -v }
+    return v
+}
+
+func pow7(exp) {
+    result = 1
+    i = 0
+    while (i < exp) {
+        result = result * 7
+        i = i + 1
+    }
+    return result
+}
+
+func hexDistance(q1, r1, q2, r2) {
+    dq = q1 - q2
+    dr = r1 - r2
+    adq = absValue(dq)
+    adr = absValue(dr)
+    ads = absValue(dq + dr)
+    return (adq + adr + ads) / 2
+}
+
+func baseCellId(base) {
+    if (base < 0 || base > 6) { return -1 }
+    return base
+}
+
+func childCell(cellId, childIdx) {
+    if (childIdx < 0 || childIdx > 6) { return -1 }
+    return cellId * 7 + childIdx
+}
+
+func parentCell(cellId, resolution) {
+    if (resolution <= 0) { return -1 }
+    return cellId / 7
+}
+
+func cellResolutionCount(resolution) {
+    return pow7(resolution + 1)
+}
+
+func cellCenter(cellId, resolution) {
+    p7 = pow7(resolution)
+    base = cellId / p7
+    path = cellId % p7
+    q = offQ[base]
+    r = offR[base]
+    level = 1
+    while (level <= resolution) {
+        divisor = pow7(resolution - level)
+        digit = (path / divisor) % 7
+        q = q * 3 + offQ[digit]
+        r = r * 3 + offR[digit]
+        level = level + 1
+    }
+    return [q, r]
+}
+
+func cellDigitAt(cellId, resolution, level) {
+    if (level <= 0 || level > resolution) { return -1 }
+    p7 = pow7(resolution)
+    path = cellId % p7
+    divisor = pow7(resolution - level)
+    return (path / divisor) % 7
+}
+
+// Validate base cells and their seven children at resolution 1.
+baseId = baseCellId(2)
+if (baseId != 2) {
+    failures = failures + 1
+    print("  [FAIL] base cell id rejected")
+}
+baseCenter = cellCenter(baseId, 0)
+childIds = []
+childCenters = []
+digit = 0
+while (digit < 7) {
+    cid = childCell(baseId, digit)
+    childIds.push(cid)
+    center = cellCenter(cid, 1)
+    childCenters.push(center)
+    expectedQ = baseCenter[0] * 3 + offQ[digit]
+    expectedR = baseCenter[1] * 3 + offR[digit]
+    if (center[0] != expectedQ || center[1] != expectedR) {
+        failures = failures + 1
+        print("  [FAIL] child center coordinate mismatch for digit", digit)
+    }
+    if (parentCell(cid, 1) != baseId) {
+        failures = failures + 1
+        print("  [FAIL] parent recovery mismatch for child", digit)
+    }
+    if (childCell(baseId, -1) != -1 || childCell(baseId, 7) != -1) {
+        failures = failures + 1
+        print("  [FAIL] invalid child index accepted")
+    }
+    digit = digit + 1
+}
+centerChild = childIds[0]
+ringDistanceOk = 1
+digit = 1
+while (digit < 7) {
+    dist = hexDistance(childCenters[0][0], childCenters[0][1], childCenters[digit][0], childCenters[digit][1])
+    if (dist != 1) { ringDistanceOk = 0 }
+    digit = digit + 1
+}
+if (ringDistanceOk != 1) {
+    failures = failures + 1
+    print("  [FAIL] ring children are not at hex distance one from center")
+}
+if (hexDistance(childCenters[1][0], childCenters[1][1], childCenters[2][0], childCenters[2][1]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] adjacent ring children should share an edge distance")
+}
+
+// Multi-level path and parent chain.
+rootBase = 3
+level1Cell = childCell(rootBase, 4)
+level2Cell = childCell(level1Cell, 2)
+level3Cell = childCell(level2Cell, 6)
+if (parentCell(level3Cell, 3) != level2Cell || parentCell(level2Cell, 2) != level1Cell || parentCell(level1Cell, 1) != rootBase) {
+    failures = failures + 1
+    print("  [FAIL] multi-level parent chain mismatch")
+}
+if (parentCell(rootBase, 0) != -1) {
+    failures = failures + 1
+    print("  [FAIL] root parent should be invalid")
+}
+if (cellDigitAt(level3Cell, 3, 1) != 4 || cellDigitAt(level3Cell, 3, 2) != 2 || cellDigitAt(level3Cell, 3, 3) != 6) {
+    failures = failures + 1
+    print("  [FAIL] hierarchical digit extraction mismatch")
+}
+c1 = cellCenter(level1Cell, 1)
+c2 = cellCenter(level2Cell, 2)
+c3 = cellCenter(level3Cell, 3)
+if (c2[0] != c1[0] * 3 + offQ[2] || c2[1] != c1[1] * 3 + offR[2]) {
+    failures = failures + 1
+    print("  [FAIL] level two coordinate scaling mismatch")
+}
+if (c3[0] != c2[0] * 3 + offQ[6] || c3[1] != c2[1] * 3 + offR[6]) {
+    failures = failures + 1
+    print("  [FAIL] level three coordinate scaling mismatch")
+}
+
+// Resolution cell counts and unique coordinate mapping.
+expectedCounts = [7, 49, 343, 2401]
+res = 0
+while (res < 4) {
+    count = cellResolutionCount(res)
+    if (count != expectedCounts[res]) {
+        failures = failures + 1
+        print("  [FAIL] resolution cell count mismatch at level", res)
+    }
+    res = res + 1
+}
+
+coordSeen = {}
+uniqueRes2 = 1
+res2Count = cellResolutionCount(2)
+i = 0
+while (i < res2Count) {
+    center = cellCenter(i, 2)
+    key = (center[0] + 4096) * 100000 + (center[1] + 4096)
+    if (coordSeen.has(key)) {
+        uniqueRes2 = 0
+    }
+    coordSeen[key] = 1
+    if (i >= 7) {
+        parentId = parentCell(i, 2)
+        parentCenter = cellCenter(parentId, 1)
+        digitVal = i % 7
+        wantedQ = parentCenter[0] * 3 + offQ[digitVal]
+        wantedR = parentCenter[1] * 3 + offR[digitVal]
+        if (center[0] != wantedQ || center[1] != wantedR) {
+            uniqueRes2 = 0
+        }
+    }
+    i = i + 1
+}
+if (uniqueRes2 != 1 || coordSeen.size() != 343) {
+    failures = failures + 1
+    print("  [FAIL] resolution two coordinate uniqueness or parent scaling failed")
+}
+
+// Resolution scaling shrinks spacing as levels grow.
+cRes0 = cellCenter(1, 0)
+cRes1 = cellCenter(childCell(1, 0), 1)
+cRes2 = cellCenter(childCell(childCell(1, 0), 0), 2)
+if (cRes0[0] != cRes1[0] / 3 || cRes1[0] != cRes2[0] / 3) {
+    failures = failures + 1
+    print("  [FAIL] centered child scaling mismatch")
+}
+if (cRes1[1] != cRes0[1] * 3 || cRes2[1] != cRes1[1] * 3) {
+    failures = failures + 1
+    print("  [FAIL] centered child r scaling mismatch")
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] uberH3HexagonalHierarchicalCellModel verified in", elapsed, "ms")
+} else {
+    print("[FAIL] uberH3HexagonalHierarchicalCellModel had", failures, "assertion failures")
+}
