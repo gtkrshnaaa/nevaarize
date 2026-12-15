@@ -1,0 +1,239 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Autocomplete search index using a prefix trie augmented with top-k popularity heaps
+
+print("=== Nevaarize Full Text Prefix Trie Top K Popularity Heap ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+maxNodes = 256
+maxTopK = 3
+nodeCount = 1
+seqCounter = 0
+
+transitions = []
+i = 0
+while (i < maxNodes * 26) {
+    transitions.push(-1)
+    i = i + 1
+}
+
+nodeHeaps = []
+i = 0
+while (i < maxNodes) {
+    nodeHeaps.push([])
+    i = i + 1
+}
+
+func pushCandidate(nodeId, score, word) {
+    heap = nodeHeaps[nodeId]
+    if (heap.size() < maxTopK) {
+        heap.push([score, word])
+        idx = heap.size() - 1
+        done = 0
+        while (done == 0 && idx > 0) {
+            parent = (idx - 1) / 2
+            if (heap[idx][0] < heap[parent][0]) {
+                tmp = heap[idx]
+                heap[idx] = heap[parent]
+                heap[parent] = tmp
+                idx = parent
+            } else {
+                done = 1
+            }
+        }
+    } elif (score > heap[0][0]) {
+        heap[0] = [score, word]
+        idx = 0
+        done = 0
+        while (done == 0) {
+            left = idx * 2 + 1
+            if (left >= heap.size()) {
+                done = 1
+            } else {
+                smallest = left
+                right = left + 1
+                if (right < heap.size() && heap[right][0] < heap[left][0]) {
+                    smallest = right
+                }
+                if (heap[idx][0] <= heap[smallest][0]) {
+                    done = 1
+                } else {
+                    tmp = heap[idx]
+                    heap[idx] = heap[smallest]
+                    heap[smallest] = tmp
+                    idx = smallest
+                }
+            }
+        }
+    }
+    nodeHeaps[nodeId] = heap
+}
+
+func insertWord(word, popularity) {
+    n = s.length(word)
+    if (n == 0) {
+        return
+    }
+    seqCounter = seqCounter + 1
+    score = popularity * 1000 + (500 - seqCounter)
+    pushCandidate(0, score, word)
+    curr = 0
+    i = 0
+    while (i < n) {
+        ch = s.charAt(word, i)
+        idx = s.indexOf(alphabet, ch)
+        if (idx < 0) {
+            return
+        }
+        pos = curr * 26 + idx
+        nxt = transitions[pos]
+        if (nxt == -1) {
+            nxt = nodeCount
+            nodeCount = nodeCount + 1
+            transitions[pos] = nxt
+        }
+        curr = nxt
+        pushCandidate(curr, score, word)
+        i = i + 1
+    }
+}
+
+func topWords(heap, k) {
+    result = []
+    if (k <= 0 || heap.size() == 0) {
+        return result
+    }
+    used = []
+    i = 0
+    while (i < heap.size()) {
+        used.push(0)
+        i = i + 1
+    }
+    step = 0
+    while (step < k && step < heap.size()) {
+        bestIdx = -1
+        bestScore = -1000000000
+        i = 0
+        while (i < heap.size()) {
+            if (used[i] == 0 && heap[i][0] > bestScore) {
+                bestScore = heap[i][0]
+                bestIdx = i
+            }
+            i = i + 1
+        }
+        if (bestIdx != -1) {
+            used[bestIdx] = 1
+            result.push(heap[bestIdx][1])
+        }
+        step = step + 1
+    }
+    return result
+}
+
+func queryPrefix(prefix, k) {
+    curr = 0
+    i = 0
+    n = s.length(prefix)
+    while (i < n) {
+        idx = s.indexOf(alphabet, s.charAt(prefix, i))
+        if (idx < 0) {
+            return []
+        }
+        nxt = transitions[curr * 26 + idx]
+        if (nxt == -1) {
+            return []
+        }
+        curr = nxt
+        i = i + 1
+    }
+    return topWords(nodeHeaps[curr], k)
+}
+
+func equalWords(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func validateHeaps() {
+    violations = 0
+    n = 0
+    while (n < nodeCount) {
+        heap = nodeHeaps[n]
+        if (heap.size() > maxTopK) {
+            violations = violations + 1
+        }
+        idx = 0
+        while (idx < heap.size()) {
+            left = idx * 2 + 1
+            right = left + 1
+            if (left < heap.size() && heap[idx][0] > heap[left][0]) {
+                violations = violations + 1
+            }
+            if (right < heap.size() && heap[idx][0] > heap[right][0]) {
+                violations = violations + 1
+            }
+            idx = idx + 1
+        }
+        n = n + 1
+    }
+    return violations
+}
+
+failures = 0
+insertWord("code", 10)
+insertWord("coder", 5)
+insertWord("coding", 8)
+insertWord("coffee", 12)
+insertWord("cat", 20)
+insertWord("car", 7)
+insertWord("care", 9)
+insertWord("carbon", 15)
+insertWord("dog", 30)
+insertWord("c", 25)
+insertWord("a", 4)
+insertWord("zebra", 3)
+insertWord("ape", 6)
+insertWord("app", 11)
+insertWord("apple", 14)
+
+failures = failures + check(equalWords(queryPrefix("co", 2), ["coffee", "code"]) == 1, "prefix co top two must respect popularity")
+failures = failures + check(equalWords(queryPrefix("co", 3), ["coffee", "code", "coding"]) == 1, "prefix co top three must respect popularity")
+failures = failures + check(equalWords(queryPrefix("car", 3), ["carbon", "care", "car"]) == 1, "prefix car top three must respect popularity")
+failures = failures + check(equalWords(queryPrefix("ca", 2), ["cat", "carbon"]) == 1, "prefix ca top two must respect popularity")
+failures = failures + check(equalWords(queryPrefix("ap", 2), ["apple", "app"]) == 1, "prefix ap top two must respect popularity")
+failures = failures + check(equalWords(queryPrefix("code", 2), ["code", "coder"]) == 1, "prefix code must include shorter exact word first")
+failures = failures + check(equalWords(queryPrefix("", 2), ["dog", "c"]) == 1, "empty prefix must return global top two")
+failures = failures + check(queryPrefix("missing", 3).size() == 0, "missing prefix must return empty result")
+failures = failures + check(queryPrefix("z", 1).size() == 1 && queryPrefix("z", 1)[0] == "zebra", "single char prefix must return best match")
+failures = failures + check(nodeHeaps[0].size() == maxTopK, "root popularity heap must remain bounded by top k cap")
+failures = failures + check(validateHeaps() == 0, "all trie node heaps must satisfy bounded min heap property")
+
+print("  Trie nodes allocated:", nodeCount)
+print("  Root top three:", queryPrefix("", 3))
+print("  Prefix co top three:", queryPrefix("co", 3))
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] fullTextPrefixTrieTopKPopularityHeap verified in", elapsed, "ms")
+} else {
+    print("[FAIL] fullTextPrefixTrieTopKPopularityHeap had", failures, "assertion failures")
+}
