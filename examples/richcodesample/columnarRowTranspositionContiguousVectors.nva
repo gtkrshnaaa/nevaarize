@@ -1,0 +1,419 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Row to columnar storage transposing tuple batches into contiguous column vectors
+print("=== Nevaarize Columnar Row Transposition Suite ===")
+
+failures = 0
+
+func createEmptyColumns(colCount) {
+    cols = []
+    i = 0
+    while (i < colCount) {
+        cols.push([])
+        i = i + 1
+    }
+    return cols
+}
+
+func validateRows(rows, colCount) {
+    i = 0
+    while (i < rows.size()) {
+        if (rows[i].size() != colCount) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func validateColumns(columns, rowCount) {
+    if (columns.size() == 0) {
+        if (rowCount == 0) {
+            return 1
+        }
+        return 0
+    }
+    i = 0
+    while (i < columns.size()) {
+        if (columns[i].size() != rowCount) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func rowsToColumns(rows, colCount) {
+    cols = createEmptyColumns(colCount)
+    rIdx = 0
+    while (rIdx < rows.size()) {
+        row = rows[rIdx]
+        cIdx = 0
+        while (cIdx < colCount) {
+            arr = cols[cIdx]
+            arr.push(row[cIdx])
+            cols[cIdx] = arr
+            cIdx = cIdx + 1
+        }
+        rIdx = rIdx + 1
+    }
+    return cols
+}
+
+func columnsToRows(columns, rowCount) {
+    builtRows = []
+    if (columns.size() == 0) {
+        return builtRows
+    }
+    cIdx = 0
+    while (cIdx < columns.size()) {
+        if (columns[cIdx].size() != rowCount) {
+            return builtRows
+        }
+        cIdx = cIdx + 1
+    }
+    rIdx = 0
+    while (rIdx < rowCount) {
+        row = []
+        cIdx = 0
+        while (cIdx < columns.size()) {
+            row.push(columns[cIdx][rIdx])
+            cIdx = cIdx + 1
+        }
+        builtRows.push(row)
+        rIdx = rIdx + 1
+    }
+    return builtRows
+}
+
+func sliceColumn(col, startIdx, endIdx) {
+    out = []
+    i = startIdx
+    while (i < endIdx) {
+        out.push(col[i])
+        i = i + 1
+    }
+    return out
+}
+
+func columnsSlice(columns, startIdx, endIdx) {
+    out = []
+    cIdx = 0
+    while (cIdx < columns.size()) {
+        out.push(sliceColumn(columns[cIdx], startIdx, endIdx))
+        cIdx = cIdx + 1
+    }
+    return out
+}
+
+func projectColumns(columns, colIndices) {
+    out = []
+    i = 0
+    while (i < colIndices.size()) {
+        srcIdx = colIndices[i]
+        src = columns[srcIdx]
+        copied = []
+        j = 0
+        while (j < src.size()) {
+            copied.push(src[j])
+            j = j + 1
+        }
+        out.push(copied)
+        i = i + 1
+    }
+    return out
+}
+
+func makeBatch(rows, colNames) {
+    if (validateRows(rows, colNames.size()) != 1) {
+        return [[], colNames, -1]
+    }
+    return [rowsToColumns(rows, colNames.size()), colNames, rows.size()]
+}
+
+func appendBatchRow(batch, row) {
+    batchCols = batch[0]
+    if (row.size() != batchCols.size()) {
+        return 0
+    }
+    cIdx = 0
+    while (cIdx < batchCols.size()) {
+        arr = batchCols[cIdx]
+        arr.push(row[cIdx])
+        batchCols[cIdx] = arr
+        cIdx = cIdx + 1
+    }
+    batch[0] = batchCols
+    batch[2] = batch[2] + 1
+    return 1
+}
+
+func batchToRows(batch) {
+    if (batch[2] < 0) {
+        return []
+    }
+    return columnsToRows(batch[0], batch[2])
+}
+
+func columnSumInts(column) {
+    total = 0
+    i = 0
+    while (i < column.size()) {
+        total = total + column[i]
+        i = i + 1
+    }
+    return total
+}
+
+func columnMinInt(column) {
+    if (column.size() == 0) {
+        return 0
+    }
+    mn = column[0]
+    i = 1
+    while (i < column.size()) {
+        if (column[i] < mn) {
+            mn = column[i]
+        }
+        i = i + 1
+    }
+    return mn
+}
+
+func columnMaxInt(column) {
+    if (column.size() == 0) {
+        return 0
+    }
+    mx = column[0]
+    i = 1
+    while (i < column.size()) {
+        if (column[i] > mx) {
+            mx = column[i]
+        }
+        i = i + 1
+    }
+    return mx
+}
+
+func distinctStringCount(column) {
+    seen = {}
+    count = 0
+    i = 0
+    while (i < column.size()) {
+        val = column[i]
+        if (!seen.has(val)) {
+            seen[val] = 1
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func rowsEqual(rowsA, rowsB) {
+    if (rowsA.size() != rowsB.size()) {
+        return 0
+    }
+    i = 0
+    while (i < rowsA.size()) {
+        if (rowsA[i].size() != rowsB[i].size()) {
+            return 0
+        }
+        j = 0
+        while (j < rowsA[i].size()) {
+            if (rowsA[i][j] != rowsB[i][j]) {
+                return 0
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func arrayEqualsInts(arr, expected) {
+    if (arr.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func arrayEqualsStrings(arr, expected) {
+    if (arr.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+colNames = ["id", "color", "amount"]
+rows = [
+    [1, "red", 100],
+    [2, "green", 200],
+    [3, "blue", 150],
+    [4, "red", 300]
+]
+if (validateRows(rows, 3) != 1) {
+    failures = failures + 1
+    print("  [FAIL] valid row batch rejected")
+}
+columns = rowsToColumns(rows, 3)
+if (columns.size() != 3 || validateColumns(columns, 4) != 1) {
+    failures = failures + 1
+    print("  [FAIL] transposed column vectors are not contiguous")
+}
+if (!arrayEqualsInts(columns[0], [1, 2, 3, 4])) {
+    failures = failures + 1
+    print("  [FAIL] id column values mismatch")
+}
+if (!arrayEqualsStrings(columns[1], ["red", "green", "blue", "red"])) {
+    failures = failures + 1
+    print("  [FAIL] color column values mismatch")
+}
+if (!arrayEqualsInts(columns[2], [100, 200, 150, 300])) {
+    failures = failures + 1
+    print("  [FAIL] amount column values mismatch")
+}
+
+// Roundtrip back to rows
+rebuilt = columnsToRows(columns, 4)
+if (rowsEqual(rows, rebuilt) != 1) {
+    failures = failures + 1
+    print("  [FAIL] columns to rows roundtrip mismatch")
+}
+
+// Column statistics computed directly on contiguous vectors
+if (columnSumInts(columns[0]) != 10 || columnSumInts(columns[2]) != 750) {
+    failures = failures + 1
+    print("  [FAIL] column sum mismatch")
+}
+if (columnMinInt(columns[0]) != 1 || columnMaxInt(columns[0]) != 4 || columnMinInt(columns[2]) != 100 || columnMaxInt(columns[2]) != 300) {
+    failures = failures + 1
+    print("  [FAIL] column min or max mismatch")
+}
+if (distinctStringCount(columns[1]) != 3) {
+    failures = failures + 1
+    print("  [FAIL] distinct color count mismatch")
+}
+
+// Row range slicing preserves column alignment
+slicedCols = columnsSlice(columns, 1, 3)
+if (slicedCols.size() != 3 || validateColumns(slicedCols, 2) != 1) {
+    failures = failures + 1
+    print("  [FAIL] sliced columns not contiguous")
+}
+slicedRows = columnsToRows(slicedCols, 2)
+expectedSlice = [
+    [2, "green", 200],
+    [3, "blue", 150]
+]
+if (rowsEqual(slicedRows, expectedSlice) != 1) {
+    failures = failures + 1
+    print("  [FAIL] sliced row range mismatch")
+}
+
+// Column projection reorders contiguous vectors
+projected = projectColumns(columns, [2, 0])
+projectedRows = columnsToRows(projected, 4)
+expectedProjected = [
+    [100, 1],
+    [200, 2],
+    [150, 3],
+    [300, 4]
+]
+if (rowsEqual(projectedRows, expectedProjected) != 1) {
+    failures = failures + 1
+    print("  [FAIL] projected columns roundtrip mismatch")
+}
+
+// Batch append maintains vector lengths
+batch = makeBatch(rows, colNames)
+if (batch[2] != 4 || batch[0].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] batch creation mismatch")
+}
+if (appendBatchRow(batch, [5, "green", 250]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] batch row append rejected")
+}
+if (batch[2] != 5 || validateColumns(batch[0], 5) != 1) {
+    failures = failures + 1
+    print("  [FAIL] batch append disrupted contiguous vectors")
+}
+if (appendBatchRow(batch, [6, "yellow"]) != 0) {
+    failures = failures + 1
+    print("  [FAIL] ragged batch row append should be rejected")
+}
+appendedRows = batchToRows(batch)
+if (appendedRows.size() != 5) {
+    failures = failures + 1
+    print("  [FAIL] appended batch reconstruction size mismatch")
+}
+if (appendedRows[4].size() != 3 || appendedRows[4][0] != 5 || appendedRows[4][1] != "green" || appendedRows[4][2] != 250) {
+    failures = failures + 1
+    print("  [FAIL] appended row values mismatch")
+}
+
+// Empty batch boundaries
+emptyCols = rowsToColumns([], 3)
+emptyRebuilt = columnsToRows(emptyCols, 0)
+if (emptyCols.size() != 3 || validateColumns(emptyCols, 0) != 1 || emptyRebuilt.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty batch transpose mismatch")
+}
+emptyBatch = makeBatch([], colNames)
+if (emptyBatch[2] != 0 || emptyBatch[0].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] empty batch creation mismatch")
+}
+if (appendBatchRow(emptyBatch, [1, "red", 50]) != 1 || emptyBatch[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] empty batch append mismatch")
+}
+emptyAppended = batchToRows(emptyBatch)
+if (emptyAppended.size() != 1) {
+    failures = failures + 1
+    print("  [FAIL] empty batch appended reconstruction size mismatch")
+}
+if (emptyAppended[0].size() != 3 || emptyAppended[0][0] != 1 || emptyAppended[0][1] != "red" || emptyAppended[0][2] != 50) {
+    failures = failures + 1
+    print("  [FAIL] empty batch appended values mismatch")
+}
+
+// Ragged validation boundaries
+raggedRows = [[1, "red"], [2]]
+if (validateRows(raggedRows, 2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] ragged rows should fail validation")
+}
+badColumns = [[1, 2], [3]]
+if (validateColumns(badColumns, 2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] ragged columns should fail validation")
+}
+raggedBatch = makeBatch(raggedRows, ["id", "color"])
+if (raggedBatch[2] != -1) {
+    failures = failures + 1
+    print("  [FAIL] ragged batch should be rejected")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] columnarRowTranspositionContiguousVectors verified in", elapsed, "ms")
+} else {
+    print("[FAIL] columnarRowTranspositionContiguousVectors had", failures, "assertion failures")
+}
