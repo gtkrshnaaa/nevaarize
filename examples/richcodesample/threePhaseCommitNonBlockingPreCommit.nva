@@ -1,0 +1,275 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Three Phase Commit Suite ===")
+
+func createThreePcParticipants(balances) {
+    participants = []
+    i = 0
+    while (i < balances.size()) {
+        participants.push([0, balances[i], 0])
+        i = i + 1
+    }
+    return participants
+}
+
+func totalBalance3pc(participants) {
+    total = 0
+    i = 0
+    while (i < participants.size()) {
+        total = total + participants[i][1]
+        i = i + 1
+    }
+    return total
+}
+
+// States: 0 initial, 1 wait, 2 precommit, 3 commit, 4 abort
+func canCommit3pc(participants, id, delta) {
+    p = participants[id]
+    if (p[0] != 0) {
+        return 0
+    }
+    if (p[1] + delta < 0) {
+        return 0
+    }
+    p[0] = 1
+    p[2] = delta
+    return 1
+}
+
+func sendPreCommit(participants, id) {
+    p = participants[id]
+    if (p[0] == 1) {
+        p[0] = 2
+        return 1
+    }
+    if (p[0] == 2) {
+        return 1
+    }
+    return 0
+}
+
+func sendDoCommit(participants, id) {
+    p = participants[id]
+    if (p[0] == 2) {
+        p[1] = p[1] + p[2]
+        p[2] = 0
+        p[0] = 3
+        return 1
+    }
+    if (p[0] == 3) {
+        return 1
+    }
+    return 0
+}
+
+func sendAbort3pc(participants, id) {
+    p = participants[id]
+    if (p[0] == 0 || p[0] == 1) {
+        p[0] = 4
+        p[2] = 0
+        return 1
+    }
+    if (p[0] == 4) {
+        return 1
+    }
+    return 0
+}
+
+func runPreparePhase3pc(participants, deltas, downFlags) {
+    allYes = 1
+    yesVotes = 0
+    i = 0
+    while (i < participants.size()) {
+        if (downFlags[i] == 1) {
+            allYes = 0
+        } else {
+            if (canCommit3pc(participants, i, deltas[i]) == 1) {
+                yesVotes = yesVotes + 1
+            } else {
+                allYes = 0
+            }
+        }
+        i = i + 1
+    }
+    return [allYes, yesVotes]
+}
+
+func runThreePhaseCommit(participants, deltas, downFlags) {
+    phase = runPreparePhase3pc(participants, deltas, downFlags)
+    if (phase[0] == 0) {
+        aborted = 0
+        i = 0
+        while (i < participants.size()) {
+            if (downFlags[i] == 0) {
+                if (sendAbort3pc(participants, i) == 1) {
+                    aborted = aborted + 1
+                }
+            }
+            i = i + 1
+        }
+        return [0, phase[1], 0, aborted]
+    }
+    preAcks = 0
+    i = 0
+    while (i < participants.size()) {
+        if (sendPreCommit(participants, i) == 1) {
+            preAcks = preAcks + 1
+        }
+        i = i + 1
+    }
+    commits = 0
+    i = 0
+    while (i < participants.size()) {
+        if (sendDoCommit(participants, i) == 1) {
+            commits = commits + 1
+        }
+        i = i + 1
+    }
+    return [1, phase[1], preAcks, commits]
+}
+
+func recoverCoordinator3pc(participants, ids) {
+    committedSeen = 0
+    precommittedSeen = 0
+    i = 0
+    while (i < ids.size()) {
+        state = participants[ids[i]][0]
+        if (state == 3) {
+            committedSeen = committedSeen + 1
+        }
+        if (state == 2) {
+            precommittedSeen = precommittedSeen + 1
+        }
+        i = i + 1
+    }
+    if (committedSeen > 0 || precommittedSeen > 0) {
+        preCount = 0
+        i = 0
+        while (i < ids.size()) {
+            if (sendPreCommit(participants, ids[i]) == 1) {
+                preCount = preCount + 1
+            }
+            i = i + 1
+        }
+        committed = 0
+        i = 0
+        while (i < ids.size()) {
+            if (sendDoCommit(participants, ids[i]) == 1) {
+                committed = committed + 1
+            }
+            i = i + 1
+        }
+        return [1, committed, preCount]
+    }
+    aborted = 0
+    i = 0
+    while (i < ids.size()) {
+        if (sendAbort3pc(participants, ids[i]) == 1) {
+            aborted = aborted + 1
+        }
+        i = i + 1
+    }
+    return [0, aborted, 0]
+}
+
+func allStates3pc(participants, target) {
+    i = 0
+    while (i < participants.size()) {
+        if (participants[i][0] != target) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+participantsA = createThreePcParticipants([100, 100, 100])
+totalA = totalBalance3pc(participantsA)
+resultA = runThreePhaseCommit(participantsA, [-30, 20, 10], [0, 0, 0])
+if (resultA[0] != 1 || resultA[1] != 3) { failures = failures + 1 }
+if (resultA[2] != 3 || resultA[3] != 3) { failures = failures + 1 }
+if (participantsA[0][1] != 70 || participantsA[1][1] != 120) { failures = failures + 1 }
+if (participantsA[2][1] != 110) { failures = failures + 1 }
+if (totalBalance3pc(participantsA) != totalA) { failures = failures + 1 }
+if (allStates3pc(participantsA, 3) != 1) { failures = failures + 1 }
+
+participantsB = createThreePcParticipants([100, 100, 100])
+totalB = totalBalance3pc(participantsB)
+preparedB = runPreparePhase3pc(participantsB, [-25, 10, 15], [0, 0, 0])
+if (preparedB[0] != 1 || preparedB[1] != 3) { failures = failures + 1 }
+preB0 = sendPreCommit(participantsB, 0)
+if (preB0 != 1) { failures = failures + 1 }
+if (participantsB[0][0] != 2 || participantsB[1][0] != 1) { failures = failures + 1 }
+if (participantsB[0][1] != 100 || participantsB[1][1] != 100) { failures = failures + 1 }
+recoveredB = recoverCoordinator3pc(participantsB, [0, 1, 2])
+if (recoveredB[0] != 1 || recoveredB[1] != 3) { failures = failures + 1 }
+if (recoveredB[2] != 3) { failures = failures + 1 }
+if (allStates3pc(participantsB, 3) != 1) { failures = failures + 1 }
+if (participantsB[0][1] != 75 || participantsB[1][1] != 110) { failures = failures + 1 }
+if (participantsB[2][1] != 115) { failures = failures + 1 }
+if (totalBalance3pc(participantsB) != totalB) { failures = failures + 1 }
+
+participantsC = createThreePcParticipants([100, 100, 100])
+preparedC = runPreparePhase3pc(participantsC, [-10, 5, 5], [0, 0, 0])
+if (preparedC[0] != 1) { failures = failures + 1 }
+recoveredC = recoverCoordinator3pc(participantsC, [0, 1, 2])
+if (recoveredC[0] != 0 || recoveredC[1] != 3) { failures = failures + 1 }
+if (allStates3pc(participantsC, 4) != 1) { failures = failures + 1 }
+if (participantsC[0][1] != 100 || participantsC[2][1] != 100) { failures = failures + 1 }
+if (sendAbort3pc(participantsC, 1) != 1) { failures = failures + 1 }
+
+participantsD = createThreePcParticipants([100, 100, 100])
+resultD = runThreePhaseCommit(participantsD, [-200, 100, 100], [0, 0, 0])
+if (resultD[0] != 0 || resultD[1] != 2 || resultD[3] != 3) { failures = failures + 1 }
+if (allStates3pc(participantsD, 4) != 1) { failures = failures + 1 }
+if (participantsD[0][1] != 100 || participantsD[2][1] != 100) { failures = failures + 1 }
+if (sendPreCommit(participantsD, 0) != 0) { failures = failures + 1 }
+if (sendDoCommit(participantsD, 0) != 0) { failures = failures + 1 }
+if (sendAbort3pc(participantsD, 0) != 1) { failures = failures + 1 }
+
+participantsE = createThreePcParticipants([50])
+ePrepare1 = canCommit3pc(participantsE, 0, -10)
+ePrepare2 = canCommit3pc(participantsE, 0, -5)
+if (ePrepare1 != 1 || ePrepare2 != 0) { failures = failures + 1 }
+if (participantsE[0][0] != 1 || participantsE[0][2] != -10) { failures = failures + 1 }
+ePre1 = sendPreCommit(participantsE, 0)
+ePre2 = sendPreCommit(participantsE, 0)
+eAbortEarly = sendAbort3pc(participantsE, 0)
+if (ePre1 != 1 || ePre2 != 1 || eAbortEarly != 0) { failures = failures + 1 }
+eCommit1 = sendDoCommit(participantsE, 0)
+eCommit2 = sendDoCommit(participantsE, 0)
+eAbortLate = sendAbort3pc(participantsE, 0)
+if (eCommit1 != 1 || eCommit2 != 1 || eAbortLate != 0) { failures = failures + 1 }
+if (participantsE[0][0] != 3 || participantsE[0][1] != 40) { failures = failures + 1 }
+if (sendPreCommit(participantsE, 0) != 0) { failures = failures + 1 }
+
+participantsF = createThreePcParticipants([20])
+if (sendPreCommit(participantsF, 0) != 0) { failures = failures + 1 }
+if (sendDoCommit(participantsF, 0) != 0) { failures = failures + 1 }
+if (sendAbort3pc(participantsF, 0) != 1) { failures = failures + 1 }
+if (sendPreCommit(participantsF, 0) != 0) { failures = failures + 1 }
+if (sendDoCommit(participantsF, 0) != 0) { failures = failures + 1 }
+
+participantsG = createThreePcParticipants([60, 60, 60])
+preparedG = runPreparePhase3pc(participantsG, [-10, 10, 0], [0, 0, 0])
+if (preparedG[0] != 1) { failures = failures + 1 }
+sendPreCommit(participantsG, 0)
+sendPreCommit(participantsG, 1)
+sendPreCommit(participantsG, 2)
+sendDoCommit(participantsG, 0)
+recoveredG = recoverCoordinator3pc(participantsG, [0, 1, 2])
+if (recoveredG[0] != 1 || recoveredG[1] != 3) { failures = failures + 1 }
+if (allStates3pc(participantsG, 3) != 1) { failures = failures + 1 }
+if (participantsG[0][1] != 50 || participantsG[1][1] != 70) { failures = failures + 1 }
+if (participantsG[2][1] != 60) { failures = failures + 1 }
+if (totalBalance3pc(participantsG) != 180) { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] threePhaseCommitNonBlockingPreCommit verified in", elapsed, "ms")
+} else {
+    print("[FAIL] threePhaseCommitNonBlockingPreCommit assertion mismatch", failures)
+}
