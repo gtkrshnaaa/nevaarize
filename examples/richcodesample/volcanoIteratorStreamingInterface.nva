@@ -1,0 +1,274 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Volcano iterator model with open, next, and close streaming interfaces.
+
+print("=== Nevaarize Volcano Iterator Interface Suite ===")
+
+func makeScanNode(rows) {
+    return {"kind": "scan", "rows": rows, "pos": 0, "isOpen": 0, "nextCalls": 0}
+}
+
+func makeFilterNode(child, minVal) {
+    return {"kind": "filter", "child": child, "minVal": minVal, "isOpen": 0, "nextCalls": 0}
+}
+
+func makeProjectNode(child, factor) {
+    return {"kind": "project", "child": child, "factor": factor, "isOpen": 0, "nextCalls": 0}
+}
+
+func makeLimitNode(child, maxRows) {
+    return {"kind": "limit", "child": child, "maxRows": maxRows, "emitted": 0, "isOpen": 0, "nextCalls": 0}
+}
+
+func volcanoOpen(node) {
+    kind = node["kind"]
+    node["isOpen"] = 1
+    node["nextCalls"] = 0
+    if (kind == "scan") {
+        node["pos"] = 0
+    } elif (kind == "filter" || kind == "project") {
+        volcanoOpen(node["child"])
+    } elif (kind == "limit") {
+        node["emitted"] = 0
+        volcanoOpen(node["child"])
+    }
+}
+
+func volcanoNext(node) {
+    node["nextCalls"] = node["nextCalls"] + 1
+    if (node["isOpen"] == 0) {
+        return []
+    }
+    kind = node["kind"]
+    if (kind == "scan") {
+        pos = node["pos"]
+        rows = node["rows"]
+        if (pos >= rows.size()) {
+            return []
+        }
+        node["pos"] = pos + 1
+        return rows[pos]
+    }
+    if (kind == "filter") {
+        minVal = node["minVal"]
+        active = 1
+        while (active == 1) {
+            child = volcanoNext(node["child"])
+            if (child.size() == 0) {
+                active = 0
+            } elif (child[1] >= minVal) {
+                return child
+            }
+        }
+        return []
+    }
+    if (kind == "project") {
+        child = volcanoNext(node["child"])
+        if (child.size() == 0) {
+            return []
+        }
+        return [child[0], child[1] * node["factor"]]
+    }
+    if (kind == "limit") {
+        emitted = node["emitted"]
+        if (emitted >= node["maxRows"]) {
+            return []
+        }
+        child = volcanoNext(node["child"])
+        if (child.size() == 0) {
+            return []
+        }
+        node["emitted"] = emitted + 1
+        return child
+    }
+    return []
+}
+
+func volcanoClose(node) {
+    kind = node["kind"]
+    if (kind == "scan") {
+        node["isOpen"] = 0
+    } elif (kind == "filter" || kind == "project") {
+        volcanoClose(node["child"])
+        node["isOpen"] = 0
+    } elif (kind == "limit") {
+        volcanoClose(node["child"])
+        node["isOpen"] = 0
+    }
+}
+
+func sameTuple(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameTupleList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (sameTuple(a[i], b[i]) == 0) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+rows = [[1, 10], [2, 25], [3, 5], [4, 40], [5, 20], [6, 30]]
+scan = makeScanNode(rows)
+filter = makeFilterNode(scan, 20)
+project = makeProjectNode(filter, 10)
+limit = makeLimitNode(project, 3)
+
+// next before open yields end of stream.
+if (volcanoNext(limit).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] next before open should yield end of stream")
+}
+
+volcanoOpen(limit)
+if (limit["isOpen"] != 1 || scan["isOpen"] != 1) {
+    failures = failures + 1
+    print("  [FAIL] open did not propagate through pipeline")
+}
+if (scan["pos"] != 0) {
+    failures = failures + 1
+    print("  [FAIL] open should rewind scan position")
+}
+
+first = volcanoNext(limit)
+if (!sameTuple(first, [2, 250])) {
+    failures = failures + 1
+    print("  [FAIL] first streamed tuple mismatch")
+}
+if (scan["pos"] != 2) {
+    failures = failures + 1
+    print("  [FAIL] pipeline was not lazy after first tuple, scan pos", scan["pos"])
+}
+
+streamed = [first]
+active = 1
+guard = 0
+while (active == 1 && guard < 20) {
+    item = volcanoNext(limit)
+    if (item.size() == 0) {
+        active = 0
+    } else {
+        streamed.push(item)
+    }
+    guard = guard + 1
+}
+if (guard >= 20) {
+    failures = failures + 1
+    print("  [FAIL] stream drain exceeded guard")
+}
+expected = [[2, 250], [4, 400], [5, 200]]
+if (!sameTupleList(streamed, expected)) {
+    failures = failures + 1
+    print("  [FAIL] streamed result sequence mismatch")
+}
+if (scan["pos"] != 5) {
+    failures = failures + 1
+    print("  [FAIL] limit should stop scanning after third match, pos", scan["pos"])
+}
+if (limit["nextCalls"] != 4) {
+    failures = failures + 1
+    print("  [FAIL] limit next call count should include terminating call")
+}
+
+volcanoClose(limit)
+if (limit["isOpen"] != 0 || scan["isOpen"] != 0) {
+    failures = failures + 1
+    print("  [FAIL] close did not propagate through pipeline")
+}
+if (volcanoNext(limit).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] next after close should yield end of stream")
+}
+volcanoClose(limit)
+if (limit["isOpen"] != 0) {
+    failures = failures + 1
+    print("  [FAIL] repeated close should be safe")
+}
+
+// Reopen rewinds execution state and reproduces the stream.
+volcanoOpen(limit)
+reopened = []
+active = 1
+guard = 0
+while (active == 1 && guard < 20) {
+    item = volcanoNext(limit)
+    if (item.size() == 0) {
+        active = 0
+    } else {
+        reopened.push(item)
+    }
+    guard = guard + 1
+}
+if (!sameTupleList(reopened, expected)) {
+    failures = failures + 1
+    print("  [FAIL] reopened pipeline stream mismatch")
+}
+volcanoClose(limit)
+
+// Boundary: limit zero closes stream immediately without touching child.
+scanZero = makeScanNode(rows)
+projZero = makeProjectNode(scanZero, 1)
+limitZero = makeLimitNode(projZero, 0)
+volcanoOpen(limitZero)
+if (volcanoNext(limitZero).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] zero limit should yield end of stream")
+}
+if (scanZero["pos"] != 0) {
+    failures = failures + 1
+    print("  [FAIL] zero limit should not consume child rows")
+}
+volcanoClose(limitZero)
+
+// Boundary: equality at filter threshold passes.
+scanEq = makeScanNode([[7, 20]])
+filterEq = makeFilterNode(scanEq, 20)
+volcanoOpen(filterEq)
+eqTuple = volcanoNext(filterEq)
+if (!sameTuple(eqTuple, [7, 20]) || volcanoNext(filterEq).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] filter equality threshold mismatch")
+}
+volcanoClose(filterEq)
+
+// Boundary: no matching tuples drains child to end of stream.
+scanNoMatch = makeScanNode([[1, 5], [2, 10]])
+filterNoMatch = makeFilterNode(scanNoMatch, 100)
+volcanoOpen(filterNoMatch)
+if (volcanoNext(filterNoMatch).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] no match filter should yield end of stream")
+}
+if (scanNoMatch["pos"] != 2) {
+    failures = failures + 1
+    print("  [FAIL] no match filter should exhaust child stream")
+}
+volcanoClose(filterNoMatch)
+
+// Boundary: empty scan stream.
+scanEmpty = makeScanNode([])
+volcanoOpen(scanEmpty)
+if (volcanoNext(scanEmpty).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty scan should yield end of stream")
+}
+volcanoClose(scanEmpty)
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] volcanoIteratorStreamingInterface verified in", elapsed, "ms")
+} else {
+    print("[FAIL] volcanoIteratorStreamingInterface had", failures, "assertion failures")
+}
