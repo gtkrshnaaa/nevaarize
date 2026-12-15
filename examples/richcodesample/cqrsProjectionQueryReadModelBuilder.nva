@@ -1,0 +1,248 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// CQRS projection engine building order and customer read models from event log
+print("=== Nevaarize CQRS Projection Query Read Model Builder ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func applyEvent(ev, orders, customers, checkpoint) {
+    seq = ev[0]
+    if (seq <= checkpoint[0]) {
+        return 0
+    }
+    kind = ev[1]
+    orderId = ev[2]
+    customer = ev[3]
+    amount = ev[4]
+    if (kind == "created") {
+        if (!orders.has(orderId)) {
+            orders[orderId] = [1, amount, customer]
+            if (!customers.has(customer)) {
+                customers[customer] = [0, 0, 0, 0]
+            }
+            rec = customers[customer]
+            customers[customer] = [rec[0] + 1, rec[1] + amount, rec[2], rec[3]]
+        }
+    } elif (kind == "paid") {
+        if (orders.has(orderId)) {
+            rec = orders[orderId]
+            if (rec[0] == 1) {
+                orders[orderId] = [2, rec[1], rec[2]]
+                cRec = customers[rec[2]]
+                customers[rec[2]] = [cRec[0], cRec[1], cRec[2] + 1, cRec[3]]
+            }
+        }
+    } elif (kind == "shipped") {
+        if (orders.has(orderId)) {
+            rec = orders[orderId]
+            if (rec[0] == 2) {
+                orders[orderId] = [3, rec[1], rec[2]]
+            }
+        }
+    } elif (kind == "cancelled") {
+        if (orders.has(orderId)) {
+            rec = orders[orderId]
+            if (rec[0] == 1 || rec[0] == 2) {
+                orders[orderId] = [4, rec[1], rec[2]]
+                cRec = customers[rec[2]]
+                customers[rec[2]] = [cRec[0], cRec[1], cRec[2], cRec[3] + 1]
+            }
+        }
+    }
+    checkpoint[0] = seq
+    return 1
+}
+
+func applyRange(events, startIdx, endIdx, orders, customers, checkpoint) {
+    applied = 0
+    i = startIdx
+    while (i < endIdx) {
+        applied = applied + applyEvent(events[i], orders, customers, checkpoint)
+        i = i + 1
+    }
+    return applied
+}
+
+func statusOf(orders, orderId) {
+    if (!orders.has(orderId)) {
+        return -1
+    }
+    return orders[orderId][0]
+}
+
+func queryByStatus(orders, allIds, status) {
+    out = []
+    i = 0
+    while (i < allIds.size()) {
+        orderId = allIds[i]
+        if (orders.has(orderId) && orders[orderId][0] == status) {
+            out.push(orderId)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func revenueByStatus(orders, allIds) {
+    sums = [0, 0, 0, 0, 0]
+    i = 0
+    while (i < allIds.size()) {
+        orderId = allIds[i]
+        if (orders.has(orderId)) {
+            rec = orders[orderId]
+            st = rec[0]
+            sums[st] = sums[st] + rec[1]
+        }
+        i = i + 1
+    }
+    return sums
+}
+
+func arrayEqualStr(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func arrayEqualInt(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func customerEquals(a, b) {
+    return arrayEqualInt(a, b)
+}
+
+func orderStatusesEqual(a, b, allIds) {
+    i = 0
+    while (i < allIds.size()) {
+        id = allIds[i]
+        if (statusOf(a, id) != statusOf(b, id)) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+allIds = ["o1", "o2", "o3", "o4"]
+events = [
+    [1, "created", "o1", "c1", 100],
+    [2, "created", "o2", "c2", 250],
+    [3, "paid", "o1", "c1", 0],
+    [4, "created", "o3", "c1", 75],
+    [5, "shipped", "o1", "c1", 0],
+    [6, "paid", "o2", "c2", 0],
+    [7, "cancelled", "o3", "c1", 0],
+    [8, "paid", "o3", "c1", 0],
+    [9, "cancelled", "o2", "c2", 0],
+    [10, "created", "o4", "c2", 40]
+]
+
+orders = {}
+customers = {}
+checkpoint = [0]
+consumed = applyRange(events, 0, 10, orders, customers, checkpoint)
+expect(consumed == 10, "initial projection must consume ten events")
+expect(checkpoint[0] == 10, "projection checkpoint must advance to sequence 10")
+
+expect(statusOf(orders, "o1") == 3, "o1 must reach shipped status")
+expect(statusOf(orders, "o2") == 4, "o2 must reach cancelled status")
+expect(statusOf(orders, "o3") == 4, "o3 must reach cancelled status from new")
+expect(statusOf(orders, "o4") == 1, "o4 must remain new status")
+expect(statusOf(orders, "o9") == -1, "unknown order status must return negative one")
+
+expect(arrayEqualStr(queryByStatus(orders, allIds, 1), ["o4"]), "query new status mismatch")
+paidList = queryByStatus(orders, allIds, 2)
+expect(paidList.size() == 0, "query paid status must be empty")
+expect(arrayEqualStr(queryByStatus(orders, allIds, 3), ["o1"]), "query shipped status mismatch")
+expect(arrayEqualStr(queryByStatus(orders, allIds, 4), ["o2", "o3"]), "query cancelled status mismatch")
+
+revenue = revenueByStatus(orders, allIds)
+expect(revenue[1] == 40 && revenue[2] == 0 && revenue[3] == 100 && revenue[4] == 325, "revenue by status mismatch")
+totalRevenue = revenue[1] + revenue[2] + revenue[3] + revenue[4]
+expect(totalRevenue == 465, "total read model revenue mismatch")
+
+expect(customerEquals(customers["c1"], [2, 175, 1, 1]), "customer c1 projection mismatch")
+expect(customerEquals(customers["c2"], [2, 290, 1, 1]), "customer c2 projection mismatch")
+
+// Idempotent replay of already consumed events is skipped
+replayCount = applyRange(events, 0, 10, orders, customers, checkpoint)
+expect(replayCount == 0, "duplicate replay must consume zero events")
+expect(checkpoint[0] == 10, "duplicate replay must not move checkpoint")
+expect(customerEquals(customers["c2"], [2, 290, 1, 1]), "duplicate replay must not alter read model")
+
+// Incremental catch up with appended events
+events.push([11, "paid", "o4", "c2", 0])
+events.push([12, "shipped", "o4", "c2", 0])
+catchUp = applyRange(events, 10, 12, orders, customers, checkpoint)
+expect(catchUp == 2, "catch up must consume two new events")
+expect(checkpoint[0] == 12, "checkpoint must advance to sequence 12")
+expect(statusOf(orders, "o4") == 3, "o4 must ship during catch up")
+expect(customerEquals(customers["c2"], [2, 290, 2, 1]), "c2 paid count must increment on o4 payment")
+expect(arrayEqualStr(queryByStatus(orders, allIds, 3), ["o1", "o4"]), "shipped query after catch up mismatch")
+revenueAfter = revenueByStatus(orders, allIds)
+expect(revenueAfter[1] == 0 && revenueAfter[3] == 140 && revenueAfter[4] == 325, "revenue after catch up mismatch")
+
+// Cancelling a shipped order is an ignored transition but advances checkpoint
+events.push([13, "cancelled", "o1", "c1", 0])
+ignored = applyRange(events, 12, 13, orders, customers, checkpoint)
+expect(ignored == 1 && checkpoint[0] == 13, "ignored transition event must still advance checkpoint")
+expect(statusOf(orders, "o1") == 3, "shipped order must not be cancelled")
+expect(customerEquals(customers["c1"], [2, 175, 1, 1]), "ignored cancellation must not alter customer c1")
+expect(applyRange(events, 12, 13, orders, customers, checkpoint) == 0, "reprocessed sequence must be skipped")
+
+// Rebuild projection from scratch must match incremental projection
+freshOrders = {}
+freshCustomers = {}
+freshCheckpoint = [0]
+freshCount = applyRange(events, 0, events.size(), freshOrders, freshCustomers, freshCheckpoint)
+expect(freshCount == events.size(), "fresh rebuild must consume the full log")
+expect(freshCheckpoint[0] == 13, "fresh rebuild checkpoint mismatch")
+expect(orderStatusesEqual(freshOrders, orders, allIds), "fresh rebuild order statuses mismatch")
+expect(customerEquals(freshCustomers["c1"], customers["c1"]), "fresh rebuild c1 mismatch")
+expect(customerEquals(freshCustomers["c2"], customers["c2"]), "fresh rebuild c2 mismatch")
+expect(arrayEqualStr(queryByStatus(freshOrders, allIds, 4), ["o2", "o3"]), "fresh rebuild cancelled query mismatch")
+
+// Empty log boundary
+emptyOrders = {}
+emptyCustomers = {}
+emptyCheckpoint = [0]
+expect(applyRange([], 0, 0, emptyOrders, emptyCustomers, emptyCheckpoint) == 0, "empty log consumes zero events")
+expect(emptyOrders.keys().size() == 0 && emptyCustomers.keys().size() == 0, "empty log yields empty read models")
+emptyQuery = queryByStatus(emptyOrders, allIds, 1)
+expect(emptyQuery.size() == 0, "empty read model query returns empty list")
+emptyRevenue = revenueByStatus(emptyOrders, allIds)
+expect(emptyRevenue[1] == 0, "empty read model revenue is zero")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] cqrsProjectionQueryReadModelBuilder verified in", elapsed, "ms")
+} else {
+    print("[FAIL] cqrsProjectionQueryReadModelBuilder had", failures[0], "assertion failures")
+}
