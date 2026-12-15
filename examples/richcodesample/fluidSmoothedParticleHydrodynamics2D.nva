@@ -1,0 +1,278 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+print("=== Nevaarize Smoothed Particle Hydrodynamics 2D ===")
+
+func absVal(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+func piValue() {
+    return 3.141592653589793
+}
+
+func makeParticleGrid(cols, rows, spacing) {
+    px = []
+    py = []
+    vx = []
+    vy = []
+    r = 0
+    while (r < rows) {
+        c = 0
+        while (c < cols) {
+            px.push(c * spacing)
+            py.push(r * spacing)
+            vx.push(0.0)
+            vy.push(0.0)
+            c = c + 1
+        }
+        r = r + 1
+    }
+    return [px, py, vx, vy]
+}
+
+func poly6Kernel(r2, h) {
+    h2 = h * h
+    if (r2 >= h2) {
+        return 0.0
+    }
+    diff = h2 - r2
+    h8 = h2 * h2 * h2 * h2
+    return 4.0 / (piValue() * h8) * diff * diff * diff
+}
+
+func computeDensities(px, py, mass, h) {
+    n = px.size()
+    rho = []
+    i = 0
+    while (i < n) {
+        total = 0.0
+        j = 0
+        while (j < n) {
+            dx = px[i] - px[j]
+            dy = py[i] - py[j]
+            r2 = dx * dx + dy * dy
+            total = total + mass * poly6Kernel(r2, h)
+            j = j + 1
+        }
+        rho.push(total)
+        i = i + 1
+    }
+    return rho
+}
+
+func computePressures(rho, rho0, stiffness) {
+    p = []
+    i = 0
+    while (i < rho.size()) {
+        p.push(stiffness * (rho[i] - rho0))
+        i = i + 1
+    }
+    return p
+}
+
+func computeForces(px, py, rho, pressure, mass, h) {
+    n = px.size()
+    fx = []
+    fy = []
+    h2 = h * h
+    h8 = h2 * h2 * h2 * h2
+    coef = -24.0 / (piValue() * h8)
+    i = 0
+    while (i < n) {
+        sumX = 0.0
+        sumY = 0.0
+        j = 0
+        while (j < n) {
+            if (j != i) {
+                dx = px[i] - px[j]
+                dy = py[i] - py[j]
+                r2 = dx * dx + dy * dy
+                if (r2 < h2 && r2 > 0.000000000001) {
+                    diff = h2 - r2
+                    gx = coef * diff * diff * dx
+                    gy = coef * diff * diff * dy
+                    term = mass * (pressure[i] / (rho[i] * rho[i]) + pressure[j] / (rho[j] * rho[j]))
+                    sumX = sumX - term * gx
+                    sumY = sumY - term * gy
+                }
+            }
+            j = j + 1
+        }
+        fx.push(sumX)
+        fy.push(sumY)
+        i = i + 1
+    }
+    return [fx, fy]
+}
+
+func sumArray(arr) {
+    total = 0.0
+    i = 0
+    while (i < arr.size()) {
+        total = total + arr[i]
+        i = i + 1
+    }
+    return total
+}
+
+func allFinite(arr, limit) {
+    i = 0
+    while (i < arr.size()) {
+        v = arr[i]
+        if (v != v || absVal(v) > limit) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+cols = 5
+rows = 5
+spacing = 0.25
+h = 0.6
+mass = 1.0
+rho0 = 0.0
+stiffness = 5.0
+
+// Kernel boundary assertions.
+w0 = poly6Kernel(0.0, h)
+wNear = poly6Kernel(0.1 * 0.1, h)
+wMid = poly6Kernel(0.3 * 0.3, h)
+wFar = poly6Kernel(0.5 * 0.5, h)
+if (w0 <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] poly6 kernel at zero distance must be positive")
+}
+if (poly6Kernel(h * h, h) != 0.0 || poly6Kernel(h * h * 1.2, h) != 0.0) {
+    failures = failures + 1
+    print("  [FAIL] poly6 kernel must vanish at and beyond support radius")
+}
+if (!(w0 > wNear && wNear > wMid && wMid > wFar && wFar >= 0.0)) {
+    failures = failures + 1
+    print("  [FAIL] poly6 kernel not monotonically decreasing")
+}
+
+particles = makeParticleGrid(cols, rows, spacing)
+px = particles[0]
+py = particles[1]
+vx = particles[2]
+vy = particles[3]
+if (px.size() != 25 || py.size() != 25) {
+    failures = failures + 1
+    print("  [FAIL] particle grid count mismatch")
+}
+
+rho = computeDensities(px, py, mass, h)
+centerIdx = 12
+rho0 = rho[centerIdx]
+if (rho0 <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] interior rest density must be positive")
+}
+if (rho[0] >= rho0) {
+    failures = failures + 1
+    print("  [FAIL] corner particle should have lower density than interior")
+}
+if (rho[0] <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] corner density must remain positive")
+}
+
+pressure = computePressures(rho, rho0, stiffness)
+if (absVal(pressure[centerIdx]) > 0.000000001) {
+    failures = failures + 1
+    print("  [FAIL] reference center pressure should be zero")
+}
+if (pressure[0] >= 0.0 || pressure[0] >= pressure[centerIdx]) {
+    failures = failures + 1
+    print("  [FAIL] boundary pressure should be negative relative to rest density")
+}
+
+forces = computeForces(px, py, rho, pressure, mass, h)
+fx = forces[0]
+fy = forces[1]
+if (absVal(fx[centerIdx]) > 0.000001 || absVal(fy[centerIdx]) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] symmetric center particle should have near zero net force")
+}
+if (fx[0] <= 0.0 || fy[0] <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] bottom left corner should be pushed inward")
+}
+cornerIdx = 24
+if (fx[cornerIdx] >= 0.0 || fy[cornerIdx] >= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] opposite corner should be pushed inward")
+}
+if (!allFinite(fx, 1000.0) || !allFinite(fy, 1000.0)) {
+    failures = failures + 1
+    print("  [FAIL] pressure forces contain invalid values")
+}
+
+totalFx = sumArray(fx)
+totalFy = sumArray(fy)
+if (absVal(totalFx) > 0.0001 || absVal(totalFy) > 0.0001) {
+    failures = failures + 1
+    print("  [FAIL] internal pressure forces should sum to zero")
+}
+
+// Semi implicit Euler update keeps displacement small and moves corner inward.
+dt = 0.001
+oldCornerX = px[0]
+oldCornerY = py[0]
+i = 0
+while (i < px.size()) {
+    ax = fx[i] / rho[i]
+    ay = fy[i] / rho[i]
+    vx[i] = vx[i] + ax * dt
+    vy[i] = vy[i] + ay * dt
+    px[i] = px[i] + vx[i] * dt
+    py[i] = py[i] + vy[i] * dt
+    i = i + 1
+}
+if (px[0] <= oldCornerX || py[0] <= oldCornerY) {
+    failures = failures + 1
+    print("  [FAIL] corner particle did not move inward after force update")
+}
+if (absVal(px[0] - oldCornerX) > 0.01 || absVal(py[0] - oldCornerY) > 0.01) {
+    failures = failures + 1
+    print("  [FAIL] particle displacement exceeded stable step bound")
+}
+if (!allFinite(px, 100.0) || !allFinite(py, 100.0) || !allFinite(vx, 100.0) || !allFinite(vy, 100.0)) {
+    failures = failures + 1
+    print("  [FAIL] updated particle state contains invalid values")
+}
+
+// Boundary: two particle pair density symmetry and equal force magnitude.
+pair = makeParticleGrid(2, 1, 0.2)
+ppx = pair[0]
+ppy = pair[1]
+pairRho = computeDensities(ppx, ppy, 1.0, h)
+if (absVal(pairRho[0] - pairRho[1]) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] equal mass pair density should be symmetric")
+}
+pairP = computePressures(pairRho, pairRho[0], stiffness)
+pairF = computeForces(ppx, ppy, pairRho, pairP, 1.0, h)
+if (absVal(pairF[0][0] + pairF[0][1]) > 0.000001 || absVal(pairF[1][0] + pairF[1][1]) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] pair pressure forces are not equal and opposite")
+}
+if (absVal(pairF[0][0]) > 0.000001 || absVal(pairF[0][1]) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] equal pressure symmetric pair should have zero net force")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] fluidSmoothedParticleHydrodynamics2D verified in", elapsed, "ms")
+} else {
+    print("[FAIL] fluidSmoothedParticleHydrodynamics2D had", failures, "assertion failures")
+}
