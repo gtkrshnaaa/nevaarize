@@ -1,0 +1,150 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Dead-end filling maze solver iteratively prunes non-branching corridors
+// Preserves start and end cells and reports remaining solution corridor cells
+
+print("=== Nevaarize Dead End Filling Pruning Solver ===")
+
+func countOpenNeighbors(g, w, h, idx) {
+    x = idx % w
+    y = idx / w
+    count = 0
+    if (x + 1 < w && g[idx + 1] == 1) { count = count + 1 }
+    if (x - 1 >= 0 && g[idx - 1] == 1) { count = count + 1 }
+    if (y + 1 < h && g[idx + w] == 1) { count = count + 1 }
+    if (y - 1 >= 0 && g[idx - w] == 1) { count = count + 1 }
+    return count
+}
+
+func pruneDeadEnds(g, w, h, startIdx, endIdx) {
+    queue = []
+    i = 0
+    while (i < w * h) {
+        if (g[i] == 1 && i != startIdx && i != endIdx) {
+            if (countOpenNeighbors(g, w, h, i) <= 1) {
+                queue.push(i)
+            }
+        }
+        i = i + 1
+    }
+    head = 0
+    while (head < queue.size()) {
+        pos = queue[head]
+        head = head + 1
+        if (g[pos] == 1 && pos != startIdx && pos != endIdx) {
+            if (countOpenNeighbors(g, w, h, pos) <= 1) {
+                g[pos] = 0
+                px = pos % w
+                py = pos / w
+                if (px + 1 < w && g[pos + 1] == 1 && pos + 1 != startIdx && pos + 1 != endIdx) {
+                    if (countOpenNeighbors(g, w, h, pos + 1) <= 1) { queue.push(pos + 1) }
+                }
+                if (px - 1 >= 0 && g[pos - 1] == 1 && pos - 1 != startIdx && pos - 1 != endIdx) {
+                    if (countOpenNeighbors(g, w, h, pos - 1) <= 1) { queue.push(pos - 1) }
+                }
+                if (py + 1 < h && g[pos + w] == 1 && pos + w != startIdx && pos + w != endIdx) {
+                    if (countOpenNeighbors(g, w, h, pos + w) <= 1) { queue.push(pos + w) }
+                }
+                if (py - 1 >= 0 && g[pos - w] == 1 && pos - w != startIdx && pos - w != endIdx) {
+                    if (countOpenNeighbors(g, w, h, pos - w) <= 1) { queue.push(pos - w) }
+                }
+            }
+        }
+    }
+    remaining = 0
+    i = 0
+    while (i < w * h) {
+        if (g[i] == 1) { remaining = remaining + 1 }
+        i = i + 1
+    }
+    return remaining
+}
+
+w = 7
+h = 7
+maze = [
+    1, 1, 0, 0, 0, 0, 0,
+    0, 1, 1, 0, 1, 1, 0,
+    0, 0, 1, 0, 1, 0, 0,
+    0, 0, 1, 1, 1, 0, 0,
+    0, 0, 0, 0, 1, 1, 0,
+    0, 1, 1, 0, 0, 1, 0,
+    0, 1, 0, 0, 0, 1, 1
+]
+initialOpen = 0
+i = 0
+while (i < w * h) {
+    if (maze[i] == 1) { initialOpen = initialOpen + 1 }
+    i = i + 1
+}
+remaining = pruneDeadEnds(maze, w, h, 0, 48)
+
+reachable = 0
+seen = []
+i = 0
+while (i < w * h) {
+    seen.push(0)
+    i = i + 1
+}
+queue = []
+queue.push(0)
+seen[0] = 1
+head = 0
+while (head < queue.size()) {
+    pos = queue[head]
+    head = head + 1
+    reachable = reachable + 1
+    px = pos % w
+    py = pos / w
+    if (px + 1 < w && maze[pos + 1] == 1 && seen[pos + 1] == 0) {
+        seen[pos + 1] = 1
+        queue.push(pos + 1)
+    }
+    if (px - 1 >= 0 && maze[pos - 1] == 1 && seen[pos - 1] == 0) {
+        seen[pos - 1] = 1
+        queue.push(pos - 1)
+    }
+    if (py + 1 < h && maze[pos + w] == 1 && seen[pos + w] == 0) {
+        seen[pos + w] = 1
+        queue.push(pos + w)
+    }
+    if (py - 1 >= 0 && maze[pos - w] == 1 && seen[pos - w] == 0) {
+        seen[pos - w] = 1
+        queue.push(pos - w)
+    }
+}
+
+tiny = [1, 1, 1]
+tinyRemaining = pruneDeadEnds(tiny, 3, 1, 0, 2)
+
+failures = 0
+if (remaining != 13) {
+    failures = failures + 1
+    print("  [FAIL] expected 13 corridor cells after pruning, got", remaining)
+}
+if (reachable != remaining) {
+    failures = failures + 1
+    print("  [FAIL] remaining corridor is not the single solution path:", reachable)
+}
+if (maze[0] != 1 || maze[48] != 1) {
+    failures = failures + 1
+    print("  [FAIL] start or end cell was pruned")
+}
+if (maze[12] != 0 || maze[37] != 0) {
+    failures = failures + 1
+    print("  [FAIL] dead end cells survived pruning")
+}
+if (tinyRemaining != 3) {
+    failures = failures + 1
+    print("  [FAIL] tiny corridor pruning mismatch:", tinyRemaining)
+}
+
+print("Open cells before:", initialOpen, "after pruning:", remaining, "reachable path:", reachable)
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mazeDeadEndFillingPruningSolver verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mazeDeadEndFillingPruningSolver had", failures, "assertion failures")
+}
