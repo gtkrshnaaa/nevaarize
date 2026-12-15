@@ -1,0 +1,161 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Faceted search navigation engine with disjunctive bucket aggregation
+
+print("=== Nevaarize Faceted Search Aggregator Bucket Counts Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func makeDoc(id, category, brand, color, price) {
+    d = {}
+    d["id"] = id
+    d["category"] = category
+    d["brand"] = brand
+    d["color"] = color
+    d["price"] = price
+    d["priceBand"] = "premium"
+    if (price < 500) {
+        d["priceBand"] = "budget"
+    }
+    return d
+}
+
+func attrValue(doc, facet) {
+    return doc[facet]
+}
+
+func emptyFilters() {
+    f = {}
+    f["category"] = ""
+    f["brand"] = ""
+    f["color"] = ""
+    f["priceBand"] = ""
+    return f
+}
+
+func matchesOtherFacets(doc, filters, facets, skipFacet) {
+    i = 0
+    while (i < facets.size()) {
+        key = facets[i]
+        if (key != skipFacet) {
+            selected = filters[key]
+            if (selected != "") {
+                if (attrValue(doc, key) != selected) {
+                    return 0
+                }
+            }
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func aggregateFacets(docs, filters, facets) {
+    result = {}
+    fi = 0
+    while (fi < facets.size()) {
+        facet = facets[fi]
+        buckets = {}
+        di = 0
+        while (di < docs.size()) {
+            doc = docs[di]
+            if (matchesOtherFacets(doc, filters, facets, facet) == 1) {
+                val = attrValue(doc, facet)
+                if (buckets.has(val)) {
+                    buckets[val] = buckets[val] + 1
+                } else {
+                    buckets[val] = 1
+                }
+            }
+            di = di + 1
+        }
+        result[facet] = buckets
+        fi = fi + 1
+    }
+    return result
+}
+
+func bucketCount(agg, facet, value) {
+    buckets = agg[facet]
+    if (!buckets.has(value)) {
+        return 0
+    }
+    return buckets[value]
+}
+
+facets = ["category", "brand", "color", "priceBand"]
+docs = []
+docs.push(makeDoc(1, "Laptop", "Acme", "black", 900))
+docs.push(makeDoc(2, "Laptop", "Acme", "silver", 700))
+docs.push(makeDoc(3, "Laptop", "Bolt", "black", 400))
+docs.push(makeDoc(4, "Phone", "Bolt", "black", 450))
+docs.push(makeDoc(5, "Phone", "Core", "silver", 800))
+docs.push(makeDoc(6, "Phone", "Core", "black", 300))
+docs.push(makeDoc(7, "Tablet", "Acme", "silver", 350))
+docs.push(makeDoc(8, "Tablet", "Bolt", "black", 600))
+
+allAgg = aggregateFacets(docs, emptyFilters(), facets)
+check(bucketCount(allAgg, "category", "Laptop") == 3, "all laptops count")
+check(bucketCount(allAgg, "category", "Phone") == 3, "all phones count")
+check(bucketCount(allAgg, "category", "Tablet") == 2, "all tablets count")
+check(bucketCount(allAgg, "brand", "Acme") == 3, "all Acme count")
+check(bucketCount(allAgg, "brand", "Bolt") == 3, "all Bolt count")
+check(bucketCount(allAgg, "brand", "Core") == 2, "all Core count")
+check(bucketCount(allAgg, "color", "black") == 5, "all black count")
+check(bucketCount(allAgg, "color", "silver") == 3, "all silver count")
+check(bucketCount(allAgg, "priceBand", "budget") == 4, "all budget count")
+check(bucketCount(allAgg, "priceBand", "premium") == 4, "all premium count")
+
+active = emptyFilters()
+active["category"] = "Laptop"
+filtered = aggregateFacets(docs, active, facets)
+
+// Category facet ignores its own active filter (disjunctive behavior)
+check(bucketCount(filtered, "category", "Laptop") == 3, "disjunctive active category bucket")
+check(bucketCount(filtered, "category", "Phone") == 3, "disjunctive phone bucket")
+check(bucketCount(filtered, "category", "Tablet") == 2, "disjunctive tablet bucket")
+
+// Other facets are constrained by the active category filter
+check(bucketCount(filtered, "brand", "Acme") == 2, "filtered Acme laptops")
+check(bucketCount(filtered, "brand", "Bolt") == 1, "filtered Bolt laptops")
+check(bucketCount(filtered, "brand", "Core") == 0, "filtered Core laptops absent")
+check(bucketCount(filtered, "color", "black") == 2, "filtered black laptops")
+check(bucketCount(filtered, "color", "silver") == 1, "filtered silver laptops")
+check(bucketCount(filtered, "priceBand", "budget") == 1, "filtered budget laptops")
+check(bucketCount(filtered, "priceBand", "premium") == 2, "filtered premium laptops")
+
+multi = emptyFilters()
+multi["category"] = "Phone"
+multi["brand"] = "Core"
+multiAgg = aggregateFacets(docs, multi, facets)
+
+// Both active facets ignore their own filter but honor the other one
+check(bucketCount(multiAgg, "category", "Phone") == 2, "multi facet category own filter ignored")
+check(bucketCount(multiAgg, "category", "Laptop") == 0, "multi facet laptop has no Core")
+check(bucketCount(multiAgg, "brand", "Core") == 2, "multi facet brand own filter ignored")
+check(bucketCount(multiAgg, "brand", "Bolt") == 1, "multi facet Bolt count under phone filter")
+check(bucketCount(multiAgg, "color", "black") == 1, "multi facet black count")
+check(bucketCount(multiAgg, "color", "silver") == 1, "multi facet silver count")
+check(bucketCount(multiAgg, "priceBand", "budget") == 1, "multi facet budget count")
+check(bucketCount(multiAgg, "priceBand", "premium") == 1, "multi facet premium count")
+
+none = emptyFilters()
+none["color"] = "green"
+noneAgg = aggregateFacets(docs, none, facets)
+check(bucketCount(noneAgg, "color", "green") == 0, "empty result active facet zero")
+check(bucketCount(noneAgg, "brand", "Acme") == 0, "empty result brand zero")
+check(bucketCount(noneAgg, "category", "Laptop") == 0, "empty result category zero")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] facetedSearchAggregatorBucketCounts verified in", elapsed, "ms")
+} else {
+    print("[FAIL] facetedSearchAggregatorBucketCounts had", failures, "assertion failures")
+}
