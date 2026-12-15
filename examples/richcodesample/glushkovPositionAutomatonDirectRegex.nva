@@ -1,0 +1,361 @@
+import stdlib time as t
+
+// Glushkov position automaton constructed directly from regular expressions
+print("=== Nevaarize Glushkov Position Automaton ===")
+suiteStartTime = t.millis()
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func createRegexArena() {
+    kinds = []
+    lefts = []
+    rights = []
+    lits = []
+    posSyms = []
+    nullable = []
+    firsts = []
+    lasts = []
+    follows = []
+    return [kinds, lefts, rights, lits, posSyms, nullable, firsts, lasts, follows]
+}
+
+func addNode(arena, kind, left, right, litPos) {
+    kinds = arena[0]
+    kinds.push(kind)
+    arena[0] = kinds
+    lefts = arena[1]
+    lefts.push(left)
+    arena[1] = lefts
+    rights = arena[2]
+    rights.push(right)
+    arena[2] = rights
+    lits = arena[3]
+    lits.push(litPos)
+    arena[3] = lits
+    return kinds.size() - 1
+}
+
+func parseAtom(parser, arena) {
+    tokens = parser[0]
+    idx = parser[1]
+    tok = tokens[idx]
+    parser[1] = idx + 1
+    nodeId = -1
+    if (tok == "(") {
+        nodeId = parseExpr(parser, arena)
+        if (parser[1] < tokens.size() && tokens[parser[1]] == ")") {
+            parser[1] = parser[1] + 1
+        }
+    } else {
+        posSyms = arena[4]
+        posId = posSyms.size() + 1
+        posSyms.push(tok)
+        arena[4] = posSyms
+        nodeId = addNode(arena, 1, -1, -1, posId)
+    }
+    cont = 1
+    while (cont == 1) {
+        if (parser[1] >= tokens.size()) {
+            cont = 0
+        } else {
+            nxt = tokens[parser[1]]
+            if (nxt == "*" || nxt == "+" || nxt == "?") {
+                parser[1] = parser[1] + 1
+                kind = 4
+                if (nxt == "+") { kind = 5 }
+                if (nxt == "?") { kind = 6 }
+                nodeId = addNode(arena, kind, nodeId, -1, 0)
+            } else {
+                cont = 0
+            }
+        }
+    }
+    return nodeId
+}
+
+func parseConcat(parser, arena) {
+    tokens = parser[0]
+    nodeId = parseAtom(parser, arena)
+    cont = 1
+    while (cont == 1) {
+        if (parser[1] >= tokens.size()) {
+            cont = 0
+        } else {
+            tok = tokens[parser[1]]
+            if (tok == "|" || tok == ")") {
+                cont = 0
+            } else {
+                rightId = parseAtom(parser, arena)
+                nodeId = addNode(arena, 2, nodeId, rightId, 0)
+            }
+        }
+    }
+    return nodeId
+}
+
+func parseExpr(parser, arena) {
+    tokens = parser[0]
+    nodeId = parseConcat(parser, arena)
+    cont = 1
+    while (cont == 1) {
+        if (parser[1] < tokens.size() && tokens[parser[1]] == "|") {
+            parser[1] = parser[1] + 1
+            rightId = parseConcat(parser, arena)
+            nodeId = addNode(arena, 3, nodeId, rightId, 0)
+        } else {
+            cont = 0
+        }
+    }
+    return nodeId
+}
+
+func buildGlushkov(tokens) {
+    arena = createRegexArena()
+    parser = [tokens, 0]
+    root = parseExpr(parser, arena)
+    kinds = arena[0]
+    lefts = arena[1]
+    rights = arena[2]
+    lits = arena[3]
+    posSyms = arena[4]
+    nodeCount = kinds.size()
+    nullable = []
+    firsts = []
+    lasts = []
+    i = 0
+    while (i < nodeCount) {
+        nullable.push(0)
+        firsts.push(0)
+        lasts.push(0)
+        i = i + 1
+    }
+    posCount = posSyms.size()
+    follows = []
+    i = 0
+    while (i < posCount + 1) {
+        follows.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < nodeCount) {
+        kind = kinds[i]
+        l = lefts[i]
+        r = rights[i]
+        nl = 0
+        fm = 0
+        lm = 0
+        if (kind == 1) {
+            posId = lits[i]
+            fm = 1 << (posId - 1)
+            lm = fm
+            nl = 0
+        } elif (kind == 2) {
+            lf = firsts[l]
+            ll = lasts[l]
+            rf = firsts[r]
+            rl = lasts[r]
+            ln = nullable[l]
+            rn = nullable[r]
+            if (ln == 1 && rn == 1) { nl = 1 }
+            fm = lf
+            if (ln == 1) { fm = fm | rf }
+            lm = rl
+            if (rn == 1) { lm = lm | ll }
+            p = 1
+            while (p <= posCount) {
+                if ((ll & (1 << (p - 1))) != 0) {
+                    follows[p] = follows[p] | rf
+                }
+                p = p + 1
+            }
+        } elif (kind == 3) {
+            ln = nullable[l]
+            rn = nullable[r]
+            if (ln == 1 || rn == 1) { nl = 1 }
+            fm = firsts[l] | firsts[r]
+            lm = lasts[l] | lasts[r]
+        } elif (kind == 4) {
+            nl = 1
+            fm = firsts[l]
+            lm = lasts[l]
+            p = 1
+            while (p <= posCount) {
+                if ((lm & (1 << (p - 1))) != 0) {
+                    follows[p] = follows[p] | fm
+                }
+                p = p + 1
+            }
+        } elif (kind == 5) {
+            nl = nullable[l]
+            fm = firsts[l]
+            lm = lasts[l]
+            p = 1
+            while (p <= posCount) {
+                if ((lm & (1 << (p - 1))) != 0) {
+                    follows[p] = follows[p] | fm
+                }
+                p = p + 1
+            }
+        } elif (kind == 6) {
+            nl = 1
+            fm = firsts[l]
+            lm = lasts[l]
+        }
+        nullable[i] = nl
+        firsts[i] = fm
+        lasts[i] = lm
+        i = i + 1
+    }
+    arena[5] = nullable
+    arena[6] = firsts
+    arena[7] = lasts
+    arena[8] = follows
+    rootFirst = firsts[root]
+    rootLast = lasts[root]
+    rootNullable = nullable[root]
+    transFrom = []
+    transSym = []
+    transTo = []
+    p = 1
+    while (p <= posCount) {
+        if ((rootFirst & (1 << (p - 1))) != 0) {
+            transFrom.push(0)
+            transSym.push(posSyms[p - 1])
+            transTo.push(p)
+        }
+        p = p + 1
+    }
+    p = 1
+    while (p <= posCount) {
+        fm = follows[p]
+        q = 1
+        while (q <= posCount) {
+            if ((fm & (1 << (q - 1))) != 0) {
+                transFrom.push(p)
+                transSym.push(posSyms[q - 1])
+                transTo.push(q)
+            }
+            q = q + 1
+        }
+        p = p + 1
+    }
+    return [root, posCount, rootFirst, rootLast, rootNullable, follows, posSyms, transFrom, transSym, transTo, nodeCount]
+}
+
+func runGlushkov(auto, input) {
+    posCount = auto[1]
+    rootLast = auto[3]
+    rootNullable = auto[4]
+    transFrom = auto[7]
+    transSym = auto[8]
+    transTo = auto[9]
+    acceptMask = 0
+    if (rootNullable == 1) {
+        acceptMask = 1
+    }
+    p = 1
+    while (p <= posCount) {
+        if ((rootLast & (1 << (p - 1))) != 0) {
+            acceptMask = acceptMask | (1 << p)
+        }
+        p = p + 1
+    }
+    currMask = 1
+    i = 0
+    while (i < input.size()) {
+        ch = input[i]
+        nextMask = 0
+        ti = 0
+        while (ti < transFrom.size()) {
+            if (transSym[ti] == ch) {
+                if ((currMask & (1 << transFrom[ti])) != 0) {
+                    nextMask = nextMask | (1 << transTo[ti])
+                }
+            }
+            ti = ti + 1
+        }
+        currMask = nextMask
+        i = i + 1
+    }
+    if ((currMask & acceptMask) != 0) { return 1 }
+    return 0
+}
+
+fails = 0
+
+auto1 = buildGlushkov(["(", "a", "|", "b", ")", "*", "c"])
+follows1 = auto1[5]
+fails = fails + (1 - ok(auto1[1] == 3))
+fails = fails + (1 - ok(auto1[2] == 7))
+fails = fails + (1 - ok(auto1[3] == 4))
+fails = fails + (1 - ok(auto1[4] == 0))
+fails = fails + (1 - ok(follows1[1] == 7))
+fails = fails + (1 - ok(follows1[2] == 7))
+fails = fails + (1 - ok(follows1[3] == 0))
+fails = fails + (1 - ok(runGlushkov(auto1, ["c"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto1, ["a", "c"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto1, ["b", "a", "b", "c"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto1, ["a", "b"]) == 0))
+fails = fails + (1 - ok(runGlushkov(auto1, []) == 0))
+fails = fails + (1 - ok(runGlushkov(auto1, ["c", "c"]) == 0))
+print("  (a|b)*c positions:", auto1[1], "first:", auto1[2], "last:", auto1[3])
+
+auto2 = buildGlushkov(["a", "*"])
+follows2 = auto2[5]
+fails = fails + (1 - ok(auto2[1] == 1))
+fails = fails + (1 - ok(auto2[2] == 1))
+fails = fails + (1 - ok(auto2[3] == 1))
+fails = fails + (1 - ok(auto2[4] == 1))
+fails = fails + (1 - ok(follows2[1] == 1))
+fails = fails + (1 - ok(runGlushkov(auto2, []) == 1))
+fails = fails + (1 - ok(runGlushkov(auto2, ["a"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto2, ["a", "a", "a"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto2, ["b"]) == 0))
+
+auto3 = buildGlushkov(["a", "b"])
+follows3 = auto3[5]
+fails = fails + (1 - ok(auto3[1] == 2))
+fails = fails + (1 - ok(auto3[2] == 1))
+fails = fails + (1 - ok(auto3[3] == 2))
+fails = fails + (1 - ok(auto3[4] == 0))
+fails = fails + (1 - ok(follows3[1] == 2))
+fails = fails + (1 - ok(follows3[2] == 0))
+fails = fails + (1 - ok(runGlushkov(auto3, ["a", "b"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto3, ["a"]) == 0))
+fails = fails + (1 - ok(runGlushkov(auto3, ["b"]) == 0))
+fails = fails + (1 - ok(runGlushkov(auto3, ["a", "b", "a"]) == 0))
+
+auto4 = buildGlushkov(["a", "|", "b"])
+follows4 = auto4[5]
+fails = fails + (1 - ok(auto4[1] == 2))
+fails = fails + (1 - ok(auto4[2] == 3))
+fails = fails + (1 - ok(auto4[3] == 3))
+fails = fails + (1 - ok(follows4[1] == 0))
+fails = fails + (1 - ok(follows4[2] == 0))
+fails = fails + (1 - ok(runGlushkov(auto4, ["a"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto4, ["b"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto4, ["a", "b"]) == 0))
+fails = fails + (1 - ok(runGlushkov(auto4, []) == 0))
+
+auto5 = buildGlushkov(["(", "a", "?", "b", ")"])
+follows5 = auto5[5]
+fails = fails + (1 - ok(auto5[1] == 2))
+fails = fails + (1 - ok(auto5[2] == 3))
+fails = fails + (1 - ok(auto5[3] == 2))
+fails = fails + (1 - ok(auto5[4] == 0))
+fails = fails + (1 - ok(follows5[1] == 2))
+fails = fails + (1 - ok(runGlushkov(auto5, ["b"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto5, ["a", "b"]) == 1))
+fails = fails + (1 - ok(runGlushkov(auto5, ["a"]) == 0))
+fails = fails + (1 - ok(runGlushkov(auto5, []) == 0))
+print("  a* nullable:", auto2[4], "a?b first:", auto5[2], "last:", auto5[3])
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] glushkovPositionAutomatonDirectRegex verified in", elapsed, "ms")
+} else {
+    print("[FAIL] glushkovPositionAutomatonDirectRegex assertion failures:", fails)
+}
