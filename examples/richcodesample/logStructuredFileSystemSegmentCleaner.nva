@@ -1,0 +1,329 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Log-Structured File System segment cleaner.
+// Records are appended sequentially as [key, value, liveFlag].
+// State layout: [segments, keyMap, segmentCapacity, cleanedCount, copiedCount, appendCount].
+
+print("=== Nevaarize Log Structured File System Segment Cleaner Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] logStructuredFileSystemSegmentCleaner " + label)
+    }
+    return 0
+}
+
+func createLfs(cap) {
+    return [[], {}, cap, 0, 0, 0]
+}
+
+func appendRecord(fs, key, val) {
+    segments = fs[0]
+    cap = fs[2]
+    if (segments.size() == 0 || segments[segments.size() - 1].size() >= cap) {
+        segments.push([])
+    }
+    segIdx = segments.size() - 1
+    recs = segments[segIdx]
+    recIdx = recs.size()
+    recs.push([key, val, 1])
+    fs[5] = fs[5] + 1
+    return [segIdx, recIdx]
+}
+
+func writeKey(fs, key, val) {
+    if (fs[1].has(key)) {
+        oldRef = fs[1][key]
+        oldRec = fs[0][oldRef[0]][oldRef[1]]
+        if (oldRec[2] == 1) {
+            oldRec[2] = 0
+        }
+    }
+    newRef = appendRecord(fs, key, val)
+    fs[1][key] = newRef
+    return newRef
+}
+
+func readKey(fs, key) {
+    if (!fs[1].has(key)) {
+        return -1
+    }
+    ref = fs[1][key]
+    rec = fs[0][ref[0]][ref[1]]
+    if (rec[2] != 1) {
+        return -1
+    }
+    return rec[1]
+}
+
+func countDead(segment) {
+    dead = 0
+    i = 0
+    while (i < segment.size()) {
+        if (segment[i][2] == 0) {
+            dead = dead + 1
+        }
+        i = i + 1
+    }
+    return dead
+}
+
+func countLive(segment) {
+    live = 0
+    i = 0
+    while (i < segment.size()) {
+        if (segment[i][2] == 1) {
+            live = live + 1
+        }
+        i = i + 1
+    }
+    return live
+}
+
+func selectCleanVictim(fs) {
+    segments = fs[0]
+    best = -1
+    bestDead = -1
+    i = 0
+    while (i < segments.size() - 1) {
+        dead = countDead(segments[i])
+        if (bestDead < 0 || dead > bestDead) {
+            best = i
+            bestDead = dead
+        }
+        i = i + 1
+    }
+    if (bestDead <= 0) {
+        return -1
+    }
+    return best
+}
+
+func cleanSegment(fs) {
+    victim = selectCleanVictim(fs)
+    if (victim == -1) {
+        return [-1, 0]
+    }
+    recs = fs[0][victim]
+    copied = 0
+    i = 0
+    while (i < recs.size()) {
+        rec = recs[i]
+        if (rec[2] == 1) {
+            key = rec[0]
+            val = rec[1]
+            newRef = appendRecord(fs, key, val)
+            rec[2] = 0
+            fs[1][key] = newRef
+            copied = copied + 1
+        }
+        i = i + 1
+    }
+    fs[0][victim] = []
+    fs[3] = fs[3] + 1
+    fs[4] = fs[4] + copied
+    return [victim, copied]
+}
+
+func validateLfs(fs) {
+    segments = fs[0]
+    cap = fs[2]
+    if (cap <= 0) {
+        return 0
+    }
+    liveRecords = 0
+    s = 0
+    while (s < segments.size()) {
+        recs = segments[s]
+        if (recs.size() > cap) {
+            return 0
+        }
+        r = 0
+        while (r < recs.size()) {
+            rec = recs[r]
+            if (rec[2] != 0 && rec[2] != 1) {
+                return 0
+            }
+            if (rec[2] == 1) {
+                liveRecords = liveRecords + 1
+            }
+            r = r + 1
+        }
+        s = s + 1
+    }
+    keys = fs[1].keys()
+    if (keys.size() != liveRecords) {
+        return 0
+    }
+    k = 0
+    while (k < keys.size()) {
+        key = keys[k]
+        ref = fs[1][key]
+        segIdx = ref[0]
+        recIdx = ref[1]
+        if (segIdx < 0 || segIdx >= segments.size()) {
+            return 0
+        }
+        recs = segments[segIdx]
+        if (recIdx < 0 || recIdx >= recs.size()) {
+            return 0
+        }
+        rec = recs[recIdx]
+        if (rec[2] != 1 || rec[0] != key) {
+            return 0
+        }
+        k = k + 1
+    }
+    s = 0
+    while (s < segments.size()) {
+        recs = segments[s]
+        r = 0
+        while (r < recs.size()) {
+            rec = recs[r]
+            if (rec[2] == 1) {
+                key = rec[0]
+                if (!fs[1].has(key)) {
+                    return 0
+                }
+                ref = fs[1][key]
+                if (ref[0] != s || ref[1] != r) {
+                    return 0
+                }
+            }
+            r = r + 1
+        }
+        s = s + 1
+    }
+    return 1
+}
+
+fs = createLfs(4)
+check(validateLfs(fs) == 1, "fresh LFS state valid")
+check(readKey(fs, "missing") == -1, "missing key reads minus one")
+check(cleanSegment(fs)[0] == -1, "cleaner no-op on empty system")
+
+writeKey(fs, "k1", 10)
+writeKey(fs, "k2", 20)
+writeKey(fs, "k1", 11)
+writeKey(fs, "k3", 30)
+writeKey(fs, "k4", 40)
+writeKey(fs, "k2", 22)
+check(fs[0].size() == 2, "six writes span two segments")
+check(fs[0][0].size() == 4 && fs[0][1].size() == 2, "segment capacity respected")
+check(countDead(fs[0][0]) == 2 && countLive(fs[0][0]) == 2, "overwritten records become dead")
+check(readKey(fs, "k1") == 11 && readKey(fs, "k2") == 22 && readKey(fs, "k3") == 30 && readKey(fs, "k4") == 40, "latest writes visible")
+check(validateLfs(fs) == 1, "state valid before cleaning")
+
+cleaned = cleanSegment(fs)
+check(cleaned[0] == 0 && cleaned[1] == 2, "cleaner reclaims segment zero and copies two live records")
+check(fs[0][0].size() == 0, "cleaned segment emptied")
+check(fs[3] == 1 && fs[4] == 2, "cleaner counters updated")
+check(fs[0][1].size() == 4, "live copies fill remaining active capacity")
+check(fs[1]["k1"][0] == 1 && fs[1]["k1"][1] == 2, "moved record redirects key map")
+check(fs[1]["k3"][0] == 1 && fs[1]["k3"][1] == 3, "second moved record redirects key map")
+check(readKey(fs, "k1") == 11 && readKey(fs, "k3") == 30, "reads still resolve after copy")
+check(validateLfs(fs) == 1, "state valid after first clean")
+
+writeKey(fs, "k5", 50)
+writeKey(fs, "k1", 12)
+check(fs[0].size() == 3 && fs[0][2].size() == 2, "writes roll to a fresh segment")
+cleaned2 = cleanSegment(fs)
+check(cleaned2[0] == 1 && cleaned2[1] == 3, "cleaner selects sealed segment one with three live records")
+check(fs[0][1].size() == 0, "second victim emptied")
+check(fs[0].size() == 4 && fs[0][2].size() == 4 && fs[0][3].size() == 1, "copy rollover allocates extra segment")
+check(fs[3] == 2 && fs[4] == 5, "cumulative cleaner counters match")
+check(readKey(fs, "k1") == 12 && readKey(fs, "k2") == 22 && readKey(fs, "k3") == 30 && readKey(fs, "k4") == 40 && readKey(fs, "k5") == 50, "all latest values survive second clean")
+check(fs[1]["k3"][0] == 3 && fs[1]["k3"][1] == 0, "rolled over copy points into new segment")
+check(cleanSegment(fs)[0] == -1, "cleaner skips segments with no dead records")
+check(validateLfs(fs) == 1, "state valid after second clean")
+
+fs2 = createLfs(2)
+writeKey(fs2, "alpha", 1)
+writeKey(fs2, "beta", 2)
+writeKey(fs2, "alpha", 3)
+writeKey(fs2, "zeta", 4)
+writeKey(fs2, "beta", 5)
+check(countDead(fs2[0][0]) == 2 && countLive(fs2[0][0]) == 0, "sealed segment fully dead")
+cleaned3 = cleanSegment(fs2)
+check(cleaned3[0] == 0 && cleaned3[1] == 0, "fully dead segment reclaimed without copies")
+check(fs2[0][0].size() == 0 && fs2[3] == 1 && fs2[4] == 0, "no copies counted for dead segment")
+check(readKey(fs2, "alpha") == 3 && readKey(fs2, "beta") == 5 && readKey(fs2, "zeta") == 4, "values survive dead segment cleanup")
+check(validateLfs(fs2) == 1, "small capacity state valid")
+
+fs3 = createLfs(3)
+writeKey(fs3, "x", 1)
+writeKey(fs3, "y", 2)
+writeKey(fs3, "z", 3)
+writeKey(fs3, "x", 4)
+writeKey(fs3, "w", 5)
+writeKey(fs3, "v", 6)
+writeKey(fs3, "x", 7)
+writeKey(fs3, "y", 8)
+writeKey(fs3, "z", 9)
+check(countDead(fs3[0][0]) == 3 && countDead(fs3[0][1]) == 1, "victim segments have differing dead counts")
+check(selectCleanVictim(fs3) == 0, "cleaner picks segment with most dead records")
+pick1 = cleanSegment(fs3)
+check(pick1[0] == 0 && pick1[1] == 0, "most dead segment collected first")
+check(countDead(fs3[0][1]) == 1, "second victim still has one dead record")
+pick2 = cleanSegment(fs3)
+check(pick2[0] == 1 && pick2[1] == 2, "next most dead segment copied two live records")
+check(readKey(fs3, "x") == 7 && readKey(fs3, "y") == 8 && readKey(fs3, "z") == 9 && readKey(fs3, "w") == 5 && readKey(fs3, "v") == 6, "all keys readable after priority cleaning")
+check(validateLfs(fs3) == 1, "priority cleaning state valid")
+
+fsS = createLfs(4)
+model = {}
+keyNames = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
+seed = 6161
+ops = 0
+bad = 0
+while (ops < 80) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    key = keyNames[seed % 6]
+    val = ops + 10
+    writeKey(fsS, key, val)
+    model[key] = val
+    if (ops % 7 == 0) {
+        cleanSegment(fsS)
+    }
+    if (validateLfs(fsS) != 1) {
+        bad = bad + 1
+    }
+    if (ops % 10 == 0) {
+        k = 0
+        while (k < keyNames.size()) {
+            name = keyNames[k]
+            if (model.has(name)) {
+                if (readKey(fsS, name) != model[name]) {
+                    bad = bad + 1
+                }
+            }
+            k = k + 1
+        }
+    }
+    ops = ops + 1
+}
+check(bad == 0, "stress writes and periodic cleaning match model")
+check(validateLfs(fsS) == 1, "stress final state valid")
+check(fsS[3] > 0 && fsS[4] > 0, "stress exercised segment copying")
+k = 0
+while (k < keyNames.size()) {
+    name = keyNames[k]
+    if (model.has(name)) {
+        if (readKey(fsS, name) != model[name]) {
+            bad = bad + 1
+        }
+    }
+    k = k + 1
+}
+check(bad == 0, "stress final key values match model")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] logStructuredFileSystemSegmentCleaner verified in", elapsed, "ms")
+} else {
+    print("[FAIL] logStructuredFileSystemSegmentCleaner had", fails[0], "failed assertions")
+}
