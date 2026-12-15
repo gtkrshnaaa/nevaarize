@@ -1,0 +1,224 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Two Phase Commit Suite ===")
+
+func createParticipants(balances) {
+    participants = []
+    i = 0
+    while (i < balances.size()) {
+        participants.push([0, balances[i], 0])
+        i = i + 1
+    }
+    return participants
+}
+
+func sumBalances(participants) {
+    total = 0
+    i = 0
+    while (i < participants.size()) {
+        total = total + participants[i][1]
+        i = i + 1
+    }
+    return total
+}
+
+// Participant layout: [state, balance, pendingDelta]
+// States: 0 initial, 1 prepared, 2 committed, 3 aborted
+func prepareParticipant(participants, id, delta) {
+    p = participants[id]
+    if (p[0] != 0) {
+        return 0
+    }
+    if (p[1] + delta < 0) {
+        return 0
+    }
+    p[0] = 1
+    p[2] = delta
+    return 1
+}
+
+func commitParticipant(participants, id) {
+    p = participants[id]
+    if (p[0] == 1) {
+        p[1] = p[1] + p[2]
+        p[2] = 0
+        p[0] = 2
+        return 1
+    }
+    if (p[0] == 2) {
+        return 1
+    }
+    return 0
+}
+
+func abortParticipant(participants, id) {
+    p = participants[id]
+    if (p[0] == 0) {
+        p[0] = 3
+        p[2] = 0
+        return 1
+    }
+    if (p[0] == 1) {
+        p[0] = 3
+        p[2] = 0
+        return 1
+    }
+    if (p[0] == 3) {
+        return 1
+    }
+    return 0
+}
+
+func runPreparePhase(participants, deltas, downFlags) {
+    allYes = 1
+    yesVotes = 0
+    i = 0
+    while (i < participants.size()) {
+        if (downFlags[i] == 1) {
+            allYes = 0
+        } else {
+            if (prepareParticipant(participants, i, deltas[i]) == 1) {
+                yesVotes = yesVotes + 1
+            } else {
+                allYes = 0
+            }
+        }
+        i = i + 1
+    }
+    return [allYes, yesVotes]
+}
+
+func runTransaction(participants, deltas, downFlags) {
+    phase = runPreparePhase(participants, deltas, downFlags)
+    allYes = phase[0]
+    decision = 0
+    if (allYes == 1) {
+        decision = 1
+    }
+    if (decision == 1) {
+        i = 0
+        while (i < participants.size()) {
+            if (downFlags[i] == 0) {
+                commitParticipant(participants, i)
+            }
+            i = i + 1
+        }
+    } else {
+        i = 0
+        while (i < participants.size()) {
+            if (downFlags[i] == 0) {
+                abortParticipant(participants, i)
+            }
+            i = i + 1
+        }
+    }
+    return [decision, phase[1]]
+}
+
+func recoverCoordinator(participants, decisionLog) {
+    applied = 0
+    i = 0
+    while (i < participants.size()) {
+        if (decisionLog == 1) {
+            if (commitParticipant(participants, i) == 1) {
+                applied = applied + 1
+            }
+        } else {
+            if (abortParticipant(participants, i) == 1) {
+                applied = applied + 1
+            }
+        }
+        i = i + 1
+    }
+    return [decisionLog, applied]
+}
+
+func allStates(participants, target) {
+    i = 0
+    while (i < participants.size()) {
+        if (participants[i][0] != target) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+participantsA = createParticipants([100, 50, 25])
+totalA = sumBalances(participantsA)
+txA = runTransaction(participantsA, [-30, 20, 10], [0, 0, 0])
+if (txA[0] != 1 || txA[1] != 3) { failures = failures + 1 }
+if (participantsA[0][1] != 70 || participantsA[1][1] != 70) { failures = failures + 1 }
+if (participantsA[2][1] != 35) { failures = failures + 1 }
+if (sumBalances(participantsA) != totalA) { failures = failures + 1 }
+if (allStates(participantsA, 2) != 1) { failures = failures + 1 }
+i = 0
+while (i < 3) {
+    if (participantsA[i][2] != 0) { failures = failures + 1 }
+    i = i + 1
+}
+
+participantsB = createParticipants([50, 20, 30])
+totalB = sumBalances(participantsB)
+txB = runTransaction(participantsB, [-80, 10, 70], [0, 0, 0])
+if (txB[0] != 0) { failures = failures + 1 }
+if (participantsB[0][1] != 50 || participantsB[1][1] != 20) { failures = failures + 1 }
+if (participantsB[2][1] != 30) { failures = failures + 1 }
+if (sumBalances(participantsB) != totalB) { failures = failures + 1 }
+if (allStates(participantsB, 3) != 1) { failures = failures + 1 }
+
+participantsC = createParticipants([100, 100])
+txC = runTransaction(participantsC, [-20, -30], [0, 1])
+if (txC[0] != 0 || txC[1] != 1) { failures = failures + 1 }
+if (participantsC[0][0] != 3 || participantsC[0][1] != 100) { failures = failures + 1 }
+if (participantsC[1][0] != 0 || participantsC[1][1] != 100) { failures = failures + 1 }
+
+participantsD = createParticipants([100, 100, 100])
+preparedD = runPreparePhase(participantsD, [-10, -20, 30], [0, 0, 0])
+if (preparedD[0] != 1 || preparedD[1] != 3) { failures = failures + 1 }
+if (allStates(participantsD, 1) != 1) { failures = failures + 1 }
+if (participantsD[0][1] != 100 || participantsD[2][1] != 100) { failures = failures + 1 }
+decisionLogD = 1
+recoveredD = recoverCoordinator(participantsD, decisionLogD)
+if (recoveredD[0] != 1 || recoveredD[1] != 3) { failures = failures + 1 }
+if (allStates(participantsD, 2) != 1) { failures = failures + 1 }
+if (participantsD[0][1] != 90 || participantsD[1][1] != 80) { failures = failures + 1 }
+if (participantsD[2][1] != 130) { failures = failures + 1 }
+if (sumBalances(participantsD) != 300) { failures = failures + 1 }
+duplicateCommit = commitParticipant(participantsD, 0)
+if (duplicateCommit != 1 || participantsD[0][1] != 90) { failures = failures + 1 }
+recoveredAgain = recoverCoordinator(participantsD, 1)
+if (recoveredAgain[1] != 3 || participantsD[0][1] != 90) { failures = failures + 1 }
+
+participantsE = createParticipants([100])
+prepareE1 = prepareParticipant(participantsE, 0, -20)
+prepareE2 = prepareParticipant(participantsE, 0, -10)
+if (prepareE1 != 1 || prepareE2 != 0) { failures = failures + 1 }
+if (participantsE[0][0] != 1 || participantsE[0][2] != -20) { failures = failures + 1 }
+commitE = commitParticipant(participantsE, 0)
+commitEDup = commitParticipant(participantsE, 0)
+abortEAfterCommit = abortParticipant(participantsE, 0)
+if (commitE != 1 || commitEDup != 1) { failures = failures + 1 }
+if (abortEAfterCommit != 0) { failures = failures + 1 }
+if (participantsE[0][0] != 2 || participantsE[0][1] != 80) { failures = failures + 1 }
+
+participantsF = createParticipants([10])
+abortF = abortParticipant(participantsF, 0)
+abortFDup = abortParticipant(participantsF, 0)
+commitF = commitParticipant(participantsF, 0)
+prepareF = prepareParticipant(participantsF, 0, 0)
+if (abortF != 1 || abortFDup != 1) { failures = failures + 1 }
+if (commitF != 0 || prepareF != 0) { failures = failures + 1 }
+if (participantsF[0][0] != 3 || participantsF[0][1] != 10) { failures = failures + 1 }
+commitInit = createParticipants([10])
+if (commitParticipant(commitInit, 0) != 0) { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] twoPhaseCommitDistributedTransaction2PC verified in", elapsed, "ms")
+} else {
+    print("[FAIL] twoPhaseCommitDistributedTransaction2PC assertion mismatch", failures)
+}
