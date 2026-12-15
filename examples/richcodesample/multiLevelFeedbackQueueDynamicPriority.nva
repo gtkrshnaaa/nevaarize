@@ -1,0 +1,224 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Multi-Level Feedback Queue scheduler with dynamic priority and periodic boost
+
+print("=== Nevaarize Multi-Level Feedback Queue Dynamic Priority Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func removeFirst(arr) {
+    n = arr.size()
+    if (n == 0) { return 0 }
+    i = 0
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func simulateMlfq(bursts, ioEvery, quanta, boostInterval) {
+    n = bursts.size()
+    levelCount = quanta.size()
+    remaining = []
+    sliceTicks = []
+    finish = []
+    runCounts = []
+    i = 0
+    while (i < n) {
+        remaining.push(bursts[i])
+        sliceTicks.push(0)
+        finish.push(-1)
+        runCounts.push(0)
+        i = i + 1
+    }
+
+    queues = []
+    lvl = 0
+    while (lvl < levelCount) {
+        queues.push([])
+        lvl = lvl + 1
+    }
+    i = 0
+    while (i < n) {
+        queues[0].push(i)
+        i = i + 1
+    }
+
+    currentTime = 0
+    running = -1
+    activeLevel = 0
+    completed = 0
+    demotions = 0
+    yieldCount = 0
+    boosts = 0
+    levelTrace = []
+    runTrace = []
+    completionOrder = []
+    guard = 0
+
+    while (completed < n && guard < 100000) {
+        guard = guard + 1
+        if (boostInterval > 0 && currentTime > 0 && currentTime % boostInterval == 0) {
+            gathered = []
+            lvl = 0
+            while (lvl < levelCount) {
+                j = 0
+                while (j < queues[lvl].size()) {
+                    gathered.push(queues[lvl][j])
+                    sliceTicks[queues[lvl][j]] = 0
+                    j = j + 1
+                }
+                lvl = lvl + 1
+            }
+            if (running != -1) {
+                gathered.push(running)
+                sliceTicks[running] = 0
+                running = -1
+            }
+            lvl = 0
+            while (lvl < levelCount) {
+                queues[lvl] = []
+                lvl = lvl + 1
+            }
+            j = 0
+            while (j < gathered.size()) {
+                queues[0].push(gathered[j])
+                j = j + 1
+            }
+            activeLevel = 0
+            boosts = boosts + 1
+        }
+
+        if (running == -1) {
+            lvl = 0
+            while (lvl < levelCount && queues[lvl].size() == 0) {
+                lvl = lvl + 1
+            }
+            if (lvl >= levelCount) {
+                break
+            }
+            running = queues[lvl][0]
+            removeFirst(queues[lvl])
+            activeLevel = lvl
+            sliceTicks[running] = 0
+        }
+
+        levelTrace.push(activeLevel)
+        runTrace.push(running)
+        runCounts[running] = runCounts[running] + 1
+        remaining[running] = remaining[running] - 1
+        sliceTicks[running] = sliceTicks[running] + 1
+        currentTime = currentTime + 1
+
+        if (remaining[running] == 0) {
+            finish[running] = currentTime
+            completionOrder.push(running)
+            completed = completed + 1
+            running = -1
+        } elif (ioEvery[running] > 0 && sliceTicks[running] >= ioEvery[running]) {
+            yieldCount = yieldCount + 1
+            queues[activeLevel].push(running)
+            running = -1
+        } elif (sliceTicks[running] >= quanta[activeLevel]) {
+            demotions = demotions + 1
+            nextLevel = activeLevel + 1
+            if (nextLevel >= levelCount) {
+                nextLevel = levelCount - 1
+            }
+            queues[nextLevel].push(running)
+            activeLevel = nextLevel
+            running = -1
+        }
+    }
+
+    waitTimes = []
+    i = 0
+    while (i < n) {
+        waitTimes.push(finish[i] - bursts[i])
+        i = i + 1
+    }
+    return [finish, waitTimes, levelTrace, runTrace, demotions, yieldCount, boosts, completionOrder, runCounts]
+}
+
+// Case 1: single CPU bound process demotes through every queue
+r1 = simulateMlfq([20], [0], [2, 4, 8], 100)
+check(r1[0][0] == 20, "case1 finish time")
+check(r1[4] == 3, "case1 demotion count")
+check(r1[5] == 0 && r1[6] == 0, "case1 no yields or boosts")
+check(r1[2][0] == 0 && r1[2][1] == 0, "case1 first quantum at level zero")
+check(r1[2][2] == 1 && r1[2][5] == 1, "case1 four ticks at level one")
+check(r1[2][6] == 2 && r1[2][19] == 2, "case1 remaining ticks at bottom level")
+check(r1[8][0] == 20, "case1 total run counts")
+
+// Case 2: interactive process yields before quantum and stays at top level
+r2 = simulateMlfq([12, 12], [1, 0], [2, 4, 8], 500)
+check(r2[7][0] == 0, "case2 interactive completes first")
+check(r2[7][1] == 1, "case2 cpu bound completes second")
+check(r2[0][0] == 14 && r2[0][1] == 24, "case2 finish times")
+check(r2[5] == 11, "case2 interactive yield count")
+check(r2[8][0] == 12 && r2[8][1] == 12, "case2 run counts")
+interactiveStayedTop = 1
+tick = 0
+while (tick < r2[2].size()) {
+    if (r2[3][tick] == 0 && r2[2][tick] != 0) {
+        interactiveStayedTop = 0
+    }
+    tick = tick + 1
+}
+check(interactiveStayedTop == 1, "case2 interactive never demoted")
+check(r2[4] == 2, "case2 cpu bound demoted twice")
+
+// Case 3: periodic priority boost prevents starvation from yielding process
+r3 = simulateMlfq([40, 10], [1, 0], [2, 4, 8], 10)
+check(r3[6] > 0, "case3 priority boosts occurred")
+check(r3[8][0] == 40 && r3[8][1] == 10, "case3 all process ticks accounted")
+check(r3[0][0] > 0 && r3[0][1] > 0, "case3 both processes completed")
+hogRunsBeforeTwenty = 0
+tick = 0
+while (tick < 20 && tick < r3[3].size()) {
+    if (r3[3][tick] == 1) {
+        hogRunsBeforeTwenty = hogRunsBeforeTwenty + 1
+    }
+    tick = tick + 1
+}
+check(hogRunsBeforeTwenty >= 4, "case3 boost grants lower level process execution")
+check(r3[4] > 0, "case3 demotions still performed")
+print("  Boost starvation test boosts:", r3[6], "hog ticks in first 20:", hogRunsBeforeTwenty)
+
+// Case 4: level bounds and deterministic completion across quantum shapes
+r4 = simulateMlfq([9, 4, 7], [0, 0, 0], [1, 2, 4], 0)
+check(r4[8][0] == 9 && r4[8][1] == 4 && r4[8][2] == 7, "case4 run counts")
+check(r4[0][0] > 0 && r4[0][1] > 0 && r4[0][2] > 0, "case4 all finished")
+levelBoundsOk = 1
+tick = 0
+while (tick < r4[2].size()) {
+    if (r4[2][tick] < 0 || r4[2][tick] > 2) {
+        levelBoundsOk = 0
+    }
+    tick = tick + 1
+}
+check(levelBoundsOk == 1, "case4 levels stay within bounds")
+check(r4[6] == 0, "case4 no boost when interval disabled")
+check(r4[7].size() == 3, "case4 completion order length")
+
+// Case 5: short quantum process finishes before demotion
+r5 = simulateMlfq([2], [0], [2, 4, 8], 50)
+check(r5[0][0] == 2, "case5 exact quantum completion")
+check(r5[4] == 0, "case5 no demotion on exact finish")
+check(r5[2].size() == 2 && r5[2][0] == 0 && r5[2][1] == 0, "case5 level trace")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] multiLevelFeedbackQueueDynamicPriority verified in", elapsed, "ms")
+} else {
+    print("[FAIL] multiLevelFeedbackQueueDynamicPriority had", failureCount[0], "assertion failures")
+}
