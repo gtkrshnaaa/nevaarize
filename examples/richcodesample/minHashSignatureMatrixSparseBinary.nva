@@ -1,0 +1,194 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// MinHash signature matrix generator for compact sketches of sparse binary matrices
+
+print("=== Nevaarize MinHash Signature Matrix Sparse Binary ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func sparseSignature(activeRows, coefA, coefB, primeMod, sentinel) {
+    numHashes = coefA.size()
+    sig = []
+    h = 0
+    while (h < numHashes) {
+        sig.push(sentinel)
+        h = h + 1
+    }
+    i = 0
+    while (i < activeRows.size()) {
+        row = activeRows[i]
+        h = 0
+        while (h < numHashes) {
+            val = (coefA[h] * (row + 1) + coefB[h]) % primeMod
+            if (val < sig[h]) {
+                sig[h] = val
+            }
+            h = h + 1
+        }
+        i = i + 1
+    }
+    return sig
+}
+
+func denseSignature(denseBits, numRows, colId, numCols, coefA, coefB, primeMod, sentinel) {
+    numHashes = coefA.size()
+    sig = []
+    h = 0
+    while (h < numHashes) {
+        sig.push(sentinel)
+        h = h + 1
+    }
+    row = 0
+    while (row < numRows) {
+        if (denseBits[row * numCols + colId] == 1) {
+            h = 0
+            while (h < numHashes) {
+                val = (coefA[h] * (row + 1) + coefB[h]) % primeMod
+                if (val < sig[h]) {
+                    sig[h] = val
+                }
+                h = h + 1
+            }
+        }
+        row = row + 1
+    }
+    return sig
+}
+
+func equalSignature(sigA, sigB) {
+    if (sigA.size() != sigB.size()) {
+        return 0
+    }
+    i = 0
+    while (i < sigA.size()) {
+        if (sigA[i] != sigB[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func estimatedJaccard(sigA, sigB) {
+    matches = 0
+    i = 0
+    while (i < sigA.size()) {
+        if (sigA[i] == sigB[i]) {
+            matches = matches + 1
+        }
+        i = i + 1
+    }
+    return matches * 1.0 / sigA.size()
+}
+
+func allSentinel(sig, sentinel) {
+    i = 0
+    while (i < sig.size()) {
+        if (sig[i] != sentinel) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+numRows = 32
+numCols = 7
+numHashes = 8
+primeMod = 101
+sentinel = 101
+coefA = [3, 5, 7, 11, 13, 17, 19, 23]
+coefB = [1, 4, 9, 16, 25, 36, 49, 64]
+
+columns = [
+    [0, 2, 5, 9, 15, 21, 30],
+    [1, 3, 4, 8, 16, 22, 31],
+    [0, 1, 2, 3, 4, 5, 6, 7],
+    [0, 2, 5, 9, 15, 21, 30],
+    [],
+    [0],
+    [31]
+]
+
+denseBits = []
+i = 0
+while (i < numRows * numCols) {
+    denseBits.push(0)
+    i = i + 1
+}
+col = 0
+while (col < numCols) {
+    active = columns[col]
+    j = 0
+    while (j < active.size()) {
+        denseBits[active[j] * numCols + col] = 1
+        j = j + 1
+    }
+    col = col + 1
+}
+
+sparseMatrix = []
+denseMatrix = []
+col = 0
+while (col < numCols) {
+    sigS = sparseSignature(columns[col], coefA, coefB, primeMod, sentinel)
+    sigD = denseSignature(denseBits, numRows, col, numCols, coefA, coefB, primeMod, sentinel)
+    sparseMatrix.push(sigS)
+    denseMatrix.push(sigD)
+    failures = failures + check(equalSignature(sigS, sigD) == 1, "sparse and dense signature columns must match")
+    col = col + 1
+}
+
+failures = failures + check(equalSignature(sparseMatrix[0], sparseMatrix[3]) == 1, "duplicate sparse columns must share signature sketch")
+failures = failures + check(allSentinel(sparseMatrix[4], sentinel) == 1, "empty sparse column must produce sentinel signature")
+failures = failures + check(estimatedJaccard(sparseMatrix[0], sparseMatrix[4]) == 0.0, "empty column similarity against non empty column must be zero")
+
+nonEmptyInRange = 1
+col = 0
+while (col < numCols) {
+    if (col != 4) {
+        h = 0
+        while (h < numHashes) {
+            val = sparseMatrix[col][h]
+            if (val < 0 || val >= sentinel) {
+                nonEmptyInRange = 0
+            }
+            h = h + 1
+        }
+    }
+    col = col + 1
+}
+failures = failures + check(nonEmptyInRange == 1, "non empty column signatures must stay within hash value bounds")
+
+activeEntries = 0
+col = 0
+while (col < numCols) {
+    activeEntries = activeEntries + columns[col].size()
+    col = col + 1
+}
+denseCells = numRows * numCols
+failures = failures + check(activeEntries == 31, "sparse matrix active bit count must match construction")
+failures = failures + check(activeEntries * 4 < denseCells, "sparse representation must stay compact versus dense grid")
+
+singleRowSig = sparseMatrix[5]
+lastRowSig = sparseMatrix[6]
+failures = failures + check(equalSignature(singleRowSig, lastRowSig) == 0, "distinct boundary rows must yield distinct sketches")
+
+print("  Matrix rows:", numRows, "columns:", numCols, "hashes:", numHashes)
+print("  Sparse active bits:", activeEntries, "dense cells:", denseCells)
+print("  Column zero versus column three equal:", equalSignature(sparseMatrix[0], sparseMatrix[3]))
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] minHashSignatureMatrixSparseBinary verified in", elapsed, "ms")
+} else {
+    print("[FAIL] minHashSignatureMatrixSparseBinary had", failures, "assertion failures")
+}
