@@ -1,0 +1,185 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Wilson's algorithm uniform spanning tree maze using loop-erased random walks
+// Deterministic linear congruential generator supplies random walk steps
+
+print("=== Nevaarize Wilson Uniform Spanning Tree Loop Erased Walk ===")
+
+gridN = 4
+nodeCount = gridN * gridN
+inTree = []
+i = 0
+while (i < nodeCount) {
+    inTree.push(0)
+    i = i + 1
+}
+treeEdges = {}
+seed = 246813579
+
+func nextPseudo(seedValue) {
+    return (seedValue * 48271) % 2147483647
+}
+
+func nodeIndex(nx, ny, size) {
+    return ny * size + nx
+}
+
+inTree[0] = 1
+edgeCount = 0
+walkFailed = 0
+nextNode = 1
+while (nextNode < nodeCount) {
+    if (inTree[nextNode] == 0) {
+        path = []
+        path.push(nextNode)
+        walkDone = 0
+        guard = 0
+        while (walkDone == 0 && guard < 5000) {
+            cur = path[path.size() - 1]
+            cx = cur % gridN
+            cy = cur / gridN
+            neigh = []
+            if (cx + 1 < gridN) { neigh.push(nodeIndex(cx + 1, cy, gridN)) }
+            if (cx - 1 >= 0) { neigh.push(nodeIndex(cx - 1, cy, gridN)) }
+            if (cy + 1 < gridN) { neigh.push(nodeIndex(cx, cy + 1, gridN)) }
+            if (cy - 1 >= 0) { neigh.push(nodeIndex(cx, cy - 1, gridN)) }
+            seed = nextPseudo(seed)
+            nxt = neigh[seed % neigh.size()]
+            if (inTree[nxt] == 1) {
+                path.push(nxt)
+                walkDone = 1
+            } else {
+                foundIdx = -1
+                k = 0
+                while (k < path.size()) {
+                    if (path[k] == nxt) {
+                        foundIdx = k
+                    }
+                    k = k + 1
+                }
+                if (foundIdx >= 0) {
+                    while (path.size() > foundIdx + 1) {
+                        path.pop()
+                    }
+                } else {
+                    path.push(nxt)
+                }
+            }
+            guard = guard + 1
+        }
+        if (walkDone == 0) {
+            walkFailed = 1
+        }
+        e = 0
+        while (e < path.size() - 1) {
+            u = path[e]
+            v = path[e + 1]
+            if (inTree[u] == 0) {
+                inTree[u] = 1
+                edgeCount = edgeCount + 1
+                treeEdges[u * nodeCount + v] = 1
+                treeEdges[v * nodeCount + u] = 1
+            }
+            e = e + 1
+        }
+        if (inTree[path[path.size() - 1]] == 0) {
+            inTree[path[path.size() - 1]] = 1
+        }
+    }
+    nextNode = nextNode + 1
+}
+
+seen = []
+i = 0
+while (i < nodeCount) {
+    seen.push(0)
+    i = i + 1
+}
+queue = []
+queue.push(0)
+seen[0] = 1
+head = 0
+visitedTree = 0
+while (head < queue.size()) {
+    cur = queue[head]
+    head = head + 1
+    visitedTree = visitedTree + 1
+    cx = cur % gridN
+    cy = cur / gridN
+    if (cx + 1 < gridN) {
+        nb = nodeIndex(cx + 1, cy, gridN)
+        if (seen[nb] == 0 && treeEdges.has(cur * nodeCount + nb)) {
+            seen[nb] = 1
+            queue.push(nb)
+        }
+    }
+    if (cx - 1 >= 0) {
+        nb = nodeIndex(cx - 1, cy, gridN)
+        if (seen[nb] == 0 && treeEdges.has(cur * nodeCount + nb)) {
+            seen[nb] = 1
+            queue.push(nb)
+        }
+    }
+    if (cy + 1 < gridN) {
+        nb = nodeIndex(cx, cy + 1, gridN)
+        if (seen[nb] == 0 && treeEdges.has(cur * nodeCount + nb)) {
+            seen[nb] = 1
+            queue.push(nb)
+        }
+    }
+    if (cy - 1 >= 0) {
+        nb = nodeIndex(cx, cy - 1, gridN)
+        if (seen[nb] == 0 && treeEdges.has(cur * nodeCount + nb)) {
+            seen[nb] = 1
+            queue.push(nb)
+        }
+    }
+}
+
+allInTree = 1
+i = 0
+while (i < nodeCount) {
+    if (inTree[i] != 1) {
+        allInTree = 0
+    }
+    i = i + 1
+}
+
+edgeKeys = treeEdges.keys()
+failures = 0
+if (edgeCount != nodeCount - 1) {
+    failures = failures + 1
+    print("  [FAIL] spanning tree edge count wrong:", edgeCount)
+}
+if (allInTree != 1) {
+    failures = failures + 1
+    print("  [FAIL] not all nodes entered the tree")
+}
+if (visitedTree != nodeCount) {
+    failures = failures + 1
+    print("  [FAIL] tree traversal reached only", visitedTree, "nodes")
+}
+if (edgeKeys.size() != 2 * edgeCount) {
+    failures = failures + 1
+    print("  [FAIL] adjacency symmetry mismatch:", edgeKeys.size())
+}
+if (walkFailed != 0) {
+    failures = failures + 1
+    print("  [FAIL] random walk guard exceeded")
+}
+
+checksum = 0
+i = 0
+while (i < edgeKeys.size()) {
+    checksum = (checksum + edgeKeys[i]) % 1000003
+    i = i + 1
+}
+print("Spanning tree edges:", edgeCount, "nodes:", visitedTree, "checksum:", checksum)
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mazeWilsonUniformSpanningLoopErased verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mazeWilsonUniformSpanningLoopErased had", failures, "assertion failures")
+}
