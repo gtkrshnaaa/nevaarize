@@ -1,0 +1,288 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// View serializability brute force permutation equivalence checker
+
+print("=== Nevaarize View Serializability Brute Force Check Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func schedOp(txn, kind, item) {
+    return [txn, kind, item]
+}
+
+func collectTxns(ops) {
+    txns = []
+    i = 0
+    while (i < ops.size()) {
+        tid = ops[i][0]
+        found = 0
+        j = 0
+        while (j < txns.size()) {
+            if (txns[j] == tid) {
+                found = 1
+            }
+            j = j + 1
+        }
+        if (found == 0) {
+            txns.push(tid)
+        }
+        i = i + 1
+    }
+    return txns
+}
+
+func collectItems(ops) {
+    items = []
+    i = 0
+    while (i < ops.size()) {
+        item = ops[i][2]
+        found = 0
+        j = 0
+        while (j < items.size()) {
+            if (items[j] == item) {
+                found = 1
+            }
+            j = j + 1
+        }
+        if (found == 0) {
+            items.push(item)
+        }
+        i = i + 1
+    }
+    return items
+}
+
+func finalWriter(ops, item) {
+    writer = ""
+    i = 0
+    while (i < ops.size()) {
+        if (ops[i][2] == item && ops[i][1] == "W") {
+            writer = ops[i][0]
+        }
+        i = i + 1
+    }
+    return writer
+}
+
+func finalWriters(ops, items) {
+    result = []
+    i = 0
+    while (i < items.size()) {
+        result.push(finalWriter(ops, items[i]))
+        i = i + 1
+    }
+    return result
+}
+
+func readSourcesForTxn(ops, targetTxn, items) {
+    lastWriter = []
+    i = 0
+    while (i < items.size()) {
+        lastWriter.push("INITIAL")
+        i = i + 1
+    }
+    sources = []
+    i = 0
+    while (i < ops.size()) {
+        item = ops[i][2]
+        idx = -1
+        k = 0
+        while (k < items.size()) {
+            if (items[k] == item) {
+                idx = k
+            }
+            k = k + 1
+        }
+        if (ops[i][1] == "W") {
+            lastWriter[idx] = ops[i][0]
+        } elif (ops[i][0] == targetTxn && idx >= 0) {
+            sources.push(lastWriter[idx])
+        }
+        i = i + 1
+    }
+    return sources
+}
+
+func allReadSources(ops, txns, items) {
+    result = []
+    i = 0
+    while (i < txns.size()) {
+        result.push(readSourcesForTxn(ops, txns[i], items))
+        i = i + 1
+    }
+    return result
+}
+
+func arraysEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func buildSerialOps(ops, txns, order) {
+    serial = []
+    oi = 0
+    while (oi < order.size()) {
+        tid = txns[order[oi]]
+        i = 0
+        while (i < ops.size()) {
+            if (ops[i][0] == tid) {
+                serial.push(ops[i])
+            }
+            i = i + 1
+        }
+        oi = oi + 1
+    }
+    return serial
+}
+
+func viewEquivalent(opsA, opsB, txns, items) {
+    if (!arraysEqual(finalWriters(opsA, items), finalWriters(opsB, items))) {
+        return 0
+    }
+    srcA = allReadSources(opsA, txns, items)
+    srcB = allReadSources(opsB, txns, items)
+    i = 0
+    while (i < txns.size()) {
+        if (!arraysEqual(srcA[i], srcB[i])) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func generatePermutations(n) {
+    result = []
+    used = []
+    order = []
+    i = 0
+    while (i < n) {
+        used.push(0)
+        i = i + 1
+    }
+    permuteRec(order, used, n, result)
+    return result
+}
+
+func permuteRec(order, used, n, result) {
+    if (order.size() == n) {
+        copy = []
+        i = 0
+        while (i < order.size()) {
+            copy.push(order[i])
+            i = i + 1
+        }
+        result.push(copy)
+        return
+    }
+    i = 0
+    while (i < n) {
+        if (used[i] == 0) {
+            used[i] = 1
+            order.push(i)
+            permuteRec(order, used, n, result)
+            order.pop()
+            used[i] = 0
+        }
+        i = i + 1
+    }
+}
+
+func isViewSerializable(ops) {
+    txns = collectTxns(ops)
+    items = collectItems(ops)
+    n = txns.size()
+    if (n > 5) {
+        return 0
+    }
+    perms = generatePermutations(n)
+    p = 0
+    while (p < perms.size()) {
+        serial = buildSerialOps(ops, txns, perms[p])
+        if (viewEquivalent(ops, serial, txns, items) == 1) {
+            return 1
+        }
+        p = p + 1
+    }
+    return 0
+}
+
+op1 = []
+op1.push(schedOp("T1", "W", "x"))
+op1.push(schedOp("T1", "W", "y"))
+op1.push(schedOp("T2", "R", "x"))
+op1.push(schedOp("T2", "W", "y"))
+check(isViewSerializable(op1) == 1, "serial schedule view serializable")
+
+op2 = []
+op2.push(schedOp("T1", "W", "x"))
+op2.push(schedOp("T2", "W", "x"))
+op2.push(schedOp("T1", "W", "x"))
+check(isViewSerializable(op2) == 1, "blind write cycle view serializable by T2 then T1")
+
+op3 = []
+op3.push(schedOp("T1", "W", "x"))
+op3.push(schedOp("T2", "R", "x"))
+op3.push(schedOp("T2", "W", "y"))
+op3.push(schedOp("T1", "R", "y"))
+check(isViewSerializable(op3) == 0, "read dependency cycle not view serializable")
+
+op4 = []
+op4.push(schedOp("T1", "R", "x"))
+op4.push(schedOp("T1", "W", "x"))
+op4.push(schedOp("T2", "W", "x"))
+check(isViewSerializable(op4) == 1, "blind final write view serializable")
+
+op5 = []
+op5.push(schedOp("T1", "W", "x"))
+op5.push(schedOp("T2", "R", "x"))
+op5.push(schedOp("T3", "R", "x"))
+check(isViewSerializable(op5) == 1, "ordered readers view serializable")
+
+op6 = []
+op6.push(schedOp("T1", "R", "x"))
+op6.push(schedOp("T2", "W", "x"))
+op6.push(schedOp("T1", "R", "x"))
+op6.push(schedOp("T3", "W", "x"))
+check(isViewSerializable(op6) == 0, "inconsistent read sources not view serializable")
+
+op7 = []
+op7.push(schedOp("T1", "R", "x"))
+op7.push(schedOp("T2", "W", "x"))
+op7.push(schedOp("T3", "W", "x"))
+op7.push(schedOp("T1", "R", "y"))
+op7.push(schedOp("T2", "W", "y"))
+check(isViewSerializable(op7) == 1, "ordered mixed reads view serializable")
+
+op8 = []
+op8.push(schedOp("T1", "R", "x"))
+op8.push(schedOp("T2", "W", "x"))
+op8.push(schedOp("T2", "W", "y"))
+op8.push(schedOp("T1", "R", "y"))
+check(isViewSerializable(op8) == 0, "mixed read and final write constraints fail")
+
+check(generatePermutations(3).size() == 6, "permutation count for three transactions")
+check(generatePermutations(4).size() == 24, "permutation count for four transactions")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] viewSerializabilityBruteForceCheck verified in", elapsed, "ms")
+} else {
+    print("[FAIL] viewSerializabilityBruteForceCheck had", failures[0], "assertion failures")
+}
