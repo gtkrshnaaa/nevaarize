@@ -1,0 +1,384 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// Regex infix to postfix conversion with explicit concatenation
+
+print("=== Nevaarize Regex Infix to Postfix Shunting-Yard Suite ===")
+
+func isRegexSymbol(tok) {
+    if (tok == "(") { return 0 }
+    if (tok == ")") { return 0 }
+    if (tok == "|") { return 0 }
+    if (tok == "*") { return 0 }
+    if (tok == "+") { return 0 }
+    if (tok == "?") { return 0 }
+    if (tok == ".") { return 0 }
+    return 1
+}
+
+func isPostfixOp(tok) {
+    if (tok == "*" || tok == "+" || tok == "?") { return 1 }
+    return 0
+}
+
+func insertConcat(regexStr) {
+    raw = []
+    n = s.length(regexStr)
+    i = 0
+    while (i < n) {
+        raw.push(s.charAt(regexStr, i))
+        i = i + 1
+    }
+    tokens = []
+    i = 0
+    while (i < raw.size()) {
+        tok = raw[i]
+        if (tokens.size() > 0) {
+            prev = tokens[tokens.size() - 1]
+            leftOk = 0
+            if (isRegexSymbol(prev) == 1) { leftOk = 1 }
+            if (prev == ")" || isPostfixOp(prev) == 1) { leftOk = 1 }
+            rightOk = 0
+            if (isRegexSymbol(tok) == 1) { rightOk = 1 }
+            if (tok == "(") { rightOk = 1 }
+            if (leftOk == 1 && rightOk == 1) {
+                tokens.push(".")
+            }
+        }
+        tokens.push(tok)
+        i = i + 1
+    }
+    return tokens
+}
+
+func precedence(op) {
+    if (op == "|") { return 1 }
+    if (op == ".") { return 2 }
+    return 3
+}
+
+func toPostfix(tokens) {
+    output = []
+    stack = []
+    i = 0
+    while (i < tokens.size()) {
+        tok = tokens[i]
+        if (isRegexSymbol(tok) == 1) {
+            output.push(tok)
+        } elif (tok == "(") {
+            stack.push(tok)
+        } elif (tok == ")") {
+            keep = 1
+            while (stack.size() > 0 && keep == 1) {
+                top = stack[stack.size() - 1]
+                if (top == "(") {
+                    stack.pop()
+                    keep = 0
+                } else {
+                    output.push(stack.pop())
+                }
+            }
+        } elif (isPostfixOp(tok) == 1) {
+            output.push(tok)
+        } else {
+            keep = 1
+            while (stack.size() > 0 && keep == 1) {
+                top = stack[stack.size() - 1]
+                if (top == "(") {
+                    keep = 0
+                } elif (precedence(top) >= precedence(tok)) {
+                    output.push(stack.pop())
+                } else {
+                    keep = 0
+                }
+            }
+            stack.push(tok)
+        }
+        i = i + 1
+    }
+    while (stack.size() > 0) {
+        output.push(stack.pop())
+    }
+    return output
+}
+
+func joinTokens(tokens) {
+    res = ""
+    i = 0
+    while (i < tokens.size()) {
+        if (i > 0) { res = res + " " }
+        res = res + tokens[i]
+        i = i + 1
+    }
+    return res
+}
+
+func regexToPostfixTokens(regexStr) {
+    return toPostfix(insertConcat(regexStr))
+}
+
+func regexToPostfixText(regexStr) {
+    return joinTokens(regexToPostfixTokens(regexStr))
+}
+
+func buildRegexAst(postfixTokens) {
+    stack = []
+    i = 0
+    while (i < postfixTokens.size()) {
+        tok = postfixTokens[i]
+        if (isRegexSymbol(tok) == 1) {
+            stack.push(["sym", tok])
+        } elif (tok == ".") {
+            right = stack.pop()
+            left = stack.pop()
+            stack.push(["cat", left, right])
+        } elif (tok == "|") {
+            right = stack.pop()
+            left = stack.pop()
+            stack.push(["alt", left, right])
+        } elif (tok == "*") {
+            child = stack.pop()
+            stack.push(["star", child])
+        } elif (tok == "+") {
+            child = stack.pop()
+            stack.push(["plus", child])
+        } elif (tok == "?") {
+            child = stack.pop()
+            stack.push(["opt", child])
+        }
+        i = i + 1
+    }
+    if (stack.size() == 1) { return stack[0] }
+    return ["fail"]
+}
+
+func containsInt(arr, x) {
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] == x) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func appendUnique(arr, x) {
+    if (containsInt(arr, x) == 0) {
+        arr.push(x)
+    }
+}
+
+func matchRegex(node, text, pos) {
+    kind = node[0]
+    if (kind == "sym") {
+        if (pos < s.length(text) && s.charAt(text, pos) == node[1]) {
+            return [pos + 1]
+        }
+        return []
+    }
+    if (kind == "cat") {
+        endsA = matchRegex(node[1], text, pos)
+        res = []
+        ai = 0
+        while (ai < endsA.size()) {
+            endsB = matchRegex(node[2], text, endsA[ai])
+            bi = 0
+            while (bi < endsB.size()) {
+                appendUnique(res, endsB[bi])
+                bi = bi + 1
+            }
+            ai = ai + 1
+        }
+        return res
+    }
+    if (kind == "alt") {
+        res = []
+        leftEnds = matchRegex(node[1], text, pos)
+        li = 0
+        while (li < leftEnds.size()) {
+            appendUnique(res, leftEnds[li])
+            li = li + 1
+        }
+        rightEnds = matchRegex(node[2], text, pos)
+        ri = 0
+        while (ri < rightEnds.size()) {
+            appendUnique(res, rightEnds[ri])
+            ri = ri + 1
+        }
+        return res
+    }
+    if (kind == "star") {
+        res = [pos]
+        frontier = [pos]
+        guard = 0
+        while (frontier.size() > 0 && guard <= s.length(text) + 2) {
+            p = frontier.pop()
+            nexts = matchRegex(node[1], text, p)
+            ni = 0
+            while (ni < nexts.size()) {
+                q = nexts[ni]
+                if (containsInt(res, q) == 0) {
+                    res.push(q)
+                    frontier.push(q)
+                }
+                ni = ni + 1
+            }
+            guard = guard + 1
+        }
+        return res
+    }
+    if (kind == "plus") {
+        firstEnds = matchRegex(node[1], text, pos)
+        result = []
+        frontier = []
+        fi = 0
+        while (fi < firstEnds.size()) {
+            e = firstEnds[fi]
+            if (containsInt(result, e) == 0) {
+                result.push(e)
+                frontier.push(e)
+            }
+            fi = fi + 1
+        }
+        guard = 0
+        while (frontier.size() > 0 && guard <= s.length(text) + 2) {
+            p = frontier.pop()
+            nexts = matchRegex(node[1], text, p)
+            ni = 0
+            while (ni < nexts.size()) {
+                q = nexts[ni]
+                if (containsInt(result, q) == 0) {
+                    result.push(q)
+                    frontier.push(q)
+                }
+                ni = ni + 1
+            }
+            guard = guard + 1
+        }
+        return result
+    }
+    if (kind == "opt") {
+        res = [pos]
+        ends = matchRegex(node[1], text, pos)
+        oi = 0
+        while (oi < ends.size()) {
+            appendUnique(res, ends[oi])
+            oi = oi + 1
+        }
+        return res
+    }
+    return []
+}
+
+func regexMatches(regexStr, text) {
+    postfixTokens = regexToPostfixTokens(regexStr)
+    ast = buildRegexAst(postfixTokens)
+    ends = matchRegex(ast, text, 0)
+    return containsInt(ends, s.length(text))
+}
+
+func checkPostfix(regexStr, expected) {
+    actual = regexToPostfixText(regexStr)
+    if (actual != expected) {
+        print("  [FAIL] postfix mismatch for", regexStr, "got", actual)
+        return 1
+    }
+    return 0
+}
+
+failures = 0
+failures = failures + checkPostfix("ab", "a b .")
+failures = failures + checkPostfix("a|bc", "a b c . |")
+failures = failures + checkPostfix("a(b|c)*d", "a b c | * . d .")
+failures = failures + checkPostfix("ab+c?", "a b + . c ? .")
+failures = failures + checkPostfix("a**", "a * *")
+failures = failures + checkPostfix("a|b|c", "a b | c |")
+failures = failures + checkPostfix("((a))", "a")
+failures = failures + checkPostfix("a*", "a *")
+
+if (regexMatches("a(b|c)*d", "ad") != 1) {
+    failures = failures + 1
+    print("  [FAIL] regex ad should match")
+}
+if (regexMatches("a(b|c)*d", "abd") != 1) {
+    failures = failures + 1
+    print("  [FAIL] regex abd should match")
+}
+if (regexMatches("a(b|c)*d", "acbd") != 1) {
+    failures = failures + 1
+    print("  [FAIL] regex acbd should match")
+}
+if (regexMatches("a(b|c)*d", "abcd") != 1) {
+    failures = failures + 1
+    print("  [FAIL] regex abcd should match")
+}
+if (regexMatches("a(b|c)*d", "aed") != 0) {
+    failures = failures + 1
+    print("  [FAIL] regex aed should not match")
+}
+if (regexMatches("a(b|c)*d", "ab") != 0) {
+    failures = failures + 1
+    print("  [FAIL] regex ab should not match")
+}
+
+if (regexMatches("ab+c?", "ab") != 1) {
+    failures = failures + 1
+    print("  [FAIL] regex ab plus optional should match ab")
+}
+if (regexMatches("ab+c?", "abb") != 1) {
+    failures = failures + 1
+    print("  [FAIL] regex ab plus optional should match abb")
+}
+if (regexMatches("ab+c?", "abc") != 1) {
+    failures = failures + 1
+    print("  [FAIL] regex ab plus optional should match abc")
+}
+if (regexMatches("ab+c?", "abcc") != 0) {
+    failures = failures + 1
+    print("  [FAIL] regex ab plus optional should reject abcc")
+}
+
+if (regexMatches("a|bc", "a") != 1) {
+    failures = failures + 1
+    print("  [FAIL] alternation should match a")
+}
+if (regexMatches("a|bc", "bc") != 1) {
+    failures = failures + 1
+    print("  [FAIL] alternation should match bc")
+}
+if (regexMatches("a|bc", "b") != 0) {
+    failures = failures + 1
+    print("  [FAIL] alternation should reject b")
+}
+if (regexMatches("a|bc", "ac") != 0) {
+    failures = failures + 1
+    print("  [FAIL] alternation should reject ac")
+}
+
+if (regexMatches("a*", "") != 1) {
+    failures = failures + 1
+    print("  [FAIL] star should match empty string")
+}
+if (regexMatches("a*", "aaa") != 1) {
+    failures = failures + 1
+    print("  [FAIL] star should match aaa")
+}
+if (regexMatches("a*", "ab") != 0) {
+    failures = failures + 1
+    print("  [FAIL] star should reject ab")
+}
+if (regexMatches("z", "z") != 1) {
+    failures = failures + 1
+    print("  [FAIL] singleton regex should match z")
+}
+if (regexMatches("z", "zz") != 0) {
+    failures = failures + 1
+    print("  [FAIL] singleton regex should reject zz")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] regexInfixToPostfixShuntingYard verified in", elapsed, "ms")
+} else {
+    print("[FAIL] regexInfixToPostfixShuntingYard had", failures, "assertion failures")
+}
