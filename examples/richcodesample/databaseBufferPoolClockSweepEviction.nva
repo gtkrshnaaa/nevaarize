@@ -1,0 +1,174 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Database buffer pool manager with Clock sweep page eviction and dirty tracking
+
+print("=== Nevaarize Database Buffer Pool Clock Sweep Eviction Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func createPool(capacity) {
+    pageIds = []
+    pins = []
+    refs = []
+    dirty = []
+    i = 0
+    while (i < capacity) {
+        pageIds.push("")
+        pins.push(0)
+        refs.push(0)
+        dirty.push(0)
+        i = i + 1
+    }
+    return [pageIds, pins, refs, dirty, 0, {}, 0, 0]
+}
+
+func findVictim(state) {
+    cap = state[0].size()
+    savedHand = state[4]
+    hand = state[4]
+    scanned = 0
+    found = -1
+    while (scanned < cap * 2 && found == -1) {
+        if (state[1][hand] == 0) {
+            if (state[2][hand] == 0) {
+                found = hand
+            } else {
+                state[2][hand] = 0
+            }
+        }
+        hand = (hand + 1) % cap
+        scanned = scanned + 1
+    }
+    if (found == -1) {
+        state[4] = savedHand
+        return -1
+    }
+    state[4] = (found + 1) % cap
+    return found
+}
+
+func fetchPage(state, pageId, isWrite) {
+    if (state[5].has(pageId) && state[5][pageId] >= 0) {
+        f = state[5][pageId]
+        state[1][f] = state[1][f] + 1
+        state[2][f] = 1
+        if (isWrite == 1) {
+            state[3][f] = 1
+        }
+        return f
+    }
+    victim = findVictim(state)
+    if (victim == -1) {
+        return -1
+    }
+    if (state[0][victim] != "") {
+        state[6] = state[6] + 1
+        if (state[3][victim] == 1) {
+            state[7] = state[7] + 1
+        }
+        state[5][state[0][victim]] = -1
+    }
+    state[0][victim] = pageId
+    state[1][victim] = 1
+    state[2][victim] = 1
+    if (isWrite == 1) {
+        state[3][victim] = 1
+    } else {
+        state[3][victim] = 0
+    }
+    state[5][pageId] = victim
+    return victim
+}
+
+func unpinPage(state, frame, isDirty) {
+    if (frame < 0 || frame >= state[0].size()) {
+        return 0
+    }
+    if (state[1][frame] > 0) {
+        state[1][frame] = state[1][frame] - 1
+    }
+    if (isDirty == 1) {
+        state[3][frame] = 1
+    }
+    return 1
+}
+
+// Case 1: clean pages swept with second chance clearing reference bits
+pool = createPool(3)
+f1 = fetchPage(pool, "p1", 0)
+f2 = fetchPage(pool, "p2", 0)
+f3 = fetchPage(pool, "p3", 0)
+check(f1 == 0 && f2 == 1 && f3 == 2, "case1 sequential frame assignment")
+check(pool[6] == 0 && pool[7] == 0, "case1 no evictions initially")
+unpinPage(pool, f1, 0)
+unpinPage(pool, f2, 0)
+unpinPage(pool, f3, 0)
+f4 = fetchPage(pool, "p4", 1)
+check(f4 == 0, "case1 clock wraps and evicts frame zero")
+check(pool[6] == 1 && pool[7] == 0, "case1 clean eviction no writeback")
+check(pool[0][0] == "p4" && pool[5]["p1"] == -1, "case1 p1 evicted and p4 mapped")
+check(pool[3][0] == 1, "case1 p4 marked dirty on write fetch")
+
+// Case 2: dirty victim triggers writeback and hand advances
+unpinPage(pool, f4, 1)
+pool2 = createPool(2)
+g1 = fetchPage(pool2, "a", 1)
+unpinPage(pool2, g1, 1)
+g2 = fetchPage(pool2, "b", 0)
+unpinPage(pool2, g2, 0)
+g3 = fetchPage(pool2, "c", 0)
+check(g3 == 0, "case2 frame zero selected as dirty victim")
+check(pool2[6] == 1 && pool2[7] == 1, "case2 writeback counted once")
+check(pool2[0][0] == "c" && pool2[3][0] == 0, "case2 clean replacement clears dirty flag")
+check(pool2[1][0] == 1 && pool2[2][0] == 1, "case2 new page pinned and referenced")
+
+// Case 3: all frames pinned refusal without eviction
+pinnedPool = createPool(2)
+h1 = fetchPage(pinnedPool, "x", 0)
+h2 = fetchPage(pinnedPool, "y", 0)
+h3 = fetchPage(pinnedPool, "z", 0)
+check(h1 == 0 && h2 == 1 && h3 == -1, "case3 miss refused when all frames pinned")
+check(pinnedPool[6] == 0 && pinnedPool[7] == 0, "case3 no eviction while pinned")
+check(!pinnedPool[5].has("z"), "case3 refused page not mapped")
+check(pinnedPool[4] == 0, "case3 clock hand restored after refusal")
+unpinPage(pinnedPool, h1, 0)
+unpinPage(pinnedPool, h2, 0)
+h4 = fetchPage(pinnedPool, "z", 0)
+check(h4 == 0 && pinnedPool[6] == 1, "case3 fetch succeeds after unpin")
+
+// Case 4: repeated hits set reference bit and pin counts stay balanced
+schedPool = createPool(2)
+k1 = fetchPage(schedPool, "h1", 0)
+unpinPage(schedPool, k1, 0)
+k2 = fetchPage(schedPool, "h1", 0)
+check(k1 == 0 && k2 == 0 && schedPool[2][0] == 1, "case4 hit returns same frame and sets ref")
+check(schedPool[1][0] == 1, "case4 hit increments pin count")
+unpinPage(schedPool, k2, 0)
+check(schedPool[1][0] == 0, "case4 unpin balances pin count")
+k3 = fetchPage(schedPool, "h2", 0)
+unpinPage(schedPool, k3, 0)
+k4 = fetchPage(schedPool, "h3", 0)
+check(k4 == 0 && schedPool[0][0] == "h3", "case4 clock sweep evicts first cleared frame")
+check(schedPool[6] == 1, "case4 eviction count tracks replacement")
+
+// Case 5: dirty flag preserved across clean unpin
+dpool = createPool(1)
+d1 = fetchPage(dpool, "d1", 1)
+unpinPage(dpool, d1, 0)
+check(dpool[3][0] == 1, "case5 clean unpin keeps prior dirty flag")
+d2 = fetchPage(dpool, "d2", 0)
+check(d2 == 0 && dpool[7] == 1, "case5 dirty eviction writes back")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] databaseBufferPoolClockSweepEviction verified in", elapsed, "ms")
+} else {
+    print("[FAIL] databaseBufferPoolClockSweepEviction had", failureCount[0], "assertion failures")
+}
