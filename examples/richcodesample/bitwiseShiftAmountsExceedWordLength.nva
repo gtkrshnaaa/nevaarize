@@ -1,0 +1,75 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Bitwise shift behavior beyond 32-bit and 64-bit word lengths
+print("=== Nevaarize Bitwise Shift Amounts Exceed Word Length Suite ===")
+
+failureCount = [0]
+func check(cond, label) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func shiftLeftBy(value, amount) {
+    return value << amount
+}
+
+func shiftRightBy(value, amount) {
+    return value >> amount
+}
+
+check((1 << 0) == 1, "left shift by zero preserves value")
+check((1 << 31) == 2147483648, "left shift by thirty one reaches high bit of 32 bit word")
+check((1 << 32) == 4294967296, "left shift by thirty two exceeds 32 bit word without wrap")
+check((1 << 40) == 1099511627776, "left shift by forty produces 64 bit magnitude")
+check((1 << 63) < 0, "left shift by sixty three sets 64 bit sign bit")
+check((1 << 64) == 1, "left shift by sixty four masks count modulo sixty four")
+check((1 << 65) == 2, "left shift by sixty five masks to shift count one")
+check((1 << 96) == 4294967296, "left shift by ninety six masks to shift count thirty two")
+check((1 << 128) == 1, "left shift by one twenty eight masks to zero")
+check((1 << 192) == 1, "left shift by one ninety two masks to zero")
+check((1 << 256) == 1, "left shift by two fifty six masks to zero")
+check((1 << 1000) == 1099511627776, "left shift by one thousand masks to forty")
+
+check((256 >> 4) == 16, "right shift inside word length")
+check((256 >> 32) == 0, "right shift by thirty two zeroes low word")
+check((256 >> 63) == 0, "right shift by sixty three yields zero")
+check((256 >> 64) == 256, "right shift by sixty four preserves value")
+check((256 >> 65) == 128, "right shift by sixty five masks to one")
+check((256 >> 96) == 0, "right shift by ninety six masks to thirty two")
+check((256 >> 128) == 256, "right shift by one twenty eight preserves value")
+check(((1 << 63) >> 63) == 1, "logical right shift moves top bit to bit zero")
+check(((0 - 1) >> 63) == 1, "logical right shift fills high bits with zero")
+check(((0 - 1) >> 64) == -1, "right shift by sixty four masks to zero count")
+check(((0 - 1) >> 1) == ((0 - 1) >> 65), "right shift by sixty five matches shift by one")
+check(((0 - 1) >> 1) > 0, "logical right shift of negative value stays positive")
+check(((1 << 32) >> 32) == 1, "round trip across 32 bit boundary")
+check((((1 << 63) >> 32)) == 2147483648, "top bit shifted into low word")
+check((((1 << 32) >> 16) & 65535) == 0, "masked low sixteen bits of shifted value are zero")
+
+shiftCounts = [31, 32, 40, 64, 65, 66, 70, 96, 128, 129, 192, 256, 1000]
+expectedLeft = [2147483648, 4294967296, 1099511627776, 1, 2, 4, 64, 4294967296, 1, 2, 1, 1, 1099511627776]
+expectedRight = [0, 0, 0, 256, 128, 64, 4, 0, 256, 128, 256, 256, 0]
+i = 0
+while (i < shiftCounts.size()) {
+    amount = shiftCounts[i]
+    check(shiftLeftBy(1, amount) == expectedLeft[i], "variable left shift amount table mismatch")
+    check(shiftRightBy(256, amount) == expectedRight[i], "variable right shift amount table mismatch")
+    i = i + 1
+}
+
+check(shiftLeftBy(3, 64) == 3, "function left shift by sixty four")
+check(shiftLeftBy(3, 65) == 6, "function left shift by sixty five")
+check(shiftLeftBy(5, 130) == 20, "function left shift by one thirty")
+check(shiftRightBy(1024, 64) == 1024, "function right shift by sixty four")
+check(shiftRightBy(1024, 65) == 512, "function right shift by sixty five")
+check(shiftRightBy(1024, 74) == 1, "function right shift by seventy four")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] bitwiseShiftAmountsExceedWordLength verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bitwiseShiftAmountsExceedWordLength assertion failures:", failureCount[0])
+}
