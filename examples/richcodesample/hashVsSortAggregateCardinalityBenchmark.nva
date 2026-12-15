@@ -1,0 +1,214 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Comparative hash-based aggregation versus sort-based aggregation across group cardinalities
+print("=== Nevaarize Hash vs Sort Aggregate Cardinality Benchmark ===")
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func hashAggregate(keys, vals) {
+    sums = {}
+    counts = {}
+    order = []
+    hashOps = 0
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        v = vals[i]
+        hashOps = hashOps + 1
+        if (!sums.has(k)) {
+            order.push(k)
+            sums[k] = v
+            counts[k] = 1
+            hashOps = hashOps + 1
+        } else {
+            sums[k] = sums[k] + v
+            counts[k] = counts[k] + 1
+            hashOps = hashOps + 2
+        }
+        i = i + 1
+    }
+    total = 0
+    j = 0
+    while (j < order.size()) {
+        total = total + sums[order[j]]
+        j = j + 1
+    }
+    return [order.size(), total, sums, counts, order, hashOps]
+}
+
+func mergeSortIndices(keys, idx, tmp, lo, hi, cmpCount) {
+    if (hi - lo <= 1) { return }
+    mid = (lo + hi) / 2
+    mergeSortIndices(keys, idx, tmp, lo, mid, cmpCount)
+    mergeSortIndices(keys, idx, tmp, mid, hi, cmpCount)
+    i = lo
+    j = mid
+    k = lo
+    while (i < mid && j < hi) {
+        cmpCount[0] = cmpCount[0] + 1
+        if (keys[idx[i]] <= keys[idx[j]]) {
+            tmp[k] = idx[i]
+            i = i + 1
+        } else {
+            tmp[k] = idx[j]
+            j = j + 1
+        }
+        k = k + 1
+    }
+    while (i < mid) {
+        tmp[k] = idx[i]
+        i = i + 1
+        k = k + 1
+    }
+    while (j < hi) {
+        tmp[k] = idx[j]
+        j = j + 1
+        k = k + 1
+    }
+    p = lo
+    while (p < hi) {
+        idx[p] = tmp[p]
+        p = p + 1
+    }
+}
+
+func sortAggregate(keys, vals) {
+    n = keys.size()
+    idx = []
+    tmp = []
+    i = 0
+    while (i < n) {
+        idx.push(i)
+        tmp.push(0)
+        i = i + 1
+    }
+    cmpCount = [0]
+    mergeSortIndices(keys, idx, tmp, 0, n, cmpCount)
+    sums = {}
+    counts = {}
+    order = []
+    total = 0
+    pos = 0
+    while (pos < n) {
+        runKey = keys[idx[pos]]
+        runSum = 0
+        runCount = 0
+        while (pos < n && keys[idx[pos]] == runKey) {
+            runSum = runSum + vals[idx[pos]]
+            runCount = runCount + 1
+            pos = pos + 1
+        }
+        order.push(runKey)
+        sums[runKey] = runSum
+        counts[runKey] = runCount
+        total = total + runSum
+    }
+    return [order.size(), total, sums, counts, order, cmpCount[0]]
+}
+
+func checkSortedKeys(keys, sortRes) {
+    order = sortRes[4]
+    sums = sortRes[2]
+    counts = sortRes[3]
+    n = keys.size()
+    idx = []
+    tmp = []
+    i = 0
+    while (i < n) {
+        idx.push(i)
+        tmp.push(0)
+        i = i + 1
+    }
+    cmp = [0]
+    mergeSortIndices(keys, idx, tmp, 0, n, cmp)
+    j = 0
+    while (j < order.size()) {
+        if (sums[order[j]] < 0 || counts[order[j]] <= 0) { return 0 }
+        j = j + 1
+    }
+    if (order.size() > 1) {
+        k = 1
+        while (k < order.size()) {
+            if (order[k - 1] >= order[k]) { return 0 }
+            k = k + 1
+        }
+    }
+    return 1
+}
+
+func compareAggregates(hashRes, sortRes) {
+    if (hashRes[0] != sortRes[0]) { return 0 }
+    if (hashRes[1] != sortRes[1]) { return 0 }
+    hOrder = hashRes[4]
+    hSums = hashRes[2]
+    hCounts = hashRes[3]
+    sSums = sortRes[2]
+    sCounts = sortRes[3]
+    i = 0
+    while (i < hOrder.size()) {
+        k = hOrder[i]
+        if (!sSums.has(k)) { return 0 }
+        if (hSums[k] != sSums[k] || hCounts[k] != sCounts[k]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+fails = 0
+
+smallKeys = [3, 1, 2, 1, 3, 1]
+smallVals = [10, 20, 30, 40, 50, 60]
+hSmall = hashAggregate(smallKeys, smallVals)
+sSmall = sortAggregate(smallKeys, smallVals)
+fails = fails + (1 - ok(compareAggregates(hSmall, sSmall) == 1))
+fails = fails + (1 - ok(hSmall[0] == 3 && hSmall[1] == 210))
+fails = fails + (1 - ok(hSmall[2][1] == 120 && hSmall[3][1] == 3))
+fails = fails + (1 - ok(hSmall[2][2] == 30 && hSmall[3][2] == 1))
+fails = fails + (1 - ok(hSmall[2][3] == 60 && hSmall[3][3] == 2))
+fails = fails + (1 - ok(checkSortedKeys(smallKeys, sSmall) == 1))
+print("Manual six row case verified: groups", hSmall[0], "total", hSmall[1])
+
+emptyKeys = []
+emptyVals = []
+hEmpty = hashAggregate(emptyKeys, emptyVals)
+sEmpty = sortAggregate(emptyKeys, emptyVals)
+fails = fails + (1 - ok(hEmpty[0] == 0 && hEmpty[1] == 0))
+fails = fails + (1 - ok(sEmpty[0] == 0 && sEmpty[1] == 0 && sEmpty[5] == 0))
+fails = fails + (1 - ok(compareAggregates(hEmpty, sEmpty) == 1))
+
+rowCount = 240
+cardList = [1, 4, 16, 64, 240]
+ci = 0
+while (ci < cardList.size()) {
+    card = cardList[ci]
+    keys = []
+    vals = []
+    i = 0
+    while (i < rowCount) {
+        keys.push((i * 37 + 11) % card)
+        vals.push(((i * 19 + 3) % 50) + 1)
+        i = i + 1
+    }
+    keysSnapshotSize = keys.size()
+    hRes = hashAggregate(keys, vals)
+    sRes = sortAggregate(keys, vals)
+    fails = fails + (1 - ok(keys.size() == keysSnapshotSize))
+    fails = fails + (1 - ok(hRes[0] == card))
+    fails = fails + (1 - ok(sRes[0] == card))
+    fails = fails + (1 - ok(compareAggregates(hRes, sRes) == 1))
+    fails = fails + (1 - ok(checkSortedKeys(keys, sRes) == 1))
+    fails = fails + (1 - ok(sRes[5] > 0))
+    print("Cardinality", card, "groups", hRes[0], "sum", hRes[1], "sort comparisons", sRes[5], "hash ops", hRes[5])
+    ci = ci + 1
+}
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] hashVsSortAggregateCardinalityBenchmark verified in", elapsed, "ms")
+} else {
+    print("[FAIL] hashVsSortAggregateCardinalityBenchmark assertion failures:", fails)
+}
