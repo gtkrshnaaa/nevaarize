@@ -1,0 +1,436 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Gorilla TSDB XOR floating point compression with leading and trailing zero windows
+print("=== Nevaarize TSDB Gorilla XOR Float Leading Trailing Zeros ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+bitPowers = [1]
+bpIdx = 1
+while (bpIdx < 40) {
+    bitPowers.push(bitPowers[bpIdx - 1] * 2)
+    bpIdx = bpIdx + 1
+}
+
+func zeroWord() {
+    word = []
+    i = 0
+    while (i < 64) {
+        word.push(0)
+        i = i + 1
+    }
+    return word
+}
+
+func copyWord(word) {
+    out = []
+    i = 0
+    while (i < word.size()) {
+        out.push(word[i])
+        i = i + 1
+    }
+    return out
+}
+
+func xorWords(a, b) {
+    out = []
+    i = 0
+    while (i < 64) {
+        if (a[i] != b[i]) {
+            out.push(1)
+        } else {
+            out.push(0)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func wordIsZero(word) {
+    i = 0
+    while (i < 64) {
+        if (word[i] != 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func leadingZeros(word) {
+    i = 0
+    while (i < 64) {
+        if (word[i] != 0) {
+            return i
+        }
+        i = i + 1
+    }
+    return 64
+}
+
+func trailingZeros(word) {
+    i = 63
+    while (i >= 0) {
+        if (word[i] != 0) {
+            return 63 - i
+        }
+        i = i - 1
+    }
+    return 64
+}
+
+func pushBits(bits, value, width) {
+    i = width - 1
+    while (i >= 0) {
+        bit = (value / bitPowers[i]) % 2
+        bits.push(bit)
+        i = i - 1
+    }
+}
+
+func readBit(bits, state) {
+    pos = state[1]
+    if (pos >= bits.size()) {
+        return 0
+    }
+    b = bits[pos]
+    state[1] = pos + 1
+    return b
+}
+
+func readBits(bits, state, width) {
+    value = 0
+    i = 0
+    while (i < width) {
+        value = value * 2 + readBit(bits, state)
+        i = i + 1
+    }
+    return value
+}
+
+func encodeWords(words) {
+    bits = []
+    if (words.size() == 0) {
+        return bits
+    }
+    first = words[0]
+    i = 0
+    while (i < 64) {
+        bits.push(first[i])
+        i = i + 1
+    }
+    prev = copyWord(first)
+    prevLeading = 0
+    prevTrailing = 0
+    haveWindow = 0
+    wIdx = 1
+    while (wIdx < words.size()) {
+        cur = words[wIdx]
+        x = xorWords(prev, cur)
+        if (wordIsZero(x) == 1) {
+            bits.push(0)
+        } else {
+            bits.push(1)
+            leading = leadingZeros(x)
+            trailing = trailingZeros(x)
+            if (haveWindow == 1 && leading >= prevLeading && trailing >= prevTrailing) {
+                bits.push(0)
+                j = prevLeading
+                end = 64 - prevTrailing
+                while (j < end) {
+                    bits.push(x[j])
+                    j = j + 1
+                }
+            } else {
+                cappedLeading = leading
+                if (cappedLeading > 31) {
+                    cappedLeading = 31
+                }
+                length = 64 - cappedLeading - trailing
+                bits.push(1)
+                pushBits(bits, cappedLeading, 5)
+                pushBits(bits, length - 1, 6)
+                j = 0
+                while (j < length) {
+                    bits.push(x[cappedLeading + j])
+                    j = j + 1
+                }
+                prevLeading = cappedLeading
+                prevTrailing = 64 - cappedLeading - length
+                haveWindow = 1
+            }
+        }
+        prev = cur
+        wIdx = wIdx + 1
+    }
+    return bits
+}
+
+func decodeWords(bits) {
+    words = []
+    if (bits.size() == 0) {
+        return words
+    }
+    state = [0]
+    first = []
+    i = 0
+    while (i < 64) {
+        first.push(readBit(bits, state))
+        i = i + 1
+    }
+    words.push(first)
+    prev = copyWord(first)
+    prevLeading = 0
+    prevTrailing = 0
+    haveWindow = 0
+    guard = 0
+    while (state[1] < bits.size() && guard < 100000) {
+        guard = guard + 1
+        control = readBit(bits, state)
+        if (control == 0) {
+            words.push(copyWord(prev))
+        } else {
+            mode = readBit(bits, state)
+            if (mode == 0) {
+                if (haveWindow == 0) {
+                    return words
+                }
+            } else {
+                leading = readBits(bits, state, 5)
+                lenMinus = readBits(bits, state, 6)
+                length = lenMinus + 1
+                trailing = 64 - leading - length
+                prevLeading = leading
+                prevTrailing = trailing
+                haveWindow = 1
+            }
+            windowLen = 64 - prevLeading - prevTrailing
+            if (windowLen < 0) {
+                return words
+            }
+            x = zeroWord()
+            j = 0
+            while (j < windowLen) {
+                x[prevLeading + j] = readBit(bits, state)
+                j = j + 1
+            }
+            mutated = xorWords(prev, x)
+            words.push(mutated)
+            prev = mutated
+        }
+    }
+    return words
+}
+
+func floatToBits(value) {
+    bits = []
+    if (value == 0.0) {
+        return zeroWord()
+    }
+    signBit = 0
+    v = value
+    if (v < 0.0) {
+        signBit = 1
+        v = -v
+    }
+    exp = 0
+    guard = 0
+    while (v >= 2.0 && guard < 2100) {
+        v = v / 2.0
+        exp = exp + 1
+        guard = guard + 1
+    }
+    while (v < 1.0 && guard < 4200) {
+        v = v * 2.0
+        exp = exp - 1
+        guard = guard + 1
+    }
+    expField = exp + 1023
+    bits.push(signBit)
+    k = 10
+    while (k >= 0) {
+        bit = (expField / bitPowers[k]) % 2
+        bits.push(bit)
+        k = k - 1
+    }
+    frac = v - 1.0
+    m = 0
+    while (m < 52) {
+        frac = frac * 2.0
+        if (frac >= 1.0) {
+            bits.push(1)
+            frac = frac - 1.0
+        } else {
+            bits.push(0)
+        }
+        m = m + 1
+    }
+    return bits
+}
+
+func bitsToFloat(bits) {
+    signBit = bits[0]
+    expField = 0
+    i = 1
+    while (i <= 11) {
+        expField = expField * 2 + bits[i]
+        i = i + 1
+    }
+    mant = 1.0
+    weight = 0.5
+    allZeroMant = 1
+    i = 12
+    while (i < 64) {
+        if (bits[i] == 1) {
+            mant = mant + weight
+            allZeroMant = 0
+        }
+        weight = weight * 0.5
+        i = i + 1
+    }
+    if (expField == 0) {
+        if (allZeroMant == 1) {
+            return 0.0
+        }
+    }
+    exp = expField - 1023
+    val = mant
+    if (exp > 0) {
+        k = 0
+        while (k < exp) {
+            val = val * 2.0
+            k = k + 1
+        }
+    } elif (exp < 0) {
+        k = 0
+        while (k > exp) {
+            val = val * 0.5
+            k = k - 1
+        }
+    }
+    if (signBit == 1) {
+        val = -val
+    }
+    return val
+}
+
+func wordsEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    w = 0
+    while (w < a.size()) {
+        if (a[w].size() != b[w].size()) {
+            return 0
+        }
+        j = 0
+        while (j < 64) {
+            if (a[w][j] != b[w][j]) {
+                return 0
+            }
+            j = j + 1
+        }
+        w = w + 1
+    }
+    return 1
+}
+
+func bytesFromWords(words) {
+    out = []
+    i = 0
+    while (i < words.size()) {
+        out.push(words[i])
+        i = i + 1
+    }
+    return out
+}
+
+func runSuite() {
+// Controlled bit level test: new window then reused window
+wordA = zeroWord()
+wordB = zeroWord()
+wordB[24] = 1
+wordB[25] = 1
+wordC = zeroWord()
+wordC[24] = 1
+synthetic = [wordA, wordB, wordC]
+bitsS = encodeWords(synthetic)
+expect(bitsS.size() == 83, "controlled window sequence must encode to 83 bits")
+expect(wordsEqual(decodeWords(bitsS), synthetic), "controlled window sequence roundtrip mismatch")
+
+// Leading zeros greater than five bit limit are capped at 31
+capA = zeroWord()
+capB = zeroWord()
+capB[50] = 1
+capped = [capA, capB]
+bitsCap = encodeWords(capped)
+expect(bitsCap.size() == 97, "capped leading zeros path must encode to 97 bits")
+expect(wordsEqual(decodeWords(bitsCap), capped), "capped leading zeros roundtrip mismatch")
+
+// Repeated equal floats encode with a single zero control bit each
+uniformFloats = [7.5, 7.5, 7.5, 7.5, 7.5]
+uniformWords = []
+i = 0
+while (i < uniformFloats.size()) {
+    uniformWords.push(floatToBits(uniformFloats[i]))
+    i = i + 1
+}
+bitsUniform = encodeWords(uniformWords)
+expect(bitsUniform.size() == 68, "five equal values must encode to 64 plus 4 bits")
+decodedUniform = decodeWords(bitsUniform)
+expect(wordsEqual(decodedUniform, uniformWords), "uniform values word roundtrip mismatch")
+i = 0
+while (i < uniformFloats.size()) {
+    expect(bitsToFloat(decodedUniform[i]) == uniformFloats[i], "uniform float roundtrip mismatch")
+    i = i + 1
+}
+
+// Mixed positive, negative, and zero float roundtrip
+mixed = [12.5, 12.5, 12.75, 13.0, 0.0, -2.5, 100.25, 3.125, 0.5, 0.5, 7.5, 12.75]
+mixedWords = []
+i = 0
+while (i < mixed.size()) {
+    mixedWords.push(floatToBits(mixed[i]))
+    i = i + 1
+}
+bitsMixed = encodeWords(mixedWords)
+decodedMixed = decodeWords(bitsMixed)
+expect(wordsEqual(decodedMixed, mixedWords), "mixed values word roundtrip mismatch")
+i = 0
+while (i < mixed.size()) {
+    expect(bitsToFloat(decodedMixed[i]) == mixed[i], "mixed float roundtrip mismatch")
+    i = i + 1
+}
+expect(bitsMixed.size() < mixed.size() * 64, "xor encoding must shrink mixed value stream")
+expect(bitsMixed.size() > 64, "mixed value stream must exceed header word")
+
+// Boundary: empty stream and single value
+emptyEncodedWords = encodeWords([])
+emptyDecodedWords = decodeWords([])
+expect(emptyEncodedWords.size() == 0, "empty word list encodes to zero bits")
+expect(emptyDecodedWords.size() == 0, "empty bit stream decodes to empty list")
+singleBits = floatToBits(3.125)
+singleEncoded = encodeWords([singleBits])
+expect(singleEncoded.size() == 64, "single word encodes to raw 64 bits")
+singleDecoded = decodeWords(singleEncoded)
+expect(singleDecoded.size() == 1 && bitsToFloat(singleDecoded[0]) == 3.125, "single value roundtrip mismatch")
+zeroBits = floatToBits(0.0)
+expect(bitsToFloat(zeroBits) == 0.0, "zero float roundtrip mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] tsdbGorillaXorFloatLeadingTrailingZeros verified in", elapsed, "ms")
+} else {
+    print("[FAIL] tsdbGorillaXorFloatLeadingTrailingZeros had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
