@@ -1,0 +1,243 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize MPMC Array Lock-Free Turn Sequences ===")
+
+func createQueue(cap) {
+    slots = []
+    seq = []
+    i = 0
+    while (i < cap) {
+        slots.push(0)
+        seq.push(i)
+        i = i + 1
+    }
+    return [slots, seq, 0, 0, cap]
+}
+
+func reserveEnqueue(state) {
+    cap = state[4]
+    pos = state[2]
+    cell = pos % cap
+    seq = state[1]
+    if (seq[cell] != pos) {
+        return -1
+    }
+    state[2] = pos + 1
+    return pos
+}
+
+func publishEnqueue(state, pos, value) {
+    cap = state[4]
+    cell = pos % cap
+    seq = state[1]
+    slots = state[0]
+    if (seq[cell] != pos) {
+        return 0
+    }
+    slots[cell] = value
+    seq[cell] = pos + 1
+    return 1
+}
+
+func tryEnqueue(state, value) {
+    pos = reserveEnqueue(state)
+    if (pos < 0) {
+        return 0
+    }
+    return publishEnqueue(state, pos, value)
+}
+
+func tryDequeue(state) {
+    cap = state[4]
+    pos = state[3]
+    cell = pos % cap
+    seq = state[1]
+    if (seq[cell] != pos + 1) {
+        return -1
+    }
+    slots = state[0]
+    value = slots[cell]
+    seq[cell] = pos + cap
+    state[3] = pos + 1
+    return value
+}
+
+failures = 0
+
+q1 = createQueue(4)
+if (tryDequeue(q1) != -1) {
+    print("[FAIL] empty queue returned an item")
+    failures = failures + 1
+}
+if (tryEnqueue(q1, 10) != 1 || tryEnqueue(q1, 20) != 1 || tryEnqueue(q1, 30) != 1 || tryEnqueue(q1, 40) != 1) {
+    print("[FAIL] fill sequence rejected a slot")
+    failures = failures + 1
+}
+if (tryEnqueue(q1, 50) != 0) {
+    print("[FAIL] full queue accepted overflow")
+    failures = failures + 1
+}
+if (tryDequeue(q1) != 10 || tryDequeue(q1) != 20 || tryDequeue(q1) != 30 || tryDequeue(q1) != 40) {
+    print("[FAIL] FIFO order violation on initial drain")
+    failures = failures + 1
+}
+if (tryDequeue(q1) != -1) {
+    print("[FAIL] queue not empty after drain")
+    failures = failures + 1
+}
+
+i = 0
+while (i < 12) {
+    if (tryEnqueue(q1, 100 + i) != 1) {
+        print("[FAIL] wrap enqueue failed at", i)
+        failures = failures + 1
+    }
+    got = tryDequeue(q1)
+    if (got != 100 + i) {
+        print("[FAIL] wrap dequeue mismatch at", i)
+        failures = failures + 1
+    }
+    i = i + 1
+}
+if (tryDequeue(q1) != -1) {
+    print("[FAIL] wrapped queue leaked an entry")
+    failures = failures + 1
+}
+
+print("  FIFO, capacity, empty, and sequence wrap verified")
+
+q2 = createQueue(4)
+p0 = reserveEnqueue(q2)
+p1 = reserveEnqueue(q2)
+p2 = reserveEnqueue(q2)
+p3 = reserveEnqueue(q2)
+if (p0 != 0 || p1 != 1 || p2 != 2 || p3 != 3) {
+    print("[FAIL] reservation sequence did not advance monotonically")
+    failures = failures + 1
+}
+if (publishEnqueue(q2, p1, 20) != 1 || publishEnqueue(q2, p2, 30) != 1 || publishEnqueue(q2, p3, 40) != 1) {
+    print("[FAIL] out of order publication failed")
+    failures = failures + 1
+}
+if (reserveEnqueue(q2) != -1) {
+    print("[FAIL] slot reused before consumer turn advanced")
+    failures = failures + 1
+}
+if (tryDequeue(q2) != -1) {
+    print("[FAIL] consumer skipped unpublished head turn")
+    failures = failures + 1
+}
+if (publishEnqueue(q2, p0, 10) != 1) {
+    print("[FAIL] delayed publication failed")
+    failures = failures + 1
+}
+if (tryDequeue(q2) != 10) {
+    print("[FAIL] delayed published head missing")
+    failures = failures + 1
+}
+p4 = reserveEnqueue(q2)
+if (p4 != 4) {
+    print("[FAIL] wrapped reservation expected 4 got", p4)
+    failures = failures + 1
+}
+if (publishEnqueue(q2, p4, 50) != 1) {
+    print("[FAIL] wrapped publication failed")
+    failures = failures + 1
+}
+if (tryDequeue(q2) != 20 || tryDequeue(q2) != 30 || tryDequeue(q2) != 40 || tryDequeue(q2) != 50) {
+    print("[FAIL] leftover turn order mismatch")
+    failures = failures + 1
+}
+if (tryDequeue(q2) != -1) {
+    print("[FAIL] turn queue not empty at end")
+    failures = failures + 1
+}
+
+print("  Split reserve and publish turn barrier verified")
+
+q3 = createQueue(4)
+producerCount = 3
+consumerCount = 2
+targetTotal = 60
+nextValue = [1, 1, 1]
+producedBy = [0, 0, 0]
+producedLog = []
+consumedLog = []
+produced = 0
+consumed = 0
+fullAttempts = 0
+emptyAttempts = 0
+rounds = 0
+while (produced < targetTotal || consumed < targetTotal) {
+    pid = 0
+    while (pid < producerCount) {
+        if (produced < targetTotal) {
+            value = pid * 1000 + nextValue[pid]
+            if (tryEnqueue(q3, value) == 1) {
+                nextValue[pid] = nextValue[pid] + 1
+                producedBy[pid] = producedBy[pid] + 1
+                producedLog.push(value)
+                produced = produced + 1
+            } else {
+                fullAttempts = fullAttempts + 1
+            }
+        }
+        pid = pid + 1
+    }
+    cid = 0
+    while (cid < consumerCount) {
+        if (consumed < targetTotal) {
+            got = tryDequeue(q3)
+            if (got >= 0) {
+                consumedLog.push(got)
+                consumed = consumed + 1
+            } else {
+                emptyAttempts = emptyAttempts + 1
+            }
+        }
+        cid = cid + 1
+    }
+    rounds = rounds + 1
+    if (rounds > 20000) {
+        print("[FAIL] round robin scheduler exceeded step budget")
+        failures = failures + 1
+        break
+    }
+}
+
+if (produced != targetTotal || consumed != targetTotal) {
+    print("[FAIL] totals mismatch produced", produced, "consumed", consumed)
+    failures = failures + 1
+}
+if (producedLog.size() != consumedLog.size()) {
+    print("[FAIL] log length mismatch")
+    failures = failures + 1
+}
+if (producedLog.size() == consumedLog.size()) {
+    i = 0
+    while (i < producedLog.size()) {
+        if (producedLog[i] != consumedLog[i]) {
+            print("[FAIL] FIFO order mismatch at", i, producedLog[i], consumedLog[i])
+            failures = failures + 1
+            break
+        }
+        i = i + 1
+    }
+}
+if (producedBy[0] + producedBy[1] + producedBy[2] != targetTotal) {
+    print("[FAIL] per producer accounting mismatch")
+    failures = failures + 1
+}
+if (tryDequeue(q3) != -1) {
+    print("[FAIL] shared queue not empty")
+    failures = failures + 1
+}
+print("  Round robin producers and consumers processed", targetTotal, "items in", rounds, "rounds with full attempts", fullAttempts, "empty attempts", emptyAttempts)
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] mpmcArrayLockFreeTurnSequences verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mpmcArrayLockFreeTurnSequences failures:", failures)
+}
