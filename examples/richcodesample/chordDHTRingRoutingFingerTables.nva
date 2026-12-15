@@ -1,0 +1,291 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Chord DHT ring routing with m-bit finger tables and O(log N) successor lookup.
+
+print("=== Nevaarize Chord DHT Ring Routing Finger Tables ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func chordInsertSorted(arr, val) {
+    out = []
+    inserted = 0
+    insertIdx = 0
+    while (insertIdx < arr.size()) {
+        if (inserted == 0 && val < arr[insertIdx]) {
+            out.push(val)
+            inserted = 1
+        }
+        out.push(arr[insertIdx])
+        insertIdx = insertIdx + 1
+    }
+    if (inserted == 0) {
+        out.push(val)
+    }
+    return out
+}
+
+func chordIndexOf(ids, needle) {
+    scanIdx = 0
+    while (scanIdx < ids.size()) {
+        if (ids[scanIdx] == needle) {
+            return scanIdx
+        }
+        scanIdx = scanIdx + 1
+    }
+    return -1
+}
+
+func chordSuccBrute(ids, needle) {
+    succScanIdx = 0
+    while (succScanIdx < ids.size()) {
+        if (ids[succScanIdx] >= needle) {
+            return ids[succScanIdx]
+        }
+        succScanIdx = succScanIdx + 1
+    }
+    return ids[0]
+}
+
+func chordBuildFingers(ids, m, space) {
+    nodeCount = ids.size()
+    fingers = []
+    buildIdx = 0
+    while (buildIdx < nodeCount) {
+        row = []
+        step = 1
+        fingerIdx = 0
+        while (fingerIdx < m) {
+            start = (ids[buildIdx] + step) % space
+            row.push(chordSuccBrute(ids, start))
+            step = step * 2
+            fingerIdx = fingerIdx + 1
+        }
+        fingers.push(row)
+        buildIdx = buildIdx + 1
+    }
+    return fingers
+}
+
+func chordVerifyFingers(ids, fingers, m, space) {
+    nodeCount = ids.size()
+    verifyIdx = 0
+    while (verifyIdx < nodeCount) {
+        step = 1
+        verifyFingerIdx = 0
+        while (verifyFingerIdx < m) {
+            start = (ids[verifyIdx] + step) % space
+            expected = chordSuccBrute(ids, start)
+            if (fingers[verifyIdx][verifyFingerIdx] != expected) {
+                return 0
+            }
+            step = step * 2
+            verifyFingerIdx = verifyFingerIdx + 1
+        }
+        verifyIdx = verifyIdx + 1
+    }
+    return 1
+}
+
+// Returns [responsibleNodeId, hops]. Uses finger jumps strictly before target.
+func chordLookup(ids, fingers, startId, targetId, m, space) {
+    nodeCount = ids.size()
+    if (nodeCount == 1) {
+        return [ids[0], 0]
+    }
+    curIdx = chordIndexOf(ids, startId)
+    if (curIdx < 0) {
+        return [-1, 0]
+    }
+    hops = 0
+    guard = 0
+    while (guard < 500) {
+        curId = ids[curIdx]
+        if (targetId == curId) {
+            return [curId, hops]
+        }
+        succIdx = curIdx + 1
+        if (succIdx >= nodeCount) {
+            succIdx = 0
+        }
+        succId = ids[succIdx]
+        distTarget = (targetId - curId + space) % space
+        distSucc = (succId - curId + space) % space
+        if (distTarget <= distSucc) {
+            return [succId, hops]
+        }
+        bestIdx = curIdx
+        bestDist = 0
+        row = fingers[curIdx]
+        probeFingerIdx = 0
+        while (probeFingerIdx < m) {
+            candId = row[probeFingerIdx]
+            candDist = (candId - curId + space) % space
+            if (candDist > 0 && candDist <= distTarget && candDist > bestDist) {
+                bestDist = candDist
+                bestIdx = chordIndexOf(ids, candId)
+            }
+            probeFingerIdx = probeFingerIdx + 1
+        }
+        if (bestIdx == curIdx) {
+            bestIdx = succIdx
+        }
+        curIdx = bestIdx
+        hops = hops + 1
+        guard = guard + 1
+    }
+    return [-1, hops]
+}
+
+func chordHashInt(x, space) {
+    return (x * 29 + 7) % space
+}
+
+failures = 0
+
+// Small 4-bit ring with 5 nodes.
+m4 = 4
+space16 = 16
+ids4 = []
+rawIds = [10, 1, 13, 4, 7]
+i = 0
+while (i < rawIds.size()) {
+    ids4 = chordInsertSorted(ids4, rawIds[i])
+    i = i + 1
+}
+failures = failures + check(ids4.size() == 5, "sorted ring should contain 5 nodes")
+failures = failures + check(ids4[0] == 1 && ids4[1] == 4 && ids4[2] == 7 && ids4[3] == 10 && ids4[4] == 13, "sorted ring order mismatch")
+failures = failures + check(chordSuccBrute(ids4, 0) == 1, "successor before first node must wrap to first node")
+failures = failures + check(chordSuccBrute(ids4, 14) == 1, "successor after last node must wrap to first node")
+failures = failures + check(chordSuccBrute(ids4, 1) == 1, "exact node id must map to itself")
+
+fingers4 = chordBuildFingers(ids4, m4, space16)
+failures = failures + check(chordVerifyFingers(ids4, fingers4, m4, space16) == 1, "4-bit finger table invariant failed")
+failures = failures + check(fingers4[0].size() == m4, "finger table row length must equal m")
+
+lookupErrors4 = 0
+maxHops4 = 0
+startIdx = 0
+while (startIdx < ids4.size()) {
+    target = 0
+    while (target < space16) {
+        res = chordLookup(ids4, fingers4, ids4[startIdx], target, m4, space16)
+        expected = chordSuccBrute(ids4, target)
+        if (res[0] != expected) {
+            lookupErrors4 = lookupErrors4 + 1
+        }
+        if (res[1] > maxHops4) {
+            maxHops4 = res[1]
+        }
+        if (res[1] > m4) {
+            lookupErrors4 = lookupErrors4 + 1
+        }
+        target = target + 1
+    }
+    startIdx = startIdx + 1
+}
+failures = failures + check(lookupErrors4 == 0, "4-bit ring lookups mismatch or exceeded hop bound")
+failures = failures + check(maxHops4 <= m4, "4-bit ring max hops exceeded m")
+
+// Larger 6-bit ring with 16 nodes.
+m6 = 6
+space64 = 64
+ids6 = []
+i = 0
+while (i < 16) {
+    val = (i * 17 + 3) % space64
+    ids6 = chordInsertSorted(ids6, val)
+    i = i + 1
+}
+failures = failures + check(ids6.size() == 16, "6-bit ring should contain 16 nodes")
+fingers6 = chordBuildFingers(ids6, m6, space64)
+failures = failures + check(chordVerifyFingers(ids6, fingers6, m6, space64) == 1, "6-bit finger table invariant failed")
+
+lookupErrors6 = 0
+maxHops6 = 0
+startIdx = 0
+while (startIdx < ids6.size()) {
+    target = 0
+    while (target < space64) {
+        res = chordLookup(ids6, fingers6, ids6[startIdx], target, m6, space64)
+        expected = chordSuccBrute(ids6, target)
+        if (res[0] != expected) {
+            lookupErrors6 = lookupErrors6 + 1
+        }
+        if (res[1] > maxHops6) {
+            maxHops6 = res[1]
+        }
+        if (res[1] > m6) {
+            lookupErrors6 = lookupErrors6 + 1
+        }
+        target = target + 1
+    }
+    startIdx = startIdx + 1
+}
+failures = failures + check(lookupErrors6 == 0, "6-bit ring lookups mismatch or exceeded hop bound")
+failures = failures + check(maxHops6 <= m6, "6-bit ring max hops exceeded m")
+failures = failures + check(maxHops6 >= 1, "distant targets should require at least one finger jump")
+
+// Hashed keys map to ring positions and route to brute successor.
+keyErrors = 0
+k = 0
+while (k < 64) {
+    keyPos = chordHashInt(k, space64)
+    res = chordLookup(ids6, fingers6, ids6[0], keyPos, m6, space64)
+    if (res[0] != chordSuccBrute(ids6, keyPos)) {
+        keyErrors = keyErrors + 1
+    }
+    k = k + 1
+}
+failures = failures + check(keyErrors == 0, "hashed key routing mismatch")
+
+// Ring update: join of a new node rebuilds fingers and routes to new owner.
+oldOwners = []
+target = 0
+while (target < space64) {
+    oldOwners.push(chordSuccBrute(ids6, target))
+    target = target + 1
+}
+joinId = 31
+idsJoin = chordInsertSorted(ids6, joinId)
+failures = failures + check(idsJoin.size() == 17, "joined ring should contain 17 nodes")
+fingersJoin = chordBuildFingers(idsJoin, m6, space64)
+failures = failures + check(chordVerifyFingers(idsJoin, fingersJoin, m6, space64) == 1, "joined ring finger invariant failed")
+changedOwners = 0
+lookupJoinErrors = 0
+target = 0
+while (target < space64) {
+    expected = chordSuccBrute(idsJoin, target)
+    res = chordLookup(idsJoin, fingersJoin, idsJoin[1], target, m6, space64)
+    if (res[0] != expected) {
+        lookupJoinErrors = lookupJoinErrors + 1
+    }
+    if (expected != oldOwners[target]) {
+        changedOwners = changedOwners + 1
+    }
+    target = target + 1
+}
+failures = failures + check(lookupJoinErrors == 0, "joined ring lookup mismatch")
+failures = failures + check(changedOwners > 0, "node join must take ownership of some keys")
+joinRes = chordLookup(idsJoin, fingersJoin, idsJoin[0], joinId, m6, space64)
+failures = failures + check(joinRes[0] == joinId, "target equal to joined node id must route to itself")
+
+// Single node ring boundary.
+soloIds = [5]
+soloFingers = chordBuildFingers(soloIds, m4, space16)
+failures = failures + check(chordVerifyFingers(soloIds, soloFingers, m4, space16) == 1, "single node finger table failed")
+soloRes = chordLookup(soloIds, soloFingers, 5, 9, m4, space16)
+failures = failures + check(soloRes[0] == 5 && soloRes[1] == 0, "single node ring must always return itself with zero hops")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] chordDHTRingRoutingFingerTables verified in", elapsed, "ms")
+} else {
+    print("[FAIL] chordDHTRingRoutingFingerTables had", failures, "assertion failures")
+}
