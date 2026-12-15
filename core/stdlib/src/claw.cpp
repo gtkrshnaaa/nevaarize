@@ -6,6 +6,7 @@
  */
 
 #include "claw.hpp"
+#include "harness.hpp"
 #include <fstream>
 #include <sstream>
 #include <filesystem>
@@ -573,6 +574,9 @@ Value ParsedElement::toValue() const {
 }
 
 Value parseHTMLFile(const std::string& filePath, const std::string& sourceDir) {
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
+        return Value::fromArray({});
+    }
     std::string resolved = claw_internal::resolvePath(filePath, sourceDir);
 
     if (!fs::exists(resolved)) {
@@ -653,6 +657,9 @@ Value selectElements(const Value& elementsArray, const std::string& selectorStr)
 }
 
 bool writeCSVFile(const std::string& filePath, const Value& data, const std::string& sourceDir) {
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE)) {
+        return false;
+    }
     std::string resolved = claw_internal::resolvePath(filePath, sourceDir);
 
     std::ofstream file(resolved);
@@ -716,6 +723,9 @@ bool writeCSVFile(const std::string& filePath, const Value& data, const std::str
 }
 
 bool writeJSONFile(const std::string& filePath, const Value& data, const std::string& sourceDir) {
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE)) {
+        return false;
+    }
     std::string resolved = claw_internal::resolvePath(filePath, sourceDir);
 
     std::ofstream file(resolved);

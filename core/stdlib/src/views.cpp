@@ -1,9 +1,17 @@
 #include "views.hpp"
+#include "runtime_policy.hpp"
 
 #include <limits>
 
 namespace nevaarize {
 namespace stdlib {
+
+namespace {
+bool viewHandleLimitReached(size_t count) {
+    size_t limit = nevaarize::maxHandleLimit();
+    return limit != 0 && count >= limit;
+}
+} // namespace
 
 TextViewManager& TextViewManager::instance() {
     static TextViewManager manager;
@@ -12,7 +20,7 @@ TextViewManager& TextViewManager::instance() {
 
 int64_t TextViewManager::root(const std::string& text) {
     std::lock_guard<std::mutex> lock(mutex);
-    if (views.size() >= 65536) return -1;
+    if (viewHandleLimitReached(views.size())) return -1;
     int64_t handle = nextHandle++;
     View view;
     view.parent = std::make_shared<const std::string>(text);
@@ -30,7 +38,7 @@ int64_t TextViewManager::slice(int64_t handle, int64_t start, int64_t length) {
     size_t off = static_cast<size_t>(start);
     size_t len = static_cast<size_t>(length);
     if (off > it->second.length || len > it->second.length - off) return -1;
-    if (views.size() >= 65536) return -1;
+    if (viewHandleLimitReached(views.size())) return -1;
     int64_t newHandle = nextHandle++;
     View child;
     child.parent = it->second.parent;

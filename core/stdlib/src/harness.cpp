@@ -1,4 +1,5 @@
 #include "harness.hpp"
+#include "runtime_policy.hpp"
 
 #include <cerrno>
 #include <chrono>
@@ -21,15 +22,6 @@ namespace stdlib {
 
 namespace {
 
-size_t readMaxLineEnv() {
-    const char* raw = std::getenv("NEVAARIZE_HARNESS_MAX_LINE_BYTES");
-    if (!raw || !*raw) return 16ull * 1024ull * 1024ull;
-    char* end = nullptr;
-    unsigned long long parsed = std::strtoull(raw, &end, 10);
-    if (end == raw || *end != '\0' || parsed == 0) return 16ull * 1024ull * 1024ull;
-    return static_cast<size_t>(parsed);
-}
-
 std::string readTempFile(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return "";
@@ -50,14 +42,30 @@ HarnessRuntime::HarnessRuntime()
     , outputFd(STDOUT_FILENO)
     , eofFlag(false)
     , truncatedFlag(false)
-    , maxLineBytesLimit(readMaxLineEnv())
+    , maxLineBytesLimit(nevaarize::harnessMaxLineBytesLimit())
     , totalBytesRead(0)
     , totalBytesWritten(0)
     , totalLinesRead(0)
     , listenFd(-1)
     , clientFd(-1)
     , capabilityMask(0xFu)
-    , maxConcurrentJobs(64) {}
+    , maxConcurrentJobs(nevaarize::harnessMaxJobsLimit()) {
+    uint32_t inheritedMask = 0xFu;
+    if (readCapabilityEnv(inheritedMask)) {
+        capabilityMask.store(inheritedMask & 0xFu);
+    }
+}
+
+bool HarnessRuntime::readCapabilityEnv(uint32_t& mask) const {
+    const char* raw = std::getenv("NEVAARIZE_CAPABILITY_MASK");
+    if (!raw || !*raw) return false;
+    char* end = nullptr;
+    long long parsed = std::strtoll(raw, &end, 10);
+    if (end == raw || *end != '\0') return false;
+    if (parsed < 0) parsed = 0;
+    mask = static_cast<uint32_t>(parsed) & 0xFu;
+    return true;
+}
 
 size_t HarnessRuntime::maxLineBytes() const {
     return maxLineBytesLimit;
@@ -108,7 +116,7 @@ bool HarnessRuntime::readLine(std::string& line) {
             : available;
         sawAny = true;
         if (!truncatedFlag) {
-            if (line.size() + chunkLen > maxLineBytesLimit) {
+            if (maxLineBytesLimit != 0 && line.size() + chunkLen > maxLineBytesLimit) {
                 size_t canTake = maxLineBytesLimit > line.size()
                     ? maxLineBytesLimit - line.size()
                     : 0;
@@ -231,6 +239,7 @@ int64_t HarnessRuntime::resetMetrics() {
 }
 
 int64_t HarnessRuntime::listenUnix(const std::string& path) {
+    if (!hasCapability(CAP_NET)) return -1;
     std::lock_guard<std::mutex> lock(unixMutex);
     if (listenFd >= 0) {
         ::close(listenFd);
@@ -314,7 +323,7 @@ int64_t HarnessRuntime::closeUnix() {
 }
 
 std::string HarnessRuntime::env(const std::string& name) const {
-    if (!hasCapability(8)) return "";
+    if (!hasCapability(CAP_ENV)) return "";
     if (name.empty() || name.find('=') != std::string::npos) return "";
     const char* value = std::getenv(name.c_str());
     return value ? std::string(value) : std::string();
@@ -337,7 +346,7 @@ bool HarnessRuntime::hasCapability(uint32_t bit) const {
 int64_t HarnessRuntime::jobOpen(const std::string& jobId) {
     if (jobId.empty()) return 0;
     std::lock_guard<std::mutex> lock(jobMutex);
-    if (activeJobs.size() >= maxConcurrentJobs) return 0;
+    if (maxConcurrentJobs != 0 && activeJobs.size() >= maxConcurrentJobs) return 0;
     if (activeJobs.count(jobId)) return 0;
     activeJobs[jobId] = true;
     cancelledJobs.erase(jobId);
@@ -369,8 +378,7 @@ int64_t HarnessRuntime::jobActiveCount() const {
 
 int64_t HarnessRuntime::setMaxJobs(int64_t maxJobs) {
     std::lock_guard<std::mutex> lock(jobMutex);
-    if (maxJobs < 1) maxJobs = 1;
-    if (maxJobs > 4096) maxJobs = 4096;
+    if (maxJobs < 0) maxJobs = 0;
     maxConcurrentJobs = static_cast<size_t>(maxJobs);
     return static_cast<int64_t>(maxConcurrentJobs);
 }
@@ -378,7 +386,8 @@ int64_t HarnessRuntime::setMaxJobs(int64_t maxJobs) {
 int64_t HarnessRuntime::sessionOpen(const std::string& sessionId) {
     if (sessionId.empty()) return 0;
     std::lock_guard<std::mutex> lock(jobMutex);
-    if (sessions.size() >= 65536) return 0;
+    size_t handleLimit = nevaarize::maxHandleLimit();
+    if (handleLimit != 0 && sessions.size() >= handleLimit) return 0;
     sessions.insert(sessionId);
     return 1;
 }
@@ -400,6 +409,10 @@ int64_t HarnessRuntime::sessionCount() const {
 
 WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std::string& input, int64_t timeoutMs) {
     WorkerResult result;
+    if (!hasCapability(CAP_FS_READ) || !hasCapability(CAP_FS_WRITE)) {
+        result.exitCode = -1;
+        return result;
+    }
     if (scriptPath.empty() || timeoutMs <= 0) {
         result.exitCode = -1;
         return result;
@@ -445,10 +458,16 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
         cpuLimit.rlim_cur = static_cast<rlim_t>(seconds);
         cpuLimit.rlim_max = static_cast<rlim_t>(seconds);
         ::setrlimit(RLIMIT_CPU, &cpuLimit);
-        rlimit memLimit{};
-        memLimit.rlim_cur = 1024ull * 1024ull * 1024ull;
-        memLimit.rlim_max = 1024ull * 1024ull * 1024ull;
-        ::setrlimit(RLIMIT_AS, &memLimit);
+        size_t workerMemoryLimit = nevaarize::workerMemoryLimitBytes();
+        if (workerMemoryLimit != 0) {
+            rlimit memLimit{};
+            memLimit.rlim_cur = static_cast<rlim_t>(workerMemoryLimit);
+            memLimit.rlim_max = static_cast<rlim_t>(workerMemoryLimit);
+            ::setrlimit(RLIMIT_AS, &memLimit);
+        }
+        char maskEnv[32];
+        std::snprintf(maskEnv, sizeof(maskEnv), "%u", capabilityMask.load() & 0xFu);
+        ::setenv("NEVAARIZE_CAPABILITY_MASK", maskEnv, 1);
         ::execl("/proc/self/exe", "nevaarize", scriptPath.c_str(), static_cast<char*>(nullptr));
         ::_exit(127);
     }

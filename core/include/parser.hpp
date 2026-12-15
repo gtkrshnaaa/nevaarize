@@ -12,6 +12,7 @@
 
 #include "token.hpp"
 #include "ast.hpp"
+#include "runtime_policy.hpp"
 #include <vector>
 #include <string>
 #include <initializer_list>
@@ -54,9 +55,9 @@ private:
     size_t current;
     AST ast;
     std::vector<std::string> errorMessages;
-    int parseDepth = 0;
+    size_t parseDepth = 0;
+    size_t maxParseDepth = 0;
     int loopDepth = 0;
-    static constexpr int MAX_PARSE_DEPTH = 256;
 
     // Token navigation
     const Token& peek() const;

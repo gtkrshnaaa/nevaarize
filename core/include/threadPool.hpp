@@ -11,6 +11,7 @@
 #ifndef NEVAARIZE_THREAD_POOL_HPP
 #define NEVAARIZE_THREAD_POOL_HPP
 
+#include "runtime_policy.hpp"
 #include <cstdint>
 #include <functional>
 #include <future>
@@ -50,9 +51,9 @@ public:
 
         {
             std::unique_lock<std::mutex> lock(queueMutex);
-            // Backpressure: Block if queue is full
+            // Backpressure only applies when an explicit queue budget is configured.
             notFull.wait(lock, [this]() {
-                return tasks.size() < MAX_QUEUE_SIZE || stopping;
+                return maxQueueSize == 0 || tasks.size() < maxQueueSize || stopping;
             });
 
             if (stopping) {
@@ -109,7 +110,9 @@ public:
     ThreadPool& operator=(const ThreadPool&) = delete;
 
 private:
-    ThreadPool() : stopping(false) {
+    ThreadPool()
+        : stopping(false)
+        , maxQueueSize(nevaarize::maxAsyncQueueLimit()) {
         unsigned int numThreads = std::thread::hardware_concurrency();
         if (numThreads == 0) numThreads = 4;
 
@@ -149,9 +152,7 @@ private:
     std::condition_variable condition;
     std::condition_variable notFull;
     bool stopping;
-    
-    // Bounded queue maximum size
-    static constexpr size_t MAX_QUEUE_SIZE = 10000;
+    size_t maxQueueSize;
 };
 
 } // namespace nevaarize

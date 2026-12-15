@@ -9,6 +9,7 @@
  */
 
 #include "csv.hpp"
+#include "harness.hpp"
 #include <fstream>
 #include <sstream>
 #include <filesystem>
@@ -114,6 +115,9 @@ Value toValue(const std::vector<std::vector<std::string>>& data) {
 
 
 Value parseCSVFile(const std::string& filePath, const std::string& sourceDir) {
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
+        return Value::fromArray({});
+    }
     fs::path resolvedPath;
 
     if (fs::path(filePath).is_absolute()) {

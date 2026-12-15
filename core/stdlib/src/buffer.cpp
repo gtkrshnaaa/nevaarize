@@ -1,4 +1,5 @@
 #include "buffer.hpp"
+#include "runtime_policy.hpp"
 
 #include <cstdlib>
 #include <limits>
@@ -8,16 +9,13 @@ namespace stdlib {
 
 namespace {
 
-size_t readLimitEnv(const char* name, size_t fallback) {
-    const char* raw = std::getenv(name);
-    if (!raw || !*raw) return fallback;
-    char* end = nullptr;
-    unsigned long long parsed = std::strtoull(raw, &end, 10);
-    if (end == raw || *end != '\0' || parsed == 0) return fallback;
-    if (parsed > static_cast<unsigned long long>(std::numeric_limits<size_t>::max())) {
-        return std::numeric_limits<size_t>::max();
-    }
-    return static_cast<size_t>(parsed);
+inline bool exceedsConfiguredLimit(size_t value, size_t limit) {
+    return limit != 0 && value > limit;
+}
+
+inline bool handleCapReached(size_t count) {
+    size_t limit = nevaarize::maxHandleLimit();
+    return limit != 0 && count >= limit;
 }
 
 } // namespace
@@ -29,13 +27,15 @@ BufferManager& BufferManager::instance() {
 
 BufferManager::BufferManager()
     : nextHandle(1)
-    , maxBufferBytes(readLimitEnv("NEVAARIZE_BUFFER_MAX_BYTES", 64ull * 1024ull * 1024ull))
-    , maxTotalBytes(readLimitEnv("NEVAARIZE_BUFFER_MAX_TOTAL_BYTES", 256ull * 1024ull * 1024ull))
+    , maxBufferBytes(nevaarize::bufferMaxBytesLimit())
+    , maxTotalBytes(nevaarize::bufferMaxTotalBytesLimit())
     , totalCapacity(0) {}
 
 bool BufferManager::exceedsLimitLocked(size_t nextSize) const {
-    if (nextSize > maxBufferBytes) return true;
-    if (totalCapacity > maxTotalBytes || nextSize > maxTotalBytes - totalCapacity) return true;
+    if (exceedsConfiguredLimit(nextSize, maxBufferBytes)) return true;
+    if (maxTotalBytes != 0 && (totalCapacity > maxTotalBytes || nextSize > maxTotalBytes - totalCapacity)) {
+        return true;
+    }
     return false;
 }
 
@@ -43,7 +43,7 @@ int64_t BufferManager::create(int64_t initialCapacity) {
     if (initialCapacity < 0) initialCapacity = 0;
     size_t capacity = static_cast<size_t>(initialCapacity);
     std::lock_guard<std::mutex> lock(mutex);
-    if (buffers.size() >= 65536) return -1;
+    if (handleCapReached(buffers.size())) return -1;
     if (exceedsLimitLocked(capacity)) return -1;
     int64_t handle = nextHandle++;
     std::string buf;
@@ -82,10 +82,10 @@ int64_t BufferManager::reserve(int64_t handle, int64_t capacity) {
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     size_t requested = static_cast<size_t>(capacity);
-    if (requested > maxBufferBytes) return -1;
+    if (exceedsConfiguredLimit(requested, maxBufferBytes)) return -1;
     size_t oldCapacity = it->second.capacity();
     size_t delta = requested > oldCapacity ? requested - oldCapacity : 0;
-    if (delta > maxTotalBytes || totalCapacity > maxTotalBytes - delta) return -1;
+    if (maxTotalBytes != 0 && (delta > maxTotalBytes || totalCapacity > maxTotalBytes - delta)) return -1;
     try {
         it->second.reserve(requested);
     } catch (...) {
@@ -102,20 +102,21 @@ int64_t BufferManager::appendBytes(int64_t handle, const char* data, size_t leng
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     std::string& buf = it->second;
-    if (length > maxBufferBytes || buf.size() > maxBufferBytes - length) return -1;
+    if (maxBufferBytes != 0 && (length > maxBufferBytes || buf.size() > maxBufferBytes - length)) return -1;
+    if (length > std::numeric_limits<size_t>::max() - buf.size()) return -1;
     size_t nextSize = buf.size() + length;
-    if (nextSize > maxBufferBytes) return -1;
+    if (exceedsConfiguredLimit(nextSize, maxBufferBytes)) return -1;
     size_t oldCapacity = buf.capacity();
     if (nextSize > oldCapacity) {
         size_t projected = nextSize;
-        if (oldCapacity > 0 && oldCapacity < (64ull * 1024ull * 1024ull)) {
+        if (oldCapacity > 0 && oldCapacity <= (std::numeric_limits<size_t>::max() / 2)) {
             size_t doubled = oldCapacity * 2;
             if (doubled > projected) projected = doubled;
         }
-        if (projected > maxBufferBytes) projected = maxBufferBytes;
+        if (maxBufferBytes != 0 && projected > maxBufferBytes) projected = maxBufferBytes;
         if (projected < nextSize) return -1;
         size_t delta = projected - oldCapacity;
-        if (totalCapacity > maxTotalBytes || delta > maxTotalBytes - totalCapacity) return -1;
+        if (maxTotalBytes != 0 && (totalCapacity > maxTotalBytes || delta > maxTotalBytes - totalCapacity)) return -1;
         try {
             buf.reserve(projected);
         } catch (...) {
@@ -167,7 +168,7 @@ int64_t BufferManager::appendSpaces(int64_t handle, int64_t count) {
     if (count <= 0) {
         return length(handle);
     }
-    if (count > static_cast<int64_t>(maxBufferBytes)) return -1;
+    if (maxBufferBytes != 0 && count > static_cast<int64_t>(maxBufferBytes)) return -1;
     static const size_t chunk = 256;
     char spaces[chunk];
     for (size_t i = 0; i < chunk; ++i) spaces[i] = ' ';

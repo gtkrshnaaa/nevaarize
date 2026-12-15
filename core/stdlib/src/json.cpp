@@ -6,6 +6,8 @@
  */
 
 #include "json.hpp"
+#include "harness.hpp"
+#include "runtime_policy.hpp"
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
@@ -27,8 +29,8 @@ namespace json_internal {
 
 thread_local std::string lastError;
 
-constexpr size_t kMaxJSONBytes = 64ull * 1024ull * 1024ull;
-constexpr int kMaxJSONDepth = 512;
+inline size_t maxJSONBytes() { return nevaarize::maxJsonBytesLimit(); }
+inline size_t maxJSONDepth() { return nevaarize::maxJsonDepthLimit(); }
 
 void setError(size_t pos, const std::string& message) {
     lastError = "JSON error at byte " + std::to_string(pos) + ": " + message;
@@ -91,7 +93,8 @@ public:
 
     Value parse() {
         lastError.clear();
-        if (source.size() > kMaxJSONBytes) {
+        size_t byteLimit = maxJSONBytes();
+        if (byteLimit != 0 && source.size() > byteLimit) {
             setError(0, "payload exceeds maximum size");
             return Value::nil();
         }
@@ -176,7 +179,8 @@ private:
     }
 
     Value parseObject() {
-        if (++depth > kMaxJSONDepth) {
+        size_t depthLimit = maxJSONDepth();
+        if (depthLimit != 0 && static_cast<size_t>(++depth) > depthLimit) {
             --depth;
             fail("maximum nesting depth exceeded");
             return Value::nil();
@@ -230,7 +234,8 @@ private:
     }
 
     Value parseArray() {
-        if (++depth > kMaxJSONDepth) {
+        size_t depthLimit = maxJSONDepth();
+        if (depthLimit != 0 && static_cast<size_t>(++depth) > depthLimit) {
             --depth;
             fail("maximum nesting depth exceeded");
             return Value::nil();
@@ -422,6 +427,10 @@ private:
 } // namespace json_internal
 
 Value parseJSONFile(const std::string& filePath, const std::string& sourceDir) {
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
+        json_internal::setError(0, "filesystem read capability denied");
+        return Value::nil();
+    }
     fs::path resolvedPath;
     if (fs::path(filePath).is_absolute()) {
         resolvedPath = filePath;
@@ -778,7 +787,8 @@ public:
 
     int64_t create() {
         std::lock_guard<std::mutex> lock(mutex);
-        if (streams.size() >= 65536) return -1;
+        size_t handleLimit = nevaarize::maxHandleLimit();
+        if (handleLimit != 0 && streams.size() >= handleLimit) return -1;
         int64_t handle = nextHandle++;
         streams.emplace(handle, StreamState{});
         return handle;
@@ -816,7 +826,9 @@ public:
             }
             return 1;
         }
-        if (state.buffer.size() + chunk.size() > json_internal::kMaxJSONBytes) {
+        size_t byteLimit = json_internal::maxJSONBytes();
+        if (chunk.size() > std::numeric_limits<size_t>::max() - state.buffer.size() ||
+            (byteLimit != 0 && state.buffer.size() + chunk.size() > byteLimit)) {
             state.failed = true;
             state.error = "payload exceeds maximum size";
             return -1;

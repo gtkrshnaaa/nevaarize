@@ -8,6 +8,7 @@
  */
 
 #include "io.hpp"
+#include "harness.hpp"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -55,55 +56,60 @@ std::unordered_map<std::string, NativeFunction> getIOLibrary() {
     };
 
     funcs["ReadFile"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
-        if (args.empty() || !args[0].isString()) {
-            return Value::nil();
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) return Value::fromString("");
+        if (args.empty() || !args[0].isString() || !args[0].stringVal) {
+            return Value::fromString("");
         }
         
-        std::ifstream file(*args[0].stringVal);
+        std::ifstream file(*args[0].stringVal, std::ios::binary);
         if (!file) {
-            return Value::nil();
+            return Value::fromString("");
         }
         
-        std::stringstream buffer;
-        buffer << file.rdbuf();
-        return Value::fromString(buffer.str());
+        std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        return Value::fromString(std::move(content));
     };
 
     funcs["WriteFile"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
-        if (args.size() < 2 || !args[0].isString() || !args[1].isString()) {
-            return Value::fromBool(false);
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE)) return Value::fromInt(0);
+        if (args.size() < 2 || !args[0].isString() || !args[1].isString() ||
+            !args[0].stringVal || !args[1].stringVal) {
+            return Value::fromInt(0);
         }
         
-        std::ofstream file(*args[0].stringVal);
+        std::ofstream file(*args[0].stringVal, std::ios::binary);
         if (!file) {
-            return Value::fromBool(false);
+            return Value::fromInt(0);
         }
         
-        file << *args[1].stringVal;
-        return Value::fromBool(true);
+        file.write(args[1].stringVal->data(), static_cast<std::streamsize>(args[1].stringVal->size()));
+        return Value::fromInt(file.good() ? 1 : 0);
     };
 
     funcs["AppendFile"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
-        if (args.size() < 2 || !args[0].isString() || !args[1].isString()) {
-            return Value::fromBool(false);
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE)) return Value::fromInt(0);
+        if (args.size() < 2 || !args[0].isString() || !args[1].isString() ||
+            !args[0].stringVal || !args[1].stringVal) {
+            return Value::fromInt(0);
         }
         
-        std::ofstream file(*args[0].stringVal, std::ios::app);
+        std::ofstream file(*args[0].stringVal, std::ios::binary | std::ios::app);
         if (!file) {
-            return Value::fromBool(false);
+            return Value::fromInt(0);
         }
         
-        file << *args[1].stringVal;
-        return Value::fromBool(true);
+        file.write(args[1].stringVal->data(), static_cast<std::streamsize>(args[1].stringVal->size()));
+        return Value::fromInt(file.good() ? 1 : 0);
     };
 
     funcs["FileExists"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
-        if (args.empty() || !args[0].isString()) {
-            return Value::fromBool(false);
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) return Value::fromInt(0);
+        if (args.empty() || !args[0].isString() || !args[0].stringVal) {
+            return Value::fromInt(0);
         }
         
-        std::ifstream file(*args[0].stringVal);
-        return Value::fromBool(file.good());
+        std::ifstream file(*args[0].stringVal, std::ios::binary);
+        return Value::fromInt(file.good() ? 1 : 0);
     };
 
     return funcs;

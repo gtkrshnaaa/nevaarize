@@ -8,6 +8,7 @@
  */
 
 #include "ai.hpp"
+#include "harness.hpp"
 #include "jit.hpp"
 #include <cmath>
 #include <algorithm>
@@ -1054,6 +1055,9 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
     };
     
     funcs["saveModel"] = []([[maybe_unused]] Evaluator& eval, const std::vector<Value>& args) -> Value {
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE)) {
+            return Value::fromBool(false);
+        }
         if (args.size() < 2) return Value::fromBool(false);
         
         int modelId = static_cast<int>(args[0].asDouble());
@@ -1082,6 +1086,9 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
     };
     
     funcs["loadModel"] = []([[maybe_unused]] Evaluator& eval, const std::vector<Value>& args) -> Value {
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
+            return Value::fromInt(-1);
+        }
         if (args.empty() || !args[0].isString() || !args[0].stringVal) {
             return Value::fromInt(-1);
         }

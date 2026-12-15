@@ -502,14 +502,7 @@ static bool jitExtractString(void* strPtr, const char*& data, size_t& length) {
         length = 0;
         return false;
     }
-    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
-    if (str->magic != JIT_STRING_MAGIC || str->length < 0) {
-        data = static_cast<const char*>(strPtr);
-        length = std::strlen(data);
-        return true;
-    }
-    data = str->data;
-    length = static_cast<size_t>(str->length);
+    jit_extract_string_view(strPtr, data, length);
     return true;
 }
 
@@ -591,6 +584,14 @@ static std::string jitExtractStringValue(void* strPtr) {
     size_t length = 0;
     jitExtractString(strPtr, data, length);
     return std::string(data ? data : "", length);
+}
+
+static std::string jitStringArg(const char* ptr) {
+    return jitExtractStringValue(const_cast<char*>(ptr));
+}
+
+static void* jitAllocStringCopy(const std::string& value) {
+    return jit_alloc_string_n(value.data(), static_cast<int64_t>(value.size()));
 }
 
 extern "C" int64_t jit_harness_listenUnix(void* pathPtr) {
@@ -766,7 +767,8 @@ static nevaarize::Value jit_array_to_value(void* dataPtr) {
 extern "C" void* jit_claw_crawl_file(const char* path) {
     JITExecutionGuard guard;
     if (!path) return jit_alloc_array(0);
-    auto result = nevaarize::stdlib::parseHTMLFile(path, jit_claw_source_dir);
+    std::string pathStr = jitStringArg(path);
+    auto result = nevaarize::stdlib::parseHTMLFile(pathStr, jit_claw_source_dir);
     JITValueResult res = jit_value_to_result(result);
     return res.ptr;
 }
@@ -774,7 +776,8 @@ extern "C" void* jit_claw_crawl_file(const char* path) {
 extern "C" void* jit_claw_crawl_string(const char* content) {
     JITExecutionGuard guard;
     if (!content) return jit_alloc_array(0);
-    auto result = nevaarize::stdlib::parseHTMLString(content);
+    std::string contentStr = jitStringArg(content);
+    auto result = nevaarize::stdlib::parseHTMLString(contentStr);
     JITValueResult res = jit_value_to_result(result);
     return res.ptr;
 }
@@ -783,7 +786,8 @@ extern "C" void* jit_claw_select(void* elementsPtr, const char* selector) {
     JITExecutionGuard guard;
     if (!selector) return jit_alloc_array(0);
     nevaarize::Value elements = jit_array_to_value(elementsPtr);
-    auto result = nevaarize::stdlib::selectElements(elements, selector);
+    std::string selectorStr = jitStringArg(selector);
+    auto result = nevaarize::stdlib::selectElements(elements, selectorStr);
     JITValueResult res = jit_value_to_result(result);
     return res.ptr;
 }
@@ -792,7 +796,8 @@ extern "C" int64_t jit_claw_save_csv(const char* path, void* elementsPtr) {
     JITExecutionGuard guard;
     if (!path) return 0;
     nevaarize::Value elements = jit_array_to_value(elementsPtr);
-    bool ok = nevaarize::stdlib::writeCSVFile(path, elements, jit_claw_source_dir);
+    std::string pathStr = jitStringArg(path);
+    bool ok = nevaarize::stdlib::writeCSVFile(pathStr, elements, jit_claw_source_dir);
     return ok ? 1 : 0;
 }
 
@@ -800,7 +805,8 @@ extern "C" int64_t jit_claw_save_json(const char* path, void* elementsPtr) {
     JITExecutionGuard guard;
     if (!path) return 0;
     nevaarize::Value elements = jit_array_to_value(elementsPtr);
-    bool ok = nevaarize::stdlib::writeJSONFile(path, elements, jit_claw_source_dir);
+    std::string pathStr = jitStringArg(path);
+    bool ok = nevaarize::stdlib::writeJSONFile(pathStr, elements, jit_claw_source_dir);
     return ok ? 1 : 0;
 }
 
@@ -857,15 +863,16 @@ extern "C" void* jit_alloc_string(const char* s);
 
 extern "C" void* jit_time_format(const char* fmtPtr) {
     JITExecutionGuard guard;
-    const char* fmt = (fmtPtr && fmtPtr[0] != '\0') ? fmtPtr : "%Y-%m-%d %H:%M:%S";
+    std::string fmt = jitStringArg(fmtPtr);
+    if (fmt.empty()) fmt = "%Y-%m-%d %H:%M:%S";
     auto now = std::chrono::system_clock::now();
     std::time_t t = std::chrono::system_clock::to_time_t(now);
     std::tm tmBuf{};
     localtime_r(&t, &tmBuf);
     std::ostringstream oss;
-    oss << std::put_time(&tmBuf, fmt);
+    oss << std::put_time(&tmBuf, fmt.c_str());
     std::string formatted = oss.str();
-    return jit_alloc_string(formatted.c_str());
+    return jitAllocStringCopy(formatted);
 }
 
 extern "C" int64_t jit_time_part(int64_t partId) {
@@ -1186,7 +1193,10 @@ extern "C" int64_t jit_simd_sum_loop(int64_t n) {
  */
 extern "C" void* jit_csv_parse_file(const char* path) {
     JITExecutionGuard guard;
-    std::string pathStr(path);
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
+        return jit_alloc_array(0);
+    }
+    std::string pathStr = jitStringArg(path);
     auto result = nevaarize::stdlib::parseCSVFile(pathStr, jit_csv_source_dir);
 
     if (!result.isArray() || !result.arrayVal || result.arrayVal->empty()) {
@@ -1211,7 +1221,7 @@ extern "C" void* jit_csv_parse_file(const char* path) {
         size_t j = 0;
         for (const auto& cell : *row.arrayVal) {
             if (cell.isString() && cell.stringVal) {
-                void* strPtr = jit_alloc_string(cell.stringVal->c_str());
+                void* strPtr = jitAllocStringCopy(*cell.stringVal);
                 innerData[j++] = reinterpret_cast<int64_t>(strPtr);
             } else {
                 void* strPtr = jit_alloc_string("");
@@ -1280,7 +1290,12 @@ static JITValueResult jit_value_to_result(const nevaarize::Value& val) {
  */
 extern "C" void* jit_json_parse_file(const char* path, int64_t* typePtr) {
     JITExecutionGuard guard;
-    auto result = nevaarize::stdlib::parseJSONFile(path, jit_json_source_dir);
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
+        if (typePtr) *typePtr = 3;
+        return nullptr;
+    }
+    std::string pathStr = jitStringArg(path);
+    auto result = nevaarize::stdlib::parseJSONFile(pathStr, jit_json_source_dir);
     JITValueResult res = jit_value_to_result(result);
     if (typePtr) *typePtr = res.type;
     return res.ptr;
@@ -1291,17 +1306,7 @@ extern "C" void* jit_json_parse_file(const char* path, int64_t* typePtr) {
  */
 extern "C" void* jit_json_parse_string(const char* content, int64_t* typePtr) {
     JITExecutionGuard guard;
-    std::string text;
-    if (content) {
-        const JITString* header = reinterpret_cast<const JITString*>(
-            reinterpret_cast<const char*>(content) - offsetof(JITString, data));
-        if (header->magic == JIT_STRING_MAGIC && header->length >= 0 &&
-            header->length <= static_cast<int64_t>(64ll * 1024ll * 1024ll)) {
-            text.assign(header->data, static_cast<size_t>(header->length));
-        } else {
-            text.assign(content);
-        }
-    }
+    std::string text = jitStringArg(content);
     auto result = nevaarize::stdlib::parseJSONString(text);
     JITValueResult res = jit_value_to_result(result);
     if (typePtr) *typePtr = res.type;
@@ -1317,7 +1322,7 @@ extern "C" void* jit_csv_parse_string(const char* csvContent) {
         return jit_alloc_array(0);
     }
     
-    std::string content(csvContent);
+    std::string content = jitStringArg(csvContent);
     auto result = nevaarize::stdlib::parseCSVString(content);
 
     if (!result.isArray() || !result.arrayVal || result.arrayVal->empty()) {
@@ -1342,7 +1347,7 @@ extern "C" void* jit_csv_parse_string(const char* csvContent) {
         size_t j = 0;
         for (const auto& cell : *row.arrayVal) {
             if (cell.isString() && cell.stringVal) {
-                void* strPtr = jit_alloc_string(cell.stringVal->c_str());
+                void* strPtr = jitAllocStringCopy(*cell.stringVal);
                 innerData[j++] = reinterpret_cast<int64_t>(strPtr);
             } else {
                 void* strPtr = jit_alloc_string("");
@@ -1355,57 +1360,52 @@ extern "C" void* jit_csv_parse_string(const char* csvContent) {
 }
 
 // --- IO Module Bridges ---
-extern "C" void* jit_io_read_file(const char* path) {
-    JITExecutionGuard guard;
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(1)) return jit_alloc_string("");
-    if (!path) return jit_alloc_string("");
-    std::string pathStr(path);
+static std::string jitResolveIOPath(const char* path) {
+    std::string pathStr = jitStringArg(path);
     if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
         pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
     }
-    std::ifstream file(pathStr);
+    return pathStr;
+}
+
+extern "C" void* jit_io_read_file(const char* path) {
+    JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ) || !path) {
+        return jit_alloc_string("");
+    }
+    std::string pathStr = jitResolveIOPath(path);
+    std::ifstream file(pathStr, std::ios::binary);
     if (!file) return jit_alloc_string("");
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    return jit_alloc_string(buffer.str().c_str());
+    std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    return jitAllocStringCopy(content);
 }
 
 extern "C" int64_t jit_io_write_file(const char* path, const char* content) {
     JITExecutionGuard guard;
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(2)) return 0;
-    if (!path || !content) return 0;
-    std::string pathStr(path);
-    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
-        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
-    }
-    std::ofstream file(pathStr);
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE) || !path || !content) return 0;
+    std::string pathStr = jitResolveIOPath(path);
+    std::string contentStr = jitStringArg(content);
+    std::ofstream file(pathStr, std::ios::binary);
     if (!file) return 0;
-    file << content;
-    return 1;
+    file.write(contentStr.data(), static_cast<std::streamsize>(contentStr.size()));
+    return file.good() ? 1 : 0;
 }
 
 extern "C" int64_t jit_io_append_file(const char* path, const char* content) {
     JITExecutionGuard guard;
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(2)) return 0;
-    if (!path || !content) return 0;
-    std::string pathStr(path);
-    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
-        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
-    }
-    std::ofstream file(pathStr, std::ios::app);
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE) || !path || !content) return 0;
+    std::string pathStr = jitResolveIOPath(path);
+    std::string contentStr = jitStringArg(content);
+    std::ofstream file(pathStr, std::ios::binary | std::ios::app);
     if (!file) return 0;
-    file << content;
-    return 1;
+    file.write(contentStr.data(), static_cast<std::streamsize>(contentStr.size()));
+    return file.good() ? 1 : 0;
 }
 
 extern "C" int64_t jit_io_file_exists(const char* path) {
     JITExecutionGuard guard;
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(1)) return 0;
-    if (!path) return 0;
-    std::string pathStr(path);
-    if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
-        pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
-    }
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ) || !path) return 0;
+    std::string pathStr = jitResolveIOPath(path);
     return fs::exists(pathStr) ? 1 : 0;
 }
 
@@ -1413,20 +1413,23 @@ extern "C" void* jit_io_read_line() {
     JITExecutionGuard guard;
     std::string line;
     if (std::getline(std::cin, line)) {
-        return jit_alloc_string(line.c_str());
+        return jitAllocStringCopy(line);
     }
     return jit_alloc_string("");
 }
 
 extern "C" void* jit_io_input(const char* prompt) {
     JITExecutionGuard guard;
-    if (prompt && *prompt) {
-        std::cout << prompt;
-        std::cout.flush();
+    if (prompt) {
+        std::string promptStr = jitStringArg(prompt);
+        if (!promptStr.empty()) {
+            std::cout << promptStr;
+            std::cout.flush();
+        }
     }
     std::string line;
     if (std::getline(std::cin, line)) {
-        return jit_alloc_string(line.c_str());
+        return jitAllocStringCopy(line);
     }
     return jit_alloc_string("");
 }
@@ -1459,7 +1462,8 @@ static void appendJsonString(std::string& out, const std::string& text) {
 }
 
 static void appendJsonValue(std::string& out, const nevaarize::Value& val, int depth) {
-    if (depth > 512) {
+    size_t depthLimit = nevaarize::maxJsonDepthLimit();
+    if (depthLimit != 0 && static_cast<size_t>(depth) > depthLimit) {
         out += "null";
         return;
     }
@@ -1564,17 +1568,7 @@ extern "C" void* jit_json_stringify(int64_t val) {
 
 extern "C" int64_t jit_json_is_valid(void* strPtr) {
     JITExecutionGuard guard;
-    if (!strPtr) {
-        nevaarize::stdlib::parseJSONString("");
-        return nevaarize::stdlib::lastJSONError().empty() ? 1 : 0;
-    }
-    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
-    std::string text;
-    if (str->magic == JIT_STRING_MAGIC && str->length >= 0) {
-        text.assign(str->data, static_cast<size_t>(str->length));
-    } else {
-        text.assign(static_cast<char*>(strPtr));
-    }
+    std::string text = jitExtractStringValue(strPtr);
     nevaarize::stdlib::parseJSONString(text);
     return nevaarize::stdlib::lastJSONError().empty() ? 1 : 0;
 }
@@ -2060,8 +2054,9 @@ extern "C" void* jit_ai_softmax(void* aPtr) {
 
 extern "C" int64_t jit_ai_load_model(const char* path) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) return -1;
     if (!path) return -1;
-    std::string pathStr(path);
+    std::string pathStr = jitStringArg(path);
     if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
         std::string full = (fs::path(jit_csv_source_dir) / pathStr).string();
         if (fs::exists(full)) {
@@ -2077,10 +2072,11 @@ extern "C" int64_t jit_ai_load_model(const char* path) {
 
 extern "C" int64_t jit_ai_save_model(int64_t modelId, const char* path) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE)) return 0;
     if (!path) return 0;
     auto it = jit_ai_models.find(modelId);
     if (it == jit_ai_models.end()) return 0;
-    std::string pathStr(path);
+    std::string pathStr = jitStringArg(path);
     if (!fs::path(pathStr).is_absolute() && !jit_csv_source_dir.empty()) {
         pathStr = (fs::path(jit_csv_source_dir) / pathStr).string();
     }
@@ -2786,13 +2782,13 @@ static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64
                     void* reqMap = jit_alloc_map(8);
                     reqMap = jit_map_set_typed(reqMap,
                         reinterpret_cast<int64_t>(jit_alloc_string("method")),
-                        reinterpret_cast<int64_t>(jit_alloc_string(req.method.c_str())), 4, 4);
+                        reinterpret_cast<int64_t>(jitAllocStringCopy(req.method)), 4, 4);
                     reqMap = jit_map_set_typed(reqMap,
                         reinterpret_cast<int64_t>(jit_alloc_string("path")),
-                        reinterpret_cast<int64_t>(jit_alloc_string(req.path.c_str())), 4, 4);
+                        reinterpret_cast<int64_t>(jitAllocStringCopy(req.path)), 4, 4);
                     reqMap = jit_map_set_typed(reqMap,
                         reinterpret_cast<int64_t>(jit_alloc_string("body")),
-                        reinterpret_cast<int64_t>(jit_alloc_string(req.body.c_str())), 4, 4);
+                        reinterpret_cast<int64_t>(jitAllocStringCopy(req.body)), 4, 4);
 
                     int64_t argsBuf[2] = {reinterpret_cast<int64_t>(reqMap), 6};
                     JITExceptionValue ret = fn(argsBuf, 1);
@@ -2865,6 +2861,9 @@ static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64
 
 extern "C" int64_t jit_http_server_create(int64_t port) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        jit_fail_runtime("Network capability denied");
+    }
     if (port < 0 || port > 65535) {
         jit_fail_runtime("HTTP server port out of valid range (0..65535)");
     }
@@ -2878,6 +2877,9 @@ extern "C" int64_t jit_http_server_create(int64_t port) {
 extern "C" int64_t jit_http_server_route(int64_t serverId, const char* method, const char* path,
                                          int64_t handlerVal, int64_t handlerType) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        jit_fail_runtime("Network capability denied");
+    }
     auto srv = lookupHTTPServer(serverId);
     if (!srv) {
         jit_fail_runtime("Invalid HTTP server handle passed to http.Route");
@@ -2886,12 +2888,15 @@ extern "C" int64_t jit_http_server_route(int64_t serverId, const char* method, c
         jit_fail_runtime("http.Route requires non-null method and path strings");
     }
     auto handler = makeNevaarizeHTTPHandler(handlerVal, handlerType);
-    srv->registerRoute(method, path, std::move(handler));
+    srv->registerRoute(jitStringArg(method), jitStringArg(path), std::move(handler));
     return 1;
 }
 
 extern "C" int64_t jit_http_server_listen(int64_t serverId) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        jit_fail_runtime("Network capability denied");
+    }
     auto srv = lookupHTTPServer(serverId);
     if (!srv) {
         jit_fail_runtime("Invalid HTTP server handle passed to http.Listen");
@@ -2906,6 +2911,9 @@ extern "C" int64_t jit_http_server_listen(int64_t serverId) {
 
 extern "C" int64_t jit_http_server_listen_async(int64_t serverId) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        jit_fail_runtime("Network capability denied");
+    }
     auto srv = lookupHTTPServer(serverId);
     if (!srv) {
         jit_fail_runtime("Invalid HTTP server handle passed to http.ListenAsync");
@@ -2950,17 +2958,23 @@ extern "C" int64_t jit_http_server_stop(int64_t serverId) {
 extern "C" int64_t jit_http_route(const char* method, const char* path,
                                   int64_t handlerVal, int64_t handlerType) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        jit_fail_runtime("Network capability denied");
+    }
     if (!method || !path) {
         jit_fail_runtime("http.route requires non-null method and path strings");
     }
     auto srv = getOrCreateDefaultHTTPServer(8080);
     auto handler = makeNevaarizeHTTPHandler(handlerVal, handlerType);
-    srv->registerRoute(method, path, std::move(handler));
+    srv->registerRoute(jitStringArg(method), jitStringArg(path), std::move(handler));
     return 1;
 }
 
 extern "C" int64_t jit_http_serve(int64_t port) {
     JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        jit_fail_runtime("Network capability denied");
+    }
     if (port < 0 || port > 65535) {
         jit_fail_runtime("HTTP server port out of valid range (0..65535)");
     }
@@ -2977,8 +2991,10 @@ extern "C" int64_t jit_http_serve(int64_t port) {
 extern "C" void* jit_http_parse(const char* jsonStr) {
     JITExecutionGuard guard;
     if (!jsonStr) return jit_alloc_map(8);
-    int64_t type = 0;
-    return jit_json_parse_string(jsonStr, &type);
+    std::string text = jitStringArg(jsonStr);
+    auto result = nevaarize::stdlib::parseJSONString(text);
+    JITValueResult res = jit_value_to_result(result);
+    return res.ptr;
 }
 
 extern "C" void* jit_http_stringify(void* mapPtr) {
@@ -2991,7 +3007,7 @@ static void* jit_http_perform_request(const char* httpMethod, const char* url,
     JITExecutionGuard guard;
     void* respMap = jit_alloc_map(8);
     if (!url) return respMap;
-    std::string urlStr(url);
+    std::string urlStr = jitStringArg(url);
     std::string host, path = "/", portStr = "80";
     if (urlStr.starts_with("http://")) urlStr = urlStr.substr(7);
     auto slashPos = urlStr.find('/');
@@ -3009,9 +3025,9 @@ static void* jit_http_perform_request(const char* httpMethod, const char* url,
     int port = std::atoi(portStr.c_str());
     if (port <= 0) port = 80;
 
-    std::string method = httpMethod ? httpMethod : "GET";
-    std::string ct = contentType ? contentType : "application/json";
-    std::string payload = postBody ? postBody : "";
+    std::string method = httpMethod ? jitStringArg(httpMethod) : "GET";
+    std::string ct = contentType ? jitStringArg(contentType) : "application/json";
+    std::string payload = postBody ? jitStringArg(postBody) : "";
 
     int statusCode = 0;
     std::string respBody = "";
@@ -3074,7 +3090,7 @@ static void* jit_http_perform_request(const char* httpMethod, const char* url,
     respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("status")),
                                 statusCode, 4, 0);
     respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("body")),
-                                reinterpret_cast<int64_t>(jit_alloc_string(respBody.c_str())), 4, 4);
+                                reinterpret_cast<int64_t>(jitAllocStringCopy(respBody)), 4, 4);
     respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("statusText")),
                                 reinterpret_cast<int64_t>(jit_alloc_string(statusCode == 200 ? "OK" : "Error")), 4, 4);
     return respMap;

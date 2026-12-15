@@ -16,8 +16,8 @@ namespace nevaarize {
 
 namespace {
 struct ParseDepthGuard {
-    int& depth;
-    explicit ParseDepthGuard(int& d) : depth(d) { ++depth; }
+    size_t& depth;
+    explicit ParseDepthGuard(size_t& d) : depth(d) { ++depth; }
     ~ParseDepthGuard() { --depth; }
 };
 } // namespace
@@ -25,7 +25,8 @@ struct ParseDepthGuard {
 Parser::Parser(const std::vector<Token>& toks, std::string_view src)
     : tokens(toks)
     , source(src)
-    , current(0) {}
+    , current(0)
+    , maxParseDepth(nevaarize::parseDepthLimit()) {}
 
 const Token& Parser::peek() const {
     return tokens[current];
@@ -193,30 +194,25 @@ NodeIndex Parser::program() {
 
 NodeIndex Parser::declaration() {
     ParseDepthGuard guard(parseDepth);
-    if (parseDepth > MAX_PARSE_DEPTH) {
+    if (maxParseDepth != 0 && parseDepth > maxParseDepth) {
         error(peek(), "Maximum nesting depth exceeded");
         if (!isAtEnd()) advance();
         return INVALID_NODE;
     }
 
-    try {
-        if (match(TokenType::ASYNC)) {
-            return funcDeclaration(true);
-        }
-        if (match(TokenType::FUNC)) {
-            return funcDeclaration(false);
-        }
-        if (match(TokenType::STRUCT)) {
-            return structDeclaration();
-        }
-        if (match(TokenType::IMPORT)) {
-            return importStatement();
-        }
-        return statement();
-    } catch (...) {
-        synchronize();
-        return INVALID_NODE;
+    if (match(TokenType::ASYNC)) {
+        return funcDeclaration(true);
     }
+    if (match(TokenType::FUNC)) {
+        return funcDeclaration(false);
+    }
+    if (match(TokenType::STRUCT)) {
+        return structDeclaration();
+    }
+    if (match(TokenType::IMPORT)) {
+        return importStatement();
+    }
+    return statement();
 }
 
 NodeIndex Parser::funcDeclaration(bool isAsync) {
@@ -519,7 +515,7 @@ NodeIndex Parser::returnStatement() {
 
 NodeIndex Parser::block() {
     ParseDepthGuard guard(parseDepth);
-    if (parseDepth > MAX_PARSE_DEPTH) {
+    if (maxParseDepth != 0 && parseDepth > maxParseDepth) {
         error(peek(), "Maximum nesting depth exceeded");
         if (!isAtEnd()) advance();
         return INVALID_NODE;
@@ -622,7 +618,7 @@ NodeIndex Parser::assignmentOrExprStmt() {
 
 NodeIndex Parser::expression() {
     ParseDepthGuard guard(parseDepth);
-    if (parseDepth > MAX_PARSE_DEPTH) {
+    if (maxParseDepth != 0 && parseDepth > maxParseDepth) {
         error(peek(), "Maximum expression nesting depth exceeded");
         if (!isAtEnd()) advance();
         return INVALID_NODE;
@@ -824,7 +820,7 @@ NodeIndex Parser::factor() {
 
 NodeIndex Parser::unary() {
     ParseDepthGuard guard(parseDepth);
-    if (parseDepth > MAX_PARSE_DEPTH) {
+    if (maxParseDepth != 0 && parseDepth > maxParseDepth) {
         error(peek(), "Maximum expression nesting depth exceeded");
         if (!isAtEnd()) advance();
         return INVALID_NODE;

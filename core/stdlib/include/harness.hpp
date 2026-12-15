@@ -12,6 +12,11 @@
 namespace nevaarize {
 namespace stdlib {
 
+constexpr uint32_t CAP_FS_READ = 1u;
+constexpr uint32_t CAP_FS_WRITE = 2u;
+constexpr uint32_t CAP_NET = 4u;
+constexpr uint32_t CAP_ENV = 8u;
+
 struct WorkerResult {
     int exitCode = -1;
     bool timedOut = false;
@@ -57,6 +62,7 @@ public:
     int64_t sessionClose(const std::string& sessionId);
     int64_t sessionExists(const std::string& sessionId) const;
     int64_t sessionCount() const;
+    bool readCapabilityEnv(uint32_t& mask) const;
 
     WorkerResult runWorker(const std::string& scriptPath, const std::string& input, int64_t timeoutMs);
 
