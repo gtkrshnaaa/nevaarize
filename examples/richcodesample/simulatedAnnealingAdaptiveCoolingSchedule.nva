@@ -1,0 +1,181 @@
+import stdlib time as t
+import stdlib math as m
+suiteStartTime = t.millis()
+
+// Simulated annealing comparing geometric cooling with adaptive acceptance based cooling
+print("=== Nevaarize Simulated Annealing Adaptive Cooling Schedule ===")
+
+failRef = [0]
+
+func check(cond, label, fails) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func nextRandom(state) {
+    nextVal = (state[0] * 1103515245 + 12345) & 2147483647
+    state[0] = nextVal
+    return nextVal
+}
+
+func randUnit(state) {
+    return nextRandom(state) / 2147483647.0
+}
+
+func absFloat(v) {
+    if (v < 0.0) {
+        return 0.0 - v
+    }
+    return v
+}
+
+wellCenters = [-12, -3, 6, 14]
+wellOffsets = [1.2, 0.5, 0.0, 0.9]
+
+func energyAt(x) {
+    best = 1000000.0
+    i = 0
+    while (i < wellCenters.size()) {
+        d = 1.0 * (x - wellCenters[i])
+        cost = wellOffsets[i] + 0.15 * d * d
+        if (cost < best) {
+            best = cost
+        }
+        i = i + 1
+    }
+    return best
+}
+
+func geometricCool(temp, factor) {
+    return temp * factor
+}
+
+func adaptiveCool(temp, acceptanceRate) {
+    if (acceptanceRate < 0.30) {
+        nextTemp = temp * 1.10
+        if (nextTemp > 8.0) {
+            nextTemp = 8.0
+        }
+        return nextTemp
+    }
+    if (acceptanceRate > 0.60) {
+        return temp * 0.94
+    }
+    return temp * 0.995
+}
+
+func runAnnealing(seedVal, scheduleMode, steps, startX) {
+    rng = [seedVal]
+    x = startX
+    currentEnergy = energyAt(x)
+    bestX = x
+    bestEnergy = currentEnergy
+    temp = 4.0
+    acceptanceRate = 0.5
+    acceptedCount = 0
+    reheatCount = 0
+    i = 0
+    while (i < steps) {
+        deltaStep = -1
+        if (nextRandom(rng) >= 1073741824) {
+            deltaStep = 1
+        }
+        candidateX = x + deltaStep
+        if (candidateX < -20) {
+            candidateX = -20
+        }
+        if (candidateX > 20) {
+            candidateX = 20
+        }
+        candidateEnergy = energyAt(candidateX)
+        deltaEnergy = candidateEnergy - currentEnergy
+        accepted = 0
+        if (deltaEnergy <= 0.0) {
+            accepted = 1
+        } else {
+            probability = m.Exp((0.0 - deltaEnergy) / temp)
+            if (randUnit(rng) < probability) {
+                accepted = 1
+            }
+        }
+        acceptedFlag = 0.0
+        if (accepted == 1) {
+            acceptedFlag = 1.0
+            acceptedCount = acceptedCount + 1
+            x = candidateX
+            currentEnergy = candidateEnergy
+            if (currentEnergy < bestEnergy) {
+                bestEnergy = currentEnergy
+                bestX = x
+            }
+        }
+        acceptanceRate = 0.92 * acceptanceRate + 0.08 * acceptedFlag
+        if (scheduleMode == 0) {
+            temp = geometricCool(temp, 0.992)
+        } else {
+            nextTemp = adaptiveCool(temp, acceptanceRate)
+            if (nextTemp < 0.02) {
+                nextTemp = 0.02
+            }
+            if (nextTemp > temp) {
+                reheatCount = reheatCount + 1
+            }
+            temp = nextTemp
+        }
+        i = i + 1
+    }
+    return [bestX, bestEnergy, x, temp, acceptedCount, reheatCount]
+}
+
+check(absFloat(energyAt(6) - 0.0) < 0.000001, "energy at global well should be zero", failRef)
+check(absFloat(energyAt(-3) - 0.5) < 0.000001, "energy at second well mismatch", failRef)
+check(energyAt(6) < energyAt(-12) && energyAt(6) < energyAt(-3) && energyAt(6) < energyAt(14), "global well not minimal", failRef)
+
+gridBest = energyAt(-20)
+xScan = -20
+while (xScan <= 20) {
+    e = energyAt(xScan)
+    if (e < gridBest) {
+        gridBest = e
+    }
+    xScan = xScan + 1
+}
+check(absFloat(gridBest) < 0.000001, "grid minimum should match global well zero", failRef)
+
+check(absFloat(geometricCool(10.0, 0.9) - 9.0) < 0.000001, "geometric cooling factor mismatch", failRef)
+check(adaptiveCool(1.0, 0.8) < 1.0, "adaptive cool should reduce temperature at high acceptance", failRef)
+check(adaptiveCool(1.0, 0.05) > 1.0, "adaptive schedule should reheat at low acceptance", failRef)
+check(adaptiveCool(7.5, 0.05) <= 8.0, "adaptive reheating should be capped", failRef)
+midTemp = adaptiveCool(1.0, 0.45)
+check(midTemp < 1.0 && midTemp > adaptiveCool(1.0, 0.8), "adaptive moderate cooling mismatch", failRef)
+
+startX = -13
+geo = runAnnealing(8675309, 0, 700, startX)
+adapt = runAnnealing(8675309, 1, 700, startX)
+check(geo[1] <= energyAt(startX), "geometric best energy did not improve start", failRef)
+check(adapt[1] <= energyAt(startX), "adaptive best energy did not improve start", failRef)
+check(geo[1] >= 0.0, "geometric best energy should be non negative", failRef)
+check(adapt[1] >= 0.0, "adaptive best energy should be non negative", failRef)
+check(geo[1] < 1.0, "geometric schedule should escape initial well", failRef)
+check(adapt[1] < 1.0, "adaptive schedule should escape initial well", failRef)
+check(geo[3] < 4.0 && geo[3] > 0.0, "geometric final temperature out of range", failRef)
+check(adapt[3] > 0.0 && adapt[3] <= 8.0, "adaptive temperature out of range", failRef)
+check(geo[4] > 0 && geo[4] <= 700, "geometric accepted count out of range", failRef)
+check(adapt[4] > 0 && adapt[4] <= 700, "adaptive accepted count out of range", failRef)
+check(geo[0] >= -20 && geo[0] <= 20, "geometric best position outside bounds", failRef)
+
+geoRepeat = runAnnealing(8675309, 0, 700, startX)
+check(geoRepeat[0] == geo[0] && geoRepeat[1] == geo[1], "geometric run not deterministic", failRef)
+check(geoRepeat[4] == geo[4], "geometric accepted count not deterministic", failRef)
+
+print("  geometric best x:", geo[0], "energy:", geo[1], "final temp:", geo[3], "accepted:", geo[4])
+print("  adaptive best x:", adapt[0], "energy:", adapt[1], "final temp:", adapt[3], "accepted:", adapt[4], "reheats:", adapt[5])
+
+if (failRef[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] simulatedAnnealingAdaptiveCoolingSchedule verified in", elapsed, "ms")
+} else {
+    print("[FAIL] simulatedAnnealingAdaptiveCoolingSchedule had", failRef[0], "assertion failures")
+}
