@@ -1,0 +1,118 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Bitwise AND, OR, XOR, and NOT on negative integers in two's complement.
+
+print("=== Nevaarize Bitwise Negative Two Complement Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+maxInt = 9223372036854775807
+minInt = maxInt + 1
+
+negOne = -1
+negTwo = -2
+negThree = -3
+negFive = -5
+negEight = -8
+negSixteen = -16
+
+// AND with negative masks.
+expect((negOne & 255) == 255, "all ones mask low byte mismatch")
+expect((negOne & negOne) == negOne, "all ones and itself mismatch")
+expect((negOne & 0) == 0, "all ones and zero mismatch")
+expect((negEight & negThree) == negEight, "negative and mask mismatch")
+expect((negFive & 3) == 3, "negative five low bits mismatch")
+expect((negEight & 255) == 248, "negative eight low byte mismatch")
+expect((negOne & 4294967295) == 4294967295, "all ones low thirty two bits mismatch")
+
+// OR with negative operands.
+expect((negOne | 0) == negOne, "all ones or zero mismatch")
+expect((negEight | 3) == negFive, "negative eight or three mismatch")
+expect((negOne | maxInt) == negOne, "all ones or max int mismatch")
+expect((negSixteen | 15) == negOne, "negative sixteen or low nibble mismatch")
+expect((negFive | 2) == negFive, "negative five or existing bit mismatch")
+expect((negEight | 7) == negOne, "negative eight or seven mismatch")
+
+// XOR with negative operands.
+expect((negOne ^ negOne) == 0, "identical negative operands xor mismatch")
+expect((negOne ^ 0) == negOne, "all ones xor zero mismatch")
+expect((negTwo ^ negThree) == 3, "negative two xor negative three mismatch")
+expect((negFive ^ 3) == negEight, "negative five xor three mismatch")
+expect((negOne ^ maxInt) == minInt, "all ones xor max int mismatch")
+
+// NOT via tilde operator.
+expect((~0) == negOne, "bitwise not of zero mismatch")
+expect((~negOne) == 0, "bitwise not of all ones mismatch")
+expect((~1) == negTwo, "bitwise not of one mismatch")
+expect((~negTwo) == 1, "bitwise not of negative two mismatch")
+expect((~maxInt) == minInt, "bitwise not of max int mismatch")
+expect((~minInt) == maxInt, "bitwise not of min int mismatch")
+
+// Two's complement identities over a bounded signed range.
+identityMismatch = 0
+x = -30
+while (x <= 30) {
+    if ((~x) != (-x - 1)) {
+        identityMismatch = identityMismatch + 1
+    }
+    if ((x ^ negOne) != (~x)) {
+        identityMismatch = identityMismatch + 1
+    }
+    if ((x & negOne) != x) {
+        identityMismatch = identityMismatch + 1
+    }
+    if ((x | negOne) != negOne) {
+        identityMismatch = identityMismatch + 1
+    }
+    if ((x ^ 0) != x) {
+        identityMismatch = identityMismatch + 1
+    }
+    if ((x & 0) != 0) {
+        identityMismatch = identityMismatch + 1
+    }
+    if (((~x) + 1) != -x) {
+        identityMismatch = identityMismatch + 1
+    }
+    x = x + 1
+}
+expect(identityMismatch == 0, "two's complement identity mismatch")
+
+// De Morgan and XOR decomposition over bounded negative and positive pairs.
+pairMismatch = 0
+a = -5
+while (a <= 5) {
+    b = -5
+    while (b <= 5) {
+        if ((~(a & b)) != ((~a) | (~b))) {
+            pairMismatch = pairMismatch + 1
+        }
+        if ((~(a | b)) != ((~a) & (~b))) {
+            pairMismatch = pairMismatch + 1
+        }
+        if ((a ^ b) != ((a | b) & (~(a & b)))) {
+            pairMismatch = pairMismatch + 1
+        }
+        b = b + 1
+    }
+    a = a + 1
+}
+expect(pairMismatch == 0, "De Morgan or XOR decomposition mismatch")
+
+// Left shift preserves two's complement sign extension.
+expect((negOne << 4) == negSixteen, "all ones left shift mismatch")
+expect((negThree << 2) == -12, "negative three left shift mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] bitwiseOperationsNegativeTwoComplement verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bitwiseOperationsNegativeTwoComplement had", failures[0], "assertion failures")
+}
