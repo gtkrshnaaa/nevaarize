@@ -1,0 +1,250 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Link State routing simulation with reliable LSA flooding and Dijkstra SPT.
+// Undirected weighted topology with sequence number ordering and stale LSA rejection.
+
+print("=== Nevaarize Link State Routing Dijkstra Suite ===")
+
+nodeCount = 6
+INF = 999999
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] linkStateRoutingDijkstraLSAFlooding " + label)
+    }
+    return 0
+}
+
+func createAdj() {
+    adj = []
+    i = 0
+    while (i < nodeCount) {
+        row = []
+        j = 0
+        while (j < nodeCount) {
+            if (i == j) {
+                row.push(0)
+            } else {
+                row.push(INF)
+            }
+            j = j + 1
+        }
+        adj.push(row)
+        i = i + 1
+    }
+    return adj
+}
+
+func setEdge(adj, a, b, w) {
+    adj[a][b] = w
+    adj[b][a] = w
+    return 0
+}
+
+func makeStore() {
+    store = []
+    i = 0
+    while (i < nodeCount) {
+        row = []
+        j = 0
+        while (j < nodeCount) {
+            row.push(0)
+            j = j + 1
+        }
+        store.push(row)
+        i = i + 1
+    }
+    return store
+}
+
+func floodNetwork(store, adj, queue, acceptedCounts, ackCounts, ignoredCounts) {
+    head = 0
+    while (head < queue.size()) {
+        ev = queue[head]
+        head = head + 1
+        target = ev[0]
+        origin = ev[1]
+        seq = ev[2]
+        sender = ev[3]
+
+        if (seq > store[target][origin]) {
+            store[target][origin] = seq
+            acceptedCounts[0] = acceptedCounts[0] + 1
+            if (sender >= 0) {
+                ackCounts[0] = ackCounts[0] + 1
+            }
+            v = 0
+            while (v < nodeCount) {
+                if (v != target && v != sender && adj[target][v] < INF) {
+                    queue.push([v, origin, seq, target])
+                }
+                v = v + 1
+            }
+        } else {
+            ignoredCounts[0] = ignoredCounts[0] + 1
+        }
+    }
+    return [store, acceptedCounts, ackCounts, ignoredCounts]
+}
+
+func dijkstra(adj, source) {
+    dist = []
+    parent = []
+    visited = []
+    i = 0
+    while (i < nodeCount) {
+        dist.push(INF)
+        parent.push(-1)
+        visited.push(0)
+        i = i + 1
+    }
+    dist[source] = 0
+    round = 0
+    while (round < nodeCount) {
+        u = -1
+        best = INF
+        i = 0
+        while (i < nodeCount) {
+            if (visited[i] == 0 && dist[i] < best) {
+                best = dist[i]
+                u = i
+            }
+            i = i + 1
+        }
+        if (u == -1) {
+            round = nodeCount
+        } else {
+            visited[u] = 1
+            v = 0
+            while (v < nodeCount) {
+                if (visited[v] == 0 && adj[u][v] < INF && dist[u] + adj[u][v] < dist[v]) {
+                    dist[v] = dist[u] + adj[u][v]
+                    parent[v] = u
+                }
+                v = v + 1
+            }
+            round = round + 1
+        }
+    }
+    return [dist, parent]
+}
+
+func reconstructPath(parent, source, target) {
+    rev = []
+    cur = target
+    guard = 0
+    while (cur != -1 && guard < nodeCount + 2) {
+        rev.push(cur)
+        if (cur == source) {
+            cur = -1
+        } else {
+            cur = parent[cur]
+        }
+        guard = guard + 1
+    }
+    path = []
+    i = rev.size() - 1
+    while (i >= 0) {
+        path.push(rev[i])
+        i = i - 1
+    }
+    return path
+}
+
+adj = createAdj()
+setEdge(adj, 0, 1, 4)
+setEdge(adj, 0, 2, 1)
+setEdge(adj, 2, 1, 2)
+setEdge(adj, 1, 3, 5)
+setEdge(adj, 2, 3, 8)
+setEdge(adj, 3, 4, 3)
+setEdge(adj, 2, 4, 7)
+setEdge(adj, 4, 5, 1)
+setEdge(adj, 3, 5, 6)
+
+store = makeStore()
+accepted = [0]
+acks = [0]
+ignored = [0]
+queue = []
+origin = 0
+while (origin < nodeCount) {
+    queue.push([origin, origin, 1, -1])
+    origin = origin + 1
+}
+floodRes = floodNetwork(store, adj, queue, accepted, acks, ignored)
+store = floodRes[0]
+accepted = floodRes[1]
+acks = floodRes[2]
+ignored = floodRes[3]
+
+allSynced = 1
+i = 0
+while (i < nodeCount) {
+    j = 0
+    while (j < nodeCount) {
+        if (store[i][j] != 1) {
+            allSynced = 0
+        }
+        j = j + 1
+    }
+    i = i + 1
+}
+check(allSynced == 1, "all nodes learn all origin LSAs at version one")
+check(accepted[0] == nodeCount * nodeCount, "accepted LSA count covers full mesh propagation")
+check(acks[0] > 0 && acks[0] < accepted[0], "neighbor acknowledgments recorded for forwarded LSAs")
+
+beforeIgnored = ignored[0]
+oldQueue = [[0, 3, 0, 2], [4, 1, 1, 0]]
+oldRes = floodNetwork(store, adj, oldQueue, accepted, acks, ignored)
+store = oldRes[0]
+accepted = oldRes[1]
+acks = oldRes[2]
+ignored = oldRes[3]
+check(ignored[0] == beforeIgnored + 2, "stale and duplicate LSAs are ignored")
+check(store[0][3] == 1 && store[4][1] == 1, "ignored LSAs leave store unchanged")
+
+newQueue = [[0, 0, 2, -1]]
+newRes = floodNetwork(store, adj, newQueue, accepted, acks, ignored)
+store = newRes[0]
+accepted = newRes[1]
+acks = newRes[2]
+ignored = newRes[3]
+allSeqTwo = 1
+i = 0
+while (i < nodeCount) {
+    if (store[i][0] != 2) {
+        allSeqTwo = 0
+    }
+    i = i + 1
+}
+check(allSeqTwo == 1, "newer LSA sequence floods to every node")
+
+distRes = dijkstra(adj, 0)
+dist = distRes[0]
+parent = distRes[1]
+check(dist[0] == 0, "source distance is zero")
+check(dist[1] == 3 && dist[2] == 1, "shortest distances to adjacent nodes verified")
+check(dist[3] == 8 && dist[4] == 8 && dist[5] == 9, "shortest distances across multi hop topology verified")
+check(parent[1] == 2 && parent[2] == 0, "shortest path tree parent links for nodes one and two")
+check(parent[3] == 1 && parent[4] == 2 && parent[5] == 4, "shortest path tree parent links for outer nodes")
+
+pathToFive = reconstructPath(parent, 0, 5)
+check(pathToFive.size() == 4, "path reconstruction yields four nodes")
+check(pathToFive[0] == 0 && pathToFive[1] == 2 && pathToFive[2] == 4 && pathToFive[3] == 5, "reconstructed path follows optimal route")
+check(pathToFive[0] == 0 && dist[5] == 9, "path cost matches Dijkstra distance")
+
+altRes = dijkstra(adj, 3)
+altDist = altRes[0]
+check(altDist[0] == 8 && altDist[1] == 5 && altDist[2] == 7 && altDist[5] == 4, "independent source Dijkstra distances verified")
+check(altDist[4] == 3, "independent source distance to node four verified")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] linkStateRoutingDijkstraLSAFlooding verified in", elapsed, "ms")
+} else {
+    print("[FAIL] linkStateRoutingDijkstraLSAFlooding had", fails[0], "failed assertions")
+}
