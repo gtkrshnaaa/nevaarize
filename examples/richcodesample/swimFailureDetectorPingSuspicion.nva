@@ -1,0 +1,267 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// SWIM failure detector combining direct ping, ping-req indirect probes, suspicion, and incarnation refutation.
+
+print("=== Nevaarize SWIM Failure Detector Ping Suspicion ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+// Membership entry layout: [state, incarnation].
+// state 0 = alive, state 1 = suspect, state 2 = dead.
+// Higher incarnation wins; at equal incarnation higher severity wins.
+func swimMergeEntry(a, b) {
+    if (b[1] > a[1]) {
+        return [b[0], b[1]]
+    }
+    if (b[1] < a[1]) {
+        return [a[0], a[1]]
+    }
+    if (b[0] > a[0]) {
+        return [b[0], b[1]]
+    }
+    return [a[0], a[1]]
+}
+
+func entryEqual(a, b) {
+    if (a[0] == b[0] && a[1] == b[1]) {
+        return 1
+    }
+    return 0
+}
+
+func swimCopyView(view) {
+    out = {}
+    keys = view.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        e = view[k]
+        out[k] = [e[0], e[1]]
+        i = i + 1
+    }
+    return out
+}
+
+func swimMergeView(a, b) {
+    out = swimCopyView(a)
+    keys = b.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        if (out.has(k)) {
+            out[k] = swimMergeEntry(out[k], b[k])
+        } else {
+            e = b[k]
+            out[k] = [e[0], e[1]]
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func swimMergeInto(target, incoming) {
+    updates = 0
+    keys = incoming.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        inc = incoming[k]
+        if (!target.has(k)) {
+            target[k] = [inc[0], inc[1]]
+            updates = updates + 1
+        } else {
+            merged = swimMergeEntry(target[k], inc)
+            if (entryEqual(merged, target[k]) == 0) {
+                target[k] = merged
+                updates = updates + 1
+            }
+        }
+        i = i + 1
+    }
+    return updates
+}
+
+func viewEqual(viewA, viewB) {
+    keysA = viewA.keys()
+    keysB = viewB.keys()
+    if (keysA.size() != keysB.size()) {
+        return 0
+    }
+    i = 0
+    while (i < keysA.size()) {
+        k = keysA[i]
+        if (!viewB.has(k)) {
+            return 0
+        }
+        if (entryEqual(viewA[k], viewB[k]) == 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Evaluates one SWIM probe period. Direct ack succeeds when directOk is 1.
+// Otherwise ping-req succeeds if at least one helper acknowledged.
+// On failure, target is marked suspect at its current incarnation.
+func swimEvaluateProbe(view, targetName, directOk, helpersTried, helpersAcked) {
+    if (!view.has(targetName)) {
+        return -1
+    }
+    if (directOk == 1) {
+        return 0
+    }
+    if (helpersTried > 0 && helpersAcked > 0) {
+        return 0
+    }
+    entry = view[targetName]
+    if (entry[0] == 0) {
+        view[targetName] = [1, entry[1]]
+    }
+    return 1
+}
+
+// Suspicion timeout escalates suspect to dead; idempotent if already dead or alive.
+func swimEscalate(view, targetName) {
+    if (!view.has(targetName)) {
+        return 0
+    }
+    entry = view[targetName]
+    if (entry[0] == 1) {
+        view[targetName] = [2, entry[1]]
+        return 1
+    }
+    return 0
+}
+
+// Alive refutation requires a strictly higher incarnation than the suspected one.
+func swimRefute(view, targetName, newIncarnation) {
+    if (!view.has(targetName)) {
+        return 0
+    }
+    entry = view[targetName]
+    if (newIncarnation > entry[1]) {
+        view[targetName] = [0, newIncarnation]
+        return 1
+    }
+    return 0
+}
+
+func makeView4() {
+    view = {}
+    view["A"] = [0, 0]
+    view["B"] = [0, 0]
+    view["C"] = [0, 0]
+    view["D"] = [0, 0]
+    return view
+}
+
+failures = 0
+
+// Entry merge semilattice laws.
+eAlive = [0, 1]
+eSuspect = [1, 2]
+eDead = [2, 2]
+failures = failures + check(entryEqual(swimMergeEntry(eAlive, eSuspect), swimMergeEntry(eSuspect, eAlive)), "entry merge must be commutative")
+failures = failures + check(entryEqual(swimMergeEntry(swimMergeEntry(eAlive, eSuspect), eDead), swimMergeEntry(eAlive, swimMergeEntry(eSuspect, eDead))), "entry merge must be associative")
+failures = failures + check(entryEqual(swimMergeEntry(eSuspect, eSuspect), eSuspect), "entry merge must be idempotent")
+failures = failures + check(entryEqual(swimMergeEntry([0, 1], [0, 3]), [0, 3]), "higher incarnation must dominate")
+failures = failures + check(entryEqual(swimMergeEntry([0, 2], [1, 2]), [1, 2]), "equal incarnation suspect must dominate alive")
+failures = failures + check(entryEqual(swimMergeEntry([1, 2], [2, 2]), [2, 2]), "equal incarnation dead must dominate suspect")
+
+// Direct ping success leaves membership alive.
+viewDirect = makeView4()
+resDirect = swimEvaluateProbe(viewDirect, "B", 1, 0, 0)
+failures = failures + check(resDirect == 0, "direct ping ack should report alive")
+failures = failures + check(entryEqual(viewDirect["B"], [0, 0]), "direct ping ack must keep alive state")
+
+// Direct ping timeout rescued by ping-req helper must prevent false suspicion.
+viewIndirect = makeView4()
+resIndirect = swimEvaluateProbe(viewIndirect, "C", 0, 2, 1)
+failures = failures + check(resIndirect == 0, "ping-req helper ack should report alive")
+failures = failures + check(entryEqual(viewIndirect["C"], [0, 0]), "ping-req success must not suspect target")
+
+// Direct ping and all helpers fail -> local suspicion.
+viewSuspect = makeView4()
+resFail = swimEvaluateProbe(viewSuspect, "D", 0, 2, 0)
+failures = failures + check(resFail == 1, "failed direct and indirect probes should report suspect")
+failures = failures + check(entryEqual(viewSuspect["D"], [1, 0]), "failed probe should mark suspect at current incarnation")
+
+// Suspicion spreads through membership merge and cannot be refuted at equal incarnation.
+viewOther = makeView4()
+updates = swimMergeInto(viewOther, viewSuspect)
+failures = failures + check(updates >= 1, "spreading suspicion should update peer view")
+failures = failures + check(entryEqual(viewOther["D"], [1, 0]), "peer should adopt suspect state")
+failures = failures + check(entryEqual(swimMergeEntry([1, 0], [0, 0]), [1, 0]), "alive equal incarnation must not clear suspicion")
+failures = failures + check(entryEqual(swimMergeEntry([0, 0], [1, 0]), [1, 0]), "suspicion must win equal incarnation both ways")
+
+// Escalation after suspicion timeout.
+esc1 = swimEscalate(viewSuspect, "D")
+failures = failures + check(esc1 == 1, "suspect must escalate to dead after timeout")
+failures = failures + check(entryEqual(viewSuspect["D"], [2, 0]), "escalated entry must be dead at same incarnation")
+esc2 = swimEscalate(viewSuspect, "D")
+failures = failures + check(esc2 == 0, "dead escalation must be idempotent")
+
+// Spread death notice to other nodes.
+viewOther2 = makeView4()
+viewOther2["D"] = [1, 0]
+swimMergeInto(viewOther2, viewSuspect)
+failures = failures + check(entryEqual(viewOther2["D"], [2, 0]), "dead state must dominate suspect at equal incarnation")
+
+// Old incarnation refutation is ignored, higher incarnation revives dead node.
+failures = failures + check(entryEqual(swimMergeEntry([2, 0], [0, 0]), [2, 0]), "same incarnation alive must not revive dead node")
+failures = failures + check(entryEqual(swimMergeEntry([2, 0], [0, 1]), [0, 1]), "higher incarnation alive must revive dead node")
+viewRejoin = makeView4()
+viewRejoin["D"] = [0, 1]
+swimMergeInto(viewSuspect, viewRejoin)
+failures = failures + check(entryEqual(viewSuspect["D"], [0, 1]), "rejoin with higher incarnation must restore alive state")
+
+// Suspicion refutation API requires strictly higher incarnation.
+viewRefute = makeView4()
+viewRefute["D"] = [1, 2]
+refuteSame = swimRefute(viewRefute, "D", 2)
+failures = failures + check(refuteSame == 0, "equal incarnation refutation must be rejected")
+failures = failures + check(entryEqual(viewRefute["D"], [1, 2]), "rejected refutation must keep suspect state")
+refuteHigher = swimRefute(viewRefute, "D", 3)
+failures = failures + check(refuteHigher == 1, "higher incarnation refutation must be accepted")
+failures = failures + check(entryEqual(viewRefute["D"], [0, 3]), "accepted refutation must restore alive with new incarnation")
+
+// Dead node probe failure keeps dead state and does not downgrade it.
+viewDead = makeView4()
+viewDead["D"] = [2, 0]
+probeDead = swimEvaluateProbe(viewDead, "D", 0, 0, 0)
+failures = failures + check(probeDead == 1, "failed probe of dead node reports failure")
+failures = failures + check(entryEqual(viewDead["D"], [2, 0]), "dead state must not downgrade to suspect")
+probeDeadAck = swimEvaluateProbe(viewDead, "D", 1, 0, 0)
+failures = failures + check(probeDeadAck == 0 && entryEqual(viewDead["D"], [2, 0]), "direct ack without new incarnation must not resurrect dead node")
+
+// View merge algebra checks.
+vA = makeView4()
+vA["D"] = [1, 2]
+vB = makeView4()
+vB["D"] = [0, 3]
+vB["E"] = [0, 0]
+failures = failures + check(viewEqual(swimMergeView(vA, vB), swimMergeView(vB, vA)), "view merge must be commutative")
+failures = failures + check(viewEqual(swimMergeView(swimMergeView(vA, vB), vA), swimMergeView(vA, swimMergeView(vB, vA))), "view merge must be associative")
+failures = failures + check(viewEqual(swimMergeView(vA, vA), vA), "view merge must be idempotent")
+failures = failures + check(swimMergeView(vA, vB)["D"][0] == 0 && swimMergeView(vA, vB)["D"][1] == 3, "revived entry should win in merged view")
+
+// Missing target boundary.
+viewEmpty = makeView4()
+missingRes = swimEvaluateProbe(viewEmpty, "Z", 0, 1, 0)
+failures = failures + check(missingRes == -1, "probe of unknown target should return minus one")
+failures = failures + check(swimEscalate(viewEmpty, "Z") == 0 && swimRefute(viewEmpty, "Z", 1) == 0, "missing target escalation and refutation must be safe no-ops")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] swimFailureDetectorPingSuspicion verified in", elapsed, "ms")
+} else {
+    print("[FAIL] swimFailureDetectorPingSuspicion had", failures, "assertion failures")
+}
