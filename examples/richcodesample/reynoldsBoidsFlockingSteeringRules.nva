@@ -1,0 +1,319 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+print("=== Nevaarize Reynolds Boids Flocking Steering Rules ===")
+
+func absVal(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+func clampSteer(sx, sy, maxForce) {
+    mag = m.Sqrt(sx * sx + sy * sy)
+    if (mag > maxForce && mag > 0.000000001) {
+        scale = maxForce / mag
+        return [sx * scale, sy * scale]
+    }
+    return [sx, sy]
+}
+
+func alignmentSteer(idx, px, py, vx, vy, radius, maxSpeed, maxForce) {
+    sumX = 0.0
+    sumY = 0.0
+    count = 0
+    radius2 = radius * radius
+    i = 0
+    while (i < px.size()) {
+        if (i != idx) {
+            dx = px[i] - px[idx]
+            dy = py[i] - py[idx]
+            d2 = dx * dx + dy * dy
+            if (d2 <= radius2 && d2 > 0.000000000001) {
+                sumX = sumX + vx[i]
+                sumY = sumY + vy[i]
+                count = count + 1
+            }
+        }
+        i = i + 1
+    }
+    if (count == 0) {
+        return [0.0, 0.0, 0]
+    }
+    avgX = sumX / count
+    avgY = sumY / count
+    speed = m.Sqrt(avgX * avgX + avgY * avgY)
+    if (speed <= 0.000000001) {
+        return [0.0, 0.0, count]
+    }
+    desiredX = avgX / speed * maxSpeed
+    desiredY = avgY / speed * maxSpeed
+    clamped = clampSteer(desiredX - vx[idx], desiredY - vy[idx], maxForce)
+    return [clamped[0], clamped[1], count]
+}
+
+func cohesionSteer(idx, px, py, vx, vy, radius, maxSpeed, maxForce) {
+    sumX = 0.0
+    sumY = 0.0
+    count = 0
+    radius2 = radius * radius
+    i = 0
+    while (i < px.size()) {
+        if (i != idx) {
+            dx = px[i] - px[idx]
+            dy = py[i] - py[idx]
+            d2 = dx * dx + dy * dy
+            if (d2 <= radius2 && d2 > 0.000000000001) {
+                sumX = sumX + px[i]
+                sumY = sumY + py[i]
+                count = count + 1
+            }
+        }
+        i = i + 1
+    }
+    if (count == 0) {
+        return [0.0, 0.0, 0]
+    }
+    centerX = sumX / count
+    centerY = sumY / count
+    dirX = centerX - px[idx]
+    dirY = centerY - py[idx]
+    dist = m.Sqrt(dirX * dirX + dirY * dirY)
+    if (dist <= 0.000000001) {
+        return [0.0, 0.0, count]
+    }
+    desiredX = dirX / dist * maxSpeed
+    desiredY = dirY / dist * maxSpeed
+    clamped = clampSteer(desiredX - vx[idx], desiredY - vy[idx], maxForce)
+    return [clamped[0], clamped[1], count]
+}
+
+func separationSteer(idx, px, py, vx, vy, sepRadius, maxSpeed, maxForce) {
+    sumX = 0.0
+    sumY = 0.0
+    count = 0
+    sep2 = sepRadius * sepRadius
+    i = 0
+    while (i < px.size()) {
+        if (i != idx) {
+            dx = px[idx] - px[i]
+            dy = py[idx] - py[i]
+            d2 = dx * dx + dy * dy
+            if (d2 < sep2 && d2 > 0.000000000001) {
+                sumX = sumX + dx / d2
+                sumY = sumY + dy / d2
+                count = count + 1
+            }
+        }
+        i = i + 1
+    }
+    if (count == 0) {
+        return [0.0, 0.0, 0]
+    }
+    mag = m.Sqrt(sumX * sumX + sumY * sumY)
+    if (mag <= 0.000000001) {
+        return [0.0, 0.0, count]
+    }
+    desiredX = sumX / mag * maxSpeed
+    desiredY = sumY / mag * maxSpeed
+    clamped = clampSteer(desiredX - vx[idx], desiredY - vy[idx], maxForce)
+    return [clamped[0], clamped[1], count]
+}
+
+func stepFlock(px, py, vx, vy, radius, sepRadius, maxSpeed, maxForce, dt, wA, wC, wS) {
+    n = px.size()
+    newVx = []
+    newVy = []
+    i = 0
+    while (i < n) {
+        align = alignmentSteer(i, px, py, vx, vy, radius, maxSpeed, maxForce)
+        coh = cohesionSteer(i, px, py, vx, vy, radius, maxSpeed, maxForce)
+        sep = separationSteer(i, px, py, vx, vy, sepRadius, maxSpeed, maxForce)
+        ax = wA * align[0] + wC * coh[0] + wS * sep[0]
+        ay = wA * align[1] + wC * coh[1] + wS * sep[1]
+        nvx = vx[i] + ax * dt
+        nvy = vy[i] + ay * dt
+        speed = m.Sqrt(nvx * nvx + nvy * nvy)
+        if (speed > maxSpeed && speed > 0.000000001) {
+            scale = maxSpeed / speed
+            nvx = nvx * scale
+            nvy = nvy * scale
+        }
+        newVx.push(nvx)
+        newVy.push(nvy)
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        vx[i] = newVx[i]
+        vy[i] = newVy[i]
+        px[i] = px[i] + vx[i] * dt
+        py[i] = py[i] + vy[i] * dt
+        i = i + 1
+    }
+}
+
+func averageVelocityDiff(vx, vy) {
+    total = 0.0
+    pairs = 0
+    i = 0
+    while (i < vx.size()) {
+        j = i + 1
+        while (j < vx.size()) {
+            dx = vx[i] - vx[j]
+            dy = vy[i] - vy[j]
+            total = total + m.Sqrt(dx * dx + dy * dy)
+            pairs = pairs + 1
+            j = j + 1
+        }
+        i = i + 1
+    }
+    if (pairs == 0) {
+        return 0.0
+    }
+    return total / pairs
+}
+
+func speedsBounded(vx, vy, maxSpeed) {
+    i = 0
+    while (i < vx.size()) {
+        speed = m.Sqrt(vx[i] * vx[i] + vy[i] * vy[i])
+        if (speed > maxSpeed + 0.000001) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+// Rule test: alignment toward average neighbor heading.
+apx = [0.0, 1.0, 0.0]
+apy = [0.0, 0.0, 1.0]
+avx = [0.0, 1.0, 1.0]
+avy = [1.0, 0.0, 0.0]
+alignRes = alignmentSteer(0, apx, apy, avx, avy, 3.0, 2.0, 10.0)
+if (alignRes[2] != 2) {
+    failures = failures + 1
+    print("  [FAIL] alignment neighbor count mismatch")
+}
+if (alignRes[0] <= 0.0 || alignRes[1] >= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] alignment steering should turn right and down")
+}
+
+// Rule test: cohesion pulls boid toward neighbor centroid.
+cpx = [0.0, 2.0, 3.0]
+cpy = [0.0, 0.0, 0.0]
+cvx = [0.0, 0.0, 0.0]
+cvy = [0.0, 0.0, 0.0]
+cohRes = cohesionSteer(0, cpx, cpy, cvx, cvy, 5.0, 2.0, 10.0)
+if (cohRes[2] != 2 || cohRes[0] <= 0.0 || absVal(cohRes[1]) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] cohesion steering toward right centroid invalid")
+}
+
+// Rule test: separation pushes close neighbors apart.
+spx = [0.0, 0.5]
+spy = [0.0, 0.0]
+svx = [0.0, 0.0]
+svy = [0.0, 0.0]
+sepLeft = separationSteer(0, spx, spy, svx, svy, 1.0, 2.0, 10.0)
+sepRight = separationSteer(1, spx, spy, svx, svy, 1.0, 2.0, 10.0)
+if (sepLeft[2] != 1 || sepRight[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] separation neighbor count mismatch")
+}
+if (sepLeft[0] >= 0.0 || sepRight[0] <= 0.0) {
+    failures = failures + 1
+    print("  [FAIL] separation steering directions invalid")
+}
+
+// Boundary: neighbor outside perception radius is excluded.
+bpx = [0.0, 3.001]
+bpy = [0.0, 0.0]
+bvx = [0.0, 1.0]
+bvy = [0.0, 0.0]
+outsideRes = alignmentSteer(0, bpx, bpy, bvx, bvy, 3.0, 2.0, 10.0)
+if (outsideRes[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] neighbor outside perception radius counted")
+}
+bpx[1] = 2.999
+insideRes = alignmentSteer(0, bpx, bpy, bvx, bvy, 3.0, 2.0, 10.0)
+if (insideRes[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] neighbor inside perception radius not counted")
+}
+
+// Boundary: boid with no neighbors returns zero steering for all rules.
+alonePx = [1.0]
+alonePy = [2.0]
+aloneVx = [0.5]
+aloneVy = [-0.5]
+aloneAlign = alignmentSteer(0, alonePx, alonePy, aloneVx, aloneVy, 3.0, 2.0, 5.0)
+aloneCoh = cohesionSteer(0, alonePx, alonePy, aloneVx, aloneVy, 3.0, 2.0, 5.0)
+aloneSep = separationSteer(0, alonePx, alonePy, aloneVx, aloneVy, 1.0, 2.0, 5.0)
+if (aloneAlign[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] isolated boid alignment count should be zero")
+}
+if (aloneCoh[0] != 0.0) {
+    failures = failures + 1
+    print("  [FAIL] isolated boid cohesion should be zero")
+}
+if (aloneSep[1] != 0.0) {
+    failures = failures + 1
+    print("  [FAIL] isolated boid separation should be zero")
+}
+
+// Multi step deterministic flock integration invariants.
+fpx = [2.0, 1.4, 0.0, -1.4, -2.0, -1.4, 0.0, 1.4]
+fpy = [0.0, 1.4, 2.0, 1.4, 0.0, -1.4, -2.0, -1.4]
+fvx = [1.0, 0.0, -1.0, 0.0, 0.5, -0.5, 0.0, 1.0]
+fvy = [0.0, 1.0, 0.0, -1.0, 0.5, 0.5, -1.0, 0.0]
+initialDiff = averageVelocityDiff(fvx, fvy)
+steps = 0
+while (steps < 25) {
+    stepFlock(fpx, fpy, fvx, fvy, 3.0, 0.6, 2.0, 1.0, 0.05, 2.0, 0.5, 1.0)
+    steps = steps + 1
+}
+if (fpx.size() != 8 || fpy.size() != 8) {
+    failures = failures + 1
+    print("  [FAIL] flock size changed during simulation")
+}
+if (!speedsBounded(fvx, fvy, 2.0)) {
+    failures = failures + 1
+    print("  [FAIL] boid speed exceeded max speed")
+}
+i = 0
+moved = 0
+while (i < 8) {
+    if (absVal(fpx[i]) > 5.0 || absVal(fpy[i]) > 5.0) {
+        failures = failures + 1
+        print("  [FAIL] boid position escaped bounded arena")
+    }
+    if (fvx[i] != 0.0 || fvy[i] != 0.0) {
+        moved = moved + 1
+    }
+    i = i + 1
+}
+if (moved == 0) {
+    failures = failures + 1
+    print("  [FAIL] flock velocities did not update")
+}
+finalDiff = averageVelocityDiff(fvx, fvy)
+if (finalDiff >= initialDiff) {
+    failures = failures + 1
+    print("  [FAIL] alignment did not reduce velocity dispersion")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] reynoldsBoidsFlockingSteeringRules verified in", elapsed, "ms")
+} else {
+    print("[FAIL] reynoldsBoidsFlockingSteeringRules had", failures, "assertion failures")
+}
