@@ -1,0 +1,262 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Raft Leader Election Suite ===")
+
+func majorityThreshold(n) {
+    if (n <= 1) {
+        return 1
+    }
+    if (n == 2) {
+        return 2
+    }
+    if (n == 3) {
+        return 2
+    }
+    if (n == 4) {
+        return 3
+    }
+    return 3
+}
+
+func createElectionState(n, timeouts, lastTerms, lastIdxs) {
+    terms = []
+    votedFor = []
+    roles = []
+    votes = []
+    timers = []
+    hbClock = []
+    i = 0
+    while (i < n) {
+        terms.push(0)
+        votedFor.push(-1)
+        roles.push(0)
+        votes.push(0)
+        timers.push(0)
+        hbClock.push(0)
+        i = i + 1
+    }
+    return [terms, votedFor, roles, votes, timers, timeouts, lastTerms, lastIdxs, -1, 0, 0, hbClock]
+}
+
+func grantVote(state, voter, candidate, cTerm, cLastTerm, cLastIdx) {
+    terms = state[0]
+    votedFor = state[1]
+    roles = state[2]
+    votes = state[3]
+    lastTerms = state[6]
+    lastIdxs = state[7]
+    if (cTerm < terms[voter]) {
+        return 0
+    }
+    if (cTerm > terms[voter]) {
+        terms[voter] = cTerm
+        votedFor[voter] = -1
+        if (roles[voter] != 0) {
+            roles[voter] = 0
+            votes[voter] = 0
+        }
+    }
+    upToDate = 0
+    if (cLastTerm > lastTerms[voter]) {
+        upToDate = 1
+    }
+    if (cLastTerm == lastTerms[voter] && cLastIdx >= lastIdxs[voter]) {
+        upToDate = 1
+    }
+    if (upToDate == 1 && (votedFor[voter] == -1 || votedFor[voter] == candidate)) {
+        terms[voter] = cTerm
+        votedFor[voter] = candidate
+        return 1
+    }
+    return 0
+}
+
+func sendHeartbeat(state, leader, tick) {
+    terms = state[0]
+    votedFor = state[1]
+    roles = state[2]
+    votes = state[3]
+    timers = state[4]
+    n = terms.size()
+    if (roles[leader] != 2) {
+        return 0
+    }
+    peer = 0
+    while (peer < n) {
+        if (peer != leader && terms[peer] > terms[leader]) {
+            terms[leader] = terms[peer]
+            roles[leader] = 0
+            votedFor[leader] = -1
+            votes[leader] = 0
+            return 0
+        }
+        peer = peer + 1
+    }
+    acks = 0
+    peer = 0
+    while (peer < n) {
+        if (peer != leader) {
+            if (terms[peer] < terms[leader]) {
+                terms[peer] = terms[leader]
+                votedFor[peer] = -1
+            }
+            if (roles[peer] == 2) {
+                roles[peer] = 0
+            }
+            roles[peer] = 0
+            votes[peer] = 0
+            timers[peer] = 0
+            acks = acks + 1
+        }
+        peer = peer + 1
+    }
+    state[10] = state[10] + 1
+    return acks
+}
+
+func runElectionRounds(n, timeouts, lastTerms, lastIdxs, roundCount) {
+    state = createElectionState(n, timeouts, lastTerms, lastIdxs)
+    terms = state[0]
+    votedFor = state[1]
+    roles = state[2]
+    votes = state[3]
+    timers = state[4]
+    hbClock = state[11]
+    threshold = majorityThreshold(n)
+    tick = 0
+    while (tick < roundCount) {
+        expired = []
+        i = 0
+        while (i < n) {
+            if (roles[i] == 2) {
+                hbClock[i] = hbClock[i] + 1
+                if (hbClock[i] >= 2) {
+                    sendHeartbeat(state, i, tick)
+                    hbClock[i] = 0
+                }
+            } else {
+                timers[i] = timers[i] + 1
+                if (timers[i] >= timeouts[i]) {
+                    expired.push(i)
+                }
+            }
+            i = i + 1
+        }
+        i = 0
+        while (i < expired.size()) {
+            id = expired[i]
+            if (roles[id] != 2) {
+                terms[id] = terms[id] + 1
+                roles[id] = 1
+                votedFor[id] = id
+                votes[id] = 1
+                timers[id] = 0
+                state[9] = state[9] + 1
+            }
+            i = i + 1
+        }
+        i = 0
+        while (i < expired.size()) {
+            id = expired[i]
+            if (roles[id] == 1) {
+                peer = 0
+                while (peer < n) {
+                    if (peer != id && roles[id] == 1) {
+                        granted = grantVote(state, peer, id, terms[id], lastTerms[id], lastIdxs[id])
+                        if (granted == 1) {
+                            votes[id] = votes[id] + 1
+                        }
+                        if (terms[peer] > terms[id]) {
+                            terms[id] = terms[peer]
+                            roles[id] = 0
+                            votedFor[id] = -1
+                            votes[id] = 0
+                        }
+                    }
+                    peer = peer + 1
+                }
+                if (roles[id] == 1 && votes[id] >= threshold) {
+                    roles[id] = 2
+                    state[8] = id
+                    hbClock[id] = 0
+                    sendHeartbeat(state, id, tick)
+                }
+            }
+            i = i + 1
+        }
+        tick = tick + 1
+    }
+    return state
+}
+
+roundState = runElectionRounds(5, [4, 8, 4, 11, 14], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], 30)
+roundTerms = roundState[0]
+roundRoles = roundState[2]
+roundVotes = roundState[3]
+roundLeader = roundState[8]
+roundElections = roundState[9]
+roundHeartbeats = roundState[10]
+
+leaderCount = 0
+i = 0
+while (i < 5) {
+    if (roundRoles[i] == 2) {
+        leaderCount = leaderCount + 1
+    }
+    i = i + 1
+}
+
+failures = 0
+if (roundLeader != 0) { failures = failures + 1 }
+if (leaderCount != 1) { failures = failures + 1 }
+if (roundElections < 2) { failures = failures + 1 }
+if (roundHeartbeats < 8) { failures = failures + 1 }
+if (roundVotes[roundLeader] < 3) { failures = failures + 1 }
+if (roundTerms[roundLeader] != 1) { failures = failures + 1 }
+i = 0
+while (i < 5) {
+    if (roundTerms[i] != roundTerms[roundLeader]) {
+        failures = failures + 1
+    }
+    i = i + 1
+}
+
+voteState = createElectionState(5, [10, 10, 10, 10, 10], [1, 1, 1, 1, 1], [2, 2, 2, 2, 2])
+voteState[0][0] = 1
+voteState[0][1] = 1
+firstVote = grantVote(voteState, 0, 1, 1, 1, 2)
+repeatedVote = grantVote(voteState, 0, 2, 1, 1, 2)
+staleLogVote = grantVote(voteState, 0, 2, 2, 1, 1)
+freshLogVote = grantVote(voteState, 0, 3, 2, 1, 2)
+if (firstVote != 1) { failures = failures + 1 }
+if (repeatedVote != 0) { failures = failures + 1 }
+if (staleLogVote != 0) { failures = failures + 1 }
+if (freshLogVote != 1) { failures = failures + 1 }
+if (voteState[0][0] != 2) { failures = failures + 1 }
+if (voteState[1][0] != 3) { failures = failures + 1 }
+
+tieState = createElectionState(3, [5, 5, 5], [0, 0, 0], [0, 0, 0])
+tieState[0][0] = 1
+tieState[0][1] = 1
+tieState[1][0] = -1
+equalLogVote = grantVote(tieState, 0, 1, 1, 0, 0)
+if (equalLogVote != 1) { failures = failures + 1 }
+
+leaderState = createElectionState(3, [5, 5, 5], [0, 0, 0], [0, 0, 0])
+leaderState[0][0] = 1
+leaderState[0][1] = 5
+leaderState[2][0] = 2
+leaderState[3][0] = 2
+heartbeatAcks = sendHeartbeat(leaderState, 0, 0)
+if (heartbeatAcks != 0) { failures = failures + 1 }
+if (leaderState[2][0] != 0) { failures = failures + 1 }
+if (leaderState[0][0] != 5) { failures = failures + 1 }
+if (heartbeatAcks != 0) { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] raftLeaderElectionHeartbeatsVotes verified in", elapsed, "ms")
+} else {
+    print("[FAIL] raftLeaderElectionHeartbeatsVotes assertion mismatch", failures)
+}
