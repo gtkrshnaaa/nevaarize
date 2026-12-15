@@ -1,0 +1,336 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Condition Variable Wait Signal Broadcast Suite ===")
+
+func removeAt(arr, idx) {
+    i = idx
+    while (i < arr.size() - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 0
+}
+
+// Condition variable layout: 0 wait queue, 1 signal calls,
+// 2 broadcast calls, 3 wake count, 4 empty notification count
+func createConditionVariable() {
+    return [[], 0, 0, 0, 0]
+}
+
+func condWait(cv, pid) {
+    q = cv[0]
+    i = 0
+    while (i < q.size()) {
+        if (q[i] == pid) {
+            return 0
+        }
+        i = i + 1
+    }
+    q.push(pid)
+    return 1
+}
+
+func condSignal(cv) {
+    cv[1] = cv[1] + 1
+    q = cv[0]
+    if (q.size() == 0) {
+        cv[4] = cv[4] + 1
+        return -1
+    }
+    woken = q[0]
+    removeAt(q, 0)
+    cv[3] = cv[3] + 1
+    return woken
+}
+
+func condBroadcast(cv) {
+    cv[2] = cv[2] + 1
+    q = cv[0]
+    woken = []
+    while (q.size() > 0) {
+        first = q[0]
+        removeAt(q, 0)
+        woken.push(first)
+    }
+    if (woken.size() == 0) {
+        cv[4] = cv[4] + 1
+    }
+    cv[3] = cv[3] + woken.size()
+    return woken
+}
+
+func createSimpleMutex() {
+    return [-1]
+}
+
+func simpleMutexAcquire(mutex, pid) {
+    if (mutex[0] == -1) {
+        mutex[0] = pid
+        return 1
+    }
+    return 0
+}
+
+func simpleMutexRelease(mutex, pid) {
+    if (mutex[0] == pid) {
+        mutex[0] = -1
+        return 1
+    }
+    return 0
+}
+
+func createConditionWorld(numProducers, numConsumers, producerItems, consumerItems) {
+    numProcs = numProducers + numConsumers
+    pc = []
+    wakeReady = []
+    producedCount = []
+    consumedCount = []
+    waitTicks = []
+    i = 0
+    while (i < numProcs) {
+        if (i < numProducers) {
+            pc.push(0)
+        } else {
+            pc.push(4)
+        }
+        wakeReady.push(0)
+        producedCount.push(0)
+        consumedCount.push(0)
+        waitTicks.push(0)
+        i = i + 1
+    }
+    buffer = []
+    mutex = createSimpleMutex()
+    cvNotEmpty = createConditionVariable()
+    cvNotFull = createConditionVariable()
+    nextItemBox = [1]
+    consumedSumBox = [0]
+    maxBufferBox = [0]
+    errorBox = [0]
+    producedTotalBox = [0]
+    consumedTotalBox = [0]
+    return [pc, wakeReady, producedCount, consumedCount, waitTicks, buffer, mutex, cvNotEmpty, cvNotFull, nextItemBox, consumedSumBox, maxBufferBox, errorBox, producedTotalBox, consumedTotalBox]
+}
+
+// Producer states: 0 attempt lock, 1 holding lock and checking full, 2 waiting notFull, 3 done
+// Consumer states: 4 attempt lock, 5 holding lock and checking empty, 6 waiting notEmpty, 7 done
+func condBufferStep(world, pid, isProducer, producerItems, consumerItems, capacity) {
+    pc = world[0]
+    wakeReady = world[1]
+    producedCount = world[2]
+    consumedCount = world[3]
+    waitTicks = world[4]
+    buffer = world[5]
+    mutex = world[6]
+    cvNotEmpty = world[7]
+    cvNotFull = world[8]
+    nextItemBox = world[9]
+    consumedSumBox = world[10]
+    maxBufferBox = world[11]
+    errorBox = world[12]
+    producedTotalBox = world[13]
+    consumedTotalBox = world[14]
+
+    st = pc[pid]
+    if (isProducer == 1) {
+        if (st == 0) {
+            if (producedCount[pid] >= producerItems) {
+                pc[pid] = 3
+                return 0
+            }
+            if (simpleMutexAcquire(mutex, pid) == 1) {
+                pc[pid] = 1
+            } else {
+                waitTicks[pid] = waitTicks[pid] + 1
+            }
+            return 0
+        }
+        if (st == 1) {
+            if (buffer.size() < capacity) {
+                item = nextItemBox[0]
+                nextItemBox[0] = item + 1
+                buffer.push(item)
+                if (buffer.size() > maxBufferBox[0]) {
+                    maxBufferBox[0] = buffer.size()
+                }
+                producedCount[pid] = producedCount[pid] + 1
+                producedTotalBox[0] = producedTotalBox[0] + 1
+                woken = condSignal(cvNotEmpty)
+                if (woken >= 0) {
+                    wakeReady[woken] = 1
+                }
+                simpleMutexRelease(mutex, pid)
+                pc[pid] = 0
+                return 0
+            }
+            condWait(cvNotFull, pid)
+            simpleMutexRelease(mutex, pid)
+            pc[pid] = 2
+            return 0
+        }
+        if (st == 2) {
+            if (wakeReady[pid] == 1) {
+                wakeReady[pid] = 0
+                pc[pid] = 0
+                return 0
+            }
+            waitTicks[pid] = waitTicks[pid] + 1
+            return 0
+        }
+        return 0
+    }
+    if (st == 4) {
+        if (consumedCount[pid] >= consumerItems) {
+            pc[pid] = 7
+            return 0
+        }
+        if (simpleMutexAcquire(mutex, pid) == 1) {
+            pc[pid] = 5
+        } else {
+            waitTicks[pid] = waitTicks[pid] + 1
+        }
+        return 0
+    }
+    if (st == 5) {
+        if (buffer.size() > 0) {
+            item = buffer[0]
+            removeAt(buffer, 0)
+            if (item <= 0) {
+                errorBox[0] = errorBox[0] + 1
+            }
+            consumedSumBox[0] = consumedSumBox[0] + item
+            consumedCount[pid] = consumedCount[pid] + 1
+            consumedTotalBox[0] = consumedTotalBox[0] + 1
+            woken = condSignal(cvNotFull)
+            if (woken >= 0) {
+                wakeReady[woken] = 1
+            }
+            simpleMutexRelease(mutex, pid)
+            pc[pid] = 4
+            return 0
+        }
+        condWait(cvNotEmpty, pid)
+        simpleMutexRelease(mutex, pid)
+        pc[pid] = 6
+        return 0
+    }
+    if (st == 6) {
+        if (wakeReady[pid] == 1) {
+            wakeReady[pid] = 0
+            pc[pid] = 4
+            return 0
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        return 0
+    }
+    return 0
+}
+
+func runConditionBufferSimulation(numProducers, numConsumers, producerItems, consumerItems, capacity) {
+    numProcs = numProducers + numConsumers
+    world = createConditionWorld(numProducers, numConsumers, producerItems, consumerItems)
+    pc = world[0]
+    buffer = world[5]
+    mutex = world[6]
+    tick = 0
+    maxTicks = 2000
+    allDone = 0
+    while (tick < maxTicks && allDone == 0) {
+        p = 0
+        while (p < numProcs) {
+            isProducer = 0
+            if (p < numProducers) {
+                isProducer = 1
+            }
+            condBufferStep(world, p, isProducer, producerItems, consumerItems, capacity)
+            if (buffer.size() > capacity) {
+                world[12][0] = world[12][0] + 1
+            }
+            p = p + 1
+        }
+        tick = tick + 1
+        allDone = 1
+        p = 0
+        while (p < numProcs) {
+            if (p < numProducers) {
+                if (pc[p] != 3) {
+                    allDone = 0
+                }
+            } else {
+                if (pc[p] != 7) {
+                    allDone = 0
+                }
+            }
+            p = p + 1
+        }
+    }
+    waitTotal = 0
+    i = 0
+    while (i < numProcs) {
+        waitTotal = waitTotal + world[4][i]
+        i = i + 1
+    }
+    return [allDone, tick, world[13][0], world[14][0], world[10][0], world[11][0], world[12][0], mutex[0], world[7], world[8], waitTotal]
+}
+
+// Direct boundary checks on wait queue, signal, broadcast, duplicates
+boundaryFailures = [0]
+cv = createConditionVariable()
+emptySig = condSignal(cv)
+if (emptySig != -1 || cv[1] != 1 || cv[4] != 1 || cv[3] != 0) {
+    boundaryFailures[0] = boundaryFailures[0] + 1
+}
+emptyBroadcast = condBroadcast(cv)
+if (emptyBroadcast.size() != 0 || cv[2] != 1 || cv[4] != 2 || cv[3] != 0) {
+    boundaryFailures[0] = boundaryFailures[0] + 1
+}
+if (condWait(cv, 10) != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (condWait(cv, 20) != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (condWait(cv, 30) != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (condWait(cv, 10) != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (cv[0].size() != 3) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+sigOne = condSignal(cv)
+if (sigOne != 10 || cv[0].size() != 2 || cv[3] != 1) {
+    boundaryFailures[0] = boundaryFailures[0] + 1
+}
+if (condWait(cv, 40) != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+allWoken = condBroadcast(cv)
+if (allWoken.size() != 3) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (allWoken[0] != 20 || allWoken[1] != 30 || allWoken[2] != 40) {
+    boundaryFailures[0] = boundaryFailures[0] + 1
+}
+if (cv[0].size() != 0 || cv[3] != 4) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+lateSig = condSignal(cv)
+if (lateSig != -1 || cv[4] != 3) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (condWait(cv, 50) != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (condWait(cv, 50) != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (cv[0].size() != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+sigFive = condSignal(cv)
+if (sigFive != 50 || cv[0].size() != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+
+// Bounded buffer with mutex and two condition variables, capacity one
+bufferResult = runConditionBufferSimulation(2, 2, 3, 3, 1)
+print("  buffer case: ticks:", bufferResult[1], "produced:", bufferResult[2], "consumed:", bufferResult[3])
+print("  max buffer:", bufferResult[5], "waits:", bufferResult[10], "sum:", bufferResult[4])
+
+allGood = 1
+if (boundaryFailures[0] != 0) { allGood = 0 }
+if (bufferResult[0] != 1) { allGood = 0 }
+if (bufferResult[1] >= 2000) { allGood = 0 }
+if (bufferResult[2] != 6 || bufferResult[3] != 6) { allGood = 0 }
+if (bufferResult[4] != 21) { allGood = 0 }
+if (bufferResult[5] != 1) { allGood = 0 }
+if (bufferResult[6] != 0) { allGood = 0 }
+if (bufferResult[7] != -1) { allGood = 0 }
+if (bufferResult[8][1] <= 0 || bufferResult[8][3] <= 0) { allGood = 0 }
+if (bufferResult[9][1] <= 0 || bufferResult[9][3] <= 0) { allGood = 0 }
+if (bufferResult[10] <= 0) { allGood = 0 }
+
+if (allGood == 1) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] conditionVariableWaitSignalBroadcast verified in", elapsed, "ms")
+} else {
+    print("[FAIL] conditionVariableWaitSignalBroadcast assertion mismatch")
+}
