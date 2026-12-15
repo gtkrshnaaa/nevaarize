@@ -1,0 +1,284 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Zobrist hashing with incremental XOR updates and transposition table game search
+print("=== Nevaarize Zobrist Hashing Transposition Table Game ===")
+
+failRef = [0]
+
+func check(cond, label, fails) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func nextRandom(state) {
+    nextVal = (state[0] * 1103515245 + 12345) & 2147483647
+    state[0] = nextVal
+    return nextVal
+}
+
+zKeyX = []
+zKeyO = []
+zKeyX2 = []
+zKeyO2 = []
+turnKey = [0, 0, 0]
+turnKey2 = [0, 0, 0]
+rng = [424242]
+keyIndex = 0
+while (keyIndex < 9) {
+    kx = nextRandom(rng)
+    if (kx == 0) { kx = 1 }
+    ko = nextRandom(rng)
+    if (ko == 0) { ko = 1 }
+    kx2 = nextRandom(rng)
+    if (kx2 == 0) { kx2 = 1 }
+    ko2 = nextRandom(rng)
+    if (ko2 == 0) { ko2 = 1 }
+    zKeyX.push(kx)
+    zKeyO.push(ko)
+    zKeyX2.push(kx2)
+    zKeyO2.push(ko2)
+    keyIndex = keyIndex + 1
+}
+turnKey[1] = nextRandom(rng)
+turnKey[2] = nextRandom(rng)
+turnKey2[1] = nextRandom(rng)
+turnKey2[2] = nextRandom(rng)
+
+lines = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6]
+]
+
+func computeHash(board) {
+    h = 0
+    i = 0
+    while (i < 9) {
+        if (board[i] == 1) {
+            h = h ^ zKeyX[i]
+        } elif (board[i] == 2) {
+            h = h ^ zKeyO[i]
+        }
+        i = i + 1
+    }
+    return h
+}
+
+func computeHash2(board) {
+    h = 0
+    i = 0
+    while (i < 9) {
+        if (board[i] == 1) {
+            h = h ^ zKeyX2[i]
+        } elif (board[i] == 2) {
+            h = h ^ zKeyO2[i]
+        }
+        i = i + 1
+    }
+    return h
+}
+
+func winnerOf(board) {
+    i = 0
+    while (i < lines.size()) {
+        ln = lines[i]
+        a = board[ln[0]]
+        if (a != 0 && a == board[ln[1]] && a == board[ln[2]]) {
+            return a
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func minimaxGame(board, turn, hashVal, hashVal2, tt, useCache, stats) {
+    stats[0] = stats[0] + 1
+    primaryKey = (hashVal ^ turnKey[turn]) * 65536
+    secondaryKey = (hashVal2 ^ turnKey2[turn]) % 65536
+    cacheKey = primaryKey + secondaryKey
+    if (useCache == 1 && tt.has(cacheKey)) {
+        stats[1] = stats[1] + 1
+        entry = tt[cacheKey]
+        return entry[0]
+    }
+    w = winnerOf(board)
+    if (w == 1) {
+        return 1
+    }
+    if (w == 2) {
+        return -1
+    }
+    full = 1
+    i = 0
+    while (i < 9) {
+        if (board[i] == 0) {
+            full = 0
+        }
+        i = i + 1
+    }
+    if (full == 1) {
+        return 0
+    }
+    if (turn == 1) {
+        best = -2
+        i = 0
+        while (i < 9) {
+            if (board[i] == 0) {
+                board[i] = 1
+                nextHash = hashVal ^ zKeyX[i]
+                nextHash2 = hashVal2 ^ zKeyX2[i]
+                childVal = minimaxGame(board, 2, nextHash, nextHash2, tt, useCache, stats)
+                board[i] = 0
+                if (childVal > best) {
+                    best = childVal
+                }
+            }
+            i = i + 1
+        }
+        if (useCache == 1) {
+            tt[cacheKey] = [best]
+        }
+        return best
+    }
+    best = 2
+    i = 0
+    while (i < 9) {
+        if (board[i] == 0) {
+            board[i] = 2
+            nextHash = hashVal ^ zKeyO[i]
+            nextHash2 = hashVal2 ^ zKeyO2[i]
+            childVal = minimaxGame(board, 1, nextHash, nextHash2, tt, useCache, stats)
+            board[i] = 0
+            if (childVal < best) {
+                best = childVal
+            }
+        }
+        i = i + 1
+    }
+    if (useCache == 1) {
+        tt[cacheKey] = [best]
+    }
+    return best
+}
+
+func plainMinimax(board, turn, stats) {
+    stats[0] = stats[0] + 1
+    w = winnerOf(board)
+    if (w == 1) {
+        return 1
+    }
+    if (w == 2) {
+        return -1
+    }
+    full = 1
+    i = 0
+    while (i < 9) {
+        if (board[i] == 0) {
+            full = 0
+        }
+        i = i + 1
+    }
+    if (full == 1) {
+        return 0
+    }
+    if (turn == 1) {
+        best = -2
+        i = 0
+        while (i < 9) {
+            if (board[i] == 0) {
+                board[i] = 1
+                v = plainMinimax(board, 2, stats)
+                board[i] = 0
+                if (v > best) {
+                    best = v
+                }
+            }
+            i = i + 1
+        }
+        return best
+    }
+    best = 2
+    i = 0
+    while (i < 9) {
+        if (board[i] == 0) {
+            board[i] = 2
+            v = plainMinimax(board, 1, stats)
+            board[i] = 0
+            if (v < best) {
+                best = v
+            }
+        }
+        i = i + 1
+    }
+    return best
+}
+
+// Incremental hash update versus full recomputation
+board = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+check(computeHash(board) == 0, "empty board hash should be zero", failRef)
+hashAcc = 0
+board[4] = 1
+hashAcc = hashAcc ^ zKeyX[4]
+board[0] = 2
+hashAcc = hashAcc ^ zKeyO[0]
+board[2] = 1
+hashAcc = hashAcc ^ zKeyX[2]
+check(computeHash(board) == hashAcc, "incremental hash mismatch after placements", failRef)
+board[4] = 0
+hashAcc = hashAcc ^ zKeyX[4]
+check(computeHash(board) == hashAcc, "incremental hash mismatch after removal", failRef)
+check(hashAcc != computeHash([1, 0, 1, 0, 0, 0, 2, 0, 0]), "distinct boards collided in hash", failRef)
+check(computeHash([0, 0, 0, 0, 0, 0, 0, 0, 0]) == 0, "recompute empty hash non zero", failRef)
+
+// Cached search from empty board should prove a draw with cache hits
+tt = {}
+emptyBoard = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+stats = [0, 0]
+value = minimaxGame(emptyBoard, 1, 0, 0, tt, 1, stats)
+check(value == 0, "empty tic tac toe board should be a draw", failRef)
+check(stats[1] > 0, "transposition table should record cache hits", failRef)
+check(stats[0] < 60000, "cached search visited too many nodes", failRef)
+check(tt.keys().size() > 0, "transposition table should store entries", failRef)
+check(computeHash2([1, 0, 0, 0, 2, 0, 0, 0, 0]) != computeHash2([1, 0, 0, 0, 0, 0, 0, 0, 2]), "second hash table collapsed distinct boards", failRef)
+
+// Repeating the same root position should hit cache immediately
+repeatStats = [0, 0]
+repeatValue = minimaxGame(emptyBoard, 1, 0, 0, tt, 1, repeatStats)
+check(repeatValue == value, "cached root result changed", failRef)
+check(repeatStats[0] == 1 && repeatStats[1] == 1, "root cache reuse expected one hit", failRef)
+
+// Terminal boards
+xWin = [1, 1, 1, 2, 2, 0, 0, 0, 0]
+oWin = [2, 2, 2, 1, 1, 0, 0, 0, 0]
+drawFull = [1, 2, 1, 1, 2, 2, 2, 1, 1]
+termStats = [0, 0]
+check(minimaxGame(xWin, 2, computeHash(xWin), computeHash2(xWin), {}, 1, termStats) == 1, "terminal X win not detected", failRef)
+check(minimaxGame(oWin, 1, computeHash(oWin), computeHash2(oWin), {}, 1, termStats) == -1, "terminal O win not detected", failRef)
+check(minimaxGame(drawFull, 1, computeHash(drawFull), computeHash2(drawFull), {}, 1, termStats) == 0, "full draw board not detected", failRef)
+
+// Compare cached and uncached search on a reduced position
+midBoard = [1, 2, 1, 2, 1, 2, 0, 0, 0]
+cachedStats = [0, 0]
+plainStats = [0, 0]
+cachedVal = minimaxGame(midBoard, 1, computeHash(midBoard), computeHash2(midBoard), {}, 1, cachedStats)
+plainVal = plainMinimax(midBoard, 1, plainStats)
+check(cachedVal == plainVal, "cached and plain minimax disagree", failRef)
+
+// Boundary: X can win immediately with one empty cell in its line
+tacticalBoard = [1, 1, 0, 2, 2, 0, 0, 1, 2]
+tactStats = [0, 0]
+check(minimaxGame(tacticalBoard, 1, computeHash(tacticalBoard), computeHash2(tacticalBoard), {}, 1, tactStats) == 1, "X immediate winning move not found", failRef)
+
+print("  empty board value:", value, "cached nodes:", stats[0], "cache hits:", stats[1])
+print("  table entries:", tt.keys().size())
+print("  mid position value:", cachedVal)
+
+if (failRef[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] zobristHashingTranspositionTableGame verified in", elapsed, "ms")
+} else {
+    print("[FAIL] zobristHashingTranspositionTableGame had", failRef[0], "assertion failures")
+}
