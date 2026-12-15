@@ -1,0 +1,303 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Median Cut Color Palette Quantization ===")
+
+failures = 0
+
+func boxBounds(indices, colors) {
+    first = colors[indices[0]]
+    minR = first[0]
+    maxR = first[0]
+    minG = first[1]
+    maxG = first[1]
+    minB = first[2]
+    maxB = first[2]
+    i = 1
+    while (i < indices.size()) {
+        c = colors[indices[i]]
+        r = c[0]
+        g = c[1]
+        b = c[2]
+        if (r < minR) { minR = r }
+        if (r > maxR) { maxR = r }
+        if (g < minG) { minG = g }
+        if (g > maxG) { maxG = g }
+        if (b < minB) { minB = b }
+        if (b > maxB) { maxB = b }
+        i = i + 1
+    }
+    return [minR, maxR, minG, maxG, minB, maxB]
+}
+
+func maxBoxRange(bounds) {
+    best = bounds[1] - bounds[0]
+    gRange = bounds[3] - bounds[2]
+    bRange = bounds[5] - bounds[4]
+    if (gRange > best) { best = gRange }
+    if (bRange > best) { best = bRange }
+    return best
+}
+
+func longestChannel(bounds) {
+    bestCh = 0
+    bestRange = bounds[1] - bounds[0]
+    gRange = bounds[3] - bounds[2]
+    if (gRange > bestRange) {
+        bestRange = gRange
+        bestCh = 1
+    }
+    bRange = bounds[5] - bounds[4]
+    if (bRange > bestRange) {
+        bestRange = bRange
+        bestCh = 2
+    }
+    return bestCh
+}
+
+func sortIndicesByChannel(indices, colors, ch) {
+    arr = []
+    i = 0
+    while (i < indices.size()) {
+        arr.push(indices[i])
+        i = i + 1
+    }
+    i = 1
+    while (i < arr.size()) {
+        key = arr[i]
+        keyVal = colors[key][ch]
+        j = i - 1
+        while (j >= 0 && colors[arr[j]][ch] > keyVal) {
+            arr[j + 1] = arr[j]
+            j = j - 1
+        }
+        arr[j + 1] = key
+        i = i + 1
+    }
+    return arr
+}
+
+func medianCutBoxes(colors, targetColors) {
+    rootIndices = []
+    i = 0
+    while (i < colors.size()) {
+        rootIndices.push(i)
+        i = i + 1
+    }
+    boxes = []
+    if (rootIndices.size() > 0) {
+        boxes.push(rootIndices)
+    }
+    guard = 0
+    while (boxes.size() < targetColors && guard < 64) {
+        splitIdx = -1
+        bestRange = -1
+        bIdx = 0
+        while (bIdx < boxes.size()) {
+            idxs = boxes[bIdx]
+            if (idxs.size() >= 2) {
+                bounds = boxBounds(idxs, colors)
+                rng = maxBoxRange(bounds)
+                if (rng > bestRange) {
+                    bestRange = rng
+                    splitIdx = bIdx
+                }
+            }
+            bIdx = bIdx + 1
+        }
+        if (splitIdx == -1) {
+            guard = 64
+        } else {
+            idxs = boxes[splitIdx]
+            bounds = boxBounds(idxs, colors)
+            ch = longestChannel(bounds)
+            sorted = sortIndicesByChannel(idxs, colors, ch)
+            mid = sorted.size() / 2
+            if (mid < 1) { mid = 1 }
+            if (mid >= sorted.size()) { mid = sorted.size() - 1 }
+            left = []
+            right = []
+            i = 0
+            while (i < sorted.size()) {
+                if (i < mid) {
+                    left.push(sorted[i])
+                } else {
+                    right.push(sorted[i])
+                }
+                i = i + 1
+            }
+            boxes[splitIdx] = left
+            boxes.push(right)
+            guard = guard + 1
+        }
+    }
+    return boxes
+}
+
+func paletteFromBoxes(boxes, colors) {
+    palette = []
+    bIdx = 0
+    while (bIdx < boxes.size()) {
+        idxs = boxes[bIdx]
+        sumR = 0
+        sumG = 0
+        sumB = 0
+        i = 0
+        while (i < idxs.size()) {
+            c = colors[idxs[i]]
+            sumR = sumR + c[0]
+            sumG = sumG + c[1]
+            sumB = sumB + c[2]
+            i = i + 1
+        }
+        cnt = idxs.size()
+        palette.push([sumR / cnt, sumG / cnt, sumB / cnt])
+        bIdx = bIdx + 1
+    }
+    return palette
+}
+
+func nearestPaletteIndex(color, palette) {
+    bestIdx = 0
+    bestDist = 2147483647
+    i = 0
+    while (i < palette.size()) {
+        p = palette[i]
+        dr = color[0] - p[0]
+        dg = color[1] - p[1]
+        db = color[2] - p[2]
+        dist = dr * dr + dg * dg + db * db
+        if (dist < bestDist) {
+            bestDist = dist
+            bestIdx = i
+        }
+        i = i + 1
+    }
+    return bestIdx
+}
+
+func quantizationError(colors, palette) {
+    total = 0
+    i = 0
+    while (i < colors.size()) {
+        c = colors[i]
+        p = palette[nearestPaletteIndex(c, palette)]
+        dr = c[0] - p[0]
+        dg = c[1] - p[1]
+        db = c[2] - p[2]
+        total = total + dr * dr + dg * dg + db * db
+        i = i + 1
+    }
+    return total
+}
+
+func paletteMatches(palette, expected) {
+    if (palette.size() != expected.size()) { return 0 }
+    i = 0
+    while (i < palette.size()) {
+        if (palette[i].size() != expected[i].size()) { return 0 }
+        j = 0
+        while (j < palette[i].size()) {
+            if (palette[i][j] != expected[i][j]) { return 0 }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Two well separated clusters quantized to two colors
+clusterColors = [
+    [0, 0, 0],
+    [0, 0, 10],
+    [200, 200, 200],
+    [200, 200, 210]
+]
+clusterBoxes = medianCutBoxes(clusterColors, 2)
+clusterPalette = paletteFromBoxes(clusterBoxes, clusterColors)
+clusterError = quantizationError(clusterColors, clusterPalette)
+expectedClusterPalette = [
+    [0, 0, 5],
+    [200, 200, 205]
+]
+if (paletteMatches(clusterPalette, expectedClusterPalette) == 0) {
+    failures = failures + 1
+    print("  [FAIL] two cluster palette mismatch")
+}
+if (clusterError != 100) {
+    failures = failures + 1
+    print("  [FAIL] two cluster quantization error mismatch:", clusterError)
+}
+
+// Single palette entry equals global mean
+meanColors = [
+    [1, 2, 3],
+    [3, 4, 5]
+]
+meanBoxes = medianCutBoxes(meanColors, 1)
+meanPalette = paletteFromBoxes(meanBoxes, meanColors)
+if (paletteMatches(meanPalette, [[2, 3, 4]]) == 0) {
+    failures = failures + 1
+    print("  [FAIL] single color mean palette mismatch")
+}
+if (quantizationError(meanColors, meanPalette) != 6) {
+    failures = failures + 1
+    print("  [FAIL] single color mean error mismatch")
+}
+
+// Palette size equal to unique colors gives zero error
+cubeColors = [
+    [0, 0, 0],
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255]
+]
+cubeBoxes = medianCutBoxes(cubeColors, 4)
+cubePalette = paletteFromBoxes(cubeBoxes, cubeColors)
+if (cubeBoxes.size() != 4 || cubePalette.size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] exact palette size mismatch")
+}
+if (quantizationError(cubeColors, cubePalette) != 0) {
+    failures = failures + 1
+    print("  [FAIL] exact palette reconstruction error mismatch")
+}
+
+// Target larger than input caps palette at unique color count
+smallColors = [
+    [10, 20, 30],
+    [30, 40, 50]
+]
+smallBoxes = medianCutBoxes(smallColors, 5)
+smallPalette = paletteFromBoxes(smallBoxes, smallColors)
+if (smallPalette.size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] oversized palette target mismatch")
+}
+if (quantizationError(smallColors, smallPalette) != 0) {
+    failures = failures + 1
+    print("  [FAIL] oversized palette error mismatch")
+}
+
+// Duplicate colors still preserve averages
+dupColors = [
+    [7, 8, 9],
+    [7, 8, 9],
+    [7, 8, 9]
+]
+dupBoxes = medianCutBoxes(dupColors, 2)
+dupPalette = paletteFromBoxes(dupBoxes, dupColors)
+if (dupPalette.size() != 2 || quantizationError(dupColors, dupPalette) != 0) {
+    failures = failures + 1
+    print("  [FAIL] duplicate color palette mismatch")
+}
+
+print("  Cluster palette entries:", clusterPalette.size(), "error:", clusterError)
+print("  Exact palette entries:", cubePalette.size(), "error:", quantizationError(cubeColors, cubePalette))
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] medianCutColorPaletteQuantization verified in", elapsed, "ms")
+} else {
+    print("[FAIL] medianCutColorPaletteQuantization had", failures, "assertion failures")
+}
