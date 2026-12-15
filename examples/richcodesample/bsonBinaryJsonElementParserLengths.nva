@@ -1,0 +1,510 @@
+import stdlib time as t
+import stdlib string as s
+
+suiteStartTime = t.millis()
+print("=== Nevaarize BSON Binary JSON Element Parser ===")
+
+failures = 0
+
+func appendByte(dst, value) {
+    dst.push(value)
+    return 0
+}
+
+func appendBytes(dst, src) {
+    idx = 0
+    while (idx < src.size()) {
+        dst.push(src[idx])
+        idx = idx + 1
+    }
+    return 0
+}
+
+func appendLE32(dst, value) {
+    v = value
+    idx = 0
+    while (idx < 4) {
+        dst.push(v % 256)
+        v = v / 256
+        idx = idx + 1
+    }
+    return 0
+}
+
+func appendLE32Signed(dst, value) {
+    v = value
+    if (v < 0) { v = v + 4294967296 }
+    appendLE32(dst, v)
+    return 0
+}
+
+func appendLE64(dst, value) {
+    v = value
+    idx = 0
+    while (idx < 8) {
+        dst.push(v % 256)
+        v = v / 256
+        idx = idx + 1
+    }
+    return 0
+}
+
+func appendCString(dst, text) {
+    idx = 0
+    while (idx < s.length(text)) {
+        dst.push(s.charCodeAt(text, idx))
+        idx = idx + 1
+    }
+    dst.push(0)
+    return 0
+}
+
+func appendBsonStringBytes(dst, text) {
+    appendLE32(dst, s.length(text) + 1)
+    idx = 0
+    while (idx < s.length(text)) {
+        dst.push(s.charCodeAt(text, idx))
+        idx = idx + 1
+    }
+    dst.push(0)
+    return 0
+}
+
+func wrapDocument(elements) {
+    doc = []
+    appendLE32(doc, elements.size() + 5)
+    appendBytes(doc, elements)
+    doc.push(0)
+    return doc
+}
+
+func appendElementInt32(dst, key, value) {
+    dst.push(16)
+    appendCString(dst, key)
+    appendLE32Signed(dst, value)
+    return 0
+}
+
+func appendElementInt64(dst, key, value) {
+    dst.push(18)
+    appendCString(dst, key)
+    appendLE64(dst, value)
+    return 0
+}
+
+func appendElementDouble(dst, key, rawLe) {
+    dst.push(1)
+    appendCString(dst, key)
+    appendBytes(dst, rawLe)
+    return 0
+}
+
+func appendElementString(dst, key, text) {
+    dst.push(2)
+    appendCString(dst, key)
+    appendBsonStringBytes(dst, text)
+    return 0
+}
+
+func appendElementBool(dst, key, flag) {
+    dst.push(8)
+    appendCString(dst, key)
+    dst.push(flag)
+    return 0
+}
+
+func appendElementNull(dst, key) {
+    dst.push(10)
+    appendCString(dst, key)
+    return 0
+}
+
+func appendElementDoc(dst, key, docBytes, typeCode) {
+    dst.push(typeCode)
+    appendCString(dst, key)
+    appendBytes(dst, docBytes)
+    return 0
+}
+
+func appendElementBinary(dst, key, subtype, raw) {
+    dst.push(5)
+    appendCString(dst, key)
+    appendLE32(dst, raw.size())
+    dst.push(subtype)
+    appendBytes(dst, raw)
+    return 0
+}
+
+func readLE32(bytes, start) {
+    return bytes[start] + bytes[start + 1] * 256 + bytes[start + 2] * 65536 + bytes[start + 3] * 16777216
+}
+
+func readSignedLE64(bytes, start) {
+    negative = 0
+    if (bytes[start + 7] >= 128) { negative = 1 }
+    if (negative == 0) {
+        value = 0
+        multiplier = 1
+        idx = 0
+        while (idx < 8) {
+            value = value + bytes[start + idx] * multiplier
+            multiplier = multiplier * 256
+            idx = idx + 1
+        }
+        return value
+    }
+    magBytes = []
+    carry = 1
+    idx = 0
+    while (idx < 8) {
+        inv = 255 - bytes[start + idx] + carry
+        if (inv >= 256) {
+            magBytes.push(inv - 256)
+            carry = 1
+        } else {
+            magBytes.push(inv)
+            carry = 0
+        }
+        idx = idx + 1
+    }
+    magnitude = 0
+    multiplier = 1
+    idx = 0
+    while (idx < 8) {
+        magnitude = magnitude + magBytes[idx] * multiplier
+        multiplier = multiplier * 256
+        idx = idx + 1
+    }
+    return -magnitude
+}
+
+func sliceBytes(bytes, start, count) {
+    out = []
+    idx = 0
+    while (idx < count) {
+        out.push(bytes[start + idx])
+        idx = idx + 1
+    }
+    return out
+}
+
+func bytesEqual(left, right) {
+    if (left.size() != right.size()) { return 0 }
+    idx = 0
+    while (idx < left.size()) {
+        if (left[idx] != right[idx]) { return 0 }
+        idx = idx + 1
+    }
+    return 1
+}
+
+func byteToChar(code) {
+    if (code >= 48 && code <= 57) {
+        return s.charAt("0123456789", code - 48)
+    }
+    if (code >= 97 && code <= 122) {
+        return s.charAt("abcdefghijklmnopqrstuvwxyz", code - 97)
+    }
+    return ""
+}
+
+func decodeText(bytes, start, count) {
+    out = ""
+    idx = 0
+    while (idx < count) {
+        code = bytes[start + idx]
+        piece = byteToChar(code)
+        if (piece == "") {
+            return ["", 0]
+        }
+        out = out + piece
+        idx = idx + 1
+    }
+    return [out, 1]
+}
+
+func readCString(bytes, start, limit) {
+    out = ""
+    idx = start
+    while (idx < limit) {
+        code = bytes[idx]
+        if (code == 0) {
+            return [out, idx + 1, 1]
+        }
+        piece = byteToChar(code)
+        if (piece == "") {
+            return ["", idx, 0]
+        }
+        out = out + piece
+        idx = idx + 1
+    }
+    return ["", idx, 0]
+}
+
+func parseDocument(bytes, start) {
+    if (start < 0 || start + 4 > bytes.size()) {
+        return [{}, start, 0]
+    }
+    docLen = readLE32(bytes, start)
+    if (docLen < 5 || start + docLen > bytes.size()) {
+        return [{}, start, 0]
+    }
+    endOffset = start + docLen
+    if (bytes[endOffset - 1] != 0) {
+        return [{}, start, 0]
+    }
+    out = {}
+    offset = start + 4
+    status = 1
+    while (offset < endOffset - 1 && status == 1) {
+        typeByte = bytes[offset]
+        offset = offset + 1
+        keyRes = readCString(bytes, offset, endOffset - 1)
+        if (keyRes[2] != 1) {
+            status = 0
+        } else {
+            key = keyRes[0]
+            offset = keyRes[1]
+            if (typeByte == 16) {
+                if (offset + 4 > endOffset - 1) {
+                    status = 0
+                } else {
+                    value = readLE32(bytes, offset)
+                    if (value >= 2147483648) { value = value - 4294967296 }
+                    out[key] = value
+                    offset = offset + 4
+                }
+            } elif (typeByte == 18) {
+                if (offset + 8 > endOffset - 1) {
+                    status = 0
+                } else {
+                    out[key] = readSignedLE64(bytes, offset)
+                    offset = offset + 8
+                }
+            } elif (typeByte == 1) {
+                if (offset + 8 > endOffset - 1) {
+                    status = 0
+                } else {
+                    out[key] = ["double", sliceBytes(bytes, offset, 8)]
+                    offset = offset + 8
+                }
+            } elif (typeByte == 2) {
+                if (offset + 4 > endOffset - 1) {
+                    status = 0
+                } else {
+                    strLen = readLE32(bytes, offset)
+                    if (strLen < 1 || offset + 4 + strLen > endOffset - 1) {
+                        status = 0
+                    } elif (bytes[offset + 4 + strLen - 1] != 0) {
+                        status = 0
+                    } else {
+                        decoded = decodeText(bytes, offset + 4, strLen - 1)
+                        if (decoded[1] != 1) {
+                            status = 0
+                        } else {
+                            out[key] = decoded[0]
+                            offset = offset + 4 + strLen
+                        }
+                    }
+                }
+            } elif (typeByte == 3) {
+                subRes = parseDocument(bytes, offset)
+                if (subRes[2] != 1 || subRes[1] > endOffset - 1) {
+                    status = 0
+                } else {
+                    out[key] = subRes[0]
+                    offset = subRes[1]
+                }
+            } elif (typeByte == 4) {
+                subRes = parseDocument(bytes, offset)
+                if (subRes[2] != 1 || subRes[1] > endOffset - 1) {
+                    status = 0
+                } else {
+                    inner = subRes[0]
+                    count = inner.keys().size()
+                    arr = []
+                    idx = 0
+                    ok = 1
+                    while (idx < count && ok == 1) {
+                        digit = s.charAt("0123456789", idx)
+                        if (!inner.has(digit)) {
+                            ok = 0
+                        } else {
+                            arr.push(inner[digit])
+                            idx = idx + 1
+                        }
+                    }
+                    if (ok != 1) {
+                        status = 0
+                    } else {
+                        out[key] = arr
+                        offset = subRes[1]
+                    }
+                }
+            } elif (typeByte == 5) {
+                if (offset + 5 > endOffset - 1) {
+                    status = 0
+                } else {
+                    binLen = readLE32(bytes, offset)
+                    subtype = bytes[offset + 4]
+                    dataStart = offset + 5
+                    if (dataStart + binLen > endOffset - 1) {
+                        status = 0
+                    } else {
+                        out[key] = ["bin", subtype, sliceBytes(bytes, dataStart, binLen)]
+                        offset = dataStart + binLen
+                    }
+                }
+            } elif (typeByte == 8) {
+                if (offset + 1 > endOffset - 1) {
+                    status = 0
+                } else {
+                    flag = bytes[offset]
+                    if (flag != 0 && flag != 1) {
+                        status = 0
+                    } else {
+                        out[key] = flag
+                        offset = offset + 1
+                    }
+                }
+            } elif (typeByte == 9) {
+                if (offset + 8 > endOffset - 1) {
+                    status = 0
+                } else {
+                    out[key] = readSignedLE64(bytes, offset)
+                    offset = offset + 8
+                }
+            } elif (typeByte == 10) {
+                out[key] = "null"
+            } else {
+                status = 0
+            }
+        }
+    }
+    if (status == 1 && offset != endOffset - 1) {
+        status = 0
+    }
+    if (status != 1) {
+        return [out, offset, 0]
+    }
+    return [out, endOffset, 1]
+}
+
+arrayElements = []
+appendElementString(arrayElements, "0", "a")
+appendElementString(arrayElements, "1", "b")
+arrayDoc = wrapDocument(arrayElements)
+
+nestedElements = []
+appendElementInt64(nestedElements, "count", 123456789012)
+nestedDoc = wrapDocument(nestedElements)
+
+mainElements = []
+appendElementInt32(mainElements, "id", 42)
+appendElementString(mainElements, "name", "alice")
+appendElementBool(mainElements, "active", 1)
+appendElementInt64(mainElements, "score", 9000000000)
+appendElementInt32(mainElements, "delta", -7)
+appendElementNull(mainElements, "note")
+appendElementDouble(mainElements, "ratio", [0, 0, 0, 0, 0, 0, 248, 63])
+appendElementDoc(mainElements, "tags", arrayDoc, 4)
+appendElementDoc(mainElements, "nested", nestedDoc, 3)
+appendElementBinary(mainElements, "blob", 0, [1, 2, 3])
+
+mainDoc = wrapDocument(mainElements)
+parsed = parseDocument(mainDoc, 0)
+if (parsed[2] != 1 || parsed[1] != mainDoc.size()) {
+    failures = failures + 1
+    print("  [FAIL] main BSON document parse did not consume cleanly")
+} else {
+    record = parsed[0]
+    if (record["id"] != 42) {
+        failures = failures + 1
+        print("  [FAIL] int32 field mismatch")
+    }
+    if (record["name"] != "alice") {
+        failures = failures + 1
+        print("  [FAIL] string field mismatch")
+    }
+    if (record["active"] != 1) {
+        failures = failures + 1
+        print("  [FAIL] boolean field mismatch")
+    }
+    if (record["score"] != 9000000000 || record["delta"] != -7) {
+        failures = failures + 1
+        print("  [FAIL] int64 or negative int32 field mismatch")
+    }
+    if (record["note"] != "null") {
+        failures = failures + 1
+        print("  [FAIL] null field mismatch")
+    }
+    ratio = record["ratio"]
+    if (ratio[0] != "double" || ratio[1].size() != 8) {
+        failures = failures + 1
+        print("  [FAIL] double raw field mismatch")
+    }
+    tags = record["tags"]
+    if (tags.size() != 2 || tags[0] != "a" || tags[1] != "b") {
+        failures = failures + 1
+        print("  [FAIL] array document field mismatch")
+    }
+    nested = record["nested"]
+    if (nested["count"] != 123456789012) {
+        failures = failures + 1
+        print("  [FAIL] embedded document field mismatch")
+    }
+    blob = record["blob"]
+    if (blob[0] != "bin" || blob[1] != 0 || bytesEqual(blob[2], [1, 2, 3]) != 1) {
+        failures = failures + 1
+        print("  [FAIL] binary field mismatch")
+    }
+}
+
+if (mainDoc.size() != readLE32(mainDoc, 0)) {
+    failures = failures + 1
+    print("  [FAIL] top level length prefix mismatch")
+}
+
+emptyDoc = parseDocument([5, 0, 0, 0, 0], 0)
+if (emptyDoc[2] != 1 || emptyDoc[1] != 5 || emptyDoc[0].keys().size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty BSON document parse failed")
+}
+
+badDocs = [
+    [4, 0, 0, 0, 0],
+    [6, 0, 0, 0, 0],
+    [5, 0, 0, 0, 1],
+    [8, 0, 0, 0, 99, 97, 0, 0],
+    [7, 0, 0, 0, 10, 97, 0],
+    [9, 0, 0, 0, 8, 97, 0, 2, 0],
+    [14, 0, 0, 0, 2, 97, 0, 5, 0, 0, 0, 97, 0, 0],
+    [13, 0, 0, 0, 3, 110, 0, 6, 0, 0, 0, 0, 0]
+]
+idx = 0
+while (idx < badDocs.size()) {
+    bad = parseDocument(badDocs[idx], 0)
+    if (bad[2] == 1) {
+        failures = failures + 1
+        print("  [FAIL] malformed BSON document accepted at case", idx)
+    }
+    idx = idx + 1
+}
+
+truncatedMain = []
+idx = 0
+while (idx < mainDoc.size() - 1) {
+    truncatedMain.push(mainDoc[idx])
+    idx = idx + 1
+}
+if (parseDocument(truncatedMain, 0)[2] == 1) {
+    failures = failures + 1
+    print("  [FAIL] truncated main document accepted")
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] bsonBinaryJsonElementParserLengths verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bsonBinaryJsonElementParserLengths had", failures, "assertion failures")
+}
