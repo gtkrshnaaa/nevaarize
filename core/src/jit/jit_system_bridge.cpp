@@ -1,0 +1,391 @@
+#include "jit_internal.hpp"
+#include "system.hpp"
+#include "net.hpp"
+#include "sync.hpp"
+
+#include <cstdlib>
+
+using nevaarize::stdlib::NetPacket;
+using nevaarize::stdlib::NetRuntime;
+using nevaarize::stdlib::ProcessResult;
+using nevaarize::stdlib::SyncRuntime;
+using nevaarize::stdlib::SystemRuntime;
+
+namespace {
+
+void* bridgeString(const std::string& value) {
+    return jit_alloc_string_n(value.data(), static_cast<int64_t>(value.size()));
+}
+
+std::string bridgeStringArg(const char* ptr) {
+    const char* data = nullptr;
+    size_t length = 0;
+    jit_extract_string_view(const_cast<void*>(static_cast<const void*>(ptr)), data, length);
+    return std::string(data ? data : "", length);
+}
+
+void* bridgeStringArray(const std::vector<std::string>& values) {
+    void* arr = jit_alloc_typed_array(static_cast<int64_t>(values.size()), 4);
+    for (size_t i = 0; i < values.size(); ++i) {
+        arr = jit_array_set_typed(arr, static_cast<int64_t>(i),
+                                  reinterpret_cast<int64_t>(bridgeString(values[i])), 4);
+    }
+    return arr;
+}
+
+std::vector<std::string> bridgeArrayToStrings(void* arrayPtr) {
+    std::vector<std::string> values;
+    if (!arrayPtr) return values;
+    JITArray* arr = jit_array_from_data(arrayPtr);
+    if (!arr || arr->magic != JIT_ARRAY_MAGIC) return values;
+    uint8_t* tags = jit_array_type_tags(arr);
+    values.reserve(static_cast<size_t>(arr->size > 0 ? arr->size : 0));
+    for (int64_t i = 0; i < arr->size; ++i) {
+        if (tags[i] != 4) continue;
+        const char* data = nullptr;
+        size_t length = 0;
+        jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(arr->data[i])), data, length);
+        values.emplace_back(data ? data : "", length);
+    }
+    return values;
+}
+
+void mapSetString(void*& map, const char* key, const std::string& value) {
+    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(bridgeString(key)),
+                            reinterpret_cast<int64_t>(bridgeString(value)), 4, 4);
+}
+
+void mapSetInt(void*& map, const char* key, int64_t value, int64_t type) {
+    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(bridgeString(key)), value, 4, type);
+}
+
+} // namespace
+
+extern "C" int64_t jit_sys_file_open(const char* path, int64_t mode) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().fileOpen(bridgeStringArg(path), mode);
+}
+
+extern "C" void* jit_sys_file_read(int64_t handle, int64_t count) {
+    JITExecutionGuard guard;
+    return bridgeString(SystemRuntime::instance().fileRead(handle, count));
+}
+
+extern "C" int64_t jit_sys_file_write(int64_t handle, const char* data) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().fileWrite(handle, bridgeStringArg(data));
+}
+
+extern "C" int64_t jit_sys_file_seek(int64_t handle, int64_t offset, int64_t whence) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().fileSeek(handle, offset, whence);
+}
+
+extern "C" int64_t jit_sys_file_close(int64_t handle) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().fileClose(handle);
+}
+
+extern "C" int64_t jit_sys_file_flush(int64_t handle) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().fileFlush(handle);
+}
+
+extern "C" int64_t jit_sys_file_size(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().fileSize(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_sys_file_exists(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().fileExists(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_sys_is_dir(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().isDir(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_sys_is_file(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().isFile(bridgeStringArg(path));
+}
+
+extern "C" void* jit_sys_list_dir(const char* path) {
+    JITExecutionGuard guard;
+    return bridgeStringArray(SystemRuntime::instance().listDir(bridgeStringArg(path)));
+}
+
+extern "C" int64_t jit_sys_mkdir(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().mkdir(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_sys_mkdir_all(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().mkdirAll(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_sys_remove(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().remove(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_sys_remove_all(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().removeAll(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_sys_rename(const char* oldPath, const char* newPath) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().rename(bridgeStringArg(oldPath), bridgeStringArg(newPath));
+}
+
+extern "C" void* jit_sys_cwd() {
+    JITExecutionGuard guard;
+    return bridgeString(SystemRuntime::instance().cwd());
+}
+
+extern "C" int64_t jit_sys_chdir(const char* path) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().chdir(bridgeStringArg(path));
+}
+
+extern "C" void* jit_sys_args() {
+    JITExecutionGuard guard;
+    return bridgeStringArray(SystemRuntime::instance().programArgs());
+}
+
+extern "C" void* jit_sys_env(const char* name) {
+    JITExecutionGuard guard;
+    return bridgeString(SystemRuntime::instance().envGet(bridgeStringArg(name)));
+}
+
+extern "C" int64_t jit_sys_set_env(const char* name, const char* value) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().envSet(bridgeStringArg(name), bridgeStringArg(value));
+}
+
+extern "C" int64_t jit_sys_pid() {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().processId();
+}
+
+extern "C" void jit_sys_exit(int64_t code) {
+    std::exit(static_cast<int>(code & 0xFF));
+}
+
+extern "C" void* jit_sys_run_process(const char* program, void* argsPtr,
+                                     const char* input, int64_t timeoutMs) {
+    JITExecutionGuard guard;
+    ProcessResult result = SystemRuntime::instance().runProcess(
+        bridgeStringArg(program), bridgeArrayToStrings(argsPtr), bridgeStringArg(input), timeoutMs);
+    void* map = jit_alloc_map(8);
+    mapSetInt(map, "exitCode", result.exitCode, 0);
+    mapSetInt(map, "timedOut", result.timedOut ? 1 : 0, 2);
+    mapSetString(map, "stdout", result.stdoutText);
+    mapSetString(map, "stderr", result.stderrText);
+    return map;
+}
+
+extern "C" int64_t jit_net_tcp_listen(const char* host, int64_t port) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().tcpListen(bridgeStringArg(host), port);
+}
+
+extern "C" int64_t jit_net_tcp_connect(const char* host, int64_t port) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().tcpConnect(bridgeStringArg(host), port);
+}
+
+extern "C" int64_t jit_net_tcp_accept(int64_t listenerHandle) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().tcpAccept(listenerHandle);
+}
+
+extern "C" int64_t jit_net_unix_listen(const char* path) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().unixListen(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_net_unix_connect(const char* path) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().unixConnect(bridgeStringArg(path));
+}
+
+extern "C" int64_t jit_net_unix_accept(int64_t listenerHandle) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().unixAccept(listenerHandle);
+}
+
+extern "C" int64_t jit_net_send(int64_t handle, const char* data) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().sendData(handle, bridgeStringArg(data));
+}
+
+extern "C" void* jit_net_recv(int64_t handle, int64_t maxBytes) {
+    JITExecutionGuard guard;
+    return bridgeString(NetRuntime::instance().recvData(handle, maxBytes));
+}
+
+extern "C" int64_t jit_net_close(int64_t handle) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().closeSocket(handle);
+}
+
+extern "C" int64_t jit_net_local_port(int64_t handle) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().localPort(handle);
+}
+
+extern "C" int64_t jit_net_set_timeout(int64_t handle, int64_t timeoutMs) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().setTimeout(handle, timeoutMs);
+}
+
+extern "C" int64_t jit_net_udp_bind(const char* host, int64_t port) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().udpBind(bridgeStringArg(host), port);
+}
+
+extern "C" int64_t jit_net_udp_send_to(int64_t handle, const char* host, int64_t port, const char* data) {
+    JITExecutionGuard guard;
+    return NetRuntime::instance().udpSendTo(handle, bridgeStringArg(host), port, bridgeStringArg(data));
+}
+
+extern "C" void* jit_net_udp_recv_from(int64_t handle, int64_t maxBytes) {
+    JITExecutionGuard guard;
+    NetPacket packet = NetRuntime::instance().udpRecvFrom(handle, maxBytes);
+    void* map = jit_alloc_map(8);
+    mapSetString(map, "data", packet.data);
+    mapSetString(map, "host", packet.host);
+    mapSetInt(map, "port", packet.port, 0);
+    return map;
+}
+
+extern "C" int64_t jit_sync_mutex_create() {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().mutexCreate();
+}
+
+extern "C" int64_t jit_sync_mutex_lock(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().mutexLock(handle);
+}
+
+extern "C" int64_t jit_sync_mutex_unlock(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().mutexUnlock(handle);
+}
+
+extern "C" int64_t jit_sync_mutex_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().mutexFree(handle);
+}
+
+extern "C" int64_t jit_sync_mutex_is_locked(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().mutexIsLocked(handle);
+}
+
+extern "C" int64_t jit_sync_sem_create(int64_t initial) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().semCreate(initial);
+}
+
+extern "C" int64_t jit_sync_sem_wait(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().semWait(handle);
+}
+
+extern "C" int64_t jit_sync_sem_post(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().semPost(handle);
+}
+
+extern "C" int64_t jit_sync_sem_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().semFree(handle);
+}
+
+extern "C" int64_t jit_sync_channel_create(int64_t capacity) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().channelCreate(capacity);
+}
+
+extern "C" int64_t jit_sync_channel_send(int64_t handle, int64_t value) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().channelSend(handle, value);
+}
+
+extern "C" int64_t jit_sync_channel_recv(int64_t handle) {
+    JITExecutionGuard guard;
+    auto result = SyncRuntime::instance().channelRecv(handle, true);
+    return result.first ? result.second : 0;
+}
+
+extern "C" int64_t jit_sync_channel_try_recv(int64_t handle) {
+    JITExecutionGuard guard;
+    auto result = SyncRuntime::instance().channelRecv(handle, false);
+    return result.first ? result.second : -1;
+}
+
+extern "C" int64_t jit_sync_channel_close(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().channelClose(handle);
+}
+
+extern "C" int64_t jit_sync_channel_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().channelFree(handle);
+}
+
+extern "C" int64_t jit_sync_channel_size(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().channelSize(handle);
+}
+
+extern "C" int64_t jit_sync_cancel_create() {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().cancelCreate();
+}
+
+extern "C" int64_t jit_sync_cancel_set(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().cancelSet(handle);
+}
+
+extern "C" int64_t jit_sync_cancel_is_set(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().cancelIsSet(handle);
+}
+
+extern "C" int64_t jit_sync_cancel_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().cancelFree(handle);
+}
+
+extern "C" int64_t jit_sync_atomic_create(int64_t initial) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().atomicCreate(initial);
+}
+
+extern "C" int64_t jit_sync_atomic_add(int64_t handle, int64_t delta) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().atomicAdd(handle, delta);
+}
+
+extern "C" int64_t jit_sync_atomic_get(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().atomicGet(handle);
+}
+
+extern "C" int64_t jit_sync_atomic_set(int64_t handle, int64_t value) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().atomicSet(handle, value);
+}
+
+extern "C" int64_t jit_sync_atomic_cas(int64_t handle, int64_t expected, int64_t desired) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().atomicCompareSwap(handle, expected, desired);
+}

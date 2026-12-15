@@ -17,6 +17,7 @@
 #include "model.hpp"
 #include "grammar.hpp"
 #include "repl.hpp"
+#include "system.hpp"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -210,6 +211,7 @@ int main(int argc, char* argv[]) {
     bool useEvalOracle = false;
     bool runIrOpt = false;
     std::string scriptPath;
+    std::vector<std::string> scriptArgs;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "-h" || arg == "--help") {
@@ -245,6 +247,8 @@ int main(int argc, char* argv[]) {
         }
         if (scriptPath.empty()) {
             scriptPath = arg;
+        } else {
+            scriptArgs.push_back(arg);
         }
     }
 
@@ -253,6 +257,7 @@ int main(int argc, char* argv[]) {
         return repl.run();
     }
 
+    nevaarize::stdlib::SystemRuntime::instance().setProgramArgs(std::move(scriptArgs));
     // Run script
     return runScript(scriptPath, disableOpt, useEvalOracle, runIrOpt);
 }

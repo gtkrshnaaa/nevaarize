@@ -3598,6 +3598,90 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             }
                         }
 
+                        if (moduleName == "system" || moduleName == "net" || moduleName == "sync") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                            auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                                if (slots.size() > static_cast<size_t>(requiredArgs)) {
+                                    slots.resize(static_cast<size_t>(requiredArgs));
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            };
+                            if (moduleName == "system") {
+                                if (lowerName == "fileopen") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_open), 2, 0);
+                                if (lowerName == "fileread") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_read), 2, 4);
+                                if (lowerName == "filewrite") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_write), 2, 0);
+                                if (lowerName == "fileseek") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_seek), 3, 0);
+                                if (lowerName == "fileclose") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_close), 1, 0);
+                                if (lowerName == "fileflush") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_flush), 1, 0);
+                                if (lowerName == "filesize") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_size), 1, 0);
+                                if (lowerName == "fileexists") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_exists), 1, 0);
+                                if (lowerName == "isdir") return dispatch(reinterpret_cast<uint64_t>(jit_sys_is_dir), 1, 0);
+                                if (lowerName == "isfile") return dispatch(reinterpret_cast<uint64_t>(jit_sys_is_file), 1, 0);
+                                if (lowerName == "listdir") return dispatch(reinterpret_cast<uint64_t>(jit_sys_list_dir), 1, 5);
+                                if (lowerName == "mkdir") return dispatch(reinterpret_cast<uint64_t>(jit_sys_mkdir), 1, 0);
+                                if (lowerName == "mkdirall") return dispatch(reinterpret_cast<uint64_t>(jit_sys_mkdir_all), 1, 0);
+                                if (lowerName == "remove") return dispatch(reinterpret_cast<uint64_t>(jit_sys_remove), 1, 0);
+                                if (lowerName == "removeall") return dispatch(reinterpret_cast<uint64_t>(jit_sys_remove_all), 1, 0);
+                                if (lowerName == "rename") return dispatch(reinterpret_cast<uint64_t>(jit_sys_rename), 2, 0);
+                                if (lowerName == "cwd") return dispatch(reinterpret_cast<uint64_t>(jit_sys_cwd), 0, 4);
+                                if (lowerName == "chdir") return dispatch(reinterpret_cast<uint64_t>(jit_sys_chdir), 1, 0);
+                                if (lowerName == "args" || lowerName == "argv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_args), 0, 5);
+                                if (lowerName == "env" || lowerName == "getenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_env), 1, 4);
+                                if (lowerName == "setenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_set_env), 2, 0);
+                                if (lowerName == "pid") return dispatch(reinterpret_cast<uint64_t>(jit_sys_pid), 0, 0);
+                                if (lowerName == "exit") return dispatch(reinterpret_cast<uint64_t>(jit_sys_exit), 1, 0);
+                                if (lowerName == "runprocess") return dispatch(reinterpret_cast<uint64_t>(jit_sys_run_process), 4, 6);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'system'");
+                            }
+                            if (moduleName == "net") {
+                                if (lowerName == "tcplisten" || lowerName == "listen") return dispatch(reinterpret_cast<uint64_t>(jit_net_tcp_listen), 2, 0);
+                                if (lowerName == "tcpconnect" || lowerName == "connect") return dispatch(reinterpret_cast<uint64_t>(jit_net_tcp_connect), 2, 0);
+                                if (lowerName == "tcpaccept" || lowerName == "accept") return dispatch(reinterpret_cast<uint64_t>(jit_net_tcp_accept), 1, 0);
+                                if (lowerName == "unixlisten") return dispatch(reinterpret_cast<uint64_t>(jit_net_unix_listen), 1, 0);
+                                if (lowerName == "unixconnect") return dispatch(reinterpret_cast<uint64_t>(jit_net_unix_connect), 1, 0);
+                                if (lowerName == "unixaccept") return dispatch(reinterpret_cast<uint64_t>(jit_net_unix_accept), 1, 0);
+                                if (lowerName == "send") return dispatch(reinterpret_cast<uint64_t>(jit_net_send), 2, 0);
+                                if (lowerName == "recv") return dispatch(reinterpret_cast<uint64_t>(jit_net_recv), 2, 4);
+                                if (lowerName == "close") return dispatch(reinterpret_cast<uint64_t>(jit_net_close), 1, 0);
+                                if (lowerName == "localport") return dispatch(reinterpret_cast<uint64_t>(jit_net_local_port), 1, 0);
+                                if (lowerName == "settimeout") return dispatch(reinterpret_cast<uint64_t>(jit_net_set_timeout), 2, 0);
+                                if (lowerName == "udpbind") return dispatch(reinterpret_cast<uint64_t>(jit_net_udp_bind), 2, 0);
+                                if (lowerName == "udpsendto") return dispatch(reinterpret_cast<uint64_t>(jit_net_udp_send_to), 4, 0);
+                                if (lowerName == "udprecvfrom") return dispatch(reinterpret_cast<uint64_t>(jit_net_udp_recv_from), 2, 6);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'net'");
+                            }
+                            if (lowerName == "mutexcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_create), 0, 0);
+                            if (lowerName == "mutexlock") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_lock), 1, 0);
+                            if (lowerName == "mutexunlock") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_unlock), 1, 0);
+                            if (lowerName == "mutexfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_free), 1, 0);
+                            if (lowerName == "mutexislocked") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_is_locked), 1, 0);
+                            if (lowerName == "semcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_sem_create), 1, 0);
+                            if (lowerName == "semwait") return dispatch(reinterpret_cast<uint64_t>(jit_sync_sem_wait), 1, 0);
+                            if (lowerName == "sempost") return dispatch(reinterpret_cast<uint64_t>(jit_sync_sem_post), 1, 0);
+                            if (lowerName == "semfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_sem_free), 1, 0);
+                            if (lowerName == "channelcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_create), 1, 0);
+                            if (lowerName == "channelsend") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_send), 2, 0);
+                            if (lowerName == "channelrecv") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_recv), 1, 0);
+                            if (lowerName == "channeltryrecv") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_try_recv), 1, 0);
+                            if (lowerName == "channelclose") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_close), 1, 0);
+                            if (lowerName == "channelfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_free), 1, 0);
+                            if (lowerName == "channelsize") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_size), 1, 0);
+                            if (lowerName == "cancelcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_cancel_create), 0, 0);
+                            if (lowerName == "cancel") return dispatch(reinterpret_cast<uint64_t>(jit_sync_cancel_set), 1, 0);
+                            if (lowerName == "iscancelled" || lowerName == "isset") return dispatch(reinterpret_cast<uint64_t>(jit_sync_cancel_is_set), 1, 0);
+                            if (lowerName == "cancelfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_cancel_free), 1, 0);
+                            if (lowerName == "atomiccreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_create), 1, 0);
+                            if (lowerName == "atomicadd") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_add), 2, 0);
+                            if (lowerName == "atomicget") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_get), 1, 0);
+                            if (lowerName == "atomicset") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_set), 2, 0);
+                            if (lowerName == "atomiccas") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_cas), 3, 0);
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'sync'");
+                        }
+
                         if (moduleName == "ai") {
                             jit_csv_source_dir = sourceDir;
                             if (memberName == "Zeros" || memberName == "zeros") {
