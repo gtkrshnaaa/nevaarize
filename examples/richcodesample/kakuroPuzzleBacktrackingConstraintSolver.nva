@@ -1,0 +1,288 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Kakuro Sum Combination Backtracking ===")
+
+func copyArray(src) {
+    out = []
+    i = 0
+    while (i < src.size()) {
+        out.push(src[i])
+        i = i + 1
+    }
+    return out
+}
+
+func genCombos(start, left, sumLeft, cur, out) {
+    if (left == 0) {
+        if (sumLeft == 0) {
+            out.push(copyArray(cur))
+        }
+        return
+    }
+    d = start
+    while (d <= 9) {
+        if (sumLeft - d >= 0) {
+            cur.push(d)
+            genCombos(d + 1, left - 1, sumLeft - d, cur, out)
+            cur.pop()
+        }
+        d = d + 1
+    }
+}
+
+func buildComboTable() {
+    table = []
+    i = 0
+    while (i < 120) {
+        table.push([])
+        i = i + 1
+    }
+    length = 1
+    while (length <= 3) {
+        sum = 0
+        while (sum <= 27) {
+            cur = []
+            out = []
+            genCombos(1, length, sum, cur, out)
+            table[length * 30 + sum] = out
+            sum = sum + 1
+        }
+        length = length + 1
+    }
+    return table
+}
+
+func sumAchievable(count, sum, used, table) {
+    if (count == 0) {
+        if (sum == 0) {
+            return 1
+        }
+        return 0
+    }
+    if (sum < 0 || sum > 27) {
+        return 0
+    }
+    combos = table[count * 30 + sum]
+    i = 0
+    while (i < combos.size()) {
+        combo = combos[i]
+        ok = 1
+        j = 0
+        while (j < combo.size()) {
+            if (used[combo[j]] == 1) {
+                ok = 0
+                j = combo.size()
+            } else {
+                j = j + 1
+            }
+        }
+        if (ok == 1) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func kakuroSearch(cellIdx, state) {
+    if (cellIdx == 9) {
+        return 1
+    }
+    grid = state[0]
+    rowRemain = state[1]
+    colRemain = state[2]
+    rowUsed = state[3]
+    colUsed = state[4]
+    table = state[5]
+    r = cellIdx / 3
+    c = cellIdx % 3
+    d = 1
+    while (d <= 9) {
+        if (rowUsed[r][d] == 0 && colUsed[c][d] == 0) {
+            newRowSum = rowRemain[r] - d
+            newColSum = colRemain[c] - d
+            if (newRowSum >= 0 && newColSum >= 0) {
+                rowUsed[r][d] = 1
+                colUsed[c][d] = 1
+                remRowCells = 3 - c - 1
+                remColCells = 3 - r - 1
+                if (sumAchievable(remRowCells, newRowSum, rowUsed[r], table) == 1 && sumAchievable(remColCells, newColSum, colUsed[c], table) == 1) {
+                    grid[r][c] = d
+                    rowRemain[r] = newRowSum
+                    colRemain[c] = newColSum
+                    if (kakuroSearch(cellIdx + 1, state) == 1) {
+                        return 1
+                    }
+                    rowRemain[r] = rowRemain[r] + d
+                    colRemain[c] = colRemain[c] + d
+                    grid[r][c] = 0
+                }
+                rowUsed[r][d] = 0
+                colUsed[c][d] = 0
+            }
+        }
+        d = d + 1
+    }
+    return 0
+}
+
+func makeZeroGrid(size) {
+    grid = []
+    i = 0
+    while (i < size) {
+        row = []
+        j = 0
+        while (j < size) {
+            row.push(0)
+            j = j + 1
+        }
+        grid.push(row)
+        i = i + 1
+    }
+    return grid
+}
+
+func makeUsedGrid(rows, cols) {
+    used = []
+    i = 0
+    while (i < rows) {
+        row = []
+        j = 0
+        while (j < cols) {
+            row.push(0)
+            j = j + 1
+        }
+        used.push(row)
+        i = i + 1
+    }
+    return used
+}
+
+func solveKakuro(rowTargets, colTargets, table) {
+    grid = makeZeroGrid(3)
+    rowRemain = copyArray(rowTargets)
+    colRemain = copyArray(colTargets)
+    rowUsed = makeUsedGrid(3, 10)
+    colUsed = makeUsedGrid(3, 10)
+    state = [grid, rowRemain, colRemain, rowUsed, colUsed, table]
+    if (kakuroSearch(0, state) == 1) {
+        return grid
+    }
+    return []
+}
+
+failures = [0]
+table = buildComboTable()
+
+if (table[3 * 30 + 6].size() != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] length three sum six combination count mismatch")
+}
+if (table[2 * 30 + 10].size() != 4) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] length two sum ten combination count mismatch")
+}
+if (table[3 * 30 + 24].size() != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] length three sum twenty four combination count mismatch")
+}
+if (table[1 * 30 + 5].size() != 1 || table[2 * 30 + 3].size() != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] simple combination enumeration mismatch")
+}
+
+usedZero = []
+i = 0
+while (i < 10) {
+    usedZero.push(0)
+    i = i + 1
+}
+if (sumAchievable(3, 6, usedZero, table) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] achievable sum check missed valid partition")
+}
+if (sumAchievable(3, 2, usedZero, table) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] achievable sum check accepted impossible partition")
+}
+if (sumAchievable(2, 10, usedZero, table) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] pair partition check failed")
+}
+
+rowTargets = [6, 15, 24]
+colTargets = [12, 15, 18]
+solved = solveKakuro(rowTargets, colTargets, table)
+if (solved.size() != 3) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] kakuro solver returned no grid")
+} else {
+    r = 0
+    while (r < 3) {
+        rowSum = 0
+        seen = []
+        i = 0
+        while (i < 10) {
+            seen.push(0)
+            i = i + 1
+        }
+        c = 0
+        while (c < 3) {
+            d = solved[r][c]
+            if (d < 1 || d > 9 || seen[d] == 1) {
+                failures[0] = failures[0] + 1
+                print("  [FAIL] row digit range or uniqueness violated")
+            }
+            seen[d] = 1
+            rowSum = rowSum + d
+            c = c + 1
+        }
+        if (rowSum != rowTargets[r]) {
+            failures[0] = failures[0] + 1
+            print("  [FAIL] row sum mismatch")
+        }
+        r = r + 1
+    }
+    c = 0
+    while (c < 3) {
+        colSum = 0
+        seen = []
+        i = 0
+        while (i < 10) {
+            seen.push(0)
+            i = i + 1
+        }
+        r = 0
+        while (r < 3) {
+            d = solved[r][c]
+            if (d < 1 || d > 9 || seen[d] == 1) {
+                failures[0] = failures[0] + 1
+                print("  [FAIL] column digit range or uniqueness violated")
+            }
+            seen[d] = 1
+            colSum = colSum + d
+            r = r + 1
+        }
+        if (colSum != colTargets[c]) {
+            failures[0] = failures[0] + 1
+            print("  [FAIL] column sum mismatch")
+        }
+        c = c + 1
+    }
+}
+
+// Boundary: row target below minimum possible distinct triple sum.
+impossible = solveKakuro([2, 15, 24], [12, 15, 18], table)
+if (impossible.size() != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] impossible kakuro target should return no solution")
+}
+
+print("  Combo partitions for three digits sum six:", table[3 * 30 + 6].size())
+print("  Combo partitions for two digits sum ten:", table[2 * 30 + 10].size())
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] kakuroPuzzleBacktrackingConstraintSolver verified in", elapsed, "ms")
+} else {
+    print("[FAIL] kakuroPuzzleBacktrackingConstraintSolver had", failures[0], "assertion failures")
+}
