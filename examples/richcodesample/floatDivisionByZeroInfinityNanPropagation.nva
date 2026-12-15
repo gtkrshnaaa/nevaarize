@@ -1,0 +1,100 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Floating point division by zero, signed infinities, and NaN propagation.
+
+print("=== Nevaarize Float Infinity and NaN Propagation Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+one = 1.0
+negOne = -1.0
+zero = 0.0
+negZero = -zero
+
+posInf = one / zero
+negInf = negOne / zero
+negInfFromZero = one / negZero
+
+expect(posInf > 0.0, "positive overflow must be positive infinity")
+expect(negInf < 0.0, "negative overflow must be negative infinity")
+expect(negInfFromZero < 0.0, "division by negative zero must give negative infinity")
+expect(negInf == negInfFromZero, "two negative infinity paths must match")
+expect(posInf == posInf, "positive infinity must equal itself")
+expect(negInf == negInf, "negative infinity must equal itself")
+expect(posInf != negInf, "opposite infinities must differ")
+expect(posInf > negInf, "positive infinity must exceed negative infinity")
+expect(!(posInf < 0.0), "positive infinity must not be negative")
+
+// Infinity arithmetic propagation.
+expect((posInf + 1.0) == posInf, "positive infinity plus finite mismatch")
+expect((posInf - 1.0) == posInf, "positive infinity minus finite mismatch")
+expect((posInf * 2.0) == posInf, "positive infinity product mismatch")
+expect((posInf / 2.0) == posInf, "positive infinity quotient mismatch")
+expect((negInf + 1.0) == negInf, "negative infinity plus finite mismatch")
+expect((negInf - 1.0) == negInf, "negative infinity minus finite mismatch")
+expect((negInf * 2.0) == negInf, "negative infinity product mismatch")
+expect((negInf / 2.0) == negInf, "negative infinity quotient mismatch")
+expect((posInf * -1.0) == negInf, "positive infinity sign flip mismatch")
+expect((negInf * -2.0) == posInf, "negative infinity negative product mismatch")
+expect((posInf - negInf) == posInf, "infinity subtraction propagation mismatch")
+expect((negInf / -1.0) == posInf, "negative infinity negation quotient mismatch")
+expect((one / posInf) == 0.0, "negative reciprocal of infinity mismatch")
+expect((one / negInf) == 0.0, "positive reciprocal of infinity mismatch")
+expect((one / (one / negInf)) < 0.0, "negative zero reciprocal sign mismatch")
+expect((negOne / posInf) == 0.0, "negative finite over positive infinity mismatch")
+expect((zero / posInf) == 0.0, "zero over positive infinity mismatch")
+
+// NaN creation paths.
+nanFromInf = posInf - posInf
+nanFromZero = zero / zero
+nanFromMul = posInf * zero
+nanFromDiv = posInf / posInf
+nanFromSum = posInf + negInf
+nanFromNegZero = zero / negZero
+nanFromNegInf = negInf - negInf
+nanFromOpposing = negInf / posInf
+
+expect(!(nanFromInf == nanFromInf), "infinity minus infinity must be NaN")
+expect(!(nanFromZero == nanFromZero), "zero over zero must be NaN")
+expect(!(nanFromMul == nanFromMul), "infinity times zero must be NaN")
+expect(!(nanFromDiv == nanFromDiv), "infinity over infinity must be NaN")
+expect(!(nanFromSum == nanFromSum), "opposite infinity sum must be NaN")
+expect(!(nanFromNegZero == nanFromNegZero), "zero over negative zero must be NaN")
+expect(!(nanFromNegInf == nanFromNegInf), "negative infinity minus itself must be NaN")
+expect(!(nanFromOpposing == nanFromOpposing), "opposite infinity quotient must be NaN")
+
+// NaN inequality and unordered comparison rules.
+expect(nanFromInf != nanFromInf, "NaN must be unequal to itself")
+expect(nanFromZero != nanFromZero, "zero NaN must be unequal to itself")
+expect(!(nanFromInf < 0.0), "NaN less than zero must be false")
+expect(!(nanFromInf > 0.0), "NaN greater than zero must be false")
+expect(!(nanFromInf <= 0.0), "NaN less or equal zero must be false")
+expect(!(nanFromInf >= 0.0), "NaN greater or equal zero must be false")
+expect(!(nanFromInf == 0.0), "NaN must not equal zero")
+expect(nanFromInf != 0.0, "NaN must differ from zero")
+
+// NaN propagation through arithmetic and unary negation.
+propAdd = nanFromInf + 1.0
+propMul = nanFromInf * 0.0
+propDiv = nanFromInf / 2.0
+propNeg = -nanFromInf
+expect(!(propAdd == propAdd), "NaN addition propagation mismatch")
+expect(!(propMul == propMul), "NaN multiplication propagation mismatch")
+expect(!(propDiv == propDiv), "NaN division propagation mismatch")
+expect(!(propNeg == propNeg), "NaN negation propagation mismatch")
+expect(propAdd != propAdd, "propagated NaN inequality mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] floatDivisionByZeroInfinityNanPropagation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] floatDivisionByZeroInfinityNanPropagation had", failures[0], "assertion failures")
+}
