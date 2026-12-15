@@ -1,0 +1,162 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// L-System string rewriting and turtle interpretation for botanical branching.
+
+print("=== Nevaarize L-System Botanical Branching Fractal Suite ===")
+
+failures = [0]
+
+func expect(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func expandOnce(text, rules) {
+    out = ""
+    i = 0
+    textLen = s.length(text)
+    while (i < textLen) {
+        ch = s.charAt(text, i)
+        if (rules.has(ch)) {
+            out = out + rules[ch]
+        } else {
+            out = out + ch
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func expandSystem(axiom, rules, iterations) {
+    cur = axiom
+    step = 0
+    while (step < iterations) {
+        cur = expandOnce(cur, rules)
+        step = step + 1
+    }
+    return cur
+}
+
+func countChar(text, target) {
+    total = 0
+    i = 0
+    textLen = s.length(text)
+    while (i < textLen) {
+        if (s.charAt(text, i) == target) {
+            total = total + 1
+        }
+        i = i + 1
+    }
+    return total
+}
+
+func interpretTurtle(text) {
+    dx = [0, 1, 0, -1]
+    dy = [-1, 0, 1, 0]
+    x = 0
+    y = 0
+    heading = 0
+    segments = 0
+    maxDepth = 0
+    stackX = []
+    stackY = []
+    stackDir = []
+    minX = 0
+    maxX = 0
+    i = 0
+    textLen = s.length(text)
+    while (i < textLen) {
+        ch = s.charAt(text, i)
+        if (ch == "F") {
+            x = x + dx[heading]
+            y = y + dy[heading]
+            segments = segments + 1
+            if (x < minX) {
+                minX = x
+            }
+            if (x > maxX) {
+                maxX = x
+            }
+        } elif (ch == "+") {
+            heading = (heading + 1) % 4
+        } elif (ch == "-") {
+            heading = (heading + 3) % 4
+        } elif (ch == "[") {
+            stackX.push(x)
+            stackY.push(y)
+            stackDir.push(heading)
+            if (stackX.size() > maxDepth) {
+                maxDepth = stackX.size()
+            }
+        } elif (ch == "]") {
+            if (stackX.size() > 0) {
+                x = stackX[stackX.size() - 1]
+                stackX.pop()
+                y = stackY[stackY.size() - 1]
+                stackY.pop()
+                heading = stackDir[stackDir.size() - 1]
+                stackDir.pop()
+            }
+        }
+        i = i + 1
+    }
+    return [segments, maxDepth, stackX.size(), minX, maxX]
+}
+
+func runSuite() {
+fibRules = {}
+fibRules["A"] = "AB"
+fibRules["B"] = "A"
+word0 = expandSystem("A", fibRules, 0)
+word1 = expandSystem("A", fibRules, 1)
+word2 = expandSystem("A", fibRules, 2)
+word3 = expandSystem("A", fibRules, 3)
+word4 = expandSystem("A", fibRules, 4)
+expect(word0 == "A", "fibonacci zero iterations equals axiom")
+expect(word1 == "AB", "fibonacci first rewrite matches")
+expect(word2 == "ABA", "fibonacci second rewrite matches")
+expect(word3 == "ABAAB", "fibonacci third rewrite matches")
+expect(word4 == "ABAABABA", "fibonacci fourth rewrite matches")
+
+plantRules = {}
+plantRules["X"] = "F+[[X]-X]-F[-FX]+X"
+plantRules["F"] = "FF"
+plant = expandSystem("X", plantRules, 3)
+plantLen = s.length(plant)
+countX = countChar(plant, "X")
+countF = countChar(plant, "F")
+countOpen = countChar(plant, "[")
+countClose = countChar(plant, "]")
+countPlus = countChar(plant, "+")
+countMinus = countChar(plant, "-")
+expect(plantLen == 379, "botanical expansion has expected length")
+expect(countX == 64, "botanical expansion has expected X count")
+expect(countF == 84, "botanical expansion has expected F count")
+expect(countOpen == countClose && countOpen > 0, "botanical brackets are balanced")
+expect(countPlus > 0 && countMinus > 0, "botanical word includes turning commands")
+
+turtle = interpretTurtle(plant)
+expect(turtle[0] == countF, "turtle segments match F count")
+expect(turtle[1] >= 2, "branching nesting depth reaches at least two")
+expect(turtle[2] == 0, "turtle branch stack ends empty")
+expect(turtle[4] - turtle[3] > 0, "turtle walk spans horizontal extent")
+
+simpleRules = {}
+simpleRules["F"] = "F+F"
+simpleWord = expandSystem("F", simpleRules, 2)
+simpleTurtle = interpretTurtle(simpleWord)
+expect(simpleTurtle[0] == 4, "simple branching rule yields four segments")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lSystemBotanicalBranchingFractal verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lSystemBotanicalBranchingFractal had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
