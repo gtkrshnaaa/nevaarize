@@ -1,0 +1,287 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Fuzzy search compiling queries into Levenshtein automata intersected with an index trie
+
+print("=== Nevaarize Fast Fuzzy Levenshtein Automaton Intersection ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+maxNodes = 256
+nodeCount = 1
+
+transitions = []
+initIdxA = 0
+while (initIdxA < maxNodes * 26) {
+    transitions.push(-1)
+    initIdxA = initIdxA + 1
+}
+
+terminalWord = []
+initIdxB = 0
+while (initIdxB < maxNodes) {
+    terminalWord.push("")
+    initIdxB = initIdxB + 1
+}
+
+func insertTrieWord(itwWord) {
+    itwLen = s.length(itwWord)
+    itwCurr = 0
+    itwI = 0
+    while (itwI < itwLen) {
+        itwCharIdx = s.indexOf(alphabet, s.charAt(itwWord, itwI))
+        if (itwCharIdx < 0) {
+            return
+        }
+        itwPos = itwCurr * 26 + itwCharIdx
+        itwNext = transitions[itwPos]
+        if (itwNext == -1) {
+            itwNext = nodeCount
+            nodeCount = nodeCount + 1
+            transitions[itwPos] = itwNext
+        }
+        itwCurr = itwNext
+        itwI = itwI + 1
+    }
+    terminalWord[itwCurr] = itwWord
+}
+
+func stepRow(srPrev, srCh, srQuery) {
+    srM = s.length(srQuery)
+    srNew = [srPrev[0] + 1]
+    srJ = 1
+    while (srJ <= srM) {
+        srCost = 1
+        if (s.charAt(srQuery, srJ - 1) == srCh) {
+            srCost = 0
+        }
+        srBest = srPrev[srJ] + 1
+        if (srNew[srJ - 1] + 1 < srBest) {
+            srBest = srNew[srJ - 1] + 1
+        }
+        if (srPrev[srJ - 1] + srCost < srBest) {
+            srBest = srPrev[srJ - 1] + srCost
+        }
+        srNew.push(srBest)
+        srJ = srJ + 1
+    }
+    return srNew
+}
+
+func wordBefore(wbA, wbB) {
+    wbLa = s.length(wbA)
+    wbLb = s.length(wbB)
+    wbMin = wbLa
+    if (wbLb < wbMin) {
+        wbMin = wbLb
+    }
+    wbI = 0
+    while (wbI < wbMin) {
+        wbCa = s.indexOf(alphabet, s.charAt(wbA, wbI))
+        wbCb = s.indexOf(alphabet, s.charAt(wbB, wbI))
+        if (wbCa != wbCb) {
+            return wbCa < wbCb
+        }
+        wbI = wbI + 1
+    }
+    return wbLa < wbLb
+}
+
+func pairComesBefore(pcbA, pcbB) {
+    if (pcbA[0] != pcbB[0]) {
+        return pcbA[0] < pcbB[0]
+    }
+    return wordBefore(pcbA[1], pcbB[1])
+}
+
+func sortPairs(spPairs) {
+    spI = 1
+    while (spI < spPairs.size()) {
+        spKey = spPairs[spI]
+        spJ = spI - 1
+        while (spJ >= 0 && pairComesBefore(spKey, spPairs[spJ])) {
+            spPairs[spJ + 1] = spPairs[spJ]
+            spJ = spJ - 1
+        }
+        spPairs[spJ + 1] = spKey
+        spI = spI + 1
+    }
+}
+
+func fuzzySearch(fsQuery, fsMaxDist) {
+    fsOut = []
+    fsM = s.length(fsQuery)
+    fsInitRow = []
+    fsI = 0
+    while (fsI <= fsM) {
+        fsInitRow.push(fsI)
+        fsI = fsI + 1
+    }
+    fsNodes = [0]
+    fsPrefixes = [""]
+    fsRows = [fsInitRow]
+    fsHead = 0
+    while (fsHead < fsNodes.size()) {
+        fsNode = fsNodes[fsHead]
+        fsPrefix = fsPrefixes[fsHead]
+        fsRow = fsRows[fsHead]
+        fsHead = fsHead + 1
+        fsTerm = terminalWord[fsNode]
+        if (fsTerm != "") {
+            if (fsRow[fsM] <= fsMaxDist) {
+                fsOut.push([fsRow[fsM], fsTerm])
+            }
+        }
+        fsC = 0
+        while (fsC < 26) {
+            fsChild = transitions[fsNode * 26 + fsC]
+            if (fsChild != -1) {
+                fsCh = s.charAt(alphabet, fsC)
+                fsNewRow = stepRow(fsRow, fsCh, fsQuery)
+                fsNodes.push(fsChild)
+                fsPrefixes.push(fsPrefix + fsCh)
+                fsRows.push(fsNewRow)
+            }
+            fsC = fsC + 1
+        }
+    }
+    sortPairs(fsOut)
+    return fsOut
+}
+
+func bruteDistance(bdA, bdB) {
+    bdM = s.length(bdB)
+    bdPrev = []
+    bdI = 0
+    while (bdI <= bdM) {
+        bdPrev.push(bdI)
+        bdI = bdI + 1
+    }
+    bdI = 1
+    while (bdI <= s.length(bdA)) {
+        bdCh = s.charAt(bdA, bdI - 1)
+        bdCur = [bdI]
+        bdJ = 1
+        while (bdJ <= bdM) {
+            bdCost = 1
+            if (s.charAt(bdB, bdJ - 1) == bdCh) {
+                bdCost = 0
+            }
+            bdBest = bdPrev[bdJ] + 1
+            if (bdCur[bdJ - 1] + 1 < bdBest) {
+                bdBest = bdCur[bdJ - 1] + 1
+            }
+            if (bdPrev[bdJ - 1] + bdCost < bdBest) {
+                bdBest = bdPrev[bdJ - 1] + bdCost
+            }
+            bdCur.push(bdBest)
+            bdJ = bdJ + 1
+        }
+        bdPrev = bdCur
+        bdI = bdI + 1
+    }
+    return bdPrev[bdM]
+}
+
+func bruteSearch(bsWords, bsQuery, bsMaxDist) {
+    bsOut = []
+    bsI = 0
+    while (bsI < bsWords.size()) {
+        bsDist = bruteDistance(bsQuery, bsWords[bsI])
+        if (bsDist <= bsMaxDist) {
+            bsOut.push([bsDist, bsWords[bsI]])
+        }
+        bsI = bsI + 1
+    }
+    sortPairs(bsOut)
+    return bsOut
+}
+
+func equalPairs(epA, epB) {
+    if (epA.size() != epB.size()) {
+        return 0
+    }
+    epI = 0
+    while (epI < epA.size()) {
+        if (epA[epI][0] != epB[epI][0] || epA[epI][1] != epB[epI][1]) {
+            return 0
+        }
+        epI = epI + 1
+    }
+    return 1
+}
+
+func containsPair(cpPairs, cpDist, cpWord) {
+    cpI = 0
+    while (cpI < cpPairs.size()) {
+        if (cpPairs[cpI][0] == cpDist && cpPairs[cpI][1] == cpWord) {
+            return 1
+        }
+        cpI = cpI + 1
+    }
+    return 0
+}
+
+failures = 0
+words = ["a", "an", "ant", "at", "bat", "car", "cart", "cast", "cat", "cold", "cot", "cut", "do", "dog", "dot", "kitchen", "kitten", "sitting", "zebra"]
+wordIdx = 0
+while (wordIdx < words.size()) {
+    insertTrieWord(words[wordIdx])
+    wordIdx = wordIdx + 1
+}
+
+resExact = fuzzySearch("cat", 0)
+brExact = bruteSearch(words, "cat", 0)
+failures = failures + check(equalPairs(resExact, brExact) == 1, "exact query must match brute force result")
+failures = failures + check(resExact.size() == 1 && resExact[0][0] == 0 && resExact[0][1] == "cat", "exact query must return only cat")
+
+resOne = fuzzySearch("cat", 1)
+brOne = bruteSearch(words, "cat", 1)
+failures = failures + check(equalPairs(resOne, brOne) == 1, "one edit query must match brute force result")
+failures = failures + check(containsPair(resOne, 0, "cat") == 1, "one edit query must include exact cat")
+failures = failures + check(containsPair(resOne, 1, "bat") == 1, "one edit query must include substitution neighbor bat")
+failures = failures + check(containsPair(resOne, 1, "at") == 1, "one edit query must include deletion neighbor at")
+
+resCot = fuzzySearch("cot", 1)
+brCot = bruteSearch(words, "cot", 1)
+failures = failures + check(equalPairs(resCot, brCot) == 1, "cot query must match brute force result")
+failures = failures + check(containsPair(resCot, 1, "cat") == 1, "cot query must include vowel substitution cat")
+
+resEmpty = fuzzySearch("", 1)
+brEmpty = bruteSearch(words, "", 1)
+failures = failures + check(equalPairs(resEmpty, brEmpty) == 1, "empty query must match brute force result")
+failures = failures + check(resEmpty.size() == 1 && resEmpty[0][0] == 1 && resEmpty[0][1] == "a", "empty query boundary must return single letter word at distance one")
+
+resKitten = fuzzySearch("kitten", 2)
+brKitten = bruteSearch(words, "kitten", 2)
+failures = failures + check(equalPairs(resKitten, brKitten) == 1, "kitten query must match brute force result")
+failures = failures + check(containsPair(resKitten, 0, "kitten") == 1, "kitten query must include exact kitten")
+
+resNone = fuzzySearch("zzzz", 1)
+brNone = bruteSearch(words, "zzzz", 1)
+failures = failures + check(equalPairs(resNone, brNone) == 1, "unmatched query must match brute force result")
+failures = failures + check(resNone.size() == 0, "unmatched query must return empty list")
+
+resCart = fuzzySearch("cart", 1)
+brCart = bruteSearch(words, "cart", 1)
+failures = failures + check(equalPairs(resCart, brCart) == 1, "cart query must match brute force result")
+failures = failures + check(containsPair(resCart, 0, "cart") == 1 && containsPair(resCart, 1, "cat") == 1, "cart query must include exact and deletion neighbor")
+
+print("  Trie nodes allocated:", nodeCount)
+print("  Matches for cat distance one:", resOne.size())
+print("  Matches for kitten distance two:", resKitten.size())
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] fastFuzzyLevenshteinAutomatonIntersection verified in", elapsed, "ms")
+} else {
+    print("[FAIL] fastFuzzyLevenshteinAutomatonIntersection had", failures, "assertion failures")
+}
