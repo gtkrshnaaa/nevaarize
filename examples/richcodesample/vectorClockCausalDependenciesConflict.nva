@@ -1,0 +1,201 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Vector clocks for distributed causal dependency tracking and concurrent conflict detection
+
+print("=== Nevaarize Vector Clocks Causal Dependencies Conflict ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func vcGet(vc, node) {
+    if (vc.has(node)) {
+        return vc[node]
+    }
+    return 0
+}
+
+func vcCopy(vc) {
+    out = {}
+    keys = vc.keys()
+    copyIdx = 0
+    while (copyIdx < keys.size()) {
+        k = keys[copyIdx]
+        out[k] = vc[k]
+        copyIdx = copyIdx + 1
+    }
+    return out
+}
+
+func vcTick(vc, node) {
+    out = vcCopy(vc)
+    out[node] = vcGet(out, node) + 1
+    return out
+}
+
+func vcMerge(a, b) {
+    out = vcCopy(a)
+    keys = b.keys()
+    mergeIdx = 0
+    while (mergeIdx < keys.size()) {
+        k = keys[mergeIdx]
+        bv = b[k]
+        if (!out.has(k) || bv > out[k]) {
+            out[k] = bv
+        }
+        mergeIdx = mergeIdx + 1
+    }
+    return out
+}
+
+func vcEqual(a, b) {
+    keysA = a.keys()
+    eqIdx = 0
+    while (eqIdx < keysA.size()) {
+        k = keysA[eqIdx]
+        if (vcGet(a, k) != vcGet(b, k)) {
+            return 0
+        }
+        eqIdx = eqIdx + 1
+    }
+    keysB = b.keys()
+    eqIdx = 0
+    while (eqIdx < keysB.size()) {
+        k = keysB[eqIdx]
+        if (vcGet(a, k) != vcGet(b, k)) {
+            return 0
+        }
+        eqIdx = eqIdx + 1
+    }
+    return 1
+}
+
+// Componentwise dominance: every event count in a is at most the count in b.
+func vcLeq(a, b) {
+    keys = a.keys()
+    leqIdx = 0
+    while (leqIdx < keys.size()) {
+        k = keys[leqIdx]
+        if (a[k] > vcGet(b, k)) {
+            return 0
+        }
+        leqIdx = leqIdx + 1
+    }
+    return 1
+}
+
+// Returns 0 for equal clocks, 1 if a happened before b, -1 if b happened before a,
+// and 2 when a and b are concurrent.
+func vcCompare(a, b) {
+    ab = vcLeq(a, b)
+    ba = vcLeq(b, a)
+    if (ab == 1 && ba == 1) {
+        return 0
+    }
+    if (ab == 1 && ba == 0) {
+        return 1
+    }
+    if (ab == 0 && ba == 1) {
+        return -1
+    }
+    return 2
+}
+
+failures = 0
+empty = {}
+
+failures = failures + check(vcCompare(empty, empty) == 0, "empty clocks should be equal")
+failures = failures + check(vcGet(empty, "missing") == 0, "missing clock entry should read as zero")
+
+clockA1 = vcTick(empty, "A")
+clockB1 = vcTick(empty, "B")
+clockC1 = vcTick(empty, "C")
+
+failures = failures + check(clockA1["A"] == 1, "local tick should increment own component")
+failures = failures + check(vcCompare(clockA1, clockB1) == 2, "independent single events should be concurrent")
+failures = failures + check(vcCompare(clockA1, clockA1) == 0, "identical clocks should compare equal")
+
+// Message delivery from A to B creates causal dependency.
+clockA2 = vcTick(clockA1, "A")
+clockB2 = vcTick(vcMerge(empty, clockA2), "B")
+failures = failures + check(vcCompare(clockA1, clockA2) == 1, "sequential A events should be causally ordered")
+failures = failures + check(vcCompare(clockA2, clockB2) == 1, "B event after receiving A1 must depend on it")
+failures = failures + check(vcGet(clockB2, "A") == 2 && vcGet(clockB2, "B") == 1, "B clock should absorb A events before tick")
+
+// Merge join semilattice checks.
+mergedAC = vcMerge(clockA1, clockC1)
+failures = failures + check(vcGet(mergedAC, "A") == 1 && vcGet(mergedAC, "C") == 1, "merge should keep both components")
+failures = failures + check(vcCompare(clockA1, mergedAC) == 1, "merged clock must dominate A")
+failures = failures + check(vcCompare(clockC1, mergedAC) == 1, "merged clock must dominate C")
+failures = failures + check(vcCompare(mergedAC, vcMerge(clockA2, clockC1)) == 1, "merge should include newer A events")
+
+m1 = vcMerge(clockA2, clockC1)
+m2 = vcMerge(clockB2, clockA2)
+failures = failures + check(vcEqual(vcMerge(m1, m2), vcMerge(m2, m1)), "merge must be commutative")
+failures = failures + check(vcEqual(vcMerge(vcMerge(m1, m2), clockC1), vcMerge(m1, vcMerge(m2, clockC1))), "merge must be associative")
+failures = failures + check(vcEqual(vcMerge(m1, m1), m1), "merge must be idempotent")
+
+// Event log with deterministic causal and concurrent pair classification.
+events = []
+events.push(["e0", "A", vcTick(empty, "A")])
+events.push(["e1", "A", vcTick(events[0][2], "A")])
+events.push(["e2", "B", vcTick(vcMerge(empty, events[0][2]), "B")])
+events.push(["e3", "C", vcTick(empty, "C")])
+events.push(["e4", "C", vcTick(vcMerge(events[2][2], events[3][2]), "C")])
+events.push(["e5", "B", vcTick(vcMerge(events[1][2], events[2][2]), "B")])
+
+causalPairs = 0
+concurrentPairs = 0
+equalPairs = 0
+i = 0
+while (i < events.size()) {
+    j = i + 1
+    while (j < events.size()) {
+        cmp = vcCompare(events[i][2], events[j][2])
+        if (cmp == 1) {
+            causalPairs = causalPairs + 1
+        } elif (cmp == 2) {
+            concurrentPairs = concurrentPairs + 1
+        } elif (cmp == 0) {
+            equalPairs = equalPairs + 1
+        }
+        j = j + 1
+    }
+    i = i + 1
+}
+
+failures = failures + check(causalPairs == 8, "event log should contain 8 causal pairs")
+failures = failures + check(concurrentPairs == 7, "event log should contain 7 concurrent pairs")
+failures = failures + check(equalPairs == 0, "distinct events should have no equal clocks")
+
+// Verify specific conflicts: e1 versus e2 and e4 versus e5 are concurrent.
+failures = failures + check(vcCompare(events[1][2], events[2][2]) == 2, "e1 and e2 must be concurrent")
+failures = failures + check(vcCompare(events[4][2], events[5][2]) == 2, "e4 and e5 must be concurrent")
+failures = failures + check(vcCompare(events[0][2], events[4][2]) == 1, "e4 must causally depend on e0")
+failures = failures + check(vcCompare(events[3][2], events[4][2]) == 1, "e4 must causally depend on e3")
+
+// Merge of all event clocks equals componentwise maximum.
+allMerged = empty
+i = 0
+while (i < events.size()) {
+    allMerged = vcMerge(allMerged, events[i][2])
+    i = i + 1
+}
+failures = failures + check(vcGet(allMerged, "A") == 2 && vcGet(allMerged, "B") == 2 && vcGet(allMerged, "C") == 2, "global merge should produce maxima A2 B2 C2")
+
+// Copy independence boundary check.
+snapshot = vcCopy(events[0][2])
+snapshot["A"] = 99
+failures = failures + check(vcGet(events[0][2], "A") == 1, "copy must not alias original clock")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] vectorClockCausalDependenciesConflict verified in", elapsed, "ms")
+} else {
+    print("[FAIL] vectorClockCausalDependenciesConflict had", failures, "assertion failures")
+}
