@@ -19,6 +19,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace nevaarize {
@@ -47,6 +48,7 @@ private:
     int64_t maxCallDepth = 16384;
     std::unordered_map<std::string, std::string> stdlibAliases;
     std::unordered_map<std::string, std::shared_ptr<AST>> importedASTs;
+    std::vector<std::unordered_set<std::string>> activeGlobalReads;
 
     Value invokeFunction(const FunctionDef& fn, const std::vector<Value>& args);
     Value evalBinary(BinaryOp op, const Value& lhs, const Value& rhs);

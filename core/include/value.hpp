@@ -196,7 +196,12 @@ struct Value {
     double asDouble() const {
         if (type == ValueType::INT) return static_cast<double>(intVal);
         if (type == ValueType::FLOAT) return floatVal;
+        if (type == ValueType::BOOL) return boolVal ? 1.0 : 0.0;
         return 0.0;
+    }
+
+    bool isNumericLike() const {
+        return type == ValueType::INT || type == ValueType::FLOAT || type == ValueType::BOOL;
     }
 
     // Truthiness check
@@ -216,7 +221,7 @@ struct Value {
     // Equality operator
     bool operator==(const Value& other) const {
         if (type != other.type) {
-            if (isNumber() && other.isNumber()) {
+            if (isNumericLike() && other.isNumericLike()) {
                 return asDouble() == other.asDouble();
             }
             return false;
@@ -267,10 +272,13 @@ inline constexpr const char* valueTypeToString(ValueType type) {
 struct ValueHasher {
     size_t operator()(const Value& v) const {
         switch (v.type) {
-            case ValueType::BOOL: return std::hash<bool>()(v.boolVal) ^ 0x9E3779B9u;
+            case ValueType::BOOL:
             case ValueType::INT:
             case ValueType::FLOAT: {
-                double d = (v.type == ValueType::INT) ? static_cast<double>(v.intVal) : v.floatVal;
+                double d = 0.0;
+                if (v.type == ValueType::BOOL) d = v.boolVal ? 1.0 : 0.0;
+                else if (v.type == ValueType::INT) d = static_cast<double>(v.intVal);
+                else d = v.floatVal;
                 if (d == 0.0) d = 0.0;
                 if (d != d) d = std::numeric_limits<double>::quiet_NaN();
                 return std::hash<double>()(d);

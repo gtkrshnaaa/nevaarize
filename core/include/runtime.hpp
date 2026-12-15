@@ -91,6 +91,13 @@ public:
     }
 
     /**
+     * Check if variable exists in this scope only.
+     */
+    bool hasLocal(const std::string& name) const {
+        return variables.find(name) != variables.end();
+    }
+
+    /**
      * Check if variable exists in any scope.
      */
     bool has(const std::string& name) const {

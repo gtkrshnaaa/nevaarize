@@ -1502,15 +1502,15 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.patch32(patch, static_cast<uint32_t>(offset));
                 }
 
-                // Runtime type guard: if either operand has type > 1 (not INT/FLOAT), skip float path
-                // and use integer comparison instead (for MAP, ARRAY, STRING, etc.)
+                // Runtime type guard: numeric operands are INT (0), FLOAT (1), or BOOL (2).
+                // Anything else (STRING, ARRAY, MAP, NIL, STRUCT) skips the float path.
                 bool lTypeHighG = static_cast<uint8_t>(left.typeReg) >= 8;
                 buf.emit8(0x48 | (lTypeHighG ? 0x01 : 0));
                 buf.emit8(0x83);
                 buf.emit8(0xF8 | (static_cast<uint8_t>(left.typeReg) & 0x7));
-                buf.emit8(0x01); // cmp typeReg, 1
+                buf.emit8(0x02); // cmp typeReg, 2
 
-                buf.emit8(0x0F); buf.emit8(0x87); // JA near (jump if type > 1)
+                buf.emit8(0x0F); buf.emit8(0x87); // JA near (jump if type > 2)
                 size_t jaIntPathPatch = buf.getOffset();
                 buf.emit32(0);
 
@@ -1520,20 +1520,20 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit8(0x48 | (rTypeHighG ? 0x01 : 0));
                     buf.emit8(0x83);
                     buf.emit8(0xF8 | (static_cast<uint8_t>(right.typeReg) & 0x7));
-                    buf.emit8(0x01);
+                    buf.emit8(0x02);
                     buf.emit8(0x0F); buf.emit8(0x87);
                     jaRightIntPathPatch = buf.getOffset();
                     buf.emit32(0);
                 }
                 
-                // Check Left Type
+                // Check Left Type: type 1 is float, types 0 and 2 convert as integer.
                 bool lTypeHigh = static_cast<uint8_t>(left.typeReg) >= 8;
                 buf.emit8(0x48 | (lTypeHigh ? 0x01 : 0));
                 buf.emit8(0x83); 
                 buf.emit8(0xF8 | (static_cast<uint8_t>(left.typeReg) & 0x7));
-                buf.emit8(0x00);
+                buf.emit8(0x01);
                 
-                buf.emit8(0x75); // jne is_float
+                buf.emit8(0x74); // je is_float
                 size_t l_jne = buf.getOffset();
                 buf.emit8(0x00);
                 
@@ -1585,14 +1585,14 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                      buf.emit8(0x2A);
                      buf.emit8(0xC8 | (static_cast<uint8_t>(result.typeReg) & 0x7)); // xmm1
                 } else {
-                    // Similar checks for Right
+                    // Similar checks for Right: type 1 is float, types 0 and 2 convert as integer.
                     bool rTypeHigh = static_cast<uint8_t>(right.typeReg) >= 8;
                     buf.emit8(0x48 | (rTypeHigh ? 0x01 : 0));
                     buf.emit8(0x83); 
                     buf.emit8(0xF8 | (static_cast<uint8_t>(right.typeReg) & 0x7));
-                    buf.emit8(0x00);
+                    buf.emit8(0x01);
                     
-                    buf.emit8(0x75); // jne is_float
+                    buf.emit8(0x74); // je is_float
                     size_t r_jne = buf.getOffset();
                     buf.emit8(0x00);
                     
@@ -4608,9 +4608,20 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                  emitStoreDisp32(buf, X64Reg::RCX, gOff, X64Reg::RAX);
                              }
                          } else if (targetNode.type == NodeType::INDEX_ACCESS) {
-                             // targetNode is container[index] -> update container[index] = newArrayPtr
+                             // targetNode is container[index] -> update the entry to the new array pointer.
+                             // The container may be an array (replace element) or a map (replace value).
                              JITValue containerVal = compileExpr(ast, targetNode.left);
                              JITValue indexVal = compileExpr(ast, targetNode.right);
+                             int32_t contValSlot = allocateStackSlot();
+                             int32_t contTypeSlot = allocateStackSlot();
+                             int32_t keyValSlot = allocateStackSlot();
+                             int32_t keyTypeSlot = allocateStackSlot();
+                             emitStoreDisp32(buf, X64Reg::RBP, contValSlot, containerVal.valueReg);
+                             emitStoreDisp32(buf, X64Reg::RBP, contTypeSlot, containerVal.typeReg);
+                             emitStoreDisp32(buf, X64Reg::RBP, keyValSlot, indexVal.valueReg);
+                             emitStoreDisp32(buf, X64Reg::RBP, keyTypeSlot, indexVal.typeReg);
+                             freeReg(containerVal.valueReg); freeReg(containerVal.typeReg);
+                             freeReg(indexVal.valueReg); freeReg(indexVal.typeReg);
 
                              // Save scratch registers
                              buf.emit8(0x51); buf.emit8(0x52); // push rcx, rdx
@@ -4623,28 +4634,40 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                              buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
                              buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
 
-                             // RDI = containerVal.valueReg
-                             bool cHigh = static_cast<uint8_t>(containerVal.valueReg) >= 8;
-                             buf.emit8(0x48 | (cHigh ? 0x04 : 0));
-                             buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(containerVal.valueReg) & 0x7) << 3) | 7);
+                             // cmp qword [rbp + contTypeSlot], 6 (MAP)
+                             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+                             buf.emit32(static_cast<uint32_t>(contTypeSlot));
+                             buf.emit8(6);
+                             buf.emit8(0x0F); buf.emit8(0x84);
+                             size_t mapBranchPatch = buf.getOffset();
+                             buf.emit32(0);
 
-                             // RSI = indexVal.valueReg
-                             bool iHigh = static_cast<uint8_t>(indexVal.valueReg) >= 8;
-                             buf.emit8(0x48 | (iHigh ? 0x04 : 0));
-                             buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(indexVal.valueReg) & 0x7) << 3) | 6);
-
-                             // RDX = [rbp + retSlot] (the new array pointer)
-                             buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x95);
-                             buf.emit32(static_cast<uint32_t>(retSlot));
-
-                             // RCX = 5 (ARRAY type tag)
+                             // Array path: jit_array_set_typed(container, index, retPtr, 5)
+                             emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, contValSlot);
+                             emitLoadDisp32(buf, X64Reg::RSI, X64Reg::RBP, keyValSlot);
+                             emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RBP, retSlot);
                              buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0xC1);
                              buf.emit32(5);
-
-                             // Call jit_array_set_typed
-                             buf.emit8(0x48); buf.emit8(0xB8);
-                             buf.emit64(reinterpret_cast<uint64_t>(jit_array_set_typed));
+                             emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_array_set_typed));
                              buf.emit8(0xFF); buf.emit8(0xD0);
+                             buf.emit8(0xE9);
+                             size_t afterUpdateJump = buf.getOffset();
+                             buf.emit32(0);
+
+                             // Map path: jit_map_set_typed(container, key, retPtr, keyType, 5)
+                             size_t mapTarget = buf.getOffset();
+                             buf.patch32(mapBranchPatch, static_cast<uint32_t>(mapTarget - (mapBranchPatch + 4)));
+                             emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, contValSlot);
+                             emitLoadDisp32(buf, X64Reg::RSI, X64Reg::RBP, keyValSlot);
+                             emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RBP, retSlot);
+                             emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RBP, keyTypeSlot);
+                             buf.emit8(0x49); buf.emit8(0xC7); buf.emit8(0xC0);
+                             buf.emit32(5);
+                             emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_map_set_typed));
+                             buf.emit8(0xFF); buf.emit8(0xD0);
+
+                             size_t afterUpdateTarget = buf.getOffset();
+                             buf.patch32(afterUpdateJump, static_cast<uint32_t>(afterUpdateTarget - (afterUpdateJump + 4)));
 
                              // Restore stack frame
                              buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
@@ -4655,9 +4678,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                              buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58); // pop r9, r8
                              buf.emit8(0x5F); buf.emit8(0x5E);                                   // pop rdi, rsi
                              buf.emit8(0x5A); buf.emit8(0x59);                                   // pop rdx, rcx
-
-                             freeReg(containerVal.valueReg); freeReg(containerVal.typeReg);
-                             freeReg(indexVal.valueReg); freeReg(indexVal.typeReg);
                          } else if (targetNode.type == NodeType::MEMBER_ACCESS) {
                              // targetNode is structObj.field -> update structObj.field = newArrayPtr
                              JITValue structVal = compileExpr(ast, targetNode.left);
@@ -5005,7 +5025,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     bool tHigh = static_cast<uint8_t>(result.typeReg) >= 8;
                     buf.emit8(0x48 | (tHigh ? 0x01 : 0));
                     buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-                    buf.emit64(0); // INT / number
+                    buf.emit64(1); // FLOAT
                     return result;
                 }
                 

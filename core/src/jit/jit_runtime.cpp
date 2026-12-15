@@ -159,7 +159,7 @@ extern "C" void jit_unhandled_exception() {
                   << ", value=" << current_exception_val << ")" << std::endl;
     }
     if (jit_recovery_available) {
-        siglongjmp(jit_recovery_env, 1);
+        siglongjmp(jit_recovery_env, 2);
     }
     throw std::runtime_error("Unhandled Nevaarize exception");
 }
@@ -1020,7 +1020,10 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
     JITArray* arr = jit_array_from_data(dataPtr);
     if (index < 0) return static_cast<void*>(arr->data);
     if (index >= arr->capacity) {
-        if (index > (1ll << 40)) jit_raise_runtime_error("Array index exceeds addressable memory");
+        if (index > (1ll << 40)) {
+            std::string message = "Array index exceeds addressable memory: " + std::to_string(index);
+            jit_raise_runtime_error(message.c_str());
+        }
         int64_t oldCap = arr->capacity;
         if (oldCap > (1ll << 40) || oldCap <= 0) jit_raise_runtime_error("Array capacity overflow");
         int64_t newCap = std::max<int64_t>(oldCap * 2, index + 1);
@@ -1229,20 +1232,29 @@ static uint64_t jit_mix64(uint64_t x) {
     return x ^ (x >> 31);
 }
 
+static bool jit_is_numeric_key_type(int64_t type) {
+    return type == 0 || type == 1 || type == 2;
+}
+
+static double jit_numeric_key_double(int64_t key, int64_t keyType) {
+    if (keyType == 1) {
+        double d = 0.0;
+        std::memcpy(&d, &key, sizeof(d));
+        if (d == 0.0) d = 0.0;
+        return d;
+    }
+    if (keyType == 2) return key != 0 ? 1.0 : 0.0;
+    return static_cast<double>(key);
+}
+
 static uint64_t jit_hash_key_typed(int64_t key, int64_t keyType) {
     if (keyType == 4 && jit_is_string_key(key)) {
         const JITString* s = reinterpret_cast<const JITString*>(
             static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(key))) - offsetof(JITString, data));
         return jit_mix64(jit_fnv1a(s->data, s->length) ^ 0x9E3779B97F4A7C15ULL);
     }
-    if (keyType == 0 || keyType == 1) {
-        double d = 0.0;
-        if (keyType == 0) {
-            d = static_cast<double>(key);
-        } else {
-            std::memcpy(&d, &key, sizeof(d));
-            if (d == 0.0) d = 0.0;
-        }
+    if (jit_is_numeric_key_type(keyType)) {
+        double d = jit_numeric_key_double(key, keyType);
         uint64_t bits = 0;
         if (std::isnan(d)) {
             bits = 0x7FF8000000000000ULL;
@@ -1256,19 +1268,9 @@ static uint64_t jit_hash_key_typed(int64_t key, int64_t keyType) {
     return jit_mix64(combined);
 }
 
-static bool jit_is_numeric_key_type(int64_t type) {
-    return type == 0 || type == 1;
-}
-
 static bool jit_keys_equal_typed(int64_t a, int64_t aType, int64_t b, int64_t bType) {
     if (jit_is_numeric_key_type(aType) && jit_is_numeric_key_type(bType)) {
-        double da = 0.0;
-        double db = 0.0;
-        if (aType == 0) da = static_cast<double>(a);
-        else std::memcpy(&da, &a, sizeof(da));
-        if (bType == 0) db = static_cast<double>(b);
-        else std::memcpy(&db, &b, sizeof(db));
-        return da == db;
+        return jit_numeric_key_double(a, aType) == jit_numeric_key_double(b, bType);
     }
     if (aType != bType) return false;
     if (aType == 4) {

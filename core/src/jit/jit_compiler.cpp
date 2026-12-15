@@ -566,7 +566,8 @@ int64_t JIT::execute(CompiledFunc fn) {
     jitGC.setStackTop(stack_top);
     
     jit_recovery_available = true;
-    if (sigsetjmp(jit_recovery_env, 1) == 0) {
+    int recoveryReason = sigsetjmp(jit_recovery_env, 1);
+    if (recoveryReason == 0) {
         int64_t result = fn();
         jitGC.setStackTop(nullptr);
         jit_call_depth = 0;
@@ -580,6 +581,9 @@ int64_t JIT::execute(CompiledFunc fn) {
         current_exception_frame = nullptr;
         in_jit_execution = false;
         jit_recovery_available = false;
+        if (recoveryReason == 2) {
+            throw std::runtime_error("Unhandled Nevaarize exception");
+        }
         throw std::runtime_error(
             "Fatal Runtime Error: Segmentation Fault (SIGSEGV) / Memory Access Violation occurred.\n"
             "Hint: Check for out-of-bounds array access, infinite recursion (Stack Overflow), "

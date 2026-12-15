@@ -23,6 +23,20 @@ if (r1 < 0.0 or r1 >= 1.0) { failures = failures + 1 }
 if (i1 < 10 or i1 > 20) { failures = failures + 1 }
 nanRoot = math.Sqrt(-1.0)
 if (nanRoot == nanRoot) { failures = failures + 1 }
+caught = 0
+try {
+    badMath = math.Sqrt("not-a-number")
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+caught = 0
+try {
+    badRandom = math.RandomInt("not-a-number")
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
 
 // Tensor validation and shape errors
 a = nn.Ones(2, 2)

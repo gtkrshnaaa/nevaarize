@@ -26,6 +26,7 @@
 #include "system.hpp"
 #include "net.hpp"
 #include "sync.hpp"
+#include "simd.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -82,8 +83,13 @@ std::string Evaluator::formatValue(const Value& val) {
 void Evaluator::execute(const AST& ast) {
     if (ast.root() == INVALID_NODE) return;
     const ASTNode& root = ast.get(ast.root());
-    for (NodeIndex child : root.children) {
-        executeStatement(ast, child, context.globalEnv);
+    try {
+        for (NodeIndex child : root.children) {
+            executeStatement(ast, child, context.globalEnv);
+        }
+    } catch (const ThrownValueSignal& sig) {
+        std::cerr << "Unhandled Exception: " << formatValue(sig.value) << std::endl;
+        throw RuntimeError("Unhandled Nevaarize exception");
     }
 }
 
@@ -98,6 +104,7 @@ Value Evaluator::invokeFunction(const FunctionDef& fn, const std::vector<Value>&
     }
 
     Value result = Value::nil();
+    activeGlobalReads.emplace_back();
     try {
         if (fn.moduleAST && fn.bodyIndex != INVALID_NODE) {
             executeStatement(*fn.moduleAST, fn.bodyIndex, localEnv);
@@ -105,9 +112,11 @@ Value Evaluator::invokeFunction(const FunctionDef& fn, const std::vector<Value>&
     } catch (const ReturnException& ret) {
         result = ret.value;
     } catch (...) {
+        activeGlobalReads.pop_back();
         callDepth--;
         throw;
     }
+    activeGlobalReads.pop_back();
     callDepth--;
     return result;
 }
@@ -504,6 +513,54 @@ Value Evaluator::evalCoreMemberCall(const std::string& memberName, const Value& 
         }
         return Value::fromInt(bestIdx);
     }
+    if (target.isArray() && target.arrayVal &&
+        (memberName == "add" || memberName == "sub" || memberName == "mul" ||
+         memberName == "dot" || memberName == "scale")) {
+        auto containsFloat = [](const Value& v) -> bool {
+            if (!v.isArray() || !v.arrayVal) return false;
+            for (const auto& item : *v.arrayVal) if (item.isFloat()) return true;
+            return false;
+        };
+        if (memberName == "dot") {
+            if (args.empty() || !args[0].isArray() || !args[0].arrayVal) return Value::fromFloat(0.0);
+            const auto& b = *args[0].arrayVal;
+            size_t n = std::min(target.arrayVal->size(), b.size());
+            double sum = 0.0;
+            for (size_t i = 0; i < n; ++i) sum += (*target.arrayVal)[i].asDouble() * b[i].asDouble();
+            return Value::fromFloat(sum);
+        }
+        if (memberName == "scale") {
+            if (args.empty()) return target;
+            bool useFloat = containsFloat(target) || args[0].isFloat();
+            std::vector<Value> out;
+            out.reserve(target.arrayVal->size());
+            for (const auto& item : *target.arrayVal) {
+                if (useFloat) out.push_back(Value::fromFloat(item.asDouble() * args[0].asDouble()));
+                else out.push_back(Value::fromInt(item.intVal * args[0].intVal));
+            }
+            return Value::fromArray(std::move(out));
+        }
+        if (args.empty() || !args[0].isArray() || !args[0].arrayVal) return Value::fromArray({});
+        const auto& b = *args[0].arrayVal;
+        size_t n = std::min(target.arrayVal->size(), b.size());
+        bool useFloat = containsFloat(target) || containsFloat(args[0]);
+        std::vector<Value> out;
+        out.reserve(n);
+        for (size_t i = 0; i < n; ++i) {
+            if (useFloat) {
+                double av = (*target.arrayVal)[i].asDouble();
+                double bv = b[i].asDouble();
+                double r = memberName == "add" ? av + bv : (memberName == "sub" ? av - bv : av * bv);
+                out.push_back(Value::fromFloat(r));
+            } else {
+                int64_t av = (*target.arrayVal)[i].intVal;
+                int64_t bv = b[i].intVal;
+                int64_t r = memberName == "add" ? av + bv : (memberName == "sub" ? av - bv : av * bv);
+                out.push_back(Value::fromInt(r));
+            }
+        }
+        return Value::fromArray(std::move(out));
+    }
     if (target.isArray() && target.arrayVal && memberName == "join") {
         std::string delim = (!args.empty() && args[0].isString() && args[0].stringVal) ? *args[0].stringVal : "";
         std::string out;
@@ -635,7 +692,7 @@ Value Evaluator::evalMemberCall(const AST& ast, const ASTNode& node, const ASTNo
 }
 
 static uint64_t& evaluatorRngState() {
-    static uint64_t state = 0x9E3779B97F4A7C15ULL;
+    static thread_local uint64_t state = 0x9E3779B97F4A7C15ULL;
     return state;
 }
 
@@ -879,8 +936,18 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "randomint") {
             int64_t minVal = 0;
             int64_t maxVal = 100;
-            if (args.size() >= 2) { minVal = args[0].intVal; maxVal = args[1].intVal; }
-            else if (args.size() == 1) { maxVal = args[0].intVal; }
+            if (args.size() >= 2) {
+                if (!args[0].isNumericLike() || !args[1].isNumericLike()) {
+                    throw RuntimeError("Math function RandomInt requires numeric arguments");
+                }
+                minVal = args[0].intVal;
+                maxVal = args[1].intVal;
+            } else if (args.size() == 1) {
+                if (!args[0].isNumericLike()) {
+                    throw RuntimeError("Math function RandomInt requires numeric arguments");
+                }
+                maxVal = args[0].intVal;
+            }
             if (minVal > maxVal) std::swap(minVal, maxVal);
             uint64_t span = static_cast<uint64_t>(maxVal) - static_cast<uint64_t>(minVal) + 1ULL;
             uint64_t r = evaluatorRngNext();
@@ -968,15 +1035,27 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             if (args.size() < 2) throw RuntimeError("Tensor operation requires two arrays");
             auto a = toNumbers(args[0]);
             auto b = toNumbers(args[1]);
-            if (a.size() != b.size()) {
+            size_t total = 0;
+            if (a.empty() || b.empty()) {
+                if (a.size() != b.size()) throw RuntimeError("Tensor shape mismatch in nn." + method);
+                total = 0;
+            } else if (a.size() == b.size()) {
+                total = a.size();
+            } else if (a.size() > b.size() && a.size() % b.size() == 0) {
+                total = a.size();
+            } else if (b.size() > a.size() && b.size() % a.size() == 0) {
+                total = b.size();
+            } else {
                 throw RuntimeError("Tensor shape mismatch in nn." + method);
             }
-            std::vector<double> out(a.size());
-            for (size_t i = 0; i < a.size(); ++i) {
-                if (lowerMethod == "add") out[i] = a[i] + b[i];
-                else if (lowerMethod == "sub") out[i] = a[i] - b[i];
-                else if (lowerMethod == "mul") out[i] = a[i] * b[i];
-                else out[i] = (b[i] != 0.0) ? (a[i] / b[i]) : 0.0;
+            std::vector<double> out(total);
+            for (size_t i = 0; i < total; ++i) {
+                double av = a.size() == total ? a[i] : a[i % a.size()];
+                double bv = b.size() == total ? b[i] : b[i % b.size()];
+                if (lowerMethod == "add") out[i] = av + bv;
+                else if (lowerMethod == "sub") out[i] = av - bv;
+                else if (lowerMethod == "mul") out[i] = av * bv;
+                else out[i] = (bv != 0.0) ? (av / bv) : 0.0;
             }
             return toFloatArray(out);
         }
@@ -1053,6 +1132,82 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
                 }
             }
             return toFloatArray(c);
+        }
+    }
+
+    if (moduleName == "simd") {
+        auto numericArrays = [&](const std::vector<Value>& values) -> std::vector<double> {
+            std::vector<double> out;
+            if (values.empty() || !values[0].isArray() || !values[0].arrayVal) return out;
+            for (const auto& item : *values[0].arrayVal) out.push_back(item.asDouble());
+            return out;
+        };
+        auto hasFloat = [](const Value& v) -> bool {
+            if (!v.isArray() || !v.arrayVal) return false;
+            for (const auto& item : *v.arrayVal) if (item.isFloat()) return true;
+            return false;
+        };
+        if (lowerMethod == "detect") return Value::fromString(nevaarize::simdLevelToString(nevaarize::detectSIMD()));
+        if (lowerMethod == "level") return Value::fromInt(static_cast<int64_t>(nevaarize::detectSIMD()));
+        if (lowerMethod == "sumloop") {
+            uint64_t n = static_cast<uint64_t>(args.size() > 0 ? args[0].intVal : 0);
+            return Value::fromInt(static_cast<int64_t>(n * (n + 1) / 2));
+        }
+        if (lowerMethod == "add" || lowerMethod == "sub" || lowerMethod == "mul") {
+            if (args.size() < 2 || !args[0].isArray() || !args[1].isArray() ||
+                !args[0].arrayVal || !args[1].arrayVal) {
+                throw RuntimeError("simd arithmetic requires two arrays");
+            }
+            size_t n = std::min(args[0].arrayVal->size(), args[1].arrayVal->size());
+            bool useFloat = hasFloat(args[0]) || hasFloat(args[1]);
+            std::vector<Value> out;
+            out.reserve(n);
+            for (size_t i = 0; i < n; ++i) {
+                if (useFloat) {
+                    double a = (*args[0].arrayVal)[i].asDouble();
+                    double b = (*args[1].arrayVal)[i].asDouble();
+                    double r = lowerMethod == "add" ? a + b : (lowerMethod == "sub" ? a - b : a * b);
+                    out.push_back(Value::fromFloat(r));
+                } else {
+                    uint64_t a = static_cast<uint64_t>((*args[0].arrayVal)[i].intVal);
+                    uint64_t b = static_cast<uint64_t>((*args[1].arrayVal)[i].intVal);
+                    uint64_t r = lowerMethod == "add" ? a + b : (lowerMethod == "sub" ? a - b : a * b);
+                    out.push_back(Value::fromInt(static_cast<int64_t>(r)));
+                }
+            }
+            return Value::fromArray(std::move(out));
+        }
+        if (lowerMethod == "scale") {
+            if (args.size() < 2 || !args[0].isArray() || !args[0].arrayVal) {
+                throw RuntimeError("simd.scale requires an array and scalar");
+            }
+            bool useFloat = hasFloat(args[0]) || args[1].isFloat();
+            std::vector<Value> out;
+            out.reserve(args[0].arrayVal->size());
+            for (const auto& item : *args[0].arrayVal) {
+                if (useFloat) out.push_back(Value::fromFloat(item.asDouble() * args[1].asDouble()));
+                else out.push_back(Value::fromInt(item.intVal * args[1].intVal));
+            }
+            return Value::fromArray(std::move(out));
+        }
+        if (lowerMethod == "sum" || lowerMethod == "dot" || lowerMethod == "min" || lowerMethod == "max") {
+            auto a = numericArrays(args);
+            if (lowerMethod == "sum") {
+                double sum = 0.0;
+                for (double v : a) sum += v;
+                return Value::fromFloat(sum);
+            }
+            if (lowerMethod == "min" || lowerMethod == "max") {
+                if (a.empty()) return Value::fromFloat(0.0);
+                double best = a[0];
+                for (double v : a) best = lowerMethod == "min" ? std::min(best, v) : std::max(best, v);
+                return Value::fromFloat(best);
+            }
+            auto b = numericArrays({args.size() > 1 ? args[1] : Value::nil()});
+            size_t n = std::min(a.size(), b.size());
+            double sum = 0.0;
+            for (size_t i = 0; i < n; ++i) sum += a[i] * b[i];
+            return Value::fromFloat(sum);
         }
     }
 
@@ -1297,6 +1452,9 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
                 if (aliasIt != stdlibAliases.end()) {
                     return evalStdlibCall(ast, node, aliasIt->second, callee.name, env);
                 }
+                if (receiver.name == "simd") {
+                    return evalStdlibCall(ast, node, "simd", callee.name, env);
+                }
                 if (importedASTs.count(receiver.name)) {
                     Value fnVal = env->get(receiver.name + "_" + callee.name);
                     std::vector<Value> callArgs = evaluateArgs(ast, node, env);
@@ -1423,6 +1581,10 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
         case NodeType::LITERAL_NIL:
             return Value::nil();
         case NodeType::IDENTIFIER:
+            if (env != context.globalEnv && !env->hasLocal(node.name) &&
+                context.globalEnv->hasLocal(node.name) && !activeGlobalReads.empty()) {
+                activeGlobalReads.back().insert(node.name);
+            }
             return env->get(node.name);
         case NodeType::UNARY_OP:
             return evalUnary(node.unaryOp, evaluateExpression(ast, node.left, env));
@@ -1554,6 +1716,10 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
             Value val = evaluateExpression(ast, node.left, env);
             if (env == context.globalEnv) {
                 env->set(node.name, std::move(val));
+            } else if (!env->hasLocal(node.name) && context.globalEnv->hasLocal(node.name) &&
+                       !activeGlobalReads.empty() &&
+                       activeGlobalReads.back().count(node.name) > 0) {
+                context.globalEnv->set(node.name, std::move(val));
             } else {
                 env->define(node.name, std::move(val));
             }

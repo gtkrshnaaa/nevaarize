@@ -4,39 +4,35 @@ failures = 0
 m = {}
 m[1] = "int-one"
 m[1.0] = "float-one-same-key"
-m[true] = "bool-true"
+m[true] = "bool-one-same-key"
 m["1"] = "string-one"
 m["a\0b"] = "nul-key"
-m[-0.0] = "zero"
+m[-0.0] = "zero-float"
 m[0] = "zero-int"
+m[false] = "bool-zero-same-key"
 
-if (m[1] != "float-one-same-key") { failures = failures + 1 }
-if (m[1.0] != "float-one-same-key") { failures = failures + 1 }
-if (m[true] != "bool-true") { failures = failures + 1 }
+if (m[1] != "bool-one-same-key") { failures = failures + 1 }
+if (m[1.0] != "bool-one-same-key") { failures = failures + 1 }
+if (m[true] != "bool-one-same-key") { failures = failures + 1 }
 if (m["1"] != "string-one") { failures = failures + 1 }
 if (m["a\0b"] != "nul-key") { failures = failures + 1 }
 if (len("a\0b") != 3) { failures = failures + 1 }
-if (m[0] != "zero-int") { failures = failures + 1 }
-if (m[-0.0] != "zero-int") { failures = failures + 1 }
-if (m.size() != 5) { failures = failures + 1 }
+if (m[0] != "bool-zero-same-key") { failures = failures + 1 }
+if (m[-0.0] != "bool-zero-same-key") { failures = failures + 1 }
+if (m[false] != "bool-zero-same-key") { failures = failures + 1 }
+if (m.size() != 4) { failures = failures + 1 }
 if (m.has(1) != 1) { failures = failures + 1 }
 if (m.has(true) != 1) { failures = failures + 1 }
 if (m.has("1") != 1) { failures = failures + 1 }
 if (m.has("missing") != 0) { failures = failures + 1 }
 
-failKeys = {}
-failKeys[false] = "bool-false"
-failKeys[0] = "int-zero"
-if (failKeys[false] != "bool-false") { failures = failures + 1 }
-if (failKeys[0] != "int-zero") { failures = failures + 1 }
-if (failKeys.size() != 2) { failures = failures + 1 }
-
 nilValue = json.ParseJSONString("null")
 nilKeys = {}
 nilKeys[nilValue] = "nil-key"
 nilKeys[0] = "int-zero"
+nilKeys[false] = "bool-zero"
 if (nilKeys[nilValue] != "nil-key") { failures = failures + 1 }
-if (nilKeys[0] != "int-zero") { failures = failures + 1 }
+if (nilKeys[0] != "bool-zero") { failures = failures + 1 }
 if (nilKeys.size() != 2) { failures = failures + 1 }
 
 big = {}

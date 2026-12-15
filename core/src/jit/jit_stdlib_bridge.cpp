@@ -985,9 +985,15 @@ static inline double jit_to_double(uint64_t bits, int64_t type) {
     if (type == 0) {
         return static_cast<double>(static_cast<int64_t>(bits));
     }
-    double d;
-    std::memcpy(&d, &bits, sizeof(double));
-    return d;
+    if (type == 1) {
+        double d;
+        std::memcpy(&d, &bits, sizeof(double));
+        return d;
+    }
+    if (type == 2) {
+        return (bits & 0xFF) != 0 ? 1.0 : 0.0;
+    }
+    jit_raise_runtime_error("Math functions require numeric arguments");
 }
 
 static inline uint64_t jit_from_double(double d) {
@@ -1136,6 +1142,49 @@ extern "C" uint64_t jit_math_max(uint64_t aBits, int64_t aType, uint64_t bBits, 
 // SIMD Vector Operations Bridges
 // ============================================================================
 
+static inline bool jit_array_elem_is_float(const JITArray* arr, int64_t index) {
+    if (arr->elemType == 1) return true;
+    if (arr->elemType == 255) {
+        return jit_array_type_tags(const_cast<JITArray*>(arr))[index] == 1;
+    }
+    return false;
+}
+
+static inline double jit_array_num_at(const JITArray* arr, int64_t index) {
+    if (jit_array_elem_is_float(arr, index)) {
+        double d = 0.0;
+        std::memcpy(&d, &arr->data[index], sizeof(double));
+        return d;
+    }
+    return static_cast<double>(arr->data[index]);
+}
+
+static inline bool jit_array_range_has_float(const JITArray* arr, int64_t count) {
+    if (arr->elemType == 1) return true;
+    if (arr->elemType != 255) return false;
+    for (int64_t i = 0; i < count; ++i) {
+        if (jit_array_elem_is_float(arr, i)) return true;
+    }
+    return false;
+}
+
+static inline bool jit_array_is_pure_int(const JITArray* arr) {
+    return arr->elemType != 1 && arr->elemType != 255;
+}
+
+static inline int64_t jit_double_bits(double d) {
+    int64_t bits = 0;
+    std::memcpy(&bits, &d, sizeof(double));
+    return bits;
+}
+
+static JITArray* jit_simd_array_arg(void* ptr) {
+    if (!ptr) return nullptr;
+    JITArray* arr = reinterpret_cast<JITArray*>((char*)ptr - offsetof(JITArray, data));
+    if (arr->magic != JIT_ARRAY_MAGIC) return nullptr;
+    return arr;
+}
+
 extern "C" char* jit_simd_detect() {
     JITExecutionGuard guard;
     nevaarize::SIMDLevel lvl = nevaarize::detectSIMD();
@@ -1148,144 +1197,141 @@ extern "C" int64_t jit_simd_level() {
     return static_cast<int64_t>(nevaarize::detectSIMD());
 }
 
-extern "C" void* jit_simd_add(void* aPtr, void* bPtr) {
+static void* jit_simd_binary(void* aPtr, void* bPtr, int op) {
     JITExecutionGuard guard;
-    if (!aPtr || !bPtr) return nullptr;
-    JITArray* arrA = reinterpret_cast<JITArray*>((char*)aPtr - offsetof(JITArray, data));
-    JITArray* arrB = reinterpret_cast<JITArray*>((char*)bPtr - offsetof(JITArray, data));
-    if (arrA->magic != JIT_ARRAY_MAGIC || arrB->magic != JIT_ARRAY_MAGIC) return nullptr;
-    
+    JITArray* arrA = jit_simd_array_arg(aPtr);
+    JITArray* arrB = jit_simd_array_arg(bPtr);
+    if (!arrA || !arrB) return nullptr;
+
     int64_t n = arrA->size < arrB->size ? arrA->size : arrB->size;
-    void* resData = jit_alloc_array(n);
+    bool resultFloat = jit_array_range_has_float(arrA, n) || jit_array_range_has_float(arrB, n);
+    int64_t resultElemType = resultFloat ? 1 : 0;
+    void* resData = jit_alloc_typed_array(n, resultElemType);
     if (!resData) return nullptr;
-    JITArray* resArr = reinterpret_cast<JITArray*>((char*)resData - offsetof(JITArray, data));
-    
-    if (arrA->elemType == 1 || arrB->elemType == 1) {
-        resArr->elemType = 1;
-        nevaarize::vecAdd_f64(reinterpret_cast<double*>(resArr->data),
-                              reinterpret_cast<const double*>(arrA->data),
-                              reinterpret_cast<const double*>(arrB->data), n);
-    } else {
-        resArr->elemType = 0;
-        nevaarize::vecAdd_i64(resArr->data, arrA->data, arrB->data, n);
+    JITArray* resArr = jit_simd_array_arg(resData);
+    if (n == 0) return resData;
+
+    if (!resultFloat) {
+        if (jit_array_is_pure_int(arrA) && jit_array_is_pure_int(arrB)) {
+            if (op == 0) nevaarize::vecAdd_i64(resArr->data, arrA->data, arrB->data, static_cast<size_t>(n));
+            else if (op == 1) nevaarize::vecSub_i64(resArr->data, arrA->data, arrB->data, static_cast<size_t>(n));
+            else nevaarize::vecMul_i64(resArr->data, arrA->data, arrB->data, static_cast<size_t>(n));
+            return resData;
+        }
+        for (int64_t i = 0; i < n; ++i) {
+            int64_t a = static_cast<int64_t>(jit_array_num_at(arrA, i));
+            int64_t b = static_cast<int64_t>(jit_array_num_at(arrB, i));
+            if (op == 0) resArr->data[i] = a + b;
+            else if (op == 1) resArr->data[i] = a - b;
+            else resArr->data[i] = a * b;
+        }
+        return resData;
+    }
+
+    if (arrA->elemType == 1 && arrB->elemType == 1) {
+        if (op == 0) nevaarize::vecAdd_f64(reinterpret_cast<double*>(resArr->data),
+                                           reinterpret_cast<const double*>(arrA->data),
+                                           reinterpret_cast<const double*>(arrB->data), static_cast<size_t>(n));
+        else if (op == 1) nevaarize::vecSub_f64(reinterpret_cast<double*>(resArr->data),
+                                                reinterpret_cast<const double*>(arrA->data),
+                                                reinterpret_cast<const double*>(arrB->data), static_cast<size_t>(n));
+        else nevaarize::vecMul_f64(reinterpret_cast<double*>(resArr->data),
+                                   reinterpret_cast<const double*>(arrA->data),
+                                   reinterpret_cast<const double*>(arrB->data), static_cast<size_t>(n));
+        return resData;
+    }
+
+    double* out = reinterpret_cast<double*>(resArr->data);
+    for (int64_t i = 0; i < n; ++i) {
+        double a = jit_array_num_at(arrA, i);
+        double b = jit_array_num_at(arrB, i);
+        if (op == 0) out[i] = a + b;
+        else if (op == 1) out[i] = a - b;
+        else out[i] = a * b;
     }
     return resData;
+}
+
+extern "C" void* jit_simd_add(void* aPtr, void* bPtr) {
+    return jit_simd_binary(aPtr, bPtr, 0);
 }
 
 extern "C" void* jit_simd_sub(void* aPtr, void* bPtr) {
-    JITExecutionGuard guard;
-    if (!aPtr || !bPtr) return nullptr;
-    JITArray* arrA = reinterpret_cast<JITArray*>((char*)aPtr - offsetof(JITArray, data));
-    JITArray* arrB = reinterpret_cast<JITArray*>((char*)bPtr - offsetof(JITArray, data));
-    if (arrA->magic != JIT_ARRAY_MAGIC || arrB->magic != JIT_ARRAY_MAGIC) return nullptr;
-    
-    int64_t n = arrA->size < arrB->size ? arrA->size : arrB->size;
-    void* resData = jit_alloc_array(n);
-    if (!resData) return nullptr;
-    JITArray* resArr = reinterpret_cast<JITArray*>((char*)resData - offsetof(JITArray, data));
-    
-    if (arrA->elemType == 1 || arrB->elemType == 1) {
-        resArr->elemType = 1;
-        nevaarize::vecSub_f64(reinterpret_cast<double*>(resArr->data),
-                              reinterpret_cast<const double*>(arrA->data),
-                              reinterpret_cast<const double*>(arrB->data), n);
-    } else {
-        resArr->elemType = 0;
-        nevaarize::vecSub_i64(resArr->data, arrA->data, arrB->data, n);
-    }
-    return resData;
+    return jit_simd_binary(aPtr, bPtr, 1);
 }
 
 extern "C" void* jit_simd_mul(void* aPtr, void* bPtr) {
-    JITExecutionGuard guard;
-    if (!aPtr || !bPtr) return nullptr;
-    JITArray* arrA = reinterpret_cast<JITArray*>((char*)aPtr - offsetof(JITArray, data));
-    JITArray* arrB = reinterpret_cast<JITArray*>((char*)bPtr - offsetof(JITArray, data));
-    if (arrA->magic != JIT_ARRAY_MAGIC || arrB->magic != JIT_ARRAY_MAGIC) return nullptr;
-    
-    int64_t n = arrA->size < arrB->size ? arrA->size : arrB->size;
-    void* resData = jit_alloc_array(n);
-    if (!resData) return nullptr;
-    JITArray* resArr = reinterpret_cast<JITArray*>((char*)resData - offsetof(JITArray, data));
-    
-    if (arrA->elemType == 1 || arrB->elemType == 1) {
-        resArr->elemType = 1;
-        nevaarize::vecMul_f64(reinterpret_cast<double*>(resArr->data),
-                              reinterpret_cast<const double*>(arrA->data),
-                              reinterpret_cast<const double*>(arrB->data), n);
-    } else {
-        resArr->elemType = 0;
-        nevaarize::vecMul_i64(resArr->data, arrA->data, arrB->data, n);
-    }
-    return resData;
+    return jit_simd_binary(aPtr, bPtr, 2);
 }
 
 extern "C" uint64_t jit_simd_dot(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
-    if (!aPtr || !bPtr) return 0;
-    JITArray* arrA = reinterpret_cast<JITArray*>((char*)aPtr - offsetof(JITArray, data));
-    JITArray* arrB = reinterpret_cast<JITArray*>((char*)bPtr - offsetof(JITArray, data));
-    if (arrA->magic != JIT_ARRAY_MAGIC || arrB->magic != JIT_ARRAY_MAGIC) return 0;
-    
+    JITArray* arrA = jit_simd_array_arg(aPtr);
+    JITArray* arrB = jit_simd_array_arg(bPtr);
+    if (!arrA || !arrB) return 0;
     int64_t n = arrA->size < arrB->size ? arrA->size : arrB->size;
-    if (arrA->elemType == 1 || arrB->elemType == 1) {
+    if (arrA->elemType == 1 && arrB->elemType == 1) {
         double d = nevaarize::vecDot_f64(reinterpret_cast<const double*>(arrA->data),
-                                         reinterpret_cast<const double*>(arrB->data), n);
-        uint64_t bits;
-        memcpy(&bits, &d, sizeof(double));
-        return bits;
-    } else {
-        int64_t sum = 0;
-        for (int64_t i = 0; i < n; ++i) {
-            sum += arrA->data[i] * arrB->data[i];
-        }
-        return static_cast<uint64_t>(sum);
+                                         reinterpret_cast<const double*>(arrB->data),
+                                         static_cast<size_t>(n));
+        return static_cast<uint64_t>(jit_double_bits(d));
     }
+    double sum = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        sum += jit_array_num_at(arrA, i) * jit_array_num_at(arrB, i);
+    }
+    return static_cast<uint64_t>(jit_double_bits(sum));
 }
 
 extern "C" uint64_t jit_simd_sum(void* arrPtr) {
     JITExecutionGuard guard;
-    if (!arrPtr) return 0;
-    JITArray* arr = reinterpret_cast<JITArray*>((char*)arrPtr - offsetof(JITArray, data));
-    if (arr->magic != JIT_ARRAY_MAGIC) return 0;
-    
+    JITArray* arr = jit_simd_array_arg(arrPtr);
+    if (!arr) return 0;
     if (arr->elemType == 1) {
-        double d = nevaarize::vecSum_f64(reinterpret_cast<const double*>(arr->data), arr->size);
-        uint64_t bits;
-        memcpy(&bits, &d, sizeof(double));
-        return bits;
-    } else {
-        int64_t s = nevaarize::vecSum_i64(arr->data, arr->size);
-        return static_cast<uint64_t>(s);
+        double d = nevaarize::vecSum_f64(reinterpret_cast<const double*>(arr->data),
+                                         static_cast<size_t>(arr->size));
+        return static_cast<uint64_t>(jit_double_bits(d));
     }
+    if (jit_array_is_pure_int(arr)) {
+        int64_t s = nevaarize::vecSum_i64(arr->data, static_cast<size_t>(arr->size));
+        return static_cast<uint64_t>(jit_double_bits(static_cast<double>(s)));
+    }
+    double sum = 0.0;
+    for (int64_t i = 0; i < arr->size; ++i) sum += jit_array_num_at(arr, i);
+    return static_cast<uint64_t>(jit_double_bits(sum));
 }
 
 extern "C" void* jit_simd_scale(void* arrPtr, uint64_t scalarBits, int64_t scalarType) {
     JITExecutionGuard guard;
-    if (!arrPtr) return nullptr;
-    JITArray* arr = reinterpret_cast<JITArray*>((char*)arrPtr - offsetof(JITArray, data));
-    if (arr->magic != JIT_ARRAY_MAGIC) return nullptr;
-    
+    JITArray* arr = jit_simd_array_arg(arrPtr);
+    if (!arr) return nullptr;
     int64_t n = arr->size;
-    void* resData = jit_alloc_array(n);
+    bool scalarFloat = scalarType == 1;
+    bool resultFloat = scalarFloat || jit_array_range_has_float(arr, n);
+    void* resData = jit_alloc_typed_array(n, resultFloat ? 1 : 0);
     if (!resData) return nullptr;
-    JITArray* resArr = reinterpret_cast<JITArray*>((char*)resData - offsetof(JITArray, data));
-    
-    if (arr->elemType == 1 || scalarType == 1) {
-        resArr->elemType = 1;
-        double s = 0.0;
-        if (scalarType == 1) memcpy(&s, &scalarBits, sizeof(double));
-        else s = static_cast<double>(static_cast<int64_t>(scalarBits));
-        
-        nevaarize::vecScalarMul_f64(reinterpret_cast<double*>(resArr->data),
-                                    reinterpret_cast<const double*>(arr->data), s, n);
-    } else {
-        resArr->elemType = 0;
-        int64_t s = static_cast<int64_t>(scalarBits);
-        for (int64_t i = 0; i < n; ++i) {
-            resArr->data[i] = arr->data[i] * s;
-        }
+    JITArray* resArr = jit_simd_array_arg(resData);
+    if (n == 0) return resData;
+
+    if (!resultFloat) {
+        int64_t s = (scalarType == 2 ? (scalarBits != 0 ? 1 : 0) : static_cast<int64_t>(scalarBits));
+        for (int64_t i = 0; i < n; ++i) resArr->data[i] = arr->data[i] * s;
+        return resData;
     }
+
+    double scalar = 0.0;
+    if (scalarFloat) {
+        std::memcpy(&scalar, &scalarBits, sizeof(double));
+    } else {
+        scalar = static_cast<double>(scalarType == 2 ? (scalarBits != 0 ? 1 : 0) : static_cast<int64_t>(scalarBits));
+    }
+    if (arr->elemType == 1) {
+        nevaarize::vecScalarMul_f64(reinterpret_cast<double*>(resArr->data),
+                                    reinterpret_cast<const double*>(arr->data), scalar, static_cast<size_t>(n));
+        return resData;
+    }
+    double* out = reinterpret_cast<double*>(resArr->data);
+    for (int64_t i = 0; i < n; ++i) out[i] = jit_array_num_at(arr, i) * scalar;
     return resData;
 }
 
@@ -1811,13 +1857,7 @@ static std::unordered_map<int64_t, std::shared_ptr<nevaarize::Model>> jit_ai_mod
 static int64_t jit_ai_next_model_id = 1;
 
 static double jit_get_array_num(JITArray* arr, size_t i) {
-    if (arr->elemType == 1) { // FLOAT
-        double d;
-        std::memcpy(&d, &arr->data[i], sizeof(double));
-        return d;
-    } else { // INT
-        return static_cast<double>(arr->data[i]);
-    }
+    return jit_array_num_at(arr, static_cast<int64_t>(i));
 }
 
 static void jit_set_array_float(JITArray* arr, size_t i, double d) {
@@ -1885,66 +1925,80 @@ extern "C" void* jit_ai_randu(int64_t r, int64_t c) {
     return ptr;
 }
 
-static JITArray* jit_ai_binary_arrays(void* aPtr, void* bPtr, const char* opName) {
+struct JITAIBinaryView {
+    JITArray* a = nullptr;
+    JITArray* b = nullptr;
+    int64_t size = 0;
+};
+
+static JITAIBinaryView jit_ai_binary_view(void* aPtr, void* bPtr, const char* opName) {
     if (!aPtr || !bPtr) jit_raise_runtime_error("Tensor operation requires two arrays");
     JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
     JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    if (a->size != b->size) {
+    if (a->size == 0 || b->size == 0) {
+        if (a->size == b->size) return {a, b, 0};
         std::string msg = std::string("Tensor shape mismatch in ") + opName;
         jit_raise_runtime_error(msg.c_str());
     }
-    return a;
+    if (a->size == b->size) return {a, b, a->size};
+    if (a->size > b->size && a->size % b->size == 0) return {a, b, a->size};
+    if (b->size > a->size && b->size % a->size == 0) return {a, b, b->size};
+    std::string msg = std::string("Tensor shape mismatch in ") + opName;
+    jit_raise_runtime_error(msg.c_str());
+    return {a, b, 0};
+}
+
+static inline double jit_ai_binary_element(JITArray* arr, int64_t index, int64_t total) {
+    if (arr->size == total) return jit_get_array_num(arr, index);
+    return jit_get_array_num(arr, index % arr->size);
 }
 
 extern "C" void* jit_ai_add(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
-    JITArray* a = jit_ai_binary_arrays(aPtr, bPtr, "nn.Add");
-    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    int64_t sz = a->size;
+    JITAIBinaryView view = jit_ai_binary_view(aPtr, bPtr, "nn.Add");
+    int64_t sz = view.size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < sz; ++i) {
-        jit_set_array_float(res, i, jit_get_array_num(a, i) + jit_get_array_num(b, i));
+        jit_set_array_float(res, i, jit_ai_binary_element(view.a, i, sz) + jit_ai_binary_element(view.b, i, sz));
     }
     return resPtr;
 }
 
 extern "C" void* jit_ai_sub(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
-    JITArray* a = jit_ai_binary_arrays(aPtr, bPtr, "nn.Sub");
-    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    int64_t sz = a->size;
+    JITAIBinaryView view = jit_ai_binary_view(aPtr, bPtr, "nn.Sub");
+    int64_t sz = view.size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < sz; ++i) {
-        jit_set_array_float(res, i, jit_get_array_num(a, i) - jit_get_array_num(b, i));
+        jit_set_array_float(res, i, jit_ai_binary_element(view.a, i, sz) - jit_ai_binary_element(view.b, i, sz));
     }
     return resPtr;
 }
 
 extern "C" void* jit_ai_mul(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
-    JITArray* a = jit_ai_binary_arrays(aPtr, bPtr, "nn.Mul");
-    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    int64_t sz = a->size;
+    JITAIBinaryView view = jit_ai_binary_view(aPtr, bPtr, "nn.Mul");
+    int64_t sz = view.size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < sz; ++i) {
-        jit_set_array_float(res, i, jit_get_array_num(a, i) * jit_get_array_num(b, i));
+        jit_set_array_float(res, i, jit_ai_binary_element(view.a, i, sz) * jit_ai_binary_element(view.b, i, sz));
     }
     return resPtr;
 }
 
 extern "C" void* jit_ai_div(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
-    JITArray* a = jit_ai_binary_arrays(aPtr, bPtr, "nn.Div");
-    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    int64_t sz = a->size;
+    JITAIBinaryView view = jit_ai_binary_view(aPtr, bPtr, "nn.Div");
+    int64_t sz = view.size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < sz; ++i) {
-        double d = jit_get_array_num(b, i);
-        jit_set_array_float(res, i, d != 0.0 ? (jit_get_array_num(a, i) / d) : 0.0);
+        double d = jit_ai_binary_element(view.b, i, sz);
+        double n = jit_ai_binary_element(view.a, i, sz);
+        jit_set_array_float(res, i, d != 0.0 ? (n / d) : 0.0);
     }
     return resPtr;
 }
