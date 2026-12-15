@@ -1,0 +1,134 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Markov algorithm ordered substitution cascades with leftmost rewriting.
+print("=== Nevaarize Markov Algorithm Substitution Cascade ===")
+
+failCount = 0
+
+func check(cond, label) {
+    if (cond) {
+        print("  ok:", label)
+    } else {
+        print("  fail:", label)
+        failCount = failCount + 1
+    }
+}
+
+func indexOfSubstr(text, pat) {
+    n = s.length(text)
+    p = s.length(pat)
+    if (p == 0) {
+        return 0
+    }
+    if (p > n) {
+        return -1
+    }
+    i = 0
+    while (i <= n - p) {
+        j = 0
+        matched = 1
+        while (j < p) {
+            if (s.charAt(text, i + j) != s.charAt(pat, j)) {
+                matched = 0
+            }
+            j = j + 1
+        }
+        if (matched == 1) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func replaceAt(text, start, patLen, replacement) {
+    before = s.substring(text, 0, start)
+    after = s.substring(text, start + patLen, s.length(text))
+    return before + replacement + after
+}
+
+// Rule layout: [pattern, replacement, terminalFlag].
+// Reason codes: 0 no rule applies, 1 terminal rule fired, 2 step limit reached.
+func runMarkov(input, rules, maxSteps) {
+    current = input
+    steps = 0
+    while (steps < maxSteps) {
+        chosen = -1
+        matchPos = -1
+        ri = 0
+        while (ri < len(rules) && chosen == -1) {
+            idx = indexOfSubstr(current, rules[ri][0])
+            if (idx >= 0) {
+                chosen = ri
+                matchPos = idx
+            }
+            ri = ri + 1
+        }
+        if (chosen == -1) {
+            return [current, steps, 0]
+        }
+        rule = rules[chosen]
+        patLen = s.length(rule[0])
+        current = replaceAt(current, matchPos, patLen, rule[1])
+        steps = steps + 1
+        if (rule[2] == 1) {
+            return [current, steps, 1]
+        }
+    }
+    return [current, steps, 2]
+}
+
+sortRules = [["ba", "ab", 0]]
+sortRun = runMarkov("bbabaa", sortRules, 200)
+check(sortRun[0] == "aaabbb", "bubble cascade sorts b before a inversions")
+check(sortRun[1] == 8, "bubble cascade step count equals inversion count")
+check(sortRun[2] == 0, "bubble cascade stops when no rule applies")
+
+sortedInput = runMarkov("aabb", sortRules, 200)
+check(sortedInput[0] == "aabb" && sortedInput[1] == 0 && sortedInput[2] == 0, "already sorted input halts immediately")
+
+emptyRun = runMarkov("", sortRules, 200)
+check(emptyRun[0] == "" && emptyRun[1] == 0 && emptyRun[2] == 0, "empty string is untouched boundary")
+
+terminalRules = [["aa", "b", 1], ["b", "c", 0]]
+terminalRun = runMarkov("aaa", terminalRules, 200)
+check(terminalRun[0] == "ba", "leftmost occurrence is rewritten first")
+check(terminalRun[1] == 1 && terminalRun[2] == 1, "terminal rule halts after one rewrite")
+
+haltRules = [["ab", "c", 1], ["c", "d", 0]]
+haltRun = runMarkov("ab", haltRules, 200)
+check(haltRun[0] == "c" && haltRun[1] == 1 && haltRun[2] == 1, "terminal rule prevents later cascade rules")
+
+orderA = [["ab", "x", 1], ["a", "y", 0]]
+orderB = [["a", "y", 0], ["ab", "x", 1]]
+runA = runMarkov("ab", orderA, 200)
+runB = runMarkov("ab", orderB, 200)
+check(runA[0] == "x" && runA[2] == 1, "higher priority matching rule fires first")
+check(runB[0] == "yb" && runB[2] == 0, "swapping rule order changes normal form")
+check(runA[0] != runB[0], "ordered cascade outcome depends on rule order")
+
+plusRules = [["+1", "1+", 0], ["1+", "1", 0]]
+plusRun = runMarkov("1+1+1", plusRules, 200)
+check(plusRun[0] == "111" && plusRun[1] == 5 && plusRun[2] == 0, "marker movement cascade removes unary plus signs")
+plusSmall = runMarkov("1+1", plusRules, 200)
+check(plusSmall[0] == "11" && plusSmall[1] == 2 && plusSmall[2] == 0, "single marker movement cascade removes one plus sign")
+
+deleteRules = [["aa", "", 0]]
+deleteRun = runMarkov("aaaaa", deleteRules, 200)
+check(deleteRun[0] == "a" && deleteRun[1] == 2 && deleteRun[2] == 0, "pair deletion cascade leaves odd remainder")
+
+terminalDelete = runMarkov("ab", [["ab", "", 1]], 200)
+check(terminalDelete[0] == "" && terminalDelete[1] == 1 && terminalDelete[2] == 1, "terminal rule can delete entire string")
+
+cycleRules = [["a", "b", 0], ["b", "a", 0]]
+cycleRun = runMarkov("a", cycleRules, 10)
+check(cycleRun[0] == "a" && cycleRun[1] == 10 && cycleRun[2] == 2, "step limit halts non-terminating cycle deterministically")
+
+elapsed = t.millis() - suiteStartTime
+if (failCount == 0) {
+    print("[PASS] markovAlgorithmSubstitutionCascade verified in", elapsed, "ms")
+} else {
+    print("[FAIL] markovAlgorithmSubstitutionCascade failed", failCount, "checks in", elapsed, "ms")
+}
