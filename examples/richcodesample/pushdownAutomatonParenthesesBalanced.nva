@@ -1,0 +1,116 @@
+import stdlib time as t
+
+// Pushdown automaton simulator validating balanced bracket sequences
+print("=== Nevaarize Pushdown Automaton Parentheses ===")
+suiteStartTime = t.millis()
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func runPda(input, transitions) {
+    state = 0
+    stack = ["$"]
+    idx = 0
+    steps = 0
+    maxSteps = 1000
+    result = -1
+    while (result == -1 && steps < maxSteps) {
+        if (idx >= input.size()) {
+            if (state == 0 && stack.size() == 1 && stack[0] == "$") {
+                result = 1
+            } else {
+                result = 0
+            }
+        } else {
+            sym = input[idx]
+            top = stack[stack.size() - 1]
+            matchIdx = -1
+            r = 0
+            while (r < transitions.size()) {
+                row = transitions[r]
+                if (matchIdx == -1) {
+                    if (row[0] == state && row[1] == sym) {
+                        if (row[2] == "*" || row[2] == top) {
+                            matchIdx = r
+                        }
+                    }
+                }
+                r = r + 1
+            }
+            if (matchIdx == -1) {
+                result = 0
+            } else {
+                row = transitions[matchIdx]
+                state = row[3]
+                action = row[4]
+                if (action == "pop") {
+                    if (stack.size() <= 1) {
+                        result = 0
+                    } else {
+                        stack.pop()
+                        idx = idx + 1
+                    }
+                } else {
+                    stack.push(action)
+                    idx = idx + 1
+                }
+                steps = steps + 1
+            }
+        }
+    }
+    if (result == -1) { result = 0 }
+    return result
+}
+
+transitions = [
+    [0, "(", "*", 0, ")"],
+    [0, ")", ")", 0, "pop"],
+    [0, "[", "*", 0, "]"],
+    [0, "]", "]", 0, "pop"],
+    [0, "{", "*", 0, "}"],
+    [0, "}", "}", 0, "pop"]
+]
+fails = 0
+
+fails = fails + (1 - ok(runPda([], transitions) == 1))
+fails = fails + (1 - ok(runPda(["(", ")"], transitions) == 1))
+fails = fails + (1 - ok(runPda(["[", "]"], transitions) == 1))
+fails = fails + (1 - ok(runPda(["{", "}"], transitions) == 1))
+fails = fails + (1 - ok(runPda(["(", "[", "{", "}", "]", ")"], transitions) == 1))
+fails = fails + (1 - ok(runPda(["(", "[", "]", ")"], transitions) == 1))
+fails = fails + (1 - ok(runPda(["(", "(", ")", "(", ")", ")"], transitions) == 1))
+fails = fails + (1 - ok(runPda(["{", "[", "(", ")", "]", "}"], transitions) == 1))
+
+fails = fails + (1 - ok(runPda(["("], transitions) == 0))
+fails = fails + (1 - ok(runPda([")"], transitions) == 0))
+fails = fails + (1 - ok(runPda([")", "("], transitions) == 0))
+fails = fails + (1 - ok(runPda(["(", "]"], transitions) == 0))
+fails = fails + (1 - ok(runPda(["(", "["], transitions) == 0))
+fails = fails + (1 - ok(runPda(["(", "[", ")", "]"], transitions) == 0))
+fails = fails + (1 - ok(runPda(["(", "[", "]"], transitions) == 0))
+fails = fails + (1 - ok(runPda(["(", ")", ")"], transitions) == 0))
+fails = fails + (1 - ok(runPda(["{", "{", "}", "}", "}"], transitions) == 0))
+fails = fails + (1 - ok(runPda(["(", ")", "]", "["], transitions) == 0))
+
+deep = []
+i = 0
+while (i < 8) {
+    deep.push("(")
+    i = i + 1
+}
+i = 0
+while (i < 8) {
+    deep.push(")")
+    i = i + 1
+}
+fails = fails + (1 - ok(runPda(deep, transitions) == 1))
+print("  transition rules:", transitions.size(), "deep pairs accepted:", runPda(deep, transitions))
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] pushdownAutomatonParenthesesBalanced verified in", elapsed, "ms")
+} else {
+    print("[FAIL] pushdownAutomatonParenthesesBalanced assertion failures:", fails)
+}
