@@ -1,0 +1,237 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// NFA epsilon-closure state set calculation and transition simulation
+
+print("=== Nevaarize NFA Epsilon-Closure State Transitions Suite ===")
+
+func containsState(arr, x) {
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] == x) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func sameSet(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func closeSet(states, epsEdges, stateCount) {
+    visited = []
+    i = 0
+    while (i < stateCount) {
+        visited.push(0)
+        i = i + 1
+    }
+    stack = []
+    i = 0
+    while (i < states.size()) {
+        st = states[i]
+        if (st >= 0 && st < stateCount && visited[st] == 0) {
+            visited[st] = 1
+            stack.push(st)
+        }
+        i = i + 1
+    }
+    while (stack.size() > 0) {
+        cur = stack.pop()
+        e = 0
+        while (e < epsEdges.size()) {
+            if (epsEdges[e][0] == cur) {
+                nxt = epsEdges[e][1]
+                if (visited[nxt] == 0) {
+                    visited[nxt] = 1
+                    stack.push(nxt)
+                }
+            }
+            e = e + 1
+        }
+    }
+    res = []
+    i = 0
+    while (i < stateCount) {
+        if (visited[i] == 1) { res.push(i) }
+        i = i + 1
+    }
+    return res
+}
+
+func closeSingle(start, epsEdges, stateCount) {
+    return closeSet([start], epsEdges, stateCount)
+}
+
+func moveSet(states, ch, symEdges, stateCount) {
+    destFlags = []
+    i = 0
+    while (i < stateCount) {
+        destFlags.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < states.size()) {
+        cur = states[i]
+        e = 0
+        while (e < symEdges.size()) {
+            edge = symEdges[e]
+            if (edge[0] == cur && edge[1] == ch) {
+                destFlags[edge[2]] = 1
+            }
+            e = e + 1
+        }
+        i = i + 1
+    }
+    res = []
+    i = 0
+    while (i < stateCount) {
+        if (destFlags[i] == 1) { res.push(i) }
+        i = i + 1
+    }
+    return res
+}
+
+func nfaStep(states, ch, symEdges, epsEdges, stateCount) {
+    moved = moveSet(states, ch, symEdges, stateCount)
+    return closeSet(moved, epsEdges, stateCount)
+}
+
+func nfaAccepts(start, word, acceptStates, symEdges, epsEdges, stateCount) {
+    current = closeSingle(start, epsEdges, stateCount)
+    i = 0
+    while (i < s.length(word)) {
+        current = nfaStep(current, s.charAt(word, i), symEdges, epsEdges, stateCount)
+        if (current.size() == 0) { return 0 }
+        i = i + 1
+    }
+    i = 0
+    while (i < current.size()) {
+        if (containsState(acceptStates, current[i]) == 1) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+stateCount = 8
+epsEdges = [[0, 1], [0, 6], [6, 1], [6, 7], [7, 7], [4, 5]]
+symEdges = [
+    [1, "a", 1],
+    [1, "b", 1],
+    [1, "a", 2],
+    [2, "b", 3],
+    [3, "b", 4]
+]
+acceptStates = [5]
+
+closure0 = closeSingle(0, epsEdges, stateCount)
+closure7 = closeSingle(7, epsEdges, stateCount)
+closure4 = closeSingle(4, epsEdges, stateCount)
+closure2 = closeSingle(2, epsEdges, stateCount)
+closureUnion = closeSet([0, 2], epsEdges, stateCount)
+closureIdem = closeSet(closure0, epsEdges, stateCount)
+closureEmpty = closeSet([], epsEdges, stateCount)
+
+stepA = nfaStep(closure0, "a", symEdges, epsEdges, stateCount)
+stepB = nfaStep(closure0, "b", symEdges, epsEdges, stateCount)
+stepAB = nfaStep(stepA, "b", symEdges, epsEdges, stateCount)
+stepABB = nfaStep(stepAB, "b", symEdges, epsEdges, stateCount)
+moveRaw0A = moveSet([0], "a", symEdges, stateCount)
+
+failures = 0
+
+if (!sameSet(closure0, [0, 1, 6, 7])) {
+    failures = failures + 1
+    print("  [FAIL] closure of start state mismatch")
+}
+if (!sameSet(closure7, [7])) {
+    failures = failures + 1
+    print("  [FAIL] epsilon self-loop closure mismatch")
+}
+if (!sameSet(closure4, [4, 5])) {
+    failures = failures + 1
+    print("  [FAIL] trailing epsilon closure mismatch")
+}
+if (!sameSet(closure2, [2])) {
+    failures = failures + 1
+    print("  [FAIL] isolated state closure mismatch")
+}
+if (!sameSet(closureUnion, [0, 1, 2, 6, 7])) {
+    failures = failures + 1
+    print("  [FAIL] multi-source closure mismatch")
+}
+if (!sameSet(closureIdem, closure0)) {
+    failures = failures + 1
+    print("  [FAIL] closure idempotence mismatch")
+}
+if (closureEmpty.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty set closure should be empty")
+}
+
+if (!sameSet(stepA, [1, 2])) {
+    failures = failures + 1
+    print("  [FAIL] step on a mismatch")
+}
+if (!sameSet(stepB, [1])) {
+    failures = failures + 1
+    print("  [FAIL] step on b mismatch")
+}
+if (!sameSet(stepAB, [1, 3])) {
+    failures = failures + 1
+    print("  [FAIL] step on ab mismatch")
+}
+if (!sameSet(stepABB, [1, 4, 5])) {
+    failures = failures + 1
+    print("  [FAIL] step on abb mismatch")
+}
+if (moveRaw0A.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] raw symbol move ignored epsilon closure")
+}
+
+if (nfaAccepts(0, "abb", acceptStates, symEdges, epsEdges, stateCount) != 1) {
+    failures = failures + 1
+    print("  [FAIL] NFA should accept abb")
+}
+if (nfaAccepts(0, "aabb", acceptStates, symEdges, epsEdges, stateCount) != 1) {
+    failures = failures + 1
+    print("  [FAIL] NFA should accept aabb")
+}
+if (nfaAccepts(0, "bbabb", acceptStates, symEdges, epsEdges, stateCount) != 1) {
+    failures = failures + 1
+    print("  [FAIL] NFA should accept bbabb")
+}
+if (nfaAccepts(0, "abba", acceptStates, symEdges, epsEdges, stateCount) != 0) {
+    failures = failures + 1
+    print("  [FAIL] NFA should reject abba")
+}
+if (nfaAccepts(0, "ab", acceptStates, symEdges, epsEdges, stateCount) != 0) {
+    failures = failures + 1
+    print("  [FAIL] NFA should reject ab")
+}
+if (nfaAccepts(0, "b", acceptStates, symEdges, epsEdges, stateCount) != 0) {
+    failures = failures + 1
+    print("  [FAIL] NFA should reject b")
+}
+if (nfaAccepts(0, "", acceptStates, symEdges, epsEdges, stateCount) != 0) {
+    failures = failures + 1
+    print("  [FAIL] NFA should reject empty word")
+}
+if (nfaAccepts(0, "abbaba", acceptStates, symEdges, epsEdges, stateCount) != 0) {
+    failures = failures + 1
+    print("  [FAIL] NFA should reject abbaba")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] nfaEpsilonClosureStateTransitions verified in", elapsed, "ms")
+} else {
+    print("[FAIL] nfaEpsilonClosureStateTransitions had", failures, "assertion failures")
+}
