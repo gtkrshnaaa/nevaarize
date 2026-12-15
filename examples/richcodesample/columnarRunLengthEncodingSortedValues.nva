@@ -1,0 +1,336 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Columnar compression using Run-Length Encoding on sorted column values
+print("=== Nevaarize Columnar Run-Length Encoding Suite ===")
+
+failures = 0
+
+func encodeRle(values) {
+    runs = []
+    if (values.size() == 0) {
+        return runs
+    }
+    curVal = values[0]
+    count = 1
+    i = 1
+    while (i < values.size()) {
+        if (values[i] == curVal) {
+            count = count + 1
+        } else {
+            runs.push([curVal, count])
+            curVal = values[i]
+            count = 1
+        }
+        i = i + 1
+    }
+    runs.push([curVal, count])
+    return runs
+}
+
+func decodeRle(runs) {
+    out = []
+    i = 0
+    while (i < runs.size()) {
+        val = runs[i][0]
+        count = runs[i][1]
+        j = 0
+        while (j < count) {
+            out.push(val)
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func totalCount(runs) {
+    total = 0
+    i = 0
+    while (i < runs.size()) {
+        total = total + runs[i][1]
+        i = i + 1
+    }
+    return total
+}
+
+func selectAtInfo(runs, index) {
+    if (index < 0) {
+        return [0, 0]
+    }
+    remaining = index
+    i = 0
+    while (i < runs.size()) {
+        count = runs[i][1]
+        if (remaining < count) {
+            return [runs[i][0], 1]
+        }
+        remaining = remaining - count
+        i = i + 1
+    }
+    return [0, 0]
+}
+
+func runIndexOf(runs, target) {
+    low = 0
+    high = runs.size() - 1
+    while (low <= high) {
+        mid = (low + high) / 2
+        val = runs[mid][0]
+        if (val == target) {
+            return mid
+        } elif (val < target) {
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return -1
+}
+
+func appendValueToRle(runs, value) {
+    if (runs.size() == 0) {
+        runs.push([value, 1])
+        return
+    }
+    lastIdx = runs.size() - 1
+    lastRun = runs[lastIdx]
+    if (lastRun[0] == value) {
+        lastRun[1] = lastRun[1] + 1
+        runs[lastIdx] = lastRun
+    } else {
+        runs.push([value, 1])
+    }
+}
+
+func checkRunsSorted(runs) {
+    i = 0
+    while (i < runs.size()) {
+        if (!(runs[i][1] > 0)) {
+            return 0
+        }
+        if (i > 0 && !(runs[i - 1][0] < runs[i][0])) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func runsEqual(runsA, runsB) {
+    if (runsA.size() != runsB.size()) {
+        return 0
+    }
+    i = 0
+    while (i < runsA.size()) {
+        if (runsA[i][0] != runsB[i][0] || runsA[i][1] != runsB[i][1]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func arrayEqualsInts(arr, expected) {
+    if (arr.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+values = [1, 1, 1, 3, 4, 4, 7, 7, 7, 7, 9]
+expectedRuns = [[1, 3], [3, 1], [4, 2], [7, 4], [9, 1]]
+runs = encodeRle(values)
+if (!runsEqual(runs, expectedRuns)) {
+    failures = failures + 1
+    print("  [FAIL] sample RLE runs mismatch")
+}
+if (runs.size() != 5) {
+    failures = failures + 1
+    print("  [FAIL] sample run count mismatch")
+}
+if (!arrayEqualsInts(decodeRle(runs), values)) {
+    failures = failures + 1
+    print("  [FAIL] sample RLE decode mismatch")
+}
+if (totalCount(runs) != 11) {
+    failures = failures + 1
+    print("  [FAIL] sample total count mismatch")
+}
+if (checkRunsSorted(runs) != 1) {
+    failures = failures + 1
+    print("  [FAIL] sample runs violate sorted invariant")
+}
+
+// Random access by flat index across run boundaries
+sel0 = selectAtInfo(runs, 0)
+sel2 = selectAtInfo(runs, 2)
+sel3 = selectAtInfo(runs, 3)
+sel5 = selectAtInfo(runs, 5)
+sel10 = selectAtInfo(runs, 10)
+sel11 = selectAtInfo(runs, 11)
+selNeg = selectAtInfo(runs, -1)
+if (sel0[1] != 1 || sel0[0] != 1 || sel2[1] != 1 || sel2[0] != 1 || sel3[1] != 1 || sel3[0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] random access on early runs mismatch")
+}
+if (sel5[1] != 1 || sel5[0] != 4 || sel10[1] != 1 || sel10[0] != 9) {
+    failures = failures + 1
+    print("  [FAIL] random access on later runs mismatch")
+}
+if (sel11[1] != 0 || selNeg[1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] out of range random access should not be found")
+}
+
+// Binary search over sorted run values
+if (runIndexOf(runs, 1) != 0 || runIndexOf(runs, 3) != 1 || runIndexOf(runs, 4) != 2 || runIndexOf(runs, 7) != 3 || runIndexOf(runs, 9) != 4) {
+    failures = failures + 1
+    print("  [FAIL] run value binary search mismatch")
+}
+if (runIndexOf(runs, 0) != -1 || runIndexOf(runs, 5) != -1 || runIndexOf(runs, 10) != -1) {
+    failures = failures + 1
+    print("  [FAIL] missing run value search mismatch")
+}
+
+// Empty run list boundary
+emptyRuns = encodeRle([])
+emptyDecodedRuns = decodeRle(emptyRuns)
+if (emptyRuns.size() != 0 || emptyDecodedRuns.size() != 0 || totalCount(emptyRuns) != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty RLE encoding mismatch")
+}
+emptySel = selectAtInfo(emptyRuns, 0)
+if (emptySel[1] != 0 || runIndexOf(emptyRuns, 1) != -1) {
+    failures = failures + 1
+    print("  [FAIL] empty runs access mismatch")
+}
+if (checkRunsSorted(emptyRuns) != 1) {
+    failures = failures + 1
+    print("  [FAIL] empty runs should satisfy sorted invariant")
+}
+
+// All equal boundary
+allEqual = [5, 5, 5, 5]
+runsEqualAll = encodeRle(allEqual)
+if (!runsEqual(runsEqualAll, [[5, 4]])) {
+    failures = failures + 1
+    print("  [FAIL] all equal RLE mismatch")
+}
+if (!arrayEqualsInts(decodeRle(runsEqualAll), allEqual)) {
+    failures = failures + 1
+    print("  [FAIL] all equal decode mismatch")
+}
+allSel3 = selectAtInfo(runsEqualAll, 3)
+allSel4 = selectAtInfo(runsEqualAll, 4)
+if (allSel3[0] != 5 || allSel4[1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] all equal random access boundary mismatch")
+}
+
+// All distinct boundary
+allDistinct = [1, 2, 3, 4, 5]
+runsDistinct = encodeRle(allDistinct)
+if (runsDistinct.size() != 5 || !arrayEqualsInts(decodeRle(runsDistinct), allDistinct)) {
+    failures = failures + 1
+    print("  [FAIL] all distinct RLE mismatch")
+}
+dIdx = 0
+while (dIdx < runsDistinct.size()) {
+    if (runsDistinct[dIdx][1] != 1) {
+        failures = failures + 1
+        print("  [FAIL] all distinct run count should be one")
+    }
+    dIdx = dIdx + 1
+}
+
+// Negative and zero values remain ordered for encoding and binary search
+negVals = [-3, -3, 0, 0, 0, 2]
+runsNeg = encodeRle(negVals)
+if (!runsEqual(runsNeg, [[-3, 2], [0, 3], [2, 1]]) || !arrayEqualsInts(decodeRle(runsNeg), negVals)) {
+    failures = failures + 1
+    print("  [FAIL] negative value RLE mismatch")
+}
+if (runIndexOf(runsNeg, -3) != 0 || runIndexOf(runsNeg, 0) != 1 || runIndexOf(runsNeg, 2) != 2 || runIndexOf(runsNeg, -2) != -1) {
+    failures = failures + 1
+    print("  [FAIL] negative value run search mismatch")
+}
+selNegVal = selectAtInfo(runsNeg, 0)
+selZeroVal = selectAtInfo(runsNeg, 2)
+selTwoVal = selectAtInfo(runsNeg, 5)
+if (selNegVal[0] != -3 || selZeroVal[0] != 0 || selTwoVal[0] != 2) {
+    failures = failures + 1
+    print("  [FAIL] negative value random access mismatch")
+}
+
+// Single element boundary
+singleRuns = encodeRle([42])
+if (!runsEqual(singleRuns, [[42, 1]]) || runIndexOf(singleRuns, 42) != 0) {
+    failures = failures + 1
+    print("  [FAIL] single element RLE mismatch")
+}
+singleSel0 = selectAtInfo(singleRuns, 0)
+singleSel1 = selectAtInfo(singleRuns, 1)
+if (singleSel0[0] != 42 || singleSel1[1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] single element random access mismatch")
+}
+
+// Incremental streaming append encoder
+streamRuns = []
+streamInput = [1, 1, 2, 2, 2, 5]
+sIdx = 0
+while (sIdx < streamInput.size()) {
+    appendValueToRle(streamRuns, streamInput[sIdx])
+    sIdx = sIdx + 1
+}
+if (!runsEqual(streamRuns, [[1, 2], [2, 3], [5, 1]]) || !arrayEqualsInts(decodeRle(streamRuns), streamInput)) {
+    failures = failures + 1
+    print("  [FAIL] streaming append RLE mismatch")
+}
+appendValueToRle(streamRuns, 5)
+if (!runsEqual(streamRuns, [[1, 2], [2, 3], [5, 2]])) {
+    failures = failures + 1
+    print("  [FAIL] streaming append merge with last run mismatch")
+}
+
+// Long run compression boundary
+longValues = []
+i = 0
+while (i < 120) {
+    longValues.push(7)
+    i = i + 1
+}
+longRuns = encodeRle(longValues)
+if (longRuns.size() != 1 || longRuns[0][0] != 7 || longRuns[0][1] != 120) {
+    failures = failures + 1
+    print("  [FAIL] long run encoding mismatch")
+}
+if (!(longRuns.size() < longValues.size()) || totalCount(longRuns) != 120) {
+    failures = failures + 1
+    print("  [FAIL] long run compression ratio mismatch")
+}
+if (!arrayEqualsInts(decodeRle(longRuns), longValues)) {
+    failures = failures + 1
+    print("  [FAIL] long run decode mismatch")
+}
+longLast = selectAtInfo(longRuns, 119)
+longOver = selectAtInfo(longRuns, 120)
+if (longLast[1] != 1 || longLast[0] != 7 || longOver[1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] long run boundary random access mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] columnarRunLengthEncodingSortedValues verified in", elapsed, "ms")
+} else {
+    print("[FAIL] columnarRunLengthEncodingSortedValues had", failures, "assertion failures")
+}
