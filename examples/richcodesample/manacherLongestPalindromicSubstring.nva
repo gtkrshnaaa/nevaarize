@@ -1,0 +1,124 @@
+import stdlib string as s
+import stdlib time as t
+
+print("=== Nevaarize Manacher Longest Palindromic Substring ===")
+suiteStartTime = t.millis()
+
+func manacherLongestLength(text) {
+    n = text.length()
+    if (n == 0) {
+        return 0
+    }
+    odd = []
+    i = 0
+    while (i < n) {
+        odd.push(0)
+        i = i + 1
+    }
+    left = 0
+    right = -1
+    best = 0
+    i = 0
+    while (i < n) {
+        k = 1
+        if (i <= right) {
+            mirror = left + right - i
+            k = odd[mirror]
+            if (right - i + 1 < k) {
+                k = right - i + 1
+            }
+        }
+        while (i - k >= 0 && i + k < n && s.charAt(text, i - k) == s.charAt(text, i + k)) {
+            k = k + 1
+        }
+        odd[i] = k
+        if (i + k - 1 > right) {
+            left = i - k + 1
+            right = i + k - 1
+        }
+        if (2 * k - 1 > best) {
+            best = 2 * k - 1
+        }
+        i = i + 1
+    }
+    even = []
+    i = 0
+    while (i < n) {
+        even.push(0)
+        i = i + 1
+    }
+    left = 0
+    right = -1
+    i = 0
+    while (i < n) {
+        k = 0
+        if (i <= right) {
+            mirror = left + right - i + 1
+            k = even[mirror]
+            if (right - i + 1 < k) {
+                k = right - i + 1
+            }
+        }
+        while (i - k - 1 >= 0 && i + k < n && s.charAt(text, i - k - 1) == s.charAt(text, i + k)) {
+            k = k + 1
+        }
+        even[i] = k
+        if (i + k - 1 > right) {
+            left = i - k
+            right = i + k - 1
+        }
+        if (2 * k > best) {
+            best = 2 * k
+        }
+        i = i + 1
+    }
+    return best
+}
+
+func bruteLongestLength(text) {
+    n = text.length()
+    best = 0
+    i = 0
+    while (i < n) {
+        j = i
+        while (j < n) {
+            valid = 1
+            a = i
+            b = j
+            while (a < b) {
+                if (s.charAt(text, a) != s.charAt(text, b)) {
+                    valid = 0
+                }
+                a = a + 1
+                b = b - 1
+            }
+            if (valid == 1 && j - i + 1 > best) {
+                best = j - i + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return best
+}
+
+samples = ["abacabadabacaba", "abba", "racecar", "abc", "aaaaa", "forgeeksskeegfor"]
+mismatches = 0
+idx = 0
+while (idx < samples.size()) {
+    value = samples[idx]
+    fast = manacherLongestLength(value)
+    slow = bruteLongestLength(value)
+    print("  sample:", value, "manacher:", fast, "brute:", slow)
+    if (fast != slow) {
+        mismatches = mismatches + 1
+    }
+    idx = idx + 1
+}
+
+if (manacherLongestLength("abacabadabacaba") == 15 && manacherLongestLength("abba") == 4 && mismatches == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] manacherLongestPalindromicSubstring verified in", elapsed, "ms")
+} else {
+    print("[FAIL] manacherLongestPalindromicSubstring mismatch count:", mismatches)
+}
