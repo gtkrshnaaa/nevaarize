@@ -1,0 +1,310 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Version vectors for multi-master replication with causal tracking and deterministic conflict resolution.
+
+print("=== Nevaarize Version Vectors Multi-Master Replicas ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func vvGet(vv, key) {
+    if (vv.has(key)) {
+        return vv[key]
+    }
+    return 0
+}
+
+func vvCopy(vv) {
+    out = {}
+    keys = vv.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        out[k] = vv[k]
+        i = i + 1
+    }
+    return out
+}
+
+func vvSum(vv) {
+    total = 0
+    keys = vv.keys()
+    i = 0
+    while (i < keys.size()) {
+        total = total + vv[keys[i]]
+        i = i + 1
+    }
+    return total
+}
+
+func vvIncrement(vv, replica) {
+    out = vvCopy(vv)
+    out[replica] = vvGet(out, replica) + 1
+    return out
+}
+
+func vvMerge(a, b) {
+    out = vvCopy(a)
+    keys = b.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        bv = b[k]
+        if (!out.has(k) || bv > out[k]) {
+            out[k] = bv
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func vvLeq(a, b) {
+    keys = a.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        if (a[k] > vvGet(b, k)) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func vvEqual(a, b) {
+    if (vvLeq(a, b) == 1 && vvLeq(b, a) == 1) {
+        return 1
+    }
+    return 0
+}
+
+// 0 equal, 1 a strictly after b, -1 a strictly before b, 2 concurrent.
+func vvCompare(a, b) {
+    ab = vvLeq(a, b)
+    ba = vvLeq(b, a)
+    if (ab == 1 && ba == 1) {
+        return 0
+    }
+    if (ab == 1 && ba == 0) {
+        return -1
+    }
+    if (ab == 0 && ba == 1) {
+        return 1
+    }
+    return 2
+}
+
+// Entry layout: [value, versionVector, stamp].
+func entryCopy(e) {
+    return [e[0], vvCopy(e[1]), e[2]]
+}
+
+func replicaNew(name) {
+    return [name, {}, {}]
+}
+
+func replicaCopy(rep) {
+    store = {}
+    keys = rep[2].keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        store[k] = entryCopy(rep[2][k])
+        i = i + 1
+    }
+    return [rep[0], vvCopy(rep[1]), store]
+}
+
+func replicaWrite(rep, key, value) {
+    name = rep[0]
+    clock = rep[1]
+    store = rep[2]
+    ticked = vvIncrement(clock, name)
+    vv = vvCopy(ticked)
+    if (store.has(key)) {
+        oldEntry = store[key]
+        vv = vvMerge(vv, oldEntry[1])
+    }
+    stamp = vvSum(vv)
+    store[key] = [value, vv, stamp]
+    rep[1] = vvMerge(ticked, vv)
+    rep[2] = store
+}
+
+func replicaRead(rep, key) {
+    store = rep[2]
+    if (store.has(key)) {
+        return store[key][0]
+    }
+    return -1
+}
+
+// Join of two object entries. Version vectors join componentwise; value and stamp
+// are resolved by a total deterministic order so merge is commutative and associative.
+func mergeEntries(e1, e2) {
+    mergedVv = vvMerge(e1[1], e2[1])
+    chosen = e1
+    if (e2[2] > e1[2]) {
+        chosen = e2
+    } elif (e2[2] == e1[2] && e2[0] > e1[0]) {
+        chosen = e2
+    }
+    return [chosen[0], mergedVv, chosen[2]]
+}
+
+func storeEqual(s1, s2) {
+    keys = s1.keys()
+    keys2 = s2.keys()
+    if (keys.size() != keys2.size()) {
+        return 0
+    }
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        if (!s2.has(k)) {
+            return 0
+        }
+        eqEntry1 = s1[k]
+        eqEntry2 = s2[k]
+        if (eqEntry1[0] != eqEntry2[0] || eqEntry1[2] != eqEntry2[2] || vvEqual(eqEntry1[1], eqEntry2[1]) == 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func syncReplica(target, source) {
+    sourceStore = source[2]
+    targetStore = target[2]
+    keys = sourceStore.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        if (!targetStore.has(k)) {
+            targetStore[k] = entryCopy(sourceStore[k])
+        } else {
+            targetStore[k] = mergeEntries(targetStore[k], sourceStore[k])
+        }
+        i = i + 1
+    }
+    targetClock = vvMerge(target[1], source[1])
+    allKeys = targetStore.keys()
+    j = 0
+    while (j < allKeys.size()) {
+        k2 = allKeys[j]
+        targetClock = vvMerge(targetClock, targetStore[k2][1])
+        j = j + 1
+    }
+    target[1] = targetClock
+    target[2] = targetStore
+}
+
+failures = 0
+
+// Version vector algebra boundaries.
+empty = {}
+vA1 = vvIncrement(empty, "A")
+vB1 = vvIncrement(empty, "B")
+vA2 = vvIncrement(vA1, "A")
+failures = failures + check(vvCompare(empty, empty) == 0, "empty vectors should be equal")
+failures = failures + check(vvCompare(vA2, vA1) == 1, "A2 should causally follow A1")
+failures = failures + check(vvCompare(vA1, vB1) == 2, "independent vectors must be concurrent")
+failures = failures + check(vvEqual(vvMerge(vA1, vB1), vvMerge(vB1, vA1)), "vector merge must be commutative")
+failures = failures + check(vvEqual(vvMerge(vvMerge(vA1, vB1), vA2), vvMerge(vA1, vvMerge(vB1, vA2))), "vector merge must be associative")
+failures = failures + check(vvEqual(vvMerge(vA1, vA1), vA1), "vector merge must be idempotent")
+failures = failures + check(vvGet(vA1, "missing") == 0, "missing replica component should be zero")
+
+// Independent updates on different keys survive replication.
+r1 = replicaNew("r1")
+r2 = replicaNew("r2")
+replicaWrite(r1, "x", 10)
+replicaWrite(r2, "y", 20)
+failures = failures + check(replicaRead(r1, "x") == 10 && replicaRead(r1, "y") == -1, "r1 should only see its local key initially")
+syncReplica(r1, r2)
+syncReplica(r2, r1)
+failures = failures + check(replicaRead(r1, "x") == 10 && replicaRead(r1, "y") == 20, "r1 should receive independent key from r2")
+failures = failures + check(replicaRead(r2, "x") == 10 && replicaRead(r2, "y") == 20, "r2 should receive independent key from r1")
+failures = failures + check(storeEqual(r1[2], r2[2]) == 1, "replicas should converge after sync")
+
+// Causal propagation across replicas.
+c1 = replicaNew("c1")
+c2 = replicaNew("c2")
+replicaWrite(c1, "k", 1)
+oldK = c1[2]["k"]
+syncReplica(c2, c1)
+replicaWrite(c2, "k", 2)
+newK = c2[2]["k"]
+failures = failures + check(vvCompare(newK[1], oldK[1]) == 1, "newer write version should dominate old version")
+failures = failures + check(newK[2] > oldK[2], "causally newer write stamp should increase")
+syncReplica(c1, c2)
+failures = failures + check(replicaRead(c1, "k") == 2, "causal update should propagate back to c1")
+failures = failures + check(storeEqual(c1[2], c2[2]) == 1, "causal replicas should agree")
+
+// Concurrent updates to the same key are detected as conflicts and converge deterministically.
+w1 = replicaNew("w1")
+w2 = replicaNew("w2")
+replicaWrite(w1, "item", 10)
+replicaWrite(w2, "item", 30)
+e1 = w1[2]["item"]
+e2 = w2[2]["item"]
+failures = failures + check(vvCompare(e1[1], e2[1]) == 2, "concurrent same-key writes must be flagged concurrent")
+mergedEntry = mergeEntries(e1, e2)
+failures = failures + check(mergedEntry[0] == 30, "concurrent conflict should resolve to deterministic max value")
+failures = failures + check(vvCompare(mergedEntry[1], e1[1]) == 1 && vvCompare(mergedEntry[1], e2[1]) == 1, "merged version must dominate both concurrent versions")
+failures = failures + check(mergeEntries(e2, e1)[0] == mergedEntry[0], "entry merge must be commutative")
+failures = failures + check(entryCopy(mergeEntries(e1, e2))[2] == mergeEntries(entryCopy(e1), e2)[2], "entry merge stamp must be deterministic")
+syncReplica(w1, w2)
+syncReplica(w2, w1)
+failures = failures + check(replicaRead(w1, "item") == 30 && replicaRead(w2, "item") == 30, "conflicting replicas should converge to same value")
+failures = failures + check(storeEqual(w1[2], w2[2]) == 1, "conflicting replicas should converge to same metadata")
+
+// Repeated sync is idempotent.
+snapshot1 = replicaCopy(w1)
+syncReplica(w1, w2)
+syncReplica(w2, w1)
+failures = failures + check(storeEqual(snapshot1[2], w1[2]) == 1, "repeated sync must not change converged state")
+
+// Three replica convergence across overlapping keys.
+a = replicaNew("a")
+b = replicaNew("b")
+c = replicaNew("c")
+replicaWrite(a, "p", 5)
+replicaWrite(b, "q", 6)
+replicaWrite(c, "r", 7)
+replicaWrite(b, "p", 8)
+pairs = [[0, 1], [1, 2], [2, 0]]
+roundIdx = 0
+replicas = [a, b, c]
+while (roundIdx < 3) {
+    pIdx = 0
+    while (pIdx < pairs.size()) {
+        xIdx = pairs[pIdx][0]
+        yIdx = pairs[pIdx][1]
+        syncReplica(replicas[xIdx], replicas[yIdx])
+        syncReplica(replicas[yIdx], replicas[xIdx])
+        pIdx = pIdx + 1
+    }
+    roundIdx = roundIdx + 1
+}
+failures = failures + check(storeEqual(a[2], b[2]) == 1 && storeEqual(b[2], c[2]) == 1, "three replicas should fully converge")
+failures = failures + check(replicaRead(a, "p") == 8 && replicaRead(a, "q") == 6 && replicaRead(a, "r") == 7, "all keys should replicate to every node")
+
+// Sync with an empty replica and read of missing key boundary.
+emptyRep = replicaNew("empty")
+syncReplica(emptyRep, a)
+failures = failures + check(storeEqual(emptyRep[2], a[2]) == 1, "empty replica should receive complete store")
+failures = failures + check(replicaRead(emptyRep, "absent") == -1, "missing key read should return minus one")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] versionVectorsMultiMasterReplicas verified in", elapsed, "ms")
+} else {
+    print("[FAIL] versionVectorsMultiMasterReplicas had", failures, "assertion failures")
+}
