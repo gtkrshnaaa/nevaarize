@@ -1,0 +1,330 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Kademlia DHT routing with XOR distance metric and k-bucket routing tables.
+
+print("=== Nevaarize Kademlia DHT XOR Distance KBuckets ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+// Bitwise XOR computed without bitwise syntax to keep arithmetic portable.
+func xorInt(a, b) {
+    res = 0
+    place = 1
+    x = a
+    y = b
+    while (x > 0 || y > 0) {
+        dx = x % 2
+        dy = y % 2
+        if (dx != dy) {
+            res = res + place
+        }
+        x = (x - dx) / 2
+        y = (y - dy) / 2
+        place = place * 2
+    }
+    return res
+}
+
+func bitAt(x, bit) {
+    p = 1
+    bitIdx = 0
+    while (bitIdx < bit) {
+        p = p * 2
+        bitIdx = bitIdx + 1
+    }
+    q = (x - (x % p)) / p
+    return q % 2
+}
+
+// Bucket index equals shared prefix length from most significant bit.
+func kadBucketIndex(refId, nodeId, m) {
+    if (refId == nodeId) {
+        return -1
+    }
+    bit = m - 1
+    while (bit >= 0) {
+        if (bitAt(refId, bit) != bitAt(nodeId, bit)) {
+            return m - 1 - bit
+        }
+        bit = bit - 1
+    }
+    return -1
+}
+
+func kadNewTable(newSelfId, m) {
+    buckets = []
+    newIdx = 0
+    while (newIdx < m) {
+        buckets.push([])
+        newIdx = newIdx + 1
+    }
+    return [newSelfId, buckets]
+}
+
+// Inserts a node into its prefix bucket. Existing node refreshes position.
+// Full bucket retains the k closest nodes by XOR distance to self.
+func kadInsert(table, nodeId, k, m) {
+    insertSelfId = table[0]
+    buckets = table[1]
+    if (nodeId == insertSelfId) {
+        return 0
+    }
+    idx = kadBucketIndex(insertSelfId, nodeId, m)
+    if (idx < 0) {
+        return 0
+    }
+    bucket = buckets[idx]
+    existingPos = -1
+    insertIdx = 0
+    while (insertIdx < bucket.size()) {
+        if (bucket[insertIdx] == nodeId) {
+            existingPos = insertIdx
+        }
+        insertIdx = insertIdx + 1
+    }
+    if (existingPos >= 0) {
+        rebuilt = []
+        insertIdx = 0
+        while (insertIdx < bucket.size()) {
+            if (bucket[insertIdx] != nodeId) {
+                rebuilt.push(bucket[insertIdx])
+            }
+            insertIdx = insertIdx + 1
+        }
+        rebuilt.push(nodeId)
+        buckets[idx] = rebuilt
+        table[1] = buckets
+        return 0
+    }
+    if (bucket.size() < k) {
+        bucket.push(nodeId)
+        buckets[idx] = bucket
+        table[1] = buckets
+        return 1
+    }
+    worstIdx = 0
+    worstDist = xorInt(insertSelfId, bucket[0])
+    insertIdx = 1
+    while (insertIdx < bucket.size()) {
+        d = xorInt(insertSelfId, bucket[insertIdx])
+        if (d > worstDist) {
+            worstDist = d
+            worstIdx = insertIdx
+        }
+        insertIdx = insertIdx + 1
+    }
+    newDist = xorInt(insertSelfId, nodeId)
+    if (newDist < worstDist) {
+        bucket[worstIdx] = nodeId
+        buckets[idx] = bucket
+        table[1] = buckets
+        return 1
+    }
+    return 0
+}
+
+func kadAllNodes(table) {
+    res = []
+    buckets = table[1]
+    scanIdx = 0
+    while (scanIdx < buckets.size()) {
+        bucket = buckets[scanIdx]
+        j = 0
+        while (j < bucket.size()) {
+            res.push(bucket[j])
+            j = j + 1
+        }
+        scanIdx = scanIdx + 1
+    }
+    return res
+}
+
+func kadSortByDistance(nodes, targetId) {
+    res = []
+    sortIdx = 0
+    while (sortIdx < nodes.size()) {
+        node = nodes[sortIdx]
+        dist = xorInt(node, targetId)
+        out = []
+        sortInserted = 0
+        j = 0
+        while (j < res.size()) {
+            dj = xorInt(res[j], targetId)
+            if (sortInserted == 0 && dist < dj) {
+                out.push(node)
+                sortInserted = 1
+            }
+            out.push(res[j])
+            j = j + 1
+        }
+        if (sortInserted == 0) {
+            out.push(node)
+        }
+        res = out
+        sortIdx = sortIdx + 1
+    }
+    return res
+}
+
+func kadClosest(table, targetId, count, m) {
+    nodes = kadAllNodes(table)
+    sortedNodes = kadSortByDistance(nodes, targetId)
+    out = []
+    limit = count
+    if (limit > sortedNodes.size()) {
+        limit = sortedNodes.size()
+    }
+    closestIdx = 0
+    while (closestIdx < limit) {
+        out.push(sortedNodes[closestIdx])
+        closestIdx = closestIdx + 1
+    }
+    return out
+}
+
+func kadRouteNext(table, targetId, m) {
+    closest = kadClosest(table, targetId, 1, m)
+    if (closest.size() == 0) {
+        return -1
+    }
+    return closest[0]
+}
+
+func nodeInList(list, node) {
+    listIdx = 0
+    while (listIdx < list.size()) {
+        if (list[listIdx] == node) {
+            return 1
+        }
+        listIdx = listIdx + 1
+    }
+    return 0
+}
+
+failures = 0
+
+// XOR metric basic values and properties.
+failures = failures + check(xorInt(0, 0) == 0, "xor of identical zero must be zero")
+failures = failures + check(xorInt(5, 5) == 0, "xor distance to self must be zero")
+failures = failures + check(xorInt(5, 3) == 6, "xor 5 and 3 must equal 6")
+failures = failures + check(xorInt(200, 100) == 172, "xor 200 and 100 must equal 172")
+failures = failures + check(xorInt(240, 15) == 255, "xor 240 and 15 must equal 255")
+failures = failures + check(xorInt(0, 255) == 255, "xor 0 and 255 must equal 255")
+failures = failures + check(xorInt(255, 255) == 0, "xor 255 with itself must be zero")
+
+symErrors = 0
+a = 0
+while (a < 256) {
+    b = (a * 37 + 11) % 256
+    d1 = xorInt(a, b)
+    d2 = xorInt(b, a)
+    if (d1 != d2) {
+        symErrors = symErrors + 1
+    }
+    if (a != b && d1 == 0) {
+        symErrors = symErrors + 1
+    }
+    if (d1 < 0 || d1 >= 256) {
+        symErrors = symErrors + 1
+    }
+    a = a + 1
+}
+failures = failures + check(symErrors == 0, "xor metric symmetry and range violated")
+
+// Bucket prefix indexing checks (m equals 8).
+failures = failures + check(kadBucketIndex(0, 0, 8) == -1, "self node should have no bucket")
+failures = failures + check(kadBucketIndex(0, 128, 8) == 0, "MSB difference must map to bucket 0")
+failures = failures + check(kadBucketIndex(0, 255, 8) == 0, "MSB difference node 255 must map to bucket 0")
+failures = failures + check(kadBucketIndex(0, 64, 8) == 1, "bit 6 difference must map to bucket 1")
+failures = failures + check(kadBucketIndex(0, 1, 8) == 7, "LSB difference must map to bucket 7")
+failures = failures + check(kadBucketIndex(170, 175, 8) == 5, "shared 5-bit prefix must map to bucket 5")
+
+// Routing table with generous k for complete distance queries.
+selfId = 42
+table = kadNewTable(selfId, 8)
+nodesToAdd = [1, 2, 3, 50, 51, 60, 100, 120, 200, 201, 202, 203, 204, 205, 206, 207]
+inserted = 0
+i = 0
+while (i < nodesToAdd.size()) {
+    inserted = inserted + kadInsert(table, nodesToAdd[i], 16, 8)
+    i = i + 1
+}
+failures = failures + check(inserted == 16, "all 16 nodes should insert into k-bucket table")
+failures = failures + check(kadAllNodes(table).size() == 16, "table should hold 16 stored nodes")
+failures = failures + check(kadAllNodes(table).size() == 16, "table node count must equal inserted nodes")
+failures = failures + check(kadInsert(table, 201, 16, 8) == 0, "duplicate insertion must report unchanged")
+failures = failures + check(kadAllNodes(table).size() == 16, "duplicate insertion must not inflate table")
+failures = failures + check(kadInsert(table, selfId, 16, 8) == 0, "self insertion must be ignored")
+failures = failures + check(kadAllNodes(table).size() == 16, "self insertion must not change table")
+
+closest200 = kadClosest(table, 200, 3, 8)
+failures = failures + check(closest200.size() == 3, "closest query should return 3 nodes")
+failures = failures + check(closest200[0] == 200 && closest200[1] == 201 && closest200[2] == 202, "closest nodes to 200 mismatch")
+closest0 = kadClosest(table, 0, 3, 8)
+failures = failures + check(closest0.size() == 3 && closest0[0] == 1 && closest0[1] == 2 && closest0[2] == 3, "closest nodes to zero mismatch")
+failures = failures + check(kadRouteNext(table, 200, 8) == 200, "routing toward exact node id must return that node")
+
+emptyClosest = kadClosest(table, 0, 0, 8)
+failures = failures + check(emptyClosest.size() == 0, "closest count zero must return empty array")
+allClosest = kadClosest(table, 0, 100, 8)
+failures = failures + check(allClosest.size() == 16, "closest count exceeding table size must return all nodes")
+sortedOk = 1
+i = 1
+while (i < allClosest.size()) {
+    prevDist = xorInt(allClosest[i - 1], 0)
+    curDist = xorInt(allClosest[i], 0)
+    if (prevDist > curDist) {
+        sortedOk = 0
+    }
+    i = i + 1
+}
+failures = failures + check(sortedOk == 1, "closest results must be sorted by increasing XOR distance")
+failures = failures + check(allClosest[0] == 1 && allClosest[15] == 207, "full distance ordering boundaries mismatch")
+
+// Full bucket capacity and replacement policy with k equals 3.
+tableSmall = kadNewTable(0, 8)
+kLimit = 3
+r1 = kadInsert(tableSmall, 200, kLimit, 8)
+r2 = kadInsert(tableSmall, 150, kLimit, 8)
+r3 = kadInsert(tableSmall, 240, kLimit, 8)
+failures = failures + check(r1 == 1 && r2 == 1 && r3 == 1, "initial k-bucket inserts should succeed")
+failures = failures + check(tableSmall[1][0].size() == 3, "bucket should reach capacity k")
+r4 = kadInsert(tableSmall, 130, kLimit, 8)
+failures = failures + check(r4 == 1, "closer node should replace farthest in full bucket")
+r5 = kadInsert(tableSmall, 160, kLimit, 8)
+failures = failures + check(r5 == 1, "second closer node should replace next farthest")
+bucketZero = tableSmall[1][0]
+failures = failures + check(bucketZero.size() == 3, "bucket must remain at capacity k")
+failures = failures + check(nodeInList(bucketZero, 130) == 1 && nodeInList(bucketZero, 150) == 1 && nodeInList(bucketZero, 160) == 1, "bucket must contain k closest nodes")
+failures = failures + check(nodeInList(bucketZero, 200) == 0 && nodeInList(bucketZero, 240) == 0, "farther nodes must be evicted")
+farInsert = kadInsert(tableSmall, 250, kLimit, 8)
+failures = failures + check(farInsert == 0, "node farther than all bucket members must be rejected")
+failures = failures + check(tableSmall[1][0].size() == 3, "rejected insert must preserve bucket size")
+dupRefresh = kadInsert(tableSmall, 130, kLimit, 8)
+failures = failures + check(dupRefresh == 0 && tableSmall[1][0].size() == 3, "bucket refresh must not change membership")
+failures = failures + check(nodeInList(tableSmall[1][0], 130) == 1, "refreshed node must remain in bucket")
+
+// All entries in bucket zero share the MSB difference from self zero.
+bucketIdxCheck = 1
+i = 0
+while (i < tableSmall[1][0].size()) {
+    if (kadBucketIndex(0, tableSmall[1][0][i], 8) != 0) {
+        bucketIdxCheck = 0
+    }
+    i = i + 1
+}
+failures = failures + check(bucketIdxCheck == 1, "full bucket members must all belong to bucket zero")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] kademliaDHTXorDistanceKBuckets verified in", elapsed, "ms")
+} else {
+    print("[FAIL] kademliaDHTXorDistanceKBuckets had", failures, "assertion failures")
+}
