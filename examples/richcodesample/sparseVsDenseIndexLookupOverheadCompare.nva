@@ -1,0 +1,173 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Evaluation of sparse versus dense index storage overhead and lookup comparisons
+print("=== Nevaarize Sparse vs Dense Index Lookup Overhead Compare ===")
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func buildSparse(keys, blockSize) {
+    sparseKeys = []
+    sparseStarts = []
+    i = 0
+    while (i < keys.size()) {
+        sparseKeys.push(keys[i])
+        sparseStarts.push(i)
+        i = i + blockSize
+    }
+    return [sparseKeys, sparseStarts]
+}
+
+func denseLookup(keys, target, counter) {
+    lo = 0
+    hi = keys.size() - 1
+    while (lo <= hi) {
+        counter[0] = counter[0] + 1
+        mid = (lo + hi) / 2
+        if (keys[mid] == target) { return mid }
+        if (keys[mid] < target) {
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return -1
+}
+
+func sparseLookup(keys, sparseKeys, sparseStarts, blockSize, target, counter) {
+    lo = 0
+    hi = sparseKeys.size() - 1
+    block = -1
+    while (lo <= hi) {
+        counter[0] = counter[0] + 1
+        mid = (lo + hi) / 2
+        if (sparseKeys[mid] <= target) {
+            block = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    if (block < 0) { return -1 }
+    start = sparseStarts[block]
+    end = start + blockSize
+    if (end > keys.size()) { end = keys.size() }
+    i = start
+    while (i < end) {
+        counter[0] = counter[0] + 1
+        if (keys[i] == target) { return i }
+        if (keys[i] > target) { return -1 }
+        i = i + 1
+    }
+    return -1
+}
+
+fails = 0
+
+tinyKeys = [1, 4, 7, 10, 13, 16]
+tinySparse = buildSparse(tinyKeys, 2)
+tinyC = [0]
+fails = fails + (1 - ok(denseLookup(tinyKeys, 10, tinyC) == 3))
+fails = fails + (1 - ok(sparseLookup(tinyKeys, tinySparse[0], tinySparse[1], 2, 10, tinyC) == 3))
+fails = fails + (1 - ok(denseLookup(tinyKeys, 5, tinyC) == -1))
+fails = fails + (1 - ok(sparseLookup(tinyKeys, tinySparse[0], tinySparse[1], 2, 5, tinyC) == -1))
+fails = fails + (1 - ok(denseLookup(tinyKeys, 0, tinyC) == -1))
+fails = fails + (1 - ok(sparseLookup(tinyKeys, tinySparse[0], tinySparse[1], 2, 0, tinyC) == -1))
+fails = fails + (1 - ok(sparseLookup(tinyKeys, tinySparse[0], tinySparse[1], 2, 20, tinyC) == -1))
+print("Tiny sparse index lookup boundary checks passed")
+
+rowCount = 512
+keys = []
+i = 0
+while (i < rowCount) {
+    keys.push(i * 3 + 1)
+    i = i + 1
+}
+
+presentTargets = []
+presentRows = []
+i = 0
+while (i < 250) {
+    row = (i * 37 + 5) % rowCount
+    presentTargets.push(keys[row])
+    presentRows.push(row)
+    i = i + 1
+}
+presentTargets.push(keys[0])
+presentRows.push(0)
+presentTargets.push(keys[rowCount - 1])
+presentRows.push(rowCount - 1)
+
+absentTargets = []
+absentTargets.push(0)
+absentTargets.push(2)
+absentTargets.push(1537)
+absentTargets.push(1538)
+absentTargets.push(2039)
+i = 0
+while (i < 100) {
+    absentTargets.push(i * 3 + 2)
+    i = i + 1
+}
+i = 1
+while (i <= 100) {
+    absentTargets.push(i * 3)
+    i = i + 1
+}
+
+totalQueries = presentTargets.size() + absentTargets.size()
+prevEntries = rowCount + 1
+blockList = [1, 2, 4, 8, 16, 32, 64]
+bi = 0
+while (bi < blockList.size()) {
+    blockSize = blockList[bi]
+    sparse = buildSparse(keys, blockSize)
+    sparseKeys = sparse[0]
+    sparseStarts = sparse[1]
+    expectedEntries = (rowCount + blockSize - 1) / blockSize
+    fails = fails + (1 - ok(sparseKeys.size() == expectedEntries))
+    fails = fails + (1 - ok(sparseStarts.size() == expectedEntries))
+    fails = fails + (1 - ok(sparseKeys.size() < prevEntries))
+    if (blockSize == 1) {
+        fails = fails + (1 - ok(sparseKeys.size() == rowCount))
+    }
+    prevEntries = sparseKeys.size()
+
+    denseCounter = [0]
+    sparseCounter = [0]
+    mismatchCount = 0
+    i = 0
+    while (i < presentTargets.size()) {
+        target = presentTargets[i]
+        expectedRow = presentRows[i]
+        dRow = denseLookup(keys, target, denseCounter)
+        sRow = sparseLookup(keys, sparseKeys, sparseStarts, blockSize, target, sparseCounter)
+        if (dRow != expectedRow || sRow != expectedRow) { mismatchCount = mismatchCount + 1 }
+        i = i + 1
+    }
+    i = 0
+    while (i < absentTargets.size()) {
+        target = absentTargets[i]
+        dRow = denseLookup(keys, target, denseCounter)
+        sRow = sparseLookup(keys, sparseKeys, sparseStarts, blockSize, target, sparseCounter)
+        if (dRow != -1 || sRow != -1) { mismatchCount = mismatchCount + 1 }
+        i = i + 1
+    }
+    fails = fails + (1 - ok(mismatchCount == 0))
+    fails = fails + (1 - ok(denseCounter[0] <= totalQueries * 10))
+    if (blockSize >= 16) {
+        fails = fails + (1 - ok(sparseCounter[0] > denseCounter[0]))
+    }
+    print("Block", blockSize, "sparse entries", sparseKeys.size(), "dense comparisons", denseCounter[0], "sparse comparisons", sparseCounter[0])
+    bi = bi + 1
+}
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] sparseVsDenseIndexLookupOverheadCompare verified in", elapsed, "ms")
+} else {
+    print("[FAIL] sparseVsDenseIndexLookupOverheadCompare assertion failures:", fails)
+}
