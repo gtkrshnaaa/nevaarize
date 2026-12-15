@@ -4,7 +4,7 @@
 
 - Default transport is newline-delimited JSON frames over `stdin` and `stdout`.
 - Unix domain socket transport: set `HARNESS_TRANSPORT=unix` and `HARNESS_SOCKET_PATH=/path.sock`. The reference harness listens, accepts one client, and serves identical NDJSON frames until client EOF or shutdown.
-- HTTP adapter transport: `docs/harness/httpHarness.nva` serves `POST /rpc` with one JSON request body per request and returns one JSON response body. Streaming event methods remain NDJSON only.
+- HTTP adapter transport: `examples/harness/httpHarness.nva` serves `POST /rpc` with one JSON request body per request and returns one JSON response body. Streaming event methods remain NDJSON only.
 - Each frame is one compact JSON object followed by a single LF byte.
 - `stdout` carries protocol frames only. Diagnostics must use `stderr` or `harness.log`.
 - Frame size is capped by `NEVAARIZE_HARNESS_MAX_LINE_BYTES` (default 16 MiB). Oversized frames are drained and reported with error code `-32700` and message `frame_too_large`.

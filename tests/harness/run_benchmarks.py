@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / "bin" / "nevaarize"
 BENCH_STDLIB = ROOT / "tests" / "harness" / "benchStdlib.nva"
-HARNESS = ROOT / "docs" / "harness" / "echoHarness.nva"
+HARNESS = ROOT / "examples" / "harness" / "echoHarness.nva"
 PY_HARNESS = ROOT / "tests" / "harness" / "reference_echo.py"
 JS_HARNESS = ROOT / "tests" / "harness" / "reference_echo.js"
 GO_HARNESS = ROOT / "tests" / "harness" / "reference_echo.go"

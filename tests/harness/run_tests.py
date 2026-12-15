@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / "bin" / "nevaarize"
-HARNESS = ROOT / "docs" / "harness" / "echoHarness.nva"
+HARNESS = ROOT / "examples" / "harness" / "echoHarness.nva"
 UNIT = ROOT / "tests" / "harness" / "unitStdlib.nva"
 
 
@@ -317,7 +317,7 @@ def run_unix_transport():
 
 def run_http_transport():
     failures = []
-    script = ROOT / "docs" / "harness" / "httpHarness.nva"
+    script = ROOT / "examples" / "harness" / "httpHarness.nva"
     proc = subprocess.Popen(
         [str(BINARY), str(script)],
         stdin=subprocess.PIPE,

@@ -71,4 +71,4 @@ while (running == 1) {
 }
 ```
 
-See `docs/harness/echoHarness.nva` for the full reference harness implementing JSON-RPC style ping, capabilities, metrics, echo, streaming events, job cancellation, and graceful shutdown.
+See `examples/harness/echoHarness.nva` for the full reference harness implementing JSON-RPC style ping, capabilities, metrics, echo, streaming events, job cancellation, and graceful shutdown.

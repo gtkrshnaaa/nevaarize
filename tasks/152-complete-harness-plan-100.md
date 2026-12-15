@@ -27,9 +27,9 @@ Issues: remaining plan milestones after task-151
 - STRESS_GC golden+torture: 14/14 passed.
 - Fuzz targets built and ran in portable ASan driver mode: frontend 10,376 mutations, JIT 1,069 mutations, JSON 15,379 mutations, 0 crashes.
 - Benchmarks in sandbox: Nevaarize echo 32,382 msg/s vs Go 53,337, Rust 44,863, Python 16,976, Node 4,350. Buffer append 200k 3 ms, JSON parse 1k 4 ms, stringify 1k 3 ms.
-- Package artifact created: `dist/nevaarize-harness-1.0.0-linux-x64.tar.gz`, SHA-256 `ed03db98b1457d0847ab97c63883f056e6217d29f77bccba0a961f75530d728a`.
+- Package artifact created: `dist/nevaarize-harness-1.0.0-linux-x64.tar.gz`, refreshed SHA-256 `477fbd6d07bbd9d4b526ce436dc2bd5e3a3f62448235aff3017ab8fbb8243f96` after moving harness examples to `examples/harness/`.
 
 ## Context / Notes
 - New stdlib functions cover streaming JSON handles, string view handles, transport control, capability bits, session/job registry, and isolated worker execution.
-- Additional transports: Unix domain socket via harness runtime, HTTP adapter script at `docs/harness/httpHarness.nva`.
+- Additional transports: Unix domain socket via harness runtime, HTTP adapter script at `examples/harness/httpHarness.nva`.
 - Toolchain image now includes Node.js, Go, and Rust for comparative benchmarks inside the sandbox.

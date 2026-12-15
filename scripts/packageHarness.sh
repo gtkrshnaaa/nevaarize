@@ -9,11 +9,11 @@ STAGE="${ROOT}/dist/stage/${NAME}"
 "${ROOT}/scripts/test.sh" build
 
 rm -rf "${ROOT}/dist/stage"
-mkdir -p "${STAGE}/bin" "${STAGE}/docs/harness" "${STAGE}/docs/stdlib"
+mkdir -p "${STAGE}/bin" "${STAGE}/examples/harness" "${STAGE}/docs/harness" "${STAGE}/docs/stdlib"
 
 cp "${ROOT}/bin/nevaarize" "${STAGE}/bin/nevaarize"
-cp "${ROOT}/docs/harness/echoHarness.nva" "${STAGE}/docs/harness/"
-cp "${ROOT}/docs/harness/httpHarness.nva" "${STAGE}/docs/harness/"
+cp "${ROOT}/examples/harness/echoHarness.nva" "${STAGE}/examples/harness/"
+cp "${ROOT}/examples/harness/httpHarness.nva" "${STAGE}/examples/harness/"
 cp "${ROOT}/docs/harness/protocol.md" "${STAGE}/docs/harness/"
 cp "${ROOT}/docs/harness/BENCHMARKS.md" "${STAGE}/docs/harness/"
 cp "${ROOT}/docs/stdlib/buffer.md" "${STAGE}/docs/stdlib/"
@@ -32,20 +32,20 @@ Run the stdio reference harness:
 
 \`\`\`bash
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"system.ping"}' \\
-  | ./bin/nevaarize docs/harness/echoHarness.nva
+  | ./bin/nevaarize examples/harness/echoHarness.nva
 \`\`\`
 
 Unix socket transport:
 
 \`\`\`bash
 HARNESS_TRANSPORT=unix HARNESS_SOCKET_PATH=/tmp/nevaarize.sock \\
-  ./bin/nevaarize docs/harness/echoHarness.nva
+  ./bin/nevaarize examples/harness/echoHarness.nva
 \`\`\`
 
 HTTP adapter:
 
 \`\`\`bash
-./bin/nevaarize docs/harness/httpHarness.nva
+./bin/nevaarize examples/harness/httpHarness.nva
 \`\`\`
 
 See docs/harness/protocol.md for the wire contract and docs/harness/BENCHMARKS.md for benchmark methodology.
