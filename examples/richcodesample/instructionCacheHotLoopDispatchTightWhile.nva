@@ -1,0 +1,45 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Tight while loop executing ten million iterations to stress dispatch stability
+print("=== Nevaarize Instruction Cache Hot Loop Dispatch Tight While Suite ===")
+
+failureCount = [0]
+func check(cond, label) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+zeroCounter = 0
+while (zeroCounter < 0) {
+    zeroCounter = zeroCounter + 1
+}
+check(zeroCounter == 0, "zero bound loop executes zero iterations")
+
+smallCounter = 0
+while (smallCounter < 5) {
+    smallCounter = smallCounter + 1
+}
+check(smallCounter == 5, "small bound loop executes five iterations")
+
+limit = 10000000
+counter = 0
+checksum = 0
+while (counter < limit) {
+    checksum = checksum + 1
+    counter = counter + 1
+}
+check(counter == limit, "counter reaches ten million exactly")
+check(checksum == limit, "checksum reaches ten million exactly")
+check(counter == 10000000, "counter constant boundary check")
+check(checksum == 10000000, "checksum constant boundary check")
+
+print("  hot loop iterations:", counter, "checksum:", checksum)
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] instructionCacheHotLoopDispatchTightWhile verified in", elapsed, "ms")
+} else {
+    print("[FAIL] instructionCacheHotLoopDispatchTightWhile assertion failures:", failureCount[0])
+}
