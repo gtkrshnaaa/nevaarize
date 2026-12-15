@@ -1,0 +1,371 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Region based memory management with nested lifetime regions.
+// Manager layout: [regions, stack, objects, totalAllocated, totalFreed]
+// Region layout: [id, name, parentId, activeFlag, objectIds]
+// Object layout: [id, regionId, aliveFlag, value, refs]
+
+print("=== Nevaarize Region Based Memory Lifetime Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] regionBasedMemoryLifetimeDisposal " + label)
+    }
+    return 0
+}
+
+func createManager() {
+    return [[], [], [], 0, 0]
+}
+
+func enterRegion(manager, name) {
+    parent = -1
+    if (manager[1].size() > 0) {
+        parent = manager[1][manager[1].size() - 1]
+    }
+    rid = manager[0].size()
+    manager[0].push([rid, name, parent, 1, []])
+    manager[1].push(rid)
+    return rid
+}
+
+func currentRegion(manager) {
+    if (manager[1].size() == 0) {
+        return -1
+    }
+    return manager[1][manager[1].size() - 1]
+}
+
+func allocateObject(manager, value) {
+    rid = currentRegion(manager)
+    if (rid < 0) {
+        return -1
+    }
+    if (manager[0][rid][3] == 0) {
+        return -1
+    }
+    objId = manager[2].size()
+    manager[2].push([objId, rid, 1, value, []])
+    manager[0][rid][4].push(objId)
+    manager[3] = manager[3] + 1
+    return objId
+}
+
+func isObjectAlive(manager, objId) {
+    if (objId < 0 || objId >= manager[2].size()) {
+        return 0
+    }
+    return manager[2][objId][2]
+}
+
+func regionOfObject(manager, objId) {
+    if (objId < 0 || objId >= manager[2].size()) {
+        return -1
+    }
+    return manager[2][objId][1]
+}
+
+func addReference(manager, fromId, toId) {
+    if (isObjectAlive(manager, fromId) == 0 || isObjectAlive(manager, toId) == 0) {
+        return -1
+    }
+    manager[2][fromId][4].push(toId)
+    return 0
+}
+
+func isReferenceValid(manager, fromId, toId) {
+    if (isObjectAlive(manager, fromId) == 0) {
+        return 0
+    }
+    refs = manager[2][fromId][4]
+    found = 0
+    i = 0
+    while (i < refs.size()) {
+        if (refs[i] == toId) {
+            found = 1
+        }
+        i = i + 1
+    }
+    if (found == 0) {
+        return 0
+    }
+    if (isObjectAlive(manager, toId) == 0) {
+        return 0
+    }
+    targetRegion = manager[2][toId][1]
+    if (targetRegion < 0 || targetRegion >= manager[0].size()) {
+        return 0
+    }
+    if (manager[0][targetRegion][3] == 0) {
+        return 0
+    }
+    return 1
+}
+
+func freeRegionObjects(manager, rid) {
+    region = manager[0][rid]
+    objIds = region[4]
+    count = 0
+    i = 0
+    while (i < objIds.size()) {
+        objId = objIds[i]
+        if (objId >= 0 && objId < manager[2].size()) {
+            obj = manager[2][objId]
+            if (obj[2] == 1) {
+                obj[2] = 0
+                obj[3] = -1
+                obj[4] = []
+                count = count + 1
+                manager[4] = manager[4] + 1
+            }
+        }
+        i = i + 1
+    }
+    region[4] = []
+    return count
+}
+
+func disposeRegion(manager, rid) {
+    if (rid < 0 || rid >= manager[0].size()) {
+        return 0
+    }
+    if (manager[0][rid][3] == 0) {
+        return 0
+    }
+    pending = [rid]
+    freed = 0
+    while (pending.size() > 0) {
+        current = pending[pending.size() - 1]
+        pending.pop()
+        if (manager[0][current][3] == 1) {
+            regions = manager[0]
+            i = 0
+            while (i < regions.size()) {
+                if (regions[i][2] == current && regions[i][3] == 1) {
+                    pending.push(i)
+                }
+                i = i + 1
+            }
+            regions[current][3] = 0
+            freed = freed + freeRegionObjects(manager, current)
+        }
+    }
+    newStack = []
+    i = 0
+    while (i < manager[1].size()) {
+        sid = manager[1][i]
+        if (manager[0][sid][3] == 1) {
+            newStack.push(sid)
+        }
+        i = i + 1
+    }
+    manager[1] = newStack
+    return freed
+}
+
+func exitRegion(manager) {
+    if (manager[1].size() == 0) {
+        return -1
+    }
+    rid = manager[1][manager[1].size() - 1]
+    manager[1].pop()
+    disposeRegion(manager, rid)
+    return rid
+}
+
+func liveObjectCount(manager) {
+    count = 0
+    i = 0
+    while (i < manager[2].size()) {
+        if (manager[2][i][2] == 1) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func activeRegionCount(manager) {
+    count = 0
+    i = 0
+    while (i < manager[0].size()) {
+        if (manager[0][i][3] == 1) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func danglingRefCount(manager) {
+    count = 0
+    i = 0
+    while (i < manager[2].size()) {
+        obj = manager[2][i]
+        if (obj[2] == 1) {
+            refs = obj[4]
+            j = 0
+            while (j < refs.size()) {
+                target = refs[j]
+                if (target < 0 || target >= manager[2].size()) {
+                    count = count + 1
+                } elif (manager[2][target][2] == 0) {
+                    count = count + 1
+                } elif (manager[0][manager[2][target][1]][3] == 0) {
+                    count = count + 1
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    return count
+}
+
+m = createManager()
+check(allocateObject(m, 10) == -1, "allocation without active region rejected")
+check(exitRegion(m) == -1, "exit on empty region stack rejected")
+check(m[3] == 0 && m[4] == 0, "empty manager counters zero")
+
+outer = enterRegion(m, "outer")
+check(outer == 0 && activeRegionCount(m) == 1 && m[1].size() == 1, "outer region entered")
+a = allocateObject(m, 100)
+b = allocateObject(m, 200)
+check(a == 0 && b == 1 && isObjectAlive(m, a) == 1 && isObjectAlive(m, b) == 1, "objects allocated into outer region")
+check(regionOfObject(m, a) == outer && regionOfObject(m, b) == outer, "objects tagged with outer region")
+check(addReference(m, a, b) == 0 && isReferenceValid(m, a, b) == 1, "valid reference within outer region")
+check(addReference(m, a, 99) == -1, "reference to nonexistent object rejected")
+
+inner = enterRegion(m, "inner")
+check(inner == 1 && m[0][inner][2] == outer && m[1].size() == 2, "nested inner region parented by outer")
+c = allocateObject(m, 300)
+d = allocateObject(m, 400)
+check(c == 2 && d == 3 && regionOfObject(m, c) == inner, "objects allocated into inner region")
+check(addReference(m, c, a) == 0, "inner object references outer object safely")
+check(addReference(m, a, c) == 0, "outer object references inner object for dangling test")
+check(addReference(m, c, d) == 0, "inner objects cross reference")
+
+leaf = enterRegion(m, "leaf")
+check(leaf == 2 && m[0][leaf][2] == inner && m[1].size() == 3, "leaf region nested inside inner")
+e = allocateObject(m, 500)
+check(e == 4 && regionOfObject(m, e) == leaf, "object allocated into leaf region")
+check(addReference(m, e, c) == 0, "leaf object references enclosing inner object")
+check(liveObjectCount(m) == 5 && activeRegionCount(m) == 3, "five live objects across three active regions")
+
+leafExit = exitRegion(m)
+check(leafExit == leaf && isObjectAlive(m, e) == 0, "leaf region exit disposes leaf object")
+check(isObjectAlive(m, c) == 1 && isObjectAlive(m, d) == 1 && isObjectAlive(m, a) == 1, "enclosing allocations survive leaf exit")
+check(m[4] == 1 && activeRegionCount(m) == 2 && m[1].size() == 2, "leaf exit statistics and stack")
+
+temp = allocateObject(m, 501)
+check(temp == 5 && regionOfObject(m, temp) == inner, "allocation after leaf exit lands in inner region")
+check(liveObjectCount(m) == 5 && m[3] == 6, "live count and total allocation after temporary object")
+
+innerExit = exitRegion(m)
+check(innerExit == inner, "inner region exit returns region id")
+check(isObjectAlive(m, c) == 0 && isObjectAlive(m, d) == 0 && isObjectAlive(m, temp) == 0, "inner exit disposes all inner objects")
+check(isObjectAlive(m, a) == 1 && isObjectAlive(m, b) == 1, "outer objects survive inner disposal")
+check(m[4] == 4 && activeRegionCount(m) == 1 && m[1].size() == 1, "inner exit cumulative freed and stack")
+check(isReferenceValid(m, a, c) == 0, "reference from surviving object to disposed target invalid")
+check(isReferenceValid(m, a, b) == 1, "reference between surviving objects remains valid")
+check(isReferenceValid(m, c, a) == 0, "reference from disposed source invalid")
+check(danglingRefCount(m) == 1, "exactly one dangling reference detected")
+
+f = allocateObject(m, 600)
+check(f == 6 && regionOfObject(m, f) == outer, "allocation after inner exit returns to outer region")
+check(liveObjectCount(m) == 3 && m[3] == 7, "outer live count after return")
+
+outerExit = exitRegion(m)
+check(outerExit == outer, "outer region exit returns region id")
+check(liveObjectCount(m) == 0 && activeRegionCount(m) == 0 && m[1].size() == 0, "outer exit disposes remaining objects and stack")
+check(m[4] == 7 && m[3] == 7, "all allocated objects eventually disposed")
+check(isObjectAlive(m, a) == 0 && isObjectAlive(m, f) == 0, "outer objects disposed")
+check(danglingRefCount(m) == 0, "no dangling references remain after full disposal")
+check(allocateObject(m, 700) == -1, "allocation rejected after all regions disposed")
+
+m2 = createManager()
+r0 = enterRegion(m2, "root")
+o0 = allocateObject(m2, 10)
+r1 = enterRegion(m2, "child")
+o1 = allocateObject(m2, 20)
+r2 = enterRegion(m2, "grand")
+o2 = allocateObject(m2, 30)
+o3 = allocateObject(m2, 40)
+check(r0 == 0 && r1 == 1 && r2 == 2, "cascade regions have sequential ids")
+check(liveObjectCount(m2) == 4 && activeRegionCount(m2) == 3 && m2[1].size() == 3, "cascade setup state")
+
+freedByCascade = disposeRegion(m2, r1)
+check(freedByCascade == 3, "direct child disposal frees child and grandchild allocations")
+check(isObjectAlive(m2, o0) == 1, "root object survives child cascade")
+check(isObjectAlive(m2, o1) == 0 && isObjectAlive(m2, o2) == 0 && isObjectAlive(m2, o3) == 0, "descendant objects disposed")
+check(activeRegionCount(m2) == 1 && m2[1].size() == 1 && m2[1][0] == r0, "stack pruned to surviving root region")
+check(regionOfObject(m2, o0) == r0 && m2[4] == 3, "cascade freed counter")
+check(disposeRegion(m2, r1) == 0 && m2[4] == 3, "disposing inactive region is no op")
+check(disposeRegion(m2, 99) == 0 && disposeRegion(m2, -1) == 0, "invalid region disposal returns zero")
+
+o4 = allocateObject(m2, 50)
+check(o4 == 4 && regionOfObject(m2, o4) == r0, "allocation resumes in surviving root region")
+check(liveObjectCount(m2) == 2, "two root objects live")
+freedRoot = disposeRegion(m2, r0)
+check(freedRoot == 2 && activeRegionCount(m2) == 0 && m2[1].size() == 0, "root disposal frees remaining objects and clears stack")
+check(exitRegion(m2) == -1, "exit after root disposal rejected")
+
+r3 = enterRegion(m2, "fresh")
+check(r3 == 3 && m2[0][r3][2] == -1 && activeRegionCount(m2) == 1, "new region gets fresh id without reuse")
+o5 = allocateObject(m2, 60)
+check(o5 == 5 && regionOfObject(m2, o5) == r3, "allocation into fresh root region")
+check(exitRegion(m2) == r3 && liveObjectCount(m2) == 0, "fresh root cleanup")
+check(m2[3] == 6 && m2[4] == 6, "cascade manager allocation and free totals match")
+check(addReference(m2, o0, 999) == -1 && isObjectAlive(m2, -1) == 0 && regionOfObject(m2, 99) == -1, "invalid object handles rejected")
+
+ms = createManager()
+seed = 86420
+cycle = 0
+stressBad = 0
+while (cycle < 25) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    depthCount = seed % 3 + 1
+    baselineLive = liveObjectCount(ms)
+    d = 0
+    while (d < depthCount) {
+        enterRegion(ms, "stressRegion")
+        countAlloc = (seed + d) % 3 + 1
+        k = 0
+        while (k < countAlloc) {
+            oid = allocateObject(ms, cycle * 100 + k)
+            if (oid < 0) {
+                stressBad = stressBad + 1
+            }
+            k = k + 1
+        }
+        d = d + 1
+    }
+    d = 0
+    while (d < depthCount) {
+        rid = exitRegion(ms)
+        if (rid < 0) {
+            stressBad = stressBad + 1
+        }
+        d = d + 1
+    }
+    if (liveObjectCount(ms) != baselineLive) {
+        stressBad = stressBad + 1
+    }
+    if (activeRegionCount(ms) != 0 || ms[1].size() != 0) {
+        stressBad = stressBad + 1
+    }
+    cycle = cycle + 1
+}
+check(stressBad == 0, "nested region lifecycle stress disposes cleanly")
+check(ms[3] == ms[4] && ms[3] > 0 && liveObjectCount(ms) == 0 && activeRegionCount(ms) == 0, "stress totals balance")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] regionBasedMemoryLifetimeDisposal verified in", elapsed, "ms")
+} else {
+    print("[FAIL] regionBasedMemoryLifetimeDisposal had", fails[0], "failed assertions")
+}
