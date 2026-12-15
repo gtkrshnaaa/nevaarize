@@ -1,0 +1,203 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Multi Paxos Stable Leader Leases Suite ===")
+
+func mpQuorumThreshold(n) {
+    if (n <= 1) {
+        return 1
+    }
+    if (n == 2) {
+        return 2
+    }
+    if (n == 3) {
+        return 2
+    }
+    return 3
+}
+
+func createLeaseAcceptors(n) {
+    acceptors = []
+    i = 0
+    while (i < n) {
+        acceptors.push([0, 0, [], []])
+        i = i + 1
+    }
+    return acceptors
+}
+
+func ensureSlotCapacity(a, slot) {
+    while (a[2].size() < slot) {
+        a[2].push(-1)
+        a[3].push("none")
+    }
+}
+
+func prepareLease(acceptors, id, ballot, nowTick, duration) {
+    a = acceptors[id]
+    if (nowTick < a[1]) {
+        return 0
+    }
+    if (ballot <= a[0]) {
+        return 0
+    }
+    a[0] = ballot
+    a[1] = nowTick + duration
+    return 1
+}
+
+func renewLease(acceptors, id, ballot, nowTick, duration) {
+    a = acceptors[id]
+    if (a[0] == ballot && nowTick < a[1]) {
+        a[1] = nowTick + duration
+        return 1
+    }
+    return 0
+}
+
+func acceptSlot(acceptors, id, ballot, slot, value, nowTick) {
+    a = acceptors[id]
+    if (a[0] != ballot) {
+        return 0
+    }
+    if (nowTick >= a[1]) {
+        return 0
+    }
+    ensureSlotCapacity(a, slot)
+    idx = slot - 1
+    currentBallot = a[2][idx]
+    currentValue = a[3][idx]
+    if (currentBallot == ballot) {
+        if (currentValue == value) {
+            return 1
+        }
+        return 0
+    }
+    if (currentBallot != -1 && currentBallot > ballot) {
+        return 0
+    }
+    a[2][idx] = ballot
+    a[3][idx] = value
+    return 1
+}
+
+func runPrepareRound(acceptors, quorumIds, ballot, nowTick, duration) {
+    grants = 0
+    i = 0
+    while (i < quorumIds.size()) {
+        if (prepareLease(acceptors, quorumIds[i], ballot, nowTick, duration) == 1) {
+            grants = grants + 1
+        }
+        i = i + 1
+    }
+    return grants
+}
+
+func runRenewRound(acceptors, quorumIds, ballot, nowTick, duration) {
+    grants = 0
+    i = 0
+    while (i < quorumIds.size()) {
+        if (renewLease(acceptors, quorumIds[i], ballot, nowTick, duration) == 1) {
+            grants = grants + 1
+        }
+        i = i + 1
+    }
+    return grants
+}
+
+func proposeSlot(acceptors, quorumIds, ballot, slot, value, nowTick, threshold, chosen) {
+    acks = 0
+    i = 0
+    while (i < quorumIds.size()) {
+        if (acceptSlot(acceptors, quorumIds[i], ballot, slot, value, nowTick) == 1) {
+            acks = acks + 1
+        }
+        i = i + 1
+    }
+    if (acks >= threshold) {
+        chosen.push(value)
+    }
+    return acks
+}
+
+threshold = mpQuorumThreshold(5)
+failures = 0
+
+acceptors = createLeaseAcceptors(5)
+chosen = []
+acceptedAccepts = 0
+prepareInitial = runPrepareRound(acceptors, [0, 1, 2], 1, 0, 10)
+if (prepareInitial != 3) { failures = failures + 1 }
+
+values = ["a", "b", "c", "d", "e", "f"]
+slotIdx = 0
+while (slotIdx < 5) {
+    acks = proposeSlot(acceptors, [0, 1, 2], 1, slotIdx + 1, values[slotIdx], slotIdx + 1, threshold, chosen)
+    acceptedAccepts = acceptedAccepts + acks
+    if (acks != 3) { failures = failures + 1 }
+    slotIdx = slotIdx + 1
+}
+
+competitorGrants = runPrepareRound(acceptors, [0, 1, 2], 2, 7, 10)
+if (competitorGrants != 0) { failures = failures + 1 }
+
+renewalGrants = runRenewRound(acceptors, [0, 1, 2], 1, 6, 10)
+if (renewalGrants != 3) { failures = failures + 1 }
+
+slotSixAcks = proposeSlot(acceptors, [0, 1, 2], 1, 6, "f", 11, threshold, chosen)
+acceptedAccepts = acceptedAccepts + slotSixAcks
+if (slotSixAcks != 3) { failures = failures + 1 }
+
+takeoverGrants = runPrepareRound(acceptors, [0, 3, 4], 2, 16, 10)
+if (takeoverGrants != 3) { failures = failures + 1 }
+
+oldLeaderAcks = proposeSlot(acceptors, [0, 1, 2], 1, 7, "g", 17, threshold, chosen)
+acceptedAccepts = acceptedAccepts + oldLeaderAcks
+if (oldLeaderAcks != 0) { failures = failures + 1 }
+
+newLeaderAcks = proposeSlot(acceptors, [0, 3, 4], 2, 7, "g", 18, threshold, chosen)
+acceptedAccepts = acceptedAccepts + newLeaderAcks
+if (newLeaderAcks != 3) { failures = failures + 1 }
+
+if (chosen.size() != 7) { failures = failures + 1 }
+if (chosen[0] != "a" || chosen[5] != "f" || chosen[6] != "g") { failures = failures + 1 }
+if (acceptedAccepts != 21) { failures = failures + 1 }
+if (acceptors[0][0] != 2) { failures = failures + 1 }
+if (acceptors[0][3].size() != 7) { failures = failures + 1 }
+if (acceptors[0][3][0] != "a" || acceptors[0][3][5] != "f") { failures = failures + 1 }
+if (acceptors[0][3][6] != "g" || acceptors[0][2][6] != 2) { failures = failures + 1 }
+
+acceptorsB = createLeaseAcceptors(5)
+prepBoundary = runPrepareRound(acceptorsB, [0, 1, 2], 1, 0, 10)
+acceptBeforeExpiry = acceptSlot(acceptorsB, 0, 1, 1, "x", 9)
+acceptAtExpiry = acceptSlot(acceptorsB, 1, 1, 1, "x", 10)
+renewExpired = renewLease(acceptorsB, 1, 1, 10, 10)
+renewBeforeExpiry = renewLease(acceptorsB, 2, 1, 9, 10)
+acceptAfterRenewal = acceptSlot(acceptorsB, 2, 1, 1, "y", 15)
+conflictingValue = acceptSlot(acceptorsB, 2, 1, 1, "other", 16)
+duplicateValue = acceptSlot(acceptorsB, 2, 1, 1, "y", 16)
+staleBallot = acceptSlot(acceptorsB, 2, 0, 2, "z", 16)
+wrongBallotRenew = renewLease(acceptorsB, 2, 9, 16, 10)
+latchedPrepare = prepareLease(acceptorsB, 2, 2, 17, 10)
+expiredPrepare = prepareLease(acceptorsB, 2, 2, 19, 10)
+
+if (prepBoundary != 3) { failures = failures + 1 }
+if (acceptBeforeExpiry != 1) { failures = failures + 1 }
+if (acceptAtExpiry != 0) { failures = failures + 1 }
+if (renewExpired != 0) { failures = failures + 1 }
+if (renewBeforeExpiry != 1) { failures = failures + 1 }
+if (acceptAfterRenewal != 1) { failures = failures + 1 }
+if (conflictingValue != 0) { failures = failures + 1 }
+if (duplicateValue != 1) { failures = failures + 1 }
+if (staleBallot != 0) { failures = failures + 1 }
+if (wrongBallotRenew != 0) { failures = failures + 1 }
+if (latchedPrepare != 0) { failures = failures + 1 }
+if (expiredPrepare != 1) { failures = failures + 1 }
+if (acceptorsB[2][3][0] != "y") { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] multiPaxosStableLeaderLeasesEngine verified in", elapsed, "ms")
+} else {
+    print("[FAIL] multiPaxosStableLeaderLeasesEngine assertion mismatch", failures)
+}
