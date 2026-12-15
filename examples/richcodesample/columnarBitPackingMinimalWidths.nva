@@ -1,0 +1,223 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Columnar bit packing into minimal bit widths across 32-bit words.
+
+print("=== Nevaarize Columnar Bit Packing Suite ===")
+
+func minimalBitWidth(maxVal) {
+    if (maxVal <= 0) { return 0 }
+    width = 0
+    v = maxVal
+    while (v > 0) {
+        width = width + 1
+        v = v / 2
+    }
+    return width
+}
+
+func maxValue(column) {
+    if (column.size() == 0) { return 0 }
+    best = column[0]
+    i = 1
+    while (i < column.size()) {
+        if (column[i] > best) {
+            best = column[i]
+        }
+        i = i + 1
+    }
+    return best
+}
+
+func packIntegers(column) {
+    width = minimalBitWidth(maxValue(column))
+    if (width == 0) {
+        return [0, []]
+    }
+    totalBits = column.size() * width
+    wordCount = (totalBits + 31) / 32
+    words = []
+    w = 0
+    while (w < wordCount) {
+        words.push(0)
+        w = w + 1
+    }
+    i = 0
+    while (i < column.size()) {
+        bitPos = i * width
+        wordIndex = bitPos / 32
+        offset = bitPos % 32
+        val = column[i]
+        if (offset + width <= 32) {
+            words[wordIndex] = words[wordIndex] | (val << offset)
+        } else {
+            lowBits = 32 - offset
+            lowMask = (1 << lowBits) - 1
+            lowPart = val & lowMask
+            highPart = val >> lowBits
+            words[wordIndex] = words[wordIndex] | (lowPart << offset)
+            words[wordIndex + 1] = words[wordIndex + 1] | highPart
+        }
+        i = i + 1
+    }
+    return [width, words]
+}
+
+func unpackIntegers(words, count, width) {
+    values = []
+    if (width == 0) {
+        i = 0
+        while (i < count) {
+            values.push(0)
+            i = i + 1
+        }
+        return values
+    }
+    mask = (1 << width) - 1
+    i = 0
+    while (i < count) {
+        bitPos = i * width
+        wordIndex = bitPos / 32
+        offset = bitPos % 32
+        val = 0
+        if (offset + width <= 32) {
+            val = (words[wordIndex] >> offset) & mask
+        } else {
+            lowBits = 32 - offset
+            lowMask = (1 << lowBits) - 1
+            lowPart = (words[wordIndex] >> offset) & lowMask
+            highMask = (1 << (width - lowBits)) - 1
+            highPart = words[wordIndex + 1] & highMask
+            val = lowPart | (highPart << lowBits)
+        }
+        values.push(val)
+        i = i + 1
+    }
+    return values
+}
+
+func sameIntList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+// Width boundaries for unsigned integer domains.
+if (minimalBitWidth(0) != 0 || minimalBitWidth(1) != 1) {
+    failures = failures + 1
+    print("  [FAIL] width for zero and one mismatch")
+}
+if (minimalBitWidth(2) != 2 || minimalBitWidth(3) != 2 || minimalBitWidth(4) != 3) {
+    failures = failures + 1
+    print("  [FAIL] width around two bits mismatch")
+}
+if (minimalBitWidth(7) != 3 || minimalBitWidth(8) != 4) {
+    failures = failures + 1
+    print("  [FAIL] width around three and four bits mismatch")
+}
+if (minimalBitWidth(255) != 8 || minimalBitWidth(256) != 9 || minimalBitWidth(1023) != 10) {
+    failures = failures + 1
+    print("  [FAIL] width around multi byte boundaries mismatch")
+}
+if (maxValue([]) != 0 || maxValue([4, 9, 2, 7]) != 9) {
+    failures = failures + 1
+    print("  [FAIL] max value helper mismatch")
+}
+
+// Compact column fits inside one 32-bit word.
+colA = [5, 2, 7, 0, 3, 1, 6, 4]
+packedA = packIntegers(colA)
+if (packedA[0] != 3 || packedA[1].size() != 1) {
+    failures = failures + 1
+    print("  [FAIL] width three packing metadata mismatch")
+}
+if (!sameIntList(unpackIntegers(packedA[1], colA.size(), packedA[0]), colA)) {
+    failures = failures + 1
+    print("  [FAIL] width three packing roundtrip mismatch")
+}
+
+// All zero column needs zero bits and zero storage words.
+colZero = [0, 0, 0, 0]
+packedZero = packIntegers(colZero)
+if (packedZero[0] != 0 || packedZero[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] zero column should use zero width and zero words")
+}
+if (!sameIntList(unpackIntegers(packedZero[1], colZero.size(), packedZero[0]), colZero)) {
+    failures = failures + 1
+    print("  [FAIL] zero column roundtrip mismatch")
+}
+
+// Width five column crosses a 32-bit word boundary between values.
+colB = [17, 31, 0, 1, 23, 11, 30, 9, 4, 21]
+packedB = packIntegers(colB)
+if (packedB[0] != 5 || packedB[1].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] width five crossing word count mismatch", packedB[1].size())
+}
+if (!sameIntList(unpackIntegers(packedB[1], colB.size(), packedB[0]), colB)) {
+    failures = failures + 1
+    print("  [FAIL] width five crossing roundtrip mismatch")
+}
+totalBitsB = colB.size() * packedB[0]
+if (totalBitsB != 50 || packedB[1].size() * 32 != 64 || totalBitsB >= packedB[1].size() * 32) {
+    failures = failures + 1
+    print("  [FAIL] width five packing footprint mismatch")
+}
+
+// Width nine column crosses a word boundary with multi bit spill.
+colC = [300, 511, 0, 256, 129, 42, 510, 7]
+packedC = packIntegers(colC)
+if (packedC[0] != 9 || packedC[1].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] width nine packing metadata mismatch")
+}
+if (!sameIntList(unpackIntegers(packedC[1], colC.size(), packedC[0]), colC)) {
+    failures = failures + 1
+    print("  [FAIL] width nine packing roundtrip mismatch")
+}
+
+// Full byte width column with low and high extremes.
+colD = [255, 0, 128, 64, 32, 16, 8, 4, 1, 254]
+packedD = packIntegers(colD)
+if (packedD[0] != 8 || packedD[1].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] width eight packing metadata mismatch")
+}
+if (!sameIntList(unpackIntegers(packedD[1], colD.size(), packedD[0]), colD)) {
+    failures = failures + 1
+    print("  [FAIL] width eight packing roundtrip mismatch")
+}
+
+// Boundaries: empty column and single zero value.
+packedEmpty = packIntegers([])
+if (packedEmpty[0] != 0 || packedEmpty[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty column packing should be empty")
+}
+if (unpackIntegers(packedEmpty[1], 0, packedEmpty[0]).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty column unpack should be empty")
+}
+packedSingleZero = packIntegers([0])
+if (packedSingleZero[0] != 0 || packedSingleZero[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] single zero packing should use zero width")
+}
+if (!sameIntList(unpackIntegers(packedSingleZero[1], 1, packedSingleZero[0]), [0])) {
+    failures = failures + 1
+    print("  [FAIL] single zero unpack mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] columnarBitPackingMinimalWidths verified in", elapsed, "ms")
+} else {
+    print("[FAIL] columnarBitPackingMinimalWidths had", failures, "assertion failures")
+}
