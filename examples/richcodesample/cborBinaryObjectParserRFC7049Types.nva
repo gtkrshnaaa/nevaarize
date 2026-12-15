@@ -1,0 +1,590 @@
+import stdlib time as t
+import stdlib string as s
+
+suiteStartTime = t.millis()
+print("=== Nevaarize CBOR RFC 7049 Binary Object Parser ===")
+
+failures = 0
+
+func readBigEndian(bytes, start, count) {
+    value = 0
+    idx = 0
+    while (idx < count) {
+        value = value * 256 + bytes[start + idx]
+        idx = idx + 1
+    }
+    return value
+}
+
+func sliceBytes(bytes, start, count) {
+    out = []
+    idx = 0
+    while (idx < count) {
+        out.push(bytes[start + idx])
+        idx = idx + 1
+    }
+    return out
+}
+
+func appendBytes(dst, src) {
+    idx = 0
+    while (idx < src.size()) {
+        dst.push(src[idx])
+        idx = idx + 1
+    }
+    return 0
+}
+
+func bytesEqual(left, right) {
+    if (left.size() != right.size()) { return 0 }
+    idx = 0
+    while (idx < left.size()) {
+        if (left[idx] != right[idx]) { return 0 }
+        idx = idx + 1
+    }
+    return 1
+}
+
+func bytesToText(raw) {
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    out = ""
+    idx = 0
+    while (idx < raw.size()) {
+        code = raw[idx]
+        if (code < 97 || code > 122) {
+            return ""
+        }
+        out = out + s.charAt(letters, code - 97)
+        idx = idx + 1
+    }
+    return out
+}
+
+func powTwo(exp) {
+    result = 1.0
+    if (exp >= 0) {
+        idx = 0
+        while (idx < exp) {
+            result = result * 2.0
+            idx = idx + 1
+        }
+        return result
+    }
+    idx = 0
+    while (idx < -exp) {
+        result = result * 0.5
+        idx = idx + 1
+    }
+    return result
+}
+
+func readArgument(bytes, offset, additional) {
+    if (additional < 24) {
+        return [additional, offset, 1]
+    }
+    if (additional == 24) {
+        if (offset + 1 > bytes.size()) { return [0, offset, 0] }
+        return [bytes[offset], offset + 1, 1]
+    }
+    if (additional == 25) {
+        if (offset + 2 > bytes.size()) { return [0, offset, 0] }
+        return [readBigEndian(bytes, offset, 2), offset + 2, 1]
+    }
+    if (additional == 26) {
+        if (offset + 4 > bytes.size()) { return [0, offset, 0] }
+        return [readBigEndian(bytes, offset, 4), offset + 4, 1]
+    }
+    if (additional == 27) {
+        if (offset + 8 > bytes.size()) { return [0, offset, 0] }
+        return [readBigEndian(bytes, offset, 8), offset + 8, 1]
+    }
+    if (additional == 31) {
+        return [-1, offset, 1]
+    }
+    return [0, offset, 0]
+}
+
+func decodeHalf(bytes, offset) {
+    if (offset + 2 > bytes.size()) { return [0.0, offset, 0] }
+    half = readBigEndian(bytes, offset, 2)
+    sign = 0
+    if (half >= 32768) {
+        sign = 1
+        half = half - 32768
+    }
+    exponent = half / 1024
+    mantissa = half % 1024
+    value = 0.0
+    if (exponent == 0) {
+        value = mantissa * 1.0 * powTwo(-24)
+    } elif (exponent == 31) {
+        return [0.0, offset + 2, 0]
+    } else {
+        value = (1.0 + mantissa * 1.0 / 1024.0) * powTwo(exponent - 15)
+    }
+    if (sign == 1) { value = -value }
+    return [value, offset + 2, 1]
+}
+
+func decodeFloat32(bytes, offset) {
+    if (offset + 4 > bytes.size()) { return [0.0, offset, 0] }
+    bits = readBigEndian(bytes, offset, 4)
+    sign = bits / 2147483648
+    rest = bits % 2147483648
+    exponent = rest / 8388608
+    mantissa = rest % 8388608
+    value = 0.0
+    if (exponent == 0) {
+        value = mantissa * 1.0 * powTwo(-149)
+    } elif (exponent == 255) {
+        return [0.0, offset + 4, 0]
+    } else {
+        value = (1.0 + mantissa * 1.0 / 8388608.0) * powTwo(exponent - 127)
+    }
+    if (sign == 1) { value = -value }
+    return [value, offset + 4, 1]
+}
+
+func decodeFloat64(bytes, offset) {
+    if (offset + 8 > bytes.size()) { return [0.0, offset, 0] }
+    high = readBigEndian(bytes, offset, 4)
+    low = readBigEndian(bytes, offset + 4, 4)
+    sign = high / 2147483648
+    rest = high % 2147483648
+    exponent = rest / 1048576
+    mantissaHigh = rest % 1048576
+    mantissa = mantissaHigh * 4294967296 + low
+    value = 0.0
+    if (exponent == 0) {
+        if (mantissa != 0) { return [0.0, offset + 8, 0] }
+        value = 0.0
+    } elif (exponent == 2047) {
+        return [0.0, offset + 8, 0]
+    } else {
+        value = (1.0 + mantissa * 1.0 / 4503599627370496.0) * powTwo(exponent - 1023)
+    }
+    if (sign == 1) { value = -value }
+    return [value, offset + 8, 1]
+}
+
+func decodeItem(bytes, offset) {
+    if (offset < 0 || offset >= bytes.size()) {
+        return [0, offset, 0]
+    }
+    initial = bytes[offset]
+    if (initial < 0 || initial > 255) {
+        return [0, offset, 0]
+    }
+    if (initial == 255) {
+        return [0, offset + 1, 2]
+    }
+    major = initial / 32
+    additional = initial % 32
+    next = offset + 1
+    if (major == 0) {
+        arg = readArgument(bytes, next, additional)
+        if (arg[2] != 1 || arg[0] < 0) { return [0, arg[1], 0] }
+        return [arg[0], arg[1], 1]
+    } elif (major == 1) {
+        arg = readArgument(bytes, next, additional)
+        if (arg[2] != 1 || arg[0] < 0) { return [0, arg[1], 0] }
+        return [-1 - arg[0], arg[1], 1]
+    } elif (major == 2) {
+        if (additional == 31) {
+            out = []
+            idx = next
+            finished = 0
+            status = 1
+            guard = 0
+            while (finished == 0 && status == 1 && guard < 1000) {
+                if (idx >= bytes.size()) {
+                    status = 0
+                } else {
+                    head = bytes[idx]
+                    headMajor = head / 32
+                    headAi = head % 32
+                    if (head == 255) {
+                        finished = 1
+                        idx = idx + 1
+                    } elif (headMajor != 2 || headAi == 31) {
+                        status = 0
+                    } else {
+                        chunkArg = readArgument(bytes, idx + 1, headAi)
+                        if (chunkArg[2] != 1 || chunkArg[0] < 0 || chunkArg[1] + chunkArg[0] > bytes.size()) {
+                            status = 0
+                        } else {
+                            chunk = sliceBytes(bytes, chunkArg[1], chunkArg[0])
+                            appendBytes(out, chunk)
+                            idx = chunkArg[1] + chunkArg[0]
+                        }
+                    }
+                }
+                guard = guard + 1
+            }
+            if (finished == 1 && status == 1) {
+                return [out, idx, 1]
+            }
+            return [out, idx, 0]
+        }
+        arg = readArgument(bytes, next, additional)
+        if (arg[2] != 1 || arg[0] < 0 || arg[1] + arg[0] > bytes.size()) {
+            return [[], arg[1], 0]
+        }
+        return [sliceBytes(bytes, arg[1], arg[0]), arg[1] + arg[0], 1]
+    } elif (major == 3) {
+        rawBytes = []
+        endOffset = offset
+        status = 1
+        if (additional == 31) {
+            idx = next
+            finished = 0
+            guard = 0
+            while (finished == 0 && status == 1 && guard < 1000) {
+                if (idx >= bytes.size()) {
+                    status = 0
+                } else {
+                    head = bytes[idx]
+                    headMajor = head / 32
+                    headAi = head % 32
+                    if (head == 255) {
+                        finished = 1
+                        idx = idx + 1
+                    } elif (headMajor != 3 || headAi == 31) {
+                        status = 0
+                    } else {
+                        chunkArg = readArgument(bytes, idx + 1, headAi)
+                        if (chunkArg[2] != 1 || chunkArg[0] < 0 || chunkArg[1] + chunkArg[0] > bytes.size()) {
+                            status = 0
+                        } else {
+                            appendBytes(rawBytes, sliceBytes(bytes, chunkArg[1], chunkArg[0]))
+                            idx = chunkArg[1] + chunkArg[0]
+                        }
+                    }
+                }
+                guard = guard + 1
+            }
+            if (finished != 1 || status != 1) {
+                status = 0
+            }
+            endOffset = idx
+        } else {
+            arg = readArgument(bytes, next, additional)
+            if (arg[2] != 1 || arg[0] < 0 || arg[1] + arg[0] > bytes.size()) {
+                return ["", arg[1], 0]
+            }
+            rawBytes = sliceBytes(bytes, arg[1], arg[0])
+            endOffset = arg[1] + arg[0]
+        }
+        if (status != 1) {
+            return ["", endOffset, 0]
+        }
+        text = bytesToText(rawBytes)
+        if (rawBytes.size() > 0 && s.length(text) != rawBytes.size()) {
+            return ["", endOffset, 0]
+        }
+        return [text, endOffset, 1]
+    } elif (major == 4) {
+        items = []
+        idx = next
+        status = 1
+        if (additional == 31) {
+            finished = 0
+            guard = 0
+            while (finished == 0 && status == 1 && guard < 1000) {
+                itemRes = decodeItem(bytes, idx)
+                if (itemRes[2] == 2) {
+                    finished = 1
+                    idx = itemRes[1]
+                } elif (itemRes[2] != 1) {
+                    status = 0
+                } else {
+                    items.push(itemRes[0])
+                    idx = itemRes[1]
+                }
+                guard = guard + 1
+            }
+            if (finished != 1) { status = 0 }
+        } else {
+            arg = readArgument(bytes, next, additional)
+            if (arg[2] != 1 || arg[0] < 0) {
+                return [[], arg[1], 0]
+            }
+            count = arg[0]
+            idx = arg[1]
+            itemIdx = 0
+            while (itemIdx < count && status == 1 && itemIdx < 10000) {
+                itemRes = decodeItem(bytes, idx)
+                if (itemRes[2] != 1) {
+                    status = 0
+                } else {
+                    items.push(itemRes[0])
+                    idx = itemRes[1]
+                }
+                itemIdx = itemIdx + 1
+            }
+            if (itemIdx < count && status == 1) { status = 0 }
+        }
+        return [items, idx, status]
+    } elif (major == 5) {
+        pairs = []
+        idx = next
+        status = 1
+        if (additional == 31) {
+            finished = 0
+            guard = 0
+            while (finished == 0 && status == 1 && guard < 1000) {
+                keyRes = decodeItem(bytes, idx)
+                if (keyRes[2] == 2) {
+                    finished = 1
+                    idx = keyRes[1]
+                } elif (keyRes[2] != 1) {
+                    status = 0
+                } else {
+                    valRes = decodeItem(bytes, keyRes[1])
+                    if (valRes[2] != 1) {
+                        status = 0
+                    } else {
+                        pairs.push([keyRes[0], valRes[0]])
+                        idx = valRes[1]
+                    }
+                }
+                guard = guard + 1
+            }
+            if (finished != 1) { status = 0 }
+        } else {
+            arg = readArgument(bytes, next, additional)
+            if (arg[2] != 1 || arg[0] < 0) {
+                return [[], arg[1], 0]
+            }
+            count = arg[0]
+            idx = arg[1]
+            pairIdx = 0
+            while (pairIdx < count && status == 1 && pairIdx < 10000) {
+                keyRes = decodeItem(bytes, idx)
+                if (keyRes[2] != 1) {
+                    status = 0
+                } else {
+                    valRes = decodeItem(bytes, keyRes[1])
+                    if (valRes[2] != 1) {
+                        status = 0
+                    } else {
+                        pairs.push([keyRes[0], valRes[0]])
+                        idx = valRes[1]
+                    }
+                }
+                pairIdx = pairIdx + 1
+            }
+            if (pairIdx < count && status == 1) { status = 0 }
+        }
+        return [pairs, idx, status]
+    } elif (major == 6) {
+        arg = readArgument(bytes, next, additional)
+        if (arg[2] != 1 || arg[0] < 0) {
+            return [0, arg[1], 0]
+        }
+        inner = decodeItem(bytes, arg[1])
+        if (inner[2] != 1) {
+            return [0, inner[1], 0]
+        }
+        return [["tag", arg[0], inner[0]], inner[1], 1]
+    } elif (major == 7) {
+        if (additional == 20) { return [false, next, 1] }
+        if (additional == 21) { return [true, next, 1] }
+        if (additional == 22) { return ["null", next, 1] }
+        if (additional == 23) { return ["undefined", next, 1] }
+        if (additional == 24) {
+            if (next + 1 > bytes.size()) { return [0, next, 0] }
+            return [["simple", bytes[next]], next + 1, 1]
+        }
+        if (additional == 25) {
+            return decodeHalf(bytes, next)
+        }
+        if (additional == 26) {
+            return decodeFloat32(bytes, next)
+        }
+        if (additional == 27) {
+            return decodeFloat64(bytes, next)
+        }
+        if (additional < 24) {
+            return [["simple", additional], next, 1]
+        }
+        return [0, next, 0]
+    }
+    return [0, offset, 0]
+}
+
+// Unsigned and negative integers.
+u0 = decodeItem([0], 0)
+u23 = decodeItem([23], 0)
+u100 = decodeItem([24, 100], 0)
+u1000 = decodeItem([25, 3, 232], 0)
+if (u0[2] != 1 || u0[0] != 0 || u0[1] != 1) {
+    failures = failures + 1
+    print("  [FAIL] unsigned zero decode mismatch")
+}
+if (u23[0] != 23 || u23[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] unsigned immediate decode mismatch")
+}
+if (u100[0] != 100 || u1000[0] != 1000) {
+    failures = failures + 1
+    print("  [FAIL] unsigned multi-byte decode mismatch")
+}
+negOne = decodeItem([32], 0)
+neg500 = decodeItem([57, 1, 243], 0)
+if (negOne[2] != 1 || negOne[0] != -1) {
+    failures = failures + 1
+    print("  [FAIL] negative one decode mismatch")
+}
+if (neg500[2] != 1 || neg500[0] != -500) {
+    failures = failures + 1
+    print("  [FAIL] negative multi-byte decode mismatch")
+}
+
+// Byte strings definite and indefinite.
+bDef = decodeItem([68, 222, 173, 190, 239], 0)
+bEmpty = decodeItem([64], 0)
+bIndef = decodeItem([95, 66, 1, 2, 65, 3, 255], 0)
+if (bDef[2] != 1 || bytesEqual(bDef[0], [222, 173, 190, 239]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] definite byte string decode mismatch")
+}
+if (bEmpty[2] != 1 || bEmpty[0].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty byte string decode mismatch")
+}
+if (bIndef[2] != 1 || bytesEqual(bIndef[0], [1, 2, 3]) != 1 || bIndef[1] != 7) {
+    failures = failures + 1
+    print("  [FAIL] indefinite byte string decode mismatch")
+}
+
+// Text strings and byte strings are distinct major types.
+tDef = decodeItem([101, 104, 101, 108, 108, 111], 0)
+tEmpty = decodeItem([96], 0)
+tIndef = decodeItem([127, 98, 104, 105, 98, 111, 107, 255], 0)
+if (tDef[2] != 1 || tDef[0] != "hello") {
+    failures = failures + 1
+    print("  [FAIL] definite text string decode mismatch")
+}
+if (tEmpty[2] != 1 || tEmpty[0] != "") {
+    failures = failures + 1
+    print("  [FAIL] empty text string decode mismatch")
+}
+if (tIndef[2] != 1 || tIndef[0] != "hiok") {
+    failures = failures + 1
+    print("  [FAIL] indefinite text string decode mismatch")
+}
+
+// Arrays definite, indefinite, and nested.
+aDef = decodeItem([131, 1, 2, 3], 0)
+aIndef = decodeItem([159, 1, 2, 255], 0)
+aNested = decodeItem([130, 129, 1, 129, 2], 0)
+if (aDef[2] != 1 || aDef[0].size() != 3 || aDef[0][0] != 1 || aDef[0][2] != 3) {
+    failures = failures + 1
+    print("  [FAIL] definite array decode mismatch")
+}
+if (aIndef[2] != 1 || aIndef[0].size() != 2 || aIndef[0][1] != 2) {
+    failures = failures + 1
+    print("  [FAIL] indefinite array decode mismatch")
+}
+if (aNested[2] != 1 || aNested[0].size() != 2 || aNested[0][0][0] != 1 || aNested[0][1][0] != 2) {
+    failures = failures + 1
+    print("  [FAIL] nested array decode mismatch")
+}
+
+// Maps definite and indefinite with ordered pairs.
+mDef = decodeItem([162, 97, 97, 1, 97, 98, 2], 0)
+mIndef = decodeItem([191, 97, 97, 1, 255], 0)
+if (mDef[2] != 1 || mDef[0].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] definite map decode mismatch")
+} elif (mDef[0][0][0] != "a" || mDef[0][0][1] != 1 || mDef[0][1][0] != "b" || mDef[0][1][1] != 2) {
+    failures = failures + 1
+    print("  [FAIL] definite map content mismatch")
+}
+if (mIndef[2] != 1 || mIndef[0].size() != 1 || mIndef[0][0][0] != "a") {
+    failures = failures + 1
+    print("  [FAIL] indefinite map decode mismatch")
+}
+
+// Tagged item.
+tagRes = decodeItem([193, 1], 0)
+if (tagRes[2] != 1 || tagRes[0][0] != "tag" || tagRes[0][1] != 1 || tagRes[0][2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] tag wrapped item mismatch")
+}
+
+// Simple values and IEEE 754 floats.
+fRes = decodeItem([244], 0)
+trRes = decodeItem([245], 0)
+nullRes = decodeItem([246], 0)
+simpleRes = decodeItem([240], 0)
+if (fRes[2] != 1 || fRes[0] != false) {
+    failures = failures + 1
+    print("  [FAIL] false simple value mismatch")
+}
+if (trRes[2] != 1 || trRes[0] != true) {
+    failures = failures + 1
+    print("  [FAIL] true simple value mismatch")
+}
+if (nullRes[2] != 1 || nullRes[0] != "null") {
+    failures = failures + 1
+    print("  [FAIL] null simple value mismatch")
+}
+if (simpleRes[2] != 1 || simpleRes[0][0] != "simple" || simpleRes[0][1] != 16) {
+    failures = failures + 1
+    print("  [FAIL] simple value 16 mismatch")
+}
+halfRes = decodeItem([249, 62, 0], 0)
+f32Res = decodeItem([250, 63, 192, 0, 0], 0)
+f64Res = decodeItem([251, 63, 248, 0, 0, 0, 0, 0, 0], 0)
+if (halfRes[2] != 1 || halfRes[0] != 1.5) {
+    failures = failures + 1
+    print("  [FAIL] half precision float mismatch")
+}
+if (f32Res[2] != 1 || f32Res[0] != 1.5) {
+    failures = failures + 1
+    print("  [FAIL] single precision float mismatch")
+}
+if (f64Res[2] != 1 || f64Res[0] != 1.5) {
+    failures = failures + 1
+    print("  [FAIL] double precision float mismatch")
+}
+
+// Malformed inputs must fail without runtime errors.
+badInputs = [
+    [68, 1, 2],
+    [28],
+    [95, 65, 1],
+    [193],
+    [130, 1],
+    [161, 97, 97],
+    [249, 62],
+    [251, 63, 248]
+]
+bi = 0
+while (bi < badInputs.size()) {
+    bad = decodeItem(badInputs[bi], 0)
+    if (bad[2] == 1) {
+        failures = failures + 1
+        print("  [FAIL] malformed CBOR accepted at case", bi)
+    }
+    bi = bi + 1
+}
+topBreak = decodeItem([255], 0)
+if (topBreak[2] == 1) {
+    failures = failures + 1
+    print("  [FAIL] top level break accepted")
+}
+badText = decodeItem([97, 65], 0)
+if (badText[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] invalid text byte accepted")
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] cborBinaryObjectParserRFC7049Types verified in", elapsed, "ms")
+} else {
+    print("[FAIL] cborBinaryObjectParserRFC7049Types had", failures, "assertion failures")
+}
