@@ -1,0 +1,135 @@
+import stdlib time as t
+
+print("=== Nevaarize Bowyer-Watson Delaunay Triangulation ===")
+suiteStartTime = t.millis()
+
+func inCircumcircle(points, tri, pIdx) {
+    a = points[tri[0]]
+    b = points[tri[1]]
+    c = points[tri[2]]
+    p = points[pIdx]
+    ax = a[0]
+    ay = a[1]
+    bx = b[0]
+    by = b[1]
+    cx = c[0]
+    cy = c[1]
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if (d > -0.0000001 && d < 0.0000001) {
+        return 0
+    }
+    a2 = ax * ax + ay * ay
+    b2 = bx * bx + by * by
+    c2 = cx * cx + cy * cy
+    ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+    uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+    r2 = (ax - ux) * (ax - ux) + (ay - uy) * (ay - uy)
+    dp = (p[0] - ux) * (p[0] - ux) + (p[1] - uy) * (p[1] - uy)
+    return dp < r2 - 0.0000001
+}
+
+func edgeKey(a, b) {
+    if (a < b) {
+        return a * 1000 + b
+    }
+    return b * 1000 + a
+}
+
+func bowyerWatson(points) {
+    n = points.size()
+    all = []
+    i = 0
+    while (i < n) {
+        all.push(points[i])
+        i = i + 1
+    }
+    all.push([-100, -100])
+    all.push([100, -100])
+    all.push([0, 100])
+    triangles = [[n, n + 1, n + 2]]
+    pIdx = 0
+    while (pIdx < n) {
+        bad = []
+        keep = []
+        i = 0
+        while (i < triangles.size()) {
+            if (inCircumcircle(all, triangles[i], pIdx) == 1) {
+                bad.push(triangles[i])
+            } else {
+                keep.push(triangles[i])
+            }
+            i = i + 1
+        }
+        edgeCounts = {}
+        edgeStore = {}
+        i = 0
+        while (i < bad.size()) {
+            tri = bad[i]
+            pairs = [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]]
+            j = 0
+            while (j < 3) {
+                key = edgeKey(pairs[j][0], pairs[j][1])
+                if (edgeCounts.has(key)) {
+                    edgeCounts[key] = edgeCounts[key] + 1
+                } else {
+                    edgeCounts[key] = 1
+                    edgeStore[key] = [pairs[j][0], pairs[j][1]]
+                }
+                j = j + 1
+            }
+            i = i + 1
+        }
+        newTriangles = []
+        i = 0
+        while (i < keep.size()) {
+            newTriangles.push(keep[i])
+            i = i + 1
+        }
+        for (key in edgeCounts.keys()) {
+            if (edgeCounts[key] == 1) {
+                edge = edgeStore[key]
+                newTriangles.push([edge[0], edge[1], pIdx])
+            }
+        }
+        triangles = newTriangles
+        pIdx = pIdx + 1
+    }
+    finalTris = []
+    i = 0
+    while (i < triangles.size()) {
+        tri = triangles[i]
+        if (tri[0] < n && tri[1] < n && tri[2] < n) {
+            finalTris.push(tri)
+        }
+        i = i + 1
+    }
+    return finalTris
+}
+
+func triangleArea2(points, tri) {
+    a = points[tri[0]]
+    b = points[tri[1]]
+    c = points[tri[2]]
+    v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    if (v < 0) {
+        v = -v
+    }
+    return v
+}
+
+points = [[0, 0], [8, 0], [8, 8], [0, 8], [4, 4]]
+tris = bowyerWatson(points)
+totalArea2 = 0
+i = 0
+while (i < tris.size()) {
+    totalArea2 = totalArea2 + triangleArea2(points, tris[i])
+    i = i + 1
+}
+print("  triangles:", tris.size(), "doubled area:", totalArea2)
+
+if (tris.size() == 4 && totalArea2 == 128) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] delaunayTriangulationBowyerWatson verified in", elapsed, "ms")
+} else {
+    print("[FAIL] delaunayTriangulationBowyerWatson invariants violated")
+}
