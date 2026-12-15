@@ -1,0 +1,233 @@
+import stdlib time as t
+
+// Event loop engine with microtasks, macrotasks, and timer expiration queues.
+// Loop state: [clock, nextOrder, timers, macrotasks, microtasks, trace, callbackCount]
+// Callback format: [label, followKind, followLabel, followDelay]
+// Follow kinds: 0 none, 1 microtask, 2 macrotask, 3 timer.
+
+print("=== Nevaarize Event Loop Microtasks And Timers ===")
+suiteStartTime = t.millis()
+
+func removeAt(arr, idx) {
+    n = arr.size()
+    if (idx < 0 || idx >= n) {
+        return 0
+    }
+    i = idx
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func simpleCallback(label) {
+    return [label, 0, "", 0]
+}
+
+func spawnMicroCallback(label, childLabel) {
+    return [label, 1, childLabel, 0]
+}
+
+func spawnMacroCallback(label, childLabel) {
+    return [label, 2, childLabel, 0]
+}
+
+func spawnTimerCallback(label, delay, childLabel) {
+    return [label, 3, childLabel, delay]
+}
+
+func createEventLoop() {
+    return [0, 0, [], [], [], [], 0]
+}
+
+func scheduleMicro(state, callback) {
+    state[4].push(callback)
+}
+
+func scheduleMacro(state, callback) {
+    state[3].push(callback)
+}
+
+func scheduleTimer(state, delay, callback) {
+    due = state[0] + delay
+    order = state[1]
+    state[1] = order + 1
+    state[2].push([due, order, callback])
+}
+
+func runCallback(state, callback) {
+    state[5].push(callback[0])
+    state[6] = state[6] + 1
+    kind = callback[1]
+    if (kind == 1) {
+        state[4].push([callback[2], 0, "", 0])
+    } elif (kind == 2) {
+        state[3].push([callback[2], 0, "", 0])
+    } elif (kind == 3) {
+        scheduleTimer(state, callback[3], [callback[2], 0, "", 0])
+    }
+}
+
+func drainMicrotasks(state) {
+    executed = 0
+    guard = 0
+    while (state[4].size() > 0 && guard < 1000) {
+        callback = state[4][0]
+        removeAt(state[4], 0)
+        runCallback(state, callback)
+        executed = executed + 1
+        guard = guard + 1
+    }
+    return executed
+}
+
+func sortTimerList(timers) {
+    i = 1
+    while (i < timers.size()) {
+        key = timers[i]
+        j = i - 1
+        while (j >= 0 && (timers[j][0] > key[0] || (timers[j][0] == key[0] && timers[j][1] > key[1]))) {
+            timers[j + 1] = timers[j]
+            j = j - 1
+        }
+        timers[j + 1] = key
+        i = i + 1
+    }
+}
+
+func runEventLoop(state, maxTurns) {
+    turns = 0
+    loopActive = true
+    while (loopActive && turns < maxTurns) {
+        turns = turns + 1
+        drainMicrotasks(state)
+        sortTimerList(state[2])
+        while (state[2].size() > 0 && state[2][0][0] <= state[0]) {
+            callback = state[2][0][2]
+            removeAt(state[2], 0)
+            runCallback(state, callback)
+            drainMicrotasks(state)
+            sortTimerList(state[2])
+        }
+        if (state[3].size() > 0) {
+            callback = state[3][0]
+            removeAt(state[3], 0)
+            runCallback(state, callback)
+            drainMicrotasks(state)
+        } elif (state[2].size() > 0) {
+            state[0] = state[2][0][0]
+        } else {
+            if (state[4].size() == 0) {
+                loopActive = false
+            }
+        }
+    }
+    return turns
+}
+
+failures = 0
+
+loop = createEventLoop()
+scheduleMicro(loop, spawnMicroCallback("u1", "u1b"))
+scheduleMacro(loop, simpleCallback("M1"))
+scheduleTimer(loop, 10, simpleCallback("T10"))
+scheduleTimer(loop, 5, simpleCallback("T5"))
+scheduleTimer(loop, 0, spawnMicroCallback("T0", "u2"))
+
+turns = runEventLoop(loop, 200)
+expectedTrace = ["u1", "u1b", "T0", "u2", "M1", "T5", "T10"]
+trace = loop[5]
+if (trace.size() != expectedTrace.size()) {
+    failures = failures + 1
+    print("  [FAIL] event loop trace length mismatch")
+} else {
+    i = 0
+    while (i < expectedTrace.size()) {
+        if (trace[i] != expectedTrace[i]) {
+            failures = failures + 1
+            print("  [FAIL] event loop order mismatch at index", i)
+        }
+        i = i + 1
+    }
+}
+if (loop[0] != 10) {
+    failures = failures + 1
+    print("  [FAIL] virtual clock did not advance to last timer")
+}
+if (loop[6] != 7) {
+    failures = failures + 1
+    print("  [FAIL] callback execution count mismatch")
+}
+if (loop[2].size() != 0 || loop[3].size() != 0 || loop[4].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] queues not empty after event loop drained")
+}
+
+// Same due time timers fire in registration order.
+loop2 = createEventLoop()
+scheduleTimer(loop2, 3, simpleCallback("A"))
+scheduleTimer(loop2, 3, simpleCallback("B"))
+scheduleTimer(loop2, 1, simpleCallback("C"))
+runEventLoop(loop2, 100)
+trace2 = loop2[5]
+if (trace2.size() != 3 || trace2[0] != "C" || trace2[1] != "A" || trace2[2] != "B") {
+    failures = failures + 1
+    print("  [FAIL] same due timer ordering mismatch")
+}
+if (loop2[0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] second loop final clock mismatch")
+}
+
+// Timer callback schedules another timer relative to current clock.
+loop3 = createEventLoop()
+scheduleTimer(loop3, 4, spawnTimerCallback("outer", 2, "inner"))
+runEventLoop(loop3, 100)
+trace3 = loop3[5]
+if (trace3.size() != 2 || trace3[0] != "outer" || trace3[1] != "inner") {
+    failures = failures + 1
+    print("  [FAIL] nested timer scheduling order mismatch")
+}
+if (loop3[0] != 6) {
+    failures = failures + 1
+    print("  [FAIL] nested timer clock mismatch")
+}
+
+// Microtask may enqueue both a deeper microtask and a macrotask.
+loop4 = createEventLoop()
+scheduleMicro(loop4, spawnMacroCallback("start", "lateMacro"))
+scheduleMicro(loop4, simpleCallback("deep"))
+runEventLoop(loop4, 100)
+trace4 = loop4[5]
+if (trace4.size() != 3 || trace4[0] != "start" || trace4[1] != "deep" || trace4[2] != "lateMacro") {
+    failures = failures + 1
+    print("  [FAIL] microtask spawn ordering mismatch")
+}
+
+// Boundary: empty loop performs no callbacks and keeps clock at zero.
+emptyLoop = createEventLoop()
+emptyTurns = runEventLoop(emptyLoop, 10)
+if (emptyTurns != 1 || emptyLoop[6] != 0 || emptyLoop[5].size() != 0 || emptyLoop[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty event loop state mismatch")
+}
+
+// Boundary: timer added by timer with zero delay runs in same turn after existing due timers.
+loop5 = createEventLoop()
+scheduleTimer(loop5, 0, simpleCallback("first"))
+scheduleTimer(loop5, 0, spawnTimerCallback("second", 0, "third"))
+runEventLoop(loop5, 100)
+trace5 = loop5[5]
+if (trace5.size() != 3 || trace5[0] != "first" || trace5[1] != "second" || trace5[2] != "third") {
+    failures = failures + 1
+    print("  [FAIL] zero delay timer rescheduling mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] eventLoopMicrotasksMacrotasksTimers verified in", elapsed, "ms")
+} else {
+    print("[FAIL] eventLoopMicrotasksMacrotasksTimers had", failures, "assertion failures")
+}
