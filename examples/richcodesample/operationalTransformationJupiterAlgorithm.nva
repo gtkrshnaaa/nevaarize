@@ -1,0 +1,250 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Operational Transformation with Jupiter-style pair transformation and site priority tie-breaking.
+
+print("=== Nevaarize Operational Transformation Jupiter Algorithm ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+// Operation layouts:
+// insert: ["insert", site, seq, pos, char]
+// delete: ["delete", site, seq, pos]
+// noop:   ["noop", site, seq]
+func makeInsert(site, seq, pos, ch) {
+    return ["insert", site, seq, pos, ch]
+}
+
+func makeDelete(site, seq, pos) {
+    return ["delete", site, seq, pos]
+}
+
+func makeNoop(site, seq) {
+    return ["noop", site, seq]
+}
+
+// Priority used only to order concurrent insertions at the same position.
+func opBeats(a, b) {
+    if (a[1] > b[1]) {
+        return 1
+    }
+    if (a[1] < b[1]) {
+        return 0
+    }
+    if (a[2] > b[2]) {
+        return 1
+    }
+    return 0
+}
+
+// Returns [aPrime, bPrime] where aPrime applies after b and bPrime applies after a.
+func transformPair(a, b) {
+    ta = a[0]
+    tb = b[0]
+    if (ta == "noop") {
+        return [makeNoop(a[1], a[2]), b]
+    }
+    if (tb == "noop") {
+        return [a, makeNoop(b[1], b[2])]
+    }
+    if (ta == "insert") {
+        if (tb == "insert") {
+            pa = a[3]
+            pb = b[3]
+            if (pa < pb) {
+                return [a, makeInsert(b[1], b[2], pb + 1, b[4])]
+            }
+            if (pa > pb) {
+                return [makeInsert(a[1], a[2], pa + 1, a[4]), b]
+            }
+            if (opBeats(a, b) == 1) {
+                return [a, makeInsert(b[1], b[2], pb + 1, b[4])]
+            }
+            return [makeInsert(a[1], a[2], pa + 1, a[4]), b]
+        }
+        pa = a[3]
+        pb = b[3]
+        if (pa <= pb) {
+            return [a, makeDelete(b[1], b[2], pb + 1)]
+        }
+        return [makeInsert(a[1], a[2], pa - 1, a[4]), b]
+    }
+    if (tb == "insert") {
+        pa = a[3]
+        pb = b[3]
+        if (pb <= pa) {
+            return [makeDelete(a[1], a[2], pa + 1), b]
+        }
+        return [a, makeInsert(b[1], b[2], pb - 1, b[4])]
+    }
+    pa = a[3]
+    pb = b[3]
+    if (pa < pb) {
+        return [a, makeDelete(b[1], b[2], pb - 1)]
+    }
+    if (pa > pb) {
+        return [makeDelete(a[1], a[2], pa - 1), b]
+    }
+    return [makeNoop(a[1], a[2]), makeNoop(b[1], b[2])]
+}
+
+func applyOp(doc, op) {
+    kind = op[0]
+    if (kind == "noop") {
+        return doc
+    }
+    n = s.length(doc)
+    if (kind == "insert") {
+        pos = op[3]
+        if (pos < 0) {
+            pos = 0
+        }
+        if (pos > n) {
+            pos = n
+        }
+        return s.substring(doc, 0, pos) + op[4] + s.substring(doc, pos, n)
+    }
+    pos = op[3]
+    if (pos < 0 || pos >= n) {
+        return doc
+    }
+    return s.substring(doc, 0, pos) + s.substring(doc, pos + 1, n)
+}
+
+func checkPair(doc, a, b, label) {
+    pair = transformPair(a, b)
+    aPrime = pair[0]
+    bPrime = pair[1]
+    pathApplyA = applyOp(applyOp(doc, a), bPrime)
+    pathApplyB = applyOp(applyOp(doc, b), aPrime)
+    if (pathApplyA != pathApplyB) {
+        print("  [FAIL]", label, pathApplyA, pathApplyB)
+        return 1
+    }
+    return 0
+}
+
+// Server serialization: rebase each incoming op through the already applied log.
+func canonicalServer(baseDoc, ops) {
+    log = []
+    doc = baseDoc
+    i = 0
+    while (i < ops.size()) {
+        cur = ops[i]
+        j = 0
+        while (j < log.size()) {
+            pair = transformPair(cur, log[j])
+            cur = pair[0]
+            j = j + 1
+        }
+        doc = applyOp(doc, cur)
+        log.push(cur)
+        i = i + 1
+    }
+    return [doc, log]
+}
+
+failures = 0
+
+// Basic apply boundaries.
+failures = failures + check(applyOp("abc", makeInsert(1, 1, 0, "X")) == "Xabc", "insert at start failed")
+failures = failures + check(applyOp("abc", makeInsert(1, 1, 1, "X")) == "aXbc", "insert in middle failed")
+failures = failures + check(applyOp("abc", makeInsert(1, 1, 3, "X")) == "abcX", "insert at end failed")
+failures = failures + check(applyOp("abc", makeDelete(1, 1, 0)) == "bc", "delete at start failed")
+failures = failures + check(applyOp("abc", makeDelete(1, 1, 1)) == "ac", "delete in middle failed")
+failures = failures + check(applyOp("abc", makeDelete(1, 1, 2)) == "ab", "delete at end failed")
+failures = failures + check(applyOp("abc", makeNoop(1, 1)) == "abc", "noop must preserve document")
+failures = failures + check(applyOp("", makeInsert(1, 1, 0, "Q")) == "Q", "insert on empty document failed")
+
+// Concurrent insert/insert orderings.
+i1 = makeInsert(1, 1, 1, "X")
+i2 = makeInsert(2, 1, 1, "Y")
+failures = failures + checkPair("abcd", i1, i2, "same position insert convergence")
+failures = failures + checkPair("abcd", i2, i1, "same position insert symmetric convergence")
+tie = transformPair(i1, i2)
+failures = failures + check(tie[0][3] == 2 && tie[1][3] == 1, "higher site priority insert must stay at same position")
+
+iLate = makeInsert(1, 2, 3, "Z")
+iEarly = makeInsert(2, 2, 1, "W")
+failures = failures + checkPair("abcdef", iEarly, iLate, "distinct position insert convergence forward")
+failures = failures + checkPair("abcdef", iLate, iEarly, "distinct position insert convergence backward")
+
+// Concurrent insert/delete boundary interactions.
+dMid = makeDelete(1, 1, 1)
+insBoundary = makeInsert(2, 1, 1, "X")
+insAfter = makeInsert(3, 1, 2, "Y")
+failures = failures + checkPair("abc", dMid, insBoundary, "delete versus insert at same boundary")
+failures = failures + checkPair("abc", insBoundary, dMid, "insert at same boundary symmetric")
+failures = failures + checkPair("abc", dMid, insAfter, "delete versus insert after deleted index")
+failures = failures + checkPair("abc", insAfter, dMid, "insert after deleted index symmetric")
+failures = failures + check(applyOp(applyOp("abc", dMid), transformPair(insBoundary, dMid)[0]) == "aXc", "insert at delete boundary must survive")
+
+// Concurrent delete/delete orderings.
+dA = makeDelete(1, 1, 1)
+dB = makeDelete(2, 1, 3)
+dSame = makeDelete(3, 1, 1)
+failures = failures + checkPair("abcd", dA, dB, "delete different positions forward")
+failures = failures + checkPair("abcd", dB, dA, "delete different positions backward")
+failures = failures + checkPair("abc", dA, dSame, "delete same position converges")
+samePair = transformPair(dA, dSame)
+failures = failures + check(samePair[0][0] == "noop" && samePair[1][0] == "noop", "same position deletes must both become noop")
+
+// Noop interactions.
+noopOp = makeNoop(9, 1)
+failures = failures + checkPair("abc", noopOp, i1, "noop versus insert convergence")
+failures = failures + checkPair("abc", dMid, noopOp, "delete versus noop convergence")
+
+// Empty document concurrent inserts at same position.
+emptyA = makeInsert(1, 1, 0, "A")
+emptyB = makeInsert(2, 1, 0, "B")
+failures = failures + checkPair("", emptyA, emptyB, "empty document concurrent inserts converge")
+emptyTie = transformPair(emptyA, emptyB)
+failures = failures + check(applyOp(applyOp("", emptyA), emptyTie[1]) == "BA", "priority order on empty document failed")
+
+// Single character document boundary delete versus insert.
+singleDel = makeDelete(1, 1, 0)
+singleIns = makeInsert(2, 1, 0, "B")
+failures = failures + checkPair("a", singleDel, singleIns, "single character delete versus insert")
+failures = failures + check(applyOp(applyOp("a", singleDel), transformPair(singleDel, singleIns)[1]) == "B", "insert before deleted single character survives")
+
+// Multi-client server log convergence under two different arrival orders.
+opsForward = [
+    makeInsert(1, 1, 1, "X"),
+    makeInsert(2, 1, 1, "Y"),
+    makeDelete(3, 1, 1),
+    makeInsert(4, 1, 4, "Z")
+]
+opsReverse = [
+    makeInsert(4, 1, 4, "Z"),
+    makeDelete(3, 1, 1),
+    makeInsert(2, 1, 1, "Y"),
+    makeInsert(1, 1, 1, "X")
+]
+resForward = canonicalServer("abcd", opsForward)
+resReverse = canonicalServer("abcd", opsReverse)
+failures = failures + check(resForward[0] == "aYXcdZ", "canonical server final document mismatch")
+failures = failures + check(resForward[0] == resReverse[0], "different arrival orders must converge to same document")
+failures = failures + check(resForward[1].size() == opsForward.size() && resReverse[1].size() == opsReverse.size(), "server log should preserve operation count")
+
+// Replay of transformed canonical log matches final server document.
+replayDoc = "abcd"
+k = 0
+while (k < resForward[1].size()) {
+    replayDoc = applyOp(replayDoc, resForward[1][k])
+    k = k + 1
+}
+failures = failures + check(replayDoc == resForward[0], "replaying canonical log must reproduce final document")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] operationalTransformationJupiterAlgorithm verified in", elapsed, "ms")
+} else {
+    print("[FAIL] operationalTransformationJupiterAlgorithm had", failures, "assertion failures")
+}
