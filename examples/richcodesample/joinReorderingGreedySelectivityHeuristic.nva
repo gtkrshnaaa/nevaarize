@@ -1,0 +1,213 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Greedy join enumeration heuristic reordering joins by selectivity estimates
+print("=== Nevaarize Join Reordering Greedy Selectivity Heuristic ===")
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func makeUniformSel(n, pct) {
+    mat = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = 0
+        while (j < n) {
+            row.push(pct)
+            j = j + 1
+        }
+        mat.push(row)
+        i = i + 1
+    }
+    return mat
+}
+
+func estimateNext(curCard, nextCard, selPct) {
+    est = (curCard * nextCard * selPct) / 100
+    if (est < 1) { est = 1 }
+    return est
+}
+
+func chainCost(order, cards, sel) {
+    total = cards[order[0]]
+    cur = cards[order[0]]
+    last = order[0]
+    idx = 1
+    while (idx < order.size()) {
+        nxt = order[idx]
+        cur = estimateNext(cur, cards[nxt], sel[last][nxt])
+        total = total + cur
+        last = nxt
+        idx = idx + 1
+    }
+    return total
+}
+
+func greedyJoinOrder(cards, sel) {
+    n = cards.size()
+    used = []
+    i = 0
+    while (i < n) {
+        used.push(0)
+        i = i + 1
+    }
+    start = 0
+    i = 1
+    while (i < n) {
+        if (cards[i] < cards[start]) { start = i }
+        i = i + 1
+    }
+    order = [start]
+    used[start] = 1
+    cur = cards[start]
+    last = start
+    total = cur
+    while (order.size() < n) {
+        bestJ = -1
+        bestEst = -1
+        j = 0
+        while (j < n) {
+            if (used[j] == 0) {
+                est = estimateNext(cur, cards[j], sel[last][j])
+                if (bestEst < 0 || est < bestEst) {
+                    bestEst = est
+                    bestJ = j
+                }
+            }
+            j = j + 1
+        }
+        used[bestJ] = 1
+        order.push(bestJ)
+        total = total + bestEst
+        cur = bestEst
+        last = bestJ
+    }
+    return [order, total]
+}
+
+func genPermutations(n, used, path, outPerms) {
+    if (path.size() == n) {
+        cp = []
+        i = 0
+        while (i < n) {
+            cp.push(path[i])
+            i = i + 1
+        }
+        outPerms.push(cp)
+        return
+    }
+    i = 0
+    while (i < n) {
+        if (used[i] == 0) {
+            used[i] = 1
+            path.push(i)
+            genPermutations(n, used, path, outPerms)
+            path.pop()
+            used[i] = 0
+        }
+        i = i + 1
+    }
+}
+
+func bruteJoinOrder(cards, sel) {
+    n = cards.size()
+    used = []
+    i = 0
+    while (i < n) {
+        used.push(0)
+        i = i + 1
+    }
+    perms = []
+    genPermutations(n, used, [], perms)
+    bestCost = -1
+    bestOrder = []
+    i = 0
+    while (i < perms.size()) {
+        c = chainCost(perms[i], cards, sel)
+        if (bestCost < 0 || c < bestCost) {
+            bestCost = c
+            bestOrder = perms[i]
+        }
+        i = i + 1
+    }
+    return [bestCost, bestOrder, perms.size()]
+}
+
+func validPermutation(order, n) {
+    if (order.size() != n) { return 0 }
+    seen = []
+    i = 0
+    while (i < n) {
+        seen.push(0)
+        i = i + 1
+    }
+    j = 0
+    while (j < n) {
+        if (order[j] < 0 || order[j] >= n) { return 0 }
+        if (seen[order[j]] == 1) { return 0 }
+        seen[order[j]] = 1
+        j = j + 1
+    }
+    return 1
+}
+
+fails = 0
+
+// Case A: five relations with uniform low selectivity
+cardsA = [100, 80, 40, 20, 10]
+selA = makeUniformSel(5, 10)
+grA = greedyJoinOrder(cardsA, selA)
+brA = bruteJoinOrder(cardsA, selA)
+fails = fails + (1 - ok(validPermutation(grA[0], 5) == 1))
+fails = fails + (1 - ok(validPermutation(brA[1], 5) == 1))
+fails = fails + (1 - ok(chainCost(grA[0], cardsA, selA) == grA[1]))
+fails = fails + (1 - ok(grA[1] == brA[0]))
+fails = fails + (1 - ok(grA[1] == 7150))
+fails = fails + (1 - ok(grA[0][0] == 4 && grA[0][1] == 3 && grA[0][2] == 2 && grA[0][3] == 1 && grA[0][4] == 0))
+fails = fails + (1 - ok(brA[2] == 120))
+print("Case A greedy cost", grA[1], "optimal cost", brA[0], "permutations", brA[2])
+
+// Case B: trap matrix where greedy picks a poor second relation
+cardsB = [10, 10, 10]
+selB = [[100, 100, 100], [100, 100, 1], [100, 1, 100]]
+grB = greedyJoinOrder(cardsB, selB)
+brB = bruteJoinOrder(cardsB, selB)
+fails = fails + (1 - ok(validPermutation(grB[0], 3) == 1))
+fails = fails + (1 - ok(chainCost(grB[0], cardsB, selB) == grB[1]))
+fails = fails + (1 - ok(grB[1] == 120))
+fails = fails + (1 - ok(brB[0] == 21))
+fails = fails + (1 - ok(brB[0] < grB[1]))
+fails = fails + (1 - ok(brB[2] == 6))
+print("Case B greedy cost", grB[1], "optimal cost", brB[0], "gap", grB[1] - brB[0])
+
+// Case C: single relation boundary
+cardsC = [42]
+selC = [[100]]
+grC = greedyJoinOrder(cardsC, selC)
+brC = bruteJoinOrder(cardsC, selC)
+fails = fails + (1 - ok(grC[0].size() == 1 && grC[0][0] == 0 && grC[1] == 42))
+fails = fails + (1 - ok(brC[0] == 42 && brC[2] == 1))
+print("Case C single relation cost", grC[1])
+
+// Case D: four relations with uniform selectivity
+cardsD = [40, 30, 20, 10]
+selD = makeUniformSel(4, 25)
+grD = greedyJoinOrder(cardsD, selD)
+brD = bruteJoinOrder(cardsD, selD)
+fails = fails + (1 - ok(validPermutation(grD[0], 4) == 1))
+fails = fails + (1 - ok(chainCost(grD[0], cardsD, selD) == grD[1]))
+fails = fails + (1 - ok(grD[1] == brD[0]))
+fails = fails + (1 - ok(grD[1] == 4185))
+fails = fails + (1 - ok(brD[2] == 24))
+fails = fails + (1 - ok(grD[0][0] == 3 && grD[0][1] == 2 && grD[0][2] == 1 && grD[0][3] == 0))
+print("Case D greedy cost", grD[1], "optimal cost", brD[0], "permutations", brD[2])
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] joinReorderingGreedySelectivityHeuristic verified in", elapsed, "ms")
+} else {
+    print("[FAIL] joinReorderingGreedySelectivityHeuristic assertion failures:", fails)
+}
