@@ -171,7 +171,8 @@ void GrammarChecker::initBuiltins() {
 
     stdlibMethods["json"] = {
         "ParseJSON", "ParseJSONString", "Stringify", "stringify",
-        "IsValid", "isValid", "LastError", "lastError"
+        "IsValid", "isValid", "LastError", "lastError",
+        "ScanToken", "scanToken", "Tokenize", "tokenize"
     };
 
     stdlibMethods["claw"] = {

@@ -40,6 +40,18 @@ Value parseJSONString(const std::string& jsonContent);
  */
 std::string lastJSONError();
 
+/**
+ * Scan one JSON token starting at offset. Returns a map describing the token.
+ * String, number, and literal tokens that reach the end without a delimiter are
+ * marked "incomplete" so callers can append the next chunk and rescan.
+ */
+Value scanJSONToken(const std::string& source, size_t offset);
+
+/**
+ * Tokenize a complete JSON document into an array of token description maps.
+ */
+Value tokenizeJSON(const std::string& source);
+
 } // namespace stdlib
 } // namespace nevaarize
 

@@ -3071,6 +3071,18 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             return result;
                         }
 
+                        if (moduleName == "json" && (memberName == "ScanToken" || memberName == "scanToken")) {
+                            auto slots = evalArgsToSlots(node.children);
+                            while (slots.size() < 2) padSlotZero(slots);
+                            slots.resize(2);
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_scan_token), slots, 6);
+                        }
+                        if (moduleName == "json" && (memberName == "Tokenize" || memberName == "tokenize")) {
+                            auto slots = evalArgsToSlots(node.children);
+                            while (slots.size() < 1) padSlotZero(slots);
+                            slots.resize(1);
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_tokenize), slots, 5);
+                        }
                         if (moduleName == "json" && (memberName == "IsValid" || memberName == "isValid")) {
                             auto slots = evalArgsToSlots(node.children);
                             while (slots.size() < 1) padSlotZero(slots);

@@ -354,6 +354,8 @@ extern "C" void* jit_json_stringify_typed(int64_t val, int64_t explicitType);
 extern "C" void* jit_json_stringify(int64_t val);
 extern "C" int64_t jit_json_is_valid(void* strPtr);
 extern "C" void* jit_json_last_error();
+extern "C" void* jit_json_scan_token(void* strPtr, int64_t offset);
+extern "C" void* jit_json_tokenize(void* strPtr);
 extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr);
 extern "C" void* jit_ai_zeros(int64_t r, int64_t c);
 extern "C" void* jit_ai_ones(int64_t r, int64_t c);

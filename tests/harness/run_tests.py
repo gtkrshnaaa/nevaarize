@@ -88,6 +88,15 @@ def run_protocol():
     msg = read_json(proc)
     check(msg and msg.get("error", {}).get("code") == -32700 and "byte" in msg["error"].get("message", ""), "malformed frame error", failures)
 
+    deep = "[" * 600 + "]" * 600
+    send(proc, "{\"id\": 90, \"method\": \"echo\", \"params\": " + deep + "}")
+    msg = read_json(proc)
+    check(msg and msg.get("error", {}).get("code") == -32700 and "depth" in msg["error"].get("message", ""), "deep json rejected", failures)
+
+    send(proc, "{\"id\":1,\"method\":\"echo\"} trailing")
+    msg = read_json(proc)
+    check(msg and msg.get("error", {}).get("code") == -32700 and "trailing" in msg["error"].get("message", ""), "trailing JSON rejected", failures)
+
     send(proc, {"jsonrpc": "2.0", "id": 5, "method": "missing.method"})
     msg = read_json(proc)
     check(msg and msg.get("error", {}).get("code") == -32601, "unknown method error", failures)
@@ -116,6 +125,40 @@ def run_protocol():
         print(f"[FAIL] protocol tests: {len(failures)} failures")
         return False
     print("[PASS] protocol tests")
+    return True
+
+
+def run_invalid_utf8():
+    failures = []
+    env = os.environ.copy()
+    proc = subprocess.Popen(
+        [str(BINARY), str(HARNESS)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    proc.stdin.write(b"{\"id\":1,\"method\":\"echo\",\"params\":\"\xff\"}\n")
+    proc.stdin.flush()
+    line = proc.stdout.readline()
+    try:
+        msg = json.loads(line.decode("utf-8"))
+    except Exception:
+        msg = {}
+    check(msg.get("error", {}).get("code") == -32700 and "UTF-8" in msg.get("error", {}).get("message", ""), "invalid utf8 rejected", failures)
+    shutdown = b"{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"system.shutdown\"}\n"
+    proc.stdin.write(shutdown)
+    proc.stdin.flush()
+    proc.stdin.close()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        failures.append("invalid utf8 exit")
+    if failures:
+        print(f"[FAIL] invalid utf8 test: {len(failures)} failures")
+        return False
+    print("[PASS] invalid utf8 test")
     return True
 
 
@@ -149,6 +192,7 @@ def main():
         return 1
     ok = run_unit()
     ok = run_protocol() and ok
+    ok = run_invalid_utf8() and ok
     ok = run_truncation_and_eof() and ok
     return 0 if ok else 1
 

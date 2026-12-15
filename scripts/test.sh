@@ -310,7 +310,7 @@ case "$MODE" in
 
     harness)
         echo "[*] Running headless JSON harness and stdlib verification suite..."
-        run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release && python3 tests/harness/run_tests.py"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/harness/run_tests.py"
         echo "[OK] Harness verification finished successfully."
         ;;
 

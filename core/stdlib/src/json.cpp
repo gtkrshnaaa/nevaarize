@@ -454,6 +454,320 @@ std::string lastJSONError() {
     return json_internal::lastError;
 }
 
+namespace json_internal {
+
+static Value makeTokenMap(const std::string& type, size_t start, size_t end, size_t next,
+                          const Value& value, const std::string& error = "") {
+    auto mapInst = std::make_shared<MapInstance>();
+    mapInst->entries[Value::fromString("type")] = Value::fromString(type);
+    mapInst->entries[Value::fromString("start")] = Value::fromInt(static_cast<int64_t>(start));
+    mapInst->entries[Value::fromString("end")] = Value::fromInt(static_cast<int64_t>(end));
+    mapInst->entries[Value::fromString("next")] = Value::fromInt(static_cast<int64_t>(next));
+    mapInst->entries[Value::fromString("value")] = value;
+    if (!error.empty()) {
+        mapInst->entries[Value::fromString("error")] = Value::fromString(error);
+    }
+    return Value::fromMap(mapInst);
+}
+
+static int hexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+    if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+    return -1;
+}
+
+static bool decodeStringToken(const std::string& source, size_t quotePos, bool atEOF,
+                              size_t& endPos, size_t& nextPos, std::string& decoded,
+                              std::string& error, bool& incomplete) {
+    size_t i = quotePos + 1;
+    incomplete = false;
+    decoded.clear();
+    while (i < source.size()) {
+        unsigned char c = static_cast<unsigned char>(source[i]);
+        if (c == '"') {
+            endPos = i + 1;
+            nextPos = endPos;
+            return true;
+        }
+        if (c < 0x20) {
+            error = "unescaped control character in string";
+            endPos = i;
+            nextPos = i;
+            return false;
+        }
+        if (c != '\\') {
+            decoded.push_back(static_cast<char>(c));
+            ++i;
+            continue;
+        }
+        if (i + 1 >= source.size()) {
+            if (!atEOF) {
+                incomplete = true;
+                endPos = source.size();
+                nextPos = quotePos;
+                return false;
+            }
+            error = "unterminated escape sequence";
+            endPos = i;
+            nextPos = i;
+            return false;
+        }
+        char esc = source[i + 1];
+        i += 2;
+        switch (esc) {
+            case '"': decoded.push_back('"'); break;
+            case '\\': decoded.push_back('\\'); break;
+            case '/': decoded.push_back('/'); break;
+            case 'b': decoded.push_back('\b'); break;
+            case 'f': decoded.push_back('\f'); break;
+            case 'n': decoded.push_back('\n'); break;
+            case 'r': decoded.push_back('\r'); break;
+            case 't': decoded.push_back('\t'); break;
+            case 'u': {
+                if (i + 4 > source.size()) {
+                    if (!atEOF) {
+                        incomplete = true;
+                        endPos = source.size();
+                        nextPos = quotePos;
+                        return false;
+                    }
+                    error = "invalid unicode escape";
+                    endPos = i;
+                    nextPos = i;
+                    return false;
+                }
+                uint32_t code = 0;
+                for (int h = 0; h < 4; ++h) {
+                    int hv = hexDigit(source[i + h]);
+                    if (hv < 0) {
+                        error = "invalid unicode escape";
+                        endPos = i;
+                        nextPos = i;
+                        return false;
+                    }
+                    code = (code << 4) | static_cast<uint32_t>(hv);
+                }
+                i += 4;
+                if (code >= 0xD800 && code <= 0xDBFF) {
+                    if (i + 6 > source.size()) {
+                        if (!atEOF) {
+                            incomplete = true;
+                            endPos = source.size();
+                            nextPos = quotePos;
+                            return false;
+                        }
+                        error = "missing low surrogate";
+                        endPos = i;
+                        nextPos = i;
+                        return false;
+                    }
+                    if (source[i] != '\\' || source[i + 1] != 'u') {
+                        error = "missing low surrogate";
+                        endPos = i;
+                        nextPos = i;
+                        return false;
+                    }
+                    uint32_t low = 0;
+                    for (int h = 0; h < 4; ++h) {
+                        int hv = hexDigit(source[i + 2 + h]);
+                        if (hv < 0) {
+                            error = "invalid low surrogate";
+                            endPos = i;
+                            nextPos = i;
+                            return false;
+                        }
+                        low = (low << 4) | static_cast<uint32_t>(hv);
+                    }
+                    i += 6;
+                    if (low < 0xDC00 || low > 0xDFFF) {
+                        error = "invalid low surrogate";
+                        endPos = i;
+                        nextPos = i;
+                        return false;
+                    }
+                    uint32_t cp = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                    appendUtf8(decoded, cp);
+                } else if (code >= 0xDC00 && code <= 0xDFFF) {
+                    error = "unexpected low surrogate";
+                    endPos = i;
+                    nextPos = i;
+                    return false;
+                } else {
+                    appendUtf8(decoded, code);
+                }
+                break;
+            }
+            default:
+                error = "invalid escape character";
+                endPos = i;
+                nextPos = i;
+                return false;
+        }
+    }
+    if (!atEOF) {
+        incomplete = true;
+        endPos = source.size();
+        nextPos = quotePos;
+        return false;
+    }
+    error = "unterminated string";
+    endPos = source.size();
+    nextPos = source.size();
+    return false;
+}
+
+static Value scanTokenInternal(const std::string& source, size_t offset, bool atEOF) {
+    size_t pos = offset;
+    while (pos < source.size()) {
+        char c = source[pos];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+            ++pos;
+        } else {
+            break;
+        }
+    }
+    if (pos >= source.size()) {
+        return makeTokenMap("eof", offset, pos, pos, Value::nil());
+    }
+    size_t start = pos;
+    char c = source[pos];
+    if (c == '{' || c == '}' || c == '[' || c == ']' || c == ':' || c == ',') {
+        std::string type(1, c);
+        return makeTokenMap(type, start, start + 1, start + 1, Value::nil());
+    }
+    if (c == '"') {
+        size_t endPos = start;
+        size_t nextPos = start;
+        std::string decoded;
+        std::string error;
+        bool incomplete = false;
+        if (!decodeStringToken(source, start, atEOF, endPos, nextPos, decoded, error, incomplete)) {
+            if (incomplete) {
+                return makeTokenMap("incomplete", start, source.size(), nextPos, Value::nil());
+            }
+            return makeTokenMap("invalid", start, endPos, nextPos, Value::nil(), error);
+        }
+        return makeTokenMap("string", start, endPos, nextPos, Value::fromString(std::move(decoded)));
+    }
+    if (c == '-' || (c >= '0' && c <= '9')) {
+        size_t i = pos;
+        bool isFloat = false;
+        if (source[i] == '-') ++i;
+        if (i >= source.size()) {
+            return makeTokenMap("incomplete", start, i, start, Value::nil());
+        }
+        if (source[i] == '0') {
+            ++i;
+            if (i < source.size() && source[i] >= '0' && source[i] <= '9') {
+                return makeTokenMap("invalid", start, i, i, Value::nil(), "leading zero in number");
+            }
+        } else if (source[i] >= '1' && source[i] <= '9') {
+            while (i < source.size() && source[i] >= '0' && source[i] <= '9') ++i;
+        } else {
+            return makeTokenMap("invalid", start, i, i, Value::nil(), "invalid number");
+        }
+        if (i < source.size() && source[i] == '.') {
+            isFloat = true;
+            ++i;
+            if (i >= source.size()) {
+                if (!atEOF) return makeTokenMap("incomplete", start, i, start, Value::nil());
+                return makeTokenMap("invalid", start, i, i, Value::nil(), "expected digits after decimal point");
+            }
+            if (source[i] < '0' || source[i] > '9') {
+                return makeTokenMap("invalid", start, i, i, Value::nil(), "expected digits after decimal point");
+            }
+            while (i < source.size() && source[i] >= '0' && source[i] <= '9') ++i;
+        }
+        if (i < source.size() && (source[i] == 'e' || source[i] == 'E')) {
+            isFloat = true;
+            ++i;
+            if (i < source.size() && (source[i] == '+' || source[i] == '-')) ++i;
+            if (i >= source.size()) {
+                if (!atEOF) return makeTokenMap("incomplete", start, i, start, Value::nil());
+                return makeTokenMap("invalid", start, i, i, Value::nil(), "expected digits in exponent");
+            }
+            if (source[i] < '0' || source[i] > '9') {
+                return makeTokenMap("invalid", start, i, i, Value::nil(), "expected digits in exponent");
+            }
+            while (i < source.size() && source[i] >= '0' && source[i] <= '9') ++i;
+        }
+        if (i >= source.size() && !atEOF) {
+            return makeTokenMap("incomplete", start, i, start, Value::nil());
+        }
+        std::string number = source.substr(start, i - start);
+        try {
+            if (isFloat) {
+                size_t consumed = 0;
+                double value = std::stod(number, &consumed);
+                if (consumed != number.size() || !std::isfinite(value)) {
+                    return makeTokenMap("invalid", start, i, i, Value::nil(), "invalid floating point number");
+                }
+                return makeTokenMap("number", start, i, i, Value::fromFloat(value));
+            }
+            long long value = std::stoll(number, nullptr, 10);
+            return makeTokenMap("number", start, i, i, Value::fromInt(static_cast<int64_t>(value)));
+        } catch (...) {
+            return makeTokenMap("invalid", start, i, i, Value::nil(), "number out of range");
+        }
+    }
+    std::string lit;
+    if (c == 't') lit = "true";
+    else if (c == 'f') lit = "false";
+    else if (c == 'n') lit = "null";
+    if (!lit.empty()) {
+        size_t remaining = source.size() - start;
+        size_t compareLen = remaining < lit.size() ? remaining : lit.size();
+        if (source.compare(start, compareLen, lit, 0, compareLen) != 0) {
+            return makeTokenMap("invalid", start, start + compareLen, start + compareLen, Value::nil(), "invalid literal");
+        }
+        if (remaining < lit.size()) {
+            if (!atEOF) return makeTokenMap("incomplete", start, source.size(), start, Value::nil());
+            return makeTokenMap("invalid", start, source.size(), source.size(), Value::nil(), "invalid literal");
+        }
+        Value value = Value::nil();
+        if (c == 't') value = Value::fromBool(true);
+        else if (c == 'f') value = Value::fromBool(false);
+        return makeTokenMap(lit, start, start + lit.size(), start + lit.size(), value);
+    }
+    return makeTokenMap("invalid", start, start + 1, start + 1, Value::nil(), "unexpected character");
+}
+
+} // namespace json_internal
+
+Value scanJSONToken(const std::string& source, size_t offset) {
+    return json_internal::scanTokenInternal(source, offset, false);
+}
+
+Value tokenizeJSON(const std::string& source) {
+    std::vector<Value> tokens;
+    size_t offset = 0;
+    while (offset <= source.size()) {
+        Value token = json_internal::scanTokenInternal(source, offset, true);
+        if (token.isMap() && token.mapVal) {
+            auto it = token.mapVal->entries.find(Value::fromString("type"));
+            if (it != token.mapVal->entries.end() && it->second.isString() && it->second.stringVal) {
+                const std::string& type = *it->second.stringVal;
+                if (type == "eof") break;
+                tokens.push_back(token);
+                if (type == "invalid") break;
+            } else {
+                tokens.push_back(token);
+            }
+            auto nextIt = token.mapVal->entries.find(Value::fromString("next"));
+            if (nextIt != token.mapVal->entries.end() && nextIt->second.isInt()) {
+                if (nextIt->second.intVal <= static_cast<int64_t>(offset)) break;
+                offset = static_cast<size_t>(nextIt->second.intVal);
+                continue;
+            }
+        } else {
+            tokens.push_back(token);
+        }
+        break;
+    }
+    return Value::fromArray(std::move(tokens));
+}
+
 std::unordered_map<std::string, NativeFunction> getJSONLibrary() {
     std::unordered_map<std::string, NativeFunction> funcs;
     funcs["ParseJSON"] = []([[maybe_unused]] Evaluator& eval, const std::vector<Value>& args) -> Value {

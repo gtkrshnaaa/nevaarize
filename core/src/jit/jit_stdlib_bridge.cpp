@@ -1429,6 +1429,29 @@ extern "C" void* jit_json_last_error() {
     return result;
 }
 
+extern "C" void* jit_json_scan_token(void* strPtr, int64_t offset) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(strPtr, data, length);
+    std::string source(data, length);
+    size_t start = offset < 0 ? 0 : static_cast<size_t>(offset);
+    nevaarize::Value token = nevaarize::stdlib::scanJSONToken(source, start);
+    JITValueResult res = jit_value_to_result(token);
+    return res.ptr;
+}
+
+extern "C" void* jit_json_tokenize(void* strPtr) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(strPtr, data, length);
+    std::string source(data, length);
+    nevaarize::Value tokens = nevaarize::stdlib::tokenizeJSON(source);
+    JITValueResult res = jit_value_to_result(tokens);
+    return res.ptr;
+}
+
 extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr) {
     JITExecutionGuard guard;
     if (!path || !arrayPtr) return 0;

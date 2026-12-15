@@ -77,6 +77,24 @@ check(arr.remove(1) == 1, "array remove return")
 check(arr.size() == 3, "array remove size")
 check(arr[1] == 30 && arr[2] == 40, "array remove shift")
 
+// Incremental token scanner and tokenizer
+closedString = j.ScanToken("\"abc\"", 0)
+check(closedString["type"] == "string", "scan complete string type")
+check(closedString["value"] == "abc", "scan complete string value")
+check(closedString["next"] == 5, "scan complete string next offset")
+openString = j.ScanToken("\"abc", 0)
+check(openString["type"] == "incomplete", "scan open string incomplete")
+openNumber = j.ScanToken("123", 0)
+check(openNumber["type"] == "incomplete", "scan terminal number incomplete")
+closedNumber = j.ScanToken("123 ", 0)
+check(closedNumber["type"] == "number" && closedNumber["value"] == 123, "scan complete number")
+tokens = j.Tokenize("{\"a\": 1}")
+check(tokens.size() == 5, "tokenize object token count")
+punct = j.ScanToken("{\"a\": 1}", 0)
+check(punct["type"] == "{", "scan punctuation token")
+invalidToken = j.ScanToken("@", 0)
+check(invalidToken["type"] == "invalid", "scan invalid token")
+
 elapsed = t.millis() - start
 if (failures == 0) {
     print("[PASS] unitStdlib verified in", elapsed, "ms")
