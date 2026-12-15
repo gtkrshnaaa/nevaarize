@@ -1,0 +1,183 @@
+import stdlib time as t
+
+// Actor model engine with per-actor mailboxes and single-threaded delivery.
+// Engine state: [mailboxes, states, reportActors, reportValues, trace]
+// Message formats: [1, delta] add, [2, target, delta] forward add, [3] report
+
+print("=== Nevaarize Actor Model Mailbox Delivery ===")
+suiteStartTime = t.millis()
+
+func removeAt(arr, idx) {
+    n = arr.size()
+    if (idx < 0 || idx >= n) {
+        return 0
+    }
+    i = idx
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func createActorEngine(actorCount) {
+    mailboxes = []
+    states = []
+    i = 0
+    while (i < actorCount) {
+        mailboxes.push([])
+        states.push(0)
+        i = i + 1
+    }
+    return [mailboxes, states, [], [], []]
+}
+
+func actorSend(engine, target, msg) {
+    mailboxes = engine[0]
+    if (target < 0 || target >= mailboxes.size()) {
+        return false
+    }
+    mailboxes[target].push(msg)
+    return true
+}
+
+func actorStep(engine, actorId) {
+    mailboxes = engine[0]
+    if (actorId < 0 || actorId >= mailboxes.size()) {
+        return false
+    }
+    box = mailboxes[actorId]
+    if (box.size() == 0) {
+        return false
+    }
+    msg = box[0]
+    removeAt(box, 0)
+    states = engine[1]
+    kind = msg[0]
+    if (kind == 1) {
+        states[actorId] = states[actorId] + msg[1]
+    } elif (kind == 2) {
+        forwardMsg = [1, msg[2]]
+        actorSend(engine, msg[1], forwardMsg)
+    } elif (kind == 3) {
+        engine[2].push(actorId)
+        engine[3].push(states[actorId])
+    }
+    engine[4].push(actorId)
+    return true
+}
+
+func runActorEngine(engine, maxRounds) {
+    total = 0
+    actorCount = engine[0].size()
+    active = true
+    rounds = 0
+    while (active && rounds < maxRounds) {
+        active = false
+        a = 0
+        while (a < actorCount) {
+            if (actorStep(engine, a)) {
+                total = total + 1
+                active = true
+            }
+            a = a + 1
+        }
+        rounds = rounds + 1
+    }
+    return total
+}
+
+failures = 0
+
+engine = createActorEngine(3)
+s1 = actorSend(engine, 2, [1, 20])
+s2 = actorSend(engine, 0, [1, 5])
+s3 = actorSend(engine, 2, [1, 7])
+s4 = actorSend(engine, 0, [1, 3])
+s5 = actorSend(engine, 1, [2, 0, 9])
+s6 = actorSend(engine, 0, [3])
+s7 = actorSend(engine, 0, [1, 1])
+s8 = actorSend(engine, 2, [3])
+if (!s1 || !s2 || !s3 || !s4 || !s5 || !s6 || !s7 || !s8) {
+    failures = failures + 1
+    print("  [FAIL] valid actor send rejected")
+}
+
+// Delivery is asynchronous: states untouched before scheduling.
+if (engine[1][0] != 0 || engine[1][1] != 0 || engine[1][2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] message processed synchronously before scheduling")
+}
+if (engine[0][0].size() != 4 || engine[0][2].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] mailbox enqueue counts mismatch")
+}
+
+processed = runActorEngine(engine, 100)
+if (processed != 9) {
+    failures = failures + 1
+    print("  [FAIL] expected nine processed messages, got", processed)
+}
+if (engine[1][0] != 18 || engine[1][1] != 0 || engine[1][2] != 27) {
+    failures = failures + 1
+    print("  [FAIL] actor state isolation or totals mismatch")
+}
+if (engine[0][0].size() != 0 || engine[0][1].size() != 0 || engine[0][2].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] mailboxes not drained after scheduling")
+}
+if (engine[2].size() != 2 || engine[3].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] report count mismatch")
+} else {
+    if (engine[2][0] != 0 || engine[3][0] != 8) {
+        failures = failures + 1
+        print("  [FAIL] first report should observe state eight before queued add")
+    }
+    if (engine[2][1] != 2 || engine[3][1] != 27) {
+        failures = failures + 1
+        print("  [FAIL] second report mismatch")
+    }
+}
+
+// Boundary: sending to self appends to own mailbox tail.
+selfEngine = createActorEngine(1)
+selfOk = actorSend(selfEngine, 0, [2, 0, 4])
+selfOk2 = actorSend(selfEngine, 0, [1, 6])
+if (!selfOk || !selfOk2) {
+    failures = failures + 1
+    print("  [FAIL] self send setup failed")
+}
+selfProcessed = runActorEngine(selfEngine, 20)
+if (selfProcessed != 3 || selfEngine[1][0] != 10) {
+    failures = failures + 1
+    print("  [FAIL] self forward delivery mismatch")
+}
+if (selfEngine[0][0].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] self mailbox not empty")
+}
+
+// Boundary: empty mailbox, invalid target, and idle scheduler.
+emptyEngine = createActorEngine(2)
+if (actorStep(emptyEngine, 0) != false) {
+    failures = failures + 1
+    print("  [FAIL] empty mailbox step reported work")
+}
+if (actorSend(emptyEngine, 5, [1, 1]) != false || actorSend(emptyEngine, -1, [1, 1]) != false) {
+    failures = failures + 1
+    print("  [FAIL] invalid actor target accepted")
+}
+idleProcessed = runActorEngine(emptyEngine, 10)
+if (idleProcessed != 0) {
+    failures = failures + 1
+    print("  [FAIL] idle engine processed messages")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] actorModelMailboxAsynchronousDelivery verified in", elapsed, "ms")
+} else {
+    print("[FAIL] actorModelMailboxAsynchronousDelivery had", failures, "assertion failures")
+}
