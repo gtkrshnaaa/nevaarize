@@ -1,0 +1,265 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Distance Vector routing simulation with and without split horizon poisoning.
+// Demonstrates count to infinity after a link failure on a linear topology.
+
+print("=== Nevaarize Distance Vector Count to Infinity Suite ===")
+
+nodeCount = 5
+INF = 16
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] distanceVectorRoutingCountToInfinity " + label)
+    }
+    return 0
+}
+
+func createCostMatrix() {
+    cost = []
+    i = 0
+    while (i < nodeCount) {
+        row = []
+        j = 0
+        while (j < nodeCount) {
+            if (i == j) {
+                row.push(0)
+            } else {
+                row.push(INF)
+            }
+            j = j + 1
+        }
+        cost.push(row)
+        i = i + 1
+    }
+    return cost
+}
+
+func setLink(cost, a, b, w) {
+    cost[a][b] = w
+    cost[b][a] = w
+    return 0
+}
+
+func createDistMatrix() {
+    dist = []
+    i = 0
+    while (i < nodeCount) {
+        row = []
+        j = 0
+        while (j < nodeCount) {
+            if (i == j) {
+                row.push(0)
+            } else {
+                row.push(INF)
+            }
+            j = j + 1
+        }
+        dist.push(row)
+        i = i + 1
+    }
+    return dist
+}
+
+func createHopMatrix() {
+    hops = []
+    i = 0
+    while (i < nodeCount) {
+        row = []
+        j = 0
+        while (j < nodeCount) {
+            row.push(-1)
+            j = j + 1
+        }
+        hops.push(row)
+        i = i + 1
+    }
+    return hops
+}
+
+func copyMatrix(mat) {
+    res = []
+    i = 0
+    while (i < mat.size()) {
+        row = []
+        j = 0
+        while (j < mat[i].size()) {
+            row.push(mat[i][j])
+            j = j + 1
+        }
+        res.push(row)
+        i = i + 1
+    }
+    return res
+}
+
+func recomputeStep(dist, hops, cost, poison) {
+    newDist = copyMatrix(dist)
+    newHops = copyMatrix(hops)
+    u = 0
+    while (u < nodeCount) {
+        dest = 0
+        while (dest < nodeCount) {
+            if (u == dest) {
+                newDist[u][dest] = 0
+                newHops[u][dest] = -1
+            } else {
+                best = INF
+                bestHop = -1
+                v = 0
+                while (v < nodeCount) {
+                    if (v != u && cost[u][v] < INF) {
+                        adv = dist[v][dest]
+                        if (poison == 1 && hops[v][dest] == u) {
+                            adv = INF
+                        }
+                        cand = cost[u][v] + adv
+                        if (cand > INF) {
+                            cand = INF
+                        }
+                        if (cand < best) {
+                            best = cand
+                            bestHop = v
+                        }
+                    }
+                    v = v + 1
+                }
+                newDist[u][dest] = best
+                if (best >= INF) {
+                    newHops[u][dest] = -1
+                } else {
+                    newHops[u][dest] = bestHop
+                }
+            }
+            dest = dest + 1
+        }
+        u = u + 1
+    }
+    return [newDist, newHops]
+}
+
+func matricesDiffer(a, b) {
+    i = 0
+    while (i < a.size()) {
+        j = 0
+        while (j < a[i].size()) {
+            if (a[i][j] != b[i][j]) {
+                return 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func converge(dist, hops, cost, poison, maxRounds) {
+    rounds = 0
+    changed = 1
+    while (rounds < maxRounds && changed == 1) {
+        step = recomputeStep(dist, hops, cost, poison)
+        newDist = step[0]
+        newHops = step[1]
+        changed = matricesDiffer(dist, newDist)
+        if (changed == 0) {
+            changed = matricesDiffer(hops, newHops)
+        }
+        dist = newDist
+        hops = newHops
+        if (changed == 1) {
+            rounds = rounds + 1
+        }
+    }
+    return [dist, hops, rounds]
+}
+
+cost = createCostMatrix()
+setLink(cost, 0, 1, 1)
+setLink(cost, 1, 2, 1)
+setLink(cost, 2, 3, 1)
+setLink(cost, 3, 4, 1)
+
+dist0 = createDistMatrix()
+hops0 = createHopMatrix()
+initRes = converge(dist0, hops0, cost, 0, 50)
+dist0 = initRes[0]
+hops0 = initRes[1]
+initRounds = initRes[2]
+check(initRounds < 20, "initial distance vector converges quickly")
+
+distOk = 1
+i = 0
+while (i < nodeCount) {
+    j = 0
+    while (j < nodeCount) {
+        expected = i - j
+        if (expected < 0) {
+            expected = 0 - expected
+        }
+        if (dist0[i][j] != expected) {
+            distOk = 0
+        }
+        j = j + 1
+    }
+    i = i + 1
+}
+check(distOk == 1, "initial all pairs distances match line metric")
+check(hops0[0][3] == 1 && hops0[4][0] == 3, "initial next hops point toward destination")
+check(dist0[0][2] == 2 && dist0[1][2] == 1 && dist0[4][1] == 3, "boundary line distances verified")
+
+preDist = copyMatrix(dist0)
+preHops = copyMatrix(hops0)
+failedCost = copyMatrix(cost)
+failedCost[1][2] = INF
+failedCost[2][1] = INF
+
+dNo = copyMatrix(preDist)
+hNo = copyMatrix(preHops)
+roundsNo = 0
+changedNo = 1
+increases = 0
+while (roundsNo < 60 && changedNo == 1) {
+    stepNo = recomputeStep(dNo, hNo, failedCost, 0)
+    nd = stepNo[0]
+    nh = stepNo[1]
+    if (nd[1][2] > dNo[1][2]) {
+        increases = increases + 1
+    }
+    if (nd[0][2] > dNo[0][2]) {
+        increases = increases + 1
+    }
+    changedNo = matricesDiffer(dNo, nd)
+    if (changedNo == 0) {
+        changedNo = matricesDiffer(hNo, nh)
+    }
+    dNo = nd
+    hNo = nh
+    roundsNo = roundsNo + 1
+}
+check(dNo[0][2] == INF && dNo[1][2] == INF, "no poison reaches infinity for unreachable destination")
+check(roundsNo > 8 && roundsNo < 60, "no poison exhibits count to infinity convergence delay")
+check(increases >= 8, "distance metric increments repeatedly before saturation")
+check(dNo[2][3] == 1 && dNo[3][4] == 1 && dNo[2][4] == 2, "healthy side of failed link maintains routes")
+
+dPoi = copyMatrix(preDist)
+hPoi = copyMatrix(preHops)
+poisonRes = converge(dPoi, hPoi, failedCost, 1, 60)
+dPoi = poisonRes[0]
+hPoi = poisonRes[1]
+roundsPoi = poisonRes[2]
+check(dPoi[0][2] == INF && dPoi[1][2] == INF, "poison reverse prevents false route to destination")
+check(dPoi[0][4] == INF && dPoi[4][0] == INF, "poison reverse isolates failed link halves")
+check(roundsPoi <= 5, "poison reverse converges in bounded rounds")
+check(roundsPoi < roundsNo, "poison reverse is faster than count to infinity")
+check(dPoi[0][1] == 1 && dPoi[3][4] == 1 && dPoi[2][3] == 1, "reachable local routes preserved under poison")
+check(hPoi[0][1] == 1 && hPoi[4][3] == 3, "next hop tables remain valid after convergence")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] distanceVectorRoutingCountToInfinity verified in", elapsed, "ms")
+} else {
+    print("[FAIL] distanceVectorRoutingCountToInfinity had", fails[0], "failed assertions")
+}
