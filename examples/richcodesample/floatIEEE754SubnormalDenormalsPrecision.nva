@@ -1,0 +1,87 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// IEEE-754 subnormal construction, underflow, exact scaling, and normal precision.
+
+print("=== Nevaarize Float Subnormal and Precision Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+// Build minimum normal 2^-1022 by exact halving.
+minNormal = 1.0
+i = 0
+while (i < 1022) {
+    minNormal = minNormal / 2.0
+    i = i + 1
+}
+expect(minNormal > 0.0, "minimum normal must be positive")
+expect((minNormal * 2.0) > minNormal, "normal doubling mismatch")
+expect(((minNormal / 2.0) * 2.0) == minNormal, "half normal roundtrip mismatch")
+expect(((minNormal / 2.0) > 0.0) && ((minNormal / 2.0) < minNormal), "subnormal boundary ordering mismatch")
+
+// Build smallest positive subnormal 2^-1074 by exact halving.
+minSubnormal = minNormal
+i = 0
+while (i < 52) {
+    minSubnormal = minSubnormal / 2.0
+    i = i + 1
+}
+expect(minSubnormal > 0.0, "minimum subnormal must be positive")
+expect(minSubnormal != 0.0, "minimum subnormal must not flush to zero")
+expect((minSubnormal / 2.0) == 0.0, "half min subnormal must underflow to zero")
+expect((minSubnormal * 0.5) == 0.0, "half scale min subnormal must round to zero")
+expect((minSubnormal * 0.25) == 0.0, "quarter scale min subnormal must round to zero")
+expect((minSubnormal * 0.75) == minSubnormal, "three quarter scale min subnormal rounding mismatch")
+
+// Exact subnormal arithmetic stays on the subnormal lattice.
+expect((minSubnormal + minSubnormal) == (minSubnormal * 2.0), "subnormal addition mismatch")
+expect(((minSubnormal * 2.0) / 2.0) == minSubnormal, "subnormal scale roundtrip mismatch")
+expect(((minSubnormal * 3.0) - minSubnormal) == (minSubnormal * 2.0), "triple subnormal subtraction mismatch")
+expect((minSubnormal * 3.0) == ((minSubnormal * 2.0) + minSubnormal), "triple subnormal addition mismatch")
+
+// Scale smallest subnormal back to minimum normal exactly.
+scaled = minSubnormal
+i = 0
+while (i < 52) {
+    scaled = scaled * 2.0
+    i = i + 1
+}
+expect(scaled == minNormal, "subnormal scaling must reach minimum normal exactly")
+
+// Largest subnormal boundary next to minimum normal.
+largestSubnormal = minNormal - minSubnormal
+expect(largestSubnormal > 0.0, "largest subnormal must be positive")
+expect(largestSubnormal < minNormal, "largest subnormal must be below min normal")
+expect((largestSubnormal + minSubnormal) == minNormal, "largest subnormal plus min subnormal mismatch")
+expect((minNormal + minSubnormal) > minNormal, "normal plus min subnormal ordering mismatch")
+expect((largestSubnormal * 2.0) < (minNormal * 2.0), "largest subnormal doubling bound mismatch")
+
+// Normal precision edge cases.
+sum = 0.1 + 0.2
+expect(!(sum == 0.3), "binary rounding case must not equal decimal 0.3")
+expect(sum > 0.3, "0.1 plus 0.2 must exceed 0.3")
+expect((sum - 0.3) > 0.0, "rounded residue must be positive")
+expect((sum - 0.3) < 0.000000000000001, "rounded residue must be small")
+expect((0.1 + 0.1) == 0.2, "exact doubling case mismatch")
+expect((0.1 + 0.2) != 0.6 - 0.3, "distinct rounding residues must differ")
+expect(1.0 / 8.0 == 0.125, "exact power of two quotient mismatch")
+expect(0.5 + 0.25 == 0.75, "exact binary fraction sum mismatch")
+
+big = 1e16
+expect((big + 1.0) == big, "unit lost below ulp at large scale mismatch")
+expect((big + 2.0) > big, "two units must advance by one ulp")
+expect(((big + 2.0) - big) == 2.0, "ulp difference mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] floatIEEE754SubnormalDenormalsPrecision verified in", elapsed, "ms")
+} else {
+    print("[FAIL] floatIEEE754SubnormalDenormalsPrecision had", failures[0], "assertion failures")
+}
