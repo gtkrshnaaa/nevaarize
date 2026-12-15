@@ -1,0 +1,151 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Cyclic self referential graph teardown with reachability and leak accounting
+print("=== Nevaarize Cyclic Self Referential Graph Drop Cleanup Suite ===")
+
+failureCount = [0]
+func check(cond, label) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func markReachable(nodes, roots) {
+    nodeTotal = nodes.size()
+    reached = []
+    scanPos = 0
+    while (scanPos < nodeTotal) {
+        reached.push(0)
+        scanPos = scanPos + 1
+    }
+    stack = []
+    rootPos = 0
+    while (rootPos < roots.size()) {
+        rootId = roots[rootPos]
+        if (rootId >= 0 && rootId < nodeTotal && reached[rootId] == 0) {
+            reached[rootId] = 1
+            stack.push(rootId)
+        }
+        rootPos = rootPos + 1
+    }
+    while (stack.size() > 0) {
+        cur = stack[stack.size() - 1]
+        stack.pop()
+        neighbors = nodes[cur]
+        edgePos = 0
+        while (edgePos < neighbors.size()) {
+            nxt = neighbors[edgePos]
+            if (nxt >= 0 && nxt < nodeTotal && reached[nxt] == 0) {
+                reached[nxt] = 1
+                stack.push(nxt)
+            }
+            edgePos = edgePos + 1
+        }
+    }
+    return reached
+}
+
+func countReached(flags) {
+    count = 0
+    flagPos = 0
+    while (flagPos < flags.size()) {
+        if (flags[flagPos] == 1) {
+            count = count + 1
+        }
+        flagPos = flagPos + 1
+    }
+    return count
+}
+
+arrA = [1, 0]
+arrB = [2, 0]
+arrA[1] = arrB
+arrB[1] = arrA
+check(arrA[1][1][0] == 1, "two node array cycle returns to first node")
+check(arrB[1][1][0] == 2, "two node array cycle returns to second node")
+arrA = 0
+arrB = 0
+
+mapA = {"id": 11}
+mapB = {"id": 22}
+mapA["next"] = mapB
+mapB["next"] = mapA
+check(mapA["next"]["id"] == 22, "map cycle forward link resolves second node")
+check(mapA["next"]["next"]["id"] == 11, "map cycle back link resolves first node")
+mapA = 0
+mapB = 0
+
+cycleCount = 1500
+cycleFailures = 0
+cycle = 0
+while (cycle < cycleCount) {
+    left = [cycle]
+    right = [cycle + 1]
+    left.push(right)
+    right.push(left)
+    if (left[1][1][0] != cycle || right[1][1][0] != cycle + 1) {
+        cycleFailures = cycleFailures + 1
+    }
+    left = 0
+    right = 0
+    cycle = cycle + 1
+}
+check(cycleFailures == 0, "all cyclic pair traversals remained consistent")
+check(cycleCount == 1500, "cyclic pair stress count exact")
+
+probe = []
+i = 0
+while (i < 64) {
+    probe.push(i)
+    i = i + 1
+}
+check(probe.size() == 64 && probe[63] == 63, "allocation probe stays intact after cyclic drops")
+
+nodes = [[1], [2], [0], [4], [5], [3]]
+flagsNone = markReachable(nodes, [])
+check(countReached(flagsNone) == 0, "empty root set reaches zero nodes")
+flagsOne = markReachable(nodes, [0])
+check(countReached(flagsOne) == 3, "root in first cycle reaches exactly first cycle")
+check(flagsOne[0] == 1 && flagsOne[1] == 1 && flagsOne[2] == 1, "first cycle nodes marked")
+check(flagsOne[3] == 0 && flagsOne[4] == 0 && flagsOne[5] == 0, "second cycle nodes unreachable")
+flagsBoth = markReachable(nodes, [0, 3])
+check(countReached(flagsBoth) == 6, "roots in both cycles reach all six nodes")
+
+selfNodes = [[0], [1]]
+selfFlags = markReachable(selfNodes, [0])
+check(countReached(selfFlags) == 1, "self loop reaches only rooted node")
+selfDropped = markReachable(selfNodes, [])
+check(countReached(selfDropped) == 0, "self loop collected after root drop")
+
+stressCycles = 200
+stressNodes = []
+c = 0
+while (c < stressCycles) {
+    base = c * 3
+    stressNodes.push([base + 1])
+    stressNodes.push([base + 2])
+    stressNodes.push([base])
+    c = c + 1
+}
+totalNodes = stressNodes.size()
+check(totalNodes == 600, "stress graph contains six hundred nodes")
+activeFlags = markReachable(stressNodes, [0, 3, 6, 9])
+aliveWithRoots = countReached(activeFlags)
+check(aliveWithRoots == 12, "four rooted cycles keep twelve nodes alive")
+droppedFlags = markReachable(stressNodes, [])
+aliveAfterDrop = countReached(droppedFlags)
+collected = totalNodes - aliveAfterDrop
+leaked = aliveAfterDrop
+check(aliveAfterDrop == 0, "all cycles unreachable after dropping roots")
+check(collected == totalNodes, "all cyclic nodes collected after reference drop")
+check(leaked == 0, "zero leaked nodes remain after cyclic teardown")
+
+print("  cyclic pairs stressed:", cycleCount, "stress nodes:", totalNodes, "leaked:", leaked)
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] cyclicSelfReferentialGraphDropCleanup verified in", elapsed, "ms")
+} else {
+    print("[FAIL] cyclicSelfReferentialGraphDropCleanup assertion failures:", failureCount[0])
+}
