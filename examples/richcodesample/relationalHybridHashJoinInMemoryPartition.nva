@@ -1,0 +1,323 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Hybrid hash join retaining the first hash partition in memory.
+
+print("=== Nevaarize Relational Hybrid Hash Join Suite ===")
+
+func hashBucket(key, bucketCount) {
+    return (key * 7 + key / 3) % bucketCount
+}
+
+func hybridHashJoin(outer, inner, bucketCount) {
+    bCount = bucketCount
+    if (bCount <= 0) {
+        bCount = 1
+    }
+    memoryInnerTable = {}
+    memoryOuterRows = []
+    memoryInnerRows = 0
+    outerDiskBuckets = []
+    innerDiskBuckets = []
+    b = 0
+    while (b < bCount) {
+        outerDiskBuckets.push([])
+        innerDiskBuckets.push([])
+        b = b + 1
+    }
+    innerDiskWrites = 0
+    outerDiskWrites = 0
+    i = 0
+    while (i < inner.size()) {
+        row = inner[i]
+        key = row[0]
+        bIdx = hashBucket(key, bCount)
+        if (bIdx == 0) {
+            if (!memoryInnerTable.has(key)) {
+                memoryInnerTable[key] = []
+            }
+            bucketList = memoryInnerTable[key]
+            bucketList.push(row)
+            memoryInnerTable[key] = bucketList
+            memoryInnerRows = memoryInnerRows + 1
+        } else {
+            innerDiskBuckets[bIdx].push(row)
+            innerDiskWrites = innerDiskWrites + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < outer.size()) {
+        row = outer[i]
+        key = row[1]
+        bIdx = hashBucket(key, bCount)
+        if (bIdx == 0) {
+            memoryOuterRows.push(row)
+        } else {
+            outerDiskBuckets[bIdx].push(row)
+            outerDiskWrites = outerDiskWrites + 1
+        }
+        i = i + 1
+    }
+    results = []
+    memoryProbes = 0
+    diskProbes = 0
+    hashTableBuilds = 0
+    emitted = 0
+    if (memoryOuterRows.size() > 0 && memoryInnerRows > 0) {
+        hashTableBuilds = 1
+    }
+    oi = 0
+    while (oi < memoryOuterRows.size()) {
+        outRow = memoryOuterRows[oi]
+        key = outRow[1]
+        memoryProbes = memoryProbes + 1
+        if (memoryInnerTable.has(key)) {
+            matches = memoryInnerTable[key]
+            k = 0
+            while (k < matches.size()) {
+                results.push([outRow[0], key, outRow[2], matches[k][1]])
+                emitted = emitted + 1
+                k = k + 1
+            }
+        }
+        oi = oi + 1
+    }
+    b = 1
+    while (b < bCount) {
+        oBucket = outerDiskBuckets[b]
+        iBucket = innerDiskBuckets[b]
+        if (oBucket.size() > 0 && iBucket.size() > 0) {
+            table = {}
+            j = 0
+            while (j < iBucket.size()) {
+                inRow = iBucket[j]
+                key = inRow[0]
+                if (!table.has(key)) {
+                    table[key] = []
+                }
+                bucketList = table[key]
+                bucketList.push(inRow)
+                table[key] = bucketList
+                j = j + 1
+            }
+            hashTableBuilds = hashTableBuilds + 1
+            oi = 0
+            while (oi < oBucket.size()) {
+                outRow = oBucket[oi]
+                key = outRow[1]
+                diskProbes = diskProbes + 1
+                if (table.has(key)) {
+                    matches = table[key]
+                    k = 0
+                    while (k < matches.size()) {
+                        results.push([outRow[0], key, outRow[2], matches[k][1]])
+                        emitted = emitted + 1
+                        k = k + 1
+                    }
+                }
+                oi = oi + 1
+            }
+        }
+        b = b + 1
+    }
+    return [results, [bCount, innerDiskWrites, outerDiskWrites, innerDiskWrites + outerDiskWrites, memoryInnerRows, memoryOuterRows.size(), memoryProbes, diskProbes, hashTableBuilds, emitted]]
+}
+
+func nestedLoopReference(outer, inner) {
+    results = []
+    oi = 0
+    while (oi < outer.size()) {
+        o = outer[oi]
+        ii = 0
+        while (ii < inner.size()) {
+            r = inner[ii]
+            if (o[1] == r[0]) {
+                results.push([o[0], o[1], o[2], r[1]])
+            }
+            ii = ii + 1
+        }
+        oi = oi + 1
+    }
+    return results
+}
+
+func sameTuple(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameTupleList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (sameTuple(a[i], b[i]) == 0) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameJoinMultiset(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    used = []
+    i = 0
+    while (i < b.size()) {
+        used.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < a.size()) {
+        found = -1
+        j = 0
+        while (j < b.size() && found == -1) {
+            if (used[j] == 0 && sameTuple(a[i], b[j]) == 1) {
+                found = j
+            }
+            j = j + 1
+        }
+        if (found == -1) {
+            return 0
+        }
+        used[found] = 1
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+outer = [[1, 10, 100], [2, 20, 200], [3, 30, 300], [4, 10, 150], [5, 40, 400], [6, 20, 250], [7, 50, 500], [8, 10, 120]]
+inner = [[10, "eng"], [20, "ops"], [30, "fin"], [10, "platform"], [40, "hr"], [20, "sales"], [60, "legal"]]
+reference = nestedLoopReference(outer, inner)
+graceDiskWrites = outer.size() + inner.size()
+
+runMain = hybridHashJoin(outer, inner, 4)
+mainResults = runMain[0]
+mainStats = runMain[1]
+expected = [
+    [3, 30, 300, "fin"],
+    [1, 10, 100, "eng"],
+    [1, 10, 100, "platform"],
+    [4, 10, 150, "eng"],
+    [4, 10, 150, "platform"],
+    [5, 40, 400, "hr"],
+    [8, 10, 120, "eng"],
+    [8, 10, 120, "platform"],
+    [2, 20, 200, "ops"],
+    [2, 20, 200, "sales"],
+    [6, 20, 250, "ops"],
+    [6, 20, 250, "sales"]
+]
+if (!sameTupleList(mainResults, expected)) {
+    failures = failures + 1
+    print("  [FAIL] hybrid hash join output mismatch")
+}
+if (mainStats[0] != 4 || mainStats[1] != 5 || mainStats[2] != 7 || mainStats[3] != 12) {
+    failures = failures + 1
+    print("  [FAIL] hybrid partition disk write counts mismatch")
+}
+if (mainStats[4] != 2 || mainStats[5] != 1) {
+    failures = failures + 1
+    print("  [FAIL] retained memory partition row counts mismatch")
+}
+if (mainStats[6] != 1 || mainStats[7] != 7 || mainStats[8] != 3 || mainStats[9] != 12) {
+    failures = failures + 1
+    print("  [FAIL] hybrid probe and table build stats mismatch")
+}
+if (mainStats[1] + mainStats[4] != inner.size() || mainStats[2] + mainStats[5] != outer.size()) {
+    failures = failures + 1
+    print("  [FAIL] hybrid join lost tuples between memory and disk")
+}
+if (mainStats[3] >= graceDiskWrites || graceDiskWrites - mainStats[3] != 3) {
+    failures = failures + 1
+    print("  [FAIL] hybrid join should avoid exactly three disk bucket writes")
+}
+if (!sameJoinMultiset(mainResults, reference)) {
+    failures = failures + 1
+    print("  [FAIL] hybrid join differs from nested loop reference")
+}
+
+// Boundary: single bucket keeps every partition row in memory.
+runOne = hybridHashJoin(outer, inner, 1)
+if (runOne[1][0] != 1 || runOne[1][1] != 0 || runOne[1][2] != 0 || runOne[1][3] != 0) {
+    failures = failures + 1
+    print("  [FAIL] single bucket hybrid join should avoid all disk writes")
+}
+if (runOne[1][4] != inner.size() || runOne[1][5] != outer.size()) {
+    failures = failures + 1
+    print("  [FAIL] single bucket hybrid join memory row counts mismatch")
+}
+if (runOne[1][6] != outer.size() || runOne[1][7] != 0 || runOne[1][8] != 1 || runOne[1][9] != 12) {
+    failures = failures + 1
+    print("  [FAIL] single bucket hybrid probe stats mismatch")
+}
+if (!sameJoinMultiset(runOne[0], reference)) {
+    failures = failures + 1
+    print("  [FAIL] single bucket hybrid join result mismatch")
+}
+
+// Boundary: dataset with every key hashing into retained partition zero.
+runAllMemory = hybridHashJoin([[1, 30, 100]], [[30, "fin"], [30, "platform"]], 4)
+if (runAllMemory[1][1] != 0 || runAllMemory[1][2] != 0 || runAllMemory[1][3] != 0) {
+    failures = failures + 1
+    print("  [FAIL] all memory partition should write zero disk buckets")
+}
+if (!sameTupleList(runAllMemory[0], [[1, 30, 100, "fin"], [1, 30, 100, "platform"]])) {
+    failures = failures + 1
+    print("  [FAIL] all memory partition join output mismatch")
+}
+if (runAllMemory[1][6] != 1 || runAllMemory[1][8] != 1 || runAllMemory[1][9] != 2) {
+    failures = failures + 1
+    print("  [FAIL] all memory partition probe stats mismatch")
+}
+
+// Boundary: no rows land in partition zero, so disk writes equal grace baseline.
+runNoMemory = hybridHashJoin([[1, 10, 100], [2, 20, 200]], [[10, "eng"], [20, "ops"]], 4)
+if (runNoMemory[1][4] != 0 || runNoMemory[1][5] != 0) {
+    failures = failures + 1
+    print("  [FAIL] no memory rows expected for keys ten and twenty")
+}
+if (runNoMemory[1][1] != 2 || runNoMemory[1][2] != 2 || runNoMemory[1][3] != 4) {
+    failures = failures + 1
+    print("  [FAIL] empty memory partition should write full grace baseline")
+}
+if (runNoMemory[1][3] != runNoMemory[1][1] + runNoMemory[1][2]) {
+    failures = failures + 1
+    print("  [FAIL] empty memory partition disk write total mismatch")
+}
+if (runNoMemory[1][7] != 2 || runNoMemory[1][9] != 2) {
+    failures = failures + 1
+    print("  [FAIL] no memory partition disk probe stats mismatch")
+}
+
+// Boundary: empty inner and empty outer relations.
+runEmptyInner = hybridHashJoin(outer, [], 4)
+if (runEmptyInner[0].size() != 0 || runEmptyInner[1][1] != 0 || runEmptyInner[1][4] != 0) {
+    failures = failures + 1
+    print("  [FAIL] hybrid join with empty inner mismatch")
+}
+if (runEmptyInner[1][2] != 7 || runEmptyInner[1][3] != 7 || runEmptyInner[1][9] != 0) {
+    failures = failures + 1
+    print("  [FAIL] hybrid join with empty inner disk write stats mismatch")
+}
+runEmptyOuter = hybridHashJoin([], inner, 4)
+if (runEmptyOuter[0].size() != 0 || runEmptyOuter[1][2] != 0 || runEmptyOuter[1][5] != 0) {
+    failures = failures + 1
+    print("  [FAIL] hybrid join with empty outer mismatch")
+}
+if (runEmptyOuter[1][1] != 5 || runEmptyOuter[1][4] != 2 || runEmptyOuter[1][3] != 5 || runEmptyOuter[1][9] != 0) {
+    failures = failures + 1
+    print("  [FAIL] hybrid join with empty outer disk write stats mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] relationalHybridHashJoinInMemoryPartition verified in", elapsed, "ms")
+} else {
+    print("[FAIL] relationalHybridHashJoinInMemoryPartition had", failures, "assertion failures")
+}
