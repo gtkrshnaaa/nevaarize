@@ -1,0 +1,227 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Matrix clocks track each process's knowledge of every other process's vector clock.
+// Matrix M at holder h has rows M[r][c]: h's knowledge of r's knowledge of c's events.
+
+print("=== Nevaarize Matrix Clocks Distributed Knowledge Tracking ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func zeroRow(n) {
+    row = []
+    i = 0
+    while (i < n) {
+        row.push(0)
+        i = i + 1
+    }
+    return row
+}
+
+func newMatrix(n) {
+    mat = []
+    i = 0
+    while (i < n) {
+        mat.push(zeroRow(n))
+        i = i + 1
+    }
+    return mat
+}
+
+func copyMatrix(mat) {
+    n = mat.size()
+    out = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = 0
+        while (j < n) {
+            row.push(mat[i][j])
+            j = j + 1
+        }
+        out.push(row)
+        i = i + 1
+    }
+    return out
+}
+
+func matLocalEvent(mat, p) {
+    row = mat[p]
+    row[p] = row[p] + 1
+    mat[p] = row
+}
+
+// Receiver q merges sender p's matrix. For every other process row r, q learns
+// p's knowledge of r's vector clock. For its own vector clock row q, q merges
+// sender's own vector clock row p, then records the receive event on its diagonal.
+func matReceive(mat, receiver, sender, msg) {
+    n = mat.size()
+    r = 0
+    while (r < n) {
+        if (r == receiver) {
+            row = mat[r]
+            senderClock = msg[sender]
+            c = 0
+            while (c < n) {
+                if (senderClock[c] > row[c]) {
+                    row[c] = senderClock[c]
+                }
+                c = c + 1
+            }
+            mat[r] = row
+        } else {
+            row = mat[r]
+            msgRow = msg[r]
+            c = 0
+            while (c < n) {
+                if (msgRow[c] > row[c]) {
+                    row[c] = msgRow[c]
+                }
+                c = c + 1
+            }
+            mat[r] = row
+        }
+        r = r + 1
+    }
+    own = mat[receiver]
+    own[receiver] = own[receiver] + 1
+    mat[receiver] = own
+}
+
+func matLeq(a, b) {
+    n = a.size()
+    i = 0
+    while (i < n) {
+        j = 0
+        while (j < n) {
+            if (a[i][j] > b[i][j]) {
+                return 0
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func matEqual(a, b) {
+    if (matLeq(a, b) == 1 && matLeq(b, a) == 1) {
+        return 1
+    }
+    return 0
+}
+
+func matMerge(a, b) {
+    out = copyMatrix(a)
+    n = out.size()
+    i = 0
+    while (i < n) {
+        row = out[i]
+        brow = b[i]
+        j = 0
+        while (j < n) {
+            if (brow[j] > row[j]) {
+                row[j] = brow[j]
+            }
+            j = j + 1
+        }
+        out[i] = row
+        i = i + 1
+    }
+    return out
+}
+
+func matTotal(mat) {
+    n = mat.size()
+    total = 0
+    i = 0
+    while (i < n) {
+        j = 0
+        while (j < n) {
+            total = total + mat[i][j]
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return total
+}
+
+failures = 0
+n = 3
+
+// Node 0 performs one local event and sends matrix snapshot to node 1.
+m0 = newMatrix(n)
+matLocalEvent(m0, 0)
+msg01 = copyMatrix(m0)
+matLocalEvent(m0, 0)
+failures = failures + check(m0[0][0] == 2, "second local event should advance own diagonal")
+failures = failures + check(msg01[0][0] == 1, "send snapshot must remain immutable after later local event")
+
+// Node 1 receives message from node 0.
+m1 = newMatrix(n)
+matReceive(m1, 1, 0, msg01)
+failures = failures + check(m1[0][0] == 1, "node 1 should know node 0 vector clock has 1 event")
+failures = failures + check(m1[1][0] == 1 && m1[1][1] == 1, "node 1 own vector clock should include sender event plus receive event")
+failures = failures + check(m1[2][2] == 0, "node 1 should have no knowledge of node 2 events")
+
+// Node 1 sends its matrix to node 2.
+msg12 = copyMatrix(m1)
+m2 = newMatrix(n)
+matReceive(m2, 2, 1, msg12)
+failures = failures + check(m2[2][0] == 1 && m2[2][1] == 1 && m2[2][2] == 1, "node 2 own vector clock should absorb node 1 knowledge then tick")
+failures = failures + check(m2[1][0] == 1, "node 2 should know node 1 knows node 0 event")
+failures = failures + check(m2[0][1] == 0, "node 2 should know node 0 has not seen node 1 event yet")
+
+// Node 2 performs a local event and node 1 receives back.
+matLocalEvent(m2, 2)
+failures = failures + check(m2[2][2] == 2, "node 2 local event should increment diagonal to 2")
+beforeReceive = copyMatrix(m1)
+msg21 = copyMatrix(m2)
+matReceive(m1, 1, 2, msg21)
+failures = failures + check(matLeq(beforeReceive, m1) == 1, "receive must be monotonic over prior matrix")
+failures = failures + check(m1[1][2] == 2 && m1[1][1] == 2, "node 1 clock should learn node 2 second event and tick own")
+failures = failures + check(m1[2][0] == 1 && m1[2][1] == 1 && m1[2][2] == 2, "node 1 should learn node 2 vector clock exactly")
+
+// Node 0 receives node 2 matrix snapshot after node 2 local events.
+msg20 = copyMatrix(m2)
+matReceive(m0, 0, 2, msg20)
+failures = failures + check(m0[0][0] == 3 && m0[0][2] == 2, "node 0 own clock should absorb node 2 events and tick")
+failures = failures + check(m0[1][0] == 1 && m0[2][0] == 1, "node 0 should know nodes 1 and 2 know its first event")
+failures = failures + check(m0[2][2] == 2, "node 0 should retain node 2 vector clock knowledge")
+
+// Distributed knowledge queries: holder knows knower knows subject event.
+failures = failures + check(m0[1][2] == 0, "node 0 should not know node 1 knows node 2 events yet")
+failures = failures + check(m2[1][0] == 1, "node 2 knows node 1 knows node 0 event")
+
+// Matrix merge semilattice laws.
+ma = matMerge(m1, m2)
+mb = matMerge(m2, m1)
+failures = failures + check(matEqual(ma, mb), "matrix merge must be commutative")
+mc = matMerge(m0, m1)
+mAll = matMerge(ma, mc)
+mAllAlt = matMerge(m1, matMerge(m2, m0))
+failures = failures + check(matEqual(mAll, mAllAlt), "matrix merge must be associative")
+failures = failures + check(matEqual(matMerge(m1, m1), m1), "matrix merge must be idempotent")
+failures = failures + check(matLeq(m1, ma) == 1 && matLeq(m2, ma) == 1, "merged matrix must dominate inputs")
+failures = failures + check(matTotal(ma) >= matTotal(m1) && matTotal(ma) >= matTotal(m2), "merged matrix total knowledge must be monotonic")
+
+// Boundary: 1x1 matrix and zero matrix.
+one = newMatrix(1)
+failures = failures + check(matTotal(one) == 0, "empty 1x1 matrix should be all zeros")
+matLocalEvent(one, 0)
+matLocalEvent(one, 0)
+failures = failures + check(one[0][0] == 2 && matTotal(one) == 2, "1x1 matrix local events should total 2")
+failures = failures + check(matEqual(matMerge(newMatrix(1), one), one), "merge with zero matrix should be identity")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] matrixClockDistributedKnowledgeTracking verified in", elapsed, "ms")
+} else {
+    print("[FAIL] matrixClockDistributedKnowledgeTracking had", failures, "assertion failures")
+}
