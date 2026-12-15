@@ -1,0 +1,247 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Sparse Multidimensional Nested Array Gaps ===")
+
+func createOuter(dimX) {
+    outer = []
+    x = 0
+    while (x < dimX) {
+        outer.push([])
+        x = x + 1
+    }
+    return outer
+}
+
+func createMid(dimY) {
+    mid = []
+    y = 0
+    while (y < dimY) {
+        mid.push([])
+        y = y + 1
+    }
+    return mid
+}
+
+func createLeaf(dimZ) {
+    leaf = []
+    z = 0
+    while (z < dimZ) {
+        leaf.push(0)
+        z = z + 1
+    }
+    return leaf
+}
+
+func setSparse3d(outer, x, y, z, val, dimY, dimZ) {
+    if (x < 0 || x >= outer.size() || y < 0 || y >= dimY || z < 0 || z >= dimZ) {
+        return 0
+    }
+    if (outer[x].size() == 0) {
+        outer[x] = createMid(dimY)
+    }
+    mid = outer[x]
+    if (mid[y].size() == 0) {
+        mid[y] = createLeaf(dimZ)
+    }
+    leaf = mid[y]
+    leaf[z] = val
+    return 1
+}
+
+func getSparse3d(outer, x, y, z, dimY, dimZ) {
+    if (x < 0 || x >= outer.size() || y < 0 || y >= dimY || z < 0 || z >= dimZ) {
+        return 0
+    }
+    if (outer[x].size() == 0) {
+        return 0
+    }
+    mid = outer[x]
+    if (mid[y].size() == 0) {
+        return 0
+    }
+    leaf = mid[y]
+    return leaf[z]
+}
+
+func countNonZero(outer, dimY, dimZ) {
+    total = 0
+    x = 0
+    while (x < outer.size()) {
+        if (outer[x].size() > 0) {
+            mid = outer[x]
+            y = 0
+            while (y < dimY) {
+                if (mid[y].size() > 0) {
+                    leaf = mid[y]
+                    z = 0
+                    while (z < dimZ) {
+                        if (leaf[z] != 0) {
+                            total = total + 1
+                        }
+                        z = z + 1
+                    }
+                }
+                y = y + 1
+            }
+        }
+        x = x + 1
+    }
+    return total
+}
+
+failures = [0]
+dimX = 5
+dimY = 6
+dimZ = 4
+outer = createOuter(dimX)
+
+updates = [
+    [0, 0, 0, 11],
+    [0, 0, 3, 12],
+    [0, 4, 2, 13],
+    [1, 2, 1, 21],
+    [1, 2, 3, 22],
+    [2, 5, 0, 31],
+    [3, 1, 1, 41],
+    [3, 1, 2, 42],
+    [3, 3, 3, 43],
+    [4, 0, 0, 51],
+    [4, 0, 1, 52],
+    [4, 4, 3, 53],
+    [2, 2, 2, 32],
+    [1, 4, 0, 23],
+    [0, 1, 2, 14],
+    [3, 5, 3, 44]
+]
+
+i = 0
+while (i < updates.size()) {
+    u = updates[i]
+    if (setSparse3d(outer, u[0], u[1], u[2], u[3], dimY, dimZ) != 1) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] valid sparse write rejected")
+    }
+    i = i + 1
+}
+
+if (setSparse3d(outer, 1, 2, 1, 99, dimY, dimZ) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] overwrite write failed")
+}
+
+i = 0
+while (i < updates.size()) {
+    u = updates[i]
+    expectedVal = u[3]
+    if (u[0] == 1 && u[1] == 2 && u[2] == 1) {
+        expectedVal = 99
+    }
+    if (getSparse3d(outer, u[0], u[1], u[2], dimY, dimZ) != expectedVal) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] sparse read mismatch after updates")
+    }
+    i = i + 1
+}
+
+// Boundary: allocated leaf with empty inner gap, unallocated branch, out of range.
+if (getSparse3d(outer, 0, 0, 2, dimY, dimZ) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] inner leaf gap should read zero")
+}
+if (getSparse3d(outer, 0, 2, 0, dimY, dimZ) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] unallocated mid gap should read zero")
+}
+if (getSparse3d(outer, 4, 5, 0, dimY, dimZ) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] unallocated pair gap should read zero")
+}
+if (setSparse3d(outer, -1, 0, 0, 5, dimY, dimZ) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] negative coordinate write accepted")
+}
+if (setSparse3d(outer, 5, 0, 0, 5, dimY, dimZ) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] out of range x write accepted")
+}
+if (getSparse3d(outer, 0, 0, 4, dimY, dimZ) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] out of range z read should return zero")
+}
+
+outerBranches = 0
+x = 0
+while (x < dimX) {
+    if (outer[x].size() > 0) {
+        outerBranches = outerBranches + 1
+    }
+    x = x + 1
+}
+leafBranches = 0
+x = 0
+while (x < dimX) {
+    if (outer[x].size() > 0) {
+        mid = outer[x]
+        y = 0
+        while (y < dimY) {
+            if (mid[y].size() > 0) {
+                leafBranches = leafBranches + 1
+            }
+            y = y + 1
+        }
+    }
+    x = x + 1
+}
+if (outerBranches != 5) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] outer branch count mismatch")
+}
+if (leafBranches != 12) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] leaf branch count mismatch")
+}
+if (countNonZero(outer, dimY, dimZ) != 16) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] non zero cell count mismatch")
+}
+
+// Add a far corner cell lazily, creating exactly one new leaf branch.
+if (setSparse3d(outer, 4, 5, 3, 77, dimY, dimZ) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] far corner write failed")
+}
+if (getSparse3d(outer, 4, 5, 3, dimY, dimZ) != 77) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] far corner read mismatch")
+}
+if (countNonZero(outer, dimY, dimZ) != 17) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] non zero count after corner insert mismatch")
+}
+newLeafBranches = 0
+x = 0
+while (x < dimX) {
+    if (outer[x].size() > 0) {
+        mid = outer[x]
+        y = 0
+        while (y < dimY) {
+            if (mid[y].size() > 0) {
+                newLeafBranches = newLeafBranches + 1
+            }
+            y = y + 1
+        }
+    }
+    x = x + 1
+}
+if (newLeafBranches != 13) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] lazy corner branch allocation mismatch")
+}
+
+print("  Outer branches:", outerBranches, "Leaf branches:", newLeafBranches, "Nonzero cells:", countNonZero(outer, dimY, dimZ))
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] sparseMultidimensionalArrayNestedGaps verified in", elapsed, "ms")
+} else {
+    print("[FAIL] sparseMultidimensionalArrayNestedGaps had", failures[0], "assertion failures")
+}
