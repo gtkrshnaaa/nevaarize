@@ -1,0 +1,225 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Saga Compensating Orchestrator Suite ===")
+
+// State layout: [inventory, chargedPayment, shipments, receipts, paymentLimit]
+func copySagaState(s) {
+    return [s[0], s[1], s[2], s[3], s[4]]
+}
+
+func sagaStatesEqual(a, b) {
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Step layout: [name, kind, value]
+// Kind 0 reserves stock, 1 charges payment, 2 ships order, 3 sends receipt
+func stepAllowed(state, step) {
+    kind = step[1]
+    val = step[2]
+    if (kind == 0) {
+        if (state[0] < val) {
+            return 0
+        }
+    }
+    if (kind == 1) {
+        if (state[1] + val > state[4]) {
+            return 0
+        }
+    }
+    if (kind < 0 || kind > 3) {
+        return 0
+    }
+    return 1
+}
+
+func applyForwardStep(state, step) {
+    kind = step[1]
+    val = step[2]
+    if (kind == 0) {
+        state[0] = state[0] - val
+        return 1
+    }
+    if (kind == 1) {
+        state[1] = state[1] + val
+        return 1
+    }
+    if (kind == 2) {
+        state[2] = state[2] + val
+        return 1
+    }
+    if (kind == 3) {
+        state[3] = state[3] + val
+        return 1
+    }
+    return 0
+}
+
+func applyCompensateStep(state, step) {
+    kind = step[1]
+    val = step[2]
+    if (kind == 0) {
+        state[0] = state[0] + val
+        return 1
+    }
+    if (kind == 1) {
+        state[1] = state[1] - val
+        return 1
+    }
+    if (kind == 2) {
+        state[2] = state[2] - val
+        return 1
+    }
+    if (kind == 3) {
+        state[3] = state[3] - val
+        return 1
+    }
+    return 0
+}
+
+func eventMatches(events, idx, expected) {
+    if (idx < 0 || idx >= events.size()) {
+        return 0
+    }
+    if (events[idx] == expected) {
+        return 1
+    }
+    return 0
+}
+
+func runSaga(initialState, steps, failStepIndex, flakyCompStepIndex) {
+    state = copySagaState(initialState)
+    completed = []
+    events = []
+    failed = 0
+    i = 0
+    while (i < steps.size() && failed == 0) {
+        step = steps[i]
+        if (i == failStepIndex) {
+            events.push("failInjected:" + step[0])
+            failed = 1
+        } elif (stepAllowed(state, step) == 0) {
+            events.push("reject:" + step[0])
+            failed = 1
+        } else {
+            applyForwardStep(state, step)
+            completed.push(i)
+            events.push("do:" + step[0])
+            i = i + 1
+        }
+    }
+    compCount = 0
+    retries = 0
+    if (failed == 1) {
+        j = completed.size() - 1
+        while (j >= 0) {
+            step = steps[completed[j]]
+            attempt = 0
+            doneComp = 0
+            while (doneComp == 0 && attempt < 3) {
+                if (completed[j] == flakyCompStepIndex && attempt == 0) {
+                    events.push("compRetry:" + step[0])
+                    retries = retries + 1
+                    attempt = attempt + 1
+                } else {
+                    applyCompensateStep(state, step)
+                    events.push("undo:" + step[0])
+                    compCount = compCount + 1
+                    doneComp = 1
+                }
+            }
+            j = j - 1
+        }
+    }
+    return [state, events, completed.size(), compCount, retries, failed]
+}
+
+initialState = [10, 0, 0, 0, 100]
+steps = [
+    ["reserveStock", 0, 4],
+    ["chargePayment", 1, 50],
+    ["createShipment", 2, 1],
+    ["sendReceipt", 3, 1]
+]
+
+failures = 0
+
+successRun = runSaga(initialState, steps, -1, -1)
+successState = successRun[0]
+successEvents = successRun[1]
+if (sagaStatesEqual(successState, [6, 50, 1, 1, 100]) != 1) { failures = failures + 1 }
+if (successRun[2] != 4 || successRun[3] != 0 || successRun[4] != 0) { failures = failures + 1 }
+if (successRun[5] != 0) { failures = failures + 1 }
+if (eventMatches(successEvents, 0, "do:reserveStock") != 1) { failures = failures + 1 }
+if (eventMatches(successEvents, 1, "do:chargePayment") != 1) { failures = failures + 1 }
+if (eventMatches(successEvents, 2, "do:createShipment") != 1) { failures = failures + 1 }
+if (eventMatches(successEvents, 3, "do:sendReceipt") != 1) { failures = failures + 1 }
+
+middleRun = runSaga(initialState, steps, 2, -1)
+middleEvents = middleRun[1]
+if (sagaStatesEqual(middleRun[0], initialState) != 1) { failures = failures + 1 }
+if (middleRun[2] != 2 || middleRun[3] != 2 || middleRun[5] != 1) { failures = failures + 1 }
+if (middleEvents.size() != 5) { failures = failures + 1 }
+if (eventMatches(middleEvents, 2, "failInjected:createShipment") != 1) { failures = failures + 1 }
+if (eventMatches(middleEvents, 3, "undo:chargePayment") != 1) { failures = failures + 1 }
+if (eventMatches(middleEvents, 4, "undo:reserveStock") != 1) { failures = failures + 1 }
+
+firstRun = runSaga(initialState, steps, 0, -1)
+if (sagaStatesEqual(firstRun[0], initialState) != 1) { failures = failures + 1 }
+if (firstRun[2] != 0 || firstRun[3] != 0 || firstRun[5] != 1) { failures = failures + 1 }
+if (firstRun[1].size() != 1) { failures = failures + 1 }
+if (eventMatches(firstRun[1], 0, "failInjected:reserveStock") != 1) { failures = failures + 1 }
+
+lastRun = runSaga(initialState, steps, 3, -1)
+lastEvents = lastRun[1]
+if (sagaStatesEqual(lastRun[0], initialState) != 1) { failures = failures + 1 }
+if (lastRun[2] != 3 || lastRun[3] != 3 || lastRun[5] != 1) { failures = failures + 1 }
+if (lastEvents.size() != 7) { failures = failures + 1 }
+if (eventMatches(lastEvents, 3, "failInjected:sendReceipt") != 1) { failures = failures + 1 }
+if (eventMatches(lastEvents, 4, "undo:createShipment") != 1) { failures = failures + 1 }
+if (eventMatches(lastEvents, 5, "undo:chargePayment") != 1) { failures = failures + 1 }
+if (eventMatches(lastEvents, 6, "undo:reserveStock") != 1) { failures = failures + 1 }
+
+lowStockState = [2, 0, 0, 0, 100]
+lowStockRun = runSaga(lowStockState, steps, -1, -1)
+if (sagaStatesEqual(lowStockRun[0], lowStockState) != 1) { failures = failures + 1 }
+if (lowStockRun[2] != 0 || lowStockRun[3] != 0 || lowStockRun[5] != 1) { failures = failures + 1 }
+if (lowStockRun[1].size() != 1) { failures = failures + 1 }
+if (eventMatches(lowStockRun[1], 0, "reject:reserveStock") != 1) { failures = failures + 1 }
+
+limitedState = [10, 0, 0, 0, 40]
+limitedRun = runSaga(limitedState, steps, -1, -1)
+limitedEvents = limitedRun[1]
+if (sagaStatesEqual(limitedRun[0], limitedState) != 1) { failures = failures + 1 }
+if (limitedRun[2] != 1 || limitedRun[3] != 1 || limitedRun[5] != 1) { failures = failures + 1 }
+if (limitedEvents.size() != 3) { failures = failures + 1 }
+if (eventMatches(limitedEvents, 1, "reject:chargePayment") != 1) { failures = failures + 1 }
+if (eventMatches(limitedEvents, 2, "undo:reserveStock") != 1) { failures = failures + 1 }
+
+flakyRun = runSaga(initialState, steps, 2, 1)
+flakyEvents = flakyRun[1]
+if (sagaStatesEqual(flakyRun[0], initialState) != 1) { failures = failures + 1 }
+if (flakyRun[2] != 2 || flakyRun[3] != 2 || flakyRun[4] != 1) { failures = failures + 1 }
+if (flakyEvents.size() != 6) { failures = failures + 1 }
+if (eventMatches(flakyEvents, 3, "compRetry:chargePayment") != 1) { failures = failures + 1 }
+if (eventMatches(flakyEvents, 4, "undo:chargePayment") != 1) { failures = failures + 1 }
+if (eventMatches(flakyEvents, 5, "undo:reserveStock") != 1) { failures = failures + 1 }
+
+unknownStep = [["mystery", 9, 1]]
+unknownRun = runSaga(initialState, unknownStep, -1, -1)
+if (unknownRun[5] != 1 || unknownRun[2] != 0) { failures = failures + 1 }
+if (eventMatches(unknownRun[1], 0, "reject:mystery") != 1) { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] sagaDistributedCompensatingOrchestrator verified in", elapsed, "ms")
+} else {
+    print("[FAIL] sagaDistributedCompensatingOrchestrator assertion mismatch", failures)
+}
