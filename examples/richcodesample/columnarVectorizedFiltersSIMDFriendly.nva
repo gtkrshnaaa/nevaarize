@@ -1,0 +1,238 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Vectorized chunked selection masks and projection over contiguous primitive columns.
+
+print("=== Nevaarize Columnar Vectorized Filters Suite ===")
+
+func buildGeMask(column, start, end, threshold) {
+    mask = []
+    i = start
+    while (i < end) {
+        bit = 0
+        if (column[i] >= threshold) {
+            bit = 1
+        }
+        mask.push(bit)
+        i = i + 1
+    }
+    return mask
+}
+
+func buildEqMask(column, start, end, target) {
+    mask = []
+    i = start
+    while (i < end) {
+        bit = 0
+        if (column[i] == target) {
+            bit = 1
+        }
+        mask.push(bit)
+        i = i + 1
+    }
+    return mask
+}
+
+func combineAndMasks(a, b) {
+    out = []
+    i = 0
+    while (i < a.size()) {
+        out.push(a[i] * b[i])
+        i = i + 1
+    }
+    return out
+}
+
+func filterBatchChunked(salary, active, minSalary, chunkSize) {
+    selected = []
+    chunkCounts = []
+    chunks = 0
+    start = 0
+    n = salary.size()
+    size = chunkSize
+    if (size <= 0) {
+        size = 1
+    }
+    while (start < n) {
+        end = start + size
+        if (end > n) {
+            end = n
+        }
+        salMask = buildGeMask(salary, start, end, minSalary)
+        actMask = buildEqMask(active, start, end, 1)
+        merged = combineAndMasks(salMask, actMask)
+        localMatches = 0
+        k = 0
+        while (k < merged.size()) {
+            if (merged[k] == 1) {
+                selected.push(start + k)
+                localMatches = localMatches + 1
+            }
+            k = k + 1
+        }
+        chunkCounts.push(localMatches)
+        chunks = chunks + 1
+        start = end
+    }
+    return [selected, chunks, chunkCounts]
+}
+
+func scalarFilter(salary, active, minSalary) {
+    selected = []
+    i = 0
+    while (i < salary.size()) {
+        if (salary[i] >= minSalary && active[i] == 1) {
+            selected.push(i)
+        }
+        i = i + 1
+    }
+    return selected
+}
+
+func projectColumns(ids, salaries, selection) {
+    outIds = []
+    outSalaries = []
+    i = 0
+    while (i < selection.size()) {
+        idx = selection[i]
+        outIds.push(ids[idx])
+        outSalaries.push(salaries[idx])
+        i = i + 1
+    }
+    return [outIds, outSalaries]
+}
+
+func sumColumn(column) {
+    total = 0
+    i = 0
+    while (i < column.size()) {
+        total = total + column[i]
+        i = i + 1
+    }
+    return total
+}
+
+func sameIntList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+ids = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112]
+depts = [1, 2, 1, 3, 2, 1, 3, 2, 1, 2, 3, 1]
+salary = [45, 60, 52, 80, 49, 75, 55, 50, 90, 65, 40, 70]
+active = [1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1]
+
+runA = filterBatchChunked(salary, active, 50, 4)
+selected = runA[0]
+if (runA[1] != 3) {
+    failures = failures + 1
+    print("  [FAIL] expected three vector chunks, got", runA[1])
+}
+if (!sameIntList(runA[2], [2, 3, 2])) {
+    failures = failures + 1
+    print("  [FAIL] per chunk match counts mismatch")
+}
+expectedSelection = [1, 2, 5, 6, 7, 8, 11]
+if (!sameIntList(selected, expectedSelection)) {
+    failures = failures + 1
+    print("  [FAIL] vectorized selection mismatch")
+}
+if (!sameIntList(selected, scalarFilter(salary, active, 50))) {
+    failures = failures + 1
+    print("  [FAIL] vectorized and scalar filter results diverge")
+}
+
+projected = projectColumns(ids, salary, selected)
+if (!sameIntList(projected[0], [102, 103, 106, 107, 108, 109, 112])) {
+    failures = failures + 1
+    print("  [FAIL] projected id column mismatch")
+}
+if (!sameIntList(projected[1], [60, 52, 75, 55, 50, 90, 70])) {
+    failures = failures + 1
+    print("  [FAIL] projected salary column mismatch")
+}
+totalPay = sumColumn(projected[1])
+if (totalPay != 452) {
+    failures = failures + 1
+    print("  [FAIL] projected salary total mismatch", totalPay)
+}
+avgPay = totalPay * 1.0 / selected.size()
+if (avgPay < 64.5 || avgPay > 64.6) {
+    failures = failures + 1
+    print("  [FAIL] projected salary average mismatch", avgPay)
+}
+
+// Mask generation boundary checks.
+deptMask = buildEqMask(depts, 0, depts.size(), 2)
+if (!sameIntList(deptMask, [0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0])) {
+    failures = failures + 1
+    print("  [FAIL] equality mask mismatch")
+}
+if (buildGeMask(salary, 0, salary.size(), 50).size() != salary.size()) {
+    failures = failures + 1
+    print("  [FAIL] ge mask length mismatch")
+}
+if (buildEqMask(active, 4, 4, 1).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty range mask should be empty")
+}
+
+// Chunk size boundaries: single row chunks and one chunk larger than input.
+runSingle = filterBatchChunked(salary, active, 50, 1)
+if (runSingle[1] != 12 || !sameIntList(runSingle[0], expectedSelection)) {
+    failures = failures + 1
+    print("  [FAIL] single row chunk filtering mismatch")
+}
+runWide = filterBatchChunked(salary, active, 50, 64)
+if (runWide[1] != 1 || !sameIntList(runWide[0], expectedSelection)) {
+    failures = failures + 1
+    print("  [FAIL] oversized chunk filtering mismatch")
+}
+runZeroChunk = filterBatchChunked(salary, active, 50, 0)
+if (runZeroChunk[1] != 12 || !sameIntList(runZeroChunk[0], expectedSelection)) {
+    failures = failures + 1
+    print("  [FAIL] defensive chunk sizing mismatch")
+}
+
+// Threshold boundary: equality matches and high threshold matches nothing.
+runExact = filterBatchChunked(salary, active, 50, 4)
+if (!sameIntList(runExact[0], expectedSelection)) {
+    failures = failures + 1
+    print("  [FAIL] equality threshold boundary mismatch")
+}
+runNone = filterBatchChunked(salary, active, 1000, 4)
+if (runNone[0].size() != 0 || runNone[1] != 3) {
+    failures = failures + 1
+    print("  [FAIL] high threshold should select nothing")
+}
+runAllActive = filterBatchChunked(salary, active, 0, 4)
+if (runAllActive[0].size() != 10 || !sameIntList(runAllActive[0], scalarFilter(salary, active, 0))) {
+    failures = failures + 1
+    print("  [FAIL] low threshold should select every active row")
+}
+
+// Empty batch boundaries.
+emptyRun = filterBatchChunked([], [], 50, 4)
+if (emptyRun[0].size() != 0 || emptyRun[1] != 0 || emptyRun[2].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty batch filtering mismatch")
+}
+emptyProj = projectColumns(ids, salary, [])
+if (emptyProj[0].size() != 0 || emptyProj[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty projection should be empty")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] columnarVectorizedFiltersSIMDFriendly verified in", elapsed, "ms")
+} else {
+    print("[FAIL] columnarVectorizedFiltersSIMDFriendly had", failures, "assertion failures")
+}
