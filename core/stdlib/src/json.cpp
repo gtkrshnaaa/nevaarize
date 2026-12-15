@@ -13,8 +13,10 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <string_view>
+#include <unordered_map>
 
 namespace fs = std::filesystem;
 
@@ -737,6 +739,236 @@ static Value scanTokenInternal(const std::string& source, size_t offset, bool at
 
 Value scanJSONToken(const std::string& source, size_t offset) {
     return json_internal::scanTokenInternal(source, offset, false);
+}
+
+namespace {
+
+struct StreamState {
+    std::string buffer;
+    size_t scanOffset = 0;
+    size_t tokenCount = 0;
+    bool started = false;
+    int depth = 0;
+    bool complete = false;
+    bool failed = false;
+    std::string error;
+};
+
+Value mapGetField(const Value& mapValue, const char* field) {
+    if (!mapValue.isMap() || !mapValue.mapVal) return Value::nil();
+    auto it = mapValue.mapVal->entries.find(Value::fromString(field));
+    if (it == mapValue.mapVal->entries.end()) return Value::nil();
+    return it->second;
+}
+
+bool onlyWhitespace(const std::string& text, size_t from) {
+    for (size_t i = from; i < text.size(); ++i) {
+        char c = text[i];
+        if (c != ' ' && c != '\t' && c != '\n' && c != '\r') return false;
+    }
+    return true;
+}
+
+class StreamRegistry {
+public:
+    static StreamRegistry& instance() {
+        static StreamRegistry registry;
+        return registry;
+    }
+
+    int64_t create() {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (streams.size() >= 65536) return -1;
+        int64_t handle = nextHandle++;
+        streams.emplace(handle, StreamState{});
+        return handle;
+    }
+
+    int64_t release(int64_t handle) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = streams.find(handle);
+        if (it == streams.end()) return 0;
+        streams.erase(it);
+        return 1;
+    }
+
+    int64_t reset(int64_t handle) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = streams.find(handle);
+        if (it == streams.end()) return -1;
+        it->second = StreamState{};
+        return 1;
+    }
+
+    int64_t feed(int64_t handle, const std::string& chunk) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = streams.find(handle);
+        if (it == streams.end()) return -1;
+        StreamState& state = it->second;
+        if (state.failed) return -1;
+        if (state.complete) {
+            for (char c : chunk) {
+                if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
+                    state.failed = true;
+                    state.error = "unexpected trailing data";
+                    return -1;
+                }
+            }
+            return 1;
+        }
+        if (state.buffer.size() + chunk.size() > json_internal::kMaxJSONBytes) {
+            state.failed = true;
+            state.error = "payload exceeds maximum size";
+            return -1;
+        }
+        state.buffer.append(chunk);
+        while (!state.complete && !state.failed) {
+            Value token = json_internal::scanTokenInternal(state.buffer, state.scanOffset, false);
+            Value typeValue = mapGetField(token, "type");
+            Value nextValue = mapGetField(token, "next");
+            if (!typeValue.isString() || !typeValue.stringVal || !nextValue.isInt()) {
+                state.failed = true;
+                state.error = "scanner failure";
+                return -1;
+            }
+            const std::string& type = *typeValue.stringVal;
+            int64_t nextOffset = nextValue.intVal;
+            if (type == "incomplete") break;
+            if (type == "invalid") {
+                Value errValue = mapGetField(token, "error");
+                state.failed = true;
+                state.error = (errValue.isString() && errValue.stringVal && !errValue.stringVal->empty())
+                    ? *errValue.stringVal
+                    : "invalid token";
+                if (errValue.isString() && errValue.stringVal && !errValue.stringVal->empty()) {
+                    state.error = "JSON error at byte " + std::to_string(nextValue.intVal) + ": " + *errValue.stringVal;
+                }
+                return -1;
+            }
+            if (type == "eof") {
+                state.scanOffset = static_cast<size_t>(nextOffset);
+                break;
+            }
+            if (nextOffset <= static_cast<int64_t>(state.scanOffset)) {
+                state.failed = true;
+                state.error = "scanner did not advance";
+                return -1;
+            }
+            state.scanOffset = static_cast<size_t>(nextOffset);
+            state.tokenCount++;
+            if (!state.started) {
+                state.started = true;
+                if (type == "{" || type == "[") {
+                    state.depth = 1;
+                } else {
+                    state.complete = true;
+                }
+            } else if (type == "{" || type == "[") {
+                state.depth++;
+            } else if (type == "}" || type == "]") {
+                state.depth--;
+                if (state.depth <= 0) {
+                    state.depth = 0;
+                    state.complete = true;
+                }
+            }
+            if (state.complete) {
+                if (!onlyWhitespace(state.buffer, state.scanOffset)) {
+                    state.failed = true;
+                    state.error = "unexpected trailing data";
+                    return -1;
+                }
+                state.scanOffset = state.buffer.size();
+                break;
+            }
+        }
+        if (state.failed) return -1;
+        return state.complete ? 1 : 0;
+    }
+
+    int64_t finish(int64_t handle) {
+        return feed(handle, " ");
+    }
+
+    int64_t status(int64_t handle) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = streams.find(handle);
+        if (it == streams.end()) return -1;
+        if (it->second.failed) return -1;
+        return it->second.complete ? 1 : 0;
+    }
+
+    int64_t tokenCount(int64_t handle) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = streams.find(handle);
+        if (it == streams.end()) return -1;
+        return static_cast<int64_t>(it->second.tokenCount);
+    }
+
+    std::string error(int64_t handle) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = streams.find(handle);
+        if (it == streams.end()) return "invalid stream handle";
+        return it->second.error;
+    }
+
+    Value value(int64_t handle) {
+        std::string payload;
+        bool ready = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            auto it = streams.find(handle);
+            if (it == streams.end() || !it->second.complete) return Value::nil();
+            payload = it->second.buffer;
+            ready = true;
+        }
+        if (!ready) return Value::nil();
+        return parseJSONString(payload);
+    }
+
+private:
+    StreamRegistry() = default;
+    std::mutex mutex;
+    std::unordered_map<int64_t, StreamState> streams;
+    int64_t nextHandle = 1;
+};
+
+} // namespace
+
+int64_t jsonStreamCreate() {
+    return StreamRegistry::instance().create();
+}
+
+int64_t jsonStreamFree(int64_t handle) {
+    return StreamRegistry::instance().release(handle);
+}
+
+int64_t jsonStreamReset(int64_t handle) {
+    return StreamRegistry::instance().reset(handle);
+}
+
+int64_t jsonStreamFeed(int64_t handle, const std::string& chunk) {
+    return StreamRegistry::instance().feed(handle, chunk);
+}
+
+int64_t jsonStreamFinish(int64_t handle) {
+    return StreamRegistry::instance().finish(handle);
+}
+
+int64_t jsonStreamStatus(int64_t handle) {
+    return StreamRegistry::instance().status(handle);
+}
+
+int64_t jsonStreamTokenCount(int64_t handle) {
+    return StreamRegistry::instance().tokenCount(handle);
+}
+
+std::string jsonStreamError(int64_t handle) {
+    return StreamRegistry::instance().error(handle);
+}
+
+Value jsonStreamValue(int64_t handle) {
+    return StreamRegistry::instance().value(handle);
 }
 
 Value tokenizeJSON(const std::string& source) {

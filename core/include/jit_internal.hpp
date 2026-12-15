@@ -10,6 +10,7 @@
 #include "json.hpp"
 #include "buffer.hpp"
 #include "harness.hpp"
+#include "views.hpp"
 #include "claw.hpp"
 #include "io.hpp"
 #include "http.hpp"
@@ -273,6 +274,13 @@ extern "C" int64_t jit_string_length(void* strPtr);
 extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr);
 extern "C" void* jit_string_repeat(void* strPtr, int64_t count);
 extern "C" int64_t jit_string_is_valid_utf8(void* strPtr);
+extern "C" int64_t jit_string_view_root(void* strPtr);
+extern "C" int64_t jit_string_view_slice(int64_t handle, int64_t start, int64_t length);
+extern "C" int64_t jit_string_view_length(int64_t handle);
+extern "C" int64_t jit_string_view_byte_at(int64_t handle, int64_t index);
+extern "C" void* jit_string_view_to_string(int64_t handle);
+extern "C" int64_t jit_string_view_free(int64_t handle);
+extern "C" int64_t jit_string_view_active_count();
 extern "C" int64_t jit_buffer_create(int64_t initialCapacity);
 extern "C" int64_t jit_buffer_free(int64_t handle);
 extern "C" int64_t jit_buffer_clear(int64_t handle);
@@ -356,6 +364,15 @@ extern "C" int64_t jit_json_is_valid(void* strPtr);
 extern "C" void* jit_json_last_error();
 extern "C" void* jit_json_scan_token(void* strPtr, int64_t offset);
 extern "C" void* jit_json_tokenize(void* strPtr);
+extern "C" int64_t jit_json_stream_create();
+extern "C" int64_t jit_json_stream_free(int64_t handle);
+extern "C" int64_t jit_json_stream_reset(int64_t handle);
+extern "C" int64_t jit_json_stream_feed(int64_t handle, void* chunkPtr);
+extern "C" int64_t jit_json_stream_finish(int64_t handle);
+extern "C" int64_t jit_json_stream_status(int64_t handle);
+extern "C" int64_t jit_json_stream_token_count(int64_t handle);
+extern "C" void* jit_json_stream_error(int64_t handle);
+extern "C" void* jit_json_stream_value(int64_t handle, int64_t* typePtr);
 extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr);
 extern "C" void* jit_ai_zeros(int64_t r, int64_t c);
 extern "C" void* jit_ai_ones(int64_t r, int64_t c);

@@ -10,8 +10,8 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     
     // Peephole Optimization: Direct Arithmetic for Accumulators (Registers & Stack)
     bool peepholeOptimized = false;
-    bool isGlobalAssign = !variables.count(node.name) && isVisibleGlobal(node.name);
-    if (!disableOptimizations && !isReplMode && !isGlobalAssign && node.left != INVALID_NODE) {
+    bool isPotentialGlobalAssign = !variables.count(node.name) && isVisibleGlobal(node.name);
+    if (!disableOptimizations && !isReplMode && !isPotentialGlobalAssign && node.left != INVALID_NODE) {
         const ASTNode& exprNode = ast.get(node.left);
         if (exprNode.type == NodeType::BINARY_OP && 
             (exprNode.binaryOp == BinaryOp::ADD || exprNode.binaryOp == BinaryOp::SUB)) {
@@ -144,6 +144,23 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     // Compile the value (returns pair: valueReg, typeReg)
     JITValue val = compileExpr(ast, node.left);
 
+    // Lexical shadowing rule: inside a standalone function, the first assignment
+    // creates a local slot unless the same name was already read as a visible
+    // top-level global in this function (for example counter = counter + 1).
+    bool isGlobalAssign = false;
+    auto it = variables.find(node.name);
+    if (it == variables.end()) {
+        if (isVisibleGlobal(node.name) && visibleGlobalReads.count(node.name) > 0) {
+            isGlobalAssign = true;
+        } else {
+            VarLocation loc;
+            loc.stackOffset = allocateStackSlot();
+            loc.isRegister = false;
+            variables[node.name] = loc;
+            it = variables.find(node.name);
+        }
+    }
+
     // Track variable type for compile-time optimization (skip globals inside standalone functions)
     if (!isGlobalAssign) {
         if (isStaticInt(ast, node.left)) {
@@ -157,26 +174,17 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
             knownFloatVars.erase(node.name);
         }
     }
-    
-    // Allocate stack slot or write to top-level global when inside a standalone function
-    auto it = variables.find(node.name);
-    if (it == variables.end()) {
-        if (isGlobalAssign) {
-            emitStoreGlobalVar(node.name, val.valueReg, val.typeReg);
-            freeReg(val.valueReg);
-            if (val.typeReg != X64Reg::RSP) freeReg(val.typeReg);
-            size_t endTarget = buf.getOffset();
-            for (size_t patchOffset : jumpsToEndOfAssignment) {
-                int32_t jmpDist = static_cast<int32_t>(endTarget - (patchOffset + 4));
-                buf.patch32(patchOffset, static_cast<uint32_t>(jmpDist));
-            }
-            return;
+
+    if (isGlobalAssign) {
+        emitStoreGlobalVar(node.name, val.valueReg, val.typeReg);
+        freeReg(val.valueReg);
+        if (val.typeReg != X64Reg::RSP) freeReg(val.typeReg);
+        size_t endTarget = buf.getOffset();
+        for (size_t patchOffset : jumpsToEndOfAssignment) {
+            int32_t jmpDist = static_cast<int32_t>(endTarget - (patchOffset + 4));
+            buf.patch32(patchOffset, static_cast<uint32_t>(jmpDist));
         }
-        VarLocation loc;
-        loc.stackOffset = allocateStackSlot();
-        loc.isRegister = false;
-        variables[node.name] = loc;
-        it = variables.find(node.name);
+        return;
     }
 
     if (it->second.isXMMRegister) {

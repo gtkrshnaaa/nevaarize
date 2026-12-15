@@ -52,6 +52,19 @@ Value scanJSONToken(const std::string& source, size_t offset);
  */
 Value tokenizeJSON(const std::string& source);
 
+/**
+ * Stateful incremental JSON stream parser handles.
+ */
+int64_t jsonStreamCreate();
+int64_t jsonStreamFree(int64_t handle);
+int64_t jsonStreamReset(int64_t handle);
+int64_t jsonStreamFeed(int64_t handle, const std::string& chunk);
+int64_t jsonStreamFinish(int64_t handle);
+int64_t jsonStreamStatus(int64_t handle);
+int64_t jsonStreamTokenCount(int64_t handle);
+std::string jsonStreamError(int64_t handle);
+Value jsonStreamValue(int64_t handle);
+
 } // namespace stdlib
 } // namespace nevaarize
 

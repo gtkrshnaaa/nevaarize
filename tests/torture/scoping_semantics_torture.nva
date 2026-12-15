@@ -1,0 +1,40 @@
+shared = 10
+i = 77
+
+func localShadow() {
+    shared = 99
+    return shared
+}
+
+func globalIncrement() {
+    shared = shared + 1
+    return shared
+}
+
+func loopLocal() {
+    i = 0
+    total = 0
+    while (i < 4) {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
+
+func recursiveLocal(n) {
+    count = 0
+    if (n <= 0) {
+        return count
+    }
+    count = 1 + recursiveLocal(n - 1)
+    return count
+}
+
+r1 = localShadow()
+r2 = globalIncrement()
+r3 = loopLocal()
+r4 = recursiveLocal(5)
+if (r1 != 99 || r2 != 11 || r3 != 6 || r4 != 5 || shared != 11 || i != 77) {
+    throw "scoping semantics regression"
+}
+print("scoping semantics verified:", r1, r2, r3, r4, shared, i)

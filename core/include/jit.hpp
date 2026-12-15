@@ -146,6 +146,7 @@ private:
     std::unordered_map<std::string, FuncInfo> userFunctions;
     std::unordered_map<std::string, VarLocation> topLevelVars;
     std::unordered_set<std::string> activeVisibleGlobals;
+    std::unordered_set<std::string> visibleGlobalReads;
     std::vector<std::string> pendingFunctionQueue;
     bool compilingStandaloneFn = false;
     bool disableOptimizations = false;

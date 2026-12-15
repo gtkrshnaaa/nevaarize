@@ -1186,6 +1186,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     const AST* astPtr = info.sourceAST ? info.sourceAST : currentAST;
 
     variables.clear();
+    visibleGlobalReads.clear();
     knownIntVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();

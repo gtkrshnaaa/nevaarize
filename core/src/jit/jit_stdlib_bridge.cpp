@@ -360,6 +360,55 @@ extern "C" int64_t jit_string_is_valid_utf8(void* strPtr) {
                             static_cast<size_t>(str->length)) ? 1 : 0;
 }
 
+static bool jitExtractString(void* strPtr, const char*& data, size_t& length);
+
+extern "C" int64_t jit_string_view_root(void* strPtr) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(strPtr, data, length);
+    return nevaarize::stdlib::TextViewManager::instance().root(std::string(data, length));
+}
+
+extern "C" int64_t jit_string_view_slice(int64_t handle, int64_t start, int64_t length) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::TextViewManager::instance().slice(handle, start, length);
+}
+
+extern "C" int64_t jit_string_view_length(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::TextViewManager::instance().length(handle);
+}
+
+extern "C" int64_t jit_string_view_byte_at(int64_t handle, int64_t index) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::TextViewManager::instance().byteAt(handle, index);
+}
+
+extern "C" void* jit_string_view_to_string(int64_t handle) {
+    JITExecutionGuard guard;
+    std::string out;
+    if (!nevaarize::stdlib::TextViewManager::instance().materialize(handle, out)) {
+        return jit_alloc_string("");
+    }
+    void* result = jit_alloc_string_len(static_cast<int64_t>(out.size()));
+    if (result) {
+        if (!out.empty()) std::memcpy(result, out.data(), out.size());
+        static_cast<char*>(result)[out.size()] = '\0';
+    }
+    return result;
+}
+
+extern "C" int64_t jit_string_view_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::TextViewManager::instance().release(handle);
+}
+
+extern "C" int64_t jit_string_view_active_count() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::TextViewManager::instance().activeCount();
+}
+
 extern "C" int64_t jit_buffer_create(int64_t initialCapacity) {
     JITExecutionGuard guard;
     return nevaarize::stdlib::BufferManager::instance().create(initialCapacity);
@@ -1427,6 +1476,63 @@ extern "C" void* jit_json_last_error() {
         static_cast<char*>(result)[error.size()] = '\0';
     }
     return result;
+}
+
+extern "C" int64_t jit_json_stream_create() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::jsonStreamCreate();
+}
+
+extern "C" int64_t jit_json_stream_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::jsonStreamFree(handle);
+}
+
+extern "C" int64_t jit_json_stream_reset(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::jsonStreamReset(handle);
+}
+
+extern "C" int64_t jit_json_stream_feed(int64_t handle, void* chunkPtr) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(chunkPtr, data, length);
+    return nevaarize::stdlib::jsonStreamFeed(handle, std::string(data, length));
+}
+
+extern "C" int64_t jit_json_stream_finish(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::jsonStreamFinish(handle);
+}
+
+extern "C" int64_t jit_json_stream_status(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::jsonStreamStatus(handle);
+}
+
+extern "C" int64_t jit_json_stream_token_count(int64_t handle) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::jsonStreamTokenCount(handle);
+}
+
+extern "C" void* jit_json_stream_error(int64_t handle) {
+    JITExecutionGuard guard;
+    std::string error = nevaarize::stdlib::jsonStreamError(handle);
+    void* result = jit_alloc_string_len(static_cast<int64_t>(error.size()));
+    if (result) {
+        if (!error.empty()) std::memcpy(result, error.data(), error.size());
+        static_cast<char*>(result)[error.size()] = '\0';
+    }
+    return result;
+}
+
+extern "C" void* jit_json_stream_value(int64_t handle, int64_t* typePtr) {
+    JITExecutionGuard guard;
+    nevaarize::Value value = nevaarize::stdlib::jsonStreamValue(handle);
+    JITValueResult res = jit_value_to_result(value);
+    if (typePtr) *typePtr = res.type;
+    return res.ptr;
 }
 
 extern "C" void* jit_json_scan_token(void* strPtr, int64_t offset) {

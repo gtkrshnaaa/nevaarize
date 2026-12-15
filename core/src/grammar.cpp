@@ -172,7 +172,12 @@ void GrammarChecker::initBuiltins() {
     stdlibMethods["json"] = {
         "ParseJSON", "ParseJSONString", "Stringify", "stringify",
         "IsValid", "isValid", "LastError", "lastError",
-        "ScanToken", "scanToken", "Tokenize", "tokenize"
+        "ScanToken", "scanToken", "Tokenize", "tokenize",
+        "StreamCreate", "streamCreate", "StreamFree", "streamFree",
+        "StreamReset", "streamReset", "StreamFeed", "streamFeed",
+        "StreamFinish", "streamFinish", "StreamStatus", "streamStatus",
+        "StreamTokenCount", "streamTokenCount", "StreamError", "streamError",
+        "StreamValue", "streamValue"
     };
 
     stdlibMethods["claw"] = {
@@ -182,7 +187,9 @@ void GrammarChecker::initBuiltins() {
     stdlibMethods["string"] = {
         "toUpperCase", "toLowerCase", "trim", "split", "replace",
         "substring", "contains", "indexOf", "startsWith", "endsWith", "length",
-        "join", "repeat", "byteLength", "charCodeAt", "isValidUtf8"
+        "join", "repeat", "byteLength", "charCodeAt", "isValidUtf8",
+        "viewRoot", "viewSlice", "viewLength", "viewByteAt", "viewToString",
+        "viewFree", "viewActiveCount"
     };
 
     stdlibMethods["buffer"] = {

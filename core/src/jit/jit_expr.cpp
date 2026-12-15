@@ -314,6 +314,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             auto it = variables.find(node.name);
             if (it == variables.end()) {
                 if (isVisibleGlobal(node.name)) {
+                    if (compilingStandaloneFn) {
+                        visibleGlobalReads.insert(node.name);
+                    }
                     JITValue result;
                     result.valueReg = allocateReg();
                     result.typeReg = allocateReg();
@@ -2914,13 +2917,21 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         
                         if (moduleName == "string") {
                             // Check method arity and prepare operands
-                            int requiredArgs = 1;
-                            if (memberName == "split" || memberName == "contains" || memberName == "indexOf" || 
+                            int requiredArgs = 0;
+                            if (memberName == "toUpperCase" || memberName == "toLowerCase" || memberName == "trim" ||
+                                memberName == "length" || memberName == "Length" || memberName == "byteLength" ||
+                                memberName == "ByteLength" || memberName == "isValidUtf8" || memberName == "IsValidUtf8" ||
+                                memberName == "viewRoot" || memberName == "ViewRoot" || memberName == "viewLength" ||
+                                memberName == "ViewLength" || memberName == "viewToString" || memberName == "ViewToString" ||
+                                memberName == "viewFree" || memberName == "ViewFree") requiredArgs = 1;
+                            else if (memberName == "split" || memberName == "contains" || memberName == "indexOf" || 
                                 memberName == "startsWith" || memberName == "endsWith" ||
                                 memberName == "charAt" || memberName == "CharAt" ||
                                 memberName == "charCodeAt" || memberName == "CharCodeAt" ||
-                                memberName == "join" || memberName == "repeat") requiredArgs = 2;
-                            else if (memberName == "replace" || memberName == "substring" || memberName == "Substring") requiredArgs = 3;
+                                memberName == "join" || memberName == "repeat" ||
+                                memberName == "viewByteAt" || memberName == "ViewByteAt") requiredArgs = 2;
+                            else if (memberName == "replace" || memberName == "substring" || memberName == "Substring" ||
+                                memberName == "viewSlice" || memberName == "ViewSlice") requiredArgs = 3;
                             
                             if (node.children.size() < (size_t)requiredArgs) {
                                 std::cerr << "Runtime Error: Invalid arguments for std.string." << memberName << std::endl;
@@ -2950,6 +2961,13 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "join" || memberName == "Join") { fnPtr = reinterpret_cast<uint64_t>(jit_string_join); retType = 4; }
                             else if (memberName == "repeat" || memberName == "Repeat") { fnPtr = reinterpret_cast<uint64_t>(jit_string_repeat); retType = 4; }
                             else if (memberName == "isValidUtf8" || memberName == "IsValidUtf8") { fnPtr = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); retType = 0; }
+                            else if (memberName == "viewRoot" || memberName == "ViewRoot") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_root); retType = 0; }
+                            else if (memberName == "viewSlice" || memberName == "ViewSlice") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_slice); retType = 0; }
+                            else if (memberName == "viewLength" || memberName == "ViewLength") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_length); retType = 0; }
+                            else if (memberName == "viewByteAt" || memberName == "ViewByteAt") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_byte_at); retType = 0; }
+                            else if (memberName == "viewToString" || memberName == "ViewToString") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_to_string); retType = 4; }
+                            else if (memberName == "viewFree" || memberName == "ViewFree") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_free); retType = 0; }
+                            else if (memberName == "viewActiveCount" || memberName == "ViewActiveCount") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_active_count); retType = 0; }
                             else {
                                 std::cerr << "Runtime Error: Unknown string method " << memberName << std::endl;
                                 exit(1);
@@ -3071,6 +3089,30 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             return result;
                         }
 
+                        if (moduleName == "json" && (memberName == "StreamCreate" || memberName == "streamCreate" ||
+                                                     memberName == "StreamFree" || memberName == "streamFree" ||
+                                                     memberName == "StreamReset" || memberName == "streamReset" ||
+                                                     memberName == "StreamFeed" || memberName == "streamFeed" ||
+                                                     memberName == "StreamFinish" || memberName == "streamFinish" ||
+                                                     memberName == "StreamStatus" || memberName == "streamStatus" ||
+                                                     memberName == "StreamTokenCount" || memberName == "streamTokenCount" ||
+                                                     memberName == "StreamError" || memberName == "streamError")) {
+                            uint64_t fnPtr = 0;
+                            int64_t retType = 0;
+                            int requiredArgs = 1;
+                            if (memberName == "StreamCreate" || memberName == "streamCreate") { fnPtr = reinterpret_cast<uint64_t>(jit_json_stream_create); requiredArgs = 0; }
+                            else if (memberName == "StreamFree" || memberName == "streamFree") { fnPtr = reinterpret_cast<uint64_t>(jit_json_stream_free); }
+                            else if (memberName == "StreamReset" || memberName == "streamReset") { fnPtr = reinterpret_cast<uint64_t>(jit_json_stream_reset); }
+                            else if (memberName == "StreamFeed" || memberName == "streamFeed") { fnPtr = reinterpret_cast<uint64_t>(jit_json_stream_feed); requiredArgs = 2; }
+                            else if (memberName == "StreamFinish" || memberName == "streamFinish") { fnPtr = reinterpret_cast<uint64_t>(jit_json_stream_finish); }
+                            else if (memberName == "StreamStatus" || memberName == "streamStatus") { fnPtr = reinterpret_cast<uint64_t>(jit_json_stream_status); }
+                            else if (memberName == "StreamTokenCount" || memberName == "streamTokenCount") { fnPtr = reinterpret_cast<uint64_t>(jit_json_stream_token_count); }
+                            else if (memberName == "StreamError" || memberName == "streamError") { fnPtr = reinterpret_cast<uint64_t>(jit_json_stream_error); retType = 4; }
+                            auto slots = evalArgsToSlots(node.children);
+                            while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                            if (slots.size() > static_cast<size_t>(requiredArgs)) slots.resize(static_cast<size_t>(requiredArgs));
+                            return emitNativeCall(fnPtr, slots, retType);
+                        }
                         if (moduleName == "json" && (memberName == "ScanToken" || memberName == "scanToken")) {
                             auto slots = evalArgsToSlots(node.children);
                             while (slots.size() < 2) padSlotZero(slots);
@@ -3093,7 +3135,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_last_error), {}, 4);
                         }
 
-                        if (moduleName == "json" && (memberName == "ParseJSON" || memberName == "ParseJSONString")) {
+                        if (moduleName == "json" && (memberName == "ParseJSON" || memberName == "ParseJSONString" || memberName == "StreamValue" || memberName == "streamValue")) {
                             jit_json_source_dir = sourceDir;
                             CodeBuffer& buf = codegen.getCode();
                             if (node.children.empty()) {
@@ -3125,6 +3167,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             // Step 3: Call the function (first arg RDI already set)
                             if (memberName == "ParseJSON") {
                                 emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_json_parse_file));
+                            } else if (memberName == "StreamValue" || memberName == "streamValue") {
+                                emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_json_stream_value));
                             } else {
                                 emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_json_parse_string));
                             }
