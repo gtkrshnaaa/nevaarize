@@ -1,0 +1,250 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Counting Semaphore Atomic Acquire Release Suite ===")
+
+func removeAt(arr, idx) {
+    i = idx
+    while (i < arr.size() - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 0
+}
+
+// Semaphore layout: 0 permits, 1 max permits, 2 wait queue,
+// 3 acquire count, 4 release count, 5 blocked count, 6 overflow count
+func createCountingSemaphore(initialPermits) {
+    return [initialPermits, initialPermits, [], 0, 0, 0, 0]
+}
+
+func semAcquire(sem, pid) {
+    if (sem[0] > 0 && sem[2].size() == 0) {
+        sem[0] = sem[0] - 1
+        sem[3] = sem[3] + 1
+        return 1
+    }
+    sem[2].push(pid)
+    sem[5] = sem[5] + 1
+    return 0
+}
+
+// Returns woken pid on handoff, -1 when permit returns to pool, -2 on overflow
+func semRelease(sem) {
+    q = sem[2]
+    if (q.size() > 0) {
+        woken = q[0]
+        removeAt(q, 0)
+        sem[4] = sem[4] + 1
+        sem[3] = sem[3] + 1
+        return woken
+    }
+    if (sem[0] < sem[1]) {
+        sem[0] = sem[0] + 1
+        sem[4] = sem[4] + 1
+        return -1
+    }
+    sem[6] = sem[6] + 1
+    return -2
+}
+
+func createSemWorld(numProcs, requestsPerProc, csHolds, startDelays) {
+    pc = []
+    remaining = []
+    csHoldCurrent = []
+    waitTicks = []
+    startOffset = []
+    holds = []
+    holdsPermit = []
+    granted = []
+    i = 0
+    while (i < numProcs) {
+        pc.push(0)
+        remaining.push(requestsPerProc)
+        csHoldCurrent.push(0)
+        waitTicks.push(0)
+        startOffset.push(startDelays[i])
+        holds.push(csHolds[i])
+        holdsPermit.push(0)
+        granted.push(0)
+        i = i + 1
+    }
+    maxWaitBox = [0]
+    return [pc, remaining, csHoldCurrent, waitTicks, startOffset, holds, [], [], maxWaitBox, holdsPermit, granted]
+}
+
+// Internal states: 0 idle, 2 waiting for permit, 3 holding permit in critical section, 4 done
+func semStep(sem, world, pid, tick) {
+    pc = world[0]
+    remaining = world[1]
+    csHoldCurrent = world[2]
+    waitTicks = world[3]
+    startOffset = world[4]
+    holds = world[5]
+    entryPids = world[6]
+    exitPids = world[7]
+    maxWaitBox = world[8]
+    holdsPermit = world[9]
+    granted = world[10]
+
+    st = pc[pid]
+    if (st == 0) {
+        if (remaining[pid] <= 0) {
+            return 0
+        }
+        if (tick < startOffset[pid]) {
+            return 0
+        }
+        got = semAcquire(sem, pid)
+        if (got == 1) {
+            holdsPermit[pid] = 1
+            pc[pid] = 3
+            csHoldCurrent[pid] = holds[pid]
+            entryPids.push(pid)
+            waitTicks[pid] = 0
+            return 1
+        }
+        pc[pid] = 2
+        return 0
+    }
+    if (st == 2) {
+        if (granted[pid] == 1) {
+            granted[pid] = 0
+            holdsPermit[pid] = 1
+            pc[pid] = 3
+            csHoldCurrent[pid] = holds[pid]
+            entryPids.push(pid)
+            waitTicks[pid] = 0
+            return 1
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        if (waitTicks[pid] > maxWaitBox[0]) { maxWaitBox[0] = waitTicks[pid] }
+        return 0
+    }
+    if (st == 3) {
+        if (csHoldCurrent[pid] > 1) {
+            csHoldCurrent[pid] = csHoldCurrent[pid] - 1
+            return 0
+        }
+        holdsPermit[pid] = 0
+        woken = semRelease(sem)
+        if (woken >= 0) {
+            granted[woken] = 1
+            holdsPermit[woken] = 1
+        }
+        remaining[pid] = remaining[pid] - 1
+        exitPids.push(pid)
+        waitTicks[pid] = 0
+        if (remaining[pid] > 0) {
+            pc[pid] = 0
+        } else {
+            pc[pid] = 4
+        }
+        return 2
+    }
+    return 0
+}
+
+func runSemaphoreSimulation(numProcs, maxPermits, requestsPerProc, csHolds, startDelays) {
+    sem = createCountingSemaphore(maxPermits)
+    world = createSemWorld(numProcs, requestsPerProc, csHolds, startDelays)
+    pc = world[0]
+    holdsPermit = world[9]
+    csActive = 0
+    invariantViolations = 0
+    tick = 0
+    maxTicks = 3000
+    maxConcurrentHolders = 0
+    allDone = 0
+    while (tick < maxTicks && allDone == 0) {
+        p = 0
+        while (p < numProcs) {
+            event = semStep(sem, world, p, tick)
+            if (event == 1) { csActive = csActive + 1 }
+            if (event == 2) { csActive = csActive - 1 }
+            if (csActive > maxPermits || csActive < 0) {
+                invariantViolations = invariantViolations + 1
+            }
+            holderSum = 0
+            q = 0
+            while (q < numProcs) {
+                holderSum = holderSum + holdsPermit[q]
+                q = q + 1
+            }
+            if (holderSum + sem[0] != maxPermits) {
+                invariantViolations = invariantViolations + 1
+            }
+            if (holderSum > maxConcurrentHolders) {
+                maxConcurrentHolders = holderSum
+            }
+            if (sem[0] < 0 || sem[0] > maxPermits) {
+                invariantViolations = invariantViolations + 1
+            }
+            p = p + 1
+        }
+        tick = tick + 1
+        allDone = 1
+        p = 0
+        while (p < numProcs) {
+            if (pc[p] != 4) {
+                allDone = 0
+            }
+            p = p + 1
+        }
+    }
+    return [invariantViolations, allDone, tick, world[6], world[7], world[8][0], maxConcurrentHolders, sem[3], sem[4], sem[5], sem]
+}
+
+// Direct boundary check: FIFO wait queue and permit accounting
+boundaryFailures = [0]
+s1 = createCountingSemaphore(1)
+q0 = semAcquire(s1, 0)
+q1 = semAcquire(s1, 1)
+q2 = semAcquire(s1, 2)
+if (q0 != 1 || q1 != 0 || q2 != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (s1[0] != 0 || s1[2].size() != 2 || s1[5] != 2) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+w1 = semRelease(s1)
+if (w1 != 1 || s1[0] != 0 || s1[2].size() != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+w2 = semRelease(s1)
+if (w2 != 2 || s1[0] != 0 || s1[2].size() != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+w3 = semRelease(s1)
+if (w3 != -1 || s1[0] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+w4 = semRelease(s1)
+if (w4 != -2 || s1[0] != 1 || s1[6] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+
+s2 = createCountingSemaphore(2)
+if (semAcquire(s2, 10) != 1 || semAcquire(s2, 11) != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (semAcquire(s2, 12) != 0 || s2[2].size() != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (semRelease(s2) != 12 || s2[2].size() != 0 || s2[0] != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (semRelease(s2) != -1 || s2[0] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (semRelease(s2) != -1 || s2[0] != 2) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+
+s0 = createCountingSemaphore(0)
+if (semAcquire(s0, 20) != 0 || s0[2].size() != 1 || s0[0] != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+
+// Stress scenario: bounded permits with producers and consumers contending
+holds = [2, 3, 2, 4, 2, 3]
+delays = [0, 1, 0, 2, 1, 0]
+mainResult = runSemaphoreSimulation(6, 3, 5, holds, delays)
+print("  main case: entries:", mainResult[3].size(), "ticks:", mainResult[2], "max holders:", mainResult[6])
+print("  blocked:", mainResult[9], "acquires:", mainResult[7], "releases:", mainResult[8])
+print("  max wait:", mainResult[5], "final permits:", mainResult[10][0])
+
+allGood = 1
+if (boundaryFailures[0] != 0) { allGood = 0 }
+if (mainResult[0] != 0 || mainResult[1] != 1) { allGood = 0 }
+if (mainResult[3].size() != 30 || mainResult[4].size() != 30) { allGood = 0 }
+if (mainResult[6] != 3) { allGood = 0 }
+if (mainResult[7] != 30 || mainResult[8] != 30) { allGood = 0 }
+if (mainResult[9] <= 0) { allGood = 0 }
+if (mainResult[5] <= 0 || mainResult[5] > 5000) { allGood = 0 }
+if (mainResult[10][0] != 3 || mainResult[10][2].size() != 0) { allGood = 0 }
+if (mainResult[2] >= 3000) { allGood = 0 }
+
+if (allGood == 1) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] countingSemaphoreAtomicAcquireRelease verified in", elapsed, "ms")
+} else {
+    print("[FAIL] countingSemaphoreAtomicAcquireRelease assertion mismatch")
+}
