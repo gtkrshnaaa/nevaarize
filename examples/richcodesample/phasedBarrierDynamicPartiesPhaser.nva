@@ -1,0 +1,172 @@
+import stdlib time as t
+
+// Phaser barrier simulation with dynamic party registration and phases.
+// Phaser state: [phase, parties, arrived, terminated, waiters, events]
+
+print("=== Nevaarize Phased Barrier Dynamic Parties ===")
+suiteStartTime = t.millis()
+
+func createPhaser(parties) {
+    return [0, parties, 0, 0, [], []]
+}
+
+func phaserRegister(state, count) {
+    if (state[3] == 1) {
+        return false
+    }
+    if (count <= 0) {
+        return false
+    }
+    state[1] = state[1] + count
+    return true
+}
+
+func releasePhase(state) {
+    phase = state[0]
+    released = []
+    waiters = state[4]
+    i = 0
+    while (i < waiters.size()) {
+        released.push(waiters[i])
+        i = i + 1
+    }
+    state[5].push([phase, released])
+    state[0] = phase + 1
+    state[2] = 0
+    state[4] = []
+}
+
+func phaserArriveAndAwaitAdvance(state, partyId) {
+    if (state[3] == 1) {
+        return -1
+    }
+    state[4].push(partyId)
+    state[2] = state[2] + 1
+    if (state[2] == state[1]) {
+        releasePhase(state)
+        return state[0]
+    }
+    return 0
+}
+
+func phaserArriveAndDeregister(state, partyId) {
+    if (state[3] == 1) {
+        return -1
+    }
+    state[1] = state[1] - 1
+    if (state[2] == state[1]) {
+        releasePhase(state)
+        return state[0]
+    }
+    return 0
+}
+
+func phaserTerminate(state) {
+    state[3] = 1
+    return true
+}
+
+failures = 0
+
+phaser = createPhaser(2)
+p1 = phaserArriveAndAwaitAdvance(phaser, 1)
+if (p1 != 0 || phaser[0] != 0) {
+    failures = failures + 1
+    print("  [FAIL] first party should block in phase zero")
+}
+
+// Register a third party while another party is waiting.
+regOk = phaserRegister(phaser, 1)
+if (!regOk || phaser[1] != 3) {
+    failures = failures + 1
+    print("  [FAIL] dynamic registration failed")
+}
+p2 = phaserArriveAndAwaitAdvance(phaser, 2)
+if (p2 != 0 || phaser[4].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] second party should block after registration")
+}
+p3 = phaserArriveAndAwaitAdvance(phaser, 3)
+if (p3 != 1 || phaser[0] != 1 || phaser[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] phase did not advance with registered parties")
+}
+events = phaser[5]
+if (events.size() != 1 || events[0][0] != 0 || events[0][1].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] phase zero event mismatch")
+}
+if (events[0][1][0] != 1 || events[0][1][1] != 2 || events[0][1][2] != 3) {
+    failures = failures + 1
+    print("  [FAIL] phase zero arrival order mismatch")
+}
+
+// Phase one keeps the registered party count.
+q1 = phaserArriveAndAwaitAdvance(phaser, 1)
+q2 = phaserArriveAndAwaitAdvance(phaser, 2)
+if (q1 != 0 || q2 != 0) {
+    failures = failures + 1
+    print("  [FAIL] phase one released early")
+}
+q3 = phaserArriveAndDeregister(phaser, 3)
+if (q3 != 2 || phaser[1] != 2 || phaser[0] != 2) {
+    failures = failures + 1
+    print("  [FAIL] arrive and deregister did not advance phase")
+}
+if (events.size() != 2 || events[1][0] != 1 || events[1][1].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] deregistered party appeared in phase release")
+}
+
+// Next phase requires only the remaining two parties.
+r1 = phaserArriveAndAwaitAdvance(phaser, 1)
+r2 = phaserArriveAndAwaitAdvance(phaser, 2)
+if (r1 != 0 || r2 != 3 || phaser[0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] reduced party phase did not advance correctly")
+}
+
+// Boundary: bulk registration before a phase starts.
+bulk = createPhaser(1)
+b0 = phaserRegister(bulk, 3)
+if (!b0 || bulk[1] != 4) {
+    failures = failures + 1
+    print("  [FAIL] bulk register failed")
+}
+x1 = phaserArriveAndAwaitAdvance(bulk, 10)
+x2 = phaserArriveAndAwaitAdvance(bulk, 11)
+x3 = phaserArriveAndAwaitAdvance(bulk, 12)
+if (x1 != 0 || x2 != 0) {
+    failures = failures + 1
+    print("  [FAIL] bulk party phase released early")
+}
+x4 = phaserArriveAndAwaitAdvance(bulk, 13)
+if (x4 != 1 || bulk[5][0][1].size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] bulk party phase release mismatch")
+}
+
+// Boundary: single party phaser advances immediately.
+solo = createPhaser(1)
+s1 = phaserArriveAndAwaitAdvance(solo, 50)
+s2 = phaserArriveAndAwaitAdvance(solo, 50)
+if (s1 != 1 || s2 != 2 || solo[0] != 2) {
+    failures = failures + 1
+    print("  [FAIL] single party phaser mismatch")
+}
+
+// Boundary: terminated phaser rejects arrivals and registration.
+termOk = phaserTerminate(phaser)
+tArrive = phaserArriveAndAwaitAdvance(phaser, 1)
+tReg = phaserRegister(phaser, 1)
+if (!termOk || tArrive != -1 || tReg != false) {
+    failures = failures + 1
+    print("  [FAIL] terminated phaser accepted operations")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] phasedBarrierDynamicPartiesPhaser verified in", elapsed, "ms")
+} else {
+    print("[FAIL] phasedBarrierDynamicPartiesPhaser had", failures, "assertion failures")
+}
