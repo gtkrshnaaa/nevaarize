@@ -198,8 +198,8 @@ case "$MODE" in
             exit 1
         fi
         run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release"
-        echo "[*] Executing script: $2"
-        run_sandbox ./bin/nevaarize "$2"
+        echo "[*] Executing: nevaarize ${*:2}"
+        run_sandbox ./bin/nevaarize "${@:2}"
         ;;
 
     asan)

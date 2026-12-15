@@ -4123,6 +4123,55 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 // Compile the object first
                 JITValue objVal = compileExpr(ast, callee.left);
                 X64Reg objReg = objVal.valueReg;
+
+                // Instance string methods share the exact native implementations
+                // used by namespace calls (str.toUpperCase(), str.split(...), ...).
+                std::string lowerMember = memberName;
+                std::transform(lowerMember.begin(), lowerMember.end(), lowerMember.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                {
+                    uint64_t stringFn = 0;
+                    int64_t stringRet = 4;
+                    int requiredAfterObject = -1;
+                    if (lowerMember == "touppercase") { stringFn = reinterpret_cast<uint64_t>(jit_string_to_upper); requiredAfterObject = 0; }
+                    else if (lowerMember == "tolowercase") { stringFn = reinterpret_cast<uint64_t>(jit_string_to_lower); requiredAfterObject = 0; }
+                    else if (lowerMember == "trim") { stringFn = reinterpret_cast<uint64_t>(jit_string_trim); requiredAfterObject = 0; }
+                    else if (lowerMember == "split") { stringFn = reinterpret_cast<uint64_t>(jit_string_split); stringRet = 5; requiredAfterObject = 1; }
+                    else if (lowerMember == "replace") { stringFn = reinterpret_cast<uint64_t>(jit_string_replace); requiredAfterObject = 2; }
+                    else if (lowerMember == "substring") { stringFn = reinterpret_cast<uint64_t>(jit_string_substring); requiredAfterObject = 2; }
+                    else if (lowerMember == "charat") { stringFn = reinterpret_cast<uint64_t>(jit_string_char_at); requiredAfterObject = 1; }
+                    else if (lowerMember == "charcodeat") { stringFn = reinterpret_cast<uint64_t>(jit_string_char_code_at); stringRet = 0; requiredAfterObject = 1; }
+                    else if (lowerMember == "contains") { stringFn = reinterpret_cast<uint64_t>(jit_string_contains); stringRet = 0; requiredAfterObject = 1; }
+                    else if (lowerMember == "indexof") { stringFn = reinterpret_cast<uint64_t>(jit_string_index_of); stringRet = 0; requiredAfterObject = 1; }
+                    else if (lowerMember == "startswith") { stringFn = reinterpret_cast<uint64_t>(jit_string_starts_with); stringRet = 0; requiredAfterObject = 1; }
+                    else if (lowerMember == "endswith") { stringFn = reinterpret_cast<uint64_t>(jit_string_ends_with); stringRet = 0; requiredAfterObject = 1; }
+                    else if (lowerMember == "length" || lowerMember == "bytelength") { stringFn = reinterpret_cast<uint64_t>(jit_string_length); stringRet = 0; requiredAfterObject = 0; }
+                    else if (lowerMember == "join") { stringFn = reinterpret_cast<uint64_t>(jit_string_join); requiredAfterObject = 1; }
+                    else if (lowerMember == "repeat") { stringFn = reinterpret_cast<uint64_t>(jit_string_repeat); requiredAfterObject = 1; }
+                    else if (lowerMember == "isvalidutf8") { stringFn = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); stringRet = 0; requiredAfterObject = 0; }
+                    if (requiredAfterObject >= 0) {
+                        int32_t objSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                        freeReg(objVal.valueReg);
+                        freeReg(objVal.typeReg);
+                        std::vector<int32_t> slots = {objSlot};
+                        for (int i = 0; i < requiredAfterObject; ++i) {
+                            int32_t slot = allocateStackSlot();
+                            if (static_cast<size_t>(i) < node.children.size()) {
+                                JITValue arg = compileExpr(ast, node.children[i]);
+                                emitStoreDisp32(buf, X64Reg::RBP, slot, arg.valueReg);
+                                freeReg(arg.valueReg);
+                                freeReg(arg.typeReg);
+                            } else {
+                                buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+                                buf.emit32(static_cast<uint32_t>(slot));
+                                buf.emit32(0);
+                            }
+                            slots.push_back(slot);
+                        }
+                        return emitNativeCall(stringFn, slots, stringRet);
+                    }
+                }
                 
                 if (memberName == "clock" || memberName == "nanos") {
                     CodeBuffer& buf = codegen.getCode();

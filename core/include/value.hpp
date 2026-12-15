@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <memory>
 #include <functional>
+#include <limits>
 #include <variant>
 
 namespace nevaarize {
@@ -266,9 +267,14 @@ inline constexpr const char* valueTypeToString(ValueType type) {
 struct ValueHasher {
     size_t operator()(const Value& v) const {
         switch (v.type) {
-            case ValueType::BOOL: return std::hash<bool>()(v.boolVal);
-            case ValueType::INT: return std::hash<int64_t>()(v.intVal);
-            case ValueType::FLOAT: return std::hash<double>()(v.floatVal);
+            case ValueType::BOOL: return std::hash<bool>()(v.boolVal) ^ 0x9E3779B9u;
+            case ValueType::INT:
+            case ValueType::FLOAT: {
+                double d = (v.type == ValueType::INT) ? static_cast<double>(v.intVal) : v.floatVal;
+                if (d == 0.0) d = 0.0;
+                if (d != d) d = std::numeric_limits<double>::quiet_NaN();
+                return std::hash<double>()(d);
+            }
             case ValueType::STRING: return v.stringVal ? std::hash<std::string>()(*v.stringVal) : 0;
             case ValueType::ARRAY: return std::hash<std::shared_ptr<std::vector<Value>>>()(v.arrayVal);
             case ValueType::MAP: return std::hash<std::shared_ptr<MapInstance>>()(v.mapVal);

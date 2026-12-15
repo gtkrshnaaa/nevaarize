@@ -10,15 +10,41 @@
  */
 
 #include "evaluator.hpp"
+#include "lexer.hpp"
+#include "parser.hpp"
+#include "harness.hpp"
+#include "io.hpp"
+#include "math.hpp"
+#include "time.hpp"
+#include "string.hpp"
+#include "json.hpp"
+#include "csv.hpp"
+#include "claw.hpp"
+#include "ai.hpp"
+#include "buffer.hpp"
+#include "views.hpp"
+#include "system.hpp"
+#include "net.hpp"
+#include "sync.hpp"
+#include <algorithm>
+#include <cctype>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <unordered_set>
 
 namespace nevaarize {
 
-Evaluator::Evaluator() = default;
+Evaluator::Evaluator() {
+    int64_t configured = parseI64Env("NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH", 16384);
+    maxCallDepth = configured < 0 ? 0 : configured;
+}
 
 std::string Evaluator::formatValue(const Value& val) {
     switch (val.type) {
@@ -62,7 +88,7 @@ void Evaluator::execute(const AST& ast) {
 }
 
 Value Evaluator::invokeFunction(const FunctionDef& fn, const std::vector<Value>& args) {
-    if (callDepth >= MAX_CALL_DEPTH) {
+    if (maxCallDepth > 0 && callDepth >= maxCallDepth) {
         throw RuntimeError("Maximum call stack depth exceeded");
     }
     callDepth++;
@@ -105,27 +131,9 @@ Value Evaluator::evalUnary(UnaryOp op, const Value& operand) {
 }
 
 Value Evaluator::evalBinary(BinaryOp op, const Value& lhs, const Value& rhs) {
+    auto isNumericLike = [](const Value& v) { return v.isNumber() || v.isBool(); };
     if (op == BinaryOp::ADD && (lhs.isString() || rhs.isString())) {
         return Value::fromString(formatValue(lhs) + formatValue(rhs));
-    }
-
-    if (lhs.isFloat() || rhs.isFloat()) {
-        double a = lhs.isFloat() ? lhs.floatVal : static_cast<double>(lhs.intVal);
-        double b = rhs.isFloat() ? rhs.floatVal : static_cast<double>(rhs.intVal);
-        switch (op) {
-            case BinaryOp::ADD: return Value::fromFloat(a + b);
-            case BinaryOp::SUB: return Value::fromFloat(a - b);
-            case BinaryOp::MUL: return Value::fromFloat(a * b);
-            case BinaryOp::DIV: return Value::fromFloat(a / b);
-            case BinaryOp::EQ:  return Value::fromInt(a == b ? 1 : 0);
-            case BinaryOp::NEQ: return Value::fromInt(a != b ? 1 : 0);
-            case BinaryOp::LT:  return Value::fromInt(a < b ? 1 : 0);
-            case BinaryOp::LTE: return Value::fromInt(a <= b ? 1 : 0);
-            case BinaryOp::GT:  return Value::fromInt(a > b ? 1 : 0);
-            case BinaryOp::GTE: return Value::fromInt(a >= b ? 1 : 0);
-            default:
-                throw RuntimeError("Unsupported float binary operation");
-        }
     }
 
     if (lhs.isString() && rhs.isString()) {
@@ -140,6 +148,42 @@ Value Evaluator::evalBinary(BinaryOp op, const Value& lhs, const Value& rhs) {
             case BinaryOp::GTE: return Value::fromInt(a >= b ? 1 : 0);
             default:
                 throw RuntimeError("Unsupported string binary operation");
+        }
+    }
+
+    if (!isNumericLike(lhs) || !isNumericLike(rhs)) {
+        if (op == BinaryOp::EQ || op == BinaryOp::NEQ) {
+            bool equal = (lhs.type == rhs.type) && (lhs == rhs);
+            return Value::fromInt((op == BinaryOp::EQ) == equal ? 1 : 0);
+        }
+        if (lhs.isString() || rhs.isString()) {
+            throw RuntimeError("Unsupported string binary operation");
+        }
+        throw RuntimeError("Operands must be numeric for arithmetic comparison");
+    }
+
+    auto numericDouble = [](const Value& v) -> double {
+        if (v.isFloat()) return v.floatVal;
+        if (v.isBool()) return v.boolVal ? 1.0 : 0.0;
+        return static_cast<double>(v.intVal);
+    };
+
+    if (lhs.isFloat() || rhs.isFloat()) {
+        double a = numericDouble(lhs);
+        double b = numericDouble(rhs);
+        switch (op) {
+            case BinaryOp::ADD: return Value::fromFloat(a + b);
+            case BinaryOp::SUB: return Value::fromFloat(a - b);
+            case BinaryOp::MUL: return Value::fromFloat(a * b);
+            case BinaryOp::DIV: return Value::fromFloat(a / b);
+            case BinaryOp::EQ:  return Value::fromInt(a == b ? 1 : 0);
+            case BinaryOp::NEQ: return Value::fromInt(a != b ? 1 : 0);
+            case BinaryOp::LT:  return Value::fromInt(a < b ? 1 : 0);
+            case BinaryOp::LTE: return Value::fromInt(a <= b ? 1 : 0);
+            case BinaryOp::GT:  return Value::fromInt(a > b ? 1 : 0);
+            case BinaryOp::GTE: return Value::fromInt(a >= b ? 1 : 0);
+            default:
+                throw RuntimeError("Unsupported float binary operation");
         }
     }
 
@@ -192,62 +236,797 @@ void Evaluator::ensureArray(const Value& v, const char* opName) {
     }
 }
 
-Value Evaluator::evalMemberCall(const AST& ast, const ASTNode& node, const ASTNode& callee,
-                                const std::shared_ptr<Environment>& env, bool& handled) {
-    handled = false;
-    if (callee.left == INVALID_NODE) return Value::nil();
+std::vector<Value> Evaluator::evaluateArgs(const AST& ast, const ASTNode& node,
+                                           const std::shared_ptr<Environment>& env) {
+    std::vector<Value> args;
+    args.reserve(node.children.size());
+    for (NodeIndex child : node.children) {
+        args.push_back(evaluateExpression(ast, child, env));
+    }
+    return args;
+}
 
-    const std::string& memberName = callee.name;
-    Value target = evaluateExpression(ast, callee.left, env);
+static bool evaluatorIsValidUtf8(const std::string& text) {
+    const unsigned char* data = reinterpret_cast<const unsigned char*>(text.data());
+    size_t len = text.size();
+    size_t i = 0;
+    while (i < len) {
+        unsigned char c = data[i];
+        if (c <= 0x7F) {
+            i += 1;
+        } else if (c >= 0xC2 && c <= 0xDF) {
+            if (i + 1 >= len || (data[i + 1] & 0xC0) != 0x80) return false;
+            i += 2;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            if (i + 2 >= len) return false;
+            unsigned char c1 = data[i + 1], c2 = data[i + 2];
+            if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80) return false;
+            if (c == 0xE0 && c1 < 0xA0) return false;
+            if (c == 0xED && c1 >= 0xA0) return false;
+            i += 3;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            if (i + 3 >= len) return false;
+            unsigned char c1 = data[i + 1], c2 = data[i + 2], c3 = data[i + 3];
+            if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 || (c3 & 0xC0) != 0x80) return false;
+            if (c == 0xF0 && c1 < 0x90) return false;
+            if (c == 0xF4 && c1 >= 0x90) return false;
+            i += 4;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
 
+static std::string evaluatorTrim(const std::string& s) {
+    size_t start = 0;
+    while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) ++start;
+    size_t end = s.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) --end;
+    return s.substr(start, end - start);
+}
+
+static std::string evaluatorRepeatString(const std::string& unit, int64_t count) {
+    if (count <= 0 || unit.empty()) return "";
+    if (static_cast<size_t>(count) > std::numeric_limits<size_t>::max() / unit.size()) {
+        throw RuntimeError("String repetition length overflow");
+    }
+    std::string out;
+    out.reserve(unit.size() * static_cast<size_t>(count));
+    for (int64_t i = 0; i < count; ++i) out.append(unit);
+    return out;
+}
+
+static std::string evaluatorStringifyValue(const Value& v, int depth, std::unordered_set<const void*>& active) {
+    if (depth > 128) return "...";
+    switch (v.type) {
+        case ValueType::NIL: return "nil";
+        case ValueType::BOOL: return v.boolVal ? "true" : "false";
+        case ValueType::INT: return std::to_string(v.intVal);
+        case ValueType::FLOAT: {
+            char buf[64];
+            double d = v.floatVal;
+            if (std::isfinite(d) && d >= -9007199254740992.0 && d <= 9007199254740992.0 &&
+                d == static_cast<double>(static_cast<int64_t>(d))) {
+                std::snprintf(buf, sizeof(buf), "%.1f", d);
+            } else {
+                std::snprintf(buf, sizeof(buf), "%g", d);
+            }
+            return buf;
+        }
+        case ValueType::STRING: return v.stringVal ? *v.stringVal : "";
+        case ValueType::ARRAY: {
+            if (!v.arrayVal) return "[]";
+            if (!active.insert(v.arrayVal.get()).second) return "[...]";
+            std::string out = "[";
+            for (size_t i = 0; i < v.arrayVal->size(); ++i) {
+                if (i > 0) out += ", ";
+                out += evaluatorStringifyValue((*v.arrayVal)[i], depth + 1, active);
+            }
+            out += "]";
+            active.erase(v.arrayVal.get());
+            return out;
+        }
+        case ValueType::MAP: {
+            if (!v.mapVal) return "{}";
+            if (!active.insert(v.mapVal.get()).second) return "{...}";
+            std::string out = "{";
+            bool first = true;
+            for (const auto& [key, val] : v.mapVal->entries) {
+                if (!first) out += ", ";
+                first = false;
+                out += evaluatorStringifyValue(key, depth + 1, active);
+                out += ": ";
+                out += evaluatorStringifyValue(val, depth + 1, active);
+            }
+            out += "}";
+            active.erase(v.mapVal.get());
+            return out;
+        }
+        case ValueType::STRUCT_INSTANCE:
+            return "[Struct]";
+        default:
+            return v.toString();
+    }
+}
+
+static std::string evaluatorStringifyScalar(const Value& v) {
+    std::unordered_set<const void*> active;
+    return evaluatorStringifyValue(v, 0, active);
+}
+
+Value Evaluator::convertBuiltin(const std::string& name, const Value& value) {
+    if (name == "int") {
+        switch (value.type) {
+            case ValueType::INT: return value;
+            case ValueType::BOOL: return Value::fromInt(value.boolVal ? 1 : 0);
+            case ValueType::FLOAT: {
+                double d = value.floatVal;
+                if (!std::isfinite(d) || d >= 9223372036854775808.0 || d < -9223372036854775808.0) {
+                    throw RuntimeError("Cannot convert non-finite or out-of-range float to int");
+                }
+                return Value::fromInt(static_cast<int64_t>(d));
+            }
+            case ValueType::STRING: {
+                if (!value.stringVal || value.stringVal->empty()) {
+                    throw RuntimeError("Cannot convert empty or invalid string to int");
+                }
+                const std::string& text = *value.stringVal;
+                errno = 0;
+                char* end = nullptr;
+                long long parsed = std::strtoll(text.c_str(), &end, 10);
+                if (errno == ERANGE || end == text.c_str() || end != text.c_str() + text.size()) {
+                    throw RuntimeError("Invalid integer string");
+                }
+                return Value::fromInt(static_cast<int64_t>(parsed));
+            }
+            default:
+                throw RuntimeError("Cannot convert value to int");
+        }
+    }
+    if (name == "float") {
+        switch (value.type) {
+            case ValueType::FLOAT: return value;
+            case ValueType::INT: return Value::fromFloat(static_cast<double>(value.intVal));
+            case ValueType::BOOL: return Value::fromFloat(value.boolVal ? 1.0 : 0.0);
+            case ValueType::STRING: {
+                if (!value.stringVal || value.stringVal->empty()) {
+                    throw RuntimeError("Cannot convert empty or invalid string to float");
+                }
+                const std::string& text = *value.stringVal;
+                errno = 0;
+                char* end = nullptr;
+                double parsed = std::strtod(text.c_str(), &end);
+                if (errno == ERANGE || end == text.c_str() || end != text.c_str() + text.size()) {
+                    throw RuntimeError("Invalid float string");
+                }
+                return Value::fromFloat(parsed);
+            }
+            default:
+                throw RuntimeError("Cannot convert value to float");
+        }
+    }
+    if (name == "str") {
+        if (value.type == ValueType::STRING) return value;
+        return Value::fromString(evaluatorStringifyScalar(value));
+    }
+    throw RuntimeError("Unknown conversion builtin: " + name);
+}
+
+Value Evaluator::evalCoreMemberCall(const std::string& memberName, const Value& target,
+                                    const std::vector<Value>& args) {
     if (memberName == "size" || memberName == "length") {
-        handled = true;
         if (target.isArray() && target.arrayVal) return Value::fromInt(static_cast<int64_t>(target.arrayVal->size()));
         if (target.isMap() && target.mapVal) return Value::fromInt(static_cast<int64_t>(target.mapVal->entries.size()));
         if (target.isString() && target.stringVal) return Value::fromInt(static_cast<int64_t>(target.stringVal->size()));
         return Value::fromInt(0);
     }
+    if (memberName == "byteLength") {
+        if (target.isString() && target.stringVal) return Value::fromInt(static_cast<int64_t>(target.stringVal->size()));
+        return Value::fromInt(0);
+    }
     if (memberName == "push" && target.isArray() && target.arrayVal) {
-        handled = true;
-        if (node.children.empty()) return target;
-        Value item = evaluateExpression(ast, node.children[0], env);
-        target.arrayVal->push_back(std::move(item));
+        if (!args.empty()) target.arrayVal->push_back(args[0]);
         return target;
     }
     if (memberName == "pop" && target.isArray() && target.arrayVal) {
-        handled = true;
         if (target.arrayVal->empty()) return Value::nil();
         Value last = target.arrayVal->back();
         target.arrayVal->pop_back();
         return last;
     }
     if (memberName == "has" && target.isMap() && target.mapVal) {
-        handled = true;
-        if (node.children.empty()) return Value::fromInt(0);
-        Value key = evaluateExpression(ast, node.children[0], env);
-        return Value::fromInt(target.mapVal->entries.count(key) ? 1 : 0);
+        if (args.empty()) return Value::fromInt(0);
+        return Value::fromInt(target.mapVal->entries.count(args[0]) ? 1 : 0);
     }
     if (memberName == "remove" && target.isMap() && target.mapVal) {
-        handled = true;
-        if (node.children.empty()) return Value::fromInt(0);
-        Value key = evaluateExpression(ast, node.children[0], env);
-        return Value::fromInt(static_cast<int64_t>(target.mapVal->entries.erase(key)));
+        if (args.empty()) return Value::fromInt(0);
+        return Value::fromInt(static_cast<int64_t>(target.mapVal->entries.erase(args[0])));
+    }
+    if (memberName == "remove" && target.isArray() && target.arrayVal) {
+        if (args.empty() || !args[0].isInt()) return Value::fromInt(0);
+        int64_t index = args[0].intVal;
+        if (index < 0) index += static_cast<int64_t>(target.arrayVal->size());
+        if (index < 0 || static_cast<size_t>(index) >= target.arrayVal->size()) return Value::fromInt(0);
+        target.arrayVal->erase(target.arrayVal->begin() + index);
+        return Value::fromInt(1);
     }
     if (memberName == "keys" && target.isMap() && target.mapVal) {
-        handled = true;
-        std::vector<Value> ks;
-        ks.reserve(target.mapVal->entries.size());
-        for (const auto& kv : target.mapVal->entries) ks.push_back(kv.first);
-        return Value::fromArray(std::move(ks));
+        std::vector<Value> keys;
+        keys.reserve(target.mapVal->entries.size());
+        for (const auto& kv : target.mapVal->entries) keys.push_back(kv.first);
+        return Value::fromArray(std::move(keys));
     }
     if (memberName == "values" && target.isMap() && target.mapVal) {
-        handled = true;
-        std::vector<Value> vs;
-        vs.reserve(target.mapVal->entries.size());
-        for (const auto& kv : target.mapVal->entries) vs.push_back(kv.second);
-        return Value::fromArray(std::move(vs));
+        std::vector<Value> values;
+        values.reserve(target.mapVal->entries.size());
+        for (const auto& kv : target.mapVal->entries) values.push_back(kv.second);
+        return Value::fromArray(std::move(values));
     }
-    return Value::nil();
+    if (memberName == "sum" && target.isArray() && target.arrayVal) {
+        double sum = 0.0;
+        for (const auto& v : *target.arrayVal) sum += v.asDouble();
+        return Value::fromFloat(sum);
+    }
+    if (memberName == "max" && target.isArray() && target.arrayVal) {
+        if (target.arrayVal->empty()) return Value::fromFloat(0.0);
+        double best = (*target.arrayVal)[0].asDouble();
+        for (const auto& v : *target.arrayVal) best = std::max(best, v.asDouble());
+        return Value::fromFloat(best);
+    }
+    if (memberName == "min" && target.isArray() && target.arrayVal) {
+        if (target.arrayVal->empty()) return Value::fromFloat(0.0);
+        double best = (*target.arrayVal)[0].asDouble();
+        for (const auto& v : *target.arrayVal) best = std::min(best, v.asDouble());
+        return Value::fromFloat(best);
+    }
+    if (memberName == "mean" && target.isArray() && target.arrayVal) {
+        if (target.arrayVal->empty()) return Value::fromFloat(0.0);
+        double sum = 0.0;
+        for (const auto& v : *target.arrayVal) sum += v.asDouble();
+        return Value::fromFloat(sum / static_cast<double>(target.arrayVal->size()));
+    }
+    if (memberName == "argmax" && target.isArray() && target.arrayVal) {
+        int64_t bestIdx = 0;
+        double best = target.arrayVal->empty() ? 0.0 : (*target.arrayVal)[0].asDouble();
+        for (size_t i = 1; i < target.arrayVal->size(); ++i) {
+            double x = (*target.arrayVal)[i].asDouble();
+            if (x > best) { best = x; bestIdx = static_cast<int64_t>(i); }
+        }
+        return Value::fromInt(bestIdx);
+    }
+    if (memberName == "argmin" && target.isArray() && target.arrayVal) {
+        int64_t bestIdx = 0;
+        double best = target.arrayVal->empty() ? 0.0 : (*target.arrayVal)[0].asDouble();
+        for (size_t i = 1; i < target.arrayVal->size(); ++i) {
+            double x = (*target.arrayVal)[i].asDouble();
+            if (x < best) { best = x; bestIdx = static_cast<int64_t>(i); }
+        }
+        return Value::fromInt(bestIdx);
+    }
+    if (target.isArray() && target.arrayVal && memberName == "join") {
+        std::string delim = (!args.empty() && args[0].isString() && args[0].stringVal) ? *args[0].stringVal : "";
+        std::string out;
+        for (size_t i = 0; i < target.arrayVal->size(); ++i) {
+            if (i > 0) out += delim;
+            const Value& item = (*target.arrayVal)[i];
+            if (item.isString() && item.stringVal) out += *item.stringVal;
+        }
+        return Value::fromString(std::move(out));
+    }
+    if (target.isString() && target.stringVal) {
+        const std::string& text = *target.stringVal;
+        auto argString = [&](size_t index) -> std::string {
+            if (index >= args.size()) return "";
+            if (args[index].isString() && args[index].stringVal) return *args[index].stringVal;
+            if (args[index].isNil()) return "";
+            return evaluatorStringifyScalar(args[index]);
+        };
+        if (memberName == "toUpperCase" || memberName == "ToUpperCase") {
+            std::string out = text;
+            for (char& ch : out) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+            return Value::fromString(std::move(out));
+        }
+        if (memberName == "toLowerCase" || memberName == "ToLowerCase") {
+            std::string out = text;
+            for (char& ch : out) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            return Value::fromString(std::move(out));
+        }
+        if (memberName == "trim" || memberName == "Trim") {
+            return Value::fromString(evaluatorTrim(text));
+        }
+        if (memberName == "split" || memberName == "Split") {
+            std::string delim = argString(0);
+            std::vector<Value> parts;
+            if (delim.empty()) {
+                for (char c : text) parts.push_back(Value::fromString(std::string(1, c)));
+            } else {
+                size_t scan = 0;
+                size_t segmentStart = 0;
+                while (scan + delim.size() <= text.size()) {
+                    if (text.compare(scan, delim.size(), delim) == 0) {
+                        parts.push_back(Value::fromString(text.substr(segmentStart, scan - segmentStart)));
+                        scan += delim.size();
+                        segmentStart = scan;
+                    } else {
+                        ++scan;
+                    }
+                }
+                parts.push_back(Value::fromString(text.substr(segmentStart)));
+            }
+            return Value::fromArray(std::move(parts));
+        }
+        if (memberName == "replace" || memberName == "Replace") {
+            std::string from = argString(0);
+            std::string to = args.size() >= 2 ? argString(1) : "";
+            if (from.empty()) return Value::fromString(text);
+            std::string out;
+            size_t scan = 0;
+            size_t segmentStart = 0;
+            while (scan + from.size() <= text.size()) {
+                if (text.compare(scan, from.size(), from) == 0) {
+                    out.append(text, segmentStart, scan - segmentStart);
+                    out += to;
+                    scan += from.size();
+                    segmentStart = scan;
+                } else {
+                    ++scan;
+                }
+            }
+            out.append(text, segmentStart, std::string::npos);
+            return Value::fromString(std::move(out));
+        }
+        if (memberName == "substring" || memberName == "Substring") {
+            int64_t start = args.size() > 0 ? args[0].intVal : 0;
+            int64_t length = args.size() > 1 ? args[1].intVal : 0;
+            if (start < 0) start = 0;
+            if (start >= static_cast<int64_t>(text.size())) return Value::fromString("");
+            if (length < 0) length = 0;
+            size_t actual = static_cast<size_t>(std::min<int64_t>(length, static_cast<int64_t>(text.size()) - start));
+            return Value::fromString(text.substr(static_cast<size_t>(start), actual));
+        }
+        if (memberName == "charAt" || memberName == "CharAt") {
+            int64_t index = args.empty() ? -1 : args[0].intVal;
+            if (index < 0 || static_cast<size_t>(index) >= text.size()) return Value::fromString("");
+            return Value::fromString(text.substr(static_cast<size_t>(index), 1));
+        }
+        if (memberName == "charCodeAt" || memberName == "CharCodeAt") {
+            int64_t index = args.empty() ? -1 : args[0].intVal;
+            if (index < 0 || static_cast<size_t>(index) >= text.size()) return Value::fromInt(-1);
+            return Value::fromInt(static_cast<int64_t>(static_cast<unsigned char>(text[static_cast<size_t>(index)])));
+        }
+        if (memberName == "contains" || memberName == "Contains") {
+            return Value::fromInt(text.find(argString(0)) != std::string::npos ? 1 : 0);
+        }
+        if (memberName == "indexOf" || memberName == "IndexOf") {
+            size_t pos = text.find(argString(0));
+            return Value::fromInt(pos == std::string::npos ? -1 : static_cast<int64_t>(pos));
+        }
+        if (memberName == "startsWith" || memberName == "StartsWith") {
+            std::string prefix = argString(0);
+            return Value::fromInt(text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0 ? 1 : 0);
+        }
+        if (memberName == "endsWith" || memberName == "EndsWith") {
+            std::string suffix = argString(0);
+            return Value::fromInt(text.size() >= suffix.size() &&
+                                  text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0 ? 1 : 0);
+        }
+        if (memberName == "repeat" || memberName == "Repeat") {
+            int64_t count = args.empty() ? 0 : args[0].intVal;
+            return Value::fromString(evaluatorRepeatString(text, count));
+        }
+        if (memberName == "isValidUtf8" || memberName == "IsValidUtf8") {
+            return Value::fromInt(evaluatorIsValidUtf8(text) ? 1 : 0);
+        }
+    }
+    throw RuntimeError("Unsupported method in reference evaluator: " + memberName);
+}
+
+Value Evaluator::evalMemberCall(const AST& ast, const ASTNode& node, const ASTNode& callee,
+                                const std::shared_ptr<Environment>& env, bool& handled) {
+    handled = true;
+    if (callee.left == INVALID_NODE) {
+        handled = false;
+        return Value::nil();
+    }
+    Value target = evaluateExpression(ast, callee.left, env);
+    std::vector<Value> args = evaluateArgs(ast, node, env);
+    return evalCoreMemberCall(callee.name, target, args);
+}
+
+static std::string evaluatorLower(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name;
+}
+
+static std::string evaluatorJsonEscape(const std::string& text) {
+    std::string out = "\"";
+    for (unsigned char c : text) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    static const char hex[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out.push_back(hex[(c >> 4) & 0xF]);
+                    out.push_back(hex[c & 0xF]);
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+                break;
+        }
+    }
+    out.push_back('"');
+    return out;
+}
+
+static void evaluatorAppendJson(std::string& out, const Value& val, int depth) {
+    size_t limit = maxJsonDepthLimit();
+    if (limit != 0 && static_cast<size_t>(depth) > limit) { out += "null"; return; }
+    if (val.isNil()) { out += "null"; return; }
+    if (val.isBool()) { out += val.boolVal ? "true" : "false"; return; }
+    if (val.isInt()) { out += std::to_string(val.intVal); return; }
+    if (val.isFloat()) {
+        if (!std::isfinite(val.floatVal)) { out += "null"; return; }
+        std::ostringstream oss;
+        oss.precision(17);
+        oss << val.floatVal;
+        std::string number = oss.str();
+        if (number.find('.') == std::string::npos && number.find('e') == std::string::npos &&
+            number.find('E') == std::string::npos) {
+            number += ".0";
+        }
+        out += number;
+        return;
+    }
+    if (val.isString()) { out += evaluatorJsonEscape(val.stringVal ? *val.stringVal : ""); return; }
+    if (val.isArray()) {
+        out.push_back('[');
+        if (val.arrayVal) {
+            for (size_t i = 0; i < val.arrayVal->size(); ++i) {
+                if (i > 0) out += ", ";
+                evaluatorAppendJson(out, (*val.arrayVal)[i], depth + 1);
+            }
+        }
+        out.push_back(']');
+        return;
+    }
+    if (val.isMap()) {
+        out.push_back('{');
+        if (val.mapVal) {
+            std::vector<std::pair<std::string, const Value*>> fields;
+            fields.reserve(val.mapVal->entries.size());
+            for (const auto& [k, v] : val.mapVal->entries) {
+                std::string key = (k.isString() && k.stringVal) ? *k.stringVal : evaluatorStringifyScalar(k);
+                fields.emplace_back(std::move(key), &v);
+            }
+            std::sort(fields.begin(), fields.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (size_t i = 0; i < fields.size(); ++i) {
+                if (i > 0) out += ", ";
+                out += evaluatorJsonEscape(fields[i].first);
+                out += ": ";
+                evaluatorAppendJson(out, *fields[i].second, depth + 1);
+            }
+        }
+        out.push_back('}');
+        return;
+    }
+    out += "null";
+}
+
+static std::string evaluatorJsonStringify(const Value& value) {
+    std::string out;
+    evaluatorAppendJson(out, value, 0);
+    return out;
+}
+
+static std::shared_ptr<MapInstance> makeValueMap() {
+    return std::make_shared<MapInstance>();
+}
+
+static Value valueStringArray(const std::vector<std::string>& items) {
+    std::vector<Value> values;
+    values.reserve(items.size());
+    for (const auto& item : items) values.push_back(Value::fromString(item));
+    return Value::fromArray(std::move(values));
+}
+
+Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::string& moduleName,
+                                const std::string& method, const std::shared_ptr<Environment>& env) {
+    std::vector<Value> args = evaluateArgs(ast, node, env);
+    auto argString = [&](size_t index) -> std::string {
+        if (index >= args.size() || args[index].isNil()) return "";
+        if (args[index].isString() && args[index].stringVal) return *args[index].stringVal;
+        return evaluatorStringifyScalar(args[index]);
+    };
+    auto argInt = [&](size_t index, int64_t fallback = 0) -> int64_t {
+        if (index >= args.size()) return fallback;
+        return args[index].intVal;
+    };
+    std::string lowerMethod = evaluatorLower(method);
+
+    if (moduleName == "string") {
+        if (lowerMethod == "viewroot") return Value::fromInt(nevaarize::stdlib::TextViewManager::instance().root(argString(0)));
+        if (lowerMethod == "viewslice") {
+            return Value::fromInt(nevaarize::stdlib::TextViewManager::instance().slice(argInt(0), argInt(1), argInt(2)));
+        }
+        if (lowerMethod == "viewlength") return Value::fromInt(nevaarize::stdlib::TextViewManager::instance().length(argInt(0)));
+        if (lowerMethod == "viewbyteat") return Value::fromInt(nevaarize::stdlib::TextViewManager::instance().byteAt(argInt(0), argInt(1)));
+        if (lowerMethod == "viewtostring") {
+            std::string out;
+            if (!nevaarize::stdlib::TextViewManager::instance().materialize(argInt(0), out)) return Value::fromString("");
+            return Value::fromString(std::move(out));
+        }
+        if (lowerMethod == "viewfree") return Value::fromInt(nevaarize::stdlib::TextViewManager::instance().release(argInt(0)));
+        if (lowerMethod == "viewactivecount") return Value::fromInt(nevaarize::stdlib::TextViewManager::instance().activeCount());
+        if (lowerMethod == "join") {
+            if (args.empty()) return Value::fromString("");
+            std::vector<Value> joinArgs;
+            if (args.size() > 1) joinArgs.push_back(args[1]);
+            return evalCoreMemberCall("join", args[0], joinArgs);
+        }
+        if (args.empty()) throw RuntimeError("Missing string argument for std.string." + method);
+        std::vector<Value> rest(args.begin() + 1, args.end());
+        return evalCoreMemberCall(method, args[0], rest);
+    }
+
+    if (moduleName == "json") {
+        if (lowerMethod == "parsejson") return nevaarize::stdlib::parseJSONFile(argString(0), "");
+        if (lowerMethod == "parsejsonstring") return nevaarize::stdlib::parseJSONString(argString(0));
+        if (lowerMethod == "isvalid") {
+            nevaarize::stdlib::parseJSONString(argString(0));
+            return Value::fromInt(nevaarize::stdlib::lastJSONError().empty() ? 1 : 0);
+        }
+        if (lowerMethod == "lasterror") return Value::fromString(nevaarize::stdlib::lastJSONError());
+        if (lowerMethod == "stringify") {
+            if (args.empty() || args[0].isNil()) return Value::fromString("null");
+            return Value::fromString(evaluatorJsonStringify(args[0]));
+        }
+        if (lowerMethod == "streamcreate") return Value::fromInt(nevaarize::stdlib::jsonStreamCreate());
+        if (lowerMethod == "streamfree") return Value::fromInt(nevaarize::stdlib::jsonStreamFree(argInt(0)));
+        if (lowerMethod == "streamreset") return Value::fromInt(nevaarize::stdlib::jsonStreamReset(argInt(0)));
+        if (lowerMethod == "streamfeed") return Value::fromInt(nevaarize::stdlib::jsonStreamFeed(argInt(0), argString(1)));
+        if (lowerMethod == "streamfinish") return Value::fromInt(nevaarize::stdlib::jsonStreamFinish(argInt(0)));
+        if (lowerMethod == "streamstatus") return Value::fromInt(nevaarize::stdlib::jsonStreamStatus(argInt(0)));
+        if (lowerMethod == "streamtokencount") return Value::fromInt(nevaarize::stdlib::jsonStreamTokenCount(argInt(0)));
+        if (lowerMethod == "streamerror") return Value::fromString(nevaarize::stdlib::jsonStreamError(argInt(0)));
+        if (lowerMethod == "streamvalue") return nevaarize::stdlib::jsonStreamValue(argInt(0));
+        if (lowerMethod == "scantoken") return nevaarize::stdlib::scanJSONToken(argString(0), static_cast<size_t>(std::max<int64_t>(0, argInt(1))));
+        if (lowerMethod == "tokenize") return nevaarize::stdlib::tokenizeJSON(argString(0));
+    }
+
+    if (moduleName == "system") {
+        auto& runtime = nevaarize::stdlib::SystemRuntime::instance();
+        if (lowerMethod == "fileopen") return Value::fromInt(runtime.fileOpen(argString(0), argInt(1)));
+        if (lowerMethod == "fileread") return Value::fromString(runtime.fileRead(argInt(0), argInt(1)));
+        if (lowerMethod == "filewrite") return Value::fromInt(runtime.fileWrite(argInt(0), argString(1)));
+        if (lowerMethod == "fileseek") return Value::fromInt(runtime.fileSeek(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "fileclose") return Value::fromInt(runtime.fileClose(argInt(0)));
+        if (lowerMethod == "fileflush") return Value::fromInt(runtime.fileFlush(argInt(0)));
+        if (lowerMethod == "filesize") return Value::fromInt(runtime.fileSize(argString(0)));
+        if (lowerMethod == "fileexists") return Value::fromInt(runtime.fileExists(argString(0)));
+        if (lowerMethod == "isdir") return Value::fromInt(runtime.isDir(argString(0)));
+        if (lowerMethod == "isfile") return Value::fromInt(runtime.isFile(argString(0)));
+        if (lowerMethod == "listdir") return valueStringArray(runtime.listDir(argString(0)));
+        if (lowerMethod == "mkdir") return Value::fromInt(runtime.mkdir(argString(0)));
+        if (lowerMethod == "mkdirall") return Value::fromInt(runtime.mkdirAll(argString(0)));
+        if (lowerMethod == "remove") return Value::fromInt(runtime.remove(argString(0)));
+        if (lowerMethod == "removeall") return Value::fromInt(runtime.removeAll(argString(0)));
+        if (lowerMethod == "rename") return Value::fromInt(runtime.rename(argString(0), argString(1)));
+        if (lowerMethod == "cwd") return Value::fromString(runtime.cwd());
+        if (lowerMethod == "chdir") return Value::fromInt(runtime.chdir(argString(0)));
+        if (lowerMethod == "args" || lowerMethod == "argv") return valueStringArray(runtime.programArgs());
+        if (lowerMethod == "env" || lowerMethod == "getenv") return Value::fromString(runtime.envGet(argString(0)));
+        if (lowerMethod == "setenv") return Value::fromInt(runtime.envSet(argString(0), argString(1)));
+        if (lowerMethod == "pid") return Value::fromInt(runtime.processId());
+        if (lowerMethod == "exit") { std::exit(static_cast<int>(argInt(0) & 0xFF)); }
+        if (lowerMethod == "runprocess") {
+            std::vector<std::string> processArgs;
+            if (args.size() > 1 && args[1].isArray() && args[1].arrayVal) {
+                for (const auto& item : *args[1].arrayVal) {
+                    if (item.isString() && item.stringVal) processArgs.push_back(*item.stringVal);
+                }
+            }
+            auto result = runtime.runProcess(argString(0), processArgs, argString(2), argInt(3, 0));
+            auto map = makeValueMap();
+            map->entries[Value::fromString("exitCode")] = Value::fromInt(result.exitCode);
+            map->entries[Value::fromString("timedOut")] = Value::fromBool(result.timedOut);
+            map->entries[Value::fromString("stdout")] = Value::fromString(result.stdoutText);
+            map->entries[Value::fromString("stderr")] = Value::fromString(result.stderrText);
+            return Value::fromMap(std::move(map));
+        }
+        throw RuntimeError("Unknown system method: " + method);
+    }
+
+    if (moduleName == "net") {
+        auto& runtime = nevaarize::stdlib::NetRuntime::instance();
+        if (lowerMethod == "tcplisten" || lowerMethod == "listen") return Value::fromInt(runtime.tcpListen(argString(0), argInt(1)));
+        if (lowerMethod == "tcpconnect" || lowerMethod == "connect") return Value::fromInt(runtime.tcpConnect(argString(0), argInt(1)));
+        if (lowerMethod == "tcpaccept" || lowerMethod == "accept") return Value::fromInt(runtime.tcpAccept(argInt(0)));
+        if (lowerMethod == "unixlisten") return Value::fromInt(runtime.unixListen(argString(0)));
+        if (lowerMethod == "unixconnect") return Value::fromInt(runtime.unixConnect(argString(0)));
+        if (lowerMethod == "unixaccept") return Value::fromInt(runtime.unixAccept(argInt(0)));
+        if (lowerMethod == "send") return Value::fromInt(runtime.sendData(argInt(0), argString(1)));
+        if (lowerMethod == "recv") return Value::fromString(runtime.recvData(argInt(0), argInt(1)));
+        if (lowerMethod == "close") return Value::fromInt(runtime.closeSocket(argInt(0)));
+        if (lowerMethod == "localport") return Value::fromInt(runtime.localPort(argInt(0)));
+        if (lowerMethod == "settimeout") return Value::fromInt(runtime.setTimeout(argInt(0), argInt(1)));
+        if (lowerMethod == "udpbind") return Value::fromInt(runtime.udpBind(argString(0), argInt(1)));
+        if (lowerMethod == "udpsendto") return Value::fromInt(runtime.udpSendTo(argInt(0), argString(1), argInt(2), argString(3)));
+        if (lowerMethod == "udprecvfrom") {
+            auto packet = runtime.udpRecvFrom(argInt(0), argInt(1));
+            auto map = makeValueMap();
+            map->entries[Value::fromString("data")] = Value::fromString(packet.data);
+            map->entries[Value::fromString("host")] = Value::fromString(packet.host);
+            map->entries[Value::fromString("port")] = Value::fromInt(packet.port);
+            return Value::fromMap(std::move(map));
+        }
+        throw RuntimeError("Unknown net method: " + method);
+    }
+
+    if (moduleName == "sync") {
+        auto& runtime = nevaarize::stdlib::SyncRuntime::instance();
+        if (lowerMethod == "mutexcreate") return Value::fromInt(runtime.mutexCreate());
+        if (lowerMethod == "mutexlock") return Value::fromInt(runtime.mutexLock(argInt(0)));
+        if (lowerMethod == "mutexunlock") return Value::fromInt(runtime.mutexUnlock(argInt(0)));
+        if (lowerMethod == "mutexfree") return Value::fromInt(runtime.mutexFree(argInt(0)));
+        if (lowerMethod == "mutexislocked") return Value::fromInt(runtime.mutexIsLocked(argInt(0)));
+        if (lowerMethod == "semcreate") return Value::fromInt(runtime.semCreate(argInt(0)));
+        if (lowerMethod == "semwait") return Value::fromInt(runtime.semWait(argInt(0)));
+        if (lowerMethod == "sempost") return Value::fromInt(runtime.semPost(argInt(0)));
+        if (lowerMethod == "semfree") return Value::fromInt(runtime.semFree(argInt(0)));
+        if (lowerMethod == "channelcreate") return Value::fromInt(runtime.channelCreate(argInt(0)));
+        if (lowerMethod == "channelsend") return Value::fromInt(runtime.channelSend(argInt(0), argInt(1)));
+        if (lowerMethod == "channelrecv") {
+            auto result = runtime.channelRecv(argInt(0), true);
+            return Value::fromInt(result.first ? result.second : 0);
+        }
+        if (lowerMethod == "channeltryrecv") {
+            auto result = runtime.channelRecv(argInt(0), false);
+            return Value::fromInt(result.first ? result.second : -1);
+        }
+        if (lowerMethod == "channelclose") return Value::fromInt(runtime.channelClose(argInt(0)));
+        if (lowerMethod == "channelfree") return Value::fromInt(runtime.channelFree(argInt(0)));
+        if (lowerMethod == "channelsize") return Value::fromInt(runtime.channelSize(argInt(0)));
+        if (lowerMethod == "cancelcreate") return Value::fromInt(runtime.cancelCreate());
+        if (lowerMethod == "cancel") return Value::fromInt(runtime.cancelSet(argInt(0)));
+        if (lowerMethod == "iscancelled" || lowerMethod == "isset") return Value::fromInt(runtime.cancelIsSet(argInt(0)));
+        if (lowerMethod == "cancelfree") return Value::fromInt(runtime.cancelFree(argInt(0)));
+        if (lowerMethod == "atomiccreate") return Value::fromInt(runtime.atomicCreate(argInt(0)));
+        if (lowerMethod == "atomicadd") return Value::fromInt(runtime.atomicAdd(argInt(0), argInt(1)));
+        if (lowerMethod == "atomicget") return Value::fromInt(runtime.atomicGet(argInt(0)));
+        if (lowerMethod == "atomicset") return Value::fromInt(runtime.atomicSet(argInt(0), argInt(1)));
+        if (lowerMethod == "atomiccas") return Value::fromInt(runtime.atomicCompareSwap(argInt(0), argInt(1), argInt(2)));
+        throw RuntimeError("Unknown sync method: " + method);
+    }
+
+    if (moduleName == "buffer") {
+        auto& buffers = nevaarize::stdlib::BufferManager::instance();
+        if (lowerMethod == "create") return Value::fromInt(buffers.create(argInt(0)));
+        if (lowerMethod == "free") return Value::fromInt(buffers.release(argInt(0)));
+        if (lowerMethod == "clear") return Value::fromInt(buffers.clear(argInt(0)));
+        if (lowerMethod == "reserve") return Value::fromInt(buffers.reserve(argInt(0), argInt(1)));
+        if (lowerMethod == "append") {
+            if (args.size() < 2 || !args[1].isString() || !args[1].stringVal) return Value::fromInt(-1);
+            return Value::fromInt(buffers.appendBytes(argInt(0), args[1].stringVal->data(), args[1].stringVal->size()));
+        }
+        if (lowerMethod == "appendint") {
+            std::string text = std::to_string(argInt(1));
+            return Value::fromInt(buffers.appendBytes(argInt(0), text.data(), text.size()));
+        }
+        if (lowerMethod == "appendchar") return Value::fromInt(buffers.appendChar(argInt(0), argInt(1)));
+        if (lowerMethod == "appendline") return Value::fromInt(buffers.appendLine(argInt(0)));
+        if (lowerMethod == "appendspaces") return Value::fromInt(buffers.appendSpaces(argInt(0), argInt(1)));
+        if (lowerMethod == "length") return Value::fromInt(buffers.length(argInt(0)));
+        if (lowerMethod == "capacity") return Value::fromInt(buffers.capacity(argInt(0)));
+        if (lowerMethod == "getbyte") return Value::fromInt(buffers.getByte(argInt(0), argInt(1)));
+        if (lowerMethod == "tostring") {
+            std::string out;
+            if (!buffers.copyToString(argInt(0), out)) return Value::fromString("");
+            return Value::fromString(std::move(out));
+        }
+        if (lowerMethod == "activecount") return Value::fromInt(buffers.activeCount());
+        throw RuntimeError("Unknown buffer method: " + method);
+    }
+
+    if (moduleName == "harness") {
+        auto& harness = nevaarize::stdlib::HarnessRuntime::instance();
+        if (lowerMethod == "readline") {
+            std::string line;
+            if (!harness.readLine(line)) return Value::fromString("");
+            return Value::fromString(std::move(line));
+        }
+        if (lowerMethod == "eof") return Value::fromInt(harness.eof() ? 1 : 0);
+        if (lowerMethod == "lastlinetruncated") return Value::fromInt(harness.lastLineTruncated() ? 1 : 0);
+        if (lowerMethod == "writeline") { std::string data = argString(0); return Value::fromInt(harness.writeLine(data.data(), data.size())); }
+        if (lowerMethod == "write") { std::string data = argString(0); return Value::fromInt(harness.writeRaw(data.data(), data.size())); }
+        if (lowerMethod == "flush") return Value::fromInt(harness.flushStreams());
+        if (lowerMethod == "log") { std::string data = argString(0); return Value::fromInt(harness.logLine(data.data(), data.size())); }
+        if (lowerMethod == "bytesread") return Value::fromInt(harness.bytesRead());
+        if (lowerMethod == "byteswritten") return Value::fromInt(harness.bytesWritten());
+        if (lowerMethod == "linesread") return Value::fromInt(harness.linesRead());
+        if (lowerMethod == "resetmetrics") return Value::fromInt(harness.resetMetrics());
+        if (lowerMethod == "listenunix") return Value::fromInt(harness.listenUnix(argString(0)));
+        if (lowerMethod == "acceptunix") return Value::fromInt(harness.acceptUnix());
+        if (lowerMethod == "closeunix") return Value::fromInt(harness.closeUnix());
+        if (lowerMethod == "env") return Value::fromString(harness.env(argString(0)));
+        if (lowerMethod == "setcapabilities") return Value::fromInt(harness.setCapabilities(argInt(0)));
+        if (lowerMethod == "capabilities") return Value::fromInt(harness.capabilities());
+        if (lowerMethod == "jobopen") return Value::fromInt(harness.jobOpen(argString(0)));
+        if (lowerMethod == "jobclose") return Value::fromInt(harness.jobClose(argString(0)));
+        if (lowerMethod == "jobcancel") return Value::fromInt(harness.jobCancel(argString(0)));
+        if (lowerMethod == "jobiscancelled") return Value::fromInt(harness.jobIsCancelled(argString(0)));
+        if (lowerMethod == "jobactivecount") return Value::fromInt(harness.jobActiveCount());
+        if (lowerMethod == "setmaxjobs") return Value::fromInt(harness.setMaxJobs(argInt(0)));
+        if (lowerMethod == "sessionopen") return Value::fromInt(harness.sessionOpen(argString(0)));
+        if (lowerMethod == "sessionclose") return Value::fromInt(harness.sessionClose(argString(0)));
+        if (lowerMethod == "sessionexists") return Value::fromInt(harness.sessionExists(argString(0)));
+        if (lowerMethod == "sessioncount") return Value::fromInt(harness.sessionCount());
+        if (lowerMethod == "runworker") {
+            auto result = harness.runWorker(argString(0), argString(1), argInt(2));
+            auto map = makeValueMap();
+            map->entries[Value::fromString("exitCode")] = Value::fromInt(result.exitCode);
+            map->entries[Value::fromString("timedOut")] = Value::fromBool(result.timedOut);
+            map->entries[Value::fromString("stdout")] = Value::fromString(result.stdoutText);
+            map->entries[Value::fromString("stderr")] = Value::fromString(result.stderrText);
+            return Value::fromMap(std::move(map));
+        }
+        throw RuntimeError("Unknown harness method: " + method);
+    }
+
+    if (moduleName == "async") {
+        if (lowerMethod == "await") return args.empty() ? Value::nil() : args[0];
+        if (lowerMethod == "spawn" || lowerMethod == "isTask" || lowerMethod == "istask") {
+            if (lowerMethod == "spawn" && !args.empty() && args[0].isFunction() && args[0].funcVal) {
+                std::vector<Value> callArgs(args.begin() + 1, args.end());
+                return invokeFunction(*args[0].funcVal, callArgs);
+            }
+            if (lowerMethod == "spawn" && !args.empty() && args[0].isNative() && args[0].nativeVal) {
+                std::vector<Value> callArgs(args.begin() + 1, args.end());
+                return (*args[0].nativeVal)(*this, callArgs);
+            }
+            return Value::fromInt(lowerMethod == "spawn" ? 0 : 0);
+        }
+        if (lowerMethod == "status") return Value::fromString("ready");
+        if (lowerMethod == "free") return Value::fromInt(0);
+    }
+
+    static const std::unordered_map<std::string, std::unordered_map<std::string, NativeFunction>> libraries = []() {
+        std::unordered_map<std::string, std::unordered_map<std::string, NativeFunction>> result;
+        result["io"] = nevaarize::stdlib::getIOLibrary();
+        result["math"] = nevaarize::stdlib::getMathLibrary();
+        result["time"] = nevaarize::stdlib::getTimeLibrary();
+        result["string"] = nevaarize::stdlib::getStringLibrary();
+        result["json"] = nevaarize::stdlib::getJSONLibrary();
+        result["csv"] = nevaarize::stdlib::getCSVLibrary();
+        result["claw"] = nevaarize::stdlib::getClawLibrary();
+        result["ai"] = nevaarize::stdlib::getAILibrary();
+        return result;
+    }();
+    auto moduleIt = libraries.find(moduleName);
+    if (moduleIt != libraries.end()) {
+        auto fnIt = moduleIt->second.find(method);
+        if (fnIt == moduleIt->second.end()) {
+            std::string lowered = evaluatorLower(method);
+            for (const auto& [name, fn] : moduleIt->second) {
+                if (evaluatorLower(name) == lowered) { fnIt = moduleIt->second.find(name); break; }
+            }
+        }
+        if (fnIt != moduleIt->second.end()) {
+            return fnIt->second(*this, args);
+        }
+    }
+    if (moduleName == "io" || moduleName == "time" || moduleName == "math") {
+        throw RuntimeError("Unsupported method in reference evaluator: " + moduleName + "." + method);
+    }
+    throw RuntimeError("Unknown stdlib method '" + method + "' on module '" + moduleName + "'");
 }
 
 Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared_ptr<Environment>& env) {
@@ -257,6 +1036,21 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
     const ASTNode& callee = ast.get(node.left);
 
     if (callee.type == NodeType::MEMBER_ACCESS) {
+        if (callee.left != INVALID_NODE) {
+            const ASTNode& receiver = ast.get(callee.left);
+            if (receiver.type == NodeType::IDENTIFIER) {
+                auto aliasIt = stdlibAliases.find(receiver.name);
+                if (aliasIt != stdlibAliases.end()) {
+                    return evalStdlibCall(ast, node, aliasIt->second, callee.name, env);
+                }
+                if (importedASTs.count(receiver.name)) {
+                    Value fnVal = env->get(receiver.name + "_" + callee.name);
+                    std::vector<Value> callArgs = evaluateArgs(ast, node, env);
+                    if (fnVal.isFunction() && fnVal.funcVal) return invokeFunction(*fnVal.funcVal, callArgs);
+                    if (fnVal.isNative() && fnVal.nativeVal) return (*fnVal.nativeVal)(*this, callArgs);
+                }
+            }
+        }
         bool handled = false;
         Value res = evalMemberCall(ast, node, callee, env, handled);
         if (handled) return res;
@@ -292,6 +1086,43 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
         if (arg.isMap() && arg.mapVal) return Value::fromInt(static_cast<int64_t>(arg.mapVal->entries.size()));
         if (arg.isString() && arg.stringVal) return Value::fromInt(static_cast<int64_t>(arg.stringVal->size()));
         return Value::fromInt(0);
+    }
+    if (fnName == "int" || fnName == "float" || fnName == "str") {
+        if (node.children.empty()) throw RuntimeError("Builtin '" + fnName + "' requires an argument");
+        return convertBuiltin(fnName, evaluateExpression(ast, node.children[0], env));
+    }
+    if (fnName == "type") {
+        if (node.children.empty()) return Value::fromInt(0);
+        Value arg = evaluateExpression(ast, node.children[0], env);
+        int64_t tag = 3;
+        switch (arg.type) {
+            case ValueType::INT: tag = 0; break;
+            case ValueType::FLOAT: tag = 1; break;
+            case ValueType::BOOL: tag = 2; break;
+            case ValueType::NIL: tag = 3; break;
+            case ValueType::STRING: tag = 4; break;
+            case ValueType::ARRAY: tag = 5; break;
+            case ValueType::MAP: tag = 6; break;
+            case ValueType::STRUCT_INSTANCE: tag = 7; break;
+            case ValueType::FUNCTION: tag = 8; break;
+            case ValueType::NATIVE_FUNCTION: tag = 9; break;
+            case ValueType::ASYNC_HANDLE: tag = 10; break;
+        }
+        return Value::fromInt(tag);
+    }
+    if (fnName == "Range") {
+        if (node.children.size() < 2) return Value::fromArray({});
+        int64_t start = evaluateExpression(ast, node.children[0], env).intVal;
+        int64_t end = evaluateExpression(ast, node.children[1], env).intVal;
+        std::vector<Value> items;
+        if (end > start) {
+            if (static_cast<uint64_t>(end - start) > (1ull << 32)) {
+                throw RuntimeError("Range size exceeds addressable memory");
+            }
+            items.reserve(static_cast<size_t>(end - start));
+            for (int64_t i = start; i < end; ++i) items.push_back(Value::fromInt(i));
+        }
+        return Value::fromArray(std::move(items));
     }
 
     auto structIt = context.structs.find(fnName);
@@ -390,17 +1221,33 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
             throw RuntimeError("Index access requires array or map");
         }
         case NodeType::MEMBER_ACCESS: {
+            if (node.left != INVALID_NODE) {
+                const ASTNode& left = ast.get(node.left);
+                if (left.type == NodeType::IDENTIFIER) {
+                    auto aliasIt = stdlibAliases.find(left.name);
+                    if (aliasIt != stdlibAliases.end() && aliasIt->second == "math") {
+                        if (node.name == "PI" || node.name == "pi") return Value::fromFloat(3.14159265358979323846);
+                        if (node.name == "E" || node.name == "e") return Value::fromFloat(2.71828182845904523536);
+                    }
+                }
+            }
             Value obj = evaluateExpression(ast, node.left, env);
+            if (node.name == "length" && obj.isArray() && obj.arrayVal) {
+                return Value::fromInt(static_cast<int64_t>(obj.arrayVal->size()));
+            }
             if (!obj.isStruct() || !obj.structVal) {
                 throw RuntimeError("Member access requires struct instance for field: " + node.name);
             }
             auto it = obj.structVal->fields.find(node.name);
             return it != obj.structVal->fields.end() ? it->second : Value::nil();
         }
+        case NodeType::AWAIT_EXPR:
+            return evaluateExpression(ast, node.left, env);
         case NodeType::CALL:
             return evalCall(ast, node, env);
         default:
-            throw RuntimeError("Unsupported expression node type in reference evaluator");
+            throw RuntimeError(std::string("Unsupported expression node type in reference evaluator: ") +
+                               nodeTypeToString(node.type));
     }
 }
 
@@ -596,8 +1443,63 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
             break;
         }
 
+        case NodeType::IMPORT_STDLIB: {
+            stdlibAliases[node.name] = node.name;
+            if (!node.paramNames.empty()) {
+                stdlibAliases[node.paramNames[0]] = node.name;
+            }
+            break;
+        }
+
+        case NodeType::IMPORT_FILE: {
+            if (node.paramNames.empty()) break;
+            std::string filePath = node.name;
+            std::string alias = node.paramNames[0];
+            std::ifstream in(filePath);
+            if (!in) {
+                throw RuntimeError("Imported file not found: " + filePath);
+            }
+            std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            Lexer lexer(source);
+            auto tokens = lexer.tokenize();
+            if (!lexer.errors().empty()) throw RuntimeError("Lexical error in imported file: " + filePath);
+            Parser parser(tokens, source);
+            parser.parse();
+            if (parser.hasErrors()) throw RuntimeError("Parse error in imported file: " + filePath);
+            auto imported = std::make_shared<AST>(std::move(parser.getAST()));
+            importedASTs[alias] = imported;
+            const ASTNode& root = imported->get(imported->root());
+            for (NodeIndex childIdx : root.children) {
+                const ASTNode& child = imported->get(childIdx);
+                if (child.type == NodeType::IMPORT_STDLIB) {
+                    stdlibAliases[child.name] = child.name;
+                    if (!child.paramNames.empty()) stdlibAliases[child.paramNames[0]] = child.name;
+                } else if (child.type == NodeType::FUNC_DECL || child.type == NodeType::ASYNC_FUNC_DECL) {
+                    FunctionDef def;
+                    def.name = child.name;
+                    def.params = child.paramNames;
+                    def.bodyIndex = child.left;
+                    def.isAsync = child.type == NodeType::ASYNC_FUNC_DECL;
+                    def.closure = context.globalEnv;
+                    def.moduleAST = imported;
+                    context.globalEnv->define(alias + "_" + child.name, Value::fromFunction(def));
+                    if (!context.globalEnv->has(child.name)) context.globalEnv->define(child.name, Value::fromFunction(def));
+                } else if (child.type == NodeType::STRUCT_DECL) {
+                    StructDef sd;
+                    sd.name = child.name;
+                    sd.fields = child.paramNames;
+                    context.structs[child.name] = sd;
+                    context.structs[alias + "_" + child.name] = sd;
+                } else if (child.type == NodeType::IMPORT_FILE) {
+                    executeStatement(*imported, childIdx, context.globalEnv);
+                }
+            }
+            break;
+        }
+
         default:
-            throw RuntimeError("Unsupported statement node type in reference evaluator");
+            throw RuntimeError(std::string("Unsupported statement node type in reference evaluator: ") +
+                               nodeTypeToString(node.type));
     }
 }
 

@@ -14,9 +14,11 @@
 #include "ast.hpp"
 #include "runtime.hpp"
 #include "value.hpp"
+#include "runtime_policy.hpp"
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace nevaarize {
@@ -42,7 +44,9 @@ public:
 private:
     RuntimeContext context;
     int64_t callDepth = 0;
-    static constexpr int64_t MAX_CALL_DEPTH = 16384;
+    int64_t maxCallDepth = 16384;
+    std::unordered_map<std::string, std::string> stdlibAliases;
+    std::unordered_map<std::string, std::shared_ptr<AST>> importedASTs;
 
     Value invokeFunction(const FunctionDef& fn, const std::vector<Value>& args);
     Value evalBinary(BinaryOp op, const Value& lhs, const Value& rhs);
@@ -50,6 +54,13 @@ private:
     Value evalCall(const AST& ast, const ASTNode& node, const std::shared_ptr<Environment>& env);
     Value evalMemberCall(const AST& ast, const ASTNode& node, const ASTNode& callee,
                          const std::shared_ptr<Environment>& env, bool& handled);
+    Value evalStdlibCall(const AST& ast, const ASTNode& node, const std::string& moduleName,
+                         const std::string& method, const std::shared_ptr<Environment>& env);
+    Value evalCoreMemberCall(const std::string& memberName, const Value& target,
+                             const std::vector<Value>& args);
+    Value convertBuiltin(const std::string& name, const Value& value);
+    std::vector<Value> evaluateArgs(const AST& ast, const ASTNode& node,
+                                    const std::shared_ptr<Environment>& env);
     void assignMember(const AST& ast, const ASTNode& node, const Value& rhs,
                       const std::shared_ptr<Environment>& env);
     void assignIndex(const AST& ast, const ASTNode& node, const Value& rhs,
