@@ -1,0 +1,228 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Gremlin style graph traversal pipeline evaluating out, in, has and count steps.
+print("=== Nevaarize Gremlin Graph Traversal Step Pipeline ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+// Graph storage: edge records [from, to, label] and per vertex property maps.
+gremlinEdges = []
+gremlinProps = []
+
+func traversalReset(nodeCount) {
+    gremlinEdges = []
+    gremlinProps = []
+    i = 0
+    while (i < nodeCount) {
+        gremlinProps.push({})
+        i = i + 1
+    }
+}
+
+func traversalAddEdge(fromId, toId, label) {
+    gremlinEdges.push([fromId, toId, label])
+}
+
+func traversalSetProp(nodeId, key, value) {
+    props = gremlinProps[nodeId]
+    props[key] = value
+    gremlinProps[nodeId] = props
+}
+
+func stepOut(vertices, label) {
+    result = []
+    vi = 0
+    while (vi < vertices.size()) {
+        u = vertices[vi]
+        ei = 0
+        while (ei < gremlinEdges.size()) {
+            e = gremlinEdges[ei]
+            if (e[0] == u && e[2] == label) {
+                result.push(e[1])
+            }
+            ei = ei + 1
+        }
+        vi = vi + 1
+    }
+    return result
+}
+
+func stepIn(vertices, label) {
+    result = []
+    vi = 0
+    while (vi < vertices.size()) {
+        u = vertices[vi]
+        ei = 0
+        while (ei < gremlinEdges.size()) {
+            e = gremlinEdges[ei]
+            if (e[1] == u && e[2] == label) {
+                result.push(e[0])
+            }
+            ei = ei + 1
+        }
+        vi = vi + 1
+    }
+    return result
+}
+
+func stepHas(vertices, key, value) {
+    result = []
+    vi = 0
+    while (vi < vertices.size()) {
+        u = vertices[vi]
+        if (u >= 0 && u < gremlinProps.size()) {
+            props = gremlinProps[u]
+            if (props.has(key) && props[key] == value) {
+                result.push(u)
+            }
+        }
+        vi = vi + 1
+    }
+    return result
+}
+
+// Returns [resultKind, vertexList, countValue]. Count is terminal in this pipeline.
+func runTraversal(startIds, steps) {
+    current = []
+    i = 0
+    while (i < startIds.size()) {
+        current.push(startIds[i])
+        i = i + 1
+    }
+    resultKind = "vertices"
+    countValue = 0
+    si = 0
+    while (si < steps.size()) {
+        step = steps[si]
+        op = step[0]
+        if (op == "out") {
+            current = stepOut(current, step[1])
+        } elif (op == "in") {
+            current = stepIn(current, step[1])
+        } elif (op == "has") {
+            current = stepHas(current, step[1], step[2])
+        } elif (op == "count") {
+            countValue = current.size()
+            resultKind = "count"
+        }
+        si = si + 1
+    }
+    return [resultKind, current, countValue]
+}
+
+func arrayEquals(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+traversalReset(7)
+
+traversalSetProp(0, "role", "engineer")
+traversalSetProp(0, "rank", 3)
+traversalSetProp(0, "team", "core")
+traversalSetProp(1, "role", "engineer")
+traversalSetProp(1, "rank", 5)
+traversalSetProp(1, "team", "core")
+traversalSetProp(2, "role", "manager")
+traversalSetProp(2, "rank", 4)
+traversalSetProp(2, "team", "core")
+traversalSetProp(3, "role", "engineer")
+traversalSetProp(3, "rank", 2)
+traversalSetProp(3, "team", "web")
+traversalSetProp(4, "role", "analyst")
+traversalSetProp(4, "rank", 1)
+traversalSetProp(4, "team", "data")
+traversalSetProp(5, "role", "manager")
+traversalSetProp(5, "rank", 6)
+traversalSetProp(5, "team", "data")
+traversalSetProp(6, "role", "engineer")
+traversalSetProp(6, "rank", 4)
+traversalSetProp(6, "team", "web")
+
+traversalAddEdge(0, 1, "knows")
+traversalAddEdge(0, 2, "knows")
+traversalAddEdge(0, 3, "created")
+traversalAddEdge(1, 3, "created")
+traversalAddEdge(1, 4, "created")
+traversalAddEdge(2, 4, "created")
+traversalAddEdge(2, 5, "manages")
+traversalAddEdge(3, 4, "knows")
+traversalAddEdge(4, 5, "knows")
+traversalAddEdge(5, 6, "manages")
+traversalAddEdge(3, 6, "created")
+traversalAddEdge(0, 1, "follows")
+traversalAddEdge(0, 1, "follows")
+
+resA = runTraversal([0], [["out", "knows"]])
+failures = failures + check(resA[0] == "vertices", "out step must keep vertex mode")
+failures = failures + check(arrayEquals(resA[1], [1, 2]) == 1, "out knows from zero mismatch")
+
+resB = runTraversal([0], [["in", "knows"]])
+failures = failures + check(resB[1].size() == 0, "incoming knows from zero must be empty")
+resC = runTraversal([4], [["in", "knows"]])
+failures = failures + check(arrayEquals(resC[1], [3]) == 1, "incoming knows into four mismatch")
+resD = runTraversal([4], [["in", "created"]])
+failures = failures + check(arrayEquals(resD[1], [1, 2]) == 1, "incoming created into four mismatch")
+resE = runTraversal([3], [["in", "created"]])
+failures = failures + check(arrayEquals(resE[1], [0, 1]) == 1, "incoming created into three mismatch")
+
+resF = runTraversal([0], [["out", "created"], ["has", "role", "engineer"]])
+failures = failures + check(arrayEquals(resF[1], [3]) == 1, "out created then has role engineer mismatch")
+
+resG = runTraversal([0, 3], [["out", "created"], ["has", "team", "web"], ["count"]])
+failures = failures + check(resG[0] == "count", "count step must switch result mode")
+failures = failures + check(resG[2] == 2, "chained out and has count mismatch")
+
+// Pipeline preserves traversal multiplicity for multiple paths.
+resH = runTraversal([0], [["out", "knows"], ["out", "created"]])
+failures = failures + check(arrayEquals(resH[1], [3, 4, 4]) == 1, "multiplicity path expansion mismatch")
+resI = runTraversal([0], [["out", "knows"], ["out", "created"], ["count"]])
+failures = failures + check(resI[2] == 3, "multiplicity path count mismatch")
+
+// Parallel edges must be counted separately.
+resJ = runTraversal([0], [["out", "follows"]])
+failures = failures + check(arrayEquals(resJ[1], [1, 1]) == 1, "parallel outgoing edges mismatch")
+resK = runTraversal([0], [["out", "follows"], ["count"]])
+failures = failures + check(resK[2] == 2, "parallel edge count mismatch")
+
+// Has filtering over all vertices and empty boundary handling.
+allNodes = [0, 1, 2, 3, 4, 5, 6]
+resL = runTraversal(allNodes, [["has", "role", "manager"], ["count"]])
+failures = failures + check(resL[2] == 2, "manager vertex count mismatch")
+resM = runTraversal(allNodes, [["has", "missingKey", "x"], ["count"]])
+failures = failures + check(resM[2] == 0, "missing property filter count must be zero")
+resN = runTraversal(allNodes, [["has", "role", "pilot"], ["count"]])
+failures = failures + check(resN[2] == 0, "non matching property filter count must be zero")
+
+resO = runTraversal([0], [["out", "nonexistent"], ["count"]])
+failures = failures + check(resO[2] == 0, "unknown edge label expansion must be empty")
+resP = runTraversal([0], [["out", "knows"], ["has", "team", "core"], ["count"]])
+failures = failures + check(resP[2] == 2, "knows then core team count mismatch")
+resQ = runTraversal([], [["out", "knows"], ["count"]])
+failures = failures + check(resQ[2] == 0, "empty start list count must be zero")
+resR = runTraversal([99], [["out", "knows"], ["count"]])
+failures = failures + check(resR[2] == 0, "unknown start vertex count must be zero")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] gremlinGraphTraversalStepPipeline verified in", elapsed, "ms")
+} else {
+    print("[FAIL] gremlinGraphTraversalStepPipeline had", failures, "assertion failures")
+}
