@@ -1,0 +1,301 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Distributed Two-Phase Locking coordinator across sharded resources
+print("=== Nevaarize Distributed 2PL Sharded Nodes Coordinator ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+holders = {}
+waitQueues = {}
+waitResource = {}
+phase = {}
+heldLocks = {}
+knownResources = []
+knownTxns = []
+seenTxns = {}
+
+func ensureResource(res) {
+    if (!holders.has(res)) {
+        holders[res] = []
+        waitQueues[res] = []
+        knownResources.push(res)
+    }
+}
+
+func trackTxn(txn) {
+    if (!seenTxns.has(txn)) {
+        seenTxns[txn] = 1
+        knownTxns.push(txn)
+    }
+    if (!phase.has(txn)) {
+        phase[txn] = "growing"
+    }
+    if (!heldLocks.has(txn)) {
+        heldLocks[txn] = []
+    }
+    if (!waitResource.has(txn)) {
+        waitResource[txn] = ""
+    }
+}
+
+func compatibleWithHolders(res, mode) {
+    h = holders[res]
+    if (mode == "S") {
+        i = 0
+        while (i < h.size()) {
+            if (h[i][1] == "X") {
+                return 0
+            }
+            i = i + 1
+        }
+        return 1
+    }
+    if (h.size() > 0) {
+        return 0
+    }
+    return 1
+}
+
+func addHolder(res, txn, mode) {
+    h = holders[res]
+    h.push([txn, mode])
+    hl = heldLocks[txn]
+    hl.push(res)
+    waitResource[txn] = ""
+}
+
+func requestLock(txn, res, mode) {
+    ensureResource(res)
+    trackTxn(txn)
+    if (phase[txn] == "shrinking") {
+        return -2
+    }
+    if (waitResource[txn] != "") {
+        return 0
+    }
+    if (waitQueues[res].size() == 0 && compatibleWithHolders(res, mode) == 1) {
+        addHolder(res, txn, mode)
+        return 1
+    }
+    w = waitQueues[res]
+    w.push([txn, mode])
+    waitResource[txn] = res
+    return 0
+}
+
+func grantWaiters(res) {
+    granted = 0
+    guard = 0
+    while (guard < 100) {
+        guard = guard + 1
+        w = waitQueues[res]
+        if (w.size() == 0) {
+            return granted
+        }
+        headTxn = w[0][0]
+        headMode = w[0][1]
+        if (compatibleWithHolders(res, headMode) != 1) {
+            return granted
+        }
+        newQueue = []
+        i = 1
+        while (i < w.size()) {
+            newQueue.push(w[i])
+            i = i + 1
+        }
+        waitQueues[res] = newQueue
+        addHolder(res, headTxn, headMode)
+        granted = granted + 1
+    }
+    return granted
+}
+
+func releaseLock(txn, res) {
+    if (!holders.has(res)) {
+        return 0
+    }
+    h = holders[res]
+    newHolders = []
+    found = 0
+    i = 0
+    while (i < h.size()) {
+        if (h[i][0] == txn) {
+            found = 1
+        } else {
+            newHolders.push(h[i])
+        }
+        i = i + 1
+    }
+    if (found == 0) {
+        return 0
+    }
+    holders[res] = newHolders
+    if (heldLocks.has(txn)) {
+        hl = heldLocks[txn]
+        newHeld = []
+        j = 0
+        while (j < hl.size()) {
+            if (hl[j] != res) {
+                newHeld.push(hl[j])
+            }
+            j = j + 1
+        }
+        heldLocks[txn] = newHeld
+    }
+    phase[txn] = "shrinking"
+    grantWaiters(res)
+    return 1
+}
+
+func releaseAll(txn) {
+    released = 0
+    if (heldLocks.has(txn)) {
+        held = heldLocks[txn]
+        i = 0
+        while (i < held.size()) {
+            res = held[i]
+            released = released + releaseLock(txn, res)
+            i = i + 1
+        }
+        heldLocks[txn] = []
+    }
+    phase[txn] = "shrinking"
+    rIdx = 0
+    while (rIdx < knownResources.size()) {
+        res = knownResources[rIdx]
+        w = waitQueues[res]
+        newQueue = []
+        removed = 0
+        j = 0
+        while (j < w.size()) {
+            if (w[j][0] == txn) {
+                removed = 1
+            } else {
+                newQueue.push(w[j])
+            }
+            j = j + 1
+        }
+        if (removed == 1) {
+            waitQueues[res] = newQueue
+            if (waitResource.has(txn) && waitResource[txn] == res) {
+                waitResource[txn] = ""
+            }
+            grantWaiters(res)
+        }
+        rIdx = rIdx + 1
+    }
+    return released
+}
+
+func dfsCycle(node, colors) {
+    colors[node] = 1
+    res = waitResource[node]
+    if (res != "") {
+        if (holders.has(res)) {
+            h = holders[res]
+            i = 0
+            while (i < h.size()) {
+                nextTxn = h[i][0]
+                color = 0
+                if (colors.has(nextTxn)) {
+                    color = colors[nextTxn]
+                }
+                if (color == 1) {
+                    return 1
+                }
+                if (color == 0) {
+                    if (dfsCycle(nextTxn, colors) == 1) {
+                        return 1
+                    }
+                }
+                i = i + 1
+            }
+        }
+    }
+    colors[node] = 2
+    return 0
+}
+
+func hasDeadlock() {
+    colors = {}
+    i = 0
+    while (i < knownTxns.size()) {
+        txn = knownTxns[i]
+        color = 0
+        if (colors.has(txn)) {
+            color = colors[txn]
+        }
+        if (color == 0) {
+            if (dfsCycle(txn, colors) == 1) {
+                return 1
+            }
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+// Shared lock compatibility on same shard resource
+expect(requestLock("t1", "sh0:k", "S") == 1, "t1 shared lock must be granted")
+expect(requestLock("t2", "sh0:k", "S") == 1, "t2 shared lock compatible with t1")
+expect(requestLock("t3", "sh0:k", "X") == 0, "t3 exclusive lock must wait for shared holders")
+expect(requestLock("t4", "sh0:k", "S") == 0, "t4 shared lock must queue behind waiting t3 for fairness")
+expect(waitQueues["sh0:k"].size() == 2, "two waiters must be queued on sh0:k")
+
+expect(releaseLock("t1", "sh0:k") == 1, "t1 shared release must succeed")
+expect(phase["t1"] == "shrinking", "t1 enters shrinking phase after first release")
+expect(holders["sh0:k"].size() == 1 && holders["sh0:k"][0][0] == "t2", "t2 keeps shared lock")
+expect(waitQueues["sh0:k"].size() == 2, "t3 cannot be granted while t2 holds shared lock")
+
+expect(releaseLock("t2", "sh0:k") == 1, "t2 shared release must succeed")
+expect(holders["sh0:k"].size() == 1 && holders["sh0:k"][0][0] == "t3", "t3 exclusive lock granted next")
+expect(holders["sh0:k"][0][1] == "X", "t3 holds exclusive mode")
+expect(waitQueues["sh0:k"].size() == 1, "t4 remains queued behind exclusive t3")
+
+// Shard independence and shrinking phase enforcement
+expect(requestLock("t3", "sh2:k", "S") == 1, "t3 still growing can lock independent shard")
+expect(requestLock("t2", "sh2:k", "S") == -2, "t2 in shrinking phase cannot acquire new lock")
+expect(requestLock("t6", "sh2:k", "S") == 1, "t6 shared lock on shard 2 compatible with t3")
+
+expect(releaseLock("t3", "sh0:k") == 1, "t3 releases exclusive shard 0 lock")
+expect(holders["sh0:k"].size() == 1 && holders["sh0:k"][0][0] == "t4", "t4 shared lock granted after t3 release")
+expect(requestLock("t3", "sh1:z", "X") == -2, "t3 after release enters shrinking and is denied new lock")
+
+expect(releaseAll("t4") == 1, "t4 release all frees shard 0 lock")
+expect(releaseAll("t3") == 1, "t3 release all frees shard 2 lock")
+expect(releaseAll("t6") == 1, "t6 release all frees shard 2 lock")
+expect(holders["sh0:k"].size() == 0 && holders["sh2:k"].size() == 0, "released resources have no holders")
+
+// Deadlock cycle detection and abort cleanup
+expect(requestLock("t5", "sh1:a", "X") == 1, "t5 exclusive lock on sh1:a")
+expect(requestLock("t7", "sh1:b", "X") == 1, "t7 exclusive lock on sh1:b")
+expect(requestLock("t5", "sh1:b", "X") == 0, "t5 waits for sh1:b held by t7")
+expect(requestLock("t7", "sh1:a", "X") == 0, "t7 waits for sh1:a held by t5")
+expect(hasDeadlock() == 1, "wait for graph cycle must be detected")
+expect(releaseLock("t6", "sh1:a") == 0, "releasing unheld lock returns zero")
+
+abortedLocks = releaseAll("t5")
+expect(abortedLocks == 1, "abort cleanup must release t5 held lock")
+expect(waitResource["t5"] == "", "aborted txn wait request cleared")
+expect(hasDeadlock() == 0, "abort breaks deadlock cycle")
+expect(holders["sh1:a"].size() == 1 && holders["sh1:a"][0][0] == "t7", "t7 granted sh1:a after t5 abort")
+expect(holders["sh1:b"].size() == 1 && holders["sh1:b"][0][0] == "t7", "t7 still holds sh1:b")
+
+expect(releaseAll("t7") == 2, "t7 release all frees both locks")
+expect(holders["sh1:a"].size() == 0 && holders["sh1:b"].size() == 0, "shard 1 resources fully released")
+expect(waitQueues["sh1:a"].size() == 0 && waitQueues["sh1:b"].size() == 0, "wait queues fully drained")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] distributed2PLShardedNodesCoordinator verified in", elapsed, "ms")
+} else {
+    print("[FAIL] distributed2PLShardedNodesCoordinator had", failures[0], "assertion failures")
+}
