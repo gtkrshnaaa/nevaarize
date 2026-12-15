@@ -1,0 +1,200 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize CLH Queue Lock Predecessor Spinning Suite ===")
+
+func createClhState(numProcs, requestsPerProc) {
+    tailBox = [-1]
+    nodeLocked = []
+    myNode = []
+    prevNode = []
+    procState = []
+    remaining = []
+    waitTicks = []
+    startDelay = []
+    csHold = []
+    i = 0
+    while (i < numProcs) {
+        myNode.push(-1)
+        prevNode.push(-1)
+        procState.push(0)
+        remaining.push(requestsPerProc)
+        waitTicks.push(0)
+        startDelay.push(0)
+        csHold.push(0)
+        i = i + 1
+    }
+    maxWaitBox = [0]
+    spinChecks = [0]
+    predecessorReads = [0]
+    return [tailBox, nodeLocked, myNode, prevNode, procState, remaining, waitTicks, startDelay, csHold, [], [], maxWaitBox, spinChecks, predecessorReads]
+}
+
+// Internal states: 0 idle, 1 spinning on predecessor node, 2 critical section, 3 done
+func clhStep(sim, pid, tick) {
+    tailBox = sim[0]
+    nodeLocked = sim[1]
+    myNode = sim[2]
+    prevNode = sim[3]
+    procState = sim[4]
+    remaining = sim[5]
+    waitTicks = sim[6]
+    startDelay = sim[7]
+    csHold = sim[8]
+    entryPids = sim[9]
+    enqueuePids = sim[10]
+    maxWaitBox = sim[11]
+    spinChecks = sim[12]
+    predecessorReads = sim[13]
+
+    st = procState[pid]
+    if (st == 0) {
+        if (remaining[pid] <= 0) {
+            return 0
+        }
+        if (tick < startDelay[pid]) {
+            return 0
+        }
+        newNodeId = nodeLocked.size()
+        nodeLocked.push(1)
+        myNode[pid] = newNodeId
+        prev = tailBox[0]
+        prevNode[pid] = prev
+        tailBox[0] = newNodeId
+        enqueuePids.push(pid)
+        if (prev == -1) {
+            procState[pid] = 2
+            csHold[pid] = 2
+            entryPids.push(pid)
+            return 1
+        }
+        procState[pid] = 1
+        return 0
+    }
+    if (st == 1) {
+        prev = prevNode[pid]
+        // Spins only on the immediate predecessor node
+        predFlag = nodeLocked[prev]
+        spinChecks[0] = spinChecks[0] + 1
+        predecessorReads[0] = predecessorReads[0] + 1
+        if (predFlag == 0) {
+            procState[pid] = 2
+            csHold[pid] = 2
+            entryPids.push(pid)
+            waitTicks[pid] = 0
+            return 1
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        if (waitTicks[pid] > maxWaitBox[0]) { maxWaitBox[0] = waitTicks[pid] }
+        return 0
+    }
+    if (st == 2) {
+        if (csHold[pid] > 1) {
+            csHold[pid] = csHold[pid] - 1
+            return 0
+        }
+        nodeId = myNode[pid]
+        nodeLocked[nodeId] = 0
+        remaining[pid] = remaining[pid] - 1
+        if (remaining[pid] > 0) {
+            procState[pid] = 0
+        } else {
+            procState[pid] = 3
+        }
+        return 2
+    }
+    return 0
+}
+
+func runClhSimulation(numProcs, requestsPerProc, startDelays) {
+    sim = createClhState(numProcs, requestsPerProc)
+    delayArr = sim[7]
+    i = 0
+    while (i < numProcs) {
+        delayArr[i] = startDelays[i]
+        i = i + 1
+    }
+    procState = sim[4]
+    csActive = 0
+    meViolations = 0
+    tick = 0
+    maxTicks = 200000
+    allDone = 0
+    while (tick < maxTicks && allDone == 0) {
+        p = 0
+        while (p < numProcs) {
+            event = clhStep(sim, p, tick)
+            if (event == 1) { csActive = csActive + 1 }
+            if (event == 2) { csActive = csActive - 1 }
+            if (csActive > 1 || csActive < 0) {
+                meViolations = meViolations + 1
+            }
+            p = p + 1
+        }
+        tick = tick + 1
+        allDone = 1
+        p = 0
+        while (p < numProcs) {
+            if (procState[p] != 3) {
+                allDone = 0
+            }
+            p = p + 1
+        }
+    }
+    fifoOk = 1
+    if (sim[9].size() != sim[10].size()) {
+        fifoOk = 0
+    }
+    i = 0
+    while (i < sim[9].size()) {
+        if (sim[9][i] != sim[10][i]) {
+            fifoOk = 0
+        }
+        i = i + 1
+    }
+    return [meViolations, allDone, tick, sim[9], sim[10], sim[11][0], sim[12][0], fifoOk, sim[1].size(), sim[6]]
+}
+
+// Scenario 1: simultaneous lockstep requests
+lockstep = runClhSimulation(4, 4, [0, 0, 0, 0])
+print("  lockstep case: entries:", lockstep[3].size(), "pred spins:", lockstep[6], "max wait:", lockstep[5])
+
+// Scenario 2: staggered arrivals
+staggered = runClhSimulation(4, 3, [1, 0, 2, 0])
+print("  staggered case: entries:", staggered[3].size(), "pred spins:", staggered[6], "max wait:", staggered[5])
+
+// Scenario 3: single process enters empty queue and reuses released tail node
+single = runClhSimulation(1, 3, [0])
+singleWaitTotal = single[9][0]
+singleEntriesOk = 1
+i = 0
+while (i < single[3].size()) {
+    if (single[3][i] != 0) { singleEntriesOk = 0 }
+    i = i + 1
+}
+
+// Scenario 4: multiple handoffs
+drain = runClhSimulation(3, 5, [0, 0, 0])
+
+allGood = 1
+if (lockstep[0] != 0 || lockstep[1] != 1) { allGood = 0 }
+if (lockstep[3].size() != 16 || lockstep[7] != 1) { allGood = 0 }
+if (lockstep[6] <= 0 || lockstep[5] > 5000) { allGood = 0 }
+if (lockstep[8] != 16) { allGood = 0 }
+if (lockstep[9][0] != 0 || lockstep[9][1] != 0) { allGood = 0 }
+if (staggered[0] != 0 || staggered[1] != 1) { allGood = 0 }
+if (staggered[3].size() != 12 || staggered[7] != 1) { allGood = 0 }
+if (staggered[8] != 12) { allGood = 0 }
+if (single[0] != 0 || single[1] != 1) { allGood = 0 }
+if (single[3].size() != 3 || singleEntriesOk != 1) { allGood = 0 }
+if (singleWaitTotal != 0) { allGood = 0 }
+if (single[8] != 3) { allGood = 0 }
+if (drain[0] != 0 || drain[1] != 1 || drain[7] != 1) { allGood = 0 }
+if (drain[3].size() != 15 || drain[8] != 15) { allGood = 0 }
+
+if (allGood == 1) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] clhQueueLockPredecessorSpinning verified in", elapsed, "ms")
+} else {
+    print("[FAIL] clhQueueLockPredecessorSpinning assertion mismatch")
+}
