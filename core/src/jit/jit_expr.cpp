@@ -259,11 +259,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             buf.emit8(0xB8 + (static_cast<uint8_t>(result.valueReg) & 0x7));
             buf.emit64(value ? 1 : 0);
             
-            // Type 0 (Int) for Bool for now (simplification)
+            // Preserve the dedicated Bool tag so maps, conversions, and type-aware
+            // comparisons can distinguish it from integers.
             bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
             buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
             buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-            buf.emit64(0);
+            buf.emit64(2);
             
             return result;
         }
@@ -2590,25 +2591,24 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     return result;
                 }
                 
-                if (funcName == "int" || funcName == "float") {
+                if (funcName == "int" || funcName == "float" || funcName == "str") {
                     if (node.children.empty()) {
                         throw std::runtime_error("Builtin '" + funcName + "' requires an argument");
                     }
-                    return compileExpr(ast, node.children[0]);
-                }
-                
-                if (funcName == "str") {
-                    if (node.children.empty()) {
-                        throw std::runtime_error("Builtin 'str' requires an argument");
+                    JITValue argVal = compileExpr(ast, node.children[0]);
+                    int32_t valSlot = allocateStackSlot();
+                    int32_t typeSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, valSlot, argVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, typeSlot, argVal.typeReg);
+                    freeReg(argVal.valueReg);
+                    freeReg(argVal.typeReg);
+                    if (funcName == "int") {
+                        return emitNativeCall(reinterpret_cast<uint64_t>(jit_value_to_int), {valSlot, typeSlot}, 0);
                     }
-                    JITValue val = compileExpr(ast, node.children[0]);
-                    // Explicitly set type to String (4)
-                    CodeBuffer& buf = codegen.getCode();
-                    bool typeHigh = static_cast<uint8_t>(val.typeReg) >= 8;
-                    buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(val.typeReg) & 0x7));
-                    buf.emit64(4); // String type
-                    return val;
+                    if (funcName == "float") {
+                        return emitNativeCall(reinterpret_cast<uint64_t>(jit_value_to_float), {valSlot, typeSlot}, 1);
+                    }
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_value_to_string), {valSlot, typeSlot}, 4);
                 }
                 
                 // Struct constructor - check if funcName is a registered struct
@@ -2934,8 +2934,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 memberName == "viewSlice" || memberName == "ViewSlice") requiredArgs = 3;
                             
                             if (node.children.size() < (size_t)requiredArgs) {
-                                std::cerr << "Runtime Error: Invalid arguments for std.string." << memberName << std::endl;
-                                exit(1);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' with invalid arguments on module 'string'");
                             }
 
                             auto slots = evalArgsToSlots(node.children);
@@ -2969,8 +2968,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "viewFree" || memberName == "ViewFree") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_free); retType = 0; }
                             else if (memberName == "viewActiveCount" || memberName == "ViewActiveCount") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_active_count); retType = 0; }
                             else {
-                                std::cerr << "Runtime Error: Unknown string method " << memberName << std::endl;
-                                exit(1);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'string'");
                             }
 
                             return emitNativeCall(fnPtr, slots, retType);
@@ -2995,8 +2993,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "toString" || memberName == "ToString") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_toString); requiredArgs = 1; retType = 4; }
                             else if (memberName == "activeCount" || memberName == "ActiveCount") { fnPtr = reinterpret_cast<uint64_t>(jit_buffer_activeCount); requiredArgs = 0; }
                             else {
-                                std::cerr << "Runtime Error: Unknown buffer method " << memberName << std::endl;
-                                exit(1);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'buffer'");
                             }
                             auto slots = evalArgsToSlots(node.children);
                             while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
@@ -3037,8 +3034,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "sessionCount" || memberName == "SessionCount") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_sessionCount); requiredArgs = 0; }
                             else if (memberName == "runWorker" || memberName == "RunWorker") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_runWorker); requiredArgs = 3; retType = 6; }
                             else {
-                                std::cerr << "Runtime Error: Unknown harness method " << memberName << std::endl;
-                                exit(1);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'harness'");
                             }
                             auto slots = evalArgsToSlots(node.children);
                             while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
@@ -3311,8 +3307,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                             if (memberName == "Select" || memberName == "SaveCSV" || memberName == "SaveJSON") {
                                 if (node.children.size() < 2) {
-                                    std::cerr << "Runtime Error: Invalid arguments for claw." << memberName << std::endl;
-                                    exit(1);
+                                    throw std::runtime_error("Unknown stdlib method '" + memberName + "' with invalid arguments on module 'claw'");
                                 }
                                 auto slots = evalArgsToSlots(node.children);
                                 slots.resize(2);
@@ -4702,11 +4697,13 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                     JITValue argVal = compileExpr(ast, node.children[0]);
                     int32_t argSlot = allocateStackSlot();
+                    int32_t argTypeSlot = allocateStackSlot();
                     emitStoreDisp32(buf, X64Reg::RBP, argSlot, argVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argTypeSlot, argVal.typeReg);
                     freeReg(argVal.valueReg);
                     freeReg(argVal.typeReg);
 
-                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_map_has), {objSlot, argSlot}, 0);
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_map_has_key_typed), {objSlot, argSlot, argTypeSlot}, 0);
                 }
                 
                 if (memberName == "remove") {
@@ -4721,11 +4718,13 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                     JITValue argVal = compileExpr(ast, node.children[0]);
                     int32_t argSlot = allocateStackSlot();
+                    int32_t argTypeSlot = allocateStackSlot();
                     emitStoreDisp32(buf, X64Reg::RBP, argSlot, argVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argTypeSlot, argVal.typeReg);
                     freeReg(argVal.valueReg);
                     freeReg(argVal.typeReg);
 
-                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_remove_value), {objSlot, objTypeSlot, argSlot}, 0);
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_remove_value_typed), {objSlot, objTypeSlot, argSlot, argTypeSlot}, 0);
                 }
                 
                 if (memberName == "keys") {
@@ -5144,6 +5143,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             int32_t arrSlot = allocateStackSlot();
             int32_t arrTypeSlot = allocateStackSlot();
             int32_t idxSlot = allocateStackSlot();
+            int32_t idxTypeSlot = allocateStackSlot();
 
             JITValue arrVal = compileExpr(ast, node.left);
             X64Reg arrReg = arrVal.valueReg;
@@ -5172,6 +5172,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             buf.emit8(0x48 | (idxHigh ? 0x04 : 0));
             buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(idxReg) & 0x7) << 3));
             buf.emit32(static_cast<uint32_t>(idxSlot));
+            bool idxTypeHigh = static_cast<uint8_t>(idxVal.typeReg) >= 8;
+            buf.emit8(0x48 | (idxTypeHigh ? 0x04 : 0));
+            buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(idxVal.typeReg) & 0x7) << 3));
+            buf.emit32(static_cast<uint32_t>(idxTypeSlot));
 
             freeReg(idxVal.valueReg);
             freeReg(idxVal.typeReg);
@@ -5251,13 +5255,15 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xBD);
             buf.emit32(static_cast<uint32_t>(arrSlot));
 
-            // RSI = [rbp + idxSlot]
+            // RSI = [rbp + idxSlot]; RDX = [rbp + idxTypeSlot]
             buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5);
             buf.emit32(static_cast<uint32_t>(idxSlot));
+            buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x95);
+            buf.emit32(static_cast<uint32_t>(idxTypeSlot));
             
-            // Call jit_map_get_typed (returns value in RAX and type in RDX)
+            // Call jit_map_get_key_typed (returns value in RAX and type in RDX)
             buf.emit8(0x48); buf.emit8(0xB8);
-            buf.emit64(reinterpret_cast<uint64_t>(jit_map_get_typed));
+            buf.emit64(reinterpret_cast<uint64_t>(jit_map_get_key_typed));
             buf.emit8(0xFF); buf.emit8(0xD0);
             
             // Restore Stack

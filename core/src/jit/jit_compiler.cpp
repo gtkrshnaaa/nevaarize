@@ -565,18 +565,21 @@ int64_t JIT::execute(CompiledFunc fn) {
     void* stack_top = __builtin_frame_address(0);
     jitGC.setStackTop(stack_top);
     
+    jit_recovery_available = true;
     if (sigsetjmp(jit_recovery_env, 1) == 0) {
         int64_t result = fn();
         jitGC.setStackTop(nullptr);
         jit_call_depth = 0;
         current_exception_frame = nullptr;
         in_jit_execution = false;
+        jit_recovery_available = false;
         return result;
     } else {
         jitGC.setStackTop(nullptr);
         jit_call_depth = 0;
         current_exception_frame = nullptr;
         in_jit_execution = false;
+        jit_recovery_available = false;
         throw std::runtime_error(
             "Fatal Runtime Error: Segmentation Fault (SIGSEGV) / Memory Access Violation occurred.\n"
             "Hint: Check for out-of-bounds array access, infinite recursion (Stack Overflow), "

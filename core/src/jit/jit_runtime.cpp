@@ -7,9 +7,15 @@ thread_local sigjmp_buf jit_recovery_env;
 thread_local int64_t jit_call_depth = 0;
 thread_local int64_t jit_dynamic_max_depth = JIT_DEFAULT_MAX_CALL_DEPTH;
 thread_local uintptr_t jit_stack_limit_low = 0;
+thread_local bool jit_recovery_available = false;
 
 void jit_init_thread_stack_bounds() {
-    jit_dynamic_max_depth = JIT_DEFAULT_MAX_CALL_DEPTH;
+    size_t configuredDepth = nevaarize::parseSizeEnv("NEVAARIZE_MAX_CALL_DEPTH", 0);
+    if (configuredDepth > 0 && configuredDepth <= static_cast<size_t>(std::numeric_limits<int64_t>::max())) {
+        jit_dynamic_max_depth = static_cast<int64_t>(configuredDepth);
+    } else {
+        jit_dynamic_max_depth = JIT_DEFAULT_MAX_CALL_DEPTH;
+    }
     jit_stack_limit_low = 0;
     pthread_attr_t attr;
     if (pthread_getattr_np(pthread_self(), &attr) == 0) {
@@ -26,9 +32,9 @@ void jit_init_thread_stack_bounds() {
             uintptr_t low = reinterpret_cast<uintptr_t>(stackAddr);
             size_t usable = stackSize > kSafetyMargin ? (stackSize - kSafetyMargin) : (stackSize / 2);
             jit_stack_limit_low = low + (stackSize > kSafetyMargin ? kSafetyMargin : (stackSize / 2));
-            jit_dynamic_max_depth = std::clamp<int64_t>(
-                static_cast<int64_t>(usable / kFrameEstimate), 1024, 65536
-            );
+            if (configuredDepth == 0) {
+                jit_dynamic_max_depth = static_cast<int64_t>(std::max<size_t>(1, usable / kFrameEstimate));
+            }
         }
         pthread_attr_destroy(&attr);
     }
@@ -36,13 +42,20 @@ void jit_init_thread_stack_bounds() {
 
 // Hardware trap handler
 extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *unused) {
-    (void)unused; // Fix -Wunused-parameter
-    if (in_jit_execution) {
+    (void)unused;
+    if (in_jit_execution || jit_recovery_available) {
         siglongjmp(jit_recovery_env, 1);
-    } else {
-        fprintf(stderr, "\n[Nevaarize Core Panic] Fatal hardware trap %d at %p\n", sig, si->si_addr);
-        exit(1);
     }
+    fprintf(stderr, "\n[Nevaarize Core Panic] Fatal hardware trap %d at %p\n", sig, si->si_addr);
+    std::abort();
+}
+
+extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message) {
+    if (in_jit_execution || jit_recovery_available) {
+        void* err = jit_alloc_immortal_string(message ? message : "Runtime error");
+        jit_throw_from_runtime(reinterpret_cast<int64_t>(err), err ? 4 : 3);
+    }
+    throw std::runtime_error(message ? message : "Runtime error");
 }
 
 // Hardware trap initialization (called from main)
@@ -145,7 +158,10 @@ extern "C" void jit_unhandled_exception() {
         std::cerr << "Unhandled Exception (type=" << current_exception_type
                   << ", value=" << current_exception_val << ")" << std::endl;
     }
-    exit(1);
+    if (jit_recovery_available) {
+        siglongjmp(jit_recovery_env, 1);
+    }
+    throw std::runtime_error("Unhandled Nevaarize exception");
 }
 
 /**
@@ -154,6 +170,7 @@ extern "C" void jit_unhandled_exception() {
 extern "C" [[noreturn]] void jit_throw_from_runtime(int64_t val, int64_t type) {
     current_exception_val = val;
     current_exception_type = type;
+    in_jit_execution = true;
     if (current_exception_frame) {
         void* framePtr = current_exception_frame;
         void* prevFrame = *reinterpret_cast<void**>(framePtr);
@@ -225,21 +242,30 @@ extern "C" void jit_debug_value_type(int64_t value, int64_t type) {
     std::cout << "DEBUG_JIT: value=0x" << std::hex << value << " type=" << std::dec << type << std::endl;
 }
 
-// Recursive container renderer. Guards against cycles and pathological nesting
-// because JIT arrays and maps are mutable and may legitimately contain
-// themselves, which would otherwise recurse until the stack is exhausted.
-static void jit_render_typed_value(int64_t val, int64_t type, int depth, int containerCap);
+// Recursive container renderer. Guards against cycles so mutable containers
+// containing themselves never recurse forever; depth and element budgets are
+// configurable instead of hidden constants.
+static size_t jit_render_limit(const char* envName) {
+    return nevaarize::parseSizeEnv(envName, 0);
+}
 
-static constexpr int JIT_RENDER_MAX_DEPTH = 8;
-static constexpr int JIT_RENDER_MAX_ELEMENTS = 256;
+static void jit_render_typed_value(int64_t val, int64_t type, size_t depth,
+                                   size_t containerCap, std::unordered_set<uint64_t>& active);
 
-static void jit_render_container(int64_t val, int64_t type, int depth, int containerCap) {
-    void* dataPtr = reinterpret_cast<void*>(val);
+static void jit_render_container(int64_t val, int64_t type, size_t depth,
+                                 size_t containerCap, std::unordered_set<uint64_t>& active) {
+    void* dataPtr = reinterpret_cast<void*>(static_cast<intptr_t>(val));
     if (!dataPtr) {
         std::printf("nil");
         return;
     }
-    if (depth >= JIT_RENDER_MAX_DEPTH) {
+    size_t maxDepth = jit_render_limit("NEVAARIZE_RENDER_MAX_DEPTH");
+    if (maxDepth != 0 && depth >= maxDepth) {
+        std::printf(type == 5 ? "[...]" : "{...}");
+        return;
+    }
+    uint64_t cycleKey = static_cast<uint64_t>(val) ^ (static_cast<uint64_t>(type) << 56);
+    if (!active.insert(cycleKey).second) {
         std::printf(type == 5 ? "[...]" : "{...}");
         return;
     }
@@ -248,6 +274,7 @@ static void jit_render_container(int64_t val, int64_t type, int depth, int conta
         JITArray* arr = jit_array_from_data(dataPtr);
         if (!arr || arr->magic != JIT_ARRAY_MAGIC) {
             std::printf("[Array at %p]", dataPtr);
+            active.erase(cycleKey);
             return;
         }
         int64_t size = arr->size > 0 ? arr->size : 0;
@@ -255,24 +282,26 @@ static void jit_render_container(int64_t val, int64_t type, int depth, int conta
         std::printf("[");
         for (int64_t i = 0; i < size; ++i) {
             if (i > 0) std::printf(", ");
-            if (containerCap > 0 && i >= containerCap) {
+            if (containerCap > 0 && static_cast<size_t>(i) >= containerCap) {
                 std::printf("... %lld more", static_cast<long long>(size - i));
                 break;
             }
-            jit_render_typed_value(arr->data[i], static_cast<int64_t>(tags[i]), depth + 1, containerCap);
+            jit_render_typed_value(arr->data[i], static_cast<int64_t>(tags[i]), depth + 1, containerCap, active);
         }
         std::printf("]");
+        active.erase(cycleKey);
         return;
     }
 
     JITMap* map = jit_map_from_entries(dataPtr);
     if (!map || map->magic != JIT_MAP_MAGIC) {
         std::printf("[Map at %p]", dataPtr);
+        active.erase(cycleKey);
         return;
     }
     std::printf("{");
     bool first = true;
-    int emitted = 0;
+    size_t emitted = 0;
     for (int64_t i = 0; i < map->capacity; ++i) {
         if (map->entries[i].state != 1) continue;
         if (containerCap > 0 && emitted >= containerCap) {
@@ -284,21 +313,23 @@ static void jit_render_container(int64_t val, int64_t type, int depth, int conta
         ++emitted;
         jit_render_typed_value(map->entries[i].key,
                                static_cast<int64_t>(map->entries[i].keyType),
-                               depth + 1, containerCap);
+                               depth + 1, containerCap, active);
         std::printf(": ");
         jit_render_typed_value(map->entries[i].value,
                                static_cast<int64_t>(map->entries[i].valType),
-                               depth + 1, containerCap);
+                               depth + 1, containerCap, active);
     }
     std::printf("}");
+    active.erase(cycleKey);
 }
 
-static void jit_render_typed_value(int64_t val, int64_t type, int depth, int containerCap) {
+static void jit_render_typed_value(int64_t val, int64_t type, size_t depth,
+                                   size_t containerCap, std::unordered_set<uint64_t>& active) {
     switch (type) {
-        case 0: // INT
+        case 0:
             std::printf("%lld", static_cast<long long>(val));
             return;
-        case 1: { // FLOAT
+        case 1: {
             double d = 0.0;
             std::memcpy(&d, &val, sizeof(d));
             if (jit_is_whole_printable_double(d)) {
@@ -308,14 +339,14 @@ static void jit_render_typed_value(int64_t val, int64_t type, int depth, int con
             }
             return;
         }
-        case 2: // BOOL
+        case 2:
             std::printf("%lld", static_cast<long long>(val ? 1 : 0));
             return;
-        case 3: // NIL
+        case 3:
             std::printf("nil");
             return;
-        case 4: { // STRING
-            void* dataPtr = reinterpret_cast<void*>(val);
+        case 4: {
+            void* dataPtr = reinterpret_cast<void*>(static_cast<intptr_t>(val));
             if (!dataPtr) {
                 std::printf("nil");
                 return;
@@ -327,12 +358,12 @@ static void jit_render_typed_value(int64_t val, int64_t type, int depth, int con
             }
             return;
         }
-        case 5: // ARRAY
-        case 6: // MAP
-            jit_render_container(val, type, depth, containerCap);
+        case 5:
+        case 6:
+            jit_render_container(val, type, depth, containerCap, active);
             return;
-        case 7: { // STRUCT
-            void* dataPtr = reinterpret_cast<void*>(val);
+        case 7: {
+            void* dataPtr = reinterpret_cast<void*>(static_cast<intptr_t>(val));
             if (!dataPtr) {
                 std::printf("nil");
             } else {
@@ -346,15 +377,21 @@ static void jit_render_typed_value(int64_t val, int64_t type, int depth, int con
     }
 }
 
+static void jit_render_top(int64_t val, int64_t type) {
+    std::unordered_set<uint64_t> active;
+    size_t cap = jit_render_limit("NEVAARIZE_RENDER_MAX_ELEMENTS");
+    jit_render_container(val, type, 0, cap, active);
+}
+
 extern "C" void jit_print_map_no_newline(void* dataPtr) {
     JITExecutionGuard guard;
-    jit_render_container(reinterpret_cast<int64_t>(dataPtr), 6, 0, 0);
+    jit_render_top(reinterpret_cast<int64_t>(reinterpret_cast<intptr_t>(dataPtr)), 6);
     std::cout.flush();
 }
 
 extern "C" void jit_print_array_no_newline(void* dataPtr) {
     JITExecutionGuard guard;
-    jit_render_container(reinterpret_cast<int64_t>(dataPtr), 5, 0, 0);
+    jit_render_top(reinterpret_cast<int64_t>(reinterpret_cast<intptr_t>(dataPtr)), 5);
     std::cout.flush();
 }
 
@@ -362,6 +399,233 @@ extern "C" void jit_print_array_no_newline(void* dataPtr) {
 // Thread-local garbage collector instance for JIT heap allocations
 // Ensures memory isolation and eliminates race conditions during async execution
 thread_local nevaarize::GarbageCollector jitGC;
+
+static void* jit_gc_alloc(size_t bytes, const char* context) {
+    void* mem = jitGC.allocate(bytes);
+    if (!mem) {
+        std::string message = std::string("Out of memory while allocating ") +
+            (context ? context : "runtime value") + " (" + std::to_string(bytes) + " bytes)";
+        jit_raise_runtime_error(message.c_str());
+    }
+    return mem;
+}
+
+static void appendTypedText(int64_t val, int64_t type, std::string& out, int depth,
+                            std::unordered_set<uint64_t>& active) {
+    if (depth > 128) {
+        out += "...";
+        return;
+    }
+    switch (type) {
+        case 0:
+            out += std::to_string(val);
+            return;
+        case 1: {
+            double d = 0.0;
+            std::memcpy(&d, &val, sizeof(d));
+            char buf[64];
+            if (jit_is_whole_printable_double(d)) {
+                std::snprintf(buf, sizeof(buf), "%.1f", d);
+            } else {
+                std::snprintf(buf, sizeof(buf), "%g", d);
+            }
+            out += buf;
+            return;
+        }
+        case 2:
+            out += (val != 0) ? "true" : "false";
+            return;
+        case 3:
+            out += "nil";
+            return;
+        case 4: {
+            uint64_t u = static_cast<uint64_t>(val);
+            if (!val || !jit_is_tracked_heap_ptr(u, offsetof(JITString, data))) {
+                out += "";
+                return;
+            }
+            const JITString* s = reinterpret_cast<const JITString*>(
+                static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(val))) - offsetof(JITString, data));
+            if (s->magic != JIT_STRING_MAGIC || s->length < 0) {
+                out += "";
+                return;
+            }
+            out.append(s->data, static_cast<size_t>(s->length));
+            return;
+        }
+        case 5:
+        case 6:
+        case 7: {
+            if (val == 0) {
+                out += "nil";
+                return;
+            }
+            uint64_t key = static_cast<uint64_t>(val) ^ (static_cast<uint64_t>(type) << 56);
+            if (active.count(key)) {
+                out += "...";
+                return;
+            }
+            active.insert(key);
+            if (type == 5) {
+                const JITArray* arr = jit_array_from_data_const(reinterpret_cast<const void*>(static_cast<intptr_t>(val)));
+                if (!arr || arr->magic != JIT_ARRAY_MAGIC) {
+                    out += "[Array]";
+                } else {
+                    const uint8_t* tags = jit_array_type_tags(const_cast<JITArray*>(arr));
+                    out += "[";
+                    for (int64_t i = 0; i < arr->size; ++i) {
+                        if (i > 0) out += ", ";
+                        appendTypedText(arr->data[i], tags[i], out, depth + 1, active);
+                    }
+                    out += "]";
+                }
+            } else if (type == 6) {
+                const JITMap* map = jit_map_from_entries(const_cast<void*>(reinterpret_cast<const void*>(static_cast<intptr_t>(val))));
+                if (!map || map->magic != JIT_MAP_MAGIC) {
+                    out += "{Map}";
+                } else {
+                    out += "{";
+                    bool first = true;
+                    for (int64_t i = 0; i < map->capacity; ++i) {
+                        if (map->entries[i].state != 1) continue;
+                        if (!first) out += ", ";
+                        first = false;
+                        appendTypedText(map->entries[i].key, map->entries[i].keyType, out, depth + 1, active);
+                        out += ": ";
+                        appendTypedText(map->entries[i].value, map->entries[i].valType, out, depth + 1, active);
+                    }
+                    out += "}";
+                }
+            } else {
+                const JITStruct* st = reinterpret_cast<const JITStruct*>(
+                    static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(val))) - offsetof(JITStruct, fields));
+                if (!st || st->magic != JIT_STRUCT_MAGIC) {
+                    out += "[Struct]";
+                } else {
+                    out += "[Struct]";
+                }
+            }
+            active.erase(key);
+            return;
+        }
+        default:
+            out += std::to_string(val);
+            return;
+    }
+}
+
+extern "C" JITValueResult jit_value_to_int(int64_t val, int64_t type) {
+    JITExecutionGuard guard;
+    int64_t result = 0;
+    const char* error = nullptr;
+    switch (type) {
+        case 0:
+            result = val;
+            break;
+        case 1: {
+            double d = 0.0;
+            std::memcpy(&d, &val, sizeof(d));
+            if (!std::isfinite(d) || d >= 9223372036854775808.0 || d < -9223372036854775808.0) {
+                error = "Cannot convert non-finite or out-of-range float to int";
+            } else {
+                result = static_cast<int64_t>(d);
+            }
+            break;
+        }
+        case 2:
+            result = val ? 1 : 0;
+            break;
+        case 3:
+            error = "Cannot convert nil to int";
+            break;
+        case 4: {
+            const char* data = nullptr;
+            size_t length = 0;
+            jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(val)), data, length);
+            if (!data || length == 0) {
+                error = "Cannot convert empty or invalid string to int";
+                break;
+            }
+            std::string text(data, length);
+            errno = 0;
+            char* end = nullptr;
+            long long parsed = std::strtoll(text.c_str(), &end, 10);
+            if (errno == ERANGE || end == text.c_str() || end != text.c_str() + text.size()) {
+                error = "Invalid integer string";
+            } else {
+                result = static_cast<int64_t>(parsed);
+            }
+            break;
+        }
+        default:
+            error = "Unsupported value type for int conversion";
+            break;
+    }
+    if (error) {
+        jit_raise_runtime_error(error);
+    }
+    return {reinterpret_cast<void*>(static_cast<intptr_t>(result)), 0};
+}
+
+extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type) {
+    JITExecutionGuard guard;
+    double result = 0.0;
+    const char* error = nullptr;
+    switch (type) {
+        case 0:
+            result = static_cast<double>(val);
+            break;
+        case 1:
+            std::memcpy(&result, &val, sizeof(result));
+            break;
+        case 2:
+            result = val ? 1.0 : 0.0;
+            break;
+        case 3:
+            error = "Cannot convert nil to float";
+            break;
+        case 4: {
+            const char* data = nullptr;
+            size_t length = 0;
+            jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(val)), data, length);
+            if (!data || length == 0) {
+                error = "Cannot convert empty or invalid string to float";
+                break;
+            }
+            std::string text(data, length);
+            errno = 0;
+            char* end = nullptr;
+            double parsed = std::strtod(text.c_str(), &end);
+            if (errno == ERANGE || end == text.c_str() || end != text.c_str() + text.size()) {
+                error = "Invalid float string";
+            } else {
+                result = parsed;
+            }
+            break;
+        }
+        default:
+            error = "Unsupported value type for float conversion";
+            break;
+    }
+    if (error) {
+        jit_raise_runtime_error(error);
+    }
+    int64_t bits = 0;
+    std::memcpy(&bits, &result, sizeof(bits));
+    return {reinterpret_cast<void*>(static_cast<intptr_t>(bits)), 1};
+}
+
+extern "C" void* jit_value_to_string(int64_t val, int64_t type) {
+    JITExecutionGuard guard;
+    if (type == 4) {
+        return reinterpret_cast<void*>(static_cast<intptr_t>(val));
+    }
+    std::string out;
+    std::unordered_set<uint64_t> active;
+    appendTypedText(val, type, out, 0, active);
+    void* result = jit_alloc_string_n(out.data(), static_cast<int64_t>(out.size()));
+    return result;
+}
 
 
 // Immortal compile-time string pool backed by SharedMemoryRegion (survives GC and worker threads)
@@ -377,7 +641,8 @@ void* jit_alloc_immortal_string(const std::string& text) {
         }
     }
     size_t len = text.size();
-    size_t totalBytes = sizeof(JITString) + len + 1;
+    if (len >= (1ull << 62)) return nullptr;
+    size_t totalBytes = offsetof(JITString, data) + len + 1;
     void* mem = nevaarize::allocateShared(totalBytes);
     if (!mem) return nullptr;
 
@@ -385,7 +650,7 @@ void* jit_alloc_immortal_string(const std::string& text) {
     str->magic = JIT_STRING_MAGIC;
     str->padding = 0;
     str->capacity = static_cast<int64_t>(len);
-    str->length = static_cast<int32_t>(len);
+    str->length = static_cast<int64_t>(len);
     if (len > 0) {
         std::memcpy(str->data, text.data(), len);
     }
@@ -423,14 +688,12 @@ extern "C" void jit_exit_call() {
 
 extern "C" void* jit_alloc_array(int64_t size) {
     JITExecutionGuard guard;
+    if (size < 0) jit_raise_runtime_error("Array size cannot be negative");
+    if (size > (1ll << 40)) jit_raise_runtime_error("Array size exceeds addressable memory");
     int64_t capacity = size > 8 ? size : 8;
     size_t totalBytes = jit_array_alloc_bytes(capacity);
     
-    void* mem = jitGC.allocate(totalBytes);
-    if (!mem) {
-        mem = std::calloc(1, totalBytes);
-    }
-    if (!mem) return nullptr;
+    void* mem = jit_gc_alloc(totalBytes, "array");
     
     JITArray* arr = static_cast<JITArray*>(mem);
     arr->magic = JIT_ARRAY_MAGIC;
@@ -486,10 +749,10 @@ extern "C" void jit_print_value_no_newline(int64_t val, int64_t type) {
             break;
         }
         case 5: // ARRAY
-            jit_render_container(val, 5, 0, 0);
+            jit_render_top(val, 5);
             break;
         case 6: // MAP
-            jit_render_container(val, 6, 0, 0);
+            jit_render_top(val, 6);
             break;
         case 7: { // STRUCT
             void* dataPtr = reinterpret_cast<void*>(val);
@@ -671,15 +934,12 @@ extern "C" void* jit_struct_get_field_ptr(void* fieldsPtr, const char* fieldName
 
 extern "C" void* jit_alloc_struct_typed(int64_t numFields, int64_t structId) {
     JITExecutionGuard guard;
-    if (numFields < 0) numFields = 0;
+    if (numFields < 0) jit_raise_runtime_error("Struct field count cannot be negative");
+    if (numFields > (1ll << 32)) jit_raise_runtime_error("Struct field count exceeds limit");
     size_t count = static_cast<size_t>(numFields > 0 ? numFields : 1);
     size_t totalBytes = sizeof(JITStruct) + (count - 1) * sizeof(JITStructField);
     
-    void* mem = jitGC.allocate(totalBytes);
-    if (!mem) {
-        mem = std::calloc(1, totalBytes);
-    }
-    if (!mem) return nullptr;
+    void* mem = jit_gc_alloc(totalBytes, "struct");
     
     JITStruct* st = static_cast<JITStruct*>(mem);
     st->magic = JIT_STRUCT_MAGIC;
@@ -711,14 +971,14 @@ extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type
     
     if (arr->size >= arr->capacity) {
         int64_t oldCap = arr->capacity;
+        if (oldCap > (1ll << 40) || oldCap <= 0) {
+            jit_raise_runtime_error("Array capacity overflow");
+        }
         int64_t newCap = oldCap * 2;
+        if (newCap > (1ll << 41)) jit_raise_runtime_error("Array capacity exceeds addressable memory");
         size_t newBytes = jit_array_alloc_bytes(newCap);
 
-        void* newMem = jitGC.allocate(newBytes);
-        if (!newMem) {
-            newMem = std::calloc(1, newBytes);
-        }
-        if (!newMem) return nullptr;
+        void* newMem = jit_gc_alloc(newBytes, "array growth");
 
         JITArray* newArr = static_cast<JITArray*>(newMem);
         newArr->magic = arr->magic;
@@ -760,16 +1020,14 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
     JITArray* arr = jit_array_from_data(dataPtr);
     if (index < 0) return static_cast<void*>(arr->data);
     if (index >= arr->capacity) {
+        if (index > (1ll << 40)) jit_raise_runtime_error("Array index exceeds addressable memory");
         int64_t oldCap = arr->capacity;
+        if (oldCap > (1ll << 40) || oldCap <= 0) jit_raise_runtime_error("Array capacity overflow");
         int64_t newCap = std::max<int64_t>(oldCap * 2, index + 1);
         if (newCap < 8) newCap = 8;
         size_t newBytes = jit_array_alloc_bytes(newCap);
 
-        void* newMem = jitGC.allocate(newBytes);
-        if (!newMem) {
-            newMem = std::calloc(1, newBytes);
-        }
-        if (!newMem) return static_cast<void*>(arr->data);
+        void* newMem = jit_gc_alloc(newBytes, "array growth");
 
         JITArray* newArr = static_cast<JITArray*>(newMem);
         newArr->magic = arr->magic;
@@ -855,12 +1113,16 @@ extern "C" int64_t jit_array_remove(void* dataPtr, int64_t index) {
 }
 
 extern "C" int64_t jit_remove_value(int64_t container, int64_t type, int64_t key) {
+    return jit_remove_value_typed(container, type, key, jit_detect_type(key));
+}
+
+extern "C" int64_t jit_remove_value_typed(int64_t container, int64_t type, int64_t key, int64_t keyType) {
     JITExecutionGuard guard;
     if (type == 5) {
-        return jit_array_remove(reinterpret_cast<void*>(container), key);
+        return jit_array_remove(reinterpret_cast<void*>(static_cast<intptr_t>(container)), key);
     }
     if (type == 6) {
-        return jit_map_remove(reinterpret_cast<void*>(container), key);
+        return jit_map_remove_key_typed(reinterpret_cast<void*>(static_cast<intptr_t>(container)), key, keyType);
     }
     return 0;
 }
@@ -959,45 +1221,94 @@ static uint64_t jit_fnv1a(const char* data, int64_t len) {
     return hash;
 }
 
-/**
- * Compute hash for a map key. Dispatches to FNV-1a for string keys
- * and multiplicative hash for integer keys.
- */
-static uint64_t jit_hash_key(int64_t key) {
-    if (jit_is_string_key(key)) {
-        JITString* s = (JITString*)((char*)key - offsetof(JITString, data));
-        return jit_fnv1a(s->data, s->length);
-    }
-    return static_cast<uint64_t>(key) * 2654435761ull;
+static uint64_t jit_mix64(uint64_t x) {
+    x ^= x >> 30;
+    x *= 0xBF58476D1CE4E5B9ULL;
+    x ^= x >> 27;
+    x *= 0x94D049BB133111EBULL;
+    return x ^ (x >> 31);
 }
 
-/**
- * Compare two map keys for equality. String keys are compared by
- * content; all other keys are compared by raw value.
- */
-static bool jit_keys_equal(int64_t a, int64_t b) {
-    if (a == b) return true;
-    bool aStr = jit_is_string_key(a);
-    bool bStr = jit_is_string_key(b);
-    if (aStr && bStr) {
-        JITString* sa = (JITString*)((char*)a - offsetof(JITString, data));
-        JITString* sb = (JITString*)((char*)b - offsetof(JITString, data));
-        if (sa->length != sb->length) return false;
-        return std::memcmp(sa->data, sb->data, sa->length) == 0;
+static uint64_t jit_hash_key_typed(int64_t key, int64_t keyType) {
+    if (keyType == 4 && jit_is_string_key(key)) {
+        const JITString* s = reinterpret_cast<const JITString*>(
+            static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(key))) - offsetof(JITString, data));
+        return jit_mix64(jit_fnv1a(s->data, s->length) ^ 0x9E3779B97F4A7C15ULL);
     }
-    return false;
+    if (keyType == 0 || keyType == 1) {
+        double d = 0.0;
+        if (keyType == 0) {
+            d = static_cast<double>(key);
+        } else {
+            std::memcpy(&d, &key, sizeof(d));
+            if (d == 0.0) d = 0.0;
+        }
+        uint64_t bits = 0;
+        if (std::isnan(d)) {
+            bits = 0x7FF8000000000000ULL;
+        } else {
+            std::memcpy(&bits, &d, sizeof(bits));
+        }
+        return jit_mix64(bits ^ 0x517CC1B727220A95ULL);
+    }
+    uint64_t combined = static_cast<uint64_t>(key) ^
+        (static_cast<uint64_t>(static_cast<uint8_t>(keyType)) * 0x9E3779B97F4A7C15ULL);
+    return jit_mix64(combined);
+}
+
+static bool jit_is_numeric_key_type(int64_t type) {
+    return type == 0 || type == 1;
+}
+
+static bool jit_keys_equal_typed(int64_t a, int64_t aType, int64_t b, int64_t bType) {
+    if (jit_is_numeric_key_type(aType) && jit_is_numeric_key_type(bType)) {
+        double da = 0.0;
+        double db = 0.0;
+        if (aType == 0) da = static_cast<double>(a);
+        else std::memcpy(&da, &a, sizeof(da));
+        if (bType == 0) db = static_cast<double>(b);
+        else std::memcpy(&db, &b, sizeof(db));
+        return da == db;
+    }
+    if (aType != bType) return false;
+    if (aType == 4) {
+        if (a == b) return true;
+        if (!jit_is_string_key(a) || !jit_is_string_key(b)) return false;
+        const JITString* sa = reinterpret_cast<const JITString*>(
+            static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(a))) - offsetof(JITString, data));
+        const JITString* sb = reinterpret_cast<const JITString*>(
+            static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(b))) - offsetof(JITString, data));
+        if (sa->length != sb->length) return false;
+        return std::memcmp(sa->data, sb->data, static_cast<size_t>(sa->length)) == 0;
+    }
+    return a == b;
+}
+
+static int64_t jit_key_type_hint(int64_t key) {
+    return jit_detect_type(key);
+}
+
+extern "C" uint64_t jit_value_hash(int64_t value, int64_t type);
+
+[[maybe_unused]] static uint64_t jit_hash_key(int64_t key) {
+    return jit_hash_key_typed(key, jit_key_type_hint(key));
+}
+
+[[maybe_unused]] static bool jit_keys_equal(int64_t a, int64_t b) {
+    int64_t aType = jit_key_type_hint(a);
+    int64_t bType = jit_key_type_hint(b);
+    return jit_keys_equal_typed(a, aType, b, bType);
 }
 
 extern "C" void* jit_alloc_map(int64_t initial_capacity) {
     JITExecutionGuard guard;
     if (initial_capacity < 8) initial_capacity = 8;
+    if (initial_capacity > (1ll << 34)) jit_raise_runtime_error("Map capacity exceeds addressable memory");
     int64_t cap = 1;
     while (cap < initial_capacity) cap *= 2;
 
     size_t totalBytes = sizeof(JITMap) + (cap - 1) * sizeof(JITMapEntry);
-    void* mem = jitGC.allocate(totalBytes);
-    if (!mem) mem = calloc(1, totalBytes);
-    if (!mem) return nullptr;
+    void* mem = jit_gc_alloc(totalBytes, "map");
 
     JITMap* map = static_cast<JITMap*>(mem);
     map->magic = JIT_MAP_MAGIC;
@@ -1017,11 +1328,10 @@ extern "C" void* jit_alloc_map(int64_t initial_capacity) {
  * Returns pointer to the new map.
  */
 static void* jit_map_resize(JITMap* old) {
+    if (old->capacity > (1ll << 33)) jit_raise_runtime_error("Map capacity overflow");
     int64_t newCap = old->capacity * 2;
     size_t totalBytes = sizeof(JITMap) + (newCap - 1) * sizeof(JITMapEntry);
-    void* mem = jitGC.allocate(totalBytes);
-    if (!mem) mem = calloc(1, totalBytes);
-    if (!mem) return old;
+    void* mem = jit_gc_alloc(totalBytes, "map growth");
 
     JITMap* newMap = static_cast<JITMap*>(mem);
     newMap->magic = JIT_MAP_MAGIC;
@@ -1037,7 +1347,7 @@ static void* jit_map_resize(JITMap* old) {
     // Rehash all occupied entries from old map preserving type tags
     for (int64_t i = 0; i < old->capacity; ++i) {
         if (old->entries[i].state == 1) {
-            uint64_t hash = jit_hash_key(old->entries[i].key);
+            uint64_t hash = jit_hash_key_typed(old->entries[i].key, old->entries[i].keyType);
             int64_t idx = hash & (newCap - 1);
             while (newMap->entries[idx].state == 1) {
                 idx = (idx + 1) & (newCap - 1);
@@ -1081,14 +1391,14 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
         map = resized;
     }
 
-    uint64_t hash = jit_hash_key(key);
+    uint64_t hash = jit_hash_key_typed(key, keyType);
     int64_t index = hash & (map->capacity - 1);
     int64_t firstTombstone = -1;
 
     while (map->entries[index].state != 0) {
-        if (map->entries[index].state == 1 && jit_keys_equal(map->entries[index].key, key)) {
+        if (map->entries[index].state == 1 &&
+            jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
             map->entries[index].value = value;
-            map->entries[index].keyType = static_cast<int8_t>(keyType);
             map->entries[index].valType = static_cast<int8_t>(valType);
             return static_cast<void*>(map->entries);
         }
@@ -1112,24 +1422,26 @@ extern "C" void* jit_map_set(void* entriesPtr, int64_t key, int64_t value) {
     return jit_map_set_typed(entriesPtr, key, value, jit_detect_type(key), jit_detect_type(value));
 }
 
-/**
- * Retrieve typed value and type tag for a key. Returns {0, 0} if not found.
- */
-extern "C" JITArrayGetResult jit_map_get_typed(void* entriesPtr, int64_t key) {
+extern "C" JITArrayGetResult jit_map_get_key_typed(void* entriesPtr, int64_t key, int64_t keyType) {
     JITExecutionGuard guard;
     JITMap* map = jit_map_from_entries(entriesPtr);
     if (!map) return {0, 0};
 
-    uint64_t hash = jit_hash_key(key);
+    uint64_t hash = jit_hash_key_typed(key, keyType);
     int64_t index = hash & (map->capacity - 1);
 
     while (map->entries[index].state != 0) {
-        if (map->entries[index].state == 1 && jit_keys_equal(map->entries[index].key, key)) {
+        if (map->entries[index].state == 1 &&
+            jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
             return {map->entries[index].value, static_cast<int64_t>(map->entries[index].valType)};
         }
         index = (index + 1) & (map->capacity - 1);
     }
     return {0, 0};
+}
+
+extern "C" JITArrayGetResult jit_map_get_typed(void* entriesPtr, int64_t key) {
+    return jit_map_get_key_typed(entriesPtr, key, jit_key_type_hint(key));
 }
 
 /**
@@ -1139,21 +1451,18 @@ extern "C" int64_t jit_map_get(void* entriesPtr, int64_t key) {
     return jit_map_get_typed(entriesPtr, key).value;
 }
 
-/**
- * Remove a key from the map using tombstone marker.
- * Returns 1 if removed, 0 if key was not found.
- */
-extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key) {
+extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64_t keyType) {
     JITExecutionGuard guard;
     JITMap* map = jit_map_from_entries(entriesPtr);
     if (!map) return 0;
 
-    uint64_t hash = jit_hash_key(key);
+    uint64_t hash = jit_hash_key_typed(key, keyType);
     int64_t index = hash & (map->capacity - 1);
 
     while (map->entries[index].state != 0) {
-        if (map->entries[index].state == 1 && jit_keys_equal(map->entries[index].key, key)) {
-            map->entries[index].state = -1; // tombstone
+        if (map->entries[index].state == 1 &&
+            jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
+            map->entries[index].state = -1;
             map->size--;
             return 1;
         }
@@ -1162,24 +1471,30 @@ extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key) {
     return 0;
 }
 
-/**
- * Check if map contains key. Returns 1 if found, 0 otherwise.
- */
-extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key) {
+extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key) {
+    return jit_map_remove_key_typed(entriesPtr, key, jit_key_type_hint(key));
+}
+
+extern "C" int64_t jit_map_has_key_typed(void* entriesPtr, int64_t key, int64_t keyType) {
     JITExecutionGuard guard;
     JITMap* map = jit_map_from_entries(entriesPtr);
     if (!map) return 0;
 
-    uint64_t hash = jit_hash_key(key);
+    uint64_t hash = jit_hash_key_typed(key, keyType);
     int64_t index = hash & (map->capacity - 1);
 
     while (map->entries[index].state != 0) {
-        if (map->entries[index].state == 1 && jit_keys_equal(map->entries[index].key, key)) {
+        if (map->entries[index].state == 1 &&
+            jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
             return 1;
         }
         index = (index + 1) & (map->capacity - 1);
     }
     return 0;
+}
+
+extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key) {
+    return jit_map_has_key_typed(entriesPtr, key, jit_key_type_hint(key));
 }
 
 /**
@@ -1228,13 +1543,12 @@ extern "C" void* jit_map_values(void* entriesPtr) {
 
 extern "C" void* jit_alloc_string_len(int64_t len) {
     JITExecutionGuard guard;
-    if (len < 0) return nullptr;
+    if (len < 0) jit_raise_runtime_error("Negative string length");
+    if (len >= (1ll << 62)) jit_raise_runtime_error("String length exceeds addressable memory");
     int64_t capacity = len;
-    size_t totalBytes = sizeof(JITString) + capacity;
+    size_t totalBytes = jit_string_alloc_bytes(len);
     
-    void* mem = jitGC.allocate(totalBytes);
-    if (!mem) mem = malloc(totalBytes);
-    if (!mem) return nullptr;
+    void* mem = jit_gc_alloc(totalBytes, "string");
     
     JITString* str = static_cast<JITString*>(mem);
     str->magic = JIT_STRING_MAGIC;
@@ -1245,31 +1559,22 @@ extern "C" void* jit_alloc_string_len(int64_t len) {
     return static_cast<void*>(str->data);
 }
 
-extern "C" void* jit_alloc_string(const char* s) {
+extern "C" void* jit_alloc_string_n(const char* data, int64_t len) {
     JITExecutionGuard guard;
+    if (len < 0) jit_raise_runtime_error("Negative string length");
+    if (len > 0 && !data) jit_raise_runtime_error("Invalid null string data");
+    if (len >= (1ll << 62)) jit_raise_runtime_error("String length exceeds addressable memory");
+    void* result = jit_alloc_string_len(len);
+    if (len > 0) std::memcpy(result, data, static_cast<size_t>(len));
+    static_cast<char*>(result)[len] = '\0';
+    return result;
+}
+
+extern "C" void* jit_alloc_string(const char* s) {
     if (!s) return nullptr;
     size_t len = strlen(s);
-    
-    // Calculate required capacity including null terminator
-    // Use exact capacity to mark this as an IMMUTABLE compile-time literal
-    int64_t capacity = len; 
-    size_t totalBytes = sizeof(JITString) + capacity;
-    
-    // Attempt GC-managed allocation
-    void* mem = jitGC.allocate(totalBytes);
-    if (!mem) mem = malloc(totalBytes);
-    if (!mem) return nullptr;
-    
-    JITString* str = static_cast<JITString*>(mem);
-    str->magic = JIT_STRING_MAGIC;
-    str->padding = 0;
-    str->capacity = capacity;
-    str->length = len;
-    
-    memcpy(str->data, s, len);
-    str->data[len] = '\0';
-    
-    return static_cast<void*>(str->data);
+    if (len >= (1ull << 62)) jit_raise_runtime_error("String length exceeds addressable memory");
+    return jit_alloc_string_n(s, static_cast<int64_t>(len));
 }
 
 extern "C" void jit_gc_collect() {
@@ -1293,27 +1598,29 @@ extern "C" char* jit_string_concat(char* s1, char* s2) {
     
     JITString* str1 = reinterpret_cast<JITString*>(s1 - offsetof(JITString, data));
     JITString* str2 = reinterpret_cast<JITString*>(s2 - offsetof(JITString, data));
+    if (str1->magic != JIT_STRING_MAGIC || str2->magic != JIT_STRING_MAGIC ||
+        str1->length < 0 || str2->length < 0) {
+        jit_raise_runtime_error("Invalid string concatenation input");
+    }
 
-    // Assume all strings in JIT are JITStrings for max performance
-    size_t l1 = str1->length;
-    size_t l2 = str2->length;
+    size_t l1 = static_cast<size_t>(str1->length);
+    size_t l2 = static_cast<size_t>(str2->length);
+    if (l1 > (1ull << 62) || l2 > (1ull << 62) - l1) {
+        jit_raise_runtime_error("String concatenation length overflow");
+    }
     size_t newLength = l1 + l2;
-    int64_t newCapacity = static_cast<int64_t>(newLength + 1);
-    size_t totalBytes = sizeof(JITString) + newLength + 1;
+    size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(newLength));
 
-    // Preserve string immutability so aliased references are never mutated in place
-    void* mem = jitGC.allocate(totalBytes);
-    if (!mem) mem = malloc(totalBytes);
-    if (!mem) return nullptr;
+    void* mem = jit_gc_alloc(totalBytes, "string concatenation");
     
     JITString* res = static_cast<JITString*>(mem);
     res->magic = JIT_STRING_MAGIC;
     res->padding = 0;
-    res->capacity = newCapacity;
-    res->length = newLength;
+    res->capacity = static_cast<int64_t>(newLength);
+    res->length = static_cast<int64_t>(newLength);
     
     memcpy(res->data, str1->data, l1);
-    memcpy(res->data + l1, s2, l2);
+    memcpy(res->data + l1, str2->data, l2);
     res->data[newLength] = '\0';
     return res->data;
 }
@@ -1352,7 +1659,7 @@ extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t 
     std::string s1 = valToString(val1, type1);
     std::string s2 = valToString(val2, type2);
     std::string combined = s1 + s2;
-    return jit_alloc_string(combined.c_str());
+    return jit_alloc_string_n(combined.data(), static_cast<int64_t>(combined.size()));
 }
 
 
@@ -1404,57 +1711,66 @@ static bool is_valid_task(void* ptr) {
 template <typename AllocFn>
 static void* cloneStringWithAllocator(const char* str, AllocFn&& allocFn) {
     if (!str) return nullptr;
-    int64_t len = static_cast<int64_t>(strlen(str));
-    size_t totalBytes = sizeof(JITString) + len + 1;
+    size_t len = std::strlen(str);
+    if (len >= (1ull << 62)) jit_raise_runtime_error("String clone length overflow");
+    size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(len));
     void* mem = allocFn(totalBytes);
-    if (!mem) return nullptr;
+    if (!mem) jit_raise_runtime_error("Out of memory while cloning string");
     JITString* s = reinterpret_cast<JITString*>(mem);
     s->magic = JIT_STRING_MAGIC;
     s->padding = 0;
-    s->capacity = len + 1;
-    s->length = static_cast<int32_t>(len);
-    memcpy(s->data, str, len);
+    s->capacity = static_cast<int64_t>(len);
+    s->length = static_cast<int64_t>(len);
+    std::memcpy(s->data, str, len);
     s->data[len] = '\0';
     return s->data;
 }
 
 template <typename AllocFn>
-static void* cloneValueWithAllocator(void* ptr, int64_t type, AllocFn&& allocFn) {
+static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
+                                   std::unordered_map<uint64_t, void*>& memo) {
     if (!ptr) return nullptr;
     if (nevaarize::SharedMemoryRegion::instance().isPermanent(ptr)) {
         return ptr;
     }
+    uint64_t memoKey = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(ptr)) ^
+        (static_cast<uint64_t>(static_cast<uint8_t>(type)) << 56);
+    auto memoIt = memo.find(memoKey);
+    if (memoIt != memo.end()) return memoIt->second;
 
-    if (type == 4) { // STRING
+    if (type == 4) {
         JITString* s = reinterpret_cast<JITString*>(static_cast<char*>(ptr) - offsetof(JITString, data));
-        if (s->magic == JIT_STRING_MAGIC) {
-            size_t totalBytes = sizeof(JITString) + s->length + 1;
+        if (s->magic == JIT_STRING_MAGIC && s->length >= 0) {
+            size_t totalBytes = jit_string_alloc_bytes(s->length);
             void* mem = allocFn(totalBytes);
-            if (!mem) return ptr;
+            if (!mem) jit_raise_runtime_error("Out of memory while cloning string");
             JITString* cloned = reinterpret_cast<JITString*>(mem);
             cloned->magic = JIT_STRING_MAGIC;
             cloned->padding = 0;
-            cloned->capacity = s->length + 1;
+            cloned->capacity = s->length;
             cloned->length = s->length;
-            memcpy(cloned->data, s->data, s->length);
+            std::memcpy(cloned->data, s->data, static_cast<size_t>(s->length));
             cloned->data[s->length] = '\0';
+            memo.emplace(memoKey, cloned->data);
             return cloned->data;
         }
-    } else if (type == 5) { // ARRAY
+    } else if (type == 5) {
         JITArray* rawArr = reinterpret_cast<JITArray*>(static_cast<char*>(ptr) - offsetof(JITArray, data));
         if (rawArr->magic == JIT_ARRAY_MAGIC) {
             JITArray* arr = jit_array_from_data(ptr);
             int64_t cap = arr->capacity > arr->size ? arr->capacity : arr->size;
             if (cap < 8) cap = 8;
+            if (cap > (1ll << 40)) jit_raise_runtime_error("Array clone capacity overflow");
             size_t totalBytes = jit_array_alloc_bytes(cap);
             void* mem = allocFn(totalBytes);
-            if (!mem) return ptr;
+            if (!mem) jit_raise_runtime_error("Out of memory while cloning array");
             std::memset(mem, 0, totalBytes);
             JITArray* cloned = reinterpret_cast<JITArray*>(mem);
             cloned->magic = JIT_ARRAY_MAGIC;
             cloned->elemType = arr->elemType;
             cloned->capacity = cap;
-            cloned->size = 0;
+            cloned->size = arr->size > 0 ? arr->size : 0;
+            memo.emplace(memoKey, cloned->data);
             uint8_t* srcTags = jit_array_type_tags(arr);
             uint8_t* dstTags = jit_array_type_tags(cloned);
             for (int64_t i = 0; i < arr->size; ++i) {
@@ -1462,41 +1778,47 @@ static void* cloneValueWithAllocator(void* ptr, int64_t type, AllocFn&& allocFn)
                 dstTags[i] = et;
                 if (et == 4 || et == 5 || et == 6 || et == 7) {
                     cloned->data[i] = reinterpret_cast<int64_t>(
-                        cloneValueWithAllocator(reinterpret_cast<void*>(arr->data[i]), static_cast<int64_t>(et), allocFn)
+                        cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(arr->data[i])),
+                                              static_cast<int64_t>(et), allocFn, memo)
                     );
                 } else {
                     cloned->data[i] = arr->data[i];
                 }
-                cloned->size = i + 1;
             }
             return cloned->data;
         }
-    } else if (type == 6) { // MAP
+    } else if (type == 6) {
         JITMap* rawMap = reinterpret_cast<JITMap*>(static_cast<char*>(ptr) - offsetof(JITMap, entries));
         if (rawMap->magic == JIT_MAP_MAGIC) {
             JITMap* map = jit_map_from_entries(ptr);
-            size_t totalBytes = sizeof(JITMap) + (map->capacity > 0 ? map->capacity - 1 : 0) * sizeof(JITMapEntry);
+            if (map->capacity <= 0 || map->capacity > (1ll << 34)) {
+                jit_raise_runtime_error("Map clone capacity overflow");
+            }
+            size_t totalBytes = sizeof(JITMap) + (map->capacity - 1) * sizeof(JITMapEntry);
             void* mem = allocFn(totalBytes);
-            if (!mem) return ptr;
+            if (!mem) jit_raise_runtime_error("Out of memory while cloning map");
             std::memset(mem, 0, totalBytes);
             JITMap* cloned = reinterpret_cast<JITMap*>(mem);
             cloned->magic = JIT_MAP_MAGIC;
             cloned->padding = 0;
             cloned->capacity = map->capacity;
             cloned->size = map->size;
+            memo.emplace(memoKey, cloned->entries);
             for (int64_t i = 0; i < map->capacity; ++i) {
                 JITMapEntry entry = map->entries[i];
                 if (entry.state == 1) {
                     int8_t kt = entry.keyType;
                     if (kt == 4 || kt == 5 || kt == 6 || kt == 7) {
                         entry.key = reinterpret_cast<int64_t>(
-                            cloneValueWithAllocator(reinterpret_cast<void*>(entry.key), static_cast<int64_t>(kt), allocFn)
+                            cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(entry.key)),
+                                                  static_cast<int64_t>(kt), allocFn, memo)
                         );
                     }
                     int8_t vt = entry.valType;
                     if (vt == 4 || vt == 5 || vt == 6 || vt == 7) {
                         entry.value = reinterpret_cast<int64_t>(
-                            cloneValueWithAllocator(reinterpret_cast<void*>(entry.value), static_cast<int64_t>(vt), allocFn)
+                            cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(entry.value)),
+                                                  static_cast<int64_t>(vt), allocFn, memo)
                         );
                     }
                 }
@@ -1504,24 +1826,26 @@ static void* cloneValueWithAllocator(void* ptr, int64_t type, AllocFn&& allocFn)
             }
             return cloned->entries;
         }
-    } else if (type == 7) { // STRUCT
+    } else if (type == 7) {
         JITStruct* st = reinterpret_cast<JITStruct*>(static_cast<char*>(ptr) - offsetof(JITStruct, fields));
         if (st->magic == JIT_STRUCT_MAGIC) {
             size_t count = st->numFields > 0 ? static_cast<size_t>(st->numFields) : 1;
             size_t totalBytes = sizeof(JITStruct) + (count - 1) * sizeof(JITStructField);
             void* mem = allocFn(totalBytes);
-            if (!mem) return ptr;
+            if (!mem) jit_raise_runtime_error("Out of memory while cloning struct");
             std::memset(mem, 0, totalBytes);
             JITStruct* cloned = reinterpret_cast<JITStruct*>(mem);
             cloned->magic = JIT_STRUCT_MAGIC;
             cloned->numFields = st->numFields;
             cloned->reserved = st->reserved;
+            memo.emplace(memoKey, cloned->fields);
             for (size_t i = 0; i < count; ++i) {
                 int64_t ft = st->fields[i].type;
                 cloned->fields[i].type = ft;
                 if (ft == 4 || ft == 5 || ft == 6 || ft == 7) {
                     cloned->fields[i].value = reinterpret_cast<int64_t>(
-                        cloneValueWithAllocator(reinterpret_cast<void*>(st->fields[i].value), ft, allocFn)
+                        cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(st->fields[i].value)),
+                                              ft, allocFn, memo)
                     );
                 } else {
                     cloned->fields[i].value = st->fields[i].value;
@@ -1531,6 +1855,13 @@ static void* cloneValueWithAllocator(void* ptr, int64_t type, AllocFn&& allocFn)
         }
     }
     return ptr;
+}
+
+template <typename AllocFn>
+static void* cloneValueWithAllocator(void* ptr, int64_t type, AllocFn&& allocFn) {
+    auto alloc = std::forward<AllocFn>(allocFn);
+    std::unordered_map<uint64_t, void*> memo;
+    return cloneValueWithContext(ptr, type, alloc, memo);
 }
 
 static void* cloneForTaskArena(JITTask& task, void* ptr, int64_t type) {
@@ -1548,8 +1879,10 @@ static void* cloneStringForTaskArena(JITTask& task, const char* str) {
 }
 
 static void* cloneToLocalGC(void* ptr, int64_t type) {
-    return cloneValueWithAllocator(ptr, type, [](size_t bytes) {
-        return jitGC.allocate(bytes);
+    return cloneValueWithAllocator(ptr, type, [](size_t bytes) -> void* {
+        void* mem = jitGC.allocate(bytes);
+        if (!mem) jit_raise_runtime_error("Out of memory while receiving async result");
+        return mem;
     });
 }
 

@@ -20,6 +20,7 @@
 #include <cstring>
 #include <algorithm>
 #include <csetjmp>
+#include <limits>
 #include <mutex>
 
 namespace nevaarize {
@@ -97,57 +98,56 @@ private:
 };
 
 /**
- * Object header for GC tracking.
+ * Compact 16-byte object header for GC tracking.
+ * Mark state is stored in the top bit of the 63-bit payload size.
  */
 struct GCHeader {
-    uint32_t size;
-    uint8_t type;
-    uint8_t marked : 1;
-    uint8_t generation : 2;
-    uint8_t reserved : 5;
-    GCHeader* next;   // Intrusive linked list for allocated objects
+    uint64_t sizeAndMark;
+    GCHeader* next;
+
+    size_t size() const { return static_cast<size_t>(sizeAndMark & ~(1ull << 63)); }
+    bool marked() const { return (sizeAndMark >> 63) != 0; }
+    void setMarked(bool value) {
+        if (value) sizeAndMark |= (1ull << 63);
+        else sizeAndMark &= ~(1ull << 63);
+    }
+    void setSize(size_t size) {
+        sizeAndMark = (sizeAndMark & (1ull << 63)) | static_cast<uint64_t>(size);
+    }
 };
 
 /**
- * Thread-safe shared old-generation memory region for cross-thread async task payloads.
+ * Thread-safe shared allocation registry for cross-thread async payloads and
+ * immortal compile-time strings. Allocates exact-size blocks on demand instead
+ * of reserving a fixed multi-megabyte arena up front.
  */
 class SharedMemoryRegion {
 public:
     static SharedMemoryRegion& instance() {
-        static SharedMemoryRegion shared(64 * 1024 * 1024);
+        static SharedMemoryRegion shared;
         return shared;
     }
 
-    explicit SharedMemoryRegion(size_t cap)
-        : data(static_cast<uint8_t*>(malloc(cap)))
-        , capacity(cap)
-        , used(0) {}
+    explicit SharedMemoryRegion() = default;
 
     ~SharedMemoryRegion() {
         std::lock_guard<std::mutex> lock(mutex);
-        if (data) free(data);
-        for (const auto& block : overflow) {
-            free(block.base);
+        for (const auto& kv : permanentBlocks) {
+            free(const_cast<uint8_t*>(kv.first));
         }
-        overflow.clear();
+        permanentBlocks.clear();
         for (const auto& kv : trackedBlocks) {
             free(const_cast<uint8_t*>(kv.first));
         }
         trackedBlocks.clear();
     }
 
-    void* allocate(size_t bytes, size_t alignment = 8) {
+    void* allocate(size_t bytes) {
+        size_t allocSize = bytes > 68 ? bytes : 68;
+        void* ptr = std::calloc(1, allocSize);
+        if (!ptr) return nullptr;
         std::lock_guard<std::mutex> lock(mutex);
-        size_t alignedUsed = (used + alignment - 1) & ~(alignment - 1);
-        if (alignedUsed + bytes <= capacity) {
-            void* ptr = data + alignedUsed;
-            used = alignedUsed + bytes;
-            return ptr;
-        }
-        void* ptr = malloc(bytes);
-        if (ptr) {
-            overflow.push_back({static_cast<uint8_t*>(ptr), bytes});
-        }
+        permanentBlocks.emplace(static_cast<const uint8_t*>(ptr), allocSize);
         return ptr;
     }
 
@@ -176,51 +176,34 @@ public:
     bool isPermanent(const void* ptr) const {
         if (!ptr) return false;
         std::lock_guard<std::mutex> lock(mutex);
-        const uint8_t* p = static_cast<const uint8_t*>(ptr);
-        if (data && p >= data && p < (data + used)) return true;
-        for (const auto& block : overflow) {
-            if (p >= block.base && p < (block.base + block.size)) return true;
-        }
-        return false;
+        return mapContainsLocked(permanentBlocks, static_cast<const uint8_t*>(ptr));
     }
 
     bool contains(const void* ptr) const {
         if (!ptr) return false;
         std::lock_guard<std::mutex> lock(mutex);
         const uint8_t* p = static_cast<const uint8_t*>(ptr);
-        if (data && p >= data && p < (data + used)) return true;
-        for (const auto& block : overflow) {
-            if (p >= block.base && p < (block.base + block.size)) return true;
-        }
-        auto it = trackedBlocks.upper_bound(p);
-        if (it != trackedBlocks.begin()) {
-            --it;
-            if (p < it->first + it->second) return true;
-        }
-        return false;
+        return mapContainsLocked(permanentBlocks, p) || mapContainsLocked(trackedBlocks, p);
     }
 
 private:
-    struct OverflowBlock {
-        uint8_t* base;
-        size_t size;
-    };
-    uint8_t* data;
-    size_t capacity;
-    size_t used;
+    static bool mapContainsLocked(const std::map<const uint8_t*, size_t>& blocks, const uint8_t* p) {
+        auto it = blocks.upper_bound(p);
+        if (it == blocks.begin()) return false;
+        --it;
+        return p < it->first + it->second;
+    }
+
     mutable std::mutex mutex;
-    std::vector<OverflowBlock> overflow;
+    std::map<const uint8_t*, size_t> permanentBlocks;
     std::map<const uint8_t*, size_t> trackedBlocks;
 };
 
 inline void* initSharedHeader(void* mem, size_t size) {
     if (!mem) return nullptr;
     GCHeader* hdr = static_cast<GCHeader*>(mem);
-    hdr->size = static_cast<uint32_t>(size);
-    hdr->type = 0;
-    hdr->marked = 1;      // Permanently marked so thread-local GC never sweeps
-    hdr->generation = 2;  // Old/shared generation
-    hdr->reserved = 0;
+    hdr->sizeAndMark = 0;
+    hdr->setSize(size);
     hdr->next = nullptr;
     return static_cast<uint8_t*>(mem) + sizeof(GCHeader);
 }
@@ -302,6 +285,9 @@ public:
 #endif
         }
 
+        if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) || size >= (1ull << 62)) {
+            return nullptr;
+        }
         size_t totalSize = sizeof(GCHeader) + size;
         void* ptr = std::calloc(1, totalSize);
         if (!ptr) {
@@ -315,10 +301,8 @@ public:
         }
 
         GCHeader* header = static_cast<GCHeader*>(ptr);
-        header->size = static_cast<uint32_t>(size);
-        header->type = 0;
-        header->marked = 0;
-        header->generation = 0;
+        header->sizeAndMark = 0;
+        header->setSize(size);
         header->next = objectList;
         objectList = header;
 
@@ -381,25 +365,34 @@ public:
     void scanStackRoots() {
         if (!stackTop) return;
 
-        jmp_buf cpuRegs;
-        setjmp(cpuRegs);
-
-        volatile uintptr_t spilledRegs[6] = {0, 0, 0, 0, 0, 0};
+        volatile uintptr_t spilledRegs[15] = {0};
 #if defined(__x86_64__) || defined(_M_X64)
         __asm__ __volatile__(
-            "mov %%rbx, %0\n\t"
-            "mov %%rbp, %1\n\t"
-            "mov %%r12, %2\n\t"
-            "mov %%r13, %3\n\t"
-            "mov %%r14, %4\n\t"
-            "mov %%r15, %5\n\t"
+            "mov %%rax, %0\n\t"
+            "mov %%rcx, %1\n\t"
+            "mov %%rdx, %2\n\t"
+            "mov %%rbx, %3\n\t"
+            "mov %%rbp, %4\n\t"
+            "mov %%rsi, %5\n\t"
+            "mov %%rdi, %6\n\t"
+            "mov %%r8, %7\n\t"
+            "mov %%r9, %8\n\t"
+            "mov %%r10, %9\n\t"
+            "mov %%r11, %10\n\t"
+            "mov %%r12, %11\n\t"
+            "mov %%r13, %12\n\t"
+            "mov %%r14, %13\n\t"
+            "mov %%r15, %14\n\t"
             : "=m"(spilledRegs[0]), "=m"(spilledRegs[1]), "=m"(spilledRegs[2]),
-              "=m"(spilledRegs[3]), "=m"(spilledRegs[4]), "=m"(spilledRegs[5])
+              "=m"(spilledRegs[3]), "=m"(spilledRegs[4]), "=m"(spilledRegs[5]),
+              "=m"(spilledRegs[6]), "=m"(spilledRegs[7]), "=m"(spilledRegs[8]),
+              "=m"(spilledRegs[9]), "=m"(spilledRegs[10]), "=m"(spilledRegs[11]),
+              "=m"(spilledRegs[12]), "=m"(spilledRegs[13]), "=m"(spilledRegs[14])
             :
             : "memory"
         );
 #endif
-        for (size_t i = 0; i < 6; ++i) {
+        for (size_t i = 0; i < 15; ++i) {
             if (spilledRegs[i]) {
                 scanCandidatePointer(reinterpret_cast<void*>(spilledRegs[i]));
             }
@@ -420,10 +413,9 @@ public:
             std::swap(low, high);
         }
 
-        if (high - low > 8 * 1024 * 1024) {
-            low = high - (8 * 1024 * 1024);
-        }
-
+        // Scan the complete active stack between the runtime frame and the
+        // configured stack top. Thread stack bounds are already derived from
+        // pthread attributes, so no hidden fixed megabyte cap is needed here.
         low &= ~static_cast<uintptr_t>(sizeof(void*) - 1);
 
         for (uintptr_t p = low; p < high; p += sizeof(void*)) {
@@ -457,8 +449,8 @@ public:
             }
         }
 
-        if (hit && !hit->marked) {
-            hit->marked = 1;
+        if (hit && !hit->marked()) {
+            hit->setMarked(true);
             markWorklist.push_back(hit);
         }
     }
@@ -472,14 +464,15 @@ public:
             markWorklist.pop_back();
 
             uint8_t* payload = reinterpret_cast<uint8_t*>(header) + sizeof(GCHeader);
-            if (header->size >= sizeof(uint32_t)) {
+            size_t payloadSize = header->size();
+            if (payloadSize >= sizeof(uint32_t)) {
                 uint32_t magic = *reinterpret_cast<const uint32_t*>(payload);
                 if (magic == 0x4E455641) { // "NEVA" string contains no nested heap pointers
                     continue;
                 }
             }
 
-            size_t words = header->size / sizeof(void*);
+            size_t words = payloadSize / sizeof(void*);
             void** slots = reinterpret_cast<void**>(payload);
             for (size_t i = 0; i < words; ++i) {
                 void* slotVal = slots[i];
@@ -501,8 +494,8 @@ public:
         GCHeader* current = objectList;
 
         while (current) {
-            if (current->marked) {
-                current->marked = 0;
+            if (current->marked()) {
+                current->setMarked(false);
                 prev = &current->next;
                 current = current->next;
             } else {
@@ -510,10 +503,11 @@ public:
                 current = current->next;
                 *prev = current;
 
-                freedBytes += dead->size;
+                size_t deadSize = dead->size();
+                freedBytes += deadSize;
                 freedObjects++;
-                if (liveBytes >= dead->size) {
-                    liveBytes -= dead->size;
+                if (liveBytes >= deadSize) {
+                    liveBytes -= deadSize;
                 } else {
                     liveBytes = 0;
                 }

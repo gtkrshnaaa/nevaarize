@@ -2,6 +2,7 @@
 #define NEVAARIZE_JIT_INTERNAL_HPP
 
 #include "jit.hpp"
+#include "runtime_policy.hpp"
 #include "parser.hpp"
 #include "lexer.hpp"
 #include "gc.hpp"
@@ -32,6 +33,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <csetjmp>
@@ -128,6 +130,7 @@ constexpr int64_t JIT_DEFAULT_MAX_CALL_DEPTH = 4096;
 using JITCompiledFunc = JITExceptionValue (*)(const int64_t*, int64_t);
 
 extern thread_local bool in_jit_execution;
+extern thread_local bool jit_recovery_available;
 extern thread_local sigjmp_buf jit_recovery_env;
 extern thread_local int64_t jit_call_depth;
 extern thread_local int64_t jit_dynamic_max_depth;
@@ -165,6 +168,37 @@ inline uint8_t* jit_array_type_tags(JITArray* arr) {
 inline size_t jit_array_alloc_bytes(int64_t capacity) {
     return sizeof(JITArray) + (capacity > 0 ? capacity - 1 : 0) * sizeof(int64_t) +
            static_cast<size_t>(capacity);
+}
+
+inline size_t jit_string_alloc_bytes(int64_t length) {
+    return offsetof(JITString, data) + static_cast<size_t>(length) + 1;
+}
+
+inline void* jit_string_data(void* value) {
+    if (!value) return nullptr;
+    JITString* s = reinterpret_cast<JITString*>(static_cast<char*>(value) - offsetof(JITString, data));
+    return s->magic == JIT_STRING_MAGIC ? static_cast<void*>(s->data) : value;
+}
+
+inline bool jit_extract_string_view(void* value, const char*& data, size_t& length) {
+    if (!value) {
+        data = "";
+        length = 0;
+        return false;
+    }
+    const uint64_t raw = reinterpret_cast<uint64_t>(value);
+    if ((raw & 0x7) == 0 && raw >= 0x400000 && raw <= 0x7fffffffffff) {
+        const JITString* s = reinterpret_cast<const JITString*>(
+            static_cast<const char*>(value) - offsetof(JITString, data));
+        if (s->magic == JIT_STRING_MAGIC && s->length >= 0) {
+            data = s->data;
+            length = static_cast<size_t>(s->length);
+            return true;
+        }
+    }
+    data = static_cast<const char*>(value);
+    length = std::strlen(data);
+    return false;
 }
 
 inline JITArray* jit_array_from_data(void* dataPtr) {
@@ -235,16 +269,25 @@ extern "C" void* jit_alloc_map(int64_t initial_capacity);
 extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value, int64_t keyType, int64_t valType);
 extern "C" void* jit_map_set(void* entriesPtr, int64_t key, int64_t value);
 extern "C" JITArrayGetResult jit_map_get_typed(void* entriesPtr, int64_t key);
+extern "C" JITArrayGetResult jit_map_get_key_typed(void* entriesPtr, int64_t key, int64_t keyType);
 extern "C" int64_t jit_map_get(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key);
+extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64_t keyType);
+extern "C" int64_t jit_map_has_key_typed(void* entriesPtr, int64_t key, int64_t keyType);
 extern "C" int64_t jit_array_remove(void* dataPtr, int64_t index);
 extern "C" int64_t jit_remove_value(int64_t container, int64_t type, int64_t key);
+extern "C" int64_t jit_remove_value_typed(int64_t container, int64_t type, int64_t key, int64_t keyType);
 extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_size(void* entriesPtr);
 extern "C" void* jit_map_keys(void* entriesPtr);
 extern "C" void* jit_map_values(void* entriesPtr);
 extern "C" void* jit_alloc_string_len(int64_t len);
+extern "C" void* jit_alloc_string_n(const char* data, int64_t len);
 extern "C" void* jit_alloc_string(const char* s);
+extern "C" JITValueResult jit_value_to_int(int64_t val, int64_t type);
+extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type);
+extern "C" void* jit_value_to_string(int64_t val, int64_t type);
+extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message);
 extern "C" void jit_gc_collect();
 extern "C" void jit_gc_inhibit();
 extern "C" void jit_gc_resume();
