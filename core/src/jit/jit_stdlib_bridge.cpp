@@ -304,8 +304,8 @@ extern "C" void* jit_string_repeat(void* strPtr, int64_t count) {
     if (!strPtr || count <= 0) return jit_alloc_string("");
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     const size_t unit = static_cast<size_t>(str->length);
-    if (unit > 0 && static_cast<size_t>(count) > (64ull * 1024ull * 1024ull) / unit) {
-        return jit_alloc_string("");
+    if (unit > 0 && static_cast<size_t>(count) > (std::numeric_limits<size_t>::max() / 2) / unit) {
+        jit_raise_runtime_error("String repetition length overflow");
     }
     size_t total = unit * static_cast<size_t>(count);
     void* result = jit_alloc_string_len(static_cast<int64_t>(total));
@@ -358,6 +358,95 @@ extern "C" int64_t jit_string_is_valid_utf8(void* strPtr) {
     if (str->magic != JIT_STRING_MAGIC || str->length < 0) return 0;
     return isValidUtf8Bytes(reinterpret_cast<const unsigned char*>(str->data),
                             static_cast<size_t>(str->length)) ? 1 : 0;
+}
+
+static int jitDecodeUtf8(const unsigned char* data, size_t len, size_t pos, uint32_t& cp) {
+    if (pos >= len) return 0;
+    unsigned char c = data[pos];
+    if (c <= 0x7F) { cp = c; return 1; }
+    if (c >= 0xC2 && c <= 0xDF) {
+        if (pos + 1 >= len || (data[pos + 1] & 0xC0) != 0x80) return -1;
+        cp = ((c & 0x1F) << 6) | (data[pos + 1] & 0x3F);
+        return 2;
+    }
+    if (c >= 0xE0 && c <= 0xEF) {
+        if (pos + 2 >= len) return -1;
+        unsigned char c1 = data[pos + 1], c2 = data[pos + 2];
+        if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80) return -1;
+        if (c == 0xE0 && c1 < 0xA0) return -1;
+        if (c == 0xED && c1 >= 0xA0) return -1;
+        cp = ((c & 0x0F) << 12) | ((c1 & 0x3F) << 6) | (c2 & 0x3F);
+        return 3;
+    }
+    if (c >= 0xF0 && c <= 0xF4) {
+        if (pos + 3 >= len) return -1;
+        unsigned char c1 = data[pos + 1], c2 = data[pos + 2], c3 = data[pos + 3];
+        if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 || (c3 & 0xC0) != 0x80) return -1;
+        if (c == 0xF0 && c1 < 0x90) return -1;
+        if (c == 0xF4 && c1 >= 0x90) return -1;
+        cp = ((c & 0x07) << 18) | ((c1 & 0x3F) << 12) | ((c2 & 0x3F) << 6) | (c3 & 0x3F);
+        return 4;
+    }
+    return -1;
+}
+
+extern "C" int64_t jit_string_codepoint_count(void* strPtr) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jit_extract_string_view(strPtr, data, length);
+    const unsigned char* bytes = reinterpret_cast<const unsigned char*>(data);
+    int64_t count = 0;
+    size_t pos = 0;
+    while (pos < length) {
+        uint32_t cp = 0;
+        int step = jitDecodeUtf8(bytes, length, pos, cp);
+        pos += step > 0 ? static_cast<size_t>(step) : 1;
+        ++count;
+    }
+    return count;
+}
+
+extern "C" int64_t jit_string_codepoint_at(void* strPtr, int64_t byteOffset) {
+    JITExecutionGuard guard;
+    const char* data = nullptr;
+    size_t length = 0;
+    jit_extract_string_view(strPtr, data, length);
+    if (byteOffset < 0 || static_cast<size_t>(byteOffset) >= length) return -1;
+    uint32_t cp = 0;
+    int step = jitDecodeUtf8(reinterpret_cast<const unsigned char*>(data), length,
+                             static_cast<size_t>(byteOffset), cp);
+    return step > 0 ? static_cast<int64_t>(cp) : -1;
+}
+
+extern "C" void* jit_string_from_codepoint(int64_t codepoint) {
+    JITExecutionGuard guard;
+    if (codepoint < 0 || codepoint > 0x10FFFF || (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
+        jit_raise_runtime_error("Invalid Unicode code point");
+    }
+    uint32_t cp = static_cast<uint32_t>(codepoint);
+    char encoded[4];
+    size_t length = 0;
+    if (cp <= 0x7F) {
+        encoded[0] = static_cast<char>(cp);
+        length = 1;
+    } else if (cp <= 0x7FF) {
+        encoded[0] = static_cast<char>(0xC0 | (cp >> 6));
+        encoded[1] = static_cast<char>(0x80 | (cp & 0x3F));
+        length = 2;
+    } else if (cp <= 0xFFFF) {
+        encoded[0] = static_cast<char>(0xE0 | (cp >> 12));
+        encoded[1] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+        encoded[2] = static_cast<char>(0x80 | (cp & 0x3F));
+        length = 3;
+    } else {
+        encoded[0] = static_cast<char>(0xF0 | (cp >> 18));
+        encoded[1] = static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+        encoded[2] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+        encoded[3] = static_cast<char>(0x80 | (cp & 0x3F));
+        length = 4;
+    }
+    return jit_alloc_string_n(encoded, static_cast<int64_t>(length));
 }
 
 static bool jitExtractString(void* strPtr, const char*& data, size_t& length);
@@ -907,18 +996,30 @@ static inline uint64_t jit_from_double(double d) {
     return bits;
 }
 
+static uint64_t jit_rng_next() {
+    static thread_local uint64_t state = 0x9E3779B97F4A7C15ULL;
+    state ^= state >> 12;
+    state ^= state << 25;
+    state ^= state >> 27;
+    return state * 2685821657736338717ULL;
+}
+
+extern "C" int64_t jit_math_seed(int64_t seed) {
+    JITExecutionGuard guard;
+    static thread_local uint64_t state = 0x9E3779B97F4A7C15ULL;
+    state = static_cast<uint64_t>(seed);
+    if (state == 0) state = 0x9E3779B97F4A7C15ULL;
+    return 0;
+}
+
 extern "C" uint64_t jit_math_random() {
     JITExecutionGuard guard;
-    static thread_local std::random_device rd;
-    static thread_local std::mt19937_64 gen(rd());
-    static thread_local std::uniform_real_distribution<double> dis(0.0, 1.0);
-    return jit_from_double(dis(gen));
+    double value = static_cast<double>(jit_rng_next() >> 11) * (1.0 / 9007199254740992.0);
+    return jit_from_double(value);
 }
 
 extern "C" int64_t jit_math_random_int(uint64_t minBits, int64_t minType, uint64_t maxBits, int64_t maxType, int64_t numArgs) {
     JITExecutionGuard guard;
-    static thread_local std::random_device rd;
-    static thread_local std::mt19937_64 gen(rd());
     int64_t minVal = 0;
     int64_t maxVal = 100;
     if (numArgs >= 2) {
@@ -928,14 +1029,16 @@ extern "C" int64_t jit_math_random_int(uint64_t minBits, int64_t minType, uint64
         maxVal = static_cast<int64_t>(jit_to_double(minBits, minType));
     }
     if (minVal > maxVal) std::swap(minVal, maxVal);
-    std::uniform_int_distribution<int64_t> dis(minVal, maxVal);
-    return dis(gen);
+    uint64_t span = static_cast<uint64_t>(maxVal) - static_cast<uint64_t>(minVal) + 1ULL;
+    uint64_t r = jit_rng_next();
+    if (span == 0) return static_cast<int64_t>(r);
+    return static_cast<int64_t>(static_cast<uint64_t>(minVal) + (r % span));
 }
 
 extern "C" uint64_t jit_math_sqrt(uint64_t bits, int64_t type) {
     JITExecutionGuard guard;
     double v = jit_to_double(bits, type);
-    return jit_from_double(v < 0 ? 0.0 : std::sqrt(v));
+    return jit_from_double(std::sqrt(v));
 }
 
 extern "C" uint64_t jit_math_abs(uint64_t bits, int64_t type) {
@@ -1718,10 +1821,17 @@ static void jit_set_array_float(JITArray* arr, size_t i, double d) {
     arr->data[i] = static_cast<int64_t>(bits);
 }
 
+static int64_t jit_ai_tensor_total(int64_t r, int64_t c) {
+    if (r < 0 || c < 0) jit_raise_runtime_error("Tensor dimensions cannot be negative");
+    if (r == 0) return 0;
+    if (c == 0) return r;
+    if (r > (1ll << 40) / c) jit_raise_runtime_error("Tensor shape overflows addressable memory");
+    return r * c;
+}
+
 extern "C" void* jit_ai_zeros(int64_t r, int64_t c) {
     JITExecutionGuard guard;
-    int64_t total = (c > 0) ? (r * c) : r;
-    if (total < 0) total = 0;
+    int64_t total = jit_ai_tensor_total(r, c);
     void* ptr = jit_alloc_typed_array(total, 1);
     JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
     for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, 0.0);
@@ -1730,8 +1840,7 @@ extern "C" void* jit_ai_zeros(int64_t r, int64_t c) {
 
 extern "C" void* jit_ai_ones(int64_t r, int64_t c) {
     JITExecutionGuard guard;
-    int64_t total = (c > 0) ? (r * c) : r;
-    if (total < 0) total = 0;
+    int64_t total = jit_ai_tensor_total(r, c);
     void* ptr = jit_alloc_typed_array(total, 1);
     JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
     for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, 1.0);
@@ -1740,8 +1849,7 @@ extern "C" void* jit_ai_ones(int64_t r, int64_t c) {
 
 extern "C" void* jit_ai_full(int64_t r, int64_t c, uint64_t valBits) {
     JITExecutionGuard guard;
-    int64_t total = (c > 0) ? (r * c) : r;
-    if (total < 0) total = 0;
+    int64_t total = jit_ai_tensor_total(r, c);
     double val;
     std::memcpy(&val, &valBits, sizeof(double));
     void* ptr = jit_alloc_typed_array(total, 1);
@@ -1752,8 +1860,7 @@ extern "C" void* jit_ai_full(int64_t r, int64_t c, uint64_t valBits) {
 
 extern "C" void* jit_ai_randn(int64_t r, int64_t c) {
     JITExecutionGuard guard;
-    int64_t total = (c > 0) ? (r * c) : r;
-    if (total < 0) total = 0;
+    int64_t total = jit_ai_tensor_total(r, c);
     static std::mt19937 gen(1337);
     std::normal_distribution<double> dist(0.0, 1.0);
     void* ptr = jit_alloc_typed_array(total, 1);
@@ -1764,8 +1871,7 @@ extern "C" void* jit_ai_randn(int64_t r, int64_t c) {
 
 extern "C" void* jit_ai_randu(int64_t r, int64_t c) {
     JITExecutionGuard guard;
-    int64_t total = (c > 0) ? (r * c) : r;
-    if (total < 0) total = 0;
+    int64_t total = jit_ai_tensor_total(r, c);
     static std::mt19937 gen(1337);
     std::uniform_real_distribution<double> dist(0.0, 1.0);
     void* ptr = jit_alloc_typed_array(total, 1);
@@ -1774,13 +1880,22 @@ extern "C" void* jit_ai_randu(int64_t r, int64_t c) {
     return ptr;
 }
 
-extern "C" void* jit_ai_add(void* aPtr, void* bPtr) {
-    JITExecutionGuard guard;
-    if (!aPtr) return bPtr;
-    if (!bPtr) return aPtr;
+static JITArray* jit_ai_binary_arrays(void* aPtr, void* bPtr, const char* opName) {
+    if (!aPtr || !bPtr) jit_raise_runtime_error("Tensor operation requires two arrays");
     JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
     JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    int64_t sz = std::min(a->size, b->size);
+    if (a->size != b->size) {
+        std::string msg = std::string("Tensor shape mismatch in ") + opName;
+        jit_raise_runtime_error(msg.c_str());
+    }
+    return a;
+}
+
+extern "C" void* jit_ai_add(void* aPtr, void* bPtr) {
+    JITExecutionGuard guard;
+    JITArray* a = jit_ai_binary_arrays(aPtr, bPtr, "nn.Add");
+    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    int64_t sz = a->size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < sz; ++i) {
@@ -1791,10 +1906,9 @@ extern "C" void* jit_ai_add(void* aPtr, void* bPtr) {
 
 extern "C" void* jit_ai_sub(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
-    if (!aPtr || !bPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_ai_binary_arrays(aPtr, bPtr, "nn.Sub");
     JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    int64_t sz = std::min(a->size, b->size);
+    int64_t sz = a->size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < sz; ++i) {
@@ -1805,10 +1919,9 @@ extern "C" void* jit_ai_sub(void* aPtr, void* bPtr) {
 
 extern "C" void* jit_ai_mul(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
-    if (!aPtr || !bPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_ai_binary_arrays(aPtr, bPtr, "nn.Mul");
     JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    int64_t sz = std::min(a->size, b->size);
+    int64_t sz = a->size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < sz; ++i) {
@@ -1819,10 +1932,9 @@ extern "C" void* jit_ai_mul(void* aPtr, void* bPtr) {
 
 extern "C" void* jit_ai_div(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
-    if (!aPtr || !bPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_ai_binary_arrays(aPtr, bPtr, "nn.Div");
     JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
-    int64_t sz = std::min(a->size, b->size);
+    int64_t sz = a->size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < sz; ++i) {
@@ -1957,6 +2069,13 @@ extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int
             m = 1; k = sz; n = 1;
         }
     }
+    if (m <= 0 || k <= 0 || n <= 0) jit_raise_runtime_error("Tensor matmul requires positive dimensions");
+    if (m > (1ll << 30) / k || k > (1ll << 30) / n || m > (1ll << 30) / n) {
+        jit_raise_runtime_error("Tensor matmul dimensions exceed addressable memory");
+    }
+    if (a->size < m * k || b->size < k * n) {
+        jit_raise_runtime_error("Tensor matmul input shape mismatch");
+    }
     void* resPtr = jit_alloc_typed_array(m * n, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
     for (int64_t r = 0; r < m; ++r) {
@@ -1982,6 +2101,10 @@ extern "C" void* jit_ai_transpose(void* aPtr, int64_t rows, int64_t cols) {
         } else {
             rows = 1; cols = a->size;
         }
+    }
+    if (rows <= 0 || cols <= 0) jit_raise_runtime_error("Tensor transpose requires positive dimensions");
+    if (rows > (1ll << 40) / cols || a->size < rows * cols) {
+        jit_raise_runtime_error("Tensor transpose shape mismatch");
     }
     void* resPtr = jit_alloc_typed_array(rows * cols, 1);
     JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));

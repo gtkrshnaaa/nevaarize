@@ -3,8 +3,9 @@
 
 # Compiler settings
 CXX := g++
-CXXFLAGS := -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fno-rtti -fno-stack-protector -MMD -MP
-CXXFLAGS_DEBUG := -std=c++23 -Wall -Wextra -Wpedantic -g -O0 -DDEBUG -MMD -MP
+BASELINE_ARCH ?= x86-64-v2
+CXXFLAGS := -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
+CXXFLAGS_DEBUG := -std=c++23 -Wall -Wextra -Wpedantic -g -O0 -DDEBUG -fstack-protector-strong -MMD -MP
 
 # Directories
 SRC_DIR := core/src
@@ -34,6 +35,9 @@ OBJECTS_ASAN := $(OBJECTS_ASAN_CORE) $(OBJECTS_ASAN_STDLIB)
 OBJECTS_UBSAN_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/ubsan/%.o,$(SOURCES_CORE)) $(patsubst $(SRC_DIR)/jit/%.cpp,$(BUILD_DIR)/ubsan/jit/%.o,$(SOURCES_JIT))
 OBJECTS_UBSAN_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/ubsan/stdlib/%.o,$(SOURCES_STDLIB))
 OBJECTS_UBSAN := $(OBJECTS_UBSAN_CORE) $(OBJECTS_UBSAN_STDLIB)
+OBJECTS_TSAN_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/tsan/%.o,$(SOURCES_CORE)) $(patsubst $(SRC_DIR)/jit/%.cpp,$(BUILD_DIR)/tsan/jit/%.o,$(SOURCES_JIT))
+OBJECTS_TSAN_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/tsan/stdlib/%.o,$(SOURCES_STDLIB))
+OBJECTS_TSAN := $(OBJECTS_TSAN_CORE) $(OBJECTS_TSAN_STDLIB)
 
 # Target
 TARGET := $(BIN_DIR)/nevaarize
@@ -41,6 +45,7 @@ TARGET_DEBUG := $(BIN_DIR)/nevaarize-debug
 TARGET_STRESS_GC := $(BIN_DIR)/nevaarize-stress-gc
 TARGET_ASAN := $(BIN_DIR)/nevaarize-asan
 TARGET_UBSAN := $(BIN_DIR)/nevaarize-ubsan
+TARGET_TSAN := $(BIN_DIR)/nevaarize-tsan
 TARGET_FUZZ_FRONTEND := $(BIN_DIR)/nevaarize-fuzz-frontend
 TARGET_FUZZ_JIT := $(BIN_DIR)/nevaarize-fuzz-jit
 TARGET_FUZZ_JSON := $(BIN_DIR)/nevaarize-fuzz-json
@@ -48,6 +53,7 @@ TARGET_FUZZ_JSON := $(BIN_DIR)/nevaarize-fuzz-json
 CXXFLAGS_STRESS := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZE_STRESS_GC -MMD -MP
 CXXFLAGS_ASAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
 CXXFLAGS_UBSAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -DDEBUG -MMD -MP
+CXXFLAGS_TSAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=thread -fno-omit-frame-pointer -DDEBUG -MMD -MP
 CXXFLAGS_FUZZ := -std=c++23 -Wall -Wextra -g -O1 -fsanitize=fuzzer,address -fno-omit-frame-pointer -DDEBUG
 CLANG_FUZZ_OK := $(shell if command -v clang++ >/dev/null 2>&1; then f=$$(clang++ -print-file-name=libclang_rt.fuzzer-x86_64.a 2>/dev/null); if [ -f "$$f" ]; then echo yes; else echo no; fi; else echo no; fi)
 
@@ -143,6 +149,23 @@ $(BUILD_DIR)/ubsan/jit/%.o: $(SRC_DIR)/jit/%.cpp | $(BUILD_DIR)/ubsan/jit
 $(BUILD_DIR)/ubsan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/ubsan/stdlib
 	$(CXX) $(CXXFLAGS_UBSAN) $(INCLUDES) -c $< -o $@
 
+# ThreadSanitizer build
+.PHONY: tsan
+tsan: $(TARGET_TSAN)
+
+$(TARGET_TSAN): $(OBJECTS_TSAN) | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS_TSAN) $(OBJECTS_TSAN) -o $@
+	@echo "TSan build complete: $@"
+
+$(BUILD_DIR)/tsan/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/tsan
+	$(CXX) $(CXXFLAGS_TSAN) $(INCLUDES) -c $< -o $@
+
+$(BUILD_DIR)/tsan/jit/%.o: $(SRC_DIR)/jit/%.cpp | $(BUILD_DIR)/tsan/jit
+	$(CXX) $(CXXFLAGS_TSAN) $(INCLUDES) -c $< -o $@
+
+$(BUILD_DIR)/tsan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/tsan/stdlib
+	$(CXX) $(CXXFLAGS_TSAN) $(INCLUDES) -c $< -o $@
+
 # Fuzz targets (uses clang++ libFuzzer when available, otherwise portable g++ ASan driver)
 .PHONY: fuzz
 fuzz: $(TARGET_FUZZ_FRONTEND) $(TARGET_FUZZ_JIT) $(TARGET_FUZZ_JSON)
@@ -216,6 +239,15 @@ $(BUILD_DIR)/ubsan/jit:
 
 $(BUILD_DIR)/ubsan/stdlib:
 	mkdir -p $(BUILD_DIR)/ubsan/stdlib
+
+$(BUILD_DIR)/tsan:
+	mkdir -p $(BUILD_DIR)/tsan
+
+$(BUILD_DIR)/tsan/jit:
+	mkdir -p $(BUILD_DIR)/tsan/jit
+
+$(BUILD_DIR)/tsan/stdlib:
+	mkdir -p $(BUILD_DIR)/tsan/stdlib
 
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)

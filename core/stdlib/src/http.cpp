@@ -8,12 +8,15 @@
  */
 
 #include "http.hpp"
+#include "runtime_policy.hpp"
+#include "threadPool.hpp"
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <limits>
 #include <thread>
 #include <vector>
 
@@ -100,103 +103,228 @@ void HTTPServer::registerRoute(const std::string& method, const std::string& pat
 
 HTTPRequest HTTPServer::parseRequest(const std::string& raw) {
     HTTPRequest req;
-    std::istringstream stream(raw);
+    size_t headerEnd = raw.find("\r\n\r\n");
+    std::string headerBlock = headerEnd == std::string::npos ? raw : raw.substr(0, headerEnd);
+    std::istringstream stream(headerBlock);
     std::string line;
+    if (!std::getline(stream, line)) return req;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    {
+        auto firstSpace = line.find(' ');
+        auto secondSpace = firstSpace == std::string::npos ? std::string::npos : line.find(' ', firstSpace + 1);
+        if (firstSpace != std::string::npos) {
+            req.method = line.substr(0, firstSpace);
+            req.path = secondSpace == std::string::npos
+                ? line.substr(firstSpace + 1)
+                : line.substr(firstSpace + 1, secondSpace - firstSpace - 1);
+        }
+    }
 
-    // Parse request line
-    std::getline(stream, line);
-    std::istringstream reqLine(line);
-    reqLine >> req.method >> req.path;
-
-    // Parse path and query
     auto queryPos = req.path.find('?');
     if (queryPos != std::string::npos) {
         std::string queryStr = req.path.substr(queryPos + 1);
         req.path = req.path.substr(0, queryPos);
-        
-        // Parse query parameters
         std::istringstream queryStream(queryStr);
         std::string pair;
         while (std::getline(queryStream, pair, '&')) {
             auto eqPos = pair.find('=');
-            if (eqPos != std::string::npos) {
-                req.query[pair.substr(0, eqPos)] = pair.substr(eqPos + 1);
-            }
+            if (eqPos != std::string::npos) req.query[pair.substr(0, eqPos)] = pair.substr(eqPos + 1);
+            else if (!pair.empty()) req.query[pair] = "";
         }
     }
 
-    // Parse headers
-    while (std::getline(stream, line) && line != "\r" && !line.empty()) {
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) break;
         auto colonPos = line.find(':');
         if (colonPos != std::string::npos) {
             std::string key = line.substr(0, colonPos);
             std::string value = line.substr(colonPos + 1);
-            // Trim whitespace
-            while (!value.empty() && (value[0] == ' ' || value[0] == '\t')) {
-                value = value.substr(1);
-            }
-            while (!value.empty() && (value.back() == '\r' || value.back() == '\n')) {
-                value.pop_back();
-            }
+            while (!value.empty() && (value[0] == ' ' || value[0] == '\t')) value.erase(value.begin());
+            while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) value.pop_back();
             req.headers[key] = value;
         }
     }
-
-    // Parse body (simple approach)
-    std::ostringstream bodyStream;
-    bodyStream << stream.rdbuf();
-    req.body = bodyStream.str();
-    
-    // Trim trailing whitespace
-    while (!req.body.empty() && (req.body.back() == '\r' || req.body.back() == '\n')) {
-        req.body.pop_back();
+    if (headerEnd != std::string::npos) {
+        req.body = raw.substr(headerEnd + 4);
     }
-
     return req;
 }
 
+namespace {
+
+enum class ChunkDecodeResult {
+    Complete,
+    Incomplete,
+    Invalid
+};
+
+ChunkDecodeResult decodeChunkedBody(const std::string& raw, std::string& decoded) {
+    decoded.clear();
+    size_t pos = 0;
+    while (true) {
+        size_t lineEnd = raw.find("\r\n", pos);
+        if (lineEnd == std::string::npos) return ChunkDecodeResult::Incomplete;
+        std::string sizeToken = raw.substr(pos, lineEnd - pos);
+        auto semi = sizeToken.find(';');
+        if (semi != std::string::npos) sizeToken = sizeToken.substr(0, semi);
+        if (sizeToken.empty()) return ChunkDecodeResult::Invalid;
+        size_t chunkSize = 0;
+        for (char c : sizeToken) {
+            if (c == ' ' || c == '\t') continue;
+            size_t digit;
+            if (c >= '0' && c <= '9') digit = static_cast<size_t>(c - '0');
+            else if (c >= 'a' && c <= 'f') digit = static_cast<size_t>(c - 'a' + 10);
+            else if (c >= 'A' && c <= 'F') digit = static_cast<size_t>(c - 'A' + 10);
+            else return ChunkDecodeResult::Invalid;
+            if (chunkSize > (std::numeric_limits<size_t>::max() - digit) / 16) return ChunkDecodeResult::Invalid;
+            chunkSize = chunkSize * 16 + digit;
+        }
+        size_t dataStart = lineEnd + 2;
+        if (chunkSize == 0) {
+            if (raw.size() < dataStart + 2) return ChunkDecodeResult::Incomplete;
+            if (raw.compare(dataStart, 2, "\r\n") == 0) return ChunkDecodeResult::Complete;
+            size_t end = raw.find("\r\n\r\n", dataStart);
+            return end == std::string::npos ? ChunkDecodeResult::Incomplete : ChunkDecodeResult::Complete;
+        }
+        if (raw.size() < dataStart + chunkSize + 2) return ChunkDecodeResult::Incomplete;
+        if (raw.compare(dataStart + chunkSize, 2, "\r\n") != 0) return ChunkDecodeResult::Invalid;
+        decoded.append(raw, dataStart, chunkSize);
+        pos = dataStart + chunkSize + 2;
+    }
+}
+
+void sendRawResponse(int clientSocket, int status, const std::string& statusText, const std::string& body) {
+    HTTPResponse res;
+    res.setStatus(status, statusText);
+    res.setText(body);
+    std::string response = res.build();
+    size_t sent = 0;
+    while (sent < response.size()) {
+        ssize_t n = send(clientSocket, response.data() + sent, response.size() - sent, MSG_NOSIGNAL);
+        if (n <= 0) break;
+        sent += static_cast<size_t>(n);
+    }
+}
+
+} // namespace
+
 void HTTPServer::handleClient(int clientSocket) {
 #ifdef __linux__
+    activeClients_.fetch_add(1);
+    struct ActiveClientGuard {
+        std::atomic<int>* counter;
+        std::condition_variable* cv;
+        ~ActiveClientGuard() {
+            counter->fetch_sub(1);
+            cv->notify_all();
+        }
+    } activeGuard{&activeClients_, &clientsCv_};
     std::string rawRequest;
-    char buffer[4096];
-    size_t expectedTotal = std::string::npos;
+    char buffer[8192];
+    size_t headerEnd = std::string::npos;
+    size_t contentLength = 0;
+    bool chunked = false;
+    bool invalidRequest = false;
+    int errorStatus = 0;
+    std::string decodedBody;
+    size_t headerLimit = nevaarize::parseSizeEnv("NEVAARIZE_HTTP_MAX_HEADER_BYTES", 0);
+    size_t bodyLimit = nevaarize::parseSizeEnv("NEVAARIZE_HTTP_MAX_BODY_BYTES", 0);
 
     while (true) {
-        ssize_t bytesRead = recv(clientSocket, buffer, sizeof(buffer), 0);
-        if (bytesRead <= 0) break;
-        rawRequest.append(buffer, static_cast<size_t>(bytesRead));
-
-        if (expectedTotal == std::string::npos) {
-            size_t headerEnd = rawRequest.find("\r\n\r\n");
+        if (headerEnd == std::string::npos) {
+            headerEnd = rawRequest.find("\r\n\r\n");
+            if (headerEnd == std::string::npos && headerLimit != 0 && rawRequest.size() > headerLimit) {
+                invalidRequest = true;
+                errorStatus = 431;
+                break;
+            }
             if (headerEnd != std::string::npos) {
-                size_t contentLength = 0;
+                if (headerLimit != 0 && headerEnd + 4 > headerLimit) {
+                    invalidRequest = true;
+                    errorStatus = 431;
+                    break;
+                }
                 std::string headersPart = rawRequest.substr(0, headerEnd);
                 std::istringstream hss(headersPart);
                 std::string hline;
                 while (std::getline(hss, hline)) {
+                    if (!hline.empty() && hline.back() == '\r') hline.pop_back();
                     auto colon = hline.find(':');
-                    if (colon != std::string::npos) {
-                        std::string k = hline.substr(0, colon);
-                        for (char& c : k) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                        if (k == "content-length") {
-                            contentLength = static_cast<size_t>(std::strtoull(hline.c_str() + colon + 1, nullptr, 10));
+                    if (colon == std::string::npos) continue;
+                    std::string key = hline.substr(0, colon);
+                    for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    std::string value = hline.substr(colon + 1);
+                    while (!value.empty() && (value[0] == ' ' || value[0] == '\t')) value.erase(value.begin());
+                    while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) value.pop_back();
+                    if (key == "content-length") {
+                        char* endPtr = nullptr;
+                        unsigned long long parsed = std::strtoull(value.c_str(), &endPtr, 10);
+                        if (endPtr == value.c_str() || *endPtr != '\0') {
+                            invalidRequest = true;
+                            errorStatus = 400;
+                            break;
                         }
+                        contentLength = static_cast<size_t>(parsed);
+                    } else if (key == "transfer-encoding") {
+                        std::string lower = value;
+                        for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                        if (lower.find("chunked") != std::string::npos) chunked = true;
                     }
                 }
-                expectedTotal = headerEnd + 4 + contentLength;
+                if (invalidRequest) break;
+                if (bodyLimit != 0 && contentLength > bodyLimit) {
+                    invalidRequest = true;
+                    errorStatus = 413;
+                    break;
+                }
             }
         }
-        if (expectedTotal != std::string::npos && rawRequest.size() >= expectedTotal) {
+        bool complete = false;
+        if (headerEnd != std::string::npos) {
+            std::string bodyRaw = rawRequest.substr(headerEnd + 4);
+            if (chunked) {
+                auto result = decodeChunkedBody(bodyRaw, decodedBody);
+                if (result == ChunkDecodeResult::Invalid) { invalidRequest = true; errorStatus = 400; break; }
+                if (result == ChunkDecodeResult::Complete) complete = true;
+                if (bodyLimit != 0 && decodedBody.size() > bodyLimit) {
+                    invalidRequest = true;
+                    errorStatus = 413;
+                    break;
+                }
+            } else {
+                if (bodyRaw.size() >= contentLength) {
+                    decodedBody = bodyRaw.substr(0, contentLength);
+                    complete = true;
+                }
+            }
+        }
+        if (complete) break;
+        ssize_t bytesRead = recv(clientSocket, buffer, sizeof(buffer), 0);
+        if (bytesRead <= 0) break;
+        rawRequest.append(buffer, static_cast<size_t>(bytesRead));
+        if (headerEnd != std::string::npos && !chunked && bodyLimit != 0 &&
+            rawRequest.size() > headerEnd + 4 + bodyLimit) {
+            invalidRequest = true;
+            errorStatus = 413;
             break;
         }
     }
 
-    if (rawRequest.empty()) {
+    if (invalidRequest) {
+        const char* statusText = errorStatus == 413 ? "Payload Too Large" :
+                                 errorStatus == 431 ? "Request Header Fields Too Large" : "Bad Request";
+        sendRawResponse(clientSocket, errorStatus, statusText, "request rejected");
+        close(clientSocket);
+        return;
+    }
+    if (headerEnd == std::string::npos || rawRequest.empty()) {
         close(clientSocket);
         return;
     }
 
-    HTTPRequest req = parseRequest(rawRequest);
+    HTTPRequest req = parseRequest(rawRequest.substr(0, headerEnd + 4));
+    req.body = std::move(decodedBody);
     HTTPResponse res;
     HTTPHandler handler;
     {
@@ -204,9 +332,7 @@ void HTTPServer::handleClient(int clientSocket) {
         auto methodIt = routes_.find(req.method);
         if (methodIt != routes_.end()) {
             auto pathIt = methodIt->second.find(req.path);
-            if (pathIt != methodIt->second.end()) {
-                handler = pathIt->second;
-            }
+            if (pathIt != methodIt->second.end()) handler = pathIt->second;
         }
     }
 
@@ -225,7 +351,7 @@ void HTTPServer::handleClient(int clientSocket) {
     std::string response = res.build();
     size_t sent = 0;
     while (sent < response.size()) {
-        ssize_t n = send(clientSocket, response.data() + sent, response.size() - sent, 0);
+        ssize_t n = send(clientSocket, response.data() + sent, response.size() - sent, MSG_NOSIGNAL);
         if (n <= 0) break;
         sent += static_cast<size_t>(n);
     }
@@ -297,9 +423,19 @@ void HTTPServer::acceptLoop() {
 
         sockaddr_in clientAddr{};
         socklen_t clientLen = sizeof(clientAddr);
-        int clientSocket = accept(sock, reinterpret_cast<sockaddr*>(&clientAddr), &clientLen);
+        int clientSocket = accept4(sock, reinterpret_cast<sockaddr*>(&clientAddr), &clientLen, SOCK_CLOEXEC);
         if (clientSocket >= 0) {
-            handleClient(clientSocket);
+            try {
+                nevaarize::ThreadPool::instance().submit([this, clientSocket]() {
+                    try {
+                        handleClient(clientSocket);
+                    } catch (...) {
+                        ::close(clientSocket);
+                    }
+                });
+            } catch (...) {
+                ::close(clientSocket);
+            }
         }
     }
 #endif
@@ -340,6 +476,8 @@ void HTTPServer::stop() {
     if (serverThread_.joinable()) {
         serverThread_.join();
     }
+    std::unique_lock<std::mutex> lock(clientsMutex_);
+    clientsCv_.wait(lock, [this]() { return activeClients_.load() == 0; });
 }
 
 // JSON utilities

@@ -8,6 +8,7 @@
  */
 
 #include "string.hpp"
+#include <algorithm>
 #include <cctype>
 #include <sstream>
 
@@ -71,19 +72,27 @@ static Value stringSplit([[maybe_unused]] Evaluator& eval, const std::vector<Val
         return Value::fromArray(empty);
     }
 
-    std::string text = *args[0].stringVal;
-    std::string delim = *args[1].stringVal;
+    const std::string& text = *args[0].stringVal;
+    const std::string& delim = *args[1].stringVal;
     std::vector<Value> arr;
 
-    size_t pos = 0;
-    while ((pos = text.find(delim)) != std::string::npos) {
-        std::string token = text.substr(0, pos);
-        arr.push_back(Value::fromString(token));
-        text.erase(0, pos + delim.length());
+    if (delim.empty()) {
+        for (char c : text) arr.push_back(Value::fromString(std::string(1, c)));
+        return Value::fromArray(std::move(arr));
     }
-    arr.push_back(Value::fromString(text));
-
-    return Value::fromArray(arr);
+    size_t scan = 0;
+    size_t segmentStart = 0;
+    while (scan + delim.size() <= text.size()) {
+        if (text.compare(scan, delim.size(), delim) == 0) {
+            arr.push_back(Value::fromString(text.substr(segmentStart, scan - segmentStart)));
+            scan += delim.size();
+            segmentStart = scan;
+        } else {
+            ++scan;
+        }
+    }
+    arr.push_back(Value::fromString(text.substr(segmentStart)));
+    return Value::fromArray(std::move(arr));
 }
 
 static Value stringReplace([[maybe_unused]] Evaluator& eval, const std::vector<Value>& args) {
@@ -92,18 +101,27 @@ static Value stringReplace([[maybe_unused]] Evaluator& eval, const std::vector<V
         return args.empty() ? Value::nil() : args[0];
     }
 
-    std::string text = *args[0].stringVal;
-    std::string from = *args[1].stringVal;
-    std::string to = *args[2].stringVal;
+    const std::string& text = *args[0].stringVal;
+    const std::string& from = *args[1].stringVal;
+    const std::string& to = *args[2].stringVal;
 
     if (from.empty()) return Value::fromString(text);
-
-    size_t start_pos = 0;
-    while ((start_pos = text.find(from, start_pos)) != std::string::npos) {
-        text.replace(start_pos, from.length(), to);
-        start_pos += to.length(); 
+    std::string out;
+    out.reserve(text.size());
+    size_t scan = 0;
+    size_t segmentStart = 0;
+    while (scan + from.size() <= text.size()) {
+        if (text.compare(scan, from.size(), from) == 0) {
+            out.append(text, segmentStart, scan - segmentStart);
+            out.append(to);
+            scan += from.size();
+            segmentStart = scan;
+        } else {
+            ++scan;
+        }
     }
-    return Value::fromString(text);
+    out.append(text, segmentStart, std::string::npos);
+    return Value::fromString(std::move(out));
 }
 
 static Value stringSubstring([[maybe_unused]] Evaluator& eval, const std::vector<Value>& args) {

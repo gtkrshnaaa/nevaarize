@@ -14,6 +14,8 @@
 #include <iostream>
 #include <iomanip>
 #include <chrono>
+#include <limits>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -23,21 +25,40 @@
 
 namespace nevaarize {
 
+namespace {
+
+size_t checkedTensorElementCount(const std::vector<int64_t>& shape) {
+    size_t total = 1;
+    for (int64_t dim : shape) {
+        if (dim < 0) throw std::invalid_argument("Tensor dimensions cannot be negative");
+        if (dim > static_cast<int64_t>(std::numeric_limits<size_t>::max())) {
+            throw std::invalid_argument("Tensor dimension overflow");
+        }
+        size_t udim = static_cast<size_t>(dim);
+        if (udim != 0 && total > std::numeric_limits<size_t>::max() / udim) {
+            throw std::invalid_argument("Tensor shape size overflow");
+        }
+        total *= udim;
+        if (total > std::numeric_limits<size_t>::max() / sizeof(float)) {
+            throw std::invalid_argument("Tensor allocation size overflow");
+        }
+    }
+    return total;
+}
+
+} // namespace
+
 Tensor::Tensor() : size_(0), dtype_(DType::FLOAT32) {}
 
 Tensor::Tensor(const std::vector<int64_t>& shape, DType dtype)
     : shape_(shape), dtype_(dtype) {
-    size_ = 1;
-    for (int64_t dim : shape) {
-        size_ *= static_cast<size_t>(dim);
+    size_ = checkedTensorElementCount(shape);
+    if (size_ > 0) {
+        void* mem = simdAlloc(size_ * sizeof(float));
+        if (!mem) throw std::bad_alloc();
+        data_ = std::shared_ptr<float[]>(static_cast<float*>(mem), simdFree);
+        std::memset(data_.get(), 0, size_ * sizeof(float));
     }
-    
-    data_ = std::shared_ptr<float[]>(
-        static_cast<float*>(simdAlloc(size_ * sizeof(float))),
-        simdFree
-    );
-    
-    std::memset(data_.get(), 0, size_ * sizeof(float));
     computeStrides();
 }
 
@@ -106,20 +127,23 @@ float Tensor::at(int64_t i, int64_t j) const {
 }
 
 Tensor Tensor::add(const Tensor& other) const {
+    if (shape_ != other.shape_) throw std::invalid_argument("Tensor add shape mismatch");
     Tensor result(shape_);
-    vecAdd_f32(result.data_.get(), data_.get(), other.data_.get(), size_);
+    if (size_ > 0) vecAdd_f32(result.data_.get(), data_.get(), other.data_.get(), size_);
     return result;
 }
 
 Tensor Tensor::sub(const Tensor& other) const {
+    if (shape_ != other.shape_) throw std::invalid_argument("Tensor sub shape mismatch");
     Tensor result(shape_);
-    vecSub_f32(result.data_.get(), data_.get(), other.data_.get(), size_);
+    if (size_ > 0) vecSub_f32(result.data_.get(), data_.get(), other.data_.get(), size_);
     return result;
 }
 
 Tensor Tensor::mul(const Tensor& other) const {
+    if (shape_ != other.shape_) throw std::invalid_argument("Tensor mul shape mismatch");
     Tensor result(shape_);
-    vecMul_f32(result.data_.get(), data_.get(), other.data_.get(), size_);
+    if (size_ > 0) vecMul_f32(result.data_.get(), data_.get(), other.data_.get(), size_);
     return result;
 }
 
@@ -136,14 +160,17 @@ Tensor Tensor::mul(float scalar) const {
 }
 
 float Tensor::sum() const {
+    if (size_ == 0) return 0.0f;
     return vecSum_f32(data_.get(), size_);
 }
 
 float Tensor::mean() const {
+    if (size_ == 0) return 0.0f;
     return sum() / static_cast<float>(size_);
 }
 
 float Tensor::max() const {
+    if (size_ == 0) return 0.0f;
     float maxVal = data_[0];
     for (size_t i = 1; i < size_; ++i) {
         if (data_[i] > maxVal) maxVal = data_[i];
@@ -152,6 +179,7 @@ float Tensor::max() const {
 }
 
 float Tensor::min() const {
+    if (size_ == 0) return 0.0f;
     float minVal = data_[0];
     for (size_t i = 1; i < size_; ++i) {
         if (data_[i] < minVal) minVal = data_[i];
@@ -233,14 +261,10 @@ Tensor Tensor::transpose() const {
 }
 
 Tensor Tensor::reshape(const std::vector<int64_t>& newShape) const {
-    size_t newSize = 1;
-    for (int64_t dim : newShape) {
-        newSize *= static_cast<size_t>(dim);
-    }
+    size_t newSize = checkedTensorElementCount(newShape);
     
     if (newSize != size_) {
-        // Cannot reshape
-        return *this;
+        throw std::invalid_argument("Tensor reshape element count mismatch");
     }
     
     Tensor result;
@@ -255,20 +279,23 @@ Tensor Tensor::reshape(const std::vector<int64_t>& newShape) const {
 
 Tensor Tensor::matmul(const Tensor& other) const {
     if (ndim() != 2 || other.ndim() != 2) {
-        return Tensor();
+        throw std::invalid_argument("Tensor matmul requires two 2D matrices");
     }
-    
+    if (shape_[1] != other.shape_[0]) {
+        throw std::invalid_argument("Tensor matmul inner dimension mismatch");
+    }
+    if (shape_[0] > std::numeric_limits<int>::max() ||
+        shape_[1] > std::numeric_limits<int>::max() ||
+        other.shape_[1] > std::numeric_limits<int>::max()) {
+        throw std::invalid_argument("Tensor matmul dimension exceeds implementation range");
+    }
     int M = static_cast<int>(shape_[0]);
     int K = static_cast<int>(shape_[1]);
     int N = static_cast<int>(other.shape_[1]);
-    
-    if (K != static_cast<int>(other.shape_[0])) {
-        return Tensor();
-    }
-    
     Tensor result({shape_[0], other.shape_[1]});
-    matmul_blocked(result.data_.get(), data_.get(), other.data_.get(), M, N, K);
-    
+    if (M > 0 && N > 0 && K > 0) {
+        matmul_blocked(result.data_.get(), data_.get(), other.data_.get(), M, N, K);
+    }
     return result;
 }
 
@@ -280,7 +307,9 @@ void Tensor::print() const {
     }
     std::cout << "], dtype=float32)" << std::endl;
     
-    if (size_ <= 20) {
+    if (size_ == 0) {
+        std::cout << "[]" << std::endl;
+    } else if (size_ <= 20) {
         std::cout << "[";
         for (size_t i = 0; i < size_; ++i) {
             if (i > 0) std::cout << ", ";

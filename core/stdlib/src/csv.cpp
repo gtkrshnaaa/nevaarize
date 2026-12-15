@@ -71,24 +71,56 @@ std::vector<std::string> parseLine(const std::string& line, char delimiter = ','
  */
 std::vector<std::vector<std::string>> parseContent(const std::string& content) {
     std::vector<std::vector<std::string>> rows;
-    std::istringstream stream(content);
-    std::string line;
+    std::vector<std::string> row;
+    std::string field;
+    bool inQuotes = false;
+    bool fieldQuoted = false;
+    bool sawAny = false;
 
-    while (std::getline(stream, line)) {
-        // Skip empty lines
-        if (line.empty() || (line.size() == 1 && line[0] == '\r')) {
+    auto finishRow = [&]() {
+        row.push_back(field);
+        bool emptyLine = row.size() == 1 && row[0].empty() && !fieldQuoted;
+        field.clear();
+        fieldQuoted = false;
+        if (!emptyLine) rows.push_back(std::move(row));
+        row.clear();
+    };
+
+    for (size_t i = 0; i < content.size(); ++i) {
+        char c = content[i];
+        sawAny = true;
+        if (inQuotes) {
+            if (c == '"') {
+                if (i + 1 < content.size() && content[i + 1] == '"') {
+                    field += '"';
+                    ++i;
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                field += c;
+            }
             continue;
         }
-
-        // Remove trailing carriage return
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
+        if (c == '"' && field.empty()) {
+            inQuotes = true;
+            fieldQuoted = true;
+        } else if (c == ',') {
+            row.push_back(field);
+            field.clear();
+            fieldQuoted = false;
+        } else if (c == '\r') {
+            if (i + 1 < content.size() && content[i + 1] == '\n') ++i;
+            finishRow();
+        } else if (c == '\n') {
+            finishRow();
+        } else {
+            field += c;
         }
-
-        auto fields = parseLine(line);
-        rows.push_back(std::move(fields));
     }
-
+    if (sawAny && (!field.empty() || !row.empty() || fieldQuoted)) {
+        finishRow();
+    }
     return rows;
 }
 

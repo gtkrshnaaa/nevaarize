@@ -634,6 +634,49 @@ Value Evaluator::evalMemberCall(const AST& ast, const ASTNode& node, const ASTNo
     return evalCoreMemberCall(callee.name, target, args);
 }
 
+static uint64_t& evaluatorRngState() {
+    static uint64_t state = 0x9E3779B97F4A7C15ULL;
+    return state;
+}
+
+static uint64_t evaluatorRngNext() {
+    uint64_t& state = evaluatorRngState();
+    state ^= state >> 12;
+    state ^= state << 25;
+    state ^= state >> 27;
+    return state * 2685821657736338717ULL;
+}
+
+static int evaluatorDecodeUtf8(const unsigned char* data, size_t len, size_t pos, uint32_t& cp) {
+    if (pos >= len) return 0;
+    unsigned char c = data[pos];
+    if (c <= 0x7F) { cp = c; return 1; }
+    if (c >= 0xC2 && c <= 0xDF) {
+        if (pos + 1 >= len || (data[pos + 1] & 0xC0) != 0x80) return -1;
+        cp = ((c & 0x1F) << 6) | (data[pos + 1] & 0x3F);
+        return 2;
+    }
+    if (c >= 0xE0 && c <= 0xEF) {
+        if (pos + 2 >= len) return -1;
+        unsigned char c1 = data[pos + 1], c2 = data[pos + 2];
+        if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80) return -1;
+        if (c == 0xE0 && c1 < 0xA0) return -1;
+        if (c == 0xED && c1 >= 0xA0) return -1;
+        cp = ((c & 0x0F) << 12) | ((c1 & 0x3F) << 6) | (c2 & 0x3F);
+        return 3;
+    }
+    if (c >= 0xF0 && c <= 0xF4) {
+        if (pos + 3 >= len) return -1;
+        unsigned char c1 = data[pos + 1], c2 = data[pos + 2], c3 = data[pos + 3];
+        if ((c1 & 0xC0) != 0x80 || (c2 & 0xC0) != 0x80 || (c3 & 0xC0) != 0x80) return -1;
+        if (c == 0xF0 && c1 < 0x90) return -1;
+        if (c == 0xF4 && c1 >= 0x90) return -1;
+        cp = ((c & 0x07) << 18) | ((c1 & 0x3F) << 12) | ((c2 & 0x3F) << 6) | (c3 & 0x3F);
+        return 4;
+    }
+    return -1;
+}
+
 static std::string evaluatorLower(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -753,6 +796,52 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
     std::string lowerMethod = evaluatorLower(method);
 
     if (moduleName == "string") {
+        if (lowerMethod == "codepointcount") {
+            std::string text = argString(0);
+            const unsigned char* bytes = reinterpret_cast<const unsigned char*>(text.data());
+            int64_t count = 0;
+            size_t pos = 0;
+            while (pos < text.size()) {
+                uint32_t cp = 0;
+                int step = evaluatorDecodeUtf8(bytes, text.size(), pos, cp);
+                pos += step > 0 ? static_cast<size_t>(step) : 1;
+                ++count;
+            }
+            return Value::fromInt(count);
+        }
+        if (lowerMethod == "codepointat") {
+            std::string text = argString(0);
+            int64_t offset = argInt(1);
+            if (offset < 0 || static_cast<size_t>(offset) >= text.size()) return Value::fromInt(-1);
+            uint32_t cp = 0;
+            int step = evaluatorDecodeUtf8(reinterpret_cast<const unsigned char*>(text.data()),
+                                           text.size(), static_cast<size_t>(offset), cp);
+            return Value::fromInt(step > 0 ? static_cast<int64_t>(cp) : -1);
+        }
+        if (lowerMethod == "fromcodepoint") {
+            int64_t codepoint = argInt(0);
+            if (codepoint < 0 || codepoint > 0x10FFFF || (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
+                throw RuntimeError("Invalid Unicode code point");
+            }
+            uint32_t cp = static_cast<uint32_t>(codepoint);
+            std::string out;
+            if (cp <= 0x7F) {
+                out.push_back(static_cast<char>(cp));
+            } else if (cp <= 0x7FF) {
+                out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+                out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+            } else if (cp <= 0xFFFF) {
+                out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+                out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+                out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+            } else {
+                out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+                out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+                out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+                out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+            }
+            return Value::fromString(std::move(out));
+        }
         if (lowerMethod == "viewroot") return Value::fromInt(nevaarize::stdlib::TextViewManager::instance().root(argString(0)));
         if (lowerMethod == "viewslice") {
             return Value::fromInt(nevaarize::stdlib::TextViewManager::instance().slice(argInt(0), argInt(1), argInt(2)));
@@ -775,6 +864,29 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (args.empty()) throw RuntimeError("Missing string argument for std.string." + method);
         std::vector<Value> rest(args.begin() + 1, args.end());
         return evalCoreMemberCall(method, args[0], rest);
+    }
+
+    if (moduleName == "math") {
+        if (lowerMethod == "seed") {
+            uint64_t state = static_cast<uint64_t>(argInt(0));
+            evaluatorRngState() = state == 0 ? 0x9E3779B97F4A7C15ULL : state;
+            return Value::fromInt(0);
+        }
+        if (lowerMethod == "random") {
+            double value = static_cast<double>(evaluatorRngNext() >> 11) * (1.0 / 9007199254740992.0);
+            return Value::fromFloat(value);
+        }
+        if (lowerMethod == "randomint") {
+            int64_t minVal = 0;
+            int64_t maxVal = 100;
+            if (args.size() >= 2) { minVal = args[0].intVal; maxVal = args[1].intVal; }
+            else if (args.size() == 1) { maxVal = args[0].intVal; }
+            if (minVal > maxVal) std::swap(minVal, maxVal);
+            uint64_t span = static_cast<uint64_t>(maxVal) - static_cast<uint64_t>(minVal) + 1ULL;
+            uint64_t r = evaluatorRngNext();
+            if (span == 0) return Value::fromInt(static_cast<int64_t>(r));
+            return Value::fromInt(static_cast<int64_t>(static_cast<uint64_t>(minVal) + (r % span)));
+        }
     }
 
     if (moduleName == "json") {

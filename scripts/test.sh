@@ -168,6 +168,28 @@ case "$MODE" in
         echo "[OK] Build completed."
         ;;
 
+    clean-build)
+        echo "[*] Cleaning and compiling baseline release binary in sandbox..."
+        run_sandbox bash -c "make clean && mkdir -p build/tmp && make -j\$(nproc) release"
+        echo "[OK] Clean baseline build completed."
+        ;;
+
+    build-tsan)
+        echo "[*] Compiling ThreadSanitizer binary in sandbox..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) tsan"
+        echo "[OK] TSan build completed (bin/nevaarize-tsan)."
+        ;;
+
+    tsan)
+        if [ -z "${2:-}" ]; then
+            echo "[x] Error: specify script path. Usage: ./scripts/test.sh tsan <path/to/script.nva>"
+            exit 1
+        fi
+        run_sandbox bash -c "test -f bin/nevaarize-tsan || make -j\$(nproc) tsan"
+        echo "[*] Running script with ThreadSanitizer: $2"
+        run_sandbox ./bin/nevaarize-tsan "${@:2}"
+        ;;
+
     build-asan)
         echo "[*] Compiling AddressSanitizer/LeakSanitizer binary in sandbox..."
         run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) asan"

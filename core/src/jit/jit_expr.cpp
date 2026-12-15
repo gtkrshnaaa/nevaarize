@@ -2918,16 +2918,25 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         if (moduleName == "string") {
                             // Check method arity and prepare operands
                             int requiredArgs = 0;
-                            if (memberName == "toUpperCase" || memberName == "toLowerCase" || memberName == "trim" ||
+                            bool isFirstStringArg = (memberName == "toUpperCase" || memberName == "toLowerCase" || memberName == "trim" ||
                                 memberName == "length" || memberName == "Length" || memberName == "byteLength" ||
                                 memberName == "ByteLength" || memberName == "isValidUtf8" || memberName == "IsValidUtf8" ||
+                                memberName == "codePointCount" || memberName == "CodePointCount" ||
                                 memberName == "viewRoot" || memberName == "ViewRoot" || memberName == "viewLength" ||
                                 memberName == "ViewLength" || memberName == "viewToString" || memberName == "ViewToString" ||
-                                memberName == "viewFree" || memberName == "ViewFree") requiredArgs = 1;
+                                memberName == "viewFree" || memberName == "ViewFree");
+                            if (memberName == "fromCodePoint" || memberName == "FromCodePoint") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                slots.resize(1);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_string_from_codepoint), slots, 4);
+                            }
+                            if (isFirstStringArg) requiredArgs = 1;
                             else if (memberName == "split" || memberName == "contains" || memberName == "indexOf" || 
                                 memberName == "startsWith" || memberName == "endsWith" ||
                                 memberName == "charAt" || memberName == "CharAt" ||
                                 memberName == "charCodeAt" || memberName == "CharCodeAt" ||
+                                memberName == "codePointAt" || memberName == "CodePointAt" ||
                                 memberName == "join" || memberName == "repeat" ||
                                 memberName == "viewByteAt" || memberName == "ViewByteAt") requiredArgs = 2;
                             else if (memberName == "replace" || memberName == "substring" || memberName == "Substring" ||
@@ -2960,6 +2969,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "join" || memberName == "Join") { fnPtr = reinterpret_cast<uint64_t>(jit_string_join); retType = 4; }
                             else if (memberName == "repeat" || memberName == "Repeat") { fnPtr = reinterpret_cast<uint64_t>(jit_string_repeat); retType = 4; }
                             else if (memberName == "isValidUtf8" || memberName == "IsValidUtf8") { fnPtr = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); retType = 0; }
+                            else if (memberName == "codePointCount" || memberName == "CodePointCount") { fnPtr = reinterpret_cast<uint64_t>(jit_string_codepoint_count); retType = 0; }
+                            else if (memberName == "codePointAt" || memberName == "CodePointAt") { fnPtr = reinterpret_cast<uint64_t>(jit_string_codepoint_at); retType = 0; }
                             else if (memberName == "viewRoot" || memberName == "ViewRoot") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_root); retType = 0; }
                             else if (memberName == "viewSlice" || memberName == "ViewSlice") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_slice); retType = 0; }
                             else if (memberName == "viewLength" || memberName == "ViewLength") { fnPtr = reinterpret_cast<uint64_t>(jit_string_view_length); retType = 0; }
@@ -3448,6 +3459,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
                                 buf.emit64(1); // Float
                                 return result;
+                            }
+                            if (memberName == "Seed" || memberName == "seed") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                slots.resize(1);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_math_seed), slots, 0);
                             }
                             if (memberName == "Random") {
                                 buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);

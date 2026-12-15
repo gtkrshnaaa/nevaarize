@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <cstring>
+#include "runtime_policy.hpp"
 #include <algorithm>
 #include <csetjmp>
 #include <limits>
@@ -242,7 +243,8 @@ public:
         , stackTop(nullptr)
         , gcInhibitCount(0)
         , bucketCount(0)
-        , tableSize(2048) {
+        , tableSize(2048)
+        , byteBudget(nevaarize::memoryBudgetBytes()) {
         buckets.assign(tableSize, 0);
         markWorklist.reserve(1024);
     }
@@ -271,6 +273,17 @@ public:
      * Allocate zeroed GC-tracked memory after checking adaptive collection thresholds.
      */
     void* allocate(size_t size) {
+        auto exceedsBudget = [&]() {
+            if (byteBudget == 0) return false;
+            if (liveBytes >= byteBudget) return size > 0;
+            return size > byteBudget - liveBytes;
+        };
+        if (exceedsBudget() && !isGCLocked()) {
+            collectFull();
+        }
+        if (exceedsBudget()) {
+            return nullptr;
+        }
         if (!isGCLocked()) {
 #ifdef NEVAARIZE_STRESS_GC
             if (allocsSinceCollect >= 2) {
@@ -664,6 +677,7 @@ private:
     size_t bucketCount;
     size_t tombstoneCount = 0;
     size_t tableSize;
+    size_t byteBudget = 0;
 };
 
 /**

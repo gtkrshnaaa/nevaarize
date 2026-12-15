@@ -17,6 +17,7 @@
 #include <memory>
 #include <thread>
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
 
 namespace nevaarize {
@@ -117,6 +118,9 @@ private:
     std::mutex routesMutex_;
     std::unordered_map<std::string, std::unordered_map<std::string, HTTPHandler>> routes_;
     std::thread serverThread_;
+    std::atomic<int> activeClients_{0};
+    std::mutex clientsMutex_;
+    std::condition_variable clientsCv_;
 
     void acceptLoop();
     void handleClient(int clientSocket);
