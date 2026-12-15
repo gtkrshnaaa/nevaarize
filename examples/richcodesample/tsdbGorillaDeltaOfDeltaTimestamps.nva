@@ -1,0 +1,258 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Gorilla TSDB delta-of-delta compression for integer timestamps
+print("=== Nevaarize TSDB Gorilla Delta Of Delta Timestamps ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+bitPowers = [1]
+bpIdx = 1
+while (bpIdx < 40) {
+    bitPowers.push(bitPowers[bpIdx - 1] * 2)
+    bpIdx = bpIdx + 1
+}
+
+func pushBits(bits, value, width) {
+    i = width - 1
+    while (i >= 0) {
+        bit = (value / bitPowers[i]) % 2
+        bits.push(bit)
+        i = i - 1
+    }
+}
+
+func readBit(bits, state) {
+    pos = state[1]
+    if (pos >= bits.size()) {
+        return 0
+    }
+    b = bits[pos]
+    state[1] = pos + 1
+    return b
+}
+
+func readBits(bits, state, width) {
+    value = 0
+    i = 0
+    while (i < width) {
+        value = value * 2 + readBit(bits, state)
+        i = i + 1
+    }
+    return value
+}
+
+func bucketBits(dod) {
+    if (dod == 0) {
+        return 1
+    }
+    if (dod >= -63 && dod <= 64) {
+        return 9
+    }
+    if (dod >= -255 && dod <= 256) {
+        return 12
+    }
+    if (dod >= -2047 && dod <= 2048) {
+        return 16
+    }
+    return 36
+}
+
+func encodeTimestamps(ts) {
+    bits = []
+    if (ts.size() == 0) {
+        return bits
+    }
+    pushBits(bits, ts[0], 32)
+    if (ts.size() == 1) {
+        return bits
+    }
+    firstDelta = ts[1] - ts[0]
+    pushBits(bits, firstDelta, 14)
+    prevTs = ts[1]
+    prevDelta = firstDelta
+    i = 2
+    while (i < ts.size()) {
+        delta = ts[i] - prevTs
+        dod = delta - prevDelta
+        if (dod == 0) {
+            bits.push(0)
+        } elif (dod >= -63 && dod <= 64) {
+            bits.push(1)
+            bits.push(0)
+            pushBits(bits, dod + 63, 7)
+        } elif (dod >= -255 && dod <= 256) {
+            bits.push(1)
+            bits.push(1)
+            bits.push(0)
+            pushBits(bits, dod + 255, 9)
+        } elif (dod >= -2047 && dod <= 2048) {
+            bits.push(1)
+            bits.push(1)
+            bits.push(1)
+            bits.push(0)
+            pushBits(bits, dod + 2047, 12)
+        } else {
+            bits.push(1)
+            bits.push(1)
+            bits.push(1)
+            bits.push(1)
+            pushBits(bits, dod + 2147483648, 32)
+        }
+        prevTs = ts[i]
+        prevDelta = delta
+        i = i + 1
+    }
+    return bits
+}
+
+func decodeTimestamps(bits) {
+    out = []
+    if (bits.size() == 0) {
+        return out
+    }
+    state = [0]
+    first = readBits(bits, state, 32)
+    out.push(first)
+    if (state[1] >= bits.size()) {
+        return out
+    }
+    firstDelta = readBits(bits, state, 14)
+    second = first + firstDelta
+    out.push(second)
+    prevTs = second
+    prevDelta = firstDelta
+    guard = 0
+    while (state[1] < bits.size() && guard < 100000) {
+        guard = guard + 1
+        b1 = readBit(bits, state)
+        dod = 0
+        if (b1 == 0) {
+            dod = 0
+        } else {
+            b2 = readBit(bits, state)
+            if (b2 == 0) {
+                dod = readBits(bits, state, 7) - 63
+            } else {
+                b3 = readBit(bits, state)
+                if (b3 == 0) {
+                    dod = readBits(bits, state, 9) - 255
+                } else {
+                    b4 = readBit(bits, state)
+                    if (b4 == 0) {
+                        dod = readBits(bits, state, 12) - 2047
+                    } else {
+                        dod = readBits(bits, state, 32) - 2147483648
+                    }
+                }
+            }
+        }
+        delta = prevDelta + dod
+        nextTs = prevTs + delta
+        out.push(nextTs)
+        prevTs = nextTs
+        prevDelta = delta
+    }
+    return out
+}
+
+func arraysEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func runSuite() {
+// Regular sampling: ten timestamps every 60 time units
+regular = []
+i = 0
+while (i < 10) {
+    regular.push(1000 + i * 60)
+    i = i + 1
+}
+bitsRegular = encodeTimestamps(regular)
+expect(bitsRegular.size() == 54, "constant interval sequence must encode to 54 bits")
+expect(arraysEqual(decodeTimestamps(bitsRegular), regular), "regular roundtrip mismatch")
+
+// Branch coverage for all delta-of-delta bucket boundaries
+expect(bucketBits(0) == 1, "zero delta of delta uses one bit")
+expect(bucketBits(64) == 9 && bucketBits(-63) == 9, "seven bit bucket boundaries")
+expect(bucketBits(65) == 12 && bucketBits(-64) == 12, "nine bit bucket boundaries")
+expect(bucketBits(256) == 12 && bucketBits(-255) == 12, "nine bit bucket upper boundaries")
+expect(bucketBits(257) == 16 && bucketBits(-256) == 16, "twelve bit bucket boundaries")
+expect(bucketBits(2048) == 16 && bucketBits(-2047) == 16, "twelve bit bucket upper boundaries")
+expect(bucketBits(2049) == 36 && bucketBits(-2048) == 36, "thirty two bit fallback boundaries")
+
+dods = [5, -2, 0, 64, -63, 65, -64, 256, -255, 257, -256, 2048, -2047, 2049, -2048, 100000, -100000]
+tsB = [1000, 6000]
+prevDeltaB = 5000
+prevTsB = 6000
+expectedBits = 32 + 14
+i = 0
+while (i < dods.size()) {
+    delta = prevDeltaB + dods[i]
+    nextTs = prevTsB + delta
+    tsB.push(nextTs)
+    prevDeltaB = delta
+    prevTsB = nextTs
+    expectedBits = expectedBits + bucketBits(dods[i])
+    i = i + 1
+}
+bitsB = encodeTimestamps(tsB)
+expect(bitsB.size() == expectedBits, "bucket sequence encoded bit count mismatch")
+expect(arraysEqual(decodeTimestamps(bitsB), tsB), "bucket sequence roundtrip mismatch")
+
+// Boundary: empty, single element, and maximal first delta in 14 bits
+emptyEncodedTs = encodeTimestamps([])
+emptyDecodedTs = decodeTimestamps([])
+expect(emptyEncodedTs.size() == 0, "empty timestamp sequence yields zero bits")
+expect(emptyDecodedTs.size() == 0, "empty bit stream decodes to empty sequence")
+single = [77777]
+bitsSingle = encodeTimestamps(single)
+expect(bitsSingle.size() == 32, "single timestamp encodes to 32 bits")
+expect(arraysEqual(decodeTimestamps(bitsSingle), single), "single timestamp roundtrip mismatch")
+edgeStart = [0, 16383, 32766]
+bitsEdge = encodeTimestamps(edgeStart)
+expect(bitsEdge.size() == 32 + 14 + 1, "zero start with constant maximal first delta encodes 47 bits")
+expect(arraysEqual(decodeTimestamps(bitsEdge), edgeStart), "zero start roundtrip mismatch")
+
+// Irregular realistic stream compression check
+pattern = [60, 60, 61, 59, 60, 60, 60, 62]
+irregular = []
+curTs = 100000
+i = 0
+while (i < 60) {
+    irregular.push(curTs)
+    curTs = curTs + pattern[i % pattern.size()]
+    i = i + 1
+}
+bitsIrr = encodeTimestamps(irregular)
+decodedIrr = decodeTimestamps(bitsIrr)
+expect(arraysEqual(decodedIrr, irregular), "irregular stream roundtrip mismatch")
+expect(bitsIrr.size() < irregular.size() * 16, "delta of delta must compress below sixteen bits per timestamp")
+expect(bitsIrr.size() > 64, "irregular compressed stream must exceed header size")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] tsdbGorillaDeltaOfDeltaTimestamps verified in", elapsed, "ms")
+} else {
+    print("[FAIL] tsdbGorillaDeltaOfDeltaTimestamps had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
