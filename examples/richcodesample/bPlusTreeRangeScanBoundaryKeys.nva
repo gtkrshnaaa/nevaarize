@@ -1,0 +1,333 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// B+ Tree range scan iterator over linked leaves with inclusive boundary keys.
+// Forward and reverse scans traverse sibling links between lower and upper bounds.
+
+print("=== Nevaarize B Plus Tree Range Scan Suite ===")
+
+maxKeys = 4
+fails = [0]
+
+nodeKeys = []
+nodeChildren = []
+nodeLeaf = []
+nodeNext = []
+nodePrev = []
+rootId = 0
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] bPlusTreeRangeScanBoundaryKeys " + label)
+    }
+    return 0
+}
+
+func newNode(isLeaf) {
+    id = nodeKeys.size()
+    nodeKeys.push([])
+    nodeChildren.push([])
+    nodeLeaf.push(isLeaf)
+    nodeNext.push(-1)
+    nodePrev.push(-1)
+    return id
+}
+
+func sliceArr(arr, start, endExcl) {
+    res = []
+    i = start
+    while (i < endExcl) {
+        res.push(arr[i])
+        i = i + 1
+    }
+    return res
+}
+
+func insertAt(arr, value, pos) {
+    arr.push(value)
+    i = arr.size() - 1
+    while (i > pos) {
+        arr[i] = arr[i - 1]
+        i = i - 1
+    }
+    arr[pos] = value
+    return 0
+}
+
+func findChildIndex(parent, child) {
+    ch = nodeChildren[parent]
+    i = 0
+    while (i < ch.size()) {
+        if (ch[i] == child) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func insertKey(key) {
+    cur = rootId
+    while (nodeLeaf[cur] == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && key >= ks[i]) {
+            i = i + 1
+        }
+        cur = nodeChildren[cur][i]
+    }
+    ks = nodeKeys[cur]
+    pos = 0
+    while (pos < ks.size() && ks[pos] < key) {
+        pos = pos + 1
+    }
+    if (pos < ks.size() && ks[pos] == key) {
+        return 0
+    }
+    insertAt(ks, key, pos)
+    if (ks.size() <= maxKeys) {
+        return 1
+    }
+
+    mid = ks.size() / 2
+    rightKeys = sliceArr(ks, mid, ks.size())
+    leftKeys = sliceArr(ks, 0, mid)
+    newRight = newNode(1)
+    nodeKeys[cur] = leftKeys
+    nodeKeys[newRight] = rightKeys
+    oldNext = nodeNext[cur]
+    nodeNext[cur] = newRight
+    nodePrev[newRight] = cur
+    nodeNext[newRight] = oldNext
+    if (oldNext != -1) {
+        nodePrev[oldNext] = newRight
+    }
+
+    promoted = rightKeys[0]
+    parent = -1
+    parent = findParent(cur)
+    if (parent == -1) {
+        newRoot = newNode(0)
+        nodeKeys[newRoot] = [promoted]
+        nodeChildren[newRoot] = [cur, newRight]
+        rootId = newRoot
+        return 1
+    }
+    idx = findChildIndex(parent, cur)
+    insertAt(nodeKeys[parent], promoted, idx)
+    insertAt(nodeChildren[parent], newRight, idx + 1)
+
+    curParent = parent
+    while (nodeKeys[curParent].size() > maxKeys) {
+        pk = nodeKeys[curParent]
+        pch = nodeChildren[curParent]
+        midK = pk.size() / 2
+        upKey = pk[midK]
+        rightK = sliceArr(pk, midK + 1, pk.size())
+        leftK = sliceArr(pk, 0, midK)
+        rightC = sliceArr(pch, midK + 1, pch.size())
+        leftC = sliceArr(pch, 0, midK + 1)
+        newInt = newNode(0)
+        nodeKeys[curParent] = leftK
+        nodeChildren[curParent] = leftC
+        nodeKeys[newInt] = rightK
+        nodeChildren[newInt] = rightC
+        grand = findParent(curParent)
+        if (grand == -1) {
+            newRoot2 = newNode(0)
+            nodeKeys[newRoot2] = [upKey]
+            nodeChildren[newRoot2] = [curParent, newInt]
+            rootId = newRoot2
+            return 1
+        }
+        gIdx = findChildIndex(grand, curParent)
+        insertAt(nodeKeys[grand], upKey, gIdx)
+        insertAt(nodeChildren[grand], newInt, gIdx + 1)
+        curParent = grand
+    }
+    return 1
+}
+
+func findParent(target) {
+    i = 0
+    while (i < nodeLeaf.size()) {
+        if (nodeLeaf[i] == 0) {
+            ch = nodeChildren[i]
+            j = 0
+            while (j < ch.size()) {
+                if (ch[j] == target) {
+                    return i
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func findStartLeaf(low) {
+    cur = rootId
+    while (nodeLeaf[cur] == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && low >= ks[i]) {
+            i = i + 1
+        }
+        cur = nodeChildren[cur][i]
+    }
+    return cur
+}
+
+func rangeScan(low, high) {
+    res = []
+    if (low > high) {
+        return res
+    }
+    cur = findStartLeaf(low)
+    done = 0
+    while (cur != -1 && done == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && done == 0) {
+            if (ks[i] >= low) {
+                if (ks[i] > high) {
+                    done = 1
+                } else {
+                    res.push(ks[i])
+                }
+            }
+            i = i + 1
+        }
+        cur = nodeNext[cur]
+    }
+    return res
+}
+
+func rangeScanReverse(low, high) {
+    res = []
+    if (low > high) {
+        return res
+    }
+    cur = findStartLeaf(high)
+    done = 0
+    while (cur != -1 && done == 0) {
+        ks = nodeKeys[cur]
+        i = ks.size() - 1
+        while (i >= 0 && done == 0) {
+            if (ks[i] <= high) {
+                if (ks[i] < low) {
+                    done = 1
+                } else {
+                    res.push(ks[i])
+                }
+            }
+            i = i - 1
+        }
+        cur = nodePrev[cur]
+    }
+    return res
+}
+
+func sumArray(arr) {
+    total = 0
+    i = 0
+    while (i < arr.size()) {
+        total = total + arr[i]
+        i = i + 1
+    }
+    return total
+}
+
+func checkLeafChain(leafIds) {
+    cur = findStartLeaf(-1000000)
+    prev = -1
+    ok = 1
+    count = 0
+    while (cur != -1) {
+        if (nodePrev[cur] != prev) {
+            ok = 0
+        }
+        if (nodeLeaf[cur] != 1) {
+            ok = 0
+        }
+        ks = nodeKeys[cur]
+        j = 1
+        while (j < ks.size()) {
+            if (ks[j] <= ks[j - 1]) {
+                ok = 0
+            }
+            j = j + 1
+        }
+        leafIds.push(cur)
+        count = count + 1
+        prev = cur
+        cur = nodeNext[cur]
+    }
+    return ok
+}
+
+rootId = newNode(1)
+key = 2
+while (key <= 40) {
+    insertKey(key)
+    key = key + 2
+}
+check(nodeKeys[rootId].size() > 0 && nodeLeaf[rootId] == 0, "twenty even keys produce multi level tree")
+
+leafIds = []
+check(checkLeafChain(leafIds) == 1, "linked leaves are sorted and bidirectionally consistent")
+check(leafIds.size() >= 4, "insertions produce multiple linked leaves")
+
+full = rangeScan(-5, 100)
+check(full.size() == 20, "full inclusive range returns all keys")
+check(sumArray(full) == 420, "full range key sum matches arithmetic series")
+check(full[0] == 2 && full[19] == 40, "full range boundary endpoints are exact")
+
+fullRev = rangeScanReverse(-5, 100)
+check(fullRev.size() == 20, "reverse full range returns all keys")
+check(fullRev[0] == 40 && fullRev[19] == 2, "reverse scan starts at upper key and ends at lower key")
+revMatches = 1
+i = 0
+while (i < full.size()) {
+    if (full[i] != fullRev[fullRev.size() - 1 - i]) {
+        revMatches = 0
+    }
+    i = i + 1
+}
+check(revMatches == 1, "reverse scan equals reversal of forward scan")
+
+oneLow = rangeScan(2, 2)
+check(oneLow.size() == 1 && oneLow[0] == 2, "single key range at minimum boundary")
+oneHigh = rangeScan(40, 40)
+check(oneHigh.size() == 1 && oneHigh[0] == 40, "single key range at maximum boundary")
+
+boundA = rangeScan(1, 3)
+check(boundA.size() == 1 && boundA[0] == 2, "range brackets min boundary with absent odd endpoints")
+boundB = rangeScan(38, 42)
+check(boundB.size() == 2 && boundB[0] == 38 && boundB[1] == 40, "range crosses max boundary with one absent endpoint")
+boundC = rangeScan(19, 21)
+check(boundC.size() == 1 && boundC[0] == 20, "range centered on gap returns single interior key")
+boundD = rangeScan(5, 15)
+check(boundD.size() == 5 && boundD[0] == 6 && boundD[4] == 14, "interior inclusive range spans multiple keys")
+boundDRev = rangeScanReverse(5, 15)
+check(boundDRev.size() == 5 && boundDRev[0] == 14 && boundDRev[4] == 6, "interior reverse range orders descending")
+
+emptyBefore = rangeScan(-10, 1)
+check(emptyBefore.size() == 0, "range below minimum returns empty")
+emptyAfter = rangeScan(41, 60)
+check(emptyAfter.size() == 0, "range above maximum returns empty")
+emptyGap = rangeScan(42, 41)
+check(emptyGap.size() == 0, "inverted range returns empty")
+emptyOdd = rangeScan(21, 21)
+check(emptyOdd.size() == 0, "range at absent odd key returns empty")
+emptyRev = rangeScanReverse(41, 60)
+check(emptyRev.size() == 0, "reverse range above maximum returns empty")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] bPlusTreeRangeScanBoundaryKeys verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bPlusTreeRangeScanBoundaryKeys had", fails[0], "failed assertions")
+}
