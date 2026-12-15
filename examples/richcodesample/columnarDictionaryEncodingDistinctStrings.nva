@@ -1,0 +1,159 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Columnar dictionary encoding replacing repeated string values with integer keys.
+
+print("=== Nevaarize Columnar Dictionary Encoding Suite ===")
+
+func encodeStringColumn(values) {
+    dict = []
+    keys = []
+    dictIndex = {}
+    i = 0
+    while (i < values.size()) {
+        v = values[i]
+        if (dictIndex.has(v)) {
+            keys.push(dictIndex[v])
+        } else {
+            newId = dict.size()
+            dict.push(v)
+            dictIndex[v] = newId
+            keys.push(newId)
+        }
+        i = i + 1
+    }
+    return [dict, keys, dictIndex]
+}
+
+func decodeStringColumn(dict, keys) {
+    out = []
+    i = 0
+    while (i < keys.size()) {
+        out.push(dict[keys[i]])
+        i = i + 1
+    }
+    return out
+}
+
+func sameStringList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameIntList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func dictBitsForCardinality(card) {
+    if (card <= 1) { return 0 }
+    bits = 0
+    cap = 1
+    while (cap < card) {
+        cap = cap * 2
+        bits = bits + 1
+    }
+    return bits
+}
+
+failures = 0
+
+raw = ["red", "blue", "red", "green", "blue", "red", "yellow", "green", "red", "blue"]
+encoded = encodeStringColumn(raw)
+dict = encoded[0]
+keys = encoded[1]
+indexMap = encoded[2]
+
+if (dict.size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] dictionary cardinality should be four, got", dict.size())
+}
+if (!sameStringList(dict, ["red", "blue", "green", "yellow"])) {
+    failures = failures + 1
+    print("  [FAIL] dictionary ordering mismatch")
+}
+if (!sameIntList(keys, [0, 1, 0, 2, 1, 0, 3, 2, 0, 1])) {
+    failures = failures + 1
+    print("  [FAIL] encoded key sequence mismatch")
+}
+if (!sameStringList(decodeStringColumn(dict, keys), raw)) {
+    failures = failures + 1
+    print("  [FAIL] dictionary decode did not reconstruct input")
+}
+if (!indexMap.has("red") || indexMap["red"] != 0 || indexMap["blue"] != 1) {
+    failures = failures + 1
+    print("  [FAIL] repeated string lookup mismatch")
+}
+if (indexMap["green"] != 2 || indexMap["yellow"] != 3) {
+    failures = failures + 1
+    print("  [FAIL] distinct string lookup mismatch")
+}
+if (keys.size() != raw.size() || dict.size() >= raw.size()) {
+    failures = failures + 1
+    print("  [FAIL] dictionary should compress repeated values")
+}
+
+// Boundary: a single repeated value maps to key zero.
+singleEncoded = encodeStringColumn(["same", "same", "same"])
+if (singleEncoded[0].size() != 1 || !sameIntList(singleEncoded[1], [0, 0, 0])) {
+    failures = failures + 1
+    print("  [FAIL] single value column encoding mismatch")
+}
+if (!sameStringList(decodeStringColumn(singleEncoded[0], singleEncoded[1]), ["same", "same", "same"])) {
+    failures = failures + 1
+    print("  [FAIL] single value decode mismatch")
+}
+
+// Boundary: all distinct values produce sequential keys.
+distinctRaw = ["alpha", "beta", "gamma"]
+distinctEncoded = encodeStringColumn(distinctRaw)
+if (distinctEncoded[0].size() != 3 || !sameIntList(distinctEncoded[1], [0, 1, 2])) {
+    failures = failures + 1
+    print("  [FAIL] all distinct column encoding mismatch")
+}
+if (!sameStringList(decodeStringColumn(distinctEncoded[0], distinctEncoded[1]), distinctRaw)) {
+    failures = failures + 1
+    print("  [FAIL] all distinct decode mismatch")
+}
+
+// Boundary: empty column yields an empty dictionary and no keys.
+emptyEncoded = encodeStringColumn([])
+if (emptyEncoded[0].size() != 0 || emptyEncoded[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty column encoding should be empty")
+}
+if (decodeStringColumn(emptyEncoded[0], emptyEncoded[1]).size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty column decode should be empty")
+}
+
+// Cardinality bit widths for common dictionary sizes.
+if (dictBitsForCardinality(0) != 0 || dictBitsForCardinality(1) != 0) {
+    failures = failures + 1
+    print("  [FAIL] dictionary width for zero or one entry mismatch")
+}
+if (dictBitsForCardinality(2) != 1 || dictBitsForCardinality(3) != 2 || dictBitsForCardinality(4) != 2) {
+    failures = failures + 1
+    print("  [FAIL] dictionary width for small cardinalities mismatch")
+}
+if (dictBitsForCardinality(5) != 3 || dictBitsForCardinality(8) != 3 || dictBitsForCardinality(9) != 4) {
+    failures = failures + 1
+    print("  [FAIL] dictionary width for boundary cardinalities mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] columnarDictionaryEncodingDistinctStrings verified in", elapsed, "ms")
+} else {
+    print("[FAIL] columnarDictionaryEncodingDistinctStrings had", failures, "assertion failures")
+}
