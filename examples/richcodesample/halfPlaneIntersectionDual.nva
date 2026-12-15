@@ -1,0 +1,103 @@
+import stdlib time as t
+
+print("=== Nevaarize Half-Plane Intersection via Clipping ===")
+suiteStartTime = t.millis()
+
+func halfPlaneValue(point, plane) {
+    return plane[0] * point[0] + plane[1] * point[1] - plane[2]
+}
+
+func clipPolygonHalfPlane(poly, plane) {
+    if (poly.size() == 0) {
+        return []
+    }
+    result = []
+    i = 0
+    while (i < poly.size()) {
+        current = poly[i]
+        next = poly[(i + 1) % poly.size()]
+        vCurrent = halfPlaneValue(current, plane)
+        vNext = halfPlaneValue(next, plane)
+        currentInside = 0
+        if (vCurrent <= 0.0000001) {
+            currentInside = 1
+        }
+        nextInside = 0
+        if (vNext <= 0.0000001) {
+            nextInside = 1
+        }
+        if (currentInside == 1) {
+            if (nextInside == 1) {
+                result.push(next)
+            } else {
+                denom = vCurrent - vNext
+                if (denom > -0.0000001 && denom < 0.0000001) {
+                    denom = 0.0000001
+                }
+                ratio = (vCurrent * 1.0) / denom
+                ix = current[0] + ratio * (next[0] - current[0])
+                iy = current[1] + ratio * (next[1] - current[1])
+                result.push([ix, iy])
+            }
+        } else {
+            if (nextInside == 1) {
+                denom = vCurrent - vNext
+                if (denom > -0.0000001 && denom < 0.0000001) {
+                    denom = 0.0000001
+                }
+                ratio = (vCurrent * 1.0) / denom
+                ix = current[0] + ratio * (next[0] - current[0])
+                iy = current[1] + ratio * (next[1] - current[1])
+                result.push([ix, iy])
+                result.push(next)
+            }
+        }
+        i = i + 1
+    }
+    return result
+}
+
+func intersectHalfPlanes(planes) {
+    poly = [[-100, -100], [100, -100], [100, 100], [-100, 100]]
+    i = 0
+    while (i < planes.size()) {
+        poly = clipPolygonHalfPlane(poly, planes[i])
+        i = i + 1
+    }
+    return poly
+}
+
+func polygonArea(poly) {
+    if (poly.size() < 3) {
+        return 0.0
+    }
+    area = 0.0
+    i = 0
+    while (i < poly.size()) {
+        j = (i + 1) % poly.size()
+        area = area + poly[i][0] * poly[j][1] - poly[i][1] * poly[j][0]
+        i = i + 1
+    }
+    if (area < 0) {
+        area = -area
+    }
+    return area / 2.0
+}
+
+squarePlanes = [[1, 0, 10], [-1, 0, 0], [0, 1, 5], [0, -1, 0]]
+squarePoly = intersectHalfPlanes(squarePlanes)
+squareArea = polygonArea(squarePoly)
+
+trianglePlanes = [[-1, 0, 0], [0, -1, 0], [1, 1, 4]]
+trianglePoly = intersectHalfPlanes(trianglePlanes)
+triangleArea = polygonArea(trianglePoly)
+
+print("  rectangle vertices:", squarePoly.size(), "area:", squareArea)
+print("  triangle vertices:", trianglePoly.size(), "area:", triangleArea)
+
+if (squarePoly.size() == 4 && squareArea > 49.99 && squareArea < 50.01 && trianglePoly.size() == 3 && triangleArea > 7.99 && triangleArea < 8.01) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] halfPlaneIntersectionDual verified in", elapsed, "ms")
+} else {
+    print("[FAIL] halfPlaneIntersectionDual invariants violated")
+}
