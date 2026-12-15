@@ -1,0 +1,168 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Sliding window counter rate limiter weighted approximation between two windows
+
+print("=== Nevaarize Sliding Window Counter Weighted Approximation Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+// State layout: [windowStartMs, prevCount, currCount, lastTimeMs, allowed, rejected]
+func createWindowCounter() {
+    return [0, 0, 0, 0, 0, 0]
+}
+
+func weightedEstimateScaled(state, nowMs, windowMs) {
+    elapsed = nowMs - state[0]
+    if (elapsed < 0) { elapsed = 0 }
+    if (elapsed > windowMs) { elapsed = windowMs }
+    prevWeight = windowMs - elapsed
+    return state[2] * windowMs + state[1] * prevWeight
+}
+
+func slidingWeightedAllow(state, nowMs, limit, windowMs) {
+    if (nowMs < state[3]) {
+        state[5] = state[5] + 1
+        return 0
+    }
+    targetStart = nowMs - (nowMs % windowMs)
+    if (targetStart > state[0]) {
+        diff = targetStart - state[0]
+        if (diff == windowMs) {
+            state[1] = state[2]
+        } else {
+            state[1] = 0
+        }
+        state[2] = 0
+        state[0] = targetStart
+    }
+    estimatedScaled = weightedEstimateScaled(state, nowMs, windowMs)
+    limitScaled = limit * windowMs
+    if (estimatedScaled + windowMs <= limitScaled) {
+        state[2] = state[2] + 1
+        state[3] = nowMs
+        state[4] = state[4] + 1
+        return 1
+    }
+    state[3] = nowMs
+    state[5] = state[5] + 1
+    return 0
+}
+
+// Case 1: previous window weight decays linearly and reaches exact limit
+wc1 = createWindowCounter()
+i = 0
+while (i < 4) {
+    check(slidingWeightedAllow(wc1, 0, 4, 1000) == 1, "case1 fill window zero")
+    i = i + 1
+}
+check(wc1[2] == 4 && wc1[1] == 0, "case1 window zero counts")
+// New window at 1500 keeps previous count weighted at half
+check(slidingWeightedAllow(wc1, 1500, 4, 1000) == 1, "case1 first weighted request at half")
+check(slidingWeightedAllow(wc1, 1500, 4, 1000) == 1, "case1 second weighted request reaches limit")
+check(slidingWeightedAllow(wc1, 1500, 4, 1000) == 0, "case1 third weighted request rejected")
+check(wc1[0] == 1000 && wc1[1] == 4 && wc1[2] == 2, "case1 rollover and current count")
+check(weightedEstimateScaled(wc1, 1500, 1000) == 4000, "case1 exact estimate at limit scale")
+check(slidingWeightedAllow(wc1, 1600, 4, 1000) == 0, "case1 slightly later still over")
+check(weightedEstimateScaled(wc1, 2000, 1000) == 2000, "case1 previous window weight reaches zero")
+check(slidingWeightedAllow(wc1, 2000, 4, 1000) == 1, "case1 accept with no previous weight")
+check(slidingWeightedAllow(wc1, 2000, 4, 1000) == 1, "case1 second accept at window end")
+check(slidingWeightedAllow(wc1, 2000, 4, 1000) == 0, "case1 full current window rejects")
+
+// Case 2: next rollover carries current count as previous
+wc2 = createWindowCounter()
+i = 0
+while (i < 4) {
+    slidingWeightedAllow(wc2, 0, 4, 1000)
+    i = i + 1
+}
+check(slidingWeightedAllow(wc2, 1000, 4, 1000) == 0, "case2 new window starts fully weighted at limit")
+check(wc2[0] == 1000 && wc2[1] == 4 && wc2[2] == 0, "case2 prev carries four")
+check(slidingWeightedAllow(wc2, 1500, 4, 1000) == 1, "case2 half decay allows request")
+check(slidingWeightedAllow(wc2, 1500, 4, 1000) == 1, "case2 half decay allows second")
+check(slidingWeightedAllow(wc2, 1500, 4, 1000) == 0, "case2 third rejected at limit")
+check(slidingWeightedAllow(wc2, 2000, 4, 1000) == 1, "case2 next window carries two as previous")
+check(wc2[1] == 2 && wc2[2] == 1, "case2 rollover prev two curr one")
+check(slidingWeightedAllow(wc2, 2000, 4, 1000) == 1, "case2 second request at full estimate")
+check(wc2[2] == 2, "case2 current count reaches two")
+check(slidingWeightedAllow(wc2, 2000, 4, 1000) == 0, "case2 third request exceeds estimate")
+
+// Case 3: skipped windows reset previous counter
+wc3 = createWindowCounter()
+i = 0
+while (i < 3) {
+    slidingWeightedAllow(wc3, 0, 3, 500)
+    i = i + 1
+}
+check(wc3[2] == 3, "case3 filled first window")
+check(slidingWeightedAllow(wc3, 2000, 3, 500) == 1, "case3 after skipping windows starts fresh")
+check(wc3[1] == 0 && wc3[2] == 1 && wc3[0] == 2000, "case3 skipped windows clear previous")
+check(slidingWeightedAllow(wc3, 2000, 3, 500) == 1, "case3 fresh window second request")
+check(slidingWeightedAllow(wc3, 2000, 3, 500) == 1, "case3 fresh window third request")
+check(slidingWeightedAllow(wc3, 2000, 3, 500) == 0, "case3 fresh window fourth rejected")
+
+// Case 4: exact half weighting with limit three
+wc4 = createWindowCounter()
+i = 0
+while (i < 3) {
+    slidingWeightedAllow(wc4, 0, 3, 500)
+    i = i + 1
+}
+check(slidingWeightedAllow(wc4, 250, 3, 500) == 0, "case4 same window full rejects")
+check(slidingWeightedAllow(wc4, 750, 3, 500) == 1, "case4 half weight allows one")
+check(slidingWeightedAllow(wc4, 750, 3, 500) == 0, "case4 half weight blocks second")
+check(weightedEstimateScaled(wc4, 750, 500) == 1250, "case4 estimate scaled near limit")
+check(slidingWeightedAllow(wc4, 1000, 3, 500) == 1, "case4 rollover with one previous")
+check(wc4[1] == 1 && wc4[2] == 1, "case4 rollover counts")
+
+// Case 5: non-monotonic timestamp rejected without modifying window state
+wc5 = createWindowCounter()
+check(slidingWeightedAllow(wc5, 400, 2, 1000) == 1, "case5 initial request in window zero")
+startBefore = wc5[0]
+prevBefore = wc5[1]
+currBefore = wc5[2]
+check(slidingWeightedAllow(wc5, 300, 2, 1000) == 0, "case5 rollback rejected")
+check(wc5[0] == startBefore && wc5[1] == prevBefore && wc5[2] == currBefore, "case5 window state preserved")
+check(slidingWeightedAllow(wc5, 500, 2, 1000) == 1, "case5 forward request accepted")
+
+// Case 6: randomized deterministic stress with invariant checks
+wc6 = createWindowCounter()
+seed = 31337
+now = 0
+limit6 = 5
+window6 = 300
+stressErrors = 0
+step = 0
+while (step < 250) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    now = now + (seed % 23)
+    res = slidingWeightedAllow(wc6, now, limit6, window6)
+    est = weightedEstimateScaled(wc6, now, window6)
+    if (est > limit6 * window6) {
+        stressErrors = stressErrors + 1
+    }
+    if (wc6[2] > limit6) {
+        stressErrors = stressErrors + 1
+    }
+    if (res == 1 && wc6[2] == 0) {
+        stressErrors = stressErrors + 1
+    }
+    step = step + 1
+}
+check(stressErrors == 0, "case6 weighted counter invariants")
+check(wc6[4] + wc6[5] == 250, "case6 request accounting")
+check(wc6[4] > 0 && wc6[5] > 0, "case6 mixed decisions")
+print("  Weighted stress allowed:", wc6[4], "rejected:", wc6[5], "errors:", stressErrors)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] slidingWindowCounterWeightedApproximation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] slidingWindowCounterWeightedApproximation had", failureCount[0], "assertion failures")
+}
