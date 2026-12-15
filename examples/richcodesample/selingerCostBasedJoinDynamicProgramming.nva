@@ -1,0 +1,274 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Selinger cost-based query optimizer using subset dynamic programming
+print("=== Nevaarize Selinger Cost-Based Join Dynamic Programming ===")
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func buildAccessPaths(cards, predPct) {
+    n = cards.size()
+    seq = []
+    idx = []
+    base = []
+    methods = []
+    i = 0
+    while (i < n) {
+        seqCost = cards[i]
+        idxCost = 10 + (cards[i] * predPct[i] * 3) / 100
+        seq.push(seqCost)
+        idx.push(idxCost)
+        if (idxCost < seqCost) {
+            base.push(idxCost)
+            methods.push("idx")
+        } else {
+            base.push(seqCost)
+            methods.push("seq")
+        }
+        i = i + 1
+    }
+    return [seq, idx, base, methods]
+}
+
+func buildSubsetCards(cards, joinSelPct) {
+    n = cards.size()
+    totalMasks = 1 << n
+    subsetCard = []
+    i = 0
+    while (i < totalMasks) {
+        subsetCard.push(0)
+        i = i + 1
+    }
+    mask = 1
+    while (mask < totalMasks) {
+        lowIdx = 0
+        while (((mask >> lowIdx) & 1) == 0) {
+            lowIdx = lowIdx + 1
+        }
+        rest = mask ^ (1 << lowIdx)
+        if (rest == 0) {
+            subsetCard[mask] = cards[lowIdx]
+        } else {
+            est = (subsetCard[rest] * cards[lowIdx] * joinSelPct) / 100
+            if (est < 1) { est = 1 }
+            subsetCard[mask] = est
+        }
+        mask = mask + 1
+    }
+    return subsetCard
+}
+
+func planCost(order, base, subsetCard) {
+    total = 0
+    mask = 0
+    idx = 0
+    while (idx < order.size()) {
+        rel = order[idx]
+        total = total + base[rel]
+        mask = mask | (1 << rel)
+        if (idx >= 1) {
+            total = total + 2 * subsetCard[mask]
+        }
+        idx = idx + 1
+    }
+    return total
+}
+
+func solveDp(n, base, subsetCard) {
+    totalMasks = 1 << n
+    dpCost = []
+    bestLast = []
+    i = 0
+    while (i < totalMasks) {
+        dpCost.push(-1)
+        bestLast.push(-1)
+        i = i + 1
+    }
+    mask = 1
+    while (mask < totalMasks) {
+        if ((mask & (mask - 1)) == 0) {
+            b = 0
+            while (((mask >> b) & 1) == 0) {
+                b = b + 1
+            }
+            dpCost[mask] = base[b]
+            bestLast[mask] = b
+        } else {
+            joinCost = 2 * subsetCard[mask]
+            best = -1
+            bestRel = -1
+            r = 0
+            while (r < n) {
+                if (((mask >> r) & 1) == 1) {
+                    rest = mask ^ (1 << r)
+                    cand = dpCost[rest] + base[r] + joinCost
+                    if (best < 0 || cand < best) {
+                        best = cand
+                        bestRel = r
+                    }
+                }
+                r = r + 1
+            }
+            dpCost[mask] = best
+            bestLast[mask] = bestRel
+        }
+        mask = mask + 1
+    }
+    full = totalMasks - 1
+    rev = []
+    cur = full
+    while (cur != 0) {
+        rel = bestLast[cur]
+        rev.push(rel)
+        cur = cur ^ (1 << rel)
+    }
+    order = []
+    k = rev.size() - 1
+    while (k >= 0) {
+        order.push(rev[k])
+        k = k - 1
+    }
+    return [dpCost[full], order, dpCost, bestLast]
+}
+
+func genPermutations(n, used, path, outPerms) {
+    if (path.size() == n) {
+        cp = []
+        i = 0
+        while (i < n) {
+            cp.push(path[i])
+            i = i + 1
+        }
+        outPerms.push(cp)
+        return
+    }
+    i = 0
+    while (i < n) {
+        if (used[i] == 0) {
+            used[i] = 1
+            path.push(i)
+            genPermutations(n, used, path, outPerms)
+            path.pop()
+            used[i] = 0
+        }
+        i = i + 1
+    }
+}
+
+func bruteForce(n, base, subsetCard) {
+    used = []
+    i = 0
+    while (i < n) {
+        used.push(0)
+        i = i + 1
+    }
+    outPerms = []
+    genPermutations(n, used, [], outPerms)
+    bestCost = -1
+    bestOrder = []
+    p = 0
+    while (p < outPerms.size()) {
+        perm = outPerms[p]
+        c = planCost(perm, base, subsetCard)
+        if (bestCost < 0 || c < bestCost) {
+            bestCost = c
+            bestOrder = perm
+        }
+        p = p + 1
+    }
+    return [bestCost, bestOrder, outPerms.size()]
+}
+
+func validPermutation(order, n) {
+    if (order.size() != n) { return 0 }
+    seen = []
+    i = 0
+    while (i < n) {
+        seen.push(0)
+        i = i + 1
+    }
+    j = 0
+    while (j < n) {
+        if (order[j] < 0 || order[j] >= n) { return 0 }
+        if (seen[order[j]] == 1) { return 0 }
+        seen[order[j]] = 1
+        j = j + 1
+    }
+    return 1
+}
+
+fails = 0
+
+// Scenario A: four relations, selective filters favor index scans, uniform join selectivity
+cardsA = [120, 60, 30, 8]
+predA = [5, 10, 20, 100]
+joinSelA = 25
+accessA = buildAccessPaths(cardsA, predA)
+baseA = accessA[2]
+methodsA = accessA[3]
+subsetA = buildSubsetCards(cardsA, joinSelA)
+dpA = solveDp(4, baseA, subsetA)
+bruteA = bruteForce(4, baseA, subsetA)
+fails = fails + (1 - ok(validPermutation(dpA[1], 4) == 1))
+fails = fails + (1 - ok(planCost(dpA[1], baseA, subsetA) == dpA[0]))
+fails = fails + (1 - ok(dpA[0] == bruteA[0]))
+fails = fails + (1 - ok(bruteA[2] == 24))
+fails = fails + (1 - ok(dpA[1][0] == 3 && dpA[1][1] == 2 && dpA[1][2] == 1 && dpA[1][3] == 0))
+fails = fails + (1 - ok(methodsA[0] == "idx" && methodsA[1] == "idx" && methodsA[2] == "idx" && methodsA[3] == "seq"))
+fails = fails + (1 - ok(accessA[0][3] == 8 && accessA[1][3] == 34))
+print("Scenario A optimal cost", dpA[0], "order", dpA[1][0], dpA[1][1], dpA[1][2], dpA[1][3], "brute permutations", bruteA[2])
+
+// Scenario B: three relations with full selectivity predicates on two relations
+cardsB = [100, 100, 100]
+predB = [5, 100, 100]
+joinSelB = 10
+accessB = buildAccessPaths(cardsB, predB)
+baseB = accessB[2]
+methodsB = accessB[3]
+subsetB = buildSubsetCards(cardsB, joinSelB)
+dpB = solveDp(3, baseB, subsetB)
+bruteB = bruteForce(3, baseB, subsetB)
+fails = fails + (1 - ok(validPermutation(dpB[1], 3) == 1))
+fails = fails + (1 - ok(planCost(dpB[1], baseB, subsetB) == dpB[0]))
+fails = fails + (1 - ok(dpB[0] == bruteB[0]))
+fails = fails + (1 - ok(methodsB[0] == "idx" && methodsB[1] == "seq" && methodsB[2] == "seq"))
+fails = fails + (1 - ok(subsetB[3] == 1000))
+print("Scenario B optimal cost", dpB[0], "order", dpB[1][0], dpB[1][1], dpB[1][2])
+
+// Scenario C: single relation boundary
+cardsC = [50]
+predC = [100]
+accessC = buildAccessPaths(cardsC, predC)
+baseC = accessC[2]
+subsetC = buildSubsetCards(cardsC, 50)
+dpC = solveDp(1, baseC, subsetC)
+bruteC = bruteForce(1, baseC, subsetC)
+fails = fails + (1 - ok(validPermutation(dpC[1], 1) == 1))
+fails = fails + (1 - ok(dpC[1][0] == 0 && dpC[0] == 50))
+fails = fails + (1 - ok(dpC[0] == bruteC[0]))
+fails = fails + (1 - ok(accessC[3][0] == "seq"))
+
+// Scenario D: two relation tie in access costs and pair cardinality
+cardsD = [20, 20]
+predD = [5, 5]
+accessD = buildAccessPaths(cardsD, predD)
+baseD = accessD[2]
+subsetD = buildSubsetCards(cardsD, 25)
+dpD = solveDp(2, baseD, subsetD)
+bruteD = bruteForce(2, baseD, subsetD)
+fails = fails + (1 - ok(validPermutation(dpD[1], 2) == 1))
+fails = fails + (1 - ok(planCost(dpD[1], baseD, subsetD) == dpD[0]))
+fails = fails + (1 - ok(dpD[0] == bruteD[0]))
+fails = fails + (1 - ok(subsetD[3] == 100))
+fails = fails + (1 - ok(baseD[0] == 13 && baseD[1] == 13))
+print("Scenario D cost", dpD[0], "pair cardinality", subsetD[3], "methods", accessD[3][0], accessD[3][1])
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] selingerCostBasedJoinDynamicProgramming verified in", elapsed, "ms")
+} else {
+    print("[FAIL] selingerCostBasedJoinDynamicProgramming assertion failures:", fails)
+}
