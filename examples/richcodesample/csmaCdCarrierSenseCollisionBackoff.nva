@@ -1,0 +1,278 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize CSMA CD Carrier Sense Collision Backoff Suite ===")
+
+// Station layout: [remaining, backoff, collisionCount, lifetimeCollisions, deferrals]
+// Result layout:
+// [0] delivered, [1] idleSlots, [2] busySlots, [3] collisionEvents,
+// [4] collisionParticipations, [5] carrierSenses, [6] slots,
+// [7] backoffViolations, [8] stations, [9] totalPackets
+
+func csmaNextRand(state) {
+    seed = state[0]
+    seed = (seed * 25173 + 13849) % 65536
+    state[0] = seed
+    return seed
+}
+
+func truncatedWindow(collisionCount, maxExp) {
+    exp = collisionCount
+    if (exp > maxExp) {
+        exp = maxExp
+    }
+    if (exp < 0) {
+        exp = 0
+    }
+    window = 1
+    i = 0
+    while (i < exp) {
+        window = window * 2
+        i = i + 1
+    }
+    return window
+}
+
+func simulateCsmaCd(numStations, packetsPerStation, frameSlots, jamSlots, maxExp, seed, maxSlots) {
+    stations = []
+    i = 0
+    while (i < numStations) {
+        stations.push([packetsPerStation, 0, 0, 0, 0])
+        i = i + 1
+    }
+    totalPackets = numStations * packetsPerStation
+    randState = [seed]
+    delivered = 0
+    idleSlots = 0
+    busySlots = 0
+    collisionEvents = 0
+    collisionParticipations = 0
+    carrierSenses = 0
+    slots = 0
+    backoffViolations = 0
+    busBusy = 0
+    busMode = 0
+    activeSender = -1
+    while (slots < maxSlots && delivered < totalPackets) {
+        slots = slots + 1
+        if (busBusy > 0) {
+            busySlots = busySlots + 1
+            i = 0
+            while (i < numStations) {
+                if (stations[i][0] > 0 && i != activeSender) {
+                    carrierSenses = carrierSenses + 1
+                    if (stations[i][1] == 0) {
+                        stations[i][4] = stations[i][4] + 1
+                    }
+                }
+                i = i + 1
+            }
+            busBusy = busBusy - 1
+            if (busBusy == 0 && busMode == 1) {
+                if (activeSender >= 0) {
+                    stations[activeSender][0] = stations[activeSender][0] - 1
+                    stations[activeSender][2] = 0
+                    activeSender = -1
+                }
+                delivered = delivered + 1
+                busMode = 0
+            } elif (busBusy == 0 && busMode == 2) {
+                busMode = 0
+            }
+        } else {
+            attempting = []
+            i = 0
+            while (i < numStations) {
+                if (stations[i][0] > 0 && stations[i][1] == 0) {
+                    attempting.push(i)
+                }
+                i = i + 1
+            }
+            k = attempting.size()
+            if (k == 0) {
+                idleSlots = idleSlots + 1
+                i = 0
+                while (i < numStations) {
+                    if (stations[i][0] > 0 && stations[i][1] > 0) {
+                        stations[i][1] = stations[i][1] - 1
+                    }
+                    i = i + 1
+                }
+            } elif (k == 1) {
+                busySlots = busySlots + 1
+                sender = attempting[0]
+                activeSender = sender
+                busMode = 1
+                if (frameSlots <= 1) {
+                    stations[sender][0] = stations[sender][0] - 1
+                    stations[sender][2] = 0
+                    activeSender = -1
+                    delivered = delivered + 1
+                    busMode = 0
+                    busBusy = 0
+                } else {
+                    busBusy = frameSlots - 1
+                }
+            } else {
+                collisionEvents = collisionEvents + 1
+                busySlots = busySlots + 1
+                busMode = 2
+                activeSender = -1
+                busBusy = jamSlots
+                a = 0
+                while (a < k) {
+                    idx = attempting[a]
+                    stations[idx][2] = stations[idx][2] + 1
+                    stations[idx][3] = stations[idx][3] + 1
+                    collisionParticipations = collisionParticipations + 1
+                    cc = stations[idx][2]
+                    window = truncatedWindow(cc, maxExp)
+                    r = csmaNextRand(randState) % window
+                    if (r < 0 || r >= window) {
+                        backoffViolations = backoffViolations + 1
+                    }
+                    stations[idx][1] = r
+                    a = a + 1
+                }
+                if (busBusy == 0) {
+                    busMode = 0
+                }
+            }
+        }
+    }
+    return [delivered, idleSlots, busySlots, collisionEvents, collisionParticipations, carrierSenses, slots, backoffViolations, stations, totalPackets]
+}
+
+func sumStationField(stations, fieldIdx) {
+    total = 0
+    i = 0
+    while (i < stations.size()) {
+        total = total + stations[i][fieldIdx]
+        i = i + 1
+    }
+    return total
+}
+
+func allStationsHaveFieldValue(stations, fieldIdx, expected) {
+    i = 0
+    while (i < stations.size()) {
+        if (stations[i][fieldIdx] != expected) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+// Truncated binary exponential backoff window checks.
+if (truncatedWindow(1, 3) != 2 || truncatedWindow(2, 3) != 4 || truncatedWindow(3, 3) != 8) {
+    failures = failures + 1
+    print("[FAIL] truncated window doubling mismatch")
+}
+if (truncatedWindow(4, 3) != 8 || truncatedWindow(5, 3) != 8 || truncatedWindow(1, 0) != 1) {
+    failures = failures + 1
+    print("[FAIL] truncated window cap mismatch")
+}
+if (truncatedWindow(0, 3) != 1) {
+    failures = failures + 1
+    print("[FAIL] zero collision window mismatch")
+}
+
+// Boundary: single station, single packet, frame occupies two slots.
+resOne = simulateCsmaCd(1, 1, 2, 1, 3, 5, 20)
+if (resOne[0] != 1 || resOne[6] != 2 || resOne[2] != 2 || resOne[1] != 0) {
+    failures = failures + 1
+    print("[FAIL] single station slot occupancy mismatch")
+}
+if (resOne[3] != 0 || resOne[4] != 0 || resOne[7] != 0 || resOne[5] != 0) {
+    failures = failures + 1
+    print("[FAIL] single station collision or sensing mismatch")
+}
+if (sumStationField(resOne[8], 0) != 0 || resOne[8][0][0] != 0) {
+    failures = failures + 1
+    print("[FAIL] single station remaining packet mismatch")
+}
+
+// Boundary: frameSlots one completes immediately in the attempt slot.
+resShort = simulateCsmaCd(1, 2, 1, 2, 3, 9, 20)
+if (resShort[0] != 2 || resShort[5] != 0 || resShort[2] != 2 || resShort[1] != 0 || resShort[6] != 2) {
+    failures = failures + 1
+    print("[FAIL] single slot frame boundary mismatch")
+}
+if (resShort[3] != 0 || sumStationField(resShort[8], 0) != 0) {
+    failures = failures + 1
+    print("[FAIL] single slot frame completion mismatch")
+}
+
+// Two stations collide once, back off, and both eventually deliver.
+resTwo = simulateCsmaCd(2, 1, 2, 1, 3, 12345, 2000)
+if (resTwo[0] != 2 || resTwo[3] < 1) {
+    failures = failures + 1
+    print("[FAIL] two station delivery or collision mismatch")
+}
+if (resTwo[6] != resTwo[1] + resTwo[2]) {
+    failures = failures + 1
+    print("[FAIL] two station slot accounting mismatch")
+}
+if (resTwo[2] != resTwo[0] * 2 + resTwo[3] * 2) {
+    failures = failures + 1
+    print("[FAIL] two station busy slot formula mismatch")
+}
+if (sumStationField(resTwo[8], 0) != 0 || sumStationField(resTwo[8], 3) != resTwo[4]) {
+    failures = failures + 1
+    print("[FAIL] two station participation or remaining mismatch")
+}
+if (resTwo[7] != 0 || resTwo[5] <= 0) {
+    failures = failures + 1
+    print("[FAIL] two station backoff bounds or carrier sense mismatch")
+}
+
+// Main deterministic contention run with three stations and two packets each.
+resMain = simulateCsmaCd(3, 2, 2, 1, 2, 9876, 3000)
+if (resMain[0] != 6 || resMain[9] != 6) {
+    failures = failures + 1
+    print("[FAIL] main run did not deliver all packets")
+}
+if (resMain[3] <= 0 || resMain[6] <= 0 || resMain[6] > 3000) {
+    failures = failures + 1
+    print("[FAIL] main run collision or slot bounds mismatch")
+}
+if (resMain[6] != resMain[1] + resMain[2]) {
+    failures = failures + 1
+    print("[FAIL] main run slot accounting invariant broken")
+}
+if (resMain[2] != resMain[0] * 2 + resMain[3] * (1 + 1)) {
+    failures = failures + 1
+    print("[FAIL] main run busy slot formula broken")
+}
+if (resMain[4] < 2 * resMain[3]) {
+    failures = failures + 1
+    print("[FAIL] main run participation invariant broken")
+}
+if (sumStationField(resMain[8], 0) != 0 || sumStationField(resMain[8], 3) != resMain[4]) {
+    failures = failures + 1
+    print("[FAIL] main run remaining or lifetime collision mismatch")
+}
+if (allStationsHaveFieldValue(resMain[8], 2, 0) != 1) {
+    failures = failures + 1
+    print("[FAIL] successful stations did not reset collision counter")
+}
+if (resMain[7] != 0 || resMain[5] <= 0) {
+    failures = failures + 1
+    print("[FAIL] main run backoff bound or carrier sense mismatch")
+}
+
+// Deterministic repeatability check with the same seed.
+resMainB = simulateCsmaCd(3, 2, 2, 1, 2, 9876, 3000)
+if (resMainB[0] != resMain[0] || resMainB[3] != resMain[3] || resMainB[6] != resMain[6] || resMainB[4] != resMain[4]) {
+    failures = failures + 1
+    print("[FAIL] simulation repeatability mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] csmaCdCarrierSenseCollisionBackoff verified in", elapsed, "ms")
+} else {
+    print("[FAIL] csmaCdCarrierSenseCollisionBackoff had", failures, "assertion failures")
+}
