@@ -1,0 +1,112 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+// Phong reflection model with ambient, diffuse, and specular terms
+// Evaluates normalized normal, light, and view vectors against a shininess exponent
+
+print("=== Nevaarize Phong Ambient Diffuse Specular Lighting Model ===")
+
+func absF(x) {
+    if (x < 0.0) { return -x }
+    return x
+}
+
+func clamp01(x) {
+    if (x < 0.0) { return 0.0 }
+    if (x > 1.0) { return 1.0 }
+    return x
+}
+
+func powInt(base, exponent) {
+    result = 1.0
+    i = 0
+    while (i < exponent) {
+        result = result * base
+        i = i + 1
+    }
+    return result
+}
+
+func phongScalar(nx, ny, nz, lx, ly, lz, vx, vy, vz, ka, kd, ks, shininess, ambientLight, lightIntensity, baseColor) {
+    nl = nx * lx + ny * ly + nz * lz
+    diffuseFactor = clamp01(nl)
+    rx = 2.0 * nl * nx - lx
+    ry = 2.0 * nl * ny - ly
+    rz = 2.0 * nl * nz - lz
+    rv = rx * vx + ry * vy + rz * vz
+    specFactor = powInt(clamp01(rv), shininess)
+    ambient = ka * ambientLight * baseColor
+    diffuse = kd * diffuseFactor * lightIntensity * baseColor
+    specular = ks * specFactor * lightIntensity
+    return ambient + diffuse + specular
+}
+
+ka = 0.1
+kd = 0.7
+ks = 0.2
+ambientLight = 0.5
+lightIntensity = 1.0
+
+headOn = phongScalar(0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, ka, kd, ks, 16, ambientLight, lightIntensity, 1.0)
+obliqueShin2 = phongScalar(0.0, 0.0, 1.0, 0.0, 0.6, 0.8, 0.0, 0.0, 1.0, ka, kd, ks, 2, ambientLight, lightIntensity, 1.0)
+obliqueShin8 = phongScalar(0.0, 0.0, 1.0, 0.0, 0.6, 0.8, 0.0, 0.0, 1.0, ka, kd, ks, 8, ambientLight, lightIntensity, 1.0)
+grazing = phongScalar(0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, ka, kd, ks, 16, ambientLight, lightIntensity, 1.0)
+behind = phongScalar(0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, ka, kd, ks, 16, ambientLight, lightIntensity, 1.0)
+backView = phongScalar(0.0, 0.0, 1.0, 0.0, 0.6, 0.8, 0.0, 0.0, -1.0, ka, kd, ks, 2, ambientLight, lightIntensity, 1.0)
+halfColor = phongScalar(0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, ka, kd, ks, 16, ambientLight, lightIntensity, 0.5)
+dimLight = phongScalar(0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, ka, kd, ks, 16, ambientLight, 0.25, 1.0)
+powCheck = powInt(0.5, 10)
+
+print("Head on intensity:", headOn)
+print("Oblique shininess 2:", obliqueShin2, "shininess 8:", obliqueShin8)
+print("Grazing intensity:", grazing, "behind light:", behind)
+
+failures = 0
+if (m.Abs(headOn - 0.95) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] head on Phong total wrong:", headOn)
+}
+if (m.Abs(obliqueShin2 - 0.738) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] shininess 2 total wrong:", obliqueShin2)
+}
+if (m.Abs(obliqueShin8 - 0.643554432) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] shininess 8 total wrong:", obliqueShin8)
+}
+if (!(obliqueShin8 < obliqueShin2)) {
+    failures = failures + 1
+    print("  [FAIL] higher shininess should narrow specular highlight")
+}
+if (m.Abs(grazing - 0.05) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] grazing light should leave ambient only:", grazing)
+}
+if (m.Abs(behind - 0.05) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] light behind surface should not add diffuse or specular:", behind)
+}
+if (m.Abs(backView - 0.61) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] back view should remove specular highlight:", backView)
+}
+if (m.Abs(halfColor - 0.575) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] base color scaling wrong:", halfColor)
+}
+if (m.Abs(dimLight - 0.275) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] light intensity scaling wrong:", dimLight)
+}
+if (m.Abs(powCheck - 0.0009765625) > 0.000000001) {
+    failures = failures + 1
+    print("  [FAIL] integer power helper wrong:", powCheck)
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] phongLightingAmbientDiffuseSpecularModel verified in", elapsed, "ms")
+} else {
+    print("[FAIL] phongLightingAmbientDiffuseSpecularModel had", failures, "assertion failures")
+}
