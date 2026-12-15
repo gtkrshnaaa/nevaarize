@@ -1,0 +1,338 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// LSM-Tree minor compaction and full memtable flushing to Level 0 SSTables.
+// Overlapping L0 files merge into a sorted Level 1 run with newest sequence winning.
+
+print("=== Nevaarize LSM Minor Compaction L0 Suite ===")
+
+fails = [0]
+flushThreshold = 4
+
+activeKeys = []
+activeVals = []
+activeSeqs = []
+activeTombs = []
+l0Files = []
+l1Files = []
+seqCounter = 0
+flushCount = 0
+compactionCount = 0
+tombstonesDropped = 0
+obsoleteDropped = 0
+compactionInput = 0
+compactionOutput = 0
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] lsmTreeMinorCompactionFlushingL0 " + label)
+    }
+    return 0
+}
+
+func findIndex(arr, value) {
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] == value) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func flushActive() {
+    if (activeKeys.size() == 0) {
+        return 0
+    }
+    file = []
+    i = 0
+    while (i < activeKeys.size()) {
+        entry = [activeKeys[i], activeVals[i], activeSeqs[i], activeTombs[i]]
+        file.push(entry)
+        pos = file.size() - 1
+        while (pos > 0 && file[pos - 1][0] > entry[0]) {
+            file[pos] = file[pos - 1]
+            pos = pos - 1
+        }
+        file[pos] = entry
+        i = i + 1
+    }
+    l0Files.push(file)
+    flushCount = flushCount + 1
+    while (activeKeys.size() > 0) {
+        activeKeys.pop()
+        activeVals.pop()
+        activeSeqs.pop()
+        activeTombs.pop()
+    }
+    return 1
+}
+
+func writePut(key, val) {
+    seqCounter = seqCounter + 1
+    idx = findIndex(activeKeys, key)
+    if (idx != -1) {
+        activeVals[idx] = val
+        activeSeqs[idx] = seqCounter
+        activeTombs[idx] = 0
+    } else {
+        activeKeys.push(key)
+        activeVals.push(val)
+        activeSeqs.push(seqCounter)
+        activeTombs.push(0)
+    }
+    if (activeKeys.size() >= flushThreshold) {
+        flushActive()
+    }
+    return seqCounter
+}
+
+func writeDelete(key) {
+    seqCounter = seqCounter + 1
+    idx = findIndex(activeKeys, key)
+    if (idx != -1) {
+        activeVals[idx] = 0
+        activeSeqs[idx] = seqCounter
+        activeTombs[idx] = 1
+    } else {
+        activeKeys.push(key)
+        activeVals.push(0)
+        activeSeqs.push(seqCounter)
+        activeTombs.push(1)
+    }
+    if (activeKeys.size() >= flushThreshold) {
+        flushActive()
+    }
+    return seqCounter
+}
+
+func findInFile(file, key) {
+    lo = 0
+    hi = file.size() - 1
+    while (lo <= hi) {
+        mid = (lo + hi) / 2
+        k = file[mid][0]
+        if (k == key) {
+            return mid
+        }
+        if (k < key) {
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return -1
+}
+
+func getValue(key) {
+    idx = findIndex(activeKeys, key)
+    if (idx != -1) {
+        if (activeTombs[idx] == 1) {
+            return -1
+        }
+        return activeVals[idx]
+    }
+    f = l0Files.size() - 1
+    while (f >= 0) {
+        file = l0Files[f]
+        pos = findInFile(file, key)
+        if (pos != -1) {
+            if (file[pos][3] == 1) {
+                return -1
+            }
+            return file[pos][1]
+        }
+        f = f - 1
+    }
+    g = l1Files.size() - 1
+    while (g >= 0) {
+        l1File = l1Files[g]
+        pos2 = findInFile(l1File, key)
+        if (pos2 != -1) {
+            if (l1File[pos2][3] == 1) {
+                return -1
+            }
+            return l1File[pos2][1]
+        }
+        g = g - 1
+    }
+    return -1
+}
+
+func absorbEntry(mKeys, mVals, mSeqs, mTombs, entry) {
+    key = entry[0]
+    pos = findIndex(mKeys, key)
+    if (pos == -1) {
+        mKeys.push(key)
+        mVals.push(entry[1])
+        mSeqs.push(entry[2])
+        mTombs.push(entry[3])
+    } else {
+        if (entry[2] > mSeqs[pos]) {
+            mVals[pos] = entry[1]
+            mSeqs[pos] = entry[2]
+            mTombs[pos] = entry[3]
+        }
+    }
+    return 0
+}
+
+func mergeL0ToL1() {
+    if (l0Files.size() == 0) {
+        return 0
+    }
+    mKeys = []
+    mVals = []
+    mSeqs = []
+    mTombs = []
+    totalIn = 0
+
+    f = 0
+    while (f < l0Files.size()) {
+        file = l0Files[f]
+        totalIn = totalIn + file.size()
+        j = 0
+        while (j < file.size()) {
+            absorbEntry(mKeys, mVals, mSeqs, mTombs, file[j])
+            j = j + 1
+        }
+        f = f + 1
+    }
+    g = 0
+    while (g < l1Files.size()) {
+        l1File = l1Files[g]
+        totalIn = totalIn + l1File.size()
+        j = 0
+        while (j < l1File.size()) {
+            absorbEntry(mKeys, mVals, mSeqs, mTombs, l1File[j])
+            j = j + 1
+        }
+        g = g + 1
+    }
+
+    sKeys = []
+    sVals = []
+    sSeqs = []
+    sTombs = []
+    i = 0
+    while (i < mKeys.size()) {
+        sKeys.push(mKeys[i])
+        sVals.push(mVals[i])
+        sSeqs.push(mSeqs[i])
+        sTombs.push(mTombs[i])
+        pos = sKeys.size() - 1
+        while (pos > 0 && sKeys[pos - 1] > sKeys[pos]) {
+            tk = sKeys[pos]
+            sKeys[pos] = sKeys[pos - 1]
+            sKeys[pos - 1] = tk
+            tv = sVals[pos]
+            sVals[pos] = sVals[pos - 1]
+            sVals[pos - 1] = tv
+            ts = sSeqs[pos]
+            sSeqs[pos] = sSeqs[pos - 1]
+            sSeqs[pos - 1] = ts
+            tt = sTombs[pos]
+            sTombs[pos] = sTombs[pos - 1]
+            sTombs[pos - 1] = tt
+            pos = pos - 1
+        }
+        i = i + 1
+    }
+
+    newFile = []
+    droppedTomb = 0
+    i = 0
+    while (i < sKeys.size()) {
+        if (sTombs[i] == 1) {
+            droppedTomb = droppedTomb + 1
+        } else {
+            newFile.push([sKeys[i], sVals[i], sSeqs[i], 0])
+        }
+        i = i + 1
+    }
+
+    compactionCount = compactionCount + 1
+    compactionInput = compactionInput + totalIn
+    compactionOutput = compactionOutput + newFile.size()
+    tombstonesDropped = tombstonesDropped + droppedTomb
+    obsoleteDropped = obsoleteDropped + totalIn - newFile.size() - droppedTomb
+
+    while (l0Files.size() > 0) {
+        l0Files.pop()
+    }
+    while (l1Files.size() > 0) {
+        l1Files.pop()
+    }
+    if (newFile.size() > 0) {
+        l1Files.push(newFile)
+    }
+    return 1
+}
+
+writePut(10, 100)
+writePut(20, 200)
+writePut(30, 300)
+writePut(40, 400)
+check(flushCount == 1 && l0Files.size() == 1 && activeKeys.size() == 0, "four entries trigger first memtable flush to L0")
+firstFile = l0Files[0]
+check(firstFile.size() == 4 && firstFile[0][0] == 10 && firstFile[3][0] == 40, "flushed L0 file is sorted by key")
+check(firstFile[0][2] == 1 && firstFile[3][2] == 4 && firstFile[0][3] == 0, "flushed entries preserve sequence numbers and live flags")
+check(getValue(10) == 100 && getValue(30) == 300 && getValue(99) == -1, "reads resolve through L0 when memtable empty")
+
+writePut(20, 250)
+writeDelete(30)
+writePut(50, 500)
+writePut(10, 150)
+check(flushCount == 2 && l0Files.size() == 2 && activeKeys.size() == 0, "second full memtable flushes another L0 file")
+secondFile = l0Files[1]
+check(secondFile.size() == 4 && secondFile[0][0] == 10 && secondFile[1][0] == 20 && secondFile[2][0] == 30 && secondFile[3][0] == 50, "second L0 file sorted with tombstone entry")
+check(secondFile[2][3] == 1 && secondFile[0][2] == 8, "delete tombstone stored with highest sequence number")
+check(getValue(10) == 150 && getValue(20) == 250, "newest L0 file wins over older values")
+check(getValue(30) == -1 && getValue(40) == 400 && getValue(50) == 500, "tombstone shadows older file while unaffected key remains")
+check(getValue(60) == -1, "unwritten key misses across L0 files")
+
+writePut(60, 600)
+check(activeKeys.size() == 1 && getValue(60) == 600, "new write enters active memtable before threshold")
+
+mergeL0ToL1()
+check(compactionCount == 1 && l0Files.size() == 0 && l1Files.size() == 1, "minor compaction moves overlapping L0 files to L1")
+l1First = l1Files[0]
+check(l1First.size() == 4, "compacted L1 run keeps four live entries")
+check(l1First[0][0] == 10 && l1First[1][0] == 20 && l1First[2][0] == 40 && l1First[3][0] == 50, "compacted L1 keys are sorted and unique")
+check(l1First[0][1] == 150 && l1First[1][1] == 250 && l1First[2][1] == 400 && l1First[3][1] == 500, "newest values survive minor compaction")
+check(tombstonesDropped == 1 && obsoleteDropped == 3, "compaction drops bottom tombstones and obsolete versions")
+check(compactionInput == 8 && compactionOutput == 4, "compaction entry accounting matches input and output")
+check(getValue(10) == 150 && getValue(20) == 250 && getValue(30) == -1 && getValue(40) == 400 && getValue(50) == 500, "reads after compaction match expected merged state")
+check(getValue(60) == 600 && l1First.size() == 4, "active memtable read takes precedence over L1")
+
+writePut(70, 700)
+writePut(80, 800)
+writePut(90, 900)
+check(flushCount == 3 && l0Files.size() == 1 && activeKeys.size() == 0, "second cycle reaches flush threshold at ninety")
+check(getValue(70) == 700 && getValue(80) == 800 && getValue(90) == 900, "second cycle values readable from new L0 file")
+
+mergeL0ToL1()
+check(compactionCount == 2 && l0Files.size() == 0 && l1Files.size() == 1, "second minor compaction folds L0 into existing L1")
+l1Second = l1Files[0]
+check(l1Second.size() == 8 && l1Second[0][0] == 10 && l1Second[7][0] == 90, "merged L1 run spans both cycles in sorted order")
+check(compactionInput == 16 && compactionOutput == 12 && tombstonesDropped == 1 && obsoleteDropped == 3, "second compaction preserves cumulative statistics")
+check(getValue(10) == 150 && getValue(30) == -1 && getValue(60) == 600 && getValue(90) == 900, "merged L1 reads preserve earlier and later cycle state")
+check(getValue(50) == 500 && getValue(70) == 700 && getValue(99) == -1, "interior and missing reads verified after second compaction")
+
+writeDelete(40)
+check(getValue(40) == -1 && l1Second.size() == 8, "active tombstone shadows live L1 value")
+writePut(40, 444)
+check(getValue(40) == 444 && activeKeys.size() == 1, "rewrite in active memtable resurrects shadowed key")
+writePut(45, 450)
+check(activeKeys.size() == 2 && activeVals[0] == 444 && activeVals[1] == 450, "distinct active writes occupy separate slots")
+check(getValue(40) == 444 && getValue(45) == 450 && getValue(50) == 500, "active memtable and L1 combine for consistent reads")
+check(compactionCount == 2 && flushCount == 3, "active writes below threshold do not trigger extra flush")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] lsmTreeMinorCompactionFlushingL0 verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lsmTreeMinorCompactionFlushingL0 had", fails[0], "failed assertions")
+}
