@@ -1,0 +1,270 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Loop Peeling Boundary Optimization Suite ===")
+
+func evalExprLoop(expr, state) {
+    op = expr[0]
+    if (op == "const") {
+        return expr[1]
+    }
+    if (op == "var") {
+        return state[expr[1]]
+    }
+    a = evalExprLoop(expr[1], state)
+    b = evalExprLoop(expr[2], state)
+    if (op == "add") {
+        return a + b
+    } elif (op == "sub") {
+        return a - b
+    } elif (op == "mul") {
+        return a * b
+    }
+    return 0
+}
+
+func execStmts(stmts, state, guardCount) {
+    i = 0
+    while (i < stmts.size()) {
+        st = stmts[i]
+        op = st[0]
+        if (op == "accumulate") {
+            state["acc"] = state["acc"] + evalExprLoop(st[1], state)
+        } elif (op == "record") {
+            log = state["log"]
+            log.push(evalExprLoop(st[1], state))
+            state["log"] = log
+        } elif (op == "whenFirst" || op == "whenNotFirst" || op == "whenLast" || op == "whenNotLast") {
+            guardCount[0] = guardCount[0] + 1
+            condVal = 0
+            if (op == "whenFirst") {
+                if (state["i"] == 0) {
+                    condVal = 1
+                }
+            } elif (op == "whenNotFirst") {
+                if (state["i"] != 0) {
+                    condVal = 1
+                }
+            } elif (op == "whenLast") {
+                if (state["i"] == state["n"] - 1) {
+                    condVal = 1
+                }
+            } elif (op == "whenNotLast") {
+                if (state["i"] != state["n"] - 1) {
+                    condVal = 1
+                }
+            }
+            if (condVal == 1) {
+                execStmts(st[1], state, guardCount)
+            } else {
+                execStmts(st[2], state, guardCount)
+            }
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func runOriginal(body, n) {
+    state = {"i": 0, "n": n, "acc": 0, "log": []}
+    gc = [0]
+    i = 0
+    while (i < n) {
+        state["i"] = i
+        execStmts(body, state, gc)
+        i = i + 1
+    }
+    return [state["acc"], state["log"], gc[0]]
+}
+
+func runPeeled(peeled, n) {
+    state = {"i": 0, "n": n, "acc": 0, "log": []}
+    gc = [0]
+    if (n > 0) {
+        state["i"] = 0
+        execStmts(peeled[0], state, gc)
+    }
+    if (n > 2) {
+        i = 1
+        while (i < n - 1) {
+            state["i"] = i
+            execStmts(peeled[1], state, gc)
+            i = i + 1
+        }
+    }
+    if (n > 1) {
+        state["i"] = n - 1
+        execStmts(peeled[2], state, gc)
+    }
+    return [state["acc"], state["log"], gc[0]]
+}
+
+func appendStmts(out, arr) {
+    i = 0
+    while (i < arr.size()) {
+        out.push(arr[i])
+        i = i + 1
+    }
+    return 0
+}
+
+func specializeStmts(stmts, resolveFirst, firstVal, resolveLast, lastVal) {
+    out = []
+    i = 0
+    while (i < stmts.size()) {
+        st = stmts[i]
+        op = st[0]
+        if (op == "whenFirst" || op == "whenNotFirst") {
+            if (resolveFirst == 1) {
+                truth = firstVal
+                if (op == "whenNotFirst") {
+                    truth = 1 - truth
+                }
+                chosen = st[2]
+                if (truth == 1) {
+                    chosen = st[1]
+                }
+                sub = specializeStmts(chosen, resolveFirst, firstVal, resolveLast, lastVal)
+                appendStmts(out, sub)
+            } else {
+                thenSpec = specializeStmts(st[1], resolveFirst, firstVal, resolveLast, lastVal)
+                elseSpec = specializeStmts(st[2], resolveFirst, firstVal, resolveLast, lastVal)
+                out.push([op, thenSpec, elseSpec])
+            }
+        } elif (op == "whenLast" || op == "whenNotLast") {
+            if (resolveLast == 1) {
+                truth = lastVal
+                if (op == "whenNotLast") {
+                    truth = 1 - truth
+                }
+                chosen = st[2]
+                if (truth == 1) {
+                    chosen = st[1]
+                }
+                sub = specializeStmts(chosen, resolveFirst, firstVal, resolveLast, lastVal)
+                appendStmts(out, sub)
+            } else {
+                thenSpec = specializeStmts(st[1], resolveFirst, firstVal, resolveLast, lastVal)
+                elseSpec = specializeStmts(st[2], resolveFirst, firstVal, resolveLast, lastVal)
+                out.push([op, thenSpec, elseSpec])
+            }
+        } else {
+            out.push(st)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func peelLoop(body) {
+    prologue = specializeStmts(body, 1, 1, 0, 0)
+    core = specializeStmts(body, 1, 0, 1, 0)
+    epilogue = specializeStmts(body, 1, 0, 1, 1)
+    return [prologue, core, epilogue]
+}
+
+func countGuards(stmts) {
+    count = 0
+    i = 0
+    while (i < stmts.size()) {
+        st = stmts[i]
+        op = st[0]
+        if (op == "whenFirst" || op == "whenNotFirst" || op == "whenLast" || op == "whenNotLast") {
+            count = count + 1 + countGuards(st[1]) + countGuards(st[2])
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func arrayEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+failures = [0]
+
+func check(cond, label, failures) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [CHECK FAIL]", label)
+    }
+    return 0
+}
+
+body = [
+    ["whenFirst", [["record", ["const", 100]]], []],
+    ["whenLast", [["record", ["const", 1000]]], []],
+    ["accumulate", ["mul", ["var", "i"], ["const", 2]]],
+    ["whenNotFirst", [["accumulate", ["const", 1]]], []],
+    ["whenNotLast", [["accumulate", ["const", 10]]], []]
+]
+
+peeled = peelLoop(body)
+check(countGuards(body) == 4, "original guard count", failures)
+check(countGuards(peeled[0]) == 2, "prologue keeps only last boundary guard", failures)
+check(countGuards(peeled[1]) == 0, "core loop has zero conditionals", failures)
+check(countGuards(peeled[2]) == 0, "epilogue has zero conditionals", failures)
+
+ns = [0, 1, 2, 3, 4, 5, 8]
+ni = 0
+while (ni < ns.size()) {
+    n = ns[ni]
+    orig = runOriginal(body, n)
+    opt = runPeeled(peeled, n)
+    check(orig[0] == opt[0], "peeled accumulator matches original", failures)
+    check(arrayEqual(orig[1], opt[1]) == 1, "peeled log matches original", failures)
+    check(orig[2] == 4 * n, "original evaluates guards every iteration", failures)
+    if (n > 0) {
+        check(opt[2] == 2, "peeled evaluates only prologue guards", failures)
+    } else {
+        check(opt[2] == 0, "empty loop evaluates zero guards", failures)
+    }
+    if (n == 3) {
+        check(opt[0] == 28, "sample n3 accumulator", failures)
+        check(arrayEqual(opt[1], [100, 1000]) == 1, "sample n3 log", failures)
+    }
+    if (n == 0) {
+        check(opt[0] == 0 && arrayEqual(opt[1], []) == 1, "empty loop boundary", failures)
+    }
+    if (n == 1) {
+        check(opt[0] == 0 && arrayEqual(opt[1], [100, 1000]) == 1, "single iteration boundary", failures)
+    }
+    ni = ni + 1
+}
+
+bodyFirstOnly = [
+    ["whenFirst", [["record", ["const", 100]]], []],
+    ["accumulate", ["var", "i"]]
+]
+peeledFirstOnly = peelLoop(bodyFirstOnly)
+check(countGuards(peeledFirstOnly[0]) == 0, "first guard fully resolved in prologue", failures)
+check(countGuards(peeledFirstOnly[1]) == 0, "first guard gone from core", failures)
+check(countGuards(peeledFirstOnly[2]) == 0, "first guard gone from epilogue", failures)
+ns2 = [0, 1, 5]
+ni = 0
+while (ni < ns2.size()) {
+    n = ns2[ni]
+    orig = runOriginal(bodyFirstOnly, n)
+    opt = runPeeled(peeledFirstOnly, n)
+    check(orig[0] == opt[0] && arrayEqual(orig[1], opt[1]) == 1, "first only peeling equivalence", failures)
+    check(opt[2] == 0, "first only peeling removes all guard evaluations", failures)
+    ni = ni + 1
+}
+
+print("  Combined boundary guards original vs peeled for n=5:", runOriginal(body, 5)[2], runPeeled(peeled, 5)[2])
+elapsed = t.millis() - suiteStartTime
+if (failures[0] == 0) {
+    print("[PASS] loopPeelingBoundaryConditionsOptimization verified in", elapsed, "ms")
+} else {
+    print("[FAIL] loopPeelingBoundaryConditionsOptimization failures:", failures[0])
+}
