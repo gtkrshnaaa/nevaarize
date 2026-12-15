@@ -1,0 +1,121 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Bitcask append only key value store with in memory directory hash offsets.
+print("=== Nevaarize Bitcask Append Only Directory Hash Offsets ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+// Record layout: [key, value, kind], kind 0 live record, kind 1 tombstone.
+
+func appendRecord(log, directory, key, value, kind) {
+    offset = log.size()
+    log.push([key, value, kind])
+    directory[key] = offset
+    return offset
+}
+
+func bitcaskPut(log, directory, key, value) {
+    return appendRecord(log, directory, key, value, 0)
+}
+
+func bitcaskDelete(log, directory, key) {
+    return appendRecord(log, directory, key, 0, 1)
+}
+
+// Returns [foundFlag, value].
+func bitcaskGet(log, directory, key) {
+    if (!directory.has(key)) {
+        return [0, 0]
+    }
+    offset = directory[key]
+    if (offset < 0 || offset >= log.size()) {
+        return [0, 0]
+    }
+    rec = log[offset]
+    if (rec[2] == 1) {
+        return [0, 0]
+    }
+    return [1, rec[1]]
+}
+
+func bitcaskContains(log, directory, key) {
+    res = bitcaskGet(log, directory, key)
+    return res[0]
+}
+
+failures = 0
+log = []
+directory = {}
+
+failures = failures + check(!directory.has("alpha"), "empty directory must miss key")
+miss = bitcaskGet(log, directory, "alpha")
+failures = failures + check(miss[0] == 0, "empty store get must miss")
+
+off0 = bitcaskPut(log, directory, "alpha", 10)
+failures = failures + check(off0 == 0, "first append offset must be zero")
+failures = failures + check(log.size() == 1, "first append grows log to one")
+failures = failures + check(directory["alpha"] == 0, "directory must point to first offset")
+r0 = bitcaskGet(log, directory, "alpha")
+failures = failures + check(r0[0] == 1 && r0[1] == 10, "first value mismatch")
+
+off1 = bitcaskPut(log, directory, "beta", 20)
+failures = failures + check(off1 == 1, "second append offset must be one")
+r1 = bitcaskGet(log, directory, "beta")
+failures = failures + check(r1[0] == 1 && r1[1] == 20, "second value mismatch")
+ra = bitcaskGet(log, directory, "alpha")
+failures = failures + check(ra[1] == 10, "first key must remain readable")
+
+off2 = bitcaskPut(log, directory, "alpha", 15)
+failures = failures + check(off2 == 2, "overwrite must append at offset two")
+failures = failures + check(log.size() == 3, "overwrite must not erase old record")
+failures = failures + check(log[0][1] == 10, "old record payload must remain immutable")
+failures = failures + check(directory["alpha"] == 2, "directory must redirect to latest offset")
+ra2 = bitcaskGet(log, directory, "alpha")
+failures = failures + check(ra2[0] == 1 && ra2[1] == 15, "latest value mismatch after overwrite")
+
+off3 = bitcaskDelete(log, directory, "beta")
+failures = failures + check(off3 == 3, "tombstone append offset mismatch")
+rb = bitcaskGet(log, directory, "beta")
+failures = failures + check(rb[0] == 0, "tombstone must hide key")
+failures = failures + check(log[1][1] == 20, "tombstone must preserve old record in log")
+
+off4 = bitcaskPut(log, directory, "beta", 25)
+failures = failures + check(off4 == 4, "reinsert append offset mismatch")
+rb2 = bitcaskGet(log, directory, "beta")
+failures = failures + check(rb2[0] == 1 && rb2[1] == 25, "reinsert value mismatch")
+
+// Repeated overwrites keep directory offsets synchronized with the append log.
+cycle = 0
+while (cycle < 50) {
+    expectedOffset = log.size()
+    bitcaskPut(log, directory, "gamma", cycle * 3)
+    if (directory["gamma"] != expectedOffset) {
+        failures = failures + 1
+        print("  [FAIL] directory offset drift during overwrite cycle")
+    }
+    cycle = cycle + 1
+}
+rg = bitcaskGet(log, directory, "gamma")
+failures = failures + check(rg[0] == 1 && rg[1] == 147, "final overwrite value mismatch")
+failures = failures + check(log.size() == 55, "append log size after cycles mismatch")
+failures = failures + check(log[5][1] == 0, "earliest gamma append must persist")
+
+// Missing key boundary after deletes and inserts.
+rm = bitcaskGet(log, directory, "missing")
+failures = failures + check(rm[0] == 0, "missing key must miss")
+failures = failures + check(bitcaskContains(log, directory, "alpha") == 1, "alpha must still exist")
+failures = failures + check(directory.keys().size() == 3, "directory must hold three live keys")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] bitcaskAppendOnlyDirectoryHashOffsets verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bitcaskAppendOnlyDirectoryHashOffsets had", failures, "assertion failures")
+}
