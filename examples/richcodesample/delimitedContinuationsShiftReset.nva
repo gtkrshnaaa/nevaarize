@@ -1,0 +1,251 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Delimited Continuations Shift Reset ===")
+
+// Expression layout:
+// ["int", n], ["var", name], ["lam", param, body], ["app", fn, arg]
+// ["add", a, b], ["mul", a, b], ["reset", body], ["shift", param, body]
+
+func appendAll(dst, src) {
+    i = 0
+    while (i < src.size()) {
+        dst.push(src[i])
+        i = i + 1
+    }
+    return 0
+}
+
+func copyEnv(env) {
+    out = {}
+    keys = env.keys()
+    i = 0
+    while (i < keys.size()) {
+        key = keys[i]
+        out[key] = env[key]
+        i = i + 1
+    }
+    return out
+}
+
+func dcInt(value) {
+    return ["int", value]
+}
+
+func dcVar(name) {
+    return ["var", name]
+}
+
+func dcLam(param, body) {
+    return ["lam", param, body]
+}
+
+func dcApp(fn, arg) {
+    return ["app", fn, arg]
+}
+
+func dcAdd(left, right) {
+    return ["add", left, right]
+}
+
+func dcMul(left, right) {
+    return ["mul", left, right]
+}
+
+func dcReset(body) {
+    return ["reset", body]
+}
+
+func dcShift(param, body) {
+    return ["shift", param, body]
+}
+
+// Values: ["int", n], ["clo", param, body, env], ["cont", capturedFrames]
+// Continuation frames: ["reset"], ["addL", rhs, env], ["addR", leftValue],
+// ["mulL", rhs, env], ["mulR", leftValue], ["appFn", arg, env], ["appArg", fnValue]
+func evalDelimited(expr, maxSteps) {
+    control = expr
+    env = {}
+    stack = []
+    steps = 0
+    status = "running"
+    result = 0
+
+    while (status == "running") {
+        if (steps >= maxSteps) {
+            status = "timeout"
+        } else {
+            steps = steps + 1
+            tag = control[0]
+            if (tag == "int" || tag == "clo" || tag == "cont") {
+                if (stack.size() == 0) {
+                    status = "done"
+                    result = control
+                } else {
+                    frame = stack.pop()
+                    frameTag = frame[0]
+                    if (frameTag == "reset") {
+                        // Delimiter simply forwards the value outward
+                    } elif (frameTag == "addL") {
+                        stack.push(["addR", control])
+                        control = frame[1]
+                        env = frame[2]
+                    } elif (frameTag == "addR") {
+                        leftVal = frame[1]
+                        control = ["int", leftVal[1] + control[1]]
+                    } elif (frameTag == "mulL") {
+                        stack.push(["mulR", control])
+                        control = frame[1]
+                        env = frame[2]
+                    } elif (frameTag == "mulR") {
+                        leftVal = frame[1]
+                        control = ["int", leftVal[1] * control[1]]
+                    } elif (frameTag == "appFn") {
+                        stack.push(["appArg", control])
+                        control = frame[1]
+                        env = frame[2]
+                    } elif (frameTag == "appArg") {
+                        fnVal = frame[1]
+                        if (fnVal[0] == "clo") {
+                            newEnv = copyEnv(fnVal[3])
+                            newEnv[fnVal[1]] = control
+                            env = newEnv
+                            control = fnVal[2]
+                        } elif (fnVal[0] == "cont") {
+                            captured = fnVal[1]
+                            newStack = []
+                            appendAll(newStack, stack)
+                            newStack.push(["reset"])
+                            appendAll(newStack, captured)
+                            stack = newStack
+                        } else {
+                            status = "notCallable"
+                        }
+                    } else {
+                        status = "badFrame"
+                    }
+                }
+            } elif (tag == "var") {
+                name = control[1]
+                if (env.has(name)) {
+                    control = env[name]
+                } else {
+                    status = "unbound"
+                }
+            } elif (tag == "lam") {
+                control = ["clo", control[1], control[2], copyEnv(env)]
+            } elif (tag == "app") {
+                stack.push(["appFn", control[2], env])
+                control = control[1]
+            } elif (tag == "add") {
+                stack.push(["addL", control[2], env])
+                control = control[1]
+            } elif (tag == "mul") {
+                stack.push(["mulL", control[2], env])
+                control = control[1]
+            } elif (tag == "reset") {
+                stack.push(["reset"])
+                control = control[1]
+            } elif (tag == "shift") {
+                resetIndex = -1
+                scan = stack.size() - 1
+                while (scan >= 0 && resetIndex < 0) {
+                    if (stack[scan][0] == "reset") {
+                        resetIndex = scan
+                    }
+                    scan = scan - 1
+                }
+                if (resetIndex < 0) {
+                    status = "undelimited"
+                } else {
+                    captured = []
+                    take = resetIndex + 1
+                    while (take < stack.size()) {
+                        captured.push(stack[take])
+                        take = take + 1
+                    }
+                    newStack = []
+                    keep = 0
+                    while (keep < resetIndex) {
+                        newStack.push(stack[keep])
+                        keep = keep + 1
+                    }
+                    stack = newStack
+                    newEnv = copyEnv(env)
+                    newEnv[control[1]] = ["cont", captured]
+                    env = newEnv
+                    control = control[2]
+                }
+            } else {
+                status = "badExpr"
+            }
+        }
+    }
+
+    return [status, result, steps]
+}
+
+func isIntResult(out, expected) {
+    if (out[0] != "done") {
+        return 0
+    }
+    value = out[1]
+    if (value[0] != "int") {
+        return 0
+    }
+    if (value[1] != expected) {
+        return 0
+    }
+    return 1
+}
+
+func checkCase(condition, label) {
+    if (condition) {
+        print("  ok:", label)
+        return 0
+    }
+    print("  FAIL:", label)
+    return 1
+}
+
+failures = 0
+
+// Test 1: reset(1 + shift k. k 2) evaluates to 3
+term1 = dcReset(dcAdd(dcInt(1), dcShift("k", dcApp(dcVar("k"), dcInt(2)))))
+out1 = evalDelimited(term1, 1000)
+failures = failures + checkCase(isIntResult(out1, 3) == 1, "reset of 1 plus shifted continuation applied to 2 yields 3")
+
+// Test 2: continuation applied twice re-enters delimited context twice
+term2 = dcReset(dcAdd(dcInt(1), dcShift("k", dcApp(dcVar("k"), dcApp(dcVar("k"), dcInt(2))))))
+out2 = evalDelimited(term2, 1000)
+failures = failures + checkCase(isIntResult(out2, 4) == 1, "continuation applied twice adds enclosing context twice for 4")
+
+// Test 3: shift aborting discards enclosing addition
+term3 = dcReset(dcAdd(dcInt(1), dcShift("k", dcInt(10))))
+out3 = evalDelimited(term3, 1000)
+failures = failures + checkCase(isIntResult(out3, 10) == 1, "unused continuation aborts context and returns handler value 10")
+
+// Test 4: multiplicative delimited context applied twice
+term4 = dcReset(dcMul(dcInt(2), dcShift("k", dcApp(dcVar("k"), dcApp(dcVar("k"), dcInt(3))))))
+out4 = evalDelimited(term4, 1000)
+failures = failures + checkCase(isIntResult(out4, 12) == 1, "multiplicative context applied twice gives 12")
+
+// Test 5: nearest reset delimits the captured continuation
+term5 = dcReset(dcAdd(dcInt(1), dcReset(dcAdd(dcInt(2), dcShift("k", dcApp(dcVar("k"), dcInt(5)))))))
+out5 = evalDelimited(term5, 1000)
+failures = failures + checkCase(isIntResult(out5, 8) == 1, "nested reset captures only inner addition yielding 8")
+
+// Test 6: shift under lambda application captures closure environment frames
+term6 = dcReset(dcApp(dcLam("x", dcAdd(dcVar("x"), dcShift("k", dcApp(dcVar("k"), dcInt(10))))), dcInt(5)))
+out6 = evalDelimited(term6, 1000)
+failures = failures + checkCase(isIntResult(out6, 15) == 1, "shift inside lambda body resumes with captured local x equals 5")
+
+// Test 7: shift outside any reset is rejected cleanly
+out7 = evalDelimited(dcShift("k", dcInt(1)), 1000)
+failures = failures + checkCase(out7[0] == "undelimited", "undelimited shift reports status without runtime error")
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] delimitedContinuationsShiftReset verified in", elapsed, "ms")
+} else {
+    print("[FAIL] delimitedContinuationsShiftReset had", failures, "failed assertions")
+}
