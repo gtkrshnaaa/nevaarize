@@ -1,0 +1,326 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Posting list integer compression using Elias-Gamma and Elias-Delta bit codes
+print("=== Nevaarize Posting List Elias Gamma Delta Bitwise Codes Suite ===")
+
+failures = 0
+
+func pow2(exp) {
+    result = 1
+    i = 0
+    while (i < exp) {
+        result = result * 2
+        i = i + 1
+    }
+    return result
+}
+
+func bitLength(n) {
+    len = 0
+    v = n
+    while (v > 0) {
+        v = v / 2
+        len = len + 1
+    }
+    return len
+}
+
+func encodeBinary(n, out) {
+    len = bitLength(n)
+    shift = len - 1
+    while (shift >= 0) {
+        p = pow2(shift)
+        out.push((n / p) % 2)
+        shift = shift - 1
+    }
+}
+
+func encodeGamma(n, out) {
+    len = bitLength(n)
+    zeros = len - 1
+    i = 0
+    while (i < zeros) {
+        out.push(0)
+        i = i + 1
+    }
+    encodeBinary(n, out)
+}
+
+func decodeGamma(bits, startIdx) {
+    idx = startIdx
+    zeros = 0
+    found = 0
+    while (idx < bits.size() && found == 0) {
+        if (bits[idx] == 1) {
+            found = 1
+        } else {
+            zeros = zeros + 1
+        }
+        idx = idx + 1
+    }
+    if (found == 0) {
+        return [0, idx, 0]
+    }
+    value = 1
+    i = 0
+    while (i < zeros) {
+        if (idx >= bits.size()) {
+            return [0, idx, 0]
+        }
+        value = value * 2 + bits[idx]
+        idx = idx + 1
+        i = i + 1
+    }
+    return [value, idx, 1]
+}
+
+func encodeDelta(n, out) {
+    len = bitLength(n)
+    encodeGamma(len, out)
+    shift = len - 2
+    while (shift >= 0) {
+        p = pow2(shift)
+        out.push((n / p) % 2)
+        shift = shift - 1
+    }
+}
+
+func decodeDelta(bits, startIdx) {
+    gammaRes = decodeGamma(bits, startIdx)
+    if (gammaRes[2] == 0) {
+        return [0, gammaRes[1], 0]
+    }
+    len = gammaRes[0]
+    idx = gammaRes[1]
+    value = 1
+    remaining = len - 1
+    i = 0
+    while (i < remaining) {
+        if (idx >= bits.size()) {
+            return [0, idx, 0]
+        }
+        value = value * 2 + bits[idx]
+        idx = idx + 1
+        i = i + 1
+    }
+    return [value, idx, 1]
+}
+
+func encodeGammaList(ids) {
+    bits = []
+    i = 0
+    while (i < ids.size()) {
+        encodeGamma(ids[i], bits)
+        i = i + 1
+    }
+    return bits
+}
+
+func encodeDeltaPostingList(ids) {
+    bits = []
+    prev = 0
+    i = 0
+    while (i < ids.size()) {
+        delta = ids[i] - prev
+        encodeDelta(delta, bits)
+        prev = ids[i]
+        i = i + 1
+    }
+    return bits
+}
+
+func decodeDeltaPostingList(bits, count) {
+    out = []
+    idx = 0
+    prev = 0
+    i = 0
+    while (i < count) {
+        res = decodeDelta(bits, idx)
+        if (res[2] == 0) {
+            i = count
+        } else {
+            prev = prev + res[0]
+            out.push(prev)
+            idx = res[1]
+            i = i + 1
+        }
+    }
+    return out
+}
+
+func arrayEqualsInts(arr, expected) {
+    if (arr.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func gammaBits(value) {
+    out = []
+    encodeGamma(value, out)
+    return out
+}
+
+func deltaBits(value) {
+    out = []
+    encodeDelta(value, out)
+    return out
+}
+
+func checkAllBits(bits) {
+    i = 0
+    while (i < bits.size()) {
+        if (bits[i] != 0 && bits[i] != 1) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Exact Elias-Gamma bit patterns
+if (!arrayEqualsInts(gammaBits(1), [1])) {
+    failures = failures + 1
+    print("  [FAIL] gamma code for 1 mismatch")
+}
+if (!arrayEqualsInts(gammaBits(2), [0, 1, 0])) {
+    failures = failures + 1
+    print("  [FAIL] gamma code for 2 mismatch")
+}
+if (!arrayEqualsInts(gammaBits(3), [0, 1, 1])) {
+    failures = failures + 1
+    print("  [FAIL] gamma code for 3 mismatch")
+}
+if (!arrayEqualsInts(gammaBits(4), [0, 0, 1, 0, 0])) {
+    failures = failures + 1
+    print("  [FAIL] gamma code for 4 mismatch")
+}
+if (!arrayEqualsInts(gammaBits(5), [0, 0, 1, 0, 1])) {
+    failures = failures + 1
+    print("  [FAIL] gamma code for 5 mismatch")
+}
+if (!arrayEqualsInts(gammaBits(8), [0, 0, 0, 1, 0, 0, 0])) {
+    failures = failures + 1
+    print("  [FAIL] gamma code for 8 mismatch")
+}
+
+// Gamma roundtrip for values 1 through 16
+gVal = 1
+while (gVal <= 16) {
+    gb = gammaBits(gVal)
+    gRes = decodeGamma(gb, 0)
+    if (gRes[0] != gVal || gRes[2] != 1 || gRes[1] != gb.size()) {
+        failures = failures + 1
+        print("  [FAIL] gamma roundtrip mismatch for", gVal)
+    }
+    if (gb.size() != 2 * bitLength(gVal) - 1) {
+        failures = failures + 1
+        print("  [FAIL] gamma length formula mismatch for", gVal)
+    }
+    gVal = gVal + 1
+}
+
+// Exact Elias-Delta bit patterns
+if (!arrayEqualsInts(deltaBits(1), [1])) {
+    failures = failures + 1
+    print("  [FAIL] delta code for 1 mismatch")
+}
+if (!arrayEqualsInts(deltaBits(2), [0, 1, 0, 0])) {
+    failures = failures + 1
+    print("  [FAIL] delta code for 2 mismatch")
+}
+if (!arrayEqualsInts(deltaBits(3), [0, 1, 0, 1])) {
+    failures = failures + 1
+    print("  [FAIL] delta code for 3 mismatch")
+}
+if (!arrayEqualsInts(deltaBits(4), [0, 1, 1, 0, 0])) {
+    failures = failures + 1
+    print("  [FAIL] delta code for 4 mismatch")
+}
+if (!arrayEqualsInts(deltaBits(5), [0, 1, 1, 0, 1])) {
+    failures = failures + 1
+    print("  [FAIL] delta code for 5 mismatch")
+}
+delta1024 = deltaBits(1024)
+gamma1024 = gammaBits(1024)
+if (delta1024.size() != 17 || gamma1024.size() != 21) {
+    failures = failures + 1
+    print("  [FAIL] delta and gamma length for 1024 mismatch")
+}
+
+// Delta roundtrip across boundaries
+dVal = 1
+while (dVal <= 130) {
+    db = deltaBits(dVal)
+    dRes = decodeDelta(db, 0)
+    if (dRes[0] != dVal || dRes[2] != 1 || dRes[1] != db.size()) {
+        failures = failures + 1
+        print("  [FAIL] delta roundtrip mismatch for", dVal)
+    }
+    dVal = dVal + 1
+}
+
+// Posting list delta encoding roundtrip and compression comparison
+ids = [1, 2, 5, 8, 20, 65, 130, 1024]
+deltaEncoded = encodeDeltaPostingList(ids)
+gammaEncoded = encodeGammaList(ids)
+if (!arrayEqualsInts(decodeDeltaPostingList(deltaEncoded, ids.size()), ids)) {
+    failures = failures + 1
+    print("  [FAIL] delta posting list roundtrip mismatch")
+}
+if (deltaEncoded.size() != 55) {
+    failures = failures + 1
+    print("  [FAIL] delta posting list bit count mismatch", deltaEncoded.size())
+}
+if (gammaEncoded.size() != 74) {
+    failures = failures + 1
+    print("  [FAIL] gamma posting list bit count mismatch", gammaEncoded.size())
+}
+if (!(deltaEncoded.size() < gammaEncoded.size())) {
+    failures = failures + 1
+    print("  [FAIL] delta should be shorter than gamma for large gaps")
+}
+if (checkAllBits(deltaEncoded) != 1 || checkAllBits(gammaEncoded) != 1) {
+    failures = failures + 1
+    print("  [FAIL] encoded streams contain non binary bit values")
+}
+
+// Boundary single posting list element and empty list
+singleDelta = encodeDeltaPostingList([1])
+if (!arrayEqualsInts(singleDelta, [1]) || !arrayEqualsInts(decodeDeltaPostingList(singleDelta, 1), [1])) {
+    failures = failures + 1
+    print("  [FAIL] single posting delta boundary mismatch")
+}
+emptyDeltaBits = encodeDeltaPostingList([])
+emptyDeltaDecoded = decodeDeltaPostingList([], 0)
+if (emptyDeltaBits.size() != 0 || emptyDeltaDecoded.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty delta posting list mismatch")
+}
+
+// Incomplete bit stream detection
+emptyGamma = decodeGamma([], 0)
+if (emptyGamma[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty bits should report incomplete gamma")
+}
+shortDelta = decodeDelta([0, 1, 1], 0)
+if (shortDelta[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] truncated delta bits should report incomplete")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] postingListEliasGammaDeltaBitwiseCodes verified in", elapsed, "ms")
+} else {
+    print("[FAIL] postingListEliasGammaDeltaBitwiseCodes had", failures, "assertion failures")
+}
