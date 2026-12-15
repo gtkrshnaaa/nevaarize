@@ -1,0 +1,318 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Hashlife quadtree memoization for Conway Life on an infinite padded lattice.
+
+print("=== Nevaarize Hashlife Gosper Infinite Cellular Automata Suite ===")
+
+failures = [0]
+
+func expect(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func createStore() {
+    levels = [0, 0]
+    vals = [0, 1]
+    nw = [-1, -1]
+    ne = [-1, -1]
+    sw = [-1, -1]
+    se = [-1, -1]
+    indexMap = {}
+    resultMap = {}
+    return [levels, vals, nw, ne, sw, se, indexMap, resultMap]
+}
+
+func leafId(alive) {
+    if (alive != 0) {
+        return 1
+    }
+    return 0
+}
+
+func makeNode(store, level, a, b, c, d) {
+    key = "" + level + ":" + a + ":" + b + ":" + c + ":" + d
+    indexMap = store[6]
+    if (indexMap.has(key)) {
+        return indexMap[key]
+    }
+    nodeId = store[0].size()
+    store[0].push(level)
+    store[1].push(0)
+    store[2].push(a)
+    store[3].push(b)
+    store[4].push(c)
+    store[5].push(d)
+    indexMap[key] = nodeId
+    return nodeId
+}
+
+func cellAt(store, nodeId, level, r, c) {
+    if (level == 0) {
+        return store[1][nodeId]
+    }
+    half = 1
+    k = 0
+    while (k < level - 1) {
+        half = half * 2
+        k = k + 1
+    }
+    if (r < half) {
+        if (c < half) {
+            return cellAt(store, store[2][nodeId], level - 1, r, c)
+        }
+        return cellAt(store, store[3][nodeId], level - 1, r, c - half)
+    }
+    if (c < half) {
+        return cellAt(store, store[4][nodeId], level - 1, r - half, c)
+    }
+    return cellAt(store, store[5][nodeId], level - 1, r - half, c - half)
+}
+
+func buildGridNode(store, grid, level, x, y, size) {
+    if (level == 0) {
+        return leafId(grid[y][x])
+    }
+    half = size / 2
+    a = buildGridNode(store, grid, level - 1, x, y, half)
+    b = buildGridNode(store, grid, level - 1, x + half, y, half)
+    c = buildGridNode(store, grid, level - 1, x, y + half, half)
+    d = buildGridNode(store, grid, level - 1, x + half, y + half, half)
+    return makeNode(store, level, a, b, c, d)
+}
+
+func evolve(store, nodeId) {
+    level = store[0][nodeId]
+    if (level < 2) {
+        return nodeId
+    }
+    cache = store[7]
+    if (cache.has(nodeId)) {
+        return cache[nodeId]
+    }
+    result = 0
+    nw = store[2][nodeId]
+    ne = store[3][nodeId]
+    sw = store[4][nodeId]
+    se = store[5][nodeId]
+
+    if (level == 2) {
+        cells = []
+        rr = 0
+        while (rr < 4) {
+            row = []
+            cc = 0
+            while (cc < 4) {
+                qrow = 0
+                if (rr >= 2) {
+                    qrow = 1
+                }
+                qcol = 0
+                if (cc >= 2) {
+                    qcol = 1
+                }
+                quad = nw
+                if (qrow == 0 && qcol == 1) {
+                    quad = ne
+                } elif (qrow == 1 && qcol == 0) {
+                    quad = sw
+                } elif (qrow == 1 && qcol == 1) {
+                    quad = se
+                }
+                lr = rr % 2
+                lc = cc % 2
+                ch = store[2][quad]
+                if (lr == 0 && lc == 1) {
+                    ch = store[3][quad]
+                } elif (lr == 1 && lc == 0) {
+                    ch = store[4][quad]
+                } elif (lr == 1 && lc == 1) {
+                    ch = store[5][quad]
+                }
+                row.push(store[1][ch])
+                cc = cc + 1
+            }
+            cells.push(row)
+            rr = rr + 1
+        }
+        out = []
+        ar = 1
+        while (ar <= 2) {
+            ac = 1
+            while (ac <= 2) {
+                count = 0
+                dr = -1
+                while (dr <= 1) {
+                    dc = -1
+                    while (dc <= 1) {
+                        if (!(dr == 0 && dc == 0)) {
+                            count = count + cells[ar + dr][ac + dc]
+                        }
+                        dc = dc + 1
+                    }
+                    dr = dr + 1
+                }
+                alive = 0
+                if (cells[ar][ac] == 1) {
+                    if (count == 2 || count == 3) {
+                        alive = 1
+                    }
+                } else {
+                    if (count == 3) {
+                        alive = 1
+                    }
+                }
+                out.push(alive)
+                ac = ac + 1
+            }
+            ar = ar + 1
+        }
+        result = makeNode(store, 1, out[0], out[1], out[2], out[3])
+    } else {
+        topMid = makeNode(store, level - 1, store[3][nw], store[2][ne], store[5][nw], store[4][ne])
+        bottomMid = makeNode(store, level - 1, store[3][sw], store[2][se], store[5][sw], store[4][se])
+        leftMid = makeNode(store, level - 1, store[4][nw], store[5][nw], store[2][sw], store[3][sw])
+        rightMid = makeNode(store, level - 1, store[4][ne], store[5][ne], store[2][se], store[3][se])
+        center = makeNode(store, level - 1, store[5][nw], store[4][ne], store[3][sw], store[2][se])
+
+        r00 = evolve(store, nw)
+        r01 = evolve(store, topMid)
+        r02 = evolve(store, ne)
+        r10 = evolve(store, leftMid)
+        r11 = evolve(store, center)
+        r12 = evolve(store, rightMid)
+        r20 = evolve(store, sw)
+        r21 = evolve(store, bottomMid)
+        r22 = evolve(store, se)
+
+        q00 = makeNode(store, level - 1, r00, r01, r10, r11)
+        q01 = makeNode(store, level - 1, r01, r02, r11, r12)
+        q10 = makeNode(store, level - 1, r10, r11, r20, r21)
+        q11 = makeNode(store, level - 1, r11, r12, r21, r22)
+
+        s00 = evolve(store, q00)
+        s01 = evolve(store, q01)
+        s10 = evolve(store, q10)
+        s11 = evolve(store, q11)
+        result = makeNode(store, level - 1, s00, s01, s10, s11)
+    }
+    cache[nodeId] = result
+    return result
+}
+
+func simulateGridStep(grid, n) {
+    next = []
+    r = 0
+    while (r < n) {
+        row = []
+        c = 0
+        while (c < n) {
+            count = 0
+            dr = -1
+            while (dr <= 1) {
+                dc = -1
+                while (dc <= 1) {
+                    nr = r + dr
+                    nc = c + dc
+                    if (!(dr == 0 && dc == 0) && nr >= 0 && nr < n && nc >= 0 && nc < n) {
+                        count = count + grid[nr][nc]
+                    }
+                    dc = dc + 1
+                }
+                dr = dr + 1
+            }
+            alive = 0
+            if (grid[r][c] == 1) {
+                if (count == 2 || count == 3) {
+                    alive = 1
+                }
+            } else {
+                if (count == 3) {
+                    alive = 1
+                }
+            }
+            row.push(alive)
+            c = c + 1
+        }
+        next.push(row)
+        r = r + 1
+    }
+    return next
+}
+
+func runSuite() {
+store = createStore()
+deadA = makeNode(store, 1, 0, 0, 0, 0)
+deadB = makeNode(store, 1, 0, 0, 0, 0)
+expect(deadA == deadB, "hash consing canonical dead node")
+liveA = makeNode(store, 1, 1, 0, 0, 0)
+liveB = makeNode(store, 1, 1, 0, 0, 0)
+expect(liveA == liveB && liveA != deadA, "hash consing canonical live node")
+
+grid = []
+r = 0
+while (r < 16) {
+    row = []
+    c = 0
+    while (c < 16) {
+        row.push(0)
+        c = c + 1
+    }
+    grid.push(row)
+    r = r + 1
+}
+grid[5][6] = 1
+grid[6][7] = 1
+grid[7][5] = 1
+grid[7][6] = 1
+grid[7][7] = 1
+
+level = 4
+size = 16
+rootId = buildGridNode(store, grid, level, 0, 0, size)
+evolvedId = evolve(store, rootId)
+expect(store[7].has(rootId), "result cache entry recorded")
+expect(store[0][evolvedId] == 3, "evolved root level reduced by one")
+
+refGrid = grid
+gen = 0
+while (gen < 4) {
+    refGrid = simulateGridStep(refGrid, 16)
+    gen = gen + 1
+}
+
+mismatches = 0
+aliveTotal = 0
+rr = 0
+while (rr < 8) {
+    cc = 0
+    while (cc < 8) {
+        hv = cellAt(store, evolvedId, 3, rr, cc)
+        rv = refGrid[rr + 4][cc + 4]
+        if (hv != rv) {
+            mismatches = mismatches + 1
+        }
+        aliveTotal = aliveTotal + hv
+        cc = cc + 1
+    }
+    rr = rr + 1
+}
+expect(mismatches == 0, "hashlife matches direct evolution on 8x8 center")
+expect(aliveTotal == 5, "glider preserves five live cells after four generations")
+
+deadEvolved = evolve(store, 0)
+liveEvolved = evolve(store, 1)
+expect(deadEvolved == 0 && liveEvolved == 1 && store[0][deadEvolved] == 0 && store[0][liveEvolved] == 0, "level zero leaf stays canonical")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] hashlifeGosperInfiniteCellularAutomata verified in", elapsed, "ms")
+} else {
+    print("[FAIL] hashlifeGosperInfiniteCellularAutomata had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
