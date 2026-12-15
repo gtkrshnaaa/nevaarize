@@ -1,0 +1,244 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// MinHash LSH approximating Jaccard similarity between document token sets
+
+print("=== Nevaarize LSH Jaccard MinHash Token Approximation ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func tokenize(text) {
+    tkTokens = []
+    tkCurrent = ""
+    tkIdx = 0
+    tkLen = s.length(text)
+    tkAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    while (tkIdx < tkLen) {
+        tkCh = s.charAt(text, tkIdx)
+        if (s.indexOf(tkAlphabet, tkCh) >= 0) {
+            tkCurrent = tkCurrent + tkCh
+        } else {
+            if (tkCurrent != "") {
+                tkTokens.push(tkCurrent)
+                tkCurrent = ""
+            }
+        }
+        tkIdx = tkIdx + 1
+    }
+    if (tkCurrent != "") {
+        tkTokens.push(tkCurrent)
+    }
+    return tkTokens
+}
+
+func tokenHash(token) {
+    thHash = 0
+    thIdx = 0
+    while (thIdx < s.length(token)) {
+        thHash = (thHash * 131 + s.charCodeAt(token, thIdx)) % 1000003
+        thIdx = thIdx + 1
+    }
+    return thHash
+}
+
+func makeHashFamily(mhfLimit) {
+    mhfA = []
+    mhfB = []
+    mhfSeed = 445566
+    mhfIdx = 0
+    while (mhfIdx < mhfLimit) {
+        mhfSeed = (mhfSeed * 25173 + 13849) % 65536
+        mhfA.push((mhfSeed % 997) + 1)
+        mhfSeed = (mhfSeed * 25173 + 13849) % 65536
+        mhfB.push((mhfSeed * 15) % 1000003)
+        mhfIdx = mhfIdx + 1
+    }
+    return [mhfA, mhfB]
+}
+
+func minHashSignature(mhsTokens, mhsCoefA, mhsCoefB, mhsPrime) {
+    mhsCount = mhsCoefA.size()
+    mhsSentinel = mhsPrime + 1
+    mhsSig = []
+    mhsFillIdx = 0
+    while (mhsFillIdx < mhsCount) {
+        mhsSig.push(mhsSentinel)
+        mhsFillIdx = mhsFillIdx + 1
+    }
+    mhsTokIdx = 0
+    while (mhsTokIdx < mhsTokens.size()) {
+        mhsTokHash = tokenHash(mhsTokens[mhsTokIdx])
+        mhsHashIdx = 0
+        while (mhsHashIdx < mhsCount) {
+            mhsVal = (mhsCoefA[mhsHashIdx] * mhsTokHash + mhsCoefB[mhsHashIdx]) % mhsPrime
+            if (mhsVal < mhsSig[mhsHashIdx]) {
+                mhsSig[mhsHashIdx] = mhsVal
+            }
+            mhsHashIdx = mhsHashIdx + 1
+        }
+        mhsTokIdx = mhsTokIdx + 1
+    }
+    return mhsSig
+}
+
+func estimatedJaccard(ejSigA, ejSigB) {
+    ejMatches = 0
+    ejIdx = 0
+    while (ejIdx < ejSigA.size()) {
+        if (ejSigA[ejIdx] == ejSigB[ejIdx]) {
+            ejMatches = ejMatches + 1
+        }
+        ejIdx = ejIdx + 1
+    }
+    return ejMatches * 1.0 / ejSigA.size()
+}
+
+func bandKey(bkSig, bkBand, bkRows) {
+    bkKey = "" + bkBand
+    bkR = 0
+    while (bkR < bkRows) {
+        bkKey = bkKey + ":" + bkSig[bkBand * bkRows + bkR]
+        bkR = bkR + 1
+    }
+    return bkKey
+}
+
+func indexSignatures(isIndex, isDocId, isSig, isBands, isRows) {
+    isB = 0
+    while (isB < isBands) {
+        isKey = bandKey(isSig, isB, isRows)
+        if (isIndex.has(isKey)) {
+            isBucket = isIndex[isKey]
+            isBucket.push(isDocId)
+            isIndex[isKey] = isBucket
+        } else {
+            isIndex[isKey] = [isDocId]
+        }
+        isB = isB + 1
+    }
+}
+
+func queryBands(qbIndex, qbSig, qbBands, qbRows) {
+    qbSeen = {}
+    qbResult = []
+    qbB = 0
+    while (qbB < qbBands) {
+        qbKey = bandKey(qbSig, qbB, qbRows)
+        if (qbIndex.has(qbKey)) {
+            qbBucket = qbIndex[qbKey]
+            qbJ = 0
+            while (qbJ < qbBucket.size()) {
+                qbId = qbBucket[qbJ]
+                if (!qbSeen.has(qbId)) {
+                    qbSeen[qbId] = 1
+                    qbResult.push(qbId)
+                }
+                qbJ = qbJ + 1
+            }
+        }
+        qbB = qbB + 1
+    }
+    return qbResult
+}
+
+func containsInt(ciArr, ciTarget) {
+    ciIdx = 0
+    while (ciIdx < ciArr.size()) {
+        if (ciArr[ciIdx] == ciTarget) {
+            return 1
+        }
+        ciIdx = ciIdx + 1
+    }
+    return 0
+}
+
+failures = 0
+topNumHashes = 64
+topBands = 32
+topRows = 2
+topPrime = 1000003
+topFamily = makeHashFamily(topNumHashes)
+topCoefA = topFamily[0]
+topCoefB = topFamily[1]
+
+docList = [
+    "the quick brown fox jumps over the lazy dog",
+    "the quick brown fox leaps over a lazy dog",
+    "alpha beta gamma delta epsilon zeta",
+    "the quick brown cat sits on the mat",
+    "alpha beta gamma delta epsilon zeta"
+]
+
+docTokenLists = []
+docSigs = []
+docIdx = 0
+while (docIdx < docList.size()) {
+    docTokens = tokenize(docList[docIdx])
+    docTokenLists.push(docTokens)
+    docSigs.push(minHashSignature(docTokens, topCoefA, topCoefB, topPrime))
+    docIdx = docIdx + 1
+}
+
+failures = failures + check(docTokenLists[0].size() == 9, "tokenizer must split words on spaces")
+failures = failures + check(docTokenLists[2].size() == 6, "tokenizer must handle second vocabulary")
+
+selfSim = estimatedJaccard(docSigs[0], docSigs[0])
+failures = failures + check(selfSim == 1.0, "identical token sets must estimate similarity one")
+
+dupSim = estimatedJaccard(docSigs[2], docSigs[4])
+failures = failures + check(dupSim == 1.0, "duplicate documents must have identical minhash sketches")
+
+disjointSim = estimatedJaccard(docSigs[0], docSigs[2])
+failures = failures + check(disjointSim <= 0.05, "disjoint documents must estimate near zero similarity")
+
+nearSim = estimatedJaccard(docSigs[0], docSigs[1])
+failures = failures + check(nearSim > 0.45 && nearSim < 0.95, "partially overlapping documents must approximate true jaccard")
+
+emptyTokens = tokenize("")
+failures = failures + check(emptyTokens.size() == 0, "empty text must produce zero tokens")
+emptySig = minHashSignature(emptyTokens, topCoefA, topCoefB, topPrime)
+allSentinel = 1
+sentinelIdx = 0
+while (sentinelIdx < emptySig.size()) {
+    if (emptySig[sentinelIdx] != topPrime + 1) {
+        allSentinel = 0
+    }
+    sentinelIdx = sentinelIdx + 1
+}
+failures = failures + check(allSentinel == 1, "empty document signature must retain sentinel boundary value")
+emptySim = estimatedJaccard(emptySig, docSigs[0])
+failures = failures + check(emptySim <= 0.05, "empty versus non empty signature must diverge")
+
+lshIndex = {}
+indexLoopIdx = 0
+while (indexLoopIdx < docSigs.size()) {
+    indexSignatures(lshIndex, indexLoopIdx, docSigs[indexLoopIdx], topBands, topRows)
+    indexLoopIdx = indexLoopIdx + 1
+}
+
+candidates0 = queryBands(lshIndex, docSigs[0], topBands, topRows)
+failures = failures + check(containsInt(candidates0, 0) == 1, "band retrieval must include query document")
+failures = failures + check(containsInt(candidates0, 1) == 1, "band retrieval must include near duplicate document")
+failures = failures + check(containsInt(candidates0, 2) == 0, "band retrieval must exclude disjoint document")
+
+candidates2 = queryBands(lshIndex, docSigs[2], topBands, topRows)
+failures = failures + check(containsInt(candidates2, 2) == 1, "band retrieval must include alpha document itself")
+failures = failures + check(containsInt(candidates2, 4) == 1, "band retrieval must include alpha duplicate")
+
+print("  Near pair estimated jaccard:", nearSim)
+print("  Disjoint pair estimated jaccard:", disjointSim)
+print("  Similar candidates for first document:", candidates0.size())
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lshJaccardMinHashTokensApproximation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lshJaccardMinHashTokensApproximation had", failures, "assertion failures")
+}
