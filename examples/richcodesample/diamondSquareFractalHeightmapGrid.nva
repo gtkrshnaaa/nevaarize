@@ -1,0 +1,208 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Diamond-square fractal heightmap generator with deterministic LCG noise.
+
+print("=== Nevaarize Diamond-Square Fractal Heightmap Grid Suite ===")
+
+failures = [0]
+
+func expect(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func nextRand(rng) {
+    rng[0] = (rng[0] * 1664525 + 1013904223) % 2147483648
+    return rng[0]
+}
+
+func clamp01(v) {
+    if (v < 0.0) {
+        return 0.0
+    }
+    if (v > 1.0) {
+        return 1.0
+    }
+    return v
+}
+
+func averageNeighbors(grid, r, c, half, size) {
+    sum = 0.0
+    count = 0
+    if (r - half >= 0) {
+        sum = sum + grid[r - half][c]
+        count = count + 1
+    }
+    if (r + half <= size) {
+        sum = sum + grid[r + half][c]
+        count = count + 1
+    }
+    if (c - half >= 0) {
+        sum = sum + grid[r][c - half]
+        count = count + 1
+    }
+    if (c + half <= size) {
+        sum = sum + grid[r][c + half]
+        count = count + 1
+    }
+    return sum / (count * 1.0)
+}
+
+func diamondSquare(size, seed) {
+    grid = []
+    r = 0
+    while (r <= size) {
+        row = []
+        c = 0
+        while (c <= size) {
+            row.push(-999.0)
+            c = c + 1
+        }
+        grid.push(row)
+        r = r + 1
+    }
+    grid[0][0] = 0.15
+    grid[0][size] = 0.85
+    grid[size][0] = 0.25
+    grid[size][size] = 0.9
+    rng = [seed]
+    step = size
+    rough = 1.0
+    while (step > 1) {
+        half = step / 2
+        y = 0
+        while (y < size) {
+            x = 0
+            while (x < size) {
+                avg = (grid[y][x] + grid[y][x + step] + grid[y + step][x] + grid[y + step][x + step]) / 4.0
+                noise = ((nextRand(rng) % 2001) / 1000.0 - 1.0) * 0.28 * rough
+                grid[y + half][x + half] = clamp01(avg + noise)
+                x = x + step
+            }
+            y = y + step
+        }
+        y = 0
+        while (y < size) {
+            x = 0
+            while (x < size) {
+                r = y
+                c = x + half
+                if (grid[r][c] == -999.0) {
+                    noise = ((nextRand(rng) % 2001) / 1000.0 - 1.0) * 0.28 * rough
+                    grid[r][c] = clamp01(averageNeighbors(grid, r, c, half, size) + noise)
+                }
+                r = y + half
+                c = x + step
+                if (grid[r][c] == -999.0) {
+                    noise = ((nextRand(rng) % 2001) / 1000.0 - 1.0) * 0.28 * rough
+                    grid[r][c] = clamp01(averageNeighbors(grid, r, c, half, size) + noise)
+                }
+                r = y + step
+                c = x + half
+                if (grid[r][c] == -999.0) {
+                    noise = ((nextRand(rng) % 2001) / 1000.0 - 1.0) * 0.28 * rough
+                    grid[r][c] = clamp01(averageNeighbors(grid, r, c, half, size) + noise)
+                }
+                r = y + half
+                c = x
+                if (grid[r][c] == -999.0) {
+                    noise = ((nextRand(rng) % 2001) / 1000.0 - 1.0) * 0.28 * rough
+                    grid[r][c] = clamp01(averageNeighbors(grid, r, c, half, size) + noise)
+                }
+                x = x + step
+            }
+            y = y + step
+        }
+        rough = rough * 0.5
+        step = half
+    }
+    return grid
+}
+
+func runSuite() {
+gridA = diamondSquare(8, 12345)
+gridB = diamondSquare(8, 12345)
+gridC = diamondSquare(8, 54321)
+
+expect(gridA[0][0] == 0.15 && gridA[0][8] == 0.85 && gridA[8][0] == 0.25 && gridA[8][8] == 0.9, "corner heights remain fixed")
+expect(gridA.size() == 9 && gridA[0].size() == 9, "grid dimensions are size plus one")
+
+unsetCount = 0
+rangeOk = 1
+minVal = 10.0
+maxVal = -10.0
+r = 0
+while (r <= 8) {
+    c = 0
+    while (c <= 8) {
+        val = gridA[r][c]
+        if (val == -999.0) {
+            unsetCount = unsetCount + 1
+        }
+        if (val < 0.0 || val > 1.0) {
+            rangeOk = 0
+        }
+        if (val < minVal) {
+            minVal = val
+        }
+        if (val > maxVal) {
+            maxVal = val
+        }
+        c = c + 1
+    }
+    r = r + 1
+}
+expect(unsetCount == 0, "all heightmap cells are populated")
+expect(rangeOk == 1, "heightmap values stay normalized")
+expect(maxVal - minVal > 0.1, "heightmap has meaningful relief")
+
+sameSeed = 1
+diffSeed = 0
+r = 0
+while (r <= 8) {
+    c = 0
+    while (c <= 8) {
+        if (gridA[r][c] != gridB[r][c]) {
+            sameSeed = 0
+        }
+        if (gridA[r][c] != gridC[r][c]) {
+            diffSeed = 1
+        }
+        c = c + 1
+    }
+    r = r + 1
+}
+expect(sameSeed == 1, "same seed reproduces identical heightmap")
+expect(diffSeed == 1, "different seed changes heightmap")
+
+smallGrid = diamondSquare(4, 777)
+smallOk = 1
+if (smallGrid.size() != 5 || smallGrid[0].size() != 5) {
+    smallOk = 0
+}
+r = 0
+while (r <= 4) {
+    c = 0
+    while (c <= 4) {
+        if (smallGrid[r][c] == -999.0 || smallGrid[r][c] < 0.0 || smallGrid[r][c] > 1.0) {
+            smallOk = 0
+        }
+        c = c + 1
+    }
+    r = r + 1
+}
+expect(smallOk == 1, "coarse five by five grid initializes fully")
+expect(smallGrid[0][0] == 0.15 && smallGrid[4][4] == 0.9, "coarse grid preserves corners")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] diamondSquareFractalHeightmapGrid verified in", elapsed, "ms")
+} else {
+    print("[FAIL] diamondSquareFractalHeightmapGrid had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
