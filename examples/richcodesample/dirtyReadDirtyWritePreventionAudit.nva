@@ -1,0 +1,219 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Dirty Read and Dirty Write Prevention Audit ===")
+
+func makeStore() {
+    data = {}
+    data["acctA"] = 50
+    data["acctB"] = 70
+    data["acctC"] = 30
+    return data
+}
+
+func locksFree(locks, key) {
+    if (!locks.has(key)) {
+        return 1
+    }
+    if (locks[key] == -1) {
+        return 1
+    }
+    return 0
+}
+
+func acquireLock(locks, txId, key) {
+    if (locks.has(key)) {
+        owner = locks[key]
+        if (owner != -1 && owner != txId) {
+            return 0
+        }
+    }
+    locks[key] = txId
+    return 1
+}
+
+func releaseLock(locks, txId, key) {
+    if (locks.has(key) && locks[key] == txId) {
+        locks[key] = -1
+    }
+}
+
+func createTx(id) {
+    return [id, 0, [], []]
+}
+
+func stageWrite(tx, locks, key, val) {
+    if (tx[1] != 0) {
+        return 0
+    }
+    if (acquireLock(locks, tx[0], key) == 0) {
+        return 0
+    }
+    tx[2].push(key)
+    tx[3].push(val)
+    return 1
+}
+
+func commitTx(tx, locks, data) {
+    if (tx[1] != 0) {
+        return 0
+    }
+    i = 0
+    while (i < tx[2].size()) {
+        key = tx[2][i]
+        data[key] = tx[3][i]
+        releaseLock(locks, tx[0], key)
+        i = i + 1
+    }
+    tx[1] = 1
+    return 1
+}
+
+func abortTx(tx, locks) {
+    if (tx[1] != 0) {
+        return 0
+    }
+    i = 0
+    while (i < tx[2].size()) {
+        releaseLock(locks, tx[0], tx[2][i])
+        i = i + 1
+    }
+    tx[1] = 2
+    return 1
+}
+
+func readCommitted(data, key) {
+    return data[key]
+}
+
+failures = 0
+data = makeStore()
+locks = {}
+
+tx1 = createTx(1)
+tx2 = createTx(2)
+tx3 = createTx(3)
+
+if (stageWrite(tx1, locks, "acctA", 999) != 1) {
+    failures = failures + 1
+    print("  [FAIL] tx1 should acquire write lock on free key")
+}
+
+// Uncommitted tx1 value must never be visible to tx2.
+if (readCommitted(data, "acctA") != 50) {
+    failures = failures + 1
+    print("  [FAIL] dirty read detected: uncommitted change visible")
+}
+if (readCommitted(data, "acctA") == 999) {
+    failures = failures + 1
+    print("  [FAIL] uncommitted staged value leaked into committed store")
+}
+if (locks["acctA"] != 1) {
+    failures = failures + 1
+    print("  [FAIL] write lock not held by tx1")
+}
+
+// tx2 must be blocked from writing acctA while tx1 holds the lock.
+if (stageWrite(tx2, locks, "acctA", 200) != 0) {
+    failures = failures + 1
+    print("  [FAIL] dirty write was allowed on locked key")
+}
+if (tx2[2].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] blocked write should not be staged")
+}
+if (locks["acctA"] != 1) {
+    failures = failures + 1
+    print("  [FAIL] lock ownership changed after blocked write")
+}
+
+// Independent key write by tx2 succeeds and commits independently.
+if (stageWrite(tx2, locks, "acctB", 80) != 1) {
+    failures = failures + 1
+    print("  [FAIL] tx2 should lock independent key acctB")
+}
+if (commitTx(tx2, locks, data) != 1) {
+    failures = failures + 1
+    print("  [FAIL] tx2 commit failed")
+}
+if (data["acctB"] != 80 || data["acctA"] != 50) {
+    failures = failures + 1
+    print("  [FAIL] tx2 commit changed wrong committed values")
+}
+if (!locksFree(locks, "acctB")) {
+    failures = failures + 1
+    print("  [FAIL] tx2 did not release its lock on commit")
+}
+
+// Aborted tx1 must roll back and release its lock without applying acctA.
+if (abortTx(tx1, locks) != 1) {
+    failures = failures + 1
+    print("  [FAIL] tx1 abort failed")
+}
+if (data["acctA"] != 50) {
+    failures = failures + 1
+    print("  [FAIL] aborted transaction modified committed data")
+}
+if (!locksFree(locks, "acctA")) {
+    failures = failures + 1
+    print("  [FAIL] aborted transaction did not release write lock")
+}
+
+// After tx1 abort, tx3 can now acquire acctA and commit.
+if (stageWrite(tx3, locks, "acctA", 75) != 1) {
+    failures = failures + 1
+    print("  [FAIL] tx3 should acquire released acctA lock")
+}
+if (commitTx(tx3, locks, data) != 1 || data["acctA"] != 75) {
+    failures = failures + 1
+    print("  [FAIL] tx3 commit did not persist acctA")
+}
+if (!locksFree(locks, "acctA")) {
+    failures = failures + 1
+    print("  [FAIL] tx3 lock still held after commit")
+}
+
+// Same transaction may reacquire its own lock for repeated writes.
+tx4 = createTx(4)
+if (stageWrite(tx4, locks, "acctA", 60) != 1) {
+    failures = failures + 1
+    print("  [FAIL] tx4 initial write failed")
+}
+if (stageWrite(tx4, locks, "acctA", 61) != 1) {
+    failures = failures + 1
+    print("  [FAIL] reentrant write by same tx should succeed")
+}
+if (commitTx(tx4, locks, data) != 1 || data["acctA"] != 61) {
+    failures = failures + 1
+    print("  [FAIL] tx4 commit should keep last staged value")
+}
+
+// Abort with multiple staged keys leaves committed store untouched.
+tx5 = createTx(5)
+stageWrite(tx5, locks, "acctB", 120)
+stageWrite(tx5, locks, "acctC", 130)
+if (abortTx(tx5, locks) != 1) {
+    failures = failures + 1
+    print("  [FAIL] tx5 abort failed")
+}
+if (data["acctB"] != 80 || data["acctC"] != 30) {
+    failures = failures + 1
+    print("  [FAIL] multi key abort modified committed store")
+}
+if (!locksFree(locks, "acctB") || !locksFree(locks, "acctC")) {
+    failures = failures + 1
+    print("  [FAIL] multi key abort leaked locks")
+}
+
+// Boundary: already committed tx cannot stage or commit again.
+if (stageWrite(tx2, locks, "acctA", 1) != 0 || commitTx(tx2, locks, data) != 0) {
+    failures = failures + 1
+    print("  [FAIL] completed transaction accepted further writes")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] dirtyReadDirtyWritePreventionAudit verified in", elapsed, "ms")
+} else {
+    print("[FAIL] dirtyReadDirtyWritePreventionAudit had", failures, "assertion failures")
+}
