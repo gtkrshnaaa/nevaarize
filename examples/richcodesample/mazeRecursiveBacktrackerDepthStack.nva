@@ -1,0 +1,174 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Recursive backtracker maze generation with explicit depth stack
+// Carves winding corridors on a 7x7 cell grid using deterministic LCG choices
+
+print("=== Nevaarize Recursive Backtracker Maze Depth Stack ===")
+
+cellsW = 7
+cellsH = 7
+gridW = cellsW * 2 + 1
+gridH = cellsH * 2 + 1
+grid = []
+i = 0
+while (i < gridW * gridH) {
+    grid.push(0)
+    i = i + 1
+}
+visited = []
+i = 0
+while (i < cellsW * cellsH) {
+    visited.push(0)
+    i = i + 1
+}
+
+seed = 987654321
+func nextPseudo(seedValue) {
+    return (seedValue * 1664525 + 1013904223) % 2147483648
+}
+
+func cellId(cx, cy, width) {
+    return cy * width + cx
+}
+
+grid[1 * gridW + 1] = 1
+visited[cellId(0, 0, cellsW)] = 1
+stackX = [0]
+stackY = [0]
+dirsX = [1, -1, 0, 0]
+dirsY = [0, 0, 1, -1]
+
+while (stackX.size() > 0) {
+    cx = stackX[stackX.size() - 1]
+    cy = stackY[stackY.size() - 1]
+    candX = []
+    candY = []
+    d = 0
+    while (d < 4) {
+        nx = cx + dirsX[d]
+        ny = cy + dirsY[d]
+        if (nx >= 0 && nx < cellsW && ny >= 0 && ny < cellsH) {
+            if (visited[cellId(nx, ny, cellsW)] == 0) {
+                candX.push(nx)
+                candY.push(ny)
+            }
+        }
+        d = d + 1
+    }
+    if (candX.size() == 0) {
+        stackX.pop()
+        stackY.pop()
+    } else {
+        seed = nextPseudo(seed)
+        pick = seed % candX.size()
+        nx = candX[pick]
+        ny = candY[pick]
+        visited[cellId(nx, ny, cellsW)] = 1
+        grid[(ny * 2 + 1) * gridW + (nx * 2 + 1)] = 1
+        grid[(cy + ny + 1) * gridW + (cx + nx + 1)] = 1
+        stackX.push(nx)
+        stackY.push(ny)
+    }
+}
+
+openCount = 0
+openEdges = 0
+boundaryWalls = 0
+y = 0
+while (y < gridH) {
+    x = 0
+    while (x < gridW) {
+        if (grid[y * gridW + x] == 1) {
+            openCount = openCount + 1
+            if (x + 1 < gridW && grid[y * gridW + x + 1] == 1) {
+                openEdges = openEdges + 1
+            }
+            if (y + 1 < gridH && grid[(y + 1) * gridW + x] == 1) {
+                openEdges = openEdges + 1
+            }
+        }
+        if ((x == 0 || x == gridW - 1 || y == 0 || y == gridH - 1) && grid[y * gridW + x] == 1) {
+            boundaryWalls = boundaryWalls + 1
+        }
+        x = x + 1
+    }
+    y = y + 1
+}
+
+seen = []
+i = 0
+while (i < gridW * gridH) {
+    seen.push(0)
+    i = i + 1
+}
+dist = []
+i = 0
+while (i < gridW * gridH) {
+    dist.push(-1)
+    i = i + 1
+}
+queue = []
+startIdx = 1 * gridW + 1
+endIdx = (gridH - 2) * gridW + (gridW - 2)
+seen[startIdx] = 1
+dist[startIdx] = 0
+queue.push(startIdx)
+head = 0
+reachable = 0
+while (head < queue.size()) {
+    pos = queue[head]
+    head = head + 1
+    reachable = reachable + 1
+    px = pos % gridW
+    py = pos / gridW
+    d = 0
+    while (d < 4) {
+        qx = px + dirsX[d]
+        qy = py + dirsY[d]
+        if (qx >= 0 && qx < gridW && qy >= 0 && qy < gridH) {
+            qpos = qy * gridW + qx
+            if (grid[qpos] == 1 && seen[qpos] == 0) {
+                seen[qpos] = 1
+                dist[qpos] = dist[pos] + 1
+                queue.push(qpos)
+            }
+        }
+        d = d + 1
+    }
+}
+
+failures = 0
+if (openCount != cellsW * cellsH + cellsW * cellsH - 1) {
+    failures = failures + 1
+    print("  [FAIL] expected 97 open corridor cells, got", openCount)
+}
+if (openEdges != openCount - 1) {
+    failures = failures + 1
+    print("  [FAIL] maze is not a tree, edges:", openEdges)
+}
+if (reachable != openCount) {
+    failures = failures + 1
+    print("  [FAIL] maze not fully connected:", reachable, "of", openCount)
+}
+if (boundaryWalls != 0) {
+    failures = failures + 1
+    print("  [FAIL] outer boundary breached")
+}
+if (dist[endIdx] < cellsW + cellsH - 2) {
+    failures = failures + 1
+    print("  [FAIL] endpoint path shorter than Manhattan bound:", dist[endIdx])
+}
+if (grid[1 * gridW + 1] != 1 || grid[((cellsH - 1) * 2 + 1) * gridW + ((cellsW - 1) * 2 + 1)] != 1) {
+    failures = failures + 1
+    print("  [FAIL] corner cells not carved")
+}
+
+print("Generated maze corridor cells:", openCount, "tree edges:", openEdges, "endpoint distance:", dist[endIdx])
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mazeRecursiveBacktrackerDepthStack verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mazeRecursiveBacktrackerDepthStack had", failures, "assertion failures")
+}
