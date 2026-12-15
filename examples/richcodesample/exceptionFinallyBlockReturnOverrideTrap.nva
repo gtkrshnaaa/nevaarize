@@ -1,0 +1,124 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Return value semantics inside finally blocks.
+
+print("=== Nevaarize Exception Finally Return Override Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func logMatches(actual, expected) {
+    if (actual.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < actual.size()) {
+        if (actual[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func preserveReturn(log) {
+    try {
+        log.push("try")
+        return 11
+    } catch(err) {
+        log.push("catch")
+        return 0
+    } finally {
+        log.push("finally")
+    }
+}
+
+func overrideReturn(log) {
+    try {
+        log.push("try")
+        return 22
+    } catch(err) {
+        log.push("catch")
+        return 0
+    } finally {
+        log.push("finally")
+        return 99
+    }
+}
+
+func overrideOnException(log) {
+    try {
+        log.push("try")
+        throw "boom"
+    } catch(err) {
+        log.push("catch-rethrow")
+        throw err
+    } finally {
+        log.push("finally")
+        return 7
+    }
+}
+
+func catchFinallyOverride(log) {
+    try {
+        throw "caught"
+    } catch(err) {
+        log.push("catch")
+        return 33
+    } finally {
+        log.push("finally")
+        return 44
+    }
+}
+
+func overrideString(log) {
+    try {
+        log.push("try")
+        return "from-try"
+    } catch(err) {
+        log.push("catch")
+        return "from-catch"
+    } finally {
+        log.push("finally")
+        return "from-finally"
+    }
+}
+
+log1 = []
+r1 = preserveReturn(log1)
+expect(r1 == 11, "finally without return must preserve try return")
+expect(logMatches(log1, ["try", "finally"]), "finally must run once on normal return path")
+
+log2 = []
+r2 = overrideReturn(log2)
+expect(r2 == 99, "return in finally must override try return")
+expect(logMatches(log2, ["try", "finally"]), "override finally log mismatch")
+
+log3 = []
+r3 = overrideOnException(log3)
+expect(r3 == 7, "return in finally must suppress pending throw")
+expect(logMatches(log3, ["try", "catch-rethrow", "finally"]), "exception override log mismatch")
+
+log4 = []
+r4 = catchFinallyOverride(log4)
+expect(r4 == 44, "finally return must override catch return")
+expect(logMatches(log4, ["catch", "finally"]), "catch finally log mismatch")
+
+log5 = []
+r5 = overrideString(log5)
+expect(r5 == "from-finally", "string return override mismatch")
+expect(logMatches(log5, ["try", "finally"]), "string override log mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] exceptionFinallyBlockReturnOverrideTrap verified in", elapsed, "ms")
+} else {
+    print("[FAIL] exceptionFinallyBlockReturnOverrideTrap had", failures[0], "assertion failures")
+}
