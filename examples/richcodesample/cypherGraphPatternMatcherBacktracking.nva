@@ -1,0 +1,225 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Cypher style declarative graph pattern matcher with backtracking subgraph search.
+print("=== Nevaarize Cypher Graph Pattern Matcher Backtracking ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+// Pattern node layout: [name, requiredLabel, requiredProps].
+// Graph node layout: [id, label, props].
+// Pattern edge layout: [fromPatternIdx, relType, toPatternIdx].
+// Graph edge layout: [fromId, relType, toId].
+
+func cypherCopyArray(arr) {
+    out = []
+    i = 0
+    while (i < arr.size()) {
+        out.push(arr[i])
+        i = i + 1
+    }
+    return out
+}
+
+func cypherNodeMatches(pNode, gNode) {
+    reqLabel = pNode[1]
+    if (reqLabel != "" && reqLabel != gNode[1]) {
+        return 0
+    }
+    pProps = pNode[2]
+    gProps = gNode[2]
+    keys = pProps.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        if (!gProps.has(k)) {
+            return 0
+        }
+        if (gProps[k] != pProps[k]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func cypherEdgeExists(graphEdges, fromId, relType, toId) {
+    i = 0
+    while (i < graphEdges.size()) {
+        e = graphEdges[i]
+        if (e[0] == fromId && e[1] == relType && e[2] == toId) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func cypherPartialEdgesOk(binding, patternEdges, graphEdges) {
+    i = 0
+    while (i < patternEdges.size()) {
+        pe = patternEdges[i]
+        fromIdx = pe[0]
+        toIdx = pe[2]
+        if (binding[fromIdx] != -1 && binding[toIdx] != -1) {
+            if (cypherEdgeExists(graphEdges, binding[fromIdx], pe[1], binding[toIdx]) == 0) {
+                return 0
+            }
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func cypherSearch(nodeIdx, patternNodes, patternEdges, graphNodes, graphEdges, binding, used, matches) {
+    if (nodeIdx == patternNodes.size()) {
+        eIdx = 0
+        while (eIdx < patternEdges.size()) {
+            pe = patternEdges[eIdx]
+            if (cypherEdgeExists(graphEdges, binding[pe[0]], pe[1], binding[pe[2]]) == 0) {
+                return 0
+            }
+            eIdx = eIdx + 1
+        }
+        matches.push(cypherCopyArray(binding))
+        return 1
+    }
+    total = 0
+    cand = 0
+    while (cand < graphNodes.size()) {
+        if (used[cand] == 0 && cypherNodeMatches(patternNodes[nodeIdx], graphNodes[cand]) == 1) {
+            binding[nodeIdx] = cand
+            used[cand] = 1
+            if (cypherPartialEdgesOk(binding, patternEdges, graphEdges) == 1) {
+                total = total + cypherSearch(nodeIdx + 1, patternNodes, patternEdges, graphNodes, graphEdges, binding, used, matches)
+            }
+            used[cand] = 0
+            binding[nodeIdx] = -1
+        }
+        cand = cand + 1
+    }
+    return total
+}
+
+// Returns [matchCount, bindingList].
+func cypherFindMatches(patternNodes, patternEdges, graphNodes, graphEdges) {
+    binding = []
+    i = 0
+    while (i < patternNodes.size()) {
+        binding.push(-1)
+        i = i + 1
+    }
+    used = []
+    i = 0
+    while (i < graphNodes.size()) {
+        used.push(0)
+        i = i + 1
+    }
+    matches = []
+    count = cypherSearch(0, patternNodes, patternEdges, graphNodes, graphEdges, binding, used, matches)
+    return [count, matches]
+}
+
+failures = 0
+
+graphNodes = [
+    [0, "Person", {"age": 30, "city": "A"}],
+    [1, "Person", {"age": 25, "city": "A"}],
+    [2, "Person", {"age": 30, "city": "B"}],
+    [3, "Company", {"age": 30, "city": "A"}],
+    [4, "Person", {"age": 30, "city": "A"}]
+]
+
+graphEdges = [
+    [0, "knows", 1],
+    [1, "knows", 2],
+    [2, "knows", 0],
+    [0, "worksAt", 3],
+    [4, "knows", 1],
+    [0, "knows", 4]
+]
+
+// Pattern A: two Person nodes connected by knows.
+pNodesA = [["a", "Person", {}], ["b", "Person", {}]]
+pEdgesA = [[0, "knows", 1]]
+resA = cypherFindMatches(pNodesA, pEdgesA, graphNodes, graphEdges)
+failures = failures + check(resA[0] == 5 && resA[1].size() == 5, "pattern A match count mismatch")
+
+// Pattern B: property filtered Person endpoints.
+pNodesB = [
+    ["a", "Person", {"age": 30}],
+    ["b", "Person", {"city": "A"}]
+]
+pEdgesB = [[0, "knows", 1]]
+resB = cypherFindMatches(pNodesB, pEdgesB, graphNodes, graphEdges)
+failures = failures + check(resB[0] == 4 && resB[1].size() == 4, "pattern B match count mismatch")
+
+// Pattern C: directed three node triangle cycle.
+pNodesC = [["a", "Person", {}], ["b", "Person", {}], ["c", "Person", {}]]
+pEdgesC = [[0, "knows", 1], [1, "knows", 2], [2, "knows", 0]]
+resC = cypherFindMatches(pNodesC, pEdgesC, graphNodes, graphEdges)
+failures = failures + check(resC[0] == 3 && resC[1].size() == 3, "pattern C cycle count mismatch")
+
+// Pattern D: typed relationship between Person and Company.
+pNodesD = [["a", "Person", {}], ["b", "Company", {}]]
+pEdgesD = [[0, "worksAt", 1]]
+resD = cypherFindMatches(pNodesD, pEdgesD, graphNodes, graphEdges)
+failures = failures + check(resD[0] == 1, "pattern D worksAt count mismatch")
+if (resD[0] == 1) {
+    matchD = resD[1][0]
+    failures = failures + check(matchD[0] == 0 && matchD[1] == 3, "pattern D binding mismatch")
+}
+
+// Pattern E: wrong relationship type must yield zero matches.
+pEdgesE = [[0, "knows", 1]]
+resE = cypherFindMatches(pNodesD, pEdgesE, graphNodes, graphEdges)
+failures = failures + check(resE[0] == 0, "wrong relationship type must not match")
+
+// Pattern F: self loop edge requirement on Person graph has no matches.
+pNodesF = [["a", "Person", {}]]
+pEdgesF = [[0, "knows", 0]]
+resF = cypherFindMatches(pNodesF, pEdgesF, graphNodes, graphEdges)
+failures = failures + check(resF[0] == 0, "self loop pattern must find zero matches")
+
+// Pattern G: single Company node with multiple property filters.
+pNodesG = [["c", "Company", {"age": 30, "city": "A"}]]
+resG = cypherFindMatches(pNodesG, [], graphNodes, graphEdges)
+failures = failures + check(resG[0] == 1, "company property pattern count mismatch")
+if (resG[0] == 1) {
+    failures = failures + check(resG[1][0][0] == 3, "company binding must be node three")
+}
+pNodesG2 = [["c", "Company", {"age": 31, "city": "A"}]]
+resG2 = cypherFindMatches(pNodesG2, [], graphNodes, graphEdges)
+failures = failures + check(resG2[0] == 0, "company age mismatch must find zero matches")
+
+// Pattern H: disconnected two node pattern requires injective bindings.
+pNodesH = [["a", "Person", {}], ["b", "Person", {}]]
+resH = cypherFindMatches(pNodesH, [], graphNodes, graphEdges)
+failures = failures + check(resH[0] == 12 && resH[1].size() == 12, "injective two Person count mismatch")
+
+// Pattern I: disconnected three node pattern injective permutations.
+pNodesI = [["a", "Person", {}], ["b", "Person", {}], ["c", "Person", {}]]
+resI = cypherFindMatches(pNodesI, [], graphNodes, graphEdges)
+failures = failures + check(resI[0] == 24, "injective three Person count mismatch")
+
+// Boundary: impossible property filter and empty graph.
+pNodesJ = [["a", "Person", {"salary": 100000}]]
+resJ = cypherFindMatches(pNodesJ, [], graphNodes, graphEdges)
+failures = failures + check(resJ[0] == 0, "impossible property pattern must be zero")
+resEmptyGraph = cypherFindMatches([["a", "Person", {}]], [], [], [])
+failures = failures + check(resEmptyGraph[0] == 0, "empty graph must yield zero matches")
+resEmptyPattern = cypherFindMatches([], [], graphNodes, graphEdges)
+failures = failures + check(resEmptyPattern[0] == 1, "empty pattern must yield one empty binding")
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] cypherGraphPatternMatcherBacktracking verified in", elapsed, "ms")
+} else {
+    print("[FAIL] cypherGraphPatternMatcherBacktracking had", failures, "assertion failures")
+}
