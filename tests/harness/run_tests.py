@@ -172,6 +172,34 @@ def run_invalid_utf8():
     return True
 
 
+def run_async_frames():
+    failures = []
+    script = ROOT / "tests" / "harness" / "asyncFrames.nva"
+    proc = subprocess.run([str(BINARY), str(script)], capture_output=True, text=True, timeout=30)
+    if proc.returncode != 0:
+        failures.append("async frames exit")
+    seen = set()
+    for line in proc.stdout.splitlines():
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            failures.append("corrupted concurrent frame")
+            continue
+        key = (obj.get("worker"), obj.get("seq"))
+        if key in seen:
+            failures.append("duplicate concurrent frame")
+        seen.add(key)
+    if len(seen) != 75:
+        failures.append("missing concurrent frames")
+    if "ASYNC_DONE=30,45" not in proc.stderr:
+        failures.append("async completion log missing")
+    if failures:
+        print(f"[FAIL] async frame test: {len(failures)} failures")
+        return False
+    print("[PASS] async frame test")
+    return True
+
+
 def run_truncation_and_eof():
     failures = []
     proc = start_harness({"NEVAARIZE_HARNESS_MAX_LINE_BYTES": "32"})
@@ -203,6 +231,7 @@ def main():
     ok = run_unit()
     ok = run_protocol() and ok
     ok = run_invalid_utf8() and ok
+    ok = run_async_frames() and ok
     ok = run_truncation_and_eof() and ok
     return 0 if ok else 1
 

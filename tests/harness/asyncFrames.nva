@@ -1,0 +1,18 @@
+import stdlib harness as h
+import stdlib json as j
+
+async function writerTask(workerId, count) {
+    seq = 0
+    while (seq < count) {
+        frame = {"worker": workerId, "seq": seq, "payload": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+        h.writeLine(j.Stringify(frame))
+        seq = seq + 1
+    }
+    return count
+}
+
+firstTask = writerTask(1, 30)
+secondTask = writerTask(2, 45)
+firstResult = await firstTask
+secondResult = await secondTask
+h.log("ASYNC_DONE=" + firstResult + "," + secondResult)
