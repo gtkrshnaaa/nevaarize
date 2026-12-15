@@ -1,0 +1,148 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Sibling Closure Upvalue Sharing ===")
+
+func addFrame(frames, parentIdx) {
+    frames.push([parentIdx, {}])
+    return frames.size() - 1
+}
+
+func defineCell(frames, idx, name, value) {
+    frames[idx][1][name] = [value]
+}
+
+func lookupCell(frames, envIdx, name) {
+    cur = envIdx
+    while (cur != -1) {
+        bindings = frames[cur][1]
+        if (bindings.has(name)) {
+            return bindings[name]
+        }
+        cur = frames[cur][0]
+    }
+    return []
+}
+
+func makeSibling(envIdx, kind, delta) {
+    return [envIdx, kind, delta]
+}
+
+func invokeSibling(frames, closure) {
+    envIdx = closure[0]
+    kind = closure[1]
+    delta = closure[2]
+    counterCell = lookupCell(frames, envIdx, "counter")
+    totalCell = lookupCell(frames, envIdx, "total")
+    traceCell = lookupCell(frames, envIdx, "trace")
+    if (kind == 0) {
+        counterCell[0] = counterCell[0] + delta
+        traceCell[0].push("inc" + delta)
+        return [counterCell[0], totalCell[0]]
+    }
+    if (kind == 1) {
+        added = counterCell[0] * delta
+        totalCell[0] = totalCell[0] + added
+        counterCell[0] = 0
+        traceCell[0].push("flush" + delta)
+        return [counterCell[0], totalCell[0]]
+    }
+    return [0, 0]
+}
+
+func initSharedEnv(frames) {
+    idx = addFrame(frames, -1)
+    defineCell(frames, idx, "counter", 0)
+    defineCell(frames, idx, "total", 0)
+    defineCell(frames, idx, "trace", [])
+    return idx
+}
+
+failures = [0]
+
+frames = []
+envA = initSharedEnv(frames)
+prodA = makeSibling(envA, 0, 3)
+prodB = makeSibling(envA, 0, 4)
+prodD = makeSibling(envA, 0, 5)
+flushC = makeSibling(envA, 1, 2)
+flushD = makeSibling(envA, 1, 3)
+flushE = makeSibling(envA, 1, 4)
+
+r0 = invokeSibling(frames, prodA)
+if (r0[0] != 3 || r0[1] != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] first sibling increment mismatch")
+}
+r1 = invokeSibling(frames, prodB)
+if (r1[0] != 7 || r1[1] != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] second sibling should observe shared counter")
+}
+r2 = invokeSibling(frames, flushC)
+if (r2[0] != 0 || r2[1] != 14) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] consumer sibling shared upvalue update mismatch")
+}
+r3 = invokeSibling(frames, prodD)
+if (r3[0] != 5 || r3[1] != 14) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] producer sibling did not share reset counter")
+}
+r4 = invokeSibling(frames, flushD)
+if (r4[0] != 0 || r4[1] != 29) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] second consumer flush total mismatch")
+}
+r5 = invokeSibling(frames, flushE)
+if (r5[0] != 0 || r5[1] != 29) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] zero counter flush should preserve total")
+}
+
+if (prodA[0] != envA || prodB[0] != envA || prodD[0] != envA || flushC[0] != envA) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] siblings do not share capture environment")
+}
+trace = lookupCell(frames, envA, "trace")[0]
+if (trace.size() != 6) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] sibling trace length mismatch")
+} else {
+    if (trace[0] != "inc3" || trace[1] != "inc4" || trace[2] != "flush2" || trace[4] != "flush3" || trace[5] != "flush4") {
+        failures[0] = failures[0] + 1
+        print("  [FAIL] sibling trace ordering mismatch")
+    }
+}
+
+// Boundary: separate sibling environment keeps its upvalues isolated.
+frames2 = []
+envB = initSharedEnv(frames2)
+prodZ = makeSibling(envB, 0, 10)
+flushZ = makeSibling(envB, 1, 1)
+z0 = invokeSibling(frames2, flushZ)
+if (z0[0] != 0 || z0[1] != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] fresh environment flush before produce should be zero")
+}
+z1 = invokeSibling(frames2, prodZ)
+z2 = invokeSibling(frames2, flushZ)
+if (z1[0] != 10 || z2[0] != 0 || z2[1] != 10) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] isolated sibling environment flow mismatch")
+}
+if (lookupCell(frames, envA, "total")[0] != 29 || lookupCell(frames, envA, "counter")[0] != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] sibling environment leaked into original environment")
+}
+if (lookupCell(frames2, envB, "total")[0] != 10) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] isolated environment total mismatch")
+}
+
+print("  Shared total:", lookupCell(frames, envA, "total")[0], "Trace entries:", trace.size())
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] upvalueSharingAcrossSiblingClosures verified in", elapsed, "ms")
+} else {
+    print("[FAIL] upvalueSharingAcrossSiblingClosures had", failures[0], "assertion failures")
+}
