@@ -1,0 +1,196 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Protobuf Varint and ZigZag Codec ===")
+
+failures = 0
+
+func encodeVarint(value) {
+    out = []
+    v = value
+    if (v == 0) {
+        out.push(0)
+        return out
+    }
+    while (v > 0) {
+        chunk = v % 128
+        v = v / 128
+        if (v > 0) {
+            chunk = chunk + 128
+        }
+        out.push(chunk)
+    }
+    return out
+}
+
+func decodeVarint(bytes, offset) {
+    value = 0
+    shift = 1
+    idx = offset
+    count = 0
+    if (offset < 0 || offset >= bytes.size()) {
+        return [0, offset, 0]
+    }
+    while (idx < bytes.size() && count < 10) {
+        b = bytes[idx]
+        idx = idx + 1
+        if (b < 0 || b > 255) {
+            return [0, idx, 0]
+        }
+        value = value + (b % 128) * shift
+        if (b < 128) {
+            return [value, idx, 1]
+        }
+        shift = shift * 128
+        count = count + 1
+    }
+    return [0, idx, 0]
+}
+
+func zigzagEncode(value) {
+    if (value >= 0) {
+        return value * 2
+    }
+    return (-value) * 2 - 1
+}
+
+func zigzagDecode(zzEncoded) {
+    if (zzEncoded % 2 == 0) {
+        return zzEncoded / 2
+    }
+    return -((zzEncoded / 2) + 1)
+}
+
+func bytesEqual(left, right) {
+    if (left.size() != right.size()) { return 0 }
+    cmpIdx = 0
+    while (cmpIdx < left.size()) {
+        if (left[cmpIdx] != right[cmpIdx]) { return 0 }
+        cmpIdx = cmpIdx + 1
+    }
+    return 1
+}
+
+sampleValues = [0, 1, 127, 128, 255, 300, 16384, 2097151, 268435455, 4294967295]
+i = 0
+while (i < sampleValues.size()) {
+    original = sampleValues[i]
+    encoded = encodeVarint(original)
+    decoded = decodeVarint(encoded, 0)
+    if (decoded[2] != 1 || decoded[0] != original || decoded[1] != encoded.size()) {
+        failures = failures + 1
+        print("  [FAIL] varint roundtrip mismatch for", original)
+    }
+    reencoded = encodeVarint(decoded[0])
+    if (bytesEqual(encoded, reencoded) != 1) {
+        failures = failures + 1
+        print("  [FAIL] varint re-encode mismatch for", original)
+    }
+    i = i + 1
+}
+
+knownZero = encodeVarint(0)
+knownOne = encodeVarint(1)
+known127 = encodeVarint(127)
+known128 = encodeVarint(128)
+known300 = encodeVarint(300)
+known16384 = encodeVarint(16384)
+if (bytesEqual(knownZero, [0]) != 1 || bytesEqual(knownOne, [1]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] small varint encoding mismatch")
+}
+if (bytesEqual(known127, [127]) != 1 || bytesEqual(known128, [128, 1]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] boundary varint encoding mismatch")
+}
+if (bytesEqual(known300, [172, 2]) != 1 || bytesEqual(known16384, [128, 128, 1]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] multibyte varint encoding mismatch")
+}
+
+zigzagSamples = [-2147483648, -300, -2, -1, 0, 1, 2, 300, 2147483647]
+expectedZigzag = [4294967295, 599, 3, 1, 0, 2, 4, 600, 4294967294]
+i = 0
+while (i < zigzagSamples.size()) {
+    raw = zigzagSamples[i]
+    zz = zigzagEncode(raw)
+    if (zz != expectedZigzag[i]) {
+        failures = failures + 1
+        print("  [FAIL] zigzag encode mismatch for", raw)
+    }
+    back = zigzagDecode(zz)
+    if (back != raw) {
+        failures = failures + 1
+        print("  [FAIL] zigzag roundtrip mismatch for", raw)
+    }
+    wire = encodeVarint(zz)
+    decodedWire = decodeVarint(wire, 0)
+    if (decodedWire[2] != 1 || zigzagDecode(decodedWire[0]) != raw) {
+        failures = failures + 1
+        print("  [FAIL] zigzag wire roundtrip mismatch for", raw)
+    }
+    i = i + 1
+}
+if (bytesEqual(encodeVarint(zigzagEncode(-300)), [215, 4]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] zigzag negative boundary encoding mismatch")
+}
+if (bytesEqual(encodeVarint(zigzagEncode(-1)), [1]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] zigzag minus one encoding mismatch")
+}
+
+stream = []
+stream.push(150)
+stream.push(1)
+stream.push(172)
+stream.push(2)
+stream.push(0)
+first = decodeVarint(stream, 0)
+if (first[2] != 1 || first[0] != 150) {
+    failures = failures + 1
+    print("  [FAIL] stream first value mismatch")
+}
+second = decodeVarint(stream, first[1])
+if (second[2] != 1 || second[0] != 300) {
+    failures = failures + 1
+    print("  [FAIL] stream second value mismatch")
+}
+third = decodeVarint(stream, second[1])
+if (third[2] != 1 || third[0] != 0 || third[1] != stream.size()) {
+    failures = failures + 1
+    print("  [FAIL] stream third value mismatch")
+}
+
+truncated = decodeVarint([128], 0)
+if (truncated[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] truncated varint accepted")
+}
+emptyDecoded = decodeVarint([], 0)
+if (emptyDecoded[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty varint buffer accepted")
+}
+invalidByte = decodeVarint([300], 0)
+if (invalidByte[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] out of range varint byte accepted")
+}
+overlong = []
+k = 0
+while (k < 11) {
+    overlong.push(128)
+    k = k + 1
+}
+if (decodeVarint(overlong, 0)[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] overlong varint accepted")
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] protobufVarintZigZagBinaryCodec verified in", elapsed, "ms")
+} else {
+    print("[FAIL] protobufVarintZigZagBinaryCodec had", failures, "assertion failures")
+}
