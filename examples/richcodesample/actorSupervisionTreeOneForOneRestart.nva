@@ -1,0 +1,197 @@
+import stdlib time as t
+
+// Actor supervision tree with one-for-one and one-for-all restart strategies.
+// Tree state: [names, parents, strategies, children, states, restarts, indexMap]
+// Strategy codes: 0 leaf actor, 1 one-for-one supervisor, 2 one-for-all supervisor.
+
+print("=== Nevaarize Actor Supervision Tree ===")
+suiteStartTime = t.millis()
+
+func createSupervisionTree() {
+    return [[], [], [], [], [], [], {}]
+}
+
+func addSupervisedNode(tree, name, parentName, strategy) {
+    idx = tree[0].size()
+    tree[0].push(name)
+    tree[2].push(strategy)
+    tree[3].push([])
+    tree[4].push(0)
+    tree[5].push(0)
+    indexMap = tree[6]
+    indexMap[name] = idx
+    if (parentName != "") {
+        parentIdx = indexMap[parentName]
+        tree[1].push(parentIdx)
+        tree[3][parentIdx].push(idx)
+    } else {
+        tree[1].push(-1)
+    }
+    return idx
+}
+
+func restartSubtree(tree, idx) {
+    tree[4][idx] = 0
+    tree[5][idx] = tree[5][idx] + 1
+    children = tree[3][idx]
+    if (children.size() > 0) {
+        i = 0
+        while (i < children.size()) {
+            restartSubtree(tree, children[i])
+            i = i + 1
+        }
+    }
+}
+
+func handleFailure(tree, parentIdx, failedIdx) {
+    strategy = tree[2][parentIdx]
+    if (strategy == 1) {
+        restartSubtree(tree, failedIdx)
+        return 1
+    }
+    if (strategy == 2) {
+        children = tree[3][parentIdx]
+        i = 0
+        while (i < children.size()) {
+            restartSubtree(tree, children[i])
+            i = i + 1
+        }
+        return 2
+    }
+    restartSubtree(tree, failedIdx)
+    return 0
+}
+
+func nodeIndex(tree, name) {
+    indexMap = tree[6]
+    return indexMap[name]
+}
+
+failures = 0
+
+tree = createSupervisionTree()
+root = addSupervisedNode(tree, "root", "", 2)
+workerA = addSupervisedNode(tree, "workerA", "root", 0)
+workerB = addSupervisedNode(tree, "workerB", "root", 0)
+subSup = addSupervisedNode(tree, "subSup", "root", 1)
+leafC = addSupervisedNode(tree, "leafC", "subSup", 0)
+leafD = addSupervisedNode(tree, "leafD", "subSup", 0)
+
+if (root != 0 || workerA != 1 || workerB != 2 || subSup != 3 || leafC != 4 || leafD != 5) {
+    failures = failures + 1
+    print("  [FAIL] node indexing mismatch")
+}
+if (tree[3][root].size() != 3 || tree[3][subSup].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] child link count mismatch")
+}
+
+// Mark every node busy before failure injection.
+i = 0
+while (i < tree[0].size()) {
+    tree[4][i] = 100 + i
+    i = i + 1
+}
+
+// Root uses one-for-all: failing workerA restarts every root child subtree.
+resOneForAll = handleFailure(tree, root, workerA)
+if (resOneForAll != 2) {
+    failures = failures + 1
+    print("  [FAIL] root strategy did not report one-for-all")
+}
+if (tree[5][workerA] != 1 || tree[5][workerB] != 1 || tree[5][subSup] != 1) {
+    failures = failures + 1
+    print("  [FAIL] one-for-all did not restart all children")
+}
+if (tree[5][leafC] != 1 || tree[5][leafD] != 1) {
+    failures = failures + 1
+    print("  [FAIL] restarted supervisor subtree was not restarted")
+}
+if (tree[4][workerA] != 0 || tree[4][workerB] != 0 || tree[4][subSup] != 0 || tree[4][leafC] != 0) {
+    failures = failures + 1
+    print("  [FAIL] node states not reset on restart")
+}
+if (tree[5][root] != 0) {
+    failures = failures + 1
+    print("  [FAIL] parent supervisor should not restart itself")
+}
+
+// Refill states and inject failure into leafC under subSup (one-for-one).
+i = 0
+while (i < tree[0].size()) {
+    tree[4][i] = 200 + i
+    i = i + 1
+}
+resOneForOne = handleFailure(tree, subSup, leafC)
+if (resOneForOne != 1) {
+    failures = failures + 1
+    print("  [FAIL] subSup strategy did not report one-for-one")
+}
+if (tree[5][leafC] != 2 || tree[4][leafC] != 0) {
+    failures = failures + 1
+    print("  [FAIL] failed leaf was not restarted alone")
+}
+if (tree[5][leafD] != 1 || tree[4][leafD] != 205) {
+    failures = failures + 1
+    print("  [FAIL] sibling leaf was disturbed by one-for-one restart")
+}
+if (tree[5][workerA] != 1 || tree[4][workerA] != 201 || tree[5][workerB] != 1) {
+    failures = failures + 1
+    print("  [FAIL] unrelated root branch was disturbed")
+}
+if (tree[4][subSup] != 203 || tree[5][subSup] != 1) {
+    failures = failures + 1
+    print("  [FAIL] one-for-one parent state should remain intact")
+}
+
+// One-for-one failure on a supervisor child restarts only that subtree.
+second = createSupervisionTree()
+top = addSupervisedNode(second, "top", "", 1)
+mid = addSupervisedNode(second, "mid", "top", 2)
+leafE = addSupervisedNode(second, "leafE", "mid", 0)
+leafF = addSupervisedNode(second, "leafF", "mid", 0)
+sibling = addSupervisedNode(second, "sibling", "top", 0)
+second[4][top] = 11
+second[4][mid] = 12
+second[4][leafE] = 13
+second[4][leafF] = 14
+second[4][sibling] = 15
+resNested = handleFailure(second, top, mid)
+if (resNested != 1) {
+    failures = failures + 1
+    print("  [FAIL] top one-for-one strategy mismatch")
+}
+if (second[5][mid] != 1 || second[5][leafE] != 1 || second[5][leafF] != 1) {
+    failures = failures + 1
+    print("  [FAIL] restart of supervisor child did not cascade down")
+}
+if (second[4][mid] != 0 || second[4][leafE] != 0 || second[4][leafF] != 0) {
+    failures = failures + 1
+    print("  [FAIL] restarted subtree states not cleared")
+}
+if (second[5][sibling] != 0 || second[4][sibling] != 15) {
+    failures = failures + 1
+    print("  [FAIL] sibling branch should stay intact under one-for-one")
+}
+
+// Boundary: one-for-all supervisor with a single child.
+singleTree = createSupervisionTree()
+sRoot = addSupervisedNode(singleTree, "sRoot", "", 2)
+onlyChild = addSupervisedNode(singleTree, "onlyChild", "sRoot", 0)
+singleTree[4][onlyChild] = 77
+singleRes = handleFailure(singleTree, sRoot, onlyChild)
+if (singleRes != 2 || singleTree[5][onlyChild] != 1 || singleTree[4][onlyChild] != 0) {
+    failures = failures + 1
+    print("  [FAIL] single child one-for-all restart mismatch")
+}
+if (nodeIndex(tree, "subSup") != subSup) {
+    failures = failures + 1
+    print("  [FAIL] index lookup mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] actorSupervisionTreeOneForOneRestart verified in", elapsed, "ms")
+} else {
+    print("[FAIL] actorSupervisionTreeOneForOneRestart had", failures, "assertion failures")
+}
