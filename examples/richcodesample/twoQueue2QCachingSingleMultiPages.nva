@@ -1,0 +1,255 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Two-queue 2Q cache separating single-access A1in pages from multi-access Am pages.
+// State layout: kin, kmax, kout, a1in, am, ghost, hits, misses, ghostHits, promotions, evictions.
+
+print("=== Nevaarize 2Q Caching Single Multi Pages Suite ===")
+
+failureCount = [0]
+func check(pCond, pMsg) {
+    if (!pCond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", pMsg)
+    }
+}
+
+func shiftRemove(pArr, pIdx) {
+    srLen = pArr.size()
+    srJ = pIdx
+    while (srJ < srLen - 1) {
+        pArr[srJ] = pArr[srJ + 1]
+        srJ = srJ + 1
+    }
+    pArr.pop()
+}
+
+func createQ2(pKin, pKmax, pKout) {
+    return [pKin, pKmax, pKout, [], [], [], 0, 0, 0, 0, 0]
+}
+
+func findIndex(pArr, pVal) {
+    fiIdx = 0
+    while (fiIdx < pArr.size()) {
+        if (pArr[fiIdx] == pVal) {
+            return fiIdx
+        }
+        fiIdx = fiIdx + 1
+    }
+    return -1
+}
+
+func insertAm(pCache, pPage) {
+    qAm = pCache[4]
+    if (qAm.size() >= pCache[1]) {
+        if (qAm.size() > 0) {
+            shiftRemove(qAm, 0)
+            pCache[10] = pCache[10] + 1
+        }
+    }
+    qAm.push(pPage)
+}
+
+func q2Access(pCache, pPage) {
+    qAm = pCache[4]
+    qIdx = findIndex(qAm, pPage)
+    if (qIdx >= 0) {
+        shiftRemove(qAm, qIdx)
+        qAm.push(pPage)
+        pCache[6] = pCache[6] + 1
+        return 1
+    }
+    qA1 = pCache[3]
+    qIdx = findIndex(qA1, pPage)
+    if (qIdx >= 0) {
+        shiftRemove(qA1, qIdx)
+        insertAm(pCache, pPage)
+        pCache[6] = pCache[6] + 1
+        pCache[9] = pCache[9] + 1
+        return 1
+    }
+    qGhost = pCache[5]
+    qIdx = findIndex(qGhost, pPage)
+    if (qIdx >= 0) {
+        shiftRemove(qGhost, qIdx)
+        pCache[7] = pCache[7] + 1
+        pCache[8] = pCache[8] + 1
+        insertAm(pCache, pPage)
+        return 0
+    }
+    pCache[7] = pCache[7] + 1
+    if (qA1.size() >= pCache[0]) {
+        qEvicted = qA1[0]
+        shiftRemove(qA1, 0)
+        qGhost.push(qEvicted)
+        if (qGhost.size() > pCache[2]) {
+            shiftRemove(qGhost, 0)
+        }
+        pCache[10] = pCache[10] + 1
+    }
+    qA1.push(pPage)
+    return 0
+}
+
+func q2InvariantsOk(pCache) {
+    if (pCache[0] < 1 || pCache[1] < 1 || pCache[2] < 0) {
+        return 0
+    }
+    qiA1 = pCache[3]
+    qiAm = pCache[4]
+    qiGhost = pCache[5]
+    if (qiA1.size() > pCache[0] || qiAm.size() > pCache[1] || qiGhost.size() > pCache[2]) {
+        return 0
+    }
+    qiSeen = {}
+    qiI = 0
+    while (qiI < qiA1.size()) {
+        qiP = qiA1[qiI]
+        if (qiSeen.has(qiP)) {
+            return 0
+        }
+        qiSeen[qiP] = 1
+        qiI = qiI + 1
+    }
+    qiI = 0
+    while (qiI < qiAm.size()) {
+        qiP = qiAm[qiI]
+        if (qiSeen.has(qiP)) {
+            return 0
+        }
+        qiSeen[qiP] = 1
+        qiI = qiI + 1
+    }
+    qiI = 0
+    while (qiI < qiGhost.size()) {
+        qiP = qiGhost[qiI]
+        if (qiSeen.has(qiP)) {
+            return 0
+        }
+        qiSeen[qiP] = 1
+        qiI = qiI + 1
+    }
+    return 1
+}
+
+print("Promotion and Am LRU ordering")
+cache1 = createQ2(2, 2, 3)
+check(q2Access(cache1, 1) == 0, "first access enters A1in as miss")
+check(q2Access(cache1, 1) == 1, "second access hits A1in")
+check(findIndex(cache1[4], 1) >= 0 && findIndex(cache1[3], 1) < 0, "repeat page promoted to Am")
+check(cache1[9] == 1, "promotion counter increments")
+check(q2Access(cache1, 2) == 0, "new page enters A1in")
+check(q2Access(cache1, 2) == 1, "second new page promoted")
+check(q2Access(cache1, 1) == 1, "Am hit refreshes recency")
+check(q2Access(cache1, 3) == 0, "third page enters A1in")
+check(q2Access(cache1, 3) == 1, "third page promoted")
+check(findIndex(cache1[4], 2) < 0, "Am LRU evicted on promotion overflow")
+check(findIndex(cache1[4], 1) >= 0 && findIndex(cache1[4], 3) >= 0, "Am holds recent promoted pages")
+check(cache1[6] == 4 && cache1[7] == 3 && cache1[10] == 1, "cache1 totals match operations")
+check(q2InvariantsOk(cache1) == 1, "cache1 invariants hold")
+
+print("A1out ghost detection and direct Am insertion")
+cache2 = createQ2(2, 2, 3)
+check(q2Access(cache2, 1) == 0, "page 1 miss")
+check(q2Access(cache2, 2) == 0, "page 2 miss")
+check(q2Access(cache2, 3) == 0, "page 3 evicts oldest A1in page")
+check(findIndex(cache2[5], 1) >= 0, "evicted A1in page recorded in ghost")
+check(findIndex(cache2[3], 1) < 0, "evicted page left A1in")
+check(q2Access(cache2, 4) == 0, "page 4 evicts next A1in page")
+check(findIndex(cache2[5], 2) >= 0, "second evicted page recorded in ghost")
+check(q2Access(cache2, 1) == 0, "ghost page access counted as miss")
+check(findIndex(cache2[4], 1) >= 0, "ghost hit inserted directly into Am")
+check(findIndex(cache2[5], 1) < 0, "ghost entry consumed")
+check(cache2[8] == 1 && cache2[7] == 5, "ghost hit and miss counters")
+check(q2Access(cache2, 1) == 1, "Am resident page hits")
+check(q2Access(cache2, 3) == 1, "A1in hit promotes")
+check(cache2[9] == 1 && findIndex(cache2[4], 3) >= 0, "A1in promotion recorded")
+check(q2InvariantsOk(cache2) == 1, "cache2 invariants hold")
+
+print("Ghost history window trimming")
+cache3 = createQ2(1, 1, 2)
+check(q2Access(cache3, 1) == 0, "page 1 miss")
+check(q2Access(cache3, 2) == 0, "page 2 evicts page 1 to ghost")
+check(q2Access(cache3, 3) == 0, "page 3 evicts page 2 to ghost")
+check(q2Access(cache3, 4) == 0, "page 4 trims oldest ghost")
+check(cache3[5].size() == 2, "ghost size capped by kout")
+check(findIndex(cache3[5], 1) < 0, "oldest ghost entry dropped")
+check(findIndex(cache3[5], 2) >= 0 && findIndex(cache3[5], 3) >= 0, "newest ghost entries retained")
+beforeMisses = cache3[7]
+beforeGhostHits = cache3[8]
+check(q2Access(cache3, 1) == 0, "dropped ghost entry reloads as cold miss")
+check(cache3[8] == beforeGhostHits, "dropped ghost does not count as ghost hit")
+check(cache3[7] == beforeMisses + 1, "cold reload increments misses")
+check(findIndex(cache3[5], 2) < 0, "ghost window trimmed again")
+check(q2InvariantsOk(cache3) == 1, "cache3 invariants hold")
+
+print("Scan resistance with protected multi-access pages")
+cache4 = createQ2(4, 6, 8)
+h = 1
+while (h <= 4) {
+    check(q2Access(cache4, h) == 0, "warm first access enters A1in")
+    check(q2Access(cache4, h) == 1, "warm second access promotes")
+    h = h + 1
+}
+check(cache4[4].size() == 4 && cache4[3].size() == 0, "warm pages all in Am")
+check(cache4[9] == 4 && cache4[6] == 4, "warm counters")
+scan = 0
+while (scan < 60) {
+    q2Access(cache4, 100 + scan)
+    if (scan % 10 == 0 && q2InvariantsOk(cache4) != 1) {
+        check(0 == 1, "invariants broke during scan")
+    }
+    scan = scan + 1
+}
+hotKept = 1
+h = 1
+while (h <= 4) {
+    if (findIndex(cache4[4], h) < 0) {
+        hotKept = 0
+    }
+    h = h + 1
+}
+check(hotKept == 1, "single-access scan leaves Am hot pages intact")
+check(cache4[4].size() == 4, "Am resident count unchanged by scan")
+check(cache4[8] == 0, "scan entries never hit ghost history")
+hitsBeforeHot = cache4[6]
+h = 1
+while (h <= 4) {
+    if (q2Access(cache4, h) != 1) {
+        hotKept = 0
+    }
+    h = h + 1
+}
+check(hotKept == 1 && cache4[6] == hitsBeforeHot + 4, "all warm hot pages hit after scan")
+print("  scan evictions absorbed by A1in:", cache4[10])
+
+print("Randomized stress invariants")
+cache5 = createQ2(3, 4, 5)
+rng = [1357911]
+steps = 200
+step = 0
+invariantFailures = 0
+while (step < steps) {
+    rngVal = (rng[0] * 1103515245 + 12345) % 2147483648
+    if (rngVal < 0) {
+        rngVal = 0 - rngVal
+    }
+    rng[0] = rngVal
+    key = ((rngVal / 1024) % 12) + 1
+    q2Access(cache5, key)
+    if (q2InvariantsOk(cache5) != 1) {
+        invariantFailures = invariantFailures + 1
+    }
+    step = step + 1
+}
+check(invariantFailures == 0, "2Q invariants hold across stress run")
+check(cache5[6] + cache5[7] == steps, "hits plus misses equal access count")
+check(cache5[8] <= cache5[7], "ghost hits bounded by misses")
+print("  stress hits:", cache5[6], "misses:", cache5[7], "ghostHits:", cache5[8], "evictions:", cache5[10])
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] twoQueue2QCachingSingleMultiPages verified in", elapsed, "ms")
+} else {
+    print("[FAIL] twoQueue2QCachingSingleMultiPages had", failureCount[0], "assertion failures")
+}
