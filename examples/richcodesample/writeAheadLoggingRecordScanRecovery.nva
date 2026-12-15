@@ -1,0 +1,301 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Write-Ahead Logging record append engine with prefix scan and redo recovery.
+// Record layout: [lsn, txId, op, key, value, checksum].
+// Operations: 0 put, 1 commit.
+
+print("=== Nevaarize Write Ahead Logging Recovery Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] writeAheadLoggingRecordScanRecovery " + label)
+    }
+    return 0
+}
+
+func recordChecksum(lsn, txId, op, value) {
+    return (lsn * 131 + txId * 17 + op * 7 + value * 3) % 9973
+}
+
+func createWal() {
+    return []
+}
+
+func appendRecord(wal, txId, op, key, value) {
+    lsn = wal.size() + 1
+    sum = recordChecksum(lsn, txId, op, value)
+    wal.push([lsn, txId, op, key, value, sum])
+    return lsn
+}
+
+func appendPut(wal, txId, key, value) {
+    return appendRecord(wal, txId, 0, key, value)
+}
+
+func appendCommit(wal, txId) {
+    return appendRecord(wal, txId, 1, "commit", 0)
+}
+
+func verifyRecord(rec) {
+    if (rec.size() != 6) {
+        return 0
+    }
+    expected = recordChecksum(rec[0], rec[1], rec[2], rec[4])
+    if (rec[5] != expected) {
+        return 0
+    }
+    return 1
+}
+
+func scanValidPrefix(wal) {
+    expectedLsn = 1
+    count = 0
+    i = 0
+    while (i < wal.size()) {
+        rec = wal[i]
+        if (rec.size() != 6) {
+            break
+        }
+        if (rec[0] != expectedLsn) {
+            break
+        }
+        if (rec[1] < 0) {
+            break
+        }
+        if (rec[2] != 0 && rec[2] != 1) {
+            break
+        }
+        if (verifyRecord(rec) != 1) {
+            break
+        }
+        count = count + 1
+        expectedLsn = expectedLsn + 1
+        i = i + 1
+    }
+    return count
+}
+
+func recover(wal, baseState) {
+    state = {}
+    baseKeys = baseState.keys()
+    i = 0
+    while (i < baseKeys.size()) {
+        key = baseKeys[i]
+        state[key] = baseState[key]
+        i = i + 1
+    }
+    valid = scanValidPrefix(wal)
+    maxTx = 0
+    i = 0
+    while (i < valid) {
+        tx = wal[i][1]
+        if (tx > maxTx) {
+            maxTx = tx
+        }
+        i = i + 1
+    }
+    committed = []
+    i = 0
+    while (i <= maxTx) {
+        committed.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < valid) {
+        if (wal[i][2] == 1) {
+            committed[wal[i][1]] = 1
+        }
+        i = i + 1
+    }
+    committedTx = 0
+    i = 0
+    while (i <= maxTx) {
+        if (committed[i] == 1) {
+            committedTx = committedTx + 1
+        }
+        i = i + 1
+    }
+    applied = 0
+    skipped = 0
+    i = 0
+    while (i < valid) {
+        rec = wal[i]
+        if (rec[2] == 0) {
+            if (committed[rec[1]] == 1) {
+                state[rec[3]] = rec[4]
+                applied = applied + 1
+            } else {
+                skipped = skipped + 1
+            }
+        }
+        i = i + 1
+    }
+    return [state, valid, committedTx, applied, skipped]
+}
+
+func truncateWal(wal, count) {
+    out = []
+    i = 0
+    while (i < count && i < wal.size()) {
+        out.push(wal[i])
+        i = i + 1
+    }
+    return out
+}
+
+emptyWal = createWal()
+res0 = recover(emptyWal, {})
+check(res0[1] == 0 && res0[2] == 0 && res0[3] == 0 && res0[4] == 0, "empty log recovery has zero stats")
+check(res0[0].keys().size() == 0, "empty log recovery leaves empty state")
+
+wal = createWal()
+check(appendPut(wal, 1, "a", 1) == 1, "first record lsn one")
+check(appendPut(wal, 2, "b", 2) == 2, "second record lsn two")
+check(appendPut(wal, 1, "c", 3) == 3, "third record lsn three")
+check(appendCommit(wal, 1) == 4, "commit record lsn four")
+check(wal.size() == 4 && verifyRecord(wal[0]) == 1 && verifyRecord(wal[3]) == 1, "appended records carry valid checksums")
+check(scanValidPrefix(wal) == 4, "clean log scans full prefix")
+
+res1 = recover(wal, {})
+state1 = res1[0]
+check(res1[1] == 4 && res1[2] == 1 && res1[3] == 2 && res1[4] == 1, "interleaved recovery stats select committed transaction")
+check(state1.has("a") && state1["a"] == 1 && state1.has("c") && state1["c"] == 3, "committed transaction replayed in log order")
+check(!state1.has("b"), "uncommitted transaction ignored")
+
+appendCommit(wal, 2)
+appendPut(wal, 3, "d", 4)
+res2 = recover(wal, {})
+state2 = res2[0]
+check(res2[1] == 6 && res2[2] == 2 && res2[3] == 3 && res2[4] == 1, "later commit admits earlier records")
+check(state2.has("a") && state2["a"] == 1 && state2.has("b") && state2["b"] == 2 && state2.has("c") && state2["c"] == 3, "both committed transactions reconstructed")
+check(!state2.has("d"), "tail transaction without commit ignored")
+
+appendPut(wal, 4, "a", 10)
+appendCommit(wal, 4)
+appendPut(wal, 5, "a", 99)
+res3 = recover(wal, {})
+state3 = res3[0]
+check(res3[1] == 9 && res3[2] == 3 && res3[3] == 4 && res3[4] == 2, "overwrite recovery counts committed puts and skips")
+check(state3["a"] == 10 && state3["b"] == 2 && state3["c"] == 3, "committed overwrite wins over older and uncommitted values")
+check(!state3.has("d"), "uncommitted tail never becomes visible")
+
+base = {}
+base["base"] = 7
+base["a"] = 100
+res4 = recover(wal, base)
+check(res4[0].has("base") && res4[0]["base"] == 7, "base snapshot keys preserved")
+check(res4[0]["a"] == 10, "WAL redo overrides base snapshot value")
+check(base["a"] == 100 && base.keys().size() == 2, "base snapshot map remains untouched")
+resRepeat = recover(wal, {})
+check(resRepeat[0]["a"] == state3["a"] && resRepeat[0]["b"] == state3["b"] && resRepeat[0]["c"] == state3["c"], "recovery idempotent on same log")
+check(resRepeat[3] == res3[3] && resRepeat[4] == res3[4], "recovery stats idempotent on same log")
+
+wal2 = createWal()
+appendPut(wal2, 1, "x", 1)
+appendPut(wal2, 2, "y", 2)
+appendPut(wal2, 1, "z", 3)
+appendCommit(wal2, 1)
+wal2[2][4] = 999
+check(verifyRecord(wal2[2]) == 0, "tampered payload fails checksum")
+check(scanValidPrefix(wal2) == 2, "scan stops before corrupted record")
+resCorrupt = recover(wal2, {})
+check(resCorrupt[1] == 2 && resCorrupt[2] == 0 && resCorrupt[3] == 0 && resCorrupt[4] == 2, "commit beyond corruption not applied")
+check(resCorrupt[0].keys().size() == 0, "corrupted log prefix yields empty state")
+
+wal3 = createWal()
+appendPut(wal3, 1, "p", 5)
+appendPut(wal3, 1, "q", 6)
+wal3[1][5] = wal3[1][5] + 1
+check(scanValidPrefix(wal3) == 1, "checksum mismatch truncates valid prefix")
+resChecksum = recover(wal3, {})
+check(resChecksum[1] == 1 && resChecksum[3] == 0 && resChecksum[4] == 1, "uncommitted valid prefix record skipped")
+
+walGap = createWal()
+appendPut(walGap, 1, "k", 3)
+appendPut(walGap, 1, "m", 4)
+walGap[1][0] = 3
+check(scanValidPrefix(walGap) == 1, "lsn gap stops scan")
+
+walTorn = createWal()
+appendPut(walTorn, 1, "a", 7)
+appendCommit(walTorn, 1)
+appendPut(walTorn, 2, "b", 8)
+walTorn[2][5] = walTorn[2][5] + 1
+resTorn = recover(walTorn, {})
+check(resTorn[1] == 2 && resTorn[3] == 1 && resTorn[0]["a"] == 7, "torn tail preserves earlier committed records")
+check(!resTorn[0].has("b"), "torn tail record not replayed")
+
+newWal = truncateWal(wal2, 2)
+check(newWal.size() == 2 && scanValidPrefix(newWal) == 2, "truncated log keeps valid prefix")
+resumeLsn = appendCommit(newWal, 1)
+check(resumeLsn == 3 && newWal.size() == 3 && scanValidPrefix(newWal) == 3, "resume appends at next lsn after truncation")
+resume = recover(newWal, {})
+check(resume[1] == 3 && resume[2] == 1 && resume[3] == 1 && resume[4] == 1, "recovered truncated log commits transaction one")
+check(resume[0].has("x") && resume[0]["x"] == 1 && !resume[0].has("y"), "only committed prefix operations replayed after resume")
+
+baseLog = createWal()
+appendPut(baseLog, 1, "a", 1)
+appendCommit(baseLog, 1)
+appendPut(baseLog, 2, "b", 2)
+appendCommit(baseLog, 2)
+appendPut(baseLog, 3, "c", 3)
+appendPut(baseLog, 3, "d", 4)
+appendCommit(baseLog, 3)
+sweepBad = 0
+k = 0
+while (k <= baseLog.size()) {
+    partial = truncateWal(baseLog, k)
+    tornSum = recordChecksum(k + 1, 99, 0, 0) + 1
+    partial.push([k + 1, 99, 0, "torn", 0, tornSum])
+    if (scanValidPrefix(partial) != k) {
+        sweepBad = sweepBad + 1
+    }
+    rec = recover(partial, {})
+    if (rec[1] != k) {
+        sweepBad = sweepBad + 1
+    }
+    if (k == 0 && rec[0].keys().size() != 0) {
+        sweepBad = sweepBad + 1
+    }
+    if (k == 1 && rec[0].keys().size() != 0) {
+        sweepBad = sweepBad + 1
+    }
+    if (k == 2 && !(rec[0].has("a") && rec[0]["a"] == 1)) {
+        sweepBad = sweepBad + 1
+    }
+    if (k == 4 && !(rec[0].has("b") && rec[0]["b"] == 2)) {
+        sweepBad = sweepBad + 1
+    }
+    if (k == 6 && (rec[0].has("c") || rec[0].has("d"))) {
+        sweepBad = sweepBad + 1
+    }
+    if (k == 7 && !(rec[0]["c"] == 3 && rec[0]["d"] == 4)) {
+        sweepBad = sweepBad + 1
+    }
+    k = k + 1
+}
+check(sweepBad == 0, "prefix sweep validates scan and recovery at every cut point")
+
+bigWal = createWal()
+tx = 1
+while (tx <= 20) {
+    appendPut(bigWal, tx, "key", tx)
+    appendPut(bigWal, tx, "other", tx * 2)
+    appendCommit(bigWal, tx)
+    tx = tx + 1
+}
+bigRes = recover(bigWal, {})
+check(bigWal.size() == 60 && scanValidPrefix(bigWal) == 60, "large log scans all sixty records")
+check(bigRes[2] == 20 && bigRes[3] == 40 && bigRes[4] == 0, "large log commits all transactions")
+check(bigRes[0]["key"] == 20 && bigRes[0]["other"] == 40, "last writer wins across many transactions")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] writeAheadLoggingRecordScanRecovery verified in", elapsed, "ms")
+} else {
+    print("[FAIL] writeAheadLoggingRecordScanRecovery had", fails[0], "failed assertions")
+}
