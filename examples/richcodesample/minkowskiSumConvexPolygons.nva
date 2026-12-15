@@ -1,0 +1,130 @@
+import stdlib time as t
+
+print("=== Nevaarize Minkowski Sum of Convex Polygons ===")
+suiteStartTime = t.millis()
+
+func crossDegenerate(o, a, b) {
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+}
+
+func pointComesBefore(a, b) {
+    if (a[0] != b[0]) {
+        return a[0] < b[0]
+    }
+    return a[1] < b[1]
+}
+
+func sortPointsAscending(points) {
+    i = 1
+    while (i < points.size()) {
+        key = points[i]
+        j = i - 1
+        while (j >= 0 && pointComesBefore(key, points[j])) {
+            points[j + 1] = points[j]
+            j = j - 1
+        }
+        points[j + 1] = key
+        i = i + 1
+    }
+    return 0
+}
+
+func convexHullMonotone(points) {
+    if (points.size() <= 1) {
+        return points
+    }
+    sortPointsAscending(points)
+    lower = []
+    i = 0
+    while (i < points.size()) {
+        p = points[i]
+        while (lower.size() >= 2 && crossDegenerate(lower[lower.size() - 2], lower[lower.size() - 1], p) <= 0) {
+            lower.pop()
+        }
+        lower.push(p)
+        i = i + 1
+    }
+    upper = []
+    i = points.size() - 1
+    while (i >= 0) {
+        p = points[i]
+        while (upper.size() >= 2 && crossDegenerate(upper[upper.size() - 2], upper[upper.size() - 1], p) <= 0) {
+            upper.pop()
+        }
+        upper.push(p)
+        i = i - 1
+    }
+    lower.pop()
+    upper.pop()
+    result = []
+    i = 0
+    while (i < lower.size()) {
+        result.push(lower[i])
+        i = i + 1
+    }
+    i = 0
+    while (i < upper.size()) {
+        result.push(upper[i])
+        i = i + 1
+    }
+    return result
+}
+
+func minkowskiSumHull(polyA, polyB) {
+    sums = []
+    i = 0
+    while (i < polyA.size()) {
+        j = 0
+        while (j < polyB.size()) {
+            sums.push([polyA[i][0] + polyB[j][0], polyA[i][1] + polyB[j][1]])
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return convexHullMonotone(sums)
+}
+
+func doubledPolygonArea(poly) {
+    area2 = 0
+    i = 0
+    while (i < poly.size()) {
+        j = (i + 1) % poly.size()
+        area2 = area2 + poly[i][0] * poly[j][1] - poly[i][1] * poly[j][0]
+        i = i + 1
+    }
+    if (area2 < 0) {
+        area2 = -area2
+    }
+    return area2
+}
+
+polyA = [[0, 0], [2, 0], [2, 2], [0, 2]]
+polyB = [[0, 0], [1, 0], [1, 1], [0, 1]]
+sumPoly = minkowskiSumHull(polyA, polyB)
+area2 = doubledPolygonArea(sumPoly)
+
+triA = [[0, 0], [4, 0], [0, 4]]
+triB = [[0, 0], [2, 1], [1, 2]]
+triSum = minkowskiSumHull(triA, triB)
+
+print("Rectangle sum vertices:", sumPoly.size(), "doubled area:", area2)
+print("Triangle sum vertices:", triSum.size())
+
+allConvex = 1
+hull = sumPoly
+i = 0
+while (i < hull.size()) {
+    j = (i + 1) % hull.size()
+    k = (i + 2) % hull.size()
+    if (crossDegenerate(hull[i], hull[j], hull[k]) <= 0) {
+        allConvex = 0
+    }
+    i = i + 1
+}
+
+if (sumPoly.size() == 4 && area2 == 18 && triSum.size() >= 3 && allConvex == 1) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] minkowskiSumConvexPolygons verified in", elapsed, "ms")
+} else {
+    print("[FAIL] minkowskiSumConvexPolygons invariants violated")
+}
