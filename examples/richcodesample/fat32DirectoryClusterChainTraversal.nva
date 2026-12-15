@@ -1,0 +1,234 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// FAT32 cluster chain traversal over directories and files.
+// FAT values: -1 free cluster, -2 end of chain, nonnegative next cluster.
+// Directory entries: [name, attr, firstCluster, size] with attr 0 file,
+// 1 directory, 2 deleted, 3 end marker.
+
+print("=== Nevaarize FAT32 Directory Cluster Chain Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] fat32DirectoryClusterChainTraversal " + label)
+    }
+    return 0
+}
+
+func copyNumbers(arr) {
+    out = []
+    i = 0
+    while (i < arr.size()) {
+        out.push(arr[i])
+        i = i + 1
+    }
+    return out
+}
+
+func collectChain(fat, start) {
+    if (start < 0 || start >= fat.size()) {
+        return []
+    }
+    seen = []
+    i = 0
+    while (i < fat.size()) {
+        seen.push(0)
+        i = i + 1
+    }
+    chain = []
+    cur = start
+    while (cur != -2) {
+        if (cur < 0 || cur >= fat.size()) {
+            return []
+        }
+        if (seen[cur] != 0) {
+            return []
+        }
+        seen[cur] = 1
+        chain.push(cur)
+        if (chain.size() > fat.size()) {
+            return []
+        }
+        cur = fat[cur]
+    }
+    return chain
+}
+
+func traverseDirectory(fat, dirs, data, dirStart, prefix, entries, stats) {
+    chain = collectChain(fat, dirStart)
+    if (chain.size() == 0) {
+        stats[0] = stats[0] + 1
+        return 0
+    }
+    stats[1] = stats[1] + 1
+    c = 0
+    while (c < chain.size()) {
+        cluster = chain[c]
+        slots = dirs[cluster]
+        e = 0
+        while (e < slots.size()) {
+            entry = slots[e]
+            attr = entry[1]
+            if (attr == 0) {
+                fileChain = collectChain(fat, entry[2])
+                if (fileChain.size() == 0) {
+                    stats[0] = stats[0] + 1
+                } else {
+                    content = ""
+                    k = 0
+                    while (k < fileChain.size()) {
+                        content = content + data[fileChain[k]]
+                        k = k + 1
+                    }
+                    path = prefix + entry[0]
+                    entries.push([path, entry[3], fileChain.size(), content])
+                }
+            } elif (attr == 1) {
+                childPrefix = prefix + entry[0] + "/"
+                traverseDirectory(fat, dirs, data, entry[2], childPrefix, entries, stats)
+            } elif (attr == 2) {
+                deleted = 1
+            } elif (attr == 3) {
+                endSlot = 1
+            } else {
+                stats[0] = stats[0] + 1
+            }
+            e = e + 1
+        }
+        c = c + 1
+    }
+    return 0
+}
+
+fatSize = 32
+fat = []
+i = 0
+while (i < fatSize) {
+    fat.push(-1)
+    i = i + 1
+}
+fat[0] = 1
+fat[1] = -2
+fat[2] = 3
+fat[3] = -2
+fat[4] = -2
+fat[5] = 13
+fat[13] = -2
+fat[6] = 7
+fat[7] = -2
+fat[10] = -2
+fat[12] = -2
+
+dirs = []
+data = []
+i = 0
+while (i < fatSize) {
+    dirs.push([])
+    data.push("x")
+    i = i + 1
+}
+dirs[0] = [["docs", 1, 2, 0], ["readme", 0, 4, 5]]
+dirs[1] = [["notes", 0, 6, 7], ["slot", 3, -1, 0]]
+dirs[2] = [["guide", 0, 5, 6], ["slot", 3, -1, 0]]
+dirs[3] = [["deep", 1, 10, 0], ["ghost", 2, 11, 2]]
+dirs[10] = [["leaf", 0, 12, 8], ["slot", 3, -1, 0]]
+
+data[4] = "hello"
+data[5] = "abcd"
+data[13] = "ef"
+data[6] = "1234"
+data[7] = "567"
+data[12] = "leafdata"
+
+check(collectChain(fat, 0).size() == 2, "root directory chain spans two clusters")
+rootChain = collectChain(fat, 0)
+check(rootChain[0] == 0 && rootChain[1] == 1, "root chain order preserved")
+guideChain = collectChain(fat, 5)
+check(guideChain.size() == 2 && guideChain[0] == 5 && guideChain[1] == 13, "file chain follows linked clusters")
+check(collectChain(fat, 4).size() == 1, "single cluster file chain works")
+notesChain = collectChain(fat, 6)
+check(notesChain.size() == 2 && notesChain[0] == 6 && notesChain[1] == 7, "second file chain resolves")
+
+freeClusters = 0
+i = 0
+while (i < fatSize) {
+    if (fat[i] == -1) {
+        freeClusters = freeClusters + 1
+    }
+    i = i + 1
+}
+check(freeClusters == 21, "free cluster count matches unallocated entries")
+
+entries = []
+stats = [0, 0]
+traverseDirectory(fat, dirs, data, 0, "", entries, stats)
+check(stats[0] == 0, "valid file system traversal reports no errors")
+check(stats[1] == 3, "traversal visits root docs and deep directories")
+check(entries.size() == 4, "traversal finds four files")
+check(entries[0][0] == "docs/guide" && entries[0][1] == 6 && entries[0][2] == 2 && entries[0][3] == "abcdef", "nested file path size chain and content")
+check(entries[1][0] == "docs/deep/leaf" && entries[1][1] == 8 && entries[1][2] == 1 && entries[1][3] == "leafdata", "deep nested file traversal")
+check(entries[2][0] == "readme" && entries[2][1] == 5 && entries[2][2] == 1 && entries[2][3] == "hello", "root file entry parsed")
+check(entries[3][0] == "notes" && entries[3][1] == 7 && entries[3][2] == 2 && entries[3][3] == "1234567", "second root cluster follows directory chain")
+
+ghostFound = 0
+i = 0
+while (i < entries.size()) {
+    if (entries[i][0] == "docs/ghost") {
+        ghostFound = ghostFound + 1
+    }
+    i = i + 1
+}
+check(ghostFound == 0, "deleted directory entry skipped")
+
+loopFat = [-2, 2, 1]
+check(collectChain(loopFat, 1).size() == 0, "cycle in FAT chain rejected")
+freeFat = [-1]
+check(collectChain(freeFat, 0).size() == 0, "chain hitting free cluster rejected")
+check(collectChain(fat, -1).size() == 0 && collectChain(fat, 40).size() == 0, "invalid chain start rejected")
+
+longFat = []
+i = 0
+while (i < 24) {
+    if (i == 23) {
+        longFat.push(-2)
+    } else {
+        longFat.push(i + 1)
+    }
+    i = i + 1
+}
+longChain = collectChain(longFat, 0)
+check(longChain.size() == 24 && longChain[0] == 0 && longChain[23] == 23, "linear long chain visits every cluster once")
+
+brokenDirFat = copyNumbers(fat)
+brokenDirFat[2] = -1
+brokenEntries = []
+brokenStats = [0, 0]
+traverseDirectory(brokenDirFat, dirs, data, 0, "", brokenEntries, brokenStats)
+check(brokenStats[0] == 1, "broken directory chain increments error count")
+check(brokenEntries.size() == 2 && brokenEntries[0][0] == "readme" && brokenEntries[1][0] == "notes", "traversal continues past broken directory")
+
+brokenFileFat = copyNumbers(fat)
+brokenFileFat[4] = -1
+brokenFileEntries = []
+brokenFileStats = [0, 0]
+traverseDirectory(brokenFileFat, dirs, data, 0, "", brokenFileEntries, brokenFileStats)
+check(brokenFileStats[0] == 1 && brokenFileEntries.size() == 3, "broken file chain increments error and skips file")
+foundReadme = 0
+i = 0
+while (i < brokenFileEntries.size()) {
+    if (brokenFileEntries[i][0] == "readme") {
+        foundReadme = 1
+    }
+    i = i + 1
+}
+check(foundReadme == 0, "broken file omitted from results")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] fat32DirectoryClusterChainTraversal verified in", elapsed, "ms")
+} else {
+    print("[FAIL] fat32DirectoryClusterChainTraversal had", fails[0], "failed assertions")
+}
