@@ -1,0 +1,171 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Timestamp Ordering Thomas Write Rule Suite ===")
+
+// State layout: [values map, readTs map, writeTs map]
+// Result codes: read returns [code, value] with code 1 ok, 0 abort.
+// Write returns 1 applied, 2 ignored by Thomas Write Rule, 0 abort.
+
+func makeTimestampState() {
+    values = {"a": 0, "x": 0, "y": 0, "z": 0, "w": 0, "u": 0, "t": 0}
+    readTs = {"a": 0, "x": 0, "y": 0, "z": 0, "w": 0, "u": 0, "t": 0}
+    writeTs = {"a": 0, "x": 0, "y": 0, "z": 0, "w": 0, "u": 0, "t": 0}
+    return [values, readTs, writeTs]
+}
+
+func toRead(state, txTs, key) {
+    values = state[0]
+    readTs = state[1]
+    writeTs = state[2]
+    if (txTs < writeTs[key]) {
+        return [0, 0]
+    }
+    if (txTs > readTs[key]) {
+        readTs[key] = txTs
+    }
+    return [1, values[key]]
+}
+
+func toWrite(state, txTs, key, val) {
+    readTs = state[1]
+    writeTs = state[2]
+    if (txTs < readTs[key]) {
+        return 0
+    } elif (txTs < writeTs[key]) {
+        return 2
+    } else {
+        state[0][key] = val
+        writeTs[key] = txTs
+        return 1
+    }
+}
+
+failures = 0
+state = makeTimestampState()
+
+// T1 timestamp 1 reads x and y and writes x.
+r1x = toRead(state, 1, "x")
+w1x = toWrite(state, 1, "x", 10)
+r1y = toRead(state, 1, "y")
+if (r1x[0] != 1 || r1x[1] != 0 || w1x != 1 || r1y[0] != 1 || r1y[1] != 0) {
+    failures = failures + 1
+    print("[FAIL] T1 initial read and write mismatch")
+}
+
+// T2 timestamp 2 reads x and writes y with a newer timestamp.
+r2x = toRead(state, 2, "x")
+w2y = toWrite(state, 2, "y", 20)
+if (r2x[0] != 1 || r2x[1] != 10 || w2y != 1) {
+    failures = failures + 1
+    print("[FAIL] T2 read or write mismatch")
+}
+
+// T1 timestamp 1 writes y later: outdated write is ignored by Thomas Write Rule.
+w1StaleY = toWrite(state, 1, "y", 99)
+if (w1StaleY != 2 || state[0]["y"] != 20 || state[2]["y"] != 2) {
+    failures = failures + 1
+    print("[FAIL] Thomas Write Rule did not ignore outdated write")
+}
+if (state[1]["y"] != 1) {
+    failures = failures + 1
+    print("[FAIL] ignored write changed read timestamp unexpectedly")
+}
+
+// Ignored write must not abort T1; a valid later write from T1 still applies.
+w1a = toWrite(state, 1, "a", 111)
+if (w1a != 1 || state[0]["a"] != 111 || state[2]["a"] != 1) {
+    failures = failures + 1
+    print("[FAIL] transaction continued after ignored write mismatch")
+}
+
+// Too late read: T3 timestamp 3 reads z before T4 timestamp 4 writes z.
+r3z = toRead(state, 3, "z")
+w4z = toWrite(state, 4, "z", 40)
+r3late = toRead(state, 3, "z")
+if (r3z[0] != 1 || r3z[1] != 0 || w4z != 1) {
+    failures = failures + 1
+    print("[FAIL] T3 or T4 basic operation mismatch")
+}
+if (r3late[0] != 0) {
+    failures = failures + 1
+    print("[FAIL] too late read did not abort")
+}
+
+// Write abort due to newer read timestamp.
+r5w = toRead(state, 5, "w")
+w4w = toWrite(state, 4, "w", 44)
+if (r5w[0] != 1 || r5w[1] != 0 || w4w != 0) {
+    failures = failures + 1
+    print("[FAIL] write older than read timestamp did not abort")
+}
+if (state[0]["w"] != 0 || state[2]["w"] != 0) {
+    failures = failures + 1
+    print("[FAIL] aborted write changed w state")
+}
+
+// Abort takes precedence over Thomas ignore when read timestamp is newer.
+w6u = toWrite(state, 6, "u", 60)
+r7u = toRead(state, 7, "u")
+w2u = toWrite(state, 2, "u", 22)
+if (w6u != 1 || r7u[0] != 1 || r7u[1] != 60 || w2u != 0) {
+    failures = failures + 1
+    print("[FAIL] abort precedence over Thomas rule mismatch")
+}
+if (state[0]["u"] != 60 || state[2]["u"] != 6) {
+    failures = failures + 1
+    print("[FAIL] aborted stale write changed u state")
+}
+
+// Boundary: equal timestamps are allowed for both read and write.
+w7tFirst = toWrite(state, 7, "t", 70)
+r7t = toRead(state, 7, "t")
+w7tSecond = toWrite(state, 7, "t", 71)
+if (w7tFirst != 1 || r7t[0] != 1 || r7t[1] != 70 || w7tSecond != 1) {
+    failures = failures + 1
+    print("[FAIL] equal timestamp boundary mismatch")
+}
+if (state[0]["t"] != 71 || state[2]["t"] != 7 || state[1]["t"] != 7) {
+    failures = failures + 1
+    print("[FAIL] equal timestamp final t state mismatch")
+}
+
+// Later reader makes older write abort instead of being ignored.
+r8y = toRead(state, 8, "y")
+w1yLate = toWrite(state, 1, "y", 33)
+if (r8y[0] != 1 || r8y[1] != 20 || w1yLate != 0) {
+    failures = failures + 1
+    print("[FAIL] older write after newer read did not abort")
+}
+if (state[0]["y"] != 20 || state[2]["y"] != 2) {
+    failures = failures + 1
+    print("[FAIL] late aborted write changed y state")
+}
+
+// Final state assertions including timestamps.
+if (state[0]["a"] != 111 || state[0]["x"] != 10 || state[0]["y"] != 20) {
+    failures = failures + 1
+    print("[FAIL] final values for a x y mismatch")
+}
+if (state[0]["z"] != 40 || state[0]["w"] != 0 || state[0]["u"] != 60 || state[0]["t"] != 71) {
+    failures = failures + 1
+    print("[FAIL] final values for z w u t mismatch")
+}
+if (state[2]["x"] != 1 || state[2]["y"] != 2 || state[2]["z"] != 4 || state[2]["w"] != 0) {
+    failures = failures + 1
+    print("[FAIL] write timestamps mismatch")
+}
+if (state[1]["x"] != 2 || state[1]["y"] != 8 || state[1]["z"] != 3 || state[1]["w"] != 5) {
+    failures = failures + 1
+    print("[FAIL] read timestamps mismatch")
+}
+if (state[1]["u"] != 7 || state[2]["u"] != 6 || state[1]["t"] != 7 || state[2]["t"] != 7) {
+    failures = failures + 1
+    print("[FAIL] u and t timestamp metadata mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] timestampOrderingThomasWriteRule verified in", elapsed, "ms")
+} else {
+    print("[FAIL] timestampOrderingThomasWriteRule had", failures, "assertion failures")
+}
