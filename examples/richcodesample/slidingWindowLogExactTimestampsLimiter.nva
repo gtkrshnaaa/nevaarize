@@ -1,0 +1,169 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Sliding window log rate limiter storing exact accepted timestamps per window
+
+print("=== Nevaarize Sliding Window Log Exact Timestamps Limiter Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func removeFirst(arr) {
+    n = arr.size()
+    if (n == 0) { return 0 }
+    i = 0
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+// Stats layout: [allowed, rejected]
+func createLogStats() {
+    return [0, 0]
+}
+
+func slidingLogAllow(log, stats, nowMs, limit, windowMs) {
+    if (log.size() > 0 && nowMs < log[log.size() - 1]) {
+        stats[1] = stats[1] + 1
+        return 0
+    }
+    cutoff = nowMs - windowMs
+    expired = 0
+    while (expired < log.size() && log[expired] <= cutoff) {
+        expired = expired + 1
+    }
+    k = 0
+    while (k < expired) {
+        removeFirst(log)
+        k = k + 1
+    }
+    if (log.size() < limit) {
+        log.push(nowMs)
+        stats[0] = stats[0] + 1
+        return 1
+    }
+    stats[1] = stats[1] + 1
+    return 0
+}
+
+// Case 1: exact boundary eviction and rolling admission
+log1 = []
+stats1 = createLogStats()
+check(slidingLogAllow(log1, stats1, 0, 3, 1000) == 1, "case1 first request")
+check(slidingLogAllow(log1, stats1, 100, 3, 1000) == 1, "case1 second request")
+check(slidingLogAllow(log1, stats1, 200, 3, 1000) == 1, "case1 third request")
+check(slidingLogAllow(log1, stats1, 250, 3, 1000) == 0, "case1 fourth request rejected")
+check(log1.size() == 3, "case1 rejected request not logged")
+check(slidingLogAllow(log1, stats1, 1000, 3, 1000) == 1, "case1 timestamp zero evicted at exact boundary")
+check(log1[0] == 100 && log1[1] == 200 && log1[2] == 1000, "case1 log contents after boundary")
+check(slidingLogAllow(log1, stats1, 1099, 3, 1000) == 0, "case1 still full before next expiry")
+check(slidingLogAllow(log1, stats1, 1100, 3, 1000) == 1, "case1 timestamp 100 evicted at boundary")
+check(log1.size() == 3 && log1[0] == 200, "case1 oldest remaining after eviction")
+check(stats1[0] == 5 && stats1[1] == 2, "case1 stats totals")
+
+// Case 2: identical timestamps burst accounting
+log2 = []
+stats2 = createLogStats()
+i = 0
+acceptedBurst = 0
+while (i < 6) {
+    if (slidingLogAllow(log2, stats2, 50, 4, 500) == 1) {
+        acceptedBurst = acceptedBurst + 1
+    }
+    i = i + 1
+}
+check(acceptedBurst == 4, "case2 burst limited to four")
+check(log2.size() == 4, "case2 log holds four identical timestamps")
+check(slidingLogAllow(log2, stats2, 549, 4, 500) == 0, "case2 before boundary still full")
+check(slidingLogAllow(log2, stats2, 550, 4, 500) == 1, "case2 exact boundary clears identical timestamps")
+check(log2.size() == 1 && log2[0] == 550, "case2 log reset to single new timestamp")
+
+// Case 3: limit one sliding behavior
+log3 = []
+stats3 = createLogStats()
+check(slidingLogAllow(log3, stats3, 0, 1, 100) == 1, "case3 first")
+check(slidingLogAllow(log3, stats3, 99, 1, 100) == 0, "case3 one ms early")
+check(slidingLogAllow(log3, stats3, 100, 1, 100) == 1, "case3 exact window accept")
+check(slidingLogAllow(log3, stats3, 199, 1, 100) == 0, "case3 below boundary")
+check(slidingLogAllow(log3, stats3, 200, 1, 100) == 1, "case3 next window accept")
+check(log3.size() == 1 && log3[0] == 200, "case3 single timestamp stored")
+
+// Case 4: non-monotonic timestamp rejected without altering log
+log4 = []
+stats4 = createLogStats()
+check(slidingLogAllow(log4, stats4, 500, 2, 200) == 1, "case4 initial")
+check(slidingLogAllow(log4, stats4, 400, 2, 200) == 0, "case4 rollback rejected")
+check(log4.size() == 1 && log4[0] == 500, "case4 log preserved")
+tBefore = stats4[0]
+check(slidingLogAllow(log4, stats4, 550, 2, 200) == 1, "case4 forward time accepted")
+check(stats4[0] == tBefore + 1, "case4 allowed advanced once")
+
+// Case 5: randomized deterministic stress and window capacity invariant
+log5 = []
+stats5 = createLogStats()
+acceptedTimes = []
+seed = 77777
+now = 0
+limit5 = 5
+window5 = 200
+requests5 = 300
+step = 0
+shapeErrors = 0
+while (step < requests5) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    now = now + (seed % 17)
+    beforeSize = log5.size()
+    res = slidingLogAllow(log5, stats5, now, limit5, window5)
+    if (res == 1) {
+        acceptedTimes.push(now)
+    } else {
+        if (log5.size() != beforeSize) {
+            shapeErrors = shapeErrors + 1
+        }
+    }
+    if (log5.size() > limit5) {
+        shapeErrors = shapeErrors + 1
+    }
+    j = 1
+    while (j < log5.size()) {
+        if (log5[j] < log5[j - 1]) {
+            shapeErrors = shapeErrors + 1
+        }
+        j = j + 1
+    }
+    step = step + 1
+}
+// Verify no accepted window contains more than the limit using half open bounds
+a = 0
+while (a < acceptedTimes.size()) {
+    b = a
+    countInWindow = 0
+    while (b < acceptedTimes.size() && acceptedTimes[b] - acceptedTimes[a] < window5) {
+        countInWindow = countInWindow + 1
+        b = b + 1
+    }
+    if (countInWindow > limit5) {
+        shapeErrors = shapeErrors + 1
+    }
+    a = a + 1
+}
+check(shapeErrors == 0, "case5 sliding window invariant violations")
+check(stats5[0] + stats5[1] == requests5, "case5 request accounting")
+check(stats5[0] == acceptedTimes.size(), "case5 accepted count matches record")
+check(log5.size() <= limit5, "case5 log bounded by limit")
+print("  Sliding log stress accepted:", stats5[0], "rejected:", stats5[1], "errors:", shapeErrors)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] slidingWindowLogExactTimestampsLimiter verified in", elapsed, "ms")
+} else {
+    print("[FAIL] slidingWindowLogExactTimestampsLimiter had", failureCount[0], "assertion failures")
+}
