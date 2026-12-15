@@ -1,0 +1,301 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Translation Lookaside Buffer hardware cache with LRU replacement and page faults.
+// State layout: [tlbVpn, tlbPfn, tlbValid, tlbStamp, pageResident, pageFrame,
+// framePage, freeFrames, nextVictim, hits, misses, faults, accesses, tlbCap,
+// frameCount, clock].
+
+print("=== Nevaarize TLB Hardware Cache Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] tlbHardwareCacheHitsMissesFaults " + label)
+    }
+    return 0
+}
+
+func createTlb(tlbCap, frameCount, pageCount) {
+    tlbVpn = []
+    tlbPfn = []
+    tlbValid = []
+    tlbStamp = []
+    i = 0
+    while (i < tlbCap) {
+        tlbVpn.push(-1)
+        tlbPfn.push(-1)
+        tlbValid.push(0)
+        tlbStamp.push(0)
+        i = i + 1
+    }
+    pageResident = []
+    pageFrame = []
+    i = 0
+    while (i < pageCount) {
+        pageResident.push(0)
+        pageFrame.push(-1)
+        i = i + 1
+    }
+    framePage = []
+    i = 0
+    while (i < frameCount) {
+        framePage.push(-1)
+        i = i + 1
+    }
+    freeFrames = []
+    i = frameCount - 1
+    while (i >= 0) {
+        freeFrames.push(i)
+        i = i - 1
+    }
+    return [tlbVpn, tlbPfn, tlbValid, tlbStamp, pageResident, pageFrame, framePage, freeFrames, 0, 0, 0, 0, 0, tlbCap, frameCount, 0]
+}
+
+func removeTlbPage(fs, page) {
+    i = 0
+    while (i < fs[13]) {
+        if (fs[2][i] == 1 && fs[0][i] == page) {
+            fs[2][i] = 0
+            fs[0][i] = -1
+            fs[1][i] = -1
+            fs[3][i] = 0
+        }
+        i = i + 1
+    }
+}
+
+func tlbContains(fs, vpn) {
+    i = 0
+    while (i < fs[13]) {
+        if (fs[2][i] == 1 && fs[0][i] == vpn) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func accessPage(fs, vpn) {
+    if (vpn < 0 || vpn >= fs[4].size()) {
+        return [-1, 0, 0]
+    }
+    fs[12] = fs[12] + 1
+    fs[15] = fs[15] + 1
+    now = fs[15]
+    slot = -1
+    i = 0
+    while (i < fs[13]) {
+        if (fs[2][i] == 1 && fs[0][i] == vpn) {
+            slot = i
+            break
+        }
+        i = i + 1
+    }
+    if (slot != -1) {
+        fs[9] = fs[9] + 1
+        fs[3][slot] = now
+        return [fs[1][slot], 1, 0]
+    }
+    fs[10] = fs[10] + 1
+    pfn = -1
+    fault = 0
+    if (fs[4][vpn] == 1) {
+        pfn = fs[5][vpn]
+    } else {
+        fault = 1
+        fs[11] = fs[11] + 1
+        if (fs[7].size() > 0) {
+            pfn = fs[7].pop()
+        } else {
+            pfn = fs[8]
+            fs[8] = (fs[8] + 1) % fs[14]
+            oldPage = fs[6][pfn]
+            if (oldPage >= 0) {
+                fs[4][oldPage] = 0
+                fs[5][oldPage] = -1
+                removeTlbPage(fs, oldPage)
+            }
+        }
+        fs[6][pfn] = vpn
+        fs[5][vpn] = pfn
+        fs[4][vpn] = 1
+    }
+    target = -1
+    i = 0
+    while (i < fs[13]) {
+        if (fs[2][i] == 0) {
+            target = i
+            break
+        }
+        i = i + 1
+    }
+    if (target == -1) {
+        oldest = fs[3][0]
+        target = 0
+        i = 1
+        while (i < fs[13]) {
+            if (fs[3][i] < oldest) {
+                oldest = fs[3][i]
+                target = i
+            }
+            i = i + 1
+        }
+    }
+    fs[0][target] = vpn
+    fs[1][target] = pfn
+    fs[2][target] = 1
+    fs[3][target] = now
+    return [pfn, 0, fault]
+}
+
+func validateTlb(fs) {
+    cap = fs[13]
+    seenVpn = []
+    i = 0
+    while (i < fs[4].size()) {
+        seenVpn.push(0)
+        i = i + 1
+    }
+    validCount = 0
+    i = 0
+    while (i < cap) {
+        if (fs[2][i] == 1) {
+            validCount = validCount + 1
+            vpn = fs[0][i]
+            if (vpn < 0 || vpn >= fs[4].size()) {
+                return 0
+            }
+            if (seenVpn[vpn] != 0) {
+                return 0
+            }
+            seenVpn[vpn] = 1
+            if (fs[4][vpn] != 1) {
+                return 0
+            }
+            if (fs[5][vpn] != fs[1][i]) {
+                return 0
+            }
+            if (fs[6][fs[1][i]] != vpn) {
+                return 0
+            }
+            if (fs[3][i] <= 0) {
+                return 0
+            }
+        } else {
+            if (fs[0][i] != -1 || fs[1][i] != -1) {
+                return 0
+            }
+        }
+        i = i + 1
+    }
+    occupied = 0
+    i = 0
+    while (i < fs[14]) {
+        if (fs[6][i] >= 0) {
+            occupied = occupied + 1
+            vpn = fs[6][i]
+            if (fs[4][vpn] != 1 || fs[5][vpn] != i) {
+                return 0
+            }
+        }
+        i = i + 1
+    }
+    if (occupied + fs[7].size() != fs[14]) {
+        return 0
+    }
+    i = 0
+    while (i < fs[7].size()) {
+        frame = fs[7][i]
+        if (frame < 0 || frame >= fs[14] || fs[6][frame] != -1) {
+            return 0
+        }
+        i = i + 1
+    }
+    if (fs[12] != fs[9] + fs[10]) {
+        return 0
+    }
+    if (fs[11] > fs[10]) {
+        return 0
+    }
+    return 1
+}
+
+fs = createTlb(2, 4, 6)
+check(validateTlb(fs) == 1, "fresh TLB valid")
+check(fs[9] == 0 && fs[10] == 0 && fs[11] == 0 && fs[12] == 0, "fresh counters zero")
+check(accessPage(fs, -1)[0] == -1, "negative vpn rejected")
+check(accessPage(fs, 6)[0] == -1, "out of range vpn rejected")
+check(fs[12] == 0, "invalid accesses do not alter counters")
+
+r = accessPage(fs, 0)
+check(r[0] == 0 && r[1] == 0 && r[2] == 1, "first access faults into frame zero")
+r = accessPage(fs, 0)
+check(r[0] == 0 && r[1] == 1 && r[2] == 0, "second access hits TLB")
+r = accessPage(fs, 1)
+check(r[0] == 1 && r[1] == 0 && r[2] == 1, "second page faults into frame one")
+r = accessPage(fs, 0)
+check(r[0] == 0 && r[1] == 1 && r[2] == 0, "recent page remains hot")
+r = accessPage(fs, 2)
+check(r[0] == 2 && r[1] == 0 && r[2] == 1, "third page faults into frame two")
+check(tlbContains(fs, 0) == 1 && tlbContains(fs, 2) == 1 && tlbContains(fs, 1) == 0, "LRU evicts least recently used entry")
+r = accessPage(fs, 1)
+check(r[0] == 1 && r[1] == 0 && r[2] == 0, "resident page miss avoids fault")
+r = accessPage(fs, 0)
+check(r[0] == 0 && r[1] == 0 && r[2] == 0, "second resident miss avoids fault")
+r = accessPage(fs, 3)
+check(r[0] == 3 && r[1] == 0 && r[2] == 1, "fourth page faults into frame three")
+r = accessPage(fs, 4)
+check(r[0] == 0 && r[1] == 0 && r[2] == 1, "frame replacement evicts page zero")
+check(fs[4][0] == 0 && fs[5][0] == -1 && tlbContains(fs, 0) == 0, "eviction clears page zero residency and TLB")
+r = accessPage(fs, 0)
+check(r[0] == 1 && r[1] == 0 && r[2] == 1, "reloaded page zero takes next victim frame")
+check(fs[4][1] == 0 && fs[5][1] == -1, "page one evicted on reload")
+r = accessPage(fs, 3)
+check(r[0] == 3 && r[1] == 0 && r[2] == 0, "page three still resident after TLB eviction")
+check(fs[9] == 2 && fs[10] == 9 && fs[11] == 6 && fs[12] == 11, "trace counters match expected totals")
+check(fs[4][0] == 1 && fs[5][0] == 1, "page zero resides in frame one")
+check(fs[4][2] == 1 && fs[5][2] == 2, "page two remains in frame two")
+check(fs[4][3] == 1 && fs[5][3] == 3, "page three remains in frame three")
+check(fs[4][4] == 1 && fs[5][4] == 0, "page four remains in frame zero")
+check(fs[4][5] == 0 && fs[5][5] == -1, "page five never loaded")
+check(tlbContains(fs, 0) == 1 && tlbContains(fs, 3) == 1, "final TLB holds pages zero and three")
+check(validateTlb(fs) == 1, "trace state validates")
+
+fsS = createTlb(4, 8, 14)
+seed = 3333
+ops = 0
+bad = 0
+while (ops < 200) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    vpn = seed % 14
+    res = accessPage(fsS, vpn)
+    if (res[0] < 0 || res[0] >= 8) {
+        bad = bad + 1
+    }
+    if (res[1] == 1 && res[2] != 0) {
+        bad = bad + 1
+    }
+    if (res[2] == 1 && fsS[4][vpn] != 1) {
+        bad = bad + 1
+    }
+    if (ops % 10 == 0) {
+        if (validateTlb(fsS) != 1) {
+            bad = bad + 1
+        }
+    }
+    ops = ops + 1
+}
+check(bad == 0, "randomized access trace maintains TLB invariants")
+check(fsS[12] == 200 && fsS[9] + fsS[10] == 200, "stress accesses balance hits and misses")
+check(fsS[11] >= 1 && fsS[11] <= 200, "stress faults bounded by frame count and accesses")
+check(validateTlb(fsS) == 1, "stress final state validates")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] tlbHardwareCacheHitsMissesFaults verified in", elapsed, "ms")
+} else {
+    print("[FAIL] tlbHardwareCacheHitsMissesFaults had", fails[0], "failed assertions")
+}
