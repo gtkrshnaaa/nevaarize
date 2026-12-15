@@ -1,0 +1,227 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Posting list delta compression with Variable Byte (Varint) encoding
+print("=== Nevaarize Posting List Varint Delta Compression Suite ===")
+
+failures = 0
+
+func encodeOneVarint(value, out) {
+    v = value
+    while (v >= 128) {
+        out.push((v % 128) + 128)
+        v = v / 128
+    }
+    out.push(v)
+}
+
+func decodeOneVarint(bytes, startIdx) {
+    idx = startIdx
+    value = 0
+    mult = 1
+    done = 0
+    guard = 0
+    while (done == 0 && idx < bytes.size() && guard < 32) {
+        b = bytes[idx]
+        idx = idx + 1
+        if (b >= 128) {
+            value = value + (b - 128) * mult
+            mult = mult * 128
+            guard = guard + 1
+        } else {
+            value = value + b * mult
+            done = 1
+        }
+    }
+    return [value, idx, done]
+}
+
+func encodeSingleVarint(value) {
+    out = []
+    encodeOneVarint(value, out)
+    return out
+}
+
+func encodeDeltaList(sortedIds) {
+    out = []
+    prev = 0
+    i = 0
+    while (i < sortedIds.size()) {
+        id = sortedIds[i]
+        delta = id - prev
+        encodeOneVarint(delta, out)
+        prev = id
+        i = i + 1
+    }
+    return out
+}
+
+func decodeDeltaList(bytes, count) {
+    out = []
+    idx = 0
+    prev = 0
+    i = 0
+    while (i < count) {
+        res = decodeOneVarint(bytes, idx)
+        if (res[2] == 0) {
+            i = count
+        } else {
+            delta = res[0]
+            prev = prev + delta
+            out.push(prev)
+            idx = res[1]
+            i = i + 1
+        }
+    }
+    return out
+}
+
+func encodeRawList(ids) {
+    out = []
+    i = 0
+    while (i < ids.size()) {
+        encodeOneVarint(ids[i], out)
+        i = i + 1
+    }
+    return out
+}
+
+func arrayEqualsInts(arr, expected) {
+    if (arr.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Direct varint boundary encodings
+if (!arrayEqualsInts(encodeSingleVarint(0), [0])) {
+    failures = failures + 1
+    print("  [FAIL] varint encoding for 0 mismatch")
+}
+if (!arrayEqualsInts(encodeSingleVarint(127), [127])) {
+    failures = failures + 1
+    print("  [FAIL] varint encoding for 127 mismatch")
+}
+if (!arrayEqualsInts(encodeSingleVarint(128), [128, 1])) {
+    failures = failures + 1
+    print("  [FAIL] varint encoding for 128 mismatch")
+}
+if (!arrayEqualsInts(encodeSingleVarint(16383), [255, 127])) {
+    failures = failures + 1
+    print("  [FAIL] varint encoding for 16383 mismatch")
+}
+if (!arrayEqualsInts(encodeSingleVarint(16384), [128, 128, 1])) {
+    failures = failures + 1
+    print("  [FAIL] varint encoding for 16384 mismatch")
+}
+
+// Direct varint roundtrip across byte length boundaries
+directValues = [0, 1, 127, 128, 129, 255, 256, 16383, 16384, 16511, 16512, 1000000]
+vIdx = 0
+while (vIdx < directValues.size()) {
+    val = directValues[vIdx]
+    encoded = encodeSingleVarint(val)
+    dec = decodeOneVarint(encoded, 0)
+    if (dec[0] != val || dec[2] != 1 || dec[1] != encoded.size()) {
+        failures = failures + 1
+        print("  [FAIL] direct varint roundtrip mismatch for", val)
+    }
+    expectedLen = 1
+    if (val >= 128) {
+        expectedLen = 2
+    }
+    if (val >= 16384) {
+        expectedLen = 3
+    }
+    if (encoded.size() != expectedLen) {
+        failures = failures + 1
+        print("  [FAIL] direct varint byte length mismatch for", val)
+    }
+    vIdx = vIdx + 1
+}
+
+// Delta encoded posting list roundtrip
+ids1 = [0, 1, 2, 127, 128, 129, 300, 16384, 16385]
+bytes1 = encodeDeltaList(ids1)
+if (bytes1.size() != 11) {
+    failures = failures + 1
+    print("  [FAIL] delta encoded byte count mismatch", bytes1.size())
+}
+decoded1 = decodeDeltaList(bytes1, ids1.size())
+if (!arrayEqualsInts(decoded1, ids1)) {
+    failures = failures + 1
+    print("  [FAIL] delta posting list roundtrip mismatch")
+}
+
+// Compression ratio over evenly spaced posting lists
+ids2 = []
+i = 0
+while (i < 20) {
+    ids2.push(1 + i * 50)
+    i = i + 1
+}
+bytes2 = encodeDeltaList(ids2)
+raw2 = encodeRawList(ids2)
+if (!arrayEqualsInts(decodeDeltaList(bytes2, ids2.size()), ids2)) {
+    failures = failures + 1
+    print("  [FAIL] spaced posting list roundtrip mismatch")
+}
+if (bytes2.size() != 20 || !(bytes2.size() < raw2.size())) {
+    failures = failures + 1
+    print("  [FAIL] delta compression did not reduce byte size")
+}
+if (raw2.size() != 37) {
+    failures = failures + 1
+    print("  [FAIL] raw encoded size mismatch", raw2.size())
+}
+
+// Boundary duplicate consecutive ids and zero delta
+ids3 = [5, 5, 6, 200]
+bytes3 = encodeDeltaList(ids3)
+if (!arrayEqualsInts(decodeDeltaList(bytes3, ids3.size()), ids3)) {
+    failures = failures + 1
+    print("  [FAIL] zero delta boundary roundtrip mismatch")
+}
+if (!arrayEqualsInts(bytes3, [5, 0, 1, 194, 1])) {
+    failures = failures + 1
+    print("  [FAIL] zero delta boundary bytes mismatch")
+}
+
+// Boundary empty and single element posting lists
+emptyEncoded = encodeDeltaList([])
+emptyDecoded = decodeDeltaList([], 0)
+if (emptyEncoded.size() != 0 || emptyDecoded.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty posting list mismatch")
+}
+bytesSingle = encodeDeltaList([0])
+if (!arrayEqualsInts(bytesSingle, [0]) || !arrayEqualsInts(decodeDeltaList(bytesSingle, 1), [0])) {
+    failures = failures + 1
+    print("  [FAIL] single zero posting mismatch")
+}
+
+// Truncated continuation byte is detected without error
+truncated = decodeOneVarint([128], 0)
+if (truncated[2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] truncated varint should report incomplete")
+}
+partial = decodeDeltaList([128], 1)
+if (partial.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] truncated delta list should decode no values")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] postingListVarintDeltaByteCompression verified in", elapsed, "ms")
+} else {
+    print("[FAIL] postingListVarintDeltaByteCompression had", failures, "assertion failures")
+}
