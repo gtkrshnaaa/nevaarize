@@ -1,0 +1,134 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Hill climbing with steepest neighbor moves and deterministic random restarts
+print("=== Nevaarize Hill Climbing Random Restarts Optima ===")
+
+failRef = [0]
+
+func check(cond, label, fails) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func nextRandom(state) {
+    nextVal = (state[0] * 1103515245 + 12345) & 2147483647
+    state[0] = nextVal
+    return nextVal
+}
+
+wellCenters = [-12, 2, 15]
+wellOffsets = [1.2, 0.0, 0.8]
+
+func energyAt(x) {
+    best = 1000000.0
+    i = 0
+    while (i < wellCenters.size()) {
+        d = 1.0 * (x - wellCenters[i])
+        cost = wellOffsets[i] + 0.08 * d * d
+        if (cost < best) {
+            best = cost
+        }
+        i = i + 1
+    }
+    return best
+}
+
+func climbFrom(startX) {
+    currentX = startX
+    currentEnergy = energyAt(currentX)
+    steps = 0
+    while (steps < 100) {
+        bestX = currentX
+        bestEnergy = currentEnergy
+        leftX = currentX - 1
+        if (leftX >= -20) {
+            leftEnergy = energyAt(leftX)
+            if (leftEnergy < bestEnergy) {
+                bestEnergy = leftEnergy
+                bestX = leftX
+            }
+        }
+        rightX = currentX + 1
+        if (rightX <= 20) {
+            rightEnergy = energyAt(rightX)
+            if (rightEnergy < bestEnergy) {
+                bestEnergy = rightEnergy
+                bestX = rightX
+            }
+        }
+        if (bestX == currentX) {
+            return [currentX, currentEnergy, steps]
+        }
+        currentX = bestX
+        currentEnergy = bestEnergy
+        steps = steps + 1
+    }
+    return [currentX, currentEnergy, steps]
+}
+
+func runRestarts(seedVal, restartCount) {
+    rng = [seedVal]
+    localOptima = {}
+    globalBestX = 0
+    globalBestEnergy = 1000000.0
+    totalAscentSteps = 0
+    r = 0
+    while (r < restartCount) {
+        startX = (nextRandom(rng) % 41) - 20
+        result = climbFrom(startX)
+        optX = result[0]
+        optEnergy = result[1]
+        totalAscentSteps = totalAscentSteps + result[2]
+        if (!localOptima.has(optX)) {
+            localOptima[optX] = optEnergy
+        }
+        if (optEnergy < globalBestEnergy) {
+            globalBestEnergy = optEnergy
+            globalBestX = optX
+        }
+        r = r + 1
+    }
+    return [globalBestX, globalBestEnergy, localOptima.keys().size(), totalAscentSteps]
+}
+
+check(energyAt(2) == 0.0, "global optimum energy should be zero", failRef)
+check(energyAt(2) < energyAt(-12) && energyAt(2) < energyAt(15), "global optimum should beat other wells", failRef)
+check(energyAt(-12) < energyAt(-11) && energyAt(-12) < energyAt(-13), "left well should be a local minimum", failRef)
+check(energyAt(2) < energyAt(1) && energyAt(2) < energyAt(3), "global well should be a local minimum", failRef)
+check(energyAt(15) < energyAt(14) && energyAt(15) < energyAt(16), "right well should be a local minimum", failRef)
+
+climbLeft = climbFrom(-18)
+check(climbLeft[0] == -12, "climb from left region should reach left optimum", failRef)
+climbCenter = climbFrom(4)
+check(climbCenter[0] == 2 && climbCenter[1] == 0.0, "climb from center region should reach global optimum", failRef)
+climbRight = climbFrom(18)
+check(climbRight[0] == 15, "climb from right region should reach right optimum", failRef)
+climbOnPeak = climbFrom(2)
+check(climbOnPeak[2] == 0, "climb starting at optimum should use zero steps", failRef)
+
+restartResult = runRestarts(20260315, 40)
+restartRepeat = runRestarts(20260315, 40)
+check(restartResult[0] == 2, "random restarts should locate global optimum x", failRef)
+check(restartResult[1] == 0.0, "random restarts should locate global optimum energy", failRef)
+check(restartResult[2] == 3, "random restarts should discover all three local optima", failRef)
+check(restartResult[3] > 0, "hill climbing should take ascending steps", failRef)
+check(restartResult[0] == restartRepeat[0] && restartResult[1] == restartRepeat[1], "restart run not deterministic", failRef)
+check(restartResult[2] == restartRepeat[2] && restartResult[3] == restartRepeat[3], "restart stats not deterministic", failRef)
+
+// Boundary: single restart still returns a valid local optimum energy
+singleRestart = runRestarts(99, 1)
+check(singleRestart[1] >= 0.0 && singleRestart[1] <= 1.2, "single restart energy out of well range", failRef)
+
+print("  restarts: 40, distinct local optima:", restartResult[2])
+print("  global best x:", restartResult[0], "energy:", restartResult[1], "ascent steps:", restartResult[3])
+print("  local optima energies:", energyAt(-12), energyAt(2), energyAt(15))
+
+if (failRef[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] hillClimbingRandomRestartsOptima verified in", elapsed, "ms")
+} else {
+    print("[FAIL] hillClimbingRandomRestartsOptima had", failRef[0], "assertion failures")
+}
