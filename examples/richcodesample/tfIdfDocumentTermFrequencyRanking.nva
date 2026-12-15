@@ -1,0 +1,276 @@
+import stdlib time as t
+import stdlib math as m
+suiteStartTime = t.millis()
+
+// TF-IDF scoring engine with term frequency and inverse document frequency ranking
+print("=== Nevaarize TF-IDF Document Term Frequency Ranking Suite ===")
+
+failures = 0
+
+func countTerm(tokens, term) {
+    count = 0
+    i = 0
+    while (i < tokens.size()) {
+        if (tokens[i] == term) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func buildDfMap(docs) {
+    df = {}
+    i = 0
+    while (i < docs.size()) {
+        tokens = docs[i]
+        seen = {}
+        j = 0
+        while (j < tokens.size()) {
+            term = tokens[j]
+            if (!seen.has(term)) {
+                seen[term] = 1
+                if (df.has(term)) {
+                    df[term] = df[term] + 1
+                } else {
+                    df[term] = 1
+                }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return df
+}
+
+func idfSmooth(nDocs, df) {
+    numerator = nDocs * 1.0 + 1.0
+    denominator = df * 1.0 + 1.0
+    return m.Log(numerator / denominator) + 1.0
+}
+
+func termFrequency(tokens, term) {
+    if (tokens.size() == 0) {
+        return 0.0
+    }
+    cnt = countTerm(tokens, term)
+    if (cnt == 0) {
+        return 0.0
+    }
+    return (cnt * 1.0) / (tokens.size() * 1.0)
+}
+
+func tfIdfTermScore(tokens, term, dfMap, nDocs) {
+    tf = termFrequency(tokens, term)
+    if (tf <= 0.0) {
+        return 0.0
+    }
+    if (!dfMap.has(term)) {
+        return 0.0
+    }
+    idf = idfSmooth(nDocs, dfMap[term])
+    return tf * idf
+}
+
+func scoreDocument(tokens, queryTerms, dfMap, nDocs) {
+    total = 0.0
+    i = 0
+    while (i < queryTerms.size()) {
+        total = total + tfIdfTermScore(tokens, queryTerms[i], dfMap, nDocs)
+        i = i + 1
+    }
+    return total
+}
+
+func insertRank(rank, score, docId) {
+    rank.push([score, docId])
+    i = rank.size() - 1
+    done = 0
+    while (i > 0 && done == 0) {
+        prev = rank[i - 1]
+        cur = rank[i]
+        if (prev[0] > cur[0] || (prev[0] == cur[0] && prev[1] < cur[1])) {
+            done = 1
+        } else {
+            rank[i - 1] = cur
+            rank[i] = prev
+            i = i - 1
+        }
+    }
+}
+
+func rankDocuments(docs, queryTerms) {
+    dfMap = buildDfMap(docs)
+    rank = []
+    i = 0
+    while (i < docs.size()) {
+        score = scoreDocument(docs[i], queryTerms, dfMap, docs.size())
+        insertRank(rank, score, i)
+        i = i + 1
+    }
+    return rank
+}
+
+func approxEqual(aVal, bVal, eps) {
+    diff = aVal - bVal
+    if (diff < 0.0) {
+        diff = 0.0 - diff
+    }
+    return diff < eps
+}
+
+func arrayEqualsInts(arr, expected) {
+    if (arr.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func rankDocIds(rank) {
+    ids = []
+    i = 0
+    while (i < rank.size()) {
+        ids.push(rank[i][1])
+        i = i + 1
+    }
+    return ids
+}
+
+docs = [
+    ["alpha", "beta", "alpha"],
+    ["alpha", "gamma", "delta", "beta"],
+    ["beta", "gamma", "gamma", "gamma"],
+    ["alpha", "alpha", "alpha", "beta", "delta", "gamma"]
+]
+corpusDfMap = buildDfMap(docs)
+if (corpusDfMap["alpha"] != 3 || corpusDfMap["beta"] != 4 || corpusDfMap["gamma"] != 3 || corpusDfMap["delta"] != 2) {
+    failures = failures + 1
+    print("  [FAIL] document frequency map mismatch")
+}
+if (corpusDfMap.has("missing")) {
+    failures = failures + 1
+    print("  [FAIL] missing term should not be in df map")
+}
+
+// Single term ranking with term frequency and length normalization
+rankAlpha = rankDocuments(docs, ["alpha"])
+if (!arrayEqualsInts(rankDocIds(rankAlpha), [0, 3, 1, 2])) {
+    failures = failures + 1
+    print("  [FAIL] alpha ranking order mismatch")
+}
+idfAlpha = idfSmooth(4, 3)
+if (!approxEqual(rankAlpha[0][0], (2.0 / 3.0) * idfAlpha, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] doc 0 alpha score mismatch")
+}
+if (!approxEqual(rankAlpha[1][0], 0.5 * idfAlpha, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] doc 3 alpha score mismatch")
+}
+if (!approxEqual(rankAlpha[2][0], 0.25 * idfAlpha, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] doc 1 alpha score mismatch")
+}
+if (!approxEqual(rankAlpha[3][0], 0.0, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] doc 2 should have zero alpha score")
+}
+
+// Repeated term in a document increases term frequency score
+rankGamma = rankDocuments(docs, ["gamma"])
+if (!arrayEqualsInts(rankDocIds(rankGamma), [2, 1, 3, 0])) {
+    failures = failures + 1
+    print("  [FAIL] gamma ranking order mismatch")
+}
+if (!(rankGamma[0][0] > rankGamma[1][0] && rankGamma[1][0] > rankGamma[2][0])) {
+    failures = failures + 1
+    print("  [FAIL] gamma scores not strictly descending across matching docs")
+}
+
+// Multi term query sums per term TF-IDF contributions
+rankMulti = rankDocuments(docs, ["gamma", "alpha"])
+if (rankMulti.size() != 4 || rankMulti[0][1] != 2 || rankMulti[3][1] != 1) {
+    failures = failures + 1
+    print("  [FAIL] multi term ranking order mismatch")
+}
+rankPos = 1
+while (rankPos < rankMulti.size()) {
+    if (rankMulti[rankPos - 1][0] < rankMulti[rankPos][0]) {
+        failures = failures + 1
+        print("  [FAIL] multi term ranking not sorted descending")
+    }
+    rankPos = rankPos + 1
+}
+
+// IDF monotonic decrease as document frequency grows
+if (!(idfSmooth(10, 1) > idfSmooth(10, 2) && idfSmooth(10, 2) > idfSmooth(10, 5) && idfSmooth(10, 5) > idfSmooth(10, 10))) {
+    failures = failures + 1
+    print("  [FAIL] IDF should decrease as df increases")
+}
+if (!approxEqual(idfSmooth(10, 10), 1.0, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] IDF for df equal to N should equal one")
+}
+
+// Normalization boundary longer documents score lower for same raw count
+shortDoc = ["alpha", "alpha", "beta"]
+longDoc = ["alpha", "alpha", "beta", "beta", "beta", "beta"]
+scoreShort = tfIdfTermScore(shortDoc, "alpha", corpusDfMap, 4)
+scoreLong = tfIdfTermScore(longDoc, "alpha", corpusDfMap, 4)
+if (!(scoreShort > scoreLong)) {
+    failures = failures + 1
+    print("  [FAIL] shorter document should score higher for same term count")
+}
+
+// Absent term and empty query give zero scores sorted by doc id
+rankAbsent = rankDocuments(docs, ["missing"])
+if (!arrayEqualsInts(rankDocIds(rankAbsent), [0, 1, 2, 3])) {
+    failures = failures + 1
+    print("  [FAIL] absent term should keep doc id order")
+}
+aIdx = 0
+while (aIdx < rankAbsent.size()) {
+    if (!approxEqual(rankAbsent[aIdx][0], 0.0, 0.000001)) {
+        failures = failures + 1
+        print("  [FAIL] absent term score should be zero")
+    }
+    aIdx = aIdx + 1
+}
+rankEmptyQuery = rankDocuments(docs, [])
+if (!arrayEqualsInts(rankDocIds(rankEmptyQuery), [0, 1, 2, 3])) {
+    failures = failures + 1
+    print("  [FAIL] empty query ranking tie break mismatch")
+}
+
+// Single document corpus boundary
+docsSingle = [["solo", "solo"]]
+rankSingle = rankDocuments(docsSingle, ["solo"])
+if (rankSingle.size() != 1 || rankSingle[0][1] != 0 || !approxEqual(rankSingle[0][0], 1.0, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] single document corpus score mismatch")
+}
+
+// Empty corpus boundary
+rankNoDocs = rankDocuments([], ["solo"])
+if (rankNoDocs.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty corpus should return empty ranking")
+}
+if (!approxEqual(scoreDocument(["solo"], ["solo"], {}, 0), 0.0, 0.000001)) {
+    failures = failures + 1
+    print("  [FAIL] scoring against empty df map should be zero")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] tfIdfDocumentTermFrequencyRanking verified in", elapsed, "ms")
+} else {
+    print("[FAIL] tfIdfDocumentTermFrequencyRanking had", failures, "assertion failures")
+}
