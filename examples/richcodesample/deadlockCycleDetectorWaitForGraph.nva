@@ -1,0 +1,289 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Deadlock Cycle Detector Wait For Graph Suite ===")
+
+func createGraph(nodes) {
+    graph = {}
+    i = 0
+    while (i < nodes.size()) {
+        graph[nodes[i]] = []
+        i = i + 1
+    }
+    return graph
+}
+
+func addWaitEdge(graph, waiter, holder) {
+    if (!graph.has(waiter)) {
+        graph[waiter] = []
+    }
+    if (!graph.has(holder)) {
+        graph[holder] = []
+    }
+    neighbors = graph[waiter]
+    found = 0
+    i = 0
+    while (i < neighbors.size()) {
+        if (neighbors[i] == holder) {
+            found = 1
+        }
+        i = i + 1
+    }
+    if (found == 0) {
+        neighbors.push(holder)
+    }
+    return 0
+}
+
+func removeWaitEdge(graph, waiter, holder) {
+    if (!graph.has(waiter)) {
+        return 0
+    }
+    oldList = graph[waiter]
+    newList = []
+    i = 0
+    while (i < oldList.size()) {
+        if (oldList[i] != holder) {
+            newList.push(oldList[i])
+        }
+        i = i + 1
+    }
+    graph[waiter] = newList
+    return 0
+}
+
+func buildWfg(nodes, waits) {
+    graph = createGraph(nodes)
+    i = 0
+    while (i < waits.size()) {
+        addWaitEdge(graph, waits[i][0], waits[i][1])
+        i = i + 1
+    }
+    return graph
+}
+
+func dfsFindCycle(graph, node, color, path) {
+    color[node] = 1
+    path.push(node)
+    neighbors = graph[node]
+    i = 0
+    while (i < neighbors.size()) {
+        nb = neighbors[i]
+        if (!color.has(nb) || color[nb] == 0) {
+            res = dfsFindCycle(graph, nb, color, path)
+            if (res.size() > 0) {
+                return res
+            }
+        } elif (color[nb] == 1) {
+            startIdx = 0
+            j = 0
+            while (j < path.size()) {
+                if (path[j] == nb) {
+                    startIdx = j
+                    j = path.size()
+                } else {
+                    j = j + 1
+                }
+            }
+            cycle = []
+            k = startIdx
+            while (k < path.size()) {
+                cycle.push(path[k])
+                k = k + 1
+            }
+            cycle.push(nb)
+            return cycle
+        }
+        i = i + 1
+    }
+    path.pop()
+    color[node] = 2
+    return []
+}
+
+func findCycle(graph, nodes) {
+    color = {}
+    path = []
+    i = 0
+    while (i < nodes.size()) {
+        node = nodes[i]
+        if (!color.has(node) || color[node] == 0) {
+            cycle = dfsFindCycle(graph, node, color, path)
+            if (cycle.size() > 0) {
+                return cycle
+            }
+        }
+        i = i + 1
+    }
+    return []
+}
+
+func kahnHasCycle(graph, nodes) {
+    indegree = {}
+    i = 0
+    while (i < nodes.size()) {
+        indegree[nodes[i]] = 0
+        i = i + 1
+    }
+    i = 0
+    while (i < nodes.size()) {
+        u = nodes[i]
+        nbs = graph[u]
+        j = 0
+        while (j < nbs.size()) {
+            v = nbs[j]
+            if (!indegree.has(v)) {
+                indegree[v] = 0
+            }
+            indegree[v] = indegree[v] + 1
+            j = j + 1
+        }
+        i = i + 1
+    }
+    queue = []
+    i = 0
+    while (i < nodes.size()) {
+        if (indegree[nodes[i]] == 0) {
+            queue.push(nodes[i])
+        }
+        i = i + 1
+    }
+    head = 0
+    processed = 0
+    while (head < queue.size()) {
+        u = queue[head]
+        head = head + 1
+        processed = processed + 1
+        nbs = graph[u]
+        j = 0
+        while (j < nbs.size()) {
+            v = nbs[j]
+            indegree[v] = indegree[v] - 1
+            if (indegree[v] == 0) {
+                queue.push(v)
+            }
+            j = j + 1
+        }
+    }
+    if (processed < nodes.size()) {
+        return 1
+    }
+    return 0
+}
+
+func containsNode(list, target) {
+    i = 0
+    while (i < list.size()) {
+        if (list[i] == target) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+failures = 0
+
+// Scenario 1: three transaction cycle 1 -> 2 -> 3 -> 1.
+nodesA = [1, 2, 3]
+waitsA = [[1, 2], [2, 3], [3, 1]]
+graphA = buildWfg(nodesA, waitsA)
+cycleA = findCycle(graphA, nodesA)
+if (cycleA.size() != 4) {
+    failures = failures + 1
+    print("[FAIL] three node cycle length mismatch")
+}
+if (containsNode(cycleA, 1) != 1 || containsNode(cycleA, 2) != 1 || containsNode(cycleA, 3) != 1) {
+    failures = failures + 1
+    print("[FAIL] three node cycle membership mismatch")
+}
+if (cycleA[0] != 1 || cycleA[3] != 1) {
+    failures = failures + 1
+    print("[FAIL] cycle closure mismatch")
+}
+if (kahnHasCycle(graphA, nodesA) != 1) {
+    failures = failures + 1
+    print("[FAIL] Kahn cycle detection missed three node cycle")
+}
+
+// Edge release breaks the deadlock.
+removeWaitEdge(graphA, 3, 1)
+if (findCycle(graphA, nodesA).size() != 0 || kahnHasCycle(graphA, nodesA) != 0) {
+    failures = failures + 1
+    print("[FAIL] deadlock remained after edge release")
+}
+addWaitEdge(graphA, 1, 3)
+if (findCycle(graphA, nodesA).size() != 0 || kahnHasCycle(graphA, nodesA) != 0) {
+    failures = failures + 1
+    print("[FAIL] shortcut edge in DAG created false cycle")
+}
+
+// Scenario 2: acyclic chain 1 -> 2 -> 3.
+nodesB = [1, 2, 3]
+waitsB = [[1, 2], [2, 3]]
+graphB = buildWfg(nodesB, waitsB)
+if (findCycle(graphB, nodesB).size() != 0 || kahnHasCycle(graphB, nodesB) != 0) {
+    failures = failures + 1
+    print("[FAIL] acyclic chain reported as deadlock")
+}
+
+// Scenario 3: cycle 4 <-> 5 with tail 6 -> 4.
+nodesC = [4, 5, 6]
+waitsC = [[6, 4], [4, 5], [5, 4]]
+graphC = buildWfg(nodesC, waitsC)
+cycleC = findCycle(graphC, nodesC)
+if (cycleC.size() != 3 || containsNode(cycleC, 4) != 1 || containsNode(cycleC, 5) != 1 || containsNode(cycleC, 6) != 0) {
+    failures = failures + 1
+    print("[FAIL] two node cycle extraction mismatch")
+}
+if (kahnHasCycle(graphC, nodesC) != 1) {
+    failures = failures + 1
+    print("[FAIL] Kahn cycle detection missed two node cycle")
+}
+
+// Scenario 4: self wait edge is a cycle of length two with repeated node.
+nodesD = [7]
+waitsD = [[7, 7]]
+graphD = buildWfg(nodesD, waitsD)
+cycleD = findCycle(graphD, nodesD)
+if (cycleD.size() != 2 || cycleD[0] != 7 || cycleD[1] != 7) {
+    failures = failures + 1
+    print("[FAIL] self loop cycle detection mismatch")
+}
+if (kahnHasCycle(graphD, nodesD) != 1) {
+    failures = failures + 1
+    print("[FAIL] Kahn cycle detection missed self loop")
+}
+
+// Scenario 5: diamond DAG 1 -> 2, 1 -> 3, 2 -> 4, 3 -> 4 has no cycle.
+nodesF = [1, 2, 3, 4]
+waitsF = [[1, 2], [1, 3], [2, 4], [3, 4]]
+graphF = buildWfg(nodesF, waitsF)
+if (findCycle(graphF, nodesF).size() != 0 || kahnHasCycle(graphF, nodesF) != 0) {
+    failures = failures + 1
+    print("[FAIL] diamond DAG reported as deadlock")
+}
+
+// Boundary: duplicate wait edges are collapsed and missing nodes are created.
+graphE = createGraph([1])
+addWaitEdge(graphE, 1, 2)
+addWaitEdge(graphE, 1, 2)
+if (graphE.has(2) != 1 || graphE[1].size() != 1 || graphE[2].size() != 0) {
+    failures = failures + 1
+    print("[FAIL] duplicate wait edge or implicit node handling mismatch")
+}
+if (findCycle(graphE, [1, 2]).size() != 0 || kahnHasCycle(graphE, [1, 2]) != 0) {
+    failures = failures + 1
+    print("[FAIL] single wait edge reported as cycle")
+}
+removeWaitEdge(graphE, 1, 2)
+if (graphE[1].size() != 0) {
+    failures = failures + 1
+    print("[FAIL] edge removal mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] deadlockCycleDetectorWaitForGraph verified in", elapsed, "ms")
+} else {
+    print("[FAIL] deadlockCycleDetectorWaitForGraph had", failures, "assertion failures")
+}
