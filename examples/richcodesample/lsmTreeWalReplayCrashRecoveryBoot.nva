@@ -1,0 +1,226 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// LSM-Tree Write Ahead Log recovery on boot after crash truncation or checksum damage.
+// Replay stops at the first invalid record and ignores all later log bytes.
+
+print("=== Nevaarize LSM WAL Crash Recovery Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] lsmTreeWalReplayCrashRecoveryBoot " + label)
+    }
+    return 0
+}
+
+func checksum(seq, key, kind, val) {
+    h = 17
+    h = (h * 31 + seq) % 1000003
+    h = (h * 31 + key) % 1000003
+    h = (h * 31 + kind) % 1000003
+    h = (h * 31 + val) % 1000003
+    return h
+}
+
+func makeRecord(seq, key, kind, val) {
+    return [seq, key, kind, val, checksum(seq, key, kind, val)]
+}
+
+func newMem() {
+    // Layout: keys, values, tombstones
+    return [[], [], []]
+}
+
+func memPut(mem, key, val) {
+    keys = mem[0]
+    i = 0
+    while (i < keys.size()) {
+        if (keys[i] == key) {
+            mem[1][i] = val
+            mem[2][i] = 0
+            return 0
+        }
+        i = i + 1
+    }
+    keys.push(key)
+    mem[1].push(val)
+    mem[2].push(0)
+    return 0
+}
+
+func memDelete(mem, key) {
+    keys = mem[0]
+    i = 0
+    while (i < keys.size()) {
+        if (keys[i] == key) {
+            mem[1][i] = 0
+            mem[2][i] = 1
+            return 0
+        }
+        i = i + 1
+    }
+    keys.push(key)
+    mem[1].push(0)
+    mem[2].push(1)
+    return 0
+}
+
+func memLookup(mem, key) {
+    keys = mem[0]
+    i = 0
+    while (i < keys.size()) {
+        if (keys[i] == key) {
+            if (mem[2][i] == 1) {
+                return -1
+            }
+            return mem[1][i]
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func memTomb(mem, key) {
+    keys = mem[0]
+    i = 0
+    while (i < keys.size()) {
+        if (keys[i] == key) {
+            return mem[2][i]
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func replay(log) {
+    mem = newMem()
+    applied = 0
+    stoppedAt = -1
+    corrupt = 0
+    lastSeq = 0
+    idx = 0
+    keepGoing = 1
+    while (idx < log.size() && keepGoing == 1) {
+        rec = log[idx]
+        seq = rec[0]
+        key = rec[1]
+        kind = rec[2]
+        val = rec[3]
+        storedCs = rec[4]
+        calcCs = checksum(seq, key, kind, val)
+        valid = 1
+        if (seq != lastSeq + 1) {
+            valid = 0
+        }
+        if (kind != 0 && kind != 1) {
+            valid = 0
+        }
+        if (calcCs != storedCs) {
+            valid = 0
+        }
+        if (valid == 0) {
+            corrupt = 1
+            stoppedAt = idx
+            keepGoing = 0
+        } else {
+            if (kind == 0) {
+                memPut(mem, key, val)
+            } else {
+                memDelete(mem, key)
+            }
+            applied = applied + 1
+            lastSeq = seq
+            idx = idx + 1
+        }
+    }
+    // Layout: mem, applied, stoppedAt, corrupt, lastSeq
+    return [mem, applied, stoppedAt, corrupt, lastSeq]
+}
+
+log = []
+log.push(makeRecord(1, 10, 0, 100))
+log.push(makeRecord(2, 20, 0, 200))
+log.push(makeRecord(3, 30, 0, 300))
+log.push(makeRecord(4, 10, 0, 150))
+log.push(makeRecord(5, 20, 1, 0))
+log.push(makeRecord(6, 40, 0, 400))
+
+check(log.size() == 6 && log[0][4] == checksum(1, 10, 0, 100), "record checksum construction is deterministic")
+
+cleanRes = replay(log)
+cleanMem = cleanRes[0]
+check(cleanRes[1] == 6 && cleanRes[2] == -1 && cleanRes[3] == 0 && cleanRes[4] == 6, "clean boot replays every valid record")
+check(cleanMem[0].size() == 4, "clean boot merges duplicate keys into four entries")
+check(memLookup(cleanMem, 10) == 150 && memLookup(cleanMem, 20) == -1, "clean boot applies overwrite and delete")
+check(memLookup(cleanMem, 30) == 300 && memLookup(cleanMem, 40) == 400, "clean boot applies remaining puts")
+check(memLookup(cleanMem, 50) == -1 && memTomb(cleanMem, 20) == 1 && memTomb(cleanMem, 10) == 0, "clean boot preserves tombstone metadata")
+
+prefixLog = []
+i = 0
+while (i < 4) {
+    prefixLog.push(log[i])
+    i = i + 1
+}
+prefixRes = replay(prefixLog)
+prefixMem = prefixRes[0]
+check(prefixRes[1] == 4 && prefixRes[2] == -1 && prefixRes[3] == 0 && prefixRes[4] == 4, "truncated valid prefix replays available records")
+check(memLookup(prefixMem, 10) == 150 && memLookup(prefixMem, 20) == 200 && memLookup(prefixMem, 30) == 300, "truncated prefix restores visible state before tail")
+check(memLookup(prefixMem, 40) == -1 && prefixMem[0].size() == 3, "truncated prefix omits unflushed later writes")
+
+tornLog = []
+i = 0
+while (i < log.size()) {
+    tornLog.push(log[i])
+    i = i + 1
+}
+tornLog.push([7, 50, 0, 500, 12345])
+tornLog.push(makeRecord(8, 60, 0, 600))
+tornRes = replay(tornLog)
+tornMem = tornRes[0]
+check(tornRes[1] == 6 && tornRes[2] == 6 && tornRes[3] == 1 && tornRes[4] == 6, "torn tail stops replay at first corrupt record")
+check(memLookup(tornMem, 50) == -1 && memLookup(tornMem, 60) == -1, "records after torn tail are never applied")
+check(memLookup(tornMem, 10) == 150 && memLookup(tornMem, 30) == 300 && memLookup(tornMem, 40) == 400, "valid prefix survives torn tail recovery")
+check(tornRes[1] == cleanRes[1] && tornMem[0].size() == cleanMem[0].size(), "recovered prefix state equals clean log prefix")
+
+midLog = []
+i = 0
+while (i < log.size()) {
+    if (i == 2) {
+        midLog.push([3, 30, 0, 300, 0])
+    } else {
+        midLog.push(log[i])
+    }
+    i = i + 1
+}
+midRes = replay(midLog)
+midMem = midRes[0]
+check(midRes[1] == 2 && midRes[2] == 2 && midRes[3] == 1 && midRes[4] == 2, "checksum mismatch in middle halts replay at that record")
+check(memLookup(midMem, 10) == 100 && memLookup(midMem, 20) == 200 && memLookup(midMem, 30) == -1 && memLookup(midMem, 40) == -1, "records beyond middle corruption are discarded")
+check(midMem[0].size() == 2, "middle corruption limits recovered key count to valid prefix")
+
+gapLog = []
+gapLog.push(makeRecord(1, 10, 0, 100))
+gapLog.push(makeRecord(2, 20, 0, 200))
+gapLog.push(makeRecord(4, 40, 0, 400))
+gapRes = replay(gapLog)
+gapMem = gapRes[0]
+check(gapRes[1] == 2 && gapRes[2] == 2 && gapRes[3] == 1 && gapRes[4] == 2, "sequence number gap detected as corruption")
+check(memLookup(gapMem, 40) == -1 && memLookup(gapMem, 10) == 100 && memLookup(gapMem, 20) == 200, "gap record and suffix are not replayed")
+
+emptyRes = replay([])
+check(emptyRes[1] == 0 && emptyRes[2] == -1 && emptyRes[3] == 0 && emptyRes[4] == 0 && emptyRes[0][0].size() == 0, "empty log boots to empty memtable without corruption")
+
+badKindLog = [makeRecord(1, 10, 7, 100)]
+badKindRes = replay(badKindLog)
+check(badKindRes[1] == 0 && badKindRes[2] == 0 && badKindRes[3] == 1 && badKindRes[4] == 0, "invalid operation kind rejected on first record")
+check(badKindRes[0][0].size() == 0, "invalid first record leaves recovered memtable empty")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] lsmTreeWalReplayCrashRecoveryBoot verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lsmTreeWalReplayCrashRecoveryBoot had", fails[0], "failed assertions")
+}
