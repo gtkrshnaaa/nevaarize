@@ -1,0 +1,232 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Database slotted page physical storage with top header slots and bottom records
+
+print("=== Nevaarize Database Slotted Page Physical Storage Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func readU16(bytes, pos) {
+    return bytes[pos] + bytes[pos + 1] * 256
+}
+
+func writeU16(bytes, pos, val) {
+    bytes[pos] = val % 256
+    bytes[pos + 1] = (val / 256) % 256
+}
+
+func bytesEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func createPage(pageId) {
+    pageSize = 256
+    bytes = []
+    i = 0
+    while (i < pageSize) {
+        bytes.push(0)
+        i = i + 1
+    }
+    bytes[0] = pageId % 256
+    bytes[1] = 0
+    writeU16(bytes, 2, pageSize)
+    writeU16(bytes, 4, pageSize)
+    return [bytes]
+}
+
+func insertRecord(page, recordBytes) {
+    bytes = page[0]
+    pageSize = readU16(bytes, 4)
+    count = bytes[1]
+    freeStart = readU16(bytes, 2)
+    headerEnd = 8 + count * 4
+    len = recordBytes.size()
+    if (len + 4 > freeStart - headerEnd) {
+        return -1
+    }
+    newOffset = freeStart - len
+    i = 0
+    while (i < len) {
+        bytes[newOffset + i] = recordBytes[i]
+        i = i + 1
+    }
+    slotPos = 8 + count * 4
+    writeU16(bytes, slotPos, newOffset)
+    writeU16(bytes, slotPos + 2, len)
+    bytes[1] = count + 1
+    writeU16(bytes, 2, newOffset)
+    return count
+}
+
+func readRecord(page, slot) {
+    bytes = page[0]
+    count = bytes[1]
+    if (slot < 0 || slot >= count) {
+        return []
+    }
+    slotPos = 8 + slot * 4
+    offset = readU16(bytes, slotPos)
+    len = readU16(bytes, slotPos + 2)
+    out = []
+    i = 0
+    while (i < len) {
+        out.push(bytes[offset + i])
+        i = i + 1
+    }
+    return out
+}
+
+func deleteRecord(page, slot) {
+    bytes = page[0]
+    count = bytes[1]
+    if (slot < 0 || slot >= count) {
+        return 0
+    }
+    slotPos = 8 + slot * 4
+    writeU16(bytes, slotPos, 0)
+    writeU16(bytes, slotPos + 2, 0)
+    return 1
+}
+
+func compactPage(page) {
+    bytes = page[0]
+    pageSize = readU16(bytes, 4)
+    pageId = bytes[0]
+    count = bytes[1]
+    newBytes = []
+    i = 0
+    while (i < pageSize) {
+        newBytes.push(0)
+        i = i + 1
+    }
+    newBytes[0] = pageId
+    newBytes[1] = count
+    cursor = pageSize
+    slot = 0
+    while (slot < count) {
+        slotPos = 8 + slot * 4
+        offset = readU16(bytes, slotPos)
+        len = readU16(bytes, slotPos + 2)
+        if (len > 0) {
+            cursor = cursor - len
+            j = 0
+            while (j < len) {
+                newBytes[cursor + j] = bytes[offset + j]
+                j = j + 1
+            }
+            writeU16(newBytes, slotPos, cursor)
+            writeU16(newBytes, slotPos + 2, len)
+        } else {
+            writeU16(newBytes, slotPos, 0)
+            writeU16(newBytes, slotPos + 2, 0)
+        }
+        slot = slot + 1
+    }
+    writeU16(newBytes, 2, cursor)
+    writeU16(newBytes, 4, pageSize)
+    recovered = cursor - readU16(bytes, 2)
+    page[0] = newBytes
+    return recovered
+}
+
+// Case 1: insert records from page bottom with header slots at top
+page = createPage(7)
+check(page[0].size() == 256 && page[0][0] == 7, "case1 page initialized")
+check(readU16(page[0], 2) == 256 && readU16(page[0], 4) == 256, "case1 free pointer at bottom")
+s0 = insertRecord(page, [97, 108, 112, 104, 97])
+s1 = insertRecord(page, [98, 101, 116, 97])
+s2 = insertRecord(page, [103, 97, 109, 109, 97])
+check(s0 == 0 && s1 == 1 && s2 == 2, "case1 slot indices sequential")
+check(page[0][1] == 3, "case1 slot count header updated")
+check(readU16(page[0], 2) == 242, "case1 free start after three records")
+check(readU16(page[0], 8) == 251 && readU16(page[0], 10) == 5, "case1 slot zero offset and length")
+check(readU16(page[0], 8 + 3 * 4 - 2) == 5, "case1 last inserted slot length")
+check(bytesEqual(readRecord(page, 0), [97, 108, 112, 104, 97]), "case1 read slot zero")
+check(bytesEqual(readRecord(page, 1), [98, 101, 116, 97]), "case1 read slot one")
+check(bytesEqual(readRecord(page, 2), [103, 97, 109, 109, 97]), "case1 read slot two")
+
+// Case 2: deletion marks slot unused while physical bytes remain until compact
+d = deleteRecord(page, 1)
+check(d == 1, "case2 delete returns success")
+check(readRecord(page, 1).size() == 0, "case2 deleted slot reads empty")
+check(bytesEqual(readRecord(page, 0), [97, 108, 112, 104, 97]), "case2 earlier record intact")
+check(bytesEqual(readRecord(page, 2), [103, 97, 109, 109, 97]), "case2 later record intact")
+s3 = insertRecord(page, [100, 101, 108, 116, 97, 33])
+check(s3 == 3, "case2 new slot appended after deletion")
+check(bytesEqual(readRecord(page, 3), [100, 101, 108, 116, 97, 33]), "case2 new record readable")
+check(readU16(page[0], 2) == 236, "case2 fragmentation remains before compact")
+
+// Case 3: compaction packs live records and reclaims deleted bytes
+recovered = compactPage(page)
+check(recovered == 4, "case3 compaction recovers dead record bytes")
+check(readU16(page[0], 2) == 240, "case3 free pointer raised after compact")
+check(page[0][1] == 4, "case3 slot count preserved")
+check(bytesEqual(readRecord(page, 0), [97, 108, 112, 104, 97]), "case3 slot zero after compact")
+check(readRecord(page, 1).size() == 0, "case3 deleted slot remains unused")
+check(bytesEqual(readRecord(page, 2), [103, 97, 109, 109, 97]), "case3 slot two after compact")
+check(bytesEqual(readRecord(page, 3), [100, 101, 108, 116, 97, 33]), "case3 slot three after compact")
+check(readU16(page[0], 8 + 2 * 4) == 246, "case3 compacted slot offset dense")
+
+// Case 4: exact fit boundary fills page fully
+tightPage = createPage(9)
+payload = []
+i = 0
+while (i < 244) {
+    payload.push(i % 251)
+    i = i + 1
+}
+fitSlot = insertRecord(tightPage, payload)
+check(fitSlot == 0, "case4 exact fit insertion succeeds")
+check(readU16(tightPage[0], 2) == 12 && tightPage[0][1] == 1, "case4 header and record meet exactly")
+check(bytesEqual(readRecord(tightPage, 0), payload), "case4 exact fit payload roundtrip")
+overflow = insertRecord(tightPage, [1])
+check(overflow == -1, "case4 overflow insertion rejected")
+check(tightPage[0][1] == 1, "case4 rejected insertion leaves slot count unchanged")
+
+// Case 5: oversize record rejected without mutation
+fresh = createPage(5)
+big = []
+i = 0
+while (i < 245) {
+    big.push(7)
+    i = i + 1
+}
+rejected = insertRecord(fresh, big)
+check(rejected == -1, "case5 oversize record rejected")
+check(fresh[0][1] == 0 && readU16(fresh[0], 2) == 256, "case5 page unchanged after rejection")
+check(readRecord(fresh, 0).size() == 0 && deleteRecord(fresh, 0) == 0, "case5 boundary slot checks")
+
+// Case 6: compact page with all slots deleted resets free space
+clearPage = createPage(3)
+insertRecord(clearPage, [1, 2, 3])
+insertRecord(clearPage, [4, 5])
+deleteRecord(clearPage, 0)
+deleteRecord(clearPage, 1)
+rec6 = compactPage(clearPage)
+check(rec6 == 5, "case6 compaction recovers all deleted bytes")
+check(readU16(clearPage[0], 2) == 256, "case6 free pointer returns to page bottom")
+check(clearPage[0][1] == 2 && readRecord(clearPage, 0).size() == 0, "case6 slots remain tombstones")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] databaseSlottedPagePhysicalStorage verified in", elapsed, "ms")
+} else {
+    print("[FAIL] databaseSlottedPagePhysicalStorage had", failureCount[0], "assertion failures")
+}
