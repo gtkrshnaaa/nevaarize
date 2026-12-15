@@ -1,0 +1,353 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Defunctionalization Transform ===")
+
+// AST layout:
+// ["num", n], ["var", name], ["lam", param, body], ["app", fn, arg]
+// ["add", a, b], ["sub", a, b], ["mul", a, b], ["ifZero", cond, thenExpr, elseExpr]
+
+func cloneMap(src) {
+    out = {}
+    keys = src.keys()
+    i = 0
+    while (i < keys.size()) {
+        key = keys[i]
+        out[key] = src[key]
+        i = i + 1
+    }
+    return out
+}
+
+func defNum(value) {
+    return ["num", value]
+}
+
+func defVar(name) {
+    return ["var", name]
+}
+
+func defLam(param, body) {
+    return ["lam", param, body]
+}
+
+func defApp(fn, arg) {
+    return ["app", fn, arg]
+}
+
+func defAdd(left, right) {
+    return ["add", left, right]
+}
+
+func defSub(left, right) {
+    return ["sub", left, right]
+}
+
+func defMul(left, right) {
+    return ["mul", left, right]
+}
+
+func defIfZero(cond, thenExpr, elseExpr) {
+    return ["ifZero", cond, thenExpr, elseExpr]
+}
+
+// Higher order interpreter with first class closures
+func evalHigher(expr, env) {
+    kind = expr[0]
+    if (kind == "num") {
+        return expr[1]
+    }
+    if (kind == "var") {
+        return env[expr[1]]
+    }
+    if (kind == "lam") {
+        return ["hclo", expr[1], expr[2], cloneMap(env)]
+    }
+    if (kind == "app") {
+        fnVal = evalHigher(expr[1], env)
+        argVal = evalHigher(expr[2], env)
+        if (fnVal[0] != "hclo") {
+            return 0
+        }
+        newEnv = cloneMap(fnVal[3])
+        newEnv[fnVal[1]] = argVal
+        return evalHigher(fnVal[2], newEnv)
+    }
+    if (kind == "add") {
+        leftVal = evalHigher(expr[1], env)
+        rightVal = evalHigher(expr[2], env)
+        return leftVal + rightVal
+    }
+    if (kind == "sub") {
+        leftVal = evalHigher(expr[1], env)
+        rightVal = evalHigher(expr[2], env)
+        return leftVal - rightVal
+    }
+    if (kind == "mul") {
+        leftVal = evalHigher(expr[1], env)
+        rightVal = evalHigher(expr[2], env)
+        return leftVal * rightVal
+    }
+    if (kind == "ifZero") {
+        condVal = evalHigher(expr[1], env)
+        if (condVal == 0) {
+            return evalHigher(expr[2], env)
+        }
+        return evalHigher(expr[3], env)
+    }
+    return 0
+}
+
+func addFreeVar(expr, bound, seen, out) {
+    kind = expr[0]
+    if (kind == "var") {
+        name = expr[1]
+        if (!bound.has(name) && !seen.has(name)) {
+            seen[name] = 1
+            out.push(name)
+        }
+    } elif (kind == "lam") {
+        newBound = cloneMap(bound)
+        newBound[expr[1]] = 1
+        addFreeVar(expr[2], newBound, seen, out)
+    } elif (kind == "app" || kind == "add" || kind == "sub" || kind == "mul") {
+        addFreeVar(expr[1], bound, seen, out)
+        addFreeVar(expr[2], bound, seen, out)
+    } elif (kind == "ifZero") {
+        addFreeVar(expr[1], bound, seen, out)
+        addFreeVar(expr[2], bound, seen, out)
+        addFreeVar(expr[3], bound, seen, out)
+    }
+    return 0
+}
+
+// Transforms lambdas into first order constructors ["makeClo", id, freeVars]
+// and collects lambda definitions into lambdas[id] = ["dlam", param, body]
+func transformDefun(expr, lambdas) {
+    kind = expr[0]
+    if (kind == "lam") {
+        id = lambdas.size()
+        lambdas.push([])
+        freeList = []
+        addFreeVar(expr, {}, {}, freeList)
+        transformedBody = transformDefun(expr[2], lambdas)
+        lambdas[id] = ["dlam", expr[1], transformedBody]
+        return ["makeClo", id, freeList]
+    }
+    if (kind == "num") {
+        return ["num", expr[1]]
+    }
+    if (kind == "var") {
+        return ["var", expr[1]]
+    }
+    if (kind == "app" || kind == "add" || kind == "sub" || kind == "mul") {
+        return [kind, transformDefun(expr[1], lambdas), transformDefun(expr[2], lambdas)]
+    }
+    if (kind == "ifZero") {
+        return ["ifZero", transformDefun(expr[1], lambdas), transformDefun(expr[2], lambdas), transformDefun(expr[3], lambdas)]
+    }
+    return expr
+}
+
+// First order interpreter: closure values are pure data ["dclo", id, capturedEnv]
+func evalDefun(expr, env, lambdas) {
+    kind = expr[0]
+    if (kind == "num") {
+        return expr[1]
+    }
+    if (kind == "var") {
+        return env[expr[1]]
+    }
+    if (kind == "makeClo") {
+        id = expr[1]
+        freeList = expr[2]
+        captured = {}
+        i = 0
+        while (i < freeList.size()) {
+            name = freeList[i]
+            if (env.has(name)) {
+                captured[name] = env[name]
+            }
+            i = i + 1
+        }
+        return ["dclo", id, captured]
+    }
+    if (kind == "app") {
+        fnVal = evalDefun(expr[1], env, lambdas)
+        argVal = evalDefun(expr[2], env, lambdas)
+        if (fnVal[0] != "dclo") {
+            return 0
+        }
+        lambdaDef = lambdas[fnVal[1]]
+        newEnv = cloneMap(fnVal[2])
+        newEnv[lambdaDef[1]] = argVal
+        return evalDefun(lambdaDef[2], newEnv, lambdas)
+    }
+    if (kind == "add") {
+        leftVal = evalDefun(expr[1], env, lambdas)
+        rightVal = evalDefun(expr[2], env, lambdas)
+        return leftVal + rightVal
+    }
+    if (kind == "sub") {
+        leftVal = evalDefun(expr[1], env, lambdas)
+        rightVal = evalDefun(expr[2], env, lambdas)
+        return leftVal - rightVal
+    }
+    if (kind == "mul") {
+        leftVal = evalDefun(expr[1], env, lambdas)
+        rightVal = evalDefun(expr[2], env, lambdas)
+        return leftVal * rightVal
+    }
+    if (kind == "ifZero") {
+        condVal = evalDefun(expr[1], env, lambdas)
+        if (condVal == 0) {
+            return evalDefun(expr[2], env, lambdas)
+        }
+        return evalDefun(expr[3], env, lambdas)
+    }
+    return 0
+}
+
+func countTag(expr, tag) {
+    kind = expr[0]
+    count = 0
+    if (kind == tag) {
+        count = 1
+    }
+    if (kind == "lam") {
+        count = count + countTag(expr[2], tag)
+    } elif (kind == "app" || kind == "add" || kind == "sub" || kind == "mul") {
+        count = count + countTag(expr[1], tag) + countTag(expr[2], tag)
+    } elif (kind == "ifZero") {
+        count = count + countTag(expr[1], tag) + countTag(expr[2], tag) + countTag(expr[3], tag)
+    }
+    return count
+}
+
+func countCaptured(expr) {
+    kind = expr[0]
+    count = 0
+    if (kind == "makeClo") {
+        count = expr[2].size()
+    } elif (kind == "app" || kind == "add" || kind == "sub" || kind == "mul") {
+        count = countCaptured(expr[1]) + countCaptured(expr[2])
+    } elif (kind == "ifZero") {
+        count = countCaptured(expr[1]) + countCaptured(expr[2]) + countCaptured(expr[3])
+    }
+    return count
+}
+
+func countCapturedInProgram(transformed, lambdas) {
+    count = countCaptured(transformed)
+    i = 0
+    while (i < lambdas.size()) {
+        body = lambdas[i][2]
+        count = count + countCaptured(body)
+        i = i + 1
+    }
+    return count
+}
+
+func countTagInProgram(transformed, lambdas, tag) {
+    count = countTag(transformed, tag)
+    i = 0
+    while (i < lambdas.size()) {
+        body = lambdas[i][2]
+        count = count + countTag(body, tag)
+        i = i + 1
+    }
+    return count
+}
+
+func checkCase(condition, label) {
+    if (condition) {
+        print("  ok:", label)
+        return 0
+    }
+    print("  FAIL:", label)
+    return 1
+}
+
+failures = 0
+
+// Test 1: arithmetic equivalence
+term1 = defAdd(defMul(defNum(3), defNum(4)), defSub(defNum(10), defNum(5)))
+higher1 = evalHigher(term1, {})
+lambdas1 = []
+transformed1 = transformDefun(term1, lambdas1)
+defun1 = evalDefun(transformed1, {}, lambdas1)
+failures = failures + checkCase(higher1 == 17 && defun1 == 17 && countTag(transformed1, "lam") == 0, "arithmetic program yields 17 with no lambdas left after transform")
+
+// Test 2: direct lambda application
+term2 = defApp(defLam("x", defAdd(defVar("x"), defVar("x"))), defNum(21))
+higher2 = evalHigher(term2, {})
+lambdas2 = []
+transformed2 = transformDefun(term2, lambdas2)
+defun2 = evalDefun(transformed2, {}, lambdas2)
+failures = failures + checkCase(higher2 == 42 && defun2 == 42 && lambdas2.size() == 1 && countTag(transformed2, "makeClo") == 1, "lambda doubling yields 42 through one constructor record")
+
+// Test 3: ifZero zero and nonzero branches
+zeroBranch = defApp(defLam("n", defIfZero(defVar("n"), defNum(100), defAdd(defVar("n"), defNum(1)))), defNum(0))
+nonZeroBranch = defApp(defLam("n", defIfZero(defVar("n"), defNum(100), defAdd(defVar("n"), defNum(1)))), defNum(5))
+lh = evalHigher(zeroBranch, {})
+lhz = []
+lt = transformDefun(zeroBranch, lhz)
+ld = evalDefun(lt, {}, lhz)
+rh = evalHigher(nonZeroBranch, {})
+rhz = []
+rt = transformDefun(nonZeroBranch, rhz)
+rd = evalDefun(rt, {}, rhz)
+failures = failures + checkCase(lh == 100 && ld == 100 && rh == 6 && rd == 6, "zero test selects 100 on zero and 6 on nonzero")
+
+// Test 4: higher order apply twice
+twice = defLam("f", defLam("x", defApp(defVar("f"), defApp(defVar("f"), defVar("x")))))
+inc = defLam("n", defAdd(defVar("n"), defNum(1)))
+term4 = defApp(defApp(twice, inc), defNum(5))
+higher4 = evalHigher(term4, {})
+lambdas4 = []
+transformed4 = transformDefun(term4, lambdas4)
+defun4 = evalDefun(transformed4, {}, lambdas4)
+sourceLambdas4 = countTag(term4, "lam")
+makeClos4 = countTagInProgram(transformed4, lambdas4, "makeClo")
+remainingLambdas4 = countTagInProgram(transformed4, lambdas4, "lam")
+failures = failures + checkCase(higher4 == 7 && defun4 == 7 && lambdas4.size() == sourceLambdas4 && makeClos4 == sourceLambdas4 && remainingLambdas4 == 0, "higher order apply twice preserves 7 and transforms all lambdas")
+
+// Test 5: nested lambda captures outer parameter
+outer = defLam("x", defLam("y", defAdd(defVar("x"), defVar("y"))))
+term5 = defApp(defApp(outer, defNum(10)), defNum(5))
+higher5 = evalHigher(term5, {})
+lambdas5 = []
+transformed5 = transformDefun(term5, lambdas5)
+defun5 = evalDefun(transformed5, {}, lambdas5)
+captured5 = countCapturedInProgram(transformed5, lambdas5)
+remainingLambdas5 = countTagInProgram(transformed5, lambdas5, "lam")
+failures = failures + checkCase(higher5 == 15 && defun5 == 15 && lambdas5.size() == 2 && captured5 == 1 && remainingLambdas5 == 0, "inner lambda captures outer x as single free variable record")
+
+// Test 6: composition chain with three parameters
+compose = defLam("f", defLam("g", defLam("x", defApp(defVar("f"), defApp(defVar("g"), defVar("x"))))))
+doubleLam = defLam("n", defAdd(defVar("n"), defVar("n")))
+term6 = defApp(defApp(defApp(compose, inc), doubleLam), defNum(10))
+higher6 = evalHigher(term6, {})
+lambdas6 = []
+transformed6 = transformDefun(term6, lambdas6)
+defun6 = evalDefun(transformed6, {}, lambdas6)
+makeClos6 = countTagInProgram(transformed6, lambdas6, "makeClo")
+remainingLambdas6 = countTagInProgram(transformed6, lambdas6, "lam")
+failures = failures + checkCase(higher6 == 21 && defun6 == 21 && lambdas6.size() == 5 && makeClos6 == 5 && remainingLambdas6 == 0, "composition chain yields 21 with five first order constructor sites")
+
+// Test 7: evaluating a lambda alone produces first order data
+lamOnly = defLam("x", defAdd(defVar("x"), defNum(1)))
+higherLam = evalHigher(lamOnly, {})
+lambdas7 = []
+transformed7 = transformDefun(lamOnly, lambdas7)
+defunLam = evalDefun(transformed7, {}, lambdas7)
+failures = failures + checkCase(higherLam[0] == "hclo" && defunLam[0] == "dclo" && defunLam[1] == 0 && defunLam[2].size() == 0, "defunctionalized lambda evaluates to tagged data record")
+
+print("  transformed lambda count in compose suite:", lambdas6.size())
+print("  captured free variable count in nested lambda:", captured5)
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] defunctionalizationHigherOrderFirstOrder verified in", elapsed, "ms")
+} else {
+    print("[FAIL] defunctionalizationHigherOrderFirstOrder had", failures, "failed assertions")
+}
