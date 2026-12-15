@@ -1,0 +1,218 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Visibility Map tracking all-visible and all-frozen heap pages to skip vacuum work
+
+print("=== Nevaarize Visibility Map All Visible Frozen Pages Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func bitWeight(pos) {
+    weights = [1, 2, 4, 8, 16, 32, 64, 128]
+    return weights[pos]
+}
+
+func createVisMap(pageCount) {
+    wordCount = (pageCount + 7) / 8
+    vis = []
+    frozen = []
+    i = 0
+    while (i < wordCount) {
+        vis.push(0)
+        frozen.push(0)
+        i = i + 1
+    }
+    return [vis, frozen]
+}
+
+func isBitSet(words, page) {
+    wordIndex = page / 8
+    bitIndex = page % 8
+    weight = bitWeight(bitIndex)
+    if ((words[wordIndex] / weight) % 2 == 1) {
+        return 1
+    }
+    return 0
+}
+
+func setBit(words, page, val) {
+    wordIndex = page / 8
+    bitIndex = page % 8
+    weight = bitWeight(bitIndex)
+    present = (words[wordIndex] / weight) % 2
+    if (val == 1 && present == 0) {
+        words[wordIndex] = words[wordIndex] + weight
+    } elif (val == 0 && present == 1) {
+        words[wordIndex] = words[wordIndex] - weight
+    }
+}
+
+func markAllVisible(vm, page, val) {
+    setBit(vm[0], page, val)
+}
+
+func markAllFrozen(vm, page, val) {
+    setBit(vm[1], page, val)
+}
+
+func isAllVisible(vm, page) {
+    if (isBitSet(vm[0], page) == 1) {
+        return 1
+    }
+    return 0
+}
+
+func isAllFrozen(vm, page) {
+    if (isBitSet(vm[1], page) == 1) {
+        return 1
+    }
+    return 0
+}
+
+func pageModified(vm, page) {
+    setBit(vm[0], page, 0)
+    setBit(vm[1], page, 0)
+}
+
+func vacuumPass(vm, live, dead, oldest, cutoff) {
+    pageCount = live.size()
+    scanned = 0
+    skipped = 0
+    reclaimed = 0
+    processed = 0
+    frozenPages = 0
+    skippedTuples = 0
+    i = 0
+    while (i < pageCount) {
+        if (isAllVisible(vm, i) == 1 && isAllFrozen(vm, i) == 1) {
+            skipped = skipped + 1
+            skippedTuples = skippedTuples + live[i]
+        } else {
+            scanned = scanned + 1
+            processed = processed + live[i] + dead[i]
+            if (dead[i] > 0) {
+                reclaimed = reclaimed + dead[i]
+                dead[i] = 0
+            }
+            if (oldest[i] > 0 && oldest[i] < cutoff) {
+                oldest[i] = 0
+                frozenPages = frozenPages + 1
+            }
+            if (oldest[i] == 0) {
+                setBit(vm[1], i, 1)
+            }
+            setBit(vm[0], i, 1)
+        }
+        i = i + 1
+    }
+    return [scanned, skipped, reclaimed, processed, frozenPages, skippedTuples]
+}
+
+// Case 1: bitset boundary behavior across word and bit positions
+vm = createVisMap(20)
+check(vm[0].size() == 3 && vm[1].size() == 3, "case1 three bitmap words")
+markAllVisible(vm, 0, 1)
+markAllVisible(vm, 7, 1)
+markAllVisible(vm, 8, 1)
+markAllVisible(vm, 15, 1)
+markAllVisible(vm, 19, 1)
+check(vm[0][0] == 129 && vm[0][1] == 129 && vm[0][2] == 8, "case1 word packing values")
+check(isAllVisible(vm, 0) == 1 && isAllVisible(vm, 7) == 1, "case1 low word bits set")
+check(isAllVisible(vm, 8) == 1 && isAllVisible(vm, 15) == 1, "case1 middle word bits set")
+check(isAllVisible(vm, 19) == 1 && isAllVisible(vm, 18) == 0, "case1 high word boundary")
+check(isAllVisible(vm, 1) == 0 && isAllVisible(vm, 6) == 0 && isAllVisible(vm, 9) == 0, "case1 unset neighbors clear")
+markAllVisible(vm, 8, 0)
+check(isAllVisible(vm, 8) == 0 && vm[0][1] == 128, "case1 clear bit updates word")
+markAllFrozen(vm, 8, 1)
+check(isAllFrozen(vm, 8) == 1 && isAllVisible(vm, 8) == 0, "case1 independent frozen bitmap")
+markAllFrozen(vm, 8, 0)
+check(isAllFrozen(vm, 8) == 0 && vm[1][1] == 0, "case1 clear frozen bit")
+
+// Case 2: all-visible page not all-frozen still scanned but not reclaimed
+vm2 = createVisMap(4)
+markAllVisible(vm2, 0, 1)
+live2 = [10]
+dead2 = [0]
+oldest2 = [80]
+st2 = vacuumPass(vm2, live2, dead2, oldest2, 50)
+check(st2[0] == 1 && st2[1] == 0, "case2 visible but thawed page scanned")
+check(st2[2] == 0 && st2[3] == 10, "case2 no reclaimed work or skipped tuples")
+check(st2[4] == 0 && oldest2[0] == 80, "case2 page not frozen above cutoff")
+check(isAllVisible(vm2, 0) == 1 && isAllFrozen(vm2, 0) == 0, "case2 visibility bits preserved")
+st2b = vacuumPass(vm2, live2, dead2, oldest2, 50)
+check(st2b[0] == 1 && st2b[1] == 0, "case2 thawed page rescanned")
+
+// Case 3: page both all-visible and all-frozen is skipped completely
+vm3 = createVisMap(2)
+markAllVisible(vm3, 0, 1)
+markAllFrozen(vm3, 0, 1)
+live3 = [5]
+dead3 = [0]
+oldest3 = [0]
+st3 = vacuumPass(vm3, live3, dead3, oldest3, 50)
+check(st3[0] == 0 && st3[1] == 1, "case3 frozen visible page skipped")
+check(st3[3] == 0 && st3[5] == 5, "case3 processed and skipped tuple counters")
+check(isAllVisible(vm3, 0) == 1 && isAllFrozen(vm3, 0) == 1, "case3 both bits remain set")
+
+// Case 4: dead tuple cleanup freezes old page and enables future skip
+vm4 = createVisMap(2)
+live4 = [5]
+dead4 = [3]
+oldest4 = [10]
+st4 = vacuumPass(vm4, live4, dead4, oldest4, 50)
+check(st4[0] == 1 && st4[1] == 0 && st4[2] == 3 && st4[3] == 8, "case4 dead tuples reclaimed and processed")
+check(st4[4] == 1 && dead4[0] == 0 && oldest4[0] == 0, "case4 page frozen and oldest cleared")
+check(isAllVisible(vm4, 0) == 1 && isAllFrozen(vm4, 0) == 1, "case4 both map bits set after cleanup")
+st4b = vacuumPass(vm4, live4, dead4, oldest4, 50)
+check(st4b[0] == 0 && st4b[1] == 1 && st4b[2] == 0, "case4 second pass skips page")
+check(st4b[5] == 5, "case4 skipped live tuple count")
+
+// Case 5: mixed heap with dirty write resets map bits
+vm5 = createVisMap(5)
+markAllVisible(vm5, 0, 1)
+markAllFrozen(vm5, 0, 1)
+markAllVisible(vm5, 1, 1)
+markAllVisible(vm5, 3, 1)
+markAllFrozen(vm5, 3, 1)
+live5 = [10, 20, 30, 40, 25]
+dead5 = [0, 2, 0, 0, 1]
+oldest5 = [0, 70, 15, 0, 90]
+st5 = vacuumPass(vm5, live5, dead5, oldest5, 50)
+check(st5[0] == 3 && st5[1] == 2, "case5 mixed scan and skip counts")
+check(st5[2] == 3, "case5 reclaimed dead tuples across pages")
+check(st5[3] == 20 + 2 + 30 + 25 + 1, "case5 processed tuple count")
+check(st5[4] == 1, "case5 single page frozen this pass")
+check(st5[5] == 10 + 40, "case5 skipped tuple count")
+check(isAllVisible(vm5, 0) == 1 && isAllFrozen(vm5, 0) == 1, "case5 skipped page zero untouched")
+check(isAllVisible(vm5, 1) == 1 && isAllFrozen(vm5, 1) == 0, "case5 page one visible not frozen")
+check(isAllVisible(vm5, 2) == 1 && isAllFrozen(vm5, 2) == 1, "case5 page two frozen old tuples")
+check(isAllVisible(vm5, 4) == 1 && isAllFrozen(vm5, 4) == 0, "case5 page four young tuples")
+pageModified(vm5, 0)
+check(isAllVisible(vm5, 0) == 0 && isAllFrozen(vm5, 0) == 0, "case5 write clears both bits")
+st5b = vacuumPass(vm5, live5, dead5, oldest5, 50)
+check(st5b[0] == 3 && st5b[1] == 2, "case5 modified page forces rescan")
+check(isAllVisible(vm5, 0) == 1 && isAllFrozen(vm5, 0) == 1, "case5 page zero restored clean bits")
+
+// Case 6: empty page vacuums to all-visible and all-frozen vacuously
+vm6 = createVisMap(1)
+live6 = [0]
+dead6 = [0]
+oldest6 = [0]
+st6 = vacuumPass(vm6, live6, dead6, oldest6, 50)
+check(st6[0] == 1 && st6[4] == 0, "case6 empty page scanned without freeze count")
+check(isAllVisible(vm6, 0) == 1 && isAllFrozen(vm6, 0) == 1, "case6 empty page both bits set")
+st6b = vacuumPass(vm6, live6, dead6, oldest6, 50)
+check(st6b[1] == 1 && st6b[0] == 0, "case6 empty page skipped next pass")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] visibilityMapAllVisibleFrozenPages verified in", elapsed, "ms")
+} else {
+    print("[FAIL] visibilityMapAllVisibleFrozenPages had", failureCount[0], "assertion failures")
+}
