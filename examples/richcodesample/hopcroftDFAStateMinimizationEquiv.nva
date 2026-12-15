@@ -1,0 +1,278 @@
+import stdlib time as t
+
+// Hopcroft DFA minimization by partition refinement
+print("=== Nevaarize Hopcroft DFA State Minimization ===")
+suiteStartTime = t.millis()
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func hopcroftMinimize(trans, accept, stateCount, alphaSize) {
+    nonAcc = []
+    acc = []
+    i = 0
+    while (i < stateCount) {
+        if (accept[i] == 1) {
+            acc.push(i)
+        } else {
+            nonAcc.push(i)
+        }
+        i = i + 1
+    }
+    blocks = []
+    if (nonAcc.size() > 0) { blocks.push(nonAcc) }
+    if (acc.size() > 0) { blocks.push(acc) }
+    partOf = []
+    i = 0
+    while (i < stateCount) {
+        partOf.push(-1)
+        i = i + 1
+    }
+    b = 0
+    while (b < blocks.size()) {
+        st = blocks[b]
+        j = 0
+        while (j < st.size()) {
+            partOf[st[j]] = b
+            j = j + 1
+        }
+        b = b + 1
+    }
+    workBid = []
+    workSym = []
+    inWork = {}
+    b = 0
+    while (b < blocks.size()) {
+        s = 0
+        while (s < alphaSize) {
+            workBid.push(b)
+            workSym.push(s)
+            inWork[b * alphaSize + s] = 1
+            s = s + 1
+        }
+        b = b + 1
+    }
+    while (workBid.size() > 0) {
+        wIdx = workBid.size() - 1
+        splitB = workBid[wIdx]
+        c = workSym[wIdx]
+        workBid.pop()
+        workSym.pop()
+        inWork[splitB * alphaSize + c] = 0
+        inX = []
+        si = 0
+        while (si < stateCount) {
+            tgt = trans[si * alphaSize + c]
+            if (partOf[tgt] == splitB) {
+                inX.push(si)
+            }
+            si = si + 1
+        }
+        bCount = blocks.size()
+        b = 0
+        while (b < bCount) {
+            blk = blocks[b]
+            inPart = []
+            outPart = []
+            k = 0
+            while (k < blk.size()) {
+                st = blk[k]
+                isInX = 0
+                x = 0
+                while (x < inX.size()) {
+                    if (inX[x] == st) {
+                        isInX = 1
+                        x = inX.size()
+                    }
+                    x = x + 1
+                }
+                if (isInX == 1) {
+                    inPart.push(st)
+                } else {
+                    outPart.push(st)
+                }
+                k = k + 1
+            }
+            if (inPart.size() > 0 && outPart.size() > 0) {
+                blocks[b] = inPart
+                newId = blocks.size()
+                blocks.push(outPart)
+                k = 0
+                while (k < outPart.size()) {
+                    partOf[outPart[k]] = newId
+                    k = k + 1
+                }
+                s2 = 0
+                while (s2 < alphaSize) {
+                    oldKey = b * alphaSize + s2
+                    if (inWork.has(oldKey) && inWork[oldKey] == 1) {
+                        workBid.push(newId)
+                        workSym.push(s2)
+                        inWork[newId * alphaSize + s2] = 1
+                    } else {
+                        chosen = b
+                        if (outPart.size() < inPart.size()) {
+                            chosen = newId
+                        }
+                        workBid.push(chosen)
+                        workSym.push(s2)
+                        inWork[chosen * alphaSize + s2] = 1
+                    }
+                    s2 = s2 + 1
+                }
+            }
+            b = b + 1
+        }
+    }
+    rawCount = blocks.size()
+    rawStart = partOf[0]
+    remap = []
+    i = 0
+    while (i < rawCount) {
+        remap.push(-1)
+        i = i + 1
+    }
+    ordered = []
+    ordered.push(blocks[rawStart])
+    remap[rawStart] = 0
+    nextId = 1
+    b = 0
+    while (b < rawCount) {
+        if (b != rawStart) {
+            ordered.push(blocks[b])
+            remap[b] = nextId
+            nextId = nextId + 1
+        }
+        b = b + 1
+    }
+    i = 0
+    while (i < stateCount) {
+        partOf[i] = remap[partOf[i]]
+        i = i + 1
+    }
+    blocks = ordered
+    blockCount = blocks.size()
+    minTrans = []
+    minAccept = []
+    b = 0
+    while (b < blockCount) {
+        rep = blocks[b][0]
+        minAccept.push(accept[rep])
+        c = 0
+        while (c < alphaSize) {
+            minTrans.push(partOf[trans[rep * alphaSize + c]])
+            c = c + 1
+        }
+        b = b + 1
+    }
+    return [partOf, blocks, blockCount, minTrans, minAccept]
+}
+
+func dfaEquivalent(transA, acceptA, nA, transB, acceptB, nB, alphaSize) {
+    visited = []
+    i = 0
+    while (i < nA * nB) {
+        visited.push(0)
+        i = i + 1
+    }
+    queue = []
+    startId = 0
+    visited[0] = 1
+    queue.push(startId)
+    equal = 1
+    while (queue.size() > 0) {
+        qIdx = queue.size() - 1
+        id = queue[qIdx]
+        queue.pop()
+        sA = (id - (id % nB)) / nB
+        sB = id % nB
+        if (acceptA[sA] != acceptB[sB]) {
+            equal = 0
+        }
+        c = 0
+        while (c < alphaSize) {
+            tA = transA[sA * alphaSize + c]
+            tB = transB[sB * alphaSize + c]
+            nextId = tA * nB + tB
+            if (visited[nextId] == 0) {
+                visited[nextId] = 1
+                queue.push(nextId)
+            }
+            c = c + 1
+        }
+    }
+    return equal
+}
+
+func dfaAccepts(trans, accept, alphaSize, input) {
+    state = 0
+    i = 0
+    while (i < input.size()) {
+        state = trans[state * alphaSize + input[i]]
+        i = i + 1
+    }
+    return accept[state]
+}
+
+fails = 0
+
+// DFA A: states 0..5, alphabet {a,b}, accepting {2,4}
+transA = [1, 2, 2, 3, 4, 2, 3, 4, 4, 4, 5, 5]
+acceptA = [0, 0, 1, 0, 1, 0]
+resA = hopcroftMinimize(transA, acceptA, 6, 2)
+partA = resA[0]
+blocksA = resA[1]
+countA = resA[2]
+minTransA = resA[3]
+minAcceptA = resA[4]
+fails = fails + (1 - ok(countA == 5))
+fails = fails + (1 - ok(partA[2] == partA[4]))
+fails = fails + (1 - ok(partA[0] != partA[1]))
+fails = fails + (1 - ok(partA[0] != partA[3]))
+fails = fails + (1 - ok(partA[1] != partA[3]))
+fails = fails + (1 - ok(partA[5] != partA[0]))
+fails = fails + (1 - ok((blocksA[partA[2]].size()) == 2))
+fails = fails + (1 - ok(dfaEquivalent(transA, acceptA, 6, minTransA, minAcceptA, countA, 2) == 1))
+fails = fails + (1 - ok(dfaAccepts(transA, acceptA, 2, [1]) == 1))
+fails = fails + (1 - ok(dfaAccepts(transA, acceptA, 2, [0, 0]) == 1))
+fails = fails + (1 - ok(dfaAccepts(transA, acceptA, 2, [0]) == 0))
+fails = fails + (1 - ok(dfaAccepts(transA, acceptA, 2, [0, 1]) == 0))
+fails = fails + (1 - ok(dfaAccepts(transA, acceptA, 2, [0, 1, 1]) == 1))
+fails = fails + (1 - ok(dfaAccepts(minTransA, minAcceptA, 2, [0, 1, 1]) == 1))
+print("  DFA A minimized classes:", countA, "pair merge 2/4:", ok(partA[2] == partA[4]))
+
+// DFA B: cycle of length 3, accept state 0
+transB = [1, 2, 0]
+acceptB = [1, 0, 0]
+resB = hopcroftMinimize(transB, acceptB, 3, 1)
+countB = resB[2]
+fails = fails + (1 - ok(countB == 3))
+fails = fails + (1 - ok(dfaEquivalent(transB, acceptB, 3, resB[3], resB[4], countB, 1) == 1))
+print("  DFA B minimized classes:", countB)
+
+// Boundary: all accepting states collapse to one class
+transC = [1, 0, 1, 0]
+acceptC = [1, 1]
+resC = hopcroftMinimize(transC, acceptC, 2, 2)
+countC = resC[2]
+fails = fails + (1 - ok(countC == 1))
+fails = fails + (1 - ok(resC[0][0] == resC[0][1]))
+fails = fails + (1 - ok(dfaEquivalent(transC, acceptC, 2, resC[3], resC[4], countC, 2) == 1))
+
+// Boundary: all rejecting states collapse to one class
+transD = [1, 0, 1, 0]
+acceptD = [0, 0]
+resD = hopcroftMinimize(transD, acceptD, 2, 2)
+countD = resD[2]
+fails = fails + (1 - ok(countD == 1))
+fails = fails + (1 - ok(dfaEquivalent(transD, acceptD, 2, resD[3], resD[4], countD, 2) == 1))
+print("  Boundary classes all accept/none accept:", countC, countD)
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] hopcroftDFAStateMinimizationEquiv verified in", elapsed, "ms")
+} else {
+    print("[FAIL] hopcroftDFAStateMinimizationEquiv assertion failures:", fails)
+}
