@@ -1,0 +1,178 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Dynamic Array Capacity Doubling and Shrink ===")
+
+func createDynArray(initialCapacity) {
+    cap = initialCapacity
+    if (cap < 1) {
+        cap = 1
+    }
+    data = []
+    i = 0
+    while (i < cap) {
+        data.push(0)
+        i = i + 1
+    }
+    return [data, cap, 0, 0, 0]
+}
+
+func dynGet(d, idx) {
+    if (idx < 0 || idx >= d[2]) {
+        return -1
+    }
+    return d[0][idx]
+}
+
+func dynPush(d, val) {
+    data = d[0]
+    length = d[2]
+    cap = d[1]
+    if (length == cap) {
+        newCap = cap * 2
+        while (data.size() < newCap) {
+            data.push(0)
+        }
+        d[1] = newCap
+        d[3] = d[3] + 1
+    }
+    data[length] = val
+    d[2] = length + 1
+    return d[2]
+}
+
+func dynPop(d) {
+    length = d[2]
+    if (length == 0) {
+        return -1
+    }
+    data = d[0]
+    val = data[length - 1]
+    newLength = length - 1
+    d[2] = newLength
+    cap = d[1]
+    if (cap > 1 && newLength <= cap / 4) {
+        newCap = cap / 2
+        if (newCap < 1) {
+            newCap = 1
+        }
+        while (data.size() > newCap) {
+            data.pop()
+        }
+        d[1] = newCap
+        d[4] = d[4] + 1
+    }
+    return val
+}
+
+failures = [0]
+
+// Boundary: minimum capacity growth and shrink behavior.
+small = createDynArray(1)
+if (dynPop(small) != -1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] pop on empty array should return sentinel")
+}
+if (dynPush(small, 9) != 1 || dynPush(small, 10) != 2) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] push return length mismatch on small array")
+}
+if (small[1] != 2 || small[3] != 1 || small[0].size() != 2) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] small array capacity doubling mismatch")
+}
+if (dynPop(small) != 10 || dynPop(small) != 9) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] small array pop order mismatch")
+}
+if (small[2] != 0 || small[1] != 1 || small[0].size() != 1 || small[4] != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] small array should shrink back to capacity one")
+}
+if (dynGet(small, 0) != -1 || dynGet(small, -1) != -1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] out of range get did not return sentinel")
+}
+
+// Stress: push 200 values then pop all values from capacity four.
+arr = createDynArray(4)
+i = 0
+while (i < 200) {
+    dynPush(arr, i)
+    i = i + 1
+}
+if (arr[2] != 200 || arr[1] != 256 || arr[0].size() != 256 || arr[3] != 6) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] growth capacity or growth count mismatch")
+}
+badValues = 0
+i = 0
+while (i < 200) {
+    if (dynGet(arr, i) != i) {
+        badValues = badValues + 1
+    }
+    i = i + 1
+}
+if (badValues != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] stored values corrupted after growth")
+}
+if (dynGet(arr, 200) != -1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] get at logical length boundary should fail")
+}
+
+popMismatch = 0
+i = 0
+while (i < 200) {
+    expectedPop = 199 - i
+    gotPop = dynPop(arr)
+    if (gotPop != expectedPop) {
+        popMismatch = popMismatch + 1
+    }
+    i = i + 1
+}
+if (popMismatch != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] pop order mismatch during shrink")
+}
+if (arr[2] != 0 || arr[1] != 1 || arr[0].size() != 1 || arr[4] != 8) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] shrink capacity or shrink count mismatch")
+}
+
+// Reuse after full drain and verify another bounded cycle.
+pushSum = 0
+i = 0
+while (i < 50) {
+    val = i * 2 + 1
+    pushSum = pushSum + val
+    dynPush(arr, val)
+    i = i + 1
+}
+popSum = 0
+i = 0
+while (i < 50) {
+    popSum = popSum + dynPop(arr)
+    i = i + 1
+}
+if (pushSum != popSum || pushSum != 2500) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] reuse cycle sums mismatch")
+}
+if (arr[2] != 0 || arr[1] != 1 || arr[3] != 12 || arr[4] != 14) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] reuse cycle capacity counters mismatch")
+}
+dynPush(arr, 42)
+if (dynGet(arr, 0) != 42 || arr[1] != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] reuse after shrink at capacity one failed")
+}
+
+print("  Final capacity:", arr[1], "Growths:", arr[3], "Shrinks:", arr[4])
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] arrayResizeCapacityDoublingShrinkStress verified in", elapsed, "ms")
+} else {
+    print("[FAIL] arrayResizeCapacityDoublingShrinkStress had", failures[0], "assertion failures")
+}
