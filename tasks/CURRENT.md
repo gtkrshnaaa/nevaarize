@@ -1,5 +1,5 @@
 # Current Task
 
-Active: 150-close-all-open-issues.md
-Status: in-progress
-Last: 149-implement-crdt-batch135.md (done)
+Active: none
+Status: idle
+Last: 150-close-all-open-issues.md (done)
