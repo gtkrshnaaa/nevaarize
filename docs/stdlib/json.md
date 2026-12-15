@@ -24,6 +24,33 @@ import stdlib json as json
 - `LastError()`: Returns the last parse error description including byte offset.
 - `ScanToken(jsonText, offset)`: Scans one JSON token starting at `offset` and returns a map with `type`, `start`, `end`, `next`, `value`, and optional `error`. Types include punctuation literals, `string`, `number`, `true`, `false`, `null`, `eof`, `incomplete`, and `invalid`. Tokens that need more input at a chunk boundary are reported as `incomplete`.
 - `Tokenize(jsonText)`: Tokenizes a complete JSON document into an array of token maps without a trailing EOF token.
+- `StreamCreate()`: Creates a stateful incremental JSON stream parser handle.
+- `StreamFree(handle)`: Releases a stream parser handle.
+- `StreamReset(handle)`: Clears buffer, token count, and parser state for reuse.
+- `StreamFeed(handle, chunk)`: Appends one chunk and scans only new complete tokens. Returns `1` when a complete root value is ready, `0` when more input is required, and `-1` on invalid input, trailing data, or size limit overflow.
+- `StreamFinish(handle)`: Feeds whitespace to complete scalar roots such as terminal numbers.
+- `StreamStatus(handle)`: Returns `1` complete, `0` incomplete, or `-1` failed or invalid handle.
+- `StreamTokenCount(handle)`: Returns the number of complete tokens scanned across all chunks.
+- `StreamError(handle)`: Returns the parser error with byte offset or an empty string.
+- `StreamValue(handle)`: Parses and returns the root value once status is complete; returns `nil` otherwise.
+
+### Streaming Example
+
+```nva
+import stdlib json as j
+
+parser = j.StreamCreate()
+incomplete = j.StreamFeed(parser, "{\"items\": [1, 2")
+complete = j.StreamFeed(parser, ", 3]}")
+value = j.StreamValue(parser)
+j.StreamFree(parser)
+```
+
+## Performance Characteristics
+
+- Token scanner returns byte offsets `start`, `end`, and `next` so callers can create zero-copy string views instead of allocating substring values.
+- Stateful stream parser retains buffer ownership and reports `incomplete` tokens at chunk boundaries without rescanning completed prefixes.
+- Deterministic stringify writes into one pre-reserved output buffer and sorts object keys.
 
 ### Usage Example
 

@@ -27,6 +27,18 @@ Strings support method-call syntax on instances directly (`strVal.method()`) as 
 - `isValidUtf8(str)` / `str.isValidUtf8()`: Returns `1` for strict valid UTF-8, otherwise `0`.
 - `charCodeAt(str, index)` / `str.charCodeAt(index)`: Returns the unsigned byte value at index or `-1`.
 
+### Zero-Copy Views
+
+- `viewRoot(text)` / `ViewRoot(text)`: Creates a root view handle with one shared immutable backing buffer.
+- `viewSlice(viewHandle, start, length)` / `ViewSlice(...)`: Creates a nested view sharing the same backing buffer with zero copy. Rejects out-of-range bounds with `-1`.
+- `viewLength(viewHandle)` / `viewLength`: Returns byte length or `-1`.
+- `viewByteAt(viewHandle, index)` / `ViewByteAt`: Returns byte `0..255` or `-1`.
+- `viewToString(viewHandle)` / `ViewToString`: Materializes a copy only when a string value is needed.
+- `viewFree(viewHandle)` / `ViewFree`: Releases one handle; other handles sharing the backing buffer remain valid.
+- `viewActiveCount()` / `ViewActiveCount`: Returns live view handle count.
+
+Views are safe across parent or sibling release because backing storage uses shared ownership.
+
 ### Performance Notes
 
 - `split` and `replace` use bounded byte scanning without repeatedly erasing prefixes.

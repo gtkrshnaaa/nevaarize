@@ -3,10 +3,13 @@
 ## Transport
 
 - Default transport is newline-delimited JSON frames over `stdin` and `stdout`.
+- Unix domain socket transport: set `HARNESS_TRANSPORT=unix` and `HARNESS_SOCKET_PATH=/path.sock`. The reference harness listens, accepts one client, and serves identical NDJSON frames until client EOF or shutdown.
+- HTTP adapter transport: `docs/harness/httpHarness.nva` serves `POST /rpc` with one JSON request body per request and returns one JSON response body. Streaming event methods remain NDJSON only.
 - Each frame is one compact JSON object followed by a single LF byte.
 - `stdout` carries protocol frames only. Diagnostics must use `stderr` or `harness.log`.
 - Frame size is capped by `NEVAARIZE_HARNESS_MAX_LINE_BYTES` (default 16 MiB). Oversized frames are drained and reported with error code `-32700` and message `frame_too_large`.
 - JSON is parsed strictly with UTF-8 validation, max nesting depth 512, and max input size 64 MiB.
+- `json.StreamCreate`, `StreamFeed`, `StreamFinish`, `StreamStatus`, `StreamValue`, and `StreamError` expose stateful chunked parsing for custom transports; `json.ScanToken` exposes zero-copy byte offsets and `incomplete` status at chunk boundaries.
 
 ## Request Envelope
 
@@ -54,7 +57,10 @@ The final response for the same request id follows all notifications for that re
 - `system.shutdown`: emits success response and terminates cleanly with exit code 0.
 - `echo`: returns `params` unchanged.
 - `stream.echo`: emits two `event.chunk` notifications and a final `{"streamed":2,"requestId":id}` result.
-- `job.cancel`: accepts `params.jobId` and returns `{"cancelled":1,"jobId":...}`.
+- `job.cancel`: accepts `params.jobId` and returns `{"cancelled":1,"jobId":...}` when active, otherwise `0`.
+- `job.setMaxConcurrent`: accepts `params.maxJobs` and sets active job cap; excess submits fail with error code `-32000` and message `overloaded`.
+- `job.submit`: accepts `params.jobId` and `params.steps`; emits `event.job` progress notifications and finally a `completed` or `cancelled` notification.
+- `session.create` / `session.close`: accept `params.id` and manage native session registry entries.
 
 ## Lifecycle Contract
 
@@ -66,4 +72,4 @@ The final response for the same request id follows all notifications for that re
 
 ## Verification
 
-Run `./scripts/test.sh harness` to execute unit tests, protocol roundtrip tests, streaming event ordering, invalid UTF-8 rejection, depth/trailing data rejection, oversized frame recovery, and clean EOF/shutdown tests inside the Docker sandbox.
+Run `./scripts/test.sh harness` to execute unit tests including stateful JSON streaming and string views, protocol roundtrip tests, streaming event ordering, job backpressure and cooperative cancellation, Unix socket transport, HTTP adapter transport, worker isolation and timeout containment, capability sandbox tests, invalid UTF-8 rejection, depth/trailing data rejection, oversized frame recovery, and clean EOF/shutdown tests inside the Docker sandbox.
