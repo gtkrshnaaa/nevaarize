@@ -1,0 +1,219 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Sharded query router using consistent hashing with virtual nodes
+print("=== Nevaarize Sharded Routing Consistent Hash Ring Keys ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#:-"
+ringModulus = 1000003
+
+func charRank(ch) {
+    r = s.indexOf(alphabet, ch)
+    if (r < 0) {
+        return 0
+    }
+    return r
+}
+
+func hashString(text) {
+    h = 7
+    i = 0
+    while (i < text.length()) {
+        ch = s.charAt(text, i)
+        h = (h * 131 + charRank(ch) + 1) % ringModulus
+        i = i + 1
+    }
+    h = (h * h + 17 * h + 23) % ringModulus
+    h = (h * 40503 + 101) % ringModulus
+    return h
+}
+
+func stringLess(a, b) {
+    n = a.length()
+    m = b.length()
+    limit = n
+    if (m < limit) {
+        limit = m
+    }
+    i = 0
+    while (i < limit) {
+        ca = s.charAt(a, i)
+        cb = s.charAt(b, i)
+        if (ca != cb) {
+            return charRank(ca) < charRank(cb)
+        }
+        i = i + 1
+    }
+    return n < m
+}
+
+func entryBefore(a, b) {
+    if (a[0] != b[0]) {
+        return a[0] < b[0]
+    }
+    return stringLess(a[2], b[2])
+}
+
+func buildRing(nodes, vnodesPerNode) {
+    ring = []
+    nIdx = 0
+    while (nIdx < nodes.size()) {
+        node = nodes[nIdx]
+        v = 0
+        while (v < vnodesPerNode) {
+            label = node + "#" + v
+            h = hashString(label)
+            entry = [h, node, label]
+            pos = ring.size()
+            ring.push(entry)
+            while (pos > 0 && entryBefore(ring[pos], ring[pos - 1])) {
+                tmp = ring[pos - 1]
+                ring[pos - 1] = ring[pos]
+                ring[pos] = tmp
+                pos = pos - 1
+            }
+            v = v + 1
+        }
+        nIdx = nIdx + 1
+    }
+    return ring
+}
+
+func routeHash(ring, h) {
+    if (ring.size() == 0) {
+        return ""
+    }
+    lo = 0
+    hi = ring.size()
+    while (lo < hi) {
+        mid = (lo + hi) / 2
+        if (ring[mid][0] < h) {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    if (lo == ring.size()) {
+        return ring[0][1]
+    }
+    return ring[lo][1]
+}
+
+func routeKey(ring, key) {
+    return routeHash(ring, hashString(key))
+}
+
+func removeNodeFromRing(ring, node) {
+    out = []
+    i = 0
+    while (i < ring.size()) {
+        if (ring[i][1] != node) {
+            out.push(ring[i])
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func ringIsSorted(ring) {
+    i = 1
+    while (i < ring.size()) {
+        if (ring[i][0] < ring[i - 1][0]) {
+            return 0
+        }
+        if (ring[i][0] == ring[i - 1][0] && stringLess(ring[i][2], ring[i - 1][2])) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func runSuite() {
+nodes = ["nodeA", "nodeB", "nodeC"]
+ring = buildRing(nodes, 8)
+expect(ring.size() == 24, "three nodes with eight vnodes must yield 24 ring entries")
+expect(ringIsSorted(ring) == 1, "ring entries must be sorted by hash and label")
+expect(hashString("user:1") == hashString("user:1"), "hash must be deterministic")
+expect(hashString("user:1") != hashString("user:2"), "distinct keys must not collide on sample")
+
+// Boundary routing including exact ring entry and wrap around
+expect(routeHash(ring, 0) == ring[0][1], "hash zero must route to first ring entry")
+expect(routeHash(ring, ring[0][0]) == ring[0][1], "exact first hash must route to first entry")
+lastIdx = ring.size() - 1
+expect(routeHash(ring, ring[lastIdx][0]) == ring[lastIdx][1], "exact last hash must route to last entry")
+expect(routeHash(ring, ring[lastIdx][0] + 1) == ring[0][1], "hash past last entry must wrap to first")
+expect(routeKey(ring, "user:1") == routeKey(ring, "user:1"), "key routing must be deterministic")
+
+counts = {"nodeA": 0, "nodeB": 0, "nodeC": 0}
+keys = []
+assignments = []
+i = 0
+while (i < 40) {
+    key = "user:" + i
+    keys.push(key)
+    target = routeKey(ring, key)
+    assignments.push(target)
+    counts[target] = counts[target] + 1
+    i = i + 1
+}
+totalCount = counts["nodeA"] + counts["nodeB"] + counts["nodeC"]
+expect(totalCount == 40, "distribution counts must sum to 40")
+expect(counts["nodeA"] > 0 && counts["nodeB"] > 0 && counts["nodeC"] > 0, "all nodes must receive keys")
+print("Key distribution:", counts["nodeA"], counts["nodeB"], counts["nodeC"])
+
+// Consistent hashing minimal disruption when nodeB leaves the ring
+ringWithoutB = removeNodeFromRing(ring, "nodeB")
+expect(ringWithoutB.size() == 16, "removing nodeB leaves 16 ring entries")
+expect(ringIsSorted(ringWithoutB) == 1, "filtered ring remains sorted")
+moved = 0
+stayed = 0
+violations = 0
+i = 0
+while (i < keys.size()) {
+    oldNode = assignments[i]
+    newNode = routeKey(ringWithoutB, keys[i])
+    if (oldNode == "nodeB") {
+        moved = moved + 1
+        if (newNode == "nodeB") {
+            violations = violations + 1
+        }
+    } else {
+        if (newNode != oldNode) {
+            violations = violations + 1
+        } else {
+            stayed = stayed + 1
+        }
+    }
+    i = i + 1
+}
+expect(violations == 0, "only keys owned by removed node may move")
+expect(moved == counts["nodeB"], "all keys mapped to removed node must remap")
+expect(stayed == 40 - counts["nodeB"], "keys on remaining nodes must keep ownership")
+expect(moved > 0, "removed node must have owned at least one key")
+
+// Boundary: single node ring and empty ring
+singleRing = buildRing(["nodeZ"], 4)
+expect(singleRing.size() == 4, "single node ring has four vnodes")
+expect(routeKey(singleRing, "anything") == "nodeZ", "single node owns every key")
+expect(routeHash([], 123) == "", "empty ring routes to empty node")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] shardedRoutingConsistentHashRingKeys verified in", elapsed, "ms")
+} else {
+    print("[FAIL] shardedRoutingConsistentHashRingKeys had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
