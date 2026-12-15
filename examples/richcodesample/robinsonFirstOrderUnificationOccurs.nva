@@ -1,0 +1,194 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Robinson first-order unification with occurs check
+
+print("=== Nevaarize Robinson First-Order Unification with Occurs Check ===")
+
+func mkVar(name) { return ["var", name] }
+func mkConst(name) { return ["const", name] }
+func mkFn(name, args) { return ["fn", name, args] }
+
+func deref(term, subst) {
+    cur = term
+    guard = 0
+    while (guard < 64) {
+        if (cur[0] != "var") { return cur }
+        if (!subst.has(cur[1])) { return cur }
+        cur = subst[cur[1]]
+        guard = guard + 1
+    }
+    return cur
+}
+
+func occursIn(varName, term, subst) {
+    resolved = deref(term, subst)
+    if (resolved[0] == "var") {
+        if (resolved[1] == varName) { return 1 }
+        return 0
+    }
+    if (resolved[0] == "const") { return 0 }
+    args = resolved[2]
+    i = 0
+    while (i < args.size()) {
+        if (occursIn(varName, args[i], subst) == 1) { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+func unifyTerm(a, b, subst) {
+    ra = deref(a, subst)
+    rb = deref(b, subst)
+    if (ra[0] == "var") {
+        if (rb[0] == "var" && ra[1] == rb[1]) { return 1 }
+        if (occursIn(ra[1], rb, subst) == 1) { return 0 }
+        subst[ra[1]] = rb
+        return 1
+    }
+    if (rb[0] == "var") {
+        if (occursIn(rb[1], ra, subst) == 1) { return 0 }
+        subst[rb[1]] = ra
+        return 1
+    }
+    if (ra[0] != rb[0]) { return 0 }
+    if (ra[0] == "const") {
+        if (ra[1] != rb[1]) { return 0 }
+        return 1
+    }
+    if (ra[1] != rb[1]) { return 0 }
+    if (ra[2].size() != rb[2].size()) { return 0 }
+    i = 0
+    while (i < ra[2].size()) {
+        if (unifyTerm(ra[2][i], rb[2][i], subst) != 1) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func applyTerm(term, subst) {
+    resolved = deref(term, subst)
+    if (resolved[0] == "var") { return ["var", resolved[1]] }
+    if (resolved[0] == "const") { return ["const", resolved[1]] }
+    newArgs = []
+    i = 0
+    while (i < resolved[2].size()) {
+        newArgs.push(applyTerm(resolved[2][i], subst))
+        i = i + 1
+    }
+    return ["fn", resolved[1], newArgs]
+}
+
+func termToString(term) {
+    if (term[0] == "var") { return term[1] }
+    if (term[0] == "const") { return term[1] }
+    res = term[1] + "("
+    i = 0
+    while (i < term[2].size()) {
+        if (i > 0) { res = res + "," }
+        res = res + termToString(term[2][i])
+        i = i + 1
+    }
+    return res + ")"
+}
+
+failures = 0
+
+subst1 = {}
+t1 = mkFn("f", [mkVar("x"), mkConst("a")])
+t2 = mkFn("f", [mkConst("b"), mkVar("y")])
+ok1 = unifyTerm(t1, t2, subst1)
+if (ok1 != 1) {
+    failures = failures + 1
+    print("  [FAIL] case1 unification failed")
+}
+a1 = termToString(applyTerm(t1, subst1))
+a2 = termToString(applyTerm(t2, subst1))
+if (a1 != "f(b,a)" || a2 != "f(b,a)") {
+    failures = failures + 1
+    print("  [FAIL] case1 applied terms mismatch", a1, a2)
+}
+if (termToString(applyTerm(mkVar("x"), subst1)) != "b") {
+    failures = failures + 1
+    print("  [FAIL] case1 variable x binding mismatch")
+}
+if (termToString(applyTerm(mkVar("y"), subst1)) != "a") {
+    failures = failures + 1
+    print("  [FAIL] case1 variable y binding mismatch")
+}
+
+subst2 = {}
+occOk = unifyTerm(mkVar("x"), mkFn("f", [mkVar("x")]), subst2)
+if (occOk != 0) {
+    failures = failures + 1
+    print("  [FAIL] direct occurs check missed")
+}
+if (subst2.has("x")) {
+    failures = failures + 1
+    print("  [FAIL] failed occurs check polluted substitution")
+}
+
+subst3 = {}
+r3a = unifyTerm(mkVar("x"), mkVar("y"), subst3)
+r3b = unifyTerm(mkVar("y"), mkFn("f", [mkVar("x")]), subst3)
+if (r3a != 1 || r3b != 0) {
+    failures = failures + 1
+    print("  [FAIL] indirect occurs check mismatch", r3a, r3b)
+}
+
+subst4 = {}
+q1 = mkFn("f", [mkFn("g", [mkVar("x")]), mkVar("x")])
+q2 = mkFn("f", [mkFn("g", [mkFn("f", [mkVar("z")])]), mkVar("y")])
+ok4 = unifyTerm(q1, q2, subst4)
+res4a = termToString(applyTerm(q1, subst4))
+res4b = termToString(applyTerm(q2, subst4))
+if (ok4 != 1 || res4a != "f(g(f(z)),f(z))" || res4b != "f(g(f(z)),f(z))") {
+    failures = failures + 1
+    print("  [FAIL] nested unification mismatch", res4a, res4b)
+}
+
+subst5 = {}
+s5a = unifyTerm(mkVar("x"), mkVar("y"), subst5)
+s5b = unifyTerm(mkVar("y"), mkConst("b"), subst5)
+chainRes = termToString(applyTerm(mkVar("x"), subst5))
+if (s5a != 1 || s5b != 1 || chainRes != "b") {
+    failures = failures + 1
+    print("  [FAIL] substitution chain mismatch", chainRes)
+}
+
+sameOk = unifyTerm(mkVar("x"), mkVar("x"), {})
+if (sameOk != 1) {
+    failures = failures + 1
+    print("  [FAIL] same variable unification failed")
+}
+
+boundSame = unifyTerm(mkVar("x"), mkVar("x"), subst1)
+if (boundSame != 1) {
+    failures = failures + 1
+    print("  [FAIL] bound same variable unification failed")
+}
+
+constMismatch = unifyTerm(mkFn("f", [mkConst("a")]), mkFn("f", [mkConst("b")]), {})
+if (constMismatch != 0) {
+    failures = failures + 1
+    print("  [FAIL] constant mismatch accepted")
+}
+
+symbolMismatch = unifyTerm(mkFn("f", [mkVar("x")]), mkFn("g", [mkVar("x")]), {})
+if (symbolMismatch != 0) {
+    failures = failures + 1
+    print("  [FAIL] function symbol mismatch accepted")
+}
+
+arityMismatch = unifyTerm(mkFn("f", [mkVar("x")]), mkFn("f", [mkVar("x"), mkVar("y")]), {})
+if (arityMismatch != 0) {
+    failures = failures + 1
+    print("  [FAIL] arity mismatch accepted")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] robinsonFirstOrderUnificationOccurs verified in", elapsed, "ms")
+} else {
+    print("[FAIL] robinsonFirstOrderUnificationOccurs had", failures, "assertion failures")
+}
