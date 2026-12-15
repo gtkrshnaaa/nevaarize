@@ -1,0 +1,198 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Bulkhead isolation with partitioned thread pools, bounded queues, and rejection
+
+print("=== Nevaarize Bulkhead Isolation Partitioned Thread Pools Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func removeFirst(arr) {
+    n = arr.size()
+    if (n == 0) { return 0 }
+    i = 0
+    while (i < n - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+// Pool layout: [name, maxConc, queueCap, active, queue, accepted, rejected, completed, started, submissions]
+func createPool(name, maxConcurrency, queueCap) {
+    return [name, maxConcurrency, queueCap, 0, [], 0, 0, 0, 0, 0]
+}
+
+// Returns 1 if started immediately, 2 if queued, 0 if rejected.
+func poolSubmit(pool, taskId) {
+    pool[9] = pool[9] + 1
+    if (pool[3] < pool[1]) {
+        pool[3] = pool[3] + 1
+        pool[5] = pool[5] + 1
+        pool[8] = pool[8] + 1
+        return 1
+    }
+    if (pool[4].size() < pool[2]) {
+        pool[4].push(taskId)
+        pool[5] = pool[5] + 1
+        return 2
+    }
+    pool[6] = pool[6] + 1
+    return 0
+}
+
+// Returns promoted task id or -1 when no queued task was waiting.
+func poolComplete(pool) {
+    if (pool[3] <= 0) {
+        return -1
+    }
+    pool[3] = pool[3] - 1
+    pool[7] = pool[7] + 1
+    if (pool[4].size() > 0) {
+        nextTask = pool[4][0]
+        removeFirst(pool[4])
+        pool[3] = pool[3] + 1
+        pool[8] = pool[8] + 1
+        return nextTask
+    }
+    return -1
+}
+
+func poolInvariantOk(pool) {
+    if (pool[3] < 0 || pool[3] > pool[1]) { return 0 }
+    if (pool[4].size() > pool[2]) { return 0 }
+    if (pool[7] > pool[8]) { return 0 }
+    if (pool[3] != pool[8] - pool[7]) { return 0 }
+    if (pool[5] + pool[6] != pool[9]) { return 0 }
+    if (pool[5] != pool[7] + pool[3] + pool[4].size()) { return 0 }
+    return 1
+}
+
+// Case 1: pool A saturates concurrency and bounded queue then rejects
+poolA = createPool("orders", 2, 2)
+check(poolSubmit(poolA, 1) == 1, "case1 task one starts")
+check(poolSubmit(poolA, 2) == 1, "case1 task two starts")
+check(poolA[3] == 2 && poolA[4].size() == 0, "case1 concurrency full")
+check(poolSubmit(poolA, 3) == 2, "case1 task three queued")
+check(poolSubmit(poolA, 4) == 2, "case1 task four queued")
+check(poolA[4].size() == 2, "case1 queue full")
+check(poolSubmit(poolA, 5) == 0, "case1 task five rejected")
+check(poolA[5] == 4 && poolA[6] == 1, "case1 accepted and rejected counters")
+check(poolA[8] == 2 && poolA[7] == 0, "case1 started and completed counters")
+check(poolInvariantOk(poolA) == 1, "case1 pool invariants")
+
+// Case 2: pool B remains isolated and healthy while pool A is saturated
+poolB = createPool("inventory", 2, 1)
+check(poolSubmit(poolB, 11) == 1, "case2 B task one starts")
+check(poolSubmit(poolB, 12) == 1, "case2 B task two starts")
+check(poolSubmit(poolB, 13) == 2, "case2 B task three queued")
+check(poolSubmit(poolB, 14) == 0, "case2 B task four rejected")
+check(poolB[6] == 1 && poolB[5] == 3, "case2 B counters")
+check(poolA[3] == 2 && poolA[4].size() == 2, "case2 A saturation unchanged by B")
+check(poolInvariantOk(poolB) == 1, "case2 B invariants")
+check(poolComplete(poolB) == 13, "case2 B promotes queued task three")
+check(poolB[3] == 2 && poolB[4].size() == 0 && poolB[7] == 1, "case2 B queue drained by promotion")
+check(poolComplete(poolB) == -1, "case2 B completes without promotion")
+check(poolComplete(poolB) == -1, "case2 B active reaches zero")
+check(poolB[3] == 0 && poolB[7] == 3, "case2 B fully drained")
+check(poolInvariantOk(poolB) == 1, "case2 B drained invariants")
+check(poolSubmit(poolB, 15) == 1, "case2 B recovers capacity and starts new task")
+check(poolA[7] == 0 && poolA[8] == 2, "case2 pool A untouched by pool B work")
+
+// Case 3: completion promotes FIFO queued task on pool A
+check(poolComplete(poolA) == 3, "case3 A promotes first queued task")
+check(poolA[3] == 2 && poolA[4].size() == 1 && poolA[4][0] == 4, "case3 A active steady and queue shifted")
+check(poolA[7] == 1 && poolA[8] == 3, "case3 A started and completed")
+check(poolSubmit(poolA, 6) == 2, "case3 new task joins recycled queue slot")
+check(poolA[4][0] == 4 && poolA[4][1] == 6, "case3 FIFO queue order")
+check(poolInvariantOk(poolA) == 1, "case3 A invariants after promotion")
+
+// Case 4: drain pool A fully and verify exact accounting
+check(poolComplete(poolA) == 4, "case4 promote second queued task")
+check(poolComplete(poolA) == 6, "case4 promote third queued task")
+check(poolComplete(poolA) == -1, "case4 complete active without queue")
+check(poolComplete(poolA) == -1, "case4 active reaches zero")
+check(poolA[3] == 0 && poolA[4].size() == 0, "case4 pool A empty")
+check(poolA[5] == poolA[7], "case4 accepted equals completed after drain")
+check(poolA[7] == 5 && poolA[8] == 5, "case4 total processed five tasks")
+check(poolInvariantOk(poolA) == 1, "case4 A drained invariants")
+
+// Case 5: completing an idle pool is a safe no-op
+completedBefore = poolA[7]
+startedBefore = poolA[8]
+check(poolComplete(poolA) == -1, "case5 idle complete returns minus one")
+check(poolA[7] == completedBefore && poolA[8] == startedBefore && poolA[3] == 0, "case5 idle complete changes nothing")
+check(poolInvariantOk(poolA) == 1, "case5 idle invariants")
+
+// Case 6: deterministic randomized multi pool stress preserving invariants
+pools = [
+    createPool("alpha", 2, 1),
+    createPool("beta", 3, 2),
+    createPool("gamma", 1, 0)
+]
+poolSubmissions = [0, 0, 0]
+seed = 24680
+nextTaskId = 100
+stressErrors = 0
+step = 0
+while (step < 400) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    idx = seed % 3
+    pool = pools[idx]
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    action = seed % 10
+    if (action < 6) {
+        status = poolSubmit(pool, nextTaskId)
+        nextTaskId = nextTaskId + 1
+        poolSubmissions[idx] = poolSubmissions[idx] + 1
+        if (status < 0 || status > 2) {
+            stressErrors = stressErrors + 1
+        }
+    } else {
+        beforeQueue = pool[4].size()
+        beforeActive = pool[3]
+        res = poolComplete(pool)
+        if (beforeActive == 0 && res != -1) {
+            stressErrors = stressErrors + 1
+        }
+        if (beforeActive == 0 && pool[3] != 0) {
+            stressErrors = stressErrors + 1
+        }
+        if (beforeQueue == 0 && res != -1) {
+            stressErrors = stressErrors + 1
+        }
+        if (beforeQueue > 0 && res == -1) {
+            stressErrors = stressErrors + 1
+        }
+    }
+    j = 0
+    while (j < 3) {
+        pj = pools[j]
+        if (poolInvariantOk(pj) != 1) {
+            stressErrors = stressErrors + 1
+        }
+        if (pj[5] + pj[6] != poolSubmissions[j]) {
+            stressErrors = stressErrors + 1
+        }
+        j = j + 1
+    }
+    step = step + 1
+}
+check(stressErrors == 0, "case6 randomized stress invariant errors")
+check(pools[0][5] > 0 && pools[1][5] > 0 && pools[2][5] > 0, "case6 all pools accepted work")
+check(pools[0][6] + pools[1][6] + pools[2][6] > 0, "case6 some bulkhead rejections occurred")
+print("  Stress tasks dispatched:", nextTaskId - 100, "errors:", stressErrors)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] bulkheadIsolationPartitionedThreadPools verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bulkheadIsolationPartitionedThreadPools had", failureCount[0], "assertion failures")
+}
