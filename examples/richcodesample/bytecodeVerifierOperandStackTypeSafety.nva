@@ -1,0 +1,276 @@
+import stdlib time as t
+
+// Bytecode verifier for operand stack types and jump boundary invariants
+print("=== Nevaarize Bytecode Stack Type Verifier ===")
+suiteStartTime = t.millis()
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+opPushInt = 1
+opPushBool = 2
+opAdd = 3
+opMul = 4
+opNot = 5
+opEq = 6
+opPop = 7
+opJump = 8
+opJumpIfFalse = 9
+opRetInt = 10
+opRetBool = 11
+
+typeInt = 1
+typeBool = 2
+
+func verifyBytecode(program) {
+    errors = []
+    n = program.size()
+    if (n == 0) {
+        errors.push("empty program")
+        return errors
+    }
+    i = 0
+    while (i < n) {
+        ins = program[i]
+        op = ins[0]
+        arg = ins[1]
+        if (op == opJump || op == opJumpIfFalse) {
+            if (arg < 0 || arg >= n) {
+                errors.push("jump target out of bounds")
+            }
+        }
+        i = i + 1
+    }
+    if (errors.size() > 0) {
+        return errors
+    }
+    hasState = []
+    stateLen = []
+    stateTypes = []
+    inQueue = []
+    i = 0
+    while (i < n) {
+        hasState.push(0)
+        stateLen.push(0)
+        empty = []
+        stateTypes.push(empty)
+        inQueue.push(0)
+        i = i + 1
+    }
+    hasState[0] = 1
+    stateLen[0] = 0
+    stateTypes[0] = []
+    queue = [0]
+    inQueue[0] = 1
+    while (queue.size() > 0) {
+        qIdx = queue.size() - 1
+        pc = queue[qIdx]
+        queue.pop()
+        inQueue[pc] = 0
+        stored = stateTypes[pc]
+        stack = []
+        k = 0
+        while (k < stored.size()) {
+            stack.push(stored[k])
+            k = k + 1
+        }
+        ins = program[pc]
+        op = ins[0]
+        arg = ins[1]
+        succ = []
+        valid = 1
+        if (op == opPushInt) {
+            stack.push(typeInt)
+        } elif (op == opPushBool) {
+            stack.push(typeBool)
+        } elif (op == opAdd || op == opMul) {
+            if (stack.size() < 2) {
+                errors.push("stack underflow")
+                valid = 0
+            } else {
+                t1 = stack[stack.size() - 1]
+                t2 = stack[stack.size() - 2]
+                if (t1 != typeInt || t2 != typeInt) {
+                    errors.push("operand type mismatch")
+                    valid = 0
+                } else {
+                    stack.pop()
+                    stack.pop()
+                    stack.push(typeInt)
+                }
+            }
+        } elif (op == opNot) {
+            if (stack.size() < 1) {
+                errors.push("stack underflow")
+                valid = 0
+            } else {
+                t1 = stack[stack.size() - 1]
+                if (t1 != typeBool) {
+                    errors.push("operand type mismatch")
+                    valid = 0
+                } else {
+                    stack.pop()
+                    stack.push(typeBool)
+                }
+            }
+        } elif (op == opEq) {
+            if (stack.size() < 2) {
+                errors.push("stack underflow")
+                valid = 0
+            } else {
+                t1 = stack[stack.size() - 1]
+                t2 = stack[stack.size() - 2]
+                if (t1 != typeInt || t2 != typeInt) {
+                    errors.push("operand type mismatch")
+                    valid = 0
+                } else {
+                    stack.pop()
+                    stack.pop()
+                    stack.push(typeBool)
+                }
+            }
+        } elif (op == opPop) {
+            if (stack.size() < 1) {
+                errors.push("stack underflow")
+                valid = 0
+            } else {
+                stack.pop()
+            }
+        } elif (op == opJump) {
+            succ.push(arg)
+        } elif (op == opJumpIfFalse) {
+            if (stack.size() < 1) {
+                errors.push("stack underflow")
+                valid = 0
+            } else {
+                t1 = stack[stack.size() - 1]
+                if (t1 != typeBool) {
+                    errors.push("branch condition type mismatch")
+                    valid = 0
+                } else {
+                    stack.pop()
+                    succ.push(arg)
+                    succ.push(pc + 1)
+                }
+            }
+        } elif (op == opRetInt || op == opRetBool) {
+            expected = typeInt
+            if (op == opRetBool) { expected = typeBool }
+            if (stack.size() != 1) {
+                errors.push("return stack height mismatch")
+                valid = 0
+            } elif (stack[0] != expected) {
+                errors.push("return type mismatch")
+                valid = 0
+            }
+        } else {
+            errors.push("unknown opcode")
+            valid = 0
+        }
+        if (valid == 1) {
+            if (op != opJump && op != opJumpIfFalse && op != opRetInt && op != opRetBool) {
+                succ.push(pc + 1)
+            }
+            si = 0
+            while (si < succ.size()) {
+                spc = succ[si]
+                if (spc < 0 || spc >= n) {
+                    errors.push("control flow falls off program end")
+                } else {
+                    outLen = stack.size()
+                    if (hasState[spc] == 0) {
+                        hasState[spc] = 1
+                        stateLen[spc] = outLen
+                        copySt = []
+                        ck = 0
+                        while (ck < outLen) {
+                            copySt.push(stack[ck])
+                            ck = ck + 1
+                        }
+                        stateTypes[spc] = copySt
+                        if (inQueue[spc] == 0) {
+                            queue.push(spc)
+                            inQueue[spc] = 1
+                        }
+                    } else {
+                        if (stateLen[spc] != outLen) {
+                            errors.push("stack height mismatch at merge")
+                        } else {
+                            mismatch = 0
+                            ck = 0
+                            while (ck < outLen) {
+                                if (stateTypes[spc][ck] != stack[ck]) {
+                                    mismatch = 1
+                                }
+                                ck = ck + 1
+                            }
+                            if (mismatch == 1) {
+                                errors.push("stack type mismatch at merge")
+                            }
+                        }
+                    }
+                }
+                si = si + 1
+            }
+        }
+    }
+    return errors
+}
+
+fails = 0
+
+pValid1 = [[opPushInt, 3], [opPushInt, 4], [opAdd, 0], [opRetInt, 0]]
+pValid2 = [
+    [opPushBool, 1], [opJumpIfFalse, 4], [opPushInt, 10], [opJump, 5],
+    [opPushInt, 20], [opRetInt, 0]
+]
+pValid3 = [[opPushBool, 1], [opNot, 0], [opRetBool, 0]]
+pValid4 = [[opPushInt, 2], [opPushInt, 3], [opEq, 0], [opRetBool, 0]]
+pValid5 = [[opPushInt, 1], [opPop, 0], [opPushBool, 1], [opRetBool, 0]]
+pValid6 = [[opPushInt, 2], [opPushInt, 3], [opMul, 0], [opPop, 0], [opPushInt, 9], [opRetInt, 0]]
+
+fails = fails + (1 - ok(verifyBytecode(pValid1).size() == 0))
+fails = fails + (1 - ok(verifyBytecode(pValid2).size() == 0))
+fails = fails + (1 - ok(verifyBytecode(pValid3).size() == 0))
+fails = fails + (1 - ok(verifyBytecode(pValid4).size() == 0))
+fails = fails + (1 - ok(verifyBytecode(pValid5).size() == 0))
+fails = fails + (1 - ok(verifyBytecode(pValid6).size() == 0))
+
+pBadType = [[opPushInt, 7], [opPushBool, 1], [opAdd, 0], [opRetInt, 0]]
+pBadStranded = [[opPushInt, 1], [opPushInt, 2], [opRetInt, 0]]
+pBadJump = [[opPushInt, 5], [opJump, 10]]
+pBadCond = [[opPushInt, 5], [opJumpIfFalse, 0], [opRetInt, 0]]
+pBadMerge = [
+    [opPushBool, 1], [opJumpIfFalse, 4], [opPushInt, 1], [opJump, 5],
+    [opPushBool, 0], [opRetInt, 0]
+]
+pBadFalloff = [[opPushInt, 1]]
+pBadUnknown = [[99, 0]]
+pEmpty = []
+pBadUnderflow = [[opAdd, 0], [opRetInt, 0]]
+pBadPop = [[opPop, 0], [opRetInt, 0]]
+pBadRet = [[opPushInt, 1], [opRetBool, 0]]
+
+fails = fails + (1 - ok(verifyBytecode(pBadType).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadStranded).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadJump).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadCond).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadMerge).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadFalloff).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadUnknown).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pEmpty).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadUnderflow).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadPop).size() > 0))
+fails = fails + (1 - ok(verifyBytecode(pBadRet).size() > 0))
+
+print("  valid programs:", 6, "rejected programs:", 11)
+print("  merge error detected:", ok(verifyBytecode(pBadMerge).size() > 0), "jump error detected:", ok(verifyBytecode(pBadJump).size() > 0))
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] bytecodeVerifierOperandStackTypeSafety verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bytecodeVerifierOperandStackTypeSafety assertion failures:", fails)
+}
