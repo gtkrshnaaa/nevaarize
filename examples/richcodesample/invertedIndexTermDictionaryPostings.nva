@@ -1,0 +1,370 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Inverted index engine with term dictionary, postings, and positional queries
+print("=== Nevaarize Inverted Index Term Dictionary Postings Suite ===")
+
+failures = 0
+
+func createIndex() {
+    return [{}, {}, 0]
+}
+
+func addDocument(index, docId, tokens) {
+    postings = index[0]
+    df = index[1]
+    localPos = {}
+    localTerms = []
+    pos = 0
+    while (pos < tokens.size()) {
+        term = tokens[pos]
+        if (!localPos.has(term)) {
+            localPos[term] = []
+            localTerms.push(term)
+        }
+        arr = localPos[term]
+        arr.push(pos)
+        localPos[term] = arr
+        pos = pos + 1
+    }
+    i = 0
+    while (i < localTerms.size()) {
+        term = localTerms[i]
+        if (!postings.has(term)) {
+            postings[term] = []
+        }
+        plist = postings[term]
+        plist.push([docId, localPos[term]])
+        postings[term] = plist
+        if (df.has(term)) {
+            df[term] = df[term] + 1
+        } else {
+            df[term] = 1
+        }
+        i = i + 1
+    }
+    index[0] = postings
+    index[1] = df
+    index[2] = index[2] + 1
+}
+
+func getPostings(index, term) {
+    postings = index[0]
+    if (!postings.has(term)) {
+        return []
+    }
+    return postings[term]
+}
+
+func getDf(index, term) {
+    df = index[1]
+    if (!df.has(term)) {
+        return 0
+    }
+    return df[term]
+}
+
+func postingsDocIds(index, term) {
+    plist = getPostings(index, term)
+    ids = []
+    i = 0
+    while (i < plist.size()) {
+        ids.push(plist[i][0])
+        i = i + 1
+    }
+    return ids
+}
+
+func getTermFrequency(index, term, docId) {
+    plist = getPostings(index, term)
+    i = 0
+    while (i < plist.size()) {
+        if (plist[i][0] == docId) {
+            return plist[i][1].size()
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func getPostingPositions(index, term, docId) {
+    plist = getPostings(index, term)
+    i = 0
+    while (i < plist.size()) {
+        if (plist[i][0] == docId) {
+            return plist[i][1]
+        }
+        i = i + 1
+    }
+    return []
+}
+
+func intersectDocs(index, termA, termB) {
+    listA = getPostings(index, termA)
+    listB = getPostings(index, termB)
+    out = []
+    i = 0
+    j = 0
+    while (i < listA.size() && j < listB.size()) {
+        docA = listA[i][0]
+        docB = listB[j][0]
+        if (docA == docB) {
+            out.push(docA)
+            i = i + 1
+            j = j + 1
+        } elif (docA < docB) {
+            i = i + 1
+        } else {
+            j = j + 1
+        }
+    }
+    return out
+}
+
+func unionDocs(index, termA, termB) {
+    listA = getPostings(index, termA)
+    listB = getPostings(index, termB)
+    out = []
+    i = 0
+    j = 0
+    while (i < listA.size() || j < listB.size()) {
+        if (i >= listA.size()) {
+            out.push(listB[j][0])
+            j = j + 1
+        } elif (j >= listB.size()) {
+            out.push(listA[i][0])
+            i = i + 1
+        } elif (listA[i][0] < listB[j][0]) {
+            out.push(listA[i][0])
+            i = i + 1
+        } elif (listB[j][0] < listA[i][0]) {
+            out.push(listB[j][0])
+            j = j + 1
+        } else {
+            out.push(listA[i][0])
+            i = i + 1
+            j = j + 1
+        }
+    }
+    return out
+}
+
+func phraseDocs(index, termA, termB) {
+    listA = getPostings(index, termA)
+    listB = getPostings(index, termB)
+    out = []
+    i = 0
+    j = 0
+    while (i < listA.size() && j < listB.size()) {
+        docA = listA[i][0]
+        docB = listB[j][0]
+        if (docA == docB) {
+            posA = listA[i][1]
+            posB = listB[j][1]
+            matched = 0
+            a = 0
+            while (a < posA.size() && matched == 0) {
+                b = 0
+                while (b < posB.size() && matched == 0) {
+                    if (posB[b] == posA[a] + 1) {
+                        matched = 1
+                    }
+                    b = b + 1
+                }
+                a = a + 1
+            }
+            if (matched == 1) {
+                out.push(docA)
+            }
+            i = i + 1
+            j = j + 1
+        } elif (docA < docB) {
+            i = i + 1
+        } else {
+            j = j + 1
+        }
+    }
+    return out
+}
+
+func arrayEqualsInts(arr, expected) {
+    if (arr.size() != expected.size()) {
+        return 0
+    }
+    i = 0
+    while (i < arr.size()) {
+        if (arr[i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func checkPostingsSorted(index, term) {
+    plist = getPostings(index, term)
+    i = 1
+    while (i < plist.size()) {
+        if (!(plist[i - 1][0] < plist[i][0])) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+docs = [
+    ["delta", "lake", "map"],
+    ["lake", "tree"],
+    ["delta", "tree", "lake"],
+    ["map", "delta"],
+    ["tree", "tree", "lake"]
+]
+index = createIndex()
+dIdx = 0
+while (dIdx < docs.size()) {
+    addDocument(index, dIdx, docs[dIdx])
+    dIdx = dIdx + 1
+}
+
+if (index[2] != 5) {
+    failures = failures + 1
+    print("  [FAIL] document count mismatch")
+}
+
+if (getDf(index, "delta") != 3 || getDf(index, "lake") != 4 || getDf(index, "tree") != 3 || getDf(index, "map") != 2 || getDf(index, "missing") != 0) {
+    failures = failures + 1
+    print("  [FAIL] term dictionary document frequencies mismatch")
+}
+
+if (!arrayEqualsInts(postingsDocIds(index, "lake"), [0, 1, 2, 4])) {
+    failures = failures + 1
+    print("  [FAIL] lake postings mismatch")
+}
+if (!arrayEqualsInts(postingsDocIds(index, "delta"), [0, 2, 3])) {
+    failures = failures + 1
+    print("  [FAIL] delta postings mismatch")
+}
+if (!arrayEqualsInts(postingsDocIds(index, "tree"), [1, 2, 4])) {
+    failures = failures + 1
+    print("  [FAIL] tree postings mismatch")
+}
+if (!arrayEqualsInts(postingsDocIds(index, "missing"), [])) {
+    failures = failures + 1
+    print("  [FAIL] missing term should have empty postings")
+}
+
+if (getTermFrequency(index, "tree", 4) != 2 || getTermFrequency(index, "lake", 4) != 1 || getTermFrequency(index, "tree", 0) != 0) {
+    failures = failures + 1
+    print("  [FAIL] term frequency lookup mismatch")
+}
+
+posTree4 = getPostingPositions(index, "tree", 4)
+if (!arrayEqualsInts(posTree4, [0, 1])) {
+    failures = failures + 1
+    print("  [FAIL] positional posting for tree doc 4 mismatch")
+}
+posLake2 = getPostingPositions(index, "lake", 2)
+if (!arrayEqualsInts(posLake2, [2])) {
+    failures = failures + 1
+    print("  [FAIL] positional posting for lake doc 2 mismatch")
+}
+
+if (!arrayEqualsInts(intersectDocs(index, "lake", "tree"), [1, 2, 4])) {
+    failures = failures + 1
+    print("  [FAIL] intersection lake tree mismatch")
+}
+if (!arrayEqualsInts(intersectDocs(index, "delta", "map"), [0, 3])) {
+    failures = failures + 1
+    print("  [FAIL] intersection delta map mismatch")
+}
+if (!arrayEqualsInts(intersectDocs(index, "lake", "map"), [0])) {
+    failures = failures + 1
+    print("  [FAIL] intersection lake map mismatch")
+}
+if (!arrayEqualsInts(intersectDocs(index, "tree", "map"), [])) {
+    failures = failures + 1
+    print("  [FAIL] disjoint intersection should be empty")
+}
+if (!arrayEqualsInts(intersectDocs(index, "lake", "missing"), [])) {
+    failures = failures + 1
+    print("  [FAIL] intersection with missing term should be empty")
+}
+
+if (!arrayEqualsInts(unionDocs(index, "tree", "map"), [0, 1, 2, 3, 4])) {
+    failures = failures + 1
+    print("  [FAIL] union tree map mismatch")
+}
+if (!arrayEqualsInts(unionDocs(index, "delta", "map"), [0, 2, 3])) {
+    failures = failures + 1
+    print("  [FAIL] union delta map mismatch")
+}
+if (!arrayEqualsInts(unionDocs(index, "lake", "missing"), [0, 1, 2, 4])) {
+    failures = failures + 1
+    print("  [FAIL] union with missing term mismatch")
+}
+
+if (!arrayEqualsInts(phraseDocs(index, "delta", "lake"), [0])) {
+    failures = failures + 1
+    print("  [FAIL] phrase delta lake mismatch")
+}
+if (!arrayEqualsInts(phraseDocs(index, "tree", "lake"), [2, 4])) {
+    failures = failures + 1
+    print("  [FAIL] phrase tree lake mismatch")
+}
+if (!arrayEqualsInts(phraseDocs(index, "lake", "tree"), [1])) {
+    failures = failures + 1
+    print("  [FAIL] phrase lake tree mismatch")
+}
+if (!arrayEqualsInts(phraseDocs(index, "tree", "tree"), [4])) {
+    failures = failures + 1
+    print("  [FAIL] phrase repeated term mismatch")
+}
+
+terms = ["delta", "lake", "tree", "map", "missing"]
+tIdx = 0
+while (tIdx < terms.size()) {
+    term = terms[tIdx]
+    plist = getPostings(index, term)
+    if (getDf(index, term) != plist.size()) {
+        failures = failures + 1
+        print("  [FAIL] df does not match postings size for", term)
+    }
+    if (checkPostingsSorted(index, term) != 1) {
+        failures = failures + 1
+        print("  [FAIL] postings not sorted by doc id for", term)
+    }
+    tIdx = tIdx + 1
+}
+
+// Boundary single repeated token document and empty document
+index2 = createIndex()
+addDocument(index2, 0, ["solo", "solo", "solo"])
+addDocument(index2, 1, [])
+if (index2[2] != 2 || getDf(index2, "solo") != 1) {
+    failures = failures + 1
+    print("  [FAIL] boundary index counts mismatch")
+}
+if (getTermFrequency(index2, "solo", 0) != 3) {
+    failures = failures + 1
+    print("  [FAIL] repeated token frequency mismatch")
+}
+if (!arrayEqualsInts(postingsDocIds(index2, "solo"), [0])) {
+    failures = failures + 1
+    print("  [FAIL] repeated token postings mismatch")
+}
+if (!arrayEqualsInts(phraseDocs(index2, "solo", "solo"), [0])) {
+    failures = failures + 1
+    print("  [FAIL] repeated phrase adjacency mismatch")
+}
+if (!arrayEqualsInts(intersectDocs(index2, "solo", "unknown"), [])) {
+    failures = failures + 1
+    print("  [FAIL] empty boundary intersection mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] invertedIndexTermDictionaryPostings verified in", elapsed, "ms")
+} else {
+    print("[FAIL] invertedIndexTermDictionaryPostings had", failures, "assertion failures")
+}
