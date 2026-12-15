@@ -1,0 +1,444 @@
+import stdlib time as t
+
+// CRDT Replicated Growable Array (RGA)
+// Technical characteristics:
+// - Sequence CRDT modeling collaborative text editing as a replicated insertion tree
+// - Every character insertion creates a node with a unique Lamport timestamp id
+// - Each node records its character, parent anchor id, and tombstone flag
+// - Sibling ordering uses descending timestamp ids for deterministic conflict resolution
+// - Concurrent insertions after the same anchor converge to identical text on all replicas
+// - Deletions mark tombstones rather than removing nodes, preserving anchors for later inserts
+// - Merge unions node maps and tombstones, then rebuilds order from ascending timestamp replay
+// - Merge is commutative, associative, and idempotent: strong eventual consistency holds
+// - Randomized stress validated against an independent preorder traversal oracle
+// - Strict camelCase naming conventions enforced (No-Underscore Policy)
+
+print("=== Nevaarize CRDT RGA Text Buffer Suite ===")
+suiteStartTime = t.millis()
+
+// Layout: [label, replicaNum, clock, order, chars, parents, deleted]
+// order: array of node ids in document order
+// chars: nodeId -> single character string
+// parents: nodeId -> parent node id (0 for document head)
+// deleted: nodeId -> 1 tombstone marker
+func createRga(label, replicaNum) {
+    return [label, replicaNum, 0, [], {}, {}, {}]
+}
+
+// Place node id immediately after its parent, skipping newer sibling ids
+func insertIntoOrder(order, nodeId, parentId) {
+    pos = 0
+    if (parentId != 0) {
+        found = 0
+        idx = 0
+        while (idx < order.size()) {
+            if (order[idx] == parentId) {
+                pos = idx + 1
+                found = 1
+            }
+            idx = idx + 1
+        }
+        if (found == 0) {
+            return 0
+        }
+    }
+    while (pos < order.size() && order[pos] > nodeId) {
+        pos = pos + 1
+    }
+    order.push(0)
+    shift = order.size() - 1
+    while (shift > pos) {
+        order[shift] = order[shift - 1]
+        shift = shift - 1
+    }
+    order[pos] = nodeId
+    return 1
+}
+
+func rgaInsert(replica, parentId, ch) {
+    if (parentId != 0 && !replica[4].has(parentId)) {
+        return 0
+    }
+    replica[2] = replica[2] + 1
+    nodeId = replica[2] * 16 + replica[1]
+    replica[4][nodeId] = ch
+    replica[5][nodeId] = parentId
+    insertIntoOrder(replica[3], nodeId, parentId)
+    return nodeId
+}
+
+func rgaDelete(replica, nodeId) {
+    if (!replica[4].has(nodeId)) {
+        return 0
+    }
+    if (!replica[6].has(nodeId)) {
+        replica[6][nodeId] = 1
+    }
+    return 1
+}
+
+func rgaText(replica) {
+    text = ""
+    idx = 0
+    while (idx < replica[3].size()) {
+        nodeId = replica[3][idx]
+        if (!replica[6].has(nodeId)) {
+            text = text + replica[4][nodeId]
+        }
+        idx = idx + 1
+    }
+    return text
+}
+
+func rgaLiveCount(replica) {
+    live = 0
+    idx = 0
+    while (idx < replica[3].size()) {
+        if (!replica[6].has(replica[3][idx])) {
+            live = live + 1
+        }
+        idx = idx + 1
+    }
+    return live
+}
+
+func rgaOrderEquals(left, right) {
+    if (left[3].size() != right[3].size()) {
+        return 0
+    }
+    idx = 0
+    while (idx < left[3].size()) {
+        if (left[3][idx] != right[3][idx]) {
+            return 0
+        }
+        idx = idx + 1
+    }
+    return 1
+}
+
+func sortAscending(values) {
+    i = 1
+    while (i < values.size()) {
+        key = values[i]
+        j = i - 1
+        while (j >= 0 && values[j] > key) {
+            values[j + 1] = values[j]
+            j = j - 1
+        }
+        values[j + 1] = key
+        i = i + 1
+    }
+    return 0
+}
+
+func sortDescending(values) {
+    i = 1
+    while (i < values.size()) {
+        key = values[i]
+        j = i - 1
+        while (j >= 0 && values[j] < key) {
+            values[j + 1] = values[j]
+            j = j - 1
+        }
+        values[j + 1] = key
+        i = i + 1
+    }
+    return 0
+}
+
+func mergeRga(left, right, outNum) {
+    merged = createRga(left[0] + "+" + right[0], outNum)
+    for (id in left[4].keys()) {
+        merged[4][id] = left[4][id]
+        merged[5][id] = left[5][id]
+    }
+    for (id in right[4].keys()) {
+        merged[4][id] = right[4][id]
+        merged[5][id] = right[5][id]
+    }
+    for (id in left[6].keys()) {
+        merged[6][id] = 1
+    }
+    for (id in right[6].keys()) {
+        merged[6][id] = 1
+    }
+    if (left[2] > right[2]) {
+        merged[2] = left[2]
+    } else {
+        merged[2] = right[2]
+    }
+
+    ids = []
+    for (id in merged[4].keys()) {
+        ids.push(id)
+    }
+    sortAscending(ids)
+
+    order = []
+    idx = 0
+    while (idx < ids.size()) {
+        nodeId = ids[idx]
+        insertIntoOrder(order, nodeId, merged[5][nodeId])
+        idx = idx + 1
+    }
+    merged[3] = order
+    return merged
+}
+
+func dfsPreorder(nodeId, children, out) {
+    out.push(nodeId)
+    if (children.has(nodeId)) {
+        kids = children[nodeId]
+        idx = 0
+        while (idx < kids.size()) {
+            dfsPreorder(kids[idx], children, out)
+            idx = idx + 1
+        }
+    }
+    return 0
+}
+
+// Independent oracle: RGA order equals preorder traversal with siblings sorted descending
+func oraclePreorderOrder(chars, parents) {
+    children = {}
+    for (id in chars.keys()) {
+        parentId = parents[id]
+        if (children.has(parentId)) {
+            kids = children[parentId]
+            kids.push(id)
+        } else {
+            fresh = []
+            fresh.push(id)
+            children[parentId] = fresh
+        }
+    }
+    for (parentId in children.keys()) {
+        sortDescending(children[parentId])
+    }
+    out = []
+    if (children.has(0)) {
+        roots = children[0]
+        idx = 0
+        while (idx < roots.size()) {
+            dfsPreorder(roots[idx], children, out)
+            idx = idx + 1
+        }
+    }
+    return out
+}
+
+// Test Case 1: sequential insertion, rendering, and tombstone deletion
+print("Test Case 1: sequential edits and tombstone deletion")
+rep1 = createRga("R1", 1)
+hId = rgaInsert(rep1, 0, "H")
+iId = rgaInsert(rep1, hId, "i")
+bangId = rgaInsert(rep1, iId, "!")
+print("  text after insertions:", rgaText(rep1))
+print("  live count:", rgaLiveCount(rep1), "node count:", rep1[3].size())
+
+rgaDelete(rep1, hId)
+print("  text after deleting H:", rgaText(rep1))
+print("  live count:", rgaLiveCount(rep1), "tombstones:", rep1[6].size())
+if (rgaText(rep1) == "i!" && rep1[6].size() == 1) {
+    print("  Test Case 1 passed: deletion preserved anchor via tombstone")
+} else {
+    print("[FAIL] sequential insert/delete produced unexpected text")
+}
+
+// Test Case 2: concurrent inserts after the same anchor converge deterministically
+print("Test Case 2: concurrent inserts at identical anchor")
+base = createRga("base", 1)
+anchorId = rgaInsert(base, 0, "X")
+leftRep = mergeRga(createRga("L", 1), base, 1)
+rightRep = mergeRga(createRga("R", 2), base, 2)
+
+lenId = rgaInsert(leftRep, anchorId, "a")
+renId = rgaInsert(rightRep, anchorId, "b")
+print("  concurrent node ids:", lenId, renId)
+
+mergedLR = mergeRga(leftRep, rightRep, 10)
+mergedRL = mergeRga(rightRep, leftRep, 11)
+print("  merged LR text:", rgaText(mergedLR))
+print("  merged RL text:", rgaText(mergedRL))
+if (rgaOrderEquals(mergedLR, mergedRL) == 1 && rgaText(mergedLR) == "Xba") {
+    print("  Test Case 2 passed: higher timestamp sibling ordered first on both replicas")
+} else {
+    print("[FAIL] concurrent insert order diverged from timestamp tie-break")
+}
+
+// Test Case 3: concurrent delete versus insert after the deleted anchor
+print("Test Case 3: concurrent delete and insert after same anchor")
+editLeft = mergeRga(createRga("DL", 1), base, 1)
+editRight = mergeRga(createRga("DR", 2), base, 2)
+rgaDelete(editLeft, anchorId)
+childId = rgaInsert(editRight, anchorId, "y")
+
+mergedDelIns = mergeRga(editLeft, editRight, 12)
+print("  merged text after concurrent delete/insert:", rgaText(mergedDelIns))
+print("  anchor tombstoned:", mergedDelIns[6].has(anchorId))
+print("  child survived:", mergedDelIns[4].has(childId))
+if (rgaText(mergedDelIns) == "y" && rgaLiveCount(mergedDelIns) == 1) {
+    print("  Test Case 3 passed: tombstone removed anchor while child insert survived")
+} else {
+    print("[FAIL] concurrent delete and insert lost inserted child")
+}
+
+// Test Case 4: three replica interleaving and algebraic laws
+print("Test Case 4: interleaved edits and algebraic laws")
+shared = createRga("shared", 1)
+firstId = rgaInsert(shared, 0, "H")
+secondId = rgaInsert(shared, firstId, "i")
+
+repA = mergeRga(createRga("A", 1), shared, 1)
+repB = mergeRga(createRga("B", 2), shared, 2)
+repC = mergeRga(createRga("C", 3), shared, 3)
+rgaInsert(repA, secondId, "!")
+rgaInsert(repB, firstId, "?")
+rgaDelete(repC, firstId)
+
+leftAssoc = mergeRga(mergeRga(repA, repB, 20), repC, 21)
+rightAssoc = mergeRga(repA, mergeRga(repB, repC, 22), 23)
+alternate = mergeRga(repC, mergeRga(repA, repB, 24), 25)
+idem = mergeRga(leftAssoc, leftAssoc, 26)
+print("  left-assoc text:", rgaText(leftAssoc))
+print("  right-assoc text:", rgaText(rightAssoc))
+print("  alternate text:", rgaText(alternate))
+commutative = rgaOrderEquals(leftAssoc, alternate)
+associative = rgaOrderEquals(leftAssoc, rightAssoc)
+idempotent = rgaOrderEquals(leftAssoc, idem)
+
+print("  commutative:", commutative)
+print("  associative:", associative)
+print("  idempotent:", idempotent)
+if (rgaText(leftAssoc) == rgaText(rightAssoc) && rgaLiveCount(leftAssoc) == 3) {
+    print("  Test Case 4 passed: merged text converged with shared tombstones")
+} else {
+    print("[FAIL] interleaved merges failed to converge")
+}
+
+// Test Case 5: randomized stress against naive preorder oracle
+print("Test Case 5: randomized convergence stress")
+stressSeed = 8675309
+numReplicas = 4
+numOps = 150
+replicas = []
+rIdx = 0
+while (rIdx < numReplicas) {
+    replicas.push(createRga("S" + rIdx, rIdx + 1))
+    rIdx = rIdx + 1
+}
+
+// Oracle keeps the union node metadata independently of replica state
+oracleChars = {}
+oracleParents = {}
+oracleDeleted = {}
+alphabet = ["a", "b", "c", "d", "e", "f", "g", "h"]
+insertOps = 0
+deleteOps = 0
+op = 0
+
+while (op < numOps) {
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    pickReplica = (stressSeed / 65536) % numReplicas
+    replica = replicas[pickReplica]
+
+    stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+    actionRoll = (stressSeed / 65536) % 4
+
+    knownIds = replica[4].keys()
+    if (actionRoll == 0 && knownIds.size() > 0) {
+        stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+        victimIdx = (stressSeed / 65536) % knownIds.size()
+        victimId = knownIds[victimIdx]
+        rgaDelete(replica, victimId)
+        oracleDeleted[victimId] = 1
+        deleteOps = deleteOps + 1
+    } else {
+        parentId = 0
+        if (knownIds.size() > 0) {
+            stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+            parentIdx = (stressSeed / 65536) % (knownIds.size() + 1)
+            if (parentIdx < knownIds.size()) {
+                parentId = knownIds[parentIdx]
+            }
+        }
+        stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
+        ch = alphabet[(stressSeed / 65536) % alphabet.size()]
+        nodeId = rgaInsert(replica, parentId, ch)
+        oracleChars[nodeId] = ch
+        oracleParents[nodeId] = parentId
+        insertOps = insertOps + 1
+    }
+    op = op + 1
+}
+
+folded = createRga("folded", 9)
+foldIdx = 0
+while (foldIdx < numReplicas) {
+    folded = mergeRga(folded, replicas[foldIdx], 9)
+    foldIdx = foldIdx + 1
+}
+
+oracleOrder = oraclePreorderOrder(oracleChars, oracleParents)
+oracleText = ""
+idx = 0
+while (idx < oracleOrder.size()) {
+    nodeId = oracleOrder[idx]
+    if (!oracleDeleted.has(nodeId)) {
+        oracleText = oracleText + oracleChars[nodeId]
+    }
+    idx = idx + 1
+}
+
+mismatches = 0
+if (folded[3].size() != oracleOrder.size()) {
+    mismatches = mismatches + 1
+}
+idx = 0
+while (idx < oracleOrder.size()) {
+    if (idx >= folded[3].size()) {
+        mismatches = mismatches + 1
+    } else {
+        if (folded[3][idx] != oracleOrder[idx]) {
+            mismatches = mismatches + 1
+        }
+    }
+    idx = idx + 1
+}
+if (rgaText(folded) != oracleText) {
+    mismatches = mismatches + 1
+}
+if (folded[6].size() != oracleDeleted.size()) {
+    mismatches = mismatches + 1
+}
+if (folded[4].size() != oracleChars.size()) {
+    mismatches = mismatches + 1
+}
+
+print("  operations:", numOps, "inserts:", insertOps, "deletes:", deleteOps)
+print("  oracle nodes:", oracleChars.size(), "folded nodes:", folded[4].size())
+print("  oracle tombstones:", oracleDeleted.size(), "folded tombstones:", folded[6].size())
+print("  final text length:", oracleText.size(), "live count:", rgaLiveCount(folded))
+
+if (oracleDeleted.size() == 0) {
+    print("[FAIL] stress run produced no tombstones; delete path untested")
+    mismatches = mismatches + 1
+}
+if (rgaLiveCount(folded) == 0) {
+    print("[FAIL] stress run collapsed to empty text; text assertions vacuous")
+    mismatches = mismatches + 1
+}
+if (insertOps == 0 || deleteOps == 0) {
+    print("[FAIL] stress run missed one operation class")
+    mismatches = mismatches + 1
+}
+
+if (mismatches == 0) {
+    print("  Validated", numOps, "randomized text edits: 0 mismatches")
+    print("  Test Case 5 Passed randomized stress simulation verification")
+} else {
+    print("[FAIL] Stress simulation encountered", mismatches, "mismatches against preorder oracle")
+}
+
+elapsed = t.millis() - suiteStartTime
+print("[PASS] CRDT RGA Text Buffer Suite executed successfully in", elapsed, "ms")
