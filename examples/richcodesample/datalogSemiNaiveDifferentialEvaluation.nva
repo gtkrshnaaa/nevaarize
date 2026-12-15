@@ -1,0 +1,496 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Datalog relational engine using semi-naive differential fixpoint evaluation.
+// Rule shape: [headPredicate, headArgs, bodyAtoms]; atom shape: [predicate, args].
+// Variables use the question mark prefix; constants are plain strings.
+// Relation shape: [predicate, tuplesArray, membershipMap, deltaTuplesArray].
+print("=== Nevaarize Datalog Semi-Naive Differential Evaluator ===")
+
+failCount = 0
+
+func check(cond, label) {
+    if (cond) {
+        print("  ok:", label)
+    } else {
+        print("  fail:", label)
+        failCount = failCount + 1
+    }
+}
+
+func isVarTerm(term) {
+    if (s.length(term) == 0) {
+        return 0
+    }
+    if (s.charAt(term, 0) == "?") {
+        return 1
+    }
+    return 0
+}
+
+func indexOfString(arr, val) {
+    i = 0
+    while (i < len(arr)) {
+        if (arr[i] == val) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func cloneStrings(arr) {
+    out = []
+    i = 0
+    while (i < len(arr)) {
+        out.push(arr[i])
+        i = i + 1
+    }
+    return out
+}
+
+func tupleKey(tuple) {
+    key = "("
+    i = 0
+    while (i < len(tuple)) {
+        key = key + tuple[i]
+        if (i + 1 < len(tuple)) {
+            key = key + "|"
+        }
+        i = i + 1
+    }
+    return key + ")"
+}
+
+func findRelIndex(relList, pred) {
+    i = 0
+    while (i < len(relList)) {
+        if (relList[i][0] == pred) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func insertFact(rel, tuple) {
+    key = tupleKey(tuple)
+    if (rel[2].has(key)) {
+        return 0
+    }
+    rel[2][key] = 1
+    rel[1].push(tuple)
+    return 1
+}
+
+func buildRelations(facts, rules) {
+    relList = []
+    i = 0
+    while (i < len(facts)) {
+        fact = facts[i]
+        pred = fact[0]
+        if (findRelIndex(relList, pred) < 0) {
+            relList.push([pred, [], {}, []])
+        }
+        relIdx = findRelIndex(relList, pred)
+        insertFact(relList[relIdx], fact[1])
+        i = i + 1
+    }
+    i = 0
+    while (i < len(rules)) {
+        rule = rules[i]
+        headPred = rule[0]
+        if (findRelIndex(relList, headPred) < 0) {
+            relList.push([headPred, [], {}, []])
+        }
+        bodyAtoms = rule[2]
+        bi = 0
+        while (bi < len(bodyAtoms)) {
+            bodyPred = bodyAtoms[bi][0]
+            if (findRelIndex(relList, bodyPred) < 0) {
+                relList.push([bodyPred, [], {}, []])
+            }
+            bi = bi + 1
+        }
+        i = i + 1
+    }
+    return relList
+}
+
+func evalBody(rule, atomIdx, relList, deltaPos, deltaTuples, bindNames, bindValues, results, resultsSeen) {
+    bodyAtoms = rule[2]
+    if (atomIdx == len(bodyAtoms)) {
+        headArgs = rule[1]
+        headTuple = []
+        hi = 0
+        while (hi < len(headArgs)) {
+            arg = headArgs[hi]
+            if (isVarTerm(arg) == 1) {
+                idx = indexOfString(bindNames, arg)
+                if (idx >= 0) {
+                    headTuple.push(bindValues[idx])
+                } else {
+                    headTuple.push(arg)
+                }
+            } else {
+                headTuple.push(arg)
+            }
+            hi = hi + 1
+        }
+        key = tupleKey(headTuple)
+        if (!resultsSeen.has(key)) {
+            resultsSeen[key] = 1
+            results.push(headTuple)
+        }
+        return 0
+    }
+
+    atom = bodyAtoms[atomIdx]
+    pred = atom[0]
+    args = atom[1]
+    facts = []
+    if (atomIdx == deltaPos) {
+        facts = deltaTuples
+    } else {
+        relIdx = findRelIndex(relList, pred)
+        if (relIdx >= 0) {
+            facts = relList[relIdx][1]
+        }
+    }
+
+    fi = 0
+    while (fi < len(facts)) {
+        tuple = facts[fi]
+        nextNames = cloneStrings(bindNames)
+        nextValues = cloneStrings(bindValues)
+        ok = 1
+        j = 0
+        while (j < len(args) && ok == 1) {
+            arg = args[j]
+            val = tuple[j]
+            if (isVarTerm(arg) == 1) {
+                bi = indexOfString(nextNames, arg)
+                if (bi >= 0) {
+                    if (nextValues[bi] != val) {
+                        ok = 0
+                    }
+                } else {
+                    nextNames.push(arg)
+                    nextValues.push(val)
+                }
+            } else {
+                if (arg != val) {
+                    ok = 0
+                }
+            }
+            j = j + 1
+        }
+        if (ok == 1) {
+            evalBody(rule, atomIdx + 1, relList, deltaPos, deltaTuples, nextNames, nextValues, results, resultsSeen)
+        }
+        fi = fi + 1
+    }
+    return 0
+}
+
+func evaluateRule(rule, relList, deltaPos, deltaTuples) {
+    results = []
+    resultsSeen = {}
+    evalBody(rule, 0, relList, deltaPos, deltaTuples, [], [], results, resultsSeen)
+    return results
+}
+
+func makePending(relList) {
+    tuplesByRel = []
+    seenByRel = []
+    i = 0
+    while (i < len(relList)) {
+        tuplesByRel.push([])
+        seenByRel.push({})
+        i = i + 1
+    }
+    return [tuplesByRel, seenByRel]
+}
+
+func stageResults(pred, results, relList, pending) {
+    relIdx = findRelIndex(relList, pred)
+    if (relIdx < 0) {
+        return 0
+    }
+    rel = relList[relIdx]
+    tuplesByRel = pending[0]
+    seenByRel = pending[1]
+    pi = 0
+    while (pi < len(results)) {
+        tuple = results[pi]
+        key = tupleKey(tuple)
+        if (!rel[2].has(key) && !seenByRel[relIdx].has(key)) {
+            seenByRel[relIdx][key] = 1
+            tuplesByRel[relIdx].push(tuple)
+        }
+        pi = pi + 1
+    }
+    return 0
+}
+
+func mergePending(relList, pending) {
+    tuplesByRel = pending[0]
+    total = 0
+    i = 0
+    while (i < len(relList)) {
+        rel = relList[i]
+        newTuples = tuplesByRel[i]
+        j = 0
+        while (j < len(newTuples)) {
+            if (insertFact(rel, newTuples[j]) == 1) {
+                total = total + 1
+            }
+            j = j + 1
+        }
+        rel[3] = newTuples
+        i = i + 1
+    }
+    return total
+}
+
+func hasAnyDelta(relList) {
+    i = 0
+    while (i < len(relList)) {
+        if (len(relList[i][3]) > 0) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func semiNaiveEvaluate(facts, rules) {
+    relList = buildRelations(facts, rules)
+    deltaHistory = []
+
+    pending = makePending(relList)
+    r = 0
+    while (r < len(rules)) {
+        results = evaluateRule(rules[r], relList, -1, [])
+        stageResults(rules[r][0], results, relList, pending)
+        r = r + 1
+    }
+    roundSize = mergePending(relList, pending)
+    deltaHistory.push(roundSize)
+
+    while (hasAnyDelta(relList) == 1) {
+        nextPending = makePending(relList)
+        r = 0
+        while (r < len(rules)) {
+            rule = rules[r]
+            bodyAtoms = rule[2]
+            k = 0
+            while (k < len(bodyAtoms)) {
+                atomPred = bodyAtoms[k][0]
+                relIdx = findRelIndex(relList, atomPred)
+                if (relIdx >= 0 && len(relList[relIdx][3]) > 0) {
+                    results = evaluateRule(rule, relList, k, relList[relIdx][3])
+                    stageResults(rule[0], results, relList, nextPending)
+                }
+                k = k + 1
+            }
+            r = r + 1
+        }
+        nextRoundSize = mergePending(relList, nextPending)
+        deltaHistory.push(nextRoundSize)
+    }
+    return [relList, deltaHistory]
+}
+
+func naiveEvaluate(facts, rules) {
+    relList = buildRelations(facts, rules)
+    changed = 1
+    guard = 0
+    while (changed == 1 && guard < 500) {
+        changed = 0
+        guard = guard + 1
+        r = 0
+        while (r < len(rules)) {
+            rule = rules[r]
+            results = evaluateRule(rule, relList, -1, [])
+            relIdx = findRelIndex(relList, rule[0])
+            rel = relList[relIdx]
+            pi = 0
+            while (pi < len(results)) {
+                if (insertFact(rel, results[pi]) == 1) {
+                    changed = 1
+                }
+                pi = pi + 1
+            }
+            r = r + 1
+        }
+    }
+    return relList
+}
+
+func hasTuple(relList, pred, tuple) {
+    idx = findRelIndex(relList, pred)
+    if (idx < 0) {
+        return 0
+    }
+    if (relList[idx][2].has(tupleKey(tuple))) {
+        return 1
+    }
+    return 0
+}
+
+func relCount(relList, pred) {
+    idx = findRelIndex(relList, pred)
+    if (idx < 0) {
+        return 0
+    }
+    return len(relList[idx][1])
+}
+
+func relationsEqual(relA, relB) {
+    if (len(relA) != len(relB)) {
+        return 0
+    }
+    i = 0
+    while (i < len(relA)) {
+        pred = relA[i][0]
+        idxB = findRelIndex(relB, pred)
+        if (idxB < 0) {
+            return 0
+        }
+        if (len(relA[i][1]) != len(relB[idxB][1])) {
+            return 0
+        }
+        mapB = relB[idxB][2]
+        j = 0
+        while (j < len(relA[i][1])) {
+            if (!mapB.has(tupleKey(relA[i][1][j]))) {
+                return 0
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func totalDelta(history) {
+    total = 0
+    i = 0
+    while (i < len(history)) {
+        total = total + history[i]
+        i = i + 1
+    }
+    return total
+}
+
+facts1 = [
+    ["edge", ["a", "b"]],
+    ["edge", ["a", "b"]],
+    ["edge", ["b", "c"]],
+    ["edge", ["c", "d"]],
+    ["edge", ["d", "e"]],
+    ["edge", ["b", "d"]]
+]
+rules1 = [
+    ["path", ["?x", "?y"], [["edge", ["?x", "?y"]]]],
+    ["path", ["?x", "?z"], [["edge", ["?x", "?y"]], ["path", ["?y", "?z"]]]]
+]
+semi1 = semiNaiveEvaluate(facts1, rules1)
+rels1 = semi1[0]
+hist1 = semi1[1]
+naive1 = naiveEvaluate(facts1, rules1)
+check(relCount(rels1, "edge") == 5 && hasTuple(rels1, "edge", ["a", "b"]) == 1, "duplicate extensional facts collapse under set semantics")
+check(relCount(rels1, "path") == 10, "linear transitive closure derives ten paths")
+check(hasTuple(rels1, "path", ["a", "e"]) == 1 && hasTuple(rels1, "path", ["c", "e"]) == 1, "linear closure contains long reachability pairs")
+check(hasTuple(rels1, "path", ["e", "a"]) == 0 && hasTuple(rels1, "path", ["a", "a"]) == 0, "linear closure rejects reverse and reflexive pairs")
+check(relationsEqual(rels1, naive1) == 1, "semi naive linear closure matches naive fixpoint")
+check(hist1[0] == 5 && totalDelta(hist1) == 10, "linear closure delta history accounts for every derived path")
+
+rules2 = [
+    ["reach", ["?x", "?y"], [["edge", ["?x", "?y"]]]],
+    ["reach", ["?x", "?z"], [["reach", ["?x", "?y"]], ["reach", ["?y", "?z"]]]]
+]
+semi2 = semiNaiveEvaluate(facts1, rules2)
+rels2 = semi2[0]
+hist2 = semi2[1]
+naive2 = naiveEvaluate(facts1, rules2)
+check(relCount(rels2, "reach") == 10, "nonlinear transitive closure derives ten reach pairs")
+check(hasTuple(rels2, "reach", ["a", "e"]) == 1 && hasTuple(rels2, "reach", ["b", "e"]) == 1, "nonlinear closure contains composed paths")
+check(hasTuple(rels2, "reach", ["e", "a"]) == 0, "nonlinear closure rejects reverse reachability")
+check(relationsEqual(rels2, naive2) == 1, "semi naive nonlinear closure matches naive fixpoint")
+check(totalDelta(hist2) == 10, "nonlinear differential rounds sum to derived pair count")
+
+facts3 = [
+    ["edge", ["a", "b"]],
+    ["edge", ["b", "c"]],
+    ["edge", ["c", "d"]]
+]
+rules3 = [
+    ["odd", ["?x", "?y"], [["edge", ["?x", "?y"]]]],
+    ["odd", ["?x", "?z"], [["even", ["?x", "?y"]], ["edge", ["?y", "?z"]]]],
+    ["even", ["?x", "?z"], [["odd", ["?x", "?y"]], ["edge", ["?y", "?z"]]]]
+]
+semi3 = semiNaiveEvaluate(facts3, rules3)
+rels3 = semi3[0]
+hist3 = semi3[1]
+naive3 = naiveEvaluate(facts3, rules3)
+check(relCount(rels3, "odd") == 4 && relCount(rels3, "even") == 2, "mutual recursion derives expected odd and even path counts")
+check(hasTuple(rels3, "odd", ["a", "d"]) == 1 && hasTuple(rels3, "even", ["a", "c"]) == 1, "mutual recursion derives length three and length two paths")
+check(hasTuple(rels3, "even", ["a", "d"]) == 0 && hasTuple(rels3, "odd", ["a", "c"]) == 0, "mutual recursion preserves parity separation")
+check(relationsEqual(rels3, naive3) == 1, "semi naive mutual recursion matches naive fixpoint")
+check(hist3[0] == 3 && totalDelta(hist3) == 6, "mutual recursion delta history sums to derived facts")
+
+facts4 = [
+    ["color", ["a", "red"]],
+    ["color", ["b", "blue"]],
+    ["color", ["c", "red"]]
+]
+rules4 = [
+    ["red", ["?x"], [["color", ["?x", "red"]]]],
+    ["blue", ["?x"], [["color", ["?x", "blue"]]]],
+    ["same", ["?x", "?y"], [["color", ["?x", "?c"]], ["color", ["?y", "?c"]]]]
+]
+semi4 = semiNaiveEvaluate(facts4, rules4)
+rels4 = semi4[0]
+hist4 = semi4[1]
+naive4 = naiveEvaluate(facts4, rules4)
+check(relCount(rels4, "red") == 2 && hasTuple(rels4, "red", ["c"]) == 1 && hasTuple(rels4, "red", ["b"]) == 0, "constant predicate filters red items")
+check(relCount(rels4, "blue") == 1 && hasTuple(rels4, "blue", ["b"]) == 1, "constant predicate filters blue items")
+check(relCount(rels4, "same") == 5 && hasTuple(rels4, "same", ["c", "a"]) == 1 && hasTuple(rels4, "same", ["b", "b"]) == 1, "multi atom join computes same color pairs")
+check(relationsEqual(rels4, naive4) == 1, "semi naive constant join matches naive fixpoint")
+check(hist4[0] == 8 && totalDelta(hist4) == 8, "nonrecursive program saturates in first differential round")
+
+facts5 = [
+    ["link", ["a", "b"]],
+    ["link", ["c", "c"]]
+]
+rules5 = [
+    ["self", ["?x"], [["link", ["?x", "?x"]]]]
+]
+semi5 = semiNaiveEvaluate(facts5, rules5)
+rels5 = semi5[0]
+naive5 = naiveEvaluate(facts5, rules5)
+check(relCount(rels5, "self") == 1 && hasTuple(rels5, "self", ["c"]) == 1, "repeated variable matches only equal tuple positions")
+check(hasTuple(rels5, "self", ["a"]) == 0 && hasTuple(rels5, "self", ["b"]) == 0, "repeated variable rejects mismatched tuples")
+check(relationsEqual(rels5, naive5) == 1, "repeated variable evaluation matches naive fixpoint")
+
+facts6 = [
+    ["item", ["x"]],
+    ["item", ["y"]]
+]
+rules6 = []
+semi6 = semiNaiveEvaluate(facts6, rules6)
+rels6 = semi6[0]
+hist6 = semi6[1]
+check(relCount(rels6, "item") == 2 && hasTuple(rels6, "item", ["x"]) == 1, "facts only program preserves extensional relation")
+check(relationsEqual(rels6, naiveEvaluate(facts6, rules6)) == 1, "facts only program matches naive evaluation")
+check(totalDelta(hist6) == 0, "facts only program derives zero delta tuples")
+
+elapsed = t.millis() - suiteStartTime
+if (failCount == 0) {
+    print("[PASS] datalogSemiNaiveDifferentialEvaluation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] datalogSemiNaiveDifferentialEvaluation failed", failCount, "checks in", elapsed, "ms")
+}
