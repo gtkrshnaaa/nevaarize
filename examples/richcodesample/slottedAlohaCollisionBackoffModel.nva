@@ -1,0 +1,209 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Slotted ALOHA Collision Backoff Model Suite ===")
+
+func nextRand(state) {
+    seed = state[0]
+    seed = (seed * 25173 + 13849) % 65536
+    state[0] = seed
+    return seed
+}
+
+func backoffWindow(collisionCount, maxExp) {
+    exp = collisionCount
+    if (exp > maxExp) {
+        exp = maxExp
+    }
+    if (exp < 0) {
+        exp = 0
+    }
+    window = 1
+    i = 0
+    while (i < exp) {
+        window = window * 2
+        i = i + 1
+    }
+    return window
+}
+
+// Result layout:
+// [0] delivered, [1] idleSlots, [2] successSlots, [3] collisionSlots,
+// [4] stationCollisions, [5] slots, [6] remainingSum,
+// [7] currentCollisionSum, [8] backoffViolations, [9] stations, [10] totalPackets
+
+func simulateAloha(numStations, packetsPerStation, probPercent, maxExp, seed, maxSlots) {
+    stations = []
+    i = 0
+    while (i < numStations) {
+        stations.push([packetsPerStation, 0, 0])
+        i = i + 1
+    }
+    totalPackets = numStations * packetsPerStation
+    randState = [seed]
+    delivered = 0
+    idleSlots = 0
+    successSlots = 0
+    collisionSlots = 0
+    stationCollisions = 0
+    slots = 0
+    backoffViolations = 0
+    while (slots < maxSlots && delivered < totalPackets) {
+        attempting = []
+        waiting = []
+        i = 0
+        while (i < numStations) {
+            if (stations[i][0] > 0) {
+                if (stations[i][1] == 0) {
+                    coin = nextRand(randState) % 100
+                    if (coin < probPercent) {
+                        attempting.push(i)
+                    }
+                } else {
+                    waiting.push(i)
+                }
+            }
+            i = i + 1
+        }
+        k = attempting.size()
+        if (k == 0) {
+            idleSlots = idleSlots + 1
+        } elif (k == 1) {
+            successSlots = successSlots + 1
+            delivered = delivered + 1
+            idx = attempting[0]
+            stations[idx][0] = stations[idx][0] - 1
+            stations[idx][1] = 0
+            stations[idx][2] = 0
+        } else {
+            collisionSlots = collisionSlots + 1
+            a = 0
+            while (a < k) {
+                idx = attempting[a]
+                stations[idx][2] = stations[idx][2] + 1
+                cc = stations[idx][2]
+                window = backoffWindow(cc, maxExp)
+                r = nextRand(randState) % window
+                if (r < 0 || r >= window) {
+                    backoffViolations = backoffViolations + 1
+                }
+                stations[idx][1] = r
+                stationCollisions = stationCollisions + 1
+                a = a + 1
+            }
+        }
+        w = 0
+        while (w < waiting.size()) {
+            idx = waiting[w]
+            stations[idx][1] = stations[idx][1] - 1
+            w = w + 1
+        }
+        slots = slots + 1
+    }
+    remainingSum = 0
+    currentCollisionSum = 0
+    i = 0
+    while (i < numStations) {
+        remainingSum = remainingSum + stations[i][0]
+        currentCollisionSum = currentCollisionSum + stations[i][2]
+        i = i + 1
+    }
+    return [delivered, idleSlots, successSlots, collisionSlots, stationCollisions, slots, remainingSum, currentCollisionSum, backoffViolations, stations, totalPackets]
+}
+
+failures = 0
+
+// Backoff window doubling and cap checks.
+if (backoffWindow(1, 3) != 2 || backoffWindow(2, 3) != 4 || backoffWindow(3, 3) != 8) {
+    failures = failures + 1
+    print("[FAIL] exponential backoff window mismatch")
+}
+if (backoffWindow(4, 3) != 8 || backoffWindow(5, 3) != 8 || backoffWindow(1, 0) != 1) {
+    failures = failures + 1
+    print("[FAIL] truncated backoff cap mismatch")
+}
+if (backoffWindow(0, 3) != 1) {
+    failures = failures + 1
+    print("[FAIL] zero collision backoff window mismatch")
+}
+
+// Boundary: single station, one packet, probability 100 succeeds in one slot.
+resOne = simulateAloha(1, 1, 100, 3, 42, 10)
+if (resOne[0] != 1 || resOne[1] != 0 || resOne[2] != 1 || resOne[3] != 0) {
+    failures = failures + 1
+    print("[FAIL] single station classification mismatch")
+}
+if (resOne[5] != 1 || resOne[6] != 0 || resOne[4] != 0 || resOne[8] != 0) {
+    failures = failures + 1
+    print("[FAIL] single station delivery or slot count mismatch")
+}
+
+// Boundary: zero transmission probability results in idle slots only.
+resZero = simulateAloha(2, 1, 0, 3, 7, 5)
+if (resZero[0] != 0 || resZero[1] != 5 || resZero[2] != 0 || resZero[3] != 0) {
+    failures = failures + 1
+    print("[FAIL] zero probability slot classification mismatch")
+}
+if (resZero[5] != 5 || resZero[6] != 2 || resZero[8] != 0) {
+    failures = failures + 1
+    print("[FAIL] zero probability conservation mismatch")
+}
+
+// Main deterministic contention run.
+resA = simulateAloha(5, 2, 40, 3, 12345, 2000)
+if (resA[0] != 10 || resA[6] != 0) {
+    failures = failures + 1
+    print("[FAIL] main run did not deliver all packets")
+}
+if (resA[5] <= 0 || resA[5] > 2000) {
+    failures = failures + 1
+    print("[FAIL] main run slot count out of bounds")
+}
+if (resA[1] + resA[2] + resA[3] != resA[5]) {
+    failures = failures + 1
+    print("[FAIL] slot accounting invariant broken")
+}
+if (resA[2] != resA[0]) {
+    failures = failures + 1
+    print("[FAIL] success slots must equal delivered packet count")
+}
+if (resA[3] <= 0 || resA[4] < 2 * resA[3]) {
+    failures = failures + 1
+    print("[FAIL] collision participation invariant broken")
+}
+if (resA[7] < 0 || resA[7] > resA[4]) {
+    failures = failures + 1
+    print("[FAIL] current collision counter invariant broken")
+}
+if (resA[8] != 0) {
+    failures = failures + 1
+    print("[FAIL] backoff bound violation detected")
+}
+if (resA[0] + resA[6] != resA[10]) {
+    failures = failures + 1
+    print("[FAIL] packet conservation invariant broken")
+}
+
+// Deterministic repeatability check with the same seed.
+resB = simulateAloha(5, 2, 40, 3, 12345, 2000)
+if (resB[0] != resA[0] || resB[3] != resA[3] || resB[5] != resA[5] || resB[4] != resA[4]) {
+    failures = failures + 1
+    print("[FAIL] simulation repeatability mismatch")
+}
+
+// Boundary: maxExp zero with probability 100 causes repeated collisions and stops at maxSlots.
+resCap = simulateAloha(3, 1, 100, 0, 99, 200)
+if (resCap[0] != 0 || resCap[3] != 200 || resCap[5] != 200) {
+    failures = failures + 1
+    print("[FAIL] zero maxExp collision behavior mismatch")
+}
+if (resCap[4] != 600 || resCap[6] != 3 || resCap[8] != 0) {
+    failures = failures + 1
+    print("[FAIL] zero maxExp participation or conservation mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] slottedAlohaCollisionBackoffModel verified in", elapsed, "ms")
+} else {
+    print("[FAIL] slottedAlohaCollisionBackoffModel had", failures, "assertion failures")
+}
