@@ -1,0 +1,178 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib math as m
+
+// Gouraud shading rasterizer interpolating vertex intensities
+// Uses barycentric weights evaluated at pixel centers
+
+print("=== Nevaarize Gouraud Shading Vertex Color Interpolation ===")
+
+func absF(x) {
+    if (x < 0.0) { return -x }
+    return x
+}
+
+func edgeFn(ax, ay, bx, by, px, py) {
+    return (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+}
+
+func rasterGouraud(vs, w, h, buf) {
+    x0 = vs[0]
+    y0 = vs[1]
+    c0 = vs[2]
+    x1 = vs[3]
+    y1 = vs[4]
+    c1 = vs[5]
+    x2 = vs[6]
+    y2 = vs[7]
+    c2 = vs[8]
+    area = edgeFn(x0, y0, x1, y1, x2, y2)
+    if (m.Abs(area) < 0.0000001) {
+        return 0
+    }
+    minXf = x0
+    if (x1 < minXf) { minXf = x1 }
+    if (x2 < minXf) { minXf = x2 }
+    maxXf = x0
+    if (x1 > maxXf) { maxXf = x1 }
+    if (x2 > maxXf) { maxXf = x2 }
+    minYf = y0
+    if (y1 < minYf) { minYf = y1 }
+    if (y2 < minYf) { minYf = y2 }
+    maxYf = y0
+    if (y1 > maxYf) { maxYf = y1 }
+    if (y2 > maxYf) { maxYf = y2 }
+    startX = 0
+    while (startX < w && startX + 0.5 < minXf) {
+        startX = startX + 1
+    }
+    endX = w - 1
+    while (endX >= 0 && endX + 0.5 > maxXf) {
+        endX = endX - 1
+    }
+    startY = 0
+    while (startY < h && startY + 0.5 < minYf) {
+        startY = startY + 1
+    }
+    endY = h - 1
+    while (endY >= 0 && endY + 0.5 > maxYf) {
+        endY = endY - 1
+    }
+    insideCount = 0
+    y = startY
+    while (y <= endY) {
+        py = y + 0.5
+        x = startX
+        while (x <= endX) {
+            px = x + 0.5
+            w0 = edgeFn(x1, y1, x2, y2, px, py) / area
+            w1 = edgeFn(x2, y2, x0, y0, px, py) / area
+            w2 = edgeFn(x0, y0, x1, y1, px, py) / area
+            if (w0 >= -0.000000001 && w1 >= -0.000000001 && w2 >= -0.000000001) {
+                insideCount = insideCount + 1
+                intensity = w0 * c0 + w1 * c1 + w2 * c2
+                if (intensity < 0.0) { intensity = 0.0 }
+                if (intensity > 1.0) { intensity = 1.0 }
+                buf[y * w + x] = intensity
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return insideCount
+}
+
+func makeBuffer(size, fillValue) {
+    out = []
+    i = 0
+    while (i < size) {
+        out.push(fillValue)
+        i = i + 1
+    }
+    return out
+}
+
+w = 8
+h = 8
+tri1 = [0.0, 0.0, 0.0, 8.0, 0.0, 0.8, 0.0, 8.0, 0.8]
+tri2 = [0.0, 0.0, 0.2, 8.0, 0.0, 0.9, 0.0, 8.0, 0.5]
+degenerateTri = [1.0, 1.0, 0.4, 5.0, 5.0, 0.7, 3.0, 3.0, 0.2]
+clippedTri = [-2.0, -2.0, 0.1, 5.0, -2.0, 0.6, -2.0, 5.0, 0.9]
+
+buf1 = makeBuffer(w * h, -1.0)
+count1 = rasterGouraud(tri1, w, h, buf1)
+buf2 = makeBuffer(w * h, -1.0)
+count2 = rasterGouraud(tri2, w, h, buf2)
+bufDeg = makeBuffer(w * h, -1.0)
+degCount = rasterGouraud(degenerateTri, w, h, bufDeg)
+bufClip = makeBuffer(w * h, -1.0)
+clipCount = rasterGouraud(clippedTri, w, h, bufClip)
+
+filled = 0
+inRange = 1
+i = 0
+while (i < w * h) {
+    if (buf1[i] >= 0.0) {
+        filled = filled + 1
+        if (buf1[i] > 0.800001) { inRange = 0 }
+    }
+    i = i + 1
+}
+
+print("Rasterized count:", count1, "filled pixels:", filled)
+print("Center ramp value:", buf1[9], "far ramp value:", buf1[13])
+
+failures = 0
+if (count1 != 36 || filled != 36) {
+    failures = failures + 1
+    print("  [FAIL] triangle coverage count wrong:", count1, filled)
+}
+if (m.Abs(buf1[0] - 0.1) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] lower left intensity wrong:", buf1[0])
+}
+if (m.Abs(buf1[9] - 0.3) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] center intensity wrong:", buf1[9])
+}
+if (m.Abs(buf1[13] - 0.7) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] upper right intensity wrong:", buf1[13])
+}
+if (inRange != 1) {
+    failures = failures + 1
+    print("  [FAIL] interpolated intensity escaped vertex range")
+}
+if (count2 != 36 || m.Abs(buf2[9] - 0.3875) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] three color interpolation wrong:", buf2[9])
+}
+if (m.Abs(buf2[0] - 0.2625) > 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] lower left three color interpolation wrong:", buf2[0])
+}
+if (degCount != 0) {
+    failures = failures + 1
+    print("  [FAIL] degenerate triangle produced pixels")
+}
+degDirty = 0
+i = 0
+while (i < w * h) {
+    if (bufDeg[i] != -1.0) { degDirty = 1 }
+    i = i + 1
+}
+if (degDirty != 0) {
+    failures = failures + 1
+    print("  [FAIL] degenerate triangle modified buffer")
+}
+if (clipCount != 6 || bufClip[0] < 0.0) {
+    failures = failures + 1
+    print("  [FAIL] clipped triangle coverage wrong:", clipCount)
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] gouraudShadingVertexColorInterpolation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] gouraudShadingVertexColorInterpolation had", failures, "assertion failures")
+}
