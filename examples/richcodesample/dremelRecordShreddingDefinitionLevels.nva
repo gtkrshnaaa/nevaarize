@@ -1,0 +1,187 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Dremel record shredding and assembly with definition and repetition levels
+
+print("=== Nevaarize Dremel Record Shredding Definition Levels Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func makeColumn(defs, reps, vals) {
+    return {"defs": defs, "reps": reps, "vals": vals}
+}
+
+func shredRecord(rec) {
+    cols = {}
+
+    idDefs = [0]
+    idReps = [0]
+    idVals = [rec["id"]]
+    cols["id"] = makeColumn(idDefs, idReps, idVals)
+
+    tagDefs = []
+    tagReps = []
+    tagVals = []
+    tags = rec["tags"]
+    if (tags.size() == 0) {
+        tagDefs.push(0)
+        tagReps.push(0)
+        tagVals.push("")
+    } else {
+        i = 0
+        while (i < tags.size()) {
+            tagDefs.push(1)
+            if (i == 0) {
+                tagReps.push(0)
+            } else {
+                tagReps.push(1)
+            }
+            tagVals.push(tags[i])
+            i = i + 1
+        }
+    }
+    cols["tags"] = makeColumn(tagDefs, tagReps, tagVals)
+
+    actDefs = []
+    actReps = []
+    actVals = []
+    scoreDefs = []
+    scoreReps = []
+    scoreVals = []
+    if (!rec.has("meta")) {
+        actDefs.push(0)
+        actReps.push(0)
+        actVals.push(-1)
+        scoreDefs.push(0)
+        scoreReps.push(0)
+        scoreVals.push(-1)
+    } else {
+        meta = rec["meta"]
+        if (!meta.has("active")) {
+            actDefs.push(1)
+            actReps.push(0)
+            actVals.push(-1)
+        } else {
+            actDefs.push(2)
+            actReps.push(0)
+            actVals.push(meta["active"])
+        }
+        scoreDefs.push(2)
+        scoreReps.push(0)
+        scoreVals.push(meta["score"])
+    }
+    cols["meta.active"] = makeColumn(actDefs, actReps, actVals)
+    cols["meta.score"] = makeColumn(scoreDefs, scoreReps, scoreVals)
+    return cols
+}
+
+func assembleRecord(cols) {
+    rec = {}
+    rec["id"] = cols["id"]["vals"][0]
+
+    tags = []
+    tagCol = cols["tags"]
+    i = 0
+    while (i < tagCol["defs"].size()) {
+        if (tagCol["defs"][i] > 0) {
+            tags.push(tagCol["vals"][i])
+        }
+        i = i + 1
+    }
+    rec["tags"] = tags
+
+    actCol = cols["meta.active"]
+    scoreCol = cols["meta.score"]
+    metaPresent = 0
+    if (actCol["defs"][0] >= 1) {
+        metaPresent = 1
+    }
+    if (scoreCol["defs"][0] >= 1) {
+        metaPresent = 1
+    }
+    if (metaPresent == 1) {
+        meta = {}
+        meta["score"] = scoreCol["vals"][0]
+        if (actCol["defs"][0] >= 2) {
+            meta["active"] = actCol["vals"][0]
+        }
+        rec["meta"] = meta
+    }
+    return rec
+}
+
+func recordSummary(rec) {
+    s = "id=" + rec["id"] + ";tags="
+    tags = rec["tags"]
+    i = 0
+    while (i < tags.size()) {
+        if (i > 0) {
+            s = s + ","
+        }
+        s = s + tags[i]
+        i = i + 1
+    }
+    if (rec.has("meta")) {
+        meta = rec["meta"]
+        s = s + ";meta=score:" + meta["score"] + ":active:"
+        if (meta.has("active")) {
+            s = s + meta["active"]
+        } else {
+            s = s + "null"
+        }
+    } else {
+        s = s + ";meta=null"
+    }
+    return s
+}
+
+// Case 1: fully populated repeated tags and optional group
+r1 = {"id": 7, "tags": ["alpha", "beta"], "meta": {"active": 1, "score": 42}}
+c1 = shredRecord(r1)
+check(c1["id"]["defs"][0] == 0 && c1["id"]["reps"][0] == 0, "case1 id levels")
+check(c1["tags"]["defs"].size() == 2, "case1 tag definitions count")
+check(c1["tags"]["defs"][0] == 1 && c1["tags"]["defs"][1] == 1, "case1 tag definition levels")
+check(c1["tags"]["reps"][0] == 0 && c1["tags"]["reps"][1] == 1, "case1 tag repetition levels")
+check(c1["meta.active"]["defs"][0] == 2 && c1["meta.active"]["vals"][0] == 1, "case1 active column")
+check(c1["meta.score"]["defs"][0] == 2 && c1["meta.score"]["vals"][0] == 42, "case1 score column")
+a1 = assembleRecord(c1)
+check(recordSummary(a1) == recordSummary(r1), "case1 roundtrip summary")
+
+// Case 2: empty repeated field and absent optional group
+r2 = {"id": 8, "tags": []}
+c2 = shredRecord(r2)
+check(c2["tags"]["defs"].size() == 1 && c2["tags"]["defs"][0] == 0, "case2 empty repeated definition zero")
+check(c2["tags"]["reps"][0] == 0 && c2["tags"]["vals"][0] == "", "case2 empty repeated placeholder")
+check(c2["meta.active"]["defs"][0] == 0 && c2["meta.score"]["defs"][0] == 0, "case2 absent group definitions")
+check(!assembleRecord(c2).has("meta"), "case2 absent group preserved")
+check(recordSummary(assembleRecord(c2)) == recordSummary(r2), "case2 roundtrip summary")
+
+// Case 3: optional group present with absent optional active leaf
+r3 = {"id": 9, "tags": ["gamma"], "meta": {"score": 5}}
+c3 = shredRecord(r3)
+check(c3["meta.active"]["defs"][0] == 1 && c3["meta.active"]["vals"][0] == -1, "case3 null active definition one")
+check(c3["meta.score"]["defs"][0] == 2 && c3["meta.score"]["vals"][0] == 5, "case3 required score definition two")
+a3 = assembleRecord(c3)
+check(a3.has("meta") && !a3["meta"].has("active"), "case3 null active preserved")
+check(recordSummary(a3) == recordSummary(r3), "case3 roundtrip summary")
+
+// Case 4: longer repeated stream repetition boundary stays binary
+r4 = {"id": 10, "tags": ["a", "b", "c", "d"], "meta": {"active": 0, "score": 0}}
+c4 = shredRecord(r4)
+check(c4["tags"]["defs"].size() == 4, "case4 four tags shredded")
+check(c4["tags"]["reps"][0] == 0 && c4["tags"]["reps"][1] == 1 && c4["tags"]["reps"][3] == 1, "case4 repetition continuation")
+check(c4["meta.active"]["vals"][0] == 0, "case4 zero active value retained")
+check(recordSummary(assembleRecord(c4)) == recordSummary(r4), "case4 roundtrip summary")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] dremelRecordShreddingDefinitionLevels verified in", elapsed, "ms")
+} else {
+    print("[FAIL] dremelRecordShreddingDefinitionLevels had", failureCount[0], "assertion failures")
+}
