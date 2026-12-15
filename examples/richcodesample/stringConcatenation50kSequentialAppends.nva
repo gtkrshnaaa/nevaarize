@@ -1,0 +1,49 @@
+import stdlib time as t
+import stdlib string as s
+suiteStartTime = t.millis()
+
+// Sequential 50000 string concatenations with bounded live string state
+print("=== Nevaarize String Concatenation 50k Sequential Appends Suite ===")
+
+failureCount = [0]
+func check(cond, label) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+appendCount = 50000
+checkpointStride = 10000
+text = ""
+checkpoints = []
+i = 0
+while (i < appendCount) {
+    text = text + "a"
+    if ((i + 1) % checkpointStride == 0) {
+        checkpoints.push(s.length(text))
+    }
+    i = i + 1
+}
+
+check(checkpoints.size() == 5, "five length checkpoints recorded")
+check(checkpoints[0] == 10000, "checkpoint at ten thousand")
+check(checkpoints[1] == 20000, "checkpoint at twenty thousand")
+check(checkpoints[2] == 30000, "checkpoint at thirty thousand")
+check(checkpoints[3] == 40000, "checkpoint at forty thousand")
+check(checkpoints[4] == 50000, "checkpoint at fifty thousand")
+check(s.length(text) == appendCount, "final string length matches fifty thousand")
+check(s.charAt(text, 0) == "a", "first character preserved")
+check(s.charAt(text, 24999) == "a", "middle character preserved")
+check(s.charAt(text, 49999) == "a", "last character preserved")
+check(s.substring(text, 0, 4) == "aaaa", "prefix slice correct")
+check(s.substring(text, 49996, 4) == "aaaa", "suffix slice correct")
+check(s.substring(text, 49999, 10) == "a", "tail beyond end clamps to one character")
+
+print("  appended characters:", appendCount, "checkpoint count:", checkpoints.size())
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] stringConcatenation50kSequentialAppends verified in", elapsed, "ms")
+} else {
+    print("[FAIL] stringConcatenation50kSequentialAppends assertion failures:", failureCount[0])
+}
