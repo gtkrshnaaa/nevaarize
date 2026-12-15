@@ -1,0 +1,198 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Optimistic Concurrency Control Read Validate Suite ===")
+
+// Transaction layout: [readSet, writeSet, snapshotTs]
+// readSet maps key to the observed version timestamp.
+// writeSet maps key to the pending value.
+
+func occBegin(snapshotTs) {
+    return [{}, {}, snapshotTs]
+}
+
+func occRead(tx, key, data, versions) {
+    tx[0][key] = versions[key]
+    return data[key]
+}
+
+func occWrite(tx, key, val) {
+    tx[1][key] = val
+    return 0
+}
+
+func occValidate(tx, data, versions, currentTs) {
+    readKeys = tx[0].keys()
+    i = 0
+    while (i < readKeys.size()) {
+        k = readKeys[i]
+        if (versions[k] != tx[0][k]) {
+            return 0
+        }
+        i = i + 1
+    }
+    newTs = currentTs + 1
+    writeKeys = tx[1].keys()
+    i = 0
+    while (i < writeKeys.size()) {
+        k = writeKeys[i]
+        data[k] = tx[1][k]
+        versions[k] = newTs
+        i = i + 1
+    }
+    return newTs
+}
+
+failures = 0
+data = {"A": 100, "B": 200, "C": 0, "D": 0, "E": 0}
+versions = {"A": 0, "B": 0, "C": 0, "D": 0, "E": 0}
+globalTs = 0
+
+// T1 reads A and writes B; T2 reads A and writes A concurrently.
+t1 = occBegin(globalTs)
+t2 = occBegin(globalTs)
+r1A = occRead(t1, "A", data, versions)
+r2A = occRead(t2, "A", data, versions)
+occWrite(t1, "B", 250)
+occWrite(t2, "A", 150)
+if (r1A != 100 || r2A != 100) {
+    failures = failures + 1
+    print("[FAIL] T1 or T2 initial read mismatch")
+}
+
+t1Result = occValidate(t1, data, versions, globalTs)
+if (t1Result != 1) {
+    failures = failures + 1
+    print("[FAIL] T1 commit should succeed")
+}
+globalTs = t1Result
+if (data["B"] != 250 || versions["B"] != 1) {
+    failures = failures + 1
+    print("[FAIL] T1 write to B not published")
+}
+
+t2Result = occValidate(t2, data, versions, globalTs)
+if (t2Result != 2) {
+    failures = failures + 1
+    print("[FAIL] T2 commit should succeed with timestamp 2")
+}
+globalTs = t2Result
+if (data["A"] != 150 || versions["A"] != 2) {
+    failures = failures + 1
+    print("[FAIL] T2 write to A not published")
+}
+
+// T3 reads A; T4 writes A and commits first, so T3 validation must fail.
+t3 = occBegin(globalTs)
+t4 = occBegin(globalTs)
+r3A = occRead(t3, "A", data, versions)
+t4ReadA = occRead(t4, "A", data, versions)
+occWrite(t4, "A", 999)
+occWrite(t3, "D", 777)
+t4Result = occValidate(t4, data, versions, globalTs)
+if (t4Result != 3 || r3A != 150 || t4ReadA != 150) {
+    failures = failures + 1
+    print("[FAIL] T4 read or commit mismatch")
+}
+globalTs = t4Result
+t3Result = occValidate(t3, data, versions, globalTs)
+if (t3Result != 0) {
+    failures = failures + 1
+    print("[FAIL] T3 should abort on stale read of A")
+}
+if (data["A"] != 999 || versions["A"] != 3 || data["D"] != 0 || versions["D"] != 0) {
+    failures = failures + 1
+    print("[FAIL] aborted T3 leaked write or damaged A")
+}
+
+// T5 and T6 both read B at version 1, both write B; second committer aborts.
+t5 = occBegin(globalTs)
+t6 = occBegin(globalTs)
+r5B = occRead(t5, "B", data, versions)
+r6B = occRead(t6, "B", data, versions)
+occWrite(t5, "B", 260)
+occWrite(t6, "B", 270)
+t5Result = occValidate(t5, data, versions, globalTs)
+if (t5Result != 4 || r5B != 250 || r6B != 250) {
+    failures = failures + 1
+    print("[FAIL] T5 commit or read mismatch")
+}
+globalTs = t5Result
+t6Result = occValidate(t6, data, versions, globalTs)
+if (t6Result != 0) {
+    failures = failures + 1
+    print("[FAIL] T6 should abort on conflicting write to B")
+}
+if (data["B"] != 260 || versions["B"] != 4) {
+    failures = failures + 1
+    print("[FAIL] T6 overwrote committed B value")
+}
+
+// Boundary: write only transaction with an empty read set commits.
+t7 = occBegin(globalTs)
+occWrite(t7, "C", 400)
+t7Result = occValidate(t7, data, versions, globalTs)
+if (t7Result != 5 || data["C"] != 400 || versions["C"] != 5) {
+    failures = failures + 1
+    print("[FAIL] write only transaction with empty read set mismatch")
+}
+globalTs = t7Result
+
+// Boundary: read only transaction with valid reads commits cleanly.
+t8 = occBegin(globalTs)
+r8C = occRead(t8, "C", data, versions)
+t8Result = occValidate(t8, data, versions, globalTs)
+if (t8Result != 6 || r8C != 400 || data["C"] != 400 || versions["C"] != 5) {
+    failures = failures + 1
+    print("[FAIL] read only transaction validation mismatch")
+}
+globalTs = t8Result
+
+// Boundary: repeated writes to same key before commit keep only final value.
+t9 = occBegin(globalTs)
+occWrite(t9, "D", 1)
+occWrite(t9, "D", 2)
+t9Result = occValidate(t9, data, versions, globalTs)
+if (t9Result != 7 || data["D"] != 2 || versions["D"] != 7) {
+    failures = failures + 1
+    print("[FAIL] repeated write deduplication mismatch")
+}
+globalTs = t9Result
+
+// Multi key read validation: T10 read A and B; T11 changes B before T10 validates.
+t10 = occBegin(globalTs)
+t11 = occBegin(globalTs)
+r10A = occRead(t10, "A", data, versions)
+r10B = occRead(t10, "B", data, versions)
+occWrite(t10, "E", 500)
+t11ReadB = occRead(t11, "B", data, versions)
+occWrite(t11, "B", 261)
+t11Result = occValidate(t11, data, versions, globalTs)
+if (t11Result != 8 || r10A != 999 || r10B != 260 || t11ReadB != 260) {
+    failures = failures + 1
+    print("[FAIL] T11 commit or T10 reads mismatch")
+}
+globalTs = t11Result
+t10Result = occValidate(t10, data, versions, globalTs)
+if (t10Result != 0) {
+    failures = failures + 1
+    print("[FAIL] T10 should abort because B changed after read")
+}
+if (data["E"] != 0 || versions["E"] != 0 || data["B"] != 261 || versions["B"] != 8) {
+    failures = failures + 1
+    print("[FAIL] aborted T10 leaked write or damaged B")
+}
+
+if (failures == 0) {
+    if (data["A"] == 999 && data["B"] == 261 && data["C"] == 400 && data["D"] == 2 && data["E"] == 0) {
+        if (versions["A"] == 3 && versions["B"] == 8 && versions["C"] == 5 && versions["D"] == 7 && versions["E"] == 0 && globalTs == 8) {
+            elapsed = t.millis() - suiteStartTime
+            print("[PASS] optimisticConcurrencyControlReadValidate verified in", elapsed, "ms")
+        } else {
+            print("[FAIL] optimisticConcurrencyControlReadValidate final version table mismatch")
+        }
+    } else {
+        print("[FAIL] optimisticConcurrencyControlReadValidate final data table mismatch")
+    }
+} else {
+    print("[FAIL] optimisticConcurrencyControlReadValidate had", failures, "assertion failures")
+}
