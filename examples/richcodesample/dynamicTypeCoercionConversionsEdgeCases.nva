@@ -1,0 +1,109 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Dynamic type coercion across int, float, bool, and string values.
+
+print("=== Nevaarize Dynamic Type Coercion Edge Case Suite ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+iVal = 7
+fVal = 2.5
+
+// Mixed int and float arithmetic promotes to float.
+expect((iVal + fVal) == 9.5, "int plus float coercion mismatch")
+expect((fVal + 3) == 5.5, "float plus int coercion mismatch")
+expect((iVal - fVal) == 4.5, "int minus float coercion mismatch")
+expect((iVal * fVal) == 17.5, "int times float coercion mismatch")
+expect((fVal * 2) == 5.0, "float times int coercion mismatch")
+expect((iVal / 2) == 3, "integer division must truncate")
+expect((iVal * 1.0 / 2) == 3.5, "float promotion before division mismatch")
+expect((fVal / 0.5) == 5.0, "float division mismatch")
+expect((3 + 4 * 1.0) == 7.0, "precedence with float promotion mismatch")
+expect((10 - 4.5) == 5.5, "int minus float literal mismatch")
+
+// Cross numeric comparisons.
+expect(iVal == 7.0, "int equals whole float mismatch")
+expect(iVal != 7.5, "int differs from fractional float mismatch")
+expect(fVal > 2, "float greater than int mismatch")
+expect(fVal < 3, "float less than int mismatch")
+expect((2.0 == 2) == 1, "whole float equals int mismatch")
+expect((2.5 == 2) == 0, "fractional float must not equal int")
+
+// Boolean values coerce as zero and one.
+expect((true + true) == 2, "boolean addition mismatch")
+expect((true * 5) == 5, "true multiplication mismatch")
+expect((false + 9) == 9, "false addition mismatch")
+expect(true == 1, "true must equal one")
+expect(false == 0, "false must equal zero")
+expect(true != 0, "true must differ from zero")
+expect(false != 1, "false must differ from one")
+flagValue = 1
+flagFalse = 0
+expect((flagValue + flagFalse) == 1, "integer flag addition mismatch")
+expect((true + 0.5) == 1.5, "boolean plus float mismatch")
+expect((false * 2.5) == 0.0, "false times float mismatch")
+expect((flagValue == true) == 1, "flag equals true mismatch")
+
+// Truthiness rules across types.
+truthFlag = 0
+if (1) {
+    truthFlag = truthFlag + 1
+}
+if (0) {
+    truthFlag = truthFlag + 100
+} else {
+    truthFlag = truthFlag + 10
+}
+if (2.5) {
+    truthFlag = truthFlag + 1
+}
+if (0.0) {
+    truthFlag = truthFlag + 100
+} else {
+    truthFlag = truthFlag + 10
+}
+if ("text") {
+    truthFlag = truthFlag + 1
+}
+expect(truthFlag == 23, "truthiness branch sequence mismatch")
+expect((!0) == 1, "not zero must be one")
+expect((!5) == 0, "not nonzero must be zero")
+
+// String concatenation coerces numeric and boolean values.
+expect(("n=" + 42) == "n=42", "string plus int mismatch")
+expect((42 + "!") == "42!", "int plus string mismatch")
+expect(("h=" + 1.5) == "h=1.5", "string plus float mismatch")
+expect(("v=" + fVal) == "v=2.5", "string plus float variable mismatch")
+expect(("neg=" + (-1.25)) == "neg=-1.25", "string plus negative float mismatch")
+expect(("b=" + true) == "b=1", "string plus true mismatch")
+expect(("b=" + false) == "b=0", "string plus false mismatch")
+expect(("sum=" + (2 + 3)) == "sum=5", "string plus grouped expression mismatch")
+expect(("a" + "b") == "ab", "string plus string mismatch")
+expect(("" + iVal) == "7", "empty string plus int mismatch")
+expect((("val:" + iVal) + "!") == "val:7!", "chained string coercion mismatch")
+expect(("flag=" + (true && false)) == "flag=0", "string plus boolean expression mismatch")
+
+// Strings do not equal numeric values.
+expect(("5" == 5) == 0, "string must not equal int")
+expect(("5" != 5) == 1, "string must differ from int")
+
+// Mixed values flowing through functions and arrays.
+mixed = [iVal, fVal, true, "mixed"]
+expect(mixed[0] + mixed[1] == 9.5, "mixed array arithmetic mismatch")
+expect(mixed[2] + mixed[0] == 8, "mixed array boolean arithmetic mismatch")
+expect((mixed[3] + ":" + mixed[0]) == "mixed:7", "mixed array concatenation mismatch")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] dynamicTypeCoercionConversionsEdgeCases verified in", elapsed, "ms")
+} else {
+    print("[FAIL] dynamicTypeCoercionConversionsEdgeCases had", failures[0], "assertion failures")
+}
