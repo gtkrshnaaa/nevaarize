@@ -1,0 +1,250 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Untyped lambda calculus interpreter executing call by name normal order reductions.
+// Terms: ["var", name], ["lam", param, body], ["app", fn, arg]
+// Leftmost outermost beta contraction substitutes arguments without pre reduction.
+
+print("=== Nevaarize Lambda Calculus Call by Name Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] lambdaCalculusCallByNameNormalOrder " + label)
+    }
+    return 0
+}
+
+func varTerm(name) {
+    return ["var", name]
+}
+
+func lamTerm(param, body) {
+    return ["lam", param, body]
+}
+
+func appTerm(fn, arg) {
+    return ["app", fn, arg]
+}
+
+func freeVarsHas(term, name) {
+    kind = term[0]
+    if (kind == "var") {
+        if (term[1] == name) {
+            return 1
+        }
+        return 0
+    }
+    if (kind == "lam") {
+        if (term[1] == name) {
+            return 0
+        }
+        return freeVarsHas(term[2], name)
+    }
+    if (freeVarsHas(term[1], name) == 1) {
+        return 1
+    }
+    return freeVarsHas(term[2], name)
+}
+
+func nameOccurs(term, name) {
+    kind = term[0]
+    if (kind == "var") {
+        if (term[1] == name) {
+            return 1
+        }
+        return 0
+    }
+    if (kind == "lam") {
+        if (term[1] == name) {
+            return 1
+        }
+        return nameOccurs(term[2], name)
+    }
+    if (nameOccurs(term[1], name) == 1) {
+        return 1
+    }
+    return nameOccurs(term[2], name)
+}
+
+func freshName(counter, body, replacement, avoidName) {
+    found = 0
+    result = ""
+    while (found == 0) {
+        candidate = "v" + counter[0]
+        counter[0] = counter[0] + 1
+        if (candidate != avoidName && nameOccurs(body, candidate) == 0 && nameOccurs(replacement, candidate) == 0) {
+            result = candidate
+            found = 1
+        }
+    }
+    return result
+}
+
+func subst(term, name, replacement, counter) {
+    kind = term[0]
+    if (kind == "var") {
+        if (term[1] == name) {
+            return replacement
+        }
+        return term
+    }
+    if (kind == "lam") {
+        param = term[1]
+        body = term[2]
+        if (param == name) {
+            return term
+        }
+        if (freeVarsHas(replacement, param) == 1) {
+            fresh = freshName(counter, body, replacement, name)
+            renamedBody = subst(body, param, varTerm(fresh), counter)
+            newBody = subst(renamedBody, name, replacement, counter)
+            return lamTerm(fresh, newBody)
+        }
+        return lamTerm(param, subst(body, name, replacement, counter))
+    }
+    return appTerm(subst(term[1], name, replacement, counter), subst(term[2], name, replacement, counter))
+}
+
+func serializeTerm(term, env) {
+    kind = term[0]
+    if (kind == "var") {
+        name = term[1]
+        idx = env.size() - 1
+        while (idx >= 0) {
+            if (env[idx] == name) {
+                return "i" + (env.size() - 1 - idx)
+            }
+            idx = idx - 1
+        }
+        return "f:" + name
+    }
+    if (kind == "lam") {
+        env.push(term[1])
+        bodyStr = serializeTerm(term[2], env)
+        env.pop()
+        return "(l " + bodyStr + ")"
+    }
+    return "(a " + serializeTerm(term[1], env) + " " + serializeTerm(term[2], env) + ")"
+}
+
+func alphaEquiv(left, right) {
+    envA = []
+    envB = []
+    if (serializeTerm(left, envA) == serializeTerm(right, envB)) {
+        return 1
+    }
+    return 0
+}
+
+func stepNormal(term, counter) {
+    kind = term[0]
+    if (kind == "var") {
+        return [term, 0]
+    }
+    if (kind == "lam") {
+        bodyResult = stepNormal(term[2], counter)
+        if (bodyResult[1] == 1) {
+            return [lamTerm(term[1], bodyResult[0]), 1]
+        }
+        return [term, 0]
+    }
+    fnTerm = term[1]
+    argTerm = term[2]
+    if (fnTerm[0] == "lam") {
+        reduced = subst(fnTerm[2], fnTerm[1], argTerm, counter)
+        return [reduced, 1]
+    }
+    fnResult = stepNormal(fnTerm, counter)
+    if (fnResult[1] == 1) {
+        return [appTerm(fnResult[0], argTerm), 1]
+    }
+    argResult = stepNormal(argTerm, counter)
+    if (argResult[1] == 1) {
+        return [appTerm(fnTerm, argResult[0]), 1]
+    }
+    return [term, 0]
+}
+
+func normalizeNormal(term, maxSteps) {
+    counter = [0]
+    current = term
+    steps = 0
+    done = 0
+    while (steps < maxSteps && done == 0) {
+        result = stepNormal(current, counter)
+        if (result[1] == 0) {
+            done = 1
+        } else {
+            current = result[0]
+            steps = steps + 1
+        }
+    }
+    return [current, steps]
+}
+
+termI = lamTerm("x", varTerm("x"))
+termK = lamTerm("x", lamTerm("y", varTerm("x")))
+termKFalse = lamTerm("x", lamTerm("y", varTerm("y")))
+termOmega = appTerm(lamTerm("x", appTerm(varTerm("x"), varTerm("x"))), lamTerm("x", appTerm(varTerm("x"), varTerm("x"))))
+termS = lamTerm("x", lamTerm("y", lamTerm("z", appTerm(appTerm(varTerm("x"), varTerm("z")), appTerm(varTerm("y"), varTerm("z"))))))
+
+r1 = normalizeNormal(appTerm(termI, termI), 100)
+check(alphaEquiv(r1[0], termI) == 1 && r1[1] == 1, "identity self application contracts once")
+
+r2 = normalizeNormal(appTerm(appTerm(termK, termI), termI), 100)
+check(alphaEquiv(r2[0], termI) == 1 && r2[1] == 2, "K combinator returns first argument in two steps")
+
+rDiscard = normalizeNormal(appTerm(lamTerm("z", termI), appTerm(termI, termI)), 50)
+check(alphaEquiv(rDiscard[0], termI) == 1 && rDiscard[1] == 1, "normal order discards unreduced argument in one beta")
+
+rLazyOmega = normalizeNormal(appTerm(lamTerm("z", termI), termOmega), 100)
+check(alphaEquiv(rLazyOmega[0], termI) == 1 && rLazyOmega[1] == 1, "call by name terminates when omega argument is discarded")
+
+rFalse = normalizeNormal(appTerm(appTerm(termKFalse, termOmega), termI), 100)
+check(alphaEquiv(rFalse[0], termI) == 1 && rFalse[1] == 2, "call by name skips unused omega first argument")
+
+rSkk = normalizeNormal(appTerm(appTerm(termS, termK), termK), 200)
+check(alphaEquiv(rSkk[0], termI) == 1 && rSkk[1] == 4, "S K K normalizes to identity in four normal order steps")
+
+rOmega = normalizeNormal(termOmega, 30)
+check(rOmega[1] == 30, "omega term hits step limit under normal order")
+
+capReplacement = lamTerm("z", varTerm("y"))
+capTerm = appTerm(lamTerm("x", lamTerm("y", varTerm("x"))), capReplacement)
+rCap = normalizeNormal(capTerm, 100)
+expectedCap = lamTerm("q", lamTerm("z", varTerm("y")))
+check(alphaEquiv(rCap[0], expectedCap) == 1, "substitution alpha renames to avoid variable capture")
+check(freeVarsHas(rCap[0], "y") == 1, "free variable remains free after capture avoidance")
+
+shadowTerm = appTerm(lamTerm("x", lamTerm("x", varTerm("x"))), varTerm("y"))
+rShadow = normalizeNormal(shadowTerm, 50)
+check(alphaEquiv(rShadow[0], termI) == 1 && rShadow[1] == 1, "shadowed binder blocks substitution")
+
+rVar = normalizeNormal(varTerm("x"), 50)
+check(alphaEquiv(rVar[0], varTerm("x")) == 1 && rVar[1] == 0, "variable is already in normal form")
+rStuck = normalizeNormal(appTerm(varTerm("x"), termI), 50)
+check(alphaEquiv(rStuck[0], appTerm(varTerm("x"), termI)) == 1 && rStuck[1] == 0, "neutral application has no beta redex")
+
+zeroTerm = lamTerm("f", lamTerm("x", varTerm("x")))
+succTerm = lamTerm("n", lamTerm("f", lamTerm("x", appTerm(varTerm("f"), appTerm(appTerm(varTerm("n"), varTerm("f")), varTerm("x"))))))
+oneExpected = lamTerm("f", lamTerm("x", appTerm(varTerm("f"), varTerm("x"))))
+twoExpected = lamTerm("f", lamTerm("x", appTerm(varTerm("f"), appTerm(varTerm("f"), varTerm("x")))))
+threeExpected = lamTerm("f", lamTerm("x", appTerm(varTerm("f"), appTerm(varTerm("f"), appTerm(varTerm("f"), varTerm("x"))))))
+addTerm = lamTerm("m", lamTerm("n", lamTerm("f", lamTerm("x", appTerm(appTerm(varTerm("m"), varTerm("f")), appTerm(appTerm(varTerm("n"), varTerm("f")), varTerm("x")))))))
+
+rOne = normalizeNormal(appTerm(succTerm, zeroTerm), 300)
+rTwo = normalizeNormal(appTerm(succTerm, rOne[0]), 300)
+rThree = normalizeNormal(appTerm(appTerm(addTerm, rTwo[0]), rOne[0]), 600)
+check(alphaEquiv(rOne[0], oneExpected) == 1 && rOne[1] == 3, "church successor applied to zero yields one")
+check(alphaEquiv(rTwo[0], twoExpected) == 1 && rTwo[1] == 3, "church successor applied to one yields two")
+check(alphaEquiv(rThree[0], threeExpected) == 1 && rThree[1] == 6, "church addition of two and one yields three")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] lambdaCalculusCallByNameNormalOrder verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lambdaCalculusCallByNameNormalOrder had", fails[0], "failed assertions")
+}
