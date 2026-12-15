@@ -1,0 +1,197 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Multi-tape Turing machine simulator with independent read/write heads.
+print("=== Nevaarize Multi-Tape Turing Machine Simulator ===")
+
+failCount = 0
+
+func check(cond, label) {
+    if (cond) {
+        print("  ok:", label)
+    } else {
+        print("  fail:", label)
+        failCount = failCount + 1
+    }
+}
+
+func makeIntArray(sz, fillVal) {
+    arr = []
+    i = 0
+    while (i < sz) {
+        arr.push(fillVal)
+        i = i + 1
+    }
+    return arr
+}
+
+func makeTransition(state, reads, writes, moves, nextState) {
+    return [state, reads, writes, moves, nextState]
+}
+
+func countSymbol(tape, sym) {
+    total = 0
+    i = 0
+    while (i < len(tape)) {
+        if (tape[i] == sym) {
+            total = total + 1
+        }
+        i = i + 1
+    }
+    return total
+}
+
+func tapePrefixEquals(tape, startPos, expected) {
+    i = 0
+    while (i < len(expected)) {
+        if (tape[startPos + i] != expected[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Transition layout: [state, readSymbols, writeSymbols, headMoves, nextState].
+// Read symbol -1 matches any symbol; write symbol -1 keeps the current symbol.
+// Head moves: -1 left, 0 stay, 1 right.
+func runMachine(numTapes, tapeLen, startPos, transitions, initialState, haltState, initialTapes, maxSteps) {
+    tapes = []
+    heads = []
+    tIdx = 0
+    while (tIdx < numTapes) {
+        tapeArr = makeIntArray(tapeLen, 0)
+        if (tIdx < len(initialTapes)) {
+            init = initialTapes[tIdx]
+            k = 0
+            while (k < len(init)) {
+                tapeArr[startPos + k] = init[k]
+                k = k + 1
+            }
+        }
+        tapes.push(tapeArr)
+        heads.push(startPos)
+        tIdx = tIdx + 1
+    }
+
+    state = initialState
+    steps = 0
+    stuck = 0
+    while (state != haltState && steps < maxSteps && stuck == 0) {
+        chosen = -1
+        ti = 0
+        while (ti < len(transitions)) {
+            tr = transitions[ti]
+            if (chosen == -1 && tr[0] == state) {
+                ok = 1
+                tj = 0
+                while (tj < numTapes) {
+                    readSym = tapes[tj][heads[tj]]
+                    patSym = tr[1][tj]
+                    if (patSym != -1 && patSym != readSym) {
+                        ok = 0
+                    }
+                    tj = tj + 1
+                }
+                if (ok == 1) {
+                    chosen = ti
+                }
+            }
+            ti = ti + 1
+        }
+        if (chosen == -1) {
+            stuck = 1
+        } else {
+            tr = transitions[chosen]
+            tj = 0
+            while (tj < numTapes) {
+                writeSym = tr[2][tj]
+                if (writeSym != -1) {
+                    tapes[tj][heads[tj]] = writeSym
+                }
+                heads[tj] = heads[tj] + tr[3][tj]
+                tj = tj + 1
+            }
+            state = tr[4]
+            steps = steps + 1
+        }
+    }
+    halted = 0
+    if (state == haltState) {
+        halted = 1
+    }
+    return [halted, stuck, steps, state, tapes, heads]
+}
+
+tapeLen = 80
+startPos = 20
+
+// Two-tape copier machine.
+copierTransitions = [
+    makeTransition(0, [1, -1], [1, 1], [1, 1], 0),
+    makeTransition(0, [2, -1], [2, 2], [1, 1], 0),
+    makeTransition(0, [3, -1], [3, 3], [1, 1], 0),
+    makeTransition(0, [0, -1], [0, 0], [0, 0], 1)
+]
+
+copierRun = runMachine(2, tapeLen, startPos, copierTransitions, 0, 1, [[1, 2, 3], []], 200)
+check(copierRun[0] == 1 && copierRun[1] == 0, "two tape copier halts cleanly")
+check(tapePrefixEquals(copierRun[4][1], startPos, [1, 2, 3]) == 1, "two tape copier writes input to second tape")
+check(tapePrefixEquals(copierRun[4][0], startPos, [1, 2, 3]) == 1, "two tape copier preserves source tape")
+check(copierRun[2] == 4, "two tape copier step count exact")
+
+emptyCopy = runMachine(2, tapeLen, startPos, copierTransitions, 0, 1, [[], []], 200)
+check(emptyCopy[0] == 1 && emptyCopy[2] == 1, "empty tape copier halts in one step")
+check(countSymbol(emptyCopy[4][1], 0) == tapeLen, "empty tape copier leaves second tape blank")
+
+// Two-tape unary addition machine with independent heads.
+addTransitions = [
+    makeTransition(0, [-1, 1], [-1, -1], [0, 1], 0),
+    makeTransition(0, [-1, 0], [-1, -1], [0, 0], 1),
+    makeTransition(1, [1, -1], [0, 1], [1, 1], 1),
+    makeTransition(1, [0, -1], [-1, -1], [0, 0], 2)
+]
+
+addRun = runMachine(2, tapeLen, startPos, addTransitions, 0, 2, [[1, 1, 1], [1, 1]], 300)
+check(addRun[0] == 1 && addRun[1] == 0, "two tape unary adder halts cleanly")
+check(countSymbol(addRun[4][1], 1) == 5, "two tape unary adder sums 3 and 2 to 5")
+check(countSymbol(addRun[4][0], 1) == 0, "two tape unary adder erases first operand")
+check(addRun[5][0] != addRun[5][1], "two tape heads move independently")
+
+addZeroLeft = runMachine(2, tapeLen, startPos, addTransitions, 0, 2, [[], [1, 1, 1, 1]], 300)
+check(addZeroLeft[0] == 1 && countSymbol(addZeroLeft[4][1], 1) == 4, "two tape unary adder handles zero left operand")
+
+addZeroRight = runMachine(2, tapeLen, startPos, addTransitions, 0, 2, [[1, 1, 1, 1], []], 300)
+check(addZeroRight[0] == 1 && countSymbol(addZeroRight[4][1], 1) == 4, "two tape unary adder handles zero right operand")
+
+// Three-tape unary sum machine writing to tape three.
+sumTransitions = [
+    makeTransition(0, [1, -1, -1], [-1, -1, 1], [1, 0, 1], 0),
+    makeTransition(0, [0, -1, -1], [-1, -1, -1], [0, 0, 0], 1),
+    makeTransition(1, [-1, 1, -1], [-1, -1, 1], [0, 1, 1], 1),
+    makeTransition(1, [-1, 0, -1], [-1, -1, -1], [0, 0, 0], 2)
+]
+
+sumRun = runMachine(3, tapeLen, startPos, sumTransitions, 0, 2, [[1, 1], [1, 1, 1], []], 300)
+check(sumRun[0] == 1 && sumRun[1] == 0, "three tape unary adder halts cleanly")
+check(countSymbol(sumRun[4][2], 1) == 5, "three tape unary adder writes 5 ones to third tape")
+check(countSymbol(sumRun[4][0], 1) == 2 && countSymbol(sumRun[4][1], 1) == 3, "three tape unary adder preserves source tapes")
+
+sumZero = runMachine(3, tapeLen, startPos, sumTransitions, 0, 2, [[], [], []], 300)
+check(sumZero[0] == 1 && countSymbol(sumZero[4][2], 1) == 0, "three tape unary adder handles empty inputs")
+
+// Missing transition and step limit boundaries.
+stuckTrans = [makeTransition(0, [1, -1], [1, 1], [1, 0], 0)]
+stuckRun = runMachine(2, tapeLen, startPos, stuckTrans, 0, 1, [[], []], 50)
+check(stuckRun[0] == 0 && stuckRun[1] == 1 && stuckRun[2] == 0, "missing transition reports stuck without stepping")
+
+loopTrans = [makeTransition(0, [-1, -1], [-1, -1], [0, 0], 0)]
+loopRun = runMachine(1, tapeLen, startPos, loopTrans, 0, 1, [[]], 25)
+check(loopRun[0] == 0 && loopRun[1] == 0 && loopRun[2] == 25, "step budget bounds non-halting machine")
+
+elapsed = t.millis() - suiteStartTime
+if (failCount == 0) {
+    print("[PASS] multiTapeTuringMachineIndependentHeads verified in", elapsed, "ms")
+} else {
+    print("[FAIL] multiTapeTuringMachineIndependentHeads failed", failCount, "checks in", elapsed, "ms")
+}
