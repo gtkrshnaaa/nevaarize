@@ -1,0 +1,567 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Completely Fair Scheduler red-black tree simulation tracking virtual runtime
+
+print("=== Nevaarize Completely Fair Scheduler Virtual Runtime Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+// Arena layout: keys, pids, colors, lefts, rights, parents, rootRef, countRef
+// Node index 0 is the shared black sentinel.
+func createRbArena() {
+    return [[0], [0], [1], [0], [0], [0], [0], [0]]
+}
+
+func rbLess(keys, pids, nodeA, key, pid) {
+    if (key < keys[nodeA]) { return 1 }
+    if (key > keys[nodeA]) { return 0 }
+    if (pid < pids[nodeA]) { return 1 }
+    return 0
+}
+
+func rbAllocNode(a, key, pid) {
+    keys = a[0]
+    pids = a[1]
+    colors = a[2]
+    lefts = a[3]
+    rights = a[4]
+    parents = a[5]
+    idx = keys.size()
+    keys.push(key)
+    pids.push(pid)
+    colors.push(0)
+    lefts.push(0)
+    rights.push(0)
+    parents.push(0)
+    a[7][0] = a[7][0] + 1
+    return idx
+}
+
+func rbRotateLeft(a, x) {
+    keys = a[0]
+    pids = a[1]
+    colors = a[2]
+    lefts = a[3]
+    rights = a[4]
+    parents = a[5]
+    rootRef = a[6]
+    y = rights[x]
+    rights[x] = lefts[y]
+    if (lefts[y] != 0) {
+        parents[lefts[y]] = x
+    }
+    parents[y] = parents[x]
+    if (parents[x] == 0) {
+        rootRef[0] = y
+    } elif (x == lefts[parents[x]]) {
+        lefts[parents[x]] = y
+    } else {
+        rights[parents[x]] = y
+    }
+    lefts[y] = x
+    parents[x] = y
+}
+
+func rbRotateRight(a, x) {
+    keys = a[0]
+    pids = a[1]
+    colors = a[2]
+    lefts = a[3]
+    rights = a[4]
+    parents = a[5]
+    rootRef = a[6]
+    y = lefts[x]
+    lefts[x] = rights[y]
+    if (rights[y] != 0) {
+        parents[rights[y]] = x
+    }
+    parents[y] = parents[x]
+    if (parents[x] == 0) {
+        rootRef[0] = y
+    } elif (x == rights[parents[x]]) {
+        rights[parents[x]] = y
+    } else {
+        lefts[parents[x]] = y
+    }
+    rights[y] = x
+    parents[x] = y
+}
+
+func rbFixInsert(a, z) {
+    keys = a[0]
+    pids = a[1]
+    colors = a[2]
+    lefts = a[3]
+    rights = a[4]
+    parents = a[5]
+    rootRef = a[6]
+    while (colors[parents[z]] == 0) {
+        p = parents[z]
+        g = parents[p]
+        if (p == lefts[g]) {
+            uncle = rights[g]
+            if (colors[uncle] == 0) {
+                colors[p] = 1
+                colors[uncle] = 1
+                colors[g] = 0
+                z = g
+            } else {
+                if (z == rights[p]) {
+                    z = p
+                    rbRotateLeft(a, z)
+                    p = parents[z]
+                    g = parents[p]
+                }
+                colors[p] = 1
+                colors[g] = 0
+                rbRotateRight(a, g)
+            }
+        } else {
+            uncle = lefts[g]
+            if (colors[uncle] == 0) {
+                colors[p] = 1
+                colors[uncle] = 1
+                colors[g] = 0
+                z = g
+            } else {
+                if (z == lefts[p]) {
+                    z = p
+                    rbRotateRight(a, z)
+                    p = parents[z]
+                    g = parents[p]
+                }
+                colors[p] = 1
+                colors[g] = 0
+                rbRotateLeft(a, g)
+            }
+        }
+    }
+    colors[rootRef[0]] = 1
+}
+
+func rbInsert(a, key, pid) {
+    keys = a[0]
+    pids = a[1]
+    colors = a[2]
+    lefts = a[3]
+    rights = a[4]
+    parents = a[5]
+    rootRef = a[6]
+    z = rbAllocNode(a, key, pid)
+    if (rootRef[0] == 0) {
+        rootRef[0] = z
+        colors[z] = 1
+        return z
+    }
+    cur = rootRef[0]
+    par = 0
+    wentLeft = 0
+    while (cur != 0) {
+        par = cur
+        if (rbLess(keys, pids, cur, key, pid) == 1) {
+            cur = lefts[cur]
+            wentLeft = 1
+        } else {
+            cur = rights[cur]
+            wentLeft = 0
+        }
+    }
+    parents[z] = par
+    if (wentLeft == 1) {
+        lefts[par] = z
+    } else {
+        rights[par] = z
+    }
+    rbFixInsert(a, z)
+    return z
+}
+
+func rbDeleteFixup(a, x) {
+    keys = a[0]
+    pids = a[1]
+    colors = a[2]
+    lefts = a[3]
+    rights = a[4]
+    parents = a[5]
+    rootRef = a[6]
+    while (x != rootRef[0] && colors[x] == 1) {
+        p = parents[x]
+        if (x == lefts[p]) {
+            w = rights[p]
+            if (w == 0) {
+                x = p
+            } else {
+                if (colors[w] == 0) {
+                    colors[w] = 1
+                    colors[p] = 0
+                    rbRotateLeft(a, p)
+                    w = rights[p]
+                }
+                if (w == 0) {
+                    x = p
+                } elif (colors[lefts[w]] == 1 && colors[rights[w]] == 1) {
+                    colors[w] = 0
+                    x = p
+                } else {
+                    if (colors[rights[w]] == 1) {
+                        colors[lefts[w]] = 1
+                        colors[w] = 0
+                        rbRotateRight(a, w)
+                        w = rights[p]
+                    }
+                    colors[w] = colors[p]
+                    colors[p] = 1
+                    colors[rights[w]] = 1
+                    rbRotateLeft(a, p)
+                    x = rootRef[0]
+                }
+            }
+        } else {
+            w = lefts[p]
+            if (w == 0) {
+                x = p
+            } else {
+                if (colors[w] == 0) {
+                    colors[w] = 1
+                    colors[p] = 0
+                    rbRotateRight(a, p)
+                    w = lefts[p]
+                }
+                if (w == 0) {
+                    x = p
+                } elif (colors[lefts[w]] == 1 && colors[rights[w]] == 1) {
+                    colors[w] = 0
+                    x = p
+                } else {
+                    if (colors[lefts[w]] == 1) {
+                        colors[rights[w]] = 1
+                        colors[w] = 0
+                        rbRotateLeft(a, w)
+                        w = lefts[p]
+                    }
+                    colors[w] = colors[p]
+                    colors[p] = 1
+                    colors[lefts[w]] = 1
+                    rbRotateRight(a, p)
+                    x = rootRef[0]
+                }
+            }
+        }
+    }
+    if (x != 0) {
+        colors[x] = 1
+    }
+}
+
+func rbDeleteMin(a) {
+    keys = a[0]
+    pids = a[1]
+    colors = a[2]
+    lefts = a[3]
+    rights = a[4]
+    parents = a[5]
+    rootRef = a[6]
+    if (rootRef[0] == 0) {
+        return -1
+    }
+    z = rootRef[0]
+    while (lefts[z] != 0) {
+        z = lefts[z]
+    }
+    removedPid = pids[z]
+    yColor = colors[z]
+    x = rights[z]
+    if (parents[z] == 0) {
+        rootRef[0] = x
+        if (x != 0) {
+            parents[x] = 0
+        }
+        if (yColor == 1) {
+            parents[x] = 0
+            rbDeleteFixup(a, x)
+        }
+    } else {
+        p = parents[z]
+        if (z == lefts[p]) {
+            lefts[p] = x
+        } else {
+            rights[p] = x
+        }
+        if (x != 0) {
+            parents[x] = p
+        } else {
+            parents[0] = p
+        }
+        if (yColor == 1) {
+            rbDeleteFixup(a, x)
+        }
+        parents[0] = 0
+    }
+    a[7][0] = a[7][0] - 1
+    return removedPid
+}
+
+func rbMinKey(a) {
+    rootRef = a[6]
+    keys = a[0]
+    lefts = a[3]
+    if (rootRef[0] == 0) { return -1 }
+    cur = rootRef[0]
+    while (lefts[cur] != 0) {
+        cur = lefts[cur]
+    }
+    return keys[cur]
+}
+
+func rbCollectInorder(a, node, keysOut, pidsOut) {
+    lefts = a[3]
+    rights = a[4]
+    keys = a[0]
+    pids = a[1]
+    if (node == 0) { return 1 }
+    rbCollectInorder(a, lefts[node], keysOut, pidsOut)
+    keysOut.push(keys[node])
+    pidsOut.push(pids[node])
+    rbCollectInorder(a, rights[node], keysOut, pidsOut)
+    return 1
+}
+
+func rbCheckBlackHeight(a, node) {
+    colors = a[2]
+    lefts = a[3]
+    rights = a[4]
+    if (node == 0) { return 1 }
+    if (colors[node] == 0) {
+        if (colors[lefts[node]] == 0 || colors[rights[node]] == 0) {
+            return -10000
+        }
+    }
+    lh = rbCheckBlackHeight(a, lefts[node])
+    if (lh < 0) { return -10000 }
+    rh = rbCheckBlackHeight(a, rights[node])
+    if (rh < 0 || lh != rh) { return -10000 }
+    if (colors[node] == 1) {
+        return lh + 1
+    }
+    return lh
+}
+
+func rbVerify(a) {
+    rootRef = a[6]
+    colors = a[2]
+    if (rootRef[0] == 0) {
+        return a[7][0] == 0
+    }
+    if (colors[rootRef[0]] != 1) { return 0 }
+    bh = rbCheckBlackHeight(a, rootRef[0])
+    if (bh < 0) { return 0 }
+    keysOut = []
+    pidsOut = []
+    rbCollectInorder(a, rootRef[0], keysOut, pidsOut)
+    if (keysOut.size() != a[7][0]) { return 0 }
+    i = 1
+    while (i < keysOut.size()) {
+        if (keysOut[i] < keysOut[i - 1]) { return 0 }
+        if (keysOut[i] == keysOut[i - 1] && pidsOut[i] <= pidsOut[i - 1]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+// Case 1: red-black tree ordered insert and delete-min
+treeA = createRbArena()
+rbInsert(treeA, 100, 1)
+rbInsert(treeA, 50, 2)
+rbInsert(treeA, 150, 3)
+rbInsert(treeA, 25, 4)
+rbInsert(treeA, 75, 5)
+rbInsert(treeA, 125, 6)
+rbInsert(treeA, 175, 7)
+check(rbVerify(treeA) == 1, "case1 red-black invariants")
+removedOrder = []
+i = 0
+while (i < 7) {
+    removedOrder.push(rbDeleteMin(treeA))
+    check(rbVerify(treeA) == 1, "case1 invariants after delete min")
+    i = i + 1
+}
+check(removedOrder[0] == 4 && removedOrder[1] == 2 && removedOrder[2] == 5, "case1 first three min pids")
+check(removedOrder[3] == 1 && removedOrder[4] == 6 && removedOrder[5] == 3, "case1 middle min pids")
+check(removedOrder[6] == 7, "case1 last min pid")
+check(rbDeleteMin(treeA) == -1, "case1 delete min on empty")
+
+// Case 2: randomized deterministic insert and delete-min stress
+treeB = createRbArena()
+seed = 99173
+step = 0
+inserted = 0
+deleted = 0
+invariantFailures = 0
+while (step < 300) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    if (inserted == deleted || seed % 5 != 0) {
+        vr = (seed % 200) * 10
+        rbInsert(treeB, vr, inserted + 1000)
+        inserted = inserted + 1
+    } else {
+        rbDeleteMin(treeB)
+        deleted = deleted + 1
+    }
+    if (step % 10 == 0) {
+        if (rbVerify(treeB) != 1) {
+            invariantFailures = invariantFailures + 1
+        }
+    }
+    step = step + 1
+}
+while (deleted < inserted) {
+    rbDeleteMin(treeB)
+    deleted = deleted + 1
+}
+if (rbVerify(treeB) != 1) {
+    invariantFailures = invariantFailures + 1
+}
+check(invariantFailures == 0, "case2 randomized red-black tree invariant failures")
+check(treeB[6][0] == 0 && treeB[7][0] == 0, "case2 tree drained to empty")
+print("  Randomized tree operations:", step, "invariant failures:", invariantFailures)
+
+// Case 3: CFS equal weight alternation
+func weightDelta(weight) {
+    return (1024 * 1024) / weight
+}
+
+taskPid = [0, 1]
+taskWeight = [1024, 1024]
+taskVruntime = [0, 0]
+taskRemaining = [20, 20]
+treeC = createRbArena()
+rbInsert(treeC, 0, 0)
+rbInsert(treeC, 0, 1)
+minVruntime = [0]
+runCountsEqual = [0, 0]
+tick = 0
+while (tick < 20) {
+    pid = rbDeleteMin(treeC)
+    idx = pid
+    taskVruntime[idx] = taskVruntime[idx] + weightDelta(taskWeight[idx])
+    runCountsEqual[idx] = runCountsEqual[idx] + 1
+    rbInsert(treeC, taskVruntime[idx], pid)
+    mk = rbMinKey(treeC)
+    if (mk > minVruntime[0]) { minVruntime[0] = mk }
+    tick = tick + 1
+}
+check(runCountsEqual[0] == 10 && runCountsEqual[1] == 10, "case3 equal weights share evenly")
+check(taskVruntime[0] == taskVruntime[1], "case3 equal virtual runtime after even ticks")
+check(rbVerify(treeC) == 1, "case3 tree invariants after ticks")
+
+// Case 4: weighted fairness with nice zero and nice one
+taskPid = [0, 1]
+taskWeight = [1024, 820]
+taskVruntime = [0, 0]
+treeD = createRbArena()
+rbInsert(treeD, 0, 0)
+rbInsert(treeD, 0, 1)
+countsWeighted = [0, 0]
+tick = 0
+while (tick < 1000) {
+    pid = rbDeleteMin(treeD)
+    idx = pid
+    taskVruntime[idx] = taskVruntime[idx] + weightDelta(taskWeight[idx])
+    countsWeighted[idx] = countsWeighted[idx] + 1
+    rbInsert(treeD, taskVruntime[idx], pid)
+    tick = tick + 1
+}
+check(countsWeighted[0] + countsWeighted[1] == 1000, "case4 total ticks")
+check(countsWeighted[0] > 545 && countsWeighted[0] < 565, "case4 heavier task share near 55.5 percent")
+check(countsWeighted[1] < 455 && countsWeighted[1] > 435, "case4 lighter task share near 44.5 percent")
+check(taskVruntime[0] > 0 && taskVruntime[1] > 0, "case4 virtual runtimes advanced")
+check(rbVerify(treeD) == 1, "case4 tree invariants after weighted run")
+print("  Weighted run counts:", countsWeighted[0], countsWeighted[1])
+
+// Case 5: sleep and wake clamps virtual runtime to minVruntime
+treeE = createRbArena()
+rbInsert(treeE, 0, 10)
+rbInsert(treeE, 0, 11)
+vrE = [0, 0]
+minVrun = [0]
+tick = 0
+while (tick < 20) {
+    pid = rbDeleteMin(treeE)
+    idx = pid - 10
+    vrE[idx] = vrE[idx] + 1024
+    rbInsert(treeE, vrE[idx], pid)
+    mk = rbMinKey(treeE)
+    if (mk > minVrun[0]) { minVrun[0] = mk }
+    tick = tick + 1
+}
+sleepPid = rbDeleteMin(treeE)
+sleepIdx = sleepPid - 10
+savedV = vrE[sleepIdx]
+tick = 0
+while (tick < 20) {
+    activePid = rbDeleteMin(treeE)
+    activeIdx = activePid - 10
+    vrE[activeIdx] = vrE[activeIdx] + 1024
+    rbInsert(treeE, vrE[activeIdx], activePid)
+    mk = rbMinKey(treeE)
+    if (mk > minVrun[0]) { minVrun[0] = mk }
+    tick = tick + 1
+}
+wakeV = savedV
+if (wakeV < minVrun[0]) {
+    wakeV = minVrun[0]
+}
+vrE[sleepIdx] = wakeV
+rbInsert(treeE, wakeV, sleepPid)
+check(wakeV == minVrun[0], "case5 wake vruntime clamped to min")
+check(vrE[sleepIdx] == minVrun[0], "case5 stored vruntime updated on wake")
+check(rbVerify(treeE) == 1, "case5 tree invariants after sleep wake loop")
+tick = 0
+while (tick < 4) {
+    pid = rbDeleteMin(treeE)
+    idx = pid - 10
+    vrE[idx] = vrE[idx] + 1024
+    rbInsert(treeE, vrE[idx], pid)
+    tick = tick + 1
+}
+check(rbVerify(treeE) == 1, "case5 tree invariants after post wake ticks")
+
+// Explicit wakeup clamp and no-clamp checks on fresh trees
+treeF = createRbArena()
+rbInsert(treeF, 5000, 20)
+rbInsert(treeF, 6000, 21)
+minVrunF = rbMinKey(treeF)
+wakeVruntime = 1000
+if (wakeVruntime < minVrunF) {
+    wakeVruntime = minVrunF
+}
+rbInsert(treeF, wakeVruntime, 10)
+check(wakeVruntime == 5000, "case5 wake vruntime clamped to min")
+check(rbDeleteMin(treeF) == 10, "case5 clamped task runs first")
+check(rbVerify(treeF) == 1, "case5 final tree invariants")
+
+treeG = createRbArena()
+rbInsert(treeG, 5000, 30)
+rbInsert(treeG, 9000, 31)
+wakeLater = 8000
+if (wakeLater < rbMinKey(treeG)) {
+    wakeLater = rbMinKey(treeG)
+}
+rbInsert(treeG, wakeLater, 32)
+check(wakeLater == 8000, "case5 late wake vruntime preserved")
+check(rbDeleteMin(treeG) == 30, "case5 earlier task still runs first")
+check(rbVerify(treeG) == 1, "case5 treeG invariants")
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] completelyFairSchedulerVirtualRuntime verified in", elapsed, "ms")
+} else {
+    print("[FAIL] completelyFairSchedulerVirtualRuntime had", failureCount[0], "assertion failures")
+}
