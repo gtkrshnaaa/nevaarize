@@ -1,0 +1,263 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Genetic algorithm for 0/1 knapsack with roulette selection, crossover and mutation
+print("=== Nevaarize Genetic Algorithm Knapsack Population Fitness ===")
+
+failRef = [0]
+
+func check(cond, label, fails) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+itemCount = 8
+capacity = 32
+itemValues = [12, 9, 15, 7, 11, 8, 13, 6]
+itemWeights = [6, 4, 7, 3, 5, 4, 8, 2]
+
+func nextRandom(state) {
+    nextVal = (state[0] * 1103515245 + 12345) & 2147483647
+    state[0] = nextVal
+    return nextVal
+}
+
+func cloneChromosome(ch) {
+    copy = []
+    i = 0
+    while (i < ch.size()) {
+        copy.push(ch[i])
+        i = i + 1
+    }
+    return copy
+}
+
+func chromosomeWeight(ch) {
+    total = 0
+    i = 0
+    while (i < itemCount) {
+        if (ch[i] == 1) {
+            total = total + itemWeights[i]
+        }
+        i = i + 1
+    }
+    return total
+}
+
+func chromosomeValue(ch) {
+    total = 0
+    i = 0
+    while (i < itemCount) {
+        if (ch[i] == 1) {
+            total = total + itemValues[i]
+        }
+        i = i + 1
+    }
+    return total
+}
+
+func chromosomeFitness(ch) {
+    if (chromosomeWeight(ch) > capacity) {
+        return 0
+    }
+    return chromosomeValue(ch)
+}
+
+func greedyChromosome() {
+    used = [0, 0, 0, 0, 0, 0, 0, 0]
+    bits = [0, 0, 0, 0, 0, 0, 0, 0]
+    remaining = capacity
+    step = 0
+    while (step < itemCount) {
+        bestIdx = -1
+        i = 0
+        while (i < itemCount) {
+            if (used[i] == 0) {
+                if (bestIdx == -1) {
+                    bestIdx = i
+                } elif (itemValues[i] * itemWeights[bestIdx] > itemValues[bestIdx] * itemWeights[i]) {
+                    bestIdx = i
+                }
+            }
+            i = i + 1
+        }
+        used[bestIdx] = 1
+        if (itemWeights[bestIdx] <= remaining) {
+            bits[bestIdx] = 1
+            remaining = remaining - itemWeights[bestIdx]
+        }
+        step = step + 1
+    }
+    return bits
+}
+
+func randomChromosome(rng) {
+    ch = []
+    i = 0
+    while (i < itemCount) {
+        ch.push((nextRandom(rng) >> 16) % 2)
+        i = i + 1
+    }
+    return ch
+}
+
+func rouletteSelect(pop, totalFit, rng) {
+    if (totalFit <= 0) {
+        return 0
+    }
+    target = nextRandom(rng) % totalFit
+    acc = 0
+    i = 0
+    while (i < pop.size()) {
+        acc = acc + chromosomeFitness(pop[i])
+        if (target < acc) {
+            return i
+        }
+        i = i + 1
+    }
+    return pop.size() - 1
+}
+
+func runGenetic(seedVal, popSize, generations) {
+    rng = [seedVal]
+    pop = []
+    pop.push(greedyChromosome())
+    while (pop.size() < popSize) {
+        pop.push(randomChromosome(rng))
+    }
+    bestValue = -1
+    bestBits = greedyChromosome()
+    gen = 0
+    while (gen < generations) {
+        totalFit = 0
+        i = 0
+        while (i < pop.size()) {
+            fit = chromosomeFitness(pop[i])
+            totalFit = totalFit + fit
+            if (fit > bestValue) {
+                bestValue = fit
+                bestBits = cloneChromosome(pop[i])
+            }
+            i = i + 1
+        }
+        bestIdx = 0
+        bestIdxFit = chromosomeFitness(pop[0])
+        i = 1
+        while (i < pop.size()) {
+            fit = chromosomeFitness(pop[i])
+            if (fit > bestIdxFit) {
+                bestIdxFit = fit
+                bestIdx = i
+            }
+            i = i + 1
+        }
+        newPop = []
+        newPop.push(cloneChromosome(pop[bestIdx]))
+        while (newPop.size() < popSize) {
+            parentA = pop[rouletteSelect(pop, totalFit, rng)]
+            parentB = pop[rouletteSelect(pop, totalFit, rng)]
+            child = []
+            if (((nextRandom(rng) >> 5) % 100) < 80) {
+                cut = (nextRandom(rng) >> 8) % itemCount
+                i = 0
+                while (i < itemCount) {
+                    if (i < cut) {
+                        child.push(parentA[i])
+                    } else {
+                        child.push(parentB[i])
+                    }
+                    i = i + 1
+                }
+            } else {
+                child = cloneChromosome(parentA)
+            }
+            i = 0
+            while (i < itemCount) {
+                if (((nextRandom(rng) >> 5) % 100) < 6) {
+                    child[i] = 1 - child[i]
+                }
+                i = i + 1
+            }
+            newPop.push(child)
+        }
+        pop = newPop
+        gen = gen + 1
+    }
+    // Evaluate final population once after last generation
+    i = 0
+    while (i < pop.size()) {
+        fit = chromosomeFitness(pop[i])
+        if (fit > bestValue) {
+            bestValue = fit
+            bestBits = cloneChromosome(pop[i])
+        }
+        i = i + 1
+    }
+    return [bestValue, bestBits]
+}
+
+func bruteForceOptimal() {
+    best = 0
+    mask = 0
+    while (mask < 256) {
+        w = 0
+        v = 0
+        i = 0
+        while (i < itemCount) {
+            if ((mask & (1 << i)) != 0) {
+                w = w + itemWeights[i]
+                v = v + itemValues[i]
+            }
+            i = i + 1
+        }
+        if (w <= capacity && v > best) {
+            best = v
+        }
+        mask = mask + 1
+    }
+    return best
+}
+
+greedy = greedyChromosome()
+greedyValue = chromosomeFitness(greedy)
+optimalValue = bruteForceOptimal()
+check(chromosomeWeight(greedy) <= capacity, "greedy chromosome exceeds capacity", failRef)
+check(greedyValue == optimalValue, "greedy should match brute force optimum for this dataset", failRef)
+
+// Boundary fitness evaluations
+emptyCh = [0, 0, 0, 0, 0, 0, 0, 0]
+allCh = [1, 1, 1, 1, 1, 1, 1, 1]
+check(chromosomeFitness(emptyCh) == 0, "empty chromosome fitness should be zero", failRef)
+check(chromosomeFitness(allCh) == 0, "overweight chromosome fitness should be zero", failRef)
+check(chromosomeValue(allCh) == 81 && chromosomeWeight(allCh) == 39, "all items totals mismatch", failRef)
+
+runOne = runGenetic(123456, 24, 60)
+check(runOne[0] == optimalValue, "genetic algorithm should preserve and find optimum", failRef)
+check(chromosomeWeight(runOne[1]) <= capacity, "genetic best chromosome is infeasible", failRef)
+check(chromosomeValue(runOne[1]) == runOne[0], "genetic best value mismatch with chromosome", failRef)
+
+runTwo = runGenetic(123456, 24, 60)
+check(runTwo[0] == runOne[0], "genetic algorithm not deterministic on seed", failRef)
+sameBits = 1
+i = 0
+while (i < itemCount) {
+    if (runTwo[1][i] != runOne[1][i]) {
+        sameBits = 0
+    }
+    i = i + 1
+}
+check(sameBits == 1, "genetic best chromosome not deterministic on seed", failRef)
+
+print("  population size: 24, generations: 60")
+print("  brute force optimum:", optimalValue)
+print("  greedy initial value:", greedyValue)
+print("  genetic best value:", runOne[0], "weight:", chromosomeWeight(runOne[1]))
+
+if (failRef[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] geneticAlgorithmKnapsackPopulationFitness verified in", elapsed, "ms")
+} else {
+    print("[FAIL] geneticAlgorithmKnapsackPopulationFitness had", failRef[0], "assertion failures")
+}
