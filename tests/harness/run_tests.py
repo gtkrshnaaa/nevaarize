@@ -21,6 +21,16 @@ def run_unit():
         print(output[-2000:])
         return False
     print("[PASS] unitStdlib")
+    limit_script = ROOT / "tests" / "harness" / "limitBuffer.nva"
+    env = os.environ.copy()
+    env["NEVAARIZE_BUFFER_MAX_BYTES"] = "64"
+    proc = subprocess.run([str(BINARY), str(limit_script)], capture_output=True, text=True, timeout=30, env=env)
+    output = proc.stdout + proc.stderr
+    if proc.returncode != 0 or "[PASS]" not in output or "[FAIL]" in output:
+        print("[FAIL] bufferLimit")
+        print(output[-2000:])
+        return False
+    print("[PASS] bufferLimit")
     return True
 
 

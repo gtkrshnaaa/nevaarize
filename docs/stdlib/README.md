@@ -21,7 +21,9 @@ import stdlib <moduleName> as <alias>
 | `json` | RFC 8259 JSON parser, serializer, and dynamic key-value tree extractor | [json.md](./json.md) |
 | `csv` | High-throughput delimiter-separated tabular data parser and formatter | [csv.md](./csv.md) |
 | `claw` | Web data crawling, HTML tag extraction, CSS selection, and export pipelines | [claw.md](./claw.md) |
-| `string` | String manipulation, splitting, trimming, and character encoding operations | [string.md](./string.md) |
+| `string` | String manipulation, splitting, joining, repeat, UTF-8 validation, and character encoding operations | [string.md](./string.md) |
+| `buffer` | Mutable byte/string buffers with reserved capacity, UTF-8 code point appends, limits, and deterministic release | [buffer.md](./buffer.md) |
+| `harness` | Headless JSON transport primitives, line framing, locked frame writes, diagnostics, and transport metrics | [harness.md](./harness.md) |
 
 ## Global Built-in Functions
 

@@ -314,6 +314,12 @@ case "$MODE" in
         echo "[OK] Harness verification finished successfully."
         ;;
 
+    harness-bench)
+        echo "[*] Running headless JSON harness and stdlib benchmarks..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/harness/run_benchmarks.py"
+        echo "[OK] Harness benchmarks finished."
+        ;;
+
     verify)
         echo "[*] Running complete multi-layer Nevaarize verification pipeline..."
         run_sandbox bash -c "
@@ -371,6 +377,7 @@ case "$MODE" in
         echo "  fuzz [seconds]        Run libFuzzer on frontend and JIT for N seconds each"
         echo "  quarantine            Run quarantine test suite across rich code samples"
         echo "  harness               Run headless JSON harness protocol and stdlib tests"
+        echo "  harness-bench         Run headless JSON harness and stdlib benchmarks"
         echo "  examples              Run comprehensive example runner (examples/runExamples.sh)"
         echo "  run <script.nva>      Execute script inside container"
         echo "  asan <script.nva>     Execute script under AddressSanitizer & LeakSanitizer"

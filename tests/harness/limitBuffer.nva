@@ -1,0 +1,29 @@
+import stdlib buffer as b
+import stdlib time as t
+
+start = t.millis()
+buf = b.create(0)
+failures = 0
+i = 0
+while (i < 100) {
+    rc = b.append(buf, "x")
+    if (i < 64) {
+        if (rc != i + 1) {
+            failures = failures + 1
+        }
+    } else {
+        if (rc != -1) {
+            failures = failures + 1
+        }
+    }
+    i = i + 1
+}
+if (b.length(buf) != 64) {
+    failures = failures + 1
+}
+b.free(buf)
+if (failures == 0) {
+    print("[PASS] bufferLimit verified in", t.millis() - start, "ms")
+} else {
+    print("[FAIL] bufferLimit failures:", failures)
+}

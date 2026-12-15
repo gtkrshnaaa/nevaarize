@@ -20,7 +20,18 @@ Strings support method-call syntax on instances directly (`strVal.method()`) as 
 - `indexOf(str, substr)` / `str.indexOf(substr)`: Returns the 0-based index of the first occurrence of `substr`, or `-1` if not found.
 - `startsWith(str, prefix)` / `str.startsWith(prefix)`: Returns `1` if string begins with `prefix`, else `0`.
 - `endsWith(str, suffix)` / `str.endsWith(suffix)`: Returns `1` if string ends with `suffix`, else `0`.
-- `length(str)` / `str.length()`: Returns the number of bytes or characters in the string.
+- `length(str)` / `str.length()`: Returns the number of bytes in the string.
+- `byteLength(str)` / `str.byteLength()`: Returns the byte length of the UTF-8 string.
+- `join(array, delimiter)` / `str.join(delim)`: Joins string elements with a delimiter using a single reserved output allocation.
+- `repeat(str, count)` / `str.repeat(count)`: Repeats a string with a bounded upper limit.
+- `isValidUtf8(str)` / `str.isValidUtf8()`: Returns `1` for strict valid UTF-8, otherwise `0`.
+- `charCodeAt(str, index)` / `str.charCodeAt(index)`: Returns the unsigned byte value at index or `-1`.
+
+### Performance Notes
+
+- `split` and `replace` use bounded byte scanning without repeatedly erasing prefixes.
+- `contains`, `indexOf`, `startsWith`, and `endsWith` scan direct string buffers without temporary copies.
+- Repeated concatenation in hot paths should use `stdlib buffer` builders with reserved capacity rather than immutable string `+` loops.
 
 ### String Manipulation Example
 

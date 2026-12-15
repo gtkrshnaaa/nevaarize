@@ -209,6 +209,10 @@ Source Code (.nva)
 | **Time** | `import stdlib time as t` | `t.clock()`, `t.nanos()`, `t.sleep()`, `t.format()` |
 | **IO** | `import stdlib io as io` | `io.Input()`, `io.Println()`, `io.Write()` |
 | **AI** | `import stdlib ai as ai` | Tensor ops, layers, optimizers, model persistence |
+| **JSON** | `import stdlib json as j` | Strict parse, deterministic stringify, validation, token scan |
+| **String** | `import stdlib string as s` | Split, join, repeat, replace, UTF-8 validation, search |
+| **Buffer** | `import stdlib buffer as b` | Mutable builders with reserved capacity and release |
+| **Harness** | `import stdlib harness as h` | Headless JSON line transport, locked frame writes, metrics |
 
 ---
 

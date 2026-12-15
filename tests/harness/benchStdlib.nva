@@ -1,0 +1,71 @@
+import stdlib buffer as b
+import stdlib string as s
+import stdlib json as j
+import stdlib time as t
+
+buf = b.create(1024)
+start = t.millis()
+i = 0
+while (i < 200000) {
+    b.append(buf, "x")
+    i = i + 1
+}
+print("buffer_append_200k_ms=", t.millis() - start, "buffer_bytes=", b.length(buf))
+b.free(buf)
+
+text = ""
+start = t.millis()
+i = 0
+while (i < 4000) {
+    text = text + "ab"
+    i = i + 1
+}
+print("string_concat_4k_ms=", t.millis() - start, "concat_bytes=", s.byteLength(text))
+
+csvLine = s.repeat("abcdef,", 2000)
+start = t.millis()
+i = 0
+parts = []
+while (i < 100) {
+    parts = s.split(csvLine, ",")
+    i = i + 1
+}
+print("string_split_100x_ms=", t.millis() - start, "split_parts=", parts.size())
+
+start = t.millis()
+i = 0
+replaced = ""
+while (i < 200) {
+    replaced = s.replace(csvLine, ",", "::")
+    i = i + 1
+}
+print("string_replace_200x_ms=", t.millis() - start, "replace_bytes=", s.byteLength(replaced))
+
+doc = "{\"data\":\"" + s.repeat("abcdefghij", 100) + "\",\"n\":42}"
+parsed = j.ParseJSONString(doc)
+start = t.millis()
+i = 0
+while (i < 1000) {
+    parsed = j.ParseJSONString(doc)
+    i = i + 1
+}
+print("json_parse_1kb_1000x_ms=", t.millis() - start, "json_doc_bytes=", s.byteLength(doc))
+
+start = t.millis()
+i = 0
+serialized = ""
+while (i < 1000) {
+    serialized = j.Stringify(parsed)
+    i = i + 1
+}
+print("json_stringify_1kb_1000x_ms=", t.millis() - start, "json_out_bytes=", s.byteLength(serialized))
+
+start = t.millis()
+i = 0
+totalSize = 0
+while (i < 500) {
+    tokens = j.Tokenize(doc)
+    totalSize = totalSize + tokens.size()
+    i = i + 1
+}
+print("json_tokenize_1kb_500x_ms=", t.millis() - start, "token_total=", totalSize)
