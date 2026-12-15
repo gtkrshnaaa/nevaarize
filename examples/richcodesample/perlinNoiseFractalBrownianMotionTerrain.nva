@@ -1,0 +1,190 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Perlin gradient noise and octave fractal Brownian motion terrain heightmap.
+
+print("=== Nevaarize Perlin Noise Fractal Brownian Motion Terrain Suite ===")
+
+failures = [0]
+
+func expect(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func fade(v) {
+    return v * v * v * (v * (v * 6.0 - 15.0) + 10.0)
+}
+
+func lerp(a, b, u) {
+    return a + u * (b - a)
+}
+
+func absVal(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+func gradDot(ix, iy, dx, dy) {
+    gradIdx = (ix * 73856093 + iy * 19349663) % 8
+    if (gradIdx < 0) {
+        gradIdx = gradIdx + 8
+    }
+    if (gradIdx == 0) {
+        return dx
+    } elif (gradIdx == 1) {
+        return -dx
+    } elif (gradIdx == 2) {
+        return dy
+    } elif (gradIdx == 3) {
+        return -dy
+    } elif (gradIdx == 4) {
+        return (dx + dy) * 0.70710678
+    } elif (gradIdx == 5) {
+        return (-dx + dy) * 0.70710678
+    } elif (gradIdx == 6) {
+        return (dx - dy) * 0.70710678
+    }
+    return (-dx - dy) * 0.70710678
+}
+
+func splitCoord(value) {
+    whole = 0
+    frac = value
+    while (frac >= 1.0) {
+        frac = frac - 1.0
+        whole = whole + 1
+    }
+    return [whole, frac]
+}
+
+func perlin2D(x, y) {
+    xParts = splitCoord(x)
+    yParts = splitCoord(y)
+    x0 = xParts[0]
+    y0 = yParts[0]
+    xf = xParts[1]
+    yf = yParts[1]
+    u = fade(xf)
+    v = fade(yf)
+    n00 = gradDot(x0, y0, xf, yf)
+    n10 = gradDot(x0 + 1, y0, xf - 1.0, yf)
+    n01 = gradDot(x0, y0 + 1, xf, yf - 1.0)
+    n11 = gradDot(x0 + 1, y0 + 1, xf - 1.0, yf - 1.0)
+    ix0 = lerp(n00, n10, u)
+    ix1 = lerp(n01, n11, u)
+    return lerp(ix0, ix1, v)
+}
+
+func fbm(x, y, octaves) {
+    total = 0.0
+    amplitude = 1.0
+    frequency = 1.0
+    norm = 0.0
+    o = 0
+    while (o < octaves) {
+        total = total + perlin2D(x * frequency, y * frequency) * amplitude
+        norm = norm + amplitude
+        amplitude = amplitude * 0.5
+        frequency = frequency * 2.0
+        o = o + 1
+    }
+    return total / norm
+}
+
+func runSuite() {
+sampleA = perlin2D(1.35, 2.75)
+sampleB = perlin2D(1.35, 2.75)
+expect(sampleA == sampleB, "perlin noise is deterministic")
+
+latticeOk = 1
+latticePoints = [[0.0, 0.0], [4.0, 7.0], [2.0, 3.0], [9.0, 1.0]]
+i = 0
+while (i < latticePoints.size()) {
+    p = latticePoints[i]
+    val = perlin2D(p[0], p[1])
+    if (absVal(val) > 0.000001) {
+        latticeOk = 0
+    }
+    i = i + 1
+}
+expect(latticeOk == 1, "perlin noise vanishes at integer lattice points")
+
+fbmA = fbm(1.25, 3.75, 4)
+fbmB = fbm(1.25, 3.75, 4)
+expect(fbmA == fbmB, "fractal brownian motion is deterministic")
+expect(absVal(fbmA) <= 1.5, "fbm sample stays within bounded amplitude")
+
+gridSize = 12
+raw = []
+minVal = 1000.0
+maxVal = -1000.0
+r = 0
+while (r < gridSize) {
+    row = []
+    c = 0
+    while (c < gridSize) {
+        h = fbm(r * 0.15 + 0.37, c * 0.17 + 0.51, 4)
+        row.push(h)
+        if (h < minVal) {
+            minVal = h
+        }
+        if (h > maxVal) {
+            maxVal = h
+        }
+        c = c + 1
+    }
+    raw.push(row)
+    r = r + 1
+}
+expect(maxVal - minVal > 0.05, "heightmap spans a nonzero elevation range")
+expect(minVal > -2.0 && maxVal < 2.0, "raw fbm heights stay bounded")
+
+span = maxVal - minVal
+normalized = []
+rangeOk = 1
+r = 0
+while (r < gridSize) {
+    row = []
+    c = 0
+    while (c < gridSize) {
+        nh = (raw[r][c] - minVal) / span
+        if (nh < 0.0 || nh > 1.0) {
+            rangeOk = 0
+        }
+        row.push(nh)
+        c = c + 1
+    }
+    normalized.push(row)
+    r = r + 1
+}
+expect(rangeOk == 1, "normalized terrain heights lie in unit interval")
+
+diffSum = 0.0
+diffCount = 0
+r = 0
+while (r < gridSize) {
+    c = 0
+    while (c < gridSize - 1) {
+        diffSum = diffSum + absVal(normalized[r][c + 1] - normalized[r][c])
+        diffCount = diffCount + 1
+        c = c + 1
+    }
+    r = r + 1
+}
+avgDiff = diffSum / diffCount
+expect(avgDiff < 0.75, "adjacent terrain cells vary smoothly")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] perlinNoiseFractalBrownianMotionTerrain verified in", elapsed, "ms")
+} else {
+    print("[FAIL] perlinNoiseFractalBrownianMotionTerrain had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
