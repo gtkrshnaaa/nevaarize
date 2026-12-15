@@ -1,0 +1,307 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Scatter gather query aggregator over sharded rows with merged partial results
+print("=== Nevaarize Scatter Gather Query Merged Results ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func rowBefore(a, b) {
+    if (a[2] != b[2]) {
+        return a[2] > b[2]
+    }
+    return a[0] < b[0]
+}
+
+func sortedById(rows) {
+    sorted = []
+    i = 0
+    while (i < rows.size()) {
+        rec = rows[i]
+        pos = sorted.size()
+        sorted.push(rec)
+        while (pos > 0 && sorted[pos][0] < sorted[pos - 1][0]) {
+            tmp = sorted[pos - 1]
+            sorted[pos - 1] = sorted[pos]
+            sorted[pos] = tmp
+            pos = pos - 1
+        }
+        i = i + 1
+    }
+    return sorted
+}
+
+func sortedByScore(rows) {
+    sorted = []
+    i = 0
+    while (i < rows.size()) {
+        rec = rows[i]
+        pos = sorted.size()
+        sorted.push(rec)
+        while (pos > 0 && rowBefore(sorted[pos], sorted[pos - 1])) {
+            tmp = sorted[pos - 1]
+            sorted[pos - 1] = sorted[pos]
+            sorted[pos] = tmp
+            pos = pos - 1
+        }
+        i = i + 1
+    }
+    return sorted
+}
+
+func firstK(rows, k) {
+    out = []
+    i = 0
+    while (i < rows.size() && i < k) {
+        out.push(rows[i])
+        i = i + 1
+    }
+    return out
+}
+
+func localTopK(rows, k) {
+    if (k <= 0) {
+        return []
+    }
+    return firstK(sortedByScore(rows), k)
+}
+
+func localCategoryAggregate(rows) {
+    agg = {}
+    i = 0
+    while (i < rows.size()) {
+        rec = rows[i]
+        cat = rec[1]
+        amt = rec[2]
+        if (!agg.has(cat)) {
+            agg[cat] = [0, 0]
+        }
+        cur = agg[cat]
+        agg[cat] = [cur[0] + 1, cur[1] + amt]
+        i = i + 1
+    }
+    return agg
+}
+
+func localFilter(rows, minAmount) {
+    out = []
+    i = 0
+    while (i < rows.size()) {
+        if (rows[i][2] >= minAmount) {
+            out.push(rows[i])
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func scatterAggregate(shards) {
+    partials = []
+    i = 0
+    while (i < shards.size()) {
+        partials.push(localCategoryAggregate(shards[i]))
+        i = i + 1
+    }
+    return partials
+}
+
+func gatherAggregate(partials) {
+    merged = {}
+    i = 0
+    while (i < partials.size()) {
+        part = partials[i]
+        cats = part.keys()
+        j = 0
+        while (j < cats.size()) {
+            cat = cats[j]
+            rec = part[cat]
+            if (!merged.has(cat)) {
+                merged[cat] = [0, 0]
+            }
+            cur = merged[cat]
+            merged[cat] = [cur[0] + rec[0], cur[1] + rec[1]]
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return merged
+}
+
+func scatterTopK(shards, k) {
+    partials = []
+    i = 0
+    while (i < shards.size()) {
+        partials.push(localTopK(shards[i], k))
+        i = i + 1
+    }
+    return partials
+}
+
+func gatherTopK(partials, k) {
+    if (k <= 0) {
+        return []
+    }
+    allRows = []
+    i = 0
+    while (i < partials.size()) {
+        part = partials[i]
+        j = 0
+        while (j < part.size()) {
+            allRows.push(part[j])
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return firstK(sortedByScore(allRows), k)
+}
+
+func scatterFilter(shards, minAmount) {
+    partials = []
+    i = 0
+    while (i < shards.size()) {
+        partials.push(localFilter(shards[i], minAmount))
+        i = i + 1
+    }
+    return partials
+}
+
+func gatherFilter(partials) {
+    allRows = []
+    i = 0
+    while (i < partials.size()) {
+        part = partials[i]
+        j = 0
+        while (j < part.size()) {
+            allRows.push(part[j])
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return sortedById(allRows)
+}
+
+func sumAmounts(rows) {
+    total = 0
+    i = 0
+    while (i < rows.size()) {
+        total = total + rows[i][2]
+        i = i + 1
+    }
+    return total
+}
+
+func idsOf(rows) {
+    out = []
+    i = 0
+    while (i < rows.size()) {
+        out.push(rows[i][0])
+        i = i + 1
+    }
+    return out
+}
+
+func flatRows(shards) {
+    all = []
+    i = 0
+    while (i < shards.size()) {
+        j = 0
+        while (j < shards[i].size()) {
+            all.push(shards[i][j])
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return all
+}
+
+func runSuite() {
+shards = [
+    [[1, "A", 40], [2, "B", 70], [3, "A", 70]],
+    [[4, "C", 55], [5, "A", 15]],
+    [[6, "B", 90], [7, "C", 45], [8, "A", 85]],
+    []
+]
+allRows = flatRows(shards)
+expect(allRows.size() == 8, "dataset must contain eight rows across four shards")
+expect(shards[3].size() == 0, "fourth shard must be empty boundary")
+
+// Aggregation query scatter gather
+partAgg = scatterAggregate(shards)
+expect(partAgg.size() == 4, "aggregate scatter must touch four shards")
+mergedAgg = gatherAggregate(partAgg)
+expect(mergedAgg.has("A") && mergedAgg.has("B") && mergedAgg.has("C"), "merged aggregate has all categories")
+expect(mergedAgg["A"][0] == 4 && mergedAgg["A"][1] == 210, "category A count and sum mismatch")
+expect(mergedAgg["B"][0] == 2 && mergedAgg["B"][1] == 160, "category B count and sum mismatch")
+expect(mergedAgg["C"][0] == 2 && mergedAgg["C"][1] == 100, "category C count and sum mismatch")
+totalCount = mergedAgg["A"][0] + mergedAgg["B"][0] + mergedAgg["C"][0]
+totalSum = mergedAgg["A"][1] + mergedAgg["B"][1] + mergedAgg["C"][1]
+expect(totalCount == 8 && totalSum == 470, "merged totals must match dataset")
+
+// Merge order must not change aggregate result
+revPartials = []
+i = partAgg.size() - 1
+while (i >= 0) {
+    revPartials.push(partAgg[i])
+    i = i - 1
+}
+revMerged = gatherAggregate(revPartials)
+expect(revMerged["A"][0] == 4 && revMerged["A"][1] == 210, "reverse merge A mismatch")
+expect(revMerged["B"][0] == 2 && revMerged["B"][1] == 160, "reverse merge B mismatch")
+expect(revMerged["C"][0] == 2 && revMerged["C"][1] == 100, "reverse merge C mismatch")
+
+// Top K query with deterministic tie break by smaller id
+partTop = scatterTopK(shards, 3)
+expect(partTop.size() == 4, "top k scatter must touch four shards")
+expect(partTop[3].size() == 0, "empty shard returns empty local top k")
+globalTop3 = gatherTopK(partTop, 3)
+topIds3 = idsOf(globalTop3)
+expect(topIds3.size() == 3, "global top three must have three rows")
+expect(topIds3[0] == 6 && topIds3[1] == 8 && topIds3[2] == 2, "global top three order and tie break mismatch")
+expect(globalTop3[0][2] == 90 && globalTop3[1][2] == 85 && globalTop3[2][2] == 70, "global top three amounts mismatch")
+
+globalTop4 = gatherTopK(scatterTopK(shards, 4), 4)
+topIds4 = idsOf(globalTop4)
+expect(topIds4.size() == 4 && topIds4[3] == 3, "fourth place tie must order id 2 then id 3")
+topZero = gatherTopK(scatterTopK(shards, 0), 0)
+expect(topZero.size() == 0, "top zero boundary returns empty")
+topNone = gatherTopK([], 3)
+expect(topNone.size() == 0, "no partials yields empty top k")
+topAll = gatherTopK(scatterTopK(shards, 20), 20)
+expect(topAll.size() == 8, "k above dataset size returns all rows")
+expect(topAll[7][0] == 5, "last row by score must be id 5")
+
+// Filtered query with inclusive threshold
+partFilter = scatterFilter(shards, 70)
+expect(partFilter.size() == 4, "filter scatter must touch four shards")
+filteredRows = gatherFilter(partFilter)
+filterIds = idsOf(filteredRows)
+expect(filterIds.size() == 4, "filter at threshold 70 must return four rows")
+expect(filterIds[0] == 2 && filterIds[1] == 3 && filterIds[2] == 6 && filterIds[3] == 8, "filtered ids sorted mismatch")
+expect(sumAmounts(filteredRows) == 315, "filtered sum mismatch")
+filterHigherIds = idsOf(gatherFilter(scatterFilter(shards, 71)))
+expect(filterHigherIds.size() == 2, "threshold above exact tie drops tied rows")
+
+// Empty result boundary
+emptyFiltered = gatherFilter(scatterFilter(shards, 1000))
+expect(emptyFiltered.size() == 0 && sumAmounts(emptyFiltered) == 0, "high threshold yields empty result")
+emptyAgg = gatherAggregate([])
+expect(emptyAgg.keys().size() == 0, "empty partial aggregate merge yields empty map")
+localTopOne = gatherTopK(scatterTopK(shards, 1), 1)
+expect(localTopOne.size() == 1 && localTopOne[0][0] == 6, "local top one per shard gathers global max")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] scatterGatherQueryMergedResults verified in", elapsed, "ms")
+} else {
+    print("[FAIL] scatterGatherQueryMergedResults had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
