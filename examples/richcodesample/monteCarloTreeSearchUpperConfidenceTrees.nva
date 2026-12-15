@@ -1,0 +1,295 @@
+import stdlib time as t
+import stdlib math as m
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Monte Carlo Tree Search Upper Confidence Trees ===")
+
+failures = 0
+
+func nearWithTolerance(a, b, tol) {
+    d = a - b
+    if (d < 0.0) { d = -d }
+    if (d < tol) { return 1 }
+    return 0
+}
+
+func newTreeNode(tr, pile, parent, action, turn) {
+    idx = tr[0].size()
+    tr[0].push(pile)
+    tr[1].push(parent)
+    tr[2].push([])
+    tr[3].push(0)
+    tr[4].push(0)
+    tr[5].push(action)
+    tr[6].push(turn)
+    if (parent != -1) {
+        tr[2][parent].push(idx)
+    }
+    return idx
+}
+
+func createSearchTree(startPile) {
+    tr = [[], [], [], [], [], [], []]
+    newTreeNode(tr, startPile, -1, 0, 0)
+    return tr
+}
+
+func uctScore(parentVisits, childVisits, childWins, c) {
+    if (childVisits <= 0) {
+        return 1000000.0
+    }
+    pv = parentVisits * 1.0
+    if (pv < 1.0) { pv = 1.0 }
+    exploit = (childWins * 1.0) / (childVisits * 1.0)
+    explore = c * m.Sqrt(m.Log(pv) / (childVisits * 1.0))
+    return exploit + explore
+}
+
+func selectBestChild(tr, nodeIdx, c) {
+    children = tr[2][nodeIdx]
+    if (children.size() == 0) { return -1 }
+    i = 0
+    while (i < children.size()) {
+        if (tr[3][children[i]] == 0) { return children[i] }
+        i = i + 1
+    }
+    parentVisits = tr[3][nodeIdx]
+    bestChild = children[0]
+    bestScore = uctScore(parentVisits, tr[3][bestChild], tr[4][bestChild], c)
+    i = 1
+    while (i < children.size()) {
+        cidx = children[i]
+        score = uctScore(parentVisits, tr[3][cidx], tr[4][cidx], c)
+        if (score > bestScore) {
+            bestScore = score
+            bestChild = cidx
+        }
+        i = i + 1
+    }
+    return bestChild
+}
+
+func findUntriedMove(tr, nodeIdx) {
+    pile = tr[0][nodeIdx]
+    if (pile <= 0) { return 0 }
+    maxMove = 3
+    if (pile < maxMove) { maxMove = pile }
+    children = tr[2][nodeIdx]
+    action = 1
+    while (action <= maxMove) {
+        found = 0
+        j = 0
+        while (j < children.size()) {
+            if (tr[5][children[j]] == action) { found = 1 }
+            j = j + 1
+        }
+        if (found == 0) { return action }
+        action = action + 1
+    }
+    return 0
+}
+
+func terminalReward(tr, nodeIdx) {
+    if (tr[6][nodeIdx] == 1) { return 1 }
+    return 0
+}
+
+func rollout(tr, nodeIdx, rng) {
+    pile = tr[0][nodeIdx]
+    if (pile <= 0) {
+        return terminalReward(tr, nodeIdx)
+    }
+    turn = tr[6][nodeIdx]
+    lastMover = -1
+    guard = 0
+    while (pile > 0 && guard < 256) {
+        maxTake = 3
+        if (pile < maxTake) { maxTake = pile }
+        rng[0] = (rng[0] * 1103515245 + 12345) % 2147483648
+        take = (rng[0] % maxTake) + 1
+        pile = pile - take
+        lastMover = turn
+        turn = 1 - turn
+        guard = guard + 1
+    }
+    if (lastMover == 0) { return 1 }
+    return 0
+}
+
+func runMcts(startPile, iterations, c) {
+    tr = createSearchTree(startPile)
+    rng = [13579]
+    sim = 0
+    while (sim < iterations) {
+        nodeIdx = 0
+        guard = 0
+        while (guard < 64) {
+            if (tr[0][nodeIdx] == 0) { break }
+            untried = findUntriedMove(tr, nodeIdx)
+            if (untried != 0) { break }
+            nodeIdx = selectBestChild(tr, nodeIdx, c)
+            if (nodeIdx == -1) { break }
+            guard = guard + 1
+        }
+        if (tr[0][nodeIdx] > 0) {
+            untried = findUntriedMove(tr, nodeIdx)
+            if (untried != 0) {
+                turn = tr[6][nodeIdx]
+                newIdx = newTreeNode(tr, tr[0][nodeIdx] - untried, nodeIdx, untried, 1 - turn)
+                nodeIdx = newIdx
+            }
+        }
+        reward = rollout(tr, nodeIdx, rng)
+        back = nodeIdx
+        backGuard = 0
+        while (back != -1 && backGuard < 64) {
+            tr[3][back] = tr[3][back] + 1
+            tr[4][back] = tr[4][back] + reward
+            back = tr[1][back]
+            backGuard = backGuard + 1
+        }
+        sim = sim + 1
+    }
+    rootChildren = tr[2][0]
+    chosenAction = 0
+    if (rootChildren.size() > 0) {
+        bestIdx = rootChildren[0]
+        bestVisits = tr[3][bestIdx]
+        i = 1
+        while (i < rootChildren.size()) {
+            ci = rootChildren[i]
+            if (tr[3][ci] > bestVisits) {
+                bestVisits = tr[3][ci]
+                bestIdx = ci
+            }
+            i = i + 1
+        }
+        chosenAction = tr[5][bestIdx]
+    }
+    return [tr, chosenAction, tr[3][0], tr[4][0]]
+}
+
+func childVisitSum(tr) {
+    total = 0
+    children = tr[2][0]
+    i = 0
+    while (i < children.size()) {
+        total = total + tr[3][children[i]]
+        i = i + 1
+    }
+    return total
+}
+
+func rootTreeMatches(trA, trB) {
+    chA = trA[2][0]
+    chB = trB[2][0]
+    if (chA.size() != chB.size()) { return 0 }
+    i = 0
+    while (i < chA.size()) {
+        a = chA[i]
+        b = chB[i]
+        if (trA[5][a] != trB[5][b]) { return 0 }
+        if (trA[3][a] != trB[3][b]) { return 0 }
+        if (trA[4][a] != trB[4][b]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+// UCT score ordering and numeric check
+highRate = uctScore(10, 5, 4, 1.4)
+lowRate = uctScore(10, 5, 1, 1.4)
+if (highRate <= lowRate) {
+    failures = failures + 1
+    print("  [FAIL] UCT exploitation ordering mismatch")
+}
+fewVisits = uctScore(100, 1, 0, 1.4)
+manyVisits = uctScore(100, 100, 0, 1.4)
+if (fewVisits <= manyVisits) {
+    failures = failures + 1
+    print("  [FAIL] UCT exploration bonus ordering mismatch")
+}
+numericScore = uctScore(16, 4, 2, 2.0)
+if (nearWithTolerance(numericScore, 2.165109, 0.01) == 0) {
+    failures = failures + 1
+    print("  [FAIL] UCT numeric score mismatch:", numericScore)
+}
+unvisitedScore = uctScore(10, 0, 0, 1.4)
+if (unvisitedScore <= uctScore(10, 1, 1, 1.4)) {
+    failures = failures + 1
+    print("  [FAIL] UCT unvisited priority mismatch")
+}
+
+// MCTS on take one to three subtraction game from pile nine
+resultA = runMcts(9, 250, 1.4)
+treeA = resultA[0]
+chosenA = resultA[1]
+rootVisitsA = resultA[2]
+rootWinsA = resultA[3]
+if (rootVisitsA != 250) {
+    failures = failures + 1
+    print("  [FAIL] MCTS root visit total mismatch")
+}
+if (chosenA < 1 || chosenA > 3) {
+    failures = failures + 1
+    print("  [FAIL] MCTS chosen action outside legal range")
+}
+if (rootWinsA < 0 || rootWinsA > rootVisitsA) {
+    failures = failures + 1
+    print("  [FAIL] MCTS root win total mismatch")
+}
+if (treeA[2][0].size() != 3) {
+    failures = failures + 1
+    print("  [FAIL] MCTS root expansion count mismatch")
+}
+if (childVisitSum(treeA) != rootVisitsA) {
+    failures = failures + 1
+    print("  [FAIL] MCTS child visit conservation mismatch")
+}
+
+// Identical seeds and parameters produce identical search trees
+resultB = runMcts(9, 250, 1.4)
+treeB = resultB[0]
+if (resultB[1] != chosenA || resultB[2] != rootVisitsA || resultB[3] != rootWinsA) {
+    failures = failures + 1
+    print("  [FAIL] MCTS deterministic summary mismatch")
+}
+if (rootTreeMatches(treeA, treeB) == 0) {
+    failures = failures + 1
+    print("  [FAIL] MCTS deterministic tree structure mismatch")
+}
+
+// Single legal move always takes the final stone and wins
+resultSingle = runMcts(1, 20, 1.4)
+treeSingle = resultSingle[0]
+if (resultSingle[1] != 1 || resultSingle[2] != 20 || resultSingle[3] != 20) {
+    failures = failures + 1
+    print("  [FAIL] MCTS single move terminal win mismatch")
+}
+if (treeSingle[2][0].size() != 1 || childVisitSum(treeSingle) != 20) {
+    failures = failures + 1
+    print("  [FAIL] MCTS single move tree statistics mismatch")
+}
+
+// Terminal starting state has no legal actions
+resultDone = runMcts(0, 5, 1.4)
+treeDone = resultDone[0]
+if (resultDone[1] != 0 || resultDone[2] != 5 || resultDone[3] != 0) {
+    failures = failures + 1
+    print("  [FAIL] MCTS terminal start mismatch")
+}
+if (treeDone[2][0].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] MCTS terminal start expanded children")
+}
+
+print("  UCT numeric score:", numericScore)
+print("  Pile nine chosen action and root wins:", chosenA, rootWinsA)
+print("  Pile nine root visits:", rootVisitsA, "child sum:", childVisitSum(treeA))
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] monteCarloTreeSearchUpperConfidenceTrees verified in", elapsed, "ms")
+} else {
+    print("[FAIL] monteCarloTreeSearchUpperConfidenceTrees had", failures, "assertion failures")
+}
