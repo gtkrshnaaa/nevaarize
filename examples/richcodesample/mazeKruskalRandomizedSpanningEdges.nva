@@ -1,0 +1,219 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Randomized Kruskal maze generator using edge weights and disjoint set union.
+
+print("=== Nevaarize Maze Kruskal Randomized Spanning Edges Suite ===")
+
+failures = [0]
+
+func expect(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func dsuFind(parent, x) {
+    cur = x
+    while (parent[cur] != cur) {
+        parent[cur] = parent[parent[cur]]
+        cur = parent[cur]
+    }
+    return cur
+}
+
+func dsuUnion(parent, rank, a, b) {
+    ra = dsuFind(parent, a)
+    rb = dsuFind(parent, b)
+    if (ra == rb) {
+        return 0
+    }
+    if (rank[ra] < rank[rb]) {
+        parent[ra] = rb
+    } elif (rank[ra] > rank[rb]) {
+        parent[rb] = ra
+    } else {
+        parent[rb] = ra
+        rank[ra] = rank[ra] + 1
+    }
+    return 1
+}
+
+func edgeWeight(seed, idx) {
+    x = (seed * 131 + idx * 977 + 12345) % 2147483647
+    x = (x * 48271) % 2147483647
+    if (x < 0) {
+        x = -x
+    }
+    return x
+}
+
+func generateKruskal(rows, cols, seed) {
+    cellCount = rows * cols
+    edges = []
+    r = 0
+    while (r < rows) {
+        c = 0
+        while (c < cols) {
+            u = r * cols + c
+            if (c + 1 < cols) {
+                edges.push([0, u, u + 1])
+            }
+            if (r + 1 < rows) {
+                edges.push([0, u, u + cols])
+            }
+            c = c + 1
+        }
+        r = r + 1
+    }
+    i = 0
+    while (i < edges.size()) {
+        edges[i][0] = edgeWeight(seed, i) * 1000 + i
+        i = i + 1
+    }
+    i = 1
+    while (i < edges.size()) {
+        cur = edges[i]
+        j = i - 1
+        while (j >= 0 && edges[j][0] > cur[0]) {
+            edges[j + 1] = edges[j]
+            j = j - 1
+        }
+        edges[j + 1] = cur
+        i = i + 1
+    }
+    parent = []
+    rank = []
+    i = 0
+    while (i < cellCount) {
+        parent.push(i)
+        rank.push(0)
+        i = i + 1
+    }
+    accepted = []
+    i = 0
+    while (i < edges.size()) {
+        e = edges[i]
+        if (dsuUnion(parent, rank, e[1], e[2]) == 1) {
+            accepted.push([e[1], e[2]])
+        }
+        i = i + 1
+    }
+    return accepted
+}
+
+func edgesEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i][0] != b[i][0] || a[i][1] != b[i][1]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func countReachable(rows, cols, edges) {
+    cellCount = rows * cols
+    adj = []
+    i = 0
+    while (i < cellCount) {
+        adj.push([])
+        i = i + 1
+    }
+    i = 0
+    while (i < edges.size()) {
+        u = edges[i][0]
+        v = edges[i][1]
+        adj[u].push(v)
+        adj[v].push(u)
+        i = i + 1
+    }
+    seen = []
+    i = 0
+    while (i < cellCount) {
+        seen.push(0)
+        i = i + 1
+    }
+    queue = [0]
+    seen[0] = 1
+    head = 0
+    reached = 1
+    while (head < queue.size()) {
+        u = queue[head]
+        head = head + 1
+        k = 0
+        while (k < adj[u].size()) {
+            v = adj[u][k]
+            if (seen[v] == 0) {
+                seen[v] = 1
+                queue.push(v)
+                reached = reached + 1
+            }
+            k = k + 1
+        }
+    }
+    return reached
+}
+
+func absVal(x) {
+    if (x < 0) {
+        return -x
+    }
+    return x
+}
+
+func runSuite() {
+rows = 6
+cols = 6
+cellCount = rows * cols
+mazeA = generateKruskal(rows, cols, 2024)
+mazeB = generateKruskal(rows, cols, 2024)
+mazeC = generateKruskal(2, 2, 99)
+
+expect(mazeA.size() == cellCount - 1, "perfect maze has cells minus one passages")
+expect(countReachable(rows, cols, mazeA) == cellCount, "all maze cells are connected")
+expect(edgesEqual(mazeA, mazeB) == 1, "same seed reproduces identical spanning tree")
+
+adjacentOk = 1
+i = 0
+while (i < mazeA.size()) {
+    u = mazeA[i][0]
+    v = mazeA[i][1]
+    ur = u / cols
+    uc = u % cols
+    vr = v / cols
+    vc = v % cols
+    dist = absVal(ur - vr) + absVal(uc - vc)
+    if (dist != 1) {
+        adjacentOk = 0
+    }
+    i = i + 1
+}
+expect(adjacentOk == 1, "carved passages connect adjacent cells only")
+
+expect(mazeC.size() == 3, "two by two maze has three passages")
+expect(countReachable(2, 2, mazeC) == 4, "two by two maze is connected")
+
+single = generateKruskal(1, 1, 7)
+expect(single.size() == 0, "single cell maze has no passages")
+
+testParent = [0, 1]
+testRank = [0, 0]
+firstUnion = dsuUnion(testParent, testRank, 0, 1)
+secondUnion = dsuUnion(testParent, testRank, 0, 1)
+expect(firstUnion == 1 && secondUnion == 0, "union find rejects cycle edges")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] mazeKruskalRandomizedSpanningEdges verified in", elapsed, "ms")
+} else {
+    print("[FAIL] mazeKruskalRandomizedSpanningEdges had", failures[0], "assertion failures")
+}
+}
+
+runSuite()
