@@ -49,6 +49,7 @@ CXXFLAGS_STRESS := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZ
 CXXFLAGS_ASAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
 CXXFLAGS_UBSAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -DDEBUG -MMD -MP
 CXXFLAGS_FUZZ := -std=c++23 -Wall -Wextra -g -O1 -fsanitize=fuzzer,address -fno-omit-frame-pointer -DDEBUG
+CLANG_FUZZ_OK := $(shell if command -v clang++ >/dev/null 2>&1; then f=$$(clang++ -print-file-name=libclang_rt.fuzzer-x86_64.a 2>/dev/null); if [ -f "$$f" ]; then echo yes; else echo no; fi; else echo no; fi)
 
 # Include path
 INCLUDES := -I$(INC_DIR) -I$(STDLIB_INC)
@@ -147,7 +148,7 @@ $(BUILD_DIR)/ubsan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/ubsan/stdlib
 fuzz: $(TARGET_FUZZ_FRONTEND) $(TARGET_FUZZ_JIT) $(TARGET_FUZZ_JSON)
 
 $(TARGET_FUZZ_FRONTEND): tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
-	@if command -v clang++ >/dev/null 2>&1; then \
+	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
 		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	else \
 		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
@@ -155,7 +156,7 @@ $(TARGET_FUZZ_FRONTEND): tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp
 	@echo "Fuzzer build complete: $@"
 
 $(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
-	@if command -v clang++ >/dev/null 2>&1; then \
+	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
 		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_jit.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	else \
 		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
@@ -163,7 +164,7 @@ $(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES
 	@echo "Fuzzer build complete: $@"
 
 $(TARGET_FUZZ_JSON): tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
-	@if command -v clang++ >/dev/null 2>&1; then \
+	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
 		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_json.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	else \
 		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
@@ -341,3 +342,4 @@ help:
 -include $(OBJECTS_DEBUG:.o=.d)
 -include $(OBJECTS_STRESS:.o=.d)
 -include $(OBJECTS_ASAN:.o=.d)
+-include $(OBJECTS_UBSAN:.o=.d)
