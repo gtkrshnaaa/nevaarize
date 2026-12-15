@@ -1,0 +1,220 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Bump pointer memory arena with contiguous allocations and O(1) bulk reset.
+// Arena layout: [capacity, memory, offset, generation, liveAllocs, totalAlloc, totalResets, failedAlloc]
+
+print("=== Nevaarize Memory Arena Bulk Reset Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] memoryArenaBulkResetContiguous " + label)
+    }
+    return 0
+}
+
+func createArena(capacity) {
+    if (capacity < 0) {
+        capacity = 0
+    }
+    memory = []
+    i = 0
+    while (i < capacity) {
+        memory.push(0)
+        i = i + 1
+    }
+    return [capacity, memory, 0, 1, 0, 0, 0, 0]
+}
+
+func alignUp(value, align) {
+    if (align < 1) {
+        align = 1
+    }
+    rem = value % align
+    if (rem == 0) {
+        return value
+    }
+    return value + (align - rem)
+}
+
+func allocBlock(arena, size, align, tag) {
+    if (size <= 0) {
+        arena[7] = arena[7] + 1
+        return [-1, 0, 0, 0]
+    }
+    if (align < 1) {
+        align = 1
+    }
+    start = alignUp(arena[2], align)
+    if (start + size > arena[0]) {
+        arena[7] = arena[7] + 1
+        return [-1, 0, 0, 0]
+    }
+    memory = arena[1]
+    i = 0
+    while (i < size) {
+        memory[start + i] = (tag + i) % 251
+        i = i + 1
+    }
+    arena[2] = start + size
+    arena[4] = arena[4] + 1
+    arena[5] = arena[5] + 1
+    return [start, size, arena[3], tag]
+}
+
+func isValidHandle(arena, handle) {
+    if (handle[0] < 0) {
+        return 0
+    }
+    if (handle[1] <= 0) {
+        return 0
+    }
+    if (handle[2] != arena[3]) {
+        return 0
+    }
+    if (handle[0] + handle[1] > arena[2]) {
+        return 0
+    }
+    return 1
+}
+
+func verifyHandle(arena, handle) {
+    if (isValidHandle(arena, handle) == 0) {
+        return 0
+    }
+    memory = arena[1]
+    base = handle[0]
+    size = handle[1]
+    tag = handle[3]
+    i = 0
+    while (i < size) {
+        if (memory[base + i] != (tag + i) % 251) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Bulk reset only advances generation and cursor; backing memory is not swept.
+func resetArena(arena) {
+    arena[2] = 0
+    arena[3] = arena[3] + 1
+    arena[4] = 0
+    arena[6] = arena[6] + 1
+    return 0
+}
+
+arena = createArena(256)
+check(arena[0] == 256 && arena[2] == 0 && arena[3] == 1 && arena[4] == 0, "fresh arena header")
+check(arena[1].size() == 256 && arena[4] == 0, "fresh arena zeroed backing store")
+
+h1 = allocBlock(arena, 10, 1, 7)
+check(h1[0] == 0 && h1[1] == 10 && h1[2] == 1 && h1[3] == 7, "first allocation metadata")
+check(verifyHandle(arena, h1) == 1 && arena[2] == 10 && arena[4] == 1, "first allocation pattern and cursor")
+
+h2 = allocBlock(arena, 5, 4, 23)
+check(h2[0] == 12 && h2[1] == 5 && h2[2] == 1, "aligned allocation rounds offset to multiple of four")
+check(arena[1][10] == 0 && arena[1][11] == 0, "alignment padding remains untouched")
+check(verifyHandle(arena, h2) == 1 && arena[2] == 17, "second allocation pattern and cursor")
+
+h3 = allocBlock(arena, 20, 8, 41)
+check(h3[0] == 24 && h3[1] == 20 && arena[2] == 44, "aligned allocation rounds offset to multiple of eight")
+j = 17
+while (j < 24) {
+    check(arena[1][j] == 0, "padding gap byte stays zero")
+    j = j + 1
+}
+check(verifyHandle(arena, h3) == 1 && arena[4] == 3, "third allocation pattern and live count")
+
+beforeOffset = arena[2]
+badZero = allocBlock(arena, 0, 1, 5)
+badNeg = allocBlock(arena, -3, 4, 5)
+check(badZero[0] == -1 && badNeg[0] == -1, "nonpositive sizes rejected")
+check(arena[2] == beforeOffset && arena[4] == 3 && arena[7] == 2, "rejected sizes leave cursor and live count unchanged")
+
+h4 = allocBlock(arena, 4, 0, 99)
+check(h4[0] == 44 && h4[1] == 4 && verifyHandle(arena, h4) == 1, "alignment below one coerced to byte alignment")
+check(arena[2] == 48 && arena[4] == 4, "cursor advances after unaligned allocation")
+
+remaining = arena[0] - arena[2]
+hFill = allocBlock(arena, remaining, 1, 55)
+check(hFill[0] == 48 && hFill[1] == 208 && arena[2] == 256, "exact fit allocation fills remaining capacity")
+check(verifyHandle(arena, hFill) == 1 && arena[4] == 5, "exact fit pattern valid")
+
+beforeFail = arena[7]
+badOverflow = allocBlock(arena, 1, 1, 60)
+check(badOverflow[0] == -1, "overflow allocation rejected")
+check(arena[2] == 256 && arena[4] == 5 && arena[7] == beforeFail + 1, "overflow leaves arena unchanged")
+check(verifyHandle(arena, h1) == 1 && verifyHandle(arena, h2) == 1 && verifyHandle(arena, h3) == 1, "live patterns survive failed allocation")
+
+resetArena(arena)
+check(arena[2] == 0 && arena[3] == 2 && arena[4] == 0 && arena[6] == 1, "bulk reset advances generation and clears cursor")
+check(isValidHandle(arena, h1) == 0 && isValidHandle(arena, hFill) == 0 && verifyHandle(arena, h2) == 0, "stale handles invalid after reset")
+check(arena[1][0] == 7 && arena[1][12] == 23, "lazy reset preserves backing bytes")
+
+hNew = allocBlock(arena, 8, 1, 100)
+check(hNew[0] == 0 && hNew[1] == 8 && hNew[2] == 2 && verifyHandle(arena, hNew) == 1, "new allocation after reset starts at base offset")
+check(arena[1][0] == 100 && arena[1][7] == 107, "new allocation overwrites backing bytes")
+check(isValidHandle(arena, h1) == 0 && isValidHandle(arena, hNew) == 1, "generation separates old and new handles")
+check(arena[2] == 8 && arena[4] == 1 && arena[5] == 6, "counters after first post reset allocation")
+
+zeroArena = createArena(0)
+check(zeroArena[1].size() == 0 && zeroArena[2] == 0, "zero capacity arena initializes empty")
+zBad = allocBlock(zeroArena, 1, 1, 1)
+check(zBad[0] == -1 && zeroArena[2] == 0 && zeroArena[7] == 1, "zero capacity arena rejects allocation")
+resetArena(zeroArena)
+check(zeroArena[3] == 2 && zeroArena[2] == 0 && zeroArena[6] == 1, "zero capacity arena reset increments generation")
+
+arenaS = createArena(128)
+round = 0
+resetsDone = 0
+stressFailures = 0
+successful = 0
+roundSuccess = 0
+while (round < 30) {
+    resetArena(arenaS)
+    resetsDone = resetsDone + 1
+    roundSuccess = 0
+    k = 0
+    while (k < 14) {
+        size = (round * 3 + k * 5) % 9 + 1
+        alignList = [1, 2, 4, 8]
+        align = alignList[k % 4]
+        tag = round * 17 + k * 3 + 1
+        handle = allocBlock(arenaS, size, align, tag)
+        if (handle[0] >= 0) {
+            successful = successful + 1
+            roundSuccess = roundSuccess + 1
+            if (verifyHandle(arenaS, handle) == 0) {
+                stressFailures = stressFailures + 1
+            }
+            if (arenaS[2] > arenaS[0]) {
+                stressFailures = stressFailures + 1
+            }
+        }
+        k = k + 1
+    }
+    if (arenaS[4] != roundSuccess) {
+        stressFailures = stressFailures + 1
+    }
+    if (arenaS[3] != resetsDone + 1) {
+        stressFailures = stressFailures + 1
+    }
+    if (arenaS[6] != resetsDone) {
+        stressFailures = stressFailures + 1
+    }
+    round = round + 1
+}
+check(stressFailures == 0 && successful > 0, "repeated reset and allocation stress valid")
+check(resetsDone == 30 && arenaS[6] == 30 && arenaS[3] == 31, "reset generation and counter totals")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] memoryArenaBulkResetContiguous verified in", elapsed, "ms")
+} else {
+    print("[FAIL] memoryArenaBulkResetContiguous had", fails[0], "failed assertions")
+}
