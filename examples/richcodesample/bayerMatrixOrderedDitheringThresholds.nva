@@ -1,0 +1,289 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Bayer Matrix Ordered Dithering Thresholds ===")
+
+failures = 0
+
+func makeBaseBayer() {
+    return [
+        [0, 2],
+        [3, 1]
+    ]
+}
+
+func expandBayer(mat) {
+    n = mat.size()
+    out = []
+    y = 0
+    while (y < 2 * n) {
+        row = []
+        x = 0
+        while (x < 2 * n) {
+            row.push(0)
+            x = x + 1
+        }
+        out.push(row)
+        y = y + 1
+    }
+    y = 0
+    while (y < n) {
+        x = 0
+        while (x < n) {
+            base = mat[y][x] * 4
+            out[y][x] = base
+            out[y][x + n] = base + 2
+            out[y + n][x] = base + 3
+            out[y + n][x + n] = base + 1
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return out
+}
+
+func isBayerPermutation(mat) {
+    n = mat.size()
+    seen = []
+    i = 0
+    while (i < n * n) {
+        seen.push(0)
+        i = i + 1
+    }
+    y = 0
+    while (y < n) {
+        x = 0
+        while (x < n) {
+            v = mat[y][x]
+            if (v < 0 || v >= n * n) { return 0 }
+            if (seen[v] != 0) { return 0 }
+            seen[v] = 1
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return 1
+}
+
+func matMatches(mat, expected) {
+    if (mat.size() != expected.size()) { return 0 }
+    y = 0
+    while (y < mat.size()) {
+        if (mat[y].size() != expected[y].size()) { return 0 }
+        x = 0
+        while (x < mat[y].size()) {
+            if (mat[y][x] != expected[y][x]) { return 0 }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return 1
+}
+
+func ditherOrdered(img, mat) {
+    n = mat.size()
+    out = []
+    y = 0
+    while (y < img.size()) {
+        row = []
+        x = 0
+        while (x < img[y].size()) {
+            threshold = (mat[y % n][x % n] + 0.5) * 255.0 / (n * n * 1.0)
+            if (img[y][x] >= threshold) {
+                row.push(255)
+            } else {
+                row.push(0)
+            }
+            x = x + 1
+        }
+        out.push(row)
+        y = y + 1
+    }
+    return out
+}
+
+func countWhite(img) {
+    cnt = 0
+    y = 0
+    while (y < img.size()) {
+        x = 0
+        while (x < img[y].size()) {
+            if (img[y][x] == 255) {
+                cnt = cnt + 1
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return cnt
+}
+
+func isBinary(img) {
+    y = 0
+    while (y < img.size()) {
+        x = 0
+        while (x < img[y].size()) {
+            v = img[y][x]
+            if (v != 0 && v != 255) { return 0 }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return 1
+}
+
+baseMat = makeBaseBayer()
+if (matMatches(baseMat, [[0, 2], [3, 1]]) == 0) {
+    failures = failures + 1
+    print("  [FAIL] base 2x2 matrix mismatch")
+}
+if (isBayerPermutation(baseMat) == 0) {
+    failures = failures + 1
+    print("  [FAIL] base 2x2 permutation invalid")
+}
+
+matFour = expandBayer(baseMat)
+matEight = expandBayer(matFour)
+if (isBayerPermutation(matFour) == 0) {
+    failures = failures + 1
+    print("  [FAIL] 4x4 matrix permutation invalid")
+}
+if (isBayerPermutation(matEight) == 0) {
+    failures = failures + 1
+    print("  [FAIL] 8x8 matrix permutation invalid")
+}
+
+expectedFourCorner = [
+    [0, 8],
+    [12, 4]
+]
+cornerOk = 1
+y = 0
+while (y < 2) {
+    x = 0
+    while (x < 2) {
+        if (matFour[y][x] != expectedFourCorner[y][x]) { cornerOk = 0 }
+        x = x + 1
+    }
+    y = y + 1
+}
+if (cornerOk == 0) {
+    failures = failures + 1
+    print("  [FAIL] 4x4 recursive quadrant scaling mismatch")
+}
+
+scaleOk = 1
+y = 0
+while (y < 4) {
+    x = 0
+    while (x < 4) {
+        if (matEight[y][x] != matFour[y][x] * 4) { scaleOk = 0 }
+        x = x + 1
+    }
+    y = y + 1
+}
+if (scaleOk == 0) {
+    failures = failures + 1
+    print("  [FAIL] 8x8 recursive quadrant scaling mismatch")
+}
+
+// 4x4 dithering on uniform patches
+uniform64 = [
+    [64, 64, 64, 64],
+    [64, 64, 64, 64],
+    [64, 64, 64, 64],
+    [64, 64, 64, 64]
+]
+uniform128 = [
+    [128, 128, 128, 128],
+    [128, 128, 128, 128],
+    [128, 128, 128, 128],
+    [128, 128, 128, 128]
+]
+uniform0 = [
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0]
+]
+uniform255 = [
+    [255, 255, 255, 255],
+    [255, 255, 255, 255],
+    [255, 255, 255, 255],
+    [255, 255, 255, 255]
+]
+out64 = ditherOrdered(uniform64, matFour)
+out128 = ditherOrdered(uniform128, matFour)
+out0 = ditherOrdered(uniform0, matFour)
+out255 = ditherOrdered(uniform255, matFour)
+
+if (isBinary(out64) == 0 || countWhite(out64) != 4) {
+    failures = failures + 1
+    print("  [FAIL] 4x4 gray 64 dither count mismatch")
+}
+if (isBinary(out128) == 0 || countWhite(out128) != 8) {
+    failures = failures + 1
+    print("  [FAIL] 4x4 gray 128 dither count mismatch")
+}
+if (countWhite(out0) != 0) {
+    failures = failures + 1
+    print("  [FAIL] 4x4 black dither mismatch")
+}
+if (countWhite(out255) != 16) {
+    failures = failures + 1
+    print("  [FAIL] 4x4 white dither mismatch")
+}
+
+// 2x2 exact dithering cases
+grayTwoByTwo = [
+    [128, 128],
+    [128, 128]
+]
+outTwo = ditherOrdered(grayTwoByTwo, baseMat)
+if (countWhite(outTwo) != 2) {
+    failures = failures + 1
+    print("  [FAIL] 2x2 gray dither count mismatch")
+}
+
+rampTwo = [
+    [0, 64],
+    [128, 192]
+]
+outRamp = ditherOrdered(rampTwo, baseMat)
+expectedRamp = [
+    [0, 0],
+    [0, 255]
+]
+if (matMatches(outRamp, expectedRamp) == 0) {
+    failures = failures + 1
+    print("  [FAIL] 2x2 ramp dither pattern mismatch")
+}
+
+// 8x8 dithering on uniform mid tone
+uniformEight = []
+y = 0
+while (y < 8) {
+    row = []
+    x = 0
+    while (x < 8) {
+        row.push(128)
+        x = x + 1
+    }
+    uniformEight.push(row)
+    y = y + 1
+}
+outEight = ditherOrdered(uniformEight, matEight)
+if (isBinary(outEight) == 0 || countWhite(outEight) != 32) {
+    failures = failures + 1
+    print("  [FAIL] 8x8 gray dither count mismatch")
+}
+
+print("  4x4 level counts:", countWhite(out64), countWhite(out128))
+print("  8x8 mid tone white count:", countWhite(outEight))
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] bayerMatrixOrderedDitheringThresholds verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bayerMatrixOrderedDitheringThresholds had", failures, "assertion failures")
+}
