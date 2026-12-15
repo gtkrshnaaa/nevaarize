@@ -1,0 +1,285 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Michael-Scott Lock-Free Linked Queue CAS ===")
+
+func createMsQueue() {
+    return [[-1], [-1], 0, 0, [], 0, 0, []]
+}
+
+func allocNode(state, value) {
+    vals = state[0]
+    nexts = state[1]
+    idx = vals.size()
+    vals.push(value)
+    nexts.push(-1)
+    return idx
+}
+
+func createEnqThread(value) {
+    return [0, value, -1, -1, -1, 0, 0, -1]
+}
+
+func enqueueStep(state, th) {
+    phase = th[0]
+    if (phase == 0) {
+        node = allocNode(state, th[1])
+        th[2] = node
+        th[0] = 1
+        return 1
+    }
+    if (phase == 1) {
+        nexts = state[1]
+        tail = state[3]
+        th[3] = tail
+        th[4] = nexts[tail]
+        th[0] = 2
+        return 1
+    }
+    if (phase == 2) {
+        obsTail = th[3]
+        obsNext = th[4]
+        nexts = state[1]
+        if (nexts[obsTail] != obsNext) {
+            state[5] = state[5] + 1
+            th[0] = 1
+            return 1
+        }
+        if (obsNext == -1) {
+            nexts[obsTail] = th[2]
+            state[4].push(th[1])
+            th[7] = obsTail
+            th[0] = 3
+            return 1
+        }
+        if (state[3] == obsTail) {
+            state[3] = obsNext
+            state[6] = state[6] + 1
+        } else {
+            state[5] = state[5] + 1
+        }
+        th[0] = 1
+        return 1
+    }
+    if (phase == 3) {
+        if (state[3] == th[7]) {
+            state[3] = th[2]
+        } else {
+            state[5] = state[5] + 1
+        }
+        th[5] = 1
+        th[0] = 4
+        return 1
+    }
+    return 0
+}
+
+func createDeqThread() {
+    return [0, 0, 0, -1, -1, 0, 0, -1]
+}
+
+func dequeueStep(state, th) {
+    phase = th[0]
+    if (phase == 0) {
+        head = state[2]
+        tail = state[3]
+        nexts = state[1]
+        th[3] = head
+        th[4] = nexts[head]
+        th[7] = tail
+        th[0] = 1
+        return 1
+    }
+    if (phase == 1) {
+        obsHead = th[3]
+        obsTail = th[7]
+        obsNext = th[4]
+        nexts = state[1]
+        if (state[2] != obsHead) {
+            state[5] = state[5] + 1
+            th[0] = 0
+            return 1
+        }
+        if (nexts[obsHead] != obsNext) {
+            state[5] = state[5] + 1
+            th[0] = 0
+            return 1
+        }
+        if (obsHead == obsTail) {
+            if (obsNext == -1) {
+                th[5] = 1
+                th[6] = -1
+                th[0] = 2
+                return 1
+            }
+            if (state[3] == obsTail) {
+                state[3] = obsNext
+                state[6] = state[6] + 1
+            } else {
+                state[5] = state[5] + 1
+            }
+            th[0] = 0
+            return 1
+        }
+        if (obsNext == -1) {
+            state[5] = state[5] + 1
+            th[0] = 0
+            return 1
+        }
+        if (state[2] == obsHead) {
+            state[2] = obsNext
+            value = state[0][obsNext]
+            th[6] = value
+            th[5] = 1
+            th[0] = 2
+            state[7].push(value)
+        } else {
+            state[5] = state[5] + 1
+            th[0] = 0
+        }
+        return 1
+    }
+    return 0
+}
+
+func syncEnqueue(state, value) {
+    th = createEnqThread(value)
+    guard = 0
+    while (th[5] == 0 && guard < 50) {
+        enqueueStep(state, th)
+        guard = guard + 1
+    }
+    return th[5]
+}
+
+func syncDequeue(state) {
+    th = createDeqThread()
+    guard = 0
+    while (th[5] == 0 && guard < 50) {
+        dequeueStep(state, th)
+        guard = guard + 1
+    }
+    return th[6]
+}
+
+failures = 0
+
+q1 = createMsQueue()
+if (syncDequeue(q1) != -1) {
+    print("[FAIL] empty queue dequeue not empty")
+    failures = failures + 1
+}
+if (syncEnqueue(q1, 5) != 1 || syncEnqueue(q1, 9) != 1 || syncEnqueue(q1, 13) != 1) {
+    print("[FAIL] enqueue failed")
+    failures = failures + 1
+}
+if (q1[4].size() != 3 || q1[4][0] != 5 || q1[4][2] != 13) {
+    print("[FAIL] link order wrong")
+    failures = failures + 1
+}
+if (syncDequeue(q1) != 5 || syncDequeue(q1) != 9 || syncDequeue(q1) != 13) {
+    print("[FAIL] FIFO order wrong")
+    failures = failures + 1
+}
+if (syncDequeue(q1) != -1) {
+    print("[FAIL] queue not empty after drain")
+    failures = failures + 1
+}
+print("  Sequential enqueue, FIFO dequeue, and empty boundaries verified")
+
+q2 = createMsQueue()
+enqThreads = [createEnqThread(10), createEnqThread(20), createEnqThread(30)]
+guard = 0
+while (guard < 200) {
+    pending = 0
+    i = 0
+    while (i < enqThreads.size()) {
+        if (enqThreads[i][5] == 0) {
+            enqueueStep(q2, enqThreads[i])
+            pending = pending + 1
+        }
+        i = i + 1
+    }
+    if (pending == 0) {
+        break
+    }
+    guard = guard + 1
+}
+if (q2[4].size() != 3 || q2[4][0] != 10 || q2[4][1] != 20 || q2[4][2] != 30) {
+    print("[FAIL] concurrent enqueue link order mismatch")
+    failures = failures + 1
+}
+if (q2[5] == 0) {
+    print("[FAIL] expected CAS contention failures")
+    failures = failures + 1
+}
+
+deqThreads = [createDeqThread(), createDeqThread(), createDeqThread(), createDeqThread()]
+guard = 0
+while (guard < 400) {
+    pending = 0
+    i = 0
+    while (i < deqThreads.size()) {
+        if (deqThreads[i][5] == 0) {
+            dequeueStep(q2, deqThreads[i])
+            pending = pending + 1
+        }
+        i = i + 1
+    }
+    if (pending == 0) {
+        break
+    }
+    guard = guard + 1
+}
+if (q2[7].size() != 3 || q2[7][0] != 10 || q2[7][1] != 20 || q2[7][2] != 30) {
+    print("[FAIL] interleaved dequeue order mismatch")
+    failures = failures + 1
+}
+if (syncDequeue(q2) != -1) {
+    print("[FAIL] interleaved queue not drained")
+    failures = failures + 1
+}
+print("  Interleaved enqueue and dequeue CAS retries verified, CAS failures:", q2[5])
+
+q3 = createMsQueue()
+enqA = createEnqThread(100)
+enqueueStep(q3, enqA)
+enqueueStep(q3, enqA)
+enqueueStep(q3, enqA)
+if (q3[3] != 0) {
+    print("[FAIL] tail unexpectedly advanced before final CAS")
+    failures = failures + 1
+}
+enqB = createEnqThread(200)
+guard = 0
+while (enqB[5] == 0 && guard < 50) {
+    enqueueStep(q3, enqB)
+    guard = guard + 1
+}
+if (q3[6] == 0) {
+    print("[FAIL] tail helping did not trigger")
+    failures = failures + 1
+}
+if (enqA[5] == 0) {
+    enqueueStep(q3, enqA)
+}
+if (enqA[5] != 1 || enqB[5] != 1) {
+    print("[FAIL] stalled enqueue did not complete")
+    failures = failures + 1
+}
+if (q3[4].size() != 2 || q3[4][0] != 100 || q3[4][1] != 200) {
+    print("[FAIL] helped link order mismatch")
+    failures = failures + 1
+}
+if (syncDequeue(q3) != 100 || syncDequeue(q3) != 200 || syncDequeue(q3) != -1) {
+    print("[FAIL] helped queue drain mismatch")
+    failures = failures + 1
+}
+print("  Tail helping and stale tail CAS rejection verified, help count:", q3[6])
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] michaelScottLockFreeLinkedQueueCAS verified in", elapsed, "ms")
+} else {
+    print("[FAIL] michaelScottLockFreeLinkedQueueCAS failures:", failures)
+}
