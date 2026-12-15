@@ -1,0 +1,265 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Conway Game of Life Toroidal Grid ===")
+
+func makeGrid(cols, rows) {
+    grid = []
+    i = 0
+    total = cols * rows
+    while (i < total) {
+        grid.push(0)
+        i = i + 1
+    }
+    return grid
+}
+
+func wrapCoord(v, limit) {
+    w = v % limit
+    if (w < 0) {
+        w = w + limit
+    }
+    return w
+}
+
+func putAlive(grid, cols, rows, x, y) {
+    wx = wrapCoord(x, cols)
+    wy = wrapCoord(y, rows)
+    grid[wy * cols + wx] = 1
+}
+
+func getAlive(grid, cols, rows, x, y) {
+    wx = wrapCoord(x, cols)
+    wy = wrapCoord(y, rows)
+    return grid[wy * cols + wx]
+}
+
+func countNeighbors(grid, cols, rows, x, y) {
+    count = 0
+    dy = -1
+    while (dy <= 1) {
+        dx = -1
+        while (dx <= 1) {
+            if (!(dx == 0 && dy == 0)) {
+                nx = wrapCoord(x + dx, cols)
+                ny = wrapCoord(y + dy, rows)
+                count = count + grid[ny * cols + nx]
+            }
+            dx = dx + 1
+        }
+        dy = dy + 1
+    }
+    return count
+}
+
+func stepLife(grid, cols, rows) {
+    next = []
+    y = 0
+    while (y < rows) {
+        x = 0
+        while (x < cols) {
+            live = grid[y * cols + x]
+            neighbors = countNeighbors(grid, cols, rows, x, y)
+            nextState = 0
+            if (live == 1) {
+                if (neighbors == 2 || neighbors == 3) {
+                    nextState = 1
+                }
+            } else {
+                if (neighbors == 3) {
+                    nextState = 1
+                }
+            }
+            next.push(nextState)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return next
+}
+
+func countAlive(grid) {
+    total = 0
+    i = 0
+    while (i < grid.size()) {
+        total = total + grid[i]
+        i = i + 1
+    }
+    return total
+}
+
+func gridsEqual(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func placePattern(grid, cols, rows, cells, ox, oy) {
+    i = 0
+    while (i < cells.size()) {
+        putAlive(grid, cols, rows, ox + cells[i][0], oy + cells[i][1])
+        i = i + 1
+    }
+}
+
+failures = 0
+cols = 6
+rows = 6
+
+// Toroidal neighbor wrapping on corner cell.
+wrapGrid = makeGrid(cols, rows)
+putAlive(wrapGrid, cols, rows, 5, 0)
+putAlive(wrapGrid, cols, rows, 0, 5)
+putAlive(wrapGrid, cols, rows, 5, 5)
+if (countNeighbors(wrapGrid, cols, rows, 0, 0) != 3) {
+    failures = failures + 1
+    print("  [FAIL] corner wraparound neighbors not counted correctly")
+}
+putAlive(wrapGrid, cols, rows, 0, 0)
+if (countNeighbors(wrapGrid, cols, rows, 0, 0) != 3) {
+    failures = failures + 1
+    print("  [FAIL] cell must not count itself as neighbor")
+}
+wrapNext = stepLife(wrapGrid, cols, rows)
+if (getAlive(wrapNext, cols, rows, 0, 0) != 1) {
+    failures = failures + 1
+    print("  [FAIL] corner cell with three wrapped neighbors should survive")
+}
+
+// Blinker has period two.
+blinker = makeGrid(cols, rows)
+putAlive(blinker, cols, rows, 2, 3)
+putAlive(blinker, cols, rows, 3, 3)
+putAlive(blinker, cols, rows, 4, 3)
+blink1 = stepLife(blinker, cols, rows)
+if (countAlive(blink1) != 3) {
+    failures = failures + 1
+    print("  [FAIL] blinker population changed after one step")
+}
+if (getAlive(blink1, cols, rows, 3, 2) != 1 || getAlive(blink1, cols, rows, 3, 3) != 1 || getAlive(blink1, cols, rows, 3, 4) != 1) {
+    failures = failures + 1
+    print("  [FAIL] blinker did not rotate to vertical phase")
+}
+if (getAlive(blink1, cols, rows, 2, 3) != 0 || getAlive(blink1, cols, rows, 4, 3) != 0) {
+    failures = failures + 1
+    print("  [FAIL] blinker old phase cells did not die")
+}
+blink2 = stepLife(blink1, cols, rows)
+if (!gridsEqual(blink2, blinker)) {
+    failures = failures + 1
+    print("  [FAIL] blinker did not return to original after two steps")
+}
+
+// Still life block remains unchanged over four generations.
+block = makeGrid(cols, rows)
+putAlive(block, cols, rows, 1, 1)
+putAlive(block, cols, rows, 2, 1)
+putAlive(block, cols, rows, 1, 2)
+putAlive(block, cols, rows, 2, 2)
+step = 0
+while (step < 4) {
+    block = stepLife(block, cols, rows)
+    step = step + 1
+}
+if (countAlive(block) != 4) {
+    failures = failures + 1
+    print("  [FAIL] still life block population changed")
+}
+expectedBlock = makeGrid(cols, rows)
+putAlive(expectedBlock, cols, rows, 1, 1)
+putAlive(expectedBlock, cols, rows, 2, 1)
+putAlive(expectedBlock, cols, rows, 1, 2)
+putAlive(expectedBlock, cols, rows, 2, 2)
+if (!gridsEqual(block, expectedBlock)) {
+    failures = failures + 1
+    print("  [FAIL] still life block did not stay stable")
+}
+
+// Glider translates by one cell diagonally every four generations.
+gliderCells = [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]]
+glider = makeGrid(cols, rows)
+placePattern(glider, cols, rows, gliderCells, 0, 0)
+step = 0
+while (step < 4) {
+    glider = stepLife(glider, cols, rows)
+    step = step + 1
+}
+expectedGlider = makeGrid(cols, rows)
+placePattern(expectedGlider, cols, rows, gliderCells, 1, 1)
+if (!gridsEqual(glider, expectedGlider)) {
+    failures = failures + 1
+    print("  [FAIL] glider did not translate by one cell diagonally")
+}
+if (countAlive(glider) != 5) {
+    failures = failures + 1
+    print("  [FAIL] glider population not preserved")
+}
+
+// Glider seeded across toroidal boundary wraps cleanly.
+wrapGlider = makeGrid(cols, rows)
+placePattern(wrapGlider, cols, rows, gliderCells, 4, 4)
+step = 0
+while (step < 4) {
+    wrapGlider = stepLife(wrapGlider, cols, rows)
+    step = step + 1
+}
+expectedWrap = makeGrid(cols, rows)
+placePattern(expectedWrap, cols, rows, gliderCells, 5, 5)
+if (!gridsEqual(wrapGlider, expectedWrap)) {
+    failures = failures + 1
+    print("  [FAIL] wrapping glider did not match shifted torus pattern")
+}
+
+// Boundary: empty grid stays empty and dense grid population drops.
+empty = makeGrid(cols, rows)
+emptyNext = stepLife(empty, cols, rows)
+if (countAlive(emptyNext) != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty grid should remain empty")
+}
+dense = makeGrid(cols, rows)
+i = 0
+while (i < dense.size()) {
+    dense[i] = 1
+    i = i + 1
+}
+denseNext = stepLife(dense, cols, rows)
+if (countAlive(denseNext) != 0) {
+    failures = failures + 1
+    print("  [FAIL] fully dense grid should die from overcrowding")
+}
+
+// Boundary: single isolated live cell dies.
+single = makeGrid(cols, rows)
+putAlive(single, cols, rows, 3, 3)
+singleNext = stepLife(single, cols, rows)
+if (countAlive(singleNext) != 0) {
+    failures = failures + 1
+    print("  [FAIL] isolated cell should die from underpopulation")
+}
+
+// Boundary: exact three neighbors births a dead cell.
+birth = makeGrid(cols, rows)
+putAlive(birth, cols, rows, 0, 0)
+putAlive(birth, cols, rows, 1, 0)
+putAlive(birth, cols, rows, 0, 1)
+birthNext = stepLife(birth, cols, rows)
+if (getAlive(birthNext, cols, rows, 1, 1) != 1) {
+    failures = failures + 1
+    print("  [FAIL] dead cell with three neighbors should be born")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] gameOfLifeToroidalGridWrapping verified in", elapsed, "ms")
+} else {
+    print("[FAIL] gameOfLifeToroidalGridWrapping had", failures, "assertion failures")
+}
