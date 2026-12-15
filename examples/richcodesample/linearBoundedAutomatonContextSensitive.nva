@@ -1,0 +1,124 @@
+import stdlib time as t
+
+// Linear bounded automaton recognizing a^n b^n c^n within input tape bounds
+print("=== Nevaarize Linear Bounded Automaton ===")
+suiteStartTime = t.millis()
+
+func ok(cond) {
+    if (cond) { return 1 }
+    return 0
+}
+
+func runLba(tokens, maxSteps, stats) {
+    n = tokens.size()
+    tape = []
+    i = 0
+    while (i < n) {
+        tape.push(tokens[i])
+        i = i + 1
+    }
+    steps = 0
+    state = 0
+    head = 0
+    result = -1
+    if (n == 0) {
+        result = 0
+    }
+    while (result == -1 && steps < maxSteps) {
+        steps = steps + 1
+        if (head < 0 || head >= n) {
+            if (state == 4 && head >= n) {
+                result = 1
+            } else {
+                result = 0
+            }
+        } else {
+            ch = tape[head]
+            if (state == 0) {
+                if (ch == "X") {
+                    head = head + 1
+                } elif (ch == "a") {
+                    tape[head] = "X"
+                    state = 1
+                    head = head + 1
+                } elif (ch == "Y") {
+                    state = 4
+                } else {
+                    result = 0
+                }
+            } elif (state == 1) {
+                if (ch == "a" || ch == "Y") {
+                    head = head + 1
+                } elif (ch == "b") {
+                    tape[head] = "Y"
+                    state = 2
+                    head = head + 1
+                } else {
+                    result = 0
+                }
+            } elif (state == 2) {
+                if (ch == "b" || ch == "Z") {
+                    head = head + 1
+                } elif (ch == "c") {
+                    tape[head] = "Z"
+                    state = 3
+                    head = head - 1
+                } else {
+                    result = 0
+                }
+            } elif (state == 3) {
+                if (head <= 0) {
+                    state = 0
+                } else {
+                    head = head - 1
+                }
+            } elif (state == 4) {
+                if (ch == "Y" || ch == "Z") {
+                    head = head + 1
+                } else {
+                    result = 0
+                }
+            } else {
+                result = 0
+            }
+        }
+    }
+    if (result == -1) { result = 0 }
+    stats[0] = steps
+    return result
+}
+
+maxSteps = 10000
+fails = 0
+
+t1 = ["a", "b", "c"]
+s1 = [0]
+fails = fails + (1 - ok(runLba(t1, maxSteps, s1) == 1))
+fails = fails + (1 - ok(t1[0] == "a" && t1[1] == "b" && t1[2] == "c"))
+s1b = [0]
+fails = fails + (1 - ok(runLba(t1, maxSteps, s1b) == 1))
+fails = fails + (1 - ok(s1[0] == s1b[0]))
+
+fails = fails + (1 - ok(runLba(["a", "a", "b", "b", "c", "c"], maxSteps, [0]) == 1))
+fails = fails + (1 - ok(runLba(["a", "a", "a", "b", "b", "b", "c", "c", "c"], maxSteps, [0]) == 1))
+fails = fails + (1 - ok(runLba(["a", "a", "a", "a", "b", "b", "b", "b", "c", "c", "c", "c"], maxSteps, [0]) == 1))
+
+fails = fails + (1 - ok(runLba([], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a", "b"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a", "c"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["b", "a", "c"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a", "b", "c", "a", "b", "c"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a", "b", "b", "c"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a", "a", "b", "c"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a", "a", "b", "b", "c"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a", "a", "b", "b", "c", "c", "c"], maxSteps, [0]) == 0))
+fails = fails + (1 - ok(runLba(["a", "a", "a", "b", "b", "c", "c"], maxSteps, [0]) == 0))
+print("  steps for abc:", s1[0], "abc accepted:", runLba(t1, maxSteps, [0]))
+
+if (fails == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] linearBoundedAutomatonContextSensitive verified in", elapsed, "ms")
+} else {
+    print("[FAIL] linearBoundedAutomatonContextSensitive assertion failures:", fails)
+}
