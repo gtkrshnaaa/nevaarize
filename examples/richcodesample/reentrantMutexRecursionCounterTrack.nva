@@ -1,0 +1,233 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Reentrant Mutex Recursion Counter Suite ===")
+
+// Mutex layout: 0 owner pid, 1 recursion depth, 2 acquisitions,
+// 3 releases, 4 failed acquires, 5 invalid releases
+func createReentrantMutex() {
+    return [-1, 0, 0, 0, 0, 0]
+}
+
+func reentrantAcquire(mutex, pid) {
+    if (mutex[0] == -1) {
+        mutex[0] = pid
+        mutex[1] = 1
+        mutex[2] = mutex[2] + 1
+        return 1
+    }
+    if (mutex[0] == pid) {
+        mutex[1] = mutex[1] + 1
+        mutex[2] = mutex[2] + 1
+        return 1
+    }
+    mutex[4] = mutex[4] + 1
+    return 0
+}
+
+func reentrantRelease(mutex, pid) {
+    if (mutex[0] != pid) {
+        mutex[5] = mutex[5] + 1
+        return -1
+    }
+    mutex[1] = mutex[1] - 1
+    mutex[3] = mutex[3] + 1
+    if (mutex[1] == 0) {
+        mutex[0] = -1
+    }
+    return 1
+}
+
+func createReentrantWorld(numProcs, requestsPerProc, startDelays) {
+    pc = []
+    remaining = []
+    targetDepth = []
+    localDepth = []
+    waitTicks = []
+    startOffset = []
+    i = 0
+    while (i < numProcs) {
+        pc.push(0)
+        remaining.push(requestsPerProc)
+        targetDepth.push(1)
+        localDepth.push(0)
+        waitTicks.push(0)
+        startOffset.push(startDelays[i])
+        i = i + 1
+    }
+    maxDepthBox = [0]
+    errorBox = [0]
+    return [pc, remaining, targetDepth, localDepth, waitTicks, startOffset, [], [], maxDepthBox, errorBox]
+}
+
+// Internal states: 0 idle, 1 recursion growth, 2 recursive unwind, 3 done
+func reentrantStep(mutex, world, pid, tick) {
+    pc = world[0]
+    remaining = world[1]
+    targetDepth = world[2]
+    localDepth = world[3]
+    waitTicks = world[4]
+    startOffset = world[5]
+    entryPids = world[6]
+    exitPids = world[7]
+    maxDepthBox = world[8]
+    errorBox = world[9]
+
+    st = pc[pid]
+    if (st == 0) {
+        if (remaining[pid] <= 0) {
+            return 0
+        }
+        if (tick < startOffset[pid]) {
+            return 0
+        }
+        got = reentrantAcquire(mutex, pid)
+        if (got == 1) {
+            targetDepth[pid] = 1 + ((pid + remaining[pid]) % 4)
+            localDepth[pid] = 1
+            if (localDepth[pid] > maxDepthBox[0]) { maxDepthBox[0] = localDepth[pid] }
+            pc[pid] = 1
+            entryPids.push(pid)
+            waitTicks[pid] = 0
+            return 1
+        }
+        waitTicks[pid] = waitTicks[pid] + 1
+        return 0
+    }
+    if (st == 1) {
+        if (localDepth[pid] < targetDepth[pid]) {
+            got = reentrantAcquire(mutex, pid)
+            if (got != 1) {
+                errorBox[0] = errorBox[0] + 1
+            }
+            localDepth[pid] = localDepth[pid] + 1
+            if (localDepth[pid] > maxDepthBox[0]) { maxDepthBox[0] = localDepth[pid] }
+            return 0
+        }
+        pc[pid] = 2
+        return 0
+    }
+    if (st == 2) {
+        res = reentrantRelease(mutex, pid)
+        if (res != 1) {
+            errorBox[0] = errorBox[0] + 1
+        }
+        localDepth[pid] = localDepth[pid] - 1
+        if (localDepth[pid] == 0) {
+            remaining[pid] = remaining[pid] - 1
+            exitPids.push(pid)
+            if (remaining[pid] > 0) {
+                pc[pid] = 0
+            } else {
+                pc[pid] = 3
+            }
+            return 2
+        }
+        return 0
+    }
+    return 0
+}
+
+func runReentrantSimulation(numProcs, requestsPerProc, startDelays) {
+    mutex = createReentrantMutex()
+    world = createReentrantWorld(numProcs, requestsPerProc, startDelays)
+    pc = world[0]
+    localDepth = world[3]
+    csActive = 0
+    meViolations = 0
+    tick = 0
+    maxTicks = 200000
+    allDone = 0
+    while (tick < maxTicks && allDone == 0) {
+        p = 0
+        while (p < numProcs) {
+            event = reentrantStep(mutex, world, p, tick)
+            if (event == 1) { csActive = csActive + 1 }
+            if (event == 2) { csActive = csActive - 1 }
+            if (csActive > 1 || csActive < 0) {
+                meViolations = meViolations + 1
+            }
+            q = 0
+            while (q < numProcs) {
+                if (localDepth[q] > 0 && mutex[0] != q) {
+                    meViolations = meViolations + 1
+                }
+                q = q + 1
+            }
+            if (mutex[0] == -1) {
+                if (mutex[1] != 0) { meViolations = meViolations + 1 }
+            } else {
+                if (mutex[1] != localDepth[mutex[0]]) {
+                    meViolations = meViolations + 1
+                }
+            }
+            p = p + 1
+        }
+        tick = tick + 1
+        allDone = 1
+        p = 0
+        while (p < numProcs) {
+            if (pc[p] != 3) {
+                allDone = 0
+            }
+            p = p + 1
+        }
+    }
+    return [meViolations, allDone, tick, world[6], world[7], world[8][0], world[9][0], mutex]
+}
+
+// Direct boundary checks for ownership and recursion depth
+boundaryFailures = [0]
+m = createReentrantMutex()
+if (m[0] != -1 || m[1] != 0) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+a1 = reentrantAcquire(m, 2)
+if (a1 != 1 || m[0] != 2 || m[1] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+recursionCount = 0
+while (recursionCount < 4) {
+    a2 = reentrantAcquire(m, 2)
+    if (a2 != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+    recursionCount = recursionCount + 1
+}
+if (m[1] != 5 || m[0] != 2 || m[2] != 5) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+other = reentrantAcquire(m, 3)
+if (other != 0 || m[1] != 5 || m[4] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+badRelease = reentrantRelease(m, 3)
+if (badRelease != -1 || m[1] != 5 || m[5] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+r1 = reentrantRelease(m, 2)
+if (r1 != 1 || m[1] != 4 || m[0] != 2) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+unwind = 0
+while (unwind < 4) {
+    rNext = reentrantRelease(m, 2)
+    if (rNext != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+    unwind = unwind + 1
+}
+if (m[0] != -1 || m[1] != 0 || m[3] != 5) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+emptyRelease = reentrantRelease(m, 2)
+if (emptyRelease != -1 || m[5] != 2) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+handoff = reentrantAcquire(m, 3)
+if (handoff != 1 || m[0] != 3 || m[1] != 1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+if (reentrantRelease(m, 3) != 1 || m[0] != -1) { boundaryFailures[0] = boundaryFailures[0] + 1 }
+
+// Simulation with contention and deep reentrant sections
+mainResult = runReentrantSimulation(4, 4, [0, 1, 0, 2])
+print("  main case: entries:", mainResult[3].size(), "ticks:", mainResult[2], "max depth:", mainResult[5])
+print("  acquisitions:", mainResult[7][2], "releases:", mainResult[7][3], "failed acquires:", mainResult[7][4])
+
+allGood = 1
+if (boundaryFailures[0] != 0) { allGood = 0 }
+if (mainResult[0] != 0 || mainResult[1] != 1) { allGood = 0 }
+if (mainResult[6] != 0) { allGood = 0 }
+if (mainResult[3].size() != 16 || mainResult[4].size() != 16) { allGood = 0 }
+if (mainResult[5] != 4) { allGood = 0 }
+if (mainResult[7][0] != -1 || mainResult[7][1] != 0) { allGood = 0 }
+if (mainResult[7][2] != mainResult[7][3]) { allGood = 0 }
+if (mainResult[7][2] <= 16) { allGood = 0 }
+if (mainResult[7][4] <= 0) { allGood = 0 }
+if (mainResult[2] >= 200000) { allGood = 0 }
+
+if (allGood == 1) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] reentrantMutexRecursionCounterTrack verified in", elapsed, "ms")
+} else {
+    print("[FAIL] reentrantMutexRecursionCounterTrack assertion mismatch")
+}
