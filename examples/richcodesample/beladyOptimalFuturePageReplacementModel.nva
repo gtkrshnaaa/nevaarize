@@ -1,0 +1,258 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Belady optimal page replacement using future reference distances as benchmark.
+
+print("=== Nevaarize Belady Optimal Future Page Replacement Model Suite ===")
+
+failureCount = [0]
+func check(pCond, pMsg) {
+    if (!pCond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", pMsg)
+    }
+}
+
+func shiftRemove(pArr, pIdx) {
+    srLen = pArr.size()
+    srJ = pIdx
+    while (srJ < srLen - 1) {
+        pArr[srJ] = pArr[srJ + 1]
+        srJ = srJ + 1
+    }
+    pArr.pop()
+}
+
+func nextUseDistance(pRefs, pPos, pPage) {
+    nuN = pRefs.size()
+    nuJ = pPos + 1
+    while (nuJ < nuN) {
+        if (pRefs[nuJ] == pPage) {
+            return nuJ - pPos
+        }
+        nuJ = nuJ + 1
+    }
+    return nuN + pPos + 1
+}
+
+func simulateBelady(pRefs, pCap) {
+    sbFrames = []
+    sbI = 0
+    while (sbI < pCap) {
+        sbFrames.push(-1)
+        sbI = sbI + 1
+    }
+    sbFaults = 0
+    sbHits = 0
+    sbEvictions = 0
+    sbEvictionTrace = []
+    sbFaultTrace = []
+    sbN = pRefs.size()
+    sbT = 0
+    while (sbT < sbN) {
+        sbPage = pRefs[sbT]
+        sbFound = -1
+        sbI = 0
+        while (sbI < pCap) {
+            if (sbFrames[sbI] == sbPage) {
+                sbFound = sbI
+            }
+            sbI = sbI + 1
+        }
+        if (sbFound >= 0) {
+            sbHits = sbHits + 1
+        } else {
+            sbFaults = sbFaults + 1
+            sbFaultTrace.push(sbPage)
+            sbFreeIdx = -1
+            sbI = 0
+            while (sbI < pCap) {
+                if (sbFrames[sbI] == -1 && sbFreeIdx == -1) {
+                    sbFreeIdx = sbI
+                }
+                sbI = sbI + 1
+            }
+            if (sbFreeIdx >= 0) {
+                sbFrames[sbFreeIdx] = sbPage
+            } else {
+                sbVictimIdx = 0
+                sbMaxDist = -1
+                sbI = 0
+                while (sbI < pCap) {
+                    sbD = nextUseDistance(pRefs, sbT, sbFrames[sbI])
+                    if (sbD > sbMaxDist) {
+                        sbMaxDist = sbD
+                        sbVictimIdx = sbI
+                    }
+                    sbI = sbI + 1
+                }
+                sbEvictionTrace.push(sbFrames[sbVictimIdx])
+                sbFrames[sbVictimIdx] = sbPage
+                sbEvictions = sbEvictions + 1
+            }
+        }
+        sbT = sbT + 1
+    }
+    return [sbFaults, sbHits, sbEvictions, sbEvictionTrace, sbFaultTrace]
+}
+
+func simulateFifo(pRefs, pCap) {
+    sfFrames = []
+    sfI = 0
+    while (sfI < pCap) {
+        sfFrames.push(-1)
+        sfI = sfI + 1
+    }
+    sfResident = 0
+    sfPtr = 0
+    sfFaults = 0
+    sfHits = 0
+    sfT = 0
+    while (sfT < pRefs.size()) {
+        sfPage = pRefs[sfT]
+        sfFound = 0
+        sfI = 0
+        while (sfI < pCap) {
+            if (sfFrames[sfI] == sfPage) {
+                sfFound = 1
+            }
+            sfI = sfI + 1
+        }
+        if (sfFound == 1) {
+            sfHits = sfHits + 1
+        } else {
+            sfFaults = sfFaults + 1
+            if (sfResident < pCap) {
+                sfFrames[sfResident] = sfPage
+                sfResident = sfResident + 1
+            } else {
+                sfFrames[sfPtr] = sfPage
+                sfPtr = (sfPtr + 1) % pCap
+            }
+        }
+        sfT = sfT + 1
+    }
+    return [sfFaults, sfHits]
+}
+
+func simulateLru(pRefs, pCap) {
+    slOrder = []
+    slFaults = 0
+    slHits = 0
+    slT = 0
+    while (slT < pRefs.size()) {
+        slPage = pRefs[slT]
+        slFound = -1
+        slI = 0
+        while (slI < slOrder.size()) {
+            if (slOrder[slI] == slPage) {
+                slFound = slI
+            }
+            slI = slI + 1
+        }
+        if (slFound >= 0) {
+            slHits = slHits + 1
+            shiftRemove(slOrder, slFound)
+            slOrder.push(slPage)
+        } else {
+            slFaults = slFaults + 1
+            if (slOrder.size() >= pCap) {
+                shiftRemove(slOrder, 0)
+            }
+            slOrder.push(slPage)
+        }
+        slT = slT + 1
+    }
+    return [slFaults, slHits]
+}
+
+func nextRand(pState) {
+    nrS = pState[0]
+    nrS = (nrS * 1103515245 + 12345) % 2147483648
+    if (nrS < 0) {
+        nrS = 0 - nrS
+    }
+    pState[0] = nrS
+    return nrS
+}
+
+print("Classic reference string optimality")
+classic = [1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5]
+b3 = simulateBelady(classic, 3)
+check(b3[0] == 7, "Belady with three frames has seven faults")
+check(b3[1] == 5, "Belady with three frames has five hits")
+check(b3[2] == 4, "Belady with three frames has four evictions")
+check(b3[3].size() == 4, "eviction trace length")
+check(b3[3][0] == 3 && b3[3][1] == 4 && b3[3][2] == 1 && b3[3][3] == 3, "eviction trace follows furthest future use")
+check(b3[4].size() == 7, "fault trace length matches faults")
+b4 = simulateBelady(classic, 4)
+check(b4[0] == 6 && b4[1] == 6 && b4[2] == 2, "Belady with four frames has six faults")
+check(b4[0] <= b3[0], "extra frame cannot increase optimal faults")
+
+print("Comparison against FIFO anomaly and LRU")
+fifo3 = simulateFifo(classic, 3)
+fifo4 = simulateFifo(classic, 4)
+check(fifo3[0] == 9 && fifo4[0] == 10, "FIFO exhibits Belady anomaly on classic string")
+check(b3[0] <= fifo3[0] && b4[0] <= fifo4[0], "Belady beats FIFO at both capacities")
+lru3 = simulateLru(classic, 3)
+lru4 = simulateLru(classic, 4)
+check(b3[0] <= lru3[0] && b4[0] <= lru4[0], "Belady beats LRU at both capacities")
+print("  FIFO faults cap3:", fifo3[0], "cap4:", fifo4[0])
+print("  LRU faults cap3:", lru3[0], "cap4:", lru4[0])
+print("  Belady faults cap3:", b3[0], "cap4:", b4[0])
+
+print("Boundary capacities")
+capOne = [1, 1, 2, 2, 3, 1]
+b1 = simulateBelady(capOne, 1)
+check(b1[0] == 4 && b1[1] == 2 && b1[2] == 3, "single frame counts transitions")
+check(b1[3].size() == 3 && b1[3][0] == 1 && b1[3][1] == 2 && b1[3][2] == 3, "single frame eviction trace")
+enoughRefs = [1, 2, 3, 4, 5, 4, 3, 2, 1]
+bEnough = simulateBelady(enoughRefs, 5)
+check(bEnough[0] == 5 && bEnough[1] == 4 && bEnough[2] == 0, "capacity covering working set has no evictions")
+check(bEnough[3].size() == 0, "no evictions recorded when capacity suffices")
+
+print("Randomized optimality against FIFO and LRU")
+rng = [1234567]
+trials = 25
+trial = 0
+violations = 0
+monoViolations = 0
+countViolations = 0
+while (trial < trials) {
+    refs = []
+    idx = 0
+    while (idx < 40) {
+        refs.push((nextRand(rng) % 8) + 1)
+        idx = idx + 1
+    }
+    rb2 = simulateBelady(refs, 2)
+    rb3 = simulateBelady(refs, 3)
+    rb4 = simulateBelady(refs, 4)
+    rl2 = simulateLru(refs, 2)
+    rl3 = simulateLru(refs, 3)
+    rl4 = simulateLru(refs, 4)
+    rf2 = simulateFifo(refs, 2)
+    rf3 = simulateFifo(refs, 3)
+    rf4 = simulateFifo(refs, 4)
+    if (rb2[0] > rl2[0] || rb2[0] > rf2[0] || rb3[0] > rl3[0] || rb3[0] > rf3[0] || rb4[0] > rl4[0] || rb4[0] > rf4[0]) {
+        violations = violations + 1
+    }
+    if (rb2[0] < rb3[0] || rb3[0] < rb4[0]) {
+        monoViolations = monoViolations + 1
+    }
+    if (rb2[0] + rb2[1] != 40 || rb3[0] + rb3[1] != 40 || rb4[0] + rb4[1] != 40) {
+        countViolations = countViolations + 1
+    }
+    trial = trial + 1
+}
+check(violations == 0, "Belady never exceeds FIFO or LRU fault counts")
+check(monoViolations == 0, "Belady faults are non-increasing with capacity")
+check(countViolations == 0, "faults plus hits equal reference length")
+print("  randomized trials:", trials, "violations:", violations)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] beladyOptimalFuturePageReplacementModel verified in", elapsed, "ms")
+} else {
+    print("[FAIL] beladyOptimalFuturePageReplacementModel had", failureCount[0], "assertion failures")
+}
