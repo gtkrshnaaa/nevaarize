@@ -1,0 +1,293 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// N-gram tokenizer generating character n-grams for substring and fuzzy indexing
+
+print("=== Nevaarize N Gram Tokenizer Substring Fuzzy Index ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func plainNgrams(text, n) {
+    out = []
+    len = s.length(text)
+    if (n <= 0 || len < n) {
+        return out
+    }
+    i = 0
+    while (i + n <= len) {
+        out.push(s.substring(text, i, n))
+        i = i + 1
+    }
+    return out
+}
+
+func boundaryNgrams(text, n) {
+    if (s.length(text) == 0) {
+        return []
+    }
+    padded = "^" + text + "$"
+    return plainNgrams(padded, n)
+}
+
+func uniqueGrams(grams) {
+    out = []
+    seen = {}
+    i = 0
+    while (i < grams.size()) {
+        gram = grams[i]
+        if (!seen.has(gram)) {
+            seen[gram] = 1
+            out.push(gram)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func containsSub(hay, needle) {
+    nl = s.length(needle)
+    if (nl == 0) {
+        return 1
+    }
+    hl = s.length(hay)
+    if (nl > hl) {
+        return 0
+    }
+    i = 0
+    while (i + nl <= hl) {
+        if (s.substring(hay, i, nl) == needle) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func addPosting(index, gram, docId) {
+    if (index.has(gram)) {
+        bucket = index[gram]
+        bucket.push(docId)
+        index[gram] = bucket
+    } else {
+        index[gram] = [docId]
+    }
+}
+
+func buildTrigramIndex(docs, n) {
+    index = {}
+    docId = 0
+    while (docId < docs.size()) {
+        grams = uniqueGrams(boundaryNgrams(docs[docId], n))
+        i = 0
+        while (i < grams.size()) {
+            addPosting(index, grams[i], docId)
+            i = i + 1
+        }
+        docId = docId + 1
+    }
+    return index
+}
+
+func buildPlainIndex(docs, n) {
+    index = {}
+    docId = 0
+    while (docId < docs.size()) {
+        grams = uniqueGrams(plainNgrams(docs[docId], n))
+        i = 0
+        while (i < grams.size()) {
+            addPosting(index, grams[i], docId)
+            i = i + 1
+        }
+        docId = docId + 1
+    }
+    return index
+}
+
+func substringSearch(index, docs, query, n) {
+    if (query == "") {
+        return []
+    }
+    qGrams = uniqueGrams(plainNgrams(query, n))
+    counts = {}
+    if (qGrams.size() > 0) {
+        g = 0
+        while (g < qGrams.size()) {
+            gram = qGrams[g]
+            if (index.has(gram)) {
+                bucket = index[gram]
+                j = 0
+                while (j < bucket.size()) {
+                    docId = bucket[j]
+                    if (counts.has(docId)) {
+                        counts[docId] = counts[docId] + 1
+                    } else {
+                        counts[docId] = 1
+                    }
+                    j = j + 1
+                }
+            }
+            g = g + 1
+        }
+    }
+    result = []
+    docId = 0
+    while (docId < docs.size()) {
+        if (qGrams.size() == 0 || (counts.has(docId) && counts[docId] == qGrams.size())) {
+            if (containsSub(docs[docId], query) == 1) {
+                result.push(docId)
+            }
+        }
+        docId = docId + 1
+    }
+    return result
+}
+
+func sharedGramCount(gramsA, gramsB) {
+    shared = 0
+    i = 0
+    while (i < gramsA.size()) {
+        j = 0
+        while (j < gramsB.size()) {
+            if (gramsA[i] == gramsB[j]) {
+                shared = shared + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return shared
+}
+
+func fuzzySearch(docGrams, query, n) {
+    qGrams = uniqueGrams(boundaryNgrams(query, n))
+    if (qGrams.size() == 0) {
+        return []
+    }
+    entries = []
+    docId = 0
+    while (docId < docGrams.size()) {
+        grams = docGrams[docId]
+        shared = sharedGramCount(qGrams, grams)
+        total = qGrams.size() + grams.size()
+        scaledScore = 0
+        if (total > 0) {
+            scaledScore = (shared * 2000000) / total
+        }
+        entries.push([docId, scaledScore])
+        docId = docId + 1
+    }
+    i = 1
+    while (i < entries.size()) {
+        key = entries[i]
+        j = i - 1
+        while (j >= 0 && (key[1] > entries[j][1] || (key[1] == entries[j][1] && key[0] < entries[j][0]))) {
+            entries[j + 1] = entries[j]
+            j = j - 1
+        }
+        entries[j + 1] = key
+        i = i + 1
+    }
+    return entries
+}
+
+func equalIntArray(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func equalStringArray(a, b) {
+    if (a.size() != b.size()) {
+        return 0
+    }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func scoreForDoc(entries, docId) {
+    i = 0
+    while (i < entries.size()) {
+        if (entries[i][0] == docId) {
+            return entries[i][1]
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+failures = 0
+failures = failures + check(equalStringArray(plainNgrams("neva", 2), ["ne", "ev", "va"]) == 1, "bigram tokenizer must produce adjacent pairs")
+failures = failures + check(equalStringArray(plainNgrams("neva", 3), ["nev", "eva"]) == 1, "trigram tokenizer must produce adjacent triples")
+failures = failures + check(equalStringArray(boundaryNgrams("neva", 2), ["^n", "ne", "ev", "va", "a$"]) == 1, "boundary bigrams must include start and end markers")
+failures = failures + check(equalStringArray(boundaryNgrams("a", 2), ["^a", "a$"]) == 1, "single character boundary check")
+failures = failures + check(boundaryNgrams("", 2).size() == 0, "empty text boundary must yield no n grams")
+failures = failures + check(uniqueGrams(["ab", "ab", "bc"]).size() == 2, "unique grammar helper must deduplicate")
+
+docs = [
+    "nevaarize compiler",
+    "nevaarize runtime",
+    "vector search index",
+    "rich code sample"
+]
+plainIndex = buildPlainIndex(docs, 3)
+foundVaar = substringSearch(plainIndex, docs, "vaar", 3)
+failures = failures + check(equalIntArray(foundVaar, [0, 1]) == 1, "trigram substring index must locate shared prefix documents")
+foundCode = substringSearch(plainIndex, docs, "code", 3)
+failures = failures + check(equalIntArray(foundCode, [3]) == 1, "trigram substring index must locate exact phrase document")
+foundShort = substringSearch(plainIndex, docs, "ne", 3)
+failures = failures + check(equalIntArray(foundShort, [0, 1]) == 1, "short query fallback must scan and match documents")
+failures = failures + check(substringSearch(plainIndex, docs, "zzz", 3).size() == 0, "absent substring must return empty result")
+failures = failures + check(substringSearch(plainIndex, docs, "", 3).size() == 0, "empty substring boundary must return empty result")
+
+docGrams = []
+i = 0
+while (i < docs.size()) {
+    docGrams.push(uniqueGrams(boundaryNgrams(docs[i], 2)))
+    i = i + 1
+}
+fuzzyTypo = fuzzySearch(docGrams, "nevaarise", 2)
+failures = failures + check(fuzzyTypo.size() == 4, "fuzzy search must score every document")
+topA = fuzzyTypo[0][0]
+topB = fuzzyTypo[1][0]
+topPairOk = 0
+if ((topA == 0 && topB == 1) || (topA == 1 && topB == 0)) {
+    topPairOk = 1
+}
+failures = failures + check(topPairOk == 1, "fuzzy typo query must rank both nevaarize documents first")
+failures = failures + check(scoreForDoc(fuzzyTypo, 0) > scoreForDoc(fuzzyTypo, 3), "fuzzy similarity must separate related and unrelated documents")
+
+fuzzyExact = fuzzySearch(docGrams, "rich code sample", 2)
+failures = failures + check(fuzzyExact[0][0] == 3 && fuzzyExact[0][1] == 1000000, "exact fuzzy query must score maximum dice similarity")
+failures = failures + check(fuzzySearch(docGrams, "", 2).size() == 0, "empty fuzzy query boundary must return empty result")
+
+print("  Indexed trigrams:", plainIndex.keys().size())
+print("  Fuzzy typo top two:", topA, topB)
+print("  Exact fuzzy top score:", fuzzyExact[0][1])
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] nGramTokenizerSubstringFuzzyIndex verified in", elapsed, "ms")
+} else {
+    print("[FAIL] nGramTokenizerSubstringFuzzyIndex had", failures, "assertion failures")
+}
