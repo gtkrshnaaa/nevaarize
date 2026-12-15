@@ -1,0 +1,222 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Sort merge join streaming two pre sorted relations in linear time.
+
+print("=== Nevaarize Relational Sort Merge Join Suite ===")
+
+func isSortedByKey(rows, keyIndex) {
+    i = 1
+    while (i < rows.size()) {
+        if (rows[i][keyIndex] < rows[i - 1][keyIndex]) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+func sortMergeJoin(outer, inner) {
+    results = []
+    keyComparisons = 0
+    emitted = 0
+    matchedKeys = 0
+    i = 0
+    j = 0
+    n = outer.size()
+    m = inner.size()
+    while (i < n && j < m) {
+        outerKey = outer[i][2]
+        innerKey = inner[j][0]
+        keyComparisons = keyComparisons + 1
+        if (outerKey < innerKey) {
+            i = i + 1
+        } elif (outerKey > innerKey) {
+            j = j + 1
+        } else {
+            iStart = i
+            iEnd = i
+            while (iEnd < n && outer[iEnd][2] == outerKey) {
+                iEnd = iEnd + 1
+            }
+            jStart = j
+            jEnd = j
+            while (jEnd < m && inner[jEnd][0] == innerKey) {
+                jEnd = jEnd + 1
+            }
+            oi = iStart
+            while (oi < iEnd) {
+                outRow = outer[oi]
+                ii = jStart
+                while (ii < jEnd) {
+                    inRow = inner[ii]
+                    results.push([outRow[0], outerKey, inRow[1]])
+                    emitted = emitted + 1
+                    ii = ii + 1
+                }
+                oi = oi + 1
+            }
+            matchedKeys = matchedKeys + 1
+            i = iEnd
+            j = jEnd
+        }
+    }
+    return [results, [keyComparisons, emitted, matchedKeys]]
+}
+
+func sameTuple(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameTupleList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (sameTuple(a[i], b[i]) == 0) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func countResultsByKey(rows, key) {
+    count = 0
+    i = 0
+    while (i < rows.size()) {
+        if (rows[i][1] == key) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+failures = 0
+
+outer = [[1, "ann", 10], [4, "dan", 10], [2, "bob", 20], [5, "eve", 20], [3, "cam", 30], [6, "fay", 40]]
+inner = [[10, "eng"], [10, "platform"], [20, "ops"], [20, "sales"], [30, "fin"], [50, "legal"]]
+
+if (isSortedByKey(outer, 2) != 1 || isSortedByKey(inner, 0) != 1) {
+    failures = failures + 1
+    print("  [FAIL] sort merge inputs should be pre sorted")
+}
+if (isSortedByKey([[2, "b", 5], [1, "a", 4]], 2) != 0) {
+    failures = failures + 1
+    print("  [FAIL] sorted checker missed out of order tuple")
+}
+
+runMain = sortMergeJoin(outer, inner)
+mainResults = runMain[0]
+mainStats = runMain[1]
+expected = [
+    [1, 10, "eng"],
+    [1, 10, "platform"],
+    [4, 10, "eng"],
+    [4, 10, "platform"],
+    [2, 20, "ops"],
+    [2, 20, "sales"],
+    [5, 20, "ops"],
+    [5, 20, "sales"],
+    [3, 30, "fin"]
+]
+if (!sameTupleList(mainResults, expected)) {
+    failures = failures + 1
+    print("  [FAIL] sort merge join output mismatch")
+}
+if (mainStats[0] != 4 || mainStats[1] != 9 || mainStats[2] != 3) {
+    failures = failures + 1
+    print("  [FAIL] sort merge key comparison or output stats mismatch")
+}
+if (mainStats[0] > outer.size() + inner.size()) {
+    failures = failures + 1
+    print("  [FAIL] sort merge comparisons exceed linear bound")
+}
+if (countResultsByKey(mainResults, 10) != 4 || countResultsByKey(mainResults, 20) != 4 || countResultsByKey(mainResults, 30) != 1) {
+    failures = failures + 1
+    print("  [FAIL] duplicate key Cartesian counts mismatch")
+}
+if (countResultsByKey(mainResults, 40) != 0 || countResultsByKey(mainResults, 50) != 0) {
+    failures = failures + 1
+    print("  [FAIL] unmatched keys should emit no joined rows")
+}
+
+monotonic = 1
+idx = 1
+while (idx < mainResults.size()) {
+    if (mainResults[idx][1] < mainResults[idx - 1][1]) {
+        monotonic = 0
+    }
+    idx = idx + 1
+}
+if (monotonic != 1) {
+    failures = failures + 1
+    print("  [FAIL] joined output keys should remain sorted")
+}
+
+// Boundary: disjoint keys advance through both streams without matches.
+runDisjoint = sortMergeJoin([[1, "a", 10], [2, "b", 20]], [[5, "x"], [15, "y"], [25, "z"]])
+if (runDisjoint[0].size() != 0 || runDisjoint[1][0] != 4 || runDisjoint[1][1] != 0 || runDisjoint[1][2] != 0) {
+    failures = failures + 1
+    print("  [FAIL] disjoint stream merge stats mismatch")
+}
+if (runDisjoint[1][0] > 2 + 3) {
+    failures = failures + 1
+    print("  [FAIL] disjoint merge comparisons not linear")
+}
+
+// Boundary: trailing unmatched tuples on both sides after final match.
+runTrailing = sortMergeJoin([[1, "a", 10], [2, "b", 30]], [[10, "eng"], [20, "ops"], [50, "legal"]])
+if (runTrailing[0].size() != 1 || !sameTupleList(runTrailing[0], [[1, 10, "eng"]])) {
+    failures = failures + 1
+    print("  [FAIL] trailing unmatched stream merge mismatch")
+}
+if (runTrailing[1][0] != 3) {
+    failures = failures + 1
+    print("  [FAIL] trailing unmatched merge comparisons mismatch")
+}
+
+// Boundary: old duplicate groups produce a full Cartesian product.
+runDup = sortMergeJoin([[1, "a", 10], [2, "b", 10]], [[10, "x"], [10, "y"], [10, "z"]])
+if (runDup[0].size() != 6 || runDup[1][0] != 1 || runDup[1][1] != 6 || runDup[1][2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] duplicate group Cartesian merge mismatch")
+}
+expectedDup = [
+    [1, 10, "x"], [1, 10, "y"], [1, 10, "z"],
+    [2, 10, "x"], [2, 10, "y"], [2, 10, "z"]
+]
+if (!sameTupleList(runDup[0], expectedDup)) {
+    failures = failures + 1
+    print("  [FAIL] duplicate group output ordering mismatch")
+}
+
+// Boundary: single matching pair.
+runSingle = sortMergeJoin([[7, "solo", 42]], [[42, "answer"]])
+if (!sameTupleList(runSingle[0], [[7, 42, "answer"]]) || runSingle[1][0] != 1 || runSingle[1][1] != 1) {
+    failures = failures + 1
+    print("  [FAIL] single row sort merge mismatch")
+}
+
+// Boundary: empty outer and empty inner streams.
+runEmptyOuter = sortMergeJoin([], inner)
+if (runEmptyOuter[0].size() != 0 || runEmptyOuter[1][0] != 0 || runEmptyOuter[1][1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty outer sort merge should do no work")
+}
+runEmptyInner = sortMergeJoin(outer, [])
+if (runEmptyInner[0].size() != 0 || runEmptyInner[1][0] != 0 || runEmptyInner[1][1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty inner sort merge should do no work")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] relationalSortMergeJoinLinearStreams verified in", elapsed, "ms")
+} else {
+    print("[FAIL] relationalSortMergeJoinLinearStreams had", failures, "assertion failures")
+}
