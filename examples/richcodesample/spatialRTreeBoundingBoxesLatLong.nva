@@ -1,0 +1,456 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize R-Tree Latitude Longitude Bounding Boxes ===")
+
+entryBoxes = []
+nodeBoxes = []
+nodeIsLeaf = []
+nodeChildren = []
+nodeEntries = []
+maxEntries = 3
+rootRef = [0]
+failures = 0
+
+func emptyBox() {
+    return [91.0, 181.0, -91.0, -181.0]
+}
+
+func area(box) {
+    if (box[2] < box[0] || box[3] < box[1]) {
+        return 0.0
+    }
+    return (box[2] - box[0]) * (box[3] - box[1])
+}
+
+func unionBox(left, right) {
+    minLat = left[0]
+    if (right[0] < minLat) { minLat = right[0] }
+    minLon = left[1]
+    if (right[1] < minLon) { minLon = right[1] }
+    maxLat = left[2]
+    if (right[2] > maxLat) { maxLat = right[2] }
+    maxLon = left[3]
+    if (right[3] > maxLon) { maxLon = right[3] }
+    return [minLat, minLon, maxLat, maxLon]
+}
+
+func enlargement(box, addBox) {
+    combined = unionBox(box, addBox)
+    return area(combined) - area(box)
+}
+
+func boxesIntersect(a, b) {
+    if (a[0] > a[2] || a[1] > a[3]) { return 0 }
+    if (b[0] > b[2] || b[1] > b[3]) { return 0 }
+    if (a[2] < b[0] || b[2] < a[0]) { return 0 }
+    if (a[3] < b[1] || b[3] < a[1]) { return 0 }
+    return 1
+}
+
+func createNode(isLeaf) {
+    id = nodeBoxes.size()
+    nodeBoxes.push(emptyBox())
+    nodeIsLeaf.push(isLeaf)
+    nodeChildren.push([])
+    nodeEntries.push([])
+    return id
+}
+
+func copyIntArray(src) {
+    out = []
+    i = 0
+    while (i < src.size()) {
+        out.push(src[i])
+        i = i + 1
+    }
+    return out
+}
+
+func clearIntArray(arr) {
+    while (arr.size() > 0) {
+        arr.pop()
+    }
+    return 0
+}
+
+func recomputeNode(nodeId) {
+    box = emptyBox()
+    if (nodeIsLeaf[nodeId] == 1) {
+        entries = nodeEntries[nodeId]
+        i = 0
+        while (i < entries.size()) {
+            box = unionBox(box, entryBoxes[entries[i]])
+            i = i + 1
+        }
+    } else {
+        children = nodeChildren[nodeId]
+        i = 0
+        while (i < children.size()) {
+            box = unionBox(box, nodeBoxes[children[i]])
+            i = i + 1
+        }
+    }
+    nodeBoxes[nodeId] = box
+    return 0
+}
+
+func splitLeaf(nodeId) {
+    items = copyIntArray(nodeEntries[nodeId])
+    count = items.size()
+    seedA = 0
+    seedB = 1
+    bestWaste = -1.0
+    i = 0
+    while (i < count) {
+        j = i + 1
+        while (j < count) {
+            boxI = entryBoxes[items[i]]
+            boxJ = entryBoxes[items[j]]
+            combined = unionBox(boxI, boxJ)
+            waste = area(combined) - area(boxI) - area(boxJ)
+            if (waste > bestWaste) {
+                bestWaste = waste
+                seedA = i
+                seedB = j
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    entryA = items[seedA]
+    entryB = items[seedB]
+    newNode = createNode(1)
+    clearIntArray(nodeEntries[nodeId])
+    nodeEntries[nodeId].push(entryA)
+    nodeEntries[newNode].push(entryB)
+    boxA = entryBoxes[entryA]
+    boxB = entryBoxes[entryB]
+    sizeA = 1
+    sizeB = 1
+    i = 0
+    while (i < count) {
+        if (i != seedA && i != seedB) {
+            entryId = items[i]
+            entryBox = entryBoxes[entryId]
+            incA = enlargement(boxA, entryBox)
+            incB = enlargement(boxB, entryBox)
+            assignA = 0
+            if (incA < incB) {
+                assignA = 1
+            } elif (incA == incB && sizeA <= sizeB) {
+                assignA = 1
+            }
+            if (assignA == 1) {
+                nodeEntries[nodeId].push(entryId)
+                boxA = unionBox(boxA, entryBox)
+                sizeA = sizeA + 1
+            } else {
+                nodeEntries[newNode].push(entryId)
+                boxB = unionBox(boxB, entryBox)
+                sizeB = sizeB + 1
+            }
+        }
+        i = i + 1
+    }
+    recomputeNode(nodeId)
+    recomputeNode(newNode)
+    return newNode
+}
+
+func splitInternal(nodeId) {
+    items = copyIntArray(nodeChildren[nodeId])
+    count = items.size()
+    seedA = 0
+    seedB = 1
+    bestWaste = -1.0
+    i = 0
+    while (i < count) {
+        j = i + 1
+        while (j < count) {
+            boxI = nodeBoxes[items[i]]
+            boxJ = nodeBoxes[items[j]]
+            combined = unionBox(boxI, boxJ)
+            waste = area(combined) - area(boxI) - area(boxJ)
+            if (waste > bestWaste) {
+                bestWaste = waste
+                seedA = i
+                seedB = j
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    childA = items[seedA]
+    childB = items[seedB]
+    newNode = createNode(0)
+    clearIntArray(nodeChildren[nodeId])
+    nodeChildren[nodeId].push(childA)
+    nodeChildren[newNode].push(childB)
+    boxA = nodeBoxes[childA]
+    boxB = nodeBoxes[childB]
+    sizeA = 1
+    sizeB = 1
+    i = 0
+    while (i < count) {
+        if (i != seedA && i != seedB) {
+            childId = items[i]
+            childBox = nodeBoxes[childId]
+            incA = enlargement(boxA, childBox)
+            incB = enlargement(boxB, childBox)
+            assignA = 0
+            if (incA < incB) {
+                assignA = 1
+            } elif (incA == incB && sizeA <= sizeB) {
+                assignA = 1
+            }
+            if (assignA == 1) {
+                nodeChildren[nodeId].push(childId)
+                boxA = unionBox(boxA, childBox)
+                sizeA = sizeA + 1
+            } else {
+                nodeChildren[newNode].push(childId)
+                boxB = unionBox(boxB, childBox)
+                sizeB = sizeB + 1
+            }
+        }
+        i = i + 1
+    }
+    recomputeNode(nodeId)
+    recomputeNode(newNode)
+    return newNode
+}
+
+func insertEntry(nodeId, entryId) {
+    nodeBoxes[nodeId] = unionBox(nodeBoxes[nodeId], entryBoxes[entryId])
+    if (nodeIsLeaf[nodeId] == 1) {
+        nodeEntries[nodeId].push(entryId)
+        if (nodeEntries[nodeId].size() > maxEntries) {
+            return splitLeaf(nodeId)
+        }
+        return -1
+    }
+    children = nodeChildren[nodeId]
+    bestChild = children[0]
+    bestInc = enlargement(nodeBoxes[bestChild], entryBoxes[entryId])
+    i = 1
+    while (i < children.size()) {
+        candidate = children[i]
+        inc = enlargement(nodeBoxes[candidate], entryBoxes[entryId])
+        if (inc < bestInc) {
+            bestInc = inc
+            bestChild = candidate
+        }
+        i = i + 1
+    }
+    sibling = insertEntry(bestChild, entryId)
+    if (sibling != -1) {
+        nodeChildren[nodeId].push(sibling)
+        nodeBoxes[nodeId] = unionBox(nodeBoxes[nodeId], nodeBoxes[sibling])
+        if (nodeChildren[nodeId].size() > maxEntries) {
+            return splitInternal(nodeId)
+        }
+    }
+    recomputeNode(nodeId)
+    return -1
+}
+
+func addEntry(minLat, minLon, maxLat, maxLon) {
+    entryId = entryBoxes.size()
+    entryBoxes.push([minLat, minLon, maxLat, maxLon])
+    rootId = rootRef[0]
+    sibling = insertEntry(rootId, entryId)
+    if (sibling != -1) {
+        newRoot = createNode(0)
+        nodeChildren[newRoot].push(rootId)
+        nodeChildren[newRoot].push(sibling)
+        recomputeNode(newRoot)
+        rootRef[0] = newRoot
+    }
+    return entryId
+}
+
+func queryNode(nodeId, qMinLat, qMinLon, qMaxLat, qMaxLon, out) {
+    box = nodeBoxes[nodeId]
+    if (box[0] > box[2] || box[1] > box[3]) { return 0 }
+    if (box[2] < qMinLat || qMaxLat < box[0]) { return 0 }
+    if (box[3] < qMinLon || qMaxLon < box[1]) { return 0 }
+    if (nodeIsLeaf[nodeId] == 1) {
+        entries = nodeEntries[nodeId]
+        i = 0
+        while (i < entries.size()) {
+            entryId = entries[i]
+            eb = entryBoxes[entryId]
+            if (eb[2] >= qMinLat && qMaxLat >= eb[0] && eb[3] >= qMinLon && qMaxLon >= eb[1]) {
+                out.push(entryId)
+            }
+            i = i + 1
+        }
+    } else {
+        children = nodeChildren[nodeId]
+        i = 0
+        while (i < children.size()) {
+            queryNode(children[i], qMinLat, qMinLon, qMaxLat, qMaxLon, out)
+            i = i + 1
+        }
+    }
+    return 0
+}
+
+func queryRange(qMinLat, qMinLon, qMaxLat, qMaxLon) {
+    out = []
+    queryNode(rootRef[0], qMinLat, qMinLon, qMaxLat, qMaxLon, out)
+    return out
+}
+
+func bruteQuery(qMinLat, qMinLon, qMaxLat, qMaxLon) {
+    out = []
+    qBox = [qMinLat, qMinLon, qMaxLat, qMaxLon]
+    i = 0
+    while (i < entryBoxes.size()) {
+        if (boxesIntersect(entryBoxes[i], qBox) == 1) {
+            out.push(i)
+        }
+        i = i + 1
+    }
+    return out
+}
+
+func resultsMatchExact(left, right) {
+    if (left.size() != right.size()) { return 0 }
+    seen = {}
+    i = 0
+    while (i < left.size()) {
+        seen[left[i]] = 1
+        i = i + 1
+    }
+    i = 0
+    while (i < right.size()) {
+        if (!seen.has(right[i])) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func countLeafEntries(nodeId) {
+    if (nodeIsLeaf[nodeId] == 1) {
+        return nodeEntries[nodeId].size()
+    }
+    total = 0
+    children = nodeChildren[nodeId]
+    i = 0
+    while (i < children.size()) {
+        total = total + countLeafEntries(children[i])
+        i = i + 1
+    }
+    return total
+}
+
+func validateTree(nodeId) {
+    box = nodeBoxes[nodeId]
+    if (box[0] > box[2] || box[1] > box[3]) {
+        if (nodeIsLeaf[nodeId] == 1) {
+            if (nodeEntries[nodeId].size() == 0) { return 1 }
+            return 0
+        }
+        return 0
+    }
+    if (nodeIsLeaf[nodeId] == 1) {
+        entries = nodeEntries[nodeId]
+        if (entries.size() > maxEntries) { return 0 }
+        recomputed = emptyBox()
+        i = 0
+        while (i < entries.size()) {
+            eb = entryBoxes[entries[i]]
+            if (eb[0] < box[0] || eb[1] < box[1] || eb[2] > box[2] || eb[3] > box[3]) {
+                return 0
+            }
+            recomputed = unionBox(recomputed, eb)
+            i = i + 1
+        }
+        if (entries.size() > 0) {
+            if (recomputed[0] != box[0] || recomputed[1] != box[1]) { return 0 }
+            if (recomputed[2] != box[2] || recomputed[3] != box[3]) { return 0 }
+        }
+        return 1
+    }
+    children = nodeChildren[nodeId]
+    if (children.size() > maxEntries || children.size() == 0) { return 0 }
+    return 1
+}
+
+createNode(1)
+rootRef[0] = 0
+
+addEntry(48.0, 2.0, 49.0, 3.0)
+addEntry(52.0, 13.0, 53.0, 14.0)
+addEntry(40.0, -4.0, 41.0, -3.0)
+addEntry(41.0, 12.0, 42.0, 13.0)
+addEntry(40.5, -74.5, 41.5, -73.5)
+addEntry(41.5, -88.0, 42.0, -87.5)
+addEntry(35.0, 139.0, 36.0, 140.0)
+addEntry(-34.0, 150.0, -33.0, 151.0)
+addEntry(51.0, -1.0, 52.0, 0.0)
+addEntry(0.0, 0.0, 1.0, 1.0)
+
+europeRes = queryRange(35.0, -10.0, 55.0, 20.0)
+europeBrute = bruteQuery(35.0, -10.0, 55.0, 20.0)
+print("Europe range results:", europeRes.size())
+if (europeRes.size() != 5 || resultsMatchExact(europeRes, europeBrute) == 0) {
+    failures = failures + 1
+    print("  [FAIL] Europe range query mismatch")
+} else {
+    print("  Europe range query matched brute force oracle")
+}
+
+americaRes = queryRange(40.0, -90.0, 43.0, -70.0)
+americaBrute = bruteQuery(40.0, -90.0, 43.0, -70.0)
+if (americaRes.size() != 2 || resultsMatchExact(americaRes, americaBrute) == 0) {
+    failures = failures + 1
+    print("  [FAIL] North America range query mismatch")
+}
+
+boundaryRes = queryRange(48.0, 0.0, 50.0, 2.0)
+boundaryBrute = bruteQuery(48.0, 0.0, 50.0, 2.0)
+if (boundaryRes.size() != 1 || resultsMatchExact(boundaryRes, boundaryBrute) == 0) {
+    failures = failures + 1
+    print("  [FAIL] touching boundary query mismatch")
+}
+
+pointRes = queryRange(51.0, 0.0, 51.0, 0.0)
+pointBrute = bruteQuery(51.0, 0.0, 51.0, 0.0)
+if (pointRes.size() != 1 || resultsMatchExact(pointRes, pointBrute) == 0) {
+    failures = failures + 1
+    print("  [FAIL] corner point query mismatch")
+}
+
+emptyRes = queryRange(-80.0, -170.0, -70.0, -160.0)
+if (emptyRes.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty region returned entries")
+}
+
+if (countLeafEntries(rootRef[0]) != 10) {
+    failures = failures + 1
+    print("  [FAIL] leaf entry total mismatch")
+}
+if (nodeIsLeaf[rootRef[0]] != 0 || nodeBoxes.size() <= 1) {
+    failures = failures + 1
+    print("  [FAIL] root did not split into internal node")
+}
+if (validateTree(rootRef[0]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] node capacity or bound invariant failed")
+}
+rootBox = nodeBoxes[rootRef[0]]
+if (rootBox[0] != -34.0 || rootBox[1] != -88.0 || rootBox[2] != 53.0 || rootBox[3] != 151.0) {
+    failures = failures + 1
+    print("  [FAIL] root bounding box mismatch")
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] spatialRTreeBoundingBoxesLatLong verified in", elapsed, "ms")
+} else {
+    print("[FAIL] spatialRTreeBoundingBoxesLatLong had", failures, "assertion failures")
+}
