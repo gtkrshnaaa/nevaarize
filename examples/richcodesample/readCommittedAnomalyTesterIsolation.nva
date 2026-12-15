@@ -1,0 +1,162 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Read Committed isolation harness detecting non-repeatable read anomalies
+
+print("=== Nevaarize Read Committed Anomaly Tester Isolation Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func makeEvent(kind, tid, key, value) {
+    return [kind, tid, key, value]
+}
+
+func runReadCommitted(initial, events, txnCount) {
+    committed = {}
+    keys = initial.keys()
+    i = 0
+    while (i < keys.size()) {
+        k = keys[i]
+        committed[k] = initial[k]
+        i = i + 1
+    }
+
+    locals = []
+    readLogs = []
+    i = 0
+    while (i < txnCount) {
+        locals.push({})
+        readLogs.push([])
+        i = i + 1
+    }
+
+    ei = 0
+    while (ei < events.size()) {
+        ev = events[ei]
+        kind = ev[0]
+        tid = ev[1]
+        key = ev[2]
+        val = ev[3]
+        if (kind == "begin") {
+            locals[tid] = {}
+            readLogs[tid] = []
+        } elif (kind == "read") {
+            seen = 0
+            if (locals[tid].has(key)) {
+                seen = locals[tid][key]
+            } elif (committed.has(key)) {
+                seen = committed[key]
+            }
+            readLogs[tid].push(seen)
+        } elif (kind == "write") {
+            locals[tid][key] = val
+        } elif (kind == "commit") {
+            localKeys = locals[tid].keys()
+            ki = 0
+            while (ki < localKeys.size()) {
+                lk = localKeys[ki]
+                committed[lk] = locals[tid][lk]
+                ki = ki + 1
+            }
+            locals[tid] = {}
+        }
+        ei = ei + 1
+    }
+
+    anomalies = 0
+    i = 0
+    while (i < txnCount) {
+        log = readLogs[i]
+        if (log.size() > 1) {
+            first = log[0]
+            j = 1
+            while (j < log.size()) {
+                if (log[j] != first) {
+                    anomalies = anomalies + 1
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    return [anomalies, committed, readLogs]
+}
+
+initA = {}
+initA["x"] = 10
+
+eventsA = []
+eventsA.push(makeEvent("begin", 0, "", 0))
+eventsA.push(makeEvent("read", 0, "x", 0))
+eventsA.push(makeEvent("begin", 1, "", 0))
+eventsA.push(makeEvent("write", 1, "x", 20))
+eventsA.push(makeEvent("commit", 1, "", 0))
+eventsA.push(makeEvent("read", 0, "x", 0))
+eventsA.push(makeEvent("commit", 0, "", 0))
+resA = runReadCommitted(initA, eventsA, 2)
+check(resA[0] == 1, "non repeatable read anomaly detected")
+check(resA[2][0].size() == 2 && resA[2][0][0] == 10 && resA[2][0][1] == 20, "first txn saw both values")
+check(resA[1]["x"] == 20, "committed value after interleaving")
+
+eventsB = []
+eventsB.push(makeEvent("begin", 0, "", 0))
+eventsB.push(makeEvent("read", 0, "x", 0))
+eventsB.push(makeEvent("begin", 1, "", 0))
+eventsB.push(makeEvent("write", 1, "x", 99))
+eventsB.push(makeEvent("read", 0, "x", 0))
+eventsB.push(makeEvent("commit", 0, "", 0))
+resB = runReadCommitted(initA, eventsB, 2)
+check(resB[0] == 0, "dirty read prevented by uncommitted buffer")
+check(resB[2][0].size() == 2 && resB[2][0][0] == 10 && resB[2][0][1] == 10, "uncommitted write invisible")
+check(resB[1]["x"] == 10, "uncommitted write never lands in committed store")
+
+eventsC = []
+eventsC.push(makeEvent("begin", 0, "", 0))
+eventsC.push(makeEvent("write", 0, "x", 7))
+eventsC.push(makeEvent("read", 0, "x", 0))
+eventsC.push(makeEvent("commit", 0, "", 0))
+resC = runReadCommitted(initA, eventsC, 2)
+check(resC[0] == 0, "single read no anomaly")
+check(resC[2][0][0] == 7, "transaction reads its own uncommitted write")
+check(resC[1]["x"] == 7, "own write committed")
+
+eventsD = []
+eventsD.push(makeEvent("begin", 0, "", 0))
+eventsD.push(makeEvent("read", 0, "x", 0))
+eventsD.push(makeEvent("commit", 0, "", 0))
+eventsD.push(makeEvent("begin", 1, "", 0))
+eventsD.push(makeEvent("read", 1, "x", 0))
+eventsD.push(makeEvent("commit", 1, "", 0))
+resD = runReadCommitted(initA, eventsD, 2)
+check(resD[0] == 0, "sequential transactions no anomaly")
+check(resD[2][1][0] == 10, "second transaction sees committed value")
+
+eventsE = []
+eventsE.push(makeEvent("begin", 0, "", 0))
+eventsE.push(makeEvent("read", 0, "x", 0))
+eventsE.push(makeEvent("begin", 1, "", 0))
+eventsE.push(makeEvent("write", 1, "x", 50))
+eventsE.push(makeEvent("commit", 1, "", 0))
+eventsE.push(makeEvent("read", 0, "x", 0))
+eventsE.push(makeEvent("begin", 2, "", 0))
+eventsE.push(makeEvent("write", 2, "x", 80))
+eventsE.push(makeEvent("commit", 2, "", 0))
+eventsE.push(makeEvent("read", 0, "x", 0))
+eventsE.push(makeEvent("commit", 0, "", 0))
+resE = runReadCommitted(initA, eventsE, 3)
+check(resE[0] == 2, "multiple value changes count as anomalies")
+check(resE[2][0][0] == 10 && resE[2][0][1] == 50 && resE[2][0][2] == 80, "read log three values")
+check(resE[1]["x"] == 80, "last committed value wins")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] readCommittedAnomalyTesterIsolation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] readCommittedAnomalyTesterIsolation had", failures[0], "assertion failures")
+}
