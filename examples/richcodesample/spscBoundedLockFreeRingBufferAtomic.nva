@@ -1,0 +1,217 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize SPSC Lock-Free Ring Buffer Suite ===")
+
+func makeStats() {
+    return [0, 0, 0, 0, 0, 0]
+}
+
+func makeRing(capacity) {
+    mask = capacity - 1
+    slots = []
+    i = 0
+    while (i < capacity) {
+        slots.push(-1)
+        i = i + 1
+    }
+    headCell = [0]
+    tailCell = [0]
+    stats = makeStats()
+    return [capacity, mask, slots, headCell, tailCell, stats]
+}
+
+func loadAcquire(cell, stats) {
+    stats[4] = stats[4] + 1
+    return cell[0]
+}
+
+func storeRelease(cell, value, stats) {
+    stats[5] = stats[5] + 1
+    cell[0] = value
+    return 0
+}
+
+func ringPush(ring, value) {
+    cap = ring[0]
+    stats = ring[5]
+    head = loadAcquire(ring[3], stats)
+    tail = loadAcquire(ring[4], stats)
+    if (head - tail >= cap) {
+        stats[1] = stats[1] + 1
+        return 0
+    }
+    slot = head & ring[1]
+    ring[2][slot] = value
+    storeRelease(ring[3], head + 1, stats)
+    stats[0] = stats[0] + 1
+    return 1
+}
+
+func ringPop(ring) {
+    stats = ring[5]
+    head = loadAcquire(ring[3], stats)
+    tail = loadAcquire(ring[4], stats)
+    if (tail == head) {
+        stats[3] = stats[3] + 1
+        return [0, 0]
+    }
+    val = ring[2][tail & ring[1]]
+    storeRelease(ring[4], tail + 1, stats)
+    stats[2] = stats[2] + 1
+    return [1, val]
+}
+
+func ringValid(ring) {
+    occ = ring[3][0] - ring[4][0]
+    if (occ < 0) {
+        return 0
+    }
+    if (occ > ring[0]) {
+        return 0
+    }
+    return 1
+}
+
+failures = [0]
+
+func check(cond, label, failures) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [CHECK FAIL]", label)
+    }
+    return 0
+}
+
+// Basic capacity boundary and full empty transitions
+ringA = makeRing(4)
+i = 0
+while (i < 4) {
+    check(ringPush(ringA, i + 1) == 1, "basic fill push", failures)
+    i = i + 1
+}
+check(ringValid(ringA) == 1, "basic full occupancy valid", failures)
+check(ringPush(ringA, 5) == 0, "push rejects when full", failures)
+p1 = ringPop(ringA)
+p2 = ringPop(ringA)
+check(p1[0] == 1 && p1[1] == 1 && p2[0] == 1 && p2[1] == 2, "basic fifo pop order", failures)
+check(ringPush(ringA, 5) == 1 && ringPush(ringA, 6) == 1, "push after drain succeeds", failures)
+expectedA = [3, 4, 5, 6]
+ei = 0
+while (ei < expectedA.size()) {
+    p = ringPop(ringA)
+    check(p[0] == 1 && p[1] == expectedA[ei], "basic remaining fifo order", failures)
+    ei = ei + 1
+}
+emptyPop = ringPop(ringA)
+check(emptyPop[0] == 0, "pop rejects when empty", failures)
+statsA = ringA[5]
+check(statsA[0] == 6 && statsA[2] == 6, "basic success counters", failures)
+check(statsA[1] == 1 && statsA[3] == 1, "basic full and empty counters", failures)
+check(ringA[3][0] == 6 && ringA[4][0] == 6, "basic head tail equal after drain", failures)
+
+// Wrap around slot overwrite at mask boundary
+ringB = makeRing(4)
+i = 0
+while (i < 4) {
+    ringPush(ringB, 10 + i)
+    i = i + 1
+}
+check(ringPop(ringB)[1] == 10 && ringPop(ringB)[1] == 11, "wrap initial drain", failures)
+check(ringPush(ringB, 14) == 1 && ringPush(ringB, 15) == 1, "wrap pushes overwrite old slots", failures)
+check(ringB[3][0] == 6 && ringB[4][0] == 2, "wrap sequence counters", failures)
+check(ringB[2][0] == 14 && ringB[2][1] == 15 && ringB[2][2] == 12 && ringB[2][3] == 13, "wrap slot layout", failures)
+expectedB = [12, 13, 14, 15]
+bi = 0
+while (bi < expectedB.size()) {
+    pb = ringPop(ringB)
+    check(pb[0] == 1 && pb[1] == expectedB[bi], "wrap fifo order", failures)
+    bi = bi + 1
+}
+check(ringValid(ringB) == 1 && ringB[3][0] == 6 && ringB[4][0] == 6, "wrap final state", failures)
+
+// Deterministic interleaved producer consumer schedule against sequence oracle
+ringC = makeRing(8)
+rng = 12345
+produced = 0
+consumed = 0
+steps = 0
+noLoss = 1
+invariantsOk = 1
+maxOcc = 0
+totalItems = 200
+while ((produced < totalItems || consumed < totalItems) && steps < 5000) {
+    if (ringValid(ringC) == 0) {
+        invariantsOk = 0
+    }
+    occ = ringC[3][0] - ringC[4][0]
+    if (occ > maxOcc) {
+        maxOcc = occ
+    }
+    rng = (rng * 1103515245 + 12345) % 2147483648
+    decision = 0
+    if (produced >= totalItems) {
+        decision = 1
+    } elif (consumed >= totalItems) {
+        decision = 0
+    } elif (occ == 0) {
+        decision = 0
+    } elif (occ == ringC[0]) {
+        decision = 1
+    } else {
+        if (rng % 2 == 0) {
+            decision = 0
+        } else {
+            decision = 1
+        }
+    }
+    if (decision == 0) {
+        ok = ringPush(ringC, produced)
+        if (ok == 1) {
+            produced = produced + 1
+        }
+    } else {
+        res = ringPop(ringC)
+        if (res[0] == 1) {
+            if (res[1] != consumed) {
+                noLoss = 0
+            }
+            consumed = consumed + 1
+        }
+    }
+    steps = steps + 1
+}
+check(produced == totalItems && consumed == totalItems, "schedule processes all items", failures)
+check(noLoss == 1, "schedule preserves fifo sequence", failures)
+check(invariantsOk == 1, "schedule keeps occupancy bounds", failures)
+check(steps == 400, "schedule completes in bounded steps", failures)
+check(maxOcc > 0 && maxOcc <= 8, "schedule max occupancy bounded", failures)
+check(ringC[3][0] == totalItems && ringC[4][0] == totalItems, "schedule final sequence counters", failures)
+statsC = ringC[5]
+check(statsC[0] == totalItems && statsC[2] == totalItems, "schedule success counters", failures)
+check(statsC[1] == 0 && statsC[3] == 0, "schedule no rejected operations", failures)
+check(statsC[4] == 800 && statsC[5] == 400, "schedule atomic load and store counts", failures)
+
+// Capacity one boundary correctness
+ringD = makeRing(1)
+i = 0
+while (i < 5) {
+    check(ringPush(ringD, i + 20) == 1, "single slot push", failures)
+    check(ringPush(ringD, 99) == 0, "single slot full reject", failures)
+    pd = ringPop(ringD)
+    check(pd[0] == 1 && pd[1] == i + 20, "single slot pop value", failures)
+    check(ringPop(ringD)[0] == 0, "single slot empty reject", failures)
+    i = i + 1
+}
+statsD = ringD[5]
+check(statsD[0] == 5 && statsD[1] == 5 && statsD[2] == 5 && statsD[3] == 5, "single slot counters", failures)
+check(ringD[3][0] == 5 && ringD[4][0] == 5 && ringD[2][0] == 24, "single slot wrap state", failures)
+
+print("  Interleaved schedule steps:", steps, "max occupancy:", maxOcc)
+print("  Wrapped sequence counters:", ringC[3][0], ringC[4][0])
+elapsed = t.millis() - suiteStartTime
+if (failures[0] == 0) {
+    print("[PASS] spscBoundedLockFreeRingBufferAtomic verified in", elapsed, "ms")
+} else {
+    print("[FAIL] spscBoundedLockFreeRingBufferAtomic failures:", failures[0])
+}
