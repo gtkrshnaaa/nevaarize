@@ -1,0 +1,137 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Leaky bucket rate limiter enforcing smooth constant rate outflow
+
+print("=== Nevaarize Leaky Bucket Constant Outflow Rate Limiter Suite ===")
+
+failureCount = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failureCount[0] = failureCount[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+// Bucket state: [levelScaled, capScaled, leakRatePerSecond, lastTimeMs, accepted, rejected]
+func createLeakyBucket(capacity, leakPerSecond) {
+    capScaled = capacity * 1000
+    return [0, capScaled, leakPerSecond, 0, 0, 0]
+}
+
+func leakyDrain(bucket, nowMs) {
+    elapsed = nowMs - bucket[3]
+    if (elapsed < 0) { elapsed = 0 }
+    drained = elapsed * bucket[2]
+    level = bucket[0] - drained
+    if (level < 0) {
+        level = 0
+    }
+    bucket[0] = level
+    if (nowMs > bucket[3]) {
+        bucket[3] = nowMs
+    }
+}
+
+func leakyAdd(bucket, nowMs, amount) {
+    if (nowMs < bucket[3]) {
+        bucket[5] = bucket[5] + 1
+        return 0
+    }
+    leakyDrain(bucket, nowMs)
+    needed = amount * 1000
+    if (bucket[0] + needed > bucket[1]) {
+        bucket[5] = bucket[5] + 1
+        return 0
+    }
+    bucket[0] = bucket[0] + needed
+    bucket[4] = bucket[4] + 1
+    return 1
+}
+
+// Case 1: fill to capacity and reject overflow
+lb1 = createLeakyBucket(10, 5)
+check(leakyAdd(lb1, 0, 10) == 1, "case1 fill capacity accepted")
+check(lb1[0] == 10000, "case1 level at capacity")
+check(leakyAdd(lb1, 0, 1) == 0, "case1 overflow rejected")
+check(lb1[0] == 10000, "case1 level unchanged on rejection")
+check(lb1[4] == 1 && lb1[5] == 1, "case1 counters")
+
+// Case 2: constant drain frees exact space after elapsed time
+check(leakyAdd(lb1, 1000, 6) == 0, "case2 one second drain frees five units so six rejected")
+check(lb1[0] == 5000, "case2 drained to half capacity")
+check(leakyAdd(lb1, 1000, 5) == 1, "case2 exact refill fits capacity")
+check(lb1[0] == 10000, "case2 full again")
+check(leakyAdd(lb1, 1000, 1) == 0, "case2 immediate extra rejected")
+
+// Case 3: smooth accepted stream at exact drain intervals
+lb3 = createLeakyBucket(5, 2)
+check(leakyAdd(lb3, 0, 5) == 1, "case3 initial fill")
+step = 1
+while (step <= 5) {
+    now = step * 500
+    check(leakyAdd(lb3, now, 1) == 1, "case3 one unit drained per interval")
+    check(leakyAdd(lb3, now, 1) == 0, "case3 second request same instant rejected")
+    step = step + 1
+}
+check(lb3[4] == 6, "case3 accepted initial plus five intervals")
+check(lb3[5] == 5, "case3 rejected count matches extra requests")
+check(lb3[0] == 5000, "case3 bucket stays full after each interval")
+
+// Case 4: fractional drain preserved across rejected attempts
+lb4 = createLeakyBucket(10, 3)
+check(leakyAdd(lb4, 0, 10) == 1, "case4 fill")
+check(leakyAdd(lb4, 100, 1) == 0, "case4 partial drain insufficient")
+check(lb4[0] == 9700, "case4 fractional drain retained")
+check(leakyAdd(lb4, 200, 1) == 0, "case4 second partial drain insufficient")
+check(lb4[0] == 9400, "case4 accumulated drain retained")
+check(leakyAdd(lb4, 1000, 3) == 1, "case4 full second drain allows three units")
+check(lb4[0] == 10000, "case4 full after accepted")
+check(leakyAdd(lb4, 1000, 1) == 0, "case4 overflow check")
+
+// Case 5: long idle drains to zero without negative level
+check(leakyAdd(lb4, 1000000, 10) == 1, "case5 full capacity accepted after long idle")
+check(lb4[0] == 10000, "case5 level equals capacity")
+check(leakyAdd(lb4, 2000000, 10) == 1, "case5 idle drain again to zero then fill")
+check(lb4[0] == 10000, "case5 level saturated")
+
+// Case 6: non-monotonic timestamp rejected without state change
+lb6 = createLeakyBucket(4, 2)
+check(leakyAdd(lb6, 100, 4) == 1, "case6 initial accepted")
+levelBefore = lb6[0]
+lastBefore = lb6[3]
+acceptedBefore = lb6[4]
+check(leakyAdd(lb6, 50, 1) == 0, "case6 past timestamp rejected")
+check(lb6[0] == levelBefore && lb6[3] == lastBefore, "case6 state preserved")
+check(lb6[4] == acceptedBefore, "case6 accepted counter preserved")
+check(leakyAdd(lb6, 600, 1) == 1, "case6 normal advance after rollback")
+
+// Case 7: total throughput bound over a fixed horizon
+lb7 = createLeakyBucket(3, 4)
+horizonMs = 2500
+acceptedAmount = 0
+seed = 12345
+requestCount = 120
+i = 0
+while (i < requestCount) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    nowMs = (i * horizonMs) / requestCount
+    amount = (seed % 3) + 1
+    if (leakyAdd(lb7, nowMs, amount) == 1) {
+        acceptedAmount = acceptedAmount + amount
+    }
+    i = i + 1
+}
+maxPossible = 3 + (4 * horizonMs) / 1000
+check(acceptedAmount <= maxPossible, "case7 throughput bounded by capacity plus rate")
+check(acceptedAmount > maxPossible - 4, "case7 throughput close to leakage bound")
+check(lb7[4] > 0 && lb7[5] > 0, "case7 mixed accept reject outcomes")
+check(lb7[0] >= 0 && lb7[0] <= lb7[1], "case7 level within bounds")
+print("  Throughput test accepted units:", acceptedAmount, "upper bound:", maxPossible)
+
+if (failureCount[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] leakyBucketConstantOutflowRateLimiter verified in", elapsed, "ms")
+} else {
+    print("[FAIL] leakyBucketConstantOutflowRateLimiter had", failureCount[0], "assertion failures")
+}
