@@ -1,0 +1,200 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Phantom read anomaly tester with range queries under read committed and snapshot modes
+
+print("=== Nevaarize Phantom Read Range Query Anomaly Tester Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func makeEvent(kind, tid, a, b) {
+    return [kind, tid, a, b]
+}
+
+func makeRow(key, seq) {
+    return [key, seq]
+}
+
+func runPhantomHarness(initialKeys, events, txnCount, txnModes) {
+    table = []
+    i = 0
+    while (i < initialKeys.size()) {
+        table.push(makeRow(initialKeys[i], 0))
+        i = i + 1
+    }
+    globalSeq = 0
+
+    snapshotSeqs = []
+    pending = []
+    queryLogs = []
+    i = 0
+    while (i < txnCount) {
+        snapshotSeqs.push(0)
+        pending.push([])
+        queryLogs.push([])
+        i = i + 1
+    }
+
+    ei = 0
+    while (ei < events.size()) {
+        ev = events[ei]
+        kind = ev[0]
+        tid = ev[1]
+        a = ev[2]
+        b = ev[3]
+        if (kind == "begin") {
+            snapshotSeqs[tid] = globalSeq
+            pending[tid] = []
+            queryLogs[tid] = []
+        } elif (kind == "insert") {
+            pending[tid].push(a)
+        } elif (kind == "commit") {
+            globalSeq = globalSeq + 1
+            pi = 0
+            while (pi < pending[tid].size()) {
+                table.push(makeRow(pending[tid][pi], globalSeq))
+                pi = pi + 1
+            }
+            pending[tid] = []
+        } elif (kind == "query") {
+            low = a
+            high = b
+            visibleSeq = globalSeq
+            if (txnModes[tid] == "snapshot") {
+                visibleSeq = snapshotSeqs[tid]
+            }
+            count = 0
+            ri = 0
+            while (ri < table.size()) {
+                row = table[ri]
+                key = row[0]
+                seq = row[1]
+                if (seq <= visibleSeq && key >= low && key <= high) {
+                    count = count + 1
+                }
+                ri = ri + 1
+            }
+            pi = 0
+            while (pi < pending[tid].size()) {
+                pk = pending[tid][pi]
+                if (pk >= low && pk <= high) {
+                    count = count + 1
+                }
+                pi = pi + 1
+            }
+            queryLogs[tid].push(count)
+        }
+        ei = ei + 1
+    }
+    return [queryLogs, table, globalSeq]
+}
+
+func phantomDetected(log) {
+    i = 1
+    while (i < log.size()) {
+        if (log[i] != log[i - 1]) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+initialKeys = [10, 20, 30]
+
+eventsRc = []
+eventsRc.push(makeEvent("begin", 0, "", 0))
+eventsRc.push(makeEvent("query", 0, 10, 25))
+eventsRc.push(makeEvent("begin", 1, "", 0))
+eventsRc.push(makeEvent("insert", 1, 22, 0))
+eventsRc.push(makeEvent("commit", 1, "", 0))
+eventsRc.push(makeEvent("query", 0, 10, 25))
+eventsRc.push(makeEvent("commit", 0, "", 0))
+resRc = runPhantomHarness(initialKeys, eventsRc, 2, ["rc", "rc"])
+check(resRc[0][0].size() == 2, "two range queries logged")
+check(resRc[0][0][0] == 2 && resRc[0][0][1] == 3, "read committed range counts grow")
+check(phantomDetected(resRc[0][0]) == 1, "read committed phantom detected")
+check(resRc[1].size() == 4, "table holds inserted phantom row")
+
+eventsSnap = []
+eventsSnap.push(makeEvent("begin", 0, "", 0))
+eventsSnap.push(makeEvent("query", 0, 10, 25))
+eventsSnap.push(makeEvent("begin", 1, "", 0))
+eventsSnap.push(makeEvent("insert", 1, 22, 0))
+eventsSnap.push(makeEvent("commit", 1, "", 0))
+eventsSnap.push(makeEvent("query", 0, 10, 25))
+eventsSnap.push(makeEvent("commit", 0, "", 0))
+eventsSnap.push(makeEvent("begin", 2, "", 0))
+eventsSnap.push(makeEvent("query", 2, 10, 25))
+eventsSnap.push(makeEvent("commit", 2, "", 0))
+resSnap = runPhantomHarness(initialKeys, eventsSnap, 3, ["snapshot", "rc", "snapshot"])
+check(resSnap[0][0].size() == 2, "snapshot two queries logged")
+check(resSnap[0][0][0] == 2 && resSnap[0][0][1] == 2, "snapshot repeat range stable")
+check(phantomDetected(resSnap[0][0]) == 0, "snapshot prevents phantom read")
+check(resSnap[0][2].size() == 1 && resSnap[0][2][0] == 3, "later snapshot sees committed row")
+
+eventsBoundary = []
+eventsBoundary.push(makeEvent("begin", 0, "", 0))
+eventsBoundary.push(makeEvent("query", 0, 10, 25))
+eventsBoundary.push(makeEvent("begin", 1, "", 0))
+eventsBoundary.push(makeEvent("insert", 1, 25, 0))
+eventsBoundary.push(makeEvent("commit", 1, "", 0))
+eventsBoundary.push(makeEvent("query", 0, 10, 25))
+eventsBoundary.push(makeEvent("commit", 0, "", 0))
+resBoundary = runPhantomHarness(initialKeys, eventsBoundary, 2, ["rc", "rc"])
+check(resBoundary[0][0][0] == 2 && resBoundary[0][0][1] == 3, "inclusive upper boundary phantom")
+check(phantomDetected(resBoundary[0][0]) == 1, "boundary phantom detected")
+
+eventsOutside = []
+eventsOutside.push(makeEvent("begin", 0, "", 0))
+eventsOutside.push(makeEvent("query", 0, 10, 25))
+eventsOutside.push(makeEvent("begin", 1, "", 0))
+eventsOutside.push(makeEvent("insert", 1, 26, 0))
+eventsOutside.push(makeEvent("commit", 1, "", 0))
+eventsOutside.push(makeEvent("query", 0, 10, 25))
+eventsOutside.push(makeEvent("commit", 0, "", 0))
+resOutside = runPhantomHarness(initialKeys, eventsOutside, 2, ["rc", "rc"])
+check(resOutside[0][0][0] == 2 && resOutside[0][0][1] == 2, "out of range insert invisible")
+check(phantomDetected(resOutside[0][0]) == 0, "no phantom outside range")
+
+eventsOwn = []
+eventsOwn.push(makeEvent("begin", 0, "", 0))
+eventsOwn.push(makeEvent("query", 0, 10, 25))
+eventsOwn.push(makeEvent("insert", 0, 15, 0))
+eventsOwn.push(makeEvent("query", 0, 10, 25))
+eventsOwn.push(makeEvent("query", 0, 10, 25))
+eventsOwn.push(makeEvent("commit", 0, "", 0))
+resOwn = runPhantomHarness(initialKeys, eventsOwn, 1, ["rc"])
+check(resOwn[0][0][0] == 2, "initial range count before own insert")
+check(resOwn[0][0][1] == 3 && resOwn[0][0][2] == 3, "own insert visible consistently")
+check(phantomDetected(resOwn[0][0]) == 1, "own insert changes count once")
+check(resOwn[1].size() == 4, "own insert committed to table")
+
+eventsMulti = []
+eventsMulti.push(makeEvent("begin", 0, "", 0))
+eventsMulti.push(makeEvent("query", 0, 10, 25))
+eventsMulti.push(makeEvent("begin", 1, "", 0))
+eventsMulti.push(makeEvent("insert", 1, 21, 0))
+eventsMulti.push(makeEvent("commit", 1, "", 0))
+eventsMulti.push(makeEvent("query", 0, 10, 25))
+eventsMulti.push(makeEvent("begin", 1, "", 0))
+eventsMulti.push(makeEvent("insert", 1, 23, 0))
+eventsMulti.push(makeEvent("commit", 1, "", 0))
+eventsMulti.push(makeEvent("query", 0, 10, 25))
+eventsMulti.push(makeEvent("commit", 0, "", 0))
+resMulti = runPhantomHarness(initialKeys, eventsMulti, 2, ["rc", "rc"])
+check(resMulti[0][0][0] == 2 && resMulti[0][0][1] == 3 && resMulti[0][0][2] == 4, "multiple phantom count growth")
+check(phantomDetected(resMulti[0][0]) == 1, "multi phantom detected")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] phantomReadRangeQueryAnomalyTester verified in", elapsed, "ms")
+} else {
+    print("[FAIL] phantomReadRangeQueryAnomalyTester had", failures[0], "assertion failures")
+}
