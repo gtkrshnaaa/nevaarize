@@ -1,0 +1,123 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Fuzzy checkpointing: dirty page table and active transaction table snapshots
+print("=== Nevaarize Fuzzy Checkpointing Dirty Pages Table ===")
+
+failures = [0]
+
+func expect(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+// State layout:
+// pages: values for page ids 1..3
+// pageLsn: latest modifying lsn per page id
+// dirty: 1 if page dirty else 0
+// activeTxn: 1 if transaction active else 0
+func beginCheckpoint(lsn, pages, pageLsn, dirty, activeTxn, pageCount, txnCount, checkpointOut) {
+    checkpointOut[0] = lsn
+    dirtySnapshot = []
+    i = 1
+    while (i <= pageCount) {
+        if (dirty[i] == 1) {
+            dirtySnapshot.push(i)
+        }
+        i = i + 1
+    }
+    txnSnapshot = [0]
+    i = 1
+    while (i <= txnCount) {
+        txnSnapshot.push(activeTxn[i])
+        i = i + 1
+    }
+    checkpointOut[1] = dirtySnapshot
+    checkpointOut[2] = txnSnapshot
+    return dirtySnapshot.size()
+}
+
+func finishCheckpoint(pages, pageLsn, dirty, diskPages, diskLsn, checkpoint) {
+    flushed = 0
+    dirtySnapshot = checkpoint[1]
+    i = 0
+    while (i < dirtySnapshot.size()) {
+        pid = dirtySnapshot[i]
+        diskPages[pid] = pages[pid]
+        diskLsn[pid] = pageLsn[pid]
+        dirty[pid] = 0
+        flushed = flushed + 1
+        i = i + 1
+    }
+    return flushed
+}
+
+// pages indexed 1..3, initialized with base values
+pages = [0, 100, 200, 300]
+pageLsn = [0, 10, 20, 30]
+dirty = [0, 1, 1, 0]
+activeTxn = [0, 1, 1, 0]
+diskPages = [0, 0, 0, 0]
+diskLsn = [0, 0, 0, 0]
+
+// Fuzzy checkpoint begins at lsn 50 while page 1 and 2 are dirty
+cp1 = [0, [], []]
+snapCount = beginCheckpoint(50, pages, pageLsn, dirty, activeTxn, 3, 3, cp1)
+expect(snapCount == 2, "checkpoint start must capture two dirty pages")
+expect(cp1[1].size() == 2 && cp1[1][0] == 1 && cp1[1][1] == 2, "dirty snapshot must be pages 1 and 2")
+expect(cp1[2][1] == 1 && cp1[2][2] == 1 && cp1[2][3] == 0, "active txn snapshot must include txn 1 and 2 only")
+
+// Concurrent writes continue during fuzzy checkpoint flushing
+// Page 2 is already dirty and receives a newer value at lsn 55
+pages[2] = 222
+pageLsn[2] = 55
+dirty[2] = 1
+
+// Page 3 was clean at checkpoint start and becomes dirty at lsn 60
+pages[3] = 333
+pageLsn[3] = 60
+dirty[3] = 1
+
+// Transaction 10 commits during checkpoint and txn 12 begins
+activeTxn[1] = 0
+activeTxn[3] = 1
+
+flushed1 = finishCheckpoint(pages, pageLsn, dirty, diskPages, diskLsn, cp1)
+expect(flushed1 == 2, "first fuzzy checkpoint must flush two start dirty pages")
+expect(diskPages[1] == 100, "page 1 flushed value must be 100")
+expect(diskPages[2] == 222, "page 2 flushed value must include concurrent write 222")
+expect(diskLsn[2] == 55, "page 2 flushed lsn must be 55")
+expect(diskPages[3] == 0, "page 3 dirtied after start must not flush in first checkpoint")
+expect(dirty[1] == 0 && dirty[2] == 0, "pages 1 and 2 must be clean after first checkpoint")
+expect(dirty[3] == 1, "page 3 must remain dirty for next checkpoint")
+expect(cp1[2][1] == 1 && cp1[2][3] == 0, "checkpoint txn snapshot must remain immutable")
+
+// Second checkpoint must pick up page 3 and capture updated active txn table
+cp2 = [0, [], []]
+snapCount2 = beginCheckpoint(70, pages, pageLsn, dirty, activeTxn, 3, 3, cp2)
+expect(snapCount2 == 1, "second checkpoint must capture one dirty page")
+expect(cp2[1][0] == 3, "second dirty snapshot must be page 3")
+expect(cp2[2][1] == 0 && cp2[2][2] == 1 && cp2[2][3] == 1, "second txn snapshot must reflect commit and begin")
+
+flushed2 = finishCheckpoint(pages, pageLsn, dirty, diskPages, diskLsn, cp2)
+expect(flushed2 == 1, "second checkpoint must flush one page")
+expect(diskPages[3] == 333, "page 3 flushed value must be 333")
+expect(diskLsn[3] == 60, "page 3 flushed lsn must be 60")
+expect(dirty[3] == 0, "page 3 must be clean after second checkpoint")
+
+// Boundary: checkpoint with zero dirty pages flushes nothing
+cp3 = [0, [], []]
+snapCount3 = beginCheckpoint(80, pages, pageLsn, dirty, activeTxn, 3, 3, cp3)
+expect(snapCount3 == 0, "clean checkpoint must capture zero dirty pages")
+flushed3 = finishCheckpoint(pages, pageLsn, dirty, diskPages, diskLsn, cp3)
+expect(flushed3 == 0, "clean checkpoint must flush zero pages")
+expect(diskPages[1] == 100 && diskPages[2] == 222 && diskPages[3] == 333, "disk state must stay stable")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] fuzzyCheckpointingDirtyPagesTable verified in", elapsed, "ms")
+} else {
+    print("[FAIL] fuzzyCheckpointingDirtyPagesTable had", failures[0], "assertion failures")
+}
