@@ -1,0 +1,335 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Concurrent B+ Tree traversal using top down latch crabbing.
+// Simulated worker threads acquire parent latch, then child latch, then release parent.
+
+print("=== Nevaarize B Plus Tree Latch Crabbing Suite ===")
+
+maxKeys = 3
+fails = [0]
+
+nodeKeys = []
+nodeChildren = []
+nodeLeaf = []
+rootId = 0
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] bPlusTreeConcurrentLatchCrabbingTraversal " + label)
+    }
+    return 0
+}
+
+func newNode(isLeaf) {
+    id = nodeKeys.size()
+    nodeKeys.push([])
+    nodeChildren.push([])
+    nodeLeaf.push(isLeaf)
+    return id
+}
+
+func sliceArr(arr, start, endExcl) {
+    res = []
+    i = start
+    while (i < endExcl) {
+        res.push(arr[i])
+        i = i + 1
+    }
+    return res
+}
+
+func insertAt(arr, value, pos) {
+    arr.push(value)
+    i = arr.size() - 1
+    while (i > pos) {
+        arr[i] = arr[i - 1]
+        i = i - 1
+    }
+    arr[pos] = value
+    return 0
+}
+
+func findParent(target) {
+    i = 0
+    while (i < nodeLeaf.size()) {
+        if (nodeLeaf[i] == 0) {
+            ch = nodeChildren[i]
+            j = 0
+            while (j < ch.size()) {
+                if (ch[j] == target) {
+                    return i
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func findChildIndex(parent, child) {
+    ch = nodeChildren[parent]
+    i = 0
+    while (i < ch.size()) {
+        if (ch[i] == child) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func insertKey(key) {
+    cur = rootId
+    while (nodeLeaf[cur] == 0) {
+        ks = nodeKeys[cur]
+        i = 0
+        while (i < ks.size() && key >= ks[i]) {
+            i = i + 1
+        }
+        cur = nodeChildren[cur][i]
+    }
+    ks = nodeKeys[cur]
+    pos = 0
+    while (pos < ks.size() && ks[pos] < key) {
+        pos = pos + 1
+    }
+    if (pos < ks.size() && ks[pos] == key) {
+        return 0
+    }
+    insertAt(ks, key, pos)
+    if (ks.size() <= maxKeys) {
+        return 1
+    }
+
+    mid = ks.size() / 2
+    rightKeys = sliceArr(ks, mid, ks.size())
+    leftKeys = sliceArr(ks, 0, mid)
+    newRight = newNode(1)
+    nodeKeys[cur] = leftKeys
+    nodeKeys[newRight] = rightKeys
+    promoted = rightKeys[0]
+    parent = findParent(cur)
+    if (parent == -1) {
+        newRoot = newNode(0)
+        nodeKeys[newRoot] = [promoted]
+        nodeChildren[newRoot] = [cur, newRight]
+        rootId = newRoot
+        return 1
+    }
+    idx = findChildIndex(parent, cur)
+    insertAt(nodeKeys[parent], promoted, idx)
+    insertAt(nodeChildren[parent], newRight, idx + 1)
+
+    curParent = parent
+    while (nodeKeys[curParent].size() > maxKeys) {
+        pk = nodeKeys[curParent]
+        pch = nodeChildren[curParent]
+        midK = pk.size() / 2
+        upKey = pk[midK]
+        rightK = sliceArr(pk, midK + 1, pk.size())
+        leftK = sliceArr(pk, 0, midK)
+        rightC = sliceArr(pch, midK + 1, pch.size())
+        leftC = sliceArr(pch, 0, midK + 1)
+        newInt = newNode(0)
+        nodeKeys[curParent] = leftK
+        nodeChildren[curParent] = leftC
+        nodeKeys[newInt] = rightK
+        nodeChildren[newInt] = rightC
+        grand = findParent(curParent)
+        if (grand == -1) {
+            newRoot2 = newNode(0)
+            nodeKeys[newRoot2] = [upKey]
+            nodeChildren[newRoot2] = [curParent, newInt]
+            rootId = newRoot2
+            return 1
+        }
+        gIdx = findChildIndex(grand, curParent)
+        insertAt(nodeKeys[grand], upKey, gIdx)
+        insertAt(nodeChildren[grand], newInt, gIdx + 1)
+        curParent = grand
+    }
+    return 1
+}
+
+func leafContains(leafId, key) {
+    ks = nodeKeys[leafId]
+    i = 0
+    while (i < ks.size()) {
+        if (ks[i] == key) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+rootId = newNode(1)
+keyVal = 1
+while (keyVal <= 16) {
+    insertKey(keyVal)
+    keyVal = keyVal + 1
+}
+nodeTotal = nodeLeaf.size()
+check(nodeTotal >= 8 && nodeLeaf[rootId] == 0 && nodeKeys[rootId].size() >= 1, "tree built with internal and leaf nodes")
+
+lockOwner = []
+i = 0
+while (i < nodeTotal) {
+    lockOwner.push(-1)
+    i = i + 1
+}
+
+threadCount = 6
+thKey = [1, 8, 16, 7, 12, 25]
+thNode = [-1, -1, -1, -1, -1, -1]
+thDone = [0, 0, 0, 0, 0, 0]
+thFound = [0, 0, 0, 0, 0, 0]
+thWaits = [0, 0, 0, 0, 0, 0]
+waitEvents = [0]
+crabSteps = [0]
+invariantBad = [0]
+
+func latchStep(tid, tick) {
+    if (thDone[tid] == 1) {
+        return 0
+    }
+    if (thNode[tid] == -1) {
+        if (lockOwner[rootId] == -1) {
+            lockOwner[rootId] = tid
+            thNode[tid] = rootId
+        } else {
+            thWaits[tid] = thWaits[tid] + 1
+            waitEvents[0] = waitEvents[0] + 1
+        }
+        return 0
+    }
+    cur = thNode[tid]
+    if (nodeLeaf[cur] == 1) {
+        thFound[tid] = leafContains(cur, thKey[tid])
+        lockOwner[cur] = -1
+        thNode[tid] = -1
+        thDone[tid] = 1
+        return 0
+    }
+    ks = nodeKeys[cur]
+    idx = 0
+    while (idx < ks.size() && thKey[tid] >= ks[idx]) {
+        idx = idx + 1
+    }
+    child = nodeChildren[cur][idx]
+    if (lockOwner[child] == -1) {
+        lockOwner[child] = tid
+        lockOwner[cur] = -1
+        thNode[tid] = child
+        crabSteps[0] = crabSteps[0] + 1
+    } else {
+        thWaits[tid] = thWaits[tid] + 1
+        waitEvents[0] = waitEvents[0] + 1
+    }
+    return 0
+}
+
+func checkLatchInvariants() {
+    ownedCount = 0
+    n = 0
+    while (n < nodeTotal) {
+        if (lockOwner[n] != -1) {
+            ownedCount = ownedCount + 1
+            tid = lockOwner[n]
+            if (tid < 0 || tid >= threadCount) {
+                invariantBad[0] = invariantBad[0] + 1
+            } else {
+                if (thNode[tid] != n || thDone[tid] != 0) {
+                    invariantBad[0] = invariantBad[0] + 1
+                }
+            }
+        }
+        n = n + 1
+    }
+    activeHolding = 0
+    tIdx = 0
+    while (tIdx < threadCount) {
+        if (thDone[tIdx] == 0 && thNode[tIdx] != -1) {
+            activeHolding = activeHolding + 1
+            if (lockOwner[thNode[tIdx]] != tIdx) {
+                invariantBad[0] = invariantBad[0] + 1
+            }
+        }
+        tIdx = tIdx + 1
+    }
+    if (ownedCount != activeHolding) {
+        invariantBad[0] = invariantBad[0] + 1
+    }
+    return 0
+}
+
+tick = 0
+remaining = threadCount
+while (tick < 200 && remaining > 0) {
+    tid = 0
+    while (tid < threadCount) {
+        if (thDone[tid] == 0) {
+            latchStep(tid, tick)
+        }
+        tid = tid + 1
+    }
+    checkLatchInvariants()
+    remaining = 0
+    tid2 = 0
+    while (tid2 < threadCount) {
+        if (thDone[tid2] == 0) {
+            remaining = remaining + 1
+        }
+        tid2 = tid2 + 1
+    }
+    tick = tick + 1
+}
+
+check(remaining == 0, "all concurrent traversals complete without deadlock")
+check(tick < 200 && tick >= 6, "traversal schedule finishes within bounded ticks")
+check(waitEvents[0] > 0, "latch contention causes waiting workers")
+check(crabSteps[0] > 0, "workers acquire child latch before releasing parent latch")
+check(invariantBad[0] == 0, "exclusive latch ownership invariants hold every tick")
+
+allResultsOk = 1
+tIdx = 0
+while (tIdx < threadCount) {
+    expected = 0
+    if (thKey[tIdx] >= 1 && thKey[tIdx] <= 16) {
+        expected = 1
+    }
+    if (thFound[tIdx] != expected) {
+        allResultsOk = 0
+    }
+    tIdx = tIdx + 1
+}
+check(allResultsOk == 1, "every thread observes the correct membership result")
+check(thFound[0] == 1 && thFound[2] == 1 && thFound[5] == 0, "boundary keys and missing key resolved correctly")
+
+locksReleased = 1
+n = 0
+while (n < nodeTotal) {
+    if (lockOwner[n] != -1) {
+        locksReleased = 0
+    }
+    n = n + 1
+}
+check(locksReleased == 1, "all latches released after traversal completion")
+
+waitsSum = 0
+tIdx = 0
+while (tIdx < threadCount) {
+    waitsSum = waitsSum + thWaits[tIdx]
+    tIdx = tIdx + 1
+}
+check(waitsSum == waitEvents[0] && waitsSum > 0, "per thread wait counters match global contention events")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] bPlusTreeConcurrentLatchCrabbingTraversal verified in", elapsed, "ms")
+} else {
+    print("[FAIL] bPlusTreeConcurrentLatchCrabbingTraversal had", fails[0], "failed assertions")
+}
