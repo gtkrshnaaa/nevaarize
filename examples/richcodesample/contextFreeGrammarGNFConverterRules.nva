@@ -1,0 +1,702 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Context-free grammar GNF converter with epsilon, unit, left recursion, and leading symbol normalization.
+// Grammar shape: [nonterminals, terminals, startSymbol, rules]; rule shape: [lhsArray, rhsArray].
+print("=== Nevaarize CFG Greibach Normal Form Converter ===")
+
+failCount = 0
+
+func check(cond, label) {
+    if (cond) {
+        print("  ok:", label)
+    } else {
+        print("  fail:", label)
+        failCount = failCount + 1
+    }
+}
+
+func indexOfStr(arr, val) {
+    i = 0
+    while (i < len(arr)) {
+        if (arr[i] == val) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func symInArray(arr, sym) {
+    if (indexOfStr(arr, sym) >= 0) {
+        return 1
+    }
+    return 0
+}
+
+func isNt(nts, sym) {
+    return symInArray(nts, sym)
+}
+
+func ruleKey(lhs, rhs) {
+    key = ""
+    i = 0
+    while (i < len(lhs)) {
+        key = key + "L" + lhs[i] + "|"
+        i = i + 1
+    }
+    key = key + ">"
+    i = 0
+    while (i < len(rhs)) {
+        key = key + "R" + rhs[i] + "|"
+        i = i + 1
+    }
+    return key
+}
+
+func addUniqueRule(rules, seen, lhs, rhs) {
+    key = ruleKey(lhs, rhs)
+    if (!seen.has(key)) {
+        seen[key] = 1
+        rules.push([lhs, rhs])
+    }
+}
+
+func freshName(used, prefix, gen) {
+    name = prefix + gen[0]
+    gen[0] = gen[0] + 1
+    while (used.has(name)) {
+        name = prefix + gen[0]
+        gen[0] = gen[0] + 1
+    }
+    used[name] = 1
+    return name
+}
+
+func substituteLeading(rules, targetLhs, sourceLhs) {
+    kept = []
+    seenKept = {}
+    targets = []
+    sources = []
+    ri = 0
+    while (ri < len(rules)) {
+        rule = rules[ri]
+        lhs = rule[0][0]
+        rhs = rule[1]
+        if (lhs == targetLhs && len(rhs) > 0 && rhs[0] == sourceLhs) {
+            targets.push(rule)
+        } else {
+            addUniqueRule(kept, seenKept, rule[0], rhs)
+        }
+        if (lhs == sourceLhs) {
+            sources.push(rule)
+        }
+        ri = ri + 1
+    }
+    ti = 0
+    while (ti < len(targets)) {
+        tRule = targets[ti]
+        tRhs = tRule[1]
+        si = 0
+        while (si < len(sources)) {
+            sRhs = sources[si][1]
+            newRhs = []
+            k = 0
+            while (k < len(sRhs)) {
+                newRhs.push(sRhs[k])
+                k = k + 1
+            }
+            k = 1
+            while (k < len(tRhs)) {
+                newRhs.push(tRhs[k])
+                k = k + 1
+            }
+            addUniqueRule(kept, seenKept, tRule[0], newRhs)
+            si = si + 1
+        }
+        ti = ti + 1
+    }
+    return kept
+}
+
+func convertToGnf(grammar) {
+    origNts = grammar[0]
+    terms = grammar[1]
+    startSym = grammar[2]
+    origRules = grammar[3]
+
+    used = {}
+    i = 0
+    while (i < len(origNts)) {
+        used[origNts[i]] = 1
+        i = i + 1
+    }
+    i = 0
+    while (i < len(terms)) {
+        used[terms[i]] = 1
+        i = i + 1
+    }
+    gen = [0]
+    newStart = freshName(used, "S", gen)
+    nts = []
+    i = 0
+    while (i < len(origNts)) {
+        nts.push(origNts[i])
+        i = i + 1
+    }
+    nts.push(newStart)
+
+    rules0 = []
+    seen0 = {}
+    i = 0
+    while (i < len(origRules)) {
+        addUniqueRule(rules0, seen0, origRules[i][0], origRules[i][1])
+        i = i + 1
+    }
+    addUniqueRule(rules0, seen0, [newStart], [startSym])
+
+    nullable = {}
+    changed = 1
+    while (changed == 1) {
+        changed = 0
+        r = 0
+        while (r < len(rules0)) {
+            rule = rules0[r]
+            lhs = rule[0][0]
+            rhs = rule[1]
+            if (!nullable.has(lhs)) {
+                allNull = 1
+                if (len(rhs) > 0) {
+                    j = 0
+                    while (j < len(rhs)) {
+                        sym = rhs[j]
+                        if (isNt(nts, sym) == 0 || !nullable.has(sym)) {
+                            allNull = 0
+                        }
+                        j = j + 1
+                    }
+                }
+                if (allNull == 1) {
+                    nullable[lhs] = 1
+                    changed = 1
+                }
+            }
+            r = r + 1
+        }
+    }
+
+    rules1 = []
+    seen1 = {}
+    r = 0
+    while (r < len(rules0)) {
+        rule = rules0[r]
+        lhs = rule[0]
+        rhs = rule[1]
+        if (len(rhs) > 0) {
+            nullPos = []
+            j = 0
+            while (j < len(rhs)) {
+                sym = rhs[j]
+                if (isNt(nts, sym) == 1 && nullable.has(sym)) {
+                    nullPos.push(j)
+                }
+                j = j + 1
+            }
+            totalCombos = 1
+            k = 0
+            while (k < len(nullPos)) {
+                totalCombos = totalCombos * 2
+                k = k + 1
+            }
+            combo = 0
+            while (combo < totalCombos) {
+                newRhs = []
+                j = 0
+                np = 0
+                mask = combo
+                while (j < len(rhs)) {
+                    drop = 0
+                    if (np < len(nullPos) && nullPos[np] == j) {
+                        if (mask % 2 == 1) {
+                            drop = 1
+                        }
+                        mask = mask / 2
+                        np = np + 1
+                    }
+                    if (drop == 0) {
+                        newRhs.push(rhs[j])
+                    }
+                    j = j + 1
+                }
+                if (len(newRhs) > 0) {
+                    addUniqueRule(rules1, seen1, lhs, newRhs)
+                } elif (lhs[0] == newStart) {
+                    addUniqueRule(rules1, seen1, lhs, newRhs)
+                }
+                combo = combo + 1
+            }
+        }
+        r = r + 1
+    }
+
+    unitPairs = []
+    nonUnitRules = []
+    r = 0
+    while (r < len(rules1)) {
+        rule = rules1[r]
+        lhs = rule[0]
+        rhs = rule[1]
+        if (len(rhs) == 1 && isNt(nts, rhs[0]) == 1) {
+            pairFound = 0
+            pi = 0
+            while (pi < len(unitPairs)) {
+                if (unitPairs[pi][0] == lhs[0] && unitPairs[pi][1] == rhs[0]) {
+                    pairFound = 1
+                }
+                pi = pi + 1
+            }
+            if (pairFound == 0) {
+                unitPairs.push([lhs[0], rhs[0]])
+            }
+        } else {
+            nonUnitRules.push(rule)
+        }
+        r = r + 1
+    }
+
+    rules = []
+    seen2 = {}
+    ai = 0
+    while (ai < len(nts)) {
+        a = nts[ai]
+        reachable = [a]
+        closureChanged = 1
+        while (closureChanged == 1) {
+            closureChanged = 0
+            pi = 0
+            while (pi < len(unitPairs)) {
+                fromSym = unitPairs[pi][0]
+                toSym = unitPairs[pi][1]
+                if (symInArray(reachable, fromSym) == 1 && symInArray(reachable, toSym) == 0) {
+                    reachable.push(toSym)
+                    closureChanged = 1
+                }
+                pi = pi + 1
+            }
+        }
+        ri = 0
+        while (ri < len(nonUnitRules)) {
+            rule = nonUnitRules[ri]
+            if (symInArray(reachable, rule[0][0]) == 1) {
+                addUniqueRule(rules, seen2, [a], rule[1])
+            }
+            ri = ri + 1
+        }
+        ai = ai + 1
+    }
+
+    orderedNts = []
+    i = 0
+    while (i < len(nts)) {
+        orderedNts.push(nts[i])
+        i = i + 1
+    }
+
+    // Ordered nonterminal pass with direct left recursion elimination.
+    i = 0
+    while (i < len(orderedNts)) {
+        ai = orderedNts[i]
+        j = 0
+        while (j < i) {
+            aj = orderedNts[j]
+            rules = substituteLeading(rules, ai, aj)
+            j = j + 1
+        }
+        recursiveTails = []
+        keptRules = []
+        seenKeep = {}
+        ri = 0
+        while (ri < len(rules)) {
+            rule = rules[ri]
+            lhs = rule[0]
+            rhs = rule[1]
+            if (lhs[0] == ai) {
+                if (len(rhs) > 0 && rhs[0] == ai) {
+                    tail = []
+                    k = 1
+                    while (k < len(rhs)) {
+                        tail.push(rhs[k])
+                        k = k + 1
+                    }
+                    if (len(tail) > 0) {
+                        recursiveTails.push(tail)
+                    }
+                } else {
+                    addUniqueRule(keptRules, seenKeep, lhs, rhs)
+                }
+            } else {
+                addUniqueRule(keptRules, seenKeep, lhs, rhs)
+            }
+            ri = ri + 1
+        }
+        if (len(recursiveTails) > 0) {
+            aux = freshName(used, "R", gen)
+            nts.push(aux)
+            orderedNts.push(aux)
+            newRules = []
+            seenNew = {}
+            ri = 0
+            while (ri < len(keptRules)) {
+                rule = keptRules[ri]
+                addUniqueRule(newRules, seenNew, rule[0], rule[1])
+                if (rule[0][0] == ai) {
+                    betaAux = []
+                    k = 0
+                    while (k < len(rule[1])) {
+                        betaAux.push(rule[1][k])
+                        k = k + 1
+                    }
+                    betaAux.push(aux)
+                    addUniqueRule(newRules, seenNew, [ai], betaAux)
+                }
+                ri = ri + 1
+            }
+            ti = 0
+            while (ti < len(recursiveTails)) {
+                tail = recursiveTails[ti]
+                addUniqueRule(newRules, seenNew, [aux], tail)
+                tailAux = []
+                k = 0
+                while (k < len(tail)) {
+                    tailAux.push(tail[k])
+                    k = k + 1
+                }
+                tailAux.push(aux)
+                addUniqueRule(newRules, seenNew, [aux], tailAux)
+                ti = ti + 1
+            }
+            rules = newRules
+        } else {
+            rules = keptRules
+        }
+        i = i + 1
+    }
+
+    // Expand leading nonterminals until every non-empty rule starts with a terminal.
+    guard = 0
+    while (guard < 300) {
+        guard = guard + 1
+        changedLead = 0
+        nextRules = []
+        seenNext = {}
+        ri = 0
+        while (ri < len(rules)) {
+            rule = rules[ri]
+            lhs = rule[0]
+            rhs = rule[1]
+            if (len(rhs) > 0 && isNt(nts, rhs[0]) == 1) {
+                changedLead = 1
+                lead = rhs[0]
+                pi = 0
+                while (pi < len(rules)) {
+                    prod = rules[pi]
+                    if (prod[0][0] == lead) {
+                        newRhs = []
+                        k = 0
+                        while (k < len(prod[1])) {
+                            newRhs.push(prod[1][k])
+                            k = k + 1
+                        }
+                        k = 1
+                        while (k < len(rhs)) {
+                            newRhs.push(rhs[k])
+                            k = k + 1
+                        }
+                        addUniqueRule(nextRules, seenNext, lhs, newRhs)
+                    }
+                    pi = pi + 1
+                }
+            } else {
+                addUniqueRule(nextRules, seenNext, lhs, rhs)
+            }
+            ri = ri + 1
+        }
+        rules = nextRules
+        if (changedLead == 0) {
+            break
+        }
+    }
+
+    // Replace terminals after the first symbol with fresh nonterminal helpers.
+    helperTerms = []
+    helperNts = []
+    helperRules = []
+    finalRules = []
+    seenFinal = {}
+    ri = 0
+    while (ri < len(rules)) {
+        rule = rules[ri]
+        lhs = rule[0]
+        rhs = rule[1]
+        if (len(rhs) == 0) {
+            addUniqueRule(finalRules, seenFinal, lhs, rhs)
+        } else {
+            newRhs = [rhs[0]]
+            k = 1
+            while (k < len(rhs)) {
+                sym = rhs[k]
+                if (isNt(nts, sym) == 1) {
+                    newRhs.push(sym)
+                } else {
+                    hidx = indexOfStr(helperTerms, sym)
+                    if (hidx < 0) {
+                        hname = freshName(used, "T", gen)
+                        helperTerms.push(sym)
+                        helperNts.push(hname)
+                        nts.push(hname)
+                        helperRules.push([[hname], [sym]])
+                        newRhs.push(hname)
+                    } else {
+                        newRhs.push(helperNts[hidx])
+                    }
+                }
+                k = k + 1
+            }
+            addUniqueRule(finalRules, seenFinal, lhs, newRhs)
+        }
+        ri = ri + 1
+    }
+    hi = 0
+    while (hi < len(helperRules)) {
+        addUniqueRule(finalRules, seenFinal, helperRules[hi][0], helperRules[hi][1])
+        hi = hi + 1
+    }
+    return [nts, terms, newStart, finalRules]
+}
+
+func isGnfRule(grammar, rule) {
+    nts = grammar[0]
+    terms = grammar[1]
+    start = grammar[2]
+    lhs = rule[0]
+    rhs = rule[1]
+    if (len(lhs) != 1) {
+        return 0
+    }
+    if (indexOfStr(nts, lhs[0]) < 0) {
+        return 0
+    }
+    if (symInArray(rhs, start) == 1) {
+        return 0
+    }
+    if (len(rhs) == 0) {
+        if (lhs[0] == start) {
+            return 1
+        }
+        return 0
+    }
+    if (indexOfStr(nts, rhs[0]) >= 0) {
+        return 0
+    }
+    if (indexOfStr(terms, rhs[0]) < 0) {
+        return 0
+    }
+    k = 1
+    while (k < len(rhs)) {
+        if (indexOfStr(nts, rhs[k]) < 0) {
+            return 0
+        }
+        k = k + 1
+    }
+    return 1
+}
+
+func isGnfGrammar(grammar) {
+    rules = grammar[3]
+    ri = 0
+    while (ri < len(rules)) {
+        if (isGnfRule(grammar, rules[ri]) == 0) {
+            return 0
+        }
+        ri = ri + 1
+    }
+    return 1
+}
+
+func containsInt(arr, val) {
+    i = 0
+    while (i < len(arr)) {
+        if (arr[i] == val) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func gnfAccepts(grammar, wordArr) {
+    nts = grammar[0]
+    start = grammar[2]
+    rules = grammar[3]
+    n = len(wordArr)
+    startIdx = indexOfStr(nts, start)
+    if (n == 0) {
+        ri = 0
+        while (ri < len(rules)) {
+            if (rules[ri][0][0] == start && len(rules[ri][1]) == 0) {
+                return 1
+            }
+            ri = ri + 1
+        }
+        return 0
+    }
+    m = len(nts)
+    derives = []
+    ni = 0
+    while (ni < m) {
+        mat = []
+        i = 0
+        while (i <= n) {
+            row = []
+            j = 0
+            while (j <= n) {
+                row.push(0)
+                j = j + 1
+            }
+            mat.push(row)
+            i = i + 1
+        }
+        derives.push(mat)
+        ni = ni + 1
+    }
+
+    changed = 1
+    iter = 0
+    while (changed == 1 && iter < 600) {
+        changed = 0
+        iter = iter + 1
+        ri = 0
+        while (ri < len(rules)) {
+            rule = rules[ri]
+            lhsIdx = indexOfStr(nts, rule[0][0])
+            rhs = rule[1]
+            if (len(rhs) >= 1 && isNt(nts, rhs[0]) == 0) {
+                firstSym = rhs[0]
+                i = 0
+                while (i < n) {
+                    if (wordArr[i] == firstSym) {
+                        positions = [i + 1]
+                        ti = 1
+                        while (ti < len(rhs) && len(positions) > 0) {
+                            ntIdx = indexOfStr(nts, rhs[ti])
+                            nextPos = []
+                            pi = 0
+                            while (pi < len(positions)) {
+                                pos = positions[pi]
+                                endPos = pos
+                                while (endPos <= n) {
+                                    if (ntIdx >= 0 && derives[ntIdx][pos][endPos] == 1 && containsInt(nextPos, endPos) == 0) {
+                                        nextPos.push(endPos)
+                                    }
+                                    endPos = endPos + 1
+                                }
+                                pi = pi + 1
+                            }
+                            positions = nextPos
+                            ti = ti + 1
+                        }
+                        pi = 0
+                        while (pi < len(positions)) {
+                            endPos = positions[pi]
+                            if (endPos > i && derives[lhsIdx][i][endPos] == 0) {
+                                derives[lhsIdx][i][endPos] = 1
+                                changed = 1
+                            }
+                            pi = pi + 1
+                        }
+                    }
+                    i = i + 1
+                }
+            }
+            ri = ri + 1
+        }
+    }
+    return derives[startIdx][0][n]
+}
+
+g1 = [
+    ["S"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["a", "S", "b"]],
+        [["S"], []]
+    ]
+]
+c1 = convertToGnf(g1)
+check(isGnfGrammar(c1) == 1, "balanced grammar converts to valid GNF")
+check(c1[2] != "S" && symInArray(c1[0], c1[2]) == 1, "GNF converter introduces fresh start nonterminal")
+check(gnfAccepts(c1, []) == 1, "GNF grammar accepts empty string")
+check(gnfAccepts(c1, ["a", "b"]) == 1, "GNF grammar accepts ab")
+check(gnfAccepts(c1, ["a", "a", "b", "b"]) == 1, "GNF grammar accepts aabb")
+check(gnfAccepts(c1, ["a", "a", "a", "b", "b", "b"]) == 1, "GNF grammar accepts aaabbb")
+check(gnfAccepts(c1, ["a", "a", "b"]) == 0 && gnfAccepts(c1, ["a", "b", "b"]) == 0, "GNF grammar rejects unbalanced words")
+check(gnfAccepts(c1, ["b", "a"]) == 0, "GNF grammar rejects reversed word")
+
+g2 = [
+    ["A"],
+    ["a", "b"],
+    "A",
+    [
+        [["A"], ["A", "a"]],
+        [["A"], ["b"]]
+    ]
+]
+c2 = convertToGnf(g2)
+check(isGnfGrammar(c2) == 1, "direct left recursive grammar converts to valid GNF")
+check(gnfAccepts(c2, ["b"]) == 1, "GNF left recursive grammar accepts b")
+check(gnfAccepts(c2, ["b", "a"]) == 1, "GNF left recursive grammar accepts ba")
+check(gnfAccepts(c2, ["b", "a", "a"]) == 1, "GNF left recursive grammar accepts baa")
+check(gnfAccepts(c2, []) == 0, "GNF left recursive grammar rejects empty word")
+check(gnfAccepts(c2, ["a"]) == 0 && gnfAccepts(c2, ["a", "b"]) == 0, "GNF left recursive grammar rejects non language words")
+
+g3 = [
+    ["S", "A", "B"],
+    ["a", "b"],
+    "S",
+    [
+        [["S"], ["A", "B"]],
+        [["S"], ["a"]],
+        [["A"], ["a", "A"]],
+        [["A"], ["a"]],
+        [["B"], ["b", "B"]],
+        [["B"], ["b"]]
+    ]
+]
+c3 = convertToGnf(g3)
+check(isGnfGrammar(c3) == 1, "leading nonterminal grammar converts to valid GNF")
+check(gnfAccepts(c3, ["a"]) == 1, "GNF substituted grammar accepts a")
+check(gnfAccepts(c3, ["a", "b"]) == 1, "GNF substituted grammar accepts ab")
+check(gnfAccepts(c3, ["a", "a", "b"]) == 1, "GNF substituted grammar accepts aab")
+check(gnfAccepts(c3, ["a", "b", "b"]) == 1, "GNF substituted grammar accepts abb")
+check(gnfAccepts(c3, ["a", "a", "a", "b", "b"]) == 1, "GNF substituted grammar accepts aaabb")
+check(gnfAccepts(c3, ["a", "a"]) == 0 && gnfAccepts(c3, ["b", "a"]) == 0, "GNF substituted grammar rejects invalid words")
+
+g4 = [
+    ["S"],
+    ["a"],
+    "S",
+    [
+        [["S"], ["a"]]
+    ]
+]
+c4 = convertToGnf(g4)
+check(isGnfGrammar(c4) == 1, "single terminal grammar converts to valid GNF")
+check(gnfAccepts(c4, ["a"]) == 1 && gnfAccepts(c4, []) == 0 && gnfAccepts(c4, ["a", "a"]) == 0, "GNF single terminal grammar preserves exact language")
+
+elapsed = t.millis() - suiteStartTime
+if (failCount == 0) {
+    print("[PASS] contextFreeGrammarGNFConverterRules verified in", elapsed, "ms")
+} else {
+    print("[FAIL] contextFreeGrammarGNFConverterRules failed", failCount, "checks in", elapsed, "ms")
+}
