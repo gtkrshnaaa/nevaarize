@@ -1,0 +1,356 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// LSM tree size tiered compaction merging similar sized tables
+print("=== Nevaarize LSM Tree Size Tiered Compaction Suite ===")
+
+failures = 0
+
+func makeSizeTable(sizeBytes, entries) {
+    return [sizeBytes, entries]
+}
+
+func mergeTwoEntries(listA, listB) {
+    res = []
+    i = 0
+    j = 0
+    while (i < listA.size() || j < listB.size()) {
+        if (i >= listA.size()) {
+            res.push(listB[j])
+            j = j + 1
+        } elif (j >= listB.size()) {
+            res.push(listA[i])
+            i = i + 1
+        } elif (listA[i][0] < listB[j][0]) {
+            res.push(listA[i])
+            i = i + 1
+        } elif (listB[j][0] < listA[i][0]) {
+            res.push(listB[j])
+            j = j + 1
+        } else {
+            if (listA[i][2] >= listB[j][2]) {
+                res.push(listA[i])
+            } else {
+                res.push(listB[j])
+            }
+            i = i + 1
+            j = j + 1
+        }
+    }
+    return res
+}
+
+func mergeGroupEntries(tables, group) {
+    acc = []
+    idx = 0
+    while (idx < group.size()) {
+        acc = mergeTwoEntries(acc, tables[group[idx]][1])
+        idx = idx + 1
+    }
+    return acc
+}
+
+func sortIndicesBySize(tables, order) {
+    i = 1
+    while (i < order.size()) {
+        cur = order[i]
+        curSize = tables[cur][0]
+        j = i - 1
+        done = 0
+        while (j >= 0 && done == 0) {
+            prevSize = tables[order[j]][0]
+            if (prevSize > curSize) {
+                order[j + 1] = order[j]
+                j = j - 1
+            } else {
+                done = 1
+            }
+        }
+        order[j + 1] = cur
+        i = i + 1
+    }
+}
+
+func pickSimilarGroup(tables, ratioScaled) {
+    order = []
+    i = 0
+    while (i < tables.size()) {
+        order.push(i)
+        i = i + 1
+    }
+    sortIndicesBySize(tables, order)
+    bestStart = -1
+    bestLen = 0
+    start = 0
+    while (start < order.size()) {
+        end = start + 1
+        minSize = tables[order[start]][0]
+        while (end < order.size() && tables[order[end]][0] * 10 <= minSize * ratioScaled) {
+            end = end + 1
+        }
+        winLen = end - start
+        if (winLen > bestLen) {
+            bestLen = winLen
+            bestStart = start
+        }
+        start = start + 1
+    }
+    group = []
+    if (bestLen < 2) {
+        return group
+    }
+    idx = bestStart
+    while (idx < bestStart + bestLen) {
+        group.push(order[idx])
+        idx = idx + 1
+    }
+    // Sort chosen table indices ascending for deterministic processing
+    i = 1
+    while (i < group.size()) {
+        cur = group[i]
+        j = i - 1
+        done = 0
+        while (j >= 0 && done == 0) {
+            if (group[j] > cur) {
+                group[j + 1] = group[j]
+                j = j - 1
+            } else {
+                done = 1
+            }
+        }
+        group[j + 1] = cur
+        i = i + 1
+    }
+    return group
+}
+
+func sortTablesByMinKey(tables) {
+    out = []
+    used = []
+    i = 0
+    while (i < tables.size()) {
+        used.push(0)
+        i = i + 1
+    }
+    while (out.size() < tables.size()) {
+        bestIdx = -1
+        bestKey = 0
+        i = 0
+        while (i < tables.size()) {
+            if (used[i] == 0) {
+                key = tables[i][1][0][0]
+                if (bestIdx == -1 || key < bestKey) {
+                    bestIdx = i
+                    bestKey = key
+                }
+            }
+            i = i + 1
+        }
+        used[bestIdx] = 1
+        out.push(tables[bestIdx])
+        i = 0
+    }
+    return out
+}
+
+func compactSizeTiered(tables, ratioScaled) {
+    current = []
+    idx = 0
+    while (idx < tables.size()) {
+        current.push(tables[idx])
+        idx = idx + 1
+    }
+    totalMerges = 0
+    rounds = 0
+    guard = 0
+    while (guard < 100) {
+        group = pickSimilarGroup(current, ratioScaled)
+        if (group.size() < 2) {
+            guard = 100
+        } else {
+            inGroup = []
+            i = 0
+            while (i < current.size()) {
+                inGroup.push(0)
+                i = i + 1
+            }
+            totalSize = 0
+            i = 0
+            while (i < group.size()) {
+                inGroup[group[i]] = 1
+                totalSize = totalSize + current[group[i]][0]
+                i = i + 1
+            }
+            mergedEntries = mergeGroupEntries(current, group)
+            next = []
+            i = 0
+            while (i < current.size()) {
+                if (inGroup[i] == 0) {
+                    next.push(current[i])
+                }
+                i = i + 1
+            }
+            next.push(makeSizeTable(totalSize, mergedEntries))
+            current = sortTablesByMinKey(next)
+            totalMerges = totalMerges + 1
+            rounds = rounds + 1
+            guard = guard + 1
+        }
+    }
+    return [current, totalMerges, rounds]
+}
+
+func checkCompactedTables(tables) {
+    tIdx = 0
+    while (tIdx < tables.size()) {
+        entries = tables[tIdx][1]
+        if (entries.size() == 0) {
+            return 0
+        }
+        eIdx = 0
+        while (eIdx < entries.size()) {
+            if (eIdx > 0 && !(entries[eIdx - 1][0] < entries[eIdx][0])) {
+                return 0
+            }
+            eIdx = eIdx + 1
+        }
+        tIdx = tIdx + 1
+    }
+    return 1
+}
+
+func lookupEntry(tables, key) {
+    tIdx = 0
+    while (tIdx < tables.size()) {
+        entries = tables[tIdx][1]
+        eIdx = 0
+        while (eIdx < entries.size()) {
+            if (entries[eIdx][0] == key) {
+                return entries[eIdx]
+            }
+            eIdx = eIdx + 1
+        }
+        tIdx = tIdx + 1
+    }
+    return [-1, -1, -1]
+}
+
+func totalTableSize(tables) {
+    total = 0
+    i = 0
+    while (i < tables.size()) {
+        total = total + tables[i][0]
+        i = i + 1
+    }
+    return total
+}
+
+// Main multi round compaction
+tables1 = [
+    makeSizeTable(100, [[1, 10, 1], [20, 200, 1]]),
+    makeSizeTable(120, [[2, 20, 1], [30, 300, 1]]),
+    makeSizeTable(140, [[3, 30, 1], [40, 400, 1]]),
+    makeSizeTable(500, [[50, 500, 1]]),
+    makeSizeTable(520, [[60, 600, 1]])
+]
+res1 = compactSizeTiered(tables1, 15)
+out1 = res1[0]
+if (res1[1] != 2 || res1[2] != 2) {
+    failures = failures + 1
+    print("  [FAIL] expected 2 rounds and 2 merges got", res1[1], res1[2])
+}
+if (out1.size() != 1 || out1[0][0] != 1380) {
+    failures = failures + 1
+    print("  [FAIL] final merged table size mismatch")
+}
+if (checkCompactedTables(out1) != 1) {
+    failures = failures + 1
+    print("  [FAIL] compacted tables not sorted unique")
+}
+if (totalTableSize(out1) != 1380) {
+    failures = failures + 1
+    print("  [FAIL] total bytes mismatch")
+}
+
+// Boundary ratio 1.0 prevents merge of distinct sizes
+tables2 = [
+    makeSizeTable(100, [[1, 10, 1]]),
+    makeSizeTable(200, [[2, 20, 1]]),
+    makeSizeTable(300, [[3, 30, 1]])
+]
+res2 = compactSizeTiered(tables2, 10)
+if (res2[1] != 0 || res2[0].size() != 3 || totalTableSize(res2[0]) != 600) {
+    failures = failures + 1
+    print("  [FAIL] ratio 1.0 should not merge distinct sizes")
+}
+
+// Boundary exact ratio equality 300 * 10 == 200 * 15
+tables3 = [
+    makeSizeTable(300, [[7, 70, 1]]),
+    makeSizeTable(200, [[1, 10, 1]])
+]
+res3 = compactSizeTiered(tables3, 15)
+if (res3[1] != 1 || res3[0].size() != 1 || res3[0][0][0] != 500) {
+    failures = failures + 1
+    print("  [FAIL] exact ratio boundary should merge")
+}
+if (res3[0][0][1][0][0] != 1) {
+    failures = failures + 1
+    print("  [FAIL] merged table ordering by min key mismatch")
+}
+
+// Slightly below ratio boundary should not merge
+res4 = compactSizeTiered(tables3, 14)
+if (res4[1] != 0 || res4[0].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] below ratio boundary should not merge")
+}
+
+// Sequence resolution and duplicate keys across similar tables
+tables5 = [
+    makeSizeTable(100, [[1, 10, 1], [2, 20, 1], [5, 50, 2]]),
+    makeSizeTable(120, [[2, 25, 3], [3, 30, 1], [5, 45, 1]])
+]
+res5 = compactSizeTiered(tables5, 15)
+out5 = res5[0]
+if (res5[1] != 1 || out5.size() != 1 || out5[0][0] != 220) {
+    failures = failures + 1
+    print("  [FAIL] duplicate merge size or count mismatch")
+}
+if (checkCompactedTables(out5) != 1) {
+    failures = failures + 1
+    print("  [FAIL] duplicate merge produced invalid entries")
+}
+e2 = lookupEntry(out5, 2)
+if (e2[1] != 25 || e2[2] != 3) {
+    failures = failures + 1
+    print("  [FAIL] newer sequence for key 2 not retained")
+}
+e5 = lookupEntry(out5, 5)
+if (e5[1] != 50 || e5[2] != 2) {
+    failures = failures + 1
+    print("  [FAIL] newer sequence for key 5 not retained")
+}
+if (out5[0][1].size() != 4) {
+    failures = failures + 1
+    print("  [FAIL] duplicate keys should collapse to 4 entries")
+}
+
+// Boundary empty and single table
+res6 = compactSizeTiered([], 15)
+if (res6[1] != 0 || res6[0].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty table set mismatch")
+}
+res7 = compactSizeTiered([makeSizeTable(100, [[1, 10, 1]])], 15)
+if (res7[1] != 0 || res7[0].size() != 1) {
+    failures = failures + 1
+    print("  [FAIL] single table mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lsmTreeSizeTieredCompactionSimilarSizes verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lsmTreeSizeTieredCompactionSimilarSizes had", failures, "assertion failures")
+}
