@@ -1,0 +1,223 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Block nested loop join buffering outer tuples so each inner scan serves a block.
+
+print("=== Nevaarize Relational Block Nested Loop Join Suite ===")
+
+func blockNestedLoopJoin(outer, inner, blockSize) {
+    results = []
+    blocks = 0
+    innerScans = 0
+    comparisons = 0
+    emitted = 0
+    size = blockSize
+    if (size <= 0) {
+        size = 1
+    }
+    outerPos = 0
+    while (outerPos < outer.size()) {
+        blockEnd = outerPos + size
+        if (blockEnd > outer.size()) {
+            blockEnd = outer.size()
+        }
+        blocks = blocks + 1
+        innerScans = innerScans + 1
+        ii = 0
+        while (ii < inner.size()) {
+            inRow = inner[ii]
+            bi = outerPos
+            while (bi < blockEnd) {
+                outRow = outer[bi]
+                comparisons = comparisons + 1
+                if (outRow[2] == inRow[0]) {
+                    results.push([outRow[0], outRow[2], inRow[1]])
+                    emitted = emitted + 1
+                }
+                bi = bi + 1
+            }
+            ii = ii + 1
+        }
+        outerPos = blockEnd
+    }
+    return [results, [blocks, innerScans, comparisons, emitted]]
+}
+
+func nestedLoopReference(outer, inner) {
+    results = []
+    oi = 0
+    while (oi < outer.size()) {
+        o = outer[oi]
+        ii = 0
+        while (ii < inner.size()) {
+            r = inner[ii]
+            if (o[2] == r[0]) {
+                results.push([o[0], o[2], r[1]])
+            }
+            ii = ii + 1
+        }
+        oi = oi + 1
+    }
+    return results
+}
+
+func sameTuple(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (a[i] != b[i]) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameTupleList(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    i = 0
+    while (i < a.size()) {
+        if (sameTuple(a[i], b[i]) == 0) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+func sameJoinMultiset(a, b) {
+    if (a.size() != b.size()) { return 0 }
+    used = []
+    i = 0
+    while (i < b.size()) {
+        used.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < a.size()) {
+        found = -1
+        j = 0
+        while (j < b.size() && found == -1) {
+            if (used[j] == 0 && sameTuple(a[i], b[j]) == 1) {
+                found = j
+            }
+            j = j + 1
+        }
+        if (found == -1) {
+            return 0
+        }
+        used[found] = 1
+        i = i + 1
+    }
+    return 1
+}
+
+failures = 0
+
+employees = [[1, "ann", 10], [2, "bob", 20], [3, "cam", 10], [4, "dan", 30], [5, "eve", 20], [6, "fay", 40]]
+depts = [[10, "eng"], [20, "ops"], [30, "fin"], [10, "platform"], [40, "hr"]]
+
+runMain = blockNestedLoopJoin(employees, depts, 2)
+mainResults = runMain[0]
+mainStats = runMain[1]
+expected = [
+    [1, 10, "eng"],
+    [2, 20, "ops"],
+    [1, 10, "platform"],
+    [3, 10, "eng"],
+    [4, 30, "fin"],
+    [3, 10, "platform"],
+    [5, 20, "ops"],
+    [6, 40, "hr"]
+]
+if (!sameTupleList(mainResults, expected)) {
+    failures = failures + 1
+    print("  [FAIL] block nested loop output order or content mismatch")
+}
+if (mainStats[0] != 3 || mainStats[1] != 3) {
+    failures = failures + 1
+    print("  [FAIL] expected three blocks and three inner scans")
+}
+if (mainStats[2] != 30 || mainStats[3] != 8) {
+    failures = failures + 1
+    print("  [FAIL] block nested loop comparison count mismatch")
+}
+reference = nestedLoopReference(employees, depts)
+if (!sameJoinMultiset(mainResults, reference)) {
+    failures = failures + 1
+    print("  [FAIL] block join results differ from nested loop reference")
+}
+if (mainStats[1] >= employees.size()) {
+    failures = failures + 1
+    print("  [FAIL] block buffering should reduce inner scans")
+}
+
+// Block size one matches nested loop scan count and outer major order.
+runUnit = blockNestedLoopJoin(employees, depts, 1)
+if (runUnit[1][0] != 6 || runUnit[1][1] != 6 || runUnit[1][2] != 30) {
+    failures = failures + 1
+    print("  [FAIL] unit block stats mismatch")
+}
+if (!sameTupleList(runUnit[0], reference)) {
+    failures = failures + 1
+    print("  [FAIL] unit block join should match outer major reference")
+}
+
+// Block size larger than outer relation needs a single inner scan.
+runWide = blockNestedLoopJoin(employees, depts, 20)
+if (runWide[1][0] != 1 || runWide[1][1] != 1 || runWide[1][2] != 30 || runWide[1][3] != 8) {
+    failures = failures + 1
+    print("  [FAIL] oversized block join stats mismatch")
+}
+if (!sameJoinMultiset(runWide[0], reference)) {
+    failures = failures + 1
+    print("  [FAIL] oversized block join result equivalence mismatch")
+}
+
+// Non divisible outer size and exact block boundary sizes.
+runPartial = blockNestedLoopJoin(employees, depts, 4)
+if (runPartial[1][0] != 2 || runPartial[1][1] != 2 || runPartial[1][2] != 30) {
+    failures = failures + 1
+    print("  [FAIL] partial trailing block stats mismatch")
+}
+if (!sameJoinMultiset(runPartial[0], reference)) {
+    failures = failures + 1
+    print("  [FAIL] partial block join result equivalence mismatch")
+}
+
+// Defensive zero block size normalizes to one outer tuple per block.
+runZero = blockNestedLoopJoin(employees, depts, 0)
+if (runZero[1][0] != 6 || runZero[1][1] != 6 || !sameJoinMultiset(runZero[0], reference)) {
+    failures = failures + 1
+    print("  [FAIL] zero block size fallback mismatch")
+}
+
+// Boundary: duplicate blocking keys preserve full Cartesian output.
+dupRun = blockNestedLoopJoin([[1, "a", 7], [2, "b", 7]], [[7, "x"], [7, "y"]], 2)
+if (dupRun[0].size() != 4 || dupRun[1][0] != 1 || dupRun[1][2] != 4 || dupRun[1][3] != 4) {
+    failures = failures + 1
+    print("  [FAIL] duplicate blocking key join mismatch")
+}
+
+// Boundary: empty outer and empty inner relations.
+runEmptyOuter = blockNestedLoopJoin([], depts, 2)
+if (runEmptyOuter[0].size() != 0 || runEmptyOuter[1][0] != 0 || runEmptyOuter[1][1] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty outer block join should do no work")
+}
+if (runEmptyOuter[1][2] != 0 || runEmptyOuter[1][3] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty outer block join stats mismatch")
+}
+runEmptyInner = blockNestedLoopJoin(employees, [], 2)
+if (runEmptyInner[0].size() != 0 || runEmptyInner[1][0] != 3 || runEmptyInner[1][1] != 3) {
+    failures = failures + 1
+    print("  [FAIL] empty inner block join metadata mismatch")
+}
+if (runEmptyInner[1][2] != 0 || runEmptyInner[1][3] != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty inner block join should compare no pairs")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] relationalBlockNestedLoopJoinBuffered verified in", elapsed, "ms")
+} else {
+    print("[FAIL] relationalBlockNestedLoopJoinBuffered had", failures, "assertion failures")
+}
