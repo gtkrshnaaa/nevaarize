@@ -1,0 +1,226 @@
+import stdlib time as t
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Scalar Replacement of Aggregates Suite ===")
+
+func evalExpr(e, regs) {
+    op = e[0]
+    if (op == "const") {
+        return e[1]
+    }
+    if (op == "reg") {
+        return regs[e[1]]
+    }
+    a = evalExpr(e[1], regs)
+    b = evalExpr(e[2], regs)
+    if (op == "add") {
+        return a + b
+    } elif (op == "sub") {
+        return a - b
+    } elif (op == "mul") {
+        return a * b
+    }
+    return 0
+}
+
+func runProgram(stmts) {
+    regs = {}
+    aggs = {}
+    i = 0
+    while (i < stmts.size()) {
+        st = stmts[i]
+        op = st[0]
+        if (op == "alloc") {
+            obj = st[1]
+            fields = st[2]
+            inits = st[3]
+            agg = {}
+            j = 0
+            while (j < fields.size()) {
+                agg[fields[j]] = evalExpr(inits[j], regs)
+                j = j + 1
+            }
+            aggs[obj] = agg
+        } elif (op == "get") {
+            dest = st[1]
+            obj = st[2]
+            field = st[3]
+            regs[dest] = aggs[obj][field]
+        } elif (op == "set") {
+            obj = st[1]
+            field = st[2]
+            expr = st[3]
+            aggs[obj][field] = evalExpr(expr, regs)
+        } elif (op == "assign" || op == "assignScalar") {
+            dest = st[1]
+            regs[dest] = evalExpr(st[2], regs)
+        } elif (op == "escape") {
+            escName = st[1]
+            marker = aggs[escName]
+        }
+        i = i + 1
+    }
+    return [regs, aggs]
+}
+
+func scalarName(obj, field) {
+    return obj + "Reg" + field
+}
+
+func runSroa(stmts) {
+    escaped = {}
+    i = 0
+    while (i < stmts.size()) {
+        if (stmts[i][0] == "escape") {
+            escaped[stmts[i][1]] = 1
+        }
+        i = i + 1
+    }
+    out = []
+    removed = 0
+    scalarized = 0
+    retained = 0
+    i = 0
+    while (i < stmts.size()) {
+        st = stmts[i]
+        op = st[0]
+        if (op == "alloc") {
+            obj = st[1]
+            if (escaped.has(obj)) {
+                out.push(st)
+                retained = retained + 1
+            } else {
+                fields = st[2]
+                inits = st[3]
+                j = 0
+                while (j < fields.size()) {
+                    out.push(["assignScalar", scalarName(obj, fields[j]), inits[j]])
+                    j = j + 1
+                }
+                removed = removed + 1
+                scalarized = scalarized + fields.size()
+            }
+        } elif (op == "get") {
+            dest = st[1]
+            obj = st[2]
+            field = st[3]
+            if (escaped.has(obj)) {
+                out.push(st)
+            } else {
+                out.push(["assignScalar", dest, ["reg", scalarName(obj, field)]])
+            }
+        } elif (op == "set") {
+            obj = st[1]
+            field = st[2]
+            expr = st[3]
+            if (escaped.has(obj)) {
+                out.push(st)
+            } else {
+                out.push(["assignScalar", scalarName(obj, field), expr])
+            }
+        } else {
+            out.push(st)
+        }
+        i = i + 1
+    }
+    return [out, [removed, scalarized, retained]]
+}
+
+func countOp(stmts, opName) {
+    count = 0
+    i = 0
+    while (i < stmts.size()) {
+        if (stmts[i][0] == opName) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func countAggOpsFor(stmts, objName) {
+    count = 0
+    i = 0
+    while (i < stmts.size()) {
+        st = stmts[i]
+        op = st[0]
+        if (op == "alloc" && st[1] == objName) {
+            count = count + 1
+        } elif (op == "get" && st[2] == objName) {
+            count = count + 1
+        } elif (op == "set" && st[1] == objName) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+failures = [0]
+
+func check(cond, label, failures) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [CHECK FAIL]", label)
+    }
+    return 0
+}
+
+program = [
+    ["alloc", "p", ["x", "y"], [["const", 3], ["const", 4]]],
+    ["get", "px", "p", "x"],
+    ["set", "p", "y", ["add", ["reg", "px"], ["const", 10]]],
+    ["alloc", "q", ["a", "b"], [["const", 2], ["const", 5]]],
+    ["get", "qa", "q", "a"],
+    ["assign", "sum", ["mul", ["reg", "px"], ["reg", "qa"]]],
+    ["set", "q", "b", ["add", ["reg", "qa"], ["const", 7]]],
+    ["alloc", "r", ["k"], [["const", 7]]],
+    ["set", "r", "k", ["mul", ["const", 2], ["const", 7]]],
+    ["get", "rk", "r", "k"],
+    ["alloc", "esc", ["v", "w"], [["const", 1], ["const", 2]]],
+    ["escape", "esc"],
+    ["set", "esc", "w", ["const", 42]],
+    ["get", "ew", "esc", "w"],
+    ["assign", "total", ["add", ["reg", "sum"], ["add", ["reg", "ew"], ["add", ["reg", "rk"], ["reg", "qa"]]]]]
+]
+
+origRes = runProgram(program)
+origRegs = origRes[0]
+origAggs = origRes[1]
+check(origRegs["total"] == 64, "original total value", failures)
+check(origRegs["px"] == 3 && origRegs["qa"] == 2 && origRegs["rk"] == 14, "original scalar reads", failures)
+check(origAggs["p"]["y"] == 13 && origAggs["q"]["b"] == 9, "original aggregate field updates", failures)
+check(origAggs["esc"]["w"] == 42, "original escaped object update", failures)
+
+sroaRes = runSroa(program)
+transformed = sroaRes[0]
+stats = sroaRes[1]
+check(stats[0] == 3, "three aggregate allocations removed", failures)
+check(stats[1] == 5, "five fields scalarized", failures)
+check(stats[2] == 1, "escaped aggregate retained", failures)
+check(countOp(transformed, "alloc") == 1, "only escaped allocation remains", failures)
+check(countOp(transformed, "assignScalar") >= 5, "scalar assignments emitted", failures)
+check(countAggOpsFor(transformed, "p") == 0, "p has no aggregate ops", failures)
+check(countAggOpsFor(transformed, "q") == 0, "q has no aggregate ops", failures)
+check(countAggOpsFor(transformed, "r") == 0, "r has no aggregate ops", failures)
+check(countAggOpsFor(transformed, "esc") == 3, "escaped aggregate ops preserved", failures)
+
+newRes = runProgram(transformed)
+newRegs = newRes[0]
+newAggs = newRes[1]
+check(newRegs["total"] == origRegs["total"], "transformed total matches original", failures)
+check(newRegs["total"] == 64, "transformed total value", failures)
+check(newRegs["pRegx"] == 3 && newRegs["pRegy"] == 13, "scalarized p fields", failures)
+check(newRegs["qRega"] == 2 && newRegs["qRegb"] == 9, "scalarized q fields", failures)
+check(newRegs["rRegk"] == 14 && newRegs["rk"] == 14, "scalarized r field", failures)
+check(newRegs["ew"] == 42, "escaped object read preserved", failures)
+check(newAggs["esc"]["w"] == 42, "escaped object field preserved", failures)
+check(!newRegs.has("escRegw"), "escaped field not scalarized", failures)
+
+print("  Allocations removed:", stats[0], "fields scalarized:", stats[1], "retained:", stats[2])
+elapsed = t.millis() - suiteStartTime
+if (failures[0] == 0) {
+    print("[PASS] scalarReplacementOfAggregatesSROA verified in", elapsed, "ms")
+} else {
+    print("[FAIL] scalarReplacementOfAggregatesSROA failures:", failures[0])
+}
