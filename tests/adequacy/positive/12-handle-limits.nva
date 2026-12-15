@@ -1,0 +1,47 @@
+import stdlib buffer as b
+import stdlib json as json
+import stdlib harness as h
+
+failures = 0
+b1 = b.create(0)
+b2 = b.create(0)
+b3 = b.create(0)
+b4 = b.create(0)
+if (b1 <= 0 or b2 <= 0 or b3 <= 0 or b4 <= 0) { failures = failures + 1 }
+b5 = b.create(0)
+if (b5 != -1) { failures = failures + 1 }
+b.free(b1)
+b6 = b.create(0)
+if (b6 <= 0) { failures = failures + 1 }
+b.free(b2)
+b.free(b3)
+b.free(b4)
+b.free(b6)
+if (b.activeCount() != 0) { failures = failures + 1 }
+
+s1 = json.StreamCreate()
+s2 = json.StreamCreate()
+s3 = json.StreamCreate()
+s4 = json.StreamCreate()
+if (s1 <= 0 or s2 <= 0 or s3 <= 0 or s4 <= 0) { failures = failures + 1 }
+if (json.StreamCreate() != -1) { failures = failures + 1 }
+json.StreamFree(s1)
+json.StreamFree(s2)
+json.StreamFree(s3)
+json.StreamFree(s4)
+
+h.sessionOpen("a")
+h.sessionOpen("b")
+h.sessionOpen("c")
+h.sessionOpen("d")
+if (h.sessionOpen("e") != 0) { failures = failures + 1 }
+h.sessionClose("a")
+h.sessionClose("b")
+h.sessionClose("c")
+h.sessionClose("d")
+
+if (failures == 0) {
+    print("[PASS] handleLimits")
+} else {
+    print("[FAIL] handleLimits", failures)
+}

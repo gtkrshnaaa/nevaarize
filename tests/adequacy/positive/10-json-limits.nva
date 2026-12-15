@@ -1,0 +1,36 @@
+import stdlib json as json
+import stdlib system as sys
+
+failures = 0
+nested = ""
+i = 0
+while (i < 700) {
+    nested = nested + "["
+    i = i + 1
+}
+nested = nested + "1"
+i = 0
+while (i < 700) {
+    nested = nested + "]"
+    i = i + 1
+}
+
+sys.setEnv("NEVAARIZE_JSON_MAX_DEPTH", "64")
+if (type(json.ParseJSONString(nested)) != 3) { failures = failures + 1 }
+if (json.IsValid(nested) != 0) { failures = failures + 1 }
+sys.setEnv("NEVAARIZE_JSON_MAX_DEPTH", "2048")
+parsed = json.ParseJSONString(nested)
+if (type(parsed) != 5) { failures = failures + 1 }
+if (json.IsValid(nested) != 1) { failures = failures + 1 }
+
+sys.setEnv("NEVAARIZE_JSON_MAX_BYTES", "4")
+if (type(json.ParseJSONString("[1,2,3]")) != 3) { failures = failures + 1 }
+sys.setEnv("NEVAARIZE_JSON_MAX_BYTES", "0")
+if (type(json.ParseJSONString("[1,2,3]")) != 5) { failures = failures + 1 }
+
+sys.setEnv("NEVAARIZE_RENDER_MAX_ELEMENTS", "4")
+if (failures == 0) {
+    print("[PASS] jsonLimits")
+} else {
+    print("[FAIL] jsonLimits", failures)
+}

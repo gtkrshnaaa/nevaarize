@@ -1,0 +1,51 @@
+import stdlib net as net
+
+failures = 0
+listener = net.tcpListen("127.0.0.1", 0)
+if (listener <= 0) { failures = failures + 1 }
+port = net.localPort(listener)
+if (port <= 0) { failures = failures + 1 }
+client = net.tcpConnect("127.0.0.1", port)
+if (client <= 0) { failures = failures + 1 }
+accepted = net.tcpAccept(listener)
+if (accepted <= 0) { failures = failures + 1 }
+if (net.setTimeout(client, 2000) != 1) { failures = failures + 1 }
+if (net.send(client, "hello-tcp") != 9) { failures = failures + 1 }
+if (net.recv(accepted, 64) != "hello-tcp") { failures = failures + 1 }
+if (net.send(accepted, "reply") != 5) { failures = failures + 1 }
+if (net.recv(client, 64) != "reply") { failures = failures + 1 }
+net.close(accepted)
+net.close(client)
+net.close(listener)
+
+u1 = net.udpBind("127.0.0.1", 0)
+u2 = net.udpBind("127.0.0.1", 0)
+uport = net.localPort(u1)
+if (u1 <= 0 or u2 <= 0 or uport <= 0) { failures = failures + 1 }
+if (net.udpSendTo(u2, "127.0.0.1", uport, "ping-udp") != 8) { failures = failures + 1 }
+packet = net.udpRecvFrom(u1, 64)
+if (packet["data"] != "ping-udp") { failures = failures + 1 }
+if (packet["host"] != "127.0.0.1") { failures = failures + 1 }
+if (packet["port"] <= 0) { failures = failures + 1 }
+net.close(u1)
+net.close(u2)
+
+sockPath = "/tmp/nva_adequacy.sock"
+ul = net.unixListen(sockPath)
+if (ul <= 0) { failures = failures + 1 }
+uc = net.unixConnect(sockPath)
+if (uc <= 0) { failures = failures + 1 }
+ua = net.unixAccept(ul)
+if (ua <= 0) { failures = failures + 1 }
+if (net.send(uc, "unix-data") != 9) { failures = failures + 1 }
+if (net.recv(ua, 64) != "unix-data") { failures = failures + 1 }
+net.close(ua)
+net.close(uc)
+net.close(ul)
+if (net.close(uc) != 0) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] network")
+} else {
+    print("[FAIL] network", failures)
+}

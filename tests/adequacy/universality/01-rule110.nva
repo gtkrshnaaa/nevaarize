@@ -1,0 +1,40 @@
+width = 41
+cells = []
+i = 0
+while (i < width) {
+    cells.push(0)
+    i = i + 1
+}
+cells[width / 2] = 1
+hash = 0
+generation = 0
+while (generation < 25) {
+    next = []
+    i = 0
+    while (i < width) {
+        leftIndex = (i + width - 1) % width
+        rightIndex = (i + 1) % width
+        left = cells[leftIndex]
+        center = cells[i]
+        right = cells[rightIndex]
+        index = left * 4 + center * 2 + right
+        bit = 0
+        if (index == 6 or index == 5 or index == 3 or index == 2 or index == 1) {
+            bit = 1
+        }
+        next.push(bit)
+        i = i + 1
+    }
+    cells = next
+    i = 0
+    while (i < width) {
+        hash = (hash * 131 + cells[i] * (i + 1)) % 1000000007
+        i = i + 1
+    }
+    generation = generation + 1
+}
+if (hash == 874583796) {
+    print("[PASS] rule110")
+} else {
+    print("[FAIL] rule110", hash)
+}

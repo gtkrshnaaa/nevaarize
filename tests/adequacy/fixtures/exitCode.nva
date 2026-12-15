@@ -1,0 +1,4 @@
+import stdlib system as sys
+
+sys.exit(7)
+print("unreachable")

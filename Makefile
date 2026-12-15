@@ -53,7 +53,7 @@ TARGET_FUZZ_JSON := $(BIN_DIR)/nevaarize-fuzz-json
 CXXFLAGS_STRESS := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZE_STRESS_GC -MMD -MP
 CXXFLAGS_ASAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
 CXXFLAGS_UBSAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -DDEBUG -MMD -MP
-CXXFLAGS_TSAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=thread -fno-omit-frame-pointer -DDEBUG -MMD -MP
+CXXFLAGS_TSAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=thread -fno-pie -fno-omit-frame-pointer -DDEBUG -MMD -MP
 CXXFLAGS_FUZZ := -std=c++23 -Wall -Wextra -g -O1 -fsanitize=fuzzer,address -fno-omit-frame-pointer -DDEBUG
 CLANG_FUZZ_OK := $(shell if command -v clang++ >/dev/null 2>&1; then f=$$(clang++ -print-file-name=libclang_rt.fuzzer-x86_64.a 2>/dev/null); if [ -f "$$f" ]; then echo yes; else echo no; fi; else echo no; fi)
 
@@ -154,7 +154,7 @@ $(BUILD_DIR)/ubsan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/ubsan/stdlib
 tsan: $(TARGET_TSAN)
 
 $(TARGET_TSAN): $(OBJECTS_TSAN) | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS_TSAN) $(OBJECTS_TSAN) -o $@
+	$(CXX) -no-pie $(CXXFLAGS_TSAN) $(OBJECTS_TSAN) -o $@
 	@echo "TSan build complete: $@"
 
 $(BUILD_DIR)/tsan/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)/tsan

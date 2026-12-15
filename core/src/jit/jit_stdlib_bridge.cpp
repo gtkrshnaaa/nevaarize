@@ -996,8 +996,13 @@ static inline uint64_t jit_from_double(double d) {
     return bits;
 }
 
-static uint64_t jit_rng_next() {
+static uint64_t& jit_rng_state() {
     static thread_local uint64_t state = 0x9E3779B97F4A7C15ULL;
+    return state;
+}
+
+static uint64_t jit_rng_next() {
+    uint64_t& state = jit_rng_state();
     state ^= state >> 12;
     state ^= state << 25;
     state ^= state >> 27;
@@ -1006,7 +1011,7 @@ static uint64_t jit_rng_next() {
 
 extern "C" int64_t jit_math_seed(int64_t seed) {
     JITExecutionGuard guard;
-    static thread_local uint64_t state = 0x9E3779B97F4A7C15ULL;
+    uint64_t& state = jit_rng_state();
     state = static_cast<uint64_t>(seed);
     if (state == 0) state = 0x9E3779B97F4A7C15ULL;
     return 0;
@@ -2858,11 +2863,7 @@ static std::shared_ptr<nevaarize::HTTPServer> lookupHTTPServer(int64_t serverId)
 }
 
 static void jit_fail_runtime(const char* message) {
-    if (in_jit_execution) {
-        void* err = jit_alloc_string(message ? message : "Runtime error");
-        jit_throw_from_runtime(reinterpret_cast<int64_t>(err), 4);
-    }
-    throw std::runtime_error(message ? message : "Runtime error");
+    jit_raise_runtime_error(message ? message : "Runtime error");
 }
 
 static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64_t handlerType) {

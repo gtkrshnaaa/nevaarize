@@ -1,0 +1,68 @@
+import stdlib sync as syn
+
+failures = 0
+m = syn.mutexCreate()
+if (m <= 0) { failures = failures + 1 }
+if (syn.mutexIsLocked(m) != 0) { failures = failures + 1 }
+if (syn.mutexLock(m) != 1) { failures = failures + 1 }
+if (syn.mutexIsLocked(m) != 1) { failures = failures + 1 }
+if (syn.mutexUnlock(m) != 1) { failures = failures + 1 }
+if (syn.mutexIsLocked(m) != 0) { failures = failures + 1 }
+if (syn.mutexFree(m) != 1) { failures = failures + 1 }
+
+s = syn.semCreate(1)
+if (s <= 0) { failures = failures + 1 }
+if (syn.semWait(s) != 1) { failures = failures + 1 }
+if (syn.semPost(s) != 1) { failures = failures + 1 }
+if (syn.semWait(s) != 1) { failures = failures + 1 }
+if (syn.semFree(s) != 1) { failures = failures + 1 }
+
+ch = syn.channelCreate(2)
+if (ch <= 0) { failures = failures + 1 }
+if (syn.channelSend(ch, 11) != 1) { failures = failures + 1 }
+if (syn.channelSend(ch, 22) != 1) { failures = failures + 1 }
+if (syn.channelSize(ch) != 2) { failures = failures + 1 }
+if (syn.channelTryRecv(ch) != 11) { failures = failures + 1 }
+if (syn.channelRecv(ch) != 22) { failures = failures + 1 }
+if (syn.channelTryRecv(ch) != -1) { failures = failures + 1 }
+if (syn.channelClose(ch) != 1) { failures = failures + 1 }
+if (syn.channelFree(ch) != 1) { failures = failures + 1 }
+
+token = syn.cancelCreate()
+if (token <= 0) { failures = failures + 1 }
+if (syn.isCancelled(token) != 0) { failures = failures + 1 }
+if (syn.cancel(token) != 1) { failures = failures + 1 }
+if (syn.isCancelled(token) != 1) { failures = failures + 1 }
+if (syn.cancelFree(token) != 1) { failures = failures + 1 }
+
+counter = syn.atomicCreate(0)
+if (counter <= 0) { failures = failures + 1 }
+if (syn.atomicAdd(counter, 5) != 5) { failures = failures + 1 }
+if (syn.atomicGet(counter) != 5) { failures = failures + 1 }
+if (syn.atomicSet(counter, 10) != 10) { failures = failures + 1 }
+if (syn.atomicCas(counter, 10, 20) != 1) { failures = failures + 1 }
+if (syn.atomicGet(counter) != 20) { failures = failures + 1 }
+if (syn.atomicCas(counter, 10, 30) != 0) { failures = failures + 1 }
+if (syn.atomicGet(counter) != 20) { failures = failures + 1 }
+
+async function bump(atomicHandle, iterations) {
+    i = 0
+    while (i < iterations) {
+        syn.atomicAdd(atomicHandle, 1)
+        i = i + 1
+    }
+    return 1
+}
+
+t1 = bump(counter, 500)
+t2 = bump(counter, 500)
+r1 = await t1
+r2 = await t2
+if (r1 != 1 or r2 != 1) { failures = failures + 1 }
+if (syn.atomicGet(counter) != 1020) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] sync")
+} else {
+    print("[FAIL] sync", failures)
+}

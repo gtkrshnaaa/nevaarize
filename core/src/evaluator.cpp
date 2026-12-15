@@ -914,6 +914,148 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "tokenize") return nevaarize::stdlib::tokenizeJSON(argString(0));
     }
 
+    if (moduleName == "ai") {
+        auto tensorTotal = [](int64_t r, int64_t c) -> int64_t {
+            if (r < 0 || c < 0) throw RuntimeError("Tensor dimensions cannot be negative");
+            if (r == 0) return 0;
+            if (c == 0) return r;
+            if (r > (1LL << 40) / c) throw RuntimeError("Tensor shape overflows addressable memory");
+            return r * c;
+        };
+        auto toNumbers = [](const Value& v) -> std::vector<double> {
+            std::vector<double> out;
+            if (v.isArray() && v.arrayVal) {
+                out.reserve(v.arrayVal->size());
+                for (const auto& item : *v.arrayVal) out.push_back(item.asDouble());
+            }
+            return out;
+        };
+        auto toFloatArray = [](const std::vector<double>& values) -> Value {
+            std::vector<Value> out;
+            out.reserve(values.size());
+            for (double value : values) out.push_back(Value::fromFloat(static_cast<float>(value)));
+            return Value::fromArray(std::move(out));
+        };
+        if (lowerMethod == "zeros" || lowerMethod == "ones" || lowerMethod == "full" ||
+            lowerMethod == "randn" || lowerMethod == "randu") {
+            int64_t r = args.size() > 0 ? args[0].intVal : 0;
+            int64_t c = args.size() > 1 ? args[1].intVal : 0;
+            if (lowerMethod == "full" && args.size() == 2) {
+                r = args[0].intVal;
+                c = 0;
+            }
+            int64_t total = tensorTotal(r, c);
+            if (total > (1LL << 40)) throw RuntimeError("Tensor shape overflows addressable memory");
+            double fill = 0.0;
+            if (lowerMethod == "ones") fill = 1.0;
+            else if (lowerMethod == "full") {
+                if (args.size() >= 3) fill = args[2].asDouble();
+                else if (args.size() == 2) fill = args[1].asDouble();
+            }
+            std::vector<Value> out;
+            out.reserve(static_cast<size_t>(total));
+            for (int64_t i = 0; i < total; ++i) {
+                double value = fill;
+                if (lowerMethod == "randn" || lowerMethod == "randu") {
+                    value = static_cast<double>(evaluatorRngNext() >> 11) * (1.0 / 9007199254740992.0);
+                    if (lowerMethod == "randn") value = value * 2.0 - 1.0;
+                }
+                out.push_back(Value::fromFloat(static_cast<float>(value)));
+            }
+            return Value::fromArray(std::move(out));
+        }
+        if (lowerMethod == "add" || lowerMethod == "sub" || lowerMethod == "mul" || lowerMethod == "div") {
+            if (args.size() < 2) throw RuntimeError("Tensor operation requires two arrays");
+            auto a = toNumbers(args[0]);
+            auto b = toNumbers(args[1]);
+            if (a.size() != b.size()) {
+                throw RuntimeError("Tensor shape mismatch in nn." + method);
+            }
+            std::vector<double> out(a.size());
+            for (size_t i = 0; i < a.size(); ++i) {
+                if (lowerMethod == "add") out[i] = a[i] + b[i];
+                else if (lowerMethod == "sub") out[i] = a[i] - b[i];
+                else if (lowerMethod == "mul") out[i] = a[i] * b[i];
+                else out[i] = (b[i] != 0.0) ? (a[i] / b[i]) : 0.0;
+            }
+            return toFloatArray(out);
+        }
+        if (lowerMethod == "scale") {
+            auto a = toNumbers(args.size() > 0 ? args[0] : Value::nil());
+            double scalar = args.size() > 1 ? args[1].asDouble() : 1.0;
+            for (auto& value : a) value *= scalar;
+            return toFloatArray(a);
+        }
+        if (lowerMethod == "sum" || lowerMethod == "mean" || lowerMethod == "max" || lowerMethod == "min" ||
+            lowerMethod == "argmax" || lowerMethod == "argmin") {
+            auto a = toNumbers(args.size() > 0 ? args[0] : Value::nil());
+            if (lowerMethod == "sum") {
+                double sum = 0.0;
+                for (double v : a) sum += v;
+                return Value::fromFloat(sum);
+            }
+            if (lowerMethod == "mean") {
+                if (a.empty()) return Value::fromFloat(0.0);
+                double sum = 0.0;
+                for (double v : a) sum += v;
+                return Value::fromFloat(sum / static_cast<double>(a.size()));
+            }
+            if (a.empty()) {
+                if (lowerMethod == "argmax" || lowerMethod == "argmin") return Value::fromInt(-1);
+                return Value::fromFloat(0.0);
+            }
+            if (lowerMethod == "max") return Value::fromFloat(*std::max_element(a.begin(), a.end()));
+            if (lowerMethod == "min") return Value::fromFloat(*std::min_element(a.begin(), a.end()));
+            if (lowerMethod == "argmax") {
+                return Value::fromInt(static_cast<int64_t>(std::max_element(a.begin(), a.end()) - a.begin()));
+            }
+            return Value::fromInt(static_cast<int64_t>(std::min_element(a.begin(), a.end()) - a.begin()));
+        }
+        if (lowerMethod == "dot") {
+            auto a = toNumbers(args.size() > 0 ? args[0] : Value::nil());
+            auto b = toNumbers(args.size() > 1 ? args[1] : Value::nil());
+            if (a.size() != b.size()) return Value::fromFloat(0.0);
+            double sum = 0.0;
+            for (size_t i = 0; i < a.size(); ++i) sum += a[i] * b[i];
+            return Value::fromFloat(sum);
+        }
+        if (lowerMethod == "matmul") {
+            if (args.size() < 2) throw RuntimeError("Tensor matmul requires two arrays");
+            auto a = toNumbers(args[0]);
+            auto b = toNumbers(args[1]);
+            int64_t m = args.size() >= 5 ? args[2].intVal : 0;
+            int64_t k = args.size() >= 5 ? args[3].intVal : 0;
+            int64_t n = args.size() >= 5 ? args[4].intVal : 0;
+            if (m <= 0 || k <= 0 || n <= 0) {
+                int64_t sz = static_cast<int64_t>(std::min(a.size(), b.size()));
+                int64_t dim = static_cast<int64_t>(std::sqrt(static_cast<double>(sz)));
+                if (dim > 0 && dim * dim == sz) { m = dim; k = dim; n = dim; }
+                else { m = 1; k = sz; n = 1; }
+            }
+            if (m <= 0 || k <= 0 || n <= 0) throw RuntimeError("Tensor matmul requires positive dimensions");
+            if (static_cast<size_t>(k) > 0 && static_cast<size_t>(m) > std::numeric_limits<size_t>::max() / static_cast<size_t>(k)) {
+                throw RuntimeError("Tensor matmul dimensions exceed addressable memory");
+            }
+            if (static_cast<size_t>(n) > 0 && static_cast<size_t>(m) > std::numeric_limits<size_t>::max() / static_cast<size_t>(n)) {
+                throw RuntimeError("Tensor matmul dimensions exceed addressable memory");
+            }
+            if (a.size() < static_cast<size_t>(m * k) || b.size() < static_cast<size_t>(k * n)) {
+                throw RuntimeError("Tensor matmul input shape mismatch");
+            }
+            std::vector<double> c(static_cast<size_t>(m * n), 0.0);
+            for (int64_t r = 0; r < m; ++r) {
+                for (int64_t col = 0; col < n; ++col) {
+                    double sum = 0.0;
+                    for (int64_t p = 0; p < k; ++p) {
+                        sum += a[static_cast<size_t>(r * k + p)] * b[static_cast<size_t>(p * n + col)];
+                    }
+                    c[static_cast<size_t>(r * n + col)] = sum;
+                }
+            }
+            return toFloatArray(c);
+        }
+    }
+
     if (moduleName == "system") {
         auto& runtime = nevaarize::stdlib::SystemRuntime::instance();
         if (lowerMethod == "fileopen") return Value::fromInt(runtime.fileOpen(argString(0), argInt(1)));

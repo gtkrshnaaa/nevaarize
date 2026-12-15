@@ -1,0 +1,4 @@
+import stdlib system as sys
+
+args = sys.args()
+print(len(args), args[0], args[1])

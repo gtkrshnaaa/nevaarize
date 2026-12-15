@@ -1,0 +1,13 @@
+function descending(n) {
+    if (n <= 0) {
+        return 0
+    }
+    return 1 + descending(n - 1)
+}
+failures = 0
+if (descending(50) != 50) { failures = failures + 1 }
+if (failures == 0) {
+    print("[PASS] recursionDepth")
+} else {
+    print("[FAIL] recursionDepth", failures)
+}

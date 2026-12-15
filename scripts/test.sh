@@ -52,7 +52,8 @@ if [ "$CONTAINER_MEM_MB" -lt "$MIN_MEM_BUDGET_MB" ]; then
     exit 1
 fi
 
-export CONTAINER_CPUS CONTAINER_MEM_MB
+BUILD_JOBS="${BUILD_JOBS:-$(awk -v c="$CONTAINER_CPUS" 'BEGIN { j = int(c + 0.999); if (j < 1) j = 1; if (j > 2) j = 2; print j }')}"
+export CONTAINER_CPUS CONTAINER_MEM_MB BUILD_JOBS
 
 echo "================================================================================"
 echo "[*] Nevaarize Isolated Container Sandbox"
@@ -123,6 +124,7 @@ run_sandbox() {
         --cpus="${CONTAINER_CPUS}" \
         -e HOME=/tmp \
         -e TMPDIR=/workspace/build/tmp \
+        -e BUILD_JOBS="${BUILD_JOBS}" \
         -v "${WORKSPACE_DIR}:/workspace" \
         -w /workspace \
         "${RESOLVED_IMAGE}" \
@@ -158,25 +160,25 @@ case "$MODE" in
 
     all)
         echo "[*] Running clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture"
         echo "[OK] Default verification finished successfully."
         ;;
 
     build)
         echo "[*] Compiling release binary in sandbox..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release"
         echo "[OK] Build completed."
         ;;
 
     clean-build)
         echo "[*] Cleaning and compiling baseline release binary in sandbox..."
-        run_sandbox bash -c "make clean && mkdir -p build/tmp && make -j\$(nproc) release"
+        run_sandbox bash -c "make clean && mkdir -p build/tmp && make -j\${BUILD_JOBS} release"
         echo "[OK] Clean baseline build completed."
         ;;
 
     build-tsan)
         echo "[*] Compiling ThreadSanitizer binary in sandbox..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) tsan"
+        run_sandbox bash -c "rm -rf build/tsan bin/nevaarize-tsan && mkdir -p build/tmp && make -j\${BUILD_JOBS} tsan"
         echo "[OK] TSan build completed (bin/nevaarize-tsan)."
         ;;
 
@@ -185,32 +187,32 @@ case "$MODE" in
             echo "[x] Error: specify script path. Usage: ./scripts/test.sh tsan <path/to/script.nva>"
             exit 1
         fi
-        run_sandbox bash -c "test -f bin/nevaarize-tsan || make -j\$(nproc) tsan"
+        run_sandbox bash -c "test -f bin/nevaarize-tsan || make -j\${BUILD_JOBS} tsan"
         echo "[*] Running script with ThreadSanitizer: $2"
-        run_sandbox ./bin/nevaarize-tsan "${@:2}"
+        run_sandbox bash -c 'if setarch "$(uname -m)" -R true 2>/dev/null; then exec setarch "$(uname -m)" -R ./bin/nevaarize-tsan "$@"; else exec ./bin/nevaarize-tsan "$@"; fi' -- "${@:2}"
         ;;
 
     build-asan)
         echo "[*] Compiling AddressSanitizer/LeakSanitizer binary in sandbox..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) asan"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} asan"
         echo "[OK] ASan build completed (bin/nevaarize-asan)."
         ;;
 
     build-ubsan)
         echo "[*] Compiling UndefinedBehaviorSanitizer binary in sandbox..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) ubsan"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} ubsan"
         echo "[OK] UBSan build completed (bin/nevaarize-ubsan)."
         ;;
 
     build-stress-gc)
         echo "[*] Compiling STRESS_GC binary in sandbox..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) stress-gc"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc"
         echo "[OK] STRESS_GC build completed (bin/nevaarize-stress-gc)."
         ;;
 
     build-fuzz)
         echo "[*] Compiling libFuzzer targets in sandbox..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) fuzz"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} fuzz"
         echo "[OK] Fuzz targets built (bin/nevaarize-fuzz-frontend, bin/nevaarize-fuzz-jit, bin/nevaarize-fuzz-json)."
         ;;
 
@@ -219,7 +221,7 @@ case "$MODE" in
             echo "[x] Error: specify script path. Usage: ./scripts/test.sh run <path/to/script.nva>"
             exit 1
         fi
-        run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release"
+        run_sandbox bash -c "test -f bin/nevaarize || make -j\${BUILD_JOBS} release"
         echo "[*] Executing: nevaarize ${*:2}"
         run_sandbox ./bin/nevaarize "${@:2}"
         ;;
@@ -229,7 +231,7 @@ case "$MODE" in
             echo "[x] Error: specify script path. Usage: ./scripts/test.sh asan <path/to/script.nva>"
             exit 1
         fi
-        run_sandbox bash -c "test -f bin/nevaarize-asan || make -j\$(nproc) asan"
+        run_sandbox bash -c "test -f bin/nevaarize-asan || make -j\${BUILD_JOBS} asan"
         echo "[*] Running script with AddressSanitizer & LeakSanitizer: $2"
         run_sandbox ./bin/nevaarize-asan "$2"
         ;;
@@ -239,7 +241,7 @@ case "$MODE" in
             echo "[x] Error: specify script path. Usage: ./scripts/test.sh stress-gc <path/to/script.nva>"
             exit 1
         fi
-        run_sandbox bash -c "test -f bin/nevaarize-stress-gc || make -j\$(nproc) stress-gc"
+        run_sandbox bash -c "test -f bin/nevaarize-stress-gc || make -j\${BUILD_JOBS} stress-gc"
         echo "[*] Running script under STRESS_GC: $2"
         run_sandbox ./bin/nevaarize-stress-gc "$2"
         ;;
@@ -250,7 +252,7 @@ case "$MODE" in
             exit 1
         fi
         echo "[*] Ensuring debug binary is built for Valgrind..."
-        run_sandbox bash -c "test -f bin/nevaarize-debug || make -j\$(nproc) debug"
+        run_sandbox bash -c "test -f bin/nevaarize-debug || make -j\${BUILD_JOBS} debug"
         echo "[*] Running Valgrind leak check on: $2"
         run_sandbox valgrind \
             --leak-check=full \
@@ -261,43 +263,43 @@ case "$MODE" in
         ;;
 
     golden)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/runner.py --suite golden"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/runner.py --suite golden"
         ;;
 
     negative)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/runner.py --suite negative"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/runner.py --suite negative"
         ;;
 
     torture)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/runner.py --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/runner.py --suite torture"
         ;;
 
     stress-gc-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) stress-gc && python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc && python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture"
         ;;
 
     asan-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) asan && python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} asan && python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture"
         ;;
 
     ubsan-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) ubsan && python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} ubsan && python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite torture"
         ;;
 
     diff)
         COUNT="${2:-500}"
         SEED="${3:-1337}"
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count ${COUNT} --seed ${SEED}"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count ${COUNT} --seed ${SEED}"
         ;;
 
     fuzz)
         SECONDS_PER_TARGET="${2:-15}"
-        run_sandbox bash -c "mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json && make -j\$(nproc) fuzz && ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=${SECONDS_PER_TARGET} -max_len=65536"
+        run_sandbox bash -c "mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json && make -j\${BUILD_JOBS} fuzz && ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=${SECONDS_PER_TARGET} -max_len=65536"
         ;;
 
     quarantine)
         echo "[*] Ensuring release binary is compiled..."
-        run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release"
+        run_sandbox bash -c "test -f bin/nevaarize || make -j\${BUILD_JOBS} release"
         echo "[*] Executing quarantine test suite across examples/richcodesample/*.nva..."
         run_sandbox bash -c '
             passed=0
@@ -324,7 +326,7 @@ case "$MODE" in
 
     examples)
         echo "[*] Ensuring release binary is compiled..."
-        run_sandbox bash -c "test -f bin/nevaarize || make -j\$(nproc) release"
+        run_sandbox bash -c "test -f bin/nevaarize || make -j\${BUILD_JOBS} release"
         echo "[*] Executing comprehensive example suite and regenerating verification report..."
         run_sandbox bash examples/runExamples.sh
         echo "[OK] Example suite verification completed."
@@ -332,13 +334,18 @@ case "$MODE" in
 
     harness)
         echo "[*] Running headless JSON harness and stdlib verification suite..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/harness/run_tests.py"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/harness/run_tests.py"
         echo "[OK] Harness verification finished successfully."
+        ;;
+
+    adequacy)
+        echo "[*] Running computational adequacy verification suite..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/adequacy/run_adequacy.py"
         ;;
 
     harness-bench)
         echo "[*] Running headless JSON harness and stdlib benchmarks..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\$(nproc) release && python3 tests/harness/run_benchmarks.py"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/harness/run_benchmarks.py"
         echo "[OK] Harness benchmarks finished."
         ;;
 
@@ -348,7 +355,7 @@ case "$MODE" in
             set -euo pipefail
             mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit
             for target in release debug stress-gc asan ubsan fuzz; do
-                make -j\$(nproc) \"\$target\"
+                make -j\${BUILD_JOBS} \"\$target\"
             done
             python3 tests/runner.py --bin ./bin/nevaarize --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture

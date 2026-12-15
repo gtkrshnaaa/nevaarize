@@ -409,7 +409,7 @@ int64_t HarnessRuntime::sessionCount() const {
 
 WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std::string& input, int64_t timeoutMs) {
     WorkerResult result;
-    if (!hasCapability(CAP_FS_READ) || !hasCapability(CAP_FS_WRITE)) {
+    if (!hasCapability(CAP_FS_READ)) {
         result.exitCode = -1;
         return result;
     }

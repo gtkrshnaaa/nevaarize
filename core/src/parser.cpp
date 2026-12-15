@@ -280,7 +280,12 @@ NodeIndex Parser::importStatement() {
     Token first = peek();
 
     if (match(TokenType::STDLIB)) {
-        Token libName = consume(TokenType::IDENTIFIER, "Expected library name after 'stdlib'");
+        Token libName;
+        if (check(TokenType::IDENTIFIER) || check(TokenType::ASYNC)) {
+            libName = advance();
+        } else {
+            libName = consume(TokenType::IDENTIFIER, "Expected library name after 'stdlib'");
+        }
         consume(TokenType::AS, "Expected 'as' in import statement");
         Token alias = consume(TokenType::IDENTIFIER, "Expected alias name");
 

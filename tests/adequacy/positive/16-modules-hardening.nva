@@ -1,0 +1,61 @@
+import stdlib ai as nn
+import stdlib csv as csv
+import stdlib math as math
+import stdlib json as json
+
+failures = 0
+
+// CSV RFC 4180 multiline quoted fields
+rows = csv.ParseCSVString("a,b\n\"x\ny\",2\n")
+if (len(rows) != 2) { failures = failures + 1 }
+if (rows[1][0] != "x\ny") { failures = failures + 1 }
+if (rows[1][1] != "2") { failures = failures + 1 }
+
+// Seeded deterministic PRNG and IEEE sqrt semantics
+math.Seed(12345)
+r1 = math.Random()
+i1 = math.RandomInt(10, 20)
+math.Seed(12345)
+r2 = math.Random()
+i2 = math.RandomInt(10, 20)
+if (r1 != r2 or i1 != i2) { failures = failures + 1 }
+if (r1 < 0.0 or r1 >= 1.0) { failures = failures + 1 }
+if (i1 < 10 or i1 > 20) { failures = failures + 1 }
+nanRoot = math.Sqrt(-1.0)
+if (nanRoot == nanRoot) { failures = failures + 1 }
+
+// Tensor validation and shape errors
+a = nn.Ones(2, 2)
+b = nn.Ones(2, 3)
+if (len(a) != 4 or a[0] != 1.0) { failures = failures + 1 }
+caught = 0
+try {
+    bad = nn.Add(a, b)
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+caught = 0
+try {
+    bad = nn.Zeros(-1, 2)
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+caught = 0
+try {
+    bad = nn.MatMul(a, b, 2, 3, 2)
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+
+// JSON deterministic key ordering and escaping
+encoded = json.Stringify({"z": 1, "a": [true, "x\ny", 2.5]})
+if (encoded != "{\"a\": [true, \"x\\ny\", 2.5], \"z\": 1}") { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] modulesHardening")
+} else {
+    print("[FAIL] modulesHardening", failures)
+}

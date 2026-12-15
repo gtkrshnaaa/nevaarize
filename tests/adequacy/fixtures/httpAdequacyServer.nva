@@ -1,0 +1,19 @@
+import stdlib http as http
+import stdlib time as t
+
+func handleHello(req) {
+    return "hello"
+}
+
+func handleEcho(req) {
+    return "echo:" + req["body"]
+}
+
+srv = http.Server(0)
+http.Route(srv, "GET", "/hello", handleHello)
+http.Route(srv, "POST", "/echo", handleEcho)
+port = http.ListenAsync(srv)
+print(port)
+while (true) {
+    t.sleep(50)
+}

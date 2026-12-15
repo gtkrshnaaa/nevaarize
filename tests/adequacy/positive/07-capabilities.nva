@@ -1,0 +1,78 @@
+import stdlib harness as h
+import stdlib http as http
+import stdlib io as io
+import stdlib json as json
+import stdlib csv as csv
+import stdlib claw as claw
+import stdlib system as sys
+import stdlib net as net
+
+failures = 0
+jsonPath = "/tmp/nva_adequacy_cap.json"
+csvPath = "/tmp/nva_adequacy_cap.csv"
+htmlPath = "/tmp/nva_adequacy_cap.html"
+io.WriteFile(jsonPath, "{\"ok\": 1}")
+io.WriteFile(csvPath, "a,b\n1,2\n")
+io.WriteFile(htmlPath, "<html><body><p>ok</p></body></html>")
+
+h.setCapabilities(15)
+if (h.capabilities() != 15) { failures = failures + 1 }
+if (len(io.ReadFile(jsonPath)) == 0) { failures = failures + 1 }
+if (type(json.ParseJSON(jsonPath)) != 6) { failures = failures + 1 }
+csvAllowed = csv.ParseCSV(csvPath)
+if (len(csvAllowed) != 2) { failures = failures + 1 }
+clawAllowed = claw.CrawlFile(htmlPath)
+if (len(clawAllowed) == 0) { failures = failures + 1 }
+
+h.setCapabilities(0)
+if (h.capabilities() != 0) { failures = failures + 1 }
+if (h.capabilities() == 0) {
+    if (io.ReadFile(jsonPath) != "") { failures = failures + 1 }
+    if (io.FileExists(jsonPath) != 0) { failures = failures + 1 }
+    if (io.WriteFile("/tmp/nva_denied", "x") != 0) { failures = failures + 1 }
+    if (type(json.ParseJSON(jsonPath)) != 3) { failures = failures + 1 }
+    if (len(csv.ParseCSV(csvPath)) != 0) { failures = failures + 1 }
+    if (len(claw.CrawlFile(htmlPath)) != 0) { failures = failures + 1 }
+    if (net.tcpListen("127.0.0.1", 0) != -1) { failures = failures + 1 }
+    if (h.listenUnix("/tmp/nva_denied.sock") != -1) { failures = failures + 1 }
+    if (h.env("PATH") != "") { failures = failures + 1 }
+    if (sys.env("PATH") != "") { failures = failures + 1 }
+    if (sys.fileOpen(jsonPath, 0) != -1) { failures = failures + 1 }
+    if (sys.setEnv("NVA_DENIED", "x") != 0) { failures = failures + 1 }
+    workerDenied = h.runWorker("tests/adequacy/fixtures/capabilityWorker.nva", "", 5000)
+    if (workerDenied["exitCode"] != -1) { failures = failures + 1 }
+    caught = 0
+    try {
+        server = http.Server(0)
+    } catch (e) {
+        caught = 1
+    }
+    if (caught != 1) { failures = failures + 1 }
+}
+
+h.setCapabilities(1)
+if (len(io.ReadFile(jsonPath)) == 0) { failures = failures + 1 }
+if (io.WriteFile("/tmp/nva_denied", "x") != 0) { failures = failures + 1 }
+if (h.env("PATH") != "") { failures = failures + 1 }
+if (net.tcpListen("127.0.0.1", 0) != -1) { failures = failures + 1 }
+workerReadOnly = h.runWorker("tests/adequacy/fixtures/capabilityWorker.nva", "", 5000)
+if (workerReadOnly["exitCode"] != 0) { failures = failures + 1 }
+if (workerReadOnly["stdout"] != "[PASS] worker 1 0 0\n") { failures = failures + 1 }
+
+h.setCapabilities(15)
+sys.setEnv("NVA_ADEQUACY_CHILD_ENV", "yes")
+workerFull = h.runWorker("tests/adequacy/fixtures/capabilityWorker.nva", "", 5000)
+if (workerFull["exitCode"] != 0) { failures = failures + 1 }
+if (workerFull["stdout"] != "[PASS] worker 1 1 3\n") { failures = failures + 1 }
+
+if (io.FileExists("/tmp/nva_adequacy_child_write") != 1) { failures = failures + 1 }
+sys.remove("/tmp/nva_adequacy_child_write")
+sys.remove(jsonPath)
+sys.remove(csvPath)
+sys.remove(htmlPath)
+
+if (failures == 0) {
+    print("[PASS] capabilities")
+} else {
+    print("[FAIL] capabilities", failures)
+}

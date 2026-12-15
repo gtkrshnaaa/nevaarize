@@ -188,12 +188,17 @@ inline bool jit_extract_string_view(void* value, const char*& data, size_t& leng
     }
     const uint64_t raw = reinterpret_cast<uint64_t>(value);
     if ((raw & 0x7) == 0 && raw >= 0x400000 && raw <= 0x7fffffffffff) {
-        const JITString* s = reinterpret_cast<const JITString*>(
-            static_cast<const char*>(value) - offsetof(JITString, data));
-        if (s->magic == JIT_STRING_MAGIC && s->length >= 0) {
-            data = s->data;
-            length = static_cast<size_t>(s->length);
-            return true;
+        uintptr_t headerAddr = static_cast<uintptr_t>(raw - offsetof(JITString, data));
+        bool tracked = jitGC.isTrackedPayload(headerAddr) ||
+            nevaarize::SharedMemoryRegion::instance().contains(reinterpret_cast<const void*>(headerAddr));
+        if (tracked) {
+            const JITString* s = reinterpret_cast<const JITString*>(
+                static_cast<const char*>(value) - offsetof(JITString, data));
+            if (s->magic == JIT_STRING_MAGIC && s->length >= 0) {
+                data = s->data;
+                length = static_cast<size_t>(s->length);
+                return true;
+            }
         }
     }
     data = static_cast<const char*>(value);

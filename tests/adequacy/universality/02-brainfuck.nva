@@ -1,0 +1,57 @@
+import stdlib string as str
+
+program = "++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++."
+tape = []
+i = 0
+while (i < 300) {
+    tape.push(0)
+    i = i + 1
+}
+dataPointer = 0
+codePointer = 0
+output = ""
+programLength = len(program)
+steps = 0
+while (codePointer < programLength) {
+    op = str.charAt(program, codePointer)
+    if (op == ">") {
+        dataPointer = dataPointer + 1
+    } elif (op == "<") {
+        dataPointer = dataPointer - 1
+    } elif (op == "+") {
+        tape[dataPointer] = tape[dataPointer] + 1
+    } elif (op == "-") {
+        tape[dataPointer] = tape[dataPointer] - 1
+    } elif (op == ".") {
+        output = output + str.fromCodePoint(tape[dataPointer])
+    } elif (op == "[") {
+        if (tape[dataPointer] == 0) {
+            depth = 1
+            while (depth > 0) {
+                codePointer = codePointer + 1
+                inner = str.charAt(program, codePointer)
+                if (inner == "[") { depth = depth + 1 }
+                if (inner == "]") { depth = depth - 1 }
+            }
+        }
+    } elif (op == "]") {
+        if (tape[dataPointer] != 0) {
+            depth = 1
+            scan = codePointer
+            while (depth > 0) {
+                scan = scan - 1
+                inner = str.charAt(program, scan)
+                if (inner == "]") { depth = depth + 1 }
+                if (inner == "[") { depth = depth - 1 }
+            }
+            codePointer = scan - 1
+        }
+    }
+    codePointer = codePointer + 1
+    steps = steps + 1
+}
+if (output == "Hello World!\n" and steps > 500) {
+    print("[PASS] brainfuck")
+} else {
+    print("[FAIL] brainfuck", len(output), steps)
+}

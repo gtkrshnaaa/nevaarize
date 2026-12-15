@@ -1,0 +1,88 @@
+import stdlib system as sys
+import stdlib io as io
+import stdlib buffer as buf
+import stdlib string as str
+
+failures = 0
+payload = ""
+i = 0
+while (i < 128) {
+    payload = payload + str.fromCodePoint(i)
+    i = i + 1
+}
+if (len(payload) != 128) { failures = failures + 1 }
+
+ioPath = "/tmp/nva_adequacy_io.bin"
+wrote = io.WriteFile(ioPath, payload)
+if (wrote != 1) { failures = failures + 1 }
+back = io.ReadFile(ioPath)
+if (len(back) != 128) { failures = failures + 1 }
+if (back != payload) { failures = failures + 1 }
+if (io.FileExists(ioPath) != 1) { failures = failures + 1 }
+
+filePath = "/tmp/nva_adequacy_sys.bin"
+h = sys.fileOpen(filePath, 3)
+if (h <= 0) { failures = failures + 1 }
+if (sys.fileWrite(h, payload) != 128) { failures = failures + 1 }
+if (sys.fileFlush(h) != 1) { failures = failures + 1 }
+if (sys.fileSeek(h, 10, 0) != 10) { failures = failures + 1 }
+if (sys.fileRead(h, 5) != str.substring(payload, 10, 5)) { failures = failures + 1 }
+if (sys.fileSeek(h, 0, 0) != 0) { failures = failures + 1 }
+if (sys.fileRead(h, -1) != payload) { failures = failures + 1 }
+if (sys.fileClose(h) != 1) { failures = failures + 1 }
+if (sys.fileClose(h) != 0) { failures = failures + 1 }
+if (sys.fileSize(filePath) != 128) { failures = failures + 1 }
+if (sys.isFile(filePath) != 1) { failures = failures + 1 }
+if (sys.isDir(filePath) != 0) { failures = failures + 1 }
+if (sys.fileExists(filePath) != 1) { failures = failures + 1 }
+
+appendPath = "/tmp/nva_adequacy_append.bin"
+ha = sys.fileOpen(appendPath, 1)
+sys.fileWrite(ha, "abc")
+sys.fileClose(ha)
+ha = sys.fileOpen(appendPath, 2)
+sys.fileWrite(ha, "def")
+sys.fileClose(ha)
+ha = sys.fileOpen(appendPath, 0)
+if (sys.fileRead(ha, -1) != "abcdef") { failures = failures + 1 }
+sys.fileClose(ha)
+
+dirPath = "/tmp/nva_adequacy_dir"
+if (sys.mkdirAll(dirPath + "/sub") != 1) { failures = failures + 1 }
+if (sys.isDir(dirPath) != 1) { failures = failures + 1 }
+if (sys.rename(filePath, dirPath + "/moved.bin") != 1) { failures = failures + 1 }
+if (sys.fileExists(filePath) != 0) { failures = failures + 1 }
+if (sys.fileExists(dirPath + "/moved.bin") != 1) { failures = failures + 1 }
+listing = sys.listDir(dirPath)
+if (len(listing) != 2) { failures = failures + 1 }
+if (listing[0] != "moved.bin" or listing[1] != "sub") { failures = failures + 1 }
+if (sys.remove(dirPath + "/moved.bin") != 1) { failures = failures + 1 }
+if (sys.removeAll(dirPath) != 1) { failures = failures + 1 }
+if (sys.isDir(dirPath) != 0) { failures = failures + 1 }
+io.WriteFile(ioPath, "")
+sys.remove(ioPath)
+sys.remove(appendPath)
+
+if (len(sys.cwd()) == 0) { failures = failures + 1 }
+if (sys.isDir(sys.cwd()) != 1) { failures = failures + 1 }
+if (sys.pid() <= 0) { failures = failures + 1 }
+if (sys.setEnv("NVA_ADEQUACY_ENV", "hello") != 1) { failures = failures + 1 }
+if (sys.env("NVA_ADEQUACY_ENV") != "hello") { failures = failures + 1 }
+if (sys.args().length != 0) { failures = failures + 1 }
+
+result = sys.runProcess("/bin/echo", ["child"], "", 2000)
+if (result["exitCode"] != 0) { failures = failures + 1 }
+if (result["stdout"] != "child\n") { failures = failures + 1 }
+if (result["stderr"] != "") { failures = failures + 1 }
+if (result["timedOut"] != false) { failures = failures + 1 }
+catResult = sys.runProcess("/bin/cat", [], "pipe-data", 2000)
+if (catResult["exitCode"] != 0 or catResult["stdout"] != "pipe-data") { failures = failures + 1 }
+badResult = sys.runProcess("/bin/sh", ["-c", "sleep 2"], "", 100)
+if (badResult["timedOut"] != true) { failures = failures + 1 }
+if (badResult["exitCode"] != 137) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] binarySystem")
+} else {
+    print("[FAIL] binarySystem", failures)
+}

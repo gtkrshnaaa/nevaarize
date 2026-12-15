@@ -1,0 +1,75 @@
+import stdlib json as json
+
+failures = 0
+
+if (int("42") != 42) { failures = failures + 1 }
+if (int("-17") != -17) { failures = failures + 1 }
+if (int("9223372036854775807") != 9223372036854775807) { failures = failures + 1 }
+if (int("-9223372036854775808") != (-9223372036854775807 - 1)) { failures = failures + 1 }
+if (int(3.9) != 3) { failures = failures + 1 }
+if (int(-3.9) != -3) { failures = failures + 1 }
+if (int(true) != 1) { failures = failures + 1 }
+if (int(false) != 0) { failures = failures + 1 }
+if (float("3.5") != 3.5) { failures = failures + 1 }
+if (float("-2.25") != -2.25) { failures = failures + 1 }
+if (float(4) != 4.0) { failures = failures + 1 }
+if (float(true) != 1.0) { failures = failures + 1 }
+if (str(123) != "123") { failures = failures + 1 }
+if (str(-7) != "-7") { failures = failures + 1 }
+if (str(true) != "true") { failures = failures + 1 }
+if (str(false) != "false") { failures = failures + 1 }
+if (str(2.5) != "2.5") { failures = failures + 1 }
+if (str(2.0) != "2.0") { failures = failures + 1 }
+if (str("hello") != "hello") { failures = failures + 1 }
+
+nilValue = json.ParseJSONString("null")
+if (str(nilValue) != "nil") { failures = failures + 1 }
+
+caught = 0
+try {
+    bad = int("12x")
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+
+caught = 0
+try {
+    bad = int("")
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+
+caught = 0
+try {
+    bad = int("9223372036854775808")
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+
+caught = 0
+try {
+    bad = float("not-a-float")
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+
+caught = 0
+try {
+    bad = int("nan")
+} catch (e) {
+    caught = caught + 1
+}
+if (caught != 1) { failures = failures + 1 }
+
+nanValue = float("nan")
+if (nanValue == nanValue) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] conversions")
+} else {
+    print("[FAIL] conversions", failures)
+}

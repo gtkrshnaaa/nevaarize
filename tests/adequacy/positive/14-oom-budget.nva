@@ -1,0 +1,20 @@
+failures = 0
+caught = 0
+values = []
+i = 0
+try {
+    while (i < 5000000) {
+        values.push(i)
+        i = i + 1
+    }
+} catch (e) {
+    caught = 1
+}
+if (caught != 1) { failures = failures + 1 }
+if (i <= 0) { failures = failures + 1 }
+if (len(values) != i) { failures = failures + 1 }
+if (failures == 0) {
+    print("[PASS] oomBudget")
+} else {
+    print("[FAIL] oomBudget", failures)
+}

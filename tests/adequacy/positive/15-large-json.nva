@@ -1,0 +1,19 @@
+import stdlib buffer as b
+import stdlib json as json
+
+failures = 0
+payload = b.create(67500000)
+if (payload <= 0) { failures = failures + 1 }
+b.append(payload, " ")
+b.appendSpaces(payload, 67000000)
+b.append(payload, "1 ")
+text = b.toString(payload)
+b.free(payload)
+if (len(text) != 67000003) { failures = failures + 1 }
+parsed = json.ParseJSONString(text)
+if (type(parsed) != 0 or parsed != 1) { failures = failures + 1 }
+if (failures == 0) {
+    print("[PASS] largeJson")
+} else {
+    print("[FAIL] largeJson", failures)
+}

@@ -1,0 +1,7 @@
+import stdlib io as io
+import stdlib harness as h
+
+readText = io.ReadFile("../../../README.md")
+writeResult = io.WriteFile("/tmp/nva_adequacy_child_write", "child-write")
+envValue = h.env("NVA_ADEQUACY_CHILD_ENV")
+print("[PASS] worker", len(readText) > 0, writeResult, len(envValue))

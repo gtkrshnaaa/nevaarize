@@ -1,0 +1,64 @@
+import stdlib async as a
+
+failures = 0
+x = [1]
+x.push(x)
+if (len(x) != 2 or len(x[1]) != 2) { failures = failures + 1 }
+
+async function inspectArray(value) {
+    return len(value)
+}
+
+async function identity(value) {
+    return value
+}
+
+async function addOne(value) {
+    return value + 1
+}
+
+inspected = await inspectArray(x)
+if (inspected != 2) { failures = failures + 1 }
+y = await identity(x)
+if (len(y) != 2 or len(y[1]) != 2) { failures = failures + 1 }
+
+m = {}
+m["self"] = m
+m["value"] = 7
+m2 = await identity(m)
+if (m2["value"] != 7) { failures = failures + 1 }
+if (len(m2["self"]) != 2) { failures = failures + 1 }
+inspectedPair = await inspectArray([m2, m2])
+if (inspectedPair != 2) { failures = failures + 1 }
+
+total = 0
+i = 0
+while (i < 64) {
+    t = addOne(i)
+    awaited = await t
+    total = total + awaited
+    i = i + 1
+}
+if (total != 2080) { failures = failures + 1 }
+
+i = 0
+while (i < 128) {
+    t = addOne(i)
+    a.free(t)
+    i = i + 1
+}
+
+struct Holder {
+    id,
+    data
+}
+holder = Holder(9, x)
+h2 = await identity(holder)
+if (h2.id != 9) { failures = failures + 1 }
+if (len(h2.data) != 2) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] asyncGcCycles")
+} else {
+    print("[FAIL] asyncGcCycles", failures)
+}

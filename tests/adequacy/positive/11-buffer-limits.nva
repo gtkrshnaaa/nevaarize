@@ -1,0 +1,22 @@
+import stdlib buffer as b
+
+failures = 0
+first = b.create(64)
+if (first <= 0) { failures = failures + 1 }
+if (b.append(first, "a") != 1) { failures = failures + 1 }
+if (b.append(first, "0123456789012345678901234567890123456789012345678901234567890123") != -1) { failures = failures + 1 }
+if (b.length(first) != 1) { failures = failures + 1 }
+second = b.create(40)
+if (second != -1) { failures = failures + 1 }
+third = b.create(8)
+if (third <= 0) { failures = failures + 1 }
+if (b.append(third, "bc") != 2) { failures = failures + 1 }
+b.free(first)
+b.free(third)
+if (b.activeCount() != 0) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] bufferLimits")
+} else {
+    print("[FAIL] bufferLimits", failures)
+}
