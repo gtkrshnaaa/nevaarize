@@ -1,0 +1,186 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+print("=== Nevaarize Paxos Single Decree Suite ===")
+
+func paxosQuorumThreshold(n) {
+    if (n <= 1) {
+        return 1
+    }
+    if (n == 2) {
+        return 2
+    }
+    if (n == 3) {
+        return 2
+    }
+    return 3
+}
+
+func createAcceptors(n) {
+    acceptors = []
+    i = 0
+    while (i < n) {
+        acceptors.push([0, -1, -1])
+        i = i + 1
+    }
+    return acceptors
+}
+
+// Acceptor layout: [promisedBallot, acceptedBallot, acceptedValue]
+func prepare(acceptors, id, ballot) {
+    a = acceptors[id]
+    if (ballot > a[0]) {
+        a[0] = ballot
+        return [1, a[1], a[2]]
+    }
+    return [0, a[1], a[2]]
+}
+
+func acceptRequest(acceptors, id, ballot, value) {
+    a = acceptors[id]
+    if (ballot >= a[0]) {
+        a[1] = ballot
+        a[2] = value
+        return 1
+    }
+    return 0
+}
+
+func runPhaseOne(acceptors, quorumIds, ballot) {
+    promises = 0
+    highestBallot = -1
+    highestValue = -1
+    i = 0
+    while (i < quorumIds.size()) {
+        res = prepare(acceptors, quorumIds[i], ballot)
+        if (res[0] == 1) {
+            promises = promises + 1
+            if (res[1] > highestBallot) {
+                highestBallot = res[1]
+                highestValue = res[2]
+            }
+        }
+        i = i + 1
+    }
+    return [promises, highestBallot, highestValue]
+}
+
+func runPhaseTwo(acceptors, quorumIds, ballot, value) {
+    acks = 0
+    i = 0
+    while (i < quorumIds.size()) {
+        if (acceptRequest(acceptors, quorumIds[i], ballot, value) == 1) {
+            acks = acks + 1
+        }
+        i = i + 1
+    }
+    return acks
+}
+
+func runProposal(acceptors, ballot, phaseOneQuorum, phaseTwoQuorum, ownValue, threshold) {
+    p1 = runPhaseOne(acceptors, phaseOneQuorum, ballot)
+    if (p1[0] < threshold) {
+        return [0, -1, p1[0], 0]
+    }
+    selected = ownValue
+    if (p1[1] >= 0) {
+        selected = p1[2]
+    }
+    acks = runPhaseTwo(acceptors, phaseTwoQuorum, ballot, selected)
+    chosen = 0
+    if (acks >= threshold) {
+        chosen = 1
+    }
+    return [chosen, selected, p1[0], acks]
+}
+
+func countAcceptedValue(acceptors, value) {
+    count = 0
+    i = 0
+    while (i < acceptors.size()) {
+        if (acceptors[i][1] >= 0 && acceptors[i][2] == value) {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+threshold = paxosQuorumThreshold(5)
+failures = 0
+
+acceptorsA = createAcceptors(5)
+proposalA1 = runProposal(acceptorsA, 1, [0, 1, 2], [0, 1, 2], "alpha", threshold)
+if (proposalA1[0] != 1) { failures = failures + 1 }
+if (proposalA1[1] != "alpha") { failures = failures + 1 }
+if (proposalA1[2] != 3 || proposalA1[3] != 3) { failures = failures + 1 }
+if (acceptorsA[0][1] != 1 || acceptorsA[0][2] != "alpha") { failures = failures + 1 }
+
+proposalA2 = runProposal(acceptorsA, 2, [2, 3, 4], [2, 3, 4], "beta", threshold)
+if (proposalA2[0] != 1) { failures = failures + 1 }
+if (proposalA2[1] != "alpha") { failures = failures + 1 }
+if (countAcceptedValue(acceptorsA, "alpha") < 3) { failures = failures + 1 }
+if (countAcceptedValue(acceptorsA, "beta") != 0) { failures = failures + 1 }
+
+acceptorsB = createAcceptors(5)
+partialPhaseOne = runPhaseOne(acceptorsB, [0, 1, 2], 1)
+partialAccept0 = acceptRequest(acceptorsB, 0, 1, "beta")
+partialAccept1 = acceptRequest(acceptorsB, 1, 1, "beta")
+if (partialPhaseOne[0] != 3) { failures = failures + 1 }
+if (partialAccept0 != 1 || partialAccept1 != 1) { failures = failures + 1 }
+if (countAcceptedValue(acceptorsB, "beta") != 2) { failures = failures + 1 }
+recoveryB = runProposal(acceptorsB, 2, [1, 2, 3], [1, 2, 3], "gamma", threshold)
+if (recoveryB[0] != 1) { failures = failures + 1 }
+if (recoveryB[1] != "beta") { failures = failures + 1 }
+if (countAcceptedValue(acceptorsB, "beta") < 3) { failures = failures + 1 }
+if (countAcceptedValue(acceptorsB, "gamma") != 0) { failures = failures + 1 }
+
+acceptorsC = createAcceptors(5)
+prepareNode0 = prepare(acceptorsC, 0, 2)
+acceptNode0 = acceptRequest(acceptorsC, 0, 2, "v2")
+prepareNode1 = prepare(acceptorsC, 1, 1)
+acceptNode1 = acceptRequest(acceptorsC, 1, 1, "v1")
+prepareNode2 = prepare(acceptorsC, 2, 2)
+phaseOneConflict = runPhaseOne(acceptorsC, [0, 1, 2], 3)
+if (prepareNode0[0] != 1 || acceptNode0 != 1) { failures = failures + 1 }
+if (prepareNode1[0] != 1 || acceptNode1 != 1) { failures = failures + 1 }
+if (prepareNode2[0] != 1) { failures = failures + 1 }
+if (phaseOneConflict[0] != 3) { failures = failures + 1 }
+if (phaseOneConflict[1] != 2 || phaseOneConflict[2] != "v2") { failures = failures + 1 }
+
+equalPrepare = prepare(acceptorsC, 0, 3)
+staleAccept = acceptRequest(acceptorsC, 0, 2, "stale")
+equalAccept = acceptRequest(acceptorsC, 0, 3, "v3")
+if (equalPrepare[0] != 0) { failures = failures + 1 }
+if (staleAccept != 0) { failures = failures + 1 }
+if (acceptorsC[0][2] != "v3") { failures = failures + 1 }
+if (equalAccept != 1) { failures = failures + 1 }
+
+acceptorsD1 = createAcceptors(5)
+underQuorumOne = runPhaseOne(acceptorsD1, [0, 1], 1)
+acceptorsD2 = createAcceptors(5)
+fullQuorumOne = runPhaseOne(acceptorsD2, [0, 1, 2], 1)
+if (underQuorumOne[0] != 2) { failures = failures + 1 }
+if (fullQuorumOne[0] != 3) { failures = failures + 1 }
+partialTwo = runPhaseTwo(acceptorsD2, [0, 1], 1, "delta")
+if (partialTwo != 2) { failures = failures + 1 }
+if (countAcceptedValue(acceptorsD2, "delta") != 2) { failures = failures + 1 }
+fullTwo = runPhaseTwo(acceptorsD2, [0, 1, 2], 1, "delta")
+if (fullTwo != 3) { failures = failures + 1 }
+if (countAcceptedValue(acceptorsD2, "delta") != 3) { failures = failures + 1 }
+if ((partialTwo >= threshold) || (fullTwo < threshold)) { failures = failures + 1 }
+
+acceptorsE = createAcceptors(5)
+failedProposal = runProposal(acceptorsE, 1, [0, 1], [0, 1, 2], "epsilon", threshold)
+if (failedProposal[0] != 0) { failures = failures + 1 }
+if (countAcceptedValue(acceptorsE, "epsilon") != 0) { failures = failures + 1 }
+retryProposal = runProposal(acceptorsE, 2, [0, 1, 2], [0, 1, 2], "epsilon", threshold)
+if (retryProposal[0] != 1) { failures = failures + 1 }
+if (retryProposal[1] != "epsilon") { failures = failures + 1 }
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] paxosSingleDecreePreparePromisePropose verified in", elapsed, "ms")
+} else {
+    print("[FAIL] paxosSingleDecreePreparePromisePropose assertion mismatch", failures)
+}
