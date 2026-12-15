@@ -1,0 +1,446 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Slab allocator simulation with per cache full, partial, and empty slab lists.
+// Cache layout: [name, objPerSlab, slabs, emptyIds, partialIds, fullIds, liveObjects, totalAlloc, totalFrees, totalSlabsCreated, maxSlabs]
+// Slab layout: [usedCount, slots, data]
+
+print("=== Nevaarize Slab Allocator Kernel Caches Suite ===")
+
+fails = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("[FAIL] slabAllocatorKernelCachesFullEmpty " + label)
+    }
+    return 0
+}
+
+func removeAt(arr, idx) {
+    if (idx < 0 || idx >= arr.size()) {
+        return 0
+    }
+    i = idx
+    while (i < arr.size() - 1) {
+        arr[i] = arr[i + 1]
+        i = i + 1
+    }
+    arr.pop()
+    return 1
+}
+
+func createCache(name, objPerSlab, maxSlabs) {
+    if (objPerSlab < 1) {
+        objPerSlab = 1
+    }
+    return [name, objPerSlab, [], [], [], [], 0, 0, 0, 0, maxSlabs]
+}
+
+func createSlab(cache) {
+    slabId = cache[2].size()
+    slots = []
+    data = []
+    i = 0
+    while (i < cache[1]) {
+        slots.push(0)
+        data.push(0)
+        i = i + 1
+    }
+    cache[2].push([0, slots, data])
+    cache[9] = cache[9] + 1
+    return slabId
+}
+
+func findZeroSlot(slots) {
+    i = 0
+    while (i < slots.size()) {
+        if (slots[i] == 0) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func listRemoveValue(list, value) {
+    i = 0
+    while (i < list.size()) {
+        if (list[i] == value) {
+            removeAt(list, i)
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func allocateObject(cache) {
+    slabId = -1
+    slot = -1
+    if (cache[4].size() > 0) {
+        slabId = cache[4][0]
+        slab = cache[2][slabId]
+        slot = findZeroSlot(slab[1])
+        slab[1][slot] = 1
+        slab[0] = slab[0] + 1
+        if (slab[0] == cache[1]) {
+            removeAt(cache[4], 0)
+            cache[5].push(slabId)
+        }
+    } elif (cache[3].size() > 0) {
+        slabId = cache[3][cache[3].size() - 1]
+        cache[3].pop()
+        slab = cache[2][slabId]
+        slot = 0
+        slab[1][slot] = 1
+        slab[0] = 1
+        if (slab[0] == cache[1]) {
+            cache[5].push(slabId)
+        } else {
+            cache[4].push(slabId)
+        }
+    } else {
+        if (cache[10] >= 0 && cache[9] >= cache[10]) {
+            return [-1, -1]
+        }
+        slabId = createSlab(cache)
+        slab = cache[2][slabId]
+        slot = 0
+        slab[1][slot] = 1
+        slab[0] = 1
+        if (slab[0] == cache[1]) {
+            cache[5].push(slabId)
+        } else {
+            cache[4].push(slabId)
+        }
+    }
+    cache[6] = cache[6] + 1
+    cache[7] = cache[7] + 1
+    return [slabId, slot]
+}
+
+func freeObject(cache, handle) {
+    slabId = handle[0]
+    slot = handle[1]
+    if (slabId < 0 || slabId >= cache[2].size()) {
+        return -1
+    }
+    if (slot < 0 || slot >= cache[1]) {
+        return -1
+    }
+    slab = cache[2][slabId]
+    if (slab[1][slot] == 0) {
+        return -1
+    }
+    usedBefore = slab[0]
+    slab[1][slot] = 0
+    slab[2][slot] = 0
+    slab[0] = usedBefore - 1
+    if (usedBefore == cache[1]) {
+        listRemoveValue(cache[5], slabId)
+        if (slab[0] == 0) {
+            cache[3].push(slabId)
+        } else {
+            cache[4].push(slabId)
+        }
+    } else {
+        if (slab[0] == 0) {
+            listRemoveValue(cache[4], slabId)
+            cache[3].push(slabId)
+        }
+    }
+    cache[6] = cache[6] - 1
+    cache[8] = cache[8] + 1
+    return 0
+}
+
+func writeObject(cache, handle, value) {
+    slabId = handle[0]
+    slot = handle[1]
+    if (slabId < 0 || slabId >= cache[2].size()) {
+        return -1
+    }
+    if (slot < 0 || slot >= cache[1]) {
+        return -1
+    }
+    slab = cache[2][slabId]
+    if (slab[1][slot] == 0) {
+        return -1
+    }
+    slab[2][slot] = value
+    return 0
+}
+
+func readObject(cache, handle) {
+    slabId = handle[0]
+    slot = handle[1]
+    if (slabId < 0 || slabId >= cache[2].size()) {
+        return -999999
+    }
+    if (slot < 0 || slot >= cache[1]) {
+        return -999999
+    }
+    slab = cache[2][slabId]
+    if (slab[1][slot] == 0) {
+        return -999999
+    }
+    return slab[2][slot]
+}
+
+func countOnes(slab) {
+    total = 0
+    i = 0
+    while (i < slab[1].size()) {
+        total = total + slab[1][i]
+        i = i + 1
+    }
+    return total
+}
+
+func validateCache(cache) {
+    objPer = cache[1]
+    slabsCount = cache[2].size()
+    if (cache[9] != slabsCount) {
+        return 0
+    }
+    member = []
+    i = 0
+    while (i < slabsCount) {
+        member.push(0)
+        i = i + 1
+    }
+    i = 0
+    while (i < cache[3].size()) {
+        id = cache[3][i]
+        if (id < 0 || id >= slabsCount) {
+            return 0
+        }
+        if (member[id] != 0) {
+            return 0
+        }
+        member[id] = 1
+        slab = cache[2][id]
+        if (slab[0] != 0 || countOnes(slab) != 0) {
+            return 0
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < cache[4].size()) {
+        id = cache[4][i]
+        if (id < 0 || id >= slabsCount) {
+            return 0
+        }
+        if (member[id] != 0) {
+            return 0
+        }
+        member[id] = 2
+        slab = cache[2][id]
+        ones = countOnes(slab)
+        if (ones != slab[0]) {
+            return 0
+        }
+        if (ones <= 0 || ones >= objPer) {
+            return 0
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < cache[5].size()) {
+        id = cache[5][i]
+        if (id < 0 || id >= slabsCount) {
+            return 0
+        }
+        if (member[id] != 0) {
+            return 0
+        }
+        member[id] = 3
+        slab = cache[2][id]
+        if (countOnes(slab) != objPer || slab[0] != objPer) {
+            return 0
+        }
+        i = i + 1
+    }
+    totalLive = 0
+    i = 0
+    while (i < slabsCount) {
+        if (member[i] == 0) {
+            return 0
+        }
+        slab = cache[2][i]
+        ones = countOnes(slab)
+        if (slab[0] != ones) {
+            return 0
+        }
+        if (slab[1].size() != objPer || slab[2].size() != objPer) {
+            return 0
+        }
+        totalLive = totalLive + ones
+        i = i + 1
+    }
+    if (totalLive != cache[6]) {
+        return 0
+    }
+    if (cache[7] - cache[8] != cache[6]) {
+        return 0
+    }
+    return 1
+}
+
+cache = createCache("kmalloc", 4, 4)
+check(cache[0] == "kmalloc" && cache[1] == 4 && validateCache(cache) == 1, "fresh cache empty and valid")
+
+h1 = allocateObject(cache)
+h2 = allocateObject(cache)
+h3 = allocateObject(cache)
+check(h1[0] == 0 && h1[1] == 0 && h2[0] == 0 && h2[1] == 1 && h3[0] == 0 && h3[1] == 2, "first three objects share one partial slab")
+check(cache[4].size() == 1 && cache[4][0] == 0 && cache[5].size() == 0 && cache[6] == 3, "partial slab list before full transition")
+check(writeObject(cache, h1, 101) == 0 && writeObject(cache, h2, 202) == 0 && writeObject(cache, h3, 303) == 0, "write objects into partial slab")
+check(readObject(cache, h1) == 101 && readObject(cache, h2) == 202 && readObject(cache, h3) == 303, "read objects from partial slab")
+
+h4 = allocateObject(cache)
+check(h4[0] == 0 && h4[1] == 3, "fourth object fills slab zero")
+check(cache[4].size() == 0 && cache[5].size() == 1 && cache[5][0] == 0, "full slab moves out of partial list")
+check(cache[2][0][1][0] == 1 && cache[2][0][0] == 4 && validateCache(cache) == 1, "full slab occupancy and invariants")
+
+h5 = allocateObject(cache)
+check(h5[0] == 1 && h5[1] == 0, "fifth object opens a new slab")
+check(cache[2].size() == 2 && cache[4].size() == 1 && cache[4][0] == 1, "new slab is partial and cached")
+check(validateCache(cache) == 1, "cache valid after slab growth")
+
+check(freeObject(cache, h2) == 0, "free one object from full slab")
+check(cache[5].size() == 0 && cache[4].size() == 2 && cache[4][0] == 1 && cache[4][1] == 0, "full slab transitions to partial")
+check(readObject(cache, h2) == -999999 && cache[6] == 4, "freed slot unreadable and live count updated")
+check(freeObject(cache, h2) == -1 && cache[6] == 4, "double free rejected without state change")
+check(validateCache(cache) == 1, "cache valid after partial transition")
+
+h6 = allocateObject(cache)
+check(h6[0] == 1 && h6[1] == 1, "partial slab one reused before full slab zero")
+h7 = allocateObject(cache)
+check(h7[0] == 1 && h7[1] == 2, "second partial reuse continues slab one")
+h8 = allocateObject(cache)
+check(h8[0] == 1 && h8[1] == 3, "slab one becomes full after fourth object")
+check(cache[5].size() == 1 && cache[5][0] == 1 && cache[4].size() == 1 && cache[4][0] == 0, "slab one full and slab zero partial")
+check(cache[2].size() == 2 && validateCache(cache) == 1, "no new slab allocated during partial reuse")
+
+h9 = allocateObject(cache)
+check(h9[0] == 0 && h9[1] == 1, "freed slot in slab zero reused")
+check(cache[5].size() == 2 && cache[5][0] == 1 && cache[5][1] == 0, "both slabs now full")
+check(cache[2].size() == 2 && cache[9] == 2 && validateCache(cache) == 1, "slab count unchanged at two")
+check(writeObject(cache, h9, 909) == 0 && readObject(cache, h9) == 909, "reused slot stores new value")
+
+freeObject(cache, h1)
+check(cache[5].size() == 1 && cache[4].size() == 1 && cache[4][0] == 0, "slab zero demoted to partial again")
+freeObject(cache, h3)
+freeObject(cache, h4)
+check(cache[4].size() == 1 && cache[2][0][0] == 1, "slab zero remains partial until last object freed")
+freeObject(cache, h9)
+check(cache[4].size() == 0 && cache[3].size() == 1 && cache[3][0] == 0, "empty slab moves to empty list")
+check(cache[5].size() == 1 && cache[5][0] == 1 && cache[6] == 4, "other slab remains full with four live objects")
+check(validateCache(cache) == 1, "cache valid after emptying slab zero")
+
+h10 = allocateObject(cache)
+check(h10[0] == 0 && h10[1] == 0, "empty slab recycled before creating new slab")
+check(cache[3].size() == 0 && cache[4].size() == 1 && cache[4][0] == 0, "recycled slab enters partial list")
+check(cache[2].size() == 2 && cache[9] == 2 && validateCache(cache) == 1, "empty slab reuse keeps slab count at two")
+check(writeObject(cache, h10, 1010) == 0 && readObject(cache, h10) == 1010, "recycled slab object stores value")
+
+limited = createCache("limited", 2, 2)
+l1 = allocateObject(limited)
+l2 = allocateObject(limited)
+l3 = allocateObject(limited)
+l4 = allocateObject(limited)
+check(l1[0] == 0 && l2[0] == 0 && l3[0] == 1 && l4[0] == 1, "limited cache spans two slabs")
+check(limited[2].size() == 2 && limited[5].size() == 2 && limited[6] == 4, "limited cache at formulated slab cap")
+lFail = allocateObject(limited)
+check(lFail[0] == -1 && limited[6] == 4 && limited[2].size() == 2, "allocation fails at max slab limit")
+check(validateCache(limited) == 1, "limited cache valid at capacity")
+freeObject(limited, l3)
+l5 = allocateObject(limited)
+check(l5[0] == 1 && l5[1] == 0 && limited[2].size() == 2, "freed slot reused without exceeding slab cap")
+check(validateCache(limited) == 1, "limited cache valid after reuse")
+
+single = createCache("single", 1, 2)
+s1 = allocateObject(single)
+check(s1[0] == 0 && s1[1] == 0 && single[5].size() == 1 && single[4].size() == 0, "one object slab enters full list directly")
+check(writeObject(single, s1, 77) == 0 && readObject(single, s1) == 77, "single slot slab stores value")
+s2 = allocateObject(single)
+check(s2[0] == 1 && single[5].size() == 2 && single[9] == 2, "second single slot slab created")
+sFail = allocateObject(single)
+check(sFail[0] == -1 && single[6] == 2, "single slot cache respects limit")
+freeObject(single, s1)
+check(single[5].size() == 1 && single[3].size() == 1 && single[3][0] == 0, "single slot slab moves directly to empty")
+s3 = allocateObject(single)
+check(s3[0] == 0 && s3[1] == 0 && readObject(single, s3) == 0, "recycled single slot slab clears data")
+check(validateCache(single) == 1, "single slot cache invariants")
+
+zeroCache = createCache("zero", 2, 0)
+zFail = allocateObject(zeroCache)
+check(zFail[0] == -1 && zeroCache[6] == 0 && zeroCache[9] == 0, "zero slab limit rejects allocation")
+check(validateCache(zeroCache) == 1, "zero slab cache valid")
+
+cacheA = createCache("alpha", 2, 2)
+cacheB = createCache("beta", 3, 2)
+a1 = allocateObject(cacheA)
+a2 = allocateObject(cacheA)
+b1 = allocateObject(cacheB)
+b2 = allocateObject(cacheB)
+writeObject(cacheA, a1, 11)
+writeObject(cacheA, a2, 22)
+writeObject(cacheB, b1, 33)
+writeObject(cacheB, b2, 44)
+check(cacheA[2].size() == 1 && cacheA[5].size() == 1 && cacheB[2].size() == 1 && cacheB[4].size() == 1, "independent caches maintain separate slab tables")
+freeObject(cacheA, a2)
+check(readObject(cacheB, b1) == 33 && readObject(cacheB, b2) == 44 && cacheB[6] == 2, "freeing in one cache leaves other cache intact")
+check(validateCache(cacheA) == 1 && validateCache(cacheB) == 1, "multiple caches independently valid")
+
+cacheS = createCache("stress", 4, 8)
+liveHandles = []
+seed = 55021
+ops = 0
+stressBad = 0
+while (ops < 200) {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    choice = seed % 10
+    if (choice < 6) {
+        handle = allocateObject(cacheS)
+        if (handle[0] >= 0) {
+            liveHandles.push(handle)
+            if (writeObject(cacheS, handle, ops + 1) != 0) {
+                stressBad = stressBad + 1
+            }
+        }
+    } else {
+        if (liveHandles.size() > 0) {
+            pick = seed % liveHandles.size()
+            handle = liveHandles[pick]
+            removeAt(liveHandles, pick)
+            if (freeObject(cacheS, handle) != 0) {
+                stressBad = stressBad + 1
+            }
+        }
+    }
+    if (validateCache(cacheS) == 0) {
+        stressBad = stressBad + 1
+    }
+    ops = ops + 1
+}
+i = 0
+while (i < liveHandles.size()) {
+    if (freeObject(cacheS, liveHandles[i]) != 0) {
+        stressBad = stressBad + 1
+    }
+    i = i + 1
+}
+check(stressBad == 0, "randomized slab allocate and free stress maintains invariants")
+check(cacheS[6] == 0 && cacheS[7] == cacheS[8] && cacheS[7] > 0, "stress cache live objects zero and totals balance")
+check(cacheS[3].size() == cacheS[2].size() && cacheS[4].size() == 0 && cacheS[5].size() == 0, "stress cache contains only empty slabs")
+check(cacheS[9] <= 8 && validateCache(cacheS) == 1, "stress cache respects slab limit and validates")
+
+elapsed = t.millis() - suiteStartTime
+if (fails[0] == 0) {
+    print("[PASS] slabAllocatorKernelCachesFullEmpty verified in", elapsed, "ms")
+} else {
+    print("[FAIL] slabAllocatorKernelCachesFullEmpty had", fails[0], "failed assertions")
+}
