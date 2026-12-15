@@ -1,0 +1,340 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Pattern matching compiler building constructor decision trees
+
+print("=== Nevaarize Pattern Matching Decision Tree Compilation Suite ===")
+
+func specializeMatrix(rows, col, tag, arity) {
+    result = []
+    ri = 0
+    while (ri < rows.size()) {
+        pats = rows[ri][0]
+        action = rows[ri][1]
+        pat = pats[col]
+        matched = 0
+        newPats = []
+        if (pat[0] == "w") {
+            matched = 1
+            i = 0
+            while (i < col) {
+                newPats.push(pats[i])
+                i = i + 1
+            }
+            i = 0
+            while (i < arity) {
+                newPats.push(["w"])
+                i = i + 1
+            }
+            i = col + 1
+            while (i < pats.size()) {
+                newPats.push(pats[i])
+                i = i + 1
+            }
+        } elif (pat[0] == "c" && pat[1] == tag) {
+            matched = 1
+            i = 0
+            while (i < col) {
+                newPats.push(pats[i])
+                i = i + 1
+            }
+            i = 2
+            while (i < pat.size()) {
+                newPats.push(pat[i])
+                i = i + 1
+            }
+            i = col + 1
+            while (i < pats.size()) {
+                newPats.push(pats[i])
+                i = i + 1
+            }
+        }
+        if (matched == 1) {
+            result.push([newPats, action])
+        }
+        ri = ri + 1
+    }
+    return result
+}
+
+func specializeDefault(rows, col) {
+    result = []
+    ri = 0
+    while (ri < rows.size()) {
+        pats = rows[ri][0]
+        if (pats[col][0] == "w") {
+            newPats = []
+            i = 0
+            while (i < col) {
+                newPats.push(pats[i])
+                i = i + 1
+            }
+            i = col + 1
+            while (i < pats.size()) {
+                newPats.push(pats[i])
+                i = i + 1
+            }
+            result.push([newPats, rows[ri][1]])
+        }
+        ri = ri + 1
+    }
+    return result
+}
+
+func collectConstructors(rows, col) {
+    ctors = []
+    ri = 0
+    while (ri < rows.size()) {
+        pat = rows[ri][0][col]
+        if (pat[0] == "c") {
+            tag = pat[1]
+            arity = pat.size() - 2
+            found = 0
+            k = 0
+            while (k < ctors.size()) {
+                if (ctors[k][0] == tag) { found = 1 }
+                k = k + 1
+            }
+            if (found == 0) {
+                ctors.push([tag, arity])
+            }
+        }
+        ri = ri + 1
+    }
+    return ctors
+}
+
+func chooseColumn(rows) {
+    numCols = rows[0][0].size()
+    bestCol = -1
+    bestScore = 1000000
+    col = 0
+    while (col < numCols) {
+        ctors = collectConstructors(rows, col)
+        if (ctors.size() > 0) {
+            total = 0
+            ci = 0
+            while (ci < ctors.size()) {
+                tag = ctors[ci][0]
+                ri = 0
+                while (ri < rows.size()) {
+                    pat = rows[ri][0][col]
+                    if (pat[0] == "w") {
+                        total = total + 1
+                    } elif (pat[0] == "c" && pat[1] == tag) {
+                        total = total + 1
+                    }
+                    ri = ri + 1
+                }
+                ci = ci + 1
+            }
+            score = total * 10 + ctors.size()
+            if (score < bestScore) {
+                bestScore = score
+                bestCol = col
+            }
+        }
+        col = col + 1
+    }
+    return bestCol
+}
+
+func compileMatrix(rows) {
+    if (rows.size() == 0) { return ["fail"] }
+    if (rows[0][0].size() == 0) { return ["leaf", rows[0][1]] }
+    col = chooseColumn(rows)
+    if (col == -1) { return ["leaf", rows[0][1]] }
+    ctors = collectConstructors(rows, col)
+    branches = []
+    ci = 0
+    while (ci < ctors.size()) {
+        tag = ctors[ci][0]
+        arity = ctors[ci][1]
+        specRows = specializeMatrix(rows, col, tag, arity)
+        subTree = compileMatrix(specRows)
+        branches.push([tag, subTree])
+        ci = ci + 1
+    }
+    defRows = specializeDefault(rows, col)
+    defTree = ["fail"]
+    if (defRows.size() > 0) {
+        defTree = compileMatrix(defRows)
+    }
+    return ["switch", col, branches, defTree]
+}
+
+func spliceValues(values, col, fields) {
+    nv = []
+    i = 0
+    while (i < col) {
+        nv.push(values[i])
+        i = i + 1
+    }
+    i = 0
+    while (i < fields.size()) {
+        nv.push(fields[i])
+        i = i + 1
+    }
+    i = col + 1
+    while (i < values.size()) {
+        nv.push(values[i])
+        i = i + 1
+    }
+    return nv
+}
+
+func removeValueAt(values, col) {
+    nv = []
+    i = 0
+    while (i < col) {
+        nv.push(values[i])
+        i = i + 1
+    }
+    i = col + 1
+    while (i < values.size()) {
+        nv.push(values[i])
+        i = i + 1
+    }
+    return nv
+}
+
+func fieldList(value) {
+    fields = []
+    i = 1
+    while (i < value.size()) {
+        fields.push(value[i])
+        i = i + 1
+    }
+    return fields
+}
+
+func evalTree(node, values) {
+    kind = node[0]
+    if (kind == "leaf") { return node[1] }
+    if (kind == "fail") { return "FAIL" }
+    col = node[1]
+    branches = node[2]
+    v = values[col]
+    tag = v[0]
+    bi = 0
+    while (bi < branches.size()) {
+        if (branches[bi][0] == tag) {
+            fields = fieldList(v)
+            nv = spliceValues(values, col, fields)
+            return evalTree(branches[bi][1], nv)
+        }
+        bi = bi + 1
+    }
+    nv = removeValueAt(values, col)
+    return evalTree(node[3], nv)
+}
+
+func treeDepth(node) {
+    if (node[0] != "switch") { return 0 }
+    branches = node[2]
+    best = 0
+    bi = 0
+    while (bi < branches.size()) {
+        d = treeDepth(branches[bi][1])
+        if (d > best) { best = d }
+        bi = bi + 1
+    }
+    dd = treeDepth(node[3])
+    if (dd > best) { best = dd }
+    return best + 1
+}
+
+pTrue = ["c", "True"]
+pFalse = ["c", "False"]
+rowsAnd = [
+    [[pTrue, pTrue], "T"],
+    [[pTrue, pFalse], "F"],
+    [[pFalse, pTrue], "F"],
+    [[pFalse, pFalse], "F"]
+]
+treeAnd = compileMatrix(rowsAnd)
+
+pNil = ["c", "Nil"]
+pOne = ["c", "Cons", ["w"], ["c", "Nil"]]
+pMany = ["c", "Cons", ["w"], ["c", "Cons", ["w"], ["w"]]]
+rowsList = [
+    [[pNil], "empty"],
+    [[pOne], "one"],
+    [[pMany], "many"]
+]
+treeList = compileMatrix(rowsList)
+
+rowsWild = [
+    [[["c", "Red"]], "red"],
+    [[["w"]], "fallback"]
+]
+treeWild = compileMatrix(rowsWild)
+
+rowsPartial = [
+    [[["c", "True"]], "yes"]
+]
+treePartial = compileMatrix(rowsPartial)
+
+failures = 0
+
+if (evalTree(treeAnd, [["True"], ["True"]]) != "T") {
+    failures = failures + 1
+    print("  [FAIL] AND truth table TT")
+}
+if (evalTree(treeAnd, [["True"], ["False"]]) != "F") {
+    failures = failures + 1
+    print("  [FAIL] AND truth table TF")
+}
+if (evalTree(treeAnd, [["False"], ["True"]]) != "F") {
+    failures = failures + 1
+    print("  [FAIL] AND truth table FT")
+}
+if (evalTree(treeAnd, [["False"], ["False"]]) != "F") {
+    failures = failures + 1
+    print("  [FAIL] AND truth table FF")
+}
+
+vNil = ["Nil"]
+vOne = ["Cons", 1, ["Nil"]]
+vMany = ["Cons", 1, ["Cons", 2, ["Nil"]]]
+if (evalTree(treeList, [vNil]) != "empty") {
+    failures = failures + 1
+    print("  [FAIL] list pattern Nil branch mismatch")
+}
+if (evalTree(treeList, [vOne]) != "one") {
+    failures = failures + 1
+    print("  [FAIL] list pattern singleton branch mismatch")
+}
+if (evalTree(treeList, [vMany]) != "many") {
+    failures = failures + 1
+    print("  [FAIL] list pattern cons branch mismatch")
+}
+if (treeDepth(treeList) != 2) {
+    failures = failures + 1
+    print("  [FAIL] list decision tree depth mismatch", treeDepth(treeList))
+}
+
+if (evalTree(treeWild, [["Red"]]) != "red") {
+    failures = failures + 1
+    print("  [FAIL] wildcard matrix specific branch mismatch")
+}
+if (evalTree(treeWild, [["Blue"]]) != "fallback") {
+    failures = failures + 1
+    print("  [FAIL] wildcard matrix default branch mismatch")
+}
+
+if (evalTree(treePartial, [["True"]]) != "yes") {
+    failures = failures + 1
+    print("  [FAIL] partial matrix covered branch mismatch")
+}
+if (evalTree(treePartial, [["False"]]) != "FAIL") {
+    failures = failures + 1
+    print("  [FAIL] partial matrix unmatched branch did not fail")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] patternMatchingDecisionTreeCompilation verified in", elapsed, "ms")
+} else {
+    print("[FAIL] patternMatchingDecisionTreeCompilation had", failures, "assertion failures")
+}
