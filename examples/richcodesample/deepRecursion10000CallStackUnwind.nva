@@ -1,0 +1,50 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+print("=== Nevaarize Deep Recursion 10000 Frames ===")
+
+func sumUnwind(n) {
+    if (n == 0) {
+        return 0
+    }
+    sub = sumUnwind(n - 1)
+    return sub + n
+}
+
+failures = [0]
+
+if (sumUnwind(0) != 0) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] base case zero frame mismatch")
+}
+if (sumUnwind(1) != 1) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] single frame mismatch")
+}
+if (sumUnwind(7) != 28) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] small unwind sum mismatch")
+}
+if (sumUnwind(100) != 5050) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] medium unwind sum mismatch")
+}
+
+frameCount = 10000
+deepResult = sumUnwind(frameCount)
+expected = frameCount * (frameCount + 1) / 2
+if (deepResult != expected) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] deep unwind sum mismatch", deepResult, expected)
+}
+if (deepResult <= sumUnwind(100)) {
+    failures[0] = failures[0] + 1
+    print("  [FAIL] deep result not larger than shallow result")
+}
+
+print("  Recursion frames:", frameCount, "Unwind sum:", deepResult)
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] deepRecursion10000CallStackUnwind verified in", elapsed, "ms")
+} else {
+    print("[FAIL] deepRecursion10000CallStackUnwind had", failures[0], "assertion failures")
+}
