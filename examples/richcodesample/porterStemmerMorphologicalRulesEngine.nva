@@ -1,0 +1,412 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+import stdlib string as s
+
+// Porter Stemmer reducing English words to morphological roots via sequential rules
+
+print("=== Nevaarize Porter Stemmer Morphological Rules Engine ===")
+
+func check(cond, label) {
+    if (!cond) {
+        print("  [FAIL]", label)
+        return 1
+    }
+    return 0
+}
+
+func endsWith(w, suffix) {
+    sw = s.length(suffix)
+    ww = s.length(w)
+    if (sw > ww) {
+        return 0
+    }
+    return s.substring(w, ww - sw, sw) == suffix
+}
+
+func isConsonant(w, idx) {
+    if (idx < 0) {
+        return 1
+    }
+    ch = s.charAt(w, idx)
+    if (s.indexOf("aeiou", ch) >= 0) {
+        return 0
+    }
+    if (ch == "y") {
+        if (idx == 0) {
+            return 1
+        }
+        return 1 - isConsonant(w, idx - 1)
+    }
+    return 1
+}
+
+func measure(w) {
+    n = s.length(w)
+    i = 0
+    m = 0
+    while (i < n && isConsonant(w, i) == 1) {
+        i = i + 1
+    }
+    while (i < n) {
+        while (i < n && isConsonant(w, i) == 0) {
+            i = i + 1
+        }
+        if (i < n) {
+            m = m + 1
+        }
+        while (i < n && isConsonant(w, i) == 1) {
+            i = i + 1
+        }
+    }
+    return m
+}
+
+func hasVowel(w) {
+    i = 0
+    while (i < s.length(w)) {
+        if (isConsonant(w, i) == 0) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+func endsWithDoubleConsonant(w) {
+    n = s.length(w)
+    if (n < 2) {
+        return 0
+    }
+    if (s.charAt(w, n - 1) == s.charAt(w, n - 2) && isConsonant(w, n - 1) == 1) {
+        return 1
+    }
+    return 0
+}
+
+func cvc(w, idx) {
+    if (idx < 2) {
+        return 0
+    }
+    if (isConsonant(w, idx) == 1 && isConsonant(w, idx - 1) == 0 && isConsonant(w, idx - 2) == 1) {
+        ch = s.charAt(w, idx)
+        if (s.indexOf("wxy", ch) < 0) {
+            return 1
+        }
+    }
+    return 0
+}
+
+func stemOf(w, suffix) {
+    stemLen = s.length(w) - s.length(suffix)
+    if (stemLen <= 0) {
+        return ""
+    }
+    return s.substring(w, 0, stemLen)
+}
+
+func stemMeasure(w, suffix) {
+    return measure(stemOf(w, suffix))
+}
+
+func replaceSuffix(w, suffix, replacement) {
+    return stemOf(w, suffix) + replacement
+}
+
+func postStep1b(stem) {
+    if (endsWith(stem, "at") == 1 || endsWith(stem, "bl") == 1 || endsWith(stem, "iz") == 1) {
+        return stem + "e"
+    }
+    if (endsWithDoubleConsonant(stem) == 1) {
+        last = s.charAt(stem, s.length(stem) - 1)
+        if (last != "l" && last != "s" && last != "z") {
+            return s.substring(stem, 0, s.length(stem) - 1)
+        }
+        return stem
+    }
+    n = s.length(stem)
+    if (measure(stem) == 1 && n > 0 && cvc(stem, n - 1) == 1) {
+        return stem + "e"
+    }
+    return stem
+}
+
+func step1a(w) {
+    if (endsWith(w, "sses") == 1) {
+        return replaceSuffix(w, "sses", "ss")
+    } elif (endsWith(w, "ies") == 1) {
+        return replaceSuffix(w, "ies", "i")
+    } elif (endsWith(w, "ss") == 1) {
+        return w
+    } elif (endsWith(w, "s") == 1) {
+        n = s.length(w)
+        if (n <= 1) {
+            return w
+        }
+        return s.substring(w, 0, n - 1)
+    }
+    return w
+}
+
+func step1b(w) {
+    if (endsWith(w, "eed") == 1) {
+        if (stemMeasure(w, "eed") > 0) {
+            return replaceSuffix(w, "eed", "ee")
+        }
+        return w
+    } elif (endsWith(w, "ed") == 1) {
+        stem = stemOf(w, "ed")
+        if (hasVowel(stem) == 0) {
+            return w
+        }
+        return postStep1b(stem)
+    } elif (endsWith(w, "ing") == 1) {
+        stem = stemOf(w, "ing")
+        if (hasVowel(stem) == 0) {
+            return w
+        }
+        return postStep1b(stem)
+    }
+    return w
+}
+
+func step1c(w) {
+    if (endsWith(w, "y") == 1) {
+        stem = stemOf(w, "y")
+        if (hasVowel(stem) == 1) {
+            return stem + "i"
+        }
+    }
+    return w
+}
+
+func step2(w) {
+    if (endsWith(w, "ational") == 1) {
+        if (stemMeasure(w, "ational") > 0) { return replaceSuffix(w, "ational", "ate") }
+        return w
+    } elif (endsWith(w, "tional") == 1) {
+        if (stemMeasure(w, "tional") > 0) { return replaceSuffix(w, "tional", "tion") }
+        return w
+    } elif (endsWith(w, "enci") == 1) {
+        if (stemMeasure(w, "enci") > 0) { return replaceSuffix(w, "enci", "ence") }
+        return w
+    } elif (endsWith(w, "anci") == 1) {
+        if (stemMeasure(w, "anci") > 0) { return replaceSuffix(w, "anci", "ance") }
+        return w
+    } elif (endsWith(w, "izer") == 1) {
+        if (stemMeasure(w, "izer") > 0) { return replaceSuffix(w, "izer", "ize") }
+        return w
+    } elif (endsWith(w, "abli") == 1) {
+        if (stemMeasure(w, "abli") > 0) { return replaceSuffix(w, "abli", "able") }
+        return w
+    } elif (endsWith(w, "alli") == 1) {
+        if (stemMeasure(w, "alli") > 0) { return replaceSuffix(w, "alli", "al") }
+        return w
+    } elif (endsWith(w, "entli") == 1) {
+        if (stemMeasure(w, "entli") > 0) { return replaceSuffix(w, "entli", "ent") }
+        return w
+    } elif (endsWith(w, "eli") == 1) {
+        if (stemMeasure(w, "eli") > 0) { return replaceSuffix(w, "eli", "e") }
+        return w
+    } elif (endsWith(w, "ousli") == 1) {
+        if (stemMeasure(w, "ousli") > 0) { return replaceSuffix(w, "ousli", "ous") }
+        return w
+    } elif (endsWith(w, "ization") == 1) {
+        if (stemMeasure(w, "ization") > 0) { return replaceSuffix(w, "ization", "ize") }
+        return w
+    } elif (endsWith(w, "ation") == 1) {
+        if (stemMeasure(w, "ation") > 0) { return replaceSuffix(w, "ation", "ate") }
+        return w
+    } elif (endsWith(w, "ator") == 1) {
+        if (stemMeasure(w, "ator") > 0) { return replaceSuffix(w, "ator", "ate") }
+        return w
+    } elif (endsWith(w, "alism") == 1) {
+        if (stemMeasure(w, "alism") > 0) { return replaceSuffix(w, "alism", "al") }
+        return w
+    } elif (endsWith(w, "iveness") == 1) {
+        if (stemMeasure(w, "iveness") > 0) { return replaceSuffix(w, "iveness", "ive") }
+        return w
+    } elif (endsWith(w, "fulness") == 1) {
+        if (stemMeasure(w, "fulness") > 0) { return replaceSuffix(w, "fulness", "ful") }
+        return w
+    } elif (endsWith(w, "ousness") == 1) {
+        if (stemMeasure(w, "ousness") > 0) { return replaceSuffix(w, "ousness", "ous") }
+        return w
+    } elif (endsWith(w, "aliti") == 1) {
+        if (stemMeasure(w, "aliti") > 0) { return replaceSuffix(w, "aliti", "al") }
+        return w
+    } elif (endsWith(w, "iviti") == 1) {
+        if (stemMeasure(w, "iviti") > 0) { return replaceSuffix(w, "iviti", "ive") }
+        return w
+    } elif (endsWith(w, "biliti") == 1) {
+        if (stemMeasure(w, "biliti") > 0) { return replaceSuffix(w, "biliti", "ble") }
+        return w
+    } elif (endsWith(w, "logi") == 1) {
+        if (stemMeasure(w, "logi") > 0) { return replaceSuffix(w, "logi", "log") }
+        return w
+    }
+    return w
+}
+
+func step3(w) {
+    if (endsWith(w, "icate") == 1) {
+        if (stemMeasure(w, "icate") > 0) { return replaceSuffix(w, "icate", "ic") }
+        return w
+    } elif (endsWith(w, "ative") == 1) {
+        if (stemMeasure(w, "ative") > 0) { return stemOf(w, "ative") }
+        return w
+    } elif (endsWith(w, "alize") == 1) {
+        if (stemMeasure(w, "alize") > 0) { return replaceSuffix(w, "alize", "al") }
+        return w
+    } elif (endsWith(w, "iciti") == 1) {
+        if (stemMeasure(w, "iciti") > 0) { return replaceSuffix(w, "iciti", "ic") }
+        return w
+    } elif (endsWith(w, "ical") == 1) {
+        if (stemMeasure(w, "ical") > 0) { return replaceSuffix(w, "ical", "ic") }
+        return w
+    } elif (endsWith(w, "ful") == 1) {
+        if (stemMeasure(w, "ful") > 0) { return stemOf(w, "ful") }
+        return w
+    } elif (endsWith(w, "ness") == 1) {
+        if (stemMeasure(w, "ness") > 0) { return stemOf(w, "ness") }
+        return w
+    }
+    return w
+}
+
+func step4(w) {
+    suffix = ""
+    if (endsWith(w, "al") == 1) { suffix = "al" }
+    elif (endsWith(w, "ance") == 1) { suffix = "ance" }
+    elif (endsWith(w, "ence") == 1) { suffix = "ence" }
+    elif (endsWith(w, "er") == 1) { suffix = "er" }
+    elif (endsWith(w, "ic") == 1) { suffix = "ic" }
+    elif (endsWith(w, "able") == 1) { suffix = "able" }
+    elif (endsWith(w, "ible") == 1) { suffix = "ible" }
+    elif (endsWith(w, "ant") == 1) { suffix = "ant" }
+    elif (endsWith(w, "ement") == 1) { suffix = "ement" }
+    elif (endsWith(w, "ment") == 1) { suffix = "ment" }
+    elif (endsWith(w, "ent") == 1) { suffix = "ent" }
+    elif (endsWith(w, "ism") == 1) { suffix = "ism" }
+    elif (endsWith(w, "ate") == 1) { suffix = "ate" }
+    elif (endsWith(w, "iti") == 1) { suffix = "iti" }
+    elif (endsWith(w, "ous") == 1) { suffix = "ous" }
+    elif (endsWith(w, "ive") == 1) { suffix = "ive" }
+    elif (endsWith(w, "ize") == 1) { suffix = "ize" }
+    if (suffix != "") {
+        if (stemMeasure(w, suffix) > 1) {
+            return stemOf(w, suffix)
+        }
+        return w
+    }
+    if (endsWith(w, "ion") == 1) {
+        if (stemMeasure(w, "ion") > 1) {
+            stem = stemOf(w, "ion")
+            if (s.length(stem) > 0) {
+                last = s.charAt(stem, s.length(stem) - 1)
+                if (last == "s" || last == "t") {
+                    return stem
+                }
+            }
+        }
+        return w
+    }
+    return w
+}
+
+func step5a(w) {
+    if (endsWith(w, "e") == 1) {
+        stem = stemOf(w, "e")
+        m = measure(stem)
+        if (m > 1) {
+            return stem
+        }
+        if (m == 1 && s.length(stem) > 0 && cvc(stem, s.length(stem) - 1) == 0) {
+            return stem
+        }
+    }
+    return w
+}
+
+func step5b(w) {
+    if (endsWithDoubleConsonant(w) == 1) {
+        n = s.length(w)
+        if (s.charAt(w, n - 1) == "l" && measure(w) > 1) {
+            return s.substring(w, 0, n - 1)
+        }
+    }
+    return w
+}
+
+func porterStem(word) {
+    if (s.length(word) == 0) {
+        return ""
+    }
+    w = word
+    w = step1a(w)
+    w = step1b(w)
+    w = step1c(w)
+    w = step2(w)
+    w = step3(w)
+    w = step4(w)
+    w = step5a(w)
+    w = step5b(w)
+    return w
+}
+
+failures = 0
+pairs = [
+    ["caresses", "caress"],
+    ["ponies", "poni"],
+    ["ties", "ti"],
+    ["cats", "cat"],
+    ["feed", "feed"],
+    ["agreed", "agre"],
+    ["plastered", "plaster"],
+    ["bled", "bled"],
+    ["motoring", "motor"],
+    ["sing", "sing"],
+    ["hopping", "hop"],
+    ["tanned", "tan"],
+    ["falling", "fall"],
+    ["filing", "file"],
+    ["running", "run"],
+    ["mating", "mate"],
+    ["happy", "happi"],
+    ["sky", "sky"],
+    ["relational", "relat"],
+    ["conditional", "condit"],
+    ["connection", "connect"],
+    ["the", "the"]
+]
+
+pairIdx = 0
+while (pairIdx < pairs.size()) {
+    input = pairs[pairIdx][0]
+    expected = pairs[pairIdx][1]
+    actual = porterStem(input)
+    if (actual != expected) {
+        print("  Stem mismatch for", input, "got", actual, "expected", expected)
+    }
+    failures = failures + check(actual == expected, "porter stemmer rule output for " + input)
+    pairIdx = pairIdx + 1
+}
+
+failures = failures + check(porterStem("") == "", "empty word boundary must stem to empty string")
+failures = failures + check(porterStem("a") == "a", "single vowel boundary must stay unchanged")
+failures = failures + check(porterStem("z") == "z", "single consonant boundary must stay unchanged")
+
+// Verify step independence: eed only changes when the stem measure is positive
+failures = failures + check(porterStem("feed") == "feed" && porterStem("agreed") == "agre", "eed rule must respect stem measure boundary")
+// Verify 1b post processing adds e for short cvc stem and drops doubled consonants
+failures = failures + check(porterStem("mating") == "mate" && porterStem("hopping") == "hop", "ed and ing post processing boundaries")
+
+print("  Stemmer cases checked:", pairs.size())
+print("  relational stem:", porterStem("relational"))
+print("  conditional stem:", porterStem("conditional"))
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] porterStemmerMorphologicalRulesEngine verified in", elapsed, "ms")
+} else {
+    print("[FAIL] porterStemmerMorphologicalRulesEngine had", failures, "assertion failures")
+}
