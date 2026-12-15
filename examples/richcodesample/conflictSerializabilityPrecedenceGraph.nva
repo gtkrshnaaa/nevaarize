@@ -1,0 +1,236 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Conflict serializability checker using a precedence graph and topological sort
+
+print("=== Nevaarize Conflict Serializability Precedence Graph Suite ===")
+
+failures = [0]
+func check(cond, msg) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("  [FAIL]", msg)
+    }
+}
+
+func schedOp(txn, kind, item) {
+    return [txn, kind, item]
+}
+
+func collectTxns(ops) {
+    txns = []
+    i = 0
+    while (i < ops.size()) {
+        tid = ops[i][0]
+        found = 0
+        j = 0
+        while (j < txns.size()) {
+            if (txns[j] == tid) {
+                found = 1
+            }
+            j = j + 1
+        }
+        if (found == 0) {
+            txns.push(tid)
+        }
+        i = i + 1
+    }
+    return txns
+}
+
+func txnIndex(txns, tid) {
+    i = 0
+    while (i < txns.size()) {
+        if (txns[i] == tid) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+func conflicts(opA, opB) {
+    if (opA[2] != opB[2]) {
+        return 0
+    }
+    if (opA[0] == opB[0]) {
+        return 0
+    }
+    if (opA[1] == "W" || opB[1] == "W") {
+        return 1
+    }
+    return 0
+}
+
+func buildPrecedence(ops) {
+    txns = collectTxns(ops)
+    n = txns.size()
+    edges = []
+    i = 0
+    while (i < n) {
+        row = []
+        j = 0
+        while (j < n) {
+            row.push(0)
+            j = j + 1
+        }
+        edges.push(row)
+        i = i + 1
+    }
+    a = 0
+    while (a < ops.size()) {
+        b = a + 1
+        while (b < ops.size()) {
+            if (conflicts(ops[a], ops[b]) == 1) {
+                u = txnIndex(txns, ops[a][0])
+                v = txnIndex(txns, ops[b][0])
+                edges[u][v] = 1
+            }
+            b = b + 1
+        }
+        a = a + 1
+    }
+    return [txns, edges]
+}
+
+func hasCycle(edges) {
+    n = edges.size()
+    indeg = []
+    i = 0
+    while (i < n) {
+        indeg.push(0)
+        i = i + 1
+    }
+    u = 0
+    while (u < n) {
+        v = 0
+        while (v < n) {
+            if (edges[u][v] == 1) {
+                indeg[v] = indeg[v] + 1
+            }
+            v = v + 1
+        }
+        u = u + 1
+    }
+    queue = []
+    i = 0
+    while (i < n) {
+        if (indeg[i] == 0) {
+            queue.push(i)
+        }
+        i = i + 1
+    }
+    processed = 0
+    head = 0
+    while (head < queue.size()) {
+        cur = queue[head]
+        head = head + 1
+        processed = processed + 1
+        v = 0
+        while (v < n) {
+            if (edges[cur][v] == 1) {
+                indeg[v] = indeg[v] - 1
+                if (indeg[v] == 0) {
+                    queue.push(v)
+                }
+            }
+            v = v + 1
+        }
+    }
+    if (processed == n) {
+        return 0
+    }
+    return 1
+}
+
+func edgeCount(edges) {
+    count = 0
+    i = 0
+    while (i < edges.size()) {
+        j = 0
+        while (j < edges.size()) {
+            if (edges[i][j] == 1) {
+                count = count + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+opSerial = []
+opSerial.push(schedOp("T1", "R", "x"))
+opSerial.push(schedOp("T1", "W", "x"))
+opSerial.push(schedOp("T2", "R", "x"))
+opSerial.push(schedOp("T2", "W", "x"))
+p1 = buildPrecedence(opSerial)
+check(p1[0].size() == 2, "serial two transactions discovered")
+check(hasCycle(p1[1]) == 0, "serial schedule acyclic")
+check(edgeCount(p1[1]) == 1, "serial schedule precedence edges")
+
+opCycle = []
+opCycle.push(schedOp("T1", "R", "x"))
+opCycle.push(schedOp("T2", "W", "x"))
+opCycle.push(schedOp("T1", "W", "x"))
+p2 = buildPrecedence(opCycle)
+check(hasCycle(p2[1]) == 1, "read write cycle non serializable")
+check(edgeCount(p2[1]) == 2, "cycle both directed edges")
+
+opRw = []
+opRw.push(schedOp("T1", "R", "x"))
+opRw.push(schedOp("T2", "R", "y"))
+opRw.push(schedOp("T1", "W", "y"))
+opRw.push(schedOp("T2", "W", "x"))
+p3 = buildPrecedence(opRw)
+check(hasCycle(p3[1]) == 1, "cross item write cycle detected")
+
+opBlind = []
+opBlind.push(schedOp("T1", "W", "x"))
+opBlind.push(schedOp("T2", "W", "x"))
+opBlind.push(schedOp("T1", "W", "x"))
+p4 = buildPrecedence(opBlind)
+check(hasCycle(p4[1]) == 1, "blind write cycle conflict non serializable")
+
+opReads = []
+opReads.push(schedOp("T1", "R", "x"))
+opReads.push(schedOp("T2", "R", "x"))
+opReads.push(schedOp("T3", "R", "x"))
+p5 = buildPrecedence(opReads)
+check(hasCycle(p5[1]) == 0, "concurrent reads no conflict")
+check(edgeCount(p5[1]) == 0, "concurrent reads zero edges")
+
+opChain = []
+opChain.push(schedOp("T1", "W", "x"))
+opChain.push(schedOp("T2", "R", "x"))
+opChain.push(schedOp("T2", "W", "y"))
+opChain.push(schedOp("T3", "R", "y"))
+p6 = buildPrecedence(opChain)
+check(hasCycle(p6[1]) == 0, "chain schedule serializable")
+check(p6[0].size() == 3, "chain three transactions")
+check(edgeCount(p6[1]) == 2, "chain two precedence edges")
+
+opDisjoint = []
+opDisjoint.push(schedOp("T1", "W", "x"))
+opDisjoint.push(schedOp("T2", "W", "y"))
+opDisjoint.push(schedOp("T3", "R", "z"))
+p7 = buildPrecedence(opDisjoint)
+check(hasCycle(p7[1]) == 0, "disjoint items serializable")
+check(edgeCount(p7[1]) == 0, "disjoint items zero edges")
+
+opThreeCycle = []
+opThreeCycle.push(schedOp("T1", "W", "x"))
+opThreeCycle.push(schedOp("T2", "W", "y"))
+opThreeCycle.push(schedOp("T3", "W", "z"))
+opThreeCycle.push(schedOp("T1", "R", "z"))
+opThreeCycle.push(schedOp("T2", "R", "x"))
+opThreeCycle.push(schedOp("T3", "R", "y"))
+p8 = buildPrecedence(opThreeCycle)
+check(hasCycle(p8[1]) == 1, "three transaction cycle detected")
+
+if (failures[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] conflictSerializabilityPrecedenceGraph verified in", elapsed, "ms")
+} else {
+    print("[FAIL] conflictSerializabilityPrecedenceGraph had", failures[0], "assertion failures")
+}
