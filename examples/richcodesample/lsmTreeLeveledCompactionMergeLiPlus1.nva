@@ -1,0 +1,365 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// LSM tree leveled compaction merging overlapping tables between Li and Li+1
+print("=== Nevaarize LSM Tree Leveled Compaction Suite ===")
+
+failures = 0
+
+func makeTable(entries) {
+    if (entries.size() == 0) {
+        return [-1, -1, []]
+    }
+    return [entries[0][0], entries[entries.size() - 1][0], entries]
+}
+
+func mergeTwoEntries(listA, listB) {
+    res = []
+    i = 0
+    j = 0
+    while (i < listA.size() || j < listB.size()) {
+        if (i >= listA.size()) {
+            res.push(listB[j])
+            j = j + 1
+        } elif (j >= listB.size()) {
+            res.push(listA[i])
+            i = i + 1
+        } elif (listA[i][0] < listB[j][0]) {
+            res.push(listA[i])
+            i = i + 1
+        } elif (listB[j][0] < listA[i][0]) {
+            res.push(listB[j])
+            j = j + 1
+        } else {
+            if (listA[i][2] >= listB[j][2]) {
+                res.push(listA[i])
+            } else {
+                res.push(listB[j])
+            }
+            i = i + 1
+            j = j + 1
+        }
+    }
+    return res
+}
+
+func mergeEntryLists(lists) {
+    acc = []
+    idx = 0
+    while (idx < lists.size()) {
+        acc = mergeTwoEntries(acc, lists[idx])
+        idx = idx + 1
+    }
+    return acc
+}
+
+func sliceEntries(entries, startIdx, endIdx) {
+    out = []
+    idx = startIdx
+    while (idx < endIdx) {
+        out.push(entries[idx])
+        idx = idx + 1
+    }
+    return out
+}
+
+func splitEntriesIntoTables(entries, maxEntries) {
+    tables = []
+    startIdx = 0
+    while (startIdx < entries.size()) {
+        endIdx = startIdx + maxEntries
+        if (endIdx > entries.size()) {
+            endIdx = entries.size()
+        }
+        tables.push(makeTable(sliceEntries(entries, startIdx, endIdx)))
+        startIdx = endIdx
+    }
+    return tables
+}
+
+func tablesOverlap(tableA, tableB) {
+    if (tableA[0] < 0 || tableB[0] < 0) {
+        return 0
+    }
+    if (tableA[1] < tableB[0] || tableB[1] < tableA[0]) {
+        return 0
+    }
+    return 1
+}
+
+func sortTablesByMinKey(tables) {
+    out = []
+    used = []
+    i = 0
+    while (i < tables.size()) {
+        used.push(0)
+        i = i + 1
+    }
+    while (out.size() < tables.size()) {
+        bestIdx = -1
+        bestKey = 0
+        i = 0
+        while (i < tables.size()) {
+            if (used[i] == 0) {
+                if (bestIdx == -1 || tables[i][0] < bestKey) {
+                    bestIdx = i
+                    bestKey = tables[i][0]
+                }
+            }
+            i = i + 1
+        }
+        used[bestIdx] = 1
+        out.push(tables[bestIdx])
+    }
+    return out
+}
+
+func compactOverlapping(upperLevel, lowerLevel, maxEntries) {
+    usedLower = []
+    lIdx = 0
+    while (lIdx < lowerLevel.size()) {
+        usedLower.push(0)
+        lIdx = lIdx + 1
+    }
+    newUpper = []
+    mergedTables = []
+    mergedCount = 0
+    uIdx = 0
+    while (uIdx < upperLevel.size()) {
+        upperTable = upperLevel[uIdx]
+        selected = []
+        lIdx = 0
+        while (lIdx < lowerLevel.size()) {
+            if (usedLower[lIdx] == 0 && tablesOverlap(upperTable, lowerLevel[lIdx]) == 1) {
+                usedLower[lIdx] = 1
+                selected.push(lIdx)
+            }
+            lIdx = lIdx + 1
+        }
+        if (selected.size() == 0) {
+            newUpper.push(upperTable)
+        } else {
+            minKey = upperTable[0]
+            maxKey = upperTable[1]
+            initIdx = 0
+            while (initIdx < selected.size()) {
+                initTable = lowerLevel[selected[initIdx]]
+                if (initTable[0] < minKey) {
+                    minKey = initTable[0]
+                }
+                if (initTable[1] > maxKey) {
+                    maxKey = initTable[1]
+                }
+                initIdx = initIdx + 1
+            }
+            lIdx = 0
+            while (lIdx < lowerLevel.size()) {
+                if (usedLower[lIdx] == 0) {
+                    cand = lowerLevel[lIdx]
+                    if (!(cand[1] < minKey || maxKey < cand[0])) {
+                        usedLower[lIdx] = 1
+                        selected.push(lIdx)
+                        if (cand[0] < minKey) {
+                            minKey = cand[0]
+                        }
+                        if (cand[1] > maxKey) {
+                            maxKey = cand[1]
+                        }
+                        lIdx = 0
+                    } else {
+                        lIdx = lIdx + 1
+                    }
+                } else {
+                    lIdx = lIdx + 1
+                }
+            }
+            mergeLists = []
+            mergeLists.push(upperTable[2])
+            sIdx = 0
+            while (sIdx < selected.size()) {
+                mergeLists.push(lowerLevel[selected[sIdx]][2])
+                sIdx = sIdx + 1
+            }
+            mergedEntries = mergeEntryLists(mergeLists)
+            newTables = splitEntriesIntoTables(mergedEntries, maxEntries)
+            tIdx = 0
+            while (tIdx < newTables.size()) {
+                mergedTables.push(newTables[tIdx])
+                tIdx = tIdx + 1
+            }
+            mergedCount = mergedCount + 1
+        }
+        uIdx = uIdx + 1
+    }
+    newLower = []
+    lIdx = 0
+    while (lIdx < lowerLevel.size()) {
+        if (usedLower[lIdx] == 0) {
+            newLower.push(lowerLevel[lIdx])
+        }
+        lIdx = lIdx + 1
+    }
+    idx = 0
+    while (idx < mergedTables.size()) {
+        newLower.push(mergedTables[idx])
+        idx = idx + 1
+    }
+    newLower = sortTablesByMinKey(newLower)
+    return [newUpper, newLower, mergedCount]
+}
+
+func checkLevelTables(tables) {
+    prevMax = -2147483648
+    hasPrev = 0
+    tIdx = 0
+    while (tIdx < tables.size()) {
+        table = tables[tIdx]
+        entries = table[2]
+        if (entries.size() == 0) {
+            return 0
+        }
+        if (entries[0][0] != table[0] || entries[entries.size() - 1][0] != table[1]) {
+            return 0
+        }
+        if (hasPrev == 1 && !(prevMax < table[0])) {
+            return 0
+        }
+        eIdx = 0
+        while (eIdx < entries.size()) {
+            if (eIdx > 0 && !(entries[eIdx - 1][0] < entries[eIdx][0])) {
+                return 0
+            }
+            eIdx = eIdx + 1
+        }
+        prevMax = table[1]
+        hasPrev = 1
+        tIdx = tIdx + 1
+    }
+    return 1
+}
+
+func countLevelEntries(tables) {
+    total = 0
+    tIdx = 0
+    while (tIdx < tables.size()) {
+        total = total + tables[tIdx][2].size()
+        tIdx = tIdx + 1
+    }
+    return total
+}
+
+func findEntry(level, key) {
+    tIdx = 0
+    while (tIdx < level.size()) {
+        entries = level[tIdx][2]
+        eIdx = 0
+        while (eIdx < entries.size()) {
+            if (entries[eIdx][0] == key) {
+                return entries[eIdx]
+            }
+            eIdx = eIdx + 1
+        }
+        tIdx = tIdx + 1
+    }
+    return [-1, -1, -1]
+}
+
+// Main compaction case with three overlapping components
+upper1 = [
+    makeTable([[10, 100, 1], [20, 200, 5], [30, 300, 2]]),
+    makeTable([[60, 600, 1], [70, 700, 1], [85, 850, 1]]),
+    makeTable([[200, 2000, 1], [210, 2100, 1]])
+]
+lower1 = [
+    makeTable([[20, 190, 3], [25, 250, 1], [30, 290, 9], [40, 400, 1], [50, 500, 1]]),
+    makeTable([[80, 800, 1], [90, 900, 1], [100, 1000, 1]]),
+    makeTable([[200, 1900, 1], [220, 2200, 1]])
+]
+
+beforeDistinct = countLevelEntries(upper1) + countLevelEntries(lower1) - 3
+res1 = compactOverlapping(upper1, lower1, 3)
+upperOut1 = res1[0]
+lowerOut1 = res1[1]
+if (res1[2] != 3) {
+    failures = failures + 1
+    print("  [FAIL] expected 3 merged components got", res1[2])
+}
+if (upperOut1.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] upper level should be empty after full overlap")
+}
+if (checkLevelTables(lowerOut1) != 1) {
+    failures = failures + 1
+    print("  [FAIL] output lower level violates sorted non overlap invariant")
+}
+if (countLevelEntries(lowerOut1) != beforeDistinct) {
+    failures = failures + 1
+    print("  [FAIL] distinct entry count mismatch", countLevelEntries(lowerOut1), beforeDistinct)
+}
+e20 = findEntry(lowerOut1, 20)
+if (e20[1] != 200 || e20[2] != 5) {
+    failures = failures + 1
+    print("  [FAIL] key 20 should keep newer sequence 5")
+}
+e30 = findEntry(lowerOut1, 30)
+if (e30[1] != 290 || e30[2] != 9) {
+    failures = failures + 1
+    print("  [FAIL] key 30 should keep newer sequence 9")
+}
+e80 = findEntry(lowerOut1, 80)
+if (e80[1] != 800 || e80[2] != 1) {
+    failures = failures + 1
+    print("  [FAIL] key 80 missing after merge")
+}
+if (lowerOut1.size() != 5) {
+    failures = failures + 1
+    print("  [FAIL] expected 5 output tables got", lowerOut1.size())
+}
+
+// Boundary case no overlap leaves upper intact
+upper2 = [makeTable([[1, 10, 1]])]
+lower2 = [makeTable([[5, 50, 1]]), makeTable([[10, 100, 1]])]
+res2 = compactOverlapping(upper2, lower2, 4)
+if (res2[2] != 0 || res2[0].size() != 1 || res2[1].size() != 2) {
+    failures = failures + 1
+    print("  [FAIL] non overlapping boundary mismatch")
+}
+if (checkLevelTables(res2[0]) != 1 || checkLevelTables(res2[1]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] non overlapping levels invalid")
+}
+
+// Boundary case maxEntries 1 splits every key into its own table
+upper3 = [makeTable([[1, 10, 1], [2, 20, 1], [3, 30, 1]])]
+lower3 = [makeTable([[2, 25, 2], [4, 40, 1]])]
+res3 = compactOverlapping(upper3, lower3, 1)
+if (res3[1].size() != 4 || checkLevelTables(res3[1]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] maxEntries 1 split mismatch")
+}
+e2 = findEntry(res3[1], 2)
+if (e2[1] != 25 || e2[2] != 2) {
+    failures = failures + 1
+    print("  [FAIL] split merge key 2 sequence mismatch")
+}
+
+// Boundary case empty upper level
+res4 = compactOverlapping([], lower2, 4)
+if (res4[2] != 0 || res4[1].size() != 2 || checkLevelTables(res4[1]) != 1) {
+    failures = failures + 1
+    print("  [FAIL] empty upper level mismatch")
+}
+
+// Boundary case empty lower level
+res5 = compactOverlapping(upper2, [], 4)
+if (res5[2] != 0 || res5[0].size() != 1 || res5[1].size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty lower level mismatch")
+}
+
+if (failures == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] lsmTreeLeveledCompactionMergeLiPlus1 verified in", elapsed, "ms")
+} else {
+    print("[FAIL] lsmTreeLeveledCompactionMergeLiPlus1 had", failures, "assertion failures")
+}
