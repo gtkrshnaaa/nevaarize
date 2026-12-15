@@ -164,10 +164,10 @@ mismatches = 0
 
 while (op < numOps) {
     stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
-    pickReplica = stressSeed % numReplicas
+    pickReplica = (stressSeed / 65536) % numReplicas
 
     stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
-    pickElement = stressSeed % vocabulary.size()
+    pickElement = (stressSeed / 65536) % vocabulary.size()
 
     gSetAdd(replicas[pickReplica], vocabulary[pickElement])
     oracleMembers[pickReplica][vocabulary[pickElement]] = 1
