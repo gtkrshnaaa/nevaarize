@@ -197,14 +197,14 @@ mismatches = 0
 
 while (op < numOps) {
     stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
-    pickReplica = stressSeed % numReplicas
+    pickReplica = (stressSeed / 65536) % numReplicas
 
     stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
-    pickElement = stressSeed % vocabulary.size()
+    pickElement = (stressSeed / 65536) % vocabulary.size()
     element = vocabulary[pickElement]
 
     stressSeed = (stressSeed * 1103515245 + 12345) % 2147483648
-    isRemove = (stressSeed % removePeriod) == 0
+    isRemove = ((stressSeed / 65536) % removePeriod) == 0
 
     if (isRemove) {
         twoPhaseRemove(replicas[pickReplica], element)
