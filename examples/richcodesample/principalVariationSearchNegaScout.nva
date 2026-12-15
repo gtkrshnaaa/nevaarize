@@ -1,0 +1,168 @@
+import stdlib time as t
+suiteStartTime = t.millis()
+
+// Principal Variation Search (PVS / NegaScout) on deterministic game trees
+print("=== Nevaarize Principal Variation Search NegaScout ===")
+
+nodeValue = []
+nodeChildren = []
+failRef = [0]
+
+func check(cond, label, fails) {
+    if (!cond) {
+        fails[0] = fails[0] + 1
+        print("  [FAIL]", label)
+    }
+}
+
+func addLeaf(v) {
+    idx = len(nodeValue)
+    nodeValue.push(v)
+    nodeChildren.push([])
+    return idx
+}
+
+func addInternal(children) {
+    idx = len(nodeValue)
+    nodeValue.push(0)
+    nodeChildren.push(children)
+    return idx
+}
+
+func nextRandom(state) {
+    nextVal = (state[0] * 1103515245 + 12345) & 2147483647
+    state[0] = nextVal
+    return nextVal
+}
+
+func buildRandomTree(depth, rng) {
+    if (depth <= 0) {
+        return addLeaf((nextRandom(rng) % 21) - 10)
+    }
+    childCount = 2 + ((nextRandom(rng) >> 16) % 2)
+    kids = []
+    i = 0
+    while (i < childCount) {
+        kids.push(buildRandomTree(depth - 1, rng))
+        i = i + 1
+    }
+    return addInternal(kids)
+}
+
+func minimaxSearch(node, depth, alpha, beta, stats) {
+    if (depth <= 0 || nodeChildren[node].size() == 0) {
+        stats[0] = stats[0] + 1
+        return nodeValue[node]
+    }
+    best = -1000000
+    kids = nodeChildren[node]
+    i = 0
+    while (i < kids.size()) {
+        childVal = minimaxSearch(kids[i], depth - 1, 0 - beta, 0 - alpha, stats)
+        val = 0 - childVal
+        if (val > best) {
+            best = val
+        }
+        if (best > alpha) {
+            alpha = best
+        }
+        if (alpha >= beta) {
+            stats[1] = stats[1] + 1
+            return best
+        }
+        i = i + 1
+    }
+    return best
+}
+
+func pvsSearch(node, depth, alpha, beta, stats) {
+    if (depth <= 0 || nodeChildren[node].size() == 0) {
+        stats[0] = stats[0] + 1
+        return nodeValue[node]
+    }
+    best = -1000000
+    first = 1
+    kids = nodeChildren[node]
+    i = 0
+    while (i < kids.size()) {
+        if (first == 1) {
+            childVal = pvsSearch(kids[i], depth - 1, 0 - beta, 0 - alpha, stats)
+            val = 0 - childVal
+            first = 0
+        } else {
+            stats[2] = stats[2] + 1
+            childVal = pvsSearch(kids[i], depth - 1, 0 - (alpha + 1), 0 - alpha, stats)
+            val = 0 - childVal
+            if (val > alpha && val < beta) {
+                stats[3] = stats[3] + 1
+                childVal = pvsSearch(kids[i], depth - 1, 0 - beta, 0 - alpha, stats)
+                val = 0 - childVal
+            }
+        }
+        if (val > best) {
+            best = val
+        }
+        if (best > alpha) {
+            alpha = best
+        }
+        if (alpha >= beta) {
+            stats[1] = stats[1] + 1
+            return best
+        }
+        i = i + 1
+    }
+    return best
+}
+
+// Deterministic small tree: root chooses maximum of negated leaves
+smallRoot = addInternal([addLeaf(3), addLeaf(5), addLeaf(2)])
+smallMinimaxStats = [0, 0, 0, 0]
+smallMinimax = minimaxSearch(smallRoot, 1, -1000000, 1000000, smallMinimaxStats)
+smallPvsStats = [0, 0, 0, 0]
+smallPvs = pvsSearch(smallRoot, 1, -1000000, 1000000, smallPvsStats)
+check(smallMinimax == -2, "small tree minimax should equal -2", failRef)
+check(smallPvs == -2, "small tree negaScout should equal -2", failRef)
+
+leafOnly = addLeaf(7)
+leafStats = [0, 0, 0, 0]
+check(pvsSearch(leafOnly, 3, -1000000, 1000000, leafStats) == 7, "leaf node value mismatch", failRef)
+check(leafStats[0] == 1, "leaf node visit count mismatch", failRef)
+
+// Random deterministic tree with depth 4 and bounded branching
+rng = [20260315]
+deepRoot = buildRandomTree(4, rng)
+fullStats = [0, 0, 0, 0]
+fullVal = minimaxSearch(deepRoot, 4, -1000000, 1000000, fullStats)
+pvsStats = [0, 0, 0, 0]
+pvsVal = pvsSearch(deepRoot, 4, -1000000, 1000000, pvsStats)
+check(fullVal == pvsVal, "negaScout value differs from full alpha-beta", failRef)
+check(pvsStats[2] > 0, "negaScout should perform minimal window scouts", failRef)
+check(pvsStats[1] > 0, "negaScout should record beta cutoffs", failRef)
+
+repeatStats = [0, 0, 0, 0]
+repeatVal = pvsSearch(deepRoot, 4, -1000000, 1000000, repeatStats)
+check(repeatVal == pvsVal, "negaScout rerun result not deterministic", failRef)
+check(repeatStats[0] == pvsStats[0] && repeatStats[2] == pvsStats[2], "negaScout rerun stats differ", failRef)
+
+// Boundary: single child internal node passes through child value
+singleRoot = addInternal([addLeaf(9)])
+singleStats = [0, 0, 0, 0]
+check(pvsSearch(singleRoot, 1, -1000000, 1000000, singleStats) == -9, "single child negamax mismatch", failRef)
+
+// Alpha-beta window that cuts immediately at root after first child
+tightStats = [0, 0, 0, 0]
+tightVal = pvsSearch(smallRoot, 1, -1000000, -3, tightStats)
+check(tightVal == -3, "tight beta bound should return fail-high value", failRef)
+check(tightStats[1] > 0, "tight beta bound should trigger cutoff", failRef)
+
+print("  small tree value:", smallPvs)
+print("  deep tree value:", pvsVal)
+print("  pvs leaves visited:", pvsStats[0], "cutoffs:", pvsStats[1], "scouts:", pvsStats[2], "researches:", pvsStats[3])
+print("  full alpha-beta leaves visited:", fullStats[0])
+
+if (failRef[0] == 0) {
+    elapsed = t.millis() - suiteStartTime
+    print("[PASS] principalVariationSearchNegaScout verified in", elapsed, "ms")
+} else {
+    print("[FAIL] principalVariationSearchNegaScout had", failRef[0], "assertion failures")
+}
