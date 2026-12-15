@@ -1,0 +1,267 @@
+import stdlib time as t
+import stdlib string as s
+
+suiteStartTime = t.millis()
+print("=== Nevaarize Geohash Base32 Neighborhood Precision ===")
+
+alphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
+charDigits = {}
+i = 0
+while (i < s.length(alphabet)) {
+    ch = s.charAt(alphabet, i)
+    charDigits[ch] = i
+    i = i + 1
+}
+
+failures = 0
+
+func encodeGeohash(lat, lon, precision) {
+    latMin = -90.0
+    latMax = 90.0
+    lonMin = -180.0
+    lonMax = 180.0
+    result = ""
+    produced = 0
+    bitCount = 0
+    charValue = 0
+    isLon = 1
+    while (produced < precision) {
+        if (isLon == 1) {
+            mid = (lonMin + lonMax) * 0.5
+            if (lon >= mid) {
+                charValue = charValue * 2 + 1
+                lonMin = mid
+            } else {
+                charValue = charValue * 2
+                lonMax = mid
+            }
+            isLon = 0
+        } else {
+            mid = (latMin + latMax) * 0.5
+            if (lat >= mid) {
+                charValue = charValue * 2 + 1
+                latMin = mid
+            } else {
+                charValue = charValue * 2
+                latMax = mid
+            }
+            isLon = 1
+        }
+        bitCount = bitCount + 1
+        if (bitCount == 5) {
+            result = result + s.charAt(alphabet, charValue)
+            charValue = 0
+            bitCount = 0
+            produced = produced + 1
+        }
+    }
+    return result
+}
+
+func decodeGeohash(hash) {
+    latMin = -90.0
+    latMax = 90.0
+    lonMin = -180.0
+    lonMax = 180.0
+    isLon = 1
+    idx = 0
+    hashLen = s.length(hash)
+    while (idx < hashLen) {
+        ch = s.charAt(hash, idx)
+        digit = 0
+        if (charDigits.has(ch)) {
+            digit = charDigits[ch]
+        }
+        bitValue = 16
+        while (bitValue >= 1) {
+            bit = digit / bitValue
+            digit = digit % bitValue
+            if (isLon == 1) {
+                mid = (lonMin + lonMax) * 0.5
+                if (bit == 1) {
+                    lonMin = mid
+                } else {
+                    lonMax = mid
+                }
+                isLon = 0
+            } else {
+                mid = (latMin + latMax) * 0.5
+                if (bit == 1) {
+                    latMin = mid
+                } else {
+                    latMax = mid
+                }
+                isLon = 1
+            }
+            bitValue = bitValue / 2
+        }
+        idx = idx + 1
+    }
+    latCenter = (latMin + latMax) * 0.5
+    lonCenter = (lonMin + lonMax) * 0.5
+    latErr = (latMax - latMin) * 0.5
+    lonErr = (lonMax - lonMin) * 0.5
+    return [latCenter, lonCenter, latErr, lonErr]
+}
+
+func hashHasPrefix(hash, prefix) {
+    plen = s.length(prefix)
+    if (s.length(hash) < plen) { return 0 }
+    if (s.substring(hash, 0, plen) == prefix) { return 1 }
+    return 0
+}
+
+func cellContainsPoint(prefix, lat, lon) {
+    cell = decodeGeohash(prefix)
+    if (lat < cell[0] - cell[2] || lat > cell[0] + cell[2]) { return 0 }
+    if (lon < cell[1] - cell[3] || lon > cell[1] + cell[3]) { return 0 }
+    return 1
+}
+
+func queryPrefix(entries, prefix) {
+    out = []
+    idx = 0
+    while (idx < entries.size()) {
+        entry = entries[idx]
+        if (hashHasPrefix(entry[0], prefix) == 1) {
+            out.push(entry[1])
+        }
+        idx = idx + 1
+    }
+    return out
+}
+
+func idsMatch(left, right) {
+    if (left.size() != right.size()) { return 0 }
+    seen = {}
+    idx = 0
+    while (idx < left.size()) {
+        seen[left[idx]] = 1
+        idx = idx + 1
+    }
+    idx = 0
+    while (idx < right.size()) {
+        if (!seen.has(right[idx])) { return 0 }
+        idx = idx + 1
+    }
+    return 1
+}
+
+knownA = encodeGeohash(57.64911, 10.40744, 11)
+knownB = encodeGeohash(42.6, -5.6, 5)
+if (knownA != "u4pruydqqvj") {
+    failures = failures + 1
+    print("  [FAIL] known geohash encoding mismatch:", knownA)
+} else {
+    print("  Known geohash 57.64911,10.40744 precision 11:", knownA)
+}
+if (knownB != "ezs42") {
+    failures = failures + 1
+    print("  [FAIL] known geohash ezs42 mismatch:", knownB)
+}
+
+prefixCheck = encodeGeohash(57.64911, 10.40744, 5)
+longCheck = encodeGeohash(57.64911, 10.40744, 9)
+if (hashHasPrefix(longCheck, prefixCheck) != 1) {
+    failures = failures + 1
+    print("  [FAIL] precision refinement prefix mismatch")
+}
+if (s.length(prefixCheck) != 5 || s.length(longCheck) != 9) {
+    failures = failures + 1
+    print("  [FAIL] precision length mismatch")
+}
+
+decodedA = decodeGeohash(knownA)
+if (decodedA[2] > 0.000002 || decodedA[3] > 0.000004) {
+    failures = failures + 1
+    print("  [FAIL] decoded precision error too large")
+}
+if (57.64911 < decodedA[0] - decodedA[2] || 57.64911 > decodedA[0] + decodedA[2]) {
+    failures = failures + 1
+    print("  [FAIL] decoded latitude does not contain source")
+}
+if (10.40744 < decodedA[1] - decodedA[3] || 10.40744 > decodedA[1] + decodedA[3]) {
+    failures = failures + 1
+    print("  [FAIL] decoded longitude does not contain source")
+}
+
+decode5 = decodeGeohash("u4pru")
+decode4 = decodeGeohash("u4pr")
+if (decode5[2] > decode4[2] || decode5[3] > decode4[3]) {
+    failures = failures + 1
+    print("  [FAIL] higher precision did not reduce cell error")
+}
+
+edgeHash = encodeGeohash(90.0, 180.0, 6)
+if (s.length(edgeHash) != 6) {
+    failures = failures + 1
+    print("  [FAIL] pole boundary encoding failed")
+}
+edgeDec = decodeGeohash(edgeHash)
+if (90.0 < edgeDec[0] - edgeDec[2] || 90.0 > edgeDec[0] + edgeDec[2] + 0.000001) {
+    failures = failures + 1
+    print("  [FAIL] pole latitude outside decoded cell")
+}
+
+coords = [
+    [57.64911, 10.40744],
+    [57.64600, 10.41000],
+    [55.6761, 12.5683],
+    [42.6, -5.6],
+    [40.7128, -74.0060],
+    [35.6762, 139.6503],
+    [0.0, 0.0]
+]
+entries = []
+idx = 0
+while (idx < coords.size()) {
+    lat = coords[idx][0]
+    lon = coords[idx][1]
+    h = encodeGeohash(lat, lon, 5)
+    entries.push([h, idx + 1, lat, lon])
+    idx = idx + 1
+}
+
+prefixQuery = "u4p"
+foundIds = queryPrefix(entries, prefixQuery)
+bruteIds = []
+boxIds = []
+idx = 0
+while (idx < entries.size()) {
+    entry = entries[idx]
+    if (hashHasPrefix(entry[0], prefixQuery) == 1) {
+        bruteIds.push(entry[1])
+    }
+    if (cellContainsPoint(prefixQuery, entry[2], entry[3]) == 1) {
+        boxIds.push(entry[1])
+    }
+    idx = idx + 1
+}
+print("Prefix u4p matches:", foundIds.size())
+if (foundIds.size() < 1 || idsMatch(foundIds, bruteIds) == 0) {
+    failures = failures + 1
+    print("  [FAIL] prefix neighborhood query mismatch")
+}
+if (idsMatch(foundIds, boxIds) == 0) {
+    failures = failures + 1
+    print("  [FAIL] prefix cell bounding box query mismatch")
+}
+
+emptyIds = queryPrefix(entries, "zzz")
+if (emptyIds.size() != 0) {
+    failures = failures + 1
+    print("  [FAIL] empty prefix query returned matches")
+}
+
+zeroHash = encodeGeohash(0.0, 0.0, 5)
+if (s.length(zeroHash) != 5 || cellContainsPoint(zeroHash, 0.0, 0.0) != 1) {
+    failures = failures + 1
+    print("  [FAIL] origin cell containment check failed")
+}
+
+elapsed = t.millis() - suiteStartTime
+if (failures == 0) {
+    print("[PASS] geohashBase32NeighborhoodPrecision verified in", elapsed, "ms")
+} else {
+    print("[FAIL] geohashBase32NeighborhoodPrecision had", failures, "assertion failures")
+}
