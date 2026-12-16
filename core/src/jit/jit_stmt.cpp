@@ -1200,6 +1200,62 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     }
 
+    bool packedFloatCandidate = false;
+    std::string packedFloatVarName;
+    uint64_t packedFloatConstBits = 0;
+    if (counterPinned && limitPinned && !loopHasCalls && !loopHasNestedLoops &&
+        !loopHasInlinePushCall && !disableOptimizations && xmmPins.size() == 1 &&
+        cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
+        node.right != INVALID_NODE) {
+        const ASTNode& lc = ast.get(cond.left);
+        const ASTNode& rc = ast.get(cond.right);
+        const ASTNode& bodyNode = ast.get(node.right);
+        bool condShape = lc.type == NodeType::IDENTIFIER && rc.type == NodeType::IDENTIFIER &&
+            knownIntVars.count(lc.name) > 0 && knownIntVars.count(rc.name) > 0 &&
+            variables.count(lc.name) && variables[lc.name].isRegister &&
+            variables.count(rc.name) && variables[rc.name].isRegister;
+        if (condShape && bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2) {
+            std::string floatVar;
+            bool foundCounter = false;
+            bool foundFloat = false;
+            uint64_t floatBits = 0;
+            for (NodeIndex ch : bodyNode.children) {
+                const ASTNode& stmt = ast.get(ch);
+                if (stmt.type != NodeType::VAR_ASSIGN || stmt.left == INVALID_NODE) continue;
+                const ASTNode& rhs = ast.get(stmt.left);
+                if (rhs.type != NodeType::BINARY_OP || rhs.binaryOp != BinaryOp::ADD) continue;
+                if (stmt.name == pinnedCounter) {
+                    const ASTNode& a = ast.get(rhs.left);
+                    const ASTNode& b = ast.get(rhs.right);
+                    auto isOne = [&](const ASTNode& n) {
+                        return n.type == NodeType::LITERAL_INT &&
+                               std::get<int64_t>(n.literal.data) == 1;
+                    };
+                    if ((a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
+                        (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a))) {
+                        foundCounter = true;
+                    }
+                } else {
+                    const ASTNode& a = ast.get(rhs.left);
+                    const ASTNode& b = ast.get(rhs.right);
+                    if (a.type == NodeType::IDENTIFIER && a.name == stmt.name &&
+                        b.type == NodeType::LITERAL_FLOAT && knownFloatVars.count(stmt.name) > 0) {
+                        floatVar = stmt.name;
+                        double cv = std::get<double>(b.literal.data);
+                        std::memcpy(&floatBits, &cv, sizeof(floatBits));
+                        foundFloat = true;
+                    }
+                }
+            }
+            if (foundCounter && foundFloat && !floatVar.empty() &&
+                xmmPins.front().name == floatVar) {
+                packedFloatCandidate = true;
+                packedFloatVarName = floatVar;
+                packedFloatConstBits = floatBits;
+            }
+        }
+    }
+
     // Float Constant Hoisting — scan loop body for accumulator patterns
     // Detects `var = var + <float_literal>` and hoists the constant to an XMM register
     auto prevHoistedConstants = hoistedFloatConstants;
@@ -1251,6 +1307,38 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         scanConstants(node.right);
     }
 
+    struct PackedFloatState {
+        bool active = false;
+        std::string varName;
+        X64Reg primaryXMM = X64Reg::XMM0;
+        X64Reg constXMM = X64Reg::XMM0;
+        std::vector<X64Reg> pairs;
+    };
+    PackedFloatState packedFloat;
+    if (packedFloatCandidate) {
+        std::string key = std::to_string(packedFloatConstBits);
+        auto hcIt = hoistedFloatConstants.find(key);
+        if (hcIt != hoistedFloatConstants.end() && hcIt->second != X64Reg::XMM0) {
+            packedFloat.active = true;
+            packedFloat.varName = packedFloatVarName;
+            packedFloat.primaryXMM = xmmPins.front().xmmReg;
+            packedFloat.constXMM = hcIt->second;
+            uint8_t cIdx = static_cast<uint8_t>(packedFloat.constXMM) - static_cast<uint8_t>(X64Reg::XMM0);
+            // Broadcast scalar constant into both packed lanes.
+            buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x6C);
+            buf.emit8(0xC0 | (cIdx << 3) | cIdx);
+            for (int s = 0; s < 4; ++s) {
+                X64Reg pairXMM = allocateXMMReg();
+                if (pairXMM == X64Reg::XMM0) break;
+                packedFloat.pairs.push_back(pairXMM);
+                uint8_t pIdx = static_cast<uint8_t>(pairXMM) - static_cast<uint8_t>(X64Reg::XMM0);
+                buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0xEF);
+                buf.emit8(0xC0 | (pIdx << 3) | pIdx);
+            }
+            if (packedFloat.pairs.empty()) packedFloat.active = false;
+        }
+    }
+
     // Multi-accumulator state for breaking float dependency chains.
     // Must be initialized once before the loop entry; re-zeroing inside the loop loses prior sums.
     struct ShadowAccum { std::string varName; X64Reg primaryXMM; std::vector<X64Reg> shadows; };
@@ -1267,7 +1355,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             variables.count(lc.name) && variables[lc.name].isRegister &&
             variables.count(rc.name) && variables[rc.name].isRegister;
     }
-    if (pinnedCondShape && counterPinned && limitPinned && !loopHasNestedLoops) {
+    if (pinnedCondShape && counterPinned && limitPinned && !loopHasNestedLoops && !packedFloat.active) {
         for (const auto& xpv : xmmPins) {
             if (!isPureAdditiveFloatAccum(ast, node.right, xpv.name)) continue;
             ShadowAccum sa;
@@ -1717,7 +1805,9 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 compileStatement(ast, node.right);
             }
         } else if (fastBlockLoop) {
-            // Block-counted fast loop: one distance check per FAST_BLOCK_FACTOR iterations.
+            // Block-counted fast loop: one distance check per block iteration.
+            constexpr int PACKED_FLOAT_BLOCK = 64;
+            const int blockFactor = packedFloat.active ? PACKED_FLOAT_BLOCK : FAST_BLOCK_FACTOR;
             X64Reg lReg = variables[ast.get(cond.left).name].reg;
             X64Reg rReg = variables[ast.get(cond.right).name].reg;
             X64Reg diffReg = allocateReg();
@@ -1732,32 +1822,48 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x48 | (lHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
             buf.emit8(0x29);
             buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
-            // cmp diffReg, FAST_BLOCK_FACTOR
+            // cmp diffReg, blockFactor
             buf.emit8(0x48 | (dHigh ? 0x01 : 0));
             buf.emit8(0x83);
             buf.emit8(0xF8 | (static_cast<uint8_t>(diffReg) & 0x7));
-            buf.emit8(static_cast<uint8_t>(FAST_BLOCK_FACTOR));
+            buf.emit8(static_cast<uint8_t>(blockFactor));
             // jl scalar tail
             buf.emit8(0x0F); buf.emit8(0x8C);
             size_t scalarJumpPatch = buf.getOffset();
             buf.emit32(0);
             freeReg(diffReg);
 
-            for (int u = 0; u < FAST_BLOCK_FACTOR; ++u) {
-                selectAccumulatorRegs(u);
-                if (!(skipCounterInFastBlock && bodyOnlyCounterIncrement)) {
-                    emitFastBodyIteration();
+            if (packedFloat.active) {
+                uint8_t cIdx = static_cast<uint8_t>(packedFloat.constXMM) -
+                               static_cast<uint8_t>(X64Reg::XMM0);
+                for (int u = 0; u < blockFactor / 2; ++u) {
+                    X64Reg pairXMM = packedFloat.pairs[static_cast<size_t>(u) % packedFloat.pairs.size()];
+                    uint8_t pIdx = static_cast<uint8_t>(pairXMM) - static_cast<uint8_t>(X64Reg::XMM0);
+                    buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x58); // addpd pair, const
+                    buf.emit8(0xC0 | (pIdx << 3) | cIdx);
                 }
-            }
-            if (skipCounterInFastBlock) {
-                X64Reg cReg = variables[ast.get(cond.left).name].reg;
-                bool cHigh = static_cast<uint8_t>(cReg) >= 8;
+                bool cHigh = static_cast<uint8_t>(lReg) >= 8;
                 buf.emit8(0x48 | (cHigh ? 0x01 : 0));
                 buf.emit8(0x83);
-                buf.emit8(0xC0 | (static_cast<uint8_t>(cReg) & 0x7));
-                buf.emit8(static_cast<uint8_t>(FAST_BLOCK_FACTOR));
+                buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
+                buf.emit8(static_cast<uint8_t>(blockFactor));
+            } else {
+                for (int u = 0; u < blockFactor; ++u) {
+                    selectAccumulatorRegs(u);
+                    if (!(skipCounterInFastBlock && bodyOnlyCounterIncrement)) {
+                        emitFastBodyIteration();
+                    }
+                }
+                if (skipCounterInFastBlock) {
+                    X64Reg cReg = variables[ast.get(cond.left).name].reg;
+                    bool cHigh = static_cast<uint8_t>(cReg) >= 8;
+                    buf.emit8(0x48 | (cHigh ? 0x01 : 0));
+                    buf.emit8(0x83);
+                    buf.emit8(0xC0 | (static_cast<uint8_t>(cReg) & 0x7));
+                    buf.emit8(static_cast<uint8_t>(blockFactor));
+                }
+                selectAccumulatorRegs(0);
             }
-            selectAccumulatorRegs(0);
             // jmp fast loop start
             buf.emit8(0xE9);
             int32_t fastBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
@@ -1836,6 +1942,23 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
 
     for (size_t patchOffset : finishedWhileCtx.breakPatches) {
         buf.patch32(patchOffset, static_cast<uint32_t>(static_cast<int32_t>(loopEnd - (patchOffset + 4))));
+    }
+
+    if (packedFloat.active) {
+        uint8_t pIdx = static_cast<uint8_t>(packedFloat.primaryXMM) -
+                       static_cast<uint8_t>(X64Reg::XMM0);
+        for (X64Reg pairXMM : packedFloat.pairs) {
+            uint8_t pairIdx = static_cast<uint8_t>(pairXMM) - static_cast<uint8_t>(X64Reg::XMM0);
+            // addsd primary, pair (low lane)
+            buf.emit8(0xF2); buf.emit8(0x0F); buf.emit8(0x58);
+            buf.emit8(0xC0 | (pIdx << 3) | pairIdx);
+            // movhlps xmm0, pair (high lane into low scratch)
+            buf.emit8(0x0F); buf.emit8(0x12); buf.emit8(0xC0 | pairIdx);
+            // addsd primary, xmm0
+            buf.emit8(0xF2); buf.emit8(0x0F); buf.emit8(0x58);
+            buf.emit8(0xC0 | (pIdx << 3));
+            freeXMMReg(pairXMM);
+        }
     }
 
     // Merge shadow accumulators into primary: addsd primary, shadow
