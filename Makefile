@@ -427,3 +427,4 @@ help:
 -include $(OBJECTS_STRESS:.o=.d)
 -include $(OBJECTS_ASAN:.o=.d)
 -include $(OBJECTS_UBSAN:.o=.d)
+-include $(OBJECTS_TSAN:.o=.d)

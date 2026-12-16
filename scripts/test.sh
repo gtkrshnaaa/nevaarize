@@ -199,7 +199,7 @@ case "$MODE" in
             echo "[x] Error: specify script path. Usage: ./scripts/test.sh tsan <path/to/script.nva>"
             exit 1
         fi
-        run_sandbox bash -c "test -f bin/nevaarize-tsan || make -j\${BUILD_JOBS} tsan"
+        run_sandbox bash -c "make -j\${BUILD_JOBS} tsan"
         echo "[*] Running script with ThreadSanitizer: $2"
         SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c '
             if setarch "$(uname -m)" -R true 2>/dev/null; then
