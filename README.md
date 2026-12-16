@@ -238,7 +238,7 @@ Source Code (.nva)
 **Key internals:**
 - **Direct code generation**: no interpreter and pure machine code
 - **Type specialization**: runtime type-based optimization
-- **Mark-sweep GC**: conservative full-stack root scanning, 64-bit object headers, configurable memory budget, and cycle-safe async cloning
+- **Mark-sweep GC**: precise JIT frame and register root maps, typed container tracing, 64-bit object headers, configurable memory budget, and cycle-safe async cloning
 - **Async/Await**: pooled task-based concurrency with cross-thread exception propagation and explicit task release
 - **Complete system surface**: binary-safe file handles, filesystem operations, TCP/UDP/Unix sockets, subprocesses, synchronization primitives, and chunked HTTP
 - **Zero dependencies**: no LLVM, no third-party libraries, only the C++26 standard library and Linux POSIX interfaces

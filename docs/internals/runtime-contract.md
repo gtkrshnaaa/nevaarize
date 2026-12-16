@@ -70,10 +70,12 @@ Anything outside this target is outside the contract. In particular, the JIT doe
 - Every managed allocation belongs to the thread-local `GarbageCollector` and has a 16-byte header containing its exact payload size and mark state.
 - Live roots are:
   1. Explicit runtime root handles registered through the `RootHandle` and `RootSet` APIs.
-  2. Values stored in active JIT frames and in runtime bridge arguments, validated through the exact live-payload table.
-  3. Arguments and intermediate values held in native call frames, which must be rooted explicitly or protected by a GC lock while the native helper is active.
+  2. Exact value-slot offsets registered by each active JIT frame descriptor. Every JIT function registers its frame base and allocated slot byte range at prologue and unregisters it at epilogue or exception unwinding; only the first word of each 16-byte slot is inspected.
+  3. General-purpose registers captured by the in-image JIT safepoint trampoline and passed to the collector together with the frame map.
+- Collection never scans arbitrary native C++ stack memory or stale helper stack frames. Runtime helper calls increment a deferred-collection depth in `JITExecutionGuard`, so allocation inside a helper cannot trigger a collection while unrooted C++ locals are live; collection runs only at explicit JIT safepoints.
+- JIT safepoints are emitted before runtime calls and allocation-capable expressions/statements, and before preheader reservations. They collect only when adaptive thresholds or stress mode require it, preserving hot-loop throughput for allocation-free loops.
+- Every runtime helper that keeps GC pointers across an allocation must either root them explicitly with `RootHandle`/`RootSet` or run inside `ScopedGCLock`/`JITExecutionGuard`.
 - Collection marks transitively through strings (no nested pointers), arrays (live elements or forwarding pointer), maps (occupied keys/values or forwarding pointer), and structs (fields according to field tags).
-- Conservative stack scanning is retained as a compatibility safety net for JIT temporaries and native runtime frames that have not yet been converted to explicit roots; it must not be the sole basis for new runtime code. All runtime helpers that hold heap pointers across allocation must use `ScopedGCLock` or explicit root handles.
 - An allocation that would exceed the effective memory budget triggers a collection first when collection is permitted, then fails with a catchable out-of-memory error if the live set still cannot fit.
 - Stress mode (`NEVAARIZE_STRESS_GC`) collects every few allocations to expose missing roots; passing stress mode is part of the runtime contract verification gate.
 

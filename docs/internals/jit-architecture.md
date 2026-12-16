@@ -100,16 +100,18 @@ Nevaarize employs a compact-header mark-sweep garbage collector with explicit ro
 - **Optional Verification**: Setting `NEVAARIZE_GC_VERIFY=1` runs `verifyInvariants()` after every collection and aborts on bookkeeping divergence.
 
 ### Precise Roots and Typed Object Tracing
-Runtime helpers and JIT bridges root values explicitly with `RootHandle` or `RootSet`. Each handle registers a stable pointer slot with the collector and removes it on scope exit. Containers trace only reference-typed slots:
+Runtime helpers and JIT bridges root values explicitly with `RootHandle` or `RootSet`. Each handle registers a stable pointer slot with the collector and removes it on scope exit. Every JIT frame registers an exact slot map for its allocated locals and temporaries:
 
 1. **Explicit Roots**: `markFromRoots()` walks registered root handles and validates each value through the exact live-payload lookup table.
-2. **Typed Container Tracing**:
-   - `JITArray` traces live elements only when the array element type is a reference type; mixed arrays consult the per-element type tag byte, and packed int32 arrays are skipped.
-   - `JITMap` traces occupied entries only when their key or value type tag is a reference type.
+2. **Precise JIT Frame Maps**: The prologue calls `jit_gc_frame_push(rbp, scanBytes)` with the function's exact allocated slot range and the epilogue/unwind path calls `jit_gc_frame_pop_rbp(rbp)`. The collector reads only the first word of each 16-byte slot inside that range; it never scans arbitrary stack words, saved return addresses, or stale native helper frames.
+3. **Safepoint Register Snapshots**: An in-image trampoline saves XMM0-XMM15 and all 15 general-purpose registers, calls `jit_gc_safepoint_impl`, and restores them. JIT safepoints are emitted before runtime calls, allocation-capable expressions/statements, and loop preheader reservations.
+4. **Deferred Helper Collection**: `JITExecutionGuard` increments `nvaGcRuntimeGuardDepth`. Runtime helpers allocate with collection deferred, so unrooted C++ locals cannot be invalidated; collection resumes at the next JIT safepoint while the frame map and saved registers are exact.
+5. **Typed Container Tracing**:
+   - `JITArray` traces live elements only when the array element type is a reference type; mixed arrays consult the per-element type tag byte, packed int32 arrays are skipped, and forwarded aliases trace their replacement pointer.
+   - `JITMap` traces occupied entries only when their key or value type tag is a reference type, and forwarded map aliases trace their replacement pointer.
    - `JITStruct` traces each field only when its companion type tag is a reference type.
    - `JITString` has no nested pointers and is never traversed.
-3. **Compatibility Stack Safety Net**: Active JIT frames and unconverted native helper frames are still inspected between current `RSP` and the registered stack top, with CPU registers spilled into thread-local storage. Every candidate must resolve to an exact tracked payload; arbitrary integers are never dereferenced. This net is retained only while runtime bridges migrate to explicit roots and is not relied on by newly added helpers.
-4. **Sweep**: Unmarked objects are removed from the lookup table, headers unlinked, and mmap blocks returned to the kernel.
+6. **Sweep**: Unmarked objects are removed from the lookup table, headers unlinked, and mmap blocks returned to the kernel.
 
 ### JIT Code Image Verification
 Before any emitted image can execute, the compiler validates a set of executable invariants and fails closed with an explicit runtime error if any check fails:
