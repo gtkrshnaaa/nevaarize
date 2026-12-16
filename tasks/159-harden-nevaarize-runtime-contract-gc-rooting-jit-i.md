@@ -36,5 +36,5 @@ Harden Nevaarize runtime contract, GC rooting, JIT invariants, and verification 
 - Concrete latent bug exposed and fixed: GC map tracing skipped forwarded maps (`size < 0`), which caused use-after-free under stress-GC in CRDT and rich example workloads; covered by `testForwardedMapTracing` and the container alias adversarial matrix.
 
 ## Context / Notes
-- Conservative stack scanning remains as a compatibility safety net for unconverted JIT temporaries and native helper frames; new runtime helpers must use explicit roots or scoped GC locks per the runtime contract.
+- Superseded by task 160: the conservative stack-scanning compatibility net has been removed and replaced by precise JIT frame maps, safepoint register snapshots, and deferred helper collection.
 - Floating-point reassociation latitude for recognized pure additive accumulators is explicitly defined in the runtime contract.
