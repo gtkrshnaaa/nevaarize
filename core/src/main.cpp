@@ -105,6 +105,11 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         }
         jit.setSourceDir(scriptDir.string());
         auto compiledFn = jit.compile(*ast);
+        ast.reset();
+        tokens.clear();
+        tokens.shrink_to_fit();
+        source.clear();
+        source.shrink_to_fit();
         jit.execute(compiledFn);
         
     } catch (const std::exception& e) {

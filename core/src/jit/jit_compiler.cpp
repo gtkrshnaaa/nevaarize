@@ -725,7 +725,7 @@ CompiledFunc JIT::compile(const AST& ast) {
     emitEpilogue();
     
     if (prologueStackSizePatch > 0) {
-        uint32_t finalStack = static_cast<uint32_t>(std::max<int32_t>(16384, (stackSize + 4095 + 15) & ~15));
+        uint32_t finalStack = static_cast<uint32_t>(std::max<int32_t>(256, (stackSize + 15) & ~15));
         buf.patch32(prologueStackSizePatch, finalStack);
         prologueStackSizePatch = 0;
     }
