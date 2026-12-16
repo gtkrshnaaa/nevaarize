@@ -5,6 +5,7 @@
 CXX := clang++
 BASELINE_ARCH ?= x86-64-v2
 CXXFLAGS := -std=c++26 -Wall -Wextra -Wpedantic -Os -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
+CXXFLAGS_HOT := -std=c++26 -Wall -Wextra -Wpedantic -O3 -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
 CXXFLAGS_DEBUG := -std=c++26 -Wall -Wextra -Wpedantic -g -O0 -DDEBUG -fstack-protector-strong -MMD -MP
 RELEASE_LDFLAGS := -static
 
@@ -108,8 +109,17 @@ $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)
 $(BUILD_DIR)/jit/%.o: $(SRC_DIR)/jit/%.cpp | $(BUILD_DIR)/jit
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
 
+$(BUILD_DIR)/jit/jit_runtime.o: $(SRC_DIR)/jit/jit_runtime.cpp | $(BUILD_DIR)/jit
+	$(CXX) $(CXXFLAGS_HOT) $(INCLUDES) -c $< -o $@
+
+$(BUILD_DIR)/jit/jit_stdlib_bridge.o: $(SRC_DIR)/jit/jit_stdlib_bridge.cpp | $(BUILD_DIR)/jit
+	$(CXX) $(CXXFLAGS_HOT) $(INCLUDES) -c $< -o $@
+
+$(BUILD_DIR)/jit/jit_json_parser.o: $(SRC_DIR)/jit/jit_json_parser.cpp | $(BUILD_DIR)/jit
+	$(CXX) $(CXXFLAGS_HOT) $(INCLUDES) -c $< -o $@
+
 $(BUILD_DIR)/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/stdlib
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+	$(CXX) $(CXXFLAGS_HOT) $(INCLUDES) -c $< -o $@
 
 # Debug build
 .PHONY: debug
