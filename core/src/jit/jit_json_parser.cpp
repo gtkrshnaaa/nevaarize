@@ -118,7 +118,7 @@ private:
             return failedResult();
         }
         consume(); // {
-        void* map = jit_alloc_map(8);
+        void* map = jit_alloc_map(4);
         skipWhitespace();
         if (peek() == '}') {
             consume();

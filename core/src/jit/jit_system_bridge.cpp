@@ -184,7 +184,7 @@ extern "C" void* jit_sys_run_process(const char* program, void* argsPtr,
     JITExecutionGuard guard;
     ProcessResult result = SystemRuntime::instance().runProcess(
         bridgeStringArg(program), bridgeArrayToStrings(argsPtr), bridgeStringArg(input), timeoutMs);
-    void* map = jit_alloc_map(8);
+    void* map = jit_alloc_map(4);
     mapSetInt(map, "exitCode", result.exitCode, 0);
     mapSetInt(map, "timedOut", result.timedOut ? 1 : 0, 2);
     mapSetString(map, "stdout", result.stdoutText);
@@ -260,7 +260,7 @@ extern "C" int64_t jit_net_udp_send_to(int64_t handle, const char* host, int64_t
 extern "C" void* jit_net_udp_recv_from(int64_t handle, int64_t maxBytes) {
     JITExecutionGuard guard;
     NetPacket packet = NetRuntime::instance().udpRecvFrom(handle, maxBytes);
-    void* map = jit_alloc_map(8);
+    void* map = jit_alloc_map(3);
     mapSetString(map, "data", packet.data);
     mapSetString(map, "host", packet.host);
     mapSetInt(map, "port", packet.port, 0);
