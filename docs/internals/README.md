@@ -36,7 +36,7 @@ All development workflows and tests must be executed inside the containerized Do
 
 - `core/include/`: C++26 header definitions for lexer, parser, AST, JIT compiler, code generator, and GC.
 - `core/src/`: Core implementation files (`main.cpp`, `lexer.cpp`, `parser.cpp`, `evaluator.cpp`, `irGenerator.cpp`, `optimizer.cpp`, `codeGen.cpp`). The JIT backend lives in `core/src/jit/` (`jit_compiler.cpp`, `jit_expr.cpp`, `jit_stmt.cpp`, `jit_runtime.cpp`, `jit_stdlib_bridge.cpp`); the garbage collector is header-only in `core/include/gc.hpp`.
-- `core/stdlib/`: Native C++ implementations of the standard library (`ai.cpp`, `math.cpp`, `time.cpp`, `io.cpp`, `http.cpp`, `json.cpp`, `csv.cpp`, `claw.cpp`, `string.cpp`).
+- `core/stdlib/`: Native C++ implementations of the standard library (`ai.cpp`, `math.cpp`, `time.cpp`, `io.cpp`, `http.cpp`, `json.cpp`, `csv.cpp`, `claw.cpp`, `string.cpp`, and the dependency-free `resolver*.cpp` hostname resolver).
 - `docs/`: Comprehensive language specification, standard library manuals, and internal architecture guides.
 - `tests/`: Automated verification suites. `tests/golden/`, `tests/negative/`, and `tests/torture/` hold `EXPECT_EXACT_OUT` cases driven by `tests/runner.py`; `tests/differential/` holds the seeded cross-engine differential runner; `tests/adversarial/` holds boundary matrices and full-corpus stress runners; `tests/invariants/` holds mechanical GC and codegen invariant harnesses.
 

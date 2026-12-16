@@ -95,6 +95,8 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 | Python 3.14 | 64M | 40M | 28M | 31M | 45M | 49.40MB |
 
 > All benchmark languages were installed from Ubuntu 26.04 repositories and measured in the same resource-capped Docker session. Nevaarize leads all five performance metrics and has the lowest peak RAM.
+>
+> The optimization benchmark was recorded with floating-point loop reassociation enabled (`NEVAARIZE_FLOAT_REASSOC=1`). The default engine mode preserves strict sequential IEEE-754 accumulation rounding and matches the reference evaluator bit-for-bit.
 
 ---
 

@@ -7,7 +7,7 @@ This document freezes the observable semantics of valid Nevaarize programs on th
 - Operating system: Linux on x86-64.
 - Compiler baseline: x86-64-v2 (SSE4.2, POPCNT, CMPXCHG16B).
 - Execution environment: a process permitted to map writable memory and switch it to executable memory, with normal Linux process, file, network, and thread syscalls available.
-- Standalone release builds are statically linked against the system runtime. Hostname resolution through `getaddrinfo` and `gethostbyname` depends on matching glibc NSS modules when static linking is used; applications that require a specific resolver configuration should use an environment that provides matching NSS modules or restrict themselves to IP literals.
+- Standalone release builds are statically linked against the system runtime. Hostname resolution is implemented by the built-in dependency-free resolver instead of glibc NSS plugins: numeric IPv4/IPv6 literals, `localhost`, `/etc/hosts` entries, and UDP DNS A/AAAA queries to nameservers from `/etc/resolv.conf` are supported with bounded timeouts and validated response parsing. Test and deployment overrides: `NEVAARIZE_HOSTS_FILE`, `NEVAARIZE_RESOLV_CONF`, `NEVAARIZE_DNS_PORT`, and `NEVAARIZE_DNS_TIMEOUT_MS`.
 - Resource availability is bounded by the effective memory budget (`NEVAARIZE_MAX_MEMORY_BYTES`, otherwise the cgroup limit when present), stack bounds, process file descriptor limits, and kernel limits. Exceeding a budget produces a deterministic Nevaarize error rather than silent corruption.
 
 Anything outside this target is outside the contract. In particular, the JIT does not promise execution on non-Linux systems, non-x86-64 CPUs, or CPUs missing x86-64-v2 instructions.
@@ -27,8 +27,9 @@ Anything outside this target is outside the contract. In particular, the JIT doe
 
 - Floats are IEEE-754 binary64 values. Positive zero, negative zero, infinities, NaNs, and subnormals use their native bit patterns.
 - Scalar `+`, `-`, `*`, `/`, and comparisons use IEEE-754 binary64 operations without fast-math flags.
-- Floating-point addition is associative only in the mathematical sense, not in IEEE-754 arithmetic. For a recognized pure additive accumulator loop (`acc = acc + constant`), the optimizing JIT is explicitly permitted to reassociate additions across loop iterations using packed or independent accumulators. This is a defined optimization latitude, not undefined behavior. Programs that require bit-exact sequential rounding must not rely on reassociation; use the `--jit-no-opt` mode or the reference evaluator when bit-exact sequential evaluation is required.
-- All other scalar floating expression evaluation follows the left-to-right order of the AST.
+- Floating-point operations preserve source-order sequential IEEE-754 binary64 rounding by default in optimized JIT, no-opt JIT, and the reference evaluator. Accumulator loops are not reassociated unless the explicit optimization switch `NEVAARIZE_FLOAT_REASSOC=1` is set.
+- When `NEVAARIZE_FLOAT_REASSOC=1` is set, recognized pure additive accumulator loops (`acc = acc + constant`) may use packed or independent accumulators and merge partial sums after the loop. This opt-in mode is defined to permit reassociation and is not bit-exact sequential rounding; it exists only for workloads that explicitly accept fast-math accumulation latitude.
+- All other scalar floating expression evaluation follows the left-to-right order of the AST in every mode.
 
 ### 2.3 Booleans and Nil
 
@@ -73,8 +74,9 @@ Anything outside this target is outside the contract. In particular, the JIT doe
   2. Exact value-slot offsets registered by each active JIT frame descriptor. Every JIT function registers its frame base and allocated slot byte range at prologue and unregisters it at epilogue or exception unwinding; only the first word of each 16-byte slot is inspected.
   3. General-purpose registers captured by the in-image JIT safepoint trampoline and passed to the collector together with the frame map.
 - Collection never scans arbitrary native C++ stack memory or stale helper stack frames. Runtime helper calls increment a deferred-collection depth in `JITExecutionGuard`, so allocation inside a helper cannot trigger a collection while unrooted C++ locals are live; collection runs only at explicit JIT safepoints.
-- JIT safepoints are emitted before runtime calls and allocation-capable expressions/statements, and before preheader reservations. They collect only when adaptive thresholds or stress mode require it, preserving hot-loop throughput for allocation-free loops.
-- Every runtime helper that keeps GC pointers across an allocation must either root them explicitly with `RootHandle`/`RootSet` or run inside `ScopedGCLock`/`JITExecutionGuard`.
+- JIT safepoints are emitted before runtime calls and allocation-capable expressions/statements, and before preheader reservations. They collect only when adaptive thresholds, stress mode, or budget-headroom pressure require it, preserving hot-loop throughput for allocation-free loops. Low-budget safepoints force collection before large helpers so unreachable garbage is reclaimed before a single helper allocates a large result.
+- Dead temporary stack slots are zeroed at statement boundaries so future frame scans cannot retain unreachable objects in stale temporaries.
+- Every runtime helper that keeps GC pointers across an allocation must either root them explicitly with `RootHandle`/`RootSet` or run inside `ScopedGCLock`/`JITExecutionGuard`. While a helper is under `JITExecutionGuard`, automatic collection is deferred, so root handles inside the helper do not register stale stack slots that could survive an exception jump.
 - Collection marks transitively through strings (no nested pointers), arrays (live elements or forwarding pointer), maps (occupied keys/values or forwarding pointer), and structs (fields according to field tags).
 - An allocation that would exceed the effective memory budget triggers a collection first when collection is permitted, then fails with a catchable out-of-memory error if the live set still cannot fit.
 - Stress mode (`NEVAARIZE_STRESS_GC`) collects every few allocations to expose missing roots; passing stress mode is part of the runtime contract verification gate.
@@ -93,8 +95,9 @@ A change is contract-conformant only when the verification gate in `scripts/test
 - strict dependency policy and clean C++26 build;
 - golden, negative, and torture suites on release, stress-GC, ASan/LSan, and UBSan binaries;
 - deterministic differential programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer pipeline;
-- adversarial boundary tests covering loop counts around block factors, numeric limits, container growth/aliasing, strings, exception unwinding, and recursion depth;
-- JIT code-buffer and executable-memory invariants plus GC API invariant tests;
+- adversarial boundary tests covering loop counts around block factors, numeric limits, container growth/aliasing, strings, exception unwinding, strict sequential float accumulation, and recursion depth;
+- low-memory failure injection for discarded temporary liveness, helper OOM cleanup, map growth OOM, mmap/address-space failure, plus dependency-free resolver tests for numeric, hosts, DNS, NXDOMAIN, and HTTP localhost paths;
+- JIT code-buffer, frame-root metadata, safepoint trampoline, and executable-memory invariants plus GC API invariant tests and the allocating-bridge guard audit;
 - full example corpus, including stress-GC execution of every runnable example with GC invariant checks, plus ASan/LSan and UBSan execution of every runnable example;
 - ThreadSanitizer execution of async concurrency and async torture suites;
 - Valgrind memory check and frontend/JIT/JSON fuzzing;

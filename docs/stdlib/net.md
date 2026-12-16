@@ -25,6 +25,10 @@ import stdlib net as net
 - `udpSendTo(handle, host, port, data)`: Sends one datagram and returns bytes sent or `-1`.
 - `udpRecvFrom(handle, maxBytes)`: Receives one datagram and returns a map with `data`, `host`, and `port`.
 
+## Hostname Resolution
+
+TCP, UDP, and HTTP client hostnames use Nevaarize's built-in dependency-free resolver rather than glibc NSS plugins. It handles numeric IPv4/IPv6 literals, `localhost`, entries from `/etc/hosts`, and UDP DNS A/AAAA lookups through nameservers in `/etc/resolv.conf` with bounded timeouts. Tests and deployments can override `NEVAARIZE_HOSTS_FILE`, `NEVAARIZE_RESOLV_CONF`, `NEVAARIZE_DNS_PORT`, and `NEVAARIZE_DNS_TIMEOUT_MS`. Invalid or unresolvable hostnames fail cleanly with `-1` or an error map rather than blocking indefinitely.
+
 ## Capabilities
 
 All network creation, connection, accept, send, and receive operations require capability bit `4` (`CAP_NET`).
