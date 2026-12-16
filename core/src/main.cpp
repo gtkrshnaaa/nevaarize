@@ -22,7 +22,12 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 #include <filesystem>
+#include <cerrno>
+#include <cstring>
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -120,6 +125,142 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
     return 0;
 }
 
+struct CapturedRun {
+    int exitCode = -1;
+    std::string output;
+    bool failed = false;
+    std::string error;
+};
+
+static std::string resolveSelfPath(const char* argv0) {
+    char buffer[4096];
+    ssize_t len = ::readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
+    if (len > 0) {
+        buffer[len] = '\0';
+        return std::string(buffer);
+    }
+    return argv0 ? std::string(argv0) : std::string("./bin/nevaarize");
+}
+
+static CapturedRun captureSelfRun(const std::string& selfPath,
+                                  const std::vector<std::string>& args) {
+    CapturedRun result;
+    int pipefd[2];
+    if (::pipe(pipefd) != 0) {
+        result.failed = true;
+        result.error = std::string("pipe failed: ") + std::strerror(errno);
+        return result;
+    }
+
+    pid_t pid = ::fork();
+    if (pid < 0) {
+        result.failed = true;
+        result.error = std::string("fork failed: ") + std::strerror(errno);
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+        return result;
+    }
+
+    if (pid == 0) {
+        ::close(pipefd[0]);
+        ::dup2(pipefd[1], STDOUT_FILENO);
+        ::dup2(pipefd[1], STDERR_FILENO);
+        ::close(pipefd[1]);
+        std::vector<char*> argv;
+        argv.reserve(args.size() + 2);
+        std::string execName = selfPath;
+        argv.push_back(execName.data());
+        for (const std::string& arg : args) {
+            argv.push_back(const_cast<char*>(arg.c_str()));
+        }
+        argv.push_back(nullptr);
+        ::execv(selfPath.c_str(), argv.data());
+        _exit(127);
+    }
+
+    ::close(pipefd[1]);
+    char chunk[4096];
+    for (;;) {
+        ssize_t n = ::read(pipefd[0], chunk, sizeof(chunk));
+        if (n > 0) {
+            result.output.append(chunk, static_cast<size_t>(n));
+            continue;
+        }
+        if (n < 0 && errno == EINTR) continue;
+        break;
+    }
+    ::close(pipefd[0]);
+
+    int status = 0;
+    while (::waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            result.failed = true;
+            result.error = std::string("waitpid failed: ") + std::strerror(errno);
+            return result;
+        }
+    }
+    if (WIFEXITED(status)) {
+        result.exitCode = WEXITSTATUS(status);
+    } else if (WIFSIGNALED(status)) {
+        result.exitCode = 128 + WTERMSIG(status);
+    } else {
+        result.exitCode = 255;
+    }
+    return result;
+}
+
+static int verifyJitParity(const char* argv0, const std::string& scriptPath,
+                           const std::vector<std::string>& scriptArgs) {
+    const std::string selfPath = resolveSelfPath(argv0);
+    std::vector<std::pair<std::string, std::string>> modes = {
+        {"jit-opt", ""},
+        {"jit-no-opt", "--jit-no-opt"},
+        {"eval-oracle", "--eval-oracle"}
+    };
+
+    std::vector<CapturedRun> runs;
+    runs.reserve(modes.size());
+    for (const auto& [name, flag] : modes) {
+        std::vector<std::string> args;
+        if (!flag.empty()) args.push_back(flag);
+        args.push_back(scriptPath);
+        for (const std::string& extra : scriptArgs) args.push_back(extra);
+        CapturedRun run = captureSelfRun(selfPath, args);
+        if (run.failed) {
+            std::cerr << "[FAIL] verify-jit mode " << name << ": " << run.error << std::endl;
+            return 1;
+        }
+        runs.push_back(std::move(run));
+    }
+
+    bool mismatch = false;
+    for (size_t i = 1; i < runs.size(); ++i) {
+        if (runs[i].exitCode != runs[0].exitCode || runs[i].output != runs[0].output) {
+            mismatch = true;
+            std::cerr << "[FAIL] verify-jit divergence: " << modes[i].first
+                      << " (exit=" << runs[i].exitCode << ", bytes=" << runs[i].output.size()
+                      << ") vs " << modes[0].first
+                      << " (exit=" << runs[0].exitCode << ", bytes=" << runs[0].output.size()
+                      << ")" << std::endl;
+            if (runs[i].output != runs[0].output) {
+                size_t limit = std::min(runs[0].output.size(), runs[i].output.size());
+                size_t diffPos = 0;
+                while (diffPos < limit && runs[0].output[diffPos] == runs[i].output[diffPos]) {
+                    ++diffPos;
+                }
+                std::cerr << "       first output difference at byte " << diffPos << std::endl;
+            }
+        }
+    }
+    if (mismatch) {
+        return 1;
+    }
+    std::cout << "[PASS] verify-jit: optimized, no-opt, and reference evaluator agree"
+              << " (exit=" << runs[0].exitCode << ", bytes=" << runs[0].output.size() << ")"
+              << std::endl;
+    return 0;
+}
+
 /**
  * Run static analysis on one or more files.
  */
@@ -188,6 +329,7 @@ void printUsage(const char* program) {
     std::cout << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << std::endl;
     std::cout << "  --eval-oracle     Execute via native C++26 reference AST evaluator" << std::endl;
     std::cout << "  --ir-opt          Run AST -> IRModule -> Optimizer pipeline" << std::endl;
+    std::cout << "  --verify-jit      Cross-check optimized JIT, no-opt JIT, and reference evaluator parity" << std::endl;
 }
 
 /**
@@ -215,6 +357,7 @@ int main(int argc, char* argv[]) {
     bool disableOpt = false;
     bool useEvalOracle = false;
     bool runIrOpt = false;
+    bool verifyJit = false;
     std::string scriptPath;
     std::vector<std::string> scriptArgs;
     for (int i = 1; i < argc; ++i) {
@@ -250,6 +393,10 @@ int main(int argc, char* argv[]) {
             runIrOpt = true;
             continue;
         }
+        if (arg == "--verify-jit") {
+            verifyJit = true;
+            continue;
+        }
         if (scriptPath.empty()) {
             scriptPath = arg;
         } else {
@@ -260,6 +407,14 @@ int main(int argc, char* argv[]) {
     if (scriptPath.empty()) {
         Repl repl;
         return repl.run();
+    }
+
+    if (verifyJit) {
+        if (disableOpt || useEvalOracle || runIrOpt) {
+            std::cerr << "[x] --verify-jit cannot be combined with another execution mode flag" << std::endl;
+            return 1;
+        }
+        return verifyJitParity(argv[0], scriptPath, scriptArgs);
     }
 
     nevaarize::stdlib::SystemRuntime::instance().setProgramArgs(std::move(scriptArgs));
