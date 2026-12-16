@@ -210,6 +210,44 @@ def main() -> int:
                    "NEVAARIZE_DNS_TIMEOUT_MS": "1000"}, "ok=1")
             results.append(("dns query observed", dns.queries > 0, f"queries={dns.queries}"))
 
+            async_source = f"""import stdlib net as net
+async function connectOne(port) {{
+    client = net.tcpConnect("neva.test", port)
+    ok = 0
+    if (client > 0) {{
+        if (net.send(client, "ping") == 4) {{
+            if (net.recv(client, 4) == "pong") {{
+                ok = 1
+            }}
+        }}
+        net.close(client)
+    }}
+    return ok
+}}
+t1 = connectOne({echo.port})
+t2 = connectOne({echo.port})
+t3 = connectOne({echo.port})
+t4 = connectOne({echo.port})
+r1 = await t1
+r2 = await t2
+r3 = await t3
+r4 = await t4
+total = r1 + r2 + r3 + r4
+if (total == 4) {{
+    print("ok=4")
+}} else {{
+    print("ok=" + total)
+}}
+"""
+            before_async = dns.queries
+            check("async concurrent dns lookups", async_source,
+                  {"NEVAARIZE_HOSTS_FILE": str(empty_hosts),
+                   "NEVAARIZE_RESOLV_CONF": str(resolv),
+                   "NEVAARIZE_DNS_PORT": str(dns.port),
+                   "NEVAARIZE_DNS_TIMEOUT_MS": "1000"}, "ok=4")
+            results.append(("async dns queries observed", dns.queries >= before_async + 4,
+                            f"delta={dns.queries - before_async}"))
+
             nx_source = """import stdlib net as net
 client = net.tcpConnect("missing.invalid", 9)
 if (client <= 0) {
