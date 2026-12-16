@@ -60,6 +60,7 @@ Anything outside this target is outside the contract. In particular, the JIT doe
 - `http.Request(method, url, headers, body, timeoutMs)` is bounded by the deadline and `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES`. Plain `http://` is supported; `https://` is rejected explicitly and TLS termination belongs at an audited reverse proxy. Existing `http.Get` and `http.Post` use the same bounded client path and return `status`, `statusText`, `body`, lowercase `headers`, and `error`.
 - `system.waitSignal(timeoutMs)` installs async-signal-safe `SIGINT`/`SIGTERM`/`SIGHUP` handlers and returns the received signal, `0` on timeout, or `-1` on setup failure so servers can call `http.Stop` for graceful draining.
 - `harness.logEvent` emits locked JSON log lines on `stderr` with `NEVAARIZE_LOG_LEVEL` filtering. `harness.metricAdd`/`metricSet`/`metricGet`/`metricRender`/`metricReset` provide thread-safe integer metrics and deterministic Prometheus text output.
+- `crypto` provides binary-safe secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2-HMAC-SHA-256 with bounded iterations `1..2000000` and derived length `0..1024`, constant-time byte equality, strict hex, and strict canonical base64. Malformed encodings and out-of-range derivation parameters raise catchable runtime errors. TLS, encryption, and asymmetric signatures remain outside this module and at the reverse-proxy boundary.
 
 ## 3. Control Flow, Functions, and Exceptions
 

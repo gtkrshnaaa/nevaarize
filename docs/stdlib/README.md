@@ -27,6 +27,7 @@ import stdlib <moduleName> as <alias>
 | `system` | Binary-safe file handles, filesystem metadata and mutation, environment, argv, subprocesses, and explicit exit | [system.md](./system.md) |
 | `net` | TCP, UDP, and Unix domain stream sockets with capability gating | [net.md](./net.md) |
 | `sync` | Mutexes, semaphores, channels, cancellation tokens, and 64-bit atomics | [sync.md](./sync.md) |
+| `crypto` | Secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2, constant-time equality, hex, and base64 | [crypto.md](./crypto.md) |
 
 ## Global Built-in Functions
 
