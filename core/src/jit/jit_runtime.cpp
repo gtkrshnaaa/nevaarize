@@ -403,12 +403,19 @@ thread_local nevaarize::GarbageCollector jitGC;
 extern "C" thread_local uintptr_t nvaGcSpilledRegs[15] __attribute__((tls_model("initial-exec"))) = {};
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static void jit_gc_alloc_failed(size_t bytes, const char* context) {
+    std::string message = std::string("Out of memory while allocating ") +
+        (context ? context : "runtime value") + " (" + std::to_string(bytes) + " bytes)";
+    jit_raise_runtime_error(message.c_str());
+}
+
 static void* jit_gc_alloc(size_t bytes, const char* context) {
     void* mem = jitGC.allocate(bytes);
     if (!mem) {
-        std::string message = std::string("Out of memory while allocating ") +
-            (context ? context : "runtime value") + " (" + std::to_string(bytes) + " bytes)";
-        jit_raise_runtime_error(message.c_str());
+        jit_gc_alloc_failed(bytes, context);
     }
     return mem;
 }

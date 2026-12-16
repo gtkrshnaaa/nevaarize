@@ -52,7 +52,9 @@ def audit_binary(binary: Path) -> list[str]:
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return [f"unable to inspect dynamic linkage of {path}: {exc}"]
-    errors = audit_ldd_output(result.stdout + "\n" + result.stderr)
-    if result.returncode != 0 and not errors:
+    combined = result.stdout + "\n" + result.stderr
+    errors = audit_ldd_output(combined)
+    static_markers = ("not a dynamic executable", "statically linked")
+    if result.returncode != 0 and not errors and not any(marker in combined for marker in static_markers):
         errors.append(f"ldd failed for {path} with exit code {result.returncode}")
     return errors
