@@ -55,66 +55,59 @@ extern "C" void* jit_string_trim(void* strPtr) {
 
 extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
     JITExecutionGuard guard;
-    nevaarize::RootSet roots(jitGC);
-    const size_t strRoot = roots.add(strPtr);
-    const size_t delimRoot = roots.add(delimPtr);
     if (!strPtr || !delimPtr) return jit_alloc_array(0);
-    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(roots.get(strRoot)) - offsetof(JITString, data));
-    JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(roots.get(delimRoot)) - offsetof(JITString, data));
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(delimPtr) - offsetof(JITString, data));
     const char* text = str->data;
     size_t textLen = static_cast<size_t>(str->length);
     const char* delimiter = delim->data;
     size_t delimLen = static_cast<size_t>(delim->length);
 
-    std::vector<size_t> tokenRoots;
+    size_t tokenCount = 0;
     if (delimLen == 0) {
-        tokenRoots.reserve(textLen);
-        for (size_t i = 0; i < textLen; ++i) {
-            void* tokenPtr = jit_alloc_string_len(1);
-            if (tokenPtr) {
-                size_t rootIndex = roots.add(tokenPtr);
-                static_cast<char*>(tokenPtr)[0] = text[i];
-                static_cast<char*>(tokenPtr)[1] = '\0';
-                tokenRoots.push_back(rootIndex);
+        tokenCount = textLen;
+    } else {
+        size_t scan = 0;
+        while (scan + delimLen <= textLen) {
+            if (text[scan] == delimiter[0] &&
+                (delimLen == 1 || std::memcmp(text + scan, delimiter, delimLen) == 0)) {
+                tokenCount++;
+                scan += delimLen;
+            } else {
+                ++scan;
             }
         }
+        tokenCount++;
+    }
+
+    void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(tokenCount), 4);
+    if (!arrPtr) return nullptr;
+    size_t outIndex = 0;
+    auto storeToken = [&](const char* data, size_t len) {
+        void* tokenPtr = jit_alloc_string_len(static_cast<int64_t>(len));
+        if (!tokenPtr) return;
+        if (len > 0 && data) std::memcpy(tokenPtr, data, len);
+        static_cast<char*>(tokenPtr)[len] = '\0';
+        arrPtr = jit_array_set_typed(arrPtr, static_cast<int64_t>(outIndex),
+                                     reinterpret_cast<int64_t>(tokenPtr), 4);
+        outIndex++;
+    };
+    if (delimLen == 0) {
+        for (size_t i = 0; i < textLen; ++i) storeToken(text + i, 1);
     } else {
         size_t scan = 0;
         size_t segmentStart = 0;
         while (scan + delimLen <= textLen) {
             if (text[scan] == delimiter[0] &&
                 (delimLen == 1 || std::memcmp(text + scan, delimiter, delimLen) == 0)) {
-                size_t segLen = scan - segmentStart;
-                void* tokenPtr = jit_alloc_string_len(static_cast<int64_t>(segLen));
-                if (tokenPtr) {
-                    size_t rootIndex = roots.add(tokenPtr);
-                    if (segLen > 0) std::memcpy(tokenPtr, text + segmentStart, segLen);
-                    static_cast<char*>(tokenPtr)[segLen] = '\0';
-                    tokenRoots.push_back(rootIndex);
-                }
+                storeToken(text + segmentStart, scan - segmentStart);
                 scan += delimLen;
                 segmentStart = scan;
             } else {
                 ++scan;
             }
         }
-        size_t segLen = textLen - segmentStart;
-        void* tokenPtr = jit_alloc_string_len(static_cast<int64_t>(segLen));
-        if (tokenPtr) {
-            size_t rootIndex = roots.add(tokenPtr);
-            if (segLen > 0) std::memcpy(tokenPtr, text + segmentStart, segLen);
-            static_cast<char*>(tokenPtr)[segLen] = '\0';
-            tokenRoots.push_back(rootIndex);
-        }
-    }
-
-    void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(tokenRoots.size()), 4);
-    if (!arrPtr) return nullptr;
-    const size_t arrRoot = roots.add(arrPtr);
-    for (size_t i = 0; i < tokenRoots.size(); ++i) {
-        arrPtr = jit_array_set_typed(arrPtr, static_cast<int64_t>(i),
-                                     reinterpret_cast<int64_t>(roots.get(tokenRoots[i])), 4);
-        roots.set(arrRoot, arrPtr);
+        storeToken(text + segmentStart, textLen - segmentStart);
     }
     return arrPtr;
 }
@@ -3230,58 +3223,50 @@ static void* jit_http_perform_request(const char* httpMethod, const char* url,
     int statusCode = 0;
     std::string respBody = "";
 #ifdef __linux__
-    int sock = socket(AF_INET, SOCK_STREAM, 0);
-    if (sock >= 0) {
-        sockaddr_in addr{};
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(static_cast<uint16_t>(port));
-        bool resolved = (inet_pton(AF_INET, host.c_str(), &addr.sin_addr) == 1);
-        if (!resolved) {
-            struct hostent* he = gethostbyname(host.c_str());
-            if (he && he->h_addr_list[0]) {
-                std::memcpy(&addr.sin_addr, he->h_addr_list[0], sizeof(in_addr));
-                resolved = true;
+    std::vector<nevaarize::stdlib::ResolvedEndpoint> endpoints =
+        nevaarize::stdlib::resolveHostAddresses(host, port, false);
+    for (const nevaarize::stdlib::ResolvedEndpoint& endpoint : endpoints) {
+        int sock = socket(endpoint.family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (sock < 0) continue;
+        struct timeval tv{2, 0};
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        bool connected = connect(sock, reinterpret_cast<const sockaddr*>(&endpoint.address),
+                                 endpoint.length) == 0;
+        if (connected) {
+            std::ostringstream req;
+            req << method << " " << path << " HTTP/1.1\r\n"
+                << "Host: " << host << "\r\n";
+            if (!payload.empty() || method == "POST") {
+                req << "Content-Type: " << ct << "\r\n"
+                    << "Content-Length: " << payload.size() << "\r\n";
             }
-        }
-        if (resolved) {
-            struct timeval tv{2, 0};
-            setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-            setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+            req << "Connection: close\r\n\r\n" << payload;
+            std::string reqStr = req.str();
+            send(sock, reqStr.data(), reqStr.size(), 0);
 
-            if (connect(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
-                std::ostringstream req;
-                req << method << " " << path << " HTTP/1.1\r\n"
-                    << "Host: " << host << "\r\n";
-                if (!payload.empty() || method == "POST") {
-                    req << "Content-Type: " << ct << "\r\n"
-                        << "Content-Length: " << payload.size() << "\r\n";
-                }
-                req << "Connection: close\r\n\r\n" << payload;
-                std::string reqStr = req.str();
-                send(sock, reqStr.data(), reqStr.size(), 0);
+            char buf[4096];
+            std::string response;
+            ssize_t bytes;
+            while ((bytes = recv(sock, buf, sizeof(buf) - 1, 0)) > 0) {
+                buf[bytes] = '\0';
+                response.append(buf, static_cast<size_t>(bytes));
+            }
 
-                char buf[4096];
-                std::string response;
-                ssize_t bytes;
-                while ((bytes = recv(sock, buf, sizeof(buf) - 1, 0)) > 0) {
-                    buf[bytes] = '\0';
-                    response.append(buf, static_cast<size_t>(bytes));
-                }
-
-                auto firstLineEnd = response.find("\r\n");
-                if (firstLineEnd != std::string::npos) {
-                    std::string statusLine = response.substr(0, firstLineEnd);
-                    std::istringstream ss(statusLine);
-                    std::string proto;
-                    ss >> proto >> statusCode;
-                }
-                auto bodyStart = response.find("\r\n\r\n");
-                if (bodyStart != std::string::npos) {
-                    respBody = response.substr(bodyStart + 4);
-                }
+            auto firstLineEnd = response.find("\r\n");
+            if (firstLineEnd != std::string::npos) {
+                std::string statusLine = response.substr(0, firstLineEnd);
+                std::istringstream ss(statusLine);
+                std::string proto;
+                ss >> proto >> statusCode;
+            }
+            auto bodyStart = response.find("\r\n\r\n");
+            if (bodyStart != std::string::npos) {
+                respBody = response.substr(bodyStart + 4);
             }
         }
         close(sock);
+        if (connected) break;
     }
 #endif
 

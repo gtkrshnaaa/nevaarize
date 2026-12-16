@@ -426,9 +426,10 @@ extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count) {
 __attribute__((noinline))
 #endif
 static void jit_gc_alloc_failed(size_t bytes, const char* context) {
-    std::string message = std::string("Out of memory while allocating ") +
-        (context ? context : "runtime value") + " (" + std::to_string(bytes) + " bytes)";
-    jit_raise_runtime_error(message.c_str());
+    char message[256];
+    std::snprintf(message, sizeof(message), "Out of memory while allocating %s (%zu bytes)",
+                  context ? context : "runtime value", bytes);
+    jit_raise_runtime_error(message);
 }
 
 static void* jit_gc_alloc(size_t bytes, const char* context) {
@@ -660,7 +661,7 @@ extern "C" void* jit_value_to_string(int64_t val, int64_t type) {
 static std::mutex g_immortalStringMutex;
 static std::unordered_map<std::string, void*> g_immortalStringPool;
 
-void* jit_alloc_immortal_string(const std::string& text) {
+static void* jit_alloc_immortal_string_impl(const std::string& text) {
     {
         std::lock_guard<std::mutex> lock(g_immortalStringMutex);
         auto it = g_immortalStringPool.find(text);
@@ -687,6 +688,15 @@ void* jit_alloc_immortal_string(const std::string& text) {
     std::lock_guard<std::mutex> lock(g_immortalStringMutex);
     auto [it, inserted] = g_immortalStringPool.emplace(text, static_cast<void*>(str->data));
     return it->second;
+}
+
+void* jit_alloc_immortal_string(const std::string& text) {
+    return jit_alloc_immortal_string_impl(text);
+}
+
+void* jit_alloc_immortal_string(const char* text) {
+    std::string copy(text ? text : "");
+    return jit_alloc_immortal_string_impl(copy);
 }
 
 extern "C" void jit_enter_call() {
@@ -989,6 +999,7 @@ extern "C" void* jit_alloc_struct_typed(int64_t numFields, int64_t structId) {
 }
 
 extern "C" void* jit_alloc_struct(int64_t numFields) {
+    JITExecutionGuard guard;
     return jit_alloc_struct_typed(numFields, 0);
 }
 
@@ -1144,6 +1155,7 @@ extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type
 }
 
 extern "C" void* jit_array_push(void* dataPtr, int64_t value) {
+    JITExecutionGuard guard;
     return jit_array_push_typed(dataPtr, value, 0);
 }
 
@@ -1243,6 +1255,7 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
 }
 
 extern "C" void* jit_array_set(void* dataPtr, int64_t index, int64_t value) {
+    JITExecutionGuard guard;
     return jit_array_set_typed(dataPtr, index, value, 0);
 }
 
@@ -1603,6 +1616,7 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
 }
 
 extern "C" void* jit_map_set(void* entriesPtr, int64_t key, int64_t value) {
+    JITExecutionGuard guard;
     return jit_map_set_typed(entriesPtr, key, value, jit_detect_type(key), jit_detect_type(value));
 }
 

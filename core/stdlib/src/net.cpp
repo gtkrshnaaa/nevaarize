@@ -1,5 +1,6 @@
 #include "net.hpp"
 #include "harness.hpp"
+#include "resolver.hpp"
 #include "runtime_policy.hpp"
 
 #include <arpa/inet.h>
@@ -7,7 +8,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
-#include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/socket.h>
@@ -25,10 +25,6 @@ void closeFd(int& fd) {
         ::close(fd);
         fd = -1;
     }
-}
-
-std::string portToString(int64_t port) {
-    return std::to_string(port);
 }
 
 } // namespace
@@ -61,38 +57,31 @@ int64_t NetRuntime::registerSocket(int fd) {
 int NetRuntime::openTcp(const std::string& host, int64_t port, bool listener, bool udp) {
     if (!HarnessRuntime::instance().hasCapability(CAP_NET)) return -1;
     if (port < 0 || port > 65535) return -1;
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = udp ? SOCK_DGRAM : SOCK_STREAM;
-    hints.ai_protocol = udp ? IPPROTO_UDP : IPPROTO_TCP;
-    if (listener) hints.ai_flags = AI_PASSIVE;
-
-    addrinfo* results = nullptr;
-    int rc = ::getaddrinfo(host.empty() ? nullptr : host.c_str(), portToString(port).c_str(), &hints, &results);
-    if (rc != 0) return -1;
+    int sockType = (udp ? SOCK_DGRAM : SOCK_STREAM) | SOCK_CLOEXEC;
+    int protocol = udp ? IPPROTO_UDP : IPPROTO_TCP;
+    std::vector<ResolvedEndpoint> endpoints =
+        resolveHostAddresses(host, static_cast<int>(port), listener);
     int fd = -1;
-    for (addrinfo* ai = results; ai != nullptr; ai = ai->ai_next) {
-        fd = ::socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC, ai->ai_protocol);
+    for (const ResolvedEndpoint& endpoint : endpoints) {
+        fd = ::socket(endpoint.family, sockType, protocol);
         if (fd < 0) continue;
         int reuse = 1;
         ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+        const sockaddr* address = reinterpret_cast<const sockaddr*>(&endpoint.address);
+        bool ok = false;
         if (listener) {
-            if (::bind(fd, ai->ai_addr, ai->ai_addrlen) == 0 && (udp || ::listen(fd, 128) == 0)) {
-                break;
-            }
-        } else {
-            if (udp || ::connect(fd, ai->ai_addr, ai->ai_addrlen) == 0) {
-                if (!udp) {
-                    int nodelay = 1;
-                    ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
-                }
-                break;
-            }
+            ok = ::bind(fd, address, endpoint.length) == 0 && (udp || ::listen(fd, 128) == 0);
+        } else if (udp) {
+            ok = true;
+        } else if (::connect(fd, address, endpoint.length) == 0) {
+            int nodelay = 1;
+            ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+            ok = true;
         }
+        if (ok) break;
         ::close(fd);
         fd = -1;
     }
-    ::freeaddrinfo(results);
     return fd;
 }
 
@@ -267,24 +256,20 @@ int64_t NetRuntime::udpSendTo(int64_t handle, const std::string& host, int64_t p
     if (port < 0 || port > 65535) return -1;
     auto entry = lookup(handle);
     if (!entry) return -1;
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_DGRAM;
-    addrinfo* results = nullptr;
-    if (::getaddrinfo(host.empty() ? nullptr : host.c_str(), portToString(port).c_str(), &hints, &results) != 0) {
-        return -1;
-    }
+    std::vector<ResolvedEndpoint> endpoints =
+        resolveHostAddresses(host, static_cast<int>(port), false);
+    if (endpoints.empty()) return -1;
     ssize_t total = -1;
-    for (addrinfo* ai = results; ai != nullptr; ai = ai->ai_next) {
+    for (const ResolvedEndpoint& endpoint : endpoints) {
         std::lock_guard<std::mutex> lock(entry->mutex);
         if (entry->fd < 0) break;
-        ssize_t n = ::sendto(entry->fd, data.data(), data.size(), 0, ai->ai_addr, ai->ai_addrlen);
+        ssize_t n = ::sendto(entry->fd, data.data(), data.size(), 0,
+                             reinterpret_cast<const sockaddr*>(&endpoint.address), endpoint.length);
         if (n >= 0) {
             total = n;
             break;
         }
     }
-    ::freeaddrinfo(results);
     return static_cast<int64_t>(total);
 }
 
@@ -314,13 +299,19 @@ NetPacket NetRuntime::udpRecvFrom(int64_t handle, int64_t maxBytes) {
         return packet;
     }
     packet.data.resize(static_cast<size_t>(n));
-    char hostBuf[NI_MAXHOST] = {0};
-    char portBuf[NI_MAXSERV] = {0};
-    if (::getnameinfo(reinterpret_cast<sockaddr*>(&addr), addrLen,
-                      hostBuf, sizeof(hostBuf), portBuf, sizeof(portBuf),
-                      NI_NUMERICHOST | NI_NUMERICSERV) == 0) {
-        packet.host = hostBuf;
-        packet.port = std::strtoll(portBuf, nullptr, 10);
+    char hostBuf[INET6_ADDRSTRLEN] = {0};
+    if (addr.ss_family == AF_INET) {
+        sockaddr_in* v4 = reinterpret_cast<sockaddr_in*>(&addr);
+        if (::inet_ntop(AF_INET, &v4->sin_addr, hostBuf, sizeof(hostBuf))) {
+            packet.host = hostBuf;
+        }
+        packet.port = ntohs(v4->sin_port);
+    } else if (addr.ss_family == AF_INET6) {
+        sockaddr_in6* v6 = reinterpret_cast<sockaddr_in6*>(&addr);
+        if (::inet_ntop(AF_INET6, &v6->sin6_addr, hostBuf, sizeof(hostBuf))) {
+            packet.host = hostBuf;
+        }
+        packet.port = ntohs(v6->sin6_port);
     }
     return packet;
 }

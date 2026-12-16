@@ -11,6 +11,7 @@
 #include "json.hpp"
 #include "buffer.hpp"
 #include "harness.hpp"
+#include "resolver.hpp"
 #include "views.hpp"
 #include "claw.hpp"
 #include "io.hpp"
@@ -25,7 +26,6 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <netdb.h>
 #include <unistd.h>
 #include <pthread.h>
 #endif
@@ -148,6 +148,7 @@ extern std::string jit_claw_source_dir;
 
 void jit_init_thread_stack_bounds();
 void* jit_alloc_immortal_string(const std::string& text);
+void* jit_alloc_immortal_string(const char* text);
 int64_t jit_register_struct_meta(const std::vector<std::string>& fieldNames);
 const char* jit_intern_field_name(const std::string& name);
 void jit_shutdown_http_servers();
