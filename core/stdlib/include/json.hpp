@@ -39,6 +39,8 @@ Value parseJSONString(const std::string& jsonContent);
  * Last JSON parse error description including byte offset.
  */
 std::string lastJSONError();
+void clearJSONError();
+void setJSONError(size_t pos, const std::string& message);
 
 /**
  * Scan one JSON token starting at offset. Returns a map describing the token.

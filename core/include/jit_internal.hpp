@@ -491,6 +491,7 @@ extern "C" void* jit_io_read_line();
 extern "C" void* jit_io_input(const char* prompt);
 extern "C" void* jit_json_stringify_typed(int64_t val, int64_t explicitType);
 extern "C" void* jit_json_stringify(int64_t val);
+JITValueResult jitJsonParseStringDirect(const char* data, size_t length);
 extern "C" int64_t jit_json_is_valid(void* strPtr);
 extern "C" void* jit_json_last_error();
 extern "C" void* jit_json_scan_token(void* strPtr, int64_t offset);

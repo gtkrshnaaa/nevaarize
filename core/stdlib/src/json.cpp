@@ -9,8 +9,10 @@
 #include "harness.hpp"
 #include "runtime_policy.hpp"
 #include <cerrno>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -89,7 +91,8 @@ void appendUtf8(std::string& out, uint32_t cp) {
 
 class JSONParser {
 public:
-    explicit JSONParser(std::string_view source) : source(source), pos(0), failed(false), depth(0) {}
+    explicit JSONParser(std::string_view source)
+        : source(source), pos(0), failed(false), depth(0), depthLimit(0) {}
 
     Value parse() {
         lastError.clear();
@@ -98,10 +101,7 @@ public:
             setError(0, "payload exceeds maximum size");
             return Value::nil();
         }
-        if (!isValidUtf8(reinterpret_cast<const unsigned char*>(source.data()), source.size())) {
-            setError(0, "invalid UTF-8 input");
-            return Value::nil();
-        }
+        depthLimit = maxJSONDepth();
         skipWhitespace();
         Value result = parseValue();
         if (failed) return Value::nil();
@@ -118,6 +118,7 @@ private:
     size_t pos;
     bool failed;
     int depth;
+    size_t depthLimit;
 
     void fail(const std::string& message) {
         if (!failed) setError(pos, message);
@@ -140,7 +141,8 @@ private:
     }
 
     bool matchLiteral(std::string_view lit) {
-        if (source.substr(pos, lit.size()) == lit) {
+        if (pos + lit.size() <= source.size() &&
+            std::memcmp(source.data() + pos, lit.data(), lit.size()) == 0) {
             pos += lit.size();
             return true;
         }
@@ -179,7 +181,6 @@ private:
     }
 
     Value parseObject() {
-        size_t depthLimit = maxJSONDepth();
         if (depthLimit != 0 && static_cast<size_t>(++depth) > depthLimit) {
             --depth;
             fail("maximum nesting depth exceeded");
@@ -234,7 +235,6 @@ private:
     }
 
     Value parseArray() {
-        size_t depthLimit = maxJSONDepth();
         if (depthLimit != 0 && static_cast<size_t>(++depth) > depthLimit) {
             --depth;
             fail("maximum nesting depth exceeded");
@@ -292,66 +292,110 @@ private:
     }
 
     Value parseString() {
-        consume(); // opening quote
+        ++pos; // opening quote
         std::string result;
-        while (!eof()) {
-            unsigned char c = static_cast<unsigned char>(consume());
+        const char* raw = source.data();
+        size_t chunkStart = pos;
+        while (pos < source.size()) {
+            unsigned char c = static_cast<unsigned char>(raw[pos]);
             if (c == '"') {
+                if (pos > chunkStart) result.append(raw + chunkStart, pos - chunkStart);
+                ++pos;
                 return Value::fromString(std::move(result));
             }
             if (c < 0x20) {
                 fail("unescaped control character in string");
                 return Value::nil();
             }
-            if (c != '\\') {
-                result.push_back(static_cast<char>(c));
+            if (c == '\\') {
+                if (pos > chunkStart) result.append(raw + chunkStart, pos - chunkStart);
+                ++pos;
+                if (pos >= source.size()) {
+                    fail("unterminated escape sequence");
+                    return Value::nil();
+                }
+                char esc = raw[pos++];
+                switch (esc) {
+                    case '"': result.push_back('"'); break;
+                    case '\\': result.push_back('\\'); break;
+                    case '/': result.push_back('/'); break;
+                    case 'b': result.push_back('\b'); break;
+                    case 'f': result.push_back('\f'); break;
+                    case 'n': result.push_back('\n'); break;
+                    case 'r': result.push_back('\r'); break;
+                    case 't': result.push_back('\t'); break;
+                    case 'u': {
+                        uint32_t code = 0;
+                        if (!parseHex4(code)) {
+                            fail("invalid unicode escape");
+                            return Value::nil();
+                        }
+                        if (code >= 0xD800 && code <= 0xDBFF) {
+                            if (pos + 1 >= source.size() || raw[pos] != '\\' || raw[pos + 1] != 'u') {
+                                fail("missing low surrogate");
+                                return Value::nil();
+                            }
+                            pos += 2;
+                            uint32_t low = 0;
+                            if (!parseHex4(low) || low < 0xDC00 || low > 0xDFFF) {
+                                fail("invalid low surrogate");
+                                return Value::nil();
+                            }
+                            uint32_t cp = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                            appendUtf8(result, cp);
+                        } else if (code >= 0xDC00 && code <= 0xDFFF) {
+                            fail("unexpected low surrogate");
+                            return Value::nil();
+                        } else {
+                            appendUtf8(result, code);
+                        }
+                        break;
+                    }
+                    default:
+                        fail("invalid escape character");
+                        return Value::nil();
+                }
+                chunkStart = pos;
                 continue;
             }
-            if (eof()) {
-                fail("unterminated escape sequence");
+            if (c < 0x80) {
+                ++pos;
+                continue;
+            }
+            size_t seqStart = pos;
+            size_t seqLen = 0;
+            if (c >= 0xC2 && c <= 0xDF) {
+                if (pos + 1 < source.size() &&
+                    (static_cast<unsigned char>(raw[pos + 1]) & 0xC0) == 0x80) {
+                    seqLen = 2;
+                }
+            } else if (c >= 0xE0 && c <= 0xEF) {
+                if (pos + 2 < source.size()) {
+                    unsigned char c1 = static_cast<unsigned char>(raw[pos + 1]);
+                    unsigned char c2 = static_cast<unsigned char>(raw[pos + 2]);
+                    if ((c1 & 0xC0) == 0x80 && (c2 & 0xC0) == 0x80 &&
+                        !(c == 0xE0 && c1 < 0xA0) && !(c == 0xED && c1 >= 0xA0)) {
+                        seqLen = 3;
+                    }
+                }
+            } else if (c >= 0xF0 && c <= 0xF4) {
+                if (pos + 3 < source.size()) {
+                    unsigned char c1 = static_cast<unsigned char>(raw[pos + 1]);
+                    unsigned char c2 = static_cast<unsigned char>(raw[pos + 2]);
+                    unsigned char c3 = static_cast<unsigned char>(raw[pos + 3]);
+                    if ((c1 & 0xC0) == 0x80 && (c2 & 0xC0) == 0x80 &&
+                        (c3 & 0xC0) == 0x80 &&
+                        !(c == 0xF0 && c1 < 0x90) && !(c == 0xF4 && c1 >= 0x90)) {
+                        seqLen = 4;
+                    }
+                }
+            }
+            if (seqLen == 0) {
+                pos = seqStart;
+                fail("invalid UTF-8 input");
                 return Value::nil();
             }
-            char esc = consume();
-            switch (esc) {
-                case '"': result.push_back('"'); break;
-                case '\\': result.push_back('\\'); break;
-                case '/': result.push_back('/'); break;
-                case 'b': result.push_back('\b'); break;
-                case 'f': result.push_back('\f'); break;
-                case 'n': result.push_back('\n'); break;
-                case 'r': result.push_back('\r'); break;
-                case 't': result.push_back('\t'); break;
-                case 'u': {
-                    uint32_t code = 0;
-                    if (!parseHex4(code)) {
-                        fail("invalid unicode escape");
-                        return Value::nil();
-                    }
-                    if (code >= 0xD800 && code <= 0xDBFF) {
-                        if (pos + 1 >= source.size() || source[pos] != '\\' || source[pos + 1] != 'u') {
-                            fail("missing low surrogate");
-                            return Value::nil();
-                        }
-                        pos += 2;
-                        uint32_t low = 0;
-                        if (!parseHex4(low) || low < 0xDC00 || low > 0xDFFF) {
-                            fail("invalid low surrogate");
-                            return Value::nil();
-                        }
-                        uint32_t cp = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
-                        appendUtf8(result, cp);
-                    } else if (code >= 0xDC00 && code <= 0xDFFF) {
-                        fail("unexpected low surrogate");
-                        return Value::nil();
-                    } else {
-                        appendUtf8(result, code);
-                    }
-                    break;
-                }
-                default:
-                    fail("invalid escape character");
-                    return Value::nil();
-            }
+            pos += seqLen;
         }
         fail("unterminated string");
         return Value::nil();
@@ -396,31 +440,32 @@ private:
             }
             while (!eof() && peek() >= '0' && peek() <= '9') consume();
         }
-        std::string number(source.substr(start, pos - start));
-        try {
-            if (isFloat) {
-                size_t consumed = 0;
-                double value = std::stod(number, &consumed);
-                if (consumed != number.size() || !std::isfinite(value)) {
-                    fail("invalid floating point number");
-                    return Value::nil();
-                }
-                return Value::fromFloat(value);
-            }
-            size_t consumed = 0;
-            long long value = std::stoll(number, &consumed, 10);
-            if (consumed != number.size()) {
-                fail("invalid integer number");
+        const char* begin = source.data() + start;
+        const char* end = source.data() + pos;
+        if (isFloat) {
+            double value = 0.0;
+            auto result = std::from_chars(begin, end, value, std::chars_format::general);
+            if (result.ec == std::errc::result_out_of_range) {
+                fail("number out of range");
                 return Value::nil();
             }
-            return Value::fromInt(static_cast<int64_t>(value));
-        } catch (const std::out_of_range&) {
+            if (result.ec != std::errc() || result.ptr != end || !std::isfinite(value)) {
+                fail("invalid floating point number");
+                return Value::nil();
+            }
+            return Value::fromFloat(value);
+        }
+        int64_t value = 0;
+        auto result = std::from_chars(begin, end, value);
+        if (result.ec == std::errc::result_out_of_range) {
             fail("number out of range");
             return Value::nil();
-        } catch (const std::invalid_argument&) {
-            fail("invalid number");
+        }
+        if (result.ec != std::errc() || result.ptr != end) {
+            fail("invalid integer number");
             return Value::nil();
         }
+        return Value::fromInt(value);
     }
 };
 
@@ -463,6 +508,14 @@ Value parseJSONString(const std::string& jsonContent) {
 
 std::string lastJSONError() {
     return json_internal::lastError;
+}
+
+void clearJSONError() {
+    json_internal::lastError.clear();
+}
+
+void setJSONError(size_t pos, const std::string& message) {
+    json_internal::setError(pos, message);
 }
 
 namespace json_internal {
