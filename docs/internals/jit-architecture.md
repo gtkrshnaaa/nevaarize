@@ -82,7 +82,10 @@ The JIT compiler manages general-purpose registers (GPRs) and Streaming SIMD Ext
 1. **GPR Register Pinning**: Hot loop counters and induction variables are analyzed before loop code generation. The most frequently accessed integer variables are pinned to dedicated GPRs (e.g. `R12`, `R13`) throughout the loop body, eliminating stack reads and writes.
 2. **XMM Float Pinning**: Floating-point loop accumulators and frequently updated float variables are pinned to `XMM` registers (`XMM1` through `XMM7`), keeping computations in hardware vector registers.
 3. **Constant Hoisting**: Floating-point literals referenced within loops are preloaded into `XMM` registers outside the loop pre-header, preventing redundant memory lookups.
-4. **Shadow Accumulators**: For reduction loops, independent shadow accumulators are allocated to break loop carry dependency chains, enabling out-of-order execution pipelines.
+4. **Shadow and Packed Accumulators**: Floating-point reduction loops allocate independent packed double accumulators and block-counted iteration checks to break carry dependency chains while preserving scalar tail semantics.
+5. **Counted Block Loops**: Canonical counted loops for integer arrays, in-place string appends, and struct field updates emit unrolled block bodies with one bounds/capacity check per block. Counted array loops reserve exact capacity before entry when the active memory budget allows it, and speculative reservations fall back to incremental growth when a budget would be exceeded.
+6. **Compact Small-Integer Arrays**: Empty integer arrays use a packed 32-bit representation that widens automatically to 64-bit elements or mixed-tag storage when values or element types require it. Forwarded aliases from array growth are resolved through forwarding pointers in runtime accessors and guarded in inline fast paths.
+7. **Immutable String Append Fast Path**: Counted append loops allocate a fresh buffer once before entry to preserve aliasing semantics, then fill bytes inline per block and use a runtime helper only for first-block allocation or growth. Tail iterations use an inline variable-length fill.
 
 ---
 
@@ -91,9 +94,9 @@ The JIT compiler manages general-purpose registers (GPRs) and Streaming SIMD Ext
 Nevaarize employs a compact-header mark-sweep garbage collector with conservative full-stack and register root scanning, exact live-payload hash validation, a configurable heap byte budget, and cycle-safe async value cloning designed for zero-overhead JIT execution.
 
 ### Memory Organization
-- **Young Generation (`MemoryRegion`, 1 MB)**: Fast bump-pointer allocation arena where short-lived temporary strings, arrays, and map nodes are allocated.
-- **Old Generation (`MemoryRegion`, 16 MB)**: Long-lived objects surviving collections.
-- **Shared Generation (`SharedMemoryRegion`, 64 MB)**: Thread-safe arena for cross-thread asynchronous task communication. Objects allocated here are immortal (`hdr->marked = 1`).
+- **GC Heap**: Exact-size objects tracked in an object list and open-addressed payload lookup table. Small allocations use `calloc`; allocations of 64 KiB or more use anonymous `mmap` and are returned with `munmap` during sweep to keep peak RSS tied to live data.
+- **Collection Triggering**: Collections run before an allocation would cross the adaptive byte or allocation threshold, including speculative large reservations, so unreachable buffers are reclaimed before peak growth.
+- **Shared Memory (`SharedMemoryRegion`)**: Exact-size on-demand blocks protected by a mutex for cross-thread asynchronous task payloads and immortal compile-time strings.
 
 ### Conservative Stack Root Scanning
 Because JIT-compiled machine code does not emit explicit GC safepoint metadata tables, the garbage collector performs conservative stack scanning:
@@ -102,10 +105,9 @@ Because JIT-compiled machine code does not emit explicit GC safepoint metadata t
    ```cpp
    jitGC.setStackTop(__builtin_frame_address(0));
    ```
-2. **CPU Register Preservation**: During collection, `setjmp` spills active caller and callee CPU registers to the stack:
+2. **CPU Register Capture**: During collection, inline assembly spills the 15 general-purpose registers into thread-local storage for root validation:
    ```cpp
-   jmp_buf cpuRegs;
-   setjmp(cpuRegs);
+   extern "C" thread_local uintptr_t nvaGcSpilledRegs[15];
    ```
 3. **Stack Walking**: The GC inspects memory between current `RSP` and `stackTop`. Every aligned 8-byte value is tested against the bounds of known GC memory arenas (`contains(candidate)`).
 4. **Transitive Marking**: Valid heap pointers resolve to enclosing `GCHeader` metadata headers. Reachable objects are marked, and their internal reference pointers (array elements, map keys and values) are traced recursively.

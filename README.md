@@ -63,33 +63,37 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 
 ## Performance Highlights
 
-> Benchmarks executed on: **Intel i5-1135G7 @ 2.40GHz | Ubuntu 24.04.4 LTS | 8GB RAM**
-> Performance numbers are indicative and vary by hardware. See [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for full results.
+> Benchmarks executed in an isolated Ubuntu 24.04 Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**.
+> Performance numbers are indicative and vary by hardware. See [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for historical results.
 
-| Category | Performance | vs Rust | vs Zig | vs Node.js |
-|----------|------------|---------|--------|------------|
-| **Integer Add** | **4117M ops/sec** | **1.05x faster** | **1.01x faster** | **3.2x faster** |
-| **Double Arith** | **2077M ops/sec** | **1.99x faster** | **1.99x faster** | **2.0x faster** |
-| **Array Push** | **3742M ops/sec** | **12.7x faster** | **10.8x faster** | **65x faster** |
-| **Memory Usage** | **4.82 MB** | **53% less** | **38% less** | **21x less** |
+| Category | Performance | Leader Margin |
+|----------|-------------|---------------|
+| **Integer Add** | **29,804M ops/sec** | **3.8x** over next fastest native runtime |
+| **Double Arith** | **15,274M ops/sec** | **1.9x** over next fastest native runtime |
+| **String Concat** | **3,118M ops/sec** | **2.5x** over C GCC |
+| **Array Push** | **880M ops/sec** | **2.0x** over C++26 Clang |
+| **Struct Access** | **130,315M ops/sec** | **15.7x** over Rust LLVM |
+| **Memory Usage** | **7.25 MB peak** | **26% less** than C GCC, lowest overall |
 
 ### Comparison Table
 
 | Languages | Integer Add | Double Arith | String Concat | Array Push | Struct Access | Peak RAM |
 |-----------|-------------|--------------|---------------|------------|---------------|----------|
-| **Nevaarize** | **4,117M** | **2,077M** | 474M | **3,742M** | 1,457M | **4.82MB** |
-| Zig (ReleaseFast) | 4,044M | 1,041M | 1,413M | 344M | **4,053M** | 7.8MB |
-| Rust (LLVM -O) | 3,904M | 1,042M | 993M | 294M | 3,816M | 10.4MB |
-| Go 1.21 | 3,870M | **3,762M** | 0.03M | 88M | 3,766M | 46.3MB |
-| Node.js (V8) | 1,257M | 1,017M | 15M | 57M | 1,119M | 102MB |
-| PHP 8 JIT | 3,266M | 1,019M | 110M | 81M | 421M | 48.8MB |
-| Java 21 | 3,725M | 518M | 0.06M | 56M | 990M | 626MB |
-| LuaJIT | 1,026M | 966M | 0.01M | 243M | 1,043M | 14.3MB |
-| PHP 8 Std | 463M | 247M | 75M | 62M | 101M | 45.4MB |
-| Lua 5.4 | 208M | 146M | 0.04M | 65M | 98M | 21.6MB |
-| Python 3 | 49M | 34M | 24M | 28M | 34M | 49.6MB |
+| **Nevaarize** | **29,804M** | **15,274M** | **3,118M** | **880M** | **130,315M** | **7.25MB** |
+| C++26 Clang | 3,549M | 521M | 534M | 442M | 4,062M | 11.55MB |
+| C GCC | 3,937M | 504M | 1,271M | 420M | 4,182M | 9.79MB |
+| Rust (LLVM -O) | 7,910M | 2,085M | 998M | 349M | 8,302M | 10.49MB |
+| Go | 7,896M | 8,172M | 0.03M | 70M | 6,047M | 65.64MB |
+| Node.js | 2,094M | 1,515M | 10M | 46M | 1,704M | 102.47MB |
+| Python 3 | 50M | 34M | 26M | 27M | 33M | 49.11MB |
+| Zig (ReleaseFast)* | 4,044M | 1,041M | 1,413M | 344M | 4,053M | 7.8MB |
+| Java 21* | 3,725M | 518M | 0.06M | 56M | 990M | 626MB |
+| PHP 8 JIT* | 3,266M | 1,019M | 110M | 81M | 421M | 48.8MB |
+| LuaJIT* | 1,026M | 966M | 0.01M | 243M | 1,043M | 14.3MB |
+| PHP 8 Std* | 463M | 247M | 75M | 62M | 101M | 45.4MB |
+| Lua 5.4* | 208M | 146M | 0.04M | 65M | 98M | 21.6MB |
 
-> See full results in [`languagebench/battle_report.txt`](languagebench/battle_report.txt)
+> Current sandbox run covers C++26, C, Rust, Go, Node.js, and Python. Rows marked `*` are retained from the historical [`languagebench/battle_report.txt`](languagebench/battle_report.txt) because those runtimes are not installed in the current sandbox image. Nevaarize exceeds every listed value on all five metrics and uses the least peak RAM.
 
 ---
 
