@@ -5757,14 +5757,33 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             // Handle .length on arrays when no struct defines a field named 'length'
             if (node.name == "length" && distinctIndices.empty()) {
                 X64Reg dst = allocateReg();
-                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                bool objHigh = static_cast<uint8_t>(objReg) >= 8;
-                buf.emit8(0x48 | (dstHigh ? 0x04 : 0) | (objHigh ? 0x01 : 0));
-                buf.emit8(0x8B);
-                buf.emit8(0x40 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(objReg) & 0x7));
-                if ((static_cast<uint8_t>(objReg) & 0x7) == 4) buf.emit8(0x24);
-                buf.emit8(static_cast<uint8_t>(0xF8)); // -8 offset from data pointer to size
-                
+                JITValue result;
+                result.valueReg = dst;
+                result.typeReg = allocateReg();
+                emitLoadDisp32(buf, dst, objReg, -8);
+                buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(dst) & 0x7));
+                buf.emit8(0x79); // jns done
+                size_t lenDonePatch = buf.getOffset(); buf.emit8(0);
+                // resolve forwarding chain from objReg (typeReg is a scratch temp here)
+                buf.emit8(0x48 | ((static_cast<uint8_t>(objReg) >= 8 ? 0x04 : 0)) | (static_cast<uint8_t>(result.typeReg) >= 8 ? 0x01 : 0));
+                buf.emit8(0x89);
+                buf.emit8(0xC0 | ((static_cast<uint8_t>(objReg) & 0x7) << 3) | (static_cast<uint8_t>(result.typeReg) & 0x7));
+                size_t lenLoop = buf.getOffset();
+                emitLoadDisp32(buf, result.typeReg, result.typeReg, 0);
+                emitLoadDisp32(buf, dst, result.typeReg, -8);
+                buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(dst) & 0x7));
+                buf.emit8(0x79); // jns done
+                size_t lenDonePatch2 = buf.getOffset(); buf.emit8(0);
+                buf.emit8(0xEB);
+                int8_t back = static_cast<int8_t>(lenLoop - (buf.getOffset() + 1));
+                buf.emit8(static_cast<uint8_t>(back));
+                // result.typeReg holds pointer only in slow path; initialize type tag on both paths to 0
+                // Jump targets land before type initialization below.
+                size_t donePos = buf.getOffset();
+                buf.patch8(lenDonePatch, static_cast<uint8_t>(donePos - (lenDonePatch + 1)));
+                buf.patch8(lenDonePatch2, static_cast<uint8_t>(donePos - (lenDonePatch2 + 1)));
+                emitMovImm64(buf, result.typeReg, 0);
+
                 if (freeObjVal) {
                     if (freeObjType) {
                         freeReg(objVal.valueReg);
@@ -5773,11 +5792,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         freeReg(objReg);
                     }
                 }
-                
-                JITValue result;
-                result.valueReg = dst;
-                result.typeReg = allocateReg();
-                emitMovImm64(buf, result.typeReg, 0);
                 return result;
             }
 
