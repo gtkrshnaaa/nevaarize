@@ -246,6 +246,14 @@ int HarnessRuntime::writeAll(int fd, const char* data, size_t length) {
 
 int64_t HarnessRuntime::writeLine(const char* data, size_t length) {
     std::lock_guard<std::mutex> lock(writeMutex);
+    if (length <= 4095) {
+        char frame[4096];
+        if (data && length > 0) std::memcpy(frame, data, length);
+        frame[length] = '\n';
+        if (writeAll(outputFd, frame, length + 1) != 0) return -1;
+        totalBytesWritten += static_cast<int64_t>(length + 1);
+        return static_cast<int64_t>(length + 1);
+    }
     std::string frame;
     frame.reserve(length + 1);
     if (data && length > 0) frame.append(data, length);

@@ -8,8 +8,11 @@ thread_local int64_t jit_call_depth = 0;
 thread_local int64_t jit_dynamic_max_depth = JIT_DEFAULT_MAX_CALL_DEPTH;
 thread_local uintptr_t jit_stack_limit_low = 0;
 thread_local bool jit_recovery_available = false;
+thread_local bool jit_stack_bounds_initialized = false;
 
 void jit_init_thread_stack_bounds() {
+    if (jit_stack_bounds_initialized) return;
+    jit_stack_bounds_initialized = true;
     size_t configuredDepth = nevaarize::parseSizeEnv("NEVAARIZE_MAX_CALL_DEPTH", 0);
     if (configuredDepth > 0 && configuredDepth <= static_cast<size_t>(std::numeric_limits<int64_t>::max())) {
         jit_dynamic_max_depth = static_cast<int64_t>(configuredDepth);
@@ -1497,7 +1500,7 @@ extern "C" uint64_t jit_value_hash(int64_t value, int64_t type);
 
 extern "C" void* jit_alloc_map(int64_t initial_capacity) {
     JITExecutionGuard guard;
-    if (initial_capacity < 8) initial_capacity = 8;
+    if (initial_capacity < 4) initial_capacity = 4;
     if (initial_capacity > (1ll << 34)) jit_raise_runtime_error("Map capacity exceeds addressable memory");
     int64_t cap = 1;
     while (cap < initial_capacity) cap *= 2;
@@ -1510,11 +1513,6 @@ extern "C" void* jit_alloc_map(int64_t initial_capacity) {
     map->padding = 0;
     map->capacity = cap;
     map->size = 0;
-    for (int64_t i = 0; i < cap; ++i) {
-        map->entries[i].state = 0;
-        map->entries[i].keyType = 0;
-        map->entries[i].valType = 0;
-    }
     return static_cast<void*>(map->entries);
 }
 
@@ -1533,11 +1531,6 @@ static void* jit_map_resize(JITMap* old) {
     newMap->padding = 0;
     newMap->capacity = newCap;
     newMap->size = 0;
-    for (int64_t i = 0; i < newCap; ++i) {
-        newMap->entries[i].state = 0;
-        newMap->entries[i].keyType = 0;
-        newMap->entries[i].valType = 0;
-    }
 
     // Rehash all occupied entries from old map preserving type tags
     for (int64_t i = 0; i < old->capacity; ++i) {

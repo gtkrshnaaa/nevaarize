@@ -52,12 +52,11 @@ while (running == 1) {
         overhead = {"jsonrpc": "2.0", "id": nilValue, "error": {"code": -32700, "message": "frame_too_large"}}
         h.writeLine(j.Stringify(overhead))
     } else {
-        valid = j.IsValid(line)
-        if (valid == 0) {
+        parsed = j.ParseJSONString(line)
+        if (j.LastError() != "") {
             err = {"jsonrpc": "2.0", "id": nilValue, "error": {"code": -32700, "message": j.LastError()}}
             h.writeLine(j.Stringify(err))
         } else {
-            parsed = j.ParseJSONString(line)
             if (parsed.has("method") == 0) {
                 bad = {"jsonrpc": "2.0", "id": nilValue, "error": {"code": -32600, "message": "missing_method"}}
                 h.writeLine(j.Stringify(bad))
