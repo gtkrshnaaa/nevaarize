@@ -150,6 +150,45 @@ void testTypedMapTracing() {
     check(gc.verifyInvariants(error), "map tracing invariants");
 }
 
+void testForwardedMapTracing() {
+    GarbageCollector gc;
+    gc.setStackTop(nullptr);
+    uint8_t* oldPayload = static_cast<uint8_t*>(gc.allocate(216));
+    uint8_t* newPayload = static_cast<uint8_t*>(gc.allocate(216));
+    check(oldPayload != nullptr && newPayload != nullptr, "forwarded map allocations");
+    std::memset(oldPayload, 0, 216);
+    std::memset(newPayload, 0, 216);
+    uint32_t magic = kMapMagic;
+    int64_t capacity = 8;
+    int64_t oldSize = -1;
+    int64_t newSize = 1;
+    std::memcpy(oldPayload, &magic, 4);
+    std::memcpy(oldPayload + 8, &capacity, 8);
+    std::memcpy(oldPayload + 16, &oldSize, 8);
+    std::memcpy(newPayload, &magic, 4);
+    std::memcpy(newPayload + 8, &capacity, 8);
+    std::memcpy(newPayload + 16, &newSize, 8);
+
+    void* child = makeString(gc);
+    uint8_t* newEntry = newPayload + 24;
+    int64_t childPtr = reinterpret_cast<int64_t>(stringData(child));
+    std::memcpy(newEntry, &childPtr, 8);
+    newEntry[16] = 1;
+    newEntry[17] = 4;
+    newEntry[18] = 0;
+    int64_t forwardedPtr = reinterpret_cast<int64_t>(newPayload + 24);
+    std::memcpy(oldPayload + 24, &forwardedPtr, 8);
+
+    RootHandle oldRoot(gc, oldPayload + 24);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 3, "forwarded map root retains replacement map and children");
+    oldRoot.set(nullptr);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 0, "forwarded map chain is reclaimed after alias root clears");
+    std::string error;
+    check(gc.verifyInvariants(error), "forwarded map tracing invariants");
+}
+
 void testTypedStructTracing() {
     GarbageCollector gc;
     gc.setStackTop(nullptr);
@@ -186,6 +225,7 @@ int main() {
     testRootSetLifetime();
     testTypedArrayTracing();
     testTypedMapTracing();
+    testForwardedMapTracing();
     testTypedStructTracing();
     if (failures == 0) {
         std::printf("[PASS] gc invariants: %d/%d checks\n", checks, checks);

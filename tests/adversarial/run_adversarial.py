@@ -153,6 +153,61 @@ def build_boundary_program() -> tuple[str, str]:
     return "\n".join(lines) + "\n", "\n".join(expected) + "\n"
 
 
+def build_container_program() -> tuple[str, str]:
+    source = """func mapAlias(n) {
+    m = {}
+    alias = m
+    i = 0
+    while (i < n) {
+        m["k" + i] = i * 7
+        i = i + 1
+    }
+    total = alias.size()
+    i = 0
+    while (i < n) {
+        total = total + alias["k" + i]
+        i = i + 1
+    }
+    return total
+}
+func mixedArray(n) {
+    a = []
+    b = a
+    i = 0
+    while (i < n) {
+        if (i % 2 == 0) {
+            a.push(i)
+        } else {
+            a.push("v" + i)
+        }
+        i = i + 1
+    }
+    if (n == 0) { return b.size() }
+    if (b.size() != a.size()) { return -1 }
+    if (n % 2 == 0) {
+        return len(b[n - 1])
+    }
+    return b[n - 1]
+}
+for (n in [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 128, 129]) {
+    print("mapAlias", n, mapAlias(n))
+    print("mixed", n, mixedArray(n))
+}
+"""
+    expected_lines = []
+    for n in [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 128, 129]:
+        map_alias = n + sum(i * 7 for i in range(n))
+        if n == 0:
+            mixed = 0
+        elif n % 2 == 0:
+            mixed = 1 + len(str(n - 1))
+        else:
+            mixed = n - 1
+        expected_lines.append(f"mapAlias {n} {map_alias}")
+        expected_lines.append(f"mixed {n} {mixed}")
+    return source, "\n".join(expected_lines) + "\n"
+
+
 def build_numeric_program() -> tuple[str, str]:
     source = """maxInt = 9223372036854775807
 minInt = -9223372036854775807 - 1
@@ -283,8 +338,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="nevaarize-adversarial-") as tmpdir:
         tmp = Path(tmpdir)
         boundary_source, boundary_expected = build_boundary_program()
+        container_source, container_expected = build_container_program()
         numeric_source, numeric_expected = build_numeric_program()
         failures += check_program("boundary-matrix", boundary_source, boundary_expected, modes, tmp)
+        failures += check_program("container-aliases", container_source, container_expected, modes, tmp)
         failures += check_program("numeric-boundaries", numeric_source, numeric_expected, modes, tmp)
         if args.verify_jit:
             script = tmp / "numeric-boundaries.nva"
@@ -297,7 +354,7 @@ def main() -> int:
     if failures:
         print(f"[FAIL] adversarial matrix: {failures} mismatches")
         return 1
-    print(f"[PASS] adversarial matrix: {len(modes) * 2} mode-program checks passed")
+    print(f"[PASS] adversarial matrix: {len(modes) * 3} mode-program checks passed")
     return 0
 
 
