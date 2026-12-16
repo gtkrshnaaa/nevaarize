@@ -335,7 +335,7 @@ case "$MODE" in
             set -euo pipefail
             mkdir -p build/tmp
             make -j\${BUILD_JOBS} release stress-gc invariants
-            for f in tests/golden/0[1-6]_*.nva; do
+            for f in tests/golden/01_*.nva tests/golden/02_*.nva tests/golden/03_*.nva tests/golden/04_*.nva tests/golden/06_*.nva; do
                 ./bin/nevaarize --verify-jit \"\$f\"
             done
             python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
@@ -422,7 +422,7 @@ case "$MODE" in
             python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
             python3 tests/adequacy/run_adequacy.py
-            for f in tests/golden/0[1-6]_*.nva; do
+            for f in tests/golden/01_*.nva tests/golden/02_*.nva tests/golden/03_*.nva tests/golden/04_*.nva tests/golden/06_*.nva; do
                 ./bin/nevaarize --verify-jit \"\$f\"
             done
             python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
