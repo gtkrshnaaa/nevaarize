@@ -5469,9 +5469,148 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         }
         
         case NodeType::MAP_LITERAL: {
-            emitGCSafepoint();
             size_t elemCount = node.children.size() / 2;
             CodeBuffer& buf = codegen.getCode();
+            if (elemCount > 0 && node.children.size() == elemCount * 2) {
+                bool templateEligible = true;
+                uint32_t dynamicCount = 0;
+                std::vector<std::string> keys;
+                keys.reserve(elemCount);
+                for (size_t i = 0; i < elemCount; ++i) {
+                    const ASTNode& keyNode = ast.get(node.children[i * 2]);
+                    if (keyNode.type != NodeType::LITERAL_STRING) {
+                        templateEligible = false;
+                        break;
+                    }
+                    const std::string& key = std::get<std::string>(keyNode.literal.data);
+                    for (const std::string& prior : keys) {
+                        if (prior == key) {
+                            templateEligible = false;
+                            break;
+                        }
+                    }
+                    if (!templateEligible) break;
+                    keys.push_back(key);
+                    const ASTNode& valueNode = ast.get(node.children[i * 2 + 1]);
+                    bool constant = valueNode.type == NodeType::LITERAL_STRING ||
+                                    valueNode.type == NodeType::LITERAL_INT ||
+                                    valueNode.type == NodeType::LITERAL_FLOAT ||
+                                    valueNode.type == NodeType::LITERAL_BOOL ||
+                                    valueNode.type == NodeType::LITERAL_NIL;
+                    if (!constant) ++dynamicCount;
+                }
+                if (templateEligible && dynamicCount <= 2) {
+                    int64_t desired = static_cast<int64_t>(elemCount > 0 ? elemCount : 1);
+                    uint32_t capacity = 1;
+                    while (static_cast<int64_t>(capacity) * 3 < desired * 4) capacity *= 2;
+                    size_t templateBytes = sizeof(JitMapLiteralTemplate) +
+                        (elemCount > 0 ? (elemCount - 1) * sizeof(JitMapLiteralEntry) : 0);
+                    auto storage = std::make_unique<char[]>(templateBytes);
+                    auto* mapTemplate = reinterpret_cast<JitMapLiteralTemplate*>(storage.get());
+                    mapTemplate->capacity = capacity;
+                    mapTemplate->count = static_cast<uint32_t>(elemCount);
+                    mapTemplate->dynamicCount = dynamicCount;
+                    mapTemplate->reserved = 0;
+                    std::vector<uint8_t> occupied(capacity, 0);
+                    uint32_t nextDynamic = 0;
+                    for (size_t i = 0; i < elemCount; ++i) {
+                        JitMapLiteralEntry& entry = mapTemplate->entries[i];
+                        const std::string& key = keys[i];
+                        entry.key = reinterpret_cast<int64_t>(jit_alloc_immortal_string(key));
+                        uint32_t hash = jitHashBytes32(key.data(), key.size());
+                        uint32_t slot = hash & (capacity - 1);
+                        while (occupied[slot]) slot = (slot + 1) & (capacity - 1);
+                        occupied[slot] = 1;
+                        entry.slot = slot;
+                        entry.reserved = 0;
+                        const ASTNode& valueNode = ast.get(node.children[i * 2 + 1]);
+                        entry.dynamicIndex = -1;
+                        entry.constantType = 3;
+                        entry.constantValue = 0;
+                        switch (valueNode.type) {
+                            case NodeType::LITERAL_STRING: {
+                                entry.constantValue = reinterpret_cast<int64_t>(
+                                    jit_alloc_immortal_string(std::get<std::string>(valueNode.literal.data)));
+                                entry.constantType = 4;
+                                break;
+                            }
+                            case NodeType::LITERAL_INT:
+                                entry.constantValue = std::get<int64_t>(valueNode.literal.data);
+                                entry.constantType = 0;
+                                break;
+                            case NodeType::LITERAL_FLOAT: {
+                                double value = std::get<double>(valueNode.literal.data);
+                                int64_t bits = 0;
+                                std::memcpy(&bits, &value, sizeof(bits));
+                                entry.constantValue = bits;
+                                entry.constantType = 1;
+                                break;
+                            }
+                            case NodeType::LITERAL_BOOL:
+                                entry.constantValue = std::get<bool>(valueNode.literal.data) ? 1 : 0;
+                                entry.constantType = 2;
+                                break;
+                            case NodeType::LITERAL_NIL:
+                                entry.constantValue = 0;
+                                entry.constantType = 3;
+                                break;
+                            default:
+                                entry.dynamicIndex = static_cast<int8_t>(nextDynamic++);
+                                break;
+                        }
+                    }
+                    void* templatePtr = storage.get();
+                    mapLiteralTemplates.push_back(std::move(storage));
+                    std::vector<int32_t> valueSlots;
+                    std::vector<int32_t> typeSlots;
+                    valueSlots.reserve(dynamicCount);
+                    typeSlots.reserve(dynamicCount);
+                    for (size_t i = 0; i < elemCount; ++i) {
+                        const ASTNode& valueNode = ast.get(node.children[i * 2 + 1]);
+                        bool constant = valueNode.type == NodeType::LITERAL_STRING ||
+                                        valueNode.type == NodeType::LITERAL_INT ||
+                                        valueNode.type == NodeType::LITERAL_FLOAT ||
+                                        valueNode.type == NodeType::LITERAL_BOOL ||
+                                        valueNode.type == NodeType::LITERAL_NIL;
+                        if (constant) continue;
+                        JITValue valVal = compileExpr(ast, node.children[i * 2 + 1]);
+                        int32_t vValSlot = allocateStackSlot();
+                        int32_t vTypeSlot = allocateStackSlot();
+                        bool vh = static_cast<uint8_t>(valVal.valueReg) >= 8;
+                        buf.emit8(0x48 | (vh ? 0x04 : 0));
+                        buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(valVal.valueReg) & 0x7) << 3));
+                        buf.emit32(static_cast<uint32_t>(vValSlot));
+                        bool vth = static_cast<uint8_t>(valVal.typeReg) >= 8;
+                        buf.emit8(0x48 | (vth ? 0x04 : 0));
+                        buf.emit8(0x89); buf.emit8(0x85 | ((static_cast<uint8_t>(valVal.typeReg) & 0x7) << 3));
+                        buf.emit32(static_cast<uint32_t>(vTypeSlot));
+                        freeReg(valVal.valueReg);
+                        freeReg(valVal.typeReg);
+                        valueSlots.push_back(vValSlot);
+                        typeSlots.push_back(vTypeSlot);
+                    }
+                    int32_t templateSlot = allocateStackSlot();
+                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(templatePtr));
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+                    buf.emit32(static_cast<uint32_t>(templateSlot));
+                    std::vector<int32_t> argSlots;
+                    argSlots.push_back(templateSlot);
+                    uint64_t helper = reinterpret_cast<uint64_t>(jit_map_create_const_template);
+                    if (dynamicCount == 1) {
+                        argSlots.push_back(valueSlots[0]);
+                        argSlots.push_back(typeSlots[0]);
+                        helper = reinterpret_cast<uint64_t>(jit_map_create_template1);
+                    } else if (dynamicCount == 2) {
+                        argSlots.push_back(valueSlots[0]);
+                        argSlots.push_back(typeSlots[0]);
+                        argSlots.push_back(valueSlots[1]);
+                        argSlots.push_back(typeSlots[1]);
+                        helper = reinterpret_cast<uint64_t>(jit_map_create_template2);
+                    }
+                    return emitNativeCall(helper, argSlots, 6);
+                }
+            }
+            emitGCSafepoint();
             
             // Call jit_alloc_map(elemCount)
             buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); // push rax, rcx, rdx

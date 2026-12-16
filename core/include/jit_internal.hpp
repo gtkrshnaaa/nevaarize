@@ -156,6 +156,43 @@ void jit_shutdown_http_servers();
 void jit_register_function_request_mask(uint64_t address, uint8_t mask);
 bool jit_lookup_function_request_mask(uint64_t address, uint8_t& mask);
 
+[[gnu::always_inline]] inline uint32_t jitHashBytes32(const char* data, size_t length) {
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; i < length; ++i) {
+        hash ^= static_cast<uint8_t>(data[i]);
+        hash *= 16777619u;
+    }
+    hash ^= hash >> 16;
+    hash *= 0x7feb352du;
+    hash ^= hash >> 15;
+    hash *= 0x846ca68bu;
+    hash ^= hash >> 16;
+    return hash == 0 ? 1u : hash;
+}
+
+struct JitMapLiteralEntry {
+    int64_t key;
+    int64_t constantValue;
+    uint32_t slot;
+    int8_t constantType;
+    int8_t dynamicIndex;
+    int16_t reserved;
+};
+
+struct JitMapLiteralTemplate {
+    uint32_t capacity;
+    uint32_t count;
+    uint32_t dynamicCount;
+    uint32_t reserved;
+    JitMapLiteralEntry entries[1];
+};
+
+extern "C" void* jit_map_create_const_template(const void* templatePtr);
+extern "C" void* jit_map_create_template1(const void* templatePtr, int64_t value0, int64_t type0);
+extern "C" void* jit_map_create_template2(const void* templatePtr,
+                                          int64_t value0, int64_t type0,
+                                          int64_t value1, int64_t type1);
+
 struct AsyncWorkerGCScope {
     AsyncWorkerGCScope() {
         jit_init_thread_stack_bounds();

@@ -156,6 +156,7 @@ private:
     std::unordered_set<std::string> activeVisibleGlobals;
     std::unordered_set<std::string> visibleGlobalReads;
     std::vector<std::string> pendingFunctionQueue;
+    std::vector<std::unique_ptr<char[]>> mapLiteralTemplates;
     bool compilingStandaloneFn = false;
     bool disableOptimizations = false;
     bool allowFloatReassociation = false;

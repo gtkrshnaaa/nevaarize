@@ -1411,24 +1411,10 @@ extern "C" int64_t jit_detect_type(int64_t val) {
 /**
  * FNV-1a hash for arbitrary byte sequences.
  */
-static uint32_t jit_hash_bytes32(const char* data, int64_t len) {
-    uint32_t hash = 2166136261u;
-    for (int64_t i = 0; i < len; ++i) {
-        hash ^= static_cast<uint8_t>(data[i]);
-        hash *= 16777619u;
-    }
-    hash ^= hash >> 16;
-    hash *= 0x7feb352du;
-    hash ^= hash >> 15;
-    hash *= 0x846ca68bu;
-    hash ^= hash >> 16;
-    return hash == 0 ? 1u : hash;
-}
-
 static uint32_t jit_string_hash_cached(const JITString* s) {
     uint32_t cached = __atomic_load_n(const_cast<uint32_t*>(&s->padding), __ATOMIC_RELAXED);
     if (cached == 0) {
-        cached = jit_hash_bytes32(s->data, s->length);
+        cached = jitHashBytes32(s->data, static_cast<size_t>(s->length));
         __atomic_store_n(const_cast<uint32_t*>(&s->padding), cached, __ATOMIC_RELAXED);
     }
     return cached;
@@ -1531,6 +1517,58 @@ extern "C" void* jit_alloc_map(int64_t initial_capacity) {
     map->capacity = cap;
     map->size = 0;
     return static_cast<void*>(map->entries);
+}
+
+static void* jitMapCreateFromTemplateImpl(const JitMapLiteralTemplate* tpl,
+                                          int64_t value0, int64_t type0,
+                                          int64_t value1, int64_t type1) {
+    JITExecutionGuard guard;
+    if (!tpl || tpl->capacity == 0 || tpl->count > tpl->capacity) {
+        jit_raise_runtime_error("Invalid map literal template");
+    }
+    size_t totalBytes = sizeof(JITMap) + static_cast<size_t>(tpl->capacity - 1) * sizeof(JITMapEntry);
+    void* mem = jitGC.allocateDeferred(totalBytes);
+    if (!mem) jit_raise_runtime_error("Out of memory while allocating map");
+    JITMap* map = static_cast<JITMap*>(mem);
+    map->magic = JIT_MAP_MAGIC;
+    map->padding = 0;
+    map->capacity = tpl->capacity;
+    map->size = tpl->count;
+    for (uint32_t i = 0; i < tpl->count; ++i) {
+        const JitMapLiteralEntry& entry = tpl->entries[i];
+        JITMapEntry& target = map->entries[entry.slot];
+        target.key = entry.key;
+        if (entry.dynamicIndex < 0) {
+            target.value = entry.constantValue;
+            target.valType = entry.constantType;
+        } else if (entry.dynamicIndex == 0) {
+            target.value = value0;
+            target.valType = static_cast<int8_t>(type0);
+        } else {
+            target.value = value1;
+            target.valType = static_cast<int8_t>(type1);
+        }
+        target.state = 1;
+        target.keyType = 4;
+    }
+    return static_cast<void*>(map->entries);
+}
+
+extern "C" void* jit_map_create_const_template(const void* templatePtr) {
+    return jitMapCreateFromTemplateImpl(
+        static_cast<const JitMapLiteralTemplate*>(templatePtr), 0, 3, 0, 3);
+}
+
+extern "C" void* jit_map_create_template1(const void* templatePtr, int64_t value0, int64_t type0) {
+    return jitMapCreateFromTemplateImpl(
+        static_cast<const JitMapLiteralTemplate*>(templatePtr), value0, type0, 0, 3);
+}
+
+extern "C" void* jit_map_create_template2(const void* templatePtr,
+                                          int64_t value0, int64_t type0,
+                                          int64_t value1, int64_t type1) {
+    return jitMapCreateFromTemplateImpl(
+        static_cast<const JitMapLiteralTemplate*>(templatePtr), value0, type0, value1, type1);
 }
 
 /**

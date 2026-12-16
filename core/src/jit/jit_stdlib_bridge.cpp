@@ -1654,7 +1654,121 @@ extern "C" void* jit_io_input(const char* prompt) {
 }
 
 // --- JSON & CSV Bridges ---
-static void appendJsonStringView(std::string& out, const char* text, size_t length) {
+struct JitJsonOut {
+    char inlineBuffer[1024];
+    size_t inlineLength = 0;
+    bool heapMode = false;
+    std::string heap;
+
+    [[gnu::always_inline]] void clear() {
+        if (heapMode) heap.clear();
+        else inlineLength = 0;
+    }
+
+    [[gnu::always_inline]] void ensureHeap() {
+        if (heapMode) return;
+        heap.assign(inlineBuffer, inlineLength);
+        heapMode = true;
+        inlineLength = 0;
+    }
+
+    [[gnu::always_inline]] void push_back(char ch) {
+        if (!heapMode && inlineLength < sizeof(inlineBuffer)) {
+            inlineBuffer[inlineLength++] = ch;
+            return;
+        }
+        ensureHeap();
+        heap.push_back(ch);
+    }
+
+    [[gnu::always_inline]] void append(const char* data, size_t length) {
+        if (!heapMode && inlineLength + length <= sizeof(inlineBuffer)) {
+            if (length > 0) nevaarize::httpCopyBytes(inlineBuffer + inlineLength, data, length);
+            inlineLength += length;
+            return;
+        }
+        ensureHeap();
+        heap.append(data, length);
+    }
+
+    template <size_t N>
+    [[gnu::always_inline]] JitJsonOut& operator+=(const char (&literal)[N]) {
+        append(literal, N - 1);
+        return *this;
+    }
+
+    [[gnu::always_inline]] JitJsonOut& operator+=(const std::string& value) {
+        append(value.data(), value.size());
+        return *this;
+    }
+
+    [[gnu::always_inline]] size_t size() const {
+        return heapMode ? heap.size() : inlineLength;
+    }
+
+    [[gnu::always_inline]] const char* data() const {
+        return heapMode ? heap.data() : inlineBuffer;
+    }
+
+    [[gnu::always_inline]] void appendQuotedRaw(const char* text, size_t length) {
+        if (!heapMode && inlineLength + length + 2 <= sizeof(inlineBuffer)) {
+            char* destination = inlineBuffer + inlineLength;
+            destination[0] = '"';
+            if (length > 0) nevaarize::httpCopyBytes(destination + 1, text, length);
+            destination[length + 1] = '"';
+            inlineLength += length + 2;
+            return;
+        }
+        push_back('"');
+        append(text, length);
+        push_back('"');
+    }
+};
+
+static void appendJsonStringView(JitJsonOut& out, const char* text, size_t length) {
+    if (!out.heapMode && out.inlineLength + length + 2 <= sizeof(out.inlineBuffer)) {
+        char* destination = out.inlineBuffer + out.inlineLength;
+        destination[0] = '"';
+        for (size_t i = 0; i < length; ++i) {
+            unsigned char c = static_cast<unsigned char>(text[i]);
+            if (c < 0x20 || c == '"' || c == '\\') {
+                goto slowEscape;
+            }
+            destination[i + 1] = static_cast<char>(c);
+        }
+        destination[length + 1] = '"';
+        out.inlineLength += length + 2;
+        return;
+    }
+slowEscape:
+    out.push_back('"');
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    static const char hex[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out.push_back(hex[(c >> 4) & 0xF]);
+                    out.push_back(hex[c & 0xF]);
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+                break;
+        }
+    }
+    out.push_back('"');
+}
+
+template <typename Out>
+static void appendJsonStringView(Out& out, const char* text, size_t length) {
     bool needsEscape = false;
     for (size_t i = 0; i < length; ++i) {
         unsigned char c = static_cast<unsigned char>(text[i]);
@@ -1695,17 +1809,21 @@ static void appendJsonStringView(std::string& out, const char* text, size_t leng
     out.push_back('"');
 }
 
-static void appendJsonInt(std::string& out, int64_t value) {
-    char buffer[32];
-    auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
-    if (result.ec == std::errc()) {
-        out.append(buffer, static_cast<size_t>(result.ptr - buffer));
-    } else {
-        out += std::to_string(value);
-    }
+template <typename Out>
+static void appendJsonInt(Out& out, int64_t value) {
+    char buffer[24];
+    char* cursor = buffer + sizeof(buffer);
+    uint64_t magnitude = value < 0 ? (0ULL - static_cast<uint64_t>(value)) : static_cast<uint64_t>(value);
+    do {
+        *--cursor = static_cast<char>('0' + (magnitude % 10));
+        magnitude /= 10;
+    } while (magnitude != 0);
+    if (value < 0) *--cursor = '-';
+    out.append(cursor, static_cast<size_t>(buffer + sizeof(buffer) - cursor));
 }
 
-static void appendJsonFloat(std::string& out, double value) {
+template <typename Out>
+static void appendJsonFloat(Out& out, double value) {
     if (!std::isfinite(value)) {
         out += "null";
         return;
@@ -1720,6 +1838,30 @@ static void appendJsonFloat(std::string& out, double value) {
         number += ".0";
     }
     out += number;
+}
+
+template <typename Out>
+[[gnu::always_inline]] static bool appendJitJsonScalar(Out& out, int64_t val, int64_t type) {
+    switch (type) {
+        case 0:
+            appendJsonInt(out, val);
+            return true;
+        case 2:
+            out.append(val != 0 ? "true" : "false", val != 0 ? 4 : 5);
+            return true;
+        case 3:
+            out.append("null", 4);
+            return true;
+        case 4: {
+            const char* data = "";
+            size_t length = 0;
+            jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(val)), data, length);
+            appendJsonStringView(out, data ? data : "", length);
+            return true;
+        }
+        default:
+            return false;
+    }
 }
 
 static size_t jitJsonDepthLimit() {
@@ -1738,7 +1880,8 @@ struct JitJsonFastField {
     size_t keyLength;
 };
 
-static void appendJitJsonValue(std::string& out, int64_t val, int64_t type,
+template <typename Out>
+static void appendJitJsonValue(Out& out, int64_t val, int64_t type,
                                int depth, size_t depthLimit) {
     if (depthLimit != 0 && static_cast<size_t>(depth) > depthLimit) {
         out += "null";
@@ -1809,14 +1952,26 @@ static void appendJitJsonValue(std::string& out, int64_t val, int64_t type,
                             if (cmp != 0) return cmp < 0;
                             return a.keyLength < b.keyLength;
                         };
-                        if (count > 1) std::sort(fastFields, fastFields + count, lessField);
+                        for (size_t k = 1; k < count; ++k) {
+                            JitJsonFastField field = fastFields[k];
+                            size_t j = k;
+                            while (j > 0 && lessField(field, fastFields[j - 1])) {
+                                fastFields[j] = fastFields[j - 1];
+                                --j;
+                            }
+                            fastFields[j] = field;
+                        }
                         for (size_t i = 0; i < count; ++i) {
                             if (i > 0) out += ", ";
                             appendJsonStringView(out, fastFields[i].keyData, fastFields[i].keyLength);
                             out += ": ";
-                            appendJitJsonValue(out, fastFields[i].entry->value,
-                                               static_cast<int64_t>(fastFields[i].entry->valType),
-                                               depth + 1, depthLimit);
+                            const int64_t value = fastFields[i].entry->value;
+                            const int64_t valueType = static_cast<int64_t>(fastFields[i].entry->valType);
+                            if (depthLimit != 0 && static_cast<size_t>(depth + 1) > depthLimit) {
+                                out += "null";
+                            } else if (!appendJitJsonScalar(out, value, valueType)) {
+                                appendJitJsonValue(out, value, valueType, depth + 1, depthLimit);
+                            }
                         }
                         out.push_back('}');
                         return;
@@ -3195,17 +3350,7 @@ static std::string jitHttpJsonEscape(const std::string& input) {
 }
 
 static uint32_t jitHttpHashBytes(const char* data, size_t length) {
-    uint32_t hash = 2166136261u;
-    for (size_t i = 0; i < length; ++i) {
-        hash ^= static_cast<uint8_t>(data[i]);
-        hash *= 16777619u;
-    }
-    hash ^= hash >> 16;
-    hash *= 0x7feb352du;
-    hash ^= hash >> 15;
-    hash *= 0x846ca68bu;
-    hash ^= hash >> 16;
-    return hash == 0 ? 1u : hash;
+    return jitHashBytes32(data, length);
 }
 
 static uint32_t jitHttpStringHash(const JITString* s) {
@@ -3305,7 +3450,7 @@ static void* jitHttpAllocStringRaw(const char* data, size_t length, uint32_t* ha
     str->magic = JIT_STRING_MAGIC;
     str->capacity = static_cast<int64_t>(length);
     str->length = static_cast<int64_t>(length);
-    if (length > 0) std::memcpy(str->data, data, length);
+    if (length > 0) nevaarize::httpCopyBytes(str->data, data, length);
     str->data[length] = '\0';
     if (hashOut) {
         *hashOut = jitHttpHashBytes(str->data, length);
@@ -3590,9 +3735,10 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
         res.body = "null";
         if (!contentTypeSet) res.headers.setUnchecked("Content-Type", "application/json");
     } else if (haveBody) {
-        res.body.clear();
-        res.body.reserve(64);
-        appendJitJsonValue(res.body, bodyVal, bodyType, 0, jitJsonDepthLimit());
+        thread_local JitJsonOut jsonOut;
+        jsonOut.clear();
+        appendJitJsonValue(jsonOut, bodyVal, bodyType, 0, jitJsonDepthLimit());
+        res.body.assign(jsonOut.data(), jsonOut.size());
         if (!contentTypeSet) res.headers.setUnchecked("Content-Type", "application/json");
     } else {
         res.body.clear();
@@ -3653,15 +3799,19 @@ static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64
                         // Response envelope already populated status, headers, and body.
                     } else if (ret.type == 6 && ret.val != 0) {
                         res.setStatus(200);
-                        res.body.clear();
-                        res.body.reserve(64);
-                        appendJitJsonValue(res.body, ret.val, 6, 0, jitJsonDepthLimit());
+                        thread_local JitJsonOut mapJsonOut;
+                        mapJsonOut.clear();
+                        appendJitJsonValue(mapJsonOut, ret.val, 6, 0, jitJsonDepthLimit());
+                        res.body.assign(mapJsonOut.data(), mapJsonOut.size());
                         res.headers.setUnchecked("Content-Type", "application/json");
                     } else if (ret.type == 4 && ret.val != 0) {
-                        std::string bodyOut = jitHttpExtractString(ret.val);
+                        const char* bodyData = "";
+                        size_t bodyLength = 0;
+                        jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(ret.val)),
+                                                bodyData, bodyLength);
                         res.setStatus(200);
-                        bool jsonBody = !bodyOut.empty() && (bodyOut[0] == '{' || bodyOut[0] == '[');
-                        res.body = std::move(bodyOut);
+                        bool jsonBody = bodyLength > 0 && (bodyData[0] == '{' || bodyData[0] == '[');
+                        res.body.assign(bodyData ? bodyData : "", bodyLength);
                         res.headers.setUnchecked("Content-Type", jsonBody ? "application/json" : "text/plain");
                     } else if (ret.type == 0) {
                         res.setStatus(200);
