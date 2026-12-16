@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     g++ \
     clang \
+    libclang-rt-18-dev \
     make \
     valgrind \
     gdb \

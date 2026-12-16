@@ -26,6 +26,10 @@
 
 namespace nevaarize {
 
+#if defined(__x86_64__) && defined(__linux__)
+extern "C" thread_local uintptr_t nvaGcSpilledRegs[15] __attribute__((tls_model("initial-exec")));
+#endif
+
 /**
  * Memory region for allocation.
  */
@@ -410,6 +414,34 @@ public:
     void scanStackRoots() {
         if (!stackTop) return;
 
+#if defined(__x86_64__) && defined(__linux__) && (defined(__GNUC__) || defined(__clang__))
+        // Direct thread-local symbol addressing avoids clobbering a GPR while
+        // materialising a spill-buffer address under Clang debug builds.
+        __asm__ __volatile__(
+            "movq %%rax, %%fs:nvaGcSpilledRegs@TPOFF\n\t"
+            "movq %%rcx, %%fs:nvaGcSpilledRegs+8@TPOFF\n\t"
+            "movq %%rdx, %%fs:nvaGcSpilledRegs+16@TPOFF\n\t"
+            "movq %%rbx, %%fs:nvaGcSpilledRegs+24@TPOFF\n\t"
+            "movq %%rbp, %%fs:nvaGcSpilledRegs+32@TPOFF\n\t"
+            "movq %%rsi, %%fs:nvaGcSpilledRegs+40@TPOFF\n\t"
+            "movq %%rdi, %%fs:nvaGcSpilledRegs+48@TPOFF\n\t"
+            "movq %%r8, %%fs:nvaGcSpilledRegs+56@TPOFF\n\t"
+            "movq %%r9, %%fs:nvaGcSpilledRegs+64@TPOFF\n\t"
+            "movq %%r10, %%fs:nvaGcSpilledRegs+72@TPOFF\n\t"
+            "movq %%r11, %%fs:nvaGcSpilledRegs+80@TPOFF\n\t"
+            "movq %%r12, %%fs:nvaGcSpilledRegs+88@TPOFF\n\t"
+            "movq %%r13, %%fs:nvaGcSpilledRegs+96@TPOFF\n\t"
+            "movq %%r14, %%fs:nvaGcSpilledRegs+104@TPOFF\n\t"
+            "movq %%r15, %%fs:nvaGcSpilledRegs+112@TPOFF\n\t"
+            ::: "memory"
+        );
+        for (size_t i = 0; i < 15; ++i) {
+            uintptr_t reg = nvaGcSpilledRegs[i];
+            if (reg) {
+                scanCandidatePointer(reinterpret_cast<void*>(reg));
+            }
+        }
+#else
         volatile uintptr_t spilledRegs[15] = {0};
 #if defined(__x86_64__) || defined(_M_X64)
         __asm__ __volatile__(
@@ -442,6 +474,7 @@ public:
                 scanCandidatePointer(reinterpret_cast<void*>(spilledRegs[i]));
             }
         }
+#endif
 
         void* currentSp = nullptr;
 #if defined(__x86_64__) || defined(_M_X64)

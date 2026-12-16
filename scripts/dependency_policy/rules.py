@@ -10,7 +10,8 @@ optional ostream print queue random ranges ratio regex scoped_allocator
 semaphore set shared_mutex source_location span spanstream sstream stack
 stacktrace stdexcept stdfloat stop_token streambuf string string_view strstream
 syncstream system_error thread tuple type_traits typeindex typeinfo unordered_map
-unordered_set utility valarray variant vector version
+unordered_set utility valarray variant vector version contracts debugging
+hazard_pointer inplace_vector linalg rcu simd text_encoding
 cassert cctype cerrno cfenv cfloat cinttypes climits clocale cmath csetjmp
 csignal cstdarg cstddef cstdint cstdio cstdlib cstring ctime cuchar cwchar
 cwctype

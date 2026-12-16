@@ -17,7 +17,7 @@ from dependency_policy.binary_audit import audit_ldd_output
 
 VALID_MAKEFILE = """\
 BASELINE_ARCH ?= x86-64-v2
-CXXFLAGS := -std=c++23 -march=$(BASELINE_ARCH) -mtune=generic -fstack-protector-strong -D_FORTIFY_SOURCE=2
+CXXFLAGS := -std=c++26 -march=$(BASELINE_ARCH) -mtune=generic -fstack-protector-strong -D_FORTIFY_SOURCE=2
 INCLUDES := -Icore/include -Icore/stdlib/include
 SOURCE_GUARD := python3 scripts/check_dependencies.py --source-only
 BINARY_GUARD := python3 scripts/check_dependencies.py --binary $@ --binary-only
@@ -122,6 +122,11 @@ class DependencyGuardTests(unittest.TestCase):
         makefile = VALID_MAKEFILE.replace("x86-64-v2", "x86-64-v3", 1)
         self.write("Makefile", makefile)
         self.assert_rejected("BASELINE_ARCH must be pinned to x86-64-v2")
+
+    def test_rejects_outdated_cpp_standard_flag(self):
+        makefile = VALID_MAKEFILE.replace("-std=c++26", "-std=c++23")
+        self.write("Makefile", makefile)
+        self.assert_rejected("C++ standard flag must be -std=c++26 (found -std=c++23)")
 
     def test_rejects_missing_makefile_source_guard(self):
         makefile = VALID_MAKEFILE.replace("SOURCE_GUARD := python3 scripts/check_dependencies.py --source-only\n", "")

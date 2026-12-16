@@ -10,6 +10,7 @@ from .rules import (
 )
 
 MARCH_RE = re.compile(r"-march=([^\s]+)")
+STANDARD_FLAG_RE = re.compile(r"(?:^|\s)-std=([^\s\"']+)")
 MTUNE_RE = re.compile(r"-mtune=([^\s]+)")
 INCLUDE_FLAG_RE = re.compile(r"(?:^|\s)-I([^\s\"']+)")
 LIB_FLAG_RE = re.compile(r"(?<!\S)-l[A-Za-z0-9_+.-]+")
@@ -45,6 +46,7 @@ def audit_makefile(root: Path) -> list[str]:
 
     march_values: list[str] = []
     mtune_values: list[str] = []
+    standard_values: list[str] = []
     for lineno, line in enumerate(text.splitlines(), 1):
         if is_policy_definition_line(line):
             continue
@@ -57,6 +59,7 @@ def audit_makefile(root: Path) -> list[str]:
                 errors.append(f"Makefile:{lineno}: forbidden dependency/build token: {token}")
         march_values.extend(MARCH_RE.findall(line))
         mtune_values.extend(MTUNE_RE.findall(line))
+        standard_values.extend(STANDARD_FLAG_RE.findall(line))
         if FORBIDDEN_FLAG_RE.search(line):
             errors.append(f"Makefile:{lineno}: forbidden external compiler/include flag")
         for flag in LIB_FLAG_RE.findall(line):
@@ -75,6 +78,11 @@ def audit_makefile(root: Path) -> list[str]:
     for value in mtune_values:
         if value != "generic":
             errors.append(f"Makefile: forbidden -mtune value: {value}")
+    if not standard_values:
+        errors.append("Makefile: missing -std=c++26 language standard flag")
+    for value in standard_values:
+        if value != "c++26":
+            errors.append(f"Makefile: C++ standard flag must be -std=c++26 (found -std={value})")
     return errors
 
 

@@ -2,10 +2,10 @@
 # Native JIT Compiler Build System
 
 # Compiler settings
-CXX := g++
+CXX := clang++
 BASELINE_ARCH ?= x86-64-v2
-CXXFLAGS := -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
-CXXFLAGS_DEBUG := -std=c++23 -Wall -Wextra -Wpedantic -g -O0 -DDEBUG -fstack-protector-strong -MMD -MP
+CXXFLAGS := -std=c++26 -Wall -Wextra -Wpedantic -O3 -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
+CXXFLAGS_DEBUG := -std=c++26 -Wall -Wextra -Wpedantic -g -O0 -DDEBUG -fstack-protector-strong -MMD -MP
 
 # Directories
 SRC_DIR := core/src
@@ -50,11 +50,11 @@ TARGET_FUZZ_FRONTEND := $(BIN_DIR)/nevaarize-fuzz-frontend
 TARGET_FUZZ_JIT := $(BIN_DIR)/nevaarize-fuzz-jit
 TARGET_FUZZ_JSON := $(BIN_DIR)/nevaarize-fuzz-json
 
-CXXFLAGS_STRESS := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZE_STRESS_GC -MMD -MP
-CXXFLAGS_ASAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
-CXXFLAGS_UBSAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -DDEBUG -MMD -MP
-CXXFLAGS_TSAN := -std=c++23 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=thread -fno-pie -fno-omit-frame-pointer -DDEBUG -MMD -MP
-CXXFLAGS_FUZZ := -std=c++23 -Wall -Wextra -g -O1 -fsanitize=fuzzer,address -fno-omit-frame-pointer -DDEBUG
+CXXFLAGS_STRESS := -std=c++26 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZE_STRESS_GC -MMD -MP
+CXXFLAGS_ASAN := -std=c++26 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
+CXXFLAGS_UBSAN := -std=c++26 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -DDEBUG -MMD -MP
+CXXFLAGS_TSAN := -std=c++26 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=thread -fno-pie -fno-omit-frame-pointer -DDEBUG -MMD -MP
+CXXFLAGS_FUZZ := -std=c++26 -Wall -Wextra -g -O1 -fsanitize=fuzzer,address -fno-omit-frame-pointer -DDEBUG
 CLANG_FUZZ_OK := $(shell if command -v clang++ >/dev/null 2>&1; then f=$$(clang++ -print-file-name=libclang_rt.fuzzer-x86_64.a 2>/dev/null); if [ -f "$$f" ]; then echo yes; else echo no; fi; else echo no; fi)
 
 # Include path
@@ -69,6 +69,12 @@ endif
 ifeq ($(filter g++% clang++% c++%,$(notdir $(CXX))),)
 $(error CXX must be g++, clang++, or a versioned C++ compiler executable)
 endif
+POLICY_CXX26_STATUS := $(shell printf 'int main() { return 0; }\n' | $(CXX) -std=c++26 -x c++ -fsyntax-only - >/dev/null 2>&1; echo $$?)
+ifneq ($(POLICY_CXX26_STATUS),0)
+$(error C++26 mode is unavailable in $(CXX); install Clang 18+ or GCC 14+)
+endif
+UBSAN_FUNCTION_FLAG := $(shell printf 'int main() { return 0; }\n' | $(CXX) -std=c++26 -fsanitize=undefined -fno-sanitize=function -x c++ -fsyntax-only - >/dev/null 2>&1 && echo -fno-sanitize=function)
+CXXFLAGS_UBSAN += $(UBSAN_FUNCTION_FLAG)
 POLICY_FORBIDDEN_FLAGS := $(filter -march=native -mtune=native -isystem% -idirafter% -iquote% -include% -imacros% --sysroot% -l% -Wl% -Xlinker% -nostdinc% -I -I/% -I..%,$(CXXFLAGS) $(CXXFLAGS_DEBUG) $(CXXFLAGS_STRESS) $(CXXFLAGS_ASAN) $(CXXFLAGS_UBSAN) $(CXXFLAGS_TSAN) $(CXXFLAGS_FUZZ) $(INCLUDES))
 ifneq ($(POLICY_FORBIDDEN_FLAGS),)
 $(error Forbidden dependency policy compiler flags: $(POLICY_FORBIDDEN_FLAGS))
@@ -330,7 +336,7 @@ list:
 	@echo "" >> z_listing/listing.txt
 	@echo "This document contains a comprehensive listing of all source code files within" >> z_listing/listing.txt
 	@echo "the Nevaarize project, including core, examples, and languagebench." >> z_listing/listing.txt
-	@echo "Nevaarize is a high-performance, native JIT compiler language built with C++23." >> z_listing/listing.txt
+	@echo "Nevaarize is a high-performance, native JIT compiler language built with C++26." >> z_listing/listing.txt
 	@echo "" >> z_listing/listing.txt
 	@echo "Directory Structure Overview:" >> z_listing/listing.txt
 	@echo "1. core/include: Header files for the JIT compiler, Lexer, Parser, and IR." >> z_listing/listing.txt
@@ -358,7 +364,7 @@ core-list:
 	@echo "================================================================================" >> z_listing/core_listing.txt
 	@echo "" >> z_listing/core_listing.txt
 	@echo "This document contains a listing of all source code files within the core/ directory." >> z_listing/core_listing.txt
-	@echo "Nevaarize is a high-performance, native JIT compiler language built with C++23." >> z_listing/core_listing.txt
+	@echo "Nevaarize is a high-performance, native JIT compiler language built with C++26." >> z_listing/core_listing.txt
 	@echo "" >> z_listing/core_listing.txt
 	@echo "================================================================================" >> z_listing/core_listing.txt
 	@echo "" >> z_listing/core_listing.txt

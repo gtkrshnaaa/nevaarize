@@ -399,6 +399,9 @@ extern "C" void jit_print_array_no_newline(void* dataPtr) {
 // Thread-local garbage collector instance for JIT heap allocations
 // Ensures memory isolation and eliminates race conditions during async execution
 thread_local nevaarize::GarbageCollector jitGC;
+#if defined(__x86_64__) && defined(__linux__)
+extern "C" thread_local uintptr_t nvaGcSpilledRegs[15] __attribute__((tls_model("initial-exec"))) = {};
+#endif
 
 static void* jit_gc_alloc(size_t bytes, const char* context) {
     void* mem = jitGC.allocate(bytes);

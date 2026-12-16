@@ -7,17 +7,12 @@ set -e
 echo "Updating package lists..."
 sudo apt update
 
-echo "Installing Nevaarize build dependencies (C++23)..."
-sudo apt install -y g++-13 make time git curl wget
-
-# Set g++-13 as default if available (needs to be >= 13 for C++23)
-if command -v g++-13 &> /dev/null; then
-    sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-13 100
-fi
+echo "Installing Nevaarize build dependencies (C++26)..."
+sudo apt install -y clang build-essential make time git curl wget
 
 echo "Installing language runtimes and compilers..."
 
-# C/C++ (already handled by g++-13 above)
+# C/C++ (clang++ 18+ provides C++26 mode; gcc handles C benchmarks)
 
 # Rust
 if ! command -v rustc &> /dev/null; then
