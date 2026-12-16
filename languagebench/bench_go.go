@@ -89,7 +89,7 @@ func benchStruct() {
 }
 
 func main() {
-	fmt.Println(">>> Go 1.21 Benchmark Suite <<<")
+	fmt.Println(">>> Go Benchmark Suite <<<")
 	printHeader()
 	benchInt()
 	benchDouble()

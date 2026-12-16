@@ -96,7 +96,7 @@ function benchStruct()
     printResult("Struct Access", ops, sec)
 end
 
-print(">>> Lua 5.4 Benchmark Suite <<<")
+print(">>> Lua Benchmark Suite <<<")
 printHeader()
 benchInt()
 benchDouble()

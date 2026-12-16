@@ -88,7 +88,7 @@ public class BenchJava {
     }
 
     public static void main(String[] args) {
-        System.out.println(">>> Java 21 Benchmark Suite <<<");
+        System.out.println(">>> Java Benchmark Suite <<<");
         printHeader();
         benchInt();
         benchDouble();
