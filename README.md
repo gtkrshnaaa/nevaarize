@@ -63,37 +63,38 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 
 ## Performance Highlights
 
-> Benchmarks executed in an isolated Ubuntu 24.04 Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**.
-> Performance numbers are indicative and vary by hardware. See [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for historical results.
+> Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**.
+> Every process was pinned to CPU 0, warmed before each run, and compiled artifacts were built before timing.
+> Performance numbers are indicative and vary by hardware. See [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for the newest full results.
 
 | Category | Performance | Leader Margin |
 |----------|-------------|---------------|
-| **Integer Add** | **29,804M ops/sec** | **3.8x** over next fastest native runtime |
-| **Double Arith** | **15,274M ops/sec** | **1.9x** over next fastest native runtime |
-| **String Concat** | **3,118M ops/sec** | **2.5x** over C GCC |
-| **Array Push** | **880M ops/sec** | **2.0x** over C++26 Clang |
-| **Struct Access** | **130,315M ops/sec** | **15.7x** over Rust LLVM |
-| **Memory Usage** | **7.25 MB peak** | **26% less** than C GCC, lowest overall |
+| **Integer Add** | **31,153M ops/sec** | **3.9x** over Go 1.26 |
+| **Double Arith** | **15,131M ops/sec** | **2.0x** over Go 1.26 |
+| **String Concat** | **3,086M ops/sec** | **1.9x** over Zig 0.14 |
+| **Array Push** | **895M ops/sec** | **2.0x** over Zig 0.14 |
+| **Struct Access** | **128,153M ops/sec** | **15.5x** over Go 1.26 |
+| **Memory Usage** | **7.72 MB peak** | **Lowest overall**, 104 KB below Zig 0.14 |
 
 ### Comparison Table
 
 | Languages | Integer Add | Double Arith | String Concat | Array Push | Struct Access | Peak RAM |
 |-----------|-------------|--------------|---------------|------------|---------------|----------|
-| **Nevaarize** | **29,804M** | **15,274M** | **3,118M** | **880M** | **130,315M** | **7.25MB** |
-| C++26 Clang | 3,549M | 521M | 534M | 442M | 4,062M | 11.55MB |
-| C GCC | 3,937M | 504M | 1,271M | 420M | 4,182M | 9.79MB |
-| Rust (LLVM -O) | 7,910M | 2,085M | 998M | 349M | 8,302M | 10.49MB |
-| Go | 7,896M | 8,172M | 0.03M | 70M | 6,047M | 65.64MB |
-| Node.js | 2,094M | 1,515M | 10M | 46M | 1,704M | 102.47MB |
-| Python 3 | 50M | 34M | 26M | 27M | 33M | 49.11MB |
-| Zig (ReleaseFast)* | 4,044M | 1,041M | 1,413M | 344M | 4,053M | 7.8MB |
-| Java 21* | 3,725M | 518M | 0.06M | 56M | 990M | 626MB |
-| PHP 8 JIT* | 3,266M | 1,019M | 110M | 81M | 421M | 48.8MB |
-| LuaJIT* | 1,026M | 966M | 0.01M | 243M | 1,043M | 14.3MB |
-| PHP 8 Std* | 463M | 247M | 75M | 62M | 101M | 45.4MB |
-| Lua 5.4* | 208M | 146M | 0.04M | 65M | 98M | 21.6MB |
+| **Nevaarize** | **31,153M** | **15,131M** | **3,086M** | **895M** | **128,153M** | **7.72MB** |
+| C++26 Clang 21 | 3,417M | 505M | 630M | 452M | 4,175M | 12.02MB |
+| C GCC 15 | 4,073M | 502M | 790M | 421M | 4,130M | 10.06MB |
+| Rust 1.93 | 8,073M | 2,075M | 1,104M | 374M | 8,137M | 10.52MB |
+| Zig 0.14 (ReleaseFast) | 7,022M | 2,056M | 1,628M | 454M | 8,181M | 7.83MB |
+| Go 1.26 | 8,075M | 7,759M | 0.09M | 119M | 8,292M | 23.21MB |
+| Java 25 (OpenJDK) | 4,896M | 586M | 0.04M | 33M | 2,288M | 90.15MB |
+| Node.js 22 | 2,017M | 1,991M | 10M | 57M | 1,581M | 117.14MB |
+| PHP 8.5 JIT | 3,972M | 2,072M | 159M | 87M | 914M | 40.62MB |
+| LuaJIT 2.1 | 2,076M | 2,086M | 0.02M | 247M | 1,982M | 17.96MB |
+| PHP 8.5 Standard | 453M | 240M | 86M | 65M | 128M | 36.59MB |
+| Lua 5.4 | 248M | 174M | 0.05M | 74M | 123M | 22.18MB |
+| Python 3.14 | 64M | 40M | 28M | 31M | 45M | 49.40MB |
 
-> Current sandbox run covers C++26, C, Rust, Go, Node.js, and Python. Rows marked `*` are retained from the historical [`languagebench/battle_report.txt`](languagebench/battle_report.txt) because those runtimes are not installed in the current sandbox image. Nevaarize exceeds every listed value on all five metrics and uses the least peak RAM.
+> All benchmark languages were installed from Ubuntu 26.04 repositories and measured in the same resource-capped Docker session. Nevaarize leads all five performance metrics and has the lowest peak RAM.
 
 ---
 

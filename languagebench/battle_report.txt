@@ -1,12 +1,13 @@
 ================================================================================
                    ULTIMATE LANGUAGE BENCHMARK BATTLE
 ================================================================================
-Execution Date: Sat Mar  7 04:59:24 PM WIB 2026
+Execution Date: Wed Dec 16 05:10:33 UTC 2026
 
 SYSTEM SPECIFICATIONS:
-  OS:  Ubuntu 24.04.4 LTS
-  CPU: 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
-  RAM: 7635.43 MB
+  OS:  Ubuntu 26.04.1 LTS
+  CPU: Intel(R) Core(TM) Ultra 5 115U
+  RAM: 15029.9 MB
+  CPU Affinity: CPU 0 (pinned and warmed before each run)
 ================================================================================
 
 ================================================================================
@@ -16,38 +17,38 @@ Arch: JIT Compiled (Linux x86-64 Native) - High Performance
   -------------------------------------------------------------
   Benchmark       |     Performance     | Time
   -------------------------------------------------------------
-  Integer Add     | 4117254568 ops/sec | 0.24288 s
-  Double Arith    | 2077788495 ops/sec | 0.0481281 s
-  String Concat   | 474236171 ops/sec | 0.00105433 s
-  Array Push      | 3742767102 ops/sec | 0.000267182 s
-  Struct Access   | 1457649325 ops/sec | 0.0343018 s
+  Integer Add     | 31152806165 ops/sec | 0.0320998 s
+  Double Arith    | 15130534144 ops/sec | 0.00660915 s
+  String Concat   | 3085581693 ops/sec | 0.000162044 s
+  Array Push      | 895078856 ops/sec | 0.00111722 s
+  Struct Access   | 128152881261 ops/sec | 0.000390159 s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 4820 KB
+  Peak RAM : 7724 KB
   CPU Load : 100%
-  Total Time: 0.32 s
+  Total Time: 0.04 s
 
 ================================================================================
---- C++ (GCC -O3) ---
+--- C++ (Clang -O3, C++26) ---
 Arch: Native Machine Code (Compiled)
->>> C++23 Benchmark Suite <<<
+>>> C++26 Benchmark Suite <<<
   -------------------------------------------------------------
   Benchmark       |     Performance     | Time
   -------------------------------------------------------------
-  Integer Add     |   3102100295.62 OPS/sec | 0.3224s
-  Double Arith    |    463080180.13 OPS/sec | 0.2159s
-  String Concat   |    547356160.27 OPS/sec | 0.0009s
-  Array Push      |    347824393.20 OPS/sec | 0.0029s
-  Struct Access   |   2627825996.92 OPS/sec | 0.0190s
+  Integer Add     |   3416561733.81 OPS/sec | 0.2927s
+  Double Arith    |    505319694.98 OPS/sec | 0.1979s
+  String Concat   |    629872060.39 OPS/sec | 0.0008s
+  Array Push      |    451691789.01 OPS/sec | 0.0022s
+  Struct Access   |   4175043195.00 OPS/sec | 0.0120s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 11568 KB
-  CPU Load : 99%
-  Total Time: 0.56 s
+  Peak RAM : 12024 KB
+  CPU Load : 98%
+  Total Time: 0.50 s
 
 ================================================================================
 --- C (GCC -O3) ---
@@ -56,18 +57,18 @@ Arch: Native Machine Code (Compiled)
   -------------------------------------------------------------
   Benchmark       |     Performance     | Time
   -------------------------------------------------------------
-  Integer Add     |   3280053026.85 OPS/sec | 0.3049s
-  Double Arith    |    462440232.06 OPS/sec | 0.2162s
-  String Concat   |   1204746652.68 OPS/sec | 0.0004s
-  Array Push      |    427651610.69 OPS/sec | 0.0023s
-  Struct Access   |   2411467434.14 OPS/sec | 0.0207s
+  Integer Add     |   4073346701.14 OPS/sec | 0.2455s
+  Double Arith    |    502059092.44 OPS/sec | 0.1992s
+  String Concat   |    789871943.17 OPS/sec | 0.0006s
+  Array Push      |    421097666.87 OPS/sec | 0.0024s
+  Struct Access   |   4129797215.30 OPS/sec | 0.0121s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 9944 KB
-  CPU Load : 100%
-  Total Time: 0.54 s
+  Peak RAM : 10056 KB
+  CPU Load : 98%
+  Total Time: 0.46 s
 
 ================================================================================
 --- Rust ---
@@ -76,18 +77,18 @@ Arch: Native Machine Code (LLVM Optimized)
   -------------------------------------------------------------
   Benchmark       |     Performance | Time
   -------------------------------------------------------------
-  Integer Add     |   3904395381.69 OPS/sec | 0.2561s
-  Double Arith    |   1042853520.88 OPS/sec | 0.0959s
-  String Concat   |    993796720.87 OPS/sec | 0.0005s
-  Array Push      |    294250146.17 OPS/sec | 0.0034s
-  Struct Access   |   3816079907.49 OPS/sec | 0.0131s
+  Integer Add     |   8072599796.10 OPS/sec | 0.1239s
+  Double Arith    |   2074550550.70 OPS/sec | 0.0482s
+  String Concat   |   1103704030.73 OPS/sec | 0.0005s
+  Array Push      |    373676717.32 OPS/sec | 0.0027s
+  Struct Access   |   8137195723.81 OPS/sec | 0.0061s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 10400 KB
+  Peak RAM : 10524 KB
   CPU Load : 100%
-  Total Time: 0.37 s
+  Total Time: 0.18 s
 
 ================================================================================
 --- Zig ---
@@ -96,58 +97,58 @@ Arch: Native Machine Code (LLVM Optimized)
   -------------------------------------------------------------
   Benchmark       |     Performance | Time
   -------------------------------------------------------------
-  Integer Add     |   4044177822.05 OPS/sec | 0.2473s
-  Double Arith    |   1041708063.71 OPS/sec | 0.0960s
-  String Concat   |   1413783255.72 OPS/sec | 0.0004s
-  Array Push      |    344282788.37 OPS/sec | 0.0029s
-  Struct Access   |   4053082738.25 OPS/sec | 0.0123s
+  Integer Add     |   7022206950.01 OPS/sec | 0.1424s
+  Double Arith    |   2056442139.17 OPS/sec | 0.0486s
+  String Concat   |   1628362160.77 OPS/sec | 0.0003s
+  Array Push      |    453980455.23 OPS/sec | 0.0022s
+  Struct Access   |   8180948175.17 OPS/sec | 0.0061s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 7812 KB
+  Peak RAM : 7828 KB
   CPU Load : 100%
-  Total Time: 0.35 s
+  Total Time: 0.20 s
 
 ================================================================================
---- Go 1.21 ---
+--- Go ---
 Arch: Native Machine Code (Compiled + GC)
->>> Go 1.21 Benchmark Suite <<<
+>>> Go Benchmark Suite <<<
   -------------------------------------------------------------
   Benchmark       |     Performance     | Time
   -------------------------------------------------------------
-  Integer Add     |   3870974804.59 OPS/sec | 0.2583s
-  Double Arith    |   3762889778.94 OPS/sec | 0.0266s
-  String Concat   |        39064.28 OPS/sec | 12.7994s
-  Array Push      |     88911650.27 OPS/sec | 0.0112s
-  Struct Access   |   3766067266.93 OPS/sec | 0.0133s
+  Integer Add     |   8075341906.34 OPS/sec | 0.1238s
+  Double Arith    |   7758680217.46 OPS/sec | 0.0129s
+  String Concat   |        94380.88 OPS/sec | 5.2977s
+  Array Push      |    118585797.95 OPS/sec | 0.0084s
+  Struct Access   |   8291513702.06 OPS/sec | 0.0060s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 46304 KB
-  CPU Load : 193%
-  Total Time: 13.50 s
+  Peak RAM : 23208 KB
+  CPU Load : 99%
+  Total Time: 5.45 s
 
 ================================================================================
---- Java 21 ---
+--- Java ---
 Arch: JIT Compiled - HotSpot VM (Machine Code)
->>> Java 21 Benchmark Suite <<<
+>>> Java Benchmark Suite <<<
   -------------------------------------------------------------
   Benchmark       |     Performance | Time
   -------------------------------------------------------------
-  Integer Add     |   3725110562.03 OPS/sec | 0.2684s
-  Double Arith    |    518841420.05 OPS/sec | 0.1927s
-  String Concat   |        63048.62 OPS/sec | 7.9304s
-  Array Push      |     56684763.28 OPS/sec | 0.0176s
-  Struct Access   |    990466266.95 OPS/sec | 0.0505s
+  Integer Add     |   4896408257.35 OPS/sec | 0.2042s
+  Double Arith    |    585880468.20 OPS/sec | 0.1707s
+  String Concat   |        36955.71 OPS/sec | 13.5297s
+  Array Push      |     32874965.36 OPS/sec | 0.0304s
+  Struct Access   |   2287904084.47 OPS/sec | 0.0219s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 626040 KB
-  CPU Load : 105%
-  Total Time: 8.57 s
+  Peak RAM : 90148 KB
+  CPU Load : 99%
+  Total Time: 14.00 s
 
 ================================================================================
 --- Node.js ---
@@ -156,18 +157,18 @@ Arch: JIT Compiled - V8 Engine (Machine Code)
   -------------------------------------------------------------
   Benchmark       |     Performance     | Time
   -------------------------------------------------------------
-  Integer Add     | 1,257,835,559.26 OPS/sec | 0.7950s
-  Double Arith    | 1,017,888,525.63 OPS/sec | 0.0982s
-  String Concat   |   15,901,191.78 OPS/sec | 0.0314s
-  Array Push      |   57,696,436.32 OPS/sec | 0.0173s
-  Struct Access   | 1,119,673,478.13 OPS/sec | 0.0447s
+  Integer Add     | 2,016,582,730.85 OPS/sec | 0.4959s
+  Double Arith    | 1,991,499,919.87 OPS/sec | 0.0502s
+  String Concat   |   10,401,453.02 OPS/sec | 0.0481s
+  Array Push      |   57,345,779.28 OPS/sec | 0.0174s
+  Struct Access   | 1,580,644,614.69 OPS/sec | 0.0316s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 102496 KB
-  CPU Load : 90%
-  Total Time: 1.17 s
+  Peak RAM : 117140 KB
+  CPU Load : 99%
+  Total Time: 0.72 s
 
 ================================================================================
 --- PHP 8 (Standard) ---
@@ -176,18 +177,18 @@ Arch: Bytecode (Stack-based) - Zend (OpCache Only)
   -------------------------------------------------------------
   Benchmark       |     Performance | Time
   -------------------------------------------------------------
-  Integer Add     |  463,975,530.77 OPS/sec | 2.1553s
-  Double Arith    |  247,711,112.06 OPS/sec | 0.4037s
-  String Concat   |   75,472,415.16 OPS/sec | 0.0066s
-  Array Push      |   62,015,643.25 OPS/sec | 0.0161s
-  Struct Access   |  101,135,558.60 OPS/sec | 0.4944s
+  Integer Add     |  452,530,664.98 OPS/sec | 2.2098s
+  Double Arith    |  239,891,513.29 OPS/sec | 0.4169s
+  String Concat   |   86,252,858.44 OPS/sec | 0.0058s
+  Array Push      |   65,282,012.17 OPS/sec | 0.0153s
+  Struct Access   |  128,360,151.13 OPS/sec | 0.3895s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 45444 KB
-  CPU Load : 97%
-  Total Time: 3.17 s
+  Peak RAM : 36592 KB
+  CPU Load : 99%
+  Total Time: 3.05 s
 
 ================================================================================
 --- PHP 8 (JIT) ---
@@ -196,58 +197,58 @@ Arch: Zend Engine + JIT Enabled (Max Power)
   -------------------------------------------------------------
   Benchmark       |     Performance | Time
   -------------------------------------------------------------
-  Integer Add     | 3,266,172,181.92 OPS/sec | 0.3062s
-  Double Arith    | 1,019,576,689.99 OPS/sec | 0.0981s
-  String Concat   |  110,498,551.03 OPS/sec | 0.0045s
-  Array Push      |   81,545,717.90 OPS/sec | 0.0123s
-  Struct Access   |  421,798,376.08 OPS/sec | 0.1185s
+  Integer Add     | 3,971,893,832.93 OPS/sec | 0.2518s
+  Double Arith    | 2,071,762,549.95 OPS/sec | 0.0483s
+  String Concat   |  158,574,820.42 OPS/sec | 0.0032s
+  Array Push      |   87,266,795.66 OPS/sec | 0.0115s
+  Struct Access   |  914,042,634.80 OPS/sec | 0.0547s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 48808 KB
-  CPU Load : 99%
-  Total Time: 0.56 s
+  Peak RAM : 40616 KB
+  CPU Load : 100%
+  Total Time: 0.38 s
 
 ================================================================================
 --- Lua 5.4 ---
 Arch: Bytecode (Register-based) - Standard Interpreter
->>> Lua 5.4 Benchmark Suite <<<
+>>> Lua Benchmark Suite <<<
   -------------------------------------------------------------
   Benchmark       |     Performance | Time
   -------------------------------------------------------------
-  Integer Add     |  208,688,407.96 OPS/sec | 4.7918s
-  Double Arith    |  146,690,587.01 OPS/sec | 0.6817s
-  String Concat   |       45,216.38 OPS/sec | 11.0579s
-  Array Push      |   65,923,923.79 OPS/sec | 0.0152s
-  Struct Access   |   98,229,318.31 OPS/sec | 0.5090s
+  Integer Add     |  248,032,543.85 OPS/sec | 4.0317s
+  Double Arith    |  173,522,241.21 OPS/sec | 0.5763s
+  String Concat   |       51,780.45 OPS/sec | 9.6562s
+  Array Push      |   74,399,226.25 OPS/sec | 0.0134s
+  Struct Access   |  122,739,144.95 OPS/sec | 0.4074s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 21612 KB
+  Peak RAM : 22180 KB
   CPU Load : 99%
-  Total Time: 17.06 s
+  Total Time: 14.77 s
 
 ================================================================================
 --- LuaJIT (2.1-dev) ---
 Arch: JIT Compiled - Trace-based Compiler
->>> Lua 5.4 Benchmark Suite <<<
+>>> Lua Benchmark Suite <<<
   -------------------------------------------------------------
   Benchmark       |     Performance | Time
   -------------------------------------------------------------
-  Integer Add     | 1,026,233,609.77 OPS/sec | 0.9744s
-  Double Arith    |  966,006,240.40 OPS/sec | 0.1035s
-  String Concat   |       19,414.23 OPS/sec | 25.7543s
-  Array Push      |  243,368,216.11 OPS/sec | 0.0041s
-  Struct Access   | 1,043,079,169.71 OPS/sec | 0.0479s
+  Integer Add     | 2,076,325,733.98 OPS/sec | 0.4816s
+  Double Arith    | 2,086,027,785.89 OPS/sec | 0.0479s
+  String Concat   |       21,798.87 OPS/sec | 22.9370s
+  Array Push      |  246,609,124.54 OPS/sec | 0.0041s
+  Struct Access   | 1,982,317,725.89 OPS/sec | 0.0252s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 14384 KB
+  Peak RAM : 17956 KB
   CPU Load : 99%
-  Total Time: 26.92 s
+  Total Time: 23.63 s
 
 ================================================================================
 --- Python 3 ---
@@ -256,18 +257,18 @@ Arch: Bytecode (Stack-based) - CPython Interpreter
   -------------------------------------------------------------
   Benchmark       |     Performance | Time
   -------------------------------------------------------------
-  Integer Add     |   49,859,407.02 OPS/sec | 20.0564s
-  Double Arith    |   34,815,930.13 OPS/sec | 2.8722s
-  String Concat   |   24,006,685.21 OPS/sec | 0.0208s
-  Array Push      |   28,476,888.82 OPS/sec | 0.0351s
-  Struct Access   |   34,316,713.27 OPS/sec | 1.4570s
+  Integer Add     |   63,516,048.72 OPS/sec | 15.7441s
+  Double Arith    |   40,197,345.65 OPS/sec | 2.4877s
+  String Concat   |   28,104,045.78 OPS/sec | 0.0178s
+  Array Push      |   30,683,219.09 OPS/sec | 0.0326s
+  Struct Access   |   44,821,120.69 OPS/sec | 1.1155s
   -------------------------------------------------------------
 
 
 [System Resources]
-  Peak RAM : 49636 KB
+  Peak RAM : 49404 KB
   CPU Load : 99%
-  Total Time: 24.46 s
+  Total Time: 19.41 s
 
 ================================================================================
 Benchmark Complete.

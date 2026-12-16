@@ -231,8 +231,8 @@ print("Performance:", int(opsPerSec / 1000000), "M ops/sec")</code></pre>
                 <hr>
                 
                 <h2>Performance</h2>
-                <p><em>Benchmarks executed natively on: Intel i5-1135G7 @ 2.40GHz | Ubuntu 24.04.4 LTS | 8GB RAM</em></p>
-                <p><a href="https://github.com/gtkrshnaaa/nevaarize/commit/e1fc8574ce6aeca125e622483329b6bd7b20e387" target="_blank">View Benchmark Validation Commit</a></p>
+                <p><em>Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox: Intel Core Ultra 5 115U | 15 GB RAM | CPU 0 pinned and warmed before every run</em></p>
+                <p><a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report.txt" target="_blank">View Latest Benchmark Battle Record</a></p>
                 
                 <div class="table-wrapper"><table>
                     <thead>
@@ -245,22 +245,22 @@ print("Performance:", int(opsPerSec / 1000000), "M ops/sec")</code></pre>
                     <tbody>
                         <tr>
                             <td>Native JIT Integer Add</td>
-                            <td>4100M ops/sec</td>
+                            <td>31,153M ops/sec</td>
                             <td>Direct Linux x86-64 machine code</td>
                         </tr>
                         <tr>
                             <td>Dynamic Array Push</td>
-                            <td>3753M ops/sec</td>
-                            <td>Fastest among 13+ languages</td>
+                            <td>895M ops/sec</td>
+                            <td>Fastest among 13 benchmarked runtimes</td>
                         </tr>
                         <tr>
                             <td>Double Arithmetic</td>
-                            <td>2080M ops/sec</td>
+                            <td>15,131M ops/sec</td>
                             <td>SIMD-pipelined FP operation</td>
                         </tr>
                         <tr>
                             <td>Peak Memory Usage</td>
-                            <td>5.08 MB</td>
+                            <td>7.72 MB</td>
                             <td>Ultra-low footprint JIT</td>
                         </tr>
                     </tbody>
