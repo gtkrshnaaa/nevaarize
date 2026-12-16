@@ -338,10 +338,19 @@ public:
         GCHeader* cur = objectList;
         while (cur) {
             GCHeader* next = cur->next;
-            rawFree(cur, sizeof(GCHeader) + cur->size());
+            rawRelease(cur, sizeof(GCHeader) + cur->size());
             cur = next;
         }
         objectList = nullptr;
+        for (void*& list : freeLists) {
+            void* node = list;
+            while (node) {
+                void* next = *reinterpret_cast<void**>(node);
+                std::free(node);
+                node = next;
+            }
+            list = nullptr;
+        }
     }
 
     GarbageCollector(const GarbageCollector&) = delete;
@@ -396,8 +405,11 @@ public:
         if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) || size >= (1ull << 62)) {
             return nullptr;
         }
+        if (nvaGcRuntimeGuardDepth > 0) {
+            return allocateDeferred(size);
+        }
         size_t totalSize = sizeof(GCHeader) + size;
-        const bool collectionsDeferred = nvaGcRuntimeGuardDepth > 0;
+        const bool collectionsDeferred = false;
         auto exceedsBudget = [&]() {
             if (byteBudget == 0) return false;
             if (liveBytes >= byteBudget) return size > 0;
@@ -444,6 +456,9 @@ public:
         objectList = header;
 
         uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
+        if (totalSize < MMAP_THRESHOLD) {
+            std::memset(payload, 0, size);
+        }
         insertPayload(reinterpret_cast<uintptr_t>(payload));
 
         liveObjects++;
@@ -452,6 +467,36 @@ public:
         allocsSinceCollect++;
         bytesSinceCollect += totalSize;
 
+        return payload;
+    }
+
+    void* allocateDeferred(size_t size) {
+        if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) || size >= (1ull << 62)) {
+            return nullptr;
+        }
+        size_t totalSize = sizeof(GCHeader) + size;
+        if (byteBudget != 0) {
+            if (liveBytes >= byteBudget || size > byteBudget - liveBytes) {
+                return nullptr;
+            }
+        }
+        void* ptr = rawAllocate(totalSize);
+        if (!ptr) return nullptr;
+        GCHeader* header = static_cast<GCHeader*>(ptr);
+        header->sizeAndMark = 0;
+        header->setSize(size);
+        header->next = objectList;
+        objectList = header;
+        uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
+        if (totalSize < MMAP_THRESHOLD) {
+            std::memset(payload, 0, size);
+        }
+        insertPayload(reinterpret_cast<uintptr_t>(payload));
+        liveObjects++;
+        liveBytes += size;
+        totalAllocated += size;
+        allocsSinceCollect++;
+        bytesSinceCollect += totalSize;
         return payload;
     }
 
@@ -853,7 +898,21 @@ public:
     bool isTrackedPayload(uintptr_t addr) const { return containsPayload(addr); }
 
 private:
-    static void* rawAllocate(size_t totalSize) {
+    static constexpr size_t POOL_MAX_TOTAL = 512;
+    static constexpr size_t POOL_CLASSES = POOL_MAX_TOTAL / 16;
+
+    void* rawAllocate(size_t totalSize) {
+        if (totalSize <= POOL_MAX_TOTAL) {
+            size_t classSize = (totalSize + 15u) & ~static_cast<size_t>(15u);
+            size_t index = (classSize / 16u) - 1u;
+            void*& head = freeLists[index];
+            if (head) {
+                void* ptr = head;
+                head = *reinterpret_cast<void**>(ptr);
+                return ptr;
+            }
+            return std::malloc(classSize);
+        }
 #if defined(__linux__)
         if (totalSize >= MMAP_THRESHOLD) {
             void* ptr = ::mmap(nullptr, totalSize, PROT_READ | PROT_WRITE,
@@ -861,10 +920,28 @@ private:
             return ptr == MAP_FAILED ? nullptr : ptr;
         }
 #endif
-        return std::calloc(1, totalSize);
+        return std::malloc(totalSize);
     }
 
-    static void rawFree(void* ptr, size_t totalSize) {
+    void rawFree(void* ptr, size_t totalSize) {
+        if (!ptr) return;
+        if (totalSize <= POOL_MAX_TOTAL) {
+            size_t classSize = (totalSize + 15u) & ~static_cast<size_t>(15u);
+            size_t index = (classSize / 16u) - 1u;
+            *reinterpret_cast<void**>(ptr) = freeLists[index];
+            freeLists[index] = ptr;
+            return;
+        }
+#if defined(__linux__)
+        if (totalSize >= MMAP_THRESHOLD) {
+            ::munmap(ptr, totalSize);
+            return;
+        }
+#endif
+        std::free(ptr);
+    }
+
+    static void rawRelease(void* ptr, size_t totalSize) {
         if (!ptr) return;
 #if defined(__linux__)
         if (totalSize >= MMAP_THRESHOLD) {
@@ -879,10 +956,8 @@ private:
     static constexpr uintptr_t TOMBSTONE_BUCKET = 1;
 
     static inline size_t hashPtr(uintptr_t addr) {
-        uint64_t x = static_cast<uint64_t>(addr) >> 3;
-        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
-        x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
-        return static_cast<size_t>(x ^ (x >> 31));
+        uint64_t x = static_cast<uint64_t>(addr >> 4);
+        return static_cast<size_t>(x * 0x9E3779B97F4A7C15ULL);
     }
 
     void rehashTable(size_t requestedSize = 0) {
@@ -1004,6 +1079,7 @@ private:
     size_t gcInhibitCount;
     std::vector<uintptr_t> buckets;
     std::vector<uintptr_t> liveScratch;
+    void* freeLists[POOL_CLASSES] = {};
     size_t bucketCount;
     size_t tombstoneCount = 0;
     size_t tableSize;
