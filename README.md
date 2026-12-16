@@ -100,7 +100,12 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 - **C++23 Compiler**: GCC 13+ or Clang 16+
 - **Linux x86-64 CPU**: x86-64-v2 baseline required (SSE4.2 and POPCNT); SIMD helpers use scalar-safe baseline code unless built for a higher target
 - **Linux**: Primary supported platform
+- **Build tooling**: `make` and Python 3 for the strict dependency policy guard; Python is not a runtime dependency
 - **Runtime dependencies**: None; the binary links only the system C/C++ runtime libraries
+
+### Strict Zero-External-Dependency Policy
+
+Only the C++23 standard library, compiler intrinsic headers, and allowlisted Linux/POSIX interfaces are permitted. External headers, `-l` link flags, dynamic loading APIs, vendored directories, package manifests, prebuilt archives, and third-party build systems are rejected before compilation by the Makefile policy gate and after linking by the binary linkage audit. The complete allowlist and enforcement contract live in [`docs/internals/dependency-policy.md`](docs/internals/dependency-policy.md).
 
 ### Build & Run
 
@@ -144,6 +149,9 @@ The sandbox runner (`scripts/test.sh`) automatically probes host capacity and en
 ./scripts/test.sh clean-build
 ./scripts/test.sh build-tsan
 ./scripts/test.sh tsan tests/golden/07_async_concurrency.nva
+
+# Run the strict C++ stdlib-only dependency policy guard
+./scripts/test.sh deps-check
 
 # Run the computational adequacy suite (weighted 100/100 gate)
 ./scripts/test.sh adequacy

@@ -26,7 +26,8 @@ This document records the remediation of the C++ engine and standard library aud
 
 Run inside the 50% free-capacity Docker sandbox:
 
-- `./scripts/test.sh adequacy`: deterministically scores 100/100 across semantics, differential oracle parity, resource policy, universality witnesses (Rule 110 and Brainfuck), HTTP hardening concurrency, and regression/portability checks.
+- `./scripts/test.sh deps-check`: enforces the strict C++ stdlib-only dependency policy over source includes, manifests, vendored artifacts, Makefile flags, command-line overrides, guard self-tests, and binary dynamic linkage. See `docs/internals/dependency-policy.md`.
+- `./scripts/test.sh adequacy`: deterministically scores 100/100 across semantics, differential oracle parity, resource policy, universality witnesses (Rule 110 and Brainfuck), HTTP hardening concurrency, strict dependency policy, and regression/portability checks.
 - `./scripts/test.sh all`: golden, negative, and torture suites.
 - `./scripts/test.sh harness`: protocol, jobs, sessions, capability matrix, transports, worker isolation, and invalid input tests.
 - `./scripts/test.sh stress-gc-suite`: golden and torture suites with collection forced every two allocations.
