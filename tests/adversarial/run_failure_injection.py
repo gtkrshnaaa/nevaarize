@@ -124,6 +124,16 @@ try {
 } catch (e) { caught = 1 }
 print("MMAP", caught)
 """
+    depth_source = """func descend(n) {
+    if (n <= 0) { return 0 }
+    return 1 + descend(n - 1)
+}
+caught = 0
+try {
+    v = descend(1000)
+} catch (e) { caught = 1 }
+print("DEPTH", caught)
+"""
 
     results: list[tuple[str, bool, str]] = []
     with tempfile.TemporaryDirectory(prefix="nevaarize-failure-") as tmp_dir:
@@ -158,6 +168,13 @@ print("MMAP", caught)
                 ok = rc == 0 and out == "MMAP 1"
                 results.append((f"{label}: mmap failure caught cleanly under RLIMIT_AS", ok,
                                 "" if ok else f"rc={rc} out={out!r} elapsed={elapsed:.2f}s err={err[:200]!r}"))
+
+            rc, out, err, elapsed = run_script(
+                binary, tmp, f"{label}-depth", depth_source,
+                {"NEVAARIZE_MAX_CALL_DEPTH": "16"}, timeout=45)
+            ok = rc == 0 and out == "DEPTH 1"
+            results.append((f"{label}: call-depth boundary caught cleanly", ok,
+                            "" if ok else f"rc={rc} out={out!r} elapsed={elapsed:.2f}s err={err[:200]!r}"))
 
     failed = [r for r in results if not r[1]]
     for name, ok, detail in results:

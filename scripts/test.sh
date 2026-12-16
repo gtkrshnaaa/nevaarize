@@ -346,6 +346,11 @@ case "$MODE" in
         echo "[OK] Full example corpus passed under stress-GC."
         ;;
 
+    examples-valgrind)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release-dynamic && python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-dynamic --valgrind --jobs 4 --timeout 300"
+        echo "[OK] Full example corpus passed under Valgrind."
+        ;;
+
     contract)
         run_sandbox bash -c "
             set -euo pipefail
@@ -512,6 +517,7 @@ case "$MODE" in
         echo "  failure-injection     Run low-memory, dead-temp liveness, OOM, and mmap failure tests"
         echo "  adversarial           Run boundary matrix across JIT, no-opt, evaluator & stress-GC"
         echo "  examples-stress       Run full example corpus under STRESS_GC"
+        echo "  examples-valgrind     Run full example corpus under Valgrind memcheck"
         echo "  contract              Run --verify-jit parity, invariants & adversarial contract gates"
         echo "  diff [N] [seed]       Run N differential random programs against reference oracle"
         echo "  fuzz [seconds]        Run libFuzzer on frontend and JIT for N seconds each"

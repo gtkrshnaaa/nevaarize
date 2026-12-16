@@ -52,6 +52,7 @@ TARGET_FUZZ_JIT := $(BIN_DIR)/nevaarize-fuzz-jit
 TARGET_FUZZ_JSON := $(BIN_DIR)/nevaarize-fuzz-json
 TARGET_INVARIANTS := $(BIN_DIR)/nevaarize-gc-invariants
 TARGET_CODEGEN_INVARIANTS := $(BIN_DIR)/nevaarize-codegen-invariants
+TARGET_RELEASE_DYNAMIC := $(BIN_DIR)/nevaarize-dynamic
 
 CXXFLAGS_STRESS := -std=c++26 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZE_STRESS_GC -MMD -MP
 CXXFLAGS_ASAN := -std=c++26 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
@@ -222,6 +223,14 @@ $(TARGET_FUZZ_JSON): tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURC
 		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
+
+# Dynamically linked optimized build for Valgrind full-corpus verification.
+.PHONY: release-dynamic
+release-dynamic: $(TARGET_RELEASE_DYNAMIC)
+
+$(TARGET_RELEASE_DYNAMIC): $(OBJECTS) | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $(OBJECTS) -o $@
+	@echo "Dynamic release build complete: $@"
 
 # Mechanically checked GC and codegen invariant harnesses
 .PHONY: invariants
