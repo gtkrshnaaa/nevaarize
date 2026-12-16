@@ -1730,6 +1730,14 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
         buf.emit32(static_cast<uint32_t>(fastStringFlagSlot));
         buf.emit32(1);
+        // Scrub dead helper stack slots so conservative GC cannot retain
+        // unreachable values left by the reserve runtime call.
+        buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xEC); buf.emit32(1024); // sub rsp, 1024
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE7); // mov rdi, rsp
+        buf.emit8(0x31); buf.emit8(0xC0); // xor eax, eax
+        buf.emit8(0xB9); buf.emit32(128); // mov ecx, 128
+        buf.emit8(0xFC); buf.emit8(0xF3); buf.emit8(0xAB); // cld; rep stosq
+        buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xC4); buf.emit32(1024); // add rsp, 1024
         size_t skipReserveTarget = buf.getOffset();
         buf.patch32(skipReserve1, static_cast<uint32_t>(skipReserveTarget - (skipReserve1 + 4)));
         buf.patch32(skipReserve2, static_cast<uint32_t>(skipReserveTarget - (skipReserve2 + 4)));
@@ -2211,12 +2219,24 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x0F); buf.emit8(0x8F); // jg slow
             size_t capSlowPatch = buf.getOffset(); buf.emit32(0);
 
-            buf.emit8(0x83); buf.emit8(0x7F); buf.emit8(0xEC); buf.emit8(0); // cmpl $0, [rdi-20] elemType
+            buf.emit8(0x81); buf.emit8(0x7F); buf.emit8(0xEC);
+            buf.emit32(static_cast<uint32_t>(JIT_ARRAY_PACKED_INT)); // cmpl $254, [rdi-20] elemType
             buf.emit8(0x0F); buf.emit8(0x85);
             size_t elemSlowPatch = buf.getOffset(); buf.emit32(0);
 
-            // r9 = data + size*8
-            buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x0C); buf.emit8(0xCF);
+            std::vector<size_t> rangeSlowPatches;
+            emitMovRR(X64Reg::RAX, lReg);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC0); buf.emit8(static_cast<uint8_t>(ARRAY_PUSH_BLOCK - 1)); // rax = last
+            buf.emit8(0x48); buf.emit8(0x3D); buf.emit32(0x7FFFFFFFu); // cmp rax, INT32_MAX
+            buf.emit8(0x0F); buf.emit8(0x8F);
+            rangeSlowPatches.push_back(buf.getOffset()); buf.emit32(0);
+            emitMovRR(X64Reg::RAX, lReg);
+            buf.emit8(0x48); buf.emit8(0x3D); buf.emit32(0x80000000u); // cmp rax, -2147483648
+            buf.emit8(0x0F); buf.emit8(0x8C);
+            rangeSlowPatches.push_back(buf.getOffset()); buf.emit32(0);
+
+            // r9 = data + size*4
+            buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x0C); buf.emit8(0x8F);
             emitMovRR(X64Reg::RAX, lReg);
             buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x40); buf.emit8(0x01); // lea r8, [rax+1]
             buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x50); buf.emit8(0x02); // lea r10, [rax+2]
@@ -2224,7 +2244,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             auto emitStoreR9 = [&](int off, X64Reg src) {
                 uint8_t code = static_cast<uint8_t>(src) & 0x7;
                 bool hi = static_cast<uint8_t>(src) >= 8;
-                buf.emit8(0x49 | (hi ? 0x04 : 0));
+                buf.emit8(0x41 | (hi ? 0x04 : 0));
                 buf.emit8(0x89);
                 if (off == 0) {
                     buf.emit8((code << 3) | 0x01);
@@ -2236,15 +2256,15 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             constexpr int GROUPS = ARRAY_PUSH_BLOCK / 4;
             for (int g = 0; g < GROUPS; ++g) {
                 emitStoreR9(0, X64Reg::RAX);
-                emitStoreR9(8, X64Reg::R8);
-                emitStoreR9(16, X64Reg::R10);
-                emitStoreR9(24, X64Reg::RCX);
+                emitStoreR9(4, X64Reg::R8);
+                emitStoreR9(8, X64Reg::R10);
+                emitStoreR9(12, X64Reg::RCX);
                 if (g + 1 < GROUPS) {
                     buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC0); buf.emit8(0x04); // add rax, 4
                     buf.emit8(0x49); buf.emit8(0x83); buf.emit8(0xC0); buf.emit8(0x04); // add r8, 4
                     buf.emit8(0x49); buf.emit8(0x83); buf.emit8(0xC2); buf.emit8(0x04); // add r10, 4
                     buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC1); buf.emit8(0x04); // add rcx, 4
-                    buf.emit8(0x49); buf.emit8(0x83); buf.emit8(0xC1); buf.emit8(0x20); // add r9, 32
+                    buf.emit8(0x49); buf.emit8(0x83); buf.emit8(0xC1); buf.emit8(0x10); // add r9, 16
                 }
             }
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0x47); buf.emit8(0xF8); buf.emit8(static_cast<uint8_t>(ARRAY_PUSH_BLOCK)); // add qword [rdi-8], 64
@@ -2260,6 +2280,9 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.patch32(typeSlowPatch, static_cast<uint32_t>(scalarStart - (typeSlowPatch + 4)));
             buf.patch32(capSlowPatch, static_cast<uint32_t>(scalarStart - (capSlowPatch + 4)));
             buf.patch32(elemSlowPatch, static_cast<uint32_t>(scalarStart - (elemSlowPatch + 4)));
+            for (size_t p : rangeSlowPatches) {
+                buf.patch32(p, static_cast<uint32_t>(scalarStart - (p + 4)));
+            }
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }

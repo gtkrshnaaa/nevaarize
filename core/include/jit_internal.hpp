@@ -124,6 +124,7 @@ constexpr uint32_t JIT_ARRAY_MAGIC  = 0x41525259;
 constexpr uint32_t JIT_MAP_MAGIC    = 0x4D415053;
 constexpr uint32_t JIT_STRUCT_MAGIC = 0x53545255;
 constexpr uint32_t JIT_TASK_MAGIC   = 0x5441534B;
+constexpr uint32_t JIT_ARRAY_PACKED_INT = 254u;
 
 constexpr int64_t JIT_DEFAULT_MAX_CALL_DEPTH = 4096;
 
@@ -169,15 +170,38 @@ inline bool jit_array_is_mixed(const JITArray* arr) {
     return arr && arr->elemType == 255u;
 }
 
+inline bool jit_array_is_packed_int(const JITArray* arr) {
+    return arr && arr->elemType == JIT_ARRAY_PACKED_INT;
+}
+
+inline int64_t jit_array_load_value(const JITArray* arr, int64_t index) {
+    if (!arr) return 0;
+    if (arr->elemType == JIT_ARRAY_PACKED_INT) {
+        return static_cast<int64_t>(reinterpret_cast<const int32_t*>(arr->data)[index]);
+    }
+    return arr->data[index];
+}
+
+inline void jit_array_store_value(JITArray* arr, int64_t index, int64_t value) {
+    if (arr->elemType == JIT_ARRAY_PACKED_INT) {
+        reinterpret_cast<int32_t*>(arr->data)[index] = static_cast<int32_t>(value);
+    } else {
+        arr->data[index] = value;
+    }
+}
+
 inline uint8_t jit_array_elem_type(const JITArray* arr, int64_t index) {
     if (!arr) return 0;
+    if (arr->elemType == JIT_ARRAY_PACKED_INT) return 0;
     if (arr->elemType != 255u) return static_cast<uint8_t>(arr->elemType);
     return jit_array_type_tags(const_cast<JITArray*>(arr))[index];
 }
 
 inline size_t jit_array_alloc_bytes(int64_t capacity, uint32_t elemType = 255u) {
-    size_t tags = (elemType == 255u) ? static_cast<size_t>(capacity > 0 ? capacity : 0) : 0;
-    return sizeof(JITArray) + (capacity > 0 ? capacity - 1 : 0) * sizeof(int64_t) + tags;
+    size_t cap = static_cast<size_t>(capacity > 0 ? capacity : 0);
+    size_t dataBytes = (elemType == JIT_ARRAY_PACKED_INT) ? cap * sizeof(int32_t) : cap * sizeof(int64_t);
+    size_t tags = (elemType == 255u) ? cap : 0;
+    return offsetof(JITArray, data) + dataBytes + tags;
 }
 
 inline size_t jit_string_alloc_bytes(int64_t length) {

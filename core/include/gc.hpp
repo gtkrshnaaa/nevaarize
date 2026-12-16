@@ -23,6 +23,9 @@
 #include <csetjmp>
 #include <limits>
 #include <mutex>
+#if defined(__linux__)
+#include <sys/mman.h>
+#endif
 
 namespace nevaarize {
 
@@ -267,6 +270,7 @@ class GarbageCollector {
 public:
     static constexpr size_t INITIAL_BYTE_THRESHOLD = 1024 * 1024;
     static constexpr size_t INITIAL_ALLOC_THRESHOLD = 4096;
+    static constexpr size_t MMAP_THRESHOLD = 64 * 1024;
 
     GarbageCollector()
         : totalAllocated(0)
@@ -289,7 +293,7 @@ public:
         GCHeader* cur = objectList;
         while (cur) {
             GCHeader* next = cur->next;
-            std::free(cur);
+            rawFree(cur, sizeof(GCHeader) + cur->size());
             cur = next;
         }
         objectList = nullptr;
@@ -309,6 +313,10 @@ public:
      * Allocate zeroed GC-tracked memory after checking adaptive collection thresholds.
      */
     void* allocate(size_t size) {
+        if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) || size >= (1ull << 62)) {
+            return nullptr;
+        }
+        size_t totalSize = sizeof(GCHeader) + size;
         auto exceedsBudget = [&]() {
             if (byteBudget == 0) return false;
             if (liveBytes >= byteBudget) return size > 0;
@@ -328,21 +336,20 @@ public:
 #else
             size_t byteLimit = std::max(INITIAL_BYTE_THRESHOLD, liveBytes);
             size_t allocLimit = std::max(INITIAL_ALLOC_THRESHOLD, liveObjects);
-            if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit) {
+            bool pendingCrossesLimit = totalSize <= byteLimit
+                ? bytesSinceCollect >= byteLimit - totalSize
+                : (bytesSinceCollect > 0);
+            if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit ||
+                (liveObjects > 0 && pendingCrossesLimit)) {
                 collectYoung();
             }
 #endif
         }
-
-        if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) || size >= (1ull << 62)) {
-            return nullptr;
-        }
-        size_t totalSize = sizeof(GCHeader) + size;
-        void* ptr = std::calloc(1, totalSize);
+        void* ptr = rawAllocate(totalSize);
         if (!ptr) {
             if (!isGCLocked()) {
                 collectFull();
-                ptr = std::calloc(1, totalSize);
+                ptr = rawAllocate(totalSize);
             }
             if (!ptr) {
                 return nullptr;
@@ -557,6 +564,10 @@ public:
                             void* forwarded = *reinterpret_cast<void* const*>(payload + 24);
                             if (forwarded) scanCandidatePointer(forwarded);
                         } else {
+                            uint32_t arrayElemType = *reinterpret_cast<const uint32_t*>(payload + 4);
+                            if (arrayElemType == 254u) { // packed int32 payload contains no pointers
+                                continue;
+                            }
                             if (capacity > 0 && capacity < (1ll << 40) && size > capacity) size = capacity;
                             if (size > 0) {
                                 size_t maxSlots = (payloadSize - 24) / sizeof(void*);
@@ -618,7 +629,7 @@ public:
 
                 uintptr_t payloadAddr = reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
                 erasePayload(payloadAddr);
-                std::free(dead);
+                rawFree(dead, sizeof(GCHeader) + deadSize);
             }
         }
 
@@ -665,6 +676,28 @@ public:
     bool isTrackedPayload(uintptr_t addr) const { return containsPayload(addr); }
 
 private:
+    static void* rawAllocate(size_t totalSize) {
+#if defined(__linux__)
+        if (totalSize >= MMAP_THRESHOLD) {
+            void* ptr = ::mmap(nullptr, totalSize, PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            return ptr == MAP_FAILED ? nullptr : ptr;
+        }
+#endif
+        return std::calloc(1, totalSize);
+    }
+
+    static void rawFree(void* ptr, size_t totalSize) {
+        if (!ptr) return;
+#if defined(__linux__)
+        if (totalSize >= MMAP_THRESHOLD) {
+            ::munmap(ptr, totalSize);
+            return;
+        }
+#endif
+        std::free(ptr);
+    }
+
     static constexpr uintptr_t EMPTY_BUCKET = 0;
     static constexpr uintptr_t TOMBSTONE_BUCKET = 1;
 

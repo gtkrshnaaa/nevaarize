@@ -271,9 +271,10 @@ extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     size_t delimLen = static_cast<size_t>(delim->length);
     size_t estimated = 0;
     for (int64_t i = 0; i < arr->size; ++i) {
-        if (jit_array_elem_type(arr, i) == 4 && arr->data[i] != 0) {
+        int64_t elemVal = jit_array_load_value(arr, i);
+        if (jit_array_elem_type(arr, i) == 4 && elemVal != 0) {
             JITString* part = reinterpret_cast<JITString*>(
-                reinterpret_cast<char*>(arr->data[i]) - offsetof(JITString, data));
+                reinterpret_cast<char*>(elemVal) - offsetof(JITString, data));
             if (part->magic == JIT_STRING_MAGIC) estimated += static_cast<size_t>(part->length);
         }
         if (i > 0) estimated += delimLen;
@@ -282,9 +283,10 @@ extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     out.reserve(estimated);
     for (int64_t i = 0; i < arr->size; ++i) {
         if (i > 0) out.append(delimData, delimLen);
-        if (jit_array_elem_type(arr, i) == 4 && arr->data[i] != 0) {
+        int64_t elemVal = jit_array_load_value(arr, i);
+        if (jit_array_elem_type(arr, i) == 4 && elemVal != 0) {
             JITString* part = reinterpret_cast<JITString*>(
-                reinterpret_cast<char*>(arr->data[i]) - offsetof(JITString, data));
+                reinterpret_cast<char*>(elemVal) - offsetof(JITString, data));
             if (part->magic == JIT_STRING_MAGIC) {
                 out.append(part->data, static_cast<size_t>(part->length));
             }
@@ -814,7 +816,7 @@ static nevaarize::Value jit_to_value_typed(int64_t val, int64_t explicitType) {
             std::vector<nevaarize::Value> vec;
             vec.reserve(arr->size);
             for (int64_t i = 0; i < arr->size; ++i) {
-                vec.push_back(jit_to_value_typed(arr->data[i], static_cast<int64_t>(jit_array_elem_type(arr, i))));
+                vec.push_back(jit_to_value_typed(jit_array_load_value(arr, i), static_cast<int64_t>(jit_array_elem_type(arr, i))));
             }
             return nevaarize::Value::fromArray(vec);
         }
@@ -845,7 +847,7 @@ static nevaarize::Value jit_array_to_value(void* dataPtr) {
     vec.reserve(arr->size);
 
     for (int64_t i = 0; i < arr->size; ++i) {
-        vec.push_back(jit_to_value_typed(arr->data[i], static_cast<int64_t>(jit_array_elem_type(arr, i))));
+        vec.push_back(jit_to_value_typed(jit_array_load_value(arr, i), static_cast<int64_t>(jit_array_elem_type(arr, i))));
     }
     return nevaarize::Value::fromArray(std::move(vec));
 }
@@ -1150,10 +1152,11 @@ static inline bool jit_array_elem_is_float(const JITArray* arr, int64_t index) {
 static inline double jit_array_num_at(const JITArray* arr, int64_t index) {
     if (jit_array_elem_is_float(arr, index)) {
         double d = 0.0;
-        std::memcpy(&d, &arr->data[index], sizeof(double));
+        int64_t bits = arr->data[index];
+        std::memcpy(&d, &bits, sizeof(d));
         return d;
     }
-    return static_cast<double>(arr->data[index]);
+    return static_cast<double>(jit_array_load_value(arr, index));
 }
 
 static inline bool jit_array_range_has_float(const JITArray* arr, int64_t count) {
@@ -1166,7 +1169,7 @@ static inline bool jit_array_range_has_float(const JITArray* arr, int64_t count)
 }
 
 static inline bool jit_array_is_pure_int(const JITArray* arr) {
-    return arr->elemType != 1 && arr->elemType != 255;
+    return arr->elemType == 0;
 }
 
 static inline int64_t jit_double_bits(double d) {
@@ -1312,7 +1315,7 @@ extern "C" void* jit_simd_scale(void* arrPtr, uint64_t scalarBits, int64_t scala
 
     if (!resultFloat) {
         int64_t s = (scalarType == 2 ? (scalarBits != 0 ? 1 : 0) : static_cast<int64_t>(scalarBits));
-        for (int64_t i = 0; i < n; ++i) resArr->data[i] = arr->data[i] * s;
+        for (int64_t i = 0; i < n; ++i) resArr->data[i] = jit_array_load_value(arr, i) * s;
         return resData;
     }
 
@@ -1827,12 +1830,12 @@ extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr) {
     
     JITArray* rows = (JITArray*)((char*)arrayPtr - offsetof(JITArray, data));
     for (int64_t r = 0; r < rows->size; ++r) {
-        void* rowPtr = reinterpret_cast<void*>(rows->data[r]);
+        void* rowPtr = reinterpret_cast<void*>(jit_array_load_value(rows, r));
         if (rowPtr) {
             JITArray* row = (JITArray*)((char*)rowPtr - offsetof(JITArray, data));
             for (int64_t c = 0; c < row->size; ++c) {
                 if (c > 0) file << ",";
-                const char* cell = reinterpret_cast<const char*>(row->data[c]);
+                const char* cell = reinterpret_cast<const char*>(jit_array_load_value(row, c));
                 if (cell) {
                     bool needQuote = (std::strchr(cell, ',') || std::strchr(cell, '"') || std::strchr(cell, '\n'));
                     if (needQuote) file << "\"";
@@ -2305,7 +2308,7 @@ extern "C" void* jit_ai_predict(int64_t modelId, void* inputPtr) {
             void* batchOutPtr = jit_alloc_typed_array(inArr->size, 5);
             JITArray* batchOut = (JITArray*)((char*)batchOutPtr - offsetof(JITArray, data));
             for (int64_t b = 0; b < inArr->size; ++b) {
-                void* subPtr = reinterpret_cast<void*>(inArr->data[b]);
+                void* subPtr = reinterpret_cast<void*>(jit_array_load_value(inArr, b));
                 if (!subPtr) continue;
                 JITArray* subArr = (JITArray*)((char*)subPtr - offsetof(JITArray, data));
                 std::vector<float> sample(subArr->size);
@@ -2343,11 +2346,11 @@ extern "C" int64_t jit_ai_sequential(void* layersArrPtr) {
     auto model = std::make_shared<nevaarize::Model>();
     JITArray* outer = (JITArray*)((char*)layersArrPtr - offsetof(JITArray, data));
     for (int64_t i = 0; i < outer->size; ++i) {
-        void* layerPtr = reinterpret_cast<void*>(outer->data[i]);
+        void* layerPtr = reinterpret_cast<void*>(jit_array_load_value(outer, i));
         if (!layerPtr) continue;
         JITArray* layerArr = (JITArray*)((char*)layerPtr - offsetof(JITArray, data));
         if (layerArr->size == 0) continue;
-        const char* typeStr = reinterpret_cast<const char*>(layerArr->data[0]);
+        const char* typeStr = reinterpret_cast<const char*>(jit_array_load_value(layerArr, 0));
         if (!typeStr) continue;
         std::string layerType(typeStr);
         nevaarize::Layer layer;
@@ -2380,7 +2383,7 @@ extern "C" uint64_t jit_ai_train(int64_t modelId, void* xDataPtr, void* yDataPtr
     JITArray* yArr = (JITArray*)((char*)yDataPtr - offsetof(JITArray, data));
     std::vector<std::vector<float>> xData;
     for (int64_t i = 0; i < xArr->size; ++i) {
-        void* samplePtr = reinterpret_cast<void*>(xArr->data[i]);
+        void* samplePtr = reinterpret_cast<void*>(jit_array_load_value(xArr, i));
         if (samplePtr) {
             JITArray* sampleArr = (JITArray*)((char*)samplePtr - offsetof(JITArray, data));
             std::vector<float> sample(sampleArr->size);
@@ -2404,11 +2407,11 @@ extern "C" uint64_t jit_ai_train(int64_t modelId, void* xDataPtr, void* yDataPtr
             if (cArr->size >= 1) epochs = static_cast<int>(jit_get_array_num(cArr, 0));
             if (cArr->size >= 2) lr = static_cast<float>(jit_get_array_num(cArr, 1));
             if (cArr->size >= 3) {
-                const char* opt = reinterpret_cast<const char*>(cArr->data[2]);
+                const char* opt = reinterpret_cast<const char*>(jit_array_load_value(cArr, 2));
                 if (opt) optimizer = opt;
             }
             if (cArr->size >= 4) {
-                const char* l = reinterpret_cast<const char*>(cArr->data[3]);
+                const char* l = reinterpret_cast<const char*>(jit_array_load_value(cArr, 3));
                 if (l) loss = l;
             }
         }
@@ -2676,7 +2679,7 @@ extern "C" void* jit_ai_flatten(void* arrPtr) {
         if (arr->magic != JIT_ARRAY_MAGIC) return;
         if (arr->elemType == 5) {
             for (int64_t i = 0; i < arr->size; ++i) {
-                recurse(reinterpret_cast<void*>(arr->data[i]));
+                recurse(reinterpret_cast<void*>(jit_array_load_value(arr, i)));
             }
         } else {
             for (int64_t i = 0; i < arr->size; ++i) {
