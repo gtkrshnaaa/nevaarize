@@ -1461,6 +1461,96 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     }
 
+    bool fastStructLoop = false;
+    std::string fastStructObjName;
+    std::string fastStructXName;
+    VarLocation fastStructObjLoc{};
+    VarLocation fastStructXLoc{};
+    int32_t fastStructFieldOffset = 0;
+    if (counterPinned && limitPinned && !loopHasNestedLoops && !disableOptimizations &&
+        cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
+        node.right != INVALID_NODE) {
+        const ASTNode& cl = ast.get(cond.left);
+        const ASTNode& cr = ast.get(cond.right);
+        bool condPinnedInts = cl.type == NodeType::IDENTIFIER && cr.type == NodeType::IDENTIFIER &&
+            cl.name == pinnedCounter && cr.name == pinnedLimit &&
+            variables.count(cl.name) && variables[cl.name].isRegister &&
+            variables.count(cr.name) && variables[cr.name].isRegister;
+        const ASTNode& bodyNode = ast.get(node.right);
+        if (condPinnedInts && bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 3) {
+            const ASTNode& n0 = ast.get(bodyNode.children[0]);
+            const ASTNode& n1 = ast.get(bodyNode.children[1]);
+            const ASTNode& n2 = ast.get(bodyNode.children[2]);
+            bool shapeOk = n0.type == NodeType::MEMBER_ASSIGN && n0.left != INVALID_NODE &&
+                n0.right != INVALID_NODE && n1.type == NodeType::VAR_ASSIGN && n1.left != INVALID_NODE &&
+                n2.type == NodeType::VAR_ASSIGN && n2.name == pinnedCounter && n2.left != INVALID_NODE;
+            if (shapeOk) {
+                const ASTNode& objNode = ast.get(n0.left);
+                const ASTNode& rhsNode = ast.get(n0.right);
+                const ASTNode& readNode = ast.get(n1.left);
+                bool rhsIsCounter = rhsNode.type == NodeType::IDENTIFIER && rhsNode.name == pinnedCounter;
+                bool readShape = readNode.type == NodeType::MEMBER_ACCESS && readNode.left != INVALID_NODE &&
+                    readNode.name == n0.name;
+                bool readObjOk = false;
+                if (readShape) {
+                    const ASTNode& readObj = ast.get(readNode.left);
+                    readObjOk = readObj.type == NodeType::IDENTIFIER && objNode.type == NodeType::IDENTIFIER &&
+                        readObj.name == objNode.name;
+                }
+                bool incOk = false;
+                if (n2.left != INVALID_NODE) {
+                    const ASTNode& incRhs = ast.get(n2.left);
+                    if (incRhs.type == NodeType::BINARY_OP && incRhs.binaryOp == BinaryOp::ADD) {
+                        const ASTNode& a = ast.get(incRhs.left);
+                        const ASTNode& b = ast.get(incRhs.right);
+                        auto isOne = [&](const ASTNode& n) {
+                            return n.type == NodeType::LITERAL_INT &&
+                                   std::get<int64_t>(n.literal.data) == 1;
+                        };
+                        incOk = (a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
+                                (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a));
+                    }
+                }
+                if (objNode.type == NodeType::IDENTIFIER && rhsIsCounter && readObjOk && incOk &&
+                    n1.name != pinnedCounter && n1.name != n0.name && n1.name != objNode.name &&
+                    variables.count(objNode.name) && !variables[objNode.name].isXMMRegister) {
+                    std::unordered_set<int32_t> distinctIndices;
+                    int32_t uniqueFieldIdx = -1;
+                    for (const auto& [name, info] : structs) {
+                        for (size_t i = 0; i < info.fieldNames.size(); ++i) {
+                            if (info.fieldNames[i] == n0.name) {
+                                distinctIndices.insert(static_cast<int32_t>(i));
+                                uniqueFieldIdx = static_cast<int32_t>(i);
+                                break;
+                            }
+                        }
+                    }
+                    bool xKnown = variables.count(n1.name) > 0;
+                    bool xVisibleGlobal = isVisibleGlobal(n1.name);
+                    bool scratchFree = !regInUse[static_cast<int>(X64Reg::RAX)] &&
+                                       !regInUse[static_cast<int>(X64Reg::RCX)] &&
+                                       !regInUse[static_cast<int>(X64Reg::RDX)] &&
+                                       !regInUse[static_cast<int>(X64Reg::RDI)];
+                    if (distinctIndices.size() == 1 && uniqueFieldIdx >= 0 && scratchFree &&
+                        (xKnown || !xVisibleGlobal)) {
+                        if (!xKnown) {
+                            VarLocation loc;
+                            loc.stackOffset = allocateStackSlot();
+                            loc.isRegister = false;
+                            variables[n1.name] = loc;
+                        }
+                        fastStructLoop = true;
+                        fastStructObjName = objNode.name;
+                        fastStructXName = n1.name;
+                        fastStructObjLoc = variables[objNode.name];
+                        fastStructXLoc = variables[n1.name];
+                        fastStructFieldOffset = uniqueFieldIdx * 16;
+                    }
+                }
+            }
+        }
+    }
+
     if (fastArrayPushLoop) {
         // Reserve exact append capacity once before entering the hot loop so the
         // block push path never pays repeated growth copies for a counted loop.
@@ -1699,7 +1789,59 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             compileStatement(ast, node.right);
         };
 
-        if (fastArrayPushLoop) {
+        if (fastStructLoop) {
+            constexpr int STRUCT_BLOCK = 64;
+            X64Reg lReg = variables[ast.get(cond.left).name].reg;
+            X64Reg rReg = variables[ast.get(cond.right).name].reg;
+            auto emitMovRR = [&](X64Reg dst, X64Reg src) {
+                bool dh = static_cast<uint8_t>(dst) >= 8;
+                bool sh = static_cast<uint8_t>(src) >= 8;
+                buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
+                buf.emit8(0x89);
+                buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
+                          (static_cast<uint8_t>(dst) & 0x7));
+            };
+            emitMovRR(X64Reg::RCX, rReg);
+            bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+            buf.emit8(0x48 | (lHigh ? 0x04 : 0));
+            buf.emit8(0x29);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3) | 0x01); // sub rcx, counter
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xF9);
+            buf.emit8(static_cast<uint8_t>(STRUCT_BLOCK)); // cmp rcx, 64
+            buf.emit8(0x0F); buf.emit8(0x8C);
+            size_t scalarJumpPatch = buf.getOffset(); buf.emit32(0);
+
+            emitMovRR(X64Reg::RAX, lReg);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC0);
+            buf.emit8(static_cast<uint8_t>(STRUCT_BLOCK - 1)); // rax = last iteration value
+            buf.emit8(0x48 | (lHigh ? 0x01 : 0)); buf.emit8(0x83);
+            buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
+            buf.emit8(static_cast<uint8_t>(STRUCT_BLOCK)); // add counter, 64
+
+            X64Reg objReg = fastStructObjLoc.reg;
+            if (!fastStructObjLoc.isRegister) {
+                objReg = X64Reg::RDI;
+                emitLoadDisp32(buf, objReg, X64Reg::RBP, fastStructObjLoc.stackOffset);
+            }
+            emitStoreDisp32(buf, objReg, fastStructFieldOffset, X64Reg::RAX);
+            buf.emit8(0x31); buf.emit8(0xC9); // xor ecx, ecx
+            emitStoreDisp32(buf, objReg, fastStructFieldOffset + 8, X64Reg::RCX);
+            if (fastStructXLoc.isRegister) {
+                emitMovRR(fastStructXLoc.reg, X64Reg::RAX);
+            } else {
+                emitStoreDisp32(buf, X64Reg::RBP, fastStructXLoc.stackOffset, X64Reg::RAX);
+            }
+            emitStoreDisp32(buf, X64Reg::RBP, fastStructXLoc.stackOffset + 8, X64Reg::RCX);
+
+            buf.emit8(0xE9);
+            int32_t fastBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(fastBack));
+            size_t scalarStart = buf.getOffset();
+            buf.patch32(scalarJumpPatch, static_cast<uint32_t>(scalarStart - (scalarJumpPatch + 4)));
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
+        } else if (fastArrayPushLoop) {
             // Specialized block loop for the canonical counted int-array push pattern:
             // while (k < limit) { arr.push(k); k = k + 1 }
             // Runs ARRAY_PUSH_BLOCK pushes per capacity/type check and updates size once.
