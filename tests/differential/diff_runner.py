@@ -379,7 +379,7 @@ def main() -> int:
     parser.add_argument("--bin", default="./bin/nevaarize", help="Path to optimized JIT binary")
     parser.add_argument("--no-opt-bin", default=None, help="Optional secondary binary/flag comparison")
     parser.add_argument("--check-no-opt", action="store_true", help="Also verify against --jit-no-opt mode")
-    parser.add_argument("--check-eval-oracle", action="store_true", help="Also verify against C++23 --eval-oracle reference evaluator")
+    parser.add_argument("--check-eval-oracle", action="store_true", help="Also verify against C++26 --eval-oracle reference evaluator")
     parser.add_argument("--check-ir-opt", action="store_true", help="Also verify --ir-opt IR/Optimizer pipeline alongside execution")
     parser.add_argument("--count", type=int, default=500, help="Number of seeded programs to test")
     parser.add_argument("--seed", type=int, default=1337, help="Base PRNG seed")

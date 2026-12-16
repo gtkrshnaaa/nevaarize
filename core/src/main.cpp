@@ -181,7 +181,7 @@ void printUsage(const char* program) {
     std::cout << "  -i, --interactive Start interactive REPL session" << std::endl;
     std::cout << "  -grammar          Run static analysis (syntax, naming, performance)" << std::endl;
     std::cout << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << std::endl;
-    std::cout << "  --eval-oracle     Execute via native C++23 reference AST evaluator" << std::endl;
+    std::cout << "  --eval-oracle     Execute via native C++26 reference AST evaluator" << std::endl;
     std::cout << "  --ir-opt          Run AST -> IRModule -> Optimizer pipeline" << std::endl;
 }
 
@@ -191,7 +191,7 @@ void printUsage(const char* program) {
 void printVersion() {
     std::cout << "Nevaarize v0.2.3" << std::endl;
     std::cout << "Native JIT Compiler for the Nevaarize Programming Language" << std::endl;
-    std::cout << "Built with C++23, Zero External Dependencies" << std::endl;
+    std::cout << "Built with C++26, Zero External Dependencies" << std::endl;
 }
 
 } // namespace nevaarize

@@ -122,7 +122,7 @@ int main() {
     ios_base::sync_with_stdio(false);
     cin.tie(NULL);
 
-    cout << ">>> C++23 Benchmark Suite <<<" << endl;
+    cout << ">>> C++26 Benchmark Suite <<<" << endl;
     printHeader();
     benchInt();
     benchDouble();

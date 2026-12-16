@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Nevaarize standard library provides built-in modules implemented natively in optimized C++23. Standard library modules require zero external package installations and are imported using the `stdlib` keyword:
+The Nevaarize standard library provides built-in modules implemented natively in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword:
 
 ```nva
 import stdlib <moduleName> as <alias>

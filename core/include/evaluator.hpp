@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Gilang Teja Krishna
  * github.com/gtkrshnaaa
  *
- * Evaluator.hpp - Native C++23 Reference AST Evaluator Oracle
+ * Evaluator.hpp - Native C++26 Reference AST Evaluator Oracle
  *
  * Deterministic AST interpreter used as a differential verification oracle
  * alongside IR generation/optimization passes.

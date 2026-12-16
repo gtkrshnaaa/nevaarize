@@ -1,6 +1,6 @@
 # Hardware Acceleration & SIMD Architecture: `simd`
 
-Nevaarize incorporates native SIMD vectorization routines implemented in C++23. Vector operations dynamically detect host hardware capabilities (`CPUID`) and route execution to AVX-512 (512-bit registers, 8 double-precision floats per cycle), AVX2 + FMA (256-bit registers, 4 double-precision floats per cycle), or scalar fallback.
+Nevaarize incorporates native SIMD vectorization routines implemented in C++26. Vector operations dynamically detect host hardware capabilities (`CPUID`) and route execution to AVX-512 (512-bit registers, 8 double-precision floats per cycle), AVX2 + FMA (256-bit registers, 4 double-precision floats per cycle), or scalar fallback.
 
 ## 1. Array Vector Methods
 

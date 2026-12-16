@@ -1,10 +1,10 @@
 # Strict Dependency Policy
 
-Nevaarize permits zero external C++ dependencies. The compiler, runtime, and standard library use only the C++23 standard library, compiler-provided intrinsic headers, and the documented Linux/POSIX operating-system interfaces. External libraries, package managers, vendored code, prebuilt archives, and dynamic loading APIs are forbidden.
+Nevaarize permits zero external C++ dependencies. The compiler, runtime, and standard library use only the C++26 standard library, compiler-provided intrinsic headers, and the documented Linux/POSIX operating-system interfaces. External libraries, package managers, vendored code, prebuilt archives, and dynamic loading APIs are forbidden.
 
 ## Allowed Surfaces
 
-- C++23 standard library headers, including the standard `c*` wrapper headers.
+- C++26 standard library headers, including the standard `c*` wrapper headers.
 - Standard C compatibility headers shipped with the C++ toolchain.
 - Compiler intrinsic headers required for CPU detection and SIMD: `cpuid.h` and `immintrin.h`.
 - Operating-system interface headers explicitly allowlisted in `scripts/dependency_policy/rules.py`: POSIX/Linux socket, process, memory, file, signal, poll, and pthread interfaces, plus guarded Windows platform headers for source portability.
@@ -30,6 +30,7 @@ The policy is executable, not advisory:
 
 - `Makefile` evaluates `scripts/check_dependencies.py --source-only` during parsing, before any compilation. A violation stops every make target immediately.
 - `Makefile` rejects forbidden command-line overrides in `CXXFLAGS*` and `INCLUDES` before compiling.
+- `Makefile` defaults to `clang++` in `-std=c++26` mode, rejects older or non-standard `-std=` flags, and fails early when the selected compiler does not support C++26. Clang 18+ or GCC 14+ is required for the build toolchain.
 - The release link writes to a temporary output, runs the binary linkage audit, and only then renames it to `bin/nevaarize`. Failed audits delete the temporary binary.
 - `scripts/test.sh deps-check`, `build`, `clean-build`, `all`, `adequacy`, and `verify` run the source guard, the behavioral guard self-tests, and the binary linkage audit.
 - `tests/policy/test_dependency_guard.py` verifies that each forbidden include, manifest, directory, prebuilt artifact, compiler flag, dynamic loading API, and extra linked library is rejected by the real guard.

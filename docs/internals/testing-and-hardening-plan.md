@@ -2,7 +2,7 @@
 
 This document establishes the canonical engineering blueprint for elevating Nevaarize from an example-verified prototype to a production-grade language runtime capable of executing arbitrary programmatic workloads safely and deterministically.
 
-**Architectural Constraint:** All verification harnesses, runtime guards, and compiler upgrades defined in this plan must preserve Nevaarize's core design principle: **100% pure native C++23 with zero external runtime or compiler dependencies** (no LLVM, no external VMs), executing directly to Linux x86-64 machine code and verified inside the isolated Docker sandbox (`scripts/test.sh`).
+**Architectural Constraint:** All verification harnesses, runtime guards, and compiler upgrades defined in this plan must preserve Nevaarize's core design principle: **100% pure native C++26 with zero external runtime or compiler dependencies** (no LLVM, no external VMs), executing directly to Linux x86-64 machine code and verified inside the isolated Docker sandbox (`scripts/test.sh`).
 
 ---
 
@@ -23,7 +23,7 @@ In short: syntax design and cross-file module imports are settled; runtime relia
 | **SG-3** | **Unbounded Composability in Native x86-64 Codegen** | Arbitrary expression nesting depth, >14 live variables, arbitrary call graphs, mutual recursion, and `async function` concurrency operate without register exhaustion collisions, inline code blowup, or unchecked stack bounds. |
 | **SG-4** | **Fail-Loud Diagnostic Contract** | Undefined identifiers, invalid assignment syntax, unimplemented AST nodes, unhandled type tags, and runtime traps always produce explicit compile-time errors or catchable runtime exceptions rather than silently succeeding or printing garbage. |
 | **SG-5** | **Machine-Checked Assertions & Sanitized CI Gates** | Test runners assert exact expected `stdout`/`stderr` and expected failure codes (not merely `exit_code == 0`) under ASan, LSan, UBSan, and Valgrind inside the 50%-capped Docker sandbox. |
-| **SG-6** | **Modular, Auditable Lowering Pipeline** | Code generation is decomposed from a single monolithic file into cleanly testable lowering, register allocation/spilling, machine-code emission, and runtime FFI boundaries while staying 100% zero-dependency C++23. |
+| **SG-6** | **Modular, Auditable Lowering Pipeline** | Code generation is decomposed from a single monolithic file into cleanly testable lowering, register allocation/spilling, machine-code emission, and runtime FFI boundaries while staying 100% zero-dependency C++26. |
 
 ---
 
@@ -97,7 +97,7 @@ Instead of testing fixed known algorithms, synthesize thousands of random, valid
   - Emits valid programs combining deeply nested arithmetic/boolean/bitwise expressions, mixed int/float promotion, `if`/`elif`/`else`, `while` and `for Range` loops, nested/recursive function calls, arrays (literal, index, push, pop, resize), maps (insert, lookup, tombstone delete, resize), structs, strings, and `try`/`catch`/`finally`/`throw`.
   - Enforces bounded loop iteration guards in generated code so differential runs terminate deterministically.
 - **Execution Oracles**:
-  - **Primary Oracle (Reference Tree-Walking Evaluator)**: A small, simple, intentionally unoptimized C++23 AST/IR evaluator (completing the `Value` / `RuntimeContext` model) serving as the ground-truth semantic reference.
+  - **Primary Oracle (Reference Tree-Walking Evaluator)**: A small, simple, intentionally unoptimized C++26 AST/IR evaluator (completing the `Value` / `RuntimeContext` model) serving as the ground-truth semantic reference.
   - **Secondary Oracle (Unoptimized Safe-Mode JIT)**: A runtime/compile flag (`--jit-no-opt`) that disables GPR/XMM loop pinning, loop unrolling, shadow XMM accumulators, float constant hoisting, and assignment peepholes.
 - **Automated Shrinker (Delta Debugging)**:
   - Whenever `stdout` or `exit_code` diverges between Oracle and Native JIT, an automated shrinker removes statements/sub-expressions while preserving the divergence until a minimal 5-15 line reproducer is saved as a permanent regression test.
@@ -193,7 +193,7 @@ All work executes on branch `devv` in atomic increments verified inside the Dock
 
 ### Phase 3: Modular Lowering & IR Pipeline Integration
 1. **Decompose `core/src/jit.cpp`**:
-   - Split the 13,000-line monolith into focused C++23 modules matching `core/include/`: AST lowering, register allocation/spilling, x86-64 instruction encoding, GC/exception runtime bridges, and stdlib FFI adapters.
+   - Split the 13,000-line monolith into focused C++26 modules matching `core/include/`: AST lowering, register allocation/spilling, x86-64 instruction encoding, GC/exception runtime bridges, and stdlib FFI adapters.
 2. **Wire Clean AST -> IR -> Optimization -> x86-64 Native Backend**:
    - Connect and complete `IRModule` / `Optimizer` (`core/include/ir.hpp`, `core/src/optimizer.cpp`) with the native x86-64 `CodeGenerator`, enabling verifiable IR-level constant folding, dead-code elimination, strength reduction, and loop optimization tested against an IR interpreter oracle.
 
@@ -203,7 +203,7 @@ All work executes on branch `devv` in atomic increments verified inside the Dock
 
 Every change to the compiler, standard library, or runtime must clear all gates inside the 50% resource-capped Docker sandbox before merging:
 
-1. **Clean Build Gate**: Compiles cleanly with `-std=c++23 -Wall -Wextra -Wpedantic` (zero compiler warnings).
+1. **Clean Build Gate**: Compiles cleanly with `-std=c++26 -Wall -Wextra -Wpedantic` (zero compiler warnings).
 2. **Golden & Negative Regression Gate**: `./scripts/test.sh` passes 100% of positive golden assertions and negative error-contract tests.
 3. **Memory & GC Torture Gate**: `./scripts/test.sh stress-gc` and `./scripts/test.sh asan` + `./scripts/test.sh valgrind` complete with zero leaks, zero invalid reads/writes, and zero undefined behavior.
 4. **Differential & Fuzzing Gate**: Minimum 10,000 seeded random programs pass differential comparison between Oracle and Optimized Native JIT with zero mismatches, and fuzz targets run clean under ASan/UBSan.

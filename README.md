@@ -4,7 +4,7 @@
 
 ---
 
-**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. Features include **async/await** concurrency, an integrated **mark-sweep garbage collector** with conservative stack scanning and configurable resource budgets, and a modular standard library. Built entirely in C++23 with zero external dependencies.
+**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. Features include **async/await** concurrency, an integrated **mark-sweep garbage collector** with conservative stack scanning and configurable resource budgets, and a modular standard library. Built entirely in C++26 with zero external dependencies.
 
 > **⚠️ Early Development:** Nevaarize is under active development. Only scripts inside the `examples/` directory have been verified to run correctly. Scripts outside the provided examples may encounter unexpected behavior or unsupported edge cases. Features described here reflect the language's current capabilities as demonstrated by the example programs.
 
@@ -97,7 +97,7 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 
 ### Prerequisites
 
-- **C++23 Compiler**: GCC 13+ or Clang 16+
+- **C++26 Compiler**: Clang 18+ (default) or GCC 14+ supporting `-std=c++26`
 - **Linux x86-64 CPU**: x86-64-v2 baseline required (SSE4.2 and POPCNT); SIMD helpers use scalar-safe baseline code unless built for a higher target
 - **Linux**: Primary supported platform
 - **Build tooling**: `make` and Python 3 for the strict dependency policy guard; Python is not a runtime dependency
@@ -105,7 +105,7 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 
 ### Strict Zero-External-Dependency Policy
 
-Only the C++23 standard library, compiler intrinsic headers, and allowlisted Linux/POSIX interfaces are permitted. External headers, `-l` link flags, dynamic loading APIs, vendored directories, package manifests, prebuilt archives, and third-party build systems are rejected before compilation by the Makefile policy gate and after linking by the binary linkage audit. The complete allowlist and enforcement contract live in [`docs/internals/dependency-policy.md`](docs/internals/dependency-policy.md).
+Only the C++26 standard library, compiler intrinsic headers, and allowlisted Linux/POSIX interfaces are permitted. External headers, `-l` link flags, dynamic loading APIs, vendored directories, package manifests, prebuilt archives, and third-party build systems are rejected before compilation by the Makefile policy gate and after linking by the binary linkage audit. The complete allowlist and enforcement contract live in [`docs/internals/dependency-policy.md`](docs/internals/dependency-policy.md).
 
 ### Build & Run
 
@@ -214,7 +214,7 @@ Source Code (.nva)
 - **Mark-sweep GC**: conservative full-stack root scanning, 64-bit object headers, configurable memory budget, and cycle-safe async cloning
 - **Async/Await**: pooled task-based concurrency with cross-thread exception propagation and explicit task release
 - **Complete system surface**: binary-safe file handles, filesystem operations, TCP/UDP/Unix sockets, subprocesses, synchronization primitives, and chunked HTTP
-- **Zero dependencies**: no LLVM, no third-party libraries, only the C++23 standard library and Linux POSIX interfaces
+- **Zero dependencies**: no LLVM, no third-party libraries, only the C++26 standard library and Linux POSIX interfaces
 
 ---
 

@@ -6,7 +6,7 @@
 
 ### Prerequisites
 
-- **C++23 Compiler**: GCC 13+ or Clang 16+
+- **C++26 Compiler**: Clang 18+ (default) or GCC 14+ supporting `-std=c++26`
 - **Linux x86-64 CPU**: SSE4.2+ required, AVX2 recommended
 - **Operating System**: Linux or macOS
 

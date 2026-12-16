@@ -45,9 +45,9 @@ run_bench ../bin/nevaarize bench_nevaarize.nva
 
 # C++
 print_sep
-echo "--- C++ (GCC -O3) ---"
+echo "--- C++ (Clang -O3, C++26) ---"
 echo "Arch: Native Machine Code (Compiled)"
-g++ -O3 -std=c++20 -o bench_cpp bench_cpp.cpp
+clang++ -O3 -std=c++26 -o bench_cpp bench_cpp.cpp
 run_bench ./bench_cpp
 rm bench_cpp
 

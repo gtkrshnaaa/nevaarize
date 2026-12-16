@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Gilang Teja Krishna
  * github.com/gtkrshnaaa
  *
- * Evaluator.cpp - Native C++23 Reference AST Evaluator Oracle
+ * Evaluator.cpp - Native C++26 Reference AST Evaluator Oracle
  *
- * Implements exact Nevaarize language semantics in pure C++23 without JIT
+ * Implements exact Nevaarize language semantics in pure C++26 without JIT
  * code generation so differential tests can cross-check JIT output against
  * an independent native oracle.
  */
