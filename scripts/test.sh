@@ -321,12 +321,12 @@ case "$MODE" in
         ;;
 
     adversarial)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc && python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc && NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit"
         echo "[OK] Adversarial boundary matrix passed."
         ;;
 
     examples-stress)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc && python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-stress-gc --jobs 4 --timeout 60"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc && NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-stress-gc --jobs 4 --timeout 60"
         echo "[OK] Full example corpus passed under stress-GC."
         ;;
 
@@ -338,7 +338,7 @@ case "$MODE" in
             for f in tests/golden/01_*.nva tests/golden/02_*.nva tests/golden/03_*.nva tests/golden/04_*.nva tests/golden/06_*.nva; do
                 ./bin/nevaarize --verify-jit \"\$f\"
             done
-            python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
+            NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
         "
         echo "[OK] Runtime contract parity and boundary verification passed."
         ;;
@@ -435,7 +435,7 @@ case "$MODE" in
             else
                 echo '[!] valgrind not installed in fallback image; ASan+LSan+UBSan checks already executed.'
             fi
-            python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-stress-gc --jobs 4 --timeout 60
+            NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-stress-gc --jobs 4 --timeout 60
             bash examples/runExamples.sh
         "
         echo "[OK] Full verification pipeline passed."
