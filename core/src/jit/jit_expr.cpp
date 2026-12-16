@@ -4166,8 +4166,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         }
 
                         int32_t retSlot = allocateStackSlot();
+                        int32_t rspSaveSlot = allocateStackSlot();
                         const X64Reg scratchOrder[] = {
-                            X64Reg::RAX, X64Reg::RDI, X64Reg::RCX, X64Reg::RDX, X64Reg::R8, X64Reg::R9
+                            X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+                            X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
                         };
                         std::vector<X64Reg> savedScratch;
                         for (X64Reg r : scratchOrder) {
@@ -4209,6 +4211,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         size_t typeSlowPatch = buf.getOffset(); buf.emit32(0);
 
                         emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RDI, -8);
+                        buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC9); // test rcx, rcx
+                        buf.emit8(0x0F); buf.emit8(0x88); // js slow (forwarded alias)
+                        size_t sizeSlowPatch = buf.getOffset(); buf.emit32(0);
                         emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RDI, -16);
                         buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xD1); // cmp rcx, rdx
                         buf.emit8(0x0F); buf.emit8(0x8D); // jge slow
@@ -4235,10 +4240,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         buf.patch32(typeSlowPatch, static_cast<uint32_t>(slowStart - (typeSlowPatch + 4)));
                         buf.patch32(capSlowPatch, static_cast<uint32_t>(slowStart - (capSlowPatch + 4)));
                         buf.patch32(elemSlowPatch, static_cast<uint32_t>(slowStart - (elemSlowPatch + 4)));
+                        buf.patch32(sizeSlowPatch, static_cast<uint32_t>(slowStart - (sizeSlowPatch + 4)));
 
                         // Slow path: runtime growth / type transition / non-array behavior.
-                        buf.emit8(0x53); // push rbx
-                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xA5);
+                        buf.emit32(static_cast<uint32_t>(rspSaveSlot)); // mov [rbp+slot], rsp
                         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
                         if (recvLoc.isRegister) {
                             emitMovRR(X64Reg::RDI, recvLoc.reg);
@@ -4255,8 +4261,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         buf.emit8(0x48); buf.emit8(0x31); buf.emit8(0xD2); // xor rdx, rdx
                         emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_array_push_typed));
                         buf.emit8(0xFF); buf.emit8(0xD0);
-                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                        buf.emit8(0x5B); // pop rbx
+                        emitLoadDisp32(buf, X64Reg::RSP, X64Reg::RBP, rspSaveSlot);
                         emitStoreDisp32(buf, X64Reg::RBP, retSlot, X64Reg::RAX);
                         if (recvLoc.isRegister) {
                             emitMovRR(recvLoc.reg, X64Reg::RAX);
@@ -4685,6 +4690,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     freeReg(argVal.typeReg);
 
                     int32_t retSlot = allocateStackSlot();
+                    int32_t rspSaveSlot = allocateStackSlot();
 
                     const X64Reg scratchOrder[] = {
                         X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
@@ -4704,6 +4710,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     // Falls back to jit_array_push_typed only for growth or array element type transitions.
                     emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, objSlot);
                     emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RDI, -8);   // size
+                    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC9);   // test rcx, rcx
+                    buf.emit8(0x0F); buf.emit8(0x88);                    // js slow (forwarded alias)
+                    size_t sizeSlowPatch2 = buf.getOffset();
+                    buf.emit32(0);
                     emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RDI, -16);  // capacity
                     buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xD1);   // cmp rcx, rdx
                     buf.emit8(0x0F); buf.emit8(0x8D);                    // jge slow
@@ -4729,6 +4739,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     size_t slowStart = buf.getOffset();
                     buf.patch32(jgeSlowPatch, static_cast<uint32_t>(slowStart - (jgeSlowPatch + 4)));
                     buf.patch32(jneSlowPatch, static_cast<uint32_t>(slowStart - (jneSlowPatch + 4)));
+                    buf.patch32(sizeSlowPatch2, static_cast<uint32_t>(slowStart - (sizeSlowPatch2 + 4)));
 
                     // Save caller-save scratch registers (rcx, rdx, rsi, rdi, r8-r11) - don't save rax
                     buf.emit8(0x51); buf.emit8(0x52); // push rcx, rdx
@@ -4736,9 +4747,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51); // push r8, r9
                     buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53); // push r10, r11
                     
-                    // 16-byte stack alignment
-                    buf.emit8(0x53); // push rbx
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+                    // 16-byte stack alignment without clobbering pinned RBX
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xA5);
+                    buf.emit32(static_cast<uint32_t>(rspSaveSlot));
                     buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
 
                     // RDI = [rbp + objSlot] (reloaded array ptr)
@@ -4759,8 +4770,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit8(0xFF); buf.emit8(0xD0);
 
                     // Restore stack frame
-                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                    buf.emit8(0x5B); // pop rbx
+                    emitLoadDisp32(buf, X64Reg::RSP, X64Reg::RBP, rspSaveSlot);
                     
                     // Resulting array pointer is in RAX (may have changed due to realloc)
                     buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);

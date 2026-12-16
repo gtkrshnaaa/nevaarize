@@ -2234,6 +2234,9 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             size_t typeSlowPatch = buf.getOffset(); buf.emit32(0);
 
             buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x4F); buf.emit8(0xF8); // mov rcx, [rdi-8] size
+            buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC9); // test rcx, rcx
+            buf.emit8(0x0F); buf.emit8(0x88); // js slow (forwarded alias)
+            size_t sizeSlowPatch = buf.getOffset(); buf.emit32(0);
             buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x57); buf.emit8(0xF0); // mov rdx, [rdi-16] capacity
             buf.emit8(0x48); buf.emit8(0x8D); buf.emit8(0x41); buf.emit8(static_cast<uint8_t>(ARRAY_PUSH_BLOCK)); // lea rax,[rcx+64]
             buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xD0); // cmp rax, rdx
@@ -2304,6 +2307,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             for (size_t p : rangeSlowPatches) {
                 buf.patch32(p, static_cast<uint32_t>(scalarStart - (p + 4)));
             }
+            buf.patch32(sizeSlowPatch, static_cast<uint32_t>(scalarStart - (sizeSlowPatch + 4)));
             emitSyncPinnedVars();
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
