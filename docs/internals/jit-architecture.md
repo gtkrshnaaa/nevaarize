@@ -91,27 +91,34 @@ The JIT compiler manages general-purpose registers (GPRs) and Streaming SIMD Ext
 
 ## 4. Garbage Collection Integration
 
-Nevaarize employs a compact-header mark-sweep garbage collector with conservative full-stack and register root scanning, exact live-payload hash validation, a configurable heap byte budget, and cycle-safe async value cloning designed for zero-overhead JIT execution.
+Nevaarize employs a compact-header mark-sweep garbage collector with explicit root handles, type-tagged object tracing, exact live-payload hash validation, a configurable heap byte budget, and cycle-safe async value cloning.
 
 ### Memory Organization
 - **GC Heap**: Exact-size objects tracked in an object list and open-addressed payload lookup table. Small allocations use `calloc`; allocations of 64 KiB or more use anonymous `mmap` and are returned with `munmap` during sweep to keep peak RSS tied to live data.
 - **Collection Triggering**: Collections run before an allocation would cross the adaptive byte or allocation threshold, including speculative large reservations, so unreachable buffers are reclaimed before peak growth.
 - **Shared Memory (`SharedMemoryRegion`)**: Exact-size on-demand blocks protected by a mutex for cross-thread asynchronous task payloads and immortal compile-time strings.
+- **Optional Verification**: Setting `NEVAARIZE_GC_VERIFY=1` runs `verifyInvariants()` after every collection and aborts on bookkeeping divergence.
 
-### Conservative Stack Root Scanning
-Because JIT-compiled machine code does not emit explicit GC safepoint metadata tables, the garbage collector performs conservative stack scanning:
+### Precise Roots and Typed Object Tracing
+Runtime helpers and JIT bridges root values explicitly with `RootHandle` or `RootSet`. Each handle registers a stable pointer slot with the collector and removes it on scope exit. Containers trace only reference-typed slots:
 
-1. **Stack Boundary Registration**: Before calling compiled code, the runtime records the top of the stack:
-   ```cpp
-   jitGC.setStackTop(__builtin_frame_address(0));
-   ```
-2. **CPU Register Capture**: During collection, inline assembly spills the 15 general-purpose registers into thread-local storage for root validation:
-   ```cpp
-   extern "C" thread_local uintptr_t nvaGcSpilledRegs[15];
-   ```
-3. **Stack Walking**: The GC inspects memory between current `RSP` and `stackTop`. Every aligned 8-byte value is tested against the bounds of known GC memory arenas (`contains(candidate)`).
-4. **Transitive Marking**: Valid heap pointers resolve to enclosing `GCHeader` metadata headers. Reachable objects are marked, and their internal reference pointers (array elements, map keys and values) are traced recursively.
-5. **Sweep**: Unmarked young generation objects are reclaimed by resetting the bump pointer or sweeping dead headers.
+1. **Explicit Roots**: `markFromRoots()` walks registered root handles and validates each value through the exact live-payload lookup table.
+2. **Typed Container Tracing**:
+   - `JITArray` traces live elements only when the array element type is a reference type; mixed arrays consult the per-element type tag byte, and packed int32 arrays are skipped.
+   - `JITMap` traces occupied entries only when their key or value type tag is a reference type.
+   - `JITStruct` traces each field only when its companion type tag is a reference type.
+   - `JITString` has no nested pointers and is never traversed.
+3. **Compatibility Stack Safety Net**: Active JIT frames and unconverted native helper frames are still inspected between current `RSP` and the registered stack top, with CPU registers spilled into thread-local storage. Every candidate must resolve to an exact tracked payload; arbitrary integers are never dereferenced. This net is retained only while runtime bridges migrate to explicit roots and is not relied on by newly added helpers.
+4. **Sweep**: Unmarked objects are removed from the lookup table, headers unlinked, and mmap blocks returned to the kernel.
+
+### JIT Code Image Verification
+Before any emitted image can execute, the compiler validates a set of executable invariants and fails closed with an explicit runtime error if any check fails:
+
+- `CodeBuffer` patch operations reject out-of-range offsets.
+- The 20-byte prologue encoding, 16-byte aligned stack frame size, and final `ret` byte are verified after all patches resolve.
+- Standalone function offsets must be in range and 16-byte aligned, and no unresolved call/address patches may remain.
+- `ExecutableMemory` rejects empty writes and failed mapping or `mprotect` transitions, grows maps atomically on demand, and records writable versus executable state so code only runs after a successful RX transition.
+- Rapid JIT fast paths guard receiver type, forwarding state, element type, capacity, and numeric range before touching memory, and branch to the typed runtime helper on any mismatch.
 
 ---
 
