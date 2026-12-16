@@ -12,6 +12,8 @@
 
 #include <string>
 #include <string_view>
+#include <cstring>
+#include <utility>
 #include <unordered_map>
 #include <functional>
 #include <memory>
@@ -23,6 +25,34 @@
 #include <vector>
 
 namespace nevaarize {
+
+[[gnu::always_inline]] inline void httpCopyBytes(char* destination, const char* source, size_t length) {
+    while (length >= 16) {
+        std::memcpy(destination, source, 16);
+        destination += 16;
+        source += 16;
+        length -= 16;
+    }
+    if (length >= 8) {
+        std::memcpy(destination, source, 8);
+        destination += 8;
+        source += 8;
+        length -= 8;
+    }
+    if (length >= 4) {
+        std::memcpy(destination, source, 4);
+        destination += 4;
+        source += 4;
+        length -= 4;
+    }
+    if (length >= 2) {
+        std::memcpy(destination, source, 2);
+        destination += 2;
+        source += 2;
+        length -= 2;
+    }
+    if (length != 0) *destination = *source;
+}
 
 /**
  * HTTP request.
@@ -43,14 +73,50 @@ struct HTTPHeaderView {
 class HTTPHeaderList {
 public:
     static constexpr size_t INLINE_CAPACITY = 2;
-    static constexpr size_t INLINE_NAME_BYTES = 48;
-    static constexpr size_t INLINE_VALUE_BYTES = 192;
+    static constexpr size_t INLINE_NAME_BYTES = 32;
+    static constexpr size_t INLINE_VALUE_BYTES = 64;
 
     void clear();
     size_t size() const { return inlineCount + overflow.size(); }
-    bool empty() const { return size() == 0; }
+    [[gnu::always_inline]] bool empty() const { return size() == 0; }
     void set(std::string_view name, std::string_view value);
-    void setUnchecked(std::string_view name, std::string_view value);
+    [[gnu::always_inline]] void setUnchecked(std::string_view name, std::string_view value) {
+        for (size_t i = 0; i < inlineCount; ++i) {
+            InlineEntry& entry = inlineEntries[i];
+            if (entry.nameLength == name.size() &&
+                std::memcmp(entry.name, name.data(), name.size()) == 0) {
+                if (value.size() < INLINE_VALUE_BYTES) {
+                    entry.valueLength = static_cast<uint16_t>(value.size());
+                    if (!value.empty()) httpCopyBytes(entry.value, value.data(), value.size());
+                    entry.value[value.size()] = '\0';
+                    return;
+                }
+                for (size_t j = i; j + 1 < inlineCount; ++j) inlineEntries[j] = inlineEntries[j + 1];
+                --inlineCount;
+                overflow.emplace_back(std::string(name), std::string(value));
+                return;
+            }
+        }
+        for (auto& entry : overflow) {
+            if (entry.first.size() == name.size() &&
+                std::memcmp(entry.first.data(), name.data(), name.size()) == 0) {
+                entry.second.assign(value.data(), value.size());
+                return;
+            }
+        }
+        if (inlineCount < INLINE_CAPACITY &&
+            name.size() < INLINE_NAME_BYTES && value.size() < INLINE_VALUE_BYTES) {
+            InlineEntry& entry = inlineEntries[inlineCount++];
+            entry.nameLength = static_cast<uint16_t>(name.size());
+            entry.valueLength = static_cast<uint16_t>(value.size());
+            httpCopyBytes(entry.name, name.data(), name.size());
+            entry.name[name.size()] = '\0';
+            if (!value.empty()) httpCopyBytes(entry.value, value.data(), value.size());
+            entry.value[value.size()] = '\0';
+            return;
+        }
+        overflow.emplace_back(std::string(name), std::string(value));
+    }
     HTTPHeaderView at(size_t index) const;
 
 private:
@@ -65,13 +131,164 @@ private:
     std::vector<std::pair<std::string, std::string>> overflow;
 };
 
+class HTTPBody {
+public:
+    static constexpr size_t INLINE_CAPACITY = 128;
+
+    HTTPBody() = default;
+    ~HTTPBody() = default;
+
+    HTTPBody(const HTTPBody& other) {
+        assign(other.data(), other.size());
+    }
+
+    HTTPBody(HTTPBody&& other) noexcept {
+        moveFrom(std::move(other));
+    }
+
+    HTTPBody& operator=(const HTTPBody& other) {
+        if (this != &other) assign(other.data(), other.size());
+        return *this;
+    }
+
+    HTTPBody& operator=(HTTPBody&& other) noexcept {
+        if (this != &other) moveFrom(std::move(other));
+        return *this;
+    }
+
+    HTTPBody& operator=(const std::string& value) {
+        assign(value.data(), value.size());
+        return *this;
+    }
+
+    HTTPBody& operator=(std::string&& value) {
+        if (value.size() <= INLINE_CAPACITY) {
+            heapMode = false;
+            inlineSize = value.size();
+            if (inlineSize > 0) httpCopyBytes(inlineData, value.data(), inlineSize);
+        } else {
+            heapMode = true;
+            inlineSize = 0;
+            heapData = std::move(value);
+        }
+        return *this;
+    }
+
+    HTTPBody& operator=(const char* value) {
+        assign(value, std::strlen(value));
+        return *this;
+    }
+
+    [[gnu::always_inline]] size_t size() const { return heapMode ? heapData.size() : inlineSize; }
+    bool empty() const { return size() == 0; }
+    [[gnu::always_inline]] const char* data() const { return heapMode ? heapData.data() : inlineData; }
+    [[gnu::always_inline]] const char* c_str() const { return data(); }
+
+    [[gnu::always_inline]] void clear() {
+        if (heapMode) heapData.clear();
+        else inlineSize = 0;
+    }
+
+    [[gnu::always_inline]] void reserve(size_t capacity) {
+        if (heapMode) {
+            heapData.reserve(capacity);
+            return;
+        }
+        if (capacity > INLINE_CAPACITY) {
+            heapMode = true;
+            heapData.clear();
+            heapData.reserve(capacity);
+            inlineSize = 0;
+        }
+    }
+
+    [[gnu::always_inline]] void assign(const char* value, size_t length) {
+        if (!heapMode && length <= INLINE_CAPACITY) {
+            inlineSize = length;
+            if (length > 0) httpCopyBytes(inlineData, value, length);
+            return;
+        }
+        heapMode = true;
+        inlineSize = 0;
+        heapData.assign(value, length);
+    }
+
+    void assign(std::string_view value) {
+        assign(value.data(), value.size());
+    }
+
+    [[gnu::always_inline]] void push_back(char ch) {
+        if (heapMode) {
+            heapData.push_back(ch);
+            return;
+        }
+        if (inlineSize < INLINE_CAPACITY) {
+            inlineData[inlineSize++] = ch;
+            return;
+        }
+        promote();
+        heapData.push_back(ch);
+    }
+
+    [[gnu::always_inline]] void append(const char* value, size_t length) {
+        if (heapMode) {
+            heapData.append(value, length);
+            return;
+        }
+        if (inlineSize + length <= INLINE_CAPACITY) {
+            if (length > 0) httpCopyBytes(inlineData + inlineSize, value, length);
+            inlineSize += length;
+            return;
+        }
+        promote();
+        heapData.append(value, length);
+    }
+
+    [[gnu::always_inline]] HTTPBody& operator+=(const char* value) {
+        append(value, std::strlen(value));
+        return *this;
+    }
+
+    [[gnu::always_inline]] HTTPBody& operator+=(const std::string& value) {
+        append(value.data(), value.size());
+        return *this;
+    }
+
+private:
+    void promote() {
+        std::string next;
+        next.reserve(inlineSize);
+        next.assign(inlineData, inlineSize);
+        heapData = std::move(next);
+        heapMode = true;
+        inlineSize = 0;
+    }
+
+    void moveFrom(HTTPBody&& other) {
+        if (other.heapMode) {
+            heapMode = true;
+            heapData = std::move(other.heapData);
+            inlineSize = 0;
+        } else {
+            heapMode = false;
+            inlineSize = other.inlineSize;
+            if (inlineSize > 0) httpCopyBytes(inlineData, other.inlineData, inlineSize);
+        }
+    }
+
+    char inlineData[INLINE_CAPACITY] = {};
+    size_t inlineSize = 0;
+    bool heapMode = false;
+    std::string heapData;
+};
+
 /**
  * HTTP response.
  */
 struct HTTPResponse {
     int statusCode = 200;
     std::string statusText = "OK";
-    std::string body;
+    HTTPBody body;
     HTTPHeaderList headers;
 
     void setJSON(const std::string& json);
@@ -192,6 +409,8 @@ private:
     };
 
     size_t workerCount_;
+    uint64_t instanceId_ = 0;
+    std::atomic<uint64_t> routeVersion_{0};
     std::vector<std::thread> workerThreads_;
     std::queue<std::shared_ptr<ClientConnection>> pendingTasks_;
     std::mutex queueMutex_;
