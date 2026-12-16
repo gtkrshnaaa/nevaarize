@@ -6,7 +6,8 @@ This directory contains technical documentation describing the architecture, exe
 
 ## Table of Contents
 
-- [JIT Architecture & Stack Conventions](./jit-architecture.md): Deep dive into x86-64 machine code generation, dual-word stack frames, register allocation, hardware trap recovery, and conservative GC stack root scanning.
+- [Runtime Contract](./runtime-contract.md): Frozen observable semantics for scalar operations, strings, collections, exceptions, async, GC rooting, resource limits, and verification obligations on Linux x86-64.
+- [JIT Architecture & Stack Conventions](./jit-architecture.md): Deep dive into x86-64 machine code generation, dual-word stack frames, register allocation, hardware trap recovery, and GC root handling.
 - [Verification, Fuzzing & Native JIT Hardening Plan](./testing-and-hardening-plan.md): Canonical engineering plan covering global/specific verification goals, differential testing, fuzzing, GC torture testing, and phased native JIT hardening.
 - [Language Grammar & Lexical Specification](../spec/grammar-syntax.md): Lexical conventions, operator precedence, and statement grammar rules.
 - [Type System & Heap Object Layouts](../spec/type-system.md): In-memory representations of numbers, strings, arrays, maps, and structures.
@@ -46,4 +47,4 @@ When adding new operations or standard library bridges to the JIT engine:
 1. **Maintain 16-Byte Stack Alignment**: The System V AMD64 ABI requires `RSP` to be 16-byte aligned before any `call` instruction.
 2. **Preserve Dual-Word Stack Representation**: Always keep the 64-bit value at `[rbp - offset]` and the 64-bit type tag at `[rbp - offset + 8]`.
 3. **Register FFI Bridges via `JITExecutionGuard`**: Protect standard library functions from bypassing C++ destructors on unexpected hardware faults.
-4. **Register GC Roots**: When allocating heap memory in JIT runtime bridges, ensure pointers are visible to the stack scanner or registered via `jitGC.addRoot()`.
+4. **Register GC Roots**: When allocating heap memory in JIT runtime bridges, ensure pointers are protected by explicit root handles (`RootHandle`/`RootScope`) or a scoped GC lock; conservative stack scanning is only a compatibility safety net.
