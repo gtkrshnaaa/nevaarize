@@ -1,0 +1,39 @@
+// EXPECT_EXACT_OUT:
+// | shaEmpty=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+// | shaAbc=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+// | shaMulti=248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1
+// | hmacRfc1=b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7
+// | hmacRfc2=5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843
+// | pbkdf1=120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b
+// | pbkdf2=ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43
+// | pbkdf4096=c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a
+// | hex=6869:hi
+// | base64=aGVsbG8=:hello
+// | ct=1:0:0
+// | randomLen=16 diff=1
+// | invalid=4
+
+import stdlib crypto as c
+
+print("shaEmpty=" + c.SHA256Hex(""))
+print("shaAbc=" + c.SHA256Hex("abc"))
+print("shaMulti=" + c.SHA256Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))
+print("hmacRfc1=" + c.HMACSHA256Hex(c.HexDecode("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), "Hi There"))
+print("hmacRfc2=" + c.HMACSHA256Hex("Jefe", "what do ya want for nothing?"))
+print("pbkdf1=" + c.PBKDF2HMACSHA256Hex("password", "salt", 1, 32))
+print("pbkdf2=" + c.PBKDF2HMACSHA256Hex("password", "salt", 2, 32))
+print("pbkdf4096=" + c.PBKDF2HMACSHA256Hex("password", "salt", 4096, 32))
+encoded = c.HexEncode("hi")
+print("hex=" + encoded + ":" + c.HexDecode(encoded))
+b64 = c.Base64Encode("hello")
+print("base64=" + b64 + ":" + c.Base64Decode(b64))
+print("ct=" + c.ConstantTimeEqual("abc", "abc") + ":" + c.ConstantTimeEqual("abc", "abd") + ":" + c.ConstantTimeEqual("a", "ab"))
+r1 = c.RandomBytes(16)
+r2 = c.RandomBytes(16)
+print("randomLen=" + len(r1) + " diff=" + (c.ConstantTimeEqual(r1, r2) == 0))
+invalid = 0
+try { c.HexDecode("zz") } catch (e) { invalid = invalid + 1 }
+try { c.HexDecode("abc") } catch (e) { invalid = invalid + 1 }
+try { c.Base64Decode("aGVsbG8") } catch (e) { invalid = invalid + 1 }
+try { c.PBKDF2HMACSHA256Hex("p", "s", 0, 32) } catch (e) { invalid = invalid + 1 }
+print("invalid=" + invalid)

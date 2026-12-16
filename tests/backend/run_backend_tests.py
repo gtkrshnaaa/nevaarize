@@ -20,14 +20,19 @@ FIXTURE = ROOT / "tests" / "backend" / "fixtures" / "backendServer.nva"
 
 def run_script(binary: Path, tmp: Path, name: str, source: str,
                env_extra: dict[str, str] | None = None,
-               timeout: int = 15) -> tuple[int, str, str, float]:
+               timeout: int = 15,
+               extra_args: list[str] | None = None) -> tuple[int, str, str, float]:
     script = tmp / f"{name}.nva"
     script.write_text(source, encoding="utf-8")
     env = dict(os.environ)
     if env_extra:
         env.update(env_extra)
+    command = [str(binary)]
+    if extra_args:
+        command.extend(extra_args)
+    command.append(str(script))
     started = time.monotonic()
-    proc = subprocess.run([str(binary), str(script)], cwd=ROOT, env=env,
+    proc = subprocess.run(command, cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=timeout)
     return proc.returncode, proc.stdout.strip(), proc.stderr.strip(), time.monotonic() - started
 
@@ -355,6 +360,41 @@ print(h.metricGet("requests_total"))
                   log_entries[0].get("fields") == {"service": "api", "port": 8080})
         record("log filtering/escaping and deterministic metrics", obs_ok,
                "" if obs_ok else f"rc={rc} out={out!r} err={err[:300]!r}")
+
+        crypto_source = """import stdlib crypto as c
+print(c.SHA256Hex("abc"))
+print(c.HMACSHA256Hex("Jefe", "what do ya want for nothing?"))
+print(c.PBKDF2HMACSHA256Hex("password", "salt", 2, 32))
+print(c.HexEncode("hi") + ":" + c.HexDecode("6869"))
+print(c.Base64Encode("hello") + ":" + c.Base64Decode("aGVsbG8="))
+print(c.ConstantTimeEqual("abc", "abc") + ":" + c.ConstantTimeEqual("abc", "abd"))
+r1 = c.RandomBytes(32)
+r2 = c.RandomBytes(32)
+print(len(r1) + ":" + len(r2) + ":" + c.ConstantTimeEqual(r1, r2))
+bad = 0
+try { c.HexDecode("nothex") } catch (e) { bad = bad + 1 }
+try { c.Base64Decode("bad=") } catch (e) { bad = bad + 1 }
+try { c.PBKDF2HMACSHA256Hex("p", "salt", 2000001, 32) } catch (e) { bad = bad + 1 }
+try { c.RandomBytes(-1) } catch (e) { bad = bad + 1 }
+print("bad=" + bad)
+"""
+        expected_crypto = "\n".join([
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+            "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43",
+            "6869:hi",
+            "aGVsbG8=:hello",
+            "1:0",
+            "32:32:0",
+            "bad=4",
+        ])
+        rc, out, err, _ = run_script(binary, tmp, "crypto-jit", crypto_source)
+        rc_eval, out_eval, err_eval, _ = run_script(
+            binary, tmp, "crypto-eval", crypto_source, extra_args=["--eval-oracle"])
+        crypto_ok = (rc == 0 and rc_eval == 0 and out == expected_crypto and
+                     out_eval == expected_crypto)
+        record("crypto RFC vectors, random, encodings, and strict errors", crypto_ok,
+               "" if crypto_ok else f"rc={rc}/{rc_eval} out={out!r} eval={out_eval!r} err={err[:160]!r}")
 
         # Client chunked response decoding, timeout handling, and response size limit.
         chunked_server = OneShotResponseServer(
