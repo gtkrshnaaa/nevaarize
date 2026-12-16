@@ -737,8 +737,6 @@ int64_t JIT::execute(CompiledFunc fn) {
     jit_call_depth = 0;
     jit_init_thread_stack_bounds();
     current_exception_frame = nullptr;
-    void* stack_top = __builtin_frame_address(0);
-    jitGC.setStackTop(stack_top);
     jitGC.resetPreciseFrames();
     
     jit_recovery_available = true;
@@ -746,7 +744,6 @@ int64_t JIT::execute(CompiledFunc fn) {
     if (recoveryReason == 0) {
         int64_t result = fn();
         jitGC.resetPreciseFrames();
-        jitGC.setStackTop(nullptr);
         jit_call_depth = 0;
         current_exception_frame = nullptr;
         in_jit_execution = false;
@@ -754,7 +751,6 @@ int64_t JIT::execute(CompiledFunc fn) {
         return result;
     } else {
         jitGC.resetPreciseFrames();
-        jitGC.setStackTop(nullptr);
         jit_call_depth = 0;
         current_exception_frame = nullptr;
         in_jit_execution = false;

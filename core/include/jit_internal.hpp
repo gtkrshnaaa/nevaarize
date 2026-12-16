@@ -153,14 +153,12 @@ const char* jit_intern_field_name(const std::string& name);
 void jit_shutdown_http_servers();
 
 struct AsyncWorkerGCScope {
-    explicit AsyncWorkerGCScope(void* top) {
+    AsyncWorkerGCScope() {
         jit_init_thread_stack_bounds();
         jitGC.resetPreciseFrames();
-        jitGC.setStackTop(top);
     }
     ~AsyncWorkerGCScope() {
         jitGC.resetPreciseFrames();
-        jitGC.setStackTop(nullptr);
     }
 };
 

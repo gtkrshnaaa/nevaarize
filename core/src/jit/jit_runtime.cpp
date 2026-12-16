@@ -2179,7 +2179,7 @@ static JITTaskResult executeAsyncWorker(const std::shared_ptr<JITTask>& task,
                                           JITCompiledFunc fn,
                                           const int64_t* rawArgs,
                                           int64_t argCount) {
-    AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
+    AsyncWorkerGCScope workerGc;
     int64_t prevCallDepth = jit_call_depth;
     jit_call_depth = 0;
     void* prevExFrame = current_exception_frame;

@@ -48,7 +48,6 @@ void* stringData(void* payload) {
 
 void testRootHandleLifetime() {
     GarbageCollector gc;
-    gc.setStackTop(nullptr);
     void* payload = makeString(gc);
     check(payload != nullptr, "root handle allocation");
     RootHandle root(gc, payload);
@@ -63,7 +62,6 @@ void testRootHandleLifetime() {
 
 void testRootSetLifetime() {
     GarbageCollector gc;
-    gc.setStackTop(nullptr);
     void* payload = makeString(gc);
     RootSet roots(gc);
     size_t slot = roots.add(payload);
@@ -78,7 +76,6 @@ void testRootSetLifetime() {
 
 void testTypedArrayTracing() {
     GarbageCollector gc;
-    gc.setStackTop(nullptr);
     uint8_t* arrPayload = static_cast<uint8_t*>(gc.allocate(60));
     check(arrPayload != nullptr, "array allocation");
     std::memset(arrPayload, 0, 60);
@@ -114,7 +111,6 @@ void testTypedArrayTracing() {
 
 void testTypedMapTracing() {
     GarbageCollector gc;
-    gc.setStackTop(nullptr);
     uint8_t* mapPayload = static_cast<uint8_t*>(gc.allocate(216));
     check(mapPayload != nullptr, "map allocation");
     std::memset(mapPayload, 0, 216);
@@ -148,7 +144,6 @@ void testTypedMapTracing() {
 
 void testForwardedMapTracing() {
     GarbageCollector gc;
-    gc.setStackTop(nullptr);
     uint8_t* oldPayload = static_cast<uint8_t*>(gc.allocate(216));
     uint8_t* newPayload = static_cast<uint8_t*>(gc.allocate(216));
     check(oldPayload != nullptr && newPayload != nullptr, "forwarded map allocations");
@@ -187,7 +182,6 @@ void testForwardedMapTracing() {
 
 void testPreciseFrameAndRegisterRoots() {
     GarbageCollector gc;
-    gc.setStackTop(nullptr);
 
     void* payload = makeString(gc);
     alignas(16) uint8_t frame[32] = {};
@@ -226,7 +220,6 @@ void testPreciseFrameAndRegisterRoots() {
 
 void testPreciseFrameUnwind() {
     GarbageCollector gc;
-    gc.setStackTop(nullptr);
     void* outerPayload = makeString(gc);
     void* innerPayload = makeString(gc);
     alignas(16) uint8_t outerFrame[16] = {};
@@ -252,8 +245,6 @@ void testPreciseFrameUnwind() {
 
 void testNoConservativeStackRetention() {
     GarbageCollector gc;
-    void* frameTop = __builtin_frame_address(0);
-    gc.setStackTop(frameTop);
     void* payload = makeString(gc);
     volatile void* stackOnlyPointer = payload;
     check(payload != nullptr && stackOnlyPointer != nullptr, "stack-held allocation created");
@@ -265,7 +256,6 @@ void testNoConservativeStackRetention() {
 
 void testTypedStructTracing() {
     GarbageCollector gc;
-    gc.setStackTop(nullptr);
     uint8_t* structPayload = static_cast<uint8_t*>(gc.allocate(32));
     check(structPayload != nullptr, "struct allocation");
     std::memset(structPayload, 0, 32);

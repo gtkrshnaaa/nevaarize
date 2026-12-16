@@ -2962,7 +2962,7 @@ static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64
     if (handlerType == 8 && handlerVal != 0) {
         auto fn = reinterpret_cast<JITCompiledFunc>(handlerVal);
         return [fn](const nevaarize::HTTPRequest& req) -> nevaarize::HTTPResponse {
-            AsyncWorkerGCScope workerGc(__builtin_frame_address(0));
+            AsyncWorkerGCScope workerGc;
             int64_t prevCallDepth = jit_call_depth;
             jit_call_depth = 0;
             void* prevExFrame = current_exception_frame;

@@ -280,7 +280,6 @@ public:
         , bytesSinceCollect(0)
         , collectCount(0)
         , objectList(nullptr)
-        , stackTop(nullptr)
         , gcInhibitCount(0)
         , bucketCount(0)
         , tableSize(2048)
@@ -302,9 +301,6 @@ public:
 
     GarbageCollector(const GarbageCollector&) = delete;
     GarbageCollector& operator=(const GarbageCollector&) = delete;
-
-    void setStackTop(void* top) { stackTop = top; }
-    void* getStackTop() const { return stackTop; }
 
     bool wouldExceedBudget(size_t bytes) const {
         if (byteBudget == 0) return false;
@@ -931,7 +927,6 @@ private:
         size_t bytes;
     };
     std::vector<PreciseFrame> preciseFrames;
-    void* stackTop;
     size_t gcInhibitCount;
     std::vector<uintptr_t> buckets;
     size_t bucketCount;
