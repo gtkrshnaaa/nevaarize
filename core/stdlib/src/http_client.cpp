@@ -14,7 +14,6 @@
 #include <unistd.h>
 #include <vector>
 #include <sys/socket.h>
-#include <netdb.h>
 
 namespace nevaarize {
 namespace stdlib {
