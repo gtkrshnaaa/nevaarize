@@ -32,7 +32,7 @@ Harden Nevaarize runtime contract, GC rooting, JIT invariants, and verification 
 - Contract parity: optimized JIT, no-opt JIT, and evaluator agreed on golden deterministic suite and adversarial matrices.
 - Examples: `1265/1265` under stress-GC with GC invariants, `1265/1265` under ASan/LSan, `1265/1265` under UBSan, `1265/1265` under release runner.
 - TSan: `tests/golden/07_async_concurrency.nva` and `tests/torture/recursion_and_async_torture.nva` passed.
-- Valgrind: `tests/torture/memory_gc_torture.nva` passed with `ERROR SUMMARY: 0 errors from 0 contexts`.
+- Valgrind: `tests/torture/memory_gc_torture.nva` passed with `ERROR SUMMARY: 0 errors from 0 contexts`; full example corpus passed cleanly (1264/1265 in parallel batch with only `concurrentStress.nva` exceeding the 180s batch timeout, then `concurrentStress.nva` passed separately in 4m11s with exit 0 and no Valgrind errors).
 - Concrete latent bug exposed and fixed: GC map tracing skipped forwarded maps (`size < 0`), which caused use-after-free under stress-GC in CRDT and rich example workloads; covered by `testForwardedMapTracing` and the container alias adversarial matrix.
 
 ## Context / Notes
