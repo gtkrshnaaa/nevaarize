@@ -427,6 +427,20 @@ extern "C" void* jit_claw_crawl_string(const char* content);
 extern "C" void* jit_claw_select(void* elementsPtr, const char* selector);
 extern "C" int64_t jit_claw_save_csv(const char* path, void* elementsPtr);
 extern "C" int64_t jit_claw_save_json(const char* path, void* elementsPtr);
+extern "C" void* jit_crypto_random_bytes(int64_t length);
+extern "C" void* jit_crypto_sha256(void* dataPtr);
+extern "C" void* jit_crypto_sha256_hex(void* dataPtr);
+extern "C" void* jit_crypto_hmac_sha256(void* keyPtr, void* messagePtr);
+extern "C" void* jit_crypto_hmac_sha256_hex(void* keyPtr, void* messagePtr);
+extern "C" void* jit_crypto_pbkdf2_hmac_sha256(void* passwordPtr, void* saltPtr,
+                                               int64_t iterations, int64_t length);
+extern "C" void* jit_crypto_pbkdf2_hmac_sha256_hex(void* passwordPtr, void* saltPtr,
+                                                   int64_t iterations, int64_t length);
+extern "C" int64_t jit_crypto_constant_time_equal(void* leftPtr, void* rightPtr);
+extern "C" void* jit_crypto_hex_encode(void* dataPtr);
+extern "C" void* jit_crypto_hex_decode(void* textPtr);
+extern "C" void* jit_crypto_base64_encode(void* dataPtr);
+extern "C" void* jit_crypto_base64_decode(void* textPtr);
 extern "C" int64_t jit_time_millis();
 extern "C" int64_t jit_time_nanos();
 extern "C" int64_t jit_time_micros();

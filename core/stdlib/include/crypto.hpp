@@ -1,0 +1,41 @@
+/**
+ * Copyright (c) 2026 Gilang Teja Krishna
+ * github.com/gtkrshnaaa
+ *
+ * crypto.hpp - Dependency-free backend security primitives.
+ */
+
+#ifndef NEVAARIZE_STDLIB_CRYPTO_HPP
+#define NEVAARIZE_STDLIB_CRYPTO_HPP
+
+#include <cstdint>
+#include <string>
+
+namespace nevaarize {
+namespace stdlib {
+
+std::string cryptoRandomBytes(int64_t length);
+
+std::string sha256Raw(const std::string& data);
+std::string sha256Hex(const std::string& data);
+
+std::string hmacSha256Raw(const std::string& key, const std::string& message);
+std::string hmacSha256Hex(const std::string& key, const std::string& message);
+
+std::string pbkdf2HmacSha256Raw(const std::string& password, const std::string& salt,
+                                int64_t iterations, int64_t length);
+std::string pbkdf2HmacSha256Hex(const std::string& password, const std::string& salt,
+                                int64_t iterations, int64_t length);
+
+bool constantTimeEqual(const std::string& a, const std::string& b);
+
+std::string hexEncode(const std::string& data);
+bool hexDecode(const std::string& text, std::string& out);
+
+std::string base64Encode(const std::string& data);
+bool base64Decode(const std::string& text, std::string& out);
+
+} // namespace stdlib
+} // namespace nevaarize
+
+#endif // NEVAARIZE_STDLIB_CRYPTO_HPP

@@ -3062,6 +3062,34 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             return emitNativeCall(fnPtr, slots, retType);
                         }
 
+                        if (moduleName == "crypto") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                            uint64_t fnPtr = 0;
+                            int requiredArgs = 0;
+                            int64_t retType = 4;
+                            if (lowerName == "randombytes") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_random_bytes); requiredArgs = 1; }
+                            else if (lowerName == "sha256") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_sha256); requiredArgs = 1; }
+                            else if (lowerName == "sha256hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_sha256_hex); requiredArgs = 1; }
+                            else if (lowerName == "hmacsha256") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hmac_sha256); requiredArgs = 2; }
+                            else if (lowerName == "hmacsha256hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hmac_sha256_hex); requiredArgs = 2; }
+                            else if (lowerName == "pbkdf2hmacsha256") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_pbkdf2_hmac_sha256); requiredArgs = 4; }
+                            else if (lowerName == "pbkdf2hmacsha256hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_pbkdf2_hmac_sha256_hex); requiredArgs = 4; }
+                            else if (lowerName == "constanttimeequal") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_constant_time_equal); requiredArgs = 2; retType = 0; }
+                            else if (lowerName == "hexencode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hex_encode); requiredArgs = 1; }
+                            else if (lowerName == "hexdecode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hex_decode); requiredArgs = 1; }
+                            else if (lowerName == "base64encode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64_encode); requiredArgs = 1; }
+                            else if (lowerName == "base64decode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64_decode); requiredArgs = 1; }
+                            else {
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'crypto'");
+                            }
+                            auto slots = evalArgsToSlots(node.children);
+                            while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                            if (slots.size() > static_cast<size_t>(requiredArgs)) slots.resize(static_cast<size_t>(requiredArgs));
+                            return emitNativeCall(fnPtr, slots, retType);
+                        }
+
                         if (moduleName == "json" && (memberName == "Stringify" || memberName == "stringify")) {
                             CodeBuffer& buf = codegen.getCode();
                             if (node.children.empty()) {

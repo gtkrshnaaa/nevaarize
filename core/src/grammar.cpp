@@ -108,7 +108,8 @@ void GrammarChecker::initBuiltins() {
 
     // Known stdlib module names
     knownStdlibModules = {
-        "math", "time", "io", "ai", "http", "csv", "json", "string", "claw", "simd", "buffer", "harness"
+        "math", "time", "io", "ai", "http", "csv", "json", "string", "claw", "simd",
+        "buffer", "harness", "system", "net", "sync", "crypto"
     };
 
     // Known methods per stdlib module
@@ -199,6 +200,16 @@ void GrammarChecker::initBuiltins() {
         "Create", "Free", "Clear", "Reserve", "Append", "AppendInt",
         "AppendChar", "AppendLine", "AppendSpaces", "Length", "Capacity",
         "GetByte", "ToString", "ActiveCount"
+    };
+
+    stdlibMethods["crypto"] = {
+        "RandomBytes", "randomBytes", "SHA256", "sha256", "SHA256Hex", "sha256Hex",
+        "HMACSHA256", "hmacSHA256", "HMACSHA256Hex", "hmacSHA256Hex",
+        "PBKDF2HMACSHA256", "pbkdf2HMACSHA256",
+        "PBKDF2HMACSHA256Hex", "pbkdf2HMACSHA256Hex",
+        "ConstantTimeEqual", "constantTimeEqual",
+        "HexEncode", "hexEncode", "HexDecode", "hexDecode",
+        "Base64Encode", "base64Encode", "Base64Decode", "base64Decode"
     };
 
     stdlibMethods["harness"] = {
@@ -763,7 +774,7 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
                     // Validate known stdlib module
                     if (knownStdlibModules.find(childNode.name) == knownStdlibModules.end()) {
                         addDiag(DiagLevel::ERROR, childNode.line, childNode.column,
-                                "Unknown stdlib module '" + childNode.name + "' - known modules: math, time, io, ai, http, csv, json, string, claw, simd, buffer, harness",
+                                "Unknown stdlib module '" + childNode.name + "' - known modules: math, time, io, ai, http, csv, json, string, claw, simd, buffer, harness, system, net, sync, crypto",
                                 "semantic.unknownStdlib");
                     }
                 } else if (childNode.type == NodeType::IMPORT_FILE) {

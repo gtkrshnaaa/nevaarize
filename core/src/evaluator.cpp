@@ -27,6 +27,7 @@
 #include "net.hpp"
 #include "sync.hpp"
 #include "simd.hpp"
+#include "crypto.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -1209,6 +1210,67 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             for (size_t i = 0; i < n; ++i) sum += a[i] * b[i];
             return Value::fromFloat(sum);
         }
+    }
+
+    if (moduleName == "crypto") {
+        auto argBytes = [&](size_t index) -> std::string {
+            if (index < args.size() && args[index].isString() && args[index].stringVal) {
+                return *args[index].stringVal;
+            }
+            return argString(index);
+        };
+        try {
+            if (lowerMethod == "randombytes") {
+                return Value::fromString(nevaarize::stdlib::cryptoRandomBytes(argInt(0)));
+            }
+            if (lowerMethod == "sha256") {
+                return Value::fromString(nevaarize::stdlib::sha256Raw(argBytes(0)));
+            }
+            if (lowerMethod == "sha256hex") {
+                return Value::fromString(nevaarize::stdlib::sha256Hex(argBytes(0)));
+            }
+            if (lowerMethod == "hmacsha256") {
+                return Value::fromString(nevaarize::stdlib::hmacSha256Raw(argBytes(0), argBytes(1)));
+            }
+            if (lowerMethod == "hmacsha256hex") {
+                return Value::fromString(nevaarize::stdlib::hmacSha256Hex(argBytes(0), argBytes(1)));
+            }
+            if (lowerMethod == "pbkdf2hmacsha256") {
+                return Value::fromString(nevaarize::stdlib::pbkdf2HmacSha256Raw(
+                    argBytes(0), argBytes(1), argInt(2), argInt(3)));
+            }
+            if (lowerMethod == "pbkdf2hmacsha256hex") {
+                return Value::fromString(nevaarize::stdlib::pbkdf2HmacSha256Hex(
+                    argBytes(0), argBytes(1), argInt(2), argInt(3)));
+            }
+            if (lowerMethod == "constanttimeequal") {
+                return Value::fromInt(nevaarize::stdlib::constantTimeEqual(
+                    argBytes(0), argBytes(1)) ? 1 : 0);
+            }
+            if (lowerMethod == "hexencode") {
+                return Value::fromString(nevaarize::stdlib::hexEncode(argBytes(0)));
+            }
+            if (lowerMethod == "hexdecode") {
+                std::string out;
+                if (!nevaarize::stdlib::hexDecode(argBytes(0), out)) {
+                    throw RuntimeError("Invalid hexadecimal input");
+                }
+                return Value::fromString(std::move(out));
+            }
+            if (lowerMethod == "base64encode") {
+                return Value::fromString(nevaarize::stdlib::base64Encode(argBytes(0)));
+            }
+            if (lowerMethod == "base64decode") {
+                std::string out;
+                if (!nevaarize::stdlib::base64Decode(argBytes(0), out)) {
+                    throw RuntimeError("Invalid base64 input");
+                }
+                return Value::fromString(std::move(out));
+            }
+        } catch (const std::exception& e) {
+            throw RuntimeError(e.what());
+        }
+        throw RuntimeError("Unknown crypto method: " + method);
     }
 
     if (moduleName == "system") {
