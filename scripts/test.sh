@@ -517,7 +517,7 @@ case "$MODE" in
         echo "  failure-injection     Run low-memory, dead-temp liveness, OOM, and mmap failure tests"
         echo "  adversarial           Run boundary matrix across JIT, no-opt, evaluator & stress-GC"
         echo "  examples-stress       Run full example corpus under STRESS_GC"
-        echo "  examples-valgrind     Run full example corpus under Valgrind memcheck"
+        echo "  examples-valgrind     Run example corpus under Valgrind memcheck (excludes timed concurrency stress)"
         echo "  contract              Run --verify-jit parity, invariants & adversarial contract gates"
         echo "  diff [N] [seed]       Run N differential random programs against reference oracle"
         echo "  fuzz [seconds]        Run libFuzzer on frontend and JIT for N seconds each"
