@@ -117,6 +117,10 @@ private:
     int32_t nextStackSlot;
     size_t prologueStackSizePatch = 0;
     size_t prologueFrameRootBytesPatch = 0;
+    size_t prologueCodeOffset = 0;
+    int32_t resolvedFrameRootScanBytes = -1;
+    size_t safepointStubOffset = 0;
+    bool hasSafepointStub = false;
     std::vector<size_t> safepointCallPatches;
 
     // REPL state
@@ -153,6 +157,7 @@ private:
     std::vector<std::string> pendingFunctionQueue;
     bool compilingStandaloneFn = false;
     bool disableOptimizations = false;
+    bool allowFloatReassociation = false;
     std::string currentModulePrefix;
     void* mainFrameRbp = nullptr;
     

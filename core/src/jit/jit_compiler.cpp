@@ -8,6 +8,7 @@ JIT::JIT()
     , nextStackSlot(0)
     , currentAST(nullptr)
     , inFunctionCall(false) {
+    allowFloatReassociation = nevaarize::parseBooleanishEnv("NEVAARIZE_FLOAT_REASSOC");
     execMem = std::make_unique<ExecutableMemory>(65536);
     resetRegAllocator();
     std::memset(xmmInUse, 0, sizeof(xmmInUse));
@@ -24,6 +25,7 @@ JIT::~JIT() {
 
 void JIT::emitPrologue() {
     CodeBuffer& buf = codegen.getCode();
+    prologueCodeOffset = buf.getOffset();
     
     // push rbp
     buf.emit8(0x55);
@@ -141,8 +143,24 @@ void JIT::verifyCodeImage(const CodeBuffer& buf) const {
     if (prologueFrameRootBytesPatch != 0) {
         throw std::runtime_error("JIT verifier: prologue frame-root metadata patch was not resolved");
     }
+    if (resolvedFrameRootScanBytes < 0 ||
+        static_cast<uint32_t>(resolvedFrameRootScanBytes) > (1u << 26) ||
+        (resolvedFrameRootScanBytes & 15) != 0) {
+        throw std::runtime_error("JIT verifier: frame-root scan map is invalid");
+    }
     if (!safepointCallPatches.empty()) {
         throw std::runtime_error("JIT verifier: unresolved GC safepoint call patches");
+    }
+    if (hasSafepointStub) {
+        if (safepointStubOffset >= codeSize || codeSize - safepointStubOffset < 256) {
+            throw std::runtime_error("JIT verifier: GC safepoint trampoline is out of range");
+        }
+        static constexpr uint8_t kStubPrefix[7] = {
+            0x48, 0x81, 0xEC, 0x00, 0x01, 0x00, 0x00
+        };
+        if (std::memcmp(code + safepointStubOffset, kStubPrefix, sizeof(kStubPrefix)) != 0) {
+            throw std::runtime_error("JIT verifier: GC safepoint trampoline encoding invalid");
+        }
     }
     if (code[codeSize - 1] != 0xC3) {
         throw std::runtime_error("JIT verifier: emitted image does not terminate with ret");
@@ -167,8 +185,23 @@ void JIT::verifyCodeImage(const CodeBuffer& buf) const {
 void JIT::patchFrameRootMetadata(CodeBuffer& buf, int32_t scanBytes) {
     if (prologueFrameRootBytesPatch > 0) {
         uint32_t bytes = static_cast<uint32_t>(scanBytes > 0 ? scanBytes : 0);
+        if ((bytes & 15u) != 0 || bytes > (1u << 26)) {
+            throw std::runtime_error("JIT verifier: frame-root scan map is misaligned or too large");
+        }
+        if (prologueCodeOffset + 20 > buf.size()) {
+            throw std::runtime_error("JIT verifier: prologue offset out of range for frame-root metadata");
+        }
+        const uint8_t* code = buf.data();
+        uint32_t frameBytes = static_cast<uint32_t>(code[prologueCodeOffset + 16]) |
+                              (static_cast<uint32_t>(code[prologueCodeOffset + 17]) << 8) |
+                              (static_cast<uint32_t>(code[prologueCodeOffset + 18]) << 16) |
+                              (static_cast<uint32_t>(code[prologueCodeOffset + 19]) << 24);
+        if (bytes > frameBytes) {
+            throw std::runtime_error("JIT verifier: frame-root scan map exceeds prologue frame size");
+        }
         buf.patch32(prologueFrameRootBytesPatch, bytes);
         prologueFrameRootBytesPatch = 0;
+        resolvedFrameRootScanBytes = scanBytes > 0 ? scanBytes : 0;
     }
 }
 
@@ -183,8 +216,26 @@ void JIT::emitGCSafepoint() {
 }
 
 void JIT::appendGCSafepointStub(CodeBuffer& buf) {
+    hasSafepointStub = false;
+    safepointStubOffset = 0;
     if (safepointCallPatches.empty()) return;
     size_t stubOffset = buf.getOffset();
+    if (buf.size() < 12) {
+        throw std::runtime_error("JIT verifier: safepoint call site truncated");
+    }
+    for (size_t patchOffset : safepointCallPatches) {
+        if (patchOffset < 5 || patchOffset + 8 > buf.size()) {
+            throw std::runtime_error("JIT verifier: safepoint call patch out of range");
+        }
+        const uint8_t* code = buf.data();
+        if (code[patchOffset - 5] != 0x48 || code[patchOffset - 4] != 0x83 ||
+            code[patchOffset - 3] != 0xEC || code[patchOffset - 2] != 0x08 ||
+            code[patchOffset - 1] != 0xE8 ||
+            code[patchOffset + 4] != 0x48 || code[patchOffset + 5] != 0x83 ||
+            code[patchOffset + 6] != 0xC4 || code[patchOffset + 7] != 0x08) {
+            throw std::runtime_error("JIT verifier: safepoint call site alignment sequence invalid");
+        }
+    }
 
     // Preserve XMM0-XMM15 across the runtime safepoint call.
     buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xEC); buf.emit32(256); // sub rsp, 256
@@ -229,10 +280,15 @@ void JIT::appendGCSafepointStub(CodeBuffer& buf) {
     buf.emit8(0xC3); // ret
 
     for (size_t patchOffset : safepointCallPatches) {
-        int32_t rel = static_cast<int32_t>(stubOffset - (patchOffset + 4));
-        buf.patch32(patchOffset, static_cast<uint32_t>(rel));
+        int64_t rel64 = static_cast<int64_t>(stubOffset) - static_cast<int64_t>(patchOffset + 4);
+        if (rel64 < INT32_MIN || rel64 > INT32_MAX) {
+            throw std::runtime_error("JIT verifier: safepoint trampoline out of rel32 range");
+        }
+        buf.patch32(patchOffset, static_cast<uint32_t>(static_cast<int32_t>(rel64)));
     }
     safepointCallPatches.clear();
+    safepointStubOffset = stubOffset;
+    hasSafepointStub = true;
 }
 
 void JIT::emitEpilogue() {
@@ -565,6 +621,9 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
     stackSize = 0;
     nextStackSlot = 0;
     safepointCallPatches.clear();
+    resolvedFrameRootScanBytes = -1;
+    safepointStubOffset = 0;
+    hasSafepointStub = false;
     resetRegAllocator();
     
     CodeBuffer& buf = codegen.getCode();
@@ -699,6 +758,9 @@ CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
     stackSize = 0;
     nextStackSlot = 0;
     safepointCallPatches.clear();
+    resolvedFrameRootScanBytes = -1;
+    safepointStubOffset = 0;
+    hasSafepointStub = false;
     resetRegAllocator();
     
     emitPrologue();
@@ -805,6 +867,9 @@ CompiledFunc JIT::compile(const AST& ast) {
     stackSize = 0;
     nextStackSlot = 0;
     safepointCallPatches.clear();
+    resolvedFrameRootScanBytes = -1;
+    safepointStubOffset = 0;
+    hasSafepointStub = false;
     resetRegAllocator();
     
     emitPrologue();

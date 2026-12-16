@@ -262,6 +262,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
     if (idx == INVALID_NODE) return;
     
     const ASTNode& node = ast.get(idx);
+    const int32_t slotsBefore = nextStackSlot;
     
     switch (node.type) {
         case NodeType::VAR_ASSIGN:
@@ -856,6 +857,34 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         default:
             throw std::runtime_error("Unsupported statement node type in JIT compiler");
     }
+
+    // Clear temporary slot values that are dead at this statement boundary so
+    // future safepoint frame scans cannot retain unreachable objects in stale slots.
+    if (nextStackSlot > slotsBefore) {
+        std::unordered_set<int32_t> persistentSlots;
+        for (const auto& entry : variables) {
+            persistentSlots.insert(entry.second.stackOffset);
+            persistentSlots.insert(entry.second.stackOffset + 8);
+        }
+        bool hasDeadSlot = false;
+        for (int32_t slot = slotsBefore + 16; slot <= nextStackSlot; slot += 16) {
+            int32_t offset = -slot;
+            if (!persistentSlots.count(offset) || !persistentSlots.count(offset + 8)) {
+                hasDeadSlot = true;
+                break;
+            }
+        }
+        if (hasDeadSlot) {
+            CodeBuffer& buf = codegen.getCode();
+            emitXorReg(buf, X64Reg::RAX);
+            for (int32_t slot = slotsBefore + 16; slot <= nextStackSlot; slot += 16) {
+                int32_t offset = -slot;
+                if (persistentSlots.count(offset) && persistentSlots.count(offset + 8)) continue;
+                emitStoreDisp32(buf, X64Reg::RBP, offset, X64Reg::RAX);
+                emitStoreDisp32(buf, X64Reg::RBP, offset + 8, X64Reg::RAX);
+            }
+        }
+    }
 }
 
 // Compile if/else statement
@@ -1205,7 +1234,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     std::string packedFloatVarName;
     uint64_t packedFloatConstBits = 0;
     if (counterPinned && limitPinned && !loopHasCalls && !loopHasNestedLoops &&
-        !loopHasInlinePushCall && !disableOptimizations && xmmPins.size() == 1 &&
+        !loopHasInlinePushCall && !disableOptimizations && allowFloatReassociation &&
+        xmmPins.size() == 1 &&
         cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
         node.right != INVALID_NODE) {
         const ASTNode& lc = ast.get(cond.left);
@@ -1356,7 +1386,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             variables.count(lc.name) && variables[lc.name].isRegister &&
             variables.count(rc.name) && variables[rc.name].isRegister;
     }
-    if (pinnedCondShape && counterPinned && limitPinned && !loopHasNestedLoops && !packedFloat.active) {
+    if (pinnedCondShape && counterPinned && limitPinned && !loopHasNestedLoops &&
+        allowFloatReassociation && !packedFloat.active) {
         for (const auto& xpv : xmmPins) {
             if (!isPureAdditiveFloatAccum(ast, node.right, xpv.name)) continue;
             ShadowAccum sa;
@@ -3088,7 +3119,7 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
     rangeLoopCtx.tryDepth = tryFrameDepth;
     loopStack.push_back(std::move(rangeLoopCtx));
 
-    if (iterPinned && limitPinned && !loopHasNestedLoops) {
+    if (iterPinned && limitPinned && !loopHasNestedLoops && allowFloatReassociation) {
         // Allocate shadow accumulators ONLY for pure additive XMM-pinned float variables
         for (const auto& xpv : xmmPins) {
             if (!isPureAdditiveFloatAccum(ast, node.right, xpv.name)) continue;

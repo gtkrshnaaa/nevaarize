@@ -724,6 +724,7 @@ public:
         if (byteBudget != 0) {
             size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
             if (remaining == 0 || bytesSinceCollect >= remaining / 2) return true;
+            if (liveBytes >= byteBudget / 8) return true;
         }
         return false;
 #endif
@@ -956,12 +957,13 @@ class RootHandle {
 public:
     RootHandle(GarbageCollector& collector, void* value = nullptr)
         : gc(collector)
-        , rootValue(value) {
-        gc.addRoot(&rootValue);
+        , rootValue(value)
+        , registered(nvaGcRuntimeGuardDepth == 0) {
+        if (registered) gc.addRoot(&rootValue);
     }
 
     ~RootHandle() {
-        gc.removeRoot(&rootValue);
+        if (registered) gc.removeRoot(&rootValue);
     }
 
     RootHandle(const RootHandle&) = delete;
@@ -976,6 +978,7 @@ public:
 private:
     GarbageCollector& gc;
     void* rootValue;
+    bool registered;
 };
 
 /**
