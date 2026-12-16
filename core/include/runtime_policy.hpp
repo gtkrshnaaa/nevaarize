@@ -137,6 +137,14 @@ inline size_t httpMaxConnectionsLimit() {
     return parseSizeEnv("NEVAARIZE_HTTP_MAX_CONNECTIONS", 1024);
 }
 
+inline size_t httpWorkerCountLimit() {
+    return parseSizeEnv("NEVAARIZE_HTTP_WORKERS", 0);
+}
+
+inline size_t httpKeepAliveMaxRequestsLimit() {
+    return parseSizeEnv("NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS", 1000);
+}
+
 inline std::string httpBindAddress() {
     const char* raw = std::getenv("NEVAARIZE_HTTP_BIND_ADDR");
     return (raw && *raw) ? std::string(raw) : std::string("0.0.0.0");
