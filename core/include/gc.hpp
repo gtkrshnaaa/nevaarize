@@ -625,10 +625,15 @@ public:
                     }
                     continue;
                 }
-                if (magic == 0x4D415053) { // "MAPS" JITMap: trace occupied keys and values by entry type tags
-                    if (payloadSize >= kMapEntriesOffset) {
+                if (magic == 0x4D415053) { // "MAPS" JITMap: trace occupied keys/values or a forwarding pointer
+                    if (payloadSize >= kMapEntriesOffset + sizeof(void*)) {
                         int64_t capacity = *reinterpret_cast<const int64_t*>(payload + 8);
                         int64_t size = *reinterpret_cast<const int64_t*>(payload + 16);
+                        if (size < 0) {
+                            void* forwarded = *reinterpret_cast<void* const*>(payload + kMapEntriesOffset);
+                            if (forwarded) scanCandidatePointer(forwarded);
+                            continue;
+                        }
                         if (capacity > 0 && size > 0 && capacity < (1ll << 40)) {
                             size_t maxEntries = (payloadSize - kMapEntriesOffset) / kMapEntrySize;
                             if (static_cast<size_t>(capacity) > maxEntries) capacity = static_cast<int64_t>(maxEntries);
