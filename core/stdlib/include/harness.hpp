@@ -37,6 +37,13 @@ public:
     int64_t writeRaw(const char* data, size_t length);
     int64_t flushStreams();
     int64_t logLine(const char* data, size_t length);
+    int64_t logEvent(const std::string& level, const std::string& message,
+                     const std::string& fieldsJson);
+    int64_t metricAdd(const std::string& name, int64_t delta);
+    int64_t metricSet(const std::string& name, int64_t value);
+    int64_t metricGet(const std::string& name) const;
+    std::string metricRender() const;
+    int64_t metricReset();
     int64_t bytesRead() const;
     int64_t bytesWritten() const;
     int64_t linesRead() const;
@@ -91,6 +98,9 @@ private:
     std::string unixPath;
 
     std::atomic<uint32_t> capabilityMask;
+
+    mutable std::mutex metricMutex;
+    mutable std::unordered_map<std::string, int64_t> metricValues;
 
     mutable std::mutex jobMutex;
     std::unordered_map<std::string, bool> activeJobs;

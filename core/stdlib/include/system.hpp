@@ -55,6 +55,7 @@ public:
     std::string envGet(const std::string& name);
     int64_t envSet(const std::string& name, const std::string& value);
     int64_t processId();
+    int64_t waitSignal(int64_t timeoutMs);
 
     ProcessResult runProcess(const std::string& program,
                              const std::vector<std::string>& args,

@@ -1235,6 +1235,7 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "env" || lowerMethod == "getenv") return Value::fromString(runtime.envGet(argString(0)));
         if (lowerMethod == "setenv") return Value::fromInt(runtime.envSet(argString(0), argString(1)));
         if (lowerMethod == "pid") return Value::fromInt(runtime.processId());
+        if (lowerMethod == "waitsignal") return Value::fromInt(runtime.waitSignal(argInt(0)));
         if (lowerMethod == "exit") { std::exit(static_cast<int>(argInt(0) & 0xFF)); }
         if (lowerMethod == "runprocess") {
             std::vector<std::string> processArgs;
@@ -1358,6 +1359,16 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "write") { std::string data = argString(0); return Value::fromInt(harness.writeRaw(data.data(), data.size())); }
         if (lowerMethod == "flush") return Value::fromInt(harness.flushStreams());
         if (lowerMethod == "log") { std::string data = argString(0); return Value::fromInt(harness.logLine(data.data(), data.size())); }
+        if (lowerMethod == "logevent") {
+            std::string fieldsJson = "{}";
+            if (args.size() > 2 && !args[2].isNil()) fieldsJson = evaluatorJsonStringify(args[2]);
+            return Value::fromInt(harness.logEvent(argString(0), argString(1), fieldsJson));
+        }
+        if (lowerMethod == "metricadd") return Value::fromInt(harness.metricAdd(argString(0), argInt(1)));
+        if (lowerMethod == "metricset") return Value::fromInt(harness.metricSet(argString(0), argInt(1)));
+        if (lowerMethod == "metricget") return Value::fromInt(harness.metricGet(argString(0)));
+        if (lowerMethod == "metricrender") return Value::fromString(harness.metricRender());
+        if (lowerMethod == "metricreset") return Value::fromInt(harness.metricReset());
         if (lowerMethod == "bytesread") return Value::fromInt(harness.bytesRead());
         if (lowerMethod == "byteswritten") return Value::fromInt(harness.bytesWritten());
         if (lowerMethod == "linesread") return Value::fromInt(harness.linesRead());

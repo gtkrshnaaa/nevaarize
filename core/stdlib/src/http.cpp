@@ -809,6 +809,28 @@ void HTTPServer::acceptLoop() {
             std::string payload = res.build();
             size_t sent = sendAllWithTimeout(clientSocket, payload.data(), payload.size(), writeTimeoutMs_);
             if (sent > 0) bytesSent_.fetch_add(static_cast<int64_t>(sent));
+            ::shutdown(clientSocket, SHUT_WR);
+            const int64_t drainDeadline = steadyNowMs() + 100;
+            char drainBuffer[2048];
+            while (steadyNowMs() < drainDeadline) {
+                int waitMs = static_cast<int>(std::min<int64_t>(
+                    drainDeadline - steadyNowMs(), 25));
+                if (waitMs <= 0) break;
+                pollfd drainPfd{};
+                drainPfd.fd = clientSocket;
+                drainPfd.events = POLLIN;
+                int drainReady = ::poll(&drainPfd, 1, waitMs);
+                if (drainReady < 0) {
+                    if (errno == EINTR) continue;
+                    break;
+                }
+                if (drainReady == 0) break;
+                ssize_t drained = ::recv(clientSocket, drainBuffer, sizeof(drainBuffer), 0);
+                if (drained <= 0) {
+                    if (drained < 0 && errno == EINTR) continue;
+                    break;
+                }
+            }
             ::close(clientSocket);
             continue;
         }

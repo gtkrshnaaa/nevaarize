@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <limits>
+#include <mutex>
 #include <poll.h>
 #include <signal.h>
 #include <sys/stat.h>
@@ -33,6 +34,44 @@ void closeIfOpen(int& fd) {
         ::close(fd);
         fd = -1;
     }
+}
+
+std::once_flag g_signalPipeOnce;
+int g_signalPipe[2] = {-1, -1};
+bool g_signalPipeReady = false;
+
+void signalPipeHandler(int signum) {
+    if (g_signalPipe[1] < 0) return;
+    uint8_t byte = static_cast<uint8_t>(signum);
+    ssize_t ignored = ::write(g_signalPipe[1], &byte, sizeof(byte));
+    (void)ignored;
+}
+
+bool ensureSignalPipe() {
+    std::call_once(g_signalPipeOnce, []() {
+#if defined(__linux__)
+        if (::pipe2(g_signalPipe, O_CLOEXEC | O_NONBLOCK) != 0) {
+            g_signalPipe[0] = -1;
+            g_signalPipe[1] = -1;
+            return;
+        }
+        struct sigaction action{};
+        action.sa_handler = signalPipeHandler;
+        sigemptyset(&action.sa_mask);
+        action.sa_flags = SA_RESTART;
+        for (int sig : {SIGINT, SIGTERM, SIGHUP}) {
+            if (::sigaction(sig, &action, nullptr) != 0) {
+                ::close(g_signalPipe[0]);
+                ::close(g_signalPipe[1]);
+                g_signalPipe[0] = -1;
+                g_signalPipe[1] = -1;
+                return;
+            }
+        }
+        g_signalPipeReady = true;
+#endif
+    });
+    return g_signalPipeReady;
 }
 
 } // namespace
@@ -302,6 +341,45 @@ int64_t SystemRuntime::envSet(const std::string& name, const std::string& value)
 
 int64_t SystemRuntime::processId() {
     return static_cast<int64_t>(::getpid());
+}
+
+int64_t SystemRuntime::waitSignal(int64_t timeoutMs) {
+    if (!ensureSignalPipe()) return -1;
+    auto drainOne = [&]() -> int64_t {
+        for (;;) {
+            uint8_t byte = 0;
+            ssize_t n = ::read(g_signalPipe[0], &byte, sizeof(byte));
+            if (n == 1) return static_cast<int64_t>(byte);
+            if (n < 0 && errno == EINTR) continue;
+            return -1;
+        }
+    };
+    int64_t pending = drainOne();
+    if (pending >= 0) return pending;
+    if (timeoutMs == 0) return 0;
+    const auto deadline = timeoutMs > 0
+        ? std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs)
+        : std::chrono::steady_clock::time_point::max();
+    while (true) {
+        int waitMs = -1;
+        if (timeoutMs > 0) {
+            auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                deadline - std::chrono::steady_clock::now()).count();
+            if (remaining <= 0) return 0;
+            waitMs = static_cast<int>(std::min<int64_t>(remaining, std::numeric_limits<int>::max()));
+        }
+        pollfd pfd{};
+        pfd.fd = g_signalPipe[0];
+        pfd.events = POLLIN;
+        int ready = ::poll(&pfd, 1, waitMs);
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (ready == 0) return 0;
+        int64_t signalValue = drainOne();
+        if (signalValue >= 0) return signalValue;
+    }
 }
 
 ProcessResult SystemRuntime::runProcess(const std::string& program,

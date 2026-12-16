@@ -662,6 +662,60 @@ extern "C" int64_t jit_harness_log(void* strPtr) {
     return nevaarize::stdlib::HarnessRuntime::instance().logLine(data, length);
 }
 
+static std::string jitHttpJsonEscape(const std::string& input);
+
+static std::string jitHarnessExtractString(void* ptr) {
+    if (!ptr) return "";
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(ptr, data, length);
+    return std::string(data ? data : "", length);
+}
+
+extern "C" int64_t jit_harness_logEvent(void* levelPtr, void* messagePtr, int64_t fieldsVal) {
+    JITExecutionGuard guard;
+    std::string level = jitHarnessExtractString(levelPtr);
+    std::string message = jitHarnessExtractString(messagePtr);
+    std::string fieldsJson = "{}";
+    if (fieldsVal != 0) {
+        if (jit_detect_type(fieldsVal) != 6) {
+            jit_raise_runtime_error("harness.logEvent fields must be a map");
+        }
+        void* jsonPtr = jit_json_stringify(fieldsVal);
+        if (jsonPtr) fieldsJson = jitHarnessExtractString(jsonPtr);
+    }
+    return nevaarize::stdlib::HarnessRuntime::instance().logEvent(level, message, fieldsJson);
+}
+
+extern "C" int64_t jit_harness_metricAdd(void* namePtr, int64_t delta) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().metricAdd(
+        jitHarnessExtractString(namePtr), delta);
+}
+
+extern "C" int64_t jit_harness_metricSet(void* namePtr, int64_t value) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().metricSet(
+        jitHarnessExtractString(namePtr), value);
+}
+
+extern "C" int64_t jit_harness_metricGet(void* namePtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().metricGet(
+        jitHarnessExtractString(namePtr));
+}
+
+extern "C" void* jit_harness_metricRender() {
+    JITExecutionGuard guard;
+    std::string rendered = nevaarize::stdlib::HarnessRuntime::instance().metricRender();
+    return jit_alloc_string_n(rendered.data(), static_cast<int64_t>(rendered.size()));
+}
+
+extern "C" int64_t jit_harness_metricReset() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().metricReset();
+}
+
 extern "C" int64_t jit_harness_bytesRead() {
     JITExecutionGuard guard;
     return nevaarize::stdlib::HarnessRuntime::instance().bytesRead();

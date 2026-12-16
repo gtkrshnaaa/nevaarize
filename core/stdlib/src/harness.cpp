@@ -1,6 +1,8 @@
 #include "harness.hpp"
 #include "runtime_policy.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -16,6 +18,7 @@
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
+#include <vector>
 
 namespace nevaarize {
 namespace stdlib {
@@ -26,6 +29,69 @@ std::string readTempFile(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return "";
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+std::string jsonEscape(const std::string& input) {
+    std::string out;
+    out.reserve(input.size() + 16);
+    const char* hex = "0123456789abcdef";
+    for (unsigned char ch : input) {
+        switch (ch) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (ch < 0x20) {
+                    out += "\\u00";
+                    out.push_back(hex[(ch >> 4) & 0xF]);
+                    out.push_back(hex[ch & 0xF]);
+                } else {
+                    out.push_back(static_cast<char>(ch));
+                }
+                break;
+        }
+    }
+    return out;
+}
+
+bool normalizeLogLevel(const std::string& input, std::string& level, int& rank) {
+    std::string lowered;
+    lowered.reserve(input.size());
+    for (char ch : input) {
+        lowered.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    }
+    if (lowered == "debug") { level = "debug"; rank = 0; return true; }
+    if (lowered == "info") { level = "info"; rank = 1; return true; }
+    if (lowered == "warn" || lowered == "warning") { level = "warn"; rank = 2; return true; }
+    if (lowered == "error") { level = "error"; rank = 3; return true; }
+    return false;
+}
+
+int configuredLogRank() {
+    const char* raw = std::getenv("NEVAARIZE_LOG_LEVEL");
+    std::string ignored;
+    int rank = 1;
+    if (raw && *raw && !normalizeLogLevel(raw, ignored, rank)) return 1;
+    return rank;
+}
+
+bool validMetricName(const std::string& name) {
+    if (name.empty() || name.size() > 200) return false;
+    auto isAlpha = [](unsigned char ch) {
+        return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+    };
+    auto isDigit = [](unsigned char ch) { return ch >= '0' && ch <= '9'; };
+    unsigned char first = static_cast<unsigned char>(name[0]);
+    if (!isAlpha(first) && first != '_' && first != ':') return false;
+    for (size_t i = 1; i < name.size(); ++i) {
+        unsigned char ch = static_cast<unsigned char>(name[i]);
+        if (!isAlpha(ch) && !isDigit(ch) && ch != '_' && ch != ':') return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -208,6 +274,71 @@ int64_t HarnessRuntime::logLine(const char* data, size_t length) {
     frame.push_back('\n');
     if (writeAll(STDERR_FILENO, frame.data(), frame.size()) != 0) return -1;
     return static_cast<int64_t>(frame.size());
+}
+
+int64_t HarnessRuntime::logEvent(const std::string& level, const std::string& message,
+                                 const std::string& fieldsJson) {
+    std::string normalized;
+    int rank = 0;
+    if (!normalizeLogLevel(level, normalized, rank)) return -1;
+    if (rank < configuredLogRank()) return 0;
+    std::string fields = fieldsJson.empty() ? "{}" : fieldsJson;
+    if (fields.size() < 2 || fields.front() != '{' || fields.back() != '}') return -1;
+    int64_t timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    std::string line = "{\"ts\":" + std::to_string(timestampMs) +
+        ",\"level\":\"" + normalized +
+        "\",\"message\":\"" + jsonEscape(message) +
+        "\",\"fields\":" + fields + "}";
+    return logLine(line.data(), line.size());
+}
+
+int64_t HarnessRuntime::metricAdd(const std::string& name, int64_t delta) {
+    if (!validMetricName(name)) return -1;
+    std::lock_guard<std::mutex> lock(metricMutex);
+    int64_t& value = metricValues[name];
+    value += delta;
+    return value;
+}
+
+int64_t HarnessRuntime::metricSet(const std::string& name, int64_t value) {
+    if (!validMetricName(name)) return -1;
+    std::lock_guard<std::mutex> lock(metricMutex);
+    metricValues[name] = value;
+    return value;
+}
+
+int64_t HarnessRuntime::metricGet(const std::string& name) const {
+    if (!validMetricName(name)) return -1;
+    std::lock_guard<std::mutex> lock(metricMutex);
+    auto it = metricValues.find(name);
+    return it == metricValues.end() ? 0 : it->second;
+}
+
+std::string HarnessRuntime::metricRender() const {
+    std::lock_guard<std::mutex> lock(metricMutex);
+    std::vector<std::string> keys;
+    keys.reserve(metricValues.size());
+    for (const auto& [name, value] : metricValues) {
+        (void)value;
+        keys.push_back(name);
+    }
+    std::sort(keys.begin(), keys.end());
+    std::string output;
+    for (const std::string& name : keys) {
+        output += name;
+        output.push_back(' ');
+        output += std::to_string(metricValues.at(name));
+        output.push_back('\n');
+    }
+    return output;
+}
+
+int64_t HarnessRuntime::metricReset() {
+    std::lock_guard<std::mutex> lock(metricMutex);
+    int64_t cleared = static_cast<int64_t>(metricValues.size());
+    metricValues.clear();
+    return cleared;
 }
 
 int64_t HarnessRuntime::bytesRead() const {

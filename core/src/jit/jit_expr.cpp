@@ -3026,6 +3026,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "write" || memberName == "Write") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_write); requiredArgs = 1; }
                             else if (memberName == "flush" || memberName == "Flush") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_flush); requiredArgs = 0; }
                             else if (memberName == "log" || memberName == "Log") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_log); requiredArgs = 1; }
+                            else if (memberName == "logEvent" || memberName == "LogEvent") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_logEvent); requiredArgs = 3; }
+                            else if (memberName == "metricAdd" || memberName == "MetricAdd") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_metricAdd); requiredArgs = 2; }
+                            else if (memberName == "metricSet" || memberName == "MetricSet") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_metricSet); requiredArgs = 2; }
+                            else if (memberName == "metricGet" || memberName == "MetricGet") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_metricGet); requiredArgs = 1; }
+                            else if (memberName == "metricRender" || memberName == "MetricRender") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_metricRender); requiredArgs = 0; retType = 4; }
+                            else if (memberName == "metricReset" || memberName == "MetricReset") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_metricReset); requiredArgs = 0; }
                             else if (memberName == "bytesRead" || memberName == "BytesRead") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_bytesRead); requiredArgs = 0; }
                             else if (memberName == "bytesWritten" || memberName == "BytesWritten") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_bytesWritten); requiredArgs = 0; }
                             else if (memberName == "linesRead" || memberName == "LinesRead") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_linesRead); requiredArgs = 0; }
@@ -3653,6 +3659,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 if (lowerName == "env" || lowerName == "getenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_env), 1, 4);
                                 if (lowerName == "setenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_set_env), 2, 0);
                                 if (lowerName == "pid") return dispatch(reinterpret_cast<uint64_t>(jit_sys_pid), 0, 0);
+                                if (lowerName == "waitsignal") return dispatch(reinterpret_cast<uint64_t>(jit_sys_wait_signal), 1, 0);
                                 if (lowerName == "exit") return dispatch(reinterpret_cast<uint64_t>(jit_sys_exit), 1, 0);
                                 if (lowerName == "runprocess") return dispatch(reinterpret_cast<uint64_t>(jit_sys_run_process), 4, 6);
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'system'");

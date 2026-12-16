@@ -170,6 +170,11 @@ extern "C" int64_t jit_sys_pid() {
     return SystemRuntime::instance().processId();
 }
 
+extern "C" int64_t jit_sys_wait_signal(int64_t timeoutMs) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().waitSignal(timeoutMs);
+}
+
 extern "C" void jit_sys_exit(int64_t code) {
     std::exit(static_cast<int>(code & 0xFF));
 }
