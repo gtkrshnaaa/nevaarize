@@ -160,6 +160,28 @@ The sandbox runner (`scripts/test.sh`) automatically probes host capacity and en
 
 # Run the computational adequacy suite (weighted 100/100 gate)
 ./scripts/test.sh adequacy
+
+# Run mechanical GC root/tracing and JIT code-buffer invariants
+./scripts/test.sh invariants
+
+# Run --verify-jit parity plus adversarial boundary and alias matrices
+./scripts/test.sh contract
+
+# Run adversarial boundary checks against stress-GC and executable-memory invariants
+./scripts/test.sh adversarial
+
+# Run every example under STRESS_GC
+./scripts/test.sh examples-stress
+
+# Full multi-layer gate: dependency policy, sanitizers, differential fuzzing,
+# runtime contract parity, invariants, adversarial matrix, Valgrind, and examples
+./scripts/test.sh verify
+```
+
+Deterministic programs can also be cross-checked directly across optimized JIT, no-opt JIT, and the reference evaluator:
+
+```bash
+./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva
 ```
 
 #### Alternative Docker Compose Invocations
