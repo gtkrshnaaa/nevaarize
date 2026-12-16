@@ -208,6 +208,34 @@ for (n in [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 128, 129]) {
     return source, "\n".join(expected_lines) + "\n"
 
 
+def build_float_contract_program() -> tuple[str, str]:
+    source = """limit = 1000
+val = 1.0
+i = 0
+while (i < limit) {
+    val = val + 0.00000000000000001
+    i = i + 1
+}
+print((val - 1.0) * 10000000000000000.0)
+limit2 = 8
+val2 = 0.0
+j = 0
+while (j < limit2) {
+    val2 = val2 + 0.5
+    j = j + 1
+}
+print(val2)
+"""
+    val = 1.0
+    for _ in range(1000):
+        val += 1e-17
+    val2 = 0.0
+    for _ in range(8):
+        val2 += 0.5
+    expected = f"{(val - 1.0) * 1e16}\n{val2:.1f}\n"
+    return source, expected
+
+
 def build_numeric_program() -> tuple[str, str]:
     source = """maxInt = 9223372036854775807
 minInt = -9223372036854775807 - 1
@@ -340,8 +368,10 @@ def main() -> int:
         boundary_source, boundary_expected = build_boundary_program()
         container_source, container_expected = build_container_program()
         numeric_source, numeric_expected = build_numeric_program()
+        float_source, float_expected = build_float_contract_program()
         failures += check_program("boundary-matrix", boundary_source, boundary_expected, modes, tmp)
         failures += check_program("container-aliases", container_source, container_expected, modes, tmp)
+        failures += check_program("float-contract", float_source, float_expected, modes, tmp)
         failures += check_program("numeric-boundaries", numeric_source, numeric_expected, modes, tmp)
         if args.verify_jit:
             script = tmp / "numeric-boundaries.nva"
@@ -354,7 +384,7 @@ def main() -> int:
     if failures:
         print(f"[FAIL] adversarial matrix: {failures} mismatches")
         return 1
-    print(f"[PASS] adversarial matrix: {len(modes) * 3} mode-program checks passed")
+    print(f"[PASS] adversarial matrix: {len(modes) * 4} mode-program checks passed")
     return 0
 
 
