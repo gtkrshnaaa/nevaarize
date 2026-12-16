@@ -35,6 +35,36 @@ struct HTTPRequest {
     std::vector<std::pair<std::string, std::string>> query;
 };
 
+struct HTTPHeaderView {
+    std::string_view name;
+    std::string_view value;
+};
+
+class HTTPHeaderList {
+public:
+    static constexpr size_t INLINE_CAPACITY = 2;
+    static constexpr size_t INLINE_NAME_BYTES = 48;
+    static constexpr size_t INLINE_VALUE_BYTES = 192;
+
+    void clear();
+    size_t size() const { return inlineCount + overflow.size(); }
+    bool empty() const { return size() == 0; }
+    void set(std::string_view name, std::string_view value);
+    void setUnchecked(std::string_view name, std::string_view value);
+    HTTPHeaderView at(size_t index) const;
+
+private:
+    struct InlineEntry {
+        uint16_t nameLength = 0;
+        uint16_t valueLength = 0;
+        char name[INLINE_NAME_BYTES] = {};
+        char value[INLINE_VALUE_BYTES] = {};
+    };
+    InlineEntry inlineEntries[INLINE_CAPACITY];
+    size_t inlineCount = 0;
+    std::vector<std::pair<std::string, std::string>> overflow;
+};
+
 /**
  * HTTP response.
  */
@@ -42,11 +72,11 @@ struct HTTPResponse {
     int statusCode = 200;
     std::string statusText = "OK";
     std::string body;
-    std::vector<std::pair<std::string, std::string>> headers;
+    HTTPHeaderList headers;
 
     void setJSON(const std::string& json);
     void setText(const std::string& text);
-    void setHeader(std::string name, std::string value);
+    void setHeader(std::string_view name, std::string_view value);
     void setStatus(int code, std::string_view text = "");
     void buildInto(std::string& out, bool keepAlive = false) const;
     std::string build(bool keepAlive = false) const;
@@ -155,9 +185,15 @@ private:
     size_t keepAliveMaxRequests_;
     int64_t readTimeoutMs_;
     int64_t writeTimeoutMs_;
+    struct ClientConnection {
+        int fd = -1;
+        std::string rawRequest;
+        size_t requestsServed = 0;
+    };
+
     size_t workerCount_;
     std::vector<std::thread> workerThreads_;
-    std::queue<std::function<void()>> pendingTasks_;
+    std::queue<std::shared_ptr<ClientConnection>> pendingTasks_;
     std::mutex queueMutex_;
     std::condition_variable queueCv_;
     bool queueStopping_ = false;
@@ -177,13 +213,14 @@ private:
     std::condition_variable clientsCv_;
 
     void acceptLoop();
-    void handleClient(int clientSocket);
+    bool handleClientRequest(ClientConnection& conn);
+    void closeConnection(ClientConnection& conn);
     bool parseRequestHead(std::string_view raw, HTTPRequest& req, HTTPRequestHead& head,
                           int& errorStatus) const;
     bool sendResponse(int clientSocket, const std::string& response, int64_t timeoutMs);
     void startWorkers();
     void stopWorkers();
-    bool enqueueConnection(int clientSocket);
+    bool enqueueConnection(std::shared_ptr<ClientConnection> conn);
     void workerLoop();
 };
 

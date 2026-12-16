@@ -15,8 +15,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <thread>
 #include <limits>
 #include <string>
+#if defined(__linux__)
+#include <sched.h>
+#endif
 
 namespace nevaarize {
 
@@ -135,6 +139,41 @@ inline int64_t httpClientTimeoutMs() {
 
 inline size_t httpMaxConnectionsLimit() {
     return parseSizeEnv("NEVAARIZE_HTTP_MAX_CONNECTIONS", 1024);
+}
+
+inline size_t availableCpuCount() {
+#if defined(__linux__)
+    auto parseQuota = [](const char* path, bool cgroupV2) -> size_t {
+        std::ifstream in(path);
+        if (!in) return 0;
+        if (cgroupV2) {
+            std::string quotaToken;
+            unsigned long long period = 0;
+            if (!(in >> quotaToken >> period) || quotaToken == "max" || period == 0) return 0;
+            char* end = nullptr;
+            unsigned long long quota = std::strtoull(quotaToken.c_str(), &end, 10);
+            if (end == quotaToken.c_str() || *end != '\0' || quota == 0) return 0;
+            return static_cast<size_t>((quota + period - 1) / period);
+        }
+        long long quota = 0;
+        long long period = 0;
+        if (!(in >> quota)) return 0;
+        std::ifstream periodIn("/sys/fs/cgroup/cpu/cpu.cfs_period_us");
+        if (!(periodIn >> period) || quota <= 0 || period <= 0) return 0;
+        return static_cast<size_t>((quota + period - 1) / period);
+    };
+    size_t quotaCpus = parseQuota("/sys/fs/cgroup/cpu.max", true);
+    if (quotaCpus == 0) quotaCpus = parseQuota("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", false);
+    if (quotaCpus > 0) return quotaCpus;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (sched_getaffinity(0, sizeof(set), &set) == 0) {
+        int count = CPU_COUNT(&set);
+        if (count > 0) return static_cast<size_t>(count);
+    }
+#endif
+    unsigned int hardware = std::thread::hardware_concurrency();
+    return hardware == 0 ? 4 : static_cast<size_t>(hardware);
 }
 
 inline size_t httpWorkerCountLimit() {
