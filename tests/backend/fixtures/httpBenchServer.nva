@@ -1,0 +1,24 @@
+import stdlib http as http
+import stdlib system as sys
+
+func handleHealth(req) {
+    return "ok"
+}
+
+func handleEcho(req) {
+    body = req["body"]
+    return http.Response(200, {"Content-Type": "application/json"}, {"ok": true, "size": len(body)})
+}
+
+requestedPort = 0
+if (len(sys.args()) > 0) {
+    requestedPort = int(sys.args()[0])
+}
+
+srv = http.Server(requestedPort)
+http.Route(srv, "GET", "/health", handleHealth)
+http.Route(srv, "POST", "/echo", handleEcho)
+port = http.ListenAsync(srv)
+print(port)
+sig = sys.waitSignal(60000)
+http.Stop(srv)
