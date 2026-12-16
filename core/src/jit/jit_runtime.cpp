@@ -1044,6 +1044,8 @@ extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional) {
     if (jitGC.wouldExceedBudget(jit_array_alloc_bytes(required, arr->elemType))) {
         return arr->data;
     }
+    nevaarize::RootHandle origRoot(jitGC, orig);
+    nevaarize::RootHandle arrRoot(jitGC, arr);
     JITArray* newArr = jit_array_rebuild(orig, arr, required, arr->elemType, "array reserve");
     return static_cast<void*>(newArr->data);
 }
@@ -1053,6 +1055,8 @@ extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type
     if (!dataPtr) return nullptr;
     JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
     JITArray* arr = jit_array_from_data(dataPtr);
+    nevaarize::RootHandle origRoot(jitGC, orig);
+    nevaarize::RootHandle arrRoot(jitGC, arr);
     uint32_t elemType = static_cast<uint32_t>(type);
 
     if (arr->elemType == JIT_ARRAY_PACKED_INT) {
@@ -1129,6 +1133,8 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
     if (!dataPtr) return nullptr;
     JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
     JITArray* arr = jit_array_from_data(dataPtr);
+    nevaarize::RootHandle origRoot(jitGC, orig);
+    nevaarize::RootHandle arrRoot(jitGC, arr);
     if (index < 0) return static_cast<void*>(arr->data);
     if (index > (1ll << 40)) {
         std::string message = "Array index exceeds addressable memory: " + std::to_string(index);
@@ -1538,6 +1544,8 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
     if (!entriesPtr) return nullptr;
     JITMap* orig = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
     JITMap* map = jit_map_from_entries(entriesPtr);
+    nevaarize::RootHandle origRoot(jitGC, orig);
+    nevaarize::RootHandle mapRoot(jitGC, map);
 
     // Ensure load factor < 0.75
     if (map->size >= map->capacity * 0.75) {
@@ -1671,11 +1679,15 @@ extern "C" void* jit_map_keys(void* entriesPtr) {
     JITExecutionGuard guard;
     JITMap* map = jit_map_from_entries(entriesPtr);
     if (!map) return jit_alloc_array(0);
+    nevaarize::RootHandle mapRoot(jitGC, map);
+    nevaarize::RootHandle arrRoot(jitGC, nullptr);
 
     void* arr = jit_alloc_array(0);
+    arrRoot.set(arr);
     for (int64_t i = 0; i < map->capacity; ++i) {
         if (map->entries[i].state == 1) {
             arr = jit_array_push_typed(arr, map->entries[i].key, static_cast<int64_t>(map->entries[i].keyType));
+            arrRoot.set(arr);
         }
     }
     return arr;
@@ -1688,11 +1700,15 @@ extern "C" void* jit_map_values(void* entriesPtr) {
     JITExecutionGuard guard;
     JITMap* map = jit_map_from_entries(entriesPtr);
     if (!map) return jit_alloc_array(0);
+    nevaarize::RootHandle mapRoot(jitGC, map);
+    nevaarize::RootHandle arrRoot(jitGC, nullptr);
 
     void* arr = jit_alloc_array(0);
+    arrRoot.set(arr);
     for (int64_t i = 0; i < map->capacity; ++i) {
         if (map->entries[i].state == 1) {
             arr = jit_array_push_typed(arr, map->entries[i].value, static_cast<int64_t>(map->entries[i].valType));
+            arrRoot.set(arr);
         }
     }
     return arr;
@@ -1764,6 +1780,7 @@ extern "C" char* jit_string_reserve_append(char* dataPtr, int64_t additional) {
     if (additional > (1ll << 61) || oldLen > (1ll << 61) - additional) {
         jit_raise_runtime_error("String length exceeds addressable memory");
     }
+    nevaarize::RootHandle inputRoot(jitGC, dataPtr);
     int64_t newLen = oldLen + additional;
     size_t totalBytes = jit_string_alloc_bytes(newLen);
     void* mem = jit_gc_alloc(totalBytes, "string reserve");
@@ -1809,6 +1826,7 @@ extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int6
         }
     }
     if (newLen > (1ll << 61)) jit_raise_runtime_error("String length exceeds addressable memory");
+    nevaarize::RootHandle inputRoot(jitGC, dataPtr);
     size_t totalBytes = jit_string_alloc_bytes(newCap);
     void* mem = jit_gc_alloc(totalBytes, "string append");
     JITString* res = static_cast<JITString*>(mem);
@@ -1844,6 +1862,8 @@ extern "C" char* jit_string_concat(char* s1, char* s2) {
     }
     size_t newLength = l1 + l2;
     size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(newLength));
+    nevaarize::RootHandle s1Root(jitGC, s1);
+    nevaarize::RootHandle s2Root(jitGC, s2);
 
     void* mem = jit_gc_alloc(totalBytes, "string concatenation");
     

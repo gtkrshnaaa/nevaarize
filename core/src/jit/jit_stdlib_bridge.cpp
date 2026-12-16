@@ -121,6 +121,9 @@ extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
 
 extern "C" void* jit_string_replace(void* strPtr, void* oldPtr, void* newPtr) {
     JITExecutionGuard guard;
+    nevaarize::RootHandle strRoot(jitGC, strPtr);
+    nevaarize::RootHandle oldRoot(jitGC, oldPtr);
+    nevaarize::RootHandle newRoot(jitGC, newPtr);
     if (!strPtr || !oldPtr || !newPtr) return strPtr;
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     JITString* oldS = reinterpret_cast<JITString*>(static_cast<char*>(oldPtr) - offsetof(JITString, data));
@@ -168,6 +171,7 @@ extern "C" void* jit_string_replace(void* strPtr, void* oldPtr, void* newPtr) {
 extern "C" void* jit_string_substring(void* strPtr, int64_t start, int64_t length) {
     JITExecutionGuard guard;
     if (!strPtr) return nullptr;
+    nevaarize::RootHandle srcRoot(jitGC, strPtr);
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     if (start < 0) start = 0;
     if (start >= str->length) return jit_alloc_string_len(0);
@@ -185,6 +189,7 @@ extern "C" void* jit_string_substring(void* strPtr, int64_t start, int64_t lengt
 extern "C" void* jit_string_char_at(void* strPtr, int64_t index) {
     JITExecutionGuard guard;
     if (!strPtr) return nullptr;
+    nevaarize::RootHandle srcRoot(jitGC, strPtr);
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     if (index < 0 || index >= str->length) return jit_alloc_string_len(0);
     void* newStrPtr = jit_alloc_string_len(1);
@@ -275,6 +280,8 @@ extern "C" int64_t jit_string_length(void* strPtr) {
 
 extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     JITExecutionGuard guard;
+    nevaarize::RootHandle arrInputRoot(jitGC, arrayPtr);
+    nevaarize::RootHandle delimRoot(jitGC, delimPtr);
     if (!arrayPtr || !delimPtr) return jit_alloc_string("");
     JITArray* arr = jit_array_from_data(arrayPtr);
     if (!arr || arr->magic != JIT_ARRAY_MAGIC) return jit_alloc_string("");
@@ -314,6 +321,7 @@ extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
 
 extern "C" void* jit_string_repeat(void* strPtr, int64_t count) {
     JITExecutionGuard guard;
+    nevaarize::RootHandle srcRoot(jitGC, strPtr);
     if (!strPtr || count <= 0) return jit_alloc_string("");
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     const size_t unit = static_cast<size_t>(str->length);
