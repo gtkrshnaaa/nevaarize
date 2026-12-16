@@ -28,10 +28,13 @@ def needs_output(path: Path) -> bool:
     return any(token in text for token in ("print(", "io.Write(", "io.Println("))
 
 
-def run_one(binary: Path, path: Path, timeout: int) -> tuple[bool, str]:
+def run_one(binary: Path, path: Path, timeout: int, valgrind: bool = False) -> tuple[bool, str]:
+    command = [str(binary), str(path)]
+    if valgrind:
+        command = ["valgrind", "--leak-check=full", "--error-exitcode=1", "--quiet", *command]
     try:
         proc = subprocess.run(
-            [str(binary), str(path)],
+            command,
             cwd=ROOT,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -56,6 +59,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=60)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--valgrind", action="store_true")
     args = parser.parse_args()
 
     binary = Path(args.bin)
@@ -76,7 +80,7 @@ def main() -> int:
     failures: list[tuple[Path, str]] = []
     passed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        futures = {pool.submit(run_one, binary, f, args.timeout): f for f in files}
+        futures = {pool.submit(run_one, binary, f, args.timeout, args.valgrind): f for f in files}
         for index, future in enumerate(concurrent.futures.as_completed(futures), 1):
             path = futures[future]
             ok, detail = future.result()
