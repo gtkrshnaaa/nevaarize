@@ -1,8 +1,21 @@
 #!/bin/bash
+set -euo pipefail
 
 # Determine script directory and project root
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+cleanup() {
+    rm -f bench_cpp bench_c bench_rust bench_zig bench_zig.o bench_go BenchJava.class 'BenchJava$Obj.class'
+}
+trap cleanup EXIT
+
+for tool in make clang++ gcc rustc zig go javac java node php lua5.4 luajit python3; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "Missing required benchmark tool: $tool" >&2
+        exit 1
+    fi
+done
 
 # Build Nevaarize first
 cd "$ROOT_DIR" && make -s
@@ -85,25 +98,19 @@ fi
 
 # Go
 print_sep
-echo "--- Go 1.21 ---"
+echo "--- Go ---"
 echo "Arch: Native Machine Code (Compiled + GC)"
-if command -v go &> /dev/null; then
-    run_bench go run bench_go.go
-else
-    echo "Go not found. Please install: sudo apt install golang-go"
-fi
+go build -o bench_go bench_go.go
+run_bench ./bench_go
+rm -f bench_go
 
 # Java
 print_sep
-echo "--- Java 21 ---"
+echo "--- Java ---"
 echo "Arch: JIT Compiled - HotSpot VM (Machine Code)"
-if command -v java &> /dev/null; then
-    javac BenchJava.java
-    run_bench java BenchJava
-    rm BenchJava.class BenchJava\$Obj.class
-else
-    echo "Java not found. Please install: sudo apt install default-jdk"
-fi
+javac BenchJava.java
+run_bench java BenchJava
+rm -f BenchJava.class 'BenchJava$Obj.class' 
 
 # Node.js
 print_sep
@@ -127,21 +134,13 @@ run_bench php -d opcache.enable_cli=1 -d opcache.jit=1255 -d opcache.jit_buffer_
 print_sep
 echo "--- Lua 5.4 ---"
 echo "Arch: Bytecode (Register-based) - Standard Interpreter"
-if command -v lua &> /dev/null; then
-    run_bench lua bench_lua.lua
-else
-    echo "Lua not found. Please install: sudo apt install lua5.4"
-fi
+run_bench lua5.4 bench_lua.lua
 
 # LuaJIT
 print_sep
 echo "--- LuaJIT (2.1-dev) ---"
 echo "Arch: JIT Compiled - Trace-based Compiler"
-if command -v luajit &> /dev/null; then
-    run_bench luajit bench_lua.lua
-else
-    echo "LuaJIT not found. Please install: sudo apt install luajit"
-fi
+run_bench luajit bench_lua.lua
 
 # Python
 print_sep

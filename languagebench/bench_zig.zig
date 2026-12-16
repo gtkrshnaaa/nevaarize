@@ -40,12 +40,12 @@ fn benchString() !void {
     const allocator = std.heap.page_allocator;
     var timer = try std.time.Timer.start();
     
-    var list = std.ArrayList(u8){};
-    defer list.deinit(allocator);
+    var list = std.ArrayList(u8).init(allocator);
+    defer list.deinit();
     
     var i: i64 = 0;
     while (i < limit) : (i += 1) {
-        try list.append(allocator, 'a');
+        try list.append('a');
     }
     std.mem.doNotOptimizeAway(list.items.len);
     
@@ -60,12 +60,12 @@ fn benchArray() !void {
     const allocator = std.heap.page_allocator;
     var timer = try std.time.Timer.start();
     
-    var list = std.ArrayList(i64){};
-    defer list.deinit(allocator);
+    var list = std.ArrayList(i64).init(allocator);
+    defer list.deinit();
     
     var k: i64 = 0;
     while (k < limit) : (k += 1) {
-        try list.append(allocator, k);
+        try list.append(k);
     }
     std.mem.doNotOptimizeAway(list.items.len);
     
