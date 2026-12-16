@@ -304,15 +304,43 @@ case "$MODE" in
         ;;
 
     stress-gc-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc && python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc && python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite negative --suite torture"
         ;;
 
     asan-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} asan && python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} asan && python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture"
         ;;
 
     ubsan-suite)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} ubsan && python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite torture"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} ubsan && python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture"
+        ;;
+
+    invariants)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants"
+        echo "[OK] Mechanical GC and codegen invariants passed."
+        ;;
+
+    adversarial)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc && python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit"
+        echo "[OK] Adversarial boundary matrix passed."
+        ;;
+
+    examples-stress)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} stress-gc && python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-stress-gc --jobs 4 --timeout 60"
+        echo "[OK] Full example corpus passed under stress-GC."
+        ;;
+
+    contract)
+        run_sandbox bash -c "
+            set -euo pipefail
+            mkdir -p build/tmp
+            make -j\${BUILD_JOBS} release stress-gc invariants
+            for f in tests/golden/0[1-6]_*.nva; do
+                ./bin/nevaarize --verify-jit \"\$f\"
+            done
+            python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
+        "
+        echo "[OK] Runtime contract parity and boundary verification passed."
         ;;
 
     diff)
@@ -385,15 +413,19 @@ case "$MODE" in
             mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json
             python3 scripts/check_dependencies.py --source-only
             python3 tests/policy/test_dependency_guard.py
-            for target in release debug stress-gc asan ubsan fuzz; do
+            for target in release debug stress-gc asan ubsan fuzz invariants; do
                 make -j\${BUILD_JOBS} \"\$target\"
             done
             python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only
             python3 tests/runner.py --bin ./bin/nevaarize --suite golden --suite negative --suite torture
-            python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture
-            python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture
-            python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite torture
+            python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite negative --suite torture
+            python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture
+            python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
             python3 tests/adequacy/run_adequacy.py
+            for f in tests/golden/0[1-6]_*.nva; do
+                ./bin/nevaarize --verify-jit \"\$f\"
+            done
+            python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
             python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=15 -max_len=4096
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=15 -max_len=4096
@@ -403,6 +435,7 @@ case "$MODE" in
             else
                 echo '[!] valgrind not installed in fallback image; ASan+LSan+UBSan checks already executed.'
             fi
+            python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-stress-gc --jobs 4 --timeout 60
             bash examples/runExamples.sh
         "
         echo "[OK] Full verification pipeline passed."
@@ -437,9 +470,13 @@ case "$MODE" in
         echo "  golden                Run positive golden assertion suite"
         echo "  negative              Run negative error-contract test suite"
         echo "  torture               Run combinatorial micro-semantics torture suite"
-        echo "  stress-gc-suite       Run golden & torture suites under STRESS_GC"
-        echo "  asan-suite            Run golden & torture suites under ASan/LSan"
-        echo "  ubsan-suite           Run golden & torture suites under UBSan"
+        echo "  stress-gc-suite       Run golden, negative & torture suites under STRESS_GC"
+        echo "  asan-suite            Run golden, negative & torture suites under ASan/LSan"
+        echo "  ubsan-suite           Run golden, negative & torture suites under UBSan"
+        echo "  invariants            Build and run mechanical GC and codegen invariant harnesses"
+        echo "  adversarial           Run boundary matrix across JIT, no-opt, evaluator & stress-GC"
+        echo "  examples-stress       Run full example corpus under STRESS_GC"
+        echo "  contract              Run --verify-jit parity, invariants & adversarial contract gates"
         echo "  diff [N] [seed]       Run N differential random programs against reference oracle"
         echo "  fuzz [seconds]        Run libFuzzer on frontend and JIT for N seconds each"
         echo "  quarantine            Run quarantine test suite across rich code samples"
