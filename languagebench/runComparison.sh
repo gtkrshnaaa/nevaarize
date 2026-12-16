@@ -21,7 +21,10 @@ BENCH_CPU="${BENCH_CPU:-0}"
 
 # Warm the pinned benchmark core before any language runs so turbo frequency
 # and cache state are equivalent for the first measured process.
-timeout 1 taskset -c "$BENCH_CPU" yes >/dev/null 2>&1 || true
+warm_bench_cpu() {
+    timeout "$1" taskset -c "$BENCH_CPU" yes >/dev/null 2>&1 || true
+}
+warm_bench_cpu 3
 
 # Build Nevaarize first
 cd "$ROOT_DIR" && make -s
@@ -36,6 +39,7 @@ OS_INFO=$(cat /etc/os-release | grep PRETTY_NAME | cut -d '"' -f 2)
 
 # Resource Monitor Wrapper function
 function run_bench() {
+    warm_bench_cpu 0.5
     /usr/bin/time -f "\n[System Resources]\n  Peak RAM : %M KB\n  CPU Load : %P\n  Total Time: %e s" taskset -c "$BENCH_CPU" "$@" 2>&1
 }
 
@@ -49,6 +53,7 @@ echo "SYSTEM SPECIFICATIONS:"
 echo "  OS:  $OS_INFO"
 echo "  CPU: $CPU_INFO"
 echo "  RAM: $MEM_TOTAL"
+echo "  CPU Affinity: CPU ${BENCH_CPU} (pinned and warmed before each run)"
 echo "================================================================================"
 
 # Helper for clearer separation
