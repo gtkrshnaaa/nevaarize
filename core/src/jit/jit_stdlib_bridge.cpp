@@ -7,6 +7,7 @@
 extern "C" void* jit_string_to_upper(void* strPtr) {
     JITExecutionGuard guard;
     if (!strPtr) return nullptr;
+    nevaarize::RootHandle srcRoot(jitGC, strPtr);
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     void* newStrPtr = jit_alloc_string_len(str->length);
     if (!newStrPtr) return nullptr;
@@ -21,6 +22,7 @@ extern "C" void* jit_string_to_upper(void* strPtr) {
 extern "C" void* jit_string_to_lower(void* strPtr) {
     JITExecutionGuard guard;
     if (!strPtr) return nullptr;
+    nevaarize::RootHandle srcRoot(jitGC, strPtr);
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     void* newStrPtr = jit_alloc_string_len(str->length);
     if (!newStrPtr) return nullptr;
@@ -35,6 +37,7 @@ extern "C" void* jit_string_to_lower(void* strPtr) {
 extern "C" void* jit_string_trim(void* strPtr) {
     JITExecutionGuard guard;
     if (!strPtr) return nullptr;
+    nevaarize::RootHandle srcRoot(jitGC, strPtr);
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     int64_t start = 0;
     while (start < str->length && std::isspace(static_cast<unsigned char>(str->data[start]))) start++;
@@ -52,24 +55,27 @@ extern "C" void* jit_string_trim(void* strPtr) {
 
 extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
     JITExecutionGuard guard;
-    nevaarize::ScopedGCLock gcLock(jitGC);
+    nevaarize::RootSet roots(jitGC);
+    const size_t strRoot = roots.add(strPtr);
+    const size_t delimRoot = roots.add(delimPtr);
     if (!strPtr || !delimPtr) return jit_alloc_array(0);
-    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
-    JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(delimPtr) - offsetof(JITString, data));
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(roots.get(strRoot)) - offsetof(JITString, data));
+    JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(roots.get(delimRoot)) - offsetof(JITString, data));
     const char* text = str->data;
     size_t textLen = static_cast<size_t>(str->length);
     const char* delimiter = delim->data;
     size_t delimLen = static_cast<size_t>(delim->length);
 
-    std::vector<void*> tokens;
+    std::vector<size_t> tokenRoots;
     if (delimLen == 0) {
-        tokens.reserve(textLen);
+        tokenRoots.reserve(textLen);
         for (size_t i = 0; i < textLen; ++i) {
             void* tokenPtr = jit_alloc_string_len(1);
             if (tokenPtr) {
+                size_t rootIndex = roots.add(tokenPtr);
                 static_cast<char*>(tokenPtr)[0] = text[i];
                 static_cast<char*>(tokenPtr)[1] = '\0';
-                tokens.push_back(tokenPtr);
+                tokenRoots.push_back(rootIndex);
             }
         }
     } else {
@@ -81,9 +87,10 @@ extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
                 size_t segLen = scan - segmentStart;
                 void* tokenPtr = jit_alloc_string_len(static_cast<int64_t>(segLen));
                 if (tokenPtr) {
+                    size_t rootIndex = roots.add(tokenPtr);
                     if (segLen > 0) std::memcpy(tokenPtr, text + segmentStart, segLen);
                     static_cast<char*>(tokenPtr)[segLen] = '\0';
-                    tokens.push_back(tokenPtr);
+                    tokenRoots.push_back(rootIndex);
                 }
                 scan += delimLen;
                 segmentStart = scan;
@@ -94,16 +101,20 @@ extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
         size_t segLen = textLen - segmentStart;
         void* tokenPtr = jit_alloc_string_len(static_cast<int64_t>(segLen));
         if (tokenPtr) {
+            size_t rootIndex = roots.add(tokenPtr);
             if (segLen > 0) std::memcpy(tokenPtr, text + segmentStart, segLen);
             static_cast<char*>(tokenPtr)[segLen] = '\0';
-            tokens.push_back(tokenPtr);
+            tokenRoots.push_back(rootIndex);
         }
     }
 
-    void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(tokens.size()), 4);
+    void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(tokenRoots.size()), 4);
     if (!arrPtr) return nullptr;
-    for (size_t i = 0; i < tokens.size(); ++i) {
-        arrPtr = jit_array_set_typed(arrPtr, static_cast<int64_t>(i), reinterpret_cast<int64_t>(tokens[i]), 4);
+    const size_t arrRoot = roots.add(arrPtr);
+    for (size_t i = 0; i < tokenRoots.size(); ++i) {
+        arrPtr = jit_array_set_typed(arrPtr, static_cast<int64_t>(i),
+                                     reinterpret_cast<int64_t>(roots.get(tokenRoots[i])), 4);
+        roots.set(arrRoot, arrPtr);
     }
     return arrPtr;
 }

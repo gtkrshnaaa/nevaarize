@@ -18,6 +18,8 @@
 #include <map>
 #include <memory>
 #include <cstring>
+#include <cstdio>
+#include <string>
 #include "runtime_policy.hpp"
 #include <algorithm>
 #include <csetjmp>
@@ -548,9 +550,32 @@ public:
     }
 
     /**
-     * Iteratively drain the mark worklist and trace interior GC pointers without C++ recursion.
+     * Mark a value word only when its companion runtime type tag is a heap reference type.
+     * Reference tags are STRING(4), ARRAY(5), MAP(6), STRUCT(7), and ASYNC_HANDLE(10).
+     */
+    static inline bool isReferenceTypeTag(int64_t type) {
+        return type == 4 || type == 5 || type == 6 || type == 7 || type == 10;
+    }
+
+    void markTypedSlot(int64_t value, int64_t type) {
+        if (!isReferenceTypeTag(type) || value == 0) return;
+        scanCandidatePointer(reinterpret_cast<void*>(static_cast<intptr_t>(value)));
+    }
+
+    /**
+     * Iteratively drain the mark worklist and trace typed interior GC pointers without C++ recursion.
      */
     void drainMarkWorklist() {
+        // Layout constants mirror JITString/JITArray/JITMap/JITStruct in jit_internal.hpp.
+        constexpr size_t kArrayDataOffset = 24;
+        constexpr size_t kMapEntriesOffset = 24;
+        constexpr size_t kMapEntrySize = 24;
+        constexpr size_t kMapEntryStateOffset = 16;
+        constexpr size_t kMapEntryKeyTypeOffset = 17;
+        constexpr size_t kMapEntryValTypeOffset = 18;
+        constexpr size_t kStructFieldsOffset = 16;
+        constexpr size_t kStructFieldSize = 16;
+
         while (!markWorklist.empty()) {
             GCHeader* header = markWorklist.back();
             markWorklist.pop_back();
@@ -562,28 +587,83 @@ public:
                 if (magic == 0x4E455641) { // "NEVA" string contains no nested heap pointers
                     continue;
                 }
-                if (magic == 0x41525259) { // "ARRY" JITArray: scan only live elements or forwarding pointer
-                    if (payloadSize >= 32) {
+                if (magic == 0x41525259) { // "ARRY" JITArray: trace only live reference elements or forwarding pointer
+                    if (payloadSize >= kArrayDataOffset) {
                         int64_t capacity = *reinterpret_cast<const int64_t*>(payload + 8);
                         int64_t size = *reinterpret_cast<const int64_t*>(payload + 16);
                         if (size < 0) {
-                            void* forwarded = *reinterpret_cast<void* const*>(payload + 24);
+                            void* forwarded = *reinterpret_cast<void* const*>(payload + kArrayDataOffset);
                             if (forwarded) scanCandidatePointer(forwarded);
-                        } else {
+                        } else if (size > 0) {
                             uint32_t arrayElemType = *reinterpret_cast<const uint32_t*>(payload + 4);
-                            if (arrayElemType == 254u) { // packed int32 payload contains no pointers
+                            if (capacity <= 0 || capacity >= (1ll << 40)) capacity = size;
+                            if (size > capacity) size = capacity;
+                            if (arrayElemType == 254u || arrayElemType == 0u || arrayElemType == 1u || arrayElemType == 2u || arrayElemType == 3u) {
                                 continue;
                             }
-                            if (capacity > 0 && capacity < (1ll << 40) && size > capacity) size = capacity;
-                            if (size > 0) {
-                                size_t maxSlots = (payloadSize - 24) / sizeof(void*);
-                                if (static_cast<size_t>(size) > maxSlots) size = static_cast<int64_t>(maxSlots);
-                                void* const* data = reinterpret_cast<void* const*>(payload + 24);
+                            size_t maxSlots = (payloadSize - kArrayDataOffset) / sizeof(void*);
+                            if (static_cast<size_t>(size) > maxSlots) size = static_cast<int64_t>(maxSlots);
+                            const uint8_t* data = payload + kArrayDataOffset;
+                            if (arrayElemType == 255u) {
+                                size_t tagsOffset = kArrayDataOffset + static_cast<size_t>(capacity) * sizeof(void*);
+                                size_t tagCount = payloadSize > tagsOffset ? payloadSize - tagsOffset : 0;
+                                if (static_cast<size_t>(size) > tagCount) size = static_cast<int64_t>(tagCount);
                                 for (int64_t i = 0; i < size; ++i) {
-                                    void* slotVal = data[i];
+                                    uint8_t elemType = payload[tagsOffset + static_cast<size_t>(i)];
+                                    if (elemType >= 4 && elemType <= 7) {
+                                        void* slotVal = *reinterpret_cast<void* const*>(data + static_cast<size_t>(i) * sizeof(void*));
+                                        if (slotVal) scanCandidatePointer(slotVal);
+                                    }
+                                }
+                            } else {
+                                for (int64_t i = 0; i < size; ++i) {
+                                    void* slotVal = *reinterpret_cast<void* const*>(data + static_cast<size_t>(i) * sizeof(void*));
                                     if (slotVal) scanCandidatePointer(slotVal);
                                 }
                             }
+                        }
+                    }
+                    continue;
+                }
+                if (magic == 0x4D415053) { // "MAPS" JITMap: trace occupied keys and values by entry type tags
+                    if (payloadSize >= kMapEntriesOffset) {
+                        int64_t capacity = *reinterpret_cast<const int64_t*>(payload + 8);
+                        int64_t size = *reinterpret_cast<const int64_t*>(payload + 16);
+                        if (capacity > 0 && size > 0 && capacity < (1ll << 40)) {
+                            size_t maxEntries = (payloadSize - kMapEntriesOffset) / kMapEntrySize;
+                            if (static_cast<size_t>(capacity) > maxEntries) capacity = static_cast<int64_t>(maxEntries);
+                            if (size > capacity) size = capacity;
+                            int64_t occupied = 0;
+                            for (int64_t i = 0; i < capacity; ++i) {
+                                const uint8_t* entry = payload + kMapEntriesOffset + static_cast<size_t>(i) * kMapEntrySize;
+                                if (entry[kMapEntryStateOffset] != 1) continue;
+                                ++occupied;
+                                int8_t keyType = static_cast<int8_t>(entry[kMapEntryKeyTypeOffset]);
+                                int8_t valType = static_cast<int8_t>(entry[kMapEntryValTypeOffset]);
+                                if (isReferenceTypeTag(keyType)) {
+                                    int64_t key = *reinterpret_cast<const int64_t*>(entry);
+                                    if (key) scanCandidatePointer(reinterpret_cast<void*>(static_cast<intptr_t>(key)));
+                                }
+                                if (isReferenceTypeTag(valType)) {
+                                    int64_t value = *reinterpret_cast<const int64_t*>(entry + 8);
+                                    if (value) scanCandidatePointer(reinterpret_cast<void*>(static_cast<intptr_t>(value)));
+                                }
+                                if (occupied >= size) break;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (magic == 0x53545255) { // "STRU" JITStruct: trace reference-typed field values only
+                    if (payloadSize >= kStructFieldsOffset + 4) {
+                        uint32_t count = *reinterpret_cast<const uint32_t*>(payload + 4);
+                        size_t maxFields = (payloadSize - kStructFieldsOffset) / kStructFieldSize;
+                        size_t fields = std::min<size_t>(count, maxFields);
+                        for (size_t i = 0; i < fields; ++i) {
+                            const uint8_t* field = payload + kStructFieldsOffset + i * kStructFieldSize;
+                            int64_t value = *reinterpret_cast<const int64_t*>(field);
+                            int64_t type = *reinterpret_cast<const int64_t*>(field + 8);
+                            markTypedSlot(value, type);
                         }
                     }
                     continue;
@@ -647,7 +727,7 @@ public:
     }
 
     /**
-     * Collect unreachable objects using conservative root/stack mark-sweep.
+     * Collect unreachable objects using explicit roots plus the compatibility stack scanner.
      */
     void collectYoung() {
         if (isGCLocked()) return;
@@ -659,6 +739,7 @@ public:
         sweep(false);
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
+        verifyCollectInvariantsOrAbort();
     }
 
     /**
@@ -674,11 +755,77 @@ public:
         sweep(true);
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
+        verifyCollectInvariantsOrAbort();
+    }
+
+    /**
+     * Mechanically check collector bookkeeping invariants. Used by tests and optional runtime verification.
+     */
+    bool verifyInvariants(std::string& error) const {
+        if (markWorklist.empty() == false) {
+            error = "mark worklist is not drained";
+            return false;
+        }
+        size_t countedObjects = 0;
+        size_t countedBytes = 0;
+        for (GCHeader* cur = objectList; cur; cur = cur->next) {
+            if (cur->marked()) {
+                error = "mark bit remains set outside collection";
+                return false;
+            }
+            size_t size = cur->size();
+            if (size >= (1ull << 62)) {
+                error = "object header size overflow";
+                return false;
+            }
+            if (!containsPayload(reinterpret_cast<uintptr_t>(cur) + sizeof(GCHeader))) {
+                error = "object payload missing from live lookup table";
+                return false;
+            }
+            countedObjects++;
+            countedBytes += size;
+        }
+        if (countedObjects != liveObjects) {
+            error = "liveObjects count diverges from object list";
+            return false;
+        }
+        if (countedBytes != liveBytes) {
+            error = "liveBytes count diverges from object list";
+            return false;
+        }
+        size_t countedBuckets = 0;
+        for (uintptr_t val : buckets) {
+            if (val != EMPTY_BUCKET && val != TOMBSTONE_BUCKET) countedBuckets++;
+        }
+        if (countedBuckets != bucketCount) {
+            error = "payload bucket count diverges from lookup table";
+            return false;
+        }
+        if (bucketCount != liveObjects) {
+            error = "live lookup table does not match live object count";
+            return false;
+        }
+        if (markWorklist.capacity() < 1024) {
+            error = "mark worklist capacity unexpectedly collapsed";
+            return false;
+        }
+        return true;
+    }
+
+    void verifyCollectInvariantsOrAbort() const {
+        if (!parseBooleanishEnv("NEVAARIZE_GC_VERIFY")) return;
+        std::string error;
+        if (!verifyInvariants(error)) {
+            std::fprintf(stderr, "[Nevaarize GC] invariant violation: %s\n", error.c_str());
+            std::abort();
+        }
     }
 
     size_t getTotalAllocated() const { return totalAllocated; }
     size_t getCollectCount() const { return collectCount; }
     size_t getRootCount() const { return roots.size(); }
+    size_t getLiveObjects() const { return liveObjects; }
+    size_t getLiveBytes() const { return liveBytes; }
     bool isTrackedPayload(uintptr_t addr) const { return containsPayload(addr); }
 
 private:
@@ -818,6 +965,68 @@ struct ScopedGCLock {
     ~ScopedGCLock() {
         gc.resumeGC();
     }
+};
+
+/**
+ * Explicit single-value GC root handle. The handle is non-copyable and must be
+ * constructed before the allocation that needs it to remain live.
+ */
+class RootHandle {
+public:
+    RootHandle(GarbageCollector& collector, void* value = nullptr)
+        : gc(collector)
+        , rootValue(value) {
+        gc.addRoot(&rootValue);
+    }
+
+    ~RootHandle() {
+        gc.removeRoot(&rootValue);
+    }
+
+    RootHandle(const RootHandle&) = delete;
+    RootHandle& operator=(const RootHandle&) = delete;
+    RootHandle(RootHandle&&) = delete;
+    RootHandle& operator=(RootHandle&&) = delete;
+
+    void set(void* value) { rootValue = value; }
+    void* get() const { return rootValue; }
+    bool empty() const { return rootValue == nullptr; }
+
+private:
+    GarbageCollector& gc;
+    void* rootValue;
+};
+
+/**
+ * Dynamically sized set of explicit GC roots. Entries stay rooted until clear()
+ * or destruction and are safe to update after an allocation/reallocation.
+ */
+class RootSet {
+public:
+    explicit RootSet(GarbageCollector& collector) : gc(collector) {}
+
+    size_t add(void* value = nullptr) {
+        handles.push_back(std::make_unique<RootHandle>(gc, value));
+        return handles.size() - 1;
+    }
+
+    void set(size_t index, void* value) {
+        if (index < handles.size()) handles[index]->set(value);
+    }
+
+    void* get(size_t index) const {
+        return index < handles.size() ? handles[index]->get() : nullptr;
+    }
+
+    void clear() {
+        handles.clear();
+    }
+
+    size_t size() const { return handles.size(); }
+
+private:
+    GarbageCollector& gc;
+    std::vector<std::unique_ptr<RootHandle>> handles;
 };
 
 } // namespace nevaarize
