@@ -51,6 +51,7 @@ TARGET_FUZZ_FRONTEND := $(BIN_DIR)/nevaarize-fuzz-frontend
 TARGET_FUZZ_JIT := $(BIN_DIR)/nevaarize-fuzz-jit
 TARGET_FUZZ_JSON := $(BIN_DIR)/nevaarize-fuzz-json
 TARGET_INVARIANTS := $(BIN_DIR)/nevaarize-gc-invariants
+TARGET_CODEGEN_INVARIANTS := $(BIN_DIR)/nevaarize-codegen-invariants
 
 CXXFLAGS_STRESS := -std=c++26 -Wall -Wextra -Wpedantic -g -O1 -DDEBUG -DNEVAARIZE_STRESS_GC -MMD -MP
 CXXFLAGS_ASAN := -std=c++26 -Wall -Wextra -Wpedantic -g -O1 -fsanitize=address,leak -fno-omit-frame-pointer -DDEBUG -MMD -MP
@@ -222,13 +223,20 @@ $(TARGET_FUZZ_JSON): tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURC
 	fi
 	@echo "Fuzzer build complete: $@"
 
-# Mechanically checked GC invariant harness
+# Mechanically checked GC and codegen invariant harnesses
 .PHONY: invariants
-invariants: $(TARGET_INVARIANTS)
+invariants: $(TARGET_INVARIANTS) $(TARGET_CODEGEN_INVARIANTS)
+	$(TARGET_INVARIANTS)
+	NEVAARIZE_GC_VERIFY=1 $(TARGET_INVARIANTS)
+	$(TARGET_CODEGEN_INVARIANTS)
 
 $(TARGET_INVARIANTS): tests/invariants/gc_invariants.cpp core/include/gc.hpp core/include/runtime_policy.hpp | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) tests/invariants/gc_invariants.cpp -o $@
 	@echo "GC invariant harness built: $@"
+
+$(TARGET_CODEGEN_INVARIANTS): tests/invariants/codegen_invariants.cpp core/src/codeGen.cpp core/include/codeGen.hpp core/include/ir.hpp | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) tests/invariants/codegen_invariants.cpp core/src/codeGen.cpp -o $@
+	@echo "Codegen invariant harness built: $@"
 
 # Create directories
 $(BUILD_DIR):
