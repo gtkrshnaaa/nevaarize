@@ -308,6 +308,8 @@ extern "C" void jit_gc_collect();
 extern "C" void jit_gc_inhibit();
 extern "C" void jit_gc_resume();
 extern "C" char* jit_string_concat(char* s1, char* s2);
+extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int64_t ch);
+extern "C" char* jit_string_reserve_append(char* dataPtr, int64_t additional);
 extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2);
 extern "C" void* jit_async_spawn(void* funcPtr);
 extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, int64_t argCount);

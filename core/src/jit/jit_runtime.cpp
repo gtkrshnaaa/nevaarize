@@ -1632,6 +1632,83 @@ extern "C" void jit_gc_resume() {
     jitGC.resumeGC();
 }
 
+extern "C" char* jit_string_reserve_append(char* dataPtr, int64_t additional) {
+    JITExecutionGuard guard;
+    if (additional <= 0) return dataPtr;
+    int64_t oldLen = 0;
+    JITString* oldStr = nullptr;
+    if (dataPtr) {
+        oldStr = reinterpret_cast<JITString*>(dataPtr - offsetof(JITString, data));
+        if (oldStr->magic != JIT_STRING_MAGIC || oldStr->length < 0) {
+            jit_raise_runtime_error("Invalid string reserve input");
+        }
+        oldLen = oldStr->length;
+    }
+    if (additional > (1ll << 61) || oldLen > (1ll << 61) - additional) {
+        jit_raise_runtime_error("String length exceeds addressable memory");
+    }
+    int64_t newLen = oldLen + additional;
+    size_t totalBytes = jit_string_alloc_bytes(newLen);
+    void* mem = jit_gc_alloc(totalBytes, "string reserve");
+    JITString* res = static_cast<JITString*>(mem);
+    res->magic = JIT_STRING_MAGIC;
+    res->padding = 0;
+    res->capacity = newLen;
+    res->length = oldLen;
+    if (oldLen > 0) {
+        std::memcpy(res->data, oldStr->data, static_cast<size_t>(oldLen));
+    }
+    res->data[oldLen] = '\0';
+    return res->data;
+}
+
+extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int64_t ch) {
+    JITExecutionGuard guard;
+    if (count < 0) jit_raise_runtime_error("Negative string append count");
+    int64_t oldLen = 0;
+    int64_t oldCap = 0;
+    JITString* oldStr = nullptr;
+    if (dataPtr) {
+        oldStr = reinterpret_cast<JITString*>(dataPtr - offsetof(JITString, data));
+        if (oldStr->magic != JIT_STRING_MAGIC || oldStr->length < 0) {
+            jit_raise_runtime_error("Invalid string append input");
+        }
+        oldLen = oldStr->length;
+        oldCap = oldStr->capacity;
+    }
+    if (count > (1ll << 62) - oldLen) {
+        jit_raise_runtime_error("String concatenation length overflow");
+    }
+    int64_t newLen = oldLen + count;
+    int64_t newCap = oldCap > 0 ? oldCap : 0;
+    if (newCap < newLen) {
+        newCap = oldCap > 0 ? oldCap : 64;
+        if (newCap < 64) newCap = 64;
+        while (newCap < newLen) {
+            if (newCap > (1ll << 61)) {
+                jit_raise_runtime_error("String capacity exceeds addressable memory");
+            }
+            newCap *= 2;
+        }
+    }
+    if (newLen > (1ll << 61)) jit_raise_runtime_error("String length exceeds addressable memory");
+    size_t totalBytes = jit_string_alloc_bytes(newCap);
+    void* mem = jit_gc_alloc(totalBytes, "string append");
+    JITString* res = static_cast<JITString*>(mem);
+    res->magic = JIT_STRING_MAGIC;
+    res->padding = 0;
+    res->capacity = newCap;
+    res->length = newLen;
+    if (oldLen > 0) {
+        std::memcpy(res->data, oldStr->data, static_cast<size_t>(oldLen));
+    }
+    if (count > 0) {
+        std::memset(res->data + oldLen, static_cast<int>(ch & 0xFF), static_cast<size_t>(count));
+    }
+    res->data[newLen] = '\0';
+    return res->data;
+}
+
 extern "C" char* jit_string_concat(char* s1, char* s2) {
     JITExecutionGuard guard;
     if (!s1 || !s2) return nullptr;

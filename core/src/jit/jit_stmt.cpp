@@ -1551,6 +1551,82 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     }
 
+    bool fastStringAppendLoop = false;
+    std::string fastStringVarName;
+    VarLocation fastStringLoc{};
+    uint8_t fastStringChar = 0;
+    int32_t fastStringFlagSlot = 0;
+    int32_t fastStringPatternSlot = 0;
+    if (counterPinned && limitPinned && !loopHasNestedLoops && !loopHasCalls &&
+        !disableOptimizations && cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
+        node.right != INVALID_NODE) {
+        const ASTNode& cl = ast.get(cond.left);
+        const ASTNode& cr = ast.get(cond.right);
+        bool condPinnedInts = cl.type == NodeType::IDENTIFIER && cr.type == NodeType::IDENTIFIER &&
+            cl.name == pinnedCounter && cr.name == pinnedLimit &&
+            variables.count(cl.name) && variables[cl.name].isRegister &&
+            variables.count(cr.name) && variables[cr.name].isRegister;
+        const ASTNode& bodyNode = ast.get(node.right);
+        if (condPinnedInts && bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2) {
+            bool foundCounter = false;
+            bool foundString = false;
+            std::string strVar;
+            uint8_t strChar = 0;
+            for (NodeIndex ch : bodyNode.children) {
+                const ASTNode& stmt = ast.get(ch);
+                if (stmt.type != NodeType::VAR_ASSIGN || stmt.left == INVALID_NODE) continue;
+                const ASTNode& rhs = ast.get(stmt.left);
+                if (rhs.type != NodeType::BINARY_OP || rhs.binaryOp != BinaryOp::ADD) continue;
+                if (stmt.name == pinnedCounter) {
+                    const ASTNode& a = ast.get(rhs.left);
+                    const ASTNode& b = ast.get(rhs.right);
+                    auto isOne = [&](const ASTNode& n) {
+                        return n.type == NodeType::LITERAL_INT &&
+                               std::get<int64_t>(n.literal.data) == 1;
+                    };
+                    if ((a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
+                        (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a))) {
+                        foundCounter = true;
+                    }
+                } else {
+                    const ASTNode& a = ast.get(rhs.left);
+                    const ASTNode& b = ast.get(rhs.right);
+                    const ASTNode* idNode = nullptr;
+                    const ASTNode* litNode = nullptr;
+                    if (a.type == NodeType::IDENTIFIER && a.name == stmt.name &&
+                        b.type == NodeType::LITERAL_STRING) {
+                        idNode = &a; litNode = &b;
+                    } else if (b.type == NodeType::IDENTIFIER && b.name == stmt.name &&
+                               a.type == NodeType::LITERAL_STRING) {
+                        idNode = &b; litNode = &a;
+                    }
+                    if (idNode && litNode) {
+                        const std::string& lit = std::get<std::string>(litNode->literal.data);
+                        if (lit.size() == 1) {
+                            strVar = stmt.name;
+                            strChar = static_cast<uint8_t>(lit[0]);
+                            foundString = true;
+                        }
+                    }
+                }
+            }
+            bool scratchFree = !regInUse[static_cast<int>(X64Reg::RAX)] &&
+                               !regInUse[static_cast<int>(X64Reg::RCX)] &&
+                               !regInUse[static_cast<int>(X64Reg::RDX)] &&
+                               !regInUse[static_cast<int>(X64Reg::RDI)] &&
+                               !regInUse[static_cast<int>(X64Reg::RSI)] &&
+                               !regInUse[static_cast<int>(X64Reg::R8)];
+            if (foundCounter && foundString && !strVar.empty() && scratchFree &&
+                strVar != pinnedCounter && strVar != pinnedLimit &&
+                variables.count(strVar) && !variables[strVar].isXMMRegister) {
+                fastStringAppendLoop = true;
+                fastStringVarName = strVar;
+                fastStringLoc = variables[strVar];
+                fastStringChar = strChar;
+            }
+        }
+    }
+
     if (fastArrayPushLoop) {
         // Reserve exact append capacity once before entering the hot loop so the
         // block push path never pays repeated growth copies for a counted loop.
@@ -1594,6 +1670,70 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
         size_t skipReserveTarget = buf.getOffset();
         buf.patch32(skipReservePatch, static_cast<uint32_t>(skipReserveTarget - (skipReservePatch + 4)));
+    }
+
+    if (fastStringAppendLoop) {
+        fastStringFlagSlot = allocateStackSlot();
+        fastStringPatternSlot = allocateStackSlot();
+        emitXorReg(buf, X64Reg::RAX);
+        emitStoreDisp32(buf, X64Reg::RBP, fastStringFlagSlot, X64Reg::RAX);
+        uint64_t pattern = 0;
+        for (int b = 0; b < 8; ++b) {
+            pattern |= static_cast<uint64_t>(fastStringChar) << (b * 8);
+        }
+        emitMovImm64(buf, X64Reg::RAX, pattern);
+        emitStoreDisp32(buf, X64Reg::RBP, fastStringPatternSlot, X64Reg::RAX);
+
+        auto emitMovRR = [&](X64Reg dst, X64Reg src) {
+            bool dh = static_cast<uint8_t>(dst) >= 8;
+            bool sh = static_cast<uint8_t>(src) >= 8;
+            buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
+                      (static_cast<uint8_t>(dst) & 0x7));
+        };
+        X64Reg counterReg = variables[ast.get(cond.left).name].reg;
+        X64Reg limitReg = variables[ast.get(cond.right).name].reg;
+        bool cHigh = static_cast<uint8_t>(counterReg) >= 8;
+        emitMovRR(X64Reg::RAX, limitReg);
+        buf.emit8(0x48 | (cHigh ? 0x04 : 0)); buf.emit8(0x29);
+        buf.emit8(0xC0 | ((static_cast<uint8_t>(counterReg) & 0x7) << 3)); // sub rax, counter
+        buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0); // test rax, rax
+        buf.emit8(0x0F); buf.emit8(0x8E);
+        size_t skipReserve1 = buf.getOffset(); buf.emit32(0); // jle skip
+        buf.emit8(0x48); buf.emit8(0x3D); buf.emit32(1u << 24); // cmp rax, 16M
+        buf.emit8(0x0F); buf.emit8(0x8F);
+        size_t skipReserve2 = buf.getOffset(); buf.emit32(0); // jg skip
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+        buf.emit32(static_cast<uint32_t>(fastStringLoc.stackOffset + 8));
+        buf.emit8(4);
+        buf.emit8(0x0F); buf.emit8(0x85);
+        size_t skipReserve3 = buf.getOffset(); buf.emit32(0); // jne skip
+        if (fastStringLoc.isRegister) {
+            emitMovRR(X64Reg::RDI, fastStringLoc.reg);
+        } else {
+            emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastStringLoc.stackOffset);
+        }
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xC6); // mov rsi, rax
+        buf.emit8(0x53);
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_reserve_append));
+        buf.emit8(0xFF); buf.emit8(0xD0);
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+        buf.emit8(0x5B);
+        if (fastStringLoc.isRegister) {
+            emitMovRR(fastStringLoc.reg, X64Reg::RAX);
+        } else {
+            emitStoreDisp32(buf, X64Reg::RBP, fastStringLoc.stackOffset, X64Reg::RAX);
+        }
+        buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+        buf.emit32(static_cast<uint32_t>(fastStringFlagSlot));
+        buf.emit32(1);
+        size_t skipReserveTarget = buf.getOffset();
+        buf.patch32(skipReserve1, static_cast<uint32_t>(skipReserveTarget - (skipReserve1 + 4)));
+        buf.patch32(skipReserve2, static_cast<uint32_t>(skipReserveTarget - (skipReserve2 + 4)));
+        buf.patch32(skipReserve3, static_cast<uint32_t>(skipReserveTarget - (skipReserve3 + 4)));
     }
 
     // Align loop start
@@ -1789,7 +1929,184 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             compileStatement(ast, node.right);
         };
 
-        if (fastStructLoop) {
+        if (fastStringAppendLoop) {
+            constexpr int STRING_BLOCK = 120;
+            auto emitMovRR = [&](X64Reg dst, X64Reg src) {
+                bool dh = static_cast<uint8_t>(dst) >= 8;
+                bool sh = static_cast<uint8_t>(src) >= 8;
+                buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
+                buf.emit8(0x89);
+                buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
+                          (static_cast<uint8_t>(dst) & 0x7));
+            };
+            std::vector<size_t> scalarTypePatches;
+            std::vector<size_t> helperPatches;
+            std::vector<size_t> tailPatches;
+            std::vector<size_t> tailHelperPatches;
+            X64Reg lReg = variables[ast.get(cond.left).name].reg;
+            X64Reg limitReg = variables[ast.get(cond.right).name].reg;
+            bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+
+            emitMovRR(X64Reg::RAX, limitReg);
+            buf.emit8(0x48 | (lHigh ? 0x04 : 0)); buf.emit8(0x29);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3)); // sub rax, counter
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xF8);
+            buf.emit8(static_cast<uint8_t>(STRING_BLOCK));
+            buf.emit8(0x0F); buf.emit8(0x8C); // jl tail path
+            tailPatches.push_back(buf.getOffset()); buf.emit32(0);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastStringLoc.stackOffset + 8));
+            buf.emit8(4); // string type
+            buf.emit8(0x0F); buf.emit8(0x85);
+            scalarTypePatches.push_back(buf.getOffset()); buf.emit32(0);
+
+            if (fastStringLoc.isRegister) {
+                emitMovRR(X64Reg::RDI, fastStringLoc.reg);
+            } else {
+                emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastStringLoc.stackOffset);
+            }
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastStringFlagSlot));
+            buf.emit8(0); // cmp qword flag, 0
+            buf.emit8(0x0F); buf.emit8(0x84); // je helper path (first block allocates fresh buffer)
+            helperPatches.push_back(buf.getOffset()); buf.emit32(0);
+
+            emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RDI, -8);  // length
+            emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RDI, -16); // capacity
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xD0);  // mov rax, rdx
+            buf.emit8(0x48); buf.emit8(0x29); buf.emit8(0xC8);  // sub rax, rcx
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xF8);
+            buf.emit8(static_cast<uint8_t>(STRING_BLOCK));
+            buf.emit8(0x0F); buf.emit8(0x8C); // jl helper path (grow)
+            helperPatches.push_back(buf.getOffset()); buf.emit32(0);
+
+            emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RBP, fastStringPatternSlot);
+            emitMovRR(X64Reg::R8, X64Reg::RDI);
+            buf.emit8(0x49); buf.emit8(0x01); buf.emit8(0xC8); // add r8, rcx
+            for (int u = 0; u < STRING_BLOCK / 8; ++u) {
+                int off = u * 8;
+                buf.emit8(0x49); buf.emit8(0x89);
+                if (off == 0) {
+                    buf.emit8(0x00);
+                } else {
+                    buf.emit8(0x40);
+                    buf.emit8(static_cast<uint8_t>(off));
+                }
+            }
+            buf.emit8(0x41); buf.emit8(0xC6); buf.emit8(0x40);
+            buf.emit8(static_cast<uint8_t>(STRING_BLOCK)); buf.emit8(0);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0x47); buf.emit8(0xF8);
+            buf.emit8(static_cast<uint8_t>(STRING_BLOCK));
+            buf.emit8(0x48 | (lHigh ? 0x01 : 0)); buf.emit8(0x83);
+            buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
+            buf.emit8(static_cast<uint8_t>(STRING_BLOCK));
+            buf.emit8(0xE9);
+            int32_t fastBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(fastBack));
+
+            size_t helperStart = buf.getOffset();
+            for (size_t p : helperPatches) {
+                buf.patch32(p, static_cast<uint32_t>(helperStart - (p + 4)));
+            }
+            buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(fastStringFlagSlot));
+            buf.emit32(1);
+            emitMovImm64(buf, X64Reg::RSI, static_cast<uint64_t>(STRING_BLOCK));
+            emitMovImm64(buf, X64Reg::RDX, static_cast<uint64_t>(fastStringChar));
+            buf.emit8(0x53); // push rbx
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_append_char_block));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+            buf.emit8(0x5B); // pop rbx
+            if (fastStringLoc.isRegister) {
+                emitMovRR(fastStringLoc.reg, X64Reg::RAX);
+            } else {
+                emitStoreDisp32(buf, X64Reg::RBP, fastStringLoc.stackOffset, X64Reg::RAX);
+            }
+            buf.emit8(0x48 | (lHigh ? 0x01 : 0)); buf.emit8(0x83);
+            buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
+            buf.emit8(static_cast<uint8_t>(STRING_BLOCK));
+            buf.emit8(0xE9);
+            int32_t helperBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(helperBack));
+
+            size_t tailStart = buf.getOffset();
+            for (size_t p : tailPatches) {
+                buf.patch32(p, static_cast<uint32_t>(tailStart - (p + 4)));
+            }
+            // RAX holds remaining iterations (1..63)
+            emitMovRR(X64Reg::R8, X64Reg::RAX);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastStringLoc.stackOffset + 8));
+            buf.emit8(4);
+            buf.emit8(0x0F); buf.emit8(0x85);
+            scalarTypePatches.push_back(buf.getOffset()); buf.emit32(0);
+            if (fastStringLoc.isRegister) {
+                emitMovRR(X64Reg::RDI, fastStringLoc.reg);
+            } else {
+                emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastStringLoc.stackOffset);
+            }
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastStringFlagSlot));
+            buf.emit8(0);
+            buf.emit8(0x0F); buf.emit8(0x84);
+            tailHelperPatches.push_back(buf.getOffset()); buf.emit32(0);
+            emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RDI, -8);  // old length
+            emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RDI, -16); // capacity
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xD0);  // mov rax, rdx
+            buf.emit8(0x48); buf.emit8(0x29); buf.emit8(0xC8);  // sub rax, rcx
+            buf.emit8(0x4C); buf.emit8(0x39); buf.emit8(0xC0);  // cmp rax, r8
+            buf.emit8(0x0F); buf.emit8(0x8C); // jl tail helper
+            tailHelperPatches.push_back(buf.getOffset()); buf.emit32(0);
+            // add qword [rdi-8], r8 (length += remaining)
+            buf.emit8(0x4C); buf.emit8(0x01); buf.emit8(0x47); buf.emit8(0xF8);
+            // mov rsi, rdi; add rsi, rcx; mov rdi, rsi
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xFE);
+            buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xCE);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xF7);
+            // mov rcx, r8; mov al, ch; cld; rep stosb; mov byte [rdi], 0
+            buf.emit8(0x4C); buf.emit8(0x89); buf.emit8(0xC1);
+            buf.emit8(0xB0); buf.emit8(fastStringChar);
+            buf.emit8(0xFC); buf.emit8(0xF3); buf.emit8(0xAA);
+            buf.emit8(0xC6); buf.emit8(0x07); buf.emit8(0);
+            emitMovRR(lReg, limitReg);
+            buf.emit8(0xE9);
+            int32_t tailBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(tailBack));
+
+            size_t tailHelperStart = buf.getOffset();
+            for (size_t p : tailHelperPatches) {
+                buf.patch32(p, static_cast<uint32_t>(tailHelperStart - (p + 4)));
+            }
+            emitMovRR(X64Reg::RSI, X64Reg::R8);
+            emitMovImm64(buf, X64Reg::RDX, static_cast<uint64_t>(fastStringChar));
+            buf.emit8(0x53);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_append_char_block));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+            buf.emit8(0x5B);
+            if (fastStringLoc.isRegister) {
+                emitMovRR(fastStringLoc.reg, X64Reg::RAX);
+            } else {
+                emitStoreDisp32(buf, X64Reg::RBP, fastStringLoc.stackOffset, X64Reg::RAX);
+            }
+            emitMovRR(lReg, limitReg);
+            buf.emit8(0xE9);
+            int32_t tailHelperBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(tailHelperBack));
+
+            size_t scalarStart = buf.getOffset();
+            for (size_t p : scalarTypePatches) {
+                buf.patch32(p, static_cast<uint32_t>(scalarStart - (p + 4)));
+            }
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
+        } else if (fastStructLoop) {
             constexpr int STRUCT_BLOCK = 64;
             X64Reg lReg = variables[ast.get(cond.left).name].reg;
             X64Reg rReg = variables[ast.get(cond.right).name].reg;
