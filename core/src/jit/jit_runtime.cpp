@@ -278,7 +278,6 @@ static void jit_render_container(int64_t val, int64_t type, size_t depth,
             return;
         }
         int64_t size = arr->size > 0 ? arr->size : 0;
-        const uint8_t* tags = jit_array_type_tags(arr);
         std::printf("[");
         for (int64_t i = 0; i < size; ++i) {
             if (i > 0) std::printf(", ");
@@ -286,7 +285,8 @@ static void jit_render_container(int64_t val, int64_t type, size_t depth,
                 std::printf("... %lld more", static_cast<long long>(size - i));
                 break;
             }
-            jit_render_typed_value(arr->data[i], static_cast<int64_t>(tags[i]), depth + 1, containerCap, active);
+            jit_render_typed_value(arr->data[i], static_cast<int64_t>(jit_array_elem_type(arr, i)),
+                                   depth + 1, containerCap, active);
         }
         std::printf("]");
         active.erase(cycleKey);
@@ -474,11 +474,10 @@ static void appendTypedText(int64_t val, int64_t type, std::string& out, int dep
                 if (!arr || arr->magic != JIT_ARRAY_MAGIC) {
                     out += "[Array]";
                 } else {
-                    const uint8_t* tags = jit_array_type_tags(const_cast<JITArray*>(arr));
                     out += "[";
                     for (int64_t i = 0; i < arr->size; ++i) {
                         if (i > 0) out += ", ";
-                        appendTypedText(arr->data[i], tags[i], out, depth + 1, active);
+                        appendTypedText(arr->data[i], jit_array_elem_type(arr, i), out, depth + 1, active);
                     }
                     out += "]";
                 }
@@ -694,26 +693,33 @@ extern "C" void* jit_alloc_array(int64_t size) {
     if (size < 0) jit_raise_runtime_error("Array size cannot be negative");
     if (size > (1ll << 40)) jit_raise_runtime_error("Array size exceeds addressable memory");
     int64_t capacity = size > 8 ? size : 8;
-    size_t totalBytes = jit_array_alloc_bytes(capacity);
-    
+    size_t totalBytes = jit_array_alloc_bytes(capacity, 0u);
+
     void* mem = jit_gc_alloc(totalBytes, "array");
-    
+
     JITArray* arr = static_cast<JITArray*>(mem);
     arr->magic = JIT_ARRAY_MAGIC;
-    arr->elemType = 0; // Default: INT (0)
+    arr->elemType = 0; // Default: INT (0), homogeneous without per-element tags.
     arr->capacity = capacity;
     arr->size = size;
     return static_cast<void*>(arr->data);
 }
 
 extern "C" void* jit_alloc_typed_array(int64_t size, int64_t elemType) {
-    void* ptr = jit_alloc_array(size);
-    if (ptr) {
-        JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
-        arr->elemType = static_cast<uint32_t>(elemType);
-        std::memset(jit_array_type_tags(arr), static_cast<uint8_t>(elemType), static_cast<size_t>(arr->capacity));
-    }
-    return ptr;
+    JITExecutionGuard guard;
+    if (size < 0) jit_raise_runtime_error("Array size cannot be negative");
+    if (size > (1ll << 40)) jit_raise_runtime_error("Array size exceeds addressable memory");
+    int64_t capacity = size > 8 ? size : 8;
+    uint32_t type = static_cast<uint32_t>(elemType);
+    size_t totalBytes = jit_array_alloc_bytes(capacity, type);
+
+    void* mem = jit_gc_alloc(totalBytes, "array");
+    JITArray* arr = static_cast<JITArray*>(mem);
+    arr->magic = JIT_ARRAY_MAGIC;
+    arr->elemType = type;
+    arr->capacity = capacity;
+    arr->size = size;
+    return static_cast<void*>(arr->data);
 }
 
 extern "C" void jit_print_value_no_newline(int64_t val, int64_t type) {
@@ -819,11 +825,10 @@ extern "C" void jit_repl_print_result(int64_t val, int64_t type) {
                 break;
             }
             JITArray* arr = jit_array_from_data(dataPtr);
-            uint8_t* tags = jit_array_type_tags(arr);
             std::cout << "[";
             for (int64_t i = 0; i < arr->size; ++i) {
                 if (i > 0) std::cout << ", ";
-                uint8_t et = tags[i];
+                uint8_t et = jit_array_elem_type(arr, i);
                 if (et == 0) {
                     std::cout << arr->data[i];
                 } else if (et == 1) {
@@ -966,47 +971,79 @@ extern "C" int64_t jit_array_get_type(void* dataPtr) {
     return static_cast<int64_t>(arr->elemType);
 }
 
+static JITArray* jit_array_rebuild(JITArray* orig, JITArray* arr, int64_t newCap,
+                                   uint32_t newElemType, const char* context) {
+    int64_t oldSize = arr->size;
+    size_t newBytes = jit_array_alloc_bytes(newCap, newElemType);
+    void* newMem = jit_gc_alloc(newBytes, context);
+    JITArray* newArr = static_cast<JITArray*>(newMem);
+    newArr->magic = arr->magic;
+    newArr->elemType = newElemType;
+    newArr->capacity = newCap;
+    newArr->size = oldSize;
+    if (oldSize > 0) {
+        std::memcpy(newArr->data, arr->data, static_cast<size_t>(oldSize) * sizeof(int64_t));
+        if (newElemType == 255u) {
+            uint8_t* dstTags = jit_array_type_tags(newArr);
+            if (arr->elemType == 255u) {
+                std::memcpy(dstTags, jit_array_type_tags(arr), static_cast<size_t>(oldSize));
+            } else {
+                std::memset(dstTags, static_cast<uint8_t>(arr->elemType), static_cast<size_t>(oldSize));
+            }
+        }
+    }
+    arr->size = -1;
+    arr->data[0] = reinterpret_cast<int64_t>(newArr->data);
+    if (orig != arr && orig->magic == JIT_ARRAY_MAGIC && orig->size < 0) {
+        orig->data[0] = reinterpret_cast<int64_t>(newArr->data);
+    }
+    return newArr;
+}
+
+extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional) {
+    JITExecutionGuard guard;
+    if (!dataPtr || additional <= 0) return dataPtr;
+    JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(dataPtr);
+    if (!arr || arr->magic != JIT_ARRAY_MAGIC || arr->size < 0) return dataPtr;
+    if (additional > (1ll << 40) || arr->size > (1ll << 40) - additional) {
+        jit_raise_runtime_error("Array capacity exceeds addressable memory");
+    }
+    int64_t required = arr->size + additional;
+    if (required <= arr->capacity) return arr->data;
+    if (required < 8) required = 8;
+    JITArray* newArr = jit_array_rebuild(orig, arr, required, arr->elemType, "array reserve");
+    return static_cast<void*>(newArr->data);
+}
+
 extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type) {
     JITExecutionGuard guard;
     if (!dataPtr) return nullptr;
     JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
     JITArray* arr = jit_array_from_data(dataPtr);
-    
-    if (arr->size >= arr->capacity) {
-        int64_t oldCap = arr->capacity;
-        if (oldCap > (1ll << 40) || oldCap <= 0) {
-            jit_raise_runtime_error("Array capacity overflow");
-        }
-        int64_t newCap = oldCap * 2;
-        if (newCap > (1ll << 41)) jit_raise_runtime_error("Array capacity exceeds addressable memory");
-        size_t newBytes = jit_array_alloc_bytes(newCap);
+    uint32_t elemType = static_cast<uint32_t>(type);
 
-        void* newMem = jit_gc_alloc(newBytes, "array growth");
+    bool needGrow = arr->size >= arr->capacity;
+    bool transition = arr->size > 0 && arr->elemType != 255u && arr->elemType != elemType;
+    if (needGrow || transition) {
+        int64_t newCap = arr->capacity;
+        if (needGrow) {
+            if (newCap > (1ll << 40) || newCap <= 0) {
+                jit_raise_runtime_error("Array capacity overflow");
+            }
+            newCap *= 2;
+            if (newCap > (1ll << 41)) jit_raise_runtime_error("Array capacity exceeds addressable memory");
+        }
+        uint32_t targetType = transition ? 255u : arr->elemType;
+        arr = jit_array_rebuild(orig, arr, newCap, targetType, "array growth");
+    }
 
-        JITArray* newArr = static_cast<JITArray*>(newMem);
-        newArr->magic = arr->magic;
-        newArr->elemType = arr->elemType;
-        newArr->capacity = newCap;
-        newArr->size = arr->size;
-        std::memcpy(newArr->data, arr->data, static_cast<size_t>(arr->size) * sizeof(int64_t));
-        std::memcpy(jit_array_type_tags(newArr), jit_array_type_tags(arr), static_cast<size_t>(arr->size));
-        arr->size = -1;
-        arr->data[0] = reinterpret_cast<int64_t>(newArr->data);
-        if (oldCap > 1) {
-            std::memset(arr->data + 1, 0, static_cast<size_t>(oldCap - 1) * sizeof(int64_t));
-        }
-        if (orig != arr && orig->magic == JIT_ARRAY_MAGIC && orig->size < 0) {
-            orig->data[0] = reinterpret_cast<int64_t>(newArr->data);
-        }
-        arr = newArr;
+    if (arr->size == 0 && arr->elemType != 255u) {
+        arr->elemType = elemType;
     }
-    
-    if (arr->size == 0) {
-        arr->elemType = static_cast<uint32_t>(type);
-    } else if (arr->elemType != static_cast<uint32_t>(type)) {
-        arr->elemType = 255;
+    if (arr->elemType == 255u) {
+        jit_array_type_tags(arr)[arr->size] = static_cast<uint8_t>(type);
     }
-    jit_array_type_tags(arr)[arr->size] = static_cast<uint8_t>(type);
     arr->data[arr->size] = value;
     arr->size++;
     return (void*)arr->data;
@@ -1022,42 +1059,41 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
     JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
     JITArray* arr = jit_array_from_data(dataPtr);
     if (index < 0) return static_cast<void*>(arr->data);
-    if (index >= arr->capacity) {
-        if (index > (1ll << 40)) {
-            std::string message = "Array index exceeds addressable memory: " + std::to_string(index);
-            jit_raise_runtime_error(message.c_str());
-        }
-        int64_t oldCap = arr->capacity;
-        if (oldCap > (1ll << 40) || oldCap <= 0) jit_raise_runtime_error("Array capacity overflow");
-        int64_t newCap = std::max<int64_t>(oldCap * 2, index + 1);
-        if (newCap < 8) newCap = 8;
-        size_t newBytes = jit_array_alloc_bytes(newCap);
+    if (index > (1ll << 40)) {
+        std::string message = "Array index exceeds addressable memory: " + std::to_string(index);
+        jit_raise_runtime_error(message.c_str());
+    }
+    uint32_t elemType = static_cast<uint32_t>(type);
 
-        void* newMem = jit_gc_alloc(newBytes, "array growth");
+    if (arr->size == 0 && index == 0) {
+        arr->elemType = elemType;
+        arr->data[0] = value;
+        arr->size = 1;
+        return static_cast<void*>(arr->data);
+    }
+    if (index == 0 && arr->size == 1) {
+        arr->elemType = elemType;
+        arr->data[0] = value;
+        return static_cast<void*>(arr->data);
+    }
 
-        JITArray* newArr = static_cast<JITArray*>(newMem);
-        newArr->magic = arr->magic;
-        newArr->elemType = arr->elemType;
-        newArr->capacity = newCap;
-        newArr->size = arr->size;
-        std::memcpy(newArr->data, arr->data, static_cast<size_t>(arr->size) * sizeof(int64_t));
-        std::memcpy(jit_array_type_tags(newArr), jit_array_type_tags(arr), static_cast<size_t>(arr->size));
-        arr->size = -1;
-        arr->data[0] = reinterpret_cast<int64_t>(newArr->data);
-        if (oldCap > 1) {
-            std::memset(arr->data + 1, 0, static_cast<size_t>(oldCap - 1) * sizeof(int64_t));
+    bool needGrow = index >= arr->capacity;
+    bool transition = arr->elemType != 255u && arr->elemType != elemType &&
+                      !(index == 0 && arr->size <= 1);
+    if (needGrow || transition) {
+        int64_t newCap = arr->capacity;
+        if (needGrow) {
+            if (newCap > (1ll << 40) || newCap <= 0) jit_raise_runtime_error("Array capacity overflow");
+            int64_t doubled = newCap * 2;
+            newCap = std::max<int64_t>(doubled, index + 1);
+            if (newCap < 8) newCap = 8;
         }
-        if (orig != arr && orig->magic == JIT_ARRAY_MAGIC && orig->size < 0) {
-            orig->data[0] = reinterpret_cast<int64_t>(newArr->data);
-        }
-        arr = newArr;
+        uint32_t targetType = transition ? 255u : arr->elemType;
+        arr = jit_array_rebuild(orig, arr, newCap, targetType, "array growth");
     }
     arr->data[index] = value;
-    jit_array_type_tags(arr)[index] = static_cast<uint8_t>(type);
-    if (index == 0 && arr->size <= 1) {
-        arr->elemType = static_cast<uint32_t>(type);
-    } else if (arr->elemType != static_cast<uint32_t>(type)) {
-        arr->elemType = 255;
+    if (arr->elemType == 255u) {
+        jit_array_type_tags(arr)[index] = static_cast<uint8_t>(type);
     }
     if (index >= arr->size) {
         arr->size = index + 1;
@@ -1069,14 +1105,12 @@ extern "C" void* jit_array_set(void* dataPtr, int64_t index, int64_t value) {
     return jit_array_set_typed(dataPtr, index, value, 0);
 }
 
-
-
 extern "C" JITArrayGetResult jit_array_get(void* dataPtr, int64_t index) {
     JITExecutionGuard guard;
     JITArray* arr = jit_array_from_data(dataPtr);
     if (!arr) return {0, 0};
     if (index >= 0 && index < arr->size) {
-        return {arr->data[index], static_cast<int64_t>(jit_array_type_tags(arr)[index])};
+        return {arr->data[index], static_cast<int64_t>(jit_array_elem_type(arr, index))};
     }
     return {0, 0};
 }
@@ -1098,7 +1132,7 @@ extern "C" JITArrayGetResult jit_array_pop(void* dataPtr) {
     if (!arr) return {0, 0};
     if (arr->size > 0) {
         arr->size--;
-        return {arr->data[arr->size], static_cast<int64_t>(jit_array_type_tags(arr)[arr->size])};
+        return {arr->data[arr->size], static_cast<int64_t>(jit_array_elem_type(arr, arr->size))};
     }
     return {0, 0};
 }
@@ -1109,10 +1143,11 @@ extern "C" int64_t jit_array_remove(void* dataPtr, int64_t index) {
     if (!arr || arr->magic != JIT_ARRAY_MAGIC) return 0;
     if (index < 0) index += arr->size;
     if (index < 0 || index >= arr->size) return 0;
-    uint8_t* tags = jit_array_type_tags(arr);
+    bool mixed = arr->elemType == 255u;
+    uint8_t* tags = mixed ? jit_array_type_tags(arr) : nullptr;
     for (int64_t i = index; i + 1 < arr->size; ++i) {
         arr->data[i] = arr->data[i + 1];
-        tags[i] = tags[i + 1];
+        if (mixed) tags[i] = tags[i + 1];
     }
     arr->size--;
     return 1;
@@ -1766,7 +1801,7 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
             int64_t cap = arr->capacity > arr->size ? arr->capacity : arr->size;
             if (cap < 8) cap = 8;
             if (cap > (1ll << 40)) jit_raise_runtime_error("Array clone capacity overflow");
-            size_t totalBytes = jit_array_alloc_bytes(cap);
+            size_t totalBytes = jit_array_alloc_bytes(cap, arr->elemType);
             void* mem = allocFn(totalBytes);
             if (!mem) jit_raise_runtime_error("Out of memory while cloning array");
             std::memset(mem, 0, totalBytes);
@@ -1776,11 +1811,11 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
             cloned->capacity = cap;
             cloned->size = arr->size > 0 ? arr->size : 0;
             memo.emplace(memoKey, cloned->data);
-            uint8_t* srcTags = jit_array_type_tags(arr);
-            uint8_t* dstTags = jit_array_type_tags(cloned);
+            bool mixed = arr->elemType == 255u;
+            uint8_t* dstTags = mixed ? jit_array_type_tags(cloned) : nullptr;
             for (int64_t i = 0; i < arr->size; ++i) {
-                uint8_t et = srcTags[i];
-                dstTags[i] = et;
+                uint8_t et = jit_array_elem_type(arr, i);
+                if (mixed) dstTags[i] = et;
                 if (et == 4 || et == 5 || et == 6 || et == 7) {
                     cloned->data[i] = reinterpret_cast<int64_t>(
                         cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(arr->data[i])),

@@ -4225,8 +4225,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             emitMovImm64(buf, X64Reg::R8, static_cast<uint64_t>(argImm));
                         }
                         emitStoreIndexed(X64Reg::RDI, X64Reg::RCX, argValReg);
-                        buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x0C); buf.emit8(0xD7); // lea r9, [rdi + rdx*8]
-                        buf.emit8(0x41); buf.emit8(0xC6); buf.emit8(0x04); buf.emit8(0x09); buf.emit8(0); // mov byte [r9 + rcx], 0
                         buf.emit8(0x48); buf.emit8(0xFF); buf.emit8(0xC1); // inc rcx
                         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x4F); buf.emit8(0xF8); // mov [rdi-8], rcx
                         emitStoreDisp32(buf, X64Reg::RBP, retSlot, X64Reg::RDI);
@@ -4721,8 +4719,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                     emitLoadDisp32(buf, X64Reg::R8, X64Reg::RBP, valSlot);
                     buf.emit8(0x4C); buf.emit8(0x89); buf.emit8(0x04); buf.emit8(0xCF); // mov [rdi + rcx*8], r8
-                    buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x0C); buf.emit8(0xD7); // lea r9, [rdi + rdx*8]
-                    buf.emit8(0x41); buf.emit8(0x88); buf.emit8(0x04); buf.emit8(0x09); // mov byte [r9 + rcx], al
                     buf.emit8(0x48); buf.emit8(0xFF); buf.emit8(0xC1);                   // inc rcx
                     buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x4F); buf.emit8(0xF8);  // mov [rdi - 8], rcx
                     emitStoreDisp32(buf, X64Reg::RBP, retSlot, X64Reg::RDI);

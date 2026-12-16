@@ -269,10 +269,9 @@ extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(delimPtr) - offsetof(JITString, data));
     const char* delimData = delim->data;
     size_t delimLen = static_cast<size_t>(delim->length);
-    uint8_t* tags = jit_array_type_tags(arr);
     size_t estimated = 0;
     for (int64_t i = 0; i < arr->size; ++i) {
-        if (tags[i] == 4 && arr->data[i] != 0) {
+        if (jit_array_elem_type(arr, i) == 4 && arr->data[i] != 0) {
             JITString* part = reinterpret_cast<JITString*>(
                 reinterpret_cast<char*>(arr->data[i]) - offsetof(JITString, data));
             if (part->magic == JIT_STRING_MAGIC) estimated += static_cast<size_t>(part->length);
@@ -283,7 +282,7 @@ extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     out.reserve(estimated);
     for (int64_t i = 0; i < arr->size; ++i) {
         if (i > 0) out.append(delimData, delimLen);
-        if (tags[i] == 4 && arr->data[i] != 0) {
+        if (jit_array_elem_type(arr, i) == 4 && arr->data[i] != 0) {
             JITString* part = reinterpret_cast<JITString*>(
                 reinterpret_cast<char*>(arr->data[i]) - offsetof(JITString, data));
             if (part->magic == JIT_STRING_MAGIC) {
@@ -812,11 +811,10 @@ static nevaarize::Value jit_to_value_typed(int64_t val, int64_t explicitType) {
         }
         case 5: {
             JITArray* arr = jit_array_from_data(reinterpret_cast<void*>(val));
-            uint8_t* tags = jit_array_type_tags(arr);
             std::vector<nevaarize::Value> vec;
             vec.reserve(arr->size);
             for (int64_t i = 0; i < arr->size; ++i) {
-                vec.push_back(jit_to_value_typed(arr->data[i], static_cast<int64_t>(tags[i])));
+                vec.push_back(jit_to_value_typed(arr->data[i], static_cast<int64_t>(jit_array_elem_type(arr, i))));
             }
             return nevaarize::Value::fromArray(vec);
         }
@@ -843,12 +841,11 @@ static nevaarize::Value jit_to_value(int64_t val) {
 static nevaarize::Value jit_array_to_value(void* dataPtr) {
     JITArray* arr = jit_array_from_data(dataPtr);
     if (!arr) return nevaarize::Value::fromArray({});
-    uint8_t* tags = jit_array_type_tags(arr);
     std::vector<nevaarize::Value> vec;
     vec.reserve(arr->size);
 
     for (int64_t i = 0; i < arr->size; ++i) {
-        vec.push_back(jit_to_value_typed(arr->data[i], static_cast<int64_t>(tags[i])));
+        vec.push_back(jit_to_value_typed(arr->data[i], static_cast<int64_t>(jit_array_elem_type(arr, i))));
     }
     return nevaarize::Value::fromArray(std::move(vec));
 }

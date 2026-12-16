@@ -165,9 +165,19 @@ inline uint8_t* jit_array_type_tags(JITArray* arr) {
     return reinterpret_cast<uint8_t*>(arr->data + arr->capacity);
 }
 
-inline size_t jit_array_alloc_bytes(int64_t capacity) {
-    return sizeof(JITArray) + (capacity > 0 ? capacity - 1 : 0) * sizeof(int64_t) +
-           static_cast<size_t>(capacity);
+inline bool jit_array_is_mixed(const JITArray* arr) {
+    return arr && arr->elemType == 255u;
+}
+
+inline uint8_t jit_array_elem_type(const JITArray* arr, int64_t index) {
+    if (!arr) return 0;
+    if (arr->elemType != 255u) return static_cast<uint8_t>(arr->elemType);
+    return jit_array_type_tags(const_cast<JITArray*>(arr))[index];
+}
+
+inline size_t jit_array_alloc_bytes(int64_t capacity, uint32_t elemType = 255u) {
+    size_t tags = (elemType == 255u) ? static_cast<size_t>(capacity > 0 ? capacity : 0) : 0;
+    return sizeof(JITArray) + (capacity > 0 ? capacity - 1 : 0) * sizeof(int64_t) + tags;
 }
 
 inline size_t jit_string_alloc_bytes(int64_t length) {
@@ -261,6 +271,7 @@ extern "C" void* jit_struct_get_field_ptr(void* fieldsPtr, const char* fieldName
 extern "C" void* jit_alloc_struct_typed(int64_t numFields, int64_t structId);
 extern "C" void* jit_alloc_struct(int64_t numFields);
 extern "C" int64_t jit_array_get_type(void* dataPtr);
+extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional);
 extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type);
 extern "C" void* jit_array_push(void* dataPtr, int64_t value);
 extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value, int64_t type);

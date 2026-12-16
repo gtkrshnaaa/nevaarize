@@ -549,6 +549,28 @@ public:
                 if (magic == 0x4E455641) { // "NEVA" string contains no nested heap pointers
                     continue;
                 }
+                if (magic == 0x41525259) { // "ARRY" JITArray: scan only live elements or forwarding pointer
+                    if (payloadSize >= 32) {
+                        int64_t capacity = *reinterpret_cast<const int64_t*>(payload + 8);
+                        int64_t size = *reinterpret_cast<const int64_t*>(payload + 16);
+                        if (size < 0) {
+                            void* forwarded = *reinterpret_cast<void* const*>(payload + 24);
+                            if (forwarded) scanCandidatePointer(forwarded);
+                        } else {
+                            if (capacity > 0 && capacity < (1ll << 40) && size > capacity) size = capacity;
+                            if (size > 0) {
+                                size_t maxSlots = (payloadSize - 24) / sizeof(void*);
+                                if (static_cast<size_t>(size) > maxSlots) size = static_cast<int64_t>(maxSlots);
+                                void* const* data = reinterpret_cast<void* const*>(payload + 24);
+                                for (int64_t i = 0; i < size; ++i) {
+                                    void* slotVal = data[i];
+                                    if (slotVal) scanCandidatePointer(slotVal);
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
             }
 
             size_t words = payloadSize / sizeof(void*);

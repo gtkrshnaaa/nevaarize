@@ -38,10 +38,9 @@ std::vector<std::string> bridgeArrayToStrings(void* arrayPtr) {
     if (!arrayPtr) return values;
     JITArray* arr = jit_array_from_data(arrayPtr);
     if (!arr || arr->magic != JIT_ARRAY_MAGIC) return values;
-    uint8_t* tags = jit_array_type_tags(arr);
     values.reserve(static_cast<size_t>(arr->size > 0 ? arr->size : 0));
     for (int64_t i = 0; i < arr->size; ++i) {
-        if (tags[i] != 4) continue;
+        if (jit_array_elem_type(arr, i) != 4) continue;
         const char* data = nullptr;
         size_t length = 0;
         jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(arr->data[i])), data, length);
