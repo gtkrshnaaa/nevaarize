@@ -116,12 +116,18 @@ run_sandbox() {
         tty_arg="-i"
     fi
 
+    local extra_docker_args=()
+    if [ "${SANDBOX_SECCOMP_UNCONFINED:-0}" = "1" ]; then
+        extra_docker_args+=(--security-opt seccomp=unconfined)
+    fi
+
     set +e
     docker run --rm ${tty_arg} \
         --network=none \
         --memory="${CONTAINER_MEM_MB}m" \
         --memory-swap="${CONTAINER_MEM_MB}m" \
         --cpus="${CONTAINER_CPUS}" \
+        ${extra_docker_args[@]+"${extra_docker_args[@]}"} \
         -e HOME=/tmp \
         -e TMPDIR=/workspace/build/tmp \
         -e BUILD_JOBS="${BUILD_JOBS}" \
@@ -195,7 +201,7 @@ case "$MODE" in
         fi
         run_sandbox bash -c "test -f bin/nevaarize-tsan || make -j\${BUILD_JOBS} tsan"
         echo "[*] Running script with ThreadSanitizer: $2"
-        run_sandbox bash -c '
+        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c '
             if setarch "$(uname -m)" -R true 2>/dev/null; then
                 exec setarch "$(uname -m)" -R ./bin/nevaarize-tsan "$@"
             fi
@@ -413,7 +419,7 @@ case "$MODE" in
             mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json
             python3 scripts/check_dependencies.py --source-only
             python3 tests/policy/test_dependency_guard.py
-            for target in release debug stress-gc asan ubsan fuzz invariants; do
+            for target in release debug stress-gc asan ubsan tsan fuzz invariants; do
                 make -j\${BUILD_JOBS} \"\$target\"
             done
             python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only
@@ -440,6 +446,18 @@ case "$MODE" in
             python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-ubsan --jobs 2 --timeout 90
             bash examples/runExamples.sh
         "
+        echo "[*] Running ThreadSanitizer concurrency gate..."
+        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "
+            set -euo pipefail
+            if setarch \"\$(uname -m)\" -R true 2>/dev/null; then
+                for f in tests/golden/07_async_concurrency.nva tests/torture/recursion_and_async_torture.nva; do
+                    setarch \"\$(uname -m)\" -R ./bin/nevaarize-tsan \"\$f\"
+                done
+            else
+                echo '[!] setarch personality unavailable; skipping TSan execution.' >&2
+                exit 1
+            fi
+        "
         echo "[OK] Full verification pipeline passed."
         ;;
 
@@ -458,7 +476,7 @@ case "$MODE" in
         echo ""
         echo "Commands:"
         echo "  all                   Build release and run golden/negative/torture suites (default)"
-        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, adequacy, stress-gc, asan, ubsan, diff, fuzz, valgrind, examples)"
+        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, adequacy, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
         echo "  deps-check            Enforce strict C++ stdlib-only dependency policy guard"
         echo "  adequacy              Run computational adequacy suite and print weighted 100/100 rate"
         echo "  clean-build           Rebuild release from a clean tree with portable baseline flags"
