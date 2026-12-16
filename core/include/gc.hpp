@@ -25,6 +25,7 @@
 #include <csetjmp>
 #include <limits>
 #include <mutex>
+#include <atomic>
 #if defined(__linux__)
 #include <sys/mman.h>
 #endif
@@ -126,11 +127,14 @@ struct GCHeader {
 
 /**
  * Thread-safe shared allocation registry for cross-thread async payloads and
- * immortal compile-time strings. Allocates exact-size blocks on demand instead
- * of reserving a fixed multi-megabyte arena up front.
+ * immortal compile-time strings. Immortal strings use a fast bump arena whose
+ * membership checks are lock-free; overflow and tracked async blocks fall back
+ * to exact-size heap blocks tracked in ordered maps.
  */
 class SharedMemoryRegion {
 public:
+    static constexpr size_t PERMANENT_ARENA_BYTES = 2 * 1024 * 1024;
+
     static SharedMemoryRegion& instance() {
         static SharedMemoryRegion shared;
         return shared;
@@ -152,6 +156,18 @@ public:
 
     void* allocate(size_t bytes) {
         size_t allocSize = bytes > 68 ? bytes : 68;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            size_t used = permanentArenaUsed.load(std::memory_order_relaxed);
+            size_t aligned = (used + 15u) & ~static_cast<size_t>(15u);
+            if (aligned >= used && allocSize <= PERMANENT_ARENA_BYTES - aligned) {
+                uint8_t* ptr = permanentArena + aligned;
+                std::memset(ptr, 0, allocSize);
+                permanentArenaUsed.store(aligned + allocSize, std::memory_order_release);
+                return ptr;
+            }
+            hasOverflowPermanent.store(true, std::memory_order_release);
+        }
         void* ptr = std::calloc(1, allocSize);
         if (!ptr) return nullptr;
         std::lock_guard<std::mutex> lock(mutex);
@@ -165,33 +181,50 @@ public:
         if (!ptr) return nullptr;
         std::lock_guard<std::mutex> lock(mutex);
         trackedBlocks.emplace(static_cast<const uint8_t*>(ptr), allocSize);
+        trackedActive.fetch_add(1, std::memory_order_release);
         taskBlocks.push_back(ptr);
         return ptr;
     }
 
     void freeTrackedBatch(std::vector<void*>& taskBlocks) {
         if (taskBlocks.empty()) return;
-        std::lock_guard<std::mutex> lock(mutex);
-        for (void* ptr : taskBlocks) {
-            if (ptr) {
-                trackedBlocks.erase(static_cast<const uint8_t*>(ptr));
-                std::free(ptr);
+        size_t removed = 0;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            for (void* ptr : taskBlocks) {
+                if (ptr) {
+                    removed += trackedBlocks.erase(static_cast<const uint8_t*>(ptr));
+                    std::free(ptr);
+                }
             }
+        }
+        if (removed != 0) {
+            trackedActive.fetch_sub(removed, std::memory_order_release);
         }
         taskBlocks.clear();
     }
 
     bool isPermanent(const void* ptr) const {
         if (!ptr) return false;
+        const uint8_t* p = static_cast<const uint8_t*>(ptr);
+        size_t used = permanentArenaUsed.load(std::memory_order_acquire);
+        if (p >= permanentArena && p < permanentArena + used) return true;
+        if (!hasOverflowPermanent.load(std::memory_order_acquire)) return false;
         std::lock_guard<std::mutex> lock(mutex);
-        return mapContainsLocked(permanentBlocks, static_cast<const uint8_t*>(ptr));
+        return mapContainsLocked(permanentBlocks, p);
     }
 
     bool contains(const void* ptr) const {
         if (!ptr) return false;
-        std::lock_guard<std::mutex> lock(mutex);
         const uint8_t* p = static_cast<const uint8_t*>(ptr);
-        return mapContainsLocked(permanentBlocks, p) || mapContainsLocked(trackedBlocks, p);
+        size_t used = permanentArenaUsed.load(std::memory_order_acquire);
+        if (p >= permanentArena && p < permanentArena + used) return true;
+        bool overflow = hasOverflowPermanent.load(std::memory_order_acquire);
+        bool tracked = trackedActive.load(std::memory_order_acquire) != 0;
+        if (!overflow && !tracked) return false;
+        std::lock_guard<std::mutex> lock(mutex);
+        return (overflow && mapContainsLocked(permanentBlocks, p)) ||
+               (tracked && mapContainsLocked(trackedBlocks, p));
     }
 
 private:
@@ -203,6 +236,10 @@ private:
     }
 
     mutable std::mutex mutex;
+    alignas(64) uint8_t permanentArena[PERMANENT_ARENA_BYTES];
+    std::atomic<size_t> permanentArenaUsed{0};
+    std::atomic<bool> hasOverflowPermanent{false};
+    std::atomic<size_t> trackedActive{0};
     std::map<const uint8_t*, size_t> permanentBlocks;
     std::map<const uint8_t*, size_t> trackedBlocks;
 };
@@ -679,7 +716,8 @@ public:
             }
         }
 
-        if (freedObjects > 0 && (tombstoneCount > liveObjects || (tableSize > 2048 && liveObjects * 4 < tableSize))) {
+        if (freedObjects > 0 && (tombstoneCount > tableSize / 2 ||
+                                 (tableSize > 2048 && liveObjects * 4 < tableSize))) {
             rehashTable();
         }
 
@@ -847,6 +885,33 @@ private:
                 newSize *= 2;
             }
         }
+        if (newSize == tableSize) {
+            if (bucketCount == 0) {
+                std::fill(buckets.begin(), buckets.end(), EMPTY_BUCKET);
+                tombstoneCount = 0;
+                return;
+            }
+            liveScratch.clear();
+            for (uintptr_t val : buckets) {
+                if (val != EMPTY_BUCKET && val != TOMBSTONE_BUCKET) {
+                    liveScratch.push_back(val);
+                }
+            }
+            std::fill(buckets.begin(), buckets.end(), EMPTY_BUCKET);
+            size_t mask = tableSize - 1;
+            size_t newCount = 0;
+            for (uintptr_t val : liveScratch) {
+                size_t idx = hashPtr(val) & mask;
+                while (buckets[idx] != EMPTY_BUCKET) {
+                    idx = (idx + 1) & mask;
+                }
+                buckets[idx] = val;
+                newCount++;
+            }
+            bucketCount = newCount;
+            tombstoneCount = 0;
+            return;
+        }
         std::vector<uintptr_t> newBuckets(newSize, EMPTY_BUCKET);
         size_t mask = newSize - 1;
         size_t newCount = 0;
@@ -930,6 +995,7 @@ private:
     std::vector<PreciseFrame> preciseFrames;
     size_t gcInhibitCount;
     std::vector<uintptr_t> buckets;
+    std::vector<uintptr_t> liveScratch;
     size_t bucketCount;
     size_t tombstoneCount = 0;
     size_t tableSize;

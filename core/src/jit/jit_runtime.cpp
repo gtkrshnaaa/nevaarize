@@ -1500,10 +1500,11 @@ extern "C" uint64_t jit_value_hash(int64_t value, int64_t type);
 
 extern "C" void* jit_alloc_map(int64_t initial_capacity) {
     JITExecutionGuard guard;
-    if (initial_capacity < 4) initial_capacity = 4;
-    if (initial_capacity > (1ll << 34)) jit_raise_runtime_error("Map capacity exceeds addressable memory");
+    if (initial_capacity < 0) initial_capacity = 0;
+    if (initial_capacity > (1ll << 32)) jit_raise_runtime_error("Map capacity exceeds addressable memory");
+    int64_t desired = initial_capacity == 0 ? 1 : initial_capacity;
     int64_t cap = 1;
-    while (cap < initial_capacity) cap *= 2;
+    while (cap * 3 < desired * 4) cap *= 2;
 
     size_t totalBytes = sizeof(JITMap) + (cap - 1) * sizeof(JITMapEntry);
     void* mem = jit_gc_alloc(totalBytes, "map");
@@ -1572,8 +1573,8 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
     nevaarize::RootHandle origRoot(jitGC, orig);
     nevaarize::RootHandle mapRoot(jitGC, map);
 
-    // Ensure load factor < 0.75
-    if (map->size >= map->capacity * 0.75) {
+    // Resize before crossing the 75% load factor threshold.
+    if (map->size * 4 >= map->capacity * 3) {
         JITMap* resized = (JITMap*)jit_map_resize(map);
         if (orig != map && orig->magic == JIT_MAP_MAGIC && orig->size < 0) {
             orig->entries[0].key = reinterpret_cast<int64_t>(resized->entries);
