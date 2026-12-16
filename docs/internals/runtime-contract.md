@@ -93,7 +93,8 @@ A change is contract-conformant only when the verification gate in `scripts/test
 - deterministic differential programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer pipeline;
 - adversarial boundary tests covering loop counts around block factors, numeric limits, container growth/aliasing, strings, exception unwinding, and recursion depth;
 - JIT code-buffer and executable-memory invariants plus GC API invariant tests;
-- full example corpus, including stress-GC execution of every runnable example;
+- full example corpus, including stress-GC execution of every runnable example with GC invariant checks, plus ASan/LSan and UBSan execution of every runnable example;
+- ThreadSanitizer execution of async concurrency and async torture suites;
 - Valgrind memory check and frontend/JIT/JSON fuzzing;
 - `--verify-jit` parity on deterministic golden and contract fixtures.
 
