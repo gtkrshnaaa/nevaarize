@@ -322,8 +322,18 @@ case "$MODE" in
         ;;
 
     invariants)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants"
-        echo "[OK] Mechanical GC and codegen invariants passed."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && python3 tests/invariants/audit_gc_bridges.py"
+        echo "[OK] Mechanical GC, codegen, and bridge audit invariants passed."
+        ;;
+
+    resolver)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/adversarial/run_resolver.py --bin ./bin/nevaarize"
+        echo "[OK] Dependency-free resolver tests passed."
+        ;;
+
+    failure-injection)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc asan && python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc && python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize-asan"
+        echo "[OK] Low-memory failure injection tests passed."
         ;;
 
     adversarial)
@@ -428,14 +438,18 @@ case "$MODE" in
             python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
             python3 tests/adequacy/run_adequacy.py
+            python3 tests/invariants/audit_gc_bridges.py
             for f in tests/golden/01_*.nva tests/golden/02_*.nva tests/golden/03_*.nva tests/golden/04_*.nva tests/golden/06_*.nva; do
                 ./bin/nevaarize --verify-jit \"\$f\"
             done
-            python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
+            NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit
+            python3 tests/adversarial/run_resolver.py --bin ./bin/nevaarize
+            python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc
+            python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize-asan
             python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
-            ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=15 -max_len=4096
-            ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=15 -max_len=4096
-            ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=15 -max_len=65536
+            ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=30 -max_len=4096 -seed=2026
+            ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=30 -max_len=4096 -seed=2026
+            ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=30 -max_len=65536 -seed=2026
             if command -v valgrind >/dev/null 2>&1; then
                 valgrind --leak-check=full --error-exitcode=1 ./bin/nevaarize-debug tests/torture/memory_gc_torture.nva
             else
@@ -493,7 +507,9 @@ case "$MODE" in
         echo "  stress-gc-suite       Run golden, negative & torture suites under STRESS_GC"
         echo "  asan-suite            Run golden, negative & torture suites under ASan/LSan"
         echo "  ubsan-suite           Run golden, negative & torture suites under UBSan"
-        echo "  invariants            Build and run mechanical GC and codegen invariant harnesses"
+        echo "  invariants            Build and run mechanical GC, codegen, and bridge audit invariants"
+        echo "  resolver              Run dependency-free numeric/hosts/DNS/HTTP localhost resolver tests"
+        echo "  failure-injection     Run low-memory, dead-temp liveness, OOM, and mmap failure tests"
         echo "  adversarial           Run boundary matrix across JIT, no-opt, evaluator & stress-GC"
         echo "  examples-stress       Run full example corpus under STRESS_GC"
         echo "  contract              Run --verify-jit parity, invariants & adversarial contract gates"
