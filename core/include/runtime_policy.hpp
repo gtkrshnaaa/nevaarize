@@ -109,6 +109,39 @@ inline size_t harnessMaxJobsLimit() {
     return parseSizeEnv("NEVAARIZE_HARNESS_MAX_JOBS", 0);
 }
 
+inline size_t httpMaxHeaderBytesLimit() {
+    return parseSizeEnv("NEVAARIZE_HTTP_MAX_HEADER_BYTES", 64 * 1024);
+}
+
+inline size_t httpMaxBodyBytesLimit() {
+    return parseSizeEnv("NEVAARIZE_HTTP_MAX_BODY_BYTES", 16 * 1024 * 1024);
+}
+
+inline size_t httpMaxResponseBytesLimit() {
+    return parseSizeEnv("NEVAARIZE_HTTP_MAX_RESPONSE_BYTES", 16 * 1024 * 1024);
+}
+
+inline int64_t httpReadTimeoutMs() {
+    return parseI64Env("NEVAARIZE_HTTP_READ_TIMEOUT_MS", 5000);
+}
+
+inline int64_t httpWriteTimeoutMs() {
+    return parseI64Env("NEVAARIZE_HTTP_WRITE_TIMEOUT_MS", 5000);
+}
+
+inline int64_t httpClientTimeoutMs() {
+    return parseI64Env("NEVAARIZE_HTTP_TIMEOUT_MS", 5000);
+}
+
+inline size_t httpMaxConnectionsLimit() {
+    return parseSizeEnv("NEVAARIZE_HTTP_MAX_CONNECTIONS", 1024);
+}
+
+inline std::string httpBindAddress() {
+    const char* raw = std::getenv("NEVAARIZE_HTTP_BIND_ADDR");
+    return (raw && *raw) ? std::string(raw) : std::string("0.0.0.0");
+}
+
 inline size_t workerMemoryLimitBytes() {
     return parseSizeEnv("NEVAARIZE_WORKER_MEMORY_BYTES", 0);
 }

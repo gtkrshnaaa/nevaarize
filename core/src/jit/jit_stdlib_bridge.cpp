@@ -2933,6 +2933,188 @@ static void jit_fail_runtime(const char* message) {
     jit_raise_runtime_error(message ? message : "Runtime error");
 }
 
+static bool jitHttpTokenChar(unsigned char ch) {
+    if (std::isalnum(ch)) return true;
+    switch (ch) {
+        case '!': case '#': case '$': case '%': case '&': case '\'': case '*':
+        case '+': case '-': case '.': case '^': case '_': case '`': case '|': case '~':
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool jitHttpHeaderNameValid(const std::string& name) {
+    if (name.empty()) return false;
+    for (unsigned char ch : name) {
+        if (!jitHttpTokenChar(ch)) return false;
+    }
+    return true;
+}
+
+static bool jitHttpHeaderValueValid(const std::string& value) {
+    for (unsigned char ch : value) {
+        if (ch == '\r' || ch == '\n' || ch == 0) return false;
+        if (ch < 0x20 && ch != '\t') return false;
+        if (ch == 0x7F) return false;
+    }
+    return true;
+}
+
+static std::string jitHttpJsonEscape(const std::string& input) {
+    std::string out;
+    out.reserve(input.size() + 16);
+    const char* hex = "0123456789abcdef";
+    for (unsigned char ch : input) {
+        switch (ch) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (ch < 0x20) {
+                    out += "\\u00";
+                    out.push_back(hex[(ch >> 4) & 0xF]);
+                    out.push_back(hex[ch & 0xF]);
+                } else {
+                    out.push_back(static_cast<char>(ch));
+                }
+                break;
+        }
+    }
+    return out;
+}
+
+static void* jitHttpMapSetStringKey(void* map, const char* key, int64_t value, int64_t valueType) {
+    return jit_map_set_typed(map, reinterpret_cast<int64_t>(jit_alloc_string(key)),
+                             value, 4, valueType);
+}
+
+static bool jitHttpLookupMapString(JITMap* map, const char* wanted,
+                                   int64_t& value, int64_t& type) {
+    if (!map || map->magic != JIT_MAP_MAGIC || !wanted) return false;
+    const size_t wantedLen = std::strlen(wanted);
+    for (int64_t i = 0; i < map->capacity; ++i) {
+        const JITMapEntry& entry = map->entries[i];
+        if (entry.state != 1 || entry.keyType != 4) continue;
+        const char* keyData = nullptr;
+        size_t keyLen = 0;
+        jitExtractString(reinterpret_cast<void*>(entry.key), keyData, keyLen);
+        if (keyLen == wantedLen && keyData && std::memcmp(keyData, wanted, keyLen) == 0) {
+            value = entry.value;
+            type = entry.valType;
+            return true;
+        }
+    }
+    return false;
+}
+
+static std::string jitHttpExtractString(int64_t value) {
+    const char* data = nullptr;
+    size_t length = 0;
+    jitExtractString(reinterpret_cast<void*>(static_cast<intptr_t>(value)), data, length);
+    return std::string(data ? data : "", length);
+}
+
+static void* jitHttpBuildRequestMap(const nevaarize::HTTPRequest& req) {
+    void* reqMap = jit_alloc_map(16);
+    reqMap = jitHttpMapSetStringKey(reqMap, "method",
+                                    reinterpret_cast<int64_t>(jitAllocStringCopy(req.method)), 4);
+    reqMap = jitHttpMapSetStringKey(reqMap, "path",
+                                    reinterpret_cast<int64_t>(jitAllocStringCopy(req.path)), 4);
+    reqMap = jitHttpMapSetStringKey(reqMap, "body",
+                                    reinterpret_cast<int64_t>(jitAllocStringCopy(req.body)), 4);
+    void* headersMap = jit_alloc_map(0);
+    for (const auto& [name, value] : req.headers) {
+        headersMap = jitHttpMapSetStringKey(headersMap, name.c_str(),
+                                            reinterpret_cast<int64_t>(jitAllocStringCopy(value)), 4);
+    }
+    reqMap = jitHttpMapSetStringKey(reqMap, "headers",
+                                    reinterpret_cast<int64_t>(headersMap), 6);
+    void* queryMap = jit_alloc_map(0);
+    for (const auto& [name, value] : req.query) {
+        queryMap = jitHttpMapSetStringKey(queryMap, name.c_str(),
+                                          reinterpret_cast<int64_t>(jitAllocStringCopy(value)), 4);
+    }
+    reqMap = jitHttpMapSetStringKey(reqMap, "query",
+                                    reinterpret_cast<int64_t>(queryMap), 6);
+    return reqMap;
+}
+
+static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
+                                         nevaarize::HTTPResponse& res) {
+    if (ret.type != 6 || ret.val == 0) return false;
+    JITMap* map = jit_map_from_entries(reinterpret_cast<void*>(ret.val));
+    if (!map || map->magic != JIT_MAP_MAGIC) return false;
+    int64_t marker = 0;
+    int64_t markerType = 0;
+    if (!jitHttpLookupMapString(map, "__nva_http_response", marker, markerType)) return false;
+    if (markerType != 0 || marker != 1) return false;
+
+    int64_t status = 200;
+    int64_t statusType = 0;
+    if (!jitHttpLookupMapString(map, "status", status, statusType) ||
+        statusType != 0 || status < 100 || status > 599) {
+        throw std::runtime_error("http.Response status must be an integer in 100..599");
+    }
+
+    bool contentTypeSet = false;
+    int64_t headersVal = 0;
+    int64_t headersType = 0;
+    if (jitHttpLookupMapString(map, "headers", headersVal, headersType) &&
+        headersType != 3 && headersVal != 0) {
+        if (headersType != 6) {
+            throw std::runtime_error("http.Response headers must be a map of strings");
+        }
+        JITMap* headersMap = jit_map_from_entries(reinterpret_cast<void*>(headersVal));
+        if (!headersMap || headersMap->magic != JIT_MAP_MAGIC) {
+            throw std::runtime_error("http.Response headers map is invalid");
+        }
+        for (int64_t i = 0; i < headersMap->capacity; ++i) {
+            const JITMapEntry& entry = headersMap->entries[i];
+            if (entry.state != 1) continue;
+            if (entry.keyType != 4 || entry.valType != 4) {
+                throw std::runtime_error("http.Response header names and values must be strings");
+            }
+            std::string name = jitHttpExtractString(entry.key);
+            std::string value = jitHttpExtractString(entry.value);
+            if (!jitHttpHeaderNameValid(name) || !jitHttpHeaderValueValid(value)) {
+                throw std::runtime_error("http.Response contains an invalid header");
+            }
+            res.setHeader(name, value);
+            std::string lower = name;
+            for (char& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (lower == "content-type") contentTypeSet = true;
+        }
+    }
+
+    int64_t bodyVal = 0;
+    int64_t bodyType = 3;
+    bool hasBody = jitHttpLookupMapString(map, "body", bodyVal, bodyType);
+    if (hasBody && bodyType == 4) {
+        res.body = jitHttpExtractString(bodyVal);
+        if (!contentTypeSet) res.setHeader("Content-Type", "text/plain");
+    } else if (hasBody && bodyType == 3) {
+        res.body = "null";
+        if (!contentTypeSet) res.setHeader("Content-Type", "application/json");
+    } else if (hasBody) {
+        void* jsonPtr = jit_json_stringify_typed(bodyVal, bodyType);
+        if (!jsonPtr) {
+            throw std::runtime_error("http.Response body serialization failed");
+        }
+        res.body = jitHttpExtractString(reinterpret_cast<int64_t>(jsonPtr));
+        if (!contentTypeSet) res.setHeader("Content-Type", "application/json");
+    } else {
+        res.body.clear();
+        if (!contentTypeSet) res.setHeader("Content-Type", "text/plain");
+    }
+    res.setStatus(static_cast<int>(status));
+    return true;
+}
+
 static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64_t handlerType) {
     if (handlerType == 4 && handlerVal != 0) {
         JITString* s = reinterpret_cast<JITString*>(
@@ -2962,86 +3144,69 @@ static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64
             current_exception_frame = nullptr;
 
             nevaarize::HTTPResponse res;
-            volatile bool threw = false;
-            std::string bodyOut;
-            volatile bool isJsonOut = false;
-
             jmp_buf env;
             current_async_task_env = &env;
             if (setjmp(env) == 0) {
                 try {
-                    void* reqMap = jit_alloc_map(8);
-                    reqMap = jit_map_set_typed(reqMap,
-                        reinterpret_cast<int64_t>(jit_alloc_string("method")),
-                        reinterpret_cast<int64_t>(jitAllocStringCopy(req.method)), 4, 4);
-                    reqMap = jit_map_set_typed(reqMap,
-                        reinterpret_cast<int64_t>(jit_alloc_string("path")),
-                        reinterpret_cast<int64_t>(jitAllocStringCopy(req.path)), 4, 4);
-                    reqMap = jit_map_set_typed(reqMap,
-                        reinterpret_cast<int64_t>(jit_alloc_string("body")),
-                        reinterpret_cast<int64_t>(jitAllocStringCopy(req.body)), 4, 4);
-
+                    void* reqMap = jitHttpBuildRequestMap(req);
                     int64_t argsBuf[2] = {reinterpret_cast<int64_t>(reqMap), 6};
                     JITExceptionValue ret = fn(argsBuf, 1);
+                    bool envelopeHandled = false;
                     if (ret.type == 6 && ret.val != 0) {
+                        envelopeHandled = jitHttpApplyResponseEnvelope(ret, res);
+                    }
+                    if (envelopeHandled) {
+                        // Response envelope already populated status, headers, and body.
+                    } else if (ret.type == 6 && ret.val != 0) {
                         void* sPtr = jit_json_stringify(ret.val);
                         if (sPtr) {
-                            JITString* js = reinterpret_cast<JITString*>(
-                                reinterpret_cast<char*>(sPtr) - offsetof(JITString, data));
-                            bodyOut.assign(js->data, js->length);
-                            isJsonOut = true;
+                            res.setStatus(200);
+                            res.setJSON(jitHttpExtractString(reinterpret_cast<int64_t>(sPtr)));
                         }
                     } else if (ret.type == 4 && ret.val != 0) {
-                        JITString* js = reinterpret_cast<JITString*>(
-                            reinterpret_cast<char*>(ret.val) - offsetof(JITString, data));
-                        if (js->magic == JIT_STRING_MAGIC) {
-                            bodyOut.assign(js->data, js->length);
-                        } else {
-                            bodyOut = reinterpret_cast<const char*>(ret.val);
-                        }
+                        std::string bodyOut = jitHttpExtractString(ret.val);
+                        res.setStatus(200);
                         if (!bodyOut.empty() && (bodyOut[0] == '{' || bodyOut[0] == '[')) {
-                            isJsonOut = true;
+                            res.setJSON(bodyOut);
+                        } else {
+                            res.setText(bodyOut);
                         }
                     } else if (ret.type == 0) {
-                        bodyOut = std::to_string(ret.val);
+                        res.setStatus(200);
+                        res.setText(std::to_string(ret.val));
                     } else if (ret.type == 1) {
                         double d = 0.0;
                         std::memcpy(&d, &ret.val, sizeof(double));
                         std::ostringstream oss;
                         oss << d;
-                        bodyOut = oss.str();
+                        res.setStatus(200);
+                        res.setText(oss.str());
                     } else if (ret.type == 2) {
-                        bodyOut = ret.val ? "true" : "false";
+                        res.setStatus(200);
+                        res.setText(ret.val ? "true" : "false");
                     }
                 } catch (const std::exception& e) {
-                    threw = true;
-                    bodyOut = std::string("{\"error\": \"") + e.what() + "\"}";
+                    res = nevaarize::HTTPResponse{};
+                    res.setStatus(500);
+                    res.setJSON("{\"error\":\"" + jitHttpJsonEscape(e.what() ? e.what() : "Internal Server Error") + "\"}");
+                } catch (...) {
+                    res = nevaarize::HTTPResponse{};
+                    res.setStatus(500);
+                    res.setJSON("{\"error\":\"Internal Server Error\"}");
                 }
             } else {
-                threw = true;
+                res = nevaarize::HTTPResponse{};
+                res.setStatus(500);
+                std::string message = "Handler threw runtime exception";
                 if (current_exception_type == 4 && current_exception_val != 0) {
-                    JITString* s = reinterpret_cast<JITString*>(
-                        reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
-                    bodyOut = std::string("{\"error\": \"") + std::string(s->data, s->length) + "\"}";
-                } else {
-                    bodyOut = "{\"error\": \"Handler threw runtime exception\"}";
+                    message = jitHttpExtractString(current_exception_val);
                 }
+                res.setJSON("{\"error\":\"" + jitHttpJsonEscape(message) + "\"}");
             }
 
             current_async_task_env = nullptr;
             current_exception_frame = prevExFrame;
             jit_call_depth = prevCallDepth;
-
-            if (threw) {
-                res.setStatus(500);
-                res.setJSON(bodyOut);
-            } else if (isJsonOut) {
-                res.setStatus(200);
-                res.setJSON(bodyOut);
-            } else {
-                res.setStatus(200);
-                res.setText(bodyOut);
-            }
             return res;
         };
     }
@@ -3146,6 +3311,50 @@ extern "C" int64_t jit_http_server_stop(int64_t serverId) {
     return 1;
 }
 
+extern "C" void* jit_http_server_stats(int64_t serverId) {
+    JITExecutionGuard guard;
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) {
+        jit_fail_runtime("Invalid HTTP server handle passed to http.Stats");
+    }
+    nevaarize::HTTPStats snapshot = srv->stats();
+    void* map = jit_alloc_map(16);
+    map = jitHttpMapSetStringKey(map, "accepted", snapshot.accepted, 0);
+    map = jitHttpMapSetStringKey(map, "active", snapshot.active, 0);
+    map = jitHttpMapSetStringKey(map, "completed", snapshot.completed, 0);
+    map = jitHttpMapSetStringKey(map, "rejected", snapshot.rejected, 0);
+    map = jitHttpMapSetStringKey(map, "parseErrors", snapshot.parseErrors, 0);
+    map = jitHttpMapSetStringKey(map, "handlerErrors", snapshot.handlerErrors, 0);
+    map = jitHttpMapSetStringKey(map, "bytesIn", snapshot.bytesIn, 0);
+    map = jitHttpMapSetStringKey(map, "bytesOut", snapshot.bytesOut, 0);
+    map = jitHttpMapSetStringKey(map, "maxConnections", snapshot.maxConnections, 0);
+    map = jitHttpMapSetStringKey(map, "maxHeaderBytes", snapshot.maxHeaderBytes, 0);
+    map = jitHttpMapSetStringKey(map, "maxBodyBytes", snapshot.maxBodyBytes, 0);
+    map = jitHttpMapSetStringKey(map, "readTimeoutMs", snapshot.readTimeoutMs, 0);
+    map = jitHttpMapSetStringKey(map, "writeTimeoutMs", snapshot.writeTimeoutMs, 0);
+    return map;
+}
+
+extern "C" void* jit_http_response(int64_t status, void* headersPtr,
+                                   int64_t bodyVal, int64_t bodyType) {
+    JITExecutionGuard guard;
+    void* headersMap = headersPtr;
+    if (headersMap) {
+        JITMap* map = jit_map_from_entries(headersMap);
+        if (!map || map->magic != JIT_MAP_MAGIC) {
+            jit_fail_runtime("http.Response headers must be a map");
+        }
+    } else {
+        headersMap = jit_alloc_map(0);
+    }
+    void* map = jit_alloc_map(8);
+    map = jitHttpMapSetStringKey(map, "__nva_http_response", 1, 0);
+    map = jitHttpMapSetStringKey(map, "status", status, 0);
+    map = jitHttpMapSetStringKey(map, "headers", reinterpret_cast<int64_t>(headersMap), 6);
+    map = jitHttpMapSetStringKey(map, "body", bodyVal, bodyType);
+    return map;
+}
+
 extern "C" int64_t jit_http_route(const char* method, const char* path,
                                   int64_t handlerVal, int64_t handlerType) {
     JITExecutionGuard guard;
@@ -3193,101 +3402,83 @@ extern "C" void* jit_http_stringify(void* mapPtr) {
     return jit_json_stringify(reinterpret_cast<int64_t>(mapPtr));
 }
 
-static void* jit_http_perform_request(const char* httpMethod, const char* url,
-                                      const char* postBody, const char* contentType) {
+static void* jitHttpClientResponseMap(const nevaarize::stdlib::HTTPClientResponse& response) {
+    void* map = jit_alloc_map(16);
+    map = jitHttpMapSetStringKey(map, "status", response.statusCode, 0);
+    std::string statusText = response.statusText.empty()
+        ? std::string(response.statusCode > 0 ? "" : "Error")
+        : response.statusText;
+    map = jitHttpMapSetStringKey(map, "statusText",
+                                  reinterpret_cast<int64_t>(jitAllocStringCopy(statusText)), 4);
+    map = jitHttpMapSetStringKey(map, "body",
+                                  reinterpret_cast<int64_t>(jitAllocStringCopy(response.body)), 4);
+    map = jitHttpMapSetStringKey(map, "error",
+                                  reinterpret_cast<int64_t>(jitAllocStringCopy(response.error)), 4);
+    void* headersMap = jit_alloc_map(0);
+    for (const auto& [name, value] : response.headers) {
+        headersMap = jitHttpMapSetStringKey(headersMap, name.c_str(),
+                                            reinterpret_cast<int64_t>(jitAllocStringCopy(value)), 4);
+    }
+    map = jitHttpMapSetStringKey(map, "headers",
+                                  reinterpret_cast<int64_t>(headersMap), 6);
+    return map;
+}
+
+extern "C" void* jit_http_request(void* methodPtr, void* urlPtr, void* headersPtr,
+                                  void* bodyPtr, int64_t timeoutMs) {
     JITExecutionGuard guard;
-    void* respMap = jit_alloc_map(8);
-    if (!url) return respMap;
-    std::string urlStr = jitStringArg(url);
-    std::string host, path = "/", portStr = "80";
-    if (urlStr.starts_with("http://")) urlStr = urlStr.substr(7);
-    auto slashPos = urlStr.find('/');
-    if (slashPos != std::string::npos) {
-        host = urlStr.substr(0, slashPos);
-        path = urlStr.substr(slashPos);
-    } else {
-        host = urlStr;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        nevaarize::stdlib::HTTPClientResponse denied;
+        denied.error = "Network capability denied";
+        return jitHttpClientResponseMap(denied);
     }
-    auto colonPos = host.find(':');
-    if (colonPos != std::string::npos) {
-        portStr = host.substr(colonPos + 1);
-        host = host.substr(0, colonPos);
-    }
-    int port = std::atoi(portStr.c_str());
-    if (port <= 0) port = 80;
-
-    std::string method = httpMethod ? jitStringArg(httpMethod) : "GET";
-    std::string ct = contentType ? jitStringArg(contentType) : "application/json";
-    std::string payload = postBody ? jitStringArg(postBody) : "";
-
-    int statusCode = 0;
-    std::string respBody = "";
-#ifdef __linux__
-    std::vector<nevaarize::stdlib::ResolvedEndpoint> endpoints =
-        nevaarize::stdlib::resolveHostAddresses(host, port, false);
-    for (const nevaarize::stdlib::ResolvedEndpoint& endpoint : endpoints) {
-        int sock = socket(endpoint.family, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (sock < 0) continue;
-        struct timeval tv{2, 0};
-        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        bool connected = connect(sock, reinterpret_cast<const sockaddr*>(&endpoint.address),
-                                 endpoint.length) == 0;
-        if (connected) {
-            std::ostringstream req;
-            req << method << " " << path << " HTTP/1.1\r\n"
-                << "Host: " << host << "\r\n";
-            if (!payload.empty() || method == "POST") {
-                req << "Content-Type: " << ct << "\r\n"
-                    << "Content-Length: " << payload.size() << "\r\n";
-            }
-            req << "Connection: close\r\n\r\n" << payload;
-            std::string reqStr = req.str();
-            send(sock, reqStr.data(), reqStr.size(), 0);
-
-            char buf[4096];
-            std::string response;
-            ssize_t bytes;
-            while ((bytes = recv(sock, buf, sizeof(buf) - 1, 0)) > 0) {
-                buf[bytes] = '\0';
-                response.append(buf, static_cast<size_t>(bytes));
-            }
-
-            auto firstLineEnd = response.find("\r\n");
-            if (firstLineEnd != std::string::npos) {
-                std::string statusLine = response.substr(0, firstLineEnd);
-                std::istringstream ss(statusLine);
-                std::string proto;
-                ss >> proto >> statusCode;
-            }
-            auto bodyStart = response.find("\r\n\r\n");
-            if (bodyStart != std::string::npos) {
-                respBody = response.substr(bodyStart + 4);
-            }
+    std::string method = methodPtr ? jitStringArg(static_cast<const char*>(methodPtr)) : "GET";
+    std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
+    std::string body = bodyPtr ? jitStringArg(static_cast<const char*>(bodyPtr)) : "";
+    std::unordered_map<std::string, std::string> headers;
+    if (headersPtr) {
+        JITMap* map = jit_map_from_entries(headersPtr);
+        if (!map || map->magic != JIT_MAP_MAGIC) {
+            jit_fail_runtime("http.Request headers must be a map of strings");
         }
-        close(sock);
-        if (connected) break;
+        for (int64_t i = 0; i < map->capacity; ++i) {
+            const JITMapEntry& entry = map->entries[i];
+            if (entry.state != 1) continue;
+            if (entry.keyType != 4 || entry.valType != 4) {
+                jit_fail_runtime("http.Request header names and values must be strings");
+            }
+            headers[jitHttpExtractString(entry.key)] = jitHttpExtractString(entry.value);
+        }
     }
-#endif
-
-    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("status")),
-                                statusCode, 4, 0);
-    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("body")),
-                                reinterpret_cast<int64_t>(jitAllocStringCopy(respBody)), 4, 4);
-    respMap = jit_map_set_typed(respMap, reinterpret_cast<int64_t>(jit_alloc_string("statusText")),
-                                reinterpret_cast<int64_t>(jit_alloc_string(statusCode == 200 ? "OK" : "Error")), 4, 4);
-    return respMap;
+    auto response = nevaarize::stdlib::httpClientRequest(method, url, headers, body, timeoutMs);
+    return jitHttpClientResponseMap(response);
 }
 
-extern "C" void* jit_http_get(const char* url) {
+extern "C" void* jit_http_get(void* urlPtr) {
     JITExecutionGuard guard;
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(4)) return jit_alloc_map(0);
-    return jit_http_perform_request("GET", url, nullptr, nullptr);
+    std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
+    std::unordered_map<std::string, std::string> headers;
+    auto response = nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)
+        ? nevaarize::stdlib::httpClientRequest("GET", url, headers, "", 0)
+        : nevaarize::stdlib::HTTPClientResponse{};
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        response.error = "Network capability denied";
+    }
+    return jitHttpClientResponseMap(response);
 }
 
-extern "C" void* jit_http_post(const char* url, const char* postBody, const char* contentType) {
+extern "C" void* jit_http_post(void* urlPtr, void* bodyPtr, void* contentTypePtr) {
     JITExecutionGuard guard;
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(4)) return jit_alloc_map(0);
-    return jit_http_perform_request("POST", url, postBody, contentType);
+    std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
+    std::string body = bodyPtr ? jitStringArg(static_cast<const char*>(bodyPtr)) : "";
+    std::string contentType = contentTypePtr ? jitStringArg(static_cast<const char*>(contentTypePtr)) : "application/json";
+    std::unordered_map<std::string, std::string> headers;
+    if (!contentType.empty()) headers["Content-Type"] = contentType;
+    auto response = nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)
+        ? nevaarize::stdlib::httpClientRequest("POST", url, headers, body, 0)
+        : nevaarize::stdlib::HTTPClientResponse{};
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        response.error = "Network capability denied";
+    }
+    return jitHttpClientResponseMap(response);
 }
-

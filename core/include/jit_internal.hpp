@@ -16,6 +16,7 @@
 #include "claw.hpp"
 #include "io.hpp"
 #include "http.hpp"
+#include "http_client.hpp"
 #include "ai.hpp"
 #include "model.hpp"
 #include "simd.hpp"
@@ -547,8 +548,11 @@ extern "C" int64_t jit_http_route(const char* method, const char* path, int64_t 
 extern "C" int64_t jit_http_serve(int64_t port);
 extern "C" void* jit_http_parse(const char* jsonStr);
 extern "C" void* jit_http_stringify(void* mapPtr);
-extern "C" void* jit_http_get(const char* url);
-extern "C" void* jit_http_post(const char* url, const char* postBody, const char* contentType);
+extern "C" void* jit_http_get(void* urlPtr);
+extern "C" void* jit_http_post(void* urlPtr, void* bodyPtr, void* contentTypePtr);
+extern "C" void* jit_http_server_stats(int64_t serverId);
+extern "C" void* jit_http_response(int64_t status, void* headersPtr, int64_t bodyVal, int64_t bodyType);
+extern "C" void* jit_http_request(void* methodPtr, void* urlPtr, void* headersPtr, void* bodyPtr, int64_t timeoutMs);
 
 extern "C" int64_t jit_sys_file_open(const char* path, int64_t mode);
 extern "C" void* jit_sys_file_read(int64_t handle, int64_t count);

@@ -3986,6 +3986,33 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 while (slots.size() < 1) padSlotZero(slots);
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_server_create), slots, 0);
                             }
+                            if (memberName == "Response" || memberName == "response") {
+                                std::vector<NodeIndex> statusArgs;
+                                if (!node.children.empty()) statusArgs.push_back(node.children[0]);
+                                auto slots = evalArgsToSlots(statusArgs);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                if (node.children.size() > 1) {
+                                    auto headerSlot = evalArgsToSlots({node.children[1]});
+                                    slots.push_back(headerSlot.empty() ? 0 : headerSlot[0]);
+                                } else {
+                                    padSlotZero(slots);
+                                }
+                                std::vector<NodeIndex> bodyArgs;
+                                if (node.children.size() > 2) bodyArgs.push_back(node.children[2]);
+                                auto typedBody = evalTypedArgsToSlots(bodyArgs, 1);
+                                slots.insert(slots.end(), typedBody.begin(), typedBody.end());
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_response), slots, 6);
+                            }
+                            if (memberName == "Request" || memberName == "request") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 5) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_request), slots, 6);
+                            }
+                            if (memberName == "Stats" || memberName == "stats") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_server_stats), slots, 6);
+                            }
                             if (memberName == "get" || memberName == "Get") {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < 1) padSlotZero(slots);

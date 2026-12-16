@@ -160,9 +160,9 @@ void GrammarChecker::initBuiltins() {
 
     stdlibMethods["http"] = {
         "Server", "Route", "Listen", "ListenAsync", "Serve", "Stop", "Port",
-        "Get", "Post", "Parse", "Stringify",
+        "Response", "Request", "Stats", "Get", "Post", "Parse", "Stringify",
         "server", "route", "listen", "listenAsync", "serve", "stop", "port",
-        "get", "post", "parse", "stringify"
+        "response", "request", "stats", "get", "post", "parse", "stringify"
     };
 
     stdlibMethods["csv"] = {
