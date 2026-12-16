@@ -964,22 +964,87 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     std::unordered_map<std::string, int> varFreq;
     bool loopHasCalls = false;
     bool loopHasNestedLoops = false;
+    bool loopHasInlinePushCall = false;
+
+    auto isStaticallyInlineMemberAccess = [&](const ASTNode& memberNode) -> bool {
+        if (memberNode.left != INVALID_NODE) {
+            const ASTNode& objNode = ast.get(memberNode.left);
+            if (objNode.type == NodeType::IDENTIFIER) {
+                auto aliasIt = stdlibAliases.find(objNode.name);
+                if (aliasIt != stdlibAliases.end() && aliasIt->second == "math" &&
+                    (memberNode.name == "PI" || memberNode.name == "pi" ||
+                     memberNode.name == "E" || memberNode.name == "e")) {
+                    return true;
+                }
+            }
+        }
+        std::unordered_set<int32_t> distinctIndices;
+        for (const auto& [name, info] : structs) {
+            for (size_t i = 0; i < info.fieldNames.size(); ++i) {
+                if (info.fieldNames[i] == memberNode.name) {
+                    distinctIndices.insert(static_cast<int32_t>(i));
+                    break;
+                }
+            }
+        }
+        if (memberNode.name == "length" && distinctIndices.empty()) return true;
+        return distinctIndices.size() == 1;
+    };
+
+    auto isStaticallyInlineMemberAssign = [&](const ASTNode& memberNode) -> bool {
+        std::unordered_set<int32_t> distinctIndices;
+        for (const auto& [name, info] : structs) {
+            for (size_t i = 0; i < info.fieldNames.size(); ++i) {
+                if (info.fieldNames[i] == memberNode.name) {
+                    distinctIndices.insert(static_cast<int32_t>(i));
+                    break;
+                }
+            }
+        }
+        return distinctIndices.size() == 1;
+    };
+
     std::function<void(NodeIndex)> scanAST = [&](NodeIndex currIdx) {
         if (currIdx == INVALID_NODE) return;
         const ASTNode& currNode = ast.get(currIdx);
-        if (currNode.type == NodeType::CALL ||
-            currNode.type == NodeType::INDEX_ACCESS ||
-            currNode.type == NodeType::INDEX_ASSIGN ||
-            currNode.type == NodeType::MEMBER_ACCESS ||
-            currNode.type == NodeType::ARRAY_LITERAL ||
-            currNode.type == NodeType::MAP_LITERAL ||
-            currNode.type == NodeType::STRUCT_INIT ||
-            currNode.type == NodeType::THROW_STMT ||
-            currNode.type == NodeType::TRY_STMT ||
-            currNode.type == NodeType::RETURN_STMT ||
-            currNode.type == NodeType::AWAIT_EXPR ||
-            (currNode.type == NodeType::BINARY_OP &&
-             (currNode.binaryOp == BinaryOp::DIV || currNode.binaryOp == BinaryOp::MOD))) {
+        if (currNode.type == NodeType::CALL) {
+            bool inlinePush = false;
+            if (currNode.left != INVALID_NODE) {
+                const ASTNode& calleeNode = ast.get(currNode.left);
+                if (calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.name == "push" &&
+                    !disableOptimizations) {
+                    inlinePush = true;
+                    loopHasInlinePushCall = true;
+                    if (calleeNode.left != INVALID_NODE) scanAST(calleeNode.left);
+                } else {
+                    loopHasCalls = true;
+                    scanAST(currNode.left);
+                }
+            }
+            if (!inlinePush) {
+                scanAST(currNode.right);
+                scanAST(currNode.extra);
+            }
+            for (NodeIndex child : currNode.children) {
+                scanAST(child);
+            }
+            return;
+        }
+        if (currNode.type == NodeType::MEMBER_ACCESS) {
+            if (!isStaticallyInlineMemberAccess(currNode)) loopHasCalls = true;
+        } else if (currNode.type == NodeType::MEMBER_ASSIGN) {
+            if (!isStaticallyInlineMemberAssign(currNode)) loopHasCalls = true;
+        } else if (currNode.type == NodeType::INDEX_ACCESS ||
+                   currNode.type == NodeType::INDEX_ASSIGN ||
+                   currNode.type == NodeType::ARRAY_LITERAL ||
+                   currNode.type == NodeType::MAP_LITERAL ||
+                   currNode.type == NodeType::STRUCT_INIT ||
+                   currNode.type == NodeType::THROW_STMT ||
+                   currNode.type == NodeType::TRY_STMT ||
+                   currNode.type == NodeType::RETURN_STMT ||
+                   currNode.type == NodeType::AWAIT_EXPR ||
+                   (currNode.type == NodeType::BINARY_OP &&
+                    (currNode.binaryOp == BinaryOp::DIV || currNode.binaryOp == BinaryOp::MOD))) {
             loopHasCalls = true;
         }
         if (currNode.type == NodeType::WHILE_STMT || currNode.type == NodeType::FOR_STMT ||
@@ -1076,7 +1141,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             if (regIdx >= 3) break;
             const std::string& varName = pair.first;
             if (variables.count(varName) && !variables[varName].isRegister && !variables[varName].isXMMRegister &&
-                !regInUse[static_cast<int>(pinRegs[regIdx])] && knownIntVars.count(varName) > 0) {
+                !regInUse[static_cast<int>(pinRegs[regIdx])] && !knownFloatVars.count(varName)) {
                 X64Reg targetReg = pinRegs[regIdx];
                 PinnedVar pv = {varName, variables[varName], targetReg};
                 dynamicPins.push_back(pv);
@@ -1106,7 +1171,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     struct XMMPinnedVar { std::string name; VarLocation oldLoc; X64Reg xmmReg; };
     std::vector<XMMPinnedVar> xmmPins;
 
-    if (!loopHasCalls) {
+    if (!loopHasCalls && !loopHasInlinePushCall) {
         for (const auto& pair : sortedVars) {
             const std::string& varName = pair.first;
             if (variables.count(varName) && !variables[varName].isRegister &&
@@ -1139,7 +1204,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     // Detects `var = var + <float_literal>` and hoists the constant to an XMM register
     auto prevHoistedConstants = hoistedFloatConstants;
     hoistedFloatConstants.clear();
-    if (!loopHasCalls && node.right != INVALID_NODE) {
+    if (!loopHasCalls && !loopHasInlinePushCall && node.right != INVALID_NODE) {
         std::function<void(NodeIndex)> scanConstants = [&](NodeIndex scanIdx) {
             if (scanIdx == INVALID_NODE) return;
             const ASTNode& scanNode = ast.get(scanIdx);
@@ -1185,6 +1250,50 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         };
         scanConstants(node.right);
     }
+
+    // Multi-accumulator state for breaking float dependency chains.
+    // Must be initialized once before the loop entry; re-zeroing inside the loop loses prior sums.
+    struct ShadowAccum { std::string varName; X64Reg primaryXMM; std::vector<X64Reg> shadows; };
+    std::vector<ShadowAccum> shadowAccums;
+    bool pinnedCondShape = false;
+    if (cond.type == NodeType::BINARY_OP &&
+        (cond.binaryOp == BinaryOp::LT || cond.binaryOp == BinaryOp::GT ||
+         cond.binaryOp == BinaryOp::LTE || cond.binaryOp == BinaryOp::GTE)) {
+        const ASTNode& lc = ast.get(cond.left);
+        const ASTNode& rc = ast.get(cond.right);
+        pinnedCondShape =
+            lc.type == NodeType::IDENTIFIER && rc.type == NodeType::IDENTIFIER &&
+            knownIntVars.count(lc.name) > 0 && knownIntVars.count(rc.name) > 0 &&
+            variables.count(lc.name) && variables[lc.name].isRegister &&
+            variables.count(rc.name) && variables[rc.name].isRegister;
+    }
+    if (pinnedCondShape && counterPinned && limitPinned && !loopHasNestedLoops) {
+        for (const auto& xpv : xmmPins) {
+            if (!isPureAdditiveFloatAccum(ast, node.right, xpv.name)) continue;
+            ShadowAccum sa;
+            sa.varName = xpv.name;
+            sa.primaryXMM = xpv.xmmReg;
+            for (int s = 0; s < 4; ++s) {
+                X64Reg shadowXMM = allocateXMMReg();
+                if (shadowXMM == X64Reg::XMM0) break;
+                sa.shadows.push_back(shadowXMM);
+                uint8_t sIdx = static_cast<uint8_t>(shadowXMM) - static_cast<uint8_t>(X64Reg::XMM0);
+                buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x57);
+                buf.emit8(0xC0 | (sIdx << 3) | sIdx);
+            }
+            shadowAccums.push_back(std::move(sa));
+        }
+    }
+
+    auto selectAccumulatorRegs = [&](int iterationIndex) {
+        for (const auto& sa : shadowAccums) {
+            auto it = variables.find(sa.varName);
+            if (it == variables.end() || !it->second.isXMMRegister) continue;
+            size_t chainCount = 1 + sa.shadows.size();
+            size_t chain = static_cast<size_t>(iterationIndex) % chainCount;
+            it->second.reg = (chain == 0) ? sa.primaryXMM : sa.shadows[chain - 1];
+        }
+    };
 
     // Align loop start
     while (buf.getOffset() % 16 != 0) {
@@ -1274,90 +1383,325 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     
     // Compile loop body (with optional unrolling)
     constexpr int UNROLL_FACTOR = 4;
-    
-    // Multi-accumulator state for breaking float dependency chains
-    struct ShadowAccum { std::string varName; X64Reg primaryXMM; X64Reg shadowXMM; };
-    std::vector<ShadowAccum> shadowAccums;
-    std::vector<size_t> unrollExitPatches; // Local vector for unrolled early-exit patch points
-    
+    constexpr int FAST_BLOCK_FACTOR = 8;
+
+    bool fastBlockLoop = false;
+    NodeIndex counterIncrementNode = INVALID_NODE;
+    bool bodyReadsCounter = false;
+    bool bodyOnlyCounterIncrement = false;
+    bool canSkipCounterInFastBlock = false;
+    if (inlineCondition && counterPinned && limitPinned && !loopHasNestedLoops &&
+        !disableOptimizations && cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT) {
+        bool bodyHasControl = false;
+        bool counterIncrementGood = false;
+        int counterWrites = 0;
+        std::function<void(NodeIndex)> analyzeBody = [&](NodeIndex bIdx) {
+            if (bIdx == INVALID_NODE || bodyHasControl) return;
+            const ASTNode& bn = ast.get(bIdx);
+            if (bn.type == NodeType::IF_STMT || bn.type == NodeType::WHILE_STMT ||
+                bn.type == NodeType::FOR_STMT || bn.type == NodeType::TRY_STMT ||
+                bn.type == NodeType::THROW_STMT || bn.type == NodeType::RETURN_STMT ||
+                bn.type == NodeType::BREAK_STMT || bn.type == NodeType::CONTINUE_STMT ||
+                bn.type == NodeType::AWAIT_EXPR) {
+                bodyHasControl = true;
+                return;
+            }
+            if (bn.type == NodeType::CALL && bn.left != INVALID_NODE) {
+                const ASTNode& calleeNode = ast.get(bn.left);
+                if (!(calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.name == "push")) {
+                    bodyHasControl = true;
+                    return;
+                }
+            }
+            if (bn.type == NodeType::VAR_ASSIGN && bn.name == pinnedCounter) {
+                counterWrites++;
+                counterIncrementNode = bIdx;
+                bool ok = false;
+                if (bn.left != INVALID_NODE) {
+                    const ASTNode& rhs = ast.get(bn.left);
+                    if (rhs.type == NodeType::BINARY_OP && rhs.binaryOp == BinaryOp::ADD) {
+                        const ASTNode& a = ast.get(rhs.left);
+                        const ASTNode& b = ast.get(rhs.right);
+                        auto isOne = [&](const ASTNode& n) {
+                            return n.type == NodeType::LITERAL_INT && std::get<int64_t>(n.literal.data) == 1;
+                        };
+                        ok = (a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
+                             (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a));
+                    }
+                }
+                counterIncrementGood = ok;
+                return;
+            }
+            if (bn.type == NodeType::IDENTIFIER && bn.name == pinnedCounter) {
+                bodyReadsCounter = true;
+            }
+            if (bn.left != INVALID_NODE) analyzeBody(bn.left);
+            if (bn.right != INVALID_NODE) analyzeBody(bn.right);
+            if (bn.extra != INVALID_NODE) analyzeBody(bn.extra);
+            for (NodeIndex ch : bn.children) analyzeBody(ch);
+        };
+        if (node.right != INVALID_NODE) analyzeBody(node.right);
+        if (counterWrites == 1 && counterIncrementGood && !bodyHasControl) {
+            fastBlockLoop = true;
+            if (node.right != INVALID_NODE) {
+                if (node.right == counterIncrementNode) {
+                    canSkipCounterInFastBlock = true;
+                    bodyOnlyCounterIncrement = true;
+                } else {
+                    const ASTNode& bodyNode = ast.get(node.right);
+                    if (bodyNode.type == NodeType::BLOCK) {
+                        int incChildren = 0;
+                        for (NodeIndex ch : bodyNode.children) {
+                            if (ch == counterIncrementNode) incChildren++;
+                        }
+                        if (incChildren == 1) {
+                            canSkipCounterInFastBlock = true;
+                            if (bodyNode.children.size() == 1) bodyOnlyCounterIncrement = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    bool fastArrayPushLoop = false;
+    VarLocation fastPushRecvLoc{};
+    if (fastBlockLoop && node.right != INVALID_NODE && counterIncrementNode != INVALID_NODE) {
+        const ASTNode& bodyNode = ast.get(node.right);
+        if (bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2 &&
+            bodyNode.children[0] != counterIncrementNode && bodyNode.children[1] == counterIncrementNode) {
+            const ASTNode& stmtNode = ast.get(bodyNode.children[0]);
+            if (stmtNode.type == NodeType::EXPR_STMT && stmtNode.left != INVALID_NODE) {
+                const ASTNode& callNode = ast.get(stmtNode.left);
+                if (callNode.type == NodeType::CALL && callNode.left != INVALID_NODE &&
+                    callNode.children.size() == 1) {
+                    const ASTNode& calleeNode = ast.get(callNode.left);
+                    if (calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.name == "push" &&
+                        calleeNode.left != INVALID_NODE) {
+                        const ASTNode& recvNode = ast.get(calleeNode.left);
+                        const ASTNode& argNode = ast.get(callNode.children[0]);
+                        if (recvNode.type == NodeType::IDENTIFIER && variables.count(recvNode.name) &&
+                            !variables[recvNode.name].isXMMRegister &&
+                            argNode.type == NodeType::IDENTIFIER && argNode.name == pinnedCounter &&
+                            recvNode.name != pinnedCounter) {
+                            const X64Reg scratchCheck[] = {
+                                X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RDI,
+                                X64Reg::R8, X64Reg::R9, X64Reg::R10
+                            };
+                            bool scratchFree = true;
+                            for (X64Reg r : scratchCheck) {
+                                if (regInUse[static_cast<int>(r)]) {
+                                    scratchFree = false;
+                                    break;
+                                }
+                            }
+                            if (scratchFree) {
+                                fastArrayPushLoop = true;
+                                fastPushRecvLoc = variables[recvNode.name];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    std::vector<size_t> unrollExitPatches;
     LoopContext loopCtx;
     loopCtx.finallyDepth = activeFinallyBlocks.size();
     loopCtx.tryDepth = tryFrameDepth;
     loopStack.push_back(std::move(loopCtx));
 
     if (inlineCondition && counterPinned && limitPinned && !loopHasNestedLoops) {
-        // Allocate shadow accumulators ONLY for pure additive XMM-pinned float accumulators
-        for (const auto& xpv : xmmPins) {
-            if (!isPureAdditiveFloatAccum(ast, node.right, xpv.name)) continue;
-            X64Reg shadowXMM = allocateXMMReg();
-            if (shadowXMM == X64Reg::XMM0) break; // No free XMM
-            
-            shadowAccums.push_back({xpv.name, xpv.xmmReg, shadowXMM});
-            uint8_t sIdx = static_cast<uint8_t>(shadowXMM) - static_cast<uint8_t>(X64Reg::XMM0);
-            
-            // Initialize shadow accumulator: xorpd xmmShadow, xmmShadow (0.0)
-            buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x57);
-            buf.emit8(0xC0 | (sIdx << 3) | sIdx);
-        }
-        
-        // Unrolled loop body with accumulator interleaving
-        for (int u = 0; u < UNROLL_FACTOR; ++u) {
-            // Swap XMM pin for even iterations to shadow accumulator
-            if (u % 2 == 1) {
-                for (const auto& sa : shadowAccums) {
-                    auto it = variables.find(sa.varName);
-                    if (it != variables.end() && it->second.isXMMRegister) {
-                        it->second.reg = sa.shadowXMM;
+        bool skipCounterInFastBlock = canSkipCounterInFastBlock && !bodyReadsCounter;
+        auto emitFastBodyIteration = [&]() {
+            if (node.right == INVALID_NODE) return;
+            if (skipCounterInFastBlock) {
+                if (bodyOnlyCounterIncrement || node.right == counterIncrementNode) return;
+                const ASTNode& bodyNode = ast.get(node.right);
+                if (bodyNode.type == NodeType::BLOCK) {
+                    for (NodeIndex ch : bodyNode.children) {
+                        if (ch != counterIncrementNode) compileStatement(ast, ch);
                     }
-                }
-            } else if (u > 0) {
-                // Swap back for odd iterations
-                for (const auto& sa : shadowAccums) {
-                    auto it = variables.find(sa.varName);
-                    if (it != variables.end() && it->second.isXMMRegister) {
-                        it->second.reg = sa.primaryXMM;
-                    }
+                    return;
                 }
             }
-            
+            compileStatement(ast, node.right);
+        };
+
+        if (fastArrayPushLoop) {
+            // Specialized block loop for the canonical counted int-array push pattern:
+            // while (k < limit) { arr.push(k); k = k + 1 }
+            // Runs FAST_BLOCK_FACTOR pushes per capacity/type check and updates size once.
+            X64Reg lReg = variables[ast.get(cond.left).name].reg;
+            X64Reg rReg = variables[ast.get(cond.right).name].reg;
+            X64Reg diffReg = allocateReg();
+            bool dHigh = static_cast<uint8_t>(diffReg) >= 8;
+            bool rHigh = static_cast<uint8_t>(rReg) >= 8;
+            bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+            buf.emit8(0x48 | (rHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(rReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(0x48 | (lHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x29);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(0x48 | (dHigh ? 0x01 : 0));
+            buf.emit8(0x83);
+            buf.emit8(0xF8 | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(static_cast<uint8_t>(FAST_BLOCK_FACTOR));
+            buf.emit8(0x0F); buf.emit8(0x8C);
+            size_t scalarJumpPatch = buf.getOffset();
+            buf.emit32(0);
+            freeReg(diffReg);
+
+            auto emitMovRR = [&](X64Reg dst, X64Reg src) {
+                bool dh = static_cast<uint8_t>(dst) >= 8;
+                bool sh = static_cast<uint8_t>(src) >= 8;
+                buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
+                buf.emit8(0x89);
+                buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
+                          (static_cast<uint8_t>(dst) & 0x7));
+            };
+
+            if (fastPushRecvLoc.isRegister) {
+                emitMovRR(X64Reg::RDI, fastPushRecvLoc.reg);
+            } else {
+                emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastPushRecvLoc.stackOffset);
+            }
+            // Receiver dynamic type must be ARRAY (5).
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastPushRecvLoc.stackOffset + 8));
+            buf.emit8(5);
+            buf.emit8(0x0F); buf.emit8(0x85);
+            size_t typeSlowPatch = buf.getOffset(); buf.emit32(0);
+
+            buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x4F); buf.emit8(0xF8); // mov rcx, [rdi-8] size
+            buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x57); buf.emit8(0xF0); // mov rdx, [rdi-16] capacity
+            buf.emit8(0x48); buf.emit8(0x8D); buf.emit8(0x41); buf.emit8(static_cast<uint8_t>(FAST_BLOCK_FACTOR)); // lea rax,[rcx+8]
+            buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xD0); // cmp rax, rdx
+            buf.emit8(0x0F); buf.emit8(0x8F); // jg slow
+            size_t capSlowPatch = buf.getOffset(); buf.emit32(0);
+
+            buf.emit8(0x83); buf.emit8(0x7F); buf.emit8(0xEC); buf.emit8(0); // cmpl $0, [rdi-20] elemType
+            buf.emit8(0x0F); buf.emit8(0x85);
+            size_t elemSlowPatch = buf.getOffset(); buf.emit32(0);
+
+            // r9 = data + size*8
+            buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x0C); buf.emit8(0xCF);
+            // rax = counter
+            bool cHigh = static_cast<uint8_t>(lReg) >= 8;
+            buf.emit8(0x48 | (cHigh ? 0x04 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3)); // mov rax, counter
+            // Store 8 counter values; tags are zero already for int-typed arrays.
+            buf.emit8(0x49); buf.emit8(0x89); buf.emit8(0x01); // mov [r9], rax
+            for (int u = 1; u < FAST_BLOCK_FACTOR; ++u) {
+                buf.emit8(0x48); buf.emit8(0xFF); buf.emit8(0xC0); // inc rax
+                buf.emit8(0x49); buf.emit8(0x89); buf.emit8(0x41); buf.emit8(static_cast<uint8_t>(u * 8));
+            }
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0x47); buf.emit8(0xF8); buf.emit8(static_cast<uint8_t>(FAST_BLOCK_FACTOR)); // add qword [rdi-8], 8
+            buf.emit8(0x48 | (cHigh ? 0x01 : 0)); buf.emit8(0x83);
+            buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7)); buf.emit8(static_cast<uint8_t>(FAST_BLOCK_FACTOR)); // add counter, 8
+            buf.emit8(0xE9);
+            int32_t fastBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(fastBack));
+
+            size_t scalarStart = buf.getOffset();
+            buf.patch32(scalarJumpPatch, static_cast<uint32_t>(scalarStart - (scalarJumpPatch + 4)));
+            buf.patch32(typeSlowPatch, static_cast<uint32_t>(scalarStart - (typeSlowPatch + 4)));
+            buf.patch32(capSlowPatch, static_cast<uint32_t>(scalarStart - (capSlowPatch + 4)));
+            buf.patch32(elemSlowPatch, static_cast<uint32_t>(scalarStart - (elemSlowPatch + 4)));
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }
-            
-            // After each unrolled body except the last, check if we've exceeded limit
-            if (u < UNROLL_FACTOR - 1) {
-                X64Reg lReg = variables[ast.get(cond.left).name].reg;
-                X64Reg rReg = variables[ast.get(cond.right).name].reg;
-                bool lHigh = static_cast<uint8_t>(lReg) >= 8;
-                bool rHigh = static_cast<uint8_t>(rReg) >= 8;
-                
-                buf.emit8(0x48 | (rHigh ? 0x04 : 0) | (lHigh ? 0x01 : 0));
-                buf.emit8(0x39);
-                buf.emit8(0xC0 | ((static_cast<uint8_t>(rReg) & 0x7) << 3) | (static_cast<uint8_t>(lReg) & 0x7));
-                
-                uint8_t jccOpcode2 = 0;
-                switch (cond.binaryOp) {
-                    case BinaryOp::LT:  jccOpcode2 = 0x8D; break;
-                    case BinaryOp::GT:  jccOpcode2 = 0x8E; break;
-                    case BinaryOp::LTE: jccOpcode2 = 0x8F; break;
-                    case BinaryOp::GTE: jccOpcode2 = 0x8C; break;
-                    default: break;
+        } else if (fastBlockLoop) {
+            // Block-counted fast loop: one distance check per FAST_BLOCK_FACTOR iterations.
+            X64Reg lReg = variables[ast.get(cond.left).name].reg;
+            X64Reg rReg = variables[ast.get(cond.right).name].reg;
+            X64Reg diffReg = allocateReg();
+            bool dHigh = static_cast<uint8_t>(diffReg) >= 8;
+            bool rHigh = static_cast<uint8_t>(rReg) >= 8;
+            bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+            // mov diffReg, limitReg
+            buf.emit8(0x48 | (rHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(rReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
+            // sub diffReg, counterReg
+            buf.emit8(0x48 | (lHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x29);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
+            // cmp diffReg, FAST_BLOCK_FACTOR
+            buf.emit8(0x48 | (dHigh ? 0x01 : 0));
+            buf.emit8(0x83);
+            buf.emit8(0xF8 | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(static_cast<uint8_t>(FAST_BLOCK_FACTOR));
+            // jl scalar tail
+            buf.emit8(0x0F); buf.emit8(0x8C);
+            size_t scalarJumpPatch = buf.getOffset();
+            buf.emit32(0);
+            freeReg(diffReg);
+
+            for (int u = 0; u < FAST_BLOCK_FACTOR; ++u) {
+                selectAccumulatorRegs(u);
+                if (!(skipCounterInFastBlock && bodyOnlyCounterIncrement)) {
+                    emitFastBodyIteration();
+                }
+            }
+            if (skipCounterInFastBlock) {
+                X64Reg cReg = variables[ast.get(cond.left).name].reg;
+                bool cHigh = static_cast<uint8_t>(cReg) >= 8;
+                buf.emit8(0x48 | (cHigh ? 0x01 : 0));
+                buf.emit8(0x83);
+                buf.emit8(0xC0 | (static_cast<uint8_t>(cReg) & 0x7));
+                buf.emit8(static_cast<uint8_t>(FAST_BLOCK_FACTOR));
+            }
+            selectAccumulatorRegs(0);
+            // jmp fast loop start
+            buf.emit8(0xE9);
+            int32_t fastBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(fastBack));
+
+            size_t scalarStart = buf.getOffset();
+            buf.patch32(scalarJumpPatch, static_cast<uint32_t>(scalarStart - (scalarJumpPatch + 4)));
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
+        } else {
+            // Unrolled loop body with accumulator interleaving
+            for (int u = 0; u < UNROLL_FACTOR; ++u) {
+                selectAccumulatorRegs(u);
+                if (node.right != INVALID_NODE) {
+                    compileStatement(ast, node.right);
                 }
                 
-                buf.emit8(0x0F);
-                buf.emit8(jccOpcode2);
-                size_t earlyExitPatch = buf.getOffset();
-                buf.emit32(0);
-                unrollExitPatches.push_back(earlyExitPatch);
+                // After each unrolled body except the last, check if we've exceeded limit
+                if (u < UNROLL_FACTOR - 1) {
+                    X64Reg lReg = variables[ast.get(cond.left).name].reg;
+                    X64Reg rReg = variables[ast.get(cond.right).name].reg;
+                    bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+                    bool rHigh = static_cast<uint8_t>(rReg) >= 8;
+                    
+                    buf.emit8(0x48 | (rHigh ? 0x04 : 0) | (lHigh ? 0x01 : 0));
+                    buf.emit8(0x39);
+                    buf.emit8(0xC0 | ((static_cast<uint8_t>(rReg) & 0x7) << 3) | (static_cast<uint8_t>(lReg) & 0x7));
+                    
+                    uint8_t jccOpcode2 = 0;
+                    switch (cond.binaryOp) {
+                        case BinaryOp::LT:  jccOpcode2 = 0x8D; break;
+                        case BinaryOp::GT:  jccOpcode2 = 0x8E; break;
+                        case BinaryOp::LTE: jccOpcode2 = 0x8F; break;
+                        case BinaryOp::GTE: jccOpcode2 = 0x8C; break;
+                        default: break;
+                    }
+                    
+                    buf.emit8(0x0F);
+                    buf.emit8(jccOpcode2);
+                    size_t earlyExitPatch = buf.getOffset();
+                    buf.emit32(0);
+                    unrollExitPatches.push_back(earlyExitPatch);
+                }
             }
-        }
-        
-        // Restore primary XMM pins after last unrolled iteration
-        for (const auto& sa : shadowAccums) {
-            auto it = variables.find(sa.varName);
-            if (it != variables.end() && it->second.isXMMRegister) {
-                it->second.reg = sa.primaryXMM;
-            }
+            selectAccumulatorRegs(0);
         }
     } else {
         if (node.right != INVALID_NODE) {
@@ -1395,11 +1739,12 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     // Merge shadow accumulators into primary: addsd primary, shadow
     for (const auto& sa : shadowAccums) {
         uint8_t pIdx = static_cast<uint8_t>(sa.primaryXMM) - static_cast<uint8_t>(X64Reg::XMM0);
-        uint8_t sIdx = static_cast<uint8_t>(sa.shadowXMM) - static_cast<uint8_t>(X64Reg::XMM0);
-        // addsd primary, shadow
-        buf.emit8(0xF2); buf.emit8(0x0F); buf.emit8(0x58);
-        buf.emit8(0xC0 | (pIdx << 3) | sIdx);
-        freeXMMReg(sa.shadowXMM);
+        for (X64Reg shadowXMM : sa.shadows) {
+            uint8_t sIdx = static_cast<uint8_t>(shadowXMM) - static_cast<uint8_t>(X64Reg::XMM0);
+            buf.emit8(0xF2); buf.emit8(0x0F); buf.emit8(0x58);
+            buf.emit8(0xC0 | (pIdx << 3) | sIdx);
+            freeXMMReg(shadowXMM);
+        }
     }
 
     // Restore Pinned Variables and Store back to stack
