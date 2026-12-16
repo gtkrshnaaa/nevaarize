@@ -382,7 +382,7 @@ case "$MODE" in
         echo "[*] Running complete multi-layer Nevaarize verification pipeline..."
         run_sandbox bash -c "
             set -euo pipefail
-            mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit
+            mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json
             python3 scripts/check_dependencies.py --source-only
             python3 tests/policy/test_dependency_guard.py
             for target in release debug stress-gc asan ubsan fuzz; do
