@@ -305,6 +305,12 @@ public:
     void setStackTop(void* top) { stackTop = top; }
     void* getStackTop() const { return stackTop; }
 
+    bool wouldExceedBudget(size_t bytes) const {
+        if (byteBudget == 0) return false;
+        if (liveBytes >= byteBudget) return bytes > 0;
+        return bytes > byteBudget - liveBytes;
+    }
+
     void inhibitGC() { gcInhibitCount++; }
     void resumeGC() { if (gcInhibitCount > 0) gcInhibitCount--; }
     bool isGCLocked() const { return gcInhibitCount > 0; }

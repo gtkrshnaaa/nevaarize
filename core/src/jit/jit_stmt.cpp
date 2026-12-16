@@ -1383,6 +1383,24 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     };
 
+    auto emitSyncPinnedVars = [&]() {
+        if (counterPinned) {
+            emitStoreDisp32(buf, X64Reg::RBP, oldCounterLoc.stackOffset, X64Reg::R12);
+        }
+        if (limitPinned) {
+            emitStoreDisp32(buf, X64Reg::RBP, oldLimitLoc.stackOffset, X64Reg::R13);
+        }
+        for (const auto& pv : dynamicPins) {
+            emitStoreDisp32(buf, X64Reg::RBP, pv.oldLoc.stackOffset, pv.reg);
+        }
+        for (const auto& xpv : xmmPins) {
+            uint8_t xmmIdx = static_cast<uint8_t>(xpv.xmmReg) - static_cast<uint8_t>(X64Reg::XMM0);
+            buf.emit8(0xF2); buf.emit8(0x0F); buf.emit8(0x11);
+            buf.emit8(0x85 | (xmmIdx << 3));
+            buf.emit32(static_cast<uint32_t>(xpv.oldLoc.stackOffset));
+        }
+    };
+
     bool fastArrayPushLoop = false;
     VarLocation fastPushRecvLoc{};
     if (counterPinned && limitPinned && !loopHasNestedLoops && !disableOptimizations &&
@@ -2024,6 +2042,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x53); // push rbx
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+            emitSyncPinnedVars();
             emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_append_char_block));
             buf.emit8(0xFF); buf.emit8(0xD0);
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
@@ -2088,6 +2107,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             for (size_t p : tailHelperPatches) {
                 buf.patch32(p, static_cast<uint32_t>(tailHelperStart - (p + 4)));
             }
+            emitSyncPinnedVars();
             emitMovRR(X64Reg::RSI, X64Reg::R8);
             emitMovImm64(buf, X64Reg::RDX, static_cast<uint64_t>(fastStringChar));
             buf.emit8(0x53);
@@ -2111,6 +2131,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             for (size_t p : scalarTypePatches) {
                 buf.patch32(p, static_cast<uint32_t>(scalarStart - (p + 4)));
             }
+            emitSyncPinnedVars();
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }
@@ -2283,6 +2304,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             for (size_t p : rangeSlowPatches) {
                 buf.patch32(p, static_cast<uint32_t>(scalarStart - (p + 4)));
             }
+            emitSyncPinnedVars();
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }
@@ -2333,6 +2355,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 for (int u = 0; u < blockFactor; ++u) {
                     selectAccumulatorRegs(u);
                     if (!(skipCounterInFastBlock && bodyOnlyCounterIncrement)) {
+                        if (loopHasInlinePushCall) emitSyncPinnedVars();
                         emitFastBodyIteration();
                     }
                 }
@@ -2361,6 +2384,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             for (int u = 0; u < UNROLL_FACTOR; ++u) {
                 selectAccumulatorRegs(u);
                 if (node.right != INVALID_NODE) {
+                    if (loopHasInlinePushCall) emitSyncPinnedVars();
                     compileStatement(ast, node.right);
                 }
                 
@@ -2395,6 +2419,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     } else {
         if (node.right != INVALID_NODE) {
+            if (loopHasInlinePushCall) emitSyncPinnedVars();
             compileStatement(ast, node.right);
         }
     }

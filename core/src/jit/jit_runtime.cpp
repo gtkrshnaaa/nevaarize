@@ -1041,6 +1041,9 @@ extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional) {
     int64_t required = arr->size + additional;
     if (required <= arr->capacity) return arr->data;
     if (required < 8) required = 8;
+    if (jitGC.wouldExceedBudget(jit_array_alloc_bytes(required, arr->elemType))) {
+        return arr->data;
+    }
     JITArray* newArr = jit_array_rebuild(orig, arr, required, arr->elemType, "array reserve");
     return static_cast<void*>(newArr->data);
 }
