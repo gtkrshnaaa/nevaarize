@@ -52,6 +52,7 @@ extern "C" void* jit_string_trim(void* strPtr) {
 
 extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
     JITExecutionGuard guard;
+    nevaarize::ScopedGCLock gcLock(jitGC);
     if (!strPtr || !delimPtr) return jit_alloc_array(0);
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     JITString* delim = reinterpret_cast<JITString*>(static_cast<char*>(delimPtr) - offsetof(JITString, data));
