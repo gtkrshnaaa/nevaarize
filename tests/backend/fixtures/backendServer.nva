@@ -1,0 +1,53 @@
+import stdlib http as http
+import stdlib harness as h
+import stdlib system as sys
+
+func handleEcho(req) {
+    h.metricAdd("http_requests_total", 1)
+    q = req["query"]
+    hdr = req["headers"]
+    out = {
+        "method": req["method"],
+        "path": req["path"],
+        "name": q["name"],
+        "client": hdr["x-client"],
+        "body": req["body"]
+    }
+    return http.Response(201, {"X-Service": "nevaarize", "Content-Type": "application/json"}, out)
+}
+
+func handleText(req) {
+    return http.Response(200, {"Content-Type": "text/plain"}, "plain-ok")
+}
+
+func handleThrow(req) {
+    throw req["body"]
+}
+
+func handleMetrics(req) {
+    return http.Response(200, {"Content-Type": "text/plain; version=0.0.4"}, h.metricRender())
+}
+
+func handleStatus(req) {
+    return http.Response(204, {"X-Custom": "empty"}, "")
+}
+
+func handleHealth(req) {
+    return "ok"
+}
+
+srv = http.Server(0)
+http.Route(srv, "GET", "/echo", handleEcho)
+http.Route(srv, "POST", "/echo", handleEcho)
+http.Route(srv, "GET", "/text", handleText)
+http.Route(srv, "POST", "/throw", handleThrow)
+http.Route(srv, "GET", "/metrics", handleMetrics)
+http.Route(srv, "GET", "/status", handleStatus)
+http.Route(srv, "GET", "/health", handleHealth)
+
+port = http.ListenAsync(srv)
+print(port)
+h.logEvent("info", "server-ready", {"service": "backend-fixture", "port": port})
+sig = sys.waitSignal(20000)
+stopped = http.Stop(srv)
+print("shutdown=" + sig + ":" + stopped)
