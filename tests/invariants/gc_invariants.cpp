@@ -224,6 +224,32 @@ void testPreciseFrameAndRegisterRoots() {
     check(gc.verifyInvariants(error), "precise root invariants");
 }
 
+void testPreciseFrameUnwind() {
+    GarbageCollector gc;
+    gc.setStackTop(nullptr);
+    void* outerPayload = makeString(gc);
+    void* innerPayload = makeString(gc);
+    alignas(16) uint8_t outerFrame[16] = {};
+    alignas(16) uint8_t innerFrame[16] = {};
+    std::memcpy(outerFrame, &outerPayload, sizeof(void*));
+    std::memcpy(innerFrame, &innerPayload, sizeof(void*));
+    void* outerRbp = outerFrame + sizeof(outerFrame);
+    void* innerRbp = innerFrame + sizeof(innerFrame);
+    gc.pushPreciseFrame(outerRbp, sizeof(outerFrame));
+    gc.pushPreciseFrame(innerRbp, sizeof(innerFrame));
+    check(gc.getPreciseFrameDepth() == 2, "nested precise frames registered");
+    gc.unwindPreciseFramesTo(outerRbp);
+    check(gc.getPreciseFrameDepth() == 1, "exception unwind removes inner frame only");
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "unwound inner frame roots are no longer marked");
+    std::memset(outerFrame, 0, sizeof(outerFrame));
+    gc.resetPreciseFrames();
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 0, "reset precise frames clears remaining roots");
+    std::string error;
+    check(gc.verifyInvariants(error), "frame unwind invariants");
+}
+
 void testNoConservativeStackRetention() {
     GarbageCollector gc;
     void* frameTop = __builtin_frame_address(0);
@@ -275,6 +301,7 @@ int main() {
     testTypedMapTracing();
     testForwardedMapTracing();
     testPreciseFrameAndRegisterRoots();
+    testPreciseFrameUnwind();
     testNoConservativeStackRetention();
     testTypedStructTracing();
     if (failures == 0) {
