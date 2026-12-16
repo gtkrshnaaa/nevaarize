@@ -47,7 +47,7 @@ struct HTTPResponse {
     void setJSON(const std::string& json);
     void setText(const std::string& text);
     void setHeader(std::string name, std::string value);
-    void setStatus(int code, const std::string& text = "");
+    void setStatus(int code, std::string_view text = "");
     void buildInto(std::string& out, bool keepAlive = false) const;
     std::string build(bool keepAlive = false) const;
 };
