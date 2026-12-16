@@ -59,6 +59,8 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=60)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--exclude", action="append", default=[],
+                        help="Example path relative to repository root to skip")
     parser.add_argument("--valgrind", action="store_true")
     args = parser.parse_args()
 
@@ -69,12 +71,16 @@ def main() -> int:
         print(f"[x] Binary not found: {binary}", file=sys.stderr)
         return 1
 
-    files = sorted((ROOT / "examples").rglob("*.nva"))
+    excluded = {(ROOT / path).resolve() for path in args.exclude}
+    files = sorted(path for path in (ROOT / "examples").rglob("*.nva")
+                   if path.resolve() not in excluded)
     if args.limit > 0:
         files = files[: args.limit]
     if not files:
         print("[x] No example scripts found", file=sys.stderr)
         return 1
+    if excluded:
+        print(f"[*] Excluded {len(excluded)} example(s) from this run", flush=True)
 
     started = time.monotonic()
     failures: list[tuple[Path, str]] = []

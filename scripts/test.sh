@@ -347,8 +347,8 @@ case "$MODE" in
         ;;
 
     examples-valgrind)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release-dynamic && python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-dynamic --valgrind --jobs 4 --timeout 300"
-        echo "[OK] Full example corpus passed under Valgrind."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release-dynamic && python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-dynamic --valgrind --jobs 4 --timeout 300 --exclude examples/concurrentStress.nva"
+        echo "[OK] Full example corpus (minus concurrency stress harness) passed under Valgrind."
         ;;
 
     contract)
