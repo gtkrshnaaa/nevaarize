@@ -1011,6 +1011,12 @@ CompiledFunc JIT::compile(const AST& ast) {
     if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
         throw std::runtime_error("JIT verifier: failed to map executable memory for program image");
     }
+    for (const auto& [fnName, fi] : userFunctions) {
+        if (!fi.isCompiled) continue;
+        jit_register_function_request_mask(
+            reinterpret_cast<uint64_t>(basePtr + fi.compiledOffset),
+            fi.requestFieldMask);
+    }
     
     return execMem->getFunction<CompiledFunc>(0);
 }
@@ -1410,6 +1416,68 @@ void JIT::emitPrintArrayNoNewline(X64Reg valueReg) {
     buf.emit8(0x5B); // pop rbx
 }
 
+namespace {
+
+uint8_t analyzeRequestFieldMask(const AST& ast, NodeIndex body, const std::string& paramName) {
+    constexpr uint8_t MASK_METHOD = 1;
+    constexpr uint8_t MASK_PATH = 2;
+    constexpr uint8_t MASK_BODY = 4;
+    constexpr uint8_t MASK_HEADERS = 8;
+    constexpr uint8_t MASK_QUERY = 16;
+    constexpr uint8_t MASK_ALL = 31;
+    if (paramName.empty() || body == INVALID_NODE || ast.size() == 0) return 0;
+    uint8_t mask = 0;
+    bool unsafe = false;
+    std::vector<uint8_t> visited(ast.size(), 0);
+    std::vector<NodeIndex> stack;
+    stack.push_back(body);
+    auto fieldBit = [&](const std::string& key) -> uint8_t {
+        if (key == "method") return MASK_METHOD;
+        if (key == "path") return MASK_PATH;
+        if (key == "body") return MASK_BODY;
+        if (key == "headers") return MASK_HEADERS;
+        if (key == "query") return MASK_QUERY;
+        return 0;
+    };
+    while (!stack.empty()) {
+        NodeIndex idx = stack.back();
+        stack.pop_back();
+        if (idx >= ast.size() || visited[idx]) continue;
+        visited[idx] = 1;
+        const ASTNode& node = ast.get(idx);
+        if (node.type == NodeType::INDEX_ACCESS) {
+            const ASTNode* leftNode = node.left < ast.size() ? &ast.get(node.left) : nullptr;
+            if (leftNode && leftNode->type == NodeType::IDENTIFIER && leftNode->name == paramName) {
+                const ASTNode* keyNode = node.right < ast.size() ? &ast.get(node.right) : nullptr;
+                if (keyNode && keyNode->type == NodeType::LITERAL_STRING) {
+                    const std::string& key = std::get<std::string>(keyNode->literal.data);
+                    uint8_t bit = fieldBit(key);
+                    if (bit == 0) unsafe = true;
+                    else mask |= bit;
+                } else {
+                    unsafe = true;
+                    if (node.right != INVALID_NODE) stack.push_back(node.right);
+                }
+                continue;
+            }
+        } else if (node.type == NodeType::VAR_ASSIGN && node.name == paramName) {
+            unsafe = true;
+        } else if (node.type == NodeType::IDENTIFIER && node.name == paramName) {
+            unsafe = true;
+        }
+        if (node.left != INVALID_NODE) stack.push_back(node.left);
+        if (node.right != INVALID_NODE) stack.push_back(node.right);
+        if (node.extra != INVALID_NODE) stack.push_back(node.extra);
+        for (NodeIndex child : node.children) {
+            if (child != INVALID_NODE) stack.push_back(child);
+        }
+        if (unsafe) return MASK_ALL;
+    }
+    return unsafe ? MASK_ALL : mask;
+}
+
+} // namespace
+
 // Register a user-defined function
 void JIT::compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync) {
     const ASTNode& node = ast.get(idx);
@@ -1424,6 +1492,11 @@ void JIT::compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync) {
     info.queued = false;
     info.sourceAST = &ast;
     info.modulePrefix = currentModulePrefix;
+    if (!node.paramNames.empty()) {
+        info.requestFieldMask = analyzeRequestFieldMask(ast, node.left, node.paramNames[0]);
+    } else {
+        info.requestFieldMask = 0;
+    }
     userFunctions[node.name] = info;
 }
 

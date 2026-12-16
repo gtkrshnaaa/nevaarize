@@ -153,6 +153,8 @@ void* jit_alloc_immortal_string(const char* text);
 int64_t jit_register_struct_meta(const std::vector<std::string>& fieldNames);
 const char* jit_intern_field_name(const std::string& name);
 void jit_shutdown_http_servers();
+void jit_register_function_request_mask(uint64_t address, uint8_t mask);
+bool jit_lookup_function_request_mask(uint64_t address, uint8_t& mask);
 
 struct AsyncWorkerGCScope {
     AsyncWorkerGCScope() {
@@ -270,8 +272,10 @@ inline JITMap* jit_map_from_entries(void* entriesPtr) {
 [[gnu::always_inline]] inline bool jit_is_tracked_heap_ptr(uint64_t uaddr, size_t headerOffset) {
     if (uaddr < 0x400000 || (uaddr & 0x7) != 0 || uaddr > 0x7fffffffffff) return false;
     uintptr_t payloadAddr = static_cast<uintptr_t>(uaddr - headerOffset);
-    return jitGC.isTrackedPayload(payloadAddr) ||
-           nevaarize::SharedMemoryRegion::instance().contains(reinterpret_cast<const void*>(payloadAddr));
+    if (nevaarize::SharedMemoryRegion::instance().contains(reinterpret_cast<const void*>(payloadAddr))) {
+        return true;
+    }
+    return jitGC.isTrackedPayload(payloadAddr);
 }
 
 extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *unused);

@@ -1365,7 +1365,7 @@ extern "C" int64_t jit_len(void* ptr, int64_t type) {
  * Safely detect if key is a JITString pointer via GC/Shared region verification
  * before checking magic bytes (prevents faults on aligned integer keys such as 5242880).
  */
-static bool jit_is_string_key(int64_t key) {
+[[gnu::always_inline]] static inline bool jit_is_string_key(int64_t key) {
     if (key == 0) return false;
     uint64_t ukey = static_cast<uint64_t>(key);
     if (!jit_is_tracked_heap_ptr(ukey, offsetof(JITString, data))) return false;
@@ -1411,13 +1411,27 @@ extern "C" int64_t jit_detect_type(int64_t val) {
 /**
  * FNV-1a hash for arbitrary byte sequences.
  */
-static uint64_t jit_fnv1a(const char* data, int64_t len) {
-    uint64_t hash = 14695981039346656037ull;
+static uint32_t jit_hash_bytes32(const char* data, int64_t len) {
+    uint32_t hash = 2166136261u;
     for (int64_t i = 0; i < len; ++i) {
         hash ^= static_cast<uint8_t>(data[i]);
-        hash *= 1099511628211ull;
+        hash *= 16777619u;
     }
-    return hash;
+    hash ^= hash >> 16;
+    hash *= 0x7feb352du;
+    hash ^= hash >> 15;
+    hash *= 0x846ca68bu;
+    hash ^= hash >> 16;
+    return hash == 0 ? 1u : hash;
+}
+
+static uint32_t jit_string_hash_cached(const JITString* s) {
+    uint32_t cached = __atomic_load_n(const_cast<uint32_t*>(&s->padding), __ATOMIC_RELAXED);
+    if (cached == 0) {
+        cached = jit_hash_bytes32(s->data, s->length);
+        __atomic_store_n(const_cast<uint32_t*>(&s->padding), cached, __ATOMIC_RELAXED);
+    }
+    return cached;
 }
 
 static uint64_t jit_mix64(uint64_t x) {
@@ -1447,7 +1461,7 @@ static uint64_t jit_hash_key_typed(int64_t key, int64_t keyType) {
     if (keyType == 4 && jit_is_string_key(key)) {
         const JITString* s = reinterpret_cast<const JITString*>(
             static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(key))) - offsetof(JITString, data));
-        return jit_mix64(jit_fnv1a(s->data, s->length) ^ 0x9E3779B97F4A7C15ULL);
+        return static_cast<uint64_t>(jit_string_hash_cached(s));
     }
     if (jit_is_numeric_key_type(keyType)) {
         double d = jit_numeric_key_double(key, keyType);
@@ -1471,12 +1485,14 @@ static bool jit_keys_equal_typed(int64_t a, int64_t aType, int64_t b, int64_t bT
     if (aType != bType) return false;
     if (aType == 4) {
         if (a == b) return true;
-        if (!jit_is_string_key(a) || !jit_is_string_key(b)) return false;
         const JITString* sa = reinterpret_cast<const JITString*>(
             static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(a))) - offsetof(JITString, data));
         const JITString* sb = reinterpret_cast<const JITString*>(
             static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(b))) - offsetof(JITString, data));
         if (sa->length != sb->length) return false;
+        uint32_t ha = __atomic_load_n(const_cast<uint32_t*>(&sa->padding), __ATOMIC_RELAXED);
+        uint32_t hb = __atomic_load_n(const_cast<uint32_t*>(&sb->padding), __ATOMIC_RELAXED);
+        if (ha != 0 && hb != 0 && ha != hb) return false;
         return std::memcmp(sa->data, sb->data, static_cast<size_t>(sa->length)) == 0;
     }
     return a == b;

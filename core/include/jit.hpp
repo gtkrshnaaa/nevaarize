@@ -149,6 +149,7 @@ private:
         std::vector<size_t> recursiveCallPatches;
         std::unordered_set<std::string> visibleGlobals;
         int32_t startStackSlot = 0;
+        uint8_t requestFieldMask = 0x1F;
     };
     std::unordered_map<std::string, FuncInfo> userFunctions;
     std::unordered_map<std::string, VarLocation> topLevelVars;
