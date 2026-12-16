@@ -27,7 +27,7 @@ import stdlib net as net
 
 ## Hostname Resolution
 
-TCP, UDP, and HTTP client hostnames use Nevaarize's built-in dependency-free resolver rather than glibc NSS plugins. It handles numeric IPv4/IPv6 literals, `localhost`, entries from `/etc/hosts`, and UDP DNS A/AAAA lookups through nameservers in `/etc/resolv.conf` with bounded timeouts. Tests and deployments can override `NEVAARIZE_HOSTS_FILE`, `NEVAARIZE_RESOLV_CONF`, `NEVAARIZE_DNS_PORT`, and `NEVAARIZE_DNS_TIMEOUT_MS`. Invalid or unresolvable hostnames fail cleanly with `-1` or an error map rather than blocking indefinitely.
+TCP, UDP, and HTTP client hostnames use Nevaarize's built-in dependency-free resolver rather than glibc NSS plugins. It handles numeric IPv4/IPv6 literals, `localhost`, entries from `/etc/hosts`, and UDP DNS A/AAAA lookups through nameservers in `/etc/resolv.conf` with bounded timeouts, including concurrent calls from async workers. Tests and deployments can override `NEVAARIZE_HOSTS_FILE`, `NEVAARIZE_RESOLV_CONF`, `NEVAARIZE_DNS_PORT`, and `NEVAARIZE_DNS_TIMEOUT_MS`. Invalid or unresolvable hostnames fail cleanly with `-1` or an error map rather than blocking indefinitely.
 
 ## Capabilities
 

@@ -96,11 +96,11 @@ A change is contract-conformant only when the verification gate in `scripts/test
 - golden, negative, and torture suites on release, stress-GC, ASan/LSan, and UBSan binaries;
 - deterministic differential programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer pipeline;
 - adversarial boundary tests covering loop counts around block factors, numeric limits, container growth/aliasing, strings, exception unwinding, strict sequential float accumulation, and recursion depth;
-- low-memory failure injection for discarded temporary liveness, helper OOM cleanup, map growth OOM, mmap/address-space failure, plus dependency-free resolver tests for numeric, hosts, DNS, NXDOMAIN, and HTTP localhost paths;
+- low-memory failure injection for discarded temporary liveness, helper OOM cleanup, map growth OOM, mmap/address-space failure, plus dependency-free resolver tests for numeric, hosts, UDP DNS (including concurrent async lookups), NXDOMAIN, and HTTP localhost paths;
 - JIT code-buffer, frame-root metadata, safepoint trampoline, and executable-memory invariants plus GC API invariant tests and the allocating-bridge guard audit;
 - full example corpus, including stress-GC execution of every runnable example with GC invariant checks, plus ASan/LSan and UBSan execution of every runnable example;
 - ThreadSanitizer execution of async concurrency and async torture suites;
-- Valgrind memory check and frontend/JIT/JSON fuzzing;
+- Valgrind memory check of the torture fixture plus the dedicated `./scripts/test.sh examples-valgrind` gate covering the example corpus under memcheck (`examples/concurrentStress.nva` is excluded from Valgrind due to its multi-billion-iteration runtime and remains covered by stress-GC, ASan/LSan, and TSan), and frontend/JIT/JSON fuzzing;
 - `--verify-jit` parity on deterministic golden and contract fixtures.
 
 The contract is intentionally bounded by its assumptions. It defines expected behavior for all valid programs within the supported target and policy limits; it does not claim mathematical proof against arbitrary hardware faults, kernel bugs, or compiler miscompilation.
