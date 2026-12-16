@@ -60,6 +60,24 @@ CLANG_FUZZ_OK := $(shell if command -v clang++ >/dev/null 2>&1; then f=$$(clang+
 # Include path
 INCLUDES := -I$(INC_DIR) -I$(STDLIB_INC)
 
+# Strict zero-external-dependency policy: fail before any compilation if source,
+# manifests, build flags, or command-line overrides violate the policy.
+POLICY_CXX_WORDS := $(words $(CXX))
+ifneq ($(POLICY_CXX_WORDS),1)
+$(error CXX must be a single compiler executable without injected flags)
+endif
+ifeq ($(filter g++% clang++% c++%,$(notdir $(CXX))),)
+$(error CXX must be g++, clang++, or a versioned C++ compiler executable)
+endif
+POLICY_FORBIDDEN_FLAGS := $(filter -march=native -mtune=native -isystem% -idirafter% -iquote% -include% -imacros% --sysroot% -l% -Wl% -Xlinker% -nostdinc% -I -I/% -I..%,$(CXXFLAGS) $(CXXFLAGS_DEBUG) $(CXXFLAGS_STRESS) $(CXXFLAGS_ASAN) $(CXXFLAGS_UBSAN) $(CXXFLAGS_TSAN) $(CXXFLAGS_FUZZ) $(INCLUDES))
+ifneq ($(POLICY_FORBIDDEN_FLAGS),)
+$(error Forbidden dependency policy compiler flags: $(POLICY_FORBIDDEN_FLAGS))
+endif
+POLICY_STATUS := $(shell out=$$(python3 scripts/check_dependencies.py --source-only 2>&1); rc=$$?; if [ $$rc -ne 0 ]; then printf '%s\n' "$$out" >&2; fi; echo $$rc)
+ifneq ($(POLICY_STATUS),0)
+$(error Strict C++ stdlib-only dependency policy failed; run: python3 scripts/check_dependencies.py --source-only)
+endif
+
 # Default target
 .PHONY: all
 all: release
@@ -69,7 +87,9 @@ all: release
 release: $(TARGET)
 
 $(TARGET): $(OBJECTS) | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) $(OBJECTS) -o $@
+	$(CXX) $(CXXFLAGS) $(OBJECTS) -o $@.tmp
+	@python3 scripts/check_dependencies.py --binary $@.tmp --binary-only || (rm -f $@.tmp; exit 1)
+	@mv $@.tmp $@
 	@echo "Build complete: $@"
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp | $(BUILD_DIR)
@@ -350,8 +370,15 @@ core-list:
 	done
 	@echo "Core codebase listing generated at z_listing/core_listing.txt"
 
+# Strict dependency policy guard
+.PHONY: policy-check
+policy-check: release
+	python3 scripts/check_dependencies.py --source-only
+	python3 tests/policy/test_dependency_guard.py
+	python3 scripts/check_dependencies.py --binary $(TARGET) --binary-only
+
 # Help
-.PHONY: all release debug clean rebuild run run-script run-examples benchmark install uninstall help list core-list
+.PHONY: all release debug clean rebuild run run-script run-examples benchmark install uninstall help list core-list policy-check
 help:
 	@echo "Nevaarize Build System"
 	@echo ""
@@ -367,6 +394,7 @@ help:
 	@echo "  benchmark    Run performance benchmarks"
 	@echo "  list         Generate codebase listing"
 	@echo "  install      Install to /usr/local/bin"
+	@echo "  policy-check Run strict C++ stdlib-only dependency policy guard"
 	@echo "  help         Show this help"
 
 # Include generated dependencies

@@ -159,21 +159,27 @@ case "$MODE" in
         ;;
 
     all)
-        echo "[*] Running clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture"
+        echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture"
         echo "[OK] Default verification finished successfully."
         ;;
 
     build)
-        echo "[*] Compiling release binary in sandbox..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release"
+        echo "[*] Enforcing dependency policy and compiling release binary in sandbox..."
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only"
         echo "[OK] Build completed."
         ;;
 
     clean-build)
-        echo "[*] Cleaning and compiling baseline release binary in sandbox..."
-        run_sandbox bash -c "make clean && mkdir -p build/tmp && make -j\${BUILD_JOBS} release"
+        echo "[*] Enforcing dependency policy, cleaning and compiling baseline release binary in sandbox..."
+        run_sandbox bash -c "python3 scripts/check_dependencies.py --source-only && make clean && mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only"
         echo "[OK] Clean baseline build completed."
+        ;;
+
+    deps-check)
+        echo "[*] Enforcing strict C++ stdlib-only dependency policy..."
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only"
+        echo "[OK] Strict dependency policy guard passed."
         ;;
 
     build-tsan)
@@ -362,8 +368,8 @@ case "$MODE" in
         ;;
 
     adequacy)
-        echo "[*] Running computational adequacy verification suite..."
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/adequacy/run_adequacy.py"
+        echo "[*] Running dependency guard and computational adequacy verification suite..."
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && python3 tests/adequacy/run_adequacy.py"
         ;;
 
     harness-bench)
@@ -377,9 +383,12 @@ case "$MODE" in
         run_sandbox bash -c "
             set -euo pipefail
             mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit
+            python3 scripts/check_dependencies.py --source-only
+            python3 tests/policy/test_dependency_guard.py
             for target in release debug stress-gc asan ubsan fuzz; do
                 make -j\${BUILD_JOBS} \"\$target\"
             done
+            python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only
             python3 tests/runner.py --bin ./bin/nevaarize --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite torture
@@ -414,7 +423,8 @@ case "$MODE" in
         echo ""
         echo "Commands:"
         echo "  all                   Build release and run golden/negative/torture suites (default)"
-        echo "  verify                Run full multi-layer suite (golden, negative, torture, adequacy, stress-gc, asan, ubsan, diff, fuzz, valgrind, examples)"
+        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, adequacy, stress-gc, asan, ubsan, diff, fuzz, valgrind, examples)"
+        echo "  deps-check            Enforce strict C++ stdlib-only dependency policy guard"
         echo "  adequacy              Run computational adequacy suite and print weighted 100/100 rate"
         echo "  clean-build           Rebuild release from a clean tree with portable baseline flags"
         echo "  build-tsan | tsan     Build and run the ThreadSanitizer binary"

@@ -308,19 +308,30 @@ def regression_checks():
         results.append(("harness suite timeout", False))
 
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    results.append(("baseline portable build without -march=native", "-march=native" not in makefile, ""))
+    results.append(("baseline portable build pinned to x86-64-v2",
+                    "BASELINE_ARCH ?= x86-64-v2" in makefile, ""))
     results.append(("stack protector enabled", "-fstack-protector-strong" in makefile, ""))
     results.append(("ThreadSanitizer build target present", "TARGET_TSAN" in makefile and "CXXFLAGS_TSAN" in makefile, ""))
 
-    # Verify dynamic linkage only references standard system/runtime libraries.
     try:
-        ldd = subprocess.run(["ldd", str(BINARY)], cwd=ROOT, capture_output=True, text=True, timeout=10)
-        allowed = ("linux-vdso", "libstdc++", "libm.so", "libgcc_s", "libc.so", "ld-linux")
-        linked = [line.split()[0] for line in ldd.stdout.splitlines() if "=>" in line or "linux-vdso" in line]
-        ok = ldd.returncode == 0 and all(any(name in lib for name in allowed) for lib in linked)
-        results.append(("zero external dynamic library dependencies", ok, "" if ok else repr(linked)))
-    except Exception as exc:
-        results.append(("dynamic dependency check", False, str(exc)))
+        res = run([sys.executable, "scripts/check_dependencies.py", "--source-only"], timeout=30)
+        results.append(("strict C++ stdlib-only source/manifest/build policy", res.returncode == 0,
+                        "" if res.returncode == 0 else (res.stdout + res.stderr)[-400:]))
+    except subprocess.TimeoutExpired:
+        results.append(("dependency source policy timeout", False))
+    try:
+        res = run([sys.executable, "tests/policy/test_dependency_guard.py"], timeout=60)
+        results.append(("dependency guard behavioral self-tests", res.returncode == 0,
+                        "" if res.returncode == 0 else (res.stdout + res.stderr)[-400:]))
+    except subprocess.TimeoutExpired:
+        results.append(("dependency guard self-tests timeout", False))
+    try:
+        res = run([sys.executable, "scripts/check_dependencies.py", "--binary", str(BINARY),
+                   "--binary-only"], timeout=30)
+        results.append(("zero external dynamic library dependencies", res.returncode == 0,
+                        "" if res.returncode == 0 else (res.stdout + res.stderr)[-400:]))
+    except subprocess.TimeoutExpired:
+        results.append(("dynamic dependency check timeout", False))
     return results
 
 
