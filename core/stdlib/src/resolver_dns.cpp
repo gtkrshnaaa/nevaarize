@@ -176,7 +176,7 @@ bool queryServer(const ResolvedEndpoint& server, const std::string& host,
     } else {
         return false;
     }
-    static uint16_t counter = static_cast<uint16_t>(
+    static thread_local uint16_t counter = static_cast<uint16_t>(
         std::chrono::steady_clock::now().time_since_epoch().count() ^ ::getpid());
     uint16_t txid = ++counter;
     std::vector<uint8_t> query;
