@@ -52,6 +52,7 @@ ALLOCATION_TOKENS = (
     "jit_map_set_typed",
     "jit_map_resize",
     "jit_value_to_result",
+    "cryptoBridgeAlloc",
 )
 
 
