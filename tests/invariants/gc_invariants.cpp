@@ -1,0 +1,196 @@
+#include "gc.hpp"
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#if defined(__x86_64__) && defined(__linux__)
+extern "C" thread_local uintptr_t nvaGcSpilledRegs[15] __attribute__((tls_model("initial-exec"))) = {};
+#endif
+
+using nevaarize::GarbageCollector;
+using nevaarize::RootHandle;
+using nevaarize::RootSet;
+
+namespace {
+
+int checks = 0;
+int failures = 0;
+
+void check(bool condition, const char* label) {
+    checks++;
+    if (!condition) {
+        failures++;
+        std::printf("[FAIL] %s\n", label);
+    }
+}
+
+constexpr uint32_t kStringMagic = 0x4E455641;
+constexpr uint32_t kArrayMagic = 0x41525259;
+constexpr uint32_t kMapMagic = 0x4D415053;
+constexpr uint32_t kStructMagic = 0x53545255;
+
+void initString(void* payload) {
+    uint8_t* p = static_cast<uint8_t*>(payload);
+    std::memset(p, 0, 32);
+    uint32_t magic = kStringMagic;
+    std::memcpy(p, &magic, sizeof(magic));
+    int64_t len = 4;
+    std::memcpy(p + 16, &len, sizeof(len));
+    std::memcpy(p + 24, "test", 4);
+}
+
+void* makeString(GarbageCollector& gc) {
+    void* payload = gc.allocate(40);
+    if (payload) initString(payload);
+    return payload;
+}
+
+void* stringData(void* payload) {
+    return static_cast<uint8_t*>(payload) + 24;
+}
+
+void testRootHandleLifetime() {
+    GarbageCollector gc;
+    gc.setStackTop(nullptr);
+    void* payload = makeString(gc);
+    check(payload != nullptr, "root handle allocation");
+    RootHandle root(gc, payload);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "explicit root keeps object alive");
+    root.set(nullptr);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 0, "cleared explicit root allows reclamation");
+    std::string error;
+    check(gc.verifyInvariants(error), "root handle invariants");
+}
+
+void testRootSetLifetime() {
+    GarbageCollector gc;
+    gc.setStackTop(nullptr);
+    void* payload = makeString(gc);
+    RootSet roots(gc);
+    size_t slot = roots.add(payload);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "root set keeps object alive");
+    roots.set(slot, nullptr);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 0, "root set clear allows reclamation");
+    std::string error;
+    check(gc.verifyInvariants(error), "root set invariants");
+}
+
+void testTypedArrayTracing() {
+    GarbageCollector gc;
+    gc.setStackTop(nullptr);
+    uint8_t* arrPayload = static_cast<uint8_t*>(gc.allocate(60));
+    check(arrPayload != nullptr, "array allocation");
+    std::memset(arrPayload, 0, 60);
+    uint32_t magic = kArrayMagic;
+    uint32_t elemType = 255;
+    int64_t capacity = 4;
+    int64_t size = 2;
+    std::memcpy(arrPayload, &magic, 4);
+    std::memcpy(arrPayload + 4, &elemType, 4);
+    std::memcpy(arrPayload + 8, &capacity, 8);
+    std::memcpy(arrPayload + 16, &size, 8);
+
+    void* child = makeString(gc);
+    uint8_t* data = arrPayload + 24;
+    uint8_t* tags = data + capacity * 8;
+    int64_t childPtr = reinterpret_cast<int64_t>(stringData(child));
+    std::memcpy(data, &childPtr, 8);
+    tags[0] = 4;
+    int64_t disguisedInt = childPtr;
+    std::memcpy(data + 8, &disguisedInt, 8);
+    tags[1] = 0;
+
+    RootHandle arrRoot(gc, data);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 2, "typed array root retains referenced string");
+
+    tags[0] = 0;
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "typed array ignores int slot with pointer-shaped bits");
+    std::string error;
+    check(gc.verifyInvariants(error), "array tracing invariants");
+}
+
+void testTypedMapTracing() {
+    GarbageCollector gc;
+    gc.setStackTop(nullptr);
+    uint8_t* mapPayload = static_cast<uint8_t*>(gc.allocate(216));
+    check(mapPayload != nullptr, "map allocation");
+    std::memset(mapPayload, 0, 216);
+    uint32_t magic = kMapMagic;
+    int64_t capacity = 8;
+    int64_t size = 1;
+    std::memcpy(mapPayload, &magic, 4);
+    std::memcpy(mapPayload + 8, &capacity, 8);
+    std::memcpy(mapPayload + 16, &size, 8);
+
+    void* child = makeString(gc);
+    uint8_t* entry = mapPayload + 24;
+    int64_t key = reinterpret_cast<int64_t>(stringData(child));
+    int64_t value = 7;
+    std::memcpy(entry, &key, 8);
+    std::memcpy(entry + 8, &value, 8);
+    entry[16] = 1;
+    entry[17] = 4;
+    entry[18] = 0;
+
+    RootHandle mapRoot(gc, mapPayload + 24);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 2, "typed map root retains string key");
+
+    entry[17] = 0;
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "typed map ignores non-reference key tag");
+    std::string error;
+    check(gc.verifyInvariants(error), "map tracing invariants");
+}
+
+void testTypedStructTracing() {
+    GarbageCollector gc;
+    gc.setStackTop(nullptr);
+    uint8_t* structPayload = static_cast<uint8_t*>(gc.allocate(32));
+    check(structPayload != nullptr, "struct allocation");
+    std::memset(structPayload, 0, 32);
+    uint32_t magic = kStructMagic;
+    uint32_t numFields = 1;
+    std::memcpy(structPayload, &magic, 4);
+    std::memcpy(structPayload + 4, &numFields, 4);
+
+    void* child = makeString(gc);
+    int64_t fieldValue = reinterpret_cast<int64_t>(stringData(child));
+    int64_t fieldType = 4;
+    std::memcpy(structPayload + 16, &fieldValue, 8);
+    std::memcpy(structPayload + 24, &fieldType, 8);
+
+    RootHandle structRoot(gc, structPayload + 16);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 2, "typed struct root retains reference field");
+
+    fieldType = 0;
+    std::memcpy(structPayload + 24, &fieldType, 8);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "typed struct ignores non-reference field tag");
+    std::string error;
+    check(gc.verifyInvariants(error), "struct tracing invariants");
+}
+
+} // namespace
+
+int main() {
+    testRootHandleLifetime();
+    testRootSetLifetime();
+    testTypedArrayTracing();
+    testTypedMapTracing();
+    testTypedStructTracing();
+    if (failures == 0) {
+        std::printf("[PASS] gc invariants: %d/%d checks\n", checks, checks);
+        return 0;
+    }
+    std::printf("[FAIL] gc invariants: %d/%d checks failed\n", failures, checks);
+    return 1;
+}
