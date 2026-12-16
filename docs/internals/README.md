@@ -9,7 +9,7 @@ This directory contains technical documentation describing the architecture, exe
 - [Runtime Contract](./runtime-contract.md): Frozen observable semantics for scalar operations, strings, collections, exceptions, async, GC rooting, resource limits, and verification obligations on Linux x86-64.
 - [Production Backend Guide](./backend-guide.md): Deployment contract for resilient backend services, TLS reverse-proxy boundary, limits, graceful shutdown, observability, and security checklist.
 - [JIT Architecture & Stack Conventions](./jit-architecture.md): Deep dive into x86-64 machine code generation, dual-word stack frames, register allocation, hardware trap recovery, and precise JIT frame/register GC root maps.
-- [Verification, Fuzzing & Native JIT Hardening Plan](./testing-and-hardening-plan.md): Canonical engineering plan covering global/specific verification goals, differential testing, fuzzing, GC torture testing, and phased native JIT hardening.
+- [Verification, Hardening & Backend Readiness Status](./testing-and-hardening-plan.md): Current verified baseline, completed runtime/backend milestones, verification commands, and optional remaining roadmap.
 - [Language Grammar & Lexical Specification](../spec/grammar-syntax.md): Lexical conventions, operator precedence, and statement grammar rules.
 - [Type System & Heap Object Layouts](../spec/type-system.md): In-memory representations of numbers, strings, arrays, maps, and structures.
 - [Concurrency & Thread Safety Model](../spec/concurrency.md): Thread pools, async tasks, and cross-thread heap isolation.
