@@ -52,6 +52,15 @@ Anything outside this target is outside the contract. In particular, the JIT doe
 - Structs have a compile-time field layout. Constructors evaluate field initializers left-to-right. Member reads and writes address the field at its declared offset for the struct type; unknown fields and member access on nil are runtime errors.
 - Reference values are non-moving during collection. The collector is mark-sweep and never relocates a live object.
 
+### 2.6 HTTP and Service Operations
+
+- `http.Server` request maps expose `method`, `path`, `body`, lowercase `headers`, and percent-decoded `query` entries. `http.Response(status, headers, body)` creates explicit status, validated header, and text or JSON response envelopes; thrown handlers return escaped JSON `500` responses.
+- HTTP server defaults are bounded: 65536 header bytes, 16777216 body bytes, 5000 ms read deadline, 5000 ms write deadline, and 1024 active connections with `503` overload rejection. All limits are configurable through the documented `NEVAARIZE_HTTP_*` environment variables; `0` disables the corresponding limit.
+- The HTTP request parser rejects malformed request lines, invalid header tokens/values, conflicting duplicate `Content-Length`, simultaneous `Content-Length`/`Transfer-Encoding`, and unsupported transfer encodings.
+- `http.Request(method, url, headers, body, timeoutMs)` is bounded by the deadline and `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES`. Plain `http://` is supported; `https://` is rejected explicitly and TLS termination belongs at an audited reverse proxy. Existing `http.Get` and `http.Post` use the same bounded client path and return `status`, `statusText`, `body`, lowercase `headers`, and `error`.
+- `system.waitSignal(timeoutMs)` installs async-signal-safe `SIGINT`/`SIGTERM`/`SIGHUP` handlers and returns the received signal, `0` on timeout, or `-1` on setup failure so servers can call `http.Stop` for graceful draining.
+- `harness.logEvent` emits locked JSON log lines on `stderr` with `NEVAARIZE_LOG_LEVEL` filtering. `harness.metricAdd`/`metricSet`/`metricGet`/`metricRender`/`metricReset` provide thread-safe integer metrics and deterministic Prometheus text output.
+
 ## 3. Control Flow, Functions, and Exceptions
 
 - Statements execute in source order. `if`/`elif`/`else`, `while`, `for ... in Range`, `break`, `continue`, and `return` have their standard lexical behavior.
@@ -97,6 +106,7 @@ A change is contract-conformant only when the verification gate in `scripts/test
 - deterministic differential programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer pipeline;
 - adversarial boundary tests covering loop counts around block factors, numeric limits, container growth/aliasing, strings, exception unwinding, strict sequential float accumulation, and recursion depth;
 - low-memory failure injection for discarded temporary liveness, helper OOM cleanup, map growth OOM, mmap/address-space failure, plus dependency-free resolver tests for numeric, hosts, UDP DNS (including concurrent async lookups), NXDOMAIN, and HTTP localhost paths;
+- backend gate covering HTTP headers/query, response envelopes, parser rejection cases, limits/timeouts/overload, chunked client/server paths, bounded timeouts, graceful signal shutdown, structured JSON logs, Prometheus metrics, and HTTP stats;
 - JIT code-buffer, frame-root metadata, safepoint trampoline, and executable-memory invariants plus GC API invariant tests and the allocating-bridge guard audit;
 - full example corpus, including stress-GC execution of every runnable example with GC invariant checks, plus ASan/LSan and UBSan execution of every runnable example;
 - ThreadSanitizer execution of async concurrency and async torture suites;

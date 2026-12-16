@@ -34,6 +34,7 @@ File handles are opaque positive integers. All read and write operations preserv
 - `env(name)` / `getEnv(name)`: Reads an environment variable when the environment capability bit is set.
 - `setEnv(name, value)`: Sets an environment variable when the environment capability bit is set.
 - `pid()`: Returns the current process identifier.
+- `waitSignal(timeoutMs)`: Installs async-signal-safe handlers for `SIGINT`, `SIGTERM`, and `SIGHUP` on first use and waits up to `timeoutMs` milliseconds (`0` immediate check, negative waits indefinitely). Returns the received signal number, `0` on timeout, or `-1` when signal setup fails. Call this before starting listeners so shutdown requests are captured reliably.
 - `exit(code)`: Terminates the process explicitly with `code & 0xFF`.
 - `runProcess(program, argsArray, input, timeoutMs)`: Executes a program directly through `execvp` with piped stdin, stdout, and stderr. Returns a map with `exitCode`, `timedOut`, `stdout`, and `stderr`. A timeout returns exit code `137` and sets `timedOut` to `true`.
 

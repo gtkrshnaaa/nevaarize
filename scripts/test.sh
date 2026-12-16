@@ -336,6 +336,11 @@ case "$MODE" in
         echo "[OK] Low-memory failure injection tests passed."
         ;;
 
+    backend)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize"
+        echo "[OK] Backend hardening and operations gate passed."
+        ;;
+
     adversarial)
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc && NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_adversarial.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --verify-jit"
         echo "[OK] Adversarial boundary matrix passed."
@@ -451,6 +456,7 @@ case "$MODE" in
             python3 tests/adversarial/run_resolver.py --bin ./bin/nevaarize
             python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc
             python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize-asan
+            python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize
             python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=30 -max_len=4096 -seed=2026
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=30 -max_len=4096 -seed=2026
@@ -495,7 +501,7 @@ case "$MODE" in
         echo ""
         echo "Commands:"
         echo "  all                   Build release and run golden/negative/torture suites (default)"
-        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, adequacy, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
+        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
         echo "  deps-check            Enforce strict C++ stdlib-only dependency policy guard"
         echo "  adequacy              Run computational adequacy suite and print weighted 100/100 rate"
         echo "  clean-build           Rebuild release from a clean tree with portable baseline flags"
@@ -515,6 +521,7 @@ case "$MODE" in
         echo "  invariants            Build and run mechanical GC, codegen, and bridge audit invariants"
         echo "  resolver              Run dependency-free numeric/hosts/DNS/HTTP localhost resolver tests"
         echo "  failure-injection     Run low-memory, dead-temp liveness, OOM, and mmap failure tests"
+        echo "  backend               Run HTTP hardening, lifecycle, logging, metrics, and limit gates"
         echo "  adversarial           Run boundary matrix across JIT, no-opt, evaluator & stress-GC"
         echo "  examples-stress       Run full example corpus under STRESS_GC"
         echo "  examples-valgrind     Run example corpus under Valgrind memcheck (excludes timed concurrency stress)"

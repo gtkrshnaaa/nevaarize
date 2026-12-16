@@ -1,0 +1,43 @@
+import stdlib http as http
+import stdlib harness as h
+
+func handleHealth(req) {
+    return http.Response(200, {"Content-Type": "text/plain"}, "ok")
+}
+
+func handleEcho(req) {
+    h.metricAdd("backend_requests_total", 1)
+    hdr = req["headers"]
+    requestId = hdr["x-request-id"]
+    return http.Response(202, {
+        "Content-Type": "application/json",
+        "X-Request-Id": requestId
+    }, {"ok": true, "requestId": requestId})
+}
+
+func handleMetrics(req) {
+    return http.Response(200, {
+        "Content-Type": "text/plain; version=0.0.4"
+    }, h.metricRender())
+}
+
+srv = http.Server(0)
+http.Route(srv, "GET", "/health", handleHealth)
+http.Route(srv, "GET", "/echo", handleEcho)
+http.Route(srv, "GET", "/metrics", handleMetrics)
+
+port = http.ListenAsync(srv)
+base = "http://127.0.0.1:" + port
+health = http.Get(base + "/health")
+echo = http.Request("GET", base + "/echo", {"X-Request-Id": "req-1"}, "", 2000)
+metrics = http.Get(base + "/metrics")
+stats = http.Stats(srv)
+h.logEvent("info", "service-ready", {"port": port, "completed": stats["completed"]})
+
+if (health["body"] == "ok" and echo["status"] == 202 and echo["headers"]["x-request-id"] == "req-1" and metrics["status"] == 200 and stats["completed"] >= 3) {
+    print("resilient-service-ok")
+} else {
+    throw "backend example failed"
+}
+
+http.Stop(srv)

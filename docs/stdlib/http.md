@@ -1,31 +1,99 @@
 # Standard Library: `http`
 
-The `http` module provides a threaded HTTP/1.1 server with chunked request decoding, binary-safe request and response bodies, configurable header and body limits, route dispatching, and outbound GET/POST helpers. All server creation, route registration, listen, and outbound requests require capability bit `4` (network). `NEVAARIZE_HTTP_MAX_HEADER_BYTES` and `NEVAARIZE_HTTP_MAX_BODY_BYTES` configure optional request limits (`0` means unlimited); rejected requests receive `431` or `413`.
+The `http` module provides a hardened HTTP/1.1 server, request dispatcher, bounded HTTP/1.1 client, JSON helpers, and runtime server statistics. All server lifecycle and outbound request entry points require capability bit `4` (`CAP_NET`).
 
 ```nva
 import stdlib http as http
 ```
 
-## Function Reference
+## Server Lifecycle
 
-- `http.Server()`: Instantiates and initializes an HTTP server instance handle.
-- `http.Route(serverHandle, method, path, handlerFunc)`: Registers endpoint route matching specified HTTP method (`"GET"`, `"POST"`, `"PUT"`, `"DELETE"`) and URL path.
-- `http.Listen(serverHandle, port)`: Binds server socket to specified TCP port and starts processing incoming client connections.
-- `http.Get(url)`: Executes an HTTP GET request to specified remote URL and returns response map containing status code and response body string.
-- `http.Post(url, payloadJson)`: Sends an HTTP POST request carrying JSON payload and returns response map.
+- `http.Server(port)`: Creates a server handle. `port = 0` selects an ephemeral port.
+- `http.Route(server, method, path, handler)`: Registers a route for a compiled handler function or static response string. The three-argument form `http.Route(method, path, handler)` uses a default server handle.
+- `http.Listen(server)`: Binds the listener and blocks serving requests.
+- `http.ListenAsync(server)`: Binds synchronously and serves on the managed background thread pool. Returns the bound port.
+- `http.Port(server)`: Returns the bound port.
+- `http.Stop(server)`: Stops accepting connections, unregisters the handle, waits for active client handlers to finish, and returns `1`.
+- `http.Stats(server)`: Returns a snapshot map of runtime counters and configured limits.
 
-### Web Server Example
+### Request Map
+
+A compiled route handler receives a map with these keys:
+
+- `method`: Uppercase HTTP method string.
+- `path`: Request path before the query string.
+- `body`: Binary-safe request body string with chunked decoding applied.
+- `headers`: Map of lowercase header names to trimmed string values.
+- `query`: Map of percent-decoded query keys and values (`+` decodes to space).
+
+### Response Map
+
+Handlers can return a plain string, number, boolean, or map using the compatibility rules, or explicitly build a response with:
 
 ```nva
-import stdlib http as http
+http.Response(status, headers, body)
+```
 
-server = http.Server()
+- `status` must be an integer in `100..599`.
+- `headers` is a map of valid HTTP header names to values without CR, LF, or NUL.
+- `body` may be a string, or a map, array, number, boolean, or nil serialized as JSON.
+- If no `Content-Type` is provided, string bodies default to `text/plain` and JSON bodies default to `application/json`.
+- A thrown handler exception produces `500` with a valid escaped JSON error object.
 
-func handleRoot() {
-    return "Nevaarize Microservice Running"
+```nva
+func handleUser(req) {
+    hdr = req["headers"]
+    q = req["query"]
+    return http.Response(200, {
+        "Content-Type": "application/json",
+        "X-Request-Id": hdr["x-request-id"]
+    }, {"name": q["name"], "trace": hdr["x-trace-id"]})
 }
-
-http.Route(server, "GET", "/", handleRoot)
-print("Listening on http://localhost:8080")
-http.Listen(server, 8080)
 ```
+
+## Server Hardening
+
+The server is bounded by safe defaults that can be overridden through environment variables:
+
+- `NEVAARIZE_HTTP_BIND_ADDR` (default `0.0.0.0`): Numeric IPv4/IPv6 bind address.
+- `NEVAARIZE_HTTP_MAX_HEADER_BYTES` (default `65536`): Request header limit, `0` disables the limit.
+- `NEVAARIZE_HTTP_MAX_BODY_BYTES` (default `16777216`): Request body limit, `0` disables the limit.
+- `NEVAARIZE_HTTP_READ_TIMEOUT_MS` (default `5000`): Total request read deadline, `0` disables the deadline.
+- `NEVAARIZE_HTTP_WRITE_TIMEOUT_MS` (default `5000`): Response write deadline, `0` disables the deadline.
+- `NEVAARIZE_HTTP_MAX_CONNECTIONS` (default `1024`): Maximum active connections, `0` disables the limit. Excess connections receive `503`.
+
+The request parser rejects malformed request lines, invalid header names or control characters, conflicting duplicate `Content-Length`, simultaneous `Content-Length` and `Transfer-Encoding`, and transfer encodings other than `chunked`. Rejected requests receive `400`, `413`, `431`, `408`, or `503` with safe fixed bodies. Responses use HTTP/1.1 with `Connection: close` and `Content-Length`.
+
+## Runtime Statistics
+
+`http.Stats(server)` returns a map with:
+
+- `accepted`, `active`, `completed`, `rejected`
+- `parseErrors`, `handlerErrors`
+- `bytesIn`, `bytesOut`
+- `maxConnections`, `maxHeaderBytes`, `maxBodyBytes`, `readTimeoutMs`, `writeTimeoutMs`
+
+## Outbound Client
+
+- `http.Get(url)`: Executes a bounded GET request and returns a response map.
+- `http.Post(url, body, contentType)`: Executes a POST request with an optional content type.
+- `http.Request(method, url, headers, body, timeoutMs)`: Executes a custom bounded request.
+
+Response maps contain `status`, `statusText`, `body`, `headers` (lowercase names), and `error`. Network failures return `status = 0` with a non-empty `error`. The client supports plain `http://` URLs, numeric IPv4/IPv6 and resolved hostnames, custom request headers, chunked response decoding, `Content-Length` validation, per-request timeouts, and `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES` (default `16777216`, `0` disables the limit). The default request timeout is `NEVAARIZE_HTTP_TIMEOUT_MS` (default `5000`).
+
+`https://` and other schemes are rejected explicitly. Deploy a TLS-terminating reverse proxy in front of Nevaarize for public traffic, matching the built-in zero-dependency Linux runtime. The client does not implement redirects, automatic compression decoding, connection pooling, or streaming bodies.
+
+## Web Server Example
+
+```nva
+import stdlib http as http
+
+server = http.Server(8080)
+func handleRoot(req) {
+    return http.Response(200, {"Content-Type": "text/plain"}, "Nevaarize service running")
+}
+http.Route(server, "GET", "/", handleRoot)
+http.Listen(server)
+```
+
+During shutdown, call `system.waitSignal(timeoutMs)` and then `http.Stop(server)` to drain active requests cleanly. See `docs/internals/backend-guide.md` for the production deployment contract.

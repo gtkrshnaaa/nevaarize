@@ -4,7 +4,7 @@
 
 ---
 
-**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. Features include **async/await** concurrency, an integrated **mark-sweep garbage collector** with explicit root handles, type-tagged tracing, and configurable resource budgets, and a modular standard library. Built entirely in C++26 with zero external dependencies. See the [runtime contract](docs/internals/runtime-contract.md) for the frozen Linux x86-64 semantics and verification obligations.
+**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. Features include **async/await** concurrency, an integrated **mark-sweep garbage collector** with explicit root handles, type-tagged tracing, and configurable resource budgets, and a modular standard library. Built entirely in C++26 with zero external dependencies. See the [runtime contract](docs/internals/runtime-contract.md) for the frozen Linux x86-64 semantics and verification obligations, and the [production backend guide](docs/internals/backend-guide.md) for the resilient service deployment contract.
 
 > **⚠️ Early Development:** Nevaarize is under active development. Only scripts inside the `examples/` directory have been verified to run correctly. Scripts outside the provided examples may encounter unexpected behavior or unsupported edge cases. Features described here reflect the language's current capabilities as demonstrated by the example programs.
 
@@ -171,6 +171,9 @@ The sandbox runner (`scripts/test.sh`) automatically probes host capacity and en
 
 # Run adversarial boundary checks against stress-GC and executable-memory invariants
 ./scripts/test.sh adversarial
+
+# Run the backend hardening gate (HTTP, limits, shutdown, JSON logs, metrics)
+./scripts/test.sh backend
 
 # Run every example under STRESS_GC
 ./scripts/test.sh examples-stress

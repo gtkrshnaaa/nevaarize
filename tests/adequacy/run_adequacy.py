@@ -3,8 +3,9 @@
 
 Executes deterministic semantics, differential oracle parity, system and
 network surfaces, synchronization, capability isolation, configurable resource
-policies, universality witnesses, and regression gates. Prints a weighted
-100/100 rate only when every executed check passes.
+policies, universality witnesses, backend hardening/operations checks, and
+regression gates. Prints a weighted 100/100 rate only when every executed check
+passes.
 """
 
 from __future__ import annotations
@@ -335,6 +336,22 @@ def regression_checks():
     return results
 
 
+def backend_checks():
+    results = []
+    try:
+        res = run([sys.executable, "tests/backend/run_backend_tests.py", "--bin", str(BINARY)], timeout=120)
+    except subprocess.TimeoutExpired:
+        return [("backend hardening gate", False, "timeout")]
+    if res.returncode != 0:
+        return [("backend hardening gate", False, (res.stdout + res.stderr)[-400:])]
+    pass_lines = [line for line in res.stdout.splitlines() if line.startswith("[PASS] backend: ")]
+    if not pass_lines:
+        return [("backend hardening gate", False, "no backend checks reported")]
+    for line in pass_lines:
+        results.append((line[len("[PASS] backend: "):], True, ""))
+    return results
+
+
 def run_category(results):
     passed = sum(1 for r in results if r[1])
     return passed == len(results), passed, len(results)
@@ -345,11 +362,12 @@ def main() -> int:
         print(f"[FAIL] binary missing: {BINARY}")
         return 1
     categories = [
-        ("semantics-and-differential-oracle", 30, semantic_checks),
-        ("resource-policy-and-oom-safety", 15, resource_checks),
-        ("universality-witnesses", 15, universality_checks),
+        ("semantics-and-differential-oracle", 25, semantic_checks),
+        ("resource-policy-and-oom-safety", 10, resource_checks),
+        ("universality-witnesses", 10, universality_checks),
         ("http-hardening-and-concurrency", 15, http_checks),
-        ("regression-and-portability", 25, regression_checks),
+        ("regression-and-portability", 20, regression_checks),
+        ("backend-hardening-and-operations", 20, backend_checks),
     ]
     earned = 0
     total_weight = sum(weight for _, weight, _ in categories)

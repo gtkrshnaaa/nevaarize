@@ -17,13 +17,13 @@ import stdlib <moduleName> as <alias>
 | `math` | Elementary, trigonometric, logarithmic, rounding, and pseudo-random mathematical functions | [math.md](./math.md) |
 | `time` | Nanosecond-precision timing, benchmarking, clock queries, and execution sleep primitives | [time.md](./time.md) |
 | `io` | Buffered and unbuffered console and file input/output routines | [io.md](./io.md) |
-| `http` | Lightweight HTTP web server, route dispatcher, and network request utilities | [http.md](./http.md) |
+| `http` | Hardened HTTP/1.1 server, response/request maps, bounded client, and runtime stats | [http.md](./http.md) |
 | `json` | RFC 8259 JSON parser, serializer, and dynamic key-value tree extractor | [json.md](./json.md) |
 | `csv` | High-throughput delimiter-separated tabular data parser and formatter | [csv.md](./csv.md) |
 | `claw` | Web data crawling, HTML tag extraction, CSS selection, and export pipelines | [claw.md](./claw.md) |
 | `string` | String manipulation, splitting, joining, repeat, UTF-8 validation, and character encoding operations | [string.md](./string.md) |
 | `buffer` | Mutable byte/string buffers with reserved capacity, UTF-8 code point appends, limits, and deterministic release | [buffer.md](./buffer.md) |
-| `harness` | Headless JSON transport primitives, line framing, locked frame writes, diagnostics, and transport metrics | [harness.md](./harness.md) |
+| `harness` | Headless JSON transport, line framing, locked logs, structured JSON logs, metrics, and worker isolation | [harness.md](./harness.md) |
 | `system` | Binary-safe file handles, filesystem metadata and mutation, environment, argv, subprocesses, and explicit exit | [system.md](./system.md) |
 | `net` | TCP, UDP, and Unix domain stream sockets with capability gating | [net.md](./net.md) |
 | `sync` | Mutexes, semaphores, channels, cancellation tokens, and 64-bit atomics | [sync.md](./sync.md) |
@@ -62,7 +62,14 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_HARNESS_MAX_LINE_BYTES` | Harness line frame limit | Unlimited |
 | `NEVAARIZE_HARNESS_MAX_JOBS` | Initial concurrent job cap | Unlimited |
 | `NEVAARIZE_WORKER_MEMORY_BYTES` | Worker child address-space limit | Inherits container cgroup budget |
-| `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request header limit | Unlimited |
-| `NEVAARIZE_HTTP_MAX_BODY_BYTES` | HTTP request body limit | Unlimited |
+| `NEVAARIZE_HTTP_BIND_ADDR` | HTTP server numeric IPv4/IPv6 bind address | `0.0.0.0` |
+| `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request header limit (`0` unlimited) | `65536` |
+| `NEVAARIZE_HTTP_MAX_BODY_BYTES` | HTTP request body limit (`0` unlimited) | `16777216` |
+| `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES` | HTTP client response body limit (`0` unlimited) | `16777216` |
+| `NEVAARIZE_HTTP_READ_TIMEOUT_MS` | HTTP server total request read deadline (`0` disabled) | `5000` |
+| `NEVAARIZE_HTTP_WRITE_TIMEOUT_MS` | HTTP server response write deadline (`0` disabled) | `5000` |
+| `NEVAARIZE_HTTP_TIMEOUT_MS` | HTTP client total request timeout | `5000` |
+| `NEVAARIZE_HTTP_MAX_CONNECTIONS` | HTTP server active connection limit (`0` unlimited) | `1024` |
+| `NEVAARIZE_LOG_LEVEL` | Minimum structured log level (`debug`, `info`, `warn`, `error`) | `info` |
 | `NEVAARIZE_RENDER_MAX_DEPTH` | Container print recursion guard | Unlimited (cycles are detected) |
 | `NEVAARIZE_RENDER_MAX_ELEMENTS` | Container print element limit | Unlimited |

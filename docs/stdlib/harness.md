@@ -15,6 +15,10 @@ import stdlib harness as h
 - `write(text)` / `Write(text)`: Writes raw bytes to `stdout` without a newline. Returns bytes written or `-1`.
 - `flush()` / `Flush()`: Flushes streams. Transports use direct file descriptor writes, so frames are already visible immediately.
 - `log(text)` / `Log(text)`: Writes a locked diagnostic line to `stderr`. Returns bytes written or `-1`.
+- `logEvent(level, message, fields)` / `LogEvent(...)`: Writes one locked structured JSON line to `stderr` with `ts`, `level`, `message`, and `fields` keys. Levels are `debug`, `info`, `warn`, `error`; `NEVAARIZE_LOG_LEVEL` filters lower levels (default `info`). Returns bytes written, `0` when filtered, or `-1` for invalid input.
+- `metricAdd(name, delta)` / `metricSet(name, value)` / `metricGet(name)`: Thread-safe integer metric update and lookup. Names must match Prometheus-style `[A-Za-z_:][A-Za-z0-9_:]*` and are limited to 200 bytes. Invalid names return `-1`; `metricGet` returns `0` for an unset valid name.
+- `metricRender()`: Returns deterministic sorted Prometheus text lines (`name value\n`).
+- `metricReset()`: Clears all metrics and returns the number of cleared names.
 - `bytesRead()` / `BytesRead()`: Total transport bytes read since start or last reset.
 - `bytesWritten()` / `BytesWritten()`: Total protocol bytes written since start or last reset.
 - `linesRead()` / `LinesRead()`: Number of complete lines read.
