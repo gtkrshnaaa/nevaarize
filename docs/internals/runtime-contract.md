@@ -69,11 +69,11 @@ Anything outside this target is outside the contract. In particular, the JIT doe
 
 - Every managed allocation belongs to the thread-local `GarbageCollector` and has a 16-byte header containing its exact payload size and mark state.
 - Live roots are:
-  1. Explicit runtime root handles registered through the `RootHandle`/`RootScope` API.
-  2. Values reachable from active JIT frames through generated root metadata and runtime bridges.
+  1. Explicit runtime root handles registered through the `RootHandle` and `RootSet` APIs.
+  2. Values stored in active JIT frames and in runtime bridge arguments, validated through the exact live-payload table.
   3. Arguments and intermediate values held in native call frames, which must be rooted explicitly or protected by a GC lock while the native helper is active.
-- Collection marks transitively through strings (no nested pointers), arrays (live elements or forwarding pointer), maps (keys and values of occupied entries), and structs (fields according to field tags).
-- Conservative stack scanning is retained only as a compatibility safety net for native runtime frames that have not yet been converted to explicit roots; it must not be the sole basis for new runtime code. All runtime helpers that hold heap pointers across allocation must use `ScopedGCLock` or explicit root handles.
+- Collection marks transitively through strings (no nested pointers), arrays (live elements or forwarding pointer), maps (occupied keys/values or forwarding pointer), and structs (fields according to field tags).
+- Conservative stack scanning is retained as a compatibility safety net for JIT temporaries and native runtime frames that have not yet been converted to explicit roots; it must not be the sole basis for new runtime code. All runtime helpers that hold heap pointers across allocation must use `ScopedGCLock` or explicit root handles.
 - An allocation that would exceed the effective memory budget triggers a collection first when collection is permitted, then fails with a catchable out-of-memory error if the live set still cannot fit.
 - Stress mode (`NEVAARIZE_STRESS_GC`) collects every few allocations to expose missing roots; passing stress mode is part of the runtime contract verification gate.
 
