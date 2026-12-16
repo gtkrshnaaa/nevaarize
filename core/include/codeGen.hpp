@@ -13,6 +13,7 @@
 
 #include "ir.hpp"
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 #include <unordered_map>
 
@@ -66,6 +67,9 @@ public:
     uint8_t* data() { return code.data(); }
 
     void patch32(size_t offset, uint32_t value) {
+        if (offset > code.size() || code.size() - offset < 4) {
+            throw std::out_of_range("CodeBuffer patch32 out of range");
+        }
         code[offset] = static_cast<uint8_t>(value & 0xFF);
         code[offset + 1] = static_cast<uint8_t>((value >> 8) & 0xFF);
         code[offset + 2] = static_cast<uint8_t>((value >> 16) & 0xFF);
@@ -73,14 +77,18 @@ public:
     }
 
     void patch64(size_t offset, uint64_t value) {
+        if (offset > code.size() || code.size() - offset < 8) {
+            throw std::out_of_range("CodeBuffer patch64 out of range");
+        }
         patch32(offset, static_cast<uint32_t>(value & 0xFFFFFFFFULL));
         patch32(offset + 4, static_cast<uint32_t>((value >> 32) & 0xFFFFFFFFULL));
     }
 
     void patch8(size_t offset, uint8_t value) {
-        if (offset < code.size()) {
-            code[offset] = value;
+        if (offset >= code.size()) {
+            throw std::out_of_range("CodeBuffer patch8 out of range");
         }
+        code[offset] = value;
     }
 
     size_t getOffset() const { return code.size(); }
@@ -157,6 +165,7 @@ public:
 
     bool write(const uint8_t* data, size_t dataSize);
     bool makeExecutable();
+    bool isExecutable() const { return executable; }
 
     template<typename FuncPtr>
     FuncPtr getFunction(size_t offset = 0) const {
@@ -166,6 +175,7 @@ public:
 private:
     void* memory;
     size_t size;
+    bool executable = false;
 };
 
 } // namespace nevaarize

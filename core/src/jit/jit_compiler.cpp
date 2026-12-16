@@ -94,6 +94,55 @@ std::string JIT::resolveUserFunctionName(const std::string& rawName) const {
     return "";
 }
 
+void JIT::verifyCodeImage(const CodeBuffer& buf) const {
+    const size_t codeSize = buf.size();
+    if (codeSize < 24) {
+        throw std::runtime_error("JIT verifier: emitted image is too small");
+    }
+    const uint8_t* code = buf.data();
+    static constexpr uint8_t kProloguePrefix[16] = {
+        0x55,                         // push rbp
+        0x53,                         // push rbx
+        0x41, 0x54,                   // push r12
+        0x41, 0x55,                   // push r13
+        0x41, 0x56,                   // push r14
+        0x41, 0x57,                   // push r15
+        0x48, 0x89, 0xE5,             // mov rbp, rsp
+        0x48, 0x81, 0xEC              // sub rsp, imm32
+    };
+    if (std::memcmp(code, kProloguePrefix, sizeof(kProloguePrefix)) != 0) {
+        throw std::runtime_error("JIT verifier: prologue encoding invariant violated");
+    }
+    uint32_t frameBytes = static_cast<uint32_t>(code[16]) |
+                          (static_cast<uint32_t>(code[17]) << 8) |
+                          (static_cast<uint32_t>(code[18]) << 16) |
+                          (static_cast<uint32_t>(code[19]) << 24);
+    if (frameBytes < 128 || (frameBytes & 15u) != 0 || frameBytes > (1u << 28)) {
+        throw std::runtime_error("JIT verifier: stack frame size is not 16-byte aligned");
+    }
+    if (prologueStackSizePatch != 0) {
+        throw std::runtime_error("JIT verifier: prologue stack-size patch was not resolved");
+    }
+    if (code[codeSize - 1] != 0xC3) {
+        throw std::runtime_error("JIT verifier: emitted image does not terminate with ret");
+    }
+    for (const auto& [fnName, info] : userFunctions) {
+        if (!info.isCompiled) continue;
+        if (info.compiledOffset >= codeSize || (info.compiledOffset & 15u) != 0) {
+            throw std::runtime_error("JIT verifier: standalone function offset invalid for " + fnName);
+        }
+        if (!info.callPatches.empty() || !info.addrPatches.empty()) {
+            throw std::runtime_error("JIT verifier: unresolved call patch for " + fnName);
+        }
+    }
+    for (const std::string& queued : pendingFunctionQueue) {
+        auto it = userFunctions.find(queued);
+        if (it == userFunctions.end() || !it->second.isCompiled) {
+            throw std::runtime_error("JIT verifier: queued function was not compiled: " + queued);
+        }
+    }
+}
+
 void JIT::emitEpilogue() {
     CodeBuffer& buf = codegen.getCode();
     
@@ -522,10 +571,17 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
     buf.emit32(static_cast<uint32_t>(resultLoc.stackOffset));
     
     emitEpilogue();
+    if (prologueStackSizePatch > 0) {
+        uint32_t finalStack = static_cast<uint32_t>(std::max<int32_t>(256, (stackSize + 15) & ~15));
+        buf.patch32(prologueStackSizePatch, finalStack);
+        prologueStackSizePatch = 0;
+    }
+    verifyCodeImage(buf);
     
     // Write to executable memory
-    execMem->write(buf.data(), buf.size());
-    execMem->makeExecutable();
+    if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
+        throw std::runtime_error("JIT verifier: failed to map executable memory for loop image");
+    }
     
     return execMem->getFunction<CompiledFunc>(0);
 }
@@ -551,8 +607,15 @@ CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
     emitEpilogue();
     
     CodeBuffer& buf = codegen.getCode();
-    execMem->write(buf.data(), buf.size());
-    execMem->makeExecutable();
+    if (prologueStackSizePatch > 0) {
+        uint32_t finalStack = static_cast<uint32_t>(std::max<int32_t>(256, (stackSize + 15) & ~15));
+        buf.patch32(prologueStackSizePatch, finalStack);
+        prologueStackSizePatch = 0;
+    }
+    verifyCodeImage(buf);
+    if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
+        throw std::runtime_error("JIT verifier: failed to map executable memory for expression image");
+    }
     
     return execMem->getFunction<CompiledFunc>(0);
 }
@@ -765,8 +828,10 @@ CompiledFunc JIT::compile(const AST& ast) {
         fi.addrPatches.clear();
     }
     
-    execMem->write(buf.data(), buf.size());
-    execMem->makeExecutable();
+    verifyCodeImage(buf);
+    if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
+        throw std::runtime_error("JIT verifier: failed to map executable memory for program image");
+    }
     
     return execMem->getFunction<CompiledFunc>(0);
 }

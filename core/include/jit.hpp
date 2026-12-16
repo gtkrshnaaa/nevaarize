@@ -205,6 +205,7 @@ private:
     // Code generation helpers
     void emitPrologue();
     void emitEpilogue();
+    void verifyCodeImage(const CodeBuffer& buf) const;
     X64Reg allocateReg();
     void freeReg(X64Reg reg);
     X64Reg allocateXMMReg();

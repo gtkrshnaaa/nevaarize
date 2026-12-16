@@ -394,30 +394,36 @@ ExecutableMemory::~ExecutableMemory() {
 }
 
 bool ExecutableMemory::write(const uint8_t* data, size_t dataSize) {
-    if (!memory) return false;
-#ifdef __linux__
-    mprotect(memory, size, PROT_READ | PROT_WRITE);
-#elif defined(_WIN32)
-    DWORD oldProtect;
-    VirtualProtect(memory, size, PAGE_READWRITE, &oldProtect);
-#endif
+    if (!memory || !data || dataSize == 0) return false;
+    executable = false;
     if (dataSize > size) {
+        size_t newSize = ((dataSize * 2) + 4095) & ~static_cast<size_t>(4095);
+        if (newSize < dataSize) return false;
 #ifdef __linux__
+        void* newMemory = mmap(nullptr, newSize, PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (newMemory == MAP_FAILED) return false;
         munmap(memory, size);
-        size = ((dataSize * 2) + 4095) & ~4095;
-        memory = mmap(nullptr, size, PROT_READ | PROT_WRITE, 
-                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (memory == MAP_FAILED) {
-            memory = nullptr;
-            return false;
-        }
+        memory = newMemory;
+        size = newSize;
 #elif defined(_WIN32)
+        void* newMemory = VirtualAlloc(nullptr, newSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!newMemory) return false;
         VirtualFree(memory, 0, MEM_RELEASE);
-        size = ((dataSize * 2) + 4095) & ~4095;
-        memory = VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        if (!memory) return false;
+        memory = newMemory;
+        size = newSize;
+#else
+        return false;
 #endif
     }
+#ifdef __linux__
+    if (mprotect(memory, size, PROT_READ | PROT_WRITE) != 0) return false;
+#elif defined(_WIN32)
+    DWORD oldProtect;
+    if (!VirtualProtect(memory, size, PAGE_READWRITE, &oldProtect)) return false;
+#else
+    return false;
+#endif
     std::memcpy(memory, data, dataSize);
     return true;
 }
@@ -425,10 +431,14 @@ bool ExecutableMemory::write(const uint8_t* data, size_t dataSize) {
 bool ExecutableMemory::makeExecutable() {
     if (!memory) return false;
 #ifdef __linux__
-    return mprotect(memory, size, PROT_READ | PROT_EXEC) == 0;
+    if (mprotect(memory, size, PROT_READ | PROT_EXEC) != 0) return false;
+    executable = true;
+    return true;
 #elif defined(_WIN32)
     DWORD oldProtect;
-    return VirtualProtect(memory, size, PAGE_EXECUTE_READ, &oldProtect) != 0;
+    if (!VirtualProtect(memory, size, PAGE_EXECUTE_READ, &oldProtect)) return false;
+    executable = true;
+    return true;
 #else
     return false;
 #endif
