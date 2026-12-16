@@ -204,17 +204,16 @@ public:
         taskBlocks.clear();
     }
 
-    bool isPermanent(const void* ptr) const {
+    [[gnu::always_inline]] inline bool isPermanent(const void* ptr) const {
         if (!ptr) return false;
         const uint8_t* p = static_cast<const uint8_t*>(ptr);
         size_t used = permanentArenaUsed.load(std::memory_order_acquire);
         if (p >= permanentArena && p < permanentArena + used) return true;
         if (!hasOverflowPermanent.load(std::memory_order_acquire)) return false;
-        std::lock_guard<std::mutex> lock(mutex);
-        return mapContainsLocked(permanentBlocks, p);
+        return isPermanentOverflowSlow(p);
     }
 
-    bool contains(const void* ptr) const {
+    [[gnu::always_inline]] inline bool contains(const void* ptr) const {
         if (!ptr) return false;
         const uint8_t* p = static_cast<const uint8_t*>(ptr);
         size_t used = permanentArenaUsed.load(std::memory_order_acquire);
@@ -222,12 +221,21 @@ public:
         bool overflow = hasOverflowPermanent.load(std::memory_order_acquire);
         bool tracked = trackedActive.load(std::memory_order_acquire) != 0;
         if (!overflow && !tracked) return false;
+        return containsSlow(p, overflow, tracked);
+    }
+
+private:
+    [[gnu::noinline]] bool isPermanentOverflowSlow(const uint8_t* p) const {
+        std::lock_guard<std::mutex> lock(mutex);
+        return mapContainsLocked(permanentBlocks, p);
+    }
+
+    [[gnu::noinline]] bool containsSlow(const uint8_t* p, bool overflow, bool tracked) const {
         std::lock_guard<std::mutex> lock(mutex);
         return (overflow && mapContainsLocked(permanentBlocks, p)) ||
                (tracked && mapContainsLocked(trackedBlocks, p));
     }
 
-private:
     static bool mapContainsLocked(const std::map<const uint8_t*, size_t>& blocks, const uint8_t* p) {
         auto it = blocks.upper_bound(p);
         if (it == blocks.begin()) return false;

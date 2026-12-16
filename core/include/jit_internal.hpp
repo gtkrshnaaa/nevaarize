@@ -219,7 +219,7 @@ inline void* jit_string_data(void* value) {
     return s->magic == JIT_STRING_MAGIC ? static_cast<void*>(s->data) : value;
 }
 
-inline bool jit_extract_string_view(void* value, const char*& data, size_t& length) {
+[[gnu::always_inline]] inline bool jit_extract_string_view(void* value, const char*& data, size_t& length) {
     if (!value) {
         data = "";
         length = 0;
@@ -267,7 +267,7 @@ inline JITMap* jit_map_from_entries(void* entriesPtr) {
     return map;
 }
 
-inline bool jit_is_tracked_heap_ptr(uint64_t uaddr, size_t headerOffset) {
+[[gnu::always_inline]] inline bool jit_is_tracked_heap_ptr(uint64_t uaddr, size_t headerOffset) {
     if (uaddr < 0x400000 || (uaddr & 0x7) != 0 || uaddr > 0x7fffffffffff) return false;
     uintptr_t payloadAddr = static_cast<uintptr_t>(uaddr - headerOffset);
     return jitGC.isTrackedPayload(payloadAddr) ||

@@ -1570,9 +1570,9 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
     if (!entriesPtr) return nullptr;
     JITMap* orig = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
     JITMap* map = jit_map_from_entries(entriesPtr);
-    nevaarize::RootHandle origRoot(jitGC, orig);
-    nevaarize::RootHandle mapRoot(jitGC, map);
 
+    // JITExecutionGuard defers collection for the whole call, so intermediate
+    // map pointers cannot be reclaimed by a nested allocation.
     // Resize before crossing the 75% load factor threshold.
     if (map->size * 4 >= map->capacity * 3) {
         JITMap* resized = (JITMap*)jit_map_resize(map);
