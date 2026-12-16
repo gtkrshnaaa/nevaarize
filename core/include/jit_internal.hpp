@@ -161,6 +161,9 @@ struct AsyncWorkerGCScope {
     }
     ~AsyncWorkerGCScope() {
         jitGC.resetPreciseFrames();
+        if (jitGC.shouldCollectAtSafepoint()) {
+            jitGC.collectYoung();
+        }
     }
 };
 
