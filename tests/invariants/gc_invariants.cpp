@@ -4,10 +4,6 @@
 #include <cstring>
 #include <string>
 
-#if defined(__x86_64__) && defined(__linux__)
-extern "C" thread_local uintptr_t nvaGcSpilledRegs[15] __attribute__((tls_model("initial-exec"))) = {};
-#endif
-
 using nevaarize::GarbageCollector;
 using nevaarize::RootHandle;
 using nevaarize::RootSet;
@@ -189,6 +185,58 @@ void testForwardedMapTracing() {
     check(gc.verifyInvariants(error), "forwarded map tracing invariants");
 }
 
+void testPreciseFrameAndRegisterRoots() {
+    GarbageCollector gc;
+    gc.setStackTop(nullptr);
+
+    void* payload = makeString(gc);
+    alignas(16) uint8_t frame[32] = {};
+    check(payload != nullptr, "precise frame test allocation");
+    std::memcpy(frame, &payload, sizeof(void*));
+    gc.pushPreciseFrame(frame + sizeof(frame), sizeof(frame));
+    check(gc.getPreciseFrameDepth() == 1, "precise frame depth tracks push");
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "precise frame map marks value slot");
+    std::memset(frame, 0, sizeof(frame));
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 0, "cleared precise frame slot allows reclamation");
+    gc.popPreciseFrame(frame + sizeof(frame));
+    check(gc.getPreciseFrameDepth() == 0, "precise frame depth tracks pop");
+
+    payload = makeString(gc);
+    uintptr_t registers[15] = {};
+    registers[3] = reinterpret_cast<uintptr_t>(payload);
+    gc.collectWithPreciseRoots(false, registers, 15);
+    check(gc.getLiveObjects() == 1, "safepoint register snapshot marks live pointer");
+    registers[3] = 0;
+    gc.collectWithPreciseRoots(false, registers, 15);
+    check(gc.getLiveObjects() == 0, "cleared register snapshot allows reclamation");
+
+    payload = makeString(gc);
+    nevaarize::nvaGcRuntimeGuardDepth = 1;
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "collection is deferred during runtime helper call");
+    nevaarize::nvaGcRuntimeGuardDepth = 0;
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 0, "collection resumes after runtime helper call");
+
+    std::string error;
+    check(gc.verifyInvariants(error), "precise root invariants");
+}
+
+void testNoConservativeStackRetention() {
+    GarbageCollector gc;
+    void* frameTop = __builtin_frame_address(0);
+    gc.setStackTop(frameTop);
+    void* payload = makeString(gc);
+    volatile void* stackOnlyPointer = payload;
+    check(payload != nullptr && stackOnlyPointer != nullptr, "stack-held allocation created");
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 0, "unregistered stack pointer is not a GC root");
+    std::string error;
+    check(gc.verifyInvariants(error), "no-conservative-stack invariants");
+}
+
 void testTypedStructTracing() {
     GarbageCollector gc;
     gc.setStackTop(nullptr);
@@ -226,6 +274,8 @@ int main() {
     testTypedArrayTracing();
     testTypedMapTracing();
     testForwardedMapTracing();
+    testPreciseFrameAndRegisterRoots();
+    testNoConservativeStackRetention();
     testTypedStructTracing();
     if (failures == 0) {
         std::printf("[PASS] gc invariants: %d/%d checks\n", checks, checks);

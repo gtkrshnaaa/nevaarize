@@ -181,6 +181,8 @@ extern "C" [[noreturn]] void jit_throw_from_runtime(int64_t val, int64_t type) {
         
         jit_call_depth = savedDepth;
         current_exception_frame = prevFrame;
+        nevaarize::nvaGcRuntimeGuardDepth = 0;
+        jitGC.unwindPreciseFramesTo(savedRbp);
         
         asm volatile (
             "mov %0, %%rsp\n\t"
@@ -399,9 +401,26 @@ extern "C" void jit_print_array_no_newline(void* dataPtr) {
 // Thread-local garbage collector instance for JIT heap allocations
 // Ensures memory isolation and eliminates race conditions during async execution
 thread_local nevaarize::GarbageCollector jitGC;
-#if defined(__x86_64__) && defined(__linux__)
-extern "C" thread_local uintptr_t nvaGcSpilledRegs[15] __attribute__((tls_model("initial-exec"))) = {};
-#endif
+
+extern "C" void jit_gc_frame_push(void* rbp, int64_t bytes) {
+    jitGC.pushPreciseFrame(rbp, bytes > 0 ? static_cast<size_t>(bytes) : 0);
+}
+
+extern "C" void jit_gc_frame_pop_rbp(void* rbp) {
+    jitGC.popPreciseFrame(rbp);
+}
+
+extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count) {
+    bool prevInJit = in_jit_execution;
+    in_jit_execution = false;
+    try {
+        jitGC.safepoint(regs, count > 0 ? static_cast<size_t>(count) : 0);
+    } catch (...) {
+        in_jit_execution = prevInJit;
+        throw;
+    }
+    in_jit_execution = prevInJit;
+}
 
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((noinline))
@@ -1751,8 +1770,15 @@ extern "C" void* jit_alloc_string(const char* s) {
 }
 
 extern "C" void jit_gc_collect() {
-    JITExecutionGuard guard;
-    jitGC.collectYoung();
+    bool prevInJit = in_jit_execution;
+    in_jit_execution = false;
+    try {
+        jitGC.collectYoung();
+    } catch (...) {
+        in_jit_execution = prevInJit;
+        throw;
+    }
+    in_jit_execution = prevInJit;
 }
 
 extern "C" void jit_gc_inhibit() {

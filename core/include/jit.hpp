@@ -14,6 +14,7 @@
 #include "ast.hpp"
 #include "codeGen.hpp"
 #include "value.hpp"
+#include "gc.hpp"
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -115,6 +116,8 @@ private:
     int32_t stackSize;
     int32_t nextStackSlot;
     size_t prologueStackSizePatch = 0;
+    size_t prologueFrameRootBytesPatch = 0;
+    std::vector<size_t> safepointCallPatches;
 
     // REPL state
     bool isReplMode = false;
@@ -205,6 +208,9 @@ private:
     // Code generation helpers
     void emitPrologue();
     void emitEpilogue();
+    void emitGCSafepoint();
+    void appendGCSafepointStub(CodeBuffer& buf);
+    void patchFrameRootMetadata(CodeBuffer& buf, int32_t scanBytes);
     void verifyCodeImage(const CodeBuffer& buf) const;
     X64Reg allocateReg();
     void freeReg(X64Reg reg);
@@ -282,8 +288,12 @@ struct JITExecutionGuard {
     JITExecutionGuard() {
         was_in_jit = in_jit_execution;
         in_jit_execution = false;
+        nevaarize::nvaGcRuntimeGuardDepth++;
     }
     ~JITExecutionGuard() {
+        if (nevaarize::nvaGcRuntimeGuardDepth > 0) {
+            nevaarize::nvaGcRuntimeGuardDepth--;
+        }
         in_jit_execution = was_in_jit;
     }
 };

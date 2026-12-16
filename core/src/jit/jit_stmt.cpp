@@ -327,6 +327,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
 
             freeReg(idxVal.valueReg);
             freeReg(idxVal.typeReg);
+            emitGCSafepoint();
 
             // Check if arr is MAP
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
@@ -1666,6 +1667,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0); // test rax, rax
         buf.emit8(0x0F); buf.emit8(0x8E); // jle skip reserve
         size_t skipReservePatch = buf.getOffset(); buf.emit32(0);
+        emitGCSafepoint();
         if (fastPushRecvLoc.isRegister) {
             emitMovRR(X64Reg::RDI, fastPushRecvLoc.reg);
         } else {
@@ -1727,6 +1729,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(4);
         buf.emit8(0x0F); buf.emit8(0x85);
         size_t skipReserve3 = buf.getOffset(); buf.emit32(0); // jne skip
+        emitGCSafepoint();
         if (fastStringLoc.isRegister) {
             emitMovRR(X64Reg::RDI, fastStringLoc.reg);
         } else {
@@ -1748,14 +1751,6 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
         buf.emit32(static_cast<uint32_t>(fastStringFlagSlot));
         buf.emit32(1);
-        // Scrub dead helper stack slots so conservative GC cannot retain
-        // unreachable values left by the reserve runtime call.
-        buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xEC); buf.emit32(1024); // sub rsp, 1024
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE7); // mov rdi, rsp
-        buf.emit8(0x31); buf.emit8(0xC0); // xor eax, eax
-        buf.emit8(0xB9); buf.emit32(128); // mov ecx, 128
-        buf.emit8(0xFC); buf.emit8(0xF3); buf.emit8(0xAB); // cld; rep stosq
-        buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xC4); buf.emit32(1024); // add rsp, 1024
         size_t skipReserveTarget = buf.getOffset();
         buf.patch32(skipReserve1, static_cast<uint32_t>(skipReserveTarget - (skipReserve1 + 4)));
         buf.patch32(skipReserve2, static_cast<uint32_t>(skipReserveTarget - (skipReserve2 + 4)));
@@ -3612,6 +3607,7 @@ void JIT::compileReturn(const AST& ast, NodeIndex idx) {
 
 void JIT::compileCall(const AST& ast, NodeIndex idx) {
     const ASTNode& node = ast.get(idx);
+    emitGCSafepoint();
     
     // Get the function name
     if (node.left == INVALID_NODE) return;

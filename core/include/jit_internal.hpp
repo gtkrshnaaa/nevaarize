@@ -155,9 +155,11 @@ void jit_shutdown_http_servers();
 struct AsyncWorkerGCScope {
     explicit AsyncWorkerGCScope(void* top) {
         jit_init_thread_stack_bounds();
+        jitGC.resetPreciseFrames();
         jitGC.setStackTop(top);
     }
     ~AsyncWorkerGCScope() {
+        jitGC.resetPreciseFrames();
         jitGC.setStackTop(nullptr);
     }
 };
@@ -331,6 +333,9 @@ extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message);
 extern "C" void jit_gc_collect();
 extern "C" void jit_gc_inhibit();
 extern "C" void jit_gc_resume();
+extern "C" void jit_gc_frame_push(void* rbp, int64_t bytes);
+extern "C" void jit_gc_frame_pop_rbp(void* rbp);
+extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count);
 extern "C" char* jit_string_concat(char* s1, char* s2);
 extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int64_t ch);
 extern "C" char* jit_string_reserve_append(char* dataPtr, int64_t additional);

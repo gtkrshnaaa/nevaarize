@@ -806,6 +806,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             int32_t offset = static_cast<int32_t>(strConcatStart - (patch + 4));
                             buf.patch32(patch, static_cast<uint32_t>(offset));
                         }
+                        emitGCSafepoint();
 
                         // Call jit_string_concat_dynamic(result.valueReg, result.typeReg, rightIsImm ? immVal : right.valueReg, rightIsImm ? 0 : right.typeReg)
                         int32_t sVal1 = allocateStackSlot();
@@ -1784,6 +1785,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     
                     // === STRING CONCAT ===
                     // Call jit_string_concat(result.valueReg, right.valueReg)
+                    emitGCSafepoint();
                     buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
                     buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
                     buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
@@ -2467,6 +2469,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         
         case NodeType::CALL: {
             // Handle function call as expression
+            emitGCSafepoint();
             if (node.left == INVALID_NODE) {
                 throw std::runtime_error("Invalid call expression with missing callee");
             }
@@ -5276,6 +5279,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         
         case NodeType::ARRAY_LITERAL: {
             // Allocate array using JIT runtime helper
+            emitGCSafepoint();
             size_t elemCount = node.children.size();
             CodeBuffer& buf = codegen.getCode();
             
@@ -5403,6 +5407,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         }
         
         case NodeType::MAP_LITERAL: {
+            emitGCSafepoint();
             size_t elemCount = node.children.size() / 2;
             CodeBuffer& buf = codegen.getCode();
             
@@ -5890,6 +5895,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         }
         
         case NodeType::STRUCT_INIT: {
+            emitGCSafepoint();
             std::vector<std::string> fields;
             std::vector<NodeIndex> initializers;
             int64_t structId = 0;
@@ -6040,6 +6046,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         }
         
         case NodeType::AWAIT_EXPR: {
+            emitGCSafepoint();
             JITValue val = compileExpr(ast, node.left);
             CodeBuffer& buf = codegen.getCode();
 
@@ -6069,6 +6076,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             buf.emit8(0x89);
             buf.emit8(0x85 | ((static_cast<uint8_t>(val.valueReg) & 0x7) << 3));
             buf.emit32(static_cast<uint32_t>(handleSlot));
+            emitGCSafepoint();
 
             // Preserve caller-saved registers
             buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);

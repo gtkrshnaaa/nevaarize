@@ -56,6 +56,21 @@ void JIT::emitPrologue() {
         emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(&mainFrameRbp));
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x28); // mov [rax], rbp
     }
+
+    // Register this JIT frame with the runtime GC using an exact slot scan size.
+    // Preserve incoming ABI argument registers for standalone functions.
+    buf.emit8(0x57); // push rdi
+    buf.emit8(0x56); // push rsi
+    buf.emit8(0x52); // push rdx
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
+    buf.emit8(0xBE); // mov esi, imm32 (patched after compilation)
+    prologueFrameRootBytesPatch = buf.getOffset();
+    buf.emit32(0);
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_push));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+    buf.emit8(0x5A); // pop rdx
+    buf.emit8(0x5E); // pop rsi
+    buf.emit8(0x5F); // pop rdi
 }
 
 
@@ -123,6 +138,12 @@ void JIT::verifyCodeImage(const CodeBuffer& buf) const {
     if (prologueStackSizePatch != 0) {
         throw std::runtime_error("JIT verifier: prologue stack-size patch was not resolved");
     }
+    if (prologueFrameRootBytesPatch != 0) {
+        throw std::runtime_error("JIT verifier: prologue frame-root metadata patch was not resolved");
+    }
+    if (!safepointCallPatches.empty()) {
+        throw std::runtime_error("JIT verifier: unresolved GC safepoint call patches");
+    }
     if (code[codeSize - 1] != 0xC3) {
         throw std::runtime_error("JIT verifier: emitted image does not terminate with ret");
     }
@@ -143,8 +164,90 @@ void JIT::verifyCodeImage(const CodeBuffer& buf) const {
     }
 }
 
+void JIT::patchFrameRootMetadata(CodeBuffer& buf, int32_t scanBytes) {
+    if (prologueFrameRootBytesPatch > 0) {
+        uint32_t bytes = static_cast<uint32_t>(scanBytes > 0 ? scanBytes : 0);
+        buf.patch32(prologueFrameRootBytesPatch, bytes);
+        prologueFrameRootBytesPatch = 0;
+    }
+}
+
+void JIT::emitGCSafepoint() {
+    CodeBuffer& buf = codegen.getCode();
+    // Align rsp to 16 bytes before calling the in-image safepoint trampoline.
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08); // sub rsp, 8
+    buf.emit8(0xE8);
+    safepointCallPatches.push_back(buf.getOffset());
+    buf.emit32(0);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
+}
+
+void JIT::appendGCSafepointStub(CodeBuffer& buf) {
+    if (safepointCallPatches.empty()) return;
+    size_t stubOffset = buf.getOffset();
+
+    // Preserve XMM0-XMM15 across the runtime safepoint call.
+    buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xEC); buf.emit32(256); // sub rsp, 256
+    auto emitXmmMove = [&](uint8_t opcode, int index, int32_t disp) {
+        buf.emit8(0xF3);
+        if (index >= 8) buf.emit8(0x44); // REX.R
+        buf.emit8(0x0F);
+        buf.emit8(opcode);
+        buf.emit8(static_cast<uint8_t>(0x84 | ((index & 7) << 3)));
+        buf.emit8(0x24); // SIB: base rsp, no index
+        buf.emit32(static_cast<uint32_t>(disp));
+    };
+    for (int i = 0; i < 16; ++i) {
+        emitXmmMove(0x7F, i, i * 16); // movdqu [rsp+disp], xmmN
+    }
+
+    // Capture all 15 general-purpose registers for precise root scanning.
+    const std::vector<std::vector<uint8_t>> pushSlices = {
+        {0x50}, {0x51}, {0x52}, {0x53}, {0x55}, {0x56}, {0x57},
+        {0x41, 0x50}, {0x41, 0x51}, {0x41, 0x52}, {0x41, 0x53},
+        {0x41, 0x54}, {0x41, 0x55}, {0x41, 0x56}, {0x41, 0x57}
+    };
+    for (const auto& bytes : pushSlices) {
+        for (uint8_t byte : bytes) buf.emit8(byte);
+    }
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE7); // mov rdi, rsp
+    buf.emit8(0xBE); buf.emit32(15); // mov esi, 15
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_safepoint_impl));
+    buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+    const std::vector<std::vector<uint8_t>> popSlices = {
+        {0x41, 0x5F}, {0x41, 0x5E}, {0x41, 0x5D}, {0x41, 0x5C},
+        {0x41, 0x5B}, {0x41, 0x5A}, {0x41, 0x59}, {0x41, 0x58},
+        {0x5F}, {0x5E}, {0x5D}, {0x5B}, {0x5A}, {0x59}, {0x58}
+    };
+    for (const auto& bytes : popSlices) {
+        for (uint8_t byte : bytes) buf.emit8(byte);
+    }
+    buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xC4); buf.emit32(256); // add rsp, 256
+    for (int i = 0; i < 16; ++i) {
+        emitXmmMove(0x6F, i, i * 16); // movdqu xmmN, [rsp+disp]
+    }
+    buf.emit8(0xC3); // ret
+
+    for (size_t patchOffset : safepointCallPatches) {
+        int32_t rel = static_cast<int32_t>(stubOffset - (patchOffset + 4));
+        buf.patch32(patchOffset, static_cast<uint32_t>(rel));
+    }
+    safepointCallPatches.clear();
+}
+
 void JIT::emitEpilogue() {
     CodeBuffer& buf = codegen.getCode();
+
+    // Unregister this precise JIT root frame while preserving return registers.
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
+    buf.emit8(0x50); // push rax
+    buf.emit8(0x52); // push rdx
+    buf.emit8(0x57); // push rdi
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_pop_rbp));
+    buf.emit8(0xFF); buf.emit8(0xD0);
+    buf.emit8(0x5F); // pop rdi
+    buf.emit8(0x5A); // pop rdx
+    buf.emit8(0x58); // pop rax
     
     // mov rsp, rbp
     buf.emit8(0x48);
@@ -291,6 +394,7 @@ int32_t JIT::allocateStackSlot() {
 
 JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType) {
     CodeBuffer& buf = codegen.getCode();
+    emitGCSafepoint();
     
     // 1. Save caller-saved registers
     buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); // push rax, rcx, rdx
@@ -460,6 +564,7 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
     variables.clear();
     stackSize = 0;
     nextStackSlot = 0;
+    safepointCallPatches.clear();
     resetRegAllocator();
     
     CodeBuffer& buf = codegen.getCode();
@@ -576,6 +681,8 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
         buf.patch32(prologueStackSizePatch, finalStack);
         prologueStackSizePatch = 0;
     }
+    patchFrameRootMetadata(buf, nextStackSlot);
+    appendGCSafepointStub(buf);
     verifyCodeImage(buf);
     
     // Write to executable memory
@@ -589,6 +696,9 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
 CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
     codegen = CodeGenerator();
     variables.clear();
+    stackSize = 0;
+    nextStackSlot = 0;
+    safepointCallPatches.clear();
     resetRegAllocator();
     
     emitPrologue();
@@ -612,6 +722,8 @@ CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
         buf.patch32(prologueStackSizePatch, finalStack);
         prologueStackSizePatch = 0;
     }
+    patchFrameRootMetadata(buf, nextStackSlot);
+    appendGCSafepointStub(buf);
     verifyCodeImage(buf);
     if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
         throw std::runtime_error("JIT verifier: failed to map executable memory for expression image");
@@ -627,11 +739,13 @@ int64_t JIT::execute(CompiledFunc fn) {
     current_exception_frame = nullptr;
     void* stack_top = __builtin_frame_address(0);
     jitGC.setStackTop(stack_top);
+    jitGC.resetPreciseFrames();
     
     jit_recovery_available = true;
     int recoveryReason = sigsetjmp(jit_recovery_env, 1);
     if (recoveryReason == 0) {
         int64_t result = fn();
+        jitGC.resetPreciseFrames();
         jitGC.setStackTop(nullptr);
         jit_call_depth = 0;
         current_exception_frame = nullptr;
@@ -639,6 +753,7 @@ int64_t JIT::execute(CompiledFunc fn) {
         jit_recovery_available = false;
         return result;
     } else {
+        jitGC.resetPreciseFrames();
         jitGC.setStackTop(nullptr);
         jit_call_depth = 0;
         current_exception_frame = nullptr;
@@ -693,6 +808,7 @@ CompiledFunc JIT::compile(const AST& ast) {
     currentAST = &ast;
     stackSize = 0;
     nextStackSlot = 0;
+    safepointCallPatches.clear();
     resetRegAllocator();
     
     emitPrologue();
@@ -792,6 +908,7 @@ CompiledFunc JIT::compile(const AST& ast) {
         buf.patch32(prologueStackSizePatch, finalStack);
         prologueStackSizePatch = 0;
     }
+    patchFrameRootMetadata(buf, nextStackSlot);
 
     // Snapshot top-level global variables before compiling standalone native functions
     topLevelVars = variables;
@@ -828,6 +945,7 @@ CompiledFunc JIT::compile(const AST& ast) {
         fi.addrPatches.clear();
     }
     
+    appendGCSafepointStub(buf);
     verifyCodeImage(buf);
     if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
         throw std::runtime_error("JIT verifier: failed to map executable memory for program image");
@@ -1269,6 +1387,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     stackSize = 0;
     nextStackSlot = 0;
     prologueStackSizePatch = 0;
+    prologueFrameRootBytesPatch = 0;
     resetRegAllocator();
     std::memset(xmmInUse, 0, sizeof(xmmInUse));
     inFunctionCall = false;
@@ -1362,6 +1481,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
         buf.patch32(prologueStackSizePatch, fnStack);
         prologueStackSizePatch = 0;
     }
+    patchFrameRootMetadata(buf, nextStackSlot);
 }
 
 // Compile a user function call via standalone native ABI or ThreadPool async dispatch

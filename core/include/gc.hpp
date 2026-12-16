@@ -31,9 +31,7 @@
 
 namespace nevaarize {
 
-#if defined(__x86_64__) && defined(__linux__)
-extern "C" thread_local uintptr_t nvaGcSpilledRegs[15] __attribute__((tls_model("initial-exec")));
-#endif
+inline thread_local size_t nvaGcRuntimeGuardDepth = 0;
 
 /**
  * Memory region for allocation.
@@ -234,11 +232,11 @@ inline void* allocateSharedTracked(size_t size, std::vector<void*>& taskBlocks) 
 }
 
 /**
- * Annotate conservative stack scan ranges as defined for Valgrind Memcheck.
- * JIT-generated stack frames are not instrumented by Memcheck, so raw stack
- * reads would otherwise be reported as uninitialised even though they are valid
- * conservative root candidates. Outside Valgrind this is a no-op instruction
- * sequence with no library dependency.
+ * Annotate precise JIT frame slot ranges as defined for Valgrind Memcheck.
+ * JIT-generated stack stores are not instrumented by Memcheck, so reading
+ * registered frame slots would otherwise be reported as uninitialised even
+ * though they are defined runtime roots. Outside Valgrind this is a no-op
+ * instruction sequence with no library dependency.
  */
 static inline void gcMarkStackDefinedForValgrind(const void* addr, size_t len) {
 #if defined(__x86_64__) && defined(__linux__)
@@ -289,6 +287,7 @@ public:
         , byteBudget(nevaarize::memoryBudgetBytes()) {
         buckets.assign(tableSize, 0);
         markWorklist.reserve(1024);
+        preciseFrames.reserve(256);
     }
 
     ~GarbageCollector() {
@@ -317,6 +316,38 @@ public:
     void resumeGC() { if (gcInhibitCount > 0) gcInhibitCount--; }
     bool isGCLocked() const { return gcInhibitCount > 0; }
 
+    void pushPreciseFrame(void* rbp, size_t bytes) {
+        if (!rbp || bytes == 0) return;
+        preciseFrames.push_back({rbp, bytes});
+    }
+
+    void popPreciseFrame(void* rbp = nullptr) {
+        if (preciseFrames.empty()) return;
+        if (!rbp || preciseFrames.back().rbp == rbp) {
+            preciseFrames.pop_back();
+            return;
+        }
+        for (size_t i = preciseFrames.size(); i-- > 0;) {
+            if (preciseFrames[i].rbp == rbp) {
+                preciseFrames.resize(i);
+                return;
+            }
+        }
+    }
+
+    void unwindPreciseFramesTo(void* rbp) {
+        while (!preciseFrames.empty() && preciseFrames.back().rbp != rbp) {
+            preciseFrames.pop_back();
+        }
+    }
+
+    void resetPreciseFrames() {
+        preciseFrames.clear();
+        nvaGcRuntimeGuardDepth = 0;
+    }
+
+    size_t preciseFrameDepth() const { return preciseFrames.size(); }
+
     /**
      * Allocate zeroed GC-tracked memory after checking adaptive collection thresholds.
      */
@@ -325,18 +356,19 @@ public:
             return nullptr;
         }
         size_t totalSize = sizeof(GCHeader) + size;
+        const bool collectionsDeferred = nvaGcRuntimeGuardDepth > 0;
         auto exceedsBudget = [&]() {
             if (byteBudget == 0) return false;
             if (liveBytes >= byteBudget) return size > 0;
             return size > byteBudget - liveBytes;
         };
-        if (exceedsBudget() && !isGCLocked()) {
+        if (exceedsBudget() && !isGCLocked() && !collectionsDeferred) {
             collectFull();
         }
         if (exceedsBudget()) {
             return nullptr;
         }
-        if (!isGCLocked()) {
+        if (!isGCLocked() && !collectionsDeferred) {
 #ifdef NEVAARIZE_STRESS_GC
             if (allocsSinceCollect >= 2) {
                 collectYoung();
@@ -355,7 +387,7 @@ public:
         }
         void* ptr = rawAllocate(totalSize);
         if (!ptr) {
-            if (!isGCLocked()) {
+            if (!isGCLocked() && !collectionsDeferred) {
                 collectFull();
                 ptr = rawAllocate(totalSize);
             }
@@ -419,104 +451,31 @@ public:
     }
 
     /**
-     * Conservative stack scanning across active JIT execution stack.
-     * Inspects active stack memory from current RSP to stackTop and marks live objects.
+     * Mark roots from registered JIT frame descriptors. Every JIT frame reserves
+     * contiguous 16-byte slots and stores value words at the first word of each
+     * slot; only those exact words are inspected, never arbitrary native stack
+     * memory or stale C++ helper frames.
      */
 #if defined(__GNUC__) || defined(__clang__)
     __attribute__((no_sanitize("address")))
     __attribute__((noinline))
 #endif
-    void scanStackRoots() {
-        if (!stackTop) return;
-
-#if defined(__x86_64__) && defined(__linux__) && (defined(__GNUC__) || defined(__clang__))
-        // Direct thread-local symbol addressing avoids clobbering a GPR while
-        // materialising a spill-buffer address under Clang debug builds.
-        __asm__ __volatile__(
-            "movq %%rax, %%fs:nvaGcSpilledRegs@TPOFF\n\t"
-            "movq %%rcx, %%fs:nvaGcSpilledRegs+8@TPOFF\n\t"
-            "movq %%rdx, %%fs:nvaGcSpilledRegs+16@TPOFF\n\t"
-            "movq %%rbx, %%fs:nvaGcSpilledRegs+24@TPOFF\n\t"
-            "movq %%rbp, %%fs:nvaGcSpilledRegs+32@TPOFF\n\t"
-            "movq %%rsi, %%fs:nvaGcSpilledRegs+40@TPOFF\n\t"
-            "movq %%rdi, %%fs:nvaGcSpilledRegs+48@TPOFF\n\t"
-            "movq %%r8, %%fs:nvaGcSpilledRegs+56@TPOFF\n\t"
-            "movq %%r9, %%fs:nvaGcSpilledRegs+64@TPOFF\n\t"
-            "movq %%r10, %%fs:nvaGcSpilledRegs+72@TPOFF\n\t"
-            "movq %%r11, %%fs:nvaGcSpilledRegs+80@TPOFF\n\t"
-            "movq %%r12, %%fs:nvaGcSpilledRegs+88@TPOFF\n\t"
-            "movq %%r13, %%fs:nvaGcSpilledRegs+96@TPOFF\n\t"
-            "movq %%r14, %%fs:nvaGcSpilledRegs+104@TPOFF\n\t"
-            "movq %%r15, %%fs:nvaGcSpilledRegs+112@TPOFF\n\t"
-            ::: "memory"
-        );
-        for (size_t i = 0; i < 15; ++i) {
-            uintptr_t reg = nvaGcSpilledRegs[i];
-            if (reg) {
-                scanCandidatePointer(reinterpret_cast<void*>(reg));
+    void markPreciseFrames(const uintptr_t* regs = nullptr, size_t regCount = 0) {
+        for (const PreciseFrame& frame : preciseFrames) {
+            if (!frame.rbp || frame.bytes == 0 || frame.bytes > (1ull << 26)) continue;
+            uintptr_t high = reinterpret_cast<uintptr_t>(frame.rbp);
+            uintptr_t low = high - frame.bytes;
+            if (low >= high) continue;
+            gcMarkStackDefinedForValgrind(reinterpret_cast<const void*>(low), frame.bytes);
+            for (uintptr_t p = low; p + sizeof(void*) <= high; p += 16) {
+                void* candidate = *reinterpret_cast<void**>(p);
+                if (candidate) scanCandidatePointer(candidate);
             }
         }
-#else
-        volatile uintptr_t spilledRegs[15] = {0};
-#if defined(__x86_64__) || defined(_M_X64)
-        __asm__ __volatile__(
-            "mov %%rax, %0\n\t"
-            "mov %%rcx, %1\n\t"
-            "mov %%rdx, %2\n\t"
-            "mov %%rbx, %3\n\t"
-            "mov %%rbp, %4\n\t"
-            "mov %%rsi, %5\n\t"
-            "mov %%rdi, %6\n\t"
-            "mov %%r8, %7\n\t"
-            "mov %%r9, %8\n\t"
-            "mov %%r10, %9\n\t"
-            "mov %%r11, %10\n\t"
-            "mov %%r12, %11\n\t"
-            "mov %%r13, %12\n\t"
-            "mov %%r14, %13\n\t"
-            "mov %%r15, %14\n\t"
-            : "=m"(spilledRegs[0]), "=m"(spilledRegs[1]), "=m"(spilledRegs[2]),
-              "=m"(spilledRegs[3]), "=m"(spilledRegs[4]), "=m"(spilledRegs[5]),
-              "=m"(spilledRegs[6]), "=m"(spilledRegs[7]), "=m"(spilledRegs[8]),
-              "=m"(spilledRegs[9]), "=m"(spilledRegs[10]), "=m"(spilledRegs[11]),
-              "=m"(spilledRegs[12]), "=m"(spilledRegs[13]), "=m"(spilledRegs[14])
-            :
-            : "memory"
-        );
-#endif
-        for (size_t i = 0; i < 15; ++i) {
-            if (spilledRegs[i]) {
-                scanCandidatePointer(reinterpret_cast<void*>(spilledRegs[i]));
+        for (size_t i = 0; i < regCount; ++i) {
+            if (regs[i]) {
+                scanCandidatePointer(reinterpret_cast<void*>(regs[i]));
             }
-        }
-#endif
-
-        void* currentSp = nullptr;
-#if defined(__x86_64__) || defined(_M_X64)
-        __asm__ __volatile__("mov %%rsp, %0" : "=r"(currentSp));
-#else
-        currentSp = __builtin_frame_address(0);
-#endif
-
-        if (!currentSp) return;
-
-        uintptr_t low = reinterpret_cast<uintptr_t>(currentSp);
-        uintptr_t high = reinterpret_cast<uintptr_t>(stackTop);
-        if (low > high) {
-            std::swap(low, high);
-        }
-
-        // Scan the complete active stack between the runtime frame and the
-        // configured stack top. Thread stack bounds are already derived from
-        // pthread attributes, so no hidden fixed megabyte cap is needed here.
-        low &= ~static_cast<uintptr_t>(sizeof(void*) - 1);
-        gcMarkStackDefinedForValgrind(reinterpret_cast<const void*>(low), high - low);
-
-        for (uintptr_t p = low; p < high; p += sizeof(void*)) {
-            void* candidate = *reinterpret_cast<void**>(p);
-            if (!candidate) continue;
-
-            scanCandidatePointer(candidate);
         }
     }
 
@@ -732,35 +691,51 @@ public:
     }
 
     /**
-     * Collect unreachable objects using explicit roots plus the compatibility stack scanner.
+     * Collect unreachable objects from explicit roots, precise JIT frame maps,
+     * and an optional register snapshot captured at a JIT safepoint.
      */
-    void collectYoung() {
+    void collectWithPreciseRoots(bool full, const uintptr_t* regs = nullptr, size_t regCount = 0) {
         if (isGCLocked()) return;
         collectCount++;
         markWorklist.clear();
         markFromRoots();
-        scanStackRoots();
+        markPreciseFrames(regs, regCount);
         drainMarkWorklist();
-        sweep(false);
+        sweep(full);
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
         verifyCollectInvariantsOrAbort();
     }
 
-    /**
-     * Full garbage collection pass.
-     */
+    void collectYoung() {
+        if (nvaGcRuntimeGuardDepth != 0) return;
+        collectWithPreciseRoots(false);
+    }
+
     void collectFull() {
-        if (isGCLocked()) return;
-        collectCount++;
-        markWorklist.clear();
-        markFromRoots();
-        scanStackRoots();
-        drainMarkWorklist();
-        sweep(true);
-        allocsSinceCollect = 0;
-        bytesSinceCollect = 0;
-        verifyCollectInvariantsOrAbort();
+        if (nvaGcRuntimeGuardDepth != 0) return;
+        collectWithPreciseRoots(true);
+    }
+
+    bool shouldCollectAtSafepoint() const {
+        if (isGCLocked() || nvaGcRuntimeGuardDepth != 0) return false;
+#ifdef NEVAARIZE_STRESS_GC
+        return allocsSinceCollect >= 2;
+#else
+        size_t byteLimit = std::max(INITIAL_BYTE_THRESHOLD, liveBytes);
+        size_t allocLimit = std::max(INITIAL_ALLOC_THRESHOLD, liveObjects);
+        if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit) return true;
+        if (byteBudget != 0) {
+            size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
+            if (remaining == 0 || bytesSinceCollect >= remaining / 2) return true;
+        }
+        return false;
+#endif
+    }
+
+    void safepoint(const uintptr_t* regs, size_t regCount) {
+        if (!shouldCollectAtSafepoint()) return;
+        collectWithPreciseRoots(false, regs, regCount);
     }
 
     /**
@@ -829,6 +804,7 @@ public:
     size_t getTotalAllocated() const { return totalAllocated; }
     size_t getCollectCount() const { return collectCount; }
     size_t getRootCount() const { return roots.size(); }
+    size_t getPreciseFrameDepth() const { return preciseFrames.size(); }
     size_t getLiveObjects() const { return liveObjects; }
     size_t getLiveBytes() const { return liveBytes; }
     bool isTrackedPayload(uintptr_t addr) const { return containsPayload(addr); }
@@ -950,6 +926,11 @@ private:
     GCHeader* objectList;
     std::vector<void**> roots;
     std::vector<GCHeader*> markWorklist;
+    struct PreciseFrame {
+        void* rbp;
+        size_t bytes;
+    };
+    std::vector<PreciseFrame> preciseFrames;
     void* stackTop;
     size_t gcInhibitCount;
     std::vector<uintptr_t> buckets;
