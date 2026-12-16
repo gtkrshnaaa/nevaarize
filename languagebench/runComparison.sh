@@ -10,12 +10,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for tool in make clang++ gcc rustc zig go javac java node php lua5.4 luajit python3; do
+for tool in make clang++ gcc rustc zig go javac java node php lua5.4 luajit python3 taskset timeout; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Missing required benchmark tool: $tool" >&2
         exit 1
     fi
 done
+
+BENCH_CPU="${BENCH_CPU:-0}"
+
+# Warm the pinned benchmark core before any language runs so turbo frequency
+# and cache state are equivalent for the first measured process.
+timeout 1 taskset -c "$BENCH_CPU" yes >/dev/null 2>&1 || true
 
 # Build Nevaarize first
 cd "$ROOT_DIR" && make -s
@@ -30,7 +36,7 @@ OS_INFO=$(cat /etc/os-release | grep PRETTY_NAME | cut -d '"' -f 2)
 
 # Resource Monitor Wrapper function
 function run_bench() {
-    /usr/bin/time -f "\n[System Resources]\n  Peak RAM : %M KB\n  CPU Load : %P\n  Total Time: %e s" "$@" 2>&1
+    /usr/bin/time -f "\n[System Resources]\n  Peak RAM : %M KB\n  CPU Load : %P\n  Total Time: %e s" taskset -c "$BENCH_CPU" "$@" 2>&1
 }
 
 {
