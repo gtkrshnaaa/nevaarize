@@ -121,10 +121,10 @@ public:
 
 private:
     struct InlineEntry {
-        uint16_t nameLength = 0;
-        uint16_t valueLength = 0;
-        char name[INLINE_NAME_BYTES] = {};
-        char value[INLINE_VALUE_BYTES] = {};
+        uint16_t nameLength;
+        uint16_t valueLength;
+        char name[INLINE_NAME_BYTES];
+        char value[INLINE_VALUE_BYTES];
     };
     InlineEntry inlineEntries[INLINE_CAPACITY];
     size_t inlineCount = 0;
@@ -276,7 +276,7 @@ private:
         }
     }
 
-    char inlineData[INLINE_CAPACITY] = {};
+    char inlineData[INLINE_CAPACITY];
     size_t inlineSize = 0;
     bool heapMode = false;
     std::string heapData;
@@ -291,8 +291,14 @@ struct HTTPResponse {
     HTTPBody body;
     HTTPHeaderList headers;
 
-    void setJSON(const std::string& json);
-    void setText(const std::string& text);
+    [[gnu::always_inline]] void setJSON(const std::string& json) {
+        body = json;
+        headers.setUnchecked("Content-Type", "application/json");
+    }
+    [[gnu::always_inline]] void setText(const std::string& text) {
+        body = text;
+        headers.setUnchecked("Content-Type", "text/plain");
+    }
     void setHeader(std::string_view name, std::string_view value);
     void setStatus(int code, std::string_view text = "");
     void buildInto(std::string& out, bool keepAlive = false) const;
@@ -350,7 +356,8 @@ public:
     /**
      * Register a handler for an arbitrary HTTP method (GET, POST, etc.).
      */
-    void registerRoute(const std::string& method, const std::string& path, HTTPHandler handler);
+    void registerRoute(const std::string& method, const std::string& path,
+                       HTTPHandler handler, uint8_t requestFieldMask = 0x1F);
 
     /**
      * Bind socket and enter listening state. Throws std::runtime_error on failure.
@@ -413,12 +420,23 @@ private:
     std::atomic<uint64_t> routeVersion_{0};
     std::vector<std::thread> workerThreads_;
     std::queue<std::shared_ptr<ClientConnection>> pendingTasks_;
-    std::mutex queueMutex_;
-    std::condition_variable queueCv_;
-    bool queueStopping_ = false;
+    std::atomic_flag queueSpin_ = ATOMIC_FLAG_INIT;
+    std::atomic<int> queuedCount_{0};
+    std::atomic<int> waitingWorkers_{0};
+    std::mutex waitMutex_;
+    std::condition_variable waitCv_;
+    std::atomic<bool> queueStopping_{false};
+    int wakePipeRead_ = -1;
+    int wakePipeWrite_ = -1;
+    std::mutex idleMutex_;
+    std::vector<std::shared_ptr<ClientConnection>> idleConnections_;
     std::atomic<bool> running_;
-    std::mutex routesMutex_;
-    std::unordered_map<std::string, std::unordered_map<std::string, HTTPHandler>> routes_;
+    struct RouteEntry {
+        HTTPHandler handler;
+        uint8_t requestFieldMask = 0x1F;
+    };
+    mutable std::mutex routesMutex_;
+    std::unordered_map<std::string, std::unordered_map<std::string, RouteEntry>> routes_;
     std::thread serverThread_;
     std::atomic<int64_t> activeClients_{0};
     std::atomic<int64_t> acceptedClients_{0};
@@ -432,14 +450,17 @@ private:
     std::condition_variable clientsCv_;
 
     void acceptLoop();
-    bool handleClientRequest(ClientConnection& conn);
+    int handleClientRequest(ClientConnection& conn);
+    const HTTPHandler* resolveRoute(const HTTPRequest& req, uint8_t& requestFieldMask) const;
     void closeConnection(ClientConnection& conn);
     bool parseRequestHead(std::string_view raw, HTTPRequest& req, HTTPRequestHead& head,
-                          int& errorStatus) const;
+                          int& errorStatus, const HTTPHandler** routeHandlerOut = nullptr) const;
     bool sendResponse(int clientSocket, const std::string& response, int64_t timeoutMs);
     void startWorkers();
     void stopWorkers();
     bool enqueueConnection(std::shared_ptr<ClientConnection> conn);
+    bool scheduleIdle(std::shared_ptr<ClientConnection> conn);
+    void wakePoller();
     void workerLoop();
 };
 

@@ -42,14 +42,6 @@ int64_t steadyNowMs() {
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-int pollTimeoutMs(int64_t deadlineMs, int64_t timeoutMs) {
-    if (timeoutMs <= 0) return -1;
-    int64_t remaining = deadlineMs - steadyNowMs();
-    if (remaining <= 0) return 0;
-    if (remaining > std::numeric_limits<int>::max()) return std::numeric_limits<int>::max();
-    return static_cast<int>(remaining);
-}
-
 [[gnu::always_inline]] constexpr char asciiLowerChar(char ch) {
     return (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch;
 }
@@ -59,8 +51,8 @@ int pollTimeoutMs(int64_t deadlineMs, int64_t timeoutMs) {
 }
 
 struct AsciiValidationTables {
-    bool token[256] = {};
-    bool headerValue[256] = {};
+    uint8_t token[256] = {};
+    uint8_t headerValue[256] = {};
     constexpr AsciiValidationTables() {
         for (int c = 'a'; c <= 'z'; ++c) token[c] = true;
         for (int c = 'A'; c <= 'Z'; ++c) token[c] = true;
@@ -76,30 +68,54 @@ struct AsciiValidationTables {
 
 inline constexpr AsciiValidationTables kAsciiValidation{};
 
-[[gnu::always_inline]] constexpr bool isTokenChar(unsigned char ch) {
+[[gnu::always_inline]] constexpr uint8_t isTokenChar(unsigned char ch) {
     return kAsciiValidation.token[ch];
 }
 
 [[gnu::always_inline]] bool isValidToken(std::string_view value) {
-    if (value.empty()) return false;
-    for (unsigned char ch : value) {
-        if (!isTokenChar(ch)) return false;
+    const size_t length = value.size();
+    if (length == 0) return false;
+    const unsigned char* data = reinterpret_cast<const unsigned char*>(value.data());
+    size_t i = 0;
+    for (; i + 4 <= length; i += 4) {
+        if (!(isTokenChar(data[i]) & isTokenChar(data[i + 1]) &
+              isTokenChar(data[i + 2]) & isTokenChar(data[i + 3]))) {
+            return false;
+        }
+    }
+    for (; i < length; ++i) {
+        if (!isTokenChar(data[i])) return false;
+    }
+    return true;
+}
+
+[[gnu::always_inline]] bool isValidHeaderValueRange(const char* data, size_t length) {
+    const unsigned char* bytes = reinterpret_cast<const unsigned char*>(data);
+    size_t i = 0;
+    for (; i + 4 <= length; i += 4) {
+        if (!(kAsciiValidation.headerValue[bytes[i]] &
+              kAsciiValidation.headerValue[bytes[i + 1]] &
+              kAsciiValidation.headerValue[bytes[i + 2]] &
+              kAsciiValidation.headerValue[bytes[i + 3]])) {
+            return false;
+        }
+    }
+    for (; i < length; ++i) {
+        if (!kAsciiValidation.headerValue[bytes[i]]) return false;
     }
     return true;
 }
 
 [[gnu::always_inline]] bool hasInvalidHeaderValue(std::string_view value) {
-    for (unsigned char ch : value) {
-        if (!kAsciiValidation.headerValue[ch]) return true;
-    }
-    return false;
+    return !isValidHeaderValueRange(value.data(), value.size());
 }
 
 template <size_t N>
 [[gnu::always_inline]] bool equalsLowerAscii(std::string_view value, const char (&lowerLiteral)[N]) {
     if (value.size() != N - 1) return false;
     for (size_t i = 0; i < N - 1; ++i) {
-        if (asciiLowerChar(value[i]) != lowerLiteral[i]) return false;
+        if ((static_cast<unsigned char>(value[i]) | 0x20u) !=
+            static_cast<unsigned char>(lowerLiteral[i])) return false;
     }
     return true;
 }
@@ -308,16 +324,6 @@ void HTTPResponse::setHeader(std::string_view name, std::string_view value) {
     headers.set(name, value);
 }
 
-void HTTPResponse::setJSON(const std::string& json) {
-    body = json;
-    headers.setUnchecked("Content-Type", "application/json");
-}
-
-void HTTPResponse::setText(const std::string& text) {
-    body = text;
-    headers.setUnchecked("Content-Type", "text/plain");
-}
-
 void HTTPResponse::setStatus(int code, std::string_view text) {
     statusCode = (code >= 100 && code <= 599) ? code : 500;
     if (!text.empty()) {
@@ -340,6 +346,21 @@ void HTTPResponse::setStatus(int code, std::string_view text) {
 }
 
 [[gnu::always_inline]] static inline char* writeDecimal(char* cursor, unsigned long long value) {
+    if (value < 10) {
+        *cursor++ = static_cast<char>('0' + value);
+        return cursor;
+    }
+    if (value < 100) {
+        *cursor++ = static_cast<char>('0' + value / 10);
+        *cursor++ = static_cast<char>('0' + value % 10);
+        return cursor;
+    }
+    if (value < 1000) {
+        *cursor++ = static_cast<char>('0' + value / 100);
+        *cursor++ = static_cast<char>('0' + (value / 10) % 10);
+        *cursor++ = static_cast<char>('0' + value % 10);
+        return cursor;
+    }
     char digits[24];
     size_t count = 0;
     do {
@@ -348,6 +369,12 @@ void HTTPResponse::setStatus(int code, std::string_view text) {
     } while (value != 0);
     while (count > 0) *cursor++ = digits[--count];
     return cursor;
+}
+
+template <size_t N>
+[[gnu::always_inline]] static inline char* writeLiteralBytes(char* cursor, const char (&literal)[N]) {
+    std::memcpy(cursor, literal, N - 1);
+    return cursor + (N - 1);
 }
 
 void HTTPResponse::buildInto(std::string& out, bool keepAlive) const {
@@ -361,85 +388,54 @@ void HTTPResponse::buildInto(std::string& out, bool keepAlive) const {
             break;
         }
     }
-    char headerScratch[1024];
-    char* cursor = headerScratch;
-    char* const scratchEnd = headerScratch + sizeof(headerScratch);
-    auto writeBytes = [&](const char* data, size_t length) -> bool {
-        if (static_cast<size_t>(scratchEnd - cursor) < length) return false;
-        httpCopyBytes(cursor, data, length);
-        cursor += length;
-        return true;
-    };
-    auto writeLiteral = [&](const char* literal, size_t length) -> bool {
-        return writeBytes(literal, length);
-    };
-    bool fits = writeLiteral("HTTP/1.1 ", 9);
-    if (fits) {
-        if (scratchEnd - cursor < 24) fits = false;
-        else cursor = writeDecimal(cursor, static_cast<unsigned long long>(code));
-    }
-    fits = fits && writeBytes(" ", 1) && writeBytes(reason.data(), reason.size()) &&
-           writeLiteral("\r\n", 2);
+    size_t headerBytes = 15 + reason.size() + 16 + 20 + (keepAlive ? 28 : 23);
     for (size_t i = 0; i < headers.size(); ++i) {
-        if (!fits) break;
-        HTTPHeaderView header = headers.at(i);
-        std::string_view key = header.name;
-        std::string_view value = header.value;
-        if (equalsLowerAscii(key, "content-length") || equalsLowerAscii(key, "connection") ||
-            equalsLowerAscii(key, "transfer-encoding")) {
+        const HTTPHeaderView entry = headers.at(i);
+        if (equalsLowerAscii(entry.name, "content-length") ||
+            equalsLowerAscii(entry.name, "connection") ||
+            equalsLowerAscii(entry.name, "transfer-encoding")) {
             continue;
         }
-        fits = writeBytes(key.data(), key.size()) && writeLiteral(": ", 2) &&
-               writeBytes(value.data(), value.size()) && writeLiteral("\r\n", 2);
+        headerBytes += entry.name.size() + 2 + entry.value.size() + 2;
     }
-    fits = fits && writeLiteral("Content-Length: ", 16);
-    if (fits) {
-        if (scratchEnd - cursor < 24) fits = false;
-        else cursor = writeDecimal(cursor, static_cast<unsigned long long>(body.size()));
-    }
-    fits = fits && writeLiteral(keepAlive ? "\r\nConnection: keep-alive\r\n\r\n"
-                                  : "\r\nConnection: close\r\n\r\n",
-                         keepAlive ? 28 : 23);
-    if (fits) {
-        size_t headerLength = static_cast<size_t>(cursor - headerScratch);
-        size_t totalLength = headerLength + body.size();
-        out.resize_and_overwrite(totalLength, [&](char* data, size_t) {
-            if (headerLength > 0) httpCopyBytes(data, headerScratch, headerLength);
-            if (!body.empty()) httpCopyBytes(data + headerLength, body.data(), body.size());
-            return totalLength;
-        });
-        return;
-    }
-    std::string fallback;
-    fallback.reserve(body.size() + headers.size() * 48 + 128);
-    fallback += "HTTP/1.1 ";
-    char numberBuffer[32];
-    auto numberResult = std::to_chars(numberBuffer, numberBuffer + sizeof(numberBuffer), code);
-    fallback.append(numberBuffer, static_cast<size_t>(numberResult.ptr - numberBuffer));
-    fallback.push_back(' ');
-    fallback.append(reason.data(), reason.size());
-    fallback += "\r\n";
-    for (size_t i = 0; i < headers.size(); ++i) {
-        HTTPHeaderView header = headers.at(i);
-        std::string_view key = header.name;
-        std::string_view value = header.value;
-        if (equalsLowerAscii(key, "content-length") || equalsLowerAscii(key, "connection") ||
-            equalsLowerAscii(key, "transfer-encoding")) {
-            continue;
+    size_t totalCapacity = headerBytes + body.size();
+    out.resize_and_overwrite(totalCapacity, [&](char* data, size_t) {
+        char* cursor = data;
+        cursor = writeLiteralBytes(cursor, "HTTP/1.1 ");
+        cursor = writeDecimal(cursor, static_cast<unsigned long long>(code));
+        *cursor++ = ' ';
+        if (!reason.empty()) {
+            httpCopyBytes(cursor, reason.data(), reason.size());
+            cursor += reason.size();
         }
-        fallback += key;
-        fallback += ": ";
-        fallback += value;
-        fallback += "\r\n";
-    }
-    fallback += "Content-Length: ";
-    numberResult = std::to_chars(numberBuffer, numberBuffer + sizeof(numberBuffer), body.size());
-    fallback.append(numberBuffer, static_cast<size_t>(numberResult.ptr - numberBuffer));
-    fallback += "\r\n";
-    fallback += keepAlive ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
-    fallback += "\r\n";
-    if (!body.empty()) fallback.append(body.data(), body.size());
-    out = std::move(fallback);
+        cursor = writeLiteralBytes(cursor, "\r\n");
+        for (size_t i = 0; i < headers.size(); ++i) {
+            const HTTPHeaderView entry = headers.at(i);
+            if (equalsLowerAscii(entry.name, "content-length") ||
+                equalsLowerAscii(entry.name, "connection") ||
+                equalsLowerAscii(entry.name, "transfer-encoding")) {
+                continue;
+            }
+            httpCopyBytes(cursor, entry.name.data(), entry.name.size());
+            cursor += entry.name.size();
+            cursor = writeLiteralBytes(cursor, ": ");
+            httpCopyBytes(cursor, entry.value.data(), entry.value.size());
+            cursor += entry.value.size();
+            cursor = writeLiteralBytes(cursor, "\r\n");
+        }
+        cursor = writeLiteralBytes(cursor, "Content-Length: ");
+        cursor = writeDecimal(cursor, static_cast<unsigned long long>(body.size()));
+        if (keepAlive) {
+            cursor = writeLiteralBytes(cursor, "\r\nConnection: keep-alive\r\n\r\n");
+        } else {
+            cursor = writeLiteralBytes(cursor, "\r\nConnection: close\r\n\r\n");
+        }
+        if (!body.empty()) {
+            httpCopyBytes(cursor, body.data(), body.size());
+            cursor += body.size();
+        }
+        return static_cast<size_t>(cursor - data);
+    });
 }
 
 std::string HTTPResponse::build(bool keepAlive) const {
@@ -511,13 +507,61 @@ void HTTPServer::post(const std::string& path, HTTPHandler handler) {
     registerRoute("POST", path, std::move(handler));
 }
 
-void HTTPServer::registerRoute(const std::string& method, const std::string& path, HTTPHandler handler) {
+void HTTPServer::registerRoute(const std::string& method, const std::string& path,
+                               HTTPHandler handler, uint8_t requestFieldMask) {
     std::string upperMethod = method.empty() ? "GET" : method;
     for (char& ch : upperMethod) ch = asciiUpperChar(ch);
     std::string normalizedPath = path.empty() ? "/" : path;
     std::lock_guard<std::mutex> lock(routesMutex_);
-    routes_[upperMethod][normalizedPath] = std::move(handler);
+    RouteEntry entry;
+    entry.handler = std::move(handler);
+    entry.requestFieldMask = requestFieldMask;
+    routes_[upperMethod][normalizedPath] = std::move(entry);
     routeVersion_.fetch_add(1, std::memory_order_release);
+}
+
+const HTTPHandler* HTTPServer::resolveRoute(const HTTPRequest& req, uint8_t& requestFieldMask) const {
+    struct RouteCacheEntry {
+        const HTTPServer* server = nullptr;
+        uint64_t instanceId = 0;
+        uint64_t version = 0;
+        std::string method;
+        std::string path;
+        HTTPHandler handler;
+        uint8_t requestMask = 0;
+    };
+    thread_local RouteCacheEntry cache;
+    const uint64_t currentVersion = routeVersion_.load(std::memory_order_acquire);
+    auto sameText = [](const std::string& a, const std::string& b) {
+        return a.size() == b.size() &&
+               (a.empty() || std::memcmp(a.data(), b.data(), a.size()) == 0);
+    };
+    if (!(cache.server == this && cache.instanceId == instanceId_ &&
+          cache.version == currentVersion &&
+          sameText(cache.method, req.method) && sameText(cache.path, req.path))) {
+        std::lock_guard<std::mutex> lock(routesMutex_);
+        auto methodIt = routes_.find(req.method);
+        if (methodIt != routes_.end()) {
+            auto pathIt = methodIt->second.find(req.path);
+            if (pathIt != methodIt->second.end()) {
+                cache.handler = pathIt->second.handler;
+                cache.requestMask = pathIt->second.requestFieldMask;
+            } else {
+                cache.handler = nullptr;
+                cache.requestMask = 0;
+            }
+        } else {
+            cache.handler = nullptr;
+            cache.requestMask = 0;
+        }
+        cache.server = this;
+        cache.instanceId = instanceId_;
+        cache.version = currentVersion;
+        cache.method = req.method;
+        cache.path = req.path;
+    }
+    requestFieldMask = cache.requestMask;
+    return cache.handler ? &cache.handler : nullptr;
 }
 
 [[gnu::always_inline]] static inline void assignStringBytes(std::string& target, const char* data, size_t length) {
@@ -547,8 +591,52 @@ void HTTPServer::registerRoute(const std::string& method, const std::string& pat
     return std::string_view::npos;
 }
 
+[[gnu::noinline]] static size_t parseQueryInto(std::string_view queryStr, HTTPRequest& req) {
+    size_t queryCount = 0;
+    size_t pairStart = 0;
+    while (pairStart <= queryStr.size()) {
+        size_t amp = findChar(queryStr, '&', pairStart);
+        std::string_view pair = amp == std::string_view::npos
+            ? queryStr.substr(pairStart)
+            : queryStr.substr(pairStart, amp - pairStart);
+        if (!pair.empty()) {
+            size_t eqPos = findChar(pair, '=');
+            std::string key;
+            std::string value;
+            if (eqPos != std::string_view::npos) {
+                key = decodeQueryComponent(pair.substr(0, eqPos));
+                value = decodeQueryComponent(pair.substr(eqPos + 1));
+            } else {
+                key = decodeQueryComponent(pair);
+            }
+            bool updated = false;
+            for (size_t idx = 0; idx < queryCount; ++idx) {
+                auto& entry = req.query[idx];
+                if (entry.first == key) {
+                    entry.second = std::move(value);
+                    updated = true;
+                    break;
+                }
+            }
+            if (!updated) {
+                if (queryCount < req.query.size()) {
+                    req.query[queryCount].first = std::move(key);
+                    req.query[queryCount].second = std::move(value);
+                } else {
+                    req.query.emplace_back(std::move(key), std::move(value));
+                }
+                ++queryCount;
+            }
+        }
+        if (amp == std::string_view::npos) break;
+        pairStart = amp + 1;
+    }
+    return queryCount;
+}
+
 bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
-                                    HTTPRequestHead& head, int& errorStatus) const {
+                                    HTTPRequestHead& head, int& errorStatus,
+                                    const HTTPHandler** routeHandlerOut) const {
     head = HTTPRequestHead{};
     const size_t rawSize = raw.size();
     size_t lineEnd = findCRLF(raw);
@@ -582,54 +670,22 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
     }
     head.http11 = http11;
     assignStringBytes(req.method, methodView.data(), methodView.size());
+    size_t cursor = lineEnd == rawSize ? rawSize : lineEnd + 2;
 
     size_t queryPos = findChar(target, '?');
     size_t queryCount = 0;
     if (queryPos != std::string_view::npos) {
         assignStringBytes(req.path, target.data(), queryPos);
-        std::string_view queryStr = target.substr(queryPos + 1);
-        size_t pairStart = 0;
-        while (pairStart <= queryStr.size()) {
-            size_t amp = findChar(queryStr, '&', pairStart);
-            std::string_view pair = amp == std::string_view::npos
-                ? queryStr.substr(pairStart)
-                : queryStr.substr(pairStart, amp - pairStart);
-            if (!pair.empty()) {
-                size_t eqPos = findChar(pair, '=');
-                std::string key;
-                std::string value;
-                if (eqPos != std::string_view::npos) {
-                    key = decodeQueryComponent(pair.substr(0, eqPos));
-                    value = decodeQueryComponent(pair.substr(eqPos + 1));
-                } else {
-                    key = decodeQueryComponent(pair);
-                }
-                bool updated = false;
-                for (size_t idx = 0; idx < queryCount; ++idx) {
-                    auto& entry = req.query[idx];
-                    if (entry.first == key) {
-                        entry.second = std::move(value);
-                        updated = true;
-                        break;
-                    }
-                }
-                if (!updated) {
-                    if (queryCount < req.query.size()) {
-                        req.query[queryCount].first = std::move(key);
-                        req.query[queryCount].second = std::move(value);
-                    } else {
-                        req.query.emplace_back(std::move(key), std::move(value));
-                    }
-                    ++queryCount;
-                }
-            }
-            if (amp == std::string_view::npos) break;
-            pairStart = amp + 1;
-        }
+        queryCount = parseQueryInto(target.substr(queryPos + 1), req);
     } else {
         assignStringBytes(req.path, target.data(), target.size());
     }
     if (req.query.size() != queryCount) req.query.resize(queryCount);
+
+    uint8_t routeMask = 0;
+    const HTTPHandler* resolvedHandler = resolveRoute(req, routeMask);
+    if (routeHandlerOut) *routeHandlerOut = resolvedHandler;
+    const bool storeHeaders = (routeMask & 8) != 0;
 
     bool haveContentLength = false;
     bool haveTransferEncoding = false;
@@ -637,7 +693,8 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
     bool haveHost = false;
     size_t contentLength = 0;
     size_t headerCount = 0;
-    size_t cursor = lineEnd == rawSize ? rawSize : lineEnd + 2;
+    char loweredStack[128];
+    std::string loweredHeap;
     while (cursor < rawSize) {
         size_t nextEnd = findCRLF(raw, cursor);
         std::string_view line = nextEnd == std::string_view::npos
@@ -657,13 +714,20 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
         }
         size_t valueBegin = colon + 1;
         size_t valueEnd = line.size();
-        while (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) ++valueBegin;
-        while (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t')) --valueEnd;
-        std::string_view value = line.substr(valueBegin, valueEnd - valueBegin);
-        if (hasInvalidHeaderValue(value)) {
+        if (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) {
+            ++valueBegin;
+            while (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) ++valueBegin;
+        }
+        if (!isValidHeaderValueRange(line.data() + valueBegin, valueEnd - valueBegin)) {
             errorStatus = 400;
             return false;
         }
+        if (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t')) {
+            do {
+                --valueEnd;
+            } while (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t'));
+        }
+        std::string_view value = line.substr(valueBegin, valueEnd - valueBegin);
         size_t nameSize = name.size();
         if (nameSize == 4) {
             if (equalsLowerAscii(name, "host")) {
@@ -715,18 +779,21 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
                 if (containsLowerAsciiToken(value, "keep-alive")) head.connectionKeepAlive = true;
             }
         }
+        if (!storeHeaders) continue;
+        const char* lowerName = nullptr;
+        if (nameSize <= sizeof(loweredStack)) {
+            for (size_t i = 0; i < nameSize; ++i) loweredStack[i] = asciiLowerChar(name[i]);
+            lowerName = loweredStack;
+        } else {
+            loweredHeap.resize(nameSize);
+            for (size_t i = 0; i < nameSize; ++i) loweredHeap[i] = asciiLowerChar(name[i]);
+            lowerName = loweredHeap.data();
+        }
         bool updated = false;
         for (size_t idx = 0; idx < headerCount; ++idx) {
             auto& entry = req.headers[idx];
-            if (entry.first.size() != nameSize) continue;
-            bool equal = true;
-            for (size_t i = 0; i < nameSize; ++i) {
-                if (entry.first[i] != asciiLowerChar(name[i])) {
-                    equal = false;
-                    break;
-                }
-            }
-            if (equal) {
+            if (entry.first.size() == nameSize &&
+                std::memcmp(entry.first.data(), lowerName, nameSize) == 0) {
                 assignStringBytes(entry.second, value.data(), value.size());
                 updated = true;
                 break;
@@ -735,22 +802,16 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
         if (!updated) {
             if (headerCount < req.headers.size()) {
                 auto& entry = req.headers[headerCount];
-                if (entry.first.size() != nameSize) entry.first.resize(nameSize);
-                char* keyData = entry.first.data();
-                for (size_t i = 0; i < nameSize; ++i) keyData[i] = asciiLowerChar(name[i]);
+                assignStringBytes(entry.first, lowerName, nameSize);
                 assignStringBytes(entry.second, value.data(), value.size());
             } else {
-                std::string key;
-                key.resize(nameSize);
-                for (size_t i = 0; i < nameSize; ++i) key[i] = asciiLowerChar(name[i]);
-                std::string headerValue;
-                assignStringBytes(headerValue, value.data(), value.size());
-                req.headers.emplace_back(std::move(key), std::move(headerValue));
+                req.headers.emplace_back(std::string(lowerName, nameSize),
+                                         std::string(value.data(), value.size()));
             }
             ++headerCount;
         }
     }
-    if (req.headers.size() != headerCount) req.headers.resize(headerCount);
+    if (storeHeaders && req.headers.size() != headerCount) req.headers.resize(headerCount);
     if (haveTransferEncoding && haveContentLength) {
         errorStatus = 400;
         return false;
@@ -769,7 +830,9 @@ bool HTTPServer::sendResponse(int clientSocket, const std::string& response, int
 
 void HTTPServer::startWorkers() {
     if (!workerThreads_.empty()) return;
-    queueStopping_ = false;
+    queueStopping_.store(false, std::memory_order_release);
+    queuedCount_.store(0, std::memory_order_release);
+    waitingWorkers_.store(0, std::memory_order_release);
     workerThreads_.reserve(workerCount_);
     for (size_t i = 0; i < workerCount_; ++i) {
         workerThreads_.emplace_back([this]() { workerLoop(); });
@@ -777,37 +840,76 @@ void HTTPServer::startWorkers() {
 }
 
 void HTTPServer::stopWorkers() {
+    queueStopping_.store(true, std::memory_order_release);
     {
-        std::lock_guard<std::mutex> lock(queueMutex_);
-        queueStopping_ = true;
+        std::lock_guard<std::mutex> lock(waitMutex_);
     }
-    queueCv_.notify_all();
+    waitCv_.notify_all();
     for (auto& worker : workerThreads_) {
         if (worker.joinable()) worker.join();
     }
     workerThreads_.clear();
 }
 
+static inline void lockSpin(std::atomic_flag& flag) {
+    while (flag.test_and_set(std::memory_order_acquire)) {
+#if defined(__x86_64__)
+        __builtin_ia32_pause();
+#endif
+    }
+}
+
 void HTTPServer::workerLoop() {
     while (true) {
         std::shared_ptr<ClientConnection> connection;
-        {
-            std::unique_lock<std::mutex> lock(queueMutex_);
-            queueCv_.wait(lock, [this]() {
-                return queueStopping_ || !pendingTasks_.empty();
-            });
-            if (queueStopping_ && pendingTasks_.empty()) return;
+        bool gotTask = false;
+        lockSpin(queueSpin_);
+        if (!pendingTasks_.empty()) {
             connection = std::move(pendingTasks_.front());
             pendingTasks_.pop();
+            queuedCount_.fetch_sub(1, std::memory_order_release);
+            gotTask = true;
         }
-        bool keepAlive = false;
+        queueSpin_.clear(std::memory_order_release);
+        if (!gotTask) {
+            std::unique_lock<std::mutex> waitLock(waitMutex_);
+            waitingWorkers_.fetch_add(1, std::memory_order_acq_rel);
+            lockSpin(queueSpin_);
+            if (!pendingTasks_.empty()) {
+                connection = std::move(pendingTasks_.front());
+                pendingTasks_.pop();
+                queuedCount_.fetch_sub(1, std::memory_order_release);
+                gotTask = true;
+            }
+            queueSpin_.clear(std::memory_order_release);
+            if (!gotTask) {
+                waitCv_.wait(waitLock, [this]() {
+                    return queueStopping_.load(std::memory_order_acquire) ||
+                           queuedCount_.load(std::memory_order_acquire) > 0;
+                });
+            }
+            waitingWorkers_.fetch_sub(1, std::memory_order_acq_rel);
+            if (!gotTask) {
+                if (queueStopping_.load(std::memory_order_acquire) &&
+                    queuedCount_.load(std::memory_order_acquire) == 0) {
+                    lockSpin(queueSpin_);
+                    bool empty = pendingTasks_.empty();
+                    queueSpin_.clear(std::memory_order_release);
+                    if (empty) return;
+                }
+                continue;
+            }
+        }
+        int status = 0;
         try {
-            keepAlive = handleClientRequest(*connection);
+            status = handleClientRequest(*connection);
         } catch (...) {
-            keepAlive = false;
+            status = 0;
         }
-        if (keepAlive && running_.load()) {
+        if (status == 1 && running_.load()) {
             if (enqueueConnection(connection)) continue;
+        } else if (status == 2 && running_.load()) {
+            if (scheduleIdle(connection)) continue;
         }
         closeConnection(*connection);
         activeClients_.fetch_sub(1);
@@ -816,12 +918,35 @@ void HTTPServer::workerLoop() {
 }
 
 bool HTTPServer::enqueueConnection(std::shared_ptr<ClientConnection> connection) {
-    {
-        std::lock_guard<std::mutex> lock(queueMutex_);
-        if (queueStopping_ || !running_.load()) return false;
-        pendingTasks_.emplace(std::move(connection));
+    lockSpin(queueSpin_);
+    if (queueStopping_.load(std::memory_order_relaxed) || !running_.load(std::memory_order_relaxed)) {
+        queueSpin_.clear(std::memory_order_release);
+        return false;
     }
-    queueCv_.notify_one();
+    pendingTasks_.emplace(std::move(connection));
+    queuedCount_.fetch_add(1, std::memory_order_release);
+    queueSpin_.clear(std::memory_order_release);
+    if (waitingWorkers_.load(std::memory_order_acquire) > 0) {
+        std::lock_guard<std::mutex> lock(waitMutex_);
+        waitCv_.notify_one();
+    }
+    return true;
+}
+
+void HTTPServer::wakePoller() {
+    if (wakePipeWrite_ < 0) return;
+    char signal = 1;
+    ssize_t ignored = ::write(wakePipeWrite_, &signal, 1);
+    (void)ignored;
+}
+
+bool HTTPServer::scheduleIdle(std::shared_ptr<ClientConnection> connection) {
+    {
+        std::lock_guard<std::mutex> lock(idleMutex_);
+        if (!running_.load() || queueStopping_.load(std::memory_order_acquire)) return false;
+        idleConnections_.push_back(std::move(connection));
+    }
+    wakePoller();
     return true;
 }
 
@@ -832,10 +957,10 @@ void HTTPServer::closeConnection(ClientConnection& conn) {
     }
 }
 
-bool HTTPServer::handleClientRequest(ClientConnection& conn) {
+int HTTPServer::handleClientRequest(ClientConnection& conn) {
 #ifdef __linux__
     const int clientSocket = conn.fd;
-    if (clientSocket < 0) return false;
+    if (clientSocket < 0) return 0;
 
     auto sendSimple = [&](int status, const char* statusText, const std::string& body) -> bool {
         HTTPResponse res;
@@ -858,6 +983,7 @@ bool HTTPServer::handleClientRequest(ClientConnection& conn) {
     size_t contentLength = 0;
     bool chunked = false;
     size_t chunkConsumed = 0;
+    const HTTPHandler* cachedHandler = nullptr;
     const bool firstRequest = (conn.requestsServed == 0);
     int64_t requestDeadline = 0;
 
@@ -877,7 +1003,7 @@ bool HTTPServer::handleClientRequest(ClientConnection& conn) {
                     break;
                 }
                 if (!parseRequestHead(std::string_view(rawRequest.data(), headerEnd),
-                                      req, head, errorStatus)) {
+                                      req, head, errorStatus, &cachedHandler)) {
                     invalidRequest = true;
                     break;
                 }
@@ -916,33 +1042,15 @@ bool HTTPServer::handleClientRequest(ClientConnection& conn) {
             } else {
                 size_t bodyStart = headerEnd + 4;
                 if (rawRequest.size() >= bodyStart + contentLength) {
-                    assignStringBytes(req.body, rawRequest.data() + bodyStart, contentLength);
+                    if (contentLength > 0) {
+                        assignStringBytes(req.body, rawRequest.data() + bodyStart, contentLength);
+                    }
                     complete = true;
                 }
             }
         }
         if (complete) break;
 
-        if (!rawRequest.empty() && readTimeoutMs_ > 0) {
-            if (requestDeadline == 0) requestDeadline = steadyNowMs() + readTimeoutMs_;
-            int timeoutForPoll = pollTimeoutMs(requestDeadline, readTimeoutMs_);
-            if (timeoutForPoll == 0) {
-                timedOut = true;
-                break;
-            }
-            pollfd pfd{};
-            pfd.fd = clientSocket;
-            pfd.events = POLLIN;
-            int ready = ::poll(&pfd, 1, timeoutForPoll);
-            if (ready < 0) {
-                if (errno == EINTR) continue;
-                break;
-            }
-            if (ready == 0) {
-                timedOut = true;
-                break;
-            }
-        }
         ssize_t bytesRead = ::recv(clientSocket, buffer, sizeof(buffer), 0);
         if (bytesRead > 0) {
             rawRequest.append(buffer, static_cast<size_t>(bytesRead));
@@ -952,8 +1060,17 @@ bool HTTPServer::handleClientRequest(ClientConnection& conn) {
         if (bytesRead == 0) break;
         if (errno == EINTR) continue;
         if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            timedOut = true;
-            break;
+            if (rawRequest.empty() && !headersParsed && conn.requestsServed > 0) {
+                return 2;
+            }
+            if (readTimeoutMs_ > 0) {
+                if (requestDeadline == 0) requestDeadline = steadyNowMs() + readTimeoutMs_;
+                if (steadyNowMs() >= requestDeadline) {
+                    timedOut = true;
+                    break;
+                }
+            }
+            continue;
         }
         break;
     }
@@ -964,7 +1081,7 @@ bool HTTPServer::handleClientRequest(ClientConnection& conn) {
         const char* statusText = errorStatus == 413 ? "Payload Too Large" :
                                  errorStatus == 431 ? "Request Header Fields Too Large" : "Bad Request";
         sendSimple(errorStatus, statusText, "request rejected");
-        return false;
+        return 0;
     }
     if (timedOut) {
         if (firstRequest) {
@@ -972,10 +1089,10 @@ bool HTTPServer::handleClientRequest(ClientConnection& conn) {
             rejectedRequests_.fetch_add(1);
             sendSimple(408, "Request Timeout", "request timeout");
         }
-        return false;
+        return 0;
     }
     if (headerEnd == std::string::npos || rawRequest.empty() || !headersParsed) {
-        return false;
+        return 0;
     }
 
     size_t bodyStart = headerEnd + 4;
@@ -984,49 +1101,8 @@ bool HTTPServer::handleClientRequest(ClientConnection& conn) {
     bool keepAlive = keepAliveMaxRequests_ != 0 && head.keepAlive && running_.load() &&
                      conn.requestsServed + 1 < keepAliveMaxRequests_;
 
-    struct RouteCacheEntry {
-        const HTTPServer* server = nullptr;
-        uint64_t instanceId = 0;
-        uint64_t version = 0;
-        std::string method;
-        std::string path;
-        HTTPHandler handler;
-    };
-    thread_local RouteCacheEntry routeCache;
-    const uint64_t currentVersion = routeVersion_.load(std::memory_order_acquire);
-    const HTTPHandler* cachedHandler = nullptr;
-    auto sameText = [](const std::string& a, const std::string& b) {
-        if (a.size() != b.size()) return false;
-        for (size_t i = 0; i < a.size(); ++i) {
-            if (a[i] != b[i]) return false;
-        }
-        return true;
-    };
-    if (routeCache.server == this && routeCache.instanceId == instanceId_ &&
-        routeCache.version == currentVersion &&
-        sameText(routeCache.method, req.method) && sameText(routeCache.path, req.path)) {
-        cachedHandler = &routeCache.handler;
-    } else {
-        HTTPHandler found;
-        {
-            std::lock_guard<std::mutex> lock(routesMutex_);
-            auto methodIt = routes_.find(req.method);
-            if (methodIt != routes_.end()) {
-                auto pathIt = methodIt->second.find(req.path);
-                if (pathIt != methodIt->second.end()) found = pathIt->second;
-            }
-        }
-        routeCache.server = this;
-        routeCache.instanceId = instanceId_;
-        routeCache.version = currentVersion;
-        routeCache.method = req.method;
-        routeCache.path = req.path;
-        routeCache.handler = std::move(found);
-        cachedHandler = &routeCache.handler;
-    }
-
     HTTPResponse res = [&]() -> HTTPResponse {
-        if (!*cachedHandler) {
+        if (!cachedHandler) {
             HTTPResponse missing;
             missing.setStatus(404);
             missing.setJSON("{\"error\":\"Not Found\"}");
@@ -1051,17 +1127,17 @@ bool HTTPServer::handleClientRequest(ClientConnection& conn) {
 
     res.buildInto(responseBuffer, keepAlive);
     if (!sendResponse(clientSocket, responseBuffer, writeTimeoutMs_)) {
-        return false;
+        return 0;
     }
     completedRequests_.fetch_add(1);
     conn.requestsServed++;
-    if (!keepAlive) return false;
+    if (!keepAlive) return 0;
     if (consumed < rawRequest.size()) rawRequest.erase(0, consumed);
     else rawRequest.clear();
-    return true;
+    return 1;
 #else
     (void)conn;
-    return false;
+    return 0;
 #endif
 }
 
@@ -1110,6 +1186,15 @@ bool HTTPServer::bindAndListen() {
         throw std::runtime_error("Failed to bind HTTP server to " + bindAddress_ + ":" + std::to_string(port_));
     }
     serverSocket_ = boundSocket;
+    if (wakePipeRead_ < 0 || wakePipeWrite_ < 0) {
+        int pipeFds[2] = {-1, -1};
+        if (::pipe(pipeFds) == 0) {
+            ::fcntl(pipeFds[0], F_SETFL, O_NONBLOCK);
+            ::fcntl(pipeFds[1], F_SETFL, O_NONBLOCK);
+            wakePipeRead_ = pipeFds[0];
+            wakePipeWrite_ = pipeFds[1];
+        }
+    }
     startWorkers();
     running_.store(true);
     return true;
@@ -1120,14 +1205,72 @@ bool HTTPServer::bindAndListen() {
 
 void HTTPServer::acceptLoop() {
 #ifdef __linux__
+    std::vector<size_t> readyIdleIndices;
     while (running_.load()) {
         int sock = serverSocket_;
         if (sock < 0) break;
-        struct pollfd pfd{};
-        pfd.fd = sock;
-        pfd.events = POLLIN;
-        int ready = ::poll(&pfd, 1, 50);
+        std::vector<std::shared_ptr<ClientConnection>> watched;
+        {
+            std::lock_guard<std::mutex> lock(idleMutex_);
+            watched = idleConnections_;
+        }
+        std::vector<struct pollfd> pfds;
+        pfds.reserve(watched.size() + 2);
+        struct pollfd listenerPfd{};
+        listenerPfd.fd = sock;
+        listenerPfd.events = POLLIN;
+        pfds.push_back(listenerPfd);
+        struct pollfd wakePfd{};
+        wakePfd.fd = wakePipeRead_;
+        wakePfd.events = POLLIN;
+        pfds.push_back(wakePfd);
+        for (const auto& connection : watched) {
+            struct pollfd pfd{};
+            pfd.fd = connection->fd;
+            pfd.events = POLLIN;
+            pfds.push_back(pfd);
+        }
+        int ready = ::poll(pfds.data(), static_cast<nfds_t>(pfds.size()), 50);
         if (ready <= 0) continue;
+        if ((pfds[1].revents & POLLIN) && wakePipeRead_ >= 0) {
+            char drain[64];
+            while (::read(wakePipeRead_, drain, sizeof(drain)) > 0) {}
+        }
+        readyIdleIndices.clear();
+        for (size_t i = 2; i < pfds.size(); ++i) {
+            if (pfds[i].revents & (POLLIN | POLLHUP | POLLERR)) {
+                readyIdleIndices.push_back(i - 2);
+            }
+        }
+        if (!readyIdleIndices.empty()) {
+            std::vector<std::shared_ptr<ClientConnection>> readyConnections;
+            readyConnections.reserve(readyIdleIndices.size());
+            {
+                std::lock_guard<std::mutex> lock(idleMutex_);
+                std::vector<std::shared_ptr<ClientConnection>> remaining;
+                remaining.reserve(idleConnections_.size());
+                for (size_t i = 0; i < idleConnections_.size(); ++i) {
+                    bool isReady = false;
+                    for (size_t idx : readyIdleIndices) {
+                        if (idx < watched.size() && watched[idx] == idleConnections_[i]) {
+                            isReady = true;
+                            break;
+                        }
+                    }
+                    if (isReady) readyConnections.push_back(std::move(idleConnections_[i]));
+                    else if (idleConnections_[i]) remaining.push_back(std::move(idleConnections_[i]));
+                }
+                idleConnections_ = std::move(remaining);
+            }
+            for (auto& connection : readyConnections) {
+                if (!enqueueConnection(std::move(connection))) {
+                    activeClients_.fetch_sub(1);
+                    rejectedRequests_.fetch_add(1);
+                    clientsCv_.notify_all();
+                }
+            }
+        }
+        if (!(pfds[0].revents & POLLIN)) continue;
         if (!running_.load()) break;
 
         sockaddr_storage clientAddr{};
@@ -1137,10 +1280,13 @@ void HTTPServer::acceptLoop() {
         if (clientSocket < 0) continue;
         int nodelay = 1;
         ::setsockopt(clientSocket, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
-        if (readTimeoutMs_ > 0) {
+        {
+            constexpr int64_t kReceivePollTimeoutMs = 50;
+            int64_t sliceMs = readTimeoutMs_ > 0 ? std::min<int64_t>(readTimeoutMs_, kReceivePollTimeoutMs)
+                                                 : kReceivePollTimeoutMs;
             timeval tv{};
-            tv.tv_sec = static_cast<time_t>(readTimeoutMs_ / 1000);
-            tv.tv_usec = static_cast<suseconds_t>((readTimeoutMs_ % 1000) * 1000);
+            tv.tv_sec = static_cast<time_t>(sliceMs / 1000);
+            tv.tv_usec = static_cast<suseconds_t>((sliceMs % 1000) * 1000);
             ::setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         }
         if (writeTimeoutMs_ > 0) {
@@ -1188,7 +1334,15 @@ void HTTPServer::acceptLoop() {
         auto connection = std::make_shared<ClientConnection>();
         connection->fd = clientSocket;
         connection->rawRequest.reserve(256);
-        if (!enqueueConnection(std::move(connection))) {
+        bool addedIdle = false;
+        {
+            std::lock_guard<std::mutex> lock(idleMutex_);
+            if (running_.load() && !queueStopping_.load(std::memory_order_acquire)) {
+                idleConnections_.push_back(std::move(connection));
+                addedIdle = true;
+            }
+        }
+        if (!addedIdle) {
             activeClients_.fetch_sub(1);
             rejectedRequests_.fetch_add(1);
             ::close(clientSocket);
@@ -1222,6 +1376,7 @@ bool HTTPServer::startAsync() {
 
 void HTTPServer::stop() {
     running_.store(false);
+    wakePoller();
 #ifdef __linux__
     int sock = serverSocket_;
     if (sock >= 0) {
@@ -1233,11 +1388,24 @@ void HTTPServer::stop() {
     if (serverThread_.joinable()) {
         serverThread_.join();
     }
+    std::vector<std::shared_ptr<ClientConnection>> idleToClose;
+    {
+        std::lock_guard<std::mutex> lock(idleMutex_);
+        idleToClose.swap(idleConnections_);
+    }
+    for (auto& connection : idleToClose) {
+        if (!connection) continue;
+        closeConnection(*connection);
+        activeClients_.fetch_sub(1);
+    }
+    if (!idleToClose.empty()) clientsCv_.notify_all();
     {
         std::unique_lock<std::mutex> lock(clientsMutex_);
         clientsCv_.wait(lock, [this]() { return activeClients_.load() == 0; });
     }
     stopWorkers();
+    if (wakePipeRead_ >= 0) { ::close(wakePipeRead_); wakePipeRead_ = -1; }
+    if (wakePipeWrite_ >= 0) { ::close(wakePipeWrite_); wakePipeWrite_ = -1; }
 }
 
 // JSON utilities
