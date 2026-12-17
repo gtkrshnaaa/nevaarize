@@ -97,6 +97,8 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 > All benchmark languages were installed from Ubuntu 26.04 repositories and measured in the same resource-capped Docker session. Nevaarize leads all five performance metrics and has the lowest peak RAM.
 >
 > The optimization benchmark was recorded with floating-point loop reassociation enabled (`NEVAARIZE_FLOAT_REASSOC=1`). The default engine mode preserves strict sequential IEEE-754 accumulation rounding and matches the reference evaluator bit-for-bit.
+>
+> Backend HTTP and strict JSON harness comparisons are tracked in [`docs/harness/BENCHMARKS.md`](docs/harness/BENCHMARKS.md). They use held CPU sampling, `VmHWM` peak RSS per fresh server round, and rotate implementation order across rounds; strict default IEEE-754 semantics are active for those runs.
 
 ---
 
