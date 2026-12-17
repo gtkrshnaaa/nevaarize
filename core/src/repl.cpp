@@ -6,42 +6,40 @@
  */
 
 #include "repl.hpp"
+#include "console.hpp"
 #include "lexer.hpp"
 #include "parser.hpp"
-#include <iostream>
+#include "path_util.hpp"
 #include <algorithm>
-#include <filesystem>
-
-namespace fs = std::filesystem;
 
 namespace nevaarize {
 
 Repl::Repl() {
     jit.setReplMode(true);
-    jit.setSourceDir(fs::current_path().string());
+    jit.setSourceDir(nevaarize::path_util::currentPath());
 }
 
 void Repl::printBanner() {
-    std::cout << "\033[1mNevaarize v0.2.3 Interactive REPL (x86-64 Native JIT)\033[0m" << std::endl;
-    std::cout << "Type 'exit' or press Ctrl+D to exit. Type 'help' for commands." << std::endl;
-    std::cout << std::endl;
+    nevaarize::console::out << "\033[1mNevaarize v0.2.3 Interactive REPL (x86-64 Native JIT)\033[0m" << nevaarize::console::endl;
+    nevaarize::console::out << "Type 'exit' or press Ctrl+D to exit. Type 'help' for commands." << nevaarize::console::endl;
+    nevaarize::console::out << nevaarize::console::endl;
 }
 
 void Repl::printHelp() {
-    std::cout << "\033[1mNevaarize REPL Commands:\033[0m" << std::endl;
-    std::cout << "  exit, quit     Exit the interactive REPL session" << std::endl;
-    std::cout << "  help           Display this help summary" << std::endl;
-    std::cout << "  clear          Clear the terminal screen" << std::endl;
-    std::cout << "  reset          Reset execution state and declared variables" << std::endl;
-    std::cout << std::endl;
-    std::cout << "\033[1mLanguage Features:\033[0m" << std::endl;
-    std::cout << "  - Variables:   x = 10; y = 20.5; name = \"nevaarize\"" << std::endl;
-    std::cout << "  - Arrays:      arr = [1, 2, 3]; arr.max(); arr.sum()" << std::endl;
-    std::cout << "  - Functions:   func add(a, b) { return a + b; }" << std::endl;
-    std::cout << "  - Loops:       for i in Range(0, 5) { print(i); }" << std::endl;
-    std::cout << "  - Modules:     import stdlib math as m; m.Sqrt(16)" << std::endl;
-    std::cout << "  - AI Models:   m = ai.Sequential(); m.predict([1.0, 2.0])" << std::endl;
-    std::cout << std::endl;
+    nevaarize::console::out << "\033[1mNevaarize REPL Commands:\033[0m" << nevaarize::console::endl;
+    nevaarize::console::out << "  exit, quit     Exit the interactive REPL session" << nevaarize::console::endl;
+    nevaarize::console::out << "  help           Display this help summary" << nevaarize::console::endl;
+    nevaarize::console::out << "  clear          Clear the terminal screen" << nevaarize::console::endl;
+    nevaarize::console::out << "  reset          Reset execution state and declared variables" << nevaarize::console::endl;
+    nevaarize::console::out << nevaarize::console::endl;
+    nevaarize::console::out << "\033[1mLanguage Features:\033[0m" << nevaarize::console::endl;
+    nevaarize::console::out << "  - Variables:   x = 10; y = 20.5; name = \"nevaarize\"" << nevaarize::console::endl;
+    nevaarize::console::out << "  - Arrays:      arr = [1, 2, 3]; arr.max(); arr.sum()" << nevaarize::console::endl;
+    nevaarize::console::out << "  - Functions:   func add(a, b) { return a + b; }" << nevaarize::console::endl;
+    nevaarize::console::out << "  - Loops:       for i in Range(0, 5) { print(i); }" << nevaarize::console::endl;
+    nevaarize::console::out << "  - Modules:     import stdlib math as m; m.Sqrt(16)" << nevaarize::console::endl;
+    nevaarize::console::out << "  - AI Models:   m = ai.Sequential(); m.predict([1.0, 2.0])" << nevaarize::console::endl;
+    nevaarize::console::out << nevaarize::console::endl;
 }
 
 bool Repl::isInputIncomplete(const std::string& buffer) {
@@ -102,7 +100,7 @@ void Repl::evalLine(const std::string& input) {
 
     if (!lexer.errors().empty()) {
         for (const auto& err : lexer.errors()) {
-            std::cerr << err;
+            nevaarize::console::err << err;
         }
         return;
     }
@@ -112,7 +110,7 @@ void Repl::evalLine(const std::string& input) {
 
     if (parser.hasErrors()) {
         for (const auto& err : parser.errors()) {
-            std::cerr << err;
+            nevaarize::console::err << err;
         }
         return;
     }
@@ -123,7 +121,7 @@ void Repl::evalLine(const std::string& input) {
         auto compiledFn = jit.compile(*ast);
         jit.execute(compiledFn);
     } catch (const std::exception& e) {
-        std::cerr << "\033[1;31mRuntime error:\033[0m " << e.what() << std::endl;
+        nevaarize::console::err << "\033[1;31mRuntime error:\033[0m " << e.what() << nevaarize::console::endl;
     }
 }
 
@@ -134,15 +132,15 @@ int Repl::run() {
 
     while (running) {
         if (accumulated.empty()) {
-            std::cout << "\033[1;32mnevaarize>\033[0m ";
+            nevaarize::console::out << "\033[1;32mnevaarize>\033[0m ";
         } else {
-            std::cout << "\033[1;34m... \033[0m";
+            nevaarize::console::out << "\033[1;34m... \033[0m";
         }
-        std::cout.flush();
+        nevaarize::console::out.flush();
 
         std::string line;
-        if (!std::getline(std::cin, line)) {
-            std::cout << std::endl;
+        if (!nevaarize::console::readLine(line)) {
+            nevaarize::console::out << nevaarize::console::endl;
             break;
         }
 
@@ -162,13 +160,13 @@ int Repl::run() {
             accumulated.clear();
             continue;
         } else if (trimmedLine == "clear") {
-            std::cout << "\033[2J\033[H";
-            std::cout.flush();
+            nevaarize::console::out << "\033[2J\033[H";
+            nevaarize::console::out.flush();
             accumulated.clear();
             continue;
         } else if (trimmedLine == "reset") {
             jit.resetReplState();
-            std::cout << "\033[33mREPL state and variables reset.\033[0m" << std::endl;
+            nevaarize::console::out << "\033[33mREPL state and variables reset.\033[0m" << nevaarize::console::endl;
             accumulated.clear();
             continue;
         }
@@ -177,7 +175,7 @@ int Repl::run() {
             if (!accumulated.empty()) {
                 if (!isInputIncomplete(accumulated) || consecutiveEmptyLines >= 1) {
                     if (isInputIncomplete(accumulated)) {
-                        std::cout << "\033[33mContinuation cancelled.\033[0m" << std::endl;
+                        nevaarize::console::out << "\033[33mContinuation cancelled.\033[0m" << nevaarize::console::endl;
                         accumulated.clear();
                     } else {
                         evalLine(accumulated);

@@ -1,4 +1,6 @@
 #include "jit_internal.hpp"
+#include "console.hpp"
+#include "stdio_io.hpp"
 #include <algorithm>
 #include <memory>
 #include <mutex>
@@ -53,7 +55,8 @@ extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *un
     if (in_jit_execution || jit_recovery_available) {
         siglongjmp(jit_recovery_env, 1);
     }
-    fprintf(stderr, "\n[Nevaarize Core Panic] Fatal hardware trap %d at %p\n", sig, si->si_addr);
+    nevaarize::console::err << "\n[Nevaarize Core Panic] Fatal hardware trap " << sig
+                             << " at " << (si ? si->si_addr : nullptr) << "\n";
     std::abort();
 }
 
@@ -100,22 +103,23 @@ static inline bool jit_is_whole_printable_double(double val) {
 extern "C" void jit_print_double(double val) {
     JITExecutionGuard guard;
     if (jit_is_whole_printable_double(val)) {
-        printf("%.1f\n", val); // Print 1.0 as 1.0 not 1
+        nevaarize::console::out << nevaarize::stdio_io::formatDoubleFixed1(val);
     } else {
-        printf("%g\n", val);
+        nevaarize::console::out << nevaarize::stdio_io::formatDoubleDefault(val);
     }
-    fflush(stdout);
+    nevaarize::console::out << '\n';
+    nevaarize::console::out.flush();
 }
 
 // Helper for JIT to call for float printing (no newline - for multiple args)
 extern "C" void jit_print_double_no_newline(double val) {
     JITExecutionGuard guard;
     if (jit_is_whole_printable_double(val)) {
-        printf("%.1f", val);
+        nevaarize::console::out << nevaarize::stdio_io::formatDoubleFixed1(val);
     } else {
-        printf("%g", val);
+        nevaarize::console::out << nevaarize::stdio_io::formatDoubleDefault(val);
     }
-    fflush(stdout);
+    nevaarize::console::out.flush();
 }
 
 // Helper for JIT to get nanosecond timestamp (for t.nanos())
@@ -156,14 +160,14 @@ extern "C" void jit_unhandled_exception() {
         void* dataPtr = reinterpret_cast<void*>(current_exception_val);
         JITString* str = reinterpret_cast<JITString*>(
             reinterpret_cast<char*>(dataPtr) - offsetof(JITString, data));
-        std::cerr << "Unhandled Exception: ";
-        std::cerr.write(str->data, str->length);
-        std::cerr << std::endl;
+        nevaarize::console::err << "Unhandled Exception: ";
+        nevaarize::console::err.write(str->data, str->length);
+        nevaarize::console::err << nevaarize::console::endl;
     } else if (current_exception_type == 0) {
-        std::cerr << "Unhandled Exception: " << current_exception_val << std::endl;
+        nevaarize::console::err << "Unhandled Exception: " << current_exception_val << nevaarize::console::endl;
     } else {
-        std::cerr << "Unhandled Exception (type=" << current_exception_type
-                  << ", value=" << current_exception_val << ")" << std::endl;
+        nevaarize::console::err << "Unhandled Exception (type=" << current_exception_type
+                  << ", value=" << current_exception_val << ")" << nevaarize::console::endl;
     }
     if (jit_recovery_available) {
         siglongjmp(jit_recovery_env, 2);
@@ -236,19 +240,21 @@ extern "C" void jit_pop_frames_for_rbp(void* targetRbp) {
 extern "C" void jit_print_jitstring_no_newline(void* dataPtr) {
     JITExecutionGuard guard;
     if (!dataPtr) {
-        std::cout << "nil";
-        std::cout.flush();
+        nevaarize::console::out << "nil";
+        nevaarize::console::out.flush();
         return;
     }
     JITString* str = reinterpret_cast<JITString*>(
         reinterpret_cast<char*>(dataPtr) - offsetof(JITString, data));
-    std::cout << std::string(str->data, str->length);
-    std::cout.flush();
+    nevaarize::console::out << std::string(str->data, str->length);
+    nevaarize::console::out.flush();
 }
 
 extern "C" void jit_debug_value_type(int64_t value, int64_t type) {
     JITExecutionGuard guard;
-    std::cout << "DEBUG_JIT: value=0x" << std::hex << value << " type=" << std::dec << type << std::endl;
+    nevaarize::console::out << "DEBUG_JIT: value="
+        << nevaarize::stdio_io::formatHex64(static_cast<uint64_t>(value))
+        << " type=" << type << nevaarize::console::endl;
 }
 
 // Recursive container renderer. Guards against cycles so mutable containers
@@ -265,70 +271,70 @@ static void jit_render_container(int64_t val, int64_t type, size_t depth,
                                  size_t containerCap, std::unordered_set<uint64_t>& active) {
     void* dataPtr = reinterpret_cast<void*>(static_cast<intptr_t>(val));
     if (!dataPtr) {
-        std::printf("nil");
+        nevaarize::console::out << "nil";
         return;
     }
     size_t maxDepth = jit_render_limit("NEVAARIZE_RENDER_MAX_DEPTH");
     if (maxDepth != 0 && depth >= maxDepth) {
-        std::printf(type == 5 ? "[...]" : "{...}");
+        nevaarize::console::out << (type == 5 ? "[...]" : "{...}");
         return;
     }
     uint64_t cycleKey = static_cast<uint64_t>(val) ^ (static_cast<uint64_t>(type) << 56);
     if (!active.insert(cycleKey).second) {
-        std::printf(type == 5 ? "[...]" : "{...}");
+        nevaarize::console::out << (type == 5 ? "[...]" : "{...}");
         return;
     }
 
     if (type == 5) {
         JITArray* arr = jit_array_from_data(dataPtr);
         if (!arr || arr->magic != JIT_ARRAY_MAGIC) {
-            std::printf("[Array at %p]", dataPtr);
+            nevaarize::console::out << "[Array at " << dataPtr << "]";
             active.erase(cycleKey);
             return;
         }
         int64_t size = arr->size > 0 ? arr->size : 0;
-        std::printf("[");
+        nevaarize::console::out << "[";
         for (int64_t i = 0; i < size; ++i) {
-            if (i > 0) std::printf(", ");
+            if (i > 0) nevaarize::console::out << ", ";
             if (containerCap > 0 && static_cast<size_t>(i) >= containerCap) {
-                std::printf("... %lld more", static_cast<long long>(size - i));
+                nevaarize::console::out << "... " << (size - i) << " more";
                 break;
             }
             jit_render_typed_value(jit_array_load_value(arr, i), static_cast<int64_t>(jit_array_elem_type(arr, i)),
                                    depth + 1, containerCap, active);
         }
-        std::printf("]");
+        nevaarize::console::out << "]";
         active.erase(cycleKey);
         return;
     }
 
     JITMap* map = jit_map_from_entries(dataPtr);
     if (!map || map->magic != JIT_MAP_MAGIC) {
-        std::printf("[Map at %p]", dataPtr);
+        nevaarize::console::out << "[Map at " << dataPtr << "]";
         active.erase(cycleKey);
         return;
     }
-    std::printf("{");
+    nevaarize::console::out << "{";
     bool first = true;
     size_t emitted = 0;
     for (int64_t i = 0; i < map->capacity; ++i) {
         if (map->entries[i].state != 1) continue;
         if (containerCap > 0 && emitted >= containerCap) {
-            std::printf(", ...");
+            nevaarize::console::out << ", ...";
             break;
         }
-        if (!first) std::printf(", ");
+        if (!first) nevaarize::console::out << ", ";
         first = false;
         ++emitted;
         jit_render_typed_value(map->entries[i].key,
                                static_cast<int64_t>(map->entries[i].keyType),
                                depth + 1, containerCap, active);
-        std::printf(": ");
+        nevaarize::console::out << ": ";
         jit_render_typed_value(map->entries[i].value,
                                static_cast<int64_t>(map->entries[i].valType),
                                depth + 1, containerCap, active);
     }
-    std::printf("}");
+    nevaarize::console::out << "}";
     active.erase(cycleKey);
 }
 
@@ -336,34 +342,34 @@ static void jit_render_typed_value(int64_t val, int64_t type, size_t depth,
                                    size_t containerCap, std::unordered_set<uint64_t>& active) {
     switch (type) {
         case 0:
-            std::printf("%lld", static_cast<long long>(val));
+            nevaarize::console::out << val;
             return;
         case 1: {
             double d = 0.0;
             std::memcpy(&d, &val, sizeof(d));
             if (jit_is_whole_printable_double(d)) {
-                std::printf("%.1f", d);
+                nevaarize::console::out << nevaarize::stdio_io::formatDoubleFixed1(d);
             } else {
-                std::printf("%g", d);
+                nevaarize::console::out << nevaarize::stdio_io::formatDoubleDefault(d);
             }
             return;
         }
         case 2:
-            std::printf("%lld", static_cast<long long>(val ? 1 : 0));
+            nevaarize::console::out << (val ? 1 : 0);
             return;
         case 3:
-            std::printf("nil");
+            nevaarize::console::out << "nil";
             return;
         case 4: {
             void* dataPtr = reinterpret_cast<void*>(static_cast<intptr_t>(val));
             if (!dataPtr) {
-                std::printf("nil");
+                nevaarize::console::out << "nil";
                 return;
             }
             JITString* str = reinterpret_cast<JITString*>(
                 reinterpret_cast<char*>(dataPtr) - offsetof(JITString, data));
             if (str->magic == JIT_STRING_MAGIC && str->length > 0) {
-                std::fwrite(str->data, 1, static_cast<size_t>(str->length), stdout);
+                nevaarize::console::out.write(str->data, static_cast<size_t>(str->length));
             }
             return;
         }
@@ -374,14 +380,14 @@ static void jit_render_typed_value(int64_t val, int64_t type, size_t depth,
         case 7: {
             void* dataPtr = reinterpret_cast<void*>(static_cast<intptr_t>(val));
             if (!dataPtr) {
-                std::printf("nil");
+                nevaarize::console::out << "nil";
             } else {
-                std::printf("[Struct at %p]", dataPtr);
+                nevaarize::console::out << "[Struct at " << dataPtr << "]";
             }
             return;
         }
         default:
-            std::printf("%lld", static_cast<long long>(val));
+            nevaarize::console::out << val;
             return;
     }
 }
@@ -395,13 +401,13 @@ static void jit_render_top(int64_t val, int64_t type) {
 extern "C" void jit_print_map_no_newline(void* dataPtr) {
     JITExecutionGuard guard;
     jit_render_top(reinterpret_cast<int64_t>(reinterpret_cast<intptr_t>(dataPtr)), 6);
-    std::cout.flush();
+    nevaarize::console::out.flush();
 }
 
 extern "C" void jit_print_array_no_newline(void* dataPtr) {
     JITExecutionGuard guard;
     jit_render_top(reinterpret_cast<int64_t>(reinterpret_cast<intptr_t>(dataPtr)), 5);
-    std::cout.flush();
+    nevaarize::console::out.flush();
 }
 
 
@@ -444,10 +450,10 @@ extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count) {
 __attribute__((noinline))
 #endif
 static void jit_gc_alloc_failed(size_t bytes, const char* context) {
-    char message[256];
-    std::snprintf(message, sizeof(message), "Out of memory while allocating %s (%zu bytes)",
-                  context ? context : "runtime value", bytes);
-    jit_raise_runtime_error(message);
+    std::string message = "Out of memory while allocating ";
+    message += context ? context : "runtime value";
+    message += " (" + std::to_string(bytes) + " bytes)";
+    jit_raise_runtime_error(message.c_str());
 }
 
 static void* jit_gc_alloc(size_t bytes, const char* context) {
@@ -471,13 +477,11 @@ static void appendTypedText(int64_t val, int64_t type, std::string& out, int dep
         case 1: {
             double d = 0.0;
             std::memcpy(&d, &val, sizeof(d));
-            char buf[64];
             if (jit_is_whole_printable_double(d)) {
-                std::snprintf(buf, sizeof(buf), "%.1f", d);
+                out += nevaarize::stdio_io::formatDoubleFixed1(d);
             } else {
-                std::snprintf(buf, sizeof(buf), "%g", d);
+                out += nevaarize::stdio_io::formatDoubleDefault(d);
             }
-            out += buf;
             return;
         }
         case 2:
@@ -640,10 +644,8 @@ extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type) {
                 break;
             }
             std::string text(data, length);
-            errno = 0;
-            char* end = nullptr;
-            double parsed = std::strtod(text.c_str(), &end);
-            if (errno == ERANGE || end == text.c_str() || end != text.c_str() + text.size()) {
+            double parsed = 0.0;
+            if (!nevaarize::stdio_io::parseDoubleStrict(text, parsed)) {
                 error = "Invalid float string";
             } else {
                 result = parsed;
@@ -781,34 +783,34 @@ extern "C" void jit_print_value_no_newline(int64_t val, int64_t type) {
     JITExecutionGuard guard;
     switch (type) {
         case 0: // INT
-            std::printf("%lld", static_cast<long long>(val));
+            nevaarize::console::out << val;
             break;
         case 1: { // FLOAT
             double d = 0.0;
             std::memcpy(&d, &val, sizeof(d));
             if (jit_is_whole_printable_double(d)) {
-                std::printf("%.1f", d);
+                nevaarize::console::out << nevaarize::stdio_io::formatDoubleFixed1(d);
             } else {
-                std::printf("%g", d);
+                nevaarize::console::out << nevaarize::stdio_io::formatDoubleDefault(d);
             }
             break;
         }
         case 2: // BOOL
-            std::printf("%lld", static_cast<long long>(val ? 1 : 0));
+            nevaarize::console::out << (val ? 1 : 0);
             break;
         case 3: // NIL
-            std::printf("nil");
+            nevaarize::console::out << "nil";
             break;
         case 4: { // STRING
             void* dataPtr = reinterpret_cast<void*>(val);
             if (!dataPtr) {
-                std::printf("nil");
+                nevaarize::console::out << "nil";
                 break;
             }
             JITString* str = reinterpret_cast<JITString*>(
                 reinterpret_cast<char*>(dataPtr) - offsetof(JITString, data));
             if (str->length > 0) {
-                std::fwrite(str->data, 1, static_cast<size_t>(str->length), stdout);
+                nevaarize::console::out.write(str->data, static_cast<size_t>(str->length));
             }
             break;
         }
@@ -821,104 +823,108 @@ extern "C" void jit_print_value_no_newline(int64_t val, int64_t type) {
         case 7: { // STRUCT
             void* dataPtr = reinterpret_cast<void*>(val);
             if (!dataPtr) {
-                std::printf("nil");
+                nevaarize::console::out << "nil";
             } else {
-                std::printf("[Struct at %p]", dataPtr);
+                nevaarize::console::out << "[Struct at " << dataPtr << "]";
             }
             break;
         }
         default:
-            std::printf("%lld", static_cast<long long>(val));
+            nevaarize::console::out << val;
             break;
     }
-    std::fflush(stdout);
+    nevaarize::console::out.flush();
 }
 
 extern "C" void jit_repl_print_result(int64_t val, int64_t type) {
     JITExecutionGuard guard;
     switch (type) {
         case 0: // INT
-            std::cout << val << std::endl;
+            nevaarize::console::out << val << nevaarize::console::endl;
             break;
             
         case 1: { // FLOAT
             double d;
             std::memcpy(&d, &val, sizeof(d));
             if (jit_is_whole_printable_double(d)) {
-                printf("%.1f\n", d);
+                nevaarize::console::out << nevaarize::stdio_io::formatDoubleFixed1(d);
             } else {
-                printf("%g\n", d);
+                nevaarize::console::out << nevaarize::stdio_io::formatDoubleDefault(d);
             }
-            fflush(stdout);
+            nevaarize::console::out << '\n';
+            nevaarize::console::out.flush();
             break;
         }
             
         case 2: // BOOL
-            std::cout << (val ? "true" : "false") << std::endl;
+            nevaarize::console::out << (val ? "true" : "false") << nevaarize::console::endl;
             break;
             
         case 3: // NIL
-            std::cout << "nil" << std::endl;
+            nevaarize::console::out << "nil" << nevaarize::console::endl;
             break;
             
         case 4: { // STRING
             void* dataPtr = reinterpret_cast<void*>(val);
             if (!dataPtr) {
-                std::cout << "nil" << std::endl;
+                nevaarize::console::out << "nil" << nevaarize::console::endl;
                 break;
             }
             JITString* str = reinterpret_cast<JITString*>(
                 reinterpret_cast<char*>(dataPtr) - offsetof(JITString, data));
-            std::cout << "\"" << std::string(str->data, str->length) << "\"" << std::endl;
+            nevaarize::console::out << "\"" << std::string(str->data, str->length) << "\"" << nevaarize::console::endl;
             break;
         }
             
         case 5: { // ARRAY
             void* dataPtr = reinterpret_cast<void*>(val);
             if (!dataPtr) {
-                std::cout << "nil" << std::endl;
+                nevaarize::console::out << "nil" << nevaarize::console::endl;
                 break;
             }
             JITArray* arr = jit_array_from_data(dataPtr);
-            std::cout << "[";
+            nevaarize::console::out << "[";
             for (int64_t i = 0; i < arr->size; ++i) {
-                if (i > 0) std::cout << ", ";
+                if (i > 0) nevaarize::console::out << ", ";
                 int64_t elemVal = jit_array_load_value(arr, i);
                 uint8_t et = jit_array_elem_type(arr, i);
                 if (et == 0) {
-                    std::cout << elemVal;
+                    nevaarize::console::out << elemVal;
                 } else if (et == 1) {
                     double d;
                     std::memcpy(&d, &elemVal, sizeof(d));
-                    if (jit_is_whole_printable_double(d)) printf("%.1f", d);
-                    else printf("%g", d);
+                    if (jit_is_whole_printable_double(d)) {
+                        nevaarize::console::out << nevaarize::stdio_io::formatDoubleFixed1(d);
+                    } else {
+                        nevaarize::console::out << nevaarize::stdio_io::formatDoubleDefault(d);
+                    }
                 } else if (et == 2) {
-                    std::cout << (elemVal ? "true" : "false");
+                    nevaarize::console::out << (elemVal ? "true" : "false");
                 } else if (et == 3) {
-                    std::cout << "nil";
+                    nevaarize::console::out << "nil";
                 } else if (et == 4) {
                     void* strPtr = reinterpret_cast<void*>(elemVal);
                     if (strPtr) {
                         JITString* s = reinterpret_cast<JITString*>(
                             reinterpret_cast<char*>(strPtr) - offsetof(JITString, data));
-                        std::cout << "\"" << std::string(s->data, s->length) << "\"";
+                        nevaarize::console::out << "\"" << std::string(s->data, s->length) << "\"";
                     } else {
-                        std::cout << "nil";
+                        nevaarize::console::out << "nil";
                     }
                 } else {
-                    std::cout << elemVal;
+                    nevaarize::console::out << elemVal;
                 }
             }
-            std::cout << "]" << std::endl;
+            nevaarize::console::out << "]" << nevaarize::console::endl;
             break;
         }
             
         case 6: { // MAP
             void* dataPtr = reinterpret_cast<void*>(val);
             if (!dataPtr) {
-                std::cout << "nil" << std::endl;
+                nevaarize::console::out << "nil" << nevaarize::console::endl;
             } else {
-                std::cout << "[Map at " << dataPtr << "]" << std::endl;
+                nevaarize::console::out << "[Map at " << dataPtr << "]" << nevaarize::console::endl;
             }
             break;
         }
@@ -926,15 +932,15 @@ extern "C" void jit_repl_print_result(int64_t val, int64_t type) {
         case 7: { // STRUCT
             void* dataPtr = reinterpret_cast<void*>(val);
             if (!dataPtr) {
-                std::cout << "nil" << std::endl;
+                nevaarize::console::out << "nil" << nevaarize::console::endl;
             } else {
-                std::cout << "[Struct at " << dataPtr << "]" << std::endl;
+                nevaarize::console::out << "[Struct at " << dataPtr << "]" << nevaarize::console::endl;
             }
             break;
         }
             
         default:
-            std::cout << val << std::endl;
+            nevaarize::console::out << val << nevaarize::console::endl;
             break;
     }
 }
@@ -2185,9 +2191,7 @@ extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t 
         } else if (type == 1) { // FLOAT
             double d;
             std::memcpy(&d, &val, sizeof(double));
-            std::ostringstream ss;
-            ss << d;
-            return ss.str();
+            return nevaarize::stdio_io::formatDoubleDefault(d);
         } else if (type == 5) { // ARRAY
             return "[Array at " + std::to_string(val) + "]";
         } else if (type == 6) { // MAP

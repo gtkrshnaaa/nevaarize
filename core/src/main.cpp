@@ -9,6 +9,9 @@
  */
 
 #include "lexer.hpp"
+#include "console.hpp"
+#include "stdio_io.hpp"
+#include "path_util.hpp"
 #include "parser.hpp"
 #include "jit.hpp"
 #include "irGenerator.hpp"
@@ -18,18 +21,12 @@
 #include "grammar.hpp"
 #include "repl.hpp"
 #include "system.hpp"
-#include <iostream>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
-#include <filesystem>
 #include <cerrno>
 #include <cstring>
 #include <sys/wait.h>
 #include <unistd.h>
-
-namespace fs = std::filesystem;
 
 namespace nevaarize {
 
@@ -37,13 +34,11 @@ namespace nevaarize {
  * Read entire file content.
  */
 std::string readFile(const std::string& path) {
-    std::ifstream file(path);
-    if (!file) {
+    std::string content;
+    if (!nevaarize::stdio_io::readFile(path, content)) {
         throw std::runtime_error("Cannot open file: " + path);
     }
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    return buffer.str();
+    return content;
 }
 
 /**
@@ -55,7 +50,7 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
     try {
         source = readFile(scriptPath);
     } catch (const std::exception& e) {
-        std::cerr << "Error: " << e.what() << std::endl;
+        nevaarize::console::err << "Error: " << e.what() << nevaarize::console::endl;
         return 1;
     }
 
@@ -64,7 +59,7 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
 
     if (!lexer.errors().empty()) {
         for (const auto& err : lexer.errors()) {
-            std::cerr << err << std::endl;
+            nevaarize::console::err << err << nevaarize::console::endl;
         }
         return 1;
     }
@@ -74,7 +69,7 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
 
     if (parser.hasErrors()) {
         for (const auto& err : parser.errors()) {
-            std::cerr << err << std::endl;
+            nevaarize::console::err << err << nevaarize::console::endl;
         }
         return 1;
     }
@@ -102,13 +97,13 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         
         JIT jit;
         jit.setDisableOptimizations(disableOpt);
-        fs::path scriptDir = fs::path(scriptPath).parent_path();
+        std::string scriptDir = nevaarize::path_util::parentPath(scriptPath);
         if (scriptDir.empty()) {
-            scriptDir = fs::current_path();
-        } else if (!scriptDir.is_absolute()) {
-            scriptDir = fs::current_path() / scriptDir;
+            scriptDir = nevaarize::path_util::currentPath();
+        } else if (!nevaarize::path_util::isAbsolute(scriptDir)) {
+            scriptDir = nevaarize::path_util::joinPath(nevaarize::path_util::currentPath(), scriptDir);
         }
-        jit.setSourceDir(scriptDir.string());
+        jit.setSourceDir(scriptDir);
         auto compiledFn = jit.compile(*ast);
         ast.reset();
         tokens.clear();
@@ -118,7 +113,7 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         jit.execute(compiledFn);
         
     } catch (const std::exception& e) {
-        std::cerr << "Runtime error: " << e.what() << std::endl;
+        nevaarize::console::err << "Runtime error: " << e.what() << nevaarize::console::endl;
         return 1;
     }
 
@@ -227,7 +222,7 @@ static int verifyJitParity(const char* argv0, const std::string& scriptPath,
         for (const std::string& extra : scriptArgs) args.push_back(extra);
         CapturedRun run = captureSelfRun(selfPath, args);
         if (run.failed) {
-            std::cerr << "[FAIL] verify-jit mode " << name << ": " << run.error << std::endl;
+            nevaarize::console::err << "[FAIL] verify-jit mode " << name << ": " << run.error << nevaarize::console::endl;
             return 1;
         }
         runs.push_back(std::move(run));
@@ -237,27 +232,27 @@ static int verifyJitParity(const char* argv0, const std::string& scriptPath,
     for (size_t i = 1; i < runs.size(); ++i) {
         if (runs[i].exitCode != runs[0].exitCode || runs[i].output != runs[0].output) {
             mismatch = true;
-            std::cerr << "[FAIL] verify-jit divergence: " << modes[i].first
+            nevaarize::console::err << "[FAIL] verify-jit divergence: " << modes[i].first
                       << " (exit=" << runs[i].exitCode << ", bytes=" << runs[i].output.size()
                       << ") vs " << modes[0].first
                       << " (exit=" << runs[0].exitCode << ", bytes=" << runs[0].output.size()
-                      << ")" << std::endl;
+                      << ")" << nevaarize::console::endl;
             if (runs[i].output != runs[0].output) {
                 size_t limit = std::min(runs[0].output.size(), runs[i].output.size());
                 size_t diffPos = 0;
                 while (diffPos < limit && runs[0].output[diffPos] == runs[i].output[diffPos]) {
                     ++diffPos;
                 }
-                std::cerr << "       first output difference at byte " << diffPos << std::endl;
+                nevaarize::console::err << "       first output difference at byte " << diffPos << nevaarize::console::endl;
             }
         }
     }
     if (mismatch) {
         return 1;
     }
-    std::cout << "[PASS] verify-jit: optimized, no-opt, and reference evaluator agree"
+    nevaarize::console::out << "[PASS] verify-jit: optimized, no-opt, and reference evaluator agree"
               << " (exit=" << runs[0].exitCode << ", bytes=" << runs[0].output.size() << ")"
-              << std::endl;
+              << nevaarize::console::endl;
     return 0;
 }
 
@@ -273,29 +268,36 @@ int runGrammar(int argc, char* argv[], int startIdx) {
     size_t totalPerf = 0;
 
     for (int i = startIdx; i < argc; ++i) {
-        fs::path p(argv[i]);
+        std::string pPath = argv[i];
 
-        if (!fs::exists(p)) {
-            std::cerr << "Error: path not found: " << p.string() << std::endl;
+        if (!nevaarize::path_util::exists(pPath)) {
+            nevaarize::console::err << "Error: path not found: " << pPath << nevaarize::console::endl;
             totalErrors++;
             totalFiles++;
             continue;
         }
 
-        if (fs::is_directory(p)) {
-            for (const auto& entry : fs::recursive_directory_iterator(p)) {
-                if (fs::is_regular_file(entry) && entry.path().extension() == ".nva") {
-                    auto result = checker.analyzeFile(entry.path().string());
-                    GrammarChecker::printResult(result);
+        if (nevaarize::path_util::isDirectory(pPath)) {
+            auto visitDirectory = [&](auto&& self, const std::string& directory) -> void {
+                for (const std::string& name : nevaarize::path_util::listDirectoryNames(directory)) {
+                    std::string child = nevaarize::path_util::joinPath(directory, name);
+                    if (nevaarize::path_util::isDirectoryLink(child)) {
+                        self(self, child);
+                    } else if (nevaarize::path_util::isRegularFile(child) &&
+                               nevaarize::path_util::extension(name) == ".nva") {
+                        auto result = checker.analyzeFile(child);
+                        GrammarChecker::printResult(result);
 
-                    totalFiles++;
-                    totalErrors += result.errorCount;
-                    totalWarnings += result.warningCount;
-                    totalPerf += result.perfCount;
+                        totalFiles++;
+                        totalErrors += result.errorCount;
+                        totalWarnings += result.warningCount;
+                        totalPerf += result.perfCount;
+                    }
                 }
-            }
+            };
+            visitDirectory(visitDirectory, pPath);
         } else {
-            auto result = checker.analyzeFile(p.string());
+            auto result = checker.analyzeFile(pPath);
             GrammarChecker::printResult(result);
 
             totalFiles++;
@@ -316,29 +318,29 @@ int runGrammar(int argc, char* argv[], int startIdx) {
  * Print usage information.
  */
 void printUsage(const char* program) {
-    std::cout << "Nevaarize - Native JIT Compiler" << std::endl;
-    std::cout << std::endl;
-    std::cout << "Usage: " << program << " [options] [script.nva]" << std::endl;
-    std::cout << "       " << program << " -grammar <file.nva> [file2.nva ...]" << std::endl;
-    std::cout << std::endl;
-    std::cout << "Options:" << std::endl;
-    std::cout << "  -h, --help        Show this help message" << std::endl;
-    std::cout << "  -v, --version     Show version information" << std::endl;
-    std::cout << "  -i, --interactive Start interactive REPL session" << std::endl;
-    std::cout << "  -grammar          Run static analysis (syntax, naming, performance)" << std::endl;
-    std::cout << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << std::endl;
-    std::cout << "  --eval-oracle     Execute via native C++26 reference AST evaluator" << std::endl;
-    std::cout << "  --ir-opt          Run AST -> IRModule -> Optimizer pipeline" << std::endl;
-    std::cout << "  --verify-jit      Cross-check optimized JIT, no-opt JIT, and reference evaluator parity" << std::endl;
+    nevaarize::console::out << "Nevaarize - Native JIT Compiler" << nevaarize::console::endl;
+    nevaarize::console::out << nevaarize::console::endl;
+    nevaarize::console::out << "Usage: " << program << " [options] [script.nva]" << nevaarize::console::endl;
+    nevaarize::console::out << "       " << program << " -grammar <file.nva> [file2.nva ...]" << nevaarize::console::endl;
+    nevaarize::console::out << nevaarize::console::endl;
+    nevaarize::console::out << "Options:" << nevaarize::console::endl;
+    nevaarize::console::out << "  -h, --help        Show this help message" << nevaarize::console::endl;
+    nevaarize::console::out << "  -v, --version     Show version information" << nevaarize::console::endl;
+    nevaarize::console::out << "  -i, --interactive Start interactive REPL session" << nevaarize::console::endl;
+    nevaarize::console::out << "  -grammar          Run static analysis (syntax, naming, performance)" << nevaarize::console::endl;
+    nevaarize::console::out << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << nevaarize::console::endl;
+    nevaarize::console::out << "  --eval-oracle     Execute via native C++26 reference AST evaluator" << nevaarize::console::endl;
+    nevaarize::console::out << "  --ir-opt          Run AST -> IRModule -> Optimizer pipeline" << nevaarize::console::endl;
+    nevaarize::console::out << "  --verify-jit      Cross-check optimized JIT, no-opt JIT, and reference evaluator parity" << nevaarize::console::endl;
 }
 
 /**
  * Print version information.
  */
 void printVersion() {
-    std::cout << "Nevaarize v0.2.3" << std::endl;
-    std::cout << "Native JIT Compiler for the Nevaarize Programming Language" << std::endl;
-    std::cout << "Built with C++26, Zero External Dependencies" << std::endl;
+    nevaarize::console::out << "Nevaarize v0.2.3" << nevaarize::console::endl;
+    nevaarize::console::out << "Native JIT Compiler for the Nevaarize Programming Language" << nevaarize::console::endl;
+    nevaarize::console::out << "Built with C++26, Zero External Dependencies" << nevaarize::console::endl;
 }
 
 } // namespace nevaarize
@@ -376,7 +378,7 @@ int main(int argc, char* argv[]) {
         }
         if (arg == "-grammar") {
             if (i + 1 >= argc) {
-                std::cerr << "Usage: " << argv[0] << " -grammar <file.nva> [file2.nva ...]" << std::endl;
+                nevaarize::console::err << "Usage: " << argv[0] << " -grammar <file.nva> [file2.nva ...]" << nevaarize::console::endl;
                 return 1;
             }
             return runGrammar(argc, argv, i + 1);
@@ -411,7 +413,7 @@ int main(int argc, char* argv[]) {
 
     if (verifyJit) {
         if (disableOpt || useEvalOracle || runIrOpt) {
-            std::cerr << "[x] --verify-jit cannot be combined with another execution mode flag" << std::endl;
+            nevaarize::console::err << "[x] --verify-jit cannot be combined with another execution mode flag" << nevaarize::console::endl;
             return 1;
         }
         return verifyJitParity(argv[0], scriptPath, scriptArgs);

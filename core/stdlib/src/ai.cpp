@@ -8,6 +8,8 @@
  */
 
 #include "ai.hpp"
+#include "path_util.hpp"
+#include "console.hpp"
 #include "harness.hpp"
 #include "jit.hpp"
 #include "vectorOps.hpp"
@@ -15,13 +17,9 @@
 #include <algorithm>
 #include <numeric>
 #include <random>
-#include <filesystem>
-#include <iostream>
 #include <thread>
 #include <vector>
 #include <immintrin.h>
-
-namespace fs = std::filesystem;
 
 namespace nevaarize {
 namespace stdlib {
@@ -980,20 +978,21 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
         
         // Resolve path relative to current working directory
         std::string pathStr = *args[1].stringVal;
-        fs::path savePath;
+        std::string savePath;
         
-        if (fs::path(pathStr).is_absolute()) {
+        if (nevaarize::path_util::isAbsolute(pathStr)) {
             savePath = pathStr;
         } else {
-            savePath = fs::current_path() / pathStr;
+            savePath = nevaarize::path_util::joinPath(nevaarize::path_util::currentPath(), pathStr);
         }
         
         // Create parent directories if needed
-        if (savePath.has_parent_path()) {
-            fs::create_directories(savePath.parent_path());
+        std::string saveParent = nevaarize::path_util::parentPath(savePath);
+        if (!saveParent.empty()) {
+            nevaarize::path_util::createDirectories(saveParent);
         }
         
-        bool success = it->second->save(savePath.string());
+        bool success = it->second->save(savePath);
         return Value::fromBool(success);
     };
     
@@ -1007,20 +1006,20 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
         
         // Resolve path relative to current working directory
         std::string pathStr = *args[0].stringVal;
-        fs::path loadPath;
+        std::string loadPath;
         
-        if (fs::path(pathStr).is_absolute()) {
+        if (nevaarize::path_util::isAbsolute(pathStr)) {
             loadPath = pathStr;
         } else {
-            loadPath = fs::current_path() / pathStr;
+            loadPath = nevaarize::path_util::joinPath(nevaarize::path_util::currentPath(), pathStr);
         }
         
-        if (!fs::exists(loadPath)) {
-            std::cerr << "Error: Model file not found: " << loadPath.string() << std::endl;
+        if (!nevaarize::path_util::exists(loadPath)) {
+            nevaarize::console::err << "Error: Model file not found: " << loadPath << nevaarize::console::endl;
             return Value::fromInt(-1);
         }
         
-        auto model = Model::load(loadPath.string());
+        auto model = Model::load(loadPath);
         if (!model) return Value::fromInt(-1);
         
         int modelId = nextModelId++;

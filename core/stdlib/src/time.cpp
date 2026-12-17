@@ -8,11 +8,10 @@
  */
 
 #include "time.hpp"
+#include "stdio_io.hpp"
 #include <chrono>
 #include <thread>
 #include <ctime>
-#include <iomanip>
-#include <sstream>
 
 namespace nevaarize {
 namespace stdlib {
@@ -65,10 +64,7 @@ std::unordered_map<std::string, NativeFunction> getTimeLibrary() {
         auto now = std::chrono::system_clock::now();
         auto time = std::chrono::system_clock::to_time_t(now);
         auto tm = std::localtime(&time);
-        
-        std::ostringstream oss;
-        oss << std::put_time(tm, format.c_str());
-        return Value::fromString(oss.str());
+        return Value::fromString(nevaarize::stdio_io::formatTm(*tm, format.c_str()));
     };
 
     funcs["year"] = [](Evaluator&, const std::vector<Value>&) -> Value {

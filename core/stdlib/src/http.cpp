@@ -16,11 +16,9 @@
 #include <cctype>
 #include <cstring>
 #include <fcntl.h>
-#include <iostream>
 #include <immintrin.h>
 #include <limits>
 #include <poll.h>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -2162,26 +2160,29 @@ std::unordered_map<std::string, std::string> parse(const std::string& json) {
 }
 
 std::string stringify(const std::unordered_map<std::string, std::string>& obj) {
-    std::ostringstream oss;
-    oss << "{";
+    std::string out = "{";
 
     bool first = true;
     for (const auto& [key, value] : obj) {
-        if (!first) oss << ", ";
+        if (!first) out += ", ";
         first = false;
-        oss << "\"" << key << "\": ";
+        out += "\"";
+        out += key;
+        out += "\": ";
 
         // Check if value looks like a number
         bool isNumber = !value.empty() && (std::isdigit(value[0]) || value[0] == '-');
         if (value == "true" || value == "false" || value == "null" || isNumber) {
-            oss << value;
+            out += value;
         } else {
-            oss << "\"" << value << "\"";
+            out += "\"";
+            out += value;
+            out += "\"";
         }
     }
 
-    oss << "}";
-    return oss.str();
+    out += "}";
+    return out;
 }
 
 std::string object(std::initializer_list<std::pair<std::string, std::string>> pairs) {

@@ -11,8 +11,6 @@
 #include <charconv>
 #include <array>
 #include <algorithm>
-#include <sstream>
-#include <iomanip>
 
 namespace nevaarize {
 
@@ -129,8 +127,8 @@ Token Lexer::makeToken(TokenType type) const {
 }
 
 std::string Lexer::formatError(const std::string& message, int32_t errLine, int32_t errCol, size_t offset) const {
-    std::ostringstream oss;
-    oss << "\033[1;31merror\033[0m [Line " << errLine << ", Col " << errCol << "]: " << message << "\n";
+    std::string out = "\033[1;31merror\033[0m [Line " + std::to_string(errLine) +
+                      ", Col " + std::to_string(errCol) + "]: " + message + "\n";
     
     // Find the start of the line
     size_t lineStart = offset;
@@ -147,21 +145,23 @@ std::string Lexer::formatError(const std::string& message, int32_t errLine, int3
     std::string_view errorLineView = source.substr(lineStart, lineEnd - lineStart);
     
     // Format visual pointer
-    oss << "  \033[34m|\033[0m\n";
-    oss << "  \033[34m|\033[0m " << errorLineView << "\n";
-    oss << "  \033[34m|\033[0m ";
+    out += "  \033[34m|\033[0m\n";
+    out += "  \033[34m|\033[0m ";
+    out.append(errorLineView);
+    out += "\n";
+    out += "  \033[34m|\033[0m ";
     
     // Calculate pointer position taking into account leading spaces
     for (size_t i = 0; i < (size_t)(errCol - 1); i++) {
         if (i < errorLineView.size() && errorLineView[i] == '\t') {
-            oss << '\t';
+            out.push_back('\t');
         } else {
-            oss << ' ';
+            out.push_back(' ');
         }
     }
-    oss << "\033[1;31m^\033[0m\n";
+    out += "\033[1;31m^\033[0m\n";
     
-    return oss.str();
+    return out;
 }
 
 Token Lexer::errorToken(const std::string& message) {

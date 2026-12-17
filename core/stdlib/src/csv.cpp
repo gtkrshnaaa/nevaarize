@@ -9,13 +9,10 @@
  */
 
 #include "csv.hpp"
+#include "console.hpp"
+#include "stdio_io.hpp"
+#include "path_util.hpp"
 #include "harness.hpp"
-#include <fstream>
-#include <sstream>
-#include <filesystem>
-#include <iostream>
-
-namespace fs = std::filesystem;
 
 namespace nevaarize {
 namespace stdlib {
@@ -150,33 +147,29 @@ Value parseCSVFile(const std::string& filePath, const std::string& sourceDir) {
     if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
         return Value::fromArray({});
     }
-    fs::path resolvedPath;
+    std::string resolvedPath;
 
-    if (fs::path(filePath).is_absolute()) {
+    if (nevaarize::path_util::isAbsolute(filePath)) {
         resolvedPath = filePath;
     } else if (!sourceDir.empty()) {
-        resolvedPath = fs::path(sourceDir) / filePath;
+        resolvedPath = nevaarize::path_util::joinPath(sourceDir, filePath);
     } else {
-        resolvedPath = fs::current_path() / filePath;
+        resolvedPath = nevaarize::path_util::joinPath(nevaarize::path_util::currentPath(), filePath);
     }
 
     // Normalize the path (resolve .., . etc.)
-    resolvedPath = fs::weakly_canonical(resolvedPath);
+    resolvedPath = nevaarize::path_util::weaklyCanonical(resolvedPath);
 
-    if (!fs::exists(resolvedPath)) {
-        std::cerr << "CSV Error: File not found: " << resolvedPath.string() << std::endl;
+    if (!nevaarize::path_util::exists(resolvedPath)) {
+        nevaarize::console::err << "CSV Error: File not found: " << resolvedPath << nevaarize::console::endl;
         return Value::fromArray({});
     }
 
-    std::ifstream file(resolvedPath);
-    if (!file.is_open()) {
-        std::cerr << "CSV Error: Cannot open file: " << resolvedPath.string() << std::endl;
+    std::string content;
+    if (!nevaarize::stdio_io::readFile(resolvedPath, content)) {
+        nevaarize::console::err << "CSV Error: Cannot open file: " << resolvedPath << nevaarize::console::endl;
         return Value::fromArray({});
     }
-
-    std::string content((std::istreambuf_iterator<char>(file)),
-                        std::istreambuf_iterator<char>());
-    file.close();
 
     auto data = csv_internal::parseContent(content);
     return csv_internal::toValue(data);

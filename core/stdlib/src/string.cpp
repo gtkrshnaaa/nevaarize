@@ -10,7 +10,6 @@
 #include "string.hpp"
 #include <algorithm>
 #include <cctype>
-#include <sstream>
 
 namespace nevaarize {
 namespace stdlib {

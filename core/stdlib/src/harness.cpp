@@ -1,16 +1,17 @@
 #include "harness.hpp"
+#include "stdio_io.hpp"
 #include "runtime_policy.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <csignal>
 #include <fcntl.h>
-#include <fstream>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -26,9 +27,9 @@ namespace stdlib {
 namespace {
 
 std::string readTempFile(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return "";
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string content;
+    if (!nevaarize::stdio_io::readFile(path, content)) return "";
+    return content;
 }
 
 std::string jsonEscape(const std::string& input) {
@@ -605,7 +606,9 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
             ::setrlimit(RLIMIT_AS, &memLimit);
         }
         char maskEnv[32];
-        std::snprintf(maskEnv, sizeof(maskEnv), "%u", capabilityMask.load() & 0xFu);
+        auto maskResult = std::to_chars(maskEnv, maskEnv + sizeof(maskEnv) - 1,
+                                        capabilityMask.load() & 0xFu);
+        *maskResult.ptr = '\0';
         ::setenv("NEVAARIZE_CAPABILITY_MASK", maskEnv, 1);
         ::execl("/proc/self/exe", "nevaarize", scriptPath.c_str(), static_cast<char*>(nullptr));
         ::_exit(127);

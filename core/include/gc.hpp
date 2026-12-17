@@ -895,7 +895,9 @@ public:
         if (!parseBooleanishEnv("NEVAARIZE_GC_VERIFY")) return;
         std::string error;
         if (!verifyInvariants(error)) {
-            std::fprintf(stderr, "[Nevaarize GC] invariant violation: %s\n", error.c_str());
+            std::fputs("[Nevaarize GC] invariant violation: ", stderr);
+            std::fputs(error.c_str(), stderr);
+            std::fputc('\n', stderr);
             std::abort();
         }
     }

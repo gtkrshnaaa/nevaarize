@@ -80,15 +80,11 @@
  */
 
 #include "grammar.hpp"
+#include "console.hpp"
+#include "stdio_io.hpp"
 #include "lexer.hpp"
 #include "parser.hpp"
-#include <iostream>
-#include <fstream>
-#include <sstream>
 #include <algorithm>
-#include <filesystem>
-
-namespace fs = std::filesystem;
 
 namespace nevaarize {
 
@@ -233,8 +229,8 @@ void GrammarChecker::initBuiltins() {
 // ============================================================================
 
 AnalysisResult GrammarChecker::analyzeFile(const std::string& filePath) {
-    std::ifstream file(filePath);
-    if (!file) {
+    std::string source;
+    if (!nevaarize::stdio_io::readFile(filePath, source)) {
         AnalysisResult result;
         result.filePath = filePath;
         result.diagnostics.push_back({
@@ -245,10 +241,7 @@ AnalysisResult GrammarChecker::analyzeFile(const std::string& filePath) {
         result.errorCount = 1;
         return result;
     }
-
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    return analyzeSource(buffer.str(), filePath);
+    return analyzeSource(source, filePath);
 }
 
 AnalysisResult GrammarChecker::analyzeSource(const std::string& source, const std::string& filePath) {
@@ -355,10 +348,10 @@ AnalysisResult GrammarChecker::analyzeSource(const std::string& source, const st
 // ============================================================================
 
 int GrammarChecker::printResult(const AnalysisResult& result) {
-    std::cout << "\n\033[1mgrammar: " << result.filePath << "\033[0m" << std::endl;
+    nevaarize::console::out << "\n\033[1mgrammar: " << result.filePath << "\033[0m" << nevaarize::console::endl;
 
     if (result.diagnostics.empty()) {
-        std::cout << "  \033[32m✓\033[0m 0 errors, 0 warnings" << std::endl;
+        nevaarize::console::out << "  \033[32m✓\033[0m 0 errors, 0 warnings" << nevaarize::console::endl;
         return 0;
     }
 
@@ -382,50 +375,50 @@ int GrammarChecker::printResult(const AnalysisResult& result) {
         }
 
         if (d.line > 0) {
-            std::cout << "  " << color << prefix << "\033[0m"
+            nevaarize::console::out << "  " << color << prefix << "\033[0m"
                       << " [L" << d.line << ":C" << d.column << "] "
-                      << d.message << std::endl;
+                      << d.message << nevaarize::console::endl;
         } else {
             // Lexer/parser errors contain their own formatted output
-            std::cout << "  " << color << prefix << "\033[0m " << d.message;
+            nevaarize::console::out << "  " << color << prefix << "\033[0m " << d.message;
         }
     }
 
-    std::cout << "\n  ";
+    nevaarize::console::out << "\n  ";
     if (result.errorCount > 0) {
-        std::cout << "\033[31m✗\033[0m ";
+        nevaarize::console::out << "\033[31m✗\033[0m ";
     } else {
-        std::cout << "\033[32m✓\033[0m ";
+        nevaarize::console::out << "\033[32m✓\033[0m ";
     }
-    std::cout << result.errorCount << " error"
+    nevaarize::console::out << result.errorCount << " error"
               << (result.errorCount != 1 ? "s" : "") << ", "
               << result.warningCount << " warning"
               << (result.warningCount != 1 ? "s" : "") << ", "
               << result.perfCount << " performance hint"
               << (result.perfCount != 1 ? "s" : "")
-              << std::endl;
+              << nevaarize::console::endl;
 
     return static_cast<int>(result.errorCount);
 }
 
 void GrammarChecker::printSummary(size_t totalFiles, size_t totalErrors,
                                    size_t totalWarnings, size_t totalPerf) {
-    std::cout << "\n\033[1m════════════════════════════════════════\033[0m" << std::endl;
-    std::cout << "\033[1m  Grammar Analysis Summary\033[0m" << std::endl;
-    std::cout << "\033[1m════════════════════════════════════════\033[0m" << std::endl;
-    std::cout << "  Files analyzed:     " << totalFiles << std::endl;
-    std::cout << "  Errors:             " << totalErrors << std::endl;
-    std::cout << "  Warnings:           " << totalWarnings << std::endl;
-    std::cout << "  Performance hints:  " << totalPerf << std::endl;
+    nevaarize::console::out << "\n\033[1m════════════════════════════════════════\033[0m" << nevaarize::console::endl;
+    nevaarize::console::out << "\033[1m  Grammar Analysis Summary\033[0m" << nevaarize::console::endl;
+    nevaarize::console::out << "\033[1m════════════════════════════════════════\033[0m" << nevaarize::console::endl;
+    nevaarize::console::out << "  Files analyzed:     " << totalFiles << nevaarize::console::endl;
+    nevaarize::console::out << "  Errors:             " << totalErrors << nevaarize::console::endl;
+    nevaarize::console::out << "  Warnings:           " << totalWarnings << nevaarize::console::endl;
+    nevaarize::console::out << "  Performance hints:  " << totalPerf << nevaarize::console::endl;
 
     if (totalErrors == 0 && totalWarnings == 0 && totalPerf == 0) {
-        std::cout << "\n  \033[32m✓ All files pass grammar analysis.\033[0m" << std::endl;
+        nevaarize::console::out << "\n  \033[32m✓ All files pass grammar analysis.\033[0m" << nevaarize::console::endl;
     } else if (totalErrors == 0) {
-        std::cout << "\n  \033[33m⚠ No errors, but review warnings/hints above.\033[0m" << std::endl;
+        nevaarize::console::out << "\n  \033[33m⚠ No errors, but review warnings/hints above.\033[0m" << nevaarize::console::endl;
     } else {
-        std::cout << "\n  \033[31m✗ Fix " << totalErrors
+        nevaarize::console::out << "\n  \033[31m✗ Fix " << totalErrors
                   << " error" << (totalErrors != 1 ? "s" : "")
-                  << " before running.\033[0m" << std::endl;
+                  << " before running.\033[0m" << nevaarize::console::endl;
     }
 }
 

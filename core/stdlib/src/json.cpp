@@ -8,21 +8,17 @@
 #include "json.hpp"
 #include "harness.hpp"
 #include "runtime_policy.hpp"
+#include "stdio_io.hpp"
+#include "path_util.hpp"
 #include <cerrno>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iostream>
 #include <limits>
 #include <mutex>
-#include <sstream>
 #include <string_view>
 #include <unordered_map>
-
-namespace fs = std::filesystem;
 
 namespace nevaarize {
 namespace stdlib {
@@ -476,28 +472,26 @@ Value parseJSONFile(const std::string& filePath, const std::string& sourceDir) {
         json_internal::setError(0, "filesystem read capability denied");
         return Value::nil();
     }
-    fs::path resolvedPath;
-    if (fs::path(filePath).is_absolute()) {
+    std::string resolvedPath;
+    if (nevaarize::path_util::isAbsolute(filePath)) {
         resolvedPath = filePath;
     } else if (!sourceDir.empty()) {
-        resolvedPath = fs::path(sourceDir) / filePath;
+        resolvedPath = nevaarize::path_util::joinPath(sourceDir, filePath);
     } else {
-        resolvedPath = fs::current_path() / filePath;
+        resolvedPath = nevaarize::path_util::joinPath(nevaarize::path_util::currentPath(), filePath);
     }
-    resolvedPath = fs::weakly_canonical(resolvedPath);
+    resolvedPath = nevaarize::path_util::weaklyCanonical(resolvedPath);
 
-    if (!fs::exists(resolvedPath)) {
-        json_internal::setError(0, "file not found: " + resolvedPath.string());
+    if (!nevaarize::path_util::exists(resolvedPath)) {
+        json_internal::setError(0, "file not found: " + resolvedPath);
         return Value::nil();
     }
 
-    std::ifstream file(resolvedPath, std::ios::binary);
-    if (!file.is_open()) {
-        json_internal::setError(0, "cannot open file: " + resolvedPath.string());
+    std::string content;
+    if (!nevaarize::stdio_io::readFile(resolvedPath, content)) {
+        json_internal::setError(0, "cannot open file: " + resolvedPath);
         return Value::nil();
     }
-
-    std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     return parseJSONString(content);
 }
 

@@ -1,4 +1,5 @@
 #include "resolver.hpp"
+#include "stdio_io.hpp"
 
 #include <algorithm>
 #include <arpa/inet.h>
@@ -6,9 +7,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <poll.h>
-#include <sstream>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -45,24 +44,21 @@ std::vector<std::string> readNameServers() {
     std::vector<std::string> servers;
     const char* configured = std::getenv("NEVAARIZE_RESOLV_CONF");
     std::string path = (configured && *configured) ? configured : "/etc/resolv.conf";
-    std::ifstream file(path);
-    if (!file) return servers;
-    std::string line;
-    while (std::getline(file, line)) {
-        const size_t hash = line.find('#');
-        const size_t semi = line.find(';');
+    std::string content;
+    if (!nevaarize::stdio_io::readFile(path, content)) return servers;
+    nevaarize::stdio_io::forEachLine(content, [&](std::string_view rawLine) {
+        const size_t hash = rawLine.find('#');
+        const size_t semi = rawLine.find(';');
         size_t cut = std::min(hash, semi);
-        if (cut != std::string::npos) line.resize(cut);
-        std::istringstream tokens(line);
-        std::string keyword;
-        std::string address;
-        if (!(tokens >> keyword >> address)) continue;
-        if (keyword != "nameserver") continue;
+        if (cut != std::string_view::npos) rawLine = rawLine.substr(0, cut);
+        std::vector<std::string_view> tokens = nevaarize::stdio_io::whitespaceTokens(rawLine);
+        if (tokens.size() < 2 || tokens[0] != "nameserver") return;
+        std::string address(tokens[1]);
         ResolvedEndpoint probe{};
         if (makeResolvedEndpoint(address, 53, probe)) {
             servers.push_back(address);
         }
-    }
+    });
     return servers;
 }
 

@@ -8,8 +8,7 @@
  */
 
 #include "value.hpp"
-#include <sstream>
-#include <iomanip>
+#include "stdio_io.hpp"
 #include <cmath>
 
 namespace nevaarize {
@@ -26,14 +25,10 @@ std::string Value::toString() const {
             return std::to_string(intVal);
             
         case ValueType::FLOAT: {
-            std::ostringstream oss;
-            oss << floatVal;
-            std::string s = oss.str();
+            std::string s = nevaarize::stdio_io::formatDoubleDefault(floatVal);
             // If it uses scientific notation, or is a very small non-zero value, force fixed-point
             if (s.find('e') != std::string::npos || s.find('E') != std::string::npos) {
-                std::ostringstream ossFixed;
-                ossFixed << std::fixed << std::setprecision(20) << floatVal;
-                s = ossFixed.str();
+                s = nevaarize::stdio_io::formatDoubleFixed20(floatVal);
                 // Trim trailing zeros
                 s.erase(s.find_last_not_of('0') + 1, std::string::npos);
                 if (s.back() == '.') s.pop_back();

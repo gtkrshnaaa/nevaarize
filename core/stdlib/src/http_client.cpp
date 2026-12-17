@@ -10,7 +10,6 @@
 #include <cstdlib>
 #include <limits>
 #include <poll.h>
-#include <sstream>
 #include <unistd.h>
 #include <vector>
 #include <sys/socket.h>
@@ -299,16 +298,45 @@ bool parseResponse(const std::string& raw, size_t maxResponseBytes, HTTPClientRe
     size_t firstLineEnd = raw.find("\r\n");
     std::string statusLine = firstLineEnd == std::string::npos
         ? raw.substr(0, headerEnd) : raw.substr(0, firstLineEnd);
-    std::istringstream statusStream(statusLine);
-    std::string version;
+    size_t statusPos = 0;
+    auto skipStatusSpace = [&]() {
+        while (statusPos < statusLine.size() &&
+               (statusLine[statusPos] == ' ' || statusLine[statusPos] == '\t' ||
+                statusLine[statusPos] == '\r' || statusLine[statusPos] == '\n' ||
+                statusLine[statusPos] == '\v' || statusLine[statusPos] == '\f')) {
+            ++statusPos;
+        }
+    };
+    skipStatusSpace();
+    size_t versionStart = statusPos;
+    while (statusPos < statusLine.size() &&
+           statusLine[statusPos] != ' ' && statusLine[statusPos] != '\t' &&
+           statusLine[statusPos] != '\r' && statusLine[statusPos] != '\n' &&
+           statusLine[statusPos] != '\v' && statusLine[statusPos] != '\f') {
+        ++statusPos;
+    }
+    std::string version = statusLine.substr(versionStart, statusPos - versionStart);
+    skipStatusSpace();
+    bool codeNegative = false;
+    if (statusPos < statusLine.size() &&
+        (statusLine[statusPos] == '+' || statusLine[statusPos] == '-')) {
+        codeNegative = statusLine[statusPos] == '-';
+        ++statusPos;
+    }
     int code = 0;
-    statusStream >> version >> code;
+    bool hasCode = false;
+    while (statusPos < statusLine.size() && std::isdigit(static_cast<unsigned char>(statusLine[statusPos]))) {
+        hasCode = true;
+        if (code <= 100000) code = code * 10 + (statusLine[statusPos] - '0');
+        ++statusPos;
+    }
+    if (!hasCode) code = 0;
+    if (codeNegative) code = -code;
     if (version.rfind("HTTP/", 0) != 0 || code < 100 || code > 599) {
         error = "Malformed HTTP response status line";
         return false;
     }
-    std::string reason;
-    std::getline(statusStream, reason);
+    std::string reason = statusLine.substr(statusPos);
     response.statusCode = code;
     response.statusText = trimOws(reason);
 
@@ -418,9 +446,14 @@ HTTPClientResponse httpClientRequest(
     size_t maxResponseBytes = nevaarize::httpMaxResponseBytesLimit();
     const int64_t deadlineMs = steadyNowMs() + effectiveTimeout;
 
-    std::ostringstream request;
-    request << requestMethod << " " << parsed.path << " HTTP/1.1\r\n";
-    request << "Host: " << parsed.hostHeader << "\r\n";
+    std::string request;
+    request.reserve(256 + body.size());
+    request += requestMethod;
+    request += " ";
+    request += parsed.path;
+    request += " HTTP/1.1\r\nHost: ";
+    request += parsed.hostHeader;
+    request += "\r\n";
     bool hasContentType = false;
     for (const auto& [name, value] : headers) {
         if (!isValidToken(name) || hasInvalidHeaderValue(value)) {
@@ -433,18 +466,23 @@ HTTPClientResponse httpClientRequest(
             continue;
         }
         if (lowerName == "content-type") hasContentType = true;
-        request << name << ": " << value << "\r\n";
+        request += name;
+        request += ": ";
+        request += value;
+        request += "\r\n";
     }
     bool methodHasBody = requestMethod == "POST" || requestMethod == "PUT" ||
                          requestMethod == "PATCH" || !body.empty();
     if (methodHasBody) {
         if (!hasContentType && requestMethod == "POST") {
-            request << "Content-Type: application/json\r\n";
+            request += "Content-Type: application/json\r\n";
         }
-        request << "Content-Length: " << body.size() << "\r\n";
+        request += "Content-Length: ";
+        request += std::to_string(body.size());
+        request += "\r\n";
     }
-    request << "Connection: close\r\n\r\n";
-    std::string wire = request.str() + body;
+    request += "Connection: close\r\n\r\n";
+    std::string wire = request + body;
 
     std::vector<ResolvedEndpoint> endpoints = resolveHostAddresses(parsed.host, parsed.port, false);
     if (endpoints.empty()) {

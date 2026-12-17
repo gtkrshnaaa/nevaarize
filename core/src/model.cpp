@@ -9,11 +9,11 @@
  */
 
 #include "model.hpp"
+#include "console.hpp"
+#include "stdio_io.hpp"
 #include <cmath>
 #include <algorithm>
 #include <random>
-#include <iostream>
-#include <iomanip>
 #include <immintrin.h>
 
 namespace nevaarize {
@@ -339,7 +339,7 @@ void Model::train(const std::vector<std::vector<float>>& xData,
                   int epochs, float lr, const std::string& optimizer,
                   const std::string& lossType, bool verbose) {
     if (xData.empty() || xData.size() != yData.size()) {
-        std::cerr << "Error: Invalid training data" << std::endl;
+        nevaarize::console::err << "Error: Invalid training data" << nevaarize::console::endl;
         return;
     }
     
@@ -377,10 +377,12 @@ void Model::train(const std::vector<std::vector<float>>& xData,
         float accuracy = static_cast<float>(correct) / xData.size() * 100.0f;
         
         if (verbose && (e == 0 || (e + 1) % 10 == 0 || e == epochs - 1)) {
-            std::cout << "Epoch " << std::setw(4) << (e + 1) 
-                      << " | Loss: " << std::fixed << std::setprecision(4) << avgLoss
-                      << " | Accuracy: " << std::setprecision(1) << accuracy << "%"
-                      << std::endl;
+            std::string epochText = std::to_string(e + 1);
+            if (epochText.size() < 4) epochText.insert(0, 4 - epochText.size(), ' ');
+            nevaarize::console::out << "Epoch " << epochText
+                << " | Loss: " << nevaarize::stdio_io::formatDoubleFixed(avgLoss, 4)
+                << " | Accuracy: " << nevaarize::stdio_io::formatDoubleFixed(accuracy, 1)
+                << "%" << nevaarize::console::endl;
         }
         
         finalLoss = avgLoss;
@@ -413,11 +415,15 @@ size_t Model::getOutputSize() const {
 }
 
 bool Model::save(const std::string& path) {
-    std::ofstream file(path, std::ios::binary);
+    std::FILE* file = std::fopen(path.c_str(), "wb");
     if (!file) {
-        std::cerr << "Error: Cannot open file for writing: " << path << std::endl;
+        nevaarize::console::err << "Error: Cannot open file for writing: " << path << nevaarize::console::endl;
         return false;
     }
+    auto writeBytes = [&](const void* data, size_t length) {
+        return length == 0 || std::fwrite(data, 1, length, file) == length;
+    };
+    bool ok = true;
     
     // Write header
     NmodHeader header;
@@ -427,99 +433,104 @@ bool Model::save(const std::string& path) {
     header.weightsOffset = sizeof(NmodHeader);
     header.metadataOffset = 0; // Will be updated
     
-    file.write(reinterpret_cast<char*>(&header), sizeof(header));
+    ok = ok && writeBytes(&header, sizeof(header));
     
     // Write layer info and weights
     for (const auto& layer : layers) {
         uint8_t type = static_cast<uint8_t>(layer.type);
-        file.write(reinterpret_cast<char*>(&type), sizeof(type));
+        ok = ok && writeBytes(&type, sizeof(type));
         
         uint32_t inSize = static_cast<uint32_t>(layer.inputSize);
         uint32_t outSize = static_cast<uint32_t>(layer.outputSize);
-        file.write(reinterpret_cast<char*>(&inSize), sizeof(inSize));
-        file.write(reinterpret_cast<char*>(&outSize), sizeof(outSize));
-        file.write(reinterpret_cast<const char*>(&layer.param), sizeof(layer.param));
+        ok = ok && writeBytes(&inSize, sizeof(inSize));
+        ok = ok && writeBytes(&outSize, sizeof(outSize));
+        ok = ok && writeBytes(&layer.param, sizeof(layer.param));
         
         if (layer.type == LayerType::LINEAR) {
             uint32_t numWeights = static_cast<uint32_t>(layer.weights.size());
-            file.write(reinterpret_cast<char*>(&numWeights), sizeof(numWeights));
-            file.write(reinterpret_cast<const char*>(layer.weights.data()), 
-                       layer.weights.size() * sizeof(float));
+            ok = ok && writeBytes(&numWeights, sizeof(numWeights));
+            ok = ok && writeBytes(layer.weights.data(), layer.weights.size() * sizeof(float));
             
             uint32_t numBias = static_cast<uint32_t>(layer.bias.size());
-            file.write(reinterpret_cast<char*>(&numBias), sizeof(numBias));
-            file.write(reinterpret_cast<const char*>(layer.bias.data()),
-                       layer.bias.size() * sizeof(float));
+            ok = ok && writeBytes(&numBias, sizeof(numBias));
+            ok = ok && writeBytes(layer.bias.data(), layer.bias.size() * sizeof(float));
         }
     }
     
     // Write metadata
-    file.write(reinterpret_cast<const char*>(&epoch), sizeof(epoch));
-    file.write(reinterpret_cast<const char*>(&finalLoss), sizeof(finalLoss));
+    ok = ok && writeBytes(&epoch, sizeof(epoch));
+    ok = ok && writeBytes(&finalLoss, sizeof(finalLoss));
+    if (std::fclose(file) != 0) ok = false;
     
-    std::cout << "Model saved to: " << path << std::endl;
-    return true;
+    nevaarize::console::out << "Model saved to: " << path << nevaarize::console::endl;
+    return ok;
 }
 
 std::shared_ptr<Model> Model::load(const std::string& path) {
-    std::ifstream file(path, std::ios::binary);
+    std::FILE* file = std::fopen(path.c_str(), "rb");
     if (!file) {
-        std::cerr << "Error: Cannot open file: " << path << std::endl;
+        nevaarize::console::err << "Error: Cannot open file: " << path << nevaarize::console::endl;
         return nullptr;
     }
+    auto readBytes = [&](void* data, size_t length) {
+        return length == 0 || std::fread(data, 1, length, file) == length;
+    };
     
     // Read header
-    NmodHeader header;
-    file.read(reinterpret_cast<char*>(&header), sizeof(header));
+    NmodHeader header{};
+    bool ok = readBytes(&header, sizeof(header));
     
-    if (header.magic != NMOD_MAGIC) {
-        std::cerr << "Error: Invalid .nmod file format" << std::endl;
+    if (!ok || header.magic != NMOD_MAGIC) {
+        std::fclose(file);
+        nevaarize::console::err << "Error: Invalid .nmod file format" << nevaarize::console::endl;
         return nullptr;
     }
     
     auto model = std::make_shared<Model>();
     
     // Read layers
-    for (uint16_t i = 0; i < header.numLayers; ++i) {
+    for (uint16_t i = 0; i < header.numLayers && ok; ++i) {
         Layer layer;
         
-        uint8_t type;
-        file.read(reinterpret_cast<char*>(&type), sizeof(type));
+        uint8_t type = 0;
+        ok = ok && readBytes(&type, sizeof(type));
         layer.type = static_cast<LayerType>(type);
         
-        uint32_t inSize, outSize;
-        file.read(reinterpret_cast<char*>(&inSize), sizeof(inSize));
-        file.read(reinterpret_cast<char*>(&outSize), sizeof(outSize));
+        uint32_t inSize = 0;
+        uint32_t outSize = 0;
+        ok = ok && readBytes(&inSize, sizeof(inSize));
+        ok = ok && readBytes(&outSize, sizeof(outSize));
         layer.inputSize = inSize;
         layer.outputSize = outSize;
         
-        file.read(reinterpret_cast<char*>(&layer.param), sizeof(layer.param));
+        ok = ok && readBytes(&layer.param, sizeof(layer.param));
         
         if (layer.type == LayerType::LINEAR) {
-            uint32_t numWeights;
-            file.read(reinterpret_cast<char*>(&numWeights), sizeof(numWeights));
+            uint32_t numWeights = 0;
+            ok = ok && readBytes(&numWeights, sizeof(numWeights));
             layer.weights.resize(numWeights);
-            file.read(reinterpret_cast<char*>(layer.weights.data()),
-                      numWeights * sizeof(float));
+            ok = ok && readBytes(layer.weights.data(), numWeights * sizeof(float));
             
-            uint32_t numBias;
-            file.read(reinterpret_cast<char*>(&numBias), sizeof(numBias));
+            uint32_t numBias = 0;
+            ok = ok && readBytes(&numBias, sizeof(numBias));
             layer.bias.resize(numBias);
-            file.read(reinterpret_cast<char*>(layer.bias.data()),
-                      numBias * sizeof(float));
+            ok = ok && readBytes(layer.bias.data(), numBias * sizeof(float));
         }
         
         model->addLayer(layer);
     }
     
     // Read metadata
-    file.read(reinterpret_cast<char*>(&model->epoch), sizeof(model->epoch));
-    file.read(reinterpret_cast<char*>(&model->finalLoss), sizeof(model->finalLoss));
+    if (ok) {
+        ok = ok && readBytes(&model->epoch, sizeof(model->epoch));
+        ok = ok && readBytes(&model->finalLoss, sizeof(model->finalLoss));
+    }
+    std::fclose(file);
     model->trained = true;
     
-    std::cout << "Model loaded from: " << path << std::endl;
-    std::cout << "  Epochs trained: " << model->epoch << std::endl;
-    std::cout << "  Final loss: " << model->finalLoss << std::endl;
+    nevaarize::console::out << "Model loaded from: " << path << nevaarize::console::endl;
+    nevaarize::console::out << "  Epochs trained: " << model->epoch << nevaarize::console::endl;
+    nevaarize::console::out << "  Final loss: " << model->finalLoss << nevaarize::console::endl;
     
     return model;
 }

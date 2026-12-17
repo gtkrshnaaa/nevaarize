@@ -1,13 +1,13 @@
 #include "system.hpp"
 #include "harness.hpp"
 #include "runtime_policy.hpp"
+#include "path_util.hpp"
 
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <fcntl.h>
-#include <filesystem>
 #include <limits>
 #include <mutex>
 #include <poll.h>
@@ -15,8 +15,6 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-
-namespace fs = std::filesystem;
 
 namespace nevaarize {
 namespace stdlib {
@@ -239,86 +237,60 @@ int64_t SystemRuntime::fileClose(int64_t handle) {
 
 int64_t SystemRuntime::fileSize(const std::string& path) {
     if (!canRead()) return -1;
-    std::error_code ec;
-    auto size = fs::file_size(path, ec);
-    if (ec) return -1;
-    if (size > static_cast<uintmax_t>(std::numeric_limits<int64_t>::max())) return -1;
-    return static_cast<int64_t>(size);
+    return nevaarize::path_util::fileSize(path);
 }
 
 int64_t SystemRuntime::fileExists(const std::string& path) {
     if (!canRead()) return 0;
-    std::error_code ec;
-    bool exists = fs::exists(path, ec);
-    return exists && !ec ? 1 : 0;
+    return nevaarize::path_util::exists(path) ? 1 : 0;
 }
 
 int64_t SystemRuntime::isDir(const std::string& path) {
     if (!canRead()) return 0;
-    std::error_code ec;
-    bool result = fs::is_directory(path, ec);
-    return result && !ec ? 1 : 0;
+    return nevaarize::path_util::isDirectory(path) ? 1 : 0;
 }
 
 int64_t SystemRuntime::isFile(const std::string& path) {
     if (!canRead()) return 0;
-    std::error_code ec;
-    bool result = fs::is_regular_file(path, ec);
-    return result && !ec ? 1 : 0;
+    return nevaarize::path_util::isRegularFile(path) ? 1 : 0;
 }
 
 std::vector<std::string> SystemRuntime::listDir(const std::string& path) {
-    std::vector<std::string> entries;
-    if (!canRead()) return entries;
-    std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(path, ec)) {
-        if (ec) break;
-        entries.push_back(entry.path().filename().string());
-    }
-    std::sort(entries.begin(), entries.end());
-    return entries;
+    if (!canRead()) return {};
+    return nevaarize::path_util::listDirectoryNames(path);
 }
 
 int64_t SystemRuntime::mkdir(const std::string& path) {
     if (!canWrite()) return 0;
-    std::error_code ec;
-    bool created = fs::create_directory(path, ec);
-    return created && !ec ? 1 : 0;
+    return nevaarize::path_util::createDirectory(path) ? 1 : 0;
 }
 
 int64_t SystemRuntime::mkdirAll(const std::string& path) {
     if (!canWrite()) return 0;
-    std::error_code ec;
-    bool created = fs::create_directories(path, ec);
-    return (created || (!ec && fs::is_directory(path))) ? 1 : 0;
+    if (nevaarize::path_util::isDirectory(path)) return 1;
+    return nevaarize::path_util::createDirectories(path) ? 1 : 0;
 }
 
 int64_t SystemRuntime::remove(const std::string& path) {
     if (!canWrite()) return 0;
-    std::error_code ec;
-    bool removed = fs::remove(path, ec);
-    return removed && !ec ? 1 : 0;
+    return nevaarize::path_util::removePath(path) ? 1 : 0;
 }
 
 int64_t SystemRuntime::removeAll(const std::string& path) {
     if (!canWrite()) return 0;
-    std::error_code ec;
-    uintmax_t removed = fs::remove_all(path, ec);
-    return !ec ? static_cast<int64_t>(removed > 0 ? 1 : 0) : 0;
+    uint64_t removed = 0;
+    if (!nevaarize::path_util::removeAll(path, removed)) return 0;
+    return removed > 0 ? 1 : 0;
 }
 
 int64_t SystemRuntime::rename(const std::string& oldPath, const std::string& newPath) {
     if (!canRead() || !canWrite()) return 0;
-    std::error_code ec;
-    fs::rename(oldPath, newPath, ec);
-    return ec ? 0 : 1;
+    return nevaarize::path_util::renamePath(oldPath, newPath) ? 1 : 0;
 }
 
 std::string SystemRuntime::cwd() {
     if (!canRead()) return "";
-    std::error_code ec;
-    fs::path path = fs::current_path(ec);
-    return ec ? std::string() : path.string();
+    return nevaarize::path_util::currentPath();
 }
 
 int64_t SystemRuntime::chdir(const std::string& path) {

@@ -6,16 +6,13 @@
  */
 
 #include "claw.hpp"
+#include "console.hpp"
 #include "harness.hpp"
-#include <fstream>
-#include <sstream>
-#include <filesystem>
-#include <iostream>
+#include "stdio_io.hpp"
+#include "path_util.hpp"
 #include <algorithm>
 #include <cctype>
 #include <unordered_set>
-
-namespace fs = std::filesystem;
 
 namespace nevaarize {
 namespace stdlib {
@@ -26,15 +23,15 @@ namespace claw_internal {
  * Normalizes a path against the execution source directory.
  */
 std::string resolvePath(const std::string& filePath, const std::string& sourceDir) {
-    fs::path resolvedPath;
-    if (fs::path(filePath).is_absolute()) {
+    std::string resolvedPath;
+    if (nevaarize::path_util::isAbsolute(filePath)) {
         resolvedPath = filePath;
     } else if (!sourceDir.empty()) {
-        resolvedPath = fs::path(sourceDir) / filePath;
+        resolvedPath = nevaarize::path_util::joinPath(sourceDir, filePath);
     } else {
-        resolvedPath = fs::current_path() / filePath;
+        resolvedPath = nevaarize::path_util::joinPath(nevaarize::path_util::currentPath(), filePath);
     }
-    return fs::weakly_canonical(resolvedPath).string();
+    return nevaarize::path_util::weaklyCanonical(resolvedPath);
 }
 
 /**
@@ -380,10 +377,9 @@ std::vector<std::string> splitSelector(const std::string& selectorStr) {
  */
 std::vector<SelectorPart> parseSelectorChain(const std::string& selectorStr) {
     std::vector<SelectorPart> chain;
-    std::istringstream iss(selectorStr);
-    std::string partStr;
-
-    while (iss >> partStr) {
+    std::vector<std::string_view> tokens = nevaarize::stdio_io::whitespaceTokens(selectorStr);
+    for (std::string_view partView : tokens) {
+        std::string partStr(partView);
         SelectorPart part;
         size_t idx = 0;
 
@@ -472,10 +468,10 @@ bool matchPart(const ParsedElement& el, const SelectorPart& part) {
     if (!part.classes.empty()) {
         auto it = el.attrs.find("class");
         if (it == el.attrs.end()) return false;
-        std::istringstream iss(it->second);
-        std::string cls;
         std::unordered_set<std::string> elClasses;
-        while (iss >> cls) elClasses.insert(cls);
+        for (std::string_view cls : nevaarize::stdio_io::whitespaceTokens(it->second)) {
+            elClasses.emplace(cls);
+        }
 
         for (const auto& c : part.classes) {
             if (!elClasses.count(c)) return false;
@@ -579,20 +575,16 @@ Value parseHTMLFile(const std::string& filePath, const std::string& sourceDir) {
     }
     std::string resolved = claw_internal::resolvePath(filePath, sourceDir);
 
-    if (!fs::exists(resolved)) {
-        std::cerr << "Claw Error: File not found: " << resolved << std::endl;
+    if (!nevaarize::path_util::exists(resolved)) {
+        nevaarize::console::err << "Claw Error: File not found: " << resolved << nevaarize::console::endl;
         return Value::fromArray({});
     }
 
-    std::ifstream file(resolved);
-    if (!file.is_open()) {
-        std::cerr << "Claw Error: Cannot open file: " << resolved << std::endl;
+    std::string content;
+    if (!nevaarize::stdio_io::readFile(resolved, content)) {
+        nevaarize::console::err << "Claw Error: Cannot open file: " << resolved << nevaarize::console::endl;
         return Value::fromArray({});
     }
-
-    std::string content((std::istreambuf_iterator<char>(file)),
-                        std::istreambuf_iterator<char>());
-    file.close();
 
     auto elements = claw_internal::parseHTML(content);
     return claw_internal::toValue(elements);
@@ -662,24 +654,25 @@ bool writeCSVFile(const std::string& filePath, const Value& data, const std::str
     }
     std::string resolved = claw_internal::resolvePath(filePath, sourceDir);
 
-    std::ofstream file(resolved);
-    if (!file.is_open()) {
-        std::cerr << "CSV Write Error: Cannot open file: " << resolved << std::endl;
+    std::FILE* file = std::fopen(resolved.c_str(), "wb");
+    if (!file) {
+        nevaarize::console::err << "CSV Write Error: Cannot open file: " << resolved << nevaarize::console::endl;
         return false;
     }
 
     if (!data.isArray() || !data.arrayVal) {
-        std::cerr << "CSV Write Error: Data must be an array" << std::endl;
-        file.close();
+        nevaarize::console::err << "CSV Write Error: Data must be an array" << nevaarize::console::endl;
+        std::fclose(file);
         return false;
     }
 
     const auto& rows = *data.arrayVal;
     if (rows.empty()) {
-        file.close();
+        std::fclose(file);
         return true;
     }
 
+    std::string output;
     if (rows[0].isMap() && rows[0].mapVal) {
         std::vector<std::string> headers;
         for (const auto& [k, v] : rows[0].mapVal->entries) {
@@ -689,10 +682,10 @@ bool writeCSVFile(const std::string& filePath, const Value& data, const std::str
         }
 
         for (size_t i = 0; i < headers.size(); ++i) {
-            file << claw_internal::escapeCSV(headers[i]);
-            if (i + 1 < headers.size()) file << ",";
+            output += claw_internal::escapeCSV(headers[i]);
+            if (i + 1 < headers.size()) output.push_back(',');
         }
-        file << "\n";
+        output.push_back('\n');
 
         for (const auto& row : rows) {
             if (!row.isMap() || !row.mapVal) continue;
@@ -700,25 +693,26 @@ bool writeCSVFile(const std::string& filePath, const Value& data, const std::str
                 Value keyVal = Value::fromString(headers[i]);
                 auto it = row.mapVal->entries.find(keyVal);
                 if (it != row.mapVal->entries.end()) {
-                    file << claw_internal::escapeCSV(it->second.toString());
+                    output += claw_internal::escapeCSV(it->second.toString());
                 }
-                if (i + 1 < headers.size()) file << ",";
+                if (i + 1 < headers.size()) output.push_back(',');
             }
-            file << "\n";
+            output.push_back('\n');
         }
     } else {
         for (const auto& row : rows) {
             if (!row.isArray() || !row.arrayVal) continue;
             const auto& cols = *row.arrayVal;
             for (size_t i = 0; i < cols.size(); ++i) {
-                file << claw_internal::escapeCSV(cols[i].toString());
-                if (i + 1 < cols.size()) file << ",";
+                output += claw_internal::escapeCSV(cols[i].toString());
+                if (i + 1 < cols.size()) output.push_back(',');
             }
-            file << "\n";
+            output.push_back('\n');
         }
     }
 
-    file.close();
+    if (!output.empty()) std::fwrite(output.data(), 1, output.size(), file);
+    std::fclose(file);
     return true;
 }
 
@@ -728,13 +722,11 @@ bool writeJSONFile(const std::string& filePath, const Value& data, const std::st
     }
     std::string resolved = claw_internal::resolvePath(filePath, sourceDir);
 
-    std::ofstream file(resolved);
-    if (!file.is_open()) {
-        std::cerr << "JSON Write Error: Cannot open file: " << resolved << std::endl;
+    std::string output = claw_internal::valueToJSONString(data);
+    if (!nevaarize::stdio_io::writeFile(resolved, output, false)) {
+        nevaarize::console::err << "JSON Write Error: Cannot open file: " << resolved << nevaarize::console::endl;
         return false;
     }
-    file << claw_internal::valueToJSONString(data);
-    file.close();
     return true;
 }
 

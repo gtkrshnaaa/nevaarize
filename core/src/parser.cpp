@@ -9,8 +9,6 @@
 
 #include "parser.hpp"
 #include <functional>
-#include <sstream>
-#include <iomanip>
 
 namespace nevaarize {
 
@@ -71,19 +69,18 @@ bool Parser::matchAny(std::initializer_list<TokenType> types) {
 Token Parser::consume(TokenType type, const std::string& message) {
     if (check(type)) return advance();
 
-    std::ostringstream oss;
-    oss << message << " (got '" << peek().lexeme << "')";
-    error(peek(), oss.str());
+    std::string text = message + " (got '" + std::string(peek().lexeme) + "')";
+    error(peek(), text);
 
     return Token(TokenType::ERROR, "", peek().line, peek().column);
 }
 
 std::string Parser::formatError(const Token& tok, const std::string& message) const {
-    std::ostringstream oss;
-    oss << "\033[1;31merror\033[0m [Line " << tok.line << ", Col " << tok.column << "]: " << message << "\n";
+    std::string out = "\033[1;31merror\033[0m [Line " + std::to_string(tok.line) +
+                      ", Col " + std::to_string(tok.column) + "]: " + message + "\n";
 
     if (source.empty() || tok.type == TokenType::ENDOFFILE) {
-        return oss.str();
+        return out;
     }
 
     // Verify tok.lexeme points into source before subtracting pointers (prevents UB on synthetic tokens)
@@ -91,7 +88,7 @@ std::string Parser::formatError(const Token& tok, const std::string& message) co
     const char* srcBegin = source.data();
     const char* srcEnd = srcBegin + source.size();
     if (!lexPtr || std::less<const char*>()(lexPtr, srcBegin) || !std::less<const char*>()(lexPtr, srcEnd)) {
-        return oss.str();
+        return out;
     }
     size_t offset = static_cast<size_t>(lexPtr - srcBegin);
 
@@ -110,30 +107,32 @@ std::string Parser::formatError(const Token& tok, const std::string& message) co
     std::string_view errorLineView = source.substr(lineStart, lineEnd - lineStart);
     
     // Format visual pointer
-    oss << "  \033[34m|\033[0m\n";
-    oss << "  \033[34m|\033[0m " << errorLineView << "\n";
-    oss << "  \033[34m|\033[0m ";
+    out += "  \033[34m|\033[0m\n";
+    out += "  \033[34m|\033[0m ";
+    out.append(errorLineView);
+    out += "\n";
+    out += "  \033[34m|\033[0m ";
     
     // Calculate pointer position taking into account leading spaces
     size_t colOffset = (tok.column > 1) ? static_cast<size_t>(tok.column - 1) : 0;
     for (size_t i = 0; i < colOffset; i++) {
         if (i < errorLineView.size() && errorLineView[i] == '\t') {
-            oss << '\t';
+            out.push_back('\t');
         } else {
-            oss << ' ';
+            out.push_back(' ');
         }
     }
     
     // Use token length for pointer if possible, otherwise just one ^
     size_t pointerLen = tok.lexeme.length();
     if (pointerLen == 0) pointerLen = 1;
-    oss << "\033[1;31m";
+    out += "\033[1;31m";
     for (size_t i = 0; i < pointerLen; i++) {
-        oss << "^";
+        out.push_back('^');
     }
-    oss << "\033[0m\n";
+    out += "\033[0m\n";
     
-    return oss.str();
+    return out;
 }
 
 void Parser::error(const Token& tok, const std::string& message) {

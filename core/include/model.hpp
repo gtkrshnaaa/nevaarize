@@ -15,7 +15,6 @@
 #include <string>
 #include <memory>
 #include <unordered_map>
-#include <fstream>
 #include <cstdint>
 
 namespace nevaarize {

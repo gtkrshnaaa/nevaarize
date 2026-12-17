@@ -1,11 +1,10 @@
 #include "resolver.hpp"
+#include "stdio_io.hpp"
 
 #include <arpa/inet.h>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -59,38 +58,34 @@ std::vector<ResolvedEndpoint> resolveViaHostsFile(const std::string& host, int p
     if (!parsePortNumber(port) || host.empty()) return endpoints;
     const char* configured = std::getenv("NEVAARIZE_HOSTS_FILE");
     std::string path = (configured && *configured) ? configured : "/etc/hosts";
-    std::ifstream file(path);
-    if (!file) return endpoints;
+    std::string content;
+    if (!nevaarize::stdio_io::readFile(path, content)) return endpoints;
 
     const std::string wanted = normalizeHostName(host);
-    std::string line;
-    while (std::getline(file, line)) {
-        const size_t comment = line.find('#');
-        if (comment != std::string::npos) line.resize(comment);
-        std::istringstream tokens(line);
-        std::string address;
-        if (!(tokens >> address)) continue;
-        std::string name;
+    nevaarize::stdio_io::forEachLine(content, [&](std::string_view rawLine) {
+        const size_t comment = rawLine.find('#');
+        if (comment != std::string_view::npos) rawLine = rawLine.substr(0, comment);
+        std::vector<std::string_view> tokens = nevaarize::stdio_io::whitespaceTokens(rawLine);
+        if (tokens.empty()) return;
+        std::string address(tokens[0]);
         bool matched = false;
-        while (tokens >> name) {
-            if (normalizeHostName(name) == wanted) {
+        for (size_t i = 1; i < tokens.size(); ++i) {
+            if (normalizeHostName(std::string(tokens[i])) == wanted) {
                 matched = true;
                 break;
             }
         }
-        if (!matched) continue;
+        if (!matched) return;
         ResolvedEndpoint endpoint{};
-        if (!makeResolvedEndpoint(address, port, endpoint)) continue;
-        bool duplicate = false;
+        if (!makeResolvedEndpoint(address, port, endpoint)) return;
         for (const auto& existing : endpoints) {
             if (existing.length == endpoint.length &&
                 std::memcmp(&existing.address, &endpoint.address, endpoint.length) == 0) {
-                duplicate = true;
-                break;
+                return;
             }
         }
-        if (!duplicate) endpoints.push_back(endpoint);
-    }
+        endpoints.push_back(endpoint);
+    });
     return endpoints;
 }
 

@@ -44,22 +44,15 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <filesystem>
-#include <fstream>
 #include <future>
-#include <iomanip>
-#include <iostream>
 #include <memory>
 #include <mutex>
 #include <random>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-namespace fs = std::filesystem;
 
 struct JITString {
     uint32_t magic;

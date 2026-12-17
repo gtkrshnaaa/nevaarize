@@ -13,8 +13,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
-#include <fstream>
+#include <cstring>
 #include <thread>
 #include <limits>
 #include <string>
@@ -57,14 +58,19 @@ inline size_t cgroupMemoryLimitBytes() {
             "/sys/fs/cgroup/memory/memory.limit_in_bytes"
         };
         for (const char* path : candidates) {
-            std::ifstream in(path);
-            if (!in) continue;
-            std::string token;
-            in >> token;
-            if (token.empty() || token == "max") continue;
+            std::FILE* file = std::fopen(path, "r");
+            if (!file) continue;
+            char line[64] = {};
+            char* read = std::fgets(line, static_cast<int>(sizeof(line)), file);
+            std::fclose(file);
+            if (!read) continue;
+            char* begin = line;
+            while (*begin == ' ' || *begin == '\t') ++begin;
             char* end = nullptr;
-            unsigned long long value = std::strtoull(token.c_str(), &end, 10);
-            if (end == token.c_str() || *end != '\0' || value == 0) continue;
+            unsigned long long value = std::strtoull(begin, &end, 10);
+            if (end == begin) continue;
+            while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') ++end;
+            if (*end != '\0' || value == 0) continue;
             if (value > (1ull << 55)) continue;
             return static_cast<size_t>(value);
         }
@@ -143,23 +149,46 @@ inline size_t httpMaxConnectionsLimit() {
 
 inline size_t availableCpuCount() {
 #if defined(__linux__)
-    auto parseQuota = [](const char* path, bool cgroupV2) -> size_t {
-        std::ifstream in(path);
-        if (!in) return 0;
+    auto readLine = [](const char* path, char* buffer, size_t capacity) -> bool {
+        std::FILE* file = std::fopen(path, "r");
+        if (!file) return false;
+        bool ok = std::fgets(buffer, static_cast<int>(capacity), file) != nullptr;
+        std::fclose(file);
+        return ok;
+    };
+    auto parseQuota = [&](const char* path, bool cgroupV2) -> size_t {
+        char line[128] = {};
+        if (!readLine(path, line, sizeof(line))) return 0;
         if (cgroupV2) {
-            std::string quotaToken;
-            unsigned long long period = 0;
-            if (!(in >> quotaToken >> period) || quotaToken == "max" || period == 0) return 0;
-            char* end = nullptr;
-            unsigned long long quota = std::strtoull(quotaToken.c_str(), &end, 10);
-            if (end == quotaToken.c_str() || *end != '\0' || quota == 0) return 0;
+            char* cursor = line;
+            while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r') ++cursor;
+            char* tokenStart = cursor;
+            while (*cursor && *cursor != ' ' && *cursor != '\t' && *cursor != '\n' && *cursor != '\r') ++cursor;
+            if (cursor == tokenStart) return 0;
+            char saved = *cursor;
+            *cursor = '\0';
+            bool isMax = std::strcmp(tokenStart, "max") == 0;
+            char* quotaEnd = nullptr;
+            unsigned long long quota = isMax ? 0 : std::strtoull(tokenStart, &quotaEnd, 10);
+            bool quotaOk = !isMax && quotaEnd != tokenStart && *quotaEnd == '\0' && quota != 0;
+            *cursor = saved;
+            if (!quotaOk) return 0;
+            while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r') ++cursor;
+            if (!*cursor) return 0;
+            char* periodEnd = nullptr;
+            unsigned long long period = std::strtoull(cursor, &periodEnd, 10);
+            if (periodEnd == cursor || period == 0) return 0;
+            while (*periodEnd == ' ' || *periodEnd == '\t' || *periodEnd == '\n' || *periodEnd == '\r') ++periodEnd;
+            if (*periodEnd != '\0') return 0;
             return static_cast<size_t>((quota + period - 1) / period);
         }
-        long long quota = 0;
-        long long period = 0;
-        if (!(in >> quota)) return 0;
-        std::ifstream periodIn("/sys/fs/cgroup/cpu/cpu.cfs_period_us");
-        if (!(periodIn >> period) || quota <= 0 || period <= 0) return 0;
+        char* end = nullptr;
+        long long quota = std::strtoll(line, &end, 10);
+        if (end == line || quota <= 0) return 0;
+        char periodLine[64] = {};
+        if (!readLine("/sys/fs/cgroup/cpu/cpu.cfs_period_us", periodLine, sizeof(periodLine))) return 0;
+        long long period = std::strtoll(periodLine, &end, 10);
+        if (end == periodLine || period <= 0) return 0;
         return static_cast<size_t>((quota + period - 1) / period);
     };
     size_t quotaCpus = parseQuota("/sys/fs/cgroup/cpu.max", true);

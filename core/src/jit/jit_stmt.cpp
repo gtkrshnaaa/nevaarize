@@ -1,4 +1,6 @@
 #include "jit_internal.hpp"
+#include "stdio_io.hpp"
+#include "path_util.hpp"
 
 namespace nevaarize {
 
@@ -735,8 +737,6 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         
         case NodeType::IMPORT_FILE: {
             // Full file import implementation
-            namespace fs = std::filesystem;
-            
             if (node.paramNames.empty()) break;
             
             const std::string& filePath = node.name;
@@ -748,29 +748,25 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             }
             
             // Resolve path relative to the source file's directory
-            fs::path fullPath = filePath;
-            if (!fullPath.is_absolute()) {
+            std::string fullPath = filePath;
+            if (!nevaarize::path_util::isAbsolute(fullPath)) {
                 if (!sourceDir.empty()) {
-                    fullPath = fs::path(sourceDir) / filePath;
+                    fullPath = nevaarize::path_util::joinPath(sourceDir, filePath);
                 } else {
-                    fullPath = fs::current_path() / filePath;
+                    fullPath = nevaarize::path_util::joinPath(nevaarize::path_util::currentPath(), filePath);
                 }
             }
             
             // Check if file exists and fail loudly when missing
-            if (!fs::exists(fullPath)) {
+            if (!nevaarize::path_util::exists(fullPath)) {
                 throw std::runtime_error("Imported file not found: " + filePath);
             }
             
             // Read file content
-            std::ifstream file(fullPath);
-            if (!file.is_open()) {
+            std::string source;
+            if (!nevaarize::stdio_io::readFile(fullPath, source)) {
                 throw std::runtime_error("Failed to open imported file: " + filePath);
             }
-            
-            std::string source((std::istreambuf_iterator<char>(file)),
-                              std::istreambuf_iterator<char>());
-            file.close();
             
             // Mark as imported before parsing (prevent circular)
             importedFiles.insert(filePath);
@@ -795,12 +791,12 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             
             // Store module info
             ModuleInfo modInfo;
-            modInfo.filePath = fullPath.string();
+            modInfo.filePath = fullPath;
             
             
             // Compile top-level functions, structs, and imports from imported file
             std::string prevSourceDir = sourceDir;
-            sourceDir = fullPath.parent_path().string();
+            sourceDir = nevaarize::path_util::parentPath(fullPath);
 
             const ASTNode& root = storedAST.get(storedAST.root());
             for (NodeIndex childIdx : root.children) {

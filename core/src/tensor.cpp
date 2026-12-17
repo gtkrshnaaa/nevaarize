@@ -8,11 +8,11 @@
  */
 
 #include "tensor.hpp"
+#include "console.hpp"
+#include "stdio_io.hpp"
 #include <cstring>
 #include <cmath>
 #include <algorithm>
-#include <iostream>
-#include <iomanip>
 #include <chrono>
 #include <limits>
 #include <stdexcept>
@@ -300,25 +300,28 @@ Tensor Tensor::matmul(const Tensor& other) const {
 }
 
 void Tensor::print() const {
-    std::cout << "Tensor(shape=[";
+    nevaarize::console::out << "Tensor(shape=[";
     for (size_t i = 0; i < shape_.size(); ++i) {
-        if (i > 0) std::cout << ", ";
-        std::cout << shape_[i];
+        if (i > 0) nevaarize::console::out << ", ";
+        nevaarize::console::out << shape_[i];
     }
-    std::cout << "], dtype=float32)" << std::endl;
+    nevaarize::console::out << "], dtype=float32)" << nevaarize::console::endl;
     
     if (size_ == 0) {
-        std::cout << "[]" << std::endl;
+        nevaarize::console::out << "[]" << nevaarize::console::endl;
     } else if (size_ <= 20) {
-        std::cout << "[";
+        nevaarize::console::out << "[";
         for (size_t i = 0; i < size_; ++i) {
-            if (i > 0) std::cout << ", ";
-            std::cout << std::fixed << std::setprecision(4) << data_[i];
+            if (i > 0) nevaarize::console::out << ", ";
+            nevaarize::console::out << nevaarize::stdio_io::formatDoubleFixed(data_[i], 4);
         }
-        std::cout << "]" << std::endl;
+        nevaarize::console::out << "]" << nevaarize::console::endl;
     } else {
-        std::cout << "[" << data_[0] << ", " << data_[1] << ", ... , " 
-                  << data_[size_-2] << ", " << data_[size_-1] << "]" << std::endl;
+        nevaarize::console::out << "[" << static_cast<double>(data_[0]) << ", "
+                                << static_cast<double>(data_[1]) << ", ... , "
+                                << static_cast<double>(data_[size_-2]) << ", "
+                                << static_cast<double>(data_[size_-1]) << "]"
+                                << nevaarize::console::endl;
     }
 }
 

@@ -10,6 +10,8 @@
  */
 
 #include "evaluator.hpp"
+#include "console.hpp"
+#include "stdio_io.hpp"
 #include "lexer.hpp"
 #include "parser.hpp"
 #include "harness.hpp"
@@ -34,11 +36,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <iomanip>
-#include <iostream>
 #include <limits>
-#include <sstream>
 #include <unordered_set>
 
 namespace nevaarize {
@@ -58,14 +56,11 @@ std::string Evaluator::formatValue(const Value& val) {
             return std::to_string(val.intVal);
         case ValueType::FLOAT: {
             double d = val.floatVal;
-            char buf[64];
             if (std::isfinite(d) && d >= -9007199254740992.0 && d <= 9007199254740992.0 &&
                 d == static_cast<double>(static_cast<int64_t>(d))) {
-                std::snprintf(buf, sizeof(buf), "%.1f", d);
-            } else {
-                std::snprintf(buf, sizeof(buf), "%g", d);
+                return nevaarize::stdio_io::formatDoubleFixed1(d);
             }
-            return std::string(buf);
+            return nevaarize::stdio_io::formatDoubleDefault(d);
         }
         case ValueType::STRING:
             return val.stringVal ? *val.stringVal : "";
@@ -89,7 +84,7 @@ void Evaluator::execute(const AST& ast) {
             executeStatement(ast, child, context.globalEnv);
         }
     } catch (const ThrownValueSignal& sig) {
-        std::cerr << "Unhandled Exception: " << formatValue(sig.value) << std::endl;
+        nevaarize::console::err << "Unhandled Exception: " << formatValue(sig.value) << nevaarize::console::endl;
         throw RuntimeError("Unhandled Nevaarize exception");
     }
 }
@@ -314,15 +309,12 @@ static std::string evaluatorStringifyValue(const Value& v, int depth, std::unord
         case ValueType::BOOL: return v.boolVal ? "true" : "false";
         case ValueType::INT: return std::to_string(v.intVal);
         case ValueType::FLOAT: {
-            char buf[64];
             double d = v.floatVal;
             if (std::isfinite(d) && d >= -9007199254740992.0 && d <= 9007199254740992.0 &&
                 d == static_cast<double>(static_cast<int64_t>(d))) {
-                std::snprintf(buf, sizeof(buf), "%.1f", d);
-            } else {
-                std::snprintf(buf, sizeof(buf), "%g", d);
+                return nevaarize::stdio_io::formatDoubleFixed1(d);
             }
-            return buf;
+            return nevaarize::stdio_io::formatDoubleDefault(d);
         }
         case ValueType::STRING: return v.stringVal ? *v.stringVal : "";
         case ValueType::ARRAY: {
@@ -404,10 +396,8 @@ Value Evaluator::convertBuiltin(const std::string& name, const Value& value) {
                     throw RuntimeError("Cannot convert empty or invalid string to float");
                 }
                 const std::string& text = *value.stringVal;
-                errno = 0;
-                char* end = nullptr;
-                double parsed = std::strtod(text.c_str(), &end);
-                if (errno == ERANGE || end == text.c_str() || end != text.c_str() + text.size()) {
+                double parsed = 0.0;
+                if (!nevaarize::stdio_io::parseDoubleStrict(text, parsed)) {
                     throw RuntimeError("Invalid float string");
                 }
                 return Value::fromFloat(parsed);
@@ -776,10 +766,7 @@ static void evaluatorAppendJson(std::string& out, const Value& val, int depth) {
     if (val.isInt()) { out += std::to_string(val.intVal); return; }
     if (val.isFloat()) {
         if (!std::isfinite(val.floatVal)) { out += "null"; return; }
-        std::ostringstream oss;
-        oss.precision(17);
-        oss << val.floatVal;
-        std::string number = oss.str();
+        std::string number = nevaarize::stdio_io::formatDoublePrecision(val.floatVal, 17);
         if (number.find('.') == std::string::npos && number.find('e') == std::string::npos &&
             number.find('E') == std::string::npos) {
             number += ".0";
@@ -1549,19 +1536,19 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
     const std::string& fnName = callee.name;
     if (fnName == "print") {
         for (size_t i = 0; i < node.children.size(); ++i) {
-            if (i > 0) std::cout << ' ';
+            if (i > 0) nevaarize::console::out << ' ';
             Value v = evaluateExpression(ast, node.children[i], env);
-            std::cout << formatValue(v);
+            nevaarize::console::out << formatValue(v);
         }
-        std::cout << std::endl;
+        nevaarize::console::out << nevaarize::console::endl;
         return Value::nil();
     }
     if (fnName == "write") {
         for (NodeIndex ch : node.children) {
             Value v = evaluateExpression(ast, ch, env);
-            std::cout << formatValue(v);
+            nevaarize::console::out << formatValue(v);
         }
-        std::cout << std::flush;
+        nevaarize::console::out << nevaarize::console::flush;
         return Value::nil();
     }
     if (fnName == "len") {
@@ -1948,11 +1935,10 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
             if (node.paramNames.empty()) break;
             std::string filePath = node.name;
             std::string alias = node.paramNames[0];
-            std::ifstream in(filePath);
-            if (!in) {
+            std::string source;
+            if (!nevaarize::stdio_io::readFile(filePath, source)) {
                 throw RuntimeError("Imported file not found: " + filePath);
             }
-            std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             Lexer lexer(source);
             auto tokens = lexer.tokenize();
             if (!lexer.errors().empty()) throw RuntimeError("Lexical error in imported file: " + filePath);
