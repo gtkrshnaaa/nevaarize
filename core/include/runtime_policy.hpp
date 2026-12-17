@@ -224,6 +224,25 @@ inline size_t workerMemoryLimitBytes() {
     return parseSizeEnv("NEVAARIZE_WORKER_MEMORY_BYTES", 0);
 }
 
+inline size_t orchestratorMaxJobsLimit() {
+    return parseSizeEnv("NEVAARIZE_ORCHESTRATOR_MAX_JOBS", 64);
+}
+
+inline int64_t orchestratorMaxOutputBytesLimit() {
+    int64_t value = parseI64Env("NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES", 1024 * 1024);
+    return value <= 0 ? 1024 * 1024 : value;
+}
+
+inline int64_t orchestratorDefaultTimeoutMs() {
+    int64_t value = parseI64Env("NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS", 0);
+    return value < 0 ? 0 : value;
+}
+
+inline int64_t orchestratorShutdownGraceMs() {
+    int64_t value = parseI64Env("NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS", 1000);
+    return value < 0 ? 1000 : value;
+}
+
 inline size_t clampResourceRequest(int64_t requested, size_t limit) {
     if (requested <= 0) return 0;
     size_t value = static_cast<size_t>(requested);
