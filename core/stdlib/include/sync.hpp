@@ -64,6 +64,7 @@ private:
         std::mutex mutex;
         std::condition_variable cv;
         int64_t count = 0;
+        bool closed = false;
     };
     struct ChannelEntry {
         std::mutex mutex;

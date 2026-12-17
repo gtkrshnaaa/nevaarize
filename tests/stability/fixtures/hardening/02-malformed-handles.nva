@@ -1,0 +1,65 @@
+import stdlib sync as syn
+import stdlib buffer as b
+import stdlib json as j
+import stdlib string as s
+import stdlib system as sys
+import stdlib net as net
+import stdlib http as http
+import stdlib async as asy
+
+failures = 0
+expectTrue = 0
+
+if (syn.mutexLock(-1) == 0 && syn.mutexLock(999999) == 0 && syn.mutexUnlock(-1) == 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+m = syn.mutexCreate()
+if (syn.mutexUnlock(m) == 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (syn.mutexLock(m) == 1 && syn.mutexFree(m) == 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (syn.mutexUnlock(m) == 1 && syn.mutexFree(m) == 1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+
+sem = syn.semCreate(0)
+if (syn.semPost(sem) == 1 && syn.semWait(sem) == 1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (syn.semFree(sem) == 1 && syn.semWait(sem) == 0 && syn.semPost(sem) == 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+
+ch = syn.channelCreate(1)
+if (syn.channelSize(ch) == 0 && syn.channelTryRecv(ch) == -1 && syn.channelSend(ch, 1) == 1 && syn.channelRecv(ch) == 1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (syn.channelClose(ch) == 1 && syn.channelSend(ch, 2) == 0 && syn.channelRecv(ch) == 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (syn.channelFree(ch) == 1 && syn.channelSize(ch) == -1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (syn.cancel(-1) == 0 && syn.iscancelled(-1) == 0 && syn.cancelFree(-1) == 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+
+buf = b.create(4)
+if (b.append(buf, "hi") == 2 && b.append(buf, 42) == -1 && b.toString(buf) == "hi") { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (b.free(buf) == 1 && b.append(buf, "x") == -1 && b.length(buf) == -1 && b.getByte(-1, 0) == -1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+
+stream = j.StreamCreate()
+if (j.StreamStatus(stream) == 0 && j.StreamFeed(stream, "bad") == -1 && j.StreamStatus(stream) == -1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (j.StreamFree(stream) == 1 && type(j.StreamValue(stream)) == 3) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (j.StreamStatus(-1) == -1 && j.StreamFeed(-1, "x") == -1 && j.StreamReset(-1) == -1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (j.StreamTokenCount(-1) == -1 && j.StreamError(-1) == "invalid stream handle") { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+
+view = s.viewRoot("hello")
+if (s.viewLength(view) == 5 && s.viewByteAt(view, 1) == 101 && s.viewSlice(view, 1, 3) >= 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (s.viewSlice(-1, 0, 1) == -1 && s.viewFree(view) == 1 && s.viewLength(view) == -1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+
+f = sys.fileOpen("/tmp/nevaarize_handle_fixture.bin", 1)
+if (f > 0 && sys.fileWrite(f, "abc") == 3 && sys.fileClose(f) == 1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (sys.fileRead(f, 2) == "" && sys.fileRead(-1, 999999999) == "" && sys.fileWrite(-1, "x") == -1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (sys.fileClose(-1) == 0 && sys.fileSeek(-1, 0, 0) == -1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+sys.remove("/tmp/nevaarize_handle_fixture.bin")
+
+if (net.send(-1, "x") == -1 && net.recv(-1, 4) == "" && net.close(-1) == 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+if (net.localPort(-1) == -1 && net.setTimeout(-1, 10) == 0 && net.tcpAccept(-1) == -1) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+
+caught = 0
+try { print(http.Stats(-1)) } catch (e) { caught = caught + 1 }
+try { print(http.Stop(-1)) } catch (e) { caught = caught + 1 }
+try { print(http.Port(-1)) } catch (e) { caught = caught + 1 }
+if (caught == 3) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+
+if (asy.status(-1) == "invalid" && asy.isTask(-1) == 0) { expectTrue = expectTrue + 1 } else { failures = failures + 1 }
+asy.free(-1)
+
+if (failures == 0 && expectTrue == 25) {
+    print("[PASS] hardening-malformed-handles")
+} else {
+    print("[FAIL] hardening-malformed-handles failures=", failures, " ok=", expectTrue)
+}

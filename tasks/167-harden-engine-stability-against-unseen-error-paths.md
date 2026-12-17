@@ -17,7 +17,7 @@ Execute the six-point engine stability hardening plan against unseen error paths
 - [x] Add systematic deterministic allocation and mmap fault injection in debug/sanitizer builds with a sweep runner that proves clean catchable/defined failures and no leaks or engine faults
 - [x] Expand generative fuzzing and differential generation beyond the current subset toward full grammar/stdlib coverage with mode parity checks
 - [x] Expand sanitizer and concurrency coverage, including TSan HTTP/resolver/async paths and bounded memory/soak checks
-- [ ] Make runtime helpers fail closed with invariant checks and add mechanical/behavioral coverage for malformed handles and invalid states
+- [x] Make runtime helpers fail closed with invariant checks and add mechanical/behavioral coverage for malformed handles and invalid states
 - [ ] Add a semi-formal soundness/stability model document and executable checker for critical core invariants, and run full verification gates green
 - [ ] Preserve benchmark performance/RSS and strict IEEE-754 defaults, commit work atomically, and push `devv` plus `main` after completed work
 

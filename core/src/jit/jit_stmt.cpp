@@ -341,6 +341,18 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             size_t isMapJump = buf.size();
             buf.emit32(0);
 
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(arrTypeSlot));
+            buf.emit8(5);
+            buf.emit8(0x0F); buf.emit8(0x84);
+            size_t arrayOkJump = buf.size();
+            buf.emit32(0);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_raise_index_assign_error));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            size_t arrayOkPos = buf.size();
+            buf.patch32(arrayOkJump, static_cast<uint32_t>(arrayOkPos - (arrayOkJump + 4)));
+
             // --- ARRAY SET ---
             // Save Scratch Registers
             buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); buf.emit8(0x56); buf.emit8(0x57);
@@ -541,7 +553,24 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                 }
             }
 
-            if (distinctIndices.size() == 1 && uniqueFieldIdx >= 0) {
+            bool objIsStackVar = objIt != variables.end() && !objIt->second.isRegister &&
+                                 !objIt->second.isXMMRegister;
+            bool directStructStore = distinctIndices.size() == 1 && uniqueFieldIdx >= 0 && objIsStackVar;
+            if (directStructStore) {
+                int32_t typeOffset = objIt->second.stackOffset + 8;
+                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+                buf.emit32(static_cast<uint32_t>(typeOffset));
+                buf.emit8(7);
+                buf.emit8(0x0F); buf.emit8(0x84);
+                size_t validPatch = buf.getOffset(); buf.emit32(0);
+                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                emitMovImm64(buf, X64Reg::RAX,
+                              reinterpret_cast<uint64_t>(jit_raise_member_access_error));
+                buf.emit8(0xFF); buf.emit8(0xD0);
+                size_t validPos = buf.getOffset();
+                buf.patch32(validPatch, static_cast<uint32_t>(validPos - (validPatch + 4)));
+            }
+            if (directStructStore) {
                 int32_t fieldOffset = uniqueFieldIdx * 16;
                 bool valHigh = static_cast<uint8_t>(value.valueReg) >= 8;
                 bool objHigh = static_cast<uint8_t>(objReg) >= 8;

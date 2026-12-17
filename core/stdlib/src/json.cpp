@@ -881,7 +881,13 @@ public:
             state.error = "payload exceeds maximum size";
             return -1;
         }
-        state.buffer.append(chunk);
+        try {
+            state.buffer.append(chunk);
+        } catch (...) {
+            state.failed = true;
+            state.error = "out of memory while buffering JSON chunk";
+            return -1;
+        }
         while (!state.complete && !state.failed) {
             Value token = json_internal::scanTokenInternal(state.buffer, state.scanOffset, false);
             Value typeValue = mapGetField(token, "type");

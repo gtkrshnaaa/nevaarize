@@ -60,6 +60,26 @@ extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *un
     std::abort();
 }
 
+extern "C" [[noreturn]] void jit_raise_member_access_error() {
+    JITExecutionGuard guard;
+    jit_raise_runtime_error("Member access target is not a struct");
+}
+
+extern "C" [[noreturn]] void jit_raise_index_access_error() {
+    JITExecutionGuard guard;
+    jit_raise_runtime_error("Index access requires array or map");
+}
+
+extern "C" [[noreturn]] void jit_raise_index_assign_error() {
+    JITExecutionGuard guard;
+    jit_raise_runtime_error("Index assignment requires array or map");
+}
+
+extern "C" [[noreturn]] void jit_raise_length_access_error() {
+    JITExecutionGuard guard;
+    jit_raise_runtime_error("Length property requires array, map, or string");
+}
+
 extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message) {
     if (in_jit_execution || jit_recovery_available) {
         void* err = jit_alloc_immortal_string(message ? message : "Runtime error");
@@ -286,8 +306,8 @@ static void jit_render_container(int64_t val, int64_t type, size_t depth,
     }
 
     if (type == 5) {
-        JITArray* arr = jit_array_from_data(dataPtr);
-        if (!arr || arr->magic != JIT_ARRAY_MAGIC) {
+        JITArray* arr = jit_array_from_data_checked(dataPtr);
+        if (!arr) {
             nevaarize::console::out << "[Array at " << dataPtr << "]";
             active.erase(cycleKey);
             return;
@@ -308,8 +328,8 @@ static void jit_render_container(int64_t val, int64_t type, size_t depth,
         return;
     }
 
-    JITMap* map = jit_map_from_entries(dataPtr);
-    if (!map || map->magic != JIT_MAP_MAGIC) {
+    JITMap* map = jit_map_from_entries_checked(dataPtr);
+    if (!map) {
         nevaarize::console::out << "[Map at " << dataPtr << "]";
         active.erase(cycleKey);
         return;
@@ -534,8 +554,8 @@ static void appendTypedText(int64_t val, int64_t type, std::string& out, int dep
             }
             active.insert(key);
             if (type == 5) {
-                const JITArray* arr = jit_array_from_data_const(reinterpret_cast<const void*>(static_cast<intptr_t>(val)));
-                if (!arr || arr->magic != JIT_ARRAY_MAGIC) {
+                const JITArray* arr = jit_array_from_data_checked(reinterpret_cast<void*>(static_cast<intptr_t>(val)));
+                if (!arr) {
                     out += "[Array]";
                 } else {
                     out += "[";
@@ -546,8 +566,8 @@ static void appendTypedText(int64_t val, int64_t type, std::string& out, int dep
                     out += "]";
                 }
             } else if (type == 6) {
-                const JITMap* map = jit_map_from_entries(const_cast<void*>(reinterpret_cast<const void*>(static_cast<intptr_t>(val))));
-                if (!map || map->magic != JIT_MAP_MAGIC) {
+                const JITMap* map = jit_map_from_entries_checked(reinterpret_cast<void*>(static_cast<intptr_t>(val)));
+                if (!map) {
                     out += "{Map}";
                 } else {
                     out += "{";
@@ -885,23 +905,22 @@ extern "C" void jit_repl_print_result(int64_t val, int64_t type) {
             
         case 4: { // STRING
             void* dataPtr = reinterpret_cast<void*>(val);
-            if (!dataPtr) {
+            JITString* str = jit_string_from_data_checked(dataPtr);
+            if (!str) {
                 nevaarize::console::out << "nil" << nevaarize::console::endl;
                 break;
             }
-            JITString* str = reinterpret_cast<JITString*>(
-                reinterpret_cast<char*>(dataPtr) - offsetof(JITString, data));
             nevaarize::console::out << "\"" << std::string(str->data, str->length) << "\"" << nevaarize::console::endl;
             break;
         }
             
         case 5: { // ARRAY
             void* dataPtr = reinterpret_cast<void*>(val);
-            if (!dataPtr) {
+            JITArray* arr = jit_array_from_data_checked(dataPtr);
+            if (!arr) {
                 nevaarize::console::out << "nil" << nevaarize::console::endl;
                 break;
             }
-            JITArray* arr = jit_array_from_data(dataPtr);
             nevaarize::console::out << "[";
             for (int64_t i = 0; i < arr->size; ++i) {
                 if (i > 0) nevaarize::console::out << ", ";
@@ -923,9 +942,8 @@ extern "C" void jit_repl_print_result(int64_t val, int64_t type) {
                     nevaarize::console::out << "nil";
                 } else if (et == 4) {
                     void* strPtr = reinterpret_cast<void*>(elemVal);
-                    if (strPtr) {
-                        JITString* s = reinterpret_cast<JITString*>(
-                            reinterpret_cast<char*>(strPtr) - offsetof(JITString, data));
+                    JITString* s = jit_string_from_data_checked(strPtr);
+                    if (s) {
                         nevaarize::console::out << "\"" << std::string(s->data, s->length) << "\"";
                     } else {
                         nevaarize::console::out << "nil";
@@ -994,9 +1012,8 @@ extern "C" int64_t jit_struct_get_field_offset(void* fieldsPtr, const char* fiel
     if (!fieldsPtr || !fieldName) {
         jit_raise_runtime_error("Invalid struct member access on nil");
     }
-    JITStruct* st = reinterpret_cast<JITStruct*>(
-        static_cast<char*>(fieldsPtr) - offsetof(JITStruct, fields));
-    if (st->magic != JIT_STRUCT_MAGIC) {
+    JITStruct* st = jit_struct_from_fields_checked(fieldsPtr);
+    if (!st) {
         jit_raise_runtime_error("Member access target is not a struct");
     }
     int64_t structId = st->reserved;
@@ -1063,7 +1080,7 @@ extern "C" void* jit_alloc_struct(int64_t numFields) {
 
 extern "C" int64_t jit_array_get_type(void* dataPtr) {
     JITExecutionGuard guard;
-    JITArray* arr = jit_array_from_data(dataPtr);
+    JITArray* arr = jit_array_from_data_checked(dataPtr);
     if (!arr) return 0;
     return static_cast<int64_t>(arr->elemType);
 }
@@ -1120,9 +1137,9 @@ static JITArray* jit_array_rebuild(JITArray* orig, JITArray* arr, int64_t newCap
 extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional) {
     JITExecutionGuard guard;
     if (!dataPtr || additional <= 0) return dataPtr;
+    JITArray* arr = jit_array_from_data_checked(dataPtr);
+    if (!arr) return dataPtr;
     JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
-    JITArray* arr = jit_array_from_data(dataPtr);
-    if (!arr || arr->magic != JIT_ARRAY_MAGIC || arr->size < 0) return dataPtr;
     if (additional > (1ll << 40) || arr->size > (1ll << 40) - additional) {
         jit_raise_runtime_error("Array capacity exceeds addressable memory");
     }
@@ -1140,9 +1157,10 @@ extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional) {
 
 extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type) {
     JITExecutionGuard guard;
-    if (!dataPtr) return nullptr;
+    if (!dataPtr) jit_raise_runtime_error("push requires an array receiver");
+    JITArray* arr = jit_array_from_data_checked(dataPtr);
+    if (!arr) jit_raise_runtime_error("push requires an array receiver");
     JITArray* orig = reinterpret_cast<JITArray*>(static_cast<char*>(dataPtr) - offsetof(JITArray, data));
-    JITArray* arr = jit_array_from_data(dataPtr);
     nevaarize::RootHandle origRoot(jitGC, orig);
     nevaarize::RootHandle arrRoot(jitGC, arr);
     uint32_t elemType = static_cast<uint32_t>(type);
@@ -1332,15 +1350,16 @@ extern "C" JITArrayGetResult jit_array_get(void* dataPtr, int64_t index) {
  */
 extern "C" int64_t jit_array_size(void* dataPtr) {
     JITExecutionGuard guard;
-    JITArray* arr = jit_array_from_data(dataPtr);
+    JITArray* arr = jit_array_from_data_checked(dataPtr);
     if (!arr) return 0;
     return arr->size;
 }
 
 extern "C" JITArrayGetResult jit_array_pop(void* dataPtr) {
     JITExecutionGuard guard;
-    JITArray* arr = jit_array_from_data(dataPtr);
-    if (!arr) return {0, 0};
+    if (!dataPtr) return {0, 0};
+    JITArray* arr = jit_array_from_data_checked(dataPtr);
+    if (!arr) jit_raise_runtime_error("pop requires an array receiver");
     if (arr->size > 0) {
         arr->size--;
         return {jit_array_load_value(arr, arr->size),
@@ -1351,8 +1370,9 @@ extern "C" JITArrayGetResult jit_array_pop(void* dataPtr) {
 
 extern "C" int64_t jit_array_remove(void* dataPtr, int64_t index) {
     JITExecutionGuard guard;
-    JITArray* arr = jit_array_from_data(dataPtr);
-    if (!arr || arr->magic != JIT_ARRAY_MAGIC) return 0;
+    if (!dataPtr) return 0;
+    JITArray* arr = jit_array_from_data_checked(dataPtr);
+    if (!arr) jit_raise_runtime_error("remove requires an array receiver");
     if (index < 0) index += arr->size;
     if (index < 0 || index >= arr->size) return 0;
     bool mixed = arr->elemType == 255u;
@@ -1389,19 +1409,16 @@ extern "C" int64_t jit_len(void* ptr, int64_t type) {
     JITExecutionGuard guard;
     if (!ptr) return 0;
     if (type == 4) {
-        JITString* s = (JITString*)((char*)ptr - offsetof(JITString, data));
-        if (s->magic == JIT_STRING_MAGIC) return s->length;
-        return 0;
+        JITString* s = jit_string_from_data_checked(ptr);
+        return s ? s->length : 0;
     }
     if (type == 5) {
-        JITArray* arr = jit_array_from_data(ptr);
-        if (arr && arr->magic == JIT_ARRAY_MAGIC) return arr->size;
-        return 0;
+        JITArray* arr = jit_array_from_data_checked(ptr);
+        return arr ? arr->size : 0;
     }
     if (type == 6) {
-        JITMap* m = jit_map_from_entries(ptr);
-        if (m && m->magic == JIT_MAP_MAGIC) return m->size;
-        return 0;
+        JITMap* m = jit_map_from_entries_checked(ptr);
+        return m ? m->size : 0;
     }
     uint64_t uval = reinterpret_cast<uint64_t>(ptr);
     if (jit_is_tracked_heap_ptr(uval, offsetof(JITArray, data))) {
@@ -1860,8 +1877,9 @@ static void* jit_map_resize(JITMap* old) {
 extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value, int64_t keyType, int64_t valType) {
     JITExecutionGuard guard;
     if (!entriesPtr) return nullptr;
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
+    if (!map) jit_raise_runtime_error("Map assignment requires a map receiver");
     JITMap* orig = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
-    JITMap* map = jit_map_from_entries(entriesPtr);
     map->padding = 0;
 
     // JITExecutionGuard defers collection for the whole call, so intermediate
@@ -1919,8 +1937,9 @@ extern "C" void* jit_map_set(void* entriesPtr, int64_t key, int64_t value) {
 
 extern "C" JITArrayGetResult jit_map_get_key_typed(void* entriesPtr, int64_t key, int64_t keyType) {
     JITExecutionGuard guard;
-    JITMap* map = jit_map_from_entries(entriesPtr);
-    if (!map) return {0, 0};
+    if (!entriesPtr) return {0, 0};
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
+    if (!map) jit_raise_runtime_error("Map access requires a map receiver");
 
     uint64_t hash = jit_hash_key_typed(key, keyType);
     const int64_t capacity = map->capacity;
@@ -1951,8 +1970,9 @@ extern "C" int64_t jit_map_get(void* entriesPtr, int64_t key) {
 
 extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64_t keyType) {
     JITExecutionGuard guard;
-    JITMap* map = jit_map_from_entries(entriesPtr);
-    if (!map) return 0;
+    if (!entriesPtr) return 0;
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
+    if (!map) jit_raise_runtime_error("Map remove requires a map receiver");
 
     uint64_t hash = jit_hash_key_typed(key, keyType);
     const int64_t capacity = map->capacity;
@@ -1979,8 +1999,9 @@ extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key) {
 
 extern "C" int64_t jit_map_has_key_typed(void* entriesPtr, int64_t key, int64_t keyType) {
     JITExecutionGuard guard;
-    JITMap* map = jit_map_from_entries(entriesPtr);
-    if (!map) return 0;
+    if (!entriesPtr) return 0;
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
+    if (!map) jit_raise_runtime_error("Map method requires a map receiver");
 
     uint64_t hash = jit_hash_key_typed(key, keyType);
     const int64_t capacity = map->capacity;
@@ -2007,7 +2028,7 @@ extern "C" int64_t jit_map_has(void* entriesPtr, int64_t key) {
  */
 extern "C" int64_t jit_map_size(void* entriesPtr) {
     JITExecutionGuard guard;
-    JITMap* map = jit_map_from_entries(entriesPtr);
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
     if (!map) return 0;
     return map->size;
 }
@@ -2017,8 +2038,9 @@ extern "C" int64_t jit_map_size(void* entriesPtr) {
  */
 extern "C" void* jit_map_keys(void* entriesPtr) {
     JITExecutionGuard guard;
-    JITMap* map = jit_map_from_entries(entriesPtr);
-    if (!map) return jit_alloc_array(0);
+    if (!entriesPtr) return jit_alloc_array(0);
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
+    if (!map) jit_raise_runtime_error("Map keys require a map receiver");
     nevaarize::RootHandle mapRoot(jitGC, map);
     nevaarize::RootHandle arrRoot(jitGC, nullptr);
 
@@ -2038,8 +2060,9 @@ extern "C" void* jit_map_keys(void* entriesPtr) {
  */
 extern "C" void* jit_map_values(void* entriesPtr) {
     JITExecutionGuard guard;
-    JITMap* map = jit_map_from_entries(entriesPtr);
-    if (!map) return jit_alloc_array(0);
+    if (!entriesPtr) return jit_alloc_array(0);
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
+    if (!map) jit_raise_runtime_error("Map values require a map receiver");
     nevaarize::RootHandle mapRoot(jitGC, map);
     nevaarize::RootHandle arrRoot(jitGC, nullptr);
 
@@ -2354,8 +2377,8 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
     if (memoIt != memo.end()) return memoIt->second;
 
     if (type == 4) {
-        JITString* s = reinterpret_cast<JITString*>(static_cast<char*>(ptr) - offsetof(JITString, data));
-        if (s->magic == JIT_STRING_MAGIC && s->length >= 0) {
+        JITString* s = jit_string_from_data_checked(ptr);
+        if (s) {
             size_t totalBytes = jit_string_alloc_bytes(s->length);
             void* mem = allocFn(totalBytes);
             if (!mem) { failed = true; return nullptr; }
@@ -2370,9 +2393,8 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
             return cloned->data;
         }
     } else if (type == 5) {
-        JITArray* rawArr = reinterpret_cast<JITArray*>(static_cast<char*>(ptr) - offsetof(JITArray, data));
-        if (rawArr->magic == JIT_ARRAY_MAGIC) {
-            JITArray* arr = jit_array_from_data(ptr);
+        JITArray* arr = jit_array_from_data_checked(ptr);
+        if (arr) {
             int64_t cap = arr->capacity > arr->size ? arr->capacity : arr->size;
             if (cap < 8) cap = 8;
             if (cap > (1ll << 40)) { failed = true; return nullptr; }
@@ -2412,9 +2434,8 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
             return cloned->data;
         }
     } else if (type == 6) {
-        JITMap* rawMap = reinterpret_cast<JITMap*>(static_cast<char*>(ptr) - offsetof(JITMap, entries));
-        if (rawMap->magic == JIT_MAP_MAGIC) {
-            JITMap* map = jit_map_from_entries(ptr);
+        JITMap* map = jit_map_from_entries_checked(ptr);
+        if (map) {
             if (map->capacity <= 0 || map->capacity > (1ll << 34)) {
                 failed = true;
                 return nullptr;
@@ -2602,6 +2623,7 @@ static JITTaskResult executeAsyncWorker(const std::shared_ptr<JITTask>& task,
 
 extern "C" void* jit_async_spawn(void* funcPtr) {
     JITExecutionGuard guard;
+    if (!funcPtr) jit_raise_runtime_error("Invalid async function pointer");
     auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
     auto task = std::make_shared<JITTask>();
     {
@@ -2616,6 +2638,8 @@ extern "C" void* jit_async_spawn(void* funcPtr) {
 
 extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, int64_t argCount) {
     JITExecutionGuard guard;
+    if (!funcPtr) jit_raise_runtime_error("Invalid async function pointer");
+    if (argCount < 0 || argCount > 1024) jit_raise_runtime_error("Invalid async argument count");
     void* taskPtr = nullptr;
     bool cloneFailed = false;
     {

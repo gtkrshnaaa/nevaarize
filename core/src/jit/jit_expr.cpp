@@ -5906,6 +5906,19 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             buf.emit8(0x0F); buf.emit8(0x84); // je is_map
             size_t isMapJump = buf.size();
             buf.emit32(0);
+
+            // Reject non-array index targets before entering the array fast path.
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(arrTypeSlot));
+            buf.emit8(5);
+            buf.emit8(0x0F); buf.emit8(0x84);
+            size_t arrayOkJump = buf.size();
+            buf.emit32(0);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_raise_index_access_error));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            size_t arrayOkPos = buf.size();
+            buf.patch32(arrayOkJump, static_cast<uint32_t>(arrayOkPos - (arrayOkJump + 4)));
             
             // --- ARRAY GET ---
             // Save Scratch
@@ -6203,12 +6216,65 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 }
             }
 
-            // Handle .length on arrays when no struct defines a field named 'length'
+            // Handle .length on arrays, maps, and strings when no struct defines that field
             if (node.name == "length" && distinctIndices.empty()) {
                 X64Reg dst = allocateReg();
                 JITValue result;
                 result.valueReg = dst;
                 result.typeReg = allocateReg();
+                if (objIt != variables.end()) {
+                    int32_t typeOffset = objIt->second.stackOffset + 8;
+                    emitLoadDisp32(buf, result.typeReg, X64Reg::RBP, typeOffset);
+                    auto emitLenTypeTest = [&](uint8_t expected) {
+                        bool th = static_cast<uint8_t>(result.typeReg) >= 8;
+                        buf.emit8(0x48 | (th ? 0x01 : 0));
+                        buf.emit8(0x83);
+                        buf.emit8(0xF8 | (static_cast<uint8_t>(result.typeReg) & 0x7));
+                        buf.emit8(expected);
+                        buf.emit8(0x0F); buf.emit8(0x84);
+                        size_t patch = buf.getOffset(); buf.emit32(0);
+                        return patch;
+                    };
+                    std::vector<size_t> okPatches;
+                    okPatches.push_back(emitLenTypeTest(4));
+                    okPatches.push_back(emitLenTypeTest(5));
+                    okPatches.push_back(emitLenTypeTest(6));
+                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                    emitMovImm64(buf, X64Reg::RAX,
+                                  reinterpret_cast<uint64_t>(jit_raise_length_access_error));
+                    buf.emit8(0xFF); buf.emit8(0xD0);
+                    size_t okPos = buf.getOffset();
+                    for (size_t patch : okPatches) {
+                        buf.patch32(patch, static_cast<uint32_t>(okPos - (patch + 4)));
+                    }
+                } else {
+                    if (!freeObjType) {
+                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                        emitMovImm64(buf, X64Reg::RAX,
+                                      reinterpret_cast<uint64_t>(jit_raise_length_access_error));
+                        buf.emit8(0xFF); buf.emit8(0xD0);
+                    } else {
+                        std::vector<size_t> okPatches;
+                        for (uint8_t expected : {static_cast<uint8_t>(4), static_cast<uint8_t>(5), static_cast<uint8_t>(6)}) {
+                            bool th = static_cast<uint8_t>(objVal.typeReg) >= 8;
+                            buf.emit8(0x48 | (th ? 0x01 : 0));
+                            buf.emit8(0x83);
+                            buf.emit8(0xF8 | (static_cast<uint8_t>(objVal.typeReg) & 0x7));
+                            buf.emit8(expected);
+                            buf.emit8(0x0F); buf.emit8(0x84);
+                            size_t patch = buf.getOffset(); buf.emit32(0);
+                            okPatches.push_back(patch);
+                        }
+                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                        emitMovImm64(buf, X64Reg::RAX,
+                                      reinterpret_cast<uint64_t>(jit_raise_length_access_error));
+                        buf.emit8(0xFF); buf.emit8(0xD0);
+                        size_t okPos = buf.getOffset();
+                        for (size_t patch : okPatches) {
+                            buf.patch32(patch, static_cast<uint32_t>(okPos - (patch + 4)));
+                        }
+                    }
+                }
                 emitLoadDisp32(buf, dst, objReg, -8);
                 buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(dst) & 0x7));
                 buf.emit8(0x79); // jns done
@@ -6247,7 +6313,43 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             X64Reg resVal = allocateReg();
             X64Reg resType = allocateReg();
 
-            if (distinctIndices.size() == 1 && uniqueFieldIdx >= 0) {
+            bool objIsStackVar = objIt != variables.end() && !objIt->second.isRegister &&
+                                 !objIt->second.isXMMRegister;
+            bool directStructField = distinctIndices.size() == 1 && uniqueFieldIdx >= 0;
+            if (directStructField && !objIsStackVar) {
+                if (objIt == variables.end()) {
+                    bool typeHigh = static_cast<uint8_t>(objVal.typeReg) >= 8;
+                    buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
+                    buf.emit8(0x83);
+                    buf.emit8(0xF8 | (static_cast<uint8_t>(objVal.typeReg) & 0x7));
+                    buf.emit8(7);
+                    buf.emit8(0x0F); buf.emit8(0x84);
+                    size_t validPatch = buf.getOffset(); buf.emit32(0);
+                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                    emitMovImm64(buf, X64Reg::RAX,
+                                  reinterpret_cast<uint64_t>(jit_raise_member_access_error));
+                    buf.emit8(0xFF); buf.emit8(0xD0);
+                    size_t validPos = buf.getOffset();
+                    buf.patch32(validPatch, static_cast<uint32_t>(validPos - (validPatch + 4)));
+                } else {
+                    directStructField = false;
+                }
+            } else if (directStructField && objIsStackVar) {
+                int32_t typeOffset = objIt->second.stackOffset + 8;
+                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+                buf.emit32(static_cast<uint32_t>(typeOffset));
+                buf.emit8(7);
+                buf.emit8(0x0F); buf.emit8(0x84);
+                size_t validPatch = buf.getOffset(); buf.emit32(0);
+                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                emitMovImm64(buf, X64Reg::RAX,
+                              reinterpret_cast<uint64_t>(jit_raise_member_access_error));
+                buf.emit8(0xFF); buf.emit8(0xD0);
+                size_t validPos = buf.getOffset();
+                buf.patch32(validPatch, static_cast<uint32_t>(validPos - (validPatch + 4)));
+            }
+
+            if (directStructField) {
                 int32_t fieldOffset = uniqueFieldIdx * 16;
                 bool valHigh = static_cast<uint8_t>(resVal) >= 8;
                 bool typeHigh = static_cast<uint8_t>(resType) >= 8;

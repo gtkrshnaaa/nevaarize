@@ -28,6 +28,7 @@ INVALID = ROOT / "tests" / "stability" / "fixtures" / "invalid"
 RESOURCE = ROOT / "tests" / "stability" / "fixtures" / "resource"
 UNIVERSALITY = ROOT / "tests" / "adequacy" / "universality"
 ADEQUACY_POSITIVE = ROOT / "tests" / "adequacy" / "positive"
+HARDENING = ROOT / "tests" / "stability" / "fixtures" / "hardening"
 
 VALID_MARKERS = {
     "01-core-semantics.nva": "[PASS] stability-core",
@@ -36,6 +37,12 @@ VALID_MARKERS = {
     "04-gc-churn.nva": "[PASS] stability-gc",
     "05-stdlib-error-paths.nva": "[PASS] stability-stdlib-errors",
     "06-strings-json-buffer.nva": "[PASS] stability-serialization",
+}
+
+HARDENING_MARKERS = {
+    "01-malformed-values.nva": "[PASS] hardening-malformed-values",
+    "02-malformed-handles.nva": "[PASS] hardening-malformed-handles",
+    "03-invalid-states.nva": "[PASS] hardening-invalid-states",
 }
 
 INVALID_NEEDLES = {
@@ -340,6 +347,41 @@ def cluster_resource_contract(
     return results
 
 
+def cluster_fail_closed_hardening(
+    release_bin: Path,
+    stress_bin: Path,
+    asan_bin: Path,
+    ubsan_bin: Path,
+) -> list[tuple[str, bool, str]]:
+    results: list[tuple[str, bool, str]] = []
+    configurations = (
+        ("release", release_bin, {}),
+        ("stress-gc", stress_bin, STRESS_ENV),
+        ("asan", asan_bin, ASAN_ENV),
+        ("ubsan", ubsan_bin, {}),
+    )
+    for script in sorted(HARDENING.glob("*.nva")):
+        marker = HARDENING_MARKERS[script.name]
+        release_stdout = ""
+        for label, binary, env_extra in configurations:
+            result = run([str(binary), str(script)], env_extra=env_extra, timeout=60)
+            fault = fault_detail(result)
+            combined = result.out + "\n" + result.err
+            ok = (fault == "" and result.rc == 0 and marker in result.out
+                  and "[FAIL]" not in combined)
+            detail = fault or ("" if ok else f"exit={result.rc} output={tail(result)}")
+            add(results, f"hardening {script.name} {label}", ok, detail)
+            if label == "release":
+                release_stdout = result.out
+        noopt = run([str(release_bin), "--jit-no-opt", str(script)], timeout=60)
+        noopt_fault = fault_detail(noopt)
+        noopt_ok = (noopt_fault == "" and noopt.rc == 0 and marker in noopt.out
+                    and "[FAIL]" not in (noopt.out + noopt.err) and noopt.out == release_stdout)
+        add(results, f"hardening {script.name} jit-no-opt parity", noopt_ok,
+            noopt_fault or ("" if noopt_ok else f"exit={noopt.rc} output={tail(noopt)}"))
+    return results
+
+
 def cluster_stress_and_sanitizers(
     stress_bin: Path,
     asan_bin: Path,
@@ -498,6 +540,8 @@ def main() -> int:
          lambda: cluster_resource_contract(binary, stress_bin, asan_bin, ubsan_bin)),
         ("stress-and-sanitizers",
          lambda: cluster_stress_and_sanitizers(stress_bin, asan_bin, ubsan_bin)),
+        ("fail-closed-hardening",
+         lambda: cluster_fail_closed_hardening(binary, stress_bin, asan_bin, ubsan_bin)),
         ("allocation-fault-injection",
          lambda: cluster_fault_injection(binary, stress_bin, asan_bin, ubsan_bin,
                                          args.fault_max_index)),

@@ -1,0 +1,33 @@
+import stdlib sync as syn
+import stdlib time as t
+
+async function waitOnSem(handle) {
+    waited = syn.semWait(handle)
+    return waited
+}
+
+async function failTask() {
+    throw "task-failure"
+}
+
+task = failTask()
+caught = 0
+try {
+    result = await task
+    print("[FAIL] hardening-invalid-states expected throw", result)
+} catch (err) {
+    caught = caught + 1
+}
+
+sem = syn.semCreate(0)
+waiter = waitOnSem(sem)
+t.sleep(20)
+freed = syn.semFree(sem)
+result = await waiter
+after = syn.semWait(sem)
+
+if (caught == 1 && freed == 1 && result == 0 && after == 0) {
+    print("[PASS] hardening-invalid-states")
+} else {
+    print("[FAIL] hardening-invalid-states caught=", caught, " freed=", freed, " result=", result, " after=", after)
+}

@@ -43,14 +43,18 @@ int64_t SyncRuntime::mutexLock(int64_t handle) {
 int64_t SyncRuntime::mutexUnlock(int64_t handle) {
     auto entry = lookup(mutexes, handle);
     if (!entry) return 0;
-    entry->locked.store(false);
+    if (!entry->locked.exchange(false)) return 0;
     entry->mutex.unlock();
     return 1;
 }
 
 int64_t SyncRuntime::mutexFree(int64_t handle) {
     std::lock_guard<std::mutex> lock(mapMutex);
-    return mutexes.erase(handle) > 0 ? 1 : 0;
+    auto it = mutexes.find(handle);
+    if (it == mutexes.end()) return 0;
+    if (it->second->locked.load()) return 0;
+    mutexes.erase(it);
+    return 1;
 }
 
 int64_t SyncRuntime::mutexIsLocked(int64_t handle) {
@@ -74,7 +78,8 @@ int64_t SyncRuntime::semWait(int64_t handle) {
     auto entry = lookup(semaphores, handle);
     if (!entry) return 0;
     std::unique_lock<std::mutex> lock(entry->mutex);
-    entry->cv.wait(lock, [&]() { return entry->count > 0; });
+    entry->cv.wait(lock, [&]() { return entry->closed || entry->count > 0; });
+    if (entry->closed) return 0;
     --entry->count;
     return 1;
 }
@@ -84,6 +89,7 @@ int64_t SyncRuntime::semPost(int64_t handle) {
     if (!entry) return 0;
     {
         std::lock_guard<std::mutex> lock(entry->mutex);
+        if (entry->closed) return 0;
         ++entry->count;
     }
     entry->cv.notify_one();
@@ -91,8 +97,20 @@ int64_t SyncRuntime::semPost(int64_t handle) {
 }
 
 int64_t SyncRuntime::semFree(int64_t handle) {
-    std::lock_guard<std::mutex> lock(mapMutex);
-    return semaphores.erase(handle) > 0 ? 1 : 0;
+    std::shared_ptr<SemEntry> entry;
+    {
+        std::lock_guard<std::mutex> lock(mapMutex);
+        auto it = semaphores.find(handle);
+        if (it == semaphores.end()) return 0;
+        entry = it->second;
+        semaphores.erase(it);
+    }
+    {
+        std::lock_guard<std::mutex> lock(entry->mutex);
+        entry->closed = true;
+    }
+    entry->cv.notify_all();
+    return 1;
 }
 
 int64_t SyncRuntime::channelCreate(int64_t capacity) {

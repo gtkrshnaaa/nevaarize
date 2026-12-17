@@ -142,6 +142,7 @@ std::string SystemRuntime::fileRead(int64_t handle, int64_t count) {
     if (!entry) return "";
     std::lock_guard<std::mutex> lock(entry->mutex);
     if (entry->fd < 0) return "";
+    try {
     std::string out;
     constexpr size_t chunkSize = 64 * 1024;
     if (count < 0) {
@@ -176,6 +177,9 @@ std::string SystemRuntime::fileRead(int64_t handle, int64_t count) {
         break;
     }
     return out;
+    } catch (...) {
+        return "";
+    }
 }
 
 int64_t SystemRuntime::fileWrite(int64_t handle, const std::string& data) {

@@ -309,8 +309,8 @@ inline void* jit_string_data(void* value) {
             }
         }
     }
-    data = static_cast<const char*>(value);
-    length = std::strlen(data);
+    data = "";
+    length = 0;
     return false;
 }
 
@@ -343,6 +343,79 @@ inline JITMap* jit_map_from_entries(void* entriesPtr) {
         return true;
     }
     return jitGC.isTrackedPayload(payloadAddr);
+}
+
+[[gnu::always_inline]] inline bool jit_is_tracked_header(uintptr_t headerAddr) {
+    return nevaarize::SharedMemoryRegion::instance().contains(
+               reinterpret_cast<const void*>(headerAddr)) ||
+           jitGC.isTrackedPayload(headerAddr);
+}
+
+inline JITString* jit_string_from_data_checked(void* dataPtr) {
+    if (!dataPtr) return nullptr;
+    uintptr_t raw = reinterpret_cast<uintptr_t>(dataPtr);
+    if (raw < 0x400000 || (raw & 0x7) != 0 || raw > 0x7fffffffffff) return nullptr;
+    uintptr_t headerAddr = raw - offsetof(JITString, data);
+    if (!jit_is_tracked_header(headerAddr)) return nullptr;
+    JITString* str = reinterpret_cast<JITString*>(headerAddr);
+    if (str->magic != JIT_STRING_MAGIC || str->length < 0 || str->length > (1ll << 50)) return nullptr;
+    return str;
+}
+
+inline JITArray* jit_array_from_data_checked(void* dataPtr) {
+    if (!dataPtr) return nullptr;
+    uintptr_t raw = reinterpret_cast<uintptr_t>(dataPtr);
+    if (raw < 0x400000 || (raw & 0x7) != 0 || raw > 0x7fffffffffff) return nullptr;
+    uintptr_t headerAddr = raw - offsetof(JITArray, data);
+    if (!jit_is_tracked_header(headerAddr)) return nullptr;
+    JITArray* arr = reinterpret_cast<JITArray*>(headerAddr);
+    for (int hops = 0; hops < 64; ++hops) {
+        if (arr->magic != JIT_ARRAY_MAGIC) return nullptr;
+        if (arr->size >= 0) {
+            if (arr->capacity < 0 || arr->capacity > (1ll << 40) || arr->size > arr->capacity) return nullptr;
+            return arr;
+        }
+        uintptr_t next = static_cast<uintptr_t>(arr->data[0]);
+        if (next < 0x400000 || (next & 0x7) != 0 || next > 0x7fffffffffff) return nullptr;
+        uintptr_t nextHeader = next - offsetof(JITArray, data);
+        if (!jit_is_tracked_header(nextHeader)) return nullptr;
+        arr = reinterpret_cast<JITArray*>(nextHeader);
+    }
+    return nullptr;
+}
+
+inline JITStruct* jit_struct_from_fields_checked(void* fieldsPtr) {
+    if (!fieldsPtr) return nullptr;
+    uintptr_t raw = reinterpret_cast<uintptr_t>(fieldsPtr);
+    if (raw < 0x400000 || (raw & 0x7) != 0 || raw > 0x7fffffffffff) return nullptr;
+    uintptr_t headerAddr = raw - offsetof(JITStruct, fields);
+    if (!jit_is_tracked_header(headerAddr)) return nullptr;
+    JITStruct* st = reinterpret_cast<JITStruct*>(headerAddr);
+    if (st->magic != JIT_STRUCT_MAGIC) return nullptr;
+    if (st->numFields > (1u << 20)) return nullptr;
+    return st;
+}
+
+inline JITMap* jit_map_from_entries_checked(void* entriesPtr) {
+    if (!entriesPtr) return nullptr;
+    uintptr_t raw = reinterpret_cast<uintptr_t>(entriesPtr);
+    if (raw < 0x400000 || (raw & 0x7) != 0 || raw > 0x7fffffffffff) return nullptr;
+    uintptr_t headerAddr = raw - offsetof(JITMap, entries);
+    if (!jit_is_tracked_header(headerAddr)) return nullptr;
+    JITMap* map = reinterpret_cast<JITMap*>(headerAddr);
+    for (int hops = 0; hops < 64; ++hops) {
+        if (map->magic != JIT_MAP_MAGIC) return nullptr;
+        if (map->size >= 0) {
+            if (map->capacity <= 0 || map->capacity > (1ll << 34) || map->size > map->capacity) return nullptr;
+            return map;
+        }
+        uintptr_t next = static_cast<uintptr_t>(map->entries[0].key);
+        if (next < 0x400000 || (next & 0x7) != 0 || next > 0x7fffffffffff) return nullptr;
+        uintptr_t nextHeader = next - offsetof(JITMap, entries);
+        if (!jit_is_tracked_header(nextHeader)) return nullptr;
+        map = reinterpret_cast<JITMap*>(nextHeader);
+    }
+    return nullptr;
 }
 
 extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *unused);
@@ -405,6 +478,10 @@ extern "C" JITValueResult jit_value_to_int(int64_t val, int64_t type);
 extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type);
 extern "C" void* jit_value_to_string(int64_t val, int64_t type);
 extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message);
+extern "C" [[noreturn]] void jit_raise_member_access_error();
+extern "C" [[noreturn]] void jit_raise_index_access_error();
+extern "C" [[noreturn]] void jit_raise_index_assign_error();
+extern "C" [[noreturn]] void jit_raise_length_access_error();
 extern "C" void jit_gc_collect();
 extern "C" void jit_gc_inhibit();
 extern "C" void jit_gc_resume();

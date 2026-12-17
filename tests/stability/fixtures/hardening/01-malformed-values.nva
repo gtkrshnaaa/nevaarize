@@ -1,0 +1,50 @@
+import stdlib string as s
+import stdlib json as j
+import stdlib crypto as c
+
+caught = 0
+x = 42
+
+try { print(x[0]) } catch (e) { caught = caught + 1 }
+try { x[0] = 1 } catch (e) { caught = caught + 1 }
+try { x.push(1) } catch (e) { caught = caught + 1 }
+try { print(x.pop()) } catch (e) { caught = caught + 1 }
+try { print(x.toUpperCase()) } catch (e) { caught = caught + 1 }
+try { print(x.sum()) } catch (e) { caught = caught + 1 }
+try { print(x.mean()) } catch (e) { caught = caught + 1 }
+try { print(x.max()) } catch (e) { caught = caught + 1 }
+try { print(x.min()) } catch (e) { caught = caught + 1 }
+try { print(x.argmax()) } catch (e) { caught = caught + 1 }
+try { print(x.argmin()) } catch (e) { caught = caught + 1 }
+try { print(x.dot([1, 2])) } catch (e) { caught = caught + 1 }
+try { print(x.scale(2)) } catch (e) { caught = caught + 1 }
+try { print(x.has("a")) } catch (e) { caught = caught + 1 }
+try { print(x.keys()) } catch (e) { caught = caught + 1 }
+try { print(x.values()) } catch (e) { caught = caught + 1 }
+removed = x.remove(1)
+if (removed != 0) { caught = caught + 1 }
+try { print(x.foo) } catch (e) { caught = caught + 1 }
+try { print(x.length) } catch (e) { caught = caught + 1 }
+
+try { print(s.toUpperCase(42)) } catch (e) { caught = caught + 1 }
+try { print(s.split(42, ",")) } catch (e) { caught = caught + 1 }
+try { print(s.join(42, "-")) } catch (e) { caught = caught + 1 }
+try { print(s.contains(42, "a")) } catch (e) { caught = caught + 1 }
+try { print(s.replace(42, "a", "b")) } catch (e) { caught = caught + 1 }
+
+struct P { a }
+p = P(1)
+p = 42
+try { print(p.a) } catch (e) { caught = caught + 1 }
+try { p.a = 3 } catch (e) { caught = caught + 1 }
+
+huge = 4194304
+try { print(huge.toUpperCase()) } catch (e) { caught = caught + 1 }
+try { huge.push(1) } catch (e) { caught = caught + 1 }
+try { print(huge[0]) } catch (e) { caught = caught + 1 }
+
+if (caught == 28) {
+    print("[PASS] hardening-malformed-values")
+} else {
+    print("[FAIL] hardening-malformed-values caught=", caught)
+}

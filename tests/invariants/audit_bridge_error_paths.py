@@ -20,7 +20,10 @@ BRIDGE_FILES = [
     ROOT / "core/src/jit/jit_crypto_bridge.cpp",
 ]
 
-RAISE_RE = re.compile(r"\b(jit_raise_runtime_error|jit_fail_runtime|jit_throw_from_runtime)\s*\(")
+RAISE_RE = re.compile(
+    r"\b(jit_raise_runtime_error|jit_fail_runtime|jit_throw_from_runtime|"
+    r"jitRequireString|jitRequireArray|jitRequireMap)\s*\("
+)
 DYNAMIC_CATCH_RAISE_RE = re.compile(
     r"\bjit_(?:raise_runtime_error|fail_runtime)\s*\(\s*e\.what\s*\(\s*\)\s*\)"
 )
