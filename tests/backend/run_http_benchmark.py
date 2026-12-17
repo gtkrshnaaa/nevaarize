@@ -253,8 +253,10 @@ def main() -> int:
                 name: {"rps": [], "cpu": [], "rss": [], "failures": [], "requests": args.requests}
                 for name in implementations
             }
-            for _ in range(args.rounds):
-                for name in implementations:
+            for round_index in range(args.rounds):
+                rotation = round_index % len(implementations)
+                ordered = implementations[rotation:] + implementations[:rotation]
+                for name in ordered:
                     info = measurements[name]
                     port = free_port()
                     process = start_server(name, port, tools)
