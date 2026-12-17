@@ -1,0 +1,7 @@
+import "modules/mathlib.nva" as ml
+import "modules/geometry.nva" as geo
+box = Box(3, 4)
+print("imports", ml.addScaled(2, 5), geo.boxSum(box), Box(1, 2).right)
+nested = ml.makeBox(-5)
+print("nested", nested.left, nested.right, ml.sumNested(4))
+print("unprefixed", addScaled(1, 1))

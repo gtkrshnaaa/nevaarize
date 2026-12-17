@@ -1,0 +1,6 @@
+func readLater() {
+    return laterValue
+}
+
+laterValue = 41
+print("forward", readLater() + 1)

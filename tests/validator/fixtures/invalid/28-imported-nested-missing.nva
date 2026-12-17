@@ -1,0 +1,6 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Imported file not found: doesNotExistNested.nva
+// VALIDATOR_RUN_CONTAINS: Imported file not found: doesNotExistNested.nva
+import "../support/missing_nested.nva" as nested
+print(1)

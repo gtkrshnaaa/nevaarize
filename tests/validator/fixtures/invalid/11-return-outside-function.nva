@@ -1,0 +1,5 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: 'return' used outside of a function
+// VALIDATOR_RUN_CONTAINS: 'return' used outside of a function
+return 1

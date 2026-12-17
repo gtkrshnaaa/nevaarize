@@ -1,0 +1,5 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Undefined function 'geo.missing' in imported module
+// VALIDATOR_MODE: grammar
+import "../support/geometry.nva" as geo
+print(geo.missing(1))

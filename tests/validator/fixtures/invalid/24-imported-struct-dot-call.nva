@@ -1,0 +1,8 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Undefined function 'geo.GeoBox' in imported module
+// VALIDATOR_RUN_CONTAINS: Runtime error
+// VALIDATOR_MODE: both
+import "../support/geometry.nva" as geo
+box = geo.GeoBox(1, 2)
+print(box.left)

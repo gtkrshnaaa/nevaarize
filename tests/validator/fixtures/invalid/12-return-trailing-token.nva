@@ -1,0 +1,9 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Unexpected token after return statement
+// VALIDATOR_RUN_CONTAINS: Unexpected token after return statement
+// VALIDATOR_GRAMMAR_ERROR_COUNT: 1
+func f() {
+    return 1 2
+}
+print(f())

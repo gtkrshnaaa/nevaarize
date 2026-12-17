@@ -1,0 +1,10 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Function 'dup' is declared multiple times
+// VALIDATOR_MODE: grammar
+func dup() {
+    return 1
+}
+func dup() {
+    return 2
+}
+print(dup())

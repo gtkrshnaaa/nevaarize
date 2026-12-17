@@ -1,0 +1,8 @@
+struct GeoBox {
+    left,
+    right
+}
+
+func geoSum(box) {
+    return box.left + box.right
+}

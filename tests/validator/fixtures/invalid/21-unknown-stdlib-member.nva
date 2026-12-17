@@ -1,0 +1,6 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Unknown stdlib member 'notAConstant' on module 'math'
+// VALIDATOR_MODE: grammar
+import stdlib math as m
+x = m.notAConstant
+print(x)

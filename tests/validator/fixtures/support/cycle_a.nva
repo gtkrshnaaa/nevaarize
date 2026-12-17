@@ -1,0 +1,2 @@
+import "cycle_b.nva" as cb
+func cycleA() { return 1 }

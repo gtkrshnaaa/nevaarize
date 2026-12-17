@@ -1,0 +1,7 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Imported file '../support/broken_lexer.nva' has lexical errors
+// VALIDATOR_GRAMMAR_CONTAINS: Invalid escape sequence
+// VALIDATOR_RUN_CONTAINS: Lexical error in imported file
+import "../support/broken_lexer.nva" as broken
+print(1)

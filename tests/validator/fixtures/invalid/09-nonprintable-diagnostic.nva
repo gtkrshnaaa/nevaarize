@@ -1,0 +1,6 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Unexpected character: byte 0xFF
+// VALIDATOR_RUN_CONTAINS: Unexpected character: byte 0xFF
+// VALIDATOR_GRAMMAR_ERROR_COUNT: 1
+x = ÿ

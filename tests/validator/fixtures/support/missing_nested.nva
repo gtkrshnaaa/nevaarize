@@ -1,0 +1,2 @@
+import "doesNotExistNested.nva" as gone
+func nestedOk() { return 1 }

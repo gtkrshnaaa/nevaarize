@@ -1,0 +1,7 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Unexpected token after import statement
+// VALIDATOR_RUN_CONTAINS: Unexpected token after import statement
+// VALIDATOR_GRAMMAR_ERROR_COUNT: 1
+import stdlib math as m extra
+print(1)

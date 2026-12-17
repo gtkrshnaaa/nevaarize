@@ -1,0 +1,7 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Imported file '../support/bad_semantic.nva'
+// VALIDATOR_GRAMMAR_CONTAINS: Function 'duplicate' is declared multiple times
+// VALIDATOR_GRAMMAR_CONTAINS: Unknown stdlib method 'NoSuchThing' on module 'math'
+// VALIDATOR_MODE: grammar
+import "../support/bad_semantic.nva" as bad
+print(1)

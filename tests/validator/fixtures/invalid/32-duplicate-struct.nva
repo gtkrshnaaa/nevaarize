@@ -1,0 +1,6 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Struct 'Repeat' is defined multiple times
+// VALIDATOR_MODE: grammar
+struct Repeat { x }
+struct Repeat { y }
+print(1)

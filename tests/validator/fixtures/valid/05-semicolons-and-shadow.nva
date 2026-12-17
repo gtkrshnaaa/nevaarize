@@ -1,0 +1,12 @@
+import stdlib math as m
+
+func useParam(m) {
+    return m + 1
+}
+
+func early() {
+    return 3;
+}
+
+x = 1; y = 2; print("semi", x + y, useParam(4), early())
+try { throw "e"; } catch (err) { print("caught", err); }

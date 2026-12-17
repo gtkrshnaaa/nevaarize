@@ -1,0 +1,14 @@
+import "geometry.nva" as geo
+import stdlib math as m
+
+func addScaled(a, b) {
+    return (a + b) * 2
+}
+
+func makeBox(x) {
+    return Box(x, m.Abs(x) + 1)
+}
+
+func sumNested(x) {
+    return geo.boxSum(Box(x, x))
+}

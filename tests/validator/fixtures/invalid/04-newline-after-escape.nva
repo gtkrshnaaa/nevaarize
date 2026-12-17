@@ -1,0 +1,8 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Unterminated string: newline after escape
+// VALIDATOR_RUN_CONTAINS: Unterminated string: newline after escape
+// VALIDATOR_GRAMMAR_ERROR_COUNT: 1
+s = "abc\
+def
+print(s)

@@ -1,0 +1,30 @@
+struct Point {
+    x
+    y
+}
+struct Pair { left, right, }
+
+func classify(value) {
+    if (value > 0) {
+        return "pos"
+    } elif (value < 0) {
+        return "neg"
+    } else {
+        return "zero"
+    }
+}
+
+func noop() {
+    return
+}
+
+p = Point(1, 2)
+pair = Pair(3, 4)
+print("structs", p.x + p.y, pair.right)
+print("classify", classify(-1), classify(0), classify(2))
+noop()
+try {
+    throw "boom"
+} catch (err) {
+    print("caught", err)
+}

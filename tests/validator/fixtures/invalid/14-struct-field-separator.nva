@@ -1,0 +1,6 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Expected ',' or newline after struct field
+// VALIDATOR_RUN_CONTAINS: Expected ',' or newline after struct field
+// VALIDATOR_GRAMMAR_ERROR_COUNT: 1
+struct Bad { x y }
