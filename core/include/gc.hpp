@@ -815,7 +815,13 @@ public:
     bool shouldCollectAtSafepoint() const {
         if (isGCLocked() || nvaGcRuntimeGuardDepth != 0) return false;
 #ifdef NEVAARIZE_STRESS_GC
-        return allocsSinceCollect >= 2;
+        if (allocsSinceCollect >= 2) return true;
+        if (byteBudget != std::numeric_limits<size_t>::max()) {
+            size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
+            if (remaining == 0 || bytesSinceCollect >= remaining / 2 ||
+                liveBytes >= byteBudget / 8) return true;
+        }
+        return false;
 #else
         if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit) return true;
         {
@@ -947,7 +953,17 @@ private:
     [[gnu::always_inline]] inline void markSafepointFlagIfNeeded(size_t allocationSize) {
 #ifdef NEVAARIZE_STRESS_GC
         (void)allocationSize;
-        if (allocsSinceCollect >= 2) nvaSafepointFlag = 1;
+        if (allocsSinceCollect >= 2) {
+            nvaSafepointFlag = 1;
+            return;
+        }
+        if (byteBudget != std::numeric_limits<size_t>::max()) {
+            size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
+            if (remaining == 0 || bytesSinceCollect >= remaining / 2 ||
+                liveBytes >= byteBudget / 8) {
+                nvaSafepointFlag = 1;
+            }
+        }
 #else
         if (allocsSinceCollect >= allocLimit || bytesSinceCollect >= byteLimit) {
             nvaSafepointFlag = 1;
