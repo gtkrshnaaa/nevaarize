@@ -10,6 +10,7 @@
  */
 
 #include "evaluator.hpp"
+#include "grammar.hpp"
 #include "console.hpp"
 #include "stdio_io.hpp"
 #include "lexer.hpp"
@@ -1924,6 +1925,9 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
         }
 
         case NodeType::IMPORT_STDLIB: {
+            if (!nevaarize::isKnownStdlibModuleName(node.name)) {
+                throw RuntimeError("Unknown stdlib module '" + node.name + "'");
+            }
             stdlibAliases[node.name] = node.name;
             if (!node.paramNames.empty()) {
                 stdlibAliases[node.paramNames[0]] = node.name;
@@ -1951,6 +1955,9 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
             for (NodeIndex childIdx : root.children) {
                 const ASTNode& child = imported->get(childIdx);
                 if (child.type == NodeType::IMPORT_STDLIB) {
+                    if (!nevaarize::isKnownStdlibModuleName(child.name)) {
+                        throw RuntimeError("Unknown stdlib module '" + child.name + "'");
+                    }
                     stdlibAliases[child.name] = child.name;
                     if (!child.paramNames.empty()) stdlibAliases[child.paramNames[0]] = child.name;
                 } else if (child.type == NodeType::FUNC_DECL || child.type == NodeType::ASYNC_FUNC_DECL) {

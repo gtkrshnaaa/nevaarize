@@ -3559,8 +3559,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                         if (moduleName == "math") {
                             CodeBuffer& buf = codegen.getCode();
-                            if (memberName == "PI" || memberName == "pi" || memberName == "E" || memberName == "e") {
-                                double val = (memberName == "PI" || memberName == "pi") ? 3.14159265358979323846 : 2.71828182845904523536;
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                            if (lowerName == "pi" || lowerName == "e") {
+                                double val = lowerName == "pi" ? 3.14159265358979323846 : 2.71828182845904523536;
                                 uint64_t bits;
                                 std::memcpy(&bits, &val, sizeof(bits));
                                 JITValue result;
@@ -3576,13 +3579,13 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 buf.emit64(1); // Float
                                 return result;
                             }
-                            if (memberName == "Seed" || memberName == "seed") {
+                            if (lowerName == "seed") {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < 1) padSlotZero(slots);
                                 slots.resize(1);
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_math_seed), slots, 0);
                             }
-                            if (memberName == "Random") {
+                            if (lowerName == "random") {
                                 buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
                                 buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
                                 buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
@@ -3617,18 +3620,18 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 result.typeReg = allocateReg();
                                 emitMovImm64(buf, result.typeReg, 1); // Float
                                 return result;
-                            } else if (memberName == "RandomInt") {
+                            } else if (lowerName == "randomint") {
                                 size_t nArgs = node.children.size();
                                 auto slots = evalTypedArgsToSlots(node.children, 2);
                                 padSlotImm(slots, static_cast<int32_t>(nArgs));
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_math_random_int), slots, 0); // Int
-                            } else if (memberName == "Pow" || memberName == "Min" || memberName == "Max" || memberName == "Atan2") {
+                            } else if (lowerName == "pow" || lowerName == "min" || lowerName == "max" || lowerName == "atan2") {
                                 auto slots = evalTypedArgsToSlots(node.children, 2);
                                 uint64_t fnPtr = 0;
-                                if (memberName == "Pow") fnPtr = reinterpret_cast<uint64_t>(jit_math_pow);
-                                else if (memberName == "Min") fnPtr = reinterpret_cast<uint64_t>(jit_math_min);
-                                else if (memberName == "Max") fnPtr = reinterpret_cast<uint64_t>(jit_math_max);
-                                else if (memberName == "Atan2") fnPtr = reinterpret_cast<uint64_t>(jit_math_atan2);
+                                if (lowerName == "pow") fnPtr = reinterpret_cast<uint64_t>(jit_math_pow);
+                                else if (lowerName == "min") fnPtr = reinterpret_cast<uint64_t>(jit_math_min);
+                                else if (lowerName == "max") fnPtr = reinterpret_cast<uint64_t>(jit_math_max);
+                                else if (lowerName == "atan2") fnPtr = reinterpret_cast<uint64_t>(jit_math_atan2);
                                 return emitNativeCall(fnPtr, slots, 1); // Float
                             } else {
                                 JITValue arg = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);
@@ -3646,21 +3649,21 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg.typeReg) & 0x7) << 3) | 6);
 
                                 uint64_t fnPtr = 0;
-                                if (memberName == "Sqrt") fnPtr = reinterpret_cast<uint64_t>(jit_math_sqrt);
-                                else if (memberName == "Abs") fnPtr = reinterpret_cast<uint64_t>(jit_math_abs);
-                                else if (memberName == "Floor") fnPtr = reinterpret_cast<uint64_t>(jit_math_floor);
-                                else if (memberName == "Ceil") fnPtr = reinterpret_cast<uint64_t>(jit_math_ceil);
-                                else if (memberName == "Round") fnPtr = reinterpret_cast<uint64_t>(jit_math_round);
-                                else if (memberName == "Sin") fnPtr = reinterpret_cast<uint64_t>(jit_math_sin);
-                                else if (memberName == "Cos") fnPtr = reinterpret_cast<uint64_t>(jit_math_cos);
-                                else if (memberName == "Tan") fnPtr = reinterpret_cast<uint64_t>(jit_math_tan);
-                                else if (memberName == "Asin") fnPtr = reinterpret_cast<uint64_t>(jit_math_asin);
-                                else if (memberName == "Acos") fnPtr = reinterpret_cast<uint64_t>(jit_math_acos);
-                                else if (memberName == "Atan") fnPtr = reinterpret_cast<uint64_t>(jit_math_atan);
-                                else if (memberName == "Log") fnPtr = reinterpret_cast<uint64_t>(jit_math_log);
-                                else if (memberName == "Log10") fnPtr = reinterpret_cast<uint64_t>(jit_math_log10);
-                                else if (memberName == "Exp") fnPtr = reinterpret_cast<uint64_t>(jit_math_exp);
-                                else fnPtr = reinterpret_cast<uint64_t>(jit_math_sqrt);
+                                if (lowerName == "sqrt") fnPtr = reinterpret_cast<uint64_t>(jit_math_sqrt);
+                                else if (lowerName == "abs") fnPtr = reinterpret_cast<uint64_t>(jit_math_abs);
+                                else if (lowerName == "floor") fnPtr = reinterpret_cast<uint64_t>(jit_math_floor);
+                                else if (lowerName == "ceil") fnPtr = reinterpret_cast<uint64_t>(jit_math_ceil);
+                                else if (lowerName == "round") fnPtr = reinterpret_cast<uint64_t>(jit_math_round);
+                                else if (lowerName == "sin") fnPtr = reinterpret_cast<uint64_t>(jit_math_sin);
+                                else if (lowerName == "cos") fnPtr = reinterpret_cast<uint64_t>(jit_math_cos);
+                                else if (lowerName == "tan") fnPtr = reinterpret_cast<uint64_t>(jit_math_tan);
+                                else if (lowerName == "asin") fnPtr = reinterpret_cast<uint64_t>(jit_math_asin);
+                                else if (lowerName == "acos") fnPtr = reinterpret_cast<uint64_t>(jit_math_acos);
+                                else if (lowerName == "atan") fnPtr = reinterpret_cast<uint64_t>(jit_math_atan);
+                                else if (lowerName == "log") fnPtr = reinterpret_cast<uint64_t>(jit_math_log);
+                                else if (lowerName == "log10") fnPtr = reinterpret_cast<uint64_t>(jit_math_log10);
+                                else if (lowerName == "exp") fnPtr = reinterpret_cast<uint64_t>(jit_math_exp);
+                                else throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'math'");
 
                                 buf.emit8(0x53); // push rbx
                                 buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp

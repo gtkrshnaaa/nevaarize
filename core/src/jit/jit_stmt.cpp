@@ -1,4 +1,5 @@
 #include "jit_internal.hpp"
+#include "grammar.hpp"
 #include "stdio_io.hpp"
 #include "path_util.hpp"
 
@@ -747,6 +748,9 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         case NodeType::IMPORT_STDLIB: {
             // Register the stdlib module alias
             const std::string& moduleName = node.name;
+            if (!nevaarize::isKnownStdlibModuleName(moduleName)) {
+                throw std::runtime_error("Unknown stdlib module '" + moduleName + "'");
+            }
             stdlibAliases[moduleName] = moduleName;
             if (!node.paramNames.empty()) {
                 const std::string& alias = node.paramNames[0];
@@ -859,6 +863,9 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     structs[child.name] = sInfo;
                     structs[alias + "_" + child.name] = sInfo;
                 } else if (child.type == NodeType::IMPORT_STDLIB) {
+                    if (!nevaarize::isKnownStdlibModuleName(child.name)) {
+                        throw std::runtime_error("Unknown stdlib module '" + child.name + "'");
+                    }
                     if (!child.paramNames.empty()) {
                         std::string moduleName = child.name;
                         std::string subAlias = child.paramNames[0];
