@@ -1534,8 +1534,7 @@ extern "C" void* jit_alloc_map(int64_t initial_capacity) {
     return static_cast<void*>(map->entries);
 }
 
-static constexpr uint32_t JIT_MAP_JSON_MAX_ENTRIES = 4096;
-static std::atomic<const JitMapJsonInfo*> g_jitMapJsonEntries[JIT_MAP_JSON_MAX_ENTRIES] = {};
+std::atomic<const JitMapJsonInfo*> g_jitMapJsonEntries[JIT_MAP_JSON_MAX_ENTRIES] = {};
 static std::mutex g_jitMapJsonMutex;
 static uint32_t g_jitMapJsonNextId = 1;
 
@@ -1647,11 +1646,14 @@ uint32_t jit_register_map_literal_template_json(const JitMapLiteralTemplate* tpl
     info->count = tpl->count;
     info->allConstantStringHeaders = allConstantHeaders;
     info->fields.reserve(tpl->count);
-    for (const SortKey& key : temp) {
+    for (size_t idx = 0; idx < temp.size(); ++idx) {
+        const SortKey& key = temp[idx];
         JitMapJsonField field{};
         field.slot = key.slot;
         field.keyOffset = static_cast<uint32_t>(info->keys.size());
+        if (idx > 0) info->keys += ", ";
         appendJsonEscapedKey(info->keys, key.data, key.length);
+        info->keys += ": ";
         field.keyLength = static_cast<uint32_t>(info->keys.size()) - field.keyOffset;
         field.key = key.keyPtr;
         field.constantValue = key.constantValue;
@@ -1666,69 +1668,87 @@ uint32_t jit_register_map_literal_template_json(const JitMapLiteralTemplate* tpl
     return id;
 }
 
-const JitMapJsonInfo* jit_lookup_map_json_info(uint32_t id) {
-    if (id == 0 || id >= JIT_MAP_JSON_MAX_ENTRIES) return nullptr;
-    return g_jitMapJsonEntries[id].load(std::memory_order_acquire);
+[[gnu::always_inline]] static inline void copyMapTemplateImage(void* destination,
+                                                                 const void* source,
+                                                                 size_t length) {
+    unsigned char* dst = static_cast<unsigned char*>(destination);
+    const unsigned char* src = static_cast<const unsigned char*>(source);
+    if (length > 128) {
+        std::memcpy(destination, source, length);
+        return;
+    }
+    size_t offset = 0;
+    while (offset + 32 <= length) {
+        std::memcpy(dst + offset, src + offset, 32);
+        offset += 32;
+    }
+    if (offset + 16 <= length) {
+        std::memcpy(dst + offset, src + offset, 16);
+        std::memcpy(dst + length - 16, src + length - 16, 16);
+        return;
+    }
+    if (offset + 8 <= length) {
+        std::memcpy(dst + offset, src + offset, 8);
+        std::memcpy(dst + length - 8, src + length - 8, 8);
+        return;
+    }
+    if (offset + 4 <= length) {
+        std::memcpy(dst + offset, src + offset, 4);
+        std::memcpy(dst + length - 4, src + length - 4, 4);
+        return;
+    }
+    if (offset + 2 <= length) {
+        std::memcpy(dst + offset, src + offset, 2);
+        std::memcpy(dst + length - 2, src + length - 2, 2);
+        return;
+    }
+    if (offset < length) dst[offset] = src[offset];
 }
 
-static void* jitMapCreateFromTemplateImpl(const JitMapLiteralTemplate* tpl,
-                                          int64_t value0, int64_t type0,
-                                          int64_t value1, int64_t type1) {
-    JITExecutionGuard guard;
-    if (!tpl || tpl->capacity == 0 || tpl->count > tpl->capacity) {
+[[gnu::always_inline]] static inline void* jitMapCreateFromTemplateImage(
+    const JitMapLiteralTemplate* tpl,
+    bool hasValue0, int64_t value0, int64_t type0,
+    bool hasValue1, int64_t value1, int64_t type1) {
+    if (!tpl || !tpl->mapImage || tpl->capacity == 0 || tpl->count > tpl->capacity) {
         jit_raise_runtime_error("Invalid map literal template");
     }
-    size_t totalBytes = sizeof(JITMap) + static_cast<size_t>(tpl->capacity - 1) * sizeof(JITMapEntry);
-    const bool skipZero = tpl->capacity <= 32;
-    void* mem = skipZero ? jitGC.allocateDeferredNoZero(totalBytes)
-                         : jitGC.allocateDeferred(totalBytes);
+    const size_t totalBytes = tpl->reserved != 0 ? tpl->reserved
+        : sizeof(JITMap) + static_cast<size_t>(tpl->capacity - 1) * sizeof(JITMapEntry);
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
     if (!mem) jit_raise_runtime_error("Out of memory while allocating map");
+    copyMapTemplateImage(mem, tpl->mapImage, totalBytes);
     JITMap* map = static_cast<JITMap*>(mem);
-    map->magic = JIT_MAP_MAGIC;
-    map->padding = tpl->jsonId;
-    map->capacity = tpl->capacity;
-    map->size = tpl->count;
-    if (skipZero && tpl->count != tpl->capacity) {
-        uint32_t usedMask = tpl->usedSlotMask;
-        for (uint32_t slot = 0; slot < tpl->capacity; ++slot) {
-            if ((usedMask & (1u << slot)) == 0) map->entries[slot].state = 0;
-        }
+    if (hasValue0) {
+        JITMapEntry& entry = map->entries[tpl->dynamicSlot0];
+        entry.value = value0;
+        entry.valType = static_cast<int8_t>(type0);
     }
-    for (uint32_t i = 0; i < tpl->count; ++i) {
-        const JitMapLiteralEntry& entry = tpl->entries[i];
-        JITMapEntry& target = map->entries[entry.slot];
-        target.key = entry.key;
-        if (entry.dynamicIndex < 0) {
-            target.value = entry.constantValue;
-            target.valType = entry.constantType;
-        } else if (entry.dynamicIndex == 0) {
-            target.value = value0;
-            target.valType = static_cast<int8_t>(type0);
-        } else {
-            target.value = value1;
-            target.valType = static_cast<int8_t>(type1);
-        }
-        target.state = 1;
-        target.keyType = 4;
+    if (hasValue1) {
+        JITMapEntry& entry = map->entries[tpl->dynamicSlot1];
+        entry.value = value1;
+        entry.valType = static_cast<int8_t>(type1);
     }
     return static_cast<void*>(map->entries);
 }
 
 extern "C" void* jit_map_create_const_template(const void* templatePtr) {
-    return jitMapCreateFromTemplateImpl(
-        static_cast<const JitMapLiteralTemplate*>(templatePtr), 0, 3, 0, 3);
+    JITExecutionGuard guard;
+    return jitMapCreateFromTemplateImage(
+        static_cast<const JitMapLiteralTemplate*>(templatePtr), false, 0, 3, false, 0, 3);
 }
 
 extern "C" void* jit_map_create_template1(const void* templatePtr, int64_t value0, int64_t type0) {
-    return jitMapCreateFromTemplateImpl(
-        static_cast<const JitMapLiteralTemplate*>(templatePtr), value0, type0, 0, 3);
+    JITExecutionGuard guard;
+    return jitMapCreateFromTemplateImage(
+        static_cast<const JitMapLiteralTemplate*>(templatePtr), true, value0, type0, false, 0, 3);
 }
 
 extern "C" void* jit_map_create_template2(const void* templatePtr,
                                           int64_t value0, int64_t type0,
                                           int64_t value1, int64_t type1) {
-    return jitMapCreateFromTemplateImpl(
-        static_cast<const JitMapLiteralTemplate*>(templatePtr), value0, type0, value1, type1);
+    JITExecutionGuard guard;
+    return jitMapCreateFromTemplateImage(
+        static_cast<const JitMapLiteralTemplate*>(templatePtr), true, value0, type0, true, value1, type1);
 }
 
 /**

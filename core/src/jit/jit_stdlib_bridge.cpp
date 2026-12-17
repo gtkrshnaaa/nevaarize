@@ -1747,6 +1747,49 @@ struct JitJsonOut {
     }
 };
 
+struct FastJitJsonOut {
+    char* cursor = nullptr;
+    size_t remaining = 0;
+    bool overflow = false;
+
+    void reset(char* begin, size_t capacity) {
+        cursor = begin;
+        remaining = capacity;
+        overflow = false;
+    }
+
+    [[gnu::always_inline]] void push_back(char ch) {
+        if (remaining != 0) {
+            *cursor++ = ch;
+            --remaining;
+        } else {
+            overflow = true;
+        }
+    }
+
+    [[gnu::always_inline]] void append(const char* data, size_t length) {
+        if (length <= remaining) {
+            if (length != 0) nevaarize::httpCopyBytes(cursor, data, length);
+            cursor += length;
+            remaining -= length;
+        } else {
+            overflow = true;
+            remaining = 0;
+        }
+    }
+
+    template <size_t N>
+    [[gnu::always_inline]] FastJitJsonOut& operator+=(const char (&literal)[N]) {
+        append(literal, N - 1);
+        return *this;
+    }
+
+    [[gnu::always_inline]] FastJitJsonOut& operator+=(const std::string& value) {
+        append(value.data(), value.size());
+        return *this;
+    }
+};
+
 static void appendJsonStringViewSlow(JitJsonOut& out, const char* text, size_t length) {
     out.push_back('"');
     for (size_t i = 0; i < length; ++i) {
@@ -1981,9 +2024,7 @@ static void appendJitJsonValue(Out& out, int64_t val, int64_t type,
                             const bool childTooDeep = depthLimit != 0 && static_cast<size_t>(depth + 1) > depthLimit;
                             for (uint32_t i = 0; i < info->count; ++i) {
                                 const JitMapJsonField& field = info->fields[i];
-                                if (i > 0) out += ", ";
                                 out.append(keyData + field.keyOffset, field.keyLength);
-                                out += ": ";
                                 if (childTooDeep) {
                                     out += "null";
                                     continue;
@@ -3761,6 +3802,61 @@ static void* jitHttpBuildRequestMap(const nevaarize::HTTPRequest& req, uint8_t f
     return reqMap;
 }
 
+template <typename Out>
+[[gnu::always_inline]] static inline bool trySerializeTemplateScalarMap(
+    Out& out, int64_t value, size_t depthLimit) {
+    if (value == 0) return false;
+    JITMap* map = reinterpret_cast<JITMap*>(
+        static_cast<char*>(reinterpret_cast<void*>(static_cast<intptr_t>(value))) -
+        offsetof(JITMap, entries));
+    if (map->magic != JIT_MAP_MAGIC || map->padding == 0) return false;
+    const JitMapJsonInfo* info = jit_lookup_map_json_info(map->padding);
+    if (!info || map->size != static_cast<int64_t>(info->count)) return false;
+    const char* keyData = info->keys.data();
+    const bool childTooDeep = depthLimit != 0 && depthLimit < 2;
+    out.push_back('{');
+    for (uint32_t i = 0; i < info->count; ++i) {
+        const JitMapJsonField& field = info->fields[i];
+        const JITMapEntry& entry = map->entries[field.slot];
+        if (entry.state != 1 || entry.keyType != 4 || entry.key != field.key) return false;
+        out.append(keyData + field.keyOffset, field.keyLength);
+        if (childTooDeep) {
+            out.append("null", 4);
+            continue;
+        }
+        const int64_t entryValue = entry.value;
+        switch (entry.valType) {
+            case 0:
+                appendJsonInt(out, entryValue);
+                break;
+            case 1: {
+                double number = 0.0;
+                std::memcpy(&number, &entryValue, sizeof(number));
+                appendJsonFloat(out, number);
+                break;
+            }
+            case 2:
+                out.append(entryValue != 0 ? "true" : "false", entryValue != 0 ? 4 : 5);
+                break;
+            case 3:
+                out.append("null", 4);
+                break;
+            case 4: {
+                const char* data = "";
+                size_t length = 0;
+                jit_extract_string_view(
+                    reinterpret_cast<void*>(static_cast<intptr_t>(entryValue)), data, length);
+                appendJsonStringView(out, data ? data : "", length);
+                break;
+            }
+            default:
+                return false;
+        }
+    }
+    out.push_back('}');
+    return true;
+}
+
 static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
                                          nevaarize::HTTPResponse& res) {
     if (ret.type != 6 || ret.val == 0) return false;
@@ -3872,26 +3968,17 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
             }
         }
         if (trustedHeaders) {
-            for (int64_t i = 0; i < headersMap->capacity; ++i) {
-                const JITMapEntry& entry = headersMap->entries[i];
-                if (entry.state != 1) continue;
-                const JitMapJsonField* matched = nullptr;
-                for (const JitMapJsonField& field : headerInfo->fields) {
-                    if (field.slot == static_cast<uint32_t>(i)) {
-                        matched = &field;
-                        break;
-                    }
-                }
-                if (!matched) continue;
+            if (headerInfo->count == 1) {
+                const JitMapJsonField& matched = headerInfo->fields[0];
                 const JITString* nameStr = reinterpret_cast<const JITString*>(
                     static_cast<const char*>(reinterpret_cast<const void*>(
-                        static_cast<intptr_t>(matched->key))) - offsetof(JITString, data));
+                        static_cast<intptr_t>(matched.key))) - offsetof(JITString, data));
                 const JITString* valueStr = reinterpret_cast<const JITString*>(
                     static_cast<const char*>(reinterpret_cast<const void*>(
-                        static_cast<intptr_t>(matched->constantValue))) - offsetof(JITString, data));
+                        static_cast<intptr_t>(matched.constantValue))) - offsetof(JITString, data));
                 std::string_view name(nameStr->data, static_cast<size_t>(nameStr->length));
                 std::string_view value(valueStr->data, static_cast<size_t>(valueStr->length));
-                bool isContentType = entry.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
+                bool isContentType = matched.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
                 if (!isContentType && name.size() == 12) {
                     static constexpr char kContentType[] = "content-type";
                     isContentType = true;
@@ -3902,8 +3989,42 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
                         }
                     }
                 }
-                res.headers.setUnchecked(name, value);
+                res.headers.setSingleUnchecked(name, value);
                 if (isContentType) contentTypeSet = true;
+            } else {
+                for (int64_t i = 0; i < headersMap->capacity; ++i) {
+                    const JITMapEntry& entry = headersMap->entries[i];
+                    if (entry.state != 1) continue;
+                    const JitMapJsonField* matched = nullptr;
+                    for (const JitMapJsonField& field : headerInfo->fields) {
+                        if (field.slot == static_cast<uint32_t>(i)) {
+                            matched = &field;
+                            break;
+                        }
+                    }
+                    if (!matched) continue;
+                    const JITString* nameStr = reinterpret_cast<const JITString*>(
+                        static_cast<const char*>(reinterpret_cast<const void*>(
+                            static_cast<intptr_t>(matched->key))) - offsetof(JITString, data));
+                    const JITString* valueStr = reinterpret_cast<const JITString*>(
+                        static_cast<const char*>(reinterpret_cast<const void*>(
+                            static_cast<intptr_t>(matched->constantValue))) - offsetof(JITString, data));
+                    std::string_view name(nameStr->data, static_cast<size_t>(nameStr->length));
+                    std::string_view value(valueStr->data, static_cast<size_t>(valueStr->length));
+                    bool isContentType = entry.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
+                    if (!isContentType && name.size() == 12) {
+                        static constexpr char kContentType[] = "content-type";
+                        isContentType = true;
+                        for (size_t j = 0; j < 12; ++j) {
+                            if (jitAsciiLowerChar(name[j]) != kContentType[j]) {
+                                isContentType = false;
+                                break;
+                            }
+                        }
+                    }
+                    res.headers.setUnchecked(name, value);
+                    if (isContentType) contentTypeSet = true;
+                }
             }
         } else {
             for (int64_t i = 0; i < headersMap->capacity; ++i) {
@@ -3952,10 +4073,22 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
         res.body = "null";
         if (!contentTypeSet) res.headers.setUnchecked("Content-Type", "application/json");
     } else if (haveBody) {
-        thread_local JitJsonOut jsonOut;
-        jsonOut.clear();
-        appendJitJsonValue(jsonOut, bodyVal, bodyType, 0, jitJsonDepthLimit());
-        res.body.assign(jsonOut.data(), jsonOut.size());
+        thread_local char fastJsonBuffer[512];
+        FastJitJsonOut fastOut;
+        fastOut.reset(fastJsonBuffer, sizeof(fastJsonBuffer));
+        const size_t depthLimit = jitJsonDepthLimit();
+        if (bodyType != 6 || !trySerializeTemplateScalarMap(fastOut, bodyVal, depthLimit)) {
+            fastOut.reset(fastJsonBuffer, sizeof(fastJsonBuffer));
+            appendJitJsonValue(fastOut, bodyVal, bodyType, 0, depthLimit);
+        }
+        if (!fastOut.overflow) {
+            res.body.assign(fastJsonBuffer, static_cast<size_t>(fastOut.cursor - fastJsonBuffer));
+        } else {
+            thread_local JitJsonOut jsonOut;
+            jsonOut.clear();
+            appendJitJsonValue(jsonOut, bodyVal, bodyType, 0, depthLimit);
+            res.body.assign(jsonOut.data(), jsonOut.size());
+        }
         if (!contentTypeSet) res.headers.setUnchecked("Content-Type", "application/json");
     } else {
         res.body.clear();

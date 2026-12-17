@@ -5554,7 +5554,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     mapTemplate->dynamicCount = dynamicCount;
                     mapTemplate->usedSlotMask = 0;
                     mapTemplate->jsonId = 0;
-                    mapTemplate->reserved = 0;
+                    mapTemplate->reserved = static_cast<uint32_t>(
+                        sizeof(JITMap) + static_cast<size_t>(capacity - 1) * sizeof(JITMapEntry));
+                    mapTemplate->dynamicSlot0 = 0;
+                    mapTemplate->dynamicSlot1 = 0;
+                    mapTemplate->mapImage = nullptr;
                     std::vector<uint8_t> occupied(capacity, 0);
                     uint32_t nextDynamic = 0;
                     for (size_t i = 0; i < elemCount; ++i) {
@@ -5601,11 +5605,34 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 break;
                             default:
                                 entry.dynamicIndex = static_cast<int8_t>(nextDynamic++);
+                                if (entry.dynamicIndex == 0) mapTemplate->dynamicSlot0 = slot;
+                                else if (entry.dynamicIndex == 1) mapTemplate->dynamicSlot1 = slot;
                                 break;
                         }
                     }
                     void* templatePtr = storage.get();
                     mapTemplate->jsonId = jit_register_map_literal_template_json(mapTemplate);
+                    {
+                        const size_t imageBytes = mapTemplate->reserved;
+                        auto image = std::make_unique<char[]>(imageBytes);
+                        JITMap* imageMap = reinterpret_cast<JITMap*>(image.get());
+                        imageMap->magic = JIT_MAP_MAGIC;
+                        imageMap->padding = mapTemplate->jsonId;
+                        imageMap->capacity = static_cast<int64_t>(capacity);
+                        imageMap->size = static_cast<int64_t>(elemCount);
+                        for (size_t i = 0; i < elemCount; ++i) {
+                            const JitMapLiteralEntry& entry = mapTemplate->entries[i];
+                            JITMapEntry& target = imageMap->entries[entry.slot];
+                            target.key = entry.key;
+                            target.value = entry.dynamicIndex < 0 ? entry.constantValue : 0;
+                            target.state = 1;
+                            target.keyType = 4;
+                            target.valType = entry.dynamicIndex < 0
+                                ? entry.constantType : static_cast<int8_t>(3);
+                        }
+                        mapTemplate->mapImage = image.get();
+                        mapLiteralImages.push_back(std::move(image));
+                    }
                     mapLiteralTemplates.push_back(std::move(storage));
                     std::vector<int32_t> valueSlots;
                     std::vector<int32_t> typeSlots;
@@ -5772,6 +5799,18 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         case NodeType::INDEX_ACCESS: {
             // map/array[index] - load element dynamically based on type
             CodeBuffer& buf = codegen.getCode();
+            bool fastLiteralStringKey = false;
+            uint64_t fastKeyPtrValue = 0;
+            uint32_t fastKeyHashValue = 0;
+            if (node.right != INVALID_NODE) {
+                const ASTNode& keyNode = ast.get(node.right);
+                if (keyNode.type == NodeType::LITERAL_STRING) {
+                    const std::string& keyText = std::get<std::string>(keyNode.literal.data);
+                    fastKeyPtrValue = reinterpret_cast<uint64_t>(jit_alloc_immortal_string(keyText));
+                    fastKeyHashValue = jitHashBytes32(keyText.data(), keyText.size());
+                    fastLiteralStringKey = true;
+                }
+            }
             int32_t valOffset = allocateStackSlot();
             int32_t typeOffset = allocateStackSlot();
             int32_t arrSlot = allocateStackSlot();
@@ -5873,7 +5912,117 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             // --- MAP GET ---
             size_t isMapTarget = buf.size();
             buf.patch32(isMapJump, static_cast<int32_t>(isMapTarget - (isMapJump + 4)));
-            
+
+            size_t fastMapDonePatch = 0;
+            if (fastLiteralStringKey) {
+                int freePreferred = 0;
+                const X64Reg preferredRegs[] = {X64Reg::RAX, X64Reg::RCX, X64Reg::RDX,
+                                                X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11};
+                for (X64Reg reg : preferredRegs) {
+                    if (!regInUse[static_cast<int>(reg)]) ++freePreferred;
+                }
+                if (freePreferred >= 3) {
+                    X64Reg mapReg = allocateReg();
+                    X64Reg auxReg = allocateReg();
+                    X64Reg keyReg = allocateReg();
+                    auto emitTestSelf = [&](X64Reg reg) {
+                        uint8_t code = static_cast<uint8_t>(reg);
+                        bool high = code >= 8;
+                        buf.emit8(0x48 | (high ? 0x05 : 0));
+                        buf.emit8(0x85);
+                        buf.emit8(0xC0 | ((code & 7) << 3) | (code & 7));
+                    };
+                    std::vector<size_t> slowPatches;
+                    auto emitJcc32 = [&](uint8_t opcode) {
+                        buf.emit8(0x0F);
+                        buf.emit8(opcode);
+                        slowPatches.push_back(buf.size());
+                        buf.emit32(0);
+                    };
+                    emitLoadDisp32(buf, mapReg, X64Reg::RBP, arrSlot);
+                    emitTestSelf(mapReg);
+                    emitJcc32(0x84); // jz slow
+                    emitLoadDisp32(buf, auxReg, mapReg, -8); // map size
+                    emitTestSelf(auxReg);
+                    emitJcc32(0x88); // js slow (forwarded map)
+                    emitLoadDisp32(buf, auxReg, mapReg, -16); // capacity
+                    {
+                        uint8_t auxCode = static_cast<uint8_t>(auxReg);
+                        buf.emit8(0x48 | (auxCode >= 8 ? 0x01 : 0));
+                        buf.emit8(0xFF);
+                        buf.emit8(0xC8 | (auxCode & 7)); // dec auxReg -> mask
+                    }
+                    emitMovImm64(buf, keyReg, fastKeyHashValue);
+                    {
+                        uint8_t keyCode = static_cast<uint8_t>(keyReg);
+                        uint8_t auxCode = static_cast<uint8_t>(auxReg);
+                        buf.emit8(0x48 | (auxCode >= 8 ? 0x04 : 0) | (keyCode >= 8 ? 0x01 : 0));
+                        buf.emit8(0x21); // and keyReg, auxReg
+                        buf.emit8(0xC0 | ((auxCode & 7) << 3) | (keyCode & 7));
+                    }
+                    {
+                        uint8_t keyCode = static_cast<uint8_t>(keyReg);
+                        uint8_t auxCode = static_cast<uint8_t>(auxReg);
+                        bool keyHigh = keyCode >= 8;
+                        bool auxHigh = auxCode >= 8;
+                        buf.emit8(0x48 | (auxHigh ? 0x04 : 0) |
+                                  (keyHigh ? 0x02 : 0) | (keyHigh ? 0x01 : 0));
+                        buf.emit8(0x8D); // lea auxReg, [keyReg + keyReg*2]
+                        buf.emit8(0x04 | ((auxCode & 7) << 3));
+                        buf.emit8(0x40 | ((keyCode & 7) << 3) | (keyCode & 7));
+                        buf.emit8(0x48 | (auxHigh ? 0x01 : 0));
+                        buf.emit8(0xC1);
+                        buf.emit8(0xE0 | (auxCode & 7));
+                        buf.emit8(3);
+                        uint8_t mapCode = static_cast<uint8_t>(mapReg);
+                        buf.emit8(0x48 | (auxHigh ? 0x04 : 0) | (mapCode >= 8 ? 0x01 : 0));
+                        buf.emit8(0x01); // add mapReg, auxReg
+                        buf.emit8(0xC0 | ((auxCode & 7) << 3) | (mapCode & 7));
+                    }
+                    emitMovImm64(buf, keyReg, fastKeyPtrValue);
+                    {
+                        uint8_t mapCode = static_cast<uint8_t>(mapReg);
+                        uint8_t keyCode = static_cast<uint8_t>(keyReg);
+                        if (mapCode >= 8) buf.emit8(0x41);
+                        buf.emit8(0x80);
+                        buf.emit8(0x78 | (mapCode & 7));
+                        buf.emit8(16);
+                        buf.emit8(1);
+                        if (mapCode >= 8) buf.emit8(0x41);
+                        buf.emit8(0x80);
+                        buf.emit8(0x78 | (mapCode & 7));
+                        buf.emit8(17);
+                        buf.emit8(4);
+                        buf.emit8(0x48 | (keyCode >= 8 ? 0x04 : 0) | (mapCode >= 8 ? 0x01 : 0));
+                        buf.emit8(0x39); // cmp [mapReg], keyReg
+                        buf.emit8((keyCode & 7) << 3 | (mapCode & 7));
+                    }
+                    emitJcc32(0x85); // jne slow
+                    {
+                        uint8_t auxCode = static_cast<uint8_t>(auxReg);
+                        uint8_t mapCode = static_cast<uint8_t>(mapReg);
+                        emitLoadDisp32(buf, auxReg, mapReg, 8);
+                        emitStoreDisp32(buf, X64Reg::RBP, valOffset, auxReg);
+                        buf.emit8(0x40 | (auxCode >= 8 ? 0x04 : 0) | (mapCode >= 8 ? 0x01 : 0));
+                        buf.emit8(0x0F);
+                        buf.emit8(0xB6);
+                        buf.emit8(0x40 | ((auxCode & 7) << 3) | (mapCode & 7));
+                        buf.emit8(18);
+                        emitStoreDisp32(buf, X64Reg::RBP, typeOffset, auxReg);
+                    }
+                    buf.emit8(0xE9);
+                    fastMapDonePatch = buf.size();
+                    buf.emit32(0);
+                    size_t slowStart = buf.size();
+                    for (size_t patch : slowPatches) {
+                        buf.patch32(patch, static_cast<int32_t>(slowStart - (patch + 4)));
+                    }
+                    freeReg(mapReg);
+                    freeReg(auxReg);
+                    freeReg(keyReg);
+                }
+            }
+
             // Save Scratch
             buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
             buf.emit8(0x56); buf.emit8(0x57); // push rsi, rdi
@@ -5921,6 +6070,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             // --- LOAD RESULTS ---
             size_t loadResultTarget = buf.size();
             buf.patch32(doneJump, static_cast<int32_t>(loadResultTarget - (doneJump + 4)));
+            if (fastMapDonePatch != 0) {
+                buf.patch32(fastMapDonePatch, static_cast<int32_t>(loadResultTarget - (fastMapDonePatch + 4)));
+            }
             
             // Load final results into registers
             JITValue result;

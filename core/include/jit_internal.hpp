@@ -189,6 +189,9 @@ struct JitMapLiteralTemplate {
     uint32_t usedSlotMask;
     uint32_t jsonId;
     uint32_t reserved;
+    uint32_t dynamicSlot0;
+    uint32_t dynamicSlot1;
+    const void* mapImage;
     JitMapLiteralEntry entries[1];
 };
 
@@ -208,8 +211,16 @@ struct JitMapJsonInfo {
     std::vector<JitMapJsonField> fields;
 };
 
+constexpr uint32_t JIT_MAP_IMMUTABLE_FLAG = 0x80000000u;
+constexpr uint32_t JIT_MAP_JSON_MAX_ENTRIES = 4096;
+extern std::atomic<const JitMapJsonInfo*> g_jitMapJsonEntries[JIT_MAP_JSON_MAX_ENTRIES];
+
 uint32_t jit_register_map_literal_template_json(const JitMapLiteralTemplate* tpl);
-const JitMapJsonInfo* jit_lookup_map_json_info(uint32_t id);
+[[gnu::always_inline]] inline const JitMapJsonInfo* jit_lookup_map_json_info(uint32_t id) {
+    id &= ~JIT_MAP_IMMUTABLE_FLAG;
+    if (id == 0 || id >= JIT_MAP_JSON_MAX_ENTRIES) return nullptr;
+    return g_jitMapJsonEntries[id].load(std::memory_order_acquire);
+}
 
 extern "C" void* jit_map_create_const_template(const void* templatePtr);
 extern "C" void* jit_map_create_template1(const void* templatePtr, int64_t value0, int64_t type0);

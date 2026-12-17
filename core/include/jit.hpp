@@ -111,6 +111,7 @@ public:
 
 private:
     std::unique_ptr<ExecutableMemory> execMem;
+    std::vector<std::unique_ptr<char[]>> mapLiteralImages;
     CodeGenerator codegen;
     std::unordered_map<std::string, VarLocation> variables;
     int32_t stackSize;

@@ -474,11 +474,21 @@ JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlot
     CodeBuffer& buf = codegen.getCode();
     emitGCSafepoint();
     
-    // 1. Save caller-saved registers
-    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); // push rax, rcx, rdx
-    buf.emit8(0x56); buf.emit8(0x57);                   // push rsi, rdi
-    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51); // push r8, r9
-    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53); // push r10, r11
+    // 1. Save only live caller-saved registers
+    static const X64Reg kCallerSaved[] = {
+        X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+        X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+    };
+    X64Reg savedRegs[9];
+    size_t savedCount = 0;
+    for (X64Reg reg : kCallerSaved) {
+        if (regInUse[static_cast<int>(reg)]) {
+            uint8_t code = static_cast<uint8_t>(reg);
+            if (code >= 8) buf.emit8(0x41);
+            buf.emit8(static_cast<uint8_t>(0x50 + (code & 7)));
+            savedRegs[savedCount++] = reg;
+        }
+    }
 
     // 2. Load arguments from stack slots into System V registers
     static const X64Reg argRegs[] = {
@@ -517,15 +527,12 @@ JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlot
         buf.emit32(static_cast<uint32_t>(retTypeSlot));
     }
 
-    // 7. Restore caller-saved registers
-    buf.emit8(0x41); buf.emit8(0x5B); // pop r11
-    buf.emit8(0x41); buf.emit8(0x5A); // pop r10
-    buf.emit8(0x41); buf.emit8(0x59); // pop r9
-    buf.emit8(0x41); buf.emit8(0x58); // pop r8
-    buf.emit8(0x5F); buf.emit8(0x5E); // pop rdi, rsi
-    buf.emit8(0x5A); // pop rdx
-    buf.emit8(0x59); // pop rcx
-    buf.emit8(0x58); // pop rax
+    // 7. Restore saved caller-saved registers
+    for (size_t i = savedCount; i-- > 0;) {
+        uint8_t code = static_cast<uint8_t>(savedRegs[i]);
+        if (code >= 8) buf.emit8(0x41);
+        buf.emit8(static_cast<uint8_t>(0x58 + (code & 7)));
+    }
 
     // 8. Load return value into newly allocated dst register
     X64Reg dst = allocateReg();
