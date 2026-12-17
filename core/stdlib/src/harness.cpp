@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
-#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -606,9 +605,11 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
             ::setrlimit(RLIMIT_AS, &memLimit);
         }
         char maskEnv[32];
-        auto maskResult = std::to_chars(maskEnv, maskEnv + sizeof(maskEnv) - 1,
-                                        capabilityMask.load() & 0xFu);
-        *maskResult.ptr = '\0';
+        unsigned int maskValue = capabilityMask.load() & 0xFu;
+        char* maskCursor = maskEnv;
+        if (maskValue >= 10) *maskCursor++ = static_cast<char>('0' + maskValue / 10);
+        *maskCursor++ = static_cast<char>('0' + maskValue % 10);
+        *maskCursor = '\0';
         ::setenv("NEVAARIZE_CAPABILITY_MASK", maskEnv, 1);
         ::execl("/proc/self/exe", "nevaarize", scriptPath.c_str(), static_cast<char*>(nullptr));
         ::_exit(127);

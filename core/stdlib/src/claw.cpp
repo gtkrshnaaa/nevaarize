@@ -66,7 +66,7 @@ std::string valueToJSONString(const Value& val) {
     if (val.isNil()) return "null";
     if (val.isBool()) return val.boolVal ? "true" : "false";
     if (val.isInt()) return std::to_string(val.intVal);
-    if (val.isFloat()) return std::to_string(val.floatVal);
+    if (val.isFloat()) return nevaarize::stdio_io::formatDoubleFixed(val.floatVal, 6);
     if (val.isString() && val.stringVal) {
         std::string res = "\"";
         for (char c : *val.stringVal) {

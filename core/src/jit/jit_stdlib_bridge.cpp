@@ -2,6 +2,7 @@
 #include "console.hpp"
 #include "stdio_io.hpp"
 #include "path_util.hpp"
+#include "time_format.hpp"
 #include <charconv>
 
 // ============================================================================
@@ -1024,7 +1025,7 @@ extern "C" void* jit_time_format(const char* fmtPtr) {
     std::time_t t = std::chrono::system_clock::to_time_t(now);
     std::tm tmBuf{};
     localtime_r(&t, &tmBuf);
-    std::string formatted = nevaarize::stdio_io::formatTm(tmBuf, fmt.c_str());
+    std::string formatted = nevaarize::time_format::formatTm(tmBuf, fmt.c_str());
     return jitAllocStringCopy(formatted);
 }
 
@@ -1903,16 +1904,16 @@ static void appendJsonFloat(Out& out, double value) {
         return;
     }
     char number[64];
-    auto result = std::to_chars(number, number + sizeof(number), value,
-                                std::chars_format::general, 17);
-    if (result.ec != std::errc()) {
+    int length = std::snprintf(number, sizeof(number), "%.17g", value);
+    if (length <= 0) {
         out += "null";
         return;
     }
-    size_t length = static_cast<size_t>(result.ptr - number);
-    out.append(number, length);
+    size_t actualLength = static_cast<size_t>(length < static_cast<int>(sizeof(number))
+        ? length : static_cast<int>(sizeof(number)) - 1);
+    out.append(number, actualLength);
     bool plain = true;
-    for (size_t i = 0; i < length; ++i) {
+    for (size_t i = 0; i < actualLength; ++i) {
         if (number[i] == '.' || number[i] == 'e' || number[i] == 'E') {
             plain = false;
             break;
@@ -3617,9 +3618,8 @@ static void* jitHttpAllocStringRaw(const char* data, size_t length, uint32_t* ha
 }
 
 static void* jitHttpAllocMapRaw(int64_t expectedEntries, bool zeroPayload = true) {
-    int64_t desired = expectedEntries <= 0 ? 1 : expectedEntries;
-    int64_t cap = 1;
-    while (cap < desired) cap *= 2;
+    uint64_t desired = static_cast<uint64_t>(expectedEntries <= 1 ? 1 : expectedEntries);
+    int64_t cap = desired <= 1 ? 1 : static_cast<int64_t>(1ULL << (64 - __builtin_clzll(desired - 1)));
     size_t totalBytes = sizeof(JITMap) + static_cast<size_t>(cap - 1) * sizeof(JITMapEntry);
     void* mem = zeroPayload ? jitGC.allocateDeferred(totalBytes)
                             : jitGC.allocateDeferredNoZero(totalBytes);
@@ -3879,64 +3879,79 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
     const int64_t statusKey = reinterpret_cast<int64_t>(keys.status);
     const int64_t headersKey = reinterpret_cast<int64_t>(keys.headers);
     const int64_t bodyKey = reinterpret_cast<int64_t>(keys.body);
-    if (map->capacity == 4) {
-        const JITMapEntry& markerEntry = map->entries[keys.responseMarkerSlot];
-        const JITMapEntry& statusEntry = map->entries[keys.statusSlot];
-        const JITMapEntry& headersEntry = map->entries[keys.headersSlot];
-        const JITMapEntry& bodyEntry = map->entries[keys.bodySlot];
-        if (markerEntry.state == 1 && markerEntry.key == markerKey &&
-            statusEntry.state == 1 && statusEntry.key == statusKey &&
-            headersEntry.state == 1 && headersEntry.key == headersKey &&
-            bodyEntry.state == 1 && bodyEntry.key == bodyKey) {
-            marker = markerEntry.value;
-            markerType = markerEntry.valType;
-            status = statusEntry.value;
-            statusType = statusEntry.valType;
-            headersVal = headersEntry.value;
-            headersType = headersEntry.valType;
-            bodyVal = bodyEntry.value;
-            bodyType = bodyEntry.valType;
-            haveMarker = haveStatus = haveHeaders = haveBody = true;
-        }
-    }
-    if (!haveMarker) for (int64_t i = 0; i < map->capacity; ++i) {
-        const JITMapEntry& entry = map->entries[i];
-        if (entry.state != 1) continue;
-        if (entry.key == markerKey) {
-            marker = entry.value;
-            markerType = entry.valType;
-            haveMarker = true;
-        } else if (entry.key == statusKey) {
-            status = entry.value;
-            statusType = entry.valType;
-            haveStatus = true;
-        } else if (entry.key == headersKey) {
-            headersVal = entry.value;
-            headersType = entry.valType;
-            haveHeaders = true;
-        } else if (entry.key == bodyKey) {
-            bodyVal = entry.value;
-            bodyType = entry.valType;
-            haveBody = true;
-        }
-    }
-    if (!haveMarker) {
-        if (!jitHttpLookupMapString(map, "__nva_http_response", marker, markerType)) return false;
-    }
-    if (markerType != 0 || marker != 1) return false;
-    if (!haveStatus) {
-        if (!jitHttpLookupMapString(map, "status", status, statusType)) {
+    if (map->padding == JIT_MAP_IMMUTABLE_FLAG) {
+        marker = 1;
+        markerType = 0;
+        status = map->entries[keys.statusSlot].value;
+        statusType = 0;
+        headersVal = map->entries[keys.headersSlot].value;
+        headersType = 6;
+        bodyVal = map->entries[keys.bodySlot].value;
+        bodyType = map->entries[keys.bodySlot].valType;
+        haveMarker = haveStatus = haveHeaders = haveBody = true;
+        if (status < 100 || status > 599) {
             throw std::runtime_error("http.Response status must be an integer in 100..599");
         }
-    }
-    if (statusType != 0 || status < 100 || status > 599) {
-        throw std::runtime_error("http.Response status must be an integer in 100..599");
-    }
-    if (!haveHeaders) {
-        haveHeaders = jitHttpLookupMapString(map, "headers", headersVal, headersType);
-    }
-    if (!haveBody) {
-        haveBody = jitHttpLookupMapString(map, "body", bodyVal, bodyType);
+    } else {
+        if (map->capacity == 4) {
+            const JITMapEntry& markerEntry = map->entries[keys.responseMarkerSlot];
+            const JITMapEntry& statusEntry = map->entries[keys.statusSlot];
+            const JITMapEntry& headersEntry = map->entries[keys.headersSlot];
+            const JITMapEntry& bodyEntry = map->entries[keys.bodySlot];
+            if (markerEntry.state == 1 && markerEntry.key == markerKey &&
+                statusEntry.state == 1 && statusEntry.key == statusKey &&
+                headersEntry.state == 1 && headersEntry.key == headersKey &&
+                bodyEntry.state == 1 && bodyEntry.key == bodyKey) {
+                marker = markerEntry.value;
+                markerType = markerEntry.valType;
+                status = statusEntry.value;
+                statusType = statusEntry.valType;
+                headersVal = headersEntry.value;
+                headersType = headersEntry.valType;
+                bodyVal = bodyEntry.value;
+                bodyType = bodyEntry.valType;
+                haveMarker = haveStatus = haveHeaders = haveBody = true;
+            }
+        }
+        if (!haveMarker) for (int64_t i = 0; i < map->capacity; ++i) {
+            const JITMapEntry& entry = map->entries[i];
+            if (entry.state != 1) continue;
+            if (entry.key == markerKey) {
+                marker = entry.value;
+                markerType = entry.valType;
+                haveMarker = true;
+            } else if (entry.key == statusKey) {
+                status = entry.value;
+                statusType = entry.valType;
+                haveStatus = true;
+            } else if (entry.key == headersKey) {
+                headersVal = entry.value;
+                headersType = entry.valType;
+                haveHeaders = true;
+            } else if (entry.key == bodyKey) {
+                bodyVal = entry.value;
+                bodyType = entry.valType;
+                haveBody = true;
+            }
+        }
+        if (!haveMarker) {
+            if (!jitHttpLookupMapString(map, "__nva_http_response", marker, markerType)) return false;
+        }
+        if (markerType != 0 || marker != 1) return false;
+        if (!haveStatus) {
+            if (!jitHttpLookupMapString(map, "status", status, statusType)) {
+                throw std::runtime_error("http.Response status must be an integer in 100..599");
+            }
+        }
+        if (statusType != 0 || status < 100 || status > 599) {
+            throw std::runtime_error("http.Response status must be an integer in 100..599");
+        }
+        if (!haveHeaders) {
+            haveHeaders = jitHttpLookupMapString(map, "headers", headersVal, headersType);
+        }
+        if (!haveBody) {
+            haveBody = jitHttpLookupMapString(map, "body", bodyVal, bodyType);
+        }
     }
 
     bool contentTypeSet = false;
@@ -4367,6 +4382,7 @@ extern "C" void* jit_http_response(int64_t status, void* headersPtr,
     void* entries = jitHttpAllocMapRaw(4, false);
     JITMap* map = reinterpret_cast<JITMap*>(
         static_cast<char*>(entries) - offsetof(JITMap, entries));
+    map->padding = JIT_MAP_IMMUTABLE_FLAG;
     map->size = 4;
     auto setEntry = [&](uint32_t slot, int64_t key, int64_t value, int8_t valueType) {
         JITMapEntry& entry = map->entries[slot];

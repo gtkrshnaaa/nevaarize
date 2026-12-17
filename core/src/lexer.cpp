@@ -8,6 +8,7 @@
  */
 
 #include "lexer.hpp"
+#include "stdio_io.hpp"
 #include <charconv>
 #include <array>
 #include <algorithm>
@@ -247,8 +248,8 @@ Token Lexer::scanNumber() {
 
     if (isFloat) {
         double value = 0.0;
-        auto result = std::from_chars(lexeme.data(), lexeme.data() + lexeme.size(), value);
-        if (result.ec != std::errc()) {
+        auto status = nevaarize::stdio_io::parseDecimalDouble(lexeme, value);
+        if (status != nevaarize::stdio_io::DoubleParseStatus::Ok) {
             return errorToken("Invalid floating point number");
         }
         return Token::makeFloat(lexeme, value, line, startColumn);

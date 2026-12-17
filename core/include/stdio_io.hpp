@@ -8,10 +8,12 @@
 #ifndef NEVAARIZE_STDIO_IO_HPP
 #define NEVAARIZE_STDIO_IO_HPP
 
-#include <charconv>
+#include <cerrno>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
-#include <ctime>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,27 +56,12 @@ inline bool fileExists(const std::string& path) {
     return true;
 }
 
-inline std::string formatTm(const std::tm& tmValue, const char* format) {
-    if (!format || *format == '\0') return "";
-    size_t capacity = 256;
-    for (int attempt = 0; attempt < 8; ++attempt) {
-        std::string buffer(capacity, '\0');
-        size_t length = std::strftime(buffer.data(), buffer.size(), format, &tmValue);
-        if (length != 0) {
-            buffer.resize(length);
-            return buffer;
-        }
-        capacity *= 2;
-    }
-    return "";
-}
-
 inline std::string formatDoubleGeneral(double value, int precision) {
     char buffer[64];
-    auto result = std::to_chars(buffer, buffer + sizeof(buffer), value,
-                                std::chars_format::general, precision);
-    if (result.ec != std::errc()) return "";
-    return std::string(buffer, static_cast<size_t>(result.ptr - buffer));
+    int length = std::snprintf(buffer, sizeof(buffer), "%.*g", precision, value);
+    if (length <= 0) return "";
+    return std::string(buffer, static_cast<size_t>(length < static_cast<int>(sizeof(buffer))
+        ? length : static_cast<int>(sizeof(buffer)) - 1));
 }
 
 inline std::string formatDoubleDefault(double value) {
@@ -87,10 +74,10 @@ inline std::string formatDoublePrecision(double value, int precision) {
 
 inline std::string formatDoubleFixed(double value, int precision) {
     char buffer[512];
-    auto result = std::to_chars(buffer, buffer + sizeof(buffer), value,
-                                std::chars_format::fixed, precision);
-    if (result.ec != std::errc()) return "";
-    return std::string(buffer, static_cast<size_t>(result.ptr - buffer));
+    int length = std::snprintf(buffer, sizeof(buffer), "%.*f", precision, value);
+    if (length <= 0) return "";
+    return std::string(buffer, static_cast<size_t>(length < static_cast<int>(sizeof(buffer))
+        ? length : static_cast<int>(sizeof(buffer)) - 1));
 }
 
 inline std::string formatDoubleFixed1(double value) {
@@ -105,28 +92,133 @@ inline bool isAsciiWhitespace(char ch) {
     return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\v' || ch == '\f';
 }
 
-inline bool parseDoubleStrict(std::string_view text, double& value) {
+enum class DoubleParseStatus {
+    Ok,
+    Invalid,
+    OutOfRange
+};
+
+inline DoubleParseStatus parseDecimalDouble(std::string_view token, double& value) {
+    if (token.empty()) return DoubleParseStatus::Invalid;
     size_t index = 0;
-    while (index < text.size() && isAsciiWhitespace(text[index])) ++index;
-    if (index >= text.size()) return false;
-    if (text[index] == '+') {
+    bool negative = false;
+    if (token[index] == '-') {
+        negative = true;
         ++index;
-        if (index >= text.size() || text[index] == '+' || text[index] == '-') return false;
+        if (index >= token.size()) return DoubleParseStatus::Invalid;
     }
-    std::string_view slice = text.substr(index);
-    auto result = std::from_chars(slice.data(), slice.data() + slice.size(), value,
-                                  std::chars_format::general);
-    if (result.ec != std::errc() || result.ptr != slice.data() + slice.size()) return false;
+    uint64_t mantissa = 0;
+    bool anyNonZero = false;
+    bool mantissaOverflow = false;
+    int64_t fractionDigits = 0;
+    auto consumeDigit = [&](char ch, bool afterDot) {
+        if (afterDot) ++fractionDigits;
+        if (ch == '0' && mantissa == 0) return;
+        if (ch != '0') anyNonZero = true;
+        if (mantissa > (UINT64_MAX - 9) / 10) {
+            mantissaOverflow = true;
+            return;
+        }
+        mantissa = mantissa * 10 + static_cast<uint64_t>(ch - '0');
+    };
+    bool digitsBefore = false;
+    while (index < token.size() && token[index] >= '0' && token[index] <= '9') {
+        digitsBefore = true;
+        consumeDigit(token[index], false);
+        ++index;
+    }
+    if (!digitsBefore) return DoubleParseStatus::Invalid;
+    if (index < token.size() && token[index] == '.') {
+        ++index;
+        bool digitsAfter = false;
+        while (index < token.size() && token[index] >= '0' && token[index] <= '9') {
+            digitsAfter = true;
+            consumeDigit(token[index], true);
+            ++index;
+        }
+        if (!digitsAfter) return DoubleParseStatus::Invalid;
+    }
+    int64_t exponent = 0;
+    if (index < token.size() && (token[index] == 'e' || token[index] == 'E')) {
+        ++index;
+        bool exponentNegative = false;
+        if (index < token.size() && (token[index] == '+' || token[index] == '-')) {
+            exponentNegative = token[index] == '-';
+            ++index;
+        }
+        if (index >= token.size() || token[index] < '0' || token[index] > '9') {
+            return DoubleParseStatus::Invalid;
+        }
+        int64_t parsedExponent = 0;
+        while (index < token.size() && token[index] >= '0' && token[index] <= '9') {
+            if (parsedExponent < 1000000) {
+                parsedExponent = parsedExponent * 10 + (token[index] - '0');
+                if (parsedExponent > 1000000) parsedExponent = 1000000;
+            }
+            ++index;
+        }
+        exponent = exponentNegative ? -parsedExponent : parsedExponent;
+    }
+    if (index != token.size()) return DoubleParseStatus::Invalid;
+    if (!anyNonZero) {
+        value = negative ? -0.0 : 0.0;
+        return DoubleParseStatus::Ok;
+    }
+    if (!mantissaOverflow) {
+        int64_t decimalExponent = exponent - fractionDigits;
+        while (mantissa != 0 && mantissa % 10 == 0) {
+            mantissa /= 10;
+            ++decimalExponent;
+        }
+        if (mantissa <= (1ULL << 53) && decimalExponent >= -22 && decimalExponent <= 22) {
+            static constexpr double kPow10[23] = {
+                1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+                1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+            };
+            double result = static_cast<double>(mantissa);
+            if (decimalExponent >= 0) {
+                result *= kPow10[decimalExponent];
+            } else {
+                result /= kPow10[-decimalExponent];
+            }
+            value = negative ? -result : result;
+            return DoubleParseStatus::Ok;
+        }
+    }
+    std::string copy(token);
+    errno = 0;
+    char* end = nullptr;
+    double parsed = std::strtod(copy.c_str(), &end);
+    if (end != copy.c_str() + copy.size()) return DoubleParseStatus::Invalid;
+    if (std::isinf(parsed)) return DoubleParseStatus::OutOfRange;
+    if (parsed == 0.0 && anyNonZero) return DoubleParseStatus::OutOfRange;
+    value = parsed;
+    return DoubleParseStatus::Ok;
+}
+
+inline bool parseDoubleStrict(std::string_view text, double& value) {
+    std::string copy(text);
+    errno = 0;
+    char* end = nullptr;
+    double parsed = std::strtod(copy.c_str(), &end);
+    if (errno == ERANGE || end == copy.c_str() || end != copy.c_str() + copy.size()) {
+        return false;
+    }
+    value = parsed;
     return true;
 }
 
 inline std::string formatHex64(uint64_t value) {
+    static constexpr char kHex[] = "0123456789abcdef";
     char buffer[32];
-    buffer[0] = '0';
-    buffer[1] = 'x';
-    auto result = std::to_chars(buffer + 2, buffer + sizeof(buffer), value, 16);
-    if (result.ec != std::errc()) return "0x0";
-    return std::string(buffer, static_cast<size_t>(result.ptr - buffer));
+    size_t cursor = sizeof(buffer);
+    do {
+        buffer[--cursor] = kHex[value & 0xFu];
+        value >>= 4;
+    } while (value != 0);
+    buffer[--cursor] = 'x';
+    buffer[--cursor] = '0';
+    return std::string(buffer + cursor, sizeof(buffer) - cursor);
 }
 
 inline std::vector<std::string_view> whitespaceTokens(std::string_view text) {

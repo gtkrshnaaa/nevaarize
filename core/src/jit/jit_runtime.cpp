@@ -1810,6 +1810,7 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
     if (!entriesPtr) return nullptr;
     JITMap* orig = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
     JITMap* map = jit_map_from_entries(entriesPtr);
+    map->padding = 0;
 
     // JITExecutionGuard defers collection for the whole call, so intermediate
     // map pointers cannot be reclaimed by a nested allocation.
@@ -1911,6 +1912,7 @@ extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64
             jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
             map->entries[index].state = -1;
             map->size--;
+            map->padding = 0;
             return 1;
         }
         index = (index + 1) & (capacity - 1);

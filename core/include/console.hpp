@@ -8,7 +8,6 @@
 #ifndef NEVAARIZE_CONSOLE_HPP
 #define NEVAARIZE_CONSOLE_HPP
 
-#include <charconv>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -76,33 +75,53 @@ public:
     requires(!std::same_as<T, bool> && !std::same_as<T, char>)
     Stream& operator<<(T value) {
         char buffer[32];
-        auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
-        if (result.ec == std::errc()) {
-            write(buffer, static_cast<size_t>(result.ptr - buffer));
+        size_t cursor = sizeof(buffer);
+        bool negative = false;
+        uint64_t magnitude = 0;
+        if constexpr (std::is_signed_v<T>) {
+            negative = value < 0;
+            magnitude = negative ? static_cast<uint64_t>(-(value + 1)) + 1 :
+                                   static_cast<uint64_t>(value);
+        } else {
+            magnitude = static_cast<uint64_t>(value);
         }
+        do {
+            buffer[--cursor] = static_cast<char>('0' + magnitude % 10);
+            magnitude /= 10;
+        } while (magnitude != 0);
+        if (negative) buffer[--cursor] = '-';
+        write(buffer + cursor, sizeof(buffer) - cursor);
         return *this;
     }
 
     template <std::floating_point T>
     Stream& operator<<(T value) {
         char buffer[64];
-        auto result = std::to_chars(buffer, buffer + sizeof(buffer), static_cast<double>(value),
-                                    std::chars_format::general, 6);
-        if (result.ec == std::errc()) {
-            write(buffer, static_cast<size_t>(result.ptr - buffer));
+        int length = 0;
+        if constexpr (std::same_as<T, long double>) {
+            length = std::snprintf(buffer, sizeof(buffer), "%Lg", value);
+        } else {
+            length = std::snprintf(buffer, sizeof(buffer), "%g", static_cast<double>(value));
+        }
+        if (length > 0) {
+            write(buffer, static_cast<size_t>(length < static_cast<int>(sizeof(buffer))
+                ? length : static_cast<int>(sizeof(buffer)) - 1));
         }
         return *this;
     }
 
     Stream& operator<<(const void* pointer) {
+        static constexpr char kHex[] = "0123456789abcdef";
         char buffer[32];
-        buffer[0] = '0';
-        buffer[1] = 'x';
+        size_t cursor = sizeof(buffer);
         uint64_t raw = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pointer));
-        auto result = std::to_chars(buffer + 2, buffer + sizeof(buffer), raw, 16);
-        if (result.ec == std::errc()) {
-            write(buffer, static_cast<size_t>(result.ptr - buffer));
-        }
+        do {
+            buffer[--cursor] = kHex[raw & 0xFu];
+            raw >>= 4;
+        } while (raw != 0);
+        buffer[--cursor] = 'x';
+        buffer[--cursor] = '0';
+        write(buffer + cursor, sizeof(buffer) - cursor);
         return *this;
     }
 

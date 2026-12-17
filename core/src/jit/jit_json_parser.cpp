@@ -1,6 +1,7 @@
 #include "jit_internal.hpp"
 #include "json.hpp"
 #include "runtime_policy.hpp"
+#include "stdio_io.hpp"
 
 #include <charconv>
 #include <cmath>
@@ -419,12 +420,13 @@ private:
         const char* end = source + pos;
         if (isFloat) {
             double value = 0.0;
-            auto result = std::from_chars(begin, end, value, std::chars_format::general);
-            if (result.ec == std::errc::result_out_of_range) {
+            auto status = nevaarize::stdio_io::parseDecimalDouble(
+                std::string_view(begin, static_cast<size_t>(end - begin)), value);
+            if (status == nevaarize::stdio_io::DoubleParseStatus::OutOfRange) {
                 fail("number out of range");
                 return failedResult();
             }
-            if (result.ec != std::errc() || result.ptr != end || !std::isfinite(value)) {
+            if (status != nevaarize::stdio_io::DoubleParseStatus::Ok || !std::isfinite(value)) {
                 fail("invalid floating point number");
                 return failedResult();
             }
