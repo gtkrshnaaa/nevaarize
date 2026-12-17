@@ -290,8 +290,32 @@ extern "C" int64_t jit_string_ends_with(void* strPtr, void* suffixPtr) {
 extern "C" int64_t jit_string_length(void* strPtr) {
     JITExecutionGuard guard;
     if (!strPtr) return 0;
-    JITString* str = jitRequireString(strPtr, "String length requires a string receiver");
-    return str->length;
+    uintptr_t raw = reinterpret_cast<uintptr_t>(strPtr);
+    if (raw < 0x400000 || (raw & 0x7) != 0 || raw > 0x7fffffffffff) {
+        jit_raise_runtime_error("length requires array, map, or string receiver");
+    }
+    uintptr_t headerAddr = raw - offsetof(JITString, data);
+    if (!jit_is_tracked_header(headerAddr)) {
+        jit_raise_runtime_error("length requires array, map, or string receiver");
+    }
+    JITString* str = reinterpret_cast<JITString*>(headerAddr);
+    if (str->magic == JIT_STRING_MAGIC) {
+        if (str->length < 0 || str->length > (1ll << 50)) {
+            jit_raise_runtime_error("length requires array, map, or string receiver");
+        }
+        return str->length;
+    }
+    if (str->magic == JIT_ARRAY_MAGIC) {
+        JITArray* arr = jit_array_from_data_checked(strPtr);
+        if (!arr) jit_raise_runtime_error("length requires array, map, or string receiver");
+        return arr->size;
+    }
+    if (str->magic == JIT_MAP_MAGIC) {
+        JITMap* map = jit_map_from_entries_checked(strPtr);
+        if (!map) jit_raise_runtime_error("length requires array, map, or string receiver");
+        return map->size;
+    }
+    jit_raise_runtime_error("length requires array, map, or string receiver");
 }
 
 extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
