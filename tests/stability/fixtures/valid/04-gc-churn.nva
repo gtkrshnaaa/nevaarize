@@ -1,0 +1,20 @@
+failures = 0
+total = 0
+i = 0
+while (i < 3000) {
+    mapped = {}
+    mapped["index"] = i
+    list = [i, i + 1, i + 2]
+    text = "v" + i
+    if (mapped["index"] != i) { failures = failures + 1 }
+    if (list[2] != i + 2) { failures = failures + 1 }
+    if (len(text) < 2) { failures = failures + 1 }
+    total = total + i
+    i = i + 1
+}
+if (total != 4498500) { failures = failures + 1 }
+if (failures == 0) {
+    print("[PASS] stability-gc")
+} else {
+    print("[FAIL] stability-gc", failures, total)
+}

@@ -1,0 +1,32 @@
+import stdlib json as json
+import stdlib string as s
+
+failures = 0
+caught = 0
+
+try {
+    huge = s.repeat("x", 5000000)
+} catch (e) {
+    caught = caught + 1
+}
+
+try {
+    large = s.repeat("a,", 100000)
+    parts = s.split(large, ",")
+} catch (e) {
+    caught = caught + 1
+}
+
+try {
+    text = "[" + s.repeat("1,", 100000) + "1]"
+    parsed = json.ParseJSONString(text)
+} catch (e) {
+    caught = caught + 1
+}
+
+if (caught != 3) { failures = failures + 1 }
+if (failures == 0) {
+    print("[PASS] stability-resource-catch")
+} else {
+    print("[FAIL] stability-resource-catch", failures, caught)
+}

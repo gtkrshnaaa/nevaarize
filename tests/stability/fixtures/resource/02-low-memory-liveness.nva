@@ -1,0 +1,15 @@
+import stdlib string as s
+
+i = 0
+while (i < 40) {
+    s.repeat("0123456789", 4000)
+    s.repeat("0123456789", 4000)
+    s.repeat("0123456789", 4000)
+    s.repeat("0123456789", 4000)
+    s.repeat("0123456789", 4000)
+    s.repeat("0123456789", 4000)
+    s.repeat("0123456789", 4000)
+    s.repeat("0123456789", 4000)
+    i = i + 1
+}
+print("TEMP_OK", i)

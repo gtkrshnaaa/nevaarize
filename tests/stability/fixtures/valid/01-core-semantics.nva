@@ -1,0 +1,53 @@
+import stdlib json as json
+import stdlib math as math
+import stdlib string as s
+
+failures = 0
+
+func triangle(n) {
+    if (n <= 0) { return 0 }
+    return n + triangle(n - 1)
+}
+if (triangle(100) != 5050) { failures = failures + 1 }
+
+struct Pair { left, right }
+p = Pair(3, 4)
+if (p.left + p.right != 7) { failures = failures + 1 }
+
+values = []
+index = {}
+i = 0
+while (i < 128) {
+    values.push(i * 2)
+    index["k" + i] = i * 3
+    i = i + 1
+}
+if (len(values) != 128 or values[127] != 254) { failures = failures + 1 }
+if (index.size() != 128 or index["k127"] != 381) { failures = failures + 1 }
+if (s.substring("abcdef", 2, 3) != "cde") { failures = failures + 1 }
+if (json.Stringify({"b": 2, "a": 1}) != "{\"a\": 1, \"b\": 2}") { failures = failures + 1 }
+if (math.Sqrt(9.0) != 3.0) { failures = failures + 1 }
+nanValue = math.Sqrt(-1.0)
+if (nanValue == nanValue) { failures = failures + 1 }
+
+sum = 0
+try {
+    try {
+        throw "inner"
+    } catch (e) {
+        sum = sum + 1
+        throw e
+    } finally {
+        sum = sum + 10
+    }
+} catch (outer) {
+    if (outer != "inner") { failures = failures + 1 }
+    sum = sum + 100
+}
+if (sum != 111) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] stability-core")
+} else {
+    print("[FAIL] stability-core", failures)
+}

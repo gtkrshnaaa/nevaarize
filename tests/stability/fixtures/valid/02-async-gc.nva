@@ -1,0 +1,52 @@
+import stdlib async as a
+
+failures = 0
+
+x = [1]
+x.push(x)
+if (len(x) != 2 or len(x[1]) != 2) { failures = failures + 1 }
+
+async function identity(value) {
+    return value
+}
+
+async function addOne(value) {
+    return value + 1
+}
+
+y = await identity(x)
+if (len(y) != 2 or len(y[1]) != 2) { failures = failures + 1 }
+
+mapped = {}
+mapped["self"] = mapped
+mapped["value"] = 7
+copy = await identity(mapped)
+if (copy["value"] != 7 or len(copy["self"]) != 2) { failures = failures + 1 }
+
+total = 0
+i = 0
+while (i < 64) {
+    task = addOne(i)
+    value = await task
+    total = total + value
+    i = i + 1
+}
+if (total != 2080) { failures = failures + 1 }
+
+i = 0
+while (i < 64) {
+    task = addOne(i)
+    a.free(task)
+    i = i + 1
+}
+
+struct Holder { id, payload }
+holder = Holder(9, x)
+clone = await identity(holder)
+if (clone.id != 9 or len(clone.payload) != 2) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] stability-async")
+} else {
+    print("[FAIL] stability-async", failures)
+}

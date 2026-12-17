@@ -1,0 +1,2 @@
+let invalidVar = 10
+print(invalidVar)

@@ -1,0 +1,2 @@
+import "doesNotExistModule.nva" as missing
+print(1)

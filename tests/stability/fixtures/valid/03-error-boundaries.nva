@@ -1,0 +1,56 @@
+import stdlib ai as ai
+import stdlib buffer as b
+import stdlib json as json
+import stdlib math as math
+import stdlib system as sys
+
+failures = 0
+caught = 0
+
+if (type(json.ParseJSONString("{broken")) != 3) { failures = failures + 1 }
+
+try {
+    badMath = math.Sqrt("not-a-number")
+} catch (e) {
+    caught = caught + 1
+}
+
+try {
+    badTensor = ai.Zeros(-1, 2)
+} catch (e) {
+    caught = caught + 1
+}
+
+try {
+    badTensor = ai.Add(ai.Ones(2, 2), ai.Ones(2, 3))
+} catch (e) {
+    caught = caught + 1
+}
+
+buf = b.create(8)
+if (buf <= 0) { failures = failures + 1 }
+if (b.append(buf, "abc") != 3) { failures = failures + 1 }
+b.free(buf)
+
+sys.setEnv("NEVAARIZE_JSON_MAX_DEPTH", "32")
+nested = ""
+i = 0
+while (i < 64) {
+    nested = nested + "["
+    i = i + 1
+}
+nested = nested + "1"
+i = 0
+while (i < 64) {
+    nested = nested + "]"
+    i = i + 1
+}
+if (type(json.ParseJSONString(nested)) != 3) { failures = failures + 1 }
+sys.setEnv("NEVAARIZE_JSON_MAX_DEPTH", "512")
+
+if (caught != 3) { failures = failures + 1 }
+if (failures == 0) {
+    print("[PASS] stability-errors")
+} else {
+    print("[FAIL] stability-errors", failures, caught)
+}
