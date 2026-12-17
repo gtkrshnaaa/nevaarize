@@ -2509,52 +2509,94 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     
                     JITValue argVal = compileExpr(ast, node.children[0]);
                     int32_t lenSlot = allocateStackSlot();
-                    
+                    X64Reg dst = allocateReg();
+                    X64Reg dstType = allocateReg();
+                    const bool valHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
+                    const uint8_t valCode = static_cast<uint8_t>(argVal.valueReg) & 0x7;
+                    const bool typeHigh = static_cast<uint8_t>(argVal.typeReg) >= 8;
+                    const uint8_t typeCode = static_cast<uint8_t>(argVal.typeReg) & 0x7;
+                    const bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+                    const uint8_t dstCode = static_cast<uint8_t>(dst) & 0x7;
+                    auto emitCmpRegImm8 = [&](bool high, uint8_t code, uint8_t imm) {
+                        buf.emit8(0x48 | (high ? 0x01 : 0));
+                        buf.emit8(0x83);
+                        buf.emit8(0xF8 | code);
+                        buf.emit8(imm);
+                    };
+                    auto emitTestRegReg = [&](bool high, uint8_t code) {
+                        buf.emit8(0x48 | (high ? 0x05 : 0));
+                        buf.emit8(0x85);
+                        buf.emit8(0xC0 | (code << 3) | code);
+                    };
+                    emitCmpRegImm8(typeHigh, typeCode, 4);
+                    buf.emit8(0x0F); buf.emit8(0x85); // jne slow
+                    size_t slowPatch1 = buf.size(); buf.emit32(0);
+                    emitCmpRegImm8(typeHigh, typeCode, 6);
+                    buf.emit8(0x0F); buf.emit8(0x8F); // jg slow
+                    size_t slowPatch2 = buf.size(); buf.emit32(0);
+                    emitTestRegReg(valHigh, valCode);
+                    buf.emit8(0x0F); buf.emit8(0x84); // jz slow
+                    size_t slowPatch3 = buf.size(); buf.emit32(0);
+                    // mov dst, [argPtr - 8]
+                    buf.emit8(0x48 | (dstHigh ? 0x04 : 0) | (valHigh ? 0x01 : 0));
+                    buf.emit8(0x8B);
+                    buf.emit8(0x40 | (dstCode << 3) | valCode);
+                    buf.emit8(0xF8);
+                    emitTestRegReg(dstHigh, dstCode);
+                    buf.emit8(0x0F); buf.emit8(0x88); // js slow (forwarded object)
+                    size_t slowPatch4 = buf.size(); buf.emit32(0);
+                    emitXorReg(buf, dstType);
+                    buf.emit8(0xE9); // jmp done
+                    size_t donePatch = buf.size(); buf.emit32(0);
+
+                    size_t slowTarget = buf.size();
+                    auto patchRel = [&](size_t patch, size_t target) {
+                        buf.patch32(patch, static_cast<uint32_t>(static_cast<int32_t>(target - (patch + 4))));
+                    };
+                    patchRel(slowPatch1, slowTarget);
+                    patchRel(slowPatch2, slowTarget);
+                    patchRel(slowPatch3, slowTarget);
+                    patchRel(slowPatch4, slowTarget);
+
                     // Save Scratch
                     buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); buf.emit8(0x56); buf.emit8(0x57);
                     buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
                     buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-                    
+
                     // RDI = argVal.valueReg (ptr)
-                    bool valHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
                     buf.emit8(0x48 | (valHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3) | 7);
-                    
+                    buf.emit8(0x89); buf.emit8(0xC0 | (valCode << 3) | 7);
+
                     // RSI = argVal.typeReg (type)
-                    bool typeHigh = static_cast<uint8_t>(argVal.typeReg) >= 8;
                     buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
-                    buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(argVal.typeReg) & 0x7) << 3) | 6);
-                    
+                    buf.emit8(0x89); buf.emit8(0xC0 | (typeCode << 3) | 6);
+
                     // Call jit_len
                     buf.emit8(0x48); buf.emit8(0xB8);
                     buf.emit64(reinterpret_cast<uint64_t>(jit_len));
                     buf.emit8(0xFF); buf.emit8(0xD0);
-                    
+
                     // Save RAX to temp stack slot
                     buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
                     buf.emit32(static_cast<uint32_t>(lenSlot));
-                    
+
                     // Restore Scratch
                     buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
                     buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
                     buf.emit8(0x5F); buf.emit8(0x5E); buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-                    
+
+                    buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
+                    buf.emit8(0x8B); buf.emit8(0x85 | (dstCode << 3));
+                    buf.emit32(static_cast<uint32_t>(lenSlot));
+                    emitXorReg(buf, dstType);
+
+                    size_t doneTarget = buf.size();
+                    patchRel(donePatch, doneTarget);
                     freeReg(argVal.valueReg);
                     freeReg(argVal.typeReg);
-                    
-                    X64Reg dst = allocateReg();
-                    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                    buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                    buf.emit8(0x8B); buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(lenSlot));
-                    
                     JITValue result;
                     result.valueReg = dst;
-                    result.typeReg = allocateReg();
-                    bool resTypeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
-                    buf.emit8(0x48 | (resTypeHigh ? 0x01 : 0));
-                    buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-                    buf.emit64(0); // Int
+                    result.typeReg = dstType;
                     return result;
                 }
                 
@@ -5500,9 +5542,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     if (!constant) ++dynamicCount;
                 }
                 if (templateEligible && dynamicCount <= 2) {
-                    int64_t desired = static_cast<int64_t>(elemCount > 0 ? elemCount : 1);
+                    uint32_t desired = static_cast<uint32_t>(elemCount > 0 ? elemCount : 1);
                     uint32_t capacity = 1;
-                    while (static_cast<int64_t>(capacity) * 3 < desired * 4) capacity *= 2;
+                    while (capacity < desired) capacity *= 2;
                     size_t templateBytes = sizeof(JitMapLiteralTemplate) +
                         (elemCount > 0 ? (elemCount - 1) * sizeof(JitMapLiteralEntry) : 0);
                     auto storage = std::make_unique<char[]>(templateBytes);
@@ -5510,6 +5552,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     mapTemplate->capacity = capacity;
                     mapTemplate->count = static_cast<uint32_t>(elemCount);
                     mapTemplate->dynamicCount = dynamicCount;
+                    mapTemplate->usedSlotMask = 0;
+                    mapTemplate->jsonId = 0;
                     mapTemplate->reserved = 0;
                     std::vector<uint8_t> occupied(capacity, 0);
                     uint32_t nextDynamic = 0;
@@ -5521,6 +5565,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         uint32_t slot = hash & (capacity - 1);
                         while (occupied[slot]) slot = (slot + 1) & (capacity - 1);
                         occupied[slot] = 1;
+                        if (capacity <= 32) mapTemplate->usedSlotMask |= (1u << slot);
                         entry.slot = slot;
                         entry.reserved = 0;
                         const ASTNode& valueNode = ast.get(node.children[i * 2 + 1]);
@@ -5560,6 +5605,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         }
                     }
                     void* templatePtr = storage.get();
+                    mapTemplate->jsonId = jit_register_map_literal_template_json(mapTemplate);
                     mapLiteralTemplates.push_back(std::move(storage));
                     std::vector<int32_t> valueSlots;
                     std::vector<int32_t> typeSlots;

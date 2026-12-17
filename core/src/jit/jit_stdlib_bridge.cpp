@@ -1901,7 +1901,7 @@ template <typename Out>
     }
 }
 
-static size_t jitJsonDepthLimit() {
+[[gnu::always_inline]] static inline size_t jitJsonDepthLimit() {
     static const size_t limit = nevaarize::maxJsonDepthLimit();
     return limit;
 }
@@ -1965,6 +1965,41 @@ static void appendJitJsonValue(Out& out, int64_t val, int64_t type,
             JITMap* map = jit_map_from_entries(reinterpret_cast<void*>(static_cast<intptr_t>(val)));
             out.push_back('{');
             if (map && map->magic == JIT_MAP_MAGIC) {
+                if (map->padding != 0) {
+                    const JitMapJsonInfo* info = jit_lookup_map_json_info(map->padding);
+                    if (info && map->size == static_cast<int64_t>(info->count)) {
+                        bool templateMatch = true;
+                        for (const JitMapJsonField& field : info->fields) {
+                            const JITMapEntry& entry = map->entries[field.slot];
+                            if (entry.state != 1 || entry.keyType != 4 || entry.key != field.key) {
+                                templateMatch = false;
+                                break;
+                            }
+                        }
+                        if (templateMatch) {
+                            const char* keyData = info->keys.data();
+                            const bool childTooDeep = depthLimit != 0 && static_cast<size_t>(depth + 1) > depthLimit;
+                            for (uint32_t i = 0; i < info->count; ++i) {
+                                const JitMapJsonField& field = info->fields[i];
+                                if (i > 0) out += ", ";
+                                out.append(keyData + field.keyOffset, field.keyLength);
+                                out += ": ";
+                                if (childTooDeep) {
+                                    out += "null";
+                                    continue;
+                                }
+                                const JITMapEntry& entry = map->entries[field.slot];
+                                const int64_t value = entry.value;
+                                const int64_t valueType = static_cast<int64_t>(entry.valType);
+                                if (!appendJitJsonScalar(out, value, valueType)) {
+                                    appendJitJsonValue(out, value, valueType, depth + 1, depthLimit);
+                                }
+                            }
+                            out.push_back('}');
+                            return;
+                        }
+                    }
+                }
                 bool allStringKeys = true;
                 if (map->size > 0 && map->size <= 16) {
                     JitJsonFastField fastFields[16];
@@ -3486,10 +3521,10 @@ struct JitHttpKeyCache {
         initKey(responseMarker, responseMarkerKeyHash, "__nva_http_response");
         initKey(status, statusKeyHash, "status");
         initKey(contentTypeKey, contentTypeKeyHash, "Content-Type");
-        uint8_t occupied[8] = {};
+        uint8_t occupied[4] = {};
         auto reserveSlot = [&](uint32_t hash) {
-            uint32_t slot = hash & 7u;
-            while (occupied[slot]) slot = (slot + 1u) & 7u;
+            uint32_t slot = hash & 3u;
+            while (occupied[slot]) slot = (slot + 1u) & 3u;
             occupied[slot] = 1;
             return slot;
         };
@@ -3524,7 +3559,7 @@ static thread_local JitHttpKeyCache g_jitHttpKeys;
 
 static void* jitHttpAllocStringRaw(const char* data, size_t length, uint32_t* hashOut = nullptr) {
     size_t totalBytes = offsetof(JITString, data) + length + 1;
-    void* mem = jitGC.allocateDeferred(totalBytes);
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
     if (!mem) jit_fail_runtime("Out of memory while allocating HTTP request string");
     JITString* str = reinterpret_cast<JITString*>(mem);
     str->magic = JIT_STRING_MAGIC;
@@ -3541,12 +3576,13 @@ static void* jitHttpAllocStringRaw(const char* data, size_t length, uint32_t* ha
     return static_cast<void*>(str->data);
 }
 
-static void* jitHttpAllocMapRaw(int64_t expectedEntries) {
+static void* jitHttpAllocMapRaw(int64_t expectedEntries, bool zeroPayload = true) {
     int64_t desired = expectedEntries <= 0 ? 1 : expectedEntries;
     int64_t cap = 1;
-    while (cap * 3 < desired * 4) cap *= 2;
+    while (cap < desired) cap *= 2;
     size_t totalBytes = sizeof(JITMap) + static_cast<size_t>(cap - 1) * sizeof(JITMapEntry);
-    void* mem = jitGC.allocateDeferred(totalBytes);
+    void* mem = zeroPayload ? jitGC.allocateDeferred(totalBytes)
+                            : jitGC.allocateDeferredNoZero(totalBytes);
     if (!mem) jit_fail_runtime("Out of memory while allocating HTTP request map");
     JITMap* map = reinterpret_cast<JITMap*>(mem);
     map->magic = JIT_MAP_MAGIC;
@@ -3570,10 +3606,12 @@ static void* jitHttpMapInsertStringKeyRaw(void* entriesPtr, int64_t key, uint32_
                                           int64_t value, int64_t valueType) {
     JITMap* map = reinterpret_cast<JITMap*>(
         static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
-    if (map->size * 4 >= map->capacity * 3) {
+    if (map->size >= map->capacity) {
         return jit_map_set_typed(entriesPtr, key, value, 4, valueType);
     }
-    int64_t index = static_cast<int64_t>(keyHash) & (map->capacity - 1);
+    const int64_t capacity = map->capacity;
+    const int64_t start = static_cast<int64_t>(keyHash) & (capacity - 1);
+    int64_t index = start;
     while (map->entries[index].state != 0) {
         if (map->entries[index].state == 1 && map->entries[index].keyType == 4 &&
             jitHttpKeyEquals(map->entries[index].key, key)) {
@@ -3581,7 +3619,10 @@ static void* jitHttpMapInsertStringKeyRaw(void* entriesPtr, int64_t key, uint32_
             map->entries[index].valType = static_cast<int8_t>(valueType);
             return entriesPtr;
         }
-        index = (index + 1) & (map->capacity - 1);
+        index = (index + 1) & (capacity - 1);
+        if (index == start) {
+            return jit_map_set_typed(entriesPtr, key, value, 4, valueType);
+        }
     }
     map->entries[index].key = key;
     map->entries[index].value = value;
@@ -3627,13 +3668,20 @@ static void* jitHttpBuildRequestMap(const nevaarize::HTTPRequest& req, uint8_t f
     JITExecutionGuard guard;
     const JitHttpKeyCache& keys = g_jitHttpKeys;
     if (fieldMask == 4) {
-        void* reqMap = jitHttpAllocMapRaw(1);
+        void* entries = jitHttpAllocMapRaw(1, false);
+        JITMap* map = reinterpret_cast<JITMap*>(
+            static_cast<char*>(entries) - offsetof(JITMap, entries));
         void* bodyValue = req.body.empty()
             ? keys.emptyString
             : jitHttpAllocStringRaw(req.body.data(), req.body.size());
-        return jitHttpMapInsertStringKeyRaw(reqMap, reinterpret_cast<int64_t>(keys.body),
-                                            keys.bodyKeyHash,
-                                            reinterpret_cast<int64_t>(bodyValue), 4);
+        JITMapEntry& entry = map->entries[0];
+        entry.key = reinterpret_cast<int64_t>(keys.body);
+        entry.value = reinterpret_cast<int64_t>(bodyValue);
+        entry.state = 1;
+        entry.keyType = 4;
+        entry.valType = 4;
+        map->size = 1;
+        return entries;
     }
     int64_t entryCount = 0;
     for (uint8_t bits = fieldMask; bits != 0; bits &= static_cast<uint8_t>(bits - 1)) ++entryCount;
@@ -3736,7 +3784,7 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
     const int64_t statusKey = reinterpret_cast<int64_t>(keys.status);
     const int64_t headersKey = reinterpret_cast<int64_t>(keys.headers);
     const int64_t bodyKey = reinterpret_cast<int64_t>(keys.body);
-    if (map->capacity == 8) {
+    if (map->capacity == 4) {
         const JITMapEntry& markerEntry = map->entries[keys.responseMarkerSlot];
         const JITMapEntry& statusEntry = map->entries[keys.statusSlot];
         const JITMapEntry& headersEntry = map->entries[keys.headersSlot];
@@ -3805,38 +3853,92 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
         if (!headersMap || headersMap->magic != JIT_MAP_MAGIC) {
             throw std::runtime_error("http.Response headers map is invalid");
         }
-        for (int64_t i = 0; i < headersMap->capacity; ++i) {
-            const JITMapEntry& entry = headersMap->entries[i];
-            if (entry.state != 1) continue;
-            if (entry.keyType != 4 || entry.valType != 4) {
-                throw std::runtime_error("http.Response header names and values must be strings");
-            }
-            const char* nameData = "";
-            size_t nameLength = 0;
-            jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(entry.key)),
-                                    nameData, nameLength);
-            const char* valueData = "";
-            size_t valueLength = 0;
-            jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(entry.value)),
-                                    valueData, valueLength);
-            std::string_view name(nameData ? nameData : "", nameLength);
-            std::string_view value(valueData ? valueData : "", valueLength);
-            if (!jitHttpHeaderNameValid(name) || !jitHttpHeaderValueValid(value)) {
-                throw std::runtime_error("http.Response contains an invalid header");
-            }
-            bool isContentType = entry.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
-            if (!isContentType && name.size() == 12) {
-                static constexpr char kContentType[] = "content-type";
-                isContentType = true;
-                for (size_t j = 0; j < 12; ++j) {
-                    if (jitAsciiLowerChar(name[j]) != kContentType[j]) {
-                        isContentType = false;
+        bool trustedHeaders = false;
+        const JitMapJsonInfo* headerInfo = nullptr;
+        if (headersMap->padding != 0) {
+            headerInfo = jit_lookup_map_json_info(headersMap->padding);
+            if (headerInfo && headerInfo->allConstantStringHeaders &&
+                headersMap->size == static_cast<int64_t>(headerInfo->count)) {
+                bool matches = true;
+                for (const JitMapJsonField& field : headerInfo->fields) {
+                    const JITMapEntry& entry = headersMap->entries[field.slot];
+                    if (entry.state != 1 || entry.keyType != 4 || entry.key != field.key ||
+                        entry.valType != 4 || entry.value != field.constantValue) {
+                        matches = false;
                         break;
                     }
                 }
+                trustedHeaders = matches;
             }
-            res.headers.setUnchecked(name, value);
-            if (isContentType) contentTypeSet = true;
+        }
+        if (trustedHeaders) {
+            for (int64_t i = 0; i < headersMap->capacity; ++i) {
+                const JITMapEntry& entry = headersMap->entries[i];
+                if (entry.state != 1) continue;
+                const JitMapJsonField* matched = nullptr;
+                for (const JitMapJsonField& field : headerInfo->fields) {
+                    if (field.slot == static_cast<uint32_t>(i)) {
+                        matched = &field;
+                        break;
+                    }
+                }
+                if (!matched) continue;
+                const JITString* nameStr = reinterpret_cast<const JITString*>(
+                    static_cast<const char*>(reinterpret_cast<const void*>(
+                        static_cast<intptr_t>(matched->key))) - offsetof(JITString, data));
+                const JITString* valueStr = reinterpret_cast<const JITString*>(
+                    static_cast<const char*>(reinterpret_cast<const void*>(
+                        static_cast<intptr_t>(matched->constantValue))) - offsetof(JITString, data));
+                std::string_view name(nameStr->data, static_cast<size_t>(nameStr->length));
+                std::string_view value(valueStr->data, static_cast<size_t>(valueStr->length));
+                bool isContentType = entry.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
+                if (!isContentType && name.size() == 12) {
+                    static constexpr char kContentType[] = "content-type";
+                    isContentType = true;
+                    for (size_t j = 0; j < 12; ++j) {
+                        if (jitAsciiLowerChar(name[j]) != kContentType[j]) {
+                            isContentType = false;
+                            break;
+                        }
+                    }
+                }
+                res.headers.setUnchecked(name, value);
+                if (isContentType) contentTypeSet = true;
+            }
+        } else {
+            for (int64_t i = 0; i < headersMap->capacity; ++i) {
+                const JITMapEntry& entry = headersMap->entries[i];
+                if (entry.state != 1) continue;
+                if (entry.keyType != 4 || entry.valType != 4) {
+                    throw std::runtime_error("http.Response header names and values must be strings");
+                }
+                const char* nameData = "";
+                size_t nameLength = 0;
+                jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(entry.key)),
+                                        nameData, nameLength);
+                const char* valueData = "";
+                size_t valueLength = 0;
+                jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(entry.value)),
+                                        valueData, valueLength);
+                std::string_view name(nameData ? nameData : "", nameLength);
+                std::string_view value(valueData ? valueData : "", valueLength);
+                if (!jitHttpHeaderNameValid(name) || !jitHttpHeaderValueValid(value)) {
+                    throw std::runtime_error("http.Response contains an invalid header");
+                }
+                bool isContentType = entry.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
+                if (!isContentType && name.size() == 12) {
+                    static constexpr char kContentType[] = "content-type";
+                    isContentType = true;
+                    for (size_t j = 0; j < 12; ++j) {
+                        if (jitAsciiLowerChar(name[j]) != kContentType[j]) {
+                            isContentType = false;
+                            break;
+                        }
+                    }
+                }
+                res.headers.setUnchecked(name, value);
+                if (isContentType) contentTypeSet = true;
+            }
         }
     }
 
@@ -3988,6 +4090,21 @@ extern "C" int64_t jit_http_server_create(int64_t port) {
     return id;
 }
 
+static bool tryExtractStaticBody(int64_t handlerVal, int64_t handlerType, std::string& body) {
+    if (handlerType == 4 && handlerVal != 0) {
+        JITString* s = reinterpret_cast<JITString*>(
+            reinterpret_cast<char*>(handlerVal) - offsetof(JITString, data));
+        body = (s->magic == JIT_STRING_MAGIC)
+            ? std::string(s->data, s->length)
+            : std::string(reinterpret_cast<const char*>(handlerVal));
+        return true;
+    }
+    if (handlerType == 8 && handlerVal != 0) {
+        return jit_lookup_function_constant_return(static_cast<uint64_t>(handlerVal), body);
+    }
+    return false;
+}
+
 extern "C" int64_t jit_http_server_route(int64_t serverId, const char* method, const char* path,
                                          int64_t handlerVal, int64_t handlerType) {
     JITExecutionGuard guard;
@@ -4000,6 +4117,11 @@ extern "C" int64_t jit_http_server_route(int64_t serverId, const char* method, c
     }
     if (!method || !path) {
         jit_fail_runtime("http.Route requires non-null method and path strings");
+    }
+    std::string staticBody;
+    if (tryExtractStaticBody(handlerVal, handlerType, staticBody)) {
+        srv->registerStaticRoute(jitStringArg(method), jitStringArg(path), staticBody);
+        return 1;
     }
     uint8_t requestFieldMask = 0x1F;
     if (handlerType == 8 && handlerVal != 0) {
@@ -4112,7 +4234,7 @@ extern "C" void* jit_http_response(int64_t status, void* headersPtr,
         headersMap = jitHttpAllocMapRaw(0);
     }
     const JitHttpKeyCache& cache = g_jitHttpKeys;
-    void* entries = jitHttpAllocMapRaw(4);
+    void* entries = jitHttpAllocMapRaw(4, false);
     JITMap* map = reinterpret_cast<JITMap*>(
         static_cast<char*>(entries) - offsetof(JITMap, entries));
     map->size = 4;
@@ -4143,6 +4265,11 @@ extern "C" int64_t jit_http_route(const char* method, const char* path,
         jit_fail_runtime("http.route requires non-null method and path strings");
     }
     auto srv = getOrCreateDefaultHTTPServer(8080);
+    std::string staticBody;
+    if (tryExtractStaticBody(handlerVal, handlerType, staticBody)) {
+        srv->registerStaticRoute(jitStringArg(method), jitStringArg(path), staticBody);
+        return 1;
+    }
     uint8_t requestFieldMask = 0x1F;
     if (handlerType == 8 && handlerVal != 0) {
         jit_lookup_function_request_mask(static_cast<uint64_t>(handlerVal), requestFieldMask);

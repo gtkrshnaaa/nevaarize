@@ -186,9 +186,30 @@ struct JitMapLiteralTemplate {
     uint32_t capacity;
     uint32_t count;
     uint32_t dynamicCount;
+    uint32_t usedSlotMask;
+    uint32_t jsonId;
     uint32_t reserved;
     JitMapLiteralEntry entries[1];
 };
+
+struct JitMapJsonField {
+    uint32_t slot;
+    uint32_t keyOffset;
+    uint32_t keyLength;
+    uint32_t reserved;
+    int64_t key;
+    int64_t constantValue;
+};
+
+struct JitMapJsonInfo {
+    uint32_t count;
+    bool allConstantStringHeaders = false;
+    std::string keys;
+    std::vector<JitMapJsonField> fields;
+};
+
+uint32_t jit_register_map_literal_template_json(const JitMapLiteralTemplate* tpl);
+const JitMapJsonInfo* jit_lookup_map_json_info(uint32_t id);
 
 extern "C" void* jit_map_create_const_template(const void* templatePtr);
 extern "C" void* jit_map_create_template1(const void* templatePtr, int64_t value0, int64_t type0);

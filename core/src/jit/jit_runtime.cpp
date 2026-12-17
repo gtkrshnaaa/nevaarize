@@ -1,4 +1,8 @@
 #include "jit_internal.hpp"
+#include <algorithm>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
 
 thread_local bool in_jit_execution = false;
 thread_local sigjmp_buf jit_recovery_env;
@@ -1530,6 +1534,143 @@ extern "C" void* jit_alloc_map(int64_t initial_capacity) {
     return static_cast<void*>(map->entries);
 }
 
+static constexpr uint32_t JIT_MAP_JSON_MAX_ENTRIES = 4096;
+static std::atomic<const JitMapJsonInfo*> g_jitMapJsonEntries[JIT_MAP_JSON_MAX_ENTRIES] = {};
+static std::mutex g_jitMapJsonMutex;
+static uint32_t g_jitMapJsonNextId = 1;
+
+static void appendJsonEscapedKey(std::string& out, const char* text, size_t length) {
+    static constexpr char hex[] = "0123456789abcdef";
+    out.push_back('"');
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    out += "\\u00";
+                    out.push_back(hex[(c >> 4) & 0xF]);
+                    out.push_back(hex[c & 0xF]);
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+                break;
+        }
+    }
+    out.push_back('"');
+}
+
+static bool isValidHeaderNameText(const char* data, size_t length) {
+    if (length == 0) return false;
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char c = static_cast<unsigned char>(data[i]);
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                  (c >= '0' && c <= '9');
+        if (!ok) {
+            switch (c) {
+                case '!': case '#': case '$': case '%': case '&': case '\'': case '*':
+                case '+': case '-': case '.': case '^': case '_': case '`': case '|': case '~':
+                    ok = true;
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (!ok) return false;
+    }
+    return true;
+}
+
+static bool isValidHeaderValueText(const char* data, size_t length) {
+    for (size_t i = 0; i < length; ++i) {
+        unsigned char c = static_cast<unsigned char>(data[i]);
+        if (c == 0x7F) return false;
+        if (c < 0x20 && c != '\t') return false;
+    }
+    return true;
+}
+
+uint32_t jit_register_map_literal_template_json(const JitMapLiteralTemplate* tpl) {
+    if (!tpl || tpl->count == 0 || tpl->count > tpl->capacity) return 0;
+    struct SortKey {
+        uint32_t slot;
+        const char* data;
+        size_t length;
+        int64_t keyPtr;
+        int64_t constantValue;
+        int8_t constantType;
+        int8_t dynamicIndex;
+    };
+    std::vector<SortKey> temp;
+    temp.reserve(tpl->count);
+    bool allConstantHeaders = true;
+    for (uint32_t i = 0; i < tpl->count; ++i) {
+        const JitMapLiteralEntry& entry = tpl->entries[i];
+        const JITString* s = reinterpret_cast<const JITString*>(
+            static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(entry.key))) -
+            offsetof(JITString, data));
+        temp.push_back({entry.slot, s->data, static_cast<size_t>(s->length), entry.key,
+                        entry.constantValue, entry.constantType, entry.dynamicIndex});
+        if (entry.dynamicIndex >= 0 || entry.constantType != 4) {
+            allConstantHeaders = false;
+        } else {
+            if (!isValidHeaderNameText(s->data, static_cast<size_t>(s->length))) {
+                allConstantHeaders = false;
+            } else {
+                const JITString* vs = reinterpret_cast<const JITString*>(
+                    static_cast<const char*>(
+                        reinterpret_cast<const void*>(static_cast<intptr_t>(entry.constantValue))) -
+                    offsetof(JITString, data));
+                if (vs->magic != JIT_STRING_MAGIC ||
+                    !isValidHeaderValueText(vs->data, static_cast<size_t>(vs->length))) {
+                    allConstantHeaders = false;
+                }
+            }
+        }
+    }
+    std::sort(temp.begin(), temp.end(), [](const SortKey& a, const SortKey& b) {
+        size_t common = a.length < b.length ? a.length : b.length;
+        for (size_t i = 0; i < common; ++i) {
+            unsigned char ca = static_cast<unsigned char>(a.data[i]);
+            unsigned char cb = static_cast<unsigned char>(b.data[i]);
+            if (ca != cb) return ca < cb;
+        }
+        return a.length < b.length;
+    });
+    auto info = std::make_shared<JitMapJsonInfo>();
+    info->count = tpl->count;
+    info->allConstantStringHeaders = allConstantHeaders;
+    info->fields.reserve(tpl->count);
+    for (const SortKey& key : temp) {
+        JitMapJsonField field{};
+        field.slot = key.slot;
+        field.keyOffset = static_cast<uint32_t>(info->keys.size());
+        appendJsonEscapedKey(info->keys, key.data, key.length);
+        field.keyLength = static_cast<uint32_t>(info->keys.size()) - field.keyOffset;
+        field.key = key.keyPtr;
+        field.constantValue = key.constantValue;
+        info->fields.push_back(field);
+    }
+    std::lock_guard<std::mutex> lock(g_jitMapJsonMutex);
+    if (g_jitMapJsonNextId >= JIT_MAP_JSON_MAX_ENTRIES) return 0;
+    uint32_t id = g_jitMapJsonNextId++;
+    g_jitMapJsonEntries[id].store(info.get(), std::memory_order_release);
+    static std::vector<std::shared_ptr<JitMapJsonInfo>> keepAlive;
+    keepAlive.push_back(std::move(info));
+    return id;
+}
+
+const JitMapJsonInfo* jit_lookup_map_json_info(uint32_t id) {
+    if (id == 0 || id >= JIT_MAP_JSON_MAX_ENTRIES) return nullptr;
+    return g_jitMapJsonEntries[id].load(std::memory_order_acquire);
+}
+
 static void* jitMapCreateFromTemplateImpl(const JitMapLiteralTemplate* tpl,
                                           int64_t value0, int64_t type0,
                                           int64_t value1, int64_t type1) {
@@ -1538,13 +1679,21 @@ static void* jitMapCreateFromTemplateImpl(const JitMapLiteralTemplate* tpl,
         jit_raise_runtime_error("Invalid map literal template");
     }
     size_t totalBytes = sizeof(JITMap) + static_cast<size_t>(tpl->capacity - 1) * sizeof(JITMapEntry);
-    void* mem = jitGC.allocateDeferred(totalBytes);
+    const bool skipZero = tpl->capacity <= 32;
+    void* mem = skipZero ? jitGC.allocateDeferredNoZero(totalBytes)
+                         : jitGC.allocateDeferred(totalBytes);
     if (!mem) jit_raise_runtime_error("Out of memory while allocating map");
     JITMap* map = static_cast<JITMap*>(mem);
     map->magic = JIT_MAP_MAGIC;
-    map->padding = 0;
+    map->padding = tpl->jsonId;
     map->capacity = tpl->capacity;
     map->size = tpl->count;
+    if (skipZero && tpl->count != tpl->capacity) {
+        uint32_t usedMask = tpl->usedSlotMask;
+        for (uint32_t slot = 0; slot < tpl->capacity; ++slot) {
+            if ((usedMask & (1u << slot)) == 0) map->entries[slot].state = 0;
+        }
+    }
     for (uint32_t i = 0; i < tpl->count; ++i) {
         const JitMapLiteralEntry& entry = tpl->entries[i];
         JITMapEntry& target = map->entries[entry.slot];
@@ -1648,7 +1797,9 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
     }
 
     uint64_t hash = jit_hash_key_typed(key, keyType);
-    int64_t index = hash & (map->capacity - 1);
+    const int64_t capacity = map->capacity;
+    int64_t start = static_cast<int64_t>(hash & (capacity - 1));
+    int64_t index = start;
     int64_t firstTombstone = -1;
 
     while (map->entries[index].state != 0) {
@@ -1661,7 +1812,15 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
         if (map->entries[index].state == -1 && firstTombstone == -1) {
             firstTombstone = index;
         }
-        index = (index + 1) & (map->capacity - 1);
+        index = (index + 1) & (capacity - 1);
+        if (index == start) {
+            JITMap* resized = (JITMap*)jit_map_resize(map);
+            if (orig != map && orig->magic == JIT_MAP_MAGIC && orig->size < 0) {
+                orig->entries[0].key = reinterpret_cast<int64_t>(resized->entries);
+            }
+            map = resized;
+            return jit_map_set_typed(static_cast<void*>(map->entries), key, value, keyType, valType);
+        }
     }
 
     int64_t insertIdx = (firstTombstone != -1) ? firstTombstone : index;
@@ -1685,14 +1844,17 @@ extern "C" JITArrayGetResult jit_map_get_key_typed(void* entriesPtr, int64_t key
     if (!map) return {0, 0};
 
     uint64_t hash = jit_hash_key_typed(key, keyType);
-    int64_t index = hash & (map->capacity - 1);
+    const int64_t capacity = map->capacity;
+    const int64_t start = static_cast<int64_t>(hash & (capacity - 1));
+    int64_t index = start;
 
     while (map->entries[index].state != 0) {
         if (map->entries[index].state == 1 &&
             jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
             return {map->entries[index].value, static_cast<int64_t>(map->entries[index].valType)};
         }
-        index = (index + 1) & (map->capacity - 1);
+        index = (index + 1) & (capacity - 1);
+        if (index == start) break;
     }
     return {0, 0};
 }
@@ -1714,7 +1876,9 @@ extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64
     if (!map) return 0;
 
     uint64_t hash = jit_hash_key_typed(key, keyType);
-    int64_t index = hash & (map->capacity - 1);
+    const int64_t capacity = map->capacity;
+    const int64_t start = static_cast<int64_t>(hash & (capacity - 1));
+    int64_t index = start;
 
     while (map->entries[index].state != 0) {
         if (map->entries[index].state == 1 &&
@@ -1723,7 +1887,8 @@ extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64
             map->size--;
             return 1;
         }
-        index = (index + 1) & (map->capacity - 1);
+        index = (index + 1) & (capacity - 1);
+        if (index == start) break;
     }
     return 0;
 }
@@ -1738,14 +1903,17 @@ extern "C" int64_t jit_map_has_key_typed(void* entriesPtr, int64_t key, int64_t 
     if (!map) return 0;
 
     uint64_t hash = jit_hash_key_typed(key, keyType);
-    int64_t index = hash & (map->capacity - 1);
+    const int64_t capacity = map->capacity;
+    const int64_t start = static_cast<int64_t>(hash & (capacity - 1));
+    int64_t index = start;
 
     while (map->entries[index].state != 0) {
         if (map->entries[index].state == 1 &&
             jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
             return 1;
         }
-        index = (index + 1) & (map->capacity - 1);
+        index = (index + 1) & (capacity - 1);
+        if (index == start) break;
     }
     return 0;
 }
