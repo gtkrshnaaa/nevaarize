@@ -1119,32 +1119,24 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
 #if defined(__x86_64__)
     const __m128i colonVec = _mm_set1_epi8(':');
     const __m128i crVec = _mm_set1_epi8('\r');
-    auto processChunk = [&](size_t base, uint32_t colonMask, uint32_t crMask) {
-        size_t chunkEnd = std::string_view::npos;
+    while (pos + 16 <= size) {
+        const __m128i block = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + pos));
+        uint32_t colonMask = static_cast<uint32_t>(
+            _mm_movemask_epi8(_mm_cmpeq_epi8(block, colonVec)));
+        uint32_t crMask = static_cast<uint32_t>(
+            _mm_movemask_epi8(_mm_cmpeq_epi8(block, crVec)));
+        if (colon == std::string_view::npos && colonMask != 0) {
+            colon = pos + static_cast<size_t>(__builtin_ctz(colonMask));
+        }
         while (crMask != 0) {
-            size_t index = base + static_cast<size_t>(__builtin_ctz(crMask));
+            size_t index = pos + static_cast<size_t>(__builtin_ctz(crMask));
             if (index + 1 < size && data[index + 1] == '\n') {
-                chunkEnd = index;
+                lineEnd = index;
+                foundEnd = true;
                 break;
             }
             crMask &= crMask - 1;
         }
-        if (colon == std::string_view::npos && colonMask != 0) {
-            size_t index = base + static_cast<size_t>(__builtin_ctz(colonMask));
-            if (chunkEnd == std::string_view::npos || index < chunkEnd) colon = index;
-        }
-        if (chunkEnd != std::string_view::npos) {
-            lineEnd = chunkEnd;
-            foundEnd = true;
-        }
-    };
-    while (pos + 16 <= size) {
-        const __m128i block = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + pos));
-        const uint32_t colonMask = static_cast<uint32_t>(
-            _mm_movemask_epi8(_mm_cmpeq_epi8(block, colonVec)));
-        const uint32_t crMask = static_cast<uint32_t>(
-            _mm_movemask_epi8(_mm_cmpeq_epi8(block, crVec)));
-        processChunk(pos, colonMask, crMask);
         if (foundEnd) break;
         pos += 16;
     }
@@ -1165,7 +1157,18 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
             colonMask &= keep;
             crMask &= keep;
         }
-        processChunk(tailStart, colonMask, crMask);
+        if (colon == std::string_view::npos && colonMask != 0) {
+            colon = tailStart + static_cast<size_t>(__builtin_ctz(colonMask));
+        }
+        while (crMask != 0) {
+            size_t index = tailStart + static_cast<size_t>(__builtin_ctz(crMask));
+            if (index + 1 < size && data[index + 1] == '\n') {
+                lineEnd = index;
+                foundEnd = true;
+                break;
+            }
+            crMask &= crMask - 1;
+        }
     }
     if (!foundEnd && pos < size && size < 16) {
         for (size_t index = pos; index < size; ++index) {
@@ -1378,11 +1381,28 @@ HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
         }
         size_t valueBegin = colon + 1;
         size_t valueEnd = lineSize;
-        while (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) {
-            ++valueBegin;
-        }
-        while (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t')) {
-            --valueEnd;
+        if (__builtin_expect(valueBegin < valueEnd, 1)) {
+            char first = line[valueBegin];
+            if (__builtin_expect(first == ' ', 1)) {
+                ++valueBegin;
+                if (__builtin_expect(valueBegin < valueEnd, 1)) {
+                    char next = line[valueBegin];
+                    if (__builtin_expect(next == ' ' || next == '\t', 0)) {
+                        do { ++valueBegin; } while (valueBegin < valueEnd &&
+                                                       (line[valueBegin] == ' ' || line[valueBegin] == '\t'));
+                    }
+                }
+            } else if (__builtin_expect(first == '\t', 0)) {
+                do { ++valueBegin; } while (valueBegin < valueEnd &&
+                                               (line[valueBegin] == ' ' || line[valueBegin] == '\t'));
+            }
+            if (__builtin_expect(valueEnd > valueBegin, 1)) {
+                char last = line[valueEnd - 1];
+                if (__builtin_expect(last == ' ' || last == '\t', 0)) {
+                    do { --valueEnd; } while (valueEnd > valueBegin &&
+                                               (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t'));
+                }
+            }
         }
         if (!isValidHeaderValueRange(line + valueBegin, valueEnd - valueBegin)) {
             errorStatus = 400;
