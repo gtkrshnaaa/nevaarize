@@ -21,6 +21,7 @@
 #include "grammar.hpp"
 #include "repl.hpp"
 #include "system.hpp"
+#include "docs.hpp"
 #include <string>
 #include <vector>
 #include <cerrno>
@@ -320,8 +321,10 @@ int runGrammar(int argc, char* argv[], int startIdx) {
 void printUsage(const char* program) {
     nevaarize::console::out << "Nevaarize - Native JIT Compiler" << nevaarize::console::endl;
     nevaarize::console::out << nevaarize::console::endl;
-    nevaarize::console::out << "Usage: " << program << " [options] [script.nva]" << nevaarize::console::endl;
-    nevaarize::console::out << "       " << program << " -grammar <file.nva> [file2.nva ...]" << nevaarize::console::endl;
+    nevaarize::console::out << "Usage: " << program << " [options] [script.nva] [script arguments...]" << nevaarize::console::endl;
+    nevaarize::console::out << "       " << program << " -grammar <file.nva|directory> [more paths...]" << nevaarize::console::endl;
+    nevaarize::console::out << "       " << program << " docs [topic|command]" << nevaarize::console::endl;
+    nevaarize::console::out << "       " << program << " guide [topic|command]" << nevaarize::console::endl;
     nevaarize::console::out << nevaarize::console::endl;
     nevaarize::console::out << "Options:" << nevaarize::console::endl;
     nevaarize::console::out << "  -h, --help        Show this help message" << nevaarize::console::endl;
@@ -332,6 +335,14 @@ void printUsage(const char* program) {
     nevaarize::console::out << "  --eval-oracle     Execute via native C++26 reference AST evaluator" << nevaarize::console::endl;
     nevaarize::console::out << "  --ir-opt          Run AST -> IRModule -> Optimizer pipeline" << nevaarize::console::endl;
     nevaarize::console::out << "  --verify-jit      Cross-check optimized JIT, no-opt JIT, and reference evaluator parity" << nevaarize::console::endl;
+    nevaarize::console::out << nevaarize::console::endl;
+    nevaarize::console::out << "Developer documentation:" << nevaarize::console::endl;
+    nevaarize::console::out << "  " << program << " docs              Show the terminal documentation index" << nevaarize::console::endl;
+    nevaarize::console::out << "  " << program << " docs list         List topics, aliases, and stdlib modules" << nevaarize::console::endl;
+    nevaarize::console::out << "  " << program << " docs <topic>      Print a topic guide (cli, language, types, testing, ...)" << nevaarize::console::endl;
+    nevaarize::console::out << "  " << program << " docs module <m>   Print a standard library module reference" << nevaarize::console::endl;
+    nevaarize::console::out << "  " << program << " docs search <q>   Search built-in documentation" << nevaarize::console::endl;
+    nevaarize::console::out << "  " << program << " docs all          Print the complete embedded manual" << nevaarize::console::endl;
 }
 
 /**
@@ -407,6 +418,11 @@ int main(int argc, char* argv[]) {
         if (arg == "--verify-jit") {
             verifyJit = true;
             continue;
+        }
+        if (scriptPath.empty() && (arg == "docs" || arg == "guide")) {
+            std::vector<std::string> docsArgs;
+            for (int j = i + 1; j < argc; ++j) docsArgs.emplace_back(argv[j]);
+            return nevaarize::docs::runDocs(docsArgs, argv[0]);
         }
         if (scriptPath.empty()) {
             scriptPath = arg;

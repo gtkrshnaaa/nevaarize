@@ -166,7 +166,7 @@ case "$MODE" in
 
     all)
         echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize"
         echo "[OK] Default verification finished successfully."
         ;;
 
@@ -338,6 +338,11 @@ case "$MODE" in
         echo "[OK] Orchestrator stdlib verification passed."
         ;;
 
+    docs)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize"
+        echo "[OK] Terminal documentation verification passed."
+        ;;
+
     invariants)
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && python3 tests/invariants/audit_gc_bridges.py && python3 tests/invariants/audit_bridge_error_paths.py && python3 tests/invariants/audit_runtime_handles.py && python3 tests/invariants/check_soundness_model.py"
         echo "[OK] Mechanical GC, codegen, bridge, runtime handle, and soundness model invariants passed."
@@ -470,6 +475,7 @@ case "$MODE" in
             python3 tests/runner.py --bin ./bin/nevaarize-stress-gc --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-asan --suite golden --suite negative --suite torture
             python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
+            python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize
             python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize
             python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize
             python3 tests/adequacy/run_adequacy.py
@@ -520,7 +526,7 @@ case "$MODE" in
         echo ""
         echo "Commands:"
         echo "  all                   Build release and run golden/negative/torture suites (default)"
-        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, validator, orchestrator, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
+        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, docs, validator, orchestrator, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
         echo "  deps-check            Enforce strict C++ stdlib-only dependency policy guard"
         echo "  adequacy              Run computational adequacy suite and print weighted 100/100 rate"
         echo "  clean-build           Rebuild release from a clean tree with portable baseline flags"
@@ -537,6 +543,7 @@ case "$MODE" in
         echo "  stress-gc-suite       Run golden, negative & torture suites under STRESS_GC"
         echo "  asan-suite            Run golden, negative & torture suites under ASan/LSan"
         echo "  ubsan-suite           Run golden, negative & torture suites under UBSan"
+        echo "  docs                  Run terminal documentation CLI and canonical module docs checks"
         echo "  validator             Run lexer, parser, and grammar validator regression fixtures"
         echo "  orchestrator          Run Linux x86-64 orchestrator stdlib lifecycle and policy gates"
         echo "  invariants            Build and run mechanical GC, codegen, and bridge audit invariants"
