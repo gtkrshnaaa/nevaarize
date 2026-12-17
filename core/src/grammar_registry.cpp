@@ -1,0 +1,171 @@
+/**
+ * Copyright (c) 2026 Gilang Teja Krishna
+ * github.com/gtkrshnaaa
+ *
+ * GrammarRegistry.cpp - Built-in, stdlib module, and method metadata for the static validator.
+ */
+
+#include "grammar.hpp"
+#include <algorithm>
+#include <cctype>
+
+namespace nevaarize {
+
+namespace {
+
+std::string toLowerAscii(const std::string& value) {
+    std::string lowered = value;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lowered;
+}
+
+const std::unordered_set<std::string>& knownStdlibModuleSet() {
+    static const std::unordered_set<std::string> modules = {
+        "ai", "async", "buffer", "claw", "crypto", "csv", "harness", "http",
+        "io", "json", "math", "net", "simd", "string", "sync", "system", "time"
+    };
+    return modules;
+}
+
+} // namespace
+
+bool isKnownStdlibModuleName(const std::string& module) {
+    return knownStdlibModuleSet().count(module) > 0;
+}
+
+void GrammarChecker::initBuiltins() {
+    // Global functions available without an import.
+    builtinFunctions = {
+        "print", "write", "len", "type", "int", "float", "str", "Range"
+    };
+
+    // All stdlib modules wired into the JIT and reference evaluator.
+    knownStdlibModules = knownStdlibModuleSet();
+
+    auto addMethods = [&](const std::string& module, std::initializer_list<const char*> names) {
+        auto& methods = stdlibMethods[module];
+        for (const char* name : names) {
+            methods.insert(toLowerAscii(name));
+        }
+    };
+
+    addMethods("simd", {
+        "detect", "level", "add", "vectoradd", "sub", "vectorsub", "mul",
+        "vectormul", "dot", "vectordot", "sum", "vectorsum", "min", "max",
+        "scale", "vectorscale", "sumloop"
+    });
+    addMethods("math", {
+        "abs", "sqrt", "pow", "floor", "ceil", "round", "sin", "cos", "tan",
+        "asin", "acos", "atan", "atan2", "log", "log10", "exp", "min", "max",
+        "random", "randomint", "seed", "pi", "e"
+    });
+    addMethods("time", {
+        "nanos", "nano", "micros", "millis", "timestamp", "clock", "sleep",
+        "format", "year", "month", "day", "hour", "minute", "second"
+    });
+    addMethods("io", {
+        "print", "println", "write", "input", "readline", "readfile",
+        "writefile", "appendfile", "fileexists"
+    });
+    addMethods("ai", {
+        "zeros", "ones", "full", "randn", "randu", "add", "sub", "mul", "div",
+        "scale", "sum", "mean", "max", "min", "argmax", "argmin", "dot",
+        "matmul", "transpose", "relu", "leakyrelu", "sigmoid", "tanh", "softmax",
+        "gelu", "silu", "mseloss", "l1loss", "bceloss", "crossentropyloss",
+        "huberloss", "linear", "dropout", "layernorm", "embedding", "sgdupdate",
+        "adamupdate", "clipgradnorm", "xavierinit", "heinit", "savemodel",
+        "loadmodel", "getmodelinfo", "sequential", "train", "predict", "onehot",
+        "shape", "flatten", "sampletoken", "numlayers", "layer", "topk",
+        "mse", "l1", "bce", "crossentropy"
+    });
+    addMethods("http", {
+        "server", "route", "listen", "listenasync", "serve", "stop", "port",
+        "response", "request", "stats", "get", "post", "parse", "stringify"
+    });
+    addMethods("csv", {
+        "parsecsv", "parsecsvstring", "writecsv", "writefile", "savecsv"
+    });
+    addMethods("json", {
+        "parsejson", "parsejsonstring", "stringify", "isvalid", "lasterror",
+        "scantoken", "tokenize", "streamcreate", "streamfree", "streamreset",
+        "streamfeed", "streamfinish", "streamstatus", "streamtokencount",
+        "streamerror", "streamvalue"
+    });
+    addMethods("claw", {
+        "crawlfile", "crawlstring", "select", "savecsv", "savejson"
+    });
+    addMethods("string", {
+        "touppercase", "tolowercase", "trim", "split", "replace", "substring",
+        "contains", "indexof", "startswith", "endswith", "length", "join",
+        "repeat", "bytelength", "charat", "charcodeat", "isvalidutf8",
+        "codepointcount", "codepointat", "fromcodepoint", "viewroot",
+        "viewslice", "viewlength", "viewbyteat", "viewtostring", "viewfree",
+        "viewactivecount"
+    });
+    addMethods("buffer", {
+        "create", "free", "clear", "reserve", "append", "appendint",
+        "appendchar", "appendline", "appendspaces", "length", "capacity",
+        "getbyte", "tostring", "activecount"
+    });
+    addMethods("crypto", {
+        "randombytes", "sha256", "sha256hex", "hmacsha256", "hmacsha256hex",
+        "pbkdf2hmacsha256", "pbkdf2hmacsha256hex", "constanttimeequal",
+        "hexencode", "hexdecode", "base64encode", "base64decode"
+    });
+    addMethods("harness", {
+        "readline", "eof", "lastlinetruncated", "writeline", "write", "flush",
+        "log", "logevent", "metricadd", "metricset", "metricget", "metricrender",
+        "metricreset", "bytesread", "byteswritten", "linesread", "resetmetrics",
+        "listenunix", "acceptunix", "closeunix", "env", "setcapabilities",
+        "capabilities", "jobopen", "jobclose", "jobcancel", "jobiscancelled",
+        "jobactivecount", "setmaxjobs", "sessionopen", "sessionclose",
+        "sessionexists", "sessioncount", "runworker"
+    });
+    addMethods("system", {
+        "fileopen", "fileread", "filewrite", "fileseek", "fileclose",
+        "fileflush", "filesize", "fileexists", "isdir", "isfile", "listdir",
+        "mkdir", "mkdirall", "remove", "removeall", "rename", "cwd", "chdir",
+        "args", "argv", "env", "getenv", "setenv", "pid", "waitsignal", "exit",
+        "runprocess"
+    });
+    addMethods("net", {
+        "tcplisten", "tcpconnect", "tcpaccept", "listen", "connect", "accept",
+        "unixlisten", "unixconnect", "unixaccept", "send", "recv", "close",
+        "localport", "settimeout", "udpbind", "udpsendto", "udprecvfrom"
+    });
+    addMethods("sync", {
+        "mutexcreate", "mutexlock", "mutexunlock", "mutexfree", "mutexislocked",
+        "semcreate", "semwait", "sempost", "semfree",
+        "channelcreate", "channelsend", "channelrecv", "channeltryrecv",
+        "channelclose", "channelfree", "channelsize",
+        "cancelcreate", "cancel", "iscancelled", "isset", "cancelfree",
+        "atomiccreate", "atomicadd", "atomicget", "atomicset", "atomiccas"
+    });
+    addMethods("async", {
+        "spawn", "await", "status", "istask", "free"
+    });
+}
+
+bool GrammarChecker::isKnownStdlibModule(const std::string& module) const {
+    return knownStdlibModules.count(module) > 0;
+}
+
+bool GrammarChecker::isKnownStdlibMethod(const std::string& module, const std::string& method) const {
+    auto moduleIt = stdlibMethods.find(module);
+    if (moduleIt == stdlibMethods.end()) return false;
+    return moduleIt->second.count(toLowerAscii(method)) > 0;
+}
+
+std::string GrammarChecker::knownStdlibModuleList() const {
+    std::vector<std::string> names(knownStdlibModules.begin(), knownStdlibModules.end());
+    std::sort(names.begin(), names.end());
+    std::string out;
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (i > 0) out += ", ";
+        out += names[i];
+    }
+    return out;
+}
+
+} // namespace nevaarize

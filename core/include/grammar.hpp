@@ -26,6 +26,11 @@
 namespace nevaarize {
 
 /**
+ * Return true when the module name is a built-in stdlib module.
+ */
+bool isKnownStdlibModuleName(const std::string& module);
+
+/**
  * Diagnostic severity levels.
  */
 enum class DiagLevel : uint8_t {
@@ -93,13 +98,22 @@ public:
                              size_t totalWarnings, size_t totalPerf);
 
 private:
+    struct ImportedModuleInfo {
+        std::string fullPath;
+        std::unordered_set<std::string> functions;
+        std::unordered_set<std::string> structs;
+        std::unordered_map<std::string, std::vector<std::string>> structFields;
+        std::unordered_map<std::string, std::string> exposedStdlibAliases;
+        std::unordered_map<std::string, std::string> exposedModuleAliases;
+    };
+
     // Built-in function names that do not require declaration
     std::unordered_set<std::string> builtinFunctions;
 
     // Known stdlib module names
     std::unordered_set<std::string> knownStdlibModules;
 
-    // Known stdlib method names per module
+    // Known stdlib method names per module (stored lowercase)
     std::unordered_map<std::string, std::unordered_set<std::string>> stdlibMethods;
 
     // Scope tracking for semantic analysis
@@ -113,10 +127,32 @@ private:
     std::vector<Scope> scopeStack;
     std::unordered_map<std::string, std::vector<std::string>> structFields;
     std::unordered_set<std::string> importAliases;
+    std::unordered_map<std::string, std::string> stdlibAliasToModule;
+    std::unordered_map<std::string, ImportedModuleInfo> importedModules;
+    std::unordered_map<std::string, ImportedModuleInfo> importedModuleCache;
+    std::unordered_set<std::string> loadedImportPaths;
+    std::unordered_set<std::string> loadingImportPaths;
+    std::unordered_set<std::string> handledImportAliases;
+    std::unordered_set<std::string> userFunctionNames;
+    std::unordered_set<std::string> forwardGlobalNames;
+    std::unordered_set<NodeIndex> handledImportNodes;
+    std::string analysisFilePath;
     std::vector<Diagnostic> diagnostics;
 
     // Initialization
     void initBuiltins();
+    bool isKnownStdlibModule(const std::string& module) const;
+    bool isKnownStdlibMethod(const std::string& module, const std::string& method) const;
+    std::string knownStdlibModuleList() const;
+
+    // Import resolution and validation
+    std::string resolveImportPath(const std::string& importPath, const std::string& sourceFile) const;
+    bool loadImportedModule(const ASTNode& importNode, const std::string& sourceFile,
+                            ImportedModuleInfo& out);
+    void registerStdlibImport(const ASTNode& node);
+    void registerFileImport(const ASTNode& node);
+    void exposeModuleInfo(const std::string& alias, const ImportedModuleInfo& info);
+    void registerImportNode(const ASTNode& node, NodeIndex idx);
 
     // Analysis passes
     void passNaming(const AST& ast, NodeIndex idx);

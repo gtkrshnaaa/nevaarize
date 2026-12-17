@@ -96,134 +96,6 @@ GrammarChecker::GrammarChecker() {
     initBuiltins();
 }
 
-void GrammarChecker::initBuiltins() {
-    // Built-in functions available without import
-    builtinFunctions = {
-        "print", "Range"
-    };
-
-    // Known stdlib module names
-    knownStdlibModules = {
-        "math", "time", "io", "ai", "http", "csv", "json", "string", "claw", "simd",
-        "buffer", "harness", "system", "net", "sync", "crypto"
-    };
-
-    // Known methods per stdlib module
-    stdlibMethods["simd"] = {
-        "Detect", "detect", "Level", "level",
-        "Add", "add", "VectorAdd",
-        "Sub", "sub", "VectorSub",
-        "Mul", "mul", "VectorMul",
-        "Dot", "dot", "VectorDot",
-        "Sum", "sum", "VectorSum",
-        "Min", "min", "Max", "max",
-        "Scale", "scale", "VectorScale",
-        "SumLoop", "sumLoop"
-    };
-
-    stdlibMethods["math"] = {
-        "Abs", "Sqrt", "Pow", "Floor", "Ceil", "Round",
-        "Sin", "Cos", "Tan", "Asin", "Acos", "Atan", "Atan2",
-        "Log", "Log10", "Exp", "Min", "Max", "Random", "RandomInt",
-        "PI", "pi", "E", "e"
-    };
-
-    stdlibMethods["time"] = {
-        "nanos", "Nano", "micros", "millis", "timestamp", "clock", "sleep", "format",
-        "year", "month", "day", "hour", "minute", "second"
-    };
-
-    stdlibMethods["io"] = {
-        "Input", "Print", "Write"
-    };
-
-    stdlibMethods["ai"] = {
-        "Zeros", "Ones", "RandN", "RandU",
-        "Add", "Sub", "Mul", "Div", "Scale",
-        "Sum", "Mean", "Max", "Min", "Argmax", "Argmin",
-        "Dot", "MatMul", "Transpose",
-        "ReLU", "LeakyReLU", "Sigmoid", "Tanh", "Softmax", "GELU", "SiLU",
-        "MSELoss", "L1Loss", "BCELoss", "CrossEntropyLoss", "HuberLoss",
-        "Linear", "Dropout", "LayerNorm", "Embedding",
-        "SGDUpdate", "AdamUpdate", "ClipGradNorm",
-        "XavierInit", "HeInit", "KaimingInit",
-        "Norm", "Normalize", "CosineSimilarity",
-        "Accuracy",
-        "BatchLinear",
-        "SaveModel", "LoadModel",
-        "TopK", "SampleFromProbs",
-        "Tokenize", "Detokenize"
-    };
-
-    stdlibMethods["http"] = {
-        "Server", "Route", "Listen", "ListenAsync", "Serve", "Stop", "Port",
-        "Response", "Request", "Stats", "Get", "Post", "Parse", "Stringify",
-        "server", "route", "listen", "listenAsync", "serve", "stop", "port",
-        "response", "request", "stats", "get", "post", "parse", "stringify"
-    };
-
-    stdlibMethods["csv"] = {
-        "ParseCSV", "ParseCSVString"
-    };
-
-    stdlibMethods["json"] = {
-        "ParseJSON", "ParseJSONString", "Stringify", "stringify",
-        "IsValid", "isValid", "LastError", "lastError",
-        "ScanToken", "scanToken", "Tokenize", "tokenize",
-        "StreamCreate", "streamCreate", "StreamFree", "streamFree",
-        "StreamReset", "streamReset", "StreamFeed", "streamFeed",
-        "StreamFinish", "streamFinish", "StreamStatus", "streamStatus",
-        "StreamTokenCount", "streamTokenCount", "StreamError", "streamError",
-        "StreamValue", "streamValue"
-    };
-
-    stdlibMethods["claw"] = {
-        "CrawlFile", "CrawlString", "Select", "SaveCSV", "SaveJSON"
-    };
-
-    stdlibMethods["string"] = {
-        "toUpperCase", "toLowerCase", "trim", "split", "replace",
-        "substring", "contains", "indexOf", "startsWith", "endsWith", "length",
-        "join", "repeat", "byteLength", "charCodeAt", "isValidUtf8",
-        "viewRoot", "viewSlice", "viewLength", "viewByteAt", "viewToString",
-        "viewFree", "viewActiveCount"
-    };
-
-    stdlibMethods["buffer"] = {
-        "create", "free", "clear", "reserve", "append", "appendInt",
-        "appendChar", "appendLine", "appendSpaces", "length", "capacity",
-        "getByte", "toString", "activeCount",
-        "Create", "Free", "Clear", "Reserve", "Append", "AppendInt",
-        "AppendChar", "AppendLine", "AppendSpaces", "Length", "Capacity",
-        "GetByte", "ToString", "ActiveCount"
-    };
-
-    stdlibMethods["crypto"] = {
-        "RandomBytes", "randomBytes", "SHA256", "sha256", "SHA256Hex", "sha256Hex",
-        "HMACSHA256", "hmacSHA256", "HMACSHA256Hex", "hmacSHA256Hex",
-        "PBKDF2HMACSHA256", "pbkdf2HMACSHA256",
-        "PBKDF2HMACSHA256Hex", "pbkdf2HMACSHA256Hex",
-        "ConstantTimeEqual", "constantTimeEqual",
-        "HexEncode", "hexEncode", "HexDecode", "hexDecode",
-        "Base64Encode", "base64Encode", "Base64Decode", "base64Decode"
-    };
-
-    stdlibMethods["harness"] = {
-        "readLine", "eof", "lastLineTruncated", "writeLine", "write",
-        "flush", "log", "logEvent", "metricAdd", "metricSet", "metricGet",
-        "metricRender", "metricReset", "bytesRead", "bytesWritten", "linesRead", "resetMetrics",
-        "listenUnix", "acceptUnix", "closeUnix", "env", "setCapabilities", "capabilities",
-        "jobOpen", "jobClose", "jobCancel", "jobIsCancelled", "jobActiveCount", "setMaxJobs",
-        "sessionOpen", "sessionClose", "sessionExists", "sessionCount", "runWorker",
-        "ReadLine", "Eof", "LastLineTruncated", "WriteLine", "Write",
-        "Flush", "Log", "LogEvent", "MetricAdd", "MetricSet", "MetricGet",
-        "MetricRender", "MetricReset", "BytesRead", "BytesWritten", "LinesRead", "ResetMetrics",
-        "ListenUnix", "AcceptUnix", "CloseUnix", "Env", "SetCapabilities", "Capabilities",
-        "JobOpen", "JobClose", "JobCancel", "JobIsCancelled", "JobActiveCount", "SetMaxJobs",
-        "SessionOpen", "SessionClose", "SessionExists", "SessionCount", "RunWorker"
-    };
-}
-
 // ============================================================================
 // Public API
 // ============================================================================
@@ -249,6 +121,16 @@ AnalysisResult GrammarChecker::analyzeSource(const std::string& source, const st
     scopeStack.clear();
     structFields.clear();
     importAliases.clear();
+    stdlibAliasToModule.clear();
+    importedModules.clear();
+    importedModuleCache.clear();
+    loadedImportPaths.clear();
+    loadingImportPaths.clear();
+    handledImportAliases.clear();
+    userFunctionNames.clear();
+    forwardGlobalNames.clear();
+    handledImportNodes.clear();
+    analysisFilePath = filePath;
 
     AnalysisResult result;
     result.filePath = filePath;
@@ -263,6 +145,15 @@ AnalysisResult GrammarChecker::analyzeSource(const std::string& source, const st
         for (const auto& err : lexer.errors()) {
             addDiag(DiagLevel::ERROR, 0, 0, err, "syntax.lexer");
         }
+        result.diagnostics = std::move(diagnostics);
+        for (const auto& d : result.diagnostics) {
+            switch (d.level) {
+                case DiagLevel::ERROR: result.errorCount++; break;
+                case DiagLevel::WARNING: result.warningCount++; break;
+                case DiagLevel::PERF: result.perfCount++; break;
+            }
+        }
+        return result;
     }
 
     // ========================================================================
@@ -275,10 +166,6 @@ AnalysisResult GrammarChecker::analyzeSource(const std::string& source, const st
         for (const auto& err : parser.errors()) {
             addDiag(DiagLevel::ERROR, 0, 0, err, "syntax.parser");
         }
-    }
-
-    // If we have parse errors, skip semantic passes (AST is unreliable)
-    if (parser.hasErrors() || !lexer.errors().empty()) {
         result.diagnostics = std::move(diagnostics);
         for (const auto& d : result.diagnostics) {
             switch (d.level) {
@@ -307,6 +194,9 @@ AnalysisResult GrammarChecker::analyzeSource(const std::string& source, const st
     // Phase 4: Semantic analysis pass
     // ========================================================================
     pushScope(false);
+    // The JIT exposes the simd module as an implicit namespace alias.
+    stdlibAliasToModule["simd"] = "simd";
+    importAliases.insert("simd");
     passSemantics(ast, root);
 
     // Check for unused variables in global scope
@@ -378,8 +268,10 @@ int GrammarChecker::printResult(const AnalysisResult& result) {
             nevaarize::console::out << "  " << color << prefix << "\033[0m"
                       << " [L" << d.line << ":C" << d.column << "] "
                       << d.message << nevaarize::console::endl;
+        } else if (d.ruleId.rfind("syntax.", 0) == 0) {
+            // Lexer/parser diagnostics already contain formatted source pointers.
+            nevaarize::console::out << "  " << d.message;
         } else {
-            // Lexer/parser errors contain their own formatted output
             nevaarize::console::out << "  " << color << prefix << "\033[0m " << d.message;
         }
     }
@@ -739,13 +631,21 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
 
     switch (node.type) {
         case NodeType::PROGRAM: {
-            // First pass: register all top-level function and struct declarations
+            // Pre-collect top-level variable names so function bodies can
+            // reference globals declared later in the same file.
+            for (NodeIndex child : node.children) {
+                const ASTNode& childNode = ast.get(child);
+                if (childNode.type == NodeType::VAR_ASSIGN && !childNode.name.empty()) {
+                    forwardGlobalNames.insert(childNode.name);
+                }
+            }
+            // First pass: register all top-level declarations and imports
             for (NodeIndex child : node.children) {
                 const ASTNode& childNode = ast.get(child);
                 if (childNode.type == NodeType::FUNC_DECL ||
                     childNode.type == NodeType::ASYNC_FUNC_DECL) {
-                    if (isFunctionDeclared(childNode.name)) {
-                        addDiag(DiagLevel::WARNING, childNode.line, childNode.column,
+                    if (!userFunctionNames.insert(childNode.name).second) {
+                        addDiag(DiagLevel::ERROR, childNode.line, childNode.column,
                                 "Function '" + childNode.name + "' is declared multiple times",
                                 "semantic.duplicateFunc");
                     }
@@ -757,24 +657,10 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
                                 "semantic.duplicateStruct");
                     }
                     structFields[childNode.name] = childNode.paramNames;
-                    // Struct name acts as a callable constructor
                     declareFunction(childNode.name);
-                } else if (childNode.type == NodeType::IMPORT_STDLIB) {
-                    if (!childNode.paramNames.empty()) {
-                        importAliases.insert(childNode.paramNames[0]);
-                        declareVariable(childNode.paramNames[0]);
-                    }
-                    // Validate known stdlib module
-                    if (knownStdlibModules.find(childNode.name) == knownStdlibModules.end()) {
-                        addDiag(DiagLevel::ERROR, childNode.line, childNode.column,
-                                "Unknown stdlib module '" + childNode.name + "' - known modules: math, time, io, ai, http, csv, json, string, claw, simd, buffer, harness, system, net, sync, crypto",
-                                "semantic.unknownStdlib");
-                    }
-                } else if (childNode.type == NodeType::IMPORT_FILE) {
-                    if (!childNode.paramNames.empty()) {
-                        importAliases.insert(childNode.paramNames[0]);
-                        declareVariable(childNode.paramNames[0]);
-                    }
+                } else if (childNode.type == NodeType::IMPORT_STDLIB ||
+                           childNode.type == NodeType::IMPORT_FILE) {
+                    registerImportNode(childNode, child);
                 }
             }
 
@@ -802,19 +688,29 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
             passSemantics(ast, node.extra);
             break;
 
-        case NodeType::IDENTIFIER:
+        case NodeType::IDENTIFIER: {
+            bool insideFunction = false;
+            for (const auto& scope : scopeStack) {
+                if (scope.isFunction) {
+                    insideFunction = true;
+                    break;
+                }
+            }
+            bool forwardGlobal = insideFunction && forwardGlobalNames.count(node.name) > 0;
             if (!node.name.empty() &&
                 !isVariableDeclared(node.name) &&
                 !isFunctionDeclared(node.name) &&
                 !importAliases.count(node.name) &&
-                structFields.find(node.name) == structFields.end()) {
-                addDiag(DiagLevel::WARNING, node.line, node.column,
+                structFields.find(node.name) == structFields.end() &&
+                !forwardGlobal) {
+                addDiag(DiagLevel::ERROR, node.line, node.column,
                         "Variable '" + node.name + "' used before assignment",
                         "semantic.undefinedVar");
             } else {
                 markVariableRead(node.name);
             }
             break;
+        }
 
         case NodeType::CALL: {
             // Check if the called function exists
@@ -829,9 +725,33 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
                     }
                     markVariableRead(callee.name);
                 } else if (callee.type == NodeType::MEMBER_ACCESS) {
-                    // Module.method() calls — validate if we know the module
+                    if (callee.left != INVALID_NODE) {
+                        const ASTNode& receiver = ast.get(callee.left);
+                        if (receiver.type == NodeType::IDENTIFIER &&
+                            !isVariableDeclared(receiver.name)) {
+                            auto stdIt = stdlibAliasToModule.find(receiver.name);
+                            if (stdIt != stdlibAliasToModule.end()) {
+                                if (!isKnownStdlibMethod(stdIt->second, callee.name)) {
+                                    addDiag(DiagLevel::ERROR, callee.line, callee.column,
+                                            "Unknown stdlib method '" + callee.name +
+                                            "' on module '" + stdIt->second + "'",
+                                            "semantic.unknownStdlibMethod");
+                                }
+                            } else {
+                                auto modIt = importedModules.find(receiver.name);
+                                if (modIt != importedModules.end()) {
+                                    const ImportedModuleInfo& info = modIt->second;
+                                    if (!info.functions.count(callee.name)) {
+                                        addDiag(DiagLevel::ERROR, callee.line, callee.column,
+                                                "Undefined function '" + receiver.name + "." +
+                                                callee.name + "' in imported module",
+                                                "semantic.unknownImportedFunction");
+                                    }
+                                }
+                            }
+                        }
+                    }
                     passSemantics(ast, callee.left);
-                    // Skip method name validation for member calls (runtime dispatch)
                 }
             }
             // Analyze arguments
@@ -872,7 +792,7 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
 
         case NodeType::IMPORT_STDLIB:
         case NodeType::IMPORT_FILE:
-            // Already handled in PROGRAM first-pass
+            registerImportNode(node, idx);
             break;
 
         case NodeType::BLOCK: {
@@ -908,18 +828,14 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
             break;
 
         case NodeType::FOR_STMT:
-            pushScope(false);
             declareVariable(node.name);
             passSemantics(ast, node.left);
             passSemantics(ast, node.right);
-            popScope();
             break;
 
         case NodeType::WHILE_STMT:
             passSemantics(ast, node.left);
-            pushScope(false);
             passSemantics(ast, node.right);
-            popScope();
             break;
 
         case NodeType::RETURN_STMT:
@@ -965,6 +881,19 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
             break;
 
         case NodeType::MEMBER_ACCESS:
+            if (node.left != INVALID_NODE) {
+                const ASTNode& receiver = ast.get(node.left);
+                if (receiver.type == NodeType::IDENTIFIER &&
+                    !isVariableDeclared(receiver.name)) {
+                    auto stdIt = stdlibAliasToModule.find(receiver.name);
+                    if (stdIt != stdlibAliasToModule.end() &&
+                        !isKnownStdlibMethod(stdIt->second, node.name)) {
+                        addDiag(DiagLevel::ERROR, node.line, node.column,
+                                "Unknown stdlib member '" + node.name + "' on module '" +
+                                stdIt->second + "'", "semantic.unknownStdlibMember");
+                    }
+                }
+            }
             passSemantics(ast, node.left);
             break;
 
