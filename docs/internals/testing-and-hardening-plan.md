@@ -42,7 +42,7 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 ### Verification and Supply Chain
 
 - Strict dependency guard enforces C++ stdlib-only source, allowlisted Linux/POSIX headers, forbidden manifest/build-tool scanning, and static binary linkage policy before and after builds.
-- Mechanical invariants cover GC roots/frames, codegen buffers, executable memory, allocating bridge guard coverage (`84` guarded entrypoints), longjmp error-path safety (`234` direct raise sites), fail-closed runtime handles (`105` invariants), and the bounded state-machine soundness model checker (`318` invariants across 47 states).
+- Mechanical invariants cover GC roots/frames, codegen buffers, executable memory, allocating bridge guard coverage (`84` guarded entrypoints), longjmp error-path safety (`239` direct raise sites), fail-closed runtime handles (`105` invariants), and the bounded state-machine soundness model checker (`318` invariants across 47 states).
 - Docker sandbox enforces 50% free CPU/RAM budgets and swap-thrash protection for every build, test, and benchmark invocation.
 - Extended concurrency and soak gates are active: `tests/concurrency/run_tsan.py` covers async/sync/HTTP/resolver paths under ThreadSanitizer, and `tests/stability/run_soak.py` enforces bounded mixed-lifetime allocation churn under a hard GC budget and peak RSS cap.
 
