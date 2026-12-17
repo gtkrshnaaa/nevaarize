@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import select
 import socket
 import statistics
 import subprocess
@@ -39,6 +40,40 @@ def wait_port(port: int, process: subprocess.Popen, timeout: float = 5.0) -> Non
     raise RuntimeError(f"server did not become ready on port {port}")
 
 
+def run_measured_loadgen(loadgen: Path, port: int, mode: str, threads: int, requests: int,
+                         hold_ms: int, server_pid: int, timeout: float = 60.0):
+    command = [str(loadgen), "--port", str(port), "--mode", mode,
+               "--threads", str(threads), "--requests", str(requests),
+               "--hold-ms", str(hold_ms)]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        line = ""
+        if process.stdout is not None:
+            ready, _, _ = select.select([process.stdout], [], [], timeout)
+            if ready:
+                line = process.stdout.readline()
+        cpu_after = process_cpu_seconds(server_pid) if line else process_cpu_seconds(server_pid)
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=3)
+            return None, cpu_after, "loadgen timed out"
+        _, stderr = process.communicate(timeout=5)
+        if process.returncode != 0:
+            return None, cpu_after, stderr.strip() or line.strip() or f"loadgen exited {process.returncode}"
+        if not line:
+            return None, cpu_after, "loadgen produced no result"
+        try:
+            return json.loads(line.strip()), cpu_after, None
+        except json.JSONDecodeError as exc:
+            return None, cpu_after, f"invalid loadgen json: {exc}"
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=3)
+
+
 def peak_rss_kb(pid: int) -> int:
     try:
         with open(f"/proc/{pid}/status", encoding="utf-8") as handle:
@@ -48,6 +83,60 @@ def peak_rss_kb(pid: int) -> int:
     except OSError:
         pass
     return 0
+
+
+def process_cpu_seconds(pid: int) -> float:
+    ticks = os.sysconf("SC_CLK_TCK")
+    total = 0
+    try:
+        task_ids = os.listdir(f"/proc/{pid}/task")
+    except OSError:
+        return 0.0
+    for task_id in task_ids:
+        try:
+            with open(f"/proc/{pid}/task/{task_id}/stat", encoding="utf-8") as handle:
+                data = handle.read()
+        except OSError:
+            continue
+        close = data.rfind(")")
+        if close < 0:
+            continue
+        fields = data[close + 2:].split()
+        if len(fields) > 12:
+            total += int(fields[11]) + int(fields[12])
+    return total / ticks
+
+
+def run_loadgen(loadgen: Path, port: int, mode: str, threads: int, requests: int,
+                hold_ms: int = 0, timeout: float = 60.0) -> tuple[dict | None, str | None]:
+    command = [str(loadgen), "--port", str(port), "--mode", mode,
+               "--threads", str(threads), "--requests", str(requests)]
+    if hold_ms > 0:
+        command.extend(["--hold-ms", str(hold_ms)])
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        line = process.stdout.readline() if process.stdout is not None else ""
+        if hold_ms <= 0:
+            stdout, stderr = process.communicate(timeout=timeout)
+            line = line or stdout.strip()
+        else:
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=3)
+                return None, "loadgen timed out during hold window"
+            stdout, stderr = process.communicate(timeout=5)
+            line = line or stdout.strip()
+        if process.returncode != 0:
+            return None, stderr.strip() or line.strip() or f"loadgen exited {process.returncode}"
+        if not line:
+            return None, "loadgen produced no result"
+        return json.loads(line.strip()), None
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=3)
 
 
 def stop_process(process: subprocess.Popen) -> None:
@@ -121,7 +210,10 @@ def main() -> int:
     parser.add_argument("--bin", default="./bin/nevaarize")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--threads", type=int, default=8)
-    parser.add_argument("--requests", type=int, default=3000)
+    parser.add_argument("--requests", type=int, default=1000)
+    parser.add_argument("--warmup", type=int, default=500)
+    parser.add_argument("--hold-ms", type=int, default=150)
+    parser.add_argument("--target-seconds", type=float, default=1.0)
     parser.add_argument("--implementations", default="nevaarize,go,rust,node,python")
     parser.add_argument("--json-out", default=None)
     args = parser.parse_args()
@@ -134,37 +226,74 @@ def main() -> int:
         tmp = Path(tmp_dir)
         tools = build_tools(tmp, binary)
         for mode in ("health", "echo"):
-            for name in implementations:
-                port = free_port()
-                process = start_server(name, port, tools)
-                round_rps: list[float] = []
-                failures: list[str] = []
-                try:
-                    for _ in range(args.rounds):
-                        proc = subprocess.run(
-                            [str(tools["loadgen"]), "--port", str(port), "--mode", mode,
-                             "--threads", str(args.threads), "--requests", str(args.requests)],
-                            capture_output=True, text=True, timeout=60)
-                        if proc.returncode != 0:
-                            failures.append(proc.stdout.strip() or proc.stderr.strip())
+            servers: dict[str, tuple[subprocess.Popen, int]] = {}
+            measurements: dict[str, dict] = {
+                name: {"rps": [], "cpu": [], "failures": [], "requests": args.requests}
+                for name in implementations
+            }
+            try:
+                for name in implementations:
+                    port = free_port()
+                    servers[name] = (start_server(name, port, tools), port)
+                for name in implementations:
+                    process, port = servers[name]
+                    warmup_rate = 0.0
+                    if args.warmup > 0:
+                        warmup_payload, warmup_error = run_loadgen(
+                            tools["loadgen"], port, mode, args.threads, args.warmup,
+                            hold_ms=0, timeout=60.0)
+                        if warmup_error:
+                            measurements[name]["failures"].append(f"warmup: {warmup_error}")
+                        elif warmup_payload is not None:
+                            warmup_rate = float(warmup_payload.get("rps", 0.0))
+                    requests = args.requests
+                    if warmup_rate > 0.0 and args.target_seconds > 0.0:
+                        scaled = int(warmup_rate * args.target_seconds)
+                        requests = max(requests, min(500000, scaled))
+                    measurements[name]["requests"] = requests
+                for _ in range(args.rounds):
+                    for name in implementations:
+                        process, port = servers[name]
+                        info = measurements[name]
+                        time.sleep(0.02)
+                        cpu_before = process_cpu_seconds(process.pid)
+                        payload, cpu_after, error = run_measured_loadgen(
+                            tools["loadgen"], port, mode, args.threads, info["requests"],
+                            args.hold_ms, process.pid, timeout=120.0)
+                        if error or payload is None:
+                            info["failures"].append(error or "loadgen failed")
                             continue
-                        payload = json.loads(proc.stdout.strip())
-                        round_rps.append(float(payload["rps"]))
-                    rss = peak_rss_kb(process.pid)
-                finally:
+                        measured_requests = max(1, int(payload.get("ok", info["requests"])))
+                        cpu_us = max(0.0, cpu_after - cpu_before) * 1_000_000.0 / measured_requests
+                        info["rps"].append(float(payload["rps"]))
+                        info["cpu"].append(cpu_us)
+                for name in implementations:
+                    process, _ = servers[name]
+                    measurements[name]["rss"] = peak_rss_kb(process.pid)
+            finally:
+                for process, _ in servers.values():
                     stop_process(process)
+            for name in implementations:
+                info = measurements[name]
+                rss = int(info.get("rss", 0))
                 entry = {
                     "implementation": name,
                     "mode": mode,
-                    "rounds": round_rps,
-                    "median_rps": statistics.median(round_rps) if round_rps else 0.0,
+                    "rounds": info["rps"],
+                    "median_rps": statistics.median(info["rps"]) if info["rps"] else 0.0,
+                    "cpu_us_rounds": info["cpu"],
+                    "median_cpu_us_per_request": statistics.median(info["cpu"]) if info["cpu"] else 0.0,
                     "peak_rss_kb": rss,
-                    "failures": failures,
+                    "failures": info["failures"],
                 }
                 results.setdefault(name, []).append(entry)
+                cpu_text = (f"{entry['median_cpu_us_per_request']:6.2f} us/req"
+                            if info["cpu"] else "n/a")
                 print(f"{mode:6s} {name:10s} median={entry['median_rps']:10.0f} rps "
-                      f"peak={rss:6d} KB rounds={','.join(f'{x:.0f}' for x in round_rps)}"
-                      + (f" failures={len(failures)}" if failures else ""), flush=True)
+                      f"cpu={cpu_text} peak={rss:6d} KB "
+                      f"rounds={','.join(f'{x:.0f}' for x in info['rps'])}"
+                      + (f" failures={len(info['failures'])}" if info["failures"] else ""),
+                      flush=True)
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(results, indent=2), encoding="utf-8")
     failures = any(entry["failures"] for entries in results.values() for entry in entries)
