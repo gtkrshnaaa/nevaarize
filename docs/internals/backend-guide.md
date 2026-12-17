@@ -33,7 +33,18 @@ Set explicit budgets at process start. Defaults are already bounded, and `0` exp
 
 `http.Server` rejects malformed request lines, invalid headers, conflicting `Content-Length` and `Transfer-Encoding`, duplicate conflicting lengths, and unsupported transfer encodings. Exceeding limits produces fixed `400`, `408`, `413`, `431`, or `503` responses instead of unbounded allocation.
 
-## 3. Graceful Lifecycle
+## 3. HTTP Runtime Architecture and Tuning
+
+The built-in HTTP/1.1 server is designed for bounded memory and predictable latency while keeping syscall and allocation overhead low:
+
+- Dedicated keep-alive workers are derived from the cgroup CPU quota (floored to whole CPUs, clamped to 2..8 workers). Set `NEVAARIZE_HTTP_WORKERS` to override the default for application-specific concurrency.
+- Worker queues hand off completed keep-alive connections under a single short spin lock so active workers stay busy without spawning work per request.
+- Static routes prebuild keep-alive and close wire responses at registration time. Dynamic routes parse headers incrementally, store common bodies inline, and build responses into a reusable thread-local raw buffer.
+- Request headers are validated with ASCII lookup tables and case-folded comparisons; unknown header names still pass full HTTP token validation.
+- Worker request state, route cache entries, and HTTP scratch buffers are reused across keep-alive requests. Per-thread GC state is initialized lazily and the process uses a single allocator arena to avoid per-worker malloc arena growth.
+- Release artifacts are built statically with `-flto`: cold code uses `-Oz`, hot runtime/stdlib units use `-Os`, and hot objects are linked together. This keeps code pages and unwind metadata compact without sacrificing HTTP or JSON hot-path throughput.
+
+## 4. Graceful Lifecycle
 
 Install signal handling and start the listener in a predictable order:
 
@@ -60,7 +71,7 @@ http.Stop(srv)
 - Return non-zero only for startup failures. A normal signal-driven exit should return `0`.
 - Keep handlers bounded. Offload untrusted or potentially crashing work with `harness.runWorker` so child failure or timeout cannot terminate the service process.
 
-## 4. Health, Logs, and Metrics
+## 5. Health, Logs, and Metrics
 
 Expose `/health` for liveness and `/health` for readiness on an internal port or restricted namespace. The server already records protocol, overload, handler-error, and byte counters available through `http.Stats(server)`.
 
@@ -78,7 +89,7 @@ func handleMetrics(req) {
 
 Do not include secrets, credentials, tokens, or raw request bodies in logs or metrics. Add request IDs at the proxy and echo a validated request ID in responses for correlation.
 
-## 5. Security and Isolation
+## 6. Security and Isolation
 
 - Run the static binary as an unprivileged non-root user in a container with a read-only filesystem and resource limits.
 - Restrict `harness.setCapabilities(mask)` at startup to the exact bits needed (`1` read, `2` write, `4` network, `8` environment). Drop the environment capability after reading configuration if possible.
@@ -86,6 +97,6 @@ Do not include secrets, credentials, tokens, or raw request bodies in logs or me
 - The standard library intentionally has no TLS implementation, database driver, or high-level authentication framework. Use `crypto` (`SHA256`, `HMACSHA256`, `PBKDF2HMACSHA256`, `RandomBytes`, `ConstantTimeEqual`, hex/base64) for token and password primitives, bound PBKDF2 work and rate-limit verification paths, and put database and HTTPS API access behind a sidecar adapter. Keep secret material in runtime-injected environment variables or mounted files, never in image layers or repository files.
 - Keep the process stateless for horizontal scaling; store durable state in an external system behind the sidecar boundary.
 
-## 6. Verification Contract
+## 7. Verification Contract
 
 A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/backend/run_backend_tests.py` covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, plus the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates.
