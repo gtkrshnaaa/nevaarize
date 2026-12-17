@@ -53,10 +53,20 @@ namespace {
     return result;
 }
 
+[[gnu::always_inline]] static inline long rawSyscall3(long number, long arg1, long arg2, long arg3) {
+    long result = 0;
+    __asm__ volatile(
+        "syscall"
+        : "=a"(result)
+        : "a"(number), "D"(arg1), "S"(arg2), "d"(arg3)
+        : "rcx", "r11", "cc", "memory");
+    return result;
+}
+
 [[gnu::always_inline]] static inline ssize_t socketRecv(int fd, void* buffer, size_t length) {
-    long result = rawSyscall6(SYS_recvfrom, static_cast<long>(fd),
+    long result = rawSyscall3(SYS_read, static_cast<long>(fd),
                               reinterpret_cast<long>(buffer),
-                              static_cast<long>(length), 0, 0, 0);
+                              static_cast<long>(length));
     if (__builtin_expect(result < 0 && result >= -4095, 0)) {
         errno = static_cast<int>(-result);
         return -1;
@@ -1667,6 +1677,14 @@ void HTTPServer::workerLoop(size_t workerIndex) {
 
 bool HTTPServer::requeueAndTake(std::shared_ptr<ClientConnection>& finished,
                                 std::shared_ptr<ClientConnection>& next) {
+    if (queuedCount_.load(std::memory_order_acquire) == 0) {
+        if (queueStopping_.load(std::memory_order_acquire) ||
+            !running_.load(std::memory_order_acquire)) {
+            return false;
+        }
+        next = std::move(finished);
+        return true;
+    }
     lockSpin(queueSpin_);
     if (queueStopping_.load(std::memory_order_relaxed) || !running_.load(std::memory_order_relaxed)) {
         queueSpin_.clear(std::memory_order_release);
