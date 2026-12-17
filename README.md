@@ -165,6 +165,9 @@ The sandbox runner (`scripts/test.sh`) automatically probes host capacity and en
 # Run the computational adequacy suite (weighted 100/100 gate)
 ./scripts/test.sh adequacy
 
+# Run clustered engine stability proof (semantic parity, error isolation, OOM/resource limits, sanitizers)
+./scripts/test.sh stability
+
 # Run mechanical GC root/tracing and JIT code-buffer invariants
 ./scripts/test.sh invariants
 

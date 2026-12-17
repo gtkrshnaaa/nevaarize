@@ -7,6 +7,7 @@ This document is the current engineering status and roadmap for the Nevaarize Li
 The runtime is verified at the following baseline on Ubuntu 26.04.1 LTS:
 
 - Golden, negative, and torture suites: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries (including `tests/golden/09_crypto_primitives.nva`).
+- Engine stability gate: `81/81` clustered checks in `tests/stability/run_stability.py` covering semantic parity, user-error isolation, resource/OOM boundaries, stress-GC, sanitizers, differential parity, and backend regression; see [Engine Stability Contract](./stability-contract.md).
 - Adequacy: `100/100` across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend hardening/operations (`26/26` backend checks).
 - Differential testing: `10000/10000` seeded programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer checks without mismatch.
 - Example corpus: `1266/1266` under release, stress-GC with GC invariant verification, ASan/LSan, and UBSan; Valgrind torture and backend-service example runs report zero errors and zero leaks.
@@ -48,6 +49,7 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 
 ```bash
 ./scripts/test.sh verify
+./scripts/test.sh stability
 ./scripts/test.sh adequacy
 ./scripts/test.sh backend
 ./scripts/test.sh invariants
@@ -72,4 +74,4 @@ These items are explicitly optional extensions beyond the current 100/100 backen
 
 ## 5. Acceptance Gates
 
-Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, adequacy `100/100`, backend gate, differential, fuzzing, invariants, resolver, failure injection, Valgrind, TSan async, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.
+Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, adequacy `100/100`, engine stability `81/81`, backend gate, differential, fuzzing, invariants, resolver, failure injection, Valgrind, TSan async, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.

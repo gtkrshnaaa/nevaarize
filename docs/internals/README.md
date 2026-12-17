@@ -7,6 +7,7 @@ This directory contains technical documentation describing the architecture, exe
 ## Table of Contents
 
 - [Runtime Contract](./runtime-contract.md): Frozen observable semantics for scalar operations, strings, collections, exceptions, async, GC rooting, resource limits, and verification obligations on Linux x86-64.
+- [Engine Stability Contract](./stability-contract.md): Definition of engine stability, engine-fault classification, clustered proof gate, and current stability evidence.
 - [Production Backend Guide](./backend-guide.md): Deployment contract for resilient backend services, TLS reverse-proxy boundary, limits, graceful shutdown, observability, and security checklist.
 - [JIT Architecture & Stack Conventions](./jit-architecture.md): Deep dive into x86-64 machine code generation, dual-word stack frames, register allocation, hardware trap recovery, and precise JIT frame/register GC root maps.
 - [Verification, Hardening & Backend Readiness Status](./testing-and-hardening-plan.md): Current verified baseline, completed runtime/backend milestones, verification commands, and optional remaining roadmap.

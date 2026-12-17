@@ -336,6 +336,12 @@ case "$MODE" in
         echo "[OK] Low-memory failure injection tests passed."
         ;;
 
+    stability)
+        echo "[*] Running engine stability proof clusters..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release stress-gc asan ubsan && ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/stability/run_stability.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan"
+        echo "[OK] Engine stability proof passed."
+        ;;
+
     backend)
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize"
         echo "[OK] Backend hardening and operations gate passed."
@@ -456,6 +462,7 @@ case "$MODE" in
             python3 tests/adversarial/run_resolver.py --bin ./bin/nevaarize
             python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc
             python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize-asan
+            ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/stability/run_stability.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan
             python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize
             python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=30 -max_len=4096 -seed=2026
@@ -521,6 +528,7 @@ case "$MODE" in
         echo "  invariants            Build and run mechanical GC, codegen, and bridge audit invariants"
         echo "  resolver              Run dependency-free numeric/hosts/DNS/HTTP localhost resolver tests"
         echo "  failure-injection     Run low-memory, dead-temp liveness, OOM, and mmap failure tests"
+        echo "  stability             Run engine stability clusters across release, stress-GC, sanitizer, and differential gates"
         echo "  backend               Run HTTP hardening, lifecycle, logging, metrics, and limit gates"
         echo "  adversarial           Run boundary matrix across JIT, no-opt, evaluator & stress-GC"
         echo "  examples-stress       Run full example corpus under STRESS_GC"
