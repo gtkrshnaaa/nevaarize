@@ -3598,7 +3598,7 @@ struct JitHttpKeyCache {
 
 static thread_local JitHttpKeyCache g_jitHttpKeys;
 
-static void* jitHttpAllocStringRaw(const char* data, size_t length, uint32_t* hashOut = nullptr) {
+[[gnu::always_inline]] static inline void* jitHttpAllocStringRaw(const char* data, size_t length, uint32_t* hashOut = nullptr) {
     size_t totalBytes = offsetof(JITString, data) + length + 1;
     void* mem = jitGC.allocateDeferredNoZero(totalBytes);
     if (!mem) jit_fail_runtime("Out of memory while allocating HTTP request string");
@@ -3617,7 +3617,7 @@ static void* jitHttpAllocStringRaw(const char* data, size_t length, uint32_t* ha
     return static_cast<void*>(str->data);
 }
 
-static void* jitHttpAllocMapRaw(int64_t expectedEntries, bool zeroPayload = true) {
+[[gnu::always_inline]] static inline void* jitHttpAllocMapRaw(int64_t expectedEntries, bool zeroPayload = true) {
     uint64_t desired = static_cast<uint64_t>(expectedEntries <= 1 ? 1 : expectedEntries);
     int64_t cap = desired <= 1 ? 1 : static_cast<int64_t>(1ULL << (64 - __builtin_clzll(desired - 1)));
     size_t totalBytes = sizeof(JITMap) + static_cast<size_t>(cap - 1) * sizeof(JITMapEntry);

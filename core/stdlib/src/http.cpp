@@ -57,7 +57,7 @@ struct RawResponseBuffer {
 
     char* ensure(size_t required) {
         if (required > capacity) {
-            size_t next = capacity == 0 ? 4096 : capacity;
+            size_t next = capacity == 0 ? 512 : capacity;
             while (next < required) next *= 2;
             char* replacement = new char[next];
             delete[] data;
@@ -405,7 +405,8 @@ const char* defaultStatusText(int code) {
     }
 }
 
-size_t sendAllWithTimeout(int fd, const char* data, size_t length, int64_t timeoutMs) {
+[[gnu::always_inline]] static inline size_t sendAllWithTimeout(int fd, const char* data, size_t length,
+                                                                    int64_t timeoutMs) {
     (void)timeoutMs;
     if (!data || length == 0) return 0;
     size_t sent = 0;
@@ -865,18 +866,23 @@ void HTTPServer::registerStaticRoute(const std::string& method, const std::strin
     routeVersion_.fetch_add(1, std::memory_order_release);
 }
 
+[[gnu::always_inline]] static inline uint64_t routeTextMask(size_t length) {
+    return length >= 8 ? ~0ULL : ((1ULL << (length * 8)) - 1ULL);
+}
+
 [[gnu::always_inline]] static inline bool sameRouteText(const std::string& cached,
+                                                         size_t cachedLength,
+                                                         uint64_t cachedMask,
                                                          std::string_view incoming) {
     const size_t length = incoming.size();
-    if (cached.size() != length) return false;
+    if (cachedLength != length) return false;
     if (length == 0) return true;
     if (length <= 8) {
         uint64_t a = 0;
         uint64_t b = 0;
         std::memcpy(&a, cached.data(), 8);
         std::memcpy(&b, incoming.data(), 8);
-        const uint64_t mask = length == 8 ? ~0ULL : ((1ULL << (length * 8)) - 1ULL);
-        return ((a ^ b) & mask) == 0;
+        return ((a ^ b) & cachedMask) == 0;
     }
     return std::memcmp(cached.data(), incoming.data(), length) == 0;
 }
@@ -887,6 +893,10 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
         const HTTPServer* server = nullptr;
         uint64_t instanceId = 0;
         uint64_t version = 0;
+        size_t methodLength = 0;
+        size_t pathLength = 0;
+        uint64_t methodMask = 0;
+        uint64_t pathMask = 0;
         std::string method;
         std::string path;
         HTTPHandler handler;
@@ -899,7 +909,8 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
     const uint64_t currentVersion = routeVersion_.load(std::memory_order_acquire);
     if (!(cache.server == this && cache.instanceId == instanceId_ &&
           cache.version == currentVersion &&
-          sameRouteText(cache.method, method) && sameRouteText(cache.path, path))) {
+          sameRouteText(cache.method, cache.methodLength, cache.methodMask, method) &&
+          sameRouteText(cache.path, cache.pathLength, cache.pathMask, path))) {
         std::string methodKey(method);
         std::string pathKey(path);
         std::lock_guard<std::mutex> lock(routesMutex_);
@@ -931,6 +942,10 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
         cache.version = currentVersion;
         cache.method = std::move(methodKey);
         cache.path = std::move(pathKey);
+        cache.methodLength = cache.method.size();
+        cache.pathLength = cache.path.size();
+        cache.methodMask = routeTextMask(cache.methodLength);
+        cache.pathMask = routeTextMask(cache.pathLength);
     }
     route.requestFieldMask = cache.requestMask;
     if (cache.isStatic) {
@@ -1260,8 +1275,6 @@ HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
     bool haveHost = false;
     size_t contentLength = 0;
     size_t headerCount = 0;
-    char loweredStack[128];
-    std::string loweredHeap;
     bool headersComplete = false;
     while (cursor < rawSize) {
         if (cursor + 1 < rawSize && rawData[cursor] == '\r' && rawData[cursor + 1] == '\n') {
@@ -1392,6 +1405,8 @@ HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
                 break;
         }
         if (!storeHeaders) continue;
+        char loweredStack[128];
+        std::string loweredHeap;
         const char* lowerName = nullptr;
         if (nameSize <= sizeof(loweredStack)) {
             for (size_t i = 0; i < nameSize; ++i) loweredStack[i] = asciiLowerChar(name[i]);
@@ -1816,7 +1831,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
 
         size_t responseSize = 0;
         for (;;) {
-            char* out = responseBuffer.ensure(responseBuffer.capacity == 0 ? 4096 : responseBuffer.capacity);
+            char* out = responseBuffer.ensure(responseBuffer.capacity == 0 ? 512 : responseBuffer.capacity);
             responseSize = res.buildIntoRaw(out, responseBuffer.capacity, keepAlive);
             if (responseSize != 0) break;
             responseBuffer.ensure(responseBuffer.capacity * 2);

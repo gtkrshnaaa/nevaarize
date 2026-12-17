@@ -327,8 +327,8 @@ static inline void gcMarkStackDefinedForValgrind(const void* addr, size_t len) {
  */
 class GarbageCollector {
 public:
-    static constexpr size_t INITIAL_BYTE_THRESHOLD = 64 * 1024;
-    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 256;
+    static constexpr size_t INITIAL_BYTE_THRESHOLD = 16 * 1024;
+    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 64;
     static constexpr size_t MMAP_THRESHOLD = 64 * 1024;
 
     GarbageCollector()
@@ -571,7 +571,7 @@ public:
     /**
      * Evaluate a candidate pointer using exact live payload hash lookups before dereferencing.
      */
-    void scanCandidatePointer(void* candidate) {
+    [[gnu::always_inline]] inline void scanCandidatePointer(void* candidate) {
         if (!candidate) return;
         uintptr_t u = reinterpret_cast<uintptr_t>(candidate);
         if (u < 0x1000 || (u & 0x7) != 0) return;
@@ -894,7 +894,8 @@ public:
     }
 
     void verifyCollectInvariantsOrAbort() const {
-        if (!parseBooleanishEnv("NEVAARIZE_GC_VERIFY")) return;
+        static const bool verifyEnabled = parseBooleanishEnv("NEVAARIZE_GC_VERIFY");
+        if (!verifyEnabled) return;
         std::string error;
         if (!verifyInvariants(error)) {
             std::fputs("[Nevaarize GC] invariant violation: ", stderr);
@@ -943,7 +944,7 @@ private:
         return payload;
     }
 
-    void markSafepointFlagIfNeeded(size_t allocationSize) {
+    [[gnu::always_inline]] inline void markSafepointFlagIfNeeded(size_t allocationSize) {
 #ifdef NEVAARIZE_STRESS_GC
         (void)allocationSize;
         if (allocsSinceCollect >= 2) nvaSafepointFlag = 1;
