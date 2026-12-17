@@ -107,6 +107,29 @@ def process_cpu_seconds(pid: int) -> float:
     return total / ticks
 
 
+def task_count(pid: int) -> int:
+    try:
+        return len(os.listdir(f"/proc/{pid}/task"))
+    except OSError:
+        return 0
+
+
+def wait_threads_settled(pid: int, timeout: float = 1.0) -> None:
+    deadline = time.monotonic() + timeout
+    last = -1
+    stable = 0
+    while time.monotonic() < deadline:
+        current = task_count(pid)
+        if current == last:
+            stable += 1
+            if stable >= 3:
+                return
+        else:
+            last = current
+            stable = 0
+        time.sleep(0.01)
+
+
 def run_loadgen(loadgen: Path, port: int, mode: str, threads: int, requests: int,
                 hold_ms: int = 0, timeout: float = 60.0) -> tuple[dict | None, str | None]:
     command = [str(loadgen), "--port", str(port), "--mode", mode,
@@ -226,56 +249,50 @@ def main() -> int:
         tmp = Path(tmp_dir)
         tools = build_tools(tmp, binary)
         for mode in ("health", "echo"):
-            servers: dict[str, tuple[subprocess.Popen, int]] = {}
             measurements: dict[str, dict] = {
-                name: {"rps": [], "cpu": [], "failures": [], "requests": args.requests}
+                name: {"rps": [], "cpu": [], "rss": [], "failures": [], "requests": args.requests}
                 for name in implementations
             }
-            try:
+            for _ in range(args.rounds):
                 for name in implementations:
+                    info = measurements[name]
                     port = free_port()
-                    servers[name] = (start_server(name, port, tools), port)
-                for name in implementations:
-                    process, port = servers[name]
-                    warmup_rate = 0.0
-                    if args.warmup > 0:
-                        warmup_payload, warmup_error = run_loadgen(
-                            tools["loadgen"], port, mode, args.threads, args.warmup,
-                            hold_ms=0, timeout=60.0)
-                        if warmup_error:
-                            measurements[name]["failures"].append(f"warmup: {warmup_error}")
-                        elif warmup_payload is not None:
-                            warmup_rate = float(warmup_payload.get("rps", 0.0))
-                    requests = args.requests
-                    if warmup_rate > 0.0 and args.target_seconds > 0.0:
-                        scaled = int(warmup_rate * args.target_seconds)
-                        requests = max(requests, min(500000, scaled))
-                    measurements[name]["requests"] = requests
-                for _ in range(args.rounds):
-                    for name in implementations:
-                        process, port = servers[name]
-                        info = measurements[name]
+                    process = start_server(name, port, tools)
+                    try:
+                        warmup_rate = 0.0
+                        if args.warmup > 0:
+                            warmup_payload, warmup_error = run_loadgen(
+                                tools["loadgen"], port, mode, args.threads, args.warmup,
+                                hold_ms=0, timeout=60.0)
+                            if warmup_error:
+                                info["failures"].append(f"warmup: {warmup_error}")
+                            elif warmup_payload is not None:
+                                warmup_rate = float(warmup_payload.get("rps", 0.0))
+                        requests = args.requests
+                        if warmup_rate > 0.0 and args.target_seconds > 0.0:
+                            scaled = int(warmup_rate * args.target_seconds)
+                            requests = max(requests, min(500000, scaled))
+                        info["requests"] = requests
+                        wait_threads_settled(process.pid)
                         time.sleep(0.02)
                         cpu_before = process_cpu_seconds(process.pid)
                         payload, cpu_after, error = run_measured_loadgen(
-                            tools["loadgen"], port, mode, args.threads, info["requests"],
+                            tools["loadgen"], port, mode, args.threads, requests,
                             args.hold_ms, process.pid, timeout=120.0)
+                        rss = peak_rss_kb(process.pid)
                         if error or payload is None:
                             info["failures"].append(error or "loadgen failed")
                             continue
-                        measured_requests = max(1, int(payload.get("ok", info["requests"])))
+                        measured_requests = max(1, int(payload.get("ok", requests)))
                         cpu_us = max(0.0, cpu_after - cpu_before) * 1_000_000.0 / measured_requests
                         info["rps"].append(float(payload["rps"]))
                         info["cpu"].append(cpu_us)
-                for name in implementations:
-                    process, _ = servers[name]
-                    measurements[name]["rss"] = peak_rss_kb(process.pid)
-            finally:
-                for process, _ in servers.values():
-                    stop_process(process)
+                        info["rss"].append(rss)
+                    finally:
+                        stop_process(process)
             for name in implementations:
                 info = measurements[name]
-                rss = int(info.get("rss", 0))
+                rss = int(statistics.median(info["rss"])) if info["rss"] else 0
                 entry = {
                     "implementation": name,
                     "mode": mode,
@@ -284,6 +301,7 @@ def main() -> int:
                     "cpu_us_rounds": info["cpu"],
                     "median_cpu_us_per_request": statistics.median(info["cpu"]) if info["cpu"] else 0.0,
                     "peak_rss_kb": rss,
+                    "peak_rss_kb_rounds": info["rss"],
                     "failures": info["failures"],
                 }
                 results.setdefault(name, []).append(entry)

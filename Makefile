@@ -4,8 +4,8 @@
 # Compiler settings
 CXX := clang++
 BASELINE_ARCH ?= x86-64-v2
-CXXFLAGS := -std=c++26 -Wall -Wextra -Wpedantic -Oz -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
-CXXFLAGS_HOT := -std=c++26 -Wall -Wextra -Wpedantic -O3 -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
+CXXFLAGS := -std=c++26 -Wall -Wextra -Wpedantic -Oz -flto -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
+CXXFLAGS_HOT := -std=c++26 -Wall -Wextra -Wpedantic -Os -flto -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
 CXXFLAGS_DEBUG := -std=c++26 -Wall -Wextra -Wpedantic -g -O0 -DDEBUG -fstack-protector-strong -MMD -MP
 RELEASE_LDFLAGS := -static
 
@@ -25,6 +25,15 @@ SOURCES_STDLIB := $(wildcard $(STDLIB_SRC)/*.cpp)
 OBJECTS_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SOURCES_CORE)) $(patsubst $(SRC_DIR)/jit/%.cpp,$(BUILD_DIR)/jit/%.o,$(SOURCES_JIT))
 OBJECTS_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/stdlib/%.o,$(SOURCES_STDLIB))
 OBJECTS := $(OBJECTS_CORE) $(OBJECTS_STDLIB)
+HOT_OBJECTS := $(BUILD_DIR)/main.o $(BUILD_DIR)/lexer.o $(BUILD_DIR)/parser.o $(BUILD_DIR)/value.o \
+	$(BUILD_DIR)/jit/jit_compiler.o $(BUILD_DIR)/jit/jit_expr.o $(BUILD_DIR)/jit/jit_stmt.o \
+	$(BUILD_DIR)/jit/jit_runtime.o $(BUILD_DIR)/jit/jit_stdlib_bridge.o \
+	$(BUILD_DIR)/jit/jit_json_parser.o $(BUILD_DIR)/jit/jit_crypto_bridge.o \
+	$(BUILD_DIR)/jit/jit_system_bridge.o $(BUILD_DIR)/stdlib/http.o $(BUILD_DIR)/stdlib/io.o \
+	$(BUILD_DIR)/stdlib/json.o $(BUILD_DIR)/stdlib/harness.o $(BUILD_DIR)/stdlib/buffer.o \
+	$(BUILD_DIR)/stdlib/string.o $(BUILD_DIR)/stdlib/time.o $(BUILD_DIR)/stdlib/system.o \
+	$(BUILD_DIR)/stdlib/math.o
+OBJECTS := $(HOT_OBJECTS) $(filter-out $(HOT_OBJECTS),$(OBJECTS))
 OBJECTS_DEBUG_CORE := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/debug/%.o,$(SOURCES_CORE)) $(patsubst $(SRC_DIR)/jit/%.cpp,$(BUILD_DIR)/debug/jit/%.o,$(SOURCES_JIT))
 OBJECTS_DEBUG_STDLIB := $(patsubst $(STDLIB_SRC)/%.cpp,$(BUILD_DIR)/debug/stdlib/%.o,$(SOURCES_STDLIB))
 OBJECTS_DEBUG := $(OBJECTS_DEBUG_CORE) $(OBJECTS_DEBUG_STDLIB)
@@ -119,6 +128,10 @@ $(BUILD_DIR)/jit/jit_json_parser.o: $(SRC_DIR)/jit/jit_json_parser.cpp | $(BUILD
 	$(CXX) $(CXXFLAGS_HOT) $(INCLUDES) -c $< -o $@
 
 $(BUILD_DIR)/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/stdlib
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+
+STDLIB_HOT_NAMES := buffer harness http io json math string time
+$(patsubst %,$(BUILD_DIR)/stdlib/%.o,$(STDLIB_HOT_NAMES)): $(BUILD_DIR)/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/stdlib
 	$(CXX) $(CXXFLAGS_HOT) $(INCLUDES) -c $< -o $@
 
 # Debug build
