@@ -1,0 +1,60 @@
+import stdlib sync as syn
+import stdlib string as s
+
+mutex = syn.mutexCreate()
+counter = syn.atomicCreate(0)
+channel = syn.channelCreate(4)
+cancel = syn.cancelCreate()
+sem = syn.semCreate(2)
+
+async function producer(id, count) {
+    total = 0
+    i = 0
+    while (i < count) {
+        syn.semWait(sem)
+        syn.mutexLock(mutex)
+        syn.atomicAdd(counter, 1)
+        syn.mutexUnlock(mutex)
+        syn.semPost(sem)
+        syn.channelSend(channel, id * 1000 + i)
+        items = [id, i, i + 1]
+        label = "task-" + id
+        total = total + items[1] + s.byteLength(label)
+        i = i + 1
+    }
+    return total
+}
+
+async function consumer(count) {
+    sum = 0
+    i = 0
+    while (i < count) {
+        value = syn.channelRecv(channel)
+        sum = sum + value
+        i = i + 1
+    }
+    return sum
+}
+
+syn.cancel(cancel)
+cons = consumer(400)
+p1 = producer(1, 100)
+p2 = producer(2, 100)
+p3 = producer(3, 100)
+p4 = producer(4, 100)
+r1 = await p1
+r2 = await p2
+r3 = await p3
+r4 = await p4
+channelTotal = await cons
+
+if (syn.atomicGet(counter) != 400) { print("[FAIL] tsan-async-sync counter") }
+if (channelTotal != 1019800) { print("[FAIL] tsan-async-sync channel") }
+if (r1 + r2 + r3 + r4 != 22200) { print("[FAIL] tsan-async-sync producers") }
+if (syn.iscancelled(cancel) != 1) { print("[FAIL] tsan-async-sync cancel") }
+
+syn.channelFree(channel)
+syn.mutexFree(mutex)
+syn.cancelFree(cancel)
+syn.semFree(sem)
+print("[PASS] tsan-async-sync")

@@ -227,6 +227,13 @@ case "$MODE" in
         ' -- "${@:2}"
         ;;
 
+    tsan-suite)
+        echo "[*] Compiling and running ThreadSanitizer concurrency gate..."
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} tsan"
+        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "python3 tests/concurrency/run_tsan.py --bin ./bin/nevaarize-tsan"
+        echo "[OK] ThreadSanitizer concurrency gate passed."
+        ;;
+
     build-asan)
         echo "[*] Compiling AddressSanitizer/LeakSanitizer binary in sandbox..."
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} asan"
@@ -480,17 +487,7 @@ case "$MODE" in
             bash examples/runExamples.sh
         "
         echo "[*] Running ThreadSanitizer concurrency gate..."
-        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "
-            set -euo pipefail
-            if setarch \"\$(uname -m)\" -R true 2>/dev/null; then
-                for f in tests/golden/07_async_concurrency.nva tests/torture/recursion_and_async_torture.nva; do
-                    setarch \"\$(uname -m)\" -R ./bin/nevaarize-tsan \"\$f\"
-                done
-            else
-                echo '[!] setarch personality unavailable; skipping TSan execution.' >&2
-                exit 1
-            fi
-        "
+        SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "python3 tests/concurrency/run_tsan.py --bin ./bin/nevaarize-tsan"
         echo "[OK] Full verification pipeline passed."
         ;;
 
@@ -529,7 +526,8 @@ case "$MODE" in
         echo "  invariants            Build and run mechanical GC, codegen, and bridge audit invariants"
         echo "  resolver              Run dependency-free numeric/hosts/DNS/HTTP localhost resolver tests"
         echo "  failure-injection     Run low-memory, dead-temp liveness, OOM, and mmap failure tests"
-        echo "  stability             Run engine stability clusters across release, stress-GC, sanitizer, and differential gates"
+        echo "  stability             Run engine stability clusters across release, stress-GC, sanitizer, soak, and differential gates"
+        echo "  tsan-suite            Build and run ThreadSanitizer async, sync, HTTP, and resolver concurrency gate"
         echo "  backend               Run HTTP hardening, lifecycle, logging, metrics, and limit gates"
         echo "  adversarial           Run boundary matrix across JIT, no-opt, evaluator & stress-GC"
         echo "  examples-stress       Run full example corpus under STRESS_GC"

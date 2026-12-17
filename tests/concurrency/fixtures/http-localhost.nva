@@ -1,0 +1,55 @@
+import stdlib http as http
+import stdlib harness as h
+
+func handleHealth(req) {
+    return "ok"
+}
+
+func handleEcho(req) {
+    h.metricAdd("tsan_requests", 1)
+    return http.Response(200, {"Content-Type": "application/json"}, {
+        "path": req["path"],
+        "body": req["body"],
+        "n": req["query"]["n"]
+    })
+}
+
+server = http.Server(0)
+http.Route(server, "GET", "/health", handleHealth)
+http.Route(server, "GET", "/echo", handleEcho)
+http.Route(server, "POST", "/echo", handleEcho)
+port = http.ListenAsync(server)
+
+async function worker(id, port) {
+    ok = 0
+    i = 0
+    while (i < 8) {
+        if (i % 2 == 0) {
+            resp = http.Get("http://localhost:" + port + "/echo?n=" + str(i))
+            if (resp["status"] == 200 && resp["body"] != "") { ok = ok + 1 }
+        } else {
+            body = "payload-" + str(id) + "-" + str(i)
+            resp2 = http.Post("http://127.0.0.1:" + port + "/echo?n=" + str(i), body, "text/plain")
+            if (resp2["status"] == 200 && resp2["body"] != "") { ok = ok + 1 }
+        }
+        stats = http.Stats(server)
+        if (stats["active"] >= 0) { ok = ok + 0 }
+        i = i + 1
+    }
+    return ok
+}
+
+w1 = worker(1, port)
+w2 = worker(2, port)
+w3 = worker(3, port)
+w4 = worker(4, port)
+r1 = await w1
+r2 = await w2
+r3 = await w3
+r4 = await w4
+statsFinal = http.Stats(server)
+stopped = http.Stop(server)
+if (r1 + r2 + r3 + r4 != 32) { print("[FAIL] tsan-http-localhost workers") }
+if (statsFinal["completed"] < 32) { print("[FAIL] tsan-http-localhost stats") }
+if (stopped != 1) { print("[FAIL] tsan-http-localhost stop") }
+print("[PASS] tsan-http-localhost")

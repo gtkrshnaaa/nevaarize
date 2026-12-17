@@ -1,0 +1,60 @@
+struct Envelope {
+    tag,
+    payload
+}
+
+async function mayFail(flag) {
+    items = [flag, flag + 1, flag + 2]
+    env = Envelope("task", {"flag": flag, "items": items})
+    if (flag % 2 == 0) {
+        throw env
+    }
+    return env
+}
+
+async function allocWorker(seed) {
+    total = 0
+    i = 0
+    while (i < 40) {
+        arr = [seed, i, seed + i]
+        txt = "worker-" + str(seed) + "-" + str(i)
+        total = total + arr[2] + len(txt)
+        i = i + 1
+    }
+    return total
+}
+
+caught = 0
+t0 = mayFail(0)
+t1 = mayFail(1)
+t2 = mayFail(2)
+t3 = mayFail(3)
+try {
+    a0 = await t0
+    print("[FAIL] tsan-async-errors unexpected0")
+} catch (e0) {
+    if (type(e0) == 7) { caught = caught + 1 }
+}
+v1 = await t1
+try {
+    a2 = await t2
+    print("[FAIL] tsan-async-errors unexpected2")
+} catch (e2) {
+    if (type(e2) == 7) { caught = caught + 1 }
+}
+v3 = await t3
+if (caught != 2 || v1.tag != "task" || v3.payload["flag"] != 3) {
+    print("[FAIL] tsan-async-errors clone")
+}
+
+g1 = allocWorker(1)
+g2 = allocWorker(2)
+g3 = allocWorker(3)
+g4 = allocWorker(4)
+a1 = await g1
+a2 = await g2
+a3 = await g3
+a4 = await g4
+total = a1 + a2 + a3 + a4
+if (total <= 0) { print("[FAIL] tsan-async-errors alloc") }
+print("[PASS] tsan-async-errors")

@@ -1975,7 +1975,7 @@ bool HTTPServer::bindAndListen() {
     if (port_ < 0 || port_ > 65535) {
         throw std::runtime_error("Invalid HTTP server port: " + std::to_string(port_));
     }
-    if (serverSocket_ >= 0) return true;
+    if (serverSocket_.load() >= 0) return true;
 
     std::vector<nevaarize::stdlib::ResolvedEndpoint> endpoints =
         nevaarize::stdlib::resolveHostAddresses(bindAddress_, port_, true);
@@ -2014,7 +2014,7 @@ bool HTTPServer::bindAndListen() {
     if (boundSocket < 0) {
         throw std::runtime_error("Failed to bind HTTP server to " + bindAddress_ + ":" + std::to_string(port_));
     }
-    serverSocket_ = boundSocket;
+    serverSocket_.store(boundSocket);
     if (wakePipeRead_ < 0 || wakePipeWrite_ < 0) {
         int pipeFds[2] = {-1, -1};
         if (::pipe(pipeFds) == 0) {
@@ -2036,7 +2036,7 @@ void HTTPServer::acceptLoop() {
 #ifdef __linux__
     std::vector<size_t> readyIdleIndices;
     while (running_.load()) {
-        int sock = serverSocket_;
+        int sock = serverSocket_.load();
         if (sock < 0) break;
         std::vector<std::shared_ptr<ClientConnection>> watched;
         {
@@ -2186,7 +2186,7 @@ void HTTPServer::run() {
         serverThread_.join();
         return;
     }
-    if (!running_.load() && serverSocket_ < 0) {
+    if (!running_.load() && serverSocket_.load() < 0) {
         bindAndListen();
     }
     acceptLoop();
@@ -2196,7 +2196,7 @@ bool HTTPServer::startAsync() {
     if (running_.load() && serverThread_.joinable()) {
         return true;
     }
-    if (serverSocket_ < 0) {
+    if (serverSocket_.load() < 0) {
         bindAndListen();
     }
     serverThread_ = std::thread(&HTTPServer::acceptLoop, this);
@@ -2207,16 +2207,21 @@ void HTTPServer::stop() {
     running_.store(false);
     wakePoller();
 #ifdef __linux__
-    int sock = serverSocket_;
+    int sock = serverSocket_.exchange(-1, std::memory_order_acq_rel);
     if (sock >= 0) {
-        serverSocket_ = -1;
         ::shutdown(sock, SHUT_RDWR);
-        ::close(sock);
     }
+#else
+    int sock = -1;
 #endif
     if (serverThread_.joinable()) {
         serverThread_.join();
     }
+#ifdef __linux__
+    if (sock >= 0) {
+        ::close(sock);
+    }
+#endif
     std::vector<std::shared_ptr<ClientConnection>> idleToClose;
     {
         std::lock_guard<std::mutex> lock(idleMutex_);

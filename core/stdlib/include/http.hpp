@@ -421,7 +421,7 @@ public:
 
 private:
     int port_;
-    int serverSocket_;
+    std::atomic<int> serverSocket_;
     std::string bindAddress_;
     size_t maxHeaderBytes_;
     size_t maxBodyBytes_;

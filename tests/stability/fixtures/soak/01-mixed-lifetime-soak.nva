@@ -1,0 +1,72 @@
+import stdlib json as j
+import stdlib buffer as b
+import stdlib string as s
+import stdlib sync as syn
+
+async function asyncWork(seed) {
+    total = seed
+    i = 0
+    while (i < 32) {
+        arr = [seed, i, seed + i, i * 2]
+        total = total + arr[1] + arr[2] - arr[0]
+        i = i + 1
+    }
+    return total
+}
+
+total = 0
+i = 0
+while (i < 4000) {
+    arr = []
+    k = 0
+    while (k < 8) {
+        arr.push(i + k)
+        k = k + 1
+    }
+    mp = {"i": i, "arr": arr}
+    txt = j.Stringify(mp)
+    parsed = j.ParseJSONString(txt)
+    total = total + parsed["i"] + parsed["arr"][0]
+    buf = b.create(16)
+    b.append(buf, txt)
+    b.appendInt(buf, i)
+    bufText = b.toString(buf)
+    total = total + s.byteLength(bufText)
+    b.free(buf)
+    stream = j.StreamCreate()
+    j.StreamFeed(stream, txt)
+    j.StreamFinish(stream)
+    value = j.StreamValue(stream)
+    if (type(value) != 6) { print("[FAIL] soak stream") }
+    j.StreamFree(stream)
+    view = s.viewRoot(txt)
+    sub = s.viewSlice(view, 0, 4)
+    total = total + s.viewLength(sub)
+    s.viewFree(sub)
+    s.viewFree(view)
+    if (i % 250 == 0) {
+        task = asyncWork(i)
+        taskResult = await task
+        total = total + taskResult
+    }
+    i = i + 1
+}
+
+sem = syn.semCreate(2)
+t1 = asyncWork(1)
+t2 = asyncWork(2)
+t3 = asyncWork(3)
+t4 = asyncWork(4)
+syn.semWait(sem)
+syn.semPost(sem)
+syn.semFree(sem)
+r1 = await t1
+r2 = await t2
+r3 = await t3
+r4 = await t4
+total = total + r1 + r2 + r3 + r4
+if (total > 0) {
+    print("[PASS] stability-soak")
+} else {
+    print("[FAIL] stability-soak")
+}

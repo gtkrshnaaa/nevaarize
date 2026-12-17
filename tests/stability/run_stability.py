@@ -410,6 +410,23 @@ def cluster_grammar_matrix(
     return results
 
 
+def cluster_soak(
+    release_bin: Path,
+    stress_bin: Path,
+    asan_bin: Path,
+) -> list[tuple[str, bool, str]]:
+    result = run(
+        [sys.executable, "tests/stability/run_soak.py",
+         "--bin", str(release_bin), "--stress-bin", str(stress_bin),
+         "--asan-bin", str(asan_bin)],
+        timeout=300,
+    )
+    fault = fault_detail(result)
+    ok = fault == "" and result.rc == 0 and "[PASS] bounded memory soak" in result.out
+    return [("bounded memory mixed-lifetime soak", ok,
+             fault or ("" if ok else f"exit={result.rc} output={tail(result)}"))]
+
+
 def cluster_differential(binary: Path, count: int) -> list[tuple[str, bool, str]]:
     result = run(
         [sys.executable, "tests/differential/diff_runner.py",
@@ -486,6 +503,8 @@ def main() -> int:
                                          args.fault_max_index)),
         ("full-grammar-matrix",
          lambda: cluster_grammar_matrix(binary, stress_bin, asan_bin, ubsan_bin)),
+        ("bounded-soak-and-memory",
+         lambda: cluster_soak(binary, stress_bin, asan_bin)),
         ("differential-parity", lambda: cluster_differential(binary, args.diff_count)),
         ("regression-and-backend", lambda: cluster_regression(binary)),
     )
