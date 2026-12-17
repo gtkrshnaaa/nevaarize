@@ -45,11 +45,13 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 - Mechanical invariants cover GC roots/frames, codegen buffers, executable memory, allocating bridge guard coverage (`84` guarded entrypoints), longjmp error-path safety (`239` direct raise sites), fail-closed runtime handles (`105` invariants), and the bounded state-machine soundness model checker (`318` invariants across 47 states).
 - Docker sandbox enforces 50% free CPU/RAM budgets and swap-thrash protection for every build, test, and benchmark invocation.
 - Extended concurrency and soak gates are active: `tests/concurrency/run_tsan.py` covers async/sync/HTTP/resolver paths under ThreadSanitizer, and `tests/stability/run_soak.py` enforces bounded mixed-lifetime allocation churn under a hard GC budget and peak RSS cap.
+- Syntax validator hardening covers every frontend layer: the lexer rejects invalid escapes, raw control characters, newline/trailing escape forms, and malformed numeric literals while sanitizing diagnostics; the parser enforces `return`, `throw`, and `import` terminators, function-scoped `return`, struct field separators, and duplicate parameter/field checks; the `-grammar` analyzer covers all built-ins, all `17` stdlib modules with case-insensitive method metadata, recursive relative local imports with imported-file diagnostics, and duplicate declarations. `tests/validator/run_validator_tests.py` runs `41/41` deterministic valid and invalid fixtures through both `-grammar` and runtime paths and is wired into `./scripts/test.sh validator` and full verification.
 
 ## 3. Current Verification Commands
 
 ```bash
 ./scripts/test.sh verify
+./scripts/test.sh validator
 ./scripts/test.sh stability
 ./scripts/test.sh adequacy
 ./scripts/test.sh backend
@@ -74,4 +76,4 @@ These items are explicitly optional extensions beyond the current 100/100 backen
 
 ## 5. Acceptance Gates
 
-Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.
+Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, validator fixtures `41/41`, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.
