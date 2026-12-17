@@ -467,7 +467,7 @@ case "$MODE" in
                 echo '[!] valgrind not installed in fallback image; ASan+LSan+UBSan checks already executed.'
             fi
             NEVAARIZE_GC_VERIFY=1 python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-stress-gc --jobs 4 --timeout 60
-            python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-asan --jobs 2 --timeout 90
+            ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-asan --jobs 1 --timeout 90
             python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-ubsan --jobs 2 --timeout 90
             bash examples/runExamples.sh
         "
