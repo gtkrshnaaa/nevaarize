@@ -58,6 +58,7 @@ private:
     size_t parseDepth = 0;
     size_t maxParseDepth = 0;
     int loopDepth = 0;
+    int functionDepth = 0;
 
     // Token navigation
     const Token& peek() const;
@@ -73,6 +74,8 @@ private:
     std::string formatError(const Token& tok, const std::string& message) const;
     void error(const Token& tok, const std::string& message);
     void synchronize();
+    bool requireStatementEnd(const std::string& context);
+    void skipStatementRemainder();
 
     // Skip insignificant newlines
     void skipNewlines();

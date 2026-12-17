@@ -8,7 +8,9 @@
  */
 
 #include "parser.hpp"
+#include "diagnostic_text.hpp"
 #include <functional>
+#include <unordered_set>
 
 namespace nevaarize {
 
@@ -69,7 +71,8 @@ bool Parser::matchAny(std::initializer_list<TokenType> types) {
 Token Parser::consume(TokenType type, const std::string& message) {
     if (check(type)) return advance();
 
-    std::string text = message + " (got '" + std::string(peek().lexeme) + "')";
+    std::string text = message + " (got '" +
+                       nevaarize::diagnostic_text::sanitize(peek().lexeme) + "')";
     error(peek(), text);
 
     return Token(TokenType::ERROR, "", peek().line, peek().column);
@@ -105,24 +108,18 @@ std::string Parser::formatError(const Token& tok, const std::string& message) co
     }
     
     std::string_view errorLineView = source.substr(lineStart, lineEnd - lineStart);
-    
+    std::string displayLine = nevaarize::diagnostic_text::sanitize(errorLineView);
+
     // Format visual pointer
     out += "  \033[34m|\033[0m\n";
     out += "  \033[34m|\033[0m ";
-    out.append(errorLineView);
+    out.append(displayLine);
     out += "\n";
     out += "  \033[34m|\033[0m ";
-    
-    // Calculate pointer position taking into account leading spaces
+
     size_t colOffset = (tok.column > 1) ? static_cast<size_t>(tok.column - 1) : 0;
-    for (size_t i = 0; i < colOffset; i++) {
-        if (i < errorLineView.size() && errorLineView[i] == '\t') {
-            out.push_back('\t');
-        } else {
-            out.push_back(' ');
-        }
-    }
-    
+    out.append(nevaarize::diagnostic_text::pointerPrefix(errorLineView, colOffset));
+
     // Use token length for pointer if possible, otherwise just one ^
     size_t pointerLen = tok.lexeme.length();
     if (pointerLen == 0) pointerLen = 1;
@@ -162,6 +159,23 @@ void Parser::synchronize() {
 
 void Parser::skipNewlines() {
     while (match(TokenType::NEWLINE) || match(TokenType::SEMICOLON)) {}
+}
+
+void Parser::skipStatementRemainder() {
+    while (!isAtEnd() && !check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+           !check(TokenType::RBRACE)) {
+        advance();
+    }
+}
+
+bool Parser::requireStatementEnd(const std::string& context) {
+    if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+        !check(TokenType::RBRACE) && !isAtEnd()) {
+        error(peek(), "Unexpected token after " + context);
+        skipStatementRemainder();
+        return false;
+    }
+    return true;
 }
 
 NodeIndex Parser::parse() {
@@ -227,9 +241,16 @@ NodeIndex Parser::funcDeclaration(bool isAsync) {
     node.name = std::string(nameToken.lexeme);
 
     if (!check(TokenType::RPAREN)) {
+        std::unordered_set<std::string> seenParams;
         do {
             Token param = consume(TokenType::IDENTIFIER, "Expected parameter name");
-            node.paramNames.push_back(std::string(param.lexeme));
+            if (param.type == TokenType::IDENTIFIER) {
+                std::string paramName(param.lexeme);
+                if (!seenParams.insert(paramName).second) {
+                    error(param, "Duplicate parameter name '" + paramName + "'");
+                }
+                node.paramNames.push_back(std::move(paramName));
+            }
         } while (match(TokenType::COMMA));
     }
     consume(TokenType::RPAREN, "Expected ')' after parameters");
@@ -237,8 +258,11 @@ NodeIndex Parser::funcDeclaration(bool isAsync) {
     skipNewlines();
     consume(TokenType::LBRACE, "Expected '{' before function body");
     int savedLoopDepth = loopDepth;
+    int savedFunctionDepth = functionDepth;
     loopDepth = 0;
+    functionDepth++;
     node.left = block();
+    functionDepth = savedFunctionDepth;
     loopDepth = savedLoopDepth;
 
     return ast.addNode(std::move(node));
@@ -254,18 +278,26 @@ NodeIndex Parser::structDeclaration() {
     consume(TokenType::LBRACE, "Expected '{' before struct fields");
     skipNewlines();
 
+    std::unordered_set<std::string> seenFields;
     while (!check(TokenType::RBRACE) && !isAtEnd()) {
-        size_t beforePos = current;
         Token field = consume(TokenType::IDENTIFIER, "Expected field name");
         if (field.type == TokenType::IDENTIFIER) {
-            node.paramNames.push_back(std::string(field.lexeme));
+            std::string fieldName(field.lexeme);
+            if (!seenFields.insert(fieldName).second) {
+                error(field, "Duplicate struct field '" + fieldName + "'");
+            }
+            node.paramNames.push_back(std::move(fieldName));
         }
 
-        if (!check(TokenType::RBRACE)) {
-            match(TokenType::COMMA);
-        }
-        if (current == beforePos && !isAtEnd()) {
-            advance();
+        if (match(TokenType::COMMA)) {
+            skipNewlines();
+        } else if (check(TokenType::RBRACE) || isAtEnd()) {
+            break;
+        } else if (match(TokenType::NEWLINE) || match(TokenType::SEMICOLON)) {
+            skipNewlines();
+        } else {
+            error(peek(), "Expected ',' or newline after struct field");
+            skipStatementRemainder();
         }
         skipNewlines();
     }
@@ -291,6 +323,9 @@ NodeIndex Parser::importStatement() {
         ASTNode node(NodeType::IMPORT_STDLIB, first.line, first.column);
         node.name = std::string(libName.lexeme);
         node.paramNames.push_back(std::string(alias.lexeme));
+        if (!requireStatementEnd("import statement")) {
+            return INVALID_NODE;
+        }
 
         return ast.addNode(std::move(node));
     } else if (match(TokenType::STRING)) {
@@ -305,6 +340,9 @@ NodeIndex Parser::importStatement() {
         }
         node.name = std::string(path);
         node.paramNames.push_back(std::string(alias.lexeme));
+        if (!requireStatementEnd("import statement")) {
+            return INVALID_NODE;
+        }
 
         return ast.addNode(std::move(node));
     }
@@ -501,6 +539,9 @@ NodeIndex Parser::throwStatement() {
     
     ASTNode node(NodeType::THROW_STMT, throwToken.line, throwToken.column);
     node.left = expression();
+    if (!requireStatementEnd("throw statement")) {
+        return INVALID_NODE;
+    }
     
     return ast.addNode(std::move(node));
 }
@@ -510,8 +551,16 @@ NodeIndex Parser::returnStatement() {
 
     ASTNode node(NodeType::RETURN_STMT, retToken.line, retToken.column);
 
-    if (!check(TokenType::NEWLINE) && !check(TokenType::RBRACE) && !isAtEnd()) {
+    if (functionDepth <= 0) {
+        error(retToken, "'return' used outside of a function");
+    }
+
+    if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
+        !check(TokenType::RBRACE) && !isAtEnd()) {
         node.left = expression();
+    }
+    if (!requireStatementEnd("return statement")) {
+        return INVALID_NODE;
     }
 
     return ast.addNode(std::move(node));
@@ -567,13 +616,7 @@ NodeIndex Parser::assignmentOrExprStmt() {
     }
 
     auto requireStmtEnd = [this]() -> bool {
-        if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
-            !check(TokenType::RBRACE) && !isAtEnd()) {
-            error(peek(), "Unexpected token after statement");
-            synchronize();
-            return false;
-        }
-        return true;
+        return requireStatementEnd("statement");
     };
 
     if (match(TokenType::EQUAL)) {
@@ -863,7 +906,12 @@ NodeIndex Parser::postfix() {
             node.children = std::move(args);
             expr = ast.addNode(std::move(node));
         } else if (match(TokenType::DOT)) {
-            Token memberToken = consume(TokenType::IDENTIFIER, "Expected member name after '.'");
+            Token memberToken;
+            if (check(TokenType::IDENTIFIER) || check(TokenType::AWAIT)) {
+                memberToken = advance();
+            } else {
+                memberToken = consume(TokenType::IDENTIFIER, "Expected member name after '.'");
+            }
 
             ASTNode node(NodeType::MEMBER_ACCESS, memberToken.line, memberToken.column);
             node.left = expr;
