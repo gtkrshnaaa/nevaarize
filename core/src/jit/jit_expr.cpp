@@ -3819,6 +3819,37 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'sync'");
                         }
 
+                        if (moduleName == "orchestrator") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                            auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                                if (slots.size() > static_cast<size_t>(requiredArgs)) {
+                                    slots.resize(static_cast<size_t>(requiredArgs));
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            };
+                            if (lowerName == "create") return dispatch(reinterpret_cast<uint64_t>(jit_orch_create), 2, 0);
+                            if (lowerName == "setcwd") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_cwd), 2, 0);
+                            if (lowerName == "setenv") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_env), 3, 0);
+                            if (lowerName == "settimeout") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_timeout), 2, 0);
+                            if (lowerName == "setmaxoutputbytes") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_max_output), 2, 0);
+                            if (lowerName == "setcanceltoken") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_cancel_token), 2, 0);
+                            if (lowerName == "start") return dispatch(reinterpret_cast<uint64_t>(jit_orch_start), 1, 0);
+                            if (lowerName == "status") return dispatch(reinterpret_cast<uint64_t>(jit_orch_status), 1, 6);
+                            if (lowerName == "wait") return dispatch(reinterpret_cast<uint64_t>(jit_orch_wait), 2, 6);
+                            if (lowerName == "readstdout") return dispatch(reinterpret_cast<uint64_t>(jit_orch_read_stdout), 2, 4);
+                            if (lowerName == "readstderr") return dispatch(reinterpret_cast<uint64_t>(jit_orch_read_stderr), 2, 4);
+                            if (lowerName == "signal") return dispatch(reinterpret_cast<uint64_t>(jit_orch_signal), 2, 0);
+                            if (lowerName == "cancel") return dispatch(reinterpret_cast<uint64_t>(jit_orch_cancel), 2, 6);
+                            if (lowerName == "close") return dispatch(reinterpret_cast<uint64_t>(jit_orch_close), 1, 0);
+                            if (lowerName == "activecount") return dispatch(reinterpret_cast<uint64_t>(jit_orch_active_count), 0, 0);
+                            if (lowerName == "health") return dispatch(reinterpret_cast<uint64_t>(jit_orch_health), 0, 6);
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'orchestrator'");
+                        }
+
                         if (moduleName == "ai") {
                             jit_csv_source_dir = sourceDir;
                             if (memberName == "Zeros" || memberName == "zeros") {

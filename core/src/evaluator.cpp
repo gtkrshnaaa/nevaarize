@@ -29,6 +29,7 @@
 #include "system.hpp"
 #include "net.hpp"
 #include "sync.hpp"
+#include "orchestrator.hpp"
 #include "simd.hpp"
 #include "crypto.hpp"
 #include <algorithm>
@@ -1365,6 +1366,73 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "atomicset") return Value::fromInt(runtime.atomicSet(argInt(0), argInt(1)));
         if (lowerMethod == "atomiccas") return Value::fromInt(runtime.atomicCompareSwap(argInt(0), argInt(1), argInt(2)));
         throw RuntimeError("Unknown sync method: " + method);
+    }
+
+    if (moduleName == "orchestrator") {
+        auto& runtime = nevaarize::stdlib::OrchestratorRuntime::instance();
+        auto statusToValue = [&](const nevaarize::stdlib::OrchestratorStatus& st) -> Value {
+            auto map = makeValueMap();
+            map->entries[Value::fromString("handle")] = Value::fromInt(st.handle);
+            map->entries[Value::fromString("state")] = Value::fromString(st.state);
+            map->entries[Value::fromString("finished")] = Value::fromBool(st.finished);
+            map->entries[Value::fromString("running")] = Value::fromBool(st.running);
+            map->entries[Value::fromString("pid")] = Value::fromInt(st.pid);
+            map->entries[Value::fromString("exitCode")] = Value::fromInt(st.exitCode);
+            map->entries[Value::fromString("signal")] = Value::fromInt(st.signal);
+            map->entries[Value::fromString("timedOut")] = Value::fromBool(st.timedOut);
+            map->entries[Value::fromString("cancelled")] = Value::fromBool(st.cancelled);
+            map->entries[Value::fromString("outputTruncated")] = Value::fromBool(st.outputTruncated);
+            map->entries[Value::fromString("outputDroppedBytes")] = Value::fromInt(st.outputDroppedBytes);
+            map->entries[Value::fromString("stdoutBytes")] = Value::fromInt(st.stdoutBytes);
+            map->entries[Value::fromString("stderrBytes")] = Value::fromInt(st.stderrBytes);
+            map->entries[Value::fromString("stdoutBuffered")] = Value::fromInt(st.stdoutBuffered);
+            map->entries[Value::fromString("stderrBuffered")] = Value::fromInt(st.stderrBuffered);
+            map->entries[Value::fromString("elapsedMs")] = Value::fromInt(st.elapsedMs);
+            map->entries[Value::fromString("error")] = Value::fromString(st.error);
+            return Value::fromMap(std::move(map));
+        };
+        auto healthToValue = [&](const nevaarize::stdlib::OrchestratorHealth& health) -> Value {
+            auto map = makeValueMap();
+            map->entries[Value::fromString("healthy")] = Value::fromBool(health.healthy);
+            map->entries[Value::fromString("activeJobs")] = Value::fromInt(health.activeJobs);
+            map->entries[Value::fromString("runningJobs")] = Value::fromInt(health.runningJobs);
+            map->entries[Value::fromString("openJobs")] = Value::fromInt(health.openJobs);
+            map->entries[Value::fromString("maxJobs")] = Value::fromInt(health.maxJobs);
+            map->entries[Value::fromString("maxOutputBytes")] = Value::fromInt(health.maxOutputBytes);
+            map->entries[Value::fromString("defaultTimeoutMs")] = Value::fromInt(health.defaultTimeoutMs);
+            map->entries[Value::fromString("shutdownGraceMs")] = Value::fromInt(health.shutdownGraceMs);
+            map->entries[Value::fromString("totalStarted")] = Value::fromInt(health.totalStarted);
+            map->entries[Value::fromString("totalFinished")] = Value::fromInt(health.totalFinished);
+            map->entries[Value::fromString("totalTimedOut")] = Value::fromInt(health.totalTimedOut);
+            map->entries[Value::fromString("totalCancelled")] = Value::fromInt(health.totalCancelled);
+            map->entries[Value::fromString("droppedOutputBytes")] = Value::fromInt(health.droppedOutputBytes);
+            return Value::fromMap(std::move(map));
+        };
+        if (lowerMethod == "create") {
+            std::vector<std::string> processArgs;
+            if (args.size() > 1 && args[1].isArray() && args[1].arrayVal) {
+                for (const auto& item : *args[1].arrayVal) {
+                    if (item.isString() && item.stringVal) processArgs.push_back(*item.stringVal);
+                }
+            }
+            return Value::fromInt(runtime.create(argString(0), processArgs));
+        }
+        if (lowerMethod == "setcwd") return Value::fromInt(runtime.setCwd(argInt(0), argString(1)));
+        if (lowerMethod == "setenv") return Value::fromInt(runtime.setEnv(argInt(0), argString(1), argString(2)));
+        if (lowerMethod == "settimeout") return Value::fromInt(runtime.setTimeout(argInt(0), argInt(1)));
+        if (lowerMethod == "setmaxoutputbytes") return Value::fromInt(runtime.setMaxOutputBytes(argInt(0), argInt(1)));
+        if (lowerMethod == "setcanceltoken") return Value::fromInt(runtime.setCancelToken(argInt(0), argInt(1)));
+        if (lowerMethod == "start") return Value::fromInt(runtime.start(argInt(0)));
+        if (lowerMethod == "status") return statusToValue(runtime.status(argInt(0)));
+        if (lowerMethod == "wait") return statusToValue(runtime.wait(argInt(0), argInt(1)));
+        if (lowerMethod == "readstdout") return Value::fromString(runtime.readStdout(argInt(0), argInt(1)));
+        if (lowerMethod == "readstderr") return Value::fromString(runtime.readStderr(argInt(0), argInt(1)));
+        if (lowerMethod == "signal") return Value::fromInt(runtime.signal(argInt(0), argInt(1)));
+        if (lowerMethod == "cancel") return statusToValue(runtime.cancel(argInt(0), argInt(1)));
+        if (lowerMethod == "close") return Value::fromInt(runtime.close(argInt(0)));
+        if (lowerMethod == "activecount") return Value::fromInt(runtime.activeCount());
+        if (lowerMethod == "health") return healthToValue(runtime.health());
+        throw RuntimeError("Unknown orchestrator method: " + method);
     }
 
     if (moduleName == "buffer") {

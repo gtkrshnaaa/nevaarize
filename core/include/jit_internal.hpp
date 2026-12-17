@@ -794,6 +794,23 @@ extern "C" int64_t jit_sync_atomic_get(int64_t handle);
 extern "C" int64_t jit_sync_atomic_set(int64_t handle, int64_t value);
 extern "C" int64_t jit_sync_atomic_cas(int64_t handle, int64_t expected, int64_t desired);
 
+extern "C" int64_t jit_orch_create(const char* program, void* argsPtr);
+extern "C" int64_t jit_orch_set_cwd(int64_t handle, const char* path);
+extern "C" int64_t jit_orch_set_env(int64_t handle, const char* name, const char* value);
+extern "C" int64_t jit_orch_set_timeout(int64_t handle, int64_t timeoutMs);
+extern "C" int64_t jit_orch_set_max_output(int64_t handle, int64_t maxBytes);
+extern "C" int64_t jit_orch_set_cancel_token(int64_t handle, int64_t tokenHandle);
+extern "C" int64_t jit_orch_start(int64_t handle);
+extern "C" void* jit_orch_status(int64_t handle);
+extern "C" void* jit_orch_wait(int64_t handle, int64_t timeoutMs);
+extern "C" void* jit_orch_read_stdout(int64_t handle, int64_t maxBytes);
+extern "C" void* jit_orch_read_stderr(int64_t handle, int64_t maxBytes);
+extern "C" int64_t jit_orch_signal(int64_t handle, int64_t signalNumber);
+extern "C" void* jit_orch_cancel(int64_t handle, int64_t graceMs);
+extern "C" int64_t jit_orch_close(int64_t handle);
+extern "C" int64_t jit_orch_active_count();
+extern "C" void* jit_orch_health();
+
 extern "C" [[noreturn]] void jit_throw_arithmetic_error(int64_t isOverflow);
 
 namespace nevaarize {
