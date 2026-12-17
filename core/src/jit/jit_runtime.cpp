@@ -450,10 +450,25 @@ extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count) {
 __attribute__((noinline))
 #endif
 static void jit_gc_alloc_failed(size_t bytes, const char* context) {
-    std::string message = "Out of memory while allocating ";
-    message += context ? context : "runtime value";
-    message += " (" + std::to_string(bytes) + " bytes)";
-    jit_raise_runtime_error(message.c_str());
+    char message[192];
+    size_t pos = 0;
+    auto append = [&](const char* text) {
+        while (*text && pos + 1 < sizeof(message)) message[pos++] = *text++;
+    };
+    char digits[24];
+    size_t digitCount = 0;
+    size_t value = bytes;
+    do {
+        digits[digitCount++] = static_cast<char>('0' + (value % 10));
+        value /= 10;
+    } while (value != 0);
+    append("Out of memory while allocating ");
+    append(context ? context : "runtime value");
+    append(" (");
+    while (digitCount > 0 && pos + 1 < sizeof(message)) message[pos++] = digits[--digitCount];
+    append(" bytes)");
+    message[pos] = '\0';
+    jit_raise_runtime_error(message);
 }
 
 static void* jit_gc_alloc(size_t bytes, const char* context) {
