@@ -1698,6 +1698,25 @@ uint32_t jit_register_map_literal_template_json(const JitMapLiteralTemplate* tpl
         std::memcpy(destination, source, length);
         return;
     }
+    if (length == sizeof(JITMap) + sizeof(JITMapEntry) * 0) {
+        std::memcpy(dst, src, 32);
+        std::memcpy(dst + 32, src + 32, 16);
+        return;
+    }
+    if (length == sizeof(JITMap) + sizeof(JITMapEntry) * 1) {
+        std::memcpy(dst, src, 32);
+        std::memcpy(dst + 32, src + 32, 32);
+        std::memcpy(dst + 64, src + 64, 8);
+        return;
+    }
+    if (length == sizeof(JITMap) + sizeof(JITMapEntry) * 3) {
+        std::memcpy(dst, src, 32);
+        std::memcpy(dst + 32, src + 32, 32);
+        std::memcpy(dst + 64, src + 64, 32);
+        std::memcpy(dst + 96, src + 96, 16);
+        std::memcpy(dst + 112, src + 112, 8);
+        return;
+    }
     size_t offset = 0;
     while (offset + 32 <= length) {
         std::memcpy(dst + offset, src + offset, 32);

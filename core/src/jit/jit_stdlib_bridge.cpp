@@ -3508,6 +3508,11 @@ struct JitHttpKeyCache {
         size_t length;
     };
 
+    static constexpr size_t RESPONSE_MAP_CAPACITY = 4;
+    static constexpr size_t RESPONSE_MAP_BYTES =
+        sizeof(JITMap) + (RESPONSE_MAP_CAPACITY - 1) * sizeof(JITMapEntry);
+    alignas(8) unsigned char responseTemplate[RESPONSE_MAP_BYTES];
+
     void* method;
     void* path;
     void* body;
@@ -3593,6 +3598,26 @@ struct JitHttpKeyCache {
         addHeader("cookie", 6);
         addHeader("origin", 6);
         addHeader("referer", 7);
+        std::memset(responseTemplate, 0, sizeof(responseTemplate));
+        JITMap* templ = reinterpret_cast<JITMap*>(responseTemplate);
+        templ->magic = JIT_MAP_MAGIC;
+        templ->padding = JIT_MAP_IMMUTABLE_FLAG;
+        templ->capacity = static_cast<int64_t>(RESPONSE_MAP_CAPACITY);
+        templ->size = 4;
+        JITMapEntry* entries = reinterpret_cast<JITMapEntry*>(
+            responseTemplate + offsetof(JITMap, entries));
+        auto setEntry = [&](uint32_t slot, void* key, int64_t value, int8_t valueType) {
+            JITMapEntry& entry = entries[slot];
+            entry.key = reinterpret_cast<int64_t>(key);
+            entry.value = value;
+            entry.state = 1;
+            entry.keyType = 4;
+            entry.valType = valueType;
+        };
+        setEntry(responseMarkerSlot, responseMarker, 1, 0);
+        setEntry(statusSlot, status, 200, 0);
+        setEntry(headersSlot, headers, 0, 6);
+        setEntry(bodySlot, body, 0, 3);
     }
 };
 
@@ -4382,22 +4407,12 @@ extern "C" void* jit_http_response(int64_t status, void* headersPtr,
     void* entries = jitHttpAllocMapRaw(4, false);
     JITMap* map = reinterpret_cast<JITMap*>(
         static_cast<char*>(entries) - offsetof(JITMap, entries));
-    map->padding = JIT_MAP_IMMUTABLE_FLAG;
-    map->size = 4;
-    auto setEntry = [&](uint32_t slot, int64_t key, int64_t value, int8_t valueType) {
-        JITMapEntry& entry = map->entries[slot];
-        entry.key = key;
-        entry.value = value;
-        entry.state = 1;
-        entry.keyType = 4;
-        entry.valType = valueType;
-    };
-    setEntry(cache.responseMarkerSlot, reinterpret_cast<int64_t>(cache.responseMarker), 1, 0);
-    setEntry(cache.statusSlot, reinterpret_cast<int64_t>(cache.status), status, 0);
-    setEntry(cache.headersSlot, reinterpret_cast<int64_t>(cache.headers),
-             reinterpret_cast<int64_t>(headersMap), 6);
-    setEntry(cache.bodySlot, reinterpret_cast<int64_t>(cache.body), bodyVal,
-             static_cast<int8_t>(bodyType));
+    std::memcpy(map, cache.responseTemplate, JitHttpKeyCache::RESPONSE_MAP_BYTES);
+    map->entries[cache.statusSlot].value = status;
+    map->entries[cache.headersSlot].value = reinterpret_cast<int64_t>(headersMap);
+    JITMapEntry& bodyEntry = map->entries[cache.bodySlot];
+    bodyEntry.value = bodyVal;
+    bodyEntry.valType = static_cast<int8_t>(bodyType);
     return entries;
 }
 
