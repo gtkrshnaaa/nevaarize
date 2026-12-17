@@ -11,12 +11,15 @@
 
 namespace {
 
+thread_local std::vector<JITValueResult> directJsonArrayScratch;
+
 class DirectJSONParser {
 public:
     DirectJSONParser(const char* data, size_t length)
         : source(data), size(length), pos(0), failed(false), depth(0), depthLimit(0) {}
 
     JITValueResult parse() {
+        directJsonArrayScratch.clear();
         nevaarize::stdlib::clearJSONError();
         size_t byteLimit = nevaarize::maxJsonBytesLimit();
         if (byteLimit != 0 && size > byteLimit) {
@@ -176,7 +179,7 @@ private:
             return failedResult();
         }
         consume(); // [
-        std::vector<JITValueResult> values;
+        const size_t base = directJsonArrayScratch.size();
         skipWhitespace();
         if (peek() == ']') {
             consume();
@@ -186,40 +189,45 @@ private:
         while (true) {
             JITValueResult value = parseValue();
             if (failed) {
+                directJsonArrayScratch.resize(base);
                 --depth;
                 return failedResult();
             }
-            values.push_back(value);
+            directJsonArrayScratch.push_back(value);
             skipWhitespace();
             char next = peek();
             if (next == ']') {
                 consume();
                 --depth;
+                const size_t count = directJsonArrayScratch.size() - base;
+                const JITValueResult* values = directJsonArrayScratch.data() + base;
                 uint32_t elemType = 0;
-                if (!values.empty()) {
+                if (count != 0) {
                     elemType = static_cast<uint32_t>(values[0].type);
-                    for (size_t i = 1; i < values.size(); ++i) {
+                    for (size_t i = 1; i < count; ++i) {
                         if (values[i].type != values[0].type) {
                             elemType = 255u;
                             break;
                         }
                     }
                 }
-                void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(values.size()), elemType);
+                void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(count), elemType);
                 JITArray* arr = reinterpret_cast<JITArray*>(
                     static_cast<char*>(arrPtr) - offsetof(JITArray, data));
-                for (size_t i = 0; i < values.size(); ++i) {
+                for (size_t i = 0; i < count; ++i) {
                     arr->data[i] = reinterpret_cast<int64_t>(values[i].ptr);
                 }
                 if (elemType == 255u) {
                     uint8_t* tags = jit_array_type_tags(arr);
-                    for (size_t i = 0; i < values.size(); ++i) {
+                    for (size_t i = 0; i < count; ++i) {
                         tags[i] = static_cast<uint8_t>(values[i].type);
                     }
                 }
+                directJsonArrayScratch.resize(base);
                 return {arrPtr, 5};
             }
             if (next != ',') {
+                directJsonArrayScratch.resize(base);
                 fail("expected ',' or ']' in array");
                 --depth;
                 return failedResult();
