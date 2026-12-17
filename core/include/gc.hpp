@@ -327,8 +327,8 @@ static inline void gcMarkStackDefinedForValgrind(const void* addr, size_t len) {
  */
 class GarbageCollector {
 public:
-    static constexpr size_t INITIAL_BYTE_THRESHOLD = 16 * 1024;
-    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 64;
+    static constexpr size_t INITIAL_BYTE_THRESHOLD = 32 * 1024;
+    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 128;
     static constexpr size_t MMAP_THRESHOLD = 64 * 1024;
 
     GarbageCollector()
