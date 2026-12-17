@@ -1207,8 +1207,7 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
     nevaarize::RootHandle arrRoot(jitGC, arr);
     if (index < 0) return static_cast<void*>(arr->data);
     if (index > (1ll << 40)) {
-        std::string message = "Array index exceeds addressable memory: " + std::to_string(index);
-        jit_raise_runtime_error(message.c_str());
+        jit_raise_runtime_error("Array index exceeds addressable memory");
     }
     uint32_t elemType = static_cast<uint32_t>(type);
 

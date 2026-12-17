@@ -2399,21 +2399,32 @@ struct JITAIBinaryView {
     int64_t size = 0;
 };
 
+[[noreturn]] static void jit_ai_raise_shape_mismatch(const char* opName) {
+    char message[96];
+    size_t pos = 0;
+    auto append = [&](const char* text) {
+        while (text && *text && pos + 1 < sizeof(message)) {
+            message[pos++] = *text++;
+        }
+    };
+    append("Tensor shape mismatch in ");
+    append(opName ? opName : "tensor operation");
+    message[pos] = '\0';
+    jit_raise_runtime_error(message);
+}
+
 static JITAIBinaryView jit_ai_binary_view(void* aPtr, void* bPtr, const char* opName) {
     if (!aPtr || !bPtr) jit_raise_runtime_error("Tensor operation requires two arrays");
     JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
     JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
     if (a->size == 0 || b->size == 0) {
         if (a->size == b->size) return {a, b, 0};
-        std::string msg = std::string("Tensor shape mismatch in ") + opName;
-        jit_raise_runtime_error(msg.c_str());
+        jit_ai_raise_shape_mismatch(opName);
     }
     if (a->size == b->size) return {a, b, a->size};
     if (a->size > b->size && a->size % b->size == 0) return {a, b, a->size};
     if (b->size > a->size && b->size % a->size == 0) return {a, b, b->size};
-    std::string msg = std::string("Tensor shape mismatch in ") + opName;
-    jit_raise_runtime_error(msg.c_str());
-    return {a, b, 0};
+    jit_ai_raise_shape_mismatch(opName);
 }
 
 static inline double jit_ai_binary_element(JITArray* arr, int64_t index, int64_t total) {
