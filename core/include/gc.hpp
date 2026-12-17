@@ -325,10 +325,14 @@ public:
         , allocsSinceCollect(0)
         , bytesSinceCollect(0)
         , collectCount(0)
+        , allocLimit(INITIAL_ALLOC_THRESHOLD)
+        , byteLimit(INITIAL_BYTE_THRESHOLD)
         , objectList(nullptr)
         , gcInhibitCount(0)
         , bucketCount(0)
+        , usedSlots(0)
         , tableSize(2048)
+        , tableLoadLimit((2048 * 7) / 10)
         , byteBudget(nevaarize::memoryBudgetBytes()) {
         buckets.assign(tableSize, 0);
         markWorklist.reserve(1024);
@@ -473,34 +477,11 @@ public:
     }
 
     void* allocateDeferred(size_t size) {
-        if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) || size >= (1ull << 62)) {
-            return nullptr;
-        }
-        size_t totalSize = sizeof(GCHeader) + size;
-        if (byteBudget != 0) {
-            if (liveBytes >= byteBudget || size > byteBudget - liveBytes) {
-                return nullptr;
-            }
-        }
-        void* ptr = rawAllocate(totalSize);
-        if (!ptr) return nullptr;
-        GCHeader* header = static_cast<GCHeader*>(ptr);
-        header->sizeAndMark = 0;
-        header->setSize(size);
-        header->next = objectList;
-        objectList = header;
-        uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
-        if (totalSize < MMAP_THRESHOLD) {
-            std::memset(payload, 0, size);
-        }
-        insertPayload(reinterpret_cast<uintptr_t>(payload));
-        liveObjects++;
-        liveBytes += size;
-        totalAllocated += size;
-        allocsSinceCollect++;
-        bytesSinceCollect += totalSize;
-        markSafepointFlagIfNeeded(size);
-        return payload;
+        return allocateDeferredImpl(size, true);
+    }
+
+    void* allocateDeferredNoZero(size_t size) {
+        return allocateDeferredImpl(size, false);
     }
 
     /**
@@ -794,6 +775,8 @@ public:
         sweep(full);
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
+        allocLimit = liveObjects > INITIAL_ALLOC_THRESHOLD ? liveObjects : INITIAL_ALLOC_THRESHOLD;
+        byteLimit = liveBytes > INITIAL_BYTE_THRESHOLD ? liveBytes : INITIAL_BYTE_THRESHOLD;
         nvaSafepointFlag = 0;
         verifyCollectInvariantsOrAbort();
     }
@@ -813,8 +796,6 @@ public:
 #ifdef NEVAARIZE_STRESS_GC
         return allocsSinceCollect >= 2;
 #else
-        size_t byteLimit = std::max(INITIAL_BYTE_THRESHOLD, liveBytes);
-        size_t allocLimit = std::max(INITIAL_ALLOC_THRESHOLD, liveObjects);
         if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit) return true;
         if (byteBudget != 0) {
             size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
@@ -902,20 +883,49 @@ public:
     bool isTrackedPayload(uintptr_t addr) const { return containsPayload(addr); }
 
 private:
+    void* allocateDeferredImpl(size_t size, bool zeroPayload) {
+        if (size >= (1ull << 62)) return nullptr;
+        size_t totalSize = sizeof(GCHeader) + size;
+        if (byteBudget != 0) {
+            if (liveBytes >= byteBudget || size > byteBudget - liveBytes) {
+                return nullptr;
+            }
+        }
+        void* ptr = rawAllocate(totalSize);
+        if (!ptr) return nullptr;
+        GCHeader* header = static_cast<GCHeader*>(ptr);
+        header->sizeAndMark = static_cast<uint64_t>(size);
+        header->next = objectList;
+        objectList = header;
+        uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
+        if (zeroPayload && totalSize < MMAP_THRESHOLD) {
+            std::memset(payload, 0, size);
+        }
+        insertPayload(reinterpret_cast<uintptr_t>(payload));
+        liveObjects++;
+        liveBytes += size;
+        totalAllocated += size;
+        allocsSinceCollect++;
+        bytesSinceCollect += totalSize;
+        markSafepointFlagIfNeeded(size);
+        return payload;
+    }
+
     void markSafepointFlagIfNeeded(size_t allocationSize) {
 #ifdef NEVAARIZE_STRESS_GC
         (void)allocationSize;
         if (allocsSinceCollect >= 2) nvaSafepointFlag = 1;
 #else
-        bool needed = allocsSinceCollect >= INITIAL_ALLOC_THRESHOLD ||
-                      bytesSinceCollect >= INITIAL_BYTE_THRESHOLD;
-        if (!needed && byteBudget != 0 && allocationSize >= 1024) {
+        if (allocsSinceCollect >= allocLimit || bytesSinceCollect >= byteLimit) {
+            nvaSafepointFlag = 1;
+            return;
+        }
+        if (allocationSize >= 1024 && byteBudget != 0) {
             size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
             if (remaining == 0 || bytesSinceCollect >= remaining / 2 || liveBytes >= byteBudget / 8) {
-                needed = true;
+                nvaSafepointFlag = 1;
             }
         }
-        if (needed) nvaSafepointFlag = 1;
 #endif
     }
 
@@ -993,6 +1003,8 @@ private:
             if (bucketCount == 0) {
                 std::fill(buckets.begin(), buckets.end(), EMPTY_BUCKET);
                 tombstoneCount = 0;
+                usedSlots = 0;
+                tableLoadLimit = (tableSize * 7) / 10;
                 return;
             }
             liveScratch.clear();
@@ -1014,6 +1026,8 @@ private:
             }
             bucketCount = newCount;
             tombstoneCount = 0;
+            usedSlots = newCount;
+            tableLoadLimit = (tableSize * 7) / 10;
             return;
         }
         std::vector<uintptr_t> newBuckets(newSize, EMPTY_BUCKET);
@@ -1031,12 +1045,14 @@ private:
         }
         buckets = std::move(newBuckets);
         tableSize = newSize;
+        tableLoadLimit = (newSize * 7) / 10;
         bucketCount = newCount;
+        usedSlots = newCount;
         tombstoneCount = 0;
     }
 
     void insertPayload(uintptr_t addr) {
-        if ((bucketCount + tombstoneCount + 1) * 10 >= tableSize * 7) {
+        if (usedSlots >= tableLoadLimit) {
             size_t nextCap = (bucketCount * 2 >= tableSize) ? tableSize * 2 : tableSize;
             rehashTable(nextCap);
         }
@@ -1051,8 +1067,10 @@ private:
             idx = (idx + 1) & mask;
         }
         size_t target = (firstTombstone != tableSize) ? firstTombstone : idx;
-        if (buckets[target] == TOMBSTONE_BUCKET && tombstoneCount > 0) {
-            tombstoneCount--;
+        if (buckets[target] == TOMBSTONE_BUCKET) {
+            if (tombstoneCount > 0) tombstoneCount--;
+        } else {
+            usedSlots++;
         }
         buckets[target] = addr;
         bucketCount++;
@@ -1089,6 +1107,8 @@ private:
     size_t allocsSinceCollect;
     size_t bytesSinceCollect;
     size_t collectCount;
+    size_t allocLimit;
+    size_t byteLimit;
     GCHeader* objectList;
     std::vector<void**> roots;
     std::vector<GCHeader*> markWorklist;
@@ -1102,8 +1122,10 @@ private:
     std::vector<uintptr_t> liveScratch;
     void* freeLists[POOL_CLASSES] = {};
     size_t bucketCount;
+    size_t usedSlots;
     size_t tombstoneCount = 0;
     size_t tableSize;
+    size_t tableLoadLimit;
     size_t byteBudget = 0;
 };
 
