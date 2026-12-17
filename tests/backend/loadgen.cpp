@@ -39,15 +39,6 @@ bool sendAll(int fd, const std::string& data) {
 bool recvWithTimeout(int fd, std::string& buffer) {
     char chunk[8192];
     for (;;) {
-        pollfd pfd{};
-        pfd.fd = fd;
-        pfd.events = POLLIN;
-        int ready = ::poll(&pfd, 1, 10000);
-        if (ready < 0) {
-            if (errno == EINTR) continue;
-            return false;
-        }
-        if (ready == 0) return false;
         ssize_t n = ::recv(fd, chunk, sizeof(chunk), 0);
         if (n > 0) {
             buffer.append(chunk, static_cast<size_t>(n));
@@ -68,6 +59,10 @@ struct Connection {
         if (fd < 0) return false;
         int nodelay = 1;
         ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+        timeval timeout{};
+        timeout.tv_sec = 10;
+        timeout.tv_usec = 0;
+        ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
         sockaddr_in address{};
         address.sin_family = AF_INET;
         address.sin_port = htons(static_cast<uint16_t>(port));
@@ -87,7 +82,7 @@ struct Connection {
         }
     }
 
-    bool request(int port, const std::string& raw, std::string& headerOut, std::string& bodyOut) {
+    bool request(int port, const std::string& raw) {
         for (int attempt = 0; attempt < 2; ++attempt) {
             if (fd < 0 && !connectTo(port)) return false;
             if (!sendAll(fd, raw)) {
@@ -102,39 +97,74 @@ struct Connection {
                 }
                 headerEnd = buffer.find("\r\n\r\n");
             }
-            std::string headers = buffer.substr(0, headerEnd);
+            const char* data = buffer.data();
             size_t contentLength = 0;
             bool closeConnectionAfter = false;
-            size_t lineStart = headers.find("\r\n");
-            while (lineStart != std::string::npos) {
-                size_t next = headers.find("\r\n", lineStart + 2);
-                std::string line = headers.substr(lineStart + 2,
-                    next == std::string::npos ? std::string::npos : next - (lineStart + 2));
-                size_t colon = line.find(':');
-                if (colon != std::string::npos) {
-                    std::string name = line.substr(0, colon);
-                    for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                    std::string value = line.substr(colon + 1);
-                    size_t b = value.find_first_not_of(" \t");
-                    size_t e = value.find_last_not_of(" \t");
-                    value = b == std::string::npos ? "" : value.substr(b, e - b + 1);
-                    if (name == "content-length") contentLength = static_cast<size_t>(std::stoull(value));
-                    else if (name == "connection") {
-                        for (char& ch : value) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                        if (value.find("close") != std::string::npos) closeConnectionAfter = true;
+            size_t lineStart = buffer.find("\r\n");
+            if (lineStart == std::string::npos || lineStart > headerEnd) {
+                closeConnection();
+                return false;
+            }
+            lineStart += 2;
+            while (lineStart < headerEnd) {
+                size_t lineEnd = buffer.find("\r\n", lineStart);
+                if (lineEnd == std::string::npos || lineEnd > headerEnd) lineEnd = headerEnd;
+                const char* line = data + lineStart;
+                size_t length = lineEnd - lineStart;
+                size_t colon = 0;
+                while (colon < length && line[colon] != ':') ++colon;
+                if (colon < length) {
+                    size_t nameLength = colon;
+                    size_t valueBegin = colon + 1;
+                    size_t valueEnd = length;
+                    while (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) ++valueBegin;
+                    while (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t')) --valueEnd;
+                    auto equalsLower = [&](const char* expected, size_t expectedLength) {
+                        if (nameLength != expectedLength) return false;
+                        for (size_t i = 0; i < nameLength; ++i) {
+                            char ch = line[i];
+                            if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+                            if (ch != expected[i]) return false;
+                        }
+                        return true;
+                    };
+                    if (equalsLower("content-length", 14)) {
+                        size_t parsed = 0;
+                        for (size_t i = valueBegin; i < valueEnd; ++i) {
+                            char ch = line[i];
+                            if (ch < '0' || ch > '9') {
+                                closeConnection();
+                                return false;
+                            }
+                            parsed = parsed * 10 + static_cast<size_t>(ch - '0');
+                        }
+                        contentLength = parsed;
+                    } else if (equalsLower("connection", 10)) {
+                        if (valueEnd - valueBegin >= 5) {
+                            for (size_t i = valueBegin; i + 5 <= valueEnd; ++i) {
+                                static constexpr char kClose[] = "close";
+                                bool match = true;
+                                for (size_t j = 0; j < 5; ++j) {
+                                    char ch = line[i + j];
+                                    if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+                                    if (ch != kClose[j]) { match = false; break; }
+                                }
+                                if (match) { closeConnectionAfter = true; break; }
+                            }
+                        }
                     }
                 }
-                lineStart = next;
+                lineStart = lineEnd + 2;
             }
-            while (buffer.size() < headerEnd + 4 + contentLength) {
+            size_t total = headerEnd + 4 + contentLength;
+            while (buffer.size() < total) {
                 if (!recvWithTimeout(fd, buffer)) {
                     closeConnection();
                     return false;
                 }
             }
-            headerOut = std::move(headers);
-            bodyOut.assign(buffer.data() + headerEnd + 4, contentLength);
-            buffer.erase(0, headerEnd + 4 + contentLength);
+            if (total < buffer.size()) buffer.erase(0, total);
+            else buffer.clear();
             if (closeConnectionAfter) closeConnection();
             return true;
         }
@@ -174,10 +204,8 @@ int main(int argc, char** argv) {
     std::string request = makeRequest(echo);
 
     Connection warmup;
-    std::string header;
-    std::string body;
     for (int i = 0; i < 16; ++i) {
-        if (!warmup.request(port, request, header, body)) {
+        if (!warmup.request(port, request)) {
             std::cerr << "warmup failed\n";
             return 1;
         }
@@ -202,15 +230,14 @@ int main(int argc, char** argv) {
             while (!start.load(std::memory_order_acquire)) {
                 std::this_thread::yield();
             }
+            long long localSuccesses = 0;
+            long long localFailures = 0;
             for (int i = 0; i < count; ++i) {
-                std::string responseHeader;
-                std::string responseBody;
-                if (connection.request(port, request, responseHeader, responseBody)) {
-                    successes.fetch_add(1);
-                } else {
-                    failures.fetch_add(1);
-                }
+                if (connection.request(port, request)) ++localSuccesses;
+                else ++localFailures;
             }
+            successes.fetch_add(localSuccesses, std::memory_order_relaxed);
+            failures.fetch_add(localFailures, std::memory_order_relaxed);
             if (holdMs > 0) {
                 std::unique_lock<std::mutex> lock(completionMutex);
                 completed.fetch_add(1);
