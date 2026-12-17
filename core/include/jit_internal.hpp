@@ -153,6 +153,9 @@ void* jit_alloc_immortal_string(const char* text);
 int64_t jit_register_struct_meta(const std::vector<std::string>& fieldNames);
 const char* jit_intern_field_name(const std::string& name);
 void jit_shutdown_http_servers();
+int64_t jit_safepoint_flag_tls_offset();
+void jit_register_function_constant_return(uint64_t address, const std::string& value);
+bool jit_lookup_function_constant_return(uint64_t address, std::string& value);
 void jit_register_function_request_mask(uint64_t address, uint8_t mask);
 bool jit_lookup_function_request_mask(uint64_t address, uint8_t& mask);
 
@@ -267,8 +270,9 @@ inline void* jit_string_data(void* value) {
     const uint64_t raw = reinterpret_cast<uint64_t>(value);
     if ((raw & 0x7) == 0 && raw >= 0x400000 && raw <= 0x7fffffffffff) {
         uintptr_t headerAddr = static_cast<uintptr_t>(raw - offsetof(JITString, data));
-        bool tracked = jitGC.isTrackedPayload(headerAddr) ||
-            nevaarize::SharedMemoryRegion::instance().contains(reinterpret_cast<const void*>(headerAddr));
+        bool tracked = nevaarize::SharedMemoryRegion::instance().contains(
+                           reinterpret_cast<const void*>(headerAddr)) ||
+                       jitGC.isTrackedPayload(headerAddr);
         if (tracked) {
             const JITString* s = reinterpret_cast<const JITString*>(
                 static_cast<const char*>(value) - offsetof(JITString, data));

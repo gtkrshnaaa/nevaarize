@@ -150,6 +150,8 @@ private:
         std::unordered_set<std::string> visibleGlobals;
         int32_t startStackSlot = 0;
         uint8_t requestFieldMask = 0x1F;
+        bool hasConstantReturn = false;
+        std::string constantReturn;
     };
     std::unordered_map<std::string, FuncInfo> userFunctions;
     std::unordered_map<std::string, VarLocation> topLevelVars;

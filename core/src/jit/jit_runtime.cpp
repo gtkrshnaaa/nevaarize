@@ -413,11 +413,22 @@ extern "C" void jit_gc_frame_pop_rbp(void* rbp) {
     jitGC.popPreciseFrame(rbp);
 }
 
+int64_t jit_safepoint_flag_tls_offset() {
+    uintptr_t address = reinterpret_cast<uintptr_t>(&nevaarize::nvaSafepointFlag);
+    uintptr_t threadPointer = reinterpret_cast<uintptr_t>(__builtin_thread_pointer());
+    return static_cast<int64_t>(address - threadPointer);
+}
+
 extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count) {
     bool prevInJit = in_jit_execution;
     in_jit_execution = false;
     try {
-        jitGC.safepoint(regs, count > 0 ? static_cast<size_t>(count) : 0);
+        if (jitGC.shouldCollectAtSafepoint()) {
+            nevaarize::nvaSafepointFlag = 0;
+            jitGC.safepoint(regs, count > 0 ? static_cast<size_t>(count) : 0);
+        } else if (nevaarize::nvaGcRuntimeGuardDepth == 0 && !jitGC.isGCLocked()) {
+            nevaarize::nvaSafepointFlag = 0;
+        }
     } catch (...) {
         in_jit_execution = prevInJit;
         throw;

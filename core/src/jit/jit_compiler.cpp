@@ -155,10 +155,16 @@ void JIT::verifyCodeImage(const CodeBuffer& buf) const {
         if (safepointStubOffset >= codeSize || codeSize - safepointStubOffset < 256) {
             throw std::runtime_error("JIT verifier: GC safepoint trampoline is out of range");
         }
+        static constexpr uint8_t kFastCheckPrefix[4] = {
+            0x64, 0x80, 0x3C, 0x25
+        };
         static constexpr uint8_t kStubPrefix[7] = {
             0x48, 0x81, 0xEC, 0x00, 0x01, 0x00, 0x00
         };
-        if (std::memcmp(code + safepointStubOffset, kStubPrefix, sizeof(kStubPrefix)) != 0) {
+        const uint8_t* stub = code + safepointStubOffset;
+        if (std::memcmp(stub, kFastCheckPrefix, sizeof(kFastCheckPrefix)) != 0 ||
+            stub[8] != 0x00 || stub[9] != 0x0F || stub[10] != 0x84 ||
+            std::memcmp(stub + 15, kStubPrefix, sizeof(kStubPrefix)) != 0) {
             throw std::runtime_error("JIT verifier: GC safepoint trampoline encoding invalid");
         }
     }
@@ -237,6 +243,19 @@ void JIT::appendGCSafepointStub(CodeBuffer& buf) {
         }
     }
 
+    // Fast path check of the thread-local safepoint flag without clobbering
+    // any general-purpose or XMM register.
+    int64_t flagOffset = jit_safepoint_flag_tls_offset();
+    buf.emit8(0x64); // FS segment override
+    buf.emit8(0x80); // cmp r/m8, imm8
+    buf.emit8(0x3C); // mod=00 reg=/7 rm=100 (SIB)
+    buf.emit8(0x25); // SIB base=101 (disp32) index=100 scale=0
+    buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(flagOffset)));
+    buf.emit8(0x00);
+    buf.emit8(0x0F); buf.emit8(0x84); // jz rel32 -> fast return
+    size_t fastReturnJumpPatch = buf.getOffset();
+    buf.emit32(0);
+
     // Preserve XMM0-XMM15 across the runtime safepoint call.
     buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xEC); buf.emit32(256); // sub rsp, 256
     auto emitXmmMove = [&](uint8_t opcode, int index, int32_t disp) {
@@ -277,6 +296,9 @@ void JIT::appendGCSafepointStub(CodeBuffer& buf) {
     for (int i = 0; i < 16; ++i) {
         emitXmmMove(0x6F, i, i * 16); // movdqu xmmN, [rsp+disp]
     }
+    size_t fastReturnOffset = buf.getOffset();
+    buf.patch32(fastReturnJumpPatch, static_cast<uint32_t>(
+        static_cast<int64_t>(fastReturnOffset) - static_cast<int64_t>(fastReturnJumpPatch + 4)));
     buf.emit8(0xC3); // ret
 
     for (size_t patchOffset : safepointCallPatches) {
@@ -1013,9 +1035,11 @@ CompiledFunc JIT::compile(const AST& ast) {
     }
     for (const auto& [fnName, fi] : userFunctions) {
         if (!fi.isCompiled) continue;
-        jit_register_function_request_mask(
-            reinterpret_cast<uint64_t>(basePtr + fi.compiledOffset),
-            fi.requestFieldMask);
+        uint64_t functionAddress = reinterpret_cast<uint64_t>(basePtr + fi.compiledOffset);
+        jit_register_function_request_mask(functionAddress, fi.requestFieldMask);
+        if (fi.hasConstantReturn) {
+            jit_register_function_constant_return(functionAddress, fi.constantReturn);
+        }
     }
     
     return execMem->getFunction<CompiledFunc>(0);
@@ -1496,6 +1520,26 @@ void JIT::compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync) {
         info.requestFieldMask = analyzeRequestFieldMask(ast, node.left, node.paramNames[0]);
     } else {
         info.requestFieldMask = 0;
+    }
+    if (!isAsync && node.left != INVALID_NODE) {
+        NodeIndex returnStatement = INVALID_NODE;
+        const ASTNode& body = ast.get(node.left);
+        if (body.type == NodeType::RETURN_STMT) {
+            returnStatement = node.left;
+        } else if (body.type == NodeType::BLOCK && body.children.size() == 1) {
+            const ASTNode& only = ast.get(body.children[0]);
+            if (only.type == NodeType::RETURN_STMT) returnStatement = body.children[0];
+        }
+        if (returnStatement != INVALID_NODE) {
+            const ASTNode& retNode = ast.get(returnStatement);
+            if (retNode.left != INVALID_NODE) {
+                const ASTNode& expr = ast.get(retNode.left);
+                if (expr.type == NodeType::LITERAL_STRING) {
+                    info.hasConstantReturn = true;
+                    info.constantReturn = std::get<std::string>(expr.literal.data);
+                }
+            }
+        }
     }
     userFunctions[node.name] = info;
 }
