@@ -86,209 +86,81 @@
         <main class="main">
             <article class="content">
                 <header class="chapter-header">
-                    <span class="chapter-number">Chapter 3</span>
+                    <span class="chapter-number">Language Guide</span>
                     <h1 class="chapter-title">Language Basics</h1>
                     <p class="chapter-subtitle">Building blocks of Nevaarize</p>
                 </header>
-                
-                <h2>Comments</h2>
-                
-                <p>Nevaarize supports single-line comments with <code>//</code>:</p>
-                
-                <pre data-lang="nevaarize"><code>// This is a comment
-print("Hello")  // Inline comment
+<h2>Comments</h2>
+<pre data-lang="nevaarize"><code>// Single-line comment
+print("Hello")  // Inline comment</code></pre>
 
-// Multi-line comments can span
-// multiple lines like this</code></pre>
-                
-                <h2>Variables</h2>
-                
-                <p>Variables are dynamically typed and don't need explicit declarations:</p>
-                
-                <pre data-lang="nevaarize"><code>// Assign values directly
-name = "Nevaarize"
+<h2>Variables and No-Underscore Policy</h2>
+<p>Variables are declared on first assignment and may be reassigned with different types. Underscores are rejected in every identifier.</p>
+<pre data-lang="nevaarize"><code>name = "Nevaarize"
 version = 1
-pi = 3.14159
+piValue = 3.14159
 active = true
-
-// Reassign with different types
 value = 42
-value = "now a string"
-value = [1, 2, 3]</code></pre>
-                
-                <div class="callout callout-note">
-                    <div class="callout-title">No-Underscore Policy</div>
-                    <p>Nevaarize enforces a <strong>No-Underscore Policy</strong> for identifiers. 
-                    Use camelCase instead of snake_case.</p>
-                    <pre data-lang="nevaarize"><code>// Not allowed
-my_variable = 10
+value = "now a string"</code></pre>
+<div class="callout callout-note">
+  <div class="callout-title">No-Underscore Policy</div>
+  <p>Use camelCase for variables, functions, parameters, fields, and aliases; use PascalCase for structs. <code>myVariable</code> is accepted, <code>my_variable</code> is rejected by the lexer with one clean diagnostic per identifier.</p>
+</div>
 
-// Use camelCase
-myVariable = 10</code></pre>
-                </div>
-                
-                <h2>Data Types</h2>
-                
-                <p>Nevaarize has the following primitive types:</p>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Type</th>
-                            <th>Description</th>
-                            <th>Example</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>int</code></td>
-                            <td>64-bit integer</td>
-                            <td><code>42</code>, <code>-100</code></td>
-                        </tr>
-                        <tr>
-                            <td><code>float</code></td>
-                            <td>64-bit floating point</td>
-                            <td><code>3.14</code>, <code>-0.5</code></td>
-                        </tr>
-                        <tr>
-                            <td><code>string</code></td>
-                            <td>Text string</td>
-                            <td><code>"hello"</code></td>
-                        </tr>
-                        <tr>
-                            <td><code>bool</code></td>
-                            <td>Boolean</td>
-                            <td><code>true</code>, <code>false</code></td>
-                        </tr>
-                        <tr>
-                            <td><code>array</code></td>
-                            <td>Dynamic array</td>
-                            <td><code>[1, 2, 3]</code></td>
-                        </tr>
-                        <tr>
-                            <td><code>nil</code></td>
-                            <td>Null value</td>
-                            <td><code>nil</code></td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h3>Type Checking</h3>
-                
-                <pre data-lang="nevaarize"><code>// Check type with type() function
-x = 42
-print(type(x))  // "int"
+<h2>Types and Type Tags</h2>
+<div class="table-wrapper"><table><thead><tr><th>Type</th><th>Tag</th><th>Description</th><th>Example</th></tr></thead><tbody><tr><td><code>int</code></td><td>0</td><td>64-bit signed integer</td><td><code>42</code>, <code>-100</code></td></tr><tr><td><code>float</code></td><td>1</td><td>IEEE-754 double</td><td><code>3.14</code>, <code>2.5E-1</code></td></tr><tr><td><code>bool</code></td><td>2</td><td>Boolean</td><td><code>true</code>, <code>false</code></td></tr><tr><td><code>nil</code></td><td>3</td><td>Runtime null/absent value from APIs</td><td>no keyword literal</td></tr><tr><td><code>string</code></td><td>4</td><td>Immutable binary-safe bytes</td><td><code>"hello"</code></td></tr><tr><td><code>array</code></td><td>5</td><td>Dynamic heterogeneous array</td><td><code>[1, 2, 3]</code></td></tr><tr><td><code>map</code></td><td>6</td><td>Map with typed keys</td><td><code>{"a": 1}</code></td></tr><tr><td><code>struct</code></td><td>7</td><td>User-defined record</td><td><code>Point(3, 4)</code></td></tr><tr><td><code>function</code></td><td>8</td><td>Function value tag</td><td><code>add</code></td></tr><tr><td><code>native</code></td><td>9</td><td>Native stdlib function tag</td><td>module methods</td></tr><tr><td><code>async</code></td><td>10</td><td>Async task handle</td><td>result of async call</td></tr></tbody></table></div>
+<pre data-lang="nevaarize"><code>x = 42
+print(type(x))    // 0
+print(type(3.14)) // 1
+print(type("hi")) // 4</code></pre>
 
-y = 3.14
-print(type(y))  // "float"
+<h2>Strings and Escapes</h2>
+<p>Strings use double quotes and a single line. Allowed escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>, and <code>\0</code>. Malformed escapes and raw control characters are rejected.</p>
+<pre data-lang="nevaarize"><code>greeting = "Hello, " + "World!"
+print(greeting, len(greeting))
+print("line1\nline2")
+print(str(42), int("42"), float("2.5"))</code></pre>
 
-z = "hello"
-print(type(z))  // "string"</code></pre>
-                
-                <h2>Operators</h2>
-                
-                <h3>Arithmetic Operators</h3>
-                
-                <pre data-lang="nevaarize"><code>a = 10
+<h2>Numbers and Operators</h2>
+<p>Integer literals are decimal digits. Floats require digits after <code>.</code> and a complete exponent for <code>e</code>/<code>E</code> forms (<code>1.5</code>, <code>1e3</code>, <code>2.5E-1</code>). Forms such as <code>1.</code>, <code>1e+</code>, and <code>12abc</code> are rejected.</p>
+<pre data-lang="nevaarize"><code>a = 10
 b = 3
+print(a + b, a - b, a * b, a / b, a % b)
 
-print(a + b)   // 13  (addition)
-print(a - b)   // 7   (subtraction)
-print(a * b)   // 30  (multiplication)
-print(a / b)   // 3   (integer division)
-print(a % b)   // 1   (modulo)</code></pre>
-                
-                <h3>Comparison Operators</h3>
-                
-                <pre data-lang="nevaarize"><code>x = 5
+x = 5
 y = 10
+print(x == y, x != y, x < y, x <= y, x > y, x >= y)
 
-print(x == y)  // false (equal)
-print(x != y)  // true  (not equal)
-print(x < y)   // true  (less than)
-print(x <= y)  // true  (less or equal)
-print(x > y)   // false (greater than)
-print(x >= y)  // false (greater or equal)</code></pre>
-                
-                <h3>Logical Operators</h3>
-                
-                <pre data-lang="nevaarize"><code>a = true
-b = false
+flagA = true
+flagB = false
+print(flagA and flagB)
+print(flagA or flagB)
+print(!flagA)</code></pre>
+<p>Logical <code>and</code>/<code>&&</code> and <code>or</code>/<code>||</code> short-circuit and produce 1 or 0. Bitwise <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>~</code>, and shifts are also supported. See <code>nevaarize docs language</code> for full precedence.</p>
 
-print(a and b)  // false
-print(a or b)   // true
-print(not a)    // false</code></pre>
-                
-                <h2>Strings</h2>
-                
-                <p>Strings are enclosed in double quotes:</p>
-                
-                <pre data-lang="nevaarize"><code>// String literals
-greeting = "Hello, World!"
-
-// Concatenation with +
-first = "Hello"
-second = "World"
-combined = first + ", " + second + "!"
-print(combined)  // "Hello, World!"
-
-// String length
-print(len(greeting))  // 13
-
-// Convert to string
-num = 42
-text = str(num)  // "42"</code></pre>
-                
-                <h2>Type Conversion</h2>
-                
-                <pre data-lang="nevaarize"><code>// String to number
-numStr = "42"
-num = int(numStr)
-print(num + 8)  // 50
-
-// Number to float
-intVal = 10
-floatVal = float(intVal)
-print(floatVal)  // 10.0
-
-// Anything to string
-str(42)       // "42"
-str(3.14)     // "3.14"
-str(true)     // "true"
-str([1,2,3])  // "[1, 2, 3]"</code></pre>
-                
-                <h2>Print Function</h2>
-                
-                <p>The <code>print</code> function outputs values to the console:</p>
-                
-                <pre data-lang="nevaarize"><code>// Single value
-print("Hello")
-
-// Multiple values (space-separated)
-print("Name:", "Alice", "Age:", 25)
-
-// Mixed types
-print("Result:", 42, "is", true)</code></pre>
-                
+<h2>Print and Validation</h2>
+<pre data-lang="nevaarize"><code>print("Name:", "Alice", "Age:", 25)
+write("no newline")
+print("")</code></pre>
+<pre data-lang="bash"><code>./bin/nevaarize -grammar script.nva
+nevaarize docs language</code></pre>
                 <hr>
-                
                 <nav class="page-nav">
                     <a href="quickstart.html" class="page-nav-link">
                         <div>
                             <span class="page-nav-label">Previous</span>
-                            <span class="page-nav-title">Quick Start</span>
+                            <span class="page-nav-title">← Quick Start</span>
                         </div>
                     </a>
                     <a href="functions.html" class="page-nav-link">
                         <div>
                             <span class="page-nav-label">Next Chapter</span>
-                            <span class="page-nav-title">Functions</span>
+                            <span class="page-nav-title">Functions →</span>
                         </div>
                     </a>
                 </nav>
-                
                 <footer class="footer">
-                    <p>Nevaarize Documentation · Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
                 </footer>
             </article>
         </main>

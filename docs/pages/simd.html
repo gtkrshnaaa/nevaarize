@@ -86,174 +86,46 @@
         <main class="main">
             <article class="content">
                 <header class="chapter-header">
-                    <span class="chapter-number">Chapter 10</span>
+                    <span class="chapter-number">Advanced</span>
                     <h1 class="chapter-title">SIMD & Performance</h1>
-                    <p class="chapter-subtitle">Vectorized operations for AI workloads</p>
+                    <p class="chapter-subtitle">Vectorized operations and numeric helpers</p>
                 </header>
-                
-                <h2>What is SIMD?</h2>
-                
-                <p><strong>SIMD (Single Instruction, Multiple Data)</strong> allows the CPU to 
-                process multiple data elements in a single instruction. This is the key to 
-                high-performance computing and AI workloads.</p>
-                
-                <pre><code>Without SIMD:  Process 1 number  → 1 operation/cycle
-With AVX2:     Process 8 numbers → 8 operations/cycle
-With AVX-512:  Process 16 numbers → 16 operations/cycle</code></pre>
-                
-                <h2>Check SIMD Support</h2>
-                
-                <pre data-lang="nevaarize"><code>// Check your CPU's SIMD capabilities
-info = simdInfo()
+<h2>SIMD Support and Detection</h2>
+<p>Nevaarize targets the x86-64-v2 baseline and detects AVX2/FMA and AVX-512 capabilities through CPUID at runtime. SIMD-backed routines route to the best available path with a scalar-safe fallback.</p>
+<pre data-lang="nevaarize"><code>import stdlib simd as simd
 
-print("SIMD Level:", info.level)
-print("Has AVX2:", info.hasAVX2)
-print("Has AVX-512:", info.hasAVX512)</code></pre>
-                
-                <p>Example output:</p>
-                
-                <pre><code>SIMD Level: AVX2
-Has AVX2: true
-Has AVX-512: false</code></pre>
-                
-                <h2>SIMD Functions</h2>
-                
-                <h3>SIMD Sum Loop</h3>
-                
-                <p>Process 4 integers at once using AVX2:</p>
-                
-                <pre data-lang="nevaarize"><code>// SIMD-accelerated sum loop
-iterations = 500000000
+print("detect:", simd.detect())
+print("level:", simd.level())</code></pre>
+<p>The alias <code>simd</code> is also available implicitly without an import.</p>
 
-result = simdSumLoop(iterations)
-sum = result[0]
-opsPerSec = result[1]
+<h2>Vector Math Helpers</h2>
+<div class="table-wrapper"><table><thead><tr><th>Method</th><th>Purpose</th></tr></thead><tbody><tr><td><code>detect()</code></td><td>Return CPU feature label string</td></tr><tr><td><code>level()</code></td><td>Return numeric SIMD capability level</td></tr><tr><td><code>add(a, b)</code> / <code>VectorAdd</code></td><td>Element-wise vector addition</td></tr><tr><td><code>sub(a, b)</code> / <code>VectorSub</code></td><td>Element-wise vector subtraction</td></tr><tr><td><code>mul(a, b)</code> / <code>VectorMul</code></td><td>Element-wise vector multiplication</td></tr><tr><td><code>dot(a, b)</code> / <code>VectorDot</code></td><td>Vector dot product</td></tr><tr><td><code>sum(a)</code> / <code>VectorSum</code></td><td>Sum of elements</td></tr><tr><td><code>scale(a, factor)</code> / <code>VectorScale</code></td><td>Scale every element</td></tr><tr><td><code>min(a)</code>, <code>max(a)</code></td><td>Minimum and maximum elements</td></tr><tr><td><code>sumLoop(count)</code></td><td>Integer accumulation benchmark helper</td></tr></tbody></table></div>
 
-print("Sum:", sum)
-print("Performance:", int(opsPerSec / 1000000000), "BILLION ops/sec")</code></pre>
-                
-                <h3>SIMD Dot Product</h3>
-                
-                <p>Vector dot product using SIMD instructions:</p>
-                
-                <pre data-lang="nevaarize"><code>// Dot product of two 10M element vectors
-vectorSize = 10000000
+<h2>Example</h2>
+<pre data-lang="nevaarize"><code>import stdlib simd as simd
 
-result = simdDotProduct(vectorSize)
-dotProduct = result[0]
-opsPerSec = result[1]
+left = [1.0, 2.0, 3.0]
+right = [4.0, 5.0, 6.0]
 
-print("Dot product:", dotProduct)
-print("Performance:", int(opsPerSec / 1000000000), "BILLION ops/sec")</code></pre>
-                
-                <h2>Matrix Operations</h2>
-                
-                <p>Cache-blocked matrix multiplication with SIMD acceleration:</p>
-                
-                <pre data-lang="nevaarize"><code>// 512×512 matrix multiplication
-result = matmulBenchmark(512)
-gflops = result[0]
-seconds = result[1]
+print(simd.dot(left, right))
+print(simd.sum(simd.add(left, right)))
+print(simd.scale(left, 2.0))</code></pre>
 
-print("Time:", seconds, "seconds")
-print("Performance:", int(gflops), "GFLOPS")</code></pre>
-                
-                <h3>Matrix Multiplication Performance</h3>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Matrix Size</th>
-                            <th>Time</th>
-                            <th>GFLOPS</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>256×256</td>
-                            <td>~2ms</td>
-                            <td>~15 GFLOPS</td>
-                        </tr>
-                        <tr>
-                            <td>512×512</td>
-                            <td>~15ms</td>
-                            <td>~18 GFLOPS</td>
-                        </tr>
-                        <tr>
-                            <td>1024×1024</td>
-                            <td>~100ms</td>
-                            <td>~21 GFLOPS</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h2>AI Activation Functions</h2>
-                
-                <p>SIMD-accelerated activation functions for neural networks:</p>
-                
-                <pre data-lang="nevaarize"><code>// ReLU benchmark: max(0, x) for 10M elements
-reluResult = reluBenchmark(10000000)
-sum = reluResult[0]
-opsPerSec = reluResult[1]
+<h2>Array Aggregate Methods</h2>
+<p>Arrays containing numeric values expose high-performance aggregate methods directly: <code>sum()</code>, <code>mean()</code>, <code>max()</code>, <code>min()</code>, <code>argmax()</code>, <code>argmin()</code>, <code>norm()</code>, <code>shape()</code>, <code>dot(other)</code>, <code>scale(factor)</code>, and <code>axpy(alpha, other)</code>.</p>
+<pre data-lang="nevaarize"><code>values = [1.0, 2.5, 3.0, 4.5]
+print(values.sum(), values.mean(), values.max(), values.min())
+print(values.argmax(), values.norm(), values.shape())</code></pre>
 
-print("ReLU result sum:", sum)
-print("Performance:", int(opsPerSec / 1000000000), "BILLION ops/sec")</code></pre>
-                
-                <h2>How It Works</h2>
-                
-                <h3>AVX2 Vector Add</h3>
-                
-                <pre data-lang="cpp"><code>// C++ with AVX2 intrinsics
-void vecAdd_f32(float* dst, const float* a, const float* b, size_t n) {
-    for (size_t i = 0; i + 8 <= n; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);  // Load 8 floats
-        __m256 vb = _mm256_loadu_ps(b + i);  // Load 8 floats
-        __m256 vc = _mm256_add_ps(va, vb);   // Add 8 floats
-        _mm256_storeu_ps(dst + i, vc);       // Store 8 floats
-    }
-}</code></pre>
-                
-                <p>One <code>vaddps</code> instruction adds 8 floating-point numbers simultaneously.</p>
-                
-                <h3>Cache Blocking for MatMul</h3>
-                
-                <p>Large matrices don't fit in CPU cache. Cache blocking divides the computation 
-                into smaller tiles that fit in L1 cache:</p>
-                
-                <pre><code>Standard matmul:   Random memory access → Cache misses
-Blocked matmul:    Tile-by-tile → Data stays in cache</code></pre>
-                
-                <div class="callout callout-note">
-                    <div class="callout-title">Note</div>
-                    <p>Performance numbers are indicative and vary by CPU, system load, and memory. 
-                    Numbers below were measured on Intel i5-1135G7 @ 2.40GHz.</p>
-                </div>
-                
-                <h2>Running SIMD Benchmarks</h2>
-                
-                <pre data-lang="bash"><code>./bin/nevaarize examples/benchmarks/benchmark.nva</code></pre>
-                
-                <p>Expected output:</p>
-                
-                <pre><code>=== SIMD BENCHMARK ===
-Testing AVX2 SIMD vectorization
-
-SIMD Level: AVX2
-Has AVX2: true
-Has AVX-512: false
-
-=== SIMD Sum Loop (500000000 iterations) ===
-Sum: 125000000250000000
-Operations per second: 4200000000
-Performance: 4 BILLION ops/sec
-
-=== SIMD Dot Product (10000000 elements) ===
-Dot product result: 20000000.0
-Operations per second: 2500000000
-Performance: 2 BILLION ops/sec</code></pre>
-                
+<h2>Performance Notes</h2>
+<ul>
+  <li>Use uniform element types in hot loops for predictable specialization.</li>
+  <li>Prefer vector/array helpers for reductions and linear algebra instead of scalar loops.</li>
+  <li>Verify the build target remains <code>-march=x86-64-v2</code> for portable release binaries; runtime dispatch handles higher SIMD levels.</li>
+</ul>
+<pre data-lang="bash"><code>nevaarize docs module simd
+nevaarize docs module ai</code></pre>
                 <hr>
-                
                 <nav class="page-nav">
                     <a href="jit.html" class="page-nav-link">
                         <div>
@@ -268,9 +140,8 @@ Performance: 2 BILLION ops/sec</code></pre>
                         </div>
                     </a>
                 </nav>
-                
                 <footer class="footer">
-                    <p>Nevaarize Documentation · Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
                 </footer>
             </article>
         </main>

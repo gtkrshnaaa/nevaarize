@@ -20,7 +20,7 @@ async func computeBatch(batchId, size) {
 ```
 
 ### 2.2 Invoking and Awaiting Tasks
-Calling an `async func` does not block the caller. Instead, it dispatches the task to the background thread pool and immediately returns a lightweight task handle (Type Tag 8: `ASYNC_HANDLE`):
+Calling an `async func` does not block the caller. Instead, it dispatches the task to the background thread pool and immediately returns a lightweight task handle (type tag `10`: `ASYNC_HANDLE`):
 
 ```nva
 handleA = computeBatch(1, 1000000)

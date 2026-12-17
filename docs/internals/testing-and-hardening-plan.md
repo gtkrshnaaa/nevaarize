@@ -7,6 +7,7 @@ This document is the current engineering status and roadmap for the Nevaarize Li
 The runtime is verified at the following baseline on Ubuntu 26.04.1 LTS:
 
 - Golden, negative, and torture suites: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries (including `tests/golden/09_crypto_primitives.nva`).
+- Terminal docs, validator, and orchestrator gates: `tests/docs/run_docs_tests.py` (`68/68`), `tests/validator/run_validator_tests.py` (`42/42`), and `tests/orchestrator/run_orchestrator_tests.py` (`17/17`).
 - Engine stability gate: `118/118` clustered checks in `tests/stability/run_stability.py` covering semantic parity, user-error isolation, resource/OOM boundaries, stress-GC, sanitizers, fail-closed hardening, allocation fault injection, full-grammar matrix, bounded soak, differential parity, and backend regression; see [Engine Stability Contract](./stability-contract.md).
 - Adequacy: `100/100` across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend hardening/operations (`26/26` backend checks).
 - Differential testing: `10000/10000` seeded programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer checks without mismatch.
@@ -15,9 +16,10 @@ The runtime is verified at the following baseline on Ubuntu 26.04.1 LTS:
 
 The original prototype gaps recorded in earlier revisions of this document (conservative stack scanning, missing golden/negative/differential/fuzz harnesses, monolithic inline-only JIT, silent unsupported-node fallbacks, and unbounded HTTP defaults) are closed. Current code is organized by responsibility:
 
-- `core/src/jit/`: `jit_compiler.cpp`, `jit_expr.cpp`, `jit_stmt.cpp`, `jit_runtime.cpp`, `jit_stdlib_bridge.cpp`, `jit_system_bridge.cpp`, `jit_crypto_bridge.cpp`.
-- `core/stdlib/`: `http.cpp`, `http_client.cpp`, `resolver*.cpp`, `system.cpp`, `harness.cpp`, `crypto.cpp`, and existing AI/math/JSON/CSV/buffer/string/views/net/sync/claw modules.
-- `tests/`: golden/negative/torture, adequacy, differential, adversarial, backend, invariants, fuzz, harness, policy.
+- `core/src/jit/`: `jit_compiler.cpp`, `jit_expr.cpp`, `jit_stmt.cpp`, `jit_runtime.cpp`, `jit_stdlib_bridge.cpp`, `jit_system_bridge.cpp`, `jit_crypto_bridge.cpp`, `jit_orchestrator_bridge.cpp`, and `jit_json_parser.cpp`.
+- `core/src/docs*.cpp` and `core/include/docs.hpp`: embedded terminal documentation and topic/module dispatch.
+- `core/stdlib/`: `http.cpp`, `http_client.cpp`, `resolver*.cpp`, `system.cpp`, `harness.cpp`, `crypto.cpp`, `orchestrator.cpp`, `orchestrator_io.cpp`, and AI/math/time/io/JSON/CSV/buffer/string/views/net/sync/claw modules. The `async` module methods dispatch through the JIT task runtime and evaluator helpers.
+- `tests/`: golden/negative/torture, docs, validator, orchestrator, adequacy, differential, adversarial, backend, invariants, fuzz, harness, policy.
 
 ## 2. Completed Hardening Milestones
 
@@ -47,11 +49,13 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 - Extended concurrency and soak gates are active: `tests/concurrency/run_tsan.py` covers async/sync/HTTP/resolver paths under ThreadSanitizer, and `tests/stability/run_soak.py` enforces bounded mixed-lifetime allocation churn under a hard GC budget and peak RSS cap.
 - Syntax validator hardening covers every frontend layer: the lexer rejects invalid escapes, raw control characters, newline/trailing escape forms, and malformed numeric literals while sanitizing diagnostics; the parser enforces `return`, `throw`, and `import` terminators, function-scoped `return`, struct field separators, and duplicate parameter/field checks; the `-grammar` analyzer covers all built-ins, all `18` stdlib modules with case-insensitive method metadata, recursive relative local imports with imported-file diagnostics, and duplicate declarations. `tests/validator/run_validator_tests.py` runs `42/42` deterministic valid and invalid fixtures through both `-grammar` and runtime paths and is wired into `./scripts/test.sh validator` and full verification.
 - Linux x86-64 orchestrator stdlib: `orchestrator` provides capability-gated supervised process jobs with process-group signaling, graceful cancellation and escalation, bound sync cancellation tokens, bounded stdout/stderr streaming capture, timeouts, environment/working-directory configuration, and per-job plus runtime health maps. `tests/orchestrator/run_orchestrator_tests.py` passes `17/17` grammar, release, no-opt JIT, evaluator oracle, policy, capability, and `--verify-jit` checks and is wired into `./scripts/test.sh orchestrator` and full verification.
+- Terminal documentation: `nevaarize docs` and `nevaarize guide` provide topic navigation, aliases, search, full manual output, and per-module references for all 18 standard library modules with canonical Markdown lookup and embedded fallbacks. `tests/docs/run_docs_tests.py` passes `68/68` checks and is wired into `./scripts/test.sh docs`, `all`, and full verification. The root README, docs/spec, docs/stdlib, docs/mddocs, docs/internals, docs/index.html, and docs/pages were refreshed for current module counts, Linux x86-64 scope, CLI commands, and verification evidence.
 
 ## 3. Current Verification Commands
 
 ```bash
 ./scripts/test.sh verify
+./scripts/test.sh docs
 ./scripts/test.sh validator
 ./scripts/test.sh orchestrator
 ./scripts/test.sh stability
@@ -78,4 +82,4 @@ These items are explicitly optional extensions beyond the current 100/100 backen
 
 ## 5. Acceptance Gates
 
-Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, validator fixtures `42/42`, orchestrator checks `17/17`, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.
+Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, docs checks `68/68`, validator fixtures `42/42`, orchestrator checks `17/17`, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.

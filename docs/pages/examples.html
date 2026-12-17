@@ -88,371 +88,46 @@
                 <header class="chapter-header">
                     <span class="chapter-number">Reference</span>
                     <h1 class="chapter-title">Examples</h1>
-                    <p class="chapter-subtitle">64 verified example programs</p>
+                    <p class="chapter-subtitle">1,266 verified example programs</p>
                 </header>
-                
-                <p>Nevaarize ships with 64 example programs covering algorithms, async, 
-                benchmarks, modules, and real-world patterns. All examples are in the 
-                <code>examples/</code> directory.</p>
-                
-                <div class="callout callout-warning">
-                    <div class="callout-title">Verification Scope</div>
-                    <p>Only scripts listed on this page (inside the <code>examples/</code> directory) 
-                    have been <strong>verified to run correctly</strong>. Scripts written outside these 
-                    examples may work for similar patterns, but are not guaranteed to be free of 
-                    issues. See <code>examples/verification_report.txt</code> for full test results.</p>
-                </div>
-                
-                <h2>Standalone Examples</h2>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>File</th>
-                            <th>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>basics.nva</code></td>
-                            <td>Variables, operators, control flow, functions, arrays</td>
-                        </tr>
-                        <tr>
-                            <td><code>advanced.nva</code></td>
-                            <td>Iterative algorithms and complex array operations</td>
-                        </tr>
-                        <tr>
-                            <td><code>asyncAwait.nva</code></td>
-                            <td>Async/await pattern demonstration</td>
-                        </tr>
-                        <tr>
-                            <td><code>concurrentStress.nva</code></td>
-                            <td>Concurrent stress testing (fan-out, GC pressure, etc.)</td>
-                        </tr>
-                        <tr>
-                            <td><code>exceptionDemo.nva</code></td>
-                            <td>Try/catch/finally and exception handling</td>
-                        </tr>
-                        <tr>
-                            <td><code>gcDemo.nva</code></td>
-                            <td>Garbage collector behavior demonstration</td>
-                        </tr>
-                        <tr>
-                            <td><code>mapDemo.nva</code></td>
-                            <td>Map (hash table) operations</td>
-                        </tr>
-                        <tr>
-                            <td><code>modelInference.nva</code></td>
-                            <td>AI model training and inference demo</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h3>Running an Example</h3>
-                
-                <pre data-lang="bash"><code>./bin/nevaarize examples/basics.nva</code></pre>
-                
-                <hr>
-                
-                <h2>Algorithms (<code>algorithm/</code>)</h2>
-                
-                <p>15 algorithm implementations covering sorting, searching, math, and more:</p>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>File</th>
-                            <th>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>algorithm/arrayManipulation.nva</code></td>
-                            <td>Reverse, rotation, prefix sum, min/max</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/binarySearch.nva</code></td>
-                            <td>Binary search with lower/upper bound</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/bitwiseOps.nva</code></td>
-                            <td>Popcount, power-of-2, binary conversion</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/bubbleSort.nva</code></td>
-                            <td>Bubble sort and cocktail shaker sort</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/dynamicProgramming.nva</code></td>
-                            <td>Climbing stairs, Kadane's algorithm, LIS</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/floatingPoint.nva</code></td>
-                            <td>Newton's sqrt, integer sqrt, modular power</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/geometry.nva</code></td>
-                            <td>Distance, triangle area, bounding box, collinearity</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/insertionSort.nva</code></td>
-                            <td>Insertion sort and selection sort</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/linearSearch.nva</code></td>
-                            <td>Linear search, sentinel search, count occurrences</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/mathBasics.nva</code></td>
-                            <td>Factorial, fibonacci, power, summation</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/matrixOps.nva</code></td>
-                            <td>Matrix add, multiply, transpose, trace</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/numberTheory.nva</code></td>
-                            <td>GCD, LCM, primality test</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/primeGeneration.nva</code></td>
-                            <td>Prime factor, divisor count, prime check</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/stackQueue.nva</code></td>
-                            <td>Stack (LIFO) and Queue (FIFO) with arrays</td>
-                        </tr>
-                        <tr>
-                            <td><code>algorithm/twoPointers.nva</code></td>
-                            <td>Pair sum, Dutch national flag, merge sorted</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <hr>
-                
-                <h2>Benchmarks (<code>benchmarks/</code>)</h2>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>File</th>
-                            <th>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>benchmarks/benchmark.nva</code></td>
-                            <td>Full benchmark suite (integer, float, control flow, function call, array)</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h3>Run Benchmarks</h3>
-                
-                <pre data-lang="bash"><code>./bin/nevaarize examples/benchmarks/benchmark.nva</code></pre>
-                
-                <hr>
-                
-                <h2>Modules (<code>modules/</code>)</h2>
-                
-                <p>Demonstrates the module import system with multi-file project structure:</p>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>File</th>
-                            <th>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>modules/main.nva</code></td>
-                            <td>Entry point that imports and uses other modules</td>
-                        </tr>
-                        <tr>
-                            <td><code>modules/config/settings.nva</code></td>
-                            <td>Configuration module</td>
-                        </tr>
-                        <tr>
-                            <td><code>modules/lib/math.nva</code></td>
-                            <td>Custom math utilities (square, cube, abs, etc.)</td>
-                        </tr>
-                        <tr>
-                            <td><code>modules/lib/arrays.nva</code></td>
-                            <td>Array helper functions (sum, max, min)</td>
-                        </tr>
-                        <tr>
-                            <td><code>modules/lib/strings.nva</code></td>
-                            <td>String manipulation utilities</td>
-                        </tr>
-                        <tr>
-                            <td><code>modules/lib/utils/logger.nva</code></td>
-                            <td>Nested logging utility module</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <hr>
-                
-                <h2>Rich Code Samples (<code>richcodesample/</code>)</h2>
-                
-                <p>25 advanced examples demonstrating complex patterns and real-world use cases:</p>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>File</th>
-                            <th>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>richcodesample/asyncOrchestrator.nva</code></td>
-                            <td>Parallel task orchestration with async</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/bitOps.nva</code></td>
-                            <td>Bit manipulation operations</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/cryptoSystem.nva</code></td>
-                            <td>Caesar cipher and crypto simulation</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/dataProcessor.nva</code></td>
-                            <td>CSV-like data processing pipeline</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/dataStructures.nva</code></td>
-                            <td>Linked list, tree, and graph structures</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/expressionParser.nva</code></td>
-                            <td>Mathematical expression parser</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/gameOfLife.nva</code></td>
-                            <td>Conway's Game of Life simulation</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/graphAlgorithms.nva</code></td>
-                            <td>Graph traversal (BFS, DFS)</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/imageFilters.nva</code></td>
-                            <td>Image filter simulation with matrices</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/jsonValidator.nva</code></td>
-                            <td>JSON structure validation</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/knnClassifier.nva</code></td>
-                            <td>K-Nearest Neighbors classifier</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/linearRegression.nva</code></td>
-                            <td>Simple linear regression</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/mandelbrot.nva</code></td>
-                            <td>Mandelbrot set ASCII renderer</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/matrixOps2.nva</code></td>
-                            <td>Extended matrix operations</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/monteCarlo.nva</code></td>
-                            <td>Monte Carlo Pi estimation</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/neuralNetwork.nva</code></td>
-                            <td>Simple neural network from scratch</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/numberTheory.nva</code></td>
-                            <td>Advanced number theory algorithms</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/physicsSim.nva</code></td>
-                            <td>Physics simulation (projectile motion)</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/producerConsumer.nva</code></td>
-                            <td>Producer-consumer pattern with async</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/recursiveComp.nva</code></td>
-                            <td>Recursive computation patterns</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/sortingBattle.nva</code></td>
-                            <td>Sorting algorithm comparison</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/stringToolkit.nva</code></td>
-                            <td>String manipulation toolkit</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/sudokuSolver.nva</code></td>
-                            <td>Sudoku solver with backtracking</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/textSearch.nva</code></td>
-                            <td>Text search and pattern matching</td>
-                        </tr>
-                        <tr>
-                            <td><code>richcodesample/vectorEngine.nva</code></td>
-                            <td>Vector math engine (dot product, etc.)</td>
-                        </tr>
-                    </tbody>
-                </table></div>
+<p>Nevaarize ships with <strong>1,266 verified <code>.nva</code> example programs</strong> under <code>examples/</code>. The full corpus is exercised by the verification pipeline under release, stress-GC, ASan/LSan, and UBSan gates, with additional Valgrind checks.</p>
 
-                <p>The <code>richcodesample/</code> directory also includes multi-file modular examples:</p>
-                
-                <ul>
-                    <li><code>richcodesample/modular/</code> — Modular app with models and utils</li>
-                    <li><code>richcodesample/deepModular/</code> — Deeply nested module imports</li>
-                </ul>
-                
-                <hr>
-                
-                <h2>Stdlib Tests (<code>stdlibtest/</code>)</h2>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>File</th>
-                            <th>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>stdlibtest/stdCsv/stdCsv.nva</code></td>
-                            <td>CSV stdlib module test</td>
-                        </tr>
-                        <tr>
-                            <td><code>stdlibtest/stdJson/stdJson.nva</code></td>
-                            <td>JSON stdlib module test</td>
-                        </tr>
-                        <tr>
-                            <td><code>stdlibtest/stdString/stdString.nva</code></td>
-                            <td>String stdlib module test</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <hr>
-                
-                <h2>Quick Code Samples</h2>
-                
-                <h3>Basics</h3>
-                
-                <pre data-lang="nevaarize"><code>// examples/basics.nva (excerpt)
+<div class="callout callout-note">
+  <div class="callout-title">Verification Scope</div>
+  <p>The example corpus and automated test suites (golden, negative, torture, docs, validator, orchestrator, stability, adequacy, backend, differential, concurrency, fuzzing, and invariants) are verified inside the resource-capped Docker sandbox. Use <code>./scripts/test.sh verify</code> for the complete gate and <code>examples/verification_report.txt</code> for the latest generated example report.</p>
+</div>
+
+<h2>Corpus Layout</h2>
+<div class="table-wrapper"><table><thead><tr><th>Directory</th><th>Files</th><th>Description</th></tr></thead><tbody><tr><td><code>examples/algorithm/</code></td><td>15</td><td>Sorting, searching, math, geometry, dynamic programming</td></tr><tr><td><code>examples/backend/</code></td><td>1</td><td>Resilient HTTP service fixture</td></tr><tr><td><code>examples/benchmarks/</code></td><td>1</td><td>Performance benchmark suite</td></tr><tr><td><code>examples/harness/</code></td><td>2</td><td>Headless JSON harness and worker examples</td></tr><tr><td><code>examples/modules/</code></td><td>6</td><td>Multi-file local import system</td></tr><tr><td><code>examples/richcodesample/</code></td><td>1219</td><td>Broad algorithm, systems, and language samples</td></tr><tr><td><code>examples/stdlibtest/</code></td><td>4</td><td>CSV, JSON, string, and Claw stdlib tests</td></tr><tr><td><code>examples/*.nva</code></td><td>12</td><td>Standalone basics, async, maps, exceptions, SIMD, concurrency</td></tr><tr><td><strong>Total</strong></td><td><strong>1266</strong></td><td>Verified across release, stress-GC, ASan/LSan, and UBSan</td></tr></tbody></table></div>
+
+<h2>Running Examples</h2>
+<pre data-lang="bash"><code># Run one example inside the resource-capped sandbox
+./scripts/test.sh run examples/basics.nva
+
+# Run the full example corpus under STRESS_GC
+./scripts/test.sh examples-stress
+
+# Run deterministic examples under Valgrind
+./scripts/test.sh examples-valgrind
+
+# Run all examples with the example runner
+bash examples/runExamples.sh</code></pre>
+
+<h2>Notable Examples</h2>
+<ul>
+  <li><code>examples/basics.nva</code> - core language features and output</li>
+  <li><code>examples/modules/main.nva</code> - relative imports and module exports</li>
+  <li><code>examples/backend/resilientService.nva</code> - HTTP service lifecycle</li>
+  <li><code>examples/harness/echoHarness.nva</code> - JSON line protocol harness</li>
+  <li><code>examples/stdlibtest/</code> - CSV, JSON, string, and Claw module checks</li>
+  <li><code>examples/richcodesample/</code> - 1,219 algorithm and systems samples</li>
+</ul>
+
+<h2>Quick Code Samples</h2>
+<h3>Basics</h3>
+<pre data-lang="nevaarize"><code>// examples/basics.nva (excerpt)
 x = 42
-pi = 3.14
+piValue = 3.14
 name = "Nevaarize"
 
 function add(a, b) {
@@ -460,11 +135,9 @@ function add(a, b) {
 }
 
 print("add(7, 3):", add(7, 3))</code></pre>
-                
-                <h3>Fibonacci (from algorithm/mathBasics.nva)</h3>
-                
-                <pre data-lang="nevaarize"><code>// Iterative fibonacci
-function fib(n) {
+
+<h3>Fibonacci</h3>
+<pre data-lang="nevaarize"><code>function fib(n) {
     if (n <= 1) {
         return n
     }
@@ -478,12 +151,11 @@ function fib(n) {
     return b
 }
 
-print("fib(10) =", fib(10))  // 55
-print("fib(20) =", fib(20))  // 6765</code></pre>
-                
-                <h3>Bubble Sort (from algorithm/bubbleSort.nva)</h3>
-                
-                <pre data-lang="nevaarize"><code>function bubbleSort(arr) {
+print("fib(10) =", fib(10))
+print("fib(20) =", fib(20))</code></pre>
+
+<h3>Bubble Sort</h3>
+<pre data-lang="nevaarize"><code>function bubbleSort(arr) {
     n = len(arr)
     for (i in Range(0, n)) {
         for (j in Range(0, n - i - 1)) {
@@ -498,27 +170,30 @@ print("fib(20) =", fib(20))  // 6765</code></pre>
 }
 
 data = [64, 34, 25, 12, 22, 11, 90]
-bubbleSort(data)</code></pre>
-                
+sorted = bubbleSort(data)
+print(sorted)</code></pre>
+
+<h2>Documentation</h2>
+<pre data-lang="bash"><code>nevaarize docs examples
+nevaarize docs testing
+nevaarize docs module json</code></pre>
                 <hr>
-                
                 <nav class="page-nav">
-                    <a href="stdlib.html" class="page-nav-link">
+                    <a href="ai.html" class="page-nav-link">
                         <div>
                             <span class="page-nav-label">Previous</span>
-                            <span class="page-nav-title">← Standard Library</span>
+                            <span class="page-nav-title">← AI Library</span>
                         </div>
                     </a>
                     <a href="../index.html" class="page-nav-link">
                         <div>
-                            <span class="page-nav-label">Back to</span>
+                            <span class="page-nav-label">Next Chapter</span>
                             <span class="page-nav-title">Home →</span>
                         </div>
                     </a>
                 </nav>
-                
                 <footer class="footer">
-                    <p>Nevaarize Documentation · Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
                 </footer>
             </article>
         </main>

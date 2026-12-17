@@ -18,7 +18,9 @@ Nevaarize utilizes a 64-bit tagged dual-word memory representation across the JI
 | 5 | `ARRAY` | 64-bit pointer to `JITArray` header | Reference |
 | 6 | `MAP` | 64-bit pointer to `JITMap` header | Reference |
 | 7 | `STRUCT` | 64-bit pointer to `JITStruct` header | Reference |
-| 8 | `ASYNC_HANDLE` | 64-bit pointer to worker `TaskHandle` | Reference |
+| 8 | `FUNCTION` | Function value tag | Reference/value |
+| 9 | `NATIVE` | Native standard library function tag | Reference/value |
+| 10 | `ASYNC_HANDLE` | 64-bit pointer to worker task handle | Reference |
 
 ## 2. Heap Layout & Structures
 

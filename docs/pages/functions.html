@@ -86,204 +86,92 @@
         <main class="main">
             <article class="content">
                 <header class="chapter-header">
-                    <span class="chapter-number">Chapter 4</span>
+                    <span class="chapter-number">Language Guide</span>
                     <h1 class="chapter-title">Functions</h1>
-                    <p class="chapter-subtitle">Reusable blocks of code</p>
+                    <p class="chapter-subtitle">Declarations, recursion, scope, and async</p>
                 </header>
-                
-                <h2>Defining Functions</h2>
-                
-                <p>Use the <code>function</code> keyword to define functions:</p>
-                
-                <pre data-lang="nevaarize"><code>function greet() {
+<h2>Defining Functions</h2>
+<p>Use <code>func</code> or <code>function</code> to declare functions. Function bodies are mandatory braced blocks.</p>
+<pre data-lang="nevaarize"><code>function greet() {
     print("Hello, World!")
 }
 
-// Call the function
-greet()  // Hello, World!</code></pre>
-                
-                <h2>Parameters</h2>
-                
-                <p>Functions can accept parameters:</p>
-                
-                <pre data-lang="nevaarize"><code>function greetPerson(name) {
-    print("Hello,", name + "!")
-}
-
-greetPerson("Alice")  // Hello, Alice!
-greetPerson("Bob")    // Hello, Bob!</code></pre>
-                
-                <h3>Multiple Parameters</h3>
-                
-                <pre data-lang="nevaarize"><code>function add(a, b) {
+func add(a, b) {
     return a + b
 }
 
-function introduce(name, age, city) {
+greet()
+print(add(5, 3))</code></pre>
+
+<h2>Parameters and Return Values</h2>
+<p>Parameters are comma-separated identifiers. Duplicate parameter names are rejected by the parser and validator.</p>
+<pre data-lang="nevaarize"><code>function introduce(name, age, city) {
     print(name, "is", age, "years old from", city)
 }
 
-result = add(5, 3)
-print(result)  // 8
-
-introduce("Alice", 30, "Jakarta")</code></pre>
-                
-                <h2>Return Values</h2>
-                
-                <p>Use <code>return</code> to return a value from a function:</p>
-                
-                <pre data-lang="nevaarize"><code>function square(x) {
+function square(x) {
     return x * x
 }
 
-function max(a, b) {
+function maxValue(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-print(square(5))     // 25
-print(max(10, 20))   // 20</code></pre>
-                
-                <div class="callout callout-note">
-                    <div class="callout-title">Note</div>
-                    <p>Functions without an explicit <code>return</code> statement return <code>nil</code>.</p>
-                </div>
-                
-                <h2>Recursion</h2>
-                
-                <p>Functions can call themselves recursively:</p>
-                
-                <pre data-lang="nevaarize"><code>// Classic factorial
-function factorial(n) {
+introduce("Alice", 30, "Jakarta")
+print(square(5), maxValue(10, 20))</code></pre>
+<div class="callout callout-note">
+  <div class="callout-title">Return Scope</div>
+  <p><code>return</code> is valid only inside a function body and may return one expression or be bare. Functions without an explicit return value produce a nil runtime value. Returning from the top-level script is a syntax error.</p>
+</div>
+
+<h2>Recursion</h2>
+<pre data-lang="nevaarize"><code>func factorial(n) {
     if (n <= 1) {
         return 1
     }
     return n * factorial(n - 1)
 }
 
-print(factorial(5))  // 120
-
-// Fibonacci sequence
-function fib(n) {
+func fib(n) {
     if (n <= 1) {
         return n
     }
     return fib(n - 1) + fib(n - 2)
 }
 
+print(factorial(5))
 for (i in Range(1, 11)) {
     print("fib(" + str(i) + ") =", fib(i))
 }</code></pre>
-                
-                <h2>Closures</h2>
-                
-                <p>Functions can capture variables from their enclosing scope:</p>
-                
-                <pre data-lang="nevaarize"><code>// Counter using closure
-function makeCounter() {
-    count = 0
-    
-    function increment() {
-        count = count + 1
-        return count
-    }
-    
-    return increment
+<p>Recursion is bounded by runtime stack and call-depth policy and fails with a deterministic error instead of overflowing the native stack.</p>
+
+<h2>Scope and Forward Globals</h2>
+<p>Functions are called by name. Source-level closures and passing function values as higher-order callbacks are not supported by the current JIT. Function bodies may read top-level variables declared later in the same file; top-level use before assignment is rejected by the validator.</p>
+<pre data-lang="nevaarize"><code>func readConfig() {
+    return configValue
 }
 
-counter = makeCounter()
-print(counter())  // 1
-print(counter())  // 2
-print(counter())  // 3
+configValue = 42
+print(readConfig())</code></pre>
 
-// Multiplier factory
-function makeMultiplier(factor) {
-    function multiply(x) {
-        return x * factor
-    }
-    return multiply
+<h2>Async Functions</h2>
+<pre data-lang="nevaarize"><code>import stdlib async as a
+
+async func compute(value) {
+    return value * 2
 }
 
-double = makeMultiplier(2)
-triple = makeMultiplier(3)
+task = compute(21)
+print(a.isTask(task))
+print(await task)</code></pre>
+<p>Async functions return task handles (type tag 10). See <a href="async.html">Async/Await</a> and <code>nevaarize docs module async</code>.</p>
 
-print(double(5))  // 10
-print(triple(5))  // 15</code></pre>
-                
-                <h2>Higher-Order Functions</h2>
-                
-                <p>Functions can be passed as arguments:</p>
-                
-                <pre data-lang="nevaarize"><code>// Apply function to each element
-function forEach(arr, fn) {
-    for (item in arr) {
-        fn(item)
-    }
-}
-
-function printSquare(x) {
-    print(x * x)
-}
-
-numbers = [1, 2, 3, 4, 5]
-forEach(numbers, printSquare)
-// Output: 1, 4, 9, 16, 25</code></pre>
-                
-                <h2>Built-in Functions</h2>
-                
-                <p>Nevaarize provides several built-in functions:</p>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Function</th>
-                            <th>Description</th>
-                            <th>Example</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>print(...)</code></td>
-                            <td>Output to console</td>
-                            <td><code>print("Hello")</code></td>
-                        </tr>
-                        <tr>
-                            <td><code>len(x)</code></td>
-                            <td>Length of string/array</td>
-                            <td><code>len([1,2,3])</code> → 3</td>
-                        </tr>
-                        <tr>
-                            <td><code>type(x)</code></td>
-                            <td>Get type name</td>
-                            <td><code>type(42)</code> → "int"</td>
-                        </tr>
-                        <tr>
-                            <td><code>str(x)</code></td>
-                            <td>Convert to string</td>
-                            <td><code>str(42)</code> → "42"</td>
-                        </tr>
-                        <tr>
-                            <td><code>int(x)</code></td>
-                            <td>Convert to integer</td>
-                            <td><code>int("42")</code> → 42</td>
-                        </tr>
-                        <tr>
-                            <td><code>float(x)</code></td>
-                            <td>Convert to float</td>
-                            <td><code>float(42)</code> → 42.0</td>
-                        </tr>
-                        <tr>
-                            <td><code>Range(a, b)</code></td>
-                            <td>Generate integer range</td>
-                            <td><code>Range(0, 5)</code></td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
+<h2>Built-in Functions</h2>
+<div class="table-wrapper"><table><thead><tr><th>Function</th><th>Description</th><th>Example</th></tr></thead><tbody><tr><td><code>print(...)</code></td><td>Output values with spaces and newline</td><td><code>print("Hello")</code></td></tr><tr><td><code>write(...)</code></td><td>Output values without newline</td><td><code>write("hi")</code></td></tr><tr><td><code>len(x)</code></td><td>Length of string/array/map</td><td><code>len([1,2,3])</code> -> 3</td></tr><tr><td><code>type(x)</code></td><td>Numeric runtime type tag</td><td><code>type(42)</code> -> 0</td></tr><tr><td><code>str(x)</code></td><td>Convert to string</td><td><code>str(42)</code> -> "42"</td></tr><tr><td><code>int(x)</code></td><td>Strict integer conversion</td><td><code>int("42")</code> -> 42</td></tr><tr><td><code>float(x)</code></td><td>Strict float conversion</td><td><code>float(42)</code> -> 42.0</td></tr><tr><td><code>Range(a, b)</code></td><td>Integer range [a, b)</td><td><code>Range(0, 5)</code></td></tr></tbody></table></div>
                 <hr>
-                
                 <nav class="page-nav">
                     <a href="basics.html" class="page-nav-link">
                         <div>
@@ -298,9 +186,8 @@ forEach(numbers, printSquare)
                         </div>
                     </a>
                 </nav>
-                
                 <footer class="footer">
-                    <p>Nevaarize Documentation · Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
                 </footer>
             </article>
         </main>

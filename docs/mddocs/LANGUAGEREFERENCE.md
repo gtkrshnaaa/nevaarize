@@ -1,261 +1,190 @@
 # Nevaarize Language Reference
 
+This reference describes the observable Nevaarize language, runtime semantics, imports, standard library, capabilities, and developer tooling on Linux x86-64. For the formal lexical grammar see [grammar-syntax.md](../spec/grammar-syntax.md), and for internal value representation see [type-system.md](../spec/type-system.md).
+
 ## Table of Contents
-1. [Path Resolution Rules](#path-resolution-rules)
-2. [Basic Syntax](#basic-syntax)
-3. [Data Types](#data-types)
-4. [Control Flow](#control-flow)
-5. [Functions](#functions)
-6. [Structs](#structs)
-7. [Module System](#module-system)
-8. [Async/Await](#asyncawait)
+
+1. [Path Resolution Rules](#1-path-resolution-rules)
+2. [Lexical Rules](#2-lexical-rules)
+3. [Types and Values](#3-types-and-values)
+4. [Operators and Expressions](#4-operators-and-expressions)
+5. [Statements and Control Flow](#5-statements-and-control-flow)
+6. [Functions and Async](#6-functions-and-async)
+7. [Structs](#7-structs)
+8. [Exceptions](#8-exceptions)
+9. [Modules and Imports](#9-modules-and-imports)
+10. [Standard Library](#10-standard-library)
+11. [Capabilities and Resource Policy](#11-capabilities-and-resource-policy)
+12. [Validation, CLI, and Testing](#12-validation-cli-and-testing)
+13. [Complete Example](#13-complete-example)
 
 ---
 
-## Path Resolution Rules
+## 1. Path Resolution Rules
 
-> [!IMPORTANT]
-> **CRITICAL: All file paths in Nevaarize are resolved RELATIVE to the source file being executed, NOT relative to the current working directory.**
-
-This behavior is identical to:
-- `#include` in C/C++
-- `<a href>` in HTML
-- `import` in Python (when using relative imports)
-
-### Path Resolution Behavior
+Local imports resolve relative to the source directory of the importing file, not relative to the process working directory. Nested imports resolve relative to their own file.
 
 ```nva
 // File: /project/src/main.nva
-import "utils.nva" as utils           // Resolves to: /project/src/utils.nva
-import "lib/helper.nva" as helper     // Resolves to: /project/src/lib/helper.nva
-import "../config.nva" as config      // Resolves to: /project/config.nva
+import "utils.nva" as utils           // /project/src/utils.nva
+import "lib/helper.nva" as helper     // /project/src/lib/helper.nva
+import "../config.nva" as config      // /project/config.nva
 ```
 
-### Examples
-
-#### Example 1: Same Directory
-```
-project/
-├── main.nva
-└── utils.nva
-```
-
-```nva
-// File: project/main.nva
-import "utils.nva" as utils
-```
-Resolves to: `project/utils.nva`
-
-#### Example 2: Subdirectory
-```
-project/
-├── main.nva
-└── lib/
-    └── helper.nva
-```
-
-```nva
-// File: project/main.nva
-import "lib/helper.nva" as helper
-```
-Resolves to: `project/lib/helper.nva`
-
-#### Example 3: Parent Directory
-```
-project/
-├── config.nva
-└── src/
-    └── main.nva
-```
-
-```nva
-// File: project/src/main.nva
-import "../config.nva" as config
-```
-Resolves to: `project/config.nva`
-
-#### Example 4: Nested Imports
-```
-project/
-├── main.nva
-└── modules/
-    ├── importer.nva
-    └── utils/
-        └── helper.nva
-```
-
-```nva
-// File: project/modules/importer.nva
-import "utils/helper.nva" as helper
-```
-Resolves to: `project/modules/utils/helper.nva`
-
-### Working Directory Independence
-
-> [!WARNING]
-> Path resolution is **INDEPENDENT** of where you run the `nevaarize` command.
+These invocations produce the same resolution:
 
 ```bash
-# All of these produce the SAME result:
 cd /project && nevaarize src/main.nva
 cd /project/src && nevaarize main.nva
 cd / && nevaarize /project/src/main.nva
 ```
 
-In all cases, `import "utils.nva"` inside `main.nva` resolves to `/project/src/utils.nva`.
+Standard library file helpers (`csv.ParseCSV`, `json.ParseJSON`, `system` files, `http` serve paths where applicable, and other file-path APIs) resolve relative paths against the calling source file directory. The static validator resolves imports recursively and reports errors inside imported files with a path prefix.
 
-### Stdlib and AI Path Resolution
-
-The same relative path resolution rules apply to all standard library methods and AI functionality. When you pass a path to a function, it is resolved relative to the script file calling it.
-
-#### Downward Navigation
-Accessing files in subdirectories from the current script.
-
-```nva
-import stdlib csv as c
-
-// Resolves to 'data/reports/january.csv' relative to this file
-dataset = c.ParseCSV("data/reports/january.csv")
-```
-
-#### Complex Path Traversal
-You can navigate outside the current directory using `../`.
-
-```nva
-import stdlib csv as c
-import stdlib ai as ai
-
-// Load from a parent directory's sibling
-dataset = c.ParseCSV("../../data/external/dataset.csv")
-
-// Load a model from a sibling directory
-model = ai.LoadModel("../models/v1/classifier.nmod")
-```
-
-#### Project Structure Example
-Given this structure:
-```text
-project/
-├── main.nva
-├── data/
-│   ├── reports/
-│   │   └── january.csv
-│   └── external/
-│       └── dataset.csv
-├── models/
-│   └── v1/
-│       └── classifier.nmod
-└── src/
-    └── scripts/
-        └── analysis.nva  <-- (Currently executing this file)
-```
-
-Inside `analysis.nva`:
-- `c.ParseCSV("../../data/reports/january.csv")` resolves to `/project/data/reports/january.csv`
-- `c.ParseCSV("../../data/external/dataset.csv")` resolves to `/project/data/external/dataset.csv`
-- `ai.LoadModel("../../models/v1/classifier.nmod")` resolves to `/project/models/v1/classifier.nmod`
-
-Inside `main.nva`:
-- `c.ParseCSV("data/reports/january.csv")` resolves to `/project/data/reports/january.csv` (Downward)
-- `ai.LoadModel("models/v1/classifier.nmod")` resolves to `/project/models/v1/classifier.nmod` (Downward)
-
----
-
----
-
-## Basic Syntax
+## 2. Lexical Rules
 
 ### Comments
 
+Single-line comments start with `//` and extend to end of line. Block comments are not part of the language.
+
 ```nva
 // Single-line comment
-
-// Multi-line comments are multiple single-line comments
-// like this
+print("Hello")  // Inline comment
 ```
 
-### Variables
+### Identifiers and No-Underscore Policy
+
+Identifiers contain ASCII letters and digits and cannot start with a digit. Underscores are rejected everywhere: variables, functions, parameters, structs, fields, aliases, and loop variables. Use camelCase for variables, functions, parameters, fields, and aliases; use PascalCase for structs.
 
 ```nva
-x = 42              // Integer
-y = 3.14            // Float
-name = "Nevaarize"  // String
-flag = true         // Boolean
-nothing = nil       // Nil
+myVariable = 10             // accepted
+struct UserRecord { id }    // accepted
+my_variable = 10            // rejected (No-Underscore Policy)
 ```
 
-### Operators
+### Keywords
 
-**Arithmetic:**
-```nva
-a + b    // Addition
-a - b    // Subtraction
-a * b    // Multiplication
-a / b    // Division
-a % b    // Modulo
+```
+function  func  async  await  return
+if  elif  else  for  while  in
+break  continue  struct  import  as  stdlib
+true  false  and  or
+try  catch  throw  finally
 ```
 
-**Comparison:**
-```nva
-a == b   // Equal
-a != b   // Not equal
-a < b    // Less than
-a <= b   // Less than or equal
-a > b    // Greater than
-a >= b   // Greater than or equal
+Both `func` and `function` declare functions. Logical NOT is `!`; `not` is not a keyword. `&&` and `||` are accepted aliases for `and` and `or`.
+
+### String Literals
+
+Strings use double quotes and are limited to one line. Allowed escapes:
+
+```
+\n  \t  \r  \\  \"  \'  \0
 ```
 
-**Logical:**
-```nva
-a and b  // Logical AND
-a or b   // Logical OR
-not a    // Logical NOT
-```
+Unknown escapes, raw control characters, raw newlines inside strings, newlines immediately after a backslash, and a trailing backslash at end of file are rejected. Strings are binary-safe and may contain embedded NUL bytes when created with `\0`.
 
----
+### Numeric Literals
 
-## Data Types
-
-### Primitives
+Integers are decimal digits. Floating-point literals require digits after `.` and a complete exponent for `e`/`E` forms.
 
 ```nva
-nil      // Null/undefined value
-true     // Boolean true
-false    // Boolean false
-42       // Integer (int64)
-3.14     // Float (double)
-"text"   // String
+0  42  3.14  1e3  2.5E-1     // valid
+1.  .5  1e  1e+  12abc       // invalid
 ```
+
+### Statement Terminators
+
+Statements end at newline, semicolon, or closing brace `}`. Consecutive newlines and semicolons are insignificant separators. `return`, `throw`, and `import` also require a terminator; trailing tokens on the same statement are rejected.
+
+## 3. Types and Values
+
+Nevaarize is dynamically typed with runtime type tags. `type(value)` returns a numeric tag:
+
+| Tag | Type | Description |
+|---:|:---|:---|
+| `0` | `int` | 64-bit signed integer |
+| `1` | `float` | 64-bit IEEE-754 double |
+| `2` | `bool` | Boolean (`true` / `false`) |
+| `3` | `nil` | Runtime null/absent value produced by APIs; there is no nil keyword literal |
+| `4` | `string` | Immutable byte string (UTF-8 text and binary-safe NULs) |
+| `5` | `array` | Dynamic heterogeneous array |
+| `6` | `map` | Hash map with typed keys |
+| `7` | `struct` | User-defined composite record |
+| `8` | `function` | Function value tag |
+| `9` | `native` | Native standard library function tag |
+| `10` | `async` | Async task handle |
+
+### Integers and Floats
+
+- Integers are signed 64-bit values. Division by zero and signed division overflow raise deterministic runtime/arithmetic errors.
+- Floats use IEEE-754 double precision. Default accumulation uses strict sequential rounding in optimized JIT, no-opt JIT, and the reference evaluator. `NEVAARIZE_FLOAT_REASSOC=1` opts into loop reassociation for benchmark experiments only.
+- Math functions follow IEEE-754 behavior where applicable, including NaN results from operations such as `math.Sqrt(-1.0)`.
+
+### Strings
+
+Strings support instance methods and namespace calls through `stdlib string`. Operations include `trim`, `split`, `join`, `replace`, `substring`, `contains`, `indexOf`, `startsWith`, `endsWith`, `toUpperCase`, `toLowerCase`, `length`/`byteLength`, `isValidUtf8`, UTF-8 code point helpers, and zero-copy view handles.
 
 ### Arrays
 
-```nva
-arr = [1, 2, 3, 4, 5]
-arr[0]              // Access: 1
-arr[0] = 10         // Modify
-arr.push(6)         // Add element
-arr.pop()           // Remove last
-arr.length          // Get length
-```
-
-### Structs
+Arrays are dynamic heterogeneous sequences with indexing, assignment, iteration, `push`, `pop`, `remove`, `size`/`length`/`len`, and numeric aggregate methods (`sum`, `mean`, `max`, `min`, `argmax`, `argmin`, `norm`, `shape`, `dot`, `scale`, `axpy`) on numeric content.
 
 ```nva
-struct Point {
-    x
-    y
-}
-
-p = Point()
-p.x = 10
-p.y = 20
+arr = [1, 2, 3]
+arr.push(4)
+arr[0] = 10
+print(len(arr), arr.size(), arr.length)
 ```
 
----
+### Maps
 
-## Control Flow
+Maps use typed keys. Numeric keys use coercion: `1`, `1.0`, and `true` are the same key; `0`, `-0.0`, and `false` are the same key. Strings compare by exact bytes including NUL. Nil and container keys remain distinct from numeric zero. Common operations: `m[key]`, `m[key] = value`, `m.has(key)`, `m.keys()`, `m.values()`, `m.remove(key)`, `m.size()`, `len(m)`.
 
-### If/Elif/Else
+```nva
+m = {"name": "nevaarize", 1: "one"}
+m["version"] = 1
+print(m["name"], m.has("version"), len(m))
+```
+
+### Built-in Functions
+
+| Function | Description |
+|:---|:---|
+| `print(args...)` | Print values separated by spaces with trailing newline |
+| `write(args...)` | Print values separated by spaces without newline |
+| `len(value)` | Byte length for strings; element count for arrays/maps |
+| `type(value)` | Numeric runtime type tag |
+| `int(value)` | Strict integer conversion (catchable error on invalid input) |
+| `float(value)` | Strict double conversion |
+| `str(value)` | Deterministic string conversion |
+| `Range(start, end)` | Integer array covering `[start, end)` |
+
+## 4. Operators and Expressions
+
+Precedence from highest to lowest:
+
+1. Postfix: `.`, `()`, `[]` (left-to-right)
+2. Unary: `-`, `!`, `~` (right-to-left)
+3. Multiplicative: `*`, `/`, `%`
+4. Additive: `+`, `-`
+5. Shift: `<<`, `>>`
+6. Relational: `<`, `<=`, `>`, `>=`
+7. Equality: `==`, `!=`
+8. Bitwise AND: `&`
+9. Bitwise XOR: `^`
+10. Bitwise OR: `|`
+11. Logical AND: `and`, `&&` (short-circuit)
+12. Logical OR: `or`, `||` (short-circuit)
+
+Parentheses group expressions. There are no compound assignment operators; write `x = x + 1`.
+
+## 5. Statements and Control Flow
+
+Variables are declared on first assignment. Assignment targets can be identifiers, struct members, or indexed containers.
+
+### If / Elif / Else
+
+Conditions require parentheses:
 
 ```nva
 if (x > 10) {
@@ -267,222 +196,264 @@ if (x > 10) {
 }
 ```
 
-### For Loop
+### While Loop
 
 ```nva
-for (i in Range(1, 11)) {
+while (count < 10) {
+    count = count + 1
+}
+```
+
+### For Loop
+
+`for (variable in iterable)` iterates arrays or `Range(start, end)`:
+
+```nva
+for (i in Range(0, 5)) {
     print(i)
 }
 
-for (item in array) {
+for (item in items) {
     print(item)
 }
 ```
 
-### While Loop
+`break` and `continue` are valid only inside loops and reject trailing tokens. Variables declared inside control blocks remain visible in the enclosing function scope.
+
+## 6. Functions and Async
+
+### Function Declarations
 
 ```nva
-while (condition) {
-    // loop body
-}
-```
-
----
-
-## Functions
-
-### Basic Functions
-
-```nva
-function add(a, b) {
+func add(a, b) {
     return a + b
 }
 
-result = add(10, 20)
+function greet(name) {
+    return "Hello, " + name
+}
 ```
 
-### Closures
+- Parameters are comma-separated identifiers in parentheses; duplicate parameter names are rejected.
+- Function bodies are braced blocks.
+- `return` is valid only inside a function body and may be bare (`return`) or return one expression.
+- Functions without an explicit return value produce a runtime `nil` value (tag 3).
+- Declared functions are called by name. Source-level closures and passing functions as higher-order callbacks are not supported.
+
+### Recursion
 
 ```nva
-function makeCounter() {
-    count = 0
-    
-    function increment() {
-        count = count + 1
-        return count
+func factorial(n) {
+    if (n <= 1) {
+        return 1
     }
-    
-    return increment
+    return n * factorial(n - 1)
 }
-
-counter = makeCounter()
-print(counter())  // 1
-print(counter())  // 2
 ```
 
----
+Call depth is bounded by runtime stack/call-depth policy and raises a catchable/runtime error instead of overflowing the native stack.
 
-## Structs
+### Async Functions
 
 ```nva
-struct Vector3 {
-    x
+async func compute(value) {
+    return value * 2
+}
+
+task = compute(21)
+result = await task
+print(result)
+```
+
+Calling `async func` dispatches work to the worker thread pool and returns a task handle (type tag `10`). `await` waits for completion, returns the result, and re-throws worker exceptions in the awaiting context. `async.free(task)` releases tasks that are not awaited. Task argument and result cloning preserves cyclic arrays, maps, and structs across thread-local GC arenas.
+
+### Async Stdlib Module
+
+```nva
+import stdlib async as a
+
+task = compute(21)
+print(a.status(task))   // "pending", "ready", or "invalid"
+print(a.isTask(task))
+value = a.await(task)
+a.free(task)
+```
+
+## 7. Structs
+
+Structs declare ordered fields and are instantiated by calling the struct name:
+
+```nva
+struct Point {
+    x,
     y
-    z
 }
 
-function magnitude(v) {
-    return sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-}
+struct Packed { left; right; }
 
-v = Vector3()
-v.x = 3
-v.y = 4
-v.z = 0
-
-mag = magnitude(v)  // 5.0
+p = Point(3, 4)
+print(p.x, p.y)
+p.x = 10
 ```
 
----
+Fields are separated by commas, newlines, or semicolons. Same-line whitespace without a separator (`struct Bad { x y }`) is rejected. Duplicate field names are rejected. Structs do not declare methods; write functions that accept struct values.
 
-## Module System
-
-### Importing Files
-
-> [!IMPORTANT]
-> Paths are **relative to the importing file**, not the working directory.
+## 8. Exceptions
 
 ```nva
-import "utils.nva" as utils
-import "lib/helper.nva" as helper
-import "../config.nva" as config
+try {
+    if (divisor == 0) {
+        throw "DivisionByZero"
+    }
+    result = value / divisor
+} catch (err) {
+    print("Caught:", err)
+} finally {
+    cleanup = 1
+}
 ```
 
-### Importing Standard Library
+- `throw` accepts any value.
+- `catch` optionally binds the thrown value to a variable.
+- `finally` runs on normal and exceptional exits.
+- Uncaught exceptions terminate the script with a non-zero diagnostic.
+- Uncaught async worker exceptions propagate when the task is awaited and can be caught with `try / catch`.
+
+## 9. Modules and Imports
+
+### Standard Library Imports
 
 ```nva
 import stdlib math as m
-import stdlib io as io
-import stdlib time as t
+import stdlib json as j
+import stdlib orchestrator as orch
 ```
 
-### Using Imported Modules
+Supported module names are validated against the runtime registry of 18 modules. Module/method metadata is validated case-insensitively by `-grammar`; prefer the documented method capitalization.
+
+### Local File Imports
 
 ```nva
-import "utils.nva" as utils
-
-result = utils.square(5)
+import "utils/math.nva" as mathUtils
+import "../shared/config.nva" as cfg
 ```
 
----
+- Paths resolve relative to the importing file's source directory.
+- Imported files are parsed and validated recursively.
+- Imported functions are callable as `alias.functionName(...)` and unprefixed when no local declaration shadows them.
+- Imported structs are available by name.
+- Missing imports, circular imports, syntax/lexical errors, and semantic errors in imported files are reported by the validator.
+- Direct struct constructor calls through an alias (`alias.StructName(...)`) are not valid; use the struct name.
 
-## Async/Await
+## 10. Standard Library
 
-### Basic Async
+All 18 modules are available with `import stdlib <module> as <alias>`. Use `nevaarize docs stdlib` for the module directory and `nevaarize docs module <name>` for detailed references. Full Markdown pages live in `docs/stdlib/`.
 
-```nva
-async function fetchData(id) {
-    // Async operation
-    return "Data" + str(id)
-}
+| Module | Purpose | Representative Methods |
+|:---|:---|:---|
+| `ai` | Tensors, models, training, inference | `Zeros`, `Ones`, `Add`, `MatMul`, `Linear`, `ReLU`, `Softmax`, `MSELoss`, `Sequential`, `train`, `predict`, `saveModel`, `loadModel` |
+| `async` | Task handles from async functions | `spawn`, `await`, `status`, `isTask`, `free` |
+| `buffer` | Mutable byte buffers | `create`, `free`, `clear`, `reserve`, `append`, `appendInt`, `appendChar`, `appendLine`, `length`, `capacity`, `toString` |
+| `claw` | HTML parsing and extraction | `CrawlFile`, `CrawlString`, `Select`, `SaveCSV`, `SaveJSON` |
+| `crypto` | Secure crypto primitives | `RandomBytes`, `SHA256`, `SHA256Hex`, `HMACSHA256`, `HMACSHA256Hex`, `PBKDF2HMACSHA256`, `ConstantTimeEqual`, `HexEncode`, `HexDecode`, `Base64Encode`, `Base64Decode` |
+| `csv` | RFC 4180 CSV | `ParseCSV`, `ParseCSVString`, `WriteCSV`, `WriteFile`, `SaveCSV` |
+| `harness` | JSON transport, capabilities, metrics, workers | `readLine`, `writeLine`, `logEvent`, `metricAdd`, `metricRender`, `env`, `setCapabilities`, `capabilities`, `jobOpen`, `sessionOpen`, `runWorker` |
+| `http` | HTTP/1.1 server and client | `Server`, `Route`, `Listen`, `ListenAsync`, `Port`, `Stop`, `Stats`, `Response`, `Request`, `Get`, `Post`, `Parse`, `Stringify` |
+| `io` | Console and file I/O | `Println`, `Write`, `Input`, `ReadLine`, `ReadFile`, `WriteFile`, `AppendFile`, `FileExists` |
+| `json` | Strict JSON parsing and streaming | `ParseJSON`, `ParseJSONString`, `Stringify`, `IsValid`, `LastError`, `ScanToken`, `Tokenize`, `StreamCreate`, `StreamFree`, `StreamFeed`, `StreamFinish`, `StreamStatus`, `StreamTokenCount`, `StreamError`, `StreamValue` |
+| `math` | Math, trig, rounding, PRNG, constants | `Abs`, `Sqrt`, `Pow`, `Exp`, `Log`, `Log10`, `Floor`, `Ceil`, `Round`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Min`, `Max`, `Seed`, `Random`, `RandomInt`, `PI`, `E` |
+| `net` | TCP, UDP, Unix sockets | `tcpListen`, `tcpConnect`, `tcpAccept`, `unixListen`, `unixConnect`, `unixAccept`, `send`, `recv`, `close`, `localPort`, `setTimeout`, `udpBind`, `udpSendTo`, `udpRecvFrom` |
+| `orchestrator` | Supervised Linux process jobs | `create`, `setCwd`, `setEnv`, `setTimeout`, `setMaxOutputBytes`, `setCancelToken`, `start`, `status`, `wait`, `readStdout`, `readStderr`, `signal`, `cancel`, `close`, `activeCount`, `health` |
+| `simd` | Feature detection and vector math | `detect`, `level`, `add`, `sub`, `mul`, `dot`, `sum`, `min`, `max`, `scale`, `sumLoop`, `Vector*` aliases |
+| `string` | String transforms, UTF-8, views | `toUpperCase`, `toLowerCase`, `trim`, `split`, `replace`, `substring`, `contains`, `indexOf`, `startsWith`, `endsWith`, `length`, `byteLength`, `join`, `repeat`, `charAt`, `charCodeAt`, `codePointCount`, `codePointAt`, `fromCodePoint`, `isValidUtf8`, `viewRoot`, `viewSlice`, `viewLength`, `viewByteAt`, `viewToString`, `viewFree`, `viewActiveCount` |
+| `sync` | Locks, channels, cancel tokens, atomics | `mutexCreate`, `mutexLock`, `mutexUnlock`, `mutexFree`, `mutexIsLocked`, `semCreate`, `semWait`, `semPost`, `semFree`, `channelCreate`, `channelSend`, `channelRecv`, `channelTryRecv`, `channelClose`, `channelFree`, `channelSize`, `cancelCreate`, `cancel`, `isCancelled`, `isset`, `cancelFree`, `atomicCreate`, `atomicAdd`, `atomicGet`, `atomicSet`, `atomicCas` |
+| `system` | Files, env, args, processes | `fileOpen`, `fileRead`, `fileWrite`, `fileSeek`, `fileClose`, `fileFlush`, `fileSize`, `fileExists`, `isDir`, `isFile`, `listDir`, `mkdir`, `mkdirAll`, `remove`, `removeAll`, `rename`, `cwd`, `chdir`, `args`, `argv`, `env`, `getEnv`, `setEnv`, `pid`, `waitSignal`, `runProcess`, `exit` |
+| `time` | Monotonic clocks, timestamps, sleep | `nanos`/`nano`, `micros`, `millis`, `timestamp`, `clock`, `sleep`, `format`, `year`, `month`, `day`, `hour`, `minute`, `second` |
 
-data = await fetchData(1)
+## 11. Capabilities and Resource Policy
+
+`harness.setCapabilities(mask)` controls native capability bits:
+
+| Bit | Value | Capability |
+|---:|---:|:---|
+| 1 | `1` | Filesystem read |
+| 2 | `2` | Filesystem write |
+| 4 | `4` | Network |
+| 8 | `8` | Environment |
+
+The default mask is `15`. Worker children inherit the exact parent mask through `NEVAARIZE_CAPABILITY_MASK`. Denied operations fail closed with documented return values.
+
+Common environment limits include `NEVAARIZE_MAX_MEMORY_BYTES`, `NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_MAX_CALL_DEPTH`, `NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH`, `NEVAARIZE_MAX_HANDLES`, `NEVAARIZE_MAX_ASYNC_QUEUE`, `NEVAARIZE_JSON_MAX_BYTES`, `NEVAARIZE_JSON_MAX_DEPTH`, `NEVAARIZE_BUFFER_MAX_BYTES`, `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES`, `NEVAARIZE_HARNESS_MAX_LINE_BYTES`, `NEVAARIZE_HARNESS_MAX_JOBS`, `NEVAARIZE_ORCHESTRATOR_*`, `NEVAARIZE_HTTP_*`, `NEVAARIZE_LOG_LEVEL`, and `NEVAARIZE_FLOAT_REASSOC`. Run `nevaarize docs environment` or read [stdlib README](../stdlib/README.md#resource-policy) for defaults and semantics.
+
+## 12. Validation, CLI, and Testing
+
+Static validation without execution:
+
+```bash
+./bin/nevaarize -grammar file.nva
+./bin/nevaarize -grammar directory/
 ```
 
-### Sequential Async
+The validator checks lexical rules, syntax, naming, duplicate declarations, unknown stdlib modules/methods/members, undefined functions/variables, recursive local imports, and imported-file diagnostics.
 
-```nva
-async function loadUser(id) {
-    user = await fetchUser(id)
-    posts = await fetchPosts(user)
-    return posts
-}
+Execution modes:
+
+```bash
+./bin/nevaarize file.nva               # optimized native JIT
+./bin/nevaarize --jit-no-opt file.nva  # unoptimized JIT baseline
+./bin/nevaarize --eval-oracle file.nva # native C++26 reference evaluator
+./bin/nevaarize --ir-opt file.nva      # AST -> IR -> optimizer path
+./bin/nevaarize --verify-jit file.nva  # compare all three modes
 ```
 
-### Parallel Async
+Documentation and tests:
 
-```nva
-async function parallelFetch() {
-    task1 = fetchData(1)
-    task2 = fetchData(2)
-    
-    result1 = await task1
-    result2 = await task2
-    
-    return [result1, result2]
-}
+```bash
+./bin/nevaarize docs
+./bin/nevaarize docs list
+./bin/nevaarize docs module orchestrator
+./bin/nevaarize guide troubleshooting
+./scripts/test.sh docs
+./scripts/test.sh validator
+./scripts/test.sh orchestrator
+./scripts/test.sh verify
 ```
 
----
+All builds and tests run inside the resource-capped Docker sandbox via `./scripts/test.sh`.
 
-## No-Underscore Policy
-
-> [!CAUTION]
-> Underscores `_` are **FORBIDDEN** in all identifiers.
+## 13. Complete Example
 
 ```nva
-// REJECTED
-my_variable = 10
-function calculate_sum(a, b) { }
-
-// ACCEPTED
-myVariable = 10
-function calculateSum(a, b) { }
-```
-
-This policy ensures:
-- Visual consistency
-- Clean, modern code aesthetic
-- No mixing of naming conventions
-
----
-
-## Built-in Functions
-
-| Function | Description | Example |
-|----------|-------------|---------|
-| `print(...)` | Output to stdout | `print("Hello", 42)` |
-| `Range(start, end)` | Generate sequence | `Range(1, 10)` |
-| `len(obj)` | Get length | `len([1,2,3])` → 3 |
-| `type(val)` | Get type name | `type(42)` → "int" |
-| `str(val)` | Convert to string | `str(123)` → "123" |
-| `int(val)` | Convert to integer | `int("42")` → 42 |
-| `float(val)` | Convert to float | `float(10)` → 10.0 |
-
----
-
-## Standard Library
-
-### Math Module
-
-```nva
+import stdlib async as a
 import stdlib math as m
-
-m.Abs(x)      // Absolute value
-m.Sqrt(x)     // Square root
-m.Pow(x, y)   // x^y
-m.Floor(x)    // Round down
-m.Ceil(x)     // Round up
-m.Sin(x)      // Sine
-m.Cos(x)      // Cosine
-m.Tan(x)      // Tangent
-```
-
-### IO Module
-
-```nva
-import stdlib io as io
-
-io.Println(...)       // Print with newline
-io.Input(prompt)      // Read line
-io.Write(...)         // Print without newline
-```
-
-### Time Module
-
-```nva
 import stdlib time as t
 
-t.clock()      // Current time (seconds)
-t.sleep(ms)    // Sleep milliseconds
+struct Task {
+    name,
+    priority
+}
+
+func score(task) {
+    return task.priority * m.Abs(task.priority)
+}
+
+async func processTask(task) {
+    return task.name + ":" + str(score(task))
+}
+
+tasks = [Task("Deploy", 5), Task("Docs", 2), Task("Review", 4)]
+start = t.nanos()
+
+for (task in tasks) {
+    if (task.priority >= 3) {
+        print(task.name, score(task))
+    }
+}
+
+result = await processTask(tasks[0])
+elapsedNs = t.nanos() - start
+print("result:", result, "elapsedNs:", elapsedNs)
+
+pending = processTask(tasks[1])
+a.free(pending)
 ```

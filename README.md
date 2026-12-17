@@ -4,101 +4,53 @@
 
 ---
 
-**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. Features include **async/await** concurrency, an integrated **mark-sweep garbage collector** with explicit root handles, type-tagged tracing, and configurable resource budgets, and a modular standard library. Built entirely in C++26 with zero external dependencies. See the [runtime contract](docs/internals/runtime-contract.md) for the frozen Linux x86-64 semantics and verification obligations, and the [production backend guide](docs/internals/backend-guide.md) for the resilient service deployment contract.
+**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. It combines **async/await** concurrency, a **mark-sweep garbage collector** with precise root maps and configurable resource budgets, a native **standard library** with 18 modules, and strict static validation. The compiler, runtime, and standard library are built entirely in C++26 with **zero external dependencies**.
 
-> **⚠️ Early Development:** Nevaarize is under active development. Only scripts inside the `examples/` directory have been verified to run correctly. Scripts outside the provided examples may encounter unexpected behavior or unsupported edge cases. Features described here reflect the language's current capabilities as demonstrated by the example programs.
+The project targets **Linux x86-64-v2 and newer** with a static release binary. The current verification baseline covers golden, negative, and torture suites across sanitizers, a syntax validator suite, an orchestrator process-supervision suite, engine stability clusters, differential execution, backend hardening, fuzzing, and 1,266 verified example programs. See the [runtime contract](docs/internals/runtime-contract.md), [engine stability contract](docs/internals/stability-contract.md), [verification status](docs/internals/testing-and-hardening-plan.md), and [production backend guide](docs/internals/backend-guide.md).
 
 ---
 
-## A Taste of Nevaarize
+## Terminal Documentation
 
-This single example demonstrates most of the language's features — structs, functions, arrays, control flow, stdlib imports, and async/await:
+Nevaarize includes a built-in developer manual that works directly in the terminal:
 
-```nva
-import stdlib time as t
+```bash
+# Show the documentation index
+nevaarize docs
 
-// Struct definition
-struct Task {
-    name,
-    priority
-}
+# List all topics, aliases, and standard library modules
+nevaarize docs list
 
-// Function with logic
-function filterHighPriority(tasks) {
-    result = []
-    for (task in tasks) {
-        if (task.priority >= 3) {
-            result.push(task.name)
-        }
-    }
-    return result
-}
+# Read a guide topic
+nevaarize docs getting-started
+nevaarize docs cli
+nevaarize docs language
+nevaarize docs types
+nevaarize docs stdlib
+nevaarize docs security
+nevaarize docs environment
+nevaarize docs testing
+nevaarize docs internals
+nevaarize docs development
+nevaarize docs examples
+nevaarize docs troubleshooting
 
-// Async computation
-async function processQueue(tasks) {
-    high = filterHighPriority(tasks)
-    print("High priority tasks:", len(high))
-    for (name in high) {
-        print(" -", name)
-    }
-    return len(high)
-}
+# Read a standard library module reference
+nevaarize docs module orchestrator
+nevaarize docs module async
+nevaarize docs module http
 
-// Main flow
-tasks = [
-    Task("Deploy", 5),
-    Task("Review", 3),
-    Task("Coffee", 1),
-    Task("Hotfix", 4)
-]
+# Search the embedded manual
+nevaarize docs search capability
 
-start = t.clock()
-count = await processQueue(tasks)
-elapsed = t.clock() - start
+# Print the complete embedded manual
+nevaarize docs all
 
-print("Processed", count, "tasks in", elapsed, "seconds")
+# Alias for docs
+nevaarize guide cli
 ```
 
----
-
-## Performance Highlights
-
-> Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**.
-> Every process was pinned to CPU 0, warmed before each run, and compiled artifacts were built before timing.
-> Performance numbers are indicative and vary by hardware. See [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for the newest full results.
-
-| Category | Performance | Leader Margin |
-|----------|-------------|---------------|
-| **Integer Add** | **31,153M ops/sec** | **3.9x** over Go 1.26 |
-| **Double Arith** | **15,131M ops/sec** | **2.0x** over Go 1.26 |
-| **String Concat** | **3,086M ops/sec** | **1.9x** over Zig 0.14 |
-| **Array Push** | **895M ops/sec** | **2.0x** over Zig 0.14 |
-| **Struct Access** | **128,153M ops/sec** | **15.5x** over Go 1.26 |
-| **Memory Usage** | **7.72 MB peak** | **Lowest overall**, 104 KB below Zig 0.14 |
-
-### Comparison Table
-
-| Languages | Integer Add | Double Arith | String Concat | Array Push | Struct Access | Peak RAM |
-|-----------|-------------|--------------|---------------|------------|---------------|----------|
-| **Nevaarize** | **31,153M** | **15,131M** | **3,086M** | **895M** | **128,153M** | **7.72MB** |
-| C++26 Clang 21 | 3,417M | 505M | 630M | 452M | 4,175M | 12.02MB |
-| C GCC 15 | 4,073M | 502M | 790M | 421M | 4,130M | 10.06MB |
-| Rust 1.93 | 8,073M | 2,075M | 1,104M | 374M | 8,137M | 10.52MB |
-| Zig 0.14 (ReleaseFast) | 7,022M | 2,056M | 1,628M | 454M | 8,181M | 7.83MB |
-| Go 1.26 | 8,075M | 7,759M | 0.09M | 119M | 8,292M | 23.21MB |
-| Java 25 (OpenJDK) | 4,896M | 586M | 0.04M | 33M | 2,288M | 90.15MB |
-| Node.js 22 | 2,017M | 1,991M | 10M | 57M | 1,581M | 117.14MB |
-| PHP 8.5 JIT | 3,972M | 2,072M | 159M | 87M | 914M | 40.62MB |
-| LuaJIT 2.1 | 2,076M | 2,086M | 0.02M | 247M | 1,982M | 17.96MB |
-| PHP 8.5 Standard | 453M | 240M | 86M | 65M | 128M | 36.59MB |
-| Lua 5.4 | 248M | 174M | 0.05M | 74M | 123M | 22.18MB |
-| Python 3.14 | 64M | 40M | 28M | 31M | 45M | 49.40MB |
-
-> All benchmark languages were installed from Ubuntu 26.04 repositories and measured in the same resource-capped Docker session. Nevaarize leads all five performance metrics and has the lowest peak RAM.
->
-> The optimization benchmark was recorded with floating-point loop reassociation enabled (`NEVAARIZE_FLOAT_REASSOC=1`). The default engine mode preserves strict sequential IEEE-754 accumulation rounding and matches the reference evaluator bit-for-bit.
->
-> Backend HTTP and strict JSON harness comparisons are tracked in [`docs/harness/BENCHMARKS.md`](docs/harness/BENCHMARKS.md). They use held CPU sampling, `VmHWM` peak RSS per fresh server round, and rotate implementation order across rounds; strict default IEEE-754 semantics are active for those runs.
+`nevaarize docs module <name>` prints the canonical Markdown reference from `docs/stdlib/<name>.md` when the repository docs directory is available, and falls back to the embedded module summary when the binary is relocated without documentation files. Set `NEVAARIZE_DOCS_DIR=/path/to/nevaarize/docs` to select an explicit docs root.
 
 ---
 
@@ -106,128 +58,238 @@ print("Processed", count, "tasks in", elapsed, "seconds")
 
 ### Prerequisites
 
-- **C++26 Compiler**: Clang 18+ (default) or GCC 14+ supporting `-std=c++26`
-- **Linux x86-64 CPU**: x86-64-v2 baseline required (SSE4.2 and POPCNT); SIMD helpers use scalar-safe baseline code unless built for a higher target
-- **Linux**: Primary supported platform
-- **Build tooling**: `make` and Python 3 for the strict dependency policy guard; Python is not a runtime dependency
-- **Runtime dependencies**: None; the binary links only the system C/C++ runtime libraries
+- **Linux x86-64**: x86-64-v2 baseline (SSE4.2, POPCNT, CMPXCHG16B). SIMD routines detect AVX2/AVX-512 at runtime and fall back safely.
+- **C++26 compiler**: Clang 18 or newer (default) or GCC 14 or newer supporting `-std=c++26`.
+- **Build tools**: GNU `make`, Python 3 (for the dependency policy guard and test runners), and Docker for the sandbox test workflow.
+- **Runtime dependencies**: none. The static release binary links only allowlisted system C/C++ runtime libraries.
 
-### Strict Zero-External-Dependency Policy
-
-Only the C++26 standard library, compiler intrinsic headers, and allowlisted Linux/POSIX interfaces are permitted. External headers, `-l` link flags, dynamic loading APIs, vendored directories, package manifests, prebuilt archives, and third-party build systems are rejected before compilation by the Makefile policy gate and after linking by the binary linkage audit. The complete allowlist and enforcement contract live in [`docs/internals/dependency-policy.md`](docs/internals/dependency-policy.md).
-
-### Build & Run
+### Build and Run
 
 ```bash
 git clone https://github.com/gtkrshnaaa/nevaarize.git
 cd nevaarize
+
+# Build release binary directly
 make
 
-# Run an example natively
-./bin/nevaarize examples/basics.nva
-```
-
-### Mandatory Execution Policy: Isolated Docker Sandbox
-
-To protect developer workstation stability from memory exhaustion, swap thrashing, or thermal shutdowns during language and algorithm development, **all test runs and script verifications must execute inside the Docker sandbox**. Unverified JIT scripts, custom allocators, and complex dynamic structures can trigger unbounded memory growth. Running in the isolated sandbox guarantees that runaway memory usage is intercepted cleanly by container cgroups (exit code 137: OOMKilled) without impacting host OS responsiveness.
-
-The sandbox runner (`scripts/test.sh`) automatically probes host capacity and enforces a hard resource ceiling:
-- **CPU Core Cap**: 50% of physical host CPU cores (`nproc / 2`).
-- **RAM Cap**: 50% of physical host memory.
-- **Swap Thrash Guard**: Swap limit equals physical memory limit (prevents disk thrashing).
-
-#### Standard Verification Commands
-
-```bash
-# Run any script inside the isolated container sandbox
-./scripts/test.sh run examples/basics.nva
-
-# Run with AddressSanitizer and LeakSanitizer for memory safety
-./scripts/test.sh asan examples/basics.nva
-
-# Run Valgrind memcheck for byte-level heap and pointer diagnostics
-./scripts/test.sh valgrind examples/basics.nva
-
-# Clean build and run regression smoke suite inside sandbox
-./scripts/test.sh all
-
-# Compile release binary safely inside container
+# Or build inside the resource-capped Docker sandbox
 ./scripts/test.sh build
 
-# Clean baseline release build, ThreadSanitizer build and check
-./scripts/test.sh clean-build
-./scripts/test.sh build-tsan
-./scripts/test.sh tsan tests/golden/07_async_concurrency.nva
+# Verify the binary
+./bin/nevaarize --version
 
-# Run the strict C++ stdlib-only dependency policy guard
-./scripts/test.sh deps-check
+# Run an example
+./bin/nevaarize examples/basics.nva
 
-# Run the computational adequacy suite (weighted 100/100 gate)
-./scripts/test.sh adequacy
-
-# Run clustered engine stability proof (semantic parity, error isolation, OOM/resource limits, sanitizers)
-./scripts/test.sh stability
-
-# Run mechanical GC root/tracing and JIT code-buffer invariants
-./scripts/test.sh invariants
-
-# Run --verify-jit parity plus adversarial boundary and alias matrices
-./scripts/test.sh contract
-
-# Run adversarial boundary checks against stress-GC and executable-memory invariants
-./scripts/test.sh adversarial
-
-# Run the backend hardening gate (HTTP, limits, shutdown, JSON logs, metrics)
-./scripts/test.sh backend
-
-# Run every example under STRESS_GC
-./scripts/test.sh examples-stress
-
-# Full multi-layer gate: dependency policy, sanitizers, differential fuzzing,
-# runtime contract parity, invariants, adversarial matrix, Valgrind, and examples
-./scripts/test.sh verify
+# Open the terminal documentation
+./bin/nevaarize docs
 ```
 
-Deterministic programs can also be cross-checked directly across optimized JIT, no-opt JIT, and the reference evaluator:
+### Mandatory Docker Sandbox for Tests
+
+All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scripts/test.sh`. The runner samples current host capacity and caps each container at **50 percent of currently free CPU and RAM**, enforces a swap limit equal to the memory limit, and refuses to start below safety floors.
 
 ```bash
+./scripts/test.sh build             # Dependency guard and release build
+./scripts/test.sh run examples/basics.nva
+./scripts/test.sh all               # Core suites, docs, validator, orchestrator
+./scripts/test.sh docs              # Terminal docs CLI regression suite
+./scripts/test.sh validator         # Lexer/parser/grammar fixtures
+./scripts/test.sh orchestrator      # Process supervision and policy gate
+./scripts/test.sh stability         # Clustered engine stability proof
+./scripts/test.sh adequacy          # Computational adequacy (100/100)
+./scripts/test.sh backend           # HTTP/backend hardening gate
+./scripts/test.sh invariants        # GC, codegen, bridge, handle and model audits
+./scripts/test.sh examples-stress   # Full example corpus under stress-GC
+./scripts/test.sh verify            # Full multi-layer verification pipeline
+```
+
+```bash
+# Cross-check optimized JIT, no-opt JIT, and reference evaluator
 ./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva
 ```
 
-#### Alternative Docker Compose Invocations
-
-You can also run tests directly with Docker Compose:
+Docker Compose alternatives are available in `docker-compose.yml`:
 
 ```bash
-# Interactive shell inside test container
 docker compose run --rm test
-
-# Execute a specific script via Docker Compose
-docker compose run --rm test bash -c "./bin/nevaarize examples/basics.nva"
-
-# Valgrind memory inspection service
 docker compose run --rm valgrind
 ```
 
 ---
 
-## Examples
+## Command-Line Interface
 
-Nevaarize ships with **64 verified example programs**. See `examples/verification_report.txt` for full test results.
+| Command or option | Purpose |
+|:---|:---|
+| `nevaarize file.nva [args...]` | Compile and execute a script with the native JIT. Arguments after the script path are forwarded to `system.args()`. |
+| `nevaarize -i`, `--interactive`, `--repl` | Start the native JIT interactive REPL (`exit`, `help`, `clear`, `reset`). |
+| `nevaarize -grammar <file\|dir> [...]` | Run the static validator on files or directories. Exits non-zero when errors are found. |
+| `nevaarize --jit-no-opt file.nva` | Execute with JIT specializations disabled. |
+| `nevaarize --eval-oracle file.nva` | Execute with the native C++26 reference AST evaluator. |
+| `nevaarize --ir-opt file.nva` | Run the AST -> IRModule -> Optimizer pipeline. |
+| `nevaarize --verify-jit file.nva` | Compare optimized JIT, no-opt JIT, and evaluator exit codes and output. |
+| `nevaarize docs [topic\|command]` | Print terminal documentation (`list`, `all`, `search`, `module <name>`, topics). |
+| `nevaarize guide [topic\|command]` | Alias for `nevaarize docs`. |
+| `nevaarize -h`, `--help` | Print CLI usage summary. |
+| `nevaarize -v`, `--version` | Print version and build identity. |
 
-| Directory | Count | Description |
-|-----------|-------|-------------|
-| `algorithm/` | 15 | Sorting, searching, math, geometry, DP |
-| `richcodesample/` | 27 | Game of Life, neural network, crypto, sudoku solver, etc. |
-| `modules/` | 6 | Multi-file module import system |
-| `benchmarks/` | 1 | Full benchmark suite |
-| `stdlibtest/` | 3 | CSV, JSON, String stdlib tests |
-| *(standalone)* | 8 | Basics, async, GC, maps, exceptions, etc. |
+Run `nevaarize docs cli` for full option semantics, diagnostics formats, exit codes, and examples.
+
+---
+
+## Language Overview
+
+Nevaarize is dynamically typed with runtime type tags, strict lexical validation, and a compact syntax. Identifiers may not contain underscores: use `camelCase` for variables/functions/fields and `PascalCase` for structs.
+
+```nva
+import stdlib math as m
+import stdlib time as t
+
+struct Task {
+    name,
+    priority
+}
+
+func score(task) {
+    return task.priority * m.Abs(task.priority)
+}
+
+async func processTask(task) {
+    return task.name + ":" + str(score(task))
+}
+
+tasks = [Task("Deploy", 5), Task("Docs", 2)]
+for (task in tasks) {
+    if (task.priority >= 3) {
+        print(task.name, score(task))
+    }
+}
+
+start = t.nanos()
+result = await processTask(tasks[0])
+elapsedNs = t.nanos() - start
+print(result, "elapsedNs:", elapsedNs)
+```
+
+Core language rules:
+
+- **Statements** end at newline, semicolon, or closing brace. `return`, `throw`, and `import` reject trailing tokens.
+- **Functions** use `func` or `function`; `async func` returns a task handle consumed by `await`. `return` is valid only inside functions.
+- **Control flow**: parenthesized `if`/`elif`/`else`, `while`, `for (item in iterable)`, `break`, `continue`, and `try`/`catch`/`finally`/`throw`.
+- **Structs**: fields are comma, newline, or semicolon separated; duplicate fields and duplicate function parameters are rejected.
+- **Strings and numbers**: supported escapes are `\n`, `\t`, `\r`, `\\`, `\"`, `\'`, and `\0`. Raw control characters, malformed escapes, `1.`, bad exponents, and numeric suffixes are rejected.
+- **Imports**: `import stdlib <module> as <alias>` and `import "path.nva" as <alias>`. Local paths resolve relative to the importing source file and are validated recursively.
+- **Types**: `int` (64-bit signed), `float` (IEEE-754 double), `bool`, runtime `nil` values (tag `3`, produced by APIs; no source literal keyword), `string` (binary-safe immutable bytes), `array`, `map` (typed keys with numeric coercion), `struct`, `function`, `native`, and `async` (type tag `10`).
+- **Default floating point** uses strict sequential IEEE-754 accumulation in optimized JIT, no-opt JIT, and the evaluator. `NEVAARIZE_FLOAT_REASSOC=1` opts into reassociation for benchmark experiments.
+
+Run `nevaarize docs language` and `nevaarize docs types` for the complete reference. Formal specifications live in [docs/spec/grammar-syntax.md](docs/spec/grammar-syntax.md), [docs/spec/type-system.md](docs/spec/type-system.md), and [docs/spec/concurrency.md](docs/spec/concurrency.md).
+
+---
+
+## Standard Library
+
+All modules are native C++26 implementations with no external packages. Each module is documented under [docs/stdlib/](docs/stdlib/README.md) and available through `nevaarize docs module <name>`.
+
+| Module | Import | Highlights |
+|:---|:---|:---|
+| `ai` | `import stdlib ai as nn` | Tensor creation/math, layers, losses, optimizers, training, model save/load, sampling |
+| `async` | `import stdlib async as a` | Task status, `isTask`, awaiting, explicit `free` for fire-and-forget tasks |
+| `buffer` | `import stdlib buffer as b` | Mutable byte buffers, capacity reservation, UTF-8 appends, explicit release |
+| `claw` | `import stdlib claw as cw` | HTML parsing, CSS-style selection, CSV/JSON extraction |
+| `crypto` | `import stdlib crypto as cr` | Secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2, hex/base64, constant-time equality |
+| `csv` | `import stdlib csv as cv` | RFC 4180 parsing and serialization with quoted multiline fields |
+| `harness` | `import stdlib harness as h` | Headless JSON line transport, capabilities, logs, metrics, sessions, worker isolation |
+| `http` | `import stdlib http as hm` | Bounded HTTP/1.1 server, routes, lifecycle, stats, bounded client, JSON helpers |
+| `io` | `import stdlib io as io` | Console output, input, binary-safe file read/write/append/existence |
+| `json` | `import stdlib json as js` | Strict RFC 8259 parsing, deterministic stringify, validation, token and stream scanning |
+| `math` | `import stdlib math as mt` | Elementary, trigonometric, rounding, PRNG, and constants (`PI`, `E`) |
+| `net` | `import stdlib net as nt` | TCP, UDP, Unix domain sockets, bounded timeouts, dependency-free resolver |
+| `orchestrator` | `import stdlib orchestrator as orch` | Supervised process jobs, process-group signals, bounded stdout/stderr streaming, timeouts, cancel tokens, health maps |
+| `simd` | `import stdlib simd as sm` | CPU feature detection and SIMD-backed vector math helpers |
+| `string` | `import stdlib string as st` | Transform/search/slice, UTF-8 code points, validation, zero-copy views |
+| `sync` | `import stdlib sync as sn` | Mutexes, semaphores, channels, cancellation tokens, 64-bit atomics |
+| `system` | `import stdlib system as sy` | File handles, filesystem operations, env, argv, `runProcess`, signals, explicit exit |
+| `time` | `import stdlib time as tm` | Monotonic clocks, epoch timestamps, date-time fields, sleep, `strftime` formatting |
+
+Global built-ins: `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `Range`.
+
+### Capabilities and Resource Policy
+
+Capability bits managed by `harness.setCapabilities(mask)` gate native operations: `1` filesystem read, `2` filesystem write, `4` network, and `8` environment. The default mask is `15`; worker children inherit the mask through `NEVAARIZE_CAPABILITY_MASK`. Denied operations fail closed with documented sentinel values.
+
+Key limits are configurable through environment variables such as `NEVAARIZE_MAX_MEMORY_BYTES`, `NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_MAX_CALL_DEPTH`, `NEVAARIZE_MAX_HANDLES`, `NEVAARIZE_JSON_MAX_BYTES`, `NEVAARIZE_JSON_MAX_DEPTH`, `NEVAARIZE_BUFFER_MAX_BYTES`, `NEVAARIZE_HTTP_MAX_BODY_BYTES`, `NEVAARIZE_HTTP_MAX_CONNECTIONS`, `NEVAARIZE_ORCHESTRATOR_MAX_JOBS`, `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES`, and `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS`. See [docs/stdlib/README.md](docs/stdlib/README.md#resource-policy) or run `nevaarize docs environment` for the full table with defaults.
+
+---
+
+## Validation and Testing
+
+The static validator (`-grammar`) checks lexical rules, syntax, naming, semantics, duplicate declarations, unknown stdlib modules/methods, recursive local imports, imported-file diagnostics, and performance hints without executing code:
 
 ```bash
-# Run the full example suite
+./bin/nevaarize -grammar examples/basics.nva
+./bin/nevaarize -grammar examples/
+./scripts/test.sh validator
+```
+
+The repository verification matrix includes:
+
+- **Golden, negative, and torture suites**: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries.
+- **Terminal docs suite**: 68 checks for index/list/aliases/topics/modules/search/all/help/error paths, canonical docs loading, embedded fallbacks, and method coverage.
+- **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
+- **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
+- **Adequacy**: 100/100 across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend operations.
+- **Engine stability**: 118/118 clustered checks covering semantic parity, error isolation, OOM/resource boundaries, sanitizers, fail-closed hardening, allocation fault injection, grammar matrix, bounded soak, differential parity, and regression/backend gates.
+- **Backend hardening**: 26/26 checks covering HTTP limits, graceful shutdown, logging, metrics, crypto, and bounded client behavior.
+- **Differential testing**: 10,000 seeded programs checked across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer.
+- **Invariants and soundness**: 84 guarded GC bridge entrypoints, 239 longjmp raise sites, 105 runtime handle invariants, and a 47-state/182-transition/318-invariant soundness model checker.
+- **Concurrency and stress**: 6/6 ThreadSanitizer async/sync/HTTP/resolver checks, bounded memory soak, ASan/UBSan suites, Valgrind leak checks, fuzzing, and failure injection (10/10 plus ASan 4/4).
+- **Example corpus**: 1,266/1,266 examples under release, stress-GC, ASan/LSan, and UBSan, plus Valgrind and deterministic example gates.
+- **Dependency policy**: source/header/Makefile allowlist enforcement before compilation and static binary linkage audit after linking.
+
+Run `nevaarize docs testing` for the full test architecture and contribution workflow.
+
+---
+
+## Examples
+
+Nevaarize ships with **1,266 verified `.nva` example programs**. See `examples/verification_report.txt` for the latest generated report.
+
+| Directory | Files | Description |
+|:---|---:|:---|
+| `examples/algorithm/` | 15 | Sorting, searching, math, geometry, dynamic programming |
+| `examples/backend/` | 1 | Resilient HTTP service fixture |
+| `examples/benchmarks/` | 1 | Benchmark suite |
+| `examples/harness/` | 2 | Headless JSON harness and worker examples |
+| `examples/modules/` | 6 | Multi-file local import system |
+| `examples/richcodesample/` | 1219 | Broad algorithm, systems, and language samples |
+| `examples/stdlibtest/` | 4 | CSV, JSON, string, and Claw stdlib tests |
+| `examples/*.nva` | 12 | Standalone basics, async, maps, exceptions, SIMD, and concurrency samples |
+| **Total** | **1266** | Full corpus verified across release, stress-GC, ASan/LSan, and UBSan |
+
+```bash
+./scripts/test.sh run examples/basics.nva
+./scripts/test.sh examples-stress
+./scripts/test.sh examples-valgrind
 bash examples/runExamples.sh
 ```
+
+---
+
+## Performance Highlights
+
+> Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**. Every process was pinned to CPU 0 and warmed before each run, with artifacts built before timing. Results are indicative and vary by hardware. See [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for the latest full record.
+
+| Category | Performance | Leader Margin |
+|:---|:---|:---|
+| Integer Add | 31,153M ops/sec | 3.9x over Go 1.26 |
+| Double Arith | 15,131M ops/sec | 2.0x over Go 1.26 |
+| String Concat | 3,086M ops/sec | 1.9x over Zig 0.14 |
+| Array Push | 895M ops/sec | 2.0x over Zig 0.14 |
+| Struct Access | 128,153M ops/sec | 15.5x over Go 1.26 |
+| Peak Memory Usage | 7.72 MB peak | Lowest overall, 104 KB below Zig 0.14 |
+
+The optimization benchmark recorded `NEVAARIZE_FLOAT_REASSOC=1` for loop reassociation. The default engine mode preserves strict sequential IEEE-754 accumulation rounding and matches the reference evaluator bit-for-bit. Backend HTTP and strict JSON harness comparisons are tracked in [`docs/harness/BENCHMARKS.md`](docs/harness/BENCHMARKS.md).
 
 ---
 
@@ -235,76 +297,79 @@ bash examples/runExamples.sh
 
 ```
 Source Code (.nva)
-       ↓
-   [Lexer]     → Token stream
-       ↓
-   [Parser]    → Abstract Syntax Tree
-       ↓
-   [JIT]       → Linux x86-64 machine code
-       ↓
-   [Execute]   → Direct CPU execution
+       |
+       v
+   [Lexer] -----> tokens + lexical diagnostics
+       |
+       v
+   [Parser] ----> flattened AST + syntax diagnostics
+       |
+       +-----> -grammar static validator (naming, semantics, imports, perf)
+       |
+       +-----> --ir-opt AST -> IRModule -> Optimizer path
+       |
+       +-----> --eval-oracle native C++26 reference evaluator
+       |
+       v
+   [JIT] -------> Linux x86-64 machine code -> execute
 ```
 
-**Key internals:**
-- **Direct code generation**: no interpreter and pure machine code
-- **Type specialization**: runtime type-based optimization
-- **Mark-sweep GC**: precise JIT frame and register root maps, typed container tracing, 64-bit object headers, configurable memory budget, and cycle-safe async cloning
-- **Async/Await**: pooled task-based concurrency with cross-thread exception propagation and explicit task release
-- **Complete system surface**: binary-safe file handles, filesystem operations, TCP/UDP/Unix sockets, subprocesses, synchronization primitives, and chunked HTTP
-- **Zero dependencies**: no LLVM, no third-party libraries, only the C++26 standard library and Linux POSIX interfaces
+Key internals:
+
+- **Direct code generation**: AST nodes compile to raw machine instructions in executable memory; there is no bytecode interpreter on the production path.
+- **Type specialization**: dual-word value/type-tag slots, register allocation for GPR/XMM values, constant hoisting, loop peepholes, and hardware trap recovery.
+- **Mark-sweep GC**: precise JIT frame slot maps and register root maps, safepoint trampolines, typed container tracing, cycle-safe async cloning, configurable memory budget, and optional `STRESS_GC` / GC verification modes.
+- **Async/await**: pooled worker tasks with cross-thread exception propagation, thread-local GC arenas, and explicit task release.
+- **Native stdlib and bridges**: C++26 module runtimes with case-insensitive validator metadata, JIT bridge declarations, evaluator dispatch, and fail-closed error propagation under `JITExecutionGuard`.
+- **Zero external dependencies**: no LLVM, no third-party libraries, no package manifests, and no dynamic loading APIs.
+
+Detailed internals: [JIT architecture](docs/internals/jit-architecture.md), [runtime contract](docs/internals/runtime-contract.md), [soundness model](docs/internals/soundness-model.md), [dependency policy](docs/internals/dependency-policy.md), and [backend guide](docs/internals/backend-guide.md).
 
 ---
 
-## Standard Library
+## Security and Deployment
 
-| Module | Import | Functions |
-|--------|--------|-----------|
-| **Math** | `import stdlib math as m` | `m.Sqrt()`, `m.Pow()`, `m.Sin()`, `m.Abs()`, etc. |
-| **Time** | `import stdlib time as t` | `t.clock()`, `t.nanos()`, `t.sleep()`, `t.format()` |
-| **IO** | `import stdlib io as io` | Binary-safe file read/write/append, terminal I/O |
-| **AI** | `import stdlib ai as ai` | Tensor ops, layers, optimizers, model persistence with shape validation |
-| **JSON** | `import stdlib json as j` | Strict parse, deterministic stringify, validation, token/stream scan |
-| **CSV** | `import stdlib csv as csv` | RFC 4180 parsing including multiline quoted fields |
-| **String** | `import stdlib string as s` | Instance methods, split/join/replace, UTF-8 validation, code points, zero-copy views |
-| **Buffer** | `import stdlib buffer as b` | Mutable builders with reserved capacity and deterministic release |
-| **Harness** | `import stdlib harness as h` | Headless JSON line transport, capability sandbox, jobs, sessions, worker isolation |
-| **System** | `import stdlib system as sys` | Binary file handles, filesystem ops, argv/env, subprocess pipelines, explicit exit |
-| **Net** | `import stdlib net as net` | TCP, UDP, and Unix stream sockets with capability gates |
-| **Sync** | `import stdlib sync as syn` | Mutexes, semaphores, channels, cancellation tokens, atomics |
+- Release binaries are static and audited against a strict system-runtime linkage allowlist.
+- Capability bits gate filesystem, network, and environment access across native runtime entry points and worker children.
+- Resource limits fail closed with deterministic errors or policy return values rather than undefined behavior.
+- The HTTP server and client do not implement TLS. Terminate TLS at an audited reverse proxy and keep listeners on `127.0.0.1` when co-located; outbound HTTPS URLs are rejected by the client.
+- The orchestrator supervises child process groups with capability checks, `/dev/null` stdin, bounded output capture, timeouts, graceful cancellation escalation, and explicit health/status maps. Children run with the parent UID and permissions; use OS users and containers for stronger isolation.
+- Run untrusted scripts inside the Docker sandbox via `./scripts/test.sh run` or dedicated test commands.
 
-Resource budgets such as `NEVAARIZE_MAX_MEMORY_BYTES`, `NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_JSON_MAX_DEPTH`, `NEVAARIZE_BUFFER_MAX_BYTES`, and `NEVAARIZE_HTTP_MAX_BODY_BYTES` are configurable; see [stdlib reference](docs/stdlib/README.md#resource-policy). Capability bits in `harness.setCapabilities(mask)` gate filesystem reads (`1`), filesystem writes (`2`), network access (`4`), and environment access (`8`) across every native runtime entry point, and worker children inherit the parent mask.
+See [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/orchestrator.md](docs/stdlib/orchestrator.md), and `nevaarize docs security`.
 
 ---
 
-## Code Style
+## Documentation Map
 
-Nevaarize enforces a **No-Underscore Policy** — use `camelCase`:
-
-```nva
-myVariable = 10              // OK
-function calculateSum(a, b) {}   // OK
-
-my_variable = 10             // Rejected
-function calculate_sum(a, b) {}  // Rejected
-```
+- **Terminal manual**: `nevaarize docs` (topics: overview, getting-started, cli, language, types, stdlib, security, environment, testing, internals, development, examples, troubleshooting; modules: all 18 stdlib modules).
+- **Root README**: this file.
+- **Language specifications**: [docs/spec/grammar-syntax.md](docs/spec/grammar-syntax.md), [docs/spec/type-system.md](docs/spec/type-system.md), [docs/spec/concurrency.md](docs/spec/concurrency.md).
+- **Standard library references**: [docs/stdlib/README.md](docs/stdlib/README.md) and per-module files under `docs/stdlib/`.
+- **Internals and verification**: [docs/internals/README.md](docs/internals/README.md), [runtime contract](docs/internals/runtime-contract.md), [stability contract](docs/internals/stability-contract.md), [soundness model](docs/internals/soundness-model.md), [JIT architecture](docs/internals/jit-architecture.md), [testing and hardening status](docs/internals/testing-and-hardening-plan.md), [backend guide](docs/internals/backend-guide.md), [dependency policy](docs/internals/dependency-policy.md).
+- **Getting started and language guides**: [docs/mddocs/GETTINGSTARTED.md](docs/mddocs/GETTINGSTARTED.md), [docs/mddocs/LANGUAGEREFERENCE.md](docs/mddocs/LANGUAGEREFERENCE.md).
+- **Static documentation site**: [docs/index.html](docs/index.html) and pages under `docs/pages/`.
+- **Harness docs**: [docs/harness/protocol.md](docs/harness/protocol.md), [docs/harness/BENCHMARKS.md](docs/harness/BENCHMARKS.md).
 
 ---
 
-## Documentation
+## Contributing and Style
 
-- **[Installation Guide](https://gtkrshnaaa.github.io/nevaarize/pages/installation.html)**
-- **[Quick Start](https://gtkrshnaaa.github.io/nevaarize/pages/quickstart.html)**
-- **[Language Reference](https://gtkrshnaaa.github.io/nevaarize/pages/basics.html)**
-- **[Examples](https://gtkrshnaaa.github.io/nevaarize/pages/examples.html)**
+- Use `camelCase` for variables, functions, parameters, fields, and aliases; `PascalCase` for structs. Underscores are rejected in all identifiers.
+- Keep changes scoped to an active task in `tasks/` with `tasks/CURRENT.md` locked, make atomic commits referencing the task, and record verification evidence before closing tasks.
+- Follow the strict C++26 stdlib plus allowlisted POSIX/Linux header policy. Do not add package manifests, vendored code, external link flags, or dynamic loading.
+- Run all builds and tests inside the Docker sandbox via `./scripts/test.sh`; do not install persistent services or run toolchains on the host root.
+- Keep documentation synchronized across `README.md`, `docs/`, and the embedded terminal docs in `core/src/docs*.cpp`.
+- All authored source, documentation, comments, and commit messages use English with no emojis and no em dashes.
 
 ---
 
 ## License
 
-MIT License — See [LICENSE](LICENSE) for details.
+MIT License. See [LICENSE](LICENSE) for details.
 
 ---
 
 <p align="center">
-  <strong>Nevaarize</strong> — Native JIT Performance, Zero Compromise
+  <strong>Nevaarize</strong> - Native JIT Performance, Zero Compromise
 </p>

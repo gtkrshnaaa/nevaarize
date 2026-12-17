@@ -70,6 +70,7 @@ http.Stop(srv)
 - `http.Stop` stops accepting new connections and waits for active client handlers to finish. With read and write deadlines configured, slow clients cannot hold workers indefinitely.
 - Return non-zero only for startup failures. A normal signal-driven exit should return `0`.
 - Keep handlers bounded. Offload untrusted or potentially crashing work with `harness.runWorker` so child failure or timeout cannot terminate the service process.
+- Use the `orchestrator` module for supervised long-running child process groups instead of ad hoc spawn loops. It enforces capability checks, bounded stdout/stderr capture, process-group SIGTERM/SIGKILL escalation, optional sync cancellation tokens, and status/health maps. Child processes still run with the service UID, so apply OS users and container boundaries for stronger isolation.
 
 ## 5. Health, Logs, and Metrics
 

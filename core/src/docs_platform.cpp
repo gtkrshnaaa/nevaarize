@@ -311,6 +311,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh clean-build          clean baseline release build
   ./scripts/test.sh shell                interactive bash inside sandbox
   ./scripts/test.sh run <script.nva>     execute one script inside sandbox
+  ./scripts/test.sh docs                 terminal docs CLI and canonical module pages
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
   ./scripts/test.sh stability            clustered engine stability proof
@@ -323,7 +324,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh failure-injection    low-memory/fault injection gates
   ./scripts/test.sh diff [N] [seed]      differential randomized programs
   ./scripts/test.sh fuzz [seconds]       libFuzzer frontend/JIT/JSON runs
-  ./scripts/test.sh concurrency          TSan async/sync/HTTP/resolver gate
+  ./scripts/test.sh tsan-suite           TSan async/sync/HTTP/resolver gate
   ./scripts/test.sh examples-stress      all examples under STRESS_GC
   ./scripts/test.sh examples-valgrind    example corpus under Valgrind
   ./scripts/test.sh verify               full multi-layer pipeline
@@ -355,6 +356,7 @@ CURRENT VERIFY EVIDENCE
 The full pipeline verifies:
 - dependency policy and static release binary linkage;
 - golden/negative/torture across release, stress-GC, ASan/LSan, UBSan;
+- terminal docs CLI, module references, search, aliases, fallbacks: 68/68;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
 - backend 26/26, differential 10000/10000, failure injection 10/10 + ASan 4/4;
@@ -560,7 +562,7 @@ CORPUS LAYOUT
   examples/harness/          2 files  headless JSON harness and workers
   examples/modules/          6 files  multi-file import system demo
   examples/richcodesample/ 1219 files  broad algorithm and systems samples
-  examples/stdlibtest/       4 files  CSV, JSON, string stdlib tests
+  examples/stdlibtest/       4 files  CSV, JSON, string, and Claw stdlib tests
   examples/*.nva            12 files  basics, async, maps, exceptions, SIMD
   total                   1266 files
 
@@ -585,7 +587,8 @@ NOTABLE EXAMPLES
   examples/harness/echoHarness.nva      JSON line protocol harness
   examples/stdlibtest/stdCsv/           CSV parsing and formatting
   examples/stdlibtest/stdJson/          JSON parse/stringify tests
-  examples/stdlibtest/stdString/        string/IO tests
+  examples/stdlibtest/stdString/        string tests
+  examples/stdlibtest/stdClaw/          HTML crawling and selection
 
 WRITING EXAMPLES
 ----------------

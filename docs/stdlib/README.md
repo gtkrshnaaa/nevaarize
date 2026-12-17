@@ -2,17 +2,33 @@
 
 ## Overview
 
-The Nevaarize standard library provides built-in modules implemented natively in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword:
+The Nevaarize standard library provides 18 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword:
 
 ```nva
 import stdlib <moduleName> as <alias>
 ```
+
+Method and member metadata is validated case-insensitively by `-grammar`; use documented names in source.
+
+## Terminal Documentation
+
+Explore the standard library directly from the terminal:
+
+```bash
+nevaarize docs stdlib
+nevaarize docs module <moduleName>
+nevaarize docs modules
+nevaarize docs search <query>
+```
+
+`nevaarize docs module <name>` prints the canonical Markdown page from this directory when repository docs are available and falls back to the embedded module summary otherwise.
 
 ## Module Directory
 
 | Module | Description | Reference Guide |
 |:---|:---|:---|
 | `ai` | Deep learning models, layers, activations, loss functions, optimizers, and tensor operations | [ai.md](./ai.md) |
+| `async` | Task handles from async functions: spawn, await, status, isTask, and explicit task release | [async.md](./async.md) |
 | `simd` | Hardware-accelerated AVX2 and AVX-512 vector mathematical reductions and linear algebra | [simd.md](./simd.md) |
 | `math` | Elementary, trigonometric, logarithmic, rounding, and pseudo-random mathematical functions | [math.md](./math.md) |
 | `time` | Nanosecond-precision timing, benchmarking, clock queries, and execution sleep primitives | [time.md](./time.md) |
@@ -76,6 +92,22 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_HTTP_WRITE_TIMEOUT_MS` | HTTP server response write deadline (`0` disabled) | `5000` |
 | `NEVAARIZE_HTTP_TIMEOUT_MS` | HTTP client total request timeout | `5000` |
 | `NEVAARIZE_HTTP_MAX_CONNECTIONS` | HTTP server active connection limit (`0` unlimited) | `1024` |
+| `NEVAARIZE_HTTP_WORKERS` | HTTP worker thread count (`0` automatic) | `0` |
+| `NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS` | Maximum requests per keep-alive connection | `1000` |
+| `NEVAARIZE_HOSTS_FILE` | Resolver hosts file override | `/etc/hosts` |
+| `NEVAARIZE_RESOLV_CONF` | Resolver configuration path override | `/etc/resolv.conf` |
+| `NEVAARIZE_DNS_PORT` | Resolver DNS port override | `53` |
+| `NEVAARIZE_DNS_TIMEOUT_MS` | Resolver DNS query timeout override | Bounded runtime default |
+| `NEVAARIZE_CAPABILITY_MASK` | Inherited capability mask for worker children (`0..15`) | Parent mask |
+| `NEVAARIZE_FLOAT_REASSOC` | Enable floating-point loop reassociation (`1` opt-in; default strict IEEE-754) | Disabled |
+| `NEVAARIZE_GC_VERIFY` | Enable GC invariant verification in STRESS_GC builds (`1`) | Disabled |
+| `NEVAARIZE_FAIL_ALLOC_AT` | Debug-only allocation fault injection index; ignored in release | Disabled |
 | `NEVAARIZE_LOG_LEVEL` | Minimum structured log level (`debug`, `info`, `warn`, `error`) | `info` |
 | `NEVAARIZE_RENDER_MAX_DEPTH` | Container print recursion guard | Unlimited (cycles are detected) |
 | `NEVAARIZE_RENDER_MAX_ELEMENTS` | Container print element limit | Unlimited |
+
+### Documentation Environment
+
+| Variable | Purpose | Default |
+|:---|:---|:---|
+| `NEVAARIZE_DOCS_DIR` | Explicit docs root for `nevaarize docs module <name>` canonical pages | Discovered from binary/CWD; embedded fallback |

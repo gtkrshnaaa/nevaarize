@@ -8,32 +8,41 @@ import stdlib ai as nn
 
 ## 1. Model Lifecycle
 
-### `nn.Sequential(layer1, layer2, ...)`
-Instantiates a feed-forward sequential neural network container populated with the specified layers. Returns a model handle.
+### `nn.Sequential(layers)`
+Instantiates a feed-forward sequential neural network container from an array of layer definitions (for example `[nn.Linear(2, 4), nn.Layer("relu"), nn.Linear(4, 2), nn.Layer("softmax")]`). Compact array layer specs such as `[["linear", 2, 4], ["relu"]]` are also accepted. Returns a model handle/id.
 
-### Model Object Methods
-A model instance provides the following method interfaces:
+### Model Object Methods and Module Helpers
+A model handle provides:
 - `model.predict(input)`: Executes forward inference. Accepts a 1D feature array or 2D batch tensor `[[...], [...]]` and returns output predictions.
-- `model.train(xTrain, yTrain, config)`: Executes multi-epoch backpropagation training.
-  - `config = {"epochs": 100, "learningRate": 0.01, "optimizer": "adam"}`
+- `model.train(xTrain, yTrain, config)`: Executes multi-epoch backpropagation training. `config` is the array `[epochs, learningRate, optimizer, loss]`, for example `[100, 0.05, "adam", "crossentropy"]`, with optimizers `"sgd"` or `"adam"` and losses `"mse"` or `"crossentropy"`.
 - `model.save(filePath)`: Serializes model architecture, weights, and training metrics into a binary `.nmod` file.
 - `model.numLayers()`: Returns the total count of configured layers.
 - `model.info()`: Returns architecture metadata and parameter counts.
 
-### `nn.SaveModel(modelId, filePath)` / `nn.LoadModel(filePath)`
-Saves or restores a trained network from disk:
+Module-level helpers mirror the model operations: `nn.predict(modelId, input)`, `nn.train(modelId, xTrain, yTrain, config)`, `nn.saveModel(modelId, filePath)`, and `nn.loadModel(filePath)`. Save/load require filesystem capability bits.
 
 ```nva
 import stdlib ai as nn
 
-model = nn.LoadModel("models/classifier.nmod")
-output = model.predict([0.5, 1.2, -0.3])
+model = nn.Sequential([
+    nn.Linear(2, 4),
+    nn.Layer("relu"),
+    nn.Linear(4, 2),
+    nn.Layer("softmax")
+])
+config = [100, 0.05, "adam", "crossentropy"]
+loss = model.train(xTrain, yTrain, config)
+output = model.predict([0.5, 0.5])
+saved = model.save("models/classifier.nmod")
+
+loaded = nn.loadModel("models/classifier.nmod")
+output = nn.predict(loaded, [0.5, 1.2])
 ```
 
 ## 2. Layer Constructors
 
 - `nn.Linear(inFeatures, outFeatures)`: Fully connected dense projection layer with learnable weights and biases.
-- `nn.Layer(type, inFeatures, outFeatures)`: General layer specification (`"dense"`, `"linear"`, `"conv2d"`).
+- `nn.Layer(type, ...)`: General layer specification using string type names such as `"linear"`, `"relu"`, `"sigmoid"`, and `"softmax"`.
 - `nn.Dropout(dropRate)`: Regularization layer applying inverted dropout during training.
 - `nn.LayerNorm(normalizedShape)`: Layer normalization stabilizing hidden representation distributions.
 - `nn.Embedding(vocabSize, embeddingDim)`: Token embedding lookup table mapping categorical indices to continuous latent vectors.

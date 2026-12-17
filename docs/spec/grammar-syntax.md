@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-Nevaarize is a statically typed, native JIT-compiled programming language targeting Linux x86-64 architectures. The syntax is designed for high-performance numerical computing, tensor and neural network modeling, concurrent asynchronous workflows, and native system integration without external dependencies.
+Nevaarize is a dynamically typed, type-tagged, native JIT-compiled programming language targeting Linux x86-64 architectures. The syntax is designed for high-performance numerical computing, tensor and neural network modeling, concurrent asynchronous workflows, and native system integration without external dependencies.
 
 ## 2. Lexical Conventions
 
@@ -14,14 +14,14 @@ Nevaarize enforces a strict naming convention at the lexer and parser levels:
 - **Module Aliases**: Short lowercase alphanumeric identifiers.
 
 ### 2.2 Keywords
-The following 23 keywords are reserved:
+The following 25 keywords are reserved:
 
 ```
 async       await       function    func        return
 if          elif        else        for         while
-in          struct      import      as          stdlib
-true        false       and         or          try
-catch       throw       finally
+break       continue    in          struct      import
+as          stdlib      true        false       and
+or          try         catch       throw       finally
 ```
 
 Both `func` and `function` denote function declarations.
@@ -56,14 +56,18 @@ Operators are listed below from lowest to highest precedence:
 
 | Precedence | Operators | Description | Associativity |
 |:---|:---|:---|:---|
-| 1 | `or` | Logical OR | Left-to-right |
-| 2 | `and` | Logical AND | Left-to-right |
-| 3 | `==`, `!=` | Equality and Inequality | Left-to-right |
-| 4 | `<`, `<=`, `>`, `>=` | Relational Comparisons | Left-to-right |
-| 5 | `+`, `-` | Addition and Subtraction | Left-to-right |
-| 6 | `*`, `/`, `%` | Multiplication, Division, Modulo | Left-to-right |
-| 7 | `-`, `!` | Unary Negation, Logical NOT | Right-to-left |
-| 8 | `.`, `()`, `[]` | Member Access, Function Call, Index Access | Left-to-right |
+| 1 | `or`, `\|\|` | Logical OR | Left-to-right |
+| 2 | `and`, `&&` | Logical AND | Left-to-right |
+| 3 | `\|` | Bitwise OR | Left-to-right |
+| 4 | `^` | Bitwise XOR | Left-to-right |
+| 5 | `&` | Bitwise AND | Left-to-right |
+| 6 | `==`, `!=` | Equality and Inequality | Left-to-right |
+| 7 | `<`, `<=`, `>`, `>=` | Relational Comparisons | Left-to-right |
+| 8 | `<<`, `>>` | Shift | Left-to-right |
+| 9 | `+`, `-` | Addition and Subtraction | Left-to-right |
+| 10 | `*`, `/`, `%` | Multiplication, Division, Modulo | Left-to-right |
+| 11 | `-`, `!`, `~` | Unary Negation, Logical NOT, Bitwise NOT | Right-to-left |
+| 12 | `.`, `()`, `[]` | Member Access, Function Call, Index Access | Left-to-right |
 
 ## 4. Statements & Declarations
 
@@ -146,7 +150,7 @@ import stdlib ai as nn
 import "models/classifier.nva" as cls
 ```
 
-Local imports are resolved strictly relative to the source directory of the importing file. The static validator loads imported files recursively, validates their lexical, syntax, and semantic diagnostics, and exposes their exported functions, structs, and aliases. Built-in globals are `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `Range`. Known standard library modules are `ai`, `async`, `buffer`, `claw`, `crypto`, `csv`, `harness`, `http`, `io`, `json`, `math`, `net`, `simd`, `string`, `sync`, `system`, and `time`; module calls and members are checked case-insensitively against the runtime method registry.
+Local imports are resolved strictly relative to the source directory of the importing file. The static validator loads imported files recursively, validates their lexical, syntax, and semantic diagnostics, and exposes their exported functions, structs, and aliases. Built-in globals are `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `Range`. Known standard library modules are `ai`, `async`, `buffer`, `claw`, `crypto`, `csv`, `harness`, `http`, `io`, `json`, `math`, `net`, `orchestrator`, `simd`, `string`, `sync`, `system`, and `time`; module calls and members are checked case-insensitively against the runtime method registry.
 
 ### 4.6 Struct Declarations
 Struct fields are separated by commas, newlines, or semicolons:

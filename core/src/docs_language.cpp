@@ -440,9 +440,10 @@ after '.' and a complete exponent for e/E forms:
   valid:   0  42  3.14  1e3  2.5E-1
   invalid: 1.  .5  1e  1e+  12abc  0x10
 
-BOOLEAN AND NIL LITERALS
-------------------------
-  true  false  nil
+BOOLEAN LITERALS AND RUNTIME NIL VALUES
+---------------------------------------
+  true  false
+Runtime APIs can produce tag 3 nil values; there is no nil keyword literal.
 
 OPERATORS (highest to lowest precedence)
 ----------------------------------------
@@ -492,8 +493,8 @@ FUNCTIONS
 - Function bodies are mandatory braced blocks.
 - return is valid only inside a function body and may be bare ('return') or
   carry one expression.
-- Functions are first-class values in the AST type system; normal calls invoke
-  declared functions.
+- Declared functions are called by name. Source-level closures and passing
+  functions as higher-order callback values are not supported.
 - Call depth is bounded by runtime stack policy and raises a catchable/runtime
   error instead of overflowing the native stack.
 
@@ -652,9 +653,10 @@ INTEGER AND FLOAT SEMANTICS
 
 BOOLEANS AND NIL
 ----------------
-true, false, and nil are first-class values. Boolean results compare with 1 and
-0 in JIT arithmetic/logic contexts, and are printed as 1 and 0 when formatted.
-Use clear comparisons (flag == true, value == nil) in source where possible.
+true and false are boolean literals. Runtime APIs can produce tag 3 nil values,
+but there is no nil keyword literal in source. Boolean results compare with 1
+and 0 in JIT arithmetic/logic contexts, and are printed as 1 and 0 when
+formatted. Use explicit comparisons where clarity matters.
 
 STRINGS
 -------

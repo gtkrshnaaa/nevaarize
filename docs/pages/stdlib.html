@@ -89,320 +89,58 @@
                     <h1 class="chapter-title">Standard Library</h1>
                     <p class="chapter-subtitle">Built-in modules reference</p>
                 </header>
-                
-                <h2>Math Module</h2>
-                
-                <pre data-lang="nevaarize"><code>import stdlib math as m</code></pre>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Function</th>
-                            <th>Description</th>
-                            <th>Example</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>Abs(x)</code></td>
-                            <td>Absolute value</td>
-                            <td><code>m.Abs(-5)</code> → 5</td>
-                        </tr>
-                        <tr>
-                            <td><code>Sqrt(x)</code></td>
-                            <td>Square root</td>
-                            <td><code>m.Sqrt(16)</code> → 4.0</td>
-                        </tr>
-                        <tr>
-                            <td><code>Pow(x, y)</code></td>
-                            <td>x raised to power y</td>
-                            <td><code>m.Pow(2, 10)</code> → 1024</td>
-                        </tr>
-                        <tr>
-                            <td><code>Floor(x)</code></td>
-                            <td>Round down</td>
-                            <td><code>m.Floor(3.7)</code> → 3</td>
-                        </tr>
-                        <tr>
-                            <td><code>Ceil(x)</code></td>
-                            <td>Round up</td>
-                            <td><code>m.Ceil(3.2)</code> → 4</td>
-                        </tr>
-                        <tr>
-                            <td><code>Sin(x)</code></td>
-                            <td>Sine (radians)</td>
-                            <td><code>m.Sin(0)</code> → 0</td>
-                        </tr>
-                        <tr>
-                            <td><code>Cos(x)</code></td>
-                            <td>Cosine (radians)</td>
-                            <td><code>m.Cos(0)</code> → 1</td>
-                        </tr>
-                        <tr>
-                            <td><code>Tan(x)</code></td>
-                            <td>Tangent (radians)</td>
-                            <td><code>m.Tan(0)</code> → 0</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h3>Example</h3>
-                
-                <pre data-lang="nevaarize"><code>import stdlib math as m
+<p>The standard library provides 18 native C++26 modules. Import modules with <code>import stdlib &lt;name&gt; as &lt;alias&gt;</code>. The static validator checks module and method metadata case-insensitively; use the documented names in source.</p>
+<pre data-lang="nevaarize"><code>import stdlib math as m
+import stdlib json as j
+import stdlib orchestrator as orch</code></pre>
 
-// Calculate hypotenuse
-a = 3
-b = 4
-c = m.Sqrt(m.Pow(a, 2) + m.Pow(b, 2))
-print("Hypotenuse:", c)  // 5.0
+<h2>Module Directory</h2>
+<div class="table-wrapper"><table><thead><tr><th>Module</th><th>Highlights</th></tr></thead><tbody><tr><td><code>ai</code></td><td>Tensor ops, layers, activations, losses, optimizers, training, model persistence</td></tr><tr><td><code>async</code></td><td>Task helpers: spawn, await, status, isTask, free</td></tr><tr><td><code>buffer</code></td><td>Mutable byte buffers with capacity control and explicit release</td></tr><tr><td><code>claw</code></td><td>HTML parsing, CSS-like selection, CSV/JSON extraction</td></tr><tr><td><code>crypto</code></td><td>Random bytes, SHA-256, HMAC-SHA-256, PBKDF2, hex/base64, constant-time equality</td></tr><tr><td><code>csv</code></td><td>RFC 4180 CSV parsing and serialization</td></tr><tr><td><code>harness</code></td><td>Headless JSON line transport, logs, metrics, capabilities, worker isolation</td></tr><tr><td><code>http</code></td><td>Bounded HTTP/1.1 server, routes, lifecycle, stats, bounded client</td></tr><tr><td><code>io</code></td><td>Console and binary-safe file input/output</td></tr><tr><td><code>json</code></td><td>Strict RFC 8259 parse, stringify, validation, token/stream scanning</td></tr><tr><td><code>math</code></td><td>Math, trigonometry, rounding, PRNG, PI/E constants</td></tr><tr><td><code>net</code></td><td>TCP, UDP, Unix sockets and dependency-free resolver</td></tr><tr><td><code>orchestrator</code></td><td>Supervised process groups, signals, bounded streaming output, timeouts, cancel tokens, health</td></tr><tr><td><code>simd</code></td><td>CPU feature detection and SIMD-backed vector helpers</td></tr><tr><td><code>string</code></td><td>Transforms, searching, UTF-8 code points, zero-copy views</td></tr><tr><td><code>sync</code></td><td>Mutexes, semaphores, channels, cancellation tokens, atomics</td></tr><tr><td><code>system</code></td><td>File handles, filesystem, env, argv, runProcess, signals, exit</td></tr><tr><td><code>time</code></td><td>Monotonic clocks, epoch timestamps, date/time fields, sleep, strftime</td></tr></tbody></table></div>
 
-// Trigonometry
-angle = 3.14159 / 4  // 45 degrees
-print("sin(45°):", m.Sin(angle))
-print("cos(45°):", m.Cos(angle))</code></pre>
-                
+<h2>Global Built-ins</h2>
+<div class="table-wrapper"><table><thead><tr><th>Function</th><th>Description</th><th>Example</th></tr></thead><tbody><tr><td><code>print(...)</code></td><td>Print values separated by spaces with newline</td><td><code>print("Hello")</code></td></tr><tr><td><code>write(...)</code></td><td>Print values without newline</td><td><code>write("hi")</code></td></tr><tr><td><code>len(x)</code></td><td>Length of string, array, or map</td><td><code>len([1,2,3])</code> -> 3</td></tr><tr><td><code>type(x)</code></td><td>Numeric runtime type tag</td><td><code>type(42)</code> -> 0</td></tr><tr><td><code>int(x)</code></td><td>Strict integer conversion</td><td><code>int("42")</code> -> 42</td></tr><tr><td><code>float(x)</code></td><td>Strict float conversion</td><td><code>float(42)</code> -> 42.0</td></tr><tr><td><code>str(x)</code></td><td>Deterministic string conversion</td><td><code>str(42)</code> -> "42"</td></tr><tr><td><code>Range(a, b)</code></td><td>Integer array covering [a, b)</td><td><code>Range(0, 5)</code></td></tr></tbody></table></div>
+
+<h2>Quick Examples</h2>
+<h3>Math and Time</h3>
+<pre data-lang="nevaarize"><code>import stdlib math as m
+import stdlib time as t
+
+start = t.nanos()
+print("hypotenuse:", m.Sqrt(m.Pow(3, 2) + m.Pow(4, 2)))
+print("elapsedNs:", t.nanos() - start)
+print("date:", t.format("%Y-%m-%d %H:%M:%S"))</code></pre>
+
+<h3>JSON and String</h3>
+<pre data-lang="nevaarize"><code>import stdlib json as j
+import stdlib string as s
+
+doc = j.ParseJSONString("{\"name\": \"Nevaarize\", \"ok\": true}")
+print(s.toUpperCase(doc["name"]))
+print(j.Stringify(doc))</code></pre>
+
+<h3>IO</h3>
+<pre data-lang="nevaarize"><code>import stdlib io as io
+
+io.Println("Hello from Nevaarize")
+io.Write("No newline")
+io.Println("")</code></pre>
+
+<h3>Orchestrator Overview</h3>
+<pre data-lang="nevaarize"><code>import stdlib orchestrator as orch
+
+job = orch.create("/bin/sh", ["-c", "printf ready"])
+orch.start(job)
+final = orch.wait(job, 2000)
+print(final["state"], orch.readStdout(job, -1))
+orch.close(job)</code></pre>
+<p>See <a href="../stdlib/README.md">docs/stdlib</a> for per-module contracts, limits, and examples.</p>
+
+<h2>Capabilities and Resource Limits</h2>
+<p><code>harness.setCapabilities(mask)</code> gates native operations: <code>1</code> filesystem read, <code>2</code> filesystem write, <code>4</code> network, and <code>8</code> environment. The default mask is 15; worker children inherit the mask through <code>NEVAARIZE_CAPABILITY_MASK</code>.</p>
+<pre data-lang="bash"><code>nevaarize docs module orchestrator
+nevaarize docs environment
+nevaarize docs stdlib</code></pre>
                 <hr>
-                
-                <h2>Time Module</h2>
-                
-                <pre data-lang="nevaarize"><code>import stdlib time as t</code></pre>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Function</th>
-                            <th>Description</th>
-                            <th>Returns</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>clock()</code></td>
-                            <td>High-resolution timer</td>
-                            <td>Float (seconds since epoch)</td>
-                        </tr>
-                        <tr>
-                            <td><code>sleep(ms)</code></td>
-                            <td>Pause execution</td>
-                            <td>nil</td>
-                        </tr>
-                        <tr>
-                            <td><code>timestamp()</code></td>
-                            <td>Unix timestamp</td>
-                            <td>Integer (seconds)</td>
-                        </tr>
-                        <tr>
-                            <td><code>millis()</code></td>
-                            <td>Milliseconds</td>
-                            <td>Integer</td>
-                        </tr>
-                        <tr>
-                            <td><code>year()</code></td>
-                            <td>Current year</td>
-                            <td>Integer</td>
-                        </tr>
-                        <tr>
-                            <td><code>month()</code></td>
-                            <td>Current month (1-12)</td>
-                            <td>Integer</td>
-                        </tr>
-                        <tr>
-                            <td><code>day()</code></td>
-                            <td>Current day (1-31)</td>
-                            <td>Integer</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h3>Example</h3>
-                
-                <pre data-lang="nevaarize"><code>import stdlib time as t
-
-// Measure execution time
-start = t.clock()
-
-// Do some work
-sum = 0
-for (i in Range(1, 100001)) {
-    sum = sum + i
-}
-
-elapsed = t.clock() - start
-print("Sum:", sum)
-print("Time:", elapsed, "seconds")
-
-// Date/time
-print("Current year:", t.year())
-print("Current month:", t.month())
-print("Current day:", t.day())
-
-// Pause execution
-print("Waiting...")
-t.sleep(1000)  // 1 second
-print("Done!")</code></pre>
-                
-                <hr>
-                
-                <h2>IO Module</h2>
-                
-                <pre data-lang="nevaarize"><code>import stdlib io as io</code></pre>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Function</th>
-                            <th>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>Println(...)</code></td>
-                            <td>Print with newline</td>
-                        </tr>
-                        <tr>
-                            <td><code>Write(...)</code></td>
-                            <td>Print without newline</td>
-                        </tr>
-                        <tr>
-                            <td><code>Input(prompt)</code></td>
-                            <td>Read user input</td>
-                        </tr>
-                        <tr>
-                            <td><code>ReadFile(path)</code></td>
-                            <td>Read file contents</td>
-                        </tr>
-                        <tr>
-                            <td><code>WriteFile(path, content)</code></td>
-                            <td>Write to file</td>
-                        </tr>
-                        <tr>
-                            <td><code>AppendFile(path, content)</code></td>
-                            <td>Append to file</td>
-                        </tr>
-                        <tr>
-                            <td><code>FileExists(path)</code></td>
-                            <td>Check if file exists</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h3>Example</h3>
-                
-                <pre data-lang="nevaarize"><code>import stdlib io as io
-
-// User input
-name = io.Input("Enter your name: ")
-io.Println("Hello,", name)
-
-// File operations
-content = "Hello, File!"
-io.WriteFile("test.txt", content)
-
-if (io.FileExists("test.txt")) {
-    data = io.ReadFile("test.txt")
-    io.Println("File contents:", data)
-}
-
-io.AppendFile("test.txt", "\nMore content")</code></pre>
-                
-                <hr>
-                
-                <h2>Built-in Functions</h2>
-                
-                <p>These functions are available globally without import:</p>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Function</th>
-                            <th>Description</th>
-                            <th>Example</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>print(...)</code></td>
-                            <td>Output to console</td>
-                            <td><code>print("Hello")</code></td>
-                        </tr>
-                        <tr>
-                            <td><code>len(x)</code></td>
-                            <td>Length of string/array</td>
-                            <td><code>len([1,2,3])</code> → 3</td>
-                        </tr>
-                        <tr>
-                            <td><code>type(x)</code></td>
-                            <td>Get type name</td>
-                            <td><code>type(42)</code> → "int"</td>
-                        </tr>
-                        <tr>
-                            <td><code>str(x)</code></td>
-                            <td>Convert to string</td>
-                            <td><code>str(42)</code> → "42"</td>
-                        </tr>
-                        <tr>
-                            <td><code>int(x)</code></td>
-                            <td>Convert to integer</td>
-                            <td><code>int("42")</code> → 42</td>
-                        </tr>
-                        <tr>
-                            <td><code>float(x)</code></td>
-                            <td>Convert to float</td>
-                            <td><code>float(42)</code> → 42.0</td>
-                        </tr>
-                        <tr>
-                            <td><code>Range(a, b)</code></td>
-                            <td>Integer range [a, b)</td>
-                            <td><code>Range(0, 5)</code></td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <hr>
-                
-                <h2>JIT & Performance Functions</h2>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Function</th>
-                            <th>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>nativeSumLoop(n)</code></td>
-                            <td>JIT sum loop benchmark</td>
-                        </tr>
-                        <tr>
-                            <td><code>nativeFibLoop(n)</code></td>
-                            <td>JIT Fibonacci benchmark</td>
-                        </tr>
-                        <tr>
-                            <td><code>simdInfo()</code></td>
-                            <td>Get SIMD capabilities</td>
-                        </tr>
-                        <tr>
-                            <td><code>simdSumLoop(n)</code></td>
-                            <td>SIMD-accelerated sum</td>
-                        </tr>
-                        <tr>
-                            <td><code>simdDotProduct(n)</code></td>
-                            <td>SIMD dot product</td>
-                        </tr>
-                        <tr>
-                            <td><code>matmulBenchmark(size)</code></td>
-                            <td>Matrix multiply benchmark</td>
-                        </tr>
-                        <tr>
-                            <td><code>reluBenchmark(n)</code></td>
-                            <td>ReLU activation benchmark</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <hr>
-                
                 <nav class="page-nav">
                     <a href="simd.html" class="page-nav-link">
                         <div>
@@ -410,16 +148,15 @@ io.AppendFile("test.txt", "\nMore content")</code></pre>
                             <span class="page-nav-title">← SIMD & Performance</span>
                         </div>
                     </a>
-                    <a href="examples.html" class="page-nav-link">
+                    <a href="ai.html" class="page-nav-link">
                         <div>
-                            <span class="page-nav-label">Next</span>
-                            <span class="page-nav-title">Examples →</span>
+                            <span class="page-nav-label">Next Chapter</span>
+                            <span class="page-nav-title">AI Library →</span>
                         </div>
                     </a>
                 </nav>
-                
                 <footer class="footer">
-                    <p>Nevaarize Documentation · Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
                 </footer>
             </article>
         </main>

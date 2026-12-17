@@ -113,13 +113,9 @@
                 
                 <hr>
 
-                <div class="callout callout-warning">
-                    <div class="callout-title">Early Development</div>
-                    <p>Nevaarize is under <strong>active development</strong>. Only scripts inside the 
-                    <code>examples/</code> directory have been verified to run correctly. 
-                    Scripts outside the provided examples may encounter unexpected behavior 
-                    or unsupported edge cases. Features documented here describe the language's 
-                    design goals and current capabilities as demonstrated by the example programs.</p>
+                <div class="callout callout-note">
+                    <div class="callout-title">Verified Linux x86-64 Runtime</div>
+                    <p>Nevaarize targets Linux x86-64-v2 with a static C++26 release binary and zero external dependencies. The repository ships 1,266 verified example programs and multi-layer verification gates covering syntax validation, process orchestration, sanitizers, differential execution, backend hardening, fuzzing, and engine stability. Run <code>nevaarize docs</code> in your terminal for the complete developer manual and per-module references.</p>
                 </div>
                 
                 <!-- Features -->
@@ -128,8 +124,8 @@
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">TRUE JIT Compilation</h3>
                         <p class="feature-description">
-                            Compiles Nevaarize code directly to Linux x86-64 machine code at runtime. 
-                            Achieves 900M+ operations per second.
+                            Compiles Nevaarize code directly from its AST to Linux x86-64 machine code
+                            with runtime type specialization and zero external compiler dependencies.
                         </p>
                     </div>
                     
@@ -146,8 +142,8 @@
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">AI-Ready</h3>
                         <p class="feature-description">
-                            50+ SIMD-accelerated AI functions, neural network training, 
-                            and model deployment with CLI tools.
+                            Native AI tensor operations, layers, activations, losses, optimizers,
+                            model training, inference, and persistence through the stdlib ai module.
                         </p>
                     </div>
                     
@@ -155,8 +151,8 @@
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">Module System</h3>
                         <p class="feature-description">
-                            Clean import system with stdlib support for math, time, IO, 
-                            and file-based module imports.
+                            Eighteen native standard library modules plus local file imports
+                            resolved relative to the importing source file and validated recursively.
                         </p>
                     </div>
                     
@@ -173,8 +169,8 @@
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">Clean Syntax</h3>
                         <p class="feature-description">
-                            Readable syntax that's easy to learn and write. 
-                            No semicolons required, dynamic typing, and familiar control flow.
+                            Readable syntax with dynamic type tags, camelCase naming, optional
+                            semicolons, structured exceptions, and strict static validation.
                         </p>
                     </div>
                 </section>
@@ -216,22 +212,21 @@ result2 = await fetchData("api/posts")
 
 print("Results:", result1, result2)</code></pre>
 
-                <h3>Native JIT Performance</h3>
-                
-                <pre data-lang="nevaarize"><code>// JIT benchmark (results vary by hardware)
-iterations = 1000000000
+                <h3>Terminal Developer Guide</h3>
 
-result = nativeSumLoop(iterations)
-sum = result[0]
-opsPerSec = result[1]
+                <pre data-lang="bash"><code># Browse topics, aliases, and all 18 stdlib module references
+nevaarize docs
+nevaarize docs list
+nevaarize docs getting-started
+nevaarize docs module orchestrator
 
-print("Sum:", sum)
-print("Performance:", int(opsPerSec / 1000000), "M ops/sec")</code></pre>
+# Cross-check optimized JIT, no-opt JIT, and reference evaluator parity
+./bin/nevaarize --verify-jit examples/basics.nva</code></pre>
 
                 <hr>
                 
                 <h2>Performance</h2>
-                <p><em>Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox: Intel Core Ultra 5 115U | 15 GB RAM | CPU 0 pinned and warmed before every run</em></p>
+                <p><em>Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox: Intel Core Ultra 5 115U | 15 GB RAM | CPU 0 pinned and warmed before every run. Numeric loop benchmarks enable opt-in reassociation; the default strict IEEE-754 mode preserves sequential rounding and evaluator parity.</em></p>
                 <p><a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report.txt" target="_blank">View Latest Benchmark Battle Record</a></p>
                 
                 <div class="table-wrapper"><table>

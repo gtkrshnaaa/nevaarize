@@ -1,38 +1,52 @@
 # Getting Started with Nevaarize
 
-> **Note:** Nevaarize is under active development. Only scripts inside the `examples/` directory have been verified to run correctly. Scripts outside the provided examples may encounter unexpected behavior.
+Nevaarize is a native Linux x86-64 JIT programming language implemented in C++26 with zero external runtime dependencies. This guide covers prerequisites, building, running, validating, and testing your first programs.
 
-## Installation
+## Prerequisites
 
-### Prerequisites
+- **Linux x86-64**: x86-64-v2 baseline required (SSE4.2, POPCNT, CMPXCHG16B).
+- **C++26 compiler**: Clang 18+ (default) or GCC 14+ supporting `-std=c++26`.
+- **Build tooling**: GNU `make`, Python 3 for the dependency policy guard and test runners, and Docker for the sandbox workflow.
+- **Runtime dependencies**: none. The release binary is static and links only allowlisted system runtime libraries.
 
-- **C++26 Compiler**: Clang 18+ (default) or GCC 14+ supporting `-std=c++26`
-- **Linux x86-64 CPU**: SSE4.2+ required, AVX2 recommended
-- **Operating System**: Linux or macOS
-
-### Building from Source
+## Building from Source
 
 ```bash
-# Clone the repository
 git clone https://github.com/gtkrshnaaa/nevaarize.git
 cd nevaarize
 
-# Build release version
+# Build the static release binary
 make
-```
 
-### Verify Installation
+# Or build inside the resource-capped Docker sandbox
+./scripts/test.sh build
 
-```bash
-# Check version
+# Verify installation
 ./bin/nevaarize --version
 ```
 
----
+The strict dependency policy guard runs automatically before compilation and after linking. See [dependency policy](../internals/dependency-policy.md) for the allowlist.
+
+## Terminal Documentation
+
+Nevaarize includes a complete developer guide directly in the binary:
+
+```bash
+./bin/nevaarize docs
+./bin/nevaarize docs list
+./bin/nevaarize docs getting-started
+./bin/nevaarize docs cli
+./bin/nevaarize docs language
+./bin/nevaarize docs module math
+./bin/nevaarize docs search json
+./bin/nevaarize docs all
+```
+
+`nevaarize guide` is an alias for `nevaarize docs`. Module pages load canonical Markdown files from `docs/stdlib/<name>.md` when available and fall back to embedded summaries otherwise.
 
 ## Your First Program
 
-Create a file `hello.nva`:
+Create `hello.nva`:
 
 ```nva
 print("Hello, Nevaarize!")
@@ -41,31 +55,60 @@ print("Hello, Nevaarize!")
 Run it:
 
 ```bash
-nevaarize hello.nva
+./bin/nevaarize hello.nva
 ```
 
----
+Or inside the Docker sandbox:
+
+```bash
+./scripts/test.sh run hello.nva
+```
+
+Script arguments after the script path are forwarded to the program:
+
+```bash
+./bin/nevaarize app.nva alpha beta
+```
+
+Inside the script, `system.args()` and `system.argv()` return the arguments after the script path.
+
+## Interactive REPL
+
+```bash
+./bin/nevaarize -i
+./bin/nevaarize --interactive
+./bin/nevaarize --repl
+```
+
+REPL commands are `exit`/`quit`, `help`, `clear`, and `reset`. The REPL uses the native JIT.
 
 ## Language Basics
 
-### Variables
+Identifiers may not contain underscores. Use camelCase for variables, functions, parameters, fields, and aliases; use PascalCase for structs.
+
+### Variables and Types
 
 ```nva
-x = 10              // Integer
-y = 3.14            // Float
-name = "Nevaarize"  // String
-flag = true         // Boolean
+x = 10
+ratio = 3.14
+name = "Nevaarize"
+active = true
+items = [1, 2, 3]
+index = {"alpha": 1, "beta": 2}
 ```
 
 ### Functions
 
 ```nva
+func add(a, b) {
+    return a + b
+}
+
 function greet(name) {
     return "Hello, " + name
 }
 
-message = greet("World")
-print(message)
+print(add(2, 3), greet("World"))
 ```
 
 ### Control Flow
@@ -73,6 +116,8 @@ print(message)
 ```nva
 if (x > 10) {
     print("Large")
+} elif (x > 5) {
+    print("Medium")
 } else {
     print("Small")
 }
@@ -80,64 +125,120 @@ if (x > 10) {
 for (i in Range(1, 6)) {
     print(i)
 }
+
+while (x > 0) {
+    x = x - 1
+}
 ```
 
-### Data Structures
+Conditions require parentheses around them. Statements end at newline, semicolon, or a closing brace.
+
+### Arrays and Structs
 
 ```nva
-// Arrays
-arr = [1, 2, 3, 4, 5]
-arr.push(6)
-print(arr[0])
+arr = [1, 2, 3]
+arr.push(4)
+print(arr[0], len(arr))
 
-// Structs
 struct Point {
     x,
     y
 }
 
 p = Point(10, 20)
-print(p.x)  // 10
-print(p.y)  // 20
+print(p.x, p.y)
+p.x = 11
 ```
 
----
+Struct fields are separated by commas, newlines, or semicolons. Same-line fields require separators (`struct Pair { left, right }`), and duplicate fields are rejected.
 
-## Standard Library
-
-### Built-in Functions
+### Async Functions
 
 ```nva
-print("Hello")      // Output
-len([1, 2, 3])      // Length: 3
-type(42)            // Type: "int"
-Range(1, 10)        // Generate sequence
+import stdlib async as a
+
+async func fetchTask(id) {
+    return "result-" + str(id)
+}
+
+task = fetchTask(7)
+print(a.isTask(task))
+print(await task)
 ```
 
-### Math Module
+Async functions return task handles (type tag `10`). `await` waits for completion and propagates worker exceptions. Use `async.free(task)` for tasks that will not be awaited.
+
+## Imports and Modules
 
 ```nva
 import stdlib math as m
-
-result = m.Sqrt(16)     // 4.0
-angle = m.Sin(3.14159)  // ~0
-power = m.Pow(2, 10)    // 1024
+import "lib/helpers.nva" as helpers
 ```
 
-### Time Module
+Local imports resolve relative to the importing source file, independent of the current working directory:
 
 ```nva
-import stdlib time as t
-
-start = t.clock()
-// ... computation ...
-elapsed = t.clock() - start
-print("Elapsed:", elapsed, "seconds")
+// File: project/src/main.nva
+import "utils/math.nva" as mathUtils
+import "../shared/config.nva" as cfg
 ```
 
----
+The static validator resolves and validates local imports recursively and reports imported-file diagnostics.
+
+## Standard Library
+
+All modules are imported with `import stdlib <module> as <alias>`:
+
+- `ai`, `async`, `buffer`, `claw`, `crypto`, `csv`, `harness`, `http`, `io`, `json`, `math`, `net`, `orchestrator`, `simd`, `string`, `sync`, `system`, `time`.
+
+Example:
+
+```nva
+import stdlib json as j
+import stdlib math as m
+import stdlib time as t
+
+doc = j.ParseJSONString("{\"value\": 9}")
+root = m.Sqrt(doc["value"])
+print("sqrt:", root, "formatted:", t.format("%Y-%m-%d"))
+```
+
+See [stdlib reference](../stdlib/README.md) or run `./bin/nevaarize docs stdlib`.
+
+## Validation and Testing
+
+Validate source without executing it:
+
+```bash
+./bin/nevaarize -grammar hello.nva
+./bin/nevaarize -grammar examples/
+./bin/nevaarize -grammar tests/validator/fixtures/valid/
+```
+
+Run execution mode parity checks:
+
+```bash
+./bin/nevaarize --jit-no-opt hello.nva
+./bin/nevaarize --eval-oracle hello.nva
+./bin/nevaarize --verify-jit hello.nva
+```
+
+Run tests inside the Docker sandbox:
+
+```bash
+./scripts/test.sh all
+./scripts/test.sh docs
+./scripts/test.sh validator
+./scripts/test.sh orchestrator
+./scripts/test.sh stability
+./scripts/test.sh verify
+```
+
+Always use `./scripts/test.sh` for builds, tests, fuzzing, and benchmarks. The sandbox caps containers at 50 percent of currently free host CPU and RAM and protects the host root from unbounded resource use.
 
 ## Next Steps
 
-- Read the [Language Reference](LANGUAGEREFERENCE.md)
-- Explore [Example Programs](../../examples/)
+- Read [LANGUAGEREFERENCE.md](LANGUAGEREFERENCE.md) for the complete language guide.
+- Run `./bin/nevaarize docs list` and explore terminal topics.
+- Inspect the 1,266 example programs under `examples/`.
+- Read the [verification status](../internals/testing-and-hardening-plan.md) and [runtime contract](../internals/runtime-contract.md).

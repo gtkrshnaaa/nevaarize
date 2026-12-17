@@ -86,142 +86,82 @@
         <main class="main">
             <article class="content">
                 <header class="chapter-header">
-                    <span class="chapter-number">Chapter 1</span>
+                    <span class="chapter-number">Getting Started</span>
                     <h1 class="chapter-title">Installation</h1>
-                    <p class="chapter-subtitle">Setting up Nevaarize on your system</p>
+                    <p class="chapter-subtitle">Setting up Nevaarize on Linux x86-64</p>
                 </header>
-                
-                <h2>Requirements</h2>
-                
-                <p>Before you begin, ensure you have the following installed:</p>
-                
-                <ul>
-                    <li><strong>C++26 compatible compiler</strong> — Clang 18+ (default) or GCC 14+ supporting -std=c++26</li>
-                    <li><strong>Make</strong> — For building the project</li>
-                    <li><strong>Git</strong> — For cloning the repository</li>
-                    <li><strong>Linux x86-64</strong> — Currently the primary supported platform</li>
-                </ul>
-                
-                <div class="callout callout-note">
-                    <div class="callout-title">Note</div>
-                    <p>Nevaarize uses AVX2 SIMD instructions for maximum performance. 
-                    Most CPUs from 2013 onwards support AVX2.</p>
-                </div>
-                
-                <h2>Clone the Repository</h2>
-                
-                <p>First, clone the Nevaarize repository:</p>
-                
-                <pre data-lang="bash"><code>git clone https://github.com/gtkrshnaaa/nevaarize.git
-cd nevaarize</code></pre>
-                
-                <h2>Build from Source</h2>
-                
-                <p>Nevaarize uses a simple Makefile for building. Run:</p>
-                
-                <pre data-lang="bash"><code>make</code></pre>
-                
-                <p>This will compile all source files and create the <code>nevaarize</code> binary 
-                in the <code>bin/</code> directory.</p>
-                
-                <div class="callout callout-tip">
-                    <div class="callout-title">Tip</div>
-                    <p>For a clean rebuild, use <code>make clean && make</code></p>
-                </div>
-                
-                <h2>Verify Installation</h2>
-                
-                <p>Test that the build was successful:</p>
-                
-                <pre data-lang="bash"><code>./bin/nevaarize --version</code></pre>
-                
-                <p>You should see output like:</p>
-                
-                <pre><code>Nevaarize v0.2.3
-Native JIT Compiler for the Nevaarize Programming Language
-Built with C++26, Zero External Dependencies</code></pre>
-                
-                <h2>Run Your First Program</h2>
-                
-                <p>Try running the hello world example:</p>
-                
-                <pre data-lang="bash"><code>./bin/nevaarize examples/basics.nva</code></pre>
-                
-                <p>Output (excerpt):</p>
-                
-                <pre><code>Integer: 42
-Float: 3.14
-...
-add(7, 3): 10
-...
-=== All Features Demonstrated ===</code></pre>
-                
-                <h2>Optional: Add to PATH</h2>
-                
-                <p>For convenience, add Nevaarize to your system PATH:</p>
-                
-                <pre data-lang="bash"><code># Add to ~/.bashrc or ~/.zshrc
-export PATH="$PATH:/path/to/nevaarize/bin"
+<p>Nevaarize builds a static native JIT compiler and standard library for Linux x86-64. This page covers prerequisites, building, verification, and the resource-capped Docker sandbox workflow.</p>
 
-# Reload your shell
-source ~/.bashrc</code></pre>
-                
-                <p>Now you can run <code>nevaarize</code> from anywhere:</p>
-                
-                <pre data-lang="bash"><code>nevaarize script.nva</code></pre>
-                
-                <h2>Project Structure</h2>
-                
-                <p>Here's an overview of the Nevaarize directory structure:</p>
-                
-                <pre><code>nevaarize/
-├── bin/              # Compiled binary
-├── build/            # Object files
-├── core/             # Core compiler implementation
-│   ├── include/      # Header files
-│   ├── src/          # Source files
-│   └── stdlib/       # Standard library (inside core)
-├── examples/         # Example programs (64 verified)
-│   ├── algorithm/    # Sorting, searching, math
-│   ├── benchmarks/   # Performance benchmarks
-│   ├── modules/      # Module system demos
-│   ├── richcodesample/ # Advanced code samples
-│   └── stdlibtest/   # Stdlib module tests
-├── docs/             # Documentation (you are here)
-└── Makefile          # Build configuration</code></pre>
-                
-                <h2>Model Commands</h2>
-                
-                <p>Nevaarize includes CLI commands for AI model training and inference:</p>
-                
-                <h3>Train a Model</h3>
-                
-                <p>Run a training script and save the resulting model:</p>
-                
-                <pre data-lang="bash"><code>./bin/nevaarize model train script.nva to model.nmod</code></pre>
-                
-                <p>The output path is resolved relative to the training script's location.</p>
-                
-                <h3>Run Model Inference</h3>
-                
-                <p>Load a trained model and run inference:</p>
-                
-                <pre data-lang="bash"><code># View model info
-./bin/nevaarize model run model.nmod
+<h2>Requirements</h2>
+<ul>
+  <li><strong>Linux x86-64</strong> with x86-64-v2 baseline support (SSE4.2, POPCNT, CMPXCHG16B). SIMD helpers detect AVX2 and AVX-512 at runtime.</li>
+  <li><strong>C++26 compiler</strong>: Clang 18+ (default <code>CXX</code>) or GCC 14+ supporting <code>-std=c++26</code>.</li>
+  <li><strong>Build tools</strong>: GNU Make and Python 3 for the dependency policy guard and test runners.</li>
+  <li><strong>Docker</strong> for running builds, tests, fuzzers, and benchmarks through <code>scripts/test.sh</code>.</li>
+  <li><strong>Runtime dependencies</strong>: none. The release binary links only allowlisted system runtime libraries.</li>
+</ul>
 
-# Run with input data
-./bin/nevaarize model run model.nmod --input "[1.0, 0.0, 1.0, 0.0]"</code></pre>
-                
-                <div class="callout callout-warning">
-                    <div class="callout-title">Early Development</div>
-                    <p>Model training and inference features are under active development. 
-                    See <code>examples/modelInference.nva</code> for a verified working demo. 
-                    Behavior for complex models outside the provided examples may vary.</p>
-                </div>
-                
+<h2>Clone and Build</h2>
+<pre data-lang="bash"><code>git clone https://github.com/gtkrshnaaa/nevaarize.git
+cd nevaarize
+
+# Build release binary directly
+make
+
+# Or build inside the resource-capped Docker sandbox
+./scripts/test.sh build
+
+# Clean baseline rebuild
+./scripts/test.sh clean-build</code></pre>
+<p>The strict dependency policy guard runs before compilation and audits the linked binary afterward. External headers, manifests, vendored directories, link flags, and dynamic loading APIs are rejected.</p>
+
+<h2>Verify Installation</h2>
+<pre data-lang="bash"><code>./bin/nevaarize --version
+./bin/nevaarize examples/basics.nva
+./bin/nevaarize docs</code></pre>
+<p>The terminal documentation command includes topic guides and per-module references: try <code>docs list</code>, <code>docs getting-started</code>, <code>docs cli</code>, and <code>docs module orchestrator</code>.</p>
+
+<h2>Resource-Capped Docker Sandbox</h2>
+<p>All tests and benchmarks run through <code>scripts/test.sh</code>. The runner samples current host capacity, caps containers at 50 percent of currently free CPU and RAM, sets the swap limit equal to the memory limit, and refuses to start below safety floors.</p>
+<pre data-lang="bash"><code>./scripts/test.sh run examples/basics.nva
+./scripts/test.sh all
+./scripts/test.sh verify
+./scripts/test.sh shell</code></pre>
+
+<h2>Optional: Add to PATH</h2>
+<pre data-lang="bash"><code>export PATH="$PATH:/path/to/nevaarize/bin"
+nevaarize docs cli</code></pre>
+
+<h2>Project Structure</h2>
+<pre data-lang="text"><code>nevaarize/
+├── bin/                  Compiled binaries
+├── build/                Object and build artifacts
+├── core/
+│   ├── include/          Core C++ headers and contracts
+│   ├── src/              Lexer, parser, AST, grammar, evaluator, JIT, IR, docs
+│   ├── src/jit/          JIT compiler and native runtime bridges
+│   └── stdlib/           Native headers and sources for 18 stdlib modules
+├── docs/                 Specs, stdlib references, internals, guides, site pages
+├── examples/             1,266 verified example programs
+├── scripts/              Docker test runner and dependency policy guard
+├── tests/                Golden, negative, torture, docs, validator, orchestrator,
+│                         stability, adequacy, backend, differential, fuzz, invariants
+├── tasks/                Local task tracking state and history
+├── Makefile              Build configuration and dependency guard wiring
+└── README.md             Project overview and documentation map</code></pre>
+
+<h2>Terminal Documentation</h2>
+<pre data-lang="bash"><code>nevaarize docs
+nevaarize docs list
+nevaarize docs getting-started
+nevaarize docs cli
+nevaarize docs language
+nevaarize docs stdlib
+nevaarize docs module orchestrator
+nevaarize docs search capability
+nevaarize guide troubleshooting</code></pre>
+<p>Module references load canonical files from <code>docs/stdlib/&lt;name&gt;.md</code> when repository docs are available, and fall back to embedded summaries when the binary is relocated. Set <code>NEVAARIZE_DOCS_DIR</code> to choose an explicit docs root.</p>
                 <hr>
-
-                
                 <nav class="page-nav">
                     <a href="../index.html" class="page-nav-link">
                         <div>
@@ -236,9 +176,8 @@ source ~/.bashrc</code></pre>
                         </div>
                     </a>
                 </nav>
-                
                 <footer class="footer">
-                    <p>Nevaarize Documentation · Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
                 </footer>
             </article>
         </main>

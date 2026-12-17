@@ -85,184 +85,46 @@
         <main class="main">
             <article class="content">
                 <header class="chapter-header">
-                    <span class="chapter-number">Chapter 9</span>
+                    <span class="chapter-number">Advanced</span>
                     <h1 class="chapter-title">JIT Compilation</h1>
                     <p class="chapter-subtitle">Native performance, zero dependencies</p>
                 </header>
-                
-                <h2>What is JIT?</h2>
-                
-                <p><strong>Just-In-Time (JIT) compilation</strong> converts your Nevaarize code 
-                directly to native machine code at runtime, achieving performance comparable 
-                to C and C++.</p>
-                
-                <blockquote>
-                    <p>Unlike other languages that rely on LLVM or external compilers, 
-                    Nevaarize's JIT is built entirely from scratch with zero dependencies.</p>
-                </blockquote>
-                
-                <h2>How It Works</h2>
-                
-                <pre><code>Nevaarize Source
-      ↓
-   Lexer → Tokens
-      ↓
-   Parser → AST
-      ↓
-   JIT Compiler → Linux x86-64 Machine Code
-      ↓
-   CPU Execution</code></pre>
-                
-                <p>The JIT compiler directly emits Linux x86-64 machine instructions, which are 
-                then executed natively by your CPU. No intermediate bytecode, no virtual 
-                machine overhead.</p>
-                
-                <h2>Using JIT Functions</h2>
-                
-                <p>Nevaarize provides built-in JIT-accelerated functions:</p>
-                
-                <pre data-lang="nevaarize"><code>// Native JIT sum loop benchmark
-iterations = 100000000
+<h2>What is the Nevaarize JIT?</h2>
+<p>Nevaarize compiles source code directly from its AST into Linux x86-64 machine code at runtime. The compiler emits raw machine instructions into memory pages mapped with <code>mmap</code> and made executable with <code>mprotect</code>. No external compiler, LLVM, or bytecode virtual machine is used.</p>
+<pre data-lang="text"><code>Source (.nva)
+   -> Lexer -> tokens
+   -> Parser -> flattened AST
+   -> Grammar validator (-grammar, optional static diagnostics)
+   -> JIT compiler -> Linux x86-64 machine code
+   -> Execute natively</code></pre>
 
-result = nativeSumLoop(iterations)
-sum = result[0]
-opsPerSec = result[1]
+<h2>Execution Modes</h2>
+<div class="table-wrapper"><table><thead><tr><th>Command</th><th>Mode / Purpose</th></tr></thead><tbody><tr><td><code>./bin/nevaarize script.nva</code></td><td>Optimized native JIT execution (default)</td></tr><tr><td><code>./bin/nevaarize --jit-no-opt script.nva</code></td><td>Unoptimized JIT baseline with JIT specializations disabled</td></tr><tr><td><code>./bin/nevaarize --eval-oracle script.nva</code></td><td>Native C++26 reference AST evaluator used as semantic oracle</td></tr><tr><td><code>./bin/nevaarize --ir-opt script.nva</code></td><td>Exercise AST -> IRModule -> Optimizer pipeline</td></tr><tr><td><code>./bin/nevaarize --verify-jit script.nva</code></td><td>Run all three modes in child processes and compare exit code and byte output</td></tr><tr><td><code>./bin/nevaarize -grammar script.nva</code></td><td>Static validation without execution: lexer, parser, semantics, imports, perf hints</td></tr></tbody></table></div>
 
-print("Sum:", sum)
-print("Performance:", int(opsPerSec / 1000000), "M ops/sec")</code></pre>
-                
-                <h3>Available JIT Functions</h3>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Function</th>
-                            <th>Description</th>
-                            <th>Performance</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><code>nativeSumLoop(n)</code></td>
-                            <td>Sum integers 1 to n</td>
-                            <td>500M+ ops/sec</td>
-                        </tr>
-                        <tr>
-                            <td><code>nativeFibLoop(n)</code></td>
-                            <td>Fibonacci iterations</td>
-                            <td>400M+ ops/sec</td>
-                        </tr>
-                        <tr>
-                            <td><code>nativeCallLoop(n)</code></td>
-                            <td>Function call benchmark</td>
-                            <td>300M+ ops/sec</td>
-                        </tr>
-                        <tr>
-                            <td><code>jitSumLoop(start, end)</code></td>
-                            <td>JIT-compiled for-loop</td>
-                            <td>100M+ ops/sec</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h2>TRUE JIT: Compiling Your Code</h2>
-                
-                <p>The <code>jitSumLoop</code> function demonstrates TRUE JIT compilation — 
-                it compiles actual Nevaarize loop constructs to native code:</p>
-                
-                <pre data-lang="nevaarize"><code>// This Nevaarize code:
-// for (i in Range(1, n)) { sum = sum + i }
-// Gets compiled to Linux x86-64 machine code!
+<h2>Verifying Semantic Parity</h2>
+<pre data-lang="bash"><code># Compare optimized JIT, no-opt JIT, and reference evaluator
+./bin/nevaarize --verify-jit tests/golden/01_arithmetic_and_promotion.nva
 
-result = jitSumLoop(1, 100000000)
-sum = result[0]
-opsPerSec = result[1]
+# Inside the Docker sandbox
+./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva</code></pre>
+<p><code>--verify-jit</code> prints a PASS line with exit code and output byte count, or a divergence report with the first differing byte offset. Programs must be deterministic for parity checks; avoid printing PIDs, timestamps, or scheduler-dependent ordering.</p>
 
-print("Sum:", sum)
-print("Compiled performance:", int(opsPerSec / 1000000), "M ops/sec")
-print("")
-print("This is REAL JIT!")
-print("Your for-loop was compiled to native Linux x86-64 machine code.")</code></pre>
-                
-                <h2>Performance Comparison</h2>
-                
-                <div class="table-wrapper"><table>
-                    <thead>
-                        <tr>
-                            <th>Mode</th>
-                            <th>100M Iterations</th>
-                            <th>Relative Speed</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Interpreter</td>
-                            <td>~28 seconds</td>
-                            <td>1×</td>
-                        </tr>
-                        <tr>
-                            <td>TRUE JIT</td>
-                            <td>~0.2 seconds</td>
-                            <td>140×</td>
-                        </tr>
-                        <tr>
-                            <td>Native JIT</td>
-                            <td>~0.1 seconds</td>
-                            <td>280×</td>
-                        </tr>
-                    </tbody>
-                </table></div>
-                
-                <h2>Under the Hood</h2>
-                
-                <p>Here's what the JIT generates for a simple sum loop:</p>
-                
-                <pre data-lang="asm"><code>; Linux x86-64 assembly generated by Nevaarize JIT
-; for (i in Range(1, n)) { sum += i }
+<h2>Code Generation and Runtime Safety</h2>
+<ul>
+  <li><strong>Dual-word values</strong>: each value carries a 64-bit payload and a 64-bit type tag.</li>
+  <li><strong>Register allocation</strong>: GPR and XMM registers with stack spill slots and 16-byte stack alignment.</li>
+  <li><strong>Specialization and optimization</strong>: type-specialized arithmetic, loop peepholes, constant hoisting, and optional IR optimizer.</li>
+  <li><strong>GC integration</strong>: precise frame slot maps, safepoint trampoline register snapshots, <code>JITExecutionGuard</code> around native bridges, and explicit GC root handles.</li>
+  <li><strong>Error containment</strong>: hardware traps and runtime errors unwind through longjmp-safe boundaries and become deterministic runtime errors.</li>
+</ul>
+<p>Strict sequential IEEE-754 float accumulation is the default in optimized JIT, no-opt JIT, and the evaluator. <code>NEVAARIZE_FLOAT_REASSOC=1</code> opts into loop reassociation for benchmark experiments only.</p>
 
-    xor rax, rax        ; sum = 0
-    mov rcx, n          ; i = n
-loop_start:
-    add rax, rcx        ; sum += i
-    dec rcx             ; i--
-    jnz loop_start      ; if i != 0, continue
-    ret                 ; return sum in rax</code></pre>
-                
-                <p>This is direct machine code — no interpretation, no bytecode, 
-                just raw CPU instructions.</p>
-                
-                <div class="callout callout-note">
-                    <div class="callout-title">Note</div>
-                    <p>Performance numbers are indicative and vary by CPU, system load, and memory. 
-                    Numbers below were measured on Intel i5-1135G7 @ 2.40GHz.</p>
-                </div>
-                
-                <h2>Running Benchmarks</h2>
-                
-                <pre data-lang="bash"><code># Run the JIT benchmark suite
-./bin/nevaarize examples/benchmarks/benchmark.nva</code></pre>
-                
-                <p>Expected output:</p>
-                
-                <pre><code>=== NATIVE JIT BENCHMARK ===
-True Linux x86-64 machine code execution
-
-Testing Native Sum Loop with 500000000 iterations...
-
-Sum: 125000000250000000
-Operations per second: 505000000
-Performance: 505 M ops/sec
-
-=== Native Fibonacci Loop ===
-Fib result: 4660046610375530309
-Performance: 410 M ops/sec
-
-=== Native Function Call Loop ===
-Call result: 125000000750000000
-Performance: 350 M ops/sec</code></pre>
-                
+<h2>Learn More</h2>
+<pre data-lang="bash"><code>nevaarize docs internals
+nevaarize docs testing
+nevaarize docs cli</code></pre>
+<p>Deep technical details are in <a href="../internals/jit-architecture.md">JIT architecture</a>, <a href="../internals/runtime-contract.md">runtime contract</a>, and <a href="../internals/soundness-model.md">soundness model</a>.</p>
                 <hr>
-                
                 <nav class="page-nav">
                     <a href="async.html" class="page-nav-link">
                         <div>
@@ -277,9 +139,8 @@ Performance: 350 M ops/sec</code></pre>
                         </div>
                     </a>
                 </nav>
-                
                 <footer class="footer">
-                    <p>Nevaarize Documentation · Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
                 </footer>
             </article>
         </main>
