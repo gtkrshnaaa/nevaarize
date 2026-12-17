@@ -1718,6 +1718,12 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
 
     char buffer[8192];
     std::string& rawRequest = conn.rawRequest;
+    std::string_view requestView;
+    bool requestFromRaw = false;
+    if (!rawRequest.empty()) {
+        requestView = rawRequest;
+        requestFromRaw = true;
+    }
     thread_local RawResponseBuffer responseBuffer;
     thread_local HTTPRequest req;
     HTTPRequestHead head;
@@ -1735,9 +1741,9 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
     int64_t requestDeadline = 0;
 
     while (true) {
-        if (!headersParsed && !rawRequest.empty()) {
+        if (!headersParsed && !requestView.empty()) {
             RequestHeadResult headResult = parseRequestHead(
-                std::string_view(rawRequest), req, head, errorStatus, route, bodyStart);
+                requestView, req, head, errorStatus, route, bodyStart);
             if (headResult == RequestHeadResult::Error) {
                 invalidRequest = true;
                 break;
@@ -1751,7 +1757,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                 headersParsed = true;
                 chunked = head.chunked;
                 contentLength = head.contentLength;
-            } else if (maxHeaderBytes_ != 0 && rawRequest.size() > maxHeaderBytes_) {
+            } else if (maxHeaderBytes_ != 0 && requestView.size() > maxHeaderBytes_) {
                 invalidRequest = true;
                 errorStatus = 431;
                 break;
@@ -1760,7 +1766,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
         bool complete = false;
         if (headersParsed) {
             if (chunked) {
-                std::string bodyRaw = rawRequest.substr(bodyStart);
+                std::string bodyRaw(requestView.data() + bodyStart, requestView.size() - bodyStart);
                 std::string decodedBody;
                 auto result = decodeChunkedBody(bodyRaw, decodedBody, maxBodyBytes_, chunkConsumed);
                 if (result == ChunkDecodeResult::Invalid) {
@@ -1778,23 +1784,34 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                     complete = true;
                 }
                 if (maxBodyBytes_ != 0 &&
-                    rawRequest.size() > bodyStart + maxBodyBytes_ + 64 * 1024) {
+                    requestView.size() > bodyStart + maxBodyBytes_ + 64 * 1024) {
                     invalidRequest = true;
                     errorStatus = 413;
                     break;
                 }
-            } else if (rawRequest.size() >= bodyStart + contentLength) {
+            } else if (requestView.size() >= bodyStart + contentLength) {
                 if (contentLength > 0) {
-                    assignBodyBytes(req.body, rawRequest.data() + bodyStart, contentLength);
+                    assignBodyBytes(req.body, requestView.data() + bodyStart, contentLength);
                 }
                 complete = true;
             }
         }
         if (complete) break;
 
+        if (!requestView.empty() && !requestFromRaw) {
+            rawRequest.assign(requestView.data(), requestView.size());
+            requestView = rawRequest;
+            requestFromRaw = true;
+        }
         ssize_t bytesRead = socketRecv(clientSocket, buffer, sizeof(buffer));
         if (bytesRead > 0) {
-            rawRequest.append(buffer, static_cast<size_t>(bytesRead));
+            if (requestView.empty()) {
+                requestView = std::string_view(buffer, static_cast<size_t>(bytesRead));
+                requestFromRaw = false;
+            } else {
+                rawRequest.append(buffer, static_cast<size_t>(bytesRead));
+                requestView = rawRequest;
+            }
             if (activeWorkerCounters_) {
                 WorkerCounters* counters = activeWorkerCounters_;
                 counters->bytesIn.store(counters->bytesIn.load(std::memory_order_relaxed) +
@@ -1808,7 +1825,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
         if (bytesRead == 0) break;
         if (errno == EINTR) continue;
         if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            if (rawRequest.empty() && !headersParsed && conn.requestsServed > 0) {
+            if (requestView.empty() && !headersParsed && conn.requestsServed > 0) {
                 return 2;
             }
             if (readTimeoutMs_ > 0) {
@@ -1839,12 +1856,12 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
         }
         return 0;
     }
-    if (rawRequest.empty() || !headersParsed) {
+    if (requestView.empty() || !headersParsed) {
         return 0;
     }
 
     size_t consumed = bodyStart + (chunked ? chunkConsumed : contentLength);
-    if (consumed > rawRequest.size()) consumed = rawRequest.size();
+    if (consumed > requestView.size()) consumed = requestView.size();
     bool keepAlive = keepAliveMaxRequests_ != 0 && head.keepAlive && running_.load() &&
                      conn.requestsServed + 1 < keepAliveMaxRequests_;
 
@@ -1899,8 +1916,15 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
     }
     conn.requestsServed++;
     if (!keepAlive) return 0;
-    if (consumed < rawRequest.size()) rawRequest.erase(0, consumed);
-    else rawRequest.clear();
+    if (consumed < requestView.size()) {
+        if (requestFromRaw) {
+            rawRequest.erase(0, consumed);
+        } else {
+            rawRequest.assign(requestView.data() + consumed, requestView.size() - consumed);
+        }
+    } else {
+        rawRequest.clear();
+    }
     return 1;
 #else
     (void)conn;
