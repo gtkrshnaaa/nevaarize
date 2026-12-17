@@ -329,6 +329,46 @@ def main() -> int:
               "script arguments named docs and guide are forwarded",
               f"rc={proc.returncode} stdout={proc.stdout!r} stderr={proc.stderr[:200]}")
 
+    # Repository documentation refresh and hygiene checks.
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    stdlib_readme = (STDLIB_DIR / "README.md").read_text(encoding="utf-8")
+    grammar_spec = (ROOT / "docs" / "spec" / "grammar-syntax.md").read_text(encoding="utf-8")
+    getting_started = (ROOT / "docs" / "mddocs" / "GETTINGSTARTED.md").read_text(encoding="utf-8")
+    doc_files = [ROOT / "README.md"] + sorted((ROOT / "docs").rglob("*.md")) + sorted((ROOT / "docs").rglob("*.html"))
+    doc_problems: list[str] = []
+    stale_markers = (
+        "nativeSumLoop", "simdInfo", "simdSumLoop", "model train script",
+        "nevaarize model train", "nevaarize model run", "model run model.nmod",
+        "Early Development", "Only scripts inside", "64 verified example programs",
+    )
+    for path in doc_files:
+        text = path.read_text(encoding="utf-8")
+        rel = path.relative_to(ROOT)
+        if chr(0x2014) in text:
+            doc_problems.append(f"{rel}: contains em dash")
+        if any(ord(ch) >= 0x1F000 for ch in text):
+            doc_problems.append(f"{rel}: contains emoji")
+        for marker in stale_markers:
+            if marker in text:
+                doc_problems.append(f"{rel}: stale marker {marker!r}")
+    if "nevaarize docs" not in readme or "nevaarize docs module" not in readme:
+        doc_problems.append("README.md: missing terminal docs instructions")
+    if "1,266" not in readme and "1266" not in readme:
+        doc_problems.append("README.md: missing current 1266 example count")
+    if "nevaarize docs" not in getting_started:
+        doc_problems.append("docs/mddocs/GETTINGSTARTED.md: missing terminal docs section")
+    for module in EXPECTED_MODULES:
+        if module not in readme:
+            doc_problems.append(f"README.md: missing module {module}")
+        if module not in stdlib_readme:
+            doc_problems.append(f"docs/stdlib/README.md: missing module {module}")
+        if module not in grammar_spec:
+            doc_problems.append(f"docs/spec/grammar-syntax.md: missing module {module}")
+        if not (STDLIB_DIR / f"{module}.md").is_file():
+            doc_problems.append(f"docs/stdlib/{module}.md: missing canonical page")
+    check(not doc_problems, "repository documentation is refreshed and hygiene-clean",
+          "; ".join(doc_problems[:16]))
+
     print("=" * 80)
     print(f"Summary: {passed}/{total} docs checks passed")
     if failures:
