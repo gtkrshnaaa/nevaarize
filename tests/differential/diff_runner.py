@@ -38,6 +38,10 @@ class ProgramState:
 
 
 def gen_int_expr(rng: random.Random, env_vars: list[str], depth: int = 0) -> tuple[str, Any]:
+    if depth < 3 and rng.random() < 0.16:
+        operand_code, operand_ast = gen_int_expr(rng, env_vars, depth + 1)
+        op = rng.choice(["~", "-", "!"])
+        return f"({op}({operand_code}))", ("un", op, operand_ast)
     if depth >= 3 or (depth >= 1 and rng.random() < 0.45):
         if env_vars and rng.random() < 0.55:
             var = rng.choice(env_vars)
@@ -45,7 +49,8 @@ def gen_int_expr(rng: random.Random, env_vars: list[str], depth: int = 0) -> tup
         val = rng.choice([-100, -7, -1, 0, 1, 2, 3, 5, 7, 13, 42, 100, rng.randint(-500, 500)])
         return f"({val})" if val < 0 else str(val), ("lit", val)
 
-    op = rng.choice(["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "<", "<=", ">", ">=", "==", "!="])
+    op = rng.choice(["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>",
+                     "<", "<=", ">", ">=", "==", "!="])
     l_code, l_ast = gen_int_expr(rng, env_vars, depth + 1)
     r_code, r_ast = gen_int_expr(rng, env_vars, depth + 1)
     if op in ("<<", ">>"):
@@ -102,6 +107,14 @@ def eval_ast(node: Any, env: dict[str, Any]) -> Any:
         return node[1]
     if kind == "var":
         return env[node[1]]
+    if kind == "un":
+        _, op, operand = node
+        value = int(eval_ast(operand, env))
+        if op == "~":
+            return wrap_i64(~value)
+        if op == "-":
+            return wrap_i64(-value)
+        return 1 if value == 0 else 0
     if kind == "bin":
         _, op, l, r = node
         lv = eval_ast(l, env)

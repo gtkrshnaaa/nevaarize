@@ -33,6 +33,11 @@ std::string buildStructuredProgram(const uint8_t* data, size_t size) {
     ByteCursor cur{data, size, 0};
     std::ostringstream oss;
 
+    oss << "import stdlib string as s\n";
+    oss << "import stdlib json as j\n";
+    oss << "import stdlib buffer as b\n";
+    oss << "import stdlib math as m\n";
+    oss << "import stdlib crypto as c\n";
     oss << "struct Pair { left, right }\n";
     oss << "struct Box { tag, pair }\n";
     oss << "func step(a, b) {\n";
@@ -41,6 +46,10 @@ std::string buildStructuredProgram(const uint8_t* data, size_t size) {
     oss << "func recSum(n, depth) {\n";
     oss << "    if (depth <= 0 || n <= 0) { return 0 }\n";
     oss << "    return n + recSum(n - 1, depth - 1)\n";
+    oss << "}\n";
+    oss << "func choose(v) {\n";
+    oss << "    if (v >= 0) { return v }\n";
+    oss << "    return 0 - v\n";
     oss << "}\n";
     oss << "async func asyncMix(x, y) {\n";
     oss << "    localArr = [x, y, x + y]\n";
@@ -67,20 +76,26 @@ std::string buildStructuredProgram(const uint8_t* data, size_t size) {
     oss << "    pr = Pair(10, 20)\n";
     oss << "    bx = Box(\"root\", pr)\n";
     oss << "    sVal = \"fuzz\"\n";
+    oss << "    jVal = \"{\\\"a\\\": [1, 2, 3], \\\"b\\\": true}\"\n";
+    oss << "    cVal = \"abc\"\n";
 
-    int numStmts = static_cast<int>(cur.nextRange(6, 18));
-    const char* ops[] = {"+", "-", "*", "&", "|", "^", "<<", ">>", "<", "<=", "==", "!="};
+    int numStmts = static_cast<int>(cur.nextRange(8, 24));
+    const char* ops[] = {
+        "+", "-", "*", "&", "|", "^", "<<", ">>", "<", "<=", ">", ">=", "==", "!="
+    };
 
     for (int s = 0; s < numStmts; ++s) {
-        uint8_t kind = cur.nextU8() % 9;
+        uint8_t kind = cur.nextU8() % 16;
         int lhs = static_cast<int>(cur.nextRange(0, numVars - 1));
         int rhs1 = static_cast<int>(cur.nextRange(0, numVars - 1));
         int rhs2 = static_cast<int>(cur.nextRange(0, numVars - 1));
         int rhs3 = static_cast<int>(cur.nextRange(0, numVars - 1));
         const char* op = ops[cur.nextU8() % (sizeof(ops) / sizeof(ops[0]))];
+        bool negate = (cur.nextU8() % 5) == 0;
 
         if (kind == 0) {
-            oss << "    v" << lhs << " = ((v" << rhs1 << " " << op << " v" << rhs2
+            oss << "    v" << lhs << " = " << (negate ? "-" : "")
+                << "((v" << rhs1 << " " << op << " v" << rhs2
                 << ") + (v" << rhs3 << " ^ 5))\n";
         } else if (kind == 1) {
             int64_t lim = cur.nextRange(0, 8);
@@ -101,7 +116,7 @@ std::string buildStructuredProgram(const uint8_t* data, size_t size) {
             oss << "    if (v" << rhs1 << " > 0) {\n";
             oss << "        v" << lhs << " = step(v" << rhs1 << ", v" << rhs2 << ")\n";
             oss << "    } else {\n";
-            oss << "        v" << lhs << " = recSum(5, 6) + bx.pair.left\n";
+            oss << "        v" << lhs << " = recSum(5, 6) + bx.pair.left + choose(v" << rhs3 << ")\n";
             oss << "    }\n";
         } else if (kind == 4) {
             oss << "    arr.push(v" << rhs1 << ")\n";
@@ -117,7 +132,7 @@ std::string buildStructuredProgram(const uint8_t* data, size_t size) {
         } else if (kind == 7) {
             oss << "    sVal = sVal + v" << rhs1 << "\n";
             oss << "    v" << lhs << " = -v" << rhs2 << " + (!v" << rhs3 << ")\n";
-        } else {
+        } else if (kind == 8) {
             oss << "    try {\n";
             oss << "        if (v" << rhs1 << " == 0) { throw \"fuzzThrow\" }\n";
             oss << "        v" << lhs << " = 100 / v" << rhs1 << "\n";
@@ -126,6 +141,45 @@ std::string buildStructuredProgram(const uint8_t* data, size_t size) {
             oss << "    } finally {\n";
             oss << "        finCount = finCount + 1\n";
             oss << "    }\n";
+        } else if (kind == 9) {
+            oss << "    arr[0] = v" << rhs1 << "\n";
+            oss << "    dyn" << s << " = [v" << rhs1 << ", v" << rhs2 << ", v" << rhs3 << "]\n";
+            oss << "    v" << lhs << " = arr[0] + dyn" << s << "[1]\n";
+        } else if (kind == 10) {
+            oss << "    pr.right = v" << rhs1 << "\n";
+            oss << "    bx.tag = \"tag" << (s % 3) << "\"\n";
+            oss << "    v" << lhs << " = bx.pair.left + pr.right + bx.pair.right\n";
+        } else if (kind == 11) {
+            oss << "    sVal = s.replace(sVal, \"u\", \"U\")\n";
+            oss << "    joined" << s << " = s.join([\"a\", \"b\", \"c\"], \"-\")\n";
+            oss << "    sp" << s << " = s.split(joined" << s << ", \"-\")\n";
+            oss << "    v" << lhs << " = s.byteLength(joined" << s << ") + s.indexOf(joined" << s << ", \"b\")\n";
+            oss << "    if (s.contains(joined" << s << ", \"c\") == 1) { v" << lhs << " = v" << lhs << " + len(sp" << s << ") }\n";
+        } else if (kind == 12) {
+            oss << "    jParsed" << s << " = j.ParseJSONString(jVal)\n";
+            oss << "    if (j.IsValid(jVal) == 1) { v" << lhs << " = v" << lhs << " + s.byteLength(j.Stringify(jParsed" << s << ")) }\n";
+            oss << "    jTok" << s << " = j.Tokenize(jVal)\n";
+            oss << "    v" << lhs << " = v" << lhs << " + jTok" << s << ".size()\n";
+        } else if (kind == 13) {
+            oss << "    buf" << s << " = b.create(8)\n";
+            oss << "    b.append(buf" << s << ", \"ab\")\n";
+            oss << "    b.appendInt(buf" << s << ", v" << rhs1 << ")\n";
+            oss << "    b.appendChar(buf" << s << ", 65 + (v" << rhs2 << " & 7))\n";
+            oss << "    bufText" << s << " = b.toString(buf" << s << ")\n";
+            oss << "    v" << lhs << " = s.byteLength(bufText" << s << ")\n";
+            oss << "    b.free(buf" << s << ")\n";
+        } else if (kind == 14) {
+            oss << "    if (m.Sqrt(16.0) == 4.0) { v" << lhs << " = v" << lhs << " + 1 }\n";
+            oss << "    digest" << s << " = c.SHA256Hex(cVal)\n";
+            oss << "    if (len(digest" << s << ") != 64) { v" << lhs << " = v" << lhs << " - 1 }\n";
+            oss << "    if (c.ConstantTimeEqual(\"abc\", cVal) != 1) { v" << lhs << " = v" << lhs << " - 1 }\n";
+        } else {
+            oss << "    nested" << s << " = [1, 2, 3]\n";
+            oss << "    for (ni" << s << " in nested" << s << ") {\n";
+            oss << "        if (ni" << s << " == 2) { continue }\n";
+            oss << "        v" << lhs << " = v" << lhs << " + ni" << s << "\n";
+            oss << "    }\n";
+            oss << "    if (finCount >= 0) { finCount = finCount + 0 }\n";
         }
     }
 

@@ -212,8 +212,7 @@ private:
                     }
                 }
                 void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(count), elemType);
-                JITArray* arr = reinterpret_cast<JITArray*>(
-                    static_cast<char*>(arrPtr) - offsetof(JITArray, data));
+                JITArray* arr = jit_array_from_data(arrPtr);
                 for (size_t i = 0; i < count; ++i) {
                     arr->data[i] = reinterpret_cast<int64_t>(values[i].ptr);
                 }

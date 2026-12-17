@@ -2,6 +2,43 @@
 
 namespace nevaarize {
 
+namespace {
+
+int64_t inferStaticArrayElemType(const AST& ast, NodeIndex idx) {
+    if (idx == INVALID_NODE) return -1;
+    const ASTNode& node = ast.get(idx);
+    switch (node.type) {
+        case NodeType::LITERAL_INT: return 0;
+        case NodeType::LITERAL_FLOAT: return 1;
+        case NodeType::LITERAL_BOOL: return 2;
+        case NodeType::LITERAL_NIL: return 3;
+        case NodeType::LITERAL_STRING: return 4;
+        case NodeType::ARRAY_LITERAL: return 5;
+        case NodeType::MEMBER_ACCESS:
+            if (node.name == "PI" || node.name == "pi" ||
+                node.name == "E" || node.name == "e") return 1;
+            return -1;
+        case NodeType::UNARY_OP: {
+            if (node.unaryOp != UnaryOp::NEG) return -1;
+            int64_t inner = inferStaticArrayElemType(ast, node.left);
+            return (inner == 0 || inner == 1) ? inner : -1;
+        }
+        case NodeType::BINARY_OP: {
+            if (node.binaryOp != BinaryOp::ADD && node.binaryOp != BinaryOp::SUB &&
+                node.binaryOp != BinaryOp::MUL && node.binaryOp != BinaryOp::DIV) return -1;
+            int64_t l = inferStaticArrayElemType(ast, node.left);
+            int64_t r = inferStaticArrayElemType(ast, node.right);
+            bool lNum = (l == 0 || l == 1);
+            bool rNum = (r == 0 || r == 1);
+            if (!lNum || !rNum) return -1;
+            return (l == 1 || r == 1) ? 1 : 0;
+        }
+        default: return -1;
+    }
+}
+
+} // namespace
+
 bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
     if (disableOptimizations || idx == INVALID_NODE) return false;
     const ASTNode& node = ast.get(idx);
@@ -5388,14 +5425,22 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             CodeBuffer& buf = codegen.getCode();
             
             int64_t litElemType = 0; // default INT
-            if (elemCount > 0) {
-                if (isStaticFloat(ast, node.children[0])) {
-                    litElemType = 1;
-                } else if (node.children[0] != INVALID_NODE && ast.get(node.children[0]).type == NodeType::LITERAL_STRING) {
-                    litElemType = 4;
-                } else if (node.children[0] != INVALID_NODE && ast.get(node.children[0]).type == NodeType::ARRAY_LITERAL) {
-                    litElemType = 5;
+            int64_t firstKnownType = -1;
+            bool mixedElemTypes = false;
+            for (size_t i = 0; i < elemCount; ++i) {
+                int64_t t = inferStaticArrayElemType(ast, node.children[i]);
+                if (isStaticFloat(ast, node.children[i])) t = 1;
+                if (t < 0) continue;
+                if (firstKnownType < 0) {
+                    firstKnownType = t;
+                } else if (firstKnownType != t) {
+                    mixedElemTypes = true;
                 }
+            }
+            if (mixedElemTypes) {
+                litElemType = 255;
+            } else if (firstKnownType >= 0) {
+                litElemType = firstKnownType;
             }
             
             // Call jit_alloc_typed_array(elemCount, litElemType)

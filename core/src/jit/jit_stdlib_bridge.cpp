@@ -1250,7 +1250,7 @@ static inline int64_t jit_double_bits(double d) {
 
 static JITArray* jit_simd_array_arg(void* ptr) {
     if (!ptr) return nullptr;
-    JITArray* arr = reinterpret_cast<JITArray*>((char*)ptr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(ptr);
     if (arr->magic != JIT_ARRAY_MAGIC) return nullptr;
     return arr;
 }
@@ -2332,11 +2332,11 @@ extern "C" int64_t jit_csv_write_file(const char* path, void* arrayPtr) {
         pathStr = nevaarize::path_util::joinPath(jit_csv_source_dir, pathStr);
     }
     std::string output;
-    JITArray* rows = (JITArray*)((char*)arrayPtr - offsetof(JITArray, data));
+    JITArray* rows = jit_array_from_data(arrayPtr);
     for (int64_t r = 0; r < rows->size; ++r) {
         void* rowPtr = reinterpret_cast<void*>(jit_array_load_value(rows, r));
         if (rowPtr) {
-            JITArray* row = (JITArray*)((char*)rowPtr - offsetof(JITArray, data));
+            JITArray* row = jit_array_from_data(rowPtr);
             for (int64_t c = 0; c < row->size; ++c) {
                 if (c > 0) output.push_back(',');
                 const char* cell = reinterpret_cast<const char*>(jit_array_load_value(row, c));
@@ -2382,7 +2382,7 @@ extern "C" void* jit_ai_zeros(int64_t r, int64_t c) {
     JITExecutionGuard guard;
     int64_t total = jit_ai_tensor_total(r, c);
     void* ptr = jit_alloc_typed_array(total, 1);
-    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(ptr);
     for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, 0.0);
     return ptr;
 }
@@ -2391,7 +2391,7 @@ extern "C" void* jit_ai_ones(int64_t r, int64_t c) {
     JITExecutionGuard guard;
     int64_t total = jit_ai_tensor_total(r, c);
     void* ptr = jit_alloc_typed_array(total, 1);
-    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(ptr);
     for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, 1.0);
     return ptr;
 }
@@ -2402,7 +2402,7 @@ extern "C" void* jit_ai_full(int64_t r, int64_t c, uint64_t valBits) {
     double val;
     std::memcpy(&val, &valBits, sizeof(double));
     void* ptr = jit_alloc_typed_array(total, 1);
-    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(ptr);
     for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, val);
     return ptr;
 }
@@ -2413,7 +2413,7 @@ extern "C" void* jit_ai_randn(int64_t r, int64_t c) {
     static std::mt19937 gen(1337);
     std::normal_distribution<double> dist(0.0, 1.0);
     void* ptr = jit_alloc_typed_array(total, 1);
-    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(ptr);
     for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, dist(gen));
     return ptr;
 }
@@ -2424,7 +2424,7 @@ extern "C" void* jit_ai_randu(int64_t r, int64_t c) {
     static std::mt19937 gen(1337);
     std::uniform_real_distribution<double> dist(0.0, 1.0);
     void* ptr = jit_alloc_typed_array(total, 1);
-    JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(ptr);
     for (int64_t i = 0; i < total; ++i) jit_set_array_float(arr, i, dist(gen));
     return ptr;
 }
@@ -2451,8 +2451,8 @@ struct JITAIBinaryView {
 
 static JITAIBinaryView jit_ai_binary_view(void* aPtr, void* bPtr, const char* opName) {
     if (!aPtr || !bPtr) jit_raise_runtime_error("Tensor operation requires two arrays");
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
-    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
+    JITArray* b = jit_array_from_data(bPtr);
     if (a->size == 0 || b->size == 0) {
         if (a->size == b->size) return {a, b, 0};
         jit_ai_raise_shape_mismatch(opName);
@@ -2473,7 +2473,7 @@ extern "C" void* jit_ai_add(void* aPtr, void* bPtr) {
     JITAIBinaryView view = jit_ai_binary_view(aPtr, bPtr, "nn.Add");
     int64_t sz = view.size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < sz; ++i) {
         jit_set_array_float(res, i, jit_ai_binary_element(view.a, i, sz) + jit_ai_binary_element(view.b, i, sz));
     }
@@ -2485,7 +2485,7 @@ extern "C" void* jit_ai_sub(void* aPtr, void* bPtr) {
     JITAIBinaryView view = jit_ai_binary_view(aPtr, bPtr, "nn.Sub");
     int64_t sz = view.size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < sz; ++i) {
         jit_set_array_float(res, i, jit_ai_binary_element(view.a, i, sz) - jit_ai_binary_element(view.b, i, sz));
     }
@@ -2497,7 +2497,7 @@ extern "C" void* jit_ai_mul(void* aPtr, void* bPtr) {
     JITAIBinaryView view = jit_ai_binary_view(aPtr, bPtr, "nn.Mul");
     int64_t sz = view.size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < sz; ++i) {
         jit_set_array_float(res, i, jit_ai_binary_element(view.a, i, sz) * jit_ai_binary_element(view.b, i, sz));
     }
@@ -2509,7 +2509,7 @@ extern "C" void* jit_ai_div(void* aPtr, void* bPtr) {
     JITAIBinaryView view = jit_ai_binary_view(aPtr, bPtr, "nn.Div");
     int64_t sz = view.size;
     void* resPtr = jit_alloc_typed_array(sz, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < sz; ++i) {
         double d = jit_ai_binary_element(view.b, i, sz);
         double n = jit_ai_binary_element(view.a, i, sz);
@@ -2523,9 +2523,9 @@ extern "C" void* jit_ai_scale(void* aPtr, uint64_t scalarBits) {
     if (!aPtr) return jit_alloc_typed_array(0, 1);
     double scalar;
     std::memcpy(&scalar, &scalarBits, sizeof(double));
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < a->size; ++i) {
         jit_set_array_float(res, i, jit_get_array_num(a, i) * scalar);
     }
@@ -2535,7 +2535,7 @@ extern "C" void* jit_ai_scale(void* aPtr, uint64_t scalarBits) {
 extern "C" uint64_t jit_ai_sum(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return 0;
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     double sum = 0.0;
     for (int64_t i = 0; i < a->size; ++i) sum += jit_get_array_num(a, i);
     uint64_t bits;
@@ -2546,7 +2546,7 @@ extern "C" uint64_t jit_ai_sum(void* aPtr) {
 extern "C" uint64_t jit_ai_mean(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return 0;
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     if (a->size == 0) return 0;
     double sum = 0.0;
     for (int64_t i = 0; i < a->size; ++i) sum += jit_get_array_num(a, i);
@@ -2559,7 +2559,7 @@ extern "C" uint64_t jit_ai_mean(void* aPtr) {
 extern "C" uint64_t jit_ai_max(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return 0;
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     if (a->size == 0) return 0;
     double m = jit_get_array_num(a, 0);
     for (int64_t i = 1; i < a->size; ++i) m = std::max(m, jit_get_array_num(a, i));
@@ -2571,7 +2571,7 @@ extern "C" uint64_t jit_ai_max(void* aPtr) {
 extern "C" uint64_t jit_ai_min(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return 0;
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     if (a->size == 0) return 0;
     double m = jit_get_array_num(a, 0);
     for (int64_t i = 1; i < a->size; ++i) m = std::min(m, jit_get_array_num(a, i));
@@ -2583,7 +2583,7 @@ extern "C" uint64_t jit_ai_min(void* aPtr) {
 extern "C" int64_t jit_ai_argmax(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return -1;
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     if (a->size == 0) return -1;
     int64_t bestIdx = 0;
     double bestVal = jit_get_array_num(a, 0);
@@ -2600,7 +2600,7 @@ extern "C" int64_t jit_ai_argmax(void* aPtr) {
 extern "C" int64_t jit_ai_argmin(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return -1;
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     if (a->size == 0) return -1;
     int64_t bestIdx = 0;
     double bestVal = jit_get_array_num(a, 0);
@@ -2617,8 +2617,8 @@ extern "C" int64_t jit_ai_argmin(void* aPtr) {
 extern "C" uint64_t jit_ai_dot(void* aPtr, void* bPtr) {
     JITExecutionGuard guard;
     if (!aPtr || !bPtr) return 0;
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
-    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
+    JITArray* b = jit_array_from_data(bPtr);
     int64_t sz = std::min(a->size, b->size);
     double dot = 0.0;
     for (int64_t i = 0; i < sz; ++i) {
@@ -2632,8 +2632,8 @@ extern "C" uint64_t jit_ai_dot(void* aPtr, void* bPtr) {
 extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int64_t n) {
     JITExecutionGuard guard;
     if (!aPtr || !bPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
-    JITArray* b = (JITArray*)((char*)bPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
+    JITArray* b = jit_array_from_data(bPtr);
     if (m <= 0 || k <= 0 || n <= 0) {
         int64_t sz = std::min(a->size, b->size);
         int64_t dim = static_cast<int64_t>(std::sqrt(sz));
@@ -2651,7 +2651,7 @@ extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int
         jit_raise_runtime_error("Tensor matmul input shape mismatch");
     }
     void* resPtr = jit_alloc_typed_array(m * n, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t r = 0; r < m; ++r) {
         for (int64_t c = 0; c < n; ++c) {
             double sum = 0.0;
@@ -2667,7 +2667,7 @@ extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int
 extern "C" void* jit_ai_transpose(void* aPtr, int64_t rows, int64_t cols) {
     JITExecutionGuard guard;
     if (!aPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     if (rows <= 0 || cols <= 0) {
         int64_t dim = static_cast<int64_t>(std::sqrt(a->size));
         if (dim * dim == a->size && dim > 0) {
@@ -2681,7 +2681,7 @@ extern "C" void* jit_ai_transpose(void* aPtr, int64_t rows, int64_t cols) {
         jit_raise_runtime_error("Tensor transpose shape mismatch");
     }
     void* resPtr = jit_alloc_typed_array(rows * cols, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t r = 0; r < rows; ++r) {
         for (int64_t c = 0; c < cols; ++c) {
             jit_set_array_float(res, c * rows + r, jit_get_array_num(a, r * cols + c));
@@ -2693,9 +2693,9 @@ extern "C" void* jit_ai_transpose(void* aPtr, int64_t rows, int64_t cols) {
 extern "C" void* jit_ai_relu(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < a->size; ++i) {
         double v = jit_get_array_num(a, i);
         jit_set_array_float(res, i, v > 0.0 ? v : 0.0);
@@ -2706,9 +2706,9 @@ extern "C" void* jit_ai_relu(void* aPtr) {
 extern "C" void* jit_ai_sigmoid(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < a->size; ++i) {
         double v = jit_get_array_num(a, i);
         jit_set_array_float(res, i, 1.0 / (1.0 + std::exp(-v)));
@@ -2719,9 +2719,9 @@ extern "C" void* jit_ai_sigmoid(void* aPtr) {
 extern "C" void* jit_ai_tanh(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < a->size; ++i) {
         jit_set_array_float(res, i, std::tanh(jit_get_array_num(a, i)));
     }
@@ -2731,7 +2731,7 @@ extern "C" void* jit_ai_tanh(void* aPtr) {
 extern "C" void* jit_ai_softmax(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     if (a->size == 0) return jit_alloc_typed_array(0, 1);
     double maxVal = jit_get_array_num(a, 0);
     for (int64_t i = 1; i < a->size; ++i) maxVal = std::max(maxVal, jit_get_array_num(a, i));
@@ -2742,7 +2742,7 @@ extern "C" void* jit_ai_softmax(void* aPtr) {
         sum += exps[i];
     }
     void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < a->size; ++i) {
         jit_set_array_float(res, i, sum > 0.0 ? (exps[i] / sum) : 0.0);
     }
@@ -2790,7 +2790,7 @@ extern "C" void* jit_ai_get_model_info(int64_t modelId) {
     auto it = jit_ai_models.find(modelId);
     if (it == jit_ai_models.end()) return arrPtr;
     auto& m = it->second;
-    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(arrPtr);
     arr->data[0] = static_cast<int64_t>(m->getInputSize());
     arr->data[1] = static_cast<int64_t>(m->getOutputSize());
     arr->data[2] = static_cast<int64_t>(m->getEpoch());
@@ -2813,26 +2813,26 @@ extern "C" void* jit_ai_predict(int64_t modelId, void* inputPtr) {
     JITExecutionGuard guard;
     auto it = jit_ai_models.find(modelId);
     if (it == jit_ai_models.end() || !inputPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* inArr = (JITArray*)((char*)inputPtr - offsetof(JITArray, data));
+    JITArray* inArr = jit_array_from_data(inputPtr);
     if (inArr->size == 0) return jit_alloc_typed_array(0, 1);
 
     if (inArr->elemType == 5 || (inArr->size > 0 && inArr->elemType == 0 && inArr->data[0] != 0)) {
         void* firstElem = reinterpret_cast<void*>(inArr->data[0]);
-        JITArray* checkSub = (JITArray*)((char*)firstElem - offsetof(JITArray, data));
+        JITArray* checkSub = jit_array_from_data(firstElem);
         if (checkSub->magic == JIT_ARRAY_MAGIC) {
             void* batchOutPtr = jit_alloc_typed_array(inArr->size, 5);
-            JITArray* batchOut = (JITArray*)((char*)batchOutPtr - offsetof(JITArray, data));
+            JITArray* batchOut = jit_array_from_data(batchOutPtr);
             for (int64_t b = 0; b < inArr->size; ++b) {
                 void* subPtr = reinterpret_cast<void*>(jit_array_load_value(inArr, b));
                 if (!subPtr) continue;
-                JITArray* subArr = (JITArray*)((char*)subPtr - offsetof(JITArray, data));
+                JITArray* subArr = jit_array_from_data(subPtr);
                 std::vector<float> sample(subArr->size);
                 for (int64_t i = 0; i < subArr->size; ++i) {
                     sample[i] = static_cast<float>(jit_get_array_num(subArr, i));
                 }
                 auto out = it->second->predict(sample);
                 void* rowOutPtr = jit_alloc_typed_array(out.size(), 1);
-                JITArray* rowOut = (JITArray*)((char*)rowOutPtr - offsetof(JITArray, data));
+                JITArray* rowOut = jit_array_from_data(rowOutPtr);
                 for (size_t i = 0; i < out.size(); ++i) {
                     jit_set_array_float(rowOut, i, static_cast<double>(out[i]));
                 }
@@ -2848,7 +2848,7 @@ extern "C" void* jit_ai_predict(int64_t modelId, void* inputPtr) {
     }
     auto output = it->second->predict(input);
     void* outArrPtr = jit_alloc_typed_array(output.size(), 1);
-    JITArray* outArr = (JITArray*)((char*)outArrPtr - offsetof(JITArray, data));
+    JITArray* outArr = jit_array_from_data(outArrPtr);
     for (size_t i = 0; i < output.size(); ++i) {
         jit_set_array_float(outArr, i, static_cast<double>(output[i]));
     }
@@ -2859,11 +2859,11 @@ extern "C" int64_t jit_ai_sequential(void* layersArrPtr) {
     JITExecutionGuard guard;
     if (!layersArrPtr) return -1;
     auto model = std::make_shared<nevaarize::Model>();
-    JITArray* outer = (JITArray*)((char*)layersArrPtr - offsetof(JITArray, data));
+    JITArray* outer = jit_array_from_data(layersArrPtr);
     for (int64_t i = 0; i < outer->size; ++i) {
         void* layerPtr = reinterpret_cast<void*>(jit_array_load_value(outer, i));
         if (!layerPtr) continue;
-        JITArray* layerArr = (JITArray*)((char*)layerPtr - offsetof(JITArray, data));
+        JITArray* layerArr = jit_array_from_data(layerPtr);
         if (layerArr->size == 0) continue;
         const char* typeStr = reinterpret_cast<const char*>(jit_array_load_value(layerArr, 0));
         if (!typeStr) continue;
@@ -2894,13 +2894,13 @@ extern "C" uint64_t jit_ai_train(int64_t modelId, void* xDataPtr, void* yDataPtr
     auto it = jit_ai_models.find(modelId);
     if (it == jit_ai_models.end() || !xDataPtr || !yDataPtr) return 0;
     auto& model = it->second;
-    JITArray* xArr = (JITArray*)((char*)xDataPtr - offsetof(JITArray, data));
-    JITArray* yArr = (JITArray*)((char*)yDataPtr - offsetof(JITArray, data));
+    JITArray* xArr = jit_array_from_data(xDataPtr);
+    JITArray* yArr = jit_array_from_data(yDataPtr);
     std::vector<std::vector<float>> xData;
     for (int64_t i = 0; i < xArr->size; ++i) {
         void* samplePtr = reinterpret_cast<void*>(jit_array_load_value(xArr, i));
         if (samplePtr) {
-            JITArray* sampleArr = (JITArray*)((char*)samplePtr - offsetof(JITArray, data));
+            JITArray* sampleArr = jit_array_from_data(samplePtr);
             std::vector<float> sample(sampleArr->size);
             for (int64_t j = 0; j < sampleArr->size; ++j) {
                 sample[j] = static_cast<float>(jit_get_array_num(sampleArr, j));
@@ -2917,7 +2917,7 @@ extern "C" uint64_t jit_ai_train(int64_t modelId, void* xDataPtr, void* yDataPtr
     std::string optimizer = "adam";
     std::string loss = "crossentropy";
     if (configPtr) {
-        JITArray* cArr = (JITArray*)((char*)configPtr - offsetof(JITArray, data));
+        JITArray* cArr = jit_array_from_data(configPtr);
         if (cArr->magic == JIT_ARRAY_MAGIC) {
             if (cArr->size >= 1) epochs = static_cast<int>(jit_get_array_num(cArr, 0));
             if (cArr->size >= 2) lr = static_cast<float>(jit_get_array_num(cArr, 1));
@@ -2941,11 +2941,11 @@ extern "C" uint64_t jit_ai_train(int64_t modelId, void* xDataPtr, void* yDataPtr
 extern "C" void* jit_ai_leaky_relu(void* aPtr, uint64_t alphaBits) {
     JITExecutionGuard guard;
     if (!aPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     double alpha = 0.01;
     if (alphaBits != 0) std::memcpy(&alpha, &alphaBits, sizeof(double));
     void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < a->size; ++i) {
         double v = jit_get_array_num(a, i);
         jit_set_array_float(res, i, v > 0.0 ? v : alpha * v);
@@ -2956,9 +2956,9 @@ extern "C" void* jit_ai_leaky_relu(void* aPtr, uint64_t alphaBits) {
 extern "C" void* jit_ai_gelu(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     constexpr double sqrt2pi = 0.7978845608;
     constexpr double coef = 0.044715;
     for (int64_t i = 0; i < a->size; ++i) {
@@ -2973,9 +2973,9 @@ extern "C" void* jit_ai_gelu(void* aPtr) {
 extern "C" void* jit_ai_silu(void* aPtr) {
     JITExecutionGuard guard;
     if (!aPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* a = (JITArray*)((char*)aPtr - offsetof(JITArray, data));
+    JITArray* a = jit_array_from_data(aPtr);
     void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < a->size; ++i) {
         double x = jit_get_array_num(a, i);
         jit_set_array_float(res, i, x / (1.0 + std::exp(-x)));
@@ -2986,8 +2986,8 @@ extern "C" void* jit_ai_silu(void* aPtr) {
 extern "C" uint64_t jit_ai_mse_loss(void* predPtr, void* targetPtr) {
     JITExecutionGuard guard;
     if (!predPtr || !targetPtr) return 0;
-    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
-    JITArray* tgt = (JITArray*)((char*)targetPtr - offsetof(JITArray, data));
+    JITArray* pred = jit_array_from_data(predPtr);
+    JITArray* tgt = jit_array_from_data(targetPtr);
     int64_t n = std::min(pred->size, tgt->size);
     if (n <= 0) return 0;
     double sum = 0.0;
@@ -3004,8 +3004,8 @@ extern "C" uint64_t jit_ai_mse_loss(void* predPtr, void* targetPtr) {
 extern "C" uint64_t jit_ai_l1_loss(void* predPtr, void* targetPtr) {
     JITExecutionGuard guard;
     if (!predPtr || !targetPtr) return 0;
-    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
-    JITArray* tgt = (JITArray*)((char*)targetPtr - offsetof(JITArray, data));
+    JITArray* pred = jit_array_from_data(predPtr);
+    JITArray* tgt = jit_array_from_data(targetPtr);
     int64_t n = std::min(pred->size, tgt->size);
     if (n <= 0) return 0;
     double sum = 0.0;
@@ -3021,8 +3021,8 @@ extern "C" uint64_t jit_ai_l1_loss(void* predPtr, void* targetPtr) {
 extern "C" uint64_t jit_ai_bce_loss(void* predPtr, void* targetPtr) {
     JITExecutionGuard guard;
     if (!predPtr || !targetPtr) return 0;
-    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
-    JITArray* tgt = (JITArray*)((char*)targetPtr - offsetof(JITArray, data));
+    JITArray* pred = jit_array_from_data(predPtr);
+    JITArray* tgt = jit_array_from_data(targetPtr);
     int64_t n = std::min(pred->size, tgt->size);
     if (n <= 0) return 0;
     constexpr double eps = 1e-7;
@@ -3041,7 +3041,7 @@ extern "C" uint64_t jit_ai_bce_loss(void* predPtr, void* targetPtr) {
 extern "C" uint64_t jit_ai_cross_entropy_loss(void* predPtr, void* targetPtrOrIdx) {
     JITExecutionGuard guard;
     if (!predPtr) return 0;
-    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
+    JITArray* pred = jit_array_from_data(predPtr);
     if (pred->size == 0) return 0;
     double maxVal = jit_get_array_num(pred, 0);
     for (int64_t i = 1; i < pred->size; ++i) {
@@ -3059,7 +3059,7 @@ extern "C" uint64_t jit_ai_cross_entropy_loss(void* predPtr, void* targetPtrOrId
     constexpr double eps = 1e-7;
     double loss = 0.0;
     if (targetPtrOrIdx) {
-        JITArray* tgt = (JITArray*)((char*)targetPtrOrIdx - offsetof(JITArray, data));
+        JITArray* tgt = jit_array_from_data(targetPtrOrIdx);
         if (tgt->magic == JIT_ARRAY_MAGIC) {
             int64_t n = std::min(pred->size, tgt->size);
             for (int64_t i = 0; i < n; ++i) {
@@ -3083,8 +3083,8 @@ extern "C" uint64_t jit_ai_cross_entropy_loss(void* predPtr, void* targetPtrOrId
 extern "C" uint64_t jit_ai_huber_loss(void* predPtr, void* targetPtr, uint64_t deltaBits) {
     JITExecutionGuard guard;
     if (!predPtr || !targetPtr) return 0;
-    JITArray* pred = (JITArray*)((char*)predPtr - offsetof(JITArray, data));
-    JITArray* tgt = (JITArray*)((char*)targetPtr - offsetof(JITArray, data));
+    JITArray* pred = jit_array_from_data(predPtr);
+    JITArray* tgt = jit_array_from_data(targetPtr);
     int64_t n = std::min(pred->size, tgt->size);
     if (n <= 0) return 0;
     double delta = 1.0;
@@ -3108,7 +3108,7 @@ extern "C" uint64_t jit_ai_huber_loss(void* predPtr, void* targetPtr, uint64_t d
 extern "C" void* jit_ai_layer(const char* typeStr, int64_t inSize, int64_t outSize, uint64_t paramBits) {
     JITExecutionGuard guard;
     void* arrPtr = jit_alloc_array(4);
-    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(arrPtr);
     arr->data[0] = reinterpret_cast<int64_t>(typeStr ? jit_alloc_string(typeStr) : jit_alloc_string("relu"));
     arr->data[1] = inSize;
     arr->data[2] = outSize;
@@ -3119,7 +3119,7 @@ extern "C" void* jit_ai_layer(const char* typeStr, int64_t inSize, int64_t outSi
 extern "C" void* jit_ai_linear(int64_t inSize, int64_t outSize) {
     JITExecutionGuard guard;
     void* arrPtr = jit_alloc_array(3);
-    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(arrPtr);
     arr->data[0] = reinterpret_cast<int64_t>(jit_alloc_string("linear"));
     arr->data[1] = inSize;
     arr->data[2] = outSize;
@@ -3129,7 +3129,7 @@ extern "C" void* jit_ai_linear(int64_t inSize, int64_t outSize) {
 extern "C" void* jit_ai_dropout(uint64_t paramBits) {
     JITExecutionGuard guard;
     void* arrPtr = jit_alloc_array(2);
-    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(arrPtr);
     arr->data[0] = reinterpret_cast<int64_t>(jit_alloc_string("dropout"));
     arr->data[1] = static_cast<int64_t>(paramBits);
     return arrPtr;
@@ -3138,10 +3138,10 @@ extern "C" void* jit_ai_dropout(uint64_t paramBits) {
 extern "C" void* jit_ai_layer_norm(void* xPtr, void* gammaPtr, void* betaPtr, uint64_t epsBits) {
     JITExecutionGuard guard;
     if (!xPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* x = (JITArray*)((char*)xPtr - offsetof(JITArray, data));
+    JITArray* x = jit_array_from_data(xPtr);
     if (x->size == 0) return jit_alloc_typed_array(0, 1);
-    JITArray* gamma = gammaPtr ? (JITArray*)((char*)gammaPtr - offsetof(JITArray, data)) : nullptr;
-    JITArray* beta = betaPtr ? (JITArray*)((char*)betaPtr - offsetof(JITArray, data)) : nullptr;
+    JITArray* gamma = gammaPtr ? jit_array_from_data(gammaPtr) : nullptr;
+    JITArray* beta = betaPtr ? jit_array_from_data(betaPtr) : nullptr;
     double eps = 1e-5;
     if (epsBits != 0) std::memcpy(&eps, &epsBits, sizeof(double));
     double sum = 0.0;
@@ -3155,7 +3155,7 @@ extern "C" void* jit_ai_layer_norm(void* xPtr, void* gammaPtr, void* betaPtr, ui
     double var = varSum / static_cast<double>(x->size);
     double invStd = 1.0 / std::sqrt(var + eps);
     void* resPtr = jit_alloc_typed_array(x->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < x->size; ++i) {
         double g = (gamma && i < gamma->size) ? jit_get_array_num(gamma, i) : 1.0;
         double b = (beta && i < beta->size) ? jit_get_array_num(beta, i) : 0.0;
@@ -3169,7 +3169,7 @@ extern "C" void* jit_ai_one_hot(int64_t idx, int64_t numClasses) {
     JITExecutionGuard guard;
     if (numClasses <= 0) return jit_alloc_typed_array(0, 1);
     void* resPtr = jit_alloc_typed_array(numClasses, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < numClasses; ++i) {
         jit_set_array_float(res, i, (i == idx) ? 1.0 : 0.0);
     }
@@ -3179,7 +3179,7 @@ extern "C" void* jit_ai_one_hot(int64_t idx, int64_t numClasses) {
 extern "C" int64_t jit_ai_shape(void* arrPtr) {
     JITExecutionGuard guard;
     if (!arrPtr) return 0;
-    JITArray* arr = (JITArray*)((char*)arrPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(arrPtr);
     if (arr->magic != JIT_ARRAY_MAGIC) return 0;
     return arr->size;
 }
@@ -3190,7 +3190,7 @@ extern "C" void* jit_ai_flatten(void* arrPtr) {
     std::vector<double> flattened;
     std::function<void(void*)> recurse = [&](void* ptr) {
         if (!ptr) return;
-        JITArray* arr = (JITArray*)((char*)ptr - offsetof(JITArray, data));
+        JITArray* arr = jit_array_from_data(ptr);
         if (arr->magic != JIT_ARRAY_MAGIC) return;
         if (arr->elemType == 5) {
             for (int64_t i = 0; i < arr->size; ++i) {
@@ -3204,7 +3204,7 @@ extern "C" void* jit_ai_flatten(void* arrPtr) {
     };
     recurse(arrPtr);
     void* resPtr = jit_alloc_typed_array(flattened.size(), 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (size_t i = 0; i < flattened.size(); ++i) {
         jit_set_array_float(res, i, flattened[i]);
     }
@@ -3214,7 +3214,7 @@ extern "C" void* jit_ai_flatten(void* arrPtr) {
 extern "C" int64_t jit_ai_sample_token(void* logitsPtr, uint64_t tempBits) {
     JITExecutionGuard guard;
     if (!logitsPtr) return 0;
-    JITArray* arr = (JITArray*)((char*)logitsPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(logitsPtr);
     if (arr->size == 0) return 0;
     double temp = 1.0;
     if (tempBits != 0) std::memcpy(&temp, &tempBits, sizeof(double));
@@ -3247,11 +3247,11 @@ extern "C" int64_t jit_ai_sample_token(void* logitsPtr, uint64_t tempBits) {
 extern "C" void* jit_ai_embedding(void* tablePtr, int64_t tokenIdx, int64_t embedDim) {
     JITExecutionGuard guard;
     if (!tablePtr || embedDim <= 0) return jit_alloc_typed_array(0, 1);
-    JITArray* table = (JITArray*)((char*)tablePtr - offsetof(JITArray, data));
+    JITArray* table = jit_array_from_data(tablePtr);
     int64_t offset = tokenIdx * embedDim;
     if (offset < 0 || offset + embedDim > table->size) return jit_alloc_typed_array(0, 1);
     void* resPtr = jit_alloc_typed_array(embedDim, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < embedDim; ++i) {
         jit_set_array_float(res, i, jit_get_array_num(table, offset + i));
     }
@@ -3261,7 +3261,7 @@ extern "C" void* jit_ai_embedding(void* tablePtr, int64_t tokenIdx, int64_t embe
 extern "C" void* jit_ai_top_k(void* logitsPtr, int64_t k) {
     JITExecutionGuard guard;
     if (!logitsPtr || k <= 0) return jit_alloc_typed_array(0, 0);
-    JITArray* arr = (JITArray*)((char*)logitsPtr - offsetof(JITArray, data));
+    JITArray* arr = jit_array_from_data(logitsPtr);
     if (k > arr->size) k = arr->size;
     std::vector<int64_t> indices(arr->size);
     std::iota(indices.begin(), indices.end(), 0);
@@ -3270,7 +3270,7 @@ extern "C" void* jit_ai_top_k(void* logitsPtr, int64_t k) {
             return jit_get_array_num(arr, a) > jit_get_array_num(arr, b);
         });
     void* resPtr = jit_alloc_typed_array(k, 0);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < k; ++i) {
         res->data[i] = indices[i];
     }
@@ -3286,7 +3286,7 @@ extern "C" void* jit_ai_xavier_init(int64_t fanIn, int64_t fanOut) {
     static std::mt19937 gen(rd());
     std::normal_distribution<double> dis(0.0, stddev);
     void* resPtr = jit_alloc_typed_array(sz, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < sz; ++i) {
         jit_set_array_float(res, i, dis(gen));
     }
@@ -3302,7 +3302,7 @@ extern "C" void* jit_ai_he_init(int64_t fanIn, int64_t fanOut) {
     static std::mt19937 gen(rd());
     std::normal_distribution<double> dis(0.0, stddev);
     void* resPtr = jit_alloc_typed_array(sz, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < sz; ++i) {
         jit_set_array_float(res, i, dis(gen));
     }
@@ -3312,13 +3312,13 @@ extern "C" void* jit_ai_he_init(int64_t fanIn, int64_t fanOut) {
 extern "C" void* jit_ai_sgd_update(void* wPtr, void* gPtr, uint64_t lrBits) {
     JITExecutionGuard guard;
     if (!wPtr || !gPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* w = (JITArray*)((char*)wPtr - offsetof(JITArray, data));
-    JITArray* g = (JITArray*)((char*)gPtr - offsetof(JITArray, data));
+    JITArray* w = jit_array_from_data(wPtr);
+    JITArray* g = jit_array_from_data(gPtr);
     int64_t n = std::min(w->size, g->size);
     double lr = 0.001;
     if (lrBits != 0) std::memcpy(&lr, &lrBits, sizeof(double));
     void* resPtr = jit_alloc_typed_array(n, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < n; ++i) {
         jit_set_array_float(res, i, jit_get_array_num(w, i) - lr * jit_get_array_num(g, i));
     }
@@ -3330,10 +3330,10 @@ extern "C" void* jit_ai_adam_update(void* wPtr, void* gPtr, void* mPtr, void* vP
                                     int64_t t, uint64_t epsBits) {
     JITExecutionGuard guard;
     if (!wPtr || !gPtr || !mPtr || !vPtr) return jit_alloc_typed_array(0, 5);
-    JITArray* w = (JITArray*)((char*)wPtr - offsetof(JITArray, data));
-    JITArray* g = (JITArray*)((char*)gPtr - offsetof(JITArray, data));
-    JITArray* m = (JITArray*)((char*)mPtr - offsetof(JITArray, data));
-    JITArray* v = (JITArray*)((char*)vPtr - offsetof(JITArray, data));
+    JITArray* w = jit_array_from_data(wPtr);
+    JITArray* g = jit_array_from_data(gPtr);
+    JITArray* m = jit_array_from_data(mPtr);
+    JITArray* v = jit_array_from_data(vPtr);
     int64_t n = std::min({w->size, g->size, m->size, v->size});
     double lr = 0.001, beta1 = 0.9, beta2 = 0.999, eps = 1e-8;
     if (lrBits != 0) std::memcpy(&lr, &lrBits, sizeof(double));
@@ -3347,9 +3347,9 @@ extern "C" void* jit_ai_adam_update(void* wPtr, void* gPtr, void* mPtr, void* vP
     void* newWPtr = jit_alloc_typed_array(n, 1);
     void* newMPtr = jit_alloc_typed_array(n, 1);
     void* newVPtr = jit_alloc_typed_array(n, 1);
-    JITArray* newW = (JITArray*)((char*)newWPtr - offsetof(JITArray, data));
-    JITArray* newM = (JITArray*)((char*)newMPtr - offsetof(JITArray, data));
-    JITArray* newV = (JITArray*)((char*)newVPtr - offsetof(JITArray, data));
+    JITArray* newW = jit_array_from_data(newWPtr);
+    JITArray* newM = jit_array_from_data(newMPtr);
+    JITArray* newV = jit_array_from_data(newVPtr);
 
     for (int64_t i = 0; i < n; ++i) {
         double grad = jit_get_array_num(g, i);
@@ -3363,7 +3363,7 @@ extern "C" void* jit_ai_adam_update(void* wPtr, void* gPtr, void* mPtr, void* vP
         jit_set_array_float(newW, i, wVal);
     }
     void* resPtr = jit_alloc_typed_array(3, 5);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     res->data[0] = reinterpret_cast<int64_t>(newWPtr);
     res->data[1] = reinterpret_cast<int64_t>(newMPtr);
     res->data[2] = reinterpret_cast<int64_t>(newVPtr);
@@ -3373,7 +3373,7 @@ extern "C" void* jit_ai_adam_update(void* wPtr, void* gPtr, void* mPtr, void* vP
 extern "C" void* jit_ai_clip_grad_norm(void* gPtr, uint64_t maxNormBits) {
     JITExecutionGuard guard;
     if (!gPtr) return jit_alloc_typed_array(0, 1);
-    JITArray* g = (JITArray*)((char*)gPtr - offsetof(JITArray, data));
+    JITArray* g = jit_array_from_data(gPtr);
     double maxNorm = 1.0;
     if (maxNormBits != 0) std::memcpy(&maxNorm, &maxNormBits, sizeof(double));
     double sum = 0.0;
@@ -3384,7 +3384,7 @@ extern "C" void* jit_ai_clip_grad_norm(void* gPtr, uint64_t maxNormBits) {
     double norm = std::sqrt(sum);
     double scale = (norm > maxNorm && norm > 0.0) ? (maxNorm / norm) : 1.0;
     void* resPtr = jit_alloc_typed_array(g->size, 1);
-    JITArray* res = (JITArray*)((char*)resPtr - offsetof(JITArray, data));
+    JITArray* res = jit_array_from_data(resPtr);
     for (int64_t i = 0; i < g->size; ++i) {
         jit_set_array_float(res, i, jit_get_array_num(g, i) * scale);
     }

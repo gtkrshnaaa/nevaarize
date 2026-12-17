@@ -385,6 +385,31 @@ def cluster_fault_injection(
              fault or ("" if ok else tail(result)))]
 
 
+def cluster_grammar_matrix(
+    release_bin: Path,
+    stress_bin: Path,
+    asan_bin: Path,
+    ubsan_bin: Path,
+) -> list[tuple[str, bool, str]]:
+    results: list[tuple[str, bool, str]] = []
+    configurations = (
+        ("release", release_bin, {}),
+        ("stress-gc", stress_bin, STRESS_ENV),
+        ("asan", asan_bin, ASAN_ENV),
+        ("ubsan", ubsan_bin, {}),
+    )
+    for label, binary, env_extra in configurations:
+        command = [sys.executable, "tests/fuzz/run_grammar_matrix.py", "--bin", str(binary)]
+        if label in ("asan", "ubsan"):
+            command.extend(["--modes", "jit,no-opt"])
+        result = run(command, env_extra=env_extra, timeout=180)
+        fault = fault_detail(result)
+        ok = fault == "" and result.rc == 0 and "[PASS] grammar matrix" in result.out
+        add(results, f"full-grammar matrix {label}", ok,
+            fault or ("" if ok else f"exit={result.rc} output={tail(result)}"))
+    return results
+
+
 def cluster_differential(binary: Path, count: int) -> list[tuple[str, bool, str]]:
     result = run(
         [sys.executable, "tests/differential/diff_runner.py",
@@ -459,6 +484,8 @@ def main() -> int:
         ("allocation-fault-injection",
          lambda: cluster_fault_injection(binary, stress_bin, asan_bin, ubsan_bin,
                                          args.fault_max_index)),
+        ("full-grammar-matrix",
+         lambda: cluster_grammar_matrix(binary, stress_bin, asan_bin, ubsan_bin)),
         ("differential-parity", lambda: cluster_differential(binary, args.diff_count)),
         ("regression-and-backend", lambda: cluster_regression(binary)),
     )
