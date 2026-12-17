@@ -11,6 +11,7 @@ import stdlib io as io
 import stdlib json as js
 import stdlib math as mt
 import stdlib net as nt
+import stdlib orchestrator as orc
 import stdlib simd as sm
 import stdlib string as st
 import stdlib sync as sn
@@ -388,6 +389,26 @@ func exerciseTime() {
     tm.sleep()
     tm.timestamp()
     tm.year()
+    return 0
+}
+
+func exerciseOrchestrator() {
+    orc.create()
+    orc.setcwd()
+    orc.setenv()
+    orc.settimeout()
+    orc.setmaxoutputbytes()
+    orc.setcanceltoken()
+    orc.start()
+    orc.status()
+    orc.wait()
+    orc.readstdout()
+    orc.readstderr()
+    orc.signal()
+    orc.cancel()
+    orc.close()
+    orc.activecount()
+    orc.health()
     return 0
 }
 

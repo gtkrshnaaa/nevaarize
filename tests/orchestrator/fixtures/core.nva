@@ -1,0 +1,155 @@
+import stdlib orchestrator as orch
+
+func check(ok, label) {
+    if (ok) {
+        print("[PASS]", label)
+    } else {
+        print("[FAIL]", label)
+    }
+}
+
+h = orch.create("/bin/sh", ["-c", "printf hello; printf err >&2; exit 3"])
+check(h > 0, "core-create")
+check(orch.start(h) == 1, "core-start")
+st = orch.wait(h, 5000)
+check(st["finished"] == true, "core-finished")
+check(st["state"] == "exited", "core-state-exited")
+check(st["exitCode"] == 3, "core-exit-code")
+check(st["signal"] == 0, "core-signal-zero")
+check(st["pid"] > 0, "core-pid")
+check(st["elapsedMs"] >= 0, "core-elapsed")
+check(st["stdoutBytes"] == 5 and st["stderrBytes"] == 3, "core-byte-counts")
+check(st["outputTruncated"] == false and st["outputDroppedBytes"] == 0, "core-not-truncated")
+check(orch.readStdout(h, -1) == "hello", "core-stdout")
+check(orch.readStderr(h, -1) == "err", "core-stderr")
+check(orch.close(h) == 1, "core-close")
+closed = orch.status(h)
+check(closed["state"] == "invalid" and closed["error"] == "invalid handle", "core-closed-invalid")
+
+h = orch.create("/bin/sh", ["-c", "printf abcdef"])
+orch.start(h)
+orch.wait(h, 2000)
+a = orch.readStdout(h, 2)
+b = orch.readStdout(h, 2)
+c = orch.readStdout(h, -1)
+z = orch.readStdout(h, 0)
+check(a == "ab" and b == "cd" and c == "ef" and z == "", "core-chunked-read")
+check(orch.readStdout(h, -1) == "", "core-empty-after-drain")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "pwd; printf '%s' \"$ORCH_TEST\""])
+check(orch.setCwd(h, "/tmp") == 1, "core-set-cwd")
+check(orch.setEnv(h, "ORCH_TEST", "value") == 1, "core-set-env")
+check(orch.setTimeout(h, 3000) == 1, "core-set-timeout")
+check(orch.setMaxOutputBytes(h, 1024) == 1, "core-set-max-output")
+check(orch.setCancelToken(h, 0) == 1, "core-clear-token")
+check(orch.start(h) == 1, "core-config-start")
+st = orch.wait(h, 3000)
+out = orch.readStdout(h, -1)
+check(st["state"] == "exited" and st["exitCode"] == 0, "core-config-status")
+check(out == "/tmp\nvalue", "core-config-output")
+check(orch.close(h) == 1, "core-config-close")
+
+h = orch.create("/bin/sh", ["-c", "sleep 0.3; exit 0"])
+orch.start(h)
+check(orch.setCwd(h, "/tmp") == 0, "core-config-after-start-cwd")
+check(orch.setEnv(h, "X", "Y") == 0, "core-config-after-start-env")
+check(orch.setTimeout(h, 1000) == 0, "core-config-after-start-timeout")
+check(orch.setMaxOutputBytes(h, 100) == 0, "core-config-after-start-output")
+check(orch.start(h) == 0, "core-double-start")
+check(orch.wait(h, 0)["finished"] == false, "core-wait-zero-running")
+check(orch.wait(h, 20)["finished"] == false, "core-wait-partial-running")
+st = orch.wait(h, 3000)
+check(st["state"] == "exited" and st["exitCode"] == 0, "core-second-wait-finishes")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "i=0; while [ $i -lt 100 ]; do printf 0123456789; i=$((i+1)); done"])
+check(orch.setMaxOutputBytes(h, 32) == 1, "core-bound-config")
+orch.start(h)
+st = orch.wait(h, 5000)
+out = orch.readStdout(h, -1)
+check(st["state"] == "exited" and st["exitCode"] == 0, "core-bound-status")
+check(st["outputTruncated"] == true and st["stdoutBytes"] == 1000 and len(out) == 32 and st["outputDroppedBytes"] == 968, "core-bounded-output")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "printf A; sleep 0.2; printf B"])
+orch.start(h)
+acc = ""
+chunks = 0
+sawRunning = 0
+while (true) {
+    st = orch.wait(h, 10)
+    chunk = orch.readStdout(h, 16)
+    if (len(chunk) > 0) {
+        chunks = chunks + 1
+        acc = acc + chunk
+    }
+    if (!st["finished"]) {
+        sawRunning = 1
+    }
+    if (st["finished"]) {
+        break
+    }
+}
+acc = acc + orch.readStdout(h, -1)
+check(acc == "AB" and chunks >= 2 and sawRunning == 1, "core-streaming-output")
+check(st["state"] == "exited" and st["exitCode"] == 0, "core-streaming-status")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "exit 7"])
+orch.start(h)
+st = orch.wait(h, 2000)
+check(st["state"] == "exited" and st["exitCode"] == 7, "core-child-failure-code")
+orch.close(h)
+
+h = orch.create("/definitely/missing/program/binary", [])
+check(h > 0, "core-missing-create")
+orch.start(h)
+st = orch.wait(h, 2000)
+check(st["state"] == "exited" and st["exitCode"] == 127, "core-missing-program-exit-127")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "exit 0"])
+orch.setCwd(h, "/definitely/missing/directory")
+orch.start(h)
+st = orch.wait(h, 2000)
+check(st["state"] == "exited" and st["exitCode"] == 126, "core-invalid-cwd-exit-126")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "sleep 5"])
+orch.start(h)
+st = orch.status(h)
+check(st["running"] == true and st["finished"] == false, "core-status-running")
+check(orch.activeCount() >= 1, "core-active-count")
+health = orch.health()
+check(health["healthy"] == true and health["openJobs"] >= 1 and health["runningJobs"] >= 1, "core-health-running")
+check(orch.close(h) == 1, "core-close-running")
+check(orch.status(h)["state"] == "invalid", "core-close-running-invalid")
+
+h = orch.create("/bin/sh", ["-c", "exit 0"])
+st = orch.cancel(h, 10)
+check(st["state"] == "cancelled" and st["finished"] == true and st["cancelled"] == true, "core-cancel-created")
+check(orch.start(h) == 0, "core-start-after-cancel")
+check(orch.close(h) == 1, "core-close-cancelled-created")
+
+check(orch.create("", []) == -1, "core-invalid-program")
+check(orch.create("/bin/sh\0bad", []) == -1, "core-nul-program")
+check(orch.create("/bin/sh", ["ok", "bad\0arg"]) == -1, "core-nul-arg")
+h = orch.create("/bin/sh", ["-c", "exit 0"])
+check(orch.setCwd(h, "") == 0, "core-invalid-cwd")
+check(orch.setEnv(h, "BAD=NAME", "x") == 0, "core-invalid-env-name")
+check(orch.setEnv(h, "OK", "bad\0value") == 0, "core-invalid-env-value")
+check(orch.setTimeout(h, -1) == 0, "core-invalid-timeout")
+check(orch.setMaxOutputBytes(h, 0) == 0, "core-invalid-output-limit")
+check(orch.setCancelToken(h, -1) == 0, "core-invalid-token")
+orch.close(h)
+
+check(orch.start(0) == 0 and orch.start(999999) == 0, "core-invalid-start")
+check(orch.setCwd(999999, "/tmp") == 0 and orch.setEnv(999999, "A", "B") == 0, "core-invalid-config")
+check(orch.setTimeout(999999, 10) == 0 and orch.setMaxOutputBytes(999999, 10) == 0, "core-invalid-limits")
+check(orch.setCancelToken(999999, 0) == 0, "core-invalid-token-handle")
+check(orch.wait(999999, 0)["state"] == "invalid" and orch.cancel(999999, 0)["state"] == "invalid", "core-invalid-wait-cancel")
+check(orch.readStdout(999999, -1) == "" and orch.readStderr(999999, -1) == "", "core-invalid-read")
+check(orch.signal(999999, 15) == 0 and orch.signal(0, 0) == 0, "core-invalid-signal")
+check(orch.close(999999) == 0, "core-invalid-close")
+print("[PASS] orchestrator-core-done")

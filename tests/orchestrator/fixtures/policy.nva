@@ -1,0 +1,47 @@
+import stdlib orchestrator as orch
+
+func check(ok, label) {
+    if (ok) {
+        print("[PASS]", label)
+    } else {
+        print("[FAIL]", label)
+    }
+}
+
+health0 = orch.health()
+check(health0["healthy"] == true and health0["maxJobs"] == 1 and health0["maxOutputBytes"] == 64 and health0["defaultTimeoutMs"] == 400 and health0["shutdownGraceMs"] == 60, "policy-health-config")
+h1 = orch.create("/bin/sh", ["-c", "exit 0"])
+check(h1 > 0, "policy-create-first")
+h2 = orch.create("/bin/sh", ["-c", "exit 0"])
+check(h2 == -1, "policy-max-jobs-reject")
+check(orch.close(h1) == 1, "policy-close-first")
+
+h2 = orch.create("/bin/sh", ["-c", "i=0; while [ $i -lt 20 ]; do printf 0123456789; i=$((i+1)); done"])
+check(h2 > 0, "policy-create-after-close")
+check(orch.setMaxOutputBytes(h2, 1024) == 1, "policy-request-output-clamped")
+orch.start(h2)
+st2 = orch.wait(h2, 3000)
+out2 = orch.readStdout(h2, -1)
+check(st2["state"] == "exited" and st2["exitCode"] == 0, "policy-output-job-status")
+check(st2["stdoutBytes"] == 200 and len(out2) == 64 and st2["outputTruncated"] == true and st2["outputDroppedBytes"] == 136, "policy-output-limit-clamped-64")
+orch.close(h2)
+
+h3 = orch.create("/bin/sh", ["-c", "sleep 2"])
+check(h3 > 0, "policy-timeout-create")
+orch.start(h3)
+st3 = orch.wait(h3, 2000)
+check(st3["state"] == "timedout" and st3["timedOut"] == true and st3["exitCode"] == 137, "policy-default-timeout-400")
+orch.close(h3)
+
+h4 = orch.create("/bin/sh", ["-c", "trap '' TERM; sleep 5"])
+check(h4 > 0, "policy-grace-create")
+orch.start(h4)
+check(orch.wait(h4, 20)["finished"] == false, "policy-grace-running")
+st4 = orch.cancel(h4, -1)
+check(st4["state"] == "cancelled" and st4["finished"] == true and st4["cancelled"] == true and st4["exitCode"] == 137, "policy-default-grace-60")
+orch.close(h4)
+
+health1 = orch.health()
+check(health1["healthy"] == true and health1["openJobs"] == 0 and health1["activeJobs"] == 0 and health1["runningJobs"] == 0, "policy-health-idle")
+check(health1["totalStarted"] >= 3 and health1["totalFinished"] >= 3 and health1["totalTimedOut"] >= 1 and health1["totalCancelled"] >= 1 and health1["droppedOutputBytes"] >= 136, "policy-health-counters")
+print("[PASS] orchestrator-policy-done")

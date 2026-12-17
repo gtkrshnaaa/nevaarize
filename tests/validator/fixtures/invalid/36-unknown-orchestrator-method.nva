@@ -1,0 +1,6 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_RUN_EXIT: nonzero
+// VALIDATOR_GRAMMAR_CONTAINS: Unknown stdlib method 'nope' on module 'orchestrator'
+// VALIDATOR_RUN_CONTAINS: Unknown stdlib method 'nope' on module 'orchestrator'
+import stdlib orchestrator as orch
+print(orch.nope(1))

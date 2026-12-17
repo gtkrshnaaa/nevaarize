@@ -1,0 +1,68 @@
+import stdlib orchestrator as orch
+import stdlib sync as syn
+
+func check(ok, label) {
+    if (ok) {
+        print("[PASS]", label)
+    } else {
+        print("[FAIL]", label)
+    }
+}
+
+h = orch.create("/bin/sh", ["-c", "trap 'printf graceful; exit 0' TERM; printf ready; sleep 5"])
+orch.start(h)
+ready = ""
+i = 0
+while (i < 200 and ready != "ready") {
+    orch.wait(h, 10)
+    ready = ready + orch.readStdout(h, -1)
+    i = i + 1
+}
+check(ready == "ready", "signals-ready")
+st = orch.cancel(h, 1000)
+rest = orch.readStdout(h, -1)
+check(st["state"] == "cancelled" and st["cancelled"] == true and st["finished"] == true, "signals-graceful-state")
+check(rest == "graceful", "signals-graceful-output")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "trap '' TERM; sleep 5"])
+orch.start(h)
+st = orch.wait(h, 20)
+check(st["finished"] == false, "signals-ignore-term-running")
+st = orch.cancel(h, 50)
+check(st["state"] == "cancelled" and st["finished"] == true and st["cancelled"] == true, "signals-force-state")
+check(st["exitCode"] == 137, "signals-force-exit-137")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "sleep 5"])
+orch.start(h)
+check(orch.wait(h, 20)["finished"] == false, "signals-running-before-term")
+check(orch.signal(h, 15) == 1, "signals-send-term")
+st = orch.wait(h, 2000)
+check(st["state"] == "signaled" and st["signal"] == 15 and st["exitCode"] == 143, "signals-signaled-state")
+check(orch.signal(h, 15) == 0, "signals-finished-signal-zero")
+check(orch.signal(h, 0) == 0 and orch.signal(h, 65) == 0, "signals-invalid-signal-number")
+orch.close(h)
+
+tok = syn.cancelCreate()
+check(tok > 0, "signals-token-create")
+h = orch.create("/bin/sh", ["-c", "sleep 5"])
+check(orch.setCancelToken(h, tok) == 1, "signals-token-bind")
+check(orch.start(h) == 1, "signals-token-start")
+check(orch.wait(h, 10)["finished"] == false, "signals-token-running")
+check(syn.cancel(tok) == 1, "signals-token-trigger")
+st = orch.wait(h, 2000)
+check(st["state"] == "cancelled" and st["cancelled"] == true and st["finished"] == true, "signals-token-cancel")
+check(orch.close(h) == 1, "signals-token-close")
+check(syn.cancelFree(tok) == 1, "signals-token-free")
+
+tok2 = syn.cancelCreate()
+syn.cancel(tok2)
+h2 = orch.create("/bin/sh", ["-c", "exit 0"])
+check(orch.setCancelToken(h2, tok2) == 1, "signals-precancel-bind")
+check(orch.start(h2) == 0, "signals-precancel-start-rejected")
+st2 = orch.status(h2)
+check(st2["state"] == "cancelled" and st2["finished"] == true and st2["cancelled"] == true, "signals-precancel-state")
+orch.close(h2)
+syn.cancelFree(tok2)
+print("[PASS] orchestrator-signals-done")
