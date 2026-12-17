@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -111,9 +112,14 @@ def documentation_checks(installer: Path) -> None:
         "## Troubleshooting",
     )
     missing_sections = [section for section in sections if section not in guide]
+    guide_ok = (
+        not missing_sections
+        and RAW_INSTALL_URL in guide
+        and "progress bar" in guide.lower()
+    )
     check(
-        not missing_sections and RAW_INSTALL_URL in guide,
-        "installation guide contains complete tutorial sections and install URL",
+        guide_ok,
+        "installation guide contains complete tutorial sections, progress bar, and install URL",
         f"missing={missing_sections}",
     )
     related_ok = all(
@@ -315,10 +321,36 @@ def end_to_end_install(installer: Path) -> None:
             str(installed),
         )
         check(
-            "Nevaarize installed successfully" in result.stdout
-            and "Nevaarize v" in result.stdout,
-            "installer reports successful install and version",
+            "[OK] Installed Nevaarize v" in result.stdout,
+            "installer reports clean successful install summary and version",
             result.stdout[-1000:],
+        )
+        clean_output = (
+            "\r" not in result.stdout
+            and "-std=c++26" not in result.stdout
+            and "make: Entering" not in result.stdout
+            and "Build complete:" not in result.stdout
+        )
+        check(
+            clean_output,
+            "installer hides compiler and make output on success with deterministic non-TTY output",
+            result.stdout[:1200],
+        )
+        progress_lines = [
+            line
+            for line in result.stdout.splitlines()
+            if re.match(r"^  \[[#-]{24}\]\s+\d+%  ", line)
+        ]
+        progress_ok = (
+            len(progress_lines) >= 4
+            and any("Downloading source archive" in line for line in progress_lines)
+            and any("Building release binary" in line for line in progress_lines)
+            and any("100%  Installation complete" in line for line in progress_lines)
+        )
+        check(
+            progress_ok,
+            "installer renders staged progress bar through completion",
+            "\n".join(progress_lines),
         )
 
         entries = sorted(path.name for path in install_dir.iterdir()) if install_dir.is_dir() else []
@@ -379,6 +411,46 @@ def end_to_end_install(installer: Path) -> None:
             check(False, "installed binary executes --version", "binary missing")
             check(False, "installed binary embeds updated installation documentation", "binary missing")
             check(False, "installed binary executes a smoke program through the JIT", "binary missing")
+
+        fake_cxx = tmp / "clang++-bad"
+        fake_cxx.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        fake_cxx.chmod(0o755)
+        fail_install_dir = tmp / "fail-bin"
+        fail_tmp = tmp / "fail-tmp"
+        fail_tmp.mkdir()
+        fail_env = env.copy()
+        fail_env["TMPDIR"] = str(fail_tmp)
+        failed_build = run(
+            [
+                "bash",
+                str(installer),
+                "--archive-url",
+                archive.as_uri(),
+                "--install-dir",
+                str(fail_install_dir),
+                "--compiler",
+                str(fake_cxx),
+            ],
+            env=fail_env,
+            timeout=120,
+        )
+        failure_log_ok = (
+            failed_build.returncode != 0
+            and "Build log (last 20 lines):" in failed_build.stderr
+            and "C++26 mode is unavailable" in failed_build.stderr
+            and "Release build failed" in failed_build.stderr
+            and len(failed_build.stderr.splitlines()) <= 40
+        )
+        check(
+            failure_log_ok,
+            "installer reports bounded build log tail and clear failure on compiler error",
+            failed_build.stderr[-1200:],
+        )
+        check(
+            not (fail_install_dir / "nevaarize").exists(),
+            "failed build does not install a binary",
+            str(fail_install_dir),
+        )
 
 
 def main() -> int:

@@ -18,17 +18,45 @@ CXX_BIN="${NEVAARIZE_CXX:-}"
 ARCHIVE_URL_PROVIDED=0
 SOURCE_DIR_PROVIDED=0
 
+BAR_WIDTH=24
+PROGRESS_ACTIVE=0
+USE_PROGRESS=0
+if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] && [ -z "${NEVAARIZE_NO_PROGRESS:-}" ]; then
+    USE_PROGRESS=1
+fi
+
+progress_newline() {
+    if [ "$USE_PROGRESS" -eq 1 ] && [ "$PROGRESS_ACTIVE" -eq 1 ]; then
+        printf '\n'
+        PROGRESS_ACTIVE=0
+    fi
+}
+
+update_progress() {
+    local percent="$1"
+    local label="$2"
+    [ "$percent" -lt 0 ] && percent=0
+    [ "$percent" -gt 100 ] && percent=100
+    local filled=$((percent * BAR_WIDTH / 100))
+    local empty=$((BAR_WIDTH - filled))
+    local bar_filled=""
+    local bar_empty=""
+    printf -v bar_filled '%*s' "$filled" ''
+    bar_filled="${bar_filled// /#}"
+    printf -v bar_empty '%*s' "$empty" ''
+    bar_empty="${bar_empty// /-}"
+    if [ "$USE_PROGRESS" -eq 1 ]; then
+        printf '\r  [%s%s] %3d%%  %-34s' "$bar_filled" "$bar_empty" "$percent" "$label"
+        PROGRESS_ACTIVE=1
+    else
+        printf '  [%s%s] %3d%%  %s\n' "$bar_filled" "$bar_empty" "$percent" "$label"
+    fi
+}
+
 die() {
+    progress_newline
     echo "[x] $*" >&2
     exit 1
-}
-
-info() {
-    echo "[*] $*"
-}
-
-ok() {
-    echo "[OK] $*"
 }
 
 usage() {
@@ -253,14 +281,8 @@ PY
     fi
 }
 
-info "Nevaarize installer"
-info "Platform: ${OS_NAME} ${ARCH_NAME}"
-info "Compiler: ${CXX_PATH}"
-info "Install directory: ${INSTALL_DIR}"
-
-if [ -n "$SOURCE_DIR" ]; then
-    info "Preparing local source from ${SOURCE_DIR}..."
-    if ! tar -C "$SOURCE_DIR" \
+copy_local_source() {
+    tar -C "$SOURCE_DIR" \
         --exclude='./.[!.]*' --exclude='./..?*' \
         --exclude='./build' --exclude='./bin' --exclude='./dist' \
         --exclude='./z_listing' --exclude='./tests/fuzz/corpus_*' \
@@ -268,24 +290,134 @@ if [ -n "$SOURCE_DIR" ]; then
         --exclude='*.nmod' --exclude='*.o' --exclude='*.a' --exclude='*.so' \
         --exclude='./examples/stdlibtest/stdClaw/data/*.csv' \
         --exclude='./examples/stdlibtest/stdClaw/data/*.json' \
-        -cf - . | tar -C "$WORK_DIR" -xf -; then
-        die "Failed to prepare local source tree: $SOURCE_DIR"
+        -cf - . | tar -C "$WORK_DIR" -xf -
+}
+
+run_stage_pulse() {
+    local label="$1"
+    local start_pct="$2"
+    local end_pct="$3"
+    local log_file="$4"
+    shift 4
+    if [ "$USE_PROGRESS" -eq 0 ]; then
+        if "$@" >"$log_file" 2>&1; then
+            update_progress "$end_pct" "$label"
+            return 0
+        fi
+        return 1
     fi
+    "$@" >"$log_file" 2>&1 &
+    local pid=$!
+    local max_offset=$((end_pct - start_pct))
+    if [ "$max_offset" -gt 0 ]; then
+        max_offset=$((max_offset - 1))
+    fi
+    local pos=0
+    local dir=1
+    while kill -0 "$pid" 2>/dev/null; do
+        update_progress "$((start_pct + pos))" "$label"
+        if [ "$max_offset" -gt 0 ]; then
+            if [ $((pos + dir)) -gt "$max_offset" ] || [ $((pos + dir)) -lt 0 ]; then
+                dir=$((dir * -1))
+            fi
+            pos=$((pos + dir))
+        fi
+        sleep 0.1
+    done
+    local status=0
+    wait "$pid" || status=$?
+    if [ "$status" -eq 0 ]; then
+        update_progress "$end_pct" "$label"
+        return 0
+    fi
+    return "$status"
+}
+
+run_build_stage() {
+    local expected_objects="$1"
+    local start_pct=35
+    local end_pct=85
+    local label="Building release binary"
+    local log_file="${TMP_DIR}/build.log"
+    if [ "$USE_PROGRESS" -eq 0 ]; then
+        if make -C "$WORK_DIR" -j"$BUILD_JOBS" CXX="$CXX_PATH" release >"$log_file" 2>&1; then
+            update_progress "$end_pct" "$label"
+            return 0
+        fi
+        return 1
+    fi
+    make -C "$WORK_DIR" -j"$BUILD_JOBS" CXX="$CXX_PATH" release >"$log_file" 2>&1 &
+    local pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        local built=0
+        if [ -d "${WORK_DIR}/build" ]; then
+            built="$(find "${WORK_DIR}/build" -type f -name '*.o' 2>/dev/null | wc -l | tr -d ' ')"
+        fi
+        if [ "$built" -gt "$expected_objects" ]; then
+            built="$expected_objects"
+        fi
+        if [ "$expected_objects" -gt 0 ] && [ "$built" -ge "$expected_objects" ]; then
+            update_progress "$((end_pct - 1))" "Linking release binary"
+        elif [ "$expected_objects" -gt 0 ] && [ "$built" -gt 0 ]; then
+            local pct=$((start_pct + (end_pct - start_pct) * built / expected_objects))
+            update_progress "$pct" "${label} ${built}/${expected_objects}"
+        else
+            update_progress "$start_pct" "$label"
+        fi
+        sleep 0.15
+    done
+    local status=0
+    wait "$pid" || status=$?
+    if [ "$status" -eq 0 ]; then
+        update_progress "$end_pct" "$label"
+        return 0
+    fi
+    return "$status"
+}
+
+if [ -n "$SOURCE_DIR" ]; then
+    SOURCE_DISPLAY="local checkout (${SOURCE_DIR})"
 else
     if [ -n "$ARCHIVE_URL" ]; then
         RESOLVED_ARCHIVE_URL="$ARCHIVE_URL"
+        SOURCE_DISPLAY="${RESOLVED_ARCHIVE_URL}"
     else
         RESOLVED_ARCHIVE_URL="https://github.com/${REPO}/archive/${REF}.tar.gz"
+        SOURCE_DISPLAY="${REPO} @ ${REF}"
     fi
+fi
+
+echo "Nevaarize Installer"
+echo ""
+printf '  %-9s %s\n' "platform" "${OS_NAME} ${ARCH_NAME}"
+printf '  %-9s %s\n' "compiler" "${CXX_PATH}"
+printf '  %-9s %s\n' "source" "${SOURCE_DISPLAY}"
+printf '  %-9s %s\n' "target" "${INSTALL_DIR}/nevaarize"
+echo ""
+
+if [ -n "$SOURCE_DIR" ]; then
+    if ! run_stage_pulse "Preparing local source" 0 35 "${TMP_DIR}/source.log" copy_local_source; then
+        progress_newline
+        if [ -s "${TMP_DIR}/source.log" ]; then
+            tail -n 10 "${TMP_DIR}/source.log" >&2
+        fi
+        die "Failed to prepare local source tree: ${SOURCE_DIR}"
+    fi
+else
     ARCHIVE_FILE="${TMP_DIR}/nevaarize-source.tar.gz"
-    info "Source archive: ${RESOLVED_ARCHIVE_URL}"
-    info "Downloading source archive..."
-    if ! fetch_archive "$RESOLVED_ARCHIVE_URL" "$ARCHIVE_FILE"; then
+    if ! run_stage_pulse "Downloading source archive" 0 25 "${TMP_DIR}/download.log" fetch_archive "$RESOLVED_ARCHIVE_URL" "$ARCHIVE_FILE"; then
+        progress_newline
+        if [ -s "${TMP_DIR}/download.log" ]; then
+            tail -n 5 "${TMP_DIR}/download.log" >&2
+        fi
         die "Failed to download source archive: ${RESOLVED_ARCHIVE_URL}"
     fi
     [ -s "$ARCHIVE_FILE" ] || die "Downloaded source archive is empty: ${RESOLVED_ARCHIVE_URL}"
-    info "Extracting source archive..."
-    if ! tar -xzf "$ARCHIVE_FILE" --strip-components=1 -C "$WORK_DIR"; then
+    if ! run_stage_pulse "Extracting source archive" 25 35 "${TMP_DIR}/extract.log" tar -xzf "$ARCHIVE_FILE" --strip-components=1 -C "$WORK_DIR"; then
+        progress_newline
+        if [ -s "${TMP_DIR}/extract.log" ]; then
+            tail -n 5 "${TMP_DIR}/extract.log" >&2
+        fi
         die "Failed to extract source archive: ${RESOLVED_ARCHIVE_URL}"
     fi
 fi
@@ -293,15 +425,22 @@ fi
 [ -f "${WORK_DIR}/Makefile" ] || die "Source tree is missing Makefile (check --ref, --repo, or archive layout)"
 [ -f "${WORK_DIR}/scripts/check_dependencies.py" ] || die "Source tree is missing dependency policy guard"
 
-info "Building release binary with ${BUILD_JOBS} job(s)..."
-if ! make -C "$WORK_DIR" -j"$BUILD_JOBS" CXX="$CXX_PATH" release; then
+EXPECTED_OBJECTS="$(find "${WORK_DIR}/core/src" "${WORK_DIR}/core/stdlib/src" -type f -name '*.cpp' 2>/dev/null | wc -l | tr -d ' ')"
+if ! run_build_stage "$EXPECTED_OBJECTS"; then
+    progress_newline
+    if [ -s "${TMP_DIR}/build.log" ]; then
+        echo "[x] Build log (last 20 lines):" >&2
+        tail -n 20 "${TMP_DIR}/build.log" >&2
+    fi
     die "Release build failed; ensure ${CXX_PATH} supports C++26 (-std=c++26) and retry"
 fi
 
 BUILT_BINARY="${WORK_DIR}/bin/nevaarize"
 [ -x "$BUILT_BINARY" ] || die "Build completed but release binary is missing: ${BUILT_BINARY}"
 
-info "Installing binary..."
+if [ "$USE_PROGRESS" -eq 1 ]; then
+    update_progress 85 "Installing binary"
+fi
 INSTALL_TMP="${INSTALL_DIR}/.nevaarize.install.$$"
 if ! install -m 755 "$BUILT_BINARY" "$INSTALL_TMP"; then
     die "Failed to stage binary in ${INSTALL_DIR}"
@@ -311,20 +450,23 @@ if ! mv -f -- "$INSTALL_TMP" "${INSTALL_DIR}/nevaarize"; then
 fi
 INSTALL_TMP=""
 INSTALLED_BINARY="${INSTALL_DIR}/nevaarize"
+update_progress 92 "Installing binary"
 
-info "Verifying installed binary..."
+if [ "$USE_PROGRESS" -eq 1 ]; then
+    update_progress 92 "Verifying installation"
+fi
 VERSION_OUTPUT="$("$INSTALLED_BINARY" --version)" || die "Installed binary failed to run: ${INSTALLED_BINARY} --version"
 VERSION_LINE="${VERSION_OUTPUT%%$'\n'*}"
 SMOKE_SCRIPT="${TMP_DIR}/smoke.nva"
 printf 'print("nevaarize-install-ok")\n' > "$SMOKE_SCRIPT"
 SMOKE_OUTPUT="$("$INSTALLED_BINARY" "$SMOKE_SCRIPT")" || die "Installed binary failed smoke execution"
 [ "$SMOKE_OUTPUT" = "nevaarize-install-ok" ] || die "Installed binary produced unexpected smoke output: ${SMOKE_OUTPUT}"
+update_progress 100 "Installation complete"
+progress_newline
 
 echo ""
-ok "Nevaarize installed successfully"
-echo "    Binary:  ${INSTALLED_BINARY}"
-echo "    Version: ${VERSION_LINE}"
-echo ""
+echo "[OK] Installed ${VERSION_LINE}"
+echo "     Binary: ${INSTALLED_BINARY}"
 
 case ":${PATH:-}:" in
     *":${INSTALL_DIR}:"*) ;;
@@ -333,15 +475,12 @@ case ":${PATH:-}:" in
         case "$(basename "${SHELL:-bash}")" in
             zsh) SHELL_PROFILE="~/.zshrc" ;;
         esac
-        echo "[!] ${INSTALL_DIR} is not in your PATH."
-        echo "    Enable it for this shell:"
-        echo "      export PATH=\"${INSTALL_DIR}:\$PATH\""
-        echo "    Persist it in ${SHELL_PROFILE}:"
-        echo "      echo 'export PATH=\"${INSTALL_DIR}:\$PATH\"' >> ${SHELL_PROFILE}"
         echo ""
+        echo "[!] ${INSTALL_DIR} is not in your PATH."
+        echo "    export PATH=\"${INSTALL_DIR}:\$PATH\""
+        echo "    Persist: echo 'export PATH=\"${INSTALL_DIR}:\$PATH\"' >> ${SHELL_PROFILE}"
         ;;
 esac
 
-echo "Next steps:"
-echo "  nevaarize docs"
-echo "  nevaarize docs getting-started"
+echo ""
+echo "Run: nevaarize docs"
