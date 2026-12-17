@@ -1,0 +1,160 @@
+# Standard Library: `orchestrator`
+
+The `orchestrator` module provides Linux x86-64 native process and job supervision for long-running services, worker pools, and coordinated subprocess trees. It uses dependency-free POSIX/Linux primitives (`fork`, `execve`, `setpgid`, `pipe2`, `poll`, `kill`, `waitpid`) and integrates with existing Nevaarize capability and cancellation primitives.
+
+```nva
+import stdlib orchestrator as orch
+```
+
+## Capabilities and Security
+
+Process spawning reuses the capability mask managed by `harness.setCapabilities(mask)`:
+
+- `create` and `start` require filesystem read (`1`) and write (`2`) bits.
+- `setCwd` requires filesystem read (`1`).
+- `setEnv` requires environment (`8`).
+
+Denied capabilities return `-1` from `create` or `0` from configuration/start methods without spawning a child. Children run with the same user and permissions as the parent process. The module does not create namespaces, change UIDs, or provide filesystem chroot isolation; use capability reduction, container boundaries, and least-privilege OS users when untrusted workloads are involved. Child stdin is connected to `/dev/null`.
+
+## Job Lifecycle
+
+Jobs use integer handles allocated in creation order. A job starts in `created`, transitions to `running` on `start`, and finishes in `exited`, `signaled`, `timedout`, or `cancelled`. Calling `status`, `wait`, `cancel`, `readStdout`, `readStderr`, or `close` pumps child pipes, checks expiration, applies bound cancellation tokens, and reaps exited children. No background polling thread is created.
+
+### `orch.create(program, args)`
+
+Creates an unstarted job descriptor. `program` is a non-empty executable name or path; `args` is an array of string arguments. Embedded NUL bytes are rejected. Returns a positive handle or `-1` when capability, job cap, handle cap, or argument validation fails.
+
+### `orch.setCwd(handle, path)`
+
+Sets the child working directory before `start`. Returns `1` on success or `0` when the job is not in `created`, the path is empty, exceeds 4096 bytes, contains NUL, or filesystem read capability is missing.
+
+### `orch.setEnv(handle, name, value)`
+
+Adds or replaces one environment variable for the child before `start`. The child inherits the parent environment with matching names removed and overrides appended. Names must be non-empty, at most 256 bytes, and contain neither `=` nor NUL; values are limited to 65536 bytes and must not contain NUL. Up to 256 overrides are allowed per job. Requires environment capability. Returns `1` or `0`.
+
+### `orch.setTimeout(handle, timeoutMs)`
+
+Sets the job execution timeout before `start`. `0` disables the timeout. Negative values are rejected; positive values are clamped to 24 hours. When the deadline expires while running, the entire process group receives `SIGKILL`, the job is reaped, and terminal state becomes `timedout` with `timedOut = true` and `exitCode = 137`. Returns `1` or `0`.
+
+### `orch.setMaxOutputBytes(handle, maxBytes)`
+
+Sets the per-stream stdout and stderr capture bound before `start`. Non-positive values are rejected. Values larger than the runtime policy ceiling are clamped to that ceiling. Captured bytes beyond the bound are drained from the pipe and discarded so the child cannot block on a full pipe; the job sets `outputTruncated = true` and accounts discarded bytes in `outputDroppedBytes`. Returns `1` or `0`.
+
+### `orch.setCancelToken(handle, tokenHandle)`
+
+Binds a cancellation token created by `sync.cancelCreate()` to an unfinished job. Binding may happen before `start` or while the job is running. Passing `0` clears the binding; negative values return `0`. When `status`, `wait`, `cancel`, `readStdout`, or `readStderr` observes a triggered token, the job starts graceful cancellation using the runtime shutdown grace. If the token is already set before `start`, `start` refuses to spawn, marks the job `cancelled`, and returns `0`. Returns `1` or `0`.
+
+### `orch.start(handle)`
+
+Starts a created job. The child inherits the configured environment and working directory, runs in its own process group, redirects stdin to `/dev/null`, and writes stdout/stderr through nonblocking pipes. Executable lookup uses the child's effective `PATH` override or the parent `PATH` when the program contains no slash. Missing or non-executable programs exit with code `127`; working-directory or stdio setup failure exits with code `126`. Returns `1` on success or `0` on invalid state, denied capability, already cancelled token, or pipe/fork failure.
+
+### `orch.status(handle)`
+
+Returns the current status map after pumping output, reaping, timeout enforcement, and cancel-token checks. An unknown or closed handle returns a map with `state = "invalid"`, `finished = true`, `exitCode = -1`, and `error = "invalid handle"`.
+
+### `orch.wait(handle, timeoutMs)`
+
+Pumps and waits for the job to finish. `timeoutMs = 0` performs one immediate pump and returns the current status map; negative values wait indefinitely; positive values bound only the wait call and return `running` if the deadline passes without killing the child. Job execution timeouts are controlled by `setTimeout`. Returns the status map.
+
+### `orch.readStdout(handle, maxBytes)` / `orch.readStderr(handle, maxBytes)`
+
+Pumps the job and drains queued captured output. `maxBytes < 0` returns and clears all buffered bytes, `0` returns an empty string without draining, and a positive value returns up to that many bytes from the front of the stream. Unknown handles return an empty string. Streaming while running is supported by alternating `wait` with short timeouts and `readStdout`/`readStderr`.
+
+### `orch.signal(handle, signalNumber)`
+
+Sends a valid Linux signal number (`1..64`) to a running job's process group, falling back to the direct child PID if group signaling reports no target. Returns `1` if the signal was delivered or `0` for invalid handles, non-running jobs, or invalid signal numbers. Direct signals do not mark a job cancelled; a signal-terminated process reports `state = "signaled"` with the numeric signal and `exitCode = 128 + signal`.
+
+### `orch.cancel(handle, graceMs)`
+
+Requests graceful shutdown. For a created job, marks it `cancelled`, `finished = true`, and returns the status map immediately. For a running job, sends `SIGTERM` to the process group, marks `cancelled = true`, waits up to `graceMs` while pumping output and reaping, and escalates to process-group `SIGKILL` if the job is still running at the deadline. Negative `graceMs` selects the runtime shutdown grace policy; `0` escalates immediately after the initial reap check. Terminal state is `cancelled`, with `exitCode` reflecting the observed exit or `137` when forced. Invalid handles return an `invalid` status map.
+
+### `orch.close(handle)`
+
+Releases a job handle. Finished jobs are removed immediately. Running jobs receive process-group `SIGKILL`, are reaped, and have pipes closed before removal. Returns `1` when the handle existed and `0` for unknown or already closed handles. Handles must be closed to release registry entries; finished handles remain open and countable until closed.
+
+### `orch.activeCount()`
+
+Returns the number of open handles whose state is not finished (`created` or `running`).
+
+### `orch.health()`
+
+Returns the runtime health map:
+
+| Key | Type | Meaning |
+|:---|:---|:---|
+| `healthy` | `bool` | Runtime configuration invariant status |
+| `activeJobs` | `int` | Open created or running job handles |
+| `runningJobs` | `int` | Open handles currently in `running` |
+| `openJobs` | `int` | Total open handles in the registry |
+| `maxJobs` | `int` | Active runtime open-job policy limit (`0` unlimited) |
+| `maxOutputBytes` | `int` | Per-stream output policy ceiling |
+| `defaultTimeoutMs` | `int` | Default per-job timeout policy |
+| `shutdownGraceMs` | `int` | Default graceful cancel grace policy |
+| `totalStarted` | `int` | Jobs spawned since runtime initialization |
+| `totalFinished` | `int` | Jobs that reached a terminal state |
+| `totalTimedOut` | `int` | Jobs terminated by execution timeout |
+| `totalCancelled` | `int` | Jobs marked cancelled, including created jobs cancelled before start |
+| `droppedOutputBytes` | `int` | Aggregate output bytes discarded by capture bounds |
+
+## Status Map
+
+`status`, `wait`, and `cancel` return maps with the following keys:
+
+| Key | Type | Meaning |
+|:---|:---|:---|
+| `handle` | `int` | Job handle |
+| `state` | `string` | `created`, `running`, `exited`, `signaled`, `timedout`, `cancelled`, or `invalid` |
+| `finished` | `bool` | Terminal state reached |
+| `running` | `bool` | State is currently `running` |
+| `pid` | `int` | Child PID or `0` before start |
+| `exitCode` | `int` | Exit code, `128 + signal`, `137` on timeout, or `-1` when unavailable |
+| `signal` | `int` | Terminating signal number or `0` |
+| `timedOut` | `bool` | Execution timeout triggered |
+| `cancelled` | `bool` | Cancellation requested or applied |
+| `outputTruncated` | `bool` | At least one output stream dropped bytes |
+| `outputDroppedBytes` | `int` | Bytes dropped from both streams |
+| `stdoutBytes` | `int` | Raw stdout bytes consumed from the pipe |
+| `stderrBytes` | `int` | Raw stderr bytes consumed from the pipe |
+| `stdoutBuffered` | `int` | Stdout bytes queued for reading |
+| `stderrBuffered` | `int` | Stderr bytes queued for reading |
+| `elapsedMs` | `int` | Monotonic elapsed lifetime in milliseconds |
+| `error` | `string` | Stable error description for invalid handles, otherwise empty |
+
+## Resource Policy
+
+Limits are read from the process environment when the orchestrator runtime initializes on first use. `NEVAARIZE_MAX_HANDLES` also applies to open orchestrator jobs.
+
+| Variable | Purpose | Default |
+|:---|:---|:---|
+| `NEVAARIZE_ORCHESTRATOR_MAX_JOBS` | Maximum open job handles (`0` unlimited except handle cap) | `64` |
+| `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES` | Per-stream captured output ceiling; non-positive restores default | `1048576` |
+| `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS` | Default per-job execution timeout (`0` disabled, negative treated as `0`) | `0` |
+| `NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS` | Default cancel grace before `SIGKILL`; negative restores default | `1000` |
+
+## Example
+
+```nva
+import stdlib orchestrator as orch
+import stdlib sync as syn
+
+token = syn.cancelCreate()
+job = orch.create("/bin/sh", ["-c", "printf ready; sleep 30"])
+orch.setCwd(job, "/tmp")
+orch.setEnv(job, "SERVICE_MODE", "worker")
+orch.setTimeout(job, 10000)
+orch.setMaxOutputBytes(job, 4096)
+orch.setCancelToken(job, token)
+orch.start(job)
+
+ready = orch.wait(job, 20)
+print("pid", ready["pid"], "state", ready["state"])
+
+// Graceful cancellation through the bound sync token.
+syn.cancel(token)
+final = orch.wait(job, 2000)
+print("state", final["state"], "cancelled", final["cancelled"])
+print("output", orch.readStdout(job, -1))
+print("health", orch.health()["healthy"])
+orch.close(job)
+syn.cancelFree(token)
+```

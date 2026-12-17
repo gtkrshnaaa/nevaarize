@@ -26,6 +26,7 @@ import stdlib <moduleName> as <alias>
 | `harness` | Headless JSON transport, line framing, locked logs, structured JSON logs, metrics, and worker isolation | [harness.md](./harness.md) |
 | `system` | Binary-safe file handles, filesystem metadata and mutation, environment, argv, subprocesses, and explicit exit | [system.md](./system.md) |
 | `net` | TCP, UDP, and Unix domain stream sockets with capability gating | [net.md](./net.md) |
+| `orchestrator` | Linux x86-64 supervised process jobs, process-group signals, bounded streaming output, timeouts, cancellation tokens, and health reporting | [orchestrator.md](./orchestrator.md) |
 | `sync` | Mutexes, semaphores, channels, cancellation tokens, and 64-bit atomics | [sync.md](./sync.md) |
 | `crypto` | Secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2, constant-time equality, hex, and base64 | [crypto.md](./crypto.md) |
 
@@ -56,12 +57,16 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH` | Reference evaluator call depth limit | `16384` |
 | `NEVAARIZE_JSON_MAX_BYTES` | JSON payload byte limit | Unlimited |
 | `NEVAARIZE_JSON_MAX_DEPTH` | JSON nesting depth limit | `512` |
-| `NEVAARIZE_MAX_HANDLES` | Per-manager buffer, view, stream, socket, file, and session handle limit | Unlimited |
+| `NEVAARIZE_MAX_HANDLES` | Per-manager buffer, view, stream, socket, file, session, and orchestrator job handle limit | Unlimited |
 | `NEVAARIZE_MAX_ASYNC_QUEUE` | Async thread pool queue limit | Unlimited |
 | `NEVAARIZE_BUFFER_MAX_BYTES` | Single buffer capacity limit | Unlimited |
 | `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES` | Aggregate buffer capacity limit | Unlimited |
 | `NEVAARIZE_HARNESS_MAX_LINE_BYTES` | Harness line frame limit | Unlimited |
 | `NEVAARIZE_HARNESS_MAX_JOBS` | Initial concurrent job cap | Unlimited |
+| `NEVAARIZE_ORCHESTRATOR_MAX_JOBS` | Open orchestrator job handle cap (`0` unlimited except handle cap) | `64` |
+| `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES` | Per-stream captured output ceiling; non-positive restores default | `1048576` |
+| `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS` | Default per-job orchestrator execution timeout (`0` disabled) | `0` |
+| `NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS` | Default graceful cancel grace before forced kill | `1000` |
 | `NEVAARIZE_WORKER_MEMORY_BYTES` | Worker child address-space limit | Inherits container cgroup budget |
 | `NEVAARIZE_HTTP_BIND_ADDR` | HTTP server numeric IPv4/IPv6 bind address | `0.0.0.0` |
 | `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request header limit (`0` unlimited) | `65536` |
