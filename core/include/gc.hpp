@@ -33,6 +33,7 @@
 namespace nevaarize {
 
 inline thread_local size_t nvaGcRuntimeGuardDepth = 0;
+inline thread_local uint8_t nvaSafepointFlag = 0;
 
 /**
  * Memory region for allocation.
@@ -313,8 +314,8 @@ static inline void gcMarkStackDefinedForValgrind(const void* addr, size_t len) {
  */
 class GarbageCollector {
 public:
-    static constexpr size_t INITIAL_BYTE_THRESHOLD = 256 * 1024;
-    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 1024;
+    static constexpr size_t INITIAL_BYTE_THRESHOLD = 64 * 1024;
+    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 256;
     static constexpr size_t MMAP_THRESHOLD = 64 * 1024;
 
     GarbageCollector()
@@ -466,6 +467,7 @@ public:
         totalAllocated += size;
         allocsSinceCollect++;
         bytesSinceCollect += totalSize;
+        markSafepointFlagIfNeeded(size);
 
         return payload;
     }
@@ -497,6 +499,7 @@ public:
         totalAllocated += size;
         allocsSinceCollect++;
         bytesSinceCollect += totalSize;
+        markSafepointFlagIfNeeded(size);
         return payload;
     }
 
@@ -791,6 +794,7 @@ public:
         sweep(full);
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
+        nvaSafepointFlag = 0;
         verifyCollectInvariantsOrAbort();
     }
 
@@ -898,6 +902,23 @@ public:
     bool isTrackedPayload(uintptr_t addr) const { return containsPayload(addr); }
 
 private:
+    void markSafepointFlagIfNeeded(size_t allocationSize) {
+#ifdef NEVAARIZE_STRESS_GC
+        (void)allocationSize;
+        if (allocsSinceCollect >= 2) nvaSafepointFlag = 1;
+#else
+        bool needed = allocsSinceCollect >= INITIAL_ALLOC_THRESHOLD ||
+                      bytesSinceCollect >= INITIAL_BYTE_THRESHOLD;
+        if (!needed && byteBudget != 0 && allocationSize >= 1024) {
+            size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
+            if (remaining == 0 || bytesSinceCollect >= remaining / 2 || liveBytes >= byteBudget / 8) {
+                needed = true;
+            }
+        }
+        if (needed) nvaSafepointFlag = 1;
+#endif
+    }
+
     static constexpr size_t POOL_MAX_TOTAL = 512;
     static constexpr size_t POOL_CLASSES = POOL_MAX_TOTAL / 16;
 
