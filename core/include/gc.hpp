@@ -112,17 +112,26 @@ private:
  * Mark state is stored in the top bit of the 63-bit payload size.
  */
 struct GCHeader {
+    static constexpr uint64_t MARK_BIT = 1ull << 63;
+    static constexpr uint64_t ARENA_BIT = 1ull << 62;
+    static constexpr uint64_t SIZE_MASK = ARENA_BIT - 1;
+
     uint64_t sizeAndMark;
     GCHeader* next;
 
-    size_t size() const { return static_cast<size_t>(sizeAndMark & ~(1ull << 63)); }
-    bool marked() const { return (sizeAndMark >> 63) != 0; }
+    size_t size() const { return static_cast<size_t>(sizeAndMark & SIZE_MASK); }
+    bool marked() const { return (sizeAndMark & MARK_BIT) != 0; }
+    bool isArenaObject() const { return (sizeAndMark & ARENA_BIT) != 0; }
     void setMarked(bool value) {
-        if (value) sizeAndMark |= (1ull << 63);
-        else sizeAndMark &= ~(1ull << 63);
+        if (value) sizeAndMark |= MARK_BIT;
+        else sizeAndMark &= ~MARK_BIT;
+    }
+    void setArenaObject(bool value) {
+        if (value) sizeAndMark |= ARENA_BIT;
+        else sizeAndMark &= ~ARENA_BIT;
     }
     void setSize(size_t size) {
-        sizeAndMark = (sizeAndMark & (1ull << 63)) | static_cast<uint64_t>(size);
+        sizeAndMark = (sizeAndMark & ~SIZE_MASK) | static_cast<uint64_t>(size);
     }
 };
 
@@ -333,7 +342,11 @@ public:
         , usedSlots(0)
         , tableSize(2048)
         , tableLoadLimit((2048 * 7) / 10)
-        , byteBudget(nevaarize::memoryBudgetBytes()) {
+        , byteBudget(nevaarize::memoryBudgetBytes())
+        , arenaBase(nullptr)
+        , arenaBitmap(nullptr)
+        , arenaUsed(0)
+        , arenaUnavailable(false) {
         buckets.assign(tableSize, 0);
         markWorklist.reserve(1024);
         preciseFrames.reserve(256);
@@ -343,19 +356,23 @@ public:
         GCHeader* cur = objectList;
         while (cur) {
             GCHeader* next = cur->next;
-            rawRelease(cur, sizeof(GCHeader) + cur->size());
+            if (!isArenaBlock(cur)) {
+                rawRelease(cur, sizeof(GCHeader) + cur->size());
+            }
             cur = next;
         }
         objectList = nullptr;
         for (void*& list : freeLists) {
-            void* node = list;
-            while (node) {
-                void* next = *reinterpret_cast<void**>(node);
-                std::free(node);
-                node = next;
+            uintptr_t entry = reinterpret_cast<uintptr_t>(list);
+            while (entry != 0) {
+                void* node = reinterpret_cast<void*>(entry & ~static_cast<uintptr_t>(1));
+                uintptr_t nextEntry = *reinterpret_cast<uintptr_t*>(node);
+                if ((entry & 1u) == 0) std::free(node);
+                entry = nextEntry;
             }
             list = nullptr;
         }
+        releaseArena();
     }
 
     GarbageCollector(const GarbageCollector&) = delete;
@@ -443,11 +460,12 @@ public:
             }
 #endif
         }
-        void* ptr = rawAllocate(totalSize);
+        bool fromArena = false;
+        void* ptr = rawAllocate(totalSize, fromArena);
         if (!ptr) {
             if (!isGCLocked() && !collectionsDeferred) {
                 collectFull();
-                ptr = rawAllocate(totalSize);
+                ptr = rawAllocate(totalSize, fromArena);
             }
             if (!ptr) {
                 return nullptr;
@@ -455,8 +473,7 @@ public:
         }
 
         GCHeader* header = static_cast<GCHeader*>(ptr);
-        header->sizeAndMark = 0;
-        header->setSize(size);
+        header->sizeAndMark = static_cast<uint64_t>(size) | (fromArena ? GCHeader::ARENA_BIT : 0);
         header->next = objectList;
         objectList = header;
 
@@ -464,7 +481,7 @@ public:
         if (totalSize < MMAP_THRESHOLD) {
             std::memset(payload, 0, size);
         }
-        insertPayload(reinterpret_cast<uintptr_t>(payload));
+        insertPayload(reinterpret_cast<uintptr_t>(payload), fromArena);
 
         liveObjects++;
         liveBytes += size;
@@ -477,11 +494,11 @@ public:
     }
 
     void* allocateDeferred(size_t size) {
-        return allocateDeferredImpl(size, true);
+        return allocateDeferredImpl<true>(size);
     }
 
     void* allocateDeferredNoZero(size_t size) {
-        return allocateDeferredImpl(size, false);
+        return allocateDeferredImpl<false>(size);
     }
 
     /**
@@ -720,45 +737,47 @@ public:
      */
     size_t sweep(bool isFull = false) {
         (void)isFull;
-        size_t freedBytes = 0;
-        size_t freedObjects = 0;
         GCHeader** prev = &objectList;
         GCHeader* current = objectList;
+        const uintptr_t arenaBaseAddr = reinterpret_cast<uintptr_t>(arenaBase);
 
         while (current) {
             if (current->marked()) {
                 current->setMarked(false);
                 prev = &current->next;
                 current = current->next;
+                continue;
+            }
+            GCHeader* dead = current;
+            current = current->next;
+            *prev = current;
+            const size_t deadSize = dead->size();
+            liveBytes -= deadSize;
+            --liveObjects;
+
+            if (dead->isArenaObject()) {
+                const uintptr_t payloadAddr =
+                    reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
+                arenaBitmap[(payloadAddr - arenaBaseAddr) >> 4] = 0;
+                const size_t totalSize = sizeof(GCHeader) + deadSize;
+                const size_t classSize = (totalSize + 15u) & ~static_cast<size_t>(15u);
+                const size_t index = (classSize / 16u) - 1u;
+                *reinterpret_cast<void**>(dead) = freeLists[index];
+                freeLists[index] = reinterpret_cast<void*>(
+                    reinterpret_cast<uintptr_t>(dead) | static_cast<uintptr_t>(1));
             } else {
-                GCHeader* dead = current;
-                current = current->next;
-                *prev = current;
-
-                size_t deadSize = dead->size();
-                freedBytes += deadSize;
-                freedObjects++;
-                if (liveBytes >= deadSize) {
-                    liveBytes -= deadSize;
-                } else {
-                    liveBytes = 0;
-                }
-                if (liveObjects > 0) {
-                    liveObjects--;
-                }
-
-                uintptr_t payloadAddr = reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
-                erasePayload(payloadAddr);
+                const uintptr_t payloadAddr =
+                    reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
+                erasePayloadHash(payloadAddr);
                 rawFree(dead, sizeof(GCHeader) + deadSize);
             }
         }
 
-        if (freedObjects > 0 && (tombstoneCount > tableSize / 2 ||
-                                 (tableSize > 2048 && liveObjects * 4 < tableSize))) {
+        if (usedSlots > 0 && (tombstoneCount > tableSize / 2 ||
+                              (tableSize > 2048 && bucketCount * 4 < tableSize))) {
             rehashTable();
         }
-
-        return freedBytes;
+        return 0;
     }
 
     /**
@@ -854,8 +873,15 @@ public:
             error = "payload bucket count diverges from lookup table";
             return false;
         }
-        if (bucketCount != liveObjects) {
-            error = "live lookup table does not match live object count";
+        size_t arenaCounted = 0;
+        if (arenaBase) {
+            const size_t usedSlots = arenaUsed >> 4;
+            for (size_t slot = 0; slot < usedSlots; ++slot) {
+                if (arenaBitmap[slot] != 0) ++arenaCounted;
+            }
+        }
+        if (bucketCount + arenaCounted != liveObjects) {
+            error = "live lookup structures do not match live object count";
             return false;
         }
         if (markWorklist.capacity() < 1024) {
@@ -883,25 +909,27 @@ public:
     bool isTrackedPayload(uintptr_t addr) const { return containsPayload(addr); }
 
 private:
-    void* allocateDeferredImpl(size_t size, bool zeroPayload) {
+    template <bool ZeroPayload>
+    void* allocateDeferredImpl(size_t size) {
         if (size >= (1ull << 62)) return nullptr;
         size_t totalSize = sizeof(GCHeader) + size;
-        if (byteBudget != 0) {
-            if (liveBytes >= byteBudget || size > byteBudget - liveBytes) {
-                return nullptr;
-            }
+        if (byteBudget != 0 && size > byteBudget - liveBytes) {
+            return nullptr;
         }
-        void* ptr = rawAllocate(totalSize);
+        bool fromArena = false;
+        void* ptr = rawAllocate(totalSize, fromArena);
         if (!ptr) return nullptr;
         GCHeader* header = static_cast<GCHeader*>(ptr);
-        header->sizeAndMark = static_cast<uint64_t>(size);
+        header->sizeAndMark = static_cast<uint64_t>(size) | (fromArena ? GCHeader::ARENA_BIT : 0);
         header->next = objectList;
         objectList = header;
         uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
-        if (zeroPayload && totalSize < MMAP_THRESHOLD) {
-            std::memset(payload, 0, size);
+        if constexpr (ZeroPayload) {
+            if (totalSize < MMAP_THRESHOLD) {
+                std::memset(payload, 0, size);
+            }
         }
-        insertPayload(reinterpret_cast<uintptr_t>(payload));
+        insertPayload(reinterpret_cast<uintptr_t>(payload), fromArena);
         liveObjects++;
         liveBytes += size;
         totalAllocated += size;
@@ -932,18 +960,38 @@ private:
     static constexpr size_t POOL_MAX_TOTAL = 512;
     static constexpr size_t POOL_CLASSES = POOL_MAX_TOTAL / 16;
 
-    void* rawAllocate(size_t totalSize) {
+    [[gnu::always_inline]] void* rawAllocate(size_t totalSize, bool& fromArena) {
+        fromArena = false;
         if (totalSize <= POOL_MAX_TOTAL) {
             size_t classSize = (totalSize + 15u) & ~static_cast<size_t>(15u);
             size_t index = (classSize / 16u) - 1u;
             void*& head = freeLists[index];
             if (head) {
-                void* ptr = head;
+                uintptr_t entry = reinterpret_cast<uintptr_t>(head);
+                fromArena = (entry & 1u) != 0;
+                void* ptr = reinterpret_cast<void*>(entry & ~static_cast<uintptr_t>(1));
                 head = *reinterpret_cast<void**>(ptr);
+                return ptr;
+            }
+            if (arenaBase && arenaUsed + classSize <= ARENA_BYTES) {
+                void* ptr = arenaBase + arenaUsed;
+                arenaUsed += classSize;
+                fromArena = true;
+                return ptr;
+            }
+            ensureArena();
+            if (arenaBase && arenaUsed + classSize <= ARENA_BYTES) {
+                void* ptr = arenaBase + arenaUsed;
+                arenaUsed += classSize;
+                fromArena = true;
                 return ptr;
             }
             return std::malloc(classSize);
         }
+        return rawAllocateLarge(totalSize);
+    }
+
+    [[gnu::noinline]] void* rawAllocateLarge(size_t totalSize) {
 #if defined(__linux__)
         if (totalSize >= MMAP_THRESHOLD) {
             void* ptr = ::mmap(nullptr, totalSize, PROT_READ | PROT_WRITE,
@@ -1051,7 +1099,58 @@ private:
         tombstoneCount = 0;
     }
 
-    void insertPayload(uintptr_t addr) {
+    static constexpr size_t ARENA_BYTES = 8 * 1024 * 1024;
+    static constexpr size_t ARENA_BITMAP_BYTES = ARENA_BYTES / 16;
+
+    bool isArenaBlock(const void* ptr) const {
+        if (!arenaBase || !ptr) return false;
+        const uint8_t* p = static_cast<const uint8_t*>(ptr);
+        return p >= arenaBase && p < arenaBase + ARENA_BYTES;
+    }
+
+    void ensureArena() {
+        if (arenaBase || arenaUnavailable) return;
+#if defined(__linux__)
+        void* base = ::mmap(nullptr, ARENA_BYTES, PROT_READ | PROT_WRITE,
+                            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (base == MAP_FAILED) {
+            arenaUnavailable = true;
+            return;
+        }
+        void* bits = ::mmap(nullptr, ARENA_BITMAP_BYTES, PROT_READ | PROT_WRITE,
+                            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (bits == MAP_FAILED) {
+            ::munmap(base, ARENA_BYTES);
+            arenaUnavailable = true;
+            return;
+        }
+        arenaBase = static_cast<uint8_t*>(base);
+        arenaBitmap = static_cast<uint8_t*>(bits);
+#else
+        arenaUnavailable = true;
+#endif
+    }
+
+    void releaseArena() {
+#if defined(__linux__)
+        if (arenaBitmap) ::munmap(arenaBitmap, ARENA_BITMAP_BYTES);
+        if (arenaBase) ::munmap(arenaBase, ARENA_BYTES);
+#endif
+        arenaBitmap = nullptr;
+        arenaBase = nullptr;
+        arenaUsed = 0;
+    }
+
+    [[gnu::always_inline]] void insertPayload(uintptr_t addr, bool fromArena) {
+        if (fromArena) {
+            const uintptr_t base = reinterpret_cast<uintptr_t>(arenaBase);
+            arenaBitmap[(addr - base) >> 4] = 1;
+            return;
+        }
+        insertPayloadHash(addr);
+    }
+
+    [[gnu::noinline]] void insertPayloadHash(uintptr_t addr) {
         if (usedSlots >= tableLoadLimit) {
             size_t nextCap = (bucketCount * 2 >= tableSize) ? tableSize * 2 : tableSize;
             rehashTable(nextCap);
@@ -1076,7 +1175,7 @@ private:
         bucketCount++;
     }
 
-    void erasePayload(uintptr_t addr) {
+    [[gnu::noinline]] void erasePayloadHash(uintptr_t addr) {
         size_t mask = tableSize - 1;
         size_t idx = hashPtr(addr) & mask;
         while (buckets[idx] != EMPTY_BUCKET) {
@@ -1090,7 +1189,19 @@ private:
         }
     }
 
-    bool containsPayload(uintptr_t addr) const {
+    [[gnu::always_inline]] bool containsPayload(uintptr_t addr) const {
+        if (arenaBase != nullptr) {
+            const uintptr_t base = reinterpret_cast<uintptr_t>(arenaBase);
+            if (addr >= base && addr < base + arenaUsed) {
+                if ((addr & 15u) != 0) return false;
+                return arenaBitmap[(addr - base) >> 4] != 0;
+            }
+        }
+        if (usedSlots == 0) return false;
+        return containsPayloadHash(addr);
+    }
+
+    [[gnu::noinline]] bool containsPayloadHash(uintptr_t addr) const {
         if (tableSize == 0) return false;
         size_t mask = tableSize - 1;
         size_t idx = hashPtr(addr) & mask;
@@ -1127,6 +1238,10 @@ private:
     size_t tableSize;
     size_t tableLoadLimit;
     size_t byteBudget = 0;
+    uint8_t* arenaBase;
+    uint8_t* arenaBitmap;
+    size_t arenaUsed;
+    bool arenaUnavailable;
 };
 
 /**
