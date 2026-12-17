@@ -8,6 +8,7 @@
  */
 
 #include "lexer.hpp"
+#include "diagnostic_text.hpp"
 #include "stdio_io.hpp"
 #include <charconv>
 #include <array>
@@ -50,6 +51,18 @@ constexpr std::array<KeywordEntry, 25> keywords = {{
     {"throw", TokenType::THROW},
     {"finally", TokenType::FINALLY}
 }};
+
+static bool isAllowedStringEscape(char c) {
+    return c == 'n' || c == 't' || c == 'r' || c == '\\' || c == '"' || c == '\'' || c == '0';
+}
+
+static std::string describeEscapeForError(char c) {
+    unsigned char u = static_cast<unsigned char>(c);
+    if (u >= 0x20 && u < 0x7f) {
+        return std::string("'\\") + static_cast<char>(c) + "'";
+    }
+    return std::string("byte 0x5C followed by ") + nevaarize::diagnostic_text::describeByte(c);
+}
 
 } // anonymous namespace
 
@@ -144,24 +157,18 @@ std::string Lexer::formatError(const std::string& message, int32_t errLine, int3
     }
     
     std::string_view errorLineView = source.substr(lineStart, lineEnd - lineStart);
-    
+    std::string displayLine = nevaarize::diagnostic_text::sanitize(errorLineView);
+
     // Format visual pointer
     out += "  \033[34m|\033[0m\n";
     out += "  \033[34m|\033[0m ";
-    out.append(errorLineView);
+    out.append(displayLine);
     out += "\n";
     out += "  \033[34m|\033[0m ";
-    
-    // Calculate pointer position taking into account leading spaces
-    for (size_t i = 0; i < (size_t)(errCol - 1); i++) {
-        if (i < errorLineView.size() && errorLineView[i] == '\t') {
-            out.push_back('\t');
-        } else {
-            out.push_back(' ');
-        }
-    }
+    size_t rawPrefix = errCol > 1 ? static_cast<size_t>(errCol - 1) : 0;
+    out.append(nevaarize::diagnostic_text::pointerPrefix(errorLineView, rawPrefix));
     out += "\033[1;31m^\033[0m\n";
-    
+
     return out;
 }
 
@@ -203,12 +210,48 @@ void Lexer::skipLineComment() {
 }
 
 Token Lexer::scanString() {
+    bool invalidString = false;
+    bool reportedEscape = false;
+    bool reportedControl = false;
     while (!isAtEnd() && peek() != '"') {
-        if (peek() == '\n') {
+        if (peek() == '\n' || peek() == '\r') {
             return errorToken("Unterminated string: newline in string literal");
         }
-        if (peek() == '\\' && peekNext() != '\0') {
+        unsigned char raw = static_cast<unsigned char>(peek());
+        if ((raw < 0x20 && peek() != '\t') || raw == 0x7f) {
+            if (!reportedControl) {
+                errorMessages.push_back(formatError(
+                    "Invalid control character in string literal",
+                    line, column, current));
+                reportedControl = true;
+            }
+            invalidString = true;
             advance();
+            continue;
+        }
+        if (peek() == '\\') {
+            int32_t escLine = line;
+            int32_t escColumn = column;
+            size_t escOffset = current;
+            advance();
+            if (isAtEnd()) {
+                return errorToken("Unterminated string: trailing escape at end of file");
+            }
+            char escaped = peek();
+            if (escaped == '\n' || escaped == '\r') {
+                return errorToken("Unterminated string: newline after escape");
+            }
+            if (!isAllowedStringEscape(escaped)) {
+                if (!reportedEscape) {
+                    errorMessages.push_back(formatError(
+                        "Invalid escape sequence " + describeEscapeForError(escaped) + " in string literal",
+                        escLine, escColumn, escOffset));
+                    reportedEscape = true;
+                }
+                invalidString = true;
+            }
+            advance();
+            continue;
         }
         advance();
     }
@@ -218,6 +261,9 @@ Token Lexer::scanString() {
     }
 
     advance();
+    if (invalidString) {
+        return Token::makeError(source.substr(start, current - start), line, startColumn);
+    }
     return makeToken(TokenType::STRING);
 }
 
@@ -225,23 +271,35 @@ Token Lexer::scanNumber() {
     while (isDigit(peek())) advance();
 
     bool isFloat = false;
-    if (peek() == '.' && isDigit(peekNext())) {
+    if (peek() == '.') {
+        if (!isDigit(peekNext())) {
+            advance();
+            return errorToken("Invalid floating point number: expected digit after '.'");
+        }
         isFloat = true;
         advance();
         while (isDigit(peek())) advance();
     }
 
     if (peek() == 'e' || peek() == 'E') {
-        char next = peekNext();
-        if (isDigit(next) ||
-            ((next == '+' || next == '-') && (current + 2 < source.size()) && isDigit(source[current + 2]))) {
-            isFloat = true;
-            advance();
-            if (peek() == '+' || peek() == '-') {
-                advance();
-            }
-            while (isDigit(peek())) advance();
+        size_t look = 1;
+        if (current + look < source.size() && (source[current + look] == '+' || source[current + look] == '-')) {
+            look++;
         }
+        if (current + look >= source.size() || !isDigit(source[current + look])) {
+            advance();
+            if (peek() == '+' || peek() == '-') advance();
+            return errorToken("Invalid floating point number: malformed exponent");
+        }
+        isFloat = true;
+        advance();
+        if (peek() == '+' || peek() == '-') advance();
+        while (isDigit(peek())) advance();
+    }
+
+    if (isAlpha(peek()) || peek() == '_') {
+        while (isAlphaNumeric(peek()) || peek() == '_') advance();
+        return errorToken("Invalid numeric literal: unexpected suffix");
     }
 
     std::string_view lexeme = source.substr(start, current - start);
@@ -273,16 +331,20 @@ TokenType Lexer::checkKeyword(std::string_view lexeme) {
 }
 
 Token Lexer::scanIdentifier() {
+    bool sawUnderscore = false;
     while (isAlphaNumeric(peek()) || peek() == '_') {
-        if (peek() == '_') {
-            return errorToken("Underscore '_' is not allowed in identifiers (No-Underscore Policy)");
-        }
+        if (peek() == '_') sawUnderscore = true;
         advance();
     }
 
     std::string_view lexeme = source.substr(start, current - start);
+    if (sawUnderscore) {
+        errorMessages.push_back(formatError(
+            "Underscore '_' is not allowed in identifiers (No-Underscore Policy)",
+            line, startColumn, start));
+        return Token::makeError(lexeme, line, startColumn);
+    }
     TokenType type = checkKeyword(lexeme);
-    
     return makeToken(type);
 }
 
@@ -350,11 +412,16 @@ Token Lexer::nextToken() {
         case '^': return makeToken(TokenType::CARET);
         case '~': return makeToken(TokenType::TILDE);
 
-        case '_':
-            return errorToken("Underscore '_' is not allowed as identifier start (No-Underscore Policy)");
+        case '_': {
+            while (isAlphaNumeric(peek()) || peek() == '_') advance();
+            errorMessages.push_back(formatError(
+                "Underscore '_' is not allowed as identifier start (No-Underscore Policy)",
+                line, startColumn, start));
+            return Token::makeError(source.substr(start, current - start), line, startColumn);
+        }
 
         default:
-            return errorToken("Unexpected character: " + std::string(1, c));
+            return errorToken("Unexpected character: " + nevaarize::diagnostic_text::describeByte(c));
     }
 }
 
