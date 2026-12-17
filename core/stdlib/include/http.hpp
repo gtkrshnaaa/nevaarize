@@ -287,7 +287,7 @@ private:
  */
 struct HTTPResponse {
     int statusCode = 200;
-    std::string statusText = "OK";
+    std::string statusText;
     HTTPBody body;
     HTTPHeaderList headers;
 
@@ -358,6 +358,8 @@ public:
      */
     void registerRoute(const std::string& method, const std::string& path,
                        HTTPHandler handler, uint8_t requestFieldMask = 0x1F);
+    void registerStaticRoute(const std::string& method, const std::string& path,
+                             const std::string& body);
 
     /**
      * Bind socket and enter listening state. Throws std::runtime_error on failure.
@@ -418,14 +420,20 @@ private:
     size_t workerCount_;
     uint64_t instanceId_ = 0;
     std::atomic<uint64_t> routeVersion_{0};
+    struct WorkerCounters {
+        alignas(64) std::atomic<int64_t> completed{0};
+        std::atomic<int64_t> bytesIn{0};
+        std::atomic<int64_t> bytesOut{0};
+    };
+    inline static thread_local WorkerCounters* activeWorkerCounters_ = nullptr;
     std::vector<std::thread> workerThreads_;
-    std::queue<std::shared_ptr<ClientConnection>> pendingTasks_;
-    std::atomic_flag queueSpin_ = ATOMIC_FLAG_INIT;
+    alignas(64) std::queue<std::shared_ptr<ClientConnection>> pendingTasks_;
+    alignas(64) std::atomic_flag queueSpin_ = ATOMIC_FLAG_INIT;
     std::atomic<int> queuedCount_{0};
     std::atomic<int> waitingWorkers_{0};
+    std::atomic<bool> queueStopping_{false};
     std::mutex waitMutex_;
     std::condition_variable waitCv_;
-    std::atomic<bool> queueStopping_{false};
     int wakePipeRead_ = -1;
     int wakePipeWrite_ = -1;
     std::mutex idleMutex_;
@@ -434,34 +442,46 @@ private:
     struct RouteEntry {
         HTTPHandler handler;
         uint8_t requestFieldMask = 0x1F;
+        bool isStatic = false;
+        std::string staticKeepAliveResponse;
+        std::string staticCloseResponse;
+    };
+    struct ResolvedRoute {
+        const HTTPHandler* handler = nullptr;
+        const std::string* staticKeepAliveResponse = nullptr;
+        const std::string* staticCloseResponse = nullptr;
+        uint8_t requestFieldMask = 0;
     };
     mutable std::mutex routesMutex_;
     std::unordered_map<std::string, std::unordered_map<std::string, RouteEntry>> routes_;
     std::thread serverThread_;
-    std::atomic<int64_t> activeClients_{0};
+    alignas(64) std::atomic<int64_t> activeClients_{0};
     std::atomic<int64_t> acceptedClients_{0};
-    std::atomic<int64_t> completedRequests_{0};
-    std::atomic<int64_t> rejectedRequests_{0};
+    alignas(64) std::atomic<int64_t> rejectedRequests_{0};
     std::atomic<int64_t> parseErrorCount_{0};
     std::atomic<int64_t> handlerErrorCount_{0};
-    std::atomic<int64_t> bytesReceived_{0};
-    std::atomic<int64_t> bytesSent_{0};
+    alignas(64) std::atomic<int64_t> fallbackCompletedRequests_{0};
+    alignas(64) std::atomic<int64_t> fallbackBytesIn_{0};
+    alignas(64) std::atomic<int64_t> fallbackBytesOut_{0};
+    std::vector<std::unique_ptr<WorkerCounters>> workerCounters_;
     std::mutex clientsMutex_;
     std::condition_variable clientsCv_;
 
     void acceptLoop();
     int handleClientRequest(ClientConnection& conn);
-    const HTTPHandler* resolveRoute(const HTTPRequest& req, uint8_t& requestFieldMask) const;
+    void resolveRoute(std::string_view method, std::string_view path, ResolvedRoute& route) const;
     void closeConnection(ClientConnection& conn);
     bool parseRequestHead(std::string_view raw, HTTPRequest& req, HTTPRequestHead& head,
-                          int& errorStatus, const HTTPHandler** routeHandlerOut = nullptr) const;
+                          int& errorStatus, ResolvedRoute& routeOut) const;
     bool sendResponse(int clientSocket, const std::string& response, int64_t timeoutMs);
     void startWorkers();
     void stopWorkers();
     bool enqueueConnection(std::shared_ptr<ClientConnection> conn);
+    bool requeueAndTake(std::shared_ptr<ClientConnection>& finished,
+                        std::shared_ptr<ClientConnection>& next);
     bool scheduleIdle(std::shared_ptr<ClientConnection> conn);
     void wakePoller();
-    void workerLoop();
+    void workerLoop(size_t workerIndex);
 };
 
 /**
