@@ -28,6 +28,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 #include <arpa/inet.h>
 #endif
@@ -35,6 +36,55 @@
 namespace nevaarize {
 
 namespace {
+
+#if defined(__linux__) && defined(__x86_64__)
+[[gnu::always_inline]] static inline long rawSyscall6(long number, long arg1, long arg2,
+                                                       long arg3, long arg4, long arg5,
+                                                       long arg6) {
+    long result = 0;
+    register long r10 __asm__("r10") = arg4;
+    register long r8 __asm__("r8") = arg5;
+    register long r9 __asm__("r9") = arg6;
+    __asm__ volatile(
+        "syscall"
+        : "=a"(result)
+        : "a"(number), "D"(arg1), "S"(arg2), "d"(arg3), "r"(r10), "r"(r8), "r"(r9)
+        : "rcx", "r11", "cc", "memory");
+    return result;
+}
+
+[[gnu::always_inline]] static inline ssize_t socketRecv(int fd, void* buffer, size_t length) {
+    long result = rawSyscall6(SYS_recvfrom, static_cast<long>(fd),
+                              reinterpret_cast<long>(buffer),
+                              static_cast<long>(length), 0, 0, 0);
+    if (__builtin_expect(result < 0 && result >= -4095, 0)) {
+        errno = static_cast<int>(-result);
+        return -1;
+    }
+    return static_cast<ssize_t>(result);
+}
+
+[[gnu::always_inline]] static inline ssize_t socketSend(int fd, const void* buffer,
+                                                         size_t length, int flags) {
+    long result = rawSyscall6(SYS_sendto, static_cast<long>(fd),
+                              reinterpret_cast<long>(buffer),
+                              static_cast<long>(length), static_cast<long>(flags), 0, 0);
+    if (__builtin_expect(result < 0 && result >= -4095, 0)) {
+        errno = static_cast<int>(-result);
+        return -1;
+    }
+    return static_cast<ssize_t>(result);
+}
+#else
+[[gnu::always_inline]] static inline ssize_t socketRecv(int fd, void* buffer, size_t length) {
+    return ::recv(fd, buffer, length, 0);
+}
+
+[[gnu::always_inline]] static inline ssize_t socketSend(int fd, const void* buffer,
+                                                         size_t length, int flags) {
+    return ::send(fd, buffer, length, flags);
+}
+#endif
 
 int64_t steadyNowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -411,7 +461,7 @@ const char* defaultStatusText(int code) {
     if (!data || length == 0) return 0;
     size_t sent = 0;
     while (sent < length) {
-        ssize_t n = ::send(fd, data + sent, length - sent, MSG_NOSIGNAL);
+        ssize_t n = socketSend(fd, data + sent, length - sent, MSG_NOSIGNAL);
         if (n > 0) {
             sent += static_cast<size_t>(n);
             continue;
@@ -1742,7 +1792,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
         }
         if (complete) break;
 
-        ssize_t bytesRead = ::recv(clientSocket, buffer, sizeof(buffer), 0);
+        ssize_t bytesRead = socketRecv(clientSocket, buffer, sizeof(buffer));
         if (bytesRead > 0) {
             rawRequest.append(buffer, static_cast<size_t>(bytesRead));
             if (activeWorkerCounters_) {
@@ -2039,7 +2089,7 @@ void HTTPServer::acceptLoop() {
                     break;
                 }
                 if (drainReady == 0) break;
-                ssize_t drained = ::recv(clientSocket, drainBuffer, sizeof(drainBuffer), 0);
+                ssize_t drained = socketRecv(clientSocket, drainBuffer, sizeof(drainBuffer));
                 if (drained <= 0) {
                     if (drained < 0 && errno == EINTR) continue;
                     break;
