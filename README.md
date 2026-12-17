@@ -18,7 +18,7 @@ Install Nevaarize on Linux x86-64 with one command:
 curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash
 ```
 
-The installer downloads the `main` source archive, builds the static release binary with the strict dependency guard enabled, verifies the installed binary, and places it in `$HOME/.local/bin/nevaarize`. Use `-fsSL` with a single `f`.
+The installer downloads the `main` source archive, builds the static release binary with the strict dependency guard enabled, verifies the installed binary, and places it in `$HOME/.local/bin/nevaarize`. It shows a clean minimal header and progress bar while keeping compiler output hidden on success. Use `-fsSL` with a single `f`.
 
 For prerequisites, installer options, PATH setup, custom installations, manual builds, uninstall steps, and troubleshooting, read the full [Installation Guide](docs/INSTALLATION.md).
 
@@ -251,7 +251,7 @@ The repository verification matrix includes:
 
 - **Golden, negative, and torture suites**: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries.
 - **Terminal docs suite**: 68 checks for index/list/aliases/topics/modules/search/all/help/error paths, canonical docs loading, embedded fallbacks, and method coverage.
-- **Installer suite**: 27 checks covering real source archive extraction, release build, atomic install, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
+- **Installer suite**: 31 checks covering real source archive extraction, release build, atomic install, clean progress-bar output, bounded failure logs, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
 - **Adequacy**: 100/100 across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend operations.

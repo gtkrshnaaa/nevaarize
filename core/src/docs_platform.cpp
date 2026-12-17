@@ -312,7 +312,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh shell                interactive bash inside sandbox
   ./scripts/test.sh run <script.nva>     execute one script inside sandbox
   ./scripts/test.sh docs                 terminal docs CLI and canonical module pages
-  ./scripts/test.sh installer            curl installer archive build/install checks
+  ./scripts/test.sh installer            curl installer progress bar, build/install checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
   ./scripts/test.sh stability            clustered engine stability proof
@@ -359,7 +359,7 @@ The full pipeline verifies:
 - dependency policy and static release binary linkage;
 - golden/negative/torture across release, stress-GC, ASan/LSan, UBSan;
 - terminal docs CLI, module references, search, aliases, fallbacks: 68/68;
-- curl installer archive build/install/smoke/docs checks: 27/27;
+- curl installer progress bar, archive build/install/smoke/docs checks: 31/31;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
 - backend 26/26, differential 10000/10000, failure injection 10/10 + ASan 4/4;
@@ -708,6 +708,8 @@ INSTALLER AND INSTALLATION ISSUES
 - nevaarize not found after install: add $HOME/.local/bin to PATH and open a
   new shell. The installer prints the exact export line.
 - Re-run the installer to update; remove the installed binary to uninstall.
+- The installer shows a clean progress bar and hides compiler output unless the
+  build fails; failures print only the last 20 build log lines.
 
 SANDBOX AND BUILD ISSUES
 ------------------------

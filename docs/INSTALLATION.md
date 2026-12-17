@@ -1,6 +1,6 @@
 # Nevaarize Installation Guide
 
-This guide covers installing Nevaarize on Linux x86-64 from the official GitHub repository. The installer builds the static release binary from source, so it works without prebuilt release artifacts and verifies the toolchain and dependency policy before installing.
+This guide covers installing Nevaarize on Linux x86-64 from the official GitHub repository. The installer builds the static release binary from source, so it works without prebuilt release artifacts and verifies the toolchain and dependency policy before installing. It displays a clean minimal header and progress bar while keeping verbose compiler output out of the console.
 
 ## Quick Install
 
@@ -16,10 +16,12 @@ The installer:
 
 1. Verifies Linux x86-64 and checks for `make`, `tar`, `python3`, and a C++26 compiler.
 2. Downloads the current `main` source archive over HTTPS and extracts it into a temporary directory.
-3. Builds the release binary with the strict dependency guard enabled.
+3. Builds the release binary with the strict dependency guard enabled while showing object-count progress in the bar.
 4. Installs `nevaarize` atomically into `$HOME/.local/bin/nevaarize`.
 5. Verifies the installed binary with `--version` and a smoke program, then removes temporary files.
 6. Prints PATH guidance if `$HOME/.local/bin` is not currently in your `PATH`.
+
+Compiler and `make` output are captured and hidden on success. If the build fails, the installer prints only the last 20 log lines before exiting non-zero. In an interactive terminal the progress bar updates in place; redirected logs receive deterministic plain progress lines without carriage-return artifacts.
 
 The installer does not edit your shell configuration files and does not require `sudo` for the default user-local installation.
 
