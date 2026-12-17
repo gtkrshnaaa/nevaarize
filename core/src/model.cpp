@@ -366,7 +366,10 @@ void Model::train(const std::vector<std::vector<float>>& xData,
             
             // Backward pass
             std::vector<float> target(output.size(), 0.0f);
-            target[yData[s]] = 1.0f;
+            int targetIndex = yData[s];
+            if (targetIndex >= 0 && static_cast<size_t>(targetIndex) < target.size()) {
+                target[targetIndex] = 1.0f;
+            }
             backward(target, lossType);
             
             // Update weights
