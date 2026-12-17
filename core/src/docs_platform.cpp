@@ -306,12 +306,13 @@ safety floors.
 SANDBOX COMMAND REFERENCE
 -------------------------
   ./scripts/test.sh all                  build release + golden/negative/torture,
-                                         validator, and orchestrator gates
+                                         docs, installer, validator, orchestrator gates
   ./scripts/test.sh build                dependency policy + release build
   ./scripts/test.sh clean-build          clean baseline release build
   ./scripts/test.sh shell                interactive bash inside sandbox
   ./scripts/test.sh run <script.nva>     execute one script inside sandbox
   ./scripts/test.sh docs                 terminal docs CLI and canonical module pages
+  ./scripts/test.sh installer            curl installer archive build/install checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
   ./scripts/test.sh stability            clustered engine stability proof
@@ -349,6 +350,7 @@ TEST SUITES
   tests/invariants/   GC bridges, longjmp error paths, handle checks, soundness model
   tests/fuzz/         libFuzzer targets and full-grammar matrix
   tests/docs/         terminal docs CLI coverage
+  tests/installer/    curl installer archive build/install/smoke/docs checks
   tests/policy/       strict dependency guard self-tests
 
 CURRENT VERIFY EVIDENCE
@@ -357,6 +359,7 @@ The full pipeline verifies:
 - dependency policy and static release binary linkage;
 - golden/negative/torture across release, stress-GC, ASan/LSan, UBSan;
 - terminal docs CLI, module references, search, aliases, fallbacks: 68/68;
+- curl installer archive build/install/smoke/docs checks: 27/27;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
 - backend 26/26, differential 10000/10000, failure injection 10/10 + ASan 4/4;
@@ -541,6 +544,8 @@ DOCUMENTATION SURFACES
 - docs/stdlib/: 18 per-module references plus README resource policy.
 - docs/internals/: runtime contract, JIT architecture, stability, soundness,
   backend guide, dependency policy, verification status.
+- docs/INSTALLATION.md: full installer, PATH, manual build, uninstall, and
+  troubleshooting tutorial.
 - docs/mddocs/ and docs/pages/: getting started and static website pages.
 Keep counts, module lists, commands, and environment tables synchronized across
 all surfaces.
@@ -689,6 +694,20 @@ random output without a fixed seed, or concurrent print ordering), reproduce
 with --jit-no-opt and --eval-oracle individually, then inspect the printed
 values and map key ordering. Report engine parity defects with the failing
 script reduced to a minimal case.
+
+INSTALLER AND INSTALLATION ISSUES
+---------------------------------
+- Quick install command:
+  curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash
+  Use -fsSL with a single f. See docs/INSTALLATION.md for all options.
+- 404 while downloading the installer or archive: check --ref and --repo; the
+  default branch is main and the default repo is gtkrshnaaa/nevaarize.
+- No C++26 compiler found or C++26 mode unavailable: install Clang 18+ or
+  GCC 14+, or pass --compiler /path/to/clang++.
+- Install directory is not writable: use --install-dir "$HOME/.local/bin".
+- nevaarize not found after install: add $HOME/.local/bin to PATH and open a
+  new shell. The installer prints the exact export line.
+- Re-run the installer to update; remove the installed binary to uninstall.
 
 SANDBOX AND BUILD ISSUES
 ------------------------

@@ -90,13 +90,17 @@
                     <h1 class="chapter-title">Installation</h1>
                     <p class="chapter-subtitle">Setting up Nevaarize on Linux x86-64</p>
                 </header>
-<p>Nevaarize builds a static native JIT compiler and standard library for Linux x86-64. This page covers prerequisites, building, verification, and the resource-capped Docker sandbox workflow.</p>
+<p>Nevaarize builds a static native JIT compiler and standard library for Linux x86-64. This page covers quick installation, prerequisites, building, verification, and the resource-capped Docker sandbox workflow.</p>
+
+<h2>Quick Install</h2>
+<pre data-lang="bash"><code>curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash</code></pre>
+<p>Use <code>-fsSL</code> with a single <code>f</code>. The installer downloads the source archive, builds the static release binary with the dependency guard enabled, verifies it, and installs it to <code>$HOME/.local/bin/nevaarize</code>. See the full <a href="../INSTALLATION.md">Installation Guide</a> for options, PATH setup, manual builds, updates, uninstall, and troubleshooting.</p>
 
 <h2>Requirements</h2>
 <ul>
   <li><strong>Linux x86-64</strong> with x86-64-v2 baseline support (SSE4.2, POPCNT, CMPXCHG16B). SIMD helpers detect AVX2 and AVX-512 at runtime.</li>
   <li><strong>C++26 compiler</strong>: Clang 18+ (default <code>CXX</code>) or GCC 14+ supporting <code>-std=c++26</code>.</li>
-  <li><strong>Build tools</strong>: GNU Make and Python 3 for the dependency policy guard and test runners.</li>
+  <li><strong>Build tools</strong>: <code>curl</code>, <code>tar</code>, GNU Make, and Python 3 for the dependency policy guard and test runners.</li>
   <li><strong>Docker</strong> for running builds, tests, fuzzers, and benchmarks through <code>scripts/test.sh</code>.</li>
   <li><strong>Runtime dependencies</strong>: none. The release binary links only allowlisted system runtime libraries.</li>
 </ul>

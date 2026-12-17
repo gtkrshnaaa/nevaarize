@@ -103,16 +103,29 @@ RECOMMENDED READING ORDER
 std::string_view gettingStarted() {
     return R"NVA_DOC(GETTING STARTED
 ===============
-This guide takes a new developer from a clean clone to running, validating, and
-testing Nevaarize programs inside the supported environment.
+This guide takes a new developer from installation or a clean clone to running,
+validating, and testing Nevaarize programs inside the supported environment.
 
 PREREQUISITES
 -------------
 - Linux on x86-64 with x86-64-v2 support.
 - Clang 18+ (default CXX) or GCC 14+ with C++26 support.
+- curl and tar for the one-line source installer.
 - GNU make and Python 3 for the strict dependency policy guard and test runner.
 - Docker for the mandatory resource-capped sandbox scripts/test.sh workflow.
 - Runtime dependencies: none. The release binary is static.
+
+QUICK INSTALL (RAW GITHUB)
+--------------------------
+  curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash
+
+Use -fsSL with a single f. The installer downloads the source archive, builds
+the static release binary with the dependency guard, verifies it, and installs
+$HOME/.local/bin/nevaarize. Add an option after bash -s --, for example:
+  ... | bash -s -- --install-dir "$HOME/.local/bin"
+  ... | bash -s -- --ref main --build-jobs 2
+  ... | bash -s -- --help
+Full tutorial: docs/INSTALLATION.md in the repository.
 
 CLONE AND BUILD
 ---------------
@@ -138,6 +151,8 @@ Create hello.nva:
 
 Run it:
   ./bin/nevaarize hello.nva
+Or with a user-local install:
+  nevaarize hello.nva
 
 Run inside the sandbox:
   ./scripts/test.sh run hello.nva

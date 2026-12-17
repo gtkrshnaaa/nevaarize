@@ -1,6 +1,16 @@
 # Getting Started with Nevaarize
 
-Nevaarize is a native Linux x86-64 JIT programming language implemented in C++26 with zero external runtime dependencies. This guide covers prerequisites, building, running, validating, and testing your first programs.
+Nevaarize is a native Linux x86-64 JIT programming language implemented in C++26 with zero external runtime dependencies. This guide covers installation, prerequisites, building, running, validating, and testing your first programs.
+
+## Quick Install
+
+Install the binary into `$HOME/.local/bin/nevaarize` with the raw GitHub installer:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash
+```
+
+Use `-fsSL` with a single `f`. The installer downloads the source archive, builds the static release binary with the dependency guard, verifies it, and prints PATH guidance when needed. For the complete tutorial covering options, PATH setup, manual installation, updates, and uninstall, see [Installation Guide](../INSTALLATION.md).
 
 ## Prerequisites
 
