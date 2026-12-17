@@ -27,109 +27,34 @@
 namespace nevaarize {
 
 [[gnu::always_inline]] inline void httpCopyBytes(char* destination, const char* source, size_t length) {
-    while (length >= 16) {
+    while (length >= 32) {
+        std::memcpy(destination, source, 32);
+        destination += 32;
+        source += 32;
+        length -= 32;
+    }
+    if (length >= 16) {
         std::memcpy(destination, source, 16);
-        destination += 16;
-        source += 16;
-        length -= 16;
+        std::memcpy(destination + length - 16, source + length - 16, 16);
+        return;
     }
     if (length >= 8) {
         std::memcpy(destination, source, 8);
-        destination += 8;
-        source += 8;
-        length -= 8;
+        std::memcpy(destination + length - 8, source + length - 8, 8);
+        return;
     }
     if (length >= 4) {
         std::memcpy(destination, source, 4);
-        destination += 4;
-        source += 4;
-        length -= 4;
+        std::memcpy(destination + length - 4, source + length - 4, 4);
+        return;
     }
     if (length >= 2) {
         std::memcpy(destination, source, 2);
-        destination += 2;
-        source += 2;
-        length -= 2;
+        std::memcpy(destination + length - 2, source + length - 2, 2);
+        return;
     }
     if (length != 0) *destination = *source;
 }
-
-/**
- * HTTP request.
- */
-struct HTTPRequest {
-    std::string method;
-    std::string path;
-    std::string body;
-    std::vector<std::pair<std::string, std::string>> headers;
-    std::vector<std::pair<std::string, std::string>> query;
-};
-
-struct HTTPHeaderView {
-    std::string_view name;
-    std::string_view value;
-};
-
-class HTTPHeaderList {
-public:
-    static constexpr size_t INLINE_CAPACITY = 2;
-    static constexpr size_t INLINE_NAME_BYTES = 32;
-    static constexpr size_t INLINE_VALUE_BYTES = 64;
-
-    void clear();
-    size_t size() const { return inlineCount + overflow.size(); }
-    [[gnu::always_inline]] bool empty() const { return size() == 0; }
-    void set(std::string_view name, std::string_view value);
-    [[gnu::always_inline]] void setUnchecked(std::string_view name, std::string_view value) {
-        for (size_t i = 0; i < inlineCount; ++i) {
-            InlineEntry& entry = inlineEntries[i];
-            if (entry.nameLength == name.size() &&
-                std::memcmp(entry.name, name.data(), name.size()) == 0) {
-                if (value.size() < INLINE_VALUE_BYTES) {
-                    entry.valueLength = static_cast<uint16_t>(value.size());
-                    if (!value.empty()) httpCopyBytes(entry.value, value.data(), value.size());
-                    entry.value[value.size()] = '\0';
-                    return;
-                }
-                for (size_t j = i; j + 1 < inlineCount; ++j) inlineEntries[j] = inlineEntries[j + 1];
-                --inlineCount;
-                overflow.emplace_back(std::string(name), std::string(value));
-                return;
-            }
-        }
-        for (auto& entry : overflow) {
-            if (entry.first.size() == name.size() &&
-                std::memcmp(entry.first.data(), name.data(), name.size()) == 0) {
-                entry.second.assign(value.data(), value.size());
-                return;
-            }
-        }
-        if (inlineCount < INLINE_CAPACITY &&
-            name.size() < INLINE_NAME_BYTES && value.size() < INLINE_VALUE_BYTES) {
-            InlineEntry& entry = inlineEntries[inlineCount++];
-            entry.nameLength = static_cast<uint16_t>(name.size());
-            entry.valueLength = static_cast<uint16_t>(value.size());
-            httpCopyBytes(entry.name, name.data(), name.size());
-            entry.name[name.size()] = '\0';
-            if (!value.empty()) httpCopyBytes(entry.value, value.data(), value.size());
-            entry.value[value.size()] = '\0';
-            return;
-        }
-        overflow.emplace_back(std::string(name), std::string(value));
-    }
-    HTTPHeaderView at(size_t index) const;
-
-private:
-    struct InlineEntry {
-        uint16_t nameLength;
-        uint16_t valueLength;
-        char name[INLINE_NAME_BYTES];
-        char value[INLINE_VALUE_BYTES];
-    };
-    InlineEntry inlineEntries[INLINE_CAPACITY];
-    size_t inlineCount = 0;
-    std::vector<std::pair<std::string, std::string>> overflow;
-};
 
 class HTTPBody {
 public:
@@ -283,6 +208,98 @@ private:
 };
 
 /**
+ * HTTP request.
+ */
+struct HTTPRequest {
+    std::string method;
+    std::string path;
+    HTTPBody body;
+    std::vector<std::pair<std::string, std::string>> headers;
+    std::vector<std::pair<std::string, std::string>> query;
+};
+
+struct HTTPHeaderView {
+    std::string_view name;
+    std::string_view value;
+};
+
+class HTTPHeaderList {
+public:
+    static constexpr size_t INLINE_CAPACITY = 2;
+    static constexpr size_t INLINE_NAME_BYTES = 32;
+    static constexpr size_t INLINE_VALUE_BYTES = 64;
+
+    void clear();
+    size_t size() const { return inlineCount + overflow.size(); }
+    [[gnu::always_inline]] bool empty() const { return size() == 0; }
+    void set(std::string_view name, std::string_view value);
+    [[gnu::always_inline]] void setSingleUnchecked(std::string_view name, std::string_view value) {
+        if (inlineCount == 0 && overflow.empty() &&
+            name.size() < INLINE_NAME_BYTES && value.size() < INLINE_VALUE_BYTES) {
+            InlineEntry& entry = inlineEntries[0];
+            entry.nameLength = static_cast<uint16_t>(name.size());
+            entry.valueLength = static_cast<uint16_t>(value.size());
+            httpCopyBytes(entry.name, name.data(), name.size());
+            entry.name[name.size()] = '\0';
+            if (!value.empty()) httpCopyBytes(entry.value, value.data(), value.size());
+            entry.value[value.size()] = '\0';
+            inlineCount = 1;
+            return;
+        }
+        setUnchecked(name, value);
+    }
+    [[gnu::always_inline]] void setUnchecked(std::string_view name, std::string_view value) {
+        for (size_t i = 0; i < inlineCount; ++i) {
+            InlineEntry& entry = inlineEntries[i];
+            if (entry.nameLength == name.size() &&
+                std::memcmp(entry.name, name.data(), name.size()) == 0) {
+                if (value.size() < INLINE_VALUE_BYTES) {
+                    entry.valueLength = static_cast<uint16_t>(value.size());
+                    if (!value.empty()) httpCopyBytes(entry.value, value.data(), value.size());
+                    entry.value[value.size()] = '\0';
+                    return;
+                }
+                for (size_t j = i; j + 1 < inlineCount; ++j) inlineEntries[j] = inlineEntries[j + 1];
+                --inlineCount;
+                overflow.emplace_back(std::string(name), std::string(value));
+                return;
+            }
+        }
+        for (auto& entry : overflow) {
+            if (entry.first.size() == name.size() &&
+                std::memcmp(entry.first.data(), name.data(), name.size()) == 0) {
+                entry.second.assign(value.data(), value.size());
+                return;
+            }
+        }
+        if (inlineCount < INLINE_CAPACITY &&
+            name.size() < INLINE_NAME_BYTES && value.size() < INLINE_VALUE_BYTES) {
+            InlineEntry& entry = inlineEntries[inlineCount++];
+            entry.nameLength = static_cast<uint16_t>(name.size());
+            entry.valueLength = static_cast<uint16_t>(value.size());
+            httpCopyBytes(entry.name, name.data(), name.size());
+            entry.name[name.size()] = '\0';
+            if (!value.empty()) httpCopyBytes(entry.value, value.data(), value.size());
+            entry.value[value.size()] = '\0';
+            return;
+        }
+        overflow.emplace_back(std::string(name), std::string(value));
+    }
+    HTTPHeaderView at(size_t index) const;
+
+private:
+    struct InlineEntry {
+        uint16_t nameLength;
+        uint16_t valueLength;
+        char name[INLINE_NAME_BYTES];
+        char value[INLINE_VALUE_BYTES];
+    };
+    InlineEntry inlineEntries[INLINE_CAPACITY];
+    size_t inlineCount = 0;
+    std::vector<std::pair<std::string, std::string>> overflow;
+};
+
+/**
  * HTTP response.
  */
 struct HTTPResponse {
@@ -302,6 +319,7 @@ struct HTTPResponse {
     void setHeader(std::string_view name, std::string_view value);
     void setStatus(int code, std::string_view text = "");
     void buildInto(std::string& out, bool keepAlive = false) const;
+    size_t buildIntoRaw(char* out, size_t capacity, bool keepAlive = false) const;
     std::string build(bool keepAlive = false) const;
 };
 
@@ -471,9 +489,12 @@ private:
     int handleClientRequest(ClientConnection& conn);
     void resolveRoute(std::string_view method, std::string_view path, ResolvedRoute& route) const;
     void closeConnection(ClientConnection& conn);
-    bool parseRequestHead(std::string_view raw, HTTPRequest& req, HTTPRequestHead& head,
-                          int& errorStatus, ResolvedRoute& routeOut) const;
+    enum class RequestHeadResult { Incomplete, Complete, Error };
+    RequestHeadResult parseRequestHead(std::string_view raw, HTTPRequest& req, HTTPRequestHead& head,
+                                       int& errorStatus, ResolvedRoute& routeOut,
+                                       size_t& bodyStartOut) const;
     bool sendResponse(int clientSocket, const std::string& response, int64_t timeoutMs);
+    bool sendResponseRaw(int clientSocket, const char* response, size_t length, int64_t timeoutMs);
     void startWorkers();
     void stopWorkers();
     bool enqueueConnection(std::shared_ptr<ClientConnection> conn);

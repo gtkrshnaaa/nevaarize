@@ -51,6 +51,25 @@ int64_t steadyNowMs() {
     return (ch >= 'a' && ch <= 'z') ? static_cast<char>(ch - 'a' + 'A') : ch;
 }
 
+struct RawResponseBuffer {
+    char* data = nullptr;
+    size_t capacity = 0;
+
+    ~RawResponseBuffer() { delete[] data; }
+
+    char* ensure(size_t required) {
+        if (required > capacity) {
+            size_t next = capacity == 0 ? 4096 : capacity;
+            while (next < required) next *= 2;
+            char* replacement = new char[next];
+            delete[] data;
+            data = replacement;
+            capacity = next;
+        }
+        return data;
+    }
+};
+
 struct AsciiValidationTables {
     uint8_t token[256] = {};
     uint8_t headerValue[256] = {};
@@ -89,6 +108,62 @@ inline constexpr AsciiValidationTables kAsciiValidation{};
     return true;
 }
 
+[[gnu::always_inline]] bool isValidTokenRangeFast(const char* data, size_t length,
+                                                     size_t availableAfterStart) {
+    if (length == 0) return false;
+#if defined(__x86_64__)
+    if (length >= 8 && availableAfterStart >= 16) {
+        const unsigned char* bytes = reinterpret_cast<const unsigned char*>(data);
+        const __m128i zero = _mm_setzero_si128();
+        const __m128i bit20 = _mm_set1_epi8(0x20);
+        const __m128i lowerA = _mm_set1_epi8('a');
+        const __m128i lowerZ = _mm_set1_epi8('z');
+        const __m128i digit0 = _mm_set1_epi8('0');
+        const __m128i digit9 = _mm_set1_epi8('9');
+        const __m128i dash = _mm_set1_epi8('-');
+        const __m128i block = _mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes));
+        const __m128i lower = _mm_or_si128(block, bit20);
+        const __m128i isAlpha = _mm_and_si128(
+            _mm_cmpeq_epi8(_mm_subs_epu8(lowerA, lower), zero),
+            _mm_cmpeq_epi8(_mm_subs_epu8(lower, lowerZ), zero));
+        const __m128i isDigit = _mm_and_si128(
+            _mm_cmpeq_epi8(_mm_subs_epu8(digit0, block), zero),
+            _mm_cmpeq_epi8(_mm_subs_epu8(block, digit9), zero));
+        const __m128i valid = _mm_or_si128(
+            _mm_or_si128(isAlpha, isDigit), _mm_cmpeq_epi8(block, dash));
+        uint32_t mask = static_cast<uint32_t>(_mm_movemask_epi8(valid));
+        uint32_t lengthMask = length >= 16 ? 0xFFFFu : ((1u << length) - 1u);
+        if ((mask & lengthMask) != lengthMask) {
+            return isValidTokenRange(data, length);
+        }
+        if (length <= 16) return true;
+        size_t i = 16;
+        while (i + 16 <= length) {
+            const __m128i nextBlock = _mm_loadu_si128(
+                reinterpret_cast<const __m128i*>(bytes + i));
+            const __m128i nextLower = _mm_or_si128(nextBlock, bit20);
+            const __m128i nextAlpha = _mm_and_si128(
+                _mm_cmpeq_epi8(_mm_subs_epu8(lowerA, nextLower), zero),
+                _mm_cmpeq_epi8(_mm_subs_epu8(nextLower, lowerZ), zero));
+            const __m128i nextDigit = _mm_and_si128(
+                _mm_cmpeq_epi8(_mm_subs_epu8(digit0, nextBlock), zero),
+                _mm_cmpeq_epi8(_mm_subs_epu8(nextBlock, digit9), zero));
+            const __m128i nextValid = _mm_or_si128(
+                _mm_or_si128(nextAlpha, nextDigit), _mm_cmpeq_epi8(nextBlock, dash));
+            if (_mm_movemask_epi8(nextValid) != 0xFFFF) {
+                return isValidTokenRange(data, length);
+            }
+            i += 16;
+        }
+        if (i < length) return isValidTokenRange(data, length);
+        return true;
+    }
+#else
+    (void)availableAfterStart;
+#endif
+    return isValidTokenRange(data, length);
+}
+
 [[gnu::always_inline]] bool isValidToken(std::string_view value) {
     return isValidTokenRange(value.data(), value.size());
 }
@@ -96,6 +171,28 @@ inline constexpr AsciiValidationTables kAsciiValidation{};
 [[gnu::always_inline]] bool isValidHeaderValueRange(const char* data, size_t length) {
     const unsigned char* bytes = reinterpret_cast<const unsigned char*>(data);
     size_t i = 0;
+#if defined(__x86_64__)
+    if (length >= 16) {
+        const __m128i zero = _mm_setzero_si128();
+        const __m128i lowLimit = _mm_set1_epi8(0x1F);
+        const __m128i tab = _mm_set1_epi8('\t');
+        const __m128i del = _mm_set1_epi8(0x7F);
+        while (i + 16 <= length) {
+            const __m128i block = _mm_loadu_si128(
+                reinterpret_cast<const __m128i*>(bytes + i));
+            const __m128i isLow = _mm_cmpeq_epi8(_mm_subs_epu8(block, lowLimit), zero);
+            const __m128i badLow = _mm_andnot_si128(_mm_cmpeq_epi8(block, tab), isLow);
+            const __m128i bad = _mm_or_si128(badLow, _mm_cmpeq_epi8(block, del));
+            if (_mm_movemask_epi8(bad) != 0) return false;
+            i += 16;
+        }
+        for (; i < length; ++i) {
+            unsigned char c = bytes[i];
+            if (c == 0x7F || (c < 0x20 && c != '\t')) return false;
+        }
+        return true;
+    }
+#endif
     for (; i + 4 <= length; i += 4) {
         if (!(kAsciiValidation.headerValue[bytes[i]] &
               kAsciiValidation.headerValue[bytes[i + 1]] &
@@ -116,10 +213,83 @@ inline constexpr AsciiValidationTables kAsciiValidation{};
 
 template <size_t N>
 [[gnu::always_inline]] bool equalsLowerAscii(std::string_view value, const char (&lowerLiteral)[N]) {
-    if (value.size() != N - 1) return false;
-    for (size_t i = 0; i < N - 1; ++i) {
-        if ((static_cast<unsigned char>(value[i]) | 0x20u) !=
-            static_cast<unsigned char>(lowerLiteral[i])) return false;
+    constexpr size_t length = N - 1;
+    if (value.size() != length) return false;
+    const unsigned char* data = reinterpret_cast<const unsigned char*>(value.data());
+    if constexpr (length == 4) {
+        uint32_t word = 0;
+        uint32_t expected = 0;
+        uint32_t mask = 0;
+        std::memcpy(&word, data, 4);
+        std::memcpy(&expected, lowerLiteral, 4);
+        for (size_t i = 0; i < 4; ++i) {
+            unsigned char c = static_cast<unsigned char>(lowerLiteral[i]);
+            if (c >= 'a' && c <= 'z') mask |= 0x20u << (8 * i);
+        }
+        return (word | mask) == expected;
+    } else if constexpr (length == 10) {
+        uint64_t first = 0;
+        uint16_t last = 0;
+        uint64_t expectedFirst = 0;
+        uint16_t expectedLast = 0;
+        uint64_t maskFirst = 0;
+        uint16_t maskLast = 0;
+        std::memcpy(&first, data, 8);
+        std::memcpy(&last, data + 8, 2);
+        std::memcpy(&expectedFirst, lowerLiteral, 8);
+        std::memcpy(&expectedLast, lowerLiteral + 8, 2);
+        for (size_t i = 0; i < 8; ++i) {
+            unsigned char c = static_cast<unsigned char>(lowerLiteral[i]);
+            if (c >= 'a' && c <= 'z') maskFirst |= 0x20ULL << (8 * i);
+        }
+        for (size_t i = 0; i < 2; ++i) {
+            unsigned char c = static_cast<unsigned char>(lowerLiteral[8 + i]);
+            if (c >= 'a' && c <= 'z') maskLast |= static_cast<uint16_t>(0x20u << (8 * i));
+        }
+        return (first | maskFirst) == expectedFirst &&
+               (last | maskLast) == expectedLast;
+    } else if constexpr (length == 14) {
+        uint64_t first = 0;
+        uint64_t second = 0;
+        uint64_t expectedFirst = 0;
+        uint64_t expectedSecond = 0;
+        uint64_t maskFirst = 0;
+        uint64_t maskSecond = 0;
+        std::memcpy(&first, data, 8);
+        std::memcpy(&second, data + 6, 8);
+        std::memcpy(&expectedFirst, lowerLiteral, 8);
+        std::memcpy(&expectedSecond, lowerLiteral + 6, 8);
+        for (size_t i = 0; i < 8; ++i) {
+            unsigned char c = static_cast<unsigned char>(lowerLiteral[i]);
+            if (c >= 'a' && c <= 'z') maskFirst |= 0x20ULL << (8 * i);
+            unsigned char d = static_cast<unsigned char>(lowerLiteral[6 + i]);
+            if (d >= 'a' && d <= 'z') maskSecond |= 0x20ULL << (8 * i);
+        }
+        return (first | maskFirst) == expectedFirst &&
+               (second | maskSecond) == expectedSecond;
+    } else if constexpr (length == 17) {
+        uint64_t first = 0;
+        uint64_t last = 0;
+        uint64_t expectedFirst = 0;
+        uint64_t expectedLast = 0;
+        uint64_t maskFirst = 0;
+        uint64_t maskLast = 0;
+        std::memcpy(&first, data, 8);
+        std::memcpy(&last, data + 9, 8);
+        std::memcpy(&expectedFirst, lowerLiteral, 8);
+        std::memcpy(&expectedLast, lowerLiteral + 9, 8);
+        for (size_t i = 0; i < 8; ++i) {
+            unsigned char c = static_cast<unsigned char>(lowerLiteral[i]);
+            if (c >= 'a' && c <= 'z') maskFirst |= 0x20ULL << (8 * i);
+            unsigned char d = static_cast<unsigned char>(lowerLiteral[9 + i]);
+            if (d >= 'a' && d <= 'z') maskLast |= 0x20ULL << (8 * i);
+        }
+        return (first | maskFirst) == expectedFirst &&
+               (data[8] | 0x20u) == static_cast<unsigned char>(lowerLiteral[8]) &&
+               (last | maskLast) == expectedLast;
+    }
+    for (size_t i = 0; i < length; ++i) {
+        if ((data[i] | 0x20u) != static_cast<unsigned char>(lowerLiteral[i])) return false;
     }
     return true;
 }
@@ -486,6 +656,100 @@ void HTTPResponse::buildInto(std::string& out, bool keepAlive) const {
     });
 }
 
+size_t HTTPResponse::buildIntoRaw(char* out, size_t capacity, bool keepAlive) const {
+    if (!out) return 0;
+    const bool defaultOk = statusCode == 200 &&
+        (statusText.empty() || (statusText.size() == 2 && statusText[0] == 'O' && statusText[1] == 'K'));
+    if (defaultOk && headers.size() == 1) {
+        const HTTPHeaderView entry = headers.at(0);
+        const size_t nameSize = entry.name.size();
+        if (nameSize != 14 && nameSize != 10 && nameSize != 17) {
+            const size_t bodySize = body.size();
+            const size_t digits = decimalDigitCount(static_cast<unsigned long long>(bodySize));
+            const size_t total = 17 + nameSize + 2 + entry.value.size() + 2 +
+                16 + digits + (keepAlive ? 28 : 23) + bodySize;
+            if (total > capacity) return 0;
+            char* cursor = out;
+            cursor = writeLiteralBytes(cursor, "HTTP/1.1 200 OK\r\n");
+            httpCopyBytes(cursor, entry.name.data(), nameSize);
+            cursor += nameSize;
+            cursor = writeLiteralBytes(cursor, ": ");
+            httpCopyBytes(cursor, entry.value.data(), entry.value.size());
+            cursor += entry.value.size();
+            cursor = writeLiteralBytes(cursor, "\r\nContent-Length: ");
+            cursor = writeDecimal(cursor, static_cast<unsigned long long>(bodySize));
+            if (keepAlive) {
+                cursor = writeLiteralBytes(cursor, "\r\nConnection: keep-alive\r\n\r\n");
+            } else {
+                cursor = writeLiteralBytes(cursor, "\r\nConnection: close\r\n\r\n");
+            }
+            if (bodySize != 0) {
+                httpCopyBytes(cursor, body.data(), bodySize);
+                cursor += bodySize;
+            }
+            return static_cast<size_t>(cursor - out);
+        }
+    }
+    int code = (statusCode >= 100 && statusCode <= 599) ? statusCode : 500;
+    const char* defaultReason = defaultStatusText(code);
+    std::string_view reason = statusText.empty()
+        ? std::string_view(defaultReason) : std::string_view(statusText);
+    for (char ch : reason) {
+        if (static_cast<unsigned char>(ch) < 0x20 || ch == 0x7F) {
+            reason = defaultReason;
+            break;
+        }
+    }
+    size_t headerBytes = 15 + reason.size() + 16 + 20 + (keepAlive ? 28 : 23);
+    for (size_t i = 0; i < headers.size(); ++i) {
+        const HTTPHeaderView entry = headers.at(i);
+        if (equalsLowerAscii(entry.name, "content-length") ||
+            equalsLowerAscii(entry.name, "connection") ||
+            equalsLowerAscii(entry.name, "transfer-encoding")) {
+            continue;
+        }
+        headerBytes += entry.name.size() + 2 + entry.value.size() + 2;
+    }
+    const size_t bodySize = body.size();
+    const size_t total = headerBytes + bodySize;
+    if (total > capacity) return 0;
+    char* cursor = out;
+    cursor = writeLiteralBytes(cursor, "HTTP/1.1 ");
+    cursor = writeDecimal(cursor, static_cast<unsigned long long>(code));
+    *cursor++ = ' ';
+    if (!reason.empty()) {
+        httpCopyBytes(cursor, reason.data(), reason.size());
+        cursor += reason.size();
+    }
+    cursor = writeLiteralBytes(cursor, "\r\n");
+    for (size_t i = 0; i < headers.size(); ++i) {
+        const HTTPHeaderView entry = headers.at(i);
+        if (equalsLowerAscii(entry.name, "content-length") ||
+            equalsLowerAscii(entry.name, "connection") ||
+            equalsLowerAscii(entry.name, "transfer-encoding")) {
+            continue;
+        }
+        httpCopyBytes(cursor, entry.name.data(), entry.name.size());
+        cursor += entry.name.size();
+        cursor = writeLiteralBytes(cursor, ": ");
+        httpCopyBytes(cursor, entry.value.data(), entry.value.size());
+        cursor += entry.value.size();
+        cursor = writeLiteralBytes(cursor, "\r\n");
+    }
+    cursor = writeLiteralBytes(cursor, "Content-Length: ");
+    cursor = writeDecimal(cursor, static_cast<unsigned long long>(bodySize));
+    if (keepAlive) {
+        cursor = writeLiteralBytes(cursor, "\r\nConnection: keep-alive\r\n\r\n");
+    } else {
+        cursor = writeLiteralBytes(cursor, "\r\nConnection: close\r\n\r\n");
+    }
+    if (bodySize != 0) {
+        httpCopyBytes(cursor, body.data(), bodySize);
+        cursor += bodySize;
+    }
+    return static_cast<size_t>(cursor - out);
+}
+
 std::string HTTPResponse::build(bool keepAlive) const {
     std::string out;
     buildInto(out, keepAlive);
@@ -599,24 +863,16 @@ void HTTPServer::registerStaticRoute(const std::string& method, const std::strin
                                                          std::string_view incoming) {
     const size_t length = incoming.size();
     if (cached.size() != length) return false;
-    const char* a = cached.data();
-    const char* b = incoming.data();
-    switch (length) {
-        case 0: return true;
-        case 1: return a[0] == b[0];
-        case 2: return (a[0] == b[0]) & (a[1] == b[1]);
-        case 3: return (a[0] == b[0]) & (a[1] == b[1]) & (a[2] == b[2]);
-        case 4: return (a[0] == b[0]) & (a[1] == b[1]) & (a[2] == b[2]) & (a[3] == b[3]);
-        case 5: return (a[0] == b[0]) & (a[1] == b[1]) & (a[2] == b[2]) & (a[3] == b[3]) &
-                       (a[4] == b[4]);
-        case 6: return (a[0] == b[0]) & (a[1] == b[1]) & (a[2] == b[2]) & (a[3] == b[3]) &
-                       (a[4] == b[4]) & (a[5] == b[5]);
-        case 7: return (a[0] == b[0]) & (a[1] == b[1]) & (a[2] == b[2]) & (a[3] == b[3]) &
-                       (a[4] == b[4]) & (a[5] == b[5]) & (a[6] == b[6]);
-        case 8: return (a[0] == b[0]) & (a[1] == b[1]) & (a[2] == b[2]) & (a[3] == b[3]) &
-                       (a[4] == b[4]) & (a[5] == b[5]) & (a[6] == b[6]) & (a[7] == b[7]);
-        default: return std::memcmp(a, b, length) == 0;
+    if (length == 0) return true;
+    if (length <= 8) {
+        uint64_t a = 0;
+        uint64_t b = 0;
+        std::memcpy(&a, cached.data(), 8);
+        std::memcpy(&b, incoming.data(), 8);
+        const uint64_t mask = length == 8 ? ~0ULL : ((1ULL << (length * 8)) - 1ULL);
+        return ((a ^ b) & mask) == 0;
     }
+    return std::memcmp(cached.data(), incoming.data(), length) == 0;
 }
 
 void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
@@ -683,8 +939,11 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
 }
 
 [[gnu::always_inline]] static inline void assignStringBytes(std::string& target, const char* data, size_t length) {
-    if (target.size() != length) target.resize(length);
-    if (length > 0) httpCopyBytes(target.data(), data, length);
+    target.assign(data, length);
+}
+
+[[gnu::always_inline]] static inline void assignBodyBytes(HTTPBody& target, const char* data, size_t length) {
+    target.assign(data, length);
 }
 
 [[gnu::always_inline]] static inline size_t findByteFast(const char* data, size_t length,
@@ -707,6 +966,13 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
             mask &= ~((1u << (i - tailStart)) - 1u);
             if (mask != 0) return tailStart + static_cast<size_t>(__builtin_ctz(mask));
             return std::string_view::npos;
+        }
+        while (i + 8 <= length) {
+            const __m128i block = _mm_loadl_epi64(
+                reinterpret_cast<const __m128i*>(data + i));
+            uint32_t mask = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(block, target))) & 0xFFu;
+            if (mask != 0) return i + static_cast<size_t>(__builtin_ctz(mask));
+            i += 8;
         }
         for (; i < length; ++i) {
             if (static_cast<unsigned char>(data[i]) == needle) return i;
@@ -747,7 +1013,8 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
         const size_t tailStart = size - 16;
         const __m128i block = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + tailStart));
         uint32_t mask = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(block, lf)));
-        mask &= ~((1u << (pos - tailStart)) - 1u);
+        const size_t skip = pos - tailStart;
+        if (skip < 32) mask &= ~((1u << skip) - 1u);
         while (mask != 0) {
             size_t index = tailStart + static_cast<size_t>(__builtin_ctz(mask));
             if (index > start && index <= limit && data[index - 1] == '\r') return index - 1;
@@ -770,67 +1037,93 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
     return findCRLFFrom(text.data(), text.size(), start);
 }
 
-[[gnu::always_inline]] static inline size_t findHeaderTerminator(std::string_view text) {
-    const char* data = text.data();
-    const size_t size = text.size();
-    if (size < 4) return std::string_view::npos;
-    const size_t limit = size - 3;
+[[gnu::always_inline]] static inline void scanHeaderLine(const char* data, size_t size,
+                                                             size_t start, size_t& lineEndOut,
+                                                             size_t& colonOut,
+                                                             size_t& nextCursorOut) {
+    size_t pos = start;
+    size_t lineEnd = size;
+    size_t colon = std::string_view::npos;
+    bool foundEnd = false;
 #if defined(__x86_64__)
-    const __m128i cr = _mm_set1_epi8('\r');
-    size_t pos = 0;
-    while (pos < limit) {
-        if (pos + 16 <= size) {
-            const __m128i block = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + pos));
-            uint32_t mask = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(block, cr)));
-            while (mask != 0) {
-                size_t index = pos + static_cast<size_t>(__builtin_ctz(mask));
-                if (index < limit && data[index + 1] == '\n' &&
-                    data[index + 2] == '\r' && data[index + 3] == '\n') {
-                    return index;
-                }
-                mask &= mask - 1;
+    const __m128i colonVec = _mm_set1_epi8(':');
+    const __m128i crVec = _mm_set1_epi8('\r');
+    auto processChunk = [&](size_t base, uint32_t colonMask, uint32_t crMask) {
+        size_t chunkEnd = std::string_view::npos;
+        while (crMask != 0) {
+            size_t index = base + static_cast<size_t>(__builtin_ctz(crMask));
+            if (index + 1 < size && data[index + 1] == '\n') {
+                chunkEnd = index;
+                break;
             }
-            pos += 16;
-            continue;
+            crMask &= crMask - 1;
         }
-        if (size >= 16) {
-            const size_t tailStart = size - 16;
-            const __m128i block = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + tailStart));
-            uint32_t mask = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(block, cr)));
-            const size_t skip = pos - tailStart;
-            if (skip < 32) mask &= ~((1u << skip) - 1u);
-            while (mask != 0) {
-                size_t index = tailStart + static_cast<size_t>(__builtin_ctz(mask));
-                if (index < limit && data[index + 1] == '\n' &&
-                    data[index + 2] == '\r' && data[index + 3] == '\n') {
-                    return index;
-                }
-                mask &= mask - 1;
-            }
-            return std::string_view::npos;
+        if (colon == std::string_view::npos && colonMask != 0) {
+            size_t index = base + static_cast<size_t>(__builtin_ctz(colonMask));
+            if (chunkEnd == std::string_view::npos || index < chunkEnd) colon = index;
         }
-        for (; pos < limit; ++pos) {
-            if (data[pos] == '\r' && data[pos + 1] == '\n' &&
-                data[pos + 2] == '\r' && data[pos + 3] == '\n') {
-                return pos;
-            }
+        if (chunkEnd != std::string_view::npos) {
+            lineEnd = chunkEnd;
+            foundEnd = true;
         }
-        return std::string_view::npos;
+    };
+    while (pos + 16 <= size) {
+        const __m128i block = _mm_loadu_si128(reinterpret_cast<const __m128i*>(data + pos));
+        const uint32_t colonMask = static_cast<uint32_t>(
+            _mm_movemask_epi8(_mm_cmpeq_epi8(block, colonVec)));
+        const uint32_t crMask = static_cast<uint32_t>(
+            _mm_movemask_epi8(_mm_cmpeq_epi8(block, crVec)));
+        processChunk(pos, colonMask, crMask);
+        if (foundEnd) break;
+        pos += 16;
     }
-    return std::string_view::npos;
+    if (!foundEnd && pos < size && size >= 16) {
+        const size_t tailStart = size - 16;
+        const __m128i block = _mm_loadu_si128(
+            reinterpret_cast<const __m128i*>(data + tailStart));
+        uint32_t colonMask = static_cast<uint32_t>(
+            _mm_movemask_epi8(_mm_cmpeq_epi8(block, colonVec)));
+        uint32_t crMask = static_cast<uint32_t>(
+            _mm_movemask_epi8(_mm_cmpeq_epi8(block, crVec)));
+        size_t skip = pos > tailStart ? pos - tailStart : 0;
+        if (skip >= 16) {
+            colonMask = 0;
+            crMask = 0;
+        } else if (skip > 0) {
+            uint32_t keep = ~0u << skip;
+            colonMask &= keep;
+            crMask &= keep;
+        }
+        processChunk(tailStart, colonMask, crMask);
+    }
+    if (!foundEnd && pos < size && size < 16) {
+        for (size_t index = pos; index < size; ++index) {
+            char c = data[index];
+            if (colon == std::string_view::npos && c == ':') colon = index;
+            if (c == '\r' && index + 1 < size && data[index + 1] == '\n') {
+                lineEnd = index;
+                foundEnd = true;
+                break;
+            }
+        }
+    }
 #else
-    size_t pos = 0;
-    while (pos < limit) {
-        const void* found = std::memchr(data + pos, '\r', limit - pos);
-        if (!found) return std::string_view::npos;
-        size_t index = static_cast<size_t>(static_cast<const char*>(found) - data);
-        if (data[index + 1] == '\n' && data[index + 2] == '\r' && data[index + 3] == '\n') {
-            return index;
+    for (size_t index = pos; index < size; ++index) {
+        char c = data[index];
+        if (colon == std::string_view::npos && c == ':') colon = index;
+        if (c == '\r' && index + 1 < size && data[index + 1] == '\n') {
+            lineEnd = index;
+            foundEnd = true;
+            break;
         }
-        pos = index + 1;
     }
-    return std::string_view::npos;
 #endif
+    if (foundEnd && colon != std::string_view::npos && colon > lineEnd) {
+        colon = std::string_view::npos;
+    }
+    lineEndOut = lineEnd;
+    colonOut = colon;
+    nextCursorOut = foundEnd ? lineEnd + 2 : size;
 }
 
 [[gnu::noinline]] static size_t parseQueryInto(std::string_view queryStr, HTTPRequest& req) {
@@ -876,13 +1169,15 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
     return queryCount;
 }
 
-bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
-                                    HTTPRequestHead& head, int& errorStatus,
-                                    ResolvedRoute& routeOut) const {
+HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
+    std::string_view raw, HTTPRequest& req, HTTPRequestHead& head, int& errorStatus,
+    ResolvedRoute& routeOut, size_t& bodyStartOut) const {
     head = HTTPRequestHead{};
     const size_t rawSize = raw.size();
+    if (rawSize == 0) return RequestHeadResult::Incomplete;
+    const char* rawData = raw.data();
     size_t lineEnd = findCRLF(raw);
-    if (lineEnd == std::string_view::npos) lineEnd = rawSize;
+    if (lineEnd == std::string_view::npos) return RequestHeadResult::Incomplete;
     std::string_view requestLine = raw.substr(0, lineEnd);
     size_t firstSpace = findChar(requestLine, ' ');
     size_t secondSpace = firstSpace == std::string_view::npos
@@ -891,27 +1186,27 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
         firstSpace == 0 || secondSpace == firstSpace + 1 ||
         secondSpace + 1 >= requestLine.size()) {
         errorStatus = 400;
-        return false;
+        return RequestHeadResult::Error;
     }
     std::string_view methodView = requestLine.substr(0, firstSpace);
     std::string_view target = requestLine.substr(firstSpace + 1, secondSpace - firstSpace - 1);
     std::string_view version = requestLine.substr(secondSpace + 1);
     if (!isValidToken(methodView) || methodView.size() > 32) {
         errorStatus = 400;
-        return false;
+        return RequestHeadResult::Error;
     }
     if (target.empty() || target.size() > 8192 || (target[0] != '/' && target != "*")) {
         errorStatus = 400;
-        return false;
+        return RequestHeadResult::Error;
     }
     bool http11 = version.size() == 8 && std::memcmp(version.data(), "HTTP/1.1", 8) == 0;
     bool http10 = version.size() == 8 && std::memcmp(version.data(), "HTTP/1.0", 8) == 0;
     if (!http11 && !http10) {
         errorStatus = 400;
-        return false;
+        return RequestHeadResult::Error;
     }
     head.http11 = http11;
-    size_t cursor = lineEnd == rawSize ? rawSize : lineEnd + 2;
+    size_t cursor = lineEnd + 2;
 
     size_t queryPos;
     if (target.size() <= 16) {
@@ -925,17 +1220,6 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
     std::string_view pathView = queryPos == std::string_view::npos
         ? target : target.substr(0, queryPos);
     resolveRoute(methodView, pathView, routeOut);
-    if (routeOut.requestFieldMask & 1) {
-        assignStringBytes(req.method, methodView.data(), methodView.size());
-    }
-    if (routeOut.requestFieldMask & 2) {
-        assignStringBytes(req.path, pathView.data(), pathView.size());
-    }
-    size_t queryCount = 0;
-    if (queryPos != std::string_view::npos) {
-        queryCount = parseQueryInto(target.substr(queryPos + 1), req);
-    }
-    if (req.query.size() != queryCount) req.query.resize(queryCount);
     const bool storeHeaders = (routeOut.requestFieldMask & 8) != 0;
 
     bool haveContentLength = false;
@@ -946,38 +1230,71 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
     size_t headerCount = 0;
     char loweredStack[128];
     std::string loweredHeap;
-    const char* rawData = raw.data();
+    bool headersComplete = false;
     while (cursor < rawSize) {
-        size_t lineStart = cursor;
-        size_t nextEnd = findCRLF(raw, cursor);
-        size_t lineSize = 0;
-        if (nextEnd == std::string_view::npos) {
-            lineSize = rawSize - lineStart;
-            cursor = rawSize;
-        } else {
-            lineSize = nextEnd - lineStart;
-            cursor = nextEnd + 2;
+        if (cursor + 1 < rawSize && rawData[cursor] == '\r' && rawData[cursor + 1] == '\n') {
+            bodyStartOut = cursor + 2;
+            headersComplete = true;
+            break;
         }
-        if (lineSize == 0) break;
+        size_t lineStart = cursor;
+        size_t lineEndPos = rawSize;
+        size_t colonAbs = std::string_view::npos;
+        size_t nextCursor = rawSize;
+        scanHeaderLine(rawData, rawSize, cursor, lineEndPos, colonAbs, nextCursor);
+        size_t lineSize = lineEndPos - lineStart;
+        if (lineEndPos == rawSize) {
+            return RequestHeadResult::Incomplete;
+        }
+        cursor = nextCursor;
         const char* line = rawData + lineStart;
-        size_t colon = findByteFast(line, lineSize, ':');
+        size_t colon = colonAbs == std::string_view::npos
+            ? std::string_view::npos : colonAbs - lineStart;
         if (colon == std::string_view::npos || colon == 0) {
             errorStatus = 400;
-            return false;
+            return RequestHeadResult::Error;
         }
-        if (!isValidTokenRange(line, colon)) {
+        std::string_view nameView(line, colon);
+        enum class HeaderKind { Unknown, Host, Connection, ContentLength, TransferEncoding, ContentType };
+        HeaderKind kind = HeaderKind::Unknown;
+        switch (colon) {
+            case 4:
+                if (equalsLowerAscii(nameView, "host")) kind = HeaderKind::Host;
+                break;
+            case 10:
+                if (equalsLowerAscii(nameView, "connection")) kind = HeaderKind::Connection;
+                break;
+            case 12:
+                if (equalsLowerAscii(nameView, "content-type")) kind = HeaderKind::ContentType;
+                break;
+            case 14:
+                if (equalsLowerAscii(nameView, "content-length")) kind = HeaderKind::ContentLength;
+                break;
+            case 17:
+                if (equalsLowerAscii(nameView, "transfer-encoding")) kind = HeaderKind::TransferEncoding;
+                break;
+            default:
+                break;
+        }
+        if (kind == HeaderKind::Unknown &&
+            !isValidTokenRangeFast(line, colon, rawSize - lineStart)) {
             errorStatus = 400;
-            return false;
+            return RequestHeadResult::Error;
         }
         size_t valueBegin = colon + 1;
         size_t valueEnd = lineSize;
         if (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) {
             ++valueBegin;
-            while (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) ++valueBegin;
+            if (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) {
+                do {
+                    ++valueBegin;
+                } while (valueBegin < valueEnd &&
+                         (line[valueBegin] == ' ' || line[valueBegin] == '\t'));
+            }
         }
         if (!isValidHeaderValueRange(line + valueBegin, valueEnd - valueBegin)) {
             errorStatus = 400;
-            return false;
+            return RequestHeadResult::Error;
         }
         if (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t')) {
             do {
@@ -987,73 +1304,67 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
         std::string_view name(line, colon);
         std::string_view value(line + valueBegin, valueEnd - valueBegin);
         size_t nameSize = colon;
-        switch (nameSize) {
-            case 4:
-                if (equalsLowerAscii(name, "host")) {
-                    if (haveHost) {
-                        errorStatus = 400;
-                        return false;
-                    }
-                    haveHost = true;
+        switch (kind) {
+            case HeaderKind::Host:
+                if (haveHost) {
+                    errorStatus = 400;
+                    return RequestHeadResult::Error;
                 }
+                haveHost = true;
                 break;
-            case 10:
-                if (equalsLowerAscii(name, "connection")) {
-                    if (containsLowerAsciiToken(value, "close")) head.connectionClose = true;
-                    if (containsLowerAsciiToken(value, "keep-alive")) head.connectionKeepAlive = true;
+            case HeaderKind::Connection:
+                if (containsLowerAsciiToken(value, "close")) head.connectionClose = true;
+                if (containsLowerAsciiToken(value, "keep-alive")) head.connectionKeepAlive = true;
+                break;
+            case HeaderKind::ContentLength: {
+                const size_t valueSize = value.size();
+                if (valueSize == 0) {
+                    errorStatus = 400;
+                    return RequestHeadResult::Error;
                 }
-                break;
-            case 14:
-                if (equalsLowerAscii(name, "content-length")) {
-                    const size_t valueSize = value.size();
-                    if (valueSize == 0) {
-                        errorStatus = 400;
-                        return false;
-                    }
-                    size_t parsed = 0;
-                    if (valueSize <= 18) {
-                        for (size_t i = 0; i < valueSize; ++i) {
-                            unsigned char ch = static_cast<unsigned char>(value[i]);
-                            if (ch < '0' || ch > '9') {
-                                errorStatus = 400;
-                                return false;
-                            }
-                            parsed = parsed * 10 + static_cast<size_t>(ch - '0');
+                size_t parsed = 0;
+                if (valueSize <= 18) {
+                    for (size_t i = 0; i < valueSize; ++i) {
+                        unsigned char ch = static_cast<unsigned char>(value[i]);
+                        if (ch < '0' || ch > '9') {
+                            errorStatus = 400;
+                            return RequestHeadResult::Error;
                         }
-                    } else {
-                        for (size_t i = 0; i < valueSize; ++i) {
-                            unsigned char ch = static_cast<unsigned char>(value[i]);
-                            if (ch < '0' || ch > '9') {
-                                errorStatus = 400;
-                                return false;
-                            }
-                            size_t digit = static_cast<size_t>(ch - '0');
-                            if (parsed > (std::numeric_limits<size_t>::max() - digit) / 10) {
-                                errorStatus = 400;
-                                return false;
-                            }
-                            parsed = parsed * 10 + digit;
+                        parsed = parsed * 10 + static_cast<size_t>(ch - '0');
+                    }
+                } else {
+                    for (size_t i = 0; i < valueSize; ++i) {
+                        unsigned char ch = static_cast<unsigned char>(value[i]);
+                        if (ch < '0' || ch > '9') {
+                            errorStatus = 400;
+                            return RequestHeadResult::Error;
                         }
+                        size_t digit = static_cast<size_t>(ch - '0');
+                        if (parsed > (std::numeric_limits<size_t>::max() - digit) / 10) {
+                            errorStatus = 400;
+                            return RequestHeadResult::Error;
+                        }
+                        parsed = parsed * 10 + digit;
                     }
-                    if (haveContentLength && parsed != contentLength) {
-                        errorStatus = 400;
-                        return false;
-                    }
-                    haveContentLength = true;
-                    contentLength = parsed;
                 }
-                break;
-            case 17:
-                if (equalsLowerAscii(name, "transfer-encoding")) {
-                    haveTransferEncoding = true;
-                    if (!equalsLowerAscii(value, "chunked")) {
-                        errorStatus = 400;
-                        return false;
-                    }
-                    chunked = true;
+                if (haveContentLength && parsed != contentLength) {
+                    errorStatus = 400;
+                    return RequestHeadResult::Error;
                 }
+                haveContentLength = true;
+                contentLength = parsed;
                 break;
-            default:
+            }
+            case HeaderKind::TransferEncoding:
+                haveTransferEncoding = true;
+                if (!equalsLowerAscii(value, "chunked")) {
+                    errorStatus = 400;
+                    return RequestHeadResult::Error;
+                }
+                chunked = true;
+                break;
+            case HeaderKind::ContentType:
+            case HeaderKind::Unknown:
                 break;
         }
         if (!storeHeaders) continue;
@@ -1088,19 +1399,36 @@ bool HTTPServer::parseRequestHead(std::string_view raw, HTTPRequest& req,
             ++headerCount;
         }
     }
+    if (!headersComplete) return RequestHeadResult::Incomplete;
+    if (maxHeaderBytes_ != 0 && bodyStartOut > maxHeaderBytes_) {
+        errorStatus = 431;
+        return RequestHeadResult::Error;
+    }
     if (storeHeaders && req.headers.size() != headerCount) req.headers.resize(headerCount);
     if (haveTransferEncoding && haveContentLength) {
         errorStatus = 400;
-        return false;
+        return RequestHeadResult::Error;
     }
     head.chunked = haveTransferEncoding && chunked;
     head.contentLength = contentLength;
     head.keepAlive = head.http11 ? !head.connectionClose : head.connectionKeepAlive;
-    return true;
+    if (routeOut.requestFieldMask & 1) {
+        assignStringBytes(req.method, methodView.data(), methodView.size());
+    }
+    if (routeOut.requestFieldMask & 2) {
+        assignStringBytes(req.path, pathView.data(), pathView.size());
+    }
+    size_t queryCount = 0;
+    if (queryPos != std::string_view::npos) {
+        queryCount = parseQueryInto(target.substr(queryPos + 1), req);
+    }
+    if (req.query.size() != queryCount) req.query.resize(queryCount);
+    return RequestHeadResult::Complete;
 }
 
-bool HTTPServer::sendResponse(int clientSocket, const std::string& response, int64_t timeoutMs) {
-    size_t sent = sendAllWithTimeout(clientSocket, response.data(), response.size(), timeoutMs);
+bool HTTPServer::sendResponseRaw(int clientSocket, const char* response, size_t length,
+                                 int64_t timeoutMs) {
+    size_t sent = sendAllWithTimeout(clientSocket, response, length, timeoutMs);
     if (sent > 0) {
         if (activeWorkerCounters_) {
             WorkerCounters* counters = activeWorkerCounters_;
@@ -1111,7 +1439,11 @@ bool HTTPServer::sendResponse(int clientSocket, const std::string& response, int
             fallbackBytesOut_.fetch_add(static_cast<int64_t>(sent));
         }
     }
-    return sent == response.size();
+    return sent == length;
+}
+
+bool HTTPServer::sendResponse(int clientSocket, const std::string& response, int64_t timeoutMs) {
+    return sendResponseRaw(clientSocket, response.data(), response.size(), timeoutMs);
 }
 
 void HTTPServer::startWorkers() {
@@ -1297,10 +1629,10 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
 
     char buffer[8192];
     std::string& rawRequest = conn.rawRequest;
-    thread_local std::string responseBuffer;
+    thread_local RawResponseBuffer responseBuffer;
     thread_local HTTPRequest req;
     HTTPRequestHead head;
-    size_t headerEnd = std::string::npos;
+    size_t bodyStart = 0;
     req.body.clear();
     bool headersParsed = false;
     bool invalidRequest = false;
@@ -1314,25 +1646,14 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
     int64_t requestDeadline = 0;
 
     while (true) {
-        if (!headersParsed) {
-            headerEnd = findHeaderTerminator(rawRequest);
-            if (headerEnd == std::string::npos && maxHeaderBytes_ != 0 &&
-                rawRequest.size() > maxHeaderBytes_) {
+        if (!headersParsed && !rawRequest.empty()) {
+            RequestHeadResult headResult = parseRequestHead(
+                std::string_view(rawRequest), req, head, errorStatus, route, bodyStart);
+            if (headResult == RequestHeadResult::Error) {
                 invalidRequest = true;
-                errorStatus = 431;
                 break;
             }
-            if (headerEnd != std::string::npos) {
-                if (maxHeaderBytes_ != 0 && headerEnd + 4 > maxHeaderBytes_) {
-                    invalidRequest = true;
-                    errorStatus = 431;
-                    break;
-                }
-                if (!parseRequestHead(std::string_view(rawRequest.data(), headerEnd),
-                                      req, head, errorStatus, route)) {
-                    invalidRequest = true;
-                    break;
-                }
+            if (headResult == RequestHeadResult::Complete) {
                 if (maxBodyBytes_ != 0 && head.contentLength > maxBodyBytes_) {
                     invalidRequest = true;
                     errorStatus = 413;
@@ -1341,13 +1662,18 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                 headersParsed = true;
                 chunked = head.chunked;
                 contentLength = head.contentLength;
+            } else if (maxHeaderBytes_ != 0 && rawRequest.size() > maxHeaderBytes_) {
+                invalidRequest = true;
+                errorStatus = 431;
+                break;
             }
         }
         bool complete = false;
         if (headersParsed) {
             if (chunked) {
-                std::string bodyRaw = rawRequest.substr(headerEnd + 4);
-                auto result = decodeChunkedBody(bodyRaw, req.body, maxBodyBytes_, chunkConsumed);
+                std::string bodyRaw = rawRequest.substr(bodyStart);
+                std::string decodedBody;
+                auto result = decodeChunkedBody(bodyRaw, decodedBody, maxBodyBytes_, chunkConsumed);
                 if (result == ChunkDecodeResult::Invalid) {
                     invalidRequest = true;
                     errorStatus = 400;
@@ -1358,21 +1684,21 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                     errorStatus = 413;
                     break;
                 }
-                if (result == ChunkDecodeResult::Complete) complete = true;
+                if (result == ChunkDecodeResult::Complete) {
+                    assignBodyBytes(req.body, decodedBody.data(), decodedBody.size());
+                    complete = true;
+                }
                 if (maxBodyBytes_ != 0 &&
-                    rawRequest.size() > headerEnd + 4 + maxBodyBytes_ + 64 * 1024) {
+                    rawRequest.size() > bodyStart + maxBodyBytes_ + 64 * 1024) {
                     invalidRequest = true;
                     errorStatus = 413;
                     break;
                 }
-            } else {
-                size_t bodyStart = headerEnd + 4;
-                if (rawRequest.size() >= bodyStart + contentLength) {
-                    if (contentLength > 0) {
-                        assignStringBytes(req.body, rawRequest.data() + bodyStart, contentLength);
-                    }
-                    complete = true;
+            } else if (rawRequest.size() >= bodyStart + contentLength) {
+                if (contentLength > 0) {
+                    assignBodyBytes(req.body, rawRequest.data() + bodyStart, contentLength);
                 }
+                complete = true;
             }
         }
         if (complete) break;
@@ -1424,11 +1750,10 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
         }
         return 0;
     }
-    if (headerEnd == std::string::npos || rawRequest.empty() || !headersParsed) {
+    if (rawRequest.empty() || !headersParsed) {
         return 0;
     }
 
-    size_t bodyStart = headerEnd + 4;
     size_t consumed = bodyStart + (chunked ? chunkConsumed : contentLength);
     if (consumed > rawRequest.size()) consumed = rawRequest.size();
     bool keepAlive = keepAliveMaxRequests_ != 0 && head.keepAlive && running_.load() &&
@@ -1465,8 +1790,14 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
             }
         }();
 
-        res.buildInto(responseBuffer, keepAlive);
-        if (!sendResponse(clientSocket, responseBuffer, writeTimeoutMs_)) {
+        size_t responseSize = 0;
+        for (;;) {
+            char* out = responseBuffer.ensure(responseBuffer.capacity == 0 ? 4096 : responseBuffer.capacity);
+            responseSize = res.buildIntoRaw(out, responseBuffer.capacity, keepAlive);
+            if (responseSize != 0) break;
+            responseBuffer.ensure(responseBuffer.capacity * 2);
+        }
+        if (!sendResponseRaw(clientSocket, responseBuffer.data, responseSize, writeTimeoutMs_)) {
             return 0;
         }
     }
