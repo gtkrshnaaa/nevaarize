@@ -7,11 +7,11 @@ This document is the current engineering status and roadmap for the Nevaarize Li
 The runtime is verified at the following baseline on Ubuntu 26.04.1 LTS:
 
 - Golden, negative, and torture suites: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries (including `tests/golden/09_crypto_primitives.nva`).
-- Engine stability gate: `81/81` clustered checks in `tests/stability/run_stability.py` covering semantic parity, user-error isolation, resource/OOM boundaries, stress-GC, sanitizers, differential parity, and backend regression; see [Engine Stability Contract](./stability-contract.md).
+- Engine stability gate: `118/118` clustered checks in `tests/stability/run_stability.py` covering semantic parity, user-error isolation, resource/OOM boundaries, stress-GC, sanitizers, fail-closed hardening, allocation fault injection, full-grammar matrix, bounded soak, differential parity, and backend regression; see [Engine Stability Contract](./stability-contract.md).
 - Adequacy: `100/100` across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend hardening/operations (`26/26` backend checks).
 - Differential testing: `10000/10000` seeded programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer checks without mismatch.
 - Example corpus: `1266/1266` under release, stress-GC with GC invariant verification, ASan/LSan, and UBSan; Valgrind torture and backend-service example runs report zero errors and zero leaks.
-- Adversarial boundary matrix, resolver tests, low-memory failure injection, mechanical GC/codegen/bridge invariants, TSan async gate, and seeded frontend/JIT/JSON fuzz targets are part of `./scripts/test.sh verify`.
+- Adversarial boundary matrix, resolver tests, low-memory failure injection, mechanical GC/codegen/bridge/runtime-handle invariants, executable soundness model checker, TSan async/sync/HTTP/resolver gate, bounded memory soak, and seeded frontend/JIT/JSON fuzz targets are part of `./scripts/test.sh verify`.
 
 The original prototype gaps recorded in earlier revisions of this document (conservative stack scanning, missing golden/negative/differential/fuzz harnesses, monolithic inline-only JIT, silent unsupported-node fallbacks, and unbounded HTTP defaults) are closed. Current code is organized by responsibility:
 
@@ -42,8 +42,9 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 ### Verification and Supply Chain
 
 - Strict dependency guard enforces C++ stdlib-only source, allowlisted Linux/POSIX headers, forbidden manifest/build-tool scanning, and static binary linkage policy before and after builds.
-- Mechanical invariants cover GC roots/frames, codegen buffers, executable memory, and allocating bridge guard coverage (`108` guarded entrypoints).
+- Mechanical invariants cover GC roots/frames, codegen buffers, executable memory, allocating bridge guard coverage (`84` guarded entrypoints), longjmp error-path safety (`234` direct raise sites), fail-closed runtime handles (`105` invariants), and the bounded state-machine soundness model checker (`318` invariants across 47 states).
 - Docker sandbox enforces 50% free CPU/RAM budgets and swap-thrash protection for every build, test, and benchmark invocation.
+- Extended concurrency and soak gates are active: `tests/concurrency/run_tsan.py` covers async/sync/HTTP/resolver paths under ThreadSanitizer, and `tests/stability/run_soak.py` enforces bounded mixed-lifetime allocation churn under a hard GC budget and peak RSS cap.
 
 ## 3. Current Verification Commands
 
@@ -67,11 +68,10 @@ The canonical deployment and security boundary is documented in `docs/internals/
 These items are explicitly optional extensions beyond the current 100/100 backend hardening gate:
 
 1. **Default-mode benchmark recalibration**: re-run the multi-language benchmark table without `NEVAARIZE_FLOAT_REASSOC=1` and publish strict-default results alongside the existing opt-in reassociation numbers.
-2. **Extended soak and concurrency gates**: longer fuzz/soak runs, TSan coverage for HTTP/resolver/async network concurrency, and long-lived mixed-lifetime allocation soak tests under a hard memory cap.
-3. **HTTP transport extensions**: optional keep-alive/connection reuse, streaming/chunked responses, and a documented reverse-proxy plus Unix-socket deployment profile. TLS remains outside the zero-dependency runtime boundary.
-4. **External system adapters**: database, cache, queue, and third-party HTTPS integrations remain sidecar or in-tree protocol work; the runtime stays stateless and zero-dependency.
-5. **Roadmap product backlog**: `todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md` tracks 245 algorithm examples pending issue provisioning, separate from runtime/backend hardening.
+2. **HTTP transport extensions**: optional keep-alive/connection reuse, streaming/chunked responses, and a documented reverse-proxy plus Unix-socket deployment profile. TLS remains outside the zero-dependency runtime boundary.
+3. **External system adapters**: database, cache, queue, and third-party HTTPS integrations remain sidecar or in-tree protocol work; the runtime stays stateless and zero-dependency.
+4. **Roadmap product backlog**: `todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md` tracks 245 algorithm examples pending issue provisioning, separate from runtime/backend hardening.
 
 ## 5. Acceptance Gates
 
-Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, adequacy `100/100`, engine stability `81/81`, backend gate, differential, fuzzing, invariants, resolver, failure injection, Valgrind, TSan async, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.
+Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.

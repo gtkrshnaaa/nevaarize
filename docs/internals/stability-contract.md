@@ -23,7 +23,7 @@ User errors and resource exhaustion are not engine faults when they produce a no
 
 ## 3. Stability Clusters
 
-The single test entrypoint is `tests/stability/run_stability.py`. It runs six clusters and requires all checks to pass.
+The single test entrypoint is `tests/stability/run_stability.py`. It runs ten clusters and requires all checks to pass.
 
 | Cluster | Fixtures and checks | What it proves |
 |:---|:---|:---|
@@ -31,6 +31,10 @@ The single test entrypoint is `tests/stability/run_stability.py`. It runs six cl
 | `user-error-isolation` | `tests/stability/fixtures/invalid/` cases for undefined variables, syntax errors, missing imports, uncaught throws, and division by zero on release, stress-GC, ASan, and UBSan binaries | User mistakes produce clean nonzero diagnostics (1..127), never crashes, signals, or sanitizer leaks |
 | `resource-contract` | Catchable OOM and low-memory liveness fixtures across release, no-opt, stress-GC, ASan, and UBSan; release plus stress-GC failure injection; parser/call-depth/JSON/buffer/handle/OOM policy fixtures | Memory and policy exhaustion become catchable or deterministic policy outcomes without engine failure or leaked C++ stack allocations |
 | `stress-and-sanitizers` | All valid fixtures under stress-GC with `NEVAARIZE_GC_VERIFY=1`, ASan with leak detection, and UBSan | GC rooting, collection, and memory-safety invariants hold on normal and allocation-churn programs |
+| `fail-closed-hardening` | Malformed value/type, malformed handle, and invalid state fixtures across release, no-opt JIT, stress-GC, ASan, and UBSan | Runtime helpers reject malformed inputs and invalid states without crashes, leaks, or sanitizer findings |
+| `allocation-fault-injection` | Debug-only `NEVAARIZE_FAIL_ALLOC_AT` sweep across stability fixtures under ASan/LSan plus stress-GC and release-ignores-injection checks | Every injected allocation failure yields success, catchable OOM, or clean user error with no leak or engine fault |
+| `full-grammar-matrix` | Six grammar/stdlib matrix programs across release, stress-GC, ASan, and UBSan with three-mode parity on release and JIT/no-opt parity on sanitizers | Parser statement/expression families, operators, declarations, imports, async, containers, networking, and stdlib modules stay semantically aligned |
+| `bounded-soak-and-memory` | Mixed-lifetime allocation/json/buffer/view/stream/async soak under a hard GC memory budget on release, no-opt, stress-GC, and ASan with peak RSS bound | Long-lived mixed allocation lifetimes stay bounded and leak-free without exceeding memory ceilings |
 | `differential-parity` | 250 seeded synthesized programs checked against Python oracle, no-opt JIT, evaluator oracle, and IR optimizer path | No miscompilation or semantic divergence on randomized programs; full `verify` expands this to 10,000 |
 | `regression-and-backend` | Golden/negative/torture baseline suites and the HTTP backend hardening gate | Existing language and service contracts remain intact |
 
@@ -40,19 +44,26 @@ Run the gate directly inside the sandbox:
 ./scripts/test.sh stability
 ```
 
-The same cluster runner is executed inside `./scripts/test.sh verify` after sanitizer and failure-injection gates. The full verification pipeline additionally runs `1,266/1,266` examples under stress-GC, ASan/LSan, and UBSan, Valgrind leak checks, TSan concurrency checks, seeded fuzz targets, resolver tests, mechanical GC/codegen/bridge invariants, and the computational adequacy `100/100` score.
+The same cluster runner is executed inside `./scripts/test.sh verify` after sanitizer and failure-injection gates. The full verification pipeline additionally runs `1,266/1,266` examples under stress-GC, ASan/LSan, and UBSan, Valgrind leak checks, the `tests/concurrency/run_tsan.py` async/sync/HTTP/resolver TSan suite, seeded fuzz targets, resolver tests, mechanical GC/codegen/bridge/runtime-handle audits, the executable soundness model checker, and the computational adequacy `100/100` score.
 
 ## 4. Current Evidence
 
-At the completion of task 166:
+At the completion of task 167:
 
-- `./scripts/test.sh stability` passes `81/81` checks across all six clusters.
-- The gate previously exposed a real engine leak on the tensor shape-mismatch error path: a temporary `std::string` was live when the runtime longjmped to a Nevaarize catch handler. The tensor shape error formatter and array-index overflow error path now format into stack buffers before raising, so caught user errors are leak-free under LeakSanitizer.
-- `./scripts/test.sh verify` passes with adequacy `100/100`, backend `26/26`, failure injection `10/10` plus ASan `4/4`, differential `10000/10000`, and all sanitizer, fuzz, Valgrind, and TSan gates green.
+- `./scripts/test.sh stability` passes `118/118` checks across all ten clusters: valid parity `38/38`, user-error isolation `20/20`, resource contract `18/18`, stress/sanitizers `18/18`, fail-closed hardening `15/15`, allocation fault injection `1/1`, full-grammar matrix `4/4`, bounded soak `1/1`, differential parity `1/1`, and regression/backend `2/2`.
+- Longjmp error paths were audited mechanically: `tests/invariants/audit_bridge_error_paths.py` checks `234` direct raise/fail/throw sites and confirms no heap-owning locals, lock guards, or active catch frames are live at direct raise points. String/vector/IO/crypto/async-clone error paths were rewritten to validate or release resources before raising.
+- Deterministic allocation fault injection (`NEVAARIZE_FAIL_ALLOC_AT`) is compiled only under `DEBUG` and swept under ASan/LSan in `tests/stability/run_fault_injection.py`; release builds ignore it.
+- Generative coverage now includes the expanded structured JIT fuzzer, broader differential expressions, and `tests/fuzz/run_grammar_matrix.py` (`24/24` checks across six feature groups and execution modes).
+- ThreadSanitizer concurrency coverage now runs `tests/concurrency/run_tsan.py` with six checks: async/sync primitives, HTTP loopback client/server concurrency, async error/cloning, existing async concurrency/torture fixtures, and the full resolver suite under TSan. The gate exposed and fixed a data race on HTTP server listener shutdown; `HTTPServer::serverSocket_` is atomic and `stop()` joins the accept loop after detaching the listener.
+- Bounded memory soak runs `tests/stability/run_soak.py`: mixed-lifetime allocation churn under a `4 MiB` GC budget and native RSS bound on release/no-opt/stress-GC/ASan passes `4/4`.
+- Runtime helpers fail closed: `tests/invariants/audit_runtime_handles.py` checks `105` fail-closed invariants; `tests/invariants/check_soundness_model.py` explores `47` states and verifies `318` state/structural invariants; malformed value/handle/state fixtures pass across release, no-opt, stress-GC, ASan, and UBSan.
+- `./scripts/test.sh verify` passes with adequacy `100/100`, backend `26/26`, failure injection `10/10` plus ASan `4/4`, differential `10000/10000`, TSan `6/6`, and all sanitizer, fuzz, Valgrind, and example-corpus gates green.
+
+The semi-formal model and proof-obligation mapping are in [Core Soundness and Stability Model](./soundness-model.md).
 
 ## 5. Non-Claims and Boundaries
 
-- This is empirical verification through deterministic tests, differential checking, sanitizers, fuzzing, invariants, and stress execution. It is not a mechanized formal proof against every possible compiler or runtime defect, kernel bug, or hardware fault.
+- This is empirical verification plus bounded state-machine model checking, mechanical source audits, differential checking, sanitizers, fuzzing, and stress execution. It is not a mechanized formal proof against every possible compiler or runtime defect, kernel bug, or hardware fault.
 - The supported execution contract is Linux x86-64-v2 with the static release binary. Resource guarantees apply within the configured policy limits.
 - Resource-budget checks target the JIT release, stress-GC, ASan, and UBSan binaries. `--eval-oracle` is the reference semantics oracle used for differential and parity checks, not the production resource-budget path.
 - A valid program that intentionally exceeds configured limits or the available machine memory/CPU is expected to fail cleanly with a resource error; stability means that failure belongs to the resource or user-error boundary, not the engine.
