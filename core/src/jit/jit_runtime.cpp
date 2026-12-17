@@ -684,10 +684,14 @@ extern "C" void* jit_value_to_string(int64_t val, int64_t type) {
     if (type == 4) {
         return reinterpret_cast<void*>(static_cast<intptr_t>(val));
     }
-    std::string out;
-    std::unordered_set<uint64_t> active;
-    appendTypedText(val, type, out, 0, active);
-    void* result = jit_alloc_string_n(out.data(), static_cast<int64_t>(out.size()));
+    void* result = nullptr;
+    {
+        std::string out;
+        std::unordered_set<uint64_t> active;
+        appendTypedText(val, type, out, 0, active);
+        result = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!result) jit_raise_runtime_error("Out of memory while allocating string");
     return result;
 }
 
@@ -988,28 +992,43 @@ const char* jit_intern_field_name(const std::string& name) {
 extern "C" int64_t jit_struct_get_field_offset(void* fieldsPtr, const char* fieldName) {
     JITExecutionGuard guard;
     if (!fieldsPtr || !fieldName) {
-        void* err = jit_alloc_immortal_string("Invalid struct member access on nil");
-        jit_throw_from_runtime(reinterpret_cast<int64_t>(err), 4);
+        jit_raise_runtime_error("Invalid struct member access on nil");
     }
     JITStruct* st = reinterpret_cast<JITStruct*>(
         static_cast<char*>(fieldsPtr) - offsetof(JITStruct, fields));
     if (st->magic != JIT_STRUCT_MAGIC) {
-        void* err = jit_alloc_immortal_string("Member access target is not a struct");
-        jit_throw_from_runtime(reinterpret_cast<int64_t>(err), 4);
+        jit_raise_runtime_error("Member access target is not a struct");
     }
     int64_t structId = st->reserved;
-    std::lock_guard<std::mutex> lock(g_structMetaMutex);
-    if (structId <= 0 || static_cast<size_t>(structId) >= g_structFieldMaps.size()) {
-        void* err = jit_alloc_immortal_string("Unknown struct metadata descriptor");
-        jit_throw_from_runtime(reinterpret_cast<int64_t>(err), 4);
+    int64_t offset = 0;
+    int errorKind = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_structMetaMutex);
+        if (structId <= 0 || static_cast<size_t>(structId) >= g_structFieldMaps.size()) {
+            errorKind = 1;
+        } else {
+            const auto& fmap = g_structFieldMaps[static_cast<size_t>(structId)];
+            auto it = fmap.find(fieldName);
+            if (it == fmap.end()) {
+                errorKind = 2;
+            } else {
+                offset = it->second;
+            }
+        }
     }
-    const auto& fmap = g_structFieldMaps[static_cast<size_t>(structId)];
-    auto it = fmap.find(fieldName);
-    if (it == fmap.end()) {
-        void* err = jit_alloc_immortal_string(std::string("Unknown struct field: ") + fieldName);
-        jit_throw_from_runtime(reinterpret_cast<int64_t>(err), 4);
+    if (errorKind == 1) jit_raise_runtime_error("Unknown struct metadata descriptor");
+    if (errorKind == 2) {
+        char message[160];
+        size_t pos = 0;
+        auto append = [&](const char* text) {
+            while (text && *text && pos + 1 < sizeof(message)) message[pos++] = *text++;
+        };
+        append("Unknown struct field: ");
+        append(fieldName);
+        message[pos] = '\0';
+        jit_raise_runtime_error(message);
     }
-    return static_cast<int64_t>(it->second);
+    return offset;
 }
 
 extern "C" void* jit_struct_get_field_ptr(void* fieldsPtr, const char* fieldName) {
@@ -2071,6 +2090,21 @@ extern "C" void* jit_alloc_string(const char* s) {
     return jit_alloc_string_n(s, static_cast<int64_t>(len));
 }
 
+void* jit_try_alloc_string_copy(const char* data, size_t length) {
+    if (length >= (1ull << 62) || (length > 0 && !data)) return nullptr;
+    size_t totalBytes = offsetof(JITString, data) + length + 1;
+    void* mem = jitGC.allocate(totalBytes);
+    if (!mem) return nullptr;
+    JITString* str = static_cast<JITString*>(mem);
+    str->magic = JIT_STRING_MAGIC;
+    str->padding = 0;
+    str->capacity = static_cast<int64_t>(length);
+    str->length = static_cast<int64_t>(length);
+    if (length > 0) std::memcpy(str->data, data, length);
+    str->data[length] = '\0';
+    return static_cast<void*>(str->data);
+}
+
 extern "C" void jit_gc_collect() {
     bool prevInJit = in_jit_execution;
     in_jit_execution = false;
@@ -2292,10 +2326,10 @@ template <typename AllocFn>
 static void* cloneStringWithAllocator(const char* str, AllocFn&& allocFn) {
     if (!str) return nullptr;
     size_t len = std::strlen(str);
-    if (len >= (1ull << 62)) jit_raise_runtime_error("String clone length overflow");
+    if (len >= (1ull << 62)) return nullptr;
     size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(len));
     void* mem = allocFn(totalBytes);
-    if (!mem) jit_raise_runtime_error("Out of memory while cloning string");
+    if (!mem) return nullptr;
     JITString* s = reinterpret_cast<JITString*>(mem);
     s->magic = JIT_STRING_MAGIC;
     s->padding = 0;
@@ -2308,7 +2342,8 @@ static void* cloneStringWithAllocator(const char* str, AllocFn&& allocFn) {
 
 template <typename AllocFn>
 static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
-                                   std::unordered_map<uint64_t, void*>& memo) {
+                                   std::unordered_map<uint64_t, void*>& memo, bool& failed) {
+    if (failed) return nullptr;
     if (!ptr) return nullptr;
     if (nevaarize::SharedMemoryRegion::instance().isPermanent(ptr)) {
         return ptr;
@@ -2323,7 +2358,7 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
         if (s->magic == JIT_STRING_MAGIC && s->length >= 0) {
             size_t totalBytes = jit_string_alloc_bytes(s->length);
             void* mem = allocFn(totalBytes);
-            if (!mem) jit_raise_runtime_error("Out of memory while cloning string");
+            if (!mem) { failed = true; return nullptr; }
             JITString* cloned = reinterpret_cast<JITString*>(mem);
             cloned->magic = JIT_STRING_MAGIC;
             cloned->padding = 0;
@@ -2340,10 +2375,10 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
             JITArray* arr = jit_array_from_data(ptr);
             int64_t cap = arr->capacity > arr->size ? arr->capacity : arr->size;
             if (cap < 8) cap = 8;
-            if (cap > (1ll << 40)) jit_raise_runtime_error("Array clone capacity overflow");
+            if (cap > (1ll << 40)) { failed = true; return nullptr; }
             size_t totalBytes = jit_array_alloc_bytes(cap, arr->elemType);
             void* mem = allocFn(totalBytes);
-            if (!mem) jit_raise_runtime_error("Out of memory while cloning array");
+            if (!mem) { failed = true; return nullptr; }
             std::memset(mem, 0, totalBytes);
             JITArray* cloned = reinterpret_cast<JITArray*>(mem);
             cloned->magic = JIT_ARRAY_MAGIC;
@@ -2365,10 +2400,11 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
                 int64_t val = jit_array_load_value(arr, i);
                 if (mixed) dstTags[i] = et;
                 if (et == 4 || et == 5 || et == 6 || et == 7) {
-                    cloned->data[i] = reinterpret_cast<int64_t>(
-                        cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(val)),
-                                              static_cast<int64_t>(et), allocFn, memo)
-                    );
+                    void* child = cloneValueWithContext(
+                        reinterpret_cast<void*>(static_cast<intptr_t>(val)),
+                        static_cast<int64_t>(et), allocFn, memo, failed);
+                    if (failed) return nullptr;
+                    cloned->data[i] = reinterpret_cast<int64_t>(child);
                 } else {
                     cloned->data[i] = val;
                 }
@@ -2380,11 +2416,12 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
         if (rawMap->magic == JIT_MAP_MAGIC) {
             JITMap* map = jit_map_from_entries(ptr);
             if (map->capacity <= 0 || map->capacity > (1ll << 34)) {
-                jit_raise_runtime_error("Map clone capacity overflow");
+                failed = true;
+                return nullptr;
             }
             size_t totalBytes = sizeof(JITMap) + (map->capacity - 1) * sizeof(JITMapEntry);
             void* mem = allocFn(totalBytes);
-            if (!mem) jit_raise_runtime_error("Out of memory while cloning map");
+            if (!mem) { failed = true; return nullptr; }
             std::memset(mem, 0, totalBytes);
             JITMap* cloned = reinterpret_cast<JITMap*>(mem);
             cloned->magic = JIT_MAP_MAGIC;
@@ -2397,17 +2434,19 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
                 if (entry.state == 1) {
                     int8_t kt = entry.keyType;
                     if (kt == 4 || kt == 5 || kt == 6 || kt == 7) {
-                        entry.key = reinterpret_cast<int64_t>(
-                            cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(entry.key)),
-                                                  static_cast<int64_t>(kt), allocFn, memo)
-                        );
+                        void* child = cloneValueWithContext(
+                            reinterpret_cast<void*>(static_cast<intptr_t>(entry.key)),
+                            static_cast<int64_t>(kt), allocFn, memo, failed);
+                        if (failed) return nullptr;
+                        entry.key = reinterpret_cast<int64_t>(child);
                     }
                     int8_t vt = entry.valType;
                     if (vt == 4 || vt == 5 || vt == 6 || vt == 7) {
-                        entry.value = reinterpret_cast<int64_t>(
-                            cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(entry.value)),
-                                                  static_cast<int64_t>(vt), allocFn, memo)
-                        );
+                        void* child = cloneValueWithContext(
+                            reinterpret_cast<void*>(static_cast<intptr_t>(entry.value)),
+                            static_cast<int64_t>(vt), allocFn, memo, failed);
+                        if (failed) return nullptr;
+                        entry.value = reinterpret_cast<int64_t>(child);
                     }
                 }
                 cloned->entries[i] = entry;
@@ -2420,7 +2459,7 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
             size_t count = st->numFields > 0 ? static_cast<size_t>(st->numFields) : 1;
             size_t totalBytes = sizeof(JITStruct) + (count - 1) * sizeof(JITStructField);
             void* mem = allocFn(totalBytes);
-            if (!mem) jit_raise_runtime_error("Out of memory while cloning struct");
+            if (!mem) { failed = true; return nullptr; }
             std::memset(mem, 0, totalBytes);
             JITStruct* cloned = reinterpret_cast<JITStruct*>(mem);
             cloned->magic = JIT_STRUCT_MAGIC;
@@ -2431,10 +2470,11 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
                 int64_t ft = st->fields[i].type;
                 cloned->fields[i].type = ft;
                 if (ft == 4 || ft == 5 || ft == 6 || ft == 7) {
-                    cloned->fields[i].value = reinterpret_cast<int64_t>(
-                        cloneValueWithContext(reinterpret_cast<void*>(static_cast<intptr_t>(st->fields[i].value)),
-                                              ft, allocFn, memo)
-                    );
+                    void* child = cloneValueWithContext(
+                        reinterpret_cast<void*>(static_cast<intptr_t>(st->fields[i].value)),
+                        ft, allocFn, memo, failed);
+                    if (failed) return nullptr;
+                    cloned->fields[i].value = reinterpret_cast<int64_t>(child);
                 } else {
                     cloned->fields[i].value = st->fields[i].value;
                 }
@@ -2446,17 +2486,18 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
 }
 
 template <typename AllocFn>
-static void* cloneValueWithAllocator(void* ptr, int64_t type, AllocFn&& allocFn) {
+static void* cloneValueWithAllocator(void* ptr, int64_t type, AllocFn&& allocFn, bool& failed) {
+    failed = false;
     auto alloc = std::forward<AllocFn>(allocFn);
     std::unordered_map<uint64_t, void*> memo;
-    return cloneValueWithContext(ptr, type, alloc, memo);
+    return cloneValueWithContext(ptr, type, alloc, memo, failed);
 }
 
-static void* cloneForTaskArena(JITTask& task, void* ptr, int64_t type) {
+static void* cloneForTaskArena(JITTask& task, void* ptr, int64_t type, bool& failed) {
     std::lock_guard<std::mutex> lock(task.arenaMutex);
     return cloneValueWithAllocator(ptr, type, [&task](size_t bytes) {
         return nevaarize::allocateSharedTracked(bytes, task.sharedBlocks);
-    });
+    }, failed);
 }
 
 static void* cloneStringForTaskArena(JITTask& task, const char* str) {
@@ -2466,12 +2507,10 @@ static void* cloneStringForTaskArena(JITTask& task, const char* str) {
     });
 }
 
-static void* cloneToLocalGC(void* ptr, int64_t type) {
+static void* cloneToLocalGC(void* ptr, int64_t type, bool& failed) {
     return cloneValueWithAllocator(ptr, type, [](size_t bytes) -> void* {
-        void* mem = jitGC.allocate(bytes);
-        if (!mem) jit_raise_runtime_error("Out of memory while receiving async result");
-        return mem;
-    });
+        return jitGC.allocate(bytes);
+    }, failed);
 }
 
 
@@ -2491,36 +2530,67 @@ static JITTaskResult executeAsyncWorker(const std::shared_ptr<JITTask>& task,
         try {
             JITExceptionValue ret = fn(rawArgs, argCount);
             int64_t safeVal = ret.val;
+            bool cloneFailed = false;
             if (ret.type == 4 || ret.type == 5 || ret.type == 6 || ret.type == 7) {
                 safeVal = reinterpret_cast<int64_t>(
-                    cloneForTaskArena(*task, reinterpret_cast<void*>(ret.val), ret.type)
+                    cloneForTaskArena(*task, reinterpret_cast<void*>(ret.val), ret.type, cloneFailed)
                 );
             }
-            result.val = safeVal;
-            result.type = ret.type;
-            result.hasError = false;
+            if (cloneFailed) {
+                result.hasError = true;
+                result.errorType = 4;
+                void* msg = jit_alloc_immortal_string("Out of memory while returning async result");
+                result.errorVal = reinterpret_cast<int64_t>(msg);
+                if (!result.errorVal) result.errorType = 3;
+                result.errorMsg = "Out of memory while returning async result";
+            } else {
+                result.val = safeVal;
+                result.type = ret.type;
+                result.hasError = false;
+            }
         } catch (const std::exception& e) {
             result.hasError = true;
             result.errorType = 4;
-            result.errorVal = reinterpret_cast<int64_t>(cloneStringForTaskArena(*task, e.what()));
+            void* msg = cloneStringForTaskArena(*task, e.what());
+            if (!msg) msg = jit_alloc_immortal_string(e.what());
+            result.errorVal = reinterpret_cast<int64_t>(msg);
+            if (!result.errorVal) result.errorType = 3;
             result.errorMsg = e.what();
         } catch (...) {
             result.hasError = true;
             result.errorType = 4;
-            result.errorVal = reinterpret_cast<int64_t>(cloneStringForTaskArena(*task, "Unknown runtime exception in async task"));
+            void* msg = cloneStringForTaskArena(*task, "Unknown runtime exception in async task");
+            if (!msg) msg = jit_alloc_immortal_string("Unknown runtime exception in async task");
+            result.errorVal = reinterpret_cast<int64_t>(msg);
+            if (!result.errorVal) result.errorType = 3;
             result.errorMsg = "Unknown runtime exception in async task";
         }
     } else {
         result.hasError = true;
-        result.errorType = current_exception_type;
-        result.errorVal = reinterpret_cast<int64_t>(
-            cloneForTaskArena(*task, reinterpret_cast<void*>(current_exception_val), current_exception_type)
-        );
+        if (current_exception_type == 4 || current_exception_type == 5 ||
+            current_exception_type == 6 || current_exception_type == 7) {
+            bool cloneFailed = false;
+            void* cloned = cloneForTaskArena(
+                *task, reinterpret_cast<void*>(current_exception_val), current_exception_type, cloneFailed);
+            if (cloneFailed) {
+                void* msg = jit_alloc_immortal_string("Out of memory while cloning async exception");
+                result.errorType = 4;
+                result.errorVal = reinterpret_cast<int64_t>(msg);
+                if (!result.errorVal) result.errorType = 3;
+                result.errorMsg = "Out of memory while cloning async exception";
+            } else {
+                result.errorType = current_exception_type;
+                result.errorVal = reinterpret_cast<int64_t>(cloned);
+            }
+        } else {
+            result.errorType = current_exception_type;
+            result.errorVal = current_exception_val;
+        }
         if (current_exception_type == 4 && current_exception_val != 0) {
             JITString* s = reinterpret_cast<JITString*>(
                 reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
             result.errorMsg = std::string(s->data, s->length);
-        } else {
+        } else if (result.errorMsg.empty()) {
             result.errorMsg = "Task threw exception: " + std::to_string(current_exception_val);
         }
     }
@@ -2546,34 +2616,45 @@ extern "C" void* jit_async_spawn(void* funcPtr) {
 
 extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, int64_t argCount) {
     JITExecutionGuard guard;
-    auto task = std::make_shared<JITTask>();
-    std::vector<int64_t> clonedArgs;
-    if (argCount > 0 && argsBuf) {
-        clonedArgs.resize(static_cast<size_t>(argCount) * 2);
-        for (int64_t i = 0; i < argCount; ++i) {
-            int64_t v = argsBuf[2 * i];
-            int64_t t = argsBuf[2 * i + 1];
-            if (t == 4 || t == 5 || t == 6 || t == 7) {
-                v = reinterpret_cast<int64_t>(
-                    cloneForTaskArena(*task, reinterpret_cast<void*>(v), t)
-                );
+    void* taskPtr = nullptr;
+    bool cloneFailed = false;
+    {
+        auto task = std::make_shared<JITTask>();
+        std::vector<int64_t> clonedArgs;
+        if (argCount > 0 && argsBuf) {
+            clonedArgs.resize(static_cast<size_t>(argCount) * 2);
+            for (int64_t i = 0; i < argCount; ++i) {
+                int64_t v = argsBuf[2 * i];
+                int64_t t = argsBuf[2 * i + 1];
+                if (t == 4 || t == 5 || t == 6 || t == 7) {
+                    bool failed = false;
+                    void* cloned = cloneForTaskArena(*task, reinterpret_cast<void*>(v), t, failed);
+                    if (failed) {
+                        cloneFailed = true;
+                        break;
+                    }
+                    v = reinterpret_cast<int64_t>(cloned);
+                }
+                clonedArgs[2 * static_cast<size_t>(i)] = v;
+                clonedArgs[2 * static_cast<size_t>(i) + 1] = t;
             }
-            clonedArgs[2 * static_cast<size_t>(i)] = v;
-            clonedArgs[2 * static_cast<size_t>(i) + 1] = t;
+        }
+        if (!cloneFailed) {
+            auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
+            {
+                std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
+                g_taskRegistry.emplace(task.get(), task);
+            }
+            task->future = nevaarize::ThreadPool::instance().submit(
+                [task, fn, args = std::move(clonedArgs), argCount]() -> JITTaskResult {
+                const int64_t* rawPtr = args.empty() ? nullptr : args.data();
+                return executeAsyncWorker(task, fn, rawPtr, argCount);
+            });
+            taskPtr = static_cast<void*>(task.get());
         }
     }
-
-    auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
-    {
-        std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-        g_taskRegistry.emplace(task.get(), task);
-    }
-    task->future = nevaarize::ThreadPool::instance().submit(
-        [task, fn, args = std::move(clonedArgs), argCount]() -> JITTaskResult {
-        const int64_t* rawPtr = args.empty() ? nullptr : args.data();
-        return executeAsyncWorker(task, fn, rawPtr, argCount);
-    });
-    return static_cast<void*>(task.get());
+    if (cloneFailed) jit_raise_runtime_error("Out of memory while cloning async arguments");
+    return taskPtr;
 }
 
 extern "C" void* jit_async_spawn_with_arg(void* funcPtr, int64_t argVal, int64_t argType) {
@@ -2585,6 +2666,7 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
     JITExecutionGuard guard;
     bool hasDirectFallback = false;
     bool shouldThrow = false;
+    bool oomFailure = false;
     int64_t throwVal = 0;
     int64_t throwType = 0;
     int64_t localVal = 0;
@@ -2596,24 +2678,43 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
             hasDirectFallback = true;
         } else {
             JITTaskResult res;
+            bool futureException = false;
+            char futureMessage[160];
+            futureMessage[0] = '\0';
             try {
                 res = task->future.get();
             } catch (const std::exception& e) {
-                res.hasError = true;
-                res.errorType = 4;
-                res.errorVal = reinterpret_cast<int64_t>(jit_alloc_string(e.what()));
+                futureException = true;
+                size_t pos = 0;
+                const char* src = e.what();
+                while (src && *src && pos + 1 < sizeof(futureMessage)) futureMessage[pos++] = *src++;
+                futureMessage[pos] = '\0';
             } catch (...) {
+                futureException = true;
+                const char* src = "Async task error";
+                size_t pos = 0;
+                while (*src && pos + 1 < sizeof(futureMessage)) futureMessage[pos++] = *src++;
+                futureMessage[pos] = '\0';
+            }
+            if (futureException) {
                 res.hasError = true;
                 res.errorType = 4;
-                res.errorVal = reinterpret_cast<int64_t>(jit_alloc_string("Async task error"));
+                void* msg = jit_try_alloc_string_copy(futureMessage, std::strlen(futureMessage));
+                if (!msg) msg = jit_alloc_immortal_string("Async task error");
+                res.errorVal = reinterpret_cast<int64_t>(msg);
+                if (!res.errorVal) res.errorType = 3;
             }
 
             if (!res.hasError) {
                 localVal = res.val;
                 if (res.type == 4 || res.type == 5 || res.type == 6 || res.type == 7) {
-                    localVal = reinterpret_cast<int64_t>(
-                        cloneToLocalGC(reinterpret_cast<void*>(res.val), res.type)
-                    );
+                    bool failed = false;
+                    void* cloned = cloneToLocalGC(reinterpret_cast<void*>(res.val), res.type, failed);
+                    if (failed) {
+                        oomFailure = true;
+                    } else {
+                        localVal = reinterpret_cast<int64_t>(cloned);
+                    }
                 }
                 localType = res.type;
             } else {
@@ -2622,11 +2723,16 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
                 throwType = res.errorType;
                 if (res.errorType == 4 || res.errorType == 5 || res.errorType == 6 || res.errorType == 7) {
                     if (nevaarize::SharedMemoryRegion::instance().contains(reinterpret_cast<const void*>(res.errorVal))) {
-                        throwVal = reinterpret_cast<int64_t>(
-                            cloneToLocalGC(reinterpret_cast<void*>(res.errorVal), res.errorType)
-                        );
+                        bool failed = false;
+                        void* cloned = cloneToLocalGC(reinterpret_cast<void*>(res.errorVal), res.errorType, failed);
+                        if (failed) {
+                            oomFailure = true;
+                        } else {
+                            throwVal = reinterpret_cast<int64_t>(cloned);
+                        }
                     }
                 }
+                if (throwType == 4 && throwVal == 0) throwType = 3;
             }
 
             {
@@ -2640,6 +2746,7 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
         }
     } // Ensure task and res destructors run before any longjmp-based throw
 
+    if (oomFailure) jit_raise_runtime_error("Out of memory while receiving async result");
     if (hasDirectFallback) {
         return {reinterpret_cast<int64_t>(taskPtr), 0};
     }
@@ -2655,15 +2762,17 @@ extern "C" int64_t jit_is_task(void* taskPtr) {
 
 extern "C" void* jit_task_status(void* taskPtr) {
     JITExecutionGuard guard;
-    std::shared_ptr<JITTask> task = lookup_task(taskPtr);
-    if (!task) return jit_alloc_string("invalid");
-    
-    auto status = task->future.wait_for(std::chrono::seconds(0));
-    if (status == std::future_status::ready) {
-        return jit_alloc_string("ready");
-    } else {
-        return jit_alloc_string("pending");
+    const char* label = "invalid";
+    {
+        std::shared_ptr<JITTask> task = lookup_task(taskPtr);
+        if (task) {
+            auto status = task->future.wait_for(std::chrono::seconds(0));
+            label = status == std::future_status::ready ? "ready" : "pending";
+        }
     }
+    void* result = jit_try_alloc_string_copy(label, std::strlen(label));
+    if (!result) jit_raise_runtime_error("Out of memory while allocating string");
+    return result;
 }
 
 extern "C" void jit_task_free(void* taskPtr) {

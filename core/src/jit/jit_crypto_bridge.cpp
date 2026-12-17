@@ -14,98 +14,165 @@ std::string cryptoBridgeString(void* ptr) {
     return std::string(data ? data : "", length);
 }
 
-void* cryptoBridgeAlloc(const std::string& value) {
-    return jit_alloc_string_n(value.data(), static_cast<int64_t>(value.size()));
+void cryptoCopyError(char* destination, size_t capacity, const char* source) {
+    if (!destination || capacity == 0) return;
+    size_t pos = 0;
+    while (source && *source && pos + 1 < capacity) {
+        destination[pos++] = *source++;
+    }
+    destination[pos] = '\0';
+}
+
+template <typename Fn>
+void* cryptoBridgeInvoke(Fn&& fn) {
+    void* result = nullptr;
+    char error[160];
+    error[0] = '\0';
+    try {
+        std::string value = fn();
+        result = jit_try_alloc_string_copy(value.data(), value.size());
+    } catch (const std::exception& e) {
+        cryptoCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        cryptoCopyError(error, sizeof(error), "Crypto runtime error");
+    }
+    if (error[0]) jit_raise_runtime_error(error);
+    if (!result) jit_raise_runtime_error("Out of memory while allocating crypto result");
+    return result;
 }
 
 } // namespace
 
 extern "C" void* jit_crypto_random_bytes(int64_t length) {
     JITExecutionGuard guard;
-    try {
-        return cryptoBridgeAlloc(nevaarize::stdlib::cryptoRandomBytes(length));
-    } catch (const std::exception& e) {
-        jit_raise_runtime_error(e.what());
-    }
-    return nullptr;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::cryptoRandomBytes(length);
+    });
 }
 
 extern "C" void* jit_crypto_sha256(void* dataPtr) {
     JITExecutionGuard guard;
-    return cryptoBridgeAlloc(nevaarize::stdlib::sha256Raw(cryptoBridgeString(dataPtr)));
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::sha256Raw(cryptoBridgeString(dataPtr));
+    });
 }
 
 extern "C" void* jit_crypto_sha256_hex(void* dataPtr) {
     JITExecutionGuard guard;
-    return cryptoBridgeAlloc(nevaarize::stdlib::sha256Hex(cryptoBridgeString(dataPtr)));
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::sha256Hex(cryptoBridgeString(dataPtr));
+    });
 }
 
 extern "C" void* jit_crypto_hmac_sha256(void* keyPtr, void* messagePtr) {
     JITExecutionGuard guard;
-    return cryptoBridgeAlloc(nevaarize::stdlib::hmacSha256Raw(
-        cryptoBridgeString(keyPtr), cryptoBridgeString(messagePtr)));
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::hmacSha256Raw(
+            cryptoBridgeString(keyPtr), cryptoBridgeString(messagePtr));
+    });
 }
 
 extern "C" void* jit_crypto_hmac_sha256_hex(void* keyPtr, void* messagePtr) {
     JITExecutionGuard guard;
-    return cryptoBridgeAlloc(nevaarize::stdlib::hmacSha256Hex(
-        cryptoBridgeString(keyPtr), cryptoBridgeString(messagePtr)));
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::hmacSha256Hex(
+            cryptoBridgeString(keyPtr), cryptoBridgeString(messagePtr));
+    });
 }
 
 extern "C" void* jit_crypto_pbkdf2_hmac_sha256(void* passwordPtr, void* saltPtr,
                                                int64_t iterations, int64_t length) {
     JITExecutionGuard guard;
-    try {
-        return cryptoBridgeAlloc(nevaarize::stdlib::pbkdf2HmacSha256Raw(
-            cryptoBridgeString(passwordPtr), cryptoBridgeString(saltPtr), iterations, length));
-    } catch (const std::exception& e) {
-        jit_raise_runtime_error(e.what());
-    }
-    return nullptr;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::pbkdf2HmacSha256Raw(
+            cryptoBridgeString(passwordPtr), cryptoBridgeString(saltPtr), iterations, length);
+    });
 }
 
 extern "C" void* jit_crypto_pbkdf2_hmac_sha256_hex(void* passwordPtr, void* saltPtr,
                                                    int64_t iterations, int64_t length) {
     JITExecutionGuard guard;
-    try {
-        return cryptoBridgeAlloc(nevaarize::stdlib::pbkdf2HmacSha256Hex(
-            cryptoBridgeString(passwordPtr), cryptoBridgeString(saltPtr), iterations, length));
-    } catch (const std::exception& e) {
-        jit_raise_runtime_error(e.what());
-    }
-    return nullptr;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::pbkdf2HmacSha256Hex(
+            cryptoBridgeString(passwordPtr), cryptoBridgeString(saltPtr), iterations, length);
+    });
 }
 
 extern "C" int64_t jit_crypto_constant_time_equal(void* leftPtr, void* rightPtr) {
     JITExecutionGuard guard;
-    return nevaarize::stdlib::constantTimeEqual(
-        cryptoBridgeString(leftPtr), cryptoBridgeString(rightPtr)) ? 1 : 0;
+    int64_t result = 0;
+    char error[160];
+    error[0] = '\0';
+    try {
+        result = nevaarize::stdlib::constantTimeEqual(
+            cryptoBridgeString(leftPtr), cryptoBridgeString(rightPtr)) ? 1 : 0;
+    } catch (const std::exception& e) {
+        cryptoCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        cryptoCopyError(error, sizeof(error), "Crypto runtime error");
+    }
+    if (error[0]) jit_raise_runtime_error(error);
+    return result;
 }
 
 extern "C" void* jit_crypto_hex_encode(void* dataPtr) {
     JITExecutionGuard guard;
-    return cryptoBridgeAlloc(nevaarize::stdlib::hexEncode(cryptoBridgeString(dataPtr)));
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::hexEncode(cryptoBridgeString(dataPtr));
+    });
 }
 
 extern "C" void* jit_crypto_hex_decode(void* textPtr) {
     JITExecutionGuard guard;
-    std::string out;
-    if (!nevaarize::stdlib::hexDecode(cryptoBridgeString(textPtr), out)) {
-        jit_raise_runtime_error("Invalid hexadecimal input");
+    void* result = nullptr;
+    char error[160];
+    error[0] = '\0';
+    bool invalid = false;
+    try {
+        std::string out;
+        if (!nevaarize::stdlib::hexDecode(cryptoBridgeString(textPtr), out)) {
+            invalid = true;
+        } else {
+            result = jit_try_alloc_string_copy(out.data(), out.size());
+        }
+    } catch (const std::exception& e) {
+        cryptoCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        cryptoCopyError(error, sizeof(error), "Crypto runtime error");
     }
-    return cryptoBridgeAlloc(out);
+    if (error[0]) jit_raise_runtime_error(error);
+    if (invalid) jit_raise_runtime_error("Invalid hexadecimal input");
+    if (!result) jit_raise_runtime_error("Out of memory while allocating crypto result");
+    return result;
 }
 
 extern "C" void* jit_crypto_base64_encode(void* dataPtr) {
     JITExecutionGuard guard;
-    return cryptoBridgeAlloc(nevaarize::stdlib::base64Encode(cryptoBridgeString(dataPtr)));
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::base64Encode(cryptoBridgeString(dataPtr));
+    });
 }
 
 extern "C" void* jit_crypto_base64_decode(void* textPtr) {
     JITExecutionGuard guard;
-    std::string out;
-    if (!nevaarize::stdlib::base64Decode(cryptoBridgeString(textPtr), out)) {
-        jit_raise_runtime_error("Invalid base64 input");
+    void* result = nullptr;
+    char error[160];
+    error[0] = '\0';
+    bool invalid = false;
+    try {
+        std::string out;
+        if (!nevaarize::stdlib::base64Decode(cryptoBridgeString(textPtr), out)) {
+            invalid = true;
+        } else {
+            result = jit_try_alloc_string_copy(out.data(), out.size());
+        }
+    } catch (const std::exception& e) {
+        cryptoCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        cryptoCopyError(error, sizeof(error), "Crypto runtime error");
     }
-    return cryptoBridgeAlloc(out);
+    if (error[0]) jit_raise_runtime_error(error);
+    if (invalid) jit_raise_runtime_error("Invalid base64 input");
+    if (!result) jit_raise_runtime_error("Out of memory while allocating crypto result");
+    return result;
 }

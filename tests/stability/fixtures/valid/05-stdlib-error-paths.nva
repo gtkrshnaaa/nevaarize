@@ -1,0 +1,29 @@
+import stdlib ai as ai
+import stdlib crypto as c
+import stdlib harness as h
+import stdlib json as json
+import stdlib math as math
+
+failures = 0
+caught = 0
+
+try { badInt = int("12x") } catch (e) { caught = caught + 1 }
+try { badInt = int("") } catch (e) { caught = caught + 1 }
+try { badFloat = float("not-a-float") } catch (e) { caught = caught + 1 }
+try { badHex = c.HexDecode("nothex") } catch (e) { caught = caught + 1 }
+try { badBase64 = c.Base64Decode("bad=") } catch (e) { caught = caught + 1 }
+try { badRandom = c.RandomBytes(-1) } catch (e) { caught = caught + 1 }
+try { badPbkdf = c.PBKDF2HMACSHA256Hex("p", "salt", 2000001, 32) } catch (e) { caught = caught + 1 }
+try { badMath = math.Sqrt("not-a-number") } catch (e) { caught = caught + 1 }
+try { badTensor = ai.Zeros(-1, 2) } catch (e) { caught = caught + 1 }
+try { badTensor = ai.Add(ai.Ones(2, 2), ai.Ones(2, 3)) } catch (e) { caught = caught + 1 }
+try { badMatmul = ai.MatMul(ai.Ones(2, 2), ai.Ones(2, 3), 2, 3, 2) } catch (e) { caught = caught + 1 }
+
+if (h.logEvent("info", "invalid fields", 123) != -1) { failures = failures + 1 }
+if (type(json.ParseJSONString("{broken")) != 3) { failures = failures + 1 }
+if (caught != 11) { failures = failures + 1 }
+if (failures == 0) {
+    print("[PASS] stability-stdlib-errors")
+} else {
+    print("[FAIL] stability-stdlib-errors", failures, caught)
+}

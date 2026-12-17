@@ -400,6 +400,7 @@ extern "C" void* jit_map_values(void* entriesPtr);
 extern "C" void* jit_alloc_string_len(int64_t len);
 extern "C" void* jit_alloc_string_n(const char* data, int64_t len);
 extern "C" void* jit_alloc_string(const char* s);
+void* jit_try_alloc_string_copy(const char* data, size_t length);
 extern "C" JITValueResult jit_value_to_int(int64_t val, int64_t type);
 extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type);
 extern "C" void* jit_value_to_string(int64_t val, int64_t type);

@@ -34,6 +34,8 @@ VALID_MARKERS = {
     "02-async-gc.nva": "[PASS] stability-async",
     "03-error-boundaries.nva": "[PASS] stability-errors",
     "04-gc-churn.nva": "[PASS] stability-gc",
+    "05-stdlib-error-paths.nva": "[PASS] stability-stdlib-errors",
+    "06-strings-json-buffer.nva": "[PASS] stability-serialization",
 }
 
 INVALID_NEEDLES = {
@@ -363,6 +365,26 @@ def cluster_stress_and_sanitizers(
     return results
 
 
+def cluster_fault_injection(
+    binary: Path,
+    stress_bin: Path,
+    asan_bin: Path,
+    ubsan_bin: Path,
+    max_index: int,
+) -> list[tuple[str, bool, str]]:
+    result = run(
+        [sys.executable, str(ROOT / "tests/stability/run_fault_injection.py"),
+         "--bin", str(binary), "--stress-bin", str(stress_bin),
+         "--asan-bin", str(asan_bin), "--ubsan-bin", str(ubsan_bin),
+         "--max-index", str(max_index)],
+        timeout=300,
+    )
+    fault = fault_detail(result)
+    ok = fault == "" and result.rc == 0 and "[PASS] allocation fault injection" in result.out
+    return [("deterministic allocation failure sweep", ok,
+             fault or ("" if ok else tail(result)))]
+
+
 def cluster_differential(binary: Path, count: int) -> list[tuple[str, bool, str]]:
     result = run(
         [sys.executable, "tests/differential/diff_runner.py",
@@ -407,6 +429,7 @@ def main() -> int:
     parser.add_argument("--asan-bin", default="./bin/nevaarize-asan")
     parser.add_argument("--ubsan-bin", default="./bin/nevaarize-ubsan")
     parser.add_argument("--diff-count", type=int, default=250)
+    parser.add_argument("--fault-max-index", type=int, default=32)
     args = parser.parse_args()
 
     def resolve(path: str) -> Path:
@@ -433,6 +456,9 @@ def main() -> int:
          lambda: cluster_resource_contract(binary, stress_bin, asan_bin, ubsan_bin)),
         ("stress-and-sanitizers",
          lambda: cluster_stress_and_sanitizers(stress_bin, asan_bin, ubsan_bin)),
+        ("allocation-fault-injection",
+         lambda: cluster_fault_injection(binary, stress_bin, asan_bin, ubsan_bin,
+                                         args.fault_max_index)),
         ("differential-parity", lambda: cluster_differential(binary, args.diff_count)),
         ("regression-and-backend", lambda: cluster_regression(binary)),
     )

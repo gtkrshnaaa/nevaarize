@@ -1,0 +1,38 @@
+import stdlib buffer as b
+import stdlib csv as csv
+import stdlib json as json
+import stdlib string as s
+
+failures = 0
+
+if (s.join(["alpha", "beta", "gamma"], "|") != "alpha|beta|gamma") { failures = failures + 1 }
+if (s.replace("a-b-c", "-", "::") != "a::b::c") { failures = failures + 1 }
+parts = s.split("a,b,,c", ",")
+if (parts.size() != 4 or parts[2] != "" or parts[3] != "c") { failures = failures + 1 }
+if (s.trim("  padded  ") != "padded") { failures = failures + 1 }
+
+buf = b.create(8)
+b.append(buf, "hello")
+b.appendInt(buf, 42)
+b.appendChar(buf, 233)
+text = b.toString(buf)
+if (s.byteLength(text) != 9) { failures = failures + 1 }
+if (b.free(buf) != 1) { failures = failures + 1 }
+
+sample = "{\"b\": 2, \"a\": [true, null, 1.5, \"x\\n\"]}"
+if (json.IsValid(sample) != 1) { failures = failures + 1 }
+parsed = json.ParseJSONString(sample)
+serialized = json.Stringify(parsed)
+if (json.Stringify(json.ParseJSONString(serialized)) != serialized) { failures = failures + 1 }
+if (serialized != "{\"a\": [true, null, 1.5, \"x\\n\"], \"b\": 2}") { failures = failures + 1 }
+tokens = json.Tokenize(sample)
+if (tokens.size() < 5) { failures = failures + 1 }
+
+rows = csv.ParseCSVString("a,b\n\"x\ny\",2\n")
+if (len(rows) != 2 or rows[1][0] != "x\ny" or rows[1][1] != "2") { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] stability-serialization")
+} else {
+    print("[FAIL] stability-serialization", failures)
+}

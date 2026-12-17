@@ -322,7 +322,7 @@ case "$MODE" in
         ;;
 
     invariants)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && python3 tests/invariants/audit_gc_bridges.py"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && python3 tests/invariants/audit_gc_bridges.py && python3 tests/invariants/audit_bridge_error_paths.py"
         echo "[OK] Mechanical GC, codegen, and bridge audit invariants passed."
         ;;
 
@@ -455,6 +455,7 @@ case "$MODE" in
             python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
             python3 tests/adequacy/run_adequacy.py
             python3 tests/invariants/audit_gc_bridges.py
+            python3 tests/invariants/audit_bridge_error_paths.py
             for f in tests/golden/01_*.nva tests/golden/02_*.nva tests/golden/03_*.nva tests/golden/04_*.nva tests/golden/06_*.nva tests/golden/09_*.nva; do
                 ./bin/nevaarize --verify-jit \"\$f\"
             done

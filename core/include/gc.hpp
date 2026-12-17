@@ -35,6 +35,16 @@ namespace nevaarize {
 inline thread_local size_t nvaGcRuntimeGuardDepth = 0;
 inline thread_local uint8_t nvaSafepointFlag = 0;
 
+#if defined(DEBUG)
+inline bool gcDebugShouldFailAllocation() {
+    static const size_t failAt = parseSizeEnv("NEVAARIZE_FAIL_ALLOC_AT", 0);
+    if (failAt == 0) return false;
+    static thread_local size_t allocationCount = 0;
+    allocationCount++;
+    return allocationCount == failAt;
+}
+#endif
+
 /**
  * Memory region for allocation.
  */
@@ -432,6 +442,9 @@ public:
         if (nvaGcRuntimeGuardDepth > 0) {
             return allocateDeferred(size);
         }
+#if defined(DEBUG)
+        if (gcDebugShouldFailAllocation()) return nullptr;
+#endif
         size_t totalSize = sizeof(GCHeader) + size;
         const bool collectionsDeferred = false;
         auto exceedsBudget = [&]() {
@@ -923,6 +936,9 @@ private:
     template <bool ZeroPayload>
     void* allocateDeferredImpl(size_t size) {
         if (size >= (1ull << 62)) return nullptr;
+#if defined(DEBUG)
+        if (gcDebugShouldFailAllocation()) return nullptr;
+#endif
         size_t totalSize = sizeof(GCHeader) + size;
         if (size > byteBudget - liveBytes) {
             return nullptr;
