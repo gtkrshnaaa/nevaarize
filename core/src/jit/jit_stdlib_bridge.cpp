@@ -3856,8 +3856,8 @@ template <typename Out>
     return true;
 }
 
-static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
-                                         nevaarize::HTTPResponse& res) {
+static bool jitHttpApplyMutableResponseEnvelope(const JITExceptionValue& ret,
+                                                nevaarize::HTTPResponse& res) {
     if (ret.type != 6 || ret.val == 0) return false;
     JITMap* map = jit_map_from_entries(reinterpret_cast<void*>(ret.val));
     if (!map || map->magic != JIT_MAP_MAGIC) return false;
@@ -4107,6 +4107,169 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
     } else {
         res.body.clear();
         if (!contentTypeSet) res.headers.setUnchecked("Content-Type", "text/plain");
+    }
+    if (status != 200) res.setStatus(static_cast<int>(status));
+    return true;
+}
+
+static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
+                                         nevaarize::HTTPResponse& res) {
+    if (ret.type != 6 || ret.val == 0) return false;
+    JITMap* map = jit_map_from_entries(reinterpret_cast<void*>(ret.val));
+    if (!map || map->magic != JIT_MAP_MAGIC) return false;
+    if (__builtin_expect(map->padding != JIT_MAP_IMMUTABLE_FLAG, 0)) {
+        return jitHttpApplyMutableResponseEnvelope(ret, res);
+    }
+    const JitHttpKeyCache& keys = g_jitHttpKeys;
+    const int64_t status = map->entries[keys.statusSlot].value;
+    if (__builtin_expect(status < 100 || status > 599, 0)) {
+        throw std::runtime_error("http.Response status must be an integer in 100..599");
+    }
+
+    bool contentTypeSet = false;
+    const int64_t headersVal = map->entries[keys.headersSlot].value;
+    if (headersVal != 0) {
+        JITMap* headersMap = jit_map_from_entries(reinterpret_cast<void*>(headersVal));
+        if (__builtin_expect(!headersMap || headersMap->magic != JIT_MAP_MAGIC, 0)) {
+            throw std::runtime_error("http.Response headers map is invalid");
+        }
+        bool trustedHeaders = false;
+        const JitMapJsonInfo* headerInfo = headersMap->padding != 0
+            ? jit_lookup_map_json_info(headersMap->padding) : nullptr;
+        if (__builtin_expect(headerInfo && headerInfo->allConstantStringHeaders &&
+                             headersMap->size == static_cast<int64_t>(headerInfo->count), 1)) {
+            bool matches = true;
+            const uint32_t count = headerInfo->count;
+            for (uint32_t i = 0; i < count; ++i) {
+                const JitMapJsonField& field = headerInfo->fields[i];
+                const JITMapEntry& entry = headersMap->entries[field.slot];
+                if (entry.state != 1 || entry.keyType != 4 || entry.key != field.key ||
+                    entry.valType != 4 || entry.value != field.constantValue) {
+                    matches = false;
+                    break;
+                }
+            }
+            trustedHeaders = matches;
+        }
+        if (__builtin_expect(trustedHeaders, 1)) {
+            const uint32_t count = headerInfo->count;
+            if (__builtin_expect(count == 1, 1)) {
+                const JitMapJsonField& matched = headerInfo->fields[0];
+                const JITString* nameStr = reinterpret_cast<const JITString*>(
+                    static_cast<const char*>(reinterpret_cast<const void*>(
+                        static_cast<intptr_t>(matched.key))) - offsetof(JITString, data));
+                const JITString* valueStr = reinterpret_cast<const JITString*>(
+                    static_cast<const char*>(reinterpret_cast<const void*>(
+                        static_cast<intptr_t>(matched.constantValue))) - offsetof(JITString, data));
+                std::string_view name(nameStr->data, static_cast<size_t>(nameStr->length));
+                std::string_view value(valueStr->data, static_cast<size_t>(valueStr->length));
+                bool isContentType = matched.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
+                if (!isContentType && name.size() == 12) {
+                    static constexpr char kContentType[] = "content-type";
+                    isContentType = true;
+                    for (size_t j = 0; j < 12; ++j) {
+                        if (jitAsciiLowerChar(name[j]) != kContentType[j]) {
+                            isContentType = false;
+                            break;
+                        }
+                    }
+                }
+                res.headers.setSingleUnchecked(name, value);
+                if (isContentType) contentTypeSet = true;
+            } else {
+                for (uint32_t i = 0; i < headerInfo->fields.size(); ++i) {
+                    const JitMapJsonField& matched = headerInfo->fields[i];
+                    const JITString* nameStr = reinterpret_cast<const JITString*>(
+                        static_cast<const char*>(reinterpret_cast<const void*>(
+                            static_cast<intptr_t>(matched.key))) - offsetof(JITString, data));
+                    const JITString* valueStr = reinterpret_cast<const JITString*>(
+                        static_cast<const char*>(reinterpret_cast<const void*>(
+                            static_cast<intptr_t>(matched.constantValue))) - offsetof(JITString, data));
+                    std::string_view name(nameStr->data, static_cast<size_t>(nameStr->length));
+                    std::string_view value(valueStr->data, static_cast<size_t>(valueStr->length));
+                    bool isContentType = matched.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
+                    if (!isContentType && name.size() == 12) {
+                        static constexpr char kContentType[] = "content-type";
+                        isContentType = true;
+                        for (size_t j = 0; j < 12; ++j) {
+                            if (jitAsciiLowerChar(name[j]) != kContentType[j]) {
+                                isContentType = false;
+                                break;
+                            }
+                        }
+                    }
+                    res.headers.setUnchecked(name, value);
+                    if (isContentType) contentTypeSet = true;
+                }
+            }
+        } else {
+            for (int64_t i = 0; i < headersMap->capacity; ++i) {
+                const JITMapEntry& entry = headersMap->entries[i];
+                if (entry.state != 1) continue;
+                if (entry.keyType != 4 || entry.valType != 4) {
+                    throw std::runtime_error("http.Response header names and values must be strings");
+                }
+                const char* nameData = "";
+                size_t nameLength = 0;
+                jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(entry.key)),
+                                        nameData, nameLength);
+                const char* valueData = "";
+                size_t valueLength = 0;
+                jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(entry.value)),
+                                        valueData, valueLength);
+                std::string_view name(nameData ? nameData : "", nameLength);
+                std::string_view value(valueData ? valueData : "", valueLength);
+                if (!jitHttpHeaderNameValid(name) || !jitHttpHeaderValueValid(value)) {
+                    throw std::runtime_error("http.Response contains an invalid header");
+                }
+                bool isContentType = entry.key == reinterpret_cast<int64_t>(keys.contentTypeKey);
+                if (!isContentType && name.size() == 12) {
+                    static constexpr char kContentType[] = "content-type";
+                    isContentType = true;
+                    for (size_t j = 0; j < 12; ++j) {
+                        if (jitAsciiLowerChar(name[j]) != kContentType[j]) {
+                            isContentType = false;
+                            break;
+                        }
+                    }
+                }
+                res.headers.setUnchecked(name, value);
+                if (isContentType) contentTypeSet = true;
+            }
+        }
+    }
+
+    const JITMapEntry& bodyEntry = map->entries[keys.bodySlot];
+    const int64_t bodyVal = bodyEntry.value;
+    const int64_t bodyType = bodyEntry.valType;
+    if (bodyType == 4) {
+        const char* data = "";
+        size_t length = 0;
+        jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(bodyVal)), data, length);
+        res.body.assign(data ? data : "", length);
+        if (!contentTypeSet) res.headers.setUnchecked("Content-Type", "text/plain");
+    } else if (bodyType == 3) {
+        res.body = "null";
+        if (!contentTypeSet) res.headers.setUnchecked("Content-Type", "application/json");
+    } else {
+        thread_local char fastJsonBuffer[512];
+        FastJitJsonOut fastOut;
+        fastOut.reset(fastJsonBuffer, sizeof(fastJsonBuffer));
+        const size_t depthLimit = jitJsonDepthLimit();
+        if (__builtin_expect(bodyType != 6 ||
+                             !trySerializeTemplateScalarMap(fastOut, bodyVal, depthLimit), 0)) {
+            fastOut.reset(fastJsonBuffer, sizeof(fastJsonBuffer));
+            appendJitJsonValue(fastOut, bodyVal, bodyType, 0, depthLimit);
+        }
+        if (__builtin_expect(!fastOut.overflow, 1)) {
+            res.body.assign(fastJsonBuffer, static_cast<size_t>(fastOut.cursor - fastJsonBuffer));
+        } else {
+            thread_local JitJsonOut jsonOut;
+            jsonOut.clear();
+            appendJitJsonValue(jsonOut, bodyVal, bodyType, 0, depthLimit);
+            res.body.assign(jsonOut.data(), jsonOut.size());
+        }
+        if (!contentTypeSet) res.headers.setUnchecked("Content-Type", "application/json");
     }
     if (status != 200) res.setStatus(static_cast<int>(status));
     return true;
