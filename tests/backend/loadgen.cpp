@@ -9,6 +9,8 @@
 #include <cctype>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -155,12 +157,14 @@ int main(int argc, char** argv) {
     int port = 0;
     int threads = 8;
     int requests = 2000;
+    int holdMs = 0;
     bool echo = false;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (arg == "--threads" && i + 1 < argc) threads = std::atoi(argv[++i]);
         else if (arg == "--requests" && i + 1 < argc) requests = std::atoi(argv[++i]);
+        else if (arg == "--hold-ms" && i + 1 < argc) holdMs = std::atoi(argv[++i]);
         else if (arg == "--mode" && i + 1 < argc) echo = std::string(argv[++i]) == "echo";
     }
     if (port <= 0 || threads <= 0 || requests <= 0) {
@@ -184,6 +188,10 @@ int main(int argc, char** argv) {
     std::atomic<bool> start{false};
     std::atomic<long long> successes{0};
     std::atomic<long long> failures{0};
+    std::atomic<int> completed{0};
+    std::mutex completionMutex;
+    std::condition_variable completionCv;
+    bool releaseWorkers = holdMs <= 0;
     std::vector<std::thread> workers;
     workers.reserve(static_cast<size_t>(threads));
     for (int t = 0; t < threads; ++t) {
@@ -203,17 +211,43 @@ int main(int argc, char** argv) {
                     failures.fetch_add(1);
                 }
             }
+            if (holdMs > 0) {
+                std::unique_lock<std::mutex> lock(completionMutex);
+                completed.fetch_add(1);
+                completionCv.notify_all();
+                completionCv.wait(lock, [&]() { return releaseWorkers; });
+            }
             connection.closeConnection();
         });
     }
     while (ready.load() < threads) std::this_thread::yield();
     auto begin = std::chrono::steady_clock::now();
     start.store(true, std::memory_order_release);
-    for (auto& worker : workers) worker.join();
-    auto end = std::chrono::steady_clock::now();
-    double seconds = std::chrono::duration<double>(end - begin).count();
-    std::cout << "{\"ok\":" << successes.load() << ",\"failures\":" << failures.load()
-              << ",\"seconds\":" << seconds
-              << ",\"rps\":" << (seconds > 0.0 ? successes.load() / seconds : 0.0) << "}\n";
+    auto emitResult = [&](std::chrono::steady_clock::time_point finish) {
+        double seconds = std::chrono::duration<double>(finish - begin).count();
+        std::cout << "{\"ok\":" << successes.load() << ",\"failures\":" << failures.load()
+                  << ",\"seconds\":" << seconds
+                  << ",\"rps\":" << (seconds > 0.0 ? successes.load() / seconds : 0.0) << "}\n";
+        std::cout.flush();
+    };
+    if (holdMs > 0) {
+        std::chrono::steady_clock::time_point finish;
+        {
+            std::unique_lock<std::mutex> lock(completionMutex);
+            completionCv.wait(lock, [&]() { return completed.load() >= threads; });
+            finish = std::chrono::steady_clock::now();
+        }
+        emitResult(finish);
+        std::this_thread::sleep_for(std::chrono::milliseconds(holdMs));
+        {
+            std::lock_guard<std::mutex> lock(completionMutex);
+            releaseWorkers = true;
+        }
+        completionCv.notify_all();
+        for (auto& worker : workers) worker.join();
+    } else {
+        for (auto& worker : workers) worker.join();
+        emitResult(std::chrono::steady_clock::now());
+    }
     return failures.load() == 0 ? 0 : 1;
 }
