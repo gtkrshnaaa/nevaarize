@@ -4,7 +4,7 @@
 # Compiler settings
 CXX := clang++
 BASELINE_ARCH ?= x86-64-v2
-CXXFLAGS := -std=c++26 -Wall -Wextra -Wpedantic -Os -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
+CXXFLAGS := -std=c++26 -Wall -Wextra -Wpedantic -Oz -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
 CXXFLAGS_HOT := -std=c++26 -Wall -Wextra -Wpedantic -O3 -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
 CXXFLAGS_DEBUG := -std=c++26 -Wall -Wextra -Wpedantic -g -O0 -DDEBUG -fstack-protector-strong -MMD -MP
 RELEASE_LDFLAGS := -static
