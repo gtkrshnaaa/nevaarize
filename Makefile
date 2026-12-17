@@ -377,33 +377,52 @@ uninstall:
 	@echo "Uninstalled nevaarize"
 
 # Listing Target
+# Generates a complete repository listing for every tracked/project file while
+# excluding generated artifacts and hidden tool directories.
 list:
 	@mkdir -p z_listing
-	@echo "================================================================================" > z_listing/listing.txt
-	@echo "NEVAARIZE PROJECT CODEBASE LISTING" >> z_listing/listing.txt
-	@echo "Generated on: $$(date)" >> z_listing/listing.txt
-	@echo "================================================================================" >> z_listing/listing.txt
-	@echo "" >> z_listing/listing.txt
-	@echo "This document contains a comprehensive listing of all source code files within" >> z_listing/listing.txt
-	@echo "the Nevaarize project, including core, examples, and languagebench." >> z_listing/listing.txt
-	@echo "Nevaarize is a high-performance, native JIT compiler language built with C++26." >> z_listing/listing.txt
-	@echo "" >> z_listing/listing.txt
-	@echo "Directory Structure Overview:" >> z_listing/listing.txt
-	@echo "1. core/include: Header files for the JIT compiler, Lexer, Parser, and IR." >> z_listing/listing.txt
-	@echo "2. core/src: Implementation of the native JIT engine and Linux x86-64 code generator." >> z_listing/listing.txt
-	@echo "3. core/stdlib: Standard library implementations (Math, IO, Time)." >> z_listing/listing.txt
-	@echo "4. examples: Collection of example scripts demonstrating language features." >> z_listing/listing.txt
-	@echo "5. languagebench: Performance benchmarks across various languages." >> z_listing/listing.txt
-	@echo "" >> z_listing/listing.txt
-	@echo "================================================================================" >> z_listing/listing.txt
-	@echo "" >> z_listing/listing.txt
-	@for f in $$(find core examples languagebench -type f | sort) Makefile; do \
-		echo "FILE: $$f" >> z_listing/listing.txt; \
-		echo "--------------------------------------------------------------------------------" >> z_listing/listing.txt; \
-		cat "$$f" >> z_listing/listing.txt; \
-		echo -e "\n\n" >> z_listing/listing.txt; \
-	done
-	@echo "Codebase listing generated at z_listing/listing.txt"
+	@files=z_listing/.files.tmp; \
+	if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
+		git ls-files | sort > $$files; \
+	else \
+		find . -type d \( -name '.?*' -o -name bin -o -name build -o -name dist -o -name z_listing -o -name __pycache__ -o -name 'corpus_*' -o -name output -o -name failures \) -prune -o -type f ! -name '*.nmod' ! -path './examples/stdlibtest/stdClaw/data/*.csv' ! -path './examples/stdlibtest/stdClaw/data/*.json' -print | sed 's|^\./||' | sort > $$files; \
+	fi; \
+	count=$$(wc -l < $$files | tr -d ' '); \
+	{ \
+		echo "================================================================================"; \
+		echo "NEVAARIZE PROJECT CODEBASE LISTING"; \
+		echo "Generated on: $$(date)"; \
+		echo "Total files: $$count"; \
+		echo "================================================================================"; \
+		echo ""; \
+		echo "This document contains a comprehensive listing of every project file within"; \
+		echo "the Nevaarize repository, including source code, standard library modules,"; \
+		echo "examples, benchmarks, scripts, tests, documentation, tasks, and root configs."; \
+		echo "Nevaarize is a high-performance, native JIT compiler language built with C++26."; \
+		echo ""; \
+		echo "Directory Structure Overview:"; \
+		echo "1. core: C++26 compiler, JIT backend, evaluator, runtime, headers, and stdlib modules."; \
+		echo "2. docs: Language specs, stdlib references, internals, guides, and site pages."; \
+		echo "3. examples: Verified example programs demonstrating language and stdlib features."; \
+		echo "4. languagebench: Performance benchmarks across various languages."; \
+		echo "5. scripts: Docker sandbox runner, dependency guard, and harness scripts."; \
+		echo "6. tasks: Local task tracking history and active task pointer."; \
+		echo "7. tests: Golden, negative, torture, docs, validator, orchestrator, sanitizer, and fuzz suites."; \
+		echo "8. todo: Project notes and planning documents."; \
+		echo "9. Root files: Makefile, README.md, Dockerfile, docker-compose.yml, .gitignore, and LICENSE."; \
+		echo ""; \
+		echo "================================================================================"; \
+		echo ""; \
+		while IFS= read -r f; do \
+			[ -f "$$f" ] || continue; \
+			echo "FILE: $$f"; \
+			echo "--------------------------------------------------------------------------------"; \
+			cat "$$f"; \
+			printf "\n\n"; \
+		done < $$files; \
+	} > z_listing/listing.txt; \
+	rm -f $$files; \
+	echo "Codebase listing generated at z_listing/listing.txt ($$count files)"
 
 # Core Listing Target
 core-list:
@@ -448,7 +467,7 @@ help:
 	@echo "  run-script   Run script: make run-script SCRIPT=file.nva"
 	@echo "  run-examples Run all example scripts"
 	@echo "  benchmark    Run performance benchmarks"
-	@echo "  list         Generate codebase listing"
+	@echo "  list         Generate complete repository listing"
 	@echo "  install      Install to /usr/local/bin"
 	@echo "  policy-check Run strict C++ stdlib-only dependency policy guard"
 	@echo "  help         Show this help"
