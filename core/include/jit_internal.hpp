@@ -141,6 +141,7 @@ extern std::string jit_json_source_dir;
 extern std::string jit_claw_source_dir;
 
 void jit_init_thread_stack_bounds();
+extern thread_local bool jit_stack_bounds_initialized;
 void* jit_alloc_immortal_string(const std::string& text);
 void* jit_alloc_immortal_string(const char* text);
 int64_t jit_register_struct_meta(const std::vector<std::string>& fieldNames);
@@ -223,7 +224,7 @@ extern "C" void* jit_map_create_template2(const void* templatePtr,
 
 struct AsyncWorkerGCScope {
     AsyncWorkerGCScope() {
-        jit_init_thread_stack_bounds();
+        if (!jit_stack_bounds_initialized) jit_init_thread_stack_bounds();
         jitGC.resetPreciseFrames();
     }
     ~AsyncWorkerGCScope() {
