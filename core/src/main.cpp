@@ -345,8 +345,17 @@ void printVersion() {
 
 } // namespace nevaarize
 
+#if defined(__linux__)
+extern "C" int mallopt(int param, int value) noexcept;
+#endif
+
 int main(int argc, char* argv[]) {
     using namespace nevaarize;
+
+#if defined(__linux__)
+    constexpr int kMallocArenaMax = -8;
+    mallopt(kMallocArenaMax, 1);
+#endif
 
     // Initialize hardware traps for JIT engine
     setup_hardware_traps();

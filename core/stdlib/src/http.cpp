@@ -210,86 +210,94 @@ inline constexpr AsciiValidationTables kAsciiValidation{};
 }
 
 template <size_t N>
-[[gnu::always_inline]] bool equalsLowerAscii(std::string_view value, const char (&lowerLiteral)[N]) {
-    constexpr size_t length = N - 1;
+struct LowerLiteral {
+    char data[N];
+    consteval LowerLiteral(const char (&text)[N]) {
+        for (size_t i = 0; i < N; ++i) data[i] = text[i];
+    }
+};
+
+template <LowerLiteral L>
+consteval uint64_t lowerChunkExpected(size_t offset) {
+    uint64_t expected = 0;
+    for (size_t i = 0; i < 8; ++i) {
+        unsigned char ch = static_cast<unsigned char>(L.data[offset + i]);
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<unsigned char>(ch - 'A' + 'a');
+        expected |= static_cast<uint64_t>(ch) << (8 * i);
+    }
+    return expected;
+}
+
+template <LowerLiteral L>
+consteval uint64_t lowerChunkMask(size_t offset) {
+    uint64_t mask = 0;
+    for (size_t i = 0; i < 8; ++i) {
+        unsigned char ch = static_cast<unsigned char>(L.data[offset + i]);
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+            mask |= 0x20ULL << (8 * i);
+        }
+    }
+    return mask;
+}
+
+template <LowerLiteral L>
+consteval uint32_t lowerChunkExpected32(size_t offset) {
+    uint32_t expected = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        unsigned char ch = static_cast<unsigned char>(L.data[offset + i]);
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<unsigned char>(ch - 'A' + 'a');
+        expected |= static_cast<uint32_t>(ch) << (8 * i);
+    }
+    return expected;
+}
+
+template <LowerLiteral L>
+consteval uint32_t lowerChunkMask32(size_t offset) {
+    uint32_t mask = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        unsigned char ch = static_cast<unsigned char>(L.data[offset + i]);
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+            mask |= 0x20u << (8 * i);
+        }
+    }
+    return mask;
+}
+
+template <LowerLiteral L>
+[[gnu::always_inline]] bool equalsLowerAscii(std::string_view value) {
+    constexpr size_t length = sizeof(L.data) - 1;
     if (value.size() != length) return false;
     const unsigned char* data = reinterpret_cast<const unsigned char*>(value.data());
-    if constexpr (length == 4) {
-        uint32_t word = 0;
-        uint32_t expected = 0;
-        uint32_t mask = 0;
-        std::memcpy(&word, data, 4);
-        std::memcpy(&expected, lowerLiteral, 4);
-        for (size_t i = 0; i < 4; ++i) {
-            unsigned char c = static_cast<unsigned char>(lowerLiteral[i]);
-            if (c >= 'a' && c <= 'z') mask |= 0x20u << (8 * i);
-        }
-        return (word | mask) == expected;
-    } else if constexpr (length == 10) {
+    if constexpr (length >= 8) {
         uint64_t first = 0;
-        uint16_t last = 0;
-        uint64_t expectedFirst = 0;
-        uint16_t expectedLast = 0;
-        uint64_t maskFirst = 0;
-        uint16_t maskLast = 0;
         std::memcpy(&first, data, 8);
-        std::memcpy(&last, data + 8, 2);
-        std::memcpy(&expectedFirst, lowerLiteral, 8);
-        std::memcpy(&expectedLast, lowerLiteral + 8, 2);
-        for (size_t i = 0; i < 8; ++i) {
-            unsigned char c = static_cast<unsigned char>(lowerLiteral[i]);
-            if (c >= 'a' && c <= 'z') maskFirst |= 0x20ULL << (8 * i);
+        if ((first | lowerChunkMask<L>(0)) != lowerChunkExpected<L>(0)) return false;
+        if constexpr (length > 8) {
+            uint64_t last = 0;
+            std::memcpy(&last, data + length - 8, 8);
+            if ((last | lowerChunkMask<L>(length - 8)) != lowerChunkExpected<L>(length - 8)) {
+                return false;
+            }
         }
-        for (size_t i = 0; i < 2; ++i) {
-            unsigned char c = static_cast<unsigned char>(lowerLiteral[8 + i]);
-            if (c >= 'a' && c <= 'z') maskLast |= static_cast<uint16_t>(0x20u << (8 * i));
+        return true;
+    } else if constexpr (length >= 4) {
+        uint32_t first = 0;
+        std::memcpy(&first, data, 4);
+        if ((first | lowerChunkMask32<L>(0)) != lowerChunkExpected32<L>(0)) return false;
+        if constexpr (length > 4) {
+            uint32_t last = 0;
+            std::memcpy(&last, data + length - 4, 4);
+            if ((last | lowerChunkMask32<L>(length - 4)) != lowerChunkExpected32<L>(length - 4)) {
+                return false;
+            }
         }
-        return (first | maskFirst) == expectedFirst &&
-               (last | maskLast) == expectedLast;
-    } else if constexpr (length == 14) {
-        uint64_t first = 0;
-        uint64_t second = 0;
-        uint64_t expectedFirst = 0;
-        uint64_t expectedSecond = 0;
-        uint64_t maskFirst = 0;
-        uint64_t maskSecond = 0;
-        std::memcpy(&first, data, 8);
-        std::memcpy(&second, data + 6, 8);
-        std::memcpy(&expectedFirst, lowerLiteral, 8);
-        std::memcpy(&expectedSecond, lowerLiteral + 6, 8);
-        for (size_t i = 0; i < 8; ++i) {
-            unsigned char c = static_cast<unsigned char>(lowerLiteral[i]);
-            if (c >= 'a' && c <= 'z') maskFirst |= 0x20ULL << (8 * i);
-            unsigned char d = static_cast<unsigned char>(lowerLiteral[6 + i]);
-            if (d >= 'a' && d <= 'z') maskSecond |= 0x20ULL << (8 * i);
+        return true;
+    } else {
+        for (size_t i = 0; i < length; ++i) {
+            if ((data[i] | 0x20u) != static_cast<unsigned char>(L.data[i])) return false;
         }
-        return (first | maskFirst) == expectedFirst &&
-               (second | maskSecond) == expectedSecond;
-    } else if constexpr (length == 17) {
-        uint64_t first = 0;
-        uint64_t last = 0;
-        uint64_t expectedFirst = 0;
-        uint64_t expectedLast = 0;
-        uint64_t maskFirst = 0;
-        uint64_t maskLast = 0;
-        std::memcpy(&first, data, 8);
-        std::memcpy(&last, data + 9, 8);
-        std::memcpy(&expectedFirst, lowerLiteral, 8);
-        std::memcpy(&expectedLast, lowerLiteral + 9, 8);
-        for (size_t i = 0; i < 8; ++i) {
-            unsigned char c = static_cast<unsigned char>(lowerLiteral[i]);
-            if (c >= 'a' && c <= 'z') maskFirst |= 0x20ULL << (8 * i);
-            unsigned char d = static_cast<unsigned char>(lowerLiteral[9 + i]);
-            if (d >= 'a' && d <= 'z') maskLast |= 0x20ULL << (8 * i);
-        }
-        return (first | maskFirst) == expectedFirst &&
-               (data[8] | 0x20u) == static_cast<unsigned char>(lowerLiteral[8]) &&
-               (last | maskLast) == expectedLast;
+        return true;
     }
-    for (size_t i = 0; i < length; ++i) {
-        if ((data[i] | 0x20u) != static_cast<unsigned char>(lowerLiteral[i])) return false;
-    }
-    return true;
 }
 
 template <size_t N>
@@ -607,9 +615,9 @@ void HTTPResponse::buildInto(std::string& out, bool keepAlive) const {
     size_t headerBytes = 15 + reason.size() + 16 + 20 + (keepAlive ? 28 : 23);
     for (size_t i = 0; i < headers.size(); ++i) {
         const HTTPHeaderView entry = headers.at(i);
-        if (equalsLowerAscii(entry.name, "content-length") ||
-            equalsLowerAscii(entry.name, "connection") ||
-            equalsLowerAscii(entry.name, "transfer-encoding")) {
+        if (equalsLowerAscii<"content-length">(entry.name) ||
+            equalsLowerAscii<"connection">(entry.name) ||
+            equalsLowerAscii<"transfer-encoding">(entry.name)) {
             continue;
         }
         headerBytes += entry.name.size() + 2 + entry.value.size() + 2;
@@ -627,9 +635,9 @@ void HTTPResponse::buildInto(std::string& out, bool keepAlive) const {
         cursor = writeLiteralBytes(cursor, "\r\n");
         for (size_t i = 0; i < headers.size(); ++i) {
             const HTTPHeaderView entry = headers.at(i);
-            if (equalsLowerAscii(entry.name, "content-length") ||
-                equalsLowerAscii(entry.name, "connection") ||
-                equalsLowerAscii(entry.name, "transfer-encoding")) {
+            if (equalsLowerAscii<"content-length">(entry.name) ||
+                equalsLowerAscii<"connection">(entry.name) ||
+                equalsLowerAscii<"transfer-encoding">(entry.name)) {
                 continue;
             }
             httpCopyBytes(cursor, entry.name.data(), entry.name.size());
@@ -701,9 +709,9 @@ size_t HTTPResponse::buildIntoRaw(char* out, size_t capacity, bool keepAlive) co
     size_t headerBytes = 15 + reason.size() + 16 + 20 + (keepAlive ? 28 : 23);
     for (size_t i = 0; i < headers.size(); ++i) {
         const HTTPHeaderView entry = headers.at(i);
-        if (equalsLowerAscii(entry.name, "content-length") ||
-            equalsLowerAscii(entry.name, "connection") ||
-            equalsLowerAscii(entry.name, "transfer-encoding")) {
+        if (equalsLowerAscii<"content-length">(entry.name) ||
+            equalsLowerAscii<"connection">(entry.name) ||
+            equalsLowerAscii<"transfer-encoding">(entry.name)) {
             continue;
         }
         headerBytes += entry.name.size() + 2 + entry.value.size() + 2;
@@ -722,9 +730,9 @@ size_t HTTPResponse::buildIntoRaw(char* out, size_t capacity, bool keepAlive) co
     cursor = writeLiteralBytes(cursor, "\r\n");
     for (size_t i = 0; i < headers.size(); ++i) {
         const HTTPHeaderView entry = headers.at(i);
-        if (equalsLowerAscii(entry.name, "content-length") ||
-            equalsLowerAscii(entry.name, "connection") ||
-            equalsLowerAscii(entry.name, "transfer-encoding")) {
+        if (equalsLowerAscii<"content-length">(entry.name) ||
+            equalsLowerAscii<"connection">(entry.name) ||
+            equalsLowerAscii<"transfer-encoding">(entry.name)) {
             continue;
         }
         httpCopyBytes(cursor, entry.name.data(), entry.name.size());
@@ -764,7 +772,7 @@ size_t resolveHTTPWorkerCount() {
     size_t configured = nevaarize::httpWorkerCountLimit();
     if (configured != 0) return std::min<size_t>(256, configured);
     size_t cpus = nevaarize::availableCpuCount();
-    return std::min<size_t>(16, std::max<size_t>(2, cpus));
+    return std::min<size_t>(8, std::max<size_t>(2, cpus));
 }
 
 } // namespace
@@ -1206,11 +1214,37 @@ HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
     head.http11 = http11;
     size_t cursor = lineEnd + 2;
 
-    size_t queryPos;
+    size_t queryPos = std::string_view::npos;
     if (target.size() <= 16) {
-        queryPos = std::string_view::npos;
-        for (size_t i = 0; i < target.size(); ++i) {
-            if (target[i] == '?') { queryPos = i; break; }
+        static constexpr uint64_t kOnes = 0x0101010101010101ULL;
+        static constexpr uint64_t kHighBits = 0x8080808080808080ULL;
+        static constexpr uint64_t kQuestion = 0x3f3f3f3f3f3f3f3fULL;
+        const char* targetData = target.data();
+        auto hasQuestion = [&](uint64_t word) {
+            uint64_t masked = word ^ kQuestion;
+            return (masked - kOnes) & ~masked & kHighBits;
+        };
+        if (target.size() <= 8) {
+            uint64_t word = 0;
+            std::memcpy(&word, targetData, 8);
+            uint64_t validMask = target.size() == 8
+                ? ~0ULL : ((1ULL << (target.size() * 8)) - 1ULL);
+            uint64_t hits = hasQuestion(word) & validMask;
+            if (hits != 0) queryPos = static_cast<size_t>(__builtin_ctzll(hits) >> 3);
+        } else {
+            uint64_t first = 0;
+            uint64_t last = 0;
+            std::memcpy(&first, targetData, 8);
+            std::memcpy(&last, targetData + target.size() - 8, 8);
+            uint64_t hits = hasQuestion(first);
+            if (hits != 0) {
+                queryPos = static_cast<size_t>(__builtin_ctzll(hits) >> 3);
+            } else {
+                hits = hasQuestion(last);
+                if (hits != 0) {
+                    queryPos = target.size() - 8 + static_cast<size_t>(__builtin_ctzll(hits) >> 3);
+                }
+            }
         }
     } else {
         queryPos = findChar(target, '?');
@@ -1257,19 +1291,19 @@ HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
         HeaderKind kind = HeaderKind::Unknown;
         switch (colon) {
             case 4:
-                if (equalsLowerAscii(nameView, "host")) kind = HeaderKind::Host;
+                if (equalsLowerAscii<"host">(nameView)) kind = HeaderKind::Host;
                 break;
             case 10:
-                if (equalsLowerAscii(nameView, "connection")) kind = HeaderKind::Connection;
+                if (equalsLowerAscii<"connection">(nameView)) kind = HeaderKind::Connection;
                 break;
             case 12:
-                if (equalsLowerAscii(nameView, "content-type")) kind = HeaderKind::ContentType;
+                if (equalsLowerAscii<"content-type">(nameView)) kind = HeaderKind::ContentType;
                 break;
             case 14:
-                if (equalsLowerAscii(nameView, "content-length")) kind = HeaderKind::ContentLength;
+                if (equalsLowerAscii<"content-length">(nameView)) kind = HeaderKind::ContentLength;
                 break;
             case 17:
-                if (equalsLowerAscii(nameView, "transfer-encoding")) kind = HeaderKind::TransferEncoding;
+                if (equalsLowerAscii<"transfer-encoding">(nameView)) kind = HeaderKind::TransferEncoding;
                 break;
             default:
                 break;
@@ -1281,23 +1315,15 @@ HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
         }
         size_t valueBegin = colon + 1;
         size_t valueEnd = lineSize;
-        if (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) {
+        while (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) {
             ++valueBegin;
-            if (valueBegin < valueEnd && (line[valueBegin] == ' ' || line[valueBegin] == '\t')) {
-                do {
-                    ++valueBegin;
-                } while (valueBegin < valueEnd &&
-                         (line[valueBegin] == ' ' || line[valueBegin] == '\t'));
-            }
+        }
+        while (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t')) {
+            --valueEnd;
         }
         if (!isValidHeaderValueRange(line + valueBegin, valueEnd - valueBegin)) {
             errorStatus = 400;
             return RequestHeadResult::Error;
-        }
-        if (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t')) {
-            do {
-                --valueEnd;
-            } while (valueEnd > valueBegin && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t'));
         }
         std::string_view name(line, colon);
         std::string_view value(line + valueBegin, valueEnd - valueBegin);
@@ -1355,7 +1381,7 @@ HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
             }
             case HeaderKind::TransferEncoding:
                 haveTransferEncoding = true;
-                if (!equalsLowerAscii(value, "chunked")) {
+                if (!equalsLowerAscii<"chunked">(value)) {
                     errorStatus = 400;
                     return RequestHeadResult::Error;
                 }

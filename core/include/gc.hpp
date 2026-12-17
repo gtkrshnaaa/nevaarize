@@ -262,6 +262,10 @@ private:
     std::map<const uint8_t*, size_t> trackedBlocks;
 };
 
+inline size_t normalizeByteBudget(size_t budget) {
+    return budget == 0 ? std::numeric_limits<size_t>::max() : budget;
+}
+
 inline void* initSharedHeader(void* mem, size_t size) {
     if (!mem) return nullptr;
     GCHeader* hdr = static_cast<GCHeader*>(mem);
@@ -340,16 +344,15 @@ public:
         , gcInhibitCount(0)
         , bucketCount(0)
         , usedSlots(0)
-        , tableSize(2048)
-        , tableLoadLimit((2048 * 7) / 10)
-        , byteBudget(nevaarize::memoryBudgetBytes())
+        , tableSize(0)
+        , tableLoadLimit(0)
+        , byteBudget(normalizeByteBudget(nevaarize::memoryBudgetBytes()))
         , arenaBase(nullptr)
         , arenaBitmap(nullptr)
         , arenaUsed(0)
         , arenaUnavailable(false) {
-        buckets.assign(tableSize, 0);
-        markWorklist.reserve(1024);
-        preciseFrames.reserve(256);
+        markWorklist.reserve(64);
+        preciseFrames.reserve(32);
     }
 
     ~GarbageCollector() {
@@ -379,7 +382,6 @@ public:
     GarbageCollector& operator=(const GarbageCollector&) = delete;
 
     bool wouldExceedBudget(size_t bytes) const {
-        if (byteBudget == 0) return false;
         if (liveBytes >= byteBudget) return bytes > 0;
         return bytes > byteBudget - liveBytes;
     }
@@ -816,7 +818,7 @@ public:
         return allocsSinceCollect >= 2;
 #else
         if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit) return true;
-        if (byteBudget != 0) {
+        {
             size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
             if (remaining == 0 || bytesSinceCollect >= remaining / 2) return true;
             if (liveBytes >= byteBudget / 8) return true;
@@ -884,7 +886,7 @@ public:
             error = "live lookup structures do not match live object count";
             return false;
         }
-        if (markWorklist.capacity() < 1024) {
+        if (markWorklist.capacity() < 64) {
             error = "mark worklist capacity unexpectedly collapsed";
             return false;
         }
@@ -915,7 +917,7 @@ private:
     void* allocateDeferredImpl(size_t size) {
         if (size >= (1ull << 62)) return nullptr;
         size_t totalSize = sizeof(GCHeader) + size;
-        if (byteBudget != 0 && size > byteBudget - liveBytes) {
+        if (size > byteBudget - liveBytes) {
             return nullptr;
         }
         bool fromArena = false;
@@ -950,7 +952,7 @@ private:
             nvaSafepointFlag = 1;
             return;
         }
-        if (allocationSize >= 1024 && byteBudget != 0) {
+        if (allocationSize >= 1024) {
             size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
             if (remaining == 0 || bytesSinceCollect >= remaining / 2 || liveBytes >= byteBudget / 8) {
                 nvaSafepointFlag = 1;
@@ -1153,7 +1155,11 @@ private:
     }
 
     [[gnu::noinline]] void insertPayloadHash(uintptr_t addr) {
-        if (usedSlots >= tableLoadLimit) {
+        if (tableSize == 0) {
+            tableSize = 2048;
+            tableLoadLimit = (tableSize * 7) / 10;
+            buckets.assign(tableSize, EMPTY_BUCKET);
+        } else if (usedSlots >= tableLoadLimit) {
             size_t nextCap = (bucketCount * 2 >= tableSize) ? tableSize * 2 : tableSize;
             rehashTable(nextCap);
         }

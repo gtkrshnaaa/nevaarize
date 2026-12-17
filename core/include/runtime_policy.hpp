@@ -180,7 +180,8 @@ inline size_t availableCpuCount() {
             if (periodEnd == cursor || period == 0) return 0;
             while (*periodEnd == ' ' || *periodEnd == '\t' || *periodEnd == '\n' || *periodEnd == '\r') ++periodEnd;
             if (*periodEnd != '\0') return 0;
-            return static_cast<size_t>((quota + period - 1) / period);
+            size_t wholeCpus = static_cast<size_t>(quota / period);
+            return wholeCpus == 0 ? 1 : wholeCpus;
         }
         char* end = nullptr;
         long long quota = std::strtoll(line, &end, 10);
@@ -189,7 +190,8 @@ inline size_t availableCpuCount() {
         if (!readLine("/sys/fs/cgroup/cpu/cpu.cfs_period_us", periodLine, sizeof(periodLine))) return 0;
         long long period = std::strtoll(periodLine, &end, 10);
         if (end == periodLine || period <= 0) return 0;
-        return static_cast<size_t>((quota + period - 1) / period);
+        size_t wholeCpus = static_cast<size_t>(quota / period);
+        return wholeCpus == 0 ? 1 : wholeCpus;
     };
     size_t quotaCpus = parseQuota("/sys/fs/cgroup/cpu.max", true);
     if (quotaCpus == 0) quotaCpus = parseQuota("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", false);
