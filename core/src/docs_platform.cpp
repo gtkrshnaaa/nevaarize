@@ -343,6 +343,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh backlog              reconciled 245-case algorithm backlog audit
   ./scripts/test.sh sandbox              monotonic capability and process sandbox checks
   ./scripts/test.sh stdlib               sync/crypto/JSON/time/atomic-IO expansion + property checks
+  ./scripts/test.sh performance          strict-default and opt-in benchmark contract checks
   ./scripts/test.sh product              durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
@@ -385,6 +386,7 @@ TEST SUITES
   tests/backlog/      245-case algorithm backlog completion and execution audit
   tests/sandbox/      monotonic masks, env scrub, no_new_privs, rlimit parity checks
   tests/stdlib/       sync locks/waitgroups, AEAD/SHA-512/HKDF, JSON pointer/patch, property oracle, ISO-8601, atomic IO
+  tests/performance/  strict-default and opt-in benchmark contract checks
   tests/product/      durable /v1/jobs service auth, queue, cancel, restart suite
   tests/policy/       strict dependency guard self-tests
 
@@ -400,6 +402,7 @@ The full pipeline verifies:
 - capability and process sandbox: 8/8 checks across JIT/no-opt/evaluator;
 - stdlib expansion: 10/10 checks for sync locks/waitgroups, ChaCha20-Poly1305 AEAD, SHA-512/HKDF/base64url, RFC 6901 pointer, RFC 7396 merge patch, ISO-8601 time, atomic IO;
 - JSON property oracle: 2/2 checks over 136 pointer cases and 75 merge cases across JIT/no-opt/evaluator;
+- performance benchmark contract: 2/2 checks for strict-default and opt-in category metric validation;
 - durable /v1/jobs product API: 28/28 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;

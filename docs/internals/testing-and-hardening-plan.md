@@ -7,7 +7,7 @@ This document is the current engineering status and roadmap for the Nevaarize Li
 The runtime is verified at the following baseline on Ubuntu 26.04.1 LTS:
 
 - Golden, negative, and torture suites: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries (including `tests/golden/09_crypto_primitives.nva`).
-- Terminal docs, language hygiene, installer, backlog, validator, orchestrator, sandbox, stdlib, JSON property, and product gates: `tests/docs/run_docs_tests.py` (`68/68`), `tests/docs/run_language_hygiene.py` (`3/3`), `tests/installer/run_install_tests.py` (`31/31`), `tests/backlog/run_backlog_audit.py` (`5/5`, `245/245` targets), `tests/validator/run_validator_tests.py` (`42/42`), `tests/orchestrator/run_orchestrator_tests.py` (`17/17`), `tests/sandbox/run_sandbox_tests.py` (`8/8`), `tests/stdlib/run_stdlib_expansion_tests.py` (`10/10`), `tests/stdlib/run_json_property_tests.py` (`2/2`, 136 pointer cases and 75 merge cases across 3 modes), and `tests/product/run_job_api_tests.py` (`28/28`).
+- Terminal docs, language hygiene, installer, backlog, validator, orchestrator, sandbox, stdlib, JSON property, performance benchmark, and product gates: `tests/docs/run_docs_tests.py` (`68/68`), `tests/docs/run_language_hygiene.py` (`3/3`), `tests/installer/run_install_tests.py` (`31/31`), `tests/backlog/run_backlog_audit.py` (`5/5`, `245/245` targets), `tests/validator/run_validator_tests.py` (`42/42`), `tests/orchestrator/run_orchestrator_tests.py` (`17/17`), `tests/sandbox/run_sandbox_tests.py` (`8/8`), `tests/stdlib/run_stdlib_expansion_tests.py` (`10/10`), `tests/stdlib/run_json_property_tests.py` (`2/2`, 136 pointer cases and 75 merge cases across 3 modes), `tests/performance/run_benchmark_tests.py` (`2/2`), and `tests/product/run_job_api_tests.py` (`28/28`).
 - Engine stability gate: `118/118` clustered checks in `tests/stability/run_stability.py` covering semantic parity, user-error isolation, resource/OOM boundaries, stress-GC, sanitizers, fail-closed hardening, allocation fault injection, full-grammar matrix, bounded soak, differential parity, and backend regression; see [Engine Stability Contract](./stability-contract.md).
 - Adequacy: `100/100` across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend hardening/operations (`26/26` backend checks).
 - Differential testing: `10000/10000` seeded programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer checks without mismatch.
@@ -69,6 +69,7 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 ./scripts/test.sh orchestrator
 ./scripts/test.sh sandbox
 ./scripts/test.sh stdlib
+./scripts/test.sh performance
 ./scripts/test.sh product
 ./scripts/test.sh stability
 ./scripts/test.sh adequacy
@@ -83,14 +84,15 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 
 The canonical deployment and security boundary is documented in `docs/internals/backend-guide.md`; standard library contracts live under `docs/stdlib/`.
 
+- Default-mode benchmark recalibration: `languagebench/runComparison.sh` prints the active float mode and supports `BENCH_REPORT_FILE`. Same-run sandboxed reports are published at `languagebench/battle_report_strict.txt` (strict sequential IEEE-754 default: 25,130M Integer Add, 1,676M Double Arith, 2,374M String Concat, 689M Array Push, 103,168M Struct Access, 7.27 MB peak RAM) and `languagebench/battle_report.txt` (opt-in reassociation: 11,916M Double Arith). `tests/performance/run_benchmark_tests.py` passes `2/2` checks validating strict-default and opt-in benchmark runs and finite positive metrics for all five categories, wired into `./scripts/test.sh performance`, `all`, and full verification.
+
 ## 4. Remaining Roadmap (Non-Blocking Enhancements)
 
 These items are explicitly optional extensions beyond the current 100/100 backend hardening gate:
 
-1. **Default-mode benchmark recalibration**: re-run the multi-language benchmark table without `NEVAARIZE_FLOAT_REASSOC=1` and publish strict-default results alongside the existing opt-in reassociation numbers.
-2. **HTTP transport extensions**: optional keep-alive/connection reuse, streaming/chunked responses, and a documented reverse-proxy plus Unix-socket deployment profile. TLS remains outside the zero-dependency runtime boundary.
-3. **External system adapters**: database, cache, queue, and third-party HTTPS integrations remain sidecar or in-tree protocol work; the runtime stays stateless and zero-dependency.
+1. **HTTP transport extensions**: optional keep-alive/connection reuse, streaming/chunked responses, and a documented reverse-proxy plus Unix-socket deployment profile. TLS remains outside the zero-dependency runtime boundary.
+2. **External system adapters**: database, cache, queue, and third-party HTTPS integrations remain sidecar or in-tree protocol work; the runtime stays stateless and zero-dependency.
 
 ## 5. Acceptance Gates
 
-Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, docs checks `68/68`, language hygiene checks `3/3`, installer checks `31/31`, backlog audit `5/5` (`245/245` targets), validator fixtures `42/42`, orchestrator checks `17/17`, sandbox checks `8/8`, stdlib expansion checks `10/10`, JSON property checks `2/2`, product API checks `28/28`, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.
+Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, docs checks `68/68`, language hygiene checks `3/3`, installer checks `31/31`, backlog audit `5/5` (`245/245` targets), validator fixtures `42/42`, orchestrator checks `17/17`, sandbox checks `8/8`, stdlib expansion checks `10/10`, JSON property checks `2/2`, performance benchmark checks `2/2`, product API checks `28/28`, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.

@@ -4,6 +4,13 @@ Environment: Linux x86-64 Docker sandbox `nevaarize-test:latest`, 50 percent fre
 
 All runs use the strict default IEEE-754 sequential float semantics. `NEVAARIZE_FLOAT_REASSOC` is not enabled for these benchmarks.
 
+Language-level multi-runtime comparison reports:
+
+- Strict sequential IEEE-754 default: [battle_report_strict.txt](../../languagebench/battle_report_strict.txt)
+- Opt-in `NEVAARIZE_FLOAT_REASSOC=1` reassociation: [battle_report.txt](../../languagebench/battle_report.txt)
+
+The strict-default report records Nevaarize at 25,130M Integer Add ops/sec, 1,676M Double Arith ops/sec, 2,374M String Concat ops/sec, 689M Array Push ops/sec, 103,168M Struct Access ops/sec, and 7.27 MB peak RSS. The opt-in reassociation report records 11,916M Double Arith ops/sec for the explicit benchmark mode while keeping strict sequential semantics as the default. Reproduce both reports inside the sandbox with `BENCH_REPORT_FILE` under `./scripts/test.sh shell`; run the short contract gate with `./scripts/test.sh performance`.
+
 Reproduce the harness benchmarks inside the sandbox:
 
 ```bash

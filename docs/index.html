@@ -230,8 +230,8 @@ nevaarize docs module orchestrator
                 <hr>
                 
                 <h2>Performance</h2>
-                <p><em>Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox: Intel Core Ultra 5 115U | 15 GB RAM | CPU 0 pinned and warmed before every run. Numeric loop benchmarks enable opt-in reassociation; the default strict IEEE-754 mode preserves sequential rounding and evaluator parity.</em></p>
-                <p><a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report.txt" target="_blank">View Latest Benchmark Battle Record</a></p>
+                <p><em>Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox: Intel Core Ultra 5 115U | 15 GB RAM | CPU 0 pinned and warmed before every run. Published results use strict sequential IEEE-754 defaults; opt-in reassociation remains available through <code>NEVAARIZE_FLOAT_REASSOC=1</code>.</em></p>
+                <p><a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report_strict.txt" target="_blank">View Strict-Default Benchmark Report</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report.txt" target="_blank">View Opt-In Reassociation Report</a></p>
                 
                 <div class="table-wrapper"><table>
                     <thead>
@@ -244,23 +244,23 @@ nevaarize docs module orchestrator
                     <tbody>
                         <tr>
                             <td>Native JIT Integer Add</td>
-                            <td>31,153M ops/sec</td>
-                            <td>Direct Linux x86-64 machine code</td>
+                            <td>25,130M ops/sec</td>
+                            <td>Direct Linux x86-64 machine code under strict defaults</td>
                         </tr>
                         <tr>
                             <td>Dynamic Array Push</td>
-                            <td>895M ops/sec</td>
-                            <td>Fastest among 13 benchmarked runtimes</td>
+                            <td>689M ops/sec</td>
+                            <td>Fastest among 13 benchmarked runtimes in strict run</td>
                         </tr>
                         <tr>
                             <td>Double Arithmetic</td>
-                            <td>15,131M ops/sec</td>
-                            <td>SIMD-pipelined FP operation</td>
+                            <td>1,676M ops/sec</td>
+                            <td>Strict sequential IEEE-754; 11,916M with opt-in reassociation</td>
                         </tr>
                         <tr>
                             <td>Peak Memory Usage</td>
-                            <td>7.72 MB</td>
-                            <td>Ultra-low footprint JIT</td>
+                            <td>7.27 MB</td>
+                            <td>Lowest overall in strict run</td>
                         </tr>
                     </tbody>
                 </table></div>

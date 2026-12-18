@@ -278,6 +278,7 @@ The repository verification matrix includes:
 - **Capability and process sandbox suite**: 8 checks across JIT, no-opt JIT, and evaluator modes covering monotonic capability masks, startup mask enforcement, per-job masks, environment scrubbing, explicit environment overrides, `no_new_privs`, rlimits, file-descriptor closure, and subprocess cleanup.
 - **Production stdlib expansion suite**: 10 checks covering read-write lock and wait-group concurrency behavior, RFC 8439 ChaCha20-Poly1305 vectors/roundtrips/tamper rejection, SHA-512/HMAC-SHA-512/PBKDF2-SHA-512/HKDF-SHA-256/base64url vectors, RFC 6901 JSON Pointer and RFC 7396 Merge Patch vectors/errors/immutability/depth limits, ISO-8601 UTC parsing/formatting/offset/leap-year/rejection behavior, atomic durable file writes and cleanup, capability-denied atomic writes, grammar validation, and documentation coverage across JIT, no-opt, and evaluator modes.
 - **JSON property conformance suite**: 2 deterministic checks using independent Python RFC 6901 and RFC 7396 oracles over 136 pointer property cases and 75 merge-patch property cases across optimized JIT, no-opt JIT, and evaluator modes, including input immutability; wired into `./scripts/test.sh stdlib`, `all`, and full verification. The JSON fuzz target also exercises `PointerGet` and `MergePatch` on arbitrary parsed inputs.
+- **Performance benchmark contract suite**: 2 checks executing `languagebench/bench_nevaarize.nva` under strict-default and opt-in reassociation environments and validating finite positive metrics for Integer Add, Double Arith, String Concat, Array Push, and Struct Access; wired into `./scripts/test.sh performance`, `all`, and full verification.
 - **Product harness suite**: 28 end-to-end checks against the real `/v1/jobs` service covering startup, health/readiness, bearer and API-key auth, request IDs, validation errors, durable interrupted/queued recovery, `202` creation, queue overload `429`, queued/running cancellation, idempotency replay, capability-zero worker execution, detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, and restart persistence.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
@@ -321,18 +322,18 @@ bash examples/runExamples.sh
 
 ## Performance Highlights
 
-> Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**. Every process was pinned to CPU 0 and warmed before each run, with artifacts built before timing. Results are indicative and vary by hardware. See [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for the latest full record.
+> Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox on **Intel Core Ultra 5 115U | 15 GB RAM**. Every process was pinned to CPU 0 and warmed before each run, with artifacts built before timing. Results are indicative and vary by hardware. See [`languagebench/battle_report_strict.txt`](languagebench/battle_report_strict.txt) for the strict-default record and [`languagebench/battle_report.txt`](languagebench/battle_report.txt) for the opt-in reassociation record.
 
-| Category | Performance | Leader Margin |
+| Category | Strict-Default Performance | Comparison |
 |:---|:---|:---|
-| Integer Add | 31,153M ops/sec | 3.9x over Go 1.26 |
-| Double Arith | 15,131M ops/sec | 2.0x over Go 1.26 |
-| String Concat | 3,086M ops/sec | 1.9x over Zig 0.14 |
-| Array Push | 895M ops/sec | 2.0x over Zig 0.14 |
-| Struct Access | 128,153M ops/sec | 15.5x over Go 1.26 |
-| Peak Memory Usage | 7.72 MB peak | Lowest overall, 104 KB below Zig 0.14 |
+| Integer Add | 25,130M ops/sec | 3.9x over best reference in same run (Rust) |
+| Double Arith | 1,676M ops/sec | Strict sequential IEEE-754; 11,916M with opt-in reassociation |
+| String Concat | 2,374M ops/sec | 1.7x over Zig in same run |
+| Array Push | 689M ops/sec | 2.0x over Zig in same run |
+| Struct Access | 103,168M ops/sec | 16.0x over Zig in same run |
+| Peak Memory Usage | 7.27 MB peak | Lowest overall, 560 KB below Zig in same run |
 
-The optimization benchmark recorded `NEVAARIZE_FLOAT_REASSOC=1` for loop reassociation. The default engine mode preserves strict sequential IEEE-754 accumulation rounding and matches the reference evaluator bit-for-bit. Backend HTTP and strict JSON harness comparisons are tracked in [`docs/harness/BENCHMARKS.md`](docs/harness/BENCHMARKS.md).
+Strict sequential IEEE-754 accumulation is the default in optimized JIT, no-opt JIT, and the reference evaluator and matches the evaluator bit-for-bit. Setting `NEVAARIZE_FLOAT_REASSOC=1` opts into the reassociation report's higher double-arithmetic throughput without changing default semantics. Backend HTTP and strict JSON harness comparisons are tracked in [`docs/harness/BENCHMARKS.md`](docs/harness/BENCHMARKS.md).
 
 ---
 
