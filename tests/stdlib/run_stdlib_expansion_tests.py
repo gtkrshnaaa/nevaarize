@@ -68,6 +68,7 @@ def grammar_check(binary: Path) -> None:
         STDLIB_TESTS / "cryptoAead.nva",
         STDLIB_TESTS / "cryptoStandards.nva",
         STDLIB_TESTS / "jsonPatch.nva",
+        STDLIB_TESTS / "jsonProperties.nva",
         STDLIB_TESTS / "timeIso8601.nva",
         STDLIB_TESTS / "atomicWrite.nva",
         STDLIB_TESTS / "atomicWriteDenied.nva",

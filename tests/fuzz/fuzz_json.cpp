@@ -9,9 +9,17 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     }
     std::string input(reinterpret_cast<const char*>(data), size);
     nevaarize::Value parsed = nevaarize::stdlib::parseJSONString(input);
-    (void)parsed;
+    size_t pointerLength = size < 256 ? size : 256;
+    std::string pointerInput(reinterpret_cast<const char*>(data), pointerLength);
+    nevaarize::stdlib::jsonPointerGet(parsed, pointerInput);
     nevaarize::Value tokenized = nevaarize::stdlib::tokenizeJSON(input);
     (void)tokenized;
+    if (size <= 4096) {
+        nevaarize::Value merged = nevaarize::stdlib::jsonMergePatch(parsed, parsed);
+        (void)merged;
+        nevaarize::Value replaced = nevaarize::stdlib::jsonMergePatch(parsed, nevaarize::Value::nil());
+        (void)replaced;
+    }
 
     size_t offset = 0;
     for (int guard = 0; guard < 512; ++guard) {

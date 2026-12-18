@@ -1,0 +1,42 @@
+import stdlib io as io
+import stdlib json as j
+import stdlib system as sys
+
+args = sys.args()
+text = io.ReadFile(args[0])
+cases = j.ParseJSONString(text)
+out = ""
+index = 0
+
+while (index < len(cases)) {
+    entry = cases[index]
+    kind = entry["kind"]
+    if (kind == "pointer") {
+        document = j.ParseJSONString(entry["doc"])
+        result = j.PointerGet(document, entry["pointer"])
+        if (j.LastError() == "") {
+            out = out + "OK\t" + j.Stringify(result) + "\n"
+        } else {
+            out = out + "ERR\n"
+        }
+    } else {
+        if (kind == "merge") {
+            target = j.ParseJSONString(entry["target"])
+            patch = j.ParseJSONString(entry["patch"])
+            beforeTarget = j.Stringify(target)
+            beforePatch = j.Stringify(patch)
+            merged = j.MergePatch(target, patch)
+            unchanged = 1
+            if (j.Stringify(target) != beforeTarget) {
+                unchanged = 0
+            }
+            if (j.Stringify(patch) != beforePatch) {
+                unchanged = 0
+            }
+            out = out + "OK\t" + j.Stringify(merged) + "\t" + str(unchanged) + "\n"
+        }
+    }
+    index = index + 1
+}
+
+print(out + "[PASS] jsonProperties")
