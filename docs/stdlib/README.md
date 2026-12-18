@@ -34,7 +34,7 @@ nevaarize docs search <query>
 | `time` | Nanosecond-precision timing, benchmarking, clock queries, and execution sleep primitives | [time.md](./time.md) |
 | `io` | Buffered and unbuffered console and file input/output routines | [io.md](./io.md) |
 | `http` | Hardened HTTP/1.1 server, response/request maps, bounded client, and runtime stats | [http.md](./http.md) |
-| `json` | RFC 8259 JSON parser, serializer, and dynamic key-value tree extractor | [json.md](./json.md) |
+| `json` | RFC 8259 JSON parser, serializer, RFC 6901 pointer lookup, and RFC 7396 merge patching | [json.md](./json.md) |
 | `csv` | High-throughput delimiter-separated tabular data parser and formatter | [csv.md](./csv.md) |
 | `claw` | Web data crawling, HTML tag extraction, CSS selection, and export pipelines | [claw.md](./claw.md) |
 | `string` | String manipulation, splitting, joining, repeat, UTF-8 validation, and character encoding operations | [string.md](./string.md) |

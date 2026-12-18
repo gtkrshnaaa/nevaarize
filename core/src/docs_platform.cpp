@@ -38,7 +38,7 @@ MODULE DIRECTORY (18 MODULES)
   harness         Headless JSON line transport, capabilities, jobs, workers
   http            HTTP/1.1 server, routes, bounded client, stats, JSON helpers
   io              Console and file input/output routines
-  json            RFC 8259 parser, stringify, validation, token/stream scanning
+  json            RFC 8259 parser, RFC 6901 pointer, RFC 7396 patch, token streams
   math            Math, trigonometric, rounding, PRNG, constants PI and E
   net             TCP, UDP, Unix domain sockets with capability gating
   orchestrator    Supervised process jobs, process-group signals, streaming
@@ -342,7 +342,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh installer            curl installer progress bar, build/install checks
   ./scripts/test.sh backlog              reconciled 245-case algorithm backlog audit
   ./scripts/test.sh sandbox              monotonic capability and process sandbox checks
-  ./scripts/test.sh stdlib               sync/crypto/time/atomic-IO stdlib expansion checks
+  ./scripts/test.sh stdlib               sync/crypto/JSON/time/atomic-IO stdlib expansion checks
   ./scripts/test.sh product              durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
@@ -384,7 +384,7 @@ TEST SUITES
   tests/installer/    curl installer archive build/install/smoke/docs checks
   tests/backlog/      245-case algorithm backlog completion and execution audit
   tests/sandbox/      monotonic masks, env scrub, no_new_privs, rlimit parity checks
-  tests/stdlib/       sync locks/waitgroups, AEAD/SHA-512/HKDF, ISO-8601, atomic IO
+  tests/stdlib/       sync locks/waitgroups, AEAD/SHA-512/HKDF, JSON pointer/patch, ISO-8601, atomic IO
   tests/product/      durable /v1/jobs service auth, queue, cancel, restart suite
   tests/policy/       strict dependency guard self-tests
 
@@ -398,12 +398,12 @@ The full pipeline verifies:
 - curl installer progress bar, archive build/install/smoke/docs checks: 31/31;
 - algorithm backlog audit: 5/5 checks, 245/245 targets exit 0 with zero [FAIL];
 - capability and process sandbox: 8/8 checks across JIT/no-opt/evaluator;
-- stdlib expansion: 9/9 checks for sync locks/waitgroups, ChaCha20-Poly1305 AEAD, SHA-512/HKDF/base64url, ISO-8601 time, atomic IO;
+- stdlib expansion: 10/10 checks for sync locks/waitgroups, ChaCha20-Poly1305 AEAD, SHA-512/HKDF/base64url, RFC 6901 pointer, RFC 7396 merge patch, ISO-8601 time, atomic IO;
 - durable /v1/jobs product API: 28/28 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
 - backend 26/26, differential 10000/10000, failure injection 10/10 + ASan 4/4;
-- TSan 6/6, GC bridge audit 84 guarded entrypoints, longjmp audit 239 raise
+- TSan 6/6, GC bridge audit 84 guarded entrypoints, longjmp audit 245 raise
   sites, runtime handle audit 105 invariants, soundness model 47 states,
   182 transitions, 318 invariants;
 - fuzz targets, Valgrind leak checks, resolver, adversarial matrix, and

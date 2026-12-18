@@ -351,7 +351,7 @@ Example:
     },
     {
         "json",
-        "Strict RFC 8259 parser, deterministic stringify, validation, token streams",
+        "Strict RFC 8259 parser, RFC 6901 pointer and RFC 7396 merge patch, token streams",
         R"NVA_DOC(MODULE: json
 ============
 Import: import stdlib json as j
@@ -360,11 +360,17 @@ Strict RFC 8259 JSON parsing and deterministic serialization with sorted map
 keys, complete escaping, finite number formatting, byte-offset errors, and
 bounded nesting. ParseJSON requires filesystem read capability (1). Limits:
 NEVAARIZE_JSON_MAX_BYTES and NEVAARIZE_JSON_MAX_DEPTH (default 512).
+PointerGet resolves RFC 6901 pointers with single-pass ~1/~0 decoding and
+sets LastError on malformed or unresolved paths. MergePatch returns a fresh
+RFC 7396 document without mutating inputs; non-string patch keys, cyclic
+containers, and over-depth values raise catchable runtime errors.
 
 Methods:
 - ParseJSON(path) / ParseJSONString(text)
 - Stringify(value): deterministic compact JSON
 - IsValid(text) / LastError()
+- PointerGet(document, pointer): RFC 6901 lookup, nil plus LastError on error
+- MergePatch(target, patch): RFC 7396 recursive patch, null removes members
 - ScanToken(text, offset): scan one token map with type/start/end/next/value/error
 - Tokenize(text): complete token array
 - StreamCreate, StreamFree, StreamReset, StreamFeed, StreamFinish,
@@ -372,9 +378,9 @@ Methods:
   parsing across chunks
 
 Registered method names (case-insensitive):
-isvalid lasterror parsejson parsejsonstring scantoken streamcreate streamerror
-streamfeed streamfinish streamfree streamreset streamstatus streamtokencount
-streamvalue stringify tokenize
+isvalid lasterror mergepatch parsejson parsejsonstring pointerget scantoken
+streamcreate streamerror streamfeed streamfinish streamfree streamreset
+streamstatus streamtokencount streamvalue stringify tokenize
 
 Example:
   import stdlib json as j
