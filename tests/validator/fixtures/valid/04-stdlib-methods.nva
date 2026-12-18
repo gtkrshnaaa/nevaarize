@@ -221,8 +221,10 @@ func exerciseIo() {
 func exerciseJson() {
     js.isvalid()
     js.lasterror()
+    js.mergepatch()
     js.parsejson()
     js.parsejsonstring()
+    js.pointerget()
     js.scantoken()
     js.streamcreate()
     js.streamerror()

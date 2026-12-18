@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify production stdlib expansion: sync, crypto AEAD, and durable IO."""
+"""Verify production stdlib expansion across sync, crypto, JSON, time, and durable IO."""
 
 from __future__ import annotations
 
@@ -67,6 +67,7 @@ def grammar_check(binary: Path) -> None:
         STDLIB_TESTS / "syncPrimitives.nva",
         STDLIB_TESTS / "cryptoAead.nva",
         STDLIB_TESTS / "cryptoStandards.nva",
+        STDLIB_TESTS / "jsonPatch.nva",
         STDLIB_TESTS / "timeIso8601.nva",
         STDLIB_TESTS / "atomicWrite.nva",
         STDLIB_TESTS / "atomicWriteDenied.nva",
@@ -85,7 +86,7 @@ def grammar_check(binary: Path) -> None:
             failures.append(f"{fixture.name}: rc={proc.returncode} {combined[-200:]!r}")
     check(
         not failures,
-        "grammar validator accepts sync/crypto/atomic-IO fixtures",
+        "grammar validator accepts expanded stdlib fixtures",
         "; ".join(failures[:2]),
     )
 
@@ -93,6 +94,7 @@ def grammar_check(binary: Path) -> None:
 def documentation_check() -> None:
     sync_doc = (ROOT / "docs" / "stdlib" / "sync.md").read_text(encoding="utf-8")
     crypto_doc = (ROOT / "docs" / "stdlib" / "crypto.md").read_text(encoding="utf-8")
+    json_doc = (ROOT / "docs" / "stdlib" / "json.md").read_text(encoding="utf-8")
     io_doc = (ROOT / "docs" / "stdlib" / "io.md").read_text(encoding="utf-8")
     time_doc = (ROOT / "docs" / "stdlib" / "time.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -104,10 +106,14 @@ def documentation_check() -> None:
         and "SHA512Hex" in crypto_doc
         and "HKDFSHA256" in crypto_doc
         and "Base64UrlEncode" in crypto_doc
+        and "PointerGet" in json_doc
+        and "MergePatch" in json_doc
         and "parseIso8601" in time_doc
         and "formatIso8601" in time_doc
         and "WriteFileAtomic" in io_doc
         and "WriteFileAtomic" in readme
+        and "PointerGet" in readme
+        and "MergePatch" in readme
     )
     check(
         docs_ok,
@@ -151,6 +157,13 @@ def main() -> int:
         "SHA-512, HMAC-SHA-512, PBKDF2-SHA-512, HKDF-SHA-256, and base64url vectors",
         STDLIB_TESTS / "cryptoStandards.nva",
         "[PASS] cryptoStandards",
+    )
+    run_parity(
+        binary,
+        "RFC 6901 JSON Pointer vectors, errors, and RFC 7396 Merge Patch vectors",
+        STDLIB_TESTS / "jsonPatch.nva",
+        "[PASS] jsonPatch",
+        {"NEVAARIZE_JSON_MAX_DEPTH": "3"},
     )
     run_parity(
         binary,

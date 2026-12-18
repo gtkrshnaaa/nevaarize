@@ -1,0 +1,154 @@
+import stdlib json as j
+
+failures = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("[FAIL] jsonPatch", label)
+    }
+    return 0
+}
+
+func sameJson(a, b) {
+    return j.Stringify(a) == j.Stringify(b)
+}
+
+func expectPointerError(label, document, pointer) {
+    result = j.PointerGet(document, pointer)
+    if (j.LastError() == "") {
+        failures[0] = failures[0] + 1
+        print("[FAIL] jsonPatch", label)
+    }
+    if (j.Stringify(result) != "null") {
+        failures[0] = failures[0] + 1
+        print("[FAIL] jsonPatch", label)
+    }
+    return 0
+}
+
+func expectPointerNonString(label, document) {
+    result = j.PointerGet(document, 1)
+    if (j.LastError() == "") {
+        failures[0] = failures[0] + 1
+        print("[FAIL] jsonPatch", label)
+    }
+    if (j.Stringify(result) != "null") {
+        failures[0] = failures[0] + 1
+        print("[FAIL] jsonPatch", label)
+    }
+    return 0
+}
+
+func expectMerge(label, targetText, patchText, expectedText) {
+    target = j.ParseJSONString(targetText)
+    patch = j.ParseJSONString(patchText)
+    expected = j.ParseJSONString(expectedText)
+    merged = j.MergePatch(target, patch)
+    if (!sameJson(merged, expected)) {
+        failures[0] = failures[0] + 1
+        print("[FAIL] jsonPatch", label)
+    }
+    return 0
+}
+
+// RFC 6901 JSON Pointer vectors and escaping order.
+docText = "{\"foo\":[\"bar\",\"baz\"],\"\":0,\"a/b\":1,\"c%d\":2,\"e^f\":3,\"g|h\":4,\"i\\\\j\":5,\"k\\\"l\":6,\" \":7,\"m~n\":8,\"~1\":42}"
+doc = j.ParseJSONString(docText)
+check(j.LastError() == "", "parse-rfc6901-document")
+check(sameJson(j.PointerGet(doc, ""), doc), "empty-pointer-root")
+check(sameJson(j.PointerGet(doc, "/foo"), j.ParseJSONString("[\"bar\",\"baz\"]")), "object-array-value")
+check(j.PointerGet(doc, "/foo/0") == "bar", "array-first")
+check(j.PointerGet(doc, "/foo/1") == "baz", "array-second")
+check(j.PointerGet(doc, "/") == 0, "empty-key")
+check(j.PointerGet(doc, "/a~1b") == 1, "slash-escape")
+check(j.PointerGet(doc, "/m~0n") == 8, "tilde-escape")
+check(j.PointerGet(doc, "/~01") == 42, "tilde-one-order")
+check(j.PointerGet(doc, "/ ") == 7, "space-key")
+check(j.PointerGet(doc, "/c%d") == 2, "percent-key")
+check(j.PointerGet(doc, "/e^f") == 3, "caret-key")
+check(j.PointerGet(doc, "/g|h") == 4, "pipe-key")
+check(j.PointerGet(doc, "/i\\j") == 5, "backslash-key")
+check(j.PointerGet(doc, "/k\"l") == 6, "quote-key")
+
+withNull = j.ParseJSONString("{\"x\":null}")
+check(j.Stringify(j.PointerGet(withNull, "/x")) == "null" and j.LastError() == "", "null-value-success")
+
+expectPointerError("missing-leading-slash", doc, "foo")
+expectPointerError("dash-array-index", doc, "/foo/-")
+expectPointerError("leading-zero-index", doc, "/foo/01")
+expectPointerError("double-zero-index", doc, "/foo/00")
+expectPointerError("array-index-out-of-range", doc, "/foo/2")
+expectPointerError("array-index-overflow", doc, "/foo/999999999999999999999999")
+expectPointerError("invalid-tilde-escape", doc, "/a~2b")
+expectPointerError("trailing-tilde", doc, "/trailing~")
+expectPointerError("missing-key", doc, "/missing")
+expectPointerError("empty-array-index", doc, "/foo/")
+expectPointerError("scalar-descent", doc, "/foo/0/x")
+expectPointerNonString("non-string-pointer", doc)
+
+goodAfterError = j.PointerGet(doc, "/foo/0")
+check(goodAfterError == "bar" and j.LastError() == "", "success-clears-last-error")
+
+badEscape = j.PointerGet(doc, "/a~2b")
+check(j.LastError() == "JSON error at byte 2: invalid '~' escape in JSON pointer", "pointer-error-byte-offset")
+
+// RFC 7396 JSON Merge Patch Appendix A vectors.
+expectMerge("replace-member", "{\"a\":\"b\"}", "{\"a\":\"c\"}", "{\"a\":\"c\"}")
+expectMerge("add-member", "{\"a\":\"b\"}", "{\"b\":\"c\"}", "{\"a\":\"b\",\"b\":\"c\"}")
+expectMerge("remove-member", "{\"a\":\"b\"}", "{\"a\":null}", "{}")
+expectMerge("remove-one-member", "{\"a\":\"b\",\"b\":\"c\"}", "{\"a\":null}", "{\"b\":\"c\"}")
+expectMerge("array-to-scalar", "{\"a\":[\"b\"]}", "{\"a\":\"c\"}", "{\"a\":\"c\"}")
+expectMerge("scalar-to-array", "{\"a\":\"c\"}", "{\"a\":[\"b\"]}", "{\"a\":[\"b\"]}")
+expectMerge("nested-patch", "{\"a\":{\"b\":\"c\"}}", "{\"a\":{\"b\":\"d\",\"c\":null}}", "{\"a\":{\"b\":\"d\"}}")
+expectMerge("replace-object-array", "{\"a\":[{\"b\":\"c\"}]}", "{\"a\":[1]}", "{\"a\":[1]}")
+expectMerge("root-array", "[\"a\",\"b\"]", "[\"c\",\"d\"]", "[\"c\",\"d\"]")
+expectMerge("root-object-to-array", "{\"a\":\"b\"}", "[\"c\"]", "[\"c\"]")
+expectMerge("root-to-null", "{\"a\":\"foo\"}", "null", "null")
+expectMerge("root-to-string", "{\"a\":\"foo\"}", "\"bar\"", "\"bar\"")
+expectMerge("keep-null-member", "{\"e\":null}", "{\"a\":1}", "{\"e\":null,\"a\":1}")
+expectMerge("object-onto-array", "[1,2]", "{\"a\":\"b\",\"c\":null}", "{\"a\":\"b\"}")
+expectMerge("nested-null-cleanup", "{}", "{\"a\":{\"bb\":{\"ccc\":null}}}", "{\"a\":{\"bb\":{}}}")
+
+// Merge Patch creates new containers and enforces JSON semantics and depth limits.
+target = j.ParseJSONString("{\"a\":{\"b\":\"c\"},\"keep\":1}")
+patch = j.ParseJSONString("{\"a\":{\"b\":\"d\"}}")
+beforeTarget = j.Stringify(target)
+beforePatch = j.Stringify(patch)
+merged = j.MergePatch(target, patch)
+check(j.Stringify(target) == beforeTarget and j.Stringify(patch) == beforePatch, "inputs-not-mutated")
+check(j.PointerGet(target, "/a/b") == "c" and j.PointerGet(merged, "/a/b") == "d", "merged-independent")
+check(j.PointerGet(merged, "/keep") == 1, "preserved-sibling")
+
+nonStringKeyCaught = 0
+try {
+    j.MergePatch(j.ParseJSONString("{}"), {1: "x"})
+} catch (err) {
+    nonStringKeyCaught = 1
+}
+check(nonStringKeyCaught == 1, "non-string-patch-key-rejected")
+
+deepPatch = {"a": {"b": {"c": {"d": 1}}}}
+depthCaught = 0
+try {
+    j.MergePatch({}, deepPatch)
+} catch (err) {
+    depthCaught = 1
+}
+check(depthCaught == 1, "merge-patch-depth-limit")
+
+cycle = {}
+cycle["self"] = cycle
+cycleCaught = 0
+try {
+    j.MergePatch(cycle, {"x": 1})
+} catch (err) {
+    cycleCaught = 1
+}
+check(cycleCaught == 1, "merge-patch-cyclic-container-rejected")
+
+if (failures[0] == 0) {
+    print("[PASS] jsonPatch")
+} else {
+    print("[FAIL] jsonPatch", failures[0])
+}
