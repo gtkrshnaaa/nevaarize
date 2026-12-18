@@ -124,6 +124,7 @@ All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scrip
 ./scripts/test.sh installer         # Curl installer archive build/install tests
 ./scripts/test.sh backlog           # Reconciled 245-case algorithm backlog audit
 ./scripts/test.sh sandbox           # Monotonic capability and process sandbox contract
+./scripts/test.sh stdlib            # Sync, crypto AEAD, and durable IO expansion suite
 ./scripts/test.sh product           # Durable /v1/jobs product API end-to-end suite
 ./scripts/test.sh validator         # Lexer/parser/grammar fixtures
 ./scripts/test.sh orchestrator      # Process supervision and policy gate
@@ -245,6 +246,8 @@ All modules are native C++26 implementations with no external packages. Each mod
 
 Global built-ins: `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `Range`.
 
+Production backend primitives include `sync.rwlock*` and `sync.waitGroup*` coordination, RFC 8439 `crypto.ChaCha20Poly1305Encrypt`/`Decrypt` authenticated encryption, and durable `io.WriteFileAtomic` (temp file, `fsync`, atomic rename, parent directory `fsync`).
+
 ### Capabilities and Resource Policy
 
 Capability bits gate native operations: `1` filesystem read, `2` filesystem write, `4` network, and `8` environment. `NEVAARIZE_CAPABILITY_MASK` selects the startup mask, and `harness.setCapabilities(mask)` is monotonic: it can only clear bits and never re-enables dropped capabilities. `orchestrator.setCapabilities(handle, mask)` assigns each child job an effective mask that is a subset of the parent mask. Child processes receive scrubbed environments with safe allowlist variables plus explicit overrides, set `PR_SET_NO_NEW_PRIVS`, disable core dumps, drop dumpability, close extra descriptors, and apply bounded CPU, memory, file-size, file-descriptor, and process limits. Denied operations fail closed with documented sentinel values.
@@ -272,6 +275,7 @@ The repository verification matrix includes:
 - **Installer suite**: 31 checks covering real source archive extraction, release build, atomic install, clean progress-bar output, bounded failure logs, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
 - **Algorithm backlog audit**: 5 checks covering the reconciled 245-case inventory, completed checkboxes, target existence under `examples/richcodesample/`, zero-pending todo status, documentation hygiene, and clean release execution of all 245 targets with exit 0 and zero `[FAIL]` output.
 - **Capability and process sandbox suite**: 8 checks across JIT, no-opt JIT, and evaluator modes covering monotonic capability masks, startup mask enforcement, per-job masks, environment scrubbing, explicit environment overrides, `no_new_privs`, rlimits, file-descriptor closure, and subprocess cleanup.
+- **Production stdlib expansion suite**: 7 checks covering read-write lock and wait-group concurrency behavior, RFC 8439 ChaCha20-Poly1305 vectors/roundtrips/tamper rejection, atomic durable file writes and cleanup, capability-denied atomic writes, grammar validation, and documentation coverage across JIT, no-opt JIT, and evaluator modes.
 - **Product harness suite**: 28 end-to-end checks against the real `/v1/jobs` service covering startup, health/readiness, bearer and API-key auth, request IDs, validation errors, durable interrupted/queued recovery, `202` creation, queue overload `429`, queued/running cancellation, idempotency replay, capability-zero worker execution, detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, and restart persistence.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.

@@ -1,6 +1,6 @@
 # Standard Library: `sync`
 
-The `sync` module provides mutexes, semaphores, bounded or unbounded integer channels, cancellation tokens, and atomic integer cells for coordinated async work.
+The `sync` module provides mutexes, read-write locks, wait groups, semaphores, bounded or unbounded integer channels, cancellation tokens, and atomic integer cells for coordinated async work.
 
 ```nva
 import stdlib sync as syn
@@ -14,6 +14,24 @@ import stdlib sync as syn
 - `mutexFree(handle)`: Releases the handle registry entry.
 - `semCreate(initial)`: Creates a counting semaphore with an initial count.
 - `semWait(handle)` / `semPost(handle)` / `semFree(handle)`: Wait, signal, and release a semaphore.
+
+## Read-Write Locks
+
+- `rwlockCreate()`: Returns a read-write lock handle or `-1`.
+- `rwlockLockRead(handle)` / `rwlockUnlockRead(handle)`: Acquire or release a shared reader lock. Multiple readers may hold the lock concurrently; unlocking an unlocked reader returns `0`.
+- `rwlockLockWrite(handle)` / `rwlockUnlockWrite(handle)`: Acquire or release an exclusive writer lock. Writers exclude readers and other writers; unlocking an unlocked writer returns `0`.
+- `rwlockIsLocked(handle)`: Returns `1` while any reader or writer holds the lock, otherwise `0`.
+- `rwlockFree(handle)`: Releases an unlocked handle registry entry; returns `0` while locked or for invalid handles.
+
+## Wait Groups
+
+- `waitGroupCreate()`: Returns a wait-group handle or `-1`.
+- `waitGroupAdd(handle, delta)`: Adjusts the pending count. Negative values cannot reduce below zero, positive values guard overflow, and zero wakes all waiters.
+- `waitGroupDone(handle)`: Decrements the pending count by one; returns `0` for invalid handles, closed groups, or count zero.
+- `waitGroupWait(handle)`: Blocks until the pending count reaches zero and returns `1`, or returns `0` if the group is freed/closed while waiting or handles are invalid.
+- `waitGroupCount(handle)`: Returns the current pending count or `-1` for an invalid handle.
+- `waitGroupFree(handle)`: Wakes blocked waiters, releases the handle, and returns `1`; waiting on a freed handle returns `0`.
+- All handle-based sync managers share `NEVAARIZE_MAX_HANDLES`; invalid or closed handles fail closed with the return values above.
 
 ## Channels
 
@@ -36,17 +54,22 @@ import stdlib sync as syn
 import stdlib sync as syn
 
 counter = syn.atomicCreate(0)
-async function bump(handle, iterations) {
+group = syn.waitGroupCreate()
+syn.waitGroupAdd(group, 2)
+async function bump(handle, iterations, groupHandle) {
     i = 0
     while (i < iterations) {
         syn.atomicAdd(handle, 1)
         i = i + 1
     }
+    syn.waitGroupDone(groupHandle)
     return 1
 }
-t1 = bump(counter, 100)
-t2 = bump(counter, 100)
+t1 = bump(counter, 100, group)
+t2 = bump(counter, 100, group)
+syn.waitGroupWait(group)
 r1 = await t1
 r2 = await t2
 print(syn.atomicGet(counter))
+syn.waitGroupFree(group)
 ```

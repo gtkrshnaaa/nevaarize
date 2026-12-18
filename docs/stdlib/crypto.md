@@ -24,6 +24,12 @@ import stdlib crypto as c
 
 `iterations` must be in `1..2000000` and derived `length` in `0..1024` bytes; invalid values raise catchable runtime errors. Derivation is intentionally CPU-bound: apply request rate limiting and offload untrusted password verification to a worker or dedicated adapter so attacker-controlled inputs cannot exhaust HTTP workers.
 
+## Authenticated Encryption
+
+- `ChaCha20Poly1305Encrypt(key, nonce, plaintext, aad)` / `chacha20Poly1305Encrypt(...)`: Encrypts and authenticates with RFC 8439 ChaCha20-Poly1305 AEAD. `key` must be exactly 32 bytes, `nonce` exactly 12 bytes, AAD at most 1 MiB, and `plaintext` at most 16 MiB. Returns raw `ciphertext || 16-byte tag`.
+- `ChaCha20Poly1305Decrypt(key, nonce, ciphertextAndTag, aad)` / `chacha20Poly1305Decrypt(...)`: Verifies the 16-byte tag in constant time before decrypting. Requires `ciphertextAndTag` to contain at least 16 bytes and a ciphertext payload at most 16 MiB. Returns the original plaintext or raises a catchable runtime error (`ChaCha20-Poly1305 authentication failed`) for tampering, wrong keys, wrong nonces, or wrong AAD. Malformed key/nonce lengths and oversized inputs also raise catchable argument errors.
+- Never reuse a `(key, nonce)` pair with the same key. Generate a fresh random 12-byte nonce using `RandomBytes(12)` per message, or use a strictly monotonic per-key counter with durable uniqueness. AEAD does not replace TLS or key exchange; distribute keys out of band and keep bulk transport behind TLS.
+
 ## Encodings and Verification
 
 - `ConstantTimeEqual(a, b)` / `constantTimeEqual(a, b)`: Returns `1` when byte strings match and `0` otherwise, comparing across the maximum length in constant time for content equality. Use it for tokens, MACs, and digests rather than `==`.
@@ -46,8 +52,13 @@ if (c.ConstantTimeEqual(hash, candidate) != 1) {
     throw "credential mismatch"
 }
 mac = c.HMACSHA256Hex(token, "session-payload")
+
+aeadKey = c.RandomBytes(32)
+nonce = c.RandomBytes(12)
+sealed = c.ChaCha20Poly1305Encrypt(aeadKey, nonce, "secret payload", "header-aad")
+plain = c.ChaCha20Poly1305Decrypt(aeadKey, nonce, sealed, "header-aad")
 ```
 
 ## Scope and Security Notes
 
-This module provides hashing, MAC, PBKDF2, encodings, and secure randomness. It does not implement TLS, certificate validation, symmetric encryption/AEAD, or asymmetric signatures. Public TLS remains at an audited reverse proxy boundary as documented in `docs/internals/backend-guide.md`. Never substitute home-grown encryption for the primitives in this module; use PBKDF2 for password derivation, HMAC for integrity/authentication tags, and `ConstantTimeEqual` for secret comparisons.
+This module provides secure randomness, SHA-256, HMAC-SHA-256, PBKDF2-HMAC-SHA-256, RFC 8439 ChaCha20-Poly1305 AEAD, encodings, and constant-time equality. It does not implement TLS, certificate validation, asymmetric signatures/key exchange, or other AEAD suites. Public TLS remains at an audited reverse proxy boundary as documented in `docs/internals/backend-guide.md`. Never substitute home-grown encryption for these primitives; use fresh nonces per message, use PBKDF2 for password derivation, use HMAC for integrity tags, and use `ConstantTimeEqual` or the AEAD decrypt path for secret/tag verification.
