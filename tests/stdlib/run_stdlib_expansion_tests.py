@@ -29,10 +29,11 @@ def check(condition: bool, name: str, detail: str = "") -> None:
 
 
 def run_parity(binary: Path, name: str, script: Path, marker: str,
-               env_extra: dict[str, str] | None = None) -> None:
+               env_extra: dict[str, str] | None = None,
+               modes: tuple[tuple[list[str], str], ...] = MODES) -> None:
     outputs: list[str] = []
     failures: list[str] = []
-    for flags, mode_name in MODES:
+    for flags, mode_name in modes:
         env = dict(os.environ)
         env.pop("NEVAARIZE_CAPABILITY_MASK", None)
         if env_extra:
@@ -55,7 +56,7 @@ def run_parity(binary: Path, name: str, script: Path, marker: str,
                 f"{mode_name}: rc={proc.returncode} stdout={proc.stdout[-240:]!r} stderr={proc.stderr[-240:]!r}"
             )
         outputs.append(proc.stdout)
-    parity_ok = len(outputs) == len(MODES) and len(set(outputs)) == 1
+    parity_ok = len(outputs) == len(modes) and len(set(outputs)) == 1
     if not parity_ok and not failures:
         failures.append("stdout diverged across execution modes")
     check(not failures, name, "; ".join(failures[:3]))
@@ -65,6 +66,8 @@ def grammar_check(binary: Path) -> None:
     fixtures = (
         STDLIB_TESTS / "syncPrimitives.nva",
         STDLIB_TESTS / "cryptoAead.nva",
+        STDLIB_TESTS / "cryptoStandards.nva",
+        STDLIB_TESTS / "timeIso8601.nva",
         STDLIB_TESTS / "atomicWrite.nva",
         STDLIB_TESTS / "atomicWriteDenied.nva",
     )
@@ -91,12 +94,18 @@ def documentation_check() -> None:
     sync_doc = (ROOT / "docs" / "stdlib" / "sync.md").read_text(encoding="utf-8")
     crypto_doc = (ROOT / "docs" / "stdlib" / "crypto.md").read_text(encoding="utf-8")
     io_doc = (ROOT / "docs" / "stdlib" / "io.md").read_text(encoding="utf-8")
+    time_doc = (ROOT / "docs" / "stdlib" / "time.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     docs_ok = (
         "rwlockCreate" in sync_doc
         and "waitGroupCreate" in sync_doc
         and "ChaCha20Poly1305Encrypt" in crypto_doc
         and "ChaCha20Poly1305Decrypt" in crypto_doc
+        and "SHA512Hex" in crypto_doc
+        and "HKDFSHA256" in crypto_doc
+        and "Base64UrlEncode" in crypto_doc
+        and "parseIso8601" in time_doc
+        and "formatIso8601" in time_doc
         and "WriteFileAtomic" in io_doc
         and "WriteFileAtomic" in readme
     )
@@ -136,6 +145,19 @@ def main() -> int:
         "ChaCha20-Poly1305 RFC 8439 vector, roundtrip, and tamper rejection",
         STDLIB_TESTS / "cryptoAead.nva",
         "[PASS] cryptoAead",
+    )
+    run_parity(
+        binary,
+        "SHA-512, HMAC-SHA-512, PBKDF2-SHA-512, HKDF-SHA-256, and base64url vectors",
+        STDLIB_TESTS / "cryptoStandards.nva",
+        "[PASS] cryptoStandards",
+    )
+    run_parity(
+        binary,
+        "ISO-8601 UTC parsing, offsets, leap days, formatting, and rejection",
+        STDLIB_TESTS / "timeIso8601.nva",
+        "[PASS] timeIso8601",
+        modes=MODES[:2],
     )
     run_parity(
         binary,

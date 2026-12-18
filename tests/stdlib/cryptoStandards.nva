@@ -1,0 +1,68 @@
+import stdlib crypto as c
+
+failures = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("[FAIL] cryptoStandards", label)
+    }
+    return 0
+}
+
+shaAbc = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+shaEmpty = "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"
+check(c.SHA512Hex("abc") == shaAbc, "sha512-abc-hex")
+check(c.HexEncode(c.SHA512("abc")) == shaAbc, "sha512-abc-raw")
+check(c.SHA512Hex("") == shaEmpty, "sha512-empty")
+
+hmacKey = c.HexDecode("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")
+hmacExpected = "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854"
+check(c.HMACSHA512Hex(hmacKey, "Hi There") == hmacExpected, "hmac-sha512-rfc4231")
+check(c.HexEncode(c.HMACSHA512(hmacKey, "Hi There")) == hmacExpected, "hmac-sha512-raw")
+
+pbkdf2Expected = "867f70cf1ade02cff3752599a3a53dc4af34c7a669815ae5d513554e1c8cf252c02d470a285a0501bad999bfe943c08f050235d7d68b1da55e63f73b60a57fce"
+check(c.PBKDF2HMACSHA512Hex("password", "salt", 1, 64) == pbkdf2Expected, "pbkdf2-sha512-hex")
+check(c.HexEncode(c.PBKDF2HMACSHA512("password", "salt", 1, 64)) == pbkdf2Expected, "pbkdf2-sha512-raw")
+check(c.PBKDF2HMACSHA512("password", "salt", 1, 0) == "", "pbkdf2-sha512-zero-length")
+
+ikm = c.HexDecode("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")
+salt = c.HexDecode("000102030405060708090a0b0c")
+info = c.HexDecode("f0f1f2f3f4f5f6f7f8f9")
+okm = c.HKDFSHA256(ikm, salt, info, 42)
+check(c.HexEncode(okm) == "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", "hkdf-sha256-rfc5869")
+check(c.HKDFSHA256(ikm, salt, info, 0) == "", "hkdf-sha256-zero-length")
+
+urlInput = c.HexDecode("fbff0068656c6c6f")
+check(c.Base64UrlEncode(urlInput) == "-_8AaGVsbG8", "base64url-encode")
+check(c.Base64UrlDecode("-_8AaGVsbG8") == urlInput, "base64url-decode")
+check(c.Base64UrlEncode("") == "" and c.Base64UrlDecode("") == "", "base64url-empty")
+check(c.Base64UrlDecode("YQ") == "a", "base64url-unpadded-decode")
+
+invalidUrl = 0
+try { c.Base64UrlDecode("YQ==") } catch (err) { invalidUrl = invalidUrl + 1 }
+try { c.Base64UrlDecode("a") } catch (err) { invalidUrl = invalidUrl + 1 }
+try { c.Base64UrlDecode("YR") } catch (err) { invalidUrl = invalidUrl + 1 }
+try { c.Base64UrlDecode("ab+c") } catch (err) { invalidUrl = invalidUrl + 1 }
+try { c.Base64UrlDecode("ab/c") } catch (err) { invalidUrl = invalidUrl + 1 }
+check(invalidUrl == 5, "base64url-rejects-noncanonical")
+
+badParams = 0
+try { c.HKDFSHA256(ikm, salt, info, 1025) } catch (err) { badParams = badParams + 1 }
+try { c.PBKDF2HMACSHA512("password", "salt", 0, 32) } catch (err) { badParams = badParams + 1 }
+try { c.PBKDF2HMACSHA512("password", "salt", 1, 1025) } catch (err) { badParams = badParams + 1 }
+check(badParams == 3, "crypto-standards-invalid-ranges")
+
+roundtripOk = 1
+for (size in [0, 1, 2, 3, 17, 64, 255]) {
+    raw = c.RandomBytes(size)
+    encoded = c.Base64UrlEncode(raw)
+    if (c.Base64UrlDecode(encoded) != raw) { roundtripOk = 0 }
+}
+check(roundtripOk == 1, "base64url-random-roundtrip")
+
+if (failures[0] == 0) {
+    print("[PASS] cryptoStandards")
+} else {
+    print("[FAIL] cryptoStandards", failures[0])
+}
