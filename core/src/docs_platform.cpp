@@ -53,17 +53,19 @@ Canonical Markdown references for all 18 modules live in docs/stdlib/.
 
 CAPABILITIES
 ------------
-Native entry points check the process capability mask managed by
-harness.setCapabilities(mask), default mask 15:
+Native entry points check the process capability mask, default 15:
 
   bit 1 (value 1)  CAP_FS_READ   filesystem reads and file path operations
   bit 2 (value 2)  CAP_FS_WRITE  filesystem writes and mutations
   bit 4 (value 4)  CAP_NET       socket/HTTP network operations
   bit 8 (value 8)  CAP_ENV       environment reads/writes
 
-Denied operations fail closed with documented return values such as -1, 0, or
-empty strings. Worker children inherit the exact parent mask through
-NEVAARIZE_CAPABILITY_MASK.
+NEVAARIZE_CAPABILITY_MASK selects the startup ceiling. harness.setCapabilities
+is monotonic: it only clears bits and returns the effective mask, so dropped
+capabilities cannot be re-enabled. orchestrator.setCapabilities(handle, mask)
+assigns a per-job mask intersected with the parent mask. Denied operations fail
+closed with documented return values such as -1, 0, or empty strings. Child
+processes receive scrubbed environments and hardened startup limits.
 
 RESOURCE POLICY SUMMARY
 -----------------------
@@ -80,7 +82,10 @@ limits include:
   NEVAARIZE_HARNESS_MAX_LINE_BYTES/JOBS  harness frame and job caps
   NEVAARIZE_ORCHESTRATOR_*             process job caps, output, timeout, grace
   NEVAARIZE_HTTP_*                     HTTP header/body/timeout/connection caps
-  NEVAARIZE_WORKER_MEMORY_BYTES        worker child address-space limit
+  NEVAARIZE_WORKER_MEMORY_BYTES        child address-space limit (default 512 MiB)
+  NEVAARIZE_WORKER_NOFILE              child file descriptor limit (default 256)
+  NEVAARIZE_WORKER_FSIZE_BYTES         child file size limit (default 64 MiB)
+  NEVAARIZE_WORKER_MAX_PROCESSES       child process limit (default 256)
   NEVAARIZE_LOG_LEVEL                  debug/info/warn/error structured logs
 
 Run 'nevaarize docs environment' for defaults and detailed semantics.
@@ -129,21 +134,30 @@ The Makefile runs scripts/check_dependencies.py --source-only before compiling
 and audits the final binary linkage after linking. Release binaries are built
 statically against the allowlisted system runtime libraries.
 
-CAPABILITY MASK
----------------
-The process starts with capability mask 15 unless NEVAARIZE_CAPABILITY_MASK
-sets an inherited value. Use harness.setCapabilities(mask) to drop unneeded
-bits early:
+CAPABILITY MASK AND PROCESS SANDBOX
+-----------------------------------
+The process starts with capability mask 15 unless NEVAARIZE_CAPABILITY_MASK sets
+a lower startup ceiling. harness.setCapabilities(mask) is monotonic and can
+only clear bits; dropped capabilities cannot be re-enabled by script code:
 
   1  filesystem read
   2  filesystem write
   4  network access
   8  environment access
 
-All native stdlib entry points that touch files, sockets, HTTP, environment,
-worker processes, and capability-gated helpers validate the relevant bit. Child
-workers inherit the exact parent mask through the environment. Capability denial
-never silently escalates; functions fail closed with documented sentinel values.
+orchestrator.setCapabilities(handle, mask) assigns per-job child masks that are
+intersected with the parent mask. All native stdlib entry points that touch
+files, sockets, HTTP, environment, worker processes, and capability-gated
+helpers validate the relevant bit.
+
+Child processes launched by runWorker, orchestrator, and system.runProcess get
+scrubbed environments (PATH, LANG, LC_ALL, LC_CTYPE, TZ, explicit orchestrator
+overrides, and the effective NEVAARIZE_CAPABILITY_MASK), PR_SET_NO_NEW_PRIVS,
+disabled dumpability, umask 077, zero core dumps, bounded CPU/memory/file-size/
+file-descriptor/process rlimits, closed extra descriptors, and process-group
+timeout kills. Capability denial never silently escalates; functions fail closed
+with documented sentinel values. In-process hardening does not replace outer
+systemd or container cgroups v2 and Linux namespace isolation.
 
 RESOURCE BOUNDARIES
 -------------------
@@ -171,13 +185,16 @@ rejected by the client; terminate TLS at the proxy.
 
 PROCESS SUPERVISION
 -------------------
-The orchestrator module spawns children after capability checks, builds the
-environment and executable lookup before fork, uses only async-signal-safe calls
-in the child, creates a per-job process group, closes stdin to /dev/null, and
-bounds captured stdout/stderr per stream. Cancel sends SIGTERM to the group and
-escalates to SIGKILL after the grace period. Children run with the same UID and
-permissions as the parent; use OS users, containers, and capability reduction
-for stronger isolation.
+The orchestrator module spawns children after capability checks, applies
+per-job capability masks and scrubbed environments (explicit setEnv overrides
+only; NEVAARIZE_CAPABILITY_MASK is reserved), builds executable lookup before
+fork, creates a per-job process group, closes stdin to /dev/null, and bounds
+captured stdout/stderr per stream. Child startup applies PR_SET_NO_NEW_PRIVS,
+disabled dumpability, umask 077, zero core dumps, bounded CPU/memory/file-size/
+file-descriptor/process rlimits, and closes extra descriptors. Cancel sends
+SIGTERM to the group and escalates to SIGKILL after the grace period. Children
+run with the same UID and permissions as the parent; use outer systemd or
+container boundaries with cgroups v2 and Linux namespaces for stronger isolation.
 
 CRYPTO AND TOKENS
 -----------------
@@ -215,7 +232,8 @@ EXECUTION AND DIAGNOSTICS
       Default unset/0: strict sequential IEEE-754 accumulation rounding in all
       paths. Set to 1 only for benchmark experiments that accept reassociation.
   NEVAARIZE_CAPABILITY_MASK
-      Inherited capability mask 0..15 for child processes/workers.
+      Startup capability ceiling (0..15) and inherited child mask; runtime
+      setCapabilities only clears bits and cannot re-enable dropped bits.
   NEVAARIZE_GC_VERIFY
       Set to 1 in STRESS_GC builds to enable GC invariant verification.
   NEVAARIZE_FAIL_ALLOC_AT
@@ -249,9 +267,11 @@ DATA AND STDLIB LIMITS
   NEVAARIZE_BUFFER_MAX_TOTAL_BYTES Aggregate buffer capacity limit (0 unlimited).
   NEVAARIZE_HARNESS_MAX_LINE_BYTES Harness line frame limit (0 unlimited).
   NEVAARIZE_HARNESS_MAX_JOBS      Initial harness concurrent job cap (0 unlimited).
-  NEVAARIZE_WORKER_MEMORY_BYTES   Optional worker child address-space limit;
-                                  default 0 with container cgroup limits still
-                                  applying.
+  NEVAARIZE_WORKER_MEMORY_BYTES   Child RLIMIT_AS limit; default 536870912,
+                                  0 disables.
+  NEVAARIZE_WORKER_NOFILE         Child RLIMIT_NOFILE limit; default 256.
+  NEVAARIZE_WORKER_FSIZE_BYTES    Child RLIMIT_FSIZE limit; default 67108864.
+  NEVAARIZE_WORKER_MAX_PROCESSES  Child RLIMIT_NPROC limit; default 256.
   NEVAARIZE_ORCHESTRATOR_MAX_JOBS Open orchestrator job cap; default 64,
                                   0 unlimited except NEVAARIZE_MAX_HANDLES.
   NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES Per-stream captured output ceiling;
@@ -314,6 +334,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh docs                 terminal docs CLI and canonical module pages
   ./scripts/test.sh installer            curl installer progress bar, build/install checks
   ./scripts/test.sh backlog              reconciled 245-case algorithm backlog audit
+  ./scripts/test.sh sandbox              monotonic capability and process sandbox checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
   ./scripts/test.sh stability            clustered engine stability proof
@@ -353,6 +374,7 @@ TEST SUITES
   tests/docs/         terminal docs CLI coverage
   tests/installer/    curl installer archive build/install/smoke/docs checks
   tests/backlog/      245-case algorithm backlog completion and execution audit
+  tests/sandbox/      monotonic masks, env scrub, no_new_privs, rlimit parity checks
   tests/policy/       strict dependency guard self-tests
 
 CURRENT VERIFY EVIDENCE
@@ -363,6 +385,7 @@ The full pipeline verifies:
 - terminal docs CLI, module references, search, aliases, fallbacks: 68/68;
 - curl installer progress bar, archive build/install/smoke/docs checks: 31/31;
 - algorithm backlog audit: 5/5 checks, 245/245 targets exit 0 with zero [FAIL];
+- capability and process sandbox: 8/8 checks across JIT/no-opt/evaluator;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
 - backend 26/26, differential 10000/10000, failure injection 10/10 + ASan 4/4;
@@ -687,9 +710,12 @@ Maximum call stack depth / parse depth / resource limit errors
     limits, handles, and orchestrator job caps.
 
 Capability-denied operations return sentinel values
-    The process starts with capability mask 15. If harness.setCapabilities()
-    dropped bits, restore only the required bit (1 read, 2 write, 4 net, 8 env).
-    Orchestrator create/start need bits 1+2; setCwd needs 1; setEnv needs 8.
+    The process starts with capability mask 15 or the NEVAARIZE_CAPABILITY_MASK
+    startup ceiling. Capability reduction is monotonic: setCapabilities(15)
+    after dropping bits cannot restore them. Restart the process with a higher
+    startup mask, or grant per-job bits with orchestrator.setCapabilities()
+    from a parent that still holds them. Orchestrator create/start need bits
+    1+2; setCwd needs 1; setEnv needs 8.
 
 JIT PARITY FAILURES
 -------------------
@@ -712,6 +738,9 @@ INSTALLER AND INSTALLATION ISSUES
 - Install directory is not writable: use --install-dir "$HOME/.local/bin".
 - nevaarize not found after install: add $HOME/.local/bin to PATH and open a
   new shell. The installer prints the exact export line.
+- Child process does not see an inherited secret environment variable: this is
+  intentional environment scrubbing. Pass required variables explicitly with
+  orchestrator.setEnv before start; NEVAARIZE_CAPABILITY_MASK is reserved.
 - Re-run the installer to update; remove the installed binary to uninstall.
 - The installer shows a clean progress bar and hides compiler output unless the
   build fails; failures print only the last 20 build log lines.

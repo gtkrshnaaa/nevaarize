@@ -36,7 +36,7 @@ File handles are opaque positive integers. All read and write operations preserv
 - `pid()`: Returns the current process identifier.
 - `waitSignal(timeoutMs)`: Installs async-signal-safe handlers for `SIGINT`, `SIGTERM`, and `SIGHUP` on first use and waits up to `timeoutMs` milliseconds (`0` immediate check, negative waits indefinitely). Returns the received signal number, `0` on timeout, or `-1` when signal setup fails. Call this before starting listeners so shutdown requests are captured reliably.
 - `exit(code)`: Terminates the process explicitly with `code & 0xFF`.
-- `runProcess(program, argsArray, input, timeoutMs)`: Executes a program directly through `execvp` with piped stdin, stdout, and stderr. Returns a map with `exitCode`, `timedOut`, `stdout`, and `stderr`. A timeout returns exit code `137` and sets `timedOut` to `true`.
+- `runProcess(program, argsArray, input, timeoutMs)`: Executes a program in its own process group with piped stdin, stdout, and stderr. The child receives a scrubbed allowlist environment plus the effective capability mask, applies `PR_SET_NO_NEW_PRIVS`, disables dumpability, sets `umask 077`, zeroes core dumps, applies bounded CPU/memory/file-size/file-descriptor/process rlimits, and closes extra descriptors. Returns a map with `exitCode`, `timedOut`, `stdout`, and `stderr`. A timeout kills the process group, returns exit code `137`, and sets `timedOut` to `true`.
 
 ## Capabilities
 

@@ -211,9 +211,9 @@ Import: import stdlib harness as h
 
 Transport and operational primitives for headless JSON services and worker
 processes. stdout is reserved for protocol frames; stderr receives logs and
-metrics helpers. The capability mask set through setCapabilities gates all
-native runtime entry points and is inherited by worker children through
-NEVAARIZE_CAPABILITY_MASK.
+metrics helpers. The capability mask is monotonic: NEVAARIZE_CAPABILITY_MASK
+sets the startup ceiling, setCapabilities can only clear bits, and worker
+children inherit the effective mask through NEVAARIZE_CAPABILITY_MASK.
 
 Methods:
 - Line transport: readLine, eof, lastLineTruncated, writeLine, write, flush
@@ -221,13 +221,17 @@ Methods:
 - Metrics: metricAdd, metricSet, metricGet, metricRender, metricReset,
   bytesRead, bytesWritten, linesRead, resetMetrics
 - Unix transport: listenUnix(path), acceptUnix(), closeUnix()
-- Capabilities/env: env(name), setCapabilities(mask), capabilities()
+- Capabilities/env: env(name), setCapabilities(mask) (monotonic clear-only),
+  capabilities()
 - Jobs/sessions: jobOpen(id), jobClose(id), jobCancel(id), jobIsCancelled(id),
   jobActiveCount(), setMaxJobs(n), sessionOpen(id), sessionClose(id),
   sessionExists(id), sessionCount()
 - Worker isolation: runWorker(scriptPath, input, timeoutMs) returns a map with
   exitCode, timedOut, stdout, and stderr. Requires read capability; child runs
-  /proc/self/exe with CPU time and optional memory limits.
+  /proc/self/exe with scrubbed environment, inherited monotonic mask,
+  PR_SET_NO_NEW_PRIVS, disabled dumpability, umask 077, zero core dumps, closed
+  extra descriptors, bounded CPU/memory/file-size/file-descriptor/process
+  rlimits, and process-group timeout kill.
 
 Registered method names (case-insensitive):
 acceptunix bytesread byteswritten capabilities closeunix env eof flush
@@ -237,7 +241,9 @@ metricset readline resetmetrics runworker sessionclose sessioncount
 sessionexists sessionopen setcapabilities setmaxjobs write writeline
 
 Limits: NEVAARIZE_HARNESS_MAX_LINE_BYTES, NEVAARIZE_HARNESS_MAX_JOBS,
-NEVAARIZE_MAX_HANDLES, NEVAARIZE_WORKER_MEMORY_BYTES.
+NEVAARIZE_MAX_HANDLES, NEVAARIZE_WORKER_MEMORY_BYTES (default 512 MiB),
+NEVAARIZE_WORKER_NOFILE (256), NEVAARIZE_WORKER_FSIZE_BYTES (64 MiB), and
+NEVAARIZE_WORKER_MAX_PROCESSES (256).
 )NVA_DOC"
     },
     {
@@ -421,19 +427,26 @@ Example:
 Import: import stdlib orchestrator as orch
 
 Linux x86-64 native process and job supervision using fork/execve/setpgid/
-pipe2/poll/kill/waitpid. Jobs run in their own process group, inherit parent
-environment plus overrides, use configured cwd, receive /dev/null on stdin, and
-stream stdout/stderr through bounded nonblocking pipes. No background polling
-thread is created; status/wait/cancel/read calls pump I/O, enforce timeouts,
-apply bound sync cancellation tokens, and reap exited children.
+pipe2/poll/kill/waitpid. Jobs run in their own process group, receive a
+scrubbed environment plus explicit overrides, use configured cwd, receive
+/dev/null on stdin, and stream stdout/stderr through bounded nonblocking pipes.
+Child startup applies PR_SET_NO_NEW_PRIVS, disabled dumpability, umask 077, zero
+core dumps, bounded CPU/memory/file-size/file-descriptor/process rlimits, and
+closed extra descriptors. No background polling thread is created;
+status/wait/cancel/read calls pump I/O, enforce timeouts, apply bound sync
+cancellation tokens, and reap exited children.
 
 Lifecycle and configuration:
 - create(program, args) -> handle or -1 (requires FS read+write bits 1+2;
   embedded NULs invalid; subject to NEVAARIZE_ORCHESTRATOR_MAX_JOBS and
   NEVAARIZE_MAX_HANDLES)
 - setCwd(handle, path) before start (requires bit 1; max 4096 bytes)
-- setEnv(handle, name, value) before start (requires bit 8; inherits parent env
-  with overrides appended; up to 256 overrides; no = or NUL in names)
+- setEnv(handle, name, value) before start (requires bit 8; scrubbed parent
+  allowlist plus overrides; up to 256 overrides; no = or NUL in names;
+  NEVAARIZE_CAPABILITY_MASK is reserved and rejected)
+- setCapabilities(handle, mask) before start: assigns effective child mask
+  mask & parentMask; returns effective mask or -1 for invalid handle/state/
+  negative mask; child cannot raise the inherited mask
 - setTimeout(handle, timeoutMs) before start (0 disables; clamps to 24h; default
   from NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS, default 0)
 - setMaxOutputBytes(handle, maxBytes) before start (per-stream bound clamped to
@@ -469,8 +482,9 @@ stdoutBuffered, stderrBuffered, elapsedMs, error. States: created, running,
 exited, signaled, timedout (exitCode 137), cancelled, invalid.
 
 Registered method names (case-insensitive):
-activecount cancel close create health readstderr readstdout setcanceltoken
-setcwd setenv setmaxoutputbytes settimeout signal start status wait
+activecount cancel close create health readstderr readstdout setcapabilities
+setcanceltoken setcwd setenv setmaxoutputbytes settimeout signal start status
+wait
 
 Example:
   import stdlib orchestrator as orch

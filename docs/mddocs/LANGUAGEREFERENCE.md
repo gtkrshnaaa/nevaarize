@@ -363,7 +363,7 @@ All 18 modules are available with `import stdlib <module> as <alias>`. Use `neva
 | `json` | Strict JSON parsing and streaming | `ParseJSON`, `ParseJSONString`, `Stringify`, `IsValid`, `LastError`, `ScanToken`, `Tokenize`, `StreamCreate`, `StreamFree`, `StreamFeed`, `StreamFinish`, `StreamStatus`, `StreamTokenCount`, `StreamError`, `StreamValue` |
 | `math` | Math, trig, rounding, PRNG, constants | `Abs`, `Sqrt`, `Pow`, `Exp`, `Log`, `Log10`, `Floor`, `Ceil`, `Round`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Min`, `Max`, `Seed`, `Random`, `RandomInt`, `PI`, `E` |
 | `net` | TCP, UDP, Unix sockets | `tcpListen`, `tcpConnect`, `tcpAccept`, `unixListen`, `unixConnect`, `unixAccept`, `send`, `recv`, `close`, `localPort`, `setTimeout`, `udpBind`, `udpSendTo`, `udpRecvFrom` |
-| `orchestrator` | Supervised Linux process jobs | `create`, `setCwd`, `setEnv`, `setTimeout`, `setMaxOutputBytes`, `setCancelToken`, `start`, `status`, `wait`, `readStdout`, `readStderr`, `signal`, `cancel`, `close`, `activeCount`, `health` |
+| `orchestrator` | Supervised Linux process jobs | `create`, `setCwd`, `setEnv`, `setCapabilities`, `setTimeout`, `setMaxOutputBytes`, `setCancelToken`, `start`, `status`, `wait`, `readStdout`, `readStderr`, `signal`, `cancel`, `close`, `activeCount`, `health` |
 | `simd` | Feature detection and vector math | `detect`, `level`, `add`, `sub`, `mul`, `dot`, `sum`, `min`, `max`, `scale`, `sumLoop`, `Vector*` aliases |
 | `string` | String transforms, UTF-8, views | `toUpperCase`, `toLowerCase`, `trim`, `split`, `replace`, `substring`, `contains`, `indexOf`, `startsWith`, `endsWith`, `length`, `byteLength`, `join`, `repeat`, `charAt`, `charCodeAt`, `codePointCount`, `codePointAt`, `fromCodePoint`, `isValidUtf8`, `viewRoot`, `viewSlice`, `viewLength`, `viewByteAt`, `viewToString`, `viewFree`, `viewActiveCount` |
 | `sync` | Locks, channels, cancel tokens, atomics | `mutexCreate`, `mutexLock`, `mutexUnlock`, `mutexFree`, `mutexIsLocked`, `semCreate`, `semWait`, `semPost`, `semFree`, `channelCreate`, `channelSend`, `channelRecv`, `channelTryRecv`, `channelClose`, `channelFree`, `channelSize`, `cancelCreate`, `cancel`, `isCancelled`, `isset`, `cancelFree`, `atomicCreate`, `atomicAdd`, `atomicGet`, `atomicSet`, `atomicCas` |
@@ -372,7 +372,7 @@ All 18 modules are available with `import stdlib <module> as <alias>`. Use `neva
 
 ## 11. Capabilities and Resource Policy
 
-`harness.setCapabilities(mask)` controls native capability bits:
+`harness.setCapabilities(mask)` controls native capability bits monotonically:
 
 | Bit | Value | Capability |
 |---:|---:|:---|
@@ -381,9 +381,9 @@ All 18 modules are available with `import stdlib <module> as <alias>`. Use `neva
 | 4 | `4` | Network |
 | 8 | `8` | Environment |
 
-The default mask is `15`. Worker children inherit the exact parent mask through `NEVAARIZE_CAPABILITY_MASK`. Denied operations fail closed with documented return values.
+The startup mask is `15` unless `NEVAARIZE_CAPABILITY_MASK` sets a lower ceiling. `setCapabilities` can only clear bits and returns the effective mask; dropped capabilities cannot be re-enabled by script code. `orchestrator.setCapabilities(handle, mask)` assigns a per-job child mask intersected with the parent mask. Worker children receive the effective mask through `NEVAARIZE_CAPABILITY_MASK`, scrubbed environment variables, `PR_SET_NO_NEW_PRIVS`, disabled dumpability, `umask 077`, zero core dumps, bounded rlimits, and closed extra descriptors. Denied operations fail closed with documented return values.
 
-Common environment limits include `NEVAARIZE_MAX_MEMORY_BYTES`, `NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_MAX_CALL_DEPTH`, `NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH`, `NEVAARIZE_MAX_HANDLES`, `NEVAARIZE_MAX_ASYNC_QUEUE`, `NEVAARIZE_JSON_MAX_BYTES`, `NEVAARIZE_JSON_MAX_DEPTH`, `NEVAARIZE_BUFFER_MAX_BYTES`, `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES`, `NEVAARIZE_HARNESS_MAX_LINE_BYTES`, `NEVAARIZE_HARNESS_MAX_JOBS`, `NEVAARIZE_ORCHESTRATOR_*`, `NEVAARIZE_HTTP_*`, `NEVAARIZE_LOG_LEVEL`, and `NEVAARIZE_FLOAT_REASSOC`. Run `nevaarize docs environment` or read [stdlib README](../stdlib/README.md#resource-policy) for defaults and semantics.
+Common environment limits include `NEVAARIZE_MAX_MEMORY_BYTES`, `NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_MAX_CALL_DEPTH`, `NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH`, `NEVAARIZE_MAX_HANDLES`, `NEVAARIZE_MAX_ASYNC_QUEUE`, `NEVAARIZE_JSON_MAX_BYTES`, `NEVAARIZE_JSON_MAX_DEPTH`, `NEVAARIZE_BUFFER_MAX_BYTES`, `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES`, `NEVAARIZE_HARNESS_MAX_LINE_BYTES`, `NEVAARIZE_HARNESS_MAX_JOBS`, `NEVAARIZE_ORCHESTRATOR_*`, `NEVAARIZE_WORKER_MEMORY_BYTES`, `NEVAARIZE_WORKER_NOFILE`, `NEVAARIZE_WORKER_FSIZE_BYTES`, `NEVAARIZE_WORKER_MAX_PROCESSES`, `NEVAARIZE_HTTP_*`, `NEVAARIZE_LOG_LEVEL`, and `NEVAARIZE_FLOAT_REASSOC`. Run `nevaarize docs environment` or read [stdlib README](../stdlib/README.md#resource-policy) for defaults and semantics.
 
 ## 12. Validation, CLI, and Testing
 

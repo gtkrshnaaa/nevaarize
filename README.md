@@ -110,6 +110,7 @@ All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scrip
 ./scripts/test.sh docs              # Terminal docs CLI regression suite
 ./scripts/test.sh installer         # Curl installer archive build/install tests
 ./scripts/test.sh backlog           # Reconciled 245-case algorithm backlog audit
+./scripts/test.sh sandbox           # Monotonic capability and process sandbox contract
 ./scripts/test.sh validator         # Lexer/parser/grammar fixtures
 ./scripts/test.sh orchestrator      # Process supervision and policy gate
 ./scripts/test.sh stability         # Clustered engine stability proof
@@ -232,9 +233,11 @@ Global built-ins: `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `R
 
 ### Capabilities and Resource Policy
 
-Capability bits managed by `harness.setCapabilities(mask)` gate native operations: `1` filesystem read, `2` filesystem write, `4` network, and `8` environment. The default mask is `15`; worker children inherit the mask through `NEVAARIZE_CAPABILITY_MASK`. Denied operations fail closed with documented sentinel values.
+Capability bits gate native operations: `1` filesystem read, `2` filesystem write, `4` network, and `8` environment. `NEVAARIZE_CAPABILITY_MASK` selects the startup mask, and `harness.setCapabilities(mask)` is monotonic: it can only clear bits and never re-enables dropped capabilities. `orchestrator.setCapabilities(handle, mask)` assigns each child job an effective mask that is a subset of the parent mask. Child processes receive scrubbed environments with safe allowlist variables plus explicit overrides, set `PR_SET_NO_NEW_PRIVS`, disable core dumps, drop dumpability, close extra descriptors, and apply bounded CPU, memory, file-size, file-descriptor, and process limits. Denied operations fail closed with documented sentinel values.
 
-Key limits are configurable through environment variables such as `NEVAARIZE_MAX_MEMORY_BYTES`, `NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_MAX_CALL_DEPTH`, `NEVAARIZE_MAX_HANDLES`, `NEVAARIZE_JSON_MAX_BYTES`, `NEVAARIZE_JSON_MAX_DEPTH`, `NEVAARIZE_BUFFER_MAX_BYTES`, `NEVAARIZE_HTTP_MAX_BODY_BYTES`, `NEVAARIZE_HTTP_MAX_CONNECTIONS`, `NEVAARIZE_ORCHESTRATOR_MAX_JOBS`, `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES`, and `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS`. See [docs/stdlib/README.md](docs/stdlib/README.md#resource-policy) or run `nevaarize docs environment` for the full table with defaults.
+The process sandbox is an in-process hardening layer; production deployments still place the service in a systemd or container boundary with cgroups and Linux namespaces for user, mount, PID, and network isolation.
+
+Key limits are configurable through environment variables such as `NEVAARIZE_MAX_MEMORY_BYTES`, `NEVAARIZE_MAX_PARSE_DEPTH`, `NEVAARIZE_MAX_CALL_DEPTH`, `NEVAARIZE_MAX_HANDLES`, `NEVAARIZE_JSON_MAX_BYTES`, `NEVAARIZE_JSON_MAX_DEPTH`, `NEVAARIZE_BUFFER_MAX_BYTES`, `NEVAARIZE_HTTP_MAX_BODY_BYTES`, `NEVAARIZE_HTTP_MAX_CONNECTIONS`, `NEVAARIZE_ORCHESTRATOR_MAX_JOBS`, `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES`, `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS`, `NEVAARIZE_WORKER_MEMORY_BYTES`, `NEVAARIZE_WORKER_NOFILE`, `NEVAARIZE_WORKER_FSIZE_BYTES`, and `NEVAARIZE_WORKER_MAX_PROCESSES`. See [docs/stdlib/README.md](docs/stdlib/README.md#resource-policy) or run `nevaarize docs environment` for the full table with defaults.
 
 ---
 
@@ -254,6 +257,7 @@ The repository verification matrix includes:
 - **Terminal docs suite**: 68 checks for index/list/aliases/topics/modules/search/all/help/error paths, canonical docs loading, embedded fallbacks, and method coverage.
 - **Installer suite**: 31 checks covering real source archive extraction, release build, atomic install, clean progress-bar output, bounded failure logs, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
 - **Algorithm backlog audit**: 5 checks covering the reconciled 245-case inventory, completed checkboxes, target existence under `examples/richcodesample/`, zero-pending todo status, documentation hygiene, and clean release execution of all 245 targets with exit 0 and zero `[FAIL]` output.
+- **Capability and process sandbox suite**: 8 checks across JIT, no-opt JIT, and evaluator modes covering monotonic capability masks, startup mask enforcement, per-job masks, environment scrubbing, explicit environment overrides, `no_new_privs`, rlimits, file-descriptor closure, and subprocess cleanup.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
 - **Adequacy**: 100/100 across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend operations.
@@ -348,10 +352,11 @@ Detailed internals: [JIT architecture](docs/internals/jit-architecture.md), [run
 ## Security and Deployment
 
 - Release binaries are static and audited against a strict system-runtime linkage allowlist.
-- Capability bits gate filesystem, network, and environment access across native runtime entry points and worker children.
+- Capability bits are monotonic: startup `NEVAARIZE_CAPABILITY_MASK` sets the ceiling, `harness.setCapabilities` can only drop bits, and `orchestrator.setCapabilities` assigns per-job child masks that cannot exceed the parent mask.
+- Child processes run with scrubbed environments, `PR_SET_NO_NEW_PRIVS`, zero core dumps, `umask 077`, bounded CPU/memory/file-size/file-descriptor/process rlimits, closed extra descriptors, and process-group timeout kills. Parent secrets are not inherited unless explicitly passed through `orchestrator.setEnv`.
 - Resource limits fail closed with deterministic errors or policy return values rather than undefined behavior.
 - The HTTP server and client do not implement TLS. Terminate TLS at an audited reverse proxy and keep listeners on `127.0.0.1` when co-located; outbound HTTPS URLs are rejected by the client.
-- The orchestrator supervises child process groups with capability checks, `/dev/null` stdin, bounded output capture, timeouts, graceful cancellation escalation, and explicit health/status maps. Children run with the parent UID and permissions; use OS users and containers for stronger isolation.
+- The orchestrator supervises child process groups with capability checks, per-job masks, environment scrubbing, `/dev/null` stdin, bounded output capture, timeouts, graceful cancellation escalation, and explicit health/status maps. The runtime hardening contract is layered inside an outer systemd or container boundary with cgroups v2 and Linux namespaces for stronger isolation.
 - Run untrusted scripts inside the Docker sandbox via `./scripts/test.sh run` or dedicated test commands.
 
 See [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/orchestrator.md](docs/stdlib/orchestrator.md), and `nevaarize docs security`.

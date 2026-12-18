@@ -8,13 +8,14 @@ import stdlib orchestrator as orch
 
 ## Capabilities and Security
 
-Process spawning reuses the capability mask managed by `harness.setCapabilities(mask)`:
+Process spawning derives from the monotonic capability mask managed by `harness.setCapabilities(mask)` and `NEVAARIZE_CAPABILITY_MASK`:
 
 - `create` and `start` require filesystem read (`1`) and write (`2`) bits.
 - `setCwd` requires filesystem read (`1`).
 - `setEnv` requires environment (`8`).
+- `setCapabilities(handle, mask)` assigns an unstarted job a child capability mask. The effective mask is `mask & parentMask`; parent bits cannot be granted to a child, and the child cannot raise its inherited mask.
 
-Denied capabilities return `-1` from `create` or `0` from configuration/start methods without spawning a child. Children run with the same user and permissions as the parent process. The module does not create namespaces, change UIDs, or provide filesystem chroot isolation; use capability reduction, container boundaries, and least-privilege OS users when untrusted workloads are involved. Child stdin is connected to `/dev/null`.
+Denied capabilities return `-1` from `create` or `0` from configuration/start methods without spawning a child. Child environments are scrubbed: only `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, explicit job overrides, and the effective `NEVAARIZE_CAPABILITY_MASK` are passed. Parent secrets are not inherited unless explicitly set for the job, and `NEVAARIZE_CAPABILITY_MASK` is reserved. Child startup applies `PR_SET_NO_NEW_PRIVS`, disables dumpability, sets `umask 077`, zeroes core dumps, applies bounded `RLIMIT_NOFILE`, `RLIMIT_FSIZE`, `RLIMIT_CPU`, `RLIMIT_AS`, and `RLIMIT_NPROC`, closes extra file descriptors, and runs in its own process group. Children still run with the same user and permissions as the parent process. The module does not create namespaces, change UIDs, or provide filesystem chroot isolation; use capability reduction, outer systemd or container boundaries, cgroups v2, Linux namespaces, and least-privilege OS users when untrusted workloads are involved. Child stdin is connected to `/dev/null`.
 
 ## Job Lifecycle
 
@@ -30,7 +31,11 @@ Sets the child working directory before `start`. Returns `1` on success or `0` w
 
 ### `orch.setEnv(handle, name, value)`
 
-Adds or replaces one environment variable for the child before `start`. The child inherits the parent environment with matching names removed and overrides appended. Names must be non-empty, at most 256 bytes, and contain neither `=` nor NUL; values are limited to 65536 bytes and must not contain NUL. Up to 256 overrides are allowed per job. Requires environment capability. Returns `1` or `0`.
+Adds or replaces one environment variable for the child before `start`. The child receives the scrubbed allowlist environment plus explicit job overrides. `NEVAARIZE_CAPABILITY_MASK` is reserved and rejected. Names must be non-empty, at most 256 bytes, and contain neither `=` nor NUL; values are limited to 65536 bytes and must not contain NUL. Up to 256 overrides are allowed per job. Requires environment capability. Returns `1` or `0`.
+
+### `orch.setCapabilities(handle, mask)`
+
+Configures the child capability mask for an unstarted job. The effective mask is intersected with the parent capability mask; bits unavailable to the parent are never granted. Returns the effective child mask on success or `-1` for an invalid handle, non-created job, or negative mask. The child receives this value through `NEVAARIZE_CAPABILITY_MASK` and runtime capability reduction is monotonic.
 
 ### `orch.setTimeout(handle, timeoutMs)`
 
@@ -46,7 +51,7 @@ Binds a cancellation token created by `sync.cancelCreate()` to an unfinished job
 
 ### `orch.start(handle)`
 
-Starts a created job. The child inherits the configured environment and working directory, runs in its own process group, redirects stdin to `/dev/null`, and writes stdout/stderr through nonblocking pipes. Executable lookup uses the child's effective `PATH` override or the parent `PATH` when the program contains no slash. Missing or non-executable programs exit with code `127`; working-directory or stdio setup failure exits with code `126`. Returns `1` on success or `0` on invalid state, denied capability, already cancelled token, or pipe/fork failure.
+Starts a created job. The child receives the scrubbed environment plus explicit overrides, configured working directory, effective capability mask, `PR_SET_NO_NEW_PRIVS`, disabled dumpability, `umask 077`, zero core dump limit, bounded rlimits, closed extra descriptors, its own process group, stdin connected to `/dev/null`, and nonblocking stdout/stderr pipes. Executable lookup uses the child's effective `PATH` override or the parent `PATH` when the program contains no slash. Missing or non-executable programs exit with code `127`; working-directory or stdio setup failure exits with code `126`. Returns `1` on success or `0` on invalid state, denied capability, already cancelled token, or pipe/fork failure.
 
 ### `orch.status(handle)`
 
@@ -130,6 +135,10 @@ Limits are read from the process environment when the orchestrator runtime initi
 | `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES` | Per-stream captured output ceiling; non-positive restores default | `1048576` |
 | `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS` | Default per-job execution timeout (`0` disabled, negative treated as `0`) | `0` |
 | `NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS` | Default cancel grace before `SIGKILL`; negative restores default | `1000` |
+| `NEVAARIZE_WORKER_MEMORY_BYTES` | Child `RLIMIT_AS` memory ceiling; `0` disables | `536870912` |
+| `NEVAARIZE_WORKER_NOFILE` | Child `RLIMIT_NOFILE` descriptor ceiling | `256` |
+| `NEVAARIZE_WORKER_FSIZE_BYTES` | Child `RLIMIT_FSIZE` file-size ceiling | `67108864` |
+| `NEVAARIZE_WORKER_MAX_PROCESSES` | Child `RLIMIT_NPROC` process ceiling | `256` |
 
 ## Example
 

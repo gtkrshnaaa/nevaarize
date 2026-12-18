@@ -63,7 +63,7 @@ Map keys support int, float, bool, string, nil, and pointer identity values. Num
 
 ## Resource Policy
 
-All configurable limits are read from the process environment when the corresponding subsystem starts, except JSON limits which are read per operation. A value of `0` means unlimited where supported.
+All configurable limits are read from the process environment when the corresponding subsystem starts, except JSON limits which are read per operation. A value of `0` means unlimited where supported. Capability masks are monotonic: `NEVAARIZE_CAPABILITY_MASK` sets the startup ceiling, `harness.setCapabilities` only clears bits, and `orchestrator.setCapabilities(handle, mask)` assigns per-job child masks intersected with the parent mask. Child processes scrub non-allowlisted environment variables and apply `PR_SET_NO_NEW_PRIVS`, dumpability disabling, `umask 077`, core/no-file/file-size/CPU/memory/process rlimits, closed extra descriptors, and process-group timeout kills.
 
 | Variable | Purpose | Default |
 |:---|:---|:---|
@@ -83,7 +83,10 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES` | Per-stream captured output ceiling; non-positive restores default | `1048576` |
 | `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS` | Default per-job orchestrator execution timeout (`0` disabled) | `0` |
 | `NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS` | Default graceful cancel grace before forced kill | `1000` |
-| `NEVAARIZE_WORKER_MEMORY_BYTES` | Worker child address-space limit | Inherits container cgroup budget |
+| `NEVAARIZE_WORKER_MEMORY_BYTES` | Worker and child process address-space limit (`0` disables) | `536870912` |
+| `NEVAARIZE_WORKER_NOFILE` | Worker and child process `RLIMIT_NOFILE` limit | `256` |
+| `NEVAARIZE_WORKER_FSIZE_BYTES` | Worker and child process `RLIMIT_FSIZE` limit | `67108864` |
+| `NEVAARIZE_WORKER_MAX_PROCESSES` | Worker and child process `RLIMIT_NPROC` limit | `256` |
 | `NEVAARIZE_HTTP_BIND_ADDR` | HTTP server numeric IPv4/IPv6 bind address | `0.0.0.0` |
 | `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request header limit (`0` unlimited) | `65536` |
 | `NEVAARIZE_HTTP_MAX_BODY_BYTES` | HTTP request body limit (`0` unlimited) | `16777216` |
@@ -98,7 +101,7 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_RESOLV_CONF` | Resolver configuration path override | `/etc/resolv.conf` |
 | `NEVAARIZE_DNS_PORT` | Resolver DNS port override | `53` |
 | `NEVAARIZE_DNS_TIMEOUT_MS` | Resolver DNS query timeout override | Bounded runtime default |
-| `NEVAARIZE_CAPABILITY_MASK` | Inherited capability mask for worker children (`0..15`) | Parent mask |
+| `NEVAARIZE_CAPABILITY_MASK` | Startup capability ceiling and inherited child mask (`0..15`); runtime setCapabilities is clear-only | `15` |
 | `NEVAARIZE_FLOAT_REASSOC` | Enable floating-point loop reassociation (`1` opt-in; default strict IEEE-754) | Disabled |
 | `NEVAARIZE_GC_VERIFY` | Enable GC invariant verification in STRESS_GC builds (`1`) | Disabled |
 | `NEVAARIZE_FAIL_ALLOC_AT` | Debug-only allocation fault injection index; ignored in release | Disabled |

@@ -33,11 +33,11 @@ import stdlib harness as h
 
 ## Capabilities Sandbox
 
-- `setCapabilities(mask)` / `SetCapabilities(mask)`: Updates capability bits and returns the effective mask.
-- `capabilities()` / `Capabilities()`: Returns current mask. Default is `15`.
+- `setCapabilities(mask)` / `SetCapabilities(mask)`: Monotonically clears capability bits and returns the effective mask. Passing `15` after dropping to `0` returns `0`; dropped bits cannot be re-enabled.
+- `capabilities()` / `Capabilities()`: Returns current mask. Default is `15` or the validated startup value from `NEVAARIZE_CAPABILITY_MASK`.
 - Bits: `1` filesystem read, `2` filesystem write, `4` network, `8` environment.
 - The capability gate is enforced at every native runtime boundary: `io`, `json.ParseJSON`, `csv.ParseCSV`, `claw.CrawlFile`, `ai.loadModel`, `ai.saveModel`, `system`, `net`, HTTP servers and clients, `harness.listenUnix`, `harness.env`, `harness.runWorker`, `buffer`, stream, and view handles.
-- `harness.runWorker` requires the filesystem read bit and passes the current mask to the child through `NEVAARIZE_CAPABILITY_MASK`; children inherit the exact parent capability mask.
+- `harness.runWorker` requires the filesystem read bit and passes the current mask to the child through `NEVAARIZE_CAPABILITY_MASK`; child masks are monotonic and cannot be raised by script code.
 - Capability denial returns the documented empty, zero, `-1`, or map `exitCode: -1` result, or raises a catchable runtime error for HTTP server creation and routing.
 
 ## Sessions, Jobs, and Backpressure
@@ -50,9 +50,10 @@ import stdlib harness as h
 
 ## Worker Isolation
 
-- `runWorker(scriptPath, inputText, timeoutMs)` / `RunWorker(...)`: Executes a script in a separate child process using `/proc/self/exe`, redirected stdin/stdout/stderr temp files, CPU resource limits, optional address-space limits, inherited capabilities, and parent deadline enforcement. Returns a map with `exitCode`, `timedOut`, `stdout`, and `stderr`.
+- `runWorker(scriptPath, inputText, timeoutMs)` / `RunWorker(...)`: Executes a script in a separate child process using `/proc/self/exe`, redirected stdin/stdout/stderr temp files, scrubbed environment, inherited monotonic capability mask, `PR_SET_NO_NEW_PRIVS`, disabled dumpability, `umask 077`, closed extra descriptors, resource limits, process-group timeout kill, and parent deadline enforcement. Returns a map with `exitCode`, `timedOut`, `stdout`, and `stderr`.
 - Worker crash or timeout never terminates the parent harness.
-- `NEVAARIZE_WORKER_MEMORY_BYTES` optionally sets the worker `RLIMIT_AS` limit; the default is unlimited and relies on the container cgroup ceiling.
+- Worker environment inherits only safe allowlist variables (`PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`) plus `NEVAARIZE_CAPABILITY_MASK`; parent secrets and arbitrary variables are scrubbed.
+- Worker resource limits: `NEVAARIZE_WORKER_MEMORY_BYTES` (`RLIMIT_AS`, default `536870912` bytes, `0` disables), `NEVAARIZE_WORKER_NOFILE` (`RLIMIT_NOFILE`, default `256`), `NEVAARIZE_WORKER_FSIZE_BYTES` (`RLIMIT_FSIZE`, default `67108864` bytes), and `NEVAARIZE_WORKER_MAX_PROCESSES` (`RLIMIT_NPROC`, default `256`). CPU time is bounded from `timeoutMs`.
 
 ## Limits
 

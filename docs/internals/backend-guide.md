@@ -30,6 +30,11 @@ Set explicit budgets at process start. Defaults are already bounded, and `0` exp
 | `NEVAARIZE_MAX_ASYNC_QUEUE` | `0` | Set a finite worker queue for load shedding |
 | `NEVAARIZE_MAX_HANDLES` | `0` | Cap files, sockets, buffers, and views |
 | `NEVAARIZE_LOG_LEVEL` | `info` | Keep `debug` off in production |
+| `NEVAARIZE_CAPABILITY_MASK` | `15` | Startup ceiling; runtime mask can only clear bits |
+| `NEVAARIZE_WORKER_MEMORY_BYTES` | `536870912` | Child `RLIMIT_AS` ceiling; `0` disables |
+| `NEVAARIZE_WORKER_NOFILE` | `256` | Child file-descriptor limit |
+| `NEVAARIZE_WORKER_FSIZE_BYTES` | `67108864` | Child file-size limit |
+| `NEVAARIZE_WORKER_MAX_PROCESSES` | `256` | Child process limit |
 
 `http.Server` rejects malformed request lines, invalid headers, conflicting `Content-Length` and `Transfer-Encoding`, duplicate conflicting lengths, and unsupported transfer encodings. Exceeding limits produces fixed `400`, `408`, `413`, `431`, or `503` responses instead of unbounded allocation.
 
@@ -70,7 +75,7 @@ http.Stop(srv)
 - `http.Stop` stops accepting new connections and waits for active client handlers to finish. With read and write deadlines configured, slow clients cannot hold workers indefinitely.
 - Return non-zero only for startup failures. A normal signal-driven exit should return `0`.
 - Keep handlers bounded. Offload untrusted or potentially crashing work with `harness.runWorker` so child failure or timeout cannot terminate the service process.
-- Use the `orchestrator` module for supervised long-running child process groups instead of ad hoc spawn loops. It enforces capability checks, bounded stdout/stderr capture, process-group SIGTERM/SIGKILL escalation, optional sync cancellation tokens, and status/health maps. Child processes still run with the service UID, so apply OS users and container boundaries for stronger isolation.
+- Use the `orchestrator` module for supervised long-running child process groups instead of ad hoc spawn loops. It enforces capability checks, per-job capability masks, scrubbed environment variables, bounded stdout/stderr capture, process-group SIGTERM/SIGKILL escalation, optional sync cancellation tokens, and status/health maps. Child processes still run with the service UID and no namespace or cgroup ownership, so apply OS users and outer systemd or container boundaries for stronger isolation.
 
 ## 5. Health, Logs, and Metrics
 
@@ -92,12 +97,16 @@ Do not include secrets, credentials, tokens, or raw request bodies in logs or me
 
 ## 6. Security and Isolation
 
+- The runtime process sandbox contract is monotonic and fail-closed. `NEVAARIZE_CAPABILITY_MASK` selects the startup capability ceiling; `harness.setCapabilities(mask)` can only clear bits and cannot re-enable dropped capabilities. `orchestrator.setCapabilities(handle, mask)` assigns each job a mask intersected with the parent mask.
+- `harness.runWorker`, `orchestrator`, and `system.runProcess` scrub inherited parent environments down to `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, explicit orchestrator overrides, and the effective capability mask. Secrets must be passed intentionally through `orchestrator.setEnv`, never inherited by default. `NEVAARIZE_CAPABILITY_MASK` is reserved and rejected by `setEnv`.
+- Child startup applies `PR_SET_NO_NEW_PRIVS`, disables dumpability, sets `umask 077`, zeroes core dumps, closes extra file descriptors, launches in its own process group, and enforces bounded CPU, memory, file-size, file-descriptor, and process rlimits. A timeout or cancellation kills the entire process group.
 - Run the static binary as an unprivileged non-root user in a container with a read-only filesystem and resource limits.
-- Restrict `harness.setCapabilities(mask)` at startup to the exact bits needed (`1` read, `2` write, `4` network, `8` environment). Drop the environment capability after reading configuration if possible.
+- Restrict `harness.setCapabilities(mask)` at startup to the exact bits needed (`1` read, `2` write, `4` network, `8` environment). Drop the environment capability after reading configuration if possible. Remember that reducing the mask is permanent for the process lifetime.
+- Apply an outer operating-system sandbox because in-process hardening does not create Linux namespaces or cgroups: use systemd hardening (`NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `PrivateDevices=true`, `MemoryMax=`, `TasksMax=`, `CPUQuota=`) or a container runtime with cgroup v2 limits, read-only root filesystem, dropped capabilities, seccomp, and for strong multi-tenant isolation user, mount, PID, and network namespaces.
 - Treat all request headers, paths, query strings, bodies, and outbound URLs as untrusted input. Validate and allowlist outbound destinations before `http.Request` to prevent SSRF.
 - The standard library intentionally has no TLS implementation, database driver, or high-level authentication framework. Use `crypto` (`SHA256`, `HMACSHA256`, `PBKDF2HMACSHA256`, `RandomBytes`, `ConstantTimeEqual`, hex/base64) for token and password primitives, bound PBKDF2 work and rate-limit verification paths, and put database and HTTPS API access behind a sidecar adapter. Keep secret material in runtime-injected environment variables or mounted files, never in image layers or repository files.
 - Keep the process stateless for horizontal scaling; store durable state in an external system behind the sidecar boundary.
 
 ## 7. Verification Contract
 
-A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/backend/run_backend_tests.py` covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, plus the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates.
+A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/backend/run_backend_tests.py` covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, plus `tests/sandbox/run_sandbox_tests.py` (`8/8` checks across JIT, no-opt JIT, and evaluator modes for monotonic masks, per-job masks, environment scrubbing, `no_new_privs`, and rlimits), and the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates.
