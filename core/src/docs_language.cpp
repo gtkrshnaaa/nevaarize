@@ -264,6 +264,7 @@ TESTING AND VERIFICATION
   ./scripts/test.sh sandbox    monotonic capability and process sandbox checks
   ./scripts/test.sh stdlib     sync/crypto/JSON/time/atomic-IO stdlib and property checks
   ./scripts/test.sh performance  strict-default and opt-in benchmark contract checks
+  ./scripts/test.sh packaging    deterministic release packaging checks
   ./scripts/test.sh product    durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh stability  clustered engine stability gate
   ./scripts/test.sh verify     full multi-layer verification pipeline

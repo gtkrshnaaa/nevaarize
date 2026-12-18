@@ -351,6 +351,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh sandbox              monotonic capability and process sandbox checks
   ./scripts/test.sh stdlib               sync/crypto/JSON/time/atomic-IO expansion + property checks
   ./scripts/test.sh performance          strict-default and opt-in benchmark contract checks
+  ./scripts/test.sh packaging            deterministic release archive, checksum, and extraction checks
   ./scripts/test.sh product              durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
@@ -394,6 +395,7 @@ TEST SUITES
   tests/sandbox/      monotonic masks, env scrub, no_new_privs, rlimit parity checks
   tests/stdlib/       sync locks/waitgroups, AEAD/SHA-512/HKDF, JSON pointer/patch, property oracle, ISO-8601, atomic IO
   tests/performance/  strict-default and opt-in benchmark contract checks
+  tests/packaging/    deterministic release archive, checksum, layout, extraction checks
   tests/product/      durable /v1/jobs service auth, queue, cancel, restart suite
   tests/policy/       strict dependency guard self-tests
 
@@ -410,6 +412,7 @@ The full pipeline verifies:
 - stdlib expansion: 10/10 checks for sync locks/waitgroups, ChaCha20-Poly1305 AEAD, SHA-512/HKDF/base64url, RFC 6901 pointer, RFC 7396 merge patch, ISO-8601 time, atomic IO;
 - JSON property oracle: 2/2 checks over 136 pointer cases and 75 merge cases across JIT/no-opt/evaluator;
 - performance benchmark contract: 2/2 checks for strict-default and opt-in category metric validation;
+- release packaging: 9/9 checks for archive/checksum/manifest metadata, extraction smoke/docs, deterministic rebuild, version override, and wiring;
 - durable /v1/jobs product API: 28/28 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
@@ -597,6 +600,8 @@ DOCUMENTATION SURFACES
   backend guide, dependency policy, verification status.
 - docs/INSTALLATION.md: full installer, PATH, manual build, uninstall, and
   troubleshooting tutorial.
+- docs/RELEASE.md: deterministic local release packaging, archive layout,
+  manifest/checksum verification, reproducibility, and Makefile package target.
 - docs/PRODUCT_HARNESS.md and services/jobApi/service.nva: durable /v1/jobs
   API architecture, endpoints, configuration, persistence, and deployment.
 - todo/planned-uncompleted-work/: historical 245-case algorithm backlog, now

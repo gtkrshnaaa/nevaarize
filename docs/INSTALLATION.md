@@ -210,6 +210,19 @@ rm -rf /tmp/nevaarize-source /tmp/nevaarize-source.tar.gz
 
 The release build runs the strict dependency guard before compilation and audits the linked binary after linking. External libraries, package manifests, vendored code, and dynamic loading APIs are rejected.
 
+## Maintainer Release Packaging
+
+Maintainers can build a deterministic local release archive containing the static binary, documentation, manifest, and SHA256 checksum without a remote build service:
+
+```bash
+make package
+# Or override the output directory or version
+bash scripts/package.sh --output /tmp/nevaarize-dist --version v0.2.3
+./scripts/test.sh packaging
+```
+
+The full packaging contract, archive layout, checksum verification, and reproducibility details are documented in [docs/RELEASE.md](RELEASE.md). Release archives are produced locally; no GitHub Actions workflow is required.
+
 ## Update and Uninstall
 
 To update a user-local installation, run the quick install command again. The installer replaces the binary atomically after the new build succeeds.
