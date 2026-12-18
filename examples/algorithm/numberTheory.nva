@@ -1,6 +1,6 @@
-// GCD (Euclidean Algorithm) — O(log(min(a,b)))
-// LCM — derived from GCD
-// Primality Test — O(sqrt(n)) trial division
+// GCD (Euclidean Algorithm) - O(log(min(a,b)))
+// LCM - derived from GCD
+// Primality Test - O(sqrt(n)) trial division
 
 print("=== GCD (Euclidean Algorithm) ===")
 

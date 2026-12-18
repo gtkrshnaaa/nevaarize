@@ -1,5 +1,5 @@
-// Stack — LIFO data structure (array-based)
-// Queue — FIFO data structure (circular buffer)
+// Stack - LIFO data structure (array-based)
+// Queue - FIFO data structure (circular buffer)
 
 print("=== Stack (LIFO) ===")
 

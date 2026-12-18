@@ -1,4 +1,4 @@
-// Prime Number Algorithms — trial division, smallest factor, primality test
+// Prime Number Algorithms - trial division, smallest factor, primality test
 
 print("=== Smallest Prime Factor (inline) ===")
 

@@ -44,37 +44,37 @@
  *   - Minimize heap allocations inside hot loops
  *
  * BUILT-IN FUNCTIONS:
- *   print(args...)     — Print values separated by spaces, with newline
- *   Range(start, end)  — Generate integer range [start, end)
+ *   print(args...)     - Print values separated by spaces, with newline
+ *   Range(start, end)  - Generate integer range [start, end)
  *
  * STANDARD LIBRARY MODULES:
- *   math  — Abs, Sqrt, Pow, Floor, Ceil, Round, Sin, Cos, Tan, Log, Exp, Min, Max, Random, RandomInt
- *   time  — nanos, millis, clock, sleep, format
- *   io    — Input, Print, Write
- *   ai    — Zeros, Ones, RandN, Add, Sub, Mul, Dot, MatMul, ReLU, Sigmoid, Softmax, Linear, ...
- *   http  — Server, Route, Listen
+ *   math  - Abs, Sqrt, Pow, Floor, Ceil, Round, Sin, Cos, Tan, Log, Exp, Min, Max, Random, RandomInt
+ *   time  - nanos, millis, clock, sleep, format
+ *   io    - Input, Print, Write
+ *   ai    - Zeros, Ones, RandN, Add, Sub, Mul, Dot, MatMul, ReLU, Sigmoid, Softmax, Linear, ...
+ *   http  - Server, Route, Listen
  *
  * OPERATORS (by precedence, lowest to highest):
- *   or                 — Logical OR
- *   and                — Logical AND
- *   == !=              — Equality
- *   < <= > >=          — Comparison
- *   + -                — Addition, Subtraction
- *   * / %              — Multiplication, Division, Modulo
- *   - !                — Unary negation, logical NOT
- *   . () []            — Member access, call, index
+ *   or                 - Logical OR
+ *   and                - Logical AND
+ *   == !=              - Equality
+ *   < <= > >=          - Comparison
+ *   + -                - Addition, Subtraction
+ *   * / %              - Multiplication, Division, Modulo
+ *   - !                - Unary negation, logical NOT
+ *   . () []            - Member access, call, index
  *
  * TYPE SYSTEM:
- *   int      — 64-bit signed integer
- *   float    — 64-bit double-precision IEEE 754
- *   string   — Immutable UTF-8 string
- *   bool     — true / false
- *   nil      — Null value
- *   array    — Dynamic array (heterogeneous)
- *   map      — Hash map with tombstone deletion
- *   struct   — User-defined composite type
- *   function — First-class function value
- *   async    — Async task handle (from async func calls)
+ *   int      - 64-bit signed integer
+ *   float    - 64-bit double-precision IEEE 754
+ *   string   - Immutable UTF-8 string
+ *   bool     - true / false
+ *   nil      - Null value
+ *   array    - Dynamic array (heterogeneous)
+ *   map      - Hash map with tombstone deletion
+ *   struct   - User-defined composite type
+ *   function - First-class function value
+ *   async    - Async task handle (from async func calls)
  *
  * ============================================================================
  */
@@ -506,7 +506,7 @@ void GrammarChecker::passNaming(const AST& ast, NodeIndex idx) {
                 }
                 if (alias.length() > 6) {
                     addDiag(DiagLevel::WARNING, node.line, node.column,
-                            "Import alias '" + alias + "' is long — prefer short aliases (e.g., 'm', 'io', 'ai')",
+                            "Import alias '" + alias + "' is long - prefer short aliases (e.g., 'm', 'io', 'ai')",
                             "naming.importAliasLength");
                 }
             }
@@ -846,7 +846,7 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
 
         case NodeType::TRY_STMT:
             passSemantics(ast, node.left);
-            // Catch block — declare catch variable
+            // Catch block - declare catch variable
             pushScope(false);
             if (!node.name.empty()) {
                 declareVariable(node.name);
@@ -1028,7 +1028,7 @@ void GrammarChecker::passPerformance(const AST& ast, NodeIndex idx) {
                     for (const auto& [varName, _] : varAssignedInt) {
                         if (varAssignedFloat.count(varName)) {
                             addDiag(DiagLevel::PERF, node.line, node.column,
-                                    "Variable '" + varName + "' uses mixed int/float arithmetic in loop — consider using uniform types for SIMD optimization",
+                                    "Variable '" + varName + "' uses mixed int/float arithmetic in loop - consider using uniform types for SIMD optimization",
                                     "perf.mixedTypeLoop");
                         }
                     }

@@ -1,5 +1,5 @@
-// Linear Search — O(n) sequential scan
-// Sentinel Search — O(n) eliminates bounds check per iteration
+// Linear Search - O(n) sequential scan
+// Sentinel Search - O(n) eliminates bounds check per iteration
 
 print("=== Linear Search ===")
 

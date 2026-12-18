@@ -1,6 +1,6 @@
-// Euclidean Distance — distance between two points (integer approximation)
-// Triangle Area — using cross-product formula
-// Bounding Box — find AABB from a set of points
+// Euclidean Distance - distance between two points (integer approximation)
+// Triangle Area - using cross-product formula
+// Bounding Box - find AABB from a set of points
 
 print("=== Distance (Squared) ===")
 

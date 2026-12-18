@@ -1,5 +1,5 @@
-// Newton's Method for Square Root — iterative convergence
-// Numerical Integration (Trapezoidal Rule) — approximate definite integrals
+// Newton's Method for Square Root - iterative convergence
+// Numerical Integration (Trapezoidal Rule) - approximate definite integrals
 
 print("=== Newton's Square Root ===")
 

@@ -1,5 +1,5 @@
-// Factorial — iterative O(n) product computation
-// Fibonacci — iterative O(n) sequence generation
+// Factorial - iterative O(n) product computation
+// Fibonacci - iterative O(n) sequence generation
 
 print("=== Factorial ===")
 

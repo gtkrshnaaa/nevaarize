@@ -1,5 +1,5 @@
-// Two Pointer: Pair Sum — find pair summing to target in sorted array
-// Dutch National Flag — 3-way partition
+// Two Pointer: Pair Sum - find pair summing to target in sorted array
+// Dutch National Flag - 3-way partition
 
 print("=== Two Pointer: Pair Sum ===")
 

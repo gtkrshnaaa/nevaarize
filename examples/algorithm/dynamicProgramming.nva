@@ -1,5 +1,5 @@
-// Climbing Stairs (DP) — number of ways to climb N stairs (1 or 2 steps)
-// Kadane's Algorithm — maximum subarray sum in O(n)
+// Climbing Stairs (DP) - number of ways to climb N stairs (1 or 2 steps)
+// Kadane's Algorithm - maximum subarray sum in O(n)
 
 print("=== Climbing Stairs (Dynamic Programming) ===")
 

@@ -34,9 +34,9 @@ bool isKnownStdlibModuleName(const std::string& module);
  * Diagnostic severity levels.
  */
 enum class DiagLevel : uint8_t {
-    ERROR,      // Must be fixed — code will not run correctly
-    WARNING,    // Should be fixed — potential bugs or bad practices
-    PERF        // Performance hint — SIMD/AVX optimization opportunity
+    ERROR,      // Must be fixed - code will not run correctly
+    WARNING,    // Should be fixed - potential bugs or bad practices
+    PERF        // Performance hint - SIMD/AVX optimization opportunity
 };
 
 /**

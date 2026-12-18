@@ -1,5 +1,5 @@
-// Insertion Sort — O(n^2) stable, efficient on small/nearly-sorted data
-// Selection Sort — O(n^2) minimizes writes by selecting minimum
+// Insertion Sort - O(n^2) stable, efficient on small/nearly-sorted data
+// Selection Sort - O(n^2) minimizes writes by selecting minimum
 
 print("=== Insertion Sort ===")
 

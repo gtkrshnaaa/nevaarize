@@ -89,7 +89,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
                             buf.emit8(0xF2); buf.emit8(0x0F); buf.emit8(sseOpcode);
                             buf.emit8(0xC0 | (tIdx << 3) | cIdx);
                         } else {
-                            // Constant not hoisted — load into XMM1 scratch and operate
+                            // Constant not hoisted - load into XMM1 scratch and operate
                             buf.emit8(0x48); buf.emit8(0xB8);
                             buf.emit64(bits);
                             // movq xmm1, rax
@@ -1319,7 +1319,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     }
 
-    // Float Constant Hoisting — scan loop body for accumulator patterns
+    // Float Constant Hoisting - scan loop body for accumulator patterns
     // Detects `var = var + <float_literal>` and hoists the constant to an XMM register
     auto prevHoistedConstants = hoistedFloatConstants;
     hoistedFloatConstants.clear();
@@ -2605,7 +2605,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     intersectSet(knownStringVars, loopEntryStr);
 }
 
-// Compile for loop (supports Range iteration) — fully optimized with register pinning,
+// Compile for loop (supports Range iteration) - fully optimized with register pinning,
 // dynamic variable allocation, inline condition, and loop unrolling.
 void JIT::compileFor(const AST& ast, NodeIndex idx) {
     const ASTNode& node = ast.get(idx);

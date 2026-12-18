@@ -1,6 +1,6 @@
-// Array Reverse — in-place O(n)
-// Array Rotation — left rotate by k positions
-// Prefix Sum — running sum for range queries
+// Array Reverse - in-place O(n)
+// Array Rotation - left rotate by k positions
+// Prefix Sum - running sum for range queries
 
 print("=== Array Reverse ===")
 

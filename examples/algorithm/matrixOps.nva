@@ -1,5 +1,5 @@
-// Matrix Addition — O(n*m) element-wise
-// Matrix Multiplication — O(n*m*k) standard algorithm
+// Matrix Addition - O(n*m) element-wise
+// Matrix Multiplication - O(n*m*k) standard algorithm
 
 print("=== Matrix Operations ===")
 print("Matrices stored as flattened 1D arrays (row-major)")

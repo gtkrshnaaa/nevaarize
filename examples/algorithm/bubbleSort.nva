@@ -1,5 +1,5 @@
-// Bubble Sort — O(n^2) comparison-based sorting
-// Cocktail Shaker Sort — bidirectional variant reduces passes
+// Bubble Sort - O(n^2) comparison-based sorting
+// Cocktail Shaker Sort - bidirectional variant reduces passes
 
 print("=== Bubble Sort ===")
 

@@ -4,7 +4,7 @@
 import stdlib time as t
 
 // ---------------------------------------------------------------------------
-// Test 1: Async Fan-Out — MASSIVE
+// Test 1: Async Fan-Out - MASSIVE
 // Spawn 10 async tasks, each summing 500 million integers.
 // ---------------------------------------------------------------------------
 
@@ -56,7 +56,7 @@ function testAsyncFanOut() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 2: GC Pressure Under Concurrency — BRUTAL
+// Test 2: GC Pressure Under Concurrency - BRUTAL
 // 8 async tasks, each allocating 1M arrays (8 million total allocs).
 // ---------------------------------------------------------------------------
 
@@ -153,7 +153,7 @@ function testAsyncExceptionSafety() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 4: Sequential vs Parallel — HEAVY
+// Test 4: Sequential vs Parallel - HEAVY
 // 4 tasks x 200M iterations each. Should show clear parallel advantage.
 // ---------------------------------------------------------------------------
 
@@ -212,7 +212,7 @@ function testSpeedComparison() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 5: Allocation Storm — INSANE
+// Test 5: Allocation Storm - INSANE
 // 500k nested array pairs hammering the GC.
 // ---------------------------------------------------------------------------
 
