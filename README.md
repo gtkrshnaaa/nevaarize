@@ -272,6 +272,7 @@ The repository verification matrix includes:
 
 - **Golden, negative, and torture suites**: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries.
 - **Terminal docs suite**: 68 checks for index/list/aliases/topics/modules/search/all/help/error paths, canonical docs loading, embedded fallbacks, and method coverage.
+- **Language hygiene suite**: 3 checks scanning every repository text file for non-English Indonesian prose markers, em dash characters, and emoji-like code points, with temporary-fixture detection self-tests; run through `./scripts/test.sh hygiene`, `docs`, `all`, and full verification.
 - **Installer suite**: 31 checks covering real source archive extraction, release build, atomic install, clean progress-bar output, bounded failure logs, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
 - **Algorithm backlog audit**: 5 checks covering the reconciled 245-case inventory, completed checkboxes, target existence under `examples/richcodesample/`, zero-pending todo status, documentation hygiene, and clean release execution of all 245 targets with exit 0 and zero `[FAIL]` output.
 - **Capability and process sandbox suite**: 8 checks across JIT, no-opt JIT, and evaluator modes covering monotonic capability masks, startup mask enforcement, per-job masks, environment scrubbing, explicit environment overrides, `no_new_privs`, rlimits, file-descriptor closure, and subprocess cleanup.

@@ -337,7 +337,8 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh clean-build          clean baseline release build
   ./scripts/test.sh shell                interactive bash inside sandbox
   ./scripts/test.sh run <script.nva>     execute one script inside sandbox
-  ./scripts/test.sh docs                 terminal docs CLI and canonical module pages
+  ./scripts/test.sh docs                 terminal docs CLI, canonical pages, language hygiene
+  ./scripts/test.sh hygiene              English-only prose, em dash, and emoji hygiene scan
   ./scripts/test.sh installer            curl installer progress bar, build/install checks
   ./scripts/test.sh backlog              reconciled 245-case algorithm backlog audit
   ./scripts/test.sh sandbox              monotonic capability and process sandbox checks
@@ -379,7 +380,7 @@ TEST SUITES
   tests/backend/      HTTP limits, graceful shutdown, logging, metrics, crypto
   tests/invariants/   GC bridges, longjmp error paths, handle checks, soundness model
   tests/fuzz/         libFuzzer targets and full-grammar matrix
-  tests/docs/         terminal docs CLI coverage
+  tests/docs/         terminal docs CLI coverage and English-only language hygiene
   tests/installer/    curl installer archive build/install/smoke/docs checks
   tests/backlog/      245-case algorithm backlog completion and execution audit
   tests/sandbox/      monotonic masks, env scrub, no_new_privs, rlimit parity checks
@@ -393,6 +394,7 @@ The full pipeline verifies:
 - dependency policy and static release binary linkage;
 - golden/negative/torture across release, stress-GC, ASan/LSan, UBSan;
 - terminal docs CLI, module references, search, aliases, fallbacks: 68/68;
+- English-only language hygiene, em dash removal, fixture self-test: 3/3;
 - curl installer progress bar, archive build/install/smoke/docs checks: 31/31;
 - algorithm backlog audit: 5/5 checks, 245/245 targets exit 0 with zero [FAIL];
 - capability and process sandbox: 8/8 checks across JIT/no-opt/evaluator;

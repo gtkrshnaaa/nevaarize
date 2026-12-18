@@ -258,6 +258,7 @@ Explore all modules with:
 TESTING AND VERIFICATION
 ------------------------
   ./scripts/test.sh all        build release and run core suites
+  ./scripts/test.sh hygiene    English-only repository language hygiene scan
   ./scripts/test.sh validator  syntax validator regression fixtures
   ./scripts/test.sh orchestrator  process supervision and policy gate
   ./scripts/test.sh sandbox    monotonic capability and process sandbox checks
