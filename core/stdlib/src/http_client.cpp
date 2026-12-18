@@ -1,4 +1,5 @@
 #include "http_client.hpp"
+#include "http_client_pool.hpp"
 #include "resolver.hpp"
 #include "runtime_policy.hpp"
 
@@ -250,9 +251,11 @@ bool sendAll(int fd, const std::string& data, int64_t deadlineMs) {
 
 enum class ClientChunkResult { Complete, Incomplete, Invalid, TooLarge };
 
-ClientChunkResult decodeChunked(const std::string& raw, std::string& decoded, size_t limit) {
+ClientChunkResult decodeChunked(const std::string& raw, size_t bodyStart,
+                                std::string& decoded, size_t limit, size_t& consumed) {
     decoded.clear();
-    size_t pos = 0;
+    consumed = 0;
+    size_t pos = bodyStart;
     while (true) {
         size_t lineEnd = raw.find("\r\n", pos);
         if (lineEnd == std::string::npos) return ClientChunkResult::Incomplete;
@@ -271,14 +274,22 @@ ClientChunkResult decodeChunked(const std::string& raw, std::string& decoded, si
             chunkSize = chunkSize * 16 + static_cast<size_t>(digit);
         }
         if (chunkSize == 0) {
-            size_t dataStart = lineEnd + 2;
-            if (raw.size() < dataStart + 2) return ClientChunkResult::Incomplete;
-            if (raw.compare(dataStart, 2, "\r\n") == 0) return ClientChunkResult::Complete;
-            size_t end = raw.find("\r\n\r\n", dataStart);
-            return end == std::string::npos ? ClientChunkResult::Incomplete : ClientChunkResult::Complete;
+            size_t trailerStart = lineEnd + 2;
+            if (raw.size() < trailerStart + 2) return ClientChunkResult::Incomplete;
+            if (raw.compare(trailerStart, 2, "\r\n") == 0) {
+                consumed = trailerStart + 2 - bodyStart;
+                return ClientChunkResult::Complete;
+            }
+            size_t end = raw.find("\r\n\r\n", trailerStart);
+            if (end == std::string::npos) return ClientChunkResult::Incomplete;
+            consumed = end + 4 - bodyStart;
+            return ClientChunkResult::Complete;
         }
-        size_t remaining = limit != 0 && decoded.size() < limit ? limit - decoded.size() : 0;
-        if (limit != 0 && chunkSize > remaining) return ClientChunkResult::TooLarge;
+        if (limit != 0) {
+            if (decoded.size() >= limit || chunkSize > limit - decoded.size()) {
+                return ClientChunkResult::TooLarge;
+            }
+        }
         size_t dataStart = lineEnd + 2;
         if (chunkSize > std::numeric_limits<size_t>::max() - dataStart - 2) return ClientChunkResult::Invalid;
         if (raw.size() < dataStart + chunkSize + 2) return ClientChunkResult::Incomplete;
@@ -288,59 +299,86 @@ ClientChunkResult decodeChunked(const std::string& raw, std::string& decoded, si
     }
 }
 
-bool parseResponse(const std::string& raw, size_t maxResponseBytes, HTTPClientResponse& response,
-                   std::string& error) {
-    size_t headerEnd = raw.find("\r\n\r\n");
-    if (headerEnd == std::string::npos) {
-        error = "Malformed HTTP response: missing header terminator";
-        return false;
+enum class ResponseBodyMode { NoBody, ContentLength, Chunked, CloseDelimited };
+enum class ReadResponseResult { Success, StaleClosed, Error };
+
+struct ResponseMetadata {
+    std::string version;
+    bool connectionClose = false;
+    bool connectionKeepAlive = false;
+    bool hasContentLength = false;
+    size_t contentLength = 0;
+    bool hasTransferEncoding = false;
+    bool chunked = false;
+};
+
+bool containsConnectionToken(const std::string& value, const std::string& token) {
+    size_t start = 0;
+    while (start <= value.size()) {
+        size_t comma = value.find(',', start);
+        size_t end = comma == std::string::npos ? value.size() : comma;
+        std::string item = trimOws(value.substr(start, end - start));
+        if (lowerAscii(item) == token) return true;
+        if (comma == std::string::npos) break;
+        start = comma + 1;
     }
+    return false;
+}
+
+bool parseResponseHeaders(const std::string& raw, size_t headerEnd, const std::string& method,
+                          HTTPClientResponse& response, ResponseMetadata& meta,
+                          ResponseBodyMode& mode, std::string& error) {
     size_t firstLineEnd = raw.find("\r\n");
-    std::string statusLine = firstLineEnd == std::string::npos
-        ? raw.substr(0, headerEnd) : raw.substr(0, firstLineEnd);
-    size_t statusPos = 0;
-    auto skipStatusSpace = [&]() {
-        while (statusPos < statusLine.size() &&
-               (statusLine[statusPos] == ' ' || statusLine[statusPos] == '\t' ||
-                statusLine[statusPos] == '\r' || statusLine[statusPos] == '\n' ||
-                statusLine[statusPos] == '\v' || statusLine[statusPos] == '\f')) {
-            ++statusPos;
-        }
-    };
-    skipStatusSpace();
-    size_t versionStart = statusPos;
-    while (statusPos < statusLine.size() &&
-           statusLine[statusPos] != ' ' && statusLine[statusPos] != '\t' &&
-           statusLine[statusPos] != '\r' && statusLine[statusPos] != '\n' &&
-           statusLine[statusPos] != '\v' && statusLine[statusPos] != '\f') {
-        ++statusPos;
-    }
-    std::string version = statusLine.substr(versionStart, statusPos - versionStart);
-    skipStatusSpace();
-    bool codeNegative = false;
-    if (statusPos < statusLine.size() &&
-        (statusLine[statusPos] == '+' || statusLine[statusPos] == '-')) {
-        codeNegative = statusLine[statusPos] == '-';
-        ++statusPos;
-    }
-    int code = 0;
-    bool hasCode = false;
-    while (statusPos < statusLine.size() && std::isdigit(static_cast<unsigned char>(statusLine[statusPos]))) {
-        hasCode = true;
-        if (code <= 100000) code = code * 10 + (statusLine[statusPos] - '0');
-        ++statusPos;
-    }
-    if (!hasCode) code = 0;
-    if (codeNegative) code = -code;
-    if (version.rfind("HTTP/", 0) != 0 || code < 100 || code > 599) {
+    if (firstLineEnd == std::string::npos || firstLineEnd > headerEnd) {
         error = "Malformed HTTP response status line";
         return false;
     }
-    std::string reason = statusLine.substr(statusPos);
+    std::string statusLine = raw.substr(0, firstLineEnd);
+    size_t statusPos = 0;
+    while (statusPos < statusLine.size() &&
+           (statusLine[statusPos] == ' ' || statusLine[statusPos] == '\t')) {
+        ++statusPos;
+    }
+    size_t versionStart = statusPos;
+    while (statusPos < statusLine.size() && statusLine[statusPos] != ' ' &&
+           statusLine[statusPos] != '\t') {
+        ++statusPos;
+    }
+    std::string version = statusLine.substr(versionStart, statusPos - versionStart);
+    if (version != "HTTP/1.0" && version != "HTTP/1.1") {
+        error = "Malformed HTTP response status line";
+        return false;
+    }
+    while (statusPos < statusLine.size() &&
+           (statusLine[statusPos] == ' ' || statusLine[statusPos] == '\t')) {
+        ++statusPos;
+    }
+    if (statusPos + 3 > statusLine.size() ||
+        !std::isdigit(static_cast<unsigned char>(statusLine[statusPos])) ||
+        !std::isdigit(static_cast<unsigned char>(statusLine[statusPos + 1])) ||
+        !std::isdigit(static_cast<unsigned char>(statusLine[statusPos + 2]))) {
+        error = "Malformed HTTP response status line";
+        return false;
+    }
+    int code = (statusLine[statusPos] - '0') * 100 +
+               (statusLine[statusPos + 1] - '0') * 10 +
+               (statusLine[statusPos + 2] - '0');
+    statusPos += 3;
+    if (code < 100 || code > 599) {
+        error = "Malformed HTTP response status line";
+        return false;
+    }
+    if (statusPos < statusLine.size() && statusLine[statusPos] != ' ' &&
+        statusLine[statusPos] != '\t') {
+        error = "Malformed HTTP response status line";
+        return false;
+    }
+    std::string reason = statusPos < statusLine.size() ? statusLine.substr(statusPos) : "";
+    meta.version = version;
     response.statusCode = code;
     response.statusText = trimOws(reason);
 
-    size_t cursor = firstLineEnd == std::string::npos ? headerEnd : firstLineEnd + 2;
+    size_t cursor = firstLineEnd + 2;
     while (cursor < headerEnd) {
         size_t nextEnd = raw.find("\r\n", cursor);
         if (nextEnd == std::string::npos || nextEnd > headerEnd) nextEnd = headerEnd;
@@ -358,64 +396,243 @@ bool parseResponse(const std::string& raw, size_t maxResponseBytes, HTTPClientRe
             error = "Invalid HTTP response header";
             return false;
         }
+        if (name == "content-length") {
+            if (meta.hasContentLength) {
+                error = "Duplicate Content-Length in HTTP response";
+                return false;
+            }
+            meta.hasContentLength = true;
+            if (value.empty()) {
+                error = "Invalid Content-Length in HTTP response";
+                return false;
+            }
+            size_t expected = 0;
+            for (unsigned char ch : value) {
+                if (ch < '0' || ch > '9') {
+                    error = "Invalid Content-Length in HTTP response";
+                    return false;
+                }
+                size_t digit = static_cast<size_t>(ch - '0');
+                if (expected > (std::numeric_limits<size_t>::max() - digit) / 10) {
+                    error = "Invalid Content-Length in HTTP response";
+                    return false;
+                }
+                expected = expected * 10 + digit;
+            }
+            meta.contentLength = expected;
+        } else if (name == "transfer-encoding") {
+            if (meta.hasTransferEncoding) {
+                error = "Duplicate Transfer-Encoding in HTTP response";
+                return false;
+            }
+            meta.hasTransferEncoding = true;
+            std::string coding = lowerAscii(value);
+            if (coding != "chunked") {
+                error = "Unsupported Transfer-Encoding in HTTP response";
+                return false;
+            }
+            meta.chunked = true;
+        } else if (name == "connection") {
+            if (containsConnectionToken(value, "close")) meta.connectionClose = true;
+            if (containsConnectionToken(value, "keep-alive")) meta.connectionKeepAlive = true;
+        }
         auto existing = response.headers.find(name);
         if (existing == response.headers.end()) response.headers.emplace(std::move(name), value);
         else existing->second += ", " + value;
     }
 
-    std::string body = raw.substr(headerEnd + 4);
-    bool chunked = false;
-    auto te = response.headers.find("transfer-encoding");
-    if (te != response.headers.end()) {
-        std::string lowered = lowerAscii(te->second);
-        if (lowered.find("chunked") != std::string::npos) chunked = true;
+    if (meta.hasTransferEncoding && meta.hasContentLength) {
+        error = "Conflicting Transfer-Encoding and Content-Length in HTTP response";
+        return false;
     }
-    if (chunked) {
-        auto result = decodeChunked(body, response.body, maxResponseBytes);
+    if (response.statusCode >= 100 && response.statusCode < 200) {
+        error = "Informational HTTP responses are not supported";
+        return false;
+    }
+    std::string upperMethod = method;
+    for (char& ch : upperMethod) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    if (upperMethod == "HEAD" || response.statusCode == 204 || response.statusCode == 304) {
+        mode = ResponseBodyMode::NoBody;
+    } else if (meta.chunked) {
+        mode = ResponseBodyMode::Chunked;
+    } else if (meta.hasContentLength) {
+        mode = ResponseBodyMode::ContentLength;
+    } else {
+        mode = ResponseBodyMode::CloseDelimited;
+    }
+    return true;
+}
+
+enum class BodyEvaluation { Complete, Incomplete, Error };
+
+BodyEvaluation evaluateResponseBody(const std::string& raw, size_t bodyStart,
+                                    ResponseBodyMode mode, const ResponseMetadata& meta,
+                                    size_t maxResponseBytes, HTTPClientResponse& response,
+                                    size_t& consumed, std::string& error) {
+    consumed = 0;
+    if (mode == ResponseBodyMode::NoBody) {
+        if (raw.size() > bodyStart) {
+            error = "Unexpected body in bodyless HTTP response";
+            return BodyEvaluation::Error;
+        }
+        response.body.clear();
+        return BodyEvaluation::Complete;
+    }
+    if (mode == ResponseBodyMode::ContentLength) {
+        if (maxResponseBytes != 0 && meta.contentLength > maxResponseBytes) {
+            error = "HTTP response exceeds NEVAARIZE_HTTP_MAX_RESPONSE_BYTES";
+            return BodyEvaluation::Error;
+        }
+        size_t needed = bodyStart + meta.contentLength;
+        if (needed < bodyStart || raw.size() < needed) return BodyEvaluation::Incomplete;
+        if (raw.size() > needed) {
+            error = "Unexpected trailing bytes in HTTP response";
+            return BodyEvaluation::Error;
+        }
+        response.body.assign(raw, bodyStart, meta.contentLength);
+        consumed = meta.contentLength;
+        return BodyEvaluation::Complete;
+    }
+    if (mode == ResponseBodyMode::Chunked) {
+        size_t chunkConsumed = 0;
+        ClientChunkResult result = decodeChunked(raw, bodyStart, response.body,
+                                                 maxResponseBytes, chunkConsumed);
         if (result == ClientChunkResult::Invalid) {
             error = "Malformed chunked HTTP response";
-            return false;
+            return BodyEvaluation::Error;
         }
         if (result == ClientChunkResult::TooLarge) {
             error = "HTTP response exceeds NEVAARIZE_HTTP_MAX_RESPONSE_BYTES";
-            return false;
+            return BodyEvaluation::Error;
         }
-        if (result == ClientChunkResult::Incomplete) {
-            error = "Truncated chunked HTTP response";
-            return false;
+        if (result == ClientChunkResult::Incomplete) return BodyEvaluation::Incomplete;
+        if (raw.size() > bodyStart + chunkConsumed) {
+            error = "Unexpected trailing bytes in HTTP response";
+            return BodyEvaluation::Error;
         }
-    } else {
-        auto cl = response.headers.find("content-length");
-        if (cl != response.headers.end()) {
-            size_t expected = 0;
-            bool digits = !cl->second.empty();
-            for (unsigned char ch : cl->second) {
-                if (ch < '0' || ch > '9') { digits = false; break; }
-                size_t digit = static_cast<size_t>(ch - '0');
-                if (expected > (std::numeric_limits<size_t>::max() - digit) / 10) { digits = false; break; }
-                expected = expected * 10 + digit;
+        consumed = chunkConsumed;
+        return BodyEvaluation::Complete;
+    }
+    return BodyEvaluation::Incomplete;
+}
+
+ReadResponseResult readResponse(int fd, const std::string& method, int64_t deadlineMs,
+                                size_t maxResponseBytes, HTTPClientResponse& response,
+                                bool& canReuse, std::string& error) {
+    canReuse = false;
+    response = HTTPClientResponse{};
+    std::string raw;
+    raw.reserve(4096);
+    bool headersParsed = false;
+    size_t headerEnd = std::string::npos;
+    size_t bodyStart = 0;
+    ResponseMetadata meta;
+    ResponseBodyMode mode = ResponseBodyMode::CloseDelimited;
+    const size_t maxHeaderBytes = nevaarize::httpMaxHeaderBytesLimit();
+    const size_t rawPadding = maxHeaderBytes == 0 ? 64 * 1024 : maxHeaderBytes + 16 * 1024;
+    char buffer[8192];
+    while (true) {
+        if (!headersParsed) {
+            headerEnd = raw.find("\r\n\r\n");
+            if (headerEnd != std::string::npos) {
+                if (maxHeaderBytes != 0 && headerEnd + 4 > maxHeaderBytes) {
+                    error = "HTTP response headers exceed NEVAARIZE_HTTP_MAX_HEADER_BYTES";
+                    return ReadResponseResult::Error;
+                }
+                if (!parseResponseHeaders(raw, headerEnd, method, response, meta, mode, error)) {
+                    return ReadResponseResult::Error;
+                }
+                headersParsed = true;
+                bodyStart = headerEnd + 4;
+            } else if (maxHeaderBytes != 0 && raw.size() > maxHeaderBytes) {
+                error = "HTTP response headers exceed NEVAARIZE_HTTP_MAX_HEADER_BYTES";
+                return ReadResponseResult::Error;
             }
-            if (!digits) {
-                error = "Invalid Content-Length in HTTP response";
-                return false;
+        }
+        if (headersParsed) {
+            bool protocolKeepAlive = meta.version == "HTTP/1.1"
+                ? !meta.connectionClose
+                : (meta.connectionKeepAlive && !meta.connectionClose);
+            if (mode == ResponseBodyMode::NoBody) {
+                response.body.clear();
+                if (raw.size() > bodyStart) {
+                    error = "Unexpected body in bodyless HTTP response";
+                    return ReadResponseResult::Error;
+                }
+                canReuse = protocolKeepAlive;
+                return ReadResponseResult::Success;
             }
-            if (maxResponseBytes != 0 && expected > maxResponseBytes) {
+            if (mode == ResponseBodyMode::ContentLength || mode == ResponseBodyMode::Chunked) {
+                size_t consumed = 0;
+                BodyEvaluation eval = evaluateResponseBody(raw, bodyStart, mode, meta,
+                                                           maxResponseBytes, response,
+                                                           consumed, error);
+                if (eval == BodyEvaluation::Complete) {
+                    canReuse = protocolKeepAlive;
+                    return ReadResponseResult::Success;
+                }
+                if (eval == BodyEvaluation::Error) return ReadResponseResult::Error;
+            }
+            if (mode == ResponseBodyMode::CloseDelimited && maxResponseBytes != 0 &&
+                raw.size() > bodyStart && raw.size() - bodyStart > maxResponseBytes) {
                 error = "HTTP response exceeds NEVAARIZE_HTTP_MAX_RESPONSE_BYTES";
-                return false;
+                return ReadResponseResult::Error;
             }
-            if (body.size() < expected) {
-                error = "Truncated HTTP response body";
-                return false;
-            }
-            if (body.size() > expected) body.resize(expected);
         }
-        response.body = std::move(body);
+        int waitMs = remainingTimeoutMs(deadlineMs);
+        if (waitMs == 0) {
+            error = "HTTP request timed out while reading response";
+            return ReadResponseResult::Error;
+        }
+        pollfd pfd{};
+        pfd.fd = fd;
+        pfd.events = POLLIN;
+        int ready = ::poll(&pfd, 1, waitMs);
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            error = "HTTP response poll failed";
+            return ReadResponseResult::Error;
+        }
+        if (ready == 0) {
+            error = "HTTP request timed out while reading response";
+            return ReadResponseResult::Error;
+        }
+        ssize_t n = ::recv(fd, buffer, sizeof(buffer), 0);
+        if (n > 0) {
+            raw.append(buffer, static_cast<size_t>(n));
+            if (maxResponseBytes != 0 && raw.size() > maxResponseBytes + rawPadding) {
+                error = "HTTP response exceeds NEVAARIZE_HTTP_MAX_RESPONSE_BYTES";
+                return ReadResponseResult::Error;
+            }
+            continue;
+        }
+        if (n == 0) {
+            if (!headersParsed) {
+                if (raw.empty()) return ReadResponseResult::StaleClosed;
+                error = "Malformed HTTP response: missing header terminator";
+                return ReadResponseResult::Error;
+            }
+            if (mode == ResponseBodyMode::CloseDelimited) {
+                if (maxResponseBytes != 0 && raw.size() - bodyStart > maxResponseBytes) {
+                    error = "HTTP response exceeds NEVAARIZE_HTTP_MAX_RESPONSE_BYTES";
+                    return ReadResponseResult::Error;
+                }
+                response.body.assign(raw, bodyStart, raw.size() - bodyStart);
+                canReuse = false;
+                return ReadResponseResult::Success;
+            }
+            error = mode == ResponseBodyMode::Chunked
+                ? "Truncated chunked HTTP response"
+                : "Truncated HTTP response body";
+            return ReadResponseResult::Error;
+        }
+        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
+        if (raw.empty() && (errno == ECONNRESET || errno == EPIPE)) {
+            return ReadResponseResult::StaleClosed;
+        }
+        error = "Failed to read HTTP response";
+        return ReadResponseResult::Error;
     }
-    if (maxResponseBytes != 0 && response.body.size() > maxResponseBytes) {
-        error = "HTTP response exceeds NEVAARIZE_HTTP_MAX_RESPONSE_BYTES";
-        return false;
-    }
-    return true;
 }
 
 } // namespace
@@ -445,6 +662,8 @@ HTTPClientResponse httpClientRequest(
     if (effectiveTimeout > 300000) effectiveTimeout = 300000;
     size_t maxResponseBytes = nevaarize::httpMaxResponseBytesLimit();
     const int64_t deadlineMs = steadyNowMs() + effectiveTimeout;
+    const bool poolingEnabled = nevaarize::httpClientKeepAliveEnabled() &&
+                                nevaarize::httpClientMaxIdleConnections() > 0;
 
     std::string request;
     request.reserve(256 + body.size());
@@ -481,86 +700,111 @@ HTTPClientResponse httpClientRequest(
         request += std::to_string(body.size());
         request += "\r\n";
     }
-    request += "Connection: close\r\n\r\n";
+    request += poolingEnabled ? "Connection: keep-alive\r\n\r\n"
+                              : "Connection: close\r\n\r\n";
     std::string wire = request + body;
 
-    std::vector<ResolvedEndpoint> endpoints = resolveHostAddresses(parsed.host, parsed.port, false);
-    if (endpoints.empty()) {
-        response.error = "Failed to resolve host: " + parsed.host;
-        return response;
-    }
+    const size_t maxIdleConnections = nevaarize::httpClientMaxIdleConnections();
+    const int64_t idleTimeoutMs = nevaarize::httpClientIdleTimeoutMs();
+    const size_t maxRequestsPerConnection = nevaarize::httpClientMaxRequestsPerConnection();
+    const bool idempotentRequest = requestMethod == "GET" || requestMethod == "HEAD" ||
+        requestMethod == "OPTIONS" || requestMethod == "TRACE" ||
+        requestMethod == "PUT" || requestMethod == "DELETE";
+    const std::string poolKey = lowerAscii(parsed.host) + '\x1f' + std::to_string(parsed.port);
 
+    std::vector<ResolvedEndpoint> endpoints;
+    bool endpointsResolved = false;
     std::string lastError = "Connection failed";
-    int fd = -1;
-    for (const ResolvedEndpoint& endpoint : endpoints) {
-        int candidate = connectEndpoint(endpoint, deadlineMs);
-        if (candidate >= 0) {
-            fd = candidate;
-            break;
+    auto connectFresh = [&]() -> int {
+        if (!endpointsResolved) {
+            endpoints = resolveHostAddresses(parsed.host, parsed.port, false);
+            endpointsResolved = true;
         }
-        if (remainingTimeoutMs(deadlineMs) == 0) {
-            lastError = "HTTP request timed out";
-            break;
+        if (endpoints.empty()) {
+            lastError = "Failed to resolve host: " + parsed.host;
+            return -1;
         }
-    }
-    if (fd < 0) {
-        response.error = lastError;
-        return response;
-    }
+        for (const ResolvedEndpoint& endpoint : endpoints) {
+            int candidate = connectEndpoint(endpoint, deadlineMs);
+            if (candidate >= 0) return candidate;
+            if (remainingTimeoutMs(deadlineMs) == 0) {
+                lastError = "HTTP request timed out";
+                break;
+            }
+        }
+        return -1;
+    };
 
-    struct SocketCloser {
-        int fd;
-        ~SocketCloser() { if (fd >= 0) ::close(fd); }
-    } closer{fd};
-
-    if (!sendAll(fd, wire, deadlineMs)) {
-        response.error = remainingTimeoutMs(deadlineMs) == 0
-            ? "HTTP request timed out while sending" : "Failed to send HTTP request";
-        return response;
-    }
-
-    std::string rawResponse;
-    char buffer[8192];
-    while (true) {
-        int waitMs = remainingTimeoutMs(deadlineMs);
-        if (waitMs == 0) {
-            response.error = "HTTP request timed out while reading response";
-            return response;
+    bool freshOnly = false;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        int fd = -1;
+        size_t requestsOnConnection = 0;
+        bool fromPool = false;
+        if (!freshOnly && poolingEnabled) {
+            fromPool = httpClientPoolTake(poolKey, steadyNowMs(), idleTimeoutMs,
+                                          fd, requestsOnConnection);
         }
-        pollfd pfd{};
-        pfd.fd = fd;
-        pfd.events = POLLIN;
-        int ready = ::poll(&pfd, 1, waitMs);
-        if (ready < 0) {
-            if (errno == EINTR) continue;
-            response.error = "HTTP response poll failed";
-            return response;
-        }
-        if (ready == 0) {
-            response.error = "HTTP request timed out while reading response";
-            return response;
-        }
-        ssize_t n = ::recv(fd, buffer, sizeof(buffer), 0);
-        if (n > 0) {
-            rawResponse.append(buffer, static_cast<size_t>(n));
-            if (maxResponseBytes != 0 && rawResponse.size() > maxResponseBytes + 64 * 1024) {
-                response.error = "HTTP response exceeds NEVAARIZE_HTTP_MAX_RESPONSE_BYTES";
+        if (fd < 0) {
+            freshOnly = true;
+            requestsOnConnection = 0;
+            fd = connectFresh();
+            if (fd < 0) {
+                response.error = lastError;
                 return response;
             }
-            continue;
         }
-        if (n == 0) break;
-        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
-        response.error = "Failed to read HTTP response";
+
+        if (!sendAll(fd, wire, deadlineMs)) {
+            bool timedOut = remainingTimeoutMs(deadlineMs) == 0;
+            ::close(fd);
+            fd = -1;
+            if (fromPool && idempotentRequest && !timedOut && attempt == 0) {
+                freshOnly = true;
+                continue;
+            }
+            response.error = timedOut
+                ? "HTTP request timed out while sending"
+                : "Failed to send HTTP request";
+            return response;
+        }
+
+        bool reusable = false;
+        std::string readError;
+        ReadResponseResult readResult = readResponse(fd, requestMethod, deadlineMs,
+                                                     maxResponseBytes, response,
+                                                     reusable, readError);
+        if (readResult == ReadResponseResult::StaleClosed) {
+            ::close(fd);
+            fd = -1;
+            if (fromPool && idempotentRequest && attempt == 0) {
+                freshOnly = true;
+                continue;
+            }
+            response.error = "Connection closed before HTTP response";
+            return response;
+        }
+        if (readResult != ReadResponseResult::Success) {
+            ::close(fd);
+            fd = -1;
+            HTTPClientResponse failed;
+            failed.error = readError;
+            return failed;
+        }
+
+        ++requestsOnConnection;
+        bool canReuse = poolingEnabled && reusable &&
+            (maxRequestsPerConnection == 0 || requestsOnConnection < maxRequestsPerConnection);
+        if (canReuse) {
+            httpClientPoolPut(poolKey, fd, requestsOnConnection, steadyNowMs(),
+                              maxIdleConnections);
+            fd = -1;
+        } else {
+            ::close(fd);
+            fd = -1;
+        }
         return response;
     }
-
-    std::string parseErrorOut;
-    if (!parseResponse(rawResponse, maxResponseBytes, response, parseErrorOut)) {
-        HTTPClientResponse failed;
-        failed.error = parseErrorOut;
-        return failed;
-    }
+    response.error = "HTTP request failed";
     return response;
 }
 

@@ -143,6 +143,27 @@ inline int64_t httpClientTimeoutMs() {
     return parseI64Env("NEVAARIZE_HTTP_TIMEOUT_MS", 5000);
 }
 
+inline bool httpClientKeepAliveEnabled() {
+    const char* raw = std::getenv("NEVAARIZE_HTTP_CLIENT_KEEPALIVE");
+    if (!raw || !*raw) return true;
+    return raw[0] != '0';
+}
+
+inline size_t httpClientMaxIdleConnections() {
+    size_t value = parseSizeEnv("NEVAARIZE_HTTP_CLIENT_MAX_IDLE", 4);
+    return value > 64 ? 64 : value;
+}
+
+inline int64_t httpClientIdleTimeoutMs() {
+    int64_t value = parseI64Env("NEVAARIZE_HTTP_CLIENT_IDLE_TIMEOUT_MS", 30000);
+    if (value < 0) return 30000;
+    return value > 300000 ? 300000 : value;
+}
+
+inline size_t httpClientMaxRequestsPerConnection() {
+    return parseSizeEnv("NEVAARIZE_HTTP_CLIENT_MAX_REQUESTS", 1000);
+}
+
 inline size_t httpMaxConnectionsLimit() {
     return parseSizeEnv("NEVAARIZE_HTTP_MAX_CONNECTIONS", 1024);
 }
