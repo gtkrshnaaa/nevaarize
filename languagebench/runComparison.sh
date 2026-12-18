@@ -18,6 +18,12 @@ for tool in make clang++ gcc rustc zig go javac java node php lua5.4 luajit pyth
 done
 
 BENCH_CPU="${BENCH_CPU:-0}"
+if [ -n "${NEVAARIZE_FLOAT_REASSOC:-}" ] && [ "${NEVAARIZE_FLOAT_REASSOC}" != "0" ]; then
+    FLOAT_MODE="opt-in reassociation (NEVAARIZE_FLOAT_REASSOC=${NEVAARIZE_FLOAT_REASSOC})"
+else
+    unset NEVAARIZE_FLOAT_REASSOC
+    FLOAT_MODE="strict sequential IEEE-754 (NEVAARIZE_FLOAT_REASSOC unset)"
+fi
 
 # Warm the pinned benchmark core before any language runs so turbo frequency
 # and cache state are equivalent for the first measured process.
@@ -27,10 +33,10 @@ warm_bench_cpu() {
 warm_bench_cpu 3
 
 # Build Nevaarize first
-cd "$ROOT_DIR" && make -s
+cd "$ROOT_DIR" && make -s -j"${BUILD_JOBS:-1}"
 cd "$SCRIPT_DIR"
 
-REPORT_FILE="battle_report.txt"
+REPORT_FILE="${BENCH_REPORT_FILE:-battle_report.txt}"
 
 # Detect System Specs
 CPU_INFO=$(grep "model name" /proc/cpuinfo | head -n 1 | cut -d ':' -f 2 | xargs)
@@ -54,6 +60,7 @@ echo "  OS:  $OS_INFO"
 echo "  CPU: $CPU_INFO"
 echo "  RAM: $MEM_TOTAL"
 echo "  CPU Affinity: CPU ${BENCH_CPU} (pinned and warmed before each run)"
+echo "  Nevaarize Float Mode: ${FLOAT_MODE}"
 echo "================================================================================"
 
 # Helper for clearer separation
