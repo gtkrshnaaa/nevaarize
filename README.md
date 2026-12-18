@@ -24,6 +24,19 @@ For prerequisites, installer options, PATH setup, custom installations, manual b
 
 ---
 
+## Product Harness
+
+The repository includes a production-shaped reference harness at [`services/jobApi/service.nva`](services/jobApi/service.nva), backed by the native durable job store and sandboxed `orchestrator` workers:
+
+- Authenticated `/v1/jobs` API with `POST`, list, detail, cancel, idempotency keys, request IDs, stable JSON error envelopes, `429` overload backpressure, and graceful shutdown.
+- Durable per-job files with atomic `fsync`+rename persistence, restart recovery for queued jobs, and interrupted-running-job failure classification.
+- User scripts run in child processes with capability mask `0` by default, scrubbed environments, `PR_SET_NO_NEW_PRIVS`, rlimits, and process-group cancellation.
+- Public `/healthz` and `/readyz`, authenticated `/metrics`, and TLS termination at a reverse proxy boundary.
+
+Read the complete architecture, API contract, configuration, deployment, and security tutorial in [docs/PRODUCT_HARNESS.md](docs/PRODUCT_HARNESS.md).
+
+---
+
 ## Terminal Documentation
 
 Nevaarize includes a built-in developer manual that works directly in the terminal:
@@ -111,6 +124,7 @@ All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scrip
 ./scripts/test.sh installer         # Curl installer archive build/install tests
 ./scripts/test.sh backlog           # Reconciled 245-case algorithm backlog audit
 ./scripts/test.sh sandbox           # Monotonic capability and process sandbox contract
+./scripts/test.sh product           # Durable /v1/jobs product API end-to-end suite
 ./scripts/test.sh validator         # Lexer/parser/grammar fixtures
 ./scripts/test.sh orchestrator      # Process supervision and policy gate
 ./scripts/test.sh stability         # Clustered engine stability proof
@@ -258,6 +272,7 @@ The repository verification matrix includes:
 - **Installer suite**: 31 checks covering real source archive extraction, release build, atomic install, clean progress-bar output, bounded failure logs, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
 - **Algorithm backlog audit**: 5 checks covering the reconciled 245-case inventory, completed checkboxes, target existence under `examples/richcodesample/`, zero-pending todo status, documentation hygiene, and clean release execution of all 245 targets with exit 0 and zero `[FAIL]` output.
 - **Capability and process sandbox suite**: 8 checks across JIT, no-opt JIT, and evaluator modes covering monotonic capability masks, startup mask enforcement, per-job masks, environment scrubbing, explicit environment overrides, `no_new_privs`, rlimits, file-descriptor closure, and subprocess cleanup.
+- **Product harness suite**: 28 end-to-end checks against the real `/v1/jobs` service covering startup, health/readiness, bearer and API-key auth, request IDs, validation errors, durable interrupted/queued recovery, `202` creation, queue overload `429`, queued/running cancellation, idempotency replay, capability-zero worker execution, detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, and restart persistence.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
 - **Adequacy**: 100/100 across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend operations.
@@ -371,6 +386,7 @@ See [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/or
 - **Standard library references**: [docs/stdlib/README.md](docs/stdlib/README.md) and per-module files under `docs/stdlib/`.
 - **Internals and verification**: [docs/internals/README.md](docs/internals/README.md), [runtime contract](docs/internals/runtime-contract.md), [stability contract](docs/internals/stability-contract.md), [soundness model](docs/internals/soundness-model.md), [JIT architecture](docs/internals/jit-architecture.md), [testing and hardening status](docs/internals/testing-and-hardening-plan.md), [backend guide](docs/internals/backend-guide.md), [dependency policy](docs/internals/dependency-policy.md).
 - **Installation guide**: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+- **Product harness guide**: [docs/PRODUCT_HARNESS.md](docs/PRODUCT_HARNESS.md) and [`services/jobApi/service.nva`](services/jobApi/service.nva).
 - **Algorithm backlog record**: [todo/planned-uncompleted-work/README.md](todo/planned-uncompleted-work/README.md) and [245 completed cases](todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md).
 - **Getting started and language guides**: [docs/mddocs/GETTINGSTARTED.md](docs/mddocs/GETTINGSTARTED.md), [docs/mddocs/LANGUAGEREFERENCE.md](docs/mddocs/LANGUAGEREFERENCE.md).
 - **Static documentation site**: [docs/index.html](docs/index.html) and pages under `docs/pages/`.

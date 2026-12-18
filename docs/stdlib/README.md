@@ -87,6 +87,14 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_WORKER_NOFILE` | Worker and child process `RLIMIT_NOFILE` limit | `256` |
 | `NEVAARIZE_WORKER_FSIZE_BYTES` | Worker and child process `RLIMIT_FSIZE` limit | `67108864` |
 | `NEVAARIZE_WORKER_MAX_PROCESSES` | Worker and child process `RLIMIT_NPROC` limit | `256` |
+| `NEVAARIZE_JOB_API_MAX_CONCURRENT` | Durable job store running worker limit (`1..64`) | `4` |
+| `NEVAARIZE_JOB_API_MAX_QUEUE` | Durable job store queued job cap (`0` unlimited) | `64` |
+| `NEVAARIZE_JOB_API_DEFAULT_TIMEOUT_MS` | Default durable job timeout | `30000` |
+| `NEVAARIZE_JOB_API_MAX_TIMEOUT_MS` | Maximum durable job timeout | `300000` |
+| `NEVAARIZE_JOB_API_MAX_OUTPUT_BYTES` | Per-stream durable job output ceiling | `1048576` |
+| `NEVAARIZE_JOB_API_MAX_SCRIPT_BYTES` | Maximum durable job script size | `262144` |
+| `NEVAARIZE_JOB_API_CANCEL_GRACE_MS` | Default durable job cancellation grace | `1000` |
+| `NEVAARIZE_JOB_API_CHILD_CAPABILITY_MASK` | Child capability mask intersected with parent mask | `0` |
 | `NEVAARIZE_HTTP_BIND_ADDR` | HTTP server numeric IPv4/IPv6 bind address | `0.0.0.0` |
 | `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request header limit (`0` unlimited) | `65536` |
 | `NEVAARIZE_HTTP_MAX_BODY_BYTES` | HTTP request body limit (`0` unlimited) | `16777216` |

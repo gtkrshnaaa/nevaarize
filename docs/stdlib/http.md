@@ -9,7 +9,7 @@ import stdlib http as http
 ## Server Lifecycle
 
 - `http.Server(port)`: Creates a server handle. `port = 0` selects an ephemeral port.
-- `http.Route(server, method, path, handler)`: Registers a route for a compiled handler function or static response string. The three-argument form `http.Route(method, path, handler)` uses a default server handle.
+- `http.Route(server, method, path, handler)`: Registers a route for a compiled handler function or static response string. The three-argument form `http.Route(method, path, handler)` uses a default server handle. A route path ending in `*` is a suffix wildcard prefix match (for example `/v1/jobs/*`); the full request path remains available in `req["path"]`.
 - `http.Listen(server)`: Binds the listener and blocks serving requests.
 - `http.ListenAsync(server)`: Binds synchronously and serves on the managed background thread pool. Returns the bound port.
 - `http.Port(server)`: Returns the bound port.

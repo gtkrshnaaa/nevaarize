@@ -241,6 +241,7 @@ Run tests inside the Docker sandbox:
 ./scripts/test.sh validator
 ./scripts/test.sh orchestrator
 ./scripts/test.sh sandbox
+./scripts/test.sh product
 ./scripts/test.sh stability
 ./scripts/test.sh verify
 ```

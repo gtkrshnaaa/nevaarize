@@ -55,6 +55,30 @@ import stdlib harness as h
 - Worker environment inherits only safe allowlist variables (`PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`) plus `NEVAARIZE_CAPABILITY_MASK`; parent secrets and arbitrary variables are scrubbed.
 - Worker resource limits: `NEVAARIZE_WORKER_MEMORY_BYTES` (`RLIMIT_AS`, default `536870912` bytes, `0` disables), `NEVAARIZE_WORKER_NOFILE` (`RLIMIT_NOFILE`, default `256`), `NEVAARIZE_WORKER_FSIZE_BYTES` (`RLIMIT_FSIZE`, default `67108864` bytes), and `NEVAARIZE_WORKER_MAX_PROCESSES` (`RLIMIT_NPROC`, default `256`). CPU time is bounded from `timeoutMs`.
 
+## Durable Job Store
+
+The harness module also provides a durable job store used by the reference `/v1/jobs` product service (`services/jobApi/service.nva`). Methods return deterministic JSON envelopes, require filesystem read+write capability bits, and run jobs in background child processes through `orchestrator`:
+
+- `jobStoreInit(directory)` initializes the store, loads existing job files, marks interrupted `running` jobs as `failed` with error `service_restarted`, and resumes persisted `queued` jobs.
+- `jobStoreSubmit(script, idempotencyKey, timeoutMs)` validates script and queue limits, persists `jobs/<id>.job` and `jobs/<id>/script.nva` with atomic `fsync`+rename writes, and enqueues the job. With a non-empty idempotency key it replays the existing job with `duplicate: 1`.
+- `jobStoreGet(id)` returns the full job record including `stdout` and `stderr`.
+- `jobStoreList(limit, offset)` returns newest-first job summaries with `jobs`, `count`, and `total`.
+- `jobStoreCancel(id, graceMs)` cancels queued jobs immediately and marks running jobs for process-group `SIGTERM` then `SIGKILL` escalation.
+- `jobStoreHealth()` returns initialization state, queue/running counts, and configured limits.
+
+Job fields: `id`, `state` (`queued`, `running`, `succeeded`, `failed`, `timed_out`, `cancelled`), `createdAt`, `startedAt`, `finishedAt`, `exitCode`, `timeoutMs`, `maxOutputBytes`, `timedOut`, `cancelled`, `cancelRequested`, `stdout`, `stderr`, and `error`. Disk format stores metadata plus base64 text fields in mode `0600` files; scripts are immutable per job.
+
+Configuration:
+
+- `NEVAARIZE_JOB_API_MAX_CONCURRENT` default `4`, concurrent running job workers (`1..64`).
+- `NEVAARIZE_JOB_API_MAX_QUEUE` default `64`, maximum queued jobs (`0` unlimited).
+- `NEVAARIZE_JOB_API_DEFAULT_TIMEOUT_MS` default `30000`, default job timeout.
+- `NEVAARIZE_JOB_API_MAX_TIMEOUT_MS` default `300000`, maximum accepted timeout.
+- `NEVAARIZE_JOB_API_MAX_OUTPUT_BYTES` default `1048576`, per-stream captured output ceiling.
+- `NEVAARIZE_JOB_API_MAX_SCRIPT_BYTES` default `262144`, maximum script size.
+- `NEVAARIZE_JOB_API_CANCEL_GRACE_MS` default `1000`, default graceful cancellation grace.
+- `NEVAARIZE_JOB_API_CHILD_CAPABILITY_MASK` default `0`, child capability mask intersected with parent mask.
+
 ## Limits
 
 - `NEVAARIZE_HARNESS_MAX_LINE_BYTES` sets the maximum accepted line length. Default is `0` (unlimited). When non-zero, oversized lines are drained without allocating beyond the limit.

@@ -36,6 +36,7 @@ All development workflows and tests must be executed inside the containerized Do
 ./scripts/test.sh validator
 ./scripts/test.sh orchestrator
 ./scripts/test.sh sandbox
+./scripts/test.sh product
 
 # Build native compiler binary
 ./scripts/test.sh build
@@ -49,7 +50,7 @@ The terminal documentation guide is available from the built binary with `./bin/
 - `core/src/`: Core implementation files (`main.cpp`, `lexer.cpp`, `parser.cpp`, `grammar*.cpp`, `evaluator.cpp`, `irGenerator.cpp`, `optimizer.cpp`, `codeGen.cpp`, `docs*.cpp`). The JIT backend lives in `core/src/jit/` (`jit_compiler.cpp`, `jit_expr.cpp`, `jit_stmt.cpp`, `jit_runtime.cpp`, `jit_stdlib_bridge.cpp`, `jit_system_bridge.cpp`, `jit_crypto_bridge.cpp`, `jit_orchestrator_bridge.cpp`); the garbage collector is header-only in `core/include/gc.hpp`.
 - `core/stdlib/`: Native C++ implementations of the standard library modules (`ai.cpp`, `math.cpp`, `time.cpp`, `io.cpp`, `http.cpp`, `http_client.cpp`, `json.cpp`, `csv.cpp`, `claw.cpp`, `string.cpp`, `crypto.cpp`, `buffer.cpp`, `harness.cpp`, `net.cpp`, `sync.cpp`, `system.cpp`, `orchestrator.cpp`, `orchestrator_io.cpp`, and the dependency-free `resolver*.cpp` hostname resolver). The `async` module methods dispatch through the JIT task runtime and evaluator helpers.
 - `docs/`: Comprehensive language specification, standard library manuals, and internal architecture guides.
-- `tests/`: Automated verification suites. `tests/golden/`, `tests/negative/`, and `tests/torture/` hold `EXPECT_EXACT_OUT` cases driven by `tests/runner.py`; `tests/differential/` holds the seeded cross-engine differential runner; `tests/adversarial/` holds boundary matrices and full-corpus stress runners; `tests/invariants/` holds mechanical GC and codegen invariant harnesses; `tests/docs/`, `tests/validator/`, `tests/orchestrator/`, and `tests/sandbox/` hold terminal docs, syntax validator, process supervision, and capability/process sandbox gates.
+- `tests/`: Automated verification suites. `tests/golden/`, `tests/negative/`, and `tests/torture/` hold `EXPECT_EXACT_OUT` cases driven by `tests/runner.py`; `tests/differential/` holds the seeded cross-engine differential runner; `tests/adversarial/` holds boundary matrices and full-corpus stress runners; `tests/invariants/` holds mechanical GC and codegen invariant harnesses; `tests/docs/`, `tests/validator/`, `tests/orchestrator/`, `tests/sandbox/`, and `tests/product/` hold terminal docs, syntax validator, process supervision, capability/process sandbox, and durable job API product gates.
 
 ### 3. JIT Contribution Guidelines
 

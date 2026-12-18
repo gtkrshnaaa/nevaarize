@@ -357,7 +357,7 @@ All 18 modules are available with `import stdlib <module> as <alias>`. Use `neva
 | `claw` | HTML parsing and extraction | `CrawlFile`, `CrawlString`, `Select`, `SaveCSV`, `SaveJSON` |
 | `crypto` | Secure crypto primitives | `RandomBytes`, `SHA256`, `SHA256Hex`, `HMACSHA256`, `HMACSHA256Hex`, `PBKDF2HMACSHA256`, `ConstantTimeEqual`, `HexEncode`, `HexDecode`, `Base64Encode`, `Base64Decode` |
 | `csv` | RFC 4180 CSV | `ParseCSV`, `ParseCSVString`, `WriteCSV`, `WriteFile`, `SaveCSV` |
-| `harness` | JSON transport, capabilities, metrics, workers | `readLine`, `writeLine`, `logEvent`, `metricAdd`, `metricRender`, `env`, `setCapabilities`, `capabilities`, `jobOpen`, `sessionOpen`, `runWorker` |
+| `harness` | JSON transport, capabilities, metrics, workers, durable job store | `readLine`, `writeLine`, `logEvent`, `metricAdd`, `metricRender`, `env`, `setCapabilities`, `capabilities`, `jobOpen`, `sessionOpen`, `runWorker`, `jobStoreInit`, `jobStoreSubmit`, `jobStoreGet`, `jobStoreList`, `jobStoreCancel`, `jobStoreHealth` |
 | `http` | HTTP/1.1 server and client | `Server`, `Route`, `Listen`, `ListenAsync`, `Port`, `Stop`, `Stats`, `Response`, `Request`, `Get`, `Post`, `Parse`, `Stringify` |
 | `io` | Console and file I/O | `Println`, `Write`, `Input`, `ReadLine`, `ReadFile`, `WriteFile`, `AppendFile`, `FileExists` |
 | `json` | Strict JSON parsing and streaming | `ParseJSON`, `ParseJSONString`, `Stringify`, `IsValid`, `LastError`, `ScanToken`, `Tokenize`, `StreamCreate`, `StreamFree`, `StreamFeed`, `StreamFinish`, `StreamStatus`, `StreamTokenCount`, `StreamError`, `StreamValue` |
