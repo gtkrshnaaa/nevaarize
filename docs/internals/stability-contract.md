@@ -57,7 +57,7 @@ At the completion of task 167:
 - ThreadSanitizer concurrency coverage now runs `tests/concurrency/run_tsan.py` with six checks: async/sync primitives, HTTP loopback client/server concurrency, async error/cloning, existing async concurrency/torture fixtures, and the full resolver suite under TSan. The gate exposed and fixed a data race on HTTP server listener shutdown; `HTTPServer::serverSocket_` is atomic and `stop()` joins the accept loop after detaching the listener.
 - Bounded memory soak runs `tests/stability/run_soak.py`: mixed-lifetime allocation churn under a `4 MiB` GC budget and native RSS bound on release/no-opt/stress-GC/ASan passes `4/4`.
 - Runtime helpers fail closed: `tests/invariants/audit_runtime_handles.py` checks `105` fail-closed invariants; `tests/invariants/check_soundness_model.py` explores `47` states and verifies `318` state/structural invariants; malformed value/handle/state fixtures pass across release, no-opt, stress-GC, ASan, and UBSan.
-- `./scripts/test.sh verify` passes with adequacy `100/100`, backend `26/26`, failure injection `10/10` plus ASan `4/4`, differential `10000/10000`, TSan `6/6`, and all sanitizer, fuzz, Valgrind, and example-corpus gates green.
+- `./scripts/test.sh verify` passes with adequacy `100/100`, backend `32/32`, failure injection `10/10` plus ASan `4/4`, differential `10000/10000`, TSan `6/6`, and all sanitizer, fuzz, Valgrind, and example-corpus gates green.
 
 The semi-formal model and proof-obligation mapping are in [Core Soundness and Stability Model](./soundness-model.md).
 

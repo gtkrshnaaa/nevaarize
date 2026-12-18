@@ -33,7 +33,7 @@ nevaarize docs search <query>
 | `math` | Elementary, trigonometric, logarithmic, rounding, and pseudo-random mathematical functions | [math.md](./math.md) |
 | `time` | Nanosecond-precision timing, benchmarking, clock queries, and execution sleep primitives | [time.md](./time.md) |
 | `io` | Buffered and unbuffered console and file input/output routines | [io.md](./io.md) |
-| `http` | Hardened HTTP/1.1 server, response/request maps, bounded client, and runtime stats | [http.md](./http.md) |
+| `http` | Hardened HTTP/1.1 server, response/request maps, bounded keep-alive client with strict framing, and runtime stats | [http.md](./http.md) |
 | `json` | RFC 8259 JSON parser, serializer, RFC 6901 pointer lookup, and RFC 7396 merge patching | [json.md](./json.md) |
 | `csv` | High-throughput delimiter-separated tabular data parser and formatter | [csv.md](./csv.md) |
 | `claw` | Web data crawling, HTML tag extraction, CSS selection, and export pipelines | [claw.md](./claw.md) |
@@ -96,7 +96,7 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_JOB_API_CANCEL_GRACE_MS` | Default durable job cancellation grace | `1000` |
 | `NEVAARIZE_JOB_API_CHILD_CAPABILITY_MASK` | Child capability mask intersected with parent mask | `0` |
 | `NEVAARIZE_HTTP_BIND_ADDR` | HTTP server numeric IPv4/IPv6 bind address | `0.0.0.0` |
-| `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request header limit (`0` unlimited) | `65536` |
+| `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request and client response header limit (`0` unlimited) | `65536` |
 | `NEVAARIZE_HTTP_MAX_BODY_BYTES` | HTTP request body limit (`0` unlimited) | `16777216` |
 | `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES` | HTTP client response body limit (`0` unlimited) | `16777216` |
 | `NEVAARIZE_HTTP_READ_TIMEOUT_MS` | HTTP server total request read deadline (`0` disabled) | `5000` |
@@ -104,7 +104,11 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_HTTP_TIMEOUT_MS` | HTTP client total request timeout | `5000` |
 | `NEVAARIZE_HTTP_MAX_CONNECTIONS` | HTTP server active connection limit (`0` unlimited) | `1024` |
 | `NEVAARIZE_HTTP_WORKERS` | HTTP worker thread count (`0` automatic) | `0` |
-| `NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS` | Maximum requests per keep-alive connection | `1000` |
+| `NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS` | Maximum requests per server keep-alive connection | `1000` |
+| `NEVAARIZE_HTTP_CLIENT_KEEPALIVE` | Enable client connection reuse (`0` disables) | `1` |
+| `NEVAARIZE_HTTP_CLIENT_MAX_IDLE` | Idle client connections per thread (`0` disables; capped `64`) | `4` |
+| `NEVAARIZE_HTTP_CLIENT_IDLE_TIMEOUT_MS` | Idle pooled client socket expiry (`0` disables; capped `300000`) | `30000` |
+| `NEVAARIZE_HTTP_CLIENT_MAX_REQUESTS` | Requests before closing one pooled client connection (`0` unlimited) | `1000` |
 | `NEVAARIZE_HOSTS_FILE` | Resolver hosts file override | `/etc/hosts` |
 | `NEVAARIZE_RESOLV_CONF` | Resolver configuration path override | `/etc/resolv.conf` |
 | `NEVAARIZE_DNS_PORT` | Resolver DNS port override | `53` |

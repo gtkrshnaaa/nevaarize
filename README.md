@@ -232,7 +232,7 @@ All modules are native C++26 implementations with no external packages. Each mod
 | `crypto` | `import stdlib crypto as cr` | Secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2, hex/base64, constant-time equality |
 | `csv` | `import stdlib csv as cv` | RFC 4180 parsing and serialization with quoted multiline fields |
 | `harness` | `import stdlib harness as h` | Headless JSON line transport, capabilities, logs, metrics, sessions, worker isolation |
-| `http` | `import stdlib http as hm` | Bounded HTTP/1.1 server, routes, lifecycle, stats, bounded client, JSON helpers |
+| `http` | `import stdlib http as hm` | Bounded HTTP/1.1 server, routes, lifecycle, stats, keep-alive client with strict framing, JSON helpers |
 | `io` | `import stdlib io as io` | Console output, input, binary-safe file read/write/append/existence |
 | `json` | `import stdlib json as js` | Strict RFC 8259 parsing, deterministic stringify, validation, token/stream scanning, RFC 6901 `PointerGet`, RFC 7396 `MergePatch` |
 | `math` | `import stdlib math as mt` | Elementary, trigonometric, rounding, PRNG, and constants (`PI`, `E`) |
@@ -284,7 +284,7 @@ The repository verification matrix includes:
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
 - **Adequacy**: 100/100 across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend operations.
 - **Engine stability**: 118/118 clustered checks covering semantic parity, error isolation, OOM/resource boundaries, sanitizers, fail-closed hardening, allocation fault injection, grammar matrix, bounded soak, differential parity, and regression/backend gates.
-- **Backend hardening**: 26/26 checks covering HTTP limits, graceful shutdown, logging, metrics, crypto, and bounded client behavior.
+- **Backend hardening**: 32/32 checks covering HTTP limits, graceful shutdown, logging, metrics, crypto, client keep-alive reuse, stale connection recovery, strict client response framing, and bounded client behavior.
 - **Differential testing**: 10,000 seeded programs checked across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer.
 - **Invariants and soundness**: 84 guarded GC bridge entrypoints, 245 longjmp raise sites, 105 runtime handle invariants, and a 47-state/182-transition/318-invariant soundness model checker.
 - **Concurrency and stress**: 6/6 ThreadSanitizer async/sync/HTTP/resolver checks, bounded memory soak, ASan/UBSan suites, Valgrind leak checks, fuzzing, and failure injection (10/10 plus ASan 4/4).

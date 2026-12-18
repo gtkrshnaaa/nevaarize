@@ -36,7 +36,7 @@ MODULE DIRECTORY (18 MODULES)
   crypto          Secure random, SHA-256, HMAC, PBKDF2, hex/base64, equality
   csv             RFC 4180 CSV parsing and serialization
   harness         Headless JSON line transport, capabilities, jobs, workers
-  http            HTTP/1.1 server, routes, bounded client, stats, JSON helpers
+  http            HTTP/1.1 server, routes, keep-alive client, stats, JSON helpers
   io              Console and file input/output routines
   json            RFC 8259 parser, RFC 6901 pointer, RFC 7396 patch, token streams
   math            Math, trigonometric, rounding, PRNG, constants PI and E
@@ -180,8 +180,11 @@ Server defaults are bounded: 64 KiB headers, 16 MiB request bodies, 5 second
 read/write deadlines, and 1024 active connections with overload rejection.
 Request parsing rejects malformed request lines, invalid header names/values,
 conflicting duplicate Content-Length, simultaneous Content-Length and
-Transfer-Encoding, and unsupported transfer encodings. Outbound HTTPS URLs are
-rejected by the client; terminate TLS at the proxy.
+Transfer-Encoding, and unsupported transfer encodings. The outbound client keeps
+bounded thread-local keep-alive connections, parses exact response framing
+incrementally, rejects conflicting framing headers and malformed responses, and
+retries stale pooled sockets once only for idempotent methods. Outbound HTTPS
+URLs are rejected by the client; terminate TLS at the proxy.
 
 PROCESS SUPERVISION
 -------------------
@@ -290,7 +293,7 @@ DATA AND STDLIB LIMITS
 HTTP AND RESOLVER
 -----------------
   NEVAARIZE_HTTP_BIND_ADDR              Server bind address. Default 0.0.0.0.
-  NEVAARIZE_HTTP_MAX_HEADER_BYTES       Request header limit (0 unlimited). Default 65536.
+  NEVAARIZE_HTTP_MAX_HEADER_BYTES       Request/response header limit (0 unlimited). Default 65536.
   NEVAARIZE_HTTP_MAX_BODY_BYTES         Request body limit (0 unlimited). Default 16777216.
   NEVAARIZE_HTTP_MAX_RESPONSE_BYTES     Client response body limit (0 unlimited). Default 16777216.
   NEVAARIZE_HTTP_READ_TIMEOUT_MS        Server read deadline (0 disabled). Default 5000.
@@ -298,7 +301,11 @@ HTTP AND RESOLVER
   NEVAARIZE_HTTP_TIMEOUT_MS             Client total request timeout. Default 5000.
   NEVAARIZE_HTTP_MAX_CONNECTIONS        Active connection cap (0 unlimited). Default 1024.
   NEVAARIZE_HTTP_WORKERS                HTTP worker count (0 automatic). Default 0.
-  NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS Max requests per keep-alive connection. Default 1000.
+  NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS Server requests per keep-alive connection. Default 1000.
+  NEVAARIZE_HTTP_CLIENT_KEEPALIVE       Client connection reuse (0 disables). Default enabled.
+  NEVAARIZE_HTTP_CLIENT_MAX_IDLE        Idle client sockets per thread (0 disables; max 64). Default 4.
+  NEVAARIZE_HTTP_CLIENT_IDLE_TIMEOUT_MS Idle pooled socket expiry (0 disables; max 300000). Default 30000.
+  NEVAARIZE_HTTP_CLIENT_MAX_REQUESTS    Requests per pooled client connection (0 unlimited). Default 1000.
   NEVAARIZE_HOSTS_FILE                  Resolver hosts file override (default /etc/hosts).
   NEVAARIZE_RESOLV_CONF                 Resolver configuration path override.
   NEVAARIZE_DNS_PORT                    Resolver DNS port override.
@@ -378,7 +385,7 @@ TEST SUITES
   tests/differential/ seeded differential runner across JIT/no-opt/evaluator/IR
   tests/stability/    118 clustered checks plus soak and fault-injection helpers
   tests/concurrency/  ThreadSanitizer async/sync/HTTP/resolver checks
-  tests/backend/      HTTP limits, graceful shutdown, logging, metrics, crypto
+  tests/backend/      32 HTTP/client/framing/keep-alive, lifecycle, log, metric, crypto checks
   tests/invariants/   GC bridges, longjmp error paths, handle checks, soundness model
   tests/fuzz/         libFuzzer targets, full-grammar matrix, JSON pointer/patch hooks
   tests/docs/         terminal docs CLI coverage and English-only language hygiene
@@ -406,7 +413,7 @@ The full pipeline verifies:
 - durable /v1/jobs product API: 28/28 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
-- backend 26/26, differential 10000/10000, failure injection 10/10 + ASan 4/4;
+- backend 32/32, differential 10000/10000, failure injection 10/10 + ASan 4/4;
 - TSan 6/6, GC bridge audit 84 guarded entrypoints, longjmp audit 245 raise
   sites, runtime handle audit 105 invariants, soundness model 47 states,
   182 transitions, 318 invariants;

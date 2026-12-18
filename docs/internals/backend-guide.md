@@ -21,11 +21,15 @@ Set explicit budgets at process start. Defaults are already bounded, and `0` exp
 | Variable | Default | Production guidance |
 |:---|:---|:---|
 | `NEVAARIZE_HTTP_BIND_ADDR` | `0.0.0.0` | Prefer `127.0.0.1` behind a local proxy |
-| `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | `65536` | Keep small; proxy should enforce the same cap |
+| `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | `65536` | Keep small; proxy should enforce the same cap; applies to client response headers |
 | `NEVAARIZE_HTTP_MAX_BODY_BYTES` | `16777216` | Lower for JSON APIs; return `413` early |
 | `NEVAARIZE_HTTP_READ_TIMEOUT_MS` | `5000` | Total slow-client budget; lower for internal APIs |
 | `NEVAARIZE_HTTP_WRITE_TIMEOUT_MS` | `5000` | Bound slow clients and backpressure |
 | `NEVAARIZE_HTTP_MAX_CONNECTIONS` | `1024` | Match handler concurrency and host resources |
+| `NEVAARIZE_HTTP_CLIENT_KEEPALIVE` | `1` | Keep enabled for bounded client reuse; `0` forces close per request |
+| `NEVAARIZE_HTTP_CLIENT_MAX_IDLE` | `4` | Idle sockets per thread; capped `64`; `0` disables pooling |
+| `NEVAARIZE_HTTP_CLIENT_IDLE_TIMEOUT_MS` | `30000` | Idle pooled socket expiry; capped `300000`; `0` disables expiry |
+| `NEVAARIZE_HTTP_CLIENT_MAX_REQUESTS` | `1000` | Requests per pooled client connection before close; `0` unlimited |
 | `NEVAARIZE_MAX_MEMORY_BYTES` | Cgroup limit | Set explicit heap budget below container limit |
 | `NEVAARIZE_MAX_ASYNC_QUEUE` | `0` | Set a finite worker queue for load shedding |
 | `NEVAARIZE_MAX_HANDLES` | `0` | Cap files, sockets, buffers, and views |
@@ -47,6 +51,7 @@ The built-in HTTP/1.1 server is designed for bounded memory and predictable late
 - Static routes prebuild keep-alive and close wire responses at registration time. Dynamic routes parse headers incrementally, store common bodies inline, and build responses into a reusable thread-local raw buffer.
 - Request headers are validated with ASCII lookup tables and case-folded comparisons; unknown header names still pass full HTTP token validation.
 - Worker request state, route cache entries, and HTTP scratch buffers are reused across keep-alive requests. Per-thread GC state is initialized lazily and the process uses a single allocator arena to avoid per-worker malloc arena growth.
+- The outbound client keeps a bounded thread-local idle pool keyed by host and port, parses exact response framing incrementally, rejects conflicting framing headers, malformed status lines or headers, oversized response headers, truncated bodies, and trailing bytes, and retries stale pooled connections once only for idempotent methods. Idle descriptors are closed on pool eviction, timeout, and thread exit.
 - Release artifacts are built statically with `-flto`: cold code uses `-Oz`, hot runtime/stdlib units use `-Os`, and hot objects are linked together. This keeps code pages and unwind metadata compact without sacrificing HTTP or JSON hot-path throughput.
 
 ## 4. Graceful Lifecycle
@@ -109,4 +114,4 @@ Do not include secrets, credentials, tokens, or raw request bodies in logs or me
 
 ## 7. Verification Contract
 
-A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/backend/run_backend_tests.py` covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, `tests/sandbox/run_sandbox_tests.py` (`8/8` checks across JIT, no-opt JIT, and evaluator modes for monotonic masks, per-job masks, environment scrubbing, `no_new_privs`, and rlimits), `tests/product/run_job_api_tests.py` (`28/28` end-to-end checks for the durable `/v1/jobs` reference harness), and the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates. The durable job API architecture, endpoints, configuration, and deployment contract are documented in `docs/PRODUCT_HARNESS.md`.
+A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/backend/run_backend_tests.py` (`32/32` checks) covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, client connection reuse, keep-alive disable, stale pooled connection recovery, strict client response framing, response header limits, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, `tests/sandbox/run_sandbox_tests.py` (`8/8` checks across JIT, no-opt JIT, and evaluator modes for monotonic masks, per-job masks, environment scrubbing, `no_new_privs`, and rlimits), `tests/product/run_job_api_tests.py` (`28/28` end-to-end checks for the durable `/v1/jobs` reference harness), and the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates. The durable job API architecture, endpoints, configuration, and deployment contract are documented in `docs/PRODUCT_HARNESS.md`.

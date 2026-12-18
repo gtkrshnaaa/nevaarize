@@ -62,7 +62,7 @@ The server is bounded by safe defaults that can be overridden through environmen
 - `NEVAARIZE_HTTP_WRITE_TIMEOUT_MS` (default `5000`): Response write deadline, `0` disables the deadline.
 - `NEVAARIZE_HTTP_MAX_CONNECTIONS` (default `1024`): Maximum active connections, `0` disables the limit. Excess connections receive `503`.
 
-The request parser rejects malformed request lines, invalid header names or control characters, conflicting duplicate `Content-Length`, simultaneous `Content-Length` and `Transfer-Encoding`, and transfer encodings other than `chunked`. Rejected requests receive `400`, `413`, `431`, `408`, or `503` with safe fixed bodies. Responses use HTTP/1.1 with `Connection: close` and `Content-Length`.
+The request parser rejects malformed request lines, invalid header names or control characters, conflicting duplicate `Content-Length`, simultaneous `Content-Length` and `Transfer-Encoding`, and transfer encodings other than `chunked`. Rejected requests receive `400`, `413`, `431`, `408`, or `503` with safe fixed bodies. Responses use HTTP/1.1 with `Content-Length` and keep-alive bounded by `NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS`; HTTP/1.0 and explicit `Connection: close` requests receive `Connection: close`.
 
 ## Runtime Statistics
 
@@ -81,7 +81,20 @@ The request parser rejects malformed request lines, invalid header names or cont
 
 Response maps contain `status`, `statusText`, `body`, `headers` (lowercase names), and `error`. Network failures return `status = 0` with a non-empty `error`. The client supports plain `http://` URLs, numeric IPv4/IPv6 and resolved hostnames, custom request headers, chunked response decoding, `Content-Length` validation, per-request timeouts, and `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES` (default `16777216`, `0` disables the limit). The default request timeout is `NEVAARIZE_HTTP_TIMEOUT_MS` (default `5000`).
 
-`https://` and other schemes are rejected explicitly. Deploy a TLS-terminating reverse proxy in front of Nevaarize for public traffic, matching the built-in zero-dependency Linux runtime. The client does not implement redirects, automatic compression decoding, connection pooling, or streaming bodies.
+### Client Connection Reuse
+
+The client keeps a bounded thread-local pool of idle keep-alive connections keyed by host and port. Reusable responses use strict `Content-Length`, chunked, or bodyless framing; close-delimited and `Connection: close` responses close the socket. Stale pooled sockets are detected before reuse and a stale failure retries once only for idempotent methods.
+
+- `NEVAARIZE_HTTP_CLIENT_KEEPALIVE` (default enabled, `0` disables): Controls keep-alive pooling and sends `Connection: close` when disabled.
+- `NEVAARIZE_HTTP_CLIENT_MAX_IDLE` (default `4`, capped `64`, `0` disables): Maximum idle connections retained per thread.
+- `NEVAARIZE_HTTP_CLIENT_IDLE_TIMEOUT_MS` (default `30000`, capped `300000`, `0` disables expiry): Idle pooled socket lifetime.
+- `NEVAARIZE_HTTP_CLIENT_MAX_REQUESTS` (default `1000`, `0` unlimited): Requests served on one pooled connection before closing it.
+
+### Client Response Framing
+
+The client rejects conflicting `Transfer-Encoding` and `Content-Length`, duplicate `Content-Length`, unsupported transfer codings, malformed status lines or headers, response headers exceeding `NEVAARIZE_HTTP_MAX_HEADER_BYTES`, truncated bodies, and unexpected trailing bytes. A request retries once on a stale pooled connection only for idempotent methods (`GET`, `HEAD`, `OPTIONS`, `TRACE`, `PUT`, `DELETE`). Response maps remain compatible with existing callers.
+
+`https://` and other schemes are rejected explicitly. Deploy a TLS-terminating reverse proxy in front of Nevaarize for public traffic, matching the built-in zero-dependency Linux runtime. The client does not implement redirects, automatic compression decoding, or streaming bodies.
 
 ## Web Server Example
 

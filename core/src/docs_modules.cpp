@@ -277,15 +277,15 @@ NEVAARIZE_JOB_API_CHILD_CAPABILITY_MASK (0).
     },
     {
         "http",
-        "HTTP/1.1 server, routes, bounded client, request/response helpers, stats",
+        "HTTP/1.1 server, routes, bounded keep-alive client, request/response helpers, stats",
         R"NVA_DOC(MODULE: http
 ============
 Import: import stdlib http as http
 
-Hardened HTTP/1.1 server and bounded client. Network operations require
-capability bit 4 (NET). The server does not implement TLS; use an audited reverse
-proxy at the edge. Defaults are intentionally bounded and configurable via
-NEVAARIZE_HTTP_* environment variables.
+Hardened HTTP/1.1 server and bounded keep-alive client. Network operations
+require capability bit 4 (NET). The server does not implement TLS; use an audited
+reverse proxy at the edge. Defaults are intentionally bounded and configurable
+via NEVAARIZE_HTTP_* environment variables.
 
 Server methods:
 - Server(port): create a server handle (port 0 chooses ephemeral)
@@ -302,7 +302,12 @@ stop stringify
 
 Limits and defaults: 64 KiB headers, 16 MiB request bodies, 16 MiB client
 responses, 5 s server read/write deadlines, 5 s client timeout, 1024 active
-connections. Set NEVAARIZE_HTTP_BIND_ADDR to bind 127.0.0.1 behind a proxy.
+connections. The client reuses bounded thread-local keep-alive sockets by
+default (NEVAARIZE_HTTP_CLIENT_KEEPALIVE, MAX_IDLE, IDLE_TIMEOUT_MS,
+MAX_REQUESTS), parses exact Content-Length/chunked/bodyless framing
+incrementally, rejects conflicting framing and malformed responses, and retries
+stale pooled sockets once only for idempotent methods. Set
+NEVAARIZE_HTTP_BIND_ADDR to bind 127.0.0.1 behind a proxy.
 
 Example:
   import stdlib http as http
