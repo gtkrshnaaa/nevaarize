@@ -3186,6 +3186,15 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             return emitNativeCall(fnPtr, slots, retType);
                         }
 
+                        if (moduleName == "json" && (memberName == "PointerGet" || memberName == "pointerGet")) {
+                            auto slots = evalTypedArgsToSlots(node.children, 2);
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_pointer_get), slots, -1);
+                        }
+                        if (moduleName == "json" && (memberName == "MergePatch" || memberName == "mergePatch")) {
+                            auto slots = evalTypedArgsToSlots(node.children, 2);
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_json_merge_patch), slots, -1);
+                        }
+
                         if (moduleName == "json" && (memberName == "Stringify" || memberName == "stringify")) {
                             CodeBuffer& buf = codegen.getCode();
                             if (node.children.empty()) {

@@ -674,6 +674,10 @@ extern "C" int64_t jit_json_is_valid(void* strPtr);
 extern "C" void* jit_json_last_error();
 extern "C" void* jit_json_scan_token(void* strPtr, int64_t offset);
 extern "C" void* jit_json_tokenize(void* strPtr);
+extern "C" JITValueResult jit_json_pointer_get(int64_t val, int64_t explicitType,
+                                               int64_t pointerVal, int64_t pointerType);
+extern "C" JITValueResult jit_json_merge_patch(int64_t targetVal, int64_t targetType,
+                                               int64_t patchVal, int64_t patchType);
 extern "C" int64_t jit_json_stream_create();
 extern "C" int64_t jit_json_stream_free(int64_t handle);
 extern "C" int64_t jit_json_stream_reset(int64_t handle);

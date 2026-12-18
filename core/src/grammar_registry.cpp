@@ -90,9 +90,9 @@ void GrammarChecker::initBuiltins() {
     });
     addMethods("json", {
         "parsejson", "parsejsonstring", "stringify", "isvalid", "lasterror",
-        "scantoken", "tokenize", "streamcreate", "streamfree", "streamreset",
-        "streamfeed", "streamfinish", "streamstatus", "streamtokencount",
-        "streamerror", "streamvalue"
+        "pointerget", "mergepatch", "scantoken", "tokenize", "streamcreate",
+        "streamfree", "streamreset", "streamfeed", "streamfinish",
+        "streamstatus", "streamtokencount", "streamerror", "streamvalue"
     });
     addMethods("claw", {
         "crawlfile", "crawlstring", "select", "savecsv", "savejson"

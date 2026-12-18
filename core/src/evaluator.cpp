@@ -955,6 +955,28 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             return Value::fromInt(nevaarize::stdlib::lastJSONError().empty() ? 1 : 0);
         }
         if (lowerMethod == "lasterror") return Value::fromString(nevaarize::stdlib::lastJSONError());
+        if (lowerMethod == "pointerget") {
+            if (args.size() < 2 || !args[1].isString() || !args[1].stringVal) {
+                nevaarize::stdlib::clearJSONError();
+                nevaarize::stdlib::setJSONError(0, "JSON pointer must be a string");
+                return Value::nil();
+            }
+            try {
+                return nevaarize::stdlib::jsonPointerGet(
+                    args.size() > 0 ? args[0] : Value::nil(), *args[1].stringVal);
+            } catch (const std::exception& e) {
+                throw RuntimeError(e.what());
+            }
+        }
+        if (lowerMethod == "mergepatch") {
+            try {
+                return nevaarize::stdlib::jsonMergePatch(
+                    args.size() > 0 ? args[0] : Value::nil(),
+                    args.size() > 1 ? args[1] : Value::nil());
+            } catch (const std::exception& e) {
+                throw RuntimeError(e.what());
+            }
+        }
         if (lowerMethod == "stringify") {
             if (args.empty() || args[0].isNil()) return Value::fromString("null");
             return Value::fromString(evaluatorJsonStringify(args[0]));

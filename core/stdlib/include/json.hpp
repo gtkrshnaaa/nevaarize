@@ -43,6 +43,20 @@ void clearJSONError();
 void setJSONError(size_t pos, const std::string& message);
 
 /**
+ * Resolve an RFC 6901 JSON Pointer against a native JSON value.
+ * Returns nil and sets LastError when the pointer is malformed or unresolved.
+ * An empty pointer returns the original document.
+ */
+Value jsonPointerGet(const Value& document, const std::string& pointer);
+
+/**
+ * Apply an RFC 7396 JSON Merge Patch and return a new JSON value.
+ * Inputs are not mutated. Non-string patch object keys and cyclic or
+ * over-depth values raise catchable runtime errors.
+ */
+Value jsonMergePatch(const Value& target, const Value& patch);
+
+/**
  * Scan one JSON token starting at offset. Returns a map describing the token.
  * String, number, and literal tokens that reach the end without a delimiter are
  * marked "incomplete" so callers can append the next chunk and rescan.

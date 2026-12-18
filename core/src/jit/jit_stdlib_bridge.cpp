@@ -6,6 +6,8 @@
 #include "time_format.hpp"
 #include "time_iso.hpp"
 #include <charconv>
+#include <stdexcept>
+#include <unordered_set>
 
 // ============================================================================
 // STDLIB FFI: STRING
@@ -2423,6 +2425,121 @@ extern "C" void* jit_json_tokenize(void* strPtr) {
     nevaarize::Value tokens = nevaarize::stdlib::tokenizeJSON(source);
     JITValueResult res = jit_value_to_result(tokens);
     return res.ptr;
+}
+
+static void jsonCopyErrorMessage(char* destination, size_t capacity, const char* source) {
+    if (!destination || capacity == 0) return;
+    size_t pos = 0;
+    while (source && *source && pos + 1 < capacity) {
+        destination[pos++] = *source++;
+    }
+    destination[pos] = '\0';
+}
+
+static nevaarize::Value jsonJitValueToValue(int64_t val, int64_t explicitType,
+                                             std::unordered_set<const void*>& active) {
+    int64_t type = (explicitType >= 0) ? explicitType : jit_detect_type(val);
+    switch (type) {
+        case 0:
+            return nevaarize::Value::fromInt(val);
+        case 1: {
+            double number = 0.0;
+            std::memcpy(&number, &val, sizeof(number));
+            return nevaarize::Value::fromFloat(number);
+        }
+        case 2:
+            return nevaarize::Value::fromBool(val != 0);
+        case 3:
+            return nevaarize::Value::nil();
+        case 4: {
+            JITString* str = reinterpret_cast<JITString*>(
+                reinterpret_cast<char*>(val) - offsetof(JITString, data));
+            return nevaarize::Value::fromString(
+                std::string(str->data, static_cast<size_t>(str->length)));
+        }
+        case 5: {
+            JITArray* arr = jitRequireArray(reinterpret_cast<void*>(val));
+            const void* identity = static_cast<const void*>(arr);
+            if (!active.insert(identity).second) {
+                throw std::invalid_argument("JSON Merge Patch detected a cyclic container");
+            }
+            std::vector<nevaarize::Value> items;
+            items.reserve(static_cast<size_t>(arr->size));
+            for (int64_t i = 0; i < arr->size; ++i) {
+                items.push_back(jsonJitValueToValue(
+                    jit_array_load_value(arr, i),
+                    static_cast<int64_t>(jit_array_elem_type(arr, i)), active));
+            }
+            active.erase(identity);
+            return nevaarize::Value::fromArray(std::move(items));
+        }
+        case 6: {
+            JITMap* map = jitRequireMap(reinterpret_cast<void*>(val));
+            const void* identity = static_cast<const void*>(map);
+            if (!active.insert(identity).second) {
+                throw std::invalid_argument("JSON Merge Patch detected a cyclic container");
+            }
+            auto mapInst = std::make_shared<nevaarize::MapInstance>();
+            for (int64_t i = 0; i < map->capacity; ++i) {
+                if (map->entries[i].state != 1) continue;
+                nevaarize::Value key = jsonJitValueToValue(
+                    map->entries[i].key, static_cast<int64_t>(map->entries[i].keyType), active);
+                nevaarize::Value item = jsonJitValueToValue(
+                    map->entries[i].value, static_cast<int64_t>(map->entries[i].valType), active);
+                mapInst->entries[key] = item;
+            }
+            active.erase(identity);
+            return nevaarize::Value::fromMap(std::move(mapInst));
+        }
+        default:
+            return nevaarize::Value::nil();
+    }
+}
+
+template <typename Fn>
+static JITValueResult jsonBridgeValueInvoke(Fn&& fn) {
+    JITValueResult result{nullptr, 3};
+    char error[160];
+    error[0] = '\0';
+    try {
+        nevaarize::Value value = fn();
+        result = jit_value_to_result(value);
+    } catch (const std::exception& e) {
+        jsonCopyErrorMessage(error, sizeof(error), e.what());
+    } catch (...) {
+        jsonCopyErrorMessage(error, sizeof(error), "JSON runtime error");
+    }
+    if (error[0]) jit_raise_runtime_error(error);
+    return result;
+}
+
+extern "C" JITValueResult jit_json_pointer_get(int64_t val, int64_t explicitType,
+                                                int64_t pointerVal, int64_t pointerType) {
+    JITExecutionGuard guard;
+    return jsonBridgeValueInvoke([&]() -> nevaarize::Value {
+        std::unordered_set<const void*> active;
+        nevaarize::Value document = jsonJitValueToValue(val, explicitType, active);
+        active.clear();
+        nevaarize::Value pointer = jsonJitValueToValue(pointerVal, pointerType, active);
+        if (!pointer.isString() || !pointer.stringVal) {
+            nevaarize::stdlib::clearJSONError();
+            nevaarize::stdlib::setJSONError(0, "JSON pointer must be a string");
+            return nevaarize::Value::nil();
+        }
+        return nevaarize::stdlib::jsonPointerGet(document, *pointer.stringVal);
+    });
+}
+
+extern "C" JITValueResult jit_json_merge_patch(int64_t targetVal, int64_t targetType,
+                                               int64_t patchVal, int64_t patchType) {
+    JITExecutionGuard guard;
+    return jsonBridgeValueInvoke([&]() -> nevaarize::Value {
+        std::unordered_set<const void*> active;
+        nevaarize::Value target = jsonJitValueToValue(targetVal, targetType, active);
+        active.clear();
+        nevaarize::Value patch = jsonJitValueToValue(patchVal, patchType, active);
+        return nevaarize::stdlib::jsonMergePatch(target, patch);
+    });
 }
 
 static inline bool sByteSearch(const char* data, size_t length, char needle) {
