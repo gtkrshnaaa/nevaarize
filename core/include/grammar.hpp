@@ -86,6 +86,12 @@ public:
     AnalysisResult analyzeSource(const std::string& source, const std::string& filePath = "<stdin>");
 
     /**
+     * Sorted stdlib module names and method names for tooling/completion.
+     */
+    std::vector<std::string> stdlibModuleNames() const;
+    std::vector<std::string> stdlibMethodNames(const std::string& module) const;
+
+    /**
      * Print formatted diagnostics to stdout.
      * Returns the total error count.
      */

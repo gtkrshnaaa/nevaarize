@@ -175,6 +175,22 @@ bool GrammarChecker::isKnownStdlibMethod(const std::string& module, const std::s
     return moduleIt->second.count(toLowerAscii(method)) > 0;
 }
 
+std::vector<std::string> GrammarChecker::stdlibModuleNames() const {
+    std::vector<std::string> names(knownStdlibModules.begin(), knownStdlibModules.end());
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+std::vector<std::string> GrammarChecker::stdlibMethodNames(const std::string& module) const {
+    std::vector<std::string> names;
+    auto it = stdlibMethods.find(module);
+    if (it != stdlibMethods.end()) {
+        names.assign(it->second.begin(), it->second.end());
+        std::sort(names.begin(), names.end());
+    }
+    return names;
+}
+
 std::string GrammarChecker::knownStdlibModuleList() const {
     std::vector<std::string> names(knownStdlibModules.begin(), knownStdlibModules.end());
     std::sort(names.begin(), names.end());

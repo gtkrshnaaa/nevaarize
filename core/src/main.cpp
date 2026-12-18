@@ -22,6 +22,7 @@
 #include "repl.hpp"
 #include "system.hpp"
 #include "docs.hpp"
+#include "lsp.hpp"
 #include <string>
 #include <vector>
 #include <cerrno>
@@ -325,6 +326,7 @@ void printUsage(const char* program) {
     nevaarize::console::out << "       " << program << " -grammar <file.nva|directory> [more paths...]" << nevaarize::console::endl;
     nevaarize::console::out << "       " << program << " docs [topic|command]" << nevaarize::console::endl;
     nevaarize::console::out << "       " << program << " guide [topic|command]" << nevaarize::console::endl;
+    nevaarize::console::out << "       " << program << " lsp (Language Server Protocol over stdin/stdout)" << nevaarize::console::endl;
     nevaarize::console::out << nevaarize::console::endl;
     nevaarize::console::out << "Options:" << nevaarize::console::endl;
     nevaarize::console::out << "  -h, --help        Show this help message" << nevaarize::console::endl;
@@ -423,6 +425,13 @@ int main(int argc, char* argv[]) {
             std::vector<std::string> docsArgs;
             for (int j = i + 1; j < argc; ++j) docsArgs.emplace_back(argv[j]);
             return nevaarize::docs::runDocs(docsArgs, argv[0]);
+        }
+        if (scriptPath.empty() && arg == "lsp") {
+            if (i + 1 != argc) {
+                nevaarize::console::err << "Usage: " << argv[0] << " lsp" << nevaarize::console::endl;
+                return 1;
+            }
+            return nevaarize::lsp::runServer();
         }
         if (scriptPath.empty()) {
             scriptPath = arg;
