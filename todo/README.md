@@ -1,13 +1,13 @@
 # Todo & Work Backlog
 
-This directory serves as the centralized workspace backlog for tasks, features, and roadmaps within Nevaarize that are scheduled for implementation or awaiting external synchronization.
+This directory serves as the centralized workspace backlog and historical record for tasks, features, and roadmaps within Nevaarize.
 
 ## Directory Structure
 
-- [`planned-uncompleted-work/`](./planned-uncompleted-work/): Algorithmic implementations and test cases from the 1000-case master roadmap that are scheduled for development in `examples/richcodesample/` and pending official GitHub Issue provisioning due to API rate-limiting cooldowns.
+- [`planned-uncompleted-work/`](./planned-uncompleted-work/): Historical 245-case algorithm backlog from the 1000-case master roadmap. All cases are implemented and verified in `examples/richcodesample/`; the directory name is preserved for path stability.
 
-## Objectives & Workflow
+## Status & Workflow
 
-1. **State Resilience**: Preserves task metadata, complexity bounds, and requirements directly in git version control, ensuring complete state resilience against power outages, session restarts, or network disruptions.
-2. **Issue Synchronization**: As GitHub API content creation quotas open up, unprovisioned tasks documented here are sequentially registered to the official issue tracker (`https://github.com/gtkrshnaaa/nevaarize/issues`).
-3. **Execution Pipeline**: Developers implement algorithms in `examples/richcodesample/`, verify correctness against the JIT compilation runtime, and close corresponding tasks in-stride via atomic git micro-commits.
+1. **Backlog Reconciliation**: The 245-case backlog is complete with zero pending cases. See [`planned-uncompleted-work/README.md`](./planned-uncompleted-work/README.md) for current counts.
+2. **State Resilience**: Task metadata, complexity bounds, and requirements remain versioned directly in git for auditability.
+3. **Execution Pipeline**: Implement algorithms in `examples/richcodesample/`, verify correctness against the JIT compilation runtime, and close corresponding tasks in-stride via atomic git micro-commits. Run `./scripts/test.sh backlog` to verify every backlog target exists, is marked complete, and executes with exit 0 and zero `[FAIL]` output.

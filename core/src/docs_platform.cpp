@@ -306,13 +306,14 @@ safety floors.
 SANDBOX COMMAND REFERENCE
 -------------------------
   ./scripts/test.sh all                  build release + golden/negative/torture,
-                                         docs, installer, validator, orchestrator gates
+                                         docs, installer, backlog, validator, orchestrator gates
   ./scripts/test.sh build                dependency policy + release build
   ./scripts/test.sh clean-build          clean baseline release build
   ./scripts/test.sh shell                interactive bash inside sandbox
   ./scripts/test.sh run <script.nva>     execute one script inside sandbox
   ./scripts/test.sh docs                 terminal docs CLI and canonical module pages
   ./scripts/test.sh installer            curl installer progress bar, build/install checks
+  ./scripts/test.sh backlog              reconciled 245-case algorithm backlog audit
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
   ./scripts/test.sh stability            clustered engine stability proof
@@ -351,6 +352,7 @@ TEST SUITES
   tests/fuzz/         libFuzzer targets and full-grammar matrix
   tests/docs/         terminal docs CLI coverage
   tests/installer/    curl installer archive build/install/smoke/docs checks
+  tests/backlog/      245-case algorithm backlog completion and execution audit
   tests/policy/       strict dependency guard self-tests
 
 CURRENT VERIFY EVIDENCE
@@ -360,6 +362,7 @@ The full pipeline verifies:
 - golden/negative/torture across release, stress-GC, ASan/LSan, UBSan;
 - terminal docs CLI, module references, search, aliases, fallbacks: 68/68;
 - curl installer progress bar, archive build/install/smoke/docs checks: 31/31;
+- algorithm backlog audit: 5/5 checks, 245/245 targets exit 0 with zero [FAIL];
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
 - backend 26/26, differential 10000/10000, failure injection 10/10 + ASan 4/4;
@@ -546,6 +549,8 @@ DOCUMENTATION SURFACES
   backend guide, dependency policy, verification status.
 - docs/INSTALLATION.md: full installer, PATH, manual build, uninstall, and
   troubleshooting tutorial.
+- todo/planned-uncompleted-work/: historical 245-case algorithm backlog, now
+  reconciled complete and verified by tests/backlog/run_backlog_audit.py.
 - docs/mddocs/ and docs/pages/: getting started and static website pages.
 Keep counts, module lists, commands, and environment tables synchronized across
 all surfaces.

@@ -7,7 +7,7 @@ This document is the current engineering status and roadmap for the Nevaarize Li
 The runtime is verified at the following baseline on Ubuntu 26.04.1 LTS:
 
 - Golden, negative, and torture suites: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries (including `tests/golden/09_crypto_primitives.nva`).
-- Terminal docs, installer, validator, and orchestrator gates: `tests/docs/run_docs_tests.py` (`68/68`), `tests/installer/run_install_tests.py` (`31/31`), `tests/validator/run_validator_tests.py` (`42/42`), and `tests/orchestrator/run_orchestrator_tests.py` (`17/17`).
+- Terminal docs, installer, backlog, validator, and orchestrator gates: `tests/docs/run_docs_tests.py` (`68/68`), `tests/installer/run_install_tests.py` (`31/31`), `tests/backlog/run_backlog_audit.py` (`5/5`, `245/245` targets), `tests/validator/run_validator_tests.py` (`42/42`), and `tests/orchestrator/run_orchestrator_tests.py` (`17/17`).
 - Engine stability gate: `118/118` clustered checks in `tests/stability/run_stability.py` covering semantic parity, user-error isolation, resource/OOM boundaries, stress-GC, sanitizers, fail-closed hardening, allocation fault injection, full-grammar matrix, bounded soak, differential parity, and backend regression; see [Engine Stability Contract](./stability-contract.md).
 - Adequacy: `100/100` across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend hardening/operations (`26/26` backend checks).
 - Differential testing: `10000/10000` seeded programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer checks without mismatch.
@@ -51,6 +51,7 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 - Linux x86-64 orchestrator stdlib: `orchestrator` provides capability-gated supervised process jobs with process-group signaling, graceful cancellation and escalation, bound sync cancellation tokens, bounded stdout/stderr streaming capture, timeouts, environment/working-directory configuration, and per-job plus runtime health maps. `tests/orchestrator/run_orchestrator_tests.py` passes `17/17` grammar, release, no-opt JIT, evaluator oracle, policy, capability, and `--verify-jit` checks and is wired into `./scripts/test.sh orchestrator` and full verification.
 - Terminal documentation: `nevaarize docs` and `nevaarize guide` provide topic navigation, aliases, search, full manual output, and per-module references for all 18 standard library modules with canonical Markdown lookup and embedded fallbacks. `tests/docs/run_docs_tests.py` passes `68/68` checks and is wired into `./scripts/test.sh docs`, `all`, and full verification. The root README, docs/spec, docs/stdlib, docs/mddocs, docs/internals, docs/index.html, and docs/pages were refreshed for current module counts, Linux x86-64 scope, CLI commands, and verification evidence.
 - Curl installer and installation guide: `scripts/install.sh` downloads a GitHub source archive with `curl -fsSL` (or Python fallback), builds the release binary with the dependency guard while showing a clean minimalist progress bar with object-count build progress, hides compiler and make output on success, reports a bounded log tail on failure, verifies version and smoke execution, atomically installs the binary, cleans temporary directories, and prints PATH guidance. `docs/INSTALLATION.md` contains the complete installation tutorial, and `tests/installer/run_install_tests.py` passes `31/31` checks covering CLI and error paths, documentation surfaces, clean progress-bar output, concise failure diagnostics, a real archive extraction and release build, atomic install, cleanup, and smoke execution inside the Docker sandbox. It is wired into `./scripts/test.sh installer`, `all`, and full verification.
+- Algorithm backlog reconciliation: all 245 cases tracked in `todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md` are implemented under `examples/richcodesample/` and marked complete, with `todo` READMEs reporting zero pending cases. `tests/backlog/run_backlog_audit.py` passes `5/5` checks and executes all `245/245` targets under the release binary with exit 0 and zero `[FAIL]` output; it is wired into `./scripts/test.sh backlog`, `all`, and full verification.
 
 ## 3. Current Verification Commands
 
@@ -58,6 +59,7 @@ The original prototype gaps recorded in earlier revisions of this document (cons
 ./scripts/test.sh verify
 ./scripts/test.sh docs
 ./scripts/test.sh installer
+./scripts/test.sh backlog
 ./scripts/test.sh validator
 ./scripts/test.sh orchestrator
 ./scripts/test.sh stability
@@ -80,8 +82,7 @@ These items are explicitly optional extensions beyond the current 100/100 backen
 1. **Default-mode benchmark recalibration**: re-run the multi-language benchmark table without `NEVAARIZE_FLOAT_REASSOC=1` and publish strict-default results alongside the existing opt-in reassociation numbers.
 2. **HTTP transport extensions**: optional keep-alive/connection reuse, streaming/chunked responses, and a documented reverse-proxy plus Unix-socket deployment profile. TLS remains outside the zero-dependency runtime boundary.
 3. **External system adapters**: database, cache, queue, and third-party HTTPS integrations remain sidecar or in-tree protocol work; the runtime stays stateless and zero-dependency.
-4. **Roadmap product backlog**: `todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md` tracks 245 algorithm examples pending issue provisioning, separate from runtime/backend hardening.
 
 ## 5. Acceptance Gates
 
-Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, docs checks `68/68`, installer checks `31/31`, validator fixtures `42/42`, orchestrator checks `17/17`, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.
+Every change to compiler, runtime, or standard library must clear `./scripts/test.sh verify` in the resource-capped Linux x86-64 Docker sandbox, including dependency policy, golden/negative/torture across sanitizers, docs checks `68/68`, installer checks `31/31`, backlog audit `5/5` (`245/245` targets), validator fixtures `42/42`, orchestrator checks `17/17`, adequacy `100/100`, engine stability `118/118`, backend gate, differential, fuzzing, invariants and soundness model checker, resolver, failure injection, Valgrind, TSan async/sync/HTTP/resolver, bounded soak, and full example corpus gates. No syntax design changes, no external dependencies, and no host-root execution are permitted.

@@ -106,9 +106,10 @@ All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scrip
 ```bash
 ./scripts/test.sh build             # Dependency guard and release build
 ./scripts/test.sh run examples/basics.nva
-./scripts/test.sh all               # Core suites, docs, validator, orchestrator
+./scripts/test.sh all               # Core suites, docs, installer, validator, orchestrator, backlog
 ./scripts/test.sh docs              # Terminal docs CLI regression suite
 ./scripts/test.sh installer         # Curl installer archive build/install tests
+./scripts/test.sh backlog           # Reconciled 245-case algorithm backlog audit
 ./scripts/test.sh validator         # Lexer/parser/grammar fixtures
 ./scripts/test.sh orchestrator      # Process supervision and policy gate
 ./scripts/test.sh stability         # Clustered engine stability proof
@@ -252,6 +253,7 @@ The repository verification matrix includes:
 - **Golden, negative, and torture suites**: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries.
 - **Terminal docs suite**: 68 checks for index/list/aliases/topics/modules/search/all/help/error paths, canonical docs loading, embedded fallbacks, and method coverage.
 - **Installer suite**: 31 checks covering real source archive extraction, release build, atomic install, clean progress-bar output, bounded failure logs, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
+- **Algorithm backlog audit**: 5 checks covering the reconciled 245-case inventory, completed checkboxes, target existence under `examples/richcodesample/`, zero-pending todo status, documentation hygiene, and clean release execution of all 245 targets with exit 0 and zero `[FAIL]` output.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
 - **Adequacy**: 100/100 across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend operations.
@@ -364,6 +366,7 @@ See [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/or
 - **Standard library references**: [docs/stdlib/README.md](docs/stdlib/README.md) and per-module files under `docs/stdlib/`.
 - **Internals and verification**: [docs/internals/README.md](docs/internals/README.md), [runtime contract](docs/internals/runtime-contract.md), [stability contract](docs/internals/stability-contract.md), [soundness model](docs/internals/soundness-model.md), [JIT architecture](docs/internals/jit-architecture.md), [testing and hardening status](docs/internals/testing-and-hardening-plan.md), [backend guide](docs/internals/backend-guide.md), [dependency policy](docs/internals/dependency-policy.md).
 - **Installation guide**: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+- **Algorithm backlog record**: [todo/planned-uncompleted-work/README.md](todo/planned-uncompleted-work/README.md) and [245 completed cases](todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md).
 - **Getting started and language guides**: [docs/mddocs/GETTINGSTARTED.md](docs/mddocs/GETTINGSTARTED.md), [docs/mddocs/LANGUAGEREFERENCE.md](docs/mddocs/LANGUAGEREFERENCE.md).
 - **Static documentation site**: [docs/index.html](docs/index.html) and pages under `docs/pages/`.
 - **Harness docs**: [docs/harness/protocol.md](docs/harness/protocol.md), [docs/harness/BENCHMARKS.md](docs/harness/BENCHMARKS.md).
