@@ -364,6 +364,12 @@ benchmark: $(TARGET)
 	@echo "Running benchmarks..."
 	@bash languagebench/runComparison.sh
 
+# Build deterministic release package
+PACKAGE_OUTPUT ?= dist
+.PHONY: package
+package: release
+	@bash scripts/package.sh --skip-build --output "$(PACKAGE_OUTPUT)"
+
 # Install to /usr/local/bin
 .PHONY: install
 install: clean release
@@ -453,7 +459,7 @@ policy-check: release
 	python3 scripts/check_dependencies.py --binary $(TARGET) --binary-only
 
 # Help
-.PHONY: all release debug clean rebuild run run-script run-examples benchmark install uninstall help list core-list policy-check
+.PHONY: all release debug clean rebuild run run-script run-examples benchmark package install uninstall help list core-list policy-check
 help:
 	@echo "Nevaarize Build System"
 	@echo ""
@@ -467,6 +473,7 @@ help:
 	@echo "  run-script   Run script: make run-script SCRIPT=file.nva"
 	@echo "  run-examples Run all example scripts"
 	@echo "  benchmark    Run performance benchmarks"
+	@echo "  package      Build deterministic release package (PACKAGE_OUTPUT=dist)"
 	@echo "  list         Generate complete repository listing"
 	@echo "  install      Install to /usr/local/bin"
 	@echo "  policy-check Run strict C++ stdlib-only dependency policy guard"
