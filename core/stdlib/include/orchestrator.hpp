@@ -64,6 +64,7 @@ public:
     int64_t create(const std::string& program, const std::vector<std::string>& args);
     int64_t setCwd(int64_t handle, const std::string& path);
     int64_t setEnv(int64_t handle, const std::string& name, const std::string& value);
+    int64_t setCapabilities(int64_t handle, int64_t mask);
     int64_t setTimeout(int64_t handle, int64_t timeoutMs);
     int64_t setMaxOutputBytes(int64_t handle, int64_t maxBytes);
     int64_t setCancelToken(int64_t handle, int64_t tokenHandle);
@@ -89,6 +90,7 @@ private:
         std::vector<std::string> args;
         std::string cwd;
         std::vector<std::pair<std::string, std::string>> envOverrides;
+        uint32_t capabilityMask = 0xFu;
         int64_t timeoutMs = 0;
         int64_t maxOutputBytes = 0;
         int64_t cancelToken = 0;

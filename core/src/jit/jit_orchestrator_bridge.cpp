@@ -112,6 +112,11 @@ extern "C" int64_t jit_orch_set_env(int64_t handle, const char* name, const char
         handle, bridgeStringArg(name), bridgeStringArg(value));
 }
 
+extern "C" int64_t jit_orch_set_capabilities(int64_t handle, int64_t mask) {
+    JITExecutionGuard guard;
+    return OrchestratorRuntime::instance().setCapabilities(handle, mask);
+}
+
 extern "C" int64_t jit_orch_set_timeout(int64_t handle, int64_t timeoutMs) {
     JITExecutionGuard guard;
     return OrchestratorRuntime::instance().setTimeout(handle, timeoutMs);

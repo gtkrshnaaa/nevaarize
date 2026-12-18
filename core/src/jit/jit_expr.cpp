@@ -3834,6 +3834,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             if (lowerName == "create") return dispatch(reinterpret_cast<uint64_t>(jit_orch_create), 2, 0);
                             if (lowerName == "setcwd") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_cwd), 2, 0);
                             if (lowerName == "setenv") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_env), 3, 0);
+                            if (lowerName == "setcapabilities") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_capabilities), 2, 0);
                             if (lowerName == "settimeout") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_timeout), 2, 0);
                             if (lowerName == "setmaxoutputbytes") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_max_output), 2, 0);
                             if (lowerName == "setcanceltoken") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_cancel_token), 2, 0);

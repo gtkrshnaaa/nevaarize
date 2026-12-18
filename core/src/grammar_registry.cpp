@@ -147,9 +147,10 @@ void GrammarChecker::initBuiltins() {
         "spawn", "await", "status", "istask", "free"
     });
     addMethods("orchestrator", {
-        "create", "setcwd", "setenv", "settimeout", "setmaxoutputbytes",
-        "setcanceltoken", "start", "status", "wait", "readstdout", "readstderr",
-        "signal", "cancel", "close", "activecount", "health"
+        "create", "setcwd", "setenv", "setcapabilities", "settimeout",
+        "setmaxoutputbytes", "setcanceltoken", "start", "status", "wait",
+        "readstdout", "readstderr", "signal", "cancel", "close", "activecount",
+        "health"
     });
 }
 

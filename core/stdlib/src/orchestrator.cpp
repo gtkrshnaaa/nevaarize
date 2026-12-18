@@ -1,6 +1,7 @@
 #include "orchestrator.hpp"
 #include "harness.hpp"
 #include "path_util.hpp"
+#include "process_sandbox.hpp"
 #include "runtime_policy.hpp"
 #include "sync.hpp"
 
@@ -14,7 +15,6 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <unordered_set>
 
 extern char** environ;
 
@@ -107,28 +107,6 @@ std::string resolveExecutable(const std::string& program, const std::string& cwd
     return program;
 }
 
-bool buildEnvironment(const std::vector<std::pair<std::string, std::string>>& overrides,
-                      std::vector<std::string>& storage, std::vector<char*>& envp) {
-    std::unordered_set<std::string> overridden;
-    overridden.reserve(overrides.size());
-    for (const auto& entry : overrides) overridden.insert(entry.first);
-    if (environ) {
-        for (char** item = environ; *item; ++item) {
-            std::string raw(*item);
-            size_t eq = raw.find('=');
-            if (eq != std::string::npos && overridden.count(raw.substr(0, eq))) continue;
-            storage.push_back(std::move(raw));
-        }
-    }
-    for (const auto& entry : overrides) {
-        storage.push_back(entry.first + "=" + entry.second);
-    }
-    envp.reserve(storage.size() + 1);
-    for (std::string& entry : storage) envp.push_back(entry.data());
-    envp.push_back(nullptr);
-    return true;
-}
-
 } // namespace
 
 OrchestratorRuntime& OrchestratorRuntime::instance() {
@@ -193,6 +171,7 @@ int64_t OrchestratorRuntime::create(const std::string& program,
     auto job = std::make_shared<JobEntry>();
     job->program = program;
     job->args = args;
+    job->capabilityMask = harness.capabilities() & 0xFu;
     job->timeoutMs = defaultTimeoutMs;
     job->maxOutputBytes = maxOutputLimit;
     std::lock_guard<std::mutex> lock(jobsMutex);
@@ -224,7 +203,8 @@ int64_t OrchestratorRuntime::setEnv(int64_t handle, const std::string& name,
     if (job->finished || job->state != "created") return 0;
     if (!HarnessRuntime::instance().hasCapability(CAP_ENV)) return 0;
     if (name.empty() || name.size() > kMaxEnvNameBytes || containsNul(name) ||
-        name.find('=') != std::string::npos) return 0;
+        name.find('=') != std::string::npos ||
+        name == "NEVAARIZE_CAPABILITY_MASK") return 0;
     if (value.size() > kMaxEnvValueBytes || containsNul(value)) return 0;
     for (auto& entry : job->envOverrides) {
         if (entry.first == name) {
@@ -235,6 +215,17 @@ int64_t OrchestratorRuntime::setEnv(int64_t handle, const std::string& name,
     if (job->envOverrides.size() >= kMaxEnvOverrides) return 0;
     job->envOverrides.emplace_back(name, value);
     return 1;
+}
+
+int64_t OrchestratorRuntime::setCapabilities(int64_t handle, int64_t mask) {
+    auto job = lookup(handle);
+    if (!job) return -1;
+    std::lock_guard<std::mutex> lock(job->mutex);
+    if (job->finished || job->state != "created" || mask < 0) return -1;
+    uint32_t parentMask = HarnessRuntime::instance().capabilities() & 0xFu;
+    uint32_t effective = static_cast<uint32_t>(mask & 0xF) & parentMask;
+    job->capabilityMask = effective;
+    return static_cast<int64_t>(effective);
 }
 
 int64_t OrchestratorRuntime::setTimeout(int64_t handle, int64_t timeoutMs) {
@@ -287,9 +278,13 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
     for (std::string& arg : argStorage) argv.push_back(arg.data());
     argv.push_back(nullptr);
 
+    uint32_t effectiveMask = job->capabilityMask & (harness.capabilities() & 0xFu);
     std::vector<std::string> envStorage;
     std::vector<char*> envp;
-    buildEnvironment(job->envOverrides, envStorage, envp);
+    nevaarize::process_sandbox::buildScrubbedEnvironment(
+        job->envOverrides,
+        nevaarize::process_sandbox::capabilityMaskString(effectiveMask),
+        envStorage, envp);
     std::string resolved = resolveExecutable(job->program, job->cwd, job->envOverrides);
     const char* resolvedPath = resolved.c_str();
     const char* cwdPath = job->cwd.empty() ? nullptr : job->cwd.c_str();
@@ -320,6 +315,18 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
         ::close(nullFd);
         ::close(outPipe[0]); ::close(outPipe[1]);
         ::close(errPipe[0]); ::close(errPipe[1]);
+        uint64_t cpuSeconds = 0;
+        if (job->timeoutMs > 0) {
+            cpuSeconds = static_cast<uint64_t>((job->timeoutMs + 999) / 1000);
+            if (cpuSeconds < 1) cpuSeconds = 1;
+        }
+        nevaarize::process_sandbox::applyChildHardening(
+            cpuSeconds,
+            nevaarize::workerMemoryLimitBytes(),
+            nevaarize::workerNoFileLimit(),
+            nevaarize::workerFileSizeLimit(),
+            nevaarize::workerProcessLimit());
+        nevaarize::process_sandbox::closeExtraFileDescriptors();
         ::execve(resolvedPath, argvData, envpData);
         ::_exit(127);
     }

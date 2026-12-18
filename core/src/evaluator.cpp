@@ -1419,6 +1419,7 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         }
         if (lowerMethod == "setcwd") return Value::fromInt(runtime.setCwd(argInt(0), argString(1)));
         if (lowerMethod == "setenv") return Value::fromInt(runtime.setEnv(argInt(0), argString(1), argString(2)));
+        if (lowerMethod == "setcapabilities") return Value::fromInt(runtime.setCapabilities(argInt(0), argInt(1)));
         if (lowerMethod == "settimeout") return Value::fromInt(runtime.setTimeout(argInt(0), argInt(1)));
         if (lowerMethod == "setmaxoutputbytes") return Value::fromInt(runtime.setMaxOutputBytes(argInt(0), argInt(1)));
         if (lowerMethod == "setcanceltoken") return Value::fromInt(runtime.setCancelToken(argInt(0), argInt(1)));

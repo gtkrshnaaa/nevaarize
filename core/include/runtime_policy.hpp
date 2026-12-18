@@ -221,7 +221,19 @@ inline std::string httpBindAddress() {
 }
 
 inline size_t workerMemoryLimitBytes() {
-    return parseSizeEnv("NEVAARIZE_WORKER_MEMORY_BYTES", 0);
+    return parseSizeEnv("NEVAARIZE_WORKER_MEMORY_BYTES", 512ull * 1024 * 1024);
+}
+
+inline size_t workerNoFileLimit() {
+    return parseSizeEnv("NEVAARIZE_WORKER_NOFILE", 256);
+}
+
+inline size_t workerFileSizeLimit() {
+    return parseSizeEnv("NEVAARIZE_WORKER_FSIZE_BYTES", 64ull * 1024 * 1024);
+}
+
+inline size_t workerProcessLimit() {
+    return parseSizeEnv("NEVAARIZE_WORKER_MAX_PROCESSES", 256);
 }
 
 inline size_t orchestratorMaxJobsLimit() {

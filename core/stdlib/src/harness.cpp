@@ -1,4 +1,5 @@
 #include "harness.hpp"
+#include "process_sandbox.hpp"
 #include "stdio_io.hpp"
 #include "runtime_policy.hpp"
 
@@ -469,9 +470,15 @@ std::string HarnessRuntime::env(const std::string& name) const {
 }
 
 int64_t HarnessRuntime::setCapabilities(int64_t mask) {
-    if (mask < 0) mask = 0;
-    capabilityMask.store(static_cast<uint32_t>(mask & 0xF));
-    return static_cast<int64_t>(capabilityMask.load());
+    uint32_t requested = mask < 0 ? 0u : static_cast<uint32_t>(mask & 0xF);
+    uint32_t current = capabilityMask.load(std::memory_order_acquire);
+    while (true) {
+        uint32_t next = current & requested;
+        if (capabilityMask.compare_exchange_weak(
+                current, next, std::memory_order_acq_rel, std::memory_order_acquire)) {
+            return static_cast<int64_t>(next);
+        }
+    }
 }
 
 int64_t HarnessRuntime::capabilities() const {
@@ -583,40 +590,47 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
     }
     ::lseek(inFd, 0, SEEK_SET);
 
+    uint32_t effectiveMask = capabilityMask.load() & 0xFu;
+    std::vector<std::string> envStorage;
+    std::vector<char*> envp;
+    nevaarize::process_sandbox::buildScrubbedEnvironment(
+        {}, nevaarize::process_sandbox::capabilityMaskString(effectiveMask),
+        envStorage, envp);
+    std::string argv0 = "nevaarize";
+    std::string scriptArg = scriptPath;
+    std::vector<char*> argv;
+    argv.reserve(3);
+    argv.push_back(argv0.data());
+    argv.push_back(scriptArg.data());
+    argv.push_back(nullptr);
+
     pid_t pid = ::fork();
     if (pid == 0) {
-        ::dup2(inFd, STDIN_FILENO);
-        ::dup2(outFd, STDOUT_FILENO);
-        ::dup2(errFd, STDERR_FILENO);
+        ::setpgid(0, 0);
+        if (::dup2(inFd, STDIN_FILENO) < 0) ::_exit(126);
+        if (::dup2(outFd, STDOUT_FILENO) < 0) ::_exit(126);
+        if (::dup2(errFd, STDERR_FILENO) < 0) ::_exit(126);
         ::close(inFd);
         ::close(outFd);
         ::close(errFd);
-        rlimit cpuLimit{};
         uint64_t seconds = static_cast<uint64_t>((timeoutMs + 999) / 1000);
         if (seconds < 1) seconds = 1;
-        cpuLimit.rlim_cur = static_cast<rlim_t>(seconds);
-        cpuLimit.rlim_max = static_cast<rlim_t>(seconds);
-        ::setrlimit(RLIMIT_CPU, &cpuLimit);
-        size_t workerMemoryLimit = nevaarize::workerMemoryLimitBytes();
-        if (workerMemoryLimit != 0) {
-            rlimit memLimit{};
-            memLimit.rlim_cur = static_cast<rlim_t>(workerMemoryLimit);
-            memLimit.rlim_max = static_cast<rlim_t>(workerMemoryLimit);
-            ::setrlimit(RLIMIT_AS, &memLimit);
-        }
-        char maskEnv[32];
-        unsigned int maskValue = capabilityMask.load() & 0xFu;
-        char* maskCursor = maskEnv;
-        if (maskValue >= 10) *maskCursor++ = static_cast<char>('0' + maskValue / 10);
-        *maskCursor++ = static_cast<char>('0' + maskValue % 10);
-        *maskCursor = '\0';
-        ::setenv("NEVAARIZE_CAPABILITY_MASK", maskEnv, 1);
-        ::execl("/proc/self/exe", "nevaarize", scriptPath.c_str(), static_cast<char*>(nullptr));
+        nevaarize::process_sandbox::applyChildHardening(
+            seconds,
+            nevaarize::workerMemoryLimitBytes(),
+            nevaarize::workerNoFileLimit(),
+            nevaarize::workerFileSizeLimit(),
+            nevaarize::workerProcessLimit());
+        nevaarize::process_sandbox::closeExtraFileDescriptors();
+        ::execve("/proc/self/exe", argv.data(), envp.data());
         ::_exit(127);
     }
     ::close(inFd);
     ::close(outFd);
     ::close(errFd);
+    if (pid > 0) {
+        ::setpgid(pid, pid);
+    }
 
     if (pid < 0) {
         ::unlink(inTemplate);
@@ -639,7 +653,9 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start).count();
         if (elapsed >= timeoutMs) {
-            ::kill(pid, SIGKILL);
+            if (::kill(-pid, SIGKILL) != 0) {
+                ::kill(pid, SIGKILL);
+            }
             ::waitpid(pid, &status, 0);
             result.timedOut = true;
             finished = true;

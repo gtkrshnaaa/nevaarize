@@ -1,5 +1,6 @@
 #include "system.hpp"
 #include "harness.hpp"
+#include "process_sandbox.hpp"
 #include "runtime_policy.hpp"
 #include "path_util.hpp"
 
@@ -384,20 +385,49 @@ ProcessResult SystemRuntime::runProcess(const std::string& program,
     for (auto& arg : argStorage) argv.push_back(arg.data());
     argv.push_back(nullptr);
 
+    uint32_t effectiveMask = HarnessRuntime::instance().capabilities() & 0xFu;
+    std::vector<std::string> envStorage;
+    std::vector<char*> envp;
+    nevaarize::process_sandbox::buildScrubbedEnvironment(
+        {}, nevaarize::process_sandbox::capabilityMaskString(effectiveMask),
+        envStorage, envp);
+    const char* rawPath = std::getenv("PATH");
+    std::string pathValue = rawPath && *rawPath
+        ? std::string(rawPath)
+        : std::string("/usr/local/bin:/usr/bin:/bin");
+    std::string resolved = nevaarize::process_sandbox::resolveExecutablePath(
+        program, "", pathValue);
+    uint64_t cpuSeconds = 0;
+    if (timeoutMs > 0) {
+        cpuSeconds = static_cast<uint64_t>((timeoutMs + 999) / 1000);
+        if (cpuSeconds < 1) cpuSeconds = 1;
+    }
+
     pid_t pid = ::fork();
     if (pid == 0) {
-        ::dup2(inPipe[0], STDIN_FILENO);
-        ::dup2(outPipe[1], STDOUT_FILENO);
-        ::dup2(errPipe[1], STDERR_FILENO);
+        ::setpgid(0, 0);
+        if (::dup2(inPipe[0], STDIN_FILENO) < 0) ::_exit(126);
+        if (::dup2(outPipe[1], STDOUT_FILENO) < 0) ::_exit(126);
+        if (::dup2(errPipe[1], STDERR_FILENO) < 0) ::_exit(126);
         ::close(inPipe[0]); ::close(inPipe[1]);
         ::close(outPipe[0]); ::close(outPipe[1]);
         ::close(errPipe[0]); ::close(errPipe[1]);
-        ::execvp(program.c_str(), argv.data());
+        nevaarize::process_sandbox::applyChildHardening(
+            cpuSeconds,
+            nevaarize::workerMemoryLimitBytes(),
+            nevaarize::workerNoFileLimit(),
+            nevaarize::workerFileSizeLimit(),
+            nevaarize::workerProcessLimit());
+        nevaarize::process_sandbox::closeExtraFileDescriptors();
+        ::execve(resolved.c_str(), argv.data(), envp.data());
         ::_exit(127);
     }
     ::close(inPipe[0]);
     ::close(outPipe[1]);
     ::close(errPipe[1]);
+    if (pid > 0) {
+        ::setpgid(pid, pid);
+    }
     if (pid < 0) {
         closeIfOpen(inPipe[1]); closeIfOpen(outPipe[0]); closeIfOpen(errPipe[0]);
         return result;
@@ -421,7 +451,9 @@ ProcessResult SystemRuntime::runProcess(const std::string& program,
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - start).count();
             if (elapsed >= timeoutMs) {
-                ::kill(pid, SIGKILL);
+                if (::kill(-pid, SIGKILL) != 0) {
+                    ::kill(pid, SIGKILL);
+                }
                 ::waitpid(pid, &status, 0);
                 childDone = true;
                 result.timedOut = true;
