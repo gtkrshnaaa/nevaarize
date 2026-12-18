@@ -166,7 +166,7 @@ case "$MODE" in
 
     all)
         echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/docs/run_language_hygiene.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/docs/run_language_hygiene.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize"
         echo "[OK] Default verification finished successfully."
         ;;
 
@@ -383,6 +383,11 @@ case "$MODE" in
         echo "[OK] Deterministic release packaging verification passed."
         ;;
 
+    lsp)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize"
+        echo "[OK] Language Server Protocol verification passed."
+        ;;
+
     invariants)
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} invariants && python3 tests/invariants/audit_gc_bridges.py && python3 tests/invariants/audit_bridge_error_paths.py && python3 tests/invariants/audit_runtime_handles.py && python3 tests/invariants/check_soundness_model.py"
         echo "[OK] Mechanical GC, codegen, bridge, runtime handle, and soundness model invariants passed."
@@ -526,6 +531,7 @@ case "$MODE" in
             python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize
             python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize
             python3 tests/packaging/run_package_tests.py
+            python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize
             python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize
             python3 tests/adequacy/run_adequacy.py
             python3 tests/invariants/audit_gc_bridges.py
@@ -574,8 +580,8 @@ case "$MODE" in
         echo "Usage: ./scripts/test.sh [command] [args]"
         echo ""
         echo "Commands:"
-        echo "  all                   Build release and run golden/negative/torture, docs, installer, validator, orchestrator, sandbox, stdlib, performance, packaging, product, and backlog suites (default)"
-        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, docs, installer, backlog, validator, orchestrator, sandbox, stdlib, performance, packaging, product, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
+        echo "  all                   Build release and run golden/negative/torture, docs, installer, validator, orchestrator, sandbox, stdlib, performance, packaging, lsp, product, and backlog suites (default)"
+        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, docs, installer, backlog, validator, orchestrator, sandbox, stdlib, performance, packaging, lsp, product, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
         echo "  deps-check            Enforce strict C++ stdlib-only dependency policy guard"
         echo "  adequacy              Run computational adequacy suite and print weighted 100/100 rate"
         echo "  clean-build           Rebuild release from a clean tree with portable baseline flags"
@@ -600,6 +606,7 @@ case "$MODE" in
         echo "  stdlib                Run sync/crypto/JSON production stdlib expansion and property checks"
         echo "  performance           Run strict-default and opt-in benchmark contract checks"
         echo "  packaging             Run deterministic release package, checksum, layout, and extraction checks"
+        echo "  lsp                   Run Language Server Protocol diagnostics, hover, completion, and lifecycle checks"
         echo "  product               Run durable /v1/jobs product API end-to-end checks"
         echo "  validator             Run lexer, parser, and grammar validator regression fixtures"
         echo "  orchestrator          Run Linux x86-64 orchestrator stdlib lifecycle and policy gates"
