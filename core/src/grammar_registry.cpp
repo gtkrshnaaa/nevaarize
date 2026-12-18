@@ -63,7 +63,8 @@ void GrammarChecker::initBuiltins() {
     });
     addMethods("time", {
         "nanos", "nano", "micros", "millis", "timestamp", "clock", "sleep",
-        "format", "year", "month", "day", "hour", "minute", "second"
+        "format", "parseiso8601", "formatiso8601", "year", "month", "day",
+        "hour", "minute", "second"
     });
     addMethods("io", {
         "print", "println", "write", "input", "readline", "readfile",
@@ -110,10 +111,13 @@ void GrammarChecker::initBuiltins() {
         "getbyte", "tostring", "activecount"
     });
     addMethods("crypto", {
-        "randombytes", "sha256", "sha256hex", "hmacsha256", "hmacsha256hex",
-        "pbkdf2hmacsha256", "pbkdf2hmacsha256hex", "constanttimeequal",
+        "randombytes", "sha256", "sha256hex", "sha512", "sha512hex",
+        "hmacsha256", "hmacsha256hex", "hmacsha512", "hmacsha512hex",
+        "pbkdf2hmacsha256", "pbkdf2hmacsha256hex", "pbkdf2hmacsha512",
+        "pbkdf2hmacsha512hex", "hkdfsha256", "constanttimeequal",
         "chacha20poly1305encrypt", "chacha20poly1305decrypt",
-        "hexencode", "hexdecode", "base64encode", "base64decode"
+        "hexencode", "hexdecode", "base64encode", "base64decode",
+        "base64urlencode", "base64urldecode"
     });
     addMethods("harness", {
         "readline", "eof", "lastlinetruncated", "writeline", "write", "flush",

@@ -1219,11 +1219,23 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             if (lowerMethod == "sha256hex") {
                 return Value::fromString(nevaarize::stdlib::sha256Hex(argBytes(0)));
             }
+            if (lowerMethod == "sha512") {
+                return Value::fromString(nevaarize::stdlib::sha512Raw(argBytes(0)));
+            }
+            if (lowerMethod == "sha512hex") {
+                return Value::fromString(nevaarize::stdlib::sha512Hex(argBytes(0)));
+            }
             if (lowerMethod == "hmacsha256") {
                 return Value::fromString(nevaarize::stdlib::hmacSha256Raw(argBytes(0), argBytes(1)));
             }
             if (lowerMethod == "hmacsha256hex") {
                 return Value::fromString(nevaarize::stdlib::hmacSha256Hex(argBytes(0), argBytes(1)));
+            }
+            if (lowerMethod == "hmacsha512") {
+                return Value::fromString(nevaarize::stdlib::hmacSha512Raw(argBytes(0), argBytes(1)));
+            }
+            if (lowerMethod == "hmacsha512hex") {
+                return Value::fromString(nevaarize::stdlib::hmacSha512Hex(argBytes(0), argBytes(1)));
             }
             if (lowerMethod == "pbkdf2hmacsha256") {
                 return Value::fromString(nevaarize::stdlib::pbkdf2HmacSha256Raw(
@@ -1232,6 +1244,18 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             if (lowerMethod == "pbkdf2hmacsha256hex") {
                 return Value::fromString(nevaarize::stdlib::pbkdf2HmacSha256Hex(
                     argBytes(0), argBytes(1), argInt(2), argInt(3)));
+            }
+            if (lowerMethod == "pbkdf2hmacsha512") {
+                return Value::fromString(nevaarize::stdlib::pbkdf2HmacSha512Raw(
+                    argBytes(0), argBytes(1), argInt(2), argInt(3)));
+            }
+            if (lowerMethod == "pbkdf2hmacsha512hex") {
+                return Value::fromString(nevaarize::stdlib::pbkdf2HmacSha512Hex(
+                    argBytes(0), argBytes(1), argInt(2), argInt(3)));
+            }
+            if (lowerMethod == "hkdfsha256") {
+                return Value::fromString(nevaarize::stdlib::hkdfSha256(
+                    argBytes(0), argBytes(1), argBytes(2), argInt(3)));
             }
             if (lowerMethod == "constanttimeequal") {
                 return Value::fromInt(nevaarize::stdlib::constantTimeEqual(
@@ -1262,6 +1286,16 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
                 std::string out;
                 if (!nevaarize::stdlib::base64Decode(argBytes(0), out)) {
                     throw RuntimeError("Invalid base64 input");
+                }
+                return Value::fromString(std::move(out));
+            }
+            if (lowerMethod == "base64urlencode") {
+                return Value::fromString(nevaarize::stdlib::base64UrlEncode(argBytes(0)));
+            }
+            if (lowerMethod == "base64urldecode") {
+                std::string out;
+                if (!nevaarize::stdlib::base64UrlDecode(argBytes(0), out)) {
+                    throw RuntimeError("Invalid base64url input");
                 }
                 return Value::fromString(std::move(out));
             }

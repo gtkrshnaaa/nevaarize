@@ -146,7 +146,7 @@ Example:
     },
     {
         "crypto",
-        "Secure random bytes, hashes, HMAC, PBKDF2, ChaCha20-Poly1305 AEAD, encodings, constant-time equality",
+        "Secure random bytes, SHA-256/512, HMAC, PBKDF2, HKDF, ChaCha20-Poly1305 AEAD, base64/base64url, constant-time equality",
         R"NVA_DOC(MODULE: crypto
 ==============
 Import: import stdlib crypto as c
@@ -158,8 +158,12 @@ lengths/iterations raise catchable runtime errors.
 Methods:
 - RandomBytes(length): binary-safe random bytes, length 0..1048576
 - SHA256(data) / SHA256Hex(data): raw and lowercase-hex SHA-256
-- HMACSHA256(key, data) / HMACSHA256Hex(key, data)
-- PBKDF2HMACSHA256(password, salt, iterations, length) and hex variant
+- SHA512(data) / SHA512Hex(data): raw 64-byte and lowercase-hex SHA-512
+- HMACSHA256 / HMACSHA256Hex and HMACSHA512 / HMACSHA512Hex (RFC 2104)
+- PBKDF2HMACSHA256 and PBKDF2HMACSHA512 raw/hex variants (iterations
+  1..2000000, derived length 0..1024)
+- HKDFSHA256(ikm, salt, info, length): RFC 5869 extract-and-expand SHA-256
+  key derivation, output length 0..1024 bytes, empty salt = 32 zero bytes
 - ConstantTimeEqual(a, b): compare token/MAC bytes without data-dependent exits
 - ChaCha20Poly1305Encrypt(key, nonce, plaintext, aad): RFC 8439 AEAD;
   32-byte key, 12-byte nonce, <=16 MiB plaintext, <=1 MiB AAD, returns
@@ -169,11 +173,15 @@ Methods:
   catchable runtime error; never reuse a key/nonce pair
 - HexEncode(data) / HexDecode(text)
 - Base64Encode(data) / Base64Decode(text): strict canonical padded base64
+- Base64UrlEncode(data) / Base64UrlDecode(text): strict unpadded canonical
+  RFC 4648 Section 5 base64url; decode rejects padding, +, /, non-canonical bits
 
 Registered method names (case-insensitive):
-base64decode base64encode chacha20poly1305decrypt chacha20poly1305encrypt
-constanttimeequal hexdecode hexencode hmacsha256 hmacsha256hex
-pbkdf2hmacsha256 pbkdf2hmacsha256hex randombytes sha256 sha256hex
+base64decode base64encode base64urldecode base64urlencode
+chacha20poly1305decrypt chacha20poly1305encrypt constanttimeequal hexdecode
+hexencode hkdfsha256 hmacsha256 hmacsha256hex hmacsha512 hmacsha512hex
+pbkdf2hmacsha256 pbkdf2hmacsha256hex pbkdf2hmacsha512 pbkdf2hmacsha512hex
+randombytes sha256 sha256hex sha512 sha512hex
 
 Example:
   import stdlib crypto as c
@@ -687,7 +695,7 @@ Example:
     },
     {
         "time",
-        "Monotonic and epoch clocks, time formatting, and thread sleep",
+        "Monotonic and epoch clocks, ISO-8601 parsing/formatting, and thread sleep",
         R"NVA_DOC(MODULE: time
 ============
 Import: import stdlib time as t
@@ -697,12 +705,17 @@ monotonic timestamps in nanoseconds and microseconds; millis() returns
 steady_clock monotonic milliseconds; clock() returns high_resolution_clock
 seconds as a float; timestamp() returns Unix epoch seconds. sleep(ms) suspends
 the current thread. format(fmt) formats the current local system time using
-POSIX strftime conventions (default "%Y-%m-%d %H:%M:%S"). Calendar part helpers
-year, month, day, hour, minute, second return current local fields.
+POSIX strftime conventions (default "%Y-%m-%d %H:%M:%S"). parseIso8601(text)
+parses strict RFC 3339 UTC timestamps with optional 1..9 fractional digits and
+Z/+HH:MM/-HH:MM offsets, returning UTC epoch milliseconds or -1 on invalid
+input (years 1970..9999, leap-year and field validation, leap seconds rejected).
+formatIso8601(epochMs) returns YYYY-MM-DDTHH:MM:SS.mmmZ or "" out of range.
+Calendar part helpers year, month, day, hour, minute, second return current
+local fields.
 
 Registered method names (case-insensitive):
-clock day format hour micros millis minute month nano nanos second sleep
-timestamp year
+clock day format formatiso8601 hour micros millis minute month nano nanos
+parseiso8601 second sleep timestamp year
 
 Example:
   import stdlib time as t

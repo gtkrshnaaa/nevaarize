@@ -4,6 +4,7 @@
 #include "stdio_io.hpp"
 #include "path_util.hpp"
 #include "time_format.hpp"
+#include "time_iso.hpp"
 #include <charconv>
 
 // ============================================================================
@@ -1115,6 +1116,16 @@ extern "C" void* jit_time_format(const char* fmtPtr) {
     localtime_r(&t, &tmBuf);
     std::string formatted = nevaarize::time_format::formatTm(tmBuf, fmt.c_str());
     return jitAllocStringCopy(formatted);
+}
+
+extern "C" int64_t jit_time_parse_iso8601(const char* textPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::parseIso8601UtcMillis(jitStringArg(textPtr));
+}
+
+extern "C" void* jit_time_format_iso8601(int64_t epochMs) {
+    JITExecutionGuard guard;
+    return jitAllocStringCopy(nevaarize::stdlib::formatIso8601UtcMillis(epochMs));
 }
 
 extern "C" int64_t jit_time_part(int64_t partId) {

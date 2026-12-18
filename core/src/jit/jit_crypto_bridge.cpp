@@ -64,6 +64,36 @@ extern "C" void* jit_crypto_sha256_hex(void* dataPtr) {
     });
 }
 
+extern "C" void* jit_crypto_sha512(void* dataPtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::sha512Raw(cryptoBridgeString(dataPtr));
+    });
+}
+
+extern "C" void* jit_crypto_sha512_hex(void* dataPtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::sha512Hex(cryptoBridgeString(dataPtr));
+    });
+}
+
+extern "C" void* jit_crypto_hmac_sha512(void* keyPtr, void* messagePtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::hmacSha512Raw(
+            cryptoBridgeString(keyPtr), cryptoBridgeString(messagePtr));
+    });
+}
+
+extern "C" void* jit_crypto_hmac_sha512_hex(void* keyPtr, void* messagePtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::hmacSha512Hex(
+            cryptoBridgeString(keyPtr), cryptoBridgeString(messagePtr));
+    });
+}
+
 extern "C" void* jit_crypto_hmac_sha256(void* keyPtr, void* messagePtr) {
     JITExecutionGuard guard;
     return cryptoBridgeInvoke([&]() {
@@ -95,6 +125,34 @@ extern "C" void* jit_crypto_pbkdf2_hmac_sha256_hex(void* passwordPtr, void* salt
     return cryptoBridgeInvoke([&]() {
         return nevaarize::stdlib::pbkdf2HmacSha256Hex(
             cryptoBridgeString(passwordPtr), cryptoBridgeString(saltPtr), iterations, length);
+    });
+}
+
+extern "C" void* jit_crypto_pbkdf2_hmac_sha512(void* passwordPtr, void* saltPtr,
+                                               int64_t iterations, int64_t length) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::pbkdf2HmacSha512Raw(
+            cryptoBridgeString(passwordPtr), cryptoBridgeString(saltPtr), iterations, length);
+    });
+}
+
+extern "C" void* jit_crypto_pbkdf2_hmac_sha512_hex(void* passwordPtr, void* saltPtr,
+                                                   int64_t iterations, int64_t length) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::pbkdf2HmacSha512Hex(
+            cryptoBridgeString(passwordPtr), cryptoBridgeString(saltPtr), iterations, length);
+    });
+}
+
+extern "C" void* jit_crypto_hkdf_sha256(void* ikmPtr, void* saltPtr, void* infoPtr,
+                                        int64_t length) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::hkdfSha256(
+            cryptoBridgeString(ikmPtr), cryptoBridgeString(saltPtr),
+            cryptoBridgeString(infoPtr), length);
     });
 }
 
@@ -193,6 +251,37 @@ extern "C" void* jit_crypto_base64_decode(void* textPtr) {
     }
     if (error[0]) jit_raise_runtime_error(error);
     if (invalid) jit_raise_runtime_error("Invalid base64 input");
+    if (!result) jit_raise_runtime_error("Out of memory while allocating crypto result");
+    return result;
+}
+
+extern "C" void* jit_crypto_base64url_encode(void* dataPtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::base64UrlEncode(cryptoBridgeString(dataPtr));
+    });
+}
+
+extern "C" void* jit_crypto_base64url_decode(void* textPtr) {
+    JITExecutionGuard guard;
+    void* result = nullptr;
+    char error[160];
+    error[0] = '\0';
+    bool invalid = false;
+    try {
+        std::string out;
+        if (!nevaarize::stdlib::base64UrlDecode(cryptoBridgeString(textPtr), out)) {
+            invalid = true;
+        } else {
+            result = jit_try_alloc_string_copy(out.data(), out.size());
+        }
+    } catch (const std::exception& e) {
+        cryptoCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        cryptoCopyError(error, sizeof(error), "Crypto runtime error");
+    }
+    if (error[0]) jit_raise_runtime_error(error);
+    if (invalid) jit_raise_runtime_error("Invalid base64url input");
     if (!result) jit_raise_runtime_error("Out of memory while allocating crypto result");
     return result;
 }

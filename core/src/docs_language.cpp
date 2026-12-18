@@ -261,7 +261,7 @@ TESTING AND VERIFICATION
   ./scripts/test.sh validator  syntax validator regression fixtures
   ./scripts/test.sh orchestrator  process supervision and policy gate
   ./scripts/test.sh sandbox    monotonic capability and process sandbox checks
-  ./scripts/test.sh stdlib     sync/crypto/atomic-IO production stdlib checks
+  ./scripts/test.sh stdlib     sync/crypto/time/atomic-IO production stdlib checks
   ./scripts/test.sh product    durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh stability  clustered engine stability gate
   ./scripts/test.sh verify     full multi-layer verification pipeline

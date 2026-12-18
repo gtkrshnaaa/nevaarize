@@ -3157,10 +3157,17 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             if (lowerName == "randombytes") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_random_bytes); requiredArgs = 1; }
                             else if (lowerName == "sha256") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_sha256); requiredArgs = 1; }
                             else if (lowerName == "sha256hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_sha256_hex); requiredArgs = 1; }
+                            else if (lowerName == "sha512") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_sha512); requiredArgs = 1; }
+                            else if (lowerName == "sha512hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_sha512_hex); requiredArgs = 1; }
                             else if (lowerName == "hmacsha256") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hmac_sha256); requiredArgs = 2; }
                             else if (lowerName == "hmacsha256hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hmac_sha256_hex); requiredArgs = 2; }
+                            else if (lowerName == "hmacsha512") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hmac_sha512); requiredArgs = 2; }
+                            else if (lowerName == "hmacsha512hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hmac_sha512_hex); requiredArgs = 2; }
                             else if (lowerName == "pbkdf2hmacsha256") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_pbkdf2_hmac_sha256); requiredArgs = 4; }
                             else if (lowerName == "pbkdf2hmacsha256hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_pbkdf2_hmac_sha256_hex); requiredArgs = 4; }
+                            else if (lowerName == "pbkdf2hmacsha512") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_pbkdf2_hmac_sha512); requiredArgs = 4; }
+                            else if (lowerName == "pbkdf2hmacsha512hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_pbkdf2_hmac_sha512_hex); requiredArgs = 4; }
+                            else if (lowerName == "hkdfsha256") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hkdf_sha256); requiredArgs = 4; }
                             else if (lowerName == "constanttimeequal") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_constant_time_equal); requiredArgs = 2; retType = 0; }
                             else if (lowerName == "chacha20poly1305encrypt") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_chacha20_poly1305_encrypt); requiredArgs = 4; }
                             else if (lowerName == "chacha20poly1305decrypt") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_chacha20_poly1305_decrypt); requiredArgs = 4; }
@@ -3168,6 +3175,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (lowerName == "hexdecode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hex_decode); requiredArgs = 1; }
                             else if (lowerName == "base64encode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64_encode); requiredArgs = 1; }
                             else if (lowerName == "base64decode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64_decode); requiredArgs = 1; }
+                            else if (lowerName == "base64urlencode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64url_encode); requiredArgs = 1; }
+                            else if (lowerName == "base64urldecode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64url_decode); requiredArgs = 1; }
                             else {
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'crypto'");
                             }
@@ -3549,6 +3558,16 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < 1) padSlotZero(slots);
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_format), slots, 4); // String
+                            } else if (memberName == "parseIso8601" || memberName == "ParseIso8601" || memberName == "parseiso8601") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                slots.resize(1);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_parse_iso8601), slots, 0);
+                            } else if (memberName == "formatIso8601" || memberName == "FormatIso8601" || memberName == "formatiso8601") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                slots.resize(1);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_format_iso8601), slots, 4);
                             } else if (memberName == "year" || memberName == "month" || memberName == "day" ||
                                        memberName == "hour" || memberName == "minute" || memberName == "second") {
                                 int64_t partId = 0;
