@@ -246,7 +246,7 @@ All modules are native C++26 implementations with no external packages. Each mod
 
 Global built-ins: `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `Range`.
 
-Production backend primitives include `sync.rwlock*` and `sync.waitGroup*` coordination, RFC 8439 `crypto.ChaCha20Poly1305Encrypt`/`Decrypt` authenticated encryption, and durable `io.WriteFileAtomic` (temp file, `fsync`, atomic rename, parent directory `fsync`).
+Production backend primitives include `sync.rwlock*` and `sync.waitGroup*` coordination, RFC 8439 `crypto.ChaCha20Poly1305Encrypt`/`Decrypt` authenticated encryption, SHA-512/HMAC-SHA-512/PBKDF2-SHA-512/HKDF-SHA-256/base64url interoperability helpers, strict RFC 3339 UTC `time.parseIso8601`/`formatIso8601`, and durable `io.WriteFileAtomic` (temp file, `fsync`, atomic rename, parent directory `fsync`).
 
 ### Capabilities and Resource Policy
 
@@ -275,7 +275,7 @@ The repository verification matrix includes:
 - **Installer suite**: 31 checks covering real source archive extraction, release build, atomic install, clean progress-bar output, bounded failure logs, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
 - **Algorithm backlog audit**: 5 checks covering the reconciled 245-case inventory, completed checkboxes, target existence under `examples/richcodesample/`, zero-pending todo status, documentation hygiene, and clean release execution of all 245 targets with exit 0 and zero `[FAIL]` output.
 - **Capability and process sandbox suite**: 8 checks across JIT, no-opt JIT, and evaluator modes covering monotonic capability masks, startup mask enforcement, per-job masks, environment scrubbing, explicit environment overrides, `no_new_privs`, rlimits, file-descriptor closure, and subprocess cleanup.
-- **Production stdlib expansion suite**: 7 checks covering read-write lock and wait-group concurrency behavior, RFC 8439 ChaCha20-Poly1305 vectors/roundtrips/tamper rejection, atomic durable file writes and cleanup, capability-denied atomic writes, grammar validation, and documentation coverage across JIT, no-opt JIT, and evaluator modes.
+- **Production stdlib expansion suite**: 9 checks covering read-write lock and wait-group concurrency behavior, RFC 8439 ChaCha20-Poly1305 vectors/roundtrips/tamper rejection, SHA-512/HMAC-SHA-512/PBKDF2-SHA-512/HKDF-SHA-256/base64url vectors, ISO-8601 UTC parsing/formatting/offset/leap-year/rejection behavior, atomic durable file writes and cleanup, capability-denied atomic writes, grammar validation, and documentation coverage across JIT and no-opt modes, with crypto also verified under the evaluator.
 - **Product harness suite**: 28 end-to-end checks against the real `/v1/jobs` service covering startup, health/readiness, bearer and API-key auth, request IDs, validation errors, durable interrupted/queued recovery, `202` creation, queue overload `429`, queued/running cancellation, idempotency replay, capability-zero worker execution, detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, and restart persistence.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
