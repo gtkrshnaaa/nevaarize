@@ -352,6 +352,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh stdlib               sync/crypto/JSON/time/atomic-IO expansion + property checks
   ./scripts/test.sh performance          strict-default and opt-in benchmark contract checks
   ./scripts/test.sh packaging            deterministic release archive, checksum, and extraction checks
+  ./scripts/test.sh lsp                  Language Server Protocol diagnostics, hover, completion checks
   ./scripts/test.sh product              durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
@@ -396,6 +397,7 @@ TEST SUITES
   tests/stdlib/       sync locks/waitgroups, AEAD/SHA-512/HKDF, JSON pointer/patch, property oracle, ISO-8601, atomic IO
   tests/performance/  strict-default and opt-in benchmark contract checks
   tests/packaging/    deterministic release archive, checksum, layout, extraction checks
+  tests/lsp/          framed JSON-RPC diagnostics, hover, completion, lifecycle checks
   tests/product/      durable /v1/jobs service auth, queue, cancel, restart suite
   tests/policy/       strict dependency guard self-tests
 
@@ -413,6 +415,7 @@ The full pipeline verifies:
 - JSON property oracle: 2/2 checks over 136 pointer cases and 75 merge cases across JIT/no-opt/evaluator;
 - performance benchmark contract: 2/2 checks for strict-default and opt-in category metric validation;
 - release packaging: 9/9 checks for archive/checksum/manifest metadata, extraction smoke/docs, deterministic rebuild, version override, and wiring;
+- LSP server: 9/9 checks for framing, initialize capabilities, diagnostics, didChange, hover, completion, unknown methods, and shutdown/exit;
 - durable /v1/jobs product API: 28/28 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
@@ -602,6 +605,8 @@ DOCUMENTATION SURFACES
   troubleshooting tutorial.
 - docs/RELEASE.md: deterministic local release packaging, archive layout,
   manifest/checksum verification, reproducibility, and Makefile package target.
+- docs/EDITORS.md: editor integration and `nevaarize lsp` protocol capabilities,
+  diagnostics, hover, completion, and framed stdio examples.
 - docs/PRODUCT_HARNESS.md and services/jobApi/service.nva: durable /v1/jobs
   API architecture, endpoints, configuration, persistence, and deployment.
 - todo/planned-uncompleted-work/: historical 245-case algorithm backlog, now

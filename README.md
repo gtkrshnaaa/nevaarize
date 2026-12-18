@@ -130,6 +130,7 @@ All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scrip
 ./scripts/test.sh stdlib            # Sync, crypto, JSON property, and durable IO expansion suite
 ./scripts/test.sh performance       # Strict-default and opt-in benchmark contract suite
 ./scripts/test.sh packaging         # Deterministic release archive, checksum, and extraction gate
+./scripts/test.sh lsp               # Language Server Protocol diagnostics, hover, completion gate
 ./scripts/test.sh product           # Durable /v1/jobs product API end-to-end suite
 ./scripts/test.sh validator         # Lexer/parser/grammar fixtures
 ./scripts/test.sh orchestrator      # Process supervision and policy gate
@@ -168,6 +169,7 @@ docker compose run --rm valgrind
 | `nevaarize --verify-jit file.nva` | Compare optimized JIT, no-opt JIT, and evaluator exit codes and output. |
 | `nevaarize docs [topic\|command]` | Print terminal documentation (`list`, `all`, `search`, `module <name>`, topics). |
 | `nevaarize guide [topic\|command]` | Alias for `nevaarize docs`. |
+| `nevaarize lsp` | Run the Language Server Protocol server over stdin/stdout for diagnostics, hover, and completion. |
 | `nevaarize -h`, `--help` | Print CLI usage summary. |
 | `nevaarize -v`, `--version` | Print version and build identity. |
 
@@ -285,6 +287,7 @@ The repository verification matrix includes:
 - **JSON property conformance suite**: 2 deterministic checks using independent Python RFC 6901 and RFC 7396 oracles over 136 pointer property cases and 75 merge-patch property cases across optimized JIT, no-opt JIT, and evaluator modes, including input immutability; wired into `./scripts/test.sh stdlib`, `all`, and full verification. The JSON fuzz target also exercises `PointerGet` and `MergePatch` on arbitrary parsed inputs.
 - **Performance benchmark contract suite**: 2 checks executing `languagebench/bench_nevaarize.nva` under strict-default and opt-in reassociation environments and validating finite positive metrics for Integer Add, Double Arith, String Concat, Array Push, and Struct Access; wired into `./scripts/test.sh performance`, `all`, and full verification.
 - **Release packaging suite**: 9 checks covering package CLI/help/error handling, manifest/checksum metadata, deterministic archive layout and modes, extracted binary version/smoke/canonical docs execution, byte-identical rebuild determinism, `--version` override naming, and Makefile/test/documentation wiring; wired into `./scripts/test.sh packaging`, `all`, and full verification.
+- **Language Server Protocol suite**: 9 checks covering CLI help advertisement, initialize capabilities, valid and syntax-error diagnostics, `didChange` clearing, module hover, alias method completion, unknown-method errors, and clean shutdown/exit lifecycle over framed stdio; wired into `./scripts/test.sh lsp`, `all`, and full verification.
 - **Product harness suite**: 28 end-to-end checks against the real `/v1/jobs` service covering startup, health/readiness, bearer and API-key auth, request IDs, validation errors, durable interrupted/queued recovery, `202` creation, queue overload `429`, queued/running cancellation, idempotency replay, capability-zero worker execution, detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, and restart persistence.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
@@ -400,6 +403,7 @@ See [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/or
 - **Internals and verification**: [docs/internals/README.md](docs/internals/README.md), [runtime contract](docs/internals/runtime-contract.md), [stability contract](docs/internals/stability-contract.md), [soundness model](docs/internals/soundness-model.md), [JIT architecture](docs/internals/jit-architecture.md), [testing and hardening status](docs/internals/testing-and-hardening-plan.md), [backend guide](docs/internals/backend-guide.md), [dependency policy](docs/internals/dependency-policy.md).
 - **Installation guide**: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 - **Release packaging guide**: [docs/RELEASE.md](docs/RELEASE.md).
+- **Editor integration and LSP**: [docs/EDITORS.md](docs/EDITORS.md).
 - **Product harness guide**: [docs/PRODUCT_HARNESS.md](docs/PRODUCT_HARNESS.md) and [`services/jobApi/service.nva`](services/jobApi/service.nva).
 - **Algorithm backlog record**: [todo/planned-uncompleted-work/README.md](todo/planned-uncompleted-work/README.md) and [245 completed cases](todo/planned-uncompleted-work/UNPROVISIONED_ALGORITHM_CASES.md).
 - **Getting started and language guides**: [docs/mddocs/GETTINGSTARTED.md](docs/mddocs/GETTINGSTARTED.md), [docs/mddocs/LANGUAGEREFERENCE.md](docs/mddocs/LANGUAGEREFERENCE.md).

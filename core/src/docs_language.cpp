@@ -265,6 +265,7 @@ TESTING AND VERIFICATION
   ./scripts/test.sh stdlib     sync/crypto/JSON/time/atomic-IO stdlib and property checks
   ./scripts/test.sh performance  strict-default and opt-in benchmark contract checks
   ./scripts/test.sh packaging    deterministic release packaging checks
+  ./scripts/test.sh lsp        Language Server Protocol diagnostics/completion checks
   ./scripts/test.sh product    durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh stability  clustered engine stability gate
   ./scripts/test.sh verify     full multi-layer verification pipeline
@@ -294,6 +295,7 @@ SYNOPSIS
   nevaarize -grammar <file.nva|directory> [more paths...]
   nevaarize docs [topic|command]
   nevaarize guide [topic|command]
+  nevaarize lsp
 
 OPTIONS
 -------
@@ -389,6 +391,17 @@ DOCS AND GUIDE COMMANDS
       Optional environment variable pointing to an explicit docs root.
       Canonical module files are read from $NEVAARIZE_DOCS_DIR/stdlib/<name>.md.
       If the variable is set to a missing directory, embedded summaries are used.
+
+LSP COMMAND
+-----------
+  nevaarize lsp
+      Run the Language Server Protocol server over stdin/stdout using
+      Content-Length framed JSON-RPC 2.0. Supports initialize, initialized,
+      shutdown, exit, textDocument/didOpen, didChange, didClose, hover, and
+      completion. Diagnostics come from the static validator; hover covers
+      keywords, builtins, stdlib modules, and identifiers; completion covers
+      global names and stdlib methods after module aliases. Editor setup is
+      documented in docs/EDITORS.md.
 
 EXIT CODES
 ----------
