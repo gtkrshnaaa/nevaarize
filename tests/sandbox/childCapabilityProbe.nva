@@ -1,0 +1,14 @@
+import stdlib harness as h
+import stdlib io as io
+
+initial = h.capabilities()
+raiseAttempt = h.setCapabilities(15)
+afterRaise = h.capabilities()
+readOk = len(io.ReadFile("/proc/self/status")) > 0
+writeDenied = io.WriteFile("/tmp/nva_sandbox_child_write", "denied")
+
+if (initial == 1 and raiseAttempt == 1 and afterRaise == 1 and readOk and writeDenied == 0) {
+    print("[PASS] childCapabilityProbe")
+} else {
+    print("[FAIL] childCapabilityProbe", initial, raiseAttempt, afterRaise, readOk, writeDenied)
+}

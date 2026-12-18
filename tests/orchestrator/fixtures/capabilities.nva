@@ -1,5 +1,6 @@
 import stdlib orchestrator as orch
 import stdlib harness as h
+import stdlib system as sys
 
 func check(ok, label) {
     if (ok) {
@@ -9,32 +10,33 @@ func check(ok, label) {
     }
 }
 
-h.setCapabilities(0)
-check(orch.create("/bin/sh", ["-c", "exit 0"]) == -1, "caps-none-create-denied")
-h.setCapabilities(1)
-check(orch.create("/bin/sh", ["-c", "exit 0"]) == -1, "caps-read-only-create-denied")
-h.setCapabilities(2)
-check(orch.create("/bin/sh", ["-c", "exit 0"]) == -1, "caps-write-only-create-denied")
-h.setCapabilities(8)
-check(orch.create("/bin/sh", ["-c", "exit 0"]) == -1, "caps-env-only-create-denied")
+sys.setEnv("ORCH_SECRET", "parent-secret")
 
-h.setCapabilities(3)
-j1 = orch.create("/bin/sh", ["-c", "printf '%s' \"$CAP_TEST\""])
-check(j1 > 0, "caps-rw-create")
-check(orch.setEnv(j1, "CAP_TEST", "denied") == 0, "caps-rw-env-denied")
-check(orch.setCwd(j1, "/tmp") == 1, "caps-rw-cwd-allowed")
-check(orch.start(j1) == 1, "caps-rw-start")
+j1 = orch.create("/bin/sh", ["-c", "printf '%s|%s|%s' \"$CAP_TEST\" \"$ORCH_SECRET\" \"$NEVAARIZE_CAPABILITY_MASK\""])
+check(j1 > 0, "caps-create")
+check(orch.setCapabilities(j1, 7) == 7, "caps-job-mask-set")
+check(orch.setCapabilities(j1, -1) == -1, "caps-job-mask-negative")
+check(orch.setCapabilities(999999, 0) == -1, "caps-job-mask-invalid-handle")
+check(orch.setEnv(j1, "CAP_TEST", "explicit") == 1, "caps-env-set")
+check(orch.setEnv(j1, "NEVAARIZE_CAPABILITY_MASK", "15") == 0, "caps-reserved-env-rejected")
+check(orch.start(j1) == 1, "caps-job-start")
 st1 = orch.wait(j1, 2000)
-check(st1["state"] == "exited" and st1["exitCode"] == 0, "caps-rw-status")
-check(orch.readStdout(j1, -1) == "", "caps-rw-output")
+out1 = orch.readStdout(j1, -1)
+check(st1["state"] == "exited" and st1["exitCode"] == 0, "caps-job-status")
+check(out1 == "explicit||7", "caps-child-env-scrubbed-and-mask-applied")
 orch.close(j1)
 
-h.setCapabilities(11)
-j2 = orch.create("/bin/sh", ["-c", "printf '%s' \"$CAP_TEST\""])
-check(j2 > 0 and orch.setEnv(j2, "CAP_TEST", "allowed") == 1, "caps-env-set-allowed")
-orch.start(j2)
-st2 = orch.wait(j2, 2000)
-check(st2["state"] == "exited" and orch.readStdout(j2, -1) == "allowed", "caps-env-output")
+j2 = orch.create("/proc/self/exe", ["tests/sandbox/childCapabilityProbe.nva"])
+check(j2 > 0, "caps-probe-create")
+check(orch.setCapabilities(j2, 1) == 1, "caps-probe-mask-set")
+check(orch.start(j2) == 1, "caps-probe-start")
+st2 = orch.wait(j2, 5000)
+out2 = orch.readStdout(j2, -1)
+check(st2["state"] == "exited" and st2["exitCode"] == 0 and out2 == "[PASS] childCapabilityProbe\n", "caps-child-cannot-raise")
 orch.close(j2)
-h.setCapabilities(15)
+
+h.setCapabilities(0)
+check(h.capabilities() == 0, "caps-parent-drop")
+check(h.setCapabilities(15) == 0, "caps-parent-cannot-raise")
+check(orch.create("/bin/sh", ["-c", "exit 0"]) == -1, "caps-none-create-denied")
 print("[PASS] orchestrator-capabilities-done")

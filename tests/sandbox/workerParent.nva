@@ -1,0 +1,8 @@
+import stdlib harness as h
+
+result = h.runWorker("tests/sandbox/workerProbe.nva", "", 5000)
+if (result["exitCode"] == 0 and result["stdout"] == "[PASS] workerSandboxProbe\n") {
+    print("[PASS] workerSandboxParent")
+} else {
+    print("[FAIL] workerSandboxParent", result["exitCode"], len(result["stdout"]), len(result["stderr"]))
+}

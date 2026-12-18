@@ -1,0 +1,23 @@
+import stdlib harness as h
+import stdlib io as io
+import stdlib string as s
+
+initial = h.capabilities()
+raiseAttempt = h.setCapabilities(15)
+afterRaise = h.capabilities()
+secretValue = h.env("NVA_PARENT_SECRET")
+pathValue = h.env("PATH")
+status = io.ReadFile("/proc/self/status")
+noNewPrivs = s.contains(status, "NoNewPrivs:\t1")
+readOk = len(status) > 0
+writeDenied = io.WriteFile("/tmp/nva_sandbox_worker_write", "denied")
+
+if (initial == 9 and raiseAttempt == 9 and afterRaise == 9 and secretValue == "") {
+    if (len(pathValue) > 0 and noNewPrivs == 1 and readOk and writeDenied == 0) {
+        print("[PASS] workerSandboxProbe")
+    } else {
+        print("[FAIL] workerSandboxProbe", len(pathValue), noNewPrivs, readOk, writeDenied)
+    }
+} else {
+    print("[FAIL] workerSandboxProbe", initial, raiseAttempt, afterRaise, len(secretValue))
+}

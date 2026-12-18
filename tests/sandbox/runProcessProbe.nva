@@ -1,0 +1,11 @@
+import stdlib system as sys
+
+sys.setEnv("NVA_PARENT_SECRET", "parent-secret")
+command = "printf '%s|%s|%s' \"$NEVAARIZE_CAPABILITY_MASK\" \"${NVA_PARENT_SECRET:-unset}\" \"$(grep -c 'NoNewPrivs:[[:space:]]*1' /proc/self/status)\""
+result = sys.runProcess("/bin/sh", ["-c", command], "", 3000)
+expected = "15|unset|1"
+if (result["exitCode"] == 0 and result["stdout"] == expected) {
+    print("[PASS] runProcessSandboxProbe")
+} else {
+    print("[FAIL] runProcessSandboxProbe", result["exitCode"], result["stdout"], result["stderr"])
+}

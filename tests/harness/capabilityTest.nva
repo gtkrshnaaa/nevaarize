@@ -2,23 +2,35 @@ import stdlib harness as h
 import stdlib io as io
 
 initialCapabilities = h.capabilities()
+readAllowed = len(io.ReadFile("/proc/self/status")) > 0
+envAllowed = h.env("NEVAARIZE_TEST_ENV")
+
+h.setCapabilities(7)
+dropped = h.capabilities()
+readStillAllowed = len(io.ReadFile("/proc/self/status")) > 0
+envDenied = h.env("NEVAARIZE_TEST_ENV")
+raiseAttempt = h.setCapabilities(15)
+afterRaise = h.capabilities()
+envStillDenied = h.env("NEVAARIZE_TEST_ENV")
+
 h.setCapabilities(0)
 zeroCapabilities = h.capabilities()
-readDenied = io.ReadFile("README.md")
+raiseAgain = h.setCapabilities(15)
+afterRaiseAgain = h.capabilities()
+readDenied = io.ReadFile("/proc/self/status")
 writeDenied = io.WriteFile("/tmp/nva_capability_test", "denied")
-existsDenied = io.FileExists("README.md")
-envDenied = h.env("NEVAARIZE_TEST_ENV")
+existsDenied = io.FileExists("/proc/self/status")
 
-h.setCapabilities(8)
-envAllowed = h.env("NEVAARIZE_TEST_ENV")
-readStillDenied = io.ReadFile("README.md")
-
-if (initialCapabilities == 15 && zeroCapabilities == 0 && readDenied == "" && writeDenied == 0 && existsDenied == 0 && envDenied == "") {
-    if (envAllowed == "ok" && readStillDenied == "") {
-        print("[PASS] capabilityTest")
+if (initialCapabilities == 15 && readAllowed && envAllowed == "ok") {
+    if (dropped == 7 && readStillAllowed && envDenied == "" && raiseAttempt == 7 && afterRaise == 7 && envStillDenied == "") {
+        if (zeroCapabilities == 0 && raiseAgain == 0 && afterRaiseAgain == 0 && readDenied == "" && writeDenied == 0 && existsDenied == 0) {
+            print("[PASS] capabilityTest")
+        } else {
+            print("[FAIL] capability zero state")
+        }
     } else {
-        print("[FAIL] capability select bits")
+        print("[FAIL] capability monotonic drop")
     }
 } else {
-    print("[FAIL] capability default or deny")
+    print("[FAIL] capability default or allow")
 }

@@ -1,0 +1,20 @@
+import stdlib harness as h
+import stdlib io as io
+
+initialCapabilities = h.capabilities()
+readAllowed = len(io.ReadFile("/proc/self/status")) > 0
+writeDenied = io.WriteFile("/tmp/nva_capability_startup_write", "denied")
+envDenied = h.env("NEVAARIZE_TEST_ENV")
+raiseAttempt = h.setCapabilities(15)
+afterRaise = h.capabilities()
+readStillAllowed = len(io.ReadFile("/proc/self/status")) > 0
+
+if (initialCapabilities == 1 && readAllowed && writeDenied == 0 && envDenied == "") {
+    if (raiseAttempt == 1 && afterRaise == 1 && readStillAllowed) {
+        print("[PASS] capabilityStartupTest")
+    } else {
+        print("[FAIL] startup capability mask raise denial")
+    }
+} else {
+    print("[FAIL] startup capability mask")
+}

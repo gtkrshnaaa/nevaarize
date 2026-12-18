@@ -1,0 +1,18 @@
+import stdlib orchestrator as orch
+import stdlib system as sys
+
+sys.setEnv("NVA_PARENT_SECRET", "parent-secret")
+command = "printf '%s|%s|%s|%s|%s|%s' \"$NEVAARIZE_CAPABILITY_MASK\" \"${NVA_PARENT_SECRET:-unset}\" \"${NVA_EXPLICIT:-unset}\" \"$(grep -c 'NoNewPrivs:[[:space:]]*1' /proc/self/status)\" \"$(ulimit -n)\" \"$(ulimit -c)\""
+job = orch.create("/bin/sh", ["-c", command])
+mask = orch.setCapabilities(job, 0)
+envSet = orch.setEnv(job, "NVA_EXPLICIT", "allowed")
+orch.start(job)
+st = orch.wait(job, 3000)
+out = orch.readStdout(job, -1)
+orch.close(job)
+expected = "0|unset|allowed|1|256|0"
+if (mask == 0 and envSet == 1 and st["state"] == "exited" and st["exitCode"] == 0 and out == expected) {
+    print("[PASS] orchestratorSandboxProbe")
+} else {
+    print("[FAIL] orchestratorSandboxProbe", mask, envSet, st["exitCode"], out)
+}

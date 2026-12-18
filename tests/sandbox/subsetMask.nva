@@ -1,0 +1,13 @@
+import stdlib orchestrator as orch
+
+job = orch.create("/bin/sh", ["-c", "printf '%s' \"$NEVAARIZE_CAPABILITY_MASK\""])
+effective = orch.setCapabilities(job, 15)
+orch.start(job)
+st = orch.wait(job, 3000)
+out = orch.readStdout(job, -1)
+orch.close(job)
+if (effective == 3 and st["state"] == "exited" and st["exitCode"] == 0 and out == "3") {
+    print("[PASS] subsetMask")
+} else {
+    print("[FAIL] subsetMask", effective, st["exitCode"], out)
+}

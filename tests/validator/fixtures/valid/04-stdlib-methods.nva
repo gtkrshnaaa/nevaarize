@@ -396,6 +396,7 @@ func exerciseOrchestrator() {
     orc.create()
     orc.setcwd()
     orc.setenv()
+    orc.setcapabilities()
     orc.settimeout()
     orc.setmaxoutputbytes()
     orc.setcanceltoken()
