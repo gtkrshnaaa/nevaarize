@@ -154,6 +154,51 @@ class OneShotResponseServer(threading.Thread):
         self.join(timeout=2)
 
 
+class ScriptedResponseServer(threading.Thread):
+    def __init__(self, responses: list[bytes]) -> None:
+        super().__init__(daemon=True)
+        self.responses = responses
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(4)
+        self.sock.settimeout(0.2)
+        self.port = int(self.sock.getsockname()[1])
+        self.stop = threading.Event()
+
+    def run(self) -> None:
+        for response in self.responses:
+            while not self.stop.is_set():
+                try:
+                    conn, _ = self.sock.accept()
+                except socket.timeout:
+                    continue
+                except OSError:
+                    return
+                try:
+                    conn.settimeout(1.0)
+                    data = b""
+                    while b"\r\n\r\n" not in data:
+                        part = conn.recv(4096)
+                        if not part:
+                            break
+                        data += part
+                    conn.sendall(response)
+                except OSError:
+                    pass
+                finally:
+                    conn.close()
+                break
+
+    def close(self) -> None:
+        self.stop.set()
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        self.join(timeout=2)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Nevaarize backend readiness gate")
     parser.add_argument("--bin", default="./bin/nevaarize")
@@ -439,6 +484,140 @@ print("timeout=" + r["status"] + ":" + r["error"])
             chunked_server.close()
             large_server.close()
             slow_server.close()
+
+        # HTTP client keep-alive reuse, stale connection recovery, and strict framing.
+        reuse_source = """import stdlib http as http
+
+own = http.Server(0)
+http.Route(own, "GET", "/ping", "pong")
+ownPort = http.ListenAsync(own)
+base = "http://127.0.0.1:" + ownPort
+ok = 1
+i = 0
+while (i < 5) {
+    r = http.Get(base + "/ping")
+    if (r["status"] != 200 or r["body"] != "pong" or r["error"] != "") {
+        ok = 0
+    }
+    i = i + 1
+}
+stats = http.Stats(own)
+print("reuse=" + stats["accepted"] + ":" + stats["completed"] + ":" + ok)
+print("stopped=" + http.Stop(own))
+"""
+        rc, out, err, _ = run_script(binary, tmp, "client-reuse", reuse_source,
+                                     {"NEVAARIZE_HTTP_CLIENT_KEEPALIVE": "1"})
+        lines = out.splitlines()
+        ok = rc == 0 and len(lines) >= 2 and lines[0] == "reuse=1:5:1" and lines[1] == "stopped=1"
+        record("HTTP client keep-alive reuses one connection for sequential requests", ok,
+               "" if ok else f"rc={rc} out={out!r} err={err[:160]!r}")
+
+        rc, out, err, _ = run_script(binary, tmp, "client-reuse-off", reuse_source,
+                                     {"NEVAARIZE_HTTP_CLIENT_KEEPALIVE": "0"})
+        lines = out.splitlines()
+        ok = rc == 0 and len(lines) >= 2 and lines[0] == "reuse=5:5:1" and lines[1] == "stopped=1"
+        record("HTTP client keep-alive disable uses a new connection per request", ok,
+               "" if ok else f"rc={rc} out={out!r} err={err[:160]!r}")
+
+        stale_server = ScriptedResponseServer([
+            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: keep-alive\r\n\r\nfirst",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nsecond",
+        ])
+        stale_server.start()
+        try:
+            stale_source = f"""import stdlib http as http
+r1 = http.Get("http://127.0.0.1:{stale_server.port}/one")
+r2 = http.Get("http://127.0.0.1:{stale_server.port}/two")
+print("stale=" + r1["status"] + ":" + r1["body"] + ":" + r2["status"] + ":" + r2["body"] + ":" + r2["error"])
+"""
+            rc, out, err, _ = run_script(binary, tmp, "client-stale", stale_source,
+                                         {"NEVAARIZE_HTTP_CLIENT_KEEPALIVE": "1"})
+            ok = rc == 0 and out == "stale=200:first:200:second:"
+            record("HTTP client discards stale pooled connections safely", ok,
+                   "" if ok else f"rc={rc} out={out!r} err={err[:160]!r}")
+        finally:
+            stale_server.close()
+
+        framing_cases = [
+            ("conflicting transfer-encoding and content-length",
+             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n"
+             b"Connection: close\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+             "Conflicting Transfer-Encoding and Content-Length"),
+            ("duplicate content-length",
+             b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n"
+             b"Connection: close\r\n\r\nhello",
+             "Duplicate Content-Length"),
+            ("unsupported transfer-encoding",
+             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\nConnection: close\r\n\r\nhello",
+             "Unsupported Transfer-Encoding"),
+        ]
+        framing_failures: list[str] = []
+        for index, (label, payload, expected_error) in enumerate(framing_cases):
+            server = ScriptedResponseServer([payload])
+            server.start()
+            try:
+                source = f"""import stdlib http as http
+r = http.Get("http://127.0.0.1:{server.port}/bad")
+print("framing=" + r["status"] + ":" + r["error"])
+"""
+                rc, out, err, _ = run_script(binary, tmp, f"client-framing-{index}", source,
+                                             {"NEVAARIZE_HTTP_CLIENT_KEEPALIVE": "1"})
+                ok = rc == 0 and out.startswith("framing=0:") and expected_error in out
+                if not ok:
+                    framing_failures.append(f"{label}: rc={rc} out={out!r} err={err[:120]!r}")
+            finally:
+                server.close()
+        record("HTTP client rejects conflicting response framing", not framing_failures,
+               "; ".join(framing_failures[:2]))
+
+        malformed_cases = [
+            ("malformed status", b"NOTHTTP 200 OK\r\nContent-Length: 0\r\n\r\n",
+             "Malformed HTTP response status line"),
+            ("malformed header", b"HTTP/1.1 200 OK\r\nBadHeader\r\nContent-Length: 0\r\n\r\n",
+             "Malformed HTTP response header"),
+            ("truncated body",
+             b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhi",
+             "Truncated HTTP response body"),
+            ("trailing bytes",
+             b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nokEXTRA",
+             "Unexpected trailing bytes"),
+        ]
+        malformed_failures: list[str] = []
+        for index, (label, payload, expected_error) in enumerate(malformed_cases):
+            server = ScriptedResponseServer([payload])
+            server.start()
+            try:
+                source = f"""import stdlib http as http
+r = http.Get("http://127.0.0.1:{server.port}/bad")
+print("malformed=" + r["status"] + ":" + r["error"])
+"""
+                rc, out, err, _ = run_script(binary, tmp, f"client-malformed-{index}", source,
+                                             {"NEVAARIZE_HTTP_CLIENT_KEEPALIVE": "1"})
+                ok = rc == 0 and out.startswith("malformed=0:") and expected_error in out
+                if not ok:
+                    malformed_failures.append(f"{label}: rc={rc} out={out!r} err={err[:120]!r}")
+            finally:
+                server.close()
+        record("HTTP client rejects malformed and truncated responses", not malformed_failures,
+               "; ".join(malformed_failures[:2]))
+
+        header_server = ScriptedResponseServer([
+            b"HTTP/1.1 200 OK\r\nX-Long: " + b"a" * 200 +
+            b"\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+        ])
+        header_server.start()
+        try:
+            header_source = f"""import stdlib http as http
+r = http.Get("http://127.0.0.1:{header_server.port}/headers")
+print("header=" + r["status"] + ":" + r["error"])
+"""
+            rc, out, err, _ = run_script(binary, tmp, "client-header-limit", header_source,
+                                         {"NEVAARIZE_HTTP_MAX_HEADER_BYTES": "64"})
+            ok = rc == 0 and out.startswith("header=0:") and "headers exceed" in out
+            record("HTTP client enforces response header size limit", ok,
+                   "" if ok else f"rc={rc} out={out!r} err={err[:160]!r}")
+        finally:
+            header_server.close()
 
         # Limits, slow-client timeout, and connection overload protection.
         limit_proc, limit_port, limit_err = start_fixture(binary, {
