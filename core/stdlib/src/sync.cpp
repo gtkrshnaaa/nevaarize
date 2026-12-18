@@ -1,6 +1,8 @@
 #include "sync.hpp"
 #include "runtime_policy.hpp"
 
+#include <limits>
+
 namespace nevaarize {
 namespace stdlib {
 
@@ -14,6 +16,12 @@ bool SyncRuntime::capacityAvailable(size_t totalHandles) const {
     return limit == 0 || totalHandles < limit;
 }
 
+bool SyncRuntime::canAllocateLocked() const {
+    size_t total = mutexes.size() + semaphores.size() + channels.size() +
+        cancellations.size() + atomics.size() + rwlocks.size() + waitGroups.size();
+    return capacityAvailable(total);
+}
+
 template <typename T>
 std::shared_ptr<T> SyncRuntime::lookup(const std::unordered_map<int64_t, std::shared_ptr<T>>& table,
                                        int64_t handle) const {
@@ -25,8 +33,7 @@ std::shared_ptr<T> SyncRuntime::lookup(const std::unordered_map<int64_t, std::sh
 int64_t SyncRuntime::mutexCreate() {
     auto entry = std::make_shared<MutexEntry>();
     std::lock_guard<std::mutex> lock(mapMutex);
-    if (!capacityAvailable(mutexes.size() + semaphores.size() + channels.size() +
-                           cancellations.size() + atomics.size())) return -1;
+    if (!canAllocateLocked()) return -1;
     int64_t handle = nextHandle++;
     mutexes.emplace(handle, std::move(entry));
     return handle;
@@ -67,8 +74,7 @@ int64_t SyncRuntime::semCreate(int64_t initial) {
     auto entry = std::make_shared<SemEntry>();
     entry->count = initial;
     std::lock_guard<std::mutex> lock(mapMutex);
-    if (!capacityAvailable(mutexes.size() + semaphores.size() + channels.size() +
-                           cancellations.size() + atomics.size())) return -1;
+    if (!canAllocateLocked()) return -1;
     int64_t handle = nextHandle++;
     semaphores.emplace(handle, std::move(entry));
     return handle;
@@ -118,8 +124,7 @@ int64_t SyncRuntime::channelCreate(int64_t capacity) {
     auto entry = std::make_shared<ChannelEntry>();
     entry->capacity = static_cast<size_t>(capacity);
     std::lock_guard<std::mutex> lock(mapMutex);
-    if (!capacityAvailable(mutexes.size() + semaphores.size() + channels.size() +
-                           cancellations.size() + atomics.size())) return -1;
+    if (!canAllocateLocked()) return -1;
     int64_t handle = nextHandle++;
     channels.emplace(handle, std::move(entry));
     return handle;
@@ -192,8 +197,7 @@ int64_t SyncRuntime::channelSize(int64_t handle) {
 int64_t SyncRuntime::cancelCreate() {
     auto entry = std::make_shared<CancelEntry>();
     std::lock_guard<std::mutex> lock(mapMutex);
-    if (!capacityAvailable(mutexes.size() + semaphores.size() + channels.size() +
-                           cancellations.size() + atomics.size())) return -1;
+    if (!canAllocateLocked()) return -1;
     int64_t handle = nextHandle++;
     cancellations.emplace(handle, std::move(entry));
     return handle;
@@ -220,8 +224,7 @@ int64_t SyncRuntime::atomicCreate(int64_t initial) {
     auto entry = std::make_shared<AtomicEntry>();
     entry->value.store(initial);
     std::lock_guard<std::mutex> lock(mapMutex);
-    if (!capacityAvailable(mutexes.size() + semaphores.size() + channels.size() +
-                           cancellations.size() + atomics.size())) return -1;
+    if (!canAllocateLocked()) return -1;
     int64_t handle = nextHandle++;
     atomics.emplace(handle, std::move(entry));
     return handle;
@@ -250,6 +253,138 @@ int64_t SyncRuntime::atomicCompareSwap(int64_t handle, int64_t expected, int64_t
     if (!entry) return 0;
     int64_t current = expected;
     return entry->value.compare_exchange_strong(current, desired) ? 1 : 0;
+}
+
+int64_t SyncRuntime::rwlockCreate() {
+    auto entry = std::make_shared<RwLockEntry>();
+    std::lock_guard<std::mutex> lock(mapMutex);
+    if (!canAllocateLocked()) return -1;
+    int64_t handle = nextHandle++;
+    rwlocks.emplace(handle, std::move(entry));
+    return handle;
+}
+
+int64_t SyncRuntime::rwlockLockRead(int64_t handle) {
+    auto entry = lookup(rwlocks, handle);
+    if (!entry) return 0;
+    entry->mutex.lock_shared();
+    entry->readers.fetch_add(1, std::memory_order_relaxed);
+    return 1;
+}
+
+int64_t SyncRuntime::rwlockLockWrite(int64_t handle) {
+    auto entry = lookup(rwlocks, handle);
+    if (!entry) return 0;
+    entry->mutex.lock();
+    entry->writer.store(true, std::memory_order_release);
+    return 1;
+}
+
+int64_t SyncRuntime::rwlockUnlockRead(int64_t handle) {
+    auto entry = lookup(rwlocks, handle);
+    if (!entry) return 0;
+    int64_t current = entry->readers.load(std::memory_order_acquire);
+    while (current > 0) {
+        if (entry->readers.compare_exchange_weak(
+                current, current - 1, std::memory_order_acq_rel, std::memory_order_acquire)) {
+            entry->mutex.unlock_shared();
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int64_t SyncRuntime::rwlockUnlockWrite(int64_t handle) {
+    auto entry = lookup(rwlocks, handle);
+    if (!entry) return 0;
+    if (!entry->writer.exchange(false, std::memory_order_acq_rel)) return 0;
+    entry->mutex.unlock();
+    return 1;
+}
+
+int64_t SyncRuntime::rwlockFree(int64_t handle) {
+    std::lock_guard<std::mutex> lock(mapMutex);
+    auto it = rwlocks.find(handle);
+    if (it == rwlocks.end()) return 0;
+    if (it->second->readers.load(std::memory_order_acquire) != 0 ||
+        it->second->writer.load(std::memory_order_acquire)) {
+        return 0;
+    }
+    rwlocks.erase(it);
+    return 1;
+}
+
+int64_t SyncRuntime::rwlockIsLocked(int64_t handle) {
+    auto entry = lookup(rwlocks, handle);
+    if (!entry) return 0;
+    return (entry->readers.load(std::memory_order_acquire) > 0 ||
+            entry->writer.load(std::memory_order_acquire)) ? 1 : 0;
+}
+
+int64_t SyncRuntime::waitGroupCreate() {
+    auto entry = std::make_shared<WaitGroupEntry>();
+    std::lock_guard<std::mutex> lock(mapMutex);
+    if (!canAllocateLocked()) return -1;
+    int64_t handle = nextHandle++;
+    waitGroups.emplace(handle, std::move(entry));
+    return handle;
+}
+
+int64_t SyncRuntime::waitGroupAdd(int64_t handle, int64_t delta) {
+    auto entry = lookup(waitGroups, handle);
+    if (!entry) return 0;
+    std::lock_guard<std::mutex> lock(entry->mutex);
+    if (entry->closed) return 0;
+    if (delta < 0) {
+        if (delta < -entry->count) return 0;
+    } else if (delta > 0 && entry->count > std::numeric_limits<int64_t>::max() - delta) {
+        return 0;
+    }
+    entry->count += delta;
+    if (entry->count == 0) entry->cv.notify_all();
+    return 1;
+}
+
+int64_t SyncRuntime::waitGroupDone(int64_t handle) {
+    auto entry = lookup(waitGroups, handle);
+    if (!entry) return 0;
+    std::lock_guard<std::mutex> lock(entry->mutex);
+    if (entry->closed || entry->count <= 0) return 0;
+    --entry->count;
+    if (entry->count == 0) entry->cv.notify_all();
+    return 1;
+}
+
+int64_t SyncRuntime::waitGroupWait(int64_t handle) {
+    auto entry = lookup(waitGroups, handle);
+    if (!entry) return 0;
+    std::unique_lock<std::mutex> lock(entry->mutex);
+    entry->cv.wait(lock, [&]() { return entry->closed || entry->count == 0; });
+    return (!entry->closed && entry->count == 0) ? 1 : 0;
+}
+
+int64_t SyncRuntime::waitGroupCount(int64_t handle) {
+    auto entry = lookup(waitGroups, handle);
+    if (!entry) return -1;
+    std::lock_guard<std::mutex> lock(entry->mutex);
+    return entry->count;
+}
+
+int64_t SyncRuntime::waitGroupFree(int64_t handle) {
+    std::shared_ptr<WaitGroupEntry> entry;
+    {
+        std::lock_guard<std::mutex> lock(mapMutex);
+        auto it = waitGroups.find(handle);
+        if (it == waitGroups.end()) return 0;
+        entry = it->second;
+        waitGroups.erase(it);
+    }
+    {
+        std::lock_guard<std::mutex> lock(entry->mutex);
+        entry->closed = true;
+    }
+    entry->cv.notify_all();
+    return 1;
 }
 
 } // namespace stdlib

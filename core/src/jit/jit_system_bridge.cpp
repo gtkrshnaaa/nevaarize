@@ -393,3 +393,68 @@ extern "C" int64_t jit_sync_atomic_cas(int64_t handle, int64_t expected, int64_t
     JITExecutionGuard guard;
     return SyncRuntime::instance().atomicCompareSwap(handle, expected, desired);
 }
+
+extern "C" int64_t jit_sync_rwlock_create() {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().rwlockCreate();
+}
+
+extern "C" int64_t jit_sync_rwlock_lock_read(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().rwlockLockRead(handle);
+}
+
+extern "C" int64_t jit_sync_rwlock_lock_write(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().rwlockLockWrite(handle);
+}
+
+extern "C" int64_t jit_sync_rwlock_unlock_read(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().rwlockUnlockRead(handle);
+}
+
+extern "C" int64_t jit_sync_rwlock_unlock_write(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().rwlockUnlockWrite(handle);
+}
+
+extern "C" int64_t jit_sync_rwlock_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().rwlockFree(handle);
+}
+
+extern "C" int64_t jit_sync_rwlock_is_locked(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().rwlockIsLocked(handle);
+}
+
+extern "C" int64_t jit_sync_waitgroup_create() {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().waitGroupCreate();
+}
+
+extern "C" int64_t jit_sync_waitgroup_add(int64_t handle, int64_t delta) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().waitGroupAdd(handle, delta);
+}
+
+extern "C" int64_t jit_sync_waitgroup_done(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().waitGroupDone(handle);
+}
+
+extern "C" int64_t jit_sync_waitgroup_wait(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().waitGroupWait(handle);
+}
+
+extern "C" int64_t jit_sync_waitgroup_count(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().waitGroupCount(handle);
+}
+
+extern "C" int64_t jit_sync_waitgroup_free(int64_t handle) {
+    JITExecutionGuard guard;
+    return SyncRuntime::instance().waitGroupFree(handle);
+}

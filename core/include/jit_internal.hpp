@@ -596,6 +596,10 @@ extern "C" void* jit_crypto_pbkdf2_hmac_sha256(void* passwordPtr, void* saltPtr,
 extern "C" void* jit_crypto_pbkdf2_hmac_sha256_hex(void* passwordPtr, void* saltPtr,
                                                    int64_t iterations, int64_t length);
 extern "C" int64_t jit_crypto_constant_time_equal(void* leftPtr, void* rightPtr);
+extern "C" void* jit_crypto_chacha20_poly1305_encrypt(void* keyPtr, void* noncePtr,
+                                                     void* plaintextPtr, void* aadPtr);
+extern "C" void* jit_crypto_chacha20_poly1305_decrypt(void* keyPtr, void* noncePtr,
+                                                     void* ciphertextPtr, void* aadPtr);
 extern "C" void* jit_crypto_hex_encode(void* dataPtr);
 extern "C" void* jit_crypto_hex_decode(void* textPtr);
 extern "C" void* jit_crypto_base64_encode(void* dataPtr);
@@ -645,6 +649,7 @@ extern "C" void* jit_csv_parse_string(const char* csvContent);
 extern "C" void* jit_io_read_file(const char* path);
 extern "C" int64_t jit_io_write_file(const char* path, const char* content);
 extern "C" int64_t jit_io_append_file(const char* path, const char* content);
+extern "C" int64_t jit_io_write_file_atomic(const char* path, const char* content);
 extern "C" int64_t jit_io_file_exists(const char* path);
 extern "C" void* jit_io_read_line();
 extern "C" void* jit_io_input(const char* prompt);
@@ -800,6 +805,19 @@ extern "C" int64_t jit_sync_atomic_add(int64_t handle, int64_t delta);
 extern "C" int64_t jit_sync_atomic_get(int64_t handle);
 extern "C" int64_t jit_sync_atomic_set(int64_t handle, int64_t value);
 extern "C" int64_t jit_sync_atomic_cas(int64_t handle, int64_t expected, int64_t desired);
+extern "C" int64_t jit_sync_rwlock_create();
+extern "C" int64_t jit_sync_rwlock_lock_read(int64_t handle);
+extern "C" int64_t jit_sync_rwlock_lock_write(int64_t handle);
+extern "C" int64_t jit_sync_rwlock_unlock_read(int64_t handle);
+extern "C" int64_t jit_sync_rwlock_unlock_write(int64_t handle);
+extern "C" int64_t jit_sync_rwlock_free(int64_t handle);
+extern "C" int64_t jit_sync_rwlock_is_locked(int64_t handle);
+extern "C" int64_t jit_sync_waitgroup_create();
+extern "C" int64_t jit_sync_waitgroup_add(int64_t handle, int64_t delta);
+extern "C" int64_t jit_sync_waitgroup_done(int64_t handle);
+extern "C" int64_t jit_sync_waitgroup_wait(int64_t handle);
+extern "C" int64_t jit_sync_waitgroup_count(int64_t handle);
+extern "C" int64_t jit_sync_waitgroup_free(int64_t handle);
 
 extern "C" int64_t jit_orch_create(const char* program, void* argsPtr);
 extern "C" int64_t jit_orch_set_cwd(int64_t handle, const char* path);

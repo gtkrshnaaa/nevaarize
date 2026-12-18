@@ -1240,6 +1240,14 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             if (lowerMethod == "hexencode") {
                 return Value::fromString(nevaarize::stdlib::hexEncode(argBytes(0)));
             }
+            if (lowerMethod == "chacha20poly1305encrypt") {
+                return Value::fromString(nevaarize::stdlib::chacha20Poly1305Encrypt(
+                    argBytes(0), argBytes(1), argBytes(2), argBytes(3)));
+            }
+            if (lowerMethod == "chacha20poly1305decrypt") {
+                return Value::fromString(nevaarize::stdlib::chacha20Poly1305Decrypt(
+                    argBytes(0), argBytes(1), argBytes(2), argBytes(3)));
+            }
             if (lowerMethod == "hexdecode") {
                 std::string out;
                 if (!nevaarize::stdlib::hexDecode(argBytes(0), out)) {
@@ -1366,6 +1374,19 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "atomicget") return Value::fromInt(runtime.atomicGet(argInt(0)));
         if (lowerMethod == "atomicset") return Value::fromInt(runtime.atomicSet(argInt(0), argInt(1)));
         if (lowerMethod == "atomiccas") return Value::fromInt(runtime.atomicCompareSwap(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "rwlockcreate") return Value::fromInt(runtime.rwlockCreate());
+        if (lowerMethod == "rwlocklockread") return Value::fromInt(runtime.rwlockLockRead(argInt(0)));
+        if (lowerMethod == "rwlocklockwrite") return Value::fromInt(runtime.rwlockLockWrite(argInt(0)));
+        if (lowerMethod == "rwlockunlockread") return Value::fromInt(runtime.rwlockUnlockRead(argInt(0)));
+        if (lowerMethod == "rwlockunlockwrite") return Value::fromInt(runtime.rwlockUnlockWrite(argInt(0)));
+        if (lowerMethod == "rwlockfree") return Value::fromInt(runtime.rwlockFree(argInt(0)));
+        if (lowerMethod == "rwlockislocked") return Value::fromInt(runtime.rwlockIsLocked(argInt(0)));
+        if (lowerMethod == "waitgroupcreate") return Value::fromInt(runtime.waitGroupCreate());
+        if (lowerMethod == "waitgroupadd") return Value::fromInt(runtime.waitGroupAdd(argInt(0), argInt(1)));
+        if (lowerMethod == "waitgroupdone") return Value::fromInt(runtime.waitGroupDone(argInt(0)));
+        if (lowerMethod == "waitgroupwait") return Value::fromInt(runtime.waitGroupWait(argInt(0)));
+        if (lowerMethod == "waitgroupcount") return Value::fromInt(runtime.waitGroupCount(argInt(0)));
+        if (lowerMethod == "waitgroupfree") return Value::fromInt(runtime.waitGroupFree(argInt(0)));
         throw RuntimeError("Unknown sync method: " + method);
     }
 

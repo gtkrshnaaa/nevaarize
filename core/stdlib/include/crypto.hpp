@@ -29,6 +29,11 @@ std::string pbkdf2HmacSha256Hex(const std::string& password, const std::string& 
 
 bool constantTimeEqual(const std::string& a, const std::string& b);
 
+std::string chacha20Poly1305Encrypt(const std::string& key, const std::string& nonce,
+                                    const std::string& plaintext, const std::string& aad);
+std::string chacha20Poly1305Decrypt(const std::string& key, const std::string& nonce,
+                                    const std::string& ciphertextAndTag, const std::string& aad);
+
 std::string hexEncode(const std::string& data);
 bool hexDecode(const std::string& text, std::string& out);
 

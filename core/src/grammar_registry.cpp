@@ -67,7 +67,7 @@ void GrammarChecker::initBuiltins() {
     });
     addMethods("io", {
         "print", "println", "write", "input", "readline", "readfile",
-        "writefile", "appendfile", "fileexists"
+        "writefile", "appendfile", "fileexists", "writefileatomic"
     });
     addMethods("ai", {
         "zeros", "ones", "full", "randn", "randu", "add", "sub", "mul", "div",
@@ -112,6 +112,7 @@ void GrammarChecker::initBuiltins() {
     addMethods("crypto", {
         "randombytes", "sha256", "sha256hex", "hmacsha256", "hmacsha256hex",
         "pbkdf2hmacsha256", "pbkdf2hmacsha256hex", "constanttimeequal",
+        "chacha20poly1305encrypt", "chacha20poly1305decrypt",
         "hexencode", "hexdecode", "base64encode", "base64decode"
     });
     addMethods("harness", {
@@ -143,7 +144,11 @@ void GrammarChecker::initBuiltins() {
         "channelcreate", "channelsend", "channelrecv", "channeltryrecv",
         "channelclose", "channelfree", "channelsize",
         "cancelcreate", "cancel", "iscancelled", "isset", "cancelfree",
-        "atomiccreate", "atomicadd", "atomicget", "atomicset", "atomiccas"
+        "atomiccreate", "atomicadd", "atomicget", "atomicset", "atomiccas",
+        "rwlockcreate", "rwlocklockread", "rwlocklockwrite", "rwlockunlockread",
+        "rwlockunlockwrite", "rwlockfree", "rwlockislocked",
+        "waitgroupcreate", "waitgroupadd", "waitgroupdone", "waitgroupwait",
+        "waitgroupcount", "waitgroupfree"
     });
     addMethods("async", {
         "spawn", "await", "status", "istask", "free"

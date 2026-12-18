@@ -1714,6 +1714,14 @@ extern "C" int64_t jit_io_append_file(const char* path, const char* content) {
     return nevaarize::stdio_io::writeFile(pathStr, contentStr, true) ? 1 : 0;
 }
 
+extern "C" int64_t jit_io_write_file_atomic(const char* path, const char* content) {
+    JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE) || !path || !content) return 0;
+    std::string pathStr = jitResolveIOPath(path);
+    std::string contentStr = jitStringArg(content);
+    return nevaarize::stdio_io::writeFileAtomic(pathStr, contentStr, 0600) ? 1 : 0;
+}
+
 extern "C" int64_t jit_io_file_exists(const char* path) {
     JITExecutionGuard guard;
     if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ) || !path) return 0;

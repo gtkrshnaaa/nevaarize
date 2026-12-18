@@ -341,6 +341,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh installer            curl installer progress bar, build/install checks
   ./scripts/test.sh backlog              reconciled 245-case algorithm backlog audit
   ./scripts/test.sh sandbox              monotonic capability and process sandbox checks
+  ./scripts/test.sh stdlib               sync/crypto/atomic-IO stdlib expansion checks
   ./scripts/test.sh product              durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
@@ -382,6 +383,7 @@ TEST SUITES
   tests/installer/    curl installer archive build/install/smoke/docs checks
   tests/backlog/      245-case algorithm backlog completion and execution audit
   tests/sandbox/      monotonic masks, env scrub, no_new_privs, rlimit parity checks
+  tests/stdlib/       sync locks/waitgroups, ChaCha20-Poly1305, atomic IO checks
   tests/product/      durable /v1/jobs service auth, queue, cancel, restart suite
   tests/policy/       strict dependency guard self-tests
 
@@ -394,6 +396,7 @@ The full pipeline verifies:
 - curl installer progress bar, archive build/install/smoke/docs checks: 31/31;
 - algorithm backlog audit: 5/5 checks, 245/245 targets exit 0 with zero [FAIL];
 - capability and process sandbox: 8/8 checks across JIT/no-opt/evaluator;
+- stdlib expansion: 7/7 checks for sync locks/waitgroups, ChaCha20-Poly1305 AEAD, atomic IO;
 - durable /v1/jobs product API: 28/28 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;

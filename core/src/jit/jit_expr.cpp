@@ -3162,6 +3162,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (lowerName == "pbkdf2hmacsha256") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_pbkdf2_hmac_sha256); requiredArgs = 4; }
                             else if (lowerName == "pbkdf2hmacsha256hex") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_pbkdf2_hmac_sha256_hex); requiredArgs = 4; }
                             else if (lowerName == "constanttimeequal") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_constant_time_equal); requiredArgs = 2; retType = 0; }
+                            else if (lowerName == "chacha20poly1305encrypt") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_chacha20_poly1305_encrypt); requiredArgs = 4; }
+                            else if (lowerName == "chacha20poly1305decrypt") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_chacha20_poly1305_decrypt); requiredArgs = 4; }
                             else if (lowerName == "hexencode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hex_encode); requiredArgs = 1; }
                             else if (lowerName == "hexdecode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_hex_decode); requiredArgs = 1; }
                             else if (lowerName == "base64encode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64_encode); requiredArgs = 1; }
@@ -3724,6 +3726,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 while (slots.size() < 2) padSlotZero(slots);
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_append_file), slots, 0);
                             }
+                            if (memberName == "WriteFileAtomic" || memberName == "writeFileAtomic") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_write_file_atomic), slots, 0);
+                            }
                             if (memberName == "FileExists" || memberName == "fileExists") {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < 1) padSlotZero(slots);
@@ -3822,6 +3829,19 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             if (lowerName == "atomicget") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_get), 1, 0);
                             if (lowerName == "atomicset") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_set), 2, 0);
                             if (lowerName == "atomiccas") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_cas), 3, 0);
+                            if (lowerName == "rwlockcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_create), 0, 0);
+                            if (lowerName == "rwlocklockread") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_lock_read), 1, 0);
+                            if (lowerName == "rwlocklockwrite") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_lock_write), 1, 0);
+                            if (lowerName == "rwlockunlockread") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_unlock_read), 1, 0);
+                            if (lowerName == "rwlockunlockwrite") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_unlock_write), 1, 0);
+                            if (lowerName == "rwlockfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_free), 1, 0);
+                            if (lowerName == "rwlockislocked") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_is_locked), 1, 0);
+                            if (lowerName == "waitgroupcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_create), 0, 0);
+                            if (lowerName == "waitgroupadd") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_add), 2, 0);
+                            if (lowerName == "waitgroupdone") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_done), 1, 0);
+                            if (lowerName == "waitgroupwait") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_wait), 1, 0);
+                            if (lowerName == "waitgroupcount") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_count), 1, 0);
+                            if (lowerName == "waitgroupfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_free), 1, 0);
                             throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'sync'");
                         }
 

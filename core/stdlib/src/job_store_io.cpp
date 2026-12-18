@@ -3,23 +3,16 @@
 #include "path_util.hpp"
 #include "stdio_io.hpp"
 
-#include <atomic>
-#include <cerrno>
 #include <chrono>
 #include <cstdlib>
-#include <cstring>
-#include <fcntl.h>
 #include <sstream>
 #include <string>
-#include <unistd.h>
 #include <unordered_map>
 
 namespace nevaarize {
 namespace stdlib {
 
 namespace {
-
-std::atomic<uint64_t> g_tempSequence{1};
 
 std::string jsonEscape(const std::string& input) {
     std::string out;
@@ -60,43 +53,6 @@ bool parseI64(const std::string& text, int64_t& out) {
     long long value = std::strtoll(text.c_str(), &end, 10);
     if (end == text.c_str() || *end != '\0') return false;
     out = static_cast<int64_t>(value);
-    return true;
-}
-
-bool writeDurableFile(const std::string& path, const std::string& content) {
-    std::string parent = nevaarize::path_util::parentPath(path);
-    if (parent.empty()) parent = ".";
-    std::string tmp = path + ".tmp." + std::to_string(static_cast<long long>(::getpid())) +
-        "." + std::to_string(g_tempSequence.fetch_add(1, std::memory_order_relaxed));
-    int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (fd < 0) return false;
-    bool ok = true;
-    size_t written = 0;
-    while (written < content.size()) {
-        ssize_t n = ::write(fd, content.data() + written, content.size() - written);
-        if (n > 0) {
-            written += static_cast<size_t>(n);
-            continue;
-        }
-        if (n < 0 && errno == EINTR) continue;
-        ok = false;
-        break;
-    }
-    if (ok && ::fsync(fd) != 0) ok = false;
-    if (::close(fd) != 0) ok = false;
-    if (!ok) {
-        ::unlink(tmp.c_str());
-        return false;
-    }
-    if (::rename(tmp.c_str(), path.c_str()) != 0) {
-        ::unlink(tmp.c_str());
-        return false;
-    }
-    int dirFd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (dirFd >= 0) {
-        ::fsync(dirFd);
-        ::close(dirFd);
-    }
     return true;
 }
 
@@ -182,7 +138,7 @@ std::string JobStore::jobJsonLocked(const JobRecord& job, bool includeOutput) co
 }
 
 bool JobStore::writeDurable(const std::string& path, const std::string& content) const {
-    return writeDurableFile(path, content);
+    return nevaarize::stdio_io::writeFileAtomic(path, content, 0600);
 }
 
 bool JobStore::persistLocked(const JobRecord& job) const {

@@ -89,6 +89,16 @@ std::unordered_map<std::string, NativeFunction> getIOLibrary() {
             *args[0].stringVal, *args[1].stringVal, true) ? 1 : 0);
     };
 
+    funcs["WriteFileAtomic"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE)) return Value::fromInt(0);
+        if (args.size() < 2 || !args[0].isString() || !args[1].isString() ||
+            !args[0].stringVal || !args[1].stringVal || args[0].stringVal->empty()) {
+            return Value::fromInt(0);
+        }
+        return Value::fromInt(nevaarize::stdio_io::writeFileAtomic(
+            *args[0].stringVal, *args[1].stringVal, 0600) ? 1 : 0);
+    };
+
     funcs["FileExists"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
         if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) return Value::fromInt(0);
         if (args.empty() || !args[0].isString() || !args[0].stringVal) {

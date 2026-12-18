@@ -8,14 +8,18 @@
 #ifndef NEVAARIZE_STDIO_IO_HPP
 #define NEVAARIZE_STDIO_IO_HPP
 
+#include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 namespace nevaarize::stdio_io {
@@ -47,6 +51,55 @@ inline bool writeFile(const std::string& path, const char* data, size_t size, bo
 
 inline bool writeFile(const std::string& path, const std::string& data, bool append = false) {
     return writeFile(path, data.data(), data.size(), append);
+}
+
+inline bool writeFileAtomic(const std::string& path, const char* data, size_t size,
+                            unsigned int mode = 0600) {
+    if (path.empty()) return false;
+    static std::atomic<uint64_t> sequence{1};
+    std::string parent = ".";
+    size_t slash = path.rfind('/');
+    if (slash == 0) parent = "/";
+    else if (slash != std::string::npos) parent = path.substr(0, slash);
+    std::string tempPath = path + ".tmp." +
+        std::to_string(static_cast<long long>(::getpid())) + "." +
+        std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+    int fd = ::open(tempPath.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+                    static_cast<mode_t>(mode));
+    if (fd < 0) return false;
+    bool ok = true;
+    size_t written = 0;
+    while (written < size) {
+        ssize_t count = ::write(fd, data + written, size - written);
+        if (count > 0) {
+            written += static_cast<size_t>(count);
+            continue;
+        }
+        if (count < 0 && errno == EINTR) continue;
+        ok = false;
+        break;
+    }
+    if (ok && ::fsync(fd) != 0) ok = false;
+    if (::close(fd) != 0) ok = false;
+    if (!ok) {
+        ::unlink(tempPath.c_str());
+        return false;
+    }
+    if (::rename(tempPath.c_str(), path.c_str()) != 0) {
+        ::unlink(tempPath.c_str());
+        return false;
+    }
+    int dirFd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dirFd >= 0) {
+        ::fsync(dirFd);
+        ::close(dirFd);
+    }
+    return true;
+}
+
+inline bool writeFileAtomic(const std::string& path, const std::string& data,
+                            unsigned int mode = 0600) {
+    return writeFileAtomic(path, data.data(), data.size(), mode);
 }
 
 inline bool fileExists(const std::string& path) {

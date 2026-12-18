@@ -115,6 +115,26 @@ extern "C" int64_t jit_crypto_constant_time_equal(void* leftPtr, void* rightPtr)
     return result;
 }
 
+extern "C" void* jit_crypto_chacha20_poly1305_encrypt(void* keyPtr, void* noncePtr,
+                                                     void* plaintextPtr, void* aadPtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::chacha20Poly1305Encrypt(
+            cryptoBridgeString(keyPtr), cryptoBridgeString(noncePtr),
+            cryptoBridgeString(plaintextPtr), cryptoBridgeString(aadPtr));
+    });
+}
+
+extern "C" void* jit_crypto_chacha20_poly1305_decrypt(void* keyPtr, void* noncePtr,
+                                                     void* ciphertextPtr, void* aadPtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::chacha20Poly1305Decrypt(
+            cryptoBridgeString(keyPtr), cryptoBridgeString(noncePtr),
+            cryptoBridgeString(ciphertextPtr), cryptoBridgeString(aadPtr));
+    });
+}
+
 extern "C" void* jit_crypto_hex_encode(void* dataPtr) {
     JITExecutionGuard guard;
     return cryptoBridgeInvoke([&]() {

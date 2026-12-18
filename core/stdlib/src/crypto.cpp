@@ -85,6 +85,232 @@ int base64Value(unsigned char ch) {
     return -1;
 }
 
+inline uint32_t rotl32(uint32_t value, uint32_t bits) {
+    return (value << bits) | (value >> (32 - bits));
+}
+
+inline uint32_t load32le(const uint8_t* data) {
+    return static_cast<uint32_t>(data[0]) |
+           (static_cast<uint32_t>(data[1]) << 8) |
+           (static_cast<uint32_t>(data[2]) << 16) |
+           (static_cast<uint32_t>(data[3]) << 24);
+}
+
+inline void store32le(uint8_t* data, uint32_t value) {
+    data[0] = static_cast<uint8_t>(value & 0xFF);
+    data[1] = static_cast<uint8_t>((value >> 8) & 0xFF);
+    data[2] = static_cast<uint8_t>((value >> 16) & 0xFF);
+    data[3] = static_cast<uint8_t>((value >> 24) & 0xFF);
+}
+
+inline void store64le(uint8_t* data, uint64_t value) {
+    for (int i = 0; i < 8; ++i) {
+        data[i] = static_cast<uint8_t>((value >> (i * 8)) & 0xFF);
+    }
+}
+
+inline void chachaQuarterRound(uint32_t& a, uint32_t& b, uint32_t& c, uint32_t& d) {
+    a += b; d ^= a; d = rotl32(d, 16);
+    c += d; b ^= c; b = rotl32(b, 12);
+    a += b; d ^= a; d = rotl32(d, 8);
+    c += d; b ^= c; b = rotl32(b, 7);
+}
+
+void chacha20Block(uint8_t out[64], const uint8_t key[32], uint32_t counter,
+                   const uint8_t nonce[12]) {
+    uint32_t state[16];
+    state[0] = 0x61707865u;
+    state[1] = 0x3320646eu;
+    state[2] = 0x79622d32u;
+    state[3] = 0x6b206574u;
+    for (int i = 0; i < 8; ++i) state[4 + i] = load32le(key + i * 4);
+    state[12] = counter;
+    state[13] = load32le(nonce);
+    state[14] = load32le(nonce + 4);
+    state[15] = load32le(nonce + 8);
+    uint32_t working[16];
+    for (int i = 0; i < 16; ++i) working[i] = state[i];
+    for (int round = 0; round < 10; ++round) {
+        chachaQuarterRound(working[0], working[4], working[8], working[12]);
+        chachaQuarterRound(working[1], working[5], working[9], working[13]);
+        chachaQuarterRound(working[2], working[6], working[10], working[14]);
+        chachaQuarterRound(working[3], working[7], working[11], working[15]);
+        chachaQuarterRound(working[0], working[5], working[10], working[15]);
+        chachaQuarterRound(working[1], working[6], working[11], working[12]);
+        chachaQuarterRound(working[2], working[7], working[8], working[13]);
+        chachaQuarterRound(working[3], working[4], working[9], working[14]);
+    }
+    for (int i = 0; i < 16; ++i) store32le(out + i * 4, working[i] + state[i]);
+}
+
+std::string chacha20Xor(const uint8_t key[32], const uint8_t nonce[12], uint32_t counter,
+                        const std::string& input) {
+    std::string output(input.size(), '\0');
+    uint8_t block[64];
+    size_t offset = 0;
+    while (offset < input.size()) {
+        chacha20Block(block, key, counter++, nonce);
+        size_t take = input.size() - offset < 64 ? input.size() - offset : 64;
+        for (size_t i = 0; i < take; ++i) {
+            output[offset + i] = static_cast<char>(
+                static_cast<unsigned char>(input[offset + i]) ^ block[i]);
+        }
+        offset += take;
+    }
+    return output;
+}
+
+void poly1305Tag(uint8_t out[16], const uint8_t* message, size_t length,
+                 const uint8_t key[32]) {
+    constexpr uint32_t kLimbMask = 0x3ffffffu;
+    uint32_t r0 = load32le(key) & kLimbMask;
+    uint32_t r1 = (load32le(key + 3) >> 2) & 0x3ffff03u;
+    uint32_t r2 = (load32le(key + 6) >> 4) & 0x3ffc0ffu;
+    uint32_t r3 = (load32le(key + 9) >> 6) & 0x3f03fffu;
+    uint32_t r4 = (load32le(key + 12) >> 8) & 0x00fffffu;
+    uint32_t s1 = r1 * 5;
+    uint32_t s2 = r2 * 5;
+    uint32_t s3 = r3 * 5;
+    uint32_t s4 = r4 * 5;
+    uint32_t h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0;
+    size_t offset = 0;
+    while (offset < length) {
+        uint8_t block[16] = {};
+        size_t take = length - offset < 16 ? length - offset : 16;
+        std::memcpy(block, message + offset, take);
+        offset += take;
+        if (take < 16) block[take] = 1;
+        uint32_t hibit = take == 16 ? (1u << 24) : 0u;
+        h0 += load32le(block) & kLimbMask;
+        h1 += (load32le(block + 3) >> 2) & kLimbMask;
+        h2 += (load32le(block + 6) >> 4) & kLimbMask;
+        h3 += (load32le(block + 9) >> 6) & kLimbMask;
+        h4 += (load32le(block + 12) >> 8) | hibit;
+
+        uint64_t d0 = static_cast<uint64_t>(h0) * r0 +
+                      static_cast<uint64_t>(h1) * s4 +
+                      static_cast<uint64_t>(h2) * s3 +
+                      static_cast<uint64_t>(h3) * s2 +
+                      static_cast<uint64_t>(h4) * s1;
+        uint64_t d1 = static_cast<uint64_t>(h0) * r1 +
+                      static_cast<uint64_t>(h1) * r0 +
+                      static_cast<uint64_t>(h2) * s4 +
+                      static_cast<uint64_t>(h3) * s3 +
+                      static_cast<uint64_t>(h4) * s2;
+        uint64_t d2 = static_cast<uint64_t>(h0) * r2 +
+                      static_cast<uint64_t>(h1) * r1 +
+                      static_cast<uint64_t>(h2) * r0 +
+                      static_cast<uint64_t>(h3) * s4 +
+                      static_cast<uint64_t>(h4) * s3;
+        uint64_t d3 = static_cast<uint64_t>(h0) * r3 +
+                      static_cast<uint64_t>(h1) * r2 +
+                      static_cast<uint64_t>(h2) * r1 +
+                      static_cast<uint64_t>(h3) * r0 +
+                      static_cast<uint64_t>(h4) * s4;
+        uint64_t d4 = static_cast<uint64_t>(h0) * r4 +
+                      static_cast<uint64_t>(h1) * r3 +
+                      static_cast<uint64_t>(h2) * r2 +
+                      static_cast<uint64_t>(h3) * r1 +
+                      static_cast<uint64_t>(h4) * r0;
+        uint64_t carry = d0 >> 26;
+        h0 = static_cast<uint32_t>(d0 & kLimbMask);
+        d1 += carry; carry = d1 >> 26; h1 = static_cast<uint32_t>(d1 & kLimbMask);
+        d2 += carry; carry = d2 >> 26; h2 = static_cast<uint32_t>(d2 & kLimbMask);
+        d3 += carry; carry = d3 >> 26; h3 = static_cast<uint32_t>(d3 & kLimbMask);
+        d4 += carry; carry = d4 >> 26; h4 = static_cast<uint32_t>(d4 & kLimbMask);
+        h0 += static_cast<uint32_t>(carry * 5);
+        carry = h0 >> 26;
+        h0 &= kLimbMask;
+        h1 += static_cast<uint32_t>(carry);
+    }
+    uint32_t carry = h1 >> 26;
+    h1 &= kLimbMask;
+    h2 += carry;
+    carry = h2 >> 26;
+    h2 &= kLimbMask;
+    h3 += carry;
+    carry = h3 >> 26;
+    h3 &= kLimbMask;
+    h4 += carry;
+    carry = h4 >> 26;
+    h4 &= kLimbMask;
+    h0 += carry * 5;
+    carry = h0 >> 26;
+    h0 &= kLimbMask;
+    h1 += carry;
+
+    uint32_t g0 = h0 + 5;
+    carry = g0 >> 26;
+    g0 &= kLimbMask;
+    uint32_t g1 = h1 + carry;
+    carry = g1 >> 26;
+    g1 &= kLimbMask;
+    uint32_t g2 = h2 + carry;
+    carry = g2 >> 26;
+    g2 &= kLimbMask;
+    uint32_t g3 = h3 + carry;
+    carry = g3 >> 26;
+    g3 &= kLimbMask;
+    uint32_t g4 = h4 + carry - (1u << 26);
+    uint32_t mask = (g4 >> 31) - 1;
+    g0 &= mask;
+    g1 &= mask;
+    g2 &= mask;
+    g3 &= mask;
+    g4 &= mask;
+    mask = ~mask;
+    h0 = (h0 & mask) | g0;
+    h1 = (h1 & mask) | g1;
+    h2 = (h2 & mask) | g2;
+    h3 = (h3 & mask) | g3;
+    h4 = (h4 & mask) | g4;
+
+    uint32_t f0 = (h0 | (h1 << 26));
+    uint32_t f1 = ((h1 >> 6) | (h2 << 20));
+    uint32_t f2 = ((h2 >> 12) | (h3 << 14));
+    uint32_t f3 = ((h3 >> 18) | (h4 << 8));
+    uint64_t sum = static_cast<uint64_t>(f0) + load32le(key + 16);
+    store32le(out, static_cast<uint32_t>(sum));
+    sum = static_cast<uint64_t>(f1) + load32le(key + 20) + (sum >> 32);
+    store32le(out + 4, static_cast<uint32_t>(sum));
+    sum = static_cast<uint64_t>(f2) + load32le(key + 24) + (sum >> 32);
+    store32le(out + 8, static_cast<uint32_t>(sum));
+    sum = static_cast<uint64_t>(f3) + load32le(key + 28) + (sum >> 32);
+    store32le(out + 12, static_cast<uint32_t>(sum));
+}
+
+constexpr size_t kMaxAeadPayloadBytes = 16 * 1024 * 1024;
+constexpr size_t kMaxAeadAadBytes = 1024 * 1024;
+
+void validateAeadInputs(const std::string& key, const std::string& nonce,
+                        const std::string& aad) {
+    if (key.size() != 32) {
+        throw std::invalid_argument("ChaCha20-Poly1305 key must be 32 bytes");
+    }
+    if (nonce.size() != 12) {
+        throw std::invalid_argument("ChaCha20-Poly1305 nonce must be 12 bytes");
+    }
+    if (aad.size() > kMaxAeadAadBytes) {
+        throw std::invalid_argument("ChaCha20-Poly1305 AAD exceeds 1048576 bytes");
+    }
+}
+
+void computeAeadTag(uint8_t tag[16], const uint8_t polyKey[32],
+                    const std::string& ciphertext, const std::string& aad) {
+    std::string macInput;
+    macInput.reserve(aad.size() + ciphertext.size() + 64);
+    macInput.append(aad);
+    macInput.append((16 - (aad.size() % 16)) % 16, '\0');
+    macInput.append(ciphertext);
+    macInput.append((16 - (ciphertext.size() % 16)) % 16, '\0');
+    uint8_t lengths[16];
+    store64le(lengths, static_cast<uint64_t>(aad.size()));
+    store64le(lengths + 8, static_cast<uint64_t>(ciphertext.size()));
+    macInput.append(reinterpret_cast<const char*>(lengths), 16);
+    poly1305Tag(tag, reinterpret_cast<const uint8_t*>(macInput.data()),
+                macInput.size(), polyKey);
+}
+
 } // namespace
 
 std::string cryptoRandomBytes(int64_t length) {
@@ -230,6 +456,54 @@ bool constantTimeEqual(const std::string& a, const std::string& b) {
         diff |= static_cast<unsigned int>(left ^ right);
     }
     return diff == 0u;
+}
+
+std::string chacha20Poly1305Encrypt(const std::string& key, const std::string& nonce,
+                                    const std::string& plaintext, const std::string& aad) {
+    validateAeadInputs(key, nonce, aad);
+    if (plaintext.size() > kMaxAeadPayloadBytes) {
+        throw std::invalid_argument("ChaCha20-Poly1305 plaintext exceeds 16777216 bytes");
+    }
+    const auto* keyBytes = reinterpret_cast<const uint8_t*>(key.data());
+    const auto* nonceBytes = reinterpret_cast<const uint8_t*>(nonce.data());
+    uint8_t firstBlock[64];
+    chacha20Block(firstBlock, keyBytes, 0, nonceBytes);
+    uint8_t polyKey[32];
+    std::memcpy(polyKey, firstBlock, 32);
+    std::string ciphertext = chacha20Xor(keyBytes, nonceBytes, 1, plaintext);
+    uint8_t tag[16];
+    computeAeadTag(tag, polyKey, ciphertext, aad);
+    std::string output = ciphertext;
+    output.append(reinterpret_cast<const char*>(tag), 16);
+    return output;
+}
+
+std::string chacha20Poly1305Decrypt(const std::string& key, const std::string& nonce,
+                                    const std::string& ciphertextAndTag, const std::string& aad) {
+    validateAeadInputs(key, nonce, aad);
+    if (ciphertextAndTag.size() < 16) {
+        throw std::invalid_argument("ChaCha20-Poly1305 input must include a 16-byte tag");
+    }
+    size_t ciphertextLength = ciphertextAndTag.size() - 16;
+    if (ciphertextLength > kMaxAeadPayloadBytes) {
+        throw std::invalid_argument("ChaCha20-Poly1305 ciphertext exceeds 16777216 bytes");
+    }
+    std::string ciphertext = ciphertextAndTag.substr(0, ciphertextLength);
+    const auto* keyBytes = reinterpret_cast<const uint8_t*>(key.data());
+    const auto* nonceBytes = reinterpret_cast<const uint8_t*>(nonce.data());
+    uint8_t firstBlock[64];
+    chacha20Block(firstBlock, keyBytes, 0, nonceBytes);
+    uint8_t polyKey[32];
+    std::memcpy(polyKey, firstBlock, 32);
+    uint8_t expectedTag[16];
+    computeAeadTag(expectedTag, polyKey, ciphertext, aad);
+    const auto* suppliedTag = reinterpret_cast<const uint8_t*>(ciphertextAndTag.data() + ciphertextLength);
+    uint8_t difference = 0;
+    for (size_t i = 0; i < 16; ++i) difference |= static_cast<uint8_t>(suppliedTag[i] ^ expectedTag[i]);
+    if (difference != 0) {
+        throw std::runtime_error("ChaCha20-Poly1305 authentication failed");
+    }
+    return chacha20Xor(keyBytes, nonceBytes, 1, ciphertext);
 }
 
 std::string hexEncode(const std::string& data) {

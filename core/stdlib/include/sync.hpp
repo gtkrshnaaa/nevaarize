@@ -14,6 +14,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <unordered_map>
 #include <utility>
 
@@ -53,6 +54,21 @@ public:
     int64_t atomicSet(int64_t handle, int64_t value);
     int64_t atomicCompareSwap(int64_t handle, int64_t expected, int64_t desired);
 
+    int64_t rwlockCreate();
+    int64_t rwlockLockRead(int64_t handle);
+    int64_t rwlockLockWrite(int64_t handle);
+    int64_t rwlockUnlockRead(int64_t handle);
+    int64_t rwlockUnlockWrite(int64_t handle);
+    int64_t rwlockFree(int64_t handle);
+    int64_t rwlockIsLocked(int64_t handle);
+
+    int64_t waitGroupCreate();
+    int64_t waitGroupAdd(int64_t handle, int64_t delta);
+    int64_t waitGroupDone(int64_t handle);
+    int64_t waitGroupWait(int64_t handle);
+    int64_t waitGroupCount(int64_t handle);
+    int64_t waitGroupFree(int64_t handle);
+
 private:
     SyncRuntime() = default;
 
@@ -80,6 +96,17 @@ private:
     struct AtomicEntry {
         std::atomic<int64_t> value{0};
     };
+    struct RwLockEntry {
+        std::shared_mutex mutex;
+        std::atomic<int64_t> readers{0};
+        std::atomic<bool> writer{false};
+    };
+    struct WaitGroupEntry {
+        std::mutex mutex;
+        std::condition_variable cv;
+        int64_t count = 0;
+        bool closed = false;
+    };
 
     mutable std::mutex mapMutex;
     std::unordered_map<int64_t, std::shared_ptr<MutexEntry>> mutexes;
@@ -87,11 +114,14 @@ private:
     std::unordered_map<int64_t, std::shared_ptr<ChannelEntry>> channels;
     std::unordered_map<int64_t, std::shared_ptr<CancelEntry>> cancellations;
     std::unordered_map<int64_t, std::shared_ptr<AtomicEntry>> atomics;
+    std::unordered_map<int64_t, std::shared_ptr<RwLockEntry>> rwlocks;
+    std::unordered_map<int64_t, std::shared_ptr<WaitGroupEntry>> waitGroups;
     int64_t nextHandle = 1;
 
     template <typename T>
     std::shared_ptr<T> lookup(const std::unordered_map<int64_t, std::shared_ptr<T>>& table, int64_t handle) const;
     bool capacityAvailable(size_t totalHandles) const;
+    bool canAllocateLocked() const;
 };
 
 } // namespace stdlib

@@ -146,7 +146,7 @@ Example:
     },
     {
         "crypto",
-        "Secure random bytes, hashes, HMAC, PBKDF2, encodings, constant-time equality",
+        "Secure random bytes, hashes, HMAC, PBKDF2, ChaCha20-Poly1305 AEAD, encodings, constant-time equality",
         R"NVA_DOC(MODULE: crypto
 ==============
 Import: import stdlib crypto as c
@@ -161,12 +161,19 @@ Methods:
 - HMACSHA256(key, data) / HMACSHA256Hex(key, data)
 - PBKDF2HMACSHA256(password, salt, iterations, length) and hex variant
 - ConstantTimeEqual(a, b): compare token/MAC bytes without data-dependent exits
+- ChaCha20Poly1305Encrypt(key, nonce, plaintext, aad): RFC 8439 AEAD;
+  32-byte key, 12-byte nonce, <=16 MiB plaintext, <=1 MiB AAD, returns
+  ciphertext || 16-byte tag
+- ChaCha20Poly1305Decrypt(key, nonce, ciphertextAndTag, aad): constant-time
+  tag verification then decryption; tamper/wrong-key/wrong-AAD raises
+  catchable runtime error; never reuse a key/nonce pair
 - HexEncode(data) / HexDecode(text)
 - Base64Encode(data) / Base64Decode(text): strict canonical padded base64
 
 Registered method names (case-insensitive):
-base64decode base64encode constanttimeequal hexdecode hexencode hmacsha256
-hmacsha256hex pbkdf2hmacsha256 pbkdf2hmacsha256hex randombytes sha256 sha256hex
+base64decode base64encode chacha20poly1305decrypt chacha20poly1305encrypt
+constanttimeequal hexdecode hexencode hmacsha256 hmacsha256hex
+pbkdf2hmacsha256 pbkdf2hmacsha256hex randombytes sha256 sha256hex
 
 Example:
   import stdlib crypto as c
@@ -306,9 +313,9 @@ Example:
 Import: import stdlib io as io
 
 Terminal and file I/O helpers. File operations require capability bits 1 (read)
-for ReadFile/FileExists and 2 (write) for WriteFile/AppendFile. Paths resolve
-relative to the calling source directory. ReadFile preserves embedded NUL bytes
-and arbitrary binary data.
+for ReadFile/FileExists and 2 (write) for WriteFile/AppendFile/WriteFileAtomic.
+Paths resolve relative to the calling source directory. ReadFile preserves
+embedded NUL bytes and arbitrary binary data.
 
 Methods:
 - Print(args...) / Println(args...): write values separated by spaces with newline
@@ -318,10 +325,15 @@ Methods:
 - ReadFile(path): read entire file, empty string on denial/failure
 - WriteFile(path, content) / AppendFile(path, content): write/append bytes,
   returning 1 on success or 0 on failure/denial
+- WriteFileAtomic(path, content): durable atomic replace using same-directory
+  temp file, fsync, rename, and parent directory fsync; mode 0600; returns 1
+  on success or 0 for empty/invalid path, missing parent, write failure, or
+  capability denial
 - FileExists(path): return 1 when readable path exists
 
 Registered method names (case-insensitive):
 appendfile fileexists input print println readfile readline write writefile
+writefileatomic
 
 Example:
   import stdlib io as io
@@ -588,7 +600,7 @@ Example:
     },
     {
         "sync",
-        "Mutexes, semaphores, channels, cancellation tokens, and atomics",
+        "Mutexes, read-write locks, wait groups, semaphores, channels, cancellation tokens, and atomics",
         R"NVA_DOC(MODULE: sync
 ============
 Import: import stdlib sync as syn
@@ -601,6 +613,12 @@ async workflows.
 
 Methods:
 - Mutexes: mutexCreate, mutexLock, mutexUnlock, mutexFree, mutexIsLocked
+- Read-write locks: rwlockCreate, rwlockLockRead, rwlockUnlockRead,
+  rwlockLockWrite, rwlockUnlockWrite, rwlockFree, rwlockIsLocked; shared
+  readers exclude writers and invalid/underflow unlocks return 0
+- Wait groups: waitGroupCreate, waitGroupAdd(handle, delta), waitGroupDone,
+  waitGroupWait, waitGroupCount, waitGroupFree; wait blocks until count is zero,
+  negative/underflow adjustments fail, and free wakes waiters with 0
 - Semaphores: semCreate(initial), semWait, semPost, semFree
 - Channels: channelCreate(capacity), channelSend, channelRecv (blocking),
   channelTryRecv (nonblocking, -1 when empty), channelClose, channelFree,
@@ -614,7 +632,10 @@ Registered method names (case-insensitive):
 atomicadd atomiccas atomiccreate atomicget atomicset cancel cancelcreate
 cancelfree channelclose channelcreate channelfree channelrecv channelsend
 channelsize channeltryrecv iscancelled isset mutexcreate mutexfree
-mutexislocked mutexlock mutexunlock semcreate semfree sempost semwait
+mutexislocked mutexlock mutexunlock rwlockcreate rwlockfree rwlockislocked
+rwlocklockread rwlocklockwrite rwlockunlockread rwlockunlockwrite
+semcreate semfree sempost semwait waitgroupadd waitgroupcount waitgroupcreate
+waitgroupdone waitgroupfree waitgroupwait
 
 Example:
   import stdlib sync as syn
