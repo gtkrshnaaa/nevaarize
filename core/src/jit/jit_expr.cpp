@@ -3132,6 +3132,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "sessionExists" || memberName == "SessionExists") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_sessionExists); requiredArgs = 1; }
                             else if (memberName == "sessionCount" || memberName == "SessionCount") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_sessionCount); requiredArgs = 0; }
                             else if (memberName == "runWorker" || memberName == "RunWorker") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_runWorker); requiredArgs = 3; retType = 6; }
+                            else if (memberName == "jobStoreInit" || memberName == "JobStoreInit") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreInit); requiredArgs = 1; }
+                            else if (memberName == "jobStoreSubmit" || memberName == "JobStoreSubmit") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreSubmit); requiredArgs = 3; retType = 4; }
+                            else if (memberName == "jobStoreGet" || memberName == "JobStoreGet") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreGet); requiredArgs = 1; retType = 4; }
+                            else if (memberName == "jobStoreList" || memberName == "JobStoreList") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreList); requiredArgs = 2; retType = 4; }
+                            else if (memberName == "jobStoreCancel" || memberName == "JobStoreCancel") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreCancel); requiredArgs = 2; retType = 4; }
+                            else if (memberName == "jobStoreHealth" || memberName == "JobStoreHealth") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreHealth); requiredArgs = 0; retType = 4; }
                             else {
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'harness'");
                             }

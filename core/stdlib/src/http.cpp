@@ -977,6 +977,22 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
         auto methodIt = routes_.find(methodKey);
         if (methodIt != routes_.end()) {
             auto pathIt = methodIt->second.find(pathKey);
+            if (pathIt == methodIt->second.end()) {
+                const std::string* bestWildcard = nullptr;
+                for (const auto& routeEntry : methodIt->second) {
+                    const std::string& pattern = routeEntry.first;
+                    if (pattern.empty() || pattern.back() != '*') continue;
+                    size_t prefixLength = pattern.size() - 1;
+                    if (path.size() < prefixLength) continue;
+                    if (path.compare(0, prefixLength, pattern.data(), prefixLength) != 0) continue;
+                    if (!bestWildcard || pattern.size() > bestWildcard->size()) {
+                        bestWildcard = &pattern;
+                    }
+                }
+                if (bestWildcard) {
+                    pathIt = methodIt->second.find(*bestWildcard);
+                }
+            }
             if (pathIt != methodIt->second.end()) {
                 cache.handler = pathIt->second.handler;
                 cache.requestMask = pathIt->second.requestFieldMask;

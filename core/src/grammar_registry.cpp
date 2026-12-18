@@ -121,7 +121,9 @@ void GrammarChecker::initBuiltins() {
         "listenunix", "acceptunix", "closeunix", "env", "setcapabilities",
         "capabilities", "jobopen", "jobclose", "jobcancel", "jobiscancelled",
         "jobactivecount", "setmaxjobs", "sessionopen", "sessionclose",
-        "sessionexists", "sessioncount", "runworker"
+        "sessionexists", "sessioncount", "runworker", "jobstoreinit",
+        "jobstoresubmit", "jobstoreget", "jobstorelist", "jobstorecancel",
+        "jobstorehealth"
     });
     addMethods("system", {
         "fileopen", "fileread", "filewrite", "fileseek", "fileclose",

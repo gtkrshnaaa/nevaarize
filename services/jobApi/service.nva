@@ -1,0 +1,293 @@
+import stdlib http as http
+import stdlib json as j
+import stdlib harness as h
+import stdlib system as sys
+import stdlib crypto as c
+import stdlib string as st
+
+apiToken = sys.env("NEVAARIZE_JOB_API_TOKEN")
+if (len(apiToken) == 0) {
+    throw "NEVAARIZE_JOB_API_TOKEN is required"
+}
+storeDir = sys.env("NEVAARIZE_JOB_API_DIR")
+if (len(storeDir) == 0) {
+    storeDir = ".nevaarize-jobs"
+}
+configuredPort = 8080
+portText = sys.env("NEVAARIZE_JOB_API_PORT")
+if (len(portText) > 0) {
+    configuredPort = int(portText)
+}
+
+func getHeader(req, name) {
+    headers = req["headers"]
+    if (headers.has(name)) {
+        return headers[name]
+    }
+    return ""
+}
+
+func requestIdOf(req) {
+    supplied = getHeader(req, "x-request-id")
+    if (len(supplied) > 0 and len(supplied) <= 80 and st.contains(supplied, "\r") == 0 and st.contains(supplied, "\n") == 0) {
+        return supplied
+    }
+    return c.HexEncode(c.RandomBytes(8))
+}
+
+func errorResponse(status, code, message, requestId) {
+    body = j.Stringify({
+        "error": {
+            "code": code,
+            "message": message
+        },
+        "requestId": requestId
+    })
+    headers = {
+        "Content-Type": "application/json",
+        "X-Request-Id": requestId
+    }
+    return http.Response(status, headers, body)
+}
+
+func authOk(req) {
+    provided = getHeader(req, "x-api-key")
+    if (len(provided) == 0) {
+        authHeader = getHeader(req, "authorization")
+        if (st.startsWith(authHeader, "Bearer ")) {
+            provided = st.substring(authHeader, 7, len(authHeader) - 7)
+        }
+    }
+    if (len(provided) == 0) {
+        return 0
+    }
+    expectedToken = sys.env("NEVAARIZE_JOB_API_TOKEN")
+    if (len(expectedToken) == 0) {
+        return 0
+    }
+    return c.ConstantTimeEqual(provided, expectedToken)
+}
+
+func submitErrorStatus(errorCode) {
+    if (errorCode == "overloaded") { return 429 }
+    if (errorCode == "invalid_script") { return 400 }
+    if (errorCode == "not_initialized") { return 503 }
+    if (errorCode == "capability_denied") { return 503 }
+    if (errorCode == "storage_error") { return 503 }
+    return 500
+}
+
+func jobIdFromPath(req) {
+    path = req["path"]
+    prefix = "/v1/jobs/"
+    if (!st.startsWith(path, prefix)) {
+        return ""
+    }
+    if (len(path) <= len(prefix)) {
+        return ""
+    }
+    jobId = st.substring(path, len(prefix), len(path) - len(prefix))
+    if (st.contains(jobId, "/")) {
+        return ""
+    }
+    return jobId
+}
+
+func handleHealth(req) {
+    h.metricAdd("job_api_requests_total", 1)
+    requestId = requestIdOf(req)
+    return http.Response(200, {
+        "Content-Type": "application/json",
+        "X-Request-Id": requestId
+    }, j.Stringify({"status": "ok"}))
+}
+
+func handleReady(req) {
+    h.metricAdd("job_api_requests_total", 1)
+    requestId = requestIdOf(req)
+    state = j.ParseJSONString(h.jobStoreHealth())
+    if (state["ok"] == 1) {
+        return http.Response(200, {
+            "Content-Type": "application/json",
+            "X-Request-Id": requestId
+        }, j.Stringify({"status": "ready"}))
+    }
+    return errorResponse(503, "not_ready", "job store is not ready", requestId)
+}
+
+func handleMetrics(req) {
+    h.metricAdd("job_api_requests_total", 1)
+    requestId = requestIdOf(req)
+    if (authOk(req) == 0) {
+        return errorResponse(401, "unauthorized", "missing or invalid API token", requestId)
+    }
+    return http.Response(200, {
+        "Content-Type": "text/plain; version=0.0.4",
+        "X-Request-Id": requestId
+    }, h.metricRender())
+}
+
+func handleCreateJob(req) {
+    h.metricAdd("job_api_requests_total", 1)
+    requestId = requestIdOf(req)
+    if (authOk(req) == 0) {
+        return errorResponse(401, "unauthorized", "missing or invalid API token", requestId)
+    }
+    bodyText = req["body"]
+    if (len(bodyText) == 0) {
+        return errorResponse(400, "invalid_json", "request body is required", requestId)
+    }
+    parsed = j.ParseJSONString(bodyText)
+    if (j.LastError() != "") {
+        return errorResponse(400, "invalid_json", "request body must be valid JSON", requestId)
+    }
+    if (type(parsed) != 6) {
+        return errorResponse(400, "invalid_request", "request body must be a JSON object", requestId)
+    }
+    if (parsed.has("script") == 0 or type(parsed["script"]) != 4 or len(parsed["script"]) == 0) {
+        return errorResponse(400, "invalid_request", "script must be a non-empty string", requestId)
+    }
+    timeoutMs = 0
+    if (parsed.has("timeoutMs")) {
+        if (type(parsed["timeoutMs"]) != 0) {
+            return errorResponse(400, "invalid_request", "timeoutMs must be an integer", requestId)
+        }
+        timeoutMs = parsed["timeoutMs"]
+    }
+    idempotencyKey = getHeader(req, "idempotency-key")
+    result = j.ParseJSONString(h.jobStoreSubmit(parsed["script"], idempotencyKey, timeoutMs))
+    if (result["ok"] != 1) {
+        errorCode = result["error"]
+        return errorResponse(submitErrorStatus(errorCode), errorCode, "job submission rejected", requestId)
+    }
+    h.metricAdd("job_api_jobs_submitted_total", 1)
+    job = result["job"]
+    statusCode = 202
+    responseHeaders = {
+        "Content-Type": "application/json",
+        "X-Request-Id": requestId
+    }
+    if (result["duplicate"] == 1) {
+        statusCode = 200
+    } else {
+        responseHeaders["Location"] = "/v1/jobs/" + job["id"]
+        h.metricAdd("job_api_jobs_created_total", 1)
+    }
+    return http.Response(statusCode, responseHeaders, j.Stringify(job))
+}
+
+func handleListJobs(req) {
+    h.metricAdd("job_api_requests_total", 1)
+    requestId = requestIdOf(req)
+    if (authOk(req) == 0) {
+        return errorResponse(401, "unauthorized", "missing or invalid API token", requestId)
+    }
+    query = req["query"]
+    limit = 50
+    offset = 0
+    if (query.has("limit")) {
+        try {
+            limit = int(query["limit"])
+        } catch (err) {
+            return errorResponse(400, "invalid_request", "limit must be an integer", requestId)
+        }
+    }
+    if (query.has("offset")) {
+        try {
+            offset = int(query["offset"])
+        } catch (err) {
+            return errorResponse(400, "invalid_request", "offset must be an integer", requestId)
+        }
+    }
+    result = j.ParseJSONString(h.jobStoreList(limit, offset))
+    if (result["ok"] != 1) {
+        return errorResponse(500, "storage_error", "failed to list jobs", requestId)
+    }
+    body = j.Stringify({
+        "jobs": result["jobs"],
+        "count": result["count"],
+        "total": result["total"]
+    })
+    return http.Response(200, {
+        "Content-Type": "application/json",
+        "X-Request-Id": requestId
+    }, body)
+}
+
+func handleGetJob(req) {
+    h.metricAdd("job_api_requests_total", 1)
+    requestId = requestIdOf(req)
+    if (authOk(req) == 0) {
+        return errorResponse(401, "unauthorized", "missing or invalid API token", requestId)
+    }
+    jobId = jobIdFromPath(req)
+    if (len(jobId) == 0) {
+        return errorResponse(404, "not_found", "job not found", requestId)
+    }
+    result = j.ParseJSONString(h.jobStoreGet(jobId))
+    if (result["ok"] != 1) {
+        return errorResponse(404, "not_found", "job not found", requestId)
+    }
+    return http.Response(200, {
+        "Content-Type": "application/json",
+        "X-Request-Id": requestId
+    }, j.Stringify(result["job"]))
+}
+
+func handleCancelJob(req) {
+    h.metricAdd("job_api_requests_total", 1)
+    requestId = requestIdOf(req)
+    if (authOk(req) == 0) {
+        return errorResponse(401, "unauthorized", "missing or invalid API token", requestId)
+    }
+    jobId = jobIdFromPath(req)
+    if (len(jobId) == 0) {
+        return errorResponse(404, "not_found", "job not found", requestId)
+    }
+    graceMs = -1
+    query = req["query"]
+    if (query.has("graceMs")) {
+        try {
+            graceMs = int(query["graceMs"])
+        } catch (err) {
+            return errorResponse(400, "invalid_request", "graceMs must be an integer", requestId)
+        }
+    }
+    result = j.ParseJSONString(h.jobStoreCancel(jobId, graceMs))
+    if (result["ok"] != 1) {
+        return errorResponse(404, "not_found", "job not found", requestId)
+    }
+    job = result["job"]
+    h.metricAdd("job_api_jobs_cancel_requests_total", 1)
+    statusCode = 200
+    if (job["state"] == "running") {
+        statusCode = 202
+    }
+    return http.Response(statusCode, {
+        "Content-Type": "application/json",
+        "X-Request-Id": requestId
+    }, j.Stringify(job))
+}
+
+if (h.jobStoreInit(storeDir) != 1) {
+    throw "Failed to initialize durable job store"
+}
+
+server = http.Server(configuredPort)
+http.Route(server, "GET", "/healthz", handleHealth)
+http.Route(server, "GET", "/readyz", handleReady)
+http.Route(server, "GET", "/metrics", handleMetrics)
+http.Route(server, "POST", "/v1/jobs", handleCreateJob)
+http.Route(server, "GET", "/v1/jobs", handleListJobs)
+http.Route(server, "GET", "/v1/jobs/*", handleGetJob)
+http.Route(server, "DELETE", "/v1/jobs/*", handleCancelJob)
+
+boundPort = http.ListenAsync(server)
+h.metricSet("job_api_up", 1)
+h.logEvent("info", "job-api-ready", {"port": boundPort})
+print(boundPort)
+
+sig = sys.waitSignal(-1)
+h.metricSet("job_api_up", 0)
+http.Stop(server)
+h.logEvent("info", "job-api-stopped", {"signal": sig})

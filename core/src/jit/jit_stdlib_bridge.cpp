@@ -1,5 +1,6 @@
 #include "jit_internal.hpp"
 #include "console.hpp"
+#include "job_store.hpp"
 #include "stdio_io.hpp"
 #include "path_util.hpp"
 #include "time_format.hpp"
@@ -885,6 +886,48 @@ extern "C" int64_t jit_harness_sessionExists(void* idPtr) {
 extern "C" int64_t jit_harness_sessionCount() {
     JITExecutionGuard guard;
     return nevaarize::stdlib::HarnessRuntime::instance().sessionCount();
+}
+
+extern "C" int64_t jit_harness_jobStoreInit(void* directoryPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::JobStore::instance().init(
+        jitExtractStringValue(directoryPtr));
+}
+
+extern "C" void* jit_harness_jobStoreSubmit(void* scriptPtr, void* idempotencyKeyPtr,
+                                            int64_t timeoutMs) {
+    JITExecutionGuard guard;
+    std::string result = nevaarize::stdlib::JobStore::instance().submit(
+        jitExtractStringValue(scriptPtr),
+        jitExtractStringValue(idempotencyKeyPtr),
+        timeoutMs);
+    return jitAllocStringCopy(result);
+}
+
+extern "C" void* jit_harness_jobStoreGet(void* jobIdPtr) {
+    JITExecutionGuard guard;
+    std::string result = nevaarize::stdlib::JobStore::instance().get(
+        jitExtractStringValue(jobIdPtr));
+    return jitAllocStringCopy(result);
+}
+
+extern "C" void* jit_harness_jobStoreList(int64_t limit, int64_t offset) {
+    JITExecutionGuard guard;
+    std::string result = nevaarize::stdlib::JobStore::instance().list(limit, offset);
+    return jitAllocStringCopy(result);
+}
+
+extern "C" void* jit_harness_jobStoreCancel(void* jobIdPtr, int64_t graceMs) {
+    JITExecutionGuard guard;
+    std::string result = nevaarize::stdlib::JobStore::instance().cancel(
+        jitExtractStringValue(jobIdPtr), graceMs);
+    return jitAllocStringCopy(result);
+}
+
+extern "C" void* jit_harness_jobStoreHealth() {
+    JITExecutionGuard guard;
+    std::string result = nevaarize::stdlib::JobStore::instance().health();
+    return jitAllocStringCopy(result);
 }
 
 extern "C" void* jit_harness_runWorker(void* scriptPtr, void* inputPtr, int64_t timeoutMs) {

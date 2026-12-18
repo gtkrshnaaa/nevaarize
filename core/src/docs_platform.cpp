@@ -272,6 +272,12 @@ DATA AND STDLIB LIMITS
   NEVAARIZE_WORKER_NOFILE         Child RLIMIT_NOFILE limit; default 256.
   NEVAARIZE_WORKER_FSIZE_BYTES    Child RLIMIT_FSIZE limit; default 67108864.
   NEVAARIZE_WORKER_MAX_PROCESSES  Child RLIMIT_NPROC limit; default 256.
+  NEVAARIZE_JOB_API_*             Durable job store limits: MAX_CONCURRENT (4),
+                                  MAX_QUEUE (64), DEFAULT_TIMEOUT_MS (30000),
+                                  MAX_TIMEOUT_MS (300000), MAX_OUTPUT_BYTES
+                                  (1048576), MAX_SCRIPT_BYTES (262144),
+                                  CANCEL_GRACE_MS (1000), and
+                                  CHILD_CAPABILITY_MASK (0).
   NEVAARIZE_ORCHESTRATOR_MAX_JOBS Open orchestrator job cap; default 64,
                                   0 unlimited except NEVAARIZE_MAX_HANDLES.
   NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES Per-stream captured output ceiling;
@@ -335,6 +341,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh installer            curl installer progress bar, build/install checks
   ./scripts/test.sh backlog              reconciled 245-case algorithm backlog audit
   ./scripts/test.sh sandbox              monotonic capability and process sandbox checks
+  ./scripts/test.sh product              durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh validator            lexer/parser/grammar regression fixtures
   ./scripts/test.sh orchestrator         supervisor lifecycle/policy/parity suite
   ./scripts/test.sh stability            clustered engine stability proof
@@ -375,6 +382,7 @@ TEST SUITES
   tests/installer/    curl installer archive build/install/smoke/docs checks
   tests/backlog/      245-case algorithm backlog completion and execution audit
   tests/sandbox/      monotonic masks, env scrub, no_new_privs, rlimit parity checks
+  tests/product/      durable /v1/jobs service auth, queue, cancel, restart suite
   tests/policy/       strict dependency guard self-tests
 
 CURRENT VERIFY EVIDENCE
@@ -386,6 +394,7 @@ The full pipeline verifies:
 - curl installer progress bar, archive build/install/smoke/docs checks: 31/31;
 - algorithm backlog audit: 5/5 checks, 245/245 targets exit 0 with zero [FAIL];
 - capability and process sandbox: 8/8 checks across JIT/no-opt/evaluator;
+- durable /v1/jobs product API: 28/28 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
 - backend 26/26, differential 10000/10000, failure injection 10/10 + ASan 4/4;
@@ -572,6 +581,8 @@ DOCUMENTATION SURFACES
   backend guide, dependency policy, verification status.
 - docs/INSTALLATION.md: full installer, PATH, manual build, uninstall, and
   troubleshooting tutorial.
+- docs/PRODUCT_HARNESS.md and services/jobApi/service.nva: durable /v1/jobs
+  API architecture, endpoints, configuration, persistence, and deployment.
 - todo/planned-uncompleted-work/: historical 245-case algorithm backlog, now
   reconciled complete and verified by tests/backlog/run_backlog_audit.py.
 - docs/mddocs/ and docs/pages/: getting started and static website pages.

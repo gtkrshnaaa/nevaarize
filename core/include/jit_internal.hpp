@@ -574,6 +574,13 @@ extern "C" int64_t jit_harness_sessionClose(void* idPtr);
 extern "C" int64_t jit_harness_sessionExists(void* idPtr);
 extern "C" int64_t jit_harness_sessionCount();
 extern "C" void* jit_harness_runWorker(void* scriptPtr, void* inputPtr, int64_t timeoutMs);
+extern "C" int64_t jit_harness_jobStoreInit(void* directoryPtr);
+extern "C" void* jit_harness_jobStoreSubmit(void* scriptPtr, void* idempotencyKeyPtr,
+                                            int64_t timeoutMs);
+extern "C" void* jit_harness_jobStoreGet(void* jobIdPtr);
+extern "C" void* jit_harness_jobStoreList(int64_t limit, int64_t offset);
+extern "C" void* jit_harness_jobStoreCancel(void* jobIdPtr, int64_t graceMs);
+extern "C" void* jit_harness_jobStoreHealth();
 extern "C" void* jit_claw_crawl_file(const char* path);
 extern "C" void* jit_claw_crawl_string(const char* content);
 extern "C" void* jit_claw_select(void* elementsPtr, const char* selector);

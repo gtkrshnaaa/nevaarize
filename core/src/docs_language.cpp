@@ -66,7 +66,8 @@ REPOSITORY MAP
   core/stdlib/       Native standard library headers and implementations
   docs/              Language specs, stdlib references, internals, website pages
   examples/          Verified example corpus (1266 .nva files)
-  tests/             Golden, negative, torture, validator, orchestrator, sandbox gates
+  services/          Reference durable /v1/jobs product harness service
+  tests/             Golden, negative, torture, validator, orchestrator, sandbox, product gates
   scripts/test.sh    Resource-capped Docker sandbox test and build orchestrator
   tasks/             Local Task-Driven Development state and history
 
@@ -260,6 +261,7 @@ TESTING AND VERIFICATION
   ./scripts/test.sh validator  syntax validator regression fixtures
   ./scripts/test.sh orchestrator  process supervision and policy gate
   ./scripts/test.sh sandbox    monotonic capability and process sandbox checks
+  ./scripts/test.sh product    durable /v1/jobs product API end-to-end checks
   ./scripts/test.sh stability  clustered engine stability gate
   ./scripts/test.sh verify     full multi-layer verification pipeline
 

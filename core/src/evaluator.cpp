@@ -16,6 +16,7 @@
 #include "lexer.hpp"
 #include "parser.hpp"
 #include "harness.hpp"
+#include "job_store.hpp"
 #include "io.hpp"
 #include "math.hpp"
 #include "time.hpp"
@@ -1508,6 +1509,27 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "sessionclose") return Value::fromInt(harness.sessionClose(argString(0)));
         if (lowerMethod == "sessionexists") return Value::fromInt(harness.sessionExists(argString(0)));
         if (lowerMethod == "sessioncount") return Value::fromInt(harness.sessionCount());
+        if (lowerMethod == "jobstoreinit") {
+            return Value::fromInt(nevaarize::stdlib::JobStore::instance().init(argString(0)));
+        }
+        if (lowerMethod == "jobstoresubmit") {
+            return Value::fromString(nevaarize::stdlib::JobStore::instance().submit(
+                argString(0), argString(1), argInt(2)));
+        }
+        if (lowerMethod == "jobstoreget") {
+            return Value::fromString(nevaarize::stdlib::JobStore::instance().get(argString(0)));
+        }
+        if (lowerMethod == "jobstorelist") {
+            return Value::fromString(nevaarize::stdlib::JobStore::instance().list(
+                argInt(0), argInt(1)));
+        }
+        if (lowerMethod == "jobstorecancel") {
+            return Value::fromString(nevaarize::stdlib::JobStore::instance().cancel(
+                argString(0), argInt(1)));
+        }
+        if (lowerMethod == "jobstorehealth") {
+            return Value::fromString(nevaarize::stdlib::JobStore::instance().health());
+        }
         if (lowerMethod == "runworker") {
             auto result = harness.runWorker(argString(0), argString(1), argInt(2));
             auto map = makeValueMap();

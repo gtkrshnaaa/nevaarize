@@ -232,18 +232,32 @@ Methods:
   PR_SET_NO_NEW_PRIVS, disabled dumpability, umask 077, zero core dumps, closed
   extra descriptors, bounded CPU/memory/file-size/file-descriptor/process
   rlimits, and process-group timeout kill.
+- Durable job store: jobStoreInit(directory), jobStoreSubmit(script,
+  idempotencyKey, timeoutMs), jobStoreGet(id), jobStoreList(limit, offset),
+  jobStoreCancel(id, graceMs), and jobStoreHealth() return deterministic JSON
+  envelopes. Jobs persist atomically with fsync+rename under the store
+  directory, run in background child processes with default capability mask 0,
+  enforce bounded concurrency/queue/script/output/timeouts, and recover across
+  service restart (interrupted running jobs become failed/service_restarted;
+  queued jobs resume). Requires filesystem read+write capabilities.
 
 Registered method names (case-insensitive):
 acceptunix bytesread byteswritten capabilities closeunix env eof flush
-jobactivecount jobcancel jobclose jobiscancelled jobopen lastlinetruncated
-linesread listenunix log logevent metricadd metricget metricrender metricreset
-metricset readline resetmetrics runworker sessionclose sessioncount
-sessionexists sessionopen setcapabilities setmaxjobs write writeline
+jobactivecount jobcancel jobclose jobiscancelled jobopen jobstorecancel
+jobstoreget jobstorehealth jobstoreinit jobstorelist jobstoresubmit
+lastlinetruncated linesread listenunix log logevent metricadd metricget
+metricrender metricreset metricset readline resetmetrics runworker sessionclose
+sessioncount sessionexists sessionopen setcapabilities setmaxjobs write writeline
 
 Limits: NEVAARIZE_HARNESS_MAX_LINE_BYTES, NEVAARIZE_HARNESS_MAX_JOBS,
 NEVAARIZE_MAX_HANDLES, NEVAARIZE_WORKER_MEMORY_BYTES (default 512 MiB),
-NEVAARIZE_WORKER_NOFILE (256), NEVAARIZE_WORKER_FSIZE_BYTES (64 MiB), and
-NEVAARIZE_WORKER_MAX_PROCESSES (256).
+NEVAARIZE_WORKER_NOFILE (256), NEVAARIZE_WORKER_FSIZE_BYTES (64 MiB),
+NEVAARIZE_WORKER_MAX_PROCESSES (256), NEVAARIZE_JOB_API_MAX_CONCURRENT (4),
+NEVAARIZE_JOB_API_MAX_QUEUE (64), NEVAARIZE_JOB_API_DEFAULT_TIMEOUT_MS
+(30000), NEVAARIZE_JOB_API_MAX_TIMEOUT_MS (300000), NEVAARIZE_JOB_API_MAX_OUTPUT_BYTES
+(1048576), NEVAARIZE_JOB_API_MAX_SCRIPT_BYTES (262144),
+NEVAARIZE_JOB_API_CANCEL_GRACE_MS (1000), and
+NEVAARIZE_JOB_API_CHILD_CAPABILITY_MASK (0).
 )NVA_DOC"
     },
     {
