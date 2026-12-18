@@ -1,0 +1,8 @@
+import stdlib io as io
+
+result = io.WriteFileAtomic("/tmp/nva_stdlib_atomic_denied.txt", "denied")
+if (result == 0 and io.FileExists("/tmp/nva_stdlib_atomic_denied.txt") == 0) {
+    print("[PASS] atomicWriteDenied")
+} else {
+    print("[FAIL] atomicWriteDenied", result)
+}

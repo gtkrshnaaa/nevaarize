@@ -1,0 +1,94 @@
+import stdlib crypto as c
+
+failures = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("[FAIL] cryptoAead", label)
+    }
+    return 0
+}
+
+key = c.HexDecode("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f")
+nonce = c.HexDecode("070000004041424344454647")
+aad = c.HexDecode("50515253c0c1c2c3c4c5c6c7")
+plaintext = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
+expectedCiphertext = "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116"
+expectedTag = "1ae10b594f09e26a7e902ecbd0600691"
+
+sealed = c.ChaCha20Poly1305Encrypt(key, nonce, plaintext, aad)
+sealedHex = c.HexEncode(sealed)
+check(sealedHex == expectedCiphertext + expectedTag, "rfc8439-encrypt-vector")
+opened = c.ChaCha20Poly1305Decrypt(key, nonce, sealed, aad)
+check(opened == plaintext, "rfc8439-decrypt-vector")
+
+lastIndex = len(sealed) - 1
+tampered = sealed.substring(0, lastIndex) + c.HexDecode("00")
+caught = 0
+try {
+    c.ChaCha20Poly1305Decrypt(key, nonce, tampered, aad)
+} catch (err) {
+    caught = 1
+}
+check(caught == 1, "tampered-tag-rejected")
+
+wrongAadCaught = 0
+try {
+    c.ChaCha20Poly1305Decrypt(key, nonce, sealed, c.HexDecode("00"))
+} catch (err) {
+    wrongAadCaught = 1
+}
+check(wrongAadCaught == 1, "wrong-aad-rejected")
+
+wrongKeyCaught = 0
+wrongKey = key.substring(0, 31) + c.HexDecode("00")
+try {
+    c.ChaCha20Poly1305Decrypt(wrongKey, nonce, sealed, aad)
+} catch (err) {
+    wrongKeyCaught = 1
+}
+check(wrongKeyCaught == 1, "wrong-key-rejected")
+
+shortCaught = 0
+try {
+    c.ChaCha20Poly1305Decrypt(key, nonce, sealed.substring(0, 15), aad)
+} catch (err) {
+    shortCaught = 1
+}
+check(shortCaught == 1, "short-ciphertext-rejected")
+
+badKeyCaught = 0
+try {
+    c.ChaCha20Poly1305Encrypt(key.substring(0, 16), nonce, "x", "")
+} catch (err) {
+    badKeyCaught = 1
+}
+check(badKeyCaught == 1, "bad-key-length-rejected")
+
+badNonceCaught = 0
+try {
+    c.ChaCha20Poly1305Encrypt(key, nonce.substring(0, 8), "x", "")
+} catch (err) {
+    badNonceCaught = 1
+}
+check(badNonceCaught == 1, "bad-nonce-length-rejected")
+
+roundtripOk = 1
+sizes = [0, 1, 15, 16, 17, 63, 64, 65, 1024]
+for (size in sizes) {
+    testKey = c.RandomBytes(32)
+    testNonce = c.RandomBytes(12)
+    testPlain = c.RandomBytes(size)
+    testAad = "aad-" + str(size)
+    testSealed = c.ChaCha20Poly1305Encrypt(testKey, testNonce, testPlain, testAad)
+    if (len(testSealed) != size + 16) { roundtripOk = 0 }
+    if (c.ChaCha20Poly1305Decrypt(testKey, testNonce, testSealed, testAad) != testPlain) { roundtripOk = 0 }
+}
+check(roundtripOk == 1, "roundtrip-multiple-sizes")
+
+if (failures[0] == 0) {
+    print("[PASS] cryptoAead")
+} else {
+    print("[FAIL] cryptoAead", failures[0])
+}

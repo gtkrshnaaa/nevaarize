@@ -114,6 +114,8 @@ func exerciseClaw() {
 func exerciseCrypto() {
     cr.base64decode()
     cr.base64encode()
+    cr.chacha20poly1305decrypt()
+    cr.chacha20poly1305encrypt()
     cr.constanttimeequal()
     cr.hexdecode()
     cr.hexencode()
@@ -204,6 +206,7 @@ func exerciseIo() {
     io.readline()
     io.write()
     io.writefile()
+    io.writefileatomic()
     return 0
 }
 func exerciseJson() {
@@ -344,10 +347,23 @@ func exerciseSync() {
     sn.mutexislocked()
     sn.mutexlock()
     sn.mutexunlock()
+    sn.rwlockcreate()
+    sn.rwlockfree()
+    sn.rwlockislocked()
+    sn.rwlocklockread()
+    sn.rwlocklockwrite()
+    sn.rwlockunlockread()
+    sn.rwlockunlockwrite()
     sn.semcreate()
     sn.semfree()
     sn.sempost()
     sn.semwait()
+    sn.waitgroupadd()
+    sn.waitgroupcount()
+    sn.waitgroupcreate()
+    sn.waitgroupdone()
+    sn.waitgroupfree()
+    sn.waitgroupwait()
     return 0
 }
 func exerciseSystem() {

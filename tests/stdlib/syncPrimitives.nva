@@ -1,0 +1,79 @@
+import stdlib sync as syn
+
+failures = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("[FAIL] syncPrimitives", label)
+    }
+    return 0
+}
+
+async function waitGroupWorker(wgHandle, atomicHandle, iterations) {
+    i = 0
+    while (i < iterations) {
+        syn.atomicAdd(atomicHandle, 1)
+        i = i + 1
+    }
+    syn.waitGroupDone(wgHandle)
+    return 1
+}
+
+rw = syn.rwlockCreate()
+check(rw > 0, "rwlock-create")
+check(syn.rwlockIsLocked(rw) == 0, "rwlock-initially-unlocked")
+check(syn.rwlockLockRead(rw) == 1, "rwlock-lock-read")
+check(syn.rwlockIsLocked(rw) == 1, "rwlock-read-locked")
+check(syn.rwlockLockRead(rw) == 1, "rwlock-lock-read-second")
+check(syn.rwlockUnlockRead(rw) == 1, "rwlock-unlock-read")
+check(syn.rwlockUnlockRead(rw) == 1, "rwlock-unlock-read-second")
+check(syn.rwlockUnlockRead(rw) == 0, "rwlock-unlock-read-empty")
+check(syn.rwlockLockWrite(rw) == 1, "rwlock-lock-write")
+check(syn.rwlockIsLocked(rw) == 1, "rwlock-write-locked")
+check(syn.rwlockUnlockRead(rw) == 0, "rwlock-read-unlock-under-write")
+check(syn.rwlockUnlockWrite(rw) == 1, "rwlock-unlock-write")
+check(syn.rwlockUnlockWrite(rw) == 0, "rwlock-unlock-write-empty")
+check(syn.rwlockFree(rw) == 1, "rwlock-free")
+check(syn.rwlockFree(rw) == 0, "rwlock-free-twice")
+check(syn.rwlockLockRead(rw) == 0 and syn.rwlockUnlockRead(rw) == 0, "rwlock-invalid-read")
+check(syn.rwlockLockWrite(rw) == 0 and syn.rwlockUnlockWrite(rw) == 0, "rwlock-invalid-write")
+check(syn.rwlockIsLocked(rw) == 0, "rwlock-invalid-state")
+
+wg = syn.waitGroupCreate()
+check(wg > 0, "waitgroup-create")
+check(syn.waitGroupCount(wg) == 0, "waitgroup-initial-zero")
+check(syn.waitGroupDone(wg) == 0, "waitgroup-done-underflow")
+check(syn.waitGroupAdd(wg, -1) == 0, "waitgroup-negative-add")
+check(syn.waitGroupAdd(wg, 2) == 1, "waitgroup-add-two")
+check(syn.waitGroupCount(wg) == 2, "waitgroup-count-two")
+check(syn.waitGroupDone(wg) == 1, "waitgroup-done-one")
+check(syn.waitGroupCount(wg) == 1, "waitgroup-count-one")
+check(syn.waitGroupDone(wg) == 1, "waitgroup-done-two")
+check(syn.waitGroupWait(wg) == 1, "waitgroup-wait-zero")
+check(syn.waitGroupFree(wg) == 1, "waitgroup-free")
+check(syn.waitGroupFree(wg) == 0, "waitgroup-free-twice")
+check(syn.waitGroupAdd(wg, 1) == 0 and syn.waitGroupWait(wg) == 0 and syn.waitGroupCount(wg) == -1, "waitgroup-invalid-handle")
+
+concurrentWg = syn.waitGroupCreate()
+counter = syn.atomicCreate(0)
+check(syn.waitGroupAdd(concurrentWg, 4) == 1, "waitgroup-concurrent-add")
+t1 = waitGroupWorker(concurrentWg, counter, 250)
+t2 = waitGroupWorker(concurrentWg, counter, 250)
+t3 = waitGroupWorker(concurrentWg, counter, 250)
+t4 = waitGroupWorker(concurrentWg, counter, 250)
+waited = syn.waitGroupWait(concurrentWg)
+r1 = await t1
+r2 = await t2
+r3 = await t3
+r4 = await t4
+check(waited == 1 and syn.waitGroupCount(concurrentWg) == 0, "waitgroup-wait-completes")
+check(syn.atomicGet(counter) == 1000, "waitgroup-atomic-count")
+check(r1 == 1 and r2 == 1 and r3 == 1 and r4 == 1, "waitgroup-task-results")
+check(syn.waitGroupFree(concurrentWg) == 1, "waitgroup-concurrent-free")
+
+if (failures[0] == 0) {
+    print("[PASS] syncPrimitives")
+} else {
+    print("[FAIL] syncPrimitives", failures[0])
+}

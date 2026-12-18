@@ -1,0 +1,28 @@
+import stdlib io as io
+import stdlib system as sys
+
+failures = [0]
+
+func check(cond, label) {
+    if (!cond) {
+        failures[0] = failures[0] + 1
+        print("[FAIL] atomicWrite", label)
+    }
+    return 0
+}
+
+path = "/tmp/nva_stdlib_atomic_file.txt"
+check(io.WriteFileAtomic(path, "first-content") == 1, "atomic-write-first")
+check(io.ReadFile(path) == "first-content", "atomic-read-first")
+check(io.WriteFileAtomic(path, "second-content-longer") == 1, "atomic-overwrite")
+check(io.ReadFile(path) == "second-content-longer", "atomic-read-overwrite")
+check(io.WriteFileAtomic("", "x") == 0, "atomic-empty-path")
+check(io.WriteFileAtomic("/tmp/nva-missing-dir-176/no-file.txt", "x") == 0, "atomic-missing-parent")
+check(sys.remove(path) == 1, "atomic-cleanup")
+check(io.FileExists(path) == 0, "atomic-removed")
+
+if (failures[0] == 0) {
+    print("[PASS] atomicWrite")
+} else {
+    print("[FAIL] atomicWrite", failures[0])
+}
