@@ -79,9 +79,8 @@ void benchArray() {
     long long limit = 1000000;
     vector<double> arr;
     arr.reserve(limit); // Optional optimization, but standard defaults usually grow. Let's not reserve to be fair with dynamic langs? 
-    // Actually dynamic langs usually realloc. Let's reserve to see C++ peak, or not to be fair?
-    // User wants to see "speed mereka". C++ vectors usually imply good memory management.
-    // Let's stick to standard push_back without reserve to emulate "growing array" logic similar to Java ArrayList/JS Array.
+    // Use standard push_back growth without reserve to mirror dynamic array behavior in managed runtimes.
+    // C++ vectors typically provide efficient growth, so keep the comparison focused on standard usage.
     
     auto start = high_resolution_clock::now();
     

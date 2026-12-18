@@ -14,28 +14,28 @@
 namespace nevaarize {
 namespace stdlib {
 
-// Helper untuk C++ string to upper
+// Helper to convert a string to uppercase.
 static std::string strToUpper(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return std::toupper(c); });
     return s;
 }
 
-// Helper untuk C++ string to lower
+// Helper to convert a string to lowercase.
 static std::string strToLower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return std::tolower(c); });
     return s;
 }
 
-// Helper trim dari kiri
+// Left trim helper.
 static inline void ltrim(std::string &s) {
     s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](unsigned char ch) {
         return !std::isspace(ch);
     }));
 }
 
-// Helper trim dari kanan
+// Right trim helper.
 static inline void rtrim(std::string &s) {
     s.erase(std::find_if(s.rbegin(), s.rend(), [](unsigned char ch) {
         return !std::isspace(ch);
