@@ -415,7 +415,7 @@ The full pipeline verifies:
 - JSON property oracle: 2/2 checks over 136 pointer cases and 75 merge cases across JIT/no-opt/evaluator;
 - performance benchmark contract: 2/2 checks for strict-default and opt-in category metric validation;
 - release packaging: 9/9 checks for archive/checksum/manifest metadata, extraction smoke/docs, deterministic rebuild, version override, and wiring;
-- LSP server: 9/9 checks for framing, initialize capabilities, diagnostics, didChange, hover, completion, unknown methods, and shutdown/exit;
+- LSP server: 11/11 checks for framing, initialize capabilities, diagnostics, didChange, local file URI imports, didClose, hover, completion, unknown methods, and shutdown/exit;
 - durable /v1/jobs product API: 28/28 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;

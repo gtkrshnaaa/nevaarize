@@ -25,7 +25,7 @@ Supported lifecycle methods are `initialize`, `initialized`, `shutdown`, and `ex
 
 ## Diagnostics
 
-Opening or changing a document analyzes the in-memory text with `GrammarChecker`. Diagnostics use zero-based LSP ranges, map validator errors/warnings/performance hints to LSP severities `1`/`2`/`4`, include the rule identifier in `code`, set `source` to `nevaarize`, and strip ANSI formatting and source-pointer decoration from messages. Closing a document publishes an empty diagnostic list.
+Opening or changing a document analyzes the in-memory text with `GrammarChecker`. For `file://` URIs the analyzer receives the decoded local filesystem path (including percent-encoded components and `file://localhost` host forms), so relative local imports resolve exactly as they do in CLI validation. Diagnostics use zero-based LSP ranges, map validator errors/warnings/performance hints to LSP severities `1`/`2`/`4`, include the rule identifier in `code`, set `source` to `nevaarize`, and strip ANSI formatting and source-pointer decoration from messages. Closing a document publishes an empty diagnostic list and removes the stored document text.
 
 ## Hover and Completion
 
@@ -59,4 +59,4 @@ Run the protocol test suite inside the resource-capped Docker sandbox:
 ./scripts/test.sh verify
 ```
 
-`tests/lsp/run_lsp_tests.py` verifies 9 checks over real framed stdio: CLI help advertisement, initialize capabilities, valid and invalid diagnostics, `didChange` diagnostic clearing, module hover, alias method completion, unknown-method error responses, and clean shutdown/exit lifecycle.
+`tests/lsp/run_lsp_tests.py` verifies 11 checks over real framed stdio: CLI help advertisement, initialize capabilities, valid and invalid diagnostics, `didChange` diagnostic clearing, relative local import resolution from `file://` URIs, `didClose` clearing and document removal, module hover, alias method completion, unknown-method error responses, and clean shutdown/exit lifecycle.
