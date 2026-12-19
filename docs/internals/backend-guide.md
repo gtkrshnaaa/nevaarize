@@ -1,6 +1,6 @@
 # Nevaarize Production Backend Guide
 
-This guide defines the deployment contract for using Nevaarize as a resilient Linux x86-64 backend service with zero external runtime dependencies. The runtime remains intentionally bounded: the supported target is Linux x86-64 with a static native binary, and TLS termination is provided by an audited reverse proxy at the network edge.
+This guide defines the deployment contract for using Nevaarize as a resilient Linux x86-64 backend service with zero external runtime dependencies. The runtime remains intentionally bounded: the supported target is Linux x86-64 with a static native binary, and TLS termination is provided by an audited reverse proxy at the network edge. The canonical threat model, residual risks, deployment checklist, and verification mapping are in [docs/SECURITY.md](../SECURITY.md).
 
 ## 1. Service Boundary and TLS
 
@@ -84,7 +84,7 @@ http.Stop(srv)
 
 ## 5. Health, Logs, and Metrics
 
-Expose `/health` for liveness and `/health` for readiness on an internal port or restricted namespace. The server already records protocol, overload, handler-error, and byte counters available through `http.Stats(server)`.
+Expose `/healthz` for liveness and `/readyz` for readiness on an internal port or restricted namespace. The server already records protocol, overload, handler-error, and byte counters available through `http.Stats(server)`.
 
 Use `harness.logEvent(level, message, fields)` for structured JSON logs on `stderr`. Reserve machine-readable protocol output for the harness transport on `stdout`; never write logs there.
 
@@ -114,4 +114,4 @@ Do not include secrets, credentials, tokens, or raw request bodies in logs or me
 
 ## 7. Verification Contract
 
-A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/backend/run_backend_tests.py` (`32/32` checks) covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, client connection reuse, keep-alive disable, stale pooled connection recovery, strict client response framing, response header limits, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, `tests/sandbox/run_sandbox_tests.py` (`8/8` checks across JIT, no-opt JIT, and evaluator modes for monotonic masks, per-job masks, environment scrubbing, `no_new_privs`, and rlimits), `tests/product/run_job_api_tests.py` (`28/28` end-to-end checks for the durable `/v1/jobs` reference harness), and the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates. The durable job API architecture, endpoints, configuration, and deployment contract are documented in `docs/PRODUCT_HARNESS.md`.
+A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/backend/run_backend_tests.py` (`32/32` checks) covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, client connection reuse, keep-alive disable, stale pooled connection recovery, strict client response framing, response header limits, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, `tests/sandbox/run_sandbox_tests.py` (`8/8` checks across JIT, no-opt JIT, and evaluator modes for monotonic masks, per-job masks, environment scrubbing, `no_new_privs`, and rlimits), `tests/product/run_job_api_tests.py` (`33/33` end-to-end checks for the durable `/v1/jobs` reference harness including invalid credential rejection without echo, request ID regeneration, script size enforcement, encoded path traversal rejection, and token-free logs), and the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates. The durable job API architecture, endpoints, configuration, and deployment contract are documented in `docs/PRODUCT_HARNESS.md`; the canonical trust model and security boundaries are in `docs/SECURITY.md`.

@@ -214,6 +214,15 @@ errors cannot bypass C++ destructors. GC roots are explicitly registered and
 audited; malformed values and invalid handles fail closed across release,
 stress-GC, ASan/LSan, UBSan, and TSan gates.
 
+CANONICAL SECURITY MODEL
+------------------------
+The repository-level threat model, trust boundaries, residual risks, deployment
+checklist, and verification mapping live in docs/SECURITY.md. This terminal
+topic summarizes runtime controls; see docs/SECURITY.md for the complete
+boundary contract. TLS termination belongs at an audited reverse proxy, and
+database, cache, queue, and outbound HTTPS integrations belong behind private
+sidecar adapters.
+
 REPORTING BOUNDARIES
 --------------------
 When running untrusted scripts, execute inside the Docker sandbox via
@@ -416,7 +425,7 @@ The full pipeline verifies:
 - performance benchmark contract: 2/2 checks for strict-default and opt-in category metric validation;
 - release packaging: 9/9 checks for archive/checksum/manifest metadata, extraction smoke/docs, deterministic rebuild, version override, and wiring;
 - LSP server: 11/11 checks for framing, initialize capabilities, diagnostics, didChange, local file URI imports, didClose, hover, completion, unknown methods, and shutdown/exit;
-- durable /v1/jobs product API: 28/28 end-to-end service checks;
+- durable /v1/jobs product API: 33/33 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 118/118;
 - backend 32/32, differential 10000/10000, failure injection 10/10 + ASan 4/4;
@@ -599,6 +608,9 @@ DOCUMENTATION SURFACES
   verification, architecture, documentation map.
 - docs/spec/: formal grammar, types, concurrency.
 - docs/stdlib/: 18 per-module references plus README resource policy.
+- docs/SECURITY.md: canonical threat model, trust boundaries, residual risks,
+  deployment checklist, and verification mapping; linked from the security
+  terminal topic.
 - docs/internals/: runtime contract, JIT architecture, stability, soundness,
   backend guide, dependency policy, verification status.
 - docs/INSTALLATION.md: full installer, PATH, manual build, uninstall, and

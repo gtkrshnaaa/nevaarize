@@ -288,7 +288,7 @@ The repository verification matrix includes:
 - **Performance benchmark contract suite**: 2 checks executing `languagebench/bench_nevaarize.nva` under strict-default and opt-in reassociation environments and validating finite positive metrics for Integer Add, Double Arith, String Concat, Array Push, and Struct Access; wired into `./scripts/test.sh performance`, `all`, and full verification.
 - **Release packaging suite**: 9 checks covering package CLI/help/error handling, manifest/checksum metadata, deterministic archive layout and modes, extracted binary version/smoke/canonical docs execution, byte-identical rebuild determinism, `--version` override naming, and Makefile/test/documentation wiring; wired into `./scripts/test.sh packaging`, `all`, and full verification.
 - **Language Server Protocol suite**: 11 checks covering CLI help advertisement, initialize capabilities, valid and syntax-error diagnostics, `didChange` clearing, local import resolution from `file://` URIs, `didClose` clearing, module hover, alias method completion, unknown-method errors, and clean shutdown/exit lifecycle over framed stdio; wired into `./scripts/test.sh lsp`, `all`, and full verification.
-- **Product harness suite**: 28 end-to-end checks against the real `/v1/jobs` service covering startup, health/readiness, bearer and API-key auth, request IDs, validation errors, durable interrupted/queued recovery, `202` creation, queue overload `429`, queued/running cancellation, idempotency replay, capability-zero worker execution, detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, and restart persistence.
+- **Product harness suite**: 33 end-to-end checks against the real `/v1/jobs` service covering startup, health/readiness, bearer and API-key auth, invalid credential rejection without echo, request ID regeneration, validation errors, script size limits, encoded path traversal rejection, durable interrupted/queued recovery, `202` creation, queue overload `429`, queued/running cancellation, idempotency replay, capability-zero worker execution, detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, token-free logs, and restart persistence.
 - **Validator suite**: 42 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Orchestrator suite**: 17 checks covering grammar, release, no-opt JIT, evaluator oracle, lifecycle, signal/graceful cancel, timeouts, bounded output, malformed handles, capability gating, policy limits, and `--verify-jit`.
 - **Adequacy**: 100/100 across semantics/differential oracle, resource policy, universality witnesses, HTTP hardening, regression/portability, and backend operations.
@@ -390,7 +390,7 @@ Detailed internals: [JIT architecture](docs/internals/jit-architecture.md), [run
 - The orchestrator supervises child process groups with capability checks, per-job masks, environment scrubbing, `/dev/null` stdin, bounded output capture, timeouts, graceful cancellation escalation, and explicit health/status maps. The runtime hardening contract is layered inside an outer systemd or container boundary with cgroups v2 and Linux namespaces for stronger isolation.
 - Run untrusted scripts inside the Docker sandbox via `./scripts/test.sh run` or dedicated test commands.
 
-See [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/orchestrator.md](docs/stdlib/orchestrator.md), and `nevaarize docs security`.
+See the canonical [security model and deployment boundaries](docs/SECURITY.md), [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/orchestrator.md](docs/stdlib/orchestrator.md), and `nevaarize docs security`.
 
 ---
 
@@ -400,6 +400,7 @@ See [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/or
 - **Root README**: this file.
 - **Language specifications**: [docs/spec/grammar-syntax.md](docs/spec/grammar-syntax.md), [docs/spec/type-system.md](docs/spec/type-system.md), [docs/spec/concurrency.md](docs/spec/concurrency.md).
 - **Standard library references**: [docs/stdlib/README.md](docs/stdlib/README.md) and per-module files under `docs/stdlib/`.
+- **Security**: [docs/SECURITY.md](docs/SECURITY.md) for the canonical threat model, trust boundaries, residual risks, deployment checklist, and verification mapping.
 - **Internals and verification**: [docs/internals/README.md](docs/internals/README.md), [runtime contract](docs/internals/runtime-contract.md), [stability contract](docs/internals/stability-contract.md), [soundness model](docs/internals/soundness-model.md), [JIT architecture](docs/internals/jit-architecture.md), [testing and hardening status](docs/internals/testing-and-hardening-plan.md), [backend guide](docs/internals/backend-guide.md), [dependency policy](docs/internals/dependency-policy.md).
 - **Installation guide**: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 - **Release packaging guide**: [docs/RELEASE.md](docs/RELEASE.md).

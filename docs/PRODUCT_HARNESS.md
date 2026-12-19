@@ -71,7 +71,7 @@ Every `/v1/*` and `/metrics` request requires the configured token. Both header 
 - `Authorization: Bearer <token>`
 - `X-API-Key: <token>`
 
-`/healthz` and `/readyz` are public for load balancer probes. Token comparison uses `crypto.ConstantTimeEqual`. The service refuses to start when `NEVAARIZE_JOB_API_TOKEN` is empty. Every response includes an `X-Request-Id` header; clients may supply a bounded request ID or the service generates a random one.
+`/healthz` and `/readyz` are public for load balancer probes. Token comparison uses `crypto.ConstantTimeEqual`. The service refuses to start when `NEVAARIZE_JOB_API_TOKEN` is empty. Missing or invalid credentials return the stable `401` JSON envelope without echoing supplied values, and configured tokens are never written to stdout, stderr, metrics, or job records. Every response includes an `X-Request-Id` header; clients may supply a request ID up to 80 bytes, and longer or unsafe values are replaced with a generated 16-character hexadecimal ID.
 
 ## API Reference
 
@@ -131,7 +131,7 @@ Query parameters: `limit` (`1..200`, default `50`) and `offset` (default `0`). T
 
 ### `GET /v1/jobs/<id>`
 
-Returns the full job record including `stdout` and `stderr`. Unknown IDs return `404` with error code `not_found`.
+Returns the full job record including `stdout` and `stderr`. Unknown IDs and IDs containing raw or encoded path separators return `404` with error code `not_found`; job IDs are resolved through the in-memory job map, not as filesystem paths.
 
 ### `DELETE /v1/jobs/<id>`
 
@@ -183,7 +183,7 @@ Child processes inherit only the safe environment allowlist (`PATH`, `LANG`, `LC
 
 ## Production Deployment Boundary
 
-Keep the Nevaarize listener on loopback or a private network behind a TLS-terminating reverse proxy. Run the process as a dedicated unprivileged user inside systemd or a container with cgroups v2 and namespace isolation. Example systemd hardening directives:
+Keep the Nevaarize listener on loopback or a private network behind a TLS-terminating reverse proxy. Run the process as a dedicated unprivileged user inside systemd or a container with cgroups v2 and namespace isolation. The canonical trust model, residual risks, deployment checklist, and verification mapping are in [docs/SECURITY.md](SECURITY.md). Example systemd hardening directives:
 
 ```ini
 [Service]
@@ -210,4 +210,4 @@ Run the full end-to-end product suite inside the resource-capped Docker sandbox:
 ./scripts/test.sh product
 ```
 
-`tests/product/run_job_api_tests.py` checks `28` behaviors: service startup, public health/readiness, auth and request IDs, validation errors, durable recovery of interrupted and queued jobs, `202` job creation and `Location`, bounded queue overload `429`, queued and running cancellation, idempotency replay, capability-zero worker execution, job detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, and persistence across service restart.
+`tests/product/run_job_api_tests.py` checks `33` behaviors: service startup, public health/readiness, auth and request IDs, invalid credential rejection without echo, request ID regeneration, validation errors, script size enforcement, encoded path traversal rejection, durable recovery of interrupted and queued jobs, `202` job creation and `Location`, bounded queue overload `429`, queued and running cancellation, idempotency replay, capability-zero worker execution, job detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, token-free logs, and persistence across service restart.

@@ -357,6 +357,34 @@ def main() -> int:
         doc_problems.append("README.md: missing current 1266 example count")
     if "nevaarize docs" not in getting_started:
         doc_problems.append("docs/mddocs/GETTINGSTARTED.md: missing terminal docs section")
+    security_path = ROOT / "docs" / "SECURITY.md"
+    if not security_path.is_file():
+        doc_problems.append("docs/SECURITY.md: missing canonical security model")
+    else:
+        security_text = security_path.read_text(encoding="utf-8")
+        for heading in (
+            "## 1. Scope and Assets",
+            "## 2. Trust Boundaries and Controls",
+            "## 3. Explicit Non-Goals and Residual Risks",
+            "## 4. Deployment Checklist",
+            "## 5. Verification Mapping",
+        ):
+            if heading not in security_text:
+                doc_problems.append(f"docs/SECURITY.md: missing section {heading!r}")
+        if "docs/SECURITY.md" not in readme:
+            doc_problems.append("README.md: missing canonical security model link")
+        backend_guide = (ROOT / "docs" / "internals" / "backend-guide.md").read_text(encoding="utf-8")
+        if "../SECURITY.md" not in backend_guide:
+            doc_problems.append("docs/internals/backend-guide.md: missing security model link")
+        product_guide = (ROOT / "docs" / "PRODUCT_HARNESS.md").read_text(encoding="utf-8")
+        if "SECURITY.md" not in product_guide:
+            doc_problems.append("docs/PRODUCT_HARNESS.md: missing security model link")
+        internals_index = (ROOT / "docs" / "internals" / "README.md").read_text(encoding="utf-8")
+        if "../SECURITY.md" not in internals_index:
+            doc_problems.append("docs/internals/README.md: missing security model link")
+        docs_cpp = (ROOT / "core" / "src" / "docs_platform.cpp").read_text(encoding="utf-8")
+        if "docs/SECURITY.md" not in docs_cpp:
+            doc_problems.append("core/src/docs_platform.cpp: missing security model reference")
     for module in EXPECTED_MODULES:
         if module not in readme:
             doc_problems.append(f"README.md: missing module {module}")
