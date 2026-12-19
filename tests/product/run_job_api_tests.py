@@ -46,6 +46,7 @@ def start_service(binary: Path, store_dir: Path, port: int = 0) -> tuple[subproc
         "NEVAARIZE_JOB_API_MAX_CONCURRENT": "1",
         "NEVAARIZE_JOB_API_MAX_QUEUE": "1",
         "NEVAARIZE_JOB_API_DEFAULT_TIMEOUT_MS": "8000",
+        "NEVAARIZE_JOB_API_MAX_SCRIPT_BYTES": "128",
     })
     proc = subprocess.Popen(
         [str(binary), str(SERVICE)],
@@ -200,10 +201,32 @@ def main() -> int:
             envelope = parse_json(body)
             check(status == 401 and envelope.get("error", {}).get("code") == "unauthorized" and envelope.get("requestId"),
                   "missing auth returns stable 401 error envelope with requestId", body[:300])
+            status, _, body = http_call(port, "GET", "/v1/jobs", token="invalid-bearer-token")
+            envelope = parse_json(body)
+            check(status == 401 and envelope.get("error", {}).get("code") == "unauthorized"
+                  and "invalid-bearer-token" not in body and TOKEN not in body,
+                  "invalid bearer token rejected without credential echo", body[:300])
             status, headers, body = http_call(port, "GET", "/v1/jobs", auth_mode="apikey",
                                               headers={"X-Request-Id": "req-list-1"})
             check(status == 200 and headers.get("x-request-id") == "req-list-1",
                   "X-API-Key auth accepts list request and echoes requestId", body[:300])
+
+            long_request_id = "r" * 81
+            status, headers, body = http_call(
+                port, "POST", "/v1/jobs",
+                headers={"X-Request-Id": long_request_id},
+                body="{bad json",
+            )
+            envelope = parse_json(body)
+            returned_id = headers.get("x-request-id", "")
+            check(status == 400
+                  and envelope.get("error", {}).get("code") == "invalid_json"
+                  and returned_id == envelope.get("requestId")
+                  and returned_id != long_request_id
+                  and len(returned_id) == 16
+                  and all(character in "0123456789abcdef" for character in returned_id),
+                  "oversized request ID is regenerated consistently in response and envelope",
+                  body[:300])
 
             status, _, body = http_call(port, "POST", "/v1/jobs", body="{bad json")
             check(status == 400 and parse_json(body).get("error", {}).get("code") == "invalid_json",
@@ -211,6 +234,11 @@ def main() -> int:
             status, _, body = http_call(port, "POST", "/v1/jobs", body=json.dumps({"timeoutMs": 1000}))
             check(status == 400 and parse_json(body).get("error", {}).get("code") == "invalid_request",
                   "missing script rejected with 400", body[:300])
+            oversized_script = 'x = "' + ("a" * 160) + '"\n'
+            status, _, body = http_call(port, "POST", "/v1/jobs",
+                                        body=json.dumps({"script": oversized_script}))
+            check(status == 400 and parse_json(body).get("error", {}).get("code") == "invalid_script",
+                  "oversized script is rejected by max script bytes limit", body[:300])
 
             recovered_interrupted = wait_job(port, "job-interrupted", ("failed",), timeout=3.0)
             check(recovered_interrupted.get("state") == "failed" and recovered_interrupted.get("error") == "service_restarted",
@@ -284,6 +312,9 @@ def main() -> int:
             status, _, body = http_call(port, "GET", "/v1/jobs/job-missing")
             check(status == 404 and parse_json(body).get("error", {}).get("code") == "not_found",
                   "unknown job returns 404 not_found", body[:300])
+            status, _, body = http_call(port, "GET", "/v1/jobs/..%2f..%2fetc%2fpasswd")
+            check(status == 404 and parse_json(body).get("error", {}).get("code") == "not_found",
+                  "encoded path traversal job ID returns 404 not_found", body[:300])
 
             status, _, body = http_call(port, "GET", "/v1/jobs?limit=50&offset=0")
             listing = parse_json(body)
@@ -300,6 +331,9 @@ def main() -> int:
             first_stop = stop_service(proc)
         check(first_stop[0] == 0 and "job-api-stopped" in first_stop[2],
               "SIGTERM triggers graceful service shutdown", f"rc={first_stop[0]} err={first_stop[2][:300]}")
+        check(TOKEN not in first_stop[1] and TOKEN not in first_stop[2],
+              "service stdout and logs do not expose configured API token",
+              f"stdout_has_token={TOKEN in first_stop[1]} stderr_has_token={TOKEN in first_stop[2]}")
 
         proc2, port2, err2 = start_service(binary, store_dir)
         check(port2 > 0, "service restarts against durable store", err2)
