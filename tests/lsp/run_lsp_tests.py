@@ -9,6 +9,7 @@ import os
 import select
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -271,6 +272,56 @@ def main() -> int:
             and "parsejsonstring" in labels,
             "completion resolves module alias methods after dot",
             json.dumps(response)[:600],
+        )
+
+        with tempfile.TemporaryDirectory(prefix="nevaarize-lsp-imports-") as tmp_dir:
+            import_root = Path(tmp_dir)
+            (import_root / "imported.nva").write_text(
+                "func configuredValue() {\n    return 41\n}\n",
+                encoding="utf-8",
+            )
+            local_uri = (import_root / "main.nva").as_uri()
+            local_source = (
+                'import "imported.nva" as localMod\n'
+                "print(localMod.configuredValue())\n"
+            )
+            client.notify("textDocument/didOpen", {
+                "textDocument": {
+                    "uri": local_uri,
+                    "languageId": "nevaarize",
+                    "version": 1,
+                    "text": local_source,
+                }
+            })
+            response = client.read()
+            check(
+                response.get("method") == "textDocument/publishDiagnostics"
+                and response.get("params", {}).get("uri") == local_uri
+                and response.get("params", {}).get("diagnostics") == [],
+                "didOpen resolves relative local imports from file URIs",
+                json.dumps(response)[:600],
+            )
+
+        client.notify("textDocument/didClose", {
+            "textDocument": {"uri": invalid_uri},
+        })
+        response = client.read()
+        close_ok = (
+            response.get("method") == "textDocument/publishDiagnostics"
+            and response.get("params", {}).get("uri") == invalid_uri
+            and response.get("params", {}).get("diagnostics") == []
+        )
+        request_id = client.request("textDocument/hover", {
+            "textDocument": {"uri": invalid_uri},
+            "position": {"line": 0, "character": 0},
+        })
+        response = client.read()
+        check(
+            close_ok
+            and response.get("id") == request_id
+            and response.get("result") is None,
+            "didClose publishes empty diagnostics and removes the document",
+            json.dumps(response)[:500],
         )
 
         request_id = client.request("workspace/unknown", {})
