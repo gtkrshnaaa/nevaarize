@@ -35,7 +35,7 @@ void Repl::printHelp() {
     nevaarize::console::out << "\033[1mLanguage Features:\033[0m" << nevaarize::console::endl;
     nevaarize::console::out << "  - Variables:   x = 10; y = 20.5; name = \"nevaarize\"" << nevaarize::console::endl;
     nevaarize::console::out << "  - Arrays:      arr = [1, 2, 3]; arr.max(); arr.sum()" << nevaarize::console::endl;
-    nevaarize::console::out << "  - Functions:   func add(a, b) { return a + b; }" << nevaarize::console::endl;
+    nevaarize::console::out << "  - Functions:   function add(a, b) { return a + b; }" << nevaarize::console::endl;
     nevaarize::console::out << "  - Loops:       for i in Range(0, 5) { print(i); }" << nevaarize::console::endl;
     nevaarize::console::out << "  - Modules:     import stdlib math as m; m.Sqrt(16)" << nevaarize::console::endl;
     nevaarize::console::out << "  - AI Models:   m = ai.Sequential(); m.predict([1.0, 2.0])" << nevaarize::console::endl;

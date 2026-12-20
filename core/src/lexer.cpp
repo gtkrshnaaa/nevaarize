@@ -24,9 +24,8 @@ struct KeywordEntry {
     TokenType type;
 };
 
-constexpr std::array<KeywordEntry, 25> keywords = {{
+constexpr std::array<KeywordEntry, 24> keywords = {{
     {"function", TokenType::FUNC},
-    {"func", TokenType::FUNC},
     {"async", TokenType::ASYNC},
     {"await", TokenType::AWAIT},
     {"return", TokenType::RETURN},

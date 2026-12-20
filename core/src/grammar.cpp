@@ -19,8 +19,8 @@
  *
  * SYNTAX RULES:
  *   - Variables:       x = 42          (dynamic typing, no 'let'/'var')
- *   - Functions:       func name(a, b) { return a + b }
- *   - Async:           async func name(n) { ... }; task = name(n); result = await task
+ *   - Functions:       function name(a, b) { return a + b }
+ *   - Async:           async function name(n) { ... }; task = name(n); result = await task
  *   - Structs:         struct Point { x, y }; p = Point(10, 20)
  *   - Arrays:          arr = [1, 2, 3]; arr.push(4); arr[0]; arr.size()
  *   - Maps:            m = {1: 10, "key": 20}; m[1]; m.has(k); m.keys()
@@ -39,7 +39,7 @@
  * PERFORMANCE BEST PRACTICES (SIMD/AVX Awareness):
  *   - Use uniform types in hot loops (pure int or pure float, not mixed)
  *   - Prefer while-loops with manual counter for tight numeric iteration
- *   - Use async func for parallelizable independent computations
+ *   - Use async function for parallelizable independent computations
  *   - Pre-size arrays when final size is known
  *   - Minimize heap allocations inside hot loops
  *
@@ -74,7 +74,7 @@
  *   map      - Hash map with tombstone deletion
  *   struct   - User-defined composite type
  *   function - First-class function value
- *   async    - Async task handle (from async func calls)
+ *   async    - Async task handle (from async function calls)
  *
  * ============================================================================
  */
@@ -609,13 +609,13 @@ void GrammarChecker::passNaming(const AST& ast, NodeIndex idx) {
  *    Detects: referencing 'x' when 'x' was never assigned in any enclosing scope.
  *
  * 2. Functions must be declared before call (or be a builtin/stdlib method).
- *    Detects: calling 'foo()' when no 'func foo' exists.
+ *    Detects: calling 'foo()' when no 'function foo' exists.
  *
  * 3. Structs must be declared before instantiation.
  *    Detects: 'p = Point(1,2)' without a prior 'struct Point { x, y }'.
  *
  * 4. No duplicate function/struct declarations.
- *    Detects: two 'func foo()' definitions in the same scope.
+ *    Detects: two 'function foo()' definitions in the same scope.
  *
  * 5. No unreachable code after return/throw.
  *    Detects: statements after 'return' within the same block.

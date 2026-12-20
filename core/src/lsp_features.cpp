@@ -82,7 +82,7 @@ std::string findImportModule(const std::string& source, const std::string& alias
 
 const char* keywordDetail(const std::string& word) {
     static constexpr const char* kKeywords[][2] = {
-        {"func", "declares a function."},
+        {"function", "declares a function."},
         {"async", "declares an asynchronous function or task operation."},
         {"await", "awaits an async task result."},
         {"return", "returns a value from a function."},
@@ -196,7 +196,7 @@ std::string buildCompletionResult(const std::string& source, int64_t lineIndex, 
         }
     } else {
         static constexpr const char* kKeywordNames[] = {
-            "func", "async", "await", "return", "if", "elif", "else", "for",
+            "function", "async", "await", "return", "if", "elif", "else", "for",
             "in", "while", "break", "continue", "struct", "import", "as",
             "stdlib", "try", "catch", "finally", "throw", "and", "or", "not",
             "true", "false"
