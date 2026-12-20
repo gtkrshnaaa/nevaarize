@@ -1,6 +1,6 @@
 # Standard Library: `async`
 
-The `async` module provides helper operations for Nevaarize task handles produced by `async func` declarations. Async functions execute on the shared worker thread pool and return a task handle immediately; `await` consumes the result or re-throws a worker exception.
+The `async` module provides helper operations for Nevaarize task handles produced by `async function` declarations. Async functions execute on the shared worker thread pool and return a task handle immediately; `await` consumes the result or re-throws a worker exception.
 
 ```nva
 import stdlib async as a
@@ -10,7 +10,7 @@ Task handles are value type tag `10`. Arguments and results crossing worker boun
 
 ## Function Reference
 
-- `spawn(func, args...)`: Submits a callable task and returns a task handle in the JIT runtime path.
+- `spawn(callable, args...)`: Submits a callable task and returns a task handle in the JIT runtime path.
 - `await(task)`: Waits for task completion, returns the task result, and re-throws worker exceptions in the awaiting frame. Awaiting a task releases its registry entry.
 - `status(task)`: Returns `"pending"` while running, `"ready"` when complete, or `"invalid"` for an unknown or released task handle.
 - `isTask(value)`: Returns `1` when the value is a live task handle, otherwise `0`.
@@ -18,7 +18,7 @@ Task handles are value type tag `10`. Arguments and results crossing worker boun
 
 ## Task Lifecycle
 
-- Calling an `async func` queues work on the worker thread pool and returns a task handle.
+- Calling an `async function` queues work on the worker thread pool and returns a task handle.
 - `await task` waits for completion, unpacks the return value, and releases the task entry.
 - Worker exceptions are captured and re-thrown when awaited, so `try / catch` in the parent handles them normally.
 - Call `async.free(task)` when a task will not be awaited so registry entries are reclaimed deterministically.
@@ -35,7 +35,7 @@ Task handles are value type tag `10`. Arguments and results crossing worker boun
 ```nva
 import stdlib async as a
 
-async func addOne(value) {
+async function addOne(value) {
     return value + 1
 }
 

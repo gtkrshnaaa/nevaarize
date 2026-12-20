@@ -92,7 +92,7 @@
                 </header>
 <h2>Async Functions</h2>
 <p>Prefix a function declaration with <code>async</code>. Calling it dispatches work to the shared worker thread pool and immediately returns a task handle (type tag 10).</p>
-<pre data-lang="nevaarize"><code>async function computeBatch(batchId, size) {
+<pre data-lang="nevaarize"><code>async functiontion computeBatch(batchId, size) {
     total = 0
     for (i in Range(0, size)) {
         total = total + (batchId * size + i)
@@ -110,7 +110,7 @@ print("Total:", resultA + resultB)</code></pre>
 <h2>Await and Task Handles</h2>
 <pre data-lang="nevaarize"><code>import stdlib async as a
 
-async function addOne(value) {
+async functiontion addOne(value) {
     return value + 1
 }
 
@@ -125,12 +125,12 @@ print("after await:", a.isTask(task))</code></pre>
   <li><code>async.status(task)</code> returns <code>"pending"</code>, <code>"ready"</code>, or <code>"invalid"</code>.</li>
   <li><code>async.isTask(value)</code> returns 1 for a live task handle and 0 otherwise.</li>
   <li><code>async.free(task)</code> releases a task that will not be awaited; this is important for fire-and-forget tasks created in loops.</li>
-  <li><code>async.spawn(func, args...)</code> submits a callable task through the module surface.</li>
+  <li><code>async.spawn(callable, args...)</code> submits a callable task through the module surface.</li>
 </ul>
 
 <h2>Exceptions from Workers</h2>
 <p>Worker exceptions are captured and re-thrown when the task is awaited. Catch them with <code>try / catch</code> in the awaiting context.</p>
-<pre data-lang="nevaarize"><code>async function riskyWorker(id) {
+<pre data-lang="nevaarize"><code>async functiontion riskyWorker(id) {
     if (id < 0) {
         throw "Invalid negative task id"
     }

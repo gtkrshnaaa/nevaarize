@@ -65,14 +65,14 @@ my_variable = 10            // rejected (No-Underscore Policy)
 ### Keywords
 
 ```
-function  func  async  await  return
+function  async  await  return
 if  elif  else  for  while  in
 break  continue  struct  import  as  stdlib
 true  false  and  or
 try  catch  throw  finally
 ```
 
-Both `func` and `function` declare functions. Logical NOT is `!`; `not` is not a keyword. `&&` and `||` are accepted aliases for `and` and `or`.
+`function` declares functions. Logical NOT is `!`; `not` is not a keyword. `&&` and `||` are accepted aliases for `and` and `or`.
 
 ### String Literals
 
@@ -225,7 +225,7 @@ for (item in items) {
 ### Function Declarations
 
 ```nva
-func add(a, b) {
+function add(a, b) {
     return a + b
 }
 
@@ -243,7 +243,7 @@ function greet(name) {
 ### Recursion
 
 ```nva
-func factorial(n) {
+function factorial(n) {
     if (n <= 1) {
         return 1
     }
@@ -256,7 +256,7 @@ Call depth is bounded by runtime stack/call-depth policy and raises a catchable/
 ### Async Functions
 
 ```nva
-async func compute(value) {
+async function compute(value) {
     return value * 2
 }
 
@@ -265,7 +265,7 @@ result = await task
 print(result)
 ```
 
-Calling `async func` dispatches work to the worker thread pool and returns a task handle (type tag `10`). `await` waits for completion, returns the result, and re-throws worker exceptions in the awaiting context. `async.free(task)` releases tasks that are not awaited. Task argument and result cloning preserves cyclic arrays, maps, and structs across thread-local GC arenas.
+Calling `async function` dispatches work to the worker thread pool and returns a task handle (type tag `10`). `await` waits for completion, returns the result, and re-throws worker exceptions in the awaiting context. `async.free(task)` releases tasks that are not awaited. Task argument and result cloning preserves cyclic arrays, maps, and structs across thread-local GC arenas.
 
 ### Async Stdlib Module
 
@@ -352,7 +352,7 @@ All 18 modules are available with `import stdlib <module> as <alias>`. Use `neva
 | Module | Purpose | Representative Methods |
 |:---|:---|:---|
 | `ai` | Tensors, models, training, inference | `Zeros`, `Ones`, `Add`, `MatMul`, `Linear`, `ReLU`, `Softmax`, `MSELoss`, `Sequential`, `train`, `predict`, `saveModel`, `loadModel` |
-| `async` | Task handles from async functions | `spawn`, `await`, `status`, `isTask`, `free` |
+| `async` | Task handles from async functiontions | `spawn`, `await`, `status`, `isTask`, `free` |
 | `buffer` | Mutable byte buffers | `create`, `free`, `clear`, `reserve`, `append`, `appendInt`, `appendChar`, `appendLine`, `length`, `capacity`, `toString` |
 | `claw` | HTML parsing and extraction | `CrawlFile`, `CrawlString`, `Select`, `SaveCSV`, `SaveJSON` |
 | `crypto` | Secure crypto primitives | `RandomBytes`, `SHA256`, `SHA256Hex`, `SHA512`, `SHA512Hex`, `HMACSHA256`, `HMACSHA256Hex`, `HMACSHA512`, `HMACSHA512Hex`, `PBKDF2HMACSHA256`, `PBKDF2HMACSHA512`, `HKDFSHA256`, `ConstantTimeEqual`, `ChaCha20Poly1305Encrypt`, `ChaCha20Poly1305Decrypt`, `HexEncode`, `HexDecode`, `Base64Encode`, `Base64Decode`, `Base64UrlEncode`, `Base64UrlDecode` |
@@ -433,11 +433,11 @@ struct Task {
     priority
 }
 
-func score(task) {
+function score(task) {
     return task.priority * m.Abs(task.priority)
 }
 
-async func processTask(task) {
+async function processTask(task) {
     return task.name + ":" + str(score(task))
 }
 

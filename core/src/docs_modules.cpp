@@ -53,7 +53,7 @@ Example:
 =============
 Import: import stdlib async as a
 
-Language async functions return lightweight task handles in the shared worker
+Language async functiontions return lightweight task handles in the shared worker
 thread pool. The async module adds helper operations on task handles and works
 with the language 'await' operator. Task handles are type tag 10. Use free(task)
 to release registry entries for tasks that are not consumed by await (for
@@ -62,7 +62,7 @@ releases its registry entry. Worker exceptions are captured in the task and
 re-thrown at await time.
 
 Methods:
-- spawn(func, args...): submit a callable task and return a task handle in JIT
+- spawn(callable, args...): submit a callable task and return a task handle in JIT
 - await(task): wait for completion and return the result, propagating errors
 - status(task): return "pending" while running, "ready" when complete, or
   "invalid" for a non-task/unknown handle
@@ -74,7 +74,7 @@ await free istask spawn status
 
 Example:
   import stdlib async as a
-  async func doubleValue(x) { return x * 2 }
+  async function doubleValue(x) { return x * 2 }
   task = doubleValue(21)
   print(a.status(task))
   print(await task)

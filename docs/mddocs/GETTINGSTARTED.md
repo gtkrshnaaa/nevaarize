@@ -110,7 +110,7 @@ index = {"alpha": 1, "beta": 2}
 ### Functions
 
 ```nva
-func add(a, b) {
+function add(a, b) {
     return a + b
 }
 
@@ -167,7 +167,7 @@ Struct fields are separated by commas, newlines, or semicolons. Same-line fields
 ```nva
 import stdlib async as a
 
-async func fetchTask(id) {
+async function fetchTask(id) {
     return "result-" + str(id)
 }
 

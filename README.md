@@ -190,11 +190,11 @@ struct Task {
     priority
 }
 
-func score(task) {
+function score(task) {
     return task.priority * m.Abs(task.priority)
 }
 
-async func processTask(task) {
+async function processTask(task) {
     return task.name + ":" + str(score(task))
 }
 
@@ -214,7 +214,7 @@ print(result, "elapsedNs:", elapsedNs)
 Core language rules:
 
 - **Statements** end at newline, semicolon, or closing brace. `return`, `throw`, and `import` reject trailing tokens.
-- **Functions** use `func` or `function`; `async func` returns a task handle consumed by `await`. `return` is valid only inside functions.
+- **Functions** use `function` or `function`; `async function` returns a task handle consumed by `await`. `return` is valid only inside functions.
 - **Control flow**: parenthesized `if`/`elif`/`else`, `while`, `for (item in iterable)`, `break`, `continue`, and `try`/`catch`/`finally`/`throw`.
 - **Structs**: fields are comma, newline, or semicolon separated; duplicate fields and duplicate function parameters are rejected.
 - **Strings and numbers**: supported escapes are `\n`, `\t`, `\r`, `\\`, `\"`, `\'`, and `\0`. Raw control characters, malformed escapes, `1.`, bad exponents, and numeric suffixes are rejected.

@@ -41,7 +41,7 @@ http.Response(status, headers, body)
 - A thrown handler exception produces `500` with a valid escaped JSON error object.
 
 ```nva
-func handleUser(req) {
+function handleUser(req) {
     hdr = req["headers"]
     q = req["query"]
     return http.Response(200, {
@@ -102,7 +102,7 @@ The client rejects conflicting `Transfer-Encoding` and `Content-Length`, duplica
 import stdlib http as http
 
 server = http.Server(8080)
-func handleRoot(req) {
+function handleRoot(req) {
     return http.Response(200, {"Content-Type": "text/plain"}, "Nevaarize service running")
 }
 http.Route(server, "GET", "/", handleRoot)

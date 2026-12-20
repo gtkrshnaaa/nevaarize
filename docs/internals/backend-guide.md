@@ -63,7 +63,7 @@ import stdlib http as http
 import stdlib harness as h
 import stdlib system as sys
 
-func handleHealth(req) {
+function handleHealth(req) {
     return http.Response(200, {"Content-Type": "text/plain"}, "ok")
 }
 
@@ -91,7 +91,7 @@ Use `harness.logEvent(level, message, fields)` for structured JSON logs on `stde
 Track service counters with `harness.metricAdd` and `harness.metricSet`, and expose deterministic Prometheus text through an internal `/metrics` route:
 
 ```nva
-func handleMetrics(req) {
+function handleMetrics(req) {
     return http.Response(200, {
         "Content-Type": "text/plain; version=0.0.4"
     }, harness.metricRender())

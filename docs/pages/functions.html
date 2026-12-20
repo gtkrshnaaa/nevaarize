@@ -91,12 +91,12 @@
                     <p class="chapter-subtitle">Declarations, recursion, scope, and async</p>
                 </header>
 <h2>Defining Functions</h2>
-<p>Use <code>func</code> or <code>function</code> to declare functions. Function bodies are mandatory braced blocks.</p>
+<p>Use <code>function</code> to declare functions. Function bodies are mandatory braced blocks.</p>
 <pre data-lang="nevaarize"><code>function greet() {
     print("Hello, World!")
 }
 
-func add(a, b) {
+function add(a, b) {
     return a + b
 }
 
@@ -128,14 +128,14 @@ print(square(5), maxValue(10, 20))</code></pre>
 </div>
 
 <h2>Recursion</h2>
-<pre data-lang="nevaarize"><code>func factorial(n) {
+<pre data-lang="nevaarize"><code>function factorial(n) {
     if (n <= 1) {
         return 1
     }
     return n * factorial(n - 1)
 }
 
-func fib(n) {
+function fib(n) {
     if (n <= 1) {
         return n
     }
@@ -150,7 +150,7 @@ for (i in Range(1, 11)) {
 
 <h2>Scope and Forward Globals</h2>
 <p>Functions are called by name. Source-level closures and passing function values as higher-order callbacks are not supported by the current JIT. Function bodies may read top-level variables declared later in the same file; top-level use before assignment is rejected by the validator.</p>
-<pre data-lang="nevaarize"><code>func readConfig() {
+<pre data-lang="nevaarize"><code>function readConfig() {
     return configValue
 }
 
@@ -160,7 +160,7 @@ print(readConfig())</code></pre>
 <h2>Async Functions</h2>
 <pre data-lang="nevaarize"><code>import stdlib async as a
 
-async func compute(value) {
+async function compute(value) {
     return value * 2
 }
 

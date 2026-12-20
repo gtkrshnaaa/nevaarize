@@ -2,7 +2,7 @@
 
 ## 1. Concurrency Model
 
-Nevaarize provides high-throughput native multithreading using asynchronous function declarations (`async func`) and task synchronization primitives (`await`). Under the hood, tasks execute across an OS-level worker thread pool using hardware-parallel Linux threads (`pthread` / `std::jthread`).
+Nevaarize provides high-throughput native multithreading using asynchronous function declarations (`async function`) and task synchronization primitives (`await`). Under the hood, tasks execute across an OS-level worker thread pool using hardware-parallel Linux threads (`pthread` / `std::jthread`).
 
 ## 2. Syntax & Semantics
 
@@ -10,7 +10,7 @@ Nevaarize provides high-throughput native multithreading using asynchronous func
 An asynchronous function is prefixed with the `async` keyword:
 
 ```nva
-async func computeBatch(batchId, size) {
+async function computeBatch(batchId, size) {
     total = 0
     for (i in Range(0, size)) {
         total = total + (batchId * size + i)
@@ -20,7 +20,7 @@ async func computeBatch(batchId, size) {
 ```
 
 ### 2.2 Invoking and Awaiting Tasks
-Calling an `async func` does not block the caller. Instead, it dispatches the task to the background thread pool and immediately returns a lightweight task handle (type tag `10`: `ASYNC_HANDLE`):
+Calling an `async function` does not block the caller. Instead, it dispatches the task to the background thread pool and immediately returns a lightweight task handle (type tag `10`: `ASYNC_HANDLE`):
 
 ```nva
 handleA = computeBatch(1, 1000000)
@@ -50,7 +50,7 @@ When an asynchronous worker encounters a runtime error or user exception (via `t
    - If the task failed with an exception, the exception is automatically re-thrown into the parent thread's JIT context, allowing standard `try / catch` handling:
 
 ```nva
-async func riskyWorker(id) {
+async function riskyWorker(id) {
     if (id < 0) {
         throw "Invalid negative task ID"
     }

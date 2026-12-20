@@ -32,7 +32,7 @@ DESIGN HIGHLIGHTS
 - Mark-sweep GC: precise JIT frame and register root maps, typed container
   tracing, configurable memory budget, safepoint trampolines, and cycle-safe
   async cloning.
-- Async concurrency: async func dispatches work to a worker thread pool and
+- Async concurrency: async function dispatches work to a worker thread pool and
   returns a task handle consumed by await.
 - Standard library: 18 native modules covering math, time, IO, HTTP, JSON, CSV,
   HTML crawling, strings, buffers, crypto, networking, synchronization, process
@@ -209,11 +209,11 @@ LANGUAGE IN 60 SECONDS
       y
   }
 
-  func add(a, b) {
+  function add(a, b) {
       return a + b
   }
 
-  func total(items) {
+  function total(items) {
       sum = 0
       for (item in items) {
           sum = sum + item
@@ -452,12 +452,12 @@ LEXICAL RULES
   variables use camelCase; structs use PascalCase; aliases are short lowercase
   identifiers. The validator reports naming warnings/errors.
 - Keywords:
-    function  func  async  await  return
+    function  async  await  return
     if  elif  else  for  while  in
     break  continue  struct  import  as  stdlib
     true  false  and  or
     try  catch  throw  finally
-  Both 'func' and 'function' declare functions. '!' is logical NOT; 'not' is
+  'function' declares functions. '!' is logical NOT; 'not' is
   not a keyword. '&&' and '||' are accepted aliases for 'and' and 'or'.
 - Statement terminators: newline, semicolon, or closing brace '}'. Semicolons
   allow multiple simple statements on one line. return, throw, and import also
@@ -511,7 +511,7 @@ index accesses (container[index] = value).
 
 FUNCTIONS
 ---------
-  func add(a, b) {
+  function add(a, b) {
       return a + b
   }
 
@@ -519,7 +519,7 @@ FUNCTIONS
       return "Hello, " + name
   }
 
-  async func compute(x) {
+  async function compute(x) {
       return x * 2
   }
 
@@ -627,7 +627,7 @@ COMPLETE EXAMPLE
       priority
   }
 
-  func score(task) {
+  function score(task) {
       return task.priority * m.Abs(task.priority)
   }
 
@@ -638,7 +638,7 @@ COMPLETE EXAMPLE
       }
   }
 
-  async func doubleValue(value) {
+  async function doubleValue(value) {
       return value * 2
   }
 

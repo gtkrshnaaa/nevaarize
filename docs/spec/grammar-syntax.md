@@ -14,17 +14,17 @@ Nevaarize enforces a strict naming convention at the lexer and parser levels:
 - **Module Aliases**: Short lowercase alphanumeric identifiers.
 
 ### 2.2 Keywords
-The following 25 keywords are reserved:
+The following 24 keywords are reserved:
 
 ```
-async       await       function    func        return
+async       await       function    return
 if          elif        else        for         while
 break       continue    in          struct      import
 as          stdlib      true        false       and
 or          try         catch       throw       finally
 ```
 
-Both `func` and `function` denote function declarations.
+`function` denotes a function declaration.
 
 ### 2.3 Comments
 - Single-line comments begin with `//` and extend to the end of the line.
@@ -82,10 +82,10 @@ active = true
 ```
 
 ### 4.2 Function Declarations
-Functions are first-class constructs declared using `func` or `function`:
+Functions are first-class constructs declared using `function`:
 
 ```nva
-func calculateLoss(prediction, target) {
+function calculateLoss(prediction, target) {
     diff = prediction - target
     return diff * diff
 }
