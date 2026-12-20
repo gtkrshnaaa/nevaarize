@@ -1,0 +1,6 @@
+// VALIDATOR_GRAMMAR_EXIT: nonzero
+// VALIDATOR_MODE: grammar
+// VALIDATOR_GRAMMAR_CONTAINS: Expected expression
+func legacyStyle() {
+    return 1
+}
