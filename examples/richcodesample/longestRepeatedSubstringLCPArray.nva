@@ -1,6 +1,6 @@
 // Longest Repeated Substring via LCP Array
 
-func testLongestRepeatedSubstring() {
+function testLongestRepeatedSubstring() {
     // LCP array for "banana$": [0, 1, 3, 0, 0, 2, 0] -> max = 3 ("ana")
     lcp = [0, 1, 3, 0, 0, 2, 0]
     maxLcp = 0

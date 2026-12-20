@@ -6,21 +6,21 @@
 // | asyncBatchOk=1
 // | asyncFaultCaught=1
 
-func sumDown(n, acc) {
+function sumDown(n, acc) {
     if (n <= 0) {
         return acc
     }
     return sumDown(n - 1, acc + n)
 }
 
-func ping(n) {
+function ping(n) {
     if (n == 0) {
         return 1
     }
     return pong(n - 1)
 }
 
-func pong(n) {
+function pong(n) {
     if (n == 0) {
         return 0
     }
@@ -28,11 +28,11 @@ func pong(n) {
 }
 
 // Diamond call graph (tests against exponential code blowup)
-func d5(x) { return x + 1 }
-func d4(x) { return d5(x) + d5(x) }
-func d3(x) { return d4(x) + d4(x) }
-func d2(x) { return d3(x) + d3(x) }
-func d1(x) { return d2(x) + d2(x) }
+function d5(x) { return x + 1 }
+function d4(x) { return d5(x) + d5(x) }
+function d3(x) { return d4(x) + d4(x) }
+function d2(x) { return d3(x) + d3(x) }
+function d1(x) { return d2(x) + d2(x) }
 
 print("sumDown=" + sumDown(2000, 0))
 if (sumDown(6000, 0) != 18003000) {

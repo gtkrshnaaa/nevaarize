@@ -1,6 +1,6 @@
 // Smith-Waterman Local Sequence Alignment (zero-clamped DP)
 
-func max4(a, b, c, d) {
+function max4(a, b, c, d) {
     m = a
     if (b > m) {
         m = b
@@ -14,7 +14,7 @@ func max4(a, b, c, d) {
     return m
 }
 
-func testSmithWaterman() {
+function testSmithWaterman() {
     // a = [9, 1, 2, 8], b = [7, 1, 2, 6] -> local match [1, 2] scores 2 * 3 = 6
     a = [9, 1, 2, 8]
     b = [7, 1, 2, 6]

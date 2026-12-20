@@ -22,21 +22,21 @@ import stdlib time as t
 print("=== Nevaarize Heavy-Light Decomposition Tree Suite ===")
 globalStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -46,7 +46,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createHldTree(numNodes) {
+function createHldTree(numNodes) {
     adj = []
     i = 0
     while (i < numNodes) {
@@ -67,18 +67,18 @@ func createHldTree(numNodes) {
     return [numNodes, adj, values, parentArr, depthArr, subSizeArr, heavyChild, chainHead, posArr, nodeAtPos, segSum, segMax]
 }
 
-func addTreeEdge(tree, u, v) {
+function addTreeEdge(tree, u, v) {
     adj = tree[1]
     adj[u].push(v)
     adj[v].push(u)
 }
 
-func setNodeValue(tree, u, val) {
+function setNodeValue(tree, u, val) {
     vals = tree[2]
     vals[u] = val
 }
 
-func buildDfsData(tree, root) {
+function buildDfsData(tree, root) {
     numNodes = tree[0]
     adj = tree[1]
     parentArr = tree[3]
@@ -137,7 +137,7 @@ func buildDfsData(tree, root) {
     }
 }
 
-func buildChains(tree, root) {
+function buildChains(tree, root) {
     adj = tree[1]
     parentArr = tree[3]
     heavyChild = tree[6]
@@ -186,7 +186,7 @@ func buildChains(tree, root) {
     }
 }
 
-func segTreeBuild(tree, nodeIdx, leftBnd, rightBnd) {
+function segTreeBuild(tree, nodeIdx, leftBnd, rightBnd) {
     values = tree[2]
     nodeAtPos = tree[9]
     segSum = tree[10]
@@ -212,7 +212,7 @@ func segTreeBuild(tree, nodeIdx, leftBnd, rightBnd) {
     return 0
 }
 
-func segTreePointUpdate(tree, nodeIdx, leftBnd, rightBnd, targetPos, newVal) {
+function segTreePointUpdate(tree, nodeIdx, leftBnd, rightBnd, targetPos, newVal) {
     segSum = tree[10]
     segMax = tree[11]
 
@@ -237,7 +237,7 @@ func segTreePointUpdate(tree, nodeIdx, leftBnd, rightBnd, targetPos, newVal) {
     return 0
 }
 
-func segTreeQuerySum(tree, nodeIdx, leftBnd, rightBnd, ql, qr) {
+function segTreeQuerySum(tree, nodeIdx, leftBnd, rightBnd, ql, qr) {
     if (ql > rightBnd or qr < leftBnd) {
         return 0
     }
@@ -252,7 +252,7 @@ func segTreeQuerySum(tree, nodeIdx, leftBnd, rightBnd, ql, qr) {
     return sumLeft + sumRight
 }
 
-func segTreeQueryMax(tree, nodeIdx, leftBnd, rightBnd, ql, qr) {
+function segTreeQueryMax(tree, nodeIdx, leftBnd, rightBnd, ql, qr) {
     if (ql > rightBnd or qr < leftBnd) {
         return -1000000000
     }
@@ -267,14 +267,14 @@ func segTreeQueryMax(tree, nodeIdx, leftBnd, rightBnd, ql, qr) {
     return maxInt(maxLeft, maxRight)
 }
 
-func initHld(tree, root) {
+function initHld(tree, root) {
     numNodes = tree[0]
     buildDfsData(tree, root)
     buildChains(tree, root)
     segTreeBuild(tree, 1, 0, numNodes - 1)
 }
 
-func updateNode(tree, u, newVal) {
+function updateNode(tree, u, newVal) {
     numNodes = tree[0]
     vals = tree[2]
     posArr = tree[8]
@@ -282,7 +282,7 @@ func updateNode(tree, u, newVal) {
     segTreePointUpdate(tree, 1, 0, numNodes - 1, posArr[u], newVal)
 }
 
-func querySubtreeSum(tree, u) {
+function querySubtreeSum(tree, u) {
     numNodes = tree[0]
     subSizeArr = tree[5]
     posArr = tree[8]
@@ -291,7 +291,7 @@ func querySubtreeSum(tree, u) {
     return segTreeQuerySum(tree, 1, 0, numNodes - 1, startPos, endPos)
 }
 
-func querySubtreeMax(tree, u) {
+function querySubtreeMax(tree, u) {
     numNodes = tree[0]
     subSizeArr = tree[5]
     posArr = tree[8]
@@ -300,7 +300,7 @@ func querySubtreeMax(tree, u) {
     return segTreeQueryMax(tree, 1, 0, numNodes - 1, startPos, endPos)
 }
 
-func queryPathSum(tree, u, v) {
+function queryPathSum(tree, u, v) {
     numNodes = tree[0]
     parentArr = tree[3]
     depthArr = tree[4]
@@ -331,7 +331,7 @@ func queryPathSum(tree, u, v) {
     return totalSum
 }
 
-func queryPathMax(tree, u, v) {
+function queryPathMax(tree, u, v) {
     numNodes = tree[0]
     parentArr = tree[3]
     depthArr = tree[4]
@@ -366,7 +366,7 @@ func queryPathMax(tree, u, v) {
     return resMax
 }
 
-func queryLca(tree, u, v) {
+function queryLca(tree, u, v) {
     parentArr = tree[3]
     depthArr = tree[4]
     chainHead = tree[7]
@@ -389,14 +389,14 @@ func queryLca(tree, u, v) {
     return currV
 }
 
-func queryTreeDistance(tree, u, v) {
+function queryTreeDistance(tree, u, v) {
     depthArr = tree[4]
     lcaNode = queryLca(tree, u, v)
     return depthArr[u] + depthArr[v] - 2 * depthArr[lcaNode]
 }
 
 // Naive BFS traversal oracle for deterministic cross verification
-func naiveBfsPath(tree, startNode, endNode) {
+function naiveBfsPath(tree, startNode, endNode) {
     numNodes = tree[0]
     adj = tree[1]
 
@@ -442,7 +442,7 @@ func naiveBfsPath(tree, startNode, endNode) {
     return path
 }
 
-func naivePathSum(tree, u, v) {
+function naivePathSum(tree, u, v) {
     values = tree[2]
     path = naiveBfsPath(tree, u, v)
     s = 0
@@ -454,7 +454,7 @@ func naivePathSum(tree, u, v) {
     return s
 }
 
-func naivePathMax(tree, u, v) {
+function naivePathMax(tree, u, v) {
     values = tree[2]
     path = naiveBfsPath(tree, u, v)
     m = -1000000000

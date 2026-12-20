@@ -3,21 +3,21 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Ticket Lock FIFO Fairness Suite ===")
 
-func createTicketLock() {
+function createTicketLock() {
     return [0, 0]
 }
 
-func ticketAcquire(lock) {
+function ticketAcquire(lock) {
     ticket = lock[0]
     lock[0] = lock[0] + 1
     return ticket
 }
 
-func ticketRelease(lock) {
+function ticketRelease(lock) {
     lock[1] = lock[1] + 1
 }
 
-func createTicketState(numProcs, requestsPerProc) {
+function createTicketState(numProcs, requestsPerProc) {
     myTicket = []
     procState = []
     remaining = []
@@ -37,7 +37,7 @@ func createTicketState(numProcs, requestsPerProc) {
 }
 
 // Internal states: 0 idle, 1 spinning for service, 2 critical section, 3 done
-func ticketStep(lock, sim, pid, tick) {
+function ticketStep(lock, sim, pid, tick) {
     myTicket = sim[0]
     procState = sim[1]
     remaining = sim[2]
@@ -84,7 +84,7 @@ func ticketStep(lock, sim, pid, tick) {
     return 0
 }
 
-func runTicketSimulation(numProcs, requestsPerProc, startDelays) {
+function runTicketSimulation(numProcs, requestsPerProc, startDelays) {
     lock = createTicketLock()
     sim = createTicketState(numProcs, requestsPerProc)
     delayArr = sim[4]
@@ -123,7 +123,7 @@ func runTicketSimulation(numProcs, requestsPerProc, startDelays) {
     return [meViolations, allDone, tick, sim[5], sim[6], sim[7][0], lock]
 }
 
-func checkTicketFifo(result) {
+function checkTicketFifo(result) {
     tickets = result[4]
     pids = result[3]
     ok = 1

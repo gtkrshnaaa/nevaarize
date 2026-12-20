@@ -17,14 +17,14 @@ testSuiteFailures = 0
 
 globalVersionCounter = 0
 
-func nextVersionId() {
+function nextVersionId() {
     globalVersionCounter = globalVersionCounter + 1
     return globalVersionCounter
 }
 
 // --- 32-Way Node Allocation & Utilities ---
 
-func createNode32() {
+function createNode32() {
     node = []
     nodeIdx = 0
     while (nodeIdx < 32) {
@@ -34,7 +34,7 @@ func createNode32() {
     return node
 }
 
-func cloneNode32(origNode) {
+function cloneNode32(origNode) {
     node = []
     cloneIdx = 0
     while (cloneIdx < 32) {
@@ -44,7 +44,7 @@ func cloneNode32(origNode) {
     return node
 }
 
-func cloneArray(srcArr) {
+function cloneArray(srcArr) {
     res = []
     sz = srcArr.size()
     arrIdx = 0
@@ -55,7 +55,7 @@ func cloneArray(srcArr) {
     return res
 }
 
-func vectorTailOffset(cnt) {
+function vectorTailOffset(cnt) {
     if (cnt < 32) {
         return 0
     }
@@ -70,19 +70,19 @@ func vectorTailOffset(cnt) {
 // [3]: tail (array of size up to 32)
 // [4]: versionId (unique integer ID)
 
-func createEmptyVector() {
+function createEmptyVector() {
     return [0, 5, -1, [], nextVersionId()]
 }
 
-func vectorSize(vec) {
+function vectorSize(vec) {
     return vec[0]
 }
 
-func vectorVersion(vec) {
+function vectorVersion(vec) {
     return vec[4]
 }
 
-func newPath(level, tailNode) {
+function newPath(level, tailNode) {
     if (level == 0) {
         return tailNode
     }
@@ -91,7 +91,7 @@ func newPath(level, tailNode) {
     return ret
 }
 
-func pushTail(level, parentNode, tailNode, cnt) {
+function pushTail(level, parentNode, tailNode, cnt) {
     subIdx = ((cnt - 1) >> level) & 31
     newNode = cloneNode32(parentNode)
     if (level == 5) {
@@ -109,7 +109,7 @@ func pushTail(level, parentNode, tailNode, cnt) {
 
 // --- Vector Push ---
 
-func vectorPush(vec, val) {
+function vectorPush(vec, val) {
     cnt = vec[0]
     shift = vec[1]
     root = vec[2]
@@ -146,7 +146,7 @@ func vectorPush(vec, val) {
 
 // --- Vector Get ---
 
-func vectorGet(vec, index) {
+function vectorGet(vec, index) {
     cnt = vec[0]
     if (index < 0 or index >= cnt) {
         return -1
@@ -168,7 +168,7 @@ func vectorGet(vec, index) {
 
 // --- Vector Set (Path Copying) ---
 
-func doAssoc(level, node, index, val) {
+function doAssoc(level, node, index, val) {
     newNode = cloneNode32(node)
     if (level == 0) {
         newNode[index & 31] = val
@@ -180,7 +180,7 @@ func doAssoc(level, node, index, val) {
     return newNode
 }
 
-func vectorSet(vec, index, val) {
+function vectorSet(vec, index, val) {
     cnt = vec[0]
     if (index < 0 or index >= cnt) {
         return vec
@@ -197,7 +197,7 @@ func vectorSet(vec, index, val) {
 
 // --- Vector Pop ---
 
-func arrayFor(vec, index) {
+function arrayFor(vec, index) {
     cnt = vec[0]
     if (index < 0 or index >= cnt) {
         return []
@@ -216,7 +216,7 @@ func arrayFor(vec, index) {
     return currNode
 }
 
-func popTail(level, node, targetIdx) {
+function popTail(level, node, targetIdx) {
     subIdx = (targetIdx >> level) & 31
     if (level > 5) {
         child = node[subIdx]
@@ -239,7 +239,7 @@ func popTail(level, node, targetIdx) {
     return -1
 }
 
-func vectorPop(vec) {
+function vectorPop(vec) {
     cnt = vec[0]
     shift = vec[1]
     root = vec[2]
@@ -280,7 +280,7 @@ func vectorPop(vec) {
 
 // --- Vector Conversion and Batch Utilities ---
 
-func vectorToArray(vec) {
+function vectorToArray(vec) {
     arr = []
     cnt = vec[0]
     i = 0
@@ -291,7 +291,7 @@ func vectorToArray(vec) {
     return arr
 }
 
-func vectorFromRange(startVal, countVal) {
+function vectorFromRange(startVal, countVal) {
     vec = createEmptyVector()
     i = 0
     while (i < countVal) {

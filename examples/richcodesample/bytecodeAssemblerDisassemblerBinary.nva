@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Bytecode assembler and disassembler (mnemonic <-> 16-bit packed opcode/operand)
-func assemble(op, arg) {
+function assemble(op, arg) {
     code = 0
     if (op == "LOAD") { code = 1 }
     if (op == "ADD") { code = 2 }
@@ -9,7 +9,7 @@ func assemble(op, arg) {
     return code * 256 + (arg % 256)
 }
 
-func disassemble(word) {
+function disassemble(word) {
     op = (word - (word % 256)) / 256
     arg = word % 256
     name = "UNK"

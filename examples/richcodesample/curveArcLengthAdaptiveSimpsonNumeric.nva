@@ -1,11 +1,11 @@
 // Curve Arc Length via Simpson Numerical Integration
 
-func speedFn(t) {
+function speedFn(t) {
     // Straight line (3t, 4t) -> speed = sqrt(9 + 16) = 5.0
     return 5.0
 }
 
-func testSimpsonArcLength() {
+function testSimpsonArcLength() {
     a = 0.0
     b = 2.0
     m = (a + b) / 2.0

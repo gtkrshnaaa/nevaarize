@@ -9,7 +9,7 @@ print("=== Nevaarize Inode Allocation Bitmap Pointers Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] inodeAllocationBitmapBlocksPointers " + label)
@@ -17,7 +17,7 @@ func check(cond, label) {
     return 0
 }
 
-func removeAt(list, idx) {
+function removeAt(list, idx) {
     if (idx < 0 || idx >= list.size()) {
         return 0
     }
@@ -30,7 +30,7 @@ func removeAt(list, idx) {
     return 1
 }
 
-func createFs(inodeCount, blockCount) {
+function createFs(inodeCount, blockCount) {
     inodeBitmap = []
     blockBitmap = []
     blocks = []
@@ -50,7 +50,7 @@ func createFs(inodeCount, blockCount) {
     return [inodeBitmap, blockBitmap, inodes, blocks]
 }
 
-func allocBit(bitmap) {
+function allocBit(bitmap) {
     i = 0
     while (i < bitmap.size()) {
         if (bitmap[i] == 0) {
@@ -62,7 +62,7 @@ func allocBit(bitmap) {
     return -1
 }
 
-func freeBit(bitmap, idx) {
+function freeBit(bitmap, idx) {
     if (idx < 0 || idx >= bitmap.size()) {
         return 0
     }
@@ -73,7 +73,7 @@ func freeBit(bitmap, idx) {
     return 1
 }
 
-func countBits(bitmap) {
+function countBits(bitmap) {
     total = 0
     i = 0
     while (i < bitmap.size()) {
@@ -85,7 +85,7 @@ func countBits(bitmap) {
     return total
 }
 
-func allocInode(fs) {
+function allocInode(fs) {
     idx = allocBit(fs[0])
     if (idx == -1) {
         return -1
@@ -101,7 +101,7 @@ func allocInode(fs) {
     return idx
 }
 
-func allocDataBlock(fs) {
+function allocDataBlock(fs) {
     b = allocBit(fs[1])
     if (b == -1) {
         return -1
@@ -110,7 +110,7 @@ func allocDataBlock(fs) {
     return b
 }
 
-func createFile(fs, sizeBlocks) {
+function createFile(fs, sizeBlocks) {
     if (sizeBlocks < 0 || sizeBlocks > 8) {
         return -1
     }
@@ -176,7 +176,7 @@ func createFile(fs, sizeBlocks) {
     return ino
 }
 
-func freeFile(fs, ino) {
+function freeFile(fs, ino) {
     if (ino < 0 || ino >= fs[0].size()) {
         return -1
     }
@@ -219,7 +219,7 @@ func freeFile(fs, ino) {
     return 1
 }
 
-func readInodeBlock(fs, ino, k) {
+function readInodeBlock(fs, ino, k) {
     if (ino < 0 || ino >= fs[0].size()) {
         return -1
     }
@@ -247,7 +247,7 @@ func readInodeBlock(fs, ino, k) {
     return fs[3][ptr]
 }
 
-func validateFs(fs) {
+function validateFs(fs) {
     inodeCount = fs[0].size()
     blockCount = fs[1].size()
     owner = []

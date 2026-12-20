@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Nonogram Line Constraint Propagation ===")
 
-func patternClues(pattern) {
+function patternClues(pattern) {
     runs = []
     count = 0
     i = 0
@@ -23,7 +23,7 @@ func patternClues(pattern) {
     return runs
 }
 
-func sameClues(a, b) {
+function sameClues(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -37,7 +37,7 @@ func sameClues(a, b) {
     return 1
 }
 
-func linePatterns(length, clues) {
+function linePatterns(length, clues) {
     total = 1
     i = 0
     while (i < length) {
@@ -63,7 +63,7 @@ func linePatterns(length, clues) {
     return out
 }
 
-func propagateLine(line, patterns) {
+function propagateLine(line, patterns) {
     valid = []
     i = 0
     while (i < patterns.size()) {

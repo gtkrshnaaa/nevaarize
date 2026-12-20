@@ -5,7 +5,7 @@ print("=== Nevaarize Median Cut Color Palette Quantization ===")
 
 failures = 0
 
-func boxBounds(indices, colors) {
+function boxBounds(indices, colors) {
     first = colors[indices[0]]
     minR = first[0]
     maxR = first[0]
@@ -30,7 +30,7 @@ func boxBounds(indices, colors) {
     return [minR, maxR, minG, maxG, minB, maxB]
 }
 
-func maxBoxRange(bounds) {
+function maxBoxRange(bounds) {
     best = bounds[1] - bounds[0]
     gRange = bounds[3] - bounds[2]
     bRange = bounds[5] - bounds[4]
@@ -39,7 +39,7 @@ func maxBoxRange(bounds) {
     return best
 }
 
-func longestChannel(bounds) {
+function longestChannel(bounds) {
     bestCh = 0
     bestRange = bounds[1] - bounds[0]
     gRange = bounds[3] - bounds[2]
@@ -55,7 +55,7 @@ func longestChannel(bounds) {
     return bestCh
 }
 
-func sortIndicesByChannel(indices, colors, ch) {
+function sortIndicesByChannel(indices, colors, ch) {
     arr = []
     i = 0
     while (i < indices.size()) {
@@ -77,7 +77,7 @@ func sortIndicesByChannel(indices, colors, ch) {
     return arr
 }
 
-func medianCutBoxes(colors, targetColors) {
+function medianCutBoxes(colors, targetColors) {
     rootIndices = []
     i = 0
     while (i < colors.size()) {
@@ -134,7 +134,7 @@ func medianCutBoxes(colors, targetColors) {
     return boxes
 }
 
-func paletteFromBoxes(boxes, colors) {
+function paletteFromBoxes(boxes, colors) {
     palette = []
     bIdx = 0
     while (bIdx < boxes.size()) {
@@ -157,7 +157,7 @@ func paletteFromBoxes(boxes, colors) {
     return palette
 }
 
-func nearestPaletteIndex(color, palette) {
+function nearestPaletteIndex(color, palette) {
     bestIdx = 0
     bestDist = 2147483647
     i = 0
@@ -176,7 +176,7 @@ func nearestPaletteIndex(color, palette) {
     return bestIdx
 }
 
-func quantizationError(colors, palette) {
+function quantizationError(colors, palette) {
     total = 0
     i = 0
     while (i < colors.size()) {
@@ -191,7 +191,7 @@ func quantizationError(colors, palette) {
     return total
 }
 
-func paletteMatches(palette, expected) {
+function paletteMatches(palette, expected) {
     if (palette.size() != expected.size()) { return 0 }
     i = 0
     while (i < palette.size()) {

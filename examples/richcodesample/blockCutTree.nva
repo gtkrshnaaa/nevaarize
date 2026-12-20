@@ -11,7 +11,7 @@ low = [-1, -1, -1, -1, -1]
 isArticulation = [0, 0, 0, 0, 0]
 timer = 0
 
-func dfs(u, p) {
+function dfs(u, p) {
     tin[u] = timer
     low[u] = timer
     timer = timer + 1

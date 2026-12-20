@@ -1,6 +1,6 @@
 // AES-192 Rounds (12-round key schedule & invertible round transformation)
 
-func testAes192() {
+function testAes192() {
     rounds = 12
     state = [11, 22, 33, 44]
     r = 0

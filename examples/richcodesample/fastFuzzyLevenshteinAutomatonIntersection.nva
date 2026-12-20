@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize Fast Fuzzy Levenshtein Automaton Intersection ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -32,7 +32,7 @@ while (initIdxB < maxNodes) {
     initIdxB = initIdxB + 1
 }
 
-func insertTrieWord(itwWord) {
+function insertTrieWord(itwWord) {
     itwLen = s.length(itwWord)
     itwCurr = 0
     itwI = 0
@@ -54,7 +54,7 @@ func insertTrieWord(itwWord) {
     terminalWord[itwCurr] = itwWord
 }
 
-func stepRow(srPrev, srCh, srQuery) {
+function stepRow(srPrev, srCh, srQuery) {
     srM = s.length(srQuery)
     srNew = [srPrev[0] + 1]
     srJ = 1
@@ -76,7 +76,7 @@ func stepRow(srPrev, srCh, srQuery) {
     return srNew
 }
 
-func wordBefore(wbA, wbB) {
+function wordBefore(wbA, wbB) {
     wbLa = s.length(wbA)
     wbLb = s.length(wbB)
     wbMin = wbLa
@@ -95,14 +95,14 @@ func wordBefore(wbA, wbB) {
     return wbLa < wbLb
 }
 
-func pairComesBefore(pcbA, pcbB) {
+function pairComesBefore(pcbA, pcbB) {
     if (pcbA[0] != pcbB[0]) {
         return pcbA[0] < pcbB[0]
     }
     return wordBefore(pcbA[1], pcbB[1])
 }
 
-func sortPairs(spPairs) {
+function sortPairs(spPairs) {
     spI = 1
     while (spI < spPairs.size()) {
         spKey = spPairs[spI]
@@ -116,7 +116,7 @@ func sortPairs(spPairs) {
     }
 }
 
-func fuzzySearch(fsQuery, fsMaxDist) {
+function fuzzySearch(fsQuery, fsMaxDist) {
     fsOut = []
     fsM = s.length(fsQuery)
     fsInitRow = []
@@ -157,7 +157,7 @@ func fuzzySearch(fsQuery, fsMaxDist) {
     return fsOut
 }
 
-func bruteDistance(bdA, bdB) {
+function bruteDistance(bdA, bdB) {
     bdM = s.length(bdB)
     bdPrev = []
     bdI = 0
@@ -191,7 +191,7 @@ func bruteDistance(bdA, bdB) {
     return bdPrev[bdM]
 }
 
-func bruteSearch(bsWords, bsQuery, bsMaxDist) {
+function bruteSearch(bsWords, bsQuery, bsMaxDist) {
     bsOut = []
     bsI = 0
     while (bsI < bsWords.size()) {
@@ -205,7 +205,7 @@ func bruteSearch(bsWords, bsQuery, bsMaxDist) {
     return bsOut
 }
 
-func equalPairs(epA, epB) {
+function equalPairs(epA, epB) {
     if (epA.size() != epB.size()) {
         return 0
     }
@@ -219,7 +219,7 @@ func equalPairs(epA, epB) {
     return 1
 }
 
-func containsPair(cpPairs, cpDist, cpWord) {
+function containsPair(cpPairs, cpDist, cpWord) {
     cpI = 0
     while (cpI < cpPairs.size()) {
         if (cpPairs[cpI][0] == cpDist && cpPairs[cpI][1] == cpWord) {

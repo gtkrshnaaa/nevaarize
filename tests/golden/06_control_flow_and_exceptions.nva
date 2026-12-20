@@ -17,7 +17,7 @@
 // | outer=rethrow
 
 // Type change across branches (int -> float in one branch, int in other)
-func branchValue(flag) {
+function branchValue(flag) {
     v = 5
     if (flag == 1) {
         v = 2.5

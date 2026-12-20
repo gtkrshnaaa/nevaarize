@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Canonical term rewriter to normal form (x + 0 -> x, x * 1 -> x, x * 0 -> 0)
-func rewriteTerm(node) {
+function rewriteTerm(node) {
     kind = node[0]
     if (kind == "lit" || kind == "var") {
         return node

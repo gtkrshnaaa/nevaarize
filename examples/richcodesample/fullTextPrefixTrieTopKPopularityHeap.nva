@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize Full Text Prefix Trie Top K Popularity Heap ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -34,7 +34,7 @@ while (i < maxNodes) {
     i = i + 1
 }
 
-func pushCandidate(nodeId, score, word) {
+function pushCandidate(nodeId, score, word) {
     heap = nodeHeaps[nodeId]
     if (heap.size() < maxTopK) {
         heap.push([score, word])
@@ -79,7 +79,7 @@ func pushCandidate(nodeId, score, word) {
     nodeHeaps[nodeId] = heap
 }
 
-func insertWord(word, popularity) {
+function insertWord(word, popularity) {
     n = s.length(word)
     if (n == 0) {
         return
@@ -108,7 +108,7 @@ func insertWord(word, popularity) {
     }
 }
 
-func topWords(heap, k) {
+function topWords(heap, k) {
     result = []
     if (k <= 0 || heap.size() == 0) {
         return result
@@ -140,7 +140,7 @@ func topWords(heap, k) {
     return result
 }
 
-func queryPrefix(prefix, k) {
+function queryPrefix(prefix, k) {
     curr = 0
     i = 0
     n = s.length(prefix)
@@ -159,7 +159,7 @@ func queryPrefix(prefix, k) {
     return topWords(nodeHeaps[curr], k)
 }
 
-func equalWords(a, b) {
+function equalWords(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -173,7 +173,7 @@ func equalWords(a, b) {
     return 1
 }
 
-func validateHeaps() {
+function validateHeaps() {
     violations = 0
     n = 0
     while (n < nodeCount) {

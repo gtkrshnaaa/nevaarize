@@ -6,7 +6,7 @@ print("=== Nevaarize TSDB Gorilla Delta Of Delta Timestamps ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
@@ -20,7 +20,7 @@ while (bpIdx < 40) {
     bpIdx = bpIdx + 1
 }
 
-func pushBits(bits, value, width) {
+function pushBits(bits, value, width) {
     i = width - 1
     while (i >= 0) {
         bit = (value / bitPowers[i]) % 2
@@ -29,7 +29,7 @@ func pushBits(bits, value, width) {
     }
 }
 
-func readBit(bits, state) {
+function readBit(bits, state) {
     pos = state[1]
     if (pos >= bits.size()) {
         return 0
@@ -39,7 +39,7 @@ func readBit(bits, state) {
     return b
 }
 
-func readBits(bits, state, width) {
+function readBits(bits, state, width) {
     value = 0
     i = 0
     while (i < width) {
@@ -49,7 +49,7 @@ func readBits(bits, state, width) {
     return value
 }
 
-func bucketBits(dod) {
+function bucketBits(dod) {
     if (dod == 0) {
         return 1
     }
@@ -65,7 +65,7 @@ func bucketBits(dod) {
     return 36
 }
 
-func encodeTimestamps(ts) {
+function encodeTimestamps(ts) {
     bits = []
     if (ts.size() == 0) {
         return bits
@@ -113,7 +113,7 @@ func encodeTimestamps(ts) {
     return bits
 }
 
-func decodeTimestamps(bits) {
+function decodeTimestamps(bits) {
     out = []
     if (bits.size() == 0) {
         return out
@@ -163,7 +163,7 @@ func decodeTimestamps(bits) {
     return out
 }
 
-func arraysEqual(a, b) {
+function arraysEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -177,7 +177,7 @@ func arraysEqual(a, b) {
     return 1
 }
 
-func runSuite() {
+function runSuite() {
 // Regular sampling: ten timestamps every 60 time units
 regular = []
 i = 0

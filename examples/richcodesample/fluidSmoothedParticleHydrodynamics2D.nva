@@ -4,18 +4,18 @@ import stdlib math as m
 
 print("=== Nevaarize Smoothed Particle Hydrodynamics 2D ===")
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func piValue() {
+function piValue() {
     return 3.141592653589793
 }
 
-func makeParticleGrid(cols, rows, spacing) {
+function makeParticleGrid(cols, rows, spacing) {
     px = []
     py = []
     vx = []
@@ -35,7 +35,7 @@ func makeParticleGrid(cols, rows, spacing) {
     return [px, py, vx, vy]
 }
 
-func poly6Kernel(r2, h) {
+function poly6Kernel(r2, h) {
     h2 = h * h
     if (r2 >= h2) {
         return 0.0
@@ -45,7 +45,7 @@ func poly6Kernel(r2, h) {
     return 4.0 / (piValue() * h8) * diff * diff * diff
 }
 
-func computeDensities(px, py, mass, h) {
+function computeDensities(px, py, mass, h) {
     n = px.size()
     rho = []
     i = 0
@@ -65,7 +65,7 @@ func computeDensities(px, py, mass, h) {
     return rho
 }
 
-func computePressures(rho, rho0, stiffness) {
+function computePressures(rho, rho0, stiffness) {
     p = []
     i = 0
     while (i < rho.size()) {
@@ -75,7 +75,7 @@ func computePressures(rho, rho0, stiffness) {
     return p
 }
 
-func computeForces(px, py, rho, pressure, mass, h) {
+function computeForces(px, py, rho, pressure, mass, h) {
     n = px.size()
     fx = []
     fy = []
@@ -110,7 +110,7 @@ func computeForces(px, py, rho, pressure, mass, h) {
     return [fx, fy]
 }
 
-func sumArray(arr) {
+function sumArray(arr) {
     total = 0.0
     i = 0
     while (i < arr.size()) {
@@ -120,7 +120,7 @@ func sumArray(arr) {
     return total
 }
 
-func allFinite(arr, limit) {
+function allFinite(arr, limit) {
     i = 0
     while (i < arr.size()) {
         v = arr[i]

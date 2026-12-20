@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Sliding Window Counter Weighted Approximation Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
@@ -14,11 +14,11 @@ func check(cond, msg) {
 }
 
 // State layout: [windowStartMs, prevCount, currCount, lastTimeMs, allowed, rejected]
-func createWindowCounter() {
+function createWindowCounter() {
     return [0, 0, 0, 0, 0, 0]
 }
 
-func weightedEstimateScaled(state, nowMs, windowMs) {
+function weightedEstimateScaled(state, nowMs, windowMs) {
     elapsed = nowMs - state[0]
     if (elapsed < 0) { elapsed = 0 }
     if (elapsed > windowMs) { elapsed = windowMs }
@@ -26,7 +26,7 @@ func weightedEstimateScaled(state, nowMs, windowMs) {
     return state[2] * windowMs + state[1] * prevWeight
 }
 
-func slidingWeightedAllow(state, nowMs, limit, windowMs) {
+function slidingWeightedAllow(state, nowMs, limit, windowMs) {
     if (nowMs < state[3]) {
         state[5] = state[5] + 1
         return 0

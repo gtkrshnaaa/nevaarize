@@ -21,7 +21,7 @@ import stdlib time as t
 print("=== Nevaarize Aho-Corasick Automaton Multi-Pattern Suite ===")
 suiteStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -42,7 +42,7 @@ func makeIntArray(sz, fillVal) {
 // [7] acDepth         : Subtree depth from root [maxStates]
 // [8] acBfsOrder      : States sorted in topological BFS order
 // [9] acMaxStates     : Maximum capacity of states allocated
-func createAhoCorasick(maxCapacity) {
+function createAhoCorasick(maxCapacity) {
     initTrans = makeIntArray(maxCapacity * 128, -1)
     initFail = makeIntArray(maxCapacity, 0)
     initDictLink = makeIntArray(maxCapacity, -1)
@@ -62,7 +62,7 @@ func createAhoCorasick(maxCapacity) {
     return [1, initTrans, initFail, initDictLink, initPatternIds, initPatternLens, initPatternTexts, initDepth, initBfsOrder, maxCapacity]
 }
 
-func addPattern(ac, patternStr) {
+function addPattern(ac, patternStr) {
     acTrans = ac[1]
     acPatternIds = ac[4]
     acPatternLens = ac[5]
@@ -102,7 +102,7 @@ func addPattern(ac, patternStr) {
     return patId
 }
 
-func buildAutomaton(ac) {
+function buildAutomaton(ac) {
     numStates = ac[0]
     acTrans = ac[1]
     acFail = ac[2]
@@ -161,7 +161,7 @@ func buildAutomaton(ac) {
     ac[8] = acBfsOrder
 }
 
-func searchAllOccurrences(ac, text) {
+function searchAllOccurrences(ac, text) {
     acTrans = ac[1]
     acDictLink = ac[3]
     acPatternIds = ac[4]
@@ -201,7 +201,7 @@ func searchAllOccurrences(ac, text) {
     return matches
 }
 
-func countFrequenciesLinear(ac, text) {
+function countFrequenciesLinear(ac, text) {
     numStates = ac[0]
     acTrans = ac[1]
     acFail = ac[2]
@@ -253,7 +253,7 @@ func countFrequenciesLinear(ac, text) {
     return frequencies
 }
 
-func censorKeywords(ac, text, maskChar) {
+function censorKeywords(ac, text, maskChar) {
     textLen = s.length(text)
     if (textLen == 0) {
         return ""
@@ -290,7 +290,7 @@ func censorKeywords(ac, text, maskChar) {
     return censoredResult
 }
 
-func validateAutomatonInvariants(ac) {
+function validateAutomatonInvariants(ac) {
     numStates = ac[0]
     acTrans = ac[1]
     acFail = ac[2]

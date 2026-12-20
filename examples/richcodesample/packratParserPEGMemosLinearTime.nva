@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Packrat PEG parser with memoization table for linear-time backtracking
 // Grammar: S <- "a" S "b" / "a" "b"
-func packratParseS(tokens, pos, memo) {
+function packratParseS(tokens, pos, memo) {
     if (memo[pos] != -2) {
         return memo[pos]
     }

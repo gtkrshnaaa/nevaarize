@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Out-of-SSA parallel copy sequentialization (cycle breaking with temp register)
 // Parallel copy: (dst[i] <- src[i])
-func sequentializeParallelCopies(dsts, srcs) {
+function sequentializeParallelCopies(dsts, srcs) {
     n = dsts.length()
     done = []
     i = 0

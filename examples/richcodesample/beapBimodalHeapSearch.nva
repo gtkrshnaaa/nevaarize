@@ -11,7 +11,7 @@ beap = [
     [14, 18, 21, 25]
 ]
 
-func beapSearch(target) {
+function beapSearch(target) {
     // Start at top-right of last row (row 3, col 0) or bottom-left:
     // Actually in a sorted 2D Young-tableau-like beap, start at (0, 3) or (3, 0)
     r = 3

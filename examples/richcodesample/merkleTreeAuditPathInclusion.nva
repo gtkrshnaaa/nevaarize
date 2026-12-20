@@ -1,10 +1,10 @@
 // Merkle Tree Construction & Audit Path Inclusion Verification
 
-func hashPair(a, b) {
+function hashPair(a, b) {
     return (a * 131 + b * 257 + 17) % 1000000007
 }
 
-func buildMerkleTree(leaves) {
+function buildMerkleTree(leaves) {
     levels = [leaves]
     cur = leaves
     while (cur.length > 1) {
@@ -23,7 +23,7 @@ func buildMerkleTree(leaves) {
     return levels
 }
 
-func getAuditPath(levels, idx) {
+function getAuditPath(levels, idx) {
     path = []
     curIdx = idx
     lvl = 0
@@ -42,7 +42,7 @@ func getAuditPath(levels, idx) {
     return path
 }
 
-func verifyAuditPath(leaf, path, root) {
+function verifyAuditPath(leaf, path, root) {
     cur = leaf
     i = 0
     while (i < path.length) {

@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // 1D Wave equation explicit finite-difference solver (Courant number cfl <= 1)
-func wave1DSolve(cfl, steps) {
+function wave1DSolve(cfl, steps) {
     uPrev = [0.0, 0.5, 1.0, 0.5, 0.0]
     uCurr = [0.0, 0.5, 1.0, 0.5, 0.0]
     n = uCurr.length()

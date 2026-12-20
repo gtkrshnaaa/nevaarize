@@ -6,7 +6,7 @@ print("=== Nevaarize Delimited Continuations Shift Reset ===")
 // ["int", n], ["var", name], ["lam", param, body], ["app", fn, arg]
 // ["add", a, b], ["mul", a, b], ["reset", body], ["shift", param, body]
 
-func appendAll(dst, src) {
+function appendAll(dst, src) {
     i = 0
     while (i < src.size()) {
         dst.push(src[i])
@@ -15,7 +15,7 @@ func appendAll(dst, src) {
     return 0
 }
 
-func copyEnv(env) {
+function copyEnv(env) {
     out = {}
     keys = env.keys()
     i = 0
@@ -27,42 +27,42 @@ func copyEnv(env) {
     return out
 }
 
-func dcInt(value) {
+function dcInt(value) {
     return ["int", value]
 }
 
-func dcVar(name) {
+function dcVar(name) {
     return ["var", name]
 }
 
-func dcLam(param, body) {
+function dcLam(param, body) {
     return ["lam", param, body]
 }
 
-func dcApp(fn, arg) {
+function dcApp(fn, arg) {
     return ["app", fn, arg]
 }
 
-func dcAdd(left, right) {
+function dcAdd(left, right) {
     return ["add", left, right]
 }
 
-func dcMul(left, right) {
+function dcMul(left, right) {
     return ["mul", left, right]
 }
 
-func dcReset(body) {
+function dcReset(body) {
     return ["reset", body]
 }
 
-func dcShift(param, body) {
+function dcShift(param, body) {
     return ["shift", param, body]
 }
 
 // Values: ["int", n], ["clo", param, body, env], ["cont", capturedFrames]
 // Continuation frames: ["reset"], ["addL", rhs, env], ["addR", leftValue],
 // ["mulL", rhs, env], ["mulR", leftValue], ["appFn", arg, env], ["appArg", fnValue]
-func evalDelimited(expr, maxSteps) {
+function evalDelimited(expr, maxSteps) {
     control = expr
     env = {}
     stack = []
@@ -184,7 +184,7 @@ func evalDelimited(expr, maxSteps) {
     return [status, result, steps]
 }
 
-func isIntResult(out, expected) {
+function isIntResult(out, expected) {
     if (out[0] != "done") {
         return 0
     }
@@ -198,7 +198,7 @@ func isIntResult(out, expected) {
     return 1
 }
 
-func checkCase(condition, label) {
+function checkCase(condition, label) {
     if (condition) {
         print("  ok:", label)
         return 0

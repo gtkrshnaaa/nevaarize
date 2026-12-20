@@ -1,6 +1,6 @@
 // Pollard's p-1 Factorization for smooth-factor composites
 
-func gcdPM1(a, b) {
+function gcdPM1(a, b) {
     while (b != 0) {
         t = a % b
         a = b
@@ -9,7 +9,7 @@ func gcdPM1(a, b) {
     return a
 }
 
-func modPowPM1(base, exp, mod) {
+function modPowPM1(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -21,7 +21,7 @@ func modPowPM1(base, exp, mod) {
     return res
 }
 
-func pollardPMinus1(n, boundB) {
+function pollardPMinus1(n, boundB) {
     a = 2
     j = 2
     while (j <= boundB) {

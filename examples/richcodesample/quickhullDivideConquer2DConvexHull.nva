@@ -5,7 +5,7 @@ print("=== Nevaarize Quickhull 2D Convex Hull ===")
 
 // Extreme points A=(0,0), B=(4,0); candidate points (2,3), (1,1), (2,-2)
 // Furthest above AB is (2,3) with signed area 12; furthest below AB is (2,-2) with area 8
-func signedArea2(ax, ay, bx, by, cx, cy) {
+function signedArea2(ax, ay, bx, by, cx, cy) {
     return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
 }
 

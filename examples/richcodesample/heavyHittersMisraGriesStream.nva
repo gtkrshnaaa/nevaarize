@@ -7,7 +7,7 @@ k = 3
 keys = []
 counts = []
 
-func mgProcess(x) {
+function mgProcess(x) {
     idx = 0
     while (idx < len(keys)) {
         if (keys[idx] == x) {

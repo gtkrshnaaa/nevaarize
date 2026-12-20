@@ -1,20 +1,20 @@
 // Cuckoo Filter with fingerprint buckets supporting insert, lookup, and delete
 
-func cfFingerprint(key) {
+function cfFingerprint(key) {
     fp = (key * 1315423911) % 255
     if (fp == 0) { return 1 }
     return fp
 }
 
-func cfHash1(key, numBuckets) {
+function cfHash1(key, numBuckets) {
     return (key * 2654435761) % numBuckets
 }
 
-func cfAltIndex(idx, fp, numBuckets) {
+function cfAltIndex(idx, fp, numBuckets) {
     return (idx + fp * 31) % numBuckets
 }
 
-func createCuckooFilter(numBuckets) {
+function createCuckooFilter(numBuckets) {
     buckets = []
     i = 0
     while (i < numBuckets) {
@@ -24,7 +24,7 @@ func createCuckooFilter(numBuckets) {
     return [buckets, numBuckets, 4]
 }
 
-func insertCF(cf, key) {
+function insertCF(cf, key) {
     buckets = cf[0]
     nb = cf[1]
     bSize = cf[2]
@@ -42,7 +42,7 @@ func insertCF(cf, key) {
     return false
 }
 
-func lookupCF(cf, key) {
+function lookupCF(cf, key) {
     buckets = cf[0]
     nb = cf[1]
     fp = cfFingerprint(key)

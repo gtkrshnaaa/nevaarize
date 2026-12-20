@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Raft Log Replication Suite ===")
 
-func majorityThreshold(n) {
+function majorityThreshold(n) {
     if (n <= 1) {
         return 1
     }
@@ -19,11 +19,11 @@ func majorityThreshold(n) {
     return 3
 }
 
-func copyEntry(e) {
+function copyEntry(e) {
     return [e[0], e[1]]
 }
 
-func copyLogSlice(log, startIdx) {
+function copyLogSlice(log, startIdx) {
     out = []
     i = startIdx
     while (i < log.size()) {
@@ -33,11 +33,11 @@ func copyLogSlice(log, startIdx) {
     return out
 }
 
-func copyLog(log) {
+function copyLog(log) {
     return copyLogSlice(log, 0)
 }
 
-func appendEntries(logs, target, prevIdx, prevTerm, entries) {
+function appendEntries(logs, target, prevIdx, prevTerm, entries) {
     log = logs[target]
     if (prevIdx > log.size()) {
         return [0, -1]
@@ -78,7 +78,7 @@ func appendEntries(logs, target, prevIdx, prevTerm, entries) {
     return [1, prevIdx + entries.size()]
 }
 
-func replicateOne(leaderLog, logs, target) {
+function replicateOne(leaderLog, logs, target) {
     nextIdx = leaderLog.size() + 1
     attempts = 0
     matched = -1
@@ -106,7 +106,7 @@ func replicateOne(leaderLog, logs, target) {
     return [matched, attempts]
 }
 
-func computeCommitIndex(leaderLog, allMatch, leaderId, currentTerm, n) {
+function computeCommitIndex(leaderLog, allMatch, leaderId, currentTerm, n) {
     threshold = majorityThreshold(n)
     idx = leaderLog.size()
     while (idx > 0) {
@@ -132,7 +132,7 @@ func computeCommitIndex(leaderLog, allMatch, leaderId, currentTerm, n) {
     return 0
 }
 
-func applyCommitted(stateMachine, log, oldCommit, newCommit) {
+function applyCommitted(stateMachine, log, oldCommit, newCommit) {
     idx = oldCommit
     while (idx < newCommit) {
         stateMachine.push(log[idx][1])
@@ -141,7 +141,7 @@ func applyCommitted(stateMachine, log, oldCommit, newCommit) {
     return stateMachine.size()
 }
 
-func logsEqual(a, b) {
+function logsEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }

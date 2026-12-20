@@ -1,6 +1,6 @@
 // Convex Polygon SAT Collision Normal & Minimum Translation Vector (MTV)
 
-func testSatMtv() {
+function testSatMtv() {
     // Square A: [0,4]x[0,4], Square B: [3,7]x[1,5]
     // X-overlap = 4 - 3 = 1, Y-overlap = 4 - 1 = 3
     // Minimum Translation Vector (MTV) is along X with depth 1

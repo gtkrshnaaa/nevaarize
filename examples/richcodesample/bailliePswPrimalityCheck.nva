@@ -1,6 +1,6 @@
 // Baillie-PSW Primality Check (Miller-Rabin base 2 + Lucas probable prime)
 
-func modPowBP(base, exp, mod) {
+function modPowBP(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -12,7 +12,7 @@ func modPowBP(base, exp, mod) {
     return res
 }
 
-func gcdBP(a, b) {
+function gcdBP(a, b) {
     while (b != 0) {
         t = a % b
         a = b
@@ -21,7 +21,7 @@ func gcdBP(a, b) {
     return a
 }
 
-func isMillerRabinBase2(n) {
+function isMillerRabinBase2(n) {
     if (n < 2) { return false }
     if (n == 2) { return true }
     if (n % 2 == 0) { return false }
@@ -42,7 +42,7 @@ func isMillerRabinBase2(n) {
     return false
 }
 
-func isBailliePSW(n) {
+function isBailliePSW(n) {
     if (n < 2) { return false }
     small = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
     i = 0

@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Regex Infix to Postfix Shunting-Yard Suite ===")
 
-func isRegexSymbol(tok) {
+function isRegexSymbol(tok) {
     if (tok == "(") { return 0 }
     if (tok == ")") { return 0 }
     if (tok == "|") { return 0 }
@@ -17,12 +17,12 @@ func isRegexSymbol(tok) {
     return 1
 }
 
-func isPostfixOp(tok) {
+function isPostfixOp(tok) {
     if (tok == "*" || tok == "+" || tok == "?") { return 1 }
     return 0
 }
 
-func insertConcat(regexStr) {
+function insertConcat(regexStr) {
     raw = []
     n = s.length(regexStr)
     i = 0
@@ -52,13 +52,13 @@ func insertConcat(regexStr) {
     return tokens
 }
 
-func precedence(op) {
+function precedence(op) {
     if (op == "|") { return 1 }
     if (op == ".") { return 2 }
     return 3
 }
 
-func toPostfix(tokens) {
+function toPostfix(tokens) {
     output = []
     stack = []
     i = 0
@@ -103,7 +103,7 @@ func toPostfix(tokens) {
     return output
 }
 
-func joinTokens(tokens) {
+function joinTokens(tokens) {
     res = ""
     i = 0
     while (i < tokens.size()) {
@@ -114,15 +114,15 @@ func joinTokens(tokens) {
     return res
 }
 
-func regexToPostfixTokens(regexStr) {
+function regexToPostfixTokens(regexStr) {
     return toPostfix(insertConcat(regexStr))
 }
 
-func regexToPostfixText(regexStr) {
+function regexToPostfixText(regexStr) {
     return joinTokens(regexToPostfixTokens(regexStr))
 }
 
-func buildRegexAst(postfixTokens) {
+function buildRegexAst(postfixTokens) {
     stack = []
     i = 0
     while (i < postfixTokens.size()) {
@@ -153,7 +153,7 @@ func buildRegexAst(postfixTokens) {
     return ["fail"]
 }
 
-func containsInt(arr, x) {
+function containsInt(arr, x) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == x) { return 1 }
@@ -162,13 +162,13 @@ func containsInt(arr, x) {
     return 0
 }
 
-func appendUnique(arr, x) {
+function appendUnique(arr, x) {
     if (containsInt(arr, x) == 0) {
         arr.push(x)
     }
 }
 
-func matchRegex(node, text, pos) {
+function matchRegex(node, text, pos) {
     kind = node[0]
     if (kind == "sym") {
         if (pos < s.length(text) && s.charAt(text, pos) == node[1]) {
@@ -270,14 +270,14 @@ func matchRegex(node, text, pos) {
     return []
 }
 
-func regexMatches(regexStr, text) {
+function regexMatches(regexStr, text) {
     postfixTokens = regexToPostfixTokens(regexStr)
     ast = buildRegexAst(postfixTokens)
     ends = matchRegex(ast, text, 0)
     return containsInt(ends, s.length(text))
 }
 
-func checkPostfix(regexStr, expected) {
+function checkPostfix(regexStr, expected) {
     actual = regexToPostfixText(regexStr)
     if (actual != expected) {
         print("  [FAIL] postfix mismatch for", regexStr, "got", actual)

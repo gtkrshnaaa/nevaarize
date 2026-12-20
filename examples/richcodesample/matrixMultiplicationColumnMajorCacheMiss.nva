@@ -24,7 +24,7 @@ testSuiteFailures = 0
 
 // --- Core Matrix Primitives ---
 
-func createMatrix(numRows, numCols, defaultVal) {
+function createMatrix(numRows, numCols, defaultVal) {
     totalElements = numRows * numCols
     createdData = []
     cIdx = 0
@@ -35,19 +35,19 @@ func createMatrix(numRows, numCols, defaultVal) {
     return [numRows, numCols, createdData]
 }
 
-func getMat(mat, r, c) {
+function getMat(mat, r, c) {
     cols = mat[1]
     data = mat[2]
     return data[r * cols + c]
 }
 
-func setMat(mat, r, c, val) {
+function setMat(mat, r, c, val) {
     cols = mat[1]
     data = mat[2]
     data[r * cols + c] = val
 }
 
-func fillFormulaMatrix(fRows, fCols, seedMultiplier) {
+function fillFormulaMatrix(fRows, fCols, seedMultiplier) {
     fMat = createMatrix(fRows, fCols, 0)
     fData = fMat[2]
     fr = 0
@@ -63,7 +63,7 @@ func fillFormulaMatrix(fRows, fCols, seedMultiplier) {
     return fMat
 }
 
-func createIdentityMatrix(dimVal) {
+function createIdentityMatrix(dimVal) {
     idMat = createMatrix(dimVal, dimVal, 0)
     idData = idMat[2]
     idIdx = 0
@@ -74,7 +74,7 @@ func createIdentityMatrix(dimVal) {
     return idMat
 }
 
-func computeMatrixChecksum(mat) {
+function computeMatrixChecksum(mat) {
     data = mat[2]
     n = data.size()
     chk = 0
@@ -86,7 +86,7 @@ func computeMatrixChecksum(mat) {
     return chk
 }
 
-func areMatricesEqual(matA, matB) {
+function areMatricesEqual(matA, matB) {
     if (matA[0] != matB[0] or matA[1] != matB[1]) {
         return 0
     }
@@ -106,7 +106,7 @@ func areMatricesEqual(matA, matB) {
 // --- Matrix Multiplication Implementations Across Loop Orderings ---
 
 // 1. IJK Loop Order: Dot Product (Column-major strided reads on B)
-func matmulIJK(matA, matB) {
+function matmulIJK(matA, matB) {
     rowsA = matA[0]
     colsA = matA[1]
     dataA = matA[2]
@@ -138,7 +138,7 @@ func matmulIJK(matA, matB) {
 }
 
 // 2. IKJ Loop Order: Row-major vector accumulation (Stride-1 access on B and Out)
-func matmulIKJ(matA, matB) {
+function matmulIKJ(matA, matB) {
     rowsA = matA[0]
     colsA = matA[1]
     dataA = matA[2]
@@ -173,7 +173,7 @@ func matmulIKJ(matA, matB) {
 }
 
 // 3. KIJ Loop Order: Outer K loop (Contiguous inner stride-1 access)
-func matmulKIJ(matA, matB) {
+function matmulKIJ(matA, matB) {
     rowsA = matA[0]
     colsA = matA[1]
     dataA = matA[2]
@@ -206,7 +206,7 @@ func matmulKIJ(matA, matB) {
     return outMat
 }
 
-func transposeMatrix(sourceMat) {
+function transposeMatrix(sourceMat) {
     srcRows = sourceMat[0]
     srcCols = sourceMat[1]
     srcData = sourceMat[2]
@@ -227,7 +227,7 @@ func transposeMatrix(sourceMat) {
 }
 
 // 4. Transposed B matmul (Both A and B^T read with contiguous stride-1 access)
-func matmulTransposed(firstMat, secondMat) {
+function matmulTransposed(firstMat, secondMat) {
     firstRows = firstMat[0]
     firstCols = firstMat[1]
     firstData = firstMat[2]
@@ -262,7 +262,7 @@ func matmulTransposed(firstMat, secondMat) {
 }
 
 // 5. Blocked / Tiled Matmul (Sub-matrix tiles fitting inside cache)
-func matmulBlocked(bMatA, bMatB, blockSize) {
+function matmulBlocked(bMatA, bMatB, blockSize) {
     bRowsA = bMatA[0]
     bColsA = bMatA[1]
     bDataA = bMatA[2]

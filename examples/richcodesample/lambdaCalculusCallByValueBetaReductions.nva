@@ -9,7 +9,7 @@ print("=== Nevaarize Lambda Calculus Call by Value Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] lambdaCalculusCallByValueBetaReductions " + label)
@@ -17,19 +17,19 @@ func check(cond, label) {
     return 0
 }
 
-func varTerm(name) {
+function varTerm(name) {
     return ["var", name]
 }
 
-func lamTerm(param, body) {
+function lamTerm(param, body) {
     return ["lam", param, body]
 }
 
-func appTerm(fn, arg) {
+function appTerm(fn, arg) {
     return ["app", fn, arg]
 }
 
-func freeVarsHas(term, name) {
+function freeVarsHas(term, name) {
     kind = term[0]
     if (kind == "var") {
         if (term[1] == name) {
@@ -49,7 +49,7 @@ func freeVarsHas(term, name) {
     return freeVarsHas(term[2], name)
 }
 
-func nameOccurs(term, name) {
+function nameOccurs(term, name) {
     kind = term[0]
     if (kind == "var") {
         if (term[1] == name) {
@@ -69,7 +69,7 @@ func nameOccurs(term, name) {
     return nameOccurs(term[2], name)
 }
 
-func freshName(counter, body, replacement, avoidName) {
+function freshName(counter, body, replacement, avoidName) {
     found = 0
     result = ""
     while (found == 0) {
@@ -83,7 +83,7 @@ func freshName(counter, body, replacement, avoidName) {
     return result
 }
 
-func subst(term, name, replacement, counter) {
+function subst(term, name, replacement, counter) {
     kind = term[0]
     if (kind == "var") {
         if (term[1] == name) {
@@ -108,7 +108,7 @@ func subst(term, name, replacement, counter) {
     return appTerm(subst(term[1], name, replacement, counter), subst(term[2], name, replacement, counter))
 }
 
-func serializeTerm(term, env) {
+function serializeTerm(term, env) {
     kind = term[0]
     if (kind == "var") {
         name = term[1]
@@ -130,7 +130,7 @@ func serializeTerm(term, env) {
     return "(a " + serializeTerm(term[1], env) + " " + serializeTerm(term[2], env) + ")"
 }
 
-func alphaEquiv(left, right) {
+function alphaEquiv(left, right) {
     envA = []
     envB = []
     if (serializeTerm(left, envA) == serializeTerm(right, envB)) {
@@ -139,7 +139,7 @@ func alphaEquiv(left, right) {
     return 0
 }
 
-func stepCbv(term, counter) {
+function stepCbv(term, counter) {
     kind = term[0]
     if (kind == "var") {
         return [term, 0]
@@ -174,7 +174,7 @@ func stepCbv(term, counter) {
     return [term, 0]
 }
 
-func normalizeCbv(term, maxSteps) {
+function normalizeCbv(term, maxSteps) {
     counter = [0]
     current = term
     steps = 0

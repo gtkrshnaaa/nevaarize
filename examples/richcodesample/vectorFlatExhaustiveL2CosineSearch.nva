@@ -5,7 +5,7 @@ import stdlib math as m
 // Flat vector index performing exhaustive L2 and cosine nearest neighbor search.
 print("=== Nevaarize Vector Flat Exhaustive L2 Cosine Search ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -13,21 +13,21 @@ func check(cond, label) {
     return 0
 }
 
-func vecAbs(x) {
+function vecAbs(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func vecApprox(a, b) {
+function vecApprox(a, b) {
     if (vecAbs(a - b) <= 0.000001) {
         return 1
     }
     return 0
 }
 
-func l2Squared(a, b) {
+function l2Squared(a, b) {
     sum = 0.0
     i = 0
     while (i < a.size()) {
@@ -38,11 +38,11 @@ func l2Squared(a, b) {
     return sum
 }
 
-func l2Distance(a, b) {
+function l2Distance(a, b) {
     return m.Sqrt(l2Squared(a, b))
 }
 
-func dotProduct(a, b) {
+function dotProduct(a, b) {
     sum = 0.0
     i = 0
     while (i < a.size()) {
@@ -52,11 +52,11 @@ func dotProduct(a, b) {
     return sum
 }
 
-func vectorNorm(a) {
+function vectorNorm(a) {
     return m.Sqrt(dotProduct(a, a))
 }
 
-func cosineSimilarity(a, b) {
+function cosineSimilarity(a, b) {
     normA = vectorNorm(a)
     normB = vectorNorm(b)
     if (normA <= 0.000000001 || normB <= 0.000000001) {
@@ -66,7 +66,7 @@ func cosineSimilarity(a, b) {
 }
 
 // Entries layout: [id, vector]. Returns array of [id, distanceSquared] ranked ascending.
-func rankL2(query, entries) {
+function rankL2(query, entries) {
     ranked = []
     i = 0
     while (i < entries.size()) {
@@ -89,7 +89,7 @@ func rankL2(query, entries) {
 }
 
 // Returns array of [id, similarity] ranked descending similarity, tie smaller id.
-func rankCosine(query, entries) {
+function rankCosine(query, entries) {
     ranked = []
     i = 0
     while (i < entries.size()) {
@@ -111,7 +111,7 @@ func rankCosine(query, entries) {
     return ranked
 }
 
-func nearestL2(query, entries) {
+function nearestL2(query, entries) {
     if (entries.size() == 0) {
         return [-1, 0.0]
     }
@@ -119,7 +119,7 @@ func nearestL2(query, entries) {
     return ranked[0]
 }
 
-func nearestCosine(query, entries) {
+function nearestCosine(query, entries) {
     if (entries.size() == 0) {
         return [-1, 0.0]
     }
@@ -127,7 +127,7 @@ func nearestCosine(query, entries) {
     return ranked[0]
 }
 
-func topK(ranked, k) {
+function topK(ranked, k) {
     limit = k
     if (limit < 0) {
         limit = 0
@@ -144,7 +144,7 @@ func topK(ranked, k) {
     return out
 }
 
-func runFlatSuite() {
+function runFlatSuite() {
     failures = 0
 
     entries = [

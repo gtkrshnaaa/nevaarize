@@ -6,18 +6,18 @@ suiteStartTime = t.millis()
 print("=== Nevaarize View Serializability Brute Force Check Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func schedOp(txn, kind, item) {
+function schedOp(txn, kind, item) {
     return [txn, kind, item]
 }
 
-func collectTxns(ops) {
+function collectTxns(ops) {
     txns = []
     i = 0
     while (i < ops.size()) {
@@ -38,7 +38,7 @@ func collectTxns(ops) {
     return txns
 }
 
-func collectItems(ops) {
+function collectItems(ops) {
     items = []
     i = 0
     while (i < ops.size()) {
@@ -59,7 +59,7 @@ func collectItems(ops) {
     return items
 }
 
-func finalWriter(ops, item) {
+function finalWriter(ops, item) {
     writer = ""
     i = 0
     while (i < ops.size()) {
@@ -71,7 +71,7 @@ func finalWriter(ops, item) {
     return writer
 }
 
-func finalWriters(ops, items) {
+function finalWriters(ops, items) {
     result = []
     i = 0
     while (i < items.size()) {
@@ -81,7 +81,7 @@ func finalWriters(ops, items) {
     return result
 }
 
-func readSourcesForTxn(ops, targetTxn, items) {
+function readSourcesForTxn(ops, targetTxn, items) {
     lastWriter = []
     i = 0
     while (i < items.size()) {
@@ -110,7 +110,7 @@ func readSourcesForTxn(ops, targetTxn, items) {
     return sources
 }
 
-func allReadSources(ops, txns, items) {
+function allReadSources(ops, txns, items) {
     result = []
     i = 0
     while (i < txns.size()) {
@@ -120,7 +120,7 @@ func allReadSources(ops, txns, items) {
     return result
 }
 
-func arraysEqual(a, b) {
+function arraysEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -134,7 +134,7 @@ func arraysEqual(a, b) {
     return 1
 }
 
-func buildSerialOps(ops, txns, order) {
+function buildSerialOps(ops, txns, order) {
     serial = []
     oi = 0
     while (oi < order.size()) {
@@ -151,7 +151,7 @@ func buildSerialOps(ops, txns, order) {
     return serial
 }
 
-func viewEquivalent(opsA, opsB, txns, items) {
+function viewEquivalent(opsA, opsB, txns, items) {
     if (!arraysEqual(finalWriters(opsA, items), finalWriters(opsB, items))) {
         return 0
     }
@@ -167,7 +167,7 @@ func viewEquivalent(opsA, opsB, txns, items) {
     return 1
 }
 
-func generatePermutations(n) {
+function generatePermutations(n) {
     result = []
     used = []
     order = []
@@ -180,7 +180,7 @@ func generatePermutations(n) {
     return result
 }
 
-func permuteRec(order, used, n, result) {
+function permuteRec(order, used, n, result) {
     if (order.size() == n) {
         copy = []
         i = 0
@@ -204,7 +204,7 @@ func permuteRec(order, used, n, result) {
     }
 }
 
-func isViewSerializable(ops) {
+function isViewSerializable(ops) {
     txns = collectTxns(ops)
     items = collectItems(ops)
     n = txns.size()

@@ -1,6 +1,6 @@
 // Fletcher-16 & Fletcher-32 Block Checksum
 
-func fletcher16(bytes) {
+function fletcher16(bytes) {
     sum1 = 0
     sum2 = 0
     i = 0
@@ -12,7 +12,7 @@ func fletcher16(bytes) {
     return sum2 * 256 + sum1
 }
 
-func fletcher32(words) {
+function fletcher32(words) {
     sum1 = 0
     sum2 = 0
     i = 0

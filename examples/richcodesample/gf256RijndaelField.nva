@@ -1,6 +1,6 @@
 // GF(2^8) Rijndael Field (xtime & Russian peasant multiplication mod 0x11B)
 
-func xor256(a, b) {
+function xor256(a, b) {
     res = 0
     bit = 1
     i = 0
@@ -16,7 +16,7 @@ func xor256(a, b) {
     return res
 }
 
-func gfMul(a, b) {
+function gfMul(a, b) {
     p = 0
     i = 0
     while (i < 8) {
@@ -34,7 +34,7 @@ func gfMul(a, b) {
     return p
 }
 
-func testGf256() {
+function testGf256() {
     // In Rijndael GF(2^8), 0x57 * 0x83 = 0xC1 (87 * 131 = 193)
     res = gfMul(87, 131)
     if (res == 193) {

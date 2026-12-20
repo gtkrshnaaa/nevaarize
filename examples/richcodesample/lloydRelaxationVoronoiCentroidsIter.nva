@@ -1,6 +1,6 @@
 // Lloyd Relaxation of Voronoi Centroids (1D/2D discrete grid)
 
-func testLloydRelaxation() {
+function testLloydRelaxation() {
     // 2 sites on [0, 10]: initially at x=1 and x=9 -> midpoint 5
     // Cell 0 covers [0, 5] -> centroid 2.5; Cell 1 covers [5, 10] -> centroid 7.5
     s0 = 1.0

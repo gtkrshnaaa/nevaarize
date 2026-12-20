@@ -1,6 +1,6 @@
 // Bareiss Fraction-Free Exact Integer Determinant
 
-func bareissDet(a, n) {
+function bareissDet(a, n) {
     prev = 1
     k = 0
     while (k < n - 1) {

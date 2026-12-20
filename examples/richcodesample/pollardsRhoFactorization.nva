@@ -22,28 +22,28 @@ struct FactorResult {
     distinctCount
 }
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return 0 - x
     }
     return x
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func gcd(a, b) {
+function gcd(a, b) {
     if (a < 0) {
         a = 0 - a
     }
@@ -58,7 +58,7 @@ func gcd(a, b) {
     return a
 }
 
-func modMul(a, b, m) {
+function modMul(a, b, m) {
     if (m <= 1) {
         return 0
     }
@@ -100,7 +100,7 @@ func modMul(a, b, m) {
     return mulResult
 }
 
-func modPow(base, exp, m) {
+function modPow(base, exp, m) {
     if (m <= 1) {
         return 0
     }
@@ -121,7 +121,7 @@ func modPow(base, exp, m) {
 }
 
 
-func millerRabinWitness(a, n, d, s) {
+function millerRabinWitness(a, n, d, s) {
     x = modPow(a, d, n)
     if (x == 1 || x == n - 1) {
         return true
@@ -140,7 +140,7 @@ func millerRabinWitness(a, n, d, s) {
     return false
 }
 
-func isPrimeDeterministic(n) {
+function isPrimeDeterministic(n) {
     if (n < 2) {
         return false
     }
@@ -198,7 +198,7 @@ func isPrimeDeterministic(n) {
     return true
 }
 
-func isProbablePrime(n, rounds, seed) {
+function isProbablePrime(n, rounds, seed) {
     if (n < 2) {
         return false
     }
@@ -231,7 +231,7 @@ func isProbablePrime(n, rounds, seed) {
 }
 
 
-func pollardRhoFloyd(n, c, x0) {
+function pollardRhoFloyd(n, c, x0) {
     x = x0 % n
     y = x
     d = 1
@@ -252,7 +252,7 @@ func pollardRhoFloyd(n, c, x0) {
     return 0
 }
 
-func pollardRhoBrent(n, c, x0) {
+function pollardRhoBrent(n, c, x0) {
     y = x0 % n
     cVal = c % n
     m = 128
@@ -304,7 +304,7 @@ func pollardRhoBrent(n, c, x0) {
     return 0
 }
 
-func findNonTrivialFactor(n, seed) {
+function findNonTrivialFactor(n, seed) {
     if (n % 2 == 0) {
         return 2
     }
@@ -367,7 +367,7 @@ func findNonTrivialFactor(n, seed) {
     return n
 }
 
-func sortIntArray(arr) {
+function sortIntArray(arr) {
     len = arr.size()
     i = 1
     while (i < len) {
@@ -383,7 +383,7 @@ func sortIntArray(arr) {
     return arr
 }
 
-func factorizeToPrimes(n) {
+function factorizeToPrimes(n) {
     if (n <= 1) {
         return []
     }
@@ -414,7 +414,7 @@ func factorizeToPrimes(n) {
     return primeFactors
 }
 
-func compressFactorPowers(sortedFactors) {
+function compressFactorPowers(sortedFactors) {
     len = sortedFactors.size()
     if (len == 0) {
         return []
@@ -437,7 +437,7 @@ func compressFactorPowers(sortedFactors) {
     return compressed
 }
 
-func eulerTotient(n) {
+function eulerTotient(n) {
     if (n <= 0) {
         return 0
     }
@@ -460,7 +460,7 @@ func eulerTotient(n) {
     return totientVal
 }
 
-func countDivisors(n) {
+function countDivisors(n) {
     if (n <= 0) {
         return 0
     }
@@ -479,7 +479,7 @@ func countDivisors(n) {
     return divisorCount
 }
 
-func sumDivisors(n) {
+function sumDivisors(n) {
     if (n <= 0) {
         return 0
     }
@@ -509,7 +509,7 @@ func sumDivisors(n) {
 }
 
 
-func verifyFactorProduct(original, factors) {
+function verifyFactorProduct(original, factors) {
     if (factors.size() == 0) {
         return original <= 1
     }

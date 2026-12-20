@@ -6,7 +6,7 @@ print("=== Nevaarize Columnar Row Transposition Suite ===")
 
 failures = 0
 
-func createEmptyColumns(colCount) {
+function createEmptyColumns(colCount) {
     cols = []
     i = 0
     while (i < colCount) {
@@ -16,7 +16,7 @@ func createEmptyColumns(colCount) {
     return cols
 }
 
-func validateRows(rows, colCount) {
+function validateRows(rows, colCount) {
     i = 0
     while (i < rows.size()) {
         if (rows[i].size() != colCount) {
@@ -27,7 +27,7 @@ func validateRows(rows, colCount) {
     return 1
 }
 
-func validateColumns(columns, rowCount) {
+function validateColumns(columns, rowCount) {
     if (columns.size() == 0) {
         if (rowCount == 0) {
             return 1
@@ -44,7 +44,7 @@ func validateColumns(columns, rowCount) {
     return 1
 }
 
-func rowsToColumns(rows, colCount) {
+function rowsToColumns(rows, colCount) {
     cols = createEmptyColumns(colCount)
     rIdx = 0
     while (rIdx < rows.size()) {
@@ -61,7 +61,7 @@ func rowsToColumns(rows, colCount) {
     return cols
 }
 
-func columnsToRows(columns, rowCount) {
+function columnsToRows(columns, rowCount) {
     builtRows = []
     if (columns.size() == 0) {
         return builtRows
@@ -87,7 +87,7 @@ func columnsToRows(columns, rowCount) {
     return builtRows
 }
 
-func sliceColumn(col, startIdx, endIdx) {
+function sliceColumn(col, startIdx, endIdx) {
     out = []
     i = startIdx
     while (i < endIdx) {
@@ -97,7 +97,7 @@ func sliceColumn(col, startIdx, endIdx) {
     return out
 }
 
-func columnsSlice(columns, startIdx, endIdx) {
+function columnsSlice(columns, startIdx, endIdx) {
     out = []
     cIdx = 0
     while (cIdx < columns.size()) {
@@ -107,7 +107,7 @@ func columnsSlice(columns, startIdx, endIdx) {
     return out
 }
 
-func projectColumns(columns, colIndices) {
+function projectColumns(columns, colIndices) {
     out = []
     i = 0
     while (i < colIndices.size()) {
@@ -125,14 +125,14 @@ func projectColumns(columns, colIndices) {
     return out
 }
 
-func makeBatch(rows, colNames) {
+function makeBatch(rows, colNames) {
     if (validateRows(rows, colNames.size()) != 1) {
         return [[], colNames, -1]
     }
     return [rowsToColumns(rows, colNames.size()), colNames, rows.size()]
 }
 
-func appendBatchRow(batch, row) {
+function appendBatchRow(batch, row) {
     batchCols = batch[0]
     if (row.size() != batchCols.size()) {
         return 0
@@ -149,14 +149,14 @@ func appendBatchRow(batch, row) {
     return 1
 }
 
-func batchToRows(batch) {
+function batchToRows(batch) {
     if (batch[2] < 0) {
         return []
     }
     return columnsToRows(batch[0], batch[2])
 }
 
-func columnSumInts(column) {
+function columnSumInts(column) {
     total = 0
     i = 0
     while (i < column.size()) {
@@ -166,7 +166,7 @@ func columnSumInts(column) {
     return total
 }
 
-func columnMinInt(column) {
+function columnMinInt(column) {
     if (column.size() == 0) {
         return 0
     }
@@ -181,7 +181,7 @@ func columnMinInt(column) {
     return mn
 }
 
-func columnMaxInt(column) {
+function columnMaxInt(column) {
     if (column.size() == 0) {
         return 0
     }
@@ -196,7 +196,7 @@ func columnMaxInt(column) {
     return mx
 }
 
-func distinctStringCount(column) {
+function distinctStringCount(column) {
     seen = {}
     count = 0
     i = 0
@@ -211,7 +211,7 @@ func distinctStringCount(column) {
     return count
 }
 
-func rowsEqual(rowsA, rowsB) {
+function rowsEqual(rowsA, rowsB) {
     if (rowsA.size() != rowsB.size()) {
         return 0
     }
@@ -232,7 +232,7 @@ func rowsEqual(rowsA, rowsB) {
     return 1
 }
 
-func arrayEqualsInts(arr, expected) {
+function arrayEqualsInts(arr, expected) {
     if (arr.size() != expected.size()) {
         return 0
     }
@@ -246,7 +246,7 @@ func arrayEqualsInts(arr, expected) {
     return 1
 }
 
-func arrayEqualsStrings(arr, expected) {
+function arrayEqualsStrings(arr, expected) {
     if (arr.size() != expected.size()) {
         return 0
     }

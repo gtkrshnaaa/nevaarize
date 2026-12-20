@@ -22,7 +22,7 @@ import stdlib time as t
 print("=== Nevaarize Matrix Exponentiation Linear Recurrence Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     miaIdx = 0
     while (miaIdx < sz) {
@@ -32,7 +32,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createZeroMatrix(czmRows, czmCols) {
+function createZeroMatrix(czmRows, czmCols) {
     czmMat = []
     czmI = 0
     while (czmI < czmRows) {
@@ -42,7 +42,7 @@ func createZeroMatrix(czmRows, czmCols) {
     return czmMat
 }
 
-func createIdentityMatrix(cimDim) {
+function createIdentityMatrix(cimDim) {
     cimMat = createZeroMatrix(cimDim, cimDim)
     cimI = 0
     while (cimI < cimDim) {
@@ -53,7 +53,7 @@ func createIdentityMatrix(cimDim) {
 }
 
 // Matrix multiplication: C = (A * B) % mod
-func multiplyMatrices(mmA, mmB, mmMod) {
+function multiplyMatrices(mmA, mmB, mmMod) {
     mmRowsA = mmA.size()
     mmColsA = mmA[0].size()
     mmColsB = mmB[0].size()
@@ -81,7 +81,7 @@ func multiplyMatrices(mmA, mmB, mmMod) {
 }
 
 // Binary matrix exponentiation: (baseMat^exp) % mod
-func powerMatrix(pmBase, pmExp, pmMod) {
+function powerMatrix(pmBase, pmExp, pmMod) {
     pmDim = pmBase.size()
     pmResult = createIdentityMatrix(pmDim)
     pmCur = pmBase
@@ -99,7 +99,7 @@ func powerMatrix(pmBase, pmExp, pmMod) {
 
 // Fast Fibonacci evaluation via 2x2 companion matrix in O(log n)
 // F(0) = 0, F(1) = 1, F(n) = F(n-1) + F(n-2)
-func computeFibonacci(fibN, fibMod) {
+function computeFibonacci(fibN, fibMod) {
     if (fibN <= 0) {
         return 0
     }
@@ -120,7 +120,7 @@ func computeFibonacci(fibN, fibMod) {
 
 // Fast Tribonacci evaluation via 3x3 companion matrix in O(log n)
 // T(0) = 0, T(1) = 1, T(2) = 1, T(n) = T(n-1) + T(n-2) + T(n-3)
-func computeTribonacci(tribN, tribMod) {
+function computeTribonacci(tribN, tribMod) {
     if (tribN <= 0) {
         return 0
     }
@@ -144,7 +144,7 @@ func computeTribonacci(tribN, tribMod) {
 // General k-th order homogeneous linear recurrence solver
 // Recurrence: F(n) = sum_{i=1}^k coeffs[i-1] * F(n - i)
 // baseCases: [F(0), F(1), ..., F(k-1)]
-func solveLinearRecurrence(slrCoeffs, slrBaseCases, slrN, slrMod) {
+function solveLinearRecurrence(slrCoeffs, slrBaseCases, slrN, slrMod) {
     slrK = slrCoeffs.size()
     if (slrN < slrK) {
         return slrBaseCases[slrN] % slrMod
@@ -186,7 +186,7 @@ func solveLinearRecurrence(slrCoeffs, slrBaseCases, slrN, slrMod) {
 // A(n) = 2 * A(n-1) + 3 * A(n-2) + C
 // Augmented transition matrix of dimension 3x3:
 // [A(n), A(n-1), 1]^T = [[2, 3, C], [1, 0, 0], [0, 0, 1]] * [A(n-1), A(n-2), 1]^T
-func solveAffineRecurrence(sarA0, sarA1, sarConst, sarN, sarMod) {
+function solveAffineRecurrence(sarA0, sarA1, sarConst, sarN, sarMod) {
     if (sarN == 0) {
         return sarA0 % sarMod
     }
@@ -209,13 +209,13 @@ func solveAffineRecurrence(sarA0, sarA1, sarConst, sarN, sarMod) {
 
 // Graph walk count: number of walks of exact length L between u and v
 // Adjacency matrix A^L
-func countGraphWalks(cgwAdjMat, cgwL, cgwU, cgwV, cgwMod) {
+function countGraphWalks(cgwAdjMat, cgwL, cgwU, cgwV, cgwMod) {
     cgwMatL = powerMatrix(cgwAdjMat, cgwL, cgwMod)
     return cgwMatL[cgwU][cgwV]
 }
 
 // Naive iterative simulation oracles
-func naiveFibonacci(n, mod) {
+function naiveFibonacci(n, mod) {
     if (n <= 0) {
         return 0
     }
@@ -234,7 +234,7 @@ func naiveFibonacci(n, mod) {
     return curr
 }
 
-func naiveAffine(a0, a1, cVal, n, mod) {
+function naiveAffine(a0, a1, cVal, n, mod) {
     if (n == 0) {
         return a0 % mod
     }

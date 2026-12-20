@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Relational Index Nested Loop Join Suite ===")
 
-func buildInnerIndex(inner) {
+function buildInnerIndex(inner) {
     indexMap = {}
     keyList = []
     i = 0
@@ -39,7 +39,7 @@ func buildInnerIndex(inner) {
     return [keyList, indexMap]
 }
 
-func binarySearchKeys(keys, target) {
+function binarySearchKeys(keys, target) {
     low = 0
     high = keys.size() - 1
     comparisons = 0
@@ -58,7 +58,7 @@ func binarySearchKeys(keys, target) {
     return [-1, comparisons]
 }
 
-func indexNestedLoopJoin(outer, inner) {
+function indexNestedLoopJoin(outer, inner) {
     built = buildInnerIndex(inner)
     keys = built[0]
     indexMap = built[1]
@@ -90,7 +90,7 @@ func indexNestedLoopJoin(outer, inner) {
     return [results, [lookups, comparisons, foundLookups, emitted, keys.size()]]
 }
 
-func sameTuple(a, b) {
+function sameTuple(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -100,7 +100,7 @@ func sameTuple(a, b) {
     return 1
 }
 
-func sameTupleList(a, b) {
+function sameTupleList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -110,7 +110,7 @@ func sameTupleList(a, b) {
     return 1
 }
 
-func sameIntList(a, b) {
+function sameIntList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {

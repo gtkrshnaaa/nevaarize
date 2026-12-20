@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Completely Fair Scheduler Virtual Runtime Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
@@ -15,18 +15,18 @@ func check(cond, msg) {
 
 // Arena layout: keys, pids, colors, lefts, rights, parents, rootRef, countRef
 // Node index 0 is the shared black sentinel.
-func createRbArena() {
+function createRbArena() {
     return [[0], [0], [1], [0], [0], [0], [0], [0]]
 }
 
-func rbLess(keys, pids, nodeA, key, pid) {
+function rbLess(keys, pids, nodeA, key, pid) {
     if (key < keys[nodeA]) { return 1 }
     if (key > keys[nodeA]) { return 0 }
     if (pid < pids[nodeA]) { return 1 }
     return 0
 }
 
-func rbAllocNode(a, key, pid) {
+function rbAllocNode(a, key, pid) {
     keys = a[0]
     pids = a[1]
     colors = a[2]
@@ -44,7 +44,7 @@ func rbAllocNode(a, key, pid) {
     return idx
 }
 
-func rbRotateLeft(a, x) {
+function rbRotateLeft(a, x) {
     keys = a[0]
     pids = a[1]
     colors = a[2]
@@ -69,7 +69,7 @@ func rbRotateLeft(a, x) {
     parents[x] = y
 }
 
-func rbRotateRight(a, x) {
+function rbRotateRight(a, x) {
     keys = a[0]
     pids = a[1]
     colors = a[2]
@@ -94,7 +94,7 @@ func rbRotateRight(a, x) {
     parents[x] = y
 }
 
-func rbFixInsert(a, z) {
+function rbFixInsert(a, z) {
     keys = a[0]
     pids = a[1]
     colors = a[2]
@@ -146,7 +146,7 @@ func rbFixInsert(a, z) {
     colors[rootRef[0]] = 1
 }
 
-func rbInsert(a, key, pid) {
+function rbInsert(a, key, pid) {
     keys = a[0]
     pids = a[1]
     colors = a[2]
@@ -183,7 +183,7 @@ func rbInsert(a, key, pid) {
     return z
 }
 
-func rbDeleteFixup(a, x) {
+function rbDeleteFixup(a, x) {
     keys = a[0]
     pids = a[1]
     colors = a[2]
@@ -260,7 +260,7 @@ func rbDeleteFixup(a, x) {
     }
 }
 
-func rbDeleteMin(a) {
+function rbDeleteMin(a) {
     keys = a[0]
     pids = a[1]
     colors = a[2]
@@ -308,7 +308,7 @@ func rbDeleteMin(a) {
     return removedPid
 }
 
-func rbMinKey(a) {
+function rbMinKey(a) {
     rootRef = a[6]
     keys = a[0]
     lefts = a[3]
@@ -320,7 +320,7 @@ func rbMinKey(a) {
     return keys[cur]
 }
 
-func rbCollectInorder(a, node, keysOut, pidsOut) {
+function rbCollectInorder(a, node, keysOut, pidsOut) {
     lefts = a[3]
     rights = a[4]
     keys = a[0]
@@ -333,7 +333,7 @@ func rbCollectInorder(a, node, keysOut, pidsOut) {
     return 1
 }
 
-func rbCheckBlackHeight(a, node) {
+function rbCheckBlackHeight(a, node) {
     colors = a[2]
     lefts = a[3]
     rights = a[4]
@@ -353,7 +353,7 @@ func rbCheckBlackHeight(a, node) {
     return lh
 }
 
-func rbVerify(a) {
+function rbVerify(a) {
     rootRef = a[6]
     colors = a[2]
     if (rootRef[0] == 0) {
@@ -433,7 +433,7 @@ check(treeB[6][0] == 0 && treeB[7][0] == 0, "case2 tree drained to empty")
 print("  Randomized tree operations:", step, "invariant failures:", invariantFailures)
 
 // Case 3: CFS equal weight alternation
-func weightDelta(weight) {
+function weightDelta(weight) {
     return (1024 * 1024) / weight
 }
 

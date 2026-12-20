@@ -13,7 +13,7 @@ while (i < cap) {
     i = i + 1
 }
 
-func qfInsert(key) {
+function qfInsert(key) {
     q = (key / 16) % cap
     r = key % 16
     occupied[q] = 1
@@ -30,7 +30,7 @@ func qfInsert(key) {
     return 0
 }
 
-func qfMayContain(key) {
+function qfMayContain(key) {
     q = (key / 16) % cap
     r = key % 16
     if (occupied[q] == 0) { return 0 }

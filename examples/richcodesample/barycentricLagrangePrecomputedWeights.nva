@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Barycentric Lagrange interpolation with precomputed weights
-func barycentricWeights(xs) {
+function barycentricWeights(xs) {
     n = xs.length()
     w = []
     i = 0
@@ -21,7 +21,7 @@ func barycentricWeights(xs) {
     return w
 }
 
-func barycentricEval(xs, ys, w, x) {
+function barycentricEval(xs, ys, w, x) {
     n = xs.length()
     num = 0.0
     den = 0.0

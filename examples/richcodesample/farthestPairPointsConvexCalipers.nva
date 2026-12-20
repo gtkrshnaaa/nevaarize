@@ -1,6 +1,6 @@
 // Farthest Pair of Points (Convex Hull Rotating Calipers)
 
-func triArea2(ax, ay, bx, by, cx, cy) {
+function triArea2(ax, ay, bx, by, cx, cy) {
     v = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
     if (v < 0) {
         return -v
@@ -8,13 +8,13 @@ func triArea2(ax, ay, bx, by, cx, cy) {
     return v
 }
 
-func distSq(ax, ay, bx, by) {
+function distSq(ax, ay, bx, by) {
     dx = ax - bx
     dy = ay - by
     return dx * dx + dy * dy
 }
 
-func testFarthestPair() {
+function testFarthestPair() {
     // Convex hull CCW: (0,0), (4,0), (4,3), (0,3) -> diagonal distSq = 16 + 9 = 25
     hx = [0, 4, 4, 0]
     hy = [0, 0, 3, 3]

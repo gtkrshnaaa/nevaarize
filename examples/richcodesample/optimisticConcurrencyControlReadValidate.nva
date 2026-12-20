@@ -6,21 +6,21 @@ print("=== Nevaarize Optimistic Concurrency Control Read Validate Suite ===")
 // readSet maps key to the observed version timestamp.
 // writeSet maps key to the pending value.
 
-func occBegin(snapshotTs) {
+function occBegin(snapshotTs) {
     return [{}, {}, snapshotTs]
 }
 
-func occRead(tx, key, data, versions) {
+function occRead(tx, key, data, versions) {
     tx[0][key] = versions[key]
     return data[key]
 }
 
-func occWrite(tx, key, val) {
+function occWrite(tx, key, val) {
     tx[1][key] = val
     return 0
 }
 
-func occValidate(tx, data, versions, currentTs) {
+function occValidate(tx, data, versions, currentTs) {
     readKeys = tx[0].keys()
     i = 0
     while (i < readKeys.size()) {

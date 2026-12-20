@@ -17,11 +17,11 @@ suiteStartTime = t.millis()
 
 // --- Utility Functions ---
 
-func createEphemeralNode(nodeKey, nodeValue, leftChild, rightChild) {
+function createEphemeralNode(nodeKey, nodeValue, leftChild, rightChild) {
     return [nodeKey, nodeValue, leftChild, rightChild]
 }
 
-func evaluateTreeSum(rootNode) {
+function evaluateTreeSum(rootNode) {
     if (rootNode == -1) {
         return 0
     }
@@ -31,7 +31,7 @@ func evaluateTreeSum(rootNode) {
     return nodeVal + leftSum + rightSum
 }
 
-func buildBalancedTree(depth, baseVal) {
+function buildBalancedTree(depth, baseVal) {
     if (depth <= 0) {
         return -1
     }

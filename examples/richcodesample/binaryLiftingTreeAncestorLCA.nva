@@ -11,7 +11,7 @@ up = [
 ]
 depth = [0, 0, 0, 0, 0, 0, 0]
 
-func dfsLift(u, p) {
+function dfsLift(u, p) {
     up[u][0] = p
     k = 1
     while (k < 3) {
@@ -30,7 +30,7 @@ func dfsLift(u, p) {
     }
 }
 
-func lca(u, v) {
+function lca(u, v) {
     if (depth[u] < depth[v]) {
         tmp = u; u = v; v = tmp
     }

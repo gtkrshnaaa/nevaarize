@@ -11,13 +11,13 @@ while (i < m) {
     i = i + 1
 }
 
-func hllHash(x) {
+function hllHash(x) {
     h = (x * 1664525 + 1013904223) % 4294967296
     if (h < 0) { h = -h }
     return h
 }
 
-func leadingZeroRank(v) {
+function leadingZeroRank(v) {
     if (v == 0) { return 24 }
     r = 1
     b = 1
@@ -29,7 +29,7 @@ func leadingZeroRank(v) {
     return r
 }
 
-func addElem(x) {
+function addElem(x) {
     h = hllHash(x)
     idx = h % m
     w = (h - (h % m)) / m
@@ -37,7 +37,7 @@ func addElem(x) {
     if (r > regs[idx]) { regs[idx] = r }
 }
 
-func negPow2(k) {
+function negPow2(k) {
     res = 1.0
     p = 0
     while (p < k) {

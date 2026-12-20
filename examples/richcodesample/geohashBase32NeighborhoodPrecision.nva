@@ -15,7 +15,7 @@ while (i < s.length(alphabet)) {
 
 failures = 0
 
-func encodeGeohash(lat, lon, precision) {
+function encodeGeohash(lat, lon, precision) {
     latMin = -90.0
     latMax = 90.0
     lonMin = -180.0
@@ -58,7 +58,7 @@ func encodeGeohash(lat, lon, precision) {
     return result
 }
 
-func decodeGeohash(hash) {
+function decodeGeohash(hash) {
     latMin = -90.0
     latMax = 90.0
     lonMin = -180.0
@@ -104,21 +104,21 @@ func decodeGeohash(hash) {
     return [latCenter, lonCenter, latErr, lonErr]
 }
 
-func hashHasPrefix(hash, prefix) {
+function hashHasPrefix(hash, prefix) {
     plen = s.length(prefix)
     if (s.length(hash) < plen) { return 0 }
     if (s.substring(hash, 0, plen) == prefix) { return 1 }
     return 0
 }
 
-func cellContainsPoint(prefix, lat, lon) {
+function cellContainsPoint(prefix, lat, lon) {
     cell = decodeGeohash(prefix)
     if (lat < cell[0] - cell[2] || lat > cell[0] + cell[2]) { return 0 }
     if (lon < cell[1] - cell[3] || lon > cell[1] + cell[3]) { return 0 }
     return 1
 }
 
-func queryPrefix(entries, prefix) {
+function queryPrefix(entries, prefix) {
     out = []
     idx = 0
     while (idx < entries.size()) {
@@ -131,7 +131,7 @@ func queryPrefix(entries, prefix) {
     return out
 }
 
-func idsMatch(left, right) {
+function idsMatch(left, right) {
     if (left.size() != right.size()) { return 0 }
     seen = {}
     idx = 0

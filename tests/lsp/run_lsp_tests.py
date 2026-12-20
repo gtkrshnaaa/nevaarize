@@ -277,7 +277,7 @@ def main() -> int:
         with tempfile.TemporaryDirectory(prefix="nevaarize-lsp-imports-") as tmp_dir:
             import_root = Path(tmp_dir)
             (import_root / "imported.nva").write_text(
-                "func configuredValue() {\n    return 41\n}\n",
+                "function configuredValue() {\n    return 41\n}\n",
                 encoding="utf-8",
             )
             local_uri = (import_root / "main.nva").as_uri()

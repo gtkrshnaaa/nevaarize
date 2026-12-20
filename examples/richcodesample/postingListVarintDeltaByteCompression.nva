@@ -6,7 +6,7 @@ print("=== Nevaarize Posting List Varint Delta Compression Suite ===")
 
 failures = 0
 
-func encodeOneVarint(value, out) {
+function encodeOneVarint(value, out) {
     v = value
     while (v >= 128) {
         out.push((v % 128) + 128)
@@ -15,7 +15,7 @@ func encodeOneVarint(value, out) {
     out.push(v)
 }
 
-func decodeOneVarint(bytes, startIdx) {
+function decodeOneVarint(bytes, startIdx) {
     idx = startIdx
     value = 0
     mult = 1
@@ -36,13 +36,13 @@ func decodeOneVarint(bytes, startIdx) {
     return [value, idx, done]
 }
 
-func encodeSingleVarint(value) {
+function encodeSingleVarint(value) {
     out = []
     encodeOneVarint(value, out)
     return out
 }
 
-func encodeDeltaList(sortedIds) {
+function encodeDeltaList(sortedIds) {
     out = []
     prev = 0
     i = 0
@@ -56,7 +56,7 @@ func encodeDeltaList(sortedIds) {
     return out
 }
 
-func decodeDeltaList(bytes, count) {
+function decodeDeltaList(bytes, count) {
     out = []
     idx = 0
     prev = 0
@@ -76,7 +76,7 @@ func decodeDeltaList(bytes, count) {
     return out
 }
 
-func encodeRawList(ids) {
+function encodeRawList(ids) {
     out = []
     i = 0
     while (i < ids.size()) {
@@ -86,7 +86,7 @@ func encodeRawList(ids) {
     return out
 }
 
-func arrayEqualsInts(arr, expected) {
+function arrayEqualsInts(arr, expected) {
     if (arr.size() != expected.size()) {
         return 0
     }

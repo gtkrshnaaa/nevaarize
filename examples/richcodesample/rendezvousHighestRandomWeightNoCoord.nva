@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Rendezvous Highest Random Weight No Coordination Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func mixHash(key, node) {
+function mixHash(key, node) {
     h = (key * 131 + node * 977 + 17) % 2147483647
     if (h < 0) {
         h = 0 - h
@@ -27,7 +27,7 @@ func mixHash(key, node) {
     return h
 }
 
-func rendezvousNode(key, nodes) {
+function rendezvousNode(key, nodes) {
     if (nodes.size() == 0) {
         return -1
     }

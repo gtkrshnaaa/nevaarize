@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Cheney's copying garbage collector using scan/free BFS pointers in to-space
-func cheneyCopy(refs, roots) {
+function cheneyCopy(refs, roots) {
     n = refs.length()
     forwarded = []
     i = 0

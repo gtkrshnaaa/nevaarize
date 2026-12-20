@@ -1,6 +1,6 @@
 // Double Metaphone Primary & Secondary Codes
 
-func testDoubleMetaphone() {
+function testDoubleMetaphone() {
     // Alternate phonetic mapping produces primary and secondary codes
     // e.g., 'CH' -> primary 'X' (24), secondary 'K' (11)
     primary = 24

@@ -6,18 +6,18 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Read Committed Anomaly Tester Isolation Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func makeEvent(kind, tid, key, value) {
+function makeEvent(kind, tid, key, value) {
     return [kind, tid, key, value]
 }
 
-func runReadCommitted(initial, events, txnCount) {
+function runReadCommitted(initial, events, txnCount) {
     committed = {}
     keys = initial.keys()
     i = 0

@@ -5,14 +5,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Local Variable Table Register Pressure 256 Suite ===")
 
 failureCount = [0]
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func computeExpected(seed, count) {
+function computeExpected(seed, count) {
     sum = 0
     weighted = 0
     k = 0
@@ -25,7 +25,7 @@ func computeExpected(seed, count) {
     return [sum, weighted]
 }
 
-func registerPressure256(seed) {
+function registerPressure256(seed) {
     v0 = seed + 0
     v1 = seed + 1
     v2 = seed + 2

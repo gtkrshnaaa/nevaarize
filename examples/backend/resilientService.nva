@@ -1,11 +1,11 @@
 import stdlib http as http
 import stdlib harness as h
 
-func handleHealth(req) {
+function handleHealth(req) {
     return http.Response(200, {"Content-Type": "text/plain"}, "ok")
 }
 
-func handleEcho(req) {
+function handleEcho(req) {
     h.metricAdd("backend_requests_total", 1)
     hdr = req["headers"]
     requestId = hdr["x-request-id"]
@@ -15,7 +15,7 @@ func handleEcho(req) {
     }, {"ok": true, "requestId": requestId})
 }
 
-func handleMetrics(req) {
+function handleMetrics(req) {
     return http.Response(200, {
         "Content-Type": "text/plain; version=0.0.4"
     }, h.metricRender())

@@ -270,7 +270,7 @@ if (client <= 0) {
                             "" if ok else f"rc={rc} out={out!r} elapsed={elapsed:.2f} err={err[:160]!r}"))
 
             localhost_source = """import stdlib http as http
-func handleHello(req) {
+function handleHello(req) {
     return "localhost-ok"
 }
 srv = http.Server(0)

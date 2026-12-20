@@ -1,10 +1,10 @@
 // Hopscotch Hashing with neighborhood size H = 4
 
-func hopHash(key, cap) {
+function hopHash(key, cap) {
     return (key * 2654435761) % cap
 }
 
-func createHopscotch(cap, h) {
+function createHopscotch(cap, h) {
     keys = []
     i = 0
     while (i < cap) {
@@ -14,7 +14,7 @@ func createHopscotch(cap, h) {
     return [keys, cap, h]
 }
 
-func insertHopscotch(ht, key) {
+function insertHopscotch(ht, key) {
     keys = ht[0]
     cap = ht[1]
     h = ht[2]
@@ -51,7 +51,7 @@ func insertHopscotch(ht, key) {
     return false
 }
 
-func lookupHopscotch(ht, key) {
+function lookupHopscotch(ht, key) {
     keys = ht[0]
     cap = ht[1]
     h = ht[2]

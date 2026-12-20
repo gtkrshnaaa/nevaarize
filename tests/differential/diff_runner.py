@@ -204,7 +204,7 @@ def synthesize_program(seed: int) -> tuple[str, str]:
 
     # 2. Recursive helper function
     rec_n = rng.randint(1, 15)
-    lines.append("func triSum(n) {")
+    lines.append("function triSum(n) {")
     lines.append("    if (n <= 0) { return 0 }")
     lines.append("    return n + triSum(n - 1)")
     lines.append("}")
@@ -361,7 +361,7 @@ def shrink_source(source: str, oracle_out: str, binary: Path, tmp_file: Path) ->
     while changed and len(best) > 4:
         changed = False
         for i in range(len(best)):
-            if best[i].strip().startswith("print(") or best[i].strip().startswith("struct ") or best[i].strip().startswith("func "):
+            if best[i].strip().startswith("print(") or best[i].strip().startswith("struct ") or best[i].strip().startswith("function "):
                 continue
             candidate = best[:i] + best[i + 1 :]
             tmp_file.write_text("\n".join(candidate) + "\n", encoding="utf-8")

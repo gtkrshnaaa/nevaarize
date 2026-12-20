@@ -4,12 +4,12 @@ import stdlib time as t
 print("=== Nevaarize Linear Bounded Automaton ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func runLba(tokens, maxSteps, stats) {
+function runLba(tokens, maxSteps, stats) {
     n = tokens.size()
     tape = []
     i = 0

@@ -1,6 +1,6 @@
 // Elliptic Curve Scalar Multiplication via Double-and-Add
 
-func modInvDA(a, p) {
+function modInvDA(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvDA(a, p) {
     return t
 }
 
-func ecAddDA(p1, p2, a, p) {
+function ecAddDA(p1, p2, a, p) {
     if (p1[2] == 0) { return p2 }
     if (p2[2] == 0) { return p1 }
     x1 = p1[0]
@@ -42,7 +42,7 @@ func ecAddDA(p1, p2, a, p) {
     return [x3, y3, 1]
 }
 
-func scalarMulDA(pt, k, a, p) {
+function scalarMulDA(pt, k, a, p) {
     res = [0, 0, 0]
     cur = pt
     e = k

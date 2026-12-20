@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize Suffix Automaton (SAM / DAWG) Engine ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -24,7 +24,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createSuffixAutomaton(maxStates) {
+function createSuffixAutomaton(maxStates) {
     // Alphabet size: 128 (ASCII support)
     samLen = makeIntArray(maxStates, 0)
     samLink = makeIntArray(maxStates, -1)
@@ -42,7 +42,7 @@ func createSuffixAutomaton(maxStates) {
     return [1, 0, samLen, samLink, samNext, samEndpos, firstPos, isClone, maxStates]
 }
 
-func extendSuffixAutomaton(sam, charCode, charIdx) {
+function extendSuffixAutomaton(sam, charCode, charIdx) {
     samSz = sam[0]
     last = sam[1]
     samLen = sam[2]
@@ -102,7 +102,7 @@ func extendSuffixAutomaton(sam, charCode, charIdx) {
     sam[1] = cur
 }
 
-func buildSuffixAutomaton(inputStr) {
+function buildSuffixAutomaton(inputStr) {
     strLen = s.length(inputStr)
     maxCap = strLen * 2 + 10
     sam = createSuffixAutomaton(maxCap)
@@ -119,7 +119,7 @@ func buildSuffixAutomaton(inputStr) {
     return sam
 }
 
-func computeEndposCounts(sam, maxLen) {
+function computeEndposCounts(sam, maxLen) {
     samSz = sam[0]
     samLen = sam[2]
     samLink = sam[3]
@@ -162,7 +162,7 @@ func computeEndposCounts(sam, maxLen) {
     }
 }
 
-func countDistinctSubstrings(sam) {
+function countDistinctSubstrings(sam) {
     samSz = sam[0]
     samLen = sam[2]
     samLink = sam[3]
@@ -181,7 +181,7 @@ func countDistinctSubstrings(sam) {
     return totalDistinct
 }
 
-func isSubstring(sam, pattern) {
+function isSubstring(sam, pattern) {
     samNext = sam[4]
     patLen = s.length(pattern)
     curr = 0
@@ -198,7 +198,7 @@ func isSubstring(sam, pattern) {
     return 1
 }
 
-func countOccurrences(sam, pattern) {
+function countOccurrences(sam, pattern) {
     samNext = sam[4]
     samEndpos = sam[5]
     patLen = s.length(pattern)
@@ -216,7 +216,7 @@ func countOccurrences(sam, pattern) {
     return samEndpos[curr]
 }
 
-func findFirstOccurrence(sam, pattern) {
+function findFirstOccurrence(sam, pattern) {
     samNext = sam[4]
     firstPos = sam[6]
     patLen = s.length(pattern)
@@ -234,7 +234,7 @@ func findFirstOccurrence(sam, pattern) {
     return firstPos[curr] - patLen + 1
 }
 
-func findLongestCommonSubstring(sam, targetStr) {
+function findLongestCommonSubstring(sam, targetStr) {
     samLen = sam[2]
     samLink = sam[3]
     samNext = sam[4]

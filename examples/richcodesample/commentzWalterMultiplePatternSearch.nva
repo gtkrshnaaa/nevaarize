@@ -1,6 +1,6 @@
 // Commentz-Walter Multiple Pattern Search (reverse trie + shift)
 
-func testCommentzWalter() {
+function testCommentzWalter() {
     // Patterns: [1, 2] and [2, 3], minLen = 2
     // Text: [0, 1, 2, 3] -> matches [1,2] at 1 and [2,3] at 2
     txt = [0, 1, 2, 3]

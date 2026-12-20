@@ -6,18 +6,18 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Conflict Serializability Precedence Graph Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func schedOp(txn, kind, item) {
+function schedOp(txn, kind, item) {
     return [txn, kind, item]
 }
 
-func collectTxns(ops) {
+function collectTxns(ops) {
     txns = []
     i = 0
     while (i < ops.size()) {
@@ -38,7 +38,7 @@ func collectTxns(ops) {
     return txns
 }
 
-func txnIndex(txns, tid) {
+function txnIndex(txns, tid) {
     i = 0
     while (i < txns.size()) {
         if (txns[i] == tid) {
@@ -49,7 +49,7 @@ func txnIndex(txns, tid) {
     return -1
 }
 
-func conflicts(opA, opB) {
+function conflicts(opA, opB) {
     if (opA[2] != opB[2]) {
         return 0
     }
@@ -62,7 +62,7 @@ func conflicts(opA, opB) {
     return 0
 }
 
-func buildPrecedence(ops) {
+function buildPrecedence(ops) {
     txns = collectTxns(ops)
     n = txns.size()
     edges = []
@@ -93,7 +93,7 @@ func buildPrecedence(ops) {
     return [txns, edges]
 }
 
-func hasCycle(edges) {
+function hasCycle(edges) {
     n = edges.size()
     indeg = []
     i = 0
@@ -143,7 +143,7 @@ func hasCycle(edges) {
     return 1
 }
 
-func edgeCount(edges) {
+function edgeCount(edges) {
     count = 0
     i = 0
     while (i < edges.size()) {

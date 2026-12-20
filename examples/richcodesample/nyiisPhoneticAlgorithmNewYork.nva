@@ -1,6 +1,6 @@
 // NYSIIS Phonetic Algorithm (New York State Identification)
 
-func testNysiis() {
+function testNysiis() {
     // Collapse consecutive duplicate phonetic codes: [1, 1, 2, 3, 3, 3] -> [1, 2, 3]
     codes = [1, 1, 2, 3, 3, 3]
     out = [codes[0]]

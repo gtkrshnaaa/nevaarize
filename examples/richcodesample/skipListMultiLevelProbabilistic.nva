@@ -8,7 +8,7 @@ slKey = [-1000000]
 slNext = [[-1, -1, -1, -1]]
 
 seed = 777
-func randLevel() {
+function randLevel() {
     lvl = 1
     while (lvl < maxLvl) {
         seed = (seed * 1103515245 + 12345) % 2147483648
@@ -19,7 +19,7 @@ func randLevel() {
     return lvl
 }
 
-func slInsert(k) {
+function slInsert(k) {
     update = [0, 0, 0, 0]
     cur = 0
     lvl = maxLvl - 1
@@ -42,7 +42,7 @@ func slInsert(k) {
     }
 }
 
-func slSearch(k) {
+function slSearch(k) {
     cur = 0
     lvl = maxLvl - 1
     while (lvl >= 0) {

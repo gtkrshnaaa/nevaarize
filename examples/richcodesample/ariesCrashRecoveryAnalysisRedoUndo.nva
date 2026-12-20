@@ -5,14 +5,14 @@ print("=== Nevaarize ARIES Crash Recovery Analysis Redo Undo Suite ===")
 // Log record layout: [lsn, txId, recType, pageId, oldVal, newVal, prevLsn, undoNextLsn]
 // recType: 1 update, 2 commit, 3 abort, 4 end, 5 clr
 
-func appendRecord(log, recType, txId, pageId, oldVal, newVal, prevLsn, undoNextLsn) {
+function appendRecord(log, recType, txId, pageId, oldVal, newVal, prevLsn, undoNextLsn) {
     lsn = log.size() + 1
     rec = [lsn, txId, recType, pageId, oldVal, newVal, prevLsn, undoNextLsn]
     log.push(rec)
     return lsn
 }
 
-func analysisPhase(log) {
+function analysisPhase(log) {
     txTable = {}
     dirtyPages = {}
     i = 0
@@ -58,7 +58,7 @@ func analysisPhase(log) {
     return [txTable, dirtyPages]
 }
 
-func redoPhase(log, dirtyPages, pageVals, pageLsn) {
+function redoPhase(log, dirtyPages, pageVals, pageLsn) {
     minRecLsn = 0
     haveMin = 0
     keys = dirtyPages.keys()
@@ -94,7 +94,7 @@ func redoPhase(log, dirtyPages, pageVals, pageLsn) {
     return count
 }
 
-func collectLosers(txTable) {
+function collectLosers(txTable) {
     losers = []
     keys = txTable.keys()
     i = 0
@@ -121,7 +121,7 @@ func collectLosers(txTable) {
     return losers
 }
 
-func undoPhase(log, txTable, pageVals, pageLsn) {
+function undoPhase(log, txTable, pageVals, pageLsn) {
     losers = collectLosers(txTable)
     txLastLsn = {}
     keys = txTable.keys()

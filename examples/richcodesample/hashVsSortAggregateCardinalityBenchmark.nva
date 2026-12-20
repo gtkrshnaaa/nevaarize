@@ -4,12 +4,12 @@ suiteStartTime = t.millis()
 // Comparative hash-based aggregation versus sort-based aggregation across group cardinalities
 print("=== Nevaarize Hash vs Sort Aggregate Cardinality Benchmark ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func hashAggregate(keys, vals) {
+function hashAggregate(keys, vals) {
     sums = {}
     counts = {}
     order = []
@@ -40,7 +40,7 @@ func hashAggregate(keys, vals) {
     return [order.size(), total, sums, counts, order, hashOps]
 }
 
-func mergeSortIndices(keys, idx, tmp, lo, hi, cmpCount) {
+function mergeSortIndices(keys, idx, tmp, lo, hi, cmpCount) {
     if (hi - lo <= 1) { return }
     mid = (lo + hi) / 2
     mergeSortIndices(keys, idx, tmp, lo, mid, cmpCount)
@@ -76,7 +76,7 @@ func mergeSortIndices(keys, idx, tmp, lo, hi, cmpCount) {
     }
 }
 
-func sortAggregate(keys, vals) {
+function sortAggregate(keys, vals) {
     n = keys.size()
     idx = []
     tmp = []
@@ -110,7 +110,7 @@ func sortAggregate(keys, vals) {
     return [order.size(), total, sums, counts, order, cmpCount[0]]
 }
 
-func checkSortedKeys(keys, sortRes) {
+function checkSortedKeys(keys, sortRes) {
     order = sortRes[4]
     sums = sortRes[2]
     counts = sortRes[3]
@@ -140,7 +140,7 @@ func checkSortedKeys(keys, sortRes) {
     return 1
 }
 
-func compareAggregates(hashRes, sortRes) {
+function compareAggregates(hashRes, sortRes) {
     if (hashRes[0] != sortRes[0]) { return 0 }
     if (hashRes[1] != sortRes[1]) { return 0 }
     hOrder = hashRes[4]

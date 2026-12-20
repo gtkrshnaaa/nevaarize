@@ -6,12 +6,12 @@ print("=== Nevaarize BSON Binary JSON Element Parser ===")
 
 failures = 0
 
-func appendByte(dst, value) {
+function appendByte(dst, value) {
     dst.push(value)
     return 0
 }
 
-func appendBytes(dst, src) {
+function appendBytes(dst, src) {
     idx = 0
     while (idx < src.size()) {
         dst.push(src[idx])
@@ -20,7 +20,7 @@ func appendBytes(dst, src) {
     return 0
 }
 
-func appendLE32(dst, value) {
+function appendLE32(dst, value) {
     v = value
     idx = 0
     while (idx < 4) {
@@ -31,14 +31,14 @@ func appendLE32(dst, value) {
     return 0
 }
 
-func appendLE32Signed(dst, value) {
+function appendLE32Signed(dst, value) {
     v = value
     if (v < 0) { v = v + 4294967296 }
     appendLE32(dst, v)
     return 0
 }
 
-func appendLE64(dst, value) {
+function appendLE64(dst, value) {
     v = value
     idx = 0
     while (idx < 8) {
@@ -49,7 +49,7 @@ func appendLE64(dst, value) {
     return 0
 }
 
-func appendCString(dst, text) {
+function appendCString(dst, text) {
     idx = 0
     while (idx < s.length(text)) {
         dst.push(s.charCodeAt(text, idx))
@@ -59,7 +59,7 @@ func appendCString(dst, text) {
     return 0
 }
 
-func appendBsonStringBytes(dst, text) {
+function appendBsonStringBytes(dst, text) {
     appendLE32(dst, s.length(text) + 1)
     idx = 0
     while (idx < s.length(text)) {
@@ -70,7 +70,7 @@ func appendBsonStringBytes(dst, text) {
     return 0
 }
 
-func wrapDocument(elements) {
+function wrapDocument(elements) {
     doc = []
     appendLE32(doc, elements.size() + 5)
     appendBytes(doc, elements)
@@ -78,55 +78,55 @@ func wrapDocument(elements) {
     return doc
 }
 
-func appendElementInt32(dst, key, value) {
+function appendElementInt32(dst, key, value) {
     dst.push(16)
     appendCString(dst, key)
     appendLE32Signed(dst, value)
     return 0
 }
 
-func appendElementInt64(dst, key, value) {
+function appendElementInt64(dst, key, value) {
     dst.push(18)
     appendCString(dst, key)
     appendLE64(dst, value)
     return 0
 }
 
-func appendElementDouble(dst, key, rawLe) {
+function appendElementDouble(dst, key, rawLe) {
     dst.push(1)
     appendCString(dst, key)
     appendBytes(dst, rawLe)
     return 0
 }
 
-func appendElementString(dst, key, text) {
+function appendElementString(dst, key, text) {
     dst.push(2)
     appendCString(dst, key)
     appendBsonStringBytes(dst, text)
     return 0
 }
 
-func appendElementBool(dst, key, flag) {
+function appendElementBool(dst, key, flag) {
     dst.push(8)
     appendCString(dst, key)
     dst.push(flag)
     return 0
 }
 
-func appendElementNull(dst, key) {
+function appendElementNull(dst, key) {
     dst.push(10)
     appendCString(dst, key)
     return 0
 }
 
-func appendElementDoc(dst, key, docBytes, typeCode) {
+function appendElementDoc(dst, key, docBytes, typeCode) {
     dst.push(typeCode)
     appendCString(dst, key)
     appendBytes(dst, docBytes)
     return 0
 }
 
-func appendElementBinary(dst, key, subtype, raw) {
+function appendElementBinary(dst, key, subtype, raw) {
     dst.push(5)
     appendCString(dst, key)
     appendLE32(dst, raw.size())
@@ -135,11 +135,11 @@ func appendElementBinary(dst, key, subtype, raw) {
     return 0
 }
 
-func readLE32(bytes, start) {
+function readLE32(bytes, start) {
     return bytes[start] + bytes[start + 1] * 256 + bytes[start + 2] * 65536 + bytes[start + 3] * 16777216
 }
 
-func readSignedLE64(bytes, start) {
+function readSignedLE64(bytes, start) {
     negative = 0
     if (bytes[start + 7] >= 128) { negative = 1 }
     if (negative == 0) {
@@ -178,7 +178,7 @@ func readSignedLE64(bytes, start) {
     return -magnitude
 }
 
-func sliceBytes(bytes, start, count) {
+function sliceBytes(bytes, start, count) {
     out = []
     idx = 0
     while (idx < count) {
@@ -188,7 +188,7 @@ func sliceBytes(bytes, start, count) {
     return out
 }
 
-func bytesEqual(left, right) {
+function bytesEqual(left, right) {
     if (left.size() != right.size()) { return 0 }
     idx = 0
     while (idx < left.size()) {
@@ -198,7 +198,7 @@ func bytesEqual(left, right) {
     return 1
 }
 
-func byteToChar(code) {
+function byteToChar(code) {
     if (code >= 48 && code <= 57) {
         return s.charAt("0123456789", code - 48)
     }
@@ -208,7 +208,7 @@ func byteToChar(code) {
     return ""
 }
 
-func decodeText(bytes, start, count) {
+function decodeText(bytes, start, count) {
     out = ""
     idx = 0
     while (idx < count) {
@@ -223,7 +223,7 @@ func decodeText(bytes, start, count) {
     return [out, 1]
 }
 
-func readCString(bytes, start, limit) {
+function readCString(bytes, start, limit) {
     out = ""
     idx = start
     while (idx < limit) {
@@ -241,7 +241,7 @@ func readCString(bytes, start, limit) {
     return ["", idx, 0]
 }
 
-func parseDocument(bytes, start) {
+function parseDocument(bytes, start) {
     if (start < 0 || start + 4 > bytes.size()) {
         return [{}, start, 0]
     }

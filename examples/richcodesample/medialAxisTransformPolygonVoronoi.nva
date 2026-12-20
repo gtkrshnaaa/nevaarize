@@ -1,6 +1,6 @@
 // Medial Axis Transform of Rectangle (equidistant ridge points)
 
-func testMedialAxis() {
+function testMedialAxis() {
     // Rectangle [0, 10] x [0, 4]
     // Medial axis spine runs from (2, 2) to (8, 2) at y = 2, radius = 2
     w = 10

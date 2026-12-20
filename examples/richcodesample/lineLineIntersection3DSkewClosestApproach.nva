@@ -1,6 +1,6 @@
 // 3D Skew Line-Line Closest Approach Distance
 
-func testSkewLines3D() {
+function testSkewLines3D() {
     // Line 1: p1=(0,0,0) + t*(1,0,0) (x-axis)
     // Line 2: p2=(0,3,4) + s*(0,1,0) (parallel to y-axis at z=4)
     // Closest points are (0,0,0) and (0,0,4), distance = 4

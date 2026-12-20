@@ -1,10 +1,10 @@
 // Interval Tree (Array-backed BST) for interval overlap queries
 
-func createNode(lo, hi) {
+function createNode(lo, hi) {
     return [lo, hi, hi, -1, -1]
 }
 
-func insertInterval(nodes, root, lo, hi) {
+function insertInterval(nodes, root, lo, hi) {
     if (root == -1) {
         nodes.push(createNode(lo, hi))
         return nodes.length - 1
@@ -22,11 +22,11 @@ func insertInterval(nodes, root, lo, hi) {
     return root
 }
 
-func overlaps(lo1, hi1, lo2, hi2) {
+function overlaps(lo1, hi1, lo2, hi2) {
     return lo1 <= hi2 and lo2 <= hi1
 }
 
-func queryOverlap(nodes, root, qLo, qHi, results) {
+function queryOverlap(nodes, root, qLo, qHi, results) {
     if (root == -1) { return 0 }
     if (overlaps(nodes[root][0], nodes[root][1], qLo, qHi)) {
         results.push([nodes[root][0], nodes[root][1]])

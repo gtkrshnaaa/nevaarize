@@ -5,11 +5,11 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Robinson First-Order Unification with Occurs Check ===")
 
-func mkVar(name) { return ["var", name] }
-func mkConst(name) { return ["const", name] }
-func mkFn(name, args) { return ["fn", name, args] }
+function mkVar(name) { return ["var", name] }
+function mkConst(name) { return ["const", name] }
+function mkFn(name, args) { return ["fn", name, args] }
 
-func deref(term, subst) {
+function deref(term, subst) {
     cur = term
     guard = 0
     while (guard < 64) {
@@ -21,7 +21,7 @@ func deref(term, subst) {
     return cur
 }
 
-func occursIn(varName, term, subst) {
+function occursIn(varName, term, subst) {
     resolved = deref(term, subst)
     if (resolved[0] == "var") {
         if (resolved[1] == varName) { return 1 }
@@ -37,7 +37,7 @@ func occursIn(varName, term, subst) {
     return 0
 }
 
-func unifyTerm(a, b, subst) {
+function unifyTerm(a, b, subst) {
     ra = deref(a, subst)
     rb = deref(b, subst)
     if (ra[0] == "var") {
@@ -66,7 +66,7 @@ func unifyTerm(a, b, subst) {
     return 1
 }
 
-func applyTerm(term, subst) {
+function applyTerm(term, subst) {
     resolved = deref(term, subst)
     if (resolved[0] == "var") { return ["var", resolved[1]] }
     if (resolved[0] == "const") { return ["const", resolved[1]] }
@@ -79,7 +79,7 @@ func applyTerm(term, subst) {
     return ["fn", resolved[1], newArgs]
 }
 
-func termToString(term) {
+function termToString(term) {
     if (term[0] == "var") { return term[1] }
     if (term[0] == "const") { return term[1] }
     res = term[1] + "("

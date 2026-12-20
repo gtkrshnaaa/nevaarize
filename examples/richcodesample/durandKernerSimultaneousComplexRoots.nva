@@ -1,13 +1,13 @@
 // Durand-Kerner Simultaneous Complex Roots for z^3 - 1 = 0
 
-func cSubDK(a, b) { return [a[0] - b[0], a[1] - b[1]] }
-func cMulDK(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]] }
-func cDivDK(a, b) {
+function cSubDK(a, b) { return [a[0] - b[0], a[1] - b[1]] }
+function cMulDK(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]] }
+function cDivDK(a, b) {
     d = b[0] * b[0] + b[1] * b[1]
     return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]
 }
 
-func evalCubic(z) {
+function evalCubic(z) {
     z2 = cMulDK(z, z)
     z3 = cMulDK(z2, z)
     return [z3[0] - 1.0, z3[1]]

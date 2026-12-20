@@ -5,7 +5,7 @@ print("=== Nevaarize Floyd-Steinberg Error Diffusion Quantization ===")
 
 failures = 0
 
-func copyGrid(src) {
+function copyGrid(src) {
     out = []
     y = 0
     while (y < src.size()) {
@@ -21,14 +21,14 @@ func copyGrid(src) {
     return out
 }
 
-func quantizeOneBit(value, threshold) {
+function quantizeOneBit(value, threshold) {
     if (value >= threshold) {
         return 255
     }
     return 0
 }
 
-func diffuseFloydSteinberg(input, threshold) {
+function diffuseFloydSteinberg(input, threshold) {
     work = copyGrid(input)
     height = work.size()
     if (height == 0) {
@@ -74,7 +74,7 @@ func diffuseFloydSteinberg(input, threshold) {
     return out
 }
 
-func isBinaryImage(img) {
+function isBinaryImage(img) {
     y = 0
     while (y < img.size()) {
         x = 0
@@ -90,7 +90,7 @@ func isBinaryImage(img) {
     return 1
 }
 
-func countWhite(img) {
+function countWhite(img) {
     cnt = 0
     y = 0
     while (y < img.size()) {
@@ -106,7 +106,7 @@ func countWhite(img) {
     return cnt
 }
 
-func gridMatches(img, expected) {
+function gridMatches(img, expected) {
     if (img.size() != expected.size()) { return 0 }
     y = 0
     while (y < img.size()) {

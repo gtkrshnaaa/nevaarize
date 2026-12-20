@@ -1,6 +1,6 @@
 // Liang-Barsky Parametric Line Clipping
 
-func testLiangBarsky() {
+function testLiangBarsky() {
     // Clip segment (0, 0) -> (10, 10) against [2, 8] x [3, 7]
     x0 = 0.0
     y0 = 0.0

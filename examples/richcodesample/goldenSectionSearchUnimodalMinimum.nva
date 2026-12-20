@@ -1,6 +1,6 @@
 // Golden-Section Search for Unimodal Minimum of f(x) = (x - 2.5)^2 + 1
 
-func fGS(x) {
+function fGS(x) {
     d = x - 2.5
     return d * d + 1.0
 }

@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Knuth-Bendix Completion Confluent Rewriting Suite ===")
 
-func matchesAt(word, pos, pattern) {
+function matchesAt(word, pos, pattern) {
     plen = s.length(pattern)
     wlen = s.length(word)
     if (pos + plen > wlen) { return 0 }
@@ -18,7 +18,7 @@ func matchesAt(word, pos, pattern) {
     return 1
 }
 
-func indexOfWord(word, pattern, start) {
+function indexOfWord(word, pattern, start) {
     n = s.length(word)
     m = s.length(pattern)
     if (m == 0) { return start }
@@ -39,11 +39,11 @@ func indexOfWord(word, pattern, start) {
     return -1
 }
 
-func charRank(ch) {
+function charRank(ch) {
     return indexOfWord("abc", ch, 0)
 }
 
-func replaceRange(word, pos, rangeLen, repl) {
+function replaceRange(word, pos, rangeLen, repl) {
     prefix = ""
     if (pos > 0) { prefix = s.substring(word, 0, pos) }
     suffix = ""
@@ -55,7 +55,7 @@ func replaceRange(word, pos, rangeLen, repl) {
     return prefix + repl + suffix
 }
 
-func compareShortlex(a, b) {
+function compareShortlex(a, b) {
     na = s.length(a)
     nb = s.length(b)
     if (na > nb) { return 1 }
@@ -71,7 +71,7 @@ func compareShortlex(a, b) {
     return 0
 }
 
-func normalizeWord(word, rules, maxSteps) {
+function normalizeWord(word, rules, maxSteps) {
     cur = word
     steps = 0
     changed = 1
@@ -93,7 +93,7 @@ func normalizeWord(word, rules, maxSteps) {
     return cur
 }
 
-func ruleExists(rules, lhs, rhs) {
+function ruleExists(rules, lhs, rhs) {
     i = 0
     while (i < rules.size()) {
         if (rules[i][0] == lhs && rules[i][1] == rhs) { return 1 }
@@ -102,7 +102,7 @@ func ruleExists(rules, lhs, rhs) {
     return 0
 }
 
-func pairExists(pairs, a, b) {
+function pairExists(pairs, a, b) {
     i = 0
     while (i < pairs.size()) {
         if (pairs[i][0] == a && pairs[i][1] == b) { return 1 }
@@ -112,13 +112,13 @@ func pairExists(pairs, a, b) {
     return 0
 }
 
-func addPair(pairs, a, b) {
+function addPair(pairs, a, b) {
     if (a != b && pairExists(pairs, a, b) == 0) {
         pairs.push([a, b])
     }
 }
 
-func prefixMatchesSuffix(lhsI, p, lhsJ, k) {
+function prefixMatchesSuffix(lhsI, p, lhsJ, k) {
     j = 0
     while (j < k) {
         if (s.charAt(lhsI, p + j) != s.charAt(lhsJ, j)) { return 0 }
@@ -127,7 +127,7 @@ func prefixMatchesSuffix(lhsI, p, lhsJ, k) {
     return 1
 }
 
-func criticalPairs(rules) {
+function criticalPairs(rules) {
     pairs = []
     ri = 0
     while (ri < rules.size()) {

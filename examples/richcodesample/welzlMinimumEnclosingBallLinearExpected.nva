@@ -1,12 +1,12 @@
 // Welzl Minimum Enclosing Circle (iterative incremental 2D)
 
-func distSq(ax, ay, bx, by) {
+function distSq(ax, ay, bx, by) {
     dx = ax - bx
     dy = ay - by
     return dx * dx + dy * dy
 }
 
-func testWelzlCircle() {
+function testWelzlCircle() {
     px = [0, 4, 2, 2, 1]
     py = [0, 0, 2, 0, 1]
     n = 5

@@ -6,7 +6,7 @@ print("=== Nevaarize Tree Diameter (Two-Pass BFS) ===")
 n = 6
 adj = [[1], [0, 2, 3], [1], [1, 4], [3, 5], [4]]
 
-func bfsFarthest(start) {
+function bfsFarthest(start) {
     dist = [-1, -1, -1, -1, -1, -1]
     dist[start] = 0
     q = [start]

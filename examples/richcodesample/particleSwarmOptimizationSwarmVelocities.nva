@@ -6,37 +6,37 @@ print("=== Nevaarize Particle Swarm Optimization Swarm Velocities ===")
 
 failRef = [0]
 
-func check(cond, label, fails) {
+function check(cond, label, fails) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func nextRandom(state) {
+function nextRandom(state) {
     nextVal = (state[0] * 1103515245 + 12345) & 2147483647
     state[0] = nextVal
     return nextVal
 }
 
-func randUnit(state) {
+function randUnit(state) {
     return nextRandom(state) / 2147483647.0
 }
 
-func absValue(v) {
+function absValue(v) {
     if (v < 0.0) {
         return 0.0 - v
     }
     return v
 }
 
-func objective(x, y) {
+function objective(x, y) {
     dx = x - 3.0
     dy = y + 2.0
     return dx * dx + dy * dy
 }
 
-func clampValue(v, lo, hi, clampRef) {
+function clampValue(v, lo, hi, clampRef) {
     if (v < lo) {
         clampRef[0] = clampRef[0] + 1
         return lo
@@ -48,7 +48,7 @@ func clampValue(v, lo, hi, clampRef) {
     return v
 }
 
-func runPso(seedVal, particleCount, iterations, inertia, cogWeight, socWeight) {
+function runPso(seedVal, particleCount, iterations, inertia, cogWeight, socWeight) {
     rng = [seedVal]
     posX = []
     posY = []

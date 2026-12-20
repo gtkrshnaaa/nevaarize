@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Newton divided differences incremental interpolation
-func newtonDividedDiffCoeffs(xs, ys) {
+function newtonDividedDiffCoeffs(xs, ys) {
     n = xs.length()
     dd = []
     i = 0
@@ -22,7 +22,7 @@ func newtonDividedDiffCoeffs(xs, ys) {
     return dd
 }
 
-func newtonEval(xs, coeffs, x) {
+function newtonEval(xs, coeffs, x) {
     n = coeffs.length()
     acc = coeffs[n - 1]
     i = n - 2

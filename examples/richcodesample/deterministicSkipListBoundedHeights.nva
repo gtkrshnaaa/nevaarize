@@ -8,7 +8,7 @@ l0 = [5, 10, 15, 20, 25, 30, 35, 40]
 l1 = [10, 20, 30, 40]
 l2 = [20, 40]
 
-func detSearch(target) {
+function detSearch(target) {
     i = 0
     while (i < len(l2) && l2[i] <= target) {
         if (l2[i] == target) { return 1 }

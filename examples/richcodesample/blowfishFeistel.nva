@@ -1,6 +1,6 @@
 // Blowfish Feistel (16-round Feistel network with P-array subkeys)
 
-func testBlowfish() {
+function testBlowfish() {
     l = 77
     r = 88
     p = [3, 6, 9, 12, 15, 18, 21, 24]

@@ -6,18 +6,18 @@ print("=== Nevaarize Event Sourcing Stream Entity Snapshots ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func initialState() {
+function initialState() {
     return {"balance": 0, "status": "closed", "applied": 0, "rejected": 0}
 }
 
-func cloneState(st) {
+function cloneState(st) {
     return {
         "balance": st["balance"],
         "status": st["status"],
@@ -26,7 +26,7 @@ func cloneState(st) {
     }
 }
 
-func applyEvent(st, ev) {
+function applyEvent(st, ev) {
     kind = ev[0]
     val = ev[1]
     if (kind == "open") {
@@ -55,7 +55,7 @@ func applyEvent(st, ev) {
     return st
 }
 
-func buildSnapshots(eventsList, interval) {
+function buildSnapshots(eventsList, interval) {
     state = initialState()
     snaps = []
     i = 0
@@ -70,7 +70,7 @@ func buildSnapshots(eventsList, interval) {
     return snaps
 }
 
-func findSnapshotIndex(snaps, targetVersion) {
+function findSnapshotIndex(snaps, targetVersion) {
     best = -1
     i = 0
     while (i < snaps.size()) {
@@ -82,7 +82,7 @@ func findSnapshotIndex(snaps, targetVersion) {
     return best
 }
 
-func replayTo(eventsList, snaps, targetVersion) {
+function replayTo(eventsList, snaps, targetVersion) {
     idx = findSnapshotIndex(snaps, targetVersion)
     st = initialState()
     startVersion = 0
@@ -99,11 +99,11 @@ func replayTo(eventsList, snaps, targetVersion) {
     return st
 }
 
-func fullReplay(eventsList, targetVersion) {
+function fullReplay(eventsList, targetVersion) {
     return replayTo(eventsList, [], targetVersion)
 }
 
-func statesEqual(a, b) {
+function statesEqual(a, b) {
     if (a["balance"] != b["balance"]) {
         return 0
     }

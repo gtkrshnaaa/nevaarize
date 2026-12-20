@@ -1,10 +1,10 @@
 // Finger Tree (2-3 Finger Tree simulation for O(1) amortized ends & O(log n) concat)
 
-func makeFingerTree() {
+function makeFingerTree() {
     return [[], [], []]
 }
 
-func pushLeftFT(ft, val) {
+function pushLeftFT(ft, val) {
     left = ft[0]
     left.push(val)
     if (left.length > 4) {
@@ -14,7 +14,7 @@ func pushLeftFT(ft, val) {
     }
 }
 
-func pushRightFT(ft, val) {
+function pushRightFT(ft, val) {
     right = ft[2]
     right.push(val)
     if (right.length > 4) {
@@ -24,7 +24,7 @@ func pushRightFT(ft, val) {
     }
 }
 
-func sizeFT(ft) {
+function sizeFT(ft) {
     return ft[0].length + ft[1].length * 3 + ft[2].length
 }
 

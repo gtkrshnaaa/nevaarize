@@ -1,6 +1,6 @@
 // Huffman Optimal Prefix Binary Tree (weighted path length)
 
-func testHuffmanTree() {
+function testHuffmanTree() {
     // Frequencies [1, 2, 3, 4]
     // Merge 1+2=3 (cost 3); merge 3+3=6 (cost 6); merge 6+4=10 (cost 10)
     // Total weighted path length = 3 + 6 + 10 = 19

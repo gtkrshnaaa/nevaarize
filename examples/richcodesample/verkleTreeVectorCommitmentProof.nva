@@ -1,6 +1,6 @@
 // Verkle Tree Vector Commitment & Opening Proof (Polynomial Evaluation Toy)
 
-func modInvVT(a, p) {
+function modInvVT(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvVT(a, p) {
     return t
 }
 
-func modPowVT(base, exp, mod) {
+function modPowVT(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

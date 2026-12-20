@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Dirty Read and Dirty Write Prevention Audit ===")
 
-func makeStore() {
+function makeStore() {
     data = {}
     data["acctA"] = 50
     data["acctB"] = 70
@@ -11,7 +11,7 @@ func makeStore() {
     return data
 }
 
-func locksFree(locks, key) {
+function locksFree(locks, key) {
     if (!locks.has(key)) {
         return 1
     }
@@ -21,7 +21,7 @@ func locksFree(locks, key) {
     return 0
 }
 
-func acquireLock(locks, txId, key) {
+function acquireLock(locks, txId, key) {
     if (locks.has(key)) {
         owner = locks[key]
         if (owner != -1 && owner != txId) {
@@ -32,17 +32,17 @@ func acquireLock(locks, txId, key) {
     return 1
 }
 
-func releaseLock(locks, txId, key) {
+function releaseLock(locks, txId, key) {
     if (locks.has(key) && locks[key] == txId) {
         locks[key] = -1
     }
 }
 
-func createTx(id) {
+function createTx(id) {
     return [id, 0, [], []]
 }
 
-func stageWrite(tx, locks, key, val) {
+function stageWrite(tx, locks, key, val) {
     if (tx[1] != 0) {
         return 0
     }
@@ -54,7 +54,7 @@ func stageWrite(tx, locks, key, val) {
     return 1
 }
 
-func commitTx(tx, locks, data) {
+function commitTx(tx, locks, data) {
     if (tx[1] != 0) {
         return 0
     }
@@ -69,7 +69,7 @@ func commitTx(tx, locks, data) {
     return 1
 }
 
-func abortTx(tx, locks) {
+function abortTx(tx, locks) {
     if (tx[1] != 0) {
         return 0
     }
@@ -82,7 +82,7 @@ func abortTx(tx, locks) {
     return 1
 }
 
-func readCommitted(data, key) {
+function readCommitted(data, key) {
     return data[key]
 }
 

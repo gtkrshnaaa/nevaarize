@@ -1,6 +1,6 @@
 // ElGamal Multiplicative Homomorphic Encryption
 
-func modInvEG(a, p) {
+function modInvEG(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvEG(a, p) {
     return t
 }
 
-func modPowEG(base, exp, mod) {
+function modPowEG(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -36,13 +36,13 @@ g = 2
 x = 19
 y = modPowEG(g, x, p)
 
-func encEG(m, k) {
+function encEG(m, k) {
     c1 = modPowEG(g, k, p)
     c2 = (m * modPowEG(y, k, p)) % p
     return [c1, c2]
 }
 
-func decEG(ct) {
+function decEG(ct) {
     s = modPowEG(ct[0], x, p)
     return (ct[1] * modInvEG(s, p)) % p
 }

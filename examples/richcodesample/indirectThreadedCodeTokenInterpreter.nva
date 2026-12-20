@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Indirect-threaded code (token-threaded) interpreter
 // Token stream indexes into handler dispatch table
-func runIndirectThreaded(tokens, handlerTable) {
+function runIndirectThreaded(tokens, handlerTable) {
     acc = 0
     ip = 0
     while (ip < tokens.length()) {

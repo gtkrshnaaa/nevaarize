@@ -11,11 +11,11 @@ while (i < m) {
     i = i + 1
 }
 
-func cbfH1(x) { return (x * 17 + 3) % m }
-func cbfH2(x) { return (x * 31 + 7) % m }
-func cbfH3(x) { return (x * 43 + 11) % m }
+function cbfH1(x) { return (x * 17 + 3) % m }
+function cbfH2(x) { return (x * 31 + 7) % m }
+function cbfH3(x) { return (x * 43 + 11) % m }
 
-func cbfAdd(x) {
+function cbfAdd(x) {
     i1 = cbfH1(x)
     i2 = cbfH2(x)
     i3 = cbfH3(x)
@@ -24,7 +24,7 @@ func cbfAdd(x) {
     counters[i3] = counters[i3] + 1
 }
 
-func cbfRemove(x) {
+function cbfRemove(x) {
     i1 = cbfH1(x)
     i2 = cbfH2(x)
     i3 = cbfH3(x)
@@ -33,7 +33,7 @@ func cbfRemove(x) {
     if (counters[i3] > 0) { counters[i3] = counters[i3] - 1 }
 }
 
-func cbfContains(x) {
+function cbfContains(x) {
     if (counters[cbfH1(x)] == 0) { return 0 }
     if (counters[cbfH2(x)] == 0) { return 0 }
     if (counters[cbfH3(x)] == 0) { return 0 }

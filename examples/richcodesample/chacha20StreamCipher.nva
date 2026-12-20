@@ -15,14 +15,14 @@ import stdlib time as t
 print("=== Nevaarize ChaCha20 Cryptographic Stream Cipher Suite ===")
 globalStartTime = t.millis()
 
-func rotl32(v, c) {
+function rotl32(v, c) {
     v = v & 4294967295
     leftPart = (v << c) & 4294967295
     rightPart = (v >> (32 - c)) & 4294967295
     return (leftPart | rightPart) & 4294967295
 }
 
-func quarterRound(st, a, b, c, d) {
+function quarterRound(st, a, b, c, d) {
     st[a] = (st[a] + st[b]) & 4294967295
     st[d] = rotl32(st[d] ^ st[a], 16)
 
@@ -36,7 +36,7 @@ func quarterRound(st, a, b, c, d) {
     st[b] = rotl32(st[b] ^ st[c], 7)
 }
 
-func chacha20Block(keyWords, counterVal, nonceWords) {
+function chacha20Block(keyWords, counterVal, nonceWords) {
     // 128-bit constants: "expand 32-byte k" in little-endian ASCII
     // c0 = 0x61707865 ("expa"), c1 = 0x3320646e ("nd 3")
     // c2 = 0x79622d32 ("2-by"), c3 = 0x6b206574 ("te k")
@@ -82,7 +82,7 @@ func chacha20Block(keyWords, counterVal, nonceWords) {
     return outputWords
 }
 
-func blockWordsToBytes(words) {
+function blockWordsToBytes(words) {
     bytes = []
     i = 0
     while (i < 16) {
@@ -98,13 +98,13 @@ func blockWordsToBytes(words) {
 
 hexDigits = ["0","1","2","3","4","5","6","7","8","9","a","b","c","d","e","f"]
 
-func byteToHex(b) {
+function byteToHex(b) {
     highNibble = (b >> 4) & 15
     lowNibble = b & 15
     return hexDigits[highNibble] + hexDigits[lowNibble]
 }
 
-func wordToHex(w) {
+function wordToHex(w) {
     res = ""
     shiftVal = 28
     while (shiftVal >= 0) {
@@ -115,7 +115,7 @@ func wordToHex(w) {
     return res
 }
 
-func bytesToHexString(byteArr) {
+function bytesToHexString(byteArr) {
     hexOut = ""
     bi = 0
     blen = len(byteArr)
@@ -126,7 +126,7 @@ func bytesToHexString(byteArr) {
     return hexOut
 }
 
-func encryptChaCha20(plainBytes, keyWords, initialCounter, nonceWords) {
+function encryptChaCha20(plainBytes, keyWords, initialCounter, nonceWords) {
     cipherBytes = []
     plainLen = len(plainBytes)
     blockCounter = initialCounter
@@ -150,7 +150,7 @@ func encryptChaCha20(plainBytes, keyWords, initialCounter, nonceWords) {
     return cipherBytes
 }
 
-func countSetBits32(v) {
+function countSetBits32(v) {
     c = 0
     temp = v & 4294967295
     while (temp > 0) {

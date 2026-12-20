@@ -5,14 +5,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Polymorphic Call Site Alternating Types Suite ===")
 
 failureCount = [0]
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func polymorphicOp(value, kind) {
+function polymorphicOp(value, kind) {
     if (kind == 0) {
         return value * 2 + 1
     } elif (kind == 1) {

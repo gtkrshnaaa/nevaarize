@@ -1,6 +1,6 @@
 // Miller-Rabin Deterministic Primality Test (bases 2, 3, 5, 7)
 
-func modPowMR(base, exp, mod) {
+function modPowMR(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -12,7 +12,7 @@ func modPowMR(base, exp, mod) {
     return res
 }
 
-func isPrimeMR(n) {
+function isPrimeMR(n) {
     if (n < 2) { return false }
     if (n == 2 or n == 3) { return true }
     if (n % 2 == 0) { return false }
@@ -46,7 +46,7 @@ func isPrimeMR(n) {
     return true
 }
 
-func testMillerRabin() {
+function testMillerRabin() {
     if (isPrimeMR(104729) and !isPrimeMR(561) and !isPrimeMR(104727)) {
         print("PASS: millerRabinDeterministicBases")
     } else {

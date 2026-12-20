@@ -1,6 +1,6 @@
 // Needleman-Wunsch Global Sequence Alignment (match=+2, mismatch=-1, gap=-2)
 
-func max3(a, b, c) {
+function max3(a, b, c) {
     m = a
     if (b > m) {
         m = b
@@ -11,7 +11,7 @@ func max3(a, b, c) {
     return m
 }
 
-func testNeedlemanWunsch() {
+function testNeedlemanWunsch() {
     // a = [1, 2, 3], b = [1, 2, 3] -> global score = 3 * 2 = 6
     a = [1, 2, 3]
     b = [1, 2, 3]

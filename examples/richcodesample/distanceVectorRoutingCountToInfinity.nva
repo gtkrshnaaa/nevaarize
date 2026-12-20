@@ -10,7 +10,7 @@ nodeCount = 5
 INF = 16
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] distanceVectorRoutingCountToInfinity " + label)
@@ -18,7 +18,7 @@ func check(cond, label) {
     return 0
 }
 
-func createCostMatrix() {
+function createCostMatrix() {
     cost = []
     i = 0
     while (i < nodeCount) {
@@ -38,13 +38,13 @@ func createCostMatrix() {
     return cost
 }
 
-func setLink(cost, a, b, w) {
+function setLink(cost, a, b, w) {
     cost[a][b] = w
     cost[b][a] = w
     return 0
 }
 
-func createDistMatrix() {
+function createDistMatrix() {
     dist = []
     i = 0
     while (i < nodeCount) {
@@ -64,7 +64,7 @@ func createDistMatrix() {
     return dist
 }
 
-func createHopMatrix() {
+function createHopMatrix() {
     hops = []
     i = 0
     while (i < nodeCount) {
@@ -80,7 +80,7 @@ func createHopMatrix() {
     return hops
 }
 
-func copyMatrix(mat) {
+function copyMatrix(mat) {
     res = []
     i = 0
     while (i < mat.size()) {
@@ -96,7 +96,7 @@ func copyMatrix(mat) {
     return res
 }
 
-func recomputeStep(dist, hops, cost, poison) {
+function recomputeStep(dist, hops, cost, poison) {
     newDist = copyMatrix(dist)
     newHops = copyMatrix(hops)
     u = 0
@@ -141,7 +141,7 @@ func recomputeStep(dist, hops, cost, poison) {
     return [newDist, newHops]
 }
 
-func matricesDiffer(a, b) {
+function matricesDiffer(a, b) {
     i = 0
     while (i < a.size()) {
         j = 0
@@ -156,7 +156,7 @@ func matricesDiffer(a, b) {
     return 0
 }
 
-func converge(dist, hops, cost, poison, maxRounds) {
+function converge(dist, hops, cost, poison, maxRounds) {
     rounds = 0
     changed = 1
     while (rounds < maxRounds && changed == 1) {

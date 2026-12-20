@@ -1,6 +1,6 @@
 // Regex Powerset DFA Determinization (subset bitmask)
 
-func testPowersetDfa() {
+function testPowersetDfa() {
     // NFA with 3 states {0, 1, 2}; subset {0, 2} has bitmask 1 + 4 = 5
     // Transition on symbol merges target masks via OR
     mask0 = 1

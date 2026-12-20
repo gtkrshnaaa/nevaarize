@@ -1,6 +1,6 @@
 // Metaphone Phonetic English Rules (silent prefix & consonant reduction)
 
-func testMetaphone() {
+function testMetaphone() {
     // Silent initial 'KN' -> drops 'K', keeps 'N' (code 14)
     // "KNIGHT" -> [11, 14, 9, 7, 8, 20] -> drops 11, keeps 14
     letters = [11, 14, 9, 7, 8, 20]

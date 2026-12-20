@@ -4,14 +4,14 @@ import stdlib math as m
 
 print("=== Nevaarize Verlet Cloth Grid Constraints ===")
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func makeCloth(cols, rows, spacing) {
+function makeCloth(cols, rows, spacing) {
     px = []
     py = []
     oldx = []
@@ -51,7 +51,7 @@ func makeCloth(cols, rows, spacing) {
     return [px, py, oldx, oldy, pinned, ca, cb, rest]
 }
 
-func stepCloth(cloth, dt, gravity, damping, iterations) {
+function stepCloth(cloth, dt, gravity, damping, iterations) {
     px = cloth[0]
     py = cloth[1]
     oldx = cloth[2]
@@ -110,7 +110,7 @@ func stepCloth(cloth, dt, gravity, damping, iterations) {
     }
 }
 
-func maxConstraintError(cloth) {
+function maxConstraintError(cloth) {
     px = cloth[0]
     py = cloth[1]
     ca = cloth[5]
@@ -133,7 +133,7 @@ func maxConstraintError(cloth) {
     return maxErr
 }
 
-func averageRowY(cloth, cols, rowIndex) {
+function averageRowY(cloth, cols, rowIndex) {
     py = cloth[1]
     total = 0.0
     c = 0
@@ -144,7 +144,7 @@ func averageRowY(cloth, cols, rowIndex) {
     return total / cols
 }
 
-func coordinatesBounded(cloth, limit) {
+function coordinatesBounded(cloth, limit) {
     px = cloth[0]
     py = cloth[1]
     i = 0

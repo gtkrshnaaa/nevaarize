@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Global Variable Access Shadowed Local Lookup Suite ===")
 
 failureCount = [0]
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", label)
@@ -16,7 +16,7 @@ globalBase = 37
 globalStep = 5
 globalReads = [0]
 
-func globalAccessLoop(iterations) {
+function globalAccessLoop(iterations) {
     i = 0
     total = 0
     while (i < iterations) {
@@ -27,7 +27,7 @@ func globalAccessLoop(iterations) {
     return total
 }
 
-func shadowedParameterLoop(globalBase, globalStep, iterations) {
+function shadowedParameterLoop(globalBase, globalStep, iterations) {
     i = 0
     total = 0
     while (i < iterations) {
@@ -37,7 +37,7 @@ func shadowedParameterLoop(globalBase, globalStep, iterations) {
     return total
 }
 
-func mixedLookupLoop(globalBase, iterations) {
+function mixedLookupLoop(globalBase, iterations) {
     i = 0
     total = 0
     while (i < iterations) {
@@ -47,7 +47,7 @@ func mixedLookupLoop(globalBase, iterations) {
     return total
 }
 
-func shadowedUpdateLoop(globalBase, iterations) {
+function shadowedUpdateLoop(globalBase, iterations) {
     i = 0
     while (i < iterations) {
         globalBase = globalBase + 3

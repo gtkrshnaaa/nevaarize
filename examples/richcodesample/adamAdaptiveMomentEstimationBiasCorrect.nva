@@ -1,6 +1,6 @@
 // Adam Optimizer (Adaptive Moment Estimation with Bias Correction)
 
-func sqrtAdam(x) {
+function sqrtAdam(x) {
     if (x <= 0.0) { return 0.0 }
     g = x / 2.0
     if (g < 1.0) { g = 1.0 }

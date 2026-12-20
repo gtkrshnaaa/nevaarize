@@ -7,7 +7,7 @@ print("=== Nevaarize TF-IDF Document Term Frequency Ranking Suite ===")
 
 failures = 0
 
-func countTerm(tokens, term) {
+function countTerm(tokens, term) {
     count = 0
     i = 0
     while (i < tokens.size()) {
@@ -19,7 +19,7 @@ func countTerm(tokens, term) {
     return count
 }
 
-func buildDfMap(docs) {
+function buildDfMap(docs) {
     df = {}
     i = 0
     while (i < docs.size()) {
@@ -43,13 +43,13 @@ func buildDfMap(docs) {
     return df
 }
 
-func idfSmooth(nDocs, df) {
+function idfSmooth(nDocs, df) {
     numerator = nDocs * 1.0 + 1.0
     denominator = df * 1.0 + 1.0
     return m.Log(numerator / denominator) + 1.0
 }
 
-func termFrequency(tokens, term) {
+function termFrequency(tokens, term) {
     if (tokens.size() == 0) {
         return 0.0
     }
@@ -60,7 +60,7 @@ func termFrequency(tokens, term) {
     return (cnt * 1.0) / (tokens.size() * 1.0)
 }
 
-func tfIdfTermScore(tokens, term, dfMap, nDocs) {
+function tfIdfTermScore(tokens, term, dfMap, nDocs) {
     tf = termFrequency(tokens, term)
     if (tf <= 0.0) {
         return 0.0
@@ -72,7 +72,7 @@ func tfIdfTermScore(tokens, term, dfMap, nDocs) {
     return tf * idf
 }
 
-func scoreDocument(tokens, queryTerms, dfMap, nDocs) {
+function scoreDocument(tokens, queryTerms, dfMap, nDocs) {
     total = 0.0
     i = 0
     while (i < queryTerms.size()) {
@@ -82,7 +82,7 @@ func scoreDocument(tokens, queryTerms, dfMap, nDocs) {
     return total
 }
 
-func insertRank(rank, score, docId) {
+function insertRank(rank, score, docId) {
     rank.push([score, docId])
     i = rank.size() - 1
     done = 0
@@ -99,7 +99,7 @@ func insertRank(rank, score, docId) {
     }
 }
 
-func rankDocuments(docs, queryTerms) {
+function rankDocuments(docs, queryTerms) {
     dfMap = buildDfMap(docs)
     rank = []
     i = 0
@@ -111,7 +111,7 @@ func rankDocuments(docs, queryTerms) {
     return rank
 }
 
-func approxEqual(aVal, bVal, eps) {
+function approxEqual(aVal, bVal, eps) {
     diff = aVal - bVal
     if (diff < 0.0) {
         diff = 0.0 - diff
@@ -119,7 +119,7 @@ func approxEqual(aVal, bVal, eps) {
     return diff < eps
 }
 
-func arrayEqualsInts(arr, expected) {
+function arrayEqualsInts(arr, expected) {
     if (arr.size() != expected.size()) {
         return 0
     }
@@ -133,7 +133,7 @@ func arrayEqualsInts(arr, expected) {
     return 1
 }
 
-func rankDocIds(rank) {
+function rankDocIds(rank) {
     ids = []
     i = 0
     while (i < rank.size()) {

@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize LU Matrix Decomposition & Linear Solver ===")
 startTime = t.millis()
 
-func makeFloatArray(sz, fillVal) {
+function makeFloatArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -24,14 +24,14 @@ func makeFloatArray(sz, fillVal) {
     return arr
 }
 
-func absVal(v) {
+function absVal(v) {
     if (v < 0.0) {
         return 0.0 - v
     }
     return v
 }
 
-func lupDecompose(aMat, lMat, uMat, perm, n) {
+function lupDecompose(aMat, lMat, uMat, perm, n) {
     i = 0
     while (i < n * n) {
         uMat[i] = aMat[i]
@@ -106,7 +106,7 @@ func lupDecompose(aMat, lMat, uMat, perm, n) {
     return numSwaps
 }
 
-func lupSolve(lMat, uMat, perm, bVec, xVec, n) {
+function lupSolve(lMat, uMat, perm, bVec, xVec, n) {
     yVec = makeFloatArray(n, 0.0)
 
     // Forward substitution: L * y = P * b
@@ -136,7 +136,7 @@ func lupSolve(lMat, uMat, perm, bVec, xVec, n) {
     }
 }
 
-func computeDeterminant(uMat, numSwaps, n) {
+function computeDeterminant(uMat, numSwaps, n) {
     det = 1.0
     i = 0
     while (i < n) {
@@ -149,7 +149,7 @@ func computeDeterminant(uMat, numSwaps, n) {
     return det
 }
 
-func computeResidualNorm(aMat, bVec, xVec, n) {
+function computeResidualNorm(aMat, bVec, xVec, n) {
     sumSq = 0.0
     i = 0
     while (i < n) {
@@ -166,7 +166,7 @@ func computeResidualNorm(aMat, bVec, xVec, n) {
     return m.Sqrt(sumSq)
 }
 
-func computeReconstructionError(aMat, lMat, uMat, perm, n) {
+function computeReconstructionError(aMat, lMat, uMat, perm, n) {
     sumSq = 0.0
     i = 0
     while (i < n) {
@@ -188,7 +188,7 @@ func computeReconstructionError(aMat, lMat, uMat, perm, n) {
     return m.Sqrt(sumSq)
 }
 
-func invertMatrix(aMat, lMat, uMat, perm, invMat, n) {
+function invertMatrix(aMat, lMat, uMat, perm, invMat, n) {
     col = 0
     while (col < n) {
         unitCol = makeFloatArray(n, 0.0)
@@ -204,7 +204,7 @@ func invertMatrix(aMat, lMat, uMat, perm, invMat, n) {
     }
 }
 
-func multiplyMatrices(aMat, bMat, resMat, n) {
+function multiplyMatrices(aMat, bMat, resMat, n) {
     i = 0
     while (i < n) {
         j = 0

@@ -1,6 +1,6 @@
 // Main-Lorentz Find All Tandem Repetitions (squares ww)
 
-func testMainLorentz() {
+function testMainLorentz() {
     // String [1, 2, 1, 2, 3] -> tandem repeat [1, 2, 1, 2] of half-len 2 at index 0
     s = [1, 2, 1, 2, 3]
     n = 5

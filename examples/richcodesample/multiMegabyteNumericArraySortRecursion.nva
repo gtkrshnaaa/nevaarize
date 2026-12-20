@@ -28,7 +28,7 @@ testSuiteFailures = 0
 
 // --- Utility Functions ---
 
-func makeIntArray(sz, defVal) {
+function makeIntArray(sz, defVal) {
     newArr = []
     mIdx = 0
     while (mIdx < sz) {
@@ -38,7 +38,7 @@ func makeIntArray(sz, defVal) {
     return newArr
 }
 
-func cloneArray(srcArr) {
+function cloneArray(srcArr) {
     cloned = []
     cIdx = 0
     cLen = srcArr.size()
@@ -49,13 +49,13 @@ func cloneArray(srcArr) {
     return cloned
 }
 
-func swapElements(targetArr, idx1, idx2) {
+function swapElements(targetArr, idx1, idx2) {
     tmp = targetArr[idx1]
     targetArr[idx1] = targetArr[idx2]
     targetArr[idx2] = tmp
 }
 
-func isSorted(arr) {
+function isSorted(arr) {
     n = arr.size()
     if (n <= 1) {
         return 1
@@ -70,7 +70,7 @@ func isSorted(arr) {
     return 1
 }
 
-func computeArraySum(arr) {
+function computeArraySum(arr) {
     n = arr.size()
     sumVal = 0
     i = 0
@@ -81,7 +81,7 @@ func computeArraySum(arr) {
     return sumVal
 }
 
-func computeArrayXor(arr) {
+function computeArrayXor(arr) {
     n = arr.size()
     xorVal = 0
     i = 0
@@ -92,7 +92,7 @@ func computeArrayXor(arr) {
     return xorVal
 }
 
-func generatePseudoRandomArray(sz, seedVal) {
+function generatePseudoRandomArray(sz, seedVal) {
     arr = []
     gIdx = 0
     currSeed = seedVal & 2147483647
@@ -107,7 +107,7 @@ func generatePseudoRandomArray(sz, seedVal) {
 
 // --- In-Place HeapSort Implementation ---
 
-func siftDown(heapArr, rootIdx, maxLen) {
+function siftDown(heapArr, rootIdx, maxLen) {
     root = rootIdx
     while (root * 2 + 1 < maxLen) {
         child = root * 2 + 1
@@ -135,7 +135,7 @@ func siftDown(heapArr, rootIdx, maxLen) {
     return 0
 }
 
-func heapSort(targetArr) {
+function heapSort(targetArr) {
     hCount = targetArr.size()
     if (hCount <= 1) {
         return 0
@@ -162,7 +162,7 @@ func heapSort(targetArr) {
 
 // --- Tail-Recursion-Bounded QuickSort with Median-of-3 ---
 
-func medianOfThree(mArr, lowIdx, highIdx) {
+function medianOfThree(mArr, lowIdx, highIdx) {
     midIdx = lowIdx + (highIdx - lowIdx) / 2
     if (mArr[lowIdx] > mArr[midIdx]) {
         swapElements(mArr, lowIdx, midIdx)
@@ -178,7 +178,7 @@ func medianOfThree(mArr, lowIdx, highIdx) {
 
 maxObservedRecursionDepth = 0
 
-func quickSortRecursive(qArr, qLow, qHigh, currentDepth) {
+function quickSortRecursive(qArr, qLow, qHigh, currentDepth) {
     if (currentDepth > maxObservedRecursionDepth) {
         maxObservedRecursionDepth = currentDepth
     }
@@ -230,7 +230,7 @@ func quickSortRecursive(qArr, qLow, qHigh, currentDepth) {
     return 0
 }
 
-func quickSortBounded(targetArr) {
+function quickSortBounded(targetArr) {
     n = targetArr.size()
     if (n <= 1) {
         return 0
@@ -242,7 +242,7 @@ func quickSortBounded(targetArr) {
 
 // --- Dijkstra 3-Way QuickSort (Dutch National Flag Partitioning) ---
 
-func quickSort3WayRec(arr3, low3, high3) {
+function quickSort3WayRec(arr3, low3, high3) {
     if (low3 >= high3) {
         return 0
     }
@@ -288,7 +288,7 @@ func quickSort3WayRec(arr3, low3, high3) {
     return 0
 }
 
-func quickSortThreeWay(targetArr) {
+function quickSortThreeWay(targetArr) {
     n3 = targetArr.size()
     if (n3 <= 1) {
         return 0
@@ -299,7 +299,7 @@ func quickSortThreeWay(targetArr) {
 
 // --- Stable Sort on Key-Index Pairs ---
 
-func mergeSortStable(keysArr, idxsArr, mLow, mHigh) {
+function mergeSortStable(keysArr, idxsArr, mLow, mHigh) {
     if (mLow >= mHigh) {
         return 0
     }

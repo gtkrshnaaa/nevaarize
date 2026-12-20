@@ -1,6 +1,6 @@
 // Jaro-Winkler Prefix Scaling Factor
 
-func testJaroWinkler() {
+function testJaroWinkler() {
     // Jaro = 0.9166667, common prefix l = 1, scaling p = 0.1
     // JW = jaro + l * p * (1 - jaro) = 0.9166667 + 0.1 * 0.0833333 = 0.925
     jaro = 2.75 / 3.0

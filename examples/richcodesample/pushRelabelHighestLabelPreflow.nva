@@ -18,7 +18,7 @@ import stdlib time as t
 print("=== Nevaarize Highest-Label Push-Relabel (HLPP) Algorithm Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -28,21 +28,21 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func createHLPPNetwork(numNodes) {
+function createHLPPNetwork(numNodes) {
     head = makeIntArray(numNodes, -1)
     edgeTo = []
     edgeCap = []
@@ -52,7 +52,7 @@ func createHLPPNetwork(numNodes) {
     return [numNodes, head, edgeTo, edgeCap, edgeFlow, edgeRev, edgeNext]
 }
 
-func addHLPPEdge(net, u, v, cap) {
+function addHLPPEdge(net, u, v, cap) {
     head = net[1]
     edgeTo = net[2]
     edgeCap = net[3]
@@ -87,7 +87,7 @@ func addHLPPEdge(net, u, v, cap) {
     net[6] = edgeNext
 }
 
-func globalRelabel(net, src, snk, height, count) {
+function globalRelabel(net, src, snk, height, count) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -143,7 +143,7 @@ func globalRelabel(net, src, snk, height, count) {
     }
 }
 
-func executeHLPPMaxFlow(net, src, snk) {
+function executeHLPPMaxFlow(net, src, snk) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -305,7 +305,7 @@ func executeHLPPMaxFlow(net, src, snk) {
     return [totalMaxFlow, pushOps, relabelOps]
 }
 
-func computeMinCutPartition(net, src) {
+function computeMinCutPartition(net, src) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -357,7 +357,7 @@ func computeMinCutPartition(net, src) {
     return [cutCapacity, visited]
 }
 
-func verifyFlowInvariants(net, src, snk, totalMaxFlow) {
+function verifyFlowInvariants(net, src, snk, totalMaxFlow) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -414,7 +414,7 @@ func verifyFlowInvariants(net, src, snk, totalMaxFlow) {
     return true
 }
 
-func runHLPPTestCase(caseId, description, numNodes, edgesList, src, snk, expectedFlow) {
+function runHLPPTestCase(caseId, description, numNodes, edgesList, src, snk, expectedFlow) {
     print("Running Test Case " + caseId + ": " + description + "...")
     edgeCount = edgesList.size() / 3
     print("  Nodes: " + numNodes + ", Directed Edges: " + edgeCount + ", Source: " + src + ", Sink: " + snk)

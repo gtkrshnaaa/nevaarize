@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Database Buffer Pool Clock Sweep Eviction Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func createPool(capacity) {
+function createPool(capacity) {
     pageIds = []
     pins = []
     refs = []
@@ -29,7 +29,7 @@ func createPool(capacity) {
     return [pageIds, pins, refs, dirty, 0, {}, 0, 0]
 }
 
-func findVictim(state) {
+function findVictim(state) {
     cap = state[0].size()
     savedHand = state[4]
     hand = state[4]
@@ -54,7 +54,7 @@ func findVictim(state) {
     return found
 }
 
-func fetchPage(state, pageId, isWrite) {
+function fetchPage(state, pageId, isWrite) {
     if (state[5].has(pageId) && state[5][pageId] >= 0) {
         f = state[5][pageId]
         state[1][f] = state[1][f] + 1
@@ -87,7 +87,7 @@ func fetchPage(state, pageId, isWrite) {
     return victim
 }
 
-func unpinPage(state, frame, isDirty) {
+function unpinPage(state, frame, isDirty) {
     if (frame < 0 || frame >= state[0].size()) {
         return 0
     }

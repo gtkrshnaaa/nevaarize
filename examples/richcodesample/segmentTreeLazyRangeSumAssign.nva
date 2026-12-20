@@ -8,7 +8,7 @@ tree = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 lazy = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 hasLazy = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
-func pushDown(node, l, r) {
+function pushDown(node, l, r) {
     if (hasLazy[node] == 1 && l != r) {
         mid = (l + r - ((l + r) % 2)) / 2
         v = lazy[node]
@@ -22,7 +22,7 @@ func pushDown(node, l, r) {
     }
 }
 
-func rangeAssign(node, l, r, ql, qr, val) {
+function rangeAssign(node, l, r, ql, qr, val) {
     if (qr < l || r < ql) { return 0 }
     if (ql <= l && r <= qr) {
         tree[node] = val * (r - l + 1)
@@ -38,7 +38,7 @@ func rangeAssign(node, l, r, ql, qr, val) {
     return 1
 }
 
-func rangeQuery(node, l, r, ql, qr) {
+function rangeQuery(node, l, r, ql, qr) {
     if (qr < l || r < ql) { return 0 }
     if (ql <= l && r <= qr) { return tree[node] }
     pushDown(node, l, r)

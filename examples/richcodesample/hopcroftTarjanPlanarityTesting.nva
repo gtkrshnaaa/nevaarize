@@ -3,7 +3,7 @@
 
 print("=== Nevaarize Hopcroft-Tarjan Planarity Testing ===")
 
-func isPlanarBound(v, e) {
+function isPlanarBound(v, e) {
     if (v <= 2) { return 1 }
     if (e <= 3 * v - 6) { return 1 }
     return 0

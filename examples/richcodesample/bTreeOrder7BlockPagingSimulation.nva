@@ -6,12 +6,12 @@ print("=== Nevaarize B-Tree Order 7 Block Paging ===")
 pageReads = 0
 pageWrites = 0
 
-func readPage(pageId) {
+function readPage(pageId) {
     pageReads = pageReads + 1
     return pageId
 }
 
-func writePage(pageId) {
+function writePage(pageId) {
     pageWrites = pageWrites + 1
     return pageId
 }

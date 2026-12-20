@@ -10,7 +10,7 @@ mat = [
     [9, 5, 3, 1]
 ]
 
-func min4(a, b, c, d) {
+function min4(a, b, c, d) {
     m = a
     if (b < m) { m = b }
     if (c < m) { m = c }

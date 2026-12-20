@@ -4,7 +4,7 @@ print("=== Nevaarize de Bruijn Nameless Evaluator ===")
 
 // Term layout: ["var", index], ["lam", body], ["app", fn, arg]
 
-func shiftTerm(term, delta, cutoff) {
+function shiftTerm(term, delta, cutoff) {
     kind = term[0]
     if (kind == "var") {
         idx = term[1]
@@ -22,7 +22,7 @@ func shiftTerm(term, delta, cutoff) {
     return term
 }
 
-func substTerm(term, target, replacement) {
+function substTerm(term, target, replacement) {
     kind = term[0]
     if (kind == "var") {
         if (term[1] == target) {
@@ -40,13 +40,13 @@ func substTerm(term, target, replacement) {
     return term
 }
 
-func betaReduce(body, arg) {
+function betaReduce(body, arg) {
     shiftedArg = shiftTerm(arg, 1, 0)
     substituted = substTerm(body, 0, shiftedArg)
     return shiftTerm(substituted, -1, 0)
 }
 
-func normalizeTerm(term, stats) {
+function normalizeTerm(term, stats) {
     kind = term[0]
     if (kind == "var") {
         return term
@@ -66,7 +66,7 @@ func normalizeTerm(term, stats) {
     return term
 }
 
-func termEquals(left, right) {
+function termEquals(left, right) {
     if (left[0] != right[0]) {
         return 0
     }
@@ -88,7 +88,7 @@ func termEquals(left, right) {
     return 0
 }
 
-func checkCase(condition, label) {
+function checkCase(condition, label) {
     if (condition) {
         print("  ok:", label)
         return 0

@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize CLH Queue Lock Predecessor Spinning Suite ===")
 
-func createClhState(numProcs, requestsPerProc) {
+function createClhState(numProcs, requestsPerProc) {
     tailBox = [-1]
     nodeLocked = []
     myNode = []
@@ -31,7 +31,7 @@ func createClhState(numProcs, requestsPerProc) {
 }
 
 // Internal states: 0 idle, 1 spinning on predecessor node, 2 critical section, 3 done
-func clhStep(sim, pid, tick) {
+function clhStep(sim, pid, tick) {
     tailBox = sim[0]
     nodeLocked = sim[1]
     myNode = sim[2]
@@ -106,7 +106,7 @@ func clhStep(sim, pid, tick) {
     return 0
 }
 
-func runClhSimulation(numProcs, requestsPerProc, startDelays) {
+function runClhSimulation(numProcs, requestsPerProc, startDelays) {
     sim = createClhState(numProcs, requestsPerProc)
     delayArr = sim[7]
     i = 0

@@ -2,14 +2,14 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Slotted ALOHA Collision Backoff Model Suite ===")
 
-func nextRand(state) {
+function nextRand(state) {
     seed = state[0]
     seed = (seed * 25173 + 13849) % 65536
     state[0] = seed
     return seed
 }
 
-func backoffWindow(collisionCount, maxExp) {
+function backoffWindow(collisionCount, maxExp) {
     exp = collisionCount
     if (exp > maxExp) {
         exp = maxExp
@@ -31,7 +31,7 @@ func backoffWindow(collisionCount, maxExp) {
 // [4] stationCollisions, [5] slots, [6] remainingSum,
 // [7] currentCollisionSum, [8] backoffViolations, [9] stations, [10] totalPackets
 
-func simulateAloha(numStations, packetsPerStation, probPercent, maxExp, seed, maxSlots) {
+function simulateAloha(numStations, packetsPerStation, probPercent, maxExp, seed, maxSlots) {
     stations = []
     i = 0
     while (i < numStations) {

@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Function inlining pass with call-site cost budget
 // Call sites: [fnName, astCost, callCount]
-func inlineDecisions(callSites, maxCostBudget) {
+function inlineDecisions(callSites, maxCostBudget) {
     inlined = 0
     budgetUsed = 0
     i = 0

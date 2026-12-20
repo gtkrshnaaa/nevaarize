@@ -5,18 +5,18 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Bitwise Shift Amounts Exceed Word Length Suite ===")
 
 failureCount = [0]
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func shiftLeftBy(value, amount) {
+function shiftLeftBy(value, amount) {
     return value << amount
 }
 
-func shiftRightBy(value, amount) {
+function shiftRightBy(value, amount) {
     return value >> amount
 }
 

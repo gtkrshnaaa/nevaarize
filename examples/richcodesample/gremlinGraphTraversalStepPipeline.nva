@@ -4,7 +4,7 @@ suiteStartTime = t.millis()
 // Gremlin style graph traversal pipeline evaluating out, in, has and count steps.
 print("=== Nevaarize Gremlin Graph Traversal Step Pipeline ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -17,7 +17,7 @@ gremlinEdges = []
 gremlinProps = []
 
 // Read-before-reassign updates global state under lexical shadowing rules.
-func traversalReset(nodeCount) {
+function traversalReset(nodeCount) {
     gremlinEdges = gremlinEdges
     gremlinEdges = []
     gremlinProps = gremlinProps
@@ -29,17 +29,17 @@ func traversalReset(nodeCount) {
     }
 }
 
-func traversalAddEdge(fromId, toId, label) {
+function traversalAddEdge(fromId, toId, label) {
     gremlinEdges.push([fromId, toId, label])
 }
 
-func traversalSetProp(nodeId, key, value) {
+function traversalSetProp(nodeId, key, value) {
     props = gremlinProps[nodeId]
     props[key] = value
     gremlinProps[nodeId] = props
 }
 
-func stepOut(vertices, label) {
+function stepOut(vertices, label) {
     result = []
     vi = 0
     while (vi < vertices.size()) {
@@ -57,7 +57,7 @@ func stepOut(vertices, label) {
     return result
 }
 
-func stepIn(vertices, label) {
+function stepIn(vertices, label) {
     result = []
     vi = 0
     while (vi < vertices.size()) {
@@ -75,7 +75,7 @@ func stepIn(vertices, label) {
     return result
 }
 
-func stepHas(vertices, key, value) {
+function stepHas(vertices, key, value) {
     result = []
     vi = 0
     while (vi < vertices.size()) {
@@ -92,7 +92,7 @@ func stepHas(vertices, key, value) {
 }
 
 // Returns [resultKind, vertexList, countValue]. Count is terminal in this pipeline.
-func runTraversal(startIds, steps) {
+function runTraversal(startIds, steps) {
     current = []
     i = 0
     while (i < startIds.size()) {
@@ -120,7 +120,7 @@ func runTraversal(startIds, steps) {
     return [resultKind, current, countValue]
 }
 
-func arrayEquals(a, b) {
+function arrayEquals(a, b) {
     if (a.size() != b.size()) {
         return 0
     }

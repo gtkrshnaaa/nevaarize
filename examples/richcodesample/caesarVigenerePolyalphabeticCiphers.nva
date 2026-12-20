@@ -1,6 +1,6 @@
 // Caesar & Vigenere Polyalphabetic Ciphers (modulo-26 shift & keystream)
 
-func testCiphers() {
+function testCiphers() {
     // Plaintext [7, 4, 11, 11, 14] ("HELLO"), key [10, 4, 24] ("KEY")
     pt = [7, 4, 11, 11, 14]
     key = [10, 4, 24]

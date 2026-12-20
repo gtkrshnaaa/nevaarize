@@ -6,7 +6,7 @@ print("=== Nevaarize Range Based Sharding Split Manager ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
@@ -26,7 +26,7 @@ shardMin.push(0)
 shardMax.push(100)
 shardKeys.push([])
 
-func findShardForKey(key) {
+function findShardForKey(key) {
     i = 0
     while (i < shardIds.size()) {
         if (key >= shardMin[i] && key <= shardMax[i]) {
@@ -37,7 +37,7 @@ func findShardForKey(key) {
     return -1
 }
 
-func shardContainsKey(index, key) {
+function shardContainsKey(index, key) {
     keys = shardKeys[index]
     i = 0
     while (i < keys.size()) {
@@ -49,7 +49,7 @@ func shardContainsKey(index, key) {
     return 0
 }
 
-func insertSortedKey(index, key) {
+function insertSortedKey(index, key) {
     keys = shardKeys[index]
     out = []
     inserted = 0
@@ -68,7 +68,7 @@ func insertSortedKey(index, key) {
     shardKeys[index] = out
 }
 
-func insertShardAt(index, id, minK, maxK, keys) {
+function insertShardAt(index, id, minK, maxK, keys) {
     n = shardIds.size()
     shardIds.push("")
     shardMin.push(0)
@@ -88,7 +88,7 @@ func insertShardAt(index, id, minK, maxK, keys) {
     shardKeys[index] = keys
 }
 
-func splitShardAt(index) {
+function splitShardAt(index) {
     keys = shardKeys[index]
     if (keys.size() < 2) {
         return 0
@@ -115,7 +115,7 @@ func splitShardAt(index) {
     return 1
 }
 
-func insertKey(key) {
+function insertKey(key) {
     index = findShardForKey(key)
     if (index == -1) {
         return 0
@@ -130,7 +130,7 @@ func insertKey(key) {
     return 1
 }
 
-func managerTotalKeys() {
+function managerTotalKeys() {
     total = 0
     i = 0
     while (i < shardIds.size()) {
@@ -140,7 +140,7 @@ func managerTotalKeys() {
     return total
 }
 
-func validateManager() {
+function validateManager() {
     n = shardIds.size()
     if (n == 0) {
         return 0
@@ -175,7 +175,7 @@ func validateManager() {
     return 1
 }
 
-func runSuite() {
+function runSuite() {
 inputKeys = [10, 20, 40, 30, 25, 50, 35, 60, 5, 15]
 i = 0
 while (i < inputKeys.size()) {

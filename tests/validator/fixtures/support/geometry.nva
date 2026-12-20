@@ -3,6 +3,6 @@ struct GeoBox {
     right
 }
 
-func geoSum(box) {
+function geoSum(box) {
     return box.left + box.right
 }

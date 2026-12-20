@@ -2,11 +2,11 @@
 
 infLC = 1000000000000
 
-func evalLine(line, x) {
+function evalLine(line, x) {
     return line[0] * x + line[1]
 }
 
-func addLine(tree, idx, l, r, newLine) {
+function addLine(tree, idx, l, r, newLine) {
     mid = (l + r) / 2
     leftBetter = evalLine(newLine, l) < evalLine(tree[idx], l)
     midBetter = evalLine(newLine, mid) < evalLine(tree[idx], mid)
@@ -23,7 +23,7 @@ func addLine(tree, idx, l, r, newLine) {
     }
 }
 
-func queryLiChao(tree, idx, l, r, x) {
+function queryLiChao(tree, idx, l, r, x) {
     res = evalLine(tree[idx], x)
     if (l == r) { return res }
     mid = (l + r) / 2

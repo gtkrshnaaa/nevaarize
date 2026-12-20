@@ -1,6 +1,6 @@
 // QR Decomposition via Householder Reflections (3x3 Matrix)
 
-func sqrtQR(x) {
+function sqrtQR(x) {
     if (x <= 0.0) { return 0.0 }
     g = x / 2.0
     if (g < 1.0) { g = 1.0 }
@@ -12,7 +12,7 @@ func sqrtQR(x) {
     return g
 }
 
-func qrHouseholder(a, m, n) {
+function qrHouseholder(a, m, n) {
     k = 0
     while (k < n) {
         normSq = 0.0

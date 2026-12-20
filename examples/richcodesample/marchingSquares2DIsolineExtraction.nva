@@ -1,6 +1,6 @@
 // Marching Squares 2D Isoline Extraction (4-corner bitmask)
 
-func cellCase(v0, v1, v2, v3, iso) {
+function cellCase(v0, v1, v2, v3, iso) {
     mask = 0
     if (v0 >= iso) {
         mask = mask + 1
@@ -17,7 +17,7 @@ func cellCase(v0, v1, v2, v3, iso) {
     return mask
 }
 
-func testMarchingSquares() {
+function testMarchingSquares() {
     // Bottom-left inside (1), top-right & bottom-right inside (1+2+4=7), all inside (15)
     c1 = cellCase(2.0, 0.0, 0.0, 0.0, 1.0)
     c2 = cellCase(2.0, 2.0, 2.0, 0.0, 1.0)

@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize MCS Queue Lock Local Spinning Suite ===")
 
-func createMcsState(numProcs, requestsPerProc) {
+function createMcsState(numProcs, requestsPerProc) {
     tailBox = [-1]
     nodeLocked = []
     nodeNext = []
@@ -30,7 +30,7 @@ func createMcsState(numProcs, requestsPerProc) {
 }
 
 // Internal states: 0 idle, 1 local spin on own node, 2 critical section, 3 done
-func mcsStep(sim, pid, tick) {
+function mcsStep(sim, pid, tick) {
     tailBox = sim[0]
     nodeLocked = sim[1]
     nodeNext = sim[2]
@@ -109,7 +109,7 @@ func mcsStep(sim, pid, tick) {
     return 0
 }
 
-func runMcsSimulation(numProcs, requestsPerProc, startDelays) {
+function runMcsSimulation(numProcs, requestsPerProc, startDelays) {
     sim = createMcsState(numProcs, requestsPerProc)
     delayArr = sim[6]
     i = 0

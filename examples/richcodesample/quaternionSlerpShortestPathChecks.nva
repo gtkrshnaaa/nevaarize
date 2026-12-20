@@ -1,6 +1,6 @@
 // Quaternion SLERP Shortest Path Check (dot product sign flip)
 
-func testQuatSlerp() {
+function testQuatSlerp() {
     // q1 = (1, 0, 0, 0), q2 = (-1, 0, 0, 0) (antipodal, represents same rotation)
     q1w = 1.0
     q1x = 0.0

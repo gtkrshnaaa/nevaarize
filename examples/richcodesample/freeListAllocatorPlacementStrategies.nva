@@ -7,7 +7,7 @@ print("=== Nevaarize Free List Placement Strategies Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] freeListAllocatorPlacementStrategies " + label)
@@ -15,7 +15,7 @@ func check(cond, label) {
     return 0
 }
 
-func removeAt(list, idx) {
+function removeAt(list, idx) {
     if (idx < 0 || idx >= list.size()) {
         return 0
     }
@@ -28,11 +28,11 @@ func removeAt(list, idx) {
     return 1
 }
 
-func makeFreeList() {
+function makeFreeList() {
     return [[0, 8], [12, 10], [30, 6]]
 }
 
-func sortFreeList(list) {
+function sortFreeList(list) {
     i = 1
     while (i < list.size()) {
         key = list[i]
@@ -46,7 +46,7 @@ func sortFreeList(list) {
     }
 }
 
-func allocBlock(freeList, size, strategy) {
+function allocBlock(freeList, size, strategy) {
     if (size <= 0) {
         return -1
     }
@@ -92,7 +92,7 @@ func allocBlock(freeList, size, strategy) {
     return start
 }
 
-func releaseBlock(freeList, start, size) {
+function releaseBlock(freeList, start, size) {
     if (size <= 0 || start < 0) {
         return 0
     }
@@ -110,7 +110,7 @@ func releaseBlock(freeList, start, size) {
     return 1
 }
 
-func validateFreeList(freeList, liveBytes, heapSize) {
+function validateFreeList(freeList, liveBytes, heapSize) {
     total = liveBytes
     i = 0
     while (i < freeList.size()) {
@@ -167,7 +167,7 @@ check(releaseBlock(coalesce, 2, 2) == 1, "block release succeeds")
 check(coalesce.size() == 1 && coalesce[0][0] == 0 && coalesce[0][1] == 6, "release merges both neighbors")
 check(releaseBlock(coalesce, 10, 0) == 0, "zero size release rejected")
 
-func strategyStress(strategy, seed, expectedStart) {
+function strategyStress(strategy, seed, expectedStart) {
     heapSize = 64
     freeList = [[0, heapSize]]
     live = []

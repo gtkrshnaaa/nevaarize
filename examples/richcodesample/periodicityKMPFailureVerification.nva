@@ -1,6 +1,6 @@
 // String Periodicity via KMP Failure Function
 
-func testKmpPeriodicity() {
+function testKmpPeriodicity() {
     // String [1, 2, 3, 1, 2, 3] (n = 6): pi[5] = 3 -> smallest period = 6 - 3 = 3
     s = [1, 2, 3, 1, 2, 3]
     n = 6

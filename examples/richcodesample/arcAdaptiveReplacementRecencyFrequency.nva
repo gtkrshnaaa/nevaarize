@@ -8,14 +8,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize ARC Adaptive Replacement Recency Frequency Suite ===")
 
 failureCount = [0]
-func check(pCond, pMsg) {
+function check(pCond, pMsg) {
     if (!pCond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", pMsg)
     }
 }
 
-func shiftRemove(pArr, pIdx) {
+function shiftRemove(pArr, pIdx) {
     srLen = pArr.size()
     srJ = pIdx
     while (srJ < srLen - 1) {
@@ -25,11 +25,11 @@ func shiftRemove(pArr, pIdx) {
     pArr.pop()
 }
 
-func createArc(pC) {
+function createArc(pC) {
     return [pC, 0, [], [], [], [], 0, 0, 0, 0]
 }
 
-func findIndex(pArr, pVal) {
+function findIndex(pArr, pVal) {
     fiIdx = 0
     while (fiIdx < pArr.size()) {
         if (pArr[fiIdx] == pVal) {
@@ -40,7 +40,7 @@ func findIndex(pArr, pVal) {
     return -1
 }
 
-func arcRemoveValue(pArr, pVal) {
+function arcRemoveValue(pArr, pVal) {
     arIdx = findIndex(pArr, pVal)
     if (arIdx >= 0) {
         shiftRemove(pArr, arIdx)
@@ -49,7 +49,7 @@ func arcRemoveValue(pArr, pVal) {
     return 0
 }
 
-func arcReplace(pState, pX) {
+function arcReplace(pState, pX) {
     rpC = pState[0]
     rpTarget = pState[1]
     rpT1 = pState[2]
@@ -89,7 +89,7 @@ func arcReplace(pState, pX) {
     return 0
 }
 
-func arcAccess(pState, pX) {
+function arcAccess(pState, pX) {
     acT1 = pState[2]
     acT2 = pState[3]
     acB1 = pState[4]
@@ -169,7 +169,7 @@ func arcAccess(pState, pX) {
     return 0
 }
 
-func arcInvariantsOk(pState) {
+function arcInvariantsOk(pState) {
     ivC = pState[0]
     if (ivC < 1) {
         return 0

@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Read-Copy-Update Grace Period Reclamation ===")
 
-func createRcuState(initVals, readerCount) {
+function createRcuState(initVals, readerCount) {
     readers = []
     i = 0
     while (i < readerCount) {
@@ -13,7 +13,7 @@ func createRcuState(initVals, readerCount) {
     return [[initVals], [0], 0, 0, readers, [], 0, 0, 0, 0]
 }
 
-func rcuEnter(state, rid) {
+function rcuEnter(state, rid) {
     slot = state[4][rid]
     if (slot[0] == 1) {
         return 0
@@ -24,7 +24,7 @@ func rcuEnter(state, rid) {
     return 1
 }
 
-func rcuExit(state, rid) {
+function rcuExit(state, rid) {
     slot = state[4][rid]
     if (slot[0] == 0) {
         return 0
@@ -33,7 +33,7 @@ func rcuExit(state, rid) {
     return 1
 }
 
-func rcuReadSlot(state, rid, slotIdx) {
+function rcuReadSlot(state, rid, slotIdx) {
     slot = state[4][rid]
     if (slot[0] != 1) {
         return -1
@@ -49,7 +49,7 @@ func rcuReadSlot(state, rid, slotIdx) {
     return state[0][ver][slotIdx]
 }
 
-func rcuUpdate(state, slotIdx, newVal) {
+function rcuUpdate(state, slotIdx, newVal) {
     oldVer = state[2]
     oldPayload = state[0][oldVer]
     newPayload = []
@@ -70,7 +70,7 @@ func rcuUpdate(state, slotIdx, newVal) {
     return newVer
 }
 
-func rcuGraceComplete(state, targetSeq) {
+function rcuGraceComplete(state, targetSeq) {
     readers = state[4]
     i = 0
     while (i < readers.size()) {
@@ -82,7 +82,7 @@ func rcuGraceComplete(state, targetSeq) {
     return 1
 }
 
-func rcuTryReclaim(state) {
+function rcuTryReclaim(state) {
     retired = state[5]
     readers = state[4]
     reclaimedNow = 0
@@ -114,7 +114,7 @@ func rcuTryReclaim(state) {
     return reclaimedNow
 }
 
-func rcuPending(state) {
+function rcuPending(state) {
     count = 0
     i = 0
     while (i < state[5].size()) {

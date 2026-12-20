@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Simply Typed Lambda Calculus (STLC) type checker
 // Types: ["int"], ["bool"], ["arrow", paramT, retT]
-func typeEq(t1, t2) {
+function typeEq(t1, t2) {
     if (t1[0] != t2[0]) { return 0 }
     if (t1[0] == "arrow") {
         if (typeEq(t1[1], t2[1]) == 0) { return 0 }
@@ -11,7 +11,7 @@ func typeEq(t1, t2) {
     return 1
 }
 
-func stlcCheck(envNames, envTypes, expr) {
+function stlcCheck(envNames, envTypes, expr) {
     kind = expr[0]
     if (kind == "int") { return ["int"] }
     if (kind == "bool") { return ["bool"] }

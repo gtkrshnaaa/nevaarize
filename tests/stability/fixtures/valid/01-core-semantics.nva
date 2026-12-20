@@ -4,7 +4,7 @@ import stdlib string as s
 
 failures = 0
 
-func triangle(n) {
+function triangle(n) {
     if (n <= 0) { return 0 }
     return n + triangle(n - 1)
 }

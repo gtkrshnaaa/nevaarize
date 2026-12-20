@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Common Subexpression Elimination (CSE) via expression DAG value hashing
-func cseDag(ops) {
+function cseDag(ops) {
     hashes = []
     ids = []
     reused = 0

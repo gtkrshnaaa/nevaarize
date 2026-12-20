@@ -7,7 +7,7 @@ print("=== Nevaarize CFG Chomsky Normal Form Converter ===")
 
 failCount = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (cond) {
         print("  ok:", label)
     } else {
@@ -16,7 +16,7 @@ func check(cond, label) {
     }
 }
 
-func indexOfStr(arr, val) {
+function indexOfStr(arr, val) {
     i = 0
     while (i < len(arr)) {
         if (arr[i] == val) {
@@ -27,18 +27,18 @@ func indexOfStr(arr, val) {
     return -1
 }
 
-func symInArray(arr, sym) {
+function symInArray(arr, sym) {
     if (indexOfStr(arr, sym) >= 0) {
         return 1
     }
     return 0
 }
 
-func isNt(nts, sym) {
+function isNt(nts, sym) {
     return symInArray(nts, sym)
 }
 
-func ruleKey(lhs, rhs) {
+function ruleKey(lhs, rhs) {
     key = ""
     i = 0
     while (i < len(lhs)) {
@@ -54,7 +54,7 @@ func ruleKey(lhs, rhs) {
     return key
 }
 
-func addUniqueRule(rules, seen, lhs, rhs) {
+function addUniqueRule(rules, seen, lhs, rhs) {
     key = ruleKey(lhs, rhs)
     if (!seen.has(key)) {
         seen[key] = 1
@@ -62,7 +62,7 @@ func addUniqueRule(rules, seen, lhs, rhs) {
     }
 }
 
-func freshName(used, prefix, gen) {
+function freshName(used, prefix, gen) {
     name = prefix + gen[0]
     gen[0] = gen[0] + 1
     while (used.has(name)) {
@@ -73,7 +73,7 @@ func freshName(used, prefix, gen) {
     return name
 }
 
-func convertToCnf(grammar) {
+function convertToCnf(grammar) {
     origNts = grammar[0]
     terms = grammar[1]
     startSym = grammar[2]
@@ -308,7 +308,7 @@ func convertToCnf(grammar) {
     return [nts, terms, newStart, rules3]
 }
 
-func isCnfGrammar(grammar) {
+function isCnfGrammar(grammar) {
     nts = grammar[0]
     terms = grammar[1]
     start = grammar[2]
@@ -347,7 +347,7 @@ func isCnfGrammar(grammar) {
     return 1
 }
 
-func countUnitRules(grammar) {
+function countUnitRules(grammar) {
     nts = grammar[0]
     rules = grammar[3]
     count = 0
@@ -362,7 +362,7 @@ func countUnitRules(grammar) {
     return count
 }
 
-func cnfAccepts(grammar, wordArr) {
+function cnfAccepts(grammar, wordArr) {
     nts = grammar[0]
     start = grammar[2]
     rules = grammar[3]

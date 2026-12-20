@@ -5,14 +5,14 @@ print("=== Nevaarize Bayer Matrix Ordered Dithering Thresholds ===")
 
 failures = 0
 
-func makeBaseBayer() {
+function makeBaseBayer() {
     return [
         [0, 2],
         [3, 1]
     ]
 }
 
-func expandBayer(mat) {
+function expandBayer(mat) {
     n = mat.size()
     out = []
     y = 0
@@ -42,7 +42,7 @@ func expandBayer(mat) {
     return out
 }
 
-func isBayerPermutation(mat) {
+function isBayerPermutation(mat) {
     n = mat.size()
     seen = []
     i = 0
@@ -65,7 +65,7 @@ func isBayerPermutation(mat) {
     return 1
 }
 
-func matMatches(mat, expected) {
+function matMatches(mat, expected) {
     if (mat.size() != expected.size()) { return 0 }
     y = 0
     while (y < mat.size()) {
@@ -80,7 +80,7 @@ func matMatches(mat, expected) {
     return 1
 }
 
-func ditherOrdered(img, mat) {
+function ditherOrdered(img, mat) {
     n = mat.size()
     out = []
     y = 0
@@ -102,7 +102,7 @@ func ditherOrdered(img, mat) {
     return out
 }
 
-func countWhite(img) {
+function countWhite(img) {
     cnt = 0
     y = 0
     while (y < img.size()) {
@@ -118,7 +118,7 @@ func countWhite(img) {
     return cnt
 }
 
-func isBinary(img) {
+function isBinary(img) {
     y = 0
     while (y < img.size()) {
         x = 0

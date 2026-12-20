@@ -10,7 +10,7 @@ removed = [0, 0, 0, 0, 0, 0, 0]
 subSz = [0, 0, 0, 0, 0, 0, 0]
 centroidParent = [-1, -1, -1, -1, -1, -1, -1]
 
-func calcSize(u, p) {
+function calcSize(u, p) {
     subSz[u] = 1
     neighbors = adj[u]
     idx = 0
@@ -24,7 +24,7 @@ func calcSize(u, p) {
     }
 }
 
-func findCentroid(u, p, total) {
+function findCentroid(u, p, total) {
     neighbors = adj[u]
     idx = 0
     while (idx < len(neighbors)) {
@@ -39,7 +39,7 @@ func findCentroid(u, p, total) {
     return u
 }
 
-func decompose(u, p) {
+function decompose(u, p) {
     calcSize(u, -1)
     c = findCentroid(u, -1, subSz[u])
     removed[c] = 1

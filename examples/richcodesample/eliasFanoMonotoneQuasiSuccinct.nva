@@ -25,7 +25,7 @@ while (i < len(seq)) {
     i = i + 1
 }
 
-func efAccess(idx) {
+function efAccess(idx) {
     // Reconstruct from highBuckets + lowArr
     rem = idx + 1
     hi = 0

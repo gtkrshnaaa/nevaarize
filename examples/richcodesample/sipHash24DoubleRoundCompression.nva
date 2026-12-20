@@ -1,6 +1,6 @@
 // SipHash-2-4 Compression Rounds (ARX Simulation)
 
-func sipRound(v) {
+function sipRound(v) {
     m = 4294967296
     v[0] = (v[0] + v[1]) % m
     v[1] = (v[1] * 8192 + v[1] / 524288) % m
@@ -18,7 +18,7 @@ func sipRound(v) {
     v[2] = (v[2] * 65536 + v[2] / 65536) % m
 }
 
-func sipHash24(k0, k1, msg) {
+function sipHash24(k0, k1, msg) {
     v = [1936614771 + k0, 1684959333 + k1, 1819894894 + k0, 1952804473 + k1]
     i = 0
     while (i < msg.length) {

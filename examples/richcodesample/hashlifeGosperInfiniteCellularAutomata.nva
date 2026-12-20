@@ -7,14 +7,14 @@ print("=== Nevaarize Hashlife Gosper Infinite Cellular Automata Suite ===")
 
 failures = [0]
 
-func expect(cond, label) {
+function expect(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func createStore() {
+function createStore() {
     levels = [0, 0]
     vals = [0, 1]
     nw = [-1, -1]
@@ -26,14 +26,14 @@ func createStore() {
     return [levels, vals, nw, ne, sw, se, indexMap, resultMap]
 }
 
-func leafId(alive) {
+function leafId(alive) {
     if (alive != 0) {
         return 1
     }
     return 0
 }
 
-func makeNode(store, level, a, b, c, d) {
+function makeNode(store, level, a, b, c, d) {
     key = "" + level + ":" + a + ":" + b + ":" + c + ":" + d
     indexMap = store[6]
     if (indexMap.has(key)) {
@@ -50,7 +50,7 @@ func makeNode(store, level, a, b, c, d) {
     return nodeId
 }
 
-func cellAt(store, nodeId, level, r, c) {
+function cellAt(store, nodeId, level, r, c) {
     if (level == 0) {
         return store[1][nodeId]
     }
@@ -72,7 +72,7 @@ func cellAt(store, nodeId, level, r, c) {
     return cellAt(store, store[5][nodeId], level - 1, r - half, c - half)
 }
 
-func buildGridNode(store, grid, level, x, y, size) {
+function buildGridNode(store, grid, level, x, y, size) {
     if (level == 0) {
         return leafId(grid[y][x])
     }
@@ -84,7 +84,7 @@ func buildGridNode(store, grid, level, x, y, size) {
     return makeNode(store, level, a, b, c, d)
 }
 
-func evolve(store, nodeId) {
+function evolve(store, nodeId) {
     level = store[0][nodeId]
     if (level < 2) {
         return nodeId
@@ -203,7 +203,7 @@ func evolve(store, nodeId) {
     return result
 }
 
-func simulateGridStep(grid, n) {
+function simulateGridStep(grid, n) {
     next = []
     r = 0
     while (r < n) {
@@ -243,7 +243,7 @@ func simulateGridStep(grid, n) {
     return next
 }
 
-func runSuite() {
+function runSuite() {
 store = createStore()
 deadA = makeNode(store, 1, 0, 0, 0, 0)
 deadB = makeNode(store, 1, 0, 0, 0, 0)

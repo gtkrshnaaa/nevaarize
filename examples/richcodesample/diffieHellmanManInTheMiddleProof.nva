@@ -1,6 +1,6 @@
 // Diffie-Hellman Man-in-the-Middle (MITM) Attack Simulation
 
-func modPowMITM(base, exp, mod) {
+function modPowMITM(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

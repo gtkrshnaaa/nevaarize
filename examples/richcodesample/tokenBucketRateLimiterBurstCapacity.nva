@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Token Bucket Rate Limiter Burst Capacity Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
@@ -14,12 +14,12 @@ func check(cond, msg) {
 }
 
 // Bucket state: [tokensScaled, capScaled, ratePerSecond, lastTimeMs, allowed, rejected]
-func createBucket(capacity, ratePerSecond) {
+function createBucket(capacity, ratePerSecond) {
     capScaled = capacity * 1000
     return [capScaled, capScaled, ratePerSecond, 0, 0, 0]
 }
 
-func bucketRefill(bucket, nowMs) {
+function bucketRefill(bucket, nowMs) {
     elapsed = nowMs - bucket[3]
     if (elapsed < 0) { elapsed = 0 }
     added = elapsed * bucket[2]
@@ -33,7 +33,7 @@ func bucketRefill(bucket, nowMs) {
     }
 }
 
-func bucketAllow(bucket, nowMs, cost) {
+function bucketAllow(bucket, nowMs, cost) {
     if (nowMs < bucket[3]) {
         bucket[5] = bucket[5] + 1
         return 0

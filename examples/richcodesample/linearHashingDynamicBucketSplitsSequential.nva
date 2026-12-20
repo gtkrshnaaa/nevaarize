@@ -4,25 +4,25 @@ suiteStartTime = t.millis()
 // Linear hashing table with sequential bucket splits and no directory doubling
 print("=== Nevaarize Linear Hashing Dynamic Bucket Splits Sequential ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func hashKey(key) {
+function hashKey(key) {
     return ((key * 29) + 11) % 256
 }
 
-func initLinear(capacity) {
+function initLinear(capacity) {
     buckets = [[], []]
     return [buckets, 0, 0, capacity, 0, 0]
 }
 
-func linearModulus(state) {
+function linearModulus(state) {
     return 2 << state[1]
 }
 
-func hashIndex(state, key) {
+function hashIndex(state, key) {
     h = hashKey(key)
     m = linearModulus(state)
     sp = state[2]
@@ -33,7 +33,7 @@ func hashIndex(state, key) {
     return idx
 }
 
-func containsLinear(state, key) {
+function containsLinear(state, key) {
     idx = hashIndex(state, key)
     keys = state[0][idx]
     i = 0
@@ -44,7 +44,7 @@ func containsLinear(state, key) {
     return 0
 }
 
-func splitNext(state) {
+function splitNext(state) {
     buckets = state[0]
     m = linearModulus(state)
     s = state[2]
@@ -72,7 +72,7 @@ func splitNext(state) {
     state[4] = state[4] + 1
 }
 
-func insertLinear(state, key) {
+function insertLinear(state, key) {
     if (containsLinear(state, key) == 1) { return 0 }
     guard = 0
     while (guard < 64) {
@@ -89,7 +89,7 @@ func insertLinear(state, key) {
     return 0
 }
 
-func verifyLinear(state) {
+function verifyLinear(state) {
     buckets = state[0]
     level = state[1]
     sp = state[2]

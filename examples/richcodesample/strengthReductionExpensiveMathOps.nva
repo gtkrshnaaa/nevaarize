@@ -5,7 +5,7 @@ print("=== Nevaarize Strength Reduction Pass Suite ===")
 
 regNames = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z"]
 
-func isPowerOfTwo(n) {
+function isPowerOfTwo(n) {
     if (n <= 0) {
         return 0
     }
@@ -15,7 +15,7 @@ func isPowerOfTwo(n) {
     return 0
 }
 
-func log2Shift(n) {
+function log2Shift(n) {
     k = 0
     v = n
     while (v > 1) {
@@ -25,7 +25,7 @@ func log2Shift(n) {
     return k
 }
 
-func strengthReduceMul(leftVar, c, prefix) {
+function strengthReduceMul(leftVar, c, prefix) {
     ops = []
     if (c == 0) {
         dest = prefix + "zero"
@@ -69,7 +69,7 @@ func strengthReduceMul(leftVar, c, prefix) {
     return [ops, cur]
 }
 
-func reduceByConstant(op, leftVar, c, prefix) {
+function reduceByConstant(op, leftVar, c, prefix) {
     if (c == 1) {
         if (op == "div") {
             ops = [["mov", prefix + "r0", leftVar]]
@@ -96,7 +96,7 @@ func reduceByConstant(op, leftVar, c, prefix) {
     return [0, [], prefix + "r0"]
 }
 
-func evalOps(ops, env) {
+function evalOps(ops, env) {
     lastDest = ""
     i = 0
     while (i < ops.size()) {
@@ -126,7 +126,7 @@ func evalOps(ops, env) {
     return env[lastDest]
 }
 
-func countOpKind(ops, kind) {
+function countOpKind(ops, kind) {
     count = 0
     i = 0
     while (i < ops.size()) {
@@ -138,7 +138,7 @@ func countOpKind(ops, kind) {
     return count
 }
 
-func countExpensive(ops) {
+function countExpensive(ops) {
     count = 0
     i = 0
     while (i < ops.size()) {
@@ -153,7 +153,7 @@ func countExpensive(ops) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

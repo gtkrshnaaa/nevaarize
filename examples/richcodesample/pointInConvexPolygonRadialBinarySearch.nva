@@ -7,11 +7,11 @@ print("=== Nevaarize Point in Convex Polygon (Radial Binary Search) ===")
 vx = [0.0, 4.0, 4.0, 0.0]
 vy = [0.0, 0.0, 4.0, 4.0]
 
-func crossP(ax, ay, bx, by, cx, cy) {
+function crossP(ax, ay, bx, by, cx, cy) {
     return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
 }
 
-func inConvex(qx, qy) {
+function inConvex(qx, qy) {
     if (crossP(vx[0], vy[0], vx[1], vy[1], qx, qy) < 0.0) { return 0 }
     if (crossP(vx[0], vy[0], vx[3], vy[3], qx, qy) > 0.0) { return 0 }
     lo = 1

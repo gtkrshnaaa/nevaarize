@@ -1,6 +1,6 @@
 // K-Means++ Probabilistic Seeding (D^2 weighting)
 
-func testKMeansPlusPlus() {
+function testKMeansPlusPlus() {
     // Seed 0 at x = 0; candidates at x = 1, 2, 10
     // D^2 weights: 1, 4, 100 -> total 105; cumulative: 1, 5, 105
     dSq = [1, 4, 100]

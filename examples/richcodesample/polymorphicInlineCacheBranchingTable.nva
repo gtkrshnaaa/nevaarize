@@ -4,19 +4,19 @@ import stdlib time as t
 print("=== Nevaarize Polymorphic Inline Cache ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func newPic() {
+function newPic() {
     shapes = []
     targets = []
     return [shapes, targets, 0, 0, 0, 0]
 }
 
 // pic layout: [entryShapes, entryTargets, hits, misses, globalLookups, megaFlag]
-func picLookup(pic, methodTable, shape, capacity) {
+function picLookup(pic, methodTable, shape, capacity) {
     capLimit = capacity
     if (capLimit > 4) { capLimit = 4 }
     if (capLimit < 0) { capLimit = 0 }

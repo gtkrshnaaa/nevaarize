@@ -7,14 +7,14 @@ print("=== Nevaarize Exception Finally Return Override Suite ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func logMatches(actual, expected) {
+function logMatches(actual, expected) {
     if (actual.size() != expected.size()) {
         return 0
     }
@@ -28,7 +28,7 @@ func logMatches(actual, expected) {
     return 1
 }
 
-func preserveReturn(log) {
+function preserveReturn(log) {
     try {
         log.push("try")
         return 11
@@ -40,7 +40,7 @@ func preserveReturn(log) {
     }
 }
 
-func overrideReturn(log) {
+function overrideReturn(log) {
     try {
         log.push("try")
         return 22
@@ -53,7 +53,7 @@ func overrideReturn(log) {
     }
 }
 
-func overrideOnException(log) {
+function overrideOnException(log) {
     try {
         log.push("try")
         throw "boom"
@@ -66,7 +66,7 @@ func overrideOnException(log) {
     }
 }
 
-func catchFinallyOverride(log) {
+function catchFinallyOverride(log) {
     try {
         throw "caught"
     } catch(err) {
@@ -78,7 +78,7 @@ func catchFinallyOverride(log) {
     }
 }
 
-func overrideString(log) {
+function overrideString(log) {
     try {
         log.push("try")
         return "from-try"

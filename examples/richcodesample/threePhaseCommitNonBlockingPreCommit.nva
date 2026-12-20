@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Three Phase Commit Suite ===")
 
-func createThreePcParticipants(balances) {
+function createThreePcParticipants(balances) {
     participants = []
     i = 0
     while (i < balances.size()) {
@@ -13,7 +13,7 @@ func createThreePcParticipants(balances) {
     return participants
 }
 
-func totalBalance3pc(participants) {
+function totalBalance3pc(participants) {
     total = 0
     i = 0
     while (i < participants.size()) {
@@ -24,7 +24,7 @@ func totalBalance3pc(participants) {
 }
 
 // States: 0 initial, 1 wait, 2 precommit, 3 commit, 4 abort
-func canCommit3pc(participants, id, delta) {
+function canCommit3pc(participants, id, delta) {
     p = participants[id]
     if (p[0] != 0) {
         return 0
@@ -37,7 +37,7 @@ func canCommit3pc(participants, id, delta) {
     return 1
 }
 
-func sendPreCommit(participants, id) {
+function sendPreCommit(participants, id) {
     p = participants[id]
     if (p[0] == 1) {
         p[0] = 2
@@ -49,7 +49,7 @@ func sendPreCommit(participants, id) {
     return 0
 }
 
-func sendDoCommit(participants, id) {
+function sendDoCommit(participants, id) {
     p = participants[id]
     if (p[0] == 2) {
         p[1] = p[1] + p[2]
@@ -63,7 +63,7 @@ func sendDoCommit(participants, id) {
     return 0
 }
 
-func sendAbort3pc(participants, id) {
+function sendAbort3pc(participants, id) {
     p = participants[id]
     if (p[0] == 0 || p[0] == 1) {
         p[0] = 4
@@ -76,7 +76,7 @@ func sendAbort3pc(participants, id) {
     return 0
 }
 
-func runPreparePhase3pc(participants, deltas, downFlags) {
+function runPreparePhase3pc(participants, deltas, downFlags) {
     allYes = 1
     yesVotes = 0
     i = 0
@@ -95,7 +95,7 @@ func runPreparePhase3pc(participants, deltas, downFlags) {
     return [allYes, yesVotes]
 }
 
-func runThreePhaseCommit(participants, deltas, downFlags) {
+function runThreePhaseCommit(participants, deltas, downFlags) {
     phase = runPreparePhase3pc(participants, deltas, downFlags)
     if (phase[0] == 0) {
         aborted = 0
@@ -129,7 +129,7 @@ func runThreePhaseCommit(participants, deltas, downFlags) {
     return [1, phase[1], preAcks, commits]
 }
 
-func recoverCoordinator3pc(participants, ids) {
+function recoverCoordinator3pc(participants, ids) {
     committedSeen = 0
     precommittedSeen = 0
     i = 0
@@ -173,7 +173,7 @@ func recoverCoordinator3pc(participants, ids) {
     return [0, aborted, 0]
 }
 
-func allStates3pc(participants, target) {
+function allStates3pc(participants, target) {
     i = 0
     while (i < participants.size()) {
         if (participants[i][0] != target) {

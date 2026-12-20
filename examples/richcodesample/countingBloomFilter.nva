@@ -1,10 +1,10 @@
 // Counting Bloom Filter supporting insertions, deletions, and membership queries
 
-func cbfHash(key, seed, size) {
+function cbfHash(key, seed, size) {
     return ((key * seed + 17) % 1000003) % size
 }
 
-func createCBF(size) {
+function createCBF(size) {
     counters = []
     i = 0
     while (i < size) {
@@ -14,7 +14,7 @@ func createCBF(size) {
     return [counters, size, [31, 53, 97]]
 }
 
-func addCBF(cbf, key) {
+function addCBF(cbf, key) {
     counters = cbf[0]
     size = cbf[1]
     seeds = cbf[2]
@@ -26,7 +26,7 @@ func addCBF(cbf, key) {
     }
 }
 
-func removeCBF(cbf, key) {
+function removeCBF(cbf, key) {
     counters = cbf[0]
     size = cbf[1]
     seeds = cbf[2]
@@ -40,7 +40,7 @@ func removeCBF(cbf, key) {
     }
 }
 
-func containsCBF(cbf, key) {
+function containsCBF(cbf, key) {
     counters = cbf[0]
     size = cbf[1]
     seeds = cbf[2]

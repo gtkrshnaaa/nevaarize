@@ -10,7 +10,7 @@ indeg = [0, 1, 1, 2]
 vis = [0, 0, 0, 0]
 totalOrders = 0
 
-func enumTopo(depth) {
+function enumTopo(depth) {
     if (depth == n) {
         totalOrders = totalOrders + 1
         return 1

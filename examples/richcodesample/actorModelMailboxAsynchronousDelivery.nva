@@ -7,7 +7,7 @@ import stdlib time as t
 print("=== Nevaarize Actor Model Mailbox Delivery ===")
 suiteStartTime = t.millis()
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     n = arr.size()
     if (idx < 0 || idx >= n) {
         return 0
@@ -21,7 +21,7 @@ func removeAt(arr, idx) {
     return 1
 }
 
-func createActorEngine(actorCount) {
+function createActorEngine(actorCount) {
     mailboxes = []
     states = []
     i = 0
@@ -33,7 +33,7 @@ func createActorEngine(actorCount) {
     return [mailboxes, states, [], [], []]
 }
 
-func actorSend(engine, target, msg) {
+function actorSend(engine, target, msg) {
     mailboxes = engine[0]
     if (target < 0 || target >= mailboxes.size()) {
         return false
@@ -42,7 +42,7 @@ func actorSend(engine, target, msg) {
     return true
 }
 
-func actorStep(engine, actorId) {
+function actorStep(engine, actorId) {
     mailboxes = engine[0]
     if (actorId < 0 || actorId >= mailboxes.size()) {
         return false
@@ -68,7 +68,7 @@ func actorStep(engine, actorId) {
     return true
 }
 
-func runActorEngine(engine, maxRounds) {
+function runActorEngine(engine, maxRounds) {
     total = 0
     actorCount = engine[0].size()
     active = true

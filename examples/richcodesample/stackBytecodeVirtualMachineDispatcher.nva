@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Stack-based bytecode VM dispatcher: PUSH, ADD, MUL, HALT
-func runStackVM(code) {
+function runStackVM(code) {
     stack = []
     ip = 0
     while (ip < code.length()) {

@@ -1,10 +1,10 @@
 // Composite Trapezoidal Numerical Quadrature on Uniform Grid
 
-func fQuad(x) {
+function fQuad(x) {
     return x * x * x + 2.0 * x
 }
 
-func trapezoidal(a, b, n) {
+function trapezoidal(a, b, n) {
     h = (b - a) / n
     sumVal = 0.5 * (fQuad(a) + fQuad(b))
     i = 1

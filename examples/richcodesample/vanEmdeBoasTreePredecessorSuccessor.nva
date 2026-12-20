@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize Van Emde Boas Tree Suite ===")
 suiteStartTime = t.millis()
 
-func getLowerSqrt(u) {
+function getLowerSqrt(u) {
     if (u == 256) {
         return 16
     }
@@ -32,12 +32,12 @@ func getLowerSqrt(u) {
     return root
 }
 
-func getUpperSqrt(u) {
+function getUpperSqrt(u) {
     low = getLowerSqrt(u)
     return u / low
 }
 
-func createVebArena() {
+function createVebArena() {
     vU = []
     vMin = []
     vMax = []
@@ -46,7 +46,7 @@ func createVebArena() {
     return [vU, vMin, vMax, vSummary, vClusters]
 }
 
-func allocVebNode(arena, u) {
+function allocVebNode(arena, u) {
     nodeId = arena[0].size()
     arena[0].push(u)
     arena[1].push(-1)
@@ -74,15 +74,15 @@ func allocVebNode(arena, u) {
     return nodeId
 }
 
-func vebMin(arena, node) {
+function vebMin(arena, node) {
     return arena[1][node]
 }
 
-func vebMax(arena, node) {
+function vebMax(arena, node) {
     return arena[2][node]
 }
 
-func vebMember(arena, node, x) {
+function vebMember(arena, node, x) {
     u = arena[0][node]
     minVal = arena[1][node]
     maxVal = arena[2][node]
@@ -108,7 +108,7 @@ func vebMember(arena, node, x) {
     return vebMember(arena, cNode, l)
 }
 
-func vebInsert(arena, node, x) {
+function vebInsert(arena, node, x) {
     minVal = arena[1][node]
 
     if (minVal == -1) {
@@ -152,7 +152,7 @@ func vebInsert(arena, node, x) {
     return 1
 }
 
-func vebSuccessor(arena, node, x) {
+function vebSuccessor(arena, node, x) {
     u = arena[0][node]
     minVal = arena[1][node]
     maxVal = arena[2][node]
@@ -193,7 +193,7 @@ func vebSuccessor(arena, node, x) {
     return succCluster * lowSqrt + offset
 }
 
-func vebPredecessor(arena, node, x) {
+function vebPredecessor(arena, node, x) {
     u = arena[0][node]
     minVal = arena[1][node]
     maxVal = arena[2][node]
@@ -237,7 +237,7 @@ func vebPredecessor(arena, node, x) {
     return predCluster * lowSqrt + offset
 }
 
-func vebDelete(arena, node, x) {
+function vebDelete(arena, node, x) {
     minVal = arena[1][node]
     maxVal = arena[2][node]
 

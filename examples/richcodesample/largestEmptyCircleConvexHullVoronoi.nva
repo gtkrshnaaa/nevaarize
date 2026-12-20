@@ -1,6 +1,6 @@
 // Largest Empty Circle Inside Convex Hull (grid search over hull)
 
-func testLargestEmptyCircle() {
+function testLargestEmptyCircle() {
     // 4 sites at corners of [0, 4] x [0, 4]: (0,0), (4,0), (4,4), (0,4)
     // Largest empty circle inside hull is centered at (2, 2) with rSq = 8
     sx = [0, 4, 4, 0]

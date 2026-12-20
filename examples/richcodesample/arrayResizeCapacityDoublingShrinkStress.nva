@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Dynamic Array Capacity Doubling and Shrink ===")
 
-func createDynArray(initialCapacity) {
+function createDynArray(initialCapacity) {
     cap = initialCapacity
     if (cap < 1) {
         cap = 1
@@ -16,14 +16,14 @@ func createDynArray(initialCapacity) {
     return [data, cap, 0, 0, 0]
 }
 
-func dynGet(d, idx) {
+function dynGet(d, idx) {
     if (idx < 0 || idx >= d[2]) {
         return -1
     }
     return d[0][idx]
 }
 
-func dynPush(d, val) {
+function dynPush(d, val) {
     data = d[0]
     length = d[2]
     cap = d[1]
@@ -40,7 +40,7 @@ func dynPush(d, val) {
     return d[2]
 }
 
-func dynPop(d) {
+function dynPop(d) {
     length = d[2]
     if (length == 0) {
         return -1

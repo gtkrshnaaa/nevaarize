@@ -4,12 +4,12 @@ suiteStartTime = t.millis()
 // Rule-based optimizer pass pushing filter predicates below join and project operators
 print("=== Nevaarize Predicate Pushdown Rule Optimizer Pass ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func colIndex(cols, name) {
+function colIndex(cols, name) {
     i = 0
     while (i < cols.size()) {
         if (cols[i] == name) { return i }
@@ -18,7 +18,7 @@ func colIndex(cols, name) {
     return -1
 }
 
-func containsStr(arr, val) {
+function containsStr(arr, val) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == val) { return 1 }
@@ -27,7 +27,7 @@ func containsStr(arr, val) {
     return 0
 }
 
-func concatArrays(a, b) {
+function concatArrays(a, b) {
     out = []
     i = 0
     while (i < a.size()) {
@@ -42,7 +42,7 @@ func concatArrays(a, b) {
     return out
 }
 
-func schema(node) {
+function schema(node) {
     tag = node[0]
     if (tag == "scan") { return node[2] }
     if (tag == "filter") { return schema(node[2]) }
@@ -50,7 +50,7 @@ func schema(node) {
     return concatArrays(schema(node[1]), schema(node[2]))
 }
 
-func collectConjuncts(pred, out) {
+function collectConjuncts(pred, out) {
     if (pred[0] == "and") {
         collectConjuncts(pred[1], out)
         collectConjuncts(pred[2], out)
@@ -59,7 +59,7 @@ func collectConjuncts(pred, out) {
     }
 }
 
-func combineConjuncts(list) {
+function combineConjuncts(list) {
     res = list[0]
     i = 1
     while (i < list.size()) {
@@ -69,7 +69,7 @@ func combineConjuncts(list) {
     return res
 }
 
-func collectPredCols(pred, out) {
+function collectPredCols(pred, out) {
     tag = pred[0]
     if (tag == "and") {
         collectPredCols(pred[1], out)
@@ -84,7 +84,7 @@ func collectPredCols(pred, out) {
     out.push(pred[1])
 }
 
-func allColsIn(predCols, cols) {
+function allColsIn(predCols, cols) {
     i = 0
     while (i < predCols.size()) {
         if (containsStr(cols, predCols[i]) == 0) { return 0 }
@@ -93,7 +93,7 @@ func allColsIn(predCols, cols) {
     return 1
 }
 
-func evalPred(pred, cols, row) {
+function evalPred(pred, cols, row) {
     tag = pred[0]
     if (tag == "and") {
         if (evalPred(pred[1], cols, row) == 1 && evalPred(pred[2], cols, row) == 1) { return 1 }
@@ -119,7 +119,7 @@ func evalPred(pred, cols, row) {
     return 0
 }
 
-func evalTree(node, tables) {
+function evalTree(node, tables) {
     tag = node[0]
     if (tag == "scan") {
         return tables[node[1]][1]
@@ -188,7 +188,7 @@ func evalTree(node, tables) {
     return out
 }
 
-func applyFilter(pred, child) {
+function applyFilter(pred, child) {
     tag = child[0]
     if (tag == "filter") {
         return applyFilter(["and", pred, child[1]], child[2])
@@ -243,7 +243,7 @@ func applyFilter(pred, child) {
     return ["filter", pred, child]
 }
 
-func pushdown(node) {
+function pushdown(node) {
     tag = node[0]
     if (tag == "scan") { return ["scan", node[1], node[2]] }
     if (tag == "filter") {
@@ -256,7 +256,7 @@ func pushdown(node) {
     return ["join", pushdown(node[1]), pushdown(node[2])]
 }
 
-func countTag(node, tagName) {
+function countTag(node, tagName) {
     c = 0
     if (node[0] == tagName) { c = 1 }
     if (node[0] == "filter") { return c + countTag(node[2], tagName) }
@@ -265,7 +265,7 @@ func countTag(node, tagName) {
     return c
 }
 
-func rowsEqual(a, b) {
+function rowsEqual(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {

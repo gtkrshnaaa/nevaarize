@@ -7,7 +7,7 @@ px = [0, 2, 1, 2, 0]
 py = [0, 0, 1, 2, 2]
 n = 5
 
-func crossJM(oX, oY, aX, aY, bX, bY) {
+function crossJM(oX, oY, aX, aY, bX, bY) {
     return (aX - oX) * (bY - oY) - (aY - oY) * (bX - oX)
 }
 

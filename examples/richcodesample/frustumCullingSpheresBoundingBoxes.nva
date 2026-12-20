@@ -1,6 +1,6 @@
 // Frustum Culling for Bounding Spheres (plane signed distance)
 
-func testFrustumCulling() {
+function testFrustumCulling() {
     // Frustum planes: x >= -5, x <= 5, z >= 1, z <= 20
     // Sphere 1: center (0, 0, 10), radius 2 -> inside
     // Sphere 2: center (8, 0, 10), radius 2 -> outside (8 - 2 = 6 > 5)

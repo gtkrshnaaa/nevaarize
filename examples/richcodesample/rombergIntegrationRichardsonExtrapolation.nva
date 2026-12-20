@@ -1,10 +1,10 @@
 // Romberg Integration using Richardson Extrapolation
 
-func fRomb(x) {
+function fRomb(x) {
     return x * x * x * x
 }
 
-func romberg(a, b, maxK) {
+function romberg(a, b, maxK) {
     r = []
     i = 0
     while (i < maxK) {

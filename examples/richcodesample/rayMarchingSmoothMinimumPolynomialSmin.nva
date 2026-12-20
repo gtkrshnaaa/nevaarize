@@ -7,47 +7,47 @@ import stdlib math as m
 
 print("=== Nevaarize Ray Marching Polynomial Smooth Minimum ===")
 
-func absF(x) {
+function absF(x) {
     if (x < 0.0) { return -x }
     return x
 }
 
-func clampF(x, lo, hi) {
+function clampF(x, lo, hi) {
     if (x < lo) { return lo }
     if (x > hi) { return hi }
     return x
 }
 
-func minF(a, b) {
+function minF(a, b) {
     if (a < b) { return a }
     return b
 }
 
-func smoothMin(a, b, k) {
+function smoothMin(a, b, k) {
     h = clampF(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
     return b * (1.0 - h) + a * h - k * h * (1.0 - h)
 }
 
-func sphereSdf(px, py, pz, cx, cy, cz, radius) {
+function sphereSdf(px, py, pz, cx, cy, cz, radius) {
     dx = px - cx
     dy = py - cy
     dz = pz - cz
     return m.Sqrt(dx * dx + dy * dy + dz * dz) - radius
 }
 
-func blendSceneSdf(px, py, pz, k) {
+function blendSceneSdf(px, py, pz, k) {
     d1 = sphereSdf(px, py, pz, -0.7, 0.0, 0.0, 1.0)
     d2 = sphereSdf(px, py, pz, 0.7, 0.0, 0.0, 1.0)
     return smoothMin(d1, d2, k)
 }
 
-func sharpSceneSdf(px, py, pz) {
+function sharpSceneSdf(px, py, pz) {
     d1 = sphereSdf(px, py, pz, -0.7, 0.0, 0.0, 1.0)
     d2 = sphereSdf(px, py, pz, 0.7, 0.0, 0.0, 1.0)
     return minF(d1, d2)
 }
 
-func marchBlend(ox, oy, oz, dx, dy, dz, k) {
+function marchBlend(ox, oy, oz, dx, dy, dz, k) {
     tRay = 0.0
     hit = 0
     steps = 0
@@ -66,7 +66,7 @@ func marchBlend(ox, oy, oz, dx, dy, dz, k) {
     return [hit, tRay]
 }
 
-func marchSharp(ox, oy, oz, dx, dy, dz) {
+function marchSharp(ox, oy, oz, dx, dy, dz) {
     tRay = 0.0
     hit = 0
     steps = 0

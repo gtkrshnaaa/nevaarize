@@ -1,6 +1,6 @@
 // ECDSA Sign & Verify Scheme (Toy Curve over F_p)
 
-func modInvSig(a, m) {
+function modInvSig(a, m) {
     t = 0
     newT = 1
     r = m
@@ -19,7 +19,7 @@ func modInvSig(a, m) {
     return t
 }
 
-func ecAddSig(p1, p2, a, p) {
+function ecAddSig(p1, p2, a, p) {
     if (p1[2] == 0) { return p2 }
     if (p2[2] == 0) { return p1 }
     x1 = p1[0]
@@ -42,7 +42,7 @@ func ecAddSig(p1, p2, a, p) {
     return [x3, y3, 1]
 }
 
-func ecMulSig(pt, k, a, p) {
+function ecMulSig(pt, k, a, p) {
     res = [0, 0, 0]
     cur = pt
     e = k

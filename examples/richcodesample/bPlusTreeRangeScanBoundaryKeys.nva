@@ -16,7 +16,7 @@ nodeNext = []
 nodePrev = []
 rootId = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] bPlusTreeRangeScanBoundaryKeys " + label)
@@ -24,7 +24,7 @@ func check(cond, label) {
     return 0
 }
 
-func newNode(isLeaf) {
+function newNode(isLeaf) {
     id = nodeKeys.size()
     nodeKeys.push([])
     nodeChildren.push([])
@@ -34,7 +34,7 @@ func newNode(isLeaf) {
     return id
 }
 
-func sliceArr(arr, start, endExcl) {
+function sliceArr(arr, start, endExcl) {
     res = []
     i = start
     while (i < endExcl) {
@@ -44,7 +44,7 @@ func sliceArr(arr, start, endExcl) {
     return res
 }
 
-func insertAt(arr, value, pos) {
+function insertAt(arr, value, pos) {
     arr.push(value)
     i = arr.size() - 1
     while (i > pos) {
@@ -55,7 +55,7 @@ func insertAt(arr, value, pos) {
     return 0
 }
 
-func findChildIndex(parent, child) {
+function findChildIndex(parent, child) {
     ch = nodeChildren[parent]
     i = 0
     while (i < ch.size()) {
@@ -67,7 +67,7 @@ func findChildIndex(parent, child) {
     return -1
 }
 
-func insertKey(key) {
+function insertKey(key) {
     cur = rootId
     while (nodeLeaf[cur] == 0) {
         ks = nodeKeys[cur]
@@ -149,7 +149,7 @@ func insertKey(key) {
     return 1
 }
 
-func findParent(target) {
+function findParent(target) {
     i = 0
     while (i < nodeLeaf.size()) {
         if (nodeLeaf[i] == 0) {
@@ -167,7 +167,7 @@ func findParent(target) {
     return -1
 }
 
-func findStartLeaf(low) {
+function findStartLeaf(low) {
     cur = rootId
     while (nodeLeaf[cur] == 0) {
         ks = nodeKeys[cur]
@@ -180,7 +180,7 @@ func findStartLeaf(low) {
     return cur
 }
 
-func rangeScan(low, high) {
+function rangeScan(low, high) {
     res = []
     if (low > high) {
         return res
@@ -205,7 +205,7 @@ func rangeScan(low, high) {
     return res
 }
 
-func rangeScanReverse(low, high) {
+function rangeScanReverse(low, high) {
     res = []
     if (low > high) {
         return res
@@ -230,7 +230,7 @@ func rangeScanReverse(low, high) {
     return res
 }
 
-func sumArray(arr) {
+function sumArray(arr) {
     total = 0
     i = 0
     while (i < arr.size()) {
@@ -240,7 +240,7 @@ func sumArray(arr) {
     return total
 }
 
-func checkLeafChain(leafIds) {
+function checkLeafChain(leafIds) {
     cur = findStartLeaf(-1000000)
     prev = -1
     ok = 1

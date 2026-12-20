@@ -1,7 +1,7 @@
 // Broyden's Quasi-Newton Method for 2x2 Nonlinear System:
 // f1(x, y) = x^2 + y^2 - 4 = 0, f2(x, y) = x - y - 0.5 = 0
 
-func evalF(x, y) {
+function evalF(x, y) {
     return [x * x + y * y - 4.0, x - y - 0.5]
 }
 

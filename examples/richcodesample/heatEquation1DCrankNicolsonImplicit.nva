@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // 1D Heat equation via Crank-Nicolson implicit scheme (Thomas tridiagonal solver)
-func thomasSolve(a, b, c, d) {
+function thomasSolve(a, b, c, d) {
     n = b.length()
     cp = []
     dp = []
@@ -36,7 +36,7 @@ func thomasSolve(a, b, c, d) {
     return x
 }
 
-func heatCrankNicolson(n, r, steps) {
+function heatCrankNicolson(n, r, steps) {
     u = [0.0, 0.5, 1.0, 0.5, 0.0]
     m = n - 2
     a = []

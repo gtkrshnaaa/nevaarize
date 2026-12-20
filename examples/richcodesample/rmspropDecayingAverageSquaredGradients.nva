@@ -1,6 +1,6 @@
 // RMSProp Decaying Average of Squared Gradients Optimizer
 
-func sqrtRMS(x) {
+function sqrtRMS(x) {
     if (x <= 0.0) { return 0.0 }
     g = x / 2.0
     if (g < 1.0) { g = 1.0 }

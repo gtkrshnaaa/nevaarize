@@ -1,6 +1,6 @@
 // Plane-Plane Intersection Line Direction & Point
 
-func testPlanePlaneIntersect() {
+function testPlanePlaneIntersect() {
     // Plane 1: z = 2 -> n1 = (0, 0, 1), d1 = 2
     // Plane 2: x = 3 -> n2 = (1, 0, 0), d2 = 3
     // Line direction = n1 x n2 = (0, 1, 0) (along y-axis), point = (3, 0, 2)

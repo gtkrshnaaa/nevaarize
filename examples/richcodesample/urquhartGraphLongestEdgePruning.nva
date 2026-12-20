@@ -1,6 +1,6 @@
 // Urquhart Graph (longest edge removal per Delaunay triangle)
 
-func testUrquhartGraph() {
+function testUrquhartGraph() {
     // Single triangle with squared edge lengths [5, 5, 16] -> longest edge (16) removed -> 2 edges remain
     edgeLenSq = [5, 5, 16]
     removed = [0, 0, 0]

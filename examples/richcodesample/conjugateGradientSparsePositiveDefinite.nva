@@ -1,6 +1,6 @@
 // Conjugate Gradient Method for Symmetric Positive-Definite Linear System Ax = b
 
-func matVecCG(a, v) {
+function matVecCG(a, v) {
     n = v.length
     out = []
     i = 0
@@ -17,7 +17,7 @@ func matVecCG(a, v) {
     return out
 }
 
-func dotCG(u, v) {
+function dotCG(u, v) {
     s = 0.0
     i = 0
     while (i < u.length) { s = s + u[i] * v[i]; i = i + 1 }

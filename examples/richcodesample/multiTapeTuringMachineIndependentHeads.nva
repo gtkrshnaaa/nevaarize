@@ -6,7 +6,7 @@ print("=== Nevaarize Multi-Tape Turing Machine Simulator ===")
 
 failCount = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (cond) {
         print("  ok:", label)
     } else {
@@ -15,7 +15,7 @@ func check(cond, label) {
     }
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -25,11 +25,11 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func makeTransition(state, reads, writes, moves, nextState) {
+function makeTransition(state, reads, writes, moves, nextState) {
     return [state, reads, writes, moves, nextState]
 }
 
-func countSymbol(tape, sym) {
+function countSymbol(tape, sym) {
     total = 0
     i = 0
     while (i < len(tape)) {
@@ -41,7 +41,7 @@ func countSymbol(tape, sym) {
     return total
 }
 
-func tapePrefixEquals(tape, startPos, expected) {
+function tapePrefixEquals(tape, startPos, expected) {
     i = 0
     while (i < len(expected)) {
         if (tape[startPos + i] != expected[i]) {
@@ -55,7 +55,7 @@ func tapePrefixEquals(tape, startPos, expected) {
 // Transition layout: [state, readSymbols, writeSymbols, headMoves, nextState].
 // Read symbol -1 matches any symbol; write symbol -1 keeps the current symbol.
 // Head moves: -1 left, 0 stay, 1 right.
-func runMachine(numTapes, tapeLen, startPos, transitions, initialState, haltState, initialTapes, maxSteps) {
+function runMachine(numTapes, tapeLen, startPos, transitions, initialState, haltState, initialTapes, maxSteps) {
     tapes = []
     heads = []
     tIdx = 0

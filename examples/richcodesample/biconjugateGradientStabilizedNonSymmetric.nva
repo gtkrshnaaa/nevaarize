@@ -1,6 +1,6 @@
 // BiCGSTAB (Biconjugate Gradient Stabilized) for Non-Symmetric Linear Systems
 
-func matVecBiCG(a, v) {
+function matVecBiCG(a, v) {
     out = []
     i = 0
     while (i < 2) {
@@ -10,7 +10,7 @@ func matVecBiCG(a, v) {
     return out
 }
 
-func dotBiCG(u, v) {
+function dotBiCG(u, v) {
     return u[0] * v[0] + u[1] * v[1]
 }
 

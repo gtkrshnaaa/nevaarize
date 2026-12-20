@@ -8,7 +8,7 @@ print("=== Nevaarize TSP 2-Opt Local Search ===")
 px = [0.0, 1.0, 1.0, 0.0]
 py = [0.0, 1.0, 0.0, 1.0]
 
-func distSq(a, b) {
+function distSq(a, b) {
     dx = px[a] - px[b]
     dy = py[a] - py[b]
     return dx * dx + dy * dy

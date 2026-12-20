@@ -1,6 +1,6 @@
 // AES-128 CBC Mode with PKCS#7 Padding
 
-func testAesCbcPkcs7() {
+function testAesCbcPkcs7() {
     // Block size 4, message [65, 66] -> PKCS#7 pad with [2, 2]
     msg = [65, 66]
     padLen = 4 - (msg.length % 4)

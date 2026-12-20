@@ -12,13 +12,13 @@ while (i < numBuckets) {
     i = i + 1
 }
 
-func hashVal(x) {
+function hashVal(x) {
     h = (x * 2654435761 + 1013904223) % 4294967296
     if (h < 0) { h = -h }
     return h
 }
 
-func countLeadingZeros(v) {
+function countLeadingZeros(v) {
     if (v == 0) { return 26 }
     rho = 1
     bit = 1
@@ -32,7 +32,7 @@ func countLeadingZeros(v) {
     return rho
 }
 
-func hllAdd(x) {
+function hllAdd(x) {
     h = hashVal(x)
     idx = h % numBuckets
     w = (h - (h % numBuckets)) / numBuckets
@@ -42,7 +42,7 @@ func hllAdd(x) {
     }
 }
 
-func pow2Neg(r) {
+function pow2Neg(r) {
     res = 1.0
     pIdx = 0
     while (pIdx < r) {
@@ -52,7 +52,7 @@ func pow2Neg(r) {
     return res
 }
 
-func hllEstimate() {
+function hllEstimate() {
     sum = 0.0
     i = 0
     while (i < numBuckets) {

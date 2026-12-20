@@ -1,6 +1,6 @@
 // BLS Aggregate Signature & Pairing Verification (Toy Bilinear Group)
 
-func modPowBLS(base, exp, mod) {
+function modPowBLS(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

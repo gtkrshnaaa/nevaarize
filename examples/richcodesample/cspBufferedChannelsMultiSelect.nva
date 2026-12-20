@@ -6,7 +6,7 @@ import stdlib time as t
 print("=== Nevaarize CSP Buffered Channels And Select ===")
 suiteStartTime = t.millis()
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     n = arr.size()
     if (idx < 0 || idx >= n) {
         return 0
@@ -20,11 +20,11 @@ func removeAt(arr, idx) {
     return 1
 }
 
-func createBufferedChannel(capacity) {
+function createBufferedChannel(capacity) {
     return [capacity, [], [], [], [], []]
 }
 
-func channelSend(chan, senderId, value) {
+function channelSend(chan, senderId, value) {
     receivers = chan[2]
     if (receivers.size() > 0) {
         receiverId = receivers[0]
@@ -41,7 +41,7 @@ func channelSend(chan, senderId, value) {
     return 1
 }
 
-func channelReceive(chan, receiverId) {
+function channelReceive(chan, receiverId) {
     queue = chan[1]
     if (queue.size() > 0) {
         value = queue[0]
@@ -58,7 +58,7 @@ func channelReceive(chan, receiverId) {
     return -1
 }
 
-func selectBranch(channels, branches) {
+function selectBranch(channels, branches) {
     i = 0
     while (i < branches.size()) {
         branch = branches[i]

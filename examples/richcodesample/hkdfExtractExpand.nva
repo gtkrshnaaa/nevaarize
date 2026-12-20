@@ -1,10 +1,10 @@
 // HKDF Extract & Expand (PRK extraction + info-tagged OKM expansion)
 
-func hkdfHash(a, b) {
+function hkdfHash(a, b) {
     return (a * 131 + b * 17 + 7) % 65521
 }
 
-func testHkdf() {
+function testHkdf() {
     ikm = 555
     salt = 123
     prk = hkdfHash(salt, ikm)

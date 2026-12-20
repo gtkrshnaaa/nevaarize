@@ -3,7 +3,7 @@ import stdlib io as io
 // LL(1) Grammar Nullable, FIRST, and FOLLOW sets computation
 // Non-terminals: 0=S, 1=A, 2=B; Terminals: "a"=0, "b"=1, "$"=2
 // Productions: S -> A B, A -> "a" | eps, B -> "b" | eps
-func computeNullableFirstFollow() {
+function computeNullableFirstFollow() {
     nullable = [0, 1, 1]
     // Fixpoint for S -> A B
     if (nullable[1] == 1 && nullable[2] == 1) {

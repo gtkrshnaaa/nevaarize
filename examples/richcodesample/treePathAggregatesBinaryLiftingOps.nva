@@ -7,7 +7,7 @@ print("=== Nevaarize Tree Path Aggregates Binary Lifting ===")
 upPar = [0, 0, 1, 2]
 upMax = [0, 5, 12, 3]
 
-func pathMaxToRoot(u) {
+function pathMaxToRoot(u) {
     mx = 0
     cur = u
     while (cur != 0) {

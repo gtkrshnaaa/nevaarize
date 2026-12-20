@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize Persistent Leftist Heap Suite ===")
 suiteStartTime = t.millis()
 
-func createPersistentLeftistHeap() {
+function createPersistentLeftistHeap() {
     heapKey = []
     heapVal = []
     heapLeft = []
@@ -27,7 +27,7 @@ func createPersistentLeftistHeap() {
     return [heapKey, heapVal, heapLeft, heapRight, heapDist, heapSize, versionRoots, versionParents, versionDescriptions]
 }
 
-func allocHeapNode(heap, key, val, leftChild, rightChild) {
+function allocHeapNode(heap, key, val, leftChild, rightChild) {
     hKey = heap[0]
     hVal = heap[1]
     hLeft = heap[2]
@@ -82,7 +82,7 @@ func allocHeapNode(heap, key, val, leftChild, rightChild) {
     return nodeId
 }
 
-func initPersistentLeftistHeap(heap, initialDesc) {
+function initPersistentLeftistHeap(heap, initialDesc) {
     vRoots = heap[6]
     vParents = heap[7]
     vDescs = heap[8]
@@ -97,7 +97,7 @@ func initPersistentLeftistHeap(heap, initialDesc) {
     return 0
 }
 
-func meldTrees(heap, h1, h2) {
+function meldTrees(heap, h1, h2) {
     if (h1 == -1) {
         return h2
     }
@@ -125,7 +125,7 @@ func meldTrees(heap, h1, h2) {
     return allocHeapNode(heap, keyA, valA, leftA, mergedRight)
 }
 
-func insertElement(heap, baseVersion, key, val, desc) {
+function insertElement(heap, baseVersion, key, val, desc) {
     vRoots = heap[6]
     vParents = heap[7]
     vDescs = heap[8]
@@ -147,7 +147,7 @@ func insertElement(heap, baseVersion, key, val, desc) {
     return newVersionId
 }
 
-func deleteMin(heap, baseVersion, desc) {
+function deleteMin(heap, baseVersion, desc) {
     vRoots = heap[6]
     vParents = heap[7]
     vDescs = heap[8]
@@ -182,7 +182,7 @@ func deleteMin(heap, baseVersion, desc) {
     return newVersionId
 }
 
-func meldHeaps(heap, versionA, versionB, desc) {
+function meldHeaps(heap, versionA, versionB, desc) {
     vRoots = heap[6]
     vParents = heap[7]
     vDescs = heap[8]
@@ -204,7 +204,7 @@ func meldHeaps(heap, versionA, versionB, desc) {
     return newVersionId
 }
 
-func getMinKey(heap, version) {
+function getMinKey(heap, version) {
     vRoots = heap[6]
     if (version < 0 or version >= vRoots.size()) {
         return -1
@@ -217,7 +217,7 @@ func getMinKey(heap, version) {
     return hKey[root]
 }
 
-func getMinVal(heap, version) {
+function getMinVal(heap, version) {
     vRoots = heap[6]
     if (version < 0 or version >= vRoots.size()) {
         return -1
@@ -230,7 +230,7 @@ func getMinVal(heap, version) {
     return hVal[root]
 }
 
-func getHeapSize(heap, version) {
+function getHeapSize(heap, version) {
     vRoots = heap[6]
     if (version < 0 or version >= vRoots.size()) {
         return 0
@@ -243,7 +243,7 @@ func getHeapSize(heap, version) {
     return hSize[root]
 }
 
-func getHeapDist(heap, version) {
+function getHeapDist(heap, version) {
     vRoots = heap[6]
     if (version < 0 or version >= vRoots.size()) {
         return 0
@@ -256,7 +256,7 @@ func getHeapDist(heap, version) {
     return hDist[root]
 }
 
-func isHeapEmpty(heap, version) {
+function isHeapEmpty(heap, version) {
     vRoots = heap[6]
     if (version < 0 or version >= vRoots.size()) {
         return 1
@@ -267,7 +267,7 @@ func isHeapEmpty(heap, version) {
     return 0
 }
 
-func forkTimeline(heap, baseVersion, desc) {
+function forkTimeline(heap, baseVersion, desc) {
     vRoots = heap[6]
     vParents = heap[7]
     vDescs = heap[8]
@@ -286,16 +286,16 @@ func forkTimeline(heap, baseVersion, desc) {
     return newVersionId
 }
 
-func rollbackTo(heap, targetVersion, desc) {
+function rollbackTo(heap, targetVersion, desc) {
     return forkTimeline(heap, targetVersion, desc)
 }
 
-func getVersionCount(heap) {
+function getVersionCount(heap) {
     vRoots = heap[6]
     return vRoots.size()
 }
 
-func getVersionParent(heap, version) {
+function getVersionParent(heap, version) {
     vParents = heap[7]
     if (version < 0 or version >= vParents.size()) {
         return -1
@@ -303,7 +303,7 @@ func getVersionParent(heap, version) {
     return vParents[version]
 }
 
-func getVersionDescription(heap, version) {
+function getVersionDescription(heap, version) {
     vDescs = heap[8]
     if (version < 0 or version >= vDescs.size()) {
         return ""
@@ -311,12 +311,12 @@ func getVersionDescription(heap, version) {
     return vDescs[version]
 }
 
-func getTotalArenaNodes(heap) {
+function getTotalArenaNodes(heap) {
     hKey = heap[0]
     return hKey.size()
 }
 
-func verifyLeftistInvariant(heap, root) {
+function verifyLeftistInvariant(heap, root) {
     if (root == -1) {
         return 1
     }
@@ -373,7 +373,7 @@ func verifyLeftistInvariant(heap, root) {
     return 1
 }
 
-func collectSubtreeKeys(heap, root) {
+function collectSubtreeKeys(heap, root) {
     res = []
     if (root == -1) {
         return res
@@ -401,7 +401,7 @@ func collectSubtreeKeys(heap, root) {
     return res
 }
 
-func extractAllSortedKeys(heap, root) {
+function extractAllSortedKeys(heap, root) {
     res = []
     curr = root
     hKey = heap[0]
@@ -416,7 +416,7 @@ func extractAllSortedKeys(heap, root) {
     return res
 }
 
-func compareIntArrays(arr1, arr2) {
+function compareIntArrays(arr1, arr2) {
     if (arr1.size() != arr2.size()) {
         return 0
     }
@@ -430,7 +430,7 @@ func compareIntArrays(arr1, arr2) {
     return 1
 }
 
-func nextPrng(rng) {
+function nextPrng(rng) {
     val = rng[0]
     val = (val * 1103515245 + 12345) % 2147483648
     if (val < 0) {
@@ -440,7 +440,7 @@ func nextPrng(rng) {
     return val
 }
 
-func copyArray(arr) {
+function copyArray(arr) {
     res = []
     i = 0
     sz = arr.size()
@@ -451,7 +451,7 @@ func copyArray(arr) {
     return res
 }
 
-func insertIntoSortedArray(arr, val) {
+function insertIntoSortedArray(arr, val) {
     res = []
     inserted = 0
     i = 0
@@ -471,7 +471,7 @@ func insertIntoSortedArray(arr, val) {
     return res
 }
 
-func dropFirstElement(arr) {
+function dropFirstElement(arr) {
     res = []
     sz = arr.size()
     if (sz <= 1) {
@@ -485,7 +485,7 @@ func dropFirstElement(arr) {
     return res
 }
 
-func mergeSortedArrays(arr1, arr2) {
+function mergeSortedArrays(arr1, arr2) {
     res = []
     i = 0
     j = 0

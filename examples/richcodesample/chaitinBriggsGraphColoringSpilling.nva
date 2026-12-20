@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Chaitin-Briggs graph coloring register allocation with K=2 colors and spill detection
 // Interference graph: 4 virtual regs, edges [[1,2], [0,2], [0,1,3], [2]]
-func chaitinColor(adj, kColors) {
+function chaitinColor(adj, kColors) {
     n = adj.length()
     removed = []
     deg = []

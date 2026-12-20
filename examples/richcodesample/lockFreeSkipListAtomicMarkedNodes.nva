@@ -3,18 +3,18 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Lock-Free Skip List Atomic Marked Nodes ===")
 
-func createSkipList() {
+function createSkipList() {
     return [[-1], [0], [-1], [-1], [0], [1], 0, 0, 0]
 }
 
-func getNext(state, level, node) {
+function getNext(state, level, node) {
     if (level == 0) {
         return state[2][node]
     }
     return state[3][node]
 }
 
-func setNext(state, level, node, target) {
+function setNext(state, level, node, target) {
     if (level == 0) {
         state[2][node] = target
     } else {
@@ -22,7 +22,7 @@ func setNext(state, level, node, target) {
     }
 }
 
-func casNext(state, level, pred, expected, target) {
+function casNext(state, level, pred, expected, target) {
     if (getNext(state, level, pred) == expected) {
         setNext(state, level, pred, target)
         return 1
@@ -31,7 +31,7 @@ func casNext(state, level, pred, expected, target) {
     return 0
 }
 
-func findPredWithHelp(state, level, key) {
+function findPredWithHelp(state, level, key) {
     curr = 0
     guard = 0
     while (guard < 2000) {
@@ -58,7 +58,7 @@ func findPredWithHelp(state, level, key) {
     return [curr, -1]
 }
 
-func insertKey(state, key, val) {
+function insertKey(state, key, val) {
     guard = 0
     while (guard < 2000) {
         guard = guard + 1
@@ -104,7 +104,7 @@ func insertKey(state, key, val) {
     return 0
 }
 
-func deleteKey(state, key) {
+function deleteKey(state, key) {
     guard = 0
     while (guard < 2000) {
         guard = guard + 1
@@ -120,7 +120,7 @@ func deleteKey(state, key) {
     return 0
 }
 
-func lookupKey(state, key) {
+function lookupKey(state, key) {
     curr = 0
     guard = 0
     while (guard < 2000) {
@@ -149,7 +149,7 @@ func lookupKey(state, key) {
     return -1
 }
 
-func cleanupLevel(state, level) {
+function cleanupLevel(state, level) {
     removed = 0
     curr = 0
     guard = 0
@@ -174,7 +174,7 @@ func cleanupLevel(state, level) {
     return removed
 }
 
-func verifySortedLevel(state, level) {
+function verifySortedLevel(state, level) {
     curr = 0
     prev = -1000000
     count = 0
@@ -199,7 +199,7 @@ func verifySortedLevel(state, level) {
     return count
 }
 
-func rawContainsKey(state, level, key) {
+function rawContainsKey(state, level, key) {
     curr = 0
     guard = 0
     while (guard < 3000) {
@@ -216,7 +216,7 @@ func rawContainsKey(state, level, key) {
     return 0
 }
 
-func verifyPromotedTop(state) {
+function verifyPromotedTop(state) {
     curr = 0
     guard = 0
     while (guard < 3000) {
@@ -233,7 +233,7 @@ func verifyPromotedTop(state) {
     return 1
 }
 
-func collectLevelKeys(state, level) {
+function collectLevelKeys(state, level) {
     keys = []
     curr = 0
     guard = 0

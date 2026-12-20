@@ -1,6 +1,6 @@
 // Jacobi Eigenvalue Method via Plane Rotations for 2x2 Symmetric Matrix
 
-func sqrtJac(x) {
+function sqrtJac(x) {
     if (x <= 0.0) { return 0.0 }
     g = x / 2.0
     if (g < 1.0) { g = 1.0 }

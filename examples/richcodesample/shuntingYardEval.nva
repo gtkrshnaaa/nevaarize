@@ -21,7 +21,7 @@ tokens = [tokLparen, 3, tokPlus, 5, tokRparen, tokMul, 2, tokMinus, 8, tokDiv, 4
 numTokens = tokens.length()
 
 // Precedence helper
-func getPrecedence(opTok) {
+function getPrecedence(opTok) {
     if (opTok == -3 or opTok == -4) {
         return 2 // * and /
     }

@@ -4,7 +4,7 @@ import stdlib time as t
 print("=== Nevaarize Bytecode Stack Type Verifier ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
@@ -24,7 +24,7 @@ opRetBool = 11
 typeInt = 1
 typeBool = 2
 
-func verifyBytecode(program) {
+function verifyBytecode(program) {
     errors = []
     n = program.size()
     if (n == 0) {

@@ -1,6 +1,6 @@
 // LZ77 Sliding Window Compression Tokens (offset, length, next)
 
-func testLz77() {
+function testLz77() {
     // Input: [1, 2, 1, 2, 3]
     // Find longest match in sliding window at pos = 2: matches [1, 2] at offset 2, length 2
     s = [1, 2, 1, 2, 3]

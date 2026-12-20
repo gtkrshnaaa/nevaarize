@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize Double Metaphone Phonetic Dictionary Index ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -14,7 +14,7 @@ func check(cond, label) {
     return 0
 }
 
-func upperText(name) {
+function upperText(name) {
     out = ""
     lowerAlpha = "abcdefghijklmnopqrstuvwxyz"
     upperAlpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -33,11 +33,11 @@ func upperText(name) {
     return out
 }
 
-func isVowelChar(ch) {
+function isVowelChar(ch) {
     return s.indexOf("AEIOU", ch) >= 0
 }
 
-func appendSeq(curr, seq) {
+function appendSeq(curr, seq) {
     out = curr
     i = 0
     while (i < s.length(seq)) {
@@ -50,7 +50,7 @@ func appendSeq(curr, seq) {
     return out
 }
 
-func encodeDoubleMetaphone(name) {
+function encodeDoubleMetaphone(name) {
     norm = upperText(name)
     n = s.length(norm)
     if (n == 0) {
@@ -188,7 +188,7 @@ func encodeDoubleMetaphone(name) {
     return [primary, secondary]
 }
 
-func addCodeIndex(codeIndex, code, name) {
+function addCodeIndex(codeIndex, code, name) {
     if (codeIndex.has(code)) {
         bucket = codeIndex[code]
         bucket.push(name)
@@ -198,7 +198,7 @@ func addCodeIndex(codeIndex, code, name) {
     }
 }
 
-func indexPerson(codeIndex, name) {
+function indexPerson(codeIndex, name) {
     codes = encodeDoubleMetaphone(name)
     addCodeIndex(codeIndex, codes[0], name)
     if (codes[1] != codes[0]) {
@@ -206,7 +206,7 @@ func indexPerson(codeIndex, name) {
     }
 }
 
-func lookupName(codeIndex, name) {
+function lookupName(codeIndex, name) {
     codes = encodeDoubleMetaphone(name)
     seen = {}
     result = []
@@ -230,7 +230,7 @@ func lookupName(codeIndex, name) {
     return result
 }
 
-func containsString(arr, target) {
+function containsString(arr, target) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == target) {

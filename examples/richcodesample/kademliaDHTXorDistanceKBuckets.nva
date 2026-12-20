@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Kademlia DHT XOR Distance KBuckets ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -14,7 +14,7 @@ func check(cond, label) {
 }
 
 // Bitwise XOR computed without bitwise syntax to keep arithmetic portable.
-func xorInt(a, b) {
+function xorInt(a, b) {
     res = 0
     place = 1
     x = a
@@ -32,7 +32,7 @@ func xorInt(a, b) {
     return res
 }
 
-func bitAt(x, bit) {
+function bitAt(x, bit) {
     p = 1
     bitIdx = 0
     while (bitIdx < bit) {
@@ -44,7 +44,7 @@ func bitAt(x, bit) {
 }
 
 // Bucket index equals shared prefix length from most significant bit.
-func kadBucketIndex(refId, nodeId, m) {
+function kadBucketIndex(refId, nodeId, m) {
     if (refId == nodeId) {
         return -1
     }
@@ -58,7 +58,7 @@ func kadBucketIndex(refId, nodeId, m) {
     return -1
 }
 
-func kadNewTable(newSelfId, m) {
+function kadNewTable(newSelfId, m) {
     buckets = []
     newIdx = 0
     while (newIdx < m) {
@@ -70,7 +70,7 @@ func kadNewTable(newSelfId, m) {
 
 // Inserts a node into its prefix bucket. Existing node refreshes position.
 // Full bucket retains the k closest nodes by XOR distance to self.
-func kadInsert(table, nodeId, k, m) {
+function kadInsert(table, nodeId, k, m) {
     insertSelfId = table[0]
     buckets = table[1]
     if (nodeId == insertSelfId) {
@@ -130,7 +130,7 @@ func kadInsert(table, nodeId, k, m) {
     return 0
 }
 
-func kadAllNodes(table) {
+function kadAllNodes(table) {
     res = []
     buckets = table[1]
     scanIdx = 0
@@ -146,7 +146,7 @@ func kadAllNodes(table) {
     return res
 }
 
-func kadSortByDistance(nodes, targetId) {
+function kadSortByDistance(nodes, targetId) {
     res = []
     sortIdx = 0
     while (sortIdx < nodes.size()) {
@@ -173,7 +173,7 @@ func kadSortByDistance(nodes, targetId) {
     return res
 }
 
-func kadClosest(table, targetId, count, m) {
+function kadClosest(table, targetId, count, m) {
     nodes = kadAllNodes(table)
     sortedNodes = kadSortByDistance(nodes, targetId)
     out = []
@@ -189,7 +189,7 @@ func kadClosest(table, targetId, count, m) {
     return out
 }
 
-func kadRouteNext(table, targetId, m) {
+function kadRouteNext(table, targetId, m) {
     closest = kadClosest(table, targetId, 1, m)
     if (closest.size() == 0) {
         return -1
@@ -197,7 +197,7 @@ func kadRouteNext(table, targetId, m) {
     return closest[0]
 }
 
-func nodeInList(list, node) {
+function nodeInList(list, node) {
     listIdx = 0
     while (listIdx < list.size()) {
         if (list[listIdx] == node) {

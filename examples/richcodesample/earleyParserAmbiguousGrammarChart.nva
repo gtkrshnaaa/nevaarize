@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Earley chart parser for ambiguous grammar: E -> E + E | "a"
 // Chart[i] holds items [prodId, dot, origin]
-func addItem(chartSet, prodId, dot, origin) {
+function addItem(chartSet, prodId, dot, origin) {
     i = 0
     while (i < chartSet.length()) {
         it = chartSet[i]
@@ -15,7 +15,7 @@ func addItem(chartSet, prodId, dot, origin) {
     return 1
 }
 
-func earleyRecognize(tokens) {
+function earleyRecognize(tokens) {
     n = tokens.length()
     chart = []
     i = 0

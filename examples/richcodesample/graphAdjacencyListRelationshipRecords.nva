@@ -4,7 +4,7 @@ suiteStartTime = t.millis()
 // Graph database adjacency list storage managing directed relationship records.
 print("=== Nevaarize Graph Adjacency List Relationship Records ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -20,7 +20,7 @@ gRels = []
 gRelProps = {}
 
 // Read-before-reassign updates global state under lexical shadowing rules.
-func graphReset(nodeCount) {
+function graphReset(nodeCount) {
     gNodeCount = gNodeCount
     gNodeCount = nodeCount
     gOutIndex = gOutIndex
@@ -39,7 +39,7 @@ func graphReset(nodeCount) {
     gRelProps = {}
 }
 
-func graphValidNode(nodeId) {
+function graphValidNode(nodeId) {
     if (nodeId < 0 || nodeId >= gNodeCount) {
         return 0
     }
@@ -47,7 +47,7 @@ func graphValidNode(nodeId) {
 }
 
 // Relationship record layout: [relId, fromId, toId, relType, weight, activeFlag].
-func addRelationship(fromId, toId, relType, weight) {
+function addRelationship(fromId, toId, relType, weight) {
     if (graphValidNode(fromId) == 0 || graphValidNode(toId) == 0) {
         return -1
     }
@@ -59,14 +59,14 @@ func addRelationship(fromId, toId, relType, weight) {
     return relId
 }
 
-func relationActive(relId) {
+function relationActive(relId) {
     if (relId < 0 || relId >= gRels.size()) {
         return 0
     }
     return gRels[relId][5]
 }
 
-func deleteRelationship(relId) {
+function deleteRelationship(relId) {
     if (relationActive(relId) == 0) {
         return 0
     }
@@ -75,7 +75,7 @@ func deleteRelationship(relId) {
     return 1
 }
 
-func activeRelationshipCount() {
+function activeRelationshipCount() {
     count = 0
     i = 0
     while (i < gRels.size()) {
@@ -87,7 +87,7 @@ func activeRelationshipCount() {
     return count
 }
 
-func outNeighbors(nodeId) {
+function outNeighbors(nodeId) {
     result = []
     if (graphValidNode(nodeId) == 0) {
         return result
@@ -104,7 +104,7 @@ func outNeighbors(nodeId) {
     return result
 }
 
-func inNeighbors(nodeId) {
+function inNeighbors(nodeId) {
     result = []
     if (graphValidNode(nodeId) == 0) {
         return result
@@ -121,7 +121,7 @@ func inNeighbors(nodeId) {
     return result
 }
 
-func outByType(nodeId, relType) {
+function outByType(nodeId, relType) {
     result = []
     if (graphValidNode(nodeId) == 0) {
         return result
@@ -138,7 +138,7 @@ func outByType(nodeId, relType) {
     return result
 }
 
-func inByType(nodeId, relType) {
+function inByType(nodeId, relType) {
     result = []
     if (graphValidNode(nodeId) == 0) {
         return result
@@ -155,7 +155,7 @@ func inByType(nodeId, relType) {
     return result
 }
 
-func setRelProperty(relId, key, value) {
+function setRelProperty(relId, key, value) {
     if (relationActive(relId) == 0) {
         return 0
     }
@@ -165,7 +165,7 @@ func setRelProperty(relId, key, value) {
     return 1
 }
 
-func relProperty(relId, key) {
+function relProperty(relId, key) {
     if (relId < 0 || relId >= gRels.size()) {
         return -999
     }
@@ -176,7 +176,7 @@ func relProperty(relId, key) {
     return props[key]
 }
 
-func arrayEquals(a, b) {
+function arrayEquals(a, b) {
     if (a.size() != b.size()) {
         return 0
     }

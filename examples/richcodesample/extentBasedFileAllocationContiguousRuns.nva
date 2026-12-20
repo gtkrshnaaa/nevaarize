@@ -10,7 +10,7 @@ print("=== Nevaarize Extent Based File Allocation Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] extentBasedFileAllocationContiguousRuns " + label)
@@ -18,7 +18,7 @@ func check(cond, label) {
     return 0
 }
 
-func removeAt(list, idx) {
+function removeAt(list, idx) {
     if (idx < 0 || idx >= list.size()) {
         return 0
     }
@@ -31,7 +31,7 @@ func removeAt(list, idx) {
     return 1
 }
 
-func createExtentFs(blockCount) {
+function createExtentFs(blockCount) {
     bitmap = []
     reserved = []
     i = 0
@@ -43,7 +43,7 @@ func createExtentFs(blockCount) {
     return [bitmap, [], blockCount, reserved]
 }
 
-func setBlocks(bitmap, start, count, value) {
+function setBlocks(bitmap, start, count, value) {
     if (start < 0 || count < 0 || start + count > bitmap.size()) {
         return 0
     }
@@ -55,13 +55,13 @@ func setBlocks(bitmap, start, count, value) {
     return 1
 }
 
-func reserveBlocks(fs, start, count) {
+function reserveBlocks(fs, start, count) {
     setBlocks(fs[0], start, count, 1)
     setBlocks(fs[3], start, count, 1)
     return 1
 }
 
-func copyBitmap(bitmap) {
+function copyBitmap(bitmap) {
     out = []
     i = 0
     while (i < bitmap.size()) {
@@ -71,7 +71,7 @@ func copyBitmap(bitmap) {
     return out
 }
 
-func sameBitmap(a, b) {
+function sameBitmap(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -85,7 +85,7 @@ func sameBitmap(a, b) {
     return 1
 }
 
-func countBitmapOnes(bitmap) {
+function countBitmapOnes(bitmap) {
     total = 0
     i = 0
     while (i < bitmap.size()) {
@@ -97,7 +97,7 @@ func countBitmapOnes(bitmap) {
     return total
 }
 
-func allocateFile(fs, size) {
+function allocateFile(fs, size) {
     if (size < 0) {
         return -1
     }
@@ -162,7 +162,7 @@ func allocateFile(fs, size) {
     return id
 }
 
-func freeFile(fs, fileId) {
+function freeFile(fs, fileId) {
     files = fs[1]
     if (fileId < 0 || fileId >= files.size()) {
         return -1
@@ -183,7 +183,7 @@ func freeFile(fs, fileId) {
     return 1
 }
 
-func totalExtentBlocks(entry) {
+function totalExtentBlocks(entry) {
     total = 0
     e = 0
     extents = entry[1]
@@ -194,7 +194,7 @@ func totalExtentBlocks(entry) {
     return total
 }
 
-func validateExtentFs(fs) {
+function validateExtentFs(fs) {
     bitmap = fs[0]
     files = fs[1]
     n = fs[2]

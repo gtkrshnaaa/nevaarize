@@ -1,6 +1,6 @@
 // Gauss-Jordan Matrix Inversion (2x2 and 3x3)
 
-func invertMatrix(a, n) {
+function invertMatrix(a, n) {
     aug = []
     i = 0
     while (i < n) {

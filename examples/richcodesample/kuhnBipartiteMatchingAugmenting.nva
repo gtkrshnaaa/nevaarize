@@ -7,7 +7,7 @@ print("=== Nevaarize Kuhn's Bipartite Matching ===")
 adj = [[0, 1], [0], [1, 2]]
 matchR = [-1, -1, -1]
 
-func tryKuhn(u, seen) {
+function tryKuhn(u, seen) {
     neighbors = adj[u]
     idx = 0
     while (idx < len(neighbors)) {

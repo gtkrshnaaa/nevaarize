@@ -1,6 +1,6 @@
 // Straight Skeleton Motorcycle Graph Simulation (bisector collision time)
 
-func testStraightSkeleton() {
+function testStraightSkeleton() {
     // Square [0, 6] x [0, 6] shrinking inward at unit speed
     // All 4 edges collapse simultaneously at t = 3.0 at center (3, 3)
     width = 6.0

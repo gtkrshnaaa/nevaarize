@@ -1,6 +1,6 @@
 // MD5 Digest Legacy (4-word ABCD state compression)
 
-func testMd5() {
+function testMd5() {
     a = 26425
     b = 61257
     c = 39110

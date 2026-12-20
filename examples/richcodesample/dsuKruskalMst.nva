@@ -45,7 +45,7 @@ while (i < numEdges) {
 dsuParent = [0, 1, 2, 3, 4, 5]
 dsuRank = [0, 0, 0, 0, 0, 0]
 
-func findRoot(node, parent) {
+function findRoot(node, parent) {
     curr = node
     while (parent[curr] != curr) {
         curr = parent[curr]
@@ -60,7 +60,7 @@ func findRoot(node, parent) {
     return curr
 }
 
-func unionSets(u, v, parent, rank) {
+function unionSets(u, v, parent, rank) {
     rootU = findRoot(u, parent)
     rootV = findRoot(v, parent)
     if (rootU != rootV) {

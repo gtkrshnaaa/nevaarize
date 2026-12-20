@@ -4,7 +4,7 @@
 print("=== Nevaarize Zip Tree ===")
 
 seed = 42
-func geomRank() {
+function geomRank() {
     r = 0
     while (r < 16) {
         seed = (seed * 1103515245 + 12345) % 2147483648
@@ -20,7 +20,7 @@ zRank = []
 zLeft = []
 zRight = []
 
-func newZipNode(k) {
+function newZipNode(k) {
     idx = len(zKey)
     zKey.push(k)
     zRank.push(geomRank())
@@ -29,7 +29,7 @@ func newZipNode(k) {
     return idx
 }
 
-func zipInsert(root, x) {
+function zipInsert(root, x) {
     if (root == -1) { return x }
     if (zKey[x] < zKey[root]) {
         zLeft[root] = zipInsert(zLeft[root], x)
@@ -51,7 +51,7 @@ func zipInsert(root, x) {
     return root
 }
 
-func zipSearch(n, k) {
+function zipSearch(n, k) {
     if (n == -1) { return 0 }
     if (zKey[n] == k) { return 1 }
     if (k < zKey[n]) { return zipSearch(zLeft[n], k) }

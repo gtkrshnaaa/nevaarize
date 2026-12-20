@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Instruction Cache Hot Loop Dispatch Tight While Suite ===")
 
 failureCount = [0]
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", label)

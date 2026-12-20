@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize MinHash Signature Matrix Sparse Binary ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -13,7 +13,7 @@ func check(cond, label) {
     return 0
 }
 
-func sparseSignature(activeRows, coefA, coefB, primeMod, sentinel) {
+function sparseSignature(activeRows, coefA, coefB, primeMod, sentinel) {
     numHashes = coefA.size()
     sig = []
     h = 0
@@ -37,7 +37,7 @@ func sparseSignature(activeRows, coefA, coefB, primeMod, sentinel) {
     return sig
 }
 
-func denseSignature(denseBits, numRows, colId, numCols, coefA, coefB, primeMod, sentinel) {
+function denseSignature(denseBits, numRows, colId, numCols, coefA, coefB, primeMod, sentinel) {
     numHashes = coefA.size()
     sig = []
     h = 0
@@ -62,7 +62,7 @@ func denseSignature(denseBits, numRows, colId, numCols, coefA, coefB, primeMod, 
     return sig
 }
 
-func equalSignature(sigA, sigB) {
+function equalSignature(sigA, sigB) {
     if (sigA.size() != sigB.size()) {
         return 0
     }
@@ -76,7 +76,7 @@ func equalSignature(sigA, sigB) {
     return 1
 }
 
-func estimatedJaccard(sigA, sigB) {
+function estimatedJaccard(sigA, sigB) {
     matches = 0
     i = 0
     while (i < sigA.size()) {
@@ -88,7 +88,7 @@ func estimatedJaccard(sigA, sigB) {
     return matches * 1.0 / sigA.size()
 }
 
-func allSentinel(sig, sentinel) {
+function allSentinel(sig, sentinel) {
     i = 0
     while (i < sig.size()) {
         if (sig[i] != sentinel) {

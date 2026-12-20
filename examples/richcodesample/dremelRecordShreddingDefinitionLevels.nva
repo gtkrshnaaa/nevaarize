@@ -6,18 +6,18 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Dremel Record Shredding Definition Levels Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func makeColumn(defs, reps, vals) {
+function makeColumn(defs, reps, vals) {
     return {"defs": defs, "reps": reps, "vals": vals}
 }
 
-func shredRecord(rec) {
+function shredRecord(rec) {
     cols = {}
 
     idDefs = [0]
@@ -81,7 +81,7 @@ func shredRecord(rec) {
     return cols
 }
 
-func assembleRecord(cols) {
+function assembleRecord(cols) {
     rec = {}
     rec["id"] = cols["id"]["vals"][0]
 
@@ -116,7 +116,7 @@ func assembleRecord(cols) {
     return rec
 }
 
-func recordSummary(rec) {
+function recordSummary(rec) {
     s = "id=" + rec["id"] + ";tags="
     tags = rec["tags"]
     i = 0

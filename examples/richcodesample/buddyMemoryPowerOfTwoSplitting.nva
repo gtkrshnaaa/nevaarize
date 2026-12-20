@@ -8,7 +8,7 @@ print("=== Nevaarize Buddy Memory Allocator Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] buddyMemoryPowerOfTwoSplitting " + label)
@@ -16,7 +16,7 @@ func check(cond, label) {
     return 0
 }
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     if (idx < 0 || idx >= arr.size()) {
         return 0
     }
@@ -29,7 +29,7 @@ func removeAt(arr, idx) {
     return 1
 }
 
-func powerOfTwo(order) {
+function powerOfTwo(order) {
     value = 1
     i = 0
     while (i < order) {
@@ -39,7 +39,7 @@ func powerOfTwo(order) {
     return value
 }
 
-func orderForSize(size) {
+function orderForSize(size) {
     order = 0
     span = 1
     while (span < size) {
@@ -49,7 +49,7 @@ func orderForSize(size) {
     return order
 }
 
-func createBuddy(maxOrder) {
+function createBuddy(maxOrder) {
     capacity = powerOfTwo(maxOrder)
     freeLists = []
     i = 0
@@ -67,7 +67,7 @@ func createBuddy(maxOrder) {
     return [maxOrder, capacity, freeLists, allocated, capacity, 0, 0, 0, 0, 0, 0, 0, 0]
 }
 
-func allocBlock(buddy, requestSize) {
+function allocBlock(buddy, requestSize) {
     if (requestSize <= 0 || requestSize > buddy[1]) {
         buddy[10] = buddy[10] + 1
         return [-1, 0, 0]
@@ -105,7 +105,7 @@ func allocBlock(buddy, requestSize) {
     return [start, neededOrder, blockSize]
 }
 
-func findFreeIndex(list, value) {
+function findFreeIndex(list, value) {
     i = 0
     while (i < list.size()) {
         if (list[i] == value) {
@@ -116,7 +116,7 @@ func findFreeIndex(list, value) {
     return -1
 }
 
-func freeBlock(buddy, handle) {
+function freeBlock(buddy, handle) {
     start = handle[0]
     order = handle[1]
     if (start < 0 || start >= buddy[1] || order < 0 || order > buddy[0]) {
@@ -164,7 +164,7 @@ func freeBlock(buddy, handle) {
     return [currentStart, currentOrder]
 }
 
-func validateBuddy(buddy) {
+function validateBuddy(buddy) {
     capacity = buddy[1]
     owner = []
     i = 0

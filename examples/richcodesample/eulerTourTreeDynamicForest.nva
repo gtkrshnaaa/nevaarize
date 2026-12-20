@@ -1,6 +1,6 @@
 // Euler Tour Tree for Dynamic Forest connectivity & subtree queries
 
-func eulerDFS(adj, u, p, tin, tout, timerRef, tour) {
+function eulerDFS(adj, u, p, tin, tout, timerRef, tour) {
     tin[u] = timerRef[0]
     tour.push(u)
     timerRef[0] = timerRef[0] + 1

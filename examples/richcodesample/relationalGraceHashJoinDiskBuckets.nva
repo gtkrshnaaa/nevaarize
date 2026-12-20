@@ -5,11 +5,11 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Relational Grace Hash Join Suite ===")
 
-func hashBucket(key, bucketCount) {
+function hashBucket(key, bucketCount) {
     return (key * 7 + key / 3) % bucketCount
 }
 
-func graceHashJoin(outer, inner, bucketCount) {
+function graceHashJoin(outer, inner, bucketCount) {
     bCount = bucketCount
     if (bCount <= 0) {
         bCount = 1
@@ -87,7 +87,7 @@ func graceHashJoin(outer, inner, bucketCount) {
     return [results, [diskWrites, bCount, hashTableBuilds, probedRows, emitted, skippedBuckets], outerBuckets, innerBuckets]
 }
 
-func nestedLoopReference(outer, inner) {
+function nestedLoopReference(outer, inner) {
     results = []
     oi = 0
     while (oi < outer.size()) {
@@ -105,7 +105,7 @@ func nestedLoopReference(outer, inner) {
     return results
 }
 
-func sameTuple(a, b) {
+function sameTuple(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -115,7 +115,7 @@ func sameTuple(a, b) {
     return 1
 }
 
-func sameTupleList(a, b) {
+function sameTupleList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -125,7 +125,7 @@ func sameTupleList(a, b) {
     return 1
 }
 
-func sameJoinMultiset(a, b) {
+function sameJoinMultiset(a, b) {
     if (a.size() != b.size()) { return 0 }
     used = []
     i = 0

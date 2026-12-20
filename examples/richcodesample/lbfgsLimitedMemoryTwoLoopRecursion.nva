@@ -2,15 +2,15 @@ import stdlib io as io
 import stdlib math as math
 
 // L-BFGS two-loop recursion on quadratic f(x, y) = (x - 3)^2 + 4*(y + 1)^2
-func grad(x, y) {
+function grad(x, y) {
     return [2.0 * (x - 3.0), 8.0 * (y + 1.0)]
 }
 
-func dot2(a, b) {
+function dot2(a, b) {
     return a[0] * b[0] + a[1] * b[1]
 }
 
-func lbfgsOptimize(x0, y0, m, iters) {
+function lbfgsOptimize(x0, y0, m, iters) {
     x = x0
     y = y0
     sHist = []

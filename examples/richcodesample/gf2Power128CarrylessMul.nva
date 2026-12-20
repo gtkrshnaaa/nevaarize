@@ -1,6 +1,6 @@
 // GF(2^128) Carryless Multiplication (polynomial multiplication without carry)
 
-func testCarrylessMul() {
+function testCarrylessMul() {
     // 8-bit carryless mul: (x^2 + 1) * (x + 1) = x^3 + x^2 + x + 1 -> 5 clmul 3 = 15
     a = 5
     b = 3

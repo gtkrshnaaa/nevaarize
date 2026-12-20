@@ -2,15 +2,15 @@ import stdlib io as io
 import stdlib math as math
 
 // 2D Perlin noise with fade curve and gradient dot products
-func fade(t) {
+function fade(t) {
     return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 }
 
-func lerp(a, b, t) {
+function lerp(a, b, t) {
     return a + t * (b - a)
 }
 
-func grad2(ix, iy, dx, dy) {
+function grad2(ix, iy, dx, dy) {
     h = (ix * 374761393 + iy * 668265263) % 4
     if (h < 0) { h = h + 4 }
     if (h == 0) { return dx + dy }
@@ -19,7 +19,7 @@ func grad2(ix, iy, dx, dy) {
     return -dx - dy
 }
 
-func perlin2D(x, y) {
+function perlin2D(x, y) {
     x0 = math.floor(x)
     y0 = math.floor(y)
     x1 = x0 + 1

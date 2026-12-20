@@ -2,16 +2,16 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Ten Layer Lexical Scope Chain Simulator ===")
 
-func addFrame(frames, parentIdx) {
+function addFrame(frames, parentIdx) {
     frames.push([parentIdx, {}])
     return frames.size() - 1
 }
 
-func defineCell(frames, idx, name, value) {
+function defineCell(frames, idx, name, value) {
     frames[idx][1][name] = [value]
 }
 
-func lookupCell(frames, envIdx, name) {
+function lookupCell(frames, envIdx, name) {
     cur = envIdx
     while (cur != -1) {
         bindings = frames[cur][1]
@@ -23,11 +23,11 @@ func lookupCell(frames, envIdx, name) {
     return []
 }
 
-func makeClosure(envIdx, delta, marker) {
+function makeClosure(envIdx, delta, marker) {
     return [envIdx, delta, marker]
 }
 
-func invokeClosure(frames, closure) {
+function invokeClosure(frames, closure) {
     envIdx = closure[0]
     delta = closure[1]
     marker = closure[2]

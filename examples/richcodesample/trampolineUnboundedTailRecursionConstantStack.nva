@@ -43,46 +43,46 @@ fnIdAddCont = 10
 // [3]: a1 (second argument or continuation extra argument)
 // [4]: a2 (third argument)
 
-func createDone(result) {
+function createDone(result) {
     return [tagDone, 0, result, 0, 0]
 }
 
-func createMore(fnId, a0, a1, a2) {
+function createMore(fnId, a0, a1, a2) {
     return [tagMore, fnId, a0, a1, a2]
 }
 
-func createFlatMap(subBounce, contFnId, extraArg) {
+function createFlatMap(subBounce, contFnId, extraArg) {
     return [tagFlatMap, contFnId, subBounce, extraArg, 0]
 }
 
-func isDone(bounce) {
+function isDone(bounce) {
     if (bounce[0] == tagDone) {
         return true
     }
     return false
 }
 
-func isMore(bounce) {
+function isMore(bounce) {
     if (bounce[0] == tagMore) {
         return true
     }
     return false
 }
 
-func isFlatMap(bounce) {
+function isFlatMap(bounce) {
     if (bounce[0] == tagFlatMap) {
         return true
     }
     return false
 }
 
-func getDoneResult(bounce) {
+function getDoneResult(bounce) {
     return bounce[2]
 }
 
 // --- Thunk Dispatch Registry ---
 
-func dispatchThunk(fnId, a0, a1, a2) {
+function dispatchThunk(fnId, a0, a1, a2) {
     if (fnId == 1) {
         // fnIdSumTail: a0 = n, a1 = acc
         if (a0 <= 0) {
@@ -163,7 +163,7 @@ func dispatchThunk(fnId, a0, a1, a2) {
 
 // --- Trampoline Driver Engine ---
 
-func runTrampoline(initialBounce) {
+function runTrampoline(initialBounce) {
     curr = initialBounce
     contStack = []
     
@@ -191,7 +191,7 @@ func runTrampoline(initialBounce) {
     return curr[2]
 }
 
-func runTrampolineWithTelemetry(initialBounce) {
+function runTrampolineWithTelemetry(initialBounce) {
     curr = initialBounce
     contStack = []
     totalBounces = 0

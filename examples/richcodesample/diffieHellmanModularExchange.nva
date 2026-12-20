@@ -1,6 +1,6 @@
 // Diffie-Hellman Modular Key Exchange
 
-func modPowDH(base, exp, mod) {
+function modPowDH(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

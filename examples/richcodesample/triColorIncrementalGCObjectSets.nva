@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Tri-color incremental GC (0=white, 1=gray, 2=black)
-func triColorGC(refs, roots) {
+function triColorGC(refs, roots) {
     n = refs.length()
     color = []
     i = 0

@@ -1,14 +1,14 @@
 import stdlib io as io
 
 // Pratt top-down operator precedence parser
-func lbp(op) {
+function lbp(op) {
     if (op == "+" || op == "-") { return 10 }
     if (op == "*" || op == "/") { return 20 }
     if (op == "^") { return 30 }
     return 0
 }
 
-func nudVal(tok) {
+function nudVal(tok) {
     if (tok == "2") { return 2 }
     if (tok == "3") { return 3 }
     if (tok == "4") { return 4 }
@@ -16,7 +16,7 @@ func nudVal(tok) {
     return 1
 }
 
-func prattParse(tokens, posRef, minBp) {
+function prattParse(tokens, posRef, minBp) {
     tok = tokens[posRef[0]]
     posRef[0] = posRef[0] + 1
     left = nudVal(tok)

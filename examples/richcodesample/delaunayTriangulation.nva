@@ -15,21 +15,21 @@ import stdlib time as t
 print("=== Nevaarize Bowyer-Watson Delaunay Triangulation ===")
 globalStartTime = t.millis()
 
-func absFloat(v) {
+function absFloat(v) {
     if (v < 0.0) {
         return 0.0 - v
     }
     return v
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
@@ -37,12 +37,12 @@ func maxInt(a, b) {
 }
 
 // Computes 2x signed triangle area (positive for counter-clockwise orientation)
-func triangleAreaSigned2x(ax, ay, bx, by, cx, cy) {
+function triangleAreaSigned2x(ax, ay, bx, by, cx, cy) {
     return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
 }
 
 // Tests whether point P(px, py) lies strictly inside the circumcircle of triangle (A, B, C)
-func isInsideCircumcircle(ax, ay, bx, by, cx, cy, px, py) {
+function isInsideCircumcircle(ax, ay, bx, by, cx, cy, px, py) {
     denom = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
     if (absFloat(denom) < 0.000000001) {
         return 0
@@ -65,7 +65,7 @@ func isInsideCircumcircle(ax, ay, bx, by, cx, cy, px, py) {
     return 0
 }
 
-func runDelaunayTriangulation(inputX, inputY) {
+function runDelaunayTriangulation(inputX, inputY) {
     n = len(inputX)
     if (n < 3) {
         return [[], [], []]
@@ -243,7 +243,7 @@ func runDelaunayTriangulation(inputX, inputY) {
 }
 
 // Verifies that no other input points fall strictly inside any triangle's circumcircle
-func verifyDelaunayCircumcircleCondition(ptsX, ptsY, finalA, finalB, finalC) {
+function verifyDelaunayCircumcircleCondition(ptsX, ptsY, finalA, finalB, finalC) {
     numTriangles = len(finalA)
     numPoints = len(ptsX)
 
@@ -278,7 +278,7 @@ func verifyDelaunayCircumcircleCondition(ptsX, ptsY, finalA, finalB, finalC) {
 }
 
 // Computes sum of triangle areas
-func computeTotalTriangulationArea(ptsX, ptsY, finalA, finalB, finalC) {
+function computeTotalTriangulationArea(ptsX, ptsY, finalA, finalB, finalC) {
     totalArea = 0.0
     t = 0
     while (t < len(finalA)) {
@@ -293,7 +293,7 @@ func computeTotalTriangulationArea(ptsX, ptsY, finalA, finalB, finalC) {
 }
 
 // Compute 2D Convex Hull vertices using Graham Scan to obtain reference domain area
-func computeConvexHullArea(inX, inY) {
+function computeConvexHullArea(inX, inY) {
     n = len(inX)
     if (n < 3) {
         return 0.0
@@ -388,7 +388,7 @@ func computeConvexHullArea(inX, inY) {
     return absFloat(hullArea2x * 0.5)
 }
 
-func verifyDelaunayCase(caseId, label, inX, inY, expectedTriangleCount) {
+function verifyDelaunayCase(caseId, label, inX, inY, expectedTriangleCount) {
     print("--- Test Case " + caseId + ": " + label + " ---")
     print("Input vertices: " + len(inX))
 

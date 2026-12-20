@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // 1D Fast Multipole Method (FMM) approximation for gravitational/Coulomb potential
-func fmm1DPotential(sources, masses, target, pOrder) {
+function fmm1DPotential(sources, masses, target, pOrder) {
     // Partition into two well-separated clusters and expand multipole moments
     center = 0.0
     moments = []

@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Algebraic Simplification Identity Rules Suite ===")
 
-func exprEqual(a, b) {
+function exprEqual(a, b) {
     if (a[0] != b[0]) {
         return 0
     }
@@ -22,7 +22,7 @@ func exprEqual(a, b) {
     return 0
 }
 
-func simplify(expr) {
+function simplify(expr) {
     op = expr[0]
     if (op == "var" || op == "const") {
         return expr
@@ -103,7 +103,7 @@ func simplify(expr) {
     return [op, left, right]
 }
 
-func evalExpr(expr, env) {
+function evalExpr(expr, env) {
     op = expr[0]
     if (op == "var") {
         return env[expr[1]]
@@ -134,7 +134,7 @@ func evalExpr(expr, env) {
     return 0
 }
 
-func hasIdentityPattern(expr) {
+function hasIdentityPattern(expr) {
     op = expr[0]
     if (op == "var" || op == "const") {
         return 0
@@ -181,7 +181,7 @@ func hasIdentityPattern(expr) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

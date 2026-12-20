@@ -23,7 +23,7 @@ import stdlib time as t
 print("=== Nevaarize Manacher Palindromic Substring Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -33,14 +33,14 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func computeManacherRadii(inputStr) {
+function computeManacherRadii(inputStr) {
     n = s.length(inputStr)
     // Transformed length: 2*N + 1
     m = 2 * n + 1
@@ -108,7 +108,7 @@ func computeManacherRadii(inputStr) {
     return p
 }
 
-func intDiv2(x) {
+function intDiv2(x) {
     res = 0
     curr = x
     while (curr >= 2) {
@@ -118,7 +118,7 @@ func intDiv2(x) {
     return res
 }
 
-func findLongestPalindrome(inputStr, p) {
+function findLongestPalindrome(inputStr, p) {
     m = p.size()
     maxRad = 0
     bestCenter = 0
@@ -136,7 +136,7 @@ func findLongestPalindrome(inputStr, p) {
     return [maxRad, startPos]
 }
 
-func countTotalPalindromicSubstrings(p) {
+function countTotalPalindromicSubstrings(p) {
     total = 0
     i = 0
     m = p.size()
@@ -151,7 +151,7 @@ func countTotalPalindromicSubstrings(p) {
     return total
 }
 
-func isSubstringPalindrome(p, l, r) {
+function isSubstringPalindrome(p, l, r) {
     // In transformed coordinates, center is l + r + 1
     c = l + r + 1
     reqLen = r - l + 1
@@ -161,7 +161,7 @@ func isSubstringPalindrome(p, l, r) {
     return false
 }
 
-func findLongestPalindromicPrefix(inputStr, p) {
+function findLongestPalindromicPrefix(inputStr, p) {
     n = s.length(inputStr)
     bestLen = 1
     r = n - 1
@@ -174,7 +174,7 @@ func findLongestPalindromicPrefix(inputStr, p) {
     return s.substring(inputStr, 0, 1)
 }
 
-func findLongestPalindromicSuffix(inputStr, p) {
+function findLongestPalindromicSuffix(inputStr, p) {
     n = s.length(inputStr)
     l = 0
     while (l < n) {
@@ -186,7 +186,7 @@ func findLongestPalindromicSuffix(inputStr, p) {
     return s.substring(inputStr, n - 1, 1)
 }
 
-func runManacherTestCase(testNum, testName, inputStr, expectedMaxLen, expectedTotalPalindromes, expectedPrefixPal, expectedSuffixPal, rangeQueries) {
+function runManacherTestCase(testNum, testName, inputStr, expectedMaxLen, expectedTotalPalindromes, expectedPrefixPal, expectedSuffixPal, rangeQueries) {
     print("Running Test Case " + testNum + ": " + testName + "...")
 
     p = computeManacherRadii(inputStr)

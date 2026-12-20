@@ -1,6 +1,6 @@
 // Schnorr Signature Generation & Verification over Z_p*
 
-func modPowSch(base, exp, mod) {
+function modPowSch(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

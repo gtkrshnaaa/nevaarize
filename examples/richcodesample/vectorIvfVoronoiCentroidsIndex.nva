@@ -4,7 +4,7 @@ suiteStartTime = t.millis()
 // Inverted File vector index partitioning space into Voronoi centroid cells.
 print("=== Nevaarize Vector IVF Voronoi Centroids Index ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -12,21 +12,21 @@ func check(cond, label) {
     return 0
 }
 
-func ivfAbs(x) {
+function ivfAbs(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func ivfApprox(a, b) {
+function ivfApprox(a, b) {
     if (ivfAbs(a - b) <= 0.000001) {
         return 1
     }
     return 0
 }
 
-func ivfCopyVec(v) {
+function ivfCopyVec(v) {
     out = []
     i = 0
     while (i < v.size()) {
@@ -36,7 +36,7 @@ func ivfCopyVec(v) {
     return out
 }
 
-func ivfZeroVec(dim) {
+function ivfZeroVec(dim) {
     out = []
     i = 0
     while (i < dim) {
@@ -46,7 +46,7 @@ func ivfZeroVec(dim) {
     return out
 }
 
-func ivfDistSq(a, b) {
+function ivfDistSq(a, b) {
     sum = 0.0
     i = 0
     while (i < a.size()) {
@@ -57,7 +57,7 @@ func ivfDistSq(a, b) {
     return sum
 }
 
-func ivfNearestCentroid(vector, centroids) {
+function ivfNearestCentroid(vector, centroids) {
     bestIdx = 0
     bestDist = ivfDistSq(vector, centroids[0])
     c = 1
@@ -72,7 +72,7 @@ func ivfNearestCentroid(vector, centroids) {
     return bestIdx
 }
 
-func ivfTrainCentroids(points, k, iterations, initIndices) {
+function ivfTrainCentroids(points, k, iterations, initIndices) {
     centroids = []
     c = 0
     while (c < k) {
@@ -124,7 +124,7 @@ func ivfTrainCentroids(points, k, iterations, initIndices) {
 }
 
 // Returns [centroids, cells]; cells[i] lists vector ids assigned to centroid i.
-func ivfBuildIndex(points, k, iterations, initIndices) {
+function ivfBuildIndex(points, k, iterations, initIndices) {
     centroids = ivfTrainCentroids(points, k, iterations, initIndices)
     cells = []
     c = 0
@@ -141,7 +141,7 @@ func ivfBuildIndex(points, k, iterations, initIndices) {
     return [centroids, cells]
 }
 
-func ivfRankCentroids(query, centroids) {
+function ivfRankCentroids(query, centroids) {
     ranked = []
     c = 0
     while (c < centroids.size()) {
@@ -163,7 +163,7 @@ func ivfRankCentroids(query, centroids) {
 }
 
 // Returns [bestId, bestDistSq].
-func ivfSearch(query, points, centroids, cells, nprobe) {
+function ivfSearch(query, points, centroids, cells, nprobe) {
     if (points.size() == 0 || centroids.size() == 0) {
         return [-1, 0.0]
     }
@@ -200,7 +200,7 @@ func ivfSearch(query, points, centroids, cells, nprobe) {
     return [bestId, bestDist]
 }
 
-func ivfExhaustive(query, points) {
+function ivfExhaustive(query, points) {
     if (points.size() == 0) {
         return [-1, 0.0]
     }
@@ -218,7 +218,7 @@ func ivfExhaustive(query, points) {
     return [bestId, bestDist]
 }
 
-func ivfResultsEqual(a, b) {
+function ivfResultsEqual(a, b) {
     if (a[0] != b[0]) {
         return 0
     }
@@ -228,7 +228,7 @@ func ivfResultsEqual(a, b) {
     return 1
 }
 
-func ivfSlicePoints(points, startIdx, endIdx) {
+function ivfSlicePoints(points, startIdx, endIdx) {
     out = []
     i = startIdx
     while (i < endIdx) {
@@ -238,7 +238,7 @@ func ivfSlicePoints(points, startIdx, endIdx) {
     return out
 }
 
-func arrayEquals(a, b) {
+function arrayEquals(a, b) {
     if (a.size() != b.size()) {
         return 0
     }

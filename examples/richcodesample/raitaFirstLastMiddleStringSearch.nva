@@ -1,6 +1,6 @@
 // Raita First-Last-Middle String Search
 
-func testRaita() {
+function testRaita() {
     pat = [1, 2, 3, 2, 1]
     m = 5
     txt = [0, 1, 2, 3, 2, 1, 0]

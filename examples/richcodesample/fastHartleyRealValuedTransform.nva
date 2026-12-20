@@ -2,7 +2,7 @@
 
 // H[k] = sum_{n=0}^{N-1} x[n] * (cos(2*pi*k*n/N) + sin(2*pi*k*n/N))
 // For N=4, cas(pi/2 * k * n) cycles through [1, 1, -1, -1]
-func fht4(x) {
+function fht4(x) {
     cas = [[1.0, 1.0, 1.0, 1.0],
            [1.0, 1.0, -1.0, -1.0],
            [1.0, -1.0, 1.0, -1.0],

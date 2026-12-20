@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Wireworld Cellular Automaton Logic Gates Suite ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -13,7 +13,7 @@ func check(cond, label) {
     return 0
 }
 
-func makeZeroGrid(rows, cols) {
+function makeZeroGrid(rows, cols) {
     grid = []
     r = 0
     while (r < rows) {
@@ -29,7 +29,7 @@ func makeZeroGrid(rows, cols) {
     return grid
 }
 
-func cloneGrid(grid, rows, cols) {
+function cloneGrid(grid, rows, cols) {
     out = []
     r = 0
     while (r < rows) {
@@ -45,7 +45,7 @@ func cloneGrid(grid, rows, cols) {
     return out
 }
 
-func wireStep(grid, rows, cols) {
+function wireStep(grid, rows, cols) {
     next = []
     r = 0
     while (r < rows) {
@@ -87,7 +87,7 @@ func wireStep(grid, rows, cols) {
     return next
 }
 
-func countHeads(grid, rows, cols) {
+function countHeads(grid, rows, cols) {
     total = 0
     r = 0
     while (r < rows) {

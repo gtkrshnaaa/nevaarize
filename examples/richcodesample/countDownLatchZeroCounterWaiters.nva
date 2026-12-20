@@ -6,11 +6,11 @@ import stdlib time as t
 print("=== Nevaarize CountDownLatch Zero Counter ===")
 suiteStartTime = t.millis()
 
-func createLatch(initialCount) {
+function createLatch(initialCount) {
     return [initialCount, [], 0, []]
 }
 
-func latchAwait(latch, partyId) {
+function latchAwait(latch, partyId) {
     if (latch[0] == 0) {
         latch[2] = 1
         latch[3].push(partyId)
@@ -20,7 +20,7 @@ func latchAwait(latch, partyId) {
     return false
 }
 
-func latchCountDown(latch) {
+function latchCountDown(latch) {
     if (latch[0] <= 0) {
         return 0
     }

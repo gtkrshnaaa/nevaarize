@@ -9,19 +9,19 @@ startTime = t.millis()
 
 // Cross product of vectors OA and OB
 // Returns > 0 for counter-clockwise turn, < 0 for clockwise turn, 0 if collinear
-func crossProduct(ox, oy, ax, ay, bx, by) {
+function crossProduct(ox, oy, ax, ay, bx, by) {
     return (ax - ox) * (by - oy) - (ay - oy) * (bx - ox)
 }
 
 // Squared Euclidean distance between two points
-func distSquared(ax, ay, bx, by) {
+function distSquared(ax, ay, bx, by) {
     dx = bx - ax
     dy = by - ay
     return dx * dx + dy * dy
 }
 
 // Compute 2x area of polygon using Shoelace formula
-func polygonArea2x(hx, hy, hullSize) {
+function polygonArea2x(hx, hy, hullSize) {
     area = 0
     i = 0
     while (i < hullSize) {

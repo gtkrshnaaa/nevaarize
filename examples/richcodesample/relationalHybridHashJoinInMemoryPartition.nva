@@ -5,11 +5,11 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Relational Hybrid Hash Join Suite ===")
 
-func hashBucket(key, bucketCount) {
+function hashBucket(key, bucketCount) {
     return (key * 7 + key / 3) % bucketCount
 }
 
-func hybridHashJoin(outer, inner, bucketCount) {
+function hybridHashJoin(outer, inner, bucketCount) {
     bCount = bucketCount
     if (bCount <= 0) {
         bCount = 1
@@ -124,7 +124,7 @@ func hybridHashJoin(outer, inner, bucketCount) {
     return [results, [bCount, innerDiskWrites, outerDiskWrites, innerDiskWrites + outerDiskWrites, memoryInnerRows, memoryOuterRows.size(), memoryProbes, diskProbes, hashTableBuilds, emitted]]
 }
 
-func nestedLoopReference(outer, inner) {
+function nestedLoopReference(outer, inner) {
     results = []
     oi = 0
     while (oi < outer.size()) {
@@ -142,7 +142,7 @@ func nestedLoopReference(outer, inner) {
     return results
 }
 
-func sameTuple(a, b) {
+function sameTuple(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -152,7 +152,7 @@ func sameTuple(a, b) {
     return 1
 }
 
-func sameTupleList(a, b) {
+function sameTupleList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -162,7 +162,7 @@ func sameTupleList(a, b) {
     return 1
 }
 
-func sameJoinMultiset(a, b) {
+function sameJoinMultiset(a, b) {
     if (a.size() != b.size()) { return 0 }
     used = []
     i = 0

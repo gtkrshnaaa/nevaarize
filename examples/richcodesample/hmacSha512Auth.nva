@@ -1,6 +1,6 @@
 // HMAC-SHA512 Auth (ipad/opad two-pass 64-bit style keyed hash)
 
-func hash512(data) {
+function hash512(data) {
     acc = 146959810
     i = 0
     while (i < data.length) {
@@ -10,7 +10,7 @@ func hash512(data) {
     return acc
 }
 
-func testHmac512() {
+function testHmac512() {
     key = 77
     ipad = (key + 54) % 256
     opad = (key + 92) % 256

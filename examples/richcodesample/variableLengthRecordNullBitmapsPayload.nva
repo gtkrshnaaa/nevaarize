@@ -6,28 +6,28 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Variable Length Record Null Bitmaps Payload Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func bitWeight(pos) {
+function bitWeight(pos) {
     weights = [1, 2, 4, 8, 16, 32, 64, 128]
     return weights[pos]
 }
 
-func readU16(bytes, pos) {
+function readU16(bytes, pos) {
     return bytes[pos] + bytes[pos + 1] * 256
 }
 
-func writeU16(bytes, pos, val) {
+function writeU16(bytes, pos, val) {
     bytes[pos] = val % 256
     bytes[pos + 1] = (val / 256) % 256
 }
 
-func writeInt32(bytes, val) {
+function writeInt32(bytes, val) {
     v = val
     if (v < 0) {
         v = v + 4294967296
@@ -38,7 +38,7 @@ func writeInt32(bytes, val) {
     bytes.push((v / 16777216) % 256)
 }
 
-func readInt32(bytes, pos) {
+function readInt32(bytes, pos) {
     v = bytes[pos] + bytes[pos + 1] * 256 + bytes[pos + 2] * 65536 + bytes[pos + 3] * 16777216
     if (v >= 2147483648) {
         v = v - 4294967296
@@ -46,7 +46,7 @@ func readInt32(bytes, pos) {
     return v
 }
 
-func bytesEqual(a, b) {
+function bytesEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -61,7 +61,7 @@ func bytesEqual(a, b) {
 }
 
 // Fixed schema columns: zero int32 id, one uint8 flag, two blob, three int32 score
-func encodeRecord(values, nullFlags) {
+function encodeRecord(values, nullFlags) {
     n = values.size()
     payloadStart = 2 + n * 2
     bytes = [0, n]
@@ -102,7 +102,7 @@ func encodeRecord(values, nullFlags) {
     return bytes
 }
 
-func decodeRecord(bytes) {
+function decodeRecord(bytes) {
     bitmap = bytes[0]
     n = bytes[1]
     values = []

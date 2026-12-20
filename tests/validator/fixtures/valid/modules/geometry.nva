@@ -3,6 +3,6 @@ struct Box {
     right
 }
 
-func boxSum(box) {
+function boxSum(box) {
     return box.left + box.right
 }

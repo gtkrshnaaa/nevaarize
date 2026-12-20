@@ -6,14 +6,14 @@ print("=== Nevaarize Hill Climbing Random Restarts Optima ===")
 
 failRef = [0]
 
-func check(cond, label, fails) {
+function check(cond, label, fails) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func nextRandom(state) {
+function nextRandom(state) {
     nextVal = (state[0] * 1103515245 + 12345) & 2147483647
     state[0] = nextVal
     return nextVal
@@ -22,7 +22,7 @@ func nextRandom(state) {
 wellCenters = [-12, 2, 15]
 wellOffsets = [1.2, 0.0, 0.8]
 
-func energyAt(x) {
+function energyAt(x) {
     best = 1000000.0
     i = 0
     while (i < wellCenters.size()) {
@@ -36,7 +36,7 @@ func energyAt(x) {
     return best
 }
 
-func climbFrom(startX) {
+function climbFrom(startX) {
     currentX = startX
     currentEnergy = energyAt(currentX)
     steps = 0
@@ -69,7 +69,7 @@ func climbFrom(startX) {
     return [currentX, currentEnergy, steps]
 }
 
-func runRestarts(seedVal, restartCount) {
+function runRestarts(seedVal, restartCount) {
     rng = [seedVal]
     localOptima = {}
     globalBestX = 0

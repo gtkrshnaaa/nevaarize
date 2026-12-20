@@ -1,6 +1,6 @@
 // Suffix Automaton (SAM) State Count & Substring Acceptance
 
-func testSamConstruction() {
+function testSamConstruction() {
     // SAM for "ab" (len 2): 3 states (root 0, state 1 for "a", state 2 for "ab"/"b")
     // Distinct non-empty substrings = sum(len[i] - len[link[i]]) = (1-0) + (2-0) = 3
     len = [0, 1, 2]

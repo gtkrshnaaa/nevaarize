@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Barnes-Hut 2D N-body force approximation using center-of-mass multipole acceptance (theta)
-func barnesHutForce(px, py, mass, targetIdx, theta) {
+function barnesHutForce(px, py, mass, targetIdx, theta) {
     // Compute total cluster mass and center of mass for distant bodies
     n = px.length()
     tx = px[targetIdx]

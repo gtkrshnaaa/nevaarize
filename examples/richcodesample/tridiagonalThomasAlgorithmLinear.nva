@@ -1,6 +1,6 @@
 // Tridiagonal Matrix Algorithm (Thomas Algorithm) O(n) Linear Solver
 
-func thomasSolve(a, b, c, d) {
+function thomasSolve(a, b, c, d) {
     n = d.length
     cp = []
     dp = []

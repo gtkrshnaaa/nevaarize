@@ -1,14 +1,14 @@
 // Dynamic Convex Hull Trick (arbitrary slope insertion & arbitrary x query)
 
-func evalDynLine(line, x) {
+function evalDynLine(line, x) {
     return line[0] * x + line[1]
 }
 
-func addDynLine(lines, m, b) {
+function addDynLine(lines, m, b) {
     lines.push([m, b])
 }
 
-func queryDynCHT(lines, x) {
+function queryDynCHT(lines, x) {
     best = evalDynLine(lines[0], x)
     i = 1
     while (i < lines.length) {

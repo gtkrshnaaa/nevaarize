@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Sparse Conditional Constant Propagation Suite ===")
 
-func meetConst(lattice, dest, val, changed) {
+function meetConst(lattice, dest, val, changed) {
     cur = lattice[dest]
     if (cur[0] == 0) {
         lattice[dest] = [1, val]
@@ -17,7 +17,7 @@ func meetConst(lattice, dest, val, changed) {
     return 0
 }
 
-func meetOver(lattice, dest, changed) {
+function meetOver(lattice, dest, changed) {
     cur = lattice[dest]
     if (cur[0] != 2) {
         lattice[dest] = [2, 0]
@@ -26,7 +26,7 @@ func meetOver(lattice, dest, changed) {
     return 0
 }
 
-func applyBinOp(op, a, b) {
+function applyBinOp(op, a, b) {
     if (op == "add") {
         return a + b
     } elif (op == "sub") {
@@ -42,7 +42,7 @@ func applyBinOp(op, a, b) {
     return 0
 }
 
-func evalInstr(instr, lattice, execEdges, bid, changed) {
+function evalInstr(instr, lattice, execEdges, bid, changed) {
     op = instr[0]
     dest = instr[1]
     if (op == "const") {
@@ -109,7 +109,7 @@ func evalInstr(instr, lattice, execEdges, bid, changed) {
     return 0
 }
 
-func markEdge(fromId, toId, execBlocks, execEdges, changed) {
+function markEdge(fromId, toId, execBlocks, execEdges, changed) {
     key = fromId * 1000 + toId
     if (!execEdges.has(key)) {
         execEdges[key] = 1
@@ -122,7 +122,7 @@ func markEdge(fromId, toId, execBlocks, execEdges, changed) {
     return 0
 }
 
-func runSccp(blocks) {
+function runSccp(blocks) {
     lattice = {}
     i = 0
     while (i < blocks.size()) {
@@ -179,7 +179,7 @@ func runSccp(blocks) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

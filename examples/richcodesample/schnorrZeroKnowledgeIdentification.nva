@@ -1,6 +1,6 @@
 // Schnorr Zero-Knowledge Identification Protocol (Interactive 3-move)
 
-func modPowZKP(base, exp, mod) {
+function modPowZKP(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

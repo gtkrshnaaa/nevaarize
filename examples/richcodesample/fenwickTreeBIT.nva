@@ -11,12 +11,12 @@ treeSize = 8
 bitTree = [0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 // Lowbit function: isolates lowest set bit
-func lowbit(x) {
+function lowbit(x) {
     return x & (0 - x)
 }
 
 // Point update: add delta to element at 1-based index idx
-func bitAdd(idx, delta, tree, n) {
+function bitAdd(idx, delta, tree, n) {
     curr = idx
     while (curr <= n) {
         tree[curr] = tree[curr] + delta
@@ -25,7 +25,7 @@ func bitAdd(idx, delta, tree, n) {
 }
 
 // Prefix sum query: sum of elements from 1 to idx
-func bitQuery(idx, tree) {
+function bitQuery(idx, tree) {
     sumVal = 0
     curr = idx
     while (curr > 0) {

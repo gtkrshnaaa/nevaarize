@@ -1,6 +1,6 @@
 // Pollard's Kangaroo (Lambda) Discrete Log in interval [a, b]
 
-func modPowKang(base, exp, mod) {
+function modPowKang(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -12,7 +12,7 @@ func modPowKang(base, exp, mod) {
     return res
 }
 
-func jumpSize(y) {
+function jumpSize(y) {
     s = 1
     r = y % 4
     i = 0
@@ -23,7 +23,7 @@ func jumpSize(y) {
     return s
 }
 
-func kangarooDLog(g, h, p, a, b) {
+function kangarooDLog(g, h, p, a, b) {
     tameX = b
     tameY = modPowKang(g, b, p)
     steps = 0

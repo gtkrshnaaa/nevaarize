@@ -7,12 +7,12 @@ print("=== Nevaarize S2 Quadtree Hilbert Cell Hierarchy ===")
 piValue = 3.141592653589793
 failures = 0
 
-func absValue(v) {
+function absValue(v) {
     if (v < 0.0) { return -v }
     return v
 }
 
-func powInt(base, exponent) {
+function powInt(base, exponent) {
     powResult = 1
     powIdx = 0
     while (powIdx < exponent) {
@@ -22,7 +22,7 @@ func powInt(base, exponent) {
     return powResult
 }
 
-func latLonToUnit(latDeg, lonDeg) {
+function latLonToUnit(latDeg, lonDeg) {
     latRad = latDeg * piValue / 180.0
     lonRad = lonDeg * piValue / 180.0
     cosLat = m.Cos(latRad)
@@ -32,7 +32,7 @@ func latLonToUnit(latDeg, lonDeg) {
     return [x, y, z]
 }
 
-func latLonToFaceUv(latDeg, lonDeg) {
+function latLonToFaceUv(latDeg, lonDeg) {
     vec = latLonToUnit(latDeg, lonDeg)
     x = vec[0]
     y = vec[1]
@@ -83,7 +83,7 @@ func latLonToFaceUv(latDeg, lonDeg) {
     return [face, u01, v01]
 }
 
-func hilbertD(n, x, y) {
+function hilbertD(n, x, y) {
     xx = x
     yy = y
     d = 0
@@ -114,7 +114,7 @@ func hilbertD(n, x, y) {
     return d
 }
 
-func hilbertD2xy(n, d) {
+function hilbertD2xy(n, d) {
     xx = 0
     yy = 0
     s = 1
@@ -141,7 +141,7 @@ func hilbertD2xy(n, d) {
     return [xx, yy]
 }
 
-func quantize(qV, qLevel) {
+function quantize(qV, qLevel) {
     qN = powInt(2, qLevel)
     qTarget = qV * qN
     qResult = 0
@@ -153,20 +153,20 @@ func quantize(qV, qLevel) {
     return qResult
 }
 
-func cellIdFor(face, cLevel, x, y) {
+function cellIdFor(face, cLevel, x, y) {
     cN = powInt(2, cLevel)
     cD = hilbertD(cN, x, y)
     return face * powInt(4, cLevel) + cD
 }
 
-func cellIdForLatLon(latDeg, lonDeg, llLevel) {
+function cellIdForLatLon(latDeg, lonDeg, llLevel) {
     llProj = latLonToFaceUv(latDeg, lonDeg)
     llXi = quantize(llProj[1], llLevel)
     llYi = quantize(llProj[2], llLevel)
     return cellIdFor(llProj[0], llLevel, llXi, llYi)
 }
 
-func decodeCell(cellId, dcLevel) {
+function decodeCell(cellId, dcLevel) {
     dcP4 = powInt(4, dcLevel)
     dcFace = cellId / dcP4
     dcD = cellId % dcP4
@@ -177,7 +177,7 @@ func decodeCell(cellId, dcLevel) {
     return [dcFace, dcU, dcV, dcXy[0], dcXy[1]]
 }
 
-func pointInDecodedCell(latDeg, lonDeg, cellId, pcLevel) {
+function pointInDecodedCell(latDeg, lonDeg, cellId, pcLevel) {
     pcProj = latLonToFaceUv(latDeg, lonDeg)
     pcXi = quantize(pcProj[1], pcLevel)
     pcYi = quantize(pcProj[2], pcLevel)

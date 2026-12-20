@@ -7,19 +7,19 @@ print("=== Nevaarize Diamond-Square Fractal Heightmap Grid Suite ===")
 
 failures = [0]
 
-func expect(cond, label) {
+function expect(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func nextRand(rng) {
+function nextRand(rng) {
     rng[0] = (rng[0] * 1664525 + 1013904223) % 2147483648
     return rng[0]
 }
 
-func clamp01(v) {
+function clamp01(v) {
     if (v < 0.0) {
         return 0.0
     }
@@ -29,7 +29,7 @@ func clamp01(v) {
     return v
 }
 
-func averageNeighbors(grid, r, c, half, size) {
+function averageNeighbors(grid, r, c, half, size) {
     sum = 0.0
     count = 0
     if (r - half >= 0) {
@@ -51,7 +51,7 @@ func averageNeighbors(grid, r, c, half, size) {
     return sum / (count * 1.0)
 }
 
-func diamondSquare(size, seed) {
+function diamondSquare(size, seed) {
     grid = []
     r = 0
     while (r <= size) {
@@ -122,7 +122,7 @@ func diamondSquare(size, seed) {
     return grid
 }
 
-func runSuite() {
+function runSuite() {
 gridA = diamondSquare(8, 12345)
 gridB = diamondSquare(8, 12345)
 gridC = diamondSquare(8, 54321)

@@ -2,7 +2,7 @@ import stdlib io as io
 
 // LR(0) item closure computation for grammar:
 // 0: S' -> S, 1: S -> A A, 2: A -> a A, 3: A -> b
-func lr0Closure(seedItems) {
+function lr0Closure(seedItems) {
     items = []
     i = 0
     while (i < seedItems.length()) {
@@ -46,7 +46,7 @@ func lr0Closure(seedItems) {
     return items.length()
 }
 
-func hasItem(items, pid, dot) {
+function hasItem(items, pid, dot) {
     i = 0
     while (i < items.length()) {
         if (items[i][0] == pid && items[i][1] == dot) {

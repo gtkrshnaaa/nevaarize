@@ -15,21 +15,21 @@ import stdlib time as t
 print("=== Nevaarize Wavelet Matrix Range Quantile Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -39,7 +39,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func computeBitLength(bMaxVal) {
+function computeBitLength(bMaxVal) {
     if (bMaxVal <= 0) {
         return 1
     }
@@ -52,7 +52,7 @@ func computeBitLength(bMaxVal) {
     return bBits
 }
 
-func getPowerOfTwo(exp) {
+function getPowerOfTwo(exp) {
     powVal = 1
     pIdx = 0
     while (pIdx < exp) {
@@ -62,7 +62,7 @@ func getPowerOfTwo(exp) {
     return powVal
 }
 
-func buildWaveletMatrix(initArr) {
+function buildWaveletMatrix(initArr) {
     bwmLen = initArr.size()
     bwmMax = 0
     bwmI = 0
@@ -137,16 +137,16 @@ func buildWaveletMatrix(initArr) {
     return [bwmLen, bwmBits, bwmLevels, bwmPrefix, bwmZeros]
 }
 
-func rank1(wm, r1Lvl, r1Idx) {
+function rank1(wm, r1Lvl, r1Idx) {
     r1Prefix = wm[3]
     return r1Prefix[r1Lvl][r1Idx]
 }
 
-func rank0(wm, r0Lvl, r0Idx) {
+function rank0(wm, r0Lvl, r0Idx) {
     return r0Idx - rank1(wm, r0Lvl, r0Idx)
 }
 
-func queryQuantile(wm, qQL, qQR, qK) {
+function queryQuantile(wm, qQL, qQR, qK) {
     qBits = wm[1]
     qZeros = wm[4]
 
@@ -185,7 +185,7 @@ func queryQuantile(wm, qQL, qQR, qK) {
     return qResult
 }
 
-func queryCountLess(wm, clQL, clQR, clThreshold) {
+function queryCountLess(wm, clQL, clQR, clThreshold) {
     clBits = wm[1]
     clZeros = wm[4]
 
@@ -226,14 +226,14 @@ func queryCountLess(wm, clQL, clQR, clThreshold) {
     return clCount
 }
 
-func queryFrequency(wm, fQL, fQR, fVal) {
+function queryFrequency(wm, fQL, fQR, fVal) {
     fLess1 = queryCountLess(wm, fQL, fQR, fVal + 1)
     fLess2 = queryCountLess(wm, fQL, fQR, fVal)
     return fLess1 - fLess2
 }
 
 // Oracle implementation for validation
-func oracleQuantile(srcArr, oQL, oQR, oK) {
+function oracleQuantile(srcArr, oQL, oQR, oK) {
     sub = []
     oI = oQL
     while (oI <= oQR) {
@@ -260,7 +260,7 @@ func oracleQuantile(srcArr, oQL, oQR, oK) {
     return sub[oK - 1]
 }
 
-func oracleCountLess(srcArr, oQL, oQR, oThreshold) {
+function oracleCountLess(srcArr, oQL, oQR, oThreshold) {
     cnt = 0
     oI = oQL
     while (oI <= oQR) {

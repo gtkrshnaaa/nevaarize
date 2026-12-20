@@ -54,7 +54,7 @@ print(16 >> 3)
 print(~42)
 
 // Short-circuit check: second side should not evaluate div-by-zero if skipped
-func failIfCalled() {
+function failIfCalled() {
     throw "Should not execute"
     return 1
 }

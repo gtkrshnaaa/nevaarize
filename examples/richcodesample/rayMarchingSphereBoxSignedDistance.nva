@@ -7,29 +7,29 @@ import stdlib math as m
 
 print("=== Nevaarize Ray Marching Sphere Box Signed Distance ===")
 
-func absF(x) {
+function absF(x) {
     if (x < 0.0) { return -x }
     return x
 }
 
-func minF(a, b) {
+function minF(a, b) {
     if (a < b) { return a }
     return b
 }
 
-func maxF(a, b) {
+function maxF(a, b) {
     if (a > b) { return a }
     return b
 }
 
-func sphereSdf(px, py, pz, cx, cy, cz, radius) {
+function sphereSdf(px, py, pz, cx, cy, cz, radius) {
     dx = px - cx
     dy = py - cy
     dz = pz - cz
     return m.Sqrt(dx * dx + dy * dy + dz * dz) - radius
 }
 
-func boxSdf(px, py, pz, cx, cy, cz, hx, hy, hz) {
+function boxSdf(px, py, pz, cx, cy, cz, hx, hy, hz) {
     qx = absF(px - cx) - hx
     qy = absF(py - cy) - hy
     qz = absF(pz - cz) - hz
@@ -41,13 +41,13 @@ func boxSdf(px, py, pz, cx, cy, cz, hx, hy, hz) {
     return outside + inside
 }
 
-func sceneSdf(px, py, pz) {
+function sceneSdf(px, py, pz) {
     ds = sphereSdf(px, py, pz, -1.0, 0.0, 0.0, 0.9)
     db = boxSdf(px, py, pz, 1.2, 0.0, 0.0, 0.8, 0.8, 0.8)
     return minF(ds, db)
 }
 
-func marchRay(ox, oy, oz, dx, dy, dz) {
+function marchRay(ox, oy, oz, dx, dy, dz) {
     tRay = 0.0
     hit = 0
     steps = 0

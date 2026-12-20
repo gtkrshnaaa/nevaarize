@@ -13,17 +13,17 @@ import stdlib time as t
 print("=== Nevaarize Euler Tour Tree Dynamic Forest Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(aInt, bInt) {
+function minInt(aInt, bInt) {
     if (aInt < bInt) { return aInt }
     return bInt
 }
 
-func maxInt(aInt, bInt) {
+function maxInt(aInt, bInt) {
     if (aInt > bInt) { return aInt }
     return bInt
 }
 
-func makeIntArray(arrSize, fillVal) {
+function makeIntArray(arrSize, fillVal) {
     arr = []
     arrIdx = 0
     while (arrIdx < arrSize) {
@@ -33,7 +33,7 @@ func makeIntArray(arrSize, fillVal) {
     return arr
 }
 
-func createEtt(totalVerts) {
+function createEtt(totalVerts) {
     tVal = []
     tPrio = []
     tSize = []
@@ -52,14 +52,14 @@ func createEtt(totalVerts) {
     return [arena, firstOcc, edgeMap, totalVerts, randSeed]
 }
 
-func nextPrio(ett) {
+function nextPrio(ett) {
     seedArr = ett[4]
     nextSeed = (seedArr[0] * 1103515245 + 12345) % 2147483648
     seedArr[0] = nextSeed
     return nextSeed % 10000000 + 1
 }
 
-func allocNode(ett, nodeWeight) {
+function allocNode(ett, nodeWeight) {
     arena = ett[0]
     prio = nextPrio(ett)
 
@@ -97,17 +97,17 @@ func allocNode(ett, nodeWeight) {
     return allocId
 }
 
-func getSize(arena, targetNode) {
+function getSize(arena, targetNode) {
     if (targetNode == -1) { return 0 }
     return arena[2][targetNode]
 }
 
-func getSum(arena, targetNode) {
+function getSum(arena, targetNode) {
     if (targetNode == -1) { return 0 }
     return arena[6][targetNode]
 }
 
-func pull(arena, pNode) {
+function pull(arena, pNode) {
     if (pNode == -1) { return }
     pLeft = arena[3]
     pRight = arena[4]
@@ -147,7 +147,7 @@ func pull(arena, pNode) {
     pMax[pNode] = totMax
 }
 
-func splitInternal(arena, sNode, splitK, outPair) {
+function splitInternal(arena, sNode, splitK, outPair) {
     if (sNode == -1) {
         outPair[0] = -1
         outPair[1] = -1
@@ -178,7 +178,7 @@ func splitInternal(arena, sNode, splitK, outPair) {
     }
 }
 
-func split(arena, sNode, splitK, outPair) {
+function split(arena, sNode, splitK, outPair) {
     splitInternal(arena, sNode, splitK, outPair)
     pParent = arena[5]
     if (outPair[0] != -1) {
@@ -189,7 +189,7 @@ func split(arena, sNode, splitK, outPair) {
     }
 }
 
-func mergeInternal(arena, leftNode, rightNode) {
+function mergeInternal(arena, leftNode, rightNode) {
     if (leftNode == -1) { return rightNode }
     if (rightNode == -1) { return leftNode }
     pPrio = arena[1]
@@ -212,7 +212,7 @@ func mergeInternal(arena, leftNode, rightNode) {
     }
 }
 
-func merge(arena, leftNode, rightNode) {
+function merge(arena, leftNode, rightNode) {
     mergedRes = mergeInternal(arena, leftNode, rightNode)
     if (mergedRes != -1) {
         pParent = arena[5]
@@ -221,7 +221,7 @@ func merge(arena, leftNode, rightNode) {
     return mergedRes
 }
 
-func getBstRoot(arena, startNode) {
+function getBstRoot(arena, startNode) {
     if (startNode == -1) { return -1 }
     currNode = startNode
     pParent = arena[5]
@@ -231,7 +231,7 @@ func getBstRoot(arena, startNode) {
     return currNode
 }
 
-func getNodeIndex(arena, targetNode) {
+function getNodeIndex(arena, targetNode) {
     if (targetNode == -1) { return -1 }
     pLeft = arena[3]
     pRight = arena[4]
@@ -248,7 +248,7 @@ func getNodeIndex(arena, targetNode) {
     return calcIdx
 }
 
-func initVertices(ett, vertWeights) {
+function initVertices(ett, vertWeights) {
     firstOcc = ett[1]
     vertIdx = 0
     while (vertIdx < vertWeights.size()) {
@@ -258,7 +258,7 @@ func initVertices(ett, vertWeights) {
     }
 }
 
-func reroot(ett, rootVert) {
+function reroot(ett, rootVert) {
     arena = ett[0]
     firstOcc = ett[1]
     uNode = firstOcc[rootVert]
@@ -272,7 +272,7 @@ func reroot(ett, rootVert) {
     merge(arena, pairOut[1], pairOut[0])
 }
 
-func isConnected(ett, vertU, vertV) {
+function isConnected(ett, vertU, vertV) {
     arena = ett[0]
     firstOcc = ett[1]
     rootU = getBstRoot(arena, firstOcc[vertU])
@@ -283,7 +283,7 @@ func isConnected(ett, vertU, vertV) {
     return (rootU == rootV)
 }
 
-func link(ett, linkU, linkV) {
+function link(ett, linkU, linkV) {
     if (isConnected(ett, linkU, linkV)) {
         return false
     }
@@ -311,7 +311,7 @@ func link(ett, linkU, linkV) {
     return true
 }
 
-func cut(ett, cutU, cutV) {
+function cut(ett, cutU, cutV) {
     edgeMap = ett[2]
     numTotal = ett[3]
     eUV = edgeMap[cutU * numTotal + cutV]
@@ -352,14 +352,14 @@ func cut(ett, cutU, cutV) {
     return true
 }
 
-func queryTreeSum(ett, queryVert) {
+function queryTreeSum(ett, queryVert) {
     arena = ett[0]
     firstOcc = ett[1]
     treapRoot = getBstRoot(arena, firstOcc[queryVert])
     return getSum(arena, treapRoot)
 }
 
-func queryTreeSize(ett, queryVert) {
+function queryTreeSize(ett, queryVert) {
     arena = ett[0]
     firstOcc = ett[1]
     treapRoot = getBstRoot(arena, firstOcc[queryVert])
@@ -367,7 +367,7 @@ func queryTreeSize(ett, queryVert) {
     return (totNodes + 2) / 3
 }
 
-func setVertexWeight(ett, updateVert, newWeight) {
+function setVertexWeight(ett, updateVert, newWeight) {
     arena = ett[0]
     firstOcc = ett[1]
     targetNode = firstOcc[updateVert]
@@ -379,14 +379,14 @@ func setVertexWeight(ett, updateVert, newWeight) {
     }
 }
 
-func getVertexWeight(ett, queryVert) {
+function getVertexWeight(ett, queryVert) {
     arena = ett[0]
     firstOcc = ett[1]
     targetNode = firstOcc[queryVert]
     return arena[0][targetNode]
 }
 
-func querySubtreeSum(ett, rootVert, subVert) {
+function querySubtreeSum(ett, rootVert, subVert) {
     if (rootVert == subVert) {
         return queryTreeSum(ett, rootVert)
     }
@@ -437,7 +437,7 @@ func querySubtreeSum(ett, rootVert, subVert) {
     return subResult
 }
 
-func querySubtreeSize(ett, rootVert, subVert) {
+function querySubtreeSize(ett, rootVert, subVert) {
     if (rootVert == subVert) {
         return queryTreeSize(ett, rootVert)
     }
@@ -729,7 +729,7 @@ if (c4Pass == 1) {
 // -----------------------------------------------------------------------------
 print("Running Test Case 5: Randomized Stress Simulation against Naive Oracle...")
 
-func createOracle(nodeCount) {
+function createOracle(nodeCount) {
     adj = []
     oracleWeights = []
     nodeIdx = 0
@@ -741,7 +741,7 @@ func createOracle(nodeCount) {
     return [adj, oracleWeights, nodeCount]
 }
 
-func oracleIsConnected(oracle, uNode, vNode) {
+function oracleIsConnected(oracle, uNode, vNode) {
     if (uNode == vNode) { return true }
     adj = oracle[0]
     numN = oracle[2]
@@ -771,7 +771,7 @@ func oracleIsConnected(oracle, uNode, vNode) {
     return foundTarget
 }
 
-func oracleLink(oracle, uNode, vNode) {
+function oracleLink(oracle, uNode, vNode) {
     if (oracleIsConnected(oracle, uNode, vNode)) {
         return false
     }
@@ -781,7 +781,7 @@ func oracleLink(oracle, uNode, vNode) {
     return true
 }
 
-func oracleCut(oracle, uNode, vNode) {
+function oracleCut(oracle, uNode, vNode) {
     adj = oracle[0]
     uNeighbors = adj[uNode]
     newUNeighbors = []
@@ -815,7 +815,7 @@ func oracleCut(oracle, uNode, vNode) {
     return true
 }
 
-func oracleTreeSum(oracle, startNode) {
+function oracleTreeSum(oracle, startNode) {
     adj = oracle[0]
     weights = oracle[1]
     numN = oracle[2]
@@ -843,7 +843,7 @@ func oracleTreeSum(oracle, startNode) {
     return totSum
 }
 
-func oracleSubtreeSum(oracle, rootNode, subNode) {
+function oracleSubtreeSum(oracle, rootNode, subNode) {
     if (rootNode == subNode) {
         return oracleTreeSum(oracle, rootNode)
     }

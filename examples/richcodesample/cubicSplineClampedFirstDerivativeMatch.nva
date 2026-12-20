@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Clamped cubic spline interpolation (first derivatives fp0, fpn specified at endpoints)
-func clampedCubicSplineEval(xs, ys, fp0, fpn, xQuery) {
+function clampedCubicSplineEval(xs, ys, fp0, fpn, xQuery) {
     n = xs.length() - 1
     h = []
     i = 0

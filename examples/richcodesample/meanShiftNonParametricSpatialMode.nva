@@ -1,6 +1,6 @@
 // Mean Shift Non-Parametric Spatial Mode Seeking
 
-func testMeanShift() {
+function testMeanShift() {
     // 1D points: 1.0, 2.0, 3.0, 20.0 with flat kernel bandwidth h = 3.0
     pts = [1.0, 2.0, 3.0, 20.0]
     x = 1.2

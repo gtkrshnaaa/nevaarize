@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize N Gram Tokenizer Substring Fuzzy Index ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -14,7 +14,7 @@ func check(cond, label) {
     return 0
 }
 
-func plainNgrams(text, n) {
+function plainNgrams(text, n) {
     out = []
     len = s.length(text)
     if (n <= 0 || len < n) {
@@ -28,7 +28,7 @@ func plainNgrams(text, n) {
     return out
 }
 
-func boundaryNgrams(text, n) {
+function boundaryNgrams(text, n) {
     if (s.length(text) == 0) {
         return []
     }
@@ -36,7 +36,7 @@ func boundaryNgrams(text, n) {
     return plainNgrams(padded, n)
 }
 
-func uniqueGrams(grams) {
+function uniqueGrams(grams) {
     out = []
     seen = {}
     i = 0
@@ -51,7 +51,7 @@ func uniqueGrams(grams) {
     return out
 }
 
-func containsSub(hay, needle) {
+function containsSub(hay, needle) {
     nl = s.length(needle)
     if (nl == 0) {
         return 1
@@ -70,7 +70,7 @@ func containsSub(hay, needle) {
     return 0
 }
 
-func addPosting(index, gram, docId) {
+function addPosting(index, gram, docId) {
     if (index.has(gram)) {
         bucket = index[gram]
         bucket.push(docId)
@@ -80,7 +80,7 @@ func addPosting(index, gram, docId) {
     }
 }
 
-func buildTrigramIndex(docs, n) {
+function buildTrigramIndex(docs, n) {
     index = {}
     docId = 0
     while (docId < docs.size()) {
@@ -95,7 +95,7 @@ func buildTrigramIndex(docs, n) {
     return index
 }
 
-func buildPlainIndex(docs, n) {
+function buildPlainIndex(docs, n) {
     index = {}
     docId = 0
     while (docId < docs.size()) {
@@ -110,7 +110,7 @@ func buildPlainIndex(docs, n) {
     return index
 }
 
-func substringSearch(index, docs, query, n) {
+function substringSearch(index, docs, query, n) {
     if (query == "") {
         return []
     }
@@ -149,7 +149,7 @@ func substringSearch(index, docs, query, n) {
     return result
 }
 
-func sharedGramCount(gramsA, gramsB) {
+function sharedGramCount(gramsA, gramsB) {
     shared = 0
     i = 0
     while (i < gramsA.size()) {
@@ -165,7 +165,7 @@ func sharedGramCount(gramsA, gramsB) {
     return shared
 }
 
-func fuzzySearch(docGrams, query, n) {
+function fuzzySearch(docGrams, query, n) {
     qGrams = uniqueGrams(boundaryNgrams(query, n))
     if (qGrams.size() == 0) {
         return []
@@ -197,7 +197,7 @@ func fuzzySearch(docGrams, query, n) {
     return entries
 }
 
-func equalIntArray(a, b) {
+function equalIntArray(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -211,7 +211,7 @@ func equalIntArray(a, b) {
     return 1
 }
 
-func equalStringArray(a, b) {
+function equalStringArray(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -225,7 +225,7 @@ func equalStringArray(a, b) {
     return 1
 }
 
-func scoreForDoc(entries, docId) {
+function scoreForDoc(entries, docId) {
     i = 0
     while (i < entries.size()) {
         if (entries[i][0] == docId) {

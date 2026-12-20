@@ -8,7 +8,7 @@ import stdlib time as t
 print("=== Nevaarize Event Loop Microtasks And Timers ===")
 suiteStartTime = t.millis()
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     n = arr.size()
     if (idx < 0 || idx >= n) {
         return 0
@@ -22,42 +22,42 @@ func removeAt(arr, idx) {
     return 1
 }
 
-func simpleCallback(label) {
+function simpleCallback(label) {
     return [label, 0, "", 0]
 }
 
-func spawnMicroCallback(label, childLabel) {
+function spawnMicroCallback(label, childLabel) {
     return [label, 1, childLabel, 0]
 }
 
-func spawnMacroCallback(label, childLabel) {
+function spawnMacroCallback(label, childLabel) {
     return [label, 2, childLabel, 0]
 }
 
-func spawnTimerCallback(label, delay, childLabel) {
+function spawnTimerCallback(label, delay, childLabel) {
     return [label, 3, childLabel, delay]
 }
 
-func createEventLoop() {
+function createEventLoop() {
     return [0, 0, [], [], [], [], 0]
 }
 
-func scheduleMicro(state, callback) {
+function scheduleMicro(state, callback) {
     state[4].push(callback)
 }
 
-func scheduleMacro(state, callback) {
+function scheduleMacro(state, callback) {
     state[3].push(callback)
 }
 
-func scheduleTimer(state, delay, callback) {
+function scheduleTimer(state, delay, callback) {
     due = state[0] + delay
     order = state[1]
     state[1] = order + 1
     state[2].push([due, order, callback])
 }
 
-func runCallback(state, callback) {
+function runCallback(state, callback) {
     state[5].push(callback[0])
     state[6] = state[6] + 1
     kind = callback[1]
@@ -70,7 +70,7 @@ func runCallback(state, callback) {
     }
 }
 
-func drainMicrotasks(state) {
+function drainMicrotasks(state) {
     executed = 0
     guard = 0
     while (state[4].size() > 0 && guard < 1000) {
@@ -83,7 +83,7 @@ func drainMicrotasks(state) {
     return executed
 }
 
-func sortTimerList(timers) {
+function sortTimerList(timers) {
     i = 1
     while (i < timers.size()) {
         key = timers[i]
@@ -97,7 +97,7 @@ func sortTimerList(timers) {
     }
 }
 
-func runEventLoop(state, maxTurns) {
+function runEventLoop(state, maxTurns) {
     turns = 0
     loopActive = true
     while (loopActive && turns < maxTurns) {

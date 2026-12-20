@@ -8,7 +8,7 @@ print("=== Nevaarize LSM WAL Crash Recovery Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] lsmTreeWalReplayCrashRecoveryBoot " + label)
@@ -16,7 +16,7 @@ func check(cond, label) {
     return 0
 }
 
-func checksum(seq, key, kind, val) {
+function checksum(seq, key, kind, val) {
     h = 17
     h = (h * 31 + seq) % 1000003
     h = (h * 31 + key) % 1000003
@@ -25,16 +25,16 @@ func checksum(seq, key, kind, val) {
     return h
 }
 
-func makeRecord(seq, key, kind, val) {
+function makeRecord(seq, key, kind, val) {
     return [seq, key, kind, val, checksum(seq, key, kind, val)]
 }
 
-func newMem() {
+function newMem() {
     // Layout: keys, values, tombstones
     return [[], [], []]
 }
 
-func memPut(mem, key, val) {
+function memPut(mem, key, val) {
     keys = mem[0]
     i = 0
     while (i < keys.size()) {
@@ -51,7 +51,7 @@ func memPut(mem, key, val) {
     return 0
 }
 
-func memDelete(mem, key) {
+function memDelete(mem, key) {
     keys = mem[0]
     i = 0
     while (i < keys.size()) {
@@ -68,7 +68,7 @@ func memDelete(mem, key) {
     return 0
 }
 
-func memLookup(mem, key) {
+function memLookup(mem, key) {
     keys = mem[0]
     i = 0
     while (i < keys.size()) {
@@ -83,7 +83,7 @@ func memLookup(mem, key) {
     return -1
 }
 
-func memTomb(mem, key) {
+function memTomb(mem, key) {
     keys = mem[0]
     i = 0
     while (i < keys.size()) {
@@ -95,7 +95,7 @@ func memTomb(mem, key) {
     return -1
 }
 
-func replay(log) {
+function replay(log) {
     mem = newMem()
     applied = 0
     stoppedAt = -1

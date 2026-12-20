@@ -4,7 +4,7 @@ suiteStartTime = t.millis()
 // Bitcask append only key value store with in memory directory hash offsets.
 print("=== Nevaarize Bitcask Append Only Directory Hash Offsets ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -14,23 +14,23 @@ func check(cond, label) {
 
 // Record layout: [key, value, kind], kind 0 live record, kind 1 tombstone.
 
-func appendRecord(log, directory, key, value, kind) {
+function appendRecord(log, directory, key, value, kind) {
     offset = log.size()
     log.push([key, value, kind])
     directory[key] = offset
     return offset
 }
 
-func bitcaskPut(log, directory, key, value) {
+function bitcaskPut(log, directory, key, value) {
     return appendRecord(log, directory, key, value, 0)
 }
 
-func bitcaskDelete(log, directory, key) {
+function bitcaskDelete(log, directory, key) {
     return appendRecord(log, directory, key, 0, 1)
 }
 
 // Returns [foundFlag, value].
-func bitcaskGet(log, directory, key) {
+function bitcaskGet(log, directory, key) {
     if (!directory.has(key)) {
         return [0, 0]
     }
@@ -45,7 +45,7 @@ func bitcaskGet(log, directory, key) {
     return [1, rec[1]]
 }
 
-func bitcaskContains(log, directory, key) {
+function bitcaskContains(log, directory, key) {
     res = bitcaskGet(log, directory, key)
     return res[0]
 }

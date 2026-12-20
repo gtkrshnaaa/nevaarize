@@ -10,7 +10,7 @@ tops = []
 bottoms = []
 caps = []
 
-func initWorker(initialCap) {
+function initWorker(initialCap) {
     bufs.push([])
     idx = bufs.size() - 1
     j = 0
@@ -23,7 +23,7 @@ func initWorker(initialCap) {
     caps.push(initialCap)
 }
 
-func growDeque(w) {
+function growDeque(w) {
     oldBuf = bufs[w]
     oldCap = caps[w]
     newCap = oldCap * 2
@@ -47,7 +47,7 @@ func growDeque(w) {
     bottoms[w] = k
 }
 
-func ownerPush(w, val) {
+function ownerPush(w, val) {
     bt = bottoms[w]
     tr = tops[w]
     if (bt - tr >= caps[w]) {
@@ -60,7 +60,7 @@ func ownerPush(w, val) {
     return 1
 }
 
-func ownerPop(w) {
+function ownerPop(w) {
     bt = bottoms[w]
     tr = tops[w]
     if (bt == tr) {
@@ -76,7 +76,7 @@ func ownerPop(w) {
     return val
 }
 
-func thiefSteal(w) {
+function thiefSteal(w) {
     tr = tops[w]
     bt = bottoms[w]
     if (tr >= bt) {
@@ -87,19 +87,19 @@ func thiefSteal(w) {
     return val
 }
 
-func dequeSize(w) {
+function dequeSize(w) {
     return bottoms[w] - tops[w]
 }
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func removeFirst(arr) {
+function removeFirst(arr) {
     n = arr.size()
     if (n == 0) { return 0 }
     i = 0

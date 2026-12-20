@@ -3,11 +3,11 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Michael-Scott Lock-Free Linked Queue CAS ===")
 
-func createMsQueue() {
+function createMsQueue() {
     return [[-1], [-1], 0, 0, [], 0, 0, []]
 }
 
-func allocNode(state, value) {
+function allocNode(state, value) {
     vals = state[0]
     nexts = state[1]
     idx = vals.size()
@@ -16,11 +16,11 @@ func allocNode(state, value) {
     return idx
 }
 
-func createEnqThread(value) {
+function createEnqThread(value) {
     return [0, value, -1, -1, -1, 0, 0, -1]
 }
 
-func enqueueStep(state, th) {
+function enqueueStep(state, th) {
     phase = th[0]
     if (phase == 0) {
         node = allocNode(state, th[1])
@@ -74,11 +74,11 @@ func enqueueStep(state, th) {
     return 0
 }
 
-func createDeqThread() {
+function createDeqThread() {
     return [0, 0, 0, -1, -1, 0, 0, -1]
 }
 
-func dequeueStep(state, th) {
+function dequeueStep(state, th) {
     phase = th[0]
     if (phase == 0) {
         head = state[2]
@@ -142,7 +142,7 @@ func dequeueStep(state, th) {
     return 0
 }
 
-func syncEnqueue(state, value) {
+function syncEnqueue(state, value) {
     th = createEnqThread(value)
     guard = 0
     while (th[5] == 0 && guard < 50) {
@@ -152,7 +152,7 @@ func syncEnqueue(state, value) {
     return th[5]
 }
 
-func syncDequeue(state) {
+function syncDequeue(state) {
     th = createDeqThread()
     guard = 0
     while (th[5] == 0 && guard < 50) {

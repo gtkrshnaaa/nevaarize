@@ -4,12 +4,12 @@ suiteStartTime = t.millis()
 // Greedy join enumeration heuristic reordering joins by selectivity estimates
 print("=== Nevaarize Join Reordering Greedy Selectivity Heuristic ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func makeUniformSel(n, pct) {
+function makeUniformSel(n, pct) {
     mat = []
     i = 0
     while (i < n) {
@@ -25,13 +25,13 @@ func makeUniformSel(n, pct) {
     return mat
 }
 
-func estimateNext(curCard, nextCard, selPct) {
+function estimateNext(curCard, nextCard, selPct) {
     est = (curCard * nextCard * selPct) / 100
     if (est < 1) { est = 1 }
     return est
 }
 
-func chainCost(order, cards, sel) {
+function chainCost(order, cards, sel) {
     total = cards[order[0]]
     cur = cards[order[0]]
     last = order[0]
@@ -46,7 +46,7 @@ func chainCost(order, cards, sel) {
     return total
 }
 
-func greedyJoinOrder(cards, sel) {
+function greedyJoinOrder(cards, sel) {
     n = cards.size()
     used = []
     i = 0
@@ -88,7 +88,7 @@ func greedyJoinOrder(cards, sel) {
     return [order, total]
 }
 
-func genPermutations(n, used, path, outPerms) {
+function genPermutations(n, used, path, outPerms) {
     if (path.size() == n) {
         cp = []
         i = 0
@@ -112,7 +112,7 @@ func genPermutations(n, used, path, outPerms) {
     }
 }
 
-func bruteJoinOrder(cards, sel) {
+function bruteJoinOrder(cards, sel) {
     n = cards.size()
     used = []
     i = 0
@@ -136,7 +136,7 @@ func bruteJoinOrder(cards, sel) {
     return [bestCost, bestOrder, perms.size()]
 }
 
-func validPermutation(order, n) {
+function validPermutation(order, n) {
     if (order.size() != n) { return 0 }
     seen = []
     i = 0

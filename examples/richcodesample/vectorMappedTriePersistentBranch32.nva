@@ -12,7 +12,7 @@ while (i < branchFactor) {
 }
 
 // Persistent update via path-copying of leaf block
-func vecAssoc(vec, idx, val) {
+function vecAssoc(vec, idx, val) {
     copy = []
     k = 0
     while (k < len(vec)) {

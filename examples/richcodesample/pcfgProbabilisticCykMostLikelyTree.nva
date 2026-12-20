@@ -8,7 +8,7 @@ print("=== Nevaarize PCFG Probabilistic CYK Most Likely Tree ===")
 
 failCount = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (cond) {
         print("  ok:", label)
     } else {
@@ -17,7 +17,7 @@ func check(cond, label) {
     }
 }
 
-func indexOfStr(arr, val) {
+function indexOfStr(arr, val) {
     i = 0
     while (i < len(arr)) {
         if (arr[i] == val) {
@@ -28,14 +28,14 @@ func indexOfStr(arr, val) {
     return -1
 }
 
-func absFloat(x) {
+function absFloat(x) {
     if (x < 0.0) {
         return 0.0 - x
     }
     return x
 }
 
-func buildTree(back, ntNames, termNames, ntIdx, pos, spanLen) {
+function buildTree(back, ntNames, termNames, ntIdx, pos, spanLen) {
     entry = back[ntIdx][pos][spanLen]
     if (len(entry) == 0) {
         return "?"
@@ -49,7 +49,7 @@ func buildTree(back, ntNames, termNames, ntIdx, pos, spanLen) {
     return "(" + ntNames[ntIdx] + " " + leftStr + " " + rightStr + ")"
 }
 
-func viterbiParse(grammar, wordArr) {
+function viterbiParse(grammar, wordArr) {
     nts = grammar[0]
     terms = grammar[1]
     startSym = grammar[2]

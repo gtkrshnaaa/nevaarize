@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // SSA Form Iterated Dominance Frontiers (IDF) computation
-func computeIDF(df, defNodes) {
+function computeIDF(df, defNodes) {
     idf = []
     worklist = []
     i = 0

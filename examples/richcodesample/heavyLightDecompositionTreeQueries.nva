@@ -14,21 +14,21 @@ import stdlib time as t
 print("=== Nevaarize Heavy-Light Decomposition Tree Queries Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -38,7 +38,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createHldTree(numNodes) {
+function createHldTree(numNodes) {
     head = makeIntArray(numNodes, -1)
     edgeTo = []
     edgeNext = []
@@ -56,7 +56,7 @@ func createHldTree(numNodes) {
     return [numNodes, head, edgeTo, edgeNext, values, parent, depth, subSize, heavy, headChain, pos, nodeAtPos, segSum, segMax]
 }
 
-func addTreeEdge(tree, u, v) {
+function addTreeEdge(tree, u, v) {
     head = tree[1]
     edgeTo = tree[2]
     edgeNext = tree[3]
@@ -76,7 +76,7 @@ func addTreeEdge(tree, u, v) {
     tree[3] = edgeNext
 }
 
-func dfsInitSize(tree, root) {
+function dfsInitSize(tree, root) {
     numNodes = tree[0]
     head = tree[1]
     edgeTo = tree[2]
@@ -135,7 +135,7 @@ func dfsInitSize(tree, root) {
     }
 }
 
-func dfsBuildChains(tree, root) {
+function dfsBuildChains(tree, root) {
     head = tree[1]
     edgeTo = tree[2]
     edgeNext = tree[3]
@@ -185,7 +185,7 @@ func dfsBuildChains(tree, root) {
     }
 }
 
-func segTreeBuild(tree, nodeIdx, l, r) {
+function segTreeBuild(tree, nodeIdx, l, r) {
     values = tree[4]
     nodeAtPos = tree[11]
     segSum = tree[12]
@@ -208,7 +208,7 @@ func segTreeBuild(tree, nodeIdx, l, r) {
     return 0
 }
 
-func segTreeUpdate(tree, nodeIdx, l, r, targetPos, newVal) {
+function segTreeUpdate(tree, nodeIdx, l, r, targetPos, newVal) {
     segSum = tree[12]
     segMax = tree[13]
 
@@ -230,7 +230,7 @@ func segTreeUpdate(tree, nodeIdx, l, r, targetPos, newVal) {
     return 0
 }
 
-func segTreeQuerySum(tree, nodeIdx, l, r, ql, qr) {
+function segTreeQuerySum(tree, nodeIdx, l, r, ql, qr) {
     if (ql > r or qr < l) {
         return 0
     }
@@ -245,7 +245,7 @@ func segTreeQuerySum(tree, nodeIdx, l, r, ql, qr) {
     return leftSum + rightSum
 }
 
-func segTreeQueryMax(tree, nodeIdx, l, r, ql, qr) {
+function segTreeQueryMax(tree, nodeIdx, l, r, ql, qr) {
     if (ql > r or qr < l) {
         return -1000000000
     }
@@ -260,14 +260,14 @@ func segTreeQueryMax(tree, nodeIdx, l, r, ql, qr) {
     return maxInt(leftMax, rightMax)
 }
 
-func initializeHld(tree, root) {
+function initializeHld(tree, root) {
     numNodes = tree[0]
     dfsInitSize(tree, root)
     dfsBuildChains(tree, root)
     segTreeBuild(tree, 1, 0, numNodes - 1)
 }
 
-func setNodeValue(tree, u, val) {
+function setNodeValue(tree, u, val) {
     numNodes = tree[0]
     values = tree[4]
     pos = tree[10]
@@ -275,7 +275,7 @@ func setNodeValue(tree, u, val) {
     segTreeUpdate(tree, 1, 0, numNodes - 1, pos[u], val)
 }
 
-func queryLca(tree, u, v) {
+function queryLca(tree, u, v) {
     depth = tree[6]
     headChain = tree[9]
     parent = tree[5]
@@ -297,7 +297,7 @@ func queryLca(tree, u, v) {
     return currV
 }
 
-func queryPathSum(tree, u, v) {
+function queryPathSum(tree, u, v) {
     numNodes = tree[0]
     depth = tree[6]
     headChain = tree[9]
@@ -330,7 +330,7 @@ func queryPathSum(tree, u, v) {
     return totalSum
 }
 
-func queryPathMax(tree, u, v) {
+function queryPathMax(tree, u, v) {
     numNodes = tree[0]
     depth = tree[6]
     headChain = tree[9]
@@ -365,7 +365,7 @@ func queryPathMax(tree, u, v) {
     return maxResult
 }
 
-func querySubtreeSum(tree, u) {
+function querySubtreeSum(tree, u) {
     numNodes = tree[0]
     pos = tree[10]
     subSize = tree[7]
@@ -375,7 +375,7 @@ func querySubtreeSum(tree, u) {
 }
 
 // Brute-force path oracle for verification
-func oraclePathSum(tree, u, v) {
+function oraclePathSum(tree, u, v) {
     numNodes = tree[0]
     head = tree[1]
     edgeTo = tree[2]
@@ -418,7 +418,7 @@ func oraclePathSum(tree, u, v) {
     return pathSum
 }
 
-func oraclePathMax(tree, u, v) {
+function oraclePathMax(tree, u, v) {
     numNodes = tree[0]
     head = tree[1]
     edgeTo = tree[2]

@@ -1,6 +1,6 @@
 // UTF-8 Byte Stream Validator & Codepoint Decoder
 
-func testUtf8Validator() {
+function testUtf8Validator() {
     // 1-byte ASCII 'A' = [65]
     // 2-byte 'é' (U+00E9 = 233) = [195, 169] -> ((195 & 31) << 6) | (169 & 63) = 3*64 + 41 = 233
     b0 = 195

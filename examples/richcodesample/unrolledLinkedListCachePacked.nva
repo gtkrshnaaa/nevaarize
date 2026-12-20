@@ -7,7 +7,7 @@ blockCap = 4
 blocks = [[]]
 nextBlock = [-1]
 
-func unrolledPush(val) {
+function unrolledPush(val) {
     cur = 0
     while (nextBlock[cur] != -1) {
         cur = nextBlock[cur]
@@ -22,7 +22,7 @@ func unrolledPush(val) {
     }
 }
 
-func unrolledGet(idx) {
+function unrolledGet(idx) {
     cur = 0
     rem = idx
     while (cur != -1) {

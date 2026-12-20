@@ -6,22 +6,22 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Phantom Read Range Query Anomaly Tester Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func makeEvent(kind, tid, a, b) {
+function makeEvent(kind, tid, a, b) {
     return [kind, tid, a, b]
 }
 
-func makeRow(key, seq) {
+function makeRow(key, seq) {
     return [key, seq]
 }
 
-func runPhantomHarness(initialKeys, events, txnCount, txnModes) {
+function runPhantomHarness(initialKeys, events, txnCount, txnModes) {
     table = []
     i = 0
     while (i < initialKeys.size()) {
@@ -95,7 +95,7 @@ func runPhantomHarness(initialKeys, events, txnCount, txnModes) {
     return [queryLogs, table, globalSeq]
 }
 
-func phantomDetected(log) {
+function phantomDetected(log) {
     i = 1
     while (i < log.size()) {
         if (log[i] != log[i - 1]) {

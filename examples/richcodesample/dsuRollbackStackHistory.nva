@@ -7,12 +7,12 @@ par = [0, 1, 2, 3, 4]
 sz = [1, 1, 1, 1, 1]
 history = []
 
-func findRoot(x) {
+function findRoot(x) {
     while (par[x] != x) { x = par[x] }
     return x
 }
 
-func unite(a, b) {
+function unite(a, b) {
     ra = findRoot(a)
     rb = findRoot(b)
     if (ra == rb) {
@@ -28,7 +28,7 @@ func unite(a, b) {
     return 1
 }
 
-func rollback() {
+function rollback() {
     if (len(history) == 0) { return 0 }
     op = history[len(history) - 1]
     history.pop()

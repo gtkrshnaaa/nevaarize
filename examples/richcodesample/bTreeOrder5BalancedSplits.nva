@@ -7,7 +7,7 @@ btKeys = []
 btChildren = []
 btLeaf = []
 
-func newBtNode(isLeaf) {
+function newBtNode(isLeaf) {
     idx = len(btKeys)
     btKeys.push([])
     btChildren.push([])
@@ -15,7 +15,7 @@ func newBtNode(isLeaf) {
     return idx
 }
 
-func splitChild(parentIdx, i) {
+function splitChild(parentIdx, i) {
     childIdx = btChildren[parentIdx][i]
     newRight = newBtNode(btLeaf[childIdx])
     cKeys = btKeys[childIdx]

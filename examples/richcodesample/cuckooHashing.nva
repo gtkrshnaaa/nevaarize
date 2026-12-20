@@ -1,14 +1,14 @@
 // Cuckoo Hashing with two hash tables for O(1) worst-case lookup
 
-func hash1(key, size) {
+function hash1(key, size) {
     return (key * 2654435761) % size
 }
 
-func hash2(key, size) {
+function hash2(key, size) {
     return ((key / size) * 2246822519 + 1) % size
 }
 
-func createCuckoo(size) {
+function createCuckoo(size) {
     t1 = []
     t2 = []
     i = 0
@@ -20,7 +20,7 @@ func createCuckoo(size) {
     return [t1, t2, size]
 }
 
-func insertCuckoo(ht, key) {
+function insertCuckoo(ht, key) {
     size = ht[2]
     cur = key
     tableIdx = 0
@@ -52,7 +52,7 @@ func insertCuckoo(ht, key) {
     return false
 }
 
-func lookupCuckoo(ht, key) {
+function lookupCuckoo(ht, key) {
     size = ht[2]
     if (ht[0][hash1(key, size)] == key) { return true }
     if (ht[1][hash2(key, size)] == key) { return true }

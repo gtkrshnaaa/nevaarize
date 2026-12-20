@@ -8,7 +8,7 @@ sgLeft = []
 sgRight = []
 sgSize = []
 
-func newSgNode(k) {
+function newSgNode(k) {
     idx = len(sgKey)
     sgKey.push(k)
     sgLeft.push(-1)
@@ -17,12 +17,12 @@ func newSgNode(k) {
     return idx
 }
 
-func getSize(n) {
+function getSize(n) {
     if (n == -1) { return 0 }
     return sgSize[n]
 }
 
-func sgInsert(n, k) {
+function sgInsert(n, k) {
     if (n == -1) { return newSgNode(k) }
     if (k < sgKey[n]) {
         sgLeft[n] = sgInsert(sgLeft[n], k)
@@ -35,7 +35,7 @@ func sgInsert(n, k) {
     return n
 }
 
-func sgSearch(n, k) {
+function sgSearch(n, k) {
     if (n == -1) { return 0 }
     if (k == sgKey[n]) { return 1 }
     if (k < sgKey[n]) { return sgSearch(sgLeft[n], k) }

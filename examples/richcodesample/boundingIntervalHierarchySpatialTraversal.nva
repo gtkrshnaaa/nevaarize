@@ -1,6 +1,6 @@
 // Bounding Interval Hierarchy (BIH) Spatial Traversal
 
-func testBihTraversal() {
+function testBihTraversal() {
     // Root splits X at leftMax = 4, rightMin = 6
     // Query point x = 5 falls in the gap (neither left nor right child)
     // Query point x = 3 visits left child; x = 7 visits right child

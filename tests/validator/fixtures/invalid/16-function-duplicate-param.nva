@@ -2,7 +2,7 @@
 // VALIDATOR_RUN_EXIT: nonzero
 // VALIDATOR_GRAMMAR_CONTAINS: Duplicate parameter name 'a'
 // VALIDATOR_RUN_CONTAINS: Duplicate parameter name 'a'
-func f(a, a) {
+function f(a, a) {
     return a
 }
 print(f(1, 2))

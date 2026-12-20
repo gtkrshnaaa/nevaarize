@@ -15,7 +15,7 @@ head = [0, 0, 0, 0, 0, 0, 0]
 pos = [0, 0, 0, 0, 0, 0, 0]
 curPos = 0
 
-func dfsSize(u, p) {
+function dfsSize(u, p) {
     parent[u] = p
     sz[u] = 1
     maxSub = 0
@@ -36,7 +36,7 @@ func dfsSize(u, p) {
     }
 }
 
-func dfsDecompose(u, h) {
+function dfsDecompose(u, h) {
     head[u] = h
     pos[u] = curPos
     curPos = curPos + 1
@@ -64,7 +64,7 @@ while (i < n) {
     i = i + 1
 }
 
-func queryRangeSum(l, r) {
+function queryRangeSum(l, r) {
     s = 0
     k = l
     while (k <= r) {
@@ -74,7 +74,7 @@ func queryRangeSum(l, r) {
     return s
 }
 
-func pathQuery(u, v) {
+function pathQuery(u, v) {
     res = 0
     while (head[u] != head[v]) {
         if (depth[head[u]] < depth[head[v]]) {

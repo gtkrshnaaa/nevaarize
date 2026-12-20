@@ -1,6 +1,6 @@
 // Rational Quadratic Bezier Curve (projective weights for quarter circle)
 
-func testRationalBezier() {
+function testRationalBezier() {
     // P0=(1,0,w=1), P1=(1,1,w=1/sqrt(2)), P2=(0,1,w=1) at t = 0.5
     // Point on unit circle at 45 deg: x = y = 1/sqrt(2) ~= 0.7071
     t = 0.5

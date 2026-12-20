@@ -1,6 +1,6 @@
 // ChaCha20 Quarter Round (ARX: Add-Rotate-Mix on 4-word state)
 
-func testChaCha20QR() {
+function testChaCha20QR() {
     a = 1
     b = 2
     c = 3

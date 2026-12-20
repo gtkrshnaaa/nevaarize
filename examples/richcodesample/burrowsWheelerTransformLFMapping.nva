@@ -1,6 +1,6 @@
 // Burrows-Wheeler Transform (BWT) & LF-Mapping
 
-func testBwtLfMapping() {
+function testBwtLfMapping() {
     // "aba$" -> [1, 2, 1, 0]
     // Sorted rotations:
     // 0: "$aba" -> last = 'a'(1)

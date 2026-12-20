@@ -7,7 +7,7 @@ print("=== Nevaarize Point-in-Polygon Ray Casting ===")
 polyX = [0.0, 4.0, 4.0, 0.0]
 polyY = [0.0, 0.0, 4.0, 4.0]
 
-func pointInPoly(px, py) {
+function pointInPoly(px, py) {
     inside = 0
     n = len(polyX)
     i = 0

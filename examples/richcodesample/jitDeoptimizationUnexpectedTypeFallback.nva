@@ -8,19 +8,19 @@ print("=== Nevaarize JIT Deoptimization Unexpected Type Fallback ===")
 
 failureCount = [0]
 
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func mkInt(value) { return ["int", value] }
-func mkStr(value) { return ["str", value] }
-func mkArr(value) { return ["arr", value] }
-func mkBool(value) { return ["bool", value] }
+function mkInt(value) { return ["int", value] }
+function mkStr(value) { return ["str", value] }
+function mkArr(value) { return ["arr", value] }
+function mkBool(value) { return ["bool", value] }
 
-func sameState(a, b) {
+function sameState(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -30,7 +30,7 @@ func sameState(a, b) {
     return 1
 }
 
-func applyGeneric(state, item) {
+function applyGeneric(state, item) {
     tag = item[0]
     if (tag == "int") {
         state[0] = state[0] + item[1]
@@ -46,7 +46,7 @@ func applyGeneric(state, item) {
     }
 }
 
-func referenceFold(values) {
+function referenceFold(values) {
     state = [0, 0, "", 0, 0, 0, 0]
     i = 0
     while (i < values.size()) {
@@ -56,7 +56,7 @@ func referenceFold(values) {
     return state
 }
 
-func guardAccepts(mode, tag) {
+function guardAccepts(mode, tag) {
     if (mode == 1) { return tag == "int" }
     if (mode == 2) {
         if (tag == "int" || tag == "str" || tag == "arr") { return 1 }
@@ -65,7 +65,7 @@ func guardAccepts(mode, tag) {
     return 1
 }
 
-func simulatedFold(values, cooldown) {
+function simulatedFold(values, cooldown) {
     state = [0, 0, "", 0, 0, 0, 0]
     mode = 1
     interpSinceDeopt = 0

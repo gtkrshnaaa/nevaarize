@@ -6,11 +6,11 @@ import stdlib time as t
 print("=== Nevaarize Phased Barrier Dynamic Parties ===")
 suiteStartTime = t.millis()
 
-func createPhaser(parties) {
+function createPhaser(parties) {
     return [0, parties, 0, 0, [], []]
 }
 
-func phaserRegister(state, count) {
+function phaserRegister(state, count) {
     if (state[3] == 1) {
         return false
     }
@@ -21,7 +21,7 @@ func phaserRegister(state, count) {
     return true
 }
 
-func releasePhase(state) {
+function releasePhase(state) {
     phase = state[0]
     released = []
     waiters = state[4]
@@ -36,7 +36,7 @@ func releasePhase(state) {
     state[4] = []
 }
 
-func phaserArriveAndAwaitAdvance(state, partyId) {
+function phaserArriveAndAwaitAdvance(state, partyId) {
     if (state[3] == 1) {
         return -1
     }
@@ -49,7 +49,7 @@ func phaserArriveAndAwaitAdvance(state, partyId) {
     return 0
 }
 
-func phaserArriveAndDeregister(state, partyId) {
+function phaserArriveAndDeregister(state, partyId) {
     if (state[3] == 1) {
         return -1
     }
@@ -61,7 +61,7 @@ func phaserArriveAndDeregister(state, partyId) {
     return 0
 }
 
-func phaserTerminate(state) {
+function phaserTerminate(state) {
     state[3] = 1
     return true
 }

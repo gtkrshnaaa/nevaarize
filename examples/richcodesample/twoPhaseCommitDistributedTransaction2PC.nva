@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Two Phase Commit Suite ===")
 
-func createParticipants(balances) {
+function createParticipants(balances) {
     participants = []
     i = 0
     while (i < balances.size()) {
@@ -13,7 +13,7 @@ func createParticipants(balances) {
     return participants
 }
 
-func sumBalances(participants) {
+function sumBalances(participants) {
     total = 0
     i = 0
     while (i < participants.size()) {
@@ -25,7 +25,7 @@ func sumBalances(participants) {
 
 // Participant layout: [state, balance, pendingDelta]
 // States: 0 initial, 1 prepared, 2 committed, 3 aborted
-func prepareParticipant(participants, id, delta) {
+function prepareParticipant(participants, id, delta) {
     p = participants[id]
     if (p[0] != 0) {
         return 0
@@ -38,7 +38,7 @@ func prepareParticipant(participants, id, delta) {
     return 1
 }
 
-func commitParticipant(participants, id) {
+function commitParticipant(participants, id) {
     p = participants[id]
     if (p[0] == 1) {
         p[1] = p[1] + p[2]
@@ -52,7 +52,7 @@ func commitParticipant(participants, id) {
     return 0
 }
 
-func abortParticipant(participants, id) {
+function abortParticipant(participants, id) {
     p = participants[id]
     if (p[0] == 0) {
         p[0] = 3
@@ -70,7 +70,7 @@ func abortParticipant(participants, id) {
     return 0
 }
 
-func runPreparePhase(participants, deltas, downFlags) {
+function runPreparePhase(participants, deltas, downFlags) {
     allYes = 1
     yesVotes = 0
     i = 0
@@ -89,7 +89,7 @@ func runPreparePhase(participants, deltas, downFlags) {
     return [allYes, yesVotes]
 }
 
-func runTransaction(participants, deltas, downFlags) {
+function runTransaction(participants, deltas, downFlags) {
     phase = runPreparePhase(participants, deltas, downFlags)
     allYes = phase[0]
     decision = 0
@@ -116,7 +116,7 @@ func runTransaction(participants, deltas, downFlags) {
     return [decision, phase[1]]
 }
 
-func recoverCoordinator(participants, decisionLog) {
+function recoverCoordinator(participants, decisionLog) {
     applied = 0
     i = 0
     while (i < participants.size()) {
@@ -134,7 +134,7 @@ func recoverCoordinator(participants, decisionLog) {
     return [decisionLog, applied]
 }
 
-func allStates(participants, target) {
+function allStates(participants, target) {
     i = 0
     while (i < participants.size()) {
         if (participants[i][0] != target) {

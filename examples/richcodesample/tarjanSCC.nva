@@ -8,7 +8,7 @@ import stdlib time as t
 print("=== Nevaarize Tarjan Strongly Connected Components ===")
 startTime = t.millis()
 
-func runTarjanSCC(numNodes, adj) {
+function runTarjanSCC(numNodes, adj) {
     print("\n--- Running Tarjan SCC (Vertices:", numNodes, ") ---")
     disc = []
     lowLink = []
@@ -102,7 +102,7 @@ func runTarjanSCC(numNodes, adj) {
     return sccCount
 }
 
-func makeMatrix(sz) {
+function makeMatrix(sz) {
     mat = []
     i = 0
     while (i < sz * sz) {

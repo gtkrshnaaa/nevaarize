@@ -14,21 +14,21 @@ import stdlib time as t
 print("=== Nevaarize Runge-Kutta 4th Order ODE Numerical Solver Suite ===")
 globalStartTime = t.millis()
 
-func absFloat(v) {
+function absFloat(v) {
     if (v < 0.0) {
         return 0.0 - v
     }
     return v
 }
 
-func maxFloat(a, b) {
+function maxFloat(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func minFloat(a, b) {
+function minFloat(a, b) {
     if (a < b) {
         return a
     }
@@ -41,17 +41,17 @@ func minFloat(a, b) {
 // Exact solution: y(t) = (t + 1)^2 - 0.5 * exp(t)
 // ---------------------------------------------------------------------------
 
-func scalarDeriv(tVal, yVal) {
+function scalarDeriv(tVal, yVal) {
     return yVal - (tVal * tVal) + 1.0
 }
 
-func scalarExact(tVal) {
+function scalarExact(tVal) {
     termOne = (tVal + 1.0) * (tVal + 1.0)
     termTwo = 0.5 * m.Exp(tVal)
     return termOne - termTwo
 }
 
-func scalarRk4Step(tVal, yVal, hVal) {
+function scalarRk4Step(tVal, yVal, hVal) {
     kOne = scalarDeriv(tVal, yVal)
     kTwo = scalarDeriv(tVal + 0.5 * hVal, yVal + 0.5 * hVal * kOne)
     kThree = scalarDeriv(tVal + 0.5 * hVal, yVal + 0.5 * hVal * kTwo)
@@ -60,7 +60,7 @@ func scalarRk4Step(tVal, yVal, hVal) {
     return yVal + hVal * slope
 }
 
-func solveScalarIVP(tStart, tEnd, yInit, stepCount) {
+function solveScalarIVP(tStart, tEnd, yInit, stepCount) {
     currT = tStart
     currY = yInit
     stepSize = (tEnd - tStart) / (stepCount * 1.0)
@@ -111,7 +111,7 @@ if (convRatioOne > 15.0 and convRatioTwo > 15.0 and convRatioThree > 15.0) {
 // Invariant: Total Energy E = 0.5 * v^2 + 0.5 * omega^2 * x^2 == constant
 // ---------------------------------------------------------------------------
 
-func harmonicStep(currX, currV, omegaSq, hVal) {
+function harmonicStep(currX, currV, omegaSq, hVal) {
     // k1 derivatives
     kx1 = currV
     kv1 = 0.0 - omegaSq * currX
@@ -191,7 +191,7 @@ if (maxEnergyDrift < 0.00001 and posError < 0.0001) {
 // Standard parameters: sigma = 10, rho = 28, beta = 8/3 (2.6666666667)
 // ---------------------------------------------------------------------------
 
-func lorenzStep(x, y, z, sigma, rho, beta, h) {
+function lorenzStep(x, y, z, sigma, rho, beta, h) {
     // k1
     fx1 = sigma * (y - x)
     fy1 = x * (rho - z) - y
@@ -298,7 +298,7 @@ if (isLorenzBounded == 1) {
 // Limit cycle radius approaches approximately 2.0 for x
 // ---------------------------------------------------------------------------
 
-func vanderpolStep(x, v, mu, h) {
+function vanderpolStep(x, v, mu, h) {
     fx1 = v
     fv1 = mu * (1.0 - x * x) * v - x
 
@@ -359,15 +359,15 @@ if (peakAmplitude > 1.95 and peakAmplitude < 2.05) {
 // Exact solution: y(t) = exp(-t^2)
 // ---------------------------------------------------------------------------
 
-func decayDeriv(tVal, yVal) {
+function decayDeriv(tVal, yVal) {
     return 0.0 - 2.0 * tVal * yVal
 }
 
-func decayExact(tVal) {
+function decayExact(tVal) {
     return m.Exp(0.0 - tVal * tVal)
 }
 
-func decayRk4Step(tVal, yVal, hVal) {
+function decayRk4Step(tVal, yVal, hVal) {
     k1 = decayDeriv(tVal, yVal)
     k2 = decayDeriv(tVal + 0.5 * hVal, yVal + 0.5 * hVal * k1)
     k3 = decayDeriv(tVal + 0.5 * hVal, yVal + 0.5 * hVal * k2)

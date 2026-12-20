@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Geo Bounding Box Spatial Grid Filter Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
@@ -16,7 +16,7 @@ func check(cond, msg) {
 lonCells = 6
 latCells = 3
 
-func lonCell(lon) {
+function lonCell(lon) {
     cell = 0
     while (cell < lonCells - 1 && lon >= -120.0 + 60.0 * cell) {
         cell = cell + 1
@@ -24,7 +24,7 @@ func lonCell(lon) {
     return cell
 }
 
-func latCell(lat) {
+function latCell(lat) {
     cell = 0
     while (cell < latCells - 1 && lat >= -30.0 + 60.0 * cell) {
         cell = cell + 1
@@ -32,11 +32,11 @@ func latCell(lat) {
     return cell
 }
 
-func cellIndex(lat, lon) {
+function cellIndex(lat, lon) {
     return latCell(lat) * lonCells + lonCell(lon)
 }
 
-func buildGrid(points) {
+function buildGrid(points) {
     grid = []
     i = 0
     while (i < latCells * lonCells) {
@@ -53,7 +53,7 @@ func buildGrid(points) {
     return grid
 }
 
-func inBox(point, minLat, maxLat, minLon, maxLon) {
+function inBox(point, minLat, maxLat, minLon, maxLon) {
     lat = point["lat"]
     lon = point["lon"]
     if (lat < minLat || lat > maxLat) {
@@ -65,7 +65,7 @@ func inBox(point, minLat, maxLat, minLon, maxLon) {
     return 1
 }
 
-func queryGrid(grid, minLat, maxLat, minLon, maxLon) {
+function queryGrid(grid, minLat, maxLat, minLon, maxLon) {
     result = []
     if (minLat > maxLat || minLon > maxLon) {
         return result
@@ -94,7 +94,7 @@ func queryGrid(grid, minLat, maxLat, minLon, maxLon) {
     return result
 }
 
-func queryLinear(points, minLat, maxLat, minLon, maxLon) {
+function queryLinear(points, minLat, maxLat, minLon, maxLon) {
     result = []
     if (minLat > maxLat || minLon > maxLon) {
         return result
@@ -109,7 +109,7 @@ func queryLinear(points, minLat, maxLat, minLon, maxLon) {
     return result
 }
 
-func containsId(ids, target) {
+function containsId(ids, target) {
     i = 0
     while (i < ids.size()) {
         if (ids[i] == target) {
@@ -120,7 +120,7 @@ func containsId(ids, target) {
     return 0
 }
 
-func sameIdSet(a, b) {
+function sameIdSet(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -134,7 +134,7 @@ func sameIdSet(a, b) {
     return 1
 }
 
-func makePoint(id, lat, lon) {
+function makePoint(id, lat, lon) {
     p = {}
     p["id"] = id
     p["lat"] = lat

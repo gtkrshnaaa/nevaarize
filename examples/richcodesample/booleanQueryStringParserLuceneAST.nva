@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Boolean Query String Parser AST Suite ===")
 
-func isQueryDelim(ch) {
+function isQueryDelim(ch) {
     if (ch == " ") { return 1 }
     if (ch == "(") { return 1 }
     if (ch == ")") { return 1 }
@@ -14,7 +14,7 @@ func isQueryDelim(ch) {
     return 0
 }
 
-func tokenizeQuery(q) {
+function tokenizeQuery(q) {
     toks = []
     n = s.length(q)
     i = 0
@@ -43,7 +43,7 @@ func tokenizeQuery(q) {
     return toks
 }
 
-func parseOrExpr(tokens, pos) {
+function parseOrExpr(tokens, pos) {
     leftRes = parseAndExpr(tokens, pos)
     node = leftRes[0]
     cur = leftRes[1]
@@ -55,7 +55,7 @@ func parseOrExpr(tokens, pos) {
     return [node, cur]
 }
 
-func parseAndExpr(tokens, pos) {
+function parseAndExpr(tokens, pos) {
     leftRes = parseNotExpr(tokens, pos)
     node = leftRes[0]
     cur = leftRes[1]
@@ -67,7 +67,7 @@ func parseAndExpr(tokens, pos) {
     return [node, cur]
 }
 
-func parseNotExpr(tokens, pos) {
+function parseNotExpr(tokens, pos) {
     if (pos < tokens.size() && tokens[pos] == "NOT") {
         childRes = parseNotExpr(tokens, pos + 1)
         return [["not", childRes[0]], childRes[1]]
@@ -75,7 +75,7 @@ func parseNotExpr(tokens, pos) {
     return parsePrimaryExpr(tokens, pos)
 }
 
-func parsePrimaryExpr(tokens, pos) {
+function parsePrimaryExpr(tokens, pos) {
     tok = tokens[pos]
     if (tok == "(") {
         inner = parseOrExpr(tokens, pos + 1)
@@ -91,19 +91,19 @@ func parsePrimaryExpr(tokens, pos) {
     return [["term", "", tok], pos + 1]
 }
 
-func parseQueryText(q) {
+function parseQueryText(q) {
     toks = tokenizeQuery(q)
     res = parseOrExpr(toks, 0)
     return res[0]
 }
 
-func parseQueryWithPos(q) {
+function parseQueryWithPos(q) {
     toks = tokenizeQuery(q)
     res = parseOrExpr(toks, 0)
     return [res[0], res[1], toks.size()]
 }
 
-func astToText(node) {
+function astToText(node) {
     kind = node[0]
     if (kind == "term") {
         if (node[1] == "") { return node[2] }
@@ -118,7 +118,7 @@ func astToText(node) {
     return "(" + astToText(node[1]) + " OR " + astToText(node[2]) + ")"
 }
 
-func containsSubstring(hay, needle) {
+function containsSubstring(hay, needle) {
     n = s.length(hay)
     m = s.length(needle)
     if (m == 0) { return 1 }
@@ -139,7 +139,7 @@ func containsSubstring(hay, needle) {
     return 0
 }
 
-func evalBoolAst(node, doc) {
+function evalBoolAst(node, doc) {
     kind = node[0]
     if (kind == "term") {
         field = node[1]

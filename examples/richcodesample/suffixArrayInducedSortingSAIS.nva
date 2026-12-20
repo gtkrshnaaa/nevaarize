@@ -1,6 +1,6 @@
 // Suffix Array Induced Sorting (SA-IS L/S-type classification)
 
-func testSaisClassification() {
+function testSaisClassification() {
     // String [2, 1, 3, 1, 3, 1, 0] (n = 7)
     // Last char 0 is S-type (1); L-type = 0
     // Types: 0(L), 1(S), 2(L), 3(S), 4(L), 5(S), 6(S)

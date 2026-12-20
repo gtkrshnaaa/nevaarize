@@ -14,20 +14,20 @@ import stdlib time as t
 print("=== Nevaarize Persistent 2D Fenwick Tree Suite ===")
 suiteStartTime = t.millis()
 
-func lowbit(xVal) {
+function lowbit(xVal) {
     return xVal & (0 - xVal)
 }
 
 // Inner persistent segment tree arena:
 // innerLeft, innerRight, innerVal
-func createInnerArena() {
+function createInnerArena() {
     inLeft = []
     inRight = []
     inVal = []
     return [inLeft, inRight, inVal]
 }
 
-func allocInnerNode(arena, leftChild, rightChild, val) {
+function allocInnerNode(arena, leftChild, rightChild, val) {
     inLeft = arena[0]
     inRight = arena[1]
     inVal = arena[2]
@@ -43,7 +43,7 @@ func allocInnerNode(arena, leftChild, rightChild, val) {
     return id
 }
 
-func updateInnerPoint(arena, prevNode, l, r, targetPos, deltaVal) {
+function updateInnerPoint(arena, prevNode, l, r, targetPos, deltaVal) {
     if (l == r) {
         prevV = 0
         if (prevNode != -1) {
@@ -83,7 +83,7 @@ func updateInnerPoint(arena, prevNode, l, r, targetPos, deltaVal) {
     return allocInnerNode(arena, newLc, newRc, sumVal)
 }
 
-func queryInnerPrefix(arena, node, l, r, qPos) {
+function queryInnerPrefix(arena, node, l, r, qPos) {
     if (node == -1 || qPos < l) {
         return 0
     }
@@ -107,7 +107,7 @@ func queryInnerPrefix(arena, node, l, r, qPos) {
 // Outer state for a version is an array of M inner tree roots for each of the N Fenwick rows.
 // Outer path copying: an outer array of size N+1 storing inner tree roots for each Fenwick row.
 // versionOuterRoots: list of arrays [r1Root, r2Root, ..., rNRoot]
-func createPersistentFenwick2D(numRows, numCols) {
+function createPersistentFenwick2D(numRows, numCols) {
     innerArena = createInnerArena()
     versionOuterRoots = []
     versionDescriptions = []
@@ -128,7 +128,7 @@ func createPersistentFenwick2D(numRows, numCols) {
     return [innerArena, versionOuterRoots, versionDescriptions, meta]
 }
 
-func addPoint2D(bit2D, parentVer, targetRow, targetCol, deltaVal, desc) {
+function addPoint2D(bit2D, parentVer, targetRow, targetCol, deltaVal, desc) {
     innerArena = bit2D[0]
     vRoots = bit2D[1]
     vDescs = bit2D[2]
@@ -175,7 +175,7 @@ func addPoint2D(bit2D, parentVer, targetRow, targetCol, deltaVal, desc) {
 }
 
 // 2D Prefix sum query for version verId on rectangle [1, 1] to [qRow, qCol]
-func queryPrefix2D(bit2D, verId, qRow, qCol) {
+function queryPrefix2D(bit2D, verId, qRow, qCol) {
     if (qRow <= 0 || qCol <= 0) {
         return 0
     }
@@ -213,7 +213,7 @@ func queryPrefix2D(bit2D, verId, qRow, qCol) {
 }
 
 // 2D Range sum query on rectangle [r1, c1] to [r2, c2]
-func queryRange2D(bit2D, verId, r1, c1, r2, c2) {
+function queryRange2D(bit2D, verId, r1, c1, r2, c2) {
     if (r1 > r2 || c1 > c2) {
         return 0
     }
@@ -226,7 +226,7 @@ func queryRange2D(bit2D, verId, r1, c1, r2, c2) {
 }
 
 // 2D Point value query at (row, col)
-func queryPoint2D(bit2D, verId, row, col) {
+function queryPoint2D(bit2D, verId, row, col) {
     return queryRange2D(bit2D, verId, row, col, row, col)
 }
 

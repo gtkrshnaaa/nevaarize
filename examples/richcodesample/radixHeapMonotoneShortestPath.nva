@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize Radix Heap Monotone SSSP Suite ===")
 suiteStartTime = t.millis()
 
-func getMsb(val) {
+function getMsb(val) {
     if (val <= 0) {
         return -1
     }
@@ -27,7 +27,7 @@ func getMsb(val) {
     return bitPos
 }
 
-func getBucketIndex(key, lastDeleted) {
+function getBucketIndex(key, lastDeleted) {
     if (key == lastDeleted) {
         return 0
     }
@@ -35,7 +35,7 @@ func getBucketIndex(key, lastDeleted) {
     return getMsb(diff) + 1
 }
 
-func createRadixHeap() {
+function createRadixHeap() {
     bKeys = []
     bVals = []
     i = 0
@@ -48,17 +48,17 @@ func createRadixHeap() {
     return [bKeys, bVals, meta]
 }
 
-func getRadixHeapSize(heap) {
+function getRadixHeapSize(heap) {
     meta = heap[2]
     return meta[1]
 }
 
-func isEmptyRadixHeap(heap) {
+function isEmptyRadixHeap(heap) {
     meta = heap[2]
     return meta[1] == 0
 }
 
-func insertRadixHeap(heap, key, val) {
+function insertRadixHeap(heap, key, val) {
     bKeys = heap[0]
     bVals = heap[1]
     meta = heap[2]
@@ -75,7 +75,7 @@ func insertRadixHeap(heap, key, val) {
     return 1
 }
 
-func findMinRadixHeap(heap) {
+function findMinRadixHeap(heap) {
     meta = heap[2]
     if (meta[1] == 0) {
         return [-1, -1]
@@ -113,7 +113,7 @@ func findMinRadixHeap(heap) {
     return [minK, minV]
 }
 
-func extractMinRadixHeap(heap) {
+function extractMinRadixHeap(heap) {
     meta = heap[2]
     if (meta[1] == 0) {
         return [-1, -1]

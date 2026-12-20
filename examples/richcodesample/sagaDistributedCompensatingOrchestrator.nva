@@ -4,11 +4,11 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Saga Compensating Orchestrator Suite ===")
 
 // State layout: [inventory, chargedPayment, shipments, receipts, paymentLimit]
-func copySagaState(s) {
+function copySagaState(s) {
     return [s[0], s[1], s[2], s[3], s[4]]
 }
 
-func sagaStatesEqual(a, b) {
+function sagaStatesEqual(a, b) {
     i = 0
     while (i < a.size()) {
         if (a[i] != b[i]) {
@@ -21,7 +21,7 @@ func sagaStatesEqual(a, b) {
 
 // Step layout: [name, kind, value]
 // Kind 0 reserves stock, 1 charges payment, 2 ships order, 3 sends receipt
-func stepAllowed(state, step) {
+function stepAllowed(state, step) {
     kind = step[1]
     val = step[2]
     if (kind == 0) {
@@ -40,7 +40,7 @@ func stepAllowed(state, step) {
     return 1
 }
 
-func applyForwardStep(state, step) {
+function applyForwardStep(state, step) {
     kind = step[1]
     val = step[2]
     if (kind == 0) {
@@ -62,7 +62,7 @@ func applyForwardStep(state, step) {
     return 0
 }
 
-func applyCompensateStep(state, step) {
+function applyCompensateStep(state, step) {
     kind = step[1]
     val = step[2]
     if (kind == 0) {
@@ -84,7 +84,7 @@ func applyCompensateStep(state, step) {
     return 0
 }
 
-func eventMatches(events, idx, expected) {
+function eventMatches(events, idx, expected) {
     if (idx < 0 || idx >= events.size()) {
         return 0
     }
@@ -94,7 +94,7 @@ func eventMatches(events, idx, expected) {
     return 0
 }
 
-func runSaga(initialState, steps, failStepIndex, flakyCompStepIndex) {
+function runSaga(initialState, steps, failStepIndex, flakyCompStepIndex) {
     state = copySagaState(initialState)
     completed = []
     events = []

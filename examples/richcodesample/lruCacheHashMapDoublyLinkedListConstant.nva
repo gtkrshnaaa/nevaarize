@@ -7,18 +7,18 @@ suiteStartTime = t.millis()
 print("=== Nevaarize LRU Cache HashMap Doubly Linked List Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func createLru(cap) {
+function createLru(cap) {
     return [cap, {}, [], [], [], [], -1, -1, 0, 0, 0, 0]
 }
 
-func unlinkNode(state, idx) {
+function unlinkNode(state, idx) {
     prev = state[4]
     next = state[5]
     p = prev[idx]
@@ -37,7 +37,7 @@ func unlinkNode(state, idx) {
     next[idx] = -1
 }
 
-func pushFrontNode(state, idx) {
+function pushFrontNode(state, idx) {
     head = state[6]
     state[4][idx] = -1
     state[5][idx] = head
@@ -49,12 +49,12 @@ func pushFrontNode(state, idx) {
     state[6] = idx
 }
 
-func moveToFront(state, idx) {
+function moveToFront(state, idx) {
     unlinkNode(state, idx)
     pushFrontNode(state, idx)
 }
 
-func lruGet(state, key) {
+function lruGet(state, key) {
     m = state[1]
     if (m.has(key) && m[key] >= 0) {
         idx = m[key]
@@ -66,7 +66,7 @@ func lruGet(state, key) {
     return -1
 }
 
-func lruPut(state, key, val) {
+function lruPut(state, key, val) {
     m = state[1]
     if (m.has(key) && m[key] >= 0) {
         idx = m[key]
@@ -93,7 +93,7 @@ func lruPut(state, key, val) {
     return 0
 }
 
-func lruPeek(state, key) {
+function lruPeek(state, key) {
     m = state[1]
     if (m.has(key) && m[key] >= 0) {
         return state[3][m[key]]
@@ -101,7 +101,7 @@ func lruPeek(state, key) {
     return -1
 }
 
-func lruKeys(state) {
+function lruKeys(state) {
     out = []
     cur = state[6]
     while (cur != -1) {
@@ -111,7 +111,7 @@ func lruKeys(state) {
     return out
 }
 
-func arrayEquals(a, b) {
+function arrayEquals(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -125,7 +125,7 @@ func arrayEquals(a, b) {
     return 1
 }
 
-func oracleIndex(keys, key) {
+function oracleIndex(keys, key) {
     i = 0
     while (i < keys.size()) {
         if (keys[i] == key) {

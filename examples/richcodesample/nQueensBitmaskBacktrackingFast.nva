@@ -6,21 +6,21 @@ print("=== Nevaarize N-Queens Bitmask Backtracking Fast ===")
 
 failRef = [0]
 
-func check(cond, label, fails) {
+function check(cond, label, fails) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func absInt(v) {
+function absInt(v) {
     if (v < 0) {
         return 0 - v
     }
     return v
 }
 
-func lowestBit(mask) {
+function lowestBit(mask) {
     bit = 1
     while ((mask & bit) == 0) {
         bit = bit << 1
@@ -28,7 +28,7 @@ func lowestBit(mask) {
     return bit
 }
 
-func bitIndex(bit) {
+function bitIndex(bit) {
     idx = 0
     cur = 1
     while (cur != bit) {
@@ -38,7 +38,7 @@ func bitIndex(bit) {
     return idx
 }
 
-func solveMask(fullMask, cols, diagLeft, diagRight, countRef) {
+function solveMask(fullMask, cols, diagLeft, diagRight, countRef) {
     if (cols == fullMask) {
         countRef[0] = countRef[0] + 1
         return
@@ -54,14 +54,14 @@ func solveMask(fullMask, cols, diagLeft, diagRight, countRef) {
     }
 }
 
-func solveCount(n) {
+function solveCount(n) {
     fullMask = (1 << n) - 1
     countRef = [0]
     solveMask(fullMask, 0, 0, 0, countRef)
     return countRef[0]
 }
 
-func solveFirstPlacement(fullMask, row, cols, diagLeft, diagRight, placement, foundRef) {
+function solveFirstPlacement(fullMask, row, cols, diagLeft, diagRight, placement, foundRef) {
     if (cols == fullMask) {
         foundRef[0] = 1
         return
@@ -75,7 +75,7 @@ func solveFirstPlacement(fullMask, row, cols, diagLeft, diagRight, placement, fo
     }
 }
 
-func firstSolution(n) {
+function firstSolution(n) {
     fullMask = (1 << n) - 1
     placement = []
     i = 0
@@ -91,7 +91,7 @@ func firstSolution(n) {
     return placement
 }
 
-func validPlacement(cols, n) {
+function validPlacement(cols, n) {
     if (cols.size() != n) {
         return 0
     }

@@ -4,13 +4,13 @@ import stdlib time as t
 print("=== Nevaarize Monomorphic Inline Cache ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
 // cache layout: [cachedShape, cachedTarget, hits, misses]
-func icLookup(cache, methodTable, shape) {
+function icLookup(cache, methodTable, shape) {
     if (cache[0] == shape) {
         cache[2] = cache[2] + 1
         return cache[1]

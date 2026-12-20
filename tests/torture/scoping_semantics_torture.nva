@@ -1,17 +1,17 @@
 shared = 10
 i = 77
 
-func localShadow() {
+function localShadow() {
     shared = 99
     return shared
 }
 
-func globalIncrement() {
+function globalIncrement() {
     shared = shared + 1
     return shared
 }
 
-func loopLocal() {
+function loopLocal() {
     i = 0
     total = 0
     while (i < 4) {
@@ -21,7 +21,7 @@ func loopLocal() {
     return total
 }
 
-func recursiveLocal(n) {
+function recursiveLocal(n) {
     count = 0
     if (n <= 0) {
         return count

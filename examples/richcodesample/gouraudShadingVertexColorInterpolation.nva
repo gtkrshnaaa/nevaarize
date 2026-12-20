@@ -7,16 +7,16 @@ import stdlib math as m
 
 print("=== Nevaarize Gouraud Shading Vertex Color Interpolation ===")
 
-func absF(x) {
+function absF(x) {
     if (x < 0.0) { return -x }
     return x
 }
 
-func edgeFn(ax, ay, bx, by, px, py) {
+function edgeFn(ax, ay, bx, by, px, py) {
     return (bx - ax) * (py - ay) - (by - ay) * (px - ax)
 }
 
-func rasterGouraud(vs, w, h, buf) {
+function rasterGouraud(vs, w, h, buf) {
     x0 = vs[0]
     y0 = vs[1]
     c0 = vs[2]
@@ -82,7 +82,7 @@ func rasterGouraud(vs, w, h, buf) {
     return insideCount
 }
 
-func makeBuffer(size, fillValue) {
+function makeBuffer(size, fillValue) {
     out = []
     i = 0
     while (i < size) {

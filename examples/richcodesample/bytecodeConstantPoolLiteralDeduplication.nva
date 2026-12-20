@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Bytecode constant pool with literal deduplication
-func addConstant(pool, val) {
+function addConstant(pool, val) {
     i = 0
     while (i < pool.length()) {
         if (pool[i] == val) {

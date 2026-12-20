@@ -1,6 +1,6 @@
 // RSA Key Generation (Modulus, Totient, Public/Private Exponents)
 
-func gcdRSA(a, b) {
+function gcdRSA(a, b) {
     while (b != 0) {
         t = a % b
         a = b
@@ -9,7 +9,7 @@ func gcdRSA(a, b) {
     return a
 }
 
-func modInvRSA(e, phi) {
+function modInvRSA(e, phi) {
     t = 0
     newT = 1
     r = phi
@@ -27,7 +27,7 @@ func modInvRSA(e, phi) {
     return t
 }
 
-func modPowRSA(base, exp, mod) {
+function modPowRSA(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

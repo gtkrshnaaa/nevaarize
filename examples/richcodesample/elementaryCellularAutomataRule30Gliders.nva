@@ -7,14 +7,14 @@ print("=== Nevaarize Elementary Cellular Automata Rule 30 Suite ===")
 
 failures = [0]
 
-func expect(cond, label) {
+function expect(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func rule30Next(left, center, right) {
+function rule30Next(left, center, right) {
     cellIdx = left * 4 + center * 2 + right
     if (cellIdx >= 1 && cellIdx <= 4) {
         return 1
@@ -22,7 +22,7 @@ func rule30Next(left, center, right) {
     return 0
 }
 
-func runSuite() {
+function runSuite() {
 expectedTable = [0, 1, 1, 1, 1, 0, 0, 0]
 idx = 0
 while (idx < 8) {

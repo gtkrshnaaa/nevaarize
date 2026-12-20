@@ -9,7 +9,7 @@ print("=== Nevaarize LSM Memtable Skip List Suite ===")
 maxLevel = 4
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] lsmTreeMemtableConcurrentSkipList " + label)
@@ -17,7 +17,7 @@ func check(cond, label) {
     return 0
 }
 
-func levelFor(key) {
+function levelFor(key) {
     lvl = 1
     if (key % 2 == 0) {
         lvl = 2
@@ -31,7 +31,7 @@ func levelFor(key) {
     return lvl
 }
 
-func createSkipList() {
+function createSkipList() {
     keys = [-999999]
     vals = [0]
     seqs = [0]
@@ -51,7 +51,7 @@ func createSkipList() {
     return [keys, vals, seqs, tombs, nexts, walSeqs, walKinds, walKeys, walVals, 0, 0]
 }
 
-func findNode(sl, key) {
+function findNode(sl, key) {
     keys = sl[0]
     nexts = sl[4]
     cur = 0
@@ -71,7 +71,7 @@ func findNode(sl, key) {
     return -1
 }
 
-func insertNewNode(sl, key, val, seq, tomb) {
+function insertNewNode(sl, key, val, seq, tomb) {
     keys = sl[0]
     nexts = sl[4]
     update = []
@@ -113,7 +113,7 @@ func insertNewNode(sl, key, val, seq, tomb) {
     return newIdx
 }
 
-func applyPutDirect(sl, key, val, seq) {
+function applyPutDirect(sl, key, val, seq) {
     idx = findNode(sl, key)
     if (idx != -1) {
         if (sl[3][idx] == 1) {
@@ -129,7 +129,7 @@ func applyPutDirect(sl, key, val, seq) {
     return newIdx
 }
 
-func applyDeleteDirect(sl, key, seq) {
+function applyDeleteDirect(sl, key, seq) {
     idx = findNode(sl, key)
     if (idx == -1) {
         return insertNewNode(sl, key, 0, seq, 1)
@@ -143,7 +143,7 @@ func applyDeleteDirect(sl, key, seq) {
     return idx
 }
 
-func applyWrite(sl, kind, key, val) {
+function applyWrite(sl, kind, key, val) {
     seq = sl[9] + 1
     sl[9] = seq
     sl[5].push(seq)
@@ -158,7 +158,7 @@ func applyWrite(sl, kind, key, val) {
     return seq
 }
 
-func getValue(sl, key) {
+function getValue(sl, key) {
     idx = findNode(sl, key)
     if (idx == -1) {
         return -1
@@ -169,7 +169,7 @@ func getValue(sl, key) {
     return sl[1][idx]
 }
 
-func replayWal(sourceSl) {
+function replayWal(sourceSl) {
     fresh = createSkipList()
     walSeqs = sourceSl[5]
     walKinds = sourceSl[6]
@@ -192,7 +192,7 @@ func replayWal(sourceSl) {
     return fresh
 }
 
-func collectLevelZero(sl) {
+function collectLevelZero(sl) {
     keys = sl[0]
     nexts = sl[4]
     res = []
@@ -204,7 +204,7 @@ func collectLevelZero(sl) {
     return res
 }
 
-func levelCount(sl, lvl) {
+function levelCount(sl, lvl) {
     keys = sl[0]
     nexts = sl[4]
     cur = 0
@@ -216,7 +216,7 @@ func levelCount(sl, lvl) {
     return count
 }
 
-func validateSkipList(sl) {
+function validateSkipList(sl) {
     keys = sl[0]
     nexts = sl[4]
     i = 0

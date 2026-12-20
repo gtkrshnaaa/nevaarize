@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Pattern Matching Decision Tree Compilation Suite ===")
 
-func specializeMatrix(rows, col, tag, arity) {
+function specializeMatrix(rows, col, tag, arity) {
     result = []
     ri = 0
     while (ri < rows.size()) {
@@ -57,7 +57,7 @@ func specializeMatrix(rows, col, tag, arity) {
     return result
 }
 
-func specializeDefault(rows, col) {
+function specializeDefault(rows, col) {
     result = []
     ri = 0
     while (ri < rows.size()) {
@@ -81,7 +81,7 @@ func specializeDefault(rows, col) {
     return result
 }
 
-func collectConstructors(rows, col) {
+function collectConstructors(rows, col) {
     ctors = []
     ri = 0
     while (ri < rows.size()) {
@@ -104,7 +104,7 @@ func collectConstructors(rows, col) {
     return ctors
 }
 
-func chooseColumn(rows) {
+function chooseColumn(rows) {
     numCols = rows[0][0].size()
     bestCol = -1
     bestScore = 1000000
@@ -139,7 +139,7 @@ func chooseColumn(rows) {
     return bestCol
 }
 
-func compileMatrix(rows) {
+function compileMatrix(rows) {
     if (rows.size() == 0) { return ["fail"] }
     if (rows[0][0].size() == 0) { return ["leaf", rows[0][1]] }
     col = chooseColumn(rows)
@@ -163,7 +163,7 @@ func compileMatrix(rows) {
     return ["switch", col, branches, defTree]
 }
 
-func spliceValues(values, col, fields) {
+function spliceValues(values, col, fields) {
     nv = []
     i = 0
     while (i < col) {
@@ -183,7 +183,7 @@ func spliceValues(values, col, fields) {
     return nv
 }
 
-func removeValueAt(values, col) {
+function removeValueAt(values, col) {
     nv = []
     i = 0
     while (i < col) {
@@ -198,7 +198,7 @@ func removeValueAt(values, col) {
     return nv
 }
 
-func fieldList(value) {
+function fieldList(value) {
     fields = []
     i = 1
     while (i < value.size()) {
@@ -208,7 +208,7 @@ func fieldList(value) {
     return fields
 }
 
-func evalTree(node, values) {
+function evalTree(node, values) {
     kind = node[0]
     if (kind == "leaf") { return node[1] }
     if (kind == "fail") { return "FAIL" }
@@ -229,7 +229,7 @@ func evalTree(node, values) {
     return evalTree(node[3], nv)
 }
 
-func treeDepth(node) {
+function treeDepth(node) {
     if (node[0] != "switch") { return 0 }
     branches = node[2]
     best = 0

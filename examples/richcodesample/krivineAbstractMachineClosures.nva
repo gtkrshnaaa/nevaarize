@@ -4,7 +4,7 @@ print("=== Nevaarize Krivine Abstract Machine ===")
 
 // Term layout: ["var", index], ["lam", body], ["app", fn, arg]
 
-func appendAll(dst, src) {
+function appendAll(dst, src) {
     i = 0
     while (i < src.size()) {
         dst.push(src[i])
@@ -13,19 +13,19 @@ func appendAll(dst, src) {
     return 0
 }
 
-func astVar(index) {
+function astVar(index) {
     return ["var", index]
 }
 
-func astLam(body) {
+function astLam(body) {
     return ["lam", body]
 }
 
-func astApp(fn, arg) {
+function astApp(fn, arg) {
     return ["app", fn, arg]
 }
 
-func termEquals(left, right) {
+function termEquals(left, right) {
     if (left[0] != right[0]) {
         return 0
     }
@@ -47,7 +47,7 @@ func termEquals(left, right) {
     return 0
 }
 
-func termIsClosed(term, depth) {
+function termIsClosed(term, depth) {
     kind = term[0]
     if (kind == "var") {
         if (term[1] < depth) {
@@ -68,7 +68,7 @@ func termIsClosed(term, depth) {
 }
 
 // Environment array is indexed directly by de Bruijn index; each entry is a closure [term, env]
-func evalKrivine(term, maxSteps) {
+function evalKrivine(term, maxSteps) {
     control = term
     env = []
     stack = []
@@ -123,7 +123,7 @@ func evalKrivine(term, maxSteps) {
     return [status, resultTerm, resultEnv, steps, stack.size()]
 }
 
-func checkCase(condition, label) {
+function checkCase(condition, label) {
     if (condition) {
         print("  ok:", label)
         return 0

@@ -7,7 +7,7 @@ print("=== Nevaarize Float Subnormal and Precision Suite ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)

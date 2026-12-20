@@ -1,6 +1,6 @@
 // PCA Oriented Bounding Box Heuristic (2D covariance principal axis)
 
-func testPcaObb() {
+function testPcaObb() {
     // Points elongated along y = x: (0,0), (1,1), (2,2), (3,3)
     px = [0.0, 1.0, 2.0, 3.0]
     py = [0.0, 1.0, 2.0, 3.0]

@@ -5,14 +5,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Cyclic Self Referential Graph Drop Cleanup Suite ===")
 
 failureCount = [0]
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func markReachable(nodes, roots) {
+function markReachable(nodes, roots) {
     nodeTotal = nodes.size()
     reached = []
     scanPos = 0
@@ -47,7 +47,7 @@ func markReachable(nodes, roots) {
     return reached
 }
 
-func countReached(flags) {
+function countReached(flags) {
     count = 0
     flagPos = 0
     while (flagPos < flags.size()) {

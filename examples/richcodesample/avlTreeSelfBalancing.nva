@@ -21,7 +21,7 @@ nodeLeft = []
 nodeRight = []
 nodeParent = []
 
-func allocNode(key, val) {
+function allocNode(key, val) {
     idx = len(nodeKey)
     nodeKey.push(key)
     nodeVal.push(val)
@@ -32,14 +32,14 @@ func allocNode(key, val) {
     return idx
 }
 
-func getHeight(node, nHeight) {
+function getHeight(node, nHeight) {
     if (node == -1) {
         return 0
     }
     return nHeight[node]
 }
 
-func updateHeight(node, nLeft, nRight, nHeight) {
+function updateHeight(node, nLeft, nRight, nHeight) {
     lh = getHeight(nLeft[node], nHeight)
     rh = getHeight(nRight[node], nHeight)
     maxH = lh
@@ -49,14 +49,14 @@ func updateHeight(node, nLeft, nRight, nHeight) {
     nHeight[node] = maxH + 1
 }
 
-func getBalance(node, nLeft, nRight, nHeight) {
+function getBalance(node, nLeft, nRight, nHeight) {
     if (node == -1) {
         return 0
     }
     return getHeight(nLeft[node], nHeight) - getHeight(nRight[node], nHeight)
 }
 
-func rightRotate(y, nLeft, nRight, nParent, nHeight) {
+function rightRotate(y, nLeft, nRight, nParent, nHeight) {
     x = nLeft[y]
     t2 = nRight[x]
     nRight[x] = y
@@ -81,7 +81,7 @@ func rightRotate(y, nLeft, nRight, nParent, nHeight) {
     return x
 }
 
-func leftRotate(x, nLeft, nRight, nParent, nHeight) {
+function leftRotate(x, nLeft, nRight, nParent, nHeight) {
     y = nRight[x]
     t2 = nLeft[y]
     nLeft[y] = x
@@ -106,7 +106,7 @@ func leftRotate(x, nLeft, nRight, nParent, nHeight) {
     return y
 }
 
-func insertAVL(root, key, val) {
+function insertAVL(root, key, val) {
     z = allocNode(key, val)
     y = -1
     x = root
@@ -180,7 +180,7 @@ func insertAVL(root, key, val) {
     return root
 }
 
-func deleteAVL(root, key) {
+function deleteAVL(root, key) {
     z = root
     target = -1
     searching = 1
@@ -284,7 +284,7 @@ func deleteAVL(root, key) {
     return root
 }
 
-func searchAVL(root, targetKey, nKey, nVal, nLeft, nRight) {
+function searchAVL(root, targetKey, nKey, nVal, nLeft, nRight) {
     curr = root
     while (curr != -1) {
         if (targetKey == nKey[curr]) {
@@ -298,7 +298,7 @@ func searchAVL(root, targetKey, nKey, nVal, nLeft, nRight) {
     return -1
 }
 
-func inorderCollect(root, nLeft, nRight, nKey, outList) {
+function inorderCollect(root, nLeft, nRight, nKey, outList) {
     stack = []
     curr = root
     hasItems = 1
@@ -318,7 +318,7 @@ func inorderCollect(root, nLeft, nRight, nKey, outList) {
     return outList
 }
 
-func verifyAVLInvariants(root, nLeft, nRight, nHeight) {
+function verifyAVLInvariants(root, nLeft, nRight, nHeight) {
     if (root == -1) {
         return 1
     }

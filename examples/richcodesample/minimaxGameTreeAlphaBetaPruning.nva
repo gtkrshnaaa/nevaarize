@@ -5,7 +5,7 @@ print("=== Nevaarize Minimax Game Tree Alpha Beta Pruning ===")
 
 failures = 0
 
-func buildTree(depth, maxDepth, seed) {
+function buildTree(depth, maxDepth, seed) {
     if (depth == maxDepth) {
         seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
         return [seed[0] % 100, []]
@@ -19,7 +19,7 @@ func buildTree(depth, maxDepth, seed) {
     return [0, children]
 }
 
-func minimaxFull(node, isMax, counter) {
+function minimaxFull(node, isMax, counter) {
     counter[0] = counter[0] + 1
     children = node[1]
     if (children.size() == 0) {
@@ -40,7 +40,7 @@ func minimaxFull(node, isMax, counter) {
     return best
 }
 
-func minimaxAlphaBeta(node, isMax, alpha, beta, stats) {
+function minimaxAlphaBeta(node, isMax, alpha, beta, stats) {
     stats[0] = stats[0] + 1
     children = node[1]
     if (children.size() == 0) {
@@ -78,7 +78,7 @@ func minimaxAlphaBeta(node, isMax, alpha, beta, stats) {
     return value
 }
 
-func tttCheckWin(board, player) {
+function tttCheckWin(board, player) {
     if (board[0] == player && board[1] == player && board[2] == player) { return 1 }
     if (board[3] == player && board[4] == player && board[5] == player) { return 1 }
     if (board[6] == player && board[7] == player && board[8] == player) { return 1 }
@@ -90,7 +90,7 @@ func tttCheckWin(board, player) {
     return 0
 }
 
-func tttIsFull(board) {
+function tttIsFull(board) {
     i = 0
     while (i < 9) {
         if (board[i] == 0) { return 0 }
@@ -99,7 +99,7 @@ func tttIsFull(board) {
     return 1
 }
 
-func tttSearch(board, player, alpha, beta, stats) {
+function tttSearch(board, player, alpha, beta, stats) {
     stats[0] = stats[0] + 1
     if (tttCheckWin(board, 1) == 1) { return 1 }
     if (tttCheckWin(board, 2) == 1) { return -1 }

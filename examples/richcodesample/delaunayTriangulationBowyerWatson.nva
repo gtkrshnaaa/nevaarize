@@ -3,7 +3,7 @@ import stdlib time as t
 print("=== Nevaarize Bowyer-Watson Delaunay Triangulation ===")
 suiteStartTime = t.millis()
 
-func inCircumcircle(points, tri, pIdx) {
+function inCircumcircle(points, tri, pIdx) {
     a = points[tri[0]]
     b = points[tri[1]]
     c = points[tri[2]]
@@ -28,14 +28,14 @@ func inCircumcircle(points, tri, pIdx) {
     return dp < r2 - 0.0000001
 }
 
-func edgeKey(a, b) {
+function edgeKey(a, b) {
     if (a < b) {
         return a * 1000 + b
     }
     return b * 1000 + a
 }
 
-func bowyerWatson(points) {
+function bowyerWatson(points) {
     n = points.size()
     all = []
     i = 0
@@ -106,7 +106,7 @@ func bowyerWatson(points) {
     return finalTris
 }
 
-func triangleArea2(points, tri) {
+function triangleArea2(points, tri) {
     a = points[tri[0]]
     b = points[tri[1]]
     c = points[tri[2]]

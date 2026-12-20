@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Natural cubic spline interpolation (second derivative = 0 at endpoints)
-func naturalCubicSplineEval(xs, ys, xQuery) {
+function naturalCubicSplineEval(xs, ys, xQuery) {
     n = xs.length() - 1
     h = []
     i = 0

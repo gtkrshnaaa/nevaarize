@@ -1,6 +1,6 @@
 // Half-Plane Intersection (bounding box feasibility from linear constraints)
 
-func testHalfPlaneIntersection() {
+function testHalfPlaneIntersection() {
     // Half-planes: x >= 1, x <= 5, y >= 2, y <= 6, x + y <= 9
     xMin = 1
     xMax = 5

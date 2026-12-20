@@ -1,6 +1,6 @@
 // Runs Theorem Periodic Run Extraction (maximal periodicities)
 
-func testRunsTheorem() {
+function testRunsTheorem() {
     // String [1, 2, 1, 2, 1] has period 2 across full length 5 (exponent 2.5 >= 2)
     s = [1, 2, 1, 2, 1]
     period = 2

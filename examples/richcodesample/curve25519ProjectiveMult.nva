@@ -1,6 +1,6 @@
 // Curve25519-style Montgomery Curve Projective X25519 Ladder (Toy Prime Field)
 
-func modInvM25(a, p) {
+function modInvM25(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvM25(a, p) {
     return t
 }
 
-func x25519Step(x2, z2, x3, z3, x1, a24, p) {
+function x25519Step(x2, z2, x3, z3, x1, a24, p) {
     a = (x2 + z2) % p
     aa = (a * a) % p
     b = (x2 - z2 + p) % p
@@ -37,7 +37,7 @@ func x25519Step(x2, z2, x3, z3, x1, a24, p) {
     return [nx2, nz2, nx3, nz3]
 }
 
-func x25519Ladder(u, k, a24, p) {
+function x25519Ladder(u, k, a24, p) {
     x1 = u % p
     x2 = 1
     z2 = 0

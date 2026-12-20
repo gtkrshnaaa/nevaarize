@@ -6,18 +6,18 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Lost Update Concurrent Transaction Tester Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func makeOp(kind, arg, slot) {
+function makeOp(kind, arg, slot) {
     return [kind, arg, slot]
 }
 
-func makeIncrementProgram(delta) {
+function makeIncrementProgram(delta) {
     ops = []
     ops.push(makeOp("lock", "x", 0))
     ops.push(makeOp("read", "x", 0))
@@ -28,7 +28,7 @@ func makeIncrementProgram(delta) {
     return ops
 }
 
-func totalDelta(programs) {
+function totalDelta(programs) {
     total = 0
     i = 0
     while (i < programs.size()) {
@@ -45,7 +45,7 @@ func totalDelta(programs) {
     return total
 }
 
-func runLockedSchedule(initialValue, programs, useLocks) {
+function runLockedSchedule(initialValue, programs, useLocks) {
     values = {}
     values["x"] = initialValue
     lockOwner = {}
@@ -133,7 +133,7 @@ func runLockedSchedule(initialValue, programs, useLocks) {
     return [values["x"], readLogs, tick, doneCount]
 }
 
-func detectLostUpdate(initialValue, programs, result) {
+function detectLostUpdate(initialValue, programs, result) {
     expected = initialValue + totalDelta(programs)
     if (result[0] != expected) {
         return 1

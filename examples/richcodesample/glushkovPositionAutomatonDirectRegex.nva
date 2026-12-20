@@ -4,12 +4,12 @@ import stdlib time as t
 print("=== Nevaarize Glushkov Position Automaton ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func createRegexArena() {
+function createRegexArena() {
     kinds = []
     lefts = []
     rights = []
@@ -22,7 +22,7 @@ func createRegexArena() {
     return [kinds, lefts, rights, lits, posSyms, nullable, firsts, lasts, follows]
 }
 
-func addNode(arena, kind, left, right, litPos) {
+function addNode(arena, kind, left, right, litPos) {
     kinds = arena[0]
     kinds.push(kind)
     arena[0] = kinds
@@ -38,7 +38,7 @@ func addNode(arena, kind, left, right, litPos) {
     return kinds.size() - 1
 }
 
-func parseAtom(parser, arena) {
+function parseAtom(parser, arena) {
     tokens = parser[0]
     idx = parser[1]
     tok = tokens[idx]
@@ -76,7 +76,7 @@ func parseAtom(parser, arena) {
     return nodeId
 }
 
-func parseConcat(parser, arena) {
+function parseConcat(parser, arena) {
     tokens = parser[0]
     nodeId = parseAtom(parser, arena)
     cont = 1
@@ -96,7 +96,7 @@ func parseConcat(parser, arena) {
     return nodeId
 }
 
-func parseExpr(parser, arena) {
+function parseExpr(parser, arena) {
     tokens = parser[0]
     nodeId = parseConcat(parser, arena)
     cont = 1
@@ -112,7 +112,7 @@ func parseExpr(parser, arena) {
     return nodeId
 }
 
-func buildGlushkov(tokens) {
+function buildGlushkov(tokens) {
     arena = createRegexArena()
     parser = [tokens, 0]
     root = parseExpr(parser, arena)
@@ -245,7 +245,7 @@ func buildGlushkov(tokens) {
     return [root, posCount, rootFirst, rootLast, rootNullable, follows, posSyms, transFrom, transSym, transTo, nodeCount]
 }
 
-func runGlushkov(auto, input) {
+function runGlushkov(auto, input) {
     posCount = auto[1]
     rootLast = auto[3]
     rootNullable = auto[4]

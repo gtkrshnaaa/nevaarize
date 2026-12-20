@@ -23,28 +23,28 @@ import stdlib time as t
 print("=== Nevaarize Pollard Rho Prime Factorization Suite ===")
 globalStartTime = t.millis()
 
-func absVal(avX) {
+function absVal(avX) {
     if (avX < 0) {
         return 0 - avX
     }
     return avX
 }
 
-func minInt(miA, miB) {
+function minInt(miA, miB) {
     if (miA < miB) {
         return miA
     }
     return miB
 }
 
-func maxInt(maA, maB) {
+function maxInt(maA, maB) {
     if (maA > maB) {
         return maA
     }
     return maB
 }
 
-func gcd(gcdA, gcdB) {
+function gcd(gcdA, gcdB) {
     curA = gcdA
     curB = gcdB
     if (curA < 0) {
@@ -62,7 +62,7 @@ func gcd(gcdA, gcdB) {
 }
 
 // 64-bit overflow-safe modular multiplication
-func modMul(mmA, mmB, mmM) {
+function modMul(mmA, mmB, mmM) {
     if (mmM <= 1) {
         return 0
     }
@@ -103,7 +103,7 @@ func modMul(mmA, mmB, mmM) {
     return mmRes
 }
 
-func modPow(mpBase, mpExp, mpM) {
+function modPow(mpBase, mpExp, mpM) {
     if (mpM <= 1) {
         return 0
     }
@@ -124,7 +124,7 @@ func modPow(mpBase, mpExp, mpM) {
     return mpRes
 }
 
-func millerRabinWitness(mrwA, mrwN, mrwD, mrwS) {
+function millerRabinWitness(mrwA, mrwN, mrwD, mrwS) {
     mrwX = modPow(mrwA, mrwD, mrwN)
     if (mrwX == 1 or mrwX == mrwN - 1) {
         return true
@@ -144,7 +144,7 @@ func millerRabinWitness(mrwA, mrwN, mrwD, mrwS) {
 }
 
 // Deterministic Miller-Rabin Primality Test
-func isPrime(ipN) {
+function isPrime(ipN) {
     if (ipN < 2) {
         return false
     }
@@ -199,7 +199,7 @@ func isPrime(ipN) {
 }
 
 // Pollard's Rho using Brent's cycle detection optimization
-func pollardRhoBrent(prbN, prbC, prbX0) {
+function pollardRhoBrent(prbN, prbC, prbX0) {
     prbY = prbX0 % prbN
     prbCVal = prbC % prbN
     prbM = 128
@@ -255,7 +255,7 @@ func pollardRhoBrent(prbN, prbC, prbX0) {
 }
 
 // Find a single non-trivial factor of composite n
-func findSingleFactor(fsfN) {
+function findSingleFactor(fsfN) {
     if (fsfN % 2 == 0) {
         return 2
     }
@@ -302,7 +302,7 @@ func findSingleFactor(fsfN) {
 }
 
 // Complete prime factorization of positive integer n
-func factorizeInteger(fiN) {
+function factorizeInteger(fiN) {
     if (fiN <= 1) {
         return []
     }
@@ -344,7 +344,7 @@ func factorizeInteger(fiN) {
 }
 
 // Group sorted prime factors into prime-power pairs: [[p1, e1], [p2, e2], ...]
-func groupFactorPowers(gfpFactors) {
+function groupFactorPowers(gfpFactors) {
     if (gfpFactors.size() == 0) {
         return []
     }
@@ -369,7 +369,7 @@ func groupFactorPowers(gfpFactors) {
 }
 
 // Compute Euler's totient function phi(n) = n * prod(1 - 1/p)
-func computeEulerTotient(cetN, cetGroups) {
+function computeEulerTotient(cetN, cetGroups) {
     cetPhi = cetN
     cetI = 0
     while (cetI < cetGroups.size()) {
@@ -381,7 +381,7 @@ func computeEulerTotient(cetN, cetGroups) {
 }
 
 // Compute total number of divisors tau(n) = prod(e_i + 1)
-func computeDivisorCount(cdcGroups) {
+function computeDivisorCount(cdcGroups) {
     cdcTau = 1
     cdcI = 0
     while (cdcI < cdcGroups.size()) {

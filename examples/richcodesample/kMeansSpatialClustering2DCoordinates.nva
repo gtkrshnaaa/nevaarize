@@ -1,6 +1,6 @@
 // K-Means Spatial Clustering on 2D Coordinates
 
-func testKMeans2D() {
+function testKMeans2D() {
     px = [0.0, 2.0, 10.0, 12.0]
     py = [0.0, 0.0, 10.0, 10.0]
     cx = [0.0, 12.0]

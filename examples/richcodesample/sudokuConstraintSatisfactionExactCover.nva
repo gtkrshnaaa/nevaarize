@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Sudoku Exact Cover Backtracking ===")
 
-func copyGrid(boardArg) {
+function copyGrid(boardArg) {
     copyOut = []
     copyRowIdx = 0
     while (copyRowIdx < 9) {
@@ -18,20 +18,20 @@ func copyGrid(boardArg) {
     return copyOut
 }
 
-func rowDigitCol(rowPos, digitVal) {
+function rowDigitCol(rowPos, digitVal) {
     return 81 + rowPos * 9 + (digitVal - 1)
 }
 
-func colDigitCol(colPos, digitVal) {
+function colDigitCol(colPos, digitVal) {
     return 162 + colPos * 9 + (digitVal - 1)
 }
 
-func boxDigitCol(rowPos, colPos, digitVal) {
+function boxDigitCol(rowPos, colPos, digitVal) {
     boxIndex = (rowPos / 3) * 3 + (colPos / 3)
     return 243 + boxIndex * 9 + (digitVal - 1)
 }
 
-func buildCandidates() {
+function buildCandidates() {
     candidateRows = []
     buildCell = 0
     while (buildCell < 81) {
@@ -57,7 +57,7 @@ func buildCandidates() {
     return [candidateRows, buildTotal]
 }
 
-func sudokuSearch(searchGrid, searchCovered, searchByCell) {
+function sudokuSearch(searchGrid, searchCovered, searchByCell) {
     searchTarget = -1
     searchCell = 0
     while (searchCell < 81) {
@@ -103,7 +103,7 @@ func sudokuSearch(searchGrid, searchCovered, searchByCell) {
     return 0
 }
 
-func solveSudoku(boardArg, candidateTable) {
+function solveSudoku(boardArg, candidateTable) {
     solveGrid = copyGrid(boardArg)
     solveCovered = []
     solveIdx = 0
@@ -139,7 +139,7 @@ func solveSudoku(boardArg, candidateTable) {
     return []
 }
 
-func validSudoku(checkBoard) {
+function validSudoku(checkBoard) {
     if (checkBoard.size() != 9) {
         return 0
     }

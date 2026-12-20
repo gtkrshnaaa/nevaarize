@@ -1,6 +1,6 @@
 // Boyer-Moore Strong Good Suffix Rule (shift table construction)
 
-func testBoyerMooreGoodSuffix() {
+function testBoyerMooreGoodSuffix() {
     // Pattern: [1, 2, 1, 2] (m = 4)
     // Border array f: f[4]=5, f[3]=4, f[2]=4, f[1]=3, f[0]=2
     // Full match shift = 2 (period of [1, 2, 1, 2])

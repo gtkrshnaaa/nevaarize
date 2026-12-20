@@ -8,7 +8,7 @@ containerType = 0
 arrayData = []
 threshold = 8
 
-func addVal(v) {
+function addVal(v) {
     if (containerType == 0) {
         arrayData.push(v)
         if (len(arrayData) >= threshold) {

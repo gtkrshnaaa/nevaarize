@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize 2D Range Tree Suite ===")
 suiteStartTime = t.millis()
 
-func sortPointsByX(pts) {
+function sortPointsByX(pts) {
     sxN = len(pts)
     sxI = 1
     while (sxI < sxN) {
@@ -30,7 +30,7 @@ func sortPointsByX(pts) {
     return pts
 }
 
-func createRangeTree2D(inputPoints) {
+function createRangeTree2D(inputPoints) {
     ptCount = len(inputPoints)
     if (ptCount == 0) {
         return [[], -1]
@@ -156,7 +156,7 @@ func createRangeTree2D(inputPoints) {
     return [rtArena, 0]
 }
 
-func rangeTreeQuery2D(tree, qx1, qx2, qy1, qy2) {
+function rangeTreeQuery2D(tree, qx1, qx2, qy1, qy2) {
     qArena = tree[0]
     qRoot = tree[1]
     if (qRoot == -1 or qx1 > qx2 or qy1 > qy2) {

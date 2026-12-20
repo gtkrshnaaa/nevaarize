@@ -8,14 +8,14 @@ print("=== Nevaarize L-System Botanical Branching Fractal Suite ===")
 
 failures = [0]
 
-func expect(cond, label) {
+function expect(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func expandOnce(text, rules) {
+function expandOnce(text, rules) {
     out = ""
     i = 0
     textLen = s.length(text)
@@ -31,7 +31,7 @@ func expandOnce(text, rules) {
     return out
 }
 
-func expandSystem(axiom, rules, iterations) {
+function expandSystem(axiom, rules, iterations) {
     cur = axiom
     step = 0
     while (step < iterations) {
@@ -41,7 +41,7 @@ func expandSystem(axiom, rules, iterations) {
     return cur
 }
 
-func countChar(text, target) {
+function countChar(text, target) {
     total = 0
     i = 0
     textLen = s.length(text)
@@ -54,7 +54,7 @@ func countChar(text, target) {
     return total
 }
 
-func interpretTurtle(text) {
+function interpretTurtle(text) {
     dx = [0, 1, 0, -1]
     dy = [-1, 0, 1, 0]
     x = 0
@@ -107,7 +107,7 @@ func interpretTurtle(text) {
     return [segments, maxDepth, stackX.size(), minX, maxX]
 }
 
-func runSuite() {
+function runSuite() {
 fibRules = {}
 fibRules["A"] = "AB"
 fibRules["B"] = "A"

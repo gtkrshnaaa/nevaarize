@@ -1,6 +1,6 @@
 // Koblitz Curve y^2 = x^3 + 7 (mod p) over small prime field F_p
 
-func modInvKob(a, p) {
+function modInvKob(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvKob(a, p) {
     return t
 }
 
-func koblitzAdd(p1, p2, p) {
+function koblitzAdd(p1, p2, p) {
     if (p1[2] == 0) { return p2 }
     if (p2[2] == 0) { return p1 }
     x1 = p1[0]

@@ -1,6 +1,6 @@
 // Xorshift128+ PRNG Engine
 
-func xorshift128Plus(state) {
+function xorshift128Plus(state) {
     m = 4294967296
     s1 = state[0]
     s0 = state[1]

@@ -1,6 +1,6 @@
 // Ray-Triangle Intersection (Moller-Trumbore barycentric coordinates)
 
-func testMollerTrumbore() {
+function testMollerTrumbore() {
     // Triangle: v0=(0,0,5), v1=(2,0,5), v2=(0,2,5)
     // Ray: origin (0.5, 0.5, 0), dir (0, 0, 1) -> hits at t=5, u=0.25, v=0.25
     e1x = 2.0

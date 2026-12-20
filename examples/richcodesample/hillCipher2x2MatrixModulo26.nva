@@ -1,6 +1,6 @@
 // Hill Cipher 2x2 Matrix Modulo 26 (encryption & modular inverse decryption)
 
-func testHillCipher() {
+function testHillCipher() {
     // Key matrix [[3, 3], [2, 5]], det = 15 - 6 = 9, inv(9) mod 26 = 3
     // Inverse matrix: 3 * [[5, -3], [-2, 3]] mod 26 = [[15, 17], [20, 9]]
     // Plaintext vector [7, 4] ("HE")

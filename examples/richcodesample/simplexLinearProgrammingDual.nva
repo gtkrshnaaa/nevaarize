@@ -26,14 +26,14 @@ import stdlib time as t
 print("=== Nevaarize Simplex Linear Programming Dual Suite ===")
 globalStartTime = t.millis()
 
-func absFloat(afX) {
+function absFloat(afX) {
     if (afX < 0.0) {
         return 0.0 - afX
     }
     return afX
 }
 
-func makeFloatArray(sz, fillVal) {
+function makeFloatArray(sz, fillVal) {
     arr = []
     mfaIdx = 0
     while (mfaIdx < sz) {
@@ -43,7 +43,7 @@ func makeFloatArray(sz, fillVal) {
     return arr
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     miaIdx = 0
     while (miaIdx < sz) {
@@ -53,7 +53,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createFloatMatrix(cfmRows, cfmCols) {
+function createFloatMatrix(cfmRows, cfmCols) {
     cfmMat = []
     cfmI = 0
     while (cfmI < cfmRows) {
@@ -65,7 +65,7 @@ func createFloatMatrix(cfmRows, cfmCols) {
 
 // Create LP solver instance: nVars original variables, nConstraints constraints
 // Tableau dimensions: (nConstraints + 1) rows by (nVars + nConstraints + 1) columns
-func createLpSolver(clsNumVars, clsNumConstraints) {
+function createLpSolver(clsNumVars, clsNumConstraints) {
     clsTotalCols = clsNumVars + clsNumConstraints + 1
     clsTotalRows = clsNumConstraints + 1
 
@@ -88,7 +88,7 @@ func createLpSolver(clsNumVars, clsNumConstraints) {
     return [clsNumVars, clsNumConstraints, clsTableau, clsBasis, clsObjCoeffs, clsConstraintB, clsMatrixA, clsTotalRows, clsTotalCols]
 }
 
-func setObjective(solver, soCoeffs) {
+function setObjective(solver, soCoeffs) {
     soNumVars = solver[0]
     soTableau = solver[2]
     soObjCoeffs = solver[4]
@@ -104,7 +104,7 @@ func setObjective(solver, soCoeffs) {
     }
 }
 
-func setConstraint(solver, scRowIdx, scRowA, scRhsB) {
+function setConstraint(solver, scRowIdx, scRowA, scRhsB) {
     scNumVars = solver[0]
     scTableau = solver[2]
     scConstraintB = solver[5]
@@ -125,7 +125,7 @@ func setConstraint(solver, scRowIdx, scRowA, scRhsB) {
 }
 
 // Simplex Pivoting step
-func pivot(solver, pivRow, pivCol) {
+function pivot(solver, pivRow, pivCol) {
     pivTableau = solver[2]
     pivBasis = solver[3]
     pivTotRows = solver[7]
@@ -162,7 +162,7 @@ func pivot(solver, pivRow, pivCol) {
 
 // Solve linear program via primal Simplex
 // Returns: 0 = Optimal, 1 = Unbounded, 2 = Infeasible
-func solveSimplex(solver) {
+function solveSimplex(solver) {
     ssEps = 0.000000001
     ssNumConstraints = solver[1]
     ssTableau = solver[2]
@@ -225,14 +225,14 @@ func solveSimplex(solver) {
     return 2
 }
 
-func getOptimalObjectiveValue(solver) {
+function getOptimalObjectiveValue(solver) {
     govTableau = solver[2]
     govTotRows = solver[7]
     govTotCols = solver[8]
     return govTableau[govTotRows - 1][govTotCols - 1]
 }
 
-func getPrimalSolution(solver) {
+function getPrimalSolution(solver) {
     gpsNumVars = solver[0]
     gpsNumConstraints = solver[1]
     gpsTableau = solver[2]
@@ -254,7 +254,7 @@ func getPrimalSolution(solver) {
 }
 
 // Dual variables (shadow prices y_1..y_m) correspond to final reduced costs of slack variables
-func getDualSolution(solver) {
+function getDualSolution(solver) {
     gdsNumVars = solver[0]
     gdsNumConstraints = solver[1]
     gdsTableau = solver[2]
@@ -274,7 +274,7 @@ func getDualSolution(solver) {
 }
 
 // Verification Oracles for Duality and Complementary Slackness
-func verifyPrimalFeasibility(solver, vpfX) {
+function verifyPrimalFeasibility(solver, vpfX) {
     vpfNumVars = solver[0]
     vpfNumConstraints = solver[1]
     vpfConstraintB = solver[5]
@@ -306,7 +306,7 @@ func verifyPrimalFeasibility(solver, vpfX) {
     return true
 }
 
-func verifyDualFeasibility(solver, vdfY) {
+function verifyDualFeasibility(solver, vdfY) {
     vdfNumVars = solver[0]
     vdfNumConstraints = solver[1]
     vdfObjCoeffs = solver[4]
@@ -339,7 +339,7 @@ func verifyDualFeasibility(solver, vdfY) {
     return true
 }
 
-func verifyComplementarySlackness(solver, vcsX, vcsY) {
+function verifyComplementarySlackness(solver, vcsX, vcsY) {
     vcsNumVars = solver[0]
     vcsNumConstraints = solver[1]
     vcsObjCoeffs = solver[4]

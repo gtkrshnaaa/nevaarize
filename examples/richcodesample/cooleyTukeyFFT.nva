@@ -19,7 +19,7 @@ struct ComplexVector {
     imag
 }
 
-func makeFloatArray(sz, fillVal) {
+function makeFloatArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -29,7 +29,7 @@ func makeFloatArray(sz, fillVal) {
     return arr
 }
 
-func copyFloatArray(arr) {
+function copyFloatArray(arr) {
     sz = arr.size()
     copied = []
     i = 0
@@ -40,7 +40,7 @@ func copyFloatArray(arr) {
     return copied
 }
 
-func nextPowerOfTwo(n) {
+function nextPowerOfTwo(n) {
     p = 1
     while (p < n) {
         p = p * 2
@@ -48,7 +48,7 @@ func nextPowerOfTwo(n) {
     return p
 }
 
-func discreteFourierTransform(real, imag, invert) {
+function discreteFourierTransform(real, imag, invert) {
     n = real.size()
     outR = makeFloatArray(n, 0.0)
     outI = makeFloatArray(n, 0.0)
@@ -85,7 +85,7 @@ func discreteFourierTransform(real, imag, invert) {
     return ComplexVector(outR, outI)
 }
 
-func bitReversePermutation(real, imag, n) {
+function bitReversePermutation(real, imag, n) {
     j = 0
     i = 0
     while (i < n) {
@@ -108,7 +108,7 @@ func bitReversePermutation(real, imag, n) {
     }
 }
 
-func cooleyTukeyFft(real, imag, invert) {
+function cooleyTukeyFft(real, imag, invert) {
     n = real.size()
     bitReversePermutation(real, imag, n)
 
@@ -166,7 +166,7 @@ func cooleyTukeyFft(real, imag, invert) {
     }
 }
 
-func convolvePolynomials(polyA, polyB) {
+function convolvePolynomials(polyA, polyB) {
     szA = polyA.size()
     szB = polyB.size()
     if (szA == 0 or szB == 0) {
@@ -217,7 +217,7 @@ func convolvePolynomials(polyA, polyB) {
     return result
 }
 
-func naivePolynomialMultiply(polyA, polyB) {
+function naivePolynomialMultiply(polyA, polyB) {
     szA = polyA.size()
     szB = polyB.size()
     if (szA == 0 or szB == 0) {

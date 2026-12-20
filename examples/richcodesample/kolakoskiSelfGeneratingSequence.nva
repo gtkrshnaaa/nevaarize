@@ -1,6 +1,6 @@
 // Kolakoski Self-Generating Sequence (run-length = sequence itself)
 
-func testKolakoski() {
+function testKolakoski() {
     // Sequence: 1, 2, 2, 1, 1, 2, 1, 2, 2, 1
     seq = [1, 2, 2]
     val = 1

@@ -19,7 +19,7 @@ if (len(portText) > 0) {
     configuredPort = int(portText)
 }
 
-func getHeader(req, name) {
+function getHeader(req, name) {
     headers = req["headers"]
     if (headers.has(name)) {
         return headers[name]
@@ -27,7 +27,7 @@ func getHeader(req, name) {
     return ""
 }
 
-func requestIdOf(req) {
+function requestIdOf(req) {
     supplied = getHeader(req, "x-request-id")
     if (len(supplied) > 0 and len(supplied) <= 80 and st.contains(supplied, "\r") == 0 and st.contains(supplied, "\n") == 0) {
         return supplied
@@ -35,7 +35,7 @@ func requestIdOf(req) {
     return c.HexEncode(c.RandomBytes(8))
 }
 
-func errorResponse(status, code, message, requestId) {
+function errorResponse(status, code, message, requestId) {
     body = j.Stringify({
         "error": {
             "code": code,
@@ -50,7 +50,7 @@ func errorResponse(status, code, message, requestId) {
     return http.Response(status, headers, body)
 }
 
-func authOk(req) {
+function authOk(req) {
     provided = getHeader(req, "x-api-key")
     if (len(provided) == 0) {
         authHeader = getHeader(req, "authorization")
@@ -68,7 +68,7 @@ func authOk(req) {
     return c.ConstantTimeEqual(provided, expectedToken)
 }
 
-func submitErrorStatus(errorCode) {
+function submitErrorStatus(errorCode) {
     if (errorCode == "overloaded") { return 429 }
     if (errorCode == "invalid_script") { return 400 }
     if (errorCode == "not_initialized") { return 503 }
@@ -77,7 +77,7 @@ func submitErrorStatus(errorCode) {
     return 500
 }
 
-func jobIdFromPath(req) {
+function jobIdFromPath(req) {
     path = req["path"]
     prefix = "/v1/jobs/"
     if (!st.startsWith(path, prefix)) {
@@ -93,7 +93,7 @@ func jobIdFromPath(req) {
     return jobId
 }
 
-func handleHealth(req) {
+function handleHealth(req) {
     h.metricAdd("job_api_requests_total", 1)
     requestId = requestIdOf(req)
     return http.Response(200, {
@@ -102,7 +102,7 @@ func handleHealth(req) {
     }, j.Stringify({"status": "ok"}))
 }
 
-func handleReady(req) {
+function handleReady(req) {
     h.metricAdd("job_api_requests_total", 1)
     requestId = requestIdOf(req)
     state = j.ParseJSONString(h.jobStoreHealth())
@@ -115,7 +115,7 @@ func handleReady(req) {
     return errorResponse(503, "not_ready", "job store is not ready", requestId)
 }
 
-func handleMetrics(req) {
+function handleMetrics(req) {
     h.metricAdd("job_api_requests_total", 1)
     requestId = requestIdOf(req)
     if (authOk(req) == 0) {
@@ -127,7 +127,7 @@ func handleMetrics(req) {
     }, h.metricRender())
 }
 
-func handleCreateJob(req) {
+function handleCreateJob(req) {
     h.metricAdd("job_api_requests_total", 1)
     requestId = requestIdOf(req)
     if (authOk(req) == 0) {
@@ -176,7 +176,7 @@ func handleCreateJob(req) {
     return http.Response(statusCode, responseHeaders, j.Stringify(job))
 }
 
-func handleListJobs(req) {
+function handleListJobs(req) {
     h.metricAdd("job_api_requests_total", 1)
     requestId = requestIdOf(req)
     if (authOk(req) == 0) {
@@ -214,7 +214,7 @@ func handleListJobs(req) {
     }, body)
 }
 
-func handleGetJob(req) {
+function handleGetJob(req) {
     h.metricAdd("job_api_requests_total", 1)
     requestId = requestIdOf(req)
     if (authOk(req) == 0) {
@@ -234,7 +234,7 @@ func handleGetJob(req) {
     }, j.Stringify(result["job"]))
 }
 
-func handleCancelJob(req) {
+function handleCancelJob(req) {
     h.metricAdd("job_api_requests_total", 1)
     requestId = requestIdOf(req)
     if (authOk(req) == 0) {

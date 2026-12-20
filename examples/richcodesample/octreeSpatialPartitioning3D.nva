@@ -15,7 +15,7 @@ import stdlib time as t
 print("=== Nevaarize 3D Octree Suite ===")
 suiteStartTime = t.millis()
 
-func createOctree(minX, maxX, minY, maxY, minZ, maxZ, bucketCap, maxDepth) {
+function createOctree(minX, maxX, minY, maxY, minZ, maxZ, bucketCap, maxDepth) {
     // Root node layout:
     // 0: minX, 1: maxX, 2: minY, 3: maxY, 4: minZ, 5: maxZ
     // 6: points array [ [x, y, z, id], ... ]
@@ -30,7 +30,7 @@ func createOctree(minX, maxX, minY, maxY, minZ, maxZ, bucketCap, maxDepth) {
     return [oArena, oMeta]
 }
 
-func octreeGetOctant(arena, uIdx, pt) {
+function octreeGetOctant(arena, uIdx, pt) {
     gNode = arena[uIdx]
     gMidX = (gNode[0] + gNode[1]) / 2
     gMidY = (gNode[2] + gNode[3]) / 2
@@ -49,7 +49,7 @@ func octreeGetOctant(arena, uIdx, pt) {
     return octVal
 }
 
-func octreeSubdivide(tree, uIdx) {
+function octreeSubdivide(tree, uIdx) {
     sArena = tree[0]
     sNode = sArena[uIdx]
 
@@ -117,7 +117,7 @@ func octreeSubdivide(tree, uIdx) {
     return 1
 }
 
-func octreeInsert(tree, pt) {
+function octreeInsert(tree, pt) {
     iMeta = tree[1]
     bCap = iMeta[0]
     mDepth = iMeta[1]
@@ -148,7 +148,7 @@ func octreeInsert(tree, pt) {
     return 1
 }
 
-func octreeQueryBox(tree, qx1, qx2, qy1, qy2, qz1, qz2) {
+function octreeQueryBox(tree, qx1, qx2, qy1, qy2, qz1, qz2) {
     bArena = tree[0]
     if (len(bArena) == 0 or qx1 > qx2 or qy1 > qy2 or qz1 > qz2) {
         return []
@@ -198,7 +198,7 @@ func octreeQueryBox(tree, qx1, qx2, qy1, qy2, qz1, qz2) {
     return boxResults
 }
 
-func octreeCollisionSphere(tree, sphereX, sphereY, sphereZ, radius) {
+function octreeCollisionSphere(tree, sphereX, sphereY, sphereZ, radius) {
     sArena = tree[0]
     if (len(sArena) == 0 or radius < 0) {
         return []

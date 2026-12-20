@@ -6,11 +6,11 @@ print("=== Nevaarize LSM Tree Size Tiered Compaction Suite ===")
 
 failures = 0
 
-func makeSizeTable(sizeBytes, entries) {
+function makeSizeTable(sizeBytes, entries) {
     return [sizeBytes, entries]
 }
 
-func mergeTwoEntries(listA, listB) {
+function mergeTwoEntries(listA, listB) {
     res = []
     i = 0
     j = 0
@@ -40,7 +40,7 @@ func mergeTwoEntries(listA, listB) {
     return res
 }
 
-func mergeGroupEntries(tables, group) {
+function mergeGroupEntries(tables, group) {
     acc = []
     idx = 0
     while (idx < group.size()) {
@@ -50,7 +50,7 @@ func mergeGroupEntries(tables, group) {
     return acc
 }
 
-func sortIndicesBySize(tables, order) {
+function sortIndicesBySize(tables, order) {
     i = 1
     while (i < order.size()) {
         cur = order[i]
@@ -71,7 +71,7 @@ func sortIndicesBySize(tables, order) {
     }
 }
 
-func pickSimilarGroup(tables, ratioScaled) {
+function pickSimilarGroup(tables, ratioScaled) {
     order = []
     i = 0
     while (i < tables.size()) {
@@ -124,7 +124,7 @@ func pickSimilarGroup(tables, ratioScaled) {
     return group
 }
 
-func sortTablesByMinKey(tables) {
+function sortTablesByMinKey(tables) {
     out = []
     used = []
     i = 0
@@ -153,7 +153,7 @@ func sortTablesByMinKey(tables) {
     return out
 }
 
-func compactSizeTiered(tables, ratioScaled) {
+function compactSizeTiered(tables, ratioScaled) {
     current = []
     idx = 0
     while (idx < tables.size()) {
@@ -200,7 +200,7 @@ func compactSizeTiered(tables, ratioScaled) {
     return [current, totalMerges, rounds]
 }
 
-func checkCompactedTables(tables) {
+function checkCompactedTables(tables) {
     tIdx = 0
     while (tIdx < tables.size()) {
         entries = tables[tIdx][1]
@@ -219,7 +219,7 @@ func checkCompactedTables(tables) {
     return 1
 }
 
-func lookupEntry(tables, key) {
+function lookupEntry(tables, key) {
     tIdx = 0
     while (tIdx < tables.size()) {
         entries = tables[tIdx][1]
@@ -235,7 +235,7 @@ func lookupEntry(tables, key) {
     return [-1, -1, -1]
 }
 
-func totalTableSize(tables) {
+function totalTableSize(tables) {
     total = 0
     i = 0
     while (i < tables.size()) {

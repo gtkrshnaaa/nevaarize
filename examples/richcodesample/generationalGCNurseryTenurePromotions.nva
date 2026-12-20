@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Generational GC: nursery survival age tracking and tenure promotion
 // Objects: [id, age, alive(1/0)]
-func generationalMinorGC(nursery, tenureThreshold) {
+function generationalMinorGC(nursery, tenureThreshold) {
     survivors = []
     promoted = 0
     reclaimed = 0

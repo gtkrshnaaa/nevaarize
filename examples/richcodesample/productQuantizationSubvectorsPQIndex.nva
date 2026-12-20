@@ -4,7 +4,7 @@ suiteStartTime = t.millis()
 // Product Quantization splitting vectors into subvectors with k-means codebooks.
 print("=== Nevaarize Product Quantization Subvectors PQ Index ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -12,21 +12,21 @@ func check(cond, label) {
     return 0
 }
 
-func pqAbsVal(x) {
+function pqAbsVal(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func pqApprox(a, b) {
+function pqApprox(a, b) {
     if (pqAbsVal(a - b) <= 0.000001) {
         return 1
     }
     return 0
 }
 
-func pqCopyVec(v) {
+function pqCopyVec(v) {
     out = []
     i = 0
     while (i < v.size()) {
@@ -36,7 +36,7 @@ func pqCopyVec(v) {
     return out
 }
 
-func pqZeroVec(dim) {
+function pqZeroVec(dim) {
     out = []
     i = 0
     while (i < dim) {
@@ -46,7 +46,7 @@ func pqZeroVec(dim) {
     return out
 }
 
-func pqSubVector(vec, startPos, length) {
+function pqSubVector(vec, startPos, length) {
     out = []
     i = 0
     while (i < length) {
@@ -56,7 +56,7 @@ func pqSubVector(vec, startPos, length) {
     return out
 }
 
-func pqDistSq(a, b) {
+function pqDistSq(a, b) {
     sum = 0.0
     i = 0
     while (i < a.size()) {
@@ -67,7 +67,7 @@ func pqDistSq(a, b) {
     return sum
 }
 
-func pqNearestCentroid(subvec, centroids) {
+function pqNearestCentroid(subvec, centroids) {
     bestIdx = 0
     bestDist = pqDistSq(subvec, centroids[0])
     c = 1
@@ -82,7 +82,7 @@ func pqNearestCentroid(subvec, centroids) {
     return bestIdx
 }
 
-func pqTrainCodebook(subVectors, k, iterations, initIndices) {
+function pqTrainCodebook(subVectors, k, iterations, initIndices) {
     centroids = []
     c = 0
     while (c < k) {
@@ -133,7 +133,7 @@ func pqTrainCodebook(subVectors, k, iterations, initIndices) {
     return centroids
 }
 
-func pqEncode(vector, codebooks, subspaces) {
+function pqEncode(vector, codebooks, subspaces) {
     subDim = vector.size() / subspaces
     code = []
     s = 0
@@ -146,7 +146,7 @@ func pqEncode(vector, codebooks, subspaces) {
     return code
 }
 
-func pqDecode(code, codebooks, subDim) {
+function pqDecode(code, codebooks, subDim) {
     out = []
     s = 0
     while (s < code.size()) {
@@ -162,7 +162,7 @@ func pqDecode(code, codebooks, subDim) {
 }
 
 // Returns [codebooks, codes, subDim].
-func pqTrainIndex(vectors, subspaces, k, iterations, initBySubspace) {
+function pqTrainIndex(vectors, subspaces, k, iterations, initBySubspace) {
     dim = vectors[0].size()
     subDim = dim / subspaces
     codebooks = []
@@ -187,7 +187,7 @@ func pqTrainIndex(vectors, subspaces, k, iterations, initBySubspace) {
     return [codebooks, codes, subDim]
 }
 
-func pqAdcDistance(query, code, codebooks, subspaces) {
+function pqAdcDistance(query, code, codebooks, subspaces) {
     subDim = query.size() / subspaces
     total = 0.0
     s = 0
@@ -201,7 +201,7 @@ func pqAdcDistance(query, code, codebooks, subspaces) {
 }
 
 // Returns [bestId, approximateDistSq].
-func pqSearch(query, codes, codebooks, subspaces) {
+function pqSearch(query, codes, codebooks, subspaces) {
     if (codes.size() == 0) {
         return [-1, 0.0]
     }
@@ -220,7 +220,7 @@ func pqSearch(query, codes, codebooks, subspaces) {
 }
 
 // Exhaustive scan over decoded vectors must agree with ADC search.
-func pqExhaustiveDecoded(query, codes, codebooks, subDim) {
+function pqExhaustiveDecoded(query, codes, codebooks, subDim) {
     if (codes.size() == 0) {
         return [-1, 0.0]
     }
@@ -240,7 +240,7 @@ func pqExhaustiveDecoded(query, codes, codebooks, subDim) {
     return [bestId, bestDist]
 }
 
-func pqResultsEqual(a, b) {
+function pqResultsEqual(a, b) {
     if (a[0] != b[0]) {
         return 0
     }
@@ -250,7 +250,7 @@ func pqResultsEqual(a, b) {
     return 1
 }
 
-func runPqSuite() {
+function runPqSuite() {
     failures = 0
 
     vectors = [

@@ -40,42 +40,42 @@ replacementByte2 = 189
 
 // --- UTF-8 Byte Classification ---
 
-func isUtf8Ascii(byteVal) {
+function isUtf8Ascii(byteVal) {
     if (byteVal >= 0 and byteVal <= 127) {
         return true
     }
     return false
 }
 
-func isUtf8Continuation(byteVal) {
+function isUtf8Continuation(byteVal) {
     if ((byteVal & 192) == 128) {
         return true
     }
     return false
 }
 
-func isUtf8LeadTwo(byteVal) {
+function isUtf8LeadTwo(byteVal) {
     if ((byteVal & 224) == 192 and byteVal >= 194 and byteVal <= 223) {
         return true
     }
     return false
 }
 
-func isUtf8LeadThree(byteVal) {
+function isUtf8LeadThree(byteVal) {
     if ((byteVal & 240) == 224 and byteVal <= 239) {
         return true
     }
     return false
 }
 
-func isUtf8LeadFour(byteVal) {
+function isUtf8LeadFour(byteVal) {
     if ((byteVal & 248) == 240 and byteVal <= 244) {
         return true
     }
     return false
 }
 
-func getUtf8ExpectedSequenceLength(leadByte) {
+function getUtf8ExpectedSequenceLength(leadByte) {
     if (isUtf8Ascii(leadByte)) {
         return 1
     }
@@ -93,7 +93,7 @@ func getUtf8ExpectedSequenceLength(leadByte) {
 
 // --- Unicode Codepoint Decoder with RFC 3629 Verification ---
 
-func decodeCodepointAt(bytesArr, offset) {
+function decodeCodepointAt(bytesArr, offset) {
     arrLen = bytesArr.size()
     if (offset < 0 or offset >= arrLen) {
         return [-1, 0, statusErrPrematureEnd]
@@ -197,7 +197,7 @@ func decodeCodepointAt(bytesArr, offset) {
 
 // --- UTF-8 Scalar Encoder ---
 
-func encodeCodepointToBytes(cp) {
+function encodeCodepointToBytes(cp) {
     if (cp < 0 or cp > 1114111) {
         return []
     }
@@ -229,7 +229,7 @@ func encodeCodepointToBytes(cp) {
 
 // --- String and Byte Array Conversion ---
 
-func stringToByteArray(srcStr) {
+function stringToByteArray(srcStr) {
     strLen = s.length(srcStr)
     arr = []
     i = 0
@@ -241,7 +241,7 @@ func stringToByteArray(srcStr) {
     return arr
 }
 
-func byteArrayEquals(arrA, arrB) {
+function byteArrayEquals(arrA, arrB) {
     szA = arrA.size()
     szB = arrB.size()
     if (szA != szB) {
@@ -257,7 +257,7 @@ func byteArrayEquals(arrA, arrB) {
     return true
 }
 
-func sliceByteArray(bytesArr, startIdx, sliceLen) {
+function sliceByteArray(bytesArr, startIdx, sliceLen) {
     totalLen = bytesArr.size()
     res = []
     if (startIdx < 0 or sliceLen <= 0 or startIdx >= totalLen) {
@@ -285,7 +285,7 @@ func sliceByteArray(bytesArr, startIdx, sliceLen) {
 // [5]: errorCodes (array of status error codes)
 // [6]: totalByteLength
 
-func buildBoundaryIndexMap(bytesArr) {
+function buildBoundaryIndexMap(bytesArr) {
     byteCount = bytesArr.size()
     cpStarts = []
     cpLengths = []
@@ -335,7 +335,7 @@ func buildBoundaryIndexMap(bytesArr) {
     return [cpStarts, cpLengths, cpValues, flags, errPos, errCodes, byteCount]
 }
 
-func isLegalBoundary(boundaryMap, byteOffset) {
+function isLegalBoundary(boundaryMap, byteOffset) {
     totalBytes = boundaryMap[6]
     if (byteOffset < 0 or byteOffset > totalBytes) {
         return false
@@ -347,12 +347,12 @@ func isLegalBoundary(boundaryMap, byteOffset) {
     return false
 }
 
-func getCodepointCount(boundaryMap) {
+function getCodepointCount(boundaryMap) {
     cpStarts = boundaryMap[0]
     return cpStarts.size()
 }
 
-func byteOffsetToCodepointIndex(boundaryMap, byteOffset) {
+function byteOffsetToCodepointIndex(boundaryMap, byteOffset) {
     cpStarts = boundaryMap[0]
     numChars = cpStarts.size()
     if (byteOffset <= 0) {
@@ -371,7 +371,7 @@ func byteOffsetToCodepointIndex(boundaryMap, byteOffset) {
     return numChars
 }
 
-func codepointIndexToByteOffset(boundaryMap, charIndex) {
+function codepointIndexToByteOffset(boundaryMap, charIndex) {
     cpStarts = boundaryMap[0]
     totalBytes = boundaryMap[6]
     numChars = cpStarts.size()
@@ -386,7 +386,7 @@ func codepointIndexToByteOffset(boundaryMap, charIndex) {
 
 // --- Boundary Search and Snapping ---
 
-func findPreviousBoundary(boundaryMap, rawOffset) {
+function findPreviousBoundary(boundaryMap, rawOffset) {
     totalBytes = boundaryMap[6]
     flags = boundaryMap[3]
     if (rawOffset <= 0) {
@@ -402,7 +402,7 @@ func findPreviousBoundary(boundaryMap, rawOffset) {
     return cur
 }
 
-func findNextBoundary(boundaryMap, rawOffset) {
+function findNextBoundary(boundaryMap, rawOffset) {
     totalBytes = boundaryMap[6]
     flags = boundaryMap[3]
     if (rawOffset >= totalBytes) {
@@ -426,7 +426,7 @@ func findNextBoundary(boundaryMap, rawOffset) {
 // [3]: isSuccess (boolean)
 // [4]: statusCode (error or success status)
 
-func sanitizeCorruptedByteStream(rawBytes) {
+function sanitizeCorruptedByteStream(rawBytes) {
     total = rawBytes.size()
     sanitized = []
     idx = 0
@@ -458,7 +458,7 @@ func sanitizeCorruptedByteStream(rawBytes) {
     return sanitized
 }
 
-func sliceUtf8ByByteRange(bytesArr, boundaryMap, rawStart, rawEnd, policy) {
+function sliceUtf8ByByteRange(bytesArr, boundaryMap, rawStart, rawEnd, policy) {
     totalBytes = boundaryMap[6]
     clampedStart = rawStart
     clampedEnd = rawEnd
@@ -515,7 +515,7 @@ func sliceUtf8ByByteRange(bytesArr, boundaryMap, rawStart, rawEnd, policy) {
     return [[], rawStart, rawEnd, false, statusErrInvalidLead]
 }
 
-func sliceUtf8ByCodepoints(bytesArr, boundaryMap, charStart, charCount) {
+function sliceUtf8ByCodepoints(bytesArr, boundaryMap, charStart, charCount) {
     totalChars = getCodepointCount(boundaryMap)
     if (charStart < 0) {
         charStart = 0
@@ -540,7 +540,7 @@ func sliceUtf8ByCodepoints(bytesArr, boundaryMap, charStart, charCount) {
 // Low surrogate code points:  U+DC00..U+DFFF (56320..57343) -> 0xED 0xB0 0x80 .. 0xED 0xBF 0xBF
 // Returns: [highSurrogateCount, lowSurrogateCount, pairedSurrogateCount, orphanLeadSurrogateCount]
 
-func analyzeSurrogateIntegrity(bytesArr) {
+function analyzeSurrogateIntegrity(bytesArr) {
     total = bytesArr.size()
     highCount = 0
     lowCount = 0
@@ -596,11 +596,11 @@ func analyzeSurrogateIntegrity(bytesArr) {
 
 // --- Deterministic Pseudo-Random Generator (LCG) ---
 
-func createLcg(seedVal) {
+function createLcg(seedVal) {
     return [seedVal]
 }
 
-func nextLcg(lcgState, maxLimit) {
+function nextLcg(lcgState, maxLimit) {
     cur = lcgState[0]
     nextVal = ((cur * 1103515245) + 12345) & 2147483647
     lcgState[0] = nextVal

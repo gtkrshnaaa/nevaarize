@@ -2,21 +2,21 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Mutual Tail Recursion Stack Neutrality ===")
 
-func isEven(n) {
+function isEven(n) {
     if (n == 0) {
         return 1
     }
     return isOdd(n - 1)
 }
 
-func isOdd(n) {
+function isOdd(n) {
     if (n == 0) {
         return 0
     }
     return isEven(n - 1)
 }
 
-func mutualBounce(state) {
+function mutualBounce(state) {
     kind = state[0]
     n = state[1]
     acc = state[2]
@@ -29,7 +29,7 @@ func mutualBounce(state) {
     return [1 - kind, n - 1, acc + 1]
 }
 
-func runTrampoline(startKind, stepsRequested, maxSteps) {
+function runTrampoline(startKind, stepsRequested, maxSteps) {
     state = [startKind, stepsRequested, 0]
     steps = 0
     while (state[0] != 2 && steps < maxSteps) {

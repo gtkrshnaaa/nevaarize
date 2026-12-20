@@ -4,12 +4,12 @@ suiteStartTime = t.millis()
 // Bitmap index creation and bitwise query evaluation engine
 print("=== Nevaarize Bitmap Index Creation Bitwise Query Engine ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func buildBitmapIndex(rows, colNames) {
+function buildBitmapIndex(rows, colNames) {
     index = {}
     c = 0
     while (c < colNames.size()) {
@@ -29,14 +29,14 @@ func buildBitmapIndex(rows, colNames) {
     return index
 }
 
-func lookupMask(index, col, val) {
+function lookupMask(index, col, val) {
     if (!index.has(col)) { return 0 }
     valueMap = index[col]
     if (!valueMap.has(val)) { return 0 }
     return valueMap[val]
 }
 
-func evalQuery(query, index, universeMask) {
+function evalQuery(query, index, universeMask) {
     tag = query[0]
     if (tag == "eq") {
         return lookupMask(index, query[1], query[2])
@@ -53,7 +53,7 @@ func evalQuery(query, index, universeMask) {
     return 0
 }
 
-func maskFromIndices(indices) {
+function maskFromIndices(indices) {
     m = 0
     i = 0
     while (i < indices.size()) {
@@ -63,7 +63,7 @@ func maskFromIndices(indices) {
     return m
 }
 
-func indicesFromMask(mask, rowCount) {
+function indicesFromMask(mask, rowCount) {
     out = []
     i = 0
     while (i < rowCount) {
@@ -75,7 +75,7 @@ func indicesFromMask(mask, rowCount) {
     return out
 }
 
-func popcountRows(mask, rowCount) {
+function popcountRows(mask, rowCount) {
     c = 0
     i = 0
     while (i < rowCount) {
@@ -85,7 +85,7 @@ func popcountRows(mask, rowCount) {
     return c
 }
 
-func arraysEqual(a, b) {
+function arraysEqual(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -95,7 +95,7 @@ func arraysEqual(a, b) {
     return 1
 }
 
-func verifyPartition(index, col, vals, universeMask, rowCount) {
+function verifyPartition(index, col, vals, universeMask, rowCount) {
     unionMask = 0
     totalCount = 0
     i = 0

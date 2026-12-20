@@ -8,7 +8,7 @@ print("=== Nevaarize 2-Edge-Connected Components ===")
 adjNoBridge = [[1, 2], [0, 2], [0, 1], [4, 5], [3, 5], [3, 4]]
 compId = [-1, -1, -1, -1, -1, -1]
 
-func markComp(start, id) {
+function markComp(start, id) {
     q = [start]
     head = 0
     compId[start] = id

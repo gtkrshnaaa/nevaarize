@@ -1,6 +1,6 @@
 // SHA-512 Block Engine (8-word state compression rounds)
 
-func testSha512() {
+function testSha512() {
     h = [27145, 47849, 15435, 42324, 20744, 39694, 8073, 24113]
     block = [1, 2, 3, 4, 5, 6, 7, 8]
     r = 0

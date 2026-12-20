@@ -8,7 +8,7 @@ print("=== Nevaarize Reference Counting Trial Deletion Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] referenceCountingTrialDeletionCycles " + label)
@@ -16,18 +16,18 @@ func check(cond, label) {
     return 0
 }
 
-func createHeap() {
+function createHeap() {
     return [[], [], [], 0, 0, 0]
 }
 
-func isValidNode(heap, id) {
+function isValidNode(heap, id) {
     if (id < 0 || id >= heap[2].size()) {
         return 0
     }
     return 1
 }
 
-func newObject(heap) {
+function newObject(heap) {
     id = heap[0].size()
     heap[0].push(0)
     heap[1].push([])
@@ -37,7 +37,7 @@ func newObject(heap) {
     return id
 }
 
-func addRef(heap, id) {
+function addRef(heap, id) {
     if (isValidNode(heap, id) == 0 || heap[2][id] == 0) {
         return -1
     }
@@ -45,7 +45,7 @@ func addRef(heap, id) {
     return 0
 }
 
-func addEdge(heap, fromId, toId) {
+function addEdge(heap, fromId, toId) {
     if (isValidNode(heap, fromId) == 0 || isValidNode(heap, toId) == 0) {
         return -1
     }
@@ -57,7 +57,7 @@ func addEdge(heap, fromId, toId) {
     return 0
 }
 
-func freeDirect(heap, id) {
+function freeDirect(heap, id) {
     if (isValidNode(heap, id) == 0 || heap[2][id] == 0) {
         return 0
     }
@@ -81,7 +81,7 @@ func freeDirect(heap, id) {
     return 1
 }
 
-func release(heap, id) {
+function release(heap, id) {
     if (isValidNode(heap, id) == 0 || heap[2][id] == 0) {
         return -1
     }
@@ -98,7 +98,7 @@ func release(heap, id) {
 // Global trial deletion over all live nodes.
 // Residual references after subtracting internal edges mark externally rooted nodes.
 // Nodes unreachable from any externally rooted node form cyclic garbage closures.
-func collectCycleGarbage(heap) {
+function collectCycleGarbage(heap) {
     n = heap[0].size()
     if (n == 0) {
         return 0

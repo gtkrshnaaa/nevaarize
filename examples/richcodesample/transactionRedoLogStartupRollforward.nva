@@ -6,14 +6,14 @@ print("=== Nevaarize Transaction Redo Log Startup Rollforward ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func classifyTransactions(log) {
+function classifyTransactions(log) {
     status = {}
     i = 0
     while (i < log.size()) {
@@ -34,7 +34,7 @@ func classifyTransactions(log) {
     return status
 }
 
-func rollforward(state, pageLsn, log) {
+function rollforward(state, pageLsn, log) {
     status = classifyTransactions(log)
     applied = 0
     skippedLsn = 0

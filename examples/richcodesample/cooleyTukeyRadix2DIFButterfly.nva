@@ -1,10 +1,10 @@
 // Cooley-Tukey Radix-2 Decimation-in-Frequency (DIF) FFT (N=4)
 
-func cAddDIF(a, b) { return [a[0] + b[0], a[1] + b[1]] }
-func cSubDIF(a, b) { return [a[0] - b[0], a[1] - b[1]] }
-func cMulDIF(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]] }
+function cAddDIF(a, b) { return [a[0] + b[0], a[1] + b[1]] }
+function cSubDIF(a, b) { return [a[0] - b[0], a[1] - b[1]] }
+function cMulDIF(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]] }
 
-func fftDIF4(x) {
+function fftDIF4(x) {
     x0 = [x[0], 0.0]
     x1 = [x[1], 0.0]
     x2 = [x[2], 0.0]

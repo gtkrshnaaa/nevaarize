@@ -1,6 +1,6 @@
 // Punycode Encoder/Decoder (RFC 3492 bias adaptation)
 
-func adaptBias(delta, numPoints, firstTime) {
+function adaptBias(delta, numPoints, firstTime) {
     d = delta
     if (firstTime == 1) {
         d = (d - (d % 700)) / 700
@@ -16,7 +16,7 @@ func adaptBias(delta, numPoints, firstTime) {
     return k + (36 * d - ((36 * d) % (d + 38))) / (d + 38)
 }
 
-func testPunycode() {
+function testPunycode() {
     // Initial bias = 72, adaptBias(1000, 2, 1) -> 1
     b = adaptBias(1000, 2, 1)
     if (b >= 0 and b < 72) {

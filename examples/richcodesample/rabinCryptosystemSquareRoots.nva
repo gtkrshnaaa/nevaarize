@@ -1,6 +1,6 @@
 // Rabin Cryptosystem (p, q == 3 mod 4) & 4 Square Roots
 
-func modPowRabin(base, exp, mod) {
+function modPowRabin(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

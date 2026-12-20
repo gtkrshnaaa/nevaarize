@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Hindley-Milner Algorithm W type inference with unification
 // Types: ["int"], ["var", id], ["arrow", t1, t2]
-func applySubst(subst, t) {
+function applySubst(subst, t) {
     if (t[0] == "var") {
         id = t[1]
         if (subst[id][0] != "none") {
@@ -16,7 +16,7 @@ func applySubst(subst, t) {
     return t
 }
 
-func unify(subst, t1, t2) {
+function unify(subst, t1, t2) {
     a = applySubst(subst, t1)
     b = applySubst(subst, t2)
     if (a[0] == "var") {

@@ -6,11 +6,11 @@ print("=== Nevaarize Point-in-Polygon Winding Number ===")
 px = [0.0, 4.0, 4.0, 0.0]
 py = [0.0, 0.0, 4.0, 4.0]
 
-func isLeft(ax, ay, bx, by, cx, cy) {
+function isLeft(ax, ay, bx, by, cx, cy) {
     return (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
 }
 
-func windingNumber(qx, qy) {
+function windingNumber(qx, qy) {
     wn = 0
     n = len(px)
     i = 0

@@ -2,13 +2,13 @@ import stdlib io as io
 import stdlib math as math
 
 // Worley cellular noise (Euclidean F1 and F2 feature distances)
-func hash2D(ix, iy, seed) {
+function hash2D(ix, iy, seed) {
     h = (ix * 374761393 + iy * 668265263 + seed * 1442695041) % 10000
     if (h < 0) { h = h + 10000 }
     return h / 10000.0
 }
 
-func worley2D(x, y) {
+function worley2D(x, y) {
     ix = math.floor(x)
     iy = math.floor(y)
     f1 = 1000000.0

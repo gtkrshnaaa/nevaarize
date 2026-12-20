@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Relational Sort Merge Join Suite ===")
 
-func isSortedByKey(rows, keyIndex) {
+function isSortedByKey(rows, keyIndex) {
     i = 1
     while (i < rows.size()) {
         if (rows[i][keyIndex] < rows[i - 1][keyIndex]) {
@@ -16,7 +16,7 @@ func isSortedByKey(rows, keyIndex) {
     return 1
 }
 
-func sortMergeJoin(outer, inner) {
+function sortMergeJoin(outer, inner) {
     results = []
     keyComparisons = 0
     emitted = 0
@@ -64,7 +64,7 @@ func sortMergeJoin(outer, inner) {
     return [results, [keyComparisons, emitted, matchedKeys]]
 }
 
-func sameTuple(a, b) {
+function sameTuple(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -74,7 +74,7 @@ func sameTuple(a, b) {
     return 1
 }
 
-func sameTupleList(a, b) {
+function sameTupleList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -84,7 +84,7 @@ func sameTupleList(a, b) {
     return 1
 }
 
-func countResultsByKey(rows, key) {
+function countResultsByKey(rows, key) {
     count = 0
     i = 0
     while (i < rows.size()) {

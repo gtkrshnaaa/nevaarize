@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Columnar Vectorized Filters Suite ===")
 
-func buildGeMask(column, start, end, threshold) {
+function buildGeMask(column, start, end, threshold) {
     mask = []
     i = start
     while (i < end) {
@@ -19,7 +19,7 @@ func buildGeMask(column, start, end, threshold) {
     return mask
 }
 
-func buildEqMask(column, start, end, target) {
+function buildEqMask(column, start, end, target) {
     mask = []
     i = start
     while (i < end) {
@@ -33,7 +33,7 @@ func buildEqMask(column, start, end, target) {
     return mask
 }
 
-func combineAndMasks(a, b) {
+function combineAndMasks(a, b) {
     out = []
     i = 0
     while (i < a.size()) {
@@ -43,7 +43,7 @@ func combineAndMasks(a, b) {
     return out
 }
 
-func filterBatchChunked(salary, active, minSalary, chunkSize) {
+function filterBatchChunked(salary, active, minSalary, chunkSize) {
     selected = []
     chunkCounts = []
     chunks = 0
@@ -77,7 +77,7 @@ func filterBatchChunked(salary, active, minSalary, chunkSize) {
     return [selected, chunks, chunkCounts]
 }
 
-func scalarFilter(salary, active, minSalary) {
+function scalarFilter(salary, active, minSalary) {
     selected = []
     i = 0
     while (i < salary.size()) {
@@ -89,7 +89,7 @@ func scalarFilter(salary, active, minSalary) {
     return selected
 }
 
-func projectColumns(ids, salaries, selection) {
+function projectColumns(ids, salaries, selection) {
     outIds = []
     outSalaries = []
     i = 0
@@ -102,7 +102,7 @@ func projectColumns(ids, salaries, selection) {
     return [outIds, outSalaries]
 }
 
-func sumColumn(column) {
+function sumColumn(column) {
     total = 0
     i = 0
     while (i < column.size()) {
@@ -112,7 +112,7 @@ func sumColumn(column) {
     return total
 }
 
-func sameIntList(a, b) {
+function sameIntList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {

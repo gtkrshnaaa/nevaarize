@@ -1,6 +1,6 @@
 // Min-Cost Max-Flow (Successive Shortest Path with Bellman-Ford / SPFA)
 
-func addFlowEdge(adj, edges, u, v, cap, cost) {
+function addFlowEdge(adj, edges, u, v, cap, cost) {
     e1 = edges.length
     edges.push([v, cap, cost, e1 + 1])
     adj[u].push(e1)
@@ -9,7 +9,7 @@ func addFlowEdge(adj, edges, u, v, cap, cost) {
     adj[v].push(e2)
 }
 
-func minCostMaxFlow(n, adj, edges, s, t) {
+function minCostMaxFlow(n, adj, edges, s, t) {
     totalFlow = 0
     totalCost = 0
     infF = 1000000000

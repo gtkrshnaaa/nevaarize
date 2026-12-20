@@ -1,10 +1,10 @@
 // FKS Two-Level Perfect Hashing for static key sets
 
-func fksHash(key, a, b, mod) {
+function fksHash(key, a, b, mod) {
     return ((a * key + b) % 1000003) % mod
 }
 
-func buildFKS(keys) {
+function buildFKS(keys) {
     n = keys.length
     buckets = []
     i = 0
@@ -52,7 +52,7 @@ func buildFKS(keys) {
     return [n, a1, b1, subTables, subParams]
 }
 
-func lookupFKS(fks, key) {
+function lookupFKS(fks, key) {
     n = fks[0]
     idx = fksHash(key, fks[1], fks[2], n)
     params = fks[4][idx]

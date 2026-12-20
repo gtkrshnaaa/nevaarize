@@ -1,6 +1,6 @@
 // Ramer-Douglas-Peucker Polyline Simplification (iterative stack)
 
-func perpDistSq(px, py, ax, ay, bx, by) {
+function perpDistSq(px, py, ax, ay, bx, by) {
     dx = bx - ax
     dy = by - ay
     lenSq = dx * dx + dy * dy
@@ -13,7 +13,7 @@ func perpDistSq(px, py, ax, ay, bx, by) {
     return (1.0 * cross * cross) / lenSq
 }
 
-func testRdp() {
+function testRdp() {
     px = [0, 1, 2, 3, 4]
     py = [0, 0, 3, 0, 0]
     keep = [1, 0, 0, 0, 1]

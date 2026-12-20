@@ -6,14 +6,14 @@ print("=== Nevaarize CQRS Projection Query Read Model Builder ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func applyEvent(ev, orders, customers, checkpoint) {
+function applyEvent(ev, orders, customers, checkpoint) {
     seq = ev[0]
     if (seq <= checkpoint[0]) {
         return 0
@@ -61,7 +61,7 @@ func applyEvent(ev, orders, customers, checkpoint) {
     return 1
 }
 
-func applyRange(events, startIdx, endIdx, orders, customers, checkpoint) {
+function applyRange(events, startIdx, endIdx, orders, customers, checkpoint) {
     applied = 0
     i = startIdx
     while (i < endIdx) {
@@ -71,14 +71,14 @@ func applyRange(events, startIdx, endIdx, orders, customers, checkpoint) {
     return applied
 }
 
-func statusOf(orders, orderId) {
+function statusOf(orders, orderId) {
     if (!orders.has(orderId)) {
         return -1
     }
     return orders[orderId][0]
 }
 
-func queryByStatus(orders, allIds, status) {
+function queryByStatus(orders, allIds, status) {
     out = []
     i = 0
     while (i < allIds.size()) {
@@ -91,7 +91,7 @@ func queryByStatus(orders, allIds, status) {
     return out
 }
 
-func revenueByStatus(orders, allIds) {
+function revenueByStatus(orders, allIds) {
     sums = [0, 0, 0, 0, 0]
     i = 0
     while (i < allIds.size()) {
@@ -106,7 +106,7 @@ func revenueByStatus(orders, allIds) {
     return sums
 }
 
-func arrayEqualStr(a, b) {
+function arrayEqualStr(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -120,7 +120,7 @@ func arrayEqualStr(a, b) {
     return 1
 }
 
-func arrayEqualInt(a, b) {
+function arrayEqualInt(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -134,11 +134,11 @@ func arrayEqualInt(a, b) {
     return 1
 }
 
-func customerEquals(a, b) {
+function customerEquals(a, b) {
     return arrayEqualInt(a, b)
 }
 
-func orderStatusesEqual(a, b, allIds) {
+function orderStatusesEqual(a, b, allIds) {
     i = 0
     while (i < allIds.size()) {
         id = allIds[i]

@@ -11,7 +11,7 @@ import stdlib time as t
 print("=== Nevaarize Ford-Fulkerson Maximum Bipartite Matching ===")
 startTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -21,7 +21,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func runBipartiteMatching(numU, numV, edges) {
+function runBipartiteMatching(numU, numV, edges) {
     totalNodes = numU + numV + 2
     sourceNode = 0
     sinkNode = totalNodes - 1
@@ -139,7 +139,7 @@ func runBipartiteMatching(numU, numV, edges) {
     return [maxFlow, mvcCount]
 }
 
-func verifyTestCase(caseNum, label, numU, numV, edges, expectedMatching) {
+function verifyTestCase(caseNum, label, numU, numV, edges, expectedMatching) {
     print("--- Case " + caseNum + ": " + label + " ---")
     print("Partite sizes: |U| = " + numU + ", |V| = " + numV + ", Edges = " + (len(edges) / 2))
 

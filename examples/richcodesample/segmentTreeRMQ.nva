@@ -35,7 +35,7 @@ while (idx > 0) {
 print("Segment tree built successfully.")
 
 // Function: point update at array index (0-based)
-func updatePoint(pos, newVal, treeBuf, n) {
+function updatePoint(pos, newVal, treeBuf, n) {
     p = n + pos
     treeBuf[p] = newVal
     while (p > 1) {
@@ -51,7 +51,7 @@ func updatePoint(pos, newVal, treeBuf, n) {
 }
 
 // Function: range minimum query in interval [left, right] inclusive
-func queryRange(left, right, treeBuf, n) {
+function queryRange(left, right, treeBuf, n) {
     l = n + left
     r = n + right
     minAns = 999999999

@@ -13,7 +13,7 @@ import stdlib time as t
 print("=== Nevaarize Persistent Disjoint Set Union Suite ===")
 suiteStartTime = t.millis()
 
-func createPersistentDisjointSet() {
+function createPersistentDisjointSet() {
     dsuLeft = []
     dsuRight = []
     dsuParent = []
@@ -26,7 +26,7 @@ func createPersistentDisjointSet() {
     return [dsuLeft, dsuRight, dsuParent, dsuRank, dsuSize, versionRoots, versionParents, versionDescriptions, versionComponentCounts]
 }
 
-func allocNode(dsu, leftChild, rightChild, parentVal, rankVal, sizeVal) {
+function allocNode(dsu, leftChild, rightChild, parentVal, rankVal, sizeVal) {
     dsuLeft = dsu[0]
     dsuRight = dsu[1]
     dsuParent = dsu[2]
@@ -48,7 +48,7 @@ func allocNode(dsu, leftChild, rightChild, parentVal, rankVal, sizeVal) {
     return nodeId
 }
 
-func buildInitialTree(dsu, l, r) {
+function buildInitialTree(dsu, l, r) {
     if (l == r) {
         return allocNode(dsu, -1, -1, l, 0, 1)
     }
@@ -58,7 +58,7 @@ func buildInitialTree(dsu, l, r) {
     return allocNode(dsu, lc, rc, -1, 0, 0)
 }
 
-func initPersistentDisjointSet(dsu, numElements, initialDesc) {
+function initPersistentDisjointSet(dsu, numElements, initialDesc) {
     rootId = buildInitialTree(dsu, 0, numElements - 1)
     vRoots = dsu[5]
     vParents = dsu[6]
@@ -77,7 +77,7 @@ func initPersistentDisjointSet(dsu, numElements, initialDesc) {
     return 0
 }
 
-func getNode(dsu, node, l, r, targetIdx) {
+function getNode(dsu, node, l, r, targetIdx) {
     if (l == r) {
         return node
     }
@@ -90,7 +90,7 @@ func getNode(dsu, node, l, r, targetIdx) {
     return getNode(dsu, dsuRight[node], mid + 1, r, targetIdx)
 }
 
-func updateNode(dsu, prevNode, l, r, targetIdx, newParent, newRank, newSize) {
+function updateNode(dsu, prevNode, l, r, targetIdx, newParent, newRank, newSize) {
     if (l == r) {
         return allocNode(dsu, -1, -1, newParent, newRank, newSize)
     }
@@ -107,7 +107,7 @@ func updateNode(dsu, prevNode, l, r, targetIdx, newParent, newRank, newSize) {
     return allocNode(dsu, newLc, newRc, -1, 0, 0)
 }
 
-func findRootNode(dsu, root, elem, numElements) {
+function findRootNode(dsu, root, elem, numElements) {
     curr = elem
     dsuParent = dsu[2]
     while (true) {
@@ -120,7 +120,7 @@ func findRootNode(dsu, root, elem, numElements) {
     }
 }
 
-func findSet(dsu, version, elem, numElements) {
+function findSet(dsu, version, elem, numElements) {
     if (elem < 0 or elem >= numElements) {
         return -1
     }
@@ -134,7 +134,7 @@ func findSet(dsu, version, elem, numElements) {
     return dsuParent[leaf]
 }
 
-func getSetRank(dsu, version, elem, numElements) {
+function getSetRank(dsu, version, elem, numElements) {
     if (elem < 0 or elem >= numElements) {
         return -1
     }
@@ -148,7 +148,7 @@ func getSetRank(dsu, version, elem, numElements) {
     return dsuRank[leaf]
 }
 
-func getSetSize(dsu, version, elem, numElements) {
+function getSetSize(dsu, version, elem, numElements) {
     if (elem < 0 or elem >= numElements) {
         return 0
     }
@@ -162,7 +162,7 @@ func getSetSize(dsu, version, elem, numElements) {
     return dsuSize[leaf]
 }
 
-func isConnected(dsu, version, u, v, numElements) {
+function isConnected(dsu, version, u, v, numElements) {
     if (u < 0 or u >= numElements or v < 0 or v >= numElements) {
         return 0
     }
@@ -181,7 +181,7 @@ func isConnected(dsu, version, u, v, numElements) {
     return 0
 }
 
-func getComponentCount(dsu, version) {
+function getComponentCount(dsu, version) {
     vRoots = dsu[5]
     if (version < 0 or version >= vRoots.size()) {
         return 0
@@ -190,7 +190,7 @@ func getComponentCount(dsu, version) {
     return vCounts[version]
 }
 
-func unionSets(dsu, baseVersion, u, v, desc, numElements) {
+function unionSets(dsu, baseVersion, u, v, desc, numElements) {
     if (u < 0 or u >= numElements or v < 0 or v >= numElements) {
         return -1
     }
@@ -263,7 +263,7 @@ func unionSets(dsu, baseVersion, u, v, desc, numElements) {
     return newVersionId
 }
 
-func forkTimeline(dsu, baseVersion, desc) {
+function forkTimeline(dsu, baseVersion, desc) {
     vRoots = dsu[5]
     if (baseVersion < 0 or baseVersion >= vRoots.size()) {
         return -1
@@ -288,16 +288,16 @@ func forkTimeline(dsu, baseVersion, desc) {
     return newVersionId
 }
 
-func rollbackTo(dsu, targetVersion, desc) {
+function rollbackTo(dsu, targetVersion, desc) {
     return forkTimeline(dsu, targetVersion, desc)
 }
 
-func getVersionCount(dsu) {
+function getVersionCount(dsu) {
     vRoots = dsu[5]
     return vRoots.size()
 }
 
-func getVersionParent(dsu, version) {
+function getVersionParent(dsu, version) {
     vParents = dsu[6]
     if (version < 0 or version >= vParents.size()) {
         return -1
@@ -305,7 +305,7 @@ func getVersionParent(dsu, version) {
     return vParents[version]
 }
 
-func getVersionDescription(dsu, version) {
+function getVersionDescription(dsu, version) {
     vDescs = dsu[7]
     if (version < 0 or version >= vDescs.size()) {
         return ""
@@ -313,7 +313,7 @@ func getVersionDescription(dsu, version) {
     return vDescs[version]
 }
 
-func getTotalArenaNodes(dsu) {
+function getTotalArenaNodes(dsu) {
     dsuLeft = dsu[0]
     return dsuLeft.size()
 }
@@ -657,7 +657,7 @@ if (v7Count != 3 or v7Conn04 != 1 or v7Conn02 != 0 or v7Size0 != 3 or v7Size2 !=
 // -----------------------------------------------------------------------------
 print("Running Test Case 5: Stress Benchmark against Naive Historical Matrix...")
 
-func naiveFindRoot(parentArr, xVal) {
+function naiveFindRoot(parentArr, xVal) {
     currVal = xVal
     while (parentArr[currVal] != currVal) {
         currVal = parentArr[currVal]

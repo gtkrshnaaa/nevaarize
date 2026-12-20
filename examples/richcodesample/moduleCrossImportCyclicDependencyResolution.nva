@@ -7,14 +7,14 @@ print("=== Nevaarize Module Cross Import Cyclic Dependency Resolution ===")
 
 failureCount = [0]
 
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func indexOfArray(arr, val) {
+function indexOfArray(arr, val) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == val) { return i }
@@ -23,7 +23,7 @@ func indexOfArray(arr, val) {
     return -1
 }
 
-func isLazyEdge(lazyEdges, fromName, toName) {
+function isLazyEdge(lazyEdges, fromName, toName) {
     i = 0
     while (i < lazyEdges.size()) {
         if (lazyEdges[i][0] == fromName && lazyEdges[i][1] == toName) { return 1 }
@@ -32,7 +32,7 @@ func isLazyEdge(lazyEdges, fromName, toName) {
     return 0
 }
 
-func buildGraph(moduleNames, edgeList, lazyEdges) {
+function buildGraph(moduleNames, edgeList, lazyEdges) {
     names = []
     i = 0
     while (i < moduleNames.size()) {
@@ -57,7 +57,7 @@ func buildGraph(moduleNames, edgeList, lazyEdges) {
     return [names, graph]
 }
 
-func detectDfs(graph, node, colors, stack, result, found) {
+function detectDfs(graph, node, colors, stack, result, found) {
     colors[node] = 1
     stack.push(node)
     deps = graph[node]
@@ -83,7 +83,7 @@ func detectDfs(graph, node, colors, stack, result, found) {
     colors[node] = 2
 }
 
-func findCycle(graph, names) {
+function findCycle(graph, names) {
     colors = {}
     i = 0
     while (i < names.size()) {
@@ -103,7 +103,7 @@ func findCycle(graph, names) {
     return result
 }
 
-func topoVisit(graph, node, visited, order) {
+function topoVisit(graph, node, visited, order) {
     if (visited[node] != 0) { return }
     visited[node] = 1
     deps = graph[node]
@@ -118,7 +118,7 @@ func topoVisit(graph, node, visited, order) {
     order.push(node)
 }
 
-func topoResolve(graph, names) {
+function topoResolve(graph, names) {
     visited = {}
     i = 0
     while (i < names.size()) {
@@ -136,7 +136,7 @@ func topoResolve(graph, names) {
     return order
 }
 
-func eagerOrderValid(order, edgeList, lazyEdges) {
+function eagerOrderValid(order, edgeList, lazyEdges) {
     i = 0
     while (i < edgeList.size()) {
         fromName = edgeList[i][0]

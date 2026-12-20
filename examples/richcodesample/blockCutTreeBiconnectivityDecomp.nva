@@ -1,6 +1,6 @@
 // Block-Cut Tree & Biconnected Components (Tarjan Articulation Points)
 
-func tarjanBCC(adj, u, p, tin, low, timerRef, isArticulation, st, bccCountRef) {
+function tarjanBCC(adj, u, p, tin, low, timerRef, isArticulation, st, bccCountRef) {
     tin[u] = timerRef[0]
     low[u] = timerRef[0]
     timerRef[0] = timerRef[0] + 1

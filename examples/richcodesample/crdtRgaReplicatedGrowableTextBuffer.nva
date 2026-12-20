@@ -21,12 +21,12 @@ suiteStartTime = t.millis()
 // chars: nodeId -> single character string
 // parents: nodeId -> parent node id (0 for document head)
 // deleted: nodeId -> 1 tombstone marker
-func createRga(label, replicaNum) {
+function createRga(label, replicaNum) {
     return [label, replicaNum, 0, [], {}, {}, {}]
 }
 
 // Place node id immediately after its parent, skipping newer sibling ids
-func insertIntoOrder(order, nodeId, parentId) {
+function insertIntoOrder(order, nodeId, parentId) {
     pos = 0
     if (parentId != 0) {
         found = 0
@@ -55,7 +55,7 @@ func insertIntoOrder(order, nodeId, parentId) {
     return 1
 }
 
-func rgaInsert(replica, parentId, ch) {
+function rgaInsert(replica, parentId, ch) {
     if (parentId != 0 && !replica[4].has(parentId)) {
         return 0
     }
@@ -67,7 +67,7 @@ func rgaInsert(replica, parentId, ch) {
     return nodeId
 }
 
-func rgaDelete(replica, nodeId) {
+function rgaDelete(replica, nodeId) {
     if (!replica[4].has(nodeId)) {
         return 0
     }
@@ -77,7 +77,7 @@ func rgaDelete(replica, nodeId) {
     return 1
 }
 
-func rgaText(replica) {
+function rgaText(replica) {
     text = ""
     idx = 0
     while (idx < replica[3].size()) {
@@ -90,7 +90,7 @@ func rgaText(replica) {
     return text
 }
 
-func rgaLiveCount(replica) {
+function rgaLiveCount(replica) {
     live = 0
     idx = 0
     while (idx < replica[3].size()) {
@@ -102,7 +102,7 @@ func rgaLiveCount(replica) {
     return live
 }
 
-func rgaOrderEquals(left, right) {
+function rgaOrderEquals(left, right) {
     if (left[3].size() != right[3].size()) {
         return 0
     }
@@ -116,7 +116,7 @@ func rgaOrderEquals(left, right) {
     return 1
 }
 
-func sortAscending(values) {
+function sortAscending(values) {
     i = 1
     while (i < values.size()) {
         key = values[i]
@@ -131,7 +131,7 @@ func sortAscending(values) {
     return 0
 }
 
-func sortDescending(values) {
+function sortDescending(values) {
     i = 1
     while (i < values.size()) {
         key = values[i]
@@ -146,7 +146,7 @@ func sortDescending(values) {
     return 0
 }
 
-func mergeRga(left, right, outNum) {
+function mergeRga(left, right, outNum) {
     merged = createRga(left[0] + "+" + right[0], outNum)
     for (id in left[4].keys()) {
         merged[4][id] = left[4][id]
@@ -185,7 +185,7 @@ func mergeRga(left, right, outNum) {
     return merged
 }
 
-func dfsPreorder(nodeId, children, out) {
+function dfsPreorder(nodeId, children, out) {
     out.push(nodeId)
     if (children.has(nodeId)) {
         kids = children[nodeId]
@@ -199,7 +199,7 @@ func dfsPreorder(nodeId, children, out) {
 }
 
 // Independent oracle: RGA order equals preorder traversal with siblings sorted descending
-func oraclePreorderOrder(chars, parents) {
+function oraclePreorderOrder(chars, parents) {
     children = {}
     for (id in chars.keys()) {
         parentId = parents[id]

@@ -22,21 +22,21 @@ import stdlib time as t
 print("=== Nevaarize Block-Cut Tree Biconnected Components Suite ===")
 globalStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     miaIdx = 0
     while (miaIdx < sz) {
@@ -46,7 +46,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createGraph(numVertices) {
+function createGraph(numVertices) {
     cgAdj = []
     cgI = 0
     while (cgI < numVertices) {
@@ -57,7 +57,7 @@ func createGraph(numVertices) {
     return [numVertices, cgAdj, cgEdges]
 }
 
-func addGraphEdge(graph, aeU, aeV) {
+function addGraphEdge(graph, aeU, aeV) {
     aeAdj = graph[1]
     aeEdges = graph[2]
 
@@ -67,7 +67,7 @@ func addGraphEdge(graph, aeU, aeV) {
 }
 
 // Decompose graph into biconnected components (blocks) and identify cut vertices
-func decomposeBiconnectedComponents(graph) {
+function decomposeBiconnectedComponents(graph) {
     dbcNum = graph[0]
     dbcAdj = graph[1]
 
@@ -166,7 +166,7 @@ func decomposeBiconnectedComponents(graph) {
 }
 
 // Build the Block-Cut Tree: bipartite graph of Blocks (B-nodes) and Cut Vertices (C-nodes)
-func buildBlockCutTree(graph) {
+function buildBlockCutTree(graph) {
     bbctDecomp = decomposeBiconnectedComponents(graph)
     bbctBlocks = bbctDecomp[0]
     bbctIsCut = bbctDecomp[1]
@@ -232,7 +232,7 @@ func buildBlockCutTree(graph) {
 }
 
 // Find all cut vertices on all paths between s and t in original graph
-func queryCutVerticesOnPath(bct, qcvSrc, qcvDst) {
+function queryCutVerticesOnPath(bct, qcvSrc, qcvDst) {
     if (qcvSrc == qcvDst) {
         return []
     }
@@ -307,7 +307,7 @@ func queryCutVerticesOnPath(bct, qcvSrc, qcvDst) {
 
 // Detect bridges in graph: an edge (u, v) is a bridge if its block contains only u and v
 // and exactly 1 edge exists between u and v
-func findBridges(graph, bct) {
+function findBridges(graph, bct) {
     fbBlocks = bct[0]
     fbAdj = graph[1]
 
@@ -338,7 +338,7 @@ func findBridges(graph, bct) {
 }
 
 // Naive Oracles for Cut Vertex and Bridge Validation
-func naiveCountConnectedComponents(graph, nccExcludedVertex) {
+function naiveCountConnectedComponents(graph, nccExcludedVertex) {
     nccNum = graph[0]
     nccAdj = graph[1]
 
@@ -376,14 +376,14 @@ func naiveCountConnectedComponents(graph, nccExcludedVertex) {
     return nccComps
 }
 
-func naiveIsCutVertex(graph, nicvU) {
+function naiveIsCutVertex(graph, nicvU) {
     baselineComps = naiveCountConnectedComponents(graph, -1)
     compsWithoutU = naiveCountConnectedComponents(graph, nicvU)
     // Removing isolated vertex decreases component count; removing articulation point increases it
     return compsWithoutU > baselineComps
 }
 
-func naiveIsBridge(graph, nibU, nibV) {
+function naiveIsBridge(graph, nibU, nibV) {
     nibNum = graph[0]
     nibAdj = graph[1]
 

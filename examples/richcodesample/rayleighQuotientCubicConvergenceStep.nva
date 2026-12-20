@@ -1,6 +1,6 @@
 // Rayleigh Quotient Iteration (Cubic Convergence) for Symmetric Matrix
 
-func sqrtRQ(x) {
+function sqrtRQ(x) {
     if (x <= 0.0) { return 0.0 }
     g = x / 2.0
     if (g < 1.0) { g = 1.0 }

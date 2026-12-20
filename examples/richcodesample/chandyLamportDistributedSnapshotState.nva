@@ -10,7 +10,7 @@ processCount = 3
 channelCount = 6
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] chandyLamportDistributedSnapshotState " + label)
@@ -44,7 +44,7 @@ evKind = []
 evAmount = []
 markerCount = [0]
 
-func scheduleEvent(atTick, channel, kind, amount) {
+function scheduleEvent(atTick, channel, kind, amount) {
     evTick.push(atTick)
     evChannel.push(channel)
     evKind.push(kind)
@@ -52,7 +52,7 @@ func scheduleEvent(atTick, channel, kind, amount) {
     return 0
 }
 
-func sendTransfer(fromProc, toProc, amount, tick) {
+function sendTransfer(fromProc, toProc, amount, tick) {
     channel = -1
     c = 0
     while (c < channelCount) {
@@ -68,7 +68,7 @@ func sendTransfer(fromProc, toProc, amount, tick) {
     return 0
 }
 
-func sendMarkers(proc, tick) {
+function sendMarkers(proc, tick) {
     c = 0
     while (c < channelCount) {
         if (chFrom[c] == proc) {
@@ -80,7 +80,7 @@ func sendMarkers(proc, tick) {
     return 0
 }
 
-func startSnapshot(proc, tick) {
+function startSnapshot(proc, tick) {
     snapLocal[proc] = local[proc]
     recorded[proc] = 1
     c = 0
@@ -94,7 +94,7 @@ func startSnapshot(proc, tick) {
     return 0
 }
 
-func deliverMessage(channel, kind, amount, tick) {
+function deliverMessage(channel, kind, amount, tick) {
     receiver = chTo[channel]
     if (kind == 1) {
         if (recorded[receiver] == 0) {

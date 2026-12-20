@@ -7,14 +7,14 @@ print("=== Nevaarize Nested Exception Rethrow Suite ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func logMatches(actual, expected) {
+function logMatches(actual, expected) {
     if (actual.size() != expected.size()) {
         return 0
     }
@@ -28,7 +28,7 @@ func logMatches(actual, expected) {
     return 1
 }
 
-func deepestThrow(code, log) {
+function deepestThrow(code, log) {
     log.push("enter3")
     if (code == 1) {
         throw "alpha"
@@ -39,7 +39,7 @@ func deepestThrow(code, log) {
     log.push("exit3")
 }
 
-func middlePass(code, log) {
+function middlePass(code, log) {
     try {
         log.push("enter2")
         deepestThrow(code, log)
@@ -51,7 +51,7 @@ func middlePass(code, log) {
     }
 }
 
-func outerPass(code, log) {
+function outerPass(code, log) {
     try {
         log.push("enter1")
         middlePass(code, log)
@@ -63,7 +63,7 @@ func outerPass(code, log) {
     }
 }
 
-func rethrowBoundary(code, log) {
+function rethrowBoundary(code, log) {
     try {
         deepestThrow(code, log)
     } catch(err) {
@@ -78,7 +78,7 @@ func rethrowBoundary(code, log) {
     }
 }
 
-func nestedRethrow(log) {
+function nestedRethrow(log) {
     try {
         log.push("inner-try")
         throw "nested"
@@ -90,7 +90,7 @@ func nestedRethrow(log) {
     }
 }
 
-func throwFromFinally(log) {
+function throwFromFinally(log) {
     try {
         log.push("try-body")
     } catch(err) {

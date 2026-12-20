@@ -3,7 +3,7 @@ import stdlib io as io
 // CYK (Cocke-Younger-Kasami) parser for Chomsky Normal Form grammar
 // Non-terminals: 0=S, 1=A, 2=B (bitmasks: S=1, A=2, B=4)
 // Rules: S -> A B, A -> "a", B -> "b" | B B
-func cykParse(word) {
+function cykParse(word) {
     n = word.length()
     dp = []
     i = 0

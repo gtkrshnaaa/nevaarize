@@ -14,21 +14,21 @@ import stdlib time as t
 print("=== Nevaarize Persistent Treap Snapshot Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(aInt, bInt) {
+function minInt(aInt, bInt) {
     if (aInt < bInt) {
         return aInt
     }
     return bInt
 }
 
-func maxInt(aInt, bInt) {
+function maxInt(aInt, bInt) {
     if (aInt > bInt) {
         return aInt
     }
     return bInt
 }
 
-func createTreapArena() {
+function createTreapArena() {
     tKey = []
     tVal = []
     tPrio = []
@@ -41,7 +41,7 @@ func createTreapArena() {
     return [tKey, tVal, tPrio, tSize, tLeft, tRight, tSum, tMin, tMax]
 }
 
-func getSize(arena, node) {
+function getSize(arena, node) {
     if (node == -1) {
         return 0
     }
@@ -49,7 +49,7 @@ func getSize(arena, node) {
     return tSize[node]
 }
 
-func getSum(arena, node) {
+function getSum(arena, node) {
     if (node == -1) {
         return 0
     }
@@ -57,7 +57,7 @@ func getSum(arena, node) {
     return tSum[node]
 }
 
-func getMin(arena, node) {
+function getMin(arena, node) {
     if (node == -1) {
         return 2147483647
     }
@@ -65,7 +65,7 @@ func getMin(arena, node) {
     return tMin[node]
 }
 
-func getMax(arena, node) {
+function getMax(arena, node) {
     if (node == -1) {
         return -2147483648
     }
@@ -73,7 +73,7 @@ func getMax(arena, node) {
     return tMax[node]
 }
 
-func allocTreapNode(arena, key, val, prio, leftChild, rightChild) {
+function allocTreapNode(arena, key, val, prio, leftChild, rightChild) {
     tKey = arena[0]
     tVal = arena[1]
     tPrio = arena[2]
@@ -125,7 +125,7 @@ func allocTreapNode(arena, key, val, prio, leftChild, rightChild) {
     return nodeId
 }
 
-func cloneNode(arena, srcId, newLeft, newRight) {
+function cloneNode(arena, srcId, newLeft, newRight) {
     if (srcId == -1) {
         return -1
     }
@@ -135,7 +135,7 @@ func cloneNode(arena, srcId, newLeft, newRight) {
     return allocTreapNode(arena, tKey[srcId], tVal[srcId], tPrio[srcId], newLeft, newRight)
 }
 
-func split(arena, root, splitKey, outPair) {
+function split(arena, root, splitKey, outPair) {
     if (root == -1) {
         outPair[0] = -1
         outPair[1] = -1
@@ -164,7 +164,7 @@ func split(arena, root, splitKey, outPair) {
     }
 }
 
-func merge(arena, leftRoot, rightRoot) {
+function merge(arena, leftRoot, rightRoot) {
     if (leftRoot == -1) {
         return rightRoot
     }
@@ -187,7 +187,7 @@ func merge(arena, leftRoot, rightRoot) {
     }
 }
 
-func insertKey(arena, root, key, val, prio) {
+function insertKey(arena, root, key, val, prio) {
     p1 = [-1, -1]
     split(arena, root, key - 1, p1)
     p2 = [-1, -1]
@@ -198,7 +198,7 @@ func insertKey(arena, root, key, val, prio) {
     return merge(arena, m1, p2[1])
 }
 
-func deleteKey(arena, root, key) {
+function deleteKey(arena, root, key) {
     p1 = [-1, -1]
     split(arena, root, key - 1, p1)
     p2 = [-1, -1]
@@ -206,7 +206,7 @@ func deleteKey(arena, root, key) {
     return merge(arena, p1[0], p2[1])
 }
 
-func lookupKey(arena, root, key) {
+function lookupKey(arena, root, key) {
     curr = root
     tKey = arena[0]
     tVal = arena[1]
@@ -226,7 +226,7 @@ func lookupKey(arena, root, key) {
     return -1
 }
 
-func containsKey(arena, root, key) {
+function containsKey(arena, root, key) {
     curr = root
     tKey = arena[0]
     tLeft = arena[4]
@@ -245,7 +245,7 @@ func containsKey(arena, root, key) {
     return 0
 }
 
-func treeToKeys(arena, root) {
+function treeToKeys(arena, root) {
     res = []
     if (root == -1) {
         return res
@@ -269,7 +269,7 @@ func treeToKeys(arena, root) {
     return res
 }
 
-func treeToValues(arena, root) {
+function treeToValues(arena, root) {
     res = []
     if (root == -1) {
         return res
@@ -293,7 +293,7 @@ func treeToValues(arena, root) {
     return res
 }
 
-func nextRand(state) {
+function nextRand(state) {
     s = state[0]
     s = (s * 1103515245 + 12345) % 2147483648
     if (s < 0) {
@@ -303,7 +303,7 @@ func nextRand(state) {
     return s
 }
 
-func splitRange(arena, root, lowKey, highKey, outTriple) {
+function splitRange(arena, root, lowKey, highKey, outTriple) {
     p1 = [-1, -1]
     split(arena, root, lowKey - 1, p1)
     p2 = [-1, -1]
@@ -313,7 +313,7 @@ func splitRange(arena, root, lowKey, highKey, outTriple) {
     outTriple[2] = p2[1]
 }
 
-func queryRangeSum(arena, root, lowKey, highKey) {
+function queryRangeSum(arena, root, lowKey, highKey) {
     if (root == -1 or lowKey > highKey) {
         return 0
     }
@@ -335,7 +335,7 @@ func queryRangeSum(arena, root, lowKey, highKey) {
     return s
 }
 
-func queryRangeMin(arena, root, lowKey, highKey) {
+function queryRangeMin(arena, root, lowKey, highKey) {
     if (root == -1 or lowKey > highKey) {
         return 2147483647
     }
@@ -359,7 +359,7 @@ func queryRangeMin(arena, root, lowKey, highKey) {
     return mn
 }
 
-func queryRangeMax(arena, root, lowKey, highKey) {
+function queryRangeMax(arena, root, lowKey, highKey) {
     if (root == -1 or lowKey > highKey) {
         return -2147483648
     }
@@ -383,7 +383,7 @@ func queryRangeMax(arena, root, lowKey, highKey) {
     return mx
 }
 
-func queryRangeCount(arena, root, lowKey, highKey) {
+function queryRangeCount(arena, root, lowKey, highKey) {
     if (root == -1 or lowKey > highKey) {
         return 0
     }
@@ -404,7 +404,7 @@ func queryRangeCount(arena, root, lowKey, highKey) {
     return cnt
 }
 
-func findKthSmallest(arena, root, k, outPair) {
+function findKthSmallest(arena, root, k, outPair) {
     if (root == -1 or k <= 0 or k > getSize(arena, root)) {
         outPair[0] = -1
         outPair[1] = -1
@@ -429,7 +429,7 @@ func findKthSmallest(arena, root, k, outPair) {
     findKthSmallest(arena, rc, k - leftSize - 1, outPair)
 }
 
-func findRank(arena, root, key) {
+function findRank(arena, root, key) {
     if (root == -1) {
         return 1
     }
@@ -445,7 +445,7 @@ func findRank(arena, root, key) {
     }
 }
 
-func verifyTreapInvariants(arena, root) {
+function verifyTreapInvariants(arena, root) {
     if (root == -1) {
         return 1
     }
@@ -524,7 +524,7 @@ func verifyTreapInvariants(arena, root) {
     return 1
 }
 
-func naiveInsert(kList, vList, key, val) {
+function naiveInsert(kList, vList, key, val) {
     idx = 0
     sz = kList.size()
     found = 0
@@ -562,7 +562,7 @@ func naiveInsert(kList, vList, key, val) {
     return [kList, vList]
 }
 
-func naiveDelete(kList, vList, key) {
+function naiveDelete(kList, vList, key) {
     newK = []
     newV = []
     idx = 0
@@ -577,7 +577,7 @@ func naiveDelete(kList, vList, key) {
     return [newK, newV]
 }
 
-func cloneArray(src) {
+function cloneArray(src) {
     dst = []
     idx = 0
     sz = src.size()

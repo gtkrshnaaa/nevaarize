@@ -7,7 +7,7 @@ print("=== Nevaarize Universal Turing Machine Encoded Description Interpreter ==
 
 failCount = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (cond) {
         print("  ok:", label)
     } else {
@@ -16,7 +16,7 @@ func check(cond, label) {
     }
 }
 
-func makeStringArray(sz, fillVal) {
+function makeStringArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -26,7 +26,7 @@ func makeStringArray(sz, fillVal) {
     return arr
 }
 
-func digitValue(ch) {
+function digitValue(ch) {
     if (ch == "0") { return 0 }
     elif (ch == "1") { return 1 }
     elif (ch == "2") { return 2 }
@@ -40,7 +40,7 @@ func digitValue(ch) {
     return -1
 }
 
-func parseSmallInt(txt) {
+function parseSmallInt(txt) {
     val = 0
     i = 0
     n = s.length(txt)
@@ -54,7 +54,7 @@ func parseSmallInt(txt) {
     return val
 }
 
-func splitByChar(text, delim) {
+function splitByChar(text, delim) {
     parts = []
     cur = ""
     i = 0
@@ -75,7 +75,7 @@ func splitByChar(text, delim) {
 
 // Description format: states|start|halt|state,read,write,move,next;...
 // Symbols are single characters, blank is dot, moves are L, R, or S.
-func decodeMachine(desc) {
+function decodeMachine(desc) {
     fields = splitByChar(desc, "|")
     startState = parseSmallInt(fields[1])
     haltState = parseSmallInt(fields[2])
@@ -97,7 +97,7 @@ func decodeMachine(desc) {
     return [startState, haltState, transitions]
 }
 
-func runUniversal(desc, input, maxSteps) {
+function runUniversal(desc, input, maxSteps) {
     machine = decodeMachine(desc)
     startState = machine[0]
     haltState = machine[1]
@@ -149,7 +149,7 @@ func runUniversal(desc, input, maxSteps) {
     return [halted, stuck, steps, state, head, tape]
 }
 
-func compactTape(tape) {
+function compactTape(tape) {
     out = ""
     i = 0
     while (i < len(tape)) {

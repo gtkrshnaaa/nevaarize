@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Sparse Multidimensional Nested Array Gaps ===")
 
-func createOuter(dimX) {
+function createOuter(dimX) {
     outer = []
     x = 0
     while (x < dimX) {
@@ -12,7 +12,7 @@ func createOuter(dimX) {
     return outer
 }
 
-func createMid(dimY) {
+function createMid(dimY) {
     mid = []
     y = 0
     while (y < dimY) {
@@ -22,7 +22,7 @@ func createMid(dimY) {
     return mid
 }
 
-func createLeaf(dimZ) {
+function createLeaf(dimZ) {
     leaf = []
     z = 0
     while (z < dimZ) {
@@ -32,7 +32,7 @@ func createLeaf(dimZ) {
     return leaf
 }
 
-func setSparse3d(outer, x, y, z, val, dimY, dimZ) {
+function setSparse3d(outer, x, y, z, val, dimY, dimZ) {
     if (x < 0 || x >= outer.size() || y < 0 || y >= dimY || z < 0 || z >= dimZ) {
         return 0
     }
@@ -48,7 +48,7 @@ func setSparse3d(outer, x, y, z, val, dimY, dimZ) {
     return 1
 }
 
-func getSparse3d(outer, x, y, z, dimY, dimZ) {
+function getSparse3d(outer, x, y, z, dimY, dimZ) {
     if (x < 0 || x >= outer.size() || y < 0 || y >= dimY || z < 0 || z >= dimZ) {
         return 0
     }
@@ -63,7 +63,7 @@ func getSparse3d(outer, x, y, z, dimY, dimZ) {
     return leaf[z]
 }
 
-func countNonZero(outer, dimY, dimZ) {
+function countNonZero(outer, dimY, dimZ) {
     total = 0
     x = 0
     while (x < outer.size()) {

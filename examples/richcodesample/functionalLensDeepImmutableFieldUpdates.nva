@@ -17,7 +17,7 @@ testSuiteFailures = 0
 
 // --- Shallow Copy and Structural Utilities ---
 
-func shallowCopyMap(srcMap) {
+function shallowCopyMap(srcMap) {
     newMap = {}
     for (k in srcMap.keys()) {
         newMap[k] = srcMap[k]
@@ -25,7 +25,7 @@ func shallowCopyMap(srcMap) {
     return newMap
 }
 
-func shallowCopyArray(srcArr) {
+function shallowCopyArray(srcArr) {
     newArr = []
     idx = 0
     sz = srcArr.size()
@@ -36,7 +36,7 @@ func shallowCopyArray(srcArr) {
     return newArr
 }
 
-func applyLensModifier(opCode, operand, currentVal) {
+function applyLensModifier(opCode, operand, currentVal) {
     if (opCode == "add") {
         return currentVal + operand
     }
@@ -63,7 +63,7 @@ func applyLensModifier(opCode, operand, currentVal) {
 
 // --- Deep Structural Equality Comparators ---
 
-func deepMapEquals(firstMap, secondMap) {
+function deepMapEquals(firstMap, secondMap) {
     keysFirst = firstMap.keys()
     keysSecond = secondMap.keys()
     if (keysFirst.size() != keysSecond.size()) {
@@ -82,7 +82,7 @@ func deepMapEquals(firstMap, secondMap) {
     return 1
 }
 
-func deepArrayEquals(firstArr, secondArr) {
+function deepArrayEquals(firstArr, secondArr) {
     szFirst = firstArr.size()
     szSecond = secondArr.size()
     if (szFirst != szSecond) {
@@ -100,23 +100,23 @@ func deepArrayEquals(firstArr, secondArr) {
 
 // --- Primitive Lens Constructors ---
 
-func createIdentityLens() {
+function createIdentityLens() {
     return {"kind": "identity"}
 }
 
-func createPropLens(propName) {
+function createPropLens(propName) {
     return {"kind": "prop", "prop": propName}
 }
 
-func createIndexLens(targetIndex) {
+function createIndexLens(targetIndex) {
     return {"kind": "index", "index": targetIndex}
 }
 
-func createComposeLens(outerLens, innerLens) {
+function createComposeLens(outerLens, innerLens) {
     return {"kind": "compose", "outer": outerLens, "inner": innerLens}
 }
 
-func composeLensList(lensesList) {
+function composeLensList(lensesList) {
     totalLenses = lensesList.size()
     if (totalLenses == 0) {
         return createIdentityLens()
@@ -133,7 +133,7 @@ func composeLensList(lensesList) {
 
 // --- Core Lens Evaluation Engine ---
 
-func lensView(targetLens, dataStructure) {
+function lensView(targetLens, dataStructure) {
     lensKind = targetLens["kind"]
     if (lensKind == "identity") {
         return dataStructure
@@ -155,7 +155,7 @@ func lensView(targetLens, dataStructure) {
     return dataStructure
 }
 
-func lensSet(targetLens, newValue, dataStructure) {
+function lensSet(targetLens, newValue, dataStructure) {
     lensKind = targetLens["kind"]
     if (lensKind == "identity") {
         return newValue
@@ -182,7 +182,7 @@ func lensSet(targetLens, newValue, dataStructure) {
     return dataStructure
 }
 
-func lensModify(targetLens, opCode, operand, dataStructure) {
+function lensModify(targetLens, opCode, operand, dataStructure) {
     currentFocus = lensView(targetLens, dataStructure)
     computedFocus = applyLensModifier(opCode, operand, currentFocus)
     return lensSet(targetLens, computedFocus, dataStructure)

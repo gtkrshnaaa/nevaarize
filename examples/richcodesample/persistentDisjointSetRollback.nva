@@ -15,7 +15,7 @@ import stdlib time as t
 print("=== Nevaarize Persistent Disjoint Set Union with Rollback Suite ===")
 suiteStartTime = t.millis()
 
-func createRollbackDsu(numElements) {
+function createRollbackDsu(numElements) {
     pArr = []
     rArr = []
     sArr = []
@@ -45,7 +45,7 @@ func createRollbackDsu(numElements) {
     return [pArr, rArr, sArr, parityArr, histChild, histParent, histRankDelta, histSizeChild, histParityOld, histBipartiteOld, checkpointList, checkpointDescs, meta]
 }
 
-func findRootWithParity(dsu, u) {
+function findRootWithParity(dsu, u) {
     meta = dsu[12]
     total = meta[0]
     if (u < 0 or u >= total) {
@@ -65,12 +65,12 @@ func findRootWithParity(dsu, u) {
     return [curr, currParity]
 }
 
-func findRoot(dsu, u) {
+function findRoot(dsu, u) {
     res = findRootWithParity(dsu, u)
     return res[0]
 }
 
-func connected(dsu, u, v) {
+function connected(dsu, u, v) {
     ru = findRoot(dsu, u)
     rv = findRoot(dsu, v)
     if (ru == -1 or rv == -1) {
@@ -82,17 +82,17 @@ func connected(dsu, u, v) {
     return 0
 }
 
-func getComponentCount(dsu) {
+function getComponentCount(dsu) {
     meta = dsu[12]
     return meta[1]
 }
 
-func isBipartite(dsu) {
+function isBipartite(dsu) {
     meta = dsu[12]
     return meta[2]
 }
 
-func getSetSize(dsu, u) {
+function getSetSize(dsu, u) {
     ru = findRoot(dsu, u)
     if (ru == -1) {
         return 0
@@ -101,7 +101,7 @@ func getSetSize(dsu, u) {
     return sArr[ru]
 }
 
-func unionSets(dsu, u, v) {
+function unionSets(dsu, u, v) {
     resU = findRootWithParity(dsu, u)
     resV = findRootWithParity(dsu, v)
 
@@ -199,7 +199,7 @@ func unionSets(dsu, u, v) {
     return 1
 }
 
-func rollbackSingle(dsu) {
+function rollbackSingle(dsu) {
     histChild = dsu[4]
     histParent = dsu[5]
     histRankDelta = dsu[6]
@@ -260,7 +260,7 @@ func rollbackSingle(dsu) {
     return 1
 }
 
-func createCheckpoint(dsu, desc) {
+function createCheckpoint(dsu, desc) {
     histChild = dsu[4]
     cpList = dsu[10]
     cpDescs = dsu[11]
@@ -275,7 +275,7 @@ func createCheckpoint(dsu, desc) {
     return checkpointId
 }
 
-func rollbackToCheckpoint(dsu, targetCheckpointId) {
+function rollbackToCheckpoint(dsu, targetCheckpointId) {
     cpList = dsu[10]
     if (targetCheckpointId < 0 or targetCheckpointId >= cpList.size()) {
         return 0
@@ -431,7 +431,7 @@ numOps = 100
 
 // Naive adjacency matrix history: stack of matrices
 // For 30 elements, flat array of size 900
-func createMatrix(sizeVal) {
+function createMatrix(sizeVal) {
     m = []
     i = 0
     total = sizeVal * sizeVal
@@ -452,7 +452,7 @@ oracleStack = []
 initialMatrix = createMatrix(30)
 oracleStack.push(initialMatrix)
 
-func oracleUnion(matrix, u, v, n) {
+function oracleUnion(matrix, u, v, n) {
     newM = []
     i = 0
     total = n * n

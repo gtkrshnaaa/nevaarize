@@ -1,6 +1,6 @@
 // Persistent Disjoint Set (Rollback DSU using explicit undo stack)
 
-func createRollbackDSU(n) {
+function createRollbackDSU(n) {
     parent = []
     sz = []
     i = 0
@@ -13,7 +13,7 @@ func createRollbackDSU(n) {
     return [parent, sz, [], n]
 }
 
-func findDSU(dsu, x) {
+function findDSU(dsu, x) {
     parent = dsu[0]
     while (parent[x] != x) {
         x = parent[x]
@@ -21,7 +21,7 @@ func findDSU(dsu, x) {
     return x
 }
 
-func unionDSU(dsu, a, b) {
+function unionDSU(dsu, a, b) {
     ra = findDSU(dsu, a)
     rb = findDSU(dsu, b)
     if (ra == rb) {
@@ -41,7 +41,7 @@ func unionDSU(dsu, a, b) {
     return true
 }
 
-func rollbackDSU(dsu) {
+function rollbackDSU(dsu) {
     if (dsu[2].length == 0) { return false }
     entry = dsu[2].pop()
     rb = entry[0]

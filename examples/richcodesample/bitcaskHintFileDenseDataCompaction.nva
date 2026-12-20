@@ -4,7 +4,7 @@ suiteStartTime = t.millis()
 // Bitcask compaction generating dense data files and hint files for directory rebuilds.
 print("=== Nevaarize Bitcask Hint File Dense Data Compaction ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -16,7 +16,7 @@ func check(cond, label) {
 // Dense data record layout: [key, value, newOffset].
 // Hint record layout: [key, newOffset].
 
-func buildDirectory(log) {
+function buildDirectory(log) {
     dir = {}
     i = 0
     while (i < log.size()) {
@@ -27,7 +27,7 @@ func buildDirectory(log) {
     return dir
 }
 
-func rebuildFromHint(recordCount, hintFile) {
+function rebuildFromHint(recordCount, hintFile) {
     dir = {}
     i = 0
     while (i < hintFile.size()) {
@@ -41,7 +41,7 @@ func rebuildFromHint(recordCount, hintFile) {
     return dir
 }
 
-func rebuildFromData(denseData) {
+function rebuildFromData(denseData) {
     dir = {}
     i = 0
     while (i < denseData.size()) {
@@ -52,7 +52,7 @@ func rebuildFromData(denseData) {
     return dir
 }
 
-func compactBitcaskLog(log) {
+function compactBitcaskLog(log) {
     oldDir = buildDirectory(log)
     denseData = []
     hintFile = []
@@ -72,7 +72,7 @@ func compactBitcaskLog(log) {
     return [denseData, hintFile, dirFromHint, dirFromScan]
 }
 
-func lookupLive(log, dir, key) {
+function lookupLive(log, dir, key) {
     if (!dir.has(key)) {
         return [0, 0]
     }
@@ -83,7 +83,7 @@ func lookupLive(log, dir, key) {
     return [1, rec[1]]
 }
 
-func lookupDense(denseData, dir, key) {
+function lookupDense(denseData, dir, key) {
     if (!dir.has(key)) {
         return [0, 0]
     }
@@ -91,7 +91,7 @@ func lookupDense(denseData, dir, key) {
     return [1, rec[1]]
 }
 
-func mapsEqual(a, b) {
+function mapsEqual(a, b) {
     if (a.keys().size() != b.keys().size()) {
         return 0
     }

@@ -22,21 +22,21 @@ import stdlib time as t
 print("=== Nevaarize Centroid Decomposition Tree Path Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     miaIdx = 0
     while (miaIdx < sz) {
@@ -46,7 +46,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createTree(numNodes) {
+function createTree(numNodes) {
     ctAdj = []
     ctI = 0
     while (ctI < numNodes) {
@@ -56,14 +56,14 @@ func createTree(numNodes) {
     return [numNodes, ctAdj]
 }
 
-func addTreeEdge(tree, aeU, aeV) {
+function addTreeEdge(tree, aeU, aeV) {
     aeAdj = tree[1]
     aeAdj[aeU].push(aeV)
     aeAdj[aeV].push(aeU)
 }
 
 // Find centroid of a connected component containing seedNode within active (non-decomposed) subgraph
-func findComponentCentroid(tree, fccSeed, fccIsDecomposed) {
+function findComponentCentroid(tree, fccSeed, fccIsDecomposed) {
     fccNum = tree[0]
     fccAdj = tree[1]
 
@@ -138,7 +138,7 @@ func findComponentCentroid(tree, fccSeed, fccIsDecomposed) {
 }
 
 // Collect all node distances in current subtree rooted at branchRoot, from component centroid
-func collectSubtreeDistances(tree, csdBranchRoot, csdCentroidNode, csdIsDecomposed) {
+function collectSubtreeDistances(tree, csdBranchRoot, csdCentroidNode, csdIsDecomposed) {
     csdAdj = tree[1]
     csdDistances = []
 
@@ -173,7 +173,7 @@ func collectSubtreeDistances(tree, csdBranchRoot, csdCentroidNode, csdIsDecompos
 }
 
 // Count number of simple paths of length targetK in tree via Centroid Decomposition
-func countPathsOfLength(tree, cplTargetK) {
+function countPathsOfLength(tree, cplTargetK) {
     cplNum = tree[0]
     cplAdj = tree[1]
 
@@ -245,7 +245,7 @@ func countPathsOfLength(tree, cplTargetK) {
 }
 
 // Count number of simple paths with length at most maxLen
-func countPathsWithLengthAtMost(tree, cpamMaxLen) {
+function countPathsWithLengthAtMost(tree, cpamMaxLen) {
     cpamK = 1
     cpamTotal = 0
     while (cpamK <= cpamMaxLen) {
@@ -256,7 +256,7 @@ func countPathsWithLengthAtMost(tree, cpamMaxLen) {
 }
 
 // Build Centroid Tree hierarchy: returns [rootCentroid, parentArray, levelArray]
-func buildCentroidTreeHierarchy(tree) {
+function buildCentroidTreeHierarchy(tree) {
     bchNum = tree[0]
     bchAdj = tree[1]
 
@@ -305,7 +305,7 @@ func buildCentroidTreeHierarchy(tree) {
 }
 
 // Naive BFS all-pairs oracle for path length verification
-func naiveCountPathsOfLength(tree, ncpTargetK) {
+function naiveCountPathsOfLength(tree, ncpTargetK) {
     ncpNum = tree[0]
     ncpAdj = tree[1]
 

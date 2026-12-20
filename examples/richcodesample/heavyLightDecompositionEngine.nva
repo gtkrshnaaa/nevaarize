@@ -1,6 +1,6 @@
 // Heavy-Light Decomposition (HLD) for path sum queries on a tree
 
-func dfsSizeHLD(adj, u, p, d, parent, depth, sz, heavy) {
+function dfsSizeHLD(adj, u, p, d, parent, depth, sz, heavy) {
     parent[u] = p
     depth[u] = d
     sz[u] = 1
@@ -20,7 +20,7 @@ func dfsSizeHLD(adj, u, p, d, parent, depth, sz, heavy) {
     }
 }
 
-func dfsDecompHLD(adj, u, h, head, pos, curPosRef, heavy, parent) {
+function dfsDecompHLD(adj, u, h, head, pos, curPosRef, heavy, parent) {
     head[u] = h
     pos[u] = curPosRef[0]
     curPosRef[0] = curPosRef[0] + 1
@@ -37,7 +37,7 @@ func dfsDecompHLD(adj, u, h, head, pos, curPosRef, heavy, parent) {
     }
 }
 
-func pathSumHLD(u, v, head, depth, parent, pos, baseArr) {
+function pathSumHLD(u, v, head, depth, parent, pos, baseArr) {
     res = 0
     while (head[u] != head[v]) {
         if (depth[head[u]] < depth[head[v]]) {

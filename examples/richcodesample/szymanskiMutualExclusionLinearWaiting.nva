@@ -5,7 +5,7 @@ print("=== Nevaarize Szymanski Linear Waiting Mutual Exclusion Suite ===")
 
 // Szymanski flag states: 0 passive, 1 entry intent, 2 waiting for door out,
 // 3 inside doorway, 4 waiting room or critical section
-func createSzymanskiState(numProcs, requestsPerProc) {
+function createSzymanskiState(numProcs, requestsPerProc) {
     flags = []
     procState = []
     remaining = []
@@ -29,7 +29,7 @@ func createSzymanskiState(numProcs, requestsPerProc) {
 // Internal protocol states: 0 idle, 1 await flags below 3, 2 set doorway flag 3,
 // 3 doorway decision, 4 await flag 4, 5 set flag 4, 6 await lower priorities,
 // 7 critical section, 8 exit protocol, 9 done
-func szymanskiStep(sim, pid, tick) {
+function szymanskiStep(sim, pid, tick) {
     flags = sim[0]
     procState = sim[1]
     remaining = sim[2]
@@ -178,7 +178,7 @@ func szymanskiStep(sim, pid, tick) {
     return 0
 }
 
-func runSzymanskiSimulation(numProcs, requestsPerProc, startDelays) {
+function runSzymanskiSimulation(numProcs, requestsPerProc, startDelays) {
     sim = createSzymanskiState(numProcs, requestsPerProc)
     delayArr = sim[4]
     i = 0

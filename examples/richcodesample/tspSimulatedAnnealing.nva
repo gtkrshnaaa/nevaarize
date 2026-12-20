@@ -12,14 +12,14 @@ cityX = [0.0, 10.0, 20.0, 25.0, 15.0, 5.0]
 cityY = [0.0, 15.0, 10.0, 0.0, -10.0, -5.0]
 
 // Distance function between two cities
-func calcDist(c1, c2, xCoords, yCoords) {
+function calcDist(c1, c2, xCoords, yCoords) {
     dx = xCoords[c1] - xCoords[c2]
     dy = yCoords[c1] - yCoords[c2]
     return m.Sqrt(dx * dx + dy * dy)
 }
 
 // Function to calculate total tour length
-func calcTourLength(tour, n, xCoords, yCoords) {
+function calcTourLength(tour, n, xCoords, yCoords) {
     total = 0.0
     idx = 0
     while (idx < n) {

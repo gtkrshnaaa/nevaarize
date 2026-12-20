@@ -6,7 +6,7 @@ import stdlib time as t
 print("=== Nevaarize Hashed Timing Wheel Scheduler ===")
 suiteStartTime = t.millis()
 
-func createTimingWheel(wheelSize, tickMs) {
+function createTimingWheel(wheelSize, tickMs) {
     buckets = []
     i = 0
     while (i < wheelSize) {
@@ -16,7 +16,7 @@ func createTimingWheel(wheelSize, tickMs) {
     return [wheelSize, tickMs, 0, 0, buckets, [], []]
 }
 
-func wheelRegister(wheel, delayMs, payload) {
+function wheelRegister(wheel, delayMs, payload) {
     ticks = (delayMs + wheel[1] - 1) / wheel[1]
     if (delayMs <= 0) {
         ticks = 1
@@ -33,7 +33,7 @@ func wheelRegister(wheel, delayMs, payload) {
     return id
 }
 
-func wheelCancel(wheel, id) {
+function wheelCancel(wheel, id) {
     if (id < 0 || id >= wheel[5].size()) {
         return false
     }
@@ -44,7 +44,7 @@ func wheelCancel(wheel, id) {
     return true
 }
 
-func wheelAdvanceOne(wheel) {
+function wheelAdvanceOne(wheel) {
     wheel[2] = wheel[2] + 1
     slot = wheel[2] % wheel[0]
     bucket = wheel[4][slot]
@@ -73,7 +73,7 @@ func wheelAdvanceOne(wheel) {
     }
 }
 
-func wheelAdvance(wheel, steps) {
+function wheelAdvance(wheel, steps) {
     i = 0
     while (i < steps) {
         wheelAdvanceOne(wheel)

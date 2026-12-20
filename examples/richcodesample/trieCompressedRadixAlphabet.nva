@@ -11,7 +11,7 @@ words = [
     [18, 21, 2, 5, 14, 19]
 ]
 
-func hasPrefix(w, p) {
+function hasPrefix(w, p) {
     if (len(p) > len(w)) { return 0 }
     k = 0
     while (k < len(p)) {

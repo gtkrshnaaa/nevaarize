@@ -11,7 +11,7 @@ adj = [
     [0, 1, 1, 0]
 ]
 
-func isSimplicial(v) {
+function isSimplicial(v) {
     nbrs = []
     u = 0
     while (u < 4) {

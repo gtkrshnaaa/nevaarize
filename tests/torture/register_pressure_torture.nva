@@ -4,11 +4,11 @@
 // | 246
 // | 290
 
-func leaf(a, b) {
+function leaf(a, b) {
     return a * 3 + b
 }
 
-func idxMap(k) {
+function idxMap(k) {
     return k % 4
 }
 
@@ -72,11 +72,11 @@ struct SpillNode {
     v4
 }
 
-func combineEight(a, b, c, d, e, f, g, h) {
+function combineEight(a, b, c, d, e, f, g, h) {
     return (a + b) * (c + d) - (e - f) + (g * h)
 }
 
-func makeNestedMap(k) {
+function makeNestedMap(k) {
     return {"a": k + 1, "b": k * 2, "c": (k + 3) * (k + 4)}
 }
 

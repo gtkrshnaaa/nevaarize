@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // LL(1) Parse Table construction and conflict detection
-func buildLL1Table(productions) {
+function buildLL1Table(productions) {
     // Each production: [nonTermIdx, terminalIdx, prodId]
     // Table size: 2 non-terminals x 3 terminals
     table = [[-1, -1, -1], [-1, -1, -1]]

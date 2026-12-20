@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Paxos Single Decree Suite ===")
 
-func paxosQuorumThreshold(n) {
+function paxosQuorumThreshold(n) {
     if (n <= 1) {
         return 1
     }
@@ -16,7 +16,7 @@ func paxosQuorumThreshold(n) {
     return 3
 }
 
-func createAcceptors(n) {
+function createAcceptors(n) {
     acceptors = []
     i = 0
     while (i < n) {
@@ -27,7 +27,7 @@ func createAcceptors(n) {
 }
 
 // Acceptor layout: [promisedBallot, acceptedBallot, acceptedValue]
-func prepare(acceptors, id, ballot) {
+function prepare(acceptors, id, ballot) {
     a = acceptors[id]
     if (ballot > a[0]) {
         a[0] = ballot
@@ -36,7 +36,7 @@ func prepare(acceptors, id, ballot) {
     return [0, a[1], a[2]]
 }
 
-func acceptRequest(acceptors, id, ballot, value) {
+function acceptRequest(acceptors, id, ballot, value) {
     a = acceptors[id]
     if (ballot >= a[0]) {
         a[1] = ballot
@@ -46,7 +46,7 @@ func acceptRequest(acceptors, id, ballot, value) {
     return 0
 }
 
-func runPhaseOne(acceptors, quorumIds, ballot) {
+function runPhaseOne(acceptors, quorumIds, ballot) {
     promises = 0
     highestBallot = -1
     highestValue = -1
@@ -65,7 +65,7 @@ func runPhaseOne(acceptors, quorumIds, ballot) {
     return [promises, highestBallot, highestValue]
 }
 
-func runPhaseTwo(acceptors, quorumIds, ballot, value) {
+function runPhaseTwo(acceptors, quorumIds, ballot, value) {
     acks = 0
     i = 0
     while (i < quorumIds.size()) {
@@ -77,7 +77,7 @@ func runPhaseTwo(acceptors, quorumIds, ballot, value) {
     return acks
 }
 
-func runProposal(acceptors, ballot, phaseOneQuorum, phaseTwoQuorum, ownValue, threshold) {
+function runProposal(acceptors, ballot, phaseOneQuorum, phaseTwoQuorum, ownValue, threshold) {
     p1 = runPhaseOne(acceptors, phaseOneQuorum, ballot)
     if (p1[0] < threshold) {
         return [0, -1, p1[0], 0]
@@ -94,7 +94,7 @@ func runProposal(acceptors, ballot, phaseOneQuorum, phaseTwoQuorum, ownValue, th
     return [chosen, selected, p1[0], acks]
 }
 
-func countAcceptedValue(acceptors, value) {
+function countAcceptedValue(acceptors, value) {
     count = 0
     i = 0
     while (i < acceptors.size()) {

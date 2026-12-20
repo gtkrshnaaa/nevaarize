@@ -1,6 +1,6 @@
 // Soundex Phonetic Code Generator (consonant digit mapping + dedup)
 
-func testSoundex() {
+function testSoundex() {
     // "Robert" -> R=keep, o=0, b=1, e=0, r=6, t=3 -> R163
     // Mapped digits after first letter: [0, 1, 0, 6, 3] -> non-zero dedup: [1, 6, 3]
     digits = [0, 1, 0, 6, 3]

@@ -7,14 +7,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Second Chance Clock Page Replacement Bits Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func createSecondChance(cap) {
+function createSecondChance(cap) {
     frames = []
     refs = []
     i = 0
@@ -26,7 +26,7 @@ func createSecondChance(cap) {
     return [cap, frames, refs, 0, 0, {}, 0, 0, 0, []]
 }
 
-func secondChanceAccess(cache, page) {
+function secondChanceAccess(cache, page) {
     m = cache[5]
     if (m.has(page) && m[page] >= 0) {
         slot = m[page]
@@ -70,7 +70,7 @@ func secondChanceAccess(cache, page) {
     return 0
 }
 
-func isResidentSecondChance(cache, page) {
+function isResidentSecondChance(cache, page) {
     m = cache[5]
     if (m.has(page) && m[page] >= 0) {
         s = m[page]
@@ -81,7 +81,7 @@ func isResidentSecondChance(cache, page) {
     return 0
 }
 
-func secondChanceInvariantsOk(cache) {
+function secondChanceInvariantsOk(cache) {
     cap = cache[0]
     if (cap < 1) {
         return 0

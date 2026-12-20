@@ -9,12 +9,12 @@ failures = 0
 offQ = [0, 1, 1, 0, -1, -1, 0]
 offR = [0, 0, -1, -1, 0, 1, 1]
 
-func absValue(v) {
+function absValue(v) {
     if (v < 0) { return -v }
     return v
 }
 
-func pow7(exp) {
+function pow7(exp) {
     result = 1
     i = 0
     while (i < exp) {
@@ -24,7 +24,7 @@ func pow7(exp) {
     return result
 }
 
-func hexDistance(q1, r1, q2, r2) {
+function hexDistance(q1, r1, q2, r2) {
     dq = q1 - q2
     dr = r1 - r2
     adq = absValue(dq)
@@ -33,26 +33,26 @@ func hexDistance(q1, r1, q2, r2) {
     return (adq + adr + ads) / 2
 }
 
-func baseCellId(base) {
+function baseCellId(base) {
     if (base < 0 || base > 6) { return -1 }
     return base
 }
 
-func childCell(cellId, childIdx) {
+function childCell(cellId, childIdx) {
     if (childIdx < 0 || childIdx > 6) { return -1 }
     return cellId * 7 + childIdx
 }
 
-func parentCell(cellId, resolution) {
+function parentCell(cellId, resolution) {
     if (resolution <= 0) { return -1 }
     return cellId / 7
 }
 
-func cellResolutionCount(resolution) {
+function cellResolutionCount(resolution) {
     return pow7(resolution + 1)
 }
 
-func cellCenter(cellId, resolution) {
+function cellCenter(cellId, resolution) {
     p7 = pow7(resolution)
     base = cellId / p7
     path = cellId % p7
@@ -69,7 +69,7 @@ func cellCenter(cellId, resolution) {
     return [q, r]
 }
 
-func cellDigitAt(cellId, resolution, level) {
+function cellDigitAt(cellId, resolution, level) {
     if (level <= 0 || level > resolution) { return -1 }
     p7 = pow7(resolution)
     path = cellId % p7

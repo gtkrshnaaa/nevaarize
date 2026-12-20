@@ -8,7 +8,7 @@ import stdlib time as t
 print("=== Nevaarize Bellman-Ford & SPFA Shortest Path ===")
 startTime = t.millis()
 
-func runBellmanFord(numNodes, edgeU, edgeV, edgeW, sourceNode) {
+function runBellmanFord(numNodes, edgeU, edgeV, edgeW, sourceNode) {
     print("\n--- Bellman-Ford Algorithm (Source:", sourceNode, ") ---")
     infVal = 999999
     dist = []
@@ -62,7 +62,7 @@ func runBellmanFord(numNodes, edgeU, edgeV, edgeW, sourceNode) {
     return hasCycle
 }
 
-func runSPFA(numNodes, edgeU, edgeV, edgeW, sourceNode) {
+function runSPFA(numNodes, edgeU, edgeV, edgeW, sourceNode) {
     print("\n--- SPFA Algorithm (Source:", sourceNode, ") ---")
     infVal = 999999
     dist = []

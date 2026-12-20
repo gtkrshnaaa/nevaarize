@@ -15,11 +15,11 @@ import stdlib time as t
 print("=== Nevaarize CRDT PN-Counter Suite ===")
 suiteStartTime = t.millis()
 
-func createReplica(replicaId) {
+function createReplica(replicaId) {
     return [replicaId, {}, {}]
 }
 
-func increment(replica, amount) {
+function increment(replica, amount) {
     replicaId = replica[0]
     incVec = replica[1]
     if (incVec.has(replicaId)) {
@@ -30,7 +30,7 @@ func increment(replica, amount) {
     return 0
 }
 
-func decrement(replica, amount) {
+function decrement(replica, amount) {
     replicaId = replica[0]
     decVec = replica[2]
     if (decVec.has(replicaId)) {
@@ -41,7 +41,7 @@ func decrement(replica, amount) {
     return 0
 }
 
-func vectorSum(vec) {
+function vectorSum(vec) {
     total = 0
     for (k in vec.keys()) {
         total = total + vec[k]
@@ -49,18 +49,18 @@ func vectorSum(vec) {
     return total
 }
 
-func counterValue(replica) {
+function counterValue(replica) {
     return vectorSum(replica[1]) - vectorSum(replica[2])
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func mergeVectors(target, source) {
+function mergeVectors(target, source) {
     for (k in source.keys()) {
         if (target.has(k)) {
             target[k] = maxInt(target[k], source[k])
@@ -71,7 +71,7 @@ func mergeVectors(target, source) {
     return 0
 }
 
-func mergeReplicas(left, right) {
+function mergeReplicas(left, right) {
     merged = createReplica(left[0] + "+" + right[0])
     mergeVectors(merged[1], left[1])
     mergeVectors(merged[1], right[1])

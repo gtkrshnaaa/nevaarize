@@ -1,11 +1,11 @@
 import stdlib http as http
 import stdlib system as sys
 
-func handleHealth(req) {
+function handleHealth(req) {
     return "ok"
 }
 
-func handleEcho(req) {
+function handleEcho(req) {
     body = req["body"]
     return http.Response(200, {"Content-Type": "application/json"}, {"ok": true, "size": len(body)})
 }

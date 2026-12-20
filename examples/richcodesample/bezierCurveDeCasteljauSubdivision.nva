@@ -1,6 +1,6 @@
 // Bezier Curve Evaluation via De Casteljau Subdivision
 
-func testDeCasteljau() {
+function testDeCasteljau() {
     // Cubic Bezier control points: P0=(0,0), P1=(0,4), P2=(4,4), P3=(4,0)
     // At t = 0.5: x = 2.0, y = 3.0
     px = [0.0, 0.0, 4.0, 4.0]

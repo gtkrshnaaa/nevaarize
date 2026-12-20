@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize CRDT G-Counter Commutative State Merge ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -13,14 +13,14 @@ func check(cond, label) {
     return 0
 }
 
-func gGet(counter, replica) {
+function gGet(counter, replica) {
     if (counter.has(replica)) {
         return counter[replica]
     }
     return 0
 }
 
-func gCopy(counter) {
+function gCopy(counter) {
     out = {}
     keys = counter.keys()
     i = 0
@@ -33,7 +33,7 @@ func gCopy(counter) {
 }
 
 // Increment local replica component. Zero or negative deltas are rejected as no-ops.
-func gIncrement(counter, replica, delta) {
+function gIncrement(counter, replica, delta) {
     out = gCopy(counter)
     if (delta > 0) {
         out[replica] = gGet(out, replica) + delta
@@ -41,7 +41,7 @@ func gIncrement(counter, replica, delta) {
     return out
 }
 
-func gValue(counter) {
+function gValue(counter) {
     total = 0
     keys = counter.keys()
     i = 0
@@ -52,7 +52,7 @@ func gValue(counter) {
     return total
 }
 
-func gLeq(a, b) {
+function gLeq(a, b) {
     keys = a.keys()
     i = 0
     while (i < keys.size()) {
@@ -74,7 +74,7 @@ func gLeq(a, b) {
     return 1
 }
 
-func gEqual(a, b) {
+function gEqual(a, b) {
     if (gLeq(a, b) == 1 && gLeq(b, a) == 1) {
         return 1
     }
@@ -82,7 +82,7 @@ func gEqual(a, b) {
 }
 
 // Join operation: componentwise maximum across replica entries.
-func gMerge(a, b) {
+function gMerge(a, b) {
     out = gCopy(a)
     keys = b.keys()
     i = 0

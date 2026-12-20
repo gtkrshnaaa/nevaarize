@@ -1,6 +1,6 @@
 // Berlekamp-Massey Algorithm for LFSR / Reed-Solomon Error Locator Polynomial
 
-func modInvBM(a, p) {
+function modInvBM(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvBM(a, p) {
     return t
 }
 
-func berlekampMassey(s, p) {
+function berlekampMassey(s, p) {
     n = s.length
     c = [1]
     b = [1]

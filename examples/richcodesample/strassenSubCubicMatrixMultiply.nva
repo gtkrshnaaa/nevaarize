@@ -1,6 +1,6 @@
 // Strassen Sub-Cubic 2x2 Matrix Multiplication (7 multiplications)
 
-func strassen2x2(a, b) {
+function strassen2x2(a, b) {
     m1 = (a[0][0] + a[1][1]) * (b[0][0] + b[1][1])
     m2 = (a[1][0] + a[1][1]) * b[0][0]
     m3 = a[0][0] * (b[0][1] - b[1][1])

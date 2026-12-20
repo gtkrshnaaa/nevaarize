@@ -17,11 +17,11 @@ while (i < nodeCount) {
 treeEdges = {}
 seed = 246813579
 
-func nextPseudo(seedValue) {
+function nextPseudo(seedValue) {
     return (seedValue * 48271) % 2147483647
 }
 
-func nodeIndex(nx, ny, size) {
+function nodeIndex(nx, ny, size) {
     return ny * size + nx
 }
 

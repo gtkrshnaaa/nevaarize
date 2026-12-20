@@ -1,6 +1,6 @@
 // CSV RFC 4180 Streaming Parser (quoted fields & comma delimiters)
 
-func countCsvFields(codes) {
+function countCsvFields(codes) {
     // 34='"', 44=','
     fields = 1
     inQuotes = false
@@ -19,7 +19,7 @@ func countCsvFields(codes) {
     return fields
 }
 
-func testCsvParser() {
+function testCsvParser() {
     // "a,b",c,d -> 3 fields
     codes = [34, 97, 44, 98, 34, 44, 99, 44, 100]
     if (countCsvFields(codes) == 3) {

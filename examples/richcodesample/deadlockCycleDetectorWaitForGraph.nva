@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Deadlock Cycle Detector Wait For Graph Suite ===")
 
-func createGraph(nodes) {
+function createGraph(nodes) {
     graph = {}
     i = 0
     while (i < nodes.size()) {
@@ -12,7 +12,7 @@ func createGraph(nodes) {
     return graph
 }
 
-func addWaitEdge(graph, waiter, holder) {
+function addWaitEdge(graph, waiter, holder) {
     if (!graph.has(waiter)) {
         graph[waiter] = []
     }
@@ -34,7 +34,7 @@ func addWaitEdge(graph, waiter, holder) {
     return 0
 }
 
-func removeWaitEdge(graph, waiter, holder) {
+function removeWaitEdge(graph, waiter, holder) {
     if (!graph.has(waiter)) {
         return 0
     }
@@ -51,7 +51,7 @@ func removeWaitEdge(graph, waiter, holder) {
     return 0
 }
 
-func buildWfg(nodes, waits) {
+function buildWfg(nodes, waits) {
     graph = createGraph(nodes)
     i = 0
     while (i < waits.size()) {
@@ -61,7 +61,7 @@ func buildWfg(nodes, waits) {
     return graph
 }
 
-func dfsFindCycle(graph, node, color, path) {
+function dfsFindCycle(graph, node, color, path) {
     color[node] = 1
     path.push(node)
     neighbors = graph[node]
@@ -100,7 +100,7 @@ func dfsFindCycle(graph, node, color, path) {
     return []
 }
 
-func findCycle(graph, nodes) {
+function findCycle(graph, nodes) {
     color = {}
     path = []
     i = 0
@@ -117,7 +117,7 @@ func findCycle(graph, nodes) {
     return []
 }
 
-func kahnHasCycle(graph, nodes) {
+function kahnHasCycle(graph, nodes) {
     indegree = {}
     i = 0
     while (i < nodes.size()) {
@@ -170,7 +170,7 @@ func kahnHasCycle(graph, nodes) {
     return 0
 }
 
-func containsNode(list, target) {
+function containsNode(list, target) {
     i = 0
     while (i < list.size()) {
         if (list[i] == target) {

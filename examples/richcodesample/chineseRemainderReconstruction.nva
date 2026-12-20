@@ -1,6 +1,6 @@
 // Chinese Remainder Theorem Reconstruction (pairwise coprime moduli)
 
-func testCrt() {
+function testCrt() {
     // x ≡ 2 (mod 3), x ≡ 3 (mod 5), x ≡ 2 (mod 7) -> x = 23
     a = [2, 3, 2]
     m = [3, 5, 7]

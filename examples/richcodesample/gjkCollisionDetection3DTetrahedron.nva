@@ -1,10 +1,10 @@
 // GJK Collision Detection 3D (Tetrahedron support & origin check)
 
-func dot3(ax, ay, az, bx, by, bz) {
+function dot3(ax, ay, az, bx, by, bz) {
     return ax * bx + ay * by + az * bz
 }
 
-func support3D(px, py, pz, n, dx, dy, dz) {
+function support3D(px, py, pz, n, dx, dy, dz) {
     bestIdx = 0
     bestDot = dot3(px[0], py[0], pz[0], dx, dy, dz)
     k = 1
@@ -19,7 +19,7 @@ func support3D(px, py, pz, n, dx, dy, dz) {
     return bestIdx
 }
 
-func testGjk3D() {
+function testGjk3D() {
     // Tetrahedron A around origin, Tetrahedron B shifted by (1, 1, 1)
     ax = [-1, 2, 0, 0]
     ay = [-1, 0, 2, 0]

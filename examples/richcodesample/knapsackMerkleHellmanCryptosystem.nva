@@ -1,6 +1,6 @@
 // Merkle-Hellman Knapsack Cryptosystem (Superincreasing Sequence)
 
-func modInvMH(a, m) {
+function modInvMH(a, m) {
     t = 0
     newT = 1
     r = m

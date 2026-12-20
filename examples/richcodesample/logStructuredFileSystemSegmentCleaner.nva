@@ -9,7 +9,7 @@ print("=== Nevaarize Log Structured File System Segment Cleaner Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] logStructuredFileSystemSegmentCleaner " + label)
@@ -17,11 +17,11 @@ func check(cond, label) {
     return 0
 }
 
-func createLfs(cap) {
+function createLfs(cap) {
     return [[], {}, cap, 0, 0, 0]
 }
 
-func appendRecord(fs, key, val) {
+function appendRecord(fs, key, val) {
     segments = fs[0]
     cap = fs[2]
     if (segments.size() == 0 || segments[segments.size() - 1].size() >= cap) {
@@ -35,7 +35,7 @@ func appendRecord(fs, key, val) {
     return [segIdx, recIdx]
 }
 
-func writeKey(fs, key, val) {
+function writeKey(fs, key, val) {
     if (fs[1].has(key)) {
         oldRef = fs[1][key]
         oldRec = fs[0][oldRef[0]][oldRef[1]]
@@ -48,7 +48,7 @@ func writeKey(fs, key, val) {
     return newRef
 }
 
-func readKey(fs, key) {
+function readKey(fs, key) {
     if (!fs[1].has(key)) {
         return -1
     }
@@ -60,7 +60,7 @@ func readKey(fs, key) {
     return rec[1]
 }
 
-func countDead(segment) {
+function countDead(segment) {
     dead = 0
     i = 0
     while (i < segment.size()) {
@@ -72,7 +72,7 @@ func countDead(segment) {
     return dead
 }
 
-func countLive(segment) {
+function countLive(segment) {
     live = 0
     i = 0
     while (i < segment.size()) {
@@ -84,7 +84,7 @@ func countLive(segment) {
     return live
 }
 
-func selectCleanVictim(fs) {
+function selectCleanVictim(fs) {
     segments = fs[0]
     best = -1
     bestDead = -1
@@ -103,7 +103,7 @@ func selectCleanVictim(fs) {
     return best
 }
 
-func cleanSegment(fs) {
+function cleanSegment(fs) {
     victim = selectCleanVictim(fs)
     if (victim == -1) {
         return [-1, 0]
@@ -129,7 +129,7 @@ func cleanSegment(fs) {
     return [victim, copied]
 }
 
-func validateLfs(fs) {
+function validateLfs(fs) {
     segments = fs[0]
     cap = fs[2]
     if (cap <= 0) {

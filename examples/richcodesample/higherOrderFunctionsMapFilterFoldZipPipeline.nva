@@ -86,7 +86,7 @@ itemsProcessed = [0]
 
 // --- Helper Functions ---
 
-func isPrime(n) {
+function isPrime(n) {
     if (n <= 1) {
         return false
     }
@@ -106,7 +106,7 @@ func isPrime(n) {
     return true
 }
 
-func compareArrays(arr1, arr2) {
+function compareArrays(arr1, arr2) {
     sz1 = arr1.size()
     sz2 = arr2.size()
     if (sz1 != sz2) {
@@ -122,7 +122,7 @@ func compareArrays(arr1, arr2) {
     return true
 }
 
-func shallowCopyArray(srcArr) {
+function shallowCopyArray(srcArr) {
     newArr = []
     for (elem in srcArr) {
         newArr.push(elem)
@@ -130,7 +130,7 @@ func shallowCopyArray(srcArr) {
     return newArr
 }
 
-func computeCollatzLength(seed) {
+function computeCollatzLength(seed) {
     if (seed <= 1) {
         return 0
     }
@@ -149,7 +149,7 @@ func computeCollatzLength(seed) {
 
 // --- Dispatch Registries ---
 
-func dispatchUnary(fnId, x, param1, param2) {
+function dispatchUnary(fnId, x, param1, param2) {
     transformCount[0] = transformCount[0] + 1
     if (fnId == 1) {
         // fnIdIdentity
@@ -220,7 +220,7 @@ func dispatchUnary(fnId, x, param1, param2) {
     return x
 }
 
-func dispatchPredicate(predId, x, param1, param2) {
+function dispatchPredicate(predId, x, param1, param2) {
     predicateCount[0] = predicateCount[0] + 1
     if (predId == 20) {
         // predIdIsEven
@@ -256,7 +256,7 @@ func dispatchPredicate(predId, x, param1, param2) {
     return true
 }
 
-func dispatchBinary(binId, a, b, param1) {
+function dispatchBinary(binId, a, b, param1) {
     foldCount[0] = foldCount[0] + 1
     if (binId == 40) {
         // binIdAdd
@@ -307,7 +307,7 @@ func dispatchBinary(binId, a, b, param1) {
 
 // --- Core List Combinators ---
 
-func mapList(fnId, list, param1, param2) {
+function mapList(fnId, list, param1, param2) {
     result = []
     for (elem in list) {
         itemsProcessed[0] = itemsProcessed[0] + 1
@@ -317,7 +317,7 @@ func mapList(fnId, list, param1, param2) {
     return result
 }
 
-func filterList(predId, list, param1, param2) {
+function filterList(predId, list, param1, param2) {
     result = []
     for (elem in list) {
         itemsProcessed[0] = itemsProcessed[0] + 1
@@ -329,7 +329,7 @@ func filterList(predId, list, param1, param2) {
     return result
 }
 
-func foldList(binId, initialAcc, list, param1) {
+function foldList(binId, initialAcc, list, param1) {
     acc = initialAcc
     for (elem in list) {
         itemsProcessed[0] = itemsProcessed[0] + 1
@@ -338,7 +338,7 @@ func foldList(binId, initialAcc, list, param1) {
     return acc
 }
 
-func comparePairArrays(arr1, arr2) {
+function comparePairArrays(arr1, arr2) {
     sz1 = arr1.size()
     sz2 = arr2.size()
     if (sz1 != sz2) {
@@ -354,7 +354,7 @@ func comparePairArrays(arr1, arr2) {
     return true
 }
 
-func zipLists(listA, listB) {
+function zipLists(listA, listB) {
     result = []
     szA = listA.size()
     szB = listB.size()
@@ -373,7 +373,7 @@ func zipLists(listA, listB) {
     return result
 }
 
-func unzipLists(pairList) {
+function unzipLists(pairList) {
     listA = []
     listB = []
     for (pair in pairList) {
@@ -384,7 +384,7 @@ func unzipLists(pairList) {
     return [listA, listB]
 }
 
-func zipWithLists(binId, listA, listB, param1) {
+function zipWithLists(binId, listA, listB, param1) {
     result = []
     szA = listA.size()
     szB = listB.size()
@@ -403,7 +403,7 @@ func zipWithLists(binId, listA, listB, param1) {
     return result
 }
 
-func foldRightList(binId, initialAcc, list, param1) {
+function foldRightList(binId, initialAcc, list, param1) {
     acc = initialAcc
     sz = list.size()
     idx = sz - 1
@@ -415,7 +415,7 @@ func foldRightList(binId, initialAcc, list, param1) {
     return acc
 }
 
-func scanList(binId, initialAcc, list, param1) {
+function scanList(binId, initialAcc, list, param1) {
     result = []
     acc = initialAcc
     result.push(acc)
@@ -427,7 +427,7 @@ func scanList(binId, initialAcc, list, param1) {
     return result
 }
 
-func takeList(list, count) {
+function takeList(list, count) {
     result = []
     limit = count
     sz = list.size()
@@ -442,7 +442,7 @@ func takeList(list, count) {
     return result
 }
 
-func dropList(list, count) {
+function dropList(list, count) {
     result = []
     sz = list.size()
     idx = count
@@ -456,7 +456,7 @@ func dropList(list, count) {
     return result
 }
 
-func partitionList(predId, list, param1, param2) {
+function partitionList(predId, list, param1, param2) {
     passed = []
     failed = []
     for (elem in list) {
@@ -470,7 +470,7 @@ func partitionList(predId, list, param1, param2) {
     return [passed, failed]
 }
 
-func windowList(list, windowSize) {
+function windowList(list, windowSize) {
     result = []
     sz = list.size()
     if (windowSize <= 0 or windowSize > sz) {
@@ -646,7 +646,7 @@ print("  Test Case 2 Passed Zip, Unzip, and ZipWith Pairwise Combinators")
 
 // --- FlatMap Dispatch and Combinator ---
 
-func dispatchFlatMap(fnId, x, param1) {
+function dispatchFlatMap(fnId, x, param1) {
     if (fnId == 1) {
         // fnIdFlatMapDuplicate: [x, x]
         return [x, x]
@@ -671,7 +671,7 @@ func dispatchFlatMap(fnId, x, param1) {
     return [x]
 }
 
-func flatMapList(fnId, list, param1) {
+function flatMapList(fnId, list, param1) {
     result = []
     for (elem in list) {
         itemsProcessed[0] = itemsProcessed[0] + 1
@@ -685,35 +685,35 @@ func flatMapList(fnId, list, param1) {
 
 // --- Composable Pipeline Constructors and Engine ---
 
-func createStageMap(fnId, param1, param2) {
+function createStageMap(fnId, param1, param2) {
     return [1, fnId, param1, param2]
 }
 
-func createStageFilter(predId, param1, param2) {
+function createStageFilter(predId, param1, param2) {
     return [2, predId, param1, param2]
 }
 
-func createStageFlatMap(fnId, param1) {
+function createStageFlatMap(fnId, param1) {
     return [3, fnId, param1, 0]
 }
 
-func createStageTake(count) {
+function createStageTake(count) {
     return [4, count, 0, 0]
 }
 
-func createStageDrop(count) {
+function createStageDrop(count) {
     return [5, count, 0, 0]
 }
 
-func createStageScan(binId, initialAcc, param1) {
+function createStageScan(binId, initialAcc, param1) {
     return [6, binId, initialAcc, param1]
 }
 
-func createStageZipWith(binId, secondList, param1) {
+function createStageZipWith(binId, secondList, param1) {
     return [7, binId, secondList, param1]
 }
 
-func executePipeline(stages, initialList) {
+function executePipeline(stages, initialList) {
     currList = initialList
     for (stage in stages) {
         stType = stage[0]
@@ -736,7 +736,7 @@ func executePipeline(stages, initialList) {
     return currList
 }
 
-func executeFusedMapFilter(mapFnId, mapP1, mapP2, filterPredId, filterP1, filterP2, list) {
+function executeFusedMapFilter(mapFnId, mapP1, mapP2, filterPredId, filterP1, filterP2, list) {
     result = []
     for (elem in list) {
         itemsProcessed[0] = itemsProcessed[0] + 1

@@ -1,6 +1,6 @@
 // Inverse FFT with 1/N Normalization & Parseval Energy Conservation
 
-func dft4(x) {
+function dft4(x) {
     y0 = x[0] + x[1] + x[2] + x[3]
     y1Re = x[0] - x[2]
     y1Im = -x[1] + x[3]
@@ -10,7 +10,7 @@ func dft4(x) {
     return [[y0, 0.0], [y1Re, y1Im], [y2, 0.0], [y3Re, y3Im]]
 }
 
-func idft4(y) {
+function idft4(y) {
     n = 4.0
     x0 = (y[0][0] + y[1][0] + y[2][0] + y[3][0]) / n
     x1 = (y[0][0] - y[1][1] - y[2][0] + y[3][1]) / n

@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // LALR(1) state merging by core equivalence (same LR(0) core, union of lookaheads)
-func mergeLalrStates(coreA, laA, coreB, laB) {
+function mergeLalrStates(coreA, laA, coreB, laB) {
     if (coreA.length() != coreB.length()) {
         return 0
     }

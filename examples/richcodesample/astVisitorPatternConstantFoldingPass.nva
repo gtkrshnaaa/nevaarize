@@ -2,7 +2,7 @@ import stdlib io as io
 
 // AST Visitor pattern constant folding pass
 // Node encoding: ["lit", val, 0] or ["add", left, right] or ["mul", left, right]
-func foldAst(node) {
+function foldAst(node) {
     kind = node[0]
     if (kind == "lit") {
         return node

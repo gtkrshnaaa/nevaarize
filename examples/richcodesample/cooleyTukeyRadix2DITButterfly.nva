@@ -1,11 +1,11 @@
 // Cooley-Tukey Radix-2 Decimation-in-Time (DIT) FFT (N=4)
 
 // Complex number as [re, im]
-func cAdd(a, b) { return [a[0] + b[0], a[1] + b[1]] }
-func cSub(a, b) { return [a[0] - b[0], a[1] - b[1]] }
-func cMul(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]] }
+function cAdd(a, b) { return [a[0] + b[0], a[1] + b[1]] }
+function cSub(a, b) { return [a[0] - b[0], a[1] - b[1]] }
+function cMul(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]] }
 
-func fftDIT4(x) {
+function fftDIT4(x) {
     // Bit-reversal for N=4: [0, 2, 1, 3]
     a0 = [x[0], 0.0]
     a1 = [x[2], 0.0]

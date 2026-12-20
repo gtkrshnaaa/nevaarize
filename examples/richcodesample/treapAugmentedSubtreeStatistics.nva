@@ -11,13 +11,13 @@ tpSize = []
 tpSum = []
 
 seed = 1337
-func nextPrio() {
+function nextPrio() {
     seed = (seed * 1103515245 + 12345) % 2147483648
     if (seed < 0) { seed = -seed }
     return seed
 }
 
-func newTpNode(k) {
+function newTpNode(k) {
     idx = len(tpKey)
     tpKey.push(k)
     tpPrio.push(nextPrio())
@@ -28,7 +28,7 @@ func newTpNode(k) {
     return idx
 }
 
-func pull(n) {
+function pull(n) {
     if (n == -1) { return 0 }
     sz = 1
     s = tpKey[n]
@@ -45,7 +45,7 @@ func pull(n) {
     return 1
 }
 
-func tpInsert(n, k) {
+function tpInsert(n, k) {
     if (n == -1) { return newTpNode(k) }
     if (k < tpKey[n]) {
         tpLeft[n] = tpInsert(tpLeft[n], k)

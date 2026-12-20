@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Recursive descent arithmetic expression parser with precedence (+, -, *, /, parentheses)
 // Tokens encoded as strings in array: ["3", "+", "4", "*", "(", "2", "-", "1", ")"]
-func parseFactor(tokens, posRef) {
+function parseFactor(tokens, posRef) {
     tok = tokens[posRef[0]]
     posRef[0] = posRef[0] + 1
     if (tok == "(") {
@@ -22,7 +22,7 @@ func parseFactor(tokens, posRef) {
     return 9
 }
 
-func parseTerm(tokens, posRef) {
+function parseTerm(tokens, posRef) {
     val = parseFactor(tokens, posRef)
     while (posRef[0] < tokens.length()) {
         op = tokens[posRef[0]]
@@ -41,7 +41,7 @@ func parseTerm(tokens, posRef) {
     return val
 }
 
-func parseExpr(tokens, posRef) {
+function parseExpr(tokens, posRef) {
     val = parseTerm(tokens, posRef)
     while (posRef[0] < tokens.length()) {
         op = tokens[posRef[0]]

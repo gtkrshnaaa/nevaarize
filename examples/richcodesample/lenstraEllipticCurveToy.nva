@@ -1,6 +1,6 @@
 // Lenstra Elliptic Curve Factorization (Toy Projective / Affine Demo)
 
-func gcdECM(a, b) {
+function gcdECM(a, b) {
     if (a < 0) { a = -a }
     if (b < 0) { b = -b }
     while (b != 0) {
@@ -11,7 +11,7 @@ func gcdECM(a, b) {
     return a
 }
 
-func modInvECM(a, n) {
+function modInvECM(a, n) {
     g = gcdECM(a, n)
     if (g != 1) { return -g }
     t = 0
@@ -32,7 +32,7 @@ func modInvECM(a, n) {
     return t
 }
 
-func ecmAdd(p1, p2, a, n) {
+function ecmAdd(p1, p2, a, n) {
     if (p1[2] == 0) { return p2 }
     if (p2[2] == 0) { return p1 }
     x1 = p1[0]
@@ -65,7 +65,7 @@ func ecmAdd(p1, p2, a, n) {
     return [x3, y3, 1, 1]
 }
 
-func ecmMul(p, k, a, n) {
+function ecmMul(p, k, a, n) {
     res = [0, 0, 0, 1]
     cur = p
     e = k

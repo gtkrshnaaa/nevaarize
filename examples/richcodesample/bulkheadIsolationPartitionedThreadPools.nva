@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Bulkhead Isolation Partitioned Thread Pools Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func removeFirst(arr) {
+function removeFirst(arr) {
     n = arr.size()
     if (n == 0) { return 0 }
     i = 0
@@ -26,12 +26,12 @@ func removeFirst(arr) {
 }
 
 // Pool layout: [name, maxConc, queueCap, active, queue, accepted, rejected, completed, started, submissions]
-func createPool(name, maxConcurrency, queueCap) {
+function createPool(name, maxConcurrency, queueCap) {
     return [name, maxConcurrency, queueCap, 0, [], 0, 0, 0, 0, 0]
 }
 
 // Returns 1 if started immediately, 2 if queued, 0 if rejected.
-func poolSubmit(pool, taskId) {
+function poolSubmit(pool, taskId) {
     pool[9] = pool[9] + 1
     if (pool[3] < pool[1]) {
         pool[3] = pool[3] + 1
@@ -49,7 +49,7 @@ func poolSubmit(pool, taskId) {
 }
 
 // Returns promoted task id or -1 when no queued task was waiting.
-func poolComplete(pool) {
+function poolComplete(pool) {
     if (pool[3] <= 0) {
         return -1
     }
@@ -65,7 +65,7 @@ func poolComplete(pool) {
     return -1
 }
 
-func poolInvariantOk(pool) {
+function poolInvariantOk(pool) {
     if (pool[3] < 0 || pool[3] > pool[1]) { return 0 }
     if (pool[4].size() > pool[2]) { return 0 }
     if (pool[7] > pool[8]) { return 0 }

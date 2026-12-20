@@ -1,6 +1,6 @@
 // AES-256 Cipher (14-round key schedule & invertible round transformation)
 
-func testAes256() {
+function testAes256() {
     rounds = 14
     state = [101, 102, 103, 104]
     r = 0

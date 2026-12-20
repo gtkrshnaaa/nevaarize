@@ -6,7 +6,7 @@ print("=== Nevaarize Bipartite DSU (Odd-Cycle Parity) ===")
 par = [0, 1, 2, 3]
 parity = [0, 0, 0, 0]
 
-func findParity(x) {
+function findParity(x) {
     if (par[x] == x) { return [x, 0] }
     res = findParity(par[x])
     par[x] = res[0]
@@ -14,7 +14,7 @@ func findParity(x) {
     return [par[x], parity[x]]
 }
 
-func addEdge(u, v) {
+function addEdge(u, v) {
     ru = findParity(u)
     rv = findParity(v)
     if (ru[0] == rv[0]) {

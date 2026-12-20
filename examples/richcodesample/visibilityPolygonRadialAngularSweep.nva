@@ -1,6 +1,6 @@
 // Visibility Polygon Radial Angular Sweep (ray-segment distance check)
 
-func raySegHit(dx, dy, ax, ay, bx, by) {
+function raySegHit(dx, dy, ax, ay, bx, by) {
     // Ray from (0,0) in direction (dx, dy) against segment (ax,ay)-(bx,by)
     ex = bx - ax
     ey = by - ay
@@ -16,7 +16,7 @@ func raySegHit(dx, dy, ax, ay, bx, by) {
     return 1000000.0
 }
 
-func testVisibilityPolygon() {
+function testVisibilityPolygon() {
     // Wall segment from (4, -2) to (4, 2)
     t1 = raySegHit(1, 0, 4, -2, 4, 2)
     t2 = raySegHit(0, 1, 4, -2, 4, 2)

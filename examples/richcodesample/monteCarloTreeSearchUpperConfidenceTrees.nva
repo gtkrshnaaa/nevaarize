@@ -6,14 +6,14 @@ print("=== Nevaarize Monte Carlo Tree Search Upper Confidence Trees ===")
 
 failures = 0
 
-func nearWithTolerance(a, b, tol) {
+function nearWithTolerance(a, b, tol) {
     d = a - b
     if (d < 0.0) { d = -d }
     if (d < tol) { return 1 }
     return 0
 }
 
-func newTreeNode(tr, pile, parent, action, turn) {
+function newTreeNode(tr, pile, parent, action, turn) {
     idx = tr[0].size()
     tr[0].push(pile)
     tr[1].push(parent)
@@ -28,13 +28,13 @@ func newTreeNode(tr, pile, parent, action, turn) {
     return idx
 }
 
-func createSearchTree(startPile) {
+function createSearchTree(startPile) {
     tr = [[], [], [], [], [], [], []]
     newTreeNode(tr, startPile, -1, 0, 0)
     return tr
 }
 
-func uctScore(parentVisits, childVisits, childWins, c) {
+function uctScore(parentVisits, childVisits, childWins, c) {
     if (childVisits <= 0) {
         return 1000000.0
     }
@@ -45,7 +45,7 @@ func uctScore(parentVisits, childVisits, childWins, c) {
     return exploit + explore
 }
 
-func selectBestChild(tr, nodeIdx, c) {
+function selectBestChild(tr, nodeIdx, c) {
     children = tr[2][nodeIdx]
     if (children.size() == 0) { return -1 }
     i = 0
@@ -69,7 +69,7 @@ func selectBestChild(tr, nodeIdx, c) {
     return bestChild
 }
 
-func findUntriedMove(tr, nodeIdx) {
+function findUntriedMove(tr, nodeIdx) {
     pile = tr[0][nodeIdx]
     if (pile <= 0) { return 0 }
     maxMove = 3
@@ -89,12 +89,12 @@ func findUntriedMove(tr, nodeIdx) {
     return 0
 }
 
-func terminalReward(tr, nodeIdx) {
+function terminalReward(tr, nodeIdx) {
     if (tr[6][nodeIdx] == 1) { return 1 }
     return 0
 }
 
-func rollout(tr, nodeIdx, rng) {
+function rollout(tr, nodeIdx, rng) {
     pile = tr[0][nodeIdx]
     if (pile <= 0) {
         return terminalReward(tr, nodeIdx)
@@ -116,7 +116,7 @@ func rollout(tr, nodeIdx, rng) {
     return 0
 }
 
-func runMcts(startPile, iterations, c) {
+function runMcts(startPile, iterations, c) {
     tr = createSearchTree(startPile)
     rng = [13579]
     sim = 0
@@ -169,7 +169,7 @@ func runMcts(startPile, iterations, c) {
     return [tr, chosenAction, tr[3][0], tr[4][0]]
 }
 
-func childVisitSum(tr) {
+function childVisitSum(tr) {
     total = 0
     children = tr[2][0]
     i = 0
@@ -180,7 +180,7 @@ func childVisitSum(tr) {
     return total
 }
 
-func rootTreeMatches(trA, trB) {
+function rootTreeMatches(trA, trB) {
     chA = trA[2][0]
     chB = trB[2][0]
     if (chA.size() != chB.size()) { return 0 }

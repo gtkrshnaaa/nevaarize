@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Deep Recursion 10000 Frames ===")
 
-func sumUnwind(n) {
+function sumUnwind(n) {
     if (n == 0) {
         return 0
     }

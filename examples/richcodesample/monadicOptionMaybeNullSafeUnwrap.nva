@@ -17,43 +17,43 @@ suiteStartTime = t.millis()
 
 // --- Core Option Constructors and Inspection ---
 
-func createSome(val) {
+function createSome(val) {
     return [1, val]
 }
 
-func createNone() {
+function createNone() {
     return [0, 0]
 }
 
-func isSome(opt) {
+function isSome(opt) {
     if (opt[0] == 1) {
         return true
     }
     return false
 }
 
-func isNone(opt) {
+function isNone(opt) {
     if (opt[0] == 0) {
         return true
     }
     return false
 }
 
-func unwrapOr(opt, fallbackVal) {
+function unwrapOr(opt, fallbackVal) {
     if (opt[0] == 1) {
         return opt[1]
     }
     return fallbackVal
 }
 
-func unwrapExpect(opt, fallbackSentinel) {
+function unwrapExpect(opt, fallbackSentinel) {
     if (opt[0] == 1) {
         return opt[1]
     }
     return fallbackSentinel
 }
 
-func fromNullable(val, nullSentinel) {
+function fromNullable(val, nullSentinel) {
     if (val == nullSentinel) {
         return createNone()
     }
@@ -62,7 +62,7 @@ func fromNullable(val, nullSentinel) {
 
 // --- Dispatch Registries for Functor & Monadic Operations ---
 
-func applyTransform(opId, val) {
+function applyTransform(opId, val) {
     if (opId == 1) {
         // Increment
         return val + 1
@@ -85,7 +85,7 @@ func applyTransform(opId, val) {
     return val
 }
 
-func applyFlatTransform(opId, val) {
+function applyFlatTransform(opId, val) {
     if (opId == 1) {
         // Safe reciprocal of 10,000 / val (None on zero)
         if (val == 0) {
@@ -129,7 +129,7 @@ func applyFlatTransform(opId, val) {
     return createNone()
 }
 
-func applyPredicate(predId, val) {
+function applyPredicate(predId, val) {
     if (predId == 1) {
         // Is positive
         if (val > 0) {
@@ -154,7 +154,7 @@ func applyPredicate(predId, val) {
 
 // --- Monadic Combinators ---
 
-func optionMap(opt, transformOpId) {
+function optionMap(opt, transformOpId) {
     if (opt[0] == 0) {
         return createNone()
     }
@@ -162,14 +162,14 @@ func optionMap(opt, transformOpId) {
     return createSome(newVal)
 }
 
-func optionFlatMap(opt, flatTransformOpId) {
+function optionFlatMap(opt, flatTransformOpId) {
     if (opt[0] == 0) {
         return createNone()
     }
     return applyFlatTransform(flatTransformOpId, opt[1])
 }
 
-func optionFilter(opt, predicateOpId) {
+function optionFilter(opt, predicateOpId) {
     if (opt[0] == 0) {
         return createNone()
     }
@@ -179,35 +179,35 @@ func optionFilter(opt, predicateOpId) {
     return createNone()
 }
 
-func optionFold(opt, defaultVal, transformOpId) {
+function optionFold(opt, defaultVal, transformOpId) {
     if (opt[0] == 0) {
         return defaultVal
     }
     return applyTransform(transformOpId, opt[1])
 }
 
-func optionOr(optA, optB) {
+function optionOr(optA, optB) {
     if (optA[0] == 1) {
         return optA
     }
     return optB
 }
 
-func optionAnd(optA, optB) {
+function optionAnd(optA, optB) {
     if (optA[0] == 1) {
         return optB
     }
     return createNone()
 }
 
-func optionZip(optA, optB) {
+function optionZip(optA, optB) {
     if (optA[0] == 1 and optB[0] == 1) {
         return createSome([optA[1], optB[1]])
     }
     return createNone()
 }
 
-func sequenceOptions(optList) {
+function sequenceOptions(optList) {
     resArr = []
     listLen = optList.size()
     seqIdx = 0
@@ -404,7 +404,7 @@ print("Running Test Case 4: Deep Multi-Tier Domain Navigation Pipeline...")
 
 // Resolves: User ID -> Address ID (op 4) -> Zip Code (op 5) -> Shipping Fee (op 6)
 // Fallback default shipping fee = 25
-func computeShippingRate(userId) {
+function computeShippingRate(userId) {
     userOpt = createSome(userId)
     addressOpt = optionFlatMap(userOpt, 4)
     zipOpt = optionFlatMap(addressOpt, 5)

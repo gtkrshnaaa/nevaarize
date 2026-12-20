@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize SQL SELECT Grammar Parser AST Suite ===")
 
-func isSqlDelim(ch) {
+function isSqlDelim(ch) {
     if (ch == " ") { return 1 }
     if (ch == ",") { return 1 }
     if (ch == "(") { return 1 }
@@ -20,7 +20,7 @@ func isSqlDelim(ch) {
     return 0
 }
 
-func tokenizeSql(q) {
+function tokenizeSql(q) {
     toks = []
     n = s.length(q)
     i = 0
@@ -73,7 +73,7 @@ func tokenizeSql(q) {
     return toks
 }
 
-func isDigitChar(ch) {
+function isDigitChar(ch) {
     digits = "0123456789"
     i = 0
     while (i < s.length(digits)) {
@@ -83,7 +83,7 @@ func isDigitChar(ch) {
     return 0
 }
 
-func isSqlNumber(tok) {
+function isSqlNumber(tok) {
     n = s.length(tok)
     if (n == 0) { return 0 }
     i = 0
@@ -101,13 +101,13 @@ func isSqlNumber(tok) {
     return 0
 }
 
-func parseOperand(tok) {
+function parseOperand(tok) {
     if (s.charAt(tok, 0) == "'") { return ["lit", tok] }
     if (isSqlNumber(tok) == 1) { return ["lit", tok] }
     return ["col", tok]
 }
 
-func parseSqlOr(tokens, pos) {
+function parseSqlOr(tokens, pos) {
     leftRes = parseSqlAnd(tokens, pos)
     node = leftRes[0]
     cur = leftRes[1]
@@ -119,7 +119,7 @@ func parseSqlOr(tokens, pos) {
     return [node, cur]
 }
 
-func parseSqlAnd(tokens, pos) {
+function parseSqlAnd(tokens, pos) {
     leftRes = parseSqlAtom(tokens, pos)
     node = leftRes[0]
     cur = leftRes[1]
@@ -131,7 +131,7 @@ func parseSqlAnd(tokens, pos) {
     return [node, cur]
 }
 
-func parseSqlAtom(tokens, pos) {
+function parseSqlAtom(tokens, pos) {
     if (tokens[pos] == "(") {
         inner = parseSqlOr(tokens, pos + 1)
         endPos = inner[1]
@@ -146,7 +146,7 @@ func parseSqlAtom(tokens, pos) {
     return [["cmp", op, col, rhs], pos + 3]
 }
 
-func parseProjections(tokens, pos) {
+function parseProjections(tokens, pos) {
     items = []
     cur = pos
     active = 1
@@ -173,7 +173,7 @@ func parseProjections(tokens, pos) {
     return [items, cur]
 }
 
-func parseSqlQuery(q) {
+function parseSqlQuery(q) {
     tokens = tokenizeSql(q)
     pos = 1
     projRes = parseProjections(tokens, pos)
@@ -220,13 +220,13 @@ func parseSqlQuery(q) {
     return [projections, joinTree, whereAst]
 }
 
-func formatProjection(item) {
+function formatProjection(item) {
     if (item[0] == "star") { return "*" }
     if (item[2] != "") { return item[1] + " AS " + item[2] }
     return item[1]
 }
 
-func formatProjections(items) {
+function formatProjections(items) {
     res = ""
     i = 0
     while (i < items.size()) {
@@ -237,7 +237,7 @@ func formatProjections(items) {
     return res
 }
 
-func formatCondition(node) {
+function formatCondition(node) {
     kind = node[0]
     if (kind == "cmp") {
         return node[2] + " " + node[1] + " " + node[3][1]
@@ -248,7 +248,7 @@ func formatCondition(node) {
     return "(" + formatCondition(node[1]) + " OR " + formatCondition(node[2]) + ")"
 }
 
-func formatJoin(node) {
+function formatJoin(node) {
     if (node[0] == "table") { return node[1] }
     return "(" + formatJoin(node[2]) + " " + node[1] + " JOIN " + node[3] + " ON " + formatCondition(node[4]) + ")"
 }

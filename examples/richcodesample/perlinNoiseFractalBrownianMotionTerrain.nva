@@ -7,29 +7,29 @@ print("=== Nevaarize Perlin Noise Fractal Brownian Motion Terrain Suite ===")
 
 failures = [0]
 
-func expect(cond, label) {
+function expect(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func fade(v) {
+function fade(v) {
     return v * v * v * (v * (v * 6.0 - 15.0) + 10.0)
 }
 
-func lerp(a, b, u) {
+function lerp(a, b, u) {
     return a + u * (b - a)
 }
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func gradDot(ix, iy, dx, dy) {
+function gradDot(ix, iy, dx, dy) {
     gradIdx = (ix * 73856093 + iy * 19349663) % 8
     if (gradIdx < 0) {
         gradIdx = gradIdx + 8
@@ -52,7 +52,7 @@ func gradDot(ix, iy, dx, dy) {
     return (-dx - dy) * 0.70710678
 }
 
-func splitCoord(value) {
+function splitCoord(value) {
     whole = 0
     frac = value
     while (frac >= 1.0) {
@@ -62,7 +62,7 @@ func splitCoord(value) {
     return [whole, frac]
 }
 
-func perlin2D(x, y) {
+function perlin2D(x, y) {
     xParts = splitCoord(x)
     yParts = splitCoord(y)
     x0 = xParts[0]
@@ -80,7 +80,7 @@ func perlin2D(x, y) {
     return lerp(ix0, ix1, v)
 }
 
-func fbm(x, y, octaves) {
+function fbm(x, y, octaves) {
     total = 0.0
     amplitude = 1.0
     frequency = 1.0
@@ -96,7 +96,7 @@ func fbm(x, y, octaves) {
     return total / norm
 }
 
-func runSuite() {
+function runSuite() {
 sampleA = perlin2D(1.35, 2.75)
 sampleB = perlin2D(1.35, 2.75)
 expect(sampleA == sampleB, "perlin noise is deterministic")

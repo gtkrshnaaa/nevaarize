@@ -1,6 +1,6 @@
 // Canonical Huffman Code Table Generator
 
-func testCanonicalHuffman() {
+function testCanonicalHuffman() {
     // Code lengths sorted by (length, symbol): [1, 2, 3, 3]
     // Canonical codes:
     // len 1: 0 (0)

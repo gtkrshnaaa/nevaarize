@@ -8,7 +8,7 @@ rbLeft = []
 rbRight = []
 rbRed = []
 
-func newRb(k, isRed) {
+function newRb(k, isRed) {
     idx = len(rbKey)
     rbKey.push(k)
     rbLeft.push(-1)
@@ -17,12 +17,12 @@ func newRb(k, isRed) {
     return idx
 }
 
-func isRedNode(h) {
+function isRedNode(h) {
     if (h == -1) { return 0 }
     return rbRed[h]
 }
 
-func rotLeft(h) {
+function rotLeft(h) {
     x = rbRight[h]
     rbRight[h] = rbLeft[x]
     rbLeft[x] = h
@@ -31,7 +31,7 @@ func rotLeft(h) {
     return x
 }
 
-func rotRight(h) {
+function rotRight(h) {
     x = rbLeft[h]
     rbLeft[h] = rbRight[x]
     rbRight[x] = h
@@ -40,13 +40,13 @@ func rotRight(h) {
     return x
 }
 
-func flipColors(h) {
+function flipColors(h) {
     rbRed[h] = 1
     rbRed[rbLeft[h]] = 0
     rbRed[rbRight[h]] = 0
 }
 
-func rbInsert(h, k) {
+function rbInsert(h, k) {
     if (h == -1) { return newRb(k, 1) }
     if (k < rbKey[h]) {
         rbLeft[h] = rbInsert(rbLeft[h], k)
@@ -61,7 +61,7 @@ func rbInsert(h, k) {
     return h
 }
 
-func rbSearch(h, k) {
+function rbSearch(h, k) {
     if (h == -1) { return 0 }
     if (k == rbKey[h]) { return 1 }
     if (k < rbKey[h]) { return rbSearch(rbLeft[h], k) }

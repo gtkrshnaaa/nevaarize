@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize 3D KD-Tree Suite ===")
 suiteStartTime = t.millis()
 
-func sortPointsSliceByAxis(pts, st, en, axis) {
+function sortPointsSliceByAxis(pts, st, en, axis) {
     sI = st + 1
     while (sI < en) {
         sKey = pts[sI]
@@ -29,7 +29,7 @@ func sortPointsSliceByAxis(pts, st, en, axis) {
     return pts
 }
 
-func createKDTree3D(inputPoints) {
+function createKDTree3D(inputPoints) {
     kdCount = len(inputPoints)
     if (kdCount == 0) {
         return [[], -1]
@@ -118,7 +118,7 @@ func createKDTree3D(inputPoints) {
     return [kdArena, 0]
 }
 
-func kdQueryBox3D(tree, qx1, qx2, qy1, qy2, qz1, qz2) {
+function kdQueryBox3D(tree, qx1, qx2, qy1, qy2, qz1, qz2) {
     qArena = tree[0]
     qRoot = tree[1]
     if (qRoot == -1 or qx1 > qx2 or qy1 > qy2 or qz1 > qz2) {
@@ -167,7 +167,7 @@ func kdQueryBox3D(tree, qx1, qx2, qy1, qy2, qz1, qz2) {
     return boxResults
 }
 
-func kdNearestNeighbor3D(tree, targetX, targetY, targetZ) {
+function kdNearestNeighbor3D(tree, targetX, targetY, targetZ) {
     nnsArena = tree[0]
     nnsRoot = tree[1]
     if (nnsRoot == -1) {

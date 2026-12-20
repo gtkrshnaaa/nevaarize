@@ -75,26 +75,26 @@ print("TEMP_OK", i)
     oom_source = """import stdlib string as s
 import stdlib json as json
 import stdlib ai as ai
-func fRepeat() {
+function fRepeat() {
     try {
         x = s.repeat("x", 5000000)
     } catch (e) { return 1 }
     return 0
 }
-func fAi() {
+function fAi() {
     try {
         z = ai.Zeros(100, 100000)
     } catch (e) { return 1 }
     return 0
 }
-func fSplit() {
+function fSplit() {
     large = s.repeat("a,", 100000)
     try {
         parts = s.split(large, ",")
     } catch (e) { return 1 }
     return 0
 }
-func fJson() {
+function fJson() {
     jsonText = "[" + s.repeat("1,", 100000) + "1]"
     try {
         obj = json.ParseJSONString(jsonText)
@@ -104,7 +104,7 @@ func fJson() {
 print("OOM", fRepeat(), fAi(), fSplit(), fJson())
 """
     map_source = """import stdlib string as s
-func fMap() {
+function fMap() {
     m = {}
     i = 0
     try {
@@ -124,7 +124,7 @@ try {
 } catch (e) { caught = 1 }
 print("MMAP", caught)
 """
-    depth_source = """func descend(n) {
+    depth_source = """function descend(n) {
     if (n <= 0) { return 0 }
     return 1 + descend(n - 1)
 }

@@ -8,7 +8,7 @@ aaLv = []
 aaL = []
 aaR = []
 
-func newAA(k) {
+function newAA(k) {
     idx = len(aaK)
     aaK.push(k)
     aaLv.push(1)
@@ -17,7 +17,7 @@ func newAA(k) {
     return idx
 }
 
-func skew(t) {
+function skew(t) {
     if (t == -1 || aaL[t] == -1) { return t }
     if (aaLv[aaL[t]] == aaLv[t]) {
         l = aaL[t]
@@ -28,7 +28,7 @@ func skew(t) {
     return t
 }
 
-func split(t) {
+function split(t) {
     if (t == -1 || aaR[t] == -1 || aaR[aaR[t]] == -1) { return t }
     r = aaR[t]
     if (aaLv[t] == aaLv[aaR[r]]) {
@@ -40,7 +40,7 @@ func split(t) {
     return t
 }
 
-func insertAA(t, k) {
+function insertAA(t, k) {
     if (t == -1) { return newAA(k) }
     if (k < aaK[t]) {
         aaL[t] = insertAA(aaL[t], k)
@@ -54,7 +54,7 @@ func insertAA(t, k) {
     return t
 }
 
-func checkInvariant(t) {
+function checkInvariant(t) {
     if (t == -1) { return 1 }
     if (aaL[t] != -1 && aaLv[aaL[t]] >= aaLv[t]) { return 0 }
     if (aaR[t] != -1 && aaLv[aaR[t]] > aaLv[t]) { return 0 }

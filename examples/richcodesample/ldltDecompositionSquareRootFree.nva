@@ -1,6 +1,6 @@
 // LDL^T Decomposition (Square-Root-Free Cholesky)
 
-func ldltDecompose(a, n) {
+function ldltDecompose(a, n) {
     l = []
     d = []
     i = 0

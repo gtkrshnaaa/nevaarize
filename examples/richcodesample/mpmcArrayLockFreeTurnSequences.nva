@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize MPMC Array Lock-Free Turn Sequences ===")
 
-func createQueue(cap) {
+function createQueue(cap) {
     slots = []
     seq = []
     i = 0
@@ -15,7 +15,7 @@ func createQueue(cap) {
     return [slots, seq, 0, 0, cap]
 }
 
-func reserveEnqueue(state) {
+function reserveEnqueue(state) {
     cap = state[4]
     pos = state[2]
     cell = pos % cap
@@ -27,7 +27,7 @@ func reserveEnqueue(state) {
     return pos
 }
 
-func publishEnqueue(state, pos, value) {
+function publishEnqueue(state, pos, value) {
     cap = state[4]
     cell = pos % cap
     seq = state[1]
@@ -40,7 +40,7 @@ func publishEnqueue(state, pos, value) {
     return 1
 }
 
-func tryEnqueue(state, value) {
+function tryEnqueue(state, value) {
     pos = reserveEnqueue(state)
     if (pos < 0) {
         return 0
@@ -48,7 +48,7 @@ func tryEnqueue(state, value) {
     return publishEnqueue(state, pos, value)
 }
 
-func tryDequeue(state) {
+function tryDequeue(state) {
     cap = state[4]
     pos = state[3]
     cell = pos % cap

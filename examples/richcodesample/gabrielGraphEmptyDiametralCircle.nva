@@ -1,6 +1,6 @@
 // Gabriel Graph (empty diametral circle condition)
 
-func testGabrielGraph() {
+function testGabrielGraph() {
     // Points: (0,0), (4,0), (2,1)
     // Diametral circle of (0,0)-(4,0) has center (2,0) and rSq = 4; (2,1) has distSq = 1 < 4 -> not Gabriel edge
     // Edges (0,0)-(2,1) and (4,0)-(2,1) are Gabriel edges -> 2 edges

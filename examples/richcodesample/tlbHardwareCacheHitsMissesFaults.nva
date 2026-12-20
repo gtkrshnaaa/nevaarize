@@ -10,7 +10,7 @@ print("=== Nevaarize TLB Hardware Cache Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] tlbHardwareCacheHitsMissesFaults " + label)
@@ -18,7 +18,7 @@ func check(cond, label) {
     return 0
 }
 
-func createTlb(tlbCap, frameCount, pageCount) {
+function createTlb(tlbCap, frameCount, pageCount) {
     tlbVpn = []
     tlbPfn = []
     tlbValid = []
@@ -54,7 +54,7 @@ func createTlb(tlbCap, frameCount, pageCount) {
     return [tlbVpn, tlbPfn, tlbValid, tlbStamp, pageResident, pageFrame, framePage, freeFrames, 0, 0, 0, 0, 0, tlbCap, frameCount, 0]
 }
 
-func removeTlbPage(fs, page) {
+function removeTlbPage(fs, page) {
     i = 0
     while (i < fs[13]) {
         if (fs[2][i] == 1 && fs[0][i] == page) {
@@ -67,7 +67,7 @@ func removeTlbPage(fs, page) {
     }
 }
 
-func tlbContains(fs, vpn) {
+function tlbContains(fs, vpn) {
     i = 0
     while (i < fs[13]) {
         if (fs[2][i] == 1 && fs[0][i] == vpn) {
@@ -78,7 +78,7 @@ func tlbContains(fs, vpn) {
     return 0
 }
 
-func accessPage(fs, vpn) {
+function accessPage(fs, vpn) {
     if (vpn < 0 || vpn >= fs[4].size()) {
         return [-1, 0, 0]
     }
@@ -151,7 +151,7 @@ func accessPage(fs, vpn) {
     return [pfn, 0, fault]
 }
 
-func validateTlb(fs) {
+function validateTlb(fs) {
     cap = fs[13]
     seenVpn = []
     i = 0

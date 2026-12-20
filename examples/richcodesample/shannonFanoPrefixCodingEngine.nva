@@ -1,6 +1,6 @@
 // Shannon-Fano Prefix Coding (recursive balanced frequency split)
 
-func testShannonFano() {
+function testShannonFano() {
     // Sorted frequencies: [4, 2, 1, 1] (total 8)
     // First split: [4] vs [2, 1, 1] (4 vs 4) -> symbol 0 gets length 1
     // Second split: [2] vs [1, 1] (2 vs 2) -> symbol 1 gets length 2

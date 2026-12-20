@@ -1,6 +1,6 @@
 // Twisted Edwards Curve Addition: a*x^2 + y^2 = 1 + d*x^2*y^2 (mod p)
 
-func modInvEd(a, p) {
+function modInvEd(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvEd(a, p) {
     return t
 }
 
-func edwardsAdd(p1, p2, a, d, p) {
+function edwardsAdd(p1, p2, a, d, p) {
     x1 = p1[0]
     y1 = p1[1]
     x2 = p2[0]

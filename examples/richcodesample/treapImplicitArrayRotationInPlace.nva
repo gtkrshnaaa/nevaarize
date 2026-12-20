@@ -7,7 +7,7 @@ arr = [10, 20, 30, 40, 50, 60]
 n = len(arr)
 k = 2
 
-func reverseRange(a, l, r) {
+function reverseRange(a, l, r) {
     while (l < r) {
         tmp = a[l]
         a[l] = a[r]

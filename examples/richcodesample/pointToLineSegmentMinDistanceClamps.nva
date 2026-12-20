@@ -1,6 +1,6 @@
 // Point to Line Segment Minimum Distance (clamped projection)
 
-func pointSegDistSq(px, py, ax, ay, bx, by) {
+function pointSegDistSq(px, py, ax, ay, bx, by) {
     abx = bx - ax
     aby = by - ay
     apx = px - ax
@@ -20,7 +20,7 @@ func pointSegDistSq(px, py, ax, ay, bx, by) {
     return dx * dx + dy * dy
 }
 
-func testPointSegDist() {
+function testPointSegDist() {
     d1 = pointSegDistSq(2, 3, 0, 0, 4, 0)
     d2 = pointSegDistSq(6, 3, 0, 0, 4, 0)
     // d1 = 3^2 = 9, d2 = (6-4)^2 + 3^2 = 4 + 9 = 13

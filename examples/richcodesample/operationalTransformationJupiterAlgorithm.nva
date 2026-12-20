@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize Operational Transformation Jupiter Algorithm ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -18,20 +18,20 @@ func check(cond, label) {
 // insert: ["insert", site, seq, pos, char]
 // delete: ["delete", site, seq, pos]
 // noop:   ["noop", site, seq]
-func makeInsert(site, seq, pos, ch) {
+function makeInsert(site, seq, pos, ch) {
     return ["insert", site, seq, pos, ch]
 }
 
-func makeDelete(site, seq, pos) {
+function makeDelete(site, seq, pos) {
     return ["delete", site, seq, pos]
 }
 
-func makeNoop(site, seq) {
+function makeNoop(site, seq) {
     return ["noop", site, seq]
 }
 
 // Priority used only to order concurrent insertions at the same position.
-func opBeats(a, b) {
+function opBeats(a, b) {
     if (a[1] > b[1]) {
         return 1
     }
@@ -45,7 +45,7 @@ func opBeats(a, b) {
 }
 
 // Returns [aPrime, bPrime] where aPrime applies after b and bPrime applies after a.
-func transformPair(a, b) {
+function transformPair(a, b) {
     ta = a[0]
     tb = b[0]
     if (ta == "noop") {
@@ -95,7 +95,7 @@ func transformPair(a, b) {
     return [makeNoop(a[1], a[2]), makeNoop(b[1], b[2])]
 }
 
-func applyOp(doc, op) {
+function applyOp(doc, op) {
     kind = op[0]
     if (kind == "noop") {
         return doc
@@ -118,7 +118,7 @@ func applyOp(doc, op) {
     return s.substring(doc, 0, pos) + s.substring(doc, pos + 1, n)
 }
 
-func checkPair(doc, a, b, label) {
+function checkPair(doc, a, b, label) {
     pair = transformPair(a, b)
     aPrime = pair[0]
     bPrime = pair[1]
@@ -132,7 +132,7 @@ func checkPair(doc, a, b, label) {
 }
 
 // Server serialization: rebase each incoming op through the already applied log.
-func canonicalServer(baseDoc, ops) {
+function canonicalServer(baseDoc, ops) {
     log = []
     doc = baseDoc
     i = 0

@@ -1,6 +1,6 @@
 // Trie Autocomplete Prefix Score Heap (prefix match & top-k score selection)
 
-func testAutocomplete() {
+function testAutocomplete() {
     // Words encoded as [prefixId, wordId], scores
     words = [101, 102, 103, 201]
     scores = [50, 90, 75, 100]

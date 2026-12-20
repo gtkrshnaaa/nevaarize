@@ -11,11 +11,11 @@ boxes = [
     [10.5, 10.5, 11.5, 11.5]
 ]
 
-func rectArea(b) {
+function rectArea(b) {
     return (b[2] - b[0]) * (b[3] - b[1])
 }
 
-func combinedArea(a, b) {
+function combinedArea(a, b) {
     x1 = a[0]
     if (b[0] < x1) { x1 = b[0] }
     y1 = a[1]

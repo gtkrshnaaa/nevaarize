@@ -1,7 +1,7 @@
 // Polynomial Long Division (Quotient & Remainder)
 
 // Polynomials represented as [c0, c1, ..., cn] (lowest degree first)
-func polyDiv(num, den) {
+function polyDiv(num, den) {
     rem = []
     i = 0
     while (i < num.length) { rem.push(num[i]); i = i + 1 }

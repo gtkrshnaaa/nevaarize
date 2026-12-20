@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Mark-and-Sweep Garbage Collector from root set
-func markAndSweep(refs, roots) {
+function markAndSweep(refs, roots) {
     n = refs.length()
     marked = []
     i = 0

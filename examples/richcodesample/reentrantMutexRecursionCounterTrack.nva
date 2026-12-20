@@ -5,11 +5,11 @@ print("=== Nevaarize Reentrant Mutex Recursion Counter Suite ===")
 
 // Mutex layout: 0 owner pid, 1 recursion depth, 2 acquisitions,
 // 3 releases, 4 failed acquires, 5 invalid releases
-func createReentrantMutex() {
+function createReentrantMutex() {
     return [-1, 0, 0, 0, 0, 0]
 }
 
-func reentrantAcquire(mutex, pid) {
+function reentrantAcquire(mutex, pid) {
     if (mutex[0] == -1) {
         mutex[0] = pid
         mutex[1] = 1
@@ -25,7 +25,7 @@ func reentrantAcquire(mutex, pid) {
     return 0
 }
 
-func reentrantRelease(mutex, pid) {
+function reentrantRelease(mutex, pid) {
     if (mutex[0] != pid) {
         mutex[5] = mutex[5] + 1
         return -1
@@ -38,7 +38,7 @@ func reentrantRelease(mutex, pid) {
     return 1
 }
 
-func createReentrantWorld(numProcs, requestsPerProc, startDelays) {
+function createReentrantWorld(numProcs, requestsPerProc, startDelays) {
     pc = []
     remaining = []
     targetDepth = []
@@ -61,7 +61,7 @@ func createReentrantWorld(numProcs, requestsPerProc, startDelays) {
 }
 
 // Internal states: 0 idle, 1 recursion growth, 2 recursive unwind, 3 done
-func reentrantStep(mutex, world, pid, tick) {
+function reentrantStep(mutex, world, pid, tick) {
     pc = world[0]
     remaining = world[1]
     targetDepth = world[2]
@@ -128,7 +128,7 @@ func reentrantStep(mutex, world, pid, tick) {
     return 0
 }
 
-func runReentrantSimulation(numProcs, requestsPerProc, startDelays) {
+function runReentrantSimulation(numProcs, requestsPerProc, startDelays) {
     mutex = createReentrantMutex()
     world = createReentrantWorld(numProcs, requestsPerProc, startDelays)
     pc = world[0]

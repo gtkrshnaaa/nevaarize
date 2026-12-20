@@ -1,10 +1,10 @@
 // Minkowski Sum of Two Convex Polygons (CCW edge-angle merge)
 
-func cross2D(ax, ay, bx, by) {
+function cross2D(ax, ay, bx, by) {
     return ax * by - ay * bx
 }
 
-func testMinkowskiSum() {
+function testMinkowskiSum() {
     // Polygon A: unit square (0,0)-(1,0)-(1,1)-(0,1)
     ax = [0, 1, 1, 0]
     ay = [0, 0, 1, 1]

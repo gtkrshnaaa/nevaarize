@@ -1,6 +1,6 @@
 // Levenshtein Space-Optimized Two-Row Edit Distance
 
-func min3(a, b, c) {
+function min3(a, b, c) {
     m = a
     if (b < m) {
         m = b
@@ -11,7 +11,7 @@ func min3(a, b, c) {
     return m
 }
 
-func testLevenshteinTwoRows() {
+function testLevenshteinTwoRows() {
     a = [1, 2, 3, 4]
     b = [1, 5, 3]
     n = 4

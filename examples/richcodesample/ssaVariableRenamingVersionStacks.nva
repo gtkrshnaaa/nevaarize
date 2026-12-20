@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // SSA variable renaming with version stacks across dominator tree traversal
-func renameBlock(block, domChildren, defsInBlock, usesInBlock, counterRef, stack, outVersions) {
+function renameBlock(block, domChildren, defsInBlock, usesInBlock, counterRef, stack, outVersions) {
     pushed = 0
     if (defsInBlock[block] == 1) {
         v = counterRef[0]

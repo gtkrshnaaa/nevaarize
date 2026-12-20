@@ -7,7 +7,7 @@ print("=== Nevaarize Andrew's Monotone Chain 2D Convex Hull ===")
 px = [0, 0, 1, 2, 2]
 py = [0, 2, 1, 0, 2]
 
-func cross(oX, oY, aX, aY, bX, bY) {
+function cross(oX, oY, aX, aY, bX, bY) {
     return (aX - oX) * (bY - oY) - (aY - oY) * (bX - oX)
 }
 

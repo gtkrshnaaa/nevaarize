@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Dead End Filling Pruning Solver ===")
 
-func countOpenNeighbors(g, w, h, idx) {
+function countOpenNeighbors(g, w, h, idx) {
     x = idx % w
     y = idx / w
     count = 0
@@ -17,7 +17,7 @@ func countOpenNeighbors(g, w, h, idx) {
     return count
 }
 
-func pruneDeadEnds(g, w, h, startIdx, endIdx) {
+function pruneDeadEnds(g, w, h, startIdx, endIdx) {
     queue = []
     i = 0
     while (i < w * h) {

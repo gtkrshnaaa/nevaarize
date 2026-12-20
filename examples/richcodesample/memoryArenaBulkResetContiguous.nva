@@ -8,7 +8,7 @@ print("=== Nevaarize Memory Arena Bulk Reset Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] memoryArenaBulkResetContiguous " + label)
@@ -16,7 +16,7 @@ func check(cond, label) {
     return 0
 }
 
-func createArena(capacity) {
+function createArena(capacity) {
     if (capacity < 0) {
         capacity = 0
     }
@@ -29,7 +29,7 @@ func createArena(capacity) {
     return [capacity, memory, 0, 1, 0, 0, 0, 0]
 }
 
-func alignUp(value, align) {
+function alignUp(value, align) {
     if (align < 1) {
         align = 1
     }
@@ -40,7 +40,7 @@ func alignUp(value, align) {
     return value + (align - rem)
 }
 
-func allocBlock(arena, size, align, tag) {
+function allocBlock(arena, size, align, tag) {
     if (size <= 0) {
         arena[7] = arena[7] + 1
         return [-1, 0, 0, 0]
@@ -65,7 +65,7 @@ func allocBlock(arena, size, align, tag) {
     return [start, size, arena[3], tag]
 }
 
-func isValidHandle(arena, handle) {
+function isValidHandle(arena, handle) {
     if (handle[0] < 0) {
         return 0
     }
@@ -81,7 +81,7 @@ func isValidHandle(arena, handle) {
     return 1
 }
 
-func verifyHandle(arena, handle) {
+function verifyHandle(arena, handle) {
     if (isValidHandle(arena, handle) == 0) {
         return 0
     }
@@ -100,7 +100,7 @@ func verifyHandle(arena, handle) {
 }
 
 // Bulk reset only advances generation and cursor; backing memory is not swept.
-func resetArena(arena) {
+function resetArena(arena) {
     arena[2] = 0
     arena[3] = arena[3] + 1
     arena[4] = 0

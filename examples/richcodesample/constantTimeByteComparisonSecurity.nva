@@ -1,6 +1,6 @@
 // Constant-Time Byte Array Comparison (Timing-Attack Resistant)
 
-func constantTimeEquals(a, b) {
+function constantTimeEquals(a, b) {
     if (a.length != b.length) { return false }
     diff = 0
     i = 0

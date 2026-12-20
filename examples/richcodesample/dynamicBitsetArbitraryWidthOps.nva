@@ -7,7 +7,7 @@ numWords = 4
 bsA = [0, 0, 0, 0]
 bsB = [0, 0, 0, 0]
 
-func setBit(bs, pos) {
+function setBit(bs, pos) {
     w = (pos - (pos % 32)) / 32
     b = pos % 32
     mask = 1
@@ -16,7 +16,7 @@ func setBit(bs, pos) {
     bs[w] = bs[w] | mask
 }
 
-func testBit(bs, pos) {
+function testBit(bs, pos) {
     w = (pos - (pos % 32)) / 32
     b = pos % 32
     mask = 1

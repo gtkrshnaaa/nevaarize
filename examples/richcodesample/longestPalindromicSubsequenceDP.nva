@@ -1,6 +1,6 @@
 // Longest Palindromic Subsequence DP (2D interval DP)
 
-func testLps() {
+function testLps() {
     // "bbbab" -> [2, 2, 2, 1, 2], LPS length = 4 ("bbbb")
     s = [2, 2, 2, 1, 2]
     n = s.length

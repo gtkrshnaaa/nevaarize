@@ -22,21 +22,21 @@ import stdlib time as t
 print("=== Nevaarize Link-Cut Tree Dynamic Graph Suite ===")
 globalStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     miaIdx = 0
     while (miaIdx < sz) {
@@ -46,7 +46,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createLinkCutTree(numNodes) {
+function createLinkCutTree(numNodes) {
     lctParent = makeIntArray(numNodes, -1)
     lctLeft = makeIntArray(numNodes, -1)
     lctRight = makeIntArray(numNodes, -1)
@@ -60,7 +60,7 @@ func createLinkCutTree(numNodes) {
     return [numNodes, lctParent, lctLeft, lctRight, lctVal, lctSum, lctMax, lctMin, lctXor, lctRev]
 }
 
-func setNodeValue(lct, snvU, snvVal) {
+function setNodeValue(lct, snvU, snvVal) {
     snvVals = lct[4]
     snvSums = lct[5]
     snvMaxs = lct[6]
@@ -74,7 +74,7 @@ func setNodeValue(lct, snvU, snvVal) {
     snvXors[snvU] = snvVal
 }
 
-func isSplayRoot(lct, isrU) {
+function isSplayRoot(lct, isrU) {
     isrParent = lct[1]
     isrLeft = lct[2]
     isrRight = lct[3]
@@ -86,7 +86,7 @@ func isSplayRoot(lct, isrU) {
     return isrLeft[isrP] != isrU and isrRight[isrP] != isrU
 }
 
-func pushDown(lct, pdU) {
+function pushDown(lct, pdU) {
     pdLeft = lct[2]
     pdRight = lct[3]
     pdRev = lct[9]
@@ -109,7 +109,7 @@ func pushDown(lct, pdU) {
     }
 }
 
-func pushUp(lct, puU) {
+function pushUp(lct, puU) {
     puLeft = lct[2]
     puRight = lct[3]
     puVal = lct[4]
@@ -146,7 +146,7 @@ func pushUp(lct, puU) {
     puXor[puU] = puCurXor
 }
 
-func rotate(lct, rotU) {
+function rotate(lct, rotU) {
     rotParent = lct[1]
     rotLeft = lct[2]
     rotRight = lct[3]
@@ -186,7 +186,7 @@ func rotate(lct, rotU) {
     pushUp(lct, rotU)
 }
 
-func splay(lct, spU) {
+function splay(lct, spU) {
     spParent = lct[1]
     spLeft = lct[2]
 
@@ -222,7 +222,7 @@ func splay(lct, spU) {
     }
 }
 
-func access(lct, accU) {
+function access(lct, accU) {
     accRight = lct[3]
     accParent = lct[1]
 
@@ -238,14 +238,14 @@ func access(lct, accU) {
     }
 }
 
-func makeRoot(lct, mrU) {
+function makeRoot(lct, mrU) {
     mrRev = lct[9]
     access(lct, mrU)
     splay(lct, mrU)
     mrRev[mrU] = mrRev[mrU] ^ 1
 }
 
-func findRoot(lct, frU) {
+function findRoot(lct, frU) {
     frLeft = lct[2]
 
     access(lct, frU)
@@ -262,7 +262,7 @@ func findRoot(lct, frU) {
     return frCurr
 }
 
-func isConnected(lct, connU, connV) {
+function isConnected(lct, connU, connV) {
     if (connU == connV) {
         return true
     }
@@ -271,7 +271,7 @@ func isConnected(lct, connU, connV) {
     return connRootU == connRootV
 }
 
-func link(lct, lnkU, lnkV) {
+function link(lct, lnkU, lnkV) {
     lnkParent = lct[1]
 
     if (isConnected(lct, lnkU, lnkV)) {
@@ -283,7 +283,7 @@ func link(lct, lnkU, lnkV) {
     return true
 }
 
-func cut(lct, cutU, cutV) {
+function cut(lct, cutU, cutV) {
     cutParent = lct[1]
     cutLeft = lct[2]
     cutRight = lct[3]
@@ -306,14 +306,14 @@ func cut(lct, cutU, cutV) {
     return false
 }
 
-func updateNodeValue(lct, unvU, unvVal) {
+function updateNodeValue(lct, unvU, unvVal) {
     splay(lct, unvU)
     unvVals = lct[4]
     unvVals[unvU] = unvVal
     pushUp(lct, unvU)
 }
 
-func queryPathSum(lct, qpsU, qpsV) {
+function queryPathSum(lct, qpsU, qpsV) {
     qpsSum = lct[5]
     makeRoot(lct, qpsU)
     access(lct, qpsV)
@@ -321,7 +321,7 @@ func queryPathSum(lct, qpsU, qpsV) {
     return qpsSum[qpsV]
 }
 
-func queryPathMax(lct, qpmU, qpmV) {
+function queryPathMax(lct, qpmU, qpmV) {
     qpmMax = lct[6]
     makeRoot(lct, qpmU)
     access(lct, qpmV)
@@ -329,7 +329,7 @@ func queryPathMax(lct, qpmU, qpmV) {
     return qpmMax[qpmV]
 }
 
-func queryPathMin(lct, qpnU, qpnV) {
+function queryPathMin(lct, qpnU, qpnV) {
     qpnMin = lct[7]
     makeRoot(lct, qpnU)
     access(lct, qpnV)
@@ -337,7 +337,7 @@ func queryPathMin(lct, qpnU, qpnV) {
     return qpnMin[qpnV]
 }
 
-func queryPathXor(lct, qpxU, qpxV) {
+function queryPathXor(lct, qpxU, qpxV) {
     qpxXor = lct[8]
     makeRoot(lct, qpxU)
     access(lct, qpxV)
@@ -346,7 +346,7 @@ func queryPathXor(lct, qpxU, qpxV) {
 }
 
 // Naive Dynamic Graph Oracle using Adjacency List for Cross-Verification
-func createGraphOracle(numNodes) {
+function createGraphOracle(numNodes) {
     goAdj = []
     goI = 0
     while (goI < numNodes) {
@@ -357,18 +357,18 @@ func createGraphOracle(numNodes) {
     return [numNodes, goAdj, goVals]
 }
 
-func oracleSetVal(oracle, osvU, osvVal) {
+function oracleSetVal(oracle, osvU, osvVal) {
     osvVals = oracle[2]
     osvVals[osvU] = osvVal
 }
 
-func oracleAddEdge(oracle, oaeU, oaeV) {
+function oracleAddEdge(oracle, oaeU, oaeV) {
     oaeAdj = oracle[1]
     oaeAdj[oaeU].push(oaeV)
     oaeAdj[oaeV].push(oaeU)
 }
 
-func oracleRemoveEdge(oracle, oreU, oreV) {
+function oracleRemoveEdge(oracle, oreU, oreV) {
     oreAdj = oracle[1]
 
     newAdjU = []
@@ -394,7 +394,7 @@ func oracleRemoveEdge(oracle, oreU, oreV) {
     oreAdj[oreV] = newAdjV
 }
 
-func oracleBfsPath(oracle, obpSrc, obpDst) {
+function oracleBfsPath(oracle, obpSrc, obpDst) {
     obpNum = oracle[0]
     obpAdj = oracle[1]
 
@@ -444,7 +444,7 @@ func oracleBfsPath(oracle, obpSrc, obpDst) {
     return obpPath
 }
 
-func oraclePathSum(oracle, opsU, opsV) {
+function oraclePathSum(oracle, opsU, opsV) {
     opsVals = oracle[2]
     opsPath = oracleBfsPath(oracle, opsU, opsV)
     if (opsPath.size() == 0) {
@@ -459,7 +459,7 @@ func oraclePathSum(oracle, opsU, opsV) {
     return opsSum
 }
 
-func oraclePathMax(oracle, opmU, opmV) {
+function oraclePathMax(oracle, opmU, opmV) {
     opmVals = oracle[2]
     opmPath = oracleBfsPath(oracle, opmU, opmV)
     if (opmPath.size() == 0) {

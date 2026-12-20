@@ -3,11 +3,11 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Treiber Lock-Free Stack Atomic Top ===")
 
-func createStack() {
+function createStack() {
     return [[], [], [], -1, 0, 0, [], []]
 }
 
-func allocNode(state, value, nextIdx) {
+function allocNode(state, value, nextIdx) {
     vals = state[0]
     nexts = state[1]
     freeList = state[2]
@@ -24,11 +24,11 @@ func allocNode(state, value, nextIdx) {
     return idx
 }
 
-func freeNode(state, idx) {
+function freeNode(state, idx) {
     state[2].push(idx)
 }
 
-func casTop(state, expectedTop, expectedVer, newTop) {
+function casTop(state, expectedTop, expectedVer, newTop) {
     if (state[3] == expectedTop && state[4] == expectedVer) {
         state[3] = newTop
         state[4] = expectedVer + 1
@@ -38,7 +38,7 @@ func casTop(state, expectedTop, expectedVer, newTop) {
     return 0
 }
 
-func pushSync(state, value) {
+function pushSync(state, value) {
     guard = 0
     while (guard < 500) {
         obsTop = state[3]
@@ -54,7 +54,7 @@ func pushSync(state, value) {
     return 0
 }
 
-func popSync(state) {
+function popSync(state) {
     guard = 0
     while (guard < 500) {
         obsTop = state[3]
@@ -74,11 +74,11 @@ func popSync(state) {
     return -1
 }
 
-func createPushThread(value) {
+function createPushThread(value) {
     return [0, value, -1, -1, -1, 0, 0]
 }
 
-func pushStep(state, th) {
+function pushStep(state, th) {
     phase = th[0]
     if (phase == 0) {
         th[3] = state[3]
@@ -103,11 +103,11 @@ func pushStep(state, th) {
     return 0
 }
 
-func createPopThread() {
+function createPopThread() {
     return [0, 0, 0, -1, -1, 0, 0, -1]
 }
 
-func popStep(state, th) {
+function popStep(state, th) {
     phase = th[0]
     if (phase == 0) {
         obsTop = state[3]

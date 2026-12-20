@@ -4,12 +4,12 @@ suiteStartTime = t.millis()
 // Selinger cost-based query optimizer using subset dynamic programming
 print("=== Nevaarize Selinger Cost-Based Join Dynamic Programming ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func buildAccessPaths(cards, predPct) {
+function buildAccessPaths(cards, predPct) {
     n = cards.size()
     seq = []
     idx = []
@@ -33,7 +33,7 @@ func buildAccessPaths(cards, predPct) {
     return [seq, idx, base, methods]
 }
 
-func buildSubsetCards(cards, joinSelPct) {
+function buildSubsetCards(cards, joinSelPct) {
     n = cards.size()
     totalMasks = 1 << n
     subsetCard = []
@@ -61,7 +61,7 @@ func buildSubsetCards(cards, joinSelPct) {
     return subsetCard
 }
 
-func planCost(order, base, subsetCard) {
+function planCost(order, base, subsetCard) {
     total = 0
     mask = 0
     idx = 0
@@ -77,7 +77,7 @@ func planCost(order, base, subsetCard) {
     return total
 }
 
-func solveDp(n, base, subsetCard) {
+function solveDp(n, base, subsetCard) {
     totalMasks = 1 << n
     dpCost = []
     bestLast = []
@@ -134,7 +134,7 @@ func solveDp(n, base, subsetCard) {
     return [dpCost[full], order, dpCost, bestLast]
 }
 
-func genPermutations(n, used, path, outPerms) {
+function genPermutations(n, used, path, outPerms) {
     if (path.size() == n) {
         cp = []
         i = 0
@@ -158,7 +158,7 @@ func genPermutations(n, used, path, outPerms) {
     }
 }
 
-func bruteForce(n, base, subsetCard) {
+function bruteForce(n, base, subsetCard) {
     used = []
     i = 0
     while (i < n) {
@@ -182,7 +182,7 @@ func bruteForce(n, base, subsetCard) {
     return [bestCost, bestOrder, outPerms.size()]
 }
 
-func validPermutation(order, n) {
+function validPermutation(order, n) {
     if (order.size() != n) { return 0 }
     seen = []
     i = 0

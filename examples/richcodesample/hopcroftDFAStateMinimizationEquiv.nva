@@ -4,12 +4,12 @@ import stdlib time as t
 print("=== Nevaarize Hopcroft DFA State Minimization ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func hopcroftMinimize(trans, accept, stateCount, alphaSize) {
+function hopcroftMinimize(trans, accept, stateCount, alphaSize) {
     nonAcc = []
     acc = []
     i = 0
@@ -170,7 +170,7 @@ func hopcroftMinimize(trans, accept, stateCount, alphaSize) {
     return [partOf, blocks, blockCount, minTrans, minAccept]
 }
 
-func dfaEquivalent(transA, acceptA, nA, transB, acceptB, nB, alphaSize) {
+function dfaEquivalent(transA, acceptA, nA, transB, acceptB, nB, alphaSize) {
     visited = []
     i = 0
     while (i < nA * nB) {
@@ -206,7 +206,7 @@ func dfaEquivalent(transA, acceptA, nA, transB, acceptB, nB, alphaSize) {
     return equal
 }
 
-func dfaAccepts(trans, accept, alphaSize, input) {
+function dfaAccepts(trans, accept, alphaSize, input) {
     state = 0
     i = 0
     while (i < input.size()) {

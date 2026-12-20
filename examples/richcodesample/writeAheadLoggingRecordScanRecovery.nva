@@ -9,7 +9,7 @@ print("=== Nevaarize Write Ahead Logging Recovery Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] writeAheadLoggingRecordScanRecovery " + label)
@@ -17,30 +17,30 @@ func check(cond, label) {
     return 0
 }
 
-func recordChecksum(lsn, txId, op, value) {
+function recordChecksum(lsn, txId, op, value) {
     return (lsn * 131 + txId * 17 + op * 7 + value * 3) % 9973
 }
 
-func createWal() {
+function createWal() {
     return []
 }
 
-func appendRecord(wal, txId, op, key, value) {
+function appendRecord(wal, txId, op, key, value) {
     lsn = wal.size() + 1
     sum = recordChecksum(lsn, txId, op, value)
     wal.push([lsn, txId, op, key, value, sum])
     return lsn
 }
 
-func appendPut(wal, txId, key, value) {
+function appendPut(wal, txId, key, value) {
     return appendRecord(wal, txId, 0, key, value)
 }
 
-func appendCommit(wal, txId) {
+function appendCommit(wal, txId) {
     return appendRecord(wal, txId, 1, "commit", 0)
 }
 
-func verifyRecord(rec) {
+function verifyRecord(rec) {
     if (rec.size() != 6) {
         return 0
     }
@@ -51,7 +51,7 @@ func verifyRecord(rec) {
     return 1
 }
 
-func scanValidPrefix(wal) {
+function scanValidPrefix(wal) {
     expectedLsn = 1
     count = 0
     i = 0
@@ -79,7 +79,7 @@ func scanValidPrefix(wal) {
     return count
 }
 
-func recover(wal, baseState) {
+function recover(wal, baseState) {
     state = {}
     baseKeys = baseState.keys()
     i = 0
@@ -137,7 +137,7 @@ func recover(wal, baseState) {
     return [state, valid, committedTx, applied, skipped]
 }
 
-func truncateWal(wal, count) {
+function truncateWal(wal, count) {
     out = []
     i = 0
     while (i < count && i < wal.size()) {

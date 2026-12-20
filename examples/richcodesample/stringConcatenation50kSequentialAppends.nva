@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize String Concatenation 50k Sequential Appends Suite ===")
 
 failureCount = [0]
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", label)

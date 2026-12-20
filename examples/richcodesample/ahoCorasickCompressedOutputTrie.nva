@@ -1,6 +1,6 @@
 // Aho-Corasick Compressed Output Trie (dictionary suffix link)
 
-func testAhoCompressedOutput() {
+function testAhoCompressedOutput() {
     // Output link chain: state 3 -> dictLink 1 -> dictLink 0
     // State 3 emits pattern 2 + inherits pattern 1 from state 1
     outCount = [0, 1, 0, 1]

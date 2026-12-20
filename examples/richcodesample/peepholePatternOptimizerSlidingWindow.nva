@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Peephole pattern optimizer with sliding window (PUSH x + POP x -> nop, ADD 0 -> nop)
-func peepholeOptimize(instrs) {
+function peepholeOptimize(instrs) {
     out = []
     i = 0
     n = instrs.length()

@@ -19,11 +19,11 @@ import stdlib time as t
 print("=== Nevaarize 3D Fenwick Tree Suite ===")
 suiteStartTime = t.millis()
 
-func lowbit(x) {
+function lowbit(x) {
     return x & (0 - x)
 }
 
-func createFenwick3D(dimX, dimY, dimZ) {
+function createFenwick3D(dimX, dimY, dimZ) {
     c3Tree = []
     c3Matrix = []
     cx = 0
@@ -52,7 +52,7 @@ func createFenwick3D(dimX, dimY, dimZ) {
     return [c3Tree, c3Matrix, c3Meta]
 }
 
-func fenwickUpdate3D(ft, posX, posY, posZ, delta) {
+function fenwickUpdate3D(ft, posX, posY, posZ, delta) {
     u3Tree = ft[0]
     u3Matrix = ft[1]
     u3Meta = ft[2]
@@ -82,14 +82,14 @@ func fenwickUpdate3D(ft, posX, posY, posZ, delta) {
     return 1
 }
 
-func fenwickPointSet3D(ft, posX, posY, posZ, newVal) {
+function fenwickPointSet3D(ft, posX, posY, posZ, newVal) {
     ps3Matrix = ft[1]
     ps3CurrVal = ps3Matrix[posX][posY][posZ]
     ps3Delta = newVal - ps3CurrVal
     return fenwickUpdate3D(ft, posX, posY, posZ, ps3Delta)
 }
 
-func fenwickQueryPrefix3D(ft, posX, posY, posZ) {
+function fenwickQueryPrefix3D(ft, posX, posY, posZ) {
     qp3Tree = ft[0]
     qp3Meta = ft[2]
     qp3MaxX = qp3Meta[0]
@@ -126,7 +126,7 @@ func fenwickQueryPrefix3D(ft, posX, posY, posZ) {
     return qp3Sum
 }
 
-func fenwickQueryRange3D(ft, x1, y1, z1, x2, y2, z2) {
+function fenwickQueryRange3D(ft, x1, y1, z1, x2, y2, z2) {
     if (x1 > x2 or y1 > y2 or z1 > z2) {
         return 0
     }

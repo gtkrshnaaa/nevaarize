@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Token Ring Deterministic Channel Access Suite ===")
 
-func ringNext(node, numNodes) {
+function ringNext(node, numNodes) {
     next = node + 1
     if (next >= numNodes) {
         next = 0
@@ -10,14 +10,14 @@ func ringNext(node, numNodes) {
     return next
 }
 
-func ringDistance(src, dst, numNodes) {
+function ringDistance(src, dst, numNodes) {
     if (dst >= src) {
         return dst - src
     }
     return dst + numNodes - src
 }
 
-func ringPath(src, dst, numNodes) {
+function ringPath(src, dst, numNodes) {
     path = []
     if (src == dst) {
         return path
@@ -31,7 +31,7 @@ func ringPath(src, dst, numNodes) {
     return path
 }
 
-func vecEqualsHolders(a, b) {
+function vecEqualsHolders(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -45,7 +45,7 @@ func vecEqualsHolders(a, b) {
     return 1
 }
 
-func simulateTokenRing(numNodes, initialQueues, holdLimit) {
+function simulateTokenRing(numNodes, initialQueues, holdLimit) {
     queues = []
     heads = []
     i = 0

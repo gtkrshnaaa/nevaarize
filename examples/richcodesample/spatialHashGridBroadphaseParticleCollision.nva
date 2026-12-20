@@ -1,6 +1,6 @@
 // Spatial Hash Grid Broadphase Particle Collision
 
-func testSpatialHashGrid() {
+function testSpatialHashGrid() {
     // Cell size = 4; particles at (1,1), (2,2), (9,9)
     // Cells: (0,0), (0,0), (2,2) -> particles 0 and 1 share cell (0,0)
     px = [1, 2, 9]

@@ -6,7 +6,7 @@ print("=== Nevaarize Distributed 2PL Sharded Nodes Coordinator ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
@@ -22,7 +22,7 @@ knownResources = []
 knownTxns = []
 seenTxns = {}
 
-func ensureResource(res) {
+function ensureResource(res) {
     if (!holders.has(res)) {
         holders[res] = []
         waitQueues[res] = []
@@ -30,7 +30,7 @@ func ensureResource(res) {
     }
 }
 
-func trackTxn(txn) {
+function trackTxn(txn) {
     if (!seenTxns.has(txn)) {
         seenTxns[txn] = 1
         knownTxns.push(txn)
@@ -46,7 +46,7 @@ func trackTxn(txn) {
     }
 }
 
-func compatibleWithHolders(res, mode) {
+function compatibleWithHolders(res, mode) {
     h = holders[res]
     if (mode == "S") {
         i = 0
@@ -64,7 +64,7 @@ func compatibleWithHolders(res, mode) {
     return 1
 }
 
-func addHolder(res, txn, mode) {
+function addHolder(res, txn, mode) {
     h = holders[res]
     h.push([txn, mode])
     hl = heldLocks[txn]
@@ -72,7 +72,7 @@ func addHolder(res, txn, mode) {
     waitResource[txn] = ""
 }
 
-func requestLock(txn, res, mode) {
+function requestLock(txn, res, mode) {
     ensureResource(res)
     trackTxn(txn)
     if (phase[txn] == "shrinking") {
@@ -91,7 +91,7 @@ func requestLock(txn, res, mode) {
     return 0
 }
 
-func grantWaiters(res) {
+function grantWaiters(res) {
     granted = 0
     guard = 0
     while (guard < 100) {
@@ -118,7 +118,7 @@ func grantWaiters(res) {
     return granted
 }
 
-func releaseLock(txn, res) {
+function releaseLock(txn, res) {
     if (!holders.has(res)) {
         return 0
     }
@@ -155,7 +155,7 @@ func releaseLock(txn, res) {
     return 1
 }
 
-func releaseAll(txn) {
+function releaseAll(txn) {
     released = 0
     if (heldLocks.has(txn)) {
         held = heldLocks[txn]
@@ -195,7 +195,7 @@ func releaseAll(txn) {
     return released
 }
 
-func dfsCycle(node, colors) {
+function dfsCycle(node, colors) {
     colors[node] = 1
     res = waitResource[node]
     if (res != "") {
@@ -224,7 +224,7 @@ func dfsCycle(node, colors) {
     return 0
 }
 
-func hasDeadlock() {
+function hasDeadlock() {
     colors = {}
     i = 0
     while (i < knownTxns.size()) {

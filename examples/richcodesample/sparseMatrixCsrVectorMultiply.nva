@@ -1,6 +1,6 @@
 // Sparse Matrix-Vector Multiplication (SpMV) in Compressed Sparse Row (CSR) Format
 
-func csrSpMV(rowPtr, colIdx, vals, x) {
+function csrSpMV(rowPtr, colIdx, vals, x) {
     n = rowPtr.length - 1
     y = []
     i = 0

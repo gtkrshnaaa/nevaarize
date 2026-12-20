@@ -1,6 +1,6 @@
 // Secant Method for Root Finding (Derivative-Free Approximation)
 
-func fSec(x) {
+function fSec(x) {
     return x * x * x - x - 2.0
 }
 

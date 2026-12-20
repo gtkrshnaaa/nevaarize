@@ -1,6 +1,6 @@
 // Palindromic Tree (Eertree) Distinct Palindrome Frequencies
 
-func testEertree() {
+function testEertree() {
     // String [1, 2, 1, 2, 1]: distinct non-empty palindromes are:
     // [1], [2], [1,2,1], [2,1,2], [1,2,1,2,1] -> 5 distinct palindromes
     s = [1, 2, 1, 2, 1]

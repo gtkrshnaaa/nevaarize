@@ -1,6 +1,6 @@
 // Sparse Matrix Transpose-Vector Multiply (A^T * x) in CSC Format
 
-func cscTransposeSpMV(colPtr, rowIdx, vals, x) {
+function cscTransposeSpMV(colPtr, rowIdx, vals, x) {
     m = colPtr.length - 1
     y = []
     j = 0

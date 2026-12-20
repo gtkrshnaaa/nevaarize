@@ -4,27 +4,27 @@ print("=== Nevaarize SKI Combinator Reduction Machine ===")
 
 // Term layout: ["s"], ["k"], ["i"], ["v", name], or ["a", fn, arg]
 
-func skiS() {
+function skiS() {
     return ["s"]
 }
 
-func skiK() {
+function skiK() {
     return ["k"]
 }
 
-func skiI() {
+function skiI() {
     return ["i"]
 }
 
-func skiVar(name) {
+function skiVar(name) {
     return ["v", name]
 }
 
-func skiApp(fn, arg) {
+function skiApp(fn, arg) {
     return ["a", fn, arg]
 }
 
-func skiEquals(left, right) {
+function skiEquals(left, right) {
     if (left[0] != right[0]) {
         return 0
     }
@@ -43,7 +43,7 @@ func skiEquals(left, right) {
     return 1
 }
 
-func normalizeSki(term, stats) {
+function normalizeSki(term, stats) {
     if (term[0] != "a") {
         return term
     }
@@ -67,7 +67,7 @@ func normalizeSki(term, stats) {
     return skiApp(left, normalizeSki(term[2], stats))
 }
 
-func checkCase(condition, label) {
+function checkCase(condition, label) {
     if (condition) {
         print("  ok:", label)
         return 0

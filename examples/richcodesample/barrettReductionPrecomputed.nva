@@ -1,6 +1,6 @@
 // Barrett Reduction Precomputed (mu = floor(2^k / n))
 
-func testBarrett() {
+function testBarrett() {
     n = 97
     // k = 16 -> B = 65536, mu = 65536 / 97 = 675
     mu = 65536 / n

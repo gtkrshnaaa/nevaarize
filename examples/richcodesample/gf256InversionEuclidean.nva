@@ -1,6 +1,6 @@
 // GF(2^8) Inversion (Fermat's Little Theorem a^254 in GF(2^8) -> a * a^-1 == 1)
 
-func xor8(a, b) {
+function xor8(a, b) {
     res = 0
     bit = 1
     i = 0
@@ -14,7 +14,7 @@ func xor8(a, b) {
     return res
 }
 
-func gfMul8(a, b) {
+function gfMul8(a, b) {
     p = 0
     i = 0
     while (i < 8) {
@@ -28,7 +28,7 @@ func gfMul8(a, b) {
     return p
 }
 
-func gfInv8(a) {
+function gfInv8(a) {
     // a^254 = a^(2+4+8+16+32+64+128)
     res = 1
     cur = a
@@ -41,7 +41,7 @@ func gfInv8(a) {
     return res
 }
 
-func testGfInv() {
+function testGfInv() {
     a = 83
     inv = gfInv8(a)
     if (gfMul8(a, inv) == 1) {

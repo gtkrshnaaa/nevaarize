@@ -1,7 +1,7 @@
 import stdlib orchestrator as orch
 import stdlib sync as syn
 
-func check(ok, label) {
+function check(ok, label) {
     if (ok) {
         print("[PASS]", label)
     } else {

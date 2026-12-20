@@ -1,6 +1,6 @@
 // Weiler-Atherton Concave Polygon Clipping (entering/exiting ring traversal)
 
-func segCross(ax, ay, bx, by, cx, cy, dx, dy) {
+function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
     d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
     d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
     d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx)
@@ -11,7 +11,7 @@ func segCross(ax, ay, bx, by, cx, cy, dx, dy) {
     return 0
 }
 
-func testWeilerAtherton() {
+function testWeilerAtherton() {
     // Concave L-shape subject polygon vs square clip window
     sx = [0, 6, 6, 2, 2, 0]
     sy = [0, 0, 2, 2, 6, 6]

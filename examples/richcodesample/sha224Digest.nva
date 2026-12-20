@@ -1,6 +1,6 @@
 // SHA-224 Digest (7-word truncated SHA-256 compression)
 
-func testSha224() {
+function testSha224() {
     // Initial 7 words (scaled mod 65536)
     h = [49566, 14195, 45919, 63232, 65392, 26712, 56084]
     msg = [97, 98, 99]

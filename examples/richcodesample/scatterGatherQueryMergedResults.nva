@@ -6,21 +6,21 @@ print("=== Nevaarize Scatter Gather Query Merged Results ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func rowBefore(a, b) {
+function rowBefore(a, b) {
     if (a[2] != b[2]) {
         return a[2] > b[2]
     }
     return a[0] < b[0]
 }
 
-func sortedById(rows) {
+function sortedById(rows) {
     sorted = []
     i = 0
     while (i < rows.size()) {
@@ -38,7 +38,7 @@ func sortedById(rows) {
     return sorted
 }
 
-func sortedByScore(rows) {
+function sortedByScore(rows) {
     sorted = []
     i = 0
     while (i < rows.size()) {
@@ -56,7 +56,7 @@ func sortedByScore(rows) {
     return sorted
 }
 
-func firstK(rows, k) {
+function firstK(rows, k) {
     out = []
     i = 0
     while (i < rows.size() && i < k) {
@@ -66,14 +66,14 @@ func firstK(rows, k) {
     return out
 }
 
-func localTopK(rows, k) {
+function localTopK(rows, k) {
     if (k <= 0) {
         return []
     }
     return firstK(sortedByScore(rows), k)
 }
 
-func localCategoryAggregate(rows) {
+function localCategoryAggregate(rows) {
     agg = {}
     i = 0
     while (i < rows.size()) {
@@ -90,7 +90,7 @@ func localCategoryAggregate(rows) {
     return agg
 }
 
-func localFilter(rows, minAmount) {
+function localFilter(rows, minAmount) {
     out = []
     i = 0
     while (i < rows.size()) {
@@ -102,7 +102,7 @@ func localFilter(rows, minAmount) {
     return out
 }
 
-func scatterAggregate(shards) {
+function scatterAggregate(shards) {
     partials = []
     i = 0
     while (i < shards.size()) {
@@ -112,7 +112,7 @@ func scatterAggregate(shards) {
     return partials
 }
 
-func gatherAggregate(partials) {
+function gatherAggregate(partials) {
     merged = {}
     i = 0
     while (i < partials.size()) {
@@ -134,7 +134,7 @@ func gatherAggregate(partials) {
     return merged
 }
 
-func scatterTopK(shards, k) {
+function scatterTopK(shards, k) {
     partials = []
     i = 0
     while (i < shards.size()) {
@@ -144,7 +144,7 @@ func scatterTopK(shards, k) {
     return partials
 }
 
-func gatherTopK(partials, k) {
+function gatherTopK(partials, k) {
     if (k <= 0) {
         return []
     }
@@ -162,7 +162,7 @@ func gatherTopK(partials, k) {
     return firstK(sortedByScore(allRows), k)
 }
 
-func scatterFilter(shards, minAmount) {
+function scatterFilter(shards, minAmount) {
     partials = []
     i = 0
     while (i < shards.size()) {
@@ -172,7 +172,7 @@ func scatterFilter(shards, minAmount) {
     return partials
 }
 
-func gatherFilter(partials) {
+function gatherFilter(partials) {
     allRows = []
     i = 0
     while (i < partials.size()) {
@@ -187,7 +187,7 @@ func gatherFilter(partials) {
     return sortedById(allRows)
 }
 
-func sumAmounts(rows) {
+function sumAmounts(rows) {
     total = 0
     i = 0
     while (i < rows.size()) {
@@ -197,7 +197,7 @@ func sumAmounts(rows) {
     return total
 }
 
-func idsOf(rows) {
+function idsOf(rows) {
     out = []
     i = 0
     while (i < rows.size()) {
@@ -207,7 +207,7 @@ func idsOf(rows) {
     return out
 }
 
-func flatRows(shards) {
+function flatRows(shards) {
     all = []
     i = 0
     while (i < shards.size()) {
@@ -221,7 +221,7 @@ func flatRows(shards) {
     return all
 }
 
-func runSuite() {
+function runSuite() {
 shards = [
     [[1, "A", 40], [2, "B", 70], [3, "A", 70]],
     [[4, "C", 55], [5, "A", 15]],

@@ -1,6 +1,6 @@
 // Euclidean MST on 2D Points (Prim's algorithm on squared distances)
 
-func testEuclideanMst() {
+function testEuclideanMst() {
     // 4 points: (0,0), (1,0), (0,2), (3,2)
     // MST edges: (0,0)-(1,0) [1], (0,0)-(0,2) [4], (0,2)-(3,2) [9] -> total = 14
     px = [0, 1, 0, 3]

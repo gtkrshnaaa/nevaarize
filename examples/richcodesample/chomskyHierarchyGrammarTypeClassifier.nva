@@ -7,7 +7,7 @@ print("=== Nevaarize Chomsky Hierarchy Grammar Type Classifier ===")
 
 failCount = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (cond) {
         print("  ok:", label)
     } else {
@@ -16,7 +16,7 @@ func check(cond, label) {
     }
 }
 
-func symInArray(arr, sym) {
+function symInArray(arr, sym) {
     i = 0
     while (i < len(arr)) {
         if (arr[i] == sym) {
@@ -27,15 +27,15 @@ func symInArray(arr, sym) {
     return 0
 }
 
-func isNonterminal(grammar, sym) {
+function isNonterminal(grammar, sym) {
     return symInArray(grammar[0], sym)
 }
 
-func isTerminal(grammar, sym) {
+function isTerminal(grammar, sym) {
     return symInArray(grammar[1], sym)
 }
 
-func allSymbolsKnown(grammar, symbols) {
+function allSymbolsKnown(grammar, symbols) {
     i = 0
     while (i < len(symbols)) {
         if (isNonterminal(grammar, symbols[i]) == 0 && isTerminal(grammar, symbols[i]) == 0) {
@@ -46,7 +46,7 @@ func allSymbolsKnown(grammar, symbols) {
     return 1
 }
 
-func containsNonterminal(grammar, symbols) {
+function containsNonterminal(grammar, symbols) {
     i = 0
     while (i < len(symbols)) {
         if (isNonterminal(grammar, symbols[i]) == 1) {
@@ -57,7 +57,7 @@ func containsNonterminal(grammar, symbols) {
     return 0
 }
 
-func isContextFreeRule(grammar, rule) {
+function isContextFreeRule(grammar, rule) {
     lhs = rule[0]
     rhs = rule[1]
     if (len(lhs) != 1) {
@@ -72,7 +72,7 @@ func isContextFreeRule(grammar, rule) {
     return 1
 }
 
-func isRightLinearRule(grammar, rule) {
+function isRightLinearRule(grammar, rule) {
     lhs = rule[0]
     rhs = rule[1]
     if (len(lhs) != 1) {
@@ -103,7 +103,7 @@ func isRightLinearRule(grammar, rule) {
     return 1
 }
 
-func isLeftLinearRule(grammar, rule) {
+function isLeftLinearRule(grammar, rule) {
     lhs = rule[0]
     rhs = rule[1]
     if (len(lhs) != 1) {
@@ -134,7 +134,7 @@ func isLeftLinearRule(grammar, rule) {
     return 1
 }
 
-func isRegularGrammar(grammar) {
+function isRegularGrammar(grammar) {
     rules = grammar[3]
     allRight = 1
     allLeft = 1
@@ -154,7 +154,7 @@ func isRegularGrammar(grammar) {
     return 0
 }
 
-func isContextFreeGrammar(grammar) {
+function isContextFreeGrammar(grammar) {
     rules = grammar[3]
     i = 0
     while (i < len(rules)) {
@@ -166,7 +166,7 @@ func isContextFreeGrammar(grammar) {
     return 1
 }
 
-func isContextSensitiveGrammar(grammar) {
+function isContextSensitiveGrammar(grammar) {
     start = grammar[2]
     rules = grammar[3]
     startOnRhs = 0
@@ -207,7 +207,7 @@ func isContextSensitiveGrammar(grammar) {
     return 1
 }
 
-func classifyGrammar(grammar) {
+function classifyGrammar(grammar) {
     if (isRegularGrammar(grammar) == 1) {
         return "Type 3"
     }

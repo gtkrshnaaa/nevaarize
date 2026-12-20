@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Halton quasi-random low-discrepancy sequence in bases 2 and 3
-func halton(index, base) {
+function halton(index, base) {
     f = 1.0
     r = 0.0
     i = index

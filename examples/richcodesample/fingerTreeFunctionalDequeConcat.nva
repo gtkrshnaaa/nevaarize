@@ -3,7 +3,7 @@
 
 print("=== Nevaarize Finger Tree Functional Deque ===")
 
-func makeDeque(arr) {
+function makeDeque(arr) {
     res = []
     i = 0
     while (i < len(arr)) {
@@ -13,7 +13,7 @@ func makeDeque(arr) {
     return res
 }
 
-func pushFront(dq, val) {
+function pushFront(dq, val) {
     res = [val]
     i = 0
     while (i < len(dq)) {
@@ -23,13 +23,13 @@ func pushFront(dq, val) {
     return res
 }
 
-func pushBack(dq, val) {
+function pushBack(dq, val) {
     res = makeDeque(dq)
     res.push(val)
     return res
 }
 
-func concatDeque(d1, d2) {
+function concatDeque(d1, d2) {
     res = makeDeque(d1)
     i = 0
     while (i < len(d2)) {

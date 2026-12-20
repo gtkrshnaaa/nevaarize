@@ -4,7 +4,7 @@ import stdlib time as t
 print("=== Nevaarize Manacher Longest Palindromic Substring ===")
 suiteStartTime = t.millis()
 
-func manacherLongestLength(text) {
+function manacherLongestLength(text) {
     n = text.length()
     if (n == 0) {
         return 0
@@ -75,7 +75,7 @@ func manacherLongestLength(text) {
     return best
 }
 
-func bruteLongestLength(text) {
+function bruteLongestLength(text) {
     n = text.length()
     best = 0
     i = 0

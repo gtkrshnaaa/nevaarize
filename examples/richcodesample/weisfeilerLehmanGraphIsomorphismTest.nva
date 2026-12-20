@@ -7,7 +7,7 @@ print("=== Nevaarize Weisfeiler-Lehman 1-WL Test ===")
 g1 = [[1], [0, 2], [1, 3], [2]]
 g2 = [[2, 3], [3], [0], [0, 1]]
 
-func wlRound(adj, colors) {
+function wlRound(adj, colors) {
     newCol = []
     u = 0
     while (u < 4) {

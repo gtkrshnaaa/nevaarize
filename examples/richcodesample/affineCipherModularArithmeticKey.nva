@@ -1,6 +1,6 @@
 // Affine Cipher Modular Arithmetic Key (a=5, b=8, inv(5) mod 26 = 21)
 
-func testAffineCipher() {
+function testAffineCipher() {
     a = 5
     b = 8
     aInv = 21

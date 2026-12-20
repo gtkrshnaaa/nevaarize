@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Sparse Conditional Constant Propagation (SCCP) lattice evaluation
 // Lattice: 0=TOP(undef), 1=CONST, 2=BOTTOM(overdefined)
-func sccpMeet(latA, valA, latB, valB) {
+function sccpMeet(latA, valA, latB, valB) {
     if (latA == 0) { return [latB, valB] }
     if (latB == 0) { return [latA, valA] }
     if (latA == 2 || latB == 2) { return [2, 0] }

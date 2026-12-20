@@ -24,11 +24,11 @@ while (i < cellsW * cellsH) {
 }
 
 seed = 987654321
-func nextPseudo(seedValue) {
+function nextPseudo(seedValue) {
     return (seedValue * 1664525 + 1013904223) % 2147483648
 }
 
-func cellId(cx, cy, width) {
+function cellId(cx, cy, width) {
     return cy * width + cx
 }
 

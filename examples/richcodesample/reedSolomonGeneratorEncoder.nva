@@ -1,6 +1,6 @@
 // Reed-Solomon Systematic Encoder over F_257
 
-func polyMulRS(a, b, p) {
+function polyMulRS(a, b, p) {
     res = []
     i = 0
     while (i < a.length + b.length - 1) {
@@ -19,7 +19,7 @@ func polyMulRS(a, b, p) {
     return res
 }
 
-func buildGeneratorRS(nsym, p) {
+function buildGeneratorRS(nsym, p) {
     g = [1]
     root = 1
     i = 0
@@ -31,7 +31,7 @@ func buildGeneratorRS(nsym, p) {
     return g
 }
 
-func encodeRS(msg, nsym, p) {
+function encodeRS(msg, nsym, p) {
     gen = buildGeneratorRS(nsym, p)
     out = []
     i = 0

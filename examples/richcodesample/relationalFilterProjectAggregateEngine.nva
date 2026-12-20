@@ -4,12 +4,12 @@ suiteStartTime = t.millis()
 // Relational query execution engine combining Filter, Project, and Group-By Aggregate operators
 print("=== Nevaarize Relational Filter Project Aggregate Engine ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func colIndex(cols, name) {
+function colIndex(cols, name) {
     i = 0
     while (i < cols.size()) {
         if (cols[i] == name) { return i }
@@ -18,7 +18,7 @@ func colIndex(cols, name) {
     return -1
 }
 
-func cloneRow(row) {
+function cloneRow(row) {
     out = []
     i = 0
     while (i < row.size()) {
@@ -28,7 +28,7 @@ func cloneRow(row) {
     return out
 }
 
-func filterByThreshold(rows, colIdx, minValue) {
+function filterByThreshold(rows, colIdx, minValue) {
     out = []
     i = 0
     while (i < rows.size()) {
@@ -40,7 +40,7 @@ func filterByThreshold(rows, colIdx, minValue) {
     return out
 }
 
-func projectColumns(rows, names, keepNames) {
+function projectColumns(rows, names, keepNames) {
     keep = []
     i = 0
     while (i < keepNames.size()) {
@@ -64,17 +64,17 @@ func projectColumns(rows, names, keepNames) {
     return out
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) { return a }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) { return a }
     return b
 }
 
-func groupAggregate(rows, names, groupName, valueName) {
+function groupAggregate(rows, names, groupName, valueName) {
     groupIdx = colIndex(names, groupName)
     valueIdx = colIndex(names, valueName)
     groupKeys = []
@@ -105,7 +105,7 @@ func groupAggregate(rows, names, groupName, valueName) {
     return [outCols, outRows]
 }
 
-func findAggRow(rows, deptName) {
+function findAggRow(rows, deptName) {
     i = 0
     while (i < rows.size()) {
         if (rows[i][0] == deptName) { return rows[i] }

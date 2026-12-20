@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // PCHIP (Piecewise Cubic Hermite Interpolating Polynomial) monotone interpolation
-func pchipEval(xs, ys, xQuery) {
+function pchipEval(xs, ys, xQuery) {
     n = xs.length()
     h = []
     delta = []

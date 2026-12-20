@@ -1,6 +1,6 @@
 // Catmull-Rom Cubic Spline Interpolation
 
-func testCatmullRom() {
+function testCatmullRom() {
     // Control points y = [0, 1, 2, 3] (collinear) at t = 0.5 -> y = 1.5
     p0 = 0.0
     p1 = 1.0

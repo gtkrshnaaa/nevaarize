@@ -4,7 +4,7 @@ import stdlib time as t
 print("=== Nevaarize Suffix Array and Kasai LCP ===")
 suiteStartTime = t.millis()
 
-func suffixComesBefore(text, i, j) {
+function suffixComesBefore(text, i, j) {
     a = i
     b = j
     n = text.length()
@@ -21,7 +21,7 @@ func suffixComesBefore(text, i, j) {
     return a >= n && b < n
 }
 
-func naiveSuffixArray(text) {
+function naiveSuffixArray(text) {
     n = text.length()
     order = []
     i = 0
@@ -43,7 +43,7 @@ func naiveSuffixArray(text) {
     return order
 }
 
-func kasaiLcp(text, sa) {
+function kasaiLcp(text, sa) {
     n = text.length()
     if (n <= 1) {
         return []
@@ -86,7 +86,7 @@ func kasaiLcp(text, sa) {
     return lcp
 }
 
-func naiveLcp(text, i, j) {
+function naiveLcp(text, i, j) {
     h = 0
     n = text.length()
     while (i + h < n && j + h < n && s.charAt(text, i + h) == s.charAt(text, j + h)) {

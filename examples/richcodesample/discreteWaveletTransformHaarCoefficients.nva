@@ -7,7 +7,7 @@ print("=== Nevaarize Discrete Wavelet Transform Haar Coefficients ===")
 failures = 0
 rootHalf = m.Sqrt(0.5)
 
-func copyVector(vec) {
+function copyVector(vec) {
     out = []
     i = 0
     while (i < vec.size()) {
@@ -17,7 +17,7 @@ func copyVector(vec) {
     return out
 }
 
-func copyMatrix(mat) {
+function copyMatrix(mat) {
     out = []
     y = 0
     while (y < mat.size()) {
@@ -33,7 +33,7 @@ func copyMatrix(mat) {
     return out
 }
 
-func vectorNear(a, b, tol) {
+function vectorNear(a, b, tol) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -45,7 +45,7 @@ func vectorNear(a, b, tol) {
     return 1
 }
 
-func matrixNear(a, b, tol) {
+function matrixNear(a, b, tol) {
     if (a.size() != b.size()) { return 0 }
     y = 0
     while (y < a.size()) {
@@ -62,7 +62,7 @@ func matrixNear(a, b, tol) {
     return 1
 }
 
-func vectorEnergy(vec) {
+function vectorEnergy(vec) {
     total = 0.0
     i = 0
     while (i < vec.size()) {
@@ -72,7 +72,7 @@ func vectorEnergy(vec) {
     return total
 }
 
-func matrixEnergy(mat) {
+function matrixEnergy(mat) {
     total = 0.0
     y = 0
     while (y < mat.size()) {
@@ -86,7 +86,7 @@ func matrixEnergy(mat) {
     return total
 }
 
-func haarTransform1D(signal) {
+function haarTransform1D(signal) {
     n = signal.size()
     arr = copyVector(signal)
     if (n <= 1) { return arr }
@@ -119,7 +119,7 @@ func haarTransform1D(signal) {
     return arr
 }
 
-func haarInverse1D(coeffs) {
+function haarInverse1D(coeffs) {
     n = coeffs.size()
     arr = copyVector(coeffs)
     if (n <= 1) { return arr }
@@ -152,7 +152,7 @@ func haarInverse1D(coeffs) {
     return arr
 }
 
-func haarTransform2D(matrix) {
+function haarTransform2D(matrix) {
     height = matrix.size()
     if (height == 0) { return [] }
     width = matrix[0].size()
@@ -181,7 +181,7 @@ func haarTransform2D(matrix) {
     return transformed
 }
 
-func haarInverse2D(coeffs) {
+function haarInverse2D(coeffs) {
     height = coeffs.size()
     if (height == 0) { return [] }
     width = coeffs[0].size()

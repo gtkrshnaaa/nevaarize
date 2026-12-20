@@ -10,7 +10,7 @@ print("=== Nevaarize Datalog Semi-Naive Differential Evaluator ===")
 
 failCount = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (cond) {
         print("  ok:", label)
     } else {
@@ -19,7 +19,7 @@ func check(cond, label) {
     }
 }
 
-func isVarTerm(term) {
+function isVarTerm(term) {
     if (s.length(term) == 0) {
         return 0
     }
@@ -29,7 +29,7 @@ func isVarTerm(term) {
     return 0
 }
 
-func indexOfString(arr, val) {
+function indexOfString(arr, val) {
     i = 0
     while (i < len(arr)) {
         if (arr[i] == val) {
@@ -40,7 +40,7 @@ func indexOfString(arr, val) {
     return -1
 }
 
-func cloneStrings(arr) {
+function cloneStrings(arr) {
     out = []
     i = 0
     while (i < len(arr)) {
@@ -50,7 +50,7 @@ func cloneStrings(arr) {
     return out
 }
 
-func tupleKey(tuple) {
+function tupleKey(tuple) {
     key = "("
     i = 0
     while (i < len(tuple)) {
@@ -63,7 +63,7 @@ func tupleKey(tuple) {
     return key + ")"
 }
 
-func findRelIndex(relList, pred) {
+function findRelIndex(relList, pred) {
     i = 0
     while (i < len(relList)) {
         if (relList[i][0] == pred) {
@@ -74,7 +74,7 @@ func findRelIndex(relList, pred) {
     return -1
 }
 
-func insertFact(rel, tuple) {
+function insertFact(rel, tuple) {
     key = tupleKey(tuple)
     if (rel[2].has(key)) {
         return 0
@@ -84,7 +84,7 @@ func insertFact(rel, tuple) {
     return 1
 }
 
-func buildRelations(facts, rules) {
+function buildRelations(facts, rules) {
     relList = []
     i = 0
     while (i < len(facts)) {
@@ -118,7 +118,7 @@ func buildRelations(facts, rules) {
     return relList
 }
 
-func evalBody(rule, atomIdx, relList, deltaPos, deltaTuples, bindNames, bindValues, results, resultsSeen) {
+function evalBody(rule, atomIdx, relList, deltaPos, deltaTuples, bindNames, bindValues, results, resultsSeen) {
     bodyAtoms = rule[2]
     if (atomIdx == len(bodyAtoms)) {
         headArgs = rule[1]
@@ -194,14 +194,14 @@ func evalBody(rule, atomIdx, relList, deltaPos, deltaTuples, bindNames, bindValu
     return 0
 }
 
-func evaluateRule(rule, relList, deltaPos, deltaTuples) {
+function evaluateRule(rule, relList, deltaPos, deltaTuples) {
     results = []
     resultsSeen = {}
     evalBody(rule, 0, relList, deltaPos, deltaTuples, [], [], results, resultsSeen)
     return results
 }
 
-func makePending(relList) {
+function makePending(relList) {
     tuplesByRel = []
     seenByRel = []
     i = 0
@@ -213,7 +213,7 @@ func makePending(relList) {
     return [tuplesByRel, seenByRel]
 }
 
-func stageResults(pred, results, relList, pending) {
+function stageResults(pred, results, relList, pending) {
     relIdx = findRelIndex(relList, pred)
     if (relIdx < 0) {
         return 0
@@ -234,7 +234,7 @@ func stageResults(pred, results, relList, pending) {
     return 0
 }
 
-func mergePending(relList, pending) {
+function mergePending(relList, pending) {
     tuplesByRel = pending[0]
     total = 0
     i = 0
@@ -254,7 +254,7 @@ func mergePending(relList, pending) {
     return total
 }
 
-func hasAnyDelta(relList) {
+function hasAnyDelta(relList) {
     i = 0
     while (i < len(relList)) {
         if (len(relList[i][3]) > 0) {
@@ -265,7 +265,7 @@ func hasAnyDelta(relList) {
     return 0
 }
 
-func semiNaiveEvaluate(facts, rules) {
+function semiNaiveEvaluate(facts, rules) {
     relList = buildRelations(facts, rules)
     deltaHistory = []
 
@@ -303,7 +303,7 @@ func semiNaiveEvaluate(facts, rules) {
     return [relList, deltaHistory]
 }
 
-func naiveEvaluate(facts, rules) {
+function naiveEvaluate(facts, rules) {
     relList = buildRelations(facts, rules)
     changed = 1
     guard = 0
@@ -329,7 +329,7 @@ func naiveEvaluate(facts, rules) {
     return relList
 }
 
-func hasTuple(relList, pred, tuple) {
+function hasTuple(relList, pred, tuple) {
     idx = findRelIndex(relList, pred)
     if (idx < 0) {
         return 0
@@ -340,7 +340,7 @@ func hasTuple(relList, pred, tuple) {
     return 0
 }
 
-func relCount(relList, pred) {
+function relCount(relList, pred) {
     idx = findRelIndex(relList, pred)
     if (idx < 0) {
         return 0
@@ -348,7 +348,7 @@ func relCount(relList, pred) {
     return len(relList[idx][1])
 }
 
-func relationsEqual(relA, relB) {
+function relationsEqual(relA, relB) {
     if (len(relA) != len(relB)) {
         return 0
     }
@@ -375,7 +375,7 @@ func relationsEqual(relA, relB) {
     return 1
 }
 
-func totalDelta(history) {
+function totalDelta(history) {
     total = 0
     i = 0
     while (i < len(history)) {

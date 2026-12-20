@@ -1,10 +1,10 @@
 // Generic Feistel Network (4-round reversible block cipher)
 
-func feistelF(r, key) {
+function feistelF(r, key) {
     return (r * 31 + key * 17 + 7) % 256
 }
 
-func feistelEncrypt(l, r, keys) {
+function feistelEncrypt(l, r, keys) {
     i = 0
     while (i < keys.length) {
         nxtL = r
@@ -16,7 +16,7 @@ func feistelEncrypt(l, r, keys) {
     return [l, r]
 }
 
-func feistelDecrypt(l, r, keys) {
+function feistelDecrypt(l, r, keys) {
     i = keys.length - 1
     while (i >= 0) {
         prevR = l

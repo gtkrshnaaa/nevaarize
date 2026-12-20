@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize LSH Jaccard MinHash Token Approximation ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -14,7 +14,7 @@ func check(cond, label) {
     return 0
 }
 
-func tokenize(text) {
+function tokenize(text) {
     tkTokens = []
     tkCurrent = ""
     tkIdx = 0
@@ -38,7 +38,7 @@ func tokenize(text) {
     return tkTokens
 }
 
-func tokenHash(token) {
+function tokenHash(token) {
     thHash = 0
     thIdx = 0
     while (thIdx < s.length(token)) {
@@ -48,7 +48,7 @@ func tokenHash(token) {
     return thHash
 }
 
-func makeHashFamily(mhfLimit) {
+function makeHashFamily(mhfLimit) {
     mhfA = []
     mhfB = []
     mhfSeed = 445566
@@ -63,7 +63,7 @@ func makeHashFamily(mhfLimit) {
     return [mhfA, mhfB]
 }
 
-func minHashSignature(mhsTokens, mhsCoefA, mhsCoefB, mhsPrime) {
+function minHashSignature(mhsTokens, mhsCoefA, mhsCoefB, mhsPrime) {
     mhsCount = mhsCoefA.size()
     mhsSentinel = mhsPrime + 1
     mhsSig = []
@@ -88,7 +88,7 @@ func minHashSignature(mhsTokens, mhsCoefA, mhsCoefB, mhsPrime) {
     return mhsSig
 }
 
-func estimatedJaccard(ejSigA, ejSigB) {
+function estimatedJaccard(ejSigA, ejSigB) {
     ejMatches = 0
     ejIdx = 0
     while (ejIdx < ejSigA.size()) {
@@ -100,7 +100,7 @@ func estimatedJaccard(ejSigA, ejSigB) {
     return ejMatches * 1.0 / ejSigA.size()
 }
 
-func bandKey(bkSig, bkBand, bkRows) {
+function bandKey(bkSig, bkBand, bkRows) {
     bkKey = "" + bkBand
     bkR = 0
     while (bkR < bkRows) {
@@ -110,7 +110,7 @@ func bandKey(bkSig, bkBand, bkRows) {
     return bkKey
 }
 
-func indexSignatures(isIndex, isDocId, isSig, isBands, isRows) {
+function indexSignatures(isIndex, isDocId, isSig, isBands, isRows) {
     isB = 0
     while (isB < isBands) {
         isKey = bandKey(isSig, isB, isRows)
@@ -125,7 +125,7 @@ func indexSignatures(isIndex, isDocId, isSig, isBands, isRows) {
     }
 }
 
-func queryBands(qbIndex, qbSig, qbBands, qbRows) {
+function queryBands(qbIndex, qbSig, qbBands, qbRows) {
     qbSeen = {}
     qbResult = []
     qbB = 0
@@ -148,7 +148,7 @@ func queryBands(qbIndex, qbSig, qbBands, qbRows) {
     return qbResult
 }
 
-func containsInt(ciArr, ciTarget) {
+function containsInt(ciArr, ciTarget) {
     ciIdx = 0
     while (ciIdx < ciArr.size()) {
         if (ciArr[ciIdx] == ciTarget) {

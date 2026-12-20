@@ -1,6 +1,6 @@
 // Montgomery Ladder Constant-Time-Style Scalar Multiplication
 
-func modInvML(a, p) {
+function modInvML(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvML(a, p) {
     return t
 }
 
-func ecAddML(p1, p2, a, p) {
+function ecAddML(p1, p2, a, p) {
     if (p1[2] == 0) { return p2 }
     if (p2[2] == 0) { return p1 }
     x1 = p1[0]
@@ -42,7 +42,7 @@ func ecAddML(p1, p2, a, p) {
     return [x3, y3, 1]
 }
 
-func montgomeryLadder(pt, k, a, p) {
+function montgomeryLadder(pt, k, a, p) {
     r0 = [0, 0, 0]
     r1 = pt
     bits = []

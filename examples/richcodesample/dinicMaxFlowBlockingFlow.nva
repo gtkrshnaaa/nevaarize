@@ -16,7 +16,7 @@ import stdlib time as t
 print("=== Nevaarize Dinic Network Flow & Blocking Flow Algorithm Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -26,14 +26,14 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func createFlowNetwork(numNodes) {
+function createFlowNetwork(numNodes) {
     head = makeIntArray(numNodes, -1)
     edgeTo = []
     edgeCap = []
@@ -43,7 +43,7 @@ func createFlowNetwork(numNodes) {
     return [numNodes, head, edgeTo, edgeCap, edgeFlow, edgeRev, edgeNext]
 }
 
-func addFlowEdge(net, u, v, cap) {
+function addFlowEdge(net, u, v, cap) {
     head = net[1]
     edgeTo = net[2]
     edgeCap = net[3]
@@ -78,7 +78,7 @@ func addFlowEdge(net, u, v, cap) {
     net[6] = edgeNext
 }
 
-func buildLevelGraphBfs(net, src, snk) {
+function buildLevelGraphBfs(net, src, snk) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -111,7 +111,7 @@ func buildLevelGraphBfs(net, src, snk) {
     return level
 }
 
-func executeDinicBlockingFlow(net, src, snk) {
+function executeDinicBlockingFlow(net, src, snk) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -219,7 +219,7 @@ func executeDinicBlockingFlow(net, src, snk) {
     return [totalMaxFlow, phaseCount]
 }
 
-func computeMinCutPartition(net, src) {
+function computeMinCutPartition(net, src) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -268,7 +268,7 @@ func computeMinCutPartition(net, src) {
     return [cutCapacity, inSourceSet]
 }
 
-func verifyFlowInvariants(net, src, snk, totalMaxFlow) {
+function verifyFlowInvariants(net, src, snk, totalMaxFlow) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -325,7 +325,7 @@ func verifyFlowInvariants(net, src, snk, totalMaxFlow) {
     return true
 }
 
-func runDinicTestCase(caseId, description, numNodes, edgesList, src, snk, expectedFlow) {
+function runDinicTestCase(caseId, description, numNodes, edgesList, src, snk, expectedFlow) {
     print("Running Test Case " + caseId + ": " + description + "...")
     edgeCount = edgesList.size() / 3
     print("  Nodes: " + numNodes + ", Directed Edges: " + edgeCount + ", Source: " + src + ", Sink: " + snk)

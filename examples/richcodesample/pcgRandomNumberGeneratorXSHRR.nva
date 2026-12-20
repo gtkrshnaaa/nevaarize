@@ -1,6 +1,6 @@
 // PCG-XSH-RR Random Number Generator
 
-func pcgNext(stateRef) {
+function pcgNext(stateRef) {
     m = 4294967296
     oldState = stateRef[0]
     stateRef[0] = (oldState * 747796405 + 2891336453) % m

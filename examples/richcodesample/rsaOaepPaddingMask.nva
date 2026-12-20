@@ -1,6 +1,6 @@
 // RSA-OAEP Padding & MGF1 Mask Generation (Toy Byte-Array Demo)
 
-func mgf1Toy(seedBytes, outLen) {
+function mgf1Toy(seedBytes, outLen) {
     mask = []
     c = 0
     while (mask.length < outLen) {
@@ -15,7 +15,7 @@ func mgf1Toy(seedBytes, outLen) {
     return mask
 }
 
-func xorBytes(a, b) {
+function xorBytes(a, b) {
     out = []
     i = 0
     while (i < a.length) {
@@ -26,7 +26,7 @@ func xorBytes(a, b) {
     return out
 }
 
-func unxorBytes(a, b) {
+function unxorBytes(a, b) {
     out = []
     i = 0
     while (i < a.length) {

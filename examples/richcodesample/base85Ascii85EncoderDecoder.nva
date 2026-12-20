@@ -1,6 +1,6 @@
 // Base85 / Ascii85 Encoder/Decoder (32-bit to 5x radix-85)
 
-func testBase85() {
+function testBase85() {
     // 4-byte word 0x4D616E20 ("Man ") = 1298230816 -> 5 radix-85 digits
     val = 1298230816
     digits = []

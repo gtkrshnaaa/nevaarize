@@ -15,21 +15,21 @@ import stdlib time as t
 print("=== Nevaarize Splay Tree Dynamic Structure Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(aInt, bInt) {
+function minInt(aInt, bInt) {
     if (aInt < bInt) {
         return aInt
     }
     return bInt
 }
 
-func maxInt(aInt, bInt) {
+function maxInt(aInt, bInt) {
     if (aInt > bInt) {
         return aInt
     }
     return bInt
 }
 
-func createSplayTree() {
+function createSplayTree() {
     sKey = []
     sVal = []
     sLeft = []
@@ -44,7 +44,7 @@ func createSplayTree() {
     return [arena, rootBox]
 }
 
-func allocNode(tree, nodeKey, nodeVal) {
+function allocNode(tree, nodeKey, nodeVal) {
     arena = tree[0]
     sKey = arena[0]
     sVal = arena[1]
@@ -80,7 +80,7 @@ func allocNode(tree, nodeKey, nodeVal) {
     return newNodeId
 }
 
-func pushUp(tree, targetNode) {
+function pushUp(tree, targetNode) {
     if (targetNode == -1) {
         return
     }
@@ -127,7 +127,7 @@ func pushUp(tree, targetNode) {
     tree[0] = arena
 }
 
-func rotate(tree, childNode) {
+function rotate(tree, childNode) {
     arena = tree[0]
     sLeft = arena[2]
     sRight = arena[3]
@@ -179,7 +179,7 @@ func rotate(tree, childNode) {
     pushUp(tree, childNode)
 }
 
-func splay(tree, targetNode) {
+function splay(tree, targetNode) {
     if (targetNode == -1) {
         return -1
     }
@@ -226,7 +226,7 @@ func splay(tree, targetNode) {
     return targetNode
 }
 
-func splayInsert(tree, newKey, newVal) {
+function splayInsert(tree, newKey, newVal) {
     rootBox = tree[1]
     currRoot = rootBox[0]
     if (currRoot == -1) {
@@ -289,7 +289,7 @@ func splayInsert(tree, newKey, newVal) {
     return -1
 }
 
-func splayFind(tree, searchKey) {
+function splayFind(tree, searchKey) {
     rootBox = tree[1]
     currWalk = rootBox[0]
     if (currWalk == -1) {
@@ -318,7 +318,7 @@ func splayFind(tree, searchKey) {
     return -1
 }
 
-func splayDelete(tree, targetKey) {
+function splayDelete(tree, targetKey) {
     foundNode = splayFind(tree, targetKey)
     if (foundNode == -1) {
         return 0
@@ -382,7 +382,7 @@ func splayDelete(tree, targetKey) {
     return 1
 }
 
-func splayKth(tree, rankK) {
+function splayKth(tree, rankK) {
     rootBox = tree[1]
     currWalk = rootBox[0]
     if (currWalk == -1) {
@@ -419,7 +419,7 @@ func splayKth(tree, rankK) {
     return -1
 }
 
-func splayRank(tree, queryKey) {
+function splayRank(tree, queryKey) {
     rootBox = tree[1]
     currWalk = rootBox[0]
     if (currWalk == -1) {
@@ -451,7 +451,7 @@ func splayRank(tree, queryKey) {
     return countSmaller
 }
 
-func splaySplit(tree, thresholdKey) {
+function splaySplit(tree, thresholdKey) {
     rootBox = tree[1]
     currRoot = rootBox[0]
     if (currRoot == -1) {
@@ -493,7 +493,7 @@ func splaySplit(tree, thresholdKey) {
     }
 }
 
-func splayMerge(tree, rootLeftPart, rootRightPart) {
+function splayMerge(tree, rootLeftPart, rootRightPart) {
     if (rootLeftPart == -1) {
         rootBox = tree[1]
         rootBox[0] = rootRightPart
@@ -532,7 +532,7 @@ func splayMerge(tree, rootLeftPart, rootRightPart) {
     return maxLeftNode
 }
 
-func inOrderCollect(tree, startNode) {
+function inOrderCollect(tree, startNode) {
     outKeys = []
     outVals = []
     if (startNode == -1) {
@@ -560,7 +560,7 @@ func inOrderCollect(tree, startNode) {
     return [outKeys, outVals]
 }
 
-func verifyBstInvariants(tree, rootNode) {
+function verifyBstInvariants(tree, rootNode) {
     if (rootNode == -1) {
         return 1
     }

@@ -1,6 +1,6 @@
 // Chaum Blind Signature Protocol over RSA
 
-func modInvChaum(a, m) {
+function modInvChaum(a, m) {
     t = 0
     newT = 1
     r = m
@@ -19,7 +19,7 @@ func modInvChaum(a, m) {
     return t
 }
 
-func modPowChaum(base, exp, mod) {
+function modPowChaum(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

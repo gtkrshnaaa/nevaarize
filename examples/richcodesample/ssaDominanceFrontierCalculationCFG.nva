@@ -2,7 +2,7 @@ import stdlib io as io
 
 // SSA Dominance Frontier (DF) calculation on CFG
 // Using Cooper-Harvey-Kennedy algorithm: walk up idom tree from each predecessor of join node
-func computeDF(n, preds, idom) {
+function computeDF(n, preds, idom) {
     df = []
     i = 0
     while (i < n) {

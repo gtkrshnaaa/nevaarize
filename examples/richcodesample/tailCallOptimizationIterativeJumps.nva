@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Tail-Call Optimization (TCO) via trampoline / iterative jump transformation
 // Factorial and Fibonacci transformed from tail-recursive calls into constant-stack iterative jumps
-func tcoFactorial(n) {
+function tcoFactorial(n) {
     acc = 1
     k = n
     while (k > 1) {
@@ -12,7 +12,7 @@ func tcoFactorial(n) {
     return acc
 }
 
-func tcoFib(n) {
+function tcoFib(n) {
     a = 0
     b = 1
     k = n

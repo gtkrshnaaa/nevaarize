@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Tail Recursion Modulo Cons Elimination Suite ===")
 
-func evalPlain(ast, env) {
+function evalPlain(ast, env) {
     op = ast[0]
     if (op == "var") {
         return env[ast[1]]
@@ -49,7 +49,7 @@ func evalPlain(ast, env) {
     return 0
 }
 
-func evalRecursive(ast, env, fnName, paramName, body, state) {
+function evalRecursive(ast, env, fnName, paramName, body, state) {
     op = ast[0]
     if (op == "call") {
         state[0] = state[0] + 1
@@ -104,7 +104,7 @@ func evalRecursive(ast, env, fnName, paramName, body, state) {
     return 0
 }
 
-func decomposeTrMc(expr, fnName) {
+function decomposeTrMc(expr, fnName) {
     op = expr[0]
     if (op == "call") {
         if (expr[1] == fnName) {
@@ -127,7 +127,7 @@ func decomposeTrMc(expr, fnName) {
     return [0, [], 0]
 }
 
-func hasCall(expr, fnName) {
+function hasCall(expr, fnName) {
     op = expr[0]
     if (op == "call") {
         if (expr[1] == fnName) {
@@ -153,7 +153,7 @@ func hasCall(expr, fnName) {
     return 0
 }
 
-func buildTrMcSpec(fnName, paramName, body) {
+function buildTrMcSpec(fnName, paramName, body) {
     if (body[0] != "if") {
         return [0, 0]
     }
@@ -167,14 +167,14 @@ func buildTrMcSpec(fnName, paramName, body) {
     return [1, [paramName, body[1], body[2], dec[1], dec[2]]]
 }
 
-func arenaToNested(idx, nodes) {
+function arenaToNested(idx, nodes) {
     if (idx == -1) {
         return []
     }
     return [nodes[idx][0], arenaToNested(nodes[idx][1], nodes)]
 }
 
-func runTrMc(spec, argVal, state) {
+function runTrMc(spec, argVal, state) {
     paramName = spec[0]
     baseCond = spec[1]
     baseExpr = spec[2]
@@ -211,7 +211,7 @@ func runTrMc(spec, argVal, state) {
     return arenaToNested(headIdx, nodes)
 }
 
-func listsEqual(a, b) {
+function listsEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -224,7 +224,7 @@ func listsEqual(a, b) {
     return listsEqual(a[1], b[1])
 }
 
-func listToArray(lst) {
+function listToArray(lst) {
     out = []
     cur = lst
     while (cur.size() > 0) {
@@ -234,7 +234,7 @@ func listToArray(lst) {
     return out
 }
 
-func arrayEqual(a, b) {
+function arrayEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -248,7 +248,7 @@ func arrayEqual(a, b) {
     return 1
 }
 
-func expectedArray(kind, n) {
+function expectedArray(kind, n) {
     out = []
     val = n
     while (val > 0) {
@@ -267,7 +267,7 @@ func expectedArray(kind, n) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

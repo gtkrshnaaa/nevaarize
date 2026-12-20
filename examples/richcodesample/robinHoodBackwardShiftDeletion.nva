@@ -13,9 +13,9 @@ while (i < cap) {
     i = i + 1
 }
 
-func rhHash(k) { return k % cap }
+function rhHash(k) { return k % cap }
 
-func rhInsert(k) {
+function rhInsert(k) {
     idx = rhHash(k)
     dist = 0
     cur = k
@@ -39,7 +39,7 @@ func rhInsert(k) {
     return 0
 }
 
-func rhDelete(k) {
+function rhDelete(k) {
     idx = rhHash(k)
     dist = 0
     while (dist < cap && keys[idx] != -1) {

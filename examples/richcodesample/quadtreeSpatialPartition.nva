@@ -21,7 +21,7 @@ pointX = []
 pointY = []
 pointId = []
 
-func createNode(minX, minY, maxX, maxY) {
+function createNode(minX, minY, maxX, maxY) {
     id = len(nodeMinX)
     nodeMinX.push(minX)
     nodeMinY.push(minY)
@@ -37,7 +37,7 @@ func createNode(minX, minY, maxX, maxY) {
     return id
 }
 
-func getChildNode(curr, px, py) {
+function getChildNode(curr, px, py) {
     midX = (nodeMinX[curr] + nodeMaxX[curr]) * 0.5
     midY = (nodeMinY[curr] + nodeMaxY[curr]) * 0.5
     if (px <= midX and py >= midY) { return nodeNW[curr] }
@@ -46,7 +46,7 @@ func getChildNode(curr, px, py) {
     return nodeSE[curr]
 }
 
-func insertPoint(pIdx) {
+function insertPoint(pIdx) {
     curr = 0
     px = pointX[pIdx]
     py = pointY[pIdx]
@@ -90,7 +90,7 @@ func insertPoint(pIdx) {
     }
 }
 
-func queryRange(qMinX, qMinY, qMaxX, qMaxY) {
+function queryRange(qMinX, qMinY, qMaxX, qMaxY) {
     matches = []
     stack = [0]
     while (len(stack) > 0) {

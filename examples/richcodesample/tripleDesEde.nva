@@ -1,14 +1,14 @@
 // Triple-DES EDE (Encrypt-Decrypt-Encrypt 3-key composition)
 
-func encBlock(x, k) {
+function encBlock(x, k) {
     return (x + k) % 256
 }
 
-func decBlock(x, k) {
+function decBlock(x, k) {
     return (x - k + 256) % 256
 }
 
-func testTripleDes() {
+function testTripleDes() {
     pt = 123
     k1 = 17
     k2 = 53

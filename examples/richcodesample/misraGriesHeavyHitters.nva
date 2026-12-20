@@ -1,6 +1,6 @@
 // Misra-Gries Heavy Hitters streaming frequency algorithm
 
-func misraGries(stream, k) {
+function misraGries(stream, k) {
     keys = []
     counts = []
     i = 0

@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Bidirectional type checking (synth => and check <= modes)
-func synth(expr) {
+function synth(expr) {
     kind = expr[0]
     if (kind == "int") { return "int" }
     if (kind == "ann") {
@@ -13,7 +13,7 @@ func synth(expr) {
     return "err"
 }
 
-func check(expr, expected) {
+function check(expr, expected) {
     kind = expr[0]
     if (kind == "lam" && expected == "int->int") {
         return 1

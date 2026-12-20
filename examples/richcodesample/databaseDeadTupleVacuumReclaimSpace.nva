@@ -6,27 +6,27 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Database Dead Tuple Vacuum Reclaim Space Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func pageSize() {
+function pageSize() {
     return 160
 }
 
-func readU16(bytes, pos) {
+function readU16(bytes, pos) {
     return bytes[pos] + bytes[pos + 1] * 256
 }
 
-func writeU16(bytes, pos, val) {
+function writeU16(bytes, pos, val) {
     bytes[pos] = val % 256
     bytes[pos + 1] = (val / 256) % 256
 }
 
-func bytesEqual(a, b) {
+function bytesEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -40,7 +40,7 @@ func bytesEqual(a, b) {
     return 1
 }
 
-func createPage() {
+function createPage() {
     size = pageSize()
     bytes = []
     i = 0
@@ -53,7 +53,7 @@ func createPage() {
     return [bytes, []]
 }
 
-func insertTuple(page, tupleBytes) {
+function insertTuple(page, tupleBytes) {
     bytes = page[0]
     size = pageSize()
     count = bytes[0]
@@ -78,7 +78,7 @@ func insertTuple(page, tupleBytes) {
     return count
 }
 
-func readTuple(page, slot) {
+function readTuple(page, slot) {
     bytes = page[0]
     if (slot < 0 || slot >= bytes[0]) {
         return []
@@ -95,7 +95,7 @@ func readTuple(page, slot) {
     return out
 }
 
-func markDead(page, slot) {
+function markDead(page, slot) {
     if (slot < 0 || slot >= page[1].size()) {
         return 0
     }
@@ -106,7 +106,7 @@ func markDead(page, slot) {
     return 1
 }
 
-func vacuumPage(page) {
+function vacuumPage(page) {
     bytes = page[0]
     flags = page[1]
     count = bytes[0]

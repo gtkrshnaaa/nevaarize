@@ -6,11 +6,11 @@ import stdlib time as t
 print("=== Nevaarize Cyclic Barrier Rendezvous ===")
 suiteStartTime = t.millis()
 
-func createBarrier(parties) {
+function createBarrier(parties) {
     return [parties, 0, 0, [], []]
 }
 
-func barrierAwait(barrier, partyId) {
+function barrierAwait(barrier, partyId) {
     barrier[1] = barrier[1] + 1
     waiters = barrier[3]
     waiters.push(partyId)

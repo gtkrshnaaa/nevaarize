@@ -7,14 +7,14 @@ print("=== Nevaarize Sandpile Model Bak-Tang Criticality Suite ===")
 
 failures = [0]
 
-func expect(cond, label) {
+function expect(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func makeGrid(size) {
+function makeGrid(size) {
     grid = []
     r = 0
     while (r < size) {
@@ -30,7 +30,7 @@ func makeGrid(size) {
     return grid
 }
 
-func cloneGrid(grid, size) {
+function cloneGrid(grid, size) {
     out = []
     r = 0
     while (r < size) {
@@ -46,7 +46,7 @@ func cloneGrid(grid, size) {
     return out
 }
 
-func stabilize(grid, size) {
+function stabilize(grid, size) {
     qRows = []
     qCols = []
     r = 0
@@ -116,7 +116,7 @@ func stabilize(grid, size) {
     return [topplings, lost]
 }
 
-func runSuite() {
+function runSuite() {
 size = 7
 mid = 3
 

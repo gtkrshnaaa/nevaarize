@@ -1,6 +1,6 @@
 // Base58 Encoder/Decoder (radix-58 division & leading zero preservation)
 
-func testBase58() {
+function testBase58() {
     // Encode integer 3471844090 in base 58
     n = 3471844090
     digits = []

@@ -1,10 +1,10 @@
 // Gauss-Legendre 3-Point Quadrature (exact for degree <= 5 polynomials)
 
-func fGL(x) {
+function fGL(x) {
     return x * x * x * x * x + x * x
 }
 
-func gaussLegendre3(a, b) {
+function gaussLegendre3(a, b) {
     // 3-point nodes and weights on [-1, 1]
     nodes = [-0.7745966692414834, 0.0, 0.7745966692414834]
     weights = [0.5555555555555556, 0.8888888888888888, 0.5555555555555556]

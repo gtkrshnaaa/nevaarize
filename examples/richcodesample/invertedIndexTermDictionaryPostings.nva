@@ -6,11 +6,11 @@ print("=== Nevaarize Inverted Index Term Dictionary Postings Suite ===")
 
 failures = 0
 
-func createIndex() {
+function createIndex() {
     return [{}, {}, 0]
 }
 
-func addDocument(index, docId, tokens) {
+function addDocument(index, docId, tokens) {
     postings = index[0]
     df = index[1]
     localPos = {}
@@ -48,7 +48,7 @@ func addDocument(index, docId, tokens) {
     index[2] = index[2] + 1
 }
 
-func getPostings(index, term) {
+function getPostings(index, term) {
     postings = index[0]
     if (!postings.has(term)) {
         return []
@@ -56,7 +56,7 @@ func getPostings(index, term) {
     return postings[term]
 }
 
-func getDf(index, term) {
+function getDf(index, term) {
     df = index[1]
     if (!df.has(term)) {
         return 0
@@ -64,7 +64,7 @@ func getDf(index, term) {
     return df[term]
 }
 
-func postingsDocIds(index, term) {
+function postingsDocIds(index, term) {
     plist = getPostings(index, term)
     ids = []
     i = 0
@@ -75,7 +75,7 @@ func postingsDocIds(index, term) {
     return ids
 }
 
-func getTermFrequency(index, term, docId) {
+function getTermFrequency(index, term, docId) {
     plist = getPostings(index, term)
     i = 0
     while (i < plist.size()) {
@@ -87,7 +87,7 @@ func getTermFrequency(index, term, docId) {
     return 0
 }
 
-func getPostingPositions(index, term, docId) {
+function getPostingPositions(index, term, docId) {
     plist = getPostings(index, term)
     i = 0
     while (i < plist.size()) {
@@ -99,7 +99,7 @@ func getPostingPositions(index, term, docId) {
     return []
 }
 
-func intersectDocs(index, termA, termB) {
+function intersectDocs(index, termA, termB) {
     listA = getPostings(index, termA)
     listB = getPostings(index, termB)
     out = []
@@ -121,7 +121,7 @@ func intersectDocs(index, termA, termB) {
     return out
 }
 
-func unionDocs(index, termA, termB) {
+function unionDocs(index, termA, termB) {
     listA = getPostings(index, termA)
     listB = getPostings(index, termB)
     out = []
@@ -149,7 +149,7 @@ func unionDocs(index, termA, termB) {
     return out
 }
 
-func phraseDocs(index, termA, termB) {
+function phraseDocs(index, termA, termB) {
     listA = getPostings(index, termA)
     listB = getPostings(index, termB)
     out = []
@@ -187,7 +187,7 @@ func phraseDocs(index, termA, termB) {
     return out
 }
 
-func arrayEqualsInts(arr, expected) {
+function arrayEqualsInts(arr, expected) {
     if (arr.size() != expected.size()) {
         return 0
     }
@@ -201,7 +201,7 @@ func arrayEqualsInts(arr, expected) {
     return 1
 }
 
-func checkPostingsSorted(index, term) {
+function checkPostingsSorted(index, term) {
     plist = getPostings(index, term)
     i = 1
     while (i < plist.size()) {

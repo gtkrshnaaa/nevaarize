@@ -1,6 +1,6 @@
 // One-Time Pad (Information-Theoretic Secrecy over mod 256)
 
-func otpEncrypt(plain, key) {
+function otpEncrypt(plain, key) {
     out = []
     i = 0
     while (i < plain.length) {
@@ -10,7 +10,7 @@ func otpEncrypt(plain, key) {
     return out
 }
 
-func otpDecrypt(cipher, key) {
+function otpDecrypt(cipher, key) {
     out = []
     i = 0
     while (i < cipher.length) {

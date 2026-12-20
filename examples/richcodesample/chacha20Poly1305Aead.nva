@@ -1,6 +1,6 @@
 // ChaCha20-Poly1305 AEAD (authenticated encryption + tag verification)
 
-func computeMac(aad, ct, key, p) {
+function computeMac(aad, ct, key, p) {
     acc = 0
     i = 0
     while (i < aad.length) {
@@ -15,7 +15,7 @@ func computeMac(aad, ct, key, p) {
     return acc
 }
 
-func testAead() {
+function testAead() {
     p = 104729
     key = 41
     aad = [1, 2]

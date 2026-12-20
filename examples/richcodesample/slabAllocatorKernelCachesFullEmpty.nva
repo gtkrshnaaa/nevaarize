@@ -9,7 +9,7 @@ print("=== Nevaarize Slab Allocator Kernel Caches Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] slabAllocatorKernelCachesFullEmpty " + label)
@@ -17,7 +17,7 @@ func check(cond, label) {
     return 0
 }
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     if (idx < 0 || idx >= arr.size()) {
         return 0
     }
@@ -30,14 +30,14 @@ func removeAt(arr, idx) {
     return 1
 }
 
-func createCache(name, objPerSlab, maxSlabs) {
+function createCache(name, objPerSlab, maxSlabs) {
     if (objPerSlab < 1) {
         objPerSlab = 1
     }
     return [name, objPerSlab, [], [], [], [], 0, 0, 0, 0, maxSlabs]
 }
 
-func createSlab(cache) {
+function createSlab(cache) {
     slabId = cache[2].size()
     slots = []
     data = []
@@ -52,7 +52,7 @@ func createSlab(cache) {
     return slabId
 }
 
-func findZeroSlot(slots) {
+function findZeroSlot(slots) {
     i = 0
     while (i < slots.size()) {
         if (slots[i] == 0) {
@@ -63,7 +63,7 @@ func findZeroSlot(slots) {
     return -1
 }
 
-func listRemoveValue(list, value) {
+function listRemoveValue(list, value) {
     i = 0
     while (i < list.size()) {
         if (list[i] == value) {
@@ -75,7 +75,7 @@ func listRemoveValue(list, value) {
     return 0
 }
 
-func allocateObject(cache) {
+function allocateObject(cache) {
     slabId = -1
     slot = -1
     if (cache[4].size() > 0) {
@@ -120,7 +120,7 @@ func allocateObject(cache) {
     return [slabId, slot]
 }
 
-func freeObject(cache, handle) {
+function freeObject(cache, handle) {
     slabId = handle[0]
     slot = handle[1]
     if (slabId < 0 || slabId >= cache[2].size()) {
@@ -155,7 +155,7 @@ func freeObject(cache, handle) {
     return 0
 }
 
-func writeObject(cache, handle, value) {
+function writeObject(cache, handle, value) {
     slabId = handle[0]
     slot = handle[1]
     if (slabId < 0 || slabId >= cache[2].size()) {
@@ -172,7 +172,7 @@ func writeObject(cache, handle, value) {
     return 0
 }
 
-func readObject(cache, handle) {
+function readObject(cache, handle) {
     slabId = handle[0]
     slot = handle[1]
     if (slabId < 0 || slabId >= cache[2].size()) {
@@ -188,7 +188,7 @@ func readObject(cache, handle) {
     return slab[2][slot]
 }
 
-func countOnes(slab) {
+function countOnes(slab) {
     total = 0
     i = 0
     while (i < slab[1].size()) {
@@ -198,7 +198,7 @@ func countOnes(slab) {
     return total
 }
 
-func validateCache(cache) {
+function validateCache(cache) {
     objPer = cache[1]
     slabsCount = cache[2].size()
     if (cache[9] != slabsCount) {

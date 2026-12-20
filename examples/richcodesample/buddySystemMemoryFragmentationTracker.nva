@@ -8,14 +8,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Buddy System Memory Fragmentation Tracker Suite ===")
 
 failureCount = [0]
-func check(pCond, pMsg) {
+function check(pCond, pMsg) {
     if (!pCond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", pMsg)
     }
 }
 
-func shiftRemove(pArr, pIdx) {
+function shiftRemove(pArr, pIdx) {
     srLen = pArr.size()
     srJ = pIdx
     while (srJ < srLen - 1) {
@@ -25,7 +25,7 @@ func shiftRemove(pArr, pIdx) {
     pArr.pop()
 }
 
-func createBuddy(pMaxOrder) {
+function createBuddy(pMaxOrder) {
     cbPow = []
     cbFreeLists = []
     cbV = 1
@@ -40,7 +40,7 @@ func createBuddy(pMaxOrder) {
     return [pMaxOrder, cbPow[pMaxOrder], cbFreeLists, cbPow, [], [], [], [], [], {}, 0, 0, 0]
 }
 
-func findIndex(pArr, pVal) {
+function findIndex(pArr, pVal) {
     fiIdx = 0
     while (fiIdx < pArr.size()) {
         if (pArr[fiIdx] == pVal) {
@@ -51,7 +51,7 @@ func findIndex(pArr, pVal) {
     return -1
 }
 
-func buddyAlloc(pState, pTag, pReqSize) {
+function buddyAlloc(pState, pTag, pReqSize) {
     baMaxOrder = pState[0]
     baTotal = pState[1]
     baFreeLists = pState[2]
@@ -107,7 +107,7 @@ func buddyAlloc(pState, pTag, pReqSize) {
     return baOff
 }
 
-func buddyFree(pState, pTag) {
+function buddyFree(pState, pTag) {
     bfTagMap = pState[9]
     if (!bfTagMap.has(pTag)) {
         return 0
@@ -153,7 +153,7 @@ func buddyFree(pState, pTag) {
     return 1
 }
 
-func buddyLargestFree(pState) {
+function buddyLargestFree(pState) {
     blOrder = pState[0]
     while (blOrder >= 0) {
         if (pState[2][blOrder].size() > 0) {
@@ -164,7 +164,7 @@ func buddyLargestFree(pState) {
     return 0
 }
 
-func buddyMetrics(pState) {
+function buddyMetrics(pState) {
     bmAllocated = pState[10]
     bmInternal = pState[11]
     bmFreeUnits = pState[1] - bmAllocated
@@ -179,7 +179,7 @@ func buddyMetrics(pState) {
     return [bmAllocated, bmInternal, bmFreeUnits, bmLargest, bmExternal, bmBlockCount]
 }
 
-func buddyInvariantsOk(pState) {
+function buddyInvariantsOk(pState) {
     biMaxOrder = pState[0]
     biTotal = pState[1]
     biFreeLists = pState[2]

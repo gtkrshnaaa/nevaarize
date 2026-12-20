@@ -1,6 +1,6 @@
 // Bisection Method with Continuous Sign-Bracket Convergence
 
-func fBisect(x) {
+function fBisect(x) {
     return x * x * x - x - 2.0
 }
 

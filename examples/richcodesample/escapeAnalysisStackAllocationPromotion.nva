@@ -4,12 +4,12 @@ import stdlib time as t
 print("=== Nevaarize Escape Analysis Stack Promotion ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func hasInt(arr, value) {
+function hasInt(arr, value) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == value) { return 1 }
@@ -18,7 +18,7 @@ func hasInt(arr, value) {
     return 0
 }
 
-func analyzeEscape(instrs, regCount, objCount, fieldCount) {
+function analyzeEscape(instrs, regCount, objCount, fieldCount) {
     regPts = []
     i = 0
     while (i < regCount) {

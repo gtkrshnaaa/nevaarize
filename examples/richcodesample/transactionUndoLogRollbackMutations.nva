@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Transaction Undo Log Rollback Mutations Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func getValue(store, key) {
+function getValue(store, key) {
     if (!store.has(key)) {
         return "GONE"
     }
@@ -23,7 +23,7 @@ func getValue(store, key) {
     return store[key]
 }
 
-func currentValue(store, key) {
+function currentValue(store, key) {
     if (!store.has(key)) {
         return "ABSENT"
     }
@@ -33,7 +33,7 @@ func currentValue(store, key) {
     return store[key]
 }
 
-func applySet(store, log, key, newValue) {
+function applySet(store, log, key, newValue) {
     exists = 0
     oldValue = ""
     if (store.has(key) && store[key] != "TOMBSTONE") {
@@ -46,7 +46,7 @@ func applySet(store, log, key, newValue) {
     return log.size()
 }
 
-func applyDelete(store, log, key) {
+function applyDelete(store, log, key) {
     if (store.has(key) && store[key] != "TOMBSTONE") {
         oldValue = store[key]
         entry = [2, key, 1, oldValue]
@@ -59,7 +59,7 @@ func applyDelete(store, log, key) {
     return log.size()
 }
 
-func rollback(store, log) {
+function rollback(store, log) {
     undone = 0
     while (log.size() > 0) {
         entry = log[log.size() - 1]
@@ -84,7 +84,7 @@ func rollback(store, log) {
     return undone
 }
 
-func commitLog(log) {
+function commitLog(log) {
     discarded = 0
     while (log.size() > 0) {
         log.pop()

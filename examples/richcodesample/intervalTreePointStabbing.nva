@@ -9,7 +9,7 @@ ivMax = []
 ivLeft = []
 ivRight = []
 
-func newIv(lo, hi) {
+function newIv(lo, hi) {
     idx = len(ivLow)
     ivLow.push(lo)
     ivHigh.push(hi)
@@ -19,7 +19,7 @@ func newIv(lo, hi) {
     return idx
 }
 
-func insertIv(n, lo, hi) {
+function insertIv(n, lo, hi) {
     if (n == -1) { return newIv(lo, hi) }
     if (lo < ivLow[n]) {
         ivLeft[n] = insertIv(ivLeft[n], lo, hi)
@@ -30,7 +30,7 @@ func insertIv(n, lo, hi) {
     return n
 }
 
-func stabPoint(n, p, out) {
+function stabPoint(n, p, out) {
     if (n == -1) { return 0 }
     if (p > ivMax[n]) { return 0 }
     if (ivLeft[n] != -1 && ivMax[ivLeft[n]] >= p) {

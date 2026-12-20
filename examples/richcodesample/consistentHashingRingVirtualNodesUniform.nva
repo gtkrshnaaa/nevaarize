@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Consistent Hashing Ring Virtual Nodes Uniform ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -13,7 +13,7 @@ func check(cond, label) {
     return 0
 }
 
-func ringHash(x, ringSize) {
+function ringHash(x, ringSize) {
     hashVal = x % ringSize
     if (hashVal < 0) {
         hashVal = 0 - hashVal
@@ -25,7 +25,7 @@ func ringHash(x, ringSize) {
 }
 
 // Entries are [position, serverId] sorted by unique ring position.
-func ringHasPosition(entries, pos) {
+function ringHasPosition(entries, pos) {
     scanIdx = 0
     while (scanIdx < entries.size()) {
         if (entries[scanIdx][0] == pos) {
@@ -36,7 +36,7 @@ func ringHasPosition(entries, pos) {
     return 0
 }
 
-func ringInsertEntry(entries, entry) {
+function ringInsertEntry(entries, entry) {
     pos = entry[0]
     place = entries.size()
     insIdx = 0
@@ -63,7 +63,7 @@ func ringInsertEntry(entries, entry) {
     return out
 }
 
-func ringBuild(serverCount, vnodeCount, ringSize) {
+function ringBuild(serverCount, vnodeCount, ringSize) {
     entries = []
     serverLoop = 0
     while (serverLoop < serverCount) {
@@ -93,7 +93,7 @@ func ringBuild(serverCount, vnodeCount, ringSize) {
     return entries
 }
 
-func ringLookupIndex(entries, pos) {
+function ringLookupIndex(entries, pos) {
     if (entries.size() == 0) {
         return -1
     }
@@ -113,7 +113,7 @@ func ringLookupIndex(entries, pos) {
     return res
 }
 
-func ringOwnerAt(entries, pos) {
+function ringOwnerAt(entries, pos) {
     idx = ringLookupIndex(entries, pos)
     if (idx < 0) {
         return -1
@@ -121,12 +121,12 @@ func ringOwnerAt(entries, pos) {
     return entries[idx][1]
 }
 
-func ringAssign(entries, key, ringSize) {
+function ringAssign(entries, key, ringSize) {
     pos = ringHash(key, ringSize)
     return ringOwnerAt(entries, pos)
 }
 
-func ringContainsEntry(entries, pos, server) {
+function ringContainsEntry(entries, pos, server) {
     containsIdx = 0
     while (containsIdx < entries.size()) {
         if (entries[containsIdx][0] == pos && entries[containsIdx][1] == server) {
@@ -137,7 +137,7 @@ func ringContainsEntry(entries, pos, server) {
     return 0
 }
 
-func ringPositionsStrictlyIncreasing(entries) {
+function ringPositionsStrictlyIncreasing(entries) {
     posIdx = 1
     while (posIdx < entries.size()) {
         if (entries[posIdx - 1][0] >= entries[posIdx][0]) {

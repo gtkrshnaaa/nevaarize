@@ -1,6 +1,6 @@
 // Brzozowski DFA Minimization (Reverse -> Determinize -> Reverse -> Determinize)
 
-func testBrzozowskiMin() {
+function testBrzozowskiMin() {
     // 2-state minimal DFA for strings ending in '1':
     // Double reversal + determinization preserves the 2 minimal states
     states = 2

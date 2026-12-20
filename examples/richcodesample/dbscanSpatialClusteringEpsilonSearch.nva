@@ -1,6 +1,6 @@
 // DBSCAN Spatial Clustering (epsilon-neighborhood density expansion)
 
-func testDbscan() {
+function testDbscan() {
     // 5 points: (0,0), (1,0), (0,1), (10,10), (11,10) with epsSq = 2, minPts = 2
     px = [0, 1, 0, 10, 11]
     py = [0, 0, 1, 10, 10]

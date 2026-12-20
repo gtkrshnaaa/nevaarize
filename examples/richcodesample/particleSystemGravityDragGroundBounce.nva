@@ -4,7 +4,7 @@ import stdlib math as m
 
 print("=== Nevaarize Particle System Gravity Drag Ground Bounce ===")
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
@@ -12,12 +12,12 @@ func absVal(x) {
 }
 
 // Particle layout: x, y, vx, vy.
-func makeParticle(x, y, vx, vy) {
+function makeParticle(x, y, vx, vy) {
     return [x, y, vx, vy]
 }
 
 // Params layout: gravity, drag, windX, windY, restitution, groundY, dt.
-func stepParticle(p, params) {
+function stepParticle(p, params) {
     gravity = params[0]
     drag = params[1]
     windX = params[2]
@@ -52,7 +52,7 @@ func stepParticle(p, params) {
     return bounced
 }
 
-func mechanicalEnergy(p, gravity, groundY) {
+function mechanicalEnergy(p, gravity, groundY) {
     kinetic = 0.5 * (p[2] * p[2] + p[3] * p[3])
     potential = -gravity * (p[1] - groundY)
     return kinetic + potential

@@ -6,20 +6,20 @@ print("=== Nevaarize Ant Colony Optimization Pheromone Evaporation ===")
 
 failRef = [0]
 
-func check(cond, label, fails) {
+function check(cond, label, fails) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func nextRandom(state) {
+function nextRandom(state) {
     nextVal = (state[0] * 1103515245 + 12345) & 2147483647
     state[0] = nextVal
     return nextVal
 }
 
-func randUnit(state) {
+function randUnit(state) {
     return nextRandom(state) / 2147483647.0
 }
 
@@ -32,7 +32,7 @@ distMatrix = [
     [7, 3, 5, 1, 0]
 ]
 
-func tourLength(tour, dist) {
+function tourLength(tour, dist) {
     n = tour.size()
     total = 0
     i = 0
@@ -45,7 +45,7 @@ func tourLength(tour, dist) {
     return total
 }
 
-func validateTour(tour, n) {
+function validateTour(tour, n) {
     if (tour.size() != n) {
         return 0
     }
@@ -70,7 +70,7 @@ func validateTour(tour, n) {
     return 1
 }
 
-func dfsOptimalTour(cur, depth, cost, dist, n, visited, bestRef) {
+function dfsOptimalTour(cur, depth, cost, dist, n, visited, bestRef) {
     if (depth == n) {
         total = cost + dist[cur][0]
         if (total < bestRef[0]) {
@@ -89,7 +89,7 @@ func dfsOptimalTour(cur, depth, cost, dist, n, visited, bestRef) {
     }
 }
 
-func bruteForceOptimalTour(dist, n) {
+function bruteForceOptimalTour(dist, n) {
     bestRef = [1000000]
     visited = []
     i = 0
@@ -102,7 +102,7 @@ func bruteForceOptimalTour(dist, n) {
     return bestRef[0]
 }
 
-func runAco(seedVal, antCount, iterations, rho, qValue) {
+function runAco(seedVal, antCount, iterations, rho, qValue) {
     rng = [seedVal]
     n = cityCount
     tau = []

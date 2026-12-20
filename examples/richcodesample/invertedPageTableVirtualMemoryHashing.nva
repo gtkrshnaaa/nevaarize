@@ -8,7 +8,7 @@ print("=== Nevaarize Inverted Page Table Hashing Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] invertedPageTableVirtualMemoryHashing " + label)
@@ -16,7 +16,7 @@ func check(cond, label) {
     return 0
 }
 
-func removeAt(list, idx) {
+function removeAt(list, idx) {
     if (idx < 0 || idx >= list.size()) {
         return 0
     }
@@ -29,7 +29,7 @@ func removeAt(list, idx) {
     return 1
 }
 
-func hashKey(pid, vpn, buckets) {
+function hashKey(pid, vpn, buckets) {
     h = (pid * 131 + vpn * 17) % buckets
     if (h < 0) {
         h = -h
@@ -37,7 +37,7 @@ func hashKey(pid, vpn, buckets) {
     return h
 }
 
-func makeIpt(frameCount, buckets) {
+function makeIpt(frameCount, buckets) {
     anchors = []
     i = 0
     while (i < buckets) {
@@ -57,7 +57,7 @@ func makeIpt(frameCount, buckets) {
     return [anchors, owners, pages, nextFrames, buckets, frameCount]
 }
 
-func findEntry(fs, pid, vpn) {
+function findEntry(fs, pid, vpn) {
     h = hashKey(pid, vpn, fs[4])
     cur = fs[0][h]
     steps = 0
@@ -71,7 +71,7 @@ func findEntry(fs, pid, vpn) {
     return -1
 }
 
-func probeSteps(fs, pid, vpn) {
+function probeSteps(fs, pid, vpn) {
     h = hashKey(pid, vpn, fs[4])
     cur = fs[0][h]
     steps = 0
@@ -85,7 +85,7 @@ func probeSteps(fs, pid, vpn) {
     return steps
 }
 
-func insertEntry(fs, pid, vpn) {
+function insertEntry(fs, pid, vpn) {
     if (pid < 0 || vpn < 0) {
         return -1
     }
@@ -112,7 +112,7 @@ func insertEntry(fs, pid, vpn) {
     return frame
 }
 
-func removeEntry(fs, pid, vpn) {
+function removeEntry(fs, pid, vpn) {
     h = hashKey(pid, vpn, fs[4])
     cur = fs[0][h]
     prev = -1
@@ -136,7 +136,7 @@ func removeEntry(fs, pid, vpn) {
     return -1
 }
 
-func validateIpt(fs) {
+function validateIpt(fs) {
     inChain = []
     i = 0
     while (i < fs[5]) {

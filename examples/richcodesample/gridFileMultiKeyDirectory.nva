@@ -7,12 +7,12 @@ print("=== Nevaarize Grid File Multi-Key Directory ===")
 gridDir = [[0, 1], [2, 3]]
 buckets = [[], [], [], []]
 
-func gridCell(v) {
+function gridCell(v) {
     if (v < 50) { return 0 }
     return 1
 }
 
-func gridInsert(x, y, id) {
+function gridInsert(x, y, id) {
     gx = gridCell(x)
     gy = gridCell(y)
     bId = gridDir[gx][gy]

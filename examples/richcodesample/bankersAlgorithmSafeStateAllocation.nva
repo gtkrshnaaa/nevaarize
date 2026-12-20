@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Bankers Algorithm Safe State Allocation Suite ===")
 
-func copyVec(v) {
+function copyVec(v) {
     out = []
     i = 0
     while (i < v.size()) {
@@ -12,7 +12,7 @@ func copyVec(v) {
     return out
 }
 
-func copyMatrix(mat) {
+function copyMatrix(mat) {
     out = []
     i = 0
     while (i < mat.size()) {
@@ -22,7 +22,7 @@ func copyMatrix(mat) {
     return out
 }
 
-func vecEquals(a, b) {
+function vecEquals(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -36,7 +36,7 @@ func vecEquals(a, b) {
     return 1
 }
 
-func matrixEquals(a, b) {
+function matrixEquals(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -50,7 +50,7 @@ func matrixEquals(a, b) {
     return 1
 }
 
-func computeNeed(maxM, allocM) {
+function computeNeed(maxM, allocM) {
     need = []
     r = 0
     while (r < maxM.size()) {
@@ -66,7 +66,7 @@ func computeNeed(maxM, allocM) {
     return need
 }
 
-func lessOrEqual(a, b) {
+function lessOrEqual(a, b) {
     i = 0
     while (i < a.size()) {
         if (a[i] > b[i]) {
@@ -77,7 +77,7 @@ func lessOrEqual(a, b) {
     return 1
 }
 
-func addVec(a, b) {
+function addVec(a, b) {
     out = []
     i = 0
     while (i < a.size()) {
@@ -87,7 +87,7 @@ func addVec(a, b) {
     return out
 }
 
-func isSafe(avail, alloc, need, n, m) {
+function isSafe(avail, alloc, need, n, m) {
     work = copyVec(avail)
     finish = []
     i = 0
@@ -119,7 +119,7 @@ func isSafe(avail, alloc, need, n, m) {
     return [safe, seq]
 }
 
-func tryRequest(avail, alloc, need, n, m, idx, request) {
+function tryRequest(avail, alloc, need, n, m, idx, request) {
     i = 0
     while (i < m) {
         if (request[i] > need[idx][i]) {
@@ -147,7 +147,7 @@ func tryRequest(avail, alloc, need, n, m, idx, request) {
     return [1, 0, newAvail, newAlloc, newNeed]
 }
 
-func totalResources(avail, alloc, n, m) {
+function totalResources(avail, alloc, n, m) {
     total = copyVec(avail)
     r = 0
     while (r < n) {

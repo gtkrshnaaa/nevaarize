@@ -15,15 +15,15 @@ import stdlib time as t
 print("=== Nevaarize CRDT G-Set Suite ===")
 suiteStartTime = t.millis()
 
-func createGSet(label) {
+function createGSet(label) {
     return [label, [], {}]
 }
 
-func gSetHas(gset, element) {
+function gSetHas(gset, element) {
     return gset[2].has(element)
 }
 
-func gSetAdd(gset, element) {
+function gSetAdd(gset, element) {
     if (gset[2].has(element)) {
         return 0
     }
@@ -32,11 +32,11 @@ func gSetAdd(gset, element) {
     return 0
 }
 
-func gSetSize(gset) {
+function gSetSize(gset) {
     return gset[1].size()
 }
 
-func mergeGSets(left, right) {
+function mergeGSets(left, right) {
     merged = createGSet(left[0] + "+" + right[0])
     idx = 0
     while (idx < left[1].size()) {
@@ -52,7 +52,7 @@ func mergeGSets(left, right) {
 }
 
 // Element-wise equality on two G-Sets, order independent via membership
-func gSetEquals(left, right) {
+function gSetEquals(left, right) {
     if (gSetSize(left) != gSetSize(right)) {
         return 0
     }

@@ -7,14 +7,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Haversine Great Circle Distance Spherical Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func arcsinBisect(a) {
+function arcsinBisect(a) {
     if (a >= 1.0) {
         return m.PI / 2.0
     }
@@ -36,7 +36,7 @@ func arcsinBisect(a) {
     return (lo + hi) / 2.0
 }
 
-func haversineKm(lat1, lon1, lat2, lon2) {
+function haversineKm(lat1, lon1, lat2, lon2) {
     earthRadius = 6371.0
     phi1 = lat1 * m.PI / 180.0
     phi2 = lat2 * m.PI / 180.0
@@ -55,7 +55,7 @@ func haversineKm(lat1, lon1, lat2, lon2) {
     return earthRadius * central
 }
 
-func absDiff(a, b) {
+function absDiff(a, b) {
     d = a - b
     if (d < 0.0) {
         d = -d
@@ -63,7 +63,7 @@ func absDiff(a, b) {
     return d
 }
 
-func near(a, b, tol) {
+function near(a, b, tol) {
     if (absDiff(a, b) <= tol) {
         return 1
     }

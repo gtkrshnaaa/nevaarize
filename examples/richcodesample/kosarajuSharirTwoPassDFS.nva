@@ -9,7 +9,7 @@ rev = [[2], [0], [1], [2], [3]]
 vis = [0, 0, 0, 0, 0]
 order = []
 
-func dfs1(u) {
+function dfs1(u) {
     vis[u] = 1
     neighbors = adj[u]
     idx = 0
@@ -21,7 +21,7 @@ func dfs1(u) {
     order.push(u)
 }
 
-func dfs2(u, comp) {
+function dfs2(u, comp) {
     vis[u] = 1
     comp.push(u)
     neighbors = rev[u]

@@ -1,10 +1,10 @@
 // Quotient Filter (fingerprint-based compact hash filter)
 
-func qfHash(key) {
+function qfHash(key) {
     return (key * 2654435761) % 65536
 }
 
-func createQuotientFilter(qBits) {
+function createQuotientFilter(qBits) {
     size = 1
     i = 0
     while (i < qBits) {
@@ -21,7 +21,7 @@ func createQuotientFilter(qBits) {
     return [slots, size, qBits]
 }
 
-func insertQF(qf, key) {
+function insertQF(qf, key) {
     slots = qf[0]
     size = qf[1]
     h = qfHash(key)
@@ -40,7 +40,7 @@ func insertQF(qf, key) {
     return false
 }
 
-func lookupQF(qf, key) {
+function lookupQF(qf, key) {
     slots = qf[0]
     size = qf[1]
     h = qfHash(key)

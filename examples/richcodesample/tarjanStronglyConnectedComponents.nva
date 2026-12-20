@@ -19,7 +19,7 @@ import stdlib time as t
 print("=== Nevaarize Tarjan Strongly Connected Components Algorithm Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -29,14 +29,14 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func createGraph(numNodes) {
+function createGraph(numNodes) {
     adj = []
     i = 0
     while (i < numNodes) {
@@ -46,12 +46,12 @@ func createGraph(numNodes) {
     return [numNodes, adj]
 }
 
-func addDirectedEdge(graph, u, v) {
+function addDirectedEdge(graph, u, v) {
     adj = graph[1]
     adj[u].push(v)
 }
 
-func computeTarjanScc(graph) {
+function computeTarjanScc(graph) {
     numNodes = graph[0]
     adj = graph[1]
 
@@ -144,7 +144,7 @@ func computeTarjanScc(graph) {
     return [sccCount, sccId, sccSizes, sccRoots, sccMembers, disc, lowLink]
 }
 
-func buildCondensationDag(graph, sccResult) {
+function buildCondensationDag(graph, sccResult) {
     numNodes = graph[0]
     adj = graph[1]
     sccCount = sccResult[0]
@@ -186,7 +186,7 @@ func buildCondensationDag(graph, sccResult) {
     return [sccCount, dagAdj, dagInDegree, dagEdgeCount]
 }
 
-func verifyCondensationAcyclicity(dagData) {
+function verifyCondensationAcyclicity(dagData) {
     sccCount = dagData[0]
     dagAdj = dagData[1]
     dagInDegree = dagData[2]
@@ -229,7 +229,7 @@ func verifyCondensationAcyclicity(dagData) {
     return processedCount == sccCount
 }
 
-func checkSubgraphReachability(graph, compMembers) {
+function checkSubgraphReachability(graph, compMembers) {
     compSize = compMembers.size()
     if (compSize <= 1) {
         return true
@@ -280,7 +280,7 @@ func checkSubgraphReachability(graph, compMembers) {
     return true
 }
 
-func verifyTarjanInvariants(graph, sccResult) {
+function verifyTarjanInvariants(graph, sccResult) {
     numNodes = graph[0]
     sccCount = sccResult[0]
     sccId = sccResult[1]
@@ -348,7 +348,7 @@ func verifyTarjanInvariants(graph, sccResult) {
     return true
 }
 
-func runTarjanTestCase(testId, testName, numNodes, edgesFlat, expectedSccCount, expectedSizes) {
+function runTarjanTestCase(testId, testName, numNodes, edgesFlat, expectedSccCount, expectedSizes) {
     print("Running Test Case", testId, ":", testName)
     graph = createGraph(numNodes)
 

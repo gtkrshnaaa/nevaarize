@@ -1,6 +1,6 @@
 // Circle-Polygon Intersection Area (quarter-circle in unit square)
 
-func testCirclePolyArea() {
+function testCirclePolyArea() {
     // Circle centered at (0,0) radius 2, intersected with [0,2]x[0,2]
     // Exact intersection area = (pi * 2^2) / 4 = pi
     pi = 3.14159265

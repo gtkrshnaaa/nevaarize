@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Loop Peeling Boundary Optimization Suite ===")
 
-func evalExprLoop(expr, state) {
+function evalExprLoop(expr, state) {
     op = expr[0]
     if (op == "const") {
         return expr[1]
@@ -23,7 +23,7 @@ func evalExprLoop(expr, state) {
     return 0
 }
 
-func execStmts(stmts, state, guardCount) {
+function execStmts(stmts, state, guardCount) {
     i = 0
     while (i < stmts.size()) {
         st = stmts[i]
@@ -65,7 +65,7 @@ func execStmts(stmts, state, guardCount) {
     return 0
 }
 
-func runOriginal(body, n) {
+function runOriginal(body, n) {
     state = {"i": 0, "n": n, "acc": 0, "log": []}
     gc = [0]
     i = 0
@@ -77,7 +77,7 @@ func runOriginal(body, n) {
     return [state["acc"], state["log"], gc[0]]
 }
 
-func runPeeled(peeled, n) {
+function runPeeled(peeled, n) {
     state = {"i": 0, "n": n, "acc": 0, "log": []}
     gc = [0]
     if (n > 0) {
@@ -99,7 +99,7 @@ func runPeeled(peeled, n) {
     return [state["acc"], state["log"], gc[0]]
 }
 
-func appendStmts(out, arr) {
+function appendStmts(out, arr) {
     i = 0
     while (i < arr.size()) {
         out.push(arr[i])
@@ -108,7 +108,7 @@ func appendStmts(out, arr) {
     return 0
 }
 
-func specializeStmts(stmts, resolveFirst, firstVal, resolveLast, lastVal) {
+function specializeStmts(stmts, resolveFirst, firstVal, resolveLast, lastVal) {
     out = []
     i = 0
     while (i < stmts.size()) {
@@ -156,14 +156,14 @@ func specializeStmts(stmts, resolveFirst, firstVal, resolveLast, lastVal) {
     return out
 }
 
-func peelLoop(body) {
+function peelLoop(body) {
     prologue = specializeStmts(body, 1, 1, 0, 0)
     core = specializeStmts(body, 1, 0, 1, 0)
     epilogue = specializeStmts(body, 1, 0, 1, 1)
     return [prologue, core, epilogue]
 }
 
-func countGuards(stmts) {
+function countGuards(stmts) {
     count = 0
     i = 0
     while (i < stmts.size()) {
@@ -177,7 +177,7 @@ func countGuards(stmts) {
     return count
 }
 
-func arrayEqual(a, b) {
+function arrayEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -193,7 +193,7 @@ func arrayEqual(a, b) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

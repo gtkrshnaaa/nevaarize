@@ -5,7 +5,7 @@ print("=== Nevaarize Hash Map Degenerate Collision Stress ===")
 
 alphabet = "abcdefghijklmnopqrstuvwxyz"
 
-func bucketFor(lookupKey) {
+function bucketFor(lookupKey) {
     charPosition = s.indexOf(alphabet, s.charAt(lookupKey, 0))
     if (charPosition < 0) {
         charPosition = 0
@@ -13,7 +13,7 @@ func bucketFor(lookupKey) {
     return charPosition % 16
 }
 
-func createHashMap() {
+function createHashMap() {
     mapSlots = []
     slotIdx = 0
     while (slotIdx < 16) {
@@ -23,7 +23,7 @@ func createHashMap() {
     return mapSlots
 }
 
-func mapInsert(tableRef, entryKey, entryValue, counterBox) {
+function mapInsert(tableRef, entryKey, entryValue, counterBox) {
     foundSlot = bucketFor(entryKey)
     chain = tableRef[foundSlot]
     chainIdx = 0
@@ -39,7 +39,7 @@ func mapInsert(tableRef, entryKey, entryValue, counterBox) {
     return foundSlot
 }
 
-func mapGet(tableRef, entryKey, counterBox) {
+function mapGet(tableRef, entryKey, counterBox) {
     foundSlot = bucketFor(entryKey)
     chain = tableRef[foundSlot]
     chainIdx = 0

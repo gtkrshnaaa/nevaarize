@@ -8,13 +8,13 @@ import stdlib time as t
 print("=== Nevaarize Simulated Annealing TSP Solver ===")
 startTime = t.millis()
 
-func calcDist(x1, y1, x2, y2) {
+function calcDist(x1, y1, x2, y2) {
     dx = x1 - x2
     dy = y1 - y2
     return m.Sqrt(dx * dx + dy * dy)
 }
 
-func calcTourDistance(tour, numCities, cx, cy) {
+function calcTourDistance(tour, numCities, cx, cy) {
     total = 0.0
     i = 0
     while (i < numCities) {
@@ -26,7 +26,7 @@ func calcTourDistance(tour, numCities, cx, cy) {
     return total
 }
 
-func reverseSubsegment(tour, startIdx, endIdx) {
+function reverseSubsegment(tour, startIdx, endIdx) {
     left = startIdx
     right = endIdx
     while (left < right) {
@@ -38,7 +38,7 @@ func reverseSubsegment(tour, startIdx, endIdx) {
     }
 }
 
-func nextRand(seed) {
+function nextRand(seed) {
     s = (seed[0] * 1103515245 + 12345) & 2147483647
     seed[0] = s
     return s

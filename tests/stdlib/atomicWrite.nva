@@ -3,7 +3,7 @@ import stdlib system as sys
 
 failures = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("[FAIL] atomicWrite", label)

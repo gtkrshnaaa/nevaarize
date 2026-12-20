@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Ridge regression (L2-regularized normal equations) for 2 features: (X^T X + lam*I) w = X^T y
-func ridgeSolve(X, y, lam) {
+function ridgeSolve(X, y, lam) {
     n = X.length()
     a00 = lam
     a01 = 0.0

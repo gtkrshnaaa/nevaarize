@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Counting Semaphore Atomic Acquire Release Suite ===")
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     i = idx
     while (i < arr.size() - 1) {
         arr[i] = arr[i + 1]
@@ -15,11 +15,11 @@ func removeAt(arr, idx) {
 
 // Semaphore layout: 0 permits, 1 max permits, 2 wait queue,
 // 3 acquire count, 4 release count, 5 blocked count, 6 overflow count
-func createCountingSemaphore(initialPermits) {
+function createCountingSemaphore(initialPermits) {
     return [initialPermits, initialPermits, [], 0, 0, 0, 0]
 }
 
-func semAcquire(sem, pid) {
+function semAcquire(sem, pid) {
     if (sem[0] > 0 && sem[2].size() == 0) {
         sem[0] = sem[0] - 1
         sem[3] = sem[3] + 1
@@ -31,7 +31,7 @@ func semAcquire(sem, pid) {
 }
 
 // Returns woken pid on handoff, -1 when permit returns to pool, -2 on overflow
-func semRelease(sem) {
+function semRelease(sem) {
     q = sem[2]
     if (q.size() > 0) {
         woken = q[0]
@@ -49,7 +49,7 @@ func semRelease(sem) {
     return -2
 }
 
-func createSemWorld(numProcs, requestsPerProc, csHolds, startDelays) {
+function createSemWorld(numProcs, requestsPerProc, csHolds, startDelays) {
     pc = []
     remaining = []
     csHoldCurrent = []
@@ -75,7 +75,7 @@ func createSemWorld(numProcs, requestsPerProc, csHolds, startDelays) {
 }
 
 // Internal states: 0 idle, 2 waiting for permit, 3 holding permit in critical section, 4 done
-func semStep(sem, world, pid, tick) {
+function semStep(sem, world, pid, tick) {
     pc = world[0]
     remaining = world[1]
     csHoldCurrent = world[2]
@@ -146,7 +146,7 @@ func semStep(sem, world, pid, tick) {
     return 0
 }
 
-func runSemaphoreSimulation(numProcs, maxPermits, requestsPerProc, csHolds, startDelays) {
+function runSemaphoreSimulation(numProcs, maxPermits, requestsPerProc, csHolds, startDelays) {
     sem = createCountingSemaphore(maxPermits)
     world = createSemWorld(numProcs, requestsPerProc, csHolds, startDelays)
     pc = world[0]

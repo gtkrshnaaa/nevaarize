@@ -1,6 +1,6 @@
 // UTF-16 Surrogate Pair Encoder/Decoder (BMP & supplementary plane U+10000..U+10FFFF)
 
-func testUtf16Surrogate() {
+function testUtf16Surrogate() {
     // U+1F600 (128512) -> high 0xD83D (55357), low 0xDE00 (56832)
     cp = 128512
     u = cp - 65536

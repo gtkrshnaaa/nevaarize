@@ -1,6 +1,6 @@
 // Paillier Additive Homomorphic Encryption
 
-func modInvPai(a, m) {
+function modInvPai(a, m) {
     t = 0
     newT = 1
     r = m
@@ -19,7 +19,7 @@ func modInvPai(a, m) {
     return t
 }
 
-func modPowPai(base, exp, mod) {
+function modPowPai(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -39,11 +39,11 @@ lam = (p - 1) * (q - 1)
 g = n + 1
 mu = modInvPai(lam, n)
 
-func encryptPai(m, r) {
+function encryptPai(m, r) {
     return (modPowPai(g, m, n2) * modPowPai(r, n, n2)) % n2
 }
 
-func decryptPai(c) {
+function decryptPai(c) {
     u = modPowPai(c, lam, n2)
     lVal = (u - 1) / n
     return (lVal * mu) % n

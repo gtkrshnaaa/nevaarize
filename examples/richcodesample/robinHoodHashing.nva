@@ -1,10 +1,10 @@
 // Robin Hood Hashing (open addressing with probe-distance stealing)
 
-func rhHash(key, cap) {
+function rhHash(key, cap) {
     return (key * 2654435761) % cap
 }
 
-func createRobinHood(cap) {
+function createRobinHood(cap) {
     keys = []
     dists = []
     i = 0
@@ -16,7 +16,7 @@ func createRobinHood(cap) {
     return [keys, dists, cap]
 }
 
-func insertRobinHood(ht, key) {
+function insertRobinHood(ht, key) {
     keys = ht[0]
     dists = ht[1]
     cap = ht[2]
@@ -46,7 +46,7 @@ func insertRobinHood(ht, key) {
     return false
 }
 
-func lookupRobinHood(ht, key) {
+function lookupRobinHood(ht, key) {
     keys = ht[0]
     dists = ht[1]
     cap = ht[2]

@@ -7,14 +7,14 @@ print("=== Nevaarize Float Negative Zero Suite ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func zeroSignBit(value) {
+function zeroSignBit(value) {
     reciprocal = 1.0 / value
     if (reciprocal < 0.0) {
         return 1

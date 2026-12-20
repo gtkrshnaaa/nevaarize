@@ -1,6 +1,6 @@
 // Modular Inverse via Extended Euclidean Algorithm
 
-func modInv(a, m) {
+function modInv(a, m) {
     m0 = m
     x0 = 0
     x1 = 1
@@ -17,7 +17,7 @@ func modInv(a, m) {
     return x1
 }
 
-func testModInv() {
+function testModInv() {
     // inv(3, 11) = 4, inv(17, 3120) = 2753
     if (modInv(3, 11) == 4 and modInv(17, 3120) == 2753) {
         print("PASS: modInverseExtendedEuclidean")

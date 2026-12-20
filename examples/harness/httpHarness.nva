@@ -2,7 +2,7 @@ import stdlib http as http
 import stdlib json as j
 import stdlib harness as h
 
-func handleRpc(req) {
+function handleRpc(req) {
     bodyText = req["body"]
     if (j.IsValid(bodyText) == 0) {
         return j.Stringify({"jsonrpc": "2.0", "id": 0, "error": {"code": -32700, "message": j.LastError()}})

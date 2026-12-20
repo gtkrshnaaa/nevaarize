@@ -1,6 +1,6 @@
 // Knuth-Morris-Pratt (KMP) Prefix Failure Table & Search
 
-func testKmp() {
+function testKmp() {
     // Pattern: [1, 2, 1, 2, 3] -> pi = [0, 0, 1, 2, 0]
     pat = [1, 2, 1, 2, 3]
     m = 5

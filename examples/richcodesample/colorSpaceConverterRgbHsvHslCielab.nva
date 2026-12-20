@@ -6,28 +6,28 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Color Space Converter RGB HSV HSL CIELAB ===")
 
-func absF(x) {
+function absF(x) {
     if (x < 0.0) { return -x }
     return x
 }
 
-func minF(a, b) {
+function minF(a, b) {
     if (a < b) { return a }
     return b
 }
 
-func maxF(a, b) {
+function maxF(a, b) {
     if (a > b) { return a }
     return b
 }
 
-func clampF(x, lo, hi) {
+function clampF(x, lo, hi) {
     if (x < lo) { return lo }
     if (x > hi) { return hi }
     return x
 }
 
-func fifthRootPositive(x) {
+function fifthRootPositive(x) {
     if (x <= 0.0) { return 0.0 }
     y = 1.0
     rootIter = 0
@@ -39,7 +39,7 @@ func fifthRootPositive(x) {
     return y
 }
 
-func cubeRootPositive(x) {
+function cubeRootPositive(x) {
     if (x <= 0.0) { return 0.0 }
     y = 1.0
     rootIter = 0
@@ -50,13 +50,13 @@ func cubeRootPositive(x) {
     return y
 }
 
-func pow24(c) {
+function pow24(c) {
     if (c <= 0.0) { return 0.0 }
     c2 = c * c
     return c2 * fifthRootPositive(c2)
 }
 
-func inversePow24(c) {
+function inversePow24(c) {
     if (c <= 0.0) { return 0.0 }
     if (c >= 1.0) { return 1.0 }
     lo = 0.0
@@ -74,7 +74,7 @@ func inversePow24(c) {
     return (lo + hi) / 2.0
 }
 
-func linearizeChannel(c) {
+function linearizeChannel(c) {
     if (c <= 0.04045) {
         return c / 12.92
     }
@@ -82,14 +82,14 @@ func linearizeChannel(c) {
     return pow24(compensated)
 }
 
-func encodeChannel(c) {
+function encodeChannel(c) {
     if (c <= 0.0031308) {
         return 12.92 * c
     }
     return 1.055 * inversePow24(c) - 0.055
 }
 
-func hueFromRgb(r, g, b, maxC, delta) {
+function hueFromRgb(r, g, b, maxC, delta) {
     if (delta == 0.0) { return 0.0 }
     h = 0.0
     if (maxC == r) {
@@ -104,14 +104,14 @@ func hueFromRgb(r, g, b, maxC, delta) {
     return h
 }
 
-func normalizeHue(h) {
+function normalizeHue(h) {
     out = h
     if (out < 0.0) { out = out + 360.0 }
     if (out >= 360.0) { out = out - 360.0 }
     return out
 }
 
-func rgbToHsv(rv, gv, bv) {
+function rgbToHsv(rv, gv, bv) {
     r = rv / 255.0
     g = gv / 255.0
     b = bv / 255.0
@@ -124,7 +124,7 @@ func rgbToHsv(rv, gv, bv) {
     return [h, s, maxC]
 }
 
-func rgbToHsl(rv, gv, bv) {
+function rgbToHsl(rv, gv, bv) {
     r = rv / 255.0
     g = gv / 255.0
     b = bv / 255.0
@@ -141,7 +141,7 @@ func rgbToHsl(rv, gv, bv) {
     return [h, s, l]
 }
 
-func chromaX(hp, c) {
+function chromaX(hp, c) {
     if (hp < 1.0) { return c * hp }
     if (hp < 2.0) { return c * (2.0 - hp) }
     if (hp < 3.0) { return c * (hp - 2.0) }
@@ -150,7 +150,7 @@ func chromaX(hp, c) {
     return c * (6.0 - hp)
 }
 
-func sectorRgb(h, c, m) {
+function sectorRgb(h, c, m) {
     hp = h / 60.0
     x = chromaX(hp, c)
     r1 = 0.0
@@ -181,28 +181,28 @@ func sectorRgb(h, c, m) {
     return [outR, outG, outB]
 }
 
-func hsvToRgb(h, s, v) {
+function hsvToRgb(h, s, v) {
     hh = normalizeHue(h)
     c = v * s
     m = v - c
     return sectorRgb(hh, c, m)
 }
 
-func hslToRgb(h, s, l) {
+function hslToRgb(h, s, l) {
     hh = normalizeHue(h)
     c = (1.0 - absF(2.0 * l - 1.0)) * s
     m = l - c / 2.0
     return sectorRgb(hh, c, m)
 }
 
-func labF(tVal) {
+function labF(tVal) {
     if (tVal > 0.008856) {
         return cubeRootPositive(tVal)
     }
     return 7.787 * tVal + 16.0 / 116.0
 }
 
-func labInvF(tVal) {
+function labInvF(tVal) {
     cube = tVal * tVal * tVal
     if (cube > 0.008856) {
         return cube
@@ -210,7 +210,7 @@ func labInvF(tVal) {
     return (tVal - 16.0 / 116.0) / 7.787
 }
 
-func rgbToLab(rv, gv, bv) {
+function rgbToLab(rv, gv, bv) {
     rLin = linearizeChannel(rv / 255.0)
     gLin = linearizeChannel(gv / 255.0)
     bLin = linearizeChannel(bv / 255.0)
@@ -226,7 +226,7 @@ func rgbToLab(rv, gv, bv) {
     return [lVal, aVal, bVal]
 }
 
-func labToRgb(lVal, aVal, bVal) {
+function labToRgb(lVal, aVal, bVal) {
     fy = (lVal + 16.0) / 116.0
     fx = fy + aVal / 500.0
     fz = fy - bVal / 200.0

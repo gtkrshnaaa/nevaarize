@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Loop-Invariant Code Motion (LICM): hoist invariant instructions to loop preheader
 // Instr: [dst, op1, op2]; loopDefs: variables modified inside loop
-func isModified(v, loopDefs) {
+function isModified(v, loopDefs) {
     i = 0
     while (i < loopDefs.length()) {
         if (loopDefs[i] == v) { return 1 }
@@ -11,7 +11,7 @@ func isModified(v, loopDefs) {
     return 0
 }
 
-func licmHoist(instrs, loopDefs) {
+function licmHoist(instrs, loopDefs) {
     hoisted = []
     inLoop = []
     i = 0

@@ -9,14 +9,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize CLOCK-Pro Hot Cold Page Replacement Suite ===")
 
 failureCount = [0]
-func check(pCond, pMsg) {
+function check(pCond, pMsg) {
     if (!pCond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", pMsg)
     }
 }
 
-func shiftRemove(pArr, pIdx) {
+function shiftRemove(pArr, pIdx) {
     srLen = pArr.size()
     srJ = pIdx
     while (srJ < srLen - 1) {
@@ -26,7 +26,7 @@ func shiftRemove(pArr, pIdx) {
     pArr.pop()
 }
 
-func createClockPro(pCap) {
+function createClockPro(pCap) {
     ccKey = []
     ccState = []
     ccRef = []
@@ -40,7 +40,7 @@ func createClockPro(pCap) {
     return [pCap, ccKey, ccState, ccRef, [], [], 0, 0, 0, 0, 0, 0, 0, {}, 0]
 }
 
-func findIndex(pArr, pVal) {
+function findIndex(pArr, pVal) {
     fiIdx = 0
     while (fiIdx < pArr.size()) {
         if (pArr[fiIdx] == pVal) {
@@ -51,7 +51,7 @@ func findIndex(pArr, pVal) {
     return -1
 }
 
-func addGhost(pCache, pPage) {
+function addGhost(pCache, pPage) {
     agGhosts = pCache[5]
     agGhosts.push(pPage)
     if (agGhosts.size() > pCache[0]) {
@@ -59,7 +59,7 @@ func addGhost(pCache, pPage) {
     }
 }
 
-func evictVictim(pCache) {
+function evictVictim(pCache) {
     if (pCache[7] < pCache[0]) {
         return 0
     }
@@ -104,7 +104,7 @@ func evictVictim(pCache) {
     return 0
 }
 
-func clockProAccess(pCache, pPage) {
+function clockProAccess(pCache, pPage) {
     caHot = pCache[4]
     caHIdx = findIndex(caHot, pPage)
     if (caHIdx >= 0) {
@@ -171,7 +171,7 @@ func clockProAccess(pCache, pPage) {
     return 0
 }
 
-func isHotCache(pCache, pPage) {
+function isHotCache(pCache, pPage) {
     ihIdx = findIndex(pCache[4], pPage)
     if (ihIdx >= 0) {
         return 1
@@ -179,7 +179,7 @@ func isHotCache(pCache, pPage) {
     return 0
 }
 
-func isColdResident(pCache, pPage) {
+function isColdResident(pCache, pPage) {
     icMap = pCache[13]
     if (icMap.has(pPage) && icMap[pPage] >= 0) {
         icS = icMap[pPage]
@@ -190,7 +190,7 @@ func isColdResident(pCache, pPage) {
     return 0
 }
 
-func isGhostCache(pCache, pPage) {
+function isGhostCache(pCache, pPage) {
     igIdx = findIndex(pCache[5], pPage)
     if (igIdx >= 0) {
         return 1
@@ -198,7 +198,7 @@ func isGhostCache(pCache, pPage) {
     return 0
 }
 
-func clockProInvariantsOk(pCache) {
+function clockProInvariantsOk(pCache) {
     ciCap = pCache[0]
     if (ciCap < 1) {
         return 0

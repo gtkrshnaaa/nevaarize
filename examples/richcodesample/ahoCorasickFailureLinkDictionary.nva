@@ -1,6 +1,6 @@
 // Aho-Corasick Failure Link Dictionary (multi-pattern automaton)
 
-func testAhoCorasick() {
+function testAhoCorasick() {
     // Patterns over {0, 1}: P0=[0,1], P1=[1,0]
     // States: 0 (root), 1 ('0'), 2 ('01', out P0), 3 ('1'), 4 ('10', out P1)
     // Fail links: fail[1]=0, fail[3]=0, fail[2]=3, fail[4]=1

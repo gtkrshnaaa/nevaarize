@@ -6,7 +6,7 @@ print("=== Nevaarize Defunctionalization Transform ===")
 // ["num", n], ["var", name], ["lam", param, body], ["app", fn, arg]
 // ["add", a, b], ["sub", a, b], ["mul", a, b], ["ifZero", cond, thenExpr, elseExpr]
 
-func cloneMap(src) {
+function cloneMap(src) {
     out = {}
     keys = src.keys()
     i = 0
@@ -18,40 +18,40 @@ func cloneMap(src) {
     return out
 }
 
-func defNum(value) {
+function defNum(value) {
     return ["num", value]
 }
 
-func defVar(name) {
+function defVar(name) {
     return ["var", name]
 }
 
-func defLam(param, body) {
+function defLam(param, body) {
     return ["lam", param, body]
 }
 
-func defApp(fn, arg) {
+function defApp(fn, arg) {
     return ["app", fn, arg]
 }
 
-func defAdd(left, right) {
+function defAdd(left, right) {
     return ["add", left, right]
 }
 
-func defSub(left, right) {
+function defSub(left, right) {
     return ["sub", left, right]
 }
 
-func defMul(left, right) {
+function defMul(left, right) {
     return ["mul", left, right]
 }
 
-func defIfZero(cond, thenExpr, elseExpr) {
+function defIfZero(cond, thenExpr, elseExpr) {
     return ["ifZero", cond, thenExpr, elseExpr]
 }
 
 // Higher order interpreter with first class closures
-func evalHigher(expr, env) {
+function evalHigher(expr, env) {
     kind = expr[0]
     if (kind == "num") {
         return expr[1]
@@ -97,7 +97,7 @@ func evalHigher(expr, env) {
     return 0
 }
 
-func addFreeVar(expr, bound, seen, out) {
+function addFreeVar(expr, bound, seen, out) {
     kind = expr[0]
     if (kind == "var") {
         name = expr[1]
@@ -122,7 +122,7 @@ func addFreeVar(expr, bound, seen, out) {
 
 // Transforms lambdas into first order constructors ["makeClo", id, freeVars]
 // and collects lambda definitions into lambdas[id] = ["dlam", param, body]
-func transformDefun(expr, lambdas) {
+function transformDefun(expr, lambdas) {
     kind = expr[0]
     if (kind == "lam") {
         id = lambdas.size()
@@ -149,7 +149,7 @@ func transformDefun(expr, lambdas) {
 }
 
 // First order interpreter: closure values are pure data ["dclo", id, capturedEnv]
-func evalDefun(expr, env, lambdas) {
+function evalDefun(expr, env, lambdas) {
     kind = expr[0]
     if (kind == "num") {
         return expr[1]
@@ -207,7 +207,7 @@ func evalDefun(expr, env, lambdas) {
     return 0
 }
 
-func countTag(expr, tag) {
+function countTag(expr, tag) {
     kind = expr[0]
     count = 0
     if (kind == tag) {
@@ -223,7 +223,7 @@ func countTag(expr, tag) {
     return count
 }
 
-func countCaptured(expr) {
+function countCaptured(expr) {
     kind = expr[0]
     count = 0
     if (kind == "makeClo") {
@@ -236,7 +236,7 @@ func countCaptured(expr) {
     return count
 }
 
-func countCapturedInProgram(transformed, lambdas) {
+function countCapturedInProgram(transformed, lambdas) {
     count = countCaptured(transformed)
     i = 0
     while (i < lambdas.size()) {
@@ -247,7 +247,7 @@ func countCapturedInProgram(transformed, lambdas) {
     return count
 }
 
-func countTagInProgram(transformed, lambdas, tag) {
+function countTagInProgram(transformed, lambdas, tag) {
     count = countTag(transformed, tag)
     i = 0
     while (i < lambdas.size()) {
@@ -258,7 +258,7 @@ func countTagInProgram(transformed, lambdas, tag) {
     return count
 }
 
-func checkCase(condition, label) {
+function checkCase(condition, label) {
     if (condition) {
         print("  ok:", label)
         return 0

@@ -1,6 +1,6 @@
 // Runge-Kutta-Fehlberg (RKF45) Adaptive Step ODE Solver for dy/dt = -y, y(0) = 1
 
-func fODE(t, y) {
+function fODE(t, y) {
     return -y
 }
 

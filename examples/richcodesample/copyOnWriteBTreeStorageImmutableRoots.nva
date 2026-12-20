@@ -9,7 +9,7 @@ print("=== Nevaarize Copy on Write B Tree Immutable Roots Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] copyOnWriteBTreeStorageImmutableRoots " + label)
@@ -17,13 +17,13 @@ func check(cond, label) {
     return 0
 }
 
-func pushNode(store, node) {
+function pushNode(store, node) {
     id = store.size()
     store.push(node)
     return id
 }
 
-func copyRange(arr, start, end) {
+function copyRange(arr, start, end) {
     out = []
     i = start
     while (i < end) {
@@ -33,7 +33,7 @@ func copyRange(arr, start, end) {
     return out
 }
 
-func insertAt(arr, idx, val) {
+function insertAt(arr, idx, val) {
     arr.push(0)
     j = arr.size() - 1
     while (j > idx) {
@@ -43,13 +43,13 @@ func insertAt(arr, idx, val) {
     arr[idx] = val
 }
 
-func createBTree() {
+function createBTree() {
     store = []
     root = pushNode(store, [1, [], [], []])
     return [store, root]
 }
 
-func btreePut(tree, key, value) {
+function btreePut(tree, key, value) {
     store = tree[0]
     pathNodes = []
     pathIdx = []
@@ -144,7 +144,7 @@ func btreePut(tree, key, value) {
     return tree[1]
 }
 
-func btreeGetAt(store, rootId, key) {
+function btreeGetAt(store, rootId, key) {
     cur = rootId
     steps = 0
     while (steps <= store.size()) {
@@ -177,11 +177,11 @@ func btreeGetAt(store, rootId, key) {
     return -1
 }
 
-func btreeGet(tree, key) {
+function btreeGet(tree, key) {
     return btreeGetAt(tree[0], tree[1], key)
 }
 
-func collectLeafKeys(store, rootId) {
+function collectLeafKeys(store, rootId) {
     keysOut = []
     queue = [rootId]
     head = 0
@@ -223,7 +223,7 @@ func collectLeafKeys(store, rootId) {
     return keysOut
 }
 
-func validateRoot(store, rootId) {
+function validateRoot(store, rootId) {
     qNode = [rootId]
     qLower = [-1000000]
     qUpper = [1000000]
@@ -307,7 +307,7 @@ func validateRoot(store, rootId) {
     return 1
 }
 
-func reachableNodes(store, rootId) {
+function reachableNodes(store, rootId) {
     seen = []
     i = 0
     while (i < store.size()) {

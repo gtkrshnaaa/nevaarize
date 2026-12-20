@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Belady Optimal Future Page Replacement Model Suite ===")
 
 failureCount = [0]
-func check(pCond, pMsg) {
+function check(pCond, pMsg) {
     if (!pCond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", pMsg)
     }
 }
 
-func shiftRemove(pArr, pIdx) {
+function shiftRemove(pArr, pIdx) {
     srLen = pArr.size()
     srJ = pIdx
     while (srJ < srLen - 1) {
@@ -23,7 +23,7 @@ func shiftRemove(pArr, pIdx) {
     pArr.pop()
 }
 
-func nextUseDistance(pRefs, pPos, pPage) {
+function nextUseDistance(pRefs, pPos, pPage) {
     nuN = pRefs.size()
     nuJ = pPos + 1
     while (nuJ < nuN) {
@@ -35,7 +35,7 @@ func nextUseDistance(pRefs, pPos, pPage) {
     return nuN + pPos + 1
 }
 
-func simulateBelady(pRefs, pCap) {
+function simulateBelady(pRefs, pCap) {
     sbFrames = []
     sbI = 0
     while (sbI < pCap) {
@@ -96,7 +96,7 @@ func simulateBelady(pRefs, pCap) {
     return [sbFaults, sbHits, sbEvictions, sbEvictionTrace, sbFaultTrace]
 }
 
-func simulateFifo(pRefs, pCap) {
+function simulateFifo(pRefs, pCap) {
     sfFrames = []
     sfI = 0
     while (sfI < pCap) {
@@ -135,7 +135,7 @@ func simulateFifo(pRefs, pCap) {
     return [sfFaults, sfHits]
 }
 
-func simulateLru(pRefs, pCap) {
+function simulateLru(pRefs, pCap) {
     slOrder = []
     slFaults = 0
     slHits = 0
@@ -166,7 +166,7 @@ func simulateLru(pRefs, pCap) {
     return [slFaults, slHits]
 }
 
-func nextRand(pState) {
+function nextRand(pState) {
     nrS = pState[0]
     nrS = (nrS * 1103515245 + 12345) % 2147483648
     if (nrS < 0) {

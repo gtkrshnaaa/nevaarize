@@ -4,12 +4,12 @@ import stdlib time as t
 print("=== Nevaarize Two-way DFA Tape Scan ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func runTwoWayDfa(tokens, nextTable, moveTable, maxSteps, stats) {
+function runTwoWayDfa(tokens, nextTable, moveTable, maxSteps, stats) {
     inputLen = tokens.size()
     tape = [0]
     i = 0

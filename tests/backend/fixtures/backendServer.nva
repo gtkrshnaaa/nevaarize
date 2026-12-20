@@ -2,7 +2,7 @@ import stdlib http as http
 import stdlib harness as h
 import stdlib system as sys
 
-func handleEcho(req) {
+function handleEcho(req) {
     h.metricAdd("http_requests_total", 1)
     q = req["query"]
     hdr = req["headers"]
@@ -16,23 +16,23 @@ func handleEcho(req) {
     return http.Response(201, {"X-Service": "nevaarize", "Content-Type": "application/json"}, out)
 }
 
-func handleText(req) {
+function handleText(req) {
     return http.Response(200, {"Content-Type": "text/plain"}, "plain-ok")
 }
 
-func handleThrow(req) {
+function handleThrow(req) {
     throw req["body"]
 }
 
-func handleMetrics(req) {
+function handleMetrics(req) {
     return http.Response(200, {"Content-Type": "text/plain; version=0.0.4"}, h.metricRender())
 }
 
-func handleStatus(req) {
+function handleStatus(req) {
     return http.Response(204, {"X-Custom": "empty"}, "")
 }
 
-func handleHealth(req) {
+function handleHealth(req) {
     return "ok"
 }
 

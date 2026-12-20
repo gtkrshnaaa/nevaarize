@@ -1,12 +1,12 @@
 // Relative Neighborhood Graph (empty lune condition)
 
-func distSq(ax, ay, bx, by) {
+function distSq(ax, ay, bx, by) {
     dx = ax - bx
     dy = ay - by
     return dx * dx + dy * dy
 }
 
-func testRng() {
+function testRng() {
     // Points: (0,0), (4,0), (2,1)
     // (0,0)-(4,0) has d^2=16, while (2,1) has d^2=5 to both -> inside lune, so edge excluded
     px = [0, 4, 2]

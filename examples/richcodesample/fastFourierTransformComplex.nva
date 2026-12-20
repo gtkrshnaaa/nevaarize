@@ -24,21 +24,21 @@ import stdlib time as t
 print("=== Nevaarize Complex Fast Fourier Transform Suite ===")
 globalStartTime = t.millis()
 
-func absFloat(afX) {
+function absFloat(afX) {
     if (afX < 0.0) {
         return 0.0 - afX
     }
     return afX
 }
 
-func maxFloat(mfA, mfB) {
+function maxFloat(mfA, mfB) {
     if (mfA > mfB) {
         return mfA
     }
     return mfB
 }
 
-func makeFloatArray(sz, fillVal) {
+function makeFloatArray(sz, fillVal) {
     arr = []
     mfaIdx = 0
     while (mfaIdx < sz) {
@@ -48,7 +48,7 @@ func makeFloatArray(sz, fillVal) {
     return arr
 }
 
-func nextPowerOfTwo(nptN) {
+function nextPowerOfTwo(nptN) {
     nptP = 1
     while (nptP < nptN) {
         nptP = nptP * 2
@@ -57,7 +57,7 @@ func nextPowerOfTwo(nptN) {
 }
 
 // In-place bit-reversal permutation on parallel real and imag arrays
-func bitReversePermuteComplex(brpReal, brpImag, brpN) {
+function bitReversePermuteComplex(brpReal, brpImag, brpN) {
     brpJ = 0
     brpI = 0
     while (brpI < brpN) {
@@ -83,7 +83,7 @@ func bitReversePermuteComplex(brpReal, brpImag, brpN) {
 
 // In-place Cooley-Tukey Radix-2 DIT Complex FFT
 // fftInvert: false for forward FFT (exponent -2*pi*i), true for inverse FFT (exponent +2*pi*i)
-func complexFftTransform(fftReal, fftImag, fftN, fftInvert) {
+function complexFftTransform(fftReal, fftImag, fftN, fftInvert) {
     bitReversePermuteComplex(fftReal, fftImag, fftN)
 
     fftTwoPi = 2.0 * m.PI
@@ -146,7 +146,7 @@ func complexFftTransform(fftReal, fftImag, fftN, fftInvert) {
 }
 
 // Naive O(N^2) Discrete Fourier Transform Oracle for Exact Reference Validation
-func naiveDftOracle(dftReal, dftImag, dftInvert) {
+function naiveDftOracle(dftReal, dftImag, dftInvert) {
     dftN = dftReal.size()
     outR = makeFloatArray(dftN, 0.0)
     outI = makeFloatArray(dftN, 0.0)
@@ -185,7 +185,7 @@ func naiveDftOracle(dftReal, dftImag, dftInvert) {
 }
 
 // Compute total Euclidean energy: sum(r^2 + i^2)
-func computeTotalEnergy(energyReal, energyImag) {
+function computeTotalEnergy(energyReal, energyImag) {
     totEnergy = 0.0
     eIdx = 0
     while (eIdx < energyReal.size()) {
@@ -196,7 +196,7 @@ func computeTotalEnergy(energyReal, energyImag) {
 }
 
 // Fast polynomial convolution of real integer sequences via complex FFT
-func fastPolynomialMultiplyFFT(polyA, polyB) {
+function fastPolynomialMultiplyFFT(polyA, polyB) {
     szA = polyA.size()
     szB = polyB.size()
     targetSz = szA + szB - 1

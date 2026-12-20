@@ -1,6 +1,6 @@
 // Moore DFA Minimization (k-equivalence partition refinement)
 
-func testMooreDfaMin() {
+function testMooreDfaMin() {
     // States 0, 1 (non-accepting) and 2 (accepting)
     // 0->2 on 'a', 1->0 on 'a' => 0 and 1 split in 1-equivalence refinement
     cls = [0, 0, 1]

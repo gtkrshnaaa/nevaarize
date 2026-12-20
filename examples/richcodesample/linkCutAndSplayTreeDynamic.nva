@@ -11,21 +11,21 @@ par = [-1, -1, -1, -1, -1]
 val = [10, 20, 30, 40, 50]
 subSum = [10, 20, 30, 40, 50]
 
-func isRoot(x) {
+function isRoot(x) {
     p = par[x]
     if (p == -1) { return 1 }
     if (chLeft[p] != x && chRight[p] != x) { return 1 }
     return 0
 }
 
-func pull(x) {
+function pull(x) {
     s = val[x]
     if (chLeft[x] != -1) { s = s + subSum[chLeft[x]] }
     if (chRight[x] != -1) { s = s + subSum[chRight[x]] }
     subSum[x] = s
 }
 
-func rotate(x) {
+function rotate(x) {
     p = par[x]
     g = par[p]
     if (isRoot(p) == 0) {
@@ -46,7 +46,7 @@ func rotate(x) {
     pull(x)
 }
 
-func splay(x) {
+function splay(x) {
     while (isRoot(x) == 0) {
         p = par[x]
         if (isRoot(p) == 0) {
@@ -61,7 +61,7 @@ func splay(x) {
     }
 }
 
-func access(x) {
+function access(x) {
     last = -1
     cur = x
     while (cur != -1) {
@@ -74,7 +74,7 @@ func access(x) {
     splay(x)
 }
 
-func link(u, v) {
+function link(u, v) {
     access(u)
     par[u] = v
 }

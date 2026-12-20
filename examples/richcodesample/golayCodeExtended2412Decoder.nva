@@ -1,6 +1,6 @@
 // Extended Golay Code (24,12) Weight & Parity Check Demo
 
-func popcount24(arr) {
+function popcount24(arr) {
     c = 0
     i = 0
     while (i < arr.length) {
@@ -10,7 +10,7 @@ func popcount24(arr) {
     return c
 }
 
-func overallParity24(arr) {
+function overallParity24(arr) {
     return popcount24(arr) % 2
 }
 

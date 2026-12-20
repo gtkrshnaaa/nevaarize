@@ -6,7 +6,7 @@ print("=== Nevaarize MessagePack Binary Pack Unpack Tokens ===")
 
 failures = 0
 
-func appendBytes(dst, src) {
+function appendBytes(dst, src) {
     abIdx = 0
     while (abIdx < src.size()) {
         dst.push(src[abIdx])
@@ -15,7 +15,7 @@ func appendBytes(dst, src) {
     return 0
 }
 
-func bytesEqual(left, right) {
+function bytesEqual(left, right) {
     if (left.size() != right.size()) { return 0 }
     beIdx = 0
     while (beIdx < left.size()) {
@@ -25,7 +25,7 @@ func bytesEqual(left, right) {
     return 1
 }
 
-func stringToBytes(text) {
+function stringToBytes(text) {
     out = []
     stIdx = 0
     while (stIdx < s.length(text)) {
@@ -35,7 +35,7 @@ func stringToBytes(text) {
     return out
 }
 
-func bytesToText(raw) {
+function bytesToText(raw) {
     letters = "abcdefghijklmnopqrstuvwxyz"
     out = ""
     btIdx = 0
@@ -50,7 +50,7 @@ func bytesToText(raw) {
     return out
 }
 
-func packInt(n, out) {
+function packInt(n, out) {
     if (n >= 0) {
         if (n < 128) {
             out.push(n)
@@ -91,7 +91,7 @@ func packInt(n, out) {
     return 0
 }
 
-func packToken(tok, out) {
+function packToken(tok, out) {
     tag = tok[0]
     if (tag == "i") {
         packInt(tok[1], out)
@@ -165,7 +165,7 @@ func packToken(tok, out) {
     return 0
 }
 
-func unpackArrayPayload(bytes, offset, count) {
+function unpackArrayPayload(bytes, offset, count) {
     items = []
     uaIdx = offset
     status = 1
@@ -184,7 +184,7 @@ func unpackArrayPayload(bytes, offset, count) {
     return [items, uaIdx, status]
 }
 
-func unpackMapPayload(bytes, offset, count) {
+function unpackMapPayload(bytes, offset, count) {
     pairs = []
     umIdx = offset
     status = 1
@@ -208,7 +208,7 @@ func unpackMapPayload(bytes, offset, count) {
     return [pairs, umIdx, status]
 }
 
-func unpackToken(bytes, offset) {
+function unpackToken(bytes, offset) {
     if (offset < 0 || offset >= bytes.size()) {
         return [0, offset, 0]
     }
@@ -353,7 +353,7 @@ func unpackToken(bytes, offset) {
     return [0, offset, 0]
 }
 
-func tokensEqual(left, right) {
+function tokensEqual(left, right) {
     if (left[0] != right[0]) { return 0 }
     tag = left[0]
     if (tag == "n") { return 1 }

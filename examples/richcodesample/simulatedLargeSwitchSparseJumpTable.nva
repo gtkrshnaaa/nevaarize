@@ -87,7 +87,7 @@ vmInstructionsExecuted = [0]
 
 // --- Action Handler Dispatcher ---
 
-func dispatchAction(actionHandlerId, actionAcc, actionKey) {
+function dispatchAction(actionHandlerId, actionAcc, actionKey) {
     totalDispatches[0] = totalDispatches[0] + 1
     if (actionHandlerId == 1) {
         sparseCaseHits[0] = sparseCaseHits[0] + 1
@@ -169,7 +169,7 @@ func dispatchAction(actionHandlerId, actionAcc, actionKey) {
 
 // --- Linear Scan Reference Dispatcher ---
 
-func dispatchLinear(sourceKeys, sourceHandlers, targetKey, defaultHandler) {
+function dispatchLinear(sourceKeys, sourceHandlers, targetKey, defaultHandler) {
     linIdx = 0
     linSz = sourceKeys.size()
     while (linIdx < linSz) {
@@ -184,7 +184,7 @@ func dispatchLinear(sourceKeys, sourceHandlers, targetKey, defaultHandler) {
 
 // --- Direct Dense Jump Table Dispatcher ---
 
-func createDenseJumpTable(denseKeys, denseHandlers, defaultHandler) {
+function createDenseJumpTable(denseKeys, denseHandlers, defaultHandler) {
     if (denseKeys.size() == 0) {
         return [0, -1, []]
     }
@@ -218,7 +218,7 @@ func createDenseJumpTable(denseKeys, denseHandlers, defaultHandler) {
     return [dMinKey, dMaxKey, denseTableArray]
 }
 
-func dispatchDenseJumpTable(denseTableRef, targetKey, defaultHandler) {
+function dispatchDenseJumpTable(denseTableRef, targetKey, defaultHandler) {
     tableMinKey = denseTableRef[0]
     tableMaxKey = denseTableRef[1]
     if (targetKey < tableMinKey or targetKey > tableMaxKey) {
@@ -235,7 +235,7 @@ func dispatchDenseJumpTable(denseTableRef, targetKey, defaultHandler) {
 
 // --- Binary Search Decision Tree Jump Table ---
 
-func sortKeyHandlerPairs(unsortedKeys, unsortedHandlers) {
+function sortKeyHandlerPairs(unsortedKeys, unsortedHandlers) {
     pairSz = unsortedKeys.size()
     sortedKeysArr = []
     sortedHandlersArr = []
@@ -267,11 +267,11 @@ func sortKeyHandlerPairs(unsortedKeys, unsortedHandlers) {
     return [sortedKeysArr, sortedHandlersArr]
 }
 
-func createBinarySearchJumpTable(sourceKeys, sourceHandlers) {
+function createBinarySearchJumpTable(sourceKeys, sourceHandlers) {
     return sortKeyHandlerPairs(sourceKeys, sourceHandlers)
 }
 
-func dispatchBinarySearch(bstTableRef, targetKey, defaultHandler) {
+function dispatchBinarySearch(bstTableRef, targetKey, defaultHandler) {
     bstKeys = bstTableRef[0]
     bstHandlers = bstTableRef[1]
     bstLow = 0
@@ -294,7 +294,7 @@ func dispatchBinarySearch(bstTableRef, targetKey, defaultHandler) {
 
 // --- Open-Addressing Hash Jump Table ---
 
-func createHashJumpTable(inputKeys, inputHandlers, defaultHandler) {
+function createHashJumpTable(inputKeys, inputHandlers, defaultHandler) {
     htSz = inputKeys.size()
     htCap = htSz * 2 + 11
     htKeys = []
@@ -327,7 +327,7 @@ func createHashJumpTable(inputKeys, inputHandlers, defaultHandler) {
     return [htCap, htKeys, htHandlers, htOccupied]
 }
 
-func dispatchHashJumpTable(hashTableRef, targetKey, defaultHandler) {
+function dispatchHashJumpTable(hashTableRef, targetKey, defaultHandler) {
     htCap = hashTableRef[0]
     htKeys = hashTableRef[1]
     htHandlers = hashTableRef[2]
@@ -351,7 +351,7 @@ func dispatchHashJumpTable(hashTableRef, targetKey, defaultHandler) {
 
 // --- Clustered Two-Level Segmented Jump Table ---
 
-func createClusteredJumpTable(clusterSpecs, outlierKeys, outlierHandlers, defaultHandler) {
+function createClusteredJumpTable(clusterSpecs, outlierKeys, outlierHandlers, defaultHandler) {
     compiledClusters = []
     cSpecIdx = 0
     while (cSpecIdx < clusterSpecs.size()) {
@@ -380,7 +380,7 @@ func createClusteredJumpTable(clusterSpecs, outlierKeys, outlierHandlers, defaul
     return [compiledClusters, compiledOutliers]
 }
 
-func dispatchClusteredJumpTable(clusteredTableRef, targetKey, defaultHandler) {
+function dispatchClusteredJumpTable(clusteredTableRef, targetKey, defaultHandler) {
     clusteredTableProbes[0] = clusteredTableProbes[0] + 1
     clClusters = clusteredTableRef[0]
     clOutliers = clusteredTableRef[1]
@@ -402,7 +402,7 @@ func dispatchClusteredJumpTable(clusteredTableRef, targetKey, defaultHandler) {
 
 // --- Sparse Opcode Virtual Machine Execution Engine ---
 
-func executeSparseVm(vmProgram, vmRegisters, maxCycles, vmJumpTable, dispatchMode) {
+function executeSparseVm(vmProgram, vmRegisters, maxCycles, vmJumpTable, dispatchMode) {
     vmPc = 0
     vmCycleCount = 0
     vmIsRunning = 1

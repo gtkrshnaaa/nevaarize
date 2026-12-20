@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Box-Muller transform for generating standard normal Gaussian variates
-func boxMuller(u1, u2) {
+function boxMuller(u1, u2) {
     pi = 3.141592653589793
     r = math.sqrt(-2.0 * math.log(u1))
     theta = 2.0 * pi * u2

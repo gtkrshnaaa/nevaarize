@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Conway Game of Life Toroidal Grid ===")
 
-func makeGrid(cols, rows) {
+function makeGrid(cols, rows) {
     grid = []
     i = 0
     total = cols * rows
@@ -14,7 +14,7 @@ func makeGrid(cols, rows) {
     return grid
 }
 
-func wrapCoord(v, limit) {
+function wrapCoord(v, limit) {
     w = v % limit
     if (w < 0) {
         w = w + limit
@@ -22,19 +22,19 @@ func wrapCoord(v, limit) {
     return w
 }
 
-func putAlive(grid, cols, rows, x, y) {
+function putAlive(grid, cols, rows, x, y) {
     wx = wrapCoord(x, cols)
     wy = wrapCoord(y, rows)
     grid[wy * cols + wx] = 1
 }
 
-func getAlive(grid, cols, rows, x, y) {
+function getAlive(grid, cols, rows, x, y) {
     wx = wrapCoord(x, cols)
     wy = wrapCoord(y, rows)
     return grid[wy * cols + wx]
 }
 
-func countNeighbors(grid, cols, rows, x, y) {
+function countNeighbors(grid, cols, rows, x, y) {
     count = 0
     dy = -1
     while (dy <= 1) {
@@ -52,7 +52,7 @@ func countNeighbors(grid, cols, rows, x, y) {
     return count
 }
 
-func stepLife(grid, cols, rows) {
+function stepLife(grid, cols, rows) {
     next = []
     y = 0
     while (y < rows) {
@@ -78,7 +78,7 @@ func stepLife(grid, cols, rows) {
     return next
 }
 
-func countAlive(grid) {
+function countAlive(grid) {
     total = 0
     i = 0
     while (i < grid.size()) {
@@ -88,7 +88,7 @@ func countAlive(grid) {
     return total
 }
 
-func gridsEqual(a, b) {
+function gridsEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -102,7 +102,7 @@ func gridsEqual(a, b) {
     return 1
 }
 
-func placePattern(grid, cols, rows, cells, ox, oy) {
+function placePattern(grid, cols, rows, cells, ox, oy) {
     i = 0
     while (i < cells.size()) {
         putAlive(grid, cols, rows, ox + cells[i][0], oy + cells[i][1])

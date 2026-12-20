@@ -1,6 +1,6 @@
 // Point to Plane Projection & Signed Distance
 
-func testPointPlaneProj() {
+function testPointPlaneProj() {
     // Plane normal n = (0, 0, 1), d = -5 (z = 5)
     // Point P = (3, 4, 8) -> signedDist = 8 - 5 = 3, projected = (3, 4, 5)
     nx = 0.0

@@ -1,6 +1,6 @@
 // xxHash32 Stripes & Rounds
 
-func xxRound(acc, input) {
+function xxRound(acc, input) {
     m = 4294967296
     p2 = 2246822519
     p1 = 2654435761
@@ -9,7 +9,7 @@ func xxRound(acc, input) {
     return (acc * p1) % m
 }
 
-func xxHash32(bytes, seed) {
+function xxHash32(bytes, seed) {
     m = 4294967296
     p1 = 2654435761
     p2 = 2246822519

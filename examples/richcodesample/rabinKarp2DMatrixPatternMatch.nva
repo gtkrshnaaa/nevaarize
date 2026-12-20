@@ -1,6 +1,6 @@
 // Rabin-Karp 2D Matrix Pattern Matching
 
-func testRabinKarp2D() {
+function testRabinKarp2D() {
     // 3x3 grid flattened:
     // 1 2 3
     // 4 5 6

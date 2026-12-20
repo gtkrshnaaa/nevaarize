@@ -1,6 +1,6 @@
 // HMAC-SHA256 Auth (ipad/opad two-pass keyed hash)
 
-func simpleHash(data) {
+function simpleHash(data) {
     acc = 5381
     i = 0
     while (i < data.length) {
@@ -10,7 +10,7 @@ func simpleHash(data) {
     return acc
 }
 
-func testHmac() {
+function testHmac() {
     key = 42
     ipad = (key + 54) % 256
     opad = (key + 92) % 256

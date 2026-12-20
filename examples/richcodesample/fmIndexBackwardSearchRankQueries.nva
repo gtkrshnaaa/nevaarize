@@ -1,6 +1,6 @@
 // FM-Index Backward Search with Rank Queries
 
-func rankBwt(bwt, ch, pos) {
+function rankBwt(bwt, ch, pos) {
     cnt = 0
     i = 0
     while (i < pos) {
@@ -12,7 +12,7 @@ func rankBwt(bwt, ch, pos) {
     return cnt
 }
 
-func testFmIndex() {
+function testFmIndex() {
     // BWT of "aba$": [1, 2, 0, 1], C = [0, 1, 3]
     // Search pattern "ab" ([1, 2]):
     // Step 1 ('b'=2): sp=3, ep=4

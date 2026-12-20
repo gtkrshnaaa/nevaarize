@@ -1,6 +1,6 @@
 // JSON Tokenizer String Literal & Escapes (state machine for quotes & backslash)
 
-func countJsonTokens(codes) {
+function countJsonTokens(codes) {
     // 123='{', 125='}', 34='"', 92='\', 58=':'
     tokens = 0
     inStr = false
@@ -35,7 +35,7 @@ func countJsonTokens(codes) {
     return tokens
 }
 
-func testJsonTokenizer() {
+function testJsonTokenizer() {
     // {"a":"b\"c"} -> {, "a", :, "b\"c", } -> 5 tokens
     codes = [123, 34, 97, 34, 58, 34, 98, 92, 34, 99, 34, 125]
     if (countJsonTokens(codes) == 5) {

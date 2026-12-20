@@ -1,6 +1,6 @@
 import stdlib orchestrator as orch
 
-func check(ok, label) {
+function check(ok, label) {
     if (ok) {
         print("[PASS]", label)
     } else {

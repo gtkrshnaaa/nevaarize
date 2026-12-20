@@ -1,15 +1,15 @@
 // Adaptive Simpson's Quadrature with Recursive Subinterval Refinement
 
-func fAdSimp(x) {
+function fAdSimp(x) {
     return x * x * x * x
 }
 
-func simpRule(a, b) {
+function simpRule(a, b) {
     m = 0.5 * (a + b)
     return ((b - a) / 6.0) * (fAdSimp(a) + 4.0 * fAdSimp(m) + fAdSimp(b))
 }
 
-func adaptiveSimp(a, b, tol, whole, depth) {
+function adaptiveSimp(a, b, tol, whole, depth) {
     m = 0.5 * (a + b)
     left = simpRule(a, m)
     right = simpRule(m, b)

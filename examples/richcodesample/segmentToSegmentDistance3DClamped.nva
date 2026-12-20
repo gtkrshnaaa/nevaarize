@@ -1,6 +1,6 @@
 // 3D Segment-to-Segment Minimum Distance (clamped parameters)
 
-func testSegSeg3D() {
+function testSegSeg3D() {
     // Seg1: (0,0,0)->(2,0,0), Seg2: (1,3,0)->(1,5,0)
     // Closest points: (1,0,0) and (1,3,0), distSq = 9
     ax = 0.0

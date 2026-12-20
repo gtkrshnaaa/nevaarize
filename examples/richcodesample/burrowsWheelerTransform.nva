@@ -19,7 +19,7 @@ struct RleResult {
     counts
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -29,7 +29,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func stringToBytes(text) {
+function stringToBytes(text) {
     len = s.length(text)
     bytes = []
     i = 0
@@ -40,7 +40,7 @@ func stringToBytes(text) {
     return bytes
 }
 
-func compareRotations(data, n, rotA, rotB) {
+function compareRotations(data, n, rotA, rotB) {
     if (rotA == rotB) {
         return 0
     }
@@ -61,7 +61,7 @@ func compareRotations(data, n, rotA, rotB) {
     return 0
 }
 
-func sortRotations(indices, data, n, low, high) {
+function sortRotations(indices, data, n, low, high) {
     if (low >= high) {
         return 0
     }
@@ -93,7 +93,7 @@ func sortRotations(indices, data, n, low, high) {
     return 0
 }
 
-func burrowsWheelerTransform(inputBytes) {
+function burrowsWheelerTransform(inputBytes) {
     n = inputBytes.size()
     if (n == 0) {
         return BwtResult([], 0)
@@ -121,7 +121,7 @@ func burrowsWheelerTransform(inputBytes) {
     return BwtResult(bwtOutput, primaryIndex)
 }
 
-func inverseBurrowsWheelerTransform(bwtBytes, primaryIndex) {
+function inverseBurrowsWheelerTransform(bwtBytes, primaryIndex) {
     n = bwtBytes.size()
     if (n == 0) {
         return []
@@ -164,7 +164,7 @@ func inverseBurrowsWheelerTransform(bwtBytes, primaryIndex) {
     return reconstructed
 }
 
-func arraysEqual(arrA, arrB) {
+function arraysEqual(arrA, arrB) {
     if (arrA.size() != arrB.size()) {
         return false
     }
@@ -179,7 +179,7 @@ func arraysEqual(arrA, arrB) {
     return true
 }
 
-func moveToFrontEncode(inputBytes) {
+function moveToFrontEncode(inputBytes) {
     n = inputBytes.size()
     alphabet = []
     c = 0
@@ -212,7 +212,7 @@ func moveToFrontEncode(inputBytes) {
     return ranks
 }
 
-func moveToFrontDecode(ranks) {
+function moveToFrontDecode(ranks) {
     n = ranks.size()
     alphabet = []
     c = 0
@@ -239,7 +239,7 @@ func moveToFrontDecode(ranks) {
     return decoded
 }
 
-func rleEncode(data) {
+function rleEncode(data) {
     n = data.size()
     if (n == 0) {
         return RleResult([], [])
@@ -266,7 +266,7 @@ func rleEncode(data) {
     return RleResult(vals, cnts)
 }
 
-func rleDecode(rleRes) {
+function rleDecode(rleRes) {
     vals = rleRes.values
     cnts = rleRes.counts
     numRuns = vals.size()

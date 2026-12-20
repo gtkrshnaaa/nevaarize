@@ -1,6 +1,6 @@
 // Dynamic Closest Pair Maintenance (incremental insertion)
 
-func testDynamicClosestPair() {
+function testDynamicClosestPair() {
     px = [0, 10, 20]
     py = [0, 0, 0]
     best = 100

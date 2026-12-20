@@ -23,7 +23,7 @@ import stdlib time as t
 print("=== Nevaarize Suffix Array & Kasai LCP Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -33,21 +33,21 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func compareSuffixes(inputStr, n, idxA, idxB) {
+function compareSuffixes(inputStr, n, idxA, idxB) {
     posA = idxA
     posB = idxB
     while (posA < n and posB < n) {
@@ -72,7 +72,7 @@ func compareSuffixes(inputStr, n, idxA, idxB) {
     return 0
 }
 
-func buildSuffixArray(inputStr) {
+function buildSuffixArray(inputStr) {
     n = s.length(inputStr)
     sa = []
     i = 0
@@ -97,7 +97,7 @@ func buildSuffixArray(inputStr) {
     return sa
 }
 
-func buildKasaiLcpArray(inputStr, sa) {
+function buildKasaiLcpArray(inputStr, sa) {
     n = s.length(inputStr)
     rankArr = makeIntArray(n, 0)
     lcp = makeIntArray(n, 0)
@@ -133,7 +133,7 @@ func buildKasaiLcpArray(inputStr, sa) {
     return [lcp, rankArr]
 }
 
-func countDistinctSubstringsFromLcp(n, lcp) {
+function countDistinctSubstringsFromLcp(n, lcp) {
     // Total potential substrings: n * (n + 1) / 2
     totalSubstrings = (n * (n + 1)) / 2
 
@@ -147,7 +147,7 @@ func countDistinctSubstringsFromLcp(n, lcp) {
     return totalSubstrings - lcpSum
 }
 
-func findLongestRepeatedSubstringFromLcp(inputStr, sa, lcp) {
+function findLongestRepeatedSubstringFromLcp(inputStr, sa, lcp) {
     n = sa.size()
     maxLcpVal = 0
     bestSaIdx = -1
@@ -168,7 +168,7 @@ func findLongestRepeatedSubstringFromLcp(inputStr, sa, lcp) {
     return s.substring(inputStr, bestSaIdx, maxLcpVal)
 }
 
-func runSuffixArrayTestCase(testNum, testName, inputStr, expectedSa, expectedLcp, expectedDistinct, expectedLrs) {
+function runSuffixArrayTestCase(testNum, testName, inputStr, expectedSa, expectedLcp, expectedDistinct, expectedLrs) {
     print("Running Test Case " + testNum + ": " + testName + "...")
 
     n = s.length(inputStr)

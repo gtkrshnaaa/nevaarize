@@ -3,11 +3,11 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize SPSC Lock-Free Ring Buffer Suite ===")
 
-func makeStats() {
+function makeStats() {
     return [0, 0, 0, 0, 0, 0]
 }
 
-func makeRing(capacity) {
+function makeRing(capacity) {
     mask = capacity - 1
     slots = []
     i = 0
@@ -21,18 +21,18 @@ func makeRing(capacity) {
     return [capacity, mask, slots, headCell, tailCell, stats]
 }
 
-func loadAcquire(cell, stats) {
+function loadAcquire(cell, stats) {
     stats[4] = stats[4] + 1
     return cell[0]
 }
 
-func storeRelease(cell, value, stats) {
+function storeRelease(cell, value, stats) {
     stats[5] = stats[5] + 1
     cell[0] = value
     return 0
 }
 
-func ringPush(ring, value) {
+function ringPush(ring, value) {
     cap = ring[0]
     stats = ring[5]
     head = loadAcquire(ring[3], stats)
@@ -48,7 +48,7 @@ func ringPush(ring, value) {
     return 1
 }
 
-func ringPop(ring) {
+function ringPop(ring) {
     stats = ring[5]
     head = loadAcquire(ring[3], stats)
     tail = loadAcquire(ring[4], stats)
@@ -62,7 +62,7 @@ func ringPop(ring) {
     return [1, val]
 }
 
-func ringValid(ring) {
+function ringValid(ring) {
     occ = ring[3][0] - ring[4][0]
     if (occ < 0) {
         return 0
@@ -75,7 +75,7 @@ func ringValid(ring) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

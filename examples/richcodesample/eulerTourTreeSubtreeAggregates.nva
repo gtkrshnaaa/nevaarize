@@ -24,21 +24,21 @@ import stdlib time as t
 print("=== Nevaarize Euler Tour Tree Subtree Aggregates Suite ===")
 globalStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     miaIdx = 0
     while (miaIdx < sz) {
@@ -48,7 +48,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createEulerTree(numNodes) {
+function createEulerTree(numNodes) {
     etAdj = []
     etI = 0
     while (etI < numNodes) {
@@ -73,19 +73,19 @@ func createEulerTree(numNodes) {
     return [numNodes, etAdj, etVals, etTin, etTout, etOrder, etDepth, etParent, etFenwick, etSegMax, etSegSum, etSegLazy]
 }
 
-func addTreeEdge(tree, ateU, ateV) {
+function addTreeEdge(tree, ateU, ateV) {
     ateAdj = tree[1]
     ateAdj[ateU].push(ateV)
     ateAdj[ateV].push(ateU)
 }
 
-func setNodeValue(tree, snvU, snvVal) {
+function setNodeValue(tree, snvU, snvVal) {
     snvVals = tree[2]
     snvVals[snvU] = snvVal
 }
 
 // Linearize tree via iterative DFS recording tin and tout
-func buildEulerTour(tree, betRoot) {
+function buildEulerTour(tree, betRoot) {
     betNum = tree[0]
     betAdj = tree[1]
     betTin = tree[3]
@@ -137,7 +137,7 @@ func buildEulerTour(tree, betRoot) {
 }
 
 // Fenwick Tree (Binary Indexed Tree) Operations
-func fenwickAdd(tree, faIdx, faDelta) {
+function fenwickAdd(tree, faIdx, faDelta) {
     faNum = tree[0]
     faBit = tree[8]
     faLimit = faNum + 2
@@ -149,7 +149,7 @@ func fenwickAdd(tree, faIdx, faDelta) {
     }
 }
 
-func fenwickQuery(tree, fqIdx) {
+function fenwickQuery(tree, fqIdx) {
     fqBit = tree[8]
     fqSum = 0
     fqCurr = fqIdx
@@ -161,12 +161,12 @@ func fenwickQuery(tree, fqIdx) {
     return fqSum
 }
 
-func fenwickRangeQuery(tree, frqL, frqR) {
+function fenwickRangeQuery(tree, frqL, frqR) {
     return fenwickQuery(tree, frqR) - fenwickQuery(tree, frqL - 1)
 }
 
 // Segment Tree with Lazy Propagation Operations
-func segPushDown(tree, spdNode, spdL, spdMid, spdR) {
+function segPushDown(tree, spdNode, spdL, spdMid, spdR) {
     spdSegMax = tree[9]
     spdSegSum = tree[10]
     spdSegLazy = tree[11]
@@ -188,7 +188,7 @@ func segPushDown(tree, spdNode, spdL, spdMid, spdR) {
     }
 }
 
-func segPushUp(tree, spuNode) {
+function segPushUp(tree, spuNode) {
     spuSegMax = tree[9]
     spuSegSum = tree[10]
     spuLChild = spuNode * 2
@@ -198,7 +198,7 @@ func segPushUp(tree, spuNode) {
     spuSegMax[spuNode] = maxInt(spuSegMax[spuLChild], spuSegMax[spuRChild])
 }
 
-func segBuild(tree, sbNode, sbL, sbR) {
+function segBuild(tree, sbNode, sbL, sbR) {
     sbVals = tree[2]
     sbOrder = tree[5]
     sbSegMax = tree[9]
@@ -222,7 +222,7 @@ func segBuild(tree, sbNode, sbL, sbR) {
     return 0
 }
 
-func segUpdateRange(tree, surNode, surL, surR, surQl, surQr, surDelta) {
+function segUpdateRange(tree, surNode, surL, surR, surQl, surQr, surDelta) {
     surSegMax = tree[9]
     surSegSum = tree[10]
     surSegLazy = tree[11]
@@ -248,7 +248,7 @@ func segUpdateRange(tree, surNode, surL, surR, surQl, surQr, surDelta) {
     return 0
 }
 
-func segQuerySum(tree, sqsNode, sqsL, sqsR, sqsQl, sqsQr) {
+function segQuerySum(tree, sqsNode, sqsL, sqsR, sqsQl, sqsQr) {
     if (sqsQl <= sqsL and sqsR <= sqsQr) {
         sqsSegSum = tree[10]
         return sqsSegSum[sqsNode]
@@ -267,7 +267,7 @@ func segQuerySum(tree, sqsNode, sqsL, sqsR, sqsQl, sqsQr) {
     return sqsRes
 }
 
-func segQueryMax(tree, sqmNode, sqmL, sqmR, sqmQl, sqmQr) {
+function segQueryMax(tree, sqmNode, sqmL, sqmR, sqmQl, sqmQr) {
     if (sqmQl <= sqmL and sqmR <= sqmQr) {
         sqmSegMax = tree[9]
         return sqmSegMax[sqmNode]
@@ -287,7 +287,7 @@ func segQueryMax(tree, sqmNode, sqmL, sqmR, sqmQl, sqmQr) {
 }
 
 // Master Initialization: builds Euler tour and both aggregate structures
-func initEulerTourStructures(tree, ietRoot) {
+function initEulerTourStructures(tree, ietRoot) {
     ietNum = tree[0]
     ietVals = tree[2]
     ietTin = tree[3]
@@ -306,40 +306,40 @@ func initEulerTourStructures(tree, ietRoot) {
 }
 
 // Subtree Queries & Updates
-func isAncestor(tree, iaU, iaV) {
+function isAncestor(tree, iaU, iaV) {
     iaTin = tree[3]
     iaTout = tree[4]
     return iaTin[iaU] <= iaTin[iaV] and iaTout[iaU] >= iaTout[iaV]
 }
 
-func querySubtreeSumFenwick(tree, qsfU) {
+function querySubtreeSumFenwick(tree, qsfU) {
     qsfTin = tree[3]
     qsfTout = tree[4]
     return fenwickRangeQuery(tree, qsfTin[qsfU], qsfTout[qsfU])
 }
 
-func querySubtreeSumSeg(tree, qssU) {
+function querySubtreeSumSeg(tree, qssU) {
     qssNum = tree[0]
     qssTin = tree[3]
     qssTout = tree[4]
     return segQuerySum(tree, 1, 1, qssNum, qssTin[qssU], qssTout[qssU])
 }
 
-func querySubtreeMaxSeg(tree, qsmU) {
+function querySubtreeMaxSeg(tree, qsmU) {
     qsmNum = tree[0]
     qsmTin = tree[3]
     qsmTout = tree[4]
     return segQueryMax(tree, 1, 1, qsmNum, qsmTin[qsmU], qsmTout[qsmU])
 }
 
-func updateSubtreeAdd(tree, usaU, usaDelta) {
+function updateSubtreeAdd(tree, usaU, usaDelta) {
     usaNum = tree[0]
     usaTin = tree[3]
     usaTout = tree[4]
     segUpdateRange(tree, 1, 1, usaNum, usaTin[usaU], usaTout[usaU], usaDelta)
 }
 
-func updateNodePointValue(tree, unpvU, unpvNewVal) {
+function updateNodePointValue(tree, unpvU, unpvNewVal) {
     unpvVals = tree[2]
     unpvTin = tree[3]
     unpvNum = tree[0]
@@ -356,7 +356,7 @@ func updateNodePointValue(tree, unpvU, unpvNewVal) {
 }
 
 // Naive Tree Traversal Oracle for Subtree Aggregates
-func naiveSubtreeCollect(tree, nscRoot) {
+function naiveSubtreeCollect(tree, nscRoot) {
     nscNum = tree[0]
     nscAdj = tree[1]
     nscParent = tree[7]
@@ -383,7 +383,7 @@ func naiveSubtreeCollect(tree, nscRoot) {
     return nscNodes
 }
 
-func naiveSubtreeSum(tree, nssRoot) {
+function naiveSubtreeSum(tree, nssRoot) {
     nssVals = tree[2]
     nssNodes = naiveSubtreeCollect(tree, nssRoot)
     nssSum = 0
@@ -395,7 +395,7 @@ func naiveSubtreeSum(tree, nssRoot) {
     return nssSum
 }
 
-func naiveSubtreeMax(tree, nsmRoot) {
+function naiveSubtreeMax(tree, nsmRoot) {
     nsmVals = tree[2]
     nsmNodes = naiveSubtreeCollect(tree, nsmRoot)
     nsmMax = -1000000000

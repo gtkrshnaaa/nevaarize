@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // 2D Simplex noise with coordinate skewing and unskewing
-func gradSimplex(ix, iy, dx, dy) {
+function gradSimplex(ix, iy, dx, dy) {
     h = (ix * 1619 + iy * 31337) % 8
     if (h < 0) { h = h + 8 }
     if (h == 0) { return dx + dy }
@@ -15,7 +15,7 @@ func gradSimplex(ix, iy, dx, dy) {
     return -dy
 }
 
-func simplex2D(xin, yin) {
+function simplex2D(xin, yin) {
     f2 = 0.5 * (math.sqrt(3.0) - 1.0)
     g2 = (3.0 - math.sqrt(3.0)) / 6.0
 

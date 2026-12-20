@@ -1,10 +1,10 @@
 // Dynamic Segment Tree (Sparse / Lazy Node Allocation)
 
-func newDynNode() {
+function newDynNode() {
     return [0, -1, -1]
 }
 
-func dynUpdate(nodes, nodeIdx, l, r, pos, val) {
+function dynUpdate(nodes, nodeIdx, l, r, pos, val) {
     if (l == r) {
         nodes[nodeIdx][0] = nodes[nodeIdx][0] + val
         return 0
@@ -30,7 +30,7 @@ func dynUpdate(nodes, nodeIdx, l, r, pos, val) {
     nodes[nodeIdx][0] = leftSum + rightSum
 }
 
-func dynQuery(nodes, nodeIdx, l, r, ql, qr) {
+function dynQuery(nodes, nodeIdx, l, r, ql, qr) {
     if (nodeIdx == -1 or ql > r or qr < l) { return 0 }
     if (ql <= l and r <= qr) { return nodes[nodeIdx][0] }
     mid = (l + r) / 2

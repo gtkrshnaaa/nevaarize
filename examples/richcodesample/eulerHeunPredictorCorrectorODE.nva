@@ -1,6 +1,6 @@
 // Euler-Heun Predictor-Corrector (RK2) for dy/dt = -y, y(0) = 1
 
-func fHeun(t, y) {
+function fHeun(t, y) {
     return -y
 }
 

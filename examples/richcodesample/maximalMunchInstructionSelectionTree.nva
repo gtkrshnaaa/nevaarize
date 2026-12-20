@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Maximal Munch instruction selection on expression IR tree
 // Tiles: LOAD_OFF(mem(add(reg, const))) = 1 instr, ADD_IMM(add(reg, const)) = 1 instr, etc.
-func selectInstrs(node, out) {
+function selectInstrs(node, out) {
     kind = node[0]
     if (kind == "reg" || kind == "const") {
         return

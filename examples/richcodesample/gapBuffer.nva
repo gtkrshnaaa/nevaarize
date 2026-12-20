@@ -1,6 +1,6 @@
 // Gap Buffer for text editing with O(1) amortized local insertions
 
-func createGapBuffer(cap) {
+function createGapBuffer(cap) {
     buf = []
     i = 0
     while (i < cap) {
@@ -11,7 +11,7 @@ func createGapBuffer(cap) {
     return [buf, 0, cap, cap]
 }
 
-func moveCursorGB(gb, pos) {
+function moveCursorGB(gb, pos) {
     buf = gb[0]
     gs = gb[1]
     ge = gb[2]
@@ -29,20 +29,20 @@ func moveCursorGB(gb, pos) {
     gb[2] = ge
 }
 
-func insertGB(gb, val) {
+function insertGB(gb, val) {
     if (gb[1] < gb[2]) {
         gb[0][gb[1]] = val
         gb[1] = gb[1] + 1
     }
 }
 
-func deleteGB(gb) {
+function deleteGB(gb) {
     if (gb[1] > 0) {
         gb[1] = gb[1] - 1
     }
 }
 
-func lengthGB(gb) {
+function lengthGB(gb) {
     return gb[3] - (gb[2] - gb[1])
 }
 

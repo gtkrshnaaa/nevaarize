@@ -6,19 +6,19 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Visibility Map All Visible Frozen Pages Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func bitWeight(pos) {
+function bitWeight(pos) {
     weights = [1, 2, 4, 8, 16, 32, 64, 128]
     return weights[pos]
 }
 
-func createVisMap(pageCount) {
+function createVisMap(pageCount) {
     wordCount = (pageCount + 7) / 8
     vis = []
     frozen = []
@@ -31,7 +31,7 @@ func createVisMap(pageCount) {
     return [vis, frozen]
 }
 
-func isBitSet(words, page) {
+function isBitSet(words, page) {
     wordIndex = page / 8
     bitIndex = page % 8
     weight = bitWeight(bitIndex)
@@ -41,7 +41,7 @@ func isBitSet(words, page) {
     return 0
 }
 
-func setBit(words, page, val) {
+function setBit(words, page, val) {
     wordIndex = page / 8
     bitIndex = page % 8
     weight = bitWeight(bitIndex)
@@ -53,34 +53,34 @@ func setBit(words, page, val) {
     }
 }
 
-func markAllVisible(vm, page, val) {
+function markAllVisible(vm, page, val) {
     setBit(vm[0], page, val)
 }
 
-func markAllFrozen(vm, page, val) {
+function markAllFrozen(vm, page, val) {
     setBit(vm[1], page, val)
 }
 
-func isAllVisible(vm, page) {
+function isAllVisible(vm, page) {
     if (isBitSet(vm[0], page) == 1) {
         return 1
     }
     return 0
 }
 
-func isAllFrozen(vm, page) {
+function isAllFrozen(vm, page) {
     if (isBitSet(vm[1], page) == 1) {
         return 1
     }
     return 0
 }
 
-func pageModified(vm, page) {
+function pageModified(vm, page) {
     setBit(vm[0], page, 0)
     setBit(vm[1], page, 0)
 }
 
-func vacuumPass(vm, live, dead, oldest, cutoff) {
+function vacuumPass(vm, live, dead, oldest, cutoff) {
     pageCount = live.size()
     scanned = 0
     skipped = 0

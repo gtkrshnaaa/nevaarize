@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Snappy LZ4 Block Decompressor Offsets Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func bytesEqual(a, b) {
+function bytesEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -27,7 +27,7 @@ func bytesEqual(a, b) {
     return 1
 }
 
-func pushVarint(out, value) {
+function pushVarint(out, value) {
     v = value
     if (v < 128) {
         out.push(v)
@@ -38,7 +38,7 @@ func pushVarint(out, value) {
     return 0
 }
 
-func compressBlock(input) {
+function compressBlock(input) {
     n = input.size()
     out = []
     pushVarint(out, n)
@@ -116,7 +116,7 @@ func compressBlock(input) {
     return out
 }
 
-func decompressBlock(data) {
+function decompressBlock(data) {
     n = data.size()
     if (n == 0) {
         return []

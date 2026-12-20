@@ -6,17 +6,17 @@ print("=== Nevaarize Avro Binary Schema Based Decoder ===")
 
 failures = 0
 
-func zigzagEncode(value) {
+function zigzagEncode(value) {
     if (value >= 0) { return value * 2 }
     return (-value) * 2 - 1
 }
 
-func zigzagDecode(encoded) {
+function zigzagDecode(encoded) {
     if (encoded % 2 == 0) { return encoded / 2 }
     return -((encoded / 2) + 1)
 }
 
-func appendVarint(dst, value) {
+function appendVarint(dst, value) {
     v = value
     if (v == 0) {
         dst.push(0)
@@ -31,17 +31,17 @@ func appendVarint(dst, value) {
     return 0
 }
 
-func appendLong(dst, value) {
+function appendLong(dst, value) {
     appendVarint(dst, zigzagEncode(value))
     return 0
 }
 
-func appendByte(dst, value) {
+function appendByte(dst, value) {
     dst.push(value)
     return 0
 }
 
-func appendString(dst, text) {
+function appendString(dst, text) {
     appendLong(dst, s.length(text))
     idx = 0
     while (idx < s.length(text)) {
@@ -51,7 +51,7 @@ func appendString(dst, text) {
     return 0
 }
 
-func decodeLong(bytes, offset) {
+function decodeLong(bytes, offset) {
     if (offset < 0 || offset >= bytes.size()) {
         return [0, offset, 0]
     }
@@ -75,7 +75,7 @@ func decodeLong(bytes, offset) {
     return [0, idx, 0]
 }
 
-func sliceBytes(bytes, start, count) {
+function sliceBytes(bytes, start, count) {
     out = []
     idx = 0
     while (idx < count) {
@@ -85,7 +85,7 @@ func sliceBytes(bytes, start, count) {
     return out
 }
 
-func bytesToText(raw) {
+function bytesToText(raw) {
     letters = "abcdefghijklmnopqrstuvwxyz"
     out = ""
     idx = 0
@@ -100,7 +100,7 @@ func bytesToText(raw) {
     return out
 }
 
-func decodeValue(schema, bytes, offset) {
+function decodeValue(schema, bytes, offset) {
     tag = schema[0]
     if (tag == "long") {
         result = decodeLong(bytes, offset)

@@ -7,18 +7,18 @@ import stdlib math as m
 
 print("=== Nevaarize Phong Ambient Diffuse Specular Lighting Model ===")
 
-func absF(x) {
+function absF(x) {
     if (x < 0.0) { return -x }
     return x
 }
 
-func clamp01(x) {
+function clamp01(x) {
     if (x < 0.0) { return 0.0 }
     if (x > 1.0) { return 1.0 }
     return x
 }
 
-func powInt(base, exponent) {
+function powInt(base, exponent) {
     result = 1.0
     i = 0
     while (i < exponent) {
@@ -28,7 +28,7 @@ func powInt(base, exponent) {
     return result
 }
 
-func phongScalar(nx, ny, nz, lx, ly, lz, vx, vy, vz, ka, kd, ks, shininess, ambientLight, lightIntensity, baseColor) {
+function phongScalar(nx, ny, nz, lx, ly, lz, vx, vy, vz, ka, kd, ks, shininess, ambientLight, lightIntensity, baseColor) {
     nl = nx * lx + ny * ly + nz * lz
     diffuseFactor = clamp01(nl)
     rx = 2.0 * nl * nx - lx

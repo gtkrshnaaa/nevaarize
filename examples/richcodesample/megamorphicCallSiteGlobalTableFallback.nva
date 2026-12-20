@@ -4,12 +4,12 @@ import stdlib time as t
 print("=== Nevaarize Megamorphic Call Site Global Table ===")
 suiteStartTime = t.millis()
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func newGlobalTable(cap) {
+function newGlobalTable(cap) {
     if (cap < 1) { cap = 1 }
     if (cap > 64) { cap = 64 }
     keys = []
@@ -24,7 +24,7 @@ func newGlobalTable(cap) {
 }
 
 // table layout: [keys, vals, cap, count, lookups, probes]
-func insertGlobal(table, shape, methodId, addr) {
+function insertGlobal(table, shape, methodId, addr) {
     cap = table[2]
     keys = table[0]
     vals = table[1]
@@ -52,7 +52,7 @@ func insertGlobal(table, shape, methodId, addr) {
     return -1
 }
 
-func lookupGlobal(table, shape, methodId) {
+function lookupGlobal(table, shape, methodId) {
     cap = table[2]
     keys = table[0]
     vals = table[1]
@@ -78,7 +78,7 @@ func lookupGlobal(table, shape, methodId) {
 }
 
 // callStats layout: [calls, unresolved]
-func megaDispatch(callStats, table, shape, methodId) {
+function megaDispatch(callStats, table, shape, methodId) {
     callStats[0] = callStats[0] + 1
     target = lookupGlobal(table, shape, methodId)
     if (target == -1) {

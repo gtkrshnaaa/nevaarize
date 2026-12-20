@@ -1,6 +1,6 @@
 // Wagner-Fischer Weighted Edit Operations
 
-func min3(a, b, c) {
+function min3(a, b, c) {
     m = a
     if (b < m) {
         m = b
@@ -11,7 +11,7 @@ func min3(a, b, c) {
     return m
 }
 
-func testWagnerFischer() {
+function testWagnerFischer() {
     // Weights: insert=2, delete=3, substitute=4
     // a = [1, 2], b = [1, 9] -> substitute 2->9 costs 4 (cheaper than del+ins = 5)
     a = [1, 2]

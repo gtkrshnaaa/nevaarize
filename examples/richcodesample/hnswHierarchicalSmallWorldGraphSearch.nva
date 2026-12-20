@@ -4,7 +4,7 @@ suiteStartTime = t.millis()
 // Hierarchical Navigable Small World graph for approximate nearest neighbor search.
 print("=== Nevaarize HNSW Hierarchical Small World Graph Search ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -12,14 +12,14 @@ func check(cond, label) {
     return 0
 }
 
-func hnswAbs(x) {
+function hnswAbs(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func hnswApprox(a, b) {
+function hnswApprox(a, b) {
     if (hnswAbs(a - b) <= 0.000001) {
         return 1
     }
@@ -39,7 +39,7 @@ hnswEntry = -1
 hnswMaxLevel = -1
 
 // Read-before-reassign updates global state under lexical shadowing rules.
-func resetHnsw() {
+function resetHnsw() {
     hnswPoints = hnswPoints
     hnswPoints = []
     hnswLevels = hnswLevels
@@ -60,11 +60,11 @@ func resetHnsw() {
     hnswMaxLevel = -1
 }
 
-func hnswAdjIndex(level, node) {
+function hnswAdjIndex(level, node) {
     return level * maxHnswNodes + node
 }
 
-func hnswDistSq(a, b) {
+function hnswDistSq(a, b) {
     sum = 0.0
     i = 0
     while (i < a.size()) {
@@ -75,7 +75,7 @@ func hnswDistSq(a, b) {
     return sum
 }
 
-func hnswHasEdge(u, v, level) {
+function hnswHasEdge(u, v, level) {
     list = hnswAdj[hnswAdjIndex(level, u)]
     i = 0
     while (i < list.size()) {
@@ -87,7 +87,7 @@ func hnswHasEdge(u, v, level) {
     return 0
 }
 
-func hnswAddEdge(u, v, level) {
+function hnswAddEdge(u, v, level) {
     if (u == v) {
         return 0
     }
@@ -100,7 +100,7 @@ func hnswAddEdge(u, v, level) {
     return 1
 }
 
-func hnswGreedyOnLayer(startNode, query, level) {
+function hnswGreedyOnLayer(startNode, query, level) {
     cur = startNode
     curDist = hnswDistSq(query, hnswPoints[cur])
     moved = 1
@@ -129,7 +129,7 @@ func hnswGreedyOnLayer(startNode, query, level) {
 }
 
 // Bounded layered candidate exploration used during insertion.
-func hnswLayerCandidates(startNode, query, level) {
+function hnswLayerCandidates(startNode, query, level) {
     visited = []
     i = 0
     while (i < hnswCount) {
@@ -180,7 +180,7 @@ func hnswLayerCandidates(startNode, query, level) {
     return result
 }
 
-func hnswPickNearest(candidates, query, excludeId, maxCount) {
+function hnswPickNearest(candidates, query, excludeId, maxCount) {
     ranked = []
     i = 0
     while (i < candidates.size()) {
@@ -211,7 +211,7 @@ func hnswPickNearest(candidates, query, excludeId, maxCount) {
 }
 
 // Read globals before conditional updates so branch assignments persist.
-func hnswInsert(vector, level) {
+function hnswInsert(vector, level) {
     hnswCount = hnswCount
     hnswEntry = hnswEntry
     hnswMaxLevel = hnswMaxLevel
@@ -260,7 +260,7 @@ func hnswInsert(vector, level) {
     return nodeId
 }
 
-func hnswRemoveAt(arr, idx) {
+function hnswRemoveAt(arr, idx) {
     n = arr.size()
     if (idx < 0 || idx >= n) {
         return 0
@@ -274,7 +274,7 @@ func hnswRemoveAt(arr, idx) {
     return 1
 }
 
-func hnswWorstIndex(results, query) {
+function hnswWorstIndex(results, query) {
     worstIdx = 0
     worstDist = hnswDistSq(query, hnswPoints[results[0]])
     i = 1
@@ -289,7 +289,7 @@ func hnswWorstIndex(results, query) {
     return worstIdx
 }
 
-func hnswBestCandidateIndex(candidates, query) {
+function hnswBestCandidateIndex(candidates, query) {
     bestIdx = 0
     bestId = candidates[0]
     bestDist = hnswDistSq(query, hnswPoints[bestId])
@@ -308,7 +308,7 @@ func hnswBestCandidateIndex(candidates, query) {
 }
 
 // Returns [bestId, bestDistSq].
-func hnswSearch(query, efParam) {
+function hnswSearch(query, efParam) {
     if (hnswCount == 0) {
         return [-1, 0.0]
     }
@@ -390,7 +390,7 @@ func hnswSearch(query, efParam) {
     return [bestId, bestDist]
 }
 
-func hnswBruteForce(query) {
+function hnswBruteForce(query) {
     bestId = 0
     bestDist = hnswDistSq(query, hnswPoints[0])
     i = 1
@@ -405,7 +405,7 @@ func hnswBruteForce(query) {
     return [bestId, bestDist]
 }
 
-func hnswCountReachable(level, startNode) {
+function hnswCountReachable(level, startNode) {
     visited = []
     i = 0
     while (i < hnswCount) {
@@ -432,7 +432,7 @@ func hnswCountReachable(level, startNode) {
     return queue.size()
 }
 
-func runHnswSuite() {
+function runHnswSuite() {
     failures = 0
     resetHnsw()
 

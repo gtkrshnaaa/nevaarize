@@ -1,6 +1,6 @@
 // Rodrigues Rotation Formula around Arbitrary Unit Axis
 
-func testRodrigues() {
+function testRodrigues() {
     // Rotate v = (1, 0, 0) around k = (0, 0, 1) by 90 degrees (cos=0, sin=1)
     // v_rot = v*cos + (k x v)*sin + k*(k.v)*(1-cos) = (0, 1, 0)
     vx = 1.0

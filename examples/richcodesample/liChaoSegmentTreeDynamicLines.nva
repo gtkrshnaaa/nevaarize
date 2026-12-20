@@ -8,7 +8,7 @@ lcB = []
 lcL = []
 lcR = []
 
-func newLcNode(m, b) {
+function newLcNode(m, b) {
     idx = len(lcM)
     lcM.push(m)
     lcB.push(b)
@@ -17,11 +17,11 @@ func newLcNode(m, b) {
     return idx
 }
 
-func evalLine(m, b, x) {
+function evalLine(m, b, x) {
     return m * x + b
 }
 
-func addLine(node, l, r, m, b) {
+function addLine(node, l, r, m, b) {
     mid = (l + r - ((l + r) % 2)) / 2
     lef = evalLine(m, b, l) < evalLine(lcM[node], lcB[node], l)
     mef = evalLine(m, b, mid) < evalLine(lcM[node], lcB[node], mid)
@@ -50,7 +50,7 @@ func addLine(node, l, r, m, b) {
     return 1
 }
 
-func queryLc(node, l, r, x) {
+function queryLc(node, l, r, x) {
     if (node == -1) { return 1000000000 }
     res = evalLine(lcM[node], lcB[node], x)
     if (l == r) { return res }

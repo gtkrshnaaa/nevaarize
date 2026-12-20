@@ -43,7 +43,7 @@ int main(int argc, char* argv[]) {
 
     if (seeds.empty()) {
         std::string s1 = "x = 1 + 2; print(x)\n";
-        std::string s2 = "func f(a) { return a * 2 }; print(f(5))\n";
+        std::string s2 = "function f(a) { return a * 2 }; print(f(5))\n";
         seeds.emplace_back(s1.begin(), s1.end());
         seeds.emplace_back(s2.begin(), s2.end());
     }

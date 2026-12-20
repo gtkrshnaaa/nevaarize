@@ -5,23 +5,23 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Volcano Iterator Interface Suite ===")
 
-func makeScanNode(rows) {
+function makeScanNode(rows) {
     return {"kind": "scan", "rows": rows, "pos": 0, "isOpen": 0, "nextCalls": 0}
 }
 
-func makeFilterNode(child, minVal) {
+function makeFilterNode(child, minVal) {
     return {"kind": "filter", "child": child, "minVal": minVal, "isOpen": 0, "nextCalls": 0}
 }
 
-func makeProjectNode(child, factor) {
+function makeProjectNode(child, factor) {
     return {"kind": "project", "child": child, "factor": factor, "isOpen": 0, "nextCalls": 0}
 }
 
-func makeLimitNode(child, maxRows) {
+function makeLimitNode(child, maxRows) {
     return {"kind": "limit", "child": child, "maxRows": maxRows, "emitted": 0, "isOpen": 0, "nextCalls": 0}
 }
 
-func volcanoOpen(node) {
+function volcanoOpen(node) {
     kind = node["kind"]
     node["isOpen"] = 1
     node["nextCalls"] = 0
@@ -35,7 +35,7 @@ func volcanoOpen(node) {
     }
 }
 
-func volcanoNext(node) {
+function volcanoNext(node) {
     node["nextCalls"] = node["nextCalls"] + 1
     if (node["isOpen"] == 0) {
         return []
@@ -85,7 +85,7 @@ func volcanoNext(node) {
     return []
 }
 
-func volcanoClose(node) {
+function volcanoClose(node) {
     kind = node["kind"]
     if (kind == "scan") {
         node["isOpen"] = 0
@@ -98,7 +98,7 @@ func volcanoClose(node) {
     }
 }
 
-func sameTuple(a, b) {
+function sameTuple(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -108,7 +108,7 @@ func sameTuple(a, b) {
     return 1
 }
 
-func sameTupleList(a, b) {
+function sameTupleList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {

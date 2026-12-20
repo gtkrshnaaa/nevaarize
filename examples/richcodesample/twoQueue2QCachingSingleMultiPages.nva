@@ -7,14 +7,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize 2Q Caching Single Multi Pages Suite ===")
 
 failureCount = [0]
-func check(pCond, pMsg) {
+function check(pCond, pMsg) {
     if (!pCond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", pMsg)
     }
 }
 
-func shiftRemove(pArr, pIdx) {
+function shiftRemove(pArr, pIdx) {
     srLen = pArr.size()
     srJ = pIdx
     while (srJ < srLen - 1) {
@@ -24,11 +24,11 @@ func shiftRemove(pArr, pIdx) {
     pArr.pop()
 }
 
-func createQ2(pKin, pKmax, pKout) {
+function createQ2(pKin, pKmax, pKout) {
     return [pKin, pKmax, pKout, [], [], [], 0, 0, 0, 0, 0]
 }
 
-func findIndex(pArr, pVal) {
+function findIndex(pArr, pVal) {
     fiIdx = 0
     while (fiIdx < pArr.size()) {
         if (pArr[fiIdx] == pVal) {
@@ -39,7 +39,7 @@ func findIndex(pArr, pVal) {
     return -1
 }
 
-func insertAm(pCache, pPage) {
+function insertAm(pCache, pPage) {
     qAm = pCache[4]
     if (qAm.size() >= pCache[1]) {
         if (qAm.size() > 0) {
@@ -50,7 +50,7 @@ func insertAm(pCache, pPage) {
     qAm.push(pPage)
 }
 
-func q2Access(pCache, pPage) {
+function q2Access(pCache, pPage) {
     qAm = pCache[4]
     qIdx = findIndex(qAm, pPage)
     if (qIdx >= 0) {
@@ -91,7 +91,7 @@ func q2Access(pCache, pPage) {
     return 0
 }
 
-func q2InvariantsOk(pCache) {
+function q2InvariantsOk(pCache) {
     if (pCache[0] < 1 || pCache[1] < 1 || pCache[2] < 0) {
         return 0
     }

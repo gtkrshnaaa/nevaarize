@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Lasso regression (L1 coordinate descent with soft-thresholding)
-func softThreshold(rho, lam) {
+function softThreshold(rho, lam) {
     if (rho < -lam) {
         return rho + lam
     }
@@ -12,7 +12,7 @@ func softThreshold(rho, lam) {
     return 0.0
 }
 
-func lassoCoordinateDescent(X, y, lam, iters) {
+function lassoCoordinateDescent(X, y, lam, iters) {
     n = X.length()
     d = X[0].length()
     w = []

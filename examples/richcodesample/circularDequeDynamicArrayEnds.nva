@@ -9,7 +9,7 @@ head = 0
 tail = 0
 cnt = 0
 
-func pushBack(v) {
+function pushBack(v) {
     if (cnt == cap) { return 0 }
     buf[tail] = v
     tail = (tail + 1) % cap
@@ -17,7 +17,7 @@ func pushBack(v) {
     return 1
 }
 
-func pushFront(v) {
+function pushFront(v) {
     if (cnt == cap) { return 0 }
     head = (head - 1 + cap) % cap
     buf[head] = v
@@ -25,7 +25,7 @@ func pushFront(v) {
     return 1
 }
 
-func popFront() {
+function popFront() {
     if (cnt == 0) { return -1 }
     v = buf[head]
     head = (head + 1) % cap
@@ -33,7 +33,7 @@ func popFront() {
     return v
 }
 
-func popBack() {
+function popBack() {
     if (cnt == 0) { return -1 }
     tail = (tail - 1 + cap) % cap
     cnt = cnt - 1

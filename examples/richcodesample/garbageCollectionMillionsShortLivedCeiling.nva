@@ -5,14 +5,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Garbage Collection Millions Short Lived Ceiling Suite ===")
 
 failureCount = [0]
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func churnObjects(count) {
+function churnObjects(count) {
     ring = [0, 0, 0, 0]
     checksum = 0
     i = 0

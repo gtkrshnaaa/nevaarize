@@ -11,7 +11,7 @@ import stdlib time as t
 print("=== Nevaarize Aho-Corasick Multi-Pattern Automaton ===")
 startTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -30,7 +30,7 @@ stateCount = 1
 outStateNode = []
 outPatternIndex = []
 
-func resetAutomaton() {
+function resetAutomaton() {
     i = 0
     while (i < maxAutomatonNodes * 128) {
         trieTransitions[i] = -1
@@ -46,12 +46,12 @@ func resetAutomaton() {
     outPatternIndex = []
 }
 
-func addOutputEntry(nodeId, patternIdx) {
+function addOutputEntry(nodeId, patternIdx) {
     outStateNode.push(nodeId)
     outPatternIndex.push(patternIdx)
 }
 
-func insertAutomatonPattern(pattern, patternIdx) {
+function insertAutomatonPattern(pattern, patternIdx) {
     curr = 0
     patLen = str.length(pattern)
     i = 0
@@ -69,7 +69,7 @@ func insertAutomatonPattern(pattern, patternIdx) {
     addOutputEntry(curr, patternIdx)
 }
 
-func buildAutomatonTransitions() {
+function buildAutomatonTransitions() {
     queue = []
     head = 0
 
@@ -120,7 +120,7 @@ func buildAutomatonTransitions() {
     }
 }
 
-func searchAutomaton(text, patterns) {
+function searchAutomaton(text, patterns) {
     currState = 0
     textLen = str.length(text)
     totalMatches = 0
@@ -156,7 +156,7 @@ func searchAutomaton(text, patterns) {
     return totalMatches
 }
 
-func runAutomatonTestCase(caseNum, label, patterns, text, expectedMatches) {
+function runAutomatonTestCase(caseNum, label, patterns, text, expectedMatches) {
     print("--- Case " + caseNum + ": " + label + " ---")
     print("Patterns count: " + len(patterns))
     print("Search text   : '" + text + "'")

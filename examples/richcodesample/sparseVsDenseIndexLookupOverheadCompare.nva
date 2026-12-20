@@ -4,12 +4,12 @@ suiteStartTime = t.millis()
 // Evaluation of sparse versus dense index storage overhead and lookup comparisons
 print("=== Nevaarize Sparse vs Dense Index Lookup Overhead Compare ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func buildSparse(keys, blockSize) {
+function buildSparse(keys, blockSize) {
     sparseKeys = []
     sparseStarts = []
     i = 0
@@ -21,7 +21,7 @@ func buildSparse(keys, blockSize) {
     return [sparseKeys, sparseStarts]
 }
 
-func denseLookup(keys, target, counter) {
+function denseLookup(keys, target, counter) {
     lo = 0
     hi = keys.size() - 1
     while (lo <= hi) {
@@ -37,7 +37,7 @@ func denseLookup(keys, target, counter) {
     return -1
 }
 
-func sparseLookup(keys, sparseKeys, sparseStarts, blockSize, target, counter) {
+function sparseLookup(keys, sparseKeys, sparseStarts, blockSize, target, counter) {
     lo = 0
     hi = sparseKeys.size() - 1
     block = -1

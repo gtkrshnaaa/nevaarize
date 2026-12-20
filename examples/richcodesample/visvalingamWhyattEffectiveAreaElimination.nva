@@ -1,6 +1,6 @@
 // Visvalingam-Whyatt Polyline Simplification (effective triangle area)
 
-func triArea2(ax, ay, bx, by, cx, cy) {
+function triArea2(ax, ay, bx, by, cx, cy) {
     v = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
     if (v < 0) {
         return -v
@@ -8,7 +8,7 @@ func triArea2(ax, ay, bx, by, cx, cy) {
     return v
 }
 
-func testVisvalingam() {
+function testVisvalingam() {
     // 5-point polyline: (0,0), (1,0), (2,4), (3,0), (4,0)
     // Interior triangle areas*2: idx1=4, idx2=8, idx3=4
     px = [0, 1, 2, 3, 4]

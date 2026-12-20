@@ -14,10 +14,10 @@ while (i < sz) {
 }
 stash = []
 
-func h1(k) { return k % sz }
-func h2(k) { return ((k / sz) + k * 3) % sz }
+function h1(k) { return k % sz }
+function h2(k) { return ((k / sz) + k * 3) % sz }
 
-func cuckooInsert(key) {
+function cuckooInsert(key) {
     cur = key
     step = 0
     while (step < 16) {
@@ -44,7 +44,7 @@ func cuckooInsert(key) {
     return 1
 }
 
-func cuckooFind(key) {
+function cuckooFind(key) {
     if (t1[h1(key)] == key) { return 1 }
     if (t2[h2(key)] == key) { return 1 }
     k = 0

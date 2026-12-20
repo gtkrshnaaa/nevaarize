@@ -8,14 +8,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize LFU Cache Frequency Buckets Dual Lists Suite ===")
 
 failureCount = [0]
-func check(pCond, pMsg) {
+function check(pCond, pMsg) {
     if (!pCond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", pMsg)
     }
 }
 
-func shiftRemove(pArr, pIdx) {
+function shiftRemove(pArr, pIdx) {
     srLen = pArr.size()
     srJ = pIdx
     while (srJ < srLen - 1) {
@@ -25,11 +25,11 @@ func shiftRemove(pArr, pIdx) {
     pArr.pop()
 }
 
-func createLfu(pCap) {
+function createLfu(pCap) {
     return [pCap, {}, [], [], [], [], [], [], [], 0, 0, 0, 0, 0]
 }
 
-func bucketUnlink(pState, pNodeIdx) {
+function bucketUnlink(pState, pNodeIdx) {
     buF = pState[4][pNodeIdx]
     buP = pState[5][pNodeIdx]
     buN = pState[6][pNodeIdx]
@@ -47,7 +47,7 @@ func bucketUnlink(pState, pNodeIdx) {
     pState[6][pNodeIdx] = -1
 }
 
-func bucketPushFront(pState, pNodeIdx, pFreq) {
+function bucketPushFront(pState, pNodeIdx, pFreq) {
     while (pState[7].size() <= pFreq) {
         pState[7].push(-1)
         pState[8].push(-1)
@@ -64,7 +64,7 @@ func bucketPushFront(pState, pNodeIdx, pFreq) {
     pState[7][pFreq] = pNodeIdx
 }
 
-func touchNode(pState, pNodeIdx) {
+function touchNode(pState, pNodeIdx) {
     tnOldF = pState[4][pNodeIdx]
     bucketUnlink(pState, pNodeIdx)
     tnNewF = tnOldF + 1
@@ -74,7 +74,7 @@ func touchNode(pState, pNodeIdx) {
     }
 }
 
-func lfuGet(pState, pKey) {
+function lfuGet(pState, pKey) {
     lgMap = pState[1]
     if (lgMap.has(pKey) && lgMap[pKey] >= 0) {
         lgIdx = lgMap[pKey]
@@ -86,7 +86,7 @@ func lfuGet(pState, pKey) {
     return -1
 }
 
-func lfuPut(pState, pKey, pVal) {
+function lfuPut(pState, pKey, pVal) {
     lpMap = pState[1]
     if (lpMap.has(pKey) && lpMap[pKey] >= 0) {
         lpIdx = lpMap[pKey]
@@ -118,7 +118,7 @@ func lfuPut(pState, pKey, pVal) {
     return 0
 }
 
-func lfuHas(pState, pKey) {
+function lfuHas(pState, pKey) {
     lhMap = pState[1]
     if (lhMap.has(pKey) && lhMap[pKey] >= 0) {
         return 1
@@ -126,7 +126,7 @@ func lfuHas(pState, pKey) {
     return 0
 }
 
-func lfuPeek(pState, pKey) {
+function lfuPeek(pState, pKey) {
     lkMap = pState[1]
     if (lkMap.has(pKey) && lkMap[pKey] >= 0) {
         return pState[3][lkMap[pKey]]
@@ -134,7 +134,7 @@ func lfuPeek(pState, pKey) {
     return -1
 }
 
-func lfuInvariantsOk(pState) {
+function lfuInvariantsOk(pState) {
     if (pState[0] < 1) {
         return 0
     }
@@ -189,7 +189,7 @@ func lfuInvariantsOk(pState) {
     return 1
 }
 
-func oracleIndex(pKeys, pKey) {
+function oracleIndex(pKeys, pKey) {
     oiIdx = 0
     while (oiIdx < pKeys.size()) {
         if (pKeys[oiIdx] == pKey) {

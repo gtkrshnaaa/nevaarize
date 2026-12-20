@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Lamport Bakery Mutual Exclusion Suite ===")
 
-func createBakery(numProcs, requestsPerProc) {
+function createBakery(numProcs, requestsPerProc) {
     choosing = []
     tickets = []
     procState = []
@@ -25,7 +25,7 @@ func createBakery(numProcs, requestsPerProc) {
 }
 
 // State encoding: 0 idle, 1 choosing ticket, 2 waiting for turn, 3 critical section, 4 done
-func bakeryStep(bakery, pid, tick) {
+function bakeryStep(bakery, pid, tick) {
     choosing = bakery[0]
     tickets = bakery[1]
     procState = bakery[2]
@@ -115,7 +115,7 @@ func bakeryStep(bakery, pid, tick) {
     return 0
 }
 
-func runBakerySimulation(numProcs, requestsPerProc, startDelays) {
+function runBakerySimulation(numProcs, requestsPerProc, startDelays) {
     bakery = createBakery(numProcs, requestsPerProc)
     delayArr = bakery[5]
     i = 0
@@ -158,7 +158,7 @@ func runBakerySimulation(numProcs, requestsPerProc, startDelays) {
 }
 
 // Boundary checks on choosing flag, stale tickets, and ticket tie-breaking
-func runBakeryBoundaryChecks(failures) {
+function runBakeryBoundaryChecks(failures) {
     b = createBakery(2, 1)
     choosing = b[0]
     tickets = b[1]

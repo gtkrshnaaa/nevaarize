@@ -5,7 +5,7 @@ print("=== Nevaarize Protobuf Binary Wire Format Parser ===")
 
 failures = 0
 
-func encodeVarint(value) {
+function encodeVarint(value) {
     out = []
     v = value
     if (v == 0) {
@@ -21,7 +21,7 @@ func encodeVarint(value) {
     return out
 }
 
-func parseVarint(bytes, start) {
+function parseVarint(bytes, start) {
     if (start < 0 || start >= bytes.size()) {
         return [0, start, 0]
     }
@@ -45,7 +45,7 @@ func parseVarint(bytes, start) {
     return [0, idx, 0]
 }
 
-func appendBytes(dst, src) {
+function appendBytes(dst, src) {
     i = 0
     while (i < src.size()) {
         dst.push(src[i])
@@ -54,13 +54,13 @@ func appendBytes(dst, src) {
     return 0
 }
 
-func appendVarint(dst, value) {
+function appendVarint(dst, value) {
     encoded = encodeVarint(value)
     appendBytes(dst, encoded)
     return 0
 }
 
-func readLittleEndian(bytes, start, count) {
+function readLittleEndian(bytes, start, count) {
     value = 0
     multiplier = 1
     i = 0
@@ -72,7 +72,7 @@ func readLittleEndian(bytes, start, count) {
     return value
 }
 
-func sliceBytes(bytes, start, count) {
+function sliceBytes(bytes, start, count) {
     out = []
     i = 0
     while (i < count) {
@@ -82,7 +82,7 @@ func sliceBytes(bytes, start, count) {
     return out
 }
 
-func parseMessage(bytes) {
+function parseMessage(bytes) {
     records = []
     offset = 0
     errors = 0
@@ -153,7 +153,7 @@ func parseMessage(bytes) {
     return [records, errors, offset]
 }
 
-func decodePackedVarints(payload) {
+function decodePackedVarints(payload) {
     values = []
     offset = 0
     ok = 1
@@ -169,7 +169,7 @@ func decodePackedVarints(payload) {
     return [values, ok]
 }
 
-func bytesEqual(left, right) {
+function bytesEqual(left, right) {
     if (left.size() != right.size()) { return 0 }
     i = 0
     while (i < left.size()) {

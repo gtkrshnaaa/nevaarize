@@ -1,8 +1,8 @@
 // Halley's Method (Cubic Convergence) Root Finding: f(x) = x^3 - 2x - 5
 
-func fHal(x) { return x * x * x - 2.0 * x - 5.0 }
-func dfHal(x) { return 3.0 * x * x - 2.0 }
-func ddfHal(x) { return 6.0 * x }
+function fHal(x) { return x * x * x - 2.0 * x - 5.0 }
+function dfHal(x) { return 3.0 * x * x - 2.0 }
+function ddfHal(x) { return 6.0 * x }
 
 x = 2.0
 iter = 0

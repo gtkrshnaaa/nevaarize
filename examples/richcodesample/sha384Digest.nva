@@ -1,6 +1,6 @@
 // SHA-384 Digest (6-word truncated SHA-512 compression)
 
-func testSha384() {
+function testSha384() {
     h = [52155, 25130, 37209, 5402, 28168, 36613]
     msg = [104, 101, 108, 108, 111]
     i = 0

@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Sobol quasi-Monte Carlo 1D sequence via Gray code and direction vectors
-func sobolSequence(nSamples) {
+function sobolSequence(nSamples) {
     // Direction numbers v[k] = 2^(31 - k) for k = 1..30 (scaled by 2^31)
     scale = 2147483648.0
     v = []

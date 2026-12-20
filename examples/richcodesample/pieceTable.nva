@@ -1,11 +1,11 @@
 // Piece Table for efficient text editor buffer operations
 
-func createPieceTable(initial) {
+function createPieceTable(initial) {
     // [original, addBuffer, pieces] where each piece is [bufType (0=orig, 1=add), start, len]
     return [initial, "", [[0, 0, initial.length]]]
 }
 
-func insertPiece(pt, pos, text) {
+function insertPiece(pt, pos, text) {
     addStart = pt[1].length
     pt[1] = pt[1] + text
     newPiece = [1, addStart, text.length]
@@ -36,7 +36,7 @@ func insertPiece(pt, pos, text) {
     pt[2] = out
 }
 
-func totalLengthPT(pt) {
+function totalLengthPT(pt) {
     total = 0
     pieces = pt[2]
     i = 0

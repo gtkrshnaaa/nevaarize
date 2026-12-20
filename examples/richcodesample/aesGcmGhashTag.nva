@@ -1,6 +1,6 @@
 // AES-GCM GHASH Tag (polynomial evaluation over finite field)
 
-func testGhash() {
+function testGhash() {
     // Horner's method: y = (y + block) * H mod 65521
     h = 131
     p = 65521

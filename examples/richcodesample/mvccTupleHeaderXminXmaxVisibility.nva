@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize MVCC Tuple Header Xmin Xmax Visibility Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func isInActive(xid, active) {
+function isInActive(xid, active) {
     i = 0
     while (i < active.size()) {
         if (active[i] == xid) {
@@ -25,7 +25,7 @@ func isInActive(xid, active) {
 }
 
 // Status values: zero unknown, one committed, two in progress, three aborted
-func isXidVisible(xid, snapshot, status, selfXid) {
+function isXidVisible(xid, snapshot, status, selfXid) {
     if (selfXid > 0 && xid == selfXid) {
         return 1
     }
@@ -53,7 +53,7 @@ func isXidVisible(xid, snapshot, status, selfXid) {
     return 0
 }
 
-func tupleVisible(tuple, snapshot, status, selfXid) {
+function tupleVisible(tuple, snapshot, status, selfXid) {
     xmin = tuple[0]
     xmax = tuple[1]
     if (isXidVisible(xmin, snapshot, status, selfXid) != 1) {

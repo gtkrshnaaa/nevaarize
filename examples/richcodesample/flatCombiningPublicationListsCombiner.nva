@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Flat Combining Publication Lists ===")
 
-func createFlatState(counterSize) {
+function createFlatState(counterSize) {
     counters = []
     i = 0
     while (i < counterSize) {
@@ -13,11 +13,11 @@ func createFlatState(counterSize) {
     return [counters, 0, 0, 0, 0, 0]
 }
 
-func createSlot() {
+function createSlot() {
     return [0, 0, 0, 0, 0, 0, -1, 0]
 }
 
-func createPubList(threadCount) {
+function createPubList(threadCount) {
     slots = []
     i = 0
     while (i < threadCount) {
@@ -27,7 +27,7 @@ func createPubList(threadCount) {
     return slots
 }
 
-func publishRequest(slot, ownerTid, opType, key, val, seq) {
+function publishRequest(slot, ownerTid, opType, key, val, seq) {
     slot[0] = 1
     slot[1] = opType
     slot[2] = key
@@ -38,7 +38,7 @@ func publishRequest(slot, ownerTid, opType, key, val, seq) {
     slot[7] = seq
 }
 
-func applyOp(counters, opType, key, val) {
+function applyOp(counters, opType, key, val) {
     if (opType == 1) {
         counters[key] = counters[key] + val
         return counters[key]
@@ -57,7 +57,7 @@ func applyOp(counters, opType, key, val) {
     return -1
 }
 
-func applySlot(state, slot) {
+function applySlot(state, slot) {
     if (slot[0] == 0) {
         return 0
     }
@@ -69,7 +69,7 @@ func applySlot(state, slot) {
     return 1
 }
 
-func scanOnce(state, slots) {
+function scanOnce(state, slots) {
     applied = 0
     i = 0
     while (i < slots.size()) {
@@ -81,7 +81,7 @@ func scanOnce(state, slots) {
     return applied
 }
 
-func tryAcquireCombiner(state, tid) {
+function tryAcquireCombiner(state, tid) {
     if (state[1] == 0) {
         state[1] = 1
         return 1
@@ -90,18 +90,18 @@ func tryAcquireCombiner(state, tid) {
     return 0
 }
 
-func releaseCombiner(state) {
+function releaseCombiner(state) {
     state[1] = 0
 }
 
-func recordCombinerRun(state, total) {
+function recordCombinerRun(state, total) {
     state[3] = state[3] + 1
     if (total > state[4]) {
         state[4] = total
     }
 }
 
-func combineLoop(state, slots) {
+function combineLoop(state, slots) {
     total = 0
     passes = 0
     while (passes < 200) {
@@ -116,7 +116,7 @@ func combineLoop(state, slots) {
     return total
 }
 
-func combinerAcquireAndRun(state, slots, tid) {
+function combinerAcquireAndRun(state, slots, tid) {
     if (tryAcquireCombiner(state, tid) == 0) {
         return -1
     }
@@ -125,7 +125,7 @@ func combinerAcquireAndRun(state, slots, tid) {
     return total
 }
 
-func buildThreadOps(tid, opCount) {
+function buildThreadOps(tid, opCount) {
     ops = []
     privateKey = 10 + tid
     amount = tid + 2

@@ -55,7 +55,7 @@ def expected_for(n: int) -> list[str]:
 
 def build_boundary_program() -> tuple[str, str]:
     lines = [
-        "func intSum(n) {",
+        "function intSum(n) {",
         "    i = 0",
         "    s = 0",
         "    while (i < n) {",
@@ -64,7 +64,7 @@ def build_boundary_program() -> tuple[str, str]:
         "    }",
         "    return s",
         "}",
-        "func strAppend(n) {",
+        "function strAppend(n) {",
         '    s = ""',
         "    i = 0",
         "    while (i < n) {",
@@ -73,7 +73,7 @@ def build_boundary_program() -> tuple[str, str]:
         "    }",
         "    return len(s)",
         "}",
-        "func packPush(n) {",
+        "function packPush(n) {",
         "    a = []",
         "    i = 0",
         "    while (i < n) {",
@@ -83,7 +83,7 @@ def build_boundary_program() -> tuple[str, str]:
         "    if (n == 0) { return 0 }",
         "    return a.size() * 1000 + a[0] * 10 + a[n - 1]",
         "}",
-        "func aliasGrow(n) {",
+        "function aliasGrow(n) {",
         "    a = []",
         "    b = a",
         "    i = 0",
@@ -95,7 +95,7 @@ def build_boundary_program() -> tuple[str, str]:
         "    return b.size() * 100 + a.size() * 10 + b[n - 1] + a[0]",
         "}",
         "struct Cell { v, t }",
-        "func cellLoop(n) {",
+        "function cellLoop(n) {",
         "    c = Cell(0, 1)",
         "    total = 0",
         "    i = 0",
@@ -106,7 +106,7 @@ def build_boundary_program() -> tuple[str, str]:
         "    }",
         "    return total + c.v",
         "}",
-        "func mapChurn(n) {",
+        "function mapChurn(n) {",
         "    m = {}",
         "    i = 0",
         "    while (i < n) {",
@@ -121,7 +121,7 @@ def build_boundary_program() -> tuple[str, str]:
         "    }",
         "    return total + m.size()",
         "}",
-        "func excLoop(n) {",
+        "function excLoop(n) {",
         "    total = 0",
         "    i = 0",
         "    while (i < n) {",
@@ -154,7 +154,7 @@ def build_boundary_program() -> tuple[str, str]:
 
 
 def build_container_program() -> tuple[str, str]:
-    source = """func mapAlias(n) {
+    source = """function mapAlias(n) {
     m = {}
     alias = m
     i = 0
@@ -170,7 +170,7 @@ def build_container_program() -> tuple[str, str]:
     }
     return total
 }
-func mixedArray(n) {
+function mixedArray(n) {
     a = []
     b = a
     i = 0

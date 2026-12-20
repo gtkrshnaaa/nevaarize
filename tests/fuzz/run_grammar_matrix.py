@@ -39,17 +39,17 @@ def core_program() -> str:
 import stdlib json as j
 
 struct Pair { left, right }
-func helper(a, b) {
+function helper(a, b) {
     return (a + b) * 2
 }
-async func asyncDouble(x) {
+async function asyncDouble(x) {
     return x * 2
 }
 
 p = Pair(3, 4)
 p.left = 5
 if (p.left + p.right != 9) { print("[FAIL] core-struct") }
-if (helper(2, 3) != 10) { print("[FAIL] core-func") }
+if (helper(2, 3) != 10) { print("[FAIL] core-function") }
 if (s.toUpperCase("ok") != "OK") { print("[FAIL] core-string") }
 
 arr = [1, 2, 3]
@@ -213,7 +213,7 @@ print("[PASS] matrix-net")
 
 
 def import_file_program() -> tuple[str, str]:
-    helper = """func addScaled(a, b) {
+    helper = """function addScaled(a, b) {
     return (a + b) * 2
 }
 """
@@ -298,7 +298,7 @@ def main() -> int:
         if source_fn is not None or builder is not None
     )
     required_fragments = [
-        "struct ", "func ", "async func ", "import stdlib ", "import \"",
+        "struct ", "function ", "async function ", "import stdlib ", "import \"",
         "return ", "if (", "else", "for (", "while (", "break", "continue",
         "try {", "catch (", "finally {", "throw ", "await ",
         "[]", "{}", "[PASS]",

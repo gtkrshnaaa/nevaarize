@@ -1,6 +1,6 @@
 // Count Palindromic Substrings (Manacher-style center expansion)
 
-func countPalindromes(s) {
+function countPalindromes(s) {
     n = s.length
     total = 0
     c = 0
@@ -26,7 +26,7 @@ func countPalindromes(s) {
     return total
 }
 
-func testManacherCount() {
+function testManacherCount() {
     // "aaa" -> [1, 1, 1] -> 6 palindromic substrings
     if (countPalindromes([1, 1, 1]) == 6 and countPalindromes([1, 2, 1]) == 4) {
         print("PASS: countPalindromicSubstringsManacher")

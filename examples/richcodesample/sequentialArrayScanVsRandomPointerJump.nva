@@ -23,7 +23,7 @@ testSuiteFailures = 0
 
 // --- Helper Functions ---
 
-func makeIntArray(sizeVal, defaultVal) {
+function makeIntArray(sizeVal, defaultVal) {
     arr = []
     idx = 0
     while (idx < sizeVal) {
@@ -33,13 +33,13 @@ func makeIntArray(sizeVal, defaultVal) {
     return arr
 }
 
-func prngStep(stateArr) {
+function prngStep(stateArr) {
     nextVal = (stateArr[0] * 1103515245 + 12345) & 2147483647
     stateArr[0] = nextVal
     return nextVal
 }
 
-func prngBounded(stateArr, minVal, maxVal) {
+function prngBounded(stateArr, minVal, maxVal) {
     if (minVal == maxVal) {
         return minVal
     }
@@ -50,7 +50,7 @@ func prngBounded(stateArr, minVal, maxVal) {
 
 // --- Chain Builders ---
 
-func buildSequentialChain(sizeVal) {
+function buildSequentialChain(sizeVal) {
     chain = []
     i = 0
     while (i < sizeVal) {
@@ -60,7 +60,7 @@ func buildSequentialChain(sizeVal) {
     return chain
 }
 
-func buildStridedChain(sizeVal, strideVal) {
+function buildStridedChain(sizeVal, strideVal) {
     chain = []
     i = 0
     while (i < sizeVal) {
@@ -71,7 +71,7 @@ func buildStridedChain(sizeVal, strideVal) {
 }
 
 // Sattolo's Algorithm generates a single cycle of length sizeVal visiting every node exactly once
-func buildRandomHamiltonianCycle(sizeVal, seedVal) {
+function buildRandomHamiltonianCycle(sizeVal, seedVal) {
     chain = []
     i = 0
     while (i < sizeVal) {
@@ -90,7 +90,7 @@ func buildRandomHamiltonianCycle(sizeVal, seedVal) {
     return chain
 }
 
-func buildInverseChain(chain) {
+function buildInverseChain(chain) {
     n = chain.size()
     inv = makeIntArray(n, 0)
     i = 0
@@ -101,7 +101,7 @@ func buildInverseChain(chain) {
     return inv
 }
 
-func validateHamiltonianCycle(chain) {
+function validateHamiltonianCycle(chain) {
     n = chain.size()
     visited = makeIntArray(n, 0)
     curr = 0

@@ -1,6 +1,6 @@
 // Fibonacci Word Fractal Properties (length = Fibonacci number)
 
-func testFibonacciWord() {
+function testFibonacciWord() {
     // F0=[0], F1=[0,1], F2=[0,1,0], F3=[0,1,0,0,1], F4=[0,1,0,0,1,0,1,0] (len 8)
     a = [0]
     b = [0, 1]

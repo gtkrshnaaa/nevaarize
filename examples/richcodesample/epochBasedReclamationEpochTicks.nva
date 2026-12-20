@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Epoch Based Reclamation Epoch Ticks ===")
 
-func createEbrState(threadCount) {
+function createEbrState(threadCount) {
     active = []
     local = []
     held = []
@@ -17,7 +17,7 @@ func createEbrState(threadCount) {
     return [[], [], 0, active, local, [], [], 0, 0, 0, held, 0, 0, 0]
 }
 
-func ebrEnter(state, tid) {
+function ebrEnter(state, tid) {
     if (state[3][tid] == 1) {
         return 0
     }
@@ -27,7 +27,7 @@ func ebrEnter(state, tid) {
     return 1
 }
 
-func ebrExit(state, tid) {
+function ebrExit(state, tid) {
     if (state[3][tid] == 0) {
         return 0
     }
@@ -36,7 +36,7 @@ func ebrExit(state, tid) {
     return 1
 }
 
-func ebrAdvance(state) {
+function ebrAdvance(state) {
     global = state[2]
     active = state[3]
     local = state[4]
@@ -53,7 +53,7 @@ func ebrAdvance(state) {
     return 1
 }
 
-func ebrRetire(state, key) {
+function ebrRetire(state, key) {
     idx = state[0].size()
     state[0].push(key)
     state[1].push(0)
@@ -63,11 +63,11 @@ func ebrRetire(state, key) {
     return [idx, tag]
 }
 
-func ebrSetHeld(state, tid, node) {
+function ebrSetHeld(state, tid, node) {
     state[10][tid] = node
 }
 
-func ebrReadHeld(state, tid) {
+function ebrReadHeld(state, tid) {
     node = state[10][tid]
     if (node < 0) {
         return -1
@@ -79,7 +79,7 @@ func ebrReadHeld(state, tid) {
     return state[0][node]
 }
 
-func ebrTryReclaim(state) {
+function ebrTryReclaim(state) {
     retiredNodes = state[5]
     retiredTags = state[6]
     newNodes = []
@@ -123,7 +123,7 @@ func ebrTryReclaim(state) {
     return reclaimedNow
 }
 
-func ebrPending(state) {
+function ebrPending(state) {
     return state[5].size()
 }
 

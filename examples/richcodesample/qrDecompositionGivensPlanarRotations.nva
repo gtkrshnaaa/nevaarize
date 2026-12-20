@@ -1,6 +1,6 @@
 // QR Decomposition via Givens Planar Rotations
 
-func sqrtGivens(x) {
+function sqrtGivens(x) {
     if (x <= 0.0) { return 0.0 }
     g = x / 2.0
     if (g < 1.0) { g = 1.0 }
@@ -12,7 +12,7 @@ func sqrtGivens(x) {
     return g
 }
 
-func qrGivens(r, n) {
+function qrGivens(r, n) {
     j = 0
     while (j < n) {
         i = n - 1

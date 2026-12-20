@@ -8,7 +8,7 @@ print("=== Nevaarize LISP 2 Mark Compact Compactor Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] lisp2TwoFingerCompactorLinearPointers " + label)
@@ -16,7 +16,7 @@ func check(cond, label) {
     return 0
 }
 
-func markReachable(heap, roots) {
+function markReachable(heap, roots) {
     n = heap.size()
     marked = []
     i = 0
@@ -53,7 +53,7 @@ func markReachable(heap, roots) {
     return marked
 }
 
-func compactHeap(heap, roots) {
+function compactHeap(heap, roots) {
     n = heap.size()
     marked = markReachable(heap, roots)
     forwarding = []
@@ -112,7 +112,7 @@ func compactHeap(heap, roots) {
     return [newHeap, newRoots, nextAddr]
 }
 
-func sortedValues(heap, root) {
+function sortedValues(heap, root) {
     n = heap.size()
     seen = []
     i = 0

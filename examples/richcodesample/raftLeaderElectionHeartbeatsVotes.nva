@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Raft Leader Election Suite ===")
 
-func majorityThreshold(n) {
+function majorityThreshold(n) {
     if (n <= 1) {
         return 1
     }
@@ -19,7 +19,7 @@ func majorityThreshold(n) {
     return 3
 }
 
-func createElectionState(n, timeouts, lastTerms, lastIdxs) {
+function createElectionState(n, timeouts, lastTerms, lastIdxs) {
     terms = []
     votedFor = []
     roles = []
@@ -39,7 +39,7 @@ func createElectionState(n, timeouts, lastTerms, lastIdxs) {
     return [terms, votedFor, roles, votes, timers, timeouts, lastTerms, lastIdxs, -1, 0, 0, hbClock]
 }
 
-func grantVote(state, voter, candidate, cTerm, cLastTerm, cLastIdx) {
+function grantVote(state, voter, candidate, cTerm, cLastTerm, cLastIdx) {
     terms = state[0]
     votedFor = state[1]
     roles = state[2]
@@ -72,7 +72,7 @@ func grantVote(state, voter, candidate, cTerm, cLastTerm, cLastIdx) {
     return 0
 }
 
-func sendHeartbeat(state, leader, tick) {
+function sendHeartbeat(state, leader, tick) {
     terms = state[0]
     votedFor = state[1]
     roles = state[2]
@@ -115,7 +115,7 @@ func sendHeartbeat(state, leader, tick) {
     return acks
 }
 
-func runElectionRounds(n, timeouts, lastTerms, lastIdxs, roundCount) {
+function runElectionRounds(n, timeouts, lastTerms, lastIdxs, roundCount) {
     state = createElectionState(n, timeouts, lastTerms, lastIdxs)
     terms = state[0]
     votedFor = state[1]

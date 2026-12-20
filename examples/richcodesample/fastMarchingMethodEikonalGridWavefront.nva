@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Fast Marching Method (FMM) for 2D Eikonal equation |grad T| = 1 on 4x4 grid
-func fmmEikonal2D(n) {
+function fmmEikonal2D(n) {
     inf = 1000000.0
     dist = []
     known = []

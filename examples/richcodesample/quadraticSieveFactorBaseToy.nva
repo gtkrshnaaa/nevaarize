@@ -1,6 +1,6 @@
 // Quadratic Sieve Factor Base Smoothness & Congruence of Squares (Toy)
 
-func gcdQS(a, b) {
+function gcdQS(a, b) {
     if (a < 0) { a = -a }
     if (b < 0) { b = -b }
     while (b != 0) {
@@ -11,7 +11,7 @@ func gcdQS(a, b) {
     return a
 }
 
-func isSmoothQS(val, factorBase) {
+function isSmoothQS(val, factorBase) {
     v = val
     if (v < 0) { v = -v }
     if (v == 0) { return false }

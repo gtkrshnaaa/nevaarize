@@ -13,7 +13,7 @@ import stdlib time as t
 print("=== Nevaarize Dinic Blocking Flow Algorithm ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -23,14 +23,14 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func createDinicNetwork(numNodes) {
+function createDinicNetwork(numNodes) {
     head = makeIntArray(numNodes, -1)
     edgeTo = []
     edgeCap = []
@@ -40,7 +40,7 @@ func createDinicNetwork(numNodes) {
     return [numNodes, head, edgeTo, edgeCap, edgeFlow, edgeRev, edgeNext]
 }
 
-func addDirectedEdge(net, u, v, cap) {
+function addDirectedEdge(net, u, v, cap) {
     head = net[1]
     edgeTo = net[2]
     edgeCap = net[3]
@@ -75,7 +75,7 @@ func addDirectedEdge(net, u, v, cap) {
     net[6] = edgeNext
 }
 
-func bfsLevelGraph(net, sourceNode, sinkNode) {
+function bfsLevelGraph(net, sourceNode, sinkNode) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -107,7 +107,7 @@ func bfsLevelGraph(net, sourceNode, sinkNode) {
     return level
 }
 
-func runDinicMaxFlow(net, sourceNode, sinkNode) {
+function runDinicMaxFlow(net, sourceNode, sinkNode) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -218,7 +218,7 @@ func runDinicMaxFlow(net, sourceNode, sinkNode) {
     return [totalMaxFlow, phaseCount]
 }
 
-func computeMinCutCapacity(net, sourceNode) {
+function computeMinCutCapacity(net, sourceNode) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -266,7 +266,7 @@ func computeMinCutCapacity(net, sourceNode) {
     return minCutCapacity
 }
 
-func verifyDinicCase(caseId, label, numNodes, edges, src, snk, expectedFlow) {
+function verifyDinicCase(caseId, label, numNodes, edges, src, snk, expectedFlow) {
     print("--- Test Case " + caseId + ": " + label + " ---")
     print("Graph vertices: " + numNodes + ", Edges: " + (len(edges) / 3) + ", Source: " + src + ", Sink: " + snk)
 

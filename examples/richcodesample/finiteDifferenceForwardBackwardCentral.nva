@@ -1,6 +1,6 @@
 // Finite Difference Derivatives: Forward, Backward, and Central
 
-func fFD(x) {
+function fFD(x) {
     return x * x * x + 2.0 * x
 }
 

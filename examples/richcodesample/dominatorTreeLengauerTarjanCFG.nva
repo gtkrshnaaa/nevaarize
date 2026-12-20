@@ -7,7 +7,7 @@ print("=== Nevaarize Dominator Tree (CFG) ===")
 // Immediate dominators: idom[1]=0, idom[2]=0, idom[3]=0, idom[4]=3
 idom = [-1, 0, 0, 0, 3]
 
-func dominates(a, b) {
+function dominates(a, b) {
     cur = b
     while (cur != -1) {
         if (cur == a) { return 1 }

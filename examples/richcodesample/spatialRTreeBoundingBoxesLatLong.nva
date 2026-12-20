@@ -12,18 +12,18 @@ maxEntries = 3
 rootRef = [0]
 failures = 0
 
-func emptyBox() {
+function emptyBox() {
     return [91.0, 181.0, -91.0, -181.0]
 }
 
-func area(box) {
+function area(box) {
     if (box[2] < box[0] || box[3] < box[1]) {
         return 0.0
     }
     return (box[2] - box[0]) * (box[3] - box[1])
 }
 
-func unionBox(left, right) {
+function unionBox(left, right) {
     minLat = left[0]
     if (right[0] < minLat) { minLat = right[0] }
     minLon = left[1]
@@ -35,12 +35,12 @@ func unionBox(left, right) {
     return [minLat, minLon, maxLat, maxLon]
 }
 
-func enlargement(box, addBox) {
+function enlargement(box, addBox) {
     combined = unionBox(box, addBox)
     return area(combined) - area(box)
 }
 
-func boxesIntersect(a, b) {
+function boxesIntersect(a, b) {
     if (a[0] > a[2] || a[1] > a[3]) { return 0 }
     if (b[0] > b[2] || b[1] > b[3]) { return 0 }
     if (a[2] < b[0] || b[2] < a[0]) { return 0 }
@@ -48,7 +48,7 @@ func boxesIntersect(a, b) {
     return 1
 }
 
-func createNode(isLeaf) {
+function createNode(isLeaf) {
     id = nodeBoxes.size()
     nodeBoxes.push(emptyBox())
     nodeIsLeaf.push(isLeaf)
@@ -57,7 +57,7 @@ func createNode(isLeaf) {
     return id
 }
 
-func copyIntArray(src) {
+function copyIntArray(src) {
     out = []
     i = 0
     while (i < src.size()) {
@@ -67,14 +67,14 @@ func copyIntArray(src) {
     return out
 }
 
-func clearIntArray(arr) {
+function clearIntArray(arr) {
     while (arr.size() > 0) {
         arr.pop()
     }
     return 0
 }
 
-func recomputeNode(nodeId) {
+function recomputeNode(nodeId) {
     box = emptyBox()
     if (nodeIsLeaf[nodeId] == 1) {
         entries = nodeEntries[nodeId]
@@ -95,7 +95,7 @@ func recomputeNode(nodeId) {
     return 0
 }
 
-func splitLeaf(nodeId) {
+function splitLeaf(nodeId) {
     items = copyIntArray(nodeEntries[nodeId])
     count = items.size()
     seedA = 0
@@ -158,7 +158,7 @@ func splitLeaf(nodeId) {
     return newNode
 }
 
-func splitInternal(nodeId) {
+function splitInternal(nodeId) {
     items = copyIntArray(nodeChildren[nodeId])
     count = items.size()
     seedA = 0
@@ -221,7 +221,7 @@ func splitInternal(nodeId) {
     return newNode
 }
 
-func insertEntry(nodeId, entryId) {
+function insertEntry(nodeId, entryId) {
     nodeBoxes[nodeId] = unionBox(nodeBoxes[nodeId], entryBoxes[entryId])
     if (nodeIsLeaf[nodeId] == 1) {
         nodeEntries[nodeId].push(entryId)
@@ -255,7 +255,7 @@ func insertEntry(nodeId, entryId) {
     return -1
 }
 
-func addEntry(minLat, minLon, maxLat, maxLon) {
+function addEntry(minLat, minLon, maxLat, maxLon) {
     entryId = entryBoxes.size()
     entryBoxes.push([minLat, minLon, maxLat, maxLon])
     rootId = rootRef[0]
@@ -270,7 +270,7 @@ func addEntry(minLat, minLon, maxLat, maxLon) {
     return entryId
 }
 
-func queryNode(nodeId, qMinLat, qMinLon, qMaxLat, qMaxLon, out) {
+function queryNode(nodeId, qMinLat, qMinLon, qMaxLat, qMaxLon, out) {
     box = nodeBoxes[nodeId]
     if (box[0] > box[2] || box[1] > box[3]) { return 0 }
     if (box[2] < qMinLat || qMaxLat < box[0]) { return 0 }
@@ -297,13 +297,13 @@ func queryNode(nodeId, qMinLat, qMinLon, qMaxLat, qMaxLon, out) {
     return 0
 }
 
-func queryRange(qMinLat, qMinLon, qMaxLat, qMaxLon) {
+function queryRange(qMinLat, qMinLon, qMaxLat, qMaxLon) {
     out = []
     queryNode(rootRef[0], qMinLat, qMinLon, qMaxLat, qMaxLon, out)
     return out
 }
 
-func bruteQuery(qMinLat, qMinLon, qMaxLat, qMaxLon) {
+function bruteQuery(qMinLat, qMinLon, qMaxLat, qMaxLon) {
     out = []
     qBox = [qMinLat, qMinLon, qMaxLat, qMaxLon]
     i = 0
@@ -316,7 +316,7 @@ func bruteQuery(qMinLat, qMinLon, qMaxLat, qMaxLon) {
     return out
 }
 
-func resultsMatchExact(left, right) {
+function resultsMatchExact(left, right) {
     if (left.size() != right.size()) { return 0 }
     seen = {}
     i = 0
@@ -332,7 +332,7 @@ func resultsMatchExact(left, right) {
     return 1
 }
 
-func countLeafEntries(nodeId) {
+function countLeafEntries(nodeId) {
     if (nodeIsLeaf[nodeId] == 1) {
         return nodeEntries[nodeId].size()
     }
@@ -346,7 +346,7 @@ func countLeafEntries(nodeId) {
     return total
 }
 
-func validateTree(nodeId) {
+function validateTree(nodeId) {
     box = nodeBoxes[nodeId]
     if (box[0] > box[2] || box[1] > box[3]) {
         if (nodeIsLeaf[nodeId] == 1) {

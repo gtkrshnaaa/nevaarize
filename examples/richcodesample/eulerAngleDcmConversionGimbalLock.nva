@@ -1,6 +1,6 @@
 // Euler Angle to DCM Conversion & Gimbal Lock Detection
 
-func testEulerDcm() {
+function testEulerDcm() {
     // Pitch = 90 deg -> sin(pitch) = 1.0, cos(pitch) = 0.0 (gimbal lock)
     sinPitch = 1.0
     gimbalLock = 0

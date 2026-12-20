@@ -6,23 +6,23 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Database Slotted Page Physical Storage Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func readU16(bytes, pos) {
+function readU16(bytes, pos) {
     return bytes[pos] + bytes[pos + 1] * 256
 }
 
-func writeU16(bytes, pos, val) {
+function writeU16(bytes, pos, val) {
     bytes[pos] = val % 256
     bytes[pos + 1] = (val / 256) % 256
 }
 
-func bytesEqual(a, b) {
+function bytesEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -36,7 +36,7 @@ func bytesEqual(a, b) {
     return 1
 }
 
-func createPage(pageId) {
+function createPage(pageId) {
     pageSize = 256
     bytes = []
     i = 0
@@ -51,7 +51,7 @@ func createPage(pageId) {
     return [bytes]
 }
 
-func insertRecord(page, recordBytes) {
+function insertRecord(page, recordBytes) {
     bytes = page[0]
     pageSize = readU16(bytes, 4)
     count = bytes[1]
@@ -75,7 +75,7 @@ func insertRecord(page, recordBytes) {
     return count
 }
 
-func readRecord(page, slot) {
+function readRecord(page, slot) {
     bytes = page[0]
     count = bytes[1]
     if (slot < 0 || slot >= count) {
@@ -93,7 +93,7 @@ func readRecord(page, slot) {
     return out
 }
 
-func deleteRecord(page, slot) {
+function deleteRecord(page, slot) {
     bytes = page[0]
     count = bytes[1]
     if (slot < 0 || slot >= count) {
@@ -105,7 +105,7 @@ func deleteRecord(page, slot) {
     return 1
 }
 
-func compactPage(page) {
+function compactPage(page) {
     bytes = page[0]
     pageSize = readU16(bytes, 4)
     pageId = bytes[0]

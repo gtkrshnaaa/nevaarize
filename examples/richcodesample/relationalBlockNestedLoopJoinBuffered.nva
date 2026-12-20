@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Relational Block Nested Loop Join Suite ===")
 
-func blockNestedLoopJoin(outer, inner, blockSize) {
+function blockNestedLoopJoin(outer, inner, blockSize) {
     results = []
     blocks = 0
     innerScans = 0
@@ -43,7 +43,7 @@ func blockNestedLoopJoin(outer, inner, blockSize) {
     return [results, [blocks, innerScans, comparisons, emitted]]
 }
 
-func nestedLoopReference(outer, inner) {
+function nestedLoopReference(outer, inner) {
     results = []
     oi = 0
     while (oi < outer.size()) {
@@ -61,7 +61,7 @@ func nestedLoopReference(outer, inner) {
     return results
 }
 
-func sameTuple(a, b) {
+function sameTuple(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -71,7 +71,7 @@ func sameTuple(a, b) {
     return 1
 }
 
-func sameTupleList(a, b) {
+function sameTupleList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -81,7 +81,7 @@ func sameTupleList(a, b) {
     return 1
 }
 
-func sameJoinMultiset(a, b) {
+function sameJoinMultiset(a, b) {
     if (a.size() != b.size()) { return 0 }
     used = []
     i = 0

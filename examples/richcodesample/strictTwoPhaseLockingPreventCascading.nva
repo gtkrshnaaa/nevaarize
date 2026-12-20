@@ -5,7 +5,7 @@ print("=== Nevaarize Strict Two Phase Locking Prevent Cascading Suite ===")
 // Lock entry layout: [txId, mode, granted]
 // mode: 1 shared, 2 exclusive
 
-func findEntryIndex(entries, txId) {
+function findEntryIndex(entries, txId) {
     i = 0
     while (i < entries.size()) {
         if (entries[i][0] == txId) {
@@ -16,7 +16,7 @@ func findEntryIndex(entries, txId) {
     return -1
 }
 
-func hasConflict(entries, txId, mode) {
+function hasConflict(entries, txId, mode) {
     i = 0
     while (i < entries.size()) {
         e = entries[i]
@@ -30,7 +30,7 @@ func hasConflict(entries, txId, mode) {
     return 0
 }
 
-func tryGrantWaiters(entries) {
+function tryGrantWaiters(entries) {
     i = 0
     while (i < entries.size()) {
         e = entries[i]
@@ -44,7 +44,7 @@ func tryGrantWaiters(entries) {
     return 0
 }
 
-func requestLock(table, txId, res, mode) {
+function requestLock(table, txId, res, mode) {
     entries = []
     if (table.has(res)) {
         entries = table[res]
@@ -81,7 +81,7 @@ func requestLock(table, txId, res, mode) {
     return 0
 }
 
-func releaseAll(table, txId) {
+function releaseAll(table, txId) {
     resources = table.keys()
     ri = 0
     while (ri < resources.size()) {
@@ -102,7 +102,7 @@ func releaseAll(table, txId) {
     return 0
 }
 
-func getBlocker(table, res, txId) {
+function getBlocker(table, res, txId) {
     if (!table.has(res)) {
         return -1
     }
@@ -126,7 +126,7 @@ func getBlocker(table, res, txId) {
     return -1
 }
 
-func locksHeldBy(table, txId) {
+function locksHeldBy(table, txId) {
     resources = table.keys()
     count = 0
     i = 0
@@ -145,7 +145,7 @@ func locksHeldBy(table, txId) {
     return count
 }
 
-func holdsMode(table, res, txId) {
+function holdsMode(table, res, txId) {
     if (!table.has(res)) {
         return 0
     }

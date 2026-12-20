@@ -5,7 +5,7 @@ print("=== Nevaarize Single Tape Deterministic Turing Machine ===")
 // Tape is a sparse map position -> symbol; blank is supplied per machine
 // Transition rule layout: [nextState, writeSymbol, moveDelta]
 
-func addTransition(delta, fromState, readSymbol, toState, writeSymbol, moveDelta) {
+function addTransition(delta, fromState, readSymbol, toState, writeSymbol, moveDelta) {
     if (!delta.has(fromState)) {
         delta[fromState] = {}
     }
@@ -13,14 +13,14 @@ func addTransition(delta, fromState, readSymbol, toState, writeSymbol, moveDelta
     return 0
 }
 
-func tapeRead(tape, pos, blank) {
+function tapeRead(tape, pos, blank) {
     if (tape.has(pos)) {
         return tape[pos]
     }
     return blank
 }
 
-func tapeWindow(tape, left, right, blank) {
+function tapeWindow(tape, left, right, blank) {
     out = ""
     pos = left
     while (pos <= right) {
@@ -30,7 +30,7 @@ func tapeWindow(tape, left, right, blank) {
     return out
 }
 
-func countSymbol(tape, left, right, symbol, blank) {
+function countSymbol(tape, left, right, symbol, blank) {
     count = 0
     pos = left
     while (pos <= right) {
@@ -43,7 +43,7 @@ func countSymbol(tape, left, right, symbol, blank) {
 }
 
 // Returns [status, state, steps, head, tape] where status is accept, reject, stuck, timeout
-func runTm(delta, startState, inputSymbols, blank, acceptState, rejectState, maxSteps) {
+function runTm(delta, startState, inputSymbols, blank, acceptState, rejectState, maxSteps) {
     tape = {}
     i = 0
     while (i < inputSymbols.size()) {
@@ -81,7 +81,7 @@ func runTm(delta, startState, inputSymbols, blank, acceptState, rejectState, max
     return [status, state, steps, head, tape]
 }
 
-func checkCase(condition, label) {
+function checkCase(condition, label) {
     if (condition) {
         print("  ok:", label)
         return 0

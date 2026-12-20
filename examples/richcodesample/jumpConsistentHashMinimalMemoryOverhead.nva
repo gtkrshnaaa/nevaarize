@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Jump Consistent Hash Minimal Memory Overhead Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func jumpHash(key, buckets) {
+function jumpHash(key, buckets) {
     if (buckets <= 0) {
         return -1
     }

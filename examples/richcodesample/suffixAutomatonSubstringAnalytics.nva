@@ -24,7 +24,7 @@ import stdlib time as t
 print("=== Nevaarize Suffix Automaton Substring Analytics Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -34,21 +34,21 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func createSuffixAutomaton(maxStates) {
+function createSuffixAutomaton(maxStates) {
     samLen = makeIntArray(maxStates, 0)
     samLink = makeIntArray(maxStates, -1)
     samNext = makeIntArray(maxStates * 128, -1)
@@ -62,7 +62,7 @@ func createSuffixAutomaton(maxStates) {
     return [1, 0, samLen, samLink, samNext, samEndpos, firstPos, isClone, maxStates]
 }
 
-func extendSuffixAutomaton(sam, charCode, charIdx) {
+function extendSuffixAutomaton(sam, charCode, charIdx) {
     samSz = sam[0]
     last = sam[1]
     samLen = sam[2]
@@ -120,7 +120,7 @@ func extendSuffixAutomaton(sam, charCode, charIdx) {
     sam[1] = cur
 }
 
-func computeEndposAndTopologicalOrder(sam, maxLen) {
+function computeEndposAndTopologicalOrder(sam, maxLen) {
     samSz = sam[0]
     samLen = sam[2]
     samLink = sam[3]
@@ -162,7 +162,7 @@ func computeEndposAndTopologicalOrder(sam, maxLen) {
     return order
 }
 
-func buildSuffixAutomaton(inputStr) {
+function buildSuffixAutomaton(inputStr) {
     strLen = s.length(inputStr)
     maxCap = strLen * 2 + 10
     sam = createSuffixAutomaton(maxCap)
@@ -178,7 +178,7 @@ func buildSuffixAutomaton(inputStr) {
     return [sam, order, inputStr]
 }
 
-func countDistinctSubstringsFormula(sam) {
+function countDistinctSubstringsFormula(sam) {
     samSz = sam[0]
     samLen = sam[2]
     samLink = sam[3]
@@ -192,7 +192,7 @@ func countDistinctSubstringsFormula(sam) {
     return total
 }
 
-func computeDagPathsCount(sam, order) {
+function computeDagPathsCount(sam, order) {
     samSz = sam[0]
     samNext = sam[4]
 
@@ -217,7 +217,7 @@ func computeDagPathsCount(sam, order) {
     return pathsCount
 }
 
-func countOccurrences(sam, pattern) {
+function countOccurrences(sam, pattern) {
     samNext = sam[4]
     samEndpos = sam[5]
 
@@ -236,7 +236,7 @@ func countOccurrences(sam, pattern) {
     return samEndpos[cur]
 }
 
-func findFirstOccurrenceIndex(sam, pattern) {
+function findFirstOccurrenceIndex(sam, pattern) {
     samNext = sam[4]
     firstPos = sam[6]
 
@@ -255,7 +255,7 @@ func findFirstOccurrenceIndex(sam, pattern) {
     return firstPos[cur] - patLen + 1
 }
 
-func kthLexicographicalSubstring(sam, pathsCount, k) {
+function kthLexicographicalSubstring(sam, pathsCount, k) {
     samNext = sam[4]
 
     cur = 0
@@ -289,7 +289,7 @@ func kthLexicographicalSubstring(sam, pathsCount, k) {
     return res
 }
 
-func findLongestCommonSubstring(sam, queryStr) {
+function findLongestCommonSubstring(sam, queryStr) {
     samLen = sam[2]
     samLink = sam[3]
     samNext = sam[4]
@@ -326,7 +326,7 @@ func findLongestCommonSubstring(sam, queryStr) {
     return s.substring(queryStr, startPos, bestLen)
 }
 
-func findLongestRepeatedSubstring(sam, originalStr) {
+function findLongestRepeatedSubstring(sam, originalStr) {
     samSz = sam[0]
     samLen = sam[2]
     samEndpos = sam[5]
@@ -352,7 +352,7 @@ func findLongestRepeatedSubstring(sam, originalStr) {
     return s.substring(originalStr, startPos, bestLen)
 }
 
-func runAutomatonTestCase(testNum, testName, inputStr, expectedDistinct, queryOccurrences, expectedOccurrences, queryLcs, expectedLcs, expectedLrs) {
+function runAutomatonTestCase(testNum, testName, inputStr, expectedDistinct, queryOccurrences, expectedOccurrences, queryLcs, expectedLcs, expectedLrs) {
     print("Running Test Case " + testNum + ": " + testName + "...")
     bundle = buildSuffixAutomaton(inputStr)
     sam = bundle[0]

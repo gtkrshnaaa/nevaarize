@@ -3,15 +3,15 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Database WAL Crash Recovery Audit ===")
 
-func walChecksum(lsn, pageId, val) {
+function walChecksum(lsn, pageId, val) {
     return (lsn * 31 + pageId * 17 + val * 13 + 7) % 251
 }
 
-func makeFrame(lsn, pageId, val) {
+function makeFrame(lsn, pageId, val) {
     return [lsn, pageId, val, walChecksum(lsn, pageId, val)]
 }
 
-func copyPages(pages) {
+function copyPages(pages) {
     copy = []
     i = 0
     while (i < pages.size()) {
@@ -21,7 +21,7 @@ func copyPages(pages) {
     return copy
 }
 
-func recoverSnapshot(basePages, frames) {
+function recoverSnapshot(basePages, frames) {
     pages = copyPages(basePages)
     valid = 0
     corrupt = 0

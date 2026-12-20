@@ -3,11 +3,11 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Linear Arithmetic Reassociation Suite ===")
 
-func invalidPoly() {
+function invalidPoly() {
     return [0, [], {}, 0]
 }
 
-func copyPoly(p) {
+function copyPoly(p) {
     names = []
     coeffs = {}
     i = 0
@@ -20,7 +20,7 @@ func copyPoly(p) {
     return [p[0], names, coeffs, p[3]]
 }
 
-func polyCombine(a, b, scale) {
+function polyCombine(a, b, scale) {
     if (a[0] == 0 || b[0] == 0) {
         return invalidPoly()
     }
@@ -48,7 +48,7 @@ func polyCombine(a, b, scale) {
     return [1, names, coeffs, a[3] + scale * b[3]]
 }
 
-func polyScale(p, factor) {
+function polyScale(p, factor) {
     if (p[0] == 0) {
         return invalidPoly()
     }
@@ -67,7 +67,7 @@ func polyScale(p, factor) {
     return [1, names, coeffs, p[3] * factor]
 }
 
-func linearize(expr) {
+function linearize(expr) {
     op = expr[0]
     if (op == "const") {
         return [1, [], {}, expr[1]]
@@ -112,7 +112,7 @@ func linearize(expr) {
     return invalidPoly()
 }
 
-func sortedNames(names) {
+function sortedNames(names) {
     out = []
     i = 0
     while (i < names.size()) {
@@ -137,7 +137,7 @@ func sortedNames(names) {
     return out
 }
 
-func buildTerm(name, coeff) {
+function buildTerm(name, coeff) {
     if (coeff == 1) {
         return ["var", name]
     }
@@ -147,7 +147,7 @@ func buildTerm(name, coeff) {
     return ["mul", ["const", coeff], ["var", name]]
 }
 
-func buildExpr(poly) {
+function buildExpr(poly) {
     names = sortedNames(poly[1])
     hasAcc = 0
     accExpr = ["const", 0]
@@ -179,7 +179,7 @@ func buildExpr(poly) {
     return accExpr
 }
 
-func reassociate(expr) {
+function reassociate(expr) {
     op = expr[0]
     if (op == "var" || op == "const") {
         return expr
@@ -202,7 +202,7 @@ func reassociate(expr) {
     return node
 }
 
-func evalAst(expr, env) {
+function evalAst(expr, env) {
     op = expr[0]
     if (op == "var") {
         return env[expr[1]]
@@ -225,7 +225,7 @@ func evalAst(expr, env) {
     return 0
 }
 
-func exprEqual(a, b) {
+function exprEqual(a, b) {
     if (a[0] != b[0]) {
         return 0
     }
@@ -246,7 +246,7 @@ func exprEqual(a, b) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Condition Variable Wait Signal Broadcast Suite ===")
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     i = idx
     while (i < arr.size() - 1) {
         arr[i] = arr[i + 1]
@@ -15,11 +15,11 @@ func removeAt(arr, idx) {
 
 // Condition variable layout: 0 wait queue, 1 signal calls,
 // 2 broadcast calls, 3 wake count, 4 empty notification count
-func createConditionVariable() {
+function createConditionVariable() {
     return [[], 0, 0, 0, 0]
 }
 
-func condWait(cv, pid) {
+function condWait(cv, pid) {
     q = cv[0]
     i = 0
     while (i < q.size()) {
@@ -32,7 +32,7 @@ func condWait(cv, pid) {
     return 1
 }
 
-func condSignal(cv) {
+function condSignal(cv) {
     cv[1] = cv[1] + 1
     q = cv[0]
     if (q.size() == 0) {
@@ -45,7 +45,7 @@ func condSignal(cv) {
     return woken
 }
 
-func condBroadcast(cv) {
+function condBroadcast(cv) {
     cv[2] = cv[2] + 1
     q = cv[0]
     woken = []
@@ -61,11 +61,11 @@ func condBroadcast(cv) {
     return woken
 }
 
-func createSimpleMutex() {
+function createSimpleMutex() {
     return [-1]
 }
 
-func simpleMutexAcquire(mutex, pid) {
+function simpleMutexAcquire(mutex, pid) {
     if (mutex[0] == -1) {
         mutex[0] = pid
         return 1
@@ -73,7 +73,7 @@ func simpleMutexAcquire(mutex, pid) {
     return 0
 }
 
-func simpleMutexRelease(mutex, pid) {
+function simpleMutexRelease(mutex, pid) {
     if (mutex[0] == pid) {
         mutex[0] = -1
         return 1
@@ -81,7 +81,7 @@ func simpleMutexRelease(mutex, pid) {
     return 0
 }
 
-func createConditionWorld(numProducers, numConsumers, producerItems, consumerItems) {
+function createConditionWorld(numProducers, numConsumers, producerItems, consumerItems) {
     numProcs = numProducers + numConsumers
     pc = []
     wakeReady = []
@@ -116,7 +116,7 @@ func createConditionWorld(numProducers, numConsumers, producerItems, consumerIte
 
 // Producer states: 0 attempt lock, 1 holding lock and checking full, 2 waiting notFull, 3 done
 // Consumer states: 4 attempt lock, 5 holding lock and checking empty, 6 waiting notEmpty, 7 done
-func condBufferStep(world, pid, isProducer, producerItems, consumerItems, capacity) {
+function condBufferStep(world, pid, isProducer, producerItems, consumerItems, capacity) {
     pc = world[0]
     wakeReady = world[1]
     producedCount = world[2]
@@ -228,7 +228,7 @@ func condBufferStep(world, pid, isProducer, producerItems, consumerItems, capaci
     return 0
 }
 
-func runConditionBufferSimulation(numProducers, numConsumers, producerItems, consumerItems, capacity) {
+function runConditionBufferSimulation(numProducers, numConsumers, producerItems, consumerItems, capacity) {
     numProcs = numProducers + numConsumers
     world = createConditionWorld(numProducers, numConsumers, producerItems, consumerItems)
     pc = world[0]

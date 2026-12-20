@@ -1,6 +1,6 @@
 // Circle-Circle Intersection Lens Area (concentric & disjoint bounds)
 
-func testCircleCircleArea() {
+function testCircleCircleArea() {
     // Circle 1: center (0,0), r1 = 3 -> area = pi * 9
     // Circle 2: center (0,0), r2 = 2 -> contained inside Circle 1, intersection area = pi * 4
     r1 = 3.0

@@ -1,10 +1,10 @@
 // Count-Min Sketch for streaming frequency estimation
 
-func cmsHash(key, seed, width) {
+function cmsHash(key, seed, width) {
     return ((key * seed + 13) % 1000003) % width
 }
 
-func createCMS(width, depth) {
+function createCMS(width, depth) {
     table = []
     i = 0
     while (i < depth) {
@@ -20,7 +20,7 @@ func createCMS(width, depth) {
     return [table, width, depth, [31, 53, 97, 131]]
 }
 
-func updateCMS(cms, key, count) {
+function updateCMS(cms, key, count) {
     table = cms[0]
     width = cms[1]
     depth = cms[2]
@@ -33,7 +33,7 @@ func updateCMS(cms, key, count) {
     }
 }
 
-func queryCMS(cms, key) {
+function queryCMS(cms, key) {
     table = cms[0]
     width = cms[1]
     depth = cms[2]

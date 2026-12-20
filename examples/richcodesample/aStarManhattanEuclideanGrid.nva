@@ -3,16 +3,16 @@
 
 print("=== Nevaarize A* Manhattan/Euclidean Grid ===")
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) { return -x }
     return x
 }
 
-func manhattan(x1, y1, x2, y2) {
+function manhattan(x1, y1, x2, y2) {
     return absVal(x1 - x2) + absVal(y1 - y2)
 }
 
-func euclidSq(x1, y1, x2, y2) {
+function euclidSq(x1, y1, x2, y2) {
     dx = x1 - x2
     dy = y1 - y2
     return dx * dx + dy * dy

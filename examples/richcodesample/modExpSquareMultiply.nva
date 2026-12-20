@@ -1,6 +1,6 @@
 // Modular Exponentiation Square-and-Multiply (binary exponentiation)
 
-func modPow(base, exp, mod) {
+function modPow(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -14,7 +14,7 @@ func modPow(base, exp, mod) {
     return res
 }
 
-func testModExp() {
+function testModExp() {
     // 2^10 mod 1000 = 24; 3^13 mod 17 = 12
     if (modPow(2, 10, 1000) == 24 and modPow(3, 13, 17) == 12) {
         print("PASS: modExpSquareMultiply")

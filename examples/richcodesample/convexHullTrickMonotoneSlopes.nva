@@ -6,14 +6,14 @@ print("=== Nevaarize Convex Hull Trick (Monotone Slopes) ===")
 hullM = []
 hullB = []
 
-func bad(l1, l2, l3) {
+function bad(l1, l2, l3) {
     // (b3 - b1)*(m1 - m2) <= (b2 - b1)*(m1 - m3)
     lhs = (hullB[l3] - hullB[l1]) * (hullM[l1] - hullM[l2])
     rhs = (hullB[l2] - hullB[l1]) * (hullM[l1] - hullM[l3])
     return lhs <= rhs
 }
 
-func chtAdd(m, b) {
+function chtAdd(m, b) {
     hullM.push(m)
     hullB.push(b)
     while (len(hullM) >= 3) {
@@ -30,7 +30,7 @@ func chtAdd(m, b) {
     return 1
 }
 
-func chtQuery(x) {
+function chtQuery(x) {
     best = hullM[0] * x + hullB[0]
     i = 1
     while (i < len(hullM)) {

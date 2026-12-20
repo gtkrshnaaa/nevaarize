@@ -7,11 +7,11 @@ import stdlib time as t
 print("=== Nevaarize Actor Supervision Tree ===")
 suiteStartTime = t.millis()
 
-func createSupervisionTree() {
+function createSupervisionTree() {
     return [[], [], [], [], [], [], {}]
 }
 
-func addSupervisedNode(tree, name, parentName, strategy) {
+function addSupervisedNode(tree, name, parentName, strategy) {
     idx = tree[0].size()
     tree[0].push(name)
     tree[2].push(strategy)
@@ -30,7 +30,7 @@ func addSupervisedNode(tree, name, parentName, strategy) {
     return idx
 }
 
-func restartSubtree(tree, idx) {
+function restartSubtree(tree, idx) {
     tree[4][idx] = 0
     tree[5][idx] = tree[5][idx] + 1
     children = tree[3][idx]
@@ -43,7 +43,7 @@ func restartSubtree(tree, idx) {
     }
 }
 
-func handleFailure(tree, parentIdx, failedIdx) {
+function handleFailure(tree, parentIdx, failedIdx) {
     strategy = tree[2][parentIdx]
     if (strategy == 1) {
         restartSubtree(tree, failedIdx)
@@ -62,7 +62,7 @@ func handleFailure(tree, parentIdx, failedIdx) {
     return 0
 }
 
-func nodeIndex(tree, name) {
+function nodeIndex(tree, name) {
     indexMap = tree[6]
     return indexMap[name]
 }

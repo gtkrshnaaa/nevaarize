@@ -1,6 +1,6 @@
 // Wavelet Matrix for range quantile (k-th smallest) queries
 
-func buildWaveletMatrix(arr, maxBit) {
+function buildWaveletMatrix(arr, maxBit) {
     n = arr.length
     cur = []
     i = 0
@@ -46,7 +46,7 @@ func buildWaveletMatrix(arr, maxBit) {
     return [levels, zerosCount, maxBit]
 }
 
-func kthSmallestWM(wm, l, r, k) {
+function kthSmallestWM(wm, l, r, k) {
     levels = wm[0]
     zerosCount = wm[1]
     maxBit = wm[2]

@@ -7,7 +7,7 @@ print("=== Nevaarize 2-3 Tree Bottom-Up Balancing ===")
 t23Keys = []
 t23Children = []
 
-func new23Node(keys, children) {
+function new23Node(keys, children) {
     idx = len(t23Keys)
     t23Keys.push(keys)
     t23Children.push(children)
@@ -19,7 +19,7 @@ leftNode = new23Node([10], [])
 rightNode = new23Node([30], [])
 rootNode = new23Node([20], [leftNode, rightNode])
 
-func search23(node, k) {
+function search23(node, k) {
     ks = t23Keys[node]
     cs = t23Children[node]
     i = 0

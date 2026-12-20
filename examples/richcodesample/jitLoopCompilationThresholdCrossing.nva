@@ -7,18 +7,18 @@ print("=== Nevaarize JIT Loop Compilation Threshold Crossing ===")
 
 failureCount = [0]
 
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func loopStep(acc, idx) {
+function loopStep(acc, idx) {
     return (acc * 31 + idx * 7 + 3) % 1000003
 }
 
-func runInterpreterOnly(iterations) {
+function runInterpreterOnly(iterations) {
     acc = 1
     i = 0
     while (i < iterations) {
@@ -28,7 +28,7 @@ func runInterpreterOnly(iterations) {
     return acc
 }
 
-func runWithTiers(iterations, tier1Threshold, tier2Threshold) {
+function runWithTiers(iterations, tier1Threshold, tier2Threshold) {
     acc = 1
     tier = 0
     backedges = 0

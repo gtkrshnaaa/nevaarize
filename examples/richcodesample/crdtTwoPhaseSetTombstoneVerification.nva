@@ -16,11 +16,11 @@ print("=== Nevaarize CRDT 2P-Set Suite ===")
 suiteStartTime = t.millis()
 
 // Layout: [label, addList, addMap, removeList, removeMap]
-func create2PSet(label) {
+function create2PSet(label) {
     return [label, [], {}, [], {}]
 }
 
-func twoPhaseAdd(s2p, element) {
+function twoPhaseAdd(s2p, element) {
     if (s2p[4].has(element)) {
         // Remove-wins: tombstones dominate, re-add is rejected
         return 0
@@ -33,7 +33,7 @@ func twoPhaseAdd(s2p, element) {
     return 0
 }
 
-func twoPhaseRemove(s2p, element) {
+function twoPhaseRemove(s2p, element) {
     if (s2p[4].has(element)) {
         return 0
     }
@@ -42,7 +42,7 @@ func twoPhaseRemove(s2p, element) {
     return 0
 }
 
-func twoPhaseHas(s2p, element) {
+function twoPhaseHas(s2p, element) {
     if (s2p[4].has(element)) {
         return 0
     }
@@ -50,7 +50,7 @@ func twoPhaseHas(s2p, element) {
 }
 
 // Live members: present in add-set and absent from remove-set
-func liveMembers(s2p) {
+function liveMembers(s2p) {
     live = []
     idx = 0
     while (idx < s2p[1].size()) {
@@ -63,7 +63,7 @@ func liveMembers(s2p) {
     return live
 }
 
-func merge2PSets(left, right) {
+function merge2PSets(left, right) {
     merged = create2PSet(left[0] + "+" + right[0])
     // Union add-sets
     idx = 0

@@ -1,10 +1,10 @@
 // PBKDF2-SHA256 Key Derivation (iterated PRF chaining)
 
-func prf(pwd, salt) {
+function prf(pwd, salt) {
     return (pwd * 131 + salt * 17 + 5381) % 65521
 }
 
-func testPbkdf2() {
+function testPbkdf2() {
     pwd = 42
     salt = 99
     c = 10

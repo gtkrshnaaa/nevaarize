@@ -22,7 +22,7 @@ import stdlib time as t
 print("=== Nevaarize Suffix Automaton Linear Construction Algorithm Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -32,7 +32,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createSuffixAutomaton(maxStates) {
+function createSuffixAutomaton(maxStates) {
     samLen = makeIntArray(maxStates, 0)
     samLink = makeIntArray(maxStates, -1)
     samNext = makeIntArray(maxStates * 128, -1)
@@ -46,7 +46,7 @@ func createSuffixAutomaton(maxStates) {
     return [1, 0, samLen, samLink, samNext, samEndpos, firstPos, isClone, maxStates]
 }
 
-func extendSuffixAutomaton(sam, charCode, charIdx) {
+function extendSuffixAutomaton(sam, charCode, charIdx) {
     samSz = sam[0]
     last = sam[1]
     samLen = sam[2]
@@ -104,7 +104,7 @@ func extendSuffixAutomaton(sam, charCode, charIdx) {
     sam[1] = cur
 }
 
-func computeEndposCounts(sam, maxLen) {
+function computeEndposCounts(sam, maxLen) {
     samSz = sam[0]
     samLen = sam[2]
     samLink = sam[3]
@@ -143,7 +143,7 @@ func computeEndposCounts(sam, maxLen) {
     }
 }
 
-func buildSuffixAutomaton(inputStr) {
+function buildSuffixAutomaton(inputStr) {
     buildStrLen = s.length(inputStr)
     maxCap = buildStrLen * 2 + 10
     sam = createSuffixAutomaton(maxCap)
@@ -159,7 +159,7 @@ func buildSuffixAutomaton(inputStr) {
     return sam
 }
 
-func countTransitions(sam) {
+function countTransitions(sam) {
     samSz = sam[0]
     samNext = sam[4]
     edgeCount = 0
@@ -178,7 +178,7 @@ func countTransitions(sam) {
     return edgeCount
 }
 
-func countDistinctSubstrings(sam) {
+function countDistinctSubstrings(sam) {
     samSz = sam[0]
     samLen = sam[2]
     samLink = sam[3]
@@ -193,7 +193,7 @@ func countDistinctSubstrings(sam) {
     return totalDistinct
 }
 
-func containsSubstring(sam, pattern) {
+function containsSubstring(sam, pattern) {
     samNext = sam[4]
     patLen = s.length(pattern)
     curr = 0
@@ -210,7 +210,7 @@ func containsSubstring(sam, pattern) {
     return true
 }
 
-func countOccurrences(sam, pattern) {
+function countOccurrences(sam, pattern) {
     samNext = sam[4]
     samEndpos = sam[5]
     patLen = s.length(pattern)
@@ -228,7 +228,7 @@ func countOccurrences(sam, pattern) {
     return samEndpos[curr]
 }
 
-func findFirstOccurrence(sam, pattern) {
+function findFirstOccurrence(sam, pattern) {
     samNext = sam[4]
     firstPos = sam[6]
     patLen = s.length(pattern)
@@ -246,7 +246,7 @@ func findFirstOccurrence(sam, pattern) {
     return firstPos[curr] - patLen + 1
 }
 
-func findLongestCommonSubstring(sam, targetStr) {
+function findLongestCommonSubstring(sam, targetStr) {
     samLen = sam[2]
     samLink = sam[3]
     samNext = sam[4]
@@ -289,7 +289,7 @@ func findLongestCommonSubstring(sam, targetStr) {
     return s.substring(targetStr, bestPos, bestLen)
 }
 
-func findMinimalCyclicShift(origStr) {
+function findMinimalCyclicShift(origStr) {
     shiftTargetLen = s.length(origStr)
     if (shiftTargetLen <= 1) {
         return origStr
@@ -321,7 +321,7 @@ func findMinimalCyclicShift(origStr) {
     return res
 }
 
-func verifySuffixAutomatonInvariants(sam, inputStr) {
+function verifySuffixAutomatonInvariants(sam, inputStr) {
     verifyStrLen = s.length(inputStr)
     samSz = sam[0]
     samLen = sam[2]
@@ -406,7 +406,7 @@ func verifySuffixAutomatonInvariants(sam, inputStr) {
     return true
 }
 
-func runAutomatonTestCase(testId, testName, inputStr, expectedDistinct) {
+function runAutomatonTestCase(testId, testName, inputStr, expectedDistinct) {
     print("Running Test Case", testId, ":", testName)
     caseStrLen = s.length(inputStr)
     sam = buildSuffixAutomaton(inputStr)

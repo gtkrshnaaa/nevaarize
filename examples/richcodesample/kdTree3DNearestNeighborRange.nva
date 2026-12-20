@@ -22,35 +22,35 @@ import stdlib time as t
 print("=== Nevaarize 3D KD-Tree Nearest Neighbor & Range Suite ===")
 globalStartTime = t.millis()
 
-func minFloat(mfA, mfB) {
+function minFloat(mfA, mfB) {
     if (mfA < mfB) {
         return mfA
     }
     return mfB
 }
 
-func maxFloat(mfA, mfB) {
+function maxFloat(mfA, mfB) {
     if (mfA > mfB) {
         return mfA
     }
     return mfB
 }
 
-func absFloat(afX) {
+function absFloat(afX) {
     if (afX < 0.0) {
         return 0.0 - afX
     }
     return afX
 }
 
-func squaredEuclideanDist(px1, py1, pz1, px2, py2, pz2) {
+function squaredEuclideanDist(px1, py1, pz1, px2, py2, pz2) {
     dx = px1 - px2
     dy = py1 - py2
     dz = pz1 - pz2
     return dx * dx + dy * dy + dz * dz
 }
 
-func sortPointsSliceByAxis(pts, st, en, axis) {
+function sortPointsSliceByAxis(pts, st, en, axis) {
     sI = st + 1
     while (sI < en) {
         sKey = pts[sI]
@@ -64,7 +64,7 @@ func sortPointsSliceByAxis(pts, st, en, axis) {
     }
 }
 
-func boxDistanceSq(qx, qy, qz, bMinX, bMaxX, bMinY, bMaxY, bMinZ, bMaxZ) {
+function boxDistanceSq(qx, qy, qz, bMinX, bMaxX, bMinY, bMaxY, bMinZ, bMaxZ) {
     distSq = 0.0
 
     if (qx < bMinX) {
@@ -97,7 +97,7 @@ func boxDistanceSq(qx, qy, qz, bMinX, bMaxX, bMinY, bMaxY, bMinZ, bMaxZ) {
 // Build 3D KD-Tree: returns [arena, rootIdx]
 // Node layout in arena:
 // [pt, splitAxis, leftChild, rightChild, minX, maxX, minY, maxY, minZ, maxZ]
-func buildKDTree3D(bkdPoints) {
+function buildKDTree3D(bkdPoints) {
     bkdCount = bkdPoints.size()
     if (bkdCount == 0) {
         return [[], -1]
@@ -179,7 +179,7 @@ func buildKDTree3D(bkdPoints) {
 }
 
 // 3D Orthogonal range box query: finds all points inside [minX, maxX] x [minY, maxY] x [minZ, maxZ]
-func queryRangeBox(tree, qMinX, qMaxX, qMinY, qMaxY, qMinZ, qMaxZ) {
+function queryRangeBox(tree, qMinX, qMaxX, qMinY, qMaxY, qMinZ, qMaxZ) {
     arena = tree[0]
     if (arena.size() == 0) {
         return []
@@ -227,7 +227,7 @@ func queryRangeBox(tree, qMinX, qMaxX, qMinY, qMaxY, qMinZ, qMaxZ) {
 }
 
 // Nearest Neighbor Search: returns [nearestPointId, minDistanceSquared]
-func queryNearestNeighbor(tree, qx, qy, qz) {
+function queryNearestNeighbor(tree, qx, qy, qz) {
     arena = tree[0]
     rootIdx = tree[1]
     if (rootIdx == -1 or arena.size() == 0) {
@@ -293,7 +293,7 @@ func queryNearestNeighbor(tree, qx, qy, qz) {
 }
 
 // k-Nearest Neighbors search: returns sorted list of [ptId, distSq] pairs
-func queryKNearestNeighbors(tree, qx, qy, qz, k) {
+function queryKNearestNeighbors(tree, qx, qy, qz, k) {
     arena = tree[0]
     rootIdx = tree[1]
     if (rootIdx == -1 or arena.size() == 0 or k <= 0) {
@@ -394,7 +394,7 @@ func queryKNearestNeighbors(tree, qx, qy, qz, k) {
 }
 
 // Naive linear scan spatial oracles
-func naiveRangeBox(pts, qMinX, qMaxX, qMinY, qMaxY, qMinZ, qMaxZ) {
+function naiveRangeBox(pts, qMinX, qMaxX, qMinY, qMaxY, qMinZ, qMaxZ) {
     res = []
     i = 0
     while (i < pts.size()) {
@@ -410,7 +410,7 @@ func naiveRangeBox(pts, qMinX, qMaxX, qMinY, qMaxY, qMinZ, qMaxZ) {
     return res
 }
 
-func naiveNearestNeighbor(pts, qx, qy, qz) {
+function naiveNearestNeighbor(pts, qx, qy, qz) {
     bestId = -1
     bestDist = 1000000000000.0
     i = 0

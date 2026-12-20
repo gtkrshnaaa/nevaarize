@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Deadlock Cycle Detector Tarjan DFS Graph Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func newTarjanState(n) {
+function newTarjanState(n) {
     index = []
     low = []
     onStack = []
@@ -27,7 +27,7 @@ func newTarjanState(n) {
     return [0, index, low, onStack, [], []]
 }
 
-func strongConnect(v, adj, ts) {
+function strongConnect(v, adj, ts) {
     counter = ts[0]
     index = ts[1]
     low = ts[2]
@@ -73,7 +73,7 @@ func strongConnect(v, adj, ts) {
     }
 }
 
-func hasSelfLoop(adj, v) {
+function hasSelfLoop(adj, v) {
     i = 0
     while (i < adj[v].size()) {
         if (adj[v][i] == v) {
@@ -84,7 +84,7 @@ func hasSelfLoop(adj, v) {
     return 0
 }
 
-func analyzeGraph(adj) {
+function analyzeGraph(adj) {
     n = adj.size()
     ts = newTarjanState(n)
     index = ts[1]
@@ -118,7 +118,7 @@ func analyzeGraph(adj) {
     return [deadlockComponents, deadlockedNodes, components.size()]
 }
 
-func makeAdj(n) {
+function makeAdj(n) {
     adj = []
     i = 0
     while (i < n) {

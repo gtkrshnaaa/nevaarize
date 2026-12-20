@@ -1,6 +1,6 @@
 // Sphere Circumcenter & Radius from 4 Non-Coplanar Points
 
-func testSphereFourPoints() {
+function testSphereFourPoints() {
     // Orthogonal points (0,0,0), (2,0,0), (0,4,0), (0,0,6)
     // Circumcenter is (1, 2, 3), rSq = 1 + 4 + 9 = 14
     cx = 2.0 / 2.0

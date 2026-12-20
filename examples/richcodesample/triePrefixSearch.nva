@@ -33,7 +33,7 @@ trieTerminal = [
 nextNodeId = 1 // Node 0 is root
 
 // Function to insert a sequence into the trie
-func insertWord(word, wordLen, trans, term, nextIdRef) {
+function insertWord(word, wordLen, trans, term, nextIdRef) {
     curr = 0
     wIdx = 0
     while (wIdx < wordLen) {
@@ -54,7 +54,7 @@ func insertWord(word, wordLen, trans, term, nextIdRef) {
 }
 
 // Function to test exact word search
-func searchWord(word, wordLen, trans, term) {
+function searchWord(word, wordLen, trans, term) {
     curr = 0
     wIdx = 0
     while (wIdx < wordLen) {
@@ -71,7 +71,7 @@ func searchWord(word, wordLen, trans, term) {
 }
 
 // Function to test prefix existence
-func startsWithPrefix(prefix, prefixLen, trans) {
+function startsWithPrefix(prefix, prefixLen, trans) {
     curr = 0
     pIdx = 0
     while (pIdx < prefixLen) {

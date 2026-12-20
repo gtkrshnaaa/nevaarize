@@ -23,7 +23,7 @@ import stdlib time as t
 print("=== Nevaarize EERTREE (Palindromic Tree) Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -33,7 +33,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createEerTree(maxNodes) {
+function createEerTree(maxNodes) {
     nodeLen = makeIntArray(maxNodes, 0)
     nodeLink = makeIntArray(maxNodes, 0)
     nodeNext = makeIntArray(maxNodes * 128, 0)
@@ -52,7 +52,7 @@ func createEerTree(maxNodes) {
     return [2, 2, nodeLen, nodeLink, nodeNext, nodeCnt, nodeStartPos, maxNodes]
 }
 
-func getPalindromicSuffixLink(inputStr, idx, startNode, nodeLen, nodeLink) {
+function getPalindromicSuffixLink(inputStr, idx, startNode, nodeLen, nodeLink) {
     walkNode = startNode
     while (walkNode > 1) {
         walkK = nodeLen[walkNode]
@@ -69,7 +69,7 @@ func getPalindromicSuffixLink(inputStr, idx, startNode, nodeLen, nodeLink) {
     return 1
 }
 
-func addCharacterToEerTree(tree, inputStr, idx) {
+function addCharacterToEerTree(tree, inputStr, idx) {
     nodeLen = tree[2]
     nodeLink = tree[3]
     nodeNext = tree[4]
@@ -120,7 +120,7 @@ func addCharacterToEerTree(tree, inputStr, idx) {
     return newNode
 }
 
-func buildEerTree(inputStr) {
+function buildEerTree(inputStr) {
     n = s.length(inputStr)
     maxCap = n + 10
     tree = createEerTree(maxCap)
@@ -147,12 +147,12 @@ func buildEerTree(inputStr) {
     return tree
 }
 
-func countDistinctPalindromes(tree) {
+function countDistinctPalindromes(tree) {
     sz = tree[0]
     return sz - 2
 }
 
-func countTotalPalindromicOccurrences(tree) {
+function countTotalPalindromicOccurrences(tree) {
     sz = tree[0]
     nodeCnt = tree[5]
 
@@ -165,7 +165,7 @@ func countTotalPalindromicOccurrences(tree) {
     return total
 }
 
-func findPalindromeFrequency(tree, inputStr, palindromeStr) {
+function findPalindromeFrequency(tree, inputStr, palindromeStr) {
     sz = tree[0]
     nodeLen = tree[2]
     nodeCnt = tree[5]
@@ -187,7 +187,7 @@ func findPalindromeFrequency(tree, inputStr, palindromeStr) {
     return 0
 }
 
-func runEerTreeTestCase(testNum, testName, inputStr, expectedDistinct, expectedTotalOccurrences, expectedLongestLen, expectedLongestStr, queryPals, expectedFreqs) {
+function runEerTreeTestCase(testNum, testName, inputStr, expectedDistinct, expectedTotalOccurrences, expectedLongestLen, expectedLongestStr, queryPals, expectedFreqs) {
     print("Running Test Case " + testNum + ": " + testName + "...")
 
     tree = buildEerTree(inputStr)

@@ -7,7 +7,7 @@ print("=== Nevaarize Cryptographic Merkle Tree Demo ===")
 startTime = t.millis()
 
 // 64-bit integer hash mixer
-func hashCombine(leftHash, rightHash) {
+function hashCombine(leftHash, rightHash) {
     primeA = 1099511628211
     primeB = 1469598103934665603
     h = leftHash * primeA + rightHash * primeB
@@ -18,7 +18,7 @@ func hashCombine(leftHash, rightHash) {
     return h % 1000000007
 }
 
-func hashLeaf(val) {
+function hashLeaf(val) {
     seed = 2166136261
     h = (seed ^ val) * 16777619
     if (h < 0) {

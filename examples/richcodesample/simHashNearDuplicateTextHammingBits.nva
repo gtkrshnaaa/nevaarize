@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize SimHash Near Duplicate Text Hamming Bits ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -14,7 +14,7 @@ func check(cond, label) {
     return 0
 }
 
-func tokenizeWords(text) {
+function tokenizeWords(text) {
     words = []
     current = ""
     i = 0
@@ -37,7 +37,7 @@ func tokenizeWords(text) {
     return words
 }
 
-func tokenFingerprint(token) {
+function tokenFingerprint(token) {
     w0 = 1
     w1 = 3
     w2 = 5
@@ -54,7 +54,7 @@ func tokenFingerprint(token) {
     return [w0, w1, w2, w3]
 }
 
-func simHash64(text) {
+function simHash64(text) {
     tokens = tokenizeWords(text)
     buckets = []
     i = 0
@@ -100,7 +100,7 @@ func simHash64(text) {
     return packed
 }
 
-func hammingDistance(fpA, fpB) {
+function hammingDistance(fpA, fpB) {
     dist = 0
     w = 0
     while (w < 4) {
@@ -115,7 +115,7 @@ func hammingDistance(fpA, fpB) {
     return dist
 }
 
-func equalFingerprint(fpA, fpB) {
+function equalFingerprint(fpA, fpB) {
     return hammingDistance(fpA, fpB) == 0
 }
 

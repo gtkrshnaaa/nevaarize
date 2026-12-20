@@ -13,7 +13,7 @@ adj = [
 ]
 bestClique = 0
 
-func maxClique(cand, depth) {
+function maxClique(cand, depth) {
     if (depth + len(cand) <= bestClique) { return 0 }
     if (len(cand) == 0) {
         if (depth > bestClique) { bestClique = depth }

@@ -1,6 +1,6 @@
 // Glushkov Position Automaton Construction (epsilon-free NFA)
 
-func testGlushkovAutomaton() {
+function testGlushkovAutomaton() {
     // Regex (a|b)*c has 3 positions: 1='a', 2='b', 3='c'
     // first = {1, 2, 3}, last = {3}, follow(1) = {1, 2, 3}, follow(2) = {1, 2, 3}
     positions = 3

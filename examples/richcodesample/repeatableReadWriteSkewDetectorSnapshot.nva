@@ -6,18 +6,18 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Repeatable Read Write Skew Detector Snapshot Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func makeEvent(kind, tid, key, value) {
+function makeEvent(kind, tid, key, value) {
     return [kind, tid, key, value]
 }
 
-func copyMap(src) {
+function copyMap(src) {
     dst = {}
     keys = src.keys()
     i = 0
@@ -29,7 +29,7 @@ func copyMap(src) {
     return dst
 }
 
-func runSnapshot(initial, events, txnCount) {
+function runSnapshot(initial, events, txnCount) {
     state = copyMap(initial)
     versions = {}
     initKeys = initial.keys()
@@ -113,7 +113,7 @@ func runSnapshot(initial, events, txnCount) {
     return [state, committedFlags, abortedFlags, reads]
 }
 
-func sumTwo(state) {
+function sumTwo(state) {
     return state["x"] + state["y"]
 }
 

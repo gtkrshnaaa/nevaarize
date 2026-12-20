@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Gossip Protocol Anti-Entropy Exchanges ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -15,7 +15,7 @@ func check(cond, label) {
 
 // Membership entry layout: [version, alive]. Higher version wins; at equal version
 // dead tombstones (alive equals 0) dominate alive entries deterministically.
-func gossipCopyMap(state) {
+function gossipCopyMap(state) {
     out = {}
     keys = state.keys()
     copyIdx = 0
@@ -28,7 +28,7 @@ func gossipCopyMap(state) {
     return out
 }
 
-func gossipMergeInto(target, incoming) {
+function gossipMergeInto(target, incoming) {
     updates = 0
     keys = incoming.keys()
     mergeIdx = 0
@@ -56,13 +56,13 @@ func gossipMergeInto(target, incoming) {
     return updates
 }
 
-func gossipMergeMaps(a, b) {
+function gossipMergeMaps(a, b) {
     out = gossipCopyMap(a)
     gossipMergeInto(out, b)
     return out
 }
 
-func gossipEqual(a, b) {
+function gossipEqual(a, b) {
     keysA = a.keys()
     keysB = b.keys()
     if (keysA.size() != keysB.size()) {
@@ -84,11 +84,11 @@ func gossipEqual(a, b) {
     return 1
 }
 
-func nodeName(idx) {
+function nodeName(idx) {
     return "n" + idx
 }
 
-func gossipClusterNew(n) {
+function gossipClusterNew(n) {
     createdCluster = []
     newIdx = 0
     while (newIdx < n) {
@@ -100,7 +100,7 @@ func gossipClusterNew(n) {
     return createdCluster
 }
 
-func totalKnowledge(cluster) {
+function totalKnowledge(cluster) {
     total = 0
     totalIdx = 0
     while (totalIdx < cluster.size()) {
@@ -111,7 +111,7 @@ func totalKnowledge(cluster) {
     return total
 }
 
-func antiEntropyExchange(cluster, a, b) {
+function antiEntropyExchange(cluster, a, b) {
     stateA = cluster[a]
     stateB = cluster[b]
     snapshotA = gossipCopyMap(stateA)
@@ -121,7 +121,7 @@ func antiEntropyExchange(cluster, a, b) {
     return u1 + u2
 }
 
-func gossipRound(cluster) {
+function gossipRound(cluster) {
     n = cluster.size()
     if (n < 2) {
         return 0
@@ -140,7 +140,7 @@ func gossipRound(cluster) {
     return updates
 }
 
-func gossipRun(cluster, rounds) {
+function gossipRun(cluster, rounds) {
     totalUpdates = 0
     r = 0
     while (r < rounds) {
@@ -150,7 +150,7 @@ func gossipRun(cluster, rounds) {
     return totalUpdates
 }
 
-func clusterConverged(cluster, names) {
+function clusterConverged(cluster, names) {
     first = cluster[0]
     convIdx = 0
     while (convIdx < cluster.size()) {

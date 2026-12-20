@@ -1,6 +1,6 @@
 // Thue-Morse Aperiodic Binary Sequence Generator
 
-func testThueMorse() {
+function testThueMorse() {
     // Start with [0], iteratively append bitwise complement:
     // [0] -> [0, 1] -> [0, 1, 1, 0] -> [0, 1, 1, 0, 1, 0, 0, 1]
     seq = [0]

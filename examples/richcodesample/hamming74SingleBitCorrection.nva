@@ -1,6 +1,6 @@
 // Hamming(7,4) Single-Bit Error Correction
 
-func encodeHamming74(d) {
+function encodeHamming74(d) {
     d1 = d[0]
     d2 = d[1]
     d3 = d[2]
@@ -11,7 +11,7 @@ func encodeHamming74(d) {
     return [p1, p2, d1, p3, d2, d3, d4]
 }
 
-func decodeHamming74(cw) {
+function decodeHamming74(cw) {
     s1 = (cw[0] + cw[2] + cw[4] + cw[6]) % 2
     s2 = (cw[1] + cw[2] + cw[5] + cw[6]) % 2
     s3 = (cw[3] + cw[4] + cw[5] + cw[6]) % 2

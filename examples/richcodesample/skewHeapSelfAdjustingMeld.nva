@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize Skew Heap Self-Adjusting Meld Suite ===")
 suiteStartTime = t.millis()
 
-func createSkewHeapArena() {
+function createSkewHeapArena() {
     hKey = []
     hVal = []
     hLeft = []
@@ -23,7 +23,7 @@ func createSkewHeapArena() {
     return [hKey, hVal, hLeft, hRight, hSize]
 }
 
-func allocHeapNode(arena, key, val) {
+function allocHeapNode(arena, key, val) {
     aKey = arena[0]
     aVal = arena[1]
     aLeft = arena[2]
@@ -45,7 +45,7 @@ func allocHeapNode(arena, key, val) {
     return nodeId
 }
 
-func getHeapSize(arena, root) {
+function getHeapSize(arena, root) {
     if (root == -1) {
         return 0
     }
@@ -53,11 +53,11 @@ func getHeapSize(arena, root) {
     return aSize[root]
 }
 
-func isEmptyHeap(root) {
+function isEmptyHeap(root) {
     return root == -1
 }
 
-func findMin(arena, root) {
+function findMin(arena, root) {
     if (root == -1) {
         return [-1, -1]
     }
@@ -66,7 +66,7 @@ func findMin(arena, root) {
     return [fKey[root], fVal[root]]
 }
 
-func meldSkewHeaps(arena, h1, h2) {
+function meldSkewHeaps(arena, h1, h2) {
     if (h1 == -1) {
         return h2
     }
@@ -130,12 +130,12 @@ func meldSkewHeaps(arena, h1, h2) {
     return currNode
 }
 
-func insertHeapNode(arena, root, key, val) {
+function insertHeapNode(arena, root, key, val) {
     newNode = allocHeapNode(arena, key, val)
     return meldSkewHeaps(arena, root, newNode)
 }
 
-func extractMin(arena, root) {
+function extractMin(arena, root) {
     if (root == -1) {
         return [-1, -1, -1]
     }
@@ -153,7 +153,7 @@ func extractMin(arena, root) {
     return [minKey, minVal, newRoot]
 }
 
-func verifySkewHeapInvariants(arena, root) {
+function verifySkewHeapInvariants(arena, root) {
     if (root == -1) {
         return 1
     }
@@ -200,7 +200,7 @@ func verifySkewHeapInvariants(arena, root) {
     return 1
 }
 
-func tournamentMeld(arena, heapList) {
+function tournamentMeld(arena, heapList) {
     if (heapList.size() == 0) {
         return -1
     }

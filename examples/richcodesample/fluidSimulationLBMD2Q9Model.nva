@@ -3,30 +3,30 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Lattice Boltzmann D2Q9 Fluid Model ===")
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func latticeWeights() {
+function latticeWeights() {
     return [0.4444444444444444, 0.1111111111111111, 0.1111111111111111, 0.1111111111111111, 0.1111111111111111, 0.027777777777777776, 0.027777777777777776, 0.027777777777777776, 0.027777777777777776]
 }
 
-func latticeX() {
+function latticeX() {
     return [0, 1, 0, -1, 0, 1, -1, -1, 1]
 }
 
-func latticeY() {
+function latticeY() {
     return [0, 0, 1, 0, -1, 1, 1, -1, -1]
 }
 
-func latticeOpp() {
+function latticeOpp() {
     return [0, 3, 4, 1, 2, 7, 8, 5, 6]
 }
 
-func isFluid(x, y, nx, ny) {
+function isFluid(x, y, nx, ny) {
     if (x < 0 || x >= nx) {
         return 0
     }
@@ -36,7 +36,7 @@ func isFluid(x, y, nx, ny) {
     return 1
 }
 
-func equilibriumCell(rho, ux, uy, weights, cx, cy) {
+function equilibriumCell(rho, ux, uy, weights, cx, cy) {
     cell = []
     u2 = ux * ux + uy * uy
     d = 0
@@ -49,7 +49,7 @@ func equilibriumCell(rho, ux, uy, weights, cx, cy) {
     return cell
 }
 
-func initGrid(nx, ny, rhoVal, uxVal, uyVal) {
+function initGrid(nx, ny, rhoVal, uxVal, uyVal) {
     weights = latticeWeights()
     cx = latticeX()
     cy = latticeY()
@@ -69,7 +69,7 @@ func initGrid(nx, ny, rhoVal, uxVal, uyVal) {
     return grid
 }
 
-func lbmStep(grid, nx, ny, tau, forceX) {
+function lbmStep(grid, nx, ny, tau, forceX) {
     weights = latticeWeights()
     cx = latticeX()
     cy = latticeY()
@@ -143,7 +143,7 @@ func lbmStep(grid, nx, ny, tau, forceX) {
     return next
 }
 
-func totalMass(grid, nx, ny) {
+function totalMass(grid, nx, ny) {
     mass = 0.0
     y = 1
     while (y < ny - 1) {
@@ -162,7 +162,7 @@ func totalMass(grid, nx, ny) {
     return mass
 }
 
-func totalMomentumX(grid, nx, ny, cx) {
+function totalMomentumX(grid, nx, ny, cx) {
     total = 0.0
     y = 1
     while (y < ny - 1) {
@@ -181,7 +181,7 @@ func totalMomentumX(grid, nx, ny, cx) {
     return total
 }
 
-func cellDensity(grid, nx, x, y) {
+function cellDensity(grid, nx, x, y) {
     cell = grid[y * nx + x]
     rho = 0.0
     d = 0
@@ -192,7 +192,7 @@ func cellDensity(grid, nx, x, y) {
     return rho
 }
 
-func cellVelocityX(grid, nx, x, y, cx) {
+function cellVelocityX(grid, nx, x, y, cx) {
     cell = grid[y * nx + x]
     rho = 0.0
     mx = 0.0
@@ -208,7 +208,7 @@ func cellVelocityX(grid, nx, x, y, cx) {
     return mx / rho
 }
 
-func gridFinite(grid) {
+function gridFinite(grid) {
     i = 0
     while (i < grid.size()) {
         cell = grid[i]

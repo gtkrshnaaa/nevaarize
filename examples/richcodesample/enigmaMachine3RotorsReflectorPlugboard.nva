@@ -1,6 +1,6 @@
 // Enigma Machine 3-Rotor + Reflector + Plugboard (symmetric involution)
 
-func enigmaStep(ch, r1, r2, r3, refl, plug) {
+function enigmaStep(ch, r1, r2, r3, refl, plug) {
     c = plug[ch]
     c = r1[c]
     c = r2[c]
@@ -14,7 +14,7 @@ func enigmaStep(ch, r1, r2, r3, refl, plug) {
     return c
 }
 
-func testEnigma() {
+function testEnigma() {
     // 6-symbol involutions so forward == backward for each stage
     r1 = [1, 0, 3, 2, 5, 4]
     r2 = [2, 3, 0, 1, 5, 4]

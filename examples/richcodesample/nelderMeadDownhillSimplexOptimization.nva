@@ -1,6 +1,6 @@
 // Nelder-Mead Downhill Simplex Optimization on f(x, y) = (x - 2)^2 + (y + 1)^2
 
-func fNM(p) {
+function fNM(p) {
     dx = p[0] - 2.0
     dy = p[1] + 1.0
     return dx * dx + dy * dy

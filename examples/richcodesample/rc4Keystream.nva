@@ -1,6 +1,6 @@
 // RC4 Keystream (KSA + PRGA permutation stream cipher)
 
-func testRc4() {
+function testRc4() {
     n = 16
     s = []
     i = 0

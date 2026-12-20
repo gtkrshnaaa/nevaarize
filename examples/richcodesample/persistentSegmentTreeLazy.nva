@@ -13,21 +13,21 @@ import stdlib time as t
 print("=== Nevaarize Persistent Segment Tree with Lazy Propagation Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(aInt, bInt) {
+function minInt(aInt, bInt) {
     if (aInt < bInt) {
         return aInt
     }
     return bInt
 }
 
-func maxInt(aInt, bInt) {
+function maxInt(aInt, bInt) {
     if (aInt > bInt) {
         return aInt
     }
     return bInt
 }
 
-func createPersistentTreeLazy() {
+function createPersistentTreeLazy() {
     treeLeft = []
     treeRight = []
     treeSum = []
@@ -37,7 +37,7 @@ func createPersistentTreeLazy() {
     return [treeLeft, treeRight, treeSum, treeMin, treeMax, treeLazy]
 }
 
-func allocNode(tree, leftChild, rightChild, sumVal, minVal, maxVal, lazyVal) {
+function allocNode(tree, leftChild, rightChild, sumVal, minVal, maxVal, lazyVal) {
     tLeft = tree[0]
     tRight = tree[1]
     tSum = tree[2]
@@ -62,7 +62,7 @@ func allocNode(tree, leftChild, rightChild, sumVal, minVal, maxVal, lazyVal) {
     return nodeId
 }
 
-func cloneNode(tree, srcId) {
+function cloneNode(tree, srcId) {
     if (srcId == -1) {
         return -1
     }
@@ -76,7 +76,7 @@ func cloneNode(tree, srcId) {
     return allocNode(tree, tLeft[srcId], tRight[srcId], tSum[srcId], tMin[srcId], tMax[srcId], tLazy[srcId])
 }
 
-func pushUp(tree, node) {
+function pushUp(tree, node) {
     if (node == -1) {
         return
     }
@@ -113,7 +113,7 @@ func pushUp(tree, node) {
     tree[4] = tMax
 }
 
-func pushDown(tree, node, l, r) {
+function pushDown(tree, node, l, r) {
     if (node == -1 or l == r) {
         return
     }
@@ -164,7 +164,7 @@ func pushDown(tree, node, l, r) {
     tree[5] = tLazy
 }
 
-func buildTree(tree, arr, l, r) {
+function buildTree(tree, arr, l, r) {
     if (l == r) {
         val = arr[l]
         return allocNode(tree, -1, -1, val, val, val, 0)
@@ -183,7 +183,7 @@ func buildTree(tree, arr, l, r) {
     return allocNode(tree, lc, rc, sVal, minVal, maxVal, 0)
 }
 
-func updateRangeAdd(tree, prevNode, l, r, ql, qr, addVal) {
+function updateRangeAdd(tree, prevNode, l, r, ql, qr, addVal) {
     if (prevNode == -1 or ql > r or qr < l or ql > qr) {
         return prevNode
     }
@@ -234,11 +234,11 @@ func updateRangeAdd(tree, prevNode, l, r, ql, qr, addVal) {
     return newNode
 }
 
-func updatePointAdd(tree, prevNode, l, r, idx, addVal) {
+function updatePointAdd(tree, prevNode, l, r, idx, addVal) {
     return updateRangeAdd(tree, prevNode, l, r, idx, idx, addVal)
 }
 
-func queryRangeSum(tree, node, l, r, ql, qr, accLazy) {
+function queryRangeSum(tree, node, l, r, ql, qr, accLazy) {
     if (node == -1 or ql > r or qr < l or ql > qr) {
         return 0
     }
@@ -257,7 +257,7 @@ func queryRangeSum(tree, node, l, r, ql, qr, accLazy) {
     return leftSum + rightSum
 }
 
-func queryRangeMin(tree, node, l, r, ql, qr, accLazy) {
+function queryRangeMin(tree, node, l, r, ql, qr, accLazy) {
     if (node == -1 or ql > r or qr < l or ql > qr) {
         return 2147483647
     }
@@ -275,7 +275,7 @@ func queryRangeMin(tree, node, l, r, ql, qr, accLazy) {
     return minInt(leftMin, rightMin)
 }
 
-func queryRangeMax(tree, node, l, r, ql, qr, accLazy) {
+function queryRangeMax(tree, node, l, r, ql, qr, accLazy) {
     if (node == -1 or ql > r or qr < l or ql > qr) {
         return -2147483648
     }
@@ -293,7 +293,7 @@ func queryRangeMax(tree, node, l, r, ql, qr, accLazy) {
     return maxInt(leftMax, rightMax)
 }
 
-func queryPoint(tree, node, l, r, idx, accLazy) {
+function queryPoint(tree, node, l, r, idx, accLazy) {
     return queryRangeSum(tree, node, l, r, idx, idx, accLazy)
 }
 

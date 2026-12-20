@@ -4,7 +4,7 @@ import stdlib math as m
 
 print("=== Nevaarize Rigid Body Physics 2D Impulse Collision ===")
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
@@ -12,31 +12,31 @@ func absVal(x) {
 }
 
 // Body layout: x, y, vx, vy, mass, invMass, inertia, invInertia, radius, omega.
-func makeCircleBody(x, y, vx, vy, mass, radius, omega) {
+function makeCircleBody(x, y, vx, vy, mass, radius, omega) {
     inertia = 0.5 * mass * radius * radius
     return [x, y, vx, vy, mass, 1.0 / mass, inertia, 1.0 / inertia, radius, omega]
 }
 
-func kineticEnergy(a, b) {
+function kineticEnergy(a, b) {
     ea = 0.5 * a[4] * (a[2] * a[2] + a[3] * a[3]) + 0.5 * a[6] * a[9] * a[9]
     eb = 0.5 * b[4] * (b[2] * b[2] + b[3] * b[3]) + 0.5 * b[6] * b[9] * b[9]
     return ea + eb
 }
 
-func momentumX(body) {
+function momentumX(body) {
     return body[4] * body[2]
 }
 
-func momentumY(body) {
+function momentumY(body) {
     return body[4] * body[3]
 }
 
-func angularMomentum(body) {
+function angularMomentum(body) {
     orbital = body[0] * momentumY(body) - body[1] * momentumX(body)
     return orbital + body[6] * body[9]
 }
 
-func resolveCollision(a, b, restitution, friction) {
+function resolveCollision(a, b, restitution, friction) {
     dx = b[0] - a[0]
     dy = b[1] - a[1]
     dist2 = dx * dx + dy * dy

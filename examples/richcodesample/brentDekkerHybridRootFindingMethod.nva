@@ -1,10 +1,10 @@
 // Brent-Dekker Hybrid Root-Finding Method (Bisection + Secant + IQI)
 
-func fBrent(x) {
+function fBrent(x) {
     return x * x * x - x - 2.0
 }
 
-func absB(x) {
+function absB(x) {
     if (x < 0.0) { return -x }
     return x
 }

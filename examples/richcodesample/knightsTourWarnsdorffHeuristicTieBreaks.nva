@@ -6,14 +6,14 @@ print("=== Nevaarize Knights Tour Warnsdorff Heuristic Tie Breaks ===")
 
 failRef = [0]
 
-func check(cond, label, fails) {
+function check(cond, label, fails) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func absInt(v) {
+function absInt(v) {
     if (v < 0) {
         return 0 - v
     }
@@ -23,7 +23,7 @@ func absInt(v) {
 moveR = [1, 2, 2, 1, -1, -2, -2, -1]
 moveC = [2, 1, -1, -2, -2, -1, 1, 2]
 
-func countOnward(board, n, r, c) {
+function countOnward(board, n, r, c) {
     count = 0
     m = 0
     while (m < 8) {
@@ -39,7 +39,7 @@ func countOnward(board, n, r, c) {
     return count
 }
 
-func selectWarnsdorff(board, n, r, c) {
+function selectWarnsdorff(board, n, r, c) {
     bestCell = -1
     bestDegree = 100
     bestMoveOrd = 100
@@ -69,7 +69,7 @@ func selectWarnsdorff(board, n, r, c) {
     return bestCell
 }
 
-func tourDfs(board, n, r, c, visitedCount, nodeRef) {
+function tourDfs(board, n, r, c, visitedCount, nodeRef) {
     nodeRef[0] = nodeRef[0] + 1
     if (visitedCount == n * n) {
         return 1
@@ -124,7 +124,7 @@ func tourDfs(board, n, r, c, visitedCount, nodeRef) {
     return 0
 }
 
-func solveKnightTour(n, startR, startC) {
+function solveKnightTour(n, startR, startC) {
     board = []
     i = 0
     while (i < n * n) {
@@ -137,7 +137,7 @@ func solveKnightTour(n, startR, startC) {
     return [ok, board, nodeRef[0]]
 }
 
-func validateTourBoard(board, n) {
+function validateTourBoard(board, n) {
     total = n * n
     if (board.size() != total) {
         return 0

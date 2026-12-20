@@ -7,14 +7,14 @@ print("=== Nevaarize Maze Kruskal Randomized Spanning Edges Suite ===")
 
 failures = [0]
 
-func expect(cond, label) {
+function expect(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func dsuFind(parent, x) {
+function dsuFind(parent, x) {
     cur = x
     while (parent[cur] != cur) {
         parent[cur] = parent[parent[cur]]
@@ -23,7 +23,7 @@ func dsuFind(parent, x) {
     return cur
 }
 
-func dsuUnion(parent, rank, a, b) {
+function dsuUnion(parent, rank, a, b) {
     ra = dsuFind(parent, a)
     rb = dsuFind(parent, b)
     if (ra == rb) {
@@ -40,7 +40,7 @@ func dsuUnion(parent, rank, a, b) {
     return 1
 }
 
-func edgeWeight(seed, idx) {
+function edgeWeight(seed, idx) {
     x = (seed * 131 + idx * 977 + 12345) % 2147483647
     x = (x * 48271) % 2147483647
     if (x < 0) {
@@ -49,7 +49,7 @@ func edgeWeight(seed, idx) {
     return x
 }
 
-func generateKruskal(rows, cols, seed) {
+function generateKruskal(rows, cols, seed) {
     cellCount = rows * cols
     edges = []
     r = 0
@@ -103,7 +103,7 @@ func generateKruskal(rows, cols, seed) {
     return accepted
 }
 
-func edgesEqual(a, b) {
+function edgesEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -117,7 +117,7 @@ func edgesEqual(a, b) {
     return 1
 }
 
-func countReachable(rows, cols, edges) {
+function countReachable(rows, cols, edges) {
     cellCount = rows * cols
     adj = []
     i = 0
@@ -160,14 +160,14 @@ func countReachable(rows, cols, edges) {
     return reached
 }
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func runSuite() {
+function runSuite() {
 rows = 6
 cols = 6
 cellCount = rows * cols

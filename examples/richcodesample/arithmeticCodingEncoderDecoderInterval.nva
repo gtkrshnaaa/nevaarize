@@ -1,6 +1,6 @@
 // Arithmetic Coding Encoder Interval Narrowing
 
-func testArithmeticCoding() {
+function testArithmeticCoding() {
     // Alphabet {A: [0.0, 0.5), B: [0.5, 1.0)}
     // Encode "AB":
     // 'A': [0.0, 0.5)

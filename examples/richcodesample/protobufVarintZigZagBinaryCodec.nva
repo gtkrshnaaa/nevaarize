@@ -5,7 +5,7 @@ print("=== Nevaarize Protobuf Varint and ZigZag Codec ===")
 
 failures = 0
 
-func encodeVarint(value) {
+function encodeVarint(value) {
     out = []
     v = value
     if (v == 0) {
@@ -23,7 +23,7 @@ func encodeVarint(value) {
     return out
 }
 
-func decodeVarint(bytes, offset) {
+function decodeVarint(bytes, offset) {
     value = 0
     shift = 1
     idx = offset
@@ -47,21 +47,21 @@ func decodeVarint(bytes, offset) {
     return [0, idx, 0]
 }
 
-func zigzagEncode(value) {
+function zigzagEncode(value) {
     if (value >= 0) {
         return value * 2
     }
     return (-value) * 2 - 1
 }
 
-func zigzagDecode(zzEncoded) {
+function zigzagDecode(zzEncoded) {
     if (zzEncoded % 2 == 0) {
         return zzEncoded / 2
     }
     return -((zzEncoded / 2) + 1)
 }
 
-func bytesEqual(left, right) {
+function bytesEqual(left, right) {
     if (left.size() != right.size()) { return 0 }
     cmpIdx = 0
     while (cmpIdx < left.size()) {

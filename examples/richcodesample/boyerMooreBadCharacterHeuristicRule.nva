@@ -1,6 +1,6 @@
 // Boyer-Moore Bad Character Heuristic Rule
 
-func testBoyerMooreBadChar() {
+function testBoyerMooreBadChar() {
     // Alphabet size 4 (0..3), Pattern: [1, 2, 3, 1] (m = 4)
     // Last occurrence: 1->3, 2->1, 3->2, 0->-1
     pat = [1, 2, 3, 1]

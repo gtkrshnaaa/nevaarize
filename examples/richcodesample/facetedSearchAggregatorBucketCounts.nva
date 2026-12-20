@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Faceted Search Aggregator Bucket Counts Suite ===")
 
 failures = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func makeDoc(id, category, brand, color, price) {
+function makeDoc(id, category, brand, color, price) {
     d = {}
     d["id"] = id
     d["category"] = category
@@ -27,11 +27,11 @@ func makeDoc(id, category, brand, color, price) {
     return d
 }
 
-func attrValue(doc, facet) {
+function attrValue(doc, facet) {
     return doc[facet]
 }
 
-func emptyFilters() {
+function emptyFilters() {
     f = {}
     f["category"] = ""
     f["brand"] = ""
@@ -40,7 +40,7 @@ func emptyFilters() {
     return f
 }
 
-func matchesOtherFacets(doc, filters, facets, skipFacet) {
+function matchesOtherFacets(doc, filters, facets, skipFacet) {
     i = 0
     while (i < facets.size()) {
         key = facets[i]
@@ -57,7 +57,7 @@ func matchesOtherFacets(doc, filters, facets, skipFacet) {
     return 1
 }
 
-func aggregateFacets(docs, filters, facets) {
+function aggregateFacets(docs, filters, facets) {
     result = {}
     fi = 0
     while (fi < facets.size()) {
@@ -82,7 +82,7 @@ func aggregateFacets(docs, filters, facets) {
     return result
 }
 
-func bucketCount(agg, facet, value) {
+function bucketCount(agg, facet, value) {
     buckets = agg[facet]
     if (!buckets.has(value)) {
         return 0

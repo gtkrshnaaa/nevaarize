@@ -14,7 +14,7 @@ nodeChildren = []
 nodeLeaf = []
 rootId = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] bPlusTreeConcurrentLatchCrabbingTraversal " + label)
@@ -22,7 +22,7 @@ func check(cond, label) {
     return 0
 }
 
-func newNode(isLeaf) {
+function newNode(isLeaf) {
     id = nodeKeys.size()
     nodeKeys.push([])
     nodeChildren.push([])
@@ -30,7 +30,7 @@ func newNode(isLeaf) {
     return id
 }
 
-func sliceArr(arr, start, endExcl) {
+function sliceArr(arr, start, endExcl) {
     res = []
     i = start
     while (i < endExcl) {
@@ -40,7 +40,7 @@ func sliceArr(arr, start, endExcl) {
     return res
 }
 
-func insertAt(arr, value, pos) {
+function insertAt(arr, value, pos) {
     arr.push(value)
     i = arr.size() - 1
     while (i > pos) {
@@ -51,7 +51,7 @@ func insertAt(arr, value, pos) {
     return 0
 }
 
-func findParent(target) {
+function findParent(target) {
     i = 0
     while (i < nodeLeaf.size()) {
         if (nodeLeaf[i] == 0) {
@@ -69,7 +69,7 @@ func findParent(target) {
     return -1
 }
 
-func findChildIndex(parent, child) {
+function findChildIndex(parent, child) {
     ch = nodeChildren[parent]
     i = 0
     while (i < ch.size()) {
@@ -81,7 +81,7 @@ func findChildIndex(parent, child) {
     return -1
 }
 
-func insertKey(key) {
+function insertKey(key) {
     cur = rootId
     while (nodeLeaf[cur] == 0) {
         ks = nodeKeys[cur]
@@ -154,7 +154,7 @@ func insertKey(key) {
     return 1
 }
 
-func leafContains(leafId, key) {
+function leafContains(leafId, key) {
     ks = nodeKeys[leafId]
     i = 0
     while (i < ks.size()) {
@@ -192,7 +192,7 @@ waitEvents = [0]
 crabSteps = [0]
 invariantBad = [0]
 
-func latchStep(tid, tick) {
+function latchStep(tid, tick) {
     if (thDone[tid] == 1) {
         return 0
     }
@@ -232,7 +232,7 @@ func latchStep(tid, tick) {
     return 0
 }
 
-func checkLatchInvariants() {
+function checkLatchInvariants() {
     ownedCount = 0
     n = 0
     while (n < nodeTotal) {

@@ -6,7 +6,7 @@ print("=== Nevaarize Minimum Bottleneck Spanning Tree ===")
 n = 4
 edges = [[0, 1, 5], [1, 2, 3], [2, 3, 4], [0, 3, 10], [0, 2, 8]]
 
-func canSpan(limit) {
+function canSpan(limit) {
     par = [0, 1, 2, 3]
     comps = n
     i = 0

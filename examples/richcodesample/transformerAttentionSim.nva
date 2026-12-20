@@ -9,7 +9,7 @@ import stdlib time as t
 print("=== Nevaarize Scaled Dot-Product Self-Attention ===")
 startTime = t.millis()
 
-func computeAttention(seqLen, embedDim, matQ, matK, matV, isCausal) {
+function computeAttention(seqLen, embedDim, matQ, matK, matV, isCausal) {
     scale = 1.0 / m.Sqrt(embedDim * 1.0)
     scores = []
     i = 0

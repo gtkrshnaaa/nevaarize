@@ -1,6 +1,6 @@
 // Shortest Path in Visibility Graph (Dijkstra on 4-node obstacle graph)
 
-func testShortestVisPath() {
+function testShortestVisPath() {
     // Adjacency matrix (scaled by 10, 9999 = blocked)
     // 0: start, 1: cornerA, 2: cornerB, 3: goal
     w01 = 50

@@ -1,6 +1,6 @@
 // Alpha Complex Filtration (radius-thresholded simplex inclusion)
 
-func testAlphaComplex() {
+function testAlphaComplex() {
     // Edge squared lengths [4, 9, 16]; at alpha^2 = 10, edges with (len/2)^2 <= 10 (len^2 <= 40) or len^2 <= 10
     // Using threshold lenSq <= 10: 2 edges included
     edgeLenSq = [4, 9, 16]

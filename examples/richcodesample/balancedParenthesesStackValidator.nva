@@ -1,6 +1,6 @@
 // Balanced Parentheses Stack Validator ((), [], {} matching)
 
-func isBalanced(tokens) {
+function isBalanced(tokens) {
     // 1='(', -1=')', 2='[', -2=']', 3='{', -3='}'
     stack = []
     i = 0
@@ -23,7 +23,7 @@ func isBalanced(tokens) {
     return stack.length == 0
 }
 
-func testBalanced() {
+function testBalanced() {
     ok1 = isBalanced([1, 2, 3, -3, -2, -1])
     ok2 = isBalanced([1, 2, -1, -2])
     if (ok1 and !ok2) {

@@ -23,7 +23,7 @@ obsoleteDropped = 0
 compactionInput = 0
 compactionOutput = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] lsmTreeMinorCompactionFlushingL0 " + label)
@@ -31,7 +31,7 @@ func check(cond, label) {
     return 0
 }
 
-func findIndex(arr, value) {
+function findIndex(arr, value) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == value) {
@@ -42,7 +42,7 @@ func findIndex(arr, value) {
     return -1
 }
 
-func flushActive() {
+function flushActive() {
     if (activeKeys.size() == 0) {
         return 0
     }
@@ -70,7 +70,7 @@ func flushActive() {
     return 1
 }
 
-func writePut(key, val) {
+function writePut(key, val) {
     seqCounter = seqCounter + 1
     idx = findIndex(activeKeys, key)
     if (idx != -1) {
@@ -89,7 +89,7 @@ func writePut(key, val) {
     return seqCounter
 }
 
-func writeDelete(key) {
+function writeDelete(key) {
     seqCounter = seqCounter + 1
     idx = findIndex(activeKeys, key)
     if (idx != -1) {
@@ -108,7 +108,7 @@ func writeDelete(key) {
     return seqCounter
 }
 
-func findInFile(file, key) {
+function findInFile(file, key) {
     lo = 0
     hi = file.size() - 1
     while (lo <= hi) {
@@ -126,7 +126,7 @@ func findInFile(file, key) {
     return -1
 }
 
-func getValue(key) {
+function getValue(key) {
     idx = findIndex(activeKeys, key)
     if (idx != -1) {
         if (activeTombs[idx] == 1) {
@@ -161,7 +161,7 @@ func getValue(key) {
     return -1
 }
 
-func absorbEntry(mKeys, mVals, mSeqs, mTombs, entry) {
+function absorbEntry(mKeys, mVals, mSeqs, mTombs, entry) {
     key = entry[0]
     pos = findIndex(mKeys, key)
     if (pos == -1) {
@@ -179,7 +179,7 @@ func absorbEntry(mKeys, mVals, mSeqs, mTombs, entry) {
     return 0
 }
 
-func mergeL0ToL1() {
+function mergeL0ToL1() {
     if (l0Files.size() == 0) {
         return 0
     }

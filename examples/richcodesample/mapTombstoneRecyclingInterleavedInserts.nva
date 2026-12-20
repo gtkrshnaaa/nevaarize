@@ -10,14 +10,14 @@ print("=== Nevaarize Map Tombstone Recycling Stress ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func createEmptyTable() {
+function createEmptyTable() {
     states = []
     keys = []
     vals = []
@@ -31,7 +31,7 @@ func createEmptyTable() {
     return [states, keys, vals, 0, 0, 0, 0, 0]
 }
 
-func mapRebuild(table) {
+function mapRebuild(table) {
     states = table[0]
     keys = table[1]
     vals = table[2]
@@ -70,7 +70,7 @@ func mapRebuild(table) {
     table[7] = table[7] + 1
 }
 
-func mapInsert(table, key, value) {
+function mapInsert(table, key, value) {
     if (table[3] >= 448) {
         mapRebuild(table)
     }
@@ -120,7 +120,7 @@ func mapInsert(table, key, value) {
     return -1
 }
 
-func mapDelete(table, key) {
+function mapDelete(table, key) {
     states = table[0]
     keys = table[1]
     cap = states.size()
@@ -143,7 +143,7 @@ func mapDelete(table, key) {
     return 0
 }
 
-func mapLookup(table, key) {
+function mapLookup(table, key) {
     states = table[0]
     keys = table[1]
     vals = table[2]

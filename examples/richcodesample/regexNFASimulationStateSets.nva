@@ -1,6 +1,6 @@
 // Regex NFA Simulation via Active State Sets
 
-func testNfaSimulation() {
+function testNfaSimulation() {
     // NFA for a*b over {1='a', 2='b'}:
     // Active state 0: on 'a'(1) stays in {0}; on 'b'(2) moves to {1} (accept)
     input = [1, 1, 2]

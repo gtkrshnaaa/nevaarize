@@ -3,11 +3,11 @@ import stdlib time as t
 print("=== Nevaarize Bentley-Ottmann Sweep Line Intersections ===")
 suiteStartTime = t.millis()
 
-func orientValue(ax, ay, bx, by, cx, cy) {
+function orientValue(ax, ay, bx, by, cx, cy) {
     return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
 }
 
-func onSegment(ax, ay, bx, by, px, py) {
+function onSegment(ax, ay, bx, by, px, py) {
     if (px < ax && px < bx) {
         return 0
     }
@@ -23,7 +23,7 @@ func onSegment(ax, ay, bx, by, px, py) {
     return orientValue(ax, ay, bx, by, px, py) == 0
 }
 
-func signOf(value) {
+function signOf(value) {
     if (value > 0) {
         return 1
     }
@@ -33,7 +33,7 @@ func signOf(value) {
     return 0
 }
 
-func eventComesBefore(first, second) {
+function eventComesBefore(first, second) {
     if (first[0] < second[0]) {
         return 1
     }
@@ -46,7 +46,7 @@ func eventComesBefore(first, second) {
     return 0
 }
 
-func segmentsCross(s1, s2) {
+function segmentsCross(s1, s2) {
     o1 = orientValue(s1[0], s1[1], s1[2], s1[3], s2[0], s2[1])
     o2 = orientValue(s1[0], s1[1], s1[2], s1[3], s2[2], s2[3])
     o3 = orientValue(s2[0], s2[1], s2[2], s2[3], s1[0], s1[1])
@@ -69,7 +69,7 @@ func segmentsCross(s1, s2) {
     return 0
 }
 
-func normalizeSegments(segments) {
+function normalizeSegments(segments) {
     normalized = []
     i = 0
     while (i < segments.size()) {
@@ -90,7 +90,7 @@ func normalizeSegments(segments) {
     return normalized
 }
 
-func sweepLineIntersections(segments) {
+function sweepLineIntersections(segments) {
     segs = normalizeSegments(segments)
     events = []
     i = 0

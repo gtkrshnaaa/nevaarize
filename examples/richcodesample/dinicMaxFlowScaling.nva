@@ -15,7 +15,7 @@ import stdlib time as t
 print("=== Nevaarize Dinic Capacity Scaling Max-Flow Algorithm Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -25,21 +25,21 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func createDinicNetwork(numNodes) {
+function createDinicNetwork(numNodes) {
     head = makeIntArray(numNodes, -1)
     edgeTo = []
     edgeCap = []
@@ -49,7 +49,7 @@ func createDinicNetwork(numNodes) {
     return [numNodes, head, edgeTo, edgeCap, edgeFlow, edgeRev, edgeNext]
 }
 
-func addDinicEdge(net, u, v, cap) {
+function addDinicEdge(net, u, v, cap) {
     head = net[1]
     edgeTo = net[2]
     edgeCap = net[3]
@@ -84,7 +84,7 @@ func addDinicEdge(net, u, v, cap) {
     net[6] = edgeNext
 }
 
-func dinicBfs(net, s, tNode, level, delta) {
+function dinicBfs(net, s, tNode, level, delta) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -126,7 +126,7 @@ func dinicBfs(net, s, tNode, level, delta) {
     return false
 }
 
-func dinicDfs(net, u, tNode, pushed, level, ptr, delta) {
+function dinicDfs(net, u, tNode, pushed, level, ptr, delta) {
     if (pushed == 0 || u == tNode) {
         return pushed
     }
@@ -160,7 +160,7 @@ func dinicDfs(net, u, tNode, pushed, level, ptr, delta) {
     return 0
 }
 
-func computeDinicScalingMaxFlow(net, s, tNode) {
+function computeDinicScalingMaxFlow(net, s, tNode) {
     numNodes = net[0]
     head = net[1]
     edgeCap = net[3]
@@ -210,7 +210,7 @@ func computeDinicScalingMaxFlow(net, s, tNode) {
     return [totalFlow, bfsPhases, dfsPushes]
 }
 
-func computeMinCutCapacity(net, s) {
+function computeMinCutCapacity(net, s) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -261,7 +261,7 @@ func computeMinCutCapacity(net, s) {
     return cutCap
 }
 
-func verifyFlowInvariants(net, s, tNode, expectedFlow) {
+function verifyFlowInvariants(net, s, tNode, expectedFlow) {
     numNodes = net[0]
     head = net[1]
     edgeTo = net[2]
@@ -315,7 +315,7 @@ func verifyFlowInvariants(net, s, tNode, expectedFlow) {
     return true
 }
 
-func runDinicTestCase(testNum, testName, numNodes, edgesFlat, s, tNode, expectedMaxFlow) {
+function runDinicTestCase(testNum, testName, numNodes, edgesFlat, s, tNode, expectedMaxFlow) {
     print("Running Test Case " + testNum + ": " + testName + "...")
     net = createDinicNetwork(numNodes)
 

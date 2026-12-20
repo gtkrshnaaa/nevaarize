@@ -6,7 +6,7 @@ import stdlib time as t
 failures = 0
 start = t.millis()
 
-func check(condition, label) {
+function check(condition, label) {
     if (condition == 0) {
         print("[FAIL]", label)
         failures = failures + 1

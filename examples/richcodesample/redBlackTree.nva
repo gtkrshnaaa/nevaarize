@@ -22,7 +22,7 @@ nodeLeft = []
 nodeRight = []
 nodeParent = []
 
-func allocNode(key, val) {
+function allocNode(key, val) {
     idx = len(nodeKey)
     nodeKey.push(key)
     nodeVal.push(val)
@@ -33,14 +33,14 @@ func allocNode(key, val) {
     return idx
 }
 
-func isNodeRed(idx, nColor) {
+function isNodeRed(idx, nColor) {
     if (idx == -1) {
         return 0
     }
     return nColor[idx]
 }
 
-func leftRotate(root, x, nLeft, nRight, nParent) {
+function leftRotate(root, x, nLeft, nRight, nParent) {
     y = nRight[x]
     nRight[x] = nLeft[y]
     if (nLeft[y] != -1) {
@@ -62,7 +62,7 @@ func leftRotate(root, x, nLeft, nRight, nParent) {
     return root
 }
 
-func rightRotate(root, y, nLeft, nRight, nParent) {
+function rightRotate(root, y, nLeft, nRight, nParent) {
     x = nLeft[y]
     nLeft[y] = nRight[x]
     if (nRight[x] != -1) {
@@ -84,7 +84,7 @@ func rightRotate(root, y, nLeft, nRight, nParent) {
     return root
 }
 
-func shouldFixup(curr, root, nParent, nColor) {
+function shouldFixup(curr, root, nParent, nColor) {
     if (curr == root) {
         return 0
     }
@@ -95,7 +95,7 @@ func shouldFixup(curr, root, nParent, nColor) {
     return isNodeRed(p, nColor)
 }
 
-func insertRB(root, key, val) {
+function insertRB(root, key, val) {
     z = allocNode(key, val)
     y = -1
     x = root
@@ -176,7 +176,7 @@ func insertRB(root, key, val) {
     return root
 }
 
-func searchRB(root, targetKey, nKey, nVal, nLeft, nRight) {
+function searchRB(root, targetKey, nKey, nVal, nLeft, nRight) {
     curr = root
     while (curr != -1) {
         if (targetKey == nKey[curr]) {
@@ -190,7 +190,7 @@ func searchRB(root, targetKey, nKey, nVal, nLeft, nRight) {
     return -1
 }
 
-func inorderCollect(root, nLeft, nRight, nKey, outList) {
+function inorderCollect(root, nLeft, nRight, nKey, outList) {
     stack = []
     curr = root
     hasItems = 1
@@ -210,7 +210,7 @@ func inorderCollect(root, nLeft, nRight, nKey, outList) {
     return outList
 }
 
-func verifyBlackHeight(node, nLeft, nRight, nColor) {
+function verifyBlackHeight(node, nLeft, nRight, nColor) {
     if (node == -1) {
         return 1
     }
@@ -240,7 +240,7 @@ func verifyBlackHeight(node, nLeft, nRight, nColor) {
     return leftBh + addBlack
 }
 
-func computeMaxDepth(node, nLeft, nRight) {
+function computeMaxDepth(node, nLeft, nRight) {
     if (node == -1) {
         return 0
     }

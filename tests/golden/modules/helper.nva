@@ -1,4 +1,4 @@
-func addScaled(a, b) {
+function addScaled(a, b) {
     return (a + b) * 2
 }
 
@@ -7,6 +7,6 @@ struct PairBox {
     right
 }
 
-func sumPair(box) {
+function sumPair(box) {
     return box.left + box.right
 }

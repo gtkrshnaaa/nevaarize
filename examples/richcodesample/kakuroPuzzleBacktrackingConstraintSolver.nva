@@ -2,7 +2,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Kakuro Sum Combination Backtracking ===")
 
-func copyArray(src) {
+function copyArray(src) {
     out = []
     i = 0
     while (i < src.size()) {
@@ -12,7 +12,7 @@ func copyArray(src) {
     return out
 }
 
-func genCombos(start, left, sumLeft, cur, out) {
+function genCombos(start, left, sumLeft, cur, out) {
     if (left == 0) {
         if (sumLeft == 0) {
             out.push(copyArray(cur))
@@ -30,7 +30,7 @@ func genCombos(start, left, sumLeft, cur, out) {
     }
 }
 
-func buildComboTable() {
+function buildComboTable() {
     table = []
     i = 0
     while (i < 120) {
@@ -52,7 +52,7 @@ func buildComboTable() {
     return table
 }
 
-func sumAchievable(count, sum, used, table) {
+function sumAchievable(count, sum, used, table) {
     if (count == 0) {
         if (sum == 0) {
             return 1
@@ -84,7 +84,7 @@ func sumAchievable(count, sum, used, table) {
     return 0
 }
 
-func kakuroSearch(cellIdx, state) {
+function kakuroSearch(cellIdx, state) {
     if (cellIdx == 9) {
         return 1
     }
@@ -126,7 +126,7 @@ func kakuroSearch(cellIdx, state) {
     return 0
 }
 
-func makeZeroGrid(size) {
+function makeZeroGrid(size) {
     grid = []
     i = 0
     while (i < size) {
@@ -142,7 +142,7 @@ func makeZeroGrid(size) {
     return grid
 }
 
-func makeUsedGrid(rows, cols) {
+function makeUsedGrid(rows, cols) {
     used = []
     i = 0
     while (i < rows) {
@@ -158,7 +158,7 @@ func makeUsedGrid(rows, cols) {
     return used
 }
 
-func solveKakuro(rowTargets, colTargets, table) {
+function solveKakuro(rowTargets, colTargets, table) {
     grid = makeZeroGrid(3)
     rowRemain = copyArray(rowTargets)
     colRemain = copyArray(colTargets)

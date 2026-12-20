@@ -19,7 +19,7 @@ nodePrev = []
 nodeParent = []
 rootId = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] bPlusTreeLeafNodeBidirectionalLinking " + label)
@@ -27,7 +27,7 @@ func check(cond, label) {
     return 0
 }
 
-func newNode(isLeaf) {
+function newNode(isLeaf) {
     id = nodeKeys.size()
     nodeKeys.push([])
     nodeVals.push([])
@@ -39,7 +39,7 @@ func newNode(isLeaf) {
     return id
 }
 
-func sliceArr(arr, start, endExcl) {
+function sliceArr(arr, start, endExcl) {
     res = []
     i = start
     while (i < endExcl) {
@@ -49,7 +49,7 @@ func sliceArr(arr, start, endExcl) {
     return res
 }
 
-func insertAt(arr, value, pos) {
+function insertAt(arr, value, pos) {
     arr.push(value)
     i = arr.size() - 1
     while (i > pos) {
@@ -60,7 +60,7 @@ func insertAt(arr, value, pos) {
     return 0
 }
 
-func findChildIndex(parent, child) {
+function findChildIndex(parent, child) {
     ch = nodeChildren[parent]
     i = 0
     while (i < ch.size()) {
@@ -72,7 +72,7 @@ func findChildIndex(parent, child) {
     return -1
 }
 
-func insertKey(key, val) {
+function insertKey(key, val) {
     cur = rootId
     while (nodeLeaf[cur] == 0) {
         ks = nodeKeys[cur]
@@ -176,7 +176,7 @@ func insertKey(key, val) {
     return 1
 }
 
-func searchKey(key) {
+function searchKey(key) {
     cur = rootId
     while (nodeLeaf[cur] == 0) {
         ks = nodeKeys[cur]
@@ -197,7 +197,7 @@ func searchKey(key) {
     return -1
 }
 
-func collapseRootIfNeeded(parent) {
+function collapseRootIfNeeded(parent) {
     if (parent == rootId && nodeKeys[parent].size() == 0 && nodeChildren[parent].size() == 1) {
         newRoot = nodeChildren[parent][0]
         rootId = newRoot
@@ -206,7 +206,7 @@ func collapseRootIfNeeded(parent) {
     return 0
 }
 
-func withoutAt(arr, skipPos) {
+function withoutAt(arr, skipPos) {
     waRes = []
     waI = 0
     while (waI < arr.size()) {
@@ -218,7 +218,7 @@ func withoutAt(arr, skipPos) {
     return waRes
 }
 
-func deleteKey(key) {
+function deleteKey(key) {
     cur = rootId
     while (nodeLeaf[cur] == 0) {
         ks = nodeKeys[cur]
@@ -331,7 +331,7 @@ func deleteKey(key) {
     return 1
 }
 
-func leftmostLeaf() {
+function leftmostLeaf() {
     cur = rootId
     while (nodeLeaf[cur] == 0) {
         cur = nodeChildren[cur][0]
@@ -339,7 +339,7 @@ func leftmostLeaf() {
     return cur
 }
 
-func collectLeafKeys() {
+function collectLeafKeys() {
     res = []
     cur = leftmostLeaf()
     while (cur != -1) {
@@ -354,7 +354,7 @@ func collectLeafKeys() {
     return res
 }
 
-func checkLeafLinks() {
+function checkLeafLinks() {
     cur = leftmostLeaf()
     prev = -1
     ok = 1
@@ -371,7 +371,7 @@ func checkLeafLinks() {
     return ok
 }
 
-func rangeScan(low, high) {
+function rangeScan(low, high) {
     res = []
     cur = rootId
     while (nodeLeaf[cur] == 0) {

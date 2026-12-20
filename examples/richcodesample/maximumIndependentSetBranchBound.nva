@@ -13,7 +13,7 @@ adj = [
 ]
 bestMis = 0
 
-func solveMis(idx, chosen) {
+function solveMis(idx, chosen) {
     if (idx == 5) {
         if (len(chosen) > bestMis) { bestMis = len(chosen) }
         return 1

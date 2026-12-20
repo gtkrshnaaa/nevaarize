@@ -2,16 +2,16 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Sibling Closure Upvalue Sharing ===")
 
-func addFrame(frames, parentIdx) {
+function addFrame(frames, parentIdx) {
     frames.push([parentIdx, {}])
     return frames.size() - 1
 }
 
-func defineCell(frames, idx, name, value) {
+function defineCell(frames, idx, name, value) {
     frames[idx][1][name] = [value]
 }
 
-func lookupCell(frames, envIdx, name) {
+function lookupCell(frames, envIdx, name) {
     cur = envIdx
     while (cur != -1) {
         bindings = frames[cur][1]
@@ -23,11 +23,11 @@ func lookupCell(frames, envIdx, name) {
     return []
 }
 
-func makeSibling(envIdx, kind, delta) {
+function makeSibling(envIdx, kind, delta) {
     return [envIdx, kind, delta]
 }
 
-func invokeSibling(frames, closure) {
+function invokeSibling(frames, closure) {
     envIdx = closure[0]
     kind = closure[1]
     delta = closure[2]
@@ -49,7 +49,7 @@ func invokeSibling(frames, closure) {
     return [0, 0]
 }
 
-func initSharedEnv(frames) {
+function initSharedEnv(frames) {
     idx = addFrame(frames, -1)
     defineCell(frames, idx, "counter", 0)
     defineCell(frames, idx, "total", 0)

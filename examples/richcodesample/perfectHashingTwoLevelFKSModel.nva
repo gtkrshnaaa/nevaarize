@@ -15,7 +15,7 @@ while (i < n) {
     i = i + 1
 }
 
-func h1(k) { return (k * 3 + 5) % n }
+function h1(k) { return (k * 3 + 5) % n }
 
 i = 0
 while (i < n) {
@@ -52,7 +52,7 @@ while (b < n) {
     b = b + 1
 }
 
-func fksLookup(k) {
+function fksLookup(k) {
     b = h1(k)
     sz = secMods[b]
     tbl = secTables[b]

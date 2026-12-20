@@ -1,6 +1,6 @@
 // Unicode Normalization NFC/NFD Decomposition (canonical combining class ordering)
 
-func testUnicodeNfc() {
+function testUnicodeNfc() {
     // Simulate NFD: base 'e' (101) + combining acute (769) -> NFC 'e-acute' (233)
     base = 101
     comb = 769

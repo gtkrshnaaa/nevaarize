@@ -1,6 +1,6 @@
 // Mersenne Twister MT19937-style State Initialization & Tempering (Compact)
 
-func initMT(seed) {
+function initMT(seed) {
     mt = [seed % 4294967296]
     i = 1
     while (i < 16) {
@@ -12,7 +12,7 @@ func initMT(seed) {
     return mt
 }
 
-func temperMT(y) {
+function temperMT(y) {
     m = 4294967296
     y = (y + y / 2048) % m
     y = (y + (y * 128) % m) % m

@@ -13,11 +13,11 @@ import stdlib time as t
 print("=== Nevaarize Persistent Fenwick Tree Suite ===")
 suiteStartTime = t.millis()
 
-func lowbit(xVal) {
+function lowbit(xVal) {
     return xVal & (0 - xVal)
 }
 
-func createPersistentFenwickTree() {
+function createPersistentFenwickTree() {
     treeLeft = []
     treeRight = []
     treeVal = []
@@ -27,7 +27,7 @@ func createPersistentFenwickTree() {
     return [treeLeft, treeRight, treeVal, versionRoots, versionParents, versionDescriptions]
 }
 
-func allocNode(tree, leftChild, rightChild, val) {
+function allocNode(tree, leftChild, rightChild, val) {
     tLeft = tree[0]
     tRight = tree[1]
     tVal = tree[2]
@@ -43,7 +43,7 @@ func allocNode(tree, leftChild, rightChild, val) {
     return nodeId
 }
 
-func buildTreeFromBit(tree, bitValues, l, r) {
+function buildTreeFromBit(tree, bitValues, l, r) {
     if (l == r) {
         val = bitValues[l - 1]
         return allocNode(tree, -1, -1, val)
@@ -56,7 +56,7 @@ func buildTreeFromBit(tree, bitValues, l, r) {
     return allocNode(tree, lc, rc, nodeSum)
 }
 
-func initPersistentFenwickTree(tree, initialArray, treeSize, initialDesc) {
+function initPersistentFenwickTree(tree, initialArray, treeSize, initialDesc) {
     pref = [0]
     i = 0
     while (i < treeSize) {
@@ -91,7 +91,7 @@ func initPersistentFenwickTree(tree, initialArray, treeSize, initialDesc) {
     return 0
 }
 
-func getBucketVal(tree, node, l, r, targetIdx) {
+function getBucketVal(tree, node, l, r, targetIdx) {
     if (l == r) {
         tVal = tree[2]
         return tVal[node]
@@ -105,7 +105,7 @@ func getBucketVal(tree, node, l, r, targetIdx) {
     return getBucketVal(tree, tRight[node], mid + 1, r, targetIdx)
 }
 
-func addBucketVal(tree, prevNode, l, r, targetIdx, delta) {
+function addBucketVal(tree, prevNode, l, r, targetIdx, delta) {
     if (l == r) {
         tVal = tree[2]
         newVal = tVal[prevNode] + delta
@@ -126,7 +126,7 @@ func addBucketVal(tree, prevNode, l, r, targetIdx, delta) {
     return allocNode(tree, newLc, newRc, nodeSum)
 }
 
-func pointAdd(tree, baseVersion, idx, delta, desc, treeSize) {
+function pointAdd(tree, baseVersion, idx, delta, desc, treeSize) {
     vRoots = tree[3]
     vParents = tree[4]
     vDescs = tree[5]
@@ -149,7 +149,7 @@ func pointAdd(tree, baseVersion, idx, delta, desc, treeSize) {
     return newVersionId
 }
 
-func queryPrefixSum(tree, version, idx, treeSize) {
+function queryPrefixSum(tree, version, idx, treeSize) {
     if (idx <= 0) {
         return 0
     }
@@ -169,27 +169,27 @@ func queryPrefixSum(tree, version, idx, treeSize) {
     return totalSum
 }
 
-func queryRangeSum(tree, version, l, r, treeSize) {
+function queryRangeSum(tree, version, l, r, treeSize) {
     if (l > r) {
         return 0
     }
     return queryPrefixSum(tree, version, r, treeSize) - queryPrefixSum(tree, version, l - 1, treeSize)
 }
 
-func queryPoint(tree, version, idx, treeSize) {
+function queryPoint(tree, version, idx, treeSize) {
     if (idx <= 0 or idx > treeSize) {
         return 0
     }
     return queryRangeSum(tree, version, idx, idx, treeSize)
 }
 
-func pointSet(tree, baseVersion, idx, newVal, desc, treeSize) {
+function pointSet(tree, baseVersion, idx, newVal, desc, treeSize) {
     currentVal = queryPoint(tree, baseVersion, idx, treeSize)
     delta = newVal - currentVal
     return pointAdd(tree, baseVersion, idx, delta, desc, treeSize)
 }
 
-func rollbackTo(tree, targetVersion, desc) {
+function rollbackTo(tree, targetVersion, desc) {
     vRoots = tree[3]
     vParents = tree[4]
     vDescs = tree[5]
@@ -207,17 +207,17 @@ func rollbackTo(tree, targetVersion, desc) {
 }
 
 
-func getVersionCount(tree) {
+function getVersionCount(tree) {
     vRoots = tree[3]
     return vRoots.size()
 }
 
-func getVersionParent(tree, version) {
+function getVersionParent(tree, version) {
     vParents = tree[4]
     return vParents[version]
 }
 
-func getVersionDescription(tree, version) {
+function getVersionDescription(tree, version) {
     vDescs = tree[5]
     return vDescs[version]
 }

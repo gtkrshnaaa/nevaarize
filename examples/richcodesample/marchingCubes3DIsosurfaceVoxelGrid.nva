@@ -1,6 +1,6 @@
 // Marching Cubes 3D Isosurface Voxel Grid (8-corner bitmask)
 
-func testMarchingCubes() {
+function testMarchingCubes() {
     // 8 corners of a voxel: corners 0 and 1 >= iso (mask = 1 + 2 = 3)
     vals = [1.5, 1.2, 0.4, 0.2, 0.1, 0.3, 0.0, 0.5]
     iso = 1.0

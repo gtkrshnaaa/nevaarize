@@ -3,14 +3,14 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Lamport Logical Clock Causal Order Suite ===")
 
-func updateLamport(localTs, incomingTs) {
+function updateLamport(localTs, incomingTs) {
     if (incomingTs > localTs) {
         return incomingTs + 1
     }
     return localTs + 1
 }
 
-func addLocalEvent(clocks, proc, name, events, edges, lastEvent) {
+function addLocalEvent(clocks, proc, name, events, edges, lastEvent) {
     clocks[proc] = clocks[proc] + 1
     id = events.size()
     events.push([proc, name, clocks[proc]])
@@ -22,7 +22,7 @@ func addLocalEvent(clocks, proc, name, events, edges, lastEvent) {
     return id
 }
 
-func sendLamportMessage(clocks, proc, msgName, events, edges, lastEvent) {
+function sendLamportMessage(clocks, proc, msgName, events, edges, lastEvent) {
     clocks[proc] = clocks[proc] + 1
     id = events.size()
     events.push([proc, msgName, clocks[proc]])
@@ -34,7 +34,7 @@ func sendLamportMessage(clocks, proc, msgName, events, edges, lastEvent) {
     return [id, proc, msgName, clocks[proc]]
 }
 
-func receiveLamportMessage(clocks, proc, msg, events, edges, lastEvent) {
+function receiveLamportMessage(clocks, proc, msg, events, edges, lastEvent) {
     clocks[proc] = updateLamport(clocks[proc], msg[3])
     id = events.size()
     events.push([proc, "recv:" + msg[2], clocks[proc]])
@@ -47,7 +47,7 @@ func receiveLamportMessage(clocks, proc, msg, events, edges, lastEvent) {
     return [id, clocks[proc]]
 }
 
-func beforeInTotalOrder(events, a, b) {
+function beforeInTotalOrder(events, a, b) {
     tsA = events[a][2]
     tsB = events[b][2]
     if (tsA < tsB) {

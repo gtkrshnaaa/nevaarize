@@ -31,28 +31,28 @@ struct CaliperMetrics {
     antipodalCount
 }
 
-func createPoint(px, py) {
+function createPoint(px, py) {
     return Point2D(px, py)
 }
 
-func crossProductPoints(pOrigin, pA, pB) {
+function crossProductPoints(pOrigin, pA, pB) {
     return (pA.x - pOrigin.x) * (pB.y - pOrigin.y) - (pA.y - pOrigin.y) * (pB.x - pOrigin.x)
 }
 
-func distSquaredPoints(pA, pB) {
+function distSquaredPoints(pA, pB) {
     dx = pB.x - pA.x
     dy = pB.y - pA.y
     return dx * dx + dy * dy
 }
 
-func absInt(val) {
+function absInt(val) {
     if (val < 0) {
         return 0 - val
     }
     return val
 }
 
-func rotatingCalipersDiameterSq(hull) {
+function rotatingCalipersDiameterSq(hull) {
     hSize = hull.size()
     if (hSize <= 1) {
         return 0
@@ -92,7 +92,7 @@ func rotatingCalipersDiameterSq(hull) {
     return maxDistSq
 }
 
-func findAntipodalPairs(hull) {
+function findAntipodalPairs(hull) {
     hSize = hull.size()
     pairs = []
     if (hSize <= 1) {
@@ -161,7 +161,7 @@ func findAntipodalPairs(hull) {
     return uniquePairs
 }
 
-func computePolygonWidthFraction(hull) {
+function computePolygonWidthFraction(hull) {
     hSize = hull.size()
     if (hSize <= 2) {
         return [0, 1]
@@ -204,7 +204,7 @@ func computePolygonWidthFraction(hull) {
     return [bestNum, bestDen]
 }
 
-func bruteForceDiameterSq(points) {
+function bruteForceDiameterSq(points) {
     n = points.size()
     if (n <= 1) {
         return 0

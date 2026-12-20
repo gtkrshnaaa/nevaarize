@@ -1,6 +1,6 @@
 // LZ78 Dictionary Phrase Compression
 
-func testLz78() {
+function testLz78() {
     // Input: [1, 2, 1, 2, 1] -> phrases: (0,1), (0,2), (1,2), (1,0) -> 4 phrases
     // Encoded phrase indices: [0, 0, 1, 1]
     phraseCount = 4

@@ -1,6 +1,6 @@
 // FNV-1a 32-bit and 64-bit Prime Multiply Hash
 
-func fnv1a32(bytes) {
+function fnv1a32(bytes) {
     m = 4294967296
     h = 2166136261
     prime = 16777619
@@ -13,7 +13,7 @@ func fnv1a32(bytes) {
     return h
 }
 
-func fnv1a64(bytes) {
+function fnv1a64(bytes) {
     m = 1000000007
     h = 146959810
     prime = 109951162

@@ -1,6 +1,6 @@
 // Cubic Hermite Spline (position & velocity tangent vectors)
 
-func testHermiteSpline() {
+function testHermiteSpline() {
     // p0 = 0, p1 = 10, m0 = 0, m1 = 0 at t = 0.5 -> p = 5.0
     p0 = 0.0
     p1 = 10.0

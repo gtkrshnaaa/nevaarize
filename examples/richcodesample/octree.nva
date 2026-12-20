@@ -19,7 +19,7 @@ ptZ = []
 
 maxCap = 2
 
-func allocNode(cx, cy, cz, half) {
+function allocNode(cx, cy, cz, half) {
     idx = len(nodeCx)
     nodeCx.push(cx)
     nodeCy.push(cy)
@@ -31,14 +31,14 @@ func allocNode(cx, cy, cz, half) {
     return idx
 }
 
-func inBounds(cx, cy, cz, half, x, y, z) {
+function inBounds(cx, cy, cz, half, x, y, z) {
     if (x < cx - half || x > cx + half) { return 0 }
     if (y < cy - half || y > cy + half) { return 0 }
     if (z < cz - half || z > cz + half) { return 0 }
     return 1
 }
 
-func subdivide(nodeIdx) {
+function subdivide(nodeIdx) {
     cx = nodeCx[nodeIdx]
     cy = nodeCy[nodeIdx]
     cz = nodeCz[nodeIdx]
@@ -58,7 +58,7 @@ func subdivide(nodeIdx) {
     nodeIsLeaf[nodeIdx] = 0
 }
 
-func getOctant(nodeIdx, x, y, z) {
+function getOctant(nodeIdx, x, y, z) {
     oct = 0
     if (x >= nodeCx[nodeIdx]) { oct = oct + 1 }
     if (y >= nodeCy[nodeIdx]) { oct = oct + 2 }
@@ -66,7 +66,7 @@ func getOctant(nodeIdx, x, y, z) {
     return oct
 }
 
-func insertPoint(nodeIdx, ptIdx) {
+function insertPoint(nodeIdx, ptIdx) {
     x = ptX[ptIdx]
     y = ptY[ptIdx]
     z = ptZ[ptIdx]
@@ -94,7 +94,7 @@ func insertPoint(nodeIdx, ptIdx) {
     return insertPoint(nodeChildren[nodeIdx][oct], ptIdx)
 }
 
-func queryRange(rootIdx, qx, qy, qz, qh, out) {
+function queryRange(rootIdx, qx, qy, qz, qh, out) {
     stack = [rootIdx]
     while (len(stack) > 0) {
         nodeIdx = stack[len(stack) - 1]

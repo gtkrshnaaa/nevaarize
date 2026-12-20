@@ -1,6 +1,6 @@
 // Cohen-Sutherland Line Clipping (region outcodes)
 
-func outcode(x, y, xMin, yMin, xMax, yMax) {
+function outcode(x, y, xMin, yMin, xMax, yMax) {
     code = 0
     if (x < xMin) {
         code = code + 1
@@ -17,7 +17,7 @@ func outcode(x, y, xMin, yMin, xMax, yMax) {
     return code
 }
 
-func testCohenSutherland() {
+function testCohenSutherland() {
     c1 = outcode(0, 5, 1, 1, 5, 5)
     c2 = outcode(3, 3, 1, 1, 5, 5)
     c3 = outcode(6, 6, 1, 1, 5, 5)

@@ -22,7 +22,7 @@ testSuiteFailures = 0
 
 // --- Helper Functions ---
 
-func makeIntArray(sizeVal, defaultVal) {
+function makeIntArray(sizeVal, defaultVal) {
     arr = []
     idx = 0
     while (idx < sizeVal) {
@@ -32,7 +32,7 @@ func makeIntArray(sizeVal, defaultVal) {
     return arr
 }
 
-func computeFnv1a32(dataArr) {
+function computeFnv1a32(dataArr) {
     fnvPrime = 16777619
     fnvOffsetBasis = 2166136261
     hashVal = fnvOffsetBasis
@@ -53,7 +53,7 @@ func computeFnv1a32(dataArr) {
 // --- LCG Generator (Linear Congruential Generator) ---
 // State: [currentSeed, multiplier, increment, modulus]
 
-func makeLcg(seedVal) {
+function makeLcg(seedVal) {
     multiplier = 1103515245
     increment = 12345
     modulus = 2147483647
@@ -64,7 +64,7 @@ func makeLcg(seedVal) {
     return [normSeed, multiplier, increment, modulus]
 }
 
-func lcgNext(stateArr) {
+function lcgNext(stateArr) {
     cur = stateArr[0]
     mul = stateArr[1]
     inc = stateArr[2]
@@ -80,7 +80,7 @@ func lcgNext(stateArr) {
 // --- Xorshift32 Generator ---
 // State: [currentSeed]
 
-func makeXorshift32(seedVal) {
+function makeXorshift32(seedVal) {
     s = seedVal & 2147483647
     if (s == 0) {
         s = 2463534242 & 2147483647
@@ -88,7 +88,7 @@ func makeXorshift32(seedVal) {
     return [s]
 }
 
-func xorshift32Next(stateArr) {
+function xorshift32Next(stateArr) {
     x = stateArr[0]
     x = x ^ ((x << 13) & 2147483647)
     x = x ^ (x >> 17)
@@ -100,12 +100,12 @@ func xorshift32Next(stateArr) {
 // --- SplitMix32 Generator ---
 // State: [currentSeed]
 
-func makeSplitMix32(seedVal) {
+function makeSplitMix32(seedVal) {
     s = seedVal & 2147483647
     return [s]
 }
 
-func splitMix32Next(stateArr) {
+function splitMix32Next(stateArr) {
     stateArr[0] = (stateArr[0] + 1640531527) & 2147483647
     z = stateArr[0]
     z = (z ^ (z >> 15))
@@ -116,19 +116,19 @@ func splitMix32Next(stateArr) {
     return z
 }
 
-func copyLcgState(stateArr) {
+function copyLcgState(stateArr) {
     return [stateArr[0], stateArr[1], stateArr[2], stateArr[3]]
 }
 
-func copyXorState(stateArr) {
+function copyXorState(stateArr) {
     return [stateArr[0]]
 }
 
-func copySplitState(stateArr) {
+function copySplitState(stateArr) {
     return [stateArr[0]]
 }
 
-func countBitDifferences(a, b) {
+function countBitDifferences(a, b) {
     diff = (a ^ b) & 2147483647
     bits = 0
     while (diff > 0) {
@@ -138,7 +138,7 @@ func countBitDifferences(a, b) {
     return bits
 }
 
-func prngNextRaw(genType, genState) {
+function prngNextRaw(genType, genState) {
     if (genType == 1) {
         return lcgNext(genState)
     }
@@ -148,7 +148,7 @@ func prngNextRaw(genType, genState) {
     return splitMix32Next(genState)
 }
 
-func prngNextRange(genType, genState, minVal, maxVal) {
+function prngNextRange(genType, genState, minVal, maxVal) {
     if (minVal == maxVal) {
         return minVal
     }
@@ -168,7 +168,7 @@ func prngNextRange(genType, genState, minVal, maxVal) {
     return low + rem
 }
 
-func fisherYatesShuffle(genType, genState, targetArr) {
+function fisherYatesShuffle(genType, genState, targetArr) {
     n = targetArr.size()
     i = n - 1
     while (i > 0) {

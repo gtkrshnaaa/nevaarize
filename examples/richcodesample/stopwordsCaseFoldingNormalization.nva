@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize Stopwords Case Folding Normalization ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -14,7 +14,7 @@ func check(cond, label) {
     return 0
 }
 
-func foldLatinOne(cp) {
+function foldLatinOne(cp) {
     if (cp >= 192 && cp <= 197) { return "a" }
     elif (cp == 198) { return "ae" }
     elif (cp == 199) { return "c" }
@@ -44,7 +44,7 @@ func foldLatinOne(cp) {
     return ""
 }
 
-func normalizeText(text) {
+function normalizeText(text) {
     out = ""
     i = 0
     n = s.length(text)
@@ -89,7 +89,7 @@ func normalizeText(text) {
     return out
 }
 
-func tokenizeNormalized(norm) {
+function tokenizeNormalized(norm) {
     tokens = []
     current = ""
     allowed = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -113,7 +113,7 @@ func tokenizeNormalized(norm) {
     return tokens
 }
 
-func buildStopSet() {
+function buildStopSet() {
     words = [
         "a", "an", "and", "are", "as", "at", "be", "been", "by", "for",
         "from", "in", "is", "it", "of", "on", "or", "that", "the", "this",
@@ -128,7 +128,7 @@ func buildStopSet() {
     return stopSet
 }
 
-func filterStopwords(tokens, stopSet) {
+function filterStopwords(tokens, stopSet) {
     result = []
     i = 0
     while (i < tokens.size()) {
@@ -141,14 +141,14 @@ func filterStopwords(tokens, stopSet) {
     return result
 }
 
-func normalizeAndFilter(text, stopSet) {
+function normalizeAndFilter(text, stopSet) {
     norm = normalizeText(text)
     tokens = tokenizeNormalized(norm)
     filtered = filterStopwords(tokens, stopSet)
     return [norm, tokens, filtered]
 }
 
-func equalStringArray(a, b) {
+function equalStringArray(a, b) {
     if (a.size() != b.size()) {
         return 0
     }

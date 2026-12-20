@@ -16,11 +16,11 @@ if (parsed["name"] == "nva" and serialized != "") {
 }
 print("jsonOk=" + jsonOk)
 
-func handleHello(req) {
+function handleHello(req) {
     return "hello-nevaarize"
 }
 
-func handleEcho(req) {
+function handleEcho(req) {
     return "echo:" + req["body"]
 }
 

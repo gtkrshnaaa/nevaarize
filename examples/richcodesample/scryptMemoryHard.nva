@@ -1,6 +1,6 @@
 // scrypt Memory-Hard KDF (ROMix V-table sequential fill + random-index lookup)
 
-func testScrypt() {
+function testScrypt() {
     n = 8
     v = []
     x = 1234

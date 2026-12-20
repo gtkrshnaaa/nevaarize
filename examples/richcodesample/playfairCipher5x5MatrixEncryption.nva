@@ -1,6 +1,6 @@
 // Playfair Cipher 5x5 Matrix Encryption (digraph row/col/rectangle rules)
 
-func testPlayfair() {
+function testPlayfair() {
     // 5x5 grid indices for pair (r1, c1)=(0, 1) and (r2, c2)=(2, 3) -> rectangle rule: (0, 3), (2, 1)
     r1 = 0
     c1 = 1

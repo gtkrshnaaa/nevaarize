@@ -6,7 +6,7 @@ print("=== Nevaarize Fuzzy Checkpointing Dirty Pages Table ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
@@ -18,7 +18,7 @@ func expect(cond, msg) {
 // pageLsn: latest modifying lsn per page id
 // dirty: 1 if page dirty else 0
 // activeTxn: 1 if transaction active else 0
-func beginCheckpoint(lsn, pages, pageLsn, dirty, activeTxn, pageCount, txnCount, checkpointOut) {
+function beginCheckpoint(lsn, pages, pageLsn, dirty, activeTxn, pageCount, txnCount, checkpointOut) {
     checkpointOut[0] = lsn
     dirtySnapshot = []
     i = 1
@@ -39,7 +39,7 @@ func beginCheckpoint(lsn, pages, pageLsn, dirty, activeTxn, pageCount, txnCount,
     return dirtySnapshot.size()
 }
 
-func finishCheckpoint(pages, pageLsn, dirty, diskPages, diskLsn, checkpoint) {
+function finishCheckpoint(pages, pageLsn, dirty, diskPages, diskLsn, checkpoint) {
     flushed = 0
     dirtySnapshot = checkpoint[1]
     i = 0

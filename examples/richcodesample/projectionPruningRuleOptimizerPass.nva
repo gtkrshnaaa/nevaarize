@@ -4,12 +4,12 @@ suiteStartTime = t.millis()
 // Rule-based optimizer pass pruning unreferenced columns down the relational operator tree
 print("=== Nevaarize Projection Pruning Rule Optimizer Pass ===")
 
-func ok(cond) {
+function ok(cond) {
     if (cond) { return 1 }
     return 0
 }
 
-func colIndex(cols, name) {
+function colIndex(cols, name) {
     i = 0
     while (i < cols.size()) {
         if (cols[i] == name) { return i }
@@ -18,7 +18,7 @@ func colIndex(cols, name) {
     return -1
 }
 
-func containsStr(arr, val) {
+function containsStr(arr, val) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == val) { return 1 }
@@ -27,7 +27,7 @@ func containsStr(arr, val) {
     return 0
 }
 
-func concatArrays(a, b) {
+function concatArrays(a, b) {
     out = []
     i = 0
     while (i < a.size()) {
@@ -42,7 +42,7 @@ func concatArrays(a, b) {
     return out
 }
 
-func schema(node) {
+function schema(node) {
     tag = node[0]
     if (tag == "scan") { return node[2] }
     if (tag == "filter") { return schema(node[2]) }
@@ -50,7 +50,7 @@ func schema(node) {
     return concatArrays(schema(node[1]), schema(node[2]))
 }
 
-func collectPredCols(pred, out) {
+function collectPredCols(pred, out) {
     tag = pred[0]
     if (tag == "and") {
         collectPredCols(pred[1], out)
@@ -65,13 +65,13 @@ func collectPredCols(pred, out) {
     out.push(pred[1])
 }
 
-func uniquePush(arr, val) {
+function uniquePush(arr, val) {
     if (containsStr(arr, val) == 0) {
         arr.push(val)
     }
 }
 
-func evalPred(pred, cols, row) {
+function evalPred(pred, cols, row) {
     tag = pred[0]
     if (tag == "and") {
         if (evalPred(pred[1], cols, row) == 1 && evalPred(pred[2], cols, row) == 1) { return 1 }
@@ -97,7 +97,7 @@ func evalPred(pred, cols, row) {
     return 0
 }
 
-func evalTree(node, tables) {
+function evalTree(node, tables) {
     tag = node[0]
     if (tag == "scan") {
         tbl = tables[node[1]]
@@ -189,7 +189,7 @@ func evalTree(node, tables) {
     return out
 }
 
-func prune(node, required) {
+function prune(node, required) {
     tag = node[0]
     if (tag == "scan") {
         kept = []
@@ -250,7 +250,7 @@ func prune(node, required) {
     return ["join", prune(node[1], leftReq), prune(node[2], rightReq)]
 }
 
-func rowsEqual(a, b) {
+function rowsEqual(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -265,7 +265,7 @@ func rowsEqual(a, b) {
     return 1
 }
 
-func selectProjectedRows(rows, cols, wanted) {
+function selectProjectedRows(rows, cols, wanted) {
     keep = []
     i = 0
     while (i < wanted.size()) {

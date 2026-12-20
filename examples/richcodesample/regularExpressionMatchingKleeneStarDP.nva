@@ -1,6 +1,6 @@
 // Regular Expression Matching Kleene Star DP ('.' any char, '*' zero or more of preceding)
 
-func regexMatch(s, p) {
+function regexMatch(s, p) {
     // 46='.', 42='*'
     n = s.length
     m = p.length
@@ -45,7 +45,7 @@ func regexMatch(s, p) {
     return dp[n][m]
 }
 
-func testRegexDP() {
+function testRegexDP() {
     // "aab" vs "c*a*b" -> true
     s = [97, 97, 98]
     p = [99, 42, 97, 42, 98]

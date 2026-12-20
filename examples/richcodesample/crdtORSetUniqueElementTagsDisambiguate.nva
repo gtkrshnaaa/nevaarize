@@ -19,11 +19,11 @@ suiteStartTime = t.millis()
 // Layout: [label, addTagsMap, removedTagsMap, clock]
 // addTagsMap: element -> map(tag -> 1)
 // removedTagsMap: tag -> 1
-func createOrSet(label) {
+function createOrSet(label) {
     return [label, {}, {}, 0]
 }
 
-func orSetAdd(set, element) {
+function orSetAdd(set, element) {
     set[3] = set[3] + 1
     tag = set[0] + ":" + set[3]
     if (set[1].has(element)) {
@@ -37,7 +37,7 @@ func orSetAdd(set, element) {
     return tag
 }
 
-func orSetRemove(set, element) {
+function orSetRemove(set, element) {
     if (!set[1].has(element)) {
         return 0
     }
@@ -48,7 +48,7 @@ func orSetRemove(set, element) {
     return 1
 }
 
-func orSetLiveTagCount(set, element) {
+function orSetLiveTagCount(set, element) {
     if (!set[1].has(element)) {
         return 0
     }
@@ -62,14 +62,14 @@ func orSetLiveTagCount(set, element) {
     return live
 }
 
-func orSetHas(set, element) {
+function orSetHas(set, element) {
     if (orSetLiveTagCount(set, element) > 0) {
         return 1
     }
     return 0
 }
 
-func orSetElements(set) {
+function orSetElements(set) {
     members = []
     for (element in set[1].keys()) {
         if (orSetHas(set, element) == 1) {
@@ -79,7 +79,7 @@ func orSetElements(set) {
     return members
 }
 
-func orSetTotalLiveTags(set) {
+function orSetTotalLiveTags(set) {
     total = 0
     for (element in set[1].keys()) {
         total = total + orSetLiveTagCount(set, element)
@@ -87,14 +87,14 @@ func orSetTotalLiveTags(set) {
     return total
 }
 
-func copyTags(targetTags, sourceTags) {
+function copyTags(targetTags, sourceTags) {
     for (tag in sourceTags.keys()) {
         targetTags[tag] = 1
     }
     return 0
 }
 
-func mergeOrSets(left, right) {
+function mergeOrSets(left, right) {
     merged = createOrSet(left[0] + "+" + right[0])
 
     for (element in left[1].keys()) {
@@ -126,7 +126,7 @@ func mergeOrSets(left, right) {
     return merged
 }
 
-func orSetSameElements(left, right) {
+function orSetSameElements(left, right) {
     if (orSetElements(left).size() != orSetElements(right).size()) {
         return 0
     }

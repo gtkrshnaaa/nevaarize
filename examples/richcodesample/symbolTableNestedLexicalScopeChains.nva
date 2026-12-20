@@ -1,16 +1,16 @@
 import stdlib io as io
 
 // Symbol table with nested lexical scope chains (pushScope, popScope, define, resolve)
-func makeScope(parentIdx) {
+function makeScope(parentIdx) {
     return [parentIdx, [], []]
 }
 
-func defineSym(scopes, scopeIdx, name, typ) {
+function defineSym(scopes, scopeIdx, name, typ) {
     scopes[scopeIdx][1].push(name)
     scopes[scopeIdx][2].push(typ)
 }
 
-func resolveSym(scopes, scopeIdx, name) {
+function resolveSym(scopes, scopeIdx, name) {
     curr = scopeIdx
     while (curr != -1) {
         names = scopes[curr][1]

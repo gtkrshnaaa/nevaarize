@@ -1,2 +1,2 @@
 import "cycle_b.nva" as cb
-func cycleA() { return 1 }
+function cycleA() { return 1 }

@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Cytron et al. minimal Phi-node placement in SSA form
-func placePhiNodes(n, df, defBlocks) {
+function placePhiNodes(n, df, defBlocks) {
     hasPhi = []
     everOnWorklist = []
     i = 0

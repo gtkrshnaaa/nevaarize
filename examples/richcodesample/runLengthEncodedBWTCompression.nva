@@ -1,6 +1,6 @@
 // Run-Length Encoded BWT Compression
 
-func testRleBwt() {
+function testRleBwt() {
     // BWT output with runs: [1, 1, 1, 2, 2, 0, 1, 1] -> 4 runs: (1,3), (2,2), (0,1), (1,2)
     bwt = [1, 1, 1, 2, 2, 0, 1, 1]
     runs = 1

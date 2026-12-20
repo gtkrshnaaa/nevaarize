@@ -11,7 +11,7 @@ while (i < len(chunks)) {
     i = i + 1
 }
 
-func totalLength(w) {
+function totalLength(w) {
     s = 0
     k = 0
     while (k < len(w)) {
@@ -21,7 +21,7 @@ func totalLength(w) {
     return s
 }
 
-func joinChunks(c) {
+function joinChunks(c) {
     out = ""
     k = 0
     while (k < len(c)) {

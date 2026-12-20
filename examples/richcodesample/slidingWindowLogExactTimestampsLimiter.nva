@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Sliding Window Log Exact Timestamps Limiter Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func removeFirst(arr) {
+function removeFirst(arr) {
     n = arr.size()
     if (n == 0) { return 0 }
     i = 0
@@ -26,11 +26,11 @@ func removeFirst(arr) {
 }
 
 // Stats layout: [allowed, rejected]
-func createLogStats() {
+function createLogStats() {
     return [0, 0]
 }
 
-func slidingLogAllow(log, stats, nowMs, limit, windowMs) {
+function slidingLogAllow(log, stats, nowMs, limit, windowMs) {
     if (log.size() > 0 && nowMs < log[log.size() - 1]) {
         stats[1] = stats[1] + 1
         return 0

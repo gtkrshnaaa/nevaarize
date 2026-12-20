@@ -1,11 +1,11 @@
 import stdlib http as http
 import stdlib time as t
 
-func handleHello(req) {
+function handleHello(req) {
     return "hello"
 }
 
-func handleEcho(req) {
+function handleEcho(req) {
     return "echo:" + req["body"]
 }
 

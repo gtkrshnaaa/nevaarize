@@ -1,6 +1,6 @@
 // Pedersen Commitment (Perfect Hiding & Computational Binding): C = g^m * h^r (mod p)
 
-func modPowPed(base, exp, mod) {
+function modPowPed(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

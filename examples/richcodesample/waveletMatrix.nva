@@ -63,7 +63,7 @@ while (b >= 0) {
     b = b - 1
 }
 
-func kthSmallest(l, r, k) {
+function kthSmallest(l, r, k) {
     ans = 0
     lvl = 0
     while (lvl < maxBits) {

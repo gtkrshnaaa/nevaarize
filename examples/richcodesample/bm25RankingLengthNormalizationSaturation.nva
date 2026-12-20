@@ -7,7 +7,7 @@ print("=== Nevaarize BM25 Ranking Suite ===")
 
 failures = 0
 
-func countTerm(tokens, term) {
+function countTerm(tokens, term) {
     count = 0
     i = 0
     while (i < tokens.size()) {
@@ -19,7 +19,7 @@ func countTerm(tokens, term) {
     return count
 }
 
-func buildDfMap(docs) {
+function buildDfMap(docs) {
     df = {}
     i = 0
     while (i < docs.size()) {
@@ -43,7 +43,7 @@ func buildDfMap(docs) {
     return df
 }
 
-func corpusAvgLength(docs) {
+function corpusAvgLength(docs) {
     if (docs.size() == 0) {
         return 0.0
     }
@@ -56,12 +56,12 @@ func corpusAvgLength(docs) {
     return (total * 1.0) / (docs.size() * 1.0)
 }
 
-func bm25Idf(nDocs, df) {
+function bm25Idf(nDocs, df) {
     ratio = ((nDocs - df) * 1.0 + 0.5) / (df * 1.0 + 0.5)
     return m.Log(1.0 + ratio)
 }
 
-func bm25TermWeight(tf, docLen, avgLen, k1, b) {
+function bm25TermWeight(tf, docLen, avgLen, k1, b) {
     if (avgLen <= 0.0) {
         return 0.0
     }
@@ -74,7 +74,7 @@ func bm25TermWeight(tf, docLen, avgLen, k1, b) {
     return numerator / denominator
 }
 
-func bm25Score(tokens, queryTerms, dfMap, nDocs, avgLen, k1, b) {
+function bm25Score(tokens, queryTerms, dfMap, nDocs, avgLen, k1, b) {
     if (nDocs == 0 || avgLen <= 0.0) {
         return 0.0
     }
@@ -93,7 +93,7 @@ func bm25Score(tokens, queryTerms, dfMap, nDocs, avgLen, k1, b) {
     return total
 }
 
-func insertRank(rank, score, docId) {
+function insertRank(rank, score, docId) {
     rank.push([score, docId])
     i = rank.size() - 1
     done = 0
@@ -110,7 +110,7 @@ func insertRank(rank, score, docId) {
     }
 }
 
-func rankBm25(docs, queryTerms, k1, b) {
+function rankBm25(docs, queryTerms, k1, b) {
     rank = []
     if (docs.size() == 0) {
         return rank
@@ -126,7 +126,7 @@ func rankBm25(docs, queryTerms, k1, b) {
     return rank
 }
 
-func approxEqual(aVal, bVal, eps) {
+function approxEqual(aVal, bVal, eps) {
     diff = aVal - bVal
     if (diff < 0.0) {
         diff = 0.0 - diff
@@ -134,7 +134,7 @@ func approxEqual(aVal, bVal, eps) {
     return diff < eps
 }
 
-func arrayEqualsInts(arr, expected) {
+function arrayEqualsInts(arr, expected) {
     if (arr.size() != expected.size()) {
         return 0
     }
@@ -148,7 +148,7 @@ func arrayEqualsInts(arr, expected) {
     return 1
 }
 
-func rankDocIds(rank) {
+function rankDocIds(rank) {
     ids = []
     i = 0
     while (i < rank.size()) {

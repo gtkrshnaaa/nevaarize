@@ -4,7 +4,7 @@
 print("=== Nevaarize Chromatic Polynomial ===")
 
 // P(C3, k) = k*(k-1)*(k-2); for k=3 -> 3*2*1 = 6; for k=4 -> 4*3*2 = 24
-func chromTree(n, k) {
+function chromTree(n, k) {
     res = k
     i = 1
     while (i < n) {
@@ -15,7 +15,7 @@ func chromTree(n, k) {
 }
 
 // Deletion-contraction on triangle C3: P(C3, k) = P(P3, k) - P(K2, k)
-func chromC3(k) {
+function chromC3(k) {
     return chromTree(3, k) - chromTree(2, k)
 }
 

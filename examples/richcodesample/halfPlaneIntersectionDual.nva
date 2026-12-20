@@ -3,11 +3,11 @@ import stdlib time as t
 print("=== Nevaarize Half-Plane Intersection via Clipping ===")
 suiteStartTime = t.millis()
 
-func halfPlaneValue(point, plane) {
+function halfPlaneValue(point, plane) {
     return plane[0] * point[0] + plane[1] * point[1] - plane[2]
 }
 
-func clipPolygonHalfPlane(poly, plane) {
+function clipPolygonHalfPlane(poly, plane) {
     if (poly.size() == 0) {
         return []
     }
@@ -57,7 +57,7 @@ func clipPolygonHalfPlane(poly, plane) {
     return result
 }
 
-func intersectHalfPlanes(planes) {
+function intersectHalfPlanes(planes) {
     poly = [[-100, -100], [100, -100], [100, 100], [-100, 100]]
     i = 0
     while (i < planes.size()) {
@@ -67,7 +67,7 @@ func intersectHalfPlanes(planes) {
     return poly
 }
 
-func polygonArea(poly) {
+function polygonArea(poly) {
     if (poly.size() < 3) {
         return 0.0
     }

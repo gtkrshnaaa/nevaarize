@@ -13,7 +13,7 @@ import stdlib time as t
 print("=== Nevaarize Fibonacci Heap Priority Queue Suite ===")
 suiteStartTime = t.millis()
 
-func createFibonacciHeap() {
+function createFibonacciHeap() {
     fhKeys = []
     fhVals = []
     fhDegrees = []
@@ -27,7 +27,7 @@ func createFibonacciHeap() {
     return [fhArena, fhMeta]
 }
 
-func allocHeapNode(heap, key, val) {
+function allocHeapNode(heap, key, val) {
     arena = heap[0]
     nodeId = arena[0].size()
     arena[0].push(key)
@@ -41,17 +41,17 @@ func allocHeapNode(heap, key, val) {
     return nodeId
 }
 
-func getHeapSize(heap) {
+function getHeapSize(heap) {
     meta = heap[1]
     return meta[1]
 }
 
-func isEmptyHeap(heap) {
+function isEmptyHeap(heap) {
     meta = heap[1]
     return meta[0] == -1
 }
 
-func insertElement(heap, key, val) {
+function insertElement(heap, key, val) {
     newNode = allocHeapNode(heap, key, val)
     arena = heap[0]
     meta = heap[1]
@@ -73,7 +73,7 @@ func insertElement(heap, key, val) {
     return newNode
 }
 
-func findMin(heap) {
+function findMin(heap) {
     meta = heap[1]
     minNode = meta[0]
     if (minNode == -1) {
@@ -83,7 +83,7 @@ func findMin(heap) {
     return [arena[0][minNode], arena[1][minNode]]
 }
 
-func linkNodes(heap, childNode, parentNode) {
+function linkNodes(heap, childNode, parentNode) {
     arena = heap[0]
     lY = arena[6][childNode]
     rY = arena[7][childNode]
@@ -107,7 +107,7 @@ func linkNodes(heap, childNode, parentNode) {
     arena[3][childNode] = 0
 }
 
-func consolidateHeap(heap) {
+function consolidateHeap(heap) {
     arena = heap[0]
     meta = heap[1]
     degreeTable = []
@@ -172,7 +172,7 @@ func consolidateHeap(heap) {
     meta[0] = newMin
 }
 
-func extractMin(heap) {
+function extractMin(heap) {
     arena = heap[0]
     meta = heap[1]
     z = meta[0]
@@ -222,7 +222,7 @@ func extractMin(heap) {
     return [minKey, minVal]
 }
 
-func cutNode(heap, x, y) {
+function cutNode(heap, x, y) {
     arena = heap[0]
     meta = heap[1]
     if (arena[7][x] == x) {
@@ -247,7 +247,7 @@ func cutNode(heap, x, y) {
     arena[3][x] = 0
 }
 
-func cascadingCutNode(heap, y) {
+function cascadingCutNode(heap, y) {
     arena = heap[0]
     z = arena[4][y]
     if (z != -1) {
@@ -260,7 +260,7 @@ func cascadingCutNode(heap, y) {
     }
 }
 
-func decreaseKey(heap, x, newKey) {
+function decreaseKey(heap, x, newKey) {
     arena = heap[0]
     meta = heap[1]
     if (newKey > arena[0][x]) {
@@ -279,12 +279,12 @@ func decreaseKey(heap, x, newKey) {
     return 1
 }
 
-func deleteNode(heap, x) {
+function deleteNode(heap, x) {
     decreaseKey(heap, x, -999999999)
     return extractMin(heap)
 }
 
-func meldHeaps(heapA, heapB) {
+function meldHeaps(heapA, heapB) {
     metaA = heapA[1]
     metaB = heapB[1]
     minA = metaA[0]
@@ -318,7 +318,7 @@ func meldHeaps(heapA, heapB) {
     return 1
 }
 
-func verifyFibonacciInvariants(heap) {
+function verifyFibonacciInvariants(heap) {
     meta = heap[1]
     minR = meta[0]
     if (minR == -1) {

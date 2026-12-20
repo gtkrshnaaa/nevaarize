@@ -10,7 +10,7 @@ addBuf = ""
 // Each piece: [isAdd, start, length]
 pieces = [[0, 0, len(origBuf)]]
 
-func totalDocLen() {
+function totalDocLen() {
     s = 0
     i = 0
     while (i < len(pieces)) {

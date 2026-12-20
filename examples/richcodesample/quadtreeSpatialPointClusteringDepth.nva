@@ -1,6 +1,6 @@
 // Quadtree Spatial Point Clustering (quadrant subdivision depth)
 
-func testQuadtreeClustering() {
+function testQuadtreeClustering() {
     // Subdivide [0, 8]x[0, 8] until cell size <= 2
     // Depth 0: 8, Depth 1: 4, Depth 2: 2 -> depth = 2
     size = 8

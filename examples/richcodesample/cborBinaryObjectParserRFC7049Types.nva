@@ -6,7 +6,7 @@ print("=== Nevaarize CBOR RFC 7049 Binary Object Parser ===")
 
 failures = 0
 
-func readBigEndian(bytes, start, count) {
+function readBigEndian(bytes, start, count) {
     value = 0
     idx = 0
     while (idx < count) {
@@ -16,7 +16,7 @@ func readBigEndian(bytes, start, count) {
     return value
 }
 
-func sliceBytes(bytes, start, count) {
+function sliceBytes(bytes, start, count) {
     out = []
     idx = 0
     while (idx < count) {
@@ -26,7 +26,7 @@ func sliceBytes(bytes, start, count) {
     return out
 }
 
-func appendBytes(dst, src) {
+function appendBytes(dst, src) {
     idx = 0
     while (idx < src.size()) {
         dst.push(src[idx])
@@ -35,7 +35,7 @@ func appendBytes(dst, src) {
     return 0
 }
 
-func bytesEqual(left, right) {
+function bytesEqual(left, right) {
     if (left.size() != right.size()) { return 0 }
     idx = 0
     while (idx < left.size()) {
@@ -45,7 +45,7 @@ func bytesEqual(left, right) {
     return 1
 }
 
-func bytesToText(raw) {
+function bytesToText(raw) {
     letters = "abcdefghijklmnopqrstuvwxyz"
     out = ""
     idx = 0
@@ -60,7 +60,7 @@ func bytesToText(raw) {
     return out
 }
 
-func powTwo(exp) {
+function powTwo(exp) {
     result = 1.0
     if (exp >= 0) {
         idx = 0
@@ -78,7 +78,7 @@ func powTwo(exp) {
     return result
 }
 
-func readArgument(bytes, offset, additional) {
+function readArgument(bytes, offset, additional) {
     if (additional < 24) {
         return [additional, offset, 1]
     }
@@ -104,7 +104,7 @@ func readArgument(bytes, offset, additional) {
     return [0, offset, 0]
 }
 
-func decodeHalf(bytes, offset) {
+function decodeHalf(bytes, offset) {
     if (offset + 2 > bytes.size()) { return [0.0, offset, 0] }
     half = readBigEndian(bytes, offset, 2)
     sign = 0
@@ -126,7 +126,7 @@ func decodeHalf(bytes, offset) {
     return [value, offset + 2, 1]
 }
 
-func decodeFloat32(bytes, offset) {
+function decodeFloat32(bytes, offset) {
     if (offset + 4 > bytes.size()) { return [0.0, offset, 0] }
     bits = readBigEndian(bytes, offset, 4)
     sign = bits / 2147483648
@@ -145,7 +145,7 @@ func decodeFloat32(bytes, offset) {
     return [value, offset + 4, 1]
 }
 
-func decodeFloat64(bytes, offset) {
+function decodeFloat64(bytes, offset) {
     if (offset + 8 > bytes.size()) { return [0.0, offset, 0] }
     high = readBigEndian(bytes, offset, 4)
     low = readBigEndian(bytes, offset + 4, 4)
@@ -167,7 +167,7 @@ func decodeFloat64(bytes, offset) {
     return [value, offset + 8, 1]
 }
 
-func decodeItem(bytes, offset) {
+function decodeItem(bytes, offset) {
     if (offset < 0 || offset >= bytes.size()) {
         return [0, offset, 0]
     }

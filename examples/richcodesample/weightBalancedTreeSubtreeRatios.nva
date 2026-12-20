@@ -8,7 +8,7 @@ wbLeft = []
 wbRight = []
 wbSz = []
 
-func newWb(k) {
+function newWb(k) {
     idx = len(wbKey)
     wbKey.push(k)
     wbLeft.push(-1)
@@ -17,16 +17,16 @@ func newWb(k) {
     return idx
 }
 
-func wbSize(n) {
+function wbSize(n) {
     if (n == -1) { return 0 }
     return wbSz[n]
 }
 
-func wbUpdate(n) {
+function wbUpdate(n) {
     wbSz[n] = 1 + wbSize(wbLeft[n]) + wbSize(wbRight[n])
 }
 
-func wbRotLeft(n) {
+function wbRotLeft(n) {
     r = wbRight[n]
     wbRight[n] = wbLeft[r]
     wbLeft[r] = n
@@ -35,7 +35,7 @@ func wbRotLeft(n) {
     return r
 }
 
-func wbRotRight(n) {
+function wbRotRight(n) {
     l = wbLeft[n]
     wbLeft[n] = wbRight[l]
     wbRight[l] = n
@@ -44,7 +44,7 @@ func wbRotRight(n) {
     return l
 }
 
-func wbInsert(n, k) {
+function wbInsert(n, k) {
     if (n == -1) { return newWb(k) }
     if (k < wbKey[n]) {
         wbLeft[n] = wbInsert(wbLeft[n], k)

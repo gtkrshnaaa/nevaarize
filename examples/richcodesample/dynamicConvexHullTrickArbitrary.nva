@@ -6,12 +6,12 @@ print("=== Nevaarize Dynamic Convex Hull Trick ===")
 dynM = []
 dynB = []
 
-func insertLine(m, b) {
+function insertLine(m, b) {
     dynM.push(m)
     dynB.push(b)
 }
 
-func queryMin(x) {
+function queryMin(x) {
     best = dynM[0] * x + dynB[0]
     i = 1
     while (i < len(dynM)) {

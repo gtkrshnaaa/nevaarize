@@ -4,7 +4,7 @@ struct Point {
 }
 struct Pair { left, right, }
 
-func classify(value) {
+function classify(value) {
     if (value > 0) {
         return "pos"
     } elif (value < 0) {
@@ -14,7 +14,7 @@ func classify(value) {
     }
 }
 
-func noop() {
+function noop() {
     return
 }
 

@@ -1,6 +1,6 @@
 // Poly1305 Authenticator (one-time MAC polynomial evaluation mod prime)
 
-func testPoly1305() {
+function testPoly1305() {
     p = 104729
     r = 37
     s = 911

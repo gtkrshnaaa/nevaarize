@@ -9,7 +9,7 @@ import stdlib time as t
 print("=== Nevaarize Knuth-Morris-Pratt Pattern Matching ===")
 startTime = t.millis()
 
-func buildLpsTable(pattern) {
+function buildLpsTable(pattern) {
     m = str.length(pattern)
     lps = []
     i = 0
@@ -40,7 +40,7 @@ func buildLpsTable(pattern) {
     return lps
 }
 
-func searchKMP(text, pattern) {
+function searchKMP(text, pattern) {
     n = str.length(text)
     m = str.length(pattern)
     lps = buildLpsTable(pattern)

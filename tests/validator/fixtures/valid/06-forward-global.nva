@@ -1,4 +1,4 @@
-func readLater() {
+function readLater() {
     return laterValue
 }
 

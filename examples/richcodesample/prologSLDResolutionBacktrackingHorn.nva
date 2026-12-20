@@ -5,10 +5,10 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Prolog SLD-Resolution Backtracking Suite ===")
 
-func pvar(id) { return ["v", id] }
-func patom(name, args) { return ["a", name, args] }
+function pvar(id) { return ["v", id] }
+function patom(name, args) { return ["a", name, args] }
 
-func derefTerm(term, subst) {
+function derefTerm(term, subst) {
     cur = term
     guard = 0
     while (guard < 128) {
@@ -30,7 +30,7 @@ func derefTerm(term, subst) {
     return cur
 }
 
-func occursVar(varId, term, subst) {
+function occursVar(varId, term, subst) {
     resolved = derefTerm(term, subst)
     if (resolved[0] == "v") {
         if (resolved[1] == varId) { return 1 }
@@ -45,7 +45,7 @@ func occursVar(varId, term, subst) {
     return 0
 }
 
-func cloneSubst(subst) {
+function cloneSubst(subst) {
     copy = []
     i = 0
     while (i < subst.size()) {
@@ -55,7 +55,7 @@ func cloneSubst(subst) {
     return copy
 }
 
-func unifyP(a, b, subst) {
+function unifyP(a, b, subst) {
     ca = derefTerm(a, subst)
     cb = derefTerm(b, subst)
     if (ca[0] == "v") {
@@ -84,7 +84,7 @@ func unifyP(a, b, subst) {
     return [1, cur]
 }
 
-func applySubstTerm(term, subst) {
+function applySubstTerm(term, subst) {
     resolved = derefTerm(term, subst)
     if (resolved[0] == "v") { return ["v", resolved[1]] }
     newArgs = []
@@ -96,7 +96,7 @@ func applySubstTerm(term, subst) {
     return ["a", resolved[1], newArgs]
 }
 
-func renameTerm(term, oldIds, newIds, counterBox) {
+function renameTerm(term, oldIds, newIds, counterBox) {
     if (term[0] == "v") {
         oldId = term[1]
         i = 0
@@ -119,7 +119,7 @@ func renameTerm(term, oldIds, newIds, counterBox) {
     return ["a", term[1], newArgs]
 }
 
-func renameClause(clause, counterBox) {
+function renameClause(clause, counterBox) {
     oldIds = []
     newIds = []
     head = renameTerm(clause[0], oldIds, newIds, counterBox)
@@ -132,7 +132,7 @@ func renameClause(clause, counterBox) {
     return [head, body]
 }
 
-func resolveGoals(goals, subst, clauses, counterBox, depth, sols) {
+function resolveGoals(goals, subst, clauses, counterBox, depth, sols) {
     if (depth > 120) { return }
     if (goals.size() == 0) {
         sols.push(cloneSubst(subst))
@@ -163,7 +163,7 @@ func resolveGoals(goals, subst, clauses, counterBox, depth, sols) {
     }
 }
 
-func atomName(term) {
+function atomName(term) {
     if (term[0] == "a") { return term[1] }
     return "unbound"
 }

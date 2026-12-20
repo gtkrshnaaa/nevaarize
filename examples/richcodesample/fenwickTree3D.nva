@@ -17,7 +17,7 @@ while (idx < totalSize) {
     idx = idx + 1
 }
 
-func lowbit(x) {
+function lowbit(x) {
     p = 1
     while ((x % (p * 2)) == 0) {
         p = p * 2
@@ -25,7 +25,7 @@ func lowbit(x) {
     return p
 }
 
-func update3D(x, y, z, val) {
+function update3D(x, y, z, val) {
     i = x
     while (i <= nx) {
         j = y
@@ -42,7 +42,7 @@ func update3D(x, y, z, val) {
     }
 }
 
-func query3D(x, y, z) {
+function query3D(x, y, z) {
     sum = 0
     i = x
     while (i > 0) {

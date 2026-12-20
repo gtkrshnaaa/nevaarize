@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Partial Redundancy Elimination Suite ===")
 
-func exprKey(e) {
+function exprKey(e) {
     op = e[0]
     if (op == "var") {
         return "v:" + e[1]
@@ -17,7 +17,7 @@ func exprKey(e) {
     return "(" + exprKey(e[1]) + op + exprKey(e[2]) + ")"
 }
 
-func exprContainsVar(e, name) {
+function exprContainsVar(e, name) {
     op = e[0]
     if (op == "var") {
         if (e[1] == name) {
@@ -37,7 +37,7 @@ func exprContainsVar(e, name) {
     return 0
 }
 
-func evalExprCfg(e, vars) {
+function evalExprCfg(e, vars) {
     op = e[0]
     if (op == "var") {
         return vars[e[1]]
@@ -60,7 +60,7 @@ func evalExprCfg(e, vars) {
     return 0
 }
 
-func copyMap(m) {
+function copyMap(m) {
     out = {}
     keys = m.keys()
     i = 0
@@ -72,7 +72,7 @@ func copyMap(m) {
     return out
 }
 
-func mapsEqual(a, b) {
+function mapsEqual(a, b) {
     ak = a.keys()
     bk = b.keys()
     if (ak.size() != bk.size()) {
@@ -92,7 +92,7 @@ func mapsEqual(a, b) {
     return 1
 }
 
-func removeUsingVar(availMap, exprMap, varName) {
+function removeUsingVar(availMap, exprMap, varName) {
     out = {}
     keys = availMap.keys()
     i = 0
@@ -106,7 +106,7 @@ func removeUsingVar(availMap, exprMap, varName) {
     return out
 }
 
-func transferBlock(inMap, stmts, exprMap) {
+function transferBlock(inMap, stmts, exprMap) {
     outMap = copyMap(inMap)
     i = 0
     while (i < stmts.size()) {
@@ -127,7 +127,7 @@ func transferBlock(inMap, stmts, exprMap) {
     return outMap
 }
 
-func mergeMaps(a, b) {
+function mergeMaps(a, b) {
     out = {}
     ak = a.keys()
     i = 0
@@ -151,7 +151,7 @@ func mergeMaps(a, b) {
     return out
 }
 
-func buildSuccsPreds(blocks) {
+function buildSuccsPreds(blocks) {
     succs = []
     preds = []
     i = 0
@@ -185,7 +185,7 @@ func buildSuccsPreds(blocks) {
     return [succs, preds]
 }
 
-func collectExprs(blocks) {
+function collectExprs(blocks) {
     keys = []
     exprMap = {}
     canonMap = {}
@@ -211,7 +211,7 @@ func collectExprs(blocks) {
     return [keys, exprMap, canonMap]
 }
 
-func availability(blocks, preds, keys, exprMap) {
+function availability(blocks, preds, keys, exprMap) {
     topMap = {}
     i = 0
     while (i < keys.size()) {
@@ -265,7 +265,7 @@ func availability(blocks, preds, keys, exprMap) {
     return [availIn, availOut]
 }
 
-func availableConcrete(m, k) {
+function availableConcrete(m, k) {
     if (!m.has(k)) {
         return 0
     }
@@ -276,7 +276,7 @@ func availableConcrete(m, k) {
     return 1
 }
 
-func blockHasCompute(block, key) {
+function blockHasCompute(block, key) {
     stmts = block[1]
     i = 0
     while (i < stmts.size()) {
@@ -289,7 +289,7 @@ func blockHasCompute(block, key) {
     return 0
 }
 
-func countComputes(blocks, key) {
+function countComputes(blocks, key) {
     count = 0
     b = 0
     while (b < blocks.size()) {
@@ -307,7 +307,7 @@ func countComputes(blocks, key) {
     return count
 }
 
-func runPre(blocks) {
+function runPre(blocks) {
     meta = collectExprs(blocks)
     keys = meta[0]
     exprMap = meta[1]
@@ -394,7 +394,7 @@ func runPre(blocks) {
     return [blocks, [inserted, eliminated]]
 }
 
-func runCfg(blocks, inputs) {
+function runCfg(blocks, inputs) {
     vars = copyMap(inputs)
     current = 0
     steps = 0
@@ -435,7 +435,7 @@ func runCfg(blocks, inputs) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

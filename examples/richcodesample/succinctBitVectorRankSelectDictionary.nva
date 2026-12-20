@@ -13,11 +13,11 @@ while (i < len(bits)) {
     i = i + 1
 }
 
-func rank1(pos) {
+function rank1(pos) {
     return prefRank[pos + 1]
 }
 
-func select1(k) {
+function select1(k) {
     // 1-indexed k-th set bit
     lo = 0
     hi = len(bits) - 1

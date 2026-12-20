@@ -24,21 +24,21 @@ struct ZSearchResult {
     matchIndices
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func stringToBytes(text) {
+function stringToBytes(text) {
     len = s.length(text)
     bytes = []
     i = 0
@@ -49,7 +49,7 @@ func stringToBytes(text) {
     return bytes
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -59,7 +59,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func transformForManacher(bytes) {
+function transformForManacher(bytes) {
     n = bytes.size()
     transformed = []
     // Separator byte 35 corresponds to '#'
@@ -73,7 +73,7 @@ func transformForManacher(bytes) {
     return transformed
 }
 
-func computeManacherRadii(transformed) {
+function computeManacherRadii(transformed) {
     m = transformed.size()
     radii = makeIntArray(m, 0)
     center = 0
@@ -102,7 +102,7 @@ func computeManacherRadii(transformed) {
     return radii
 }
 
-func findLongestPalindrome(text) {
+function findLongestPalindrome(text) {
     textLen = s.length(text)
     if (textLen == 0) {
         return PalindromeResult(0, 0, "", 0)
@@ -135,7 +135,7 @@ func findLongestPalindrome(text) {
     return PalindromeResult(startIdx, maxRadius, longestSub, totalPalindromes)
 }
 
-func isSubstrPalindrome(radii, startIdx, endIdx) {
+function isSubstrPalindrome(radii, startIdx, endIdx) {
     if (startIdx > endIdx) {
         return false
     }
@@ -145,7 +145,7 @@ func isSubstrPalindrome(radii, startIdx, endIdx) {
 }
 
 
-func computeZArray(bytes) {
+function computeZArray(bytes) {
     n = bytes.size()
     z = makeIntArray(n, 0)
     if (n == 0) {
@@ -180,7 +180,7 @@ func computeZArray(bytes) {
     return z
 }
 
-func searchZAlgorithm(text, pattern) {
+function searchZAlgorithm(text, pattern) {
     patLen = s.length(pattern)
     textLen = s.length(text)
     if (patLen == 0 || textLen == 0 || patLen > textLen) {
@@ -221,7 +221,7 @@ func searchZAlgorithm(text, pattern) {
     return ZSearchResult(patLen, matches.size(), matches)
 }
 
-func findSmallestPeriod(text) {
+function findSmallestPeriod(text) {
     n = s.length(text)
     if (n <= 1) {
         return n
@@ -239,7 +239,7 @@ func findSmallestPeriod(text) {
     return n
 }
 
-func longestBorderLength(text) {
+function longestBorderLength(text) {
     n = s.length(text)
     if (n <= 1) {
         return 0
@@ -262,7 +262,7 @@ func longestBorderLength(text) {
 }
 
 
-func arraysEqual(a, b) {
+function arraysEqual(a, b) {
     if (a.size() != b.size()) {
         return false
     }

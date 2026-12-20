@@ -6,7 +6,7 @@ import stdlib string as s
 
 print("=== Nevaarize Porter Stemmer Morphological Rules Engine ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -14,7 +14,7 @@ func check(cond, label) {
     return 0
 }
 
-func endsWith(w, suffix) {
+function endsWith(w, suffix) {
     sw = s.length(suffix)
     ww = s.length(w)
     if (sw > ww) {
@@ -23,7 +23,7 @@ func endsWith(w, suffix) {
     return s.substring(w, ww - sw, sw) == suffix
 }
 
-func isConsonant(w, idx) {
+function isConsonant(w, idx) {
     if (idx < 0) {
         return 1
     }
@@ -40,7 +40,7 @@ func isConsonant(w, idx) {
     return 1
 }
 
-func measure(w) {
+function measure(w) {
     n = s.length(w)
     i = 0
     m = 0
@@ -61,7 +61,7 @@ func measure(w) {
     return m
 }
 
-func hasVowel(w) {
+function hasVowel(w) {
     i = 0
     while (i < s.length(w)) {
         if (isConsonant(w, i) == 0) {
@@ -72,7 +72,7 @@ func hasVowel(w) {
     return 0
 }
 
-func endsWithDoubleConsonant(w) {
+function endsWithDoubleConsonant(w) {
     n = s.length(w)
     if (n < 2) {
         return 0
@@ -83,7 +83,7 @@ func endsWithDoubleConsonant(w) {
     return 0
 }
 
-func cvc(w, idx) {
+function cvc(w, idx) {
     if (idx < 2) {
         return 0
     }
@@ -96,7 +96,7 @@ func cvc(w, idx) {
     return 0
 }
 
-func stemOf(w, suffix) {
+function stemOf(w, suffix) {
     stemLen = s.length(w) - s.length(suffix)
     if (stemLen <= 0) {
         return ""
@@ -104,15 +104,15 @@ func stemOf(w, suffix) {
     return s.substring(w, 0, stemLen)
 }
 
-func stemMeasure(w, suffix) {
+function stemMeasure(w, suffix) {
     return measure(stemOf(w, suffix))
 }
 
-func replaceSuffix(w, suffix, replacement) {
+function replaceSuffix(w, suffix, replacement) {
     return stemOf(w, suffix) + replacement
 }
 
-func postStep1b(stem) {
+function postStep1b(stem) {
     if (endsWith(stem, "at") == 1 || endsWith(stem, "bl") == 1 || endsWith(stem, "iz") == 1) {
         return stem + "e"
     }
@@ -130,7 +130,7 @@ func postStep1b(stem) {
     return stem
 }
 
-func step1a(w) {
+function step1a(w) {
     if (endsWith(w, "sses") == 1) {
         return replaceSuffix(w, "sses", "ss")
     } elif (endsWith(w, "ies") == 1) {
@@ -147,7 +147,7 @@ func step1a(w) {
     return w
 }
 
-func step1b(w) {
+function step1b(w) {
     if (endsWith(w, "eed") == 1) {
         if (stemMeasure(w, "eed") > 0) {
             return replaceSuffix(w, "eed", "ee")
@@ -169,7 +169,7 @@ func step1b(w) {
     return w
 }
 
-func step1c(w) {
+function step1c(w) {
     if (endsWith(w, "y") == 1) {
         stem = stemOf(w, "y")
         if (hasVowel(stem) == 1) {
@@ -179,7 +179,7 @@ func step1c(w) {
     return w
 }
 
-func step2(w) {
+function step2(w) {
     if (endsWith(w, "ational") == 1) {
         if (stemMeasure(w, "ational") > 0) { return replaceSuffix(w, "ational", "ate") }
         return w
@@ -247,7 +247,7 @@ func step2(w) {
     return w
 }
 
-func step3(w) {
+function step3(w) {
     if (endsWith(w, "icate") == 1) {
         if (stemMeasure(w, "icate") > 0) { return replaceSuffix(w, "icate", "ic") }
         return w
@@ -273,7 +273,7 @@ func step3(w) {
     return w
 }
 
-func step4(w) {
+function step4(w) {
     suffix = ""
     if (endsWith(w, "al") == 1) { suffix = "al" }
     elif (endsWith(w, "ance") == 1) { suffix = "ance" }
@@ -313,7 +313,7 @@ func step4(w) {
     return w
 }
 
-func step5a(w) {
+function step5a(w) {
     if (endsWith(w, "e") == 1) {
         stem = stemOf(w, "e")
         m = measure(stem)
@@ -327,7 +327,7 @@ func step5a(w) {
     return w
 }
 
-func step5b(w) {
+function step5b(w) {
     if (endsWithDoubleConsonant(w) == 1) {
         n = s.length(w)
         if (s.charAt(w, n - 1) == "l" && measure(w) > 1) {
@@ -337,7 +337,7 @@ func step5b(w) {
     return w
 }
 
-func porterStem(word) {
+function porterStem(word) {
     if (s.length(word) == 0) {
         return ""
     }

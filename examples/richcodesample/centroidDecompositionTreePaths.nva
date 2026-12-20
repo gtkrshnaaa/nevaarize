@@ -14,21 +14,21 @@ import stdlib time as t
 print("=== Nevaarize Centroid Decomposition Tree Paths Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -38,7 +38,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createTree(numNodes) {
+function createTree(numNodes) {
     ctHead = makeIntArray(numNodes, -1)
     ctTo = []
     ctWeight = []
@@ -46,7 +46,7 @@ func createTree(numNodes) {
     return [numNodes, ctHead, ctTo, ctWeight, ctNext]
 }
 
-func addEdge(tree, aeU, aeV, aeW) {
+function addEdge(tree, aeU, aeV, aeW) {
     aeHead = tree[1]
     aeTo = tree[2]
     aeWeight = tree[3]
@@ -70,7 +70,7 @@ func addEdge(tree, aeU, aeV, aeW) {
     tree[4] = aeNext
 }
 
-func findCentroid(tree, fcStart, isDecomp) {
+function findCentroid(tree, fcStart, isDecomp) {
     fcHead = tree[1]
     fcTo = tree[2]
     fcNext = tree[4]
@@ -139,7 +139,7 @@ func findCentroid(tree, fcStart, isDecomp) {
     return fcCentroid
 }
 
-func buildCentroidDecomposition(tree) {
+function buildCentroidDecomposition(tree) {
     bcdNum = tree[0]
     bcdHead = tree[1]
     bcdTo = tree[2]
@@ -190,7 +190,7 @@ func buildCentroidDecomposition(tree) {
 }
 
 // Tree Distance via BFS
-func computeTreeDistance(tree, distSrc, distDst) {
+function computeTreeDistance(tree, distSrc, distDst) {
     if (distSrc == distDst) {
         return 0
     }
@@ -227,7 +227,7 @@ func computeTreeDistance(tree, distSrc, distDst) {
     return tdDist[distDst]
 }
 
-func countPathsWithLength(tree, targetLen) {
+function countPathsWithLength(tree, targetLen) {
     cplNum = tree[0]
     cplCount = 0
 
@@ -248,13 +248,13 @@ func countPathsWithLength(tree, targetLen) {
 }
 
 // Dynamic Nearest Marked Vertex Oracle using Centroid Tree
-func createProximityStructure(tree, decomp) {
+function createProximityStructure(tree, decomp) {
     psNum = tree[0]
     psBestDist = makeIntArray(psNum, 1000000000)
     return [tree, decomp, psBestDist]
 }
 
-func markVertex(proxStruct, mvU) {
+function markVertex(proxStruct, mvU) {
     psTree = proxStruct[0]
     psDecomp = proxStruct[1]
     psBestDist = proxStruct[2]
@@ -268,7 +268,7 @@ func markVertex(proxStruct, mvU) {
     }
 }
 
-func queryNearestMarked(proxStruct, qmU) {
+function queryNearestMarked(proxStruct, qmU) {
     psTree = proxStruct[0]
     psDecomp = proxStruct[1]
     psBestDist = proxStruct[2]

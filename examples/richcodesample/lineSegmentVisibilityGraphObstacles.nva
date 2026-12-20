@@ -1,6 +1,6 @@
 // Line Segment Visibility Graph (obstacle-free pair count)
 
-func segCross(ax, ay, bx, by, cx, cy, dx, dy) {
+function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
     d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
     d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
     d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx)
@@ -11,7 +11,7 @@ func segCross(ax, ay, bx, by, cx, cy, dx, dy) {
     return 0
 }
 
-func testVisibilityGraph() {
+function testVisibilityGraph() {
     // 4 points: (0,0), (4,0), (0,4), (4,4) with obstacle segment (2,-1)-(2,1)
     px = [0, 4, 0, 4]
     py = [0, 0, 4, 4]

@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // setjmp / longjmp non-local frame restoration simulation
-func simSetjmpLongjmp(jmpVal) {
+function simSetjmpLongjmp(jmpVal) {
     // Saved env: [savedDepth, savedPc]
     callStack = [10, 20, 30]
     env = [1, 100]

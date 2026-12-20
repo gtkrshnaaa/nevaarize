@@ -9,7 +9,7 @@ subSz = [0, 0, 0, 0, 0]
 dpDown = [0, 0, 0, 0, 0]
 ans = [0, 0, 0, 0, 0]
 
-func dfs1(u, p) {
+function dfs1(u, p) {
     subSz[u] = 1
     neighbors = adj[u]
     idx = 0
@@ -24,7 +24,7 @@ func dfs1(u, p) {
     }
 }
 
-func dfs2(u, p) {
+function dfs2(u, p) {
     neighbors = adj[u]
     idx = 0
     while (idx < len(neighbors)) {

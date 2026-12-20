@@ -15,11 +15,11 @@ while (r < rows) {
     r = r + 1
 }
 
-func cmsHash(rIdx, x) {
+function cmsHash(rIdx, x) {
     return (x * (rIdx * 17 + 13) + (rIdx * 7 + 3)) % cols
 }
 
-func cmsAddConservative(x) {
+function cmsAddConservative(x) {
     c0 = tbl[0][cmsHash(0, x)]
     c1 = tbl[1][cmsHash(1, x)]
     c2 = tbl[2][cmsHash(2, x)]
@@ -32,7 +32,7 @@ func cmsAddConservative(x) {
     if (tbl[2][cmsHash(2, x)] < target) { tbl[2][cmsHash(2, x)] = target }
 }
 
-func cmsQuery(x) {
+function cmsQuery(x) {
     c0 = tbl[0][cmsHash(0, x)]
     c1 = tbl[1][cmsHash(1, x)]
     c2 = tbl[2][cmsHash(2, x)]

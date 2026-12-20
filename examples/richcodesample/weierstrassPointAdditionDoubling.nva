@@ -1,6 +1,6 @@
 // Weierstrass Elliptic Curve Point Addition & Doubling over F_p: y^2 = x^3 + ax + b (mod p)
 
-func modInvEC(a, p) {
+function modInvEC(a, p) {
     t = 0
     newT = 1
     r = p
@@ -19,7 +19,7 @@ func modInvEC(a, p) {
     return t
 }
 
-func ecAdd(p1, p2, a, p) {
+function ecAdd(p1, p2, a, p) {
     if (p1[2] == 0) { return p2 }
     if (p2[2] == 0) { return p1 }
     x1 = p1[0]

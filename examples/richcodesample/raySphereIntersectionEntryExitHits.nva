@@ -1,6 +1,6 @@
 // Ray-Sphere Intersection (entry & exit t-parameters)
 
-func testRaySphere() {
+function testRaySphere() {
     // Ray origin (0,0,0), dir (1,0,0); Sphere center (5,0,0), radius 2
     // Entry at t = 3, Exit at t = 7
     ox = 0.0

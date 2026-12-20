@@ -11,7 +11,7 @@ import stdlib time as t
 print("=== Nevaarize Hirschberg Space-Efficient Alignment ===")
 startTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -21,14 +21,14 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func max2(a, b) {
+function max2(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func max3(a, b, c) {
+function max3(a, b, c) {
     mVal = a
     if (b > mVal) {
         mVal = b
@@ -39,7 +39,7 @@ func max3(a, b, c) {
     return mVal
 }
 
-func reverseStr(s) {
+function reverseStr(s) {
     n = str.length(s)
     rev = ""
     i = n - 1
@@ -51,7 +51,7 @@ func reverseStr(s) {
 }
 
 // Compute forward alignment dynamic programming row with O(N) memory
-func scoreRow(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
+function scoreRow(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
     nx = str.length(xStr)
     ny = str.length(yStr)
     prev = makeIntArray(ny + 1, 0)
@@ -91,7 +91,7 @@ func scoreRow(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
 }
 
 // Base case alignment for small sub-problems (len <= 1)
-func needlemanWunschBase(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
+function needlemanWunschBase(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
     nx = str.length(xStr)
     ny = str.length(yStr)
 
@@ -180,7 +180,7 @@ func needlemanWunschBase(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
 }
 
 // Hirschberg divide-and-conquer recursive alignment
-func hirschbergAlign(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
+function hirschbergAlign(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
     nx = str.length(xStr)
     ny = str.length(yStr)
 
@@ -218,7 +218,7 @@ func hirschbergAlign(xStr, yStr, matchScore, mismatchPenalty, gapPenalty) {
 }
 
 // Score the resulting aligned pair
-func computeAlignmentScore(alignX, alignY, matchScore, mismatchPenalty, gapPenalty) {
+function computeAlignmentScore(alignX, alignY, matchScore, mismatchPenalty, gapPenalty) {
     lenA = str.length(alignX)
     score = 0
     i = 0
@@ -237,7 +237,7 @@ func computeAlignmentScore(alignX, alignY, matchScore, mismatchPenalty, gapPenal
     return score
 }
 
-func verifyAlignment(caseNum, label, seqA, seqB, matchScore, mismatchPenalty, gapPenalty, expectedScore) {
+function verifyAlignment(caseNum, label, seqA, seqB, matchScore, mismatchPenalty, gapPenalty, expectedScore) {
     res = hirschbergAlign(seqA, seqB, matchScore, mismatchPenalty, gapPenalty)
     alignA = res[0]
     alignB = res[1]

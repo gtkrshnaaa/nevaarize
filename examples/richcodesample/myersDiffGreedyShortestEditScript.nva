@@ -1,6 +1,6 @@
 // Myers Diff Greedy Shortest Edit Script (edit distance d)
 
-func testMyersDiff() {
+function testMyersDiff() {
     // a = [1, 2, 3], b = [1, 4, 3] -> 1 delete (2) + 1 insert (4) => SES length = 2
     a = [1, 2, 3]
     b = [1, 4, 3]

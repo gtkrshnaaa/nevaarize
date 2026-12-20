@@ -1,6 +1,6 @@
 // AES-128 ECB Pipeline (SubBytes-like S-box, ShiftRows, AddRoundKey roundtrip)
 
-func testAesEcb() {
+function testAesEcb() {
     // 4-byte state demo with invertible affine S-box: y = (x + 17) % 256, key XOR-like mod 256
     state = [10, 20, 30, 40]
     key = [5, 11, 17, 23]

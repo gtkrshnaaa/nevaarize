@@ -1,13 +1,13 @@
 // OBB Separating Axis Theorem (15-axis projection overlap check)
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0.0) {
         return -x
     }
     return x
 }
 
-func testObbSat() {
+function testObbSat() {
     // Two axis-aligned OBBs: A centered at (0,0,0) half-extents (2,2,2), B at (3,0,0) half-extents (2,2,2)
     // Along X-axis: distance = 3 <= 2 + 2 = 4 -> overlapping
     // Along Y-axis: distance = 0 <= 4 -> overlapping

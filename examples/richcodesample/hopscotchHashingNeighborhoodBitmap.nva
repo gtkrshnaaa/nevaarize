@@ -14,9 +14,9 @@ while (i < cap) {
     i = i + 1
 }
 
-func hashKey(k) { return k % cap }
+function hashKey(k) { return k % cap }
 
-func hopInsert(k) {
+function hopInsert(k) {
     idx = hashKey(k)
     d = 0
     while (d < H) {
@@ -34,7 +34,7 @@ func hopInsert(k) {
     return 0
 }
 
-func hopFind(k) {
+function hopFind(k) {
     idx = hashKey(k)
     d = 0
     while (d < H) {

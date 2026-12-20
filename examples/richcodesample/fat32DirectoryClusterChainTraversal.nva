@@ -10,7 +10,7 @@ print("=== Nevaarize FAT32 Directory Cluster Chain Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] fat32DirectoryClusterChainTraversal " + label)
@@ -18,7 +18,7 @@ func check(cond, label) {
     return 0
 }
 
-func copyNumbers(arr) {
+function copyNumbers(arr) {
     out = []
     i = 0
     while (i < arr.size()) {
@@ -28,7 +28,7 @@ func copyNumbers(arr) {
     return out
 }
 
-func collectChain(fat, start) {
+function collectChain(fat, start) {
     if (start < 0 || start >= fat.size()) {
         return []
     }
@@ -57,7 +57,7 @@ func collectChain(fat, start) {
     return chain
 }
 
-func traverseDirectory(fat, dirs, data, dirStart, prefix, entries, stats) {
+function traverseDirectory(fat, dirs, data, dirStart, prefix, entries, stats) {
     chain = collectChain(fat, dirStart)
     if (chain.size() == 0) {
         stats[0] = stats[0] + 1

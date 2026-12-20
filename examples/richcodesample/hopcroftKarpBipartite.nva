@@ -12,7 +12,7 @@ import stdlib time as t
 print("=== Nevaarize Hopcroft-Karp Bipartite Matching Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -22,14 +22,14 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func createBipartiteGraph(nLeft, nRight) {
+function createBipartiteGraph(nLeft, nRight) {
     adj = []
     i = 0
     while (i < nLeft) {
@@ -39,12 +39,12 @@ func createBipartiteGraph(nLeft, nRight) {
     return [nLeft, nRight, adj]
 }
 
-func addEdge(graph, u, v) {
+function addEdge(graph, u, v) {
     adj = graph[2]
     adj[u].push(v)
 }
 
-func hopcroftKarpBfs(graph, pairU, pairV, dist) {
+function hopcroftKarpBfs(graph, pairU, pairV, dist) {
     nLeft = graph[0]
     adj = graph[2]
     queue = []
@@ -90,7 +90,7 @@ func hopcroftKarpBfs(graph, pairU, pairV, dist) {
     return distDummy != infDist
 }
 
-func hopcroftKarpDfs(graph, u, pairU, pairV, dist) {
+function hopcroftKarpDfs(graph, u, pairU, pairV, dist) {
     infDist = 1000000000
     adj = graph[2]
     edges = adj[u]
@@ -122,7 +122,7 @@ func hopcroftKarpDfs(graph, u, pairU, pairV, dist) {
     return false
 }
 
-func maxBipartiteMatching(graph) {
+function maxBipartiteMatching(graph) {
     nLeft = graph[0]
     nRight = graph[1]
 
@@ -147,7 +147,7 @@ func maxBipartiteMatching(graph) {
 }
 
 // Minimum Vertex Cover computation via alternating reachability
-func computeMinVertexCover(graph, pairU, pairV) {
+function computeMinVertexCover(graph, pairU, pairV) {
     nLeft = graph[0]
     nRight = graph[1]
     adj = graph[2]
@@ -209,7 +209,7 @@ func computeMinVertexCover(graph, pairU, pairV) {
     return [coverSize, coverU, coverV]
 }
 
-func verifyVertexCover(graph, coverU, coverV) {
+function verifyVertexCover(graph, coverU, coverV) {
     nLeft = graph[0]
     nRight = graph[1]
     adj = graph[2]
@@ -246,7 +246,7 @@ func verifyVertexCover(graph, coverU, coverV) {
     return true
 }
 
-func verifyMatching(graph, pairU, pairV, expectedSize) {
+function verifyMatching(graph, pairU, pairV, expectedSize) {
     nLeft = graph[0]
     nRight = graph[1]
     adj = graph[2]

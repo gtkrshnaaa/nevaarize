@@ -1,6 +1,6 @@
 // Sponge Construction in Duplex Mode (Absorb + Squeeze Permutation)
 
-func spongePermute(state) {
+function spongePermute(state) {
     m = 4294967296
     r = 0
     while (r < 4) {
@@ -16,7 +16,7 @@ func spongePermute(state) {
     }
 }
 
-func spongeDuplex(inputs, outLen) {
+function spongeDuplex(inputs, outLen) {
     state = [0, 0, 0, 0]
     // Absorb phase (rate = 2)
     i = 0

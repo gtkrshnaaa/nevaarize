@@ -1,6 +1,6 @@
 // Linkable Ring Signature (Key Image Linkability Demo)
 
-func modPowRing(base, exp, mod) {
+function modPowRing(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp

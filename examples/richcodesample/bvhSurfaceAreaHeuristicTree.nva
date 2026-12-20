@@ -4,11 +4,11 @@
 
 print("=== Nevaarize BVH Surface Area Heuristic ===")
 
-func surfaceArea3D(dx, dy, dz) {
+function surfaceArea3D(dx, dy, dz) {
     return 2.0 * (dx * dy + dy * dz + dz * dx)
 }
 
-func sahCost(parentArea, leftArea, leftCount, rightArea, rightCount) {
+function sahCost(parentArea, leftArea, leftCount, rightArea, rightCount) {
     travCost = 1.0
     isectCost = 1.0
     return travCost + (leftArea / parentArea) * leftCount * isectCost + (rightArea / parentArea) * rightCount * isectCost

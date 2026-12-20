@@ -2,7 +2,7 @@ import stdlib crypto as c
 
 failures = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("[FAIL] cryptoStandards", label)

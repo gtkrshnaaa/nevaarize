@@ -6,12 +6,12 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Bresenham Line and Midpoint Circle Rasterizer ===")
 
-func absI(x) {
+function absI(x) {
     if (x < 0) { return -x }
     return x
 }
 
-func bresenhamLine(x0, y0, x1, y1) {
+function bresenhamLine(x0, y0, x1, y1) {
     pts = []
     dx = absI(x1 - x0)
     dy = absI(y1 - y0)
@@ -43,7 +43,7 @@ func bresenhamLine(x0, y0, x1, y1) {
     return pts
 }
 
-func pushCircleOctants(pts, cx, cy, x, y) {
+function pushCircleOctants(pts, cx, cy, x, y) {
     pts.push(cx + x)
     pts.push(cy + y)
     pts.push(cx - x)
@@ -62,7 +62,7 @@ func pushCircleOctants(pts, cx, cy, x, y) {
     pts.push(cy - x)
 }
 
-func midpointCircle(cx, cy, r) {
+function midpointCircle(cx, cy, r) {
     pts = []
     x = 0
     y = r
@@ -82,7 +82,7 @@ func midpointCircle(cx, cy, r) {
     return pts
 }
 
-func hasPixel(pts, x, y) {
+function hasPixel(pts, x, y) {
     i = 0
     while (i < pts.size()) {
         if (pts[i] == x && pts[i + 1] == y) {
@@ -93,11 +93,11 @@ func hasPixel(pts, x, y) {
     return 0
 }
 
-func pixelKey(x, y) {
+function pixelKey(x, y) {
     return (x + 200) * 1000 + (y + 200)
 }
 
-func uniquePixels(pts) {
+function uniquePixels(pts) {
     seen = {}
     out = []
     i = 0
@@ -115,7 +115,7 @@ func uniquePixels(pts) {
     return out
 }
 
-func checkLineConnected(pts) {
+function checkLineConnected(pts) {
     i = 0
     while (i + 3 < pts.size()) {
         dx = absI(pts[i + 2] - pts[i])

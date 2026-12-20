@@ -1,6 +1,6 @@
 // Barycentric Coordinates Triangle Inside Check
 
-func testBarycentricInside() {
+function testBarycentricInside() {
     // Triangle A=(0,0), B=(4,0), C=(0,4); Test point P=(1,1)
     // u = 1/4 = 0.25, v = 1/4 = 0.25, w = 0.5 -> all >= 0, inside
     ax = 0.0

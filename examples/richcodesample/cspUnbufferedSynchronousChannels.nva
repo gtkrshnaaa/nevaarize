@@ -6,7 +6,7 @@ import stdlib time as t
 print("=== Nevaarize CSP Unbuffered Channels ===")
 suiteStartTime = t.millis()
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     n = arr.size()
     if (idx < 0 || idx >= n) {
         return 0
@@ -20,11 +20,11 @@ func removeAt(arr, idx) {
     return 1
 }
 
-func createChannel() {
+function createChannel() {
     return [[], [], [], []]
 }
 
-func channelSend(chan, senderId, value) {
+function channelSend(chan, senderId, value) {
     receivers = chan[2]
     if (receivers.size() > 0) {
         receiverId = receivers[0]
@@ -37,7 +37,7 @@ func channelSend(chan, senderId, value) {
     return false
 }
 
-func channelReceive(chan, receiverId) {
+function channelReceive(chan, receiverId) {
     senders = chan[0]
     if (senders.size() > 0) {
         senderId = senders[0]

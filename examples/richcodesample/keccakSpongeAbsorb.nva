@@ -1,6 +1,6 @@
 // Keccak Sponge Absorb & Squeeze (rate=3, capacity=2 sponge construction)
 
-func testSponge() {
+function testSponge() {
     state = [0, 0, 0, 0, 0]
     input = [10, 20, 30, 40, 50, 60]
     rate = 3

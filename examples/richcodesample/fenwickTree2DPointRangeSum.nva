@@ -14,11 +14,11 @@ import stdlib time as t
 print("=== Nevaarize 2D Fenwick Tree Suite ===")
 suiteStartTime = t.millis()
 
-func lowbit(x) {
+function lowbit(x) {
     return x & (0 - x)
 }
 
-func createFenwick2D(numRows, numCols) {
+function createFenwick2D(numRows, numCols) {
     // 1-based indexing: (numRows + 1) rows, each of (numCols + 1) elements
     cTree = []
     cMatrix = []
@@ -40,7 +40,7 @@ func createFenwick2D(numRows, numCols) {
     return [cTree, cMatrix, cMeta]
 }
 
-func fenwickUpdate2D(ft, row, col, delta) {
+function fenwickUpdate2D(ft, row, col, delta) {
     uTree = ft[0]
     uMatrix = ft[1]
     uMeta = ft[2]
@@ -65,14 +65,14 @@ func fenwickUpdate2D(ft, row, col, delta) {
     return 1
 }
 
-func fenwickPointSet2D(ft, row, col, newVal) {
+function fenwickPointSet2D(ft, row, col, newVal) {
     psMatrix = ft[1]
     psCurrVal = psMatrix[row][col]
     psDelta = newVal - psCurrVal
     return fenwickUpdate2D(ft, row, col, psDelta)
 }
 
-func fenwickQueryPrefix2D(ft, row, col) {
+function fenwickQueryPrefix2D(ft, row, col) {
     qpTree = ft[0]
     qpMeta = ft[2]
     qpMaxR = qpMeta[0]
@@ -100,7 +100,7 @@ func fenwickQueryPrefix2D(ft, row, col) {
     return qpSum
 }
 
-func fenwickQueryRange2D(ft, r1, c1, r2, c2) {
+function fenwickQueryRange2D(ft, r1, c1, r2, c2) {
     if (r1 > r2 or c1 > c2) {
         return 0
     }

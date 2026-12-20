@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Vector Clocks Causal Dependencies Conflict ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -13,14 +13,14 @@ func check(cond, label) {
     return 0
 }
 
-func vcGet(vc, node) {
+function vcGet(vc, node) {
     if (vc.has(node)) {
         return vc[node]
     }
     return 0
 }
 
-func vcCopy(vc) {
+function vcCopy(vc) {
     out = {}
     keys = vc.keys()
     copyIdx = 0
@@ -32,13 +32,13 @@ func vcCopy(vc) {
     return out
 }
 
-func vcTick(vc, node) {
+function vcTick(vc, node) {
     out = vcCopy(vc)
     out[node] = vcGet(out, node) + 1
     return out
 }
 
-func vcMerge(a, b) {
+function vcMerge(a, b) {
     out = vcCopy(a)
     keys = b.keys()
     mergeIdx = 0
@@ -53,7 +53,7 @@ func vcMerge(a, b) {
     return out
 }
 
-func vcEqual(a, b) {
+function vcEqual(a, b) {
     keysA = a.keys()
     eqIdx = 0
     while (eqIdx < keysA.size()) {
@@ -76,7 +76,7 @@ func vcEqual(a, b) {
 }
 
 // Componentwise dominance: every event count in a is at most the count in b.
-func vcLeq(a, b) {
+function vcLeq(a, b) {
     keys = a.keys()
     leqIdx = 0
     while (leqIdx < keys.size()) {
@@ -91,7 +91,7 @@ func vcLeq(a, b) {
 
 // Returns 0 for equal clocks, 1 if a happened before b, -1 if b happened before a,
 // and 2 when a and b are concurrent.
-func vcCompare(a, b) {
+function vcCompare(a, b) {
     ab = vcLeq(a, b)
     ba = vcLeq(b, a)
     if (ab == 1 && ba == 1) {

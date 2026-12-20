@@ -2,7 +2,7 @@ import stdlib sync as syn
 
 failures = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("[FAIL] syncPrimitives", label)

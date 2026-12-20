@@ -10,7 +10,7 @@ nodeCount = 6
 INF = 999999
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] linkStateRoutingDijkstraLSAFlooding " + label)
@@ -18,7 +18,7 @@ func check(cond, label) {
     return 0
 }
 
-func createAdj() {
+function createAdj() {
     adj = []
     i = 0
     while (i < nodeCount) {
@@ -38,13 +38,13 @@ func createAdj() {
     return adj
 }
 
-func setEdge(adj, a, b, w) {
+function setEdge(adj, a, b, w) {
     adj[a][b] = w
     adj[b][a] = w
     return 0
 }
 
-func makeStore() {
+function makeStore() {
     store = []
     i = 0
     while (i < nodeCount) {
@@ -60,7 +60,7 @@ func makeStore() {
     return store
 }
 
-func floodNetwork(store, adj, queue, acceptedCounts, ackCounts, ignoredCounts) {
+function floodNetwork(store, adj, queue, acceptedCounts, ackCounts, ignoredCounts) {
     head = 0
     while (head < queue.size()) {
         ev = queue[head]
@@ -90,7 +90,7 @@ func floodNetwork(store, adj, queue, acceptedCounts, ackCounts, ignoredCounts) {
     return [store, acceptedCounts, ackCounts, ignoredCounts]
 }
 
-func dijkstra(adj, source) {
+function dijkstra(adj, source) {
     dist = []
     parent = []
     visited = []
@@ -132,7 +132,7 @@ func dijkstra(adj, source) {
     return [dist, parent]
 }
 
-func reconstructPath(parent, source, target) {
+function reconstructPath(parent, source, target) {
     rev = []
     cur = target
     guard = 0

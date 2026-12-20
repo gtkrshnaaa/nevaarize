@@ -11,7 +11,7 @@ womenPartner = [-1, -1, -1]
 menNext = [0, 0, 0]
 freeMen = [0, 1, 2]
 
-func prefers(w, mNew, mCur) {
+function prefers(w, mNew, mCur) {
     pref = womenPref[w]
     i = 0
     while (i < n) {

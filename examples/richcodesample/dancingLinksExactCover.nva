@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize Dancing Links Algorithm X Suite ===")
 suiteStartTime = t.millis()
 
-func createDlx(dlxNumCols) {
+function createDlx(dlxNumCols) {
     nodeLeft = [0]
     nodeRight = [0]
     nodeUp = [0]
@@ -47,7 +47,7 @@ func createDlx(dlxNumCols) {
     return [dlxNumCols, 0, nodeLeft, nodeRight, nodeUp, nodeDown, nodeCol, nodeRow, colSize]
 }
 
-func addRow(arena, newRowId, rowColIndices) {
+function addRow(arena, newRowId, rowColIndices) {
     if (rowColIndices.size() == 0) {
         return arena
     }
@@ -104,7 +104,7 @@ func addRow(arena, newRowId, rowColIndices) {
     return arena
 }
 
-func dlxCover(arena, targetCol) {
+function dlxCover(arena, targetCol) {
     nLeft = arena[2]
     nRight = arena[3]
     nUp = arena[4]
@@ -140,7 +140,7 @@ func dlxCover(arena, targetCol) {
     return arena
 }
 
-func dlxUncover(arena, targetCol) {
+function dlxUncover(arena, targetCol) {
     nLeft = arena[2]
     nRight = arena[3]
     nUp = arena[4]
@@ -176,7 +176,7 @@ func dlxUncover(arena, targetCol) {
     return arena
 }
 
-func dlxChooseColumn(arena) {
+function dlxChooseColumn(arena) {
     nRight = arena[3]
     cSize = arena[8]
     bestCol = -1
@@ -194,7 +194,7 @@ func dlxChooseColumn(arena) {
     return bestCol
 }
 
-func cloneArray(src) {
+function cloneArray(src) {
     res = []
     cloneIdx = 0
     while (cloneIdx < src.size()) {
@@ -204,7 +204,7 @@ func cloneArray(src) {
     return res
 }
 
-func dlxSolve(arena, currRows, solutions, maxSolutions) {
+function dlxSolve(arena, currRows, solutions, maxSolutions) {
     if (maxSolutions > 0 and solutions.size() >= maxSolutions) {
         return
     }
@@ -248,7 +248,7 @@ func dlxSolve(arena, currRows, solutions, maxSolutions) {
     arena = dlxUncover(arena, solveChosenCol)
 }
 
-func verifyExactCover(numCols, rowsMatrix, solutionRows) {
+function verifyExactCover(numCols, rowsMatrix, solutionRows) {
     colCoverage = []
     cIdx = 0
     while (cIdx < numCols) {

@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Circuit Breaker Closed Open HalfOpen States Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
@@ -15,18 +15,18 @@ func check(cond, msg) {
 
 // State layout: [code, failures, openedAt, inFlight, halfSuccess, rejected, trips, closes]
 // Codes: 0 Closed, 1 Open, 2 HalfOpen
-func createCircuit() {
+function createCircuit() {
     return [0, 0, 0, 0, 0, 0, 0, 0]
 }
 
-func stateName(code) {
+function stateName(code) {
     if (code == 0) { return "Closed" }
     if (code == 1) { return "Open" }
     return "HalfOpen"
 }
 
 // Params layout: [failureThreshold, resetTimeoutMs, halfOpenMaxCalls, halfOpenSuccessesNeeded]
-func circuitAllow(state, nowMs, params) {
+function circuitAllow(state, nowMs, params) {
     if (state[0] == 0) {
         return 1
     }
@@ -51,7 +51,7 @@ func circuitAllow(state, nowMs, params) {
     return 0
 }
 
-func circuitSuccess(state, params) {
+function circuitSuccess(state, params) {
     if (state[0] == 0) {
         state[1] = 0
         return 1
@@ -74,7 +74,7 @@ func circuitSuccess(state, params) {
     return 0
 }
 
-func circuitFailure(state, nowMs, params) {
+function circuitFailure(state, nowMs, params) {
     if (state[0] == 0) {
         state[1] = state[1] + 1
         if (state[1] >= params[0]) {

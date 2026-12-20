@@ -6,28 +6,28 @@ print("=== Nevaarize Moog Four Pole Resonant Ladder Filter Simulation ===")
 
 failures = 0
 
-func absValue(x) {
+function absValue(x) {
     if (x < 0.0) { return -x }
     return x
 }
 
-func nearWithTolerance(a, b, tol) {
+function nearWithTolerance(a, b, tol) {
     if (absValue(a - b) < tol) { return 1 }
     return 0
 }
 
-func softClip(v) {
+function softClip(v) {
     if (v < 0.0) {
         return v / (1.0 - v)
     }
     return v / (1.0 + v)
 }
 
-func createFilterState() {
+function createFilterState() {
     return [0.0, 0.0, 0.0, 0.0]
 }
 
-func filterStep(state, input, cutoff, resonance) {
+function filterStep(state, input, cutoff, resonance) {
     g = cutoff
     if (g < 0.0) { g = 0.0 }
     if (g > 1.0) { g = 1.0 }
@@ -44,7 +44,7 @@ func filterStep(state, input, cutoff, resonance) {
     return y4
 }
 
-func processSignal(samples, cutoff, resonance) {
+function processSignal(samples, cutoff, resonance) {
     state = createFilterState()
     out = []
     i = 0
@@ -55,7 +55,7 @@ func processSignal(samples, cutoff, resonance) {
     return out
 }
 
-func rmsFrom(samples, startIdx) {
+function rmsFrom(samples, startIdx) {
     if (startIdx >= samples.size()) { return 0.0 }
     sum = 0.0
     i = startIdx

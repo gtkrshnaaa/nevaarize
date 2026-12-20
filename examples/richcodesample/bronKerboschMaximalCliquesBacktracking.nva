@@ -13,7 +13,7 @@ adj = [
 ]
 cliqueCount = 0
 
-func bk(rSz, pList, xList) {
+function bk(rSz, pList, xList) {
     if (len(pList) == 0 && len(xList) == 0) {
         cliqueCount = cliqueCount + 1
         return 1

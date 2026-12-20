@@ -8,14 +8,14 @@ rsMinY = []
 rsMaxX = []
 rsMaxY = []
 
-func addBox(x1, y1, x2, y2) {
+function addBox(x1, y1, x2, y2) {
     rsMinX.push(x1)
     rsMinY.push(y1)
     rsMaxX.push(x2)
     rsMaxY.push(y2)
 }
 
-func boxMargin(x1, y1, x2, y2) {
+function boxMargin(x1, y1, x2, y2) {
     return 2.0 * ((x2 - x1) + (y2 - y1))
 }
 

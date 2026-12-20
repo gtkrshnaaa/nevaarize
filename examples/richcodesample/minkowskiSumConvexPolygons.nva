@@ -3,18 +3,18 @@ import stdlib time as t
 print("=== Nevaarize Minkowski Sum of Convex Polygons ===")
 suiteStartTime = t.millis()
 
-func crossDegenerate(o, a, b) {
+function crossDegenerate(o, a, b) {
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 }
 
-func pointComesBefore(a, b) {
+function pointComesBefore(a, b) {
     if (a[0] != b[0]) {
         return a[0] < b[0]
     }
     return a[1] < b[1]
 }
 
-func sortPointsAscending(points) {
+function sortPointsAscending(points) {
     i = 1
     while (i < points.size()) {
         key = points[i]
@@ -29,7 +29,7 @@ func sortPointsAscending(points) {
     return 0
 }
 
-func convexHullMonotone(points) {
+function convexHullMonotone(points) {
     if (points.size() <= 1) {
         return points
     }
@@ -70,7 +70,7 @@ func convexHullMonotone(points) {
     return result
 }
 
-func minkowskiSumHull(polyA, polyB) {
+function minkowskiSumHull(polyA, polyB) {
     sums = []
     i = 0
     while (i < polyA.size()) {
@@ -84,7 +84,7 @@ func minkowskiSumHull(polyA, polyB) {
     return convexHullMonotone(sums)
 }
 
-func doubledPolygonArea(poly) {
+function doubledPolygonArea(poly) {
     area2 = 0
     i = 0
     while (i < poly.size()) {

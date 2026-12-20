@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Akima spline interpolation (outlier/overshoot resistant)
-func akimaEval(xs, ys, xQuery) {
+function akimaEval(xs, ys, xQuery) {
     n = xs.length()
     m = []
     i = 0

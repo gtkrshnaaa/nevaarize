@@ -7,7 +7,7 @@ print("=== Nevaarize Sharded Routing Consistent Hash Ring Keys ===")
 
 failures = [0]
 
-func expect(cond, msg) {
+function expect(cond, msg) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", msg)
@@ -17,7 +17,7 @@ func expect(cond, msg) {
 alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#:-"
 ringModulus = 1000003
 
-func charRank(ch) {
+function charRank(ch) {
     r = s.indexOf(alphabet, ch)
     if (r < 0) {
         return 0
@@ -25,7 +25,7 @@ func charRank(ch) {
     return r
 }
 
-func hashString(text) {
+function hashString(text) {
     h = 7
     i = 0
     while (i < text.length()) {
@@ -38,7 +38,7 @@ func hashString(text) {
     return h
 }
 
-func stringLess(a, b) {
+function stringLess(a, b) {
     n = a.length()
     m = b.length()
     limit = n
@@ -57,14 +57,14 @@ func stringLess(a, b) {
     return n < m
 }
 
-func entryBefore(a, b) {
+function entryBefore(a, b) {
     if (a[0] != b[0]) {
         return a[0] < b[0]
     }
     return stringLess(a[2], b[2])
 }
 
-func buildRing(nodes, vnodesPerNode) {
+function buildRing(nodes, vnodesPerNode) {
     ring = []
     nIdx = 0
     while (nIdx < nodes.size()) {
@@ -89,7 +89,7 @@ func buildRing(nodes, vnodesPerNode) {
     return ring
 }
 
-func routeHash(ring, h) {
+function routeHash(ring, h) {
     if (ring.size() == 0) {
         return ""
     }
@@ -109,11 +109,11 @@ func routeHash(ring, h) {
     return ring[lo][1]
 }
 
-func routeKey(ring, key) {
+function routeKey(ring, key) {
     return routeHash(ring, hashString(key))
 }
 
-func removeNodeFromRing(ring, node) {
+function removeNodeFromRing(ring, node) {
     out = []
     i = 0
     while (i < ring.size()) {
@@ -125,7 +125,7 @@ func removeNodeFromRing(ring, node) {
     return out
 }
 
-func ringIsSorted(ring) {
+function ringIsSorted(ring) {
     i = 1
     while (i < ring.size()) {
         if (ring[i][0] < ring[i - 1][0]) {
@@ -139,7 +139,7 @@ func ringIsSorted(ring) {
     return 1
 }
 
-func runSuite() {
+function runSuite() {
 nodes = ["nodeA", "nodeB", "nodeC"]
 ring = buildRing(nodes, 8)
 expect(ring.size() == 24, "three nodes with eight vnodes must yield 24 ring entries")

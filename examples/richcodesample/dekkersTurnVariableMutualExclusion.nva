@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Dekker Turn Variable Mutual Exclusion ===")
 
-func createDekkerState(rounds0, rounds1, initialTurn) {
+function createDekkerState(rounds0, rounds1, initialTurn) {
     phases = [0, 0]
     if (rounds0 <= 0) {
         phases[0] = 4
@@ -14,7 +14,7 @@ func createDekkerState(rounds0, rounds1, initialTurn) {
     return [[0, 0], initialTurn, [0, 0], [0, 0], [0, 0], 0, phases, [0, 0], [0, 0], [rounds0, rounds1], [0, 0]]
 }
 
-func cloneDekkerState(state) {
+function cloneDekkerState(state) {
     flags = [state[0][0], state[0][1]]
     inCS = [state[2][0], state[2][1]]
     waits = [state[3][0], state[3][1]]
@@ -27,7 +27,7 @@ func cloneDekkerState(state) {
     return [flags, state[1], inCS, waits, entries, state[5], phases, work, completed, remaining, yields]
 }
 
-func dekkerEnabled(state, tid) {
+function dekkerEnabled(state, tid) {
     phase = state[6][tid]
     if (phase == 4) {
         return 0
@@ -60,7 +60,7 @@ func dekkerEnabled(state, tid) {
     return 0
 }
 
-func dekkerStep(state, tid, workLen) {
+function dekkerStep(state, tid, workLen) {
     other = 1 - tid
     phase = state[6][tid]
     if (phase == 4) {
@@ -128,7 +128,7 @@ func dekkerStep(state, tid, workLen) {
     return 0
 }
 
-func dekkerDfs(state, workLen, stats) {
+function dekkerDfs(state, workLen, stats) {
     if (state[2][0] == 1 && state[2][1] == 1) {
         stats[3] = stats[3] + 1
     }
@@ -157,7 +157,7 @@ func dekkerDfs(state, workLen, stats) {
     }
 }
 
-func runDekkerRoundRobin(state, workLen, maxGuard) {
+function runDekkerRoundRobin(state, workLen, maxGuard) {
     guard = 0
     while (guard < maxGuard) {
         if (state[6][0] == 4 && state[6][1] == 4) {

@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Columnar Bit Packing Suite ===")
 
-func minimalBitWidth(maxVal) {
+function minimalBitWidth(maxVal) {
     if (maxVal <= 0) { return 0 }
     width = 0
     v = maxVal
@@ -16,7 +16,7 @@ func minimalBitWidth(maxVal) {
     return width
 }
 
-func maxValue(column) {
+function maxValue(column) {
     if (column.size() == 0) { return 0 }
     best = column[0]
     i = 1
@@ -29,7 +29,7 @@ func maxValue(column) {
     return best
 }
 
-func packIntegers(column) {
+function packIntegers(column) {
     width = minimalBitWidth(maxValue(column))
     if (width == 0) {
         return [0, []]
@@ -63,7 +63,7 @@ func packIntegers(column) {
     return [width, words]
 }
 
-func unpackIntegers(words, count, width) {
+function unpackIntegers(words, count, width) {
     values = []
     if (width == 0) {
         i = 0
@@ -96,7 +96,7 @@ func unpackIntegers(words, count, width) {
     return values
 }
 
-func sameIntList(a, b) {
+function sameIntList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {

@@ -1,6 +1,6 @@
 // CRC-32 Bitwise IEEE 802.3 (poly 0xEDB88320)
 
-func crc32Byte(crc, byteVal) {
+function crc32Byte(crc, byteVal) {
     // Bitwise XOR & shift via arithmetic
     c = crc
     b = byteVal
@@ -22,7 +22,7 @@ func crc32Byte(crc, byteVal) {
     return c
 }
 
-func computeCRC32(bytes) {
+function computeCRC32(bytes) {
     crc = 4294967295
     i = 0
     while (i < bytes.length) {

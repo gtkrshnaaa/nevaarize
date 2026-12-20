@@ -1,6 +1,6 @@
 // Minimal Cyclic Shift (Booth's Algorithm Validation)
 
-func testMinCyclicShift() {
+function testMinCyclicShift() {
     // String [3, 2, 1, 2] -> minimal cyclic shift starts at index 2 ([1, 2, 3, 2])
     s = [3, 2, 1, 2]
     n = 4

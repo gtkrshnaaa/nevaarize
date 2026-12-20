@@ -7,7 +7,7 @@ print("=== Nevaarize Markov Algorithm Substitution Cascade ===")
 
 failCount = 0
 
-func check(cond, label) {
+function check(cond, label) {
     if (cond) {
         print("  ok:", label)
     } else {
@@ -16,7 +16,7 @@ func check(cond, label) {
     }
 }
 
-func indexOfSubstr(text, pat) {
+function indexOfSubstr(text, pat) {
     n = s.length(text)
     p = s.length(pat)
     if (p == 0) {
@@ -43,7 +43,7 @@ func indexOfSubstr(text, pat) {
     return -1
 }
 
-func replaceAt(text, start, patLen, replacement) {
+function replaceAt(text, start, patLen, replacement) {
     before = s.substring(text, 0, start)
     after = s.substring(text, start + patLen, s.length(text))
     return before + replacement + after
@@ -51,7 +51,7 @@ func replaceAt(text, start, patLen, replacement) {
 
 // Rule layout: [pattern, replacement, terminalFlag].
 // Reason codes: 0 no rule applies, 1 terminal rule fired, 2 step limit reached.
-func runMarkov(input, rules, maxSteps) {
+function runMarkov(input, rules, maxSteps) {
     current = input
     steps = 0
     while (steps < maxSteps) {

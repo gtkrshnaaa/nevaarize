@@ -1,6 +1,6 @@
 // Vatti General Polygon Clipping (scanbeam active edge sweep)
 
-func testVattiSweep() {
+function testVattiSweep() {
     // Two overlapping rectangles swept across y-scanbeams: [0,4]x[0,4] and [2,6]x[1,5]
     yBeams = [0, 1, 4, 5]
     totalOverlapArea = 0

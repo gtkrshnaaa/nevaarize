@@ -1,6 +1,6 @@
 // Keccak-256 Permutation (theta, rho/pi, chi, iota sponge state)
 
-func testKeccak() {
+function testKeccak() {
     // 5-lane 1D slice of sponge state
     s = [1, 2, 3, 4, 5]
     r = 0

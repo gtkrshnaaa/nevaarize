@@ -6,7 +6,7 @@ print("=== Nevaarize CPS Transform AST ===")
 // ["num", n], ["var", name], ["lam", param, body], ["app", fn, arg]
 // ["add", a, b], ["mul", a, b], ["less", a, b], ["if", cond, thenExpr, elseExpr]
 
-func cloneMap(src) {
+function cloneMap(src) {
     out = {}
     keys = src.keys()
     i = 0
@@ -18,39 +18,39 @@ func cloneMap(src) {
     return out
 }
 
-func srcNum(value) {
+function srcNum(value) {
     return ["num", value]
 }
 
-func srcVar(name) {
+function srcVar(name) {
     return ["var", name]
 }
 
-func srcLam(param, body) {
+function srcLam(param, body) {
     return ["lam", param, body]
 }
 
-func srcApp(fn, arg) {
+function srcApp(fn, arg) {
     return ["app", fn, arg]
 }
 
-func srcAdd(left, right) {
+function srcAdd(left, right) {
     return ["add", left, right]
 }
 
-func srcMul(left, right) {
+function srcMul(left, right) {
     return ["mul", left, right]
 }
 
-func srcLess(left, right) {
+function srcLess(left, right) {
     return ["less", left, right]
 }
 
-func srcIf(cond, thenExpr, elseExpr) {
+function srcIf(cond, thenExpr, elseExpr) {
     return ["if", cond, thenExpr, elseExpr]
 }
 
-func evalDirect(expr, env) {
+function evalDirect(expr, env) {
     kind = expr[0]
     if (kind == "num") {
         return expr[1]
@@ -99,14 +99,14 @@ func evalDirect(expr, env) {
     return 0
 }
 
-func freshName(prefix, counter) {
+function freshName(prefix, counter) {
     name = prefix + counter[0]
     counter[0] = counter[0] + 1
     return name
 }
 
 // k is a continuation AST expression; returns a CPS expression
-func cpsTransform(expr, k, counter) {
+function cpsTransform(expr, k, counter) {
     kind = expr[0]
     if (kind == "num") {
         return ["app", k, ["num", expr[1]]]
@@ -150,17 +150,17 @@ func cpsTransform(expr, k, counter) {
     return ["app", k, ["num", 0]]
 }
 
-func buildCps(expr, counter) {
+function buildCps(expr, counter) {
     return cpsTransform(expr, ["var", "kroot"], counter)
 }
 
-func evalCpsAst(transformed) {
+function evalCpsAst(transformed) {
     env = {}
     env["kroot"] = evalDirect(["lam", "vtop", ["var", "vtop"]], {})
     return evalDirect(transformed, env)
 }
 
-func countTag(expr, tag) {
+function countTag(expr, tag) {
     kind = expr[0]
     count = 0
     if (kind == tag) {
@@ -176,7 +176,7 @@ func countTag(expr, tag) {
     return count
 }
 
-func checkCase(condition, label) {
+function checkCase(condition, label) {
     if (condition) {
         print("  ok:", label)
         return 0

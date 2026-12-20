@@ -1,13 +1,13 @@
 import stdlib math as m
 
-func broken() {
+function broken() {
     return m.NoSuchThing(1)
 }
 
-func duplicate() {
+function duplicate() {
     return 1
 }
 
-func duplicate() {
+function duplicate() {
     return 2
 }

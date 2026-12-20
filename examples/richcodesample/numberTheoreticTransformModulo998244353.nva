@@ -1,6 +1,6 @@
 // Number Theoretic Transform (NTT) modulo 998244353 (primitive root g = 3)
 
-func modPowNTT(base, exp, mod) {
+function modPowNTT(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -12,7 +12,7 @@ func modPowNTT(base, exp, mod) {
     return res
 }
 
-func ntt4(a, invert) {
+function ntt4(a, invert) {
     mod = 998244353
     g = 3
     if (invert) { g = modPowNTT(3, mod - 2, mod) }

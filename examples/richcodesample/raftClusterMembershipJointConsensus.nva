@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Raft Joint Consensus Membership Suite ===")
 
-func containsValue(arr, target) {
+function containsValue(arr, target) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == target) {
@@ -14,7 +14,7 @@ func containsValue(arr, target) {
     return 0
 }
 
-func copyArray(arr) {
+function copyArray(arr) {
     out = []
     i = 0
     while (i < arr.size()) {
@@ -24,7 +24,7 @@ func copyArray(arr) {
     return out
 }
 
-func quorumThreshold(n) {
+function quorumThreshold(n) {
     if (n <= 1) {
         return 1
     }
@@ -37,7 +37,7 @@ func quorumThreshold(n) {
     return 3
 }
 
-func countQuorumVotes(voters, votesList) {
+function countQuorumVotes(voters, votesList) {
     count = 0
     i = 0
     while (i < voters.size()) {
@@ -49,7 +49,7 @@ func countQuorumVotes(voters, votesList) {
     return count
 }
 
-func quorumYes(voters, votesList) {
+function quorumYes(voters, votesList) {
     if (voters.size() == 0) {
         return 0
     }
@@ -60,7 +60,7 @@ func quorumYes(voters, votesList) {
 }
 
 // Config layout: [oldVoters, newVoters, jointFlag]
-func configCommitted(config, ackIds) {
+function configCommitted(config, ackIds) {
     oldVoters = config[0]
     newVoters = config[1]
     joint = config[2]
@@ -75,7 +75,7 @@ func configCommitted(config, ackIds) {
     return 0
 }
 
-func singleServerChange(oldVoters, newVoters) {
+function singleServerChange(oldVoters, newVoters) {
     if (oldVoters.size() == 0 || newVoters.size() == 0) {
         return 0
     }
@@ -100,7 +100,7 @@ func singleServerChange(oldVoters, newVoters) {
     return 0
 }
 
-func proposeConfig(currentConfig, newVoters) {
+function proposeConfig(currentConfig, newVoters) {
     if (currentConfig[2] == 1) {
         return [0, [], []]
     }
@@ -114,7 +114,7 @@ func proposeConfig(currentConfig, newVoters) {
     return [1, jointConfig, nextConfig]
 }
 
-func canWinElection(config, candidateId, votesList) {
+function canWinElection(config, candidateId, votesList) {
     member = 0
     if (containsValue(config[0], candidateId) == 1) {
         member = 1
@@ -131,7 +131,7 @@ func canWinElection(config, candidateId, votesList) {
     return configCommitted(config, votesList)
 }
 
-func generateSubsets(voters) {
+function generateSubsets(voters) {
     subsets = [[]]
     i = 0
     while (i < voters.size()) {
@@ -148,7 +148,7 @@ func generateSubsets(voters) {
     return subsets
 }
 
-func containsAny(a, b) {
+function containsAny(a, b) {
     i = 0
     while (i < a.size()) {
         if (containsValue(b, a[i]) == 1) {
@@ -159,7 +159,7 @@ func containsAny(a, b) {
     return 0
 }
 
-func collectQuorums(voters) {
+function collectQuorums(voters) {
     subsets = generateSubsets(voters)
     threshold = quorumThreshold(voters.size())
     quorums = []
@@ -173,7 +173,7 @@ func collectQuorums(voters) {
     return quorums
 }
 
-func verifyQuorumIntersection(voters) {
+function verifyQuorumIntersection(voters) {
     quorums = collectQuorums(voters)
     i = 0
     while (i < quorums.size()) {
@@ -189,7 +189,7 @@ func verifyQuorumIntersection(voters) {
     return 1
 }
 
-func verifyCrossIntersection(votersA, votersB) {
+function verifyCrossIntersection(votersA, votersB) {
     quorumsA = collectQuorums(votersA)
     quorumsB = collectQuorums(votersB)
     i = 0

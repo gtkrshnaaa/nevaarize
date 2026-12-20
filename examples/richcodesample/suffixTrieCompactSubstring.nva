@@ -7,7 +7,7 @@ print("=== Nevaarize Compact Suffix Trie ===")
 text = [0, 1, 2, 1, 2, 1]
 stNext = [[-1, -1, -1]]
 
-func newStNode() {
+function newStNode() {
     idx = len(stNext)
     stNext.push([-1, -1, -1])
     return idx
@@ -28,7 +28,7 @@ while (i < len(text)) {
     i = i + 1
 }
 
-func hasSubstring(pat) {
+function hasSubstring(pat) {
     cur = 0
     i = 0
     while (i < len(pat)) {

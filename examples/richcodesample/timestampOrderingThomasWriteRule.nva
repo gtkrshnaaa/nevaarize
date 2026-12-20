@@ -6,14 +6,14 @@ print("=== Nevaarize Timestamp Ordering Thomas Write Rule Suite ===")
 // Result codes: read returns [code, value] with code 1 ok, 0 abort.
 // Write returns 1 applied, 2 ignored by Thomas Write Rule, 0 abort.
 
-func makeTimestampState() {
+function makeTimestampState() {
     values = {"a": 0, "x": 0, "y": 0, "z": 0, "w": 0, "u": 0, "t": 0}
     readTs = {"a": 0, "x": 0, "y": 0, "z": 0, "w": 0, "u": 0, "t": 0}
     writeTs = {"a": 0, "x": 0, "y": 0, "z": 0, "w": 0, "u": 0, "t": 0}
     return [values, readTs, writeTs]
 }
 
-func toRead(state, txTs, key) {
+function toRead(state, txTs, key) {
     values = state[0]
     readTs = state[1]
     writeTs = state[2]
@@ -26,7 +26,7 @@ func toRead(state, txTs, key) {
     return [1, values[key]]
 }
 
-func toWrite(state, txTs, key, val) {
+function toWrite(state, txTs, key, val) {
     readTs = state[1]
     writeTs = state[2]
     if (txTs < readTs[key]) {

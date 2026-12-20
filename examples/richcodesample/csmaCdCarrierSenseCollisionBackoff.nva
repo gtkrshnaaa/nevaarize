@@ -8,14 +8,14 @@ print("=== Nevaarize CSMA CD Carrier Sense Collision Backoff Suite ===")
 // [4] collisionParticipations, [5] carrierSenses, [6] slots,
 // [7] backoffViolations, [8] stations, [9] totalPackets
 
-func csmaNextRand(state) {
+function csmaNextRand(state) {
     seed = state[0]
     seed = (seed * 25173 + 13849) % 65536
     state[0] = seed
     return seed
 }
 
-func truncatedWindow(collisionCount, maxExp) {
+function truncatedWindow(collisionCount, maxExp) {
     exp = collisionCount
     if (exp > maxExp) {
         exp = maxExp
@@ -32,7 +32,7 @@ func truncatedWindow(collisionCount, maxExp) {
     return window
 }
 
-func simulateCsmaCd(numStations, packetsPerStation, frameSlots, jamSlots, maxExp, seed, maxSlots) {
+function simulateCsmaCd(numStations, packetsPerStation, frameSlots, jamSlots, maxExp, seed, maxSlots) {
     stations = []
     i = 0
     while (i < numStations) {
@@ -142,7 +142,7 @@ func simulateCsmaCd(numStations, packetsPerStation, frameSlots, jamSlots, maxExp
     return [delivered, idleSlots, busySlots, collisionEvents, collisionParticipations, carrierSenses, slots, backoffViolations, stations, totalPackets]
 }
 
-func sumStationField(stations, fieldIdx) {
+function sumStationField(stations, fieldIdx) {
     total = 0
     i = 0
     while (i < stations.size()) {
@@ -152,7 +152,7 @@ func sumStationField(stations, fieldIdx) {
     return total
 }
 
-func allStationsHaveFieldValue(stations, fieldIdx, expected) {
+function allStationsHaveFieldValue(stations, fieldIdx, expected) {
     i = 0
     while (i < stations.size()) {
         if (stations[i][fieldIdx] != expected) {

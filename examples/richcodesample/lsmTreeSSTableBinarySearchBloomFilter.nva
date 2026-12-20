@@ -18,7 +18,7 @@ while (i < 256) {
 bloomSize = 256
 bloomHashes = 3
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] lsmTreeSSTableBinarySearchBloomFilter " + label)
@@ -26,7 +26,7 @@ func check(cond, label) {
     return 0
 }
 
-func compareStrings(cmpA, cmpB) {
+function compareStrings(cmpA, cmpB) {
     cntLa = s.length(cmpA)
     cntLb = s.length(cmpB)
     cntN = cntLa
@@ -54,7 +54,7 @@ func compareStrings(cmpA, cmpB) {
     return 0
 }
 
-func hashKey(hkKey) {
+function hashKey(hkKey) {
     hkH = 7
     hkI = 0
     hkN = s.length(hkKey)
@@ -69,7 +69,7 @@ func hashKey(hkKey) {
     return hkH
 }
 
-func bloomAdd(baKey) {
+function bloomAdd(baKey) {
     baH1 = hashKey(baKey)
     baH2 = (baH1 * 17 + 13) % 997 + 1
     baJ = 0
@@ -84,7 +84,7 @@ func bloomAdd(baKey) {
     return 0
 }
 
-func bloomMaybe(bmKey) {
+function bloomMaybe(bmKey) {
     bmH1 = hashKey(bmKey)
     bmH2 = (bmH1 * 17 + 13) % 997 + 1
     bmJ = 0
@@ -135,7 +135,7 @@ while (b * blockSize < keys.size()) {
     b = b + 1
 }
 
-func lookupTable(ltKey, ltUseBloom) {
+function lookupTable(ltKey, ltUseBloom) {
     if (ltUseBloom == 1 && bloomMaybe(ltKey) == 0) {
         return [0, -1, 0, 1]
     }

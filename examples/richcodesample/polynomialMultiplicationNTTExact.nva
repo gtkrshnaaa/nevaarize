@@ -1,6 +1,6 @@
 // Exact Polynomial Multiplication via NTT modulo 998244353
 
-func modPowPM(base, exp, mod) {
+function modPowPM(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -12,7 +12,7 @@ func modPowPM(base, exp, mod) {
     return res
 }
 
-func ntt4PM(a, invert) {
+function ntt4PM(a, invert) {
     mod = 998244353
     g = 3
     if (invert) { g = modPowPM(3, mod - 2, mod) }

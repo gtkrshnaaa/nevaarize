@@ -1,6 +1,6 @@
 // Adams-Bashforth 2-Step Explicit Multistep ODE Solver for dy/dt = -y
 
-func fAB(y) {
+function fAB(y) {
     return -y
 }
 

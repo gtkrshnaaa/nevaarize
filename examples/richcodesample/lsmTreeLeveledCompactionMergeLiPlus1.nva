@@ -6,14 +6,14 @@ print("=== Nevaarize LSM Tree Leveled Compaction Suite ===")
 
 failures = 0
 
-func makeTable(entries) {
+function makeTable(entries) {
     if (entries.size() == 0) {
         return [-1, -1, []]
     }
     return [entries[0][0], entries[entries.size() - 1][0], entries]
 }
 
-func mergeTwoEntries(listA, listB) {
+function mergeTwoEntries(listA, listB) {
     res = []
     i = 0
     j = 0
@@ -43,7 +43,7 @@ func mergeTwoEntries(listA, listB) {
     return res
 }
 
-func mergeEntryLists(lists) {
+function mergeEntryLists(lists) {
     acc = []
     idx = 0
     while (idx < lists.size()) {
@@ -53,7 +53,7 @@ func mergeEntryLists(lists) {
     return acc
 }
 
-func sliceEntries(entries, startIdx, endIdx) {
+function sliceEntries(entries, startIdx, endIdx) {
     out = []
     idx = startIdx
     while (idx < endIdx) {
@@ -63,7 +63,7 @@ func sliceEntries(entries, startIdx, endIdx) {
     return out
 }
 
-func splitEntriesIntoTables(entries, maxEntries) {
+function splitEntriesIntoTables(entries, maxEntries) {
     tables = []
     startIdx = 0
     while (startIdx < entries.size()) {
@@ -77,7 +77,7 @@ func splitEntriesIntoTables(entries, maxEntries) {
     return tables
 }
 
-func tablesOverlap(tableA, tableB) {
+function tablesOverlap(tableA, tableB) {
     if (tableA[0] < 0 || tableB[0] < 0) {
         return 0
     }
@@ -87,7 +87,7 @@ func tablesOverlap(tableA, tableB) {
     return 1
 }
 
-func sortTablesByMinKey(tables) {
+function sortTablesByMinKey(tables) {
     out = []
     used = []
     i = 0
@@ -114,7 +114,7 @@ func sortTablesByMinKey(tables) {
     return out
 }
 
-func compactOverlapping(upperLevel, lowerLevel, maxEntries) {
+function compactOverlapping(upperLevel, lowerLevel, maxEntries) {
     usedLower = []
     lIdx = 0
     while (lIdx < lowerLevel.size()) {
@@ -208,7 +208,7 @@ func compactOverlapping(upperLevel, lowerLevel, maxEntries) {
     return [newUpper, newLower, mergedCount]
 }
 
-func checkLevelTables(tables) {
+function checkLevelTables(tables) {
     prevMax = -2147483648
     hasPrev = 0
     tIdx = 0
@@ -238,7 +238,7 @@ func checkLevelTables(tables) {
     return 1
 }
 
-func countLevelEntries(tables) {
+function countLevelEntries(tables) {
     total = 0
     tIdx = 0
     while (tIdx < tables.size()) {
@@ -248,7 +248,7 @@ func countLevelEntries(tables) {
     return total
 }
 
-func findEntry(level, key) {
+function findEntry(level, key) {
     tIdx = 0
     while (tIdx < level.size()) {
         entries = level[tIdx][2]

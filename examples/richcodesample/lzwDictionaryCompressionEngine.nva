@@ -1,6 +1,6 @@
 // LZW Dictionary Compression Engine (phrase code emission)
 
-func testLzw() {
+function testLzw() {
     // Input: [1, 2, 1, 2, 1, 2] over alphabet {1, 2}
     // Codes emitted: 1, 2, (1,2)->code 3, (1,2)->code 3 -> 4 codes emitted
     // Compression ratio: 6 symbols -> 4 codes

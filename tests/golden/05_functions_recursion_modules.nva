@@ -11,14 +11,14 @@
 
 import "modules/helper.nva" as h
 
-func fib(n) {
+function fib(n) {
     if (n <= 1) {
         return n
     }
     return fib(n - 1) + fib(n - 2)
 }
 
-func fact(n) {
+function fact(n) {
     if (n <= 1) {
         return 1
     }
@@ -26,14 +26,14 @@ func fact(n) {
 }
 
 // Mutual recursion
-func isEven(n) {
+function isEven(n) {
     if (n == 0) {
         return 1
     }
     return isOdd(n - 1)
 }
 
-func isOdd(n) {
+function isOdd(n) {
     if (n == 0) {
         return 0
     }

@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Linear Scan Register Allocation on sorted live intervals [start, end]
-func linearScanAlloc(intervals, numRegs) {
+function linearScanAlloc(intervals, numRegs) {
     activeEnds = []
     spills = 0
     assigned = 0

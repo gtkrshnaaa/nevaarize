@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // Loop unrolling with stride 4 and epilogue remainder loop
-func unrolledSum4(arr) {
+function unrolledSum4(arr) {
     n = arr.length()
     sum = 0
     i = 0

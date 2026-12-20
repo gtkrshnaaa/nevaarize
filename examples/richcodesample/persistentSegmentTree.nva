@@ -13,21 +13,21 @@ import stdlib time as t
 print("=== Nevaarize Persistent Segment Tree Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func createPersistentTree() {
+function createPersistentTree() {
     treeLeft = []
     treeRight = []
     treeSum = []
@@ -37,7 +37,7 @@ func createPersistentTree() {
     return [treeLeft, treeRight, treeSum, treeMin, treeMax, treeCount]
 }
 
-func allocNode(tree, left, right, sumVal, minVal, maxVal, countVal) {
+function allocNode(tree, left, right, sumVal, minVal, maxVal, countVal) {
     tLeft = tree[0]
     tRight = tree[1]
     tSum = tree[2]
@@ -62,7 +62,7 @@ func allocNode(tree, left, right, sumVal, minVal, maxVal, countVal) {
     return id
 }
 
-func buildTree(tree, arr, l, r) {
+function buildTree(tree, arr, l, r) {
     if (l == r) {
         val = arr[l]
         return allocNode(tree, -1, -1, val, val, val, 1)
@@ -83,7 +83,7 @@ func buildTree(tree, arr, l, r) {
     return allocNode(tree, lc, rc, sVal, minVal, maxVal, cVal)
 }
 
-func updatePoint(tree, prevNode, l, r, pos, newVal) {
+function updatePoint(tree, prevNode, l, r, pos, newVal) {
     if (l == r) {
         return allocNode(tree, -1, -1, newVal, newVal, newVal, 1)
     }
@@ -110,7 +110,7 @@ func updatePoint(tree, prevNode, l, r, pos, newVal) {
     return allocNode(tree, newLc, newRc, sVal, minVal, maxVal, cVal)
 }
 
-func querySum(tree, node, l, r, ql, qr) {
+function querySum(tree, node, l, r, ql, qr) {
     if (node == -1 or ql > r or qr < l or ql > qr) {
         return 0
     }
@@ -126,7 +126,7 @@ func querySum(tree, node, l, r, ql, qr) {
     return leftAns + rightAns
 }
 
-func queryMin(tree, node, l, r, ql, qr) {
+function queryMin(tree, node, l, r, ql, qr) {
     if (node == -1 or ql > r or qr < l or ql > qr) {
         return 2147483647
     }
@@ -142,7 +142,7 @@ func queryMin(tree, node, l, r, ql, qr) {
     return minInt(leftAns, rightAns)
 }
 
-func queryMax(tree, node, l, r, ql, qr) {
+function queryMax(tree, node, l, r, ql, qr) {
     if (node == -1 or ql > r or qr < l or ql > qr) {
         return -2147483648
     }
@@ -158,7 +158,7 @@ func queryMax(tree, node, l, r, ql, qr) {
     return maxInt(leftAns, rightAns)
 }
 
-func queryPoint(tree, node, l, r, pos) {
+function queryPoint(tree, node, l, r, pos) {
     if (l == r) {
         tSum = tree[2]
         return tSum[node]
@@ -172,7 +172,7 @@ func queryPoint(tree, node, l, r, pos) {
     return queryPoint(tree, tRight[node], mid + 1, r, pos)
 }
 
-func insertFreq(tree, prevNode, lowVal, highVal, val) {
+function insertFreq(tree, prevNode, lowVal, highVal, val) {
     if (lowVal == highVal) {
         prevCnt = 0
         if (prevNode != -1) {
@@ -208,7 +208,7 @@ func insertFreq(tree, prevNode, lowVal, highVal, val) {
     return allocNode(tree, newLc, newRc, 0, 0, 0, cVal)
 }
 
-func queryKth(tree, nodeL, nodeR, lowVal, highVal, k) {
+function queryKth(tree, nodeL, nodeR, lowVal, highVal, k) {
     if (lowVal == highVal) {
         return lowVal
     }

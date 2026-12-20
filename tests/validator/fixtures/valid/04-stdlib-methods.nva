@@ -18,7 +18,7 @@ import stdlib sync as sn
 import stdlib system as sy
 import stdlib time as tm
 
-func exerciseAi() {
+function exerciseAi() {
     ai.adamupdate()
     ai.add()
     ai.argmax()
@@ -78,7 +78,7 @@ func exerciseAi() {
     ai.zeros()
     return 0
 }
-func exerciseAsync() {
+function exerciseAsync() {
     asy.await()
     asy.free()
     asy.istask()
@@ -86,7 +86,7 @@ func exerciseAsync() {
     asy.status()
     return 0
 }
-func exerciseBuffer() {
+function exerciseBuffer() {
     bx.activecount()
     bx.append()
     bx.appendchar()
@@ -103,7 +103,7 @@ func exerciseBuffer() {
     bx.tostring()
     return 0
 }
-func exerciseClaw() {
+function exerciseClaw() {
     cw.crawlfile()
     cw.crawlstring()
     cw.savecsv()
@@ -111,7 +111,7 @@ func exerciseClaw() {
     cw.select()
     return 0
 }
-func exerciseCrypto() {
+function exerciseCrypto() {
     cr.base64decode()
     cr.base64encode()
     cr.base64urldecode()
@@ -137,7 +137,7 @@ func exerciseCrypto() {
     cr.sha512hex()
     return 0
 }
-func exerciseCsv() {
+function exerciseCsv() {
     cv.parsecsv()
     cv.parsecsvstring()
     cv.savecsv()
@@ -145,7 +145,7 @@ func exerciseCsv() {
     cv.writefile()
     return 0
 }
-func exerciseHarness() {
+function exerciseHarness() {
     hs.acceptunix()
     hs.bytesread()
     hs.byteswritten()
@@ -188,7 +188,7 @@ func exerciseHarness() {
     hs.writeline()
     return 0
 }
-func exerciseHttp() {
+function exerciseHttp() {
     hm.get()
     hm.listen()
     hm.listenasync()
@@ -205,7 +205,7 @@ func exerciseHttp() {
     hm.stringify()
     return 0
 }
-func exerciseIo() {
+function exerciseIo() {
     io.appendfile()
     io.fileexists()
     io.input()
@@ -218,7 +218,7 @@ func exerciseIo() {
     io.writefileatomic()
     return 0
 }
-func exerciseJson() {
+function exerciseJson() {
     js.isvalid()
     js.lasterror()
     js.mergepatch()
@@ -239,7 +239,7 @@ func exerciseJson() {
     js.tokenize()
     return 0
 }
-func exerciseMath() {
+function exerciseMath() {
     mt.abs()
     mt.acos()
     mt.asin()
@@ -265,7 +265,7 @@ func exerciseMath() {
     mt.tan()
     return 0
 }
-func exerciseNet() {
+function exerciseNet() {
     nt.accept()
     nt.close()
     nt.connect()
@@ -285,7 +285,7 @@ func exerciseNet() {
     nt.unixlisten()
     return 0
 }
-func exerciseSimd() {
+function exerciseSimd() {
     sm.add()
     sm.detect()
     sm.dot()
@@ -305,7 +305,7 @@ func exerciseSimd() {
     sm.vectorsum()
     return 0
 }
-func exerciseString() {
+function exerciseString() {
     st.bytelength()
     st.charat()
     st.charcodeat()
@@ -335,7 +335,7 @@ func exerciseString() {
     st.viewtostring()
     return 0
 }
-func exerciseSync() {
+function exerciseSync() {
     sn.atomicadd()
     sn.atomiccas()
     sn.atomiccreate()
@@ -377,7 +377,7 @@ func exerciseSync() {
     sn.waitgroupwait()
     return 0
 }
-func exerciseSystem() {
+function exerciseSystem() {
     sy.args()
     sy.argv()
     sy.chdir()
@@ -407,7 +407,7 @@ func exerciseSystem() {
     sy.waitsignal()
     return 0
 }
-func exerciseTime() {
+function exerciseTime() {
     tm.clock()
     tm.day()
     tm.format()
@@ -427,7 +427,7 @@ func exerciseTime() {
     return 0
 }
 
-func exerciseOrchestrator() {
+function exerciseOrchestrator() {
     orc.create()
     orc.setcwd()
     orc.setenv()
@@ -448,7 +448,7 @@ func exerciseOrchestrator() {
     return 0
 }
 
-func exerciseBuiltins() {
+function exerciseBuiltins() {
     print(1, len([1]), type(1), int("1"), float("1.0"), str(1))
     write("ok")
     for (i in Range(0, 1)) { }

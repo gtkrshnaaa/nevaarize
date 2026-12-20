@@ -1,6 +1,6 @@
 // AES-128 CTR Mode (counter-based keystream generation & symmetric decryption)
 
-func testAesCtr() {
+function testAesCtr() {
     nonce = 100
     pt = [72, 69, 76, 76, 79]
     ct = []

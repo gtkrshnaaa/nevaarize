@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize NFA Epsilon-Closure State Transitions Suite ===")
 
-func containsState(arr, x) {
+function containsState(arr, x) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == x) { return 1 }
@@ -15,7 +15,7 @@ func containsState(arr, x) {
     return 0
 }
 
-func sameSet(a, b) {
+function sameSet(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -25,7 +25,7 @@ func sameSet(a, b) {
     return 1
 }
 
-func closeSet(states, epsEdges, stateCount) {
+function closeSet(states, epsEdges, stateCount) {
     visited = []
     i = 0
     while (i < stateCount) {
@@ -65,11 +65,11 @@ func closeSet(states, epsEdges, stateCount) {
     return res
 }
 
-func closeSingle(start, epsEdges, stateCount) {
+function closeSingle(start, epsEdges, stateCount) {
     return closeSet([start], epsEdges, stateCount)
 }
 
-func moveSet(states, ch, symEdges, stateCount) {
+function moveSet(states, ch, symEdges, stateCount) {
     destFlags = []
     i = 0
     while (i < stateCount) {
@@ -98,12 +98,12 @@ func moveSet(states, ch, symEdges, stateCount) {
     return res
 }
 
-func nfaStep(states, ch, symEdges, epsEdges, stateCount) {
+function nfaStep(states, ch, symEdges, epsEdges, stateCount) {
     moved = moveSet(states, ch, symEdges, stateCount)
     return closeSet(moved, epsEdges, stateCount)
 }
 
-func nfaAccepts(start, word, acceptStates, symEdges, epsEdges, stateCount) {
+function nfaAccepts(start, word, acceptStates, symEdges, epsEdges, stateCount) {
     current = closeSingle(start, epsEdges, stateCount)
     i = 0
     while (i < s.length(word)) {

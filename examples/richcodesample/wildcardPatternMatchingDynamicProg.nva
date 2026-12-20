@@ -1,6 +1,6 @@
 // Wildcard Pattern Matching DP (? single char, * zero or more chars)
 
-func wildcardMatch(s, p) {
+function wildcardMatch(s, p) {
     // 63='?', 42='*'
     n = s.length
     m = p.length
@@ -42,7 +42,7 @@ func wildcardMatch(s, p) {
     return dp[n][m]
 }
 
-func testWildcard() {
+function testWildcard() {
     // "aa" vs "*" -> true; "cb" vs "?a" -> false
     if (wildcardMatch([97, 97], [42]) and !wildcardMatch([99, 98], [63, 97])) {
         print("PASS: wildcardPatternMatchingDynamicProg")

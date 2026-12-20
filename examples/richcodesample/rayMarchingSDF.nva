@@ -11,7 +11,7 @@ startTime = t.millis()
 sphereRadius = 1.0
 
 // Distance function to sphere at origin: length(p) - radius
-func sphereSDF(px, py, pz, radius) {
+function sphereSDF(px, py, pz, radius) {
     distOrigin = m.Sqrt(px * px + py * py + pz * pz)
     return distOrigin - radius
 }

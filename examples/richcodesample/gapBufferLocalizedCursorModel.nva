@@ -14,14 +14,14 @@ while (i < cap) {
 gapStart = 0
 gapEnd = cap
 
-func gapInsert(ch) {
+function gapInsert(ch) {
     if (gapStart < gapEnd) {
         buf[gapStart] = ch
         gapStart = gapStart + 1
     }
 }
 
-func moveLeft() {
+function moveLeft() {
     if (gapStart > 0) {
         gapStart = gapStart - 1
         gapEnd = gapEnd - 1
@@ -29,7 +29,7 @@ func moveLeft() {
     }
 }
 
-func gapLen() {
+function gapLen() {
     return cap - (gapEnd - gapStart)
 }
 

@@ -1,6 +1,6 @@
 // CityHash-style 64-bit Mixing for Strings (Arithmetic Simulation)
 
-func cityMix(val, k0, k1) {
+function cityMix(val, k0, k1) {
     m = 4294967296
     x = (val * k0) % m
     x = (x + x / 65536) % m
@@ -8,7 +8,7 @@ func cityMix(val, k0, k1) {
     return x
 }
 
-func cityHashString(bytes) {
+function cityHashString(bytes) {
     k0 = 3281885245
     k1 = 2654435761
     m = 4294967296

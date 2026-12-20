@@ -16,7 +16,7 @@ import stdlib time as t
 print("=== Nevaarize Edmonds' Blossom General Graph Matching Suite ===")
 suiteStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -26,14 +26,14 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func createGraph(n) {
+function createGraph(n) {
     adj = []
     i = 0
     while (i < n) {
@@ -43,13 +43,13 @@ func createGraph(n) {
     return [n, adj]
 }
 
-func addEdge(graph, u, v) {
+function addEdge(graph, u, v) {
     adj = graph[1]
     adj[u].push(v)
     adj[v].push(u)
 }
 
-func findLca(u, v, base, parent, match, n) {
+function findLca(u, v, base, parent, match, n) {
     inPath = makeIntArray(n, 0)
     currU = u
     doneU = false
@@ -80,7 +80,7 @@ func findLca(u, v, base, parent, match, n) {
     return -1
 }
 
-func markPath(v, b, children, base, parent, match, blossom) {
+function markPath(v, b, children, base, parent, match, blossom) {
     currV = v
     currChildren = children
     while (base[currV] != b) {
@@ -92,7 +92,7 @@ func markPath(v, b, children, base, parent, match, blossom) {
     }
 }
 
-func findAugmentingPath(graph, root, match, parent, base) {
+function findAugmentingPath(graph, root, match, parent, base) {
     n = graph[0]
     adj = graph[1]
 
@@ -158,7 +158,7 @@ func findAugmentingPath(graph, root, match, parent, base) {
     return -1
 }
 
-func maxMatchingEdmonds(graph) {
+function maxMatchingEdmonds(graph) {
     n = graph[0]
     match = makeIntArray(n, -1)
     parent = makeIntArray(n, -1)
@@ -187,7 +187,7 @@ func maxMatchingEdmonds(graph) {
     return [matchingSize, match]
 }
 
-func verifyMatching(graph, match, expectedSize) {
+function verifyMatching(graph, match, expectedSize) {
     n = graph[0]
     adj = graph[1]
 
@@ -226,7 +226,7 @@ func verifyMatching(graph, match, expectedSize) {
     return countMatched == expectedSize * 2
 }
 
-func verifyBergeOptimality(graph, match) {
+function verifyBergeOptimality(graph, match) {
     n = graph[0]
     parent = makeIntArray(n, -1)
     base = makeIntArray(n, 0)

@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // AST Dead Code Elimination (DCE) pass: remove statements after return and false-branch if(0)
-func eliminateDeadCode(stmts) {
+function eliminateDeadCode(stmts) {
     out = []
     i = 0
     while (i < stmts.length()) {

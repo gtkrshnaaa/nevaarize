@@ -1,6 +1,6 @@
 // Maximum Area Inscribed Rectangle in Convex Polygon (triangle)
 
-func testMaxInscribedRect() {
+function testMaxInscribedRect() {
     // Right triangle (0,0), (4,0), (0,4): max inscribed axis-aligned rectangle
     // has width = 2, height = 2 -> area = 4 (half of triangle area 8)
     bestArea = 0

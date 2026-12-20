@@ -6,7 +6,7 @@ print("=== Nevaarize Priority Search Tree (3-Sided Query) ===")
 ptsX = [2, 5, 8, 10, 14]
 ptsY = [12, 6, 15, 3, 11]
 
-func query3Sided(x1, x2, yMin) {
+function query3Sided(x1, x2, yMin) {
     hits = []
     i = 0
     while (i < len(ptsX)) {

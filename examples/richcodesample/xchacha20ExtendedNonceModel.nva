@@ -1,10 +1,10 @@
 // XChaCha20 Extended Nonce Model (HChaCha20 subkey derivation + ChaCha20)
 
-func hchacha20Subkey(key, nonce16) {
+function hchacha20Subkey(key, nonce16) {
     return (key * 131 + nonce16[0] * 17 + nonce16[1] * 31) % 65521
 }
 
-func testXChaCha20() {
+function testXChaCha20() {
     masterKey = 4242
     nonce16 = [10, 20]
     nonce8 = 99

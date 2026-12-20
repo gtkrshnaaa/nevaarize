@@ -7,19 +7,19 @@ print("=== Nevaarize Maze Prim Randomized Corridor Growing Suite ===")
 
 failures = [0]
 
-func expect(cond, label) {
+function expect(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func nextRand(rng) {
+function nextRand(rng) {
     rng[0] = (rng[0] * 1664525 + 1013904223) % 2147483648
     return rng[0]
 }
 
-func addFrontier(frontier, cell, rows, cols, inMaze) {
+function addFrontier(frontier, cell, rows, cols, inMaze) {
     r = cell / cols
     c = cell % cols
     if (r > 0) {
@@ -48,7 +48,7 @@ func addFrontier(frontier, cell, rows, cols, inMaze) {
     }
 }
 
-func generatePrim(rows, cols, seed) {
+function generatePrim(rows, cols, seed) {
     cellCount = rows * cols
     inMaze = []
     i = 0
@@ -83,7 +83,7 @@ func generatePrim(rows, cols, seed) {
     return carved
 }
 
-func countReachable(rows, cols, edges) {
+function countReachable(rows, cols, edges) {
     cellCount = rows * cols
     adj = []
     i = 0
@@ -126,7 +126,7 @@ func countReachable(rows, cols, edges) {
     return reached
 }
 
-func edgesEqual(a, b) {
+function edgesEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -140,14 +140,14 @@ func edgesEqual(a, b) {
     return 1
 }
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func runSuite() {
+function runSuite() {
 rows = 7
 cols = 7
 cellCount = rows * cols

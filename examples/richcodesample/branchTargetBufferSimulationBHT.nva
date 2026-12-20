@@ -3,7 +3,7 @@ import stdlib time as t
 suiteStartTime = t.millis()
 print("=== Nevaarize Branch Target Buffer and BHT Simulation Suite ===")
 
-func makeBtb(numSets, ways) {
+function makeBtb(numSets, ways) {
     btb = []
     s = 0
     while (s < numSets) {
@@ -19,7 +19,7 @@ func makeBtb(numSets, ways) {
     return btb
 }
 
-func btbLookup(btb, numSets, ways, pc, target, tick) {
+function btbLookup(btb, numSets, ways, pc, target, tick) {
     setIdx = pc % numSets
     if (setIdx < 0) {
         setIdx = 0 - setIdx
@@ -67,7 +67,7 @@ func btbLookup(btb, numSets, ways, pc, target, tick) {
     return [0, 0, evicted]
 }
 
-func simulateBranches(btb, numSets, ways, trace) {
+function simulateBranches(btb, numSets, ways, trace) {
     stats = {"total": 0, "dirCorrect": 0, "targetCorrect": 0, "hits": 0, "misses": 0, "evictions": 0}
     counters = {}
     tick = 0
@@ -121,7 +121,7 @@ func simulateBranches(btb, numSets, ways, trace) {
     return [stats, counters]
 }
 
-func bhtPredict(outcomes) {
+function bhtPredict(outcomes) {
     c = 1
     preds = []
     i = 0
@@ -145,7 +145,7 @@ func bhtPredict(outcomes) {
     return preds
 }
 
-func arrayEqual(a, b) {
+function arrayEqual(a, b) {
     if (a.size() != b.size()) {
         return 0
     }
@@ -159,7 +159,7 @@ func arrayEqual(a, b) {
     return 1
 }
 
-func btbSetHas(btb, setIdx, pc) {
+function btbSetHas(btb, setIdx, pc) {
     lines = btb[setIdx]
     i = 0
     while (i < lines.size()) {
@@ -173,7 +173,7 @@ func btbSetHas(btb, setIdx, pc) {
 
 failures = [0]
 
-func check(cond, label, failures) {
+function check(cond, label, failures) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("  [CHECK FAIL]", label)

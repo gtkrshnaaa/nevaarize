@@ -22,7 +22,7 @@ import stdlib time as t
 print("=== Nevaarize Number Theoretic Transform (NTT) Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     miaIdx = 0
     while (miaIdx < sz) {
@@ -32,7 +32,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func modPow(mpBase, mpExp, mpMod) {
+function modPow(mpBase, mpExp, mpMod) {
     mpRes = 1
     mpB = mpBase % mpMod
     mpE = mpExp
@@ -47,12 +47,12 @@ func modPow(mpBase, mpExp, mpMod) {
     return mpRes
 }
 
-func modInv(miVal, miMod) {
+function modInv(miVal, miMod) {
     // Modular inverse via Fermat's Little Theorem for prime moduli
     return modPow(miVal, miMod - 2, miMod)
 }
 
-func nextPowerOfTwo(nptN) {
+function nextPowerOfTwo(nptN) {
     nptP = 1
     while (nptP < nptN) {
         nptP = nptP * 2
@@ -61,7 +61,7 @@ func nextPowerOfTwo(nptN) {
 }
 
 // In-place bit-reversal permutation for array of size n (n must be power of 2)
-func bitReversePermute(brpArr, brpN) {
+function bitReversePermute(brpArr, brpN) {
     brpJ = 0
     brpI = 0
     while (brpI < brpN) {
@@ -85,7 +85,7 @@ func bitReversePermute(brpArr, brpN) {
 // nttArr: array of coefficients
 // nttN: transform length (power of 2)
 // nttInvert: false for forward NTT, true for inverse NTT
-func nttTransform(nttArr, nttN, nttInvert) {
+function nttTransform(nttArr, nttN, nttInvert) {
     nttMod = 998244353
     nttPrimRoot = 3
     nttPrimRootInv = 332748118
@@ -133,7 +133,7 @@ func nttTransform(nttArr, nttN, nttInvert) {
 }
 
 // Fast polynomial multiplication via NTT convolution
-func multiplyPolynomialsNTT(polyA, polyB) {
+function multiplyPolynomialsNTT(polyA, polyB) {
     nttMod = 998244353
     szA = polyA.size()
     szB = polyB.size()
@@ -182,7 +182,7 @@ func multiplyPolynomialsNTT(polyA, polyB) {
 }
 
 // Naive O(N * M) polynomial multiplication oracle
-func naivePolynomialMultiply(npmA, npmB) {
+function naivePolynomialMultiply(npmA, npmB) {
     npmMod = 998244353
     npmSzA = npmA.size()
     npmSzB = npmB.size()

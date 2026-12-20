@@ -9,7 +9,7 @@ print("=== Nevaarize Pool Allocator Embedded Free Lists Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] poolAllocatorFixedChunkFreeLists " + label)
@@ -17,7 +17,7 @@ func check(cond, label) {
     return 0
 }
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     if (idx < 0 || idx >= arr.size()) {
         return 0
     }
@@ -30,7 +30,7 @@ func removeAt(arr, idx) {
     return 1
 }
 
-func createPool(chunkCount, wordsPerChunk) {
+function createPool(chunkCount, wordsPerChunk) {
     if (chunkCount < 0) {
         chunkCount = 0
     }
@@ -67,7 +67,7 @@ func createPool(chunkCount, wordsPerChunk) {
     return [chunkCount, wordsPerChunk, blocks, head, state, 0, 0, 0, 0]
 }
 
-func allocChunk(pool) {
+function allocChunk(pool) {
     head = pool[3]
     if (head == -1) {
         pool[7] = pool[7] + 1
@@ -84,7 +84,7 @@ func allocChunk(pool) {
     return head
 }
 
-func freeChunk(pool, idx) {
+function freeChunk(pool, idx) {
     if (idx < 0 || idx >= pool[0]) {
         pool[8] = pool[8] + 1
         return -1
@@ -100,7 +100,7 @@ func freeChunk(pool, idx) {
     return 0
 }
 
-func writeWord(pool, idx, wordIdx, value) {
+function writeWord(pool, idx, wordIdx, value) {
     if (idx < 0 || idx >= pool[0]) {
         return -1
     }
@@ -114,7 +114,7 @@ func writeWord(pool, idx, wordIdx, value) {
     return 0
 }
 
-func readWord(pool, idx, wordIdx) {
+function readWord(pool, idx, wordIdx) {
     if (idx < 0 || idx >= pool[0]) {
         return -999999
     }
@@ -127,7 +127,7 @@ func readWord(pool, idx, wordIdx) {
     return pool[2][idx][wordIdx]
 }
 
-func freeListLength(pool) {
+function freeListLength(pool) {
     node = pool[3]
     count = 0
     steps = 0
@@ -148,7 +148,7 @@ func freeListLength(pool) {
     return count
 }
 
-func isHealthyPool(pool) {
+function isHealthyPool(pool) {
     seen = []
     i = 0
     while (i < pool[0]) {

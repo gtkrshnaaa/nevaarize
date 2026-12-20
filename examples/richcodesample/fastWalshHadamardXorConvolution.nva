@@ -1,6 +1,6 @@
 // Fast Walsh-Hadamard Transform (FWHT) for XOR Convolution
 
-func fwht(a, invert) {
+function fwht(a, invert) {
     n = a.length
     len = 1
     while (len < n) {

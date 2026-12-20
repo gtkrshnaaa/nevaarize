@@ -6,14 +6,14 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Free Space Map Binary Tree Page Tracking Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
     }
 }
 
-func createSegment(capacity, pageCapacity) {
+function createSegment(capacity, pageCapacity) {
     base = 1
     while (base < capacity) {
         base = base * 2
@@ -52,7 +52,7 @@ func createSegment(capacity, pageCapacity) {
     return [tree, pageFree, base, pageCapacity, capacity]
 }
 
-func recomputeNode(state, node) {
+function recomputeNode(state, node) {
     tree = state[0]
     left = tree[node * 2]
     right = tree[node * 2 + 1]
@@ -63,7 +63,7 @@ func recomputeNode(state, node) {
     }
 }
 
-func updatePage(state, pageIndex, freeBytes) {
+function updatePage(state, pageIndex, freeBytes) {
     tree = state[0]
     base = state[2]
     state[1][pageIndex] = freeBytes
@@ -79,7 +79,7 @@ func updatePage(state, pageIndex, freeBytes) {
     }
 }
 
-func findFirstPage(state, neededCat) {
+function findFirstPage(state, neededCat) {
     tree = state[0]
     base = state[2]
     if (tree[1] < neededCat) {
@@ -97,7 +97,7 @@ func findFirstPage(state, neededCat) {
     return node - base
 }
 
-func allocateFromMap(state, bytes) {
+function allocateFromMap(state, bytes) {
     if (bytes <= 0) {
         return -1
     }
@@ -114,7 +114,7 @@ func allocateFromMap(state, bytes) {
     return page
 }
 
-func reclaimToPage(state, page, bytes) {
+function reclaimToPage(state, page, bytes) {
     cap = state[3]
     newFree = state[1][page] + bytes
     if (newFree > cap) {
@@ -124,7 +124,7 @@ func reclaimToPage(state, page, bytes) {
     return newFree
 }
 
-func treeInvariantHolds(state) {
+function treeInvariantHolds(state) {
     tree = state[0]
     base = state[2]
     node = 1

@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Lagrange polynomial n-point interpolation
-func lagrangeEval(xs, ys, x) {
+function lagrangeEval(xs, ys, x) {
     n = xs.length()
     total = 0.0
     i = 0

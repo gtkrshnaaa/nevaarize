@@ -1,6 +1,6 @@
 // Polyhedron Inertia Tensor & Mass Matrix (axis-aligned box)
 
-func testInertiaTensor() {
+function testInertiaTensor() {
     // Solid box of mass M = 12, dimensions w = 2, h = 4, d = 6
     // Ixx = M * (h^2 + d^2) / 12 = 12 * (16 + 36) / 12 = 52
     // Iyy = M * (w^2 + d^2) / 12 = 12 * (4 + 36) / 12 = 40

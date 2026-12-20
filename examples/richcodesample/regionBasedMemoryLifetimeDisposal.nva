@@ -10,7 +10,7 @@ print("=== Nevaarize Region Based Memory Lifetime Suite ===")
 
 fails = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("[FAIL] regionBasedMemoryLifetimeDisposal " + label)
@@ -18,11 +18,11 @@ func check(cond, label) {
     return 0
 }
 
-func createManager() {
+function createManager() {
     return [[], [], [], 0, 0]
 }
 
-func enterRegion(manager, name) {
+function enterRegion(manager, name) {
     parent = -1
     if (manager[1].size() > 0) {
         parent = manager[1][manager[1].size() - 1]
@@ -33,14 +33,14 @@ func enterRegion(manager, name) {
     return rid
 }
 
-func currentRegion(manager) {
+function currentRegion(manager) {
     if (manager[1].size() == 0) {
         return -1
     }
     return manager[1][manager[1].size() - 1]
 }
 
-func allocateObject(manager, value) {
+function allocateObject(manager, value) {
     rid = currentRegion(manager)
     if (rid < 0) {
         return -1
@@ -55,21 +55,21 @@ func allocateObject(manager, value) {
     return objId
 }
 
-func isObjectAlive(manager, objId) {
+function isObjectAlive(manager, objId) {
     if (objId < 0 || objId >= manager[2].size()) {
         return 0
     }
     return manager[2][objId][2]
 }
 
-func regionOfObject(manager, objId) {
+function regionOfObject(manager, objId) {
     if (objId < 0 || objId >= manager[2].size()) {
         return -1
     }
     return manager[2][objId][1]
 }
 
-func addReference(manager, fromId, toId) {
+function addReference(manager, fromId, toId) {
     if (isObjectAlive(manager, fromId) == 0 || isObjectAlive(manager, toId) == 0) {
         return -1
     }
@@ -77,7 +77,7 @@ func addReference(manager, fromId, toId) {
     return 0
 }
 
-func isReferenceValid(manager, fromId, toId) {
+function isReferenceValid(manager, fromId, toId) {
     if (isObjectAlive(manager, fromId) == 0) {
         return 0
     }
@@ -106,7 +106,7 @@ func isReferenceValid(manager, fromId, toId) {
     return 1
 }
 
-func freeRegionObjects(manager, rid) {
+function freeRegionObjects(manager, rid) {
     region = manager[0][rid]
     objIds = region[4]
     count = 0
@@ -129,7 +129,7 @@ func freeRegionObjects(manager, rid) {
     return count
 }
 
-func disposeRegion(manager, rid) {
+function disposeRegion(manager, rid) {
     if (rid < 0 || rid >= manager[0].size()) {
         return 0
     }
@@ -167,7 +167,7 @@ func disposeRegion(manager, rid) {
     return freed
 }
 
-func exitRegion(manager) {
+function exitRegion(manager) {
     if (manager[1].size() == 0) {
         return -1
     }
@@ -177,7 +177,7 @@ func exitRegion(manager) {
     return rid
 }
 
-func liveObjectCount(manager) {
+function liveObjectCount(manager) {
     count = 0
     i = 0
     while (i < manager[2].size()) {
@@ -189,7 +189,7 @@ func liveObjectCount(manager) {
     return count
 }
 
-func activeRegionCount(manager) {
+function activeRegionCount(manager) {
     count = 0
     i = 0
     while (i < manager[0].size()) {
@@ -201,7 +201,7 @@ func activeRegionCount(manager) {
     return count
 }
 
-func danglingRefCount(manager) {
+function danglingRefCount(manager) {
     count = 0
     i = 0
     while (i < manager[2].size()) {

@@ -6,7 +6,7 @@ suiteStartTime = t.millis()
 print("=== Nevaarize Leaky Bucket Constant Outflow Rate Limiter Suite ===")
 
 failureCount = [0]
-func check(cond, msg) {
+function check(cond, msg) {
     if (!cond) {
         failureCount[0] = failureCount[0] + 1
         print("  [FAIL]", msg)
@@ -14,12 +14,12 @@ func check(cond, msg) {
 }
 
 // Bucket state: [levelScaled, capScaled, leakRatePerSecond, lastTimeMs, accepted, rejected]
-func createLeakyBucket(capacity, leakPerSecond) {
+function createLeakyBucket(capacity, leakPerSecond) {
     capScaled = capacity * 1000
     return [0, capScaled, leakPerSecond, 0, 0, 0]
 }
 
-func leakyDrain(bucket, nowMs) {
+function leakyDrain(bucket, nowMs) {
     elapsed = nowMs - bucket[3]
     if (elapsed < 0) { elapsed = 0 }
     drained = elapsed * bucket[2]
@@ -33,7 +33,7 @@ func leakyDrain(bucket, nowMs) {
     }
 }
 
-func leakyAdd(bucket, nowMs, amount) {
+function leakyAdd(bucket, nowMs, amount) {
     if (nowMs < bucket[3]) {
         bucket[5] = bucket[5] + 1
         return 0

@@ -8,34 +8,34 @@ nodeValue = []
 nodeChildren = []
 failRef = [0]
 
-func check(cond, label, fails) {
+function check(cond, label, fails) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func addLeaf(v) {
+function addLeaf(v) {
     idx = len(nodeValue)
     nodeValue.push(v)
     nodeChildren.push([])
     return idx
 }
 
-func addInternal(children) {
+function addInternal(children) {
     idx = len(nodeValue)
     nodeValue.push(0)
     nodeChildren.push(children)
     return idx
 }
 
-func nextRandom(state) {
+function nextRandom(state) {
     nextVal = (state[0] * 1103515245 + 12345) & 2147483647
     state[0] = nextVal
     return nextVal
 }
 
-func buildRandomTree(depth, rng) {
+function buildRandomTree(depth, rng) {
     if (depth <= 0) {
         return addLeaf((nextRandom(rng) % 21) - 10)
     }
@@ -49,7 +49,7 @@ func buildRandomTree(depth, rng) {
     return addInternal(kids)
 }
 
-func minimaxSearch(node, depth, alpha, beta, stats) {
+function minimaxSearch(node, depth, alpha, beta, stats) {
     if (depth <= 0 || nodeChildren[node].size() == 0) {
         stats[0] = stats[0] + 1
         return nodeValue[node]
@@ -75,7 +75,7 @@ func minimaxSearch(node, depth, alpha, beta, stats) {
     return best
 }
 
-func pvsSearch(node, depth, alpha, beta, stats) {
+function pvsSearch(node, depth, alpha, beta, stats) {
     if (depth <= 0 || nodeChildren[node].size() == 0) {
         stats[0] = stats[0] + 1
         return nodeValue[node]

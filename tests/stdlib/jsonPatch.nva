@@ -2,7 +2,7 @@ import stdlib json as j
 
 failures = [0]
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         failures[0] = failures[0] + 1
         print("[FAIL] jsonPatch", label)
@@ -10,11 +10,11 @@ func check(cond, label) {
     return 0
 }
 
-func sameJson(a, b) {
+function sameJson(a, b) {
     return j.Stringify(a) == j.Stringify(b)
 }
 
-func expectPointerError(label, document, pointer) {
+function expectPointerError(label, document, pointer) {
     result = j.PointerGet(document, pointer)
     if (j.LastError() == "") {
         failures[0] = failures[0] + 1
@@ -27,7 +27,7 @@ func expectPointerError(label, document, pointer) {
     return 0
 }
 
-func expectPointerNonString(label, document) {
+function expectPointerNonString(label, document) {
     result = j.PointerGet(document, 1)
     if (j.LastError() == "") {
         failures[0] = failures[0] + 1
@@ -40,7 +40,7 @@ func expectPointerNonString(label, document) {
     return 0
 }
 
-func expectMerge(label, targetText, patchText, expectedText) {
+function expectMerge(label, targetText, patchText, expectedText) {
     target = j.ParseJSONString(targetText)
     patch = j.ParseJSONString(patchText)
     expected = j.ParseJSONString(expectedText)

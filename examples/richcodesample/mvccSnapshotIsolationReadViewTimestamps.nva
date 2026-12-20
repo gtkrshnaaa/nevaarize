@@ -5,12 +5,12 @@ print("=== Nevaarize MVCC Snapshot Isolation Read View Timestamps Suite ===")
 // Version layout: [createTs, deleteTs, value, isTombstone]
 // A version is visible to a reader when createTs <= snapshotTs and deleteTs > snapshotTs.
 
-func addInitialVersion(chains, key, val) {
+function addInitialVersion(chains, key, val) {
     chains[key] = [[0, 999999, val, 0]]
     return 0
 }
 
-func readVersion(chains, key, snapshotTs) {
+function readVersion(chains, key, snapshotTs) {
     if (!chains.has(key)) {
         return -888888
     }
@@ -29,7 +29,7 @@ func readVersion(chains, key, snapshotTs) {
     return -888888
 }
 
-func currentVersionIndex(chains, key) {
+function currentVersionIndex(chains, key) {
     versions = chains[key]
     bestIdx = -1
     bestTs = -1
@@ -44,7 +44,7 @@ func currentVersionIndex(chains, key) {
     return bestIdx
 }
 
-func commitWrite(chains, key, val, commitTs, isDelete) {
+function commitWrite(chains, key, val, commitTs, isDelete) {
     if (!chains.has(key)) {
         chains[key] = []
     }
@@ -57,7 +57,7 @@ func commitWrite(chains, key, val, commitTs, isDelete) {
     return 1
 }
 
-func latestCommitTs(chains, key) {
+function latestCommitTs(chains, key) {
     if (!chains.has(key)) {
         return 0
     }
@@ -73,7 +73,7 @@ func latestCommitTs(chains, key) {
     return maxTs
 }
 
-func canWriteAtSnapshot(chains, key, snapshotTs) {
+function canWriteAtSnapshot(chains, key, snapshotTs) {
     if (latestCommitTs(chains, key) > snapshotTs) {
         return 0
     }

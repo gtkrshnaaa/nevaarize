@@ -6,7 +6,7 @@ print("=== Nevaarize Posting List Elias Gamma Delta Bitwise Codes Suite ===")
 
 failures = 0
 
-func pow2(exp) {
+function pow2(exp) {
     result = 1
     i = 0
     while (i < exp) {
@@ -16,7 +16,7 @@ func pow2(exp) {
     return result
 }
 
-func bitLength(n) {
+function bitLength(n) {
     len = 0
     v = n
     while (v > 0) {
@@ -26,7 +26,7 @@ func bitLength(n) {
     return len
 }
 
-func encodeBinary(n, out) {
+function encodeBinary(n, out) {
     len = bitLength(n)
     shift = len - 1
     while (shift >= 0) {
@@ -36,7 +36,7 @@ func encodeBinary(n, out) {
     }
 }
 
-func encodeGamma(n, out) {
+function encodeGamma(n, out) {
     len = bitLength(n)
     zeros = len - 1
     i = 0
@@ -47,7 +47,7 @@ func encodeGamma(n, out) {
     encodeBinary(n, out)
 }
 
-func decodeGamma(bits, startIdx) {
+function decodeGamma(bits, startIdx) {
     idx = startIdx
     zeros = 0
     found = 0
@@ -75,7 +75,7 @@ func decodeGamma(bits, startIdx) {
     return [value, idx, 1]
 }
 
-func encodeDelta(n, out) {
+function encodeDelta(n, out) {
     len = bitLength(n)
     encodeGamma(len, out)
     shift = len - 2
@@ -86,7 +86,7 @@ func encodeDelta(n, out) {
     }
 }
 
-func decodeDelta(bits, startIdx) {
+function decodeDelta(bits, startIdx) {
     gammaRes = decodeGamma(bits, startIdx)
     if (gammaRes[2] == 0) {
         return [0, gammaRes[1], 0]
@@ -107,7 +107,7 @@ func decodeDelta(bits, startIdx) {
     return [value, idx, 1]
 }
 
-func encodeGammaList(ids) {
+function encodeGammaList(ids) {
     bits = []
     i = 0
     while (i < ids.size()) {
@@ -117,7 +117,7 @@ func encodeGammaList(ids) {
     return bits
 }
 
-func encodeDeltaPostingList(ids) {
+function encodeDeltaPostingList(ids) {
     bits = []
     prev = 0
     i = 0
@@ -130,7 +130,7 @@ func encodeDeltaPostingList(ids) {
     return bits
 }
 
-func decodeDeltaPostingList(bits, count) {
+function decodeDeltaPostingList(bits, count) {
     out = []
     idx = 0
     prev = 0
@@ -149,7 +149,7 @@ func decodeDeltaPostingList(bits, count) {
     return out
 }
 
-func arrayEqualsInts(arr, expected) {
+function arrayEqualsInts(arr, expected) {
     if (arr.size() != expected.size()) {
         return 0
     }
@@ -163,19 +163,19 @@ func arrayEqualsInts(arr, expected) {
     return 1
 }
 
-func gammaBits(value) {
+function gammaBits(value) {
     out = []
     encodeGamma(value, out)
     return out
 }
 
-func deltaBits(value) {
+function deltaBits(value) {
     out = []
     encodeDelta(value, out)
     return out
 }
 
-func checkAllBits(bits) {
+function checkAllBits(bits) {
     i = 0
     while (i < bits.size()) {
         if (bits[i] != 0 && bits[i] != 1) {

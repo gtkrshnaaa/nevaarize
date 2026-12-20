@@ -1,6 +1,6 @@
 // Distinct Substrings Count via LCP Array
 
-func testDistinctSubstringsLcp() {
+function testDistinctSubstringsLcp() {
     // "abab" (n = 4): total substrings = 4*5/2 = 10
     // Suffixes: "ab", "abab", "b", "bab" -> LCPs = [0, 2, 0, 1] -> sum(LCP) = 3
     // Distinct substrings = 10 - 3 = 7

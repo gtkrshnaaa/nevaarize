@@ -5,7 +5,7 @@ print("=== Nevaarize Self-Organizing List (Move-To-Front) ===")
 
 list = [10, 20, 30, 40, 50]
 
-func mtfAccess(target) {
+function mtfAccess(target) {
     idx = -1
     i = 0
     while (i < len(list)) {

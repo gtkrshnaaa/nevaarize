@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Chord DHT Ring Routing Finger Tables ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -13,7 +13,7 @@ func check(cond, label) {
     return 0
 }
 
-func chordInsertSorted(arr, val) {
+function chordInsertSorted(arr, val) {
     out = []
     inserted = 0
     insertIdx = 0
@@ -31,7 +31,7 @@ func chordInsertSorted(arr, val) {
     return out
 }
 
-func chordIndexOf(ids, needle) {
+function chordIndexOf(ids, needle) {
     scanIdx = 0
     while (scanIdx < ids.size()) {
         if (ids[scanIdx] == needle) {
@@ -42,7 +42,7 @@ func chordIndexOf(ids, needle) {
     return -1
 }
 
-func chordSuccBrute(ids, needle) {
+function chordSuccBrute(ids, needle) {
     succScanIdx = 0
     while (succScanIdx < ids.size()) {
         if (ids[succScanIdx] >= needle) {
@@ -53,7 +53,7 @@ func chordSuccBrute(ids, needle) {
     return ids[0]
 }
 
-func chordBuildFingers(ids, m, space) {
+function chordBuildFingers(ids, m, space) {
     nodeCount = ids.size()
     fingers = []
     buildIdx = 0
@@ -73,7 +73,7 @@ func chordBuildFingers(ids, m, space) {
     return fingers
 }
 
-func chordVerifyFingers(ids, fingers, m, space) {
+function chordVerifyFingers(ids, fingers, m, space) {
     nodeCount = ids.size()
     verifyIdx = 0
     while (verifyIdx < nodeCount) {
@@ -94,7 +94,7 @@ func chordVerifyFingers(ids, fingers, m, space) {
 }
 
 // Returns [responsibleNodeId, hops]. Uses finger jumps strictly before target.
-func chordLookup(ids, fingers, startId, targetId, m, space) {
+function chordLookup(ids, fingers, startId, targetId, m, space) {
     nodeCount = ids.size()
     if (nodeCount == 1) {
         return [ids[0], 0]
@@ -143,7 +143,7 @@ func chordLookup(ids, fingers, startId, targetId, m, space) {
     return [-1, hops]
 }
 
-func chordHashInt(x, space) {
+function chordHashInt(x, space) {
     return (x * 29 + 7) % space
 }
 

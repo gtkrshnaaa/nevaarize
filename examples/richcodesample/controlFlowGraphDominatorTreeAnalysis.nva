@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Control Flow Graph (CFG) Dominator Tree Analysis via iterative dataflow
 // Nodes 0..4: 0->[1,2], 1->[3], 2->[3], 3->[4]
-func computeDominators(n, preds) {
+function computeDominators(n, preds) {
     // dom[i] as bitmask of dominators
     allMask = 31
     dom = [1, allMask, allMask, allMask, allMask]

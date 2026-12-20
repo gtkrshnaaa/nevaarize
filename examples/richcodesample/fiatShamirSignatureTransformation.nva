@@ -1,6 +1,6 @@
 // Fiat-Shamir Heuristic: Non-Interactive ZKP Signature Transformation
 
-func modPowFS(base, exp, mod) {
+function modPowFS(base, exp, mod) {
     res = 1
     b = base % mod
     e = exp
@@ -12,7 +12,7 @@ func modPowFS(base, exp, mod) {
     return res
 }
 
-func fsChallenge(t, msg, q) {
+function fsChallenge(t, msg, q) {
     return (t * 31 + msg * 17 + 5) % q
 }
 

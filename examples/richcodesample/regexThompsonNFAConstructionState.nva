@@ -1,6 +1,6 @@
 // Regex Thompson NFA Construction (concatenation & Kleene star states)
 
-func testThompsonNfa() {
+function testThompsonNfa() {
     // Thompson NFA for a*b:
     // Start 0 --eps--> 1 --'a'--> 2 --eps--> 1 (loop) & 3 --'b'--> 4 (accept)
     // Total states = 5, epsilon transitions = 3 (0->1, 0->3, 2->1, 2->3 => 4)

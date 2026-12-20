@@ -1,6 +1,6 @@
 // Rabin-Karp Rolling Polynomial Hash
 
-func testRabinKarp() {
+function testRabinKarp() {
     // Base = 10, Mod = 1000000007
     // Pattern: [2, 3, 4] -> hash = 234
     // Text: [1, 2, 3, 4, 5] -> rolling hashes: 123, 234 (match at 1), 345

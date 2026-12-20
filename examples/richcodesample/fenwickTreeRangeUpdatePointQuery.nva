@@ -6,13 +6,13 @@ print("=== Nevaarize Fenwick Tree Range Update / Point Query ===")
 n = 8
 bit = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
-func lowbit(x) {
+function lowbit(x) {
     p = 1
     while ((x % (p * 2)) == 0) { p = p * 2 }
     return p
 }
 
-func bitAdd(idx, val) {
+function bitAdd(idx, val) {
     i = idx
     while (i <= n) {
         bit[i] = bit[i] + val
@@ -20,12 +20,12 @@ func bitAdd(idx, val) {
     }
 }
 
-func rangeAdd(l, r, val) {
+function rangeAdd(l, r, val) {
     bitAdd(l, val)
     bitAdd(r + 1, -val)
 }
 
-func pointQuery(idx) {
+function pointQuery(idx) {
     s = 0
     i = idx
     while (i > 0) {

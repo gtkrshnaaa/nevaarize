@@ -6,7 +6,7 @@ print("=== Nevaarize Block-Max WAND Top-K Query Suite ===")
 
 failures = 0
 
-func makeTerm(name, docs, scores, blockSize) {
+function makeTerm(name, docs, scores, blockSize) {
     blockMax = []
     i = 0
     while (i < docs.size()) {
@@ -28,7 +28,7 @@ func makeTerm(name, docs, scores, blockSize) {
     return [name, docs, scores, blockSize, blockMax]
 }
 
-func upperBoundForBlock(term, cursor) {
+function upperBoundForBlock(term, cursor) {
     docs = term[1]
     if (cursor >= docs.size()) {
         return 0
@@ -37,7 +37,7 @@ func upperBoundForBlock(term, cursor) {
     return term[4][blockIdx]
 }
 
-func advanceCursor(term, cursor, targetDoc, stats) {
+function advanceCursor(term, cursor, targetDoc, stats) {
     docs = term[1]
     blockSize = term[3]
     sz = docs.size()
@@ -61,7 +61,7 @@ func advanceCursor(term, cursor, targetDoc, stats) {
     return cur
 }
 
-func insertTopK(top, docId, score, k) {
+function insertTopK(top, docId, score, k) {
     if (top.size() == k && k > 0) {
         worst = top[k - 1]
         if (score < worst[0] || (score == worst[0] && docId >= worst[1])) {
@@ -92,7 +92,7 @@ func insertTopK(top, docId, score, k) {
     return 1
 }
 
-func sortActiveByDoc(terms, cursors, active) {
+function sortActiveByDoc(terms, cursors, active) {
     i = 1
     while (i < active.size()) {
         curTerm = active[i]
@@ -114,7 +114,7 @@ func sortActiveByDoc(terms, cursors, active) {
     }
 }
 
-func bmWandQuery(terms, k, stats) {
+function bmWandQuery(terms, k, stats) {
     numTerms = terms.size()
     cursors = []
     i = 0
@@ -197,7 +197,7 @@ func bmWandQuery(terms, k, stats) {
     return top
 }
 
-func bruteTopK(terms, k) {
+function bruteTopK(terms, k) {
     seen = {}
     unionDocs = []
     i = 0
@@ -238,7 +238,7 @@ func bruteTopK(terms, k) {
     return top
 }
 
-func topKEquals(topA, topB) {
+function topKEquals(topA, topB) {
     if (topA.size() != topB.size()) {
         return 0
     }
@@ -252,7 +252,7 @@ func topKEquals(topA, topB) {
     return 1
 }
 
-func buildScores(docs, base, mod) {
+function buildScores(docs, base, mod) {
     scores = []
     i = 0
     while (i < docs.size()) {

@@ -1,6 +1,6 @@
 // B-Spline Basis Evaluation (Cox-de Boor linear/quadratic)
 
-func testBSplineBasis() {
+function testBSplineBasis() {
     // Uniform knot vector [0, 1, 2, 3, 4], degree 1 at u = 1.5
     // N_{1,1}(1.5) = 0.5, N_{2,1}(1.5) = 0.5 -> partition of unity = 1.0
     u = 1.5

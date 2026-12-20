@@ -2,7 +2,7 @@ import stdlib io as io
 
 // SLR(1) parsing table conflict check using FOLLOW sets
 // State actions: shift on "a", reduce by A -> b on FOLLOW(A) = {"a", "b", "$"}
-func slr1Check(followA, shiftTerms) {
+function slr1Check(followA, shiftTerms) {
     conflicts = 0
     i = 0
     while (i < followA.length()) {

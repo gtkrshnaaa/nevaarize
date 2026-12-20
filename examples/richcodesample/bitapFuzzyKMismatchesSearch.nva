@@ -1,6 +1,6 @@
 // Bitap Fuzzy String Search (up to k = 1 mismatch)
 
-func testBitapFuzzy() {
+function testBitapFuzzy() {
     // Pattern: [1, 2, 3], Text: [0, 1, 9, 3, 0] -> matches at index 1 with 1 mismatch
     pat = [1, 2, 3]
     txt = [0, 1, 9, 3, 0]

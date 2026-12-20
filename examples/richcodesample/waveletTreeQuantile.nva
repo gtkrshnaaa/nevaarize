@@ -15,21 +15,21 @@ import stdlib time as t
 print("=== Nevaarize Wavelet Tree Quantile Suite ===")
 suiteStartTime = t.millis()
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func maxInt(a, b) {
+function maxInt(a, b) {
     if (a > b) {
         return a
     }
     return b
 }
 
-func createWaveletTree() {
+function createWaveletTree() {
     wvLow = []
     wvHigh = []
     wvLeft = []
@@ -40,7 +40,7 @@ func createWaveletTree() {
     return [wvLow, wvHigh, wvLeft, wvRight, wvParent, wvIsRight, wvPref]
 }
 
-func buildWaveletTree(tree, arr, lowVal, highVal, parentNode, isRightChild) {
+function buildWaveletTree(tree, arr, lowVal, highVal, parentNode, isRightChild) {
     tLow = tree[0]
     tHigh = tree[1]
     tLeft = tree[2]
@@ -113,7 +113,7 @@ func buildWaveletTree(tree, arr, lowVal, highVal, parentNode, isRightChild) {
     return newNodeId
 }
 
-func queryQuantile(tree, node, qLeft, qRight, kVal) {
+function queryQuantile(tree, node, qLeft, qRight, kVal) {
     tLow = tree[0]
     tHigh = tree[1]
     lowBound = tLow[node]
@@ -139,7 +139,7 @@ func queryQuantile(tree, node, qLeft, qRight, kVal) {
     }
 }
 
-func queryRank(tree, node, qLeft, qRight, targetVal) {
+function queryRank(tree, node, qLeft, qRight, targetVal) {
     if (qLeft > qRight) {
         return 0
     }
@@ -171,7 +171,7 @@ func queryRank(tree, node, qLeft, qRight, targetVal) {
     }
 }
 
-func queryCountInRange(tree, node, qLeft, qRight, rangeLo, rangeHi) {
+function queryCountInRange(tree, node, qLeft, qRight, rangeLo, rangeHi) {
     if (qLeft > qRight) {
         return 0
     }
@@ -207,7 +207,7 @@ func queryCountInRange(tree, node, qLeft, qRight, rangeLo, rangeHi) {
     return leftCount + rightCount
 }
 
-func findWaveletLeaf(tree, node, targetVal) {
+function findWaveletLeaf(tree, node, targetVal) {
     tLow = tree[0]
     tHigh = tree[1]
     lowBound = tLow[node]
@@ -228,7 +228,7 @@ func findWaveletLeaf(tree, node, targetVal) {
     }
 }
 
-func querySelect(tree, rootNode, targetVal, kVal) {
+function querySelect(tree, rootNode, targetVal, kVal) {
     leafNode = findWaveletLeaf(tree, rootNode, targetVal)
     if (leafNode == -1) {
         return -1
@@ -278,7 +278,7 @@ func querySelect(tree, rootNode, targetVal, kVal) {
     return currPos
 }
 
-func sortSubarray(arr, sLeft, sRight) {
+function sortSubarray(arr, sLeft, sRight) {
     sub = []
     copyIdx = sLeft
     while (copyIdx <= sRight) {

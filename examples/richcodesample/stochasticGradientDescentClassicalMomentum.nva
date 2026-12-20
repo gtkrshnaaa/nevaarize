@@ -1,6 +1,6 @@
 // SGD with Classical Momentum on f(x, y) = (x - 3)^2 + 2*(y + 1)^2
 
-func gradSGD(x, y) {
+function gradSGD(x, y) {
     return [2.0 * (x - 3.0), 4.0 * (y + 1.0)]
 }
 

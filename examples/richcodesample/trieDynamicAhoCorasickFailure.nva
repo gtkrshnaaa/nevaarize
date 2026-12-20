@@ -8,7 +8,7 @@ acNext = [[-1, -1, -1]]
 acFail = [0]
 acOut = [0]
 
-func newAcNode() {
+function newAcNode() {
     idx = len(acNext)
     acNext.push([-1, -1, -1])
     acFail.push(0)
@@ -16,7 +16,7 @@ func newAcNode() {
     return idx
 }
 
-func insertPattern(pat) {
+function insertPattern(pat) {
     cur = 0
     i = 0
     while (i < len(pat)) {

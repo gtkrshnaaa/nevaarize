@@ -5,7 +5,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Relational Nested Loop Join Suite ===")
 
-func joinPredicateMatches(outerRow, innerRow, predMode, threshold) {
+function joinPredicateMatches(outerRow, innerRow, predMode, threshold) {
     if (outerRow[2] != innerRow[0]) {
         return 0
     }
@@ -27,7 +27,7 @@ func joinPredicateMatches(outerRow, innerRow, predMode, threshold) {
     return 0
 }
 
-func nestedLoopJoin(outer, inner, predMode, threshold) {
+function nestedLoopJoin(outer, inner, predMode, threshold) {
     results = []
     comparisons = 0
     emitted = 0
@@ -49,7 +49,7 @@ func nestedLoopJoin(outer, inner, predMode, threshold) {
     return [results, [comparisons, emitted, outer.size(), inner.size()]]
 }
 
-func sameTuple(a, b) {
+function sameTuple(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {
@@ -59,7 +59,7 @@ func sameTuple(a, b) {
     return 1
 }
 
-func sameTupleList(a, b) {
+function sameTupleList(a, b) {
     if (a.size() != b.size()) { return 0 }
     i = 0
     while (i < a.size()) {

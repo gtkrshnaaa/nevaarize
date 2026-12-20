@@ -11,7 +11,7 @@ bvhLeft = []
 bvhRight = []
 bvhPrim = []
 
-func addLeaf(x1, y1, x2, y2, primId) {
+function addLeaf(x1, y1, x2, y2, primId) {
     idx = len(bvhMinX)
     bvhMinX.push(x1)
     bvhMinY.push(y1)
@@ -23,7 +23,7 @@ func addLeaf(x1, y1, x2, y2, primId) {
     return idx
 }
 
-func addInternal(l, r) {
+function addInternal(l, r) {
     idx = len(bvhMinX)
     mnX = bvhMinX[l]
     if (bvhMinX[r] < mnX) { mnX = bvhMinX[r] }
@@ -43,13 +43,13 @@ func addInternal(l, r) {
     return idx
 }
 
-func overlapBox(node, qx1, qy1, qx2, qy2) {
+function overlapBox(node, qx1, qy1, qx2, qy2) {
     if (bvhMaxX[node] < qx1 || qx2 < bvhMinX[node]) { return 0 }
     if (bvhMaxY[node] < qy1 || qy2 < bvhMinY[node]) { return 0 }
     return 1
 }
 
-func queryBVH(rootNode, qx1, qy1, qx2, qy2, out) {
+function queryBVH(rootNode, qx1, qy1, qx2, qy2, out) {
     stack = [rootNode]
     while (len(stack) > 0) {
         n = stack[len(stack) - 1]

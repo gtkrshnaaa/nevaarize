@@ -13,7 +13,7 @@ import stdlib time as t
 print("=== Nevaarize X-Fast Trie Suite ===")
 suiteStartTime = t.millis()
 
-func hashSlot(prefix, cap) {
+function hashSlot(prefix, cap) {
     h = (prefix * 2654435761) % cap
     if (h < 0) {
         h = h + cap
@@ -21,7 +21,7 @@ func hashSlot(prefix, cap) {
     return h
 }
 
-func htGet(htKeys, htNodes, cap, prefix) {
+function htGet(htKeys, htNodes, cap, prefix) {
     idx = hashSlot(prefix, cap)
     start = idx
     while (htKeys[idx] != -1) {
@@ -36,7 +36,7 @@ func htGet(htKeys, htNodes, cap, prefix) {
     return -1
 }
 
-func htPut(htKeys, htNodes, cap, prefix, nodeId) {
+function htPut(htKeys, htNodes, cap, prefix, nodeId) {
     idx = hashSlot(prefix, cap)
     tombSlot = -1
     start = idx
@@ -62,7 +62,7 @@ func htPut(htKeys, htNodes, cap, prefix, nodeId) {
     return 1
 }
 
-func htRemove(htKeys, htNodes, cap, prefix) {
+function htRemove(htKeys, htNodes, cap, prefix) {
     idx = hashSlot(prefix, cap)
     start = idx
     while (htKeys[idx] != -1) {
@@ -79,7 +79,7 @@ func htRemove(htKeys, htNodes, cap, prefix) {
     return 0
 }
 
-func createXFastTrie() {
+function createXFastTrie() {
     // Arena for trie nodes:
     // [key, level, left, right, descMin, descMax, leafPrev, leafNext, leafVal]
     tKey = []
@@ -134,7 +134,7 @@ func createXFastTrie() {
     return [arena, levelKeys, levelNodes, meta]
 }
 
-func allocTrieNode(arena, key, level) {
+function allocTrieNode(arena, key, level) {
     nodeId = arena[0].size()
     arena[0].push(key)
     arena[1].push(level)
@@ -148,7 +148,7 @@ func allocTrieNode(arena, key, level) {
     return nodeId
 }
 
-func xFastFindLcp(trie, x) {
+function xFastFindLcp(trie, x) {
     arena = trie[0]
     levelKeys = trie[1]
     levelNodes = trie[2]
@@ -177,7 +177,7 @@ func xFastFindLcp(trie, x) {
     return [bestNode, bestLevel]
 }
 
-func xFastMember(trie, x) {
+function xFastMember(trie, x) {
     if (x < 0 or x >= 65536) {
         return 0
     }
@@ -190,7 +190,7 @@ func xFastMember(trie, x) {
     return (nodeId != -1)
 }
 
-func xFastPredecessor(trie, x) {
+function xFastPredecessor(trie, x) {
     if (x <= 0) {
         return -1
     }
@@ -234,7 +234,7 @@ func xFastPredecessor(trie, x) {
     return -1
 }
 
-func xFastSuccessor(trie, x) {
+function xFastSuccessor(trie, x) {
     if (x >= 65535) {
         return -1
     }
@@ -278,7 +278,7 @@ func xFastSuccessor(trie, x) {
     return -1
 }
 
-func xFastInsert(trie, x) {
+function xFastInsert(trie, x) {
     if (x < 0 or x >= 65536) {
         return 0
     }

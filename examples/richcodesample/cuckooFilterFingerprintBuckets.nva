@@ -12,16 +12,16 @@ while (i < numBuckets) {
     i = i + 1
 }
 
-func fingerprint(x) {
+function fingerprint(x) {
     fp = ((x * 2654435761) % 255) + 1
     if (fp < 0) { fp = -fp }
     return fp
 }
 
-func cfH1(x) { return (x * 13 + 5) % numBuckets }
-func cfH2(i1, fp) { return (i1 ^ (fp * 5)) % numBuckets }
+function cfH1(x) { return (x * 13 + 5) % numBuckets }
+function cfH2(i1, fp) { return (i1 ^ (fp * 5)) % numBuckets }
 
-func cfInsert(x) {
+function cfInsert(x) {
     fp = fingerprint(x)
     i1 = cfH1(x)
     i2 = cfH2(i1, fp)
@@ -32,7 +32,7 @@ func cfInsert(x) {
     return 0
 }
 
-func cfLookup(x) {
+function cfLookup(x) {
     fp = fingerprint(x)
     i1 = cfH1(x)
     i2 = cfH2(i1, fp)

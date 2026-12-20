@@ -10,7 +10,7 @@ wt = [10, 5, 20, 15, 15]
 dpTake = [0, 0, 0, 0, 0]
 dpSkip = [0, 0, 0, 0, 0]
 
-func dfsMwis(u, p) {
+function dfsMwis(u, p) {
     dpTake[u] = wt[u]
     dpSkip[u] = 0
     neighbors = adj[u]

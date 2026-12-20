@@ -1,7 +1,7 @@
 // Newton-Raphson Iterative Root Finding: f(x) = x^3 - 2x - 5
 
-func fNR(x) { return x * x * x - 2.0 * x - 5.0 }
-func dfNR(x) { return 3.0 * x * x - 2.0 }
+function fNR(x) { return x * x * x - 2.0 * x - 5.0 }
+function dfNR(x) { return 3.0 * x * x - 2.0 }
 
 x = 2.0
 iter = 0

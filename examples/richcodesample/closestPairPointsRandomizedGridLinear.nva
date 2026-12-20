@@ -1,6 +1,6 @@
 // Closest Pair of Points (grid-bucketed neighborhood check)
 
-func testClosestPairGrid() {
+function testClosestPairGrid() {
     // 4 points: (0,0), (10,10), (11,11), (20,0)
     // Closest pair is (10,10) and (11,11) -> distSq = 2
     px = [0, 10, 11, 20]

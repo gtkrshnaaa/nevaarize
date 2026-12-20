@@ -3,7 +3,7 @@
 
 print("=== Nevaarize Hilbert R-Tree ===")
 
-func hilbertD(n, x, y) {
+function hilbertD(n, x, y) {
     d = 0
     s = n / 2
     while (s >= 1) {

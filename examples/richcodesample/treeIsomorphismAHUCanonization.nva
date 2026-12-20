@@ -3,7 +3,7 @@
 
 print("=== Nevaarize Tree Isomorphism (AHU Canonization) ===")
 
-func ahuHash(adj, u, p) {
+function ahuHash(adj, u, p) {
     childHashes = []
     neighbors = adj[u]
     idx = 0

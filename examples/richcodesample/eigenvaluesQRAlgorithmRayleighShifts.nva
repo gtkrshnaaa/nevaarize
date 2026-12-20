@@ -1,6 +1,6 @@
 // Eigenvalues via QR Algorithm with Rayleigh Quotient Shift (2x2 Matrix)
 
-func sqrtQRAlg(x) {
+function sqrtQRAlg(x) {
     if (x <= 0.0) { return 0.0 }
     g = x / 2.0
     if (g < 1.0) { g = 1.0 }

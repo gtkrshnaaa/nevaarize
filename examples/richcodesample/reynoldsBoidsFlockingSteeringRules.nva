@@ -4,14 +4,14 @@ import stdlib math as m
 
 print("=== Nevaarize Reynolds Boids Flocking Steering Rules ===")
 
-func absVal(x) {
+function absVal(x) {
     if (x < 0) {
         return -x
     }
     return x
 }
 
-func clampSteer(sx, sy, maxForce) {
+function clampSteer(sx, sy, maxForce) {
     mag = m.Sqrt(sx * sx + sy * sy)
     if (mag > maxForce && mag > 0.000000001) {
         scale = maxForce / mag
@@ -20,7 +20,7 @@ func clampSteer(sx, sy, maxForce) {
     return [sx, sy]
 }
 
-func alignmentSteer(idx, px, py, vx, vy, radius, maxSpeed, maxForce) {
+function alignmentSteer(idx, px, py, vx, vy, radius, maxSpeed, maxForce) {
     sumX = 0.0
     sumY = 0.0
     count = 0
@@ -54,7 +54,7 @@ func alignmentSteer(idx, px, py, vx, vy, radius, maxSpeed, maxForce) {
     return [clamped[0], clamped[1], count]
 }
 
-func cohesionSteer(idx, px, py, vx, vy, radius, maxSpeed, maxForce) {
+function cohesionSteer(idx, px, py, vx, vy, radius, maxSpeed, maxForce) {
     sumX = 0.0
     sumY = 0.0
     count = 0
@@ -90,7 +90,7 @@ func cohesionSteer(idx, px, py, vx, vy, radius, maxSpeed, maxForce) {
     return [clamped[0], clamped[1], count]
 }
 
-func separationSteer(idx, px, py, vx, vy, sepRadius, maxSpeed, maxForce) {
+function separationSteer(idx, px, py, vx, vy, sepRadius, maxSpeed, maxForce) {
     sumX = 0.0
     sumY = 0.0
     count = 0
@@ -122,7 +122,7 @@ func separationSteer(idx, px, py, vx, vy, sepRadius, maxSpeed, maxForce) {
     return [clamped[0], clamped[1], count]
 }
 
-func stepFlock(px, py, vx, vy, radius, sepRadius, maxSpeed, maxForce, dt, wA, wC, wS) {
+function stepFlock(px, py, vx, vy, radius, sepRadius, maxSpeed, maxForce, dt, wA, wC, wS) {
     n = px.size()
     newVx = []
     newVy = []
@@ -155,7 +155,7 @@ func stepFlock(px, py, vx, vy, radius, sepRadius, maxSpeed, maxForce, dt, wA, wC
     }
 }
 
-func averageVelocityDiff(vx, vy) {
+function averageVelocityDiff(vx, vy) {
     total = 0.0
     pairs = 0
     i = 0
@@ -176,7 +176,7 @@ func averageVelocityDiff(vx, vy) {
     return total / pairs
 }
 
-func speedsBounded(vx, vy, maxSpeed) {
+function speedsBounded(vx, vy, maxSpeed) {
     i = 0
     while (i < vx.size()) {
         speed = m.Sqrt(vx[i] * vx[i] + vy[i] * vy[i])

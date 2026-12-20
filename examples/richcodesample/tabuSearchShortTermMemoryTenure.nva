@@ -6,7 +6,7 @@ print("=== Nevaarize Tabu Search Short Term Memory Tenure ===")
 
 failRef = [0]
 
-func check(cond, label, fails) {
+function check(cond, label, fails) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("  [FAIL]", label)
@@ -22,7 +22,7 @@ distMatrix = [
     [6, 5, 7, 4, 0]
 ]
 
-func cloneTour(tour) {
+function cloneTour(tour) {
     copy = []
     i = 0
     while (i < tour.size()) {
@@ -32,7 +32,7 @@ func cloneTour(tour) {
     return copy
 }
 
-func tourLength(tour, dist) {
+function tourLength(tour, dist) {
     n = tour.size()
     total = 0
     i = 0
@@ -45,7 +45,7 @@ func tourLength(tour, dist) {
     return total
 }
 
-func tabuKey(a, b) {
+function tabuKey(a, b) {
     lo = a
     hi = b
     if (lo > hi) {
@@ -55,7 +55,7 @@ func tabuKey(a, b) {
     return lo * 100 + hi
 }
 
-func isTabuMove(tabuMap, key, stepIndex) {
+function isTabuMove(tabuMap, key, stepIndex) {
     if (!tabuMap.has(key)) {
         return 0
     }
@@ -65,7 +65,7 @@ func isTabuMove(tabuMap, key, stepIndex) {
     return 0
 }
 
-func dfsOptimalTour(cur, depth, cost, dist, n, visited, bestRef) {
+function dfsOptimalTour(cur, depth, cost, dist, n, visited, bestRef) {
     if (depth == n) {
         total = cost + dist[cur][0]
         if (total < bestRef[0]) {
@@ -84,7 +84,7 @@ func dfsOptimalTour(cur, depth, cost, dist, n, visited, bestRef) {
     }
 }
 
-func bruteForceOptimalTour(dist, n) {
+function bruteForceOptimalTour(dist, n) {
     bestRef = [1000000]
     visited = []
     i = 0
@@ -97,7 +97,7 @@ func bruteForceOptimalTour(dist, n) {
     return bestRef[0]
 }
 
-func runTabuSearch(startTour, dist, maxSteps, tenure) {
+function runTabuSearch(startTour, dist, maxSteps, tenure) {
     tour = cloneTour(startTour)
     bestTour = cloneTour(tour)
     bestLen = tourLength(tour, dist)

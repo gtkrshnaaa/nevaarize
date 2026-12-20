@@ -21,7 +21,7 @@ import stdlib time as t
 print("=== Nevaarize Aho-Corasick Multi-Pattern Matching Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -31,7 +31,7 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func createAhoCorasick(maxNodes) {
+function createAhoCorasick(maxNodes) {
     nextTable = makeIntArray(maxNodes * 128, -1)
     failLink = makeIntArray(maxNodes, 0)
     dictLink = makeIntArray(maxNodes, 0)
@@ -41,7 +41,7 @@ func createAhoCorasick(maxNodes) {
     return [1, nextTable, failLink, dictLink, patMatch, nodeDepth, maxNodes]
 }
 
-func insertPattern(ac, patternStr, patternId) {
+function insertPattern(ac, patternStr, patternId) {
     nextTable = ac[1]
     patMatch = ac[4]
     nodeDepth = ac[5]
@@ -68,7 +68,7 @@ func insertPattern(ac, patternStr, patternId) {
     return cur
 }
 
-func buildAhoCorasickAutomaton(ac) {
+function buildAhoCorasickAutomaton(ac) {
     sz = ac[0]
     nextTable = ac[1]
     failLink = ac[2]
@@ -124,7 +124,7 @@ func buildAhoCorasickAutomaton(ac) {
     }
 }
 
-func searchAhoCorasick(ac, text, patternList) {
+function searchAhoCorasick(ac, text, patternList) {
     nextTable = ac[1]
     dictLink = ac[3]
     patMatch = ac[4]
@@ -160,7 +160,7 @@ func searchAhoCorasick(ac, text, patternList) {
     return matches
 }
 
-func runAhoCorasickTestCase(testNum, testName, patternList, text, expectedMatchCount, verifySamples) {
+function runAhoCorasickTestCase(testNum, testName, patternList, text, expectedMatchCount, verifySamples) {
     print("Running Test Case " + testNum + ": " + testName + "...")
 
     // Calculate maximum states needed: sum of pattern lengths + 10

@@ -1,6 +1,6 @@
 // Circle Circumcenter & Radius from 3 Non-Collinear Points
 
-func testCircleThreePoints() {
+function testCircleThreePoints() {
     // Points (0, 0), (4, 0), (0, 6) -> circumcenter (2, 3), rSq = 4 + 9 = 13
     ax = 0.0
     ay = 0.0

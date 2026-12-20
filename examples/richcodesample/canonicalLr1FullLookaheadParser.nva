@@ -3,7 +3,7 @@ import stdlib io as io
 // Canonical LR(1) parser with full 1-token lookahead
 // Grammar: 0: S -> C C, 1: C -> c C, 2: C -> d
 // Shift-reduce driver on pre-built LR(1) action/goto table
-func lr1Parse(tokens) {
+function lr1Parse(tokens) {
     // State stack & symbol stack
     states = [0]
     pos = 0

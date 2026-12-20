@@ -7,24 +7,24 @@ print("=== Nevaarize Simulated Annealing Adaptive Cooling Schedule ===")
 
 failRef = [0]
 
-func check(cond, label, fails) {
+function check(cond, label, fails) {
     if (!cond) {
         fails[0] = fails[0] + 1
         print("  [FAIL]", label)
     }
 }
 
-func nextRandom(state) {
+function nextRandom(state) {
     nextVal = (state[0] * 1103515245 + 12345) & 2147483647
     state[0] = nextVal
     return nextVal
 }
 
-func randUnit(state) {
+function randUnit(state) {
     return nextRandom(state) / 2147483647.0
 }
 
-func absFloat(v) {
+function absFloat(v) {
     if (v < 0.0) {
         return 0.0 - v
     }
@@ -34,7 +34,7 @@ func absFloat(v) {
 wellCenters = [-12, -3, 6, 14]
 wellOffsets = [1.2, 0.5, 0.0, 0.9]
 
-func energyAt(x) {
+function energyAt(x) {
     best = 1000000.0
     i = 0
     while (i < wellCenters.size()) {
@@ -48,11 +48,11 @@ func energyAt(x) {
     return best
 }
 
-func geometricCool(temp, factor) {
+function geometricCool(temp, factor) {
     return temp * factor
 }
 
-func adaptiveCool(temp, acceptanceRate) {
+function adaptiveCool(temp, acceptanceRate) {
     if (acceptanceRate < 0.30) {
         nextTemp = temp * 1.10
         if (nextTemp > 8.0) {
@@ -66,7 +66,7 @@ func adaptiveCool(temp, acceptanceRate) {
     return temp * 0.995
 }
 
-func runAnnealing(seedVal, scheduleMode, steps, startX) {
+function runAnnealing(seedVal, scheduleMode, steps, startX) {
     rng = [seedVal]
     x = startX
     currentEnergy = energyAt(x)

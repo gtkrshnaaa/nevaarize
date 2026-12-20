@@ -4,7 +4,7 @@
 
 print("=== Nevaarize Hilbert R-Tree Spatial Order ===")
 
-func hilbertKey(n, x, y) {
+function hilbertKey(n, x, y) {
     d = 0
     s = n / 2
     while (s >= 1) {

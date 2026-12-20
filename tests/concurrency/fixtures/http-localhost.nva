@@ -1,11 +1,11 @@
 import stdlib http as http
 import stdlib harness as h
 
-func handleHealth(req) {
+function handleHealth(req) {
     return "ok"
 }
 
-func handleEcho(req) {
+function handleEcho(req) {
     h.metricAdd("tsan_requests", 1)
     return http.Response(200, {"Content-Type": "application/json"}, {
         "path": req["path"],

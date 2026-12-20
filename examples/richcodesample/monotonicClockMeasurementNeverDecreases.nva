@@ -17,7 +17,7 @@ suiteStartTime = t.millis()
 
 // --- Sampling and Verification Utilities ---
 
-func sampleNanosBurst(sampleCount) {
+function sampleNanosBurst(sampleCount) {
     samples = []
     idx = 0
     while (idx < sampleCount) {
@@ -27,7 +27,7 @@ func sampleNanosBurst(sampleCount) {
     return samples
 }
 
-func sampleMillisBurst(sampleCount) {
+function sampleMillisBurst(sampleCount) {
     samples = []
     idx = 0
     while (idx < sampleCount) {
@@ -37,7 +37,7 @@ func sampleMillisBurst(sampleCount) {
     return samples
 }
 
-func evaluateMonotonicity(samples) {
+function evaluateMonotonicity(samples) {
     sampleCount = samples.size()
     if (sampleCount < 2) {
         return [0, 0, sampleCount, 0, 0, 0]
@@ -74,7 +74,7 @@ func evaluateMonotonicity(samples) {
     return [backwardCount, positiveCount, zeroCount, minDelta, maxDelta, totalElapsed]
 }
 
-func detectTickResolution(maxAttempts) {
+function detectTickResolution(maxAttempts) {
     initialTime = t.nanos()
     observedDelta = 0
     attempts = 0
@@ -92,11 +92,11 @@ func detectTickResolution(maxAttempts) {
 
 // --- Software Monotonic Filter (Defensive Monotonicity Guard) ---
 
-func createMonotonicFilter(initialTime) {
+function createMonotonicFilter(initialTime) {
     return [initialTime, 0, 0]
 }
 
-func filterSample(filter, rawTimestamp) {
+function filterSample(filter, rawTimestamp) {
     highestObserved = filter[0]
     backwardCorrections = filter[1]
     totalObservations = filter[2] + 1
@@ -117,21 +117,21 @@ func filterSample(filter, rawTimestamp) {
 
 // --- Lamport Distributed Logical Clock ---
 
-func createLamportClock(processId) {
+function createLamportClock(processId) {
     return [processId, 0]
 }
 
-func tickLamportClock(clock) {
+function tickLamportClock(clock) {
     clock[1] = clock[1] + 1
     return clock[1]
 }
 
-func sendLamportMessage(clock) {
+function sendLamportMessage(clock) {
     tickVal = tickLamportClock(clock)
     return [clock[0], tickVal]
 }
 
-func receiveLamportMessage(clock, msgTimestamp) {
+function receiveLamportMessage(clock, msgTimestamp) {
     currentVal = clock[1]
     if (msgTimestamp > currentVal) {
         currentVal = msgTimestamp
@@ -142,7 +142,7 @@ func receiveLamportMessage(clock, msgTimestamp) {
 
 // --- Active Workload Helper for Interval Verification ---
 
-func executeComputationWorkload(iterations) {
+function executeComputationWorkload(iterations) {
     checksum = 0
     workIdx = 0
     while (workIdx < iterations) {

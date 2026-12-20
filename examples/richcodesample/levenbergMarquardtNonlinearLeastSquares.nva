@@ -2,7 +2,7 @@ import stdlib io as io
 import stdlib math as math
 
 // Levenberg-Marquardt nonlinear least squares: fit y = a * exp(b * x)
-func lmFit(xs, ys, a0, b0, iters) {
+function lmFit(xs, ys, a0, b0, iters) {
     a = a0
     b = b0
     lam = 0.01

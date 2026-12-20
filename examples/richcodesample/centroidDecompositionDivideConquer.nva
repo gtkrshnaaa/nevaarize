@@ -1,6 +1,6 @@
 // Centroid Decomposition on a Tree
 
-func getSubtreeSizeCD(adj, u, p, removed, sz) {
+function getSubtreeSizeCD(adj, u, p, removed, sz) {
     sz[u] = 1
     i = 0
     while (i < adj[u].length) {
@@ -13,7 +13,7 @@ func getSubtreeSizeCD(adj, u, p, removed, sz) {
     }
 }
 
-func findCentroidCD(adj, u, p, totalSz, removed, sz) {
+function findCentroidCD(adj, u, p, totalSz, removed, sz) {
     i = 0
     while (i < adj[u].length) {
         v = adj[u][i]
@@ -25,7 +25,7 @@ func findCentroidCD(adj, u, p, totalSz, removed, sz) {
     return u
 }
 
-func buildCD(adj, u, cp, removed, sz, centParent) {
+function buildCD(adj, u, cp, removed, sz, centParent) {
     getSubtreeSizeCD(adj, u, -1, removed, sz)
     c = findCentroidCD(adj, u, -1, sz[u], removed, sz)
     centParent[c] = cp

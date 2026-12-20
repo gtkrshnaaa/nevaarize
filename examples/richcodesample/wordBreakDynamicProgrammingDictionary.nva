@@ -1,6 +1,6 @@
 // Word Break Dynamic Programming Dictionary (segmentation feasibility)
 
-func testWordBreak() {
+function testWordBreak() {
     // Sequence [1, 2, 3, 4], dict = {[1, 2], [3, 4]}
     s = [1, 2, 3, 4]
     n = s.length

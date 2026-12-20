@@ -1,2 +1,2 @@
 import "doesNotExistNested.nva" as gone
-func nestedOk() { return 1 }
+function nestedOk() { return 1 }

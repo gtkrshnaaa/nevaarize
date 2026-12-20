@@ -1,13 +1,13 @@
 // Damerau-Levenshtein Adjacent Transposition Distance
 
-func min2(a, b) {
+function min2(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func testDamerauLevenshtein() {
+function testDamerauLevenshtein() {
     // a = [1, 2, 3], b = [1, 3, 2] -> 1 adjacent transposition
     a = [1, 2, 3]
     b = [1, 3, 2]

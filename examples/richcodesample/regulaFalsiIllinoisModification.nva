@@ -1,6 +1,6 @@
 // Regula Falsi (False Position) with Illinois Modification
 
-func fIll(x) {
+function fIll(x) {
     return x * x * x - x - 2.0
 }
 

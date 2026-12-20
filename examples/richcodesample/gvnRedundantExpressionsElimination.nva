@@ -2,7 +2,7 @@ import stdlib io as io
 
 // Global Value Numbering (GVN) for redundant expression elimination
 // Exprs: [op, leftVN, rightVN]
-func gvnEliminate(exprs) {
+function gvnEliminate(exprs) {
     keys = []
     vns = []
     nextVn = 1

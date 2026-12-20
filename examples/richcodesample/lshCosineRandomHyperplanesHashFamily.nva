@@ -7,7 +7,7 @@ import stdlib math as m
 
 print("=== Nevaarize LSH Cosine Random Hyperplanes Hash Family ===")
 
-func check(cond, label) {
+function check(cond, label) {
     if (!cond) {
         print("  [FAIL]", label)
         return 1
@@ -15,7 +15,7 @@ func check(cond, label) {
     return 0
 }
 
-func makeHyperplanes(numPlanes, dims) {
+function makeHyperplanes(numPlanes, dims) {
     planes = []
     seed = 20260317
     p = 0
@@ -33,7 +33,7 @@ func makeHyperplanes(numPlanes, dims) {
     return planes
 }
 
-func dotPlane(plane, vec) {
+function dotPlane(plane, vec) {
     total = 0
     i = 0
     while (i < vec.size()) {
@@ -43,7 +43,7 @@ func dotPlane(plane, vec) {
     return total
 }
 
-func familySignatures(planes, vec, numFamilies, bitsPerFamily) {
+function familySignatures(planes, vec, numFamilies, bitsPerFamily) {
     sigs = []
     f = 0
     while (f < numFamilies) {
@@ -64,7 +64,7 @@ func familySignatures(planes, vec, numFamilies, bitsPerFamily) {
     return sigs
 }
 
-func matchingBits(sigA, sigB, bitsPerFamily) {
+function matchingBits(sigA, sigB, bitsPerFamily) {
     matches = 0
     f = 0
     while (f < sigA.size()) {
@@ -82,7 +82,7 @@ func matchingBits(sigA, sigB, bitsPerFamily) {
     return matches
 }
 
-func signatureKey(sigs, numFamilies) {
+function signatureKey(sigs, numFamilies) {
     key = ""
     f = 0
     while (f < numFamilies) {
@@ -92,7 +92,7 @@ func signatureKey(sigs, numFamilies) {
     return key
 }
 
-func addToIndex(index, docId, sigs, numFamilies) {
+function addToIndex(index, docId, sigs, numFamilies) {
     f = 0
     while (f < numFamilies) {
         bucketKey = "" + f + ":" + sigs[f]
@@ -107,7 +107,7 @@ func addToIndex(index, docId, sigs, numFamilies) {
     }
 }
 
-func queryIndex(index, querySigs, numFamilies) {
+function queryIndex(index, querySigs, numFamilies) {
     seen = {}
     result = []
     f = 0
@@ -130,7 +130,7 @@ func queryIndex(index, querySigs, numFamilies) {
     return result
 }
 
-func containsInt(arr, target) {
+function containsInt(arr, target) {
     i = 0
     while (i < arr.size()) {
         if (arr[i] == target) {

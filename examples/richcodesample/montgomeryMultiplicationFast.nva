@@ -1,13 +1,13 @@
 // Montgomery Multiplication Fast (R=256, N=193, N'=-N^-1 mod R = 63)
 
-func montReduce(t, n, nPrime, r) {
+function montReduce(t, n, nPrime, r) {
     m = ((t % r) * nPrime) % r
     u = (t + m * n) / r
     if (u >= n) { u = u - n }
     return u
 }
 
-func testMontgomery() {
+function testMontgomery() {
     n = 193
     r = 256
     // 193 * 63 = 12159 = 47*256 + 127 -> wait: 193 * 193 mod 256 = 129, let's check N' = 193?

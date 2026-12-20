@@ -1,6 +1,6 @@
 // CRC-16-CCITT Generator (poly 0x1021 = 4129)
 
-func computeCRC16CCITT(bytes) {
+function computeCRC16CCITT(bytes) {
     crc = 65535
     i = 0
     while (i < bytes.length) {

@@ -2,7 +2,7 @@ import stdlib orchestrator as orch
 import stdlib harness as h
 import stdlib system as sys
 
-func check(ok, label) {
+function check(ok, label) {
     if (ok) {
         print("[PASS]", label)
     } else {

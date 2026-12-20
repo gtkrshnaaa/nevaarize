@@ -1,6 +1,6 @@
 // Lyndon Factorization (Duval's Linear-Time Algorithm)
 
-func testDuvalLyndon() {
+function testDuvalLyndon() {
     // String [2, 1, 2, 1, 1] -> Lyndon words: [2], [1, 2], [1], [1] -> 4 factors
     s = [2, 1, 2, 1, 1]
     n = 5

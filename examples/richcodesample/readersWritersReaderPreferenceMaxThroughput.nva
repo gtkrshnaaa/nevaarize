@@ -3,7 +3,7 @@ suiteStartTime = t.millis()
 
 print("=== Nevaarize Readers Writers Reader Preference Suite ===")
 
-func removeAt(arr, idx) {
+function removeAt(arr, idx) {
     i = idx
     while (i < arr.size() - 1) {
         arr[i] = arr[i + 1]
@@ -15,7 +15,7 @@ func removeAt(arr, idx) {
 
 // Lock layout: 0 activeReaders, 1 activeWriters, 2 waitingReaders,
 // 3 waitingWriters, 4 granted flags, 5 reader bypass grants
-func createRwReaderLock(numProcs) {
+function createRwReaderLock(numProcs) {
     granted = []
     i = 0
     while (i < numProcs) {
@@ -25,7 +25,7 @@ func createRwReaderLock(numProcs) {
     return [0, 0, [], [], granted, 0]
 }
 
-func grantAllWaitingReadersReaderPref(lock) {
+function grantAllWaitingReadersReaderPref(lock) {
     q = lock[2]
     granted = lock[4]
     while (q.size() > 0) {
@@ -36,7 +36,7 @@ func grantAllWaitingReadersReaderPref(lock) {
     }
 }
 
-func grantNextWaitingWriterReaderPref(lock) {
+function grantNextWaitingWriterReaderPref(lock) {
     writers = lock[3]
     w = writers[0]
     removeAt(writers, 0)
@@ -45,7 +45,7 @@ func grantNextWaitingWriterReaderPref(lock) {
     granted[w] = 1
 }
 
-func rwAcquireReadReaderPref(lock, pid) {
+function rwAcquireReadReaderPref(lock, pid) {
     if (lock[1] > 0) {
         lock[2].push(pid)
         return 0
@@ -57,7 +57,7 @@ func rwAcquireReadReaderPref(lock, pid) {
     return 1
 }
 
-func rwAcquireWriteReaderPref(lock, pid) {
+function rwAcquireWriteReaderPref(lock, pid) {
     if (lock[1] == 0 && lock[0] == 0) {
         lock[1] = 1
         return 1
@@ -66,7 +66,7 @@ func rwAcquireWriteReaderPref(lock, pid) {
     return 0
 }
 
-func rwReleaseReadReaderPref(lock) {
+function rwReleaseReadReaderPref(lock) {
     lock[0] = lock[0] - 1
     if (lock[0] == 0) {
         if (lock[2].size() > 0) {
@@ -77,7 +77,7 @@ func rwReleaseReadReaderPref(lock) {
     }
 }
 
-func rwReleaseWriteReaderPref(lock) {
+function rwReleaseWriteReaderPref(lock) {
     lock[1] = 0
     if (lock[2].size() > 0) {
         grantAllWaitingReadersReaderPref(lock)
@@ -86,7 +86,7 @@ func rwReleaseWriteReaderPref(lock) {
     }
 }
 
-func createReaderWorld(numProcs, procTypes, requestsPerProc, csHolds, startDelays) {
+function createReaderWorld(numProcs, procTypes, requestsPerProc, csHolds, startDelays) {
     pc = []
     remaining = []
     csHoldCurrent = []
@@ -109,7 +109,7 @@ func createReaderWorld(numProcs, procTypes, requestsPerProc, csHolds, startDelay
 }
 
 // Internal states: 0 idle, 2 waiting grant, 3 critical section, 4 done
-func rwReaderPrefStep(lock, world, pid, tick) {
+function rwReaderPrefStep(lock, world, pid, tick) {
     pType = world[0]
     pc = world[1]
     remaining = world[2]
@@ -191,7 +191,7 @@ func rwReaderPrefStep(lock, world, pid, tick) {
     return 0
 }
 
-func runReaderPrefSimulation(numProcs, procTypes, requestsPerProc, csHolds, startDelays) {
+function runReaderPrefSimulation(numProcs, procTypes, requestsPerProc, csHolds, startDelays) {
     lock = createRwReaderLock(numProcs)
     world = createReaderWorld(numProcs, procTypes, requestsPerProc, csHolds, startDelays)
     pc = world[1]

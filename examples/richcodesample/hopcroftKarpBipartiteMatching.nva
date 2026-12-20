@@ -14,7 +14,7 @@ import stdlib time as t
 print("=== Nevaarize Hopcroft-Karp Bipartite Matching Algorithm Suite ===")
 globalStartTime = t.millis()
 
-func makeIntArray(sz, fillVal) {
+function makeIntArray(sz, fillVal) {
     arr = []
     i = 0
     while (i < sz) {
@@ -24,14 +24,14 @@ func makeIntArray(sz, fillVal) {
     return arr
 }
 
-func minInt(a, b) {
+function minInt(a, b) {
     if (a < b) {
         return a
     }
     return b
 }
 
-func createBipartiteGraph(nLeft, nRight) {
+function createBipartiteGraph(nLeft, nRight) {
     adj = []
     i = 0
     while (i < nLeft) {
@@ -41,12 +41,12 @@ func createBipartiteGraph(nLeft, nRight) {
     return [nLeft, nRight, adj]
 }
 
-func addBipartiteEdge(graph, u, v) {
+function addBipartiteEdge(graph, u, v) {
     adj = graph[2]
     adj[u].push(v)
 }
 
-func hopcroftKarpBfs(graph, pairU, pairV, dist) {
+function hopcroftKarpBfs(graph, pairU, pairV, dist) {
     nLeft = graph[0]
     adj = graph[2]
     queue = []
@@ -92,7 +92,7 @@ func hopcroftKarpBfs(graph, pairU, pairV, dist) {
     return distDummy != infDist
 }
 
-func hopcroftKarpDfs(graph, u, pairU, pairV, dist, distDummy) {
+function hopcroftKarpDfs(graph, u, pairU, pairV, dist, distDummy) {
     infDist = 1000000000
     adj = graph[2]
     edges = adj[u]
@@ -124,7 +124,7 @@ func hopcroftKarpDfs(graph, u, pairU, pairV, dist, distDummy) {
     return false
 }
 
-func solveMaxBipartiteMatching(graph) {
+function solveMaxBipartiteMatching(graph) {
     nLeft = graph[0]
     nRight = graph[1]
 
@@ -152,7 +152,7 @@ func solveMaxBipartiteMatching(graph) {
 }
 
 // Compute Minimum Vertex Cover via alternating path reachability
-func computeMinVertexCover(graph, pairU, pairV) {
+function computeMinVertexCover(graph, pairU, pairV) {
     nLeft = graph[0]
     nRight = graph[1]
     adj = graph[2]
@@ -215,7 +215,7 @@ func computeMinVertexCover(graph, pairU, pairV) {
 }
 
 // Compute Maximum Independent Set via Gallai identity
-func computeMaxIndependentSet(graph, coverU, coverV) {
+function computeMaxIndependentSet(graph, coverU, coverV) {
     nLeft = graph[0]
     nRight = graph[1]
 
@@ -256,7 +256,7 @@ func computeMaxIndependentSet(graph, coverU, coverV) {
     return [indepSize, indepU, indepV]
 }
 
-func verifyMatchingValidity(graph, pairU, pairV, expectedSize) {
+function verifyMatchingValidity(graph, pairU, pairV, expectedSize) {
     nLeft = graph[0]
     nRight = graph[1]
     adj = graph[2]
@@ -301,7 +301,7 @@ func verifyMatchingValidity(graph, pairU, pairV, expectedSize) {
     return countU == expectedSize and countV == expectedSize
 }
 
-func verifyVertexCoverValidity(graph, coverU, coverV) {
+function verifyVertexCoverValidity(graph, coverU, coverV) {
     nLeft = graph[0]
     nRight = graph[1]
     adj = graph[2]
@@ -338,7 +338,7 @@ func verifyVertexCoverValidity(graph, coverU, coverV) {
     return true
 }
 
-func verifyIndependentSetValidity(graph, indepU, indepV) {
+function verifyIndependentSetValidity(graph, indepU, indepV) {
     nLeft = graph[0]
     nRight = graph[1]
     adj = graph[2]

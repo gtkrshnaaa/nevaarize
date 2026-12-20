@@ -1,7 +1,7 @@
 import stdlib io as io
 
 // VM call stack activation record (frame) manager: pushFrame, popFrame, local access
-func pushFrame(frames, retIp, nLocals) {
+function pushFrame(frames, retIp, nLocals) {
     locals = []
     i = 0
     while (i < nLocals) {
@@ -11,17 +11,17 @@ func pushFrame(frames, retIp, nLocals) {
     frames.push([retIp, locals])
 }
 
-func setLocal(frames, idx, val) {
+function setLocal(frames, idx, val) {
     top = frames.length() - 1
     frames[top][1][idx] = val
 }
 
-func getLocal(frames, idx) {
+function getLocal(frames, idx) {
     top = frames.length() - 1
     return frames[top][1][idx]
 }
 
-func popFrame(frames) {
+function popFrame(frames) {
     f = frames.pop()
     return f[0]
 }

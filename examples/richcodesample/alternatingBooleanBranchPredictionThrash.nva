@@ -17,15 +17,15 @@ suiteStartTime = t.millis()
 
 // --- Predictor Models ---
 
-func createOneBitPredictor(initialState) {
+function createOneBitPredictor(initialState) {
     return [initialState, 0, 0, 0]
 }
 
-func predictOneBit(pred) {
+function predictOneBit(pred) {
     return pred[0]
 }
 
-func updateOneBit(pred, actualOutcome) {
+function updateOneBit(pred, actualOutcome) {
     predState = pred[0]
     totalCount = pred[1] + 1
     correctCount = pred[2]
@@ -45,7 +45,7 @@ func updateOneBit(pred, actualOutcome) {
     return pred
 }
 
-func runOneBitSequence(initialState, condArr) {
+function runOneBitSequence(initialState, condArr) {
     pred = createOneBitPredictor(initialState)
     arrLen = condArr.size()
     seqIdx = 0
@@ -56,7 +56,7 @@ func runOneBitSequence(initialState, condArr) {
     return pred
 }
 
-func createBimodalPredictor(initialCounter) {
+function createBimodalPredictor(initialCounter) {
     counterVal = initialCounter
     if (counterVal < 0) {
         counterVal = 0
@@ -67,14 +67,14 @@ func createBimodalPredictor(initialCounter) {
     return [counterVal, 0, 0, 0]
 }
 
-func predictBimodal(pred) {
+function predictBimodal(pred) {
     if (pred[0] >= 2) {
         return true
     }
     return false
 }
 
-func updateBimodal(pred, actualOutcome) {
+function updateBimodal(pred, actualOutcome) {
     counterVal = pred[0]
     totalCount = pred[1] + 1
     correctCount = pred[2]
@@ -108,7 +108,7 @@ func updateBimodal(pred, actualOutcome) {
     return pred
 }
 
-func runBimodalSequence(initialCounter, condArr) {
+function runBimodalSequence(initialCounter, condArr) {
     pred = createBimodalPredictor(initialCounter)
     arrLen = condArr.size()
     seqIdx = 0
@@ -119,7 +119,7 @@ func runBimodalSequence(initialCounter, condArr) {
     return pred
 }
 
-func createGsharePredictor(historyBits, initialCounterVal) {
+function createGsharePredictor(historyBits, initialCounterVal) {
     tableSize = 1
     bitIdx = 0
     while (bitIdx < historyBits) {
@@ -138,7 +138,7 @@ func createGsharePredictor(historyBits, initialCounterVal) {
     return [historyBits, tableMask, 0, phtTable, 0, 0, 0]
 }
 
-func predictGshare(pred, branchPc) {
+function predictGshare(pred, branchPc) {
     tableMask = pred[1]
     ghrVal = pred[2]
     phtTable = pred[3]
@@ -149,7 +149,7 @@ func predictGshare(pred, branchPc) {
     return false
 }
 
-func updateGshare(pred, branchPc, actualOutcome) {
+function updateGshare(pred, branchPc, actualOutcome) {
     tableMask = pred[1]
     ghrVal = pred[2]
     phtTable = pred[3]
@@ -195,7 +195,7 @@ func updateGshare(pred, branchPc, actualOutcome) {
     return pred
 }
 
-func runGshareSequence(pred, branchPc, condArr) {
+function runGshareSequence(pred, branchPc, condArr) {
     arrLen = condArr.size()
     seqIdx = 0
     while (seqIdx < arrLen) {
@@ -207,7 +207,7 @@ func runGshareSequence(pred, branchPc, condArr) {
 
 // --- Pattern Generators ---
 
-func generateMonotonePattern(patternLength, boolVal) {
+function generateMonotonePattern(patternLength, boolVal) {
     pattern = []
     idx = 0
     while (idx < patternLength) {
@@ -217,7 +217,7 @@ func generateMonotonePattern(patternLength, boolVal) {
     return pattern
 }
 
-func generateAlternatingPattern(patternLength) {
+function generateAlternatingPattern(patternLength) {
     pattern = []
     idx = 0
     while (idx < patternLength) {
@@ -231,7 +231,7 @@ func generateAlternatingPattern(patternLength) {
     return pattern
 }
 
-func generatePeriodicPattern(patternLength, periodSize, trueCount) {
+function generatePeriodicPattern(patternLength, periodSize, trueCount) {
     pattern = []
     idx = 0
     while (idx < patternLength) {
@@ -246,7 +246,7 @@ func generatePeriodicPattern(patternLength, periodSize, trueCount) {
     return pattern
 }
 
-func generatePrimeHarmonicPattern(patternLength, primeA, primeB) {
+function generatePrimeHarmonicPattern(patternLength, primeA, primeB) {
     pattern = []
     idx = 0
     while (idx < patternLength) {
@@ -262,7 +262,7 @@ func generatePrimeHarmonicPattern(patternLength, primeA, primeB) {
     return pattern
 }
 
-func generateDeterministicLfsrPattern(patternLength, initialSeed) {
+function generateDeterministicLfsrPattern(patternLength, initialSeed) {
     pattern = []
     lfsrState = initialSeed
     if (lfsrState == 0) {
@@ -285,7 +285,7 @@ func generateDeterministicLfsrPattern(patternLength, initialSeed) {
     return pattern
 }
 
-func generateBiasedPattern(patternLength, biasPercentage) {
+function generateBiasedPattern(patternLength, biasPercentage) {
     pattern = []
     idx = 0
     while (idx < patternLength) {
@@ -302,7 +302,7 @@ func generateBiasedPattern(patternLength, biasPercentage) {
 
 // --- Native VM Branch Kernels ---
 
-func executeSimpleBranchThrash(condArr) {
+function executeSimpleBranchThrash(condArr) {
     arrLen = condArr.size()
     accumulator = 0
     trueBranches = 0
@@ -321,7 +321,7 @@ func executeSimpleBranchThrash(condArr) {
     return [accumulator, trueBranches, falseBranches]
 }
 
-func executeCorrelatedNestedBranchThrash(outerArr, innerArr) {
+function executeCorrelatedNestedBranchThrash(outerArr, innerArr) {
     totalItems = outerArr.size()
     countTT = 0
     countTF = 0
@@ -352,7 +352,7 @@ func executeCorrelatedNestedBranchThrash(outerArr, innerArr) {
     return [checksum, countTT, countTF, countFT, countFF]
 }
 
-func executeChainedMultiConditionThrash(condArrA, condArrB, condArrC) {
+function executeChainedMultiConditionThrash(condArrA, condArrB, condArrC) {
     totalItems = condArrA.size()
     branchOneCount = 0
     branchTwoCount = 0
@@ -379,7 +379,7 @@ func executeChainedMultiConditionThrash(condArrA, condArrB, condArrC) {
     return [checksum, branchOneCount, branchTwoCount, branchThreeCount, branchDefaultCount]
 }
 
-func executeDependentFeedbackLoopThrash(stepLimit, initialSeed) {
+function executeDependentFeedbackLoopThrash(stepLimit, initialSeed) {
     currVal = initialSeed
     takenCount = 0
     notTakenCount = 0

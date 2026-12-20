@@ -5,7 +5,7 @@ print("=== Nevaarize Octree Color Quantization Leaf Reduction ===")
 
 failures = 0
 
-func addOctreeNode(tr, depth) {
+function addOctreeNode(tr, depth) {
     idx = tr[0].size()
     tr[0].push([-1, -1, -1, -1, -1, -1, -1, -1])
     tr[1].push(0)
@@ -17,13 +17,13 @@ func addOctreeNode(tr, depth) {
     return idx
 }
 
-func createOctree() {
+function createOctree() {
     tr = [[], [], [], [], [], [], [], [0]]
     addOctreeNode(tr, 0)
     return tr
 }
 
-func insertColorNode(tr, nodeIdx, r, g, b, depth, powVal) {
+function insertColorNode(tr, nodeIdx, r, g, b, depth, powVal) {
     if (depth == 8) {
         if (tr[1][nodeIdx] == 0) {
             tr[1][nodeIdx] = 1
@@ -47,11 +47,11 @@ func insertColorNode(tr, nodeIdx, r, g, b, depth, powVal) {
     return insertColorNode(tr, child, r, g, b, depth + 1, powVal / 2)
 }
 
-func insertColor(tr, r, g, b) {
+function insertColor(tr, r, g, b) {
     return insertColorNode(tr, 0, r, g, b, 0, 128)
 }
 
-func nodeHasLeafChild(tr, idx) {
+function nodeHasLeafChild(tr, idx) {
     ch = tr[0][idx]
     k = 0
     while (k < 8) {
@@ -62,7 +62,7 @@ func nodeHasLeafChild(tr, idx) {
     return 0
 }
 
-func deepestReducibleParent(tr) {
+function deepestReducibleParent(tr) {
     bestIdx = -1
     bestDepth = -1
     i = 0
@@ -78,7 +78,7 @@ func deepestReducibleParent(tr) {
     return [bestIdx, bestDepth]
 }
 
-func collapseTreeNode(tr, idx) {
+function collapseTreeNode(tr, idx) {
     ch = tr[0][idx]
     cntSum = 0
     sumR = 0
@@ -107,7 +107,7 @@ func collapseTreeNode(tr, idx) {
     return 1
 }
 
-func reduceOctree(tr, maxColors) {
+function reduceOctree(tr, maxColors) {
     guard = 0
     while (tr[7][0] > maxColors && guard < 16) {
         info = deepestReducibleParent(tr)
@@ -128,7 +128,7 @@ func reduceOctree(tr, maxColors) {
     return tr[7][0]
 }
 
-func collectLeaves(tr) {
+function collectLeaves(tr) {
     leaves = []
     stack = [0]
     guard = 0
@@ -153,7 +153,7 @@ func collectLeaves(tr) {
     return leaves
 }
 
-func paletteFromLeaves(tr, leaves) {
+function paletteFromLeaves(tr, leaves) {
     palette = []
     i = 0
     while (i < leaves.size()) {
@@ -165,7 +165,7 @@ func paletteFromLeaves(tr, leaves) {
     return palette
 }
 
-func totalLeafCount(tr, leaves) {
+function totalLeafCount(tr, leaves) {
     total = 0
     i = 0
     while (i < leaves.size()) {
@@ -175,7 +175,7 @@ func totalLeafCount(tr, leaves) {
     return total
 }
 
-func paletteMatches(palette, expected) {
+function paletteMatches(palette, expected) {
     if (palette.size() != expected.size()) { return 0 }
     i = 0
     while (i < palette.size()) {
@@ -190,7 +190,7 @@ func paletteMatches(palette, expected) {
     return 1
 }
 
-func paletteContains(palette, color) {
+function paletteContains(palette, color) {
     i = 0
     while (i < palette.size()) {
         if (palette[i][0] == color[0] && palette[i][1] == color[1] && palette[i][2] == color[2]) {
