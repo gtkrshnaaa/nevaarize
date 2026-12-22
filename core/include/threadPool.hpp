@@ -37,9 +37,18 @@ public:
         if (!task) return false;
         {
             std::unique_lock<std::mutex> lock(queueMutex);
-            notFull.wait(lock, [this]() {
-                return maxQueueSize == 0 || tasks.size() < maxQueueSize || stopping;
-            });
+            if (threadPoolWorkerContext) {
+                while (!stopping && maxQueueSize != 0 && tasks.size() >= maxQueueSize) {
+                    lock.unlock();
+                    ensureDeadlockRelief();
+                    std::this_thread::yield();
+                    lock.lock();
+                }
+            } else {
+                notFull.wait(lock, [this]() {
+                    return maxQueueSize == 0 || tasks.size() < maxQueueSize || stopping;
+                });
+            }
             tasks.push_back(std::move(task));
         }
         condition.notify_one();
@@ -112,6 +121,7 @@ public:
 
 private:
     static constexpr size_t MAX_OVERFLOW_WORKERS = 1024;
+    inline static thread_local bool threadPoolWorkerContext = false;
 
     ThreadPool()
         : maxQueueSize(nevaarize::maxAsyncQueueLimit()) {}
@@ -129,12 +139,15 @@ private:
     }
 
     void executeTask(ThreadPoolTask& task) {
+        bool previousWorkerContext = threadPoolWorkerContext;
+        threadPoolWorkerContext = true;
         activeWorkers.fetch_add(1, std::memory_order_acq_rel);
         try {
             task();
         } catch (...) {
         }
         activeWorkers.fetch_sub(1, std::memory_order_acq_rel);
+        threadPoolWorkerContext = previousWorkerContext;
     }
 
     void workerLoop() {

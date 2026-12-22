@@ -1,0 +1,43 @@
+// EXPECT_EXACT_OUT:
+// | 2656
+
+import stdlib system as sys
+
+sys.setEnv("NEVAARIZE_MAX_ASYNC_QUEUE", "1")
+
+async function child(x) {
+    return x + 1
+}
+
+async function parent(i) {
+    tasks = []
+    j = 0
+    while (j < 4) {
+        tasks.push(child(j))
+        j = j + 1
+    }
+    total = 0
+    k = 0
+    while (k < 4) {
+        value = await tasks[k]
+        total = total + value
+        k = k + 1
+    }
+    return total + i
+}
+
+handles = []
+limit = 64
+i = 0
+while (i < limit) {
+    handles.push(parent(i))
+    i = i + 1
+}
+total = 0
+j = 0
+while (j < limit) {
+    value = await handles[j]
+    total = total + value
+    j = j + 1
+}
+print(total)
