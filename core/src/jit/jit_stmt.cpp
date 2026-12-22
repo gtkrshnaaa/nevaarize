@@ -3651,8 +3651,19 @@ void JIT::compileReturn(const AST& ast, NodeIndex idx) {
         emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_pop_frames_for_rbp));
         buf.emit8(0xFF); buf.emit8(0xD0);
         if (compilingStandaloneFn) {
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_exit_call));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            const int64_t depthTls = jit_call_depth_tls_offset();
+            buf.emit8(0x64); buf.emit8(0x48); buf.emit8(0x8B); // mov rcx, fs:[depth]
+            buf.emit8(0x0C); buf.emit8(0x25);
+            buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(depthTls)));
+            buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC9); // test rcx, rcx
+            buf.emit8(0x0F); buf.emit8(0x8E); // jle skip
+            size_t skipPatch = buf.getOffset(); buf.emit32(0);
+            buf.emit8(0x48); buf.emit8(0xFF); buf.emit8(0xC9); // dec rcx
+            buf.emit8(0x64); buf.emit8(0x48); buf.emit8(0x89); // mov fs:[depth], rcx
+            buf.emit8(0x0C); buf.emit8(0x25);
+            buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(depthTls)));
+            size_t doneOffset = buf.getOffset();
+            buf.patch32(skipPatch, static_cast<uint32_t>(doneOffset - (skipPatch + 4)));
         }
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
         buf.emit8(0x5B); // pop rbx

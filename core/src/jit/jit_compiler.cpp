@@ -1591,18 +1591,50 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
 
     emitPrologue();
 
-    // Enforce bounded call stack depth while preserving ABI arg registers RDI/RSI
-    buf.emit8(0x57); // push rdi
-    buf.emit8(0x56); // push rsi
-    buf.emit8(0x53); // push rbx
-    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_enter_call));
+    // Inline bounded call stack depth guard preserving ABI arg registers RDI/RSI.
+    const int64_t depthTls = jit_call_depth_tls_offset();
+    const int64_t maxDepthTls = jit_dynamic_max_depth_tls_offset();
+    const int64_t stackLimitTls = jit_stack_limit_low_tls_offset();
+    auto emitTlsLoad = [&](X64Reg reg, int64_t offset) {
+        uint8_t regBits = static_cast<uint8_t>(reg) & 0x7;
+        buf.emit8(0x64); buf.emit8(0x48); buf.emit8(0x8B);
+        buf.emit8(static_cast<uint8_t>(0x04 | (regBits << 3)));
+        buf.emit8(0x25);
+        buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(offset)));
+    };
+    auto emitTlsStore = [&](X64Reg reg, int64_t offset) {
+        uint8_t regBits = static_cast<uint8_t>(reg) & 0x7;
+        buf.emit8(0x64); buf.emit8(0x48); buf.emit8(0x89);
+        buf.emit8(static_cast<uint8_t>(0x04 | (regBits << 3)));
+        buf.emit8(0x25);
+        buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(offset)));
+    };
+    emitTlsLoad(X64Reg::RAX, depthTls);
+    buf.emit8(0x48); buf.emit8(0xFF); buf.emit8(0xC0); // inc rax
+    emitTlsStore(X64Reg::RAX, depthTls);
+    emitTlsLoad(X64Reg::RCX, maxDepthTls);
+    buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xC8); // cmp rax, rcx
+    buf.emit8(0x0F); buf.emit8(0x8F); // jg slow depth overflow
+    size_t depthSlowPatch = buf.getOffset(); buf.emit32(0);
+    emitTlsLoad(X64Reg::RCX, stackLimitTls);
+    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC9); // test rcx, rcx
+    buf.emit8(0x0F); buf.emit8(0x84); // jz stack check ok
+    size_t stackSkipPatch = buf.getOffset(); buf.emit32(0);
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE8); // mov rax, rbp
+    buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xC8); // cmp rax, rcx
+    buf.emit8(0x0F); buf.emit8(0x8E); // jle slow stack overflow
+    size_t stackSlowPatch = buf.getOffset(); buf.emit32(0);
+    size_t stackOkOffset = buf.getOffset();
+    buf.patch32(stackSkipPatch, static_cast<uint32_t>(stackOkOffset - (stackSkipPatch + 4)));
+    buf.emit8(0xE9); // jmp guard complete
+    size_t guardDonePatch = buf.getOffset(); buf.emit32(0);
+    size_t slowOffset = buf.getOffset();
+    buf.patch32(depthSlowPatch, static_cast<uint32_t>(slowOffset - (depthSlowPatch + 4)));
+    buf.patch32(stackSlowPatch, static_cast<uint32_t>(slowOffset - (stackSlowPatch + 4)));
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_call_depth_overflow));
     buf.emit8(0xFF); buf.emit8(0xD0);
-    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-    buf.emit8(0x5B); // pop rbx
-    buf.emit8(0x5E); // pop rsi
-    buf.emit8(0x5F); // pop rdi
+    size_t guardDoneOffset = buf.getOffset();
+    buf.patch32(guardDonePatch, static_cast<uint32_t>(guardDoneOffset - (guardDonePatch + 4)));
 
     // Copy interleaved (val, type) argument buffer [rdi + 16*i] into local parameter slots
     for (size_t i = 0; i < info.paramNames.size(); ++i) {
@@ -1742,11 +1774,34 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
     int32_t retSlot = allocateStackSlot();
     int32_t retTypeSlot = retSlot + 8;
 
-    // Preserve caller-saved registers across call boundary
-    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); // push rax, rcx, rdx
-    buf.emit8(0x56); buf.emit8(0x57);                   // push rsi, rdi
-    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51); // push r8, r9
-    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53); // push r10, r11
+    // Preserve only caller-saved registers that currently hold live values.
+    struct SavedReg { X64Reg reg; uint8_t pushLow; uint8_t popLow; bool rex; };
+    static constexpr SavedReg callerSaved[] = {
+        {X64Reg::RAX, 0x50, 0x58, false},
+        {X64Reg::RCX, 0x51, 0x59, false},
+        {X64Reg::RDX, 0x52, 0x5A, false},
+        {X64Reg::RSI, 0x56, 0x5E, false},
+        {X64Reg::RDI, 0x57, 0x5F, false},
+        {X64Reg::R8,  0x50, 0x58, true},
+        {X64Reg::R9,  0x51, 0x59, true},
+        {X64Reg::R10, 0x52, 0x5A, true},
+        {X64Reg::R11, 0x53, 0x5B, true},
+    };
+    std::vector<SavedReg> savedRegs;
+    for (const SavedReg& candidate : callerSaved) {
+        int idx = static_cast<int>(candidate.reg);
+        if (regInUse[idx] && !regPinned[idx]) {
+            savedRegs.push_back(candidate);
+        }
+    }
+    for (const SavedReg& saved : savedRegs) {
+        if (saved.rex) buf.emit8(0x41);
+        buf.emit8(saved.pushLow);
+    }
+    const bool needsPadding = (savedRegs.size() % 2) == 0;
+    if (needsPadding) {
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08); // sub rsp, 8
+    }
 
     if (!funcInfo.isAsync) {
         if (argCount > 0) {
@@ -1758,16 +1813,9 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
             buf.emit8(0x31); buf.emit8(0xF6); // xor esi, esi
         }
 
-        buf.emit8(0x53); // push rbx
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
         buf.emit8(0xE8); // call rel32
         funcInfo.callPatches.push_back(buf.getOffset());
         buf.emit32(0);
-
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-        buf.emit8(0x5B); // pop rbx
 
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85); // mov [rbp + retSlot], rax
         buf.emit32(static_cast<uint32_t>(retSlot));
@@ -1788,15 +1836,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
             buf.emit8(0x31); buf.emit8(0xD2); // xor edx, edx
         }
 
-        buf.emit8(0x53); // push rbx
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
         emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_async_spawn_multi));
         buf.emit8(0xFF); buf.emit8(0xD0);
-
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-        buf.emit8(0x5B); // pop rbx
 
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
         buf.emit32(static_cast<uint32_t>(retSlot));
@@ -1805,15 +1846,13 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
         buf.emit32(10); // ASYNC_HANDLE
     }
 
-    // Restore caller-saved registers
-    buf.emit8(0x41); buf.emit8(0x5B); // pop r11
-    buf.emit8(0x41); buf.emit8(0x5A); // pop r10
-    buf.emit8(0x41); buf.emit8(0x59); // pop r9
-    buf.emit8(0x41); buf.emit8(0x58); // pop r8
-    buf.emit8(0x5F); buf.emit8(0x5E); // pop rdi, rsi
-    buf.emit8(0x5A); // pop rdx
-    buf.emit8(0x59); // pop rcx
-    buf.emit8(0x58); // pop rax
+    if (needsPadding) {
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
+    }
+    for (auto it = savedRegs.rbegin(); it != savedRegs.rend(); ++it) {
+        if (it->rex) buf.emit8(0x41);
+        buf.emit8(it->popLow);
+    }
 
     JITValue finalRes;
     finalRes.valueReg = allocateReg();

@@ -776,6 +776,34 @@ extern "C" void jit_exit_call() {
     }
 }
 
+extern "C" [[noreturn]] void jit_call_depth_overflow() {
+    JITExecutionGuard guard;
+    if (jit_call_depth > 0) {
+        jit_call_depth--;
+    }
+    void* err = jit_alloc_immortal_string("Maximum call stack depth exceeded");
+    jit_throw_from_runtime(reinterpret_cast<int64_t>(err), 4);
+    std::abort();
+}
+
+int64_t jit_call_depth_tls_offset() {
+    uintptr_t address = reinterpret_cast<uintptr_t>(&jit_call_depth);
+    uintptr_t threadPointer = reinterpret_cast<uintptr_t>(__builtin_thread_pointer());
+    return static_cast<int64_t>(address - threadPointer);
+}
+
+int64_t jit_dynamic_max_depth_tls_offset() {
+    uintptr_t address = reinterpret_cast<uintptr_t>(&jit_dynamic_max_depth);
+    uintptr_t threadPointer = reinterpret_cast<uintptr_t>(__builtin_thread_pointer());
+    return static_cast<int64_t>(address - threadPointer);
+}
+
+int64_t jit_stack_limit_low_tls_offset() {
+    uintptr_t address = reinterpret_cast<uintptr_t>(&jit_stack_limit_low);
+    uintptr_t threadPointer = reinterpret_cast<uintptr_t>(__builtin_thread_pointer());
+    return static_cast<int64_t>(address - threadPointer);
+}
+
 // Structure to track heap-allocated arrays in JIT
 // Trailing elemTypes byte array follows data[capacity] inside the same GC allocation.
 
