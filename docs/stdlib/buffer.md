@@ -25,9 +25,10 @@ import stdlib buffer as b
 
 ## Memory Limits
 
-- `NEVAARIZE_BUFFER_MAX_BYTES` caps a single buffer. Default is `0` (unlimited).
-- `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES` caps aggregate reserved capacity. Default is `0` (unlimited).
-- `NEVAARIZE_MAX_HANDLES` caps live buffer handles. Default is `0` (unlimited).
+- `NEVAARIZE_BUFFER_MAX_BYTES` caps a single buffer. Smart default derives `8 MiB..512 MiB` from realtime memory headroom; explicit `0` is unlimited.
+- `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES` caps aggregate reserved capacity. Smart default derives `8 MiB..512 MiB` from the same budget; explicit `0` is unlimited.
+- `NEVAARIZE_MAX_HANDLES` caps live buffer handles. Smart default derives `1024..65536` from memory headroom; explicit `0` is unlimited.
+- `NEVAARIZE_SMART_LIMITS=0` restores legacy static defaults, where the three limits above default to unlimited.
 - Geometry growth doubles capacity until the cap, avoiding quadratic append cost.
 - Buffer content lives outside the GC heap and is released deterministically by `free(handle)` or process exit.
 

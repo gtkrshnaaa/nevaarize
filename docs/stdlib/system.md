@@ -47,9 +47,10 @@ File handles are opaque positive integers. All read and write operations preserv
 
 ## Resource Policy
 
-- `NEVAARIZE_MAX_HANDLES` limits live file handles when non-zero; the default is unlimited.
-- `NEVAARIZE_MAX_MEMORY_BYTES` limits tracked GC heap bytes when non-zero; the default derives from the container cgroup memory limit when present.
-- `NEVAARIZE_WORKER_MEMORY_BYTES` optionally sets an address-space limit for worker children; the default inherits the container cgroup budget.
+- `NEVAARIZE_MAX_HANDLES` limits live file handles when non-zero; the smart default derives `1024..65536` from memory headroom and explicit `0` is unlimited.
+- `NEVAARIZE_MAX_MEMORY_BYTES` limits tracked GC heap bytes when non-zero; the smart default derives from realtime cgroup or host headroom with a safety reserve.
+- `NEVAARIZE_WORKER_MEMORY_BYTES` optionally sets an address-space limit for worker children; the smart default derives `64 MiB..4 GiB` from memory headroom (`0` disables).
+- `NEVAARIZE_SMART_LIMITS=0` restores legacy static defaults, and `system.setEnv` refreshes the resource budget immediately after a successful environment update.
 
 ## Example
 

@@ -183,8 +183,8 @@
 <ul>
   <li><strong>Division by zero or signed integer overflow</strong>: guard divisors and handle <code>INT64_MIN / -1</code> and <code>INT64_MIN % -1</code>. Arithmetic failures raise deterministic, catchable errors.</li>
   <li><strong>Maximum call stack depth exceeded</strong>: reduce recursion or nesting, or raise the relevant <code>NEVAARIZE_*</code> policy limit when safe. Both the JIT call-depth guard and the evaluator native stack guard fail closed with a catchable error instead of crashing.</li>
-  <li><strong>Out of memory</strong>: set <code>NEVAARIZE_MAX_MEMORY_BYTES</code> to an explicit heap budget and reduce live container sizes. OOM raises a catchable runtime error; allocation failure does not produce silent corruption.</li>
-  <li><strong>JSON, buffer, handle, or HTTP limits</strong>: adjust the matching <code>NEVAARIZE_JSON_*</code>, <code>NEVAARIZE_BUFFER_*</code>, <code>NEVAARIZE_MAX_HANDLES</code>, or <code>NEVAARIZE_HTTP_*</code> variables. See <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Environment-and-Resource-Limits">Environment and Resource Limits</a>.</li>
+  <li><strong>Out of memory</strong>: Nevaarize derives a realtime heap budget from container cgroup limits or host headroom with safety reserve, or you can set <code>NEVAARIZE_MAX_MEMORY_BYTES</code> explicitly and reduce live container sizes. OOM raises a catchable runtime error; allocation failure does not produce silent corruption.</li>
+  <li><strong>JSON, buffer, handle, or HTTP limits</strong>: capacity defaults are derived from realtime memory and CPU headroom. Adjust the matching <code>NEVAARIZE_JSON_*</code>, <code>NEVAARIZE_BUFFER_*</code>, <code>NEVAARIZE_MAX_HANDLES</code>, or <code>NEVAARIZE_HTTP_*</code> variables, or set <code>NEVAARIZE_SMART_LIMITS=0</code> for legacy static defaults. See <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Environment-and-Resource-Limits">Environment and Resource Limits</a>.</li>
 </ul>
 
 <h2>Capabilities, Processes, and Async</h2>

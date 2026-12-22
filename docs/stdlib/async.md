@@ -6,7 +6,7 @@ The `async` module provides helper operations for Nevaarize task handles produce
 import stdlib async as a
 ```
 
-Task handles are value type tag `10`. Arguments and results crossing worker boundaries are cloned with cycle-safe container cloning across thread-local GC arenas. Task execution respects `NEVAARIZE_MAX_ASYNC_QUEUE` and call/stack depth limits.
+Task handles are value type tag `10`. Arguments and results crossing worker boundaries are cloned with cycle-safe container cloning across thread-local GC arenas. Task execution respects `NEVAARIZE_MAX_ASYNC_QUEUE` and call/stack depth limits. When the environment variable is unset, the smart default derives a finite queue cap (`64..4096`) from realtime memory headroom; explicit `0` keeps the unlimited legacy meaning and `NEVAARIZE_SMART_LIMITS=0` restores legacy defaults.
 
 ## Function Reference
 
@@ -26,7 +26,7 @@ Task handles are value type tag `10`. Arguments and results crossing worker boun
 
 ## Resource and Error Notes
 
-- Use `NEVAARIZE_MAX_ASYNC_QUEUE` to cap queued tasks and apply backpressure.
+- `NEVAARIZE_MAX_ASYNC_QUEUE` caps queued tasks and applies backpressure. The smart dynamic default is finite, explicit `0` disables the cap, and explicit nonzero values override it exactly.
 - OOM while cloning async arguments or receiving results raises a catchable runtime error.
 - Parameter and result cloning preserves cyclic arrays, maps, and structs (see `tests/adequacy/positive/08-async-gc-cycles.nva`).
 

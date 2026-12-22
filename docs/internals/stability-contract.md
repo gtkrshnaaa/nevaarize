@@ -48,16 +48,17 @@ The same cluster runner is executed inside `./scripts/test.sh verify` after sani
 
 ## 4. Current Evidence
 
-At the completion of task 167:
+At the completion of task 204:
 
 - `./scripts/test.sh stability` passes `134/134` checks across all ten clusters: valid parity `48/48`, user-error isolation `20/20`, resource contract `18/18`, stress/sanitizers `24/24`, fail-closed hardening `15/15`, allocation fault injection `1/1`, full-grammar matrix `4/4`, bounded soak `1/1`, differential parity `1/1`, and regression/backend `2/2`.
+- Realtime smart resource limits are verified by `tests/resources/run_resource_budget_tests.py` (`22/22` checks): cgroup v2/v1 limits ignore host meminfo, host fallback uses `MemAvailable`, PSI pressure tightens derived caps, idle headroom restores them, explicit env and zero semantics remain exact, smart-off restores legacy defaults, stale probes retain last valid limits, and HTTP connection and active-body saturation return `503`.
 - Longjmp error paths were audited mechanically: `tests/invariants/audit_bridge_error_paths.py` checks `298` direct raise/fail/throw sites across runtime, stdlib, system, crypto, orchestrator, and JSON parser code and confirms no heap-owning locals, lock guards, or active catch frames are live at direct raise points. String/vector/IO/crypto/JSON/async-clone error paths were rewritten to validate or release resources before raising.
 - Deterministic allocation fault injection (`NEVAARIZE_FAIL_ALLOC_AT`) is compiled only under `DEBUG` and swept under ASan/LSan in `tests/stability/run_fault_injection.py`, including the bridge hardening torture fixture for scoped try-allocation OOM cleanup; release builds ignore it.
 - Generative coverage now includes the expanded structured JIT fuzzer, broader differential expressions, and `tests/fuzz/run_grammar_matrix.py` (`24/24` checks across six feature groups and execution modes).
 - ThreadSanitizer concurrency coverage now runs `tests/concurrency/run_tsan.py` with six checks: async/sync primitives, HTTP loopback client/server concurrency, async error/cloning, existing async concurrency/torture fixtures, and the full resolver suite under TSan. The gate exposed and fixed a data race on HTTP server listener shutdown; `HTTPServer::serverSocket_` is atomic and `stop()` joins the accept loop after detaching the listener.
 - Bounded memory soak runs `tests/stability/run_soak.py`: mixed-lifetime allocation churn under a `4 MiB` GC budget and native RSS bound on release/no-opt/stress-GC/ASan passes `4/4`.
 - Runtime helpers fail closed: `tests/invariants/audit_runtime_handles.py` checks `105` fail-closed invariants; `tests/invariants/check_soundness_model.py` explores `47` states and verifies `318` state/structural invariants; malformed value/handle/state fixtures pass across release, no-opt, stress-GC, ASan, and UBSan.
-- `./scripts/test.sh verify` passes with adequacy `100/100`, backend `32/32`, failure injection `10/10` plus ASan `4/4`, differential `10000/10000`, TSan `6/6`, and all sanitizer, fuzz, Valgrind, and example-corpus gates green.
+- `./scripts/test.sh verify` passes with adequacy `100/100`, resource budget `22/22`, backend `32/32`, failure injection `10/10` plus ASan `4/4`, differential `10000/10000`, TSan `6/6`, and all sanitizer, fuzz, Valgrind, and example-corpus gates green.
 
 The semi-formal model and proof-obligation mapping are in [Core Soundness and Stability Model](./soundness-model.md).
 

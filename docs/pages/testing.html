@@ -171,6 +171,7 @@
 <tr><td><code>./scripts/test.sh validator</code></td><td>Lexer, parser, grammar, and import fixtures.</td></tr>
 <tr><td><code>./scripts/test.sh orchestrator</code>, <code>sandbox</code></td><td>Process supervision, policy limits, monotonic capabilities, environment scrubbing, rlimits.</td></tr>
 <tr><td><code>./scripts/test.sh stdlib</code></td><td>Sync, crypto, JSON property, and durable IO expansion suite.</td></tr>
+<tr><td><code>./scripts/test.sh resources</code></td><td>Realtime cgroup/host resource budget, override, admission, and stale snapshot checks.</td></tr>
 <tr><td><code>./scripts/test.sh performance</code></td><td>Strict-default and opt-in reassociation benchmark contract.</td></tr>
 <tr><td><code>./scripts/test.sh packaging</code></td><td>Deterministic archive, checksum, manifest, and extraction gate.</td></tr>
 <tr><td><code>./scripts/test.sh lsp</code></td><td>Language Server Protocol diagnostics, hover, completion, lifecycle.</td></tr>
@@ -193,6 +194,7 @@
 <tr><td>Golden, negative, torture</td><td>Deterministic semantics, diagnostics, recursion, numeric boundaries, scoping, register pressure, string append parity, and async behavior across release, stress-GC, ASan/LSan, and UBSan.</td></tr>
 <tr><td>Differential testing</td><td>10,000 seeded programs agree across optimized JIT, no-opt JIT, reference evaluator, and IR optimizer path.</td></tr>
 <tr><td>Engine stability</td><td>134 clustered checks across semantic parity, user-error isolation, resource contract, sanitizers, fail-closed hardening, fault injection, grammar matrix, bounded soak, differential parity, and backend regression.</td></tr>
+<tr><td>Dynamic resource budget</td><td>22 checks across cgroup v2/v1, host MemAvailable, PSI pressure, explicit env and zero precedence, smart-off legacy defaults, derived GC/buffer/handle/orchestrator caps, HTTP 503 admission, realtime shrink/restore, and stale snapshot retention.</td></tr>
 <tr><td>Computational adequacy</td><td>100/100 across semantics, differential oracle, resource policy, Rule 110 and Brainfuck universality witnesses, HTTP hardening, dependency policy, and portability.</td></tr>
 <tr><td>Backend and product</td><td>32 backend checks plus 33 end-to-end durable job API checks covering auth, validation, recovery, overload, cancellation, idempotency, metrics, and graceful shutdown.</td></tr>
 <tr><td>Standard library</td><td>Sync primitives, RFC 8439 AEAD, SHA-512/HMAC/PBKDF2/HKDF/base64url, RFC 6901 pointer and RFC 7396 merge patch property tests, ISO-8601, and atomic durable writes.</td></tr>

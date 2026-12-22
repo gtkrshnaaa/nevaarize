@@ -53,14 +53,16 @@ function handleUser(req) {
 
 ## Server Hardening
 
-The server is bounded by safe defaults that can be overridden through environment variables:
+The server is bounded by safe defaults that are derived in realtime from the active container cgroup or host headroom and can be overridden through environment variables. Explicit values win; `0` disables a supported limit, and `NEVAARIZE_SMART_LIMITS=0` restores legacy static defaults.
 
 - `NEVAARIZE_HTTP_BIND_ADDR` (default `0.0.0.0`): Numeric IPv4/IPv6 bind address.
 - `NEVAARIZE_HTTP_MAX_HEADER_BYTES` (default `65536`): Request header limit, `0` disables the limit.
-- `NEVAARIZE_HTTP_MAX_BODY_BYTES` (default `16777216`): Request body limit, `0` disables the limit.
+- `NEVAARIZE_HTTP_MAX_BODY_BYTES` (derived default `1 MiB..16 MiB`): Request body limit, `0` disables the limit.
+- `NEVAARIZE_HTTP_ACTIVE_BODY_BUDGET` (derived default `1 MiB..512 MiB`): Aggregate active request body byte budget, `0` disables the limit. Concurrent bodies beyond the budget receive `503`.
 - `NEVAARIZE_HTTP_READ_TIMEOUT_MS` (default `5000`): Total request read deadline, `0` disables the deadline.
 - `NEVAARIZE_HTTP_WRITE_TIMEOUT_MS` (default `5000`): Response write deadline, `0` disables the deadline.
-- `NEVAARIZE_HTTP_MAX_CONNECTIONS` (default `1024`): Maximum active connections, `0` disables the limit. Excess connections receive `503`.
+- `NEVAARIZE_HTTP_MAX_CONNECTIONS` (derived default `64..16384`): Maximum active connections from memory and CPU headroom, `0` disables the limit. Excess connections receive `503`.
+- `NEVAARIZE_HTTP_WORKERS` (`0` automatic): Worker count derived from CPU budget and stack memory reserve (`2..32`), or an explicit positive override.
 
 The request parser rejects malformed request lines, invalid header names or control characters, conflicting duplicate `Content-Length`, simultaneous `Content-Length` and `Transfer-Encoding`, and transfer encodings other than `chunked`. Rejected requests receive `400`, `413`, `431`, `408`, or `503` with safe fixed bodies. Responses use HTTP/1.1 with `Content-Length` and keep-alive bounded by `NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS`; HTTP/1.0 and explicit `Connection: close` requests receive `Connection: close`.
 
@@ -71,7 +73,12 @@ The request parser rejects malformed request lines, invalid header names or cont
 - `accepted`, `active`, `completed`, `rejected`
 - `parseErrors`, `handlerErrors`
 - `bytesIn`, `bytesOut`
-- `maxConnections`, `maxHeaderBytes`, `maxBodyBytes`, `readTimeoutMs`, `writeTimeoutMs`
+- `maxConnections`, `maxHeaderBytes`, `maxBodyBytes`, `maxResponseBytes`
+- `activeBodyBytes`, `activeBodyBudget`, `workers`
+- `readTimeoutMs`, `writeTimeoutMs`
+- `memoryBudgetBytes`, `bufferMaxBytes`, `bufferMaxTotalBytes`, `asyncQueueLimit`, `maxHandles`
+- `smartLimits`, `budgetSource`, `staleBudget`
+- `budgetSource` is `0` unknown, `1` host, `2` cgroup v2, or `3` cgroup v1. `staleBudget` is `1` when the last probe failed and the last valid limits are retained.
 
 ## Outbound Client
 
@@ -79,7 +86,7 @@ The request parser rejects malformed request lines, invalid header names or cont
 - `http.Post(url, body, contentType)`: Executes a POST request with an optional content type.
 - `http.Request(method, url, headers, body, timeoutMs)`: Executes a custom bounded request.
 
-Response maps contain `status`, `statusText`, `body`, `headers` (lowercase names), and `error`. Network failures return `status = 0` with a non-empty `error`. The client supports plain `http://` URLs, numeric IPv4/IPv6 and resolved hostnames, custom request headers, chunked response decoding, `Content-Length` validation, per-request timeouts, and `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES` (default `16777216`, `0` disables the limit). The default request timeout is `NEVAARIZE_HTTP_TIMEOUT_MS` (default `5000`).
+Response maps contain `status`, `statusText`, `body`, `headers` (lowercase names), and `error`. Network failures return `status = 0` with a non-empty `error`. The client supports plain `http://` URLs, numeric IPv4/IPv6 and resolved hostnames, custom request headers, chunked response decoding, `Content-Length` validation, per-request timeouts, and `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES` (derived default `1 MiB..16 MiB`, `0` disables the limit). The default request timeout is `NEVAARIZE_HTTP_TIMEOUT_MS` (default `5000`).
 
 ### Client Connection Reuse
 

@@ -63,32 +63,35 @@ Map keys support int, float, bool, string, nil, and pointer identity values. Num
 
 ## Resource Policy
 
-All configurable limits are read from the process environment when the corresponding subsystem starts, except JSON limits which are read per operation. A value of `0` means unlimited where supported. Capability masks are monotonic: `NEVAARIZE_CAPABILITY_MASK` sets the startup ceiling, `harness.setCapabilities` only clears bits, and `orchestrator.setCapabilities(handle, mask)` assigns per-job child masks intersected with the parent mask. Child processes scrub non-allowlisted environment variables and apply `PR_SET_NO_NEW_PRIVS`, dumpability disabling, `umask 077`, core/no-file/file-size/CPU/memory/process rlimits, closed extra descriptors, and process-group timeout kills.
+Capacity defaults are derived in realtime by a shared `ResourceBudget` from the effective container cgroup limit or host headroom. Containers with a finite cgroup memory or CPU limit use cgroup v2/v1 metrics and ignore host `/proc/meminfo`; host installs and uncapped containers use `MemAvailable`, CPU affinity/quota, and Linux PSI pressure metrics when available. The snapshot refreshes every 500 ms by default, shrinks quickly under pressure, restores capacity smoothly when headroom recovers, keeps the last valid limits when probing fails, and marks that state stale. Explicit `NEVAARIZE_*` values override derived defaults, `0` keeps its documented unlimited or disabled meaning, and `NEVAARIZE_SMART_LIMITS=0` restores the legacy static defaults. JSON limits are read per operation. Capability masks remain monotonic: `NEVAARIZE_CAPABILITY_MASK` sets the startup ceiling, `harness.setCapabilities` only clears bits, and `orchestrator.setCapabilities(handle, mask)` assigns per-job child masks intersected with the parent mask. Child processes scrub non-allowlisted environment variables and apply `PR_SET_NO_NEW_PRIVS`, dumpability disabling, `umask 077`, core/no-file/file-size/CPU/memory/process rlimits, closed extra descriptors, and process-group timeout kills.
 
 | Variable | Purpose | Default |
 |:---|:---|:---|
-| `NEVAARIZE_MAX_MEMORY_BYTES` | Tracked GC heap byte budget | Container cgroup memory limit when present, otherwise unlimited |
+| `NEVAARIZE_SMART_LIMITS` | Enable realtime derived defaults (`0` restores legacy static defaults) | `1` |
+| `NEVAARIZE_RESOURCE_REFRESH_MS` | Resource probe refresh interval in milliseconds (`10..60000`) | `500` |
+| `NEVAARIZE_RESOURCE_LOG` | Emit effective budget summary to stderr at startup (`1` enables) | Disabled |
+| `NEVAARIZE_MAX_MEMORY_BYTES` | Tracked GC heap byte budget | Realtime cgroup or host headroom derived, with safety reserve (`0` unlimited) |
 | `NEVAARIZE_MAX_PARSE_DEPTH` | Parser nesting depth limit | `16384` |
 | `NEVAARIZE_MAX_CALL_DEPTH` | JIT call depth limit override | Derived from thread stack bounds |
 | `NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH` | Reference evaluator call depth limit | `16384` |
 | `NEVAARIZE_JSON_MAX_BYTES` | JSON payload byte limit | Unlimited |
 | `NEVAARIZE_JSON_MAX_DEPTH` | JSON nesting depth limit | `512` |
-| `NEVAARIZE_MAX_HANDLES` | Per-manager buffer, view, stream, socket, file, session, and orchestrator job handle limit | Unlimited |
-| `NEVAARIZE_MAX_ASYNC_QUEUE` | Async thread pool queue limit | Unlimited |
-| `NEVAARIZE_BUFFER_MAX_BYTES` | Single buffer capacity limit | Unlimited |
-| `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES` | Aggregate buffer capacity limit | Unlimited |
-| `NEVAARIZE_HARNESS_MAX_LINE_BYTES` | Harness line frame limit | Unlimited |
-| `NEVAARIZE_HARNESS_MAX_JOBS` | Initial concurrent job cap | Unlimited |
-| `NEVAARIZE_ORCHESTRATOR_MAX_JOBS` | Open orchestrator job handle cap (`0` unlimited except handle cap) | `64` |
+| `NEVAARIZE_MAX_HANDLES` | Per-manager buffer, view, stream, socket, file, session, and orchestrator job handle limit | Derived `1024..65536` from memory headroom (`0` unlimited) |
+| `NEVAARIZE_MAX_ASYNC_QUEUE` | Async thread pool queue limit | Derived `64..4096` from memory headroom (`0` unlimited) |
+| `NEVAARIZE_BUFFER_MAX_BYTES` | Single buffer capacity limit | Derived `8 MiB..512 MiB` from memory headroom (`0` unlimited) |
+| `NEVAARIZE_BUFFER_MAX_TOTAL_BYTES` | Aggregate buffer capacity limit | Derived `8 MiB..512 MiB` from memory headroom (`0` unlimited) |
+| `NEVAARIZE_HARNESS_MAX_LINE_BYTES` | Harness line frame limit | Derived `64 KiB..16 MiB` from memory headroom (`0` unlimited) |
+| `NEVAARIZE_HARNESS_MAX_JOBS` | Initial concurrent job cap | Derived `8..256` from CPU budget (`0` unlimited) |
+| `NEVAARIZE_ORCHESTRATOR_MAX_JOBS` | Open orchestrator job handle cap (`0` unlimited except handle cap) | Derived `8..256` from CPU budget |
 | `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES` | Per-stream captured output ceiling; non-positive restores default | `1048576` |
 | `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS` | Default per-job orchestrator execution timeout (`0` disabled) | `0` |
 | `NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS` | Default graceful cancel grace before forced kill | `1000` |
-| `NEVAARIZE_WORKER_MEMORY_BYTES` | Worker and child process address-space limit (`0` disables) | `536870912` |
+| `NEVAARIZE_WORKER_MEMORY_BYTES` | Worker and child process address-space limit (`0` disables) | Derived `64 MiB..4 GiB` from memory headroom |
 | `NEVAARIZE_WORKER_NOFILE` | Worker and child process `RLIMIT_NOFILE` limit | `256` |
 | `NEVAARIZE_WORKER_FSIZE_BYTES` | Worker and child process `RLIMIT_FSIZE` limit | `67108864` |
 | `NEVAARIZE_WORKER_MAX_PROCESSES` | Worker and child process `RLIMIT_NPROC` limit | `256` |
-| `NEVAARIZE_JOB_API_MAX_CONCURRENT` | Durable job store running worker limit (`1..64`) | `4` |
-| `NEVAARIZE_JOB_API_MAX_QUEUE` | Durable job store queued job cap (`0` unlimited) | `64` |
+| `NEVAARIZE_JOB_API_MAX_CONCURRENT` | Durable job store running worker limit (`1..64`) | Derived from CPU budget (`1..64`) |
+| `NEVAARIZE_JOB_API_MAX_QUEUE` | Durable job store queued job cap (`0` unlimited) | Derived from async capacity (`0` unlimited) |
 | `NEVAARIZE_JOB_API_DEFAULT_TIMEOUT_MS` | Default durable job timeout | `30000` |
 | `NEVAARIZE_JOB_API_MAX_TIMEOUT_MS` | Maximum durable job timeout | `300000` |
 | `NEVAARIZE_JOB_API_MAX_OUTPUT_BYTES` | Per-stream durable job output ceiling | `1048576` |
@@ -97,13 +100,14 @@ All configurable limits are read from the process environment when the correspon
 | `NEVAARIZE_JOB_API_CHILD_CAPABILITY_MASK` | Child capability mask intersected with parent mask | `0` |
 | `NEVAARIZE_HTTP_BIND_ADDR` | HTTP server numeric IPv4/IPv6 bind address | `0.0.0.0` |
 | `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | HTTP request and client response header limit (`0` unlimited) | `65536` |
-| `NEVAARIZE_HTTP_MAX_BODY_BYTES` | HTTP request body limit (`0` unlimited) | `16777216` |
-| `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES` | HTTP client response body limit (`0` unlimited) | `16777216` |
+| `NEVAARIZE_HTTP_MAX_BODY_BYTES` | HTTP request body limit (`0` unlimited) | Derived `1 MiB..16 MiB` from memory headroom |
+| `NEVAARIZE_HTTP_MAX_RESPONSE_BYTES` | HTTP client response body limit (`0` unlimited) | Derived `1 MiB..16 MiB` from memory headroom |
 | `NEVAARIZE_HTTP_READ_TIMEOUT_MS` | HTTP server total request read deadline (`0` disabled) | `5000` |
 | `NEVAARIZE_HTTP_WRITE_TIMEOUT_MS` | HTTP server response write deadline (`0` disabled) | `5000` |
 | `NEVAARIZE_HTTP_TIMEOUT_MS` | HTTP client total request timeout | `5000` |
-| `NEVAARIZE_HTTP_MAX_CONNECTIONS` | HTTP server active connection limit (`0` unlimited) | `1024` |
-| `NEVAARIZE_HTTP_WORKERS` | HTTP worker thread count (`0` automatic) | `0` |
+| `NEVAARIZE_HTTP_MAX_CONNECTIONS` | HTTP server active connection limit (`0` unlimited) | Derived `64..16384` from memory and CPU budgets |
+| `NEVAARIZE_HTTP_ACTIVE_BODY_BUDGET` | Aggregate active request body byte budget (`0` unlimited) | Derived `1 MiB..512 MiB` from memory headroom |
+| `NEVAARIZE_HTTP_WORKERS` | HTTP worker thread count (`0` automatic) | Derived `2..32` from CPU budget and memory stack reserve |
 | `NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS` | Maximum requests per server keep-alive connection | `1000` |
 | `NEVAARIZE_HTTP_CLIENT_KEEPALIVE` | Enable client connection reuse (`0` disables) | `1` |
 | `NEVAARIZE_HTTP_CLIENT_MAX_IDLE` | Idle client connections per thread (`0` disables; capped `64`) | `4` |

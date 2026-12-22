@@ -53,7 +53,7 @@ import stdlib harness as h
 - `runWorker(scriptPath, inputText, timeoutMs)` / `RunWorker(...)`: Executes a script in a separate child process using `/proc/self/exe`, redirected stdin/stdout/stderr temp files, scrubbed environment, inherited monotonic capability mask, `PR_SET_NO_NEW_PRIVS`, disabled dumpability, `umask 077`, closed extra descriptors, resource limits, process-group timeout kill, and parent deadline enforcement. Returns a map with `exitCode`, `timedOut`, `stdout`, and `stderr`.
 - Worker crash or timeout never terminates the parent harness.
 - Worker environment inherits only safe allowlist variables (`PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`) plus `NEVAARIZE_CAPABILITY_MASK`; parent secrets and arbitrary variables are scrubbed.
-- Worker resource limits: `NEVAARIZE_WORKER_MEMORY_BYTES` (`RLIMIT_AS`, default `536870912` bytes, `0` disables), `NEVAARIZE_WORKER_NOFILE` (`RLIMIT_NOFILE`, default `256`), `NEVAARIZE_WORKER_FSIZE_BYTES` (`RLIMIT_FSIZE`, default `67108864` bytes), and `NEVAARIZE_WORKER_MAX_PROCESSES` (`RLIMIT_NPROC`, default `256`). CPU time is bounded from `timeoutMs`.
+- Worker resource limits: `NEVAARIZE_WORKER_MEMORY_BYTES` (`RLIMIT_AS`, smart default derived `64 MiB..4 GiB` from realtime memory headroom, explicit `0` disables), `NEVAARIZE_WORKER_NOFILE` (`RLIMIT_NOFILE`, default `256`), `NEVAARIZE_WORKER_FSIZE_BYTES` (`RLIMIT_FSIZE`, default `67108864` bytes), and `NEVAARIZE_WORKER_MAX_PROCESSES` (`RLIMIT_NPROC`, default `256`). CPU time is bounded from `timeoutMs`.
 
 ## Durable Job Store
 

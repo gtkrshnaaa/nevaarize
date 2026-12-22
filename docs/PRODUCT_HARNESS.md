@@ -165,15 +165,15 @@ Writes use a temporary file, `fsync`, atomic `rename`, and parent directory `fsy
 | `NEVAARIZE_JOB_API_TOKEN` | required | Bearer/X-API-Key shared token |
 | `NEVAARIZE_JOB_API_DIR` | `.nevaarize-jobs` | Durable store root directory |
 | `NEVAARIZE_JOB_API_PORT` | `8080` | HTTP listen port (`0` for ephemeral) |
-| `NEVAARIZE_JOB_API_MAX_CONCURRENT` | `4` | Concurrent running job workers (`1..64`) |
-| `NEVAARIZE_JOB_API_MAX_QUEUE` | `64` | Maximum queued jobs (`0` unlimited) |
+| `NEVAARIZE_JOB_API_MAX_CONCURRENT` | derived from CPU (`1..64`) | Concurrent running job workers |
+| `NEVAARIZE_JOB_API_MAX_QUEUE` | derived from async capacity (`0` unlimited) | Maximum queued jobs |
 | `NEVAARIZE_JOB_API_DEFAULT_TIMEOUT_MS` | `30000` | Default job timeout |
 | `NEVAARIZE_JOB_API_MAX_TIMEOUT_MS` | `300000` | Maximum accepted timeout |
 | `NEVAARIZE_JOB_API_MAX_OUTPUT_BYTES` | `1048576` | Per-stream captured output ceiling |
 | `NEVAARIZE_JOB_API_MAX_SCRIPT_BYTES` | `262144` | Maximum script size |
 | `NEVAARIZE_JOB_API_CANCEL_GRACE_MS` | `1000` | Default graceful cancellation grace |
 | `NEVAARIZE_JOB_API_CHILD_CAPABILITY_MASK` | `0` | Child capability mask intersected with parent mask |
-| `NEVAARIZE_WORKER_MEMORY_BYTES` | `536870912` | Child `RLIMIT_AS` memory ceiling |
+| `NEVAARIZE_WORKER_MEMORY_BYTES` | derived `64 MiB..4 GiB` | Child `RLIMIT_AS` memory ceiling |
 | `NEVAARIZE_WORKER_NOFILE` | `256` | Child file-descriptor limit |
 | `NEVAARIZE_WORKER_FSIZE_BYTES` | `67108864` | Child file-size limit |
 | `NEVAARIZE_WORKER_MAX_PROCESSES` | `256` | Child process limit |

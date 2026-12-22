@@ -18,7 +18,7 @@ This document records the remediation of the C++ engine and standard library aud
 - TCP, UDP, and Unix domain stream sockets are provided by `net`.
 - Mutexes, semaphores, channels, cancellation tokens, and 64-bit atomics are provided by `sync`.
 - HTTP requests support binary bodies, chunked transfer decoding, concurrent client handling through the thread pool, and configurable header and body limits.
-- Hard-coded caps are replaced by configurable policy values documented in `docs/stdlib/README.md`. A non-zero `NEVAARIZE_MAX_MEMORY_BYTES` budget produces catchable out-of-memory errors instead of silent corruption or process termination.
+- Hard-coded capacity caps are replaced by realtime cgroup/host-aware resource budgets documented in `docs/stdlib/README.md`, with explicit environment overrides and `NEVAARIZE_SMART_LIMITS=0` legacy fallback. A non-zero or derived memory budget produces catchable out-of-memory errors instead of silent corruption or process termination.
 - CSV parsing handles RFC 4180 multiline quoted fields; tensor and AI operations validate negative dimensions, overflow, and shape compatibility; `math.Seed` provides a deterministic PRNG shared in semantics by JIT and evaluator.
 - Release builds use the portable `x86-64-v2` baseline in `-std=c++26` mode with `-Os -mtune=generic`, stack protector, `_FORTIFY_SOURCE=2`, and static linkage of the allowlisted system C/C++ runtime only, with zero external libraries. Clang 18+ is the default compiler in the Docker sandbox; GCC 14+ also supports C++26 mode. A ThreadSanitizer build target is included.
 

@@ -69,9 +69,16 @@ processes receive scrubbed environments and hardened startup limits.
 
 RESOURCE POLICY SUMMARY
 -----------------------
-Every limit is configurable through NEVAARIZE_* environment variables. Common
-limits include:
+Capacity defaults are derived in realtime by the shared resource budget from
+container cgroup v2/v1 metrics when limited, otherwise host MemAvailable, CPU
+quota/affinity, and Linux PSI pressure. Smart limits shrink under pressure,
+restore smoothly when idle, retain last valid values when stale, and can be
+overridden exactly with NEVAARIZE_* environment variables. Set
+NEVAARIZE_SMART_LIMITS=0 to restore legacy static defaults.
 
+  NEVAARIZE_SMART_LIMITS              1 enables derived defaults; 0 uses legacy defaults
+  NEVAARIZE_RESOURCE_REFRESH_MS       Resource probe interval in ms (10..60000), default 500
+  NEVAARIZE_RESOURCE_LOG              Set 1 to emit startup budget summary on stderr
   NEVAARIZE_MAX_MEMORY_BYTES          tracked GC heap budget
   NEVAARIZE_MAX_PARSE_DEPTH           parser nesting limit (default 16384)
   NEVAARIZE_MAX_CALL_DEPTH             JIT recursion guard
@@ -82,7 +89,7 @@ limits include:
   NEVAARIZE_HARNESS_MAX_LINE_BYTES/JOBS  harness frame and job caps
   NEVAARIZE_ORCHESTRATOR_*             process job caps, output, timeout, grace
   NEVAARIZE_HTTP_*                     HTTP header/body/timeout/connection caps
-  NEVAARIZE_WORKER_MEMORY_BYTES        child address-space limit (default 512 MiB)
+  NEVAARIZE_WORKER_MEMORY_BYTES        child address-space limit (derived 64 MiB..4 GiB)
   NEVAARIZE_WORKER_NOFILE              child file descriptor limit (default 256)
   NEVAARIZE_WORKER_FSIZE_BYTES         child file size limit (default 64 MiB)
   NEVAARIZE_WORKER_MAX_PROCESSES       child process limit (default 256)
@@ -176,8 +183,12 @@ an audited reverse proxy (Envoy, nginx, Caddy, or equivalent) in front for
 public traffic and outbound HTTPS dependencies. Keep listeners on 127.0.0.1 when
 co-located with the proxy and set NEVAARIZE_HTTP_BIND_ADDR explicitly.
 
-Server defaults are bounded: 64 KiB headers, 16 MiB request bodies, 5 second
-read/write deadlines, and 1024 active connections with overload rejection.
+Server defaults are bounded and environment-aware: 64 KiB headers, 5 second
+read/write deadlines, derived 1 MiB..16 MiB request bodies, derived 1 MiB..512 MiB
+active body budget, derived 64..16384 active connections, and derived 2..32
+workers. Excess connections or active bodies receive overload rejection.
+Explicit NEVAARIZE_HTTP_* values override derived defaults and 0 disables the
+corresponding limit.
 Request parsing rejects malformed request lines, invalid header names/values,
 conflicting duplicate Content-Length, simultaneous Content-Length and
 Transfer-Encoding, and unsupported transfer encodings. The outbound client keeps
@@ -234,9 +245,25 @@ credentials out of the workspace and containers.
 std::string_view environment() {
     return R"NVA_DOC(ENVIRONMENT AND RESOURCE POLICY
 ================================
-Nevaarize limits are controlled by NEVAARIZE_* environment variables. Most
-subsystems read values when their runtime initializes; JSON limits are read per
-operation. Values of 0 mean unlimited or disabled where documented below.
+Nevaarize limits are controlled by NEVAARIZE_* environment variables.
+Capacity defaults are derived in realtime by a shared ResourceBudget from the
+effective container cgroup v2/v1 limit or host headroom (MemAvailable, CPU
+quota/affinity, and Linux PSI pressure when available). A finite cgroup limit
+ignores host /proc/meminfo. Snapshots refresh every 500 ms by default, shrink
+quickly under pressure, restore smoothly when idle, retain last valid values on
+probe failure, and mark stale state. Explicit env values override derived
+defaults exactly; 0 keeps its documented unlimited or disabled meaning.
+
+RESOURCE BUDGET CONTROLS
+------------------------
+  NEVAARIZE_SMART_LIMITS
+      Default 1 derives capacity limits in realtime. Set 0 to restore legacy
+      static defaults.
+  NEVAARIZE_RESOURCE_REFRESH_MS
+      Probe refresh interval in milliseconds (10..60000). Default 500.
+  NEVAARIZE_RESOURCE_LOG
+      Set 1 to emit effective source, headroom, and limit summary on stderr at
+      startup. Default disabled.
 
 EXECUTION AND DIAGNOSTICS
 -------------------------
@@ -260,38 +287,48 @@ EXECUTION AND DIAGNOSTICS
 
 COMPILER, PARSER, AND MEMORY
 ----------------------------
-  NEVAARIZE_MAX_MEMORY_BYTES      Tracked GC heap budget; defaults to container
-                                  cgroup memory limit when present, else unlimited.
+  NEVAARIZE_MAX_MEMORY_BYTES      Tracked GC heap budget; smart default derives
+                                  from realtime cgroup or host headroom with
+                                  safety reserve. Explicit 0 is unlimited.
   NEVAARIZE_MAX_PARSE_DEPTH       Parser nesting depth limit. Default 16384.
   NEVAARIZE_MAX_CALL_DEPTH        JIT call depth override; defaults from thread
                                   stack bounds.
   NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH  Reference evaluator call depth. Default 16384.
   NEVAARIZE_MAX_HANDLES           Per-manager buffer, view, stream, socket,
                                   file, session, and orchestrator job handle cap.
-                                  Default unlimited.
-  NEVAARIZE_MAX_ASYNC_QUEUE       Async thread pool queue limit. Default unlimited.
+                                  Smart default derives 1024..65536 from memory
+                                  headroom; explicit 0 is unlimited.
+  NEVAARIZE_MAX_ASYNC_QUEUE       Async thread pool queue limit. Smart default
+                                  derives 64..4096 from memory headroom;
+                                  explicit 0 is unlimited.
 
 DATA AND STDLIB LIMITS
 ----------------------
   NEVAARIZE_JSON_MAX_BYTES        JSON payload byte limit (0 unlimited).
   NEVAARIZE_JSON_MAX_DEPTH        JSON nesting depth limit. Default 512.
-  NEVAARIZE_BUFFER_MAX_BYTES      Single buffer capacity limit (0 unlimited).
-  NEVAARIZE_BUFFER_MAX_TOTAL_BYTES Aggregate buffer capacity limit (0 unlimited).
-  NEVAARIZE_HARNESS_MAX_LINE_BYTES Harness line frame limit (0 unlimited).
-  NEVAARIZE_HARNESS_MAX_JOBS      Initial harness concurrent job cap (0 unlimited).
-  NEVAARIZE_WORKER_MEMORY_BYTES   Child RLIMIT_AS limit; default 536870912,
-                                  0 disables.
+  NEVAARIZE_BUFFER_MAX_BYTES      Single buffer capacity limit. Smart default
+                                  derives 8 MiB..512 MiB; explicit 0 unlimited.
+  NEVAARIZE_BUFFER_MAX_TOTAL_BYTES Aggregate buffer capacity limit. Smart
+                                  default derives 8 MiB..512 MiB; explicit 0 unlimited.
+  NEVAARIZE_HARNESS_MAX_LINE_BYTES Harness line frame limit. Smart default
+                                  derives 64 KiB..16 MiB; explicit 0 unlimited.
+  NEVAARIZE_HARNESS_MAX_JOBS      Initial harness concurrent job cap. Smart
+                                  default derives 8..256 from CPU; explicit 0 unlimited.
+  NEVAARIZE_WORKER_MEMORY_BYTES   Child RLIMIT_AS limit; smart default derives
+                                  64 MiB..4 GiB from memory headroom; explicit 0 disables.
   NEVAARIZE_WORKER_NOFILE         Child RLIMIT_NOFILE limit; default 256.
   NEVAARIZE_WORKER_FSIZE_BYTES    Child RLIMIT_FSIZE limit; default 67108864.
   NEVAARIZE_WORKER_MAX_PROCESSES  Child RLIMIT_NPROC limit; default 256.
-  NEVAARIZE_JOB_API_*             Durable job store limits: MAX_CONCURRENT (4),
-                                  MAX_QUEUE (64), DEFAULT_TIMEOUT_MS (30000),
+  NEVAARIZE_JOB_API_*             Durable job store limits: MAX_CONCURRENT
+                                  (derived from CPU), MAX_QUEUE (derived from
+                                  async capacity), DEFAULT_TIMEOUT_MS (30000),
                                   MAX_TIMEOUT_MS (300000), MAX_OUTPUT_BYTES
                                   (1048576), MAX_SCRIPT_BYTES (262144),
                                   CANCEL_GRACE_MS (1000), and
                                   CHILD_CAPABILITY_MASK (0).
-  NEVAARIZE_ORCHESTRATOR_MAX_JOBS Open orchestrator job cap; default 64,
-                                  0 unlimited except NEVAARIZE_MAX_HANDLES.
+  NEVAARIZE_ORCHESTRATOR_MAX_JOBS Open orchestrator job cap; smart default
+                                  derives 8..256 from CPU budget, 0 unlimited
+                                  except NEVAARIZE_MAX_HANDLES.
   NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES Per-stream captured output ceiling;
                                   default 1048576; non-positive restores default.
   NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS Default per-job timeout; default 0,
@@ -303,13 +340,22 @@ HTTP AND RESOLVER
 -----------------
   NEVAARIZE_HTTP_BIND_ADDR              Server bind address. Default 0.0.0.0.
   NEVAARIZE_HTTP_MAX_HEADER_BYTES       Request/response header limit (0 unlimited). Default 65536.
-  NEVAARIZE_HTTP_MAX_BODY_BYTES         Request body limit (0 unlimited). Default 16777216.
-  NEVAARIZE_HTTP_MAX_RESPONSE_BYTES     Client response body limit (0 unlimited). Default 16777216.
+  NEVAARIZE_HTTP_MAX_BODY_BYTES         Request body limit. Smart default derives
+                                        1 MiB..16 MiB; explicit 0 unlimited.
+  NEVAARIZE_HTTP_ACTIVE_BODY_BUDGET     Aggregate active request body byte budget.
+                                        Smart default derives 1 MiB..512 MiB;
+                                        explicit 0 unlimited; excess gets 503.
+  NEVAARIZE_HTTP_MAX_RESPONSE_BYTES     Client response body limit. Smart default
+                                        derives 1 MiB..16 MiB; explicit 0 unlimited.
   NEVAARIZE_HTTP_READ_TIMEOUT_MS        Server read deadline (0 disabled). Default 5000.
   NEVAARIZE_HTTP_WRITE_TIMEOUT_MS       Server write deadline (0 disabled). Default 5000.
   NEVAARIZE_HTTP_TIMEOUT_MS             Client total request timeout. Default 5000.
-  NEVAARIZE_HTTP_MAX_CONNECTIONS        Active connection cap (0 unlimited). Default 1024.
-  NEVAARIZE_HTTP_WORKERS                HTTP worker count (0 automatic). Default 0.
+  NEVAARIZE_HTTP_MAX_CONNECTIONS        Active connection cap. Smart default
+                                        derives 64..16384 from memory and CPU;
+                                        explicit 0 unlimited; excess gets 503.
+  NEVAARIZE_HTTP_WORKERS                HTTP worker count (0 automatic). Smart
+                                        default derives 2..32 from CPU and stack
+                                        memory reserve.
   NEVAARIZE_HTTP_KEEPALIVE_MAX_REQUESTS Server requests per keep-alive connection. Default 1000.
   NEVAARIZE_HTTP_CLIENT_KEEPALIVE       Client connection reuse (0 disables). Default enabled.
   NEVAARIZE_HTTP_CLIENT_MAX_IDLE        Idle client sockets per thread (0 disables; max 64). Default 4.
@@ -359,6 +405,7 @@ SANDBOX COMMAND REFERENCE
   ./scripts/test.sh backlog              reconciled 245-case algorithm backlog audit
   ./scripts/test.sh sandbox              monotonic capability and process sandbox checks
   ./scripts/test.sh stdlib               sync/crypto/JSON/time/atomic-IO expansion + property checks
+  ./scripts/test.sh resources            realtime cgroup/host resource budget and behavior checks
   ./scripts/test.sh performance          strict-default and opt-in benchmark contract checks
   ./scripts/test.sh packaging            deterministic release archive, checksum, and extraction checks
   ./scripts/test.sh lsp                  Language Server Protocol diagnostics, hover, completion checks
@@ -404,6 +451,7 @@ TEST SUITES
   tests/backlog/      245-case algorithm backlog completion and execution audit
   tests/sandbox/      monotonic masks, env scrub, no_new_privs, rlimit parity checks
   tests/stdlib/       sync locks/waitgroups, AEAD/SHA-512/HKDF, JSON pointer/patch, property oracle, ISO-8601, atomic IO
+  tests/resources/    22 realtime cgroup/host resource budget, override, admission, and stale checks
   tests/performance/  strict-default and opt-in benchmark contract checks
   tests/packaging/    deterministic release archive, checksum, layout, extraction checks
   tests/lsp/          framed JSON-RPC diagnostics, hover, completion, lifecycle checks

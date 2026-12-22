@@ -225,7 +225,7 @@ try {
 </div>
 
 <h2>Memory and Isolation</h2>
-<p>Each worker thread has an isolated thread-local GC arena. Async arguments and results are cloned across arenas with cycle-safe cloning for arrays, maps, and structs, so cyclic values remain valid. Use <code>NEVAARIZE_MAX_ASYNC_QUEUE</code> to bound the queue.</p>
+<p>Each worker thread has an isolated thread-local GC arena. Async arguments and results are cloned across arenas with cycle-safe cloning for arrays, maps, and structs, so cyclic values remain valid. The async queue uses a finite smart default derived from realtime memory headroom; override it with <code>NEVAARIZE_MAX_ASYNC_QUEUE</code> or set explicit <code>0</code> for unlimited.</p>
 <div class="code-block">
 <div class="code-toolbar">
 <span class="code-lang">nevaarize</span>

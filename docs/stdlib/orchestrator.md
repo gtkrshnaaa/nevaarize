@@ -127,15 +127,15 @@ Returns the runtime health map:
 
 ## Resource Policy
 
-Limits are read from the process environment when the orchestrator runtime initializes on first use. `NEVAARIZE_MAX_HANDLES` also applies to open orchestrator jobs.
+Job caps derive from the shared realtime resource budget, so CPU pressure can tighten admission while respecting explicit environment overrides. `NEVAARIZE_MAX_HANDLES` also applies to open orchestrator jobs.
 
 | Variable | Purpose | Default |
 |:---|:---|:---|
-| `NEVAARIZE_ORCHESTRATOR_MAX_JOBS` | Maximum open job handles (`0` unlimited except handle cap) | `64` |
+| `NEVAARIZE_ORCHESTRATOR_MAX_JOBS` | Maximum open job handles (`0` unlimited except handle cap) | derived `8..256` from CPU budget |
 | `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES` | Per-stream captured output ceiling; non-positive restores default | `1048576` |
 | `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS` | Default per-job execution timeout (`0` disabled, negative treated as `0`) | `0` |
 | `NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS` | Default cancel grace before `SIGKILL`; negative restores default | `1000` |
-| `NEVAARIZE_WORKER_MEMORY_BYTES` | Child `RLIMIT_AS` memory ceiling; `0` disables | `536870912` |
+| `NEVAARIZE_WORKER_MEMORY_BYTES` | Child `RLIMIT_AS` memory ceiling; `0` disables | derived `64 MiB..4 GiB` |
 | `NEVAARIZE_WORKER_NOFILE` | Child `RLIMIT_NOFILE` descriptor ceiling | `256` |
 | `NEVAARIZE_WORKER_FSIZE_BYTES` | Child `RLIMIT_FSIZE` file-size ceiling | `67108864` |
 | `NEVAARIZE_WORKER_MAX_PROCESSES` | Child `RLIMIT_NPROC` process ceiling | `256` |

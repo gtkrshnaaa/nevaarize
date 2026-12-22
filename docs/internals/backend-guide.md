@@ -16,26 +16,31 @@ Nevaarize is responsible for application-level request validation, bounded reque
 
 ## 2. Operational Limits
 
-Set explicit budgets at process start. Defaults are already bounded, and `0` explicitly disables a limit.
+Capacity defaults are derived in realtime from the container cgroup limit or host headroom with safety reserve, floor, and ceiling. Explicit env values override derived defaults exactly, `0` keeps its documented unlimited or disabled meaning, and `NEVAARIZE_SMART_LIMITS=0` restores legacy static defaults. The snapshot refreshes every 500 ms by default, tightens quickly under pressure or PSI, restores capacity smoothly when headroom returns, retains the last valid limits on probe failure, and reports stale state in `http.Stats`. 503 on real saturation is expected admission control, not an engine fault.
 
 | Variable | Default | Production guidance |
 |:---|:---|:---|
 | `NEVAARIZE_HTTP_BIND_ADDR` | `0.0.0.0` | Prefer `127.0.0.1` behind a local proxy |
 | `NEVAARIZE_HTTP_MAX_HEADER_BYTES` | `65536` | Keep small; proxy should enforce the same cap; applies to client response headers |
-| `NEVAARIZE_HTTP_MAX_BODY_BYTES` | `16777216` | Lower for JSON APIs; return `413` early |
+| `NEVAARIZE_HTTP_MAX_BODY_BYTES` | Derived `1 MiB..16 MiB` | Explicit env exact; lower for JSON APIs; return `413` early |
+| `NEVAARIZE_HTTP_ACTIVE_BODY_BUDGET` | Derived `1 MiB..512 MiB` | Aggregate concurrent body bytes; excess gets `503` |
 | `NEVAARIZE_HTTP_READ_TIMEOUT_MS` | `5000` | Total slow-client budget; lower for internal APIs |
 | `NEVAARIZE_HTTP_WRITE_TIMEOUT_MS` | `5000` | Bound slow clients and backpressure |
-| `NEVAARIZE_HTTP_MAX_CONNECTIONS` | `1024` | Match handler concurrency and host resources |
+| `NEVAARIZE_HTTP_MAX_CONNECTIONS` | Derived `64..16384` | Memory and CPU derived; `0` unlimited; excess gets `503` |
+| `NEVAARIZE_HTTP_WORKERS` | Derived `2..32` when unset or `0` | CPU and stack reserve derived; positive env overrides exactly |
 | `NEVAARIZE_HTTP_CLIENT_KEEPALIVE` | `1` | Keep enabled for bounded client reuse; `0` forces close per request |
 | `NEVAARIZE_HTTP_CLIENT_MAX_IDLE` | `4` | Idle sockets per thread; capped `64`; `0` disables pooling |
 | `NEVAARIZE_HTTP_CLIENT_IDLE_TIMEOUT_MS` | `30000` | Idle pooled socket expiry; capped `300000`; `0` disables expiry |
 | `NEVAARIZE_HTTP_CLIENT_MAX_REQUESTS` | `1000` | Requests per pooled client connection before close; `0` unlimited |
-| `NEVAARIZE_MAX_MEMORY_BYTES` | Cgroup limit | Set explicit heap budget below container limit |
-| `NEVAARIZE_MAX_ASYNC_QUEUE` | `0` | Set a finite worker queue for load shedding |
-| `NEVAARIZE_MAX_HANDLES` | `0` | Cap files, sockets, buffers, and views |
+| `NEVAARIZE_MAX_MEMORY_BYTES` | Derived from realtime headroom | Cgroup or host aware; explicit value exact; `0` unlimited |
+| `NEVAARIZE_MAX_ASYNC_QUEUE` | Derived `64..4096` | Finite smart default; explicit `0` unlimited |
+| `NEVAARIZE_MAX_HANDLES` | Derived `1024..65536` | Cap files, sockets, buffers, and views; explicit `0` unlimited |
 | `NEVAARIZE_LOG_LEVEL` | `info` | Keep `debug` off in production |
 | `NEVAARIZE_CAPABILITY_MASK` | `15` | Startup ceiling; runtime mask can only clear bits |
-| `NEVAARIZE_WORKER_MEMORY_BYTES` | `536870912` | Child `RLIMIT_AS` ceiling; `0` disables |
+| `NEVAARIZE_WORKER_MEMORY_BYTES` | Derived `64 MiB..4 GiB` | Child `RLIMIT_AS` ceiling; explicit `0` disables |
+| `NEVAARIZE_SMART_LIMITS` | `1` | Enable derived defaults; `0` restores legacy static defaults |
+| `NEVAARIZE_RESOURCE_REFRESH_MS` | `500` | Probe interval in ms (`10..60000`) |
+| `NEVAARIZE_RESOURCE_LOG` | Disabled | Set `1` to emit effective budget summary on stderr at startup |
 | `NEVAARIZE_WORKER_NOFILE` | `256` | Child file-descriptor limit |
 | `NEVAARIZE_WORKER_FSIZE_BYTES` | `67108864` | Child file-size limit |
 | `NEVAARIZE_WORKER_MAX_PROCESSES` | `256` | Child process limit |
@@ -46,7 +51,7 @@ Set explicit budgets at process start. Defaults are already bounded, and `0` exp
 
 The built-in HTTP/1.1 server is designed for bounded memory and predictable latency while keeping syscall and allocation overhead low:
 
-- Dedicated keep-alive workers are derived from the cgroup CPU quota (floored to whole CPUs, clamped to 2..8 workers). Set `NEVAARIZE_HTTP_WORKERS` to override the default for application-specific concurrency.
+- Dedicated keep-alive workers are derived from the realtime CPU budget and memory stack reserve (`2..32` workers, with a stable pool that is not churned per request). Set `NEVAARIZE_HTTP_WORKERS` to override the automatic default; `0` or unset selects automatic derivation.
 - Worker queues hand off completed keep-alive connections under a single short spin lock so active workers stay busy without spawning work per request.
 - Idle keep-alive descriptors are tracked in a Linux epoll set keyed directly by descriptor, avoiding O(n) poll-array rebuilds and O(n^2) readiness matching at high connection counts. The accept loop disarms each ready descriptor before enqueueing it to a worker.
 - Static routes prebuild keep-alive and close wire responses at registration time. Dynamic routes parse headers incrementally, store common bodies inline, and build responses into a reusable thread-local raw buffer.
@@ -87,7 +92,7 @@ http.Stop(srv)
 
 ## 5. Health, Logs, and Metrics
 
-Expose `/healthz` for liveness and `/readyz` for readiness on an internal port or restricted namespace. The server already records protocol, overload, handler-error, and byte counters available through `http.Stats(server)`.
+Expose `/healthz` for liveness and `/readyz` for readiness on an internal port or restricted namespace. The server records protocol, overload, handler-error, byte counters, and effective dynamic limits through `http.Stats(server)`. Set `NEVAARIZE_RESOURCE_LOG=1` to emit the startup budget summary with budget source, headroom, and derived limits on stderr.
 
 Use `harness.logEvent(level, message, fields)` for structured JSON logs on `stderr`. Reserve machine-readable protocol output for the harness transport on `stdout`; never write logs there.
 
@@ -117,4 +122,4 @@ Do not include secrets, credentials, tokens, or raw request bodies in logs or me
 
 ## 7. Verification Contract
 
-A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/backend/run_backend_tests.py` (`32/32` checks) covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, client connection reuse, keep-alive disable, stale pooled connection recovery, strict client response framing, response header limits, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, `tests/sandbox/run_sandbox_tests.py` (`8/8` checks across JIT, no-opt JIT, and evaluator modes for monotonic masks, per-job masks, environment scrubbing, `no_new_privs`, and rlimits), `tests/product/run_job_api_tests.py` (`33/33` end-to-end checks for the durable `/v1/jobs` reference harness including invalid credential rejection without echo, request ID regeneration, script size enforcement, encoded path traversal rejection, and token-free logs), and the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates. The durable job API architecture, endpoints, configuration, and deployment contract are documented in `docs/PRODUCT_HARNESS.md`; the canonical trust model and security boundaries are in `docs/SECURITY.md`.
+A backend change is deployable only after `./scripts/test.sh verify` passes on Ubuntu 26.04 LTS in the resource-capped Docker sandbox. This includes `tests/resources/run_resource_budget_tests.py` (`22/22` dynamic resource budget checks), `tests/backend/run_backend_tests.py` (`32/32` checks) covering headers, query decoding, response envelopes, parser rejection, limits, slow-client deadlines, overload `503`, graceful signal shutdown, structured logs, metrics, HTTP stats, chunked client/server paths, client connection reuse, keep-alive disable, stale pooled connection recovery, strict client response framing, response header limits, bounded client timeouts, response size limits, and crypto RFC vectors/random/error paths, `tests/sandbox/run_sandbox_tests.py` (`8/8` checks across JIT, no-opt JIT, and evaluator modes for monotonic masks, per-job masks, environment scrubbing, `no_new_privs`, and rlimits), `tests/product/run_job_api_tests.py` (`33/33` end-to-end checks for the durable `/v1/jobs` reference harness including invalid credential rejection without echo, request ID regeneration, script size enforcement, encoded path traversal rejection, and token-free logs), and the full sanitizer, differential, fuzz, Valgrind, resolver, and stress-GC gates. The durable job API architecture, endpoints, configuration, and deployment contract are documented in `docs/PRODUCT_HARNESS.md`; the canonical trust model and security boundaries are in `docs/SECURITY.md`.
