@@ -125,7 +125,8 @@ struct GCHeader {
     static constexpr uint64_t MARK_BIT = 1ull << 63;
     static constexpr uint64_t ARENA_BIT = 1ull << 62;
     static constexpr uint64_t YOUNG_BIT = 1ull << 61;
-    static constexpr uint64_t SIZE_MASK = YOUNG_BIT - 1;
+    static constexpr uint64_t AGE_BIT = 1ull << 60;
+    static constexpr uint64_t SIZE_MASK = AGE_BIT - 1;
 
     uint64_t sizeAndMark;
     GCHeader* next;
@@ -134,6 +135,7 @@ struct GCHeader {
     bool marked() const { return (sizeAndMark & MARK_BIT) != 0; }
     bool isArenaObject() const { return (sizeAndMark & ARENA_BIT) != 0; }
     bool isYoung() const { return (sizeAndMark & YOUNG_BIT) != 0; }
+    bool aged() const { return (sizeAndMark & AGE_BIT) != 0; }
     void setMarked(bool value) {
         if (value) sizeAndMark |= MARK_BIT;
         else sizeAndMark &= ~MARK_BIT;
@@ -144,7 +146,11 @@ struct GCHeader {
     }
     void setYoung(bool value) {
         if (value) sizeAndMark |= YOUNG_BIT;
-        else sizeAndMark &= ~YOUNG_BIT;
+        else sizeAndMark &= ~(YOUNG_BIT | AGE_BIT);
+    }
+    void setAge(bool value) {
+        if (value) sizeAndMark |= AGE_BIT;
+        else sizeAndMark &= ~AGE_BIT;
     }
     void setSize(size_t size) {
         sizeAndMark = (sizeAndMark & ~SIZE_MASK) | static_cast<uint64_t>(size);
@@ -448,7 +454,7 @@ public:
      */
     void* allocate(size_t size) {
         if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) ||
-            size >= static_cast<size_t>(GCHeader::YOUNG_BIT)) {
+            size >= static_cast<size_t>(GCHeader::AGE_BIT)) {
             return nullptr;
         }
         if (nvaGcRuntimeGuardDepth > 0) {
@@ -803,18 +809,25 @@ public:
 
     void sweepYoung() {
         GCHeader* current = youngList;
+        GCHeader* keptYoung = nullptr;
         youngList = nullptr;
         while (current) {
             GCHeader* next = current->next;
             if (current->marked()) {
                 current->setMarked(false);
-                current->setYoung(false);
-                current->next = oldList;
-                oldList = current;
-                youngObjects--;
-                youngBytes -= current->size();
-                if (payloadMayContainReferences(current)) {
-                    oldContainers.push_back(current);
+                if (current->aged()) {
+                    current->setYoung(false);
+                    current->next = oldList;
+                    oldList = current;
+                    youngObjects--;
+                    youngBytes -= current->size();
+                    if (payloadMayContainReferences(current)) {
+                        oldContainers.push_back(current);
+                    }
+                } else {
+                    current->setAge(true);
+                    current->next = keptYoung;
+                    keptYoung = current;
                 }
             } else {
                 youngObjects--;
@@ -823,6 +836,7 @@ public:
             }
             current = next;
         }
+        youngList = keptYoung;
         maybeCompactPayloadTable();
     }
 
@@ -959,8 +973,12 @@ public:
                     error = "object generation bit diverges from list membership";
                     return false;
                 }
+                if (!expectYoung && cur->aged()) {
+                    error = "old generation object retains age bit";
+                    return false;
+                }
                 size_t size = cur->size();
-                if (size >= static_cast<size_t>(GCHeader::YOUNG_BIT)) {
+                if (size >= static_cast<size_t>(GCHeader::AGE_BIT)) {
                     error = "object header size overflow";
                     return false;
                 }
@@ -1040,7 +1058,7 @@ public:
 private:
     template <bool ZeroPayload>
     void* allocateDeferredImpl(size_t size) {
-        if (size >= static_cast<size_t>(GCHeader::YOUNG_BIT)) return nullptr;
+        if (size >= static_cast<size_t>(GCHeader::AGE_BIT)) return nullptr;
 #if defined(DEBUG)
         if (gcDebugShouldFailAllocation()) return nullptr;
 #endif

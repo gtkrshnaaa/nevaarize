@@ -289,6 +289,8 @@ void testGenerationalPromotion() {
     RootHandle root(gc, payload);
     gc.collectYoung();
     check(gc.getLiveObjects() == 1, "minor collection retains rooted young object");
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "second minor collection promotes aged survivor");
     root.set(nullptr);
     gc.collectYoung();
     check(gc.getLiveObjects() == 1, "promoted old object is not swept by minor collection");

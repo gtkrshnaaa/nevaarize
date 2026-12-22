@@ -91,7 +91,7 @@ The JIT compiler manages general-purpose registers (GPRs) and Streaming SIMD Ext
 
 ## 4. Garbage Collection Integration
 
-Nevaarize employs a compact-header generational mark-sweep garbage collector with explicit root handles, type-tagged object tracing, exact live-payload hash validation, a configurable heap byte budget, and cycle-safe async value cloning. New objects allocate in the young generation; minor collections trace roots plus old-generation containers and sweep only the young list, promoting survivors to the old generation. A major full collection runs every eight minor cycles or when the byte budget requires it.
+Nevaarize employs a compact-header generational mark-sweep garbage collector with explicit root handles, type-tagged object tracing, exact live-payload hash validation, a configurable heap byte budget, and cycle-safe async value cloning. New objects allocate in the young generation; minor collections trace roots plus old-generation containers and sweep only the young list, aging survivors on the first cycle and promoting them to the old generation on the second. A major full collection runs every eight minor cycles or when the byte budget requires it.
 
 ### Memory Organization
 - **GC Heap**: Exact-size objects tracked in an object list and open-addressed payload lookup table. Small allocations use `calloc`; allocations of 64 KiB or more use anonymous `mmap` and are returned with `munmap` during sweep to keep peak RSS tied to live data.
