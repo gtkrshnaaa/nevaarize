@@ -496,6 +496,7 @@ extern "C" void jit_gc_frame_push(void* rbp, int64_t bytes);
 extern "C" void jit_gc_frame_pop_rbp(void* rbp);
 extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count);
 extern "C" char* jit_string_concat(char* s1, char* s2);
+extern "C" char* jit_string_append_any(char* dataPtr, int64_t val, int64_t type);
 extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int64_t ch);
 extern "C" char* jit_string_reserve_append(char* dataPtr, int64_t additional);
 extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2);

@@ -71,6 +71,24 @@ function benchString() {
     report("String Concat", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
 }
 
+function benchStringAppend() {
+    limit = 50000
+    part = "ab"
+    start = t.nanos()
+    s = ""
+    i = 0
+    while (i < limit) {
+        s = s + part
+        i = i + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("stringAppend", limit * 2, len(s))
+    report("String Append", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
 function benchArray() {
     limit = 500000
     arr = []
@@ -173,6 +191,7 @@ print(">>> Nevaarize Verified Benchmark Suite <<<")
 benchInt()
 benchDouble()
 benchString()
+benchStringAppend()
 benchArray()
 benchStruct()
 benchMap()

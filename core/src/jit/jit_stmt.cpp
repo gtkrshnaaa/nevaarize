@@ -1012,6 +1012,19 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
 }
 
 // Compile while loop
+static bool astNodeReferencesName(const AST& ast, NodeIndex idx, const std::string& name) {
+    if (idx == INVALID_NODE || idx >= ast.size()) return false;
+    const ASTNode& node = ast.get(idx);
+    if (node.type == NodeType::IDENTIFIER && node.name == name) return true;
+    if (astNodeReferencesName(ast, node.left, name)) return true;
+    if (astNodeReferencesName(ast, node.right, name)) return true;
+    if (astNodeReferencesName(ast, node.extra, name)) return true;
+    for (NodeIndex child : node.children) {
+        if (astNodeReferencesName(ast, child, name)) return true;
+    }
+    return false;
+}
+
 void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     const ASTNode& node = ast.get(idx);
     CodeBuffer& buf = codegen.getCode();
@@ -1609,7 +1622,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     }
                     bool xKnown = variables.count(n1.name) > 0;
                     bool xVisibleGlobal = isVisibleGlobal(n1.name);
-                    bool scratchFree = !regInUse[static_cast<int>(X64Reg::RAX)] &&
+            bool scratchFree = !regInUse[static_cast<int>(X64Reg::RAX)] &&
                                        !regInUse[static_cast<int>(X64Reg::RCX)] &&
                                        !regInUse[static_cast<int>(X64Reg::RDX)] &&
                                        !regInUse[static_cast<int>(X64Reg::RDI)];
@@ -1639,6 +1652,11 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     uint8_t fastStringChar = 0;
     int32_t fastStringFlagSlot = 0;
     int32_t fastStringPatternSlot = 0;
+    bool fastGenericAppendLoop = false;
+    std::string fastGenericVarName;
+    VarLocation fastGenericLoc{};
+    NodeIndex fastGenericRhs = INVALID_NODE;
+    int32_t fastGenericFlagSlot = 0;
     if (counterPinned && limitPinned && !loopHasNestedLoops && !loopHasCalls &&
         !disableOptimizations && cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
         node.right != INVALID_NODE) {
@@ -1651,9 +1669,12 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         const ASTNode& bodyNode = ast.get(node.right);
         if (condPinnedInts && bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2) {
             bool foundCounter = false;
-            bool foundString = false;
+            bool foundSingle = false;
+            bool foundGeneric = false;
             std::string strVar;
             uint8_t strChar = 0;
+            std::string genericVar;
+            NodeIndex genericRhsIdx = INVALID_NODE;
             for (NodeIndex ch : bodyNode.children) {
                 const ASTNode& stmt = ast.get(ch);
                 if (stmt.type != NodeType::VAR_ASSIGN || stmt.left == INVALID_NODE) continue;
@@ -1673,21 +1694,22 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 } else {
                     const ASTNode& a = ast.get(rhs.left);
                     const ASTNode& b = ast.get(rhs.right);
-                    const ASTNode* idNode = nullptr;
-                    const ASTNode* litNode = nullptr;
-                    if (a.type == NodeType::IDENTIFIER && a.name == stmt.name &&
-                        b.type == NodeType::LITERAL_STRING) {
-                        idNode = &a; litNode = &b;
-                    } else if (b.type == NodeType::IDENTIFIER && b.name == stmt.name &&
-                               a.type == NodeType::LITERAL_STRING) {
-                        idNode = &b; litNode = &a;
-                    }
-                    if (idNode && litNode) {
-                        const std::string& lit = std::get<std::string>(litNode->literal.data);
-                        if (lit.size() == 1) {
-                            strVar = stmt.name;
-                            strChar = static_cast<uint8_t>(lit[0]);
-                            foundString = true;
+                    if (a.type == NodeType::IDENTIFIER && a.name == stmt.name) {
+                        if (b.type == NodeType::LITERAL_STRING) {
+                            const std::string& lit = std::get<std::string>(b.literal.data);
+                            if (lit.size() == 1) {
+                                strVar = stmt.name;
+                                strChar = static_cast<uint8_t>(lit[0]);
+                                foundSingle = true;
+                            } else {
+                                genericVar = stmt.name;
+                                genericRhsIdx = rhs.right;
+                                foundGeneric = true;
+                            }
+                        } else if (!astNodeReferencesName(ast, rhs.right, stmt.name)) {
+                            genericVar = stmt.name;
+                            genericRhsIdx = rhs.right;
+                            foundGeneric = true;
                         }
                     }
                 }
@@ -1698,13 +1720,21 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                                !regInUse[static_cast<int>(X64Reg::RDI)] &&
                                !regInUse[static_cast<int>(X64Reg::RSI)] &&
                                !regInUse[static_cast<int>(X64Reg::R8)];
-            if (foundCounter && foundString && !strVar.empty() && scratchFree &&
+            if (foundCounter && foundSingle && !strVar.empty() && scratchFree &&
                 strVar != pinnedCounter && strVar != pinnedLimit &&
                 variables.count(strVar) && !variables[strVar].isXMMRegister) {
                 fastStringAppendLoop = true;
                 fastStringVarName = strVar;
                 fastStringLoc = variables[strVar];
                 fastStringChar = strChar;
+            } else if (foundCounter && foundGeneric && !genericVar.empty() &&
+                       genericRhsIdx != INVALID_NODE && scratchFree &&
+                       genericVar != pinnedCounter && genericVar != pinnedLimit &&
+                       variables.count(genericVar) && !variables[genericVar].isXMMRegister) {
+                fastGenericAppendLoop = true;
+                fastGenericVarName = genericVar;
+                fastGenericLoc = variables[genericVar];
+                fastGenericRhs = genericRhsIdx;
             }
         }
     }
@@ -1802,6 +1832,52 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.patch32(skipReserve1, static_cast<uint32_t>(skipReserveTarget - (skipReserve1 + 4)));
         buf.patch32(skipReserve2, static_cast<uint32_t>(skipReserveTarget - (skipReserve2 + 4)));
         buf.patch32(skipReserve3, static_cast<uint32_t>(skipReserveTarget - (skipReserve3 + 4)));
+    }
+
+    if (fastGenericAppendLoop) {
+        fastGenericFlagSlot = allocateStackSlot();
+        emitXorReg(buf, X64Reg::RAX);
+        emitStoreDisp32(buf, X64Reg::RBP, fastGenericFlagSlot, X64Reg::RAX);
+        X64Reg counterReg = variables[ast.get(cond.left).name].reg;
+        X64Reg limitReg = variables[ast.get(cond.right).name].reg;
+        bool cHigh = static_cast<uint8_t>(counterReg) >= 8;
+        emitMovRegReg(X64Reg::RAX, limitReg);
+        buf.emit8(0x48 | (cHigh ? 0x04 : 0)); buf.emit8(0x29);
+        buf.emit8(0xC0 | ((static_cast<uint8_t>(counterReg) & 0x7) << 3));
+        buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0);
+        buf.emit8(0x0F); buf.emit8(0x8E);
+        size_t skipGenericReserve1 = buf.getOffset(); buf.emit32(0);
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+        buf.emit32(static_cast<uint32_t>(fastGenericLoc.stackOffset + 8));
+        buf.emit8(4);
+        buf.emit8(0x0F); buf.emit8(0x85);
+        size_t skipGenericReserve2 = buf.getOffset(); buf.emit32(0);
+        emitGCSafepoint();
+        emitSyncPinnedVars();
+        if (fastGenericLoc.isRegister) {
+            emitMovRegReg(X64Reg::RDI, fastGenericLoc.reg);
+        } else {
+            emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastGenericLoc.stackOffset);
+        }
+        emitMovImm64(buf, X64Reg::RSI, 16);
+        buf.emit8(0x53);
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_reserve_append));
+        buf.emit8(0xFF); buf.emit8(0xD0);
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+        buf.emit8(0x5B);
+        if (fastGenericLoc.isRegister) {
+            emitMovRegReg(fastGenericLoc.reg, X64Reg::RAX);
+        } else {
+            emitStoreDisp32(buf, X64Reg::RBP, fastGenericLoc.stackOffset, X64Reg::RAX);
+        }
+        buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+        buf.emit32(static_cast<uint32_t>(fastGenericFlagSlot));
+        buf.emit32(1);
+        size_t skipGenericTarget = buf.getOffset();
+        buf.patch32(skipGenericReserve1, static_cast<uint32_t>(skipGenericTarget - (skipGenericReserve1 + 4)));
+        buf.patch32(skipGenericReserve2, static_cast<uint32_t>(skipGenericTarget - (skipGenericReserve2 + 4)));
     }
 
     // Align loop start
@@ -2326,6 +2402,55 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 buf.patch32(p, static_cast<uint32_t>(scalarStart - (p + 4)));
             }
             buf.patch32(sizeSlowPatch, static_cast<uint32_t>(scalarStart - (sizeSlowPatch + 4)));
+            emitSyncPinnedVars();
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
+        } else if (fastGenericAppendLoop) {
+            X64Reg lReg = variables[ast.get(cond.left).name].reg;
+            bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastGenericFlagSlot));
+            buf.emit8(0);
+            buf.emit8(0x0F); buf.emit8(0x84);
+            size_t scalarGenericJump = buf.getOffset(); buf.emit32(0);
+            emitSyncPinnedVars();
+            JITValue rhsVal = compileExpr(ast, fastGenericRhs);
+            int32_t rhsValSlot = allocateStackSlot();
+            int32_t rhsTypeSlot = rhsValSlot + 8;
+            emitStoreDisp32(buf, X64Reg::RBP, rhsValSlot, rhsVal.valueReg);
+            emitStoreDisp32(buf, X64Reg::RBP, rhsTypeSlot, rhsVal.typeReg);
+            freeReg(rhsVal.valueReg);
+            freeReg(rhsVal.typeReg);
+            emitGCSafepoint();
+            emitSyncPinnedVars();
+            if (fastGenericLoc.isRegister) {
+                emitMovRegReg(X64Reg::RDI, fastGenericLoc.reg);
+            } else {
+                emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastGenericLoc.stackOffset);
+            }
+            emitLoadDisp32(buf, X64Reg::RSI, X64Reg::RBP, rhsValSlot);
+            emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RBP, rhsTypeSlot);
+            buf.emit8(0x53);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_append_any));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+            buf.emit8(0x5B);
+            if (fastGenericLoc.isRegister) {
+                emitMovRegReg(fastGenericLoc.reg, X64Reg::RAX);
+            } else {
+                emitStoreDisp32(buf, X64Reg::RBP, fastGenericLoc.stackOffset, X64Reg::RAX);
+            }
+            buf.emit8(0x48 | (lHigh ? 0x01 : 0)); buf.emit8(0x83);
+            buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
+            buf.emit8(1);
+            buf.emit8(0xE9);
+            int32_t genericBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(genericBack));
+            size_t scalarGenericStart = buf.getOffset();
+            buf.patch32(scalarGenericJump, static_cast<uint32_t>(scalarGenericStart - (scalarGenericJump + 4)));
             emitSyncPinnedVars();
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);

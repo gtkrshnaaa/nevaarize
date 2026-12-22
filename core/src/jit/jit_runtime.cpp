@@ -2324,59 +2324,105 @@ extern "C" char* jit_string_concat(char* s1, char* s2) {
     return res->data;
 }
 
-extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2) {
-    JITExecutionGuard guard;
-    struct TextPart {
-        const char* data = "";
-        size_t length = 0;
-        char local[64] = {};
-    };
-    auto buildPart = [](int64_t val, int64_t type, TextPart& part) {
-        if (type == 4) {
-            if (val == 0) {
-                part.data = "";
-                part.length = 0;
-                return;
-            }
-            uint64_t u = static_cast<uint64_t>(val);
-            if ((u & 0x7) == 0 && u >= 0x400000 && u <= 0x7fffffffffff) {
-                volatile JITString* js = reinterpret_cast<volatile JITString*>(u - offsetof(JITString, data));
-                if (js->magic == JIT_STRING_MAGIC && js->length >= 0) {
-                    part.data = reinterpret_cast<const char*>(val);
-                    part.length = static_cast<size_t>(js->length);
-                    return;
-                }
-            }
-            const char* p = reinterpret_cast<const char*>(val);
-            part.data = p ? p : "";
-            part.length = std::strlen(part.data);
+struct JitTextPart {
+    const char* data = "";
+    size_t length = 0;
+    char local[64] = {};
+};
+
+static void jitBuildTextPart(int64_t val, int64_t type, JitTextPart& part) {
+    if (type == 4) {
+        if (val == 0) {
+            part.data = "";
+            part.length = 0;
             return;
         }
-        int written = 0;
-        if (type == 0) {
-            written = std::snprintf(part.local, sizeof(part.local), "%lld", static_cast<long long>(val));
-        } else if (type == 1) {
-            double d;
-            std::memcpy(&d, &val, sizeof(double));
-            written = std::snprintf(part.local, sizeof(part.local), "%.*g", 6, d);
-        } else if (type == 5) {
-            written = std::snprintf(part.local, sizeof(part.local), "[Array at %lld]", static_cast<long long>(val));
-        } else if (type == 6) {
-            written = std::snprintf(part.local, sizeof(part.local), "[Map at %lld]", static_cast<long long>(val));
-        } else {
-            written = std::snprintf(part.local, sizeof(part.local), "%lld", static_cast<long long>(val));
+        uint64_t u = static_cast<uint64_t>(val);
+        if ((u & 0x7) == 0 && u >= 0x400000 && u <= 0x7fffffffffff) {
+            volatile JITString* js = reinterpret_cast<volatile JITString*>(u - offsetof(JITString, data));
+            if (js->magic == JIT_STRING_MAGIC && js->length >= 0) {
+                part.data = reinterpret_cast<const char*>(val);
+                part.length = static_cast<size_t>(js->length);
+                return;
+            }
         }
-        if (written < 0) written = 0;
-        if (written >= static_cast<int>(sizeof(part.local))) written = static_cast<int>(sizeof(part.local)) - 1;
-        part.local[written] = '\0';
-        part.data = part.local;
-        part.length = static_cast<size_t>(written);
-    };
+        const char* p = reinterpret_cast<const char*>(val);
+        part.data = p ? p : "";
+        part.length = std::strlen(part.data);
+        return;
+    }
+    int written = 0;
+    if (type == 0) {
+        written = std::snprintf(part.local, sizeof(part.local), "%lld", static_cast<long long>(val));
+    } else if (type == 1) {
+        double d;
+        std::memcpy(&d, &val, sizeof(double));
+        written = std::snprintf(part.local, sizeof(part.local), "%.*g", 6, d);
+    } else if (type == 5) {
+        written = std::snprintf(part.local, sizeof(part.local), "[Array at %lld]", static_cast<long long>(val));
+    } else if (type == 6) {
+        written = std::snprintf(part.local, sizeof(part.local), "[Map at %lld]", static_cast<long long>(val));
+    } else {
+        written = std::snprintf(part.local, sizeof(part.local), "%lld", static_cast<long long>(val));
+    }
+    if (written < 0) written = 0;
+    if (written >= static_cast<int>(sizeof(part.local))) written = static_cast<int>(sizeof(part.local)) - 1;
+    part.local[written] = '\0';
+    part.data = part.local;
+    part.length = static_cast<size_t>(written);
+}
 
-    TextPart p1;
-    TextPart p2;
-    buildPart(val1, type1, p1);
-    buildPart(val2, type2, p2);
+extern "C" char* jit_string_append_any(char* dataPtr, int64_t val, int64_t type) {
+    JITExecutionGuard guard;
+    JitTextPart part;
+    jitBuildTextPart(val, type, part);
+    int64_t oldLen = 0;
+    int64_t oldCap = 0;
+    JITString* oldStr = nullptr;
+    if (dataPtr) {
+        oldStr = reinterpret_cast<JITString*>(dataPtr - offsetof(JITString, data));
+        if (oldStr->magic != JIT_STRING_MAGIC || oldStr->length < 0 || oldStr->capacity < oldStr->length) {
+            jit_raise_runtime_error("Invalid string append input");
+        }
+        oldLen = oldStr->length;
+        oldCap = oldStr->capacity;
+    }
+    if (part.length > (1ull << 62) - static_cast<size_t>(oldLen)) {
+        jit_raise_runtime_error("String concatenation length overflow");
+    }
+    int64_t newLen = oldLen + static_cast<int64_t>(part.length);
+    if (newLen > (1ll << 61)) jit_raise_runtime_error("String length exceeds addressable memory");
+    if (oldStr && oldCap >= newLen && oldCap > 0) {
+        if (part.length > 0) std::memcpy(oldStr->data + oldLen, part.data, part.length);
+        oldStr->data[newLen] = '\0';
+        oldStr->length = newLen;
+        return oldStr->data;
+    }
+    int64_t newCap = oldCap > 0 ? oldCap : 64;
+    if (newCap < 64) newCap = 64;
+    while (newCap < newLen) {
+        if (newCap > (1ll << 61)) jit_raise_runtime_error("String capacity exceeds addressable memory");
+        newCap *= 2;
+    }
+    size_t totalBytes = jit_string_alloc_bytes(newCap);
+    void* mem = jit_gc_alloc(totalBytes, "string append");
+    JITString* res = static_cast<JITString*>(mem);
+    res->magic = JIT_STRING_MAGIC;
+    res->padding = 0;
+    res->capacity = newCap;
+    res->length = newLen;
+    if (oldLen > 0 && oldStr) std::memcpy(res->data, oldStr->data, static_cast<size_t>(oldLen));
+    if (part.length > 0) std::memcpy(res->data + oldLen, part.data, part.length);
+    res->data[newLen] = '\0';
+    return res->data;
+}
+
+extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2) {
+    JITExecutionGuard guard;
+    JitTextPart p1;
+    JitTextPart p2;
+    jitBuildTextPart(val1, type1, p1);
+    jitBuildTextPart(val2, type2, p2);
     if (p1.length > (1ull << 62) || p2.length > (1ull << 62) - p1.length) {
         jit_raise_runtime_error("String concatenation length overflow");
     }

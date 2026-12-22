@@ -21,6 +21,7 @@ VERIFIED_CATEGORIES = (
     "Integer Add",
     "Double Arith",
     "String Concat",
+    "String Append",
     "Array Push",
     "Struct Access",
     "Map Ops",
@@ -31,6 +32,7 @@ VERIFIED_CHECKS = (
     "intAdd",
     "doubleArith",
     "stringConcat",
+    "stringAppend",
     "arrayPush",
     "structAccess",
     "mapOps",
@@ -41,6 +43,7 @@ DEFAULT_MIN_OPS = {
     "Integer Add": 100_000_000.0,
     "Double Arith": 100_000_000.0,
     "String Concat": 1_000.0,
+    "String Append": 500_000.0,
     "Array Push": 50_000_000.0,
     "Struct Access": 1_000_000.0,
     "Map Ops": 500_000.0,
@@ -49,7 +52,7 @@ DEFAULT_MIN_OPS = {
 }
 DEFAULT_MAX_RSS_KB = 131072
 LINE_PATTERN = re.compile(
-    r"^\s*(Integer Add|Double Arith|String Concat|Array Push|Struct Access|Map Ops|Call Recursion|GC Churn)"
+    r"^\s*(Integer Add|Double Arith|String Concat|String Append|Array Push|Struct Access|Map Ops|Call Recursion|GC Churn)"
     r"\s+\|\s+([0-9]+(?:\.[0-9]+)?)\s+ops/sec"
     r"\s+\|\s+([0-9]+(?:\.[0-9]+)?)\s*s\s*$"
 )

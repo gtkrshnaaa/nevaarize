@@ -1,0 +1,54 @@
+// EXPECT_EXACT_OUT:
+// | ababab 6 0
+// | zxyxy
+// | 11
+// | aaaaaaaa 8
+// | aaab
+
+part = "ab"
+alias = ""
+s = alias
+limit = 3
+i = 0
+while (i < limit) {
+    s = s + part
+    i = i + 1
+}
+print(s, len(s), len(alias))
+
+s = "z"
+part = "xy"
+limit = 2
+i = 0
+while (i < limit) {
+    s = s + part
+    i = i + 1
+}
+print(s)
+
+x = 3
+limit = 4
+i = 0
+while (i < limit) {
+    x = x + 2
+    i = i + 1
+}
+print(x)
+
+s = "a"
+limit = 3
+i = 0
+while (i < limit) {
+    s = s + s
+    i = i + 1
+}
+print(s, len(s))
+
+p = "b"
+limit = 3
+i = 0
+while (i < limit) {
+    p = "a" + p
+    i = i + 1
+}
+print(p)

@@ -516,7 +516,6 @@ extern "C" void* jit_string_from_codepoint(int64_t codepoint) {
 }
 
 static bool jitExtractString(void* strPtr, const char*& data, size_t& length);
-static JITValueResult jit_value_to_result(const nevaarize::Value& val);
 static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool& failed);
 
 extern "C" int64_t jit_string_view_root(void* strPtr) {
@@ -934,17 +933,24 @@ extern "C" void* jit_harness_jobStoreHealth() {
     return jitAllocStringCopy(result);
 }
 
+static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool& failed);
+
 extern "C" void* jit_harness_runWorker(void* scriptPtr, void* inputPtr, int64_t timeoutMs) {
     JITExecutionGuard guard;
-    nevaarize::stdlib::WorkerResult res = nevaarize::stdlib::HarnessRuntime::instance().runWorker(
-        jitExtractStringValue(scriptPtr), jitExtractStringValue(inputPtr), timeoutMs);
-    auto mapInst = std::make_shared<nevaarize::MapInstance>();
-    mapInst->entries[nevaarize::Value::fromString("exitCode")] = nevaarize::Value::fromInt(res.exitCode);
-    mapInst->entries[nevaarize::Value::fromString("timedOut")] = nevaarize::Value::fromBool(res.timedOut);
-    mapInst->entries[nevaarize::Value::fromString("stdout")] = nevaarize::Value::fromString(res.stdoutText);
-    mapInst->entries[nevaarize::Value::fromString("stderr")] = nevaarize::Value::fromString(res.stderrText);
-    nevaarize::Value value = nevaarize::Value::fromMap(mapInst);
-    JITValueResult converted = jit_value_to_result(value);
+    JITValueResult converted{nullptr, 3};
+    bool failed = false;
+    {
+        nevaarize::stdlib::WorkerResult res = nevaarize::stdlib::HarnessRuntime::instance().runWorker(
+            jitExtractStringValue(scriptPtr), jitExtractStringValue(inputPtr), timeoutMs);
+        auto mapInst = std::make_shared<nevaarize::MapInstance>();
+        mapInst->entries[nevaarize::Value::fromString("exitCode")] = nevaarize::Value::fromInt(res.exitCode);
+        mapInst->entries[nevaarize::Value::fromString("timedOut")] = nevaarize::Value::fromBool(res.timedOut);
+        mapInst->entries[nevaarize::Value::fromString("stdout")] = nevaarize::Value::fromString(res.stdoutText);
+        mapInst->entries[nevaarize::Value::fromString("stderr")] = nevaarize::Value::fromString(res.stderrText);
+        nevaarize::Value value = nevaarize::Value::fromMap(mapInst);
+        converted = jit_value_to_result_try(value, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting worker result");
     return converted.ptr;
 }
 
@@ -954,7 +960,6 @@ std::string jit_json_source_dir;
 std::string jit_claw_source_dir;
 
 
-static JITValueResult jit_value_to_result(const nevaarize::Value& val);
 static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool& failed);
 
 // Convert JIT value to Nevaarize Value using explicit type tag when available
@@ -1016,28 +1021,43 @@ static nevaarize::Value jit_array_to_value(void* dataPtr) {
 extern "C" void* jit_claw_crawl_file(const char* path) {
     JITExecutionGuard guard;
     if (!path) return jit_alloc_array(0);
-    std::string pathStr = jitStringArg(path);
-    auto result = nevaarize::stdlib::parseHTMLFile(pathStr, jit_claw_source_dir);
-    JITValueResult res = jit_value_to_result(result);
+    JITValueResult res{nullptr, 3};
+    bool failed = false;
+    {
+        std::string pathStr = jitStringArg(path);
+        auto result = nevaarize::stdlib::parseHTMLFile(pathStr, jit_claw_source_dir);
+        res = jit_value_to_result_try(result, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting claw result");
     return res.ptr;
 }
 
 extern "C" void* jit_claw_crawl_string(const char* content) {
     JITExecutionGuard guard;
     if (!content) return jit_alloc_array(0);
-    std::string contentStr = jitStringArg(content);
-    auto result = nevaarize::stdlib::parseHTMLString(contentStr);
-    JITValueResult res = jit_value_to_result(result);
+    JITValueResult res{nullptr, 3};
+    bool failed = false;
+    {
+        std::string contentStr = jitStringArg(content);
+        auto result = nevaarize::stdlib::parseHTMLString(contentStr);
+        res = jit_value_to_result_try(result, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting claw result");
     return res.ptr;
 }
 
 extern "C" void* jit_claw_select(void* elementsPtr, const char* selector) {
     JITExecutionGuard guard;
     if (!selector) return jit_alloc_array(0);
-    nevaarize::Value elements = jit_array_to_value(elementsPtr);
-    std::string selectorStr = jitStringArg(selector);
-    auto result = nevaarize::stdlib::selectElements(elements, selectorStr);
-    JITValueResult res = jit_value_to_result(result);
+    JITValueResult res{nullptr, 3};
+    bool failed = false;
+    {
+        nevaarize::Value elements = jit_array_to_value(elementsPtr);
+        std::string selectorStr = jitStringArg(selector);
+        auto result = nevaarize::stdlib::selectElements(elements, selectorStr);
+        res = jit_value_to_result_try(result, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting claw result");
     return res.ptr;
 }
 
@@ -1512,51 +1532,78 @@ extern "C" int64_t jit_simd_sum_loop(int64_t n) {
  * Returns a JITArray of JITArrays (rows of string pointers).
  * Each cell is a jit_alloc_string data pointer.
  */
-extern "C" void* jit_csv_parse_file(const char* path) {
-    JITExecutionGuard guard;
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
-        return jit_alloc_array(0);
-    }
-    std::string pathStr = jitStringArg(path);
-    auto result = nevaarize::stdlib::parseCSVFile(pathStr, jit_csv_source_dir);
-
+static void* jit_csv_rows_to_array_try(const nevaarize::Value& result, bool& failed) {
     if (!result.isArray() || !result.arrayVal || result.arrayVal->empty()) {
-        return jit_alloc_array(0);
+        void* empty = jit_try_alloc_typed_array(0, 0);
+        if (!empty) failed = true;
+        return empty;
     }
-
     size_t numRows = result.arrayVal->size();
-    void* outerArr = jit_alloc_typed_array(numRows, 5);
+    void* outerArr = jit_try_alloc_typed_array(static_cast<int64_t>(numRows), 5);
+    if (!outerArr) { failed = true; return nullptr; }
     int64_t* outerData = static_cast<int64_t*>(outerArr);
-
     size_t i = 0;
     for (const auto& row : *result.arrayVal) {
         if (!row.isArray() || !row.arrayVal) {
-            outerData[i++] = reinterpret_cast<int64_t>(jit_alloc_typed_array(0, 4));
+            void* empty = jit_try_alloc_typed_array(0, 4);
+            if (!empty) { failed = true; return nullptr; }
+            outerData[i++] = reinterpret_cast<int64_t>(empty);
             continue;
         }
-
         size_t numCols = row.arrayVal->size();
-        void* innerArr = jit_alloc_typed_array(numCols, 4);
+        void* innerArr = jit_try_alloc_typed_array(static_cast<int64_t>(numCols), 4);
+        if (!innerArr) { failed = true; return nullptr; }
         int64_t* innerData = static_cast<int64_t*>(innerArr);
-
         size_t j = 0;
         for (const auto& cell : *row.arrayVal) {
+            const char* data = "";
+            size_t length = 0;
             if (cell.isString() && cell.stringVal) {
-                void* strPtr = jitAllocStringCopy(*cell.stringVal);
-                innerData[j++] = reinterpret_cast<int64_t>(strPtr);
-            } else {
-                void* strPtr = jit_alloc_string("");
-                innerData[j++] = reinterpret_cast<int64_t>(strPtr);
+                data = cell.stringVal->data();
+                length = cell.stringVal->size();
             }
+            void* strPtr = jit_try_alloc_string_copy(data, length);
+            if (!strPtr) { failed = true; return nullptr; }
+            innerData[j++] = reinterpret_cast<int64_t>(strPtr);
         }
         outerData[i++] = reinterpret_cast<int64_t>(innerArr);
     }
     return outerArr;
 }
 
+extern "C" void* jit_csv_parse_file(const char* path) {
+    JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ)) {
+        return jit_alloc_array(0);
+    }
+    void* output = nullptr;
+    bool failed = false;
+    {
+        std::string pathStr = jitStringArg(path);
+        auto result = nevaarize::stdlib::parseCSVFile(pathStr, jit_csv_source_dir);
+        output = jit_csv_rows_to_array_try(result, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting CSV rows");
+    return output;
+}
+
 /**
- * FFI bridge: Convert Nevaarize Value to JIT-compatible results.
+ * FFI bridge: Parse a CSV string from JIT-compiled code.
  */
+extern "C" void* jit_csv_parse_string(const char* csvContent) {
+    JITExecutionGuard guard;
+    if (!csvContent) return jit_alloc_array(0);
+    void* output = nullptr;
+    bool failed = false;
+    {
+        std::string content = jitStringArg(csvContent);
+        auto result = nevaarize::stdlib::parseCSVString(content);
+        output = jit_csv_rows_to_array_try(result, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting CSV rows");
+    return output;
+}
+
 static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool& failed) {
     JITValueResult res;
     if (failed) return res;
@@ -1609,12 +1656,6 @@ static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool&
     return res;
 }
 
-static JITValueResult jit_value_to_result(const nevaarize::Value& val) {
-    bool failed = false;
-    JITValueResult res = jit_value_to_result_try(val, failed);
-    if (failed) jit_raise_runtime_error("Out of memory converting value to JIT result");
-    return res;
-}
 /**
  * FFI bridge: Parse a JSON file from JIT-compiled code.
  */
@@ -1624,9 +1665,14 @@ extern "C" void* jit_json_parse_file(const char* path, int64_t* typePtr) {
         if (typePtr) *typePtr = 3;
         return nullptr;
     }
-    std::string pathStr = jitStringArg(path);
-    auto result = nevaarize::stdlib::parseJSONFile(pathStr, jit_json_source_dir);
-    JITValueResult res = jit_value_to_result(result);
+    JITValueResult res{nullptr, 3};
+    bool failed = false;
+    {
+        std::string pathStr = jitStringArg(path);
+        auto result = nevaarize::stdlib::parseJSONFile(pathStr, jit_json_source_dir);
+        res = jit_value_to_result_try(result, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting JSON result");
     if (typePtr) *typePtr = res.type;
     return res.ptr;
 }
@@ -1642,52 +1688,6 @@ extern "C" void* jit_json_parse_string(const char* content, int64_t* typePtr) {
     JITValueResult res = jitJsonParseStringDirect(data ? data : "", length);
     if (typePtr) *typePtr = res.type;
     return res.ptr;
-}
-
-/**
- * FFI bridge: Parse a CSV string from JIT-compiled code.
- */
-extern "C" void* jit_csv_parse_string(const char* csvContent) {
-    JITExecutionGuard guard;
-    if (!csvContent) {
-        return jit_alloc_array(0);
-    }
-    
-    std::string content = jitStringArg(csvContent);
-    auto result = nevaarize::stdlib::parseCSVString(content);
-
-    if (!result.isArray() || !result.arrayVal || result.arrayVal->empty()) {
-        return jit_alloc_array(0);
-    }
-
-    size_t numRows = result.arrayVal->size();
-    void* outerArr = jit_alloc_typed_array(numRows, 5);
-    int64_t* outerData = static_cast<int64_t*>(outerArr);
-
-    size_t i = 0;
-    for (const auto& row : *result.arrayVal) {
-        if (!row.isArray() || !row.arrayVal) {
-            outerData[i++] = reinterpret_cast<int64_t>(jit_alloc_typed_array(0, 4));
-            continue;
-        }
-
-        size_t numCols = row.arrayVal->size();
-        void* innerArr = jit_alloc_typed_array(numCols, 4);
-        int64_t* innerData = static_cast<int64_t*>(innerArr);
-
-        size_t j = 0;
-        for (const auto& cell : *row.arrayVal) {
-            if (cell.isString() && cell.stringVal) {
-                void* strPtr = jitAllocStringCopy(*cell.stringVal);
-                innerData[j++] = reinterpret_cast<int64_t>(strPtr);
-            } else {
-                void* strPtr = jit_alloc_string("");
-                innerData[j++] = reinterpret_cast<int64_t>(strPtr);
-            }
-        }
-        outerData[i++] = reinterpret_cast<int64_t>(innerArr);
-    }
-    return outerArr;
 }
 
 // --- IO Module Bridges ---
@@ -2409,8 +2409,13 @@ extern "C" void* jit_json_stream_error(int64_t handle) {
 
 extern "C" void* jit_json_stream_value(int64_t handle, int64_t* typePtr) {
     JITExecutionGuard guard;
-    nevaarize::Value value = nevaarize::stdlib::jsonStreamValue(handle);
-    JITValueResult res = jit_value_to_result(value);
+    JITValueResult res{nullptr, 3};
+    bool failed = false;
+    {
+        nevaarize::Value value = nevaarize::stdlib::jsonStreamValue(handle);
+        res = jit_value_to_result_try(value, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting JSON stream value");
     if (typePtr) *typePtr = res.type;
     return res.ptr;
 }
@@ -2520,17 +2525,19 @@ static nevaarize::Value jsonJitValueToValue(int64_t val, int64_t explicitType,
 template <typename Fn>
 static JITValueResult jsonBridgeValueInvoke(Fn&& fn) {
     JITValueResult result{nullptr, 3};
+    bool outOfMemory = false;
     char error[160];
     error[0] = '\0';
     try {
         nevaarize::Value value = fn();
-        result = jit_value_to_result(value);
+        result = jit_value_to_result_try(value, outOfMemory);
     } catch (const std::exception& e) {
         jsonCopyErrorMessage(error, sizeof(error), e.what());
     } catch (...) {
         jsonCopyErrorMessage(error, sizeof(error), "JSON runtime error");
     }
     if (error[0]) jit_raise_runtime_error(error);
+    if (outOfMemory) jit_raise_runtime_error("Out of memory converting JSON value");
     return result;
 }
 
@@ -4799,9 +4806,14 @@ extern "C" int64_t jit_http_serve(int64_t port) {
 extern "C" void* jit_http_parse(const char* jsonStr) {
     JITExecutionGuard guard;
     if (!jsonStr) return jit_alloc_map(0);
-    std::string text = jitStringArg(jsonStr);
-    auto result = nevaarize::stdlib::parseJSONString(text);
-    JITValueResult res = jit_value_to_result(result);
+    JITValueResult res{nullptr, 3};
+    bool failed = false;
+    {
+        std::string text = jitStringArg(jsonStr);
+        auto result = nevaarize::stdlib::parseJSONString(text);
+        res = jit_value_to_result_try(result, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting HTTP request");
     return res.ptr;
 }
 
