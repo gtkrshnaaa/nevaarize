@@ -23,6 +23,8 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - [x] Remove the N logo and all brand chips/icons from the navbar
 - [x] Replace active pill padding with a plain left indicator line and zero background
 - [x] Enforce simple minimalist dark monochrome UI with zero border radius, shadows, blur, or gradients anywhere
+- [x] Fix code block language marker so it stays pinned in a toolbar while code scrolls horizontally
+- [x] Add a Copy button to every code block with clipboard API and fallback support
 
 ## Revision 2 Evidence
 - Removed brand-mark SVG and docs badge from all 18 HTML pages; topbar brand is now plain Nevaarize text.
@@ -31,6 +33,14 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - Sidebar scrollbar hidden, filter input and kbd hint are square, mobile drawer is square and full-height below the 60px topbar.
 - Headless Chrome desktop 1440x1000 and mobile 390x844 renders verified; CDP check confirmed brandMark=false, brandTag=false, brandText=Nevaarize, menu-toggle radius 0px, active background transparent with 2px left border, drawer open aria-expanded true.
 - ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks after revision.
+
+## Revision 3 Evidence
+- Wrapped all 86 code blocks across all 18 HTML pages in `.code-block` shells with a separate `.code-toolbar` containing the language label and Copy button; the language marker and button no longer scroll with horizontal code overflow.
+- Added docs/assets/js/code-blocks.js with navigator.clipboard.writeText primary path, legacy execCommand textarea fallback, Copied feedback state, 1.6s reset, and per-button initialization guard.
+- CDP mobile test verified toolbar bounding rect stayed identical before and after pre.scrollLeft moved to max (x=32.1875, right=357.8125, top=535.15625), with horizontal overflow scrollWidth 625 vs clientWidth 326.
+- CDP copy test on secure localhost verified navigator.clipboard content matched the exact 96-character quick-install command, label changed to Copied, and is-copied state toggled true then reset to Copy.
+- tests/docs/run_docs_tests.py now guards code-block shell, data-code-copy button, and code-blocks.js script markers on every HTML page.
+- ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks; node --check passed for code-blocks.js, highlight.js, and menu.js.
 
 ## Verification Evidence
 - All 18 HTML pages now share a fixed translucent topbar with N mark, Nevaarize wordmark, docs badge, page breadcrumb, v0.2.3 chip, and Wiki/GitHub links, plus a refined sidebar with search filter, grouped links, active indicator, sidebar metadata, and skip-to-content link.
