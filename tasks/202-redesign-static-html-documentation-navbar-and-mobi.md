@@ -27,6 +27,7 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - [x] Add a Copy button to every code block with clipboard API and fallback support
 - [x] Fix bottom page navigation spacing and duplicate dividers on desktop and mobile
 - [x] Keep mobile previous and next navigation side by side left and right instead of stacked
+- [x] Replace Unicode arrow glyphs with ASCII < and > and remove non-keyboard tree glyphs from HTML docs
 
 ## Revision 2 Evidence
 - Removed brand-mark SVG and docs badge from all 18 HTML pages; topbar brand is now plain Nevaarize text.
@@ -57,6 +58,12 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - Mobile labels use 0.58rem uppercase tracking and titles use 0.84rem/1.35 line height.
 - CDP mobile 390x844 check confirmed 157px columns for installation, index, and troubleshooting; all links stay on one horizontal row with clean spacing.
 - ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks.
+
+## Revision 6 Evidence
+- Replaced every previous/next arrow glyph (17 left arrows and 18 right arrows) with HTML-escaped ASCII &lt; and &gt; across all 18 HTML pages.
+- Replaced box-drawing tree characters in installation.html with plain ASCII |--, `-- and | so the docs site contains zero non-ASCII characters.
+- Added an ASCII-only regression guard to tests/docs/run_docs_tests.py for every static HTML page.
+- Verified zero non-ASCII characters remain in docs HTML, CSS, and JavaScript assets; ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks.
 
 ## Verification Evidence
 - All 18 HTML pages now share a fixed translucent topbar with N mark, Nevaarize wordmark, docs badge, page breadcrumb, v0.2.3 chip, and Wiki/GitHub links, plus a refined sidebar with search filter, grouped links, active indicator, sidebar metadata, and skip-to-content link.
