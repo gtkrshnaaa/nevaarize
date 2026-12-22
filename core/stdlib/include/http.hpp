@@ -455,7 +455,8 @@ private:
     int wakePipeRead_ = -1;
     int wakePipeWrite_ = -1;
     std::mutex idleMutex_;
-    std::vector<std::shared_ptr<ClientConnection>> idleConnections_;
+    std::unordered_map<int, std::shared_ptr<ClientConnection>> idleConnections_;
+    std::atomic<int> epollFd_{-1};
     std::atomic<bool> running_;
     struct RouteEntry {
         HTTPHandler handler;

@@ -7,7 +7,7 @@ Nevaarize permits zero external C++ dependencies. The compiler, runtime, and sta
 - C++26 standard library headers, including the standard `c*` wrapper headers.
 - Standard C compatibility headers shipped with the C++ toolchain.
 - Compiler intrinsic headers required for CPU detection and SIMD: `cpuid.h` and `immintrin.h`.
-- Operating-system interface headers explicitly allowlisted in `scripts/dependency_policy/rules.py`: POSIX/Linux socket, process, memory, file, signal, poll, and pthread interfaces, plus guarded Windows platform headers for source portability.
+- Operating-system interface headers explicitly allowlisted in `scripts/dependency_policy/rules.py`: POSIX/Linux socket, process, memory, file, signal, poll, epoll, and pthread interfaces, plus guarded Windows platform headers for source portability.
 - Local project headers resolved inside `core/include`, `core/stdlib/include`, or the including file's directory. Project include directories may not contain files that shadow allowlisted system header names such as `vector` or `sys/socket.h`.
 - Runtime libraries supplied by the platform toolchain: Linux vDSO, dynamic loader, `libstdc++`, `libm`, `libgcc_s`, `libc`, and optional glibc POSIX components `libpthread`, `librt`, and `libdl` when present. Release binaries statically link the same allowlisted system C/C++ runtime libraries to minimize process RSS; static binaries with no dynamic dependencies pass the linkage audit.
 

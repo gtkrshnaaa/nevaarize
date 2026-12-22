@@ -19,6 +19,7 @@
 #include <immintrin.h>
 #include <limits>
 #include <poll.h>
+#include <sys/epoll.h>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -1742,13 +1743,28 @@ void HTTPServer::wakePoller() {
 }
 
 bool HTTPServer::scheduleIdle(std::shared_ptr<ClientConnection> connection) {
+    if (!connection || connection->fd < 0) return false;
+    const int fd = connection->fd;
+    const int epfd = epollFd_.load(std::memory_order_acquire);
+    if (epfd < 0) return false;
     {
         std::lock_guard<std::mutex> lock(idleMutex_);
         if (!running_.load() || queueStopping_.load(std::memory_order_acquire)) return false;
-        idleConnections_.push_back(std::move(connection));
+        idleConnections_[fd] = std::move(connection);
     }
-    wakePoller();
+#ifdef __linux__
+    epoll_event event{};
+    event.events = EPOLLIN | EPOLLRDHUP;
+    event.data.fd = fd;
+    if (::epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &event) != 0) {
+        std::lock_guard<std::mutex> lock(idleMutex_);
+        idleConnections_.erase(fd);
+        return false;
+    }
     return true;
+#else
+    return false;
+#endif
 }
 
 void HTTPServer::closeConnection(ClientConnection& conn) {
@@ -2050,150 +2066,129 @@ bool HTTPServer::bindAndListen() {
 
 void HTTPServer::acceptLoop() {
 #ifdef __linux__
-    std::vector<size_t> readyIdleIndices;
-    while (running_.load()) {
-        int sock = serverSocket_.load();
-        if (sock < 0) break;
-        std::vector<std::shared_ptr<ClientConnection>> watched;
-        {
-            std::lock_guard<std::mutex> lock(idleMutex_);
-            watched = idleConnections_;
+    const int epfd = ::epoll_create1(EPOLL_CLOEXEC);
+    if (epfd < 0) {
+        return;
+    }
+    epollFd_.store(epfd, std::memory_order_release);
+    auto armFd = [&](int fd, uint32_t events) -> bool {
+        epoll_event event{};
+        event.events = events;
+        event.data.fd = fd;
+        return ::epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &event) == 0;
+    };
+    auto disarmFd = [&](int fd) {
+        ::epoll_ctl(epfd, EPOLL_CTL_DEL, fd, nullptr);
+    };
+    int listener = serverSocket_.load(std::memory_order_acquire);
+    if (listener >= 0) armFd(listener, EPOLLIN);
+    if (wakePipeRead_ >= 0) armFd(wakePipeRead_, EPOLLIN);
+
+    epoll_event events[128];
+    while (running_.load(std::memory_order_acquire)) {
+        int ready = ::epoll_wait(epfd, events, 128, 100);
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            break;
         }
-        std::vector<struct pollfd> pfds;
-        pfds.reserve(watched.size() + 2);
-        struct pollfd listenerPfd{};
-        listenerPfd.fd = sock;
-        listenerPfd.events = POLLIN;
-        pfds.push_back(listenerPfd);
-        struct pollfd wakePfd{};
-        wakePfd.fd = wakePipeRead_;
-        wakePfd.events = POLLIN;
-        pfds.push_back(wakePfd);
-        for (const auto& connection : watched) {
-            struct pollfd pfd{};
-            pfd.fd = connection->fd;
-            pfd.events = POLLIN;
-            pfds.push_back(pfd);
-        }
-        int ready = ::poll(pfds.data(), static_cast<nfds_t>(pfds.size()), 50);
-        if (ready <= 0) continue;
-        if ((pfds[1].revents & POLLIN) && wakePipeRead_ >= 0) {
-            char drain[64];
-            while (::read(wakePipeRead_, drain, sizeof(drain)) > 0) {}
-        }
-        readyIdleIndices.clear();
-        for (size_t i = 2; i < pfds.size(); ++i) {
-            if (pfds[i].revents & (POLLIN | POLLHUP | POLLERR)) {
-                readyIdleIndices.push_back(i - 2);
+        if (ready == 0) continue;
+        for (int i = 0; i < ready; ++i) {
+            const int fd = events[i].data.fd;
+            if (wakePipeRead_ >= 0 && fd == wakePipeRead_) {
+                char drain[64];
+                while (::read(wakePipeRead_, drain, sizeof(drain)) > 0) {}
+                continue;
             }
-        }
-        if (!readyIdleIndices.empty()) {
-            std::vector<std::shared_ptr<ClientConnection>> readyConnections;
-            readyConnections.reserve(readyIdleIndices.size());
-            {
-                std::lock_guard<std::mutex> lock(idleMutex_);
-                std::vector<std::shared_ptr<ClientConnection>> remaining;
-                remaining.reserve(idleConnections_.size());
-                for (size_t i = 0; i < idleConnections_.size(); ++i) {
-                    bool isReady = false;
-                    for (size_t idx : readyIdleIndices) {
-                        if (idx < watched.size() && watched[idx] == idleConnections_[i]) {
-                            isReady = true;
+            const int currentListener = serverSocket_.load(std::memory_order_acquire);
+            if (currentListener >= 0 && fd == currentListener && (events[i].events & EPOLLIN)) {
+                sockaddr_storage clientAddr{};
+                socklen_t clientLen = sizeof(clientAddr);
+                int clientSocket = ::accept4(currentListener, reinterpret_cast<sockaddr*>(&clientAddr),
+                                             &clientLen, SOCK_CLOEXEC);
+                if (clientSocket < 0) continue;
+                int nodelay = 1;
+                ::setsockopt(clientSocket, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+                constexpr int64_t kReceivePollTimeoutMs = 50;
+                int64_t sliceMs = readTimeoutMs_ > 0 ? std::min<int64_t>(readTimeoutMs_, kReceivePollTimeoutMs)
+                                                     : kReceivePollTimeoutMs;
+                timeval tv{};
+                tv.tv_sec = static_cast<time_t>(sliceMs / 1000);
+                tv.tv_usec = static_cast<suseconds_t>((sliceMs % 1000) * 1000);
+                ::setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+                if (writeTimeoutMs_ > 0) {
+                    timeval wtv{};
+                    wtv.tv_sec = static_cast<time_t>(writeTimeoutMs_ / 1000);
+                    wtv.tv_usec = static_cast<suseconds_t>((writeTimeoutMs_ % 1000) * 1000);
+                    ::setsockopt(clientSocket, SOL_SOCKET, SO_SNDTIMEO, &wtv, sizeof(wtv));
+                }
+                acceptedClients_.fetch_add(1);
+                int64_t activeSlot = activeClients_.fetch_add(1);
+                if (maxConnections_ != 0 && activeSlot >= static_cast<int64_t>(maxConnections_)) {
+                    activeClients_.fetch_sub(1);
+                    rejectedRequests_.fetch_add(1);
+                    HTTPResponse res;
+                    res.setStatus(503, "Service Unavailable");
+                    res.setJSON("{\"error\":\"Server overloaded\"}");
+                    std::string payload = res.build();
+                    size_t sent = sendAllWithTimeout(clientSocket, payload.data(), payload.size(), writeTimeoutMs_);
+                    if (sent > 0) fallbackBytesOut_.fetch_add(static_cast<int64_t>(sent));
+                    ::shutdown(clientSocket, SHUT_WR);
+                    const int64_t drainDeadline = steadyNowMs() + 100;
+                    char drainBuffer[2048];
+                    while (steadyNowMs() < drainDeadline) {
+                        int waitMs = static_cast<int>(std::min<int64_t>(drainDeadline - steadyNowMs(), 25));
+                        if (waitMs <= 0) break;
+                        pollfd drainPfd{};
+                        drainPfd.fd = clientSocket;
+                        drainPfd.events = POLLIN;
+                        int drainReady = ::poll(&drainPfd, 1, waitMs);
+                        if (drainReady < 0) {
+                            if (errno == EINTR) continue;
+                            break;
+                        }
+                        if (drainReady == 0) break;
+                        ssize_t drained = socketRecv(clientSocket, drainBuffer, sizeof(drainBuffer));
+                        if (drained <= 0) {
+                            if (drained < 0 && errno == EINTR) continue;
                             break;
                         }
                     }
-                    if (isReady) readyConnections.push_back(std::move(idleConnections_[i]));
-                    else if (idleConnections_[i]) remaining.push_back(std::move(idleConnections_[i]));
+                    ::close(clientSocket);
+                    continue;
                 }
-                idleConnections_ = std::move(remaining);
-            }
-            for (auto& connection : readyConnections) {
-                if (!enqueueConnection(std::move(connection))) {
+                auto connection = std::make_shared<ClientConnection>();
+                connection->fd = clientSocket;
+                connection->rawRequest.reserve(256);
+                if (!scheduleIdle(connection)) {
                     activeClients_.fetch_sub(1);
                     rejectedRequests_.fetch_add(1);
+                    closeConnection(*connection);
                     clientsCv_.notify_all();
                 }
+                continue;
             }
-        }
-        if (!(pfds[0].revents & POLLIN)) continue;
-        if (!running_.load()) break;
-
-        sockaddr_storage clientAddr{};
-        socklen_t clientLen = sizeof(clientAddr);
-        int clientSocket = ::accept4(sock, reinterpret_cast<sockaddr*>(&clientAddr), &clientLen,
-                                     SOCK_CLOEXEC);
-        if (clientSocket < 0) continue;
-        int nodelay = 1;
-        ::setsockopt(clientSocket, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
-        {
-            constexpr int64_t kReceivePollTimeoutMs = 50;
-            int64_t sliceMs = readTimeoutMs_ > 0 ? std::min<int64_t>(readTimeoutMs_, kReceivePollTimeoutMs)
-                                                 : kReceivePollTimeoutMs;
-            timeval tv{};
-            tv.tv_sec = static_cast<time_t>(sliceMs / 1000);
-            tv.tv_usec = static_cast<suseconds_t>((sliceMs % 1000) * 1000);
-            ::setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        }
-        if (writeTimeoutMs_ > 0) {
-            timeval tv{};
-            tv.tv_sec = static_cast<time_t>(writeTimeoutMs_ / 1000);
-            tv.tv_usec = static_cast<suseconds_t>((writeTimeoutMs_ % 1000) * 1000);
-            ::setsockopt(clientSocket, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        }
-        acceptedClients_.fetch_add(1);
-        int64_t activeSlot = activeClients_.fetch_add(1);
-        if (maxConnections_ != 0 && activeSlot >= static_cast<int64_t>(maxConnections_)) {
-            activeClients_.fetch_sub(1);
-            rejectedRequests_.fetch_add(1);
-            HTTPResponse res;
-            res.setStatus(503, "Service Unavailable");
-            res.setJSON("{\"error\":\"Server overloaded\"}");
-            std::string payload = res.build();
-            size_t sent = sendAllWithTimeout(clientSocket, payload.data(), payload.size(), writeTimeoutMs_);
-            if (sent > 0) fallbackBytesOut_.fetch_add(static_cast<int64_t>(sent));
-            ::shutdown(clientSocket, SHUT_WR);
-            const int64_t drainDeadline = steadyNowMs() + 100;
-            char drainBuffer[2048];
-            while (steadyNowMs() < drainDeadline) {
-                int waitMs = static_cast<int>(std::min<int64_t>(
-                    drainDeadline - steadyNowMs(), 25));
-                if (waitMs <= 0) break;
-                pollfd drainPfd{};
-                drainPfd.fd = clientSocket;
-                drainPfd.events = POLLIN;
-                int drainReady = ::poll(&drainPfd, 1, waitMs);
-                if (drainReady < 0) {
-                    if (errno == EINTR) continue;
-                    break;
-                }
-                if (drainReady == 0) break;
-                ssize_t drained = socketRecv(clientSocket, drainBuffer, sizeof(drainBuffer));
-                if (drained <= 0) {
-                    if (drained < 0 && errno == EINTR) continue;
-                    break;
+            std::shared_ptr<ClientConnection> connection;
+            {
+                std::lock_guard<std::mutex> lock(idleMutex_);
+                auto it = idleConnections_.find(fd);
+                if (it != idleConnections_.end()) {
+                    connection = std::move(it->second);
+                    idleConnections_.erase(it);
                 }
             }
-            ::close(clientSocket);
-            continue;
-        }
-        auto connection = std::make_shared<ClientConnection>();
-        connection->fd = clientSocket;
-        connection->rawRequest.reserve(256);
-        bool addedIdle = false;
-        {
-            std::lock_guard<std::mutex> lock(idleMutex_);
-            if (running_.load() && !queueStopping_.load(std::memory_order_acquire)) {
-                idleConnections_.push_back(std::move(connection));
-                addedIdle = true;
+            if (!connection) continue;
+            disarmFd(fd);
+            if (!enqueueConnection(std::move(connection))) {
+                activeClients_.fetch_sub(1);
+                rejectedRequests_.fetch_add(1);
+                clientsCv_.notify_all();
             }
-        }
-        if (!addedIdle) {
-            activeClients_.fetch_sub(1);
-            rejectedRequests_.fetch_add(1);
-            ::close(clientSocket);
-            clientsCv_.notify_all();
         }
     }
+    epollFd_.store(-1, std::memory_order_release);
+    ::close(epfd);
+#else
+    while (running_.load()) {}
 #endif
 }
 
@@ -2238,14 +2233,14 @@ void HTTPServer::stop() {
         ::close(sock);
     }
 #endif
-    std::vector<std::shared_ptr<ClientConnection>> idleToClose;
+    std::unordered_map<int, std::shared_ptr<ClientConnection>> idleToClose;
     {
         std::lock_guard<std::mutex> lock(idleMutex_);
         idleToClose.swap(idleConnections_);
     }
-    for (auto& connection : idleToClose) {
-        if (!connection) continue;
-        closeConnection(*connection);
+    for (auto& entry : idleToClose) {
+        if (!entry.second) continue;
+        closeConnection(*entry.second);
         activeClients_.fetch_sub(1);
     }
     if (!idleToClose.empty()) clientsCv_.notify_all();

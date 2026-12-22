@@ -48,6 +48,7 @@ The built-in HTTP/1.1 server is designed for bounded memory and predictable late
 
 - Dedicated keep-alive workers are derived from the cgroup CPU quota (floored to whole CPUs, clamped to 2..8 workers). Set `NEVAARIZE_HTTP_WORKERS` to override the default for application-specific concurrency.
 - Worker queues hand off completed keep-alive connections under a single short spin lock so active workers stay busy without spawning work per request.
+- Idle keep-alive descriptors are tracked in a Linux epoll set keyed directly by descriptor, avoiding O(n) poll-array rebuilds and O(n^2) readiness matching at high connection counts. The accept loop disarms each ready descriptor before enqueueing it to a worker.
 - Static routes prebuild keep-alive and close wire responses at registration time. Dynamic routes parse headers incrementally, store common bodies inline, and build responses into a reusable thread-local raw buffer.
 - Request headers are validated with ASCII lookup tables and case-folded comparisons; unknown header names still pass full HTTP token validation.
 - Worker request state, route cache entries, and HTTP scratch buffers are reused across keep-alive requests. Per-thread GC state is initialized lazily and the process uses a single allocator arena to avoid per-worker malloc arena growth.
