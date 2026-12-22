@@ -1,0 +1,27 @@
+import stdlib sync as syn
+import stdlib buffer as buf
+
+counter = syn.atomicCreate(0)
+guard = syn.mutexCreate()
+shared = buf.create(16)
+
+async function bump(slot, atomicHandle, mutexHandle, bufferHandle) {
+    syn.mutexLock(mutexHandle)
+    syn.atomicAdd(atomicHandle, 1)
+    syn.mutexUnlock(mutexHandle)
+    buf.append(bufferHandle, "ab")
+    return slot
+}
+
+tasks = []
+for (i in Range(0, 8)) {
+    tasks.push(bump(i, counter, guard, shared))
+}
+total = 0
+for (t in tasks) {
+    value = await t
+    total = total + value
+}
+print(syn.atomicGet(counter), buf.length(shared), total)
+buf.free(shared)
+syn.mutexFree(guard)

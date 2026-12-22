@@ -1,0 +1,139 @@
+// EXPECT_EXACT_OUT:
+// | 2211
+// | 63 63
+// | 64 64
+// | 69 69
+// | 999 999
+// | 1 1
+// | 119
+// | 120
+// | 121
+// | 63 62
+// | 64 63
+// | 65 64
+// | 2147483649 2147483649
+// | ok
+
+struct Cell {
+    val
+}
+
+// Counted int loop with non-block-aligned tail.
+n = 0
+total = 0
+while (n < 67) {
+    total = total + n
+    n = n + 1
+}
+print(total)
+
+// Struct collapse fast path boundaries: below, exactly, above block factor.
+i = 0
+c = Cell(0)
+x = 0
+while (i < 64) {
+    c.val = i
+    x = c.val
+    i = i + 1
+}
+print(c.val, x)
+
+i = 0
+c = Cell(0)
+x = 0
+while (i < 65) {
+    c.val = i
+    x = c.val
+    i = i + 1
+}
+print(c.val, x)
+
+i = 5
+c = Cell(0)
+x = 0
+while (i < 70) {
+    c.val = i
+    x = c.val
+    i = i + 1
+}
+print(c.val, x)
+
+// Negative limit must not enter.
+i = 0
+c = Cell(999)
+x = 999
+while (i < -3) {
+    c.val = i
+    x = c.val
+    i = i + 1
+}
+print(c.val, x)
+
+// String append block and tail boundaries plus alias preservation.
+base = "x"
+alias = base
+s = base
+k = 0
+while (k < 3) {
+    s = s + "y"
+    k = k + 1
+}
+print(len(alias), len(s) - 3)
+
+s = ""
+k = 0
+while (k < 119) {
+    s = s + "a"
+    k = k + 1
+}
+print(len(s))
+s = ""
+k = 0
+while (k < 120) {
+    s = s + "a"
+    k = k + 1
+}
+print(len(s))
+s = ""
+k = 0
+while (k < 121) {
+    s = s + "a"
+    k = k + 1
+}
+print(len(s))
+
+// Array push block boundaries.
+arr = []
+k = 0
+while (k < 63) {
+    arr.push(k)
+    k = k + 1
+}
+print(len(arr), arr[62])
+arr = []
+k = 0
+while (k < 64) {
+    arr.push(k)
+    k = k + 1
+}
+print(len(arr), arr[63])
+arr = []
+k = 0
+while (k < 65) {
+    arr.push(k)
+    k = k + 1
+}
+print(len(arr), arr[64])
+
+// Packed int32 widening path when push values cross the 32-bit range.
+arr = []
+k = 2147483646
+while (k < 2147483650) {
+    arr.push(k)
+    k = k + 1
+}
+print(arr[3], arr[3] - 0)
+
+// String values never fall into the int array fast path.
+mixed = [1, "two", 3]
+print("ok")
