@@ -927,6 +927,13 @@ public:
     void safepoint(const uintptr_t* regs, size_t regCount) {
         if (!shouldCollectAtSafepoint()) return;
         bool full = (minorsSinceFull + 1 >= MINOR_COLLECTIONS_PER_FULL);
+        if (byteBudget != std::numeric_limits<size_t>::max()) {
+            size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
+            if (remaining == 0 || liveBytes >= byteBudget / 4 ||
+                bytesSinceCollect >= remaining / 2) {
+                full = true;
+            }
+        }
         collectWithPreciseRoots(full, regs, regCount);
     }
 
