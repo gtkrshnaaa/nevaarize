@@ -22,6 +22,6 @@ for (t in tasks) {
     value = await t
     total = total + value
 }
-print(syn.atomicGet(counter), buf.length(shared), total)
+print("[PASS] stability-sharded-handles", syn.atomicGet(counter), buf.length(shared), total)
 buf.free(shared)
 syn.mutexFree(guard)

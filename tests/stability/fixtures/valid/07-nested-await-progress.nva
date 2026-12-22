@@ -17,4 +17,4 @@ for (t in tasks) {
     value = await t
     total = total + value
 }
-print(total)
+print("[PASS] stability-nested-await", total)

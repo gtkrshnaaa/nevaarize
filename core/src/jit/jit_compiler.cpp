@@ -20,6 +20,7 @@ JIT::JIT()
 
 JIT::~JIT() {
     jit_shutdown_http_servers();
+    nevaarize::ThreadPool::instance().stopAndDrain();
 }
 
 

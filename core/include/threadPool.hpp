@@ -52,7 +52,7 @@ public:
         bool spawn = false;
         {
             std::lock_guard<std::mutex> lock(queueMutex);
-            if (stopping || tasks.empty()) return;
+            if (tasks.empty()) return;
             if (activeWorkers.load(std::memory_order_acquire) < workers.size()) return;
             if (overflowWorkers.load(std::memory_order_acquire) >= MAX_OVERFLOW_WORKERS) return;
             overflowWorkers.fetch_add(1, std::memory_order_acq_rel);
@@ -77,7 +77,7 @@ public:
         return tasks.size();
     }
 
-    ~ThreadPool() {
+    void stopAndDrain() {
         {
             std::lock_guard<std::mutex> lock(queueMutex);
             stopping = true;
@@ -87,10 +87,22 @@ public:
         for (auto& worker : workers) {
             if (worker.joinable()) worker.join();
         }
-        std::lock_guard<std::mutex> helpersLock(helpersMutex);
-        for (auto& helper : helpers) {
-            if (helper.joinable()) helper.join();
+        workers.clear();
+        {
+            std::lock_guard<std::mutex> helpersLock(helpersMutex);
+            for (auto& helper : helpers) {
+                if (helper.joinable()) helper.join();
+            }
+            helpers.clear();
         }
+        std::lock_guard<std::mutex> lock(queueMutex);
+        overflowWorkers.store(0, std::memory_order_release);
+        started = false;
+        stopping = false;
+    }
+
+    ~ThreadPool() {
+        stopAndDrain();
     }
 
     ThreadPool(const ThreadPool&) = delete;

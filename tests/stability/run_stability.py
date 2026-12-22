@@ -37,6 +37,8 @@ VALID_MARKERS = {
     "04-gc-churn.nva": "[PASS] stability-gc",
     "05-stdlib-error-paths.nva": "[PASS] stability-stdlib-errors",
     "06-strings-json-buffer.nva": "[PASS] stability-serialization",
+    "07-nested-await-progress.nva": "[PASS] stability-nested-await",
+    "08-sharded-handles.nva": "[PASS] stability-sharded-handles",
 }
 
 HARDENING_MARKERS = {
