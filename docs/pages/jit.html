@@ -153,22 +153,34 @@
                 </header>
 <h2>What is the Nevaarize JIT?</h2>
 <p>Nevaarize compiles source code directly from its AST into Linux x86-64 machine code at runtime. The compiler emits raw machine instructions into memory pages mapped with <code>mmap</code> and made executable with <code>mprotect</code>. No external compiler, LLVM, or bytecode virtual machine is used.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">text</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy text code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="text"><code>Source (.nva)
    -> Lexer -> tokens
    -> Parser -> flattened AST
    -> Grammar validator (-grammar, optional static diagnostics)
    -> JIT compiler -> Linux x86-64 machine code
    -> Execute natively</code></pre>
+</div>
 
 <h2>Execution Modes</h2>
 <div class="table-wrapper"><table><thead><tr><th>Command</th><th>Mode / Purpose</th></tr></thead><tbody><tr><td><code>./bin/nevaarize script.nva</code></td><td>Optimized native JIT execution (default)</td></tr><tr><td><code>./bin/nevaarize --jit-no-opt script.nva</code></td><td>Unoptimized JIT baseline with JIT specializations disabled</td></tr><tr><td><code>./bin/nevaarize --eval-oracle script.nva</code></td><td>Native C++26 reference AST evaluator used as semantic oracle</td></tr><tr><td><code>./bin/nevaarize --ir-opt script.nva</code></td><td>Exercise AST -> IRModule -> Optimizer pipeline</td></tr><tr><td><code>./bin/nevaarize --verify-jit script.nva</code></td><td>Run all three modes in child processes and compare exit code and byte output</td></tr><tr><td><code>./bin/nevaarize -grammar script.nva</code></td><td>Static validation without execution: lexer, parser, semantics, imports, perf hints</td></tr></tbody></table></div>
 
 <h2>Verifying Semantic Parity</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code># Compare optimized JIT, no-opt JIT, and reference evaluator
 ./bin/nevaarize --verify-jit tests/golden/01_arithmetic_and_promotion.nva
 
 # Inside the Docker sandbox
 ./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva</code></pre>
+</div>
 <p><code>--verify-jit</code> prints a PASS line with exit code and output byte count, or a divergence report with the first differing byte offset. Programs must be deterministic for parity checks; avoid printing PIDs, timestamps, or scheduler-dependent ordering.</p>
 
 <h2>Code Generation and Runtime Safety</h2>
@@ -182,9 +194,15 @@
 <p>Strict sequential IEEE-754 float accumulation is the default in optimized JIT, no-opt JIT, and the evaluator. <code>NEVAARIZE_FLOAT_REASSOC=1</code> opts into loop reassociation for benchmark experiments only.</p>
 
 <h2>Learn More</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize docs internals
 nevaarize docs testing
 nevaarize docs cli</code></pre>
+</div>
 <p>Counted loop code generation also includes GPR and XMM variable pinning, specialized integer and float array fast paths, compact small-integer arrays, in-place counted string append with geometric growth, and precise GC safepoints before calls that can allocate.</p>
 <p>Deep technical details are in <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/JIT-Compiler-Architecture">JIT architecture</a>, <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Runtime-Contract">runtime contract</a>, and <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Soundness-and-Stability">soundness model</a>.</p>
                 <hr>
@@ -210,5 +228,6 @@ nevaarize docs cli</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

@@ -153,6 +153,11 @@
                 </header>
 <h2>Async Functions</h2>
 <p>Prefix a function declaration with <code>async</code>. Calling it dispatches work to the shared worker thread pool and immediately returns a task handle (type tag 10).</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>async function computeBatch(batchId, size) {
     total = 0
     for (i in Range(0, size)) {
@@ -167,8 +172,14 @@ handleB = computeBatch(2, 1000000)
 resultA = await handleA
 resultB = await handleB
 print("Total:", resultA + resultB)</code></pre>
+</div>
 
 <h2>Await and Task Handles</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib async as a
 
 async function addOne(value) {
@@ -181,6 +192,7 @@ print("isTask:", a.isTask(task))
 result = await task
 print("result:", result)
 print("after await:", a.isTask(task))</code></pre>
+</div>
 <ul>
   <li><code>await task</code> waits for completion, returns the result, and releases the task registry entry.</li>
   <li><code>async.status(task)</code> returns <code>"pending"</code>, <code>"ready"</code>, or <code>"invalid"</code>.</li>
@@ -191,6 +203,11 @@ print("after await:", a.isTask(task))</code></pre>
 
 <h2>Exceptions from Workers</h2>
 <p>Worker exceptions are captured and re-thrown when the task is awaited. Catch them with <code>try / catch</code> in the awaiting context.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>async function riskyWorker(id) {
     if (id < 0) {
         throw "Invalid negative task id"
@@ -205,19 +222,32 @@ try {
 } catch (err) {
     print("Caught async failure:", err)
 }</code></pre>
+</div>
 
 <h2>Memory and Isolation</h2>
 <p>Each worker thread has an isolated thread-local GC arena. Async arguments and results are cloned across arenas with cycle-safe cloning for arrays, maps, and structs, so cyclic values remain valid. Use <code>NEVAARIZE_MAX_ASYNC_QUEUE</code> to bound the queue.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>for (i in Range(0, 4)) {
     pending = computeBatch(i, 100)
     a.free(pending)  // release a fire-and-forget task without awaiting it
 }</code></pre>
+</div>
 <p>Task handles use type tag <code>10</code>. After a task is awaited or freed, <code>a.isTask(task)</code> returns <code>0</code> and <code>a.status(task)</code> returns <code>"invalid"</code>.</p>
 
 <h2>Documentation and Tests</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize docs module async
 nevaarize docs module orchestrator
 ./scripts/test.sh tsan-suite</code></pre>
+</div>
 <p>ThreadSanitizer concurrency coverage for async, sync, HTTP, and resolver paths runs inside the Docker sandbox via <code>./scripts/test.sh tsan-suite</code>.</p>
                 <hr>
                 <nav class="page-nav">
@@ -242,5 +272,6 @@ nevaarize docs module orchestrator
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

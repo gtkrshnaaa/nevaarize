@@ -153,6 +153,11 @@
                 </header>
 <h2>Arrays</h2>
 <p>Arrays are ordered, dynamic, heterogeneous collections with zero-based indexing.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>empty = []
 numbers = [1, 2, 3, 4, 5]
 mixed = [42, "hello", true, 3.14]
@@ -164,8 +169,14 @@ numbers.push(6)
 last = numbers.pop()
 print(len(numbers), numbers.size(), numbers.length)
 print(nested[1][0])</code></pre>
+</div>
 
 <h3>Array Operations</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>arr = [1, 2, 3, 4, 5]
 total = 0
 for (num in arr) {
@@ -173,6 +184,7 @@ for (num in arr) {
 }
 print("Sum:", total)
 print("Aggregate sum:", arr.sum(), "mean:", arr.mean(), "max:", arr.max())</code></pre>
+</div>
 
 <h3>Array Methods</h3>
 <div class="table-wrapper"><table><thead><tr><th>Method</th><th>Purpose</th></tr></thead><tbody>
@@ -188,6 +200,11 @@ print("Aggregate sum:", arr.sum(), "mean:", arr.mean(), "max:", arr.max())</code
 <h2>Maps</h2>
 <p>Maps use typed keys. Numeric keys coerce by value (<code>1</code>, <code>1.0</code>, and <code>true</code> collide; <code>0</code>, <code>-0.0</code>, and <code>false</code> collide). Strings compare by exact bytes including embedded NULs; nil and container keys remain distinct from numeric zero.</p>
 <p>Common map operations include indexing, assignment, <code>has(key)</code>, <code>keys()</code>, <code>values()</code>, <code>remove(key)</code>, <code>size()</code>, and <code>len(m)</code>.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>m = {"name": "Nevaarize", 1: "one"}
 m["version"] = 1
 print(m["name"], m.has("version"), len(m))
@@ -195,9 +212,15 @@ print(m.keys())
 for (key in m.keys()) {
     print(key, m[key])
 }</code></pre>
+</div>
 
 <h2>Structs</h2>
 <p>Structs declare named fields and are instantiated by calling the struct name. Fields are separated by commas, newlines, or semicolons; duplicate fields are rejected. Structs do not declare methods; write functions that accept struct values.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>struct Person {
     name,
     age,
@@ -208,8 +231,14 @@ alice = Person("Alice", 30, "Jakarta")
 bob = Person("Bob", 25, "Bandung")
 print(alice.name, alice.age)
 alice.age = 31</code></pre>
+</div>
 
 <h3>Struct Helper Functions</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>struct Rectangle {
     width,
     height
@@ -226,8 +255,14 @@ function perimeter(rect) {
 r = Rectangle(10, 5)
 print("Area:", area(r))
 print("Perimeter:", perimeter(r))</code></pre>
+</div>
 
 <h3>Nested Structs and Arrays of Structs</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>struct Address {
     street,
     city,
@@ -256,6 +291,7 @@ for (user in users) {
         print("Active user:", user.name)
     }
 }</code></pre>
+</div>
                 <hr>
                 <nav class="page-nav">
                     <a href="controlflow.html" class="page-nav-link">
@@ -279,5 +315,6 @@ for (user in users) {
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

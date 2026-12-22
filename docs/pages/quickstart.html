@@ -154,27 +154,56 @@
 <p>This quick guide takes you from a built binary to running, validating, and testing your first Nevaarize programs.</p>
 
 <h2>Your First Program</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>print("Hello, Nevaarize!")
 print("Native JIT Performance")</code></pre>
+</div>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./bin/nevaarize hello.nva
 ./scripts/test.sh run hello.nva</code></pre>
+</div>
 <p>Script arguments after the path are forwarded to the program and read with <code>system.args()</code> or <code>system.argv()</code>.</p>
 
 <h2>Interactive REPL</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./bin/nevaarize -i
 ./bin/nevaarize --interactive
 ./bin/nevaarize --repl</code></pre>
+</div>
 <p>The native JIT REPL keeps global variables and function definitions across turns. Commands are <code>exit</code>/<code>quit</code>, <code>help</code>, <code>clear</code>, and <code>reset</code>.</p>
 
 <h2>Terminal Documentation</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./bin/nevaarize docs
 ./bin/nevaarize docs list
 ./bin/nevaarize docs language
 ./bin/nevaarize docs module math
 ./bin/nevaarize guide cli</code></pre>
+</div>
 
 <h2>Variables and Types</h2>
 <p>Nevaarize is dynamically typed with runtime type tags. Identifiers may not contain underscores; use camelCase for variables/functions and PascalCase for structs.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>age = 25
 piValue = 3.14159
 name = "Nevaarize"
@@ -185,8 +214,14 @@ index = {"name": name}
 // type() tags: 0 int, 1 float, 2 bool, 3 nil, 4 string, 5 array, 6 map
 print("Name:", name, "Type tag:", type(name))
 print("Age:", age, "Type tag:", type(age))</code></pre>
+</div>
 
 <h2>Functions</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>function greet(name) {
     return "Hello, " + name + "!"
 }
@@ -200,8 +235,14 @@ function maxValue(a, b) {
 
 print(greet("World"))
 print("Max of 5 and 3:", maxValue(5, 3))</code></pre>
+</div>
 
 <h2>Control Flow</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>score = 85
 
 if (score >= 90) {
@@ -221,9 +262,15 @@ while (count > 0) {
     print("Countdown:", count)
     count = count - 1
 }</code></pre>
+</div>
 <p>Conditions require parentheses. Statements end at newline, semicolon, or closing brace.</p>
 
 <h2>Arrays, Maps, and Structs</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>fruits = ["apple", "banana", "cherry"]
 fruits.push("durian")
 print("First:", fruits[0], "Length:", len(fruits))
@@ -241,8 +288,14 @@ struct Person {
 alice = Person("Alice", 30, "Jakarta")
 alice.age = 31
 print(alice.name, alice.age)</code></pre>
+</div>
 
 <h2>Standard Library</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib math as m
 import stdlib time as t
 import stdlib json as j
@@ -252,8 +305,14 @@ doc = j.ParseJSONString("{\"value\": 16}")
 root = m.Sqrt(doc["value"])
 elapsed = t.nanos() - start
 print("sqrt:", root, "elapsedNs:", elapsed)</code></pre>
+</div>
 
 <h2>Async Functions</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib async as a
 import stdlib time as t
 
@@ -266,12 +325,19 @@ task = fetchData("api")
 print("isTask:", a.isTask(task))
 result = await task
 print("Result:", result)</code></pre>
+</div>
 
 <h2>Validate and Test</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./bin/nevaarize -grammar hello.nva
 ./bin/nevaarize --verify-jit hello.nva
 ./scripts/test.sh all
 ./scripts/test.sh verify</code></pre>
+</div>
 
 <h2>What's Next?</h2>
 <ul>
@@ -305,5 +371,6 @@ print("Result:", result)</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

@@ -203,6 +203,11 @@
   <li>Keep tokens in runtime-injected environment variables or mounted files, never in image layers, source files, logs, metrics, or job records.</li>
   <li>Apply systemd hardening or equivalent container cgroup v2 and namespace isolation.</li>
 </ul>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">text</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy text code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="text"><code>[Service]
 User=nevaarize
 NoNewPrivileges=true
@@ -215,6 +220,7 @@ MemoryMax=1G
 TasksMax=512
 CPUQuota=200%
 ReadWritePaths=/var/lib/nevaarize/jobs</code></pre>
+</div>
 
 <h2>Related Documentation</h2>
 <ul>
@@ -246,5 +252,6 @@ ReadWritePaths=/var/lib/nevaarize/jobs</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

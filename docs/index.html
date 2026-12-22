@@ -168,7 +168,13 @@
                 </div>
 
                 <h2>Quick Install</h2>
-                <pre data-lang="bash"><code>curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash</code></pre>
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="bash"><code>curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash</code></pre>
+</div>
                 <p>Use <code>-fsSL</code> with a single <code>f</code>. The installer builds the release binary from source and installs it to <code>$HOME/.local/bin/nevaarize</code>. See the <a href="INSTALLATION.md">full Installation Guide</a> for prerequisites, options, PATH setup, manual builds, uninstall, and troubleshooting.</p>
 
                 <!-- Features -->
@@ -233,7 +239,12 @@
                 <!-- Quick Example -->
                 <h2>A Taste of Nevaarize</h2>
 
-                <pre data-lang="nevaarize"><code>// Hello, Nevaarize!
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>// Hello, Nevaarize!
 print("Hello, World!")
 
 // Define a function
@@ -248,10 +259,16 @@ function fibonacci(n) {
 for (i in Range(1, 10)) {
     print("fib(", i, ") =", fibonacci(i))
 }</code></pre>
+</div>
 
                 <h3>Async Operations</h3>
 
-                <pre data-lang="nevaarize"><code>import stdlib time as t
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>import stdlib time as t
 
 async function fetchData(url) {
     t.sleep(100)  // Simulate network delay
@@ -265,10 +282,16 @@ result1 = await task1
 result2 = await task2
 
 print("Results:", result1, result2)</code></pre>
+</div>
 
                 <h3>Terminal Developer Guide</h3>
 
-                <pre data-lang="bash"><code># Browse topics, aliases, and all 18 stdlib module references
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="bash"><code># Browse topics, aliases, and all 18 stdlib module references
 nevaarize docs
 nevaarize docs list
 nevaarize docs getting-started
@@ -276,6 +299,7 @@ nevaarize docs module orchestrator
 
 # Cross-check optimized JIT, no-opt JIT, and reference evaluator parity
 ./bin/nevaarize --verify-jit examples/basics.nva</code></pre>
+</div>
 
                 <hr>
 
@@ -348,5 +372,6 @@ nevaarize docs module orchestrator
     </div>
     <script src="assets/js/menu.js"></script>
     <script src="assets/js/highlight.js"></script>
+    <script src="assets/js/code-blocks.js"></script>
 </body>
 </html>

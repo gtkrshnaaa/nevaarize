@@ -162,6 +162,11 @@
 <div class="table-wrapper"><table><thead><tr><th>Directory</th><th>Files</th><th>Description</th></tr></thead><tbody><tr><td><code>examples/algorithm/</code></td><td>15</td><td>Sorting, searching, math, geometry, dynamic programming</td></tr><tr><td><code>examples/backend/</code></td><td>1</td><td>Resilient HTTP service fixture</td></tr><tr><td><code>examples/benchmarks/</code></td><td>1</td><td>Performance benchmark suite</td></tr><tr><td><code>examples/harness/</code></td><td>2</td><td>Headless JSON harness and worker examples</td></tr><tr><td><code>examples/modules/</code></td><td>6</td><td>Multi-file local import system</td></tr><tr><td><code>examples/richcodesample/</code></td><td>1219</td><td>Broad algorithm, systems, and language samples</td></tr><tr><td><code>examples/stdlibtest/</code></td><td>4</td><td>CSV, JSON, string, and Claw stdlib tests</td></tr><tr><td><code>examples/*.nva</code></td><td>12</td><td>Standalone basics, async, maps, exceptions, SIMD, concurrency</td></tr><tr><td><strong>Total</strong></td><td><strong>1266</strong></td><td>Verified across release, stress-GC, ASan/LSan, and UBSan</td></tr></tbody></table></div>
 
 <h2>Running Examples</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code># Run one example inside the resource-capped sandbox
 ./scripts/test.sh run examples/basics.nva
 
@@ -173,6 +178,7 @@
 
 # Run all examples with the example runner
 bash examples/runExamples.sh</code></pre>
+</div>
 
 <h2>Notable Examples</h2>
 <ul>
@@ -186,6 +192,11 @@ bash examples/runExamples.sh</code></pre>
 
 <h2>Quick Code Samples</h2>
 <h3>Basics</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>// examples/basics.nva (excerpt)
 x = 42
 piValue = 3.14
@@ -196,8 +207,14 @@ function add(a, b) {
 }
 
 print("add(7, 3):", add(7, 3))</code></pre>
+</div>
 
 <h3>Fibonacci</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>function fib(n) {
     if (n <= 1) {
         return n
@@ -214,8 +231,14 @@ print("add(7, 3):", add(7, 3))</code></pre>
 
 print("fib(10) =", fib(10))
 print("fib(20) =", fib(20))</code></pre>
+</div>
 
 <h3>Bubble Sort</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>function bubbleSort(arr) {
     n = len(arr)
     for (i in Range(0, n)) {
@@ -233,11 +256,18 @@ print("fib(20) =", fib(20))</code></pre>
 data = [64, 34, 25, 12, 22, 11, 90]
 sorted = bubbleSort(data)
 print(sorted)</code></pre>
+</div>
 
 <h2>Documentation</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize docs examples
 nevaarize docs testing
 nevaarize docs module json</code></pre>
+</div>
                 <hr>
                 <nav class="page-nav">
                     <a href="ai.html" class="page-nav-link">
@@ -261,5 +291,6 @@ nevaarize docs module json</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

@@ -229,21 +229,82 @@ pre code {
     color: var(--syntax-default);
 }
 
-/* Code block label */
-pre::before {
-    content: attr(data-lang);
-    position: absolute;
-    top: 0;
-    right: 0;
-    padding: var(--space-xs) var(--space-md);
-    font-family: var(--font-body);
-    font-size: 0.7rem;
+/* Wrapped code blocks with fixed toolbar and copy action */
+.code-block {
+    margin: var(--space-xl) 0;
+    border: 1px solid var(--color-gray-800);
+    background-color: var(--color-darker);
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.code-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: 4px 8px 4px 16px;
+    background-color: var(--color-gray-900);
+    border-bottom: 1px solid var(--color-gray-800);
+}
+
+.code-lang {
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    line-height: 1.2;
     color: var(--color-gray-500);
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    background-color: var(--color-gray-900);
-    border-left: 1px solid var(--color-gray-800);
-    border-bottom: 1px solid var(--color-gray-800);
+    letter-spacing: 0.1em;
+}
+
+.code-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--color-gray-400);
+    font-family: var(--font-body);
+    font-size: 0.64rem;
+    font-weight: 500;
+    line-height: 1.2;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.code-copy:hover {
+    color: var(--color-white);
+    border-color: var(--color-gray-700);
+}
+
+.code-copy:active {
+    color: var(--color-white);
+    border-color: var(--color-gray-600);
+}
+
+.code-copy:focus-visible {
+    outline: 1px solid var(--color-white);
+    outline-offset: 2px;
+}
+
+.code-copy.is-copied {
+    color: var(--color-white);
+    border-color: var(--color-gray-700);
+}
+
+.code-copy svg {
+    flex-shrink: 0;
+    opacity: 0.7;
+}
+
+.code-block pre {
+    margin: 0;
+    border: 0;
+    background-color: transparent;
+    padding: var(--space-lg);
 }
 
 /* Syntax highlighting (White & Gray theme) */
@@ -1169,10 +1230,14 @@ tr:hover td {
         font-size: 0.8rem;
         overflow-x: auto;
     }
-    
-    pre::before {
-        font-size: 0.6rem;
-        padding: var(--space-xs) var(--space-sm);
+
+    .code-block {
+        margin-left: 0;
+        margin-right: 0;
+    }
+
+    .code-block pre {
+        padding: var(--space-md);
     }
     
     pre code {

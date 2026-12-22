@@ -152,17 +152,29 @@
                     <p class="chapter-subtitle">Building blocks of Nevaarize</p>
                 </header>
 <h2>Comments</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>// Single-line comment
 print("Hello")  // Inline comment</code></pre>
+</div>
 
 <h2>Variables and No-Underscore Policy</h2>
 <p>Variables are declared on first assignment and may be reassigned with different types. Underscores are rejected in every identifier.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>name = "Nevaarize"
 version = 1
 piValue = 3.14159
 active = true
 value = 42
 value = "now a string"</code></pre>
+</div>
 <div class="callout callout-note">
   <div class="callout-title">No-Underscore Policy</div>
   <p>Use camelCase for variables, functions, parameters, fields, and aliases; use PascalCase for structs. <code>myVariable</code> is accepted, <code>my_variable</code> is rejected by the lexer with one clean diagnostic per identifier.</p>
@@ -170,20 +182,37 @@ value = "now a string"</code></pre>
 
 <h2>Types and Type Tags</h2>
 <div class="table-wrapper"><table><thead><tr><th>Type</th><th>Tag</th><th>Description</th><th>Example</th></tr></thead><tbody><tr><td><code>int</code></td><td>0</td><td>64-bit signed integer</td><td><code>42</code>, <code>-100</code></td></tr><tr><td><code>float</code></td><td>1</td><td>IEEE-754 double</td><td><code>3.14</code>, <code>2.5E-1</code></td></tr><tr><td><code>bool</code></td><td>2</td><td>Boolean</td><td><code>true</code>, <code>false</code></td></tr><tr><td><code>nil</code></td><td>3</td><td>Runtime null/absent value from APIs</td><td>no keyword literal</td></tr><tr><td><code>string</code></td><td>4</td><td>Immutable binary-safe bytes</td><td><code>"hello"</code></td></tr><tr><td><code>array</code></td><td>5</td><td>Dynamic heterogeneous array</td><td><code>[1, 2, 3]</code></td></tr><tr><td><code>map</code></td><td>6</td><td>Map with typed keys</td><td><code>{"a": 1}</code></td></tr><tr><td><code>struct</code></td><td>7</td><td>User-defined record</td><td><code>Point(3, 4)</code></td></tr><tr><td><code>function</code></td><td>8</td><td>Function value tag</td><td><code>add</code></td></tr><tr><td><code>native</code></td><td>9</td><td>Native stdlib function tag</td><td>module methods</td></tr><tr><td><code>async</code></td><td>10</td><td>Async task handle</td><td>result of async call</td></tr></tbody></table></div>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>x = 42
 print(type(x))    // 0
 print(type(3.14)) // 1
 print(type("hi")) // 4</code></pre>
+</div>
 
 <h2>Strings and Escapes</h2>
 <p>Strings use double quotes and a single line. Allowed escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>, and <code>\0</code>. Malformed escapes and raw control characters are rejected.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>greeting = "Hello, " + "World!"
 print(greeting, len(greeting))
 print("line1\nline2")
 print(str(42), int("42"), float("2.5"))</code></pre>
+</div>
 
 <h2>Numbers and Operators</h2>
 <p>Integer literals are decimal digits. Floats require digits after <code>.</code> and a complete exponent for <code>e</code>/<code>E</code> forms (<code>1.5</code>, <code>1e3</code>, <code>2.5E-1</code>). Forms such as <code>1.</code>, <code>1e+</code>, and <code>12abc</code> are rejected.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>a = 10
 b = 3
 print(a + b, a - b, a * b, a / b, a % b)
@@ -197,14 +226,27 @@ flagB = false
 print(flagA and flagB)
 print(flagA or flagB)
 print(!flagA)</code></pre>
+</div>
 <p>Logical <code>and</code>/<code>&&</code> and <code>or</code>/<code>||</code> short-circuit and produce 1 or 0. Bitwise <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>~</code>, and shifts are also supported. See <code>nevaarize docs language</code> for full precedence.</p>
 
 <h2>Print and Validation</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>print("Name:", "Alice", "Age:", 25)
 write("no newline")
 print("")</code></pre>
+</div>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./bin/nevaarize -grammar script.nva
 nevaarize docs language</code></pre>
+</div>
                 <hr>
                 <nav class="page-nav">
                     <a href="quickstart.html" class="page-nav-link">
@@ -228,5 +270,6 @@ nevaarize docs language</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

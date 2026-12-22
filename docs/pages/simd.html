@@ -153,16 +153,27 @@
                 </header>
 <h2>SIMD Support and Detection</h2>
 <p>Nevaarize targets the x86-64-v2 baseline and detects AVX2/FMA and AVX-512 capabilities through CPUID at runtime. SIMD-backed routines route to the best available path with a scalar-safe fallback.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib simd as simd
 
 print("detect:", simd.detect())
 print("level:", simd.level())</code></pre>
+</div>
 <p>The alias <code>simd</code> is also available implicitly without an import.</p>
 
 <h2>Vector Math Helpers</h2>
 <div class="table-wrapper"><table><thead><tr><th>Method</th><th>Purpose</th></tr></thead><tbody><tr><td><code>detect()</code></td><td>Return CPU feature label string</td></tr><tr><td><code>level()</code></td><td>Return numeric SIMD capability level</td></tr><tr><td><code>add(a, b)</code> / <code>VectorAdd</code></td><td>Element-wise vector addition</td></tr><tr><td><code>sub(a, b)</code> / <code>VectorSub</code></td><td>Element-wise vector subtraction</td></tr><tr><td><code>mul(a, b)</code> / <code>VectorMul</code></td><td>Element-wise vector multiplication</td></tr><tr><td><code>dot(a, b)</code> / <code>VectorDot</code></td><td>Vector dot product</td></tr><tr><td><code>sum(a)</code> / <code>VectorSum</code></td><td>Sum of elements</td></tr><tr><td><code>scale(a, factor)</code> / <code>VectorScale</code></td><td>Scale every element</td></tr><tr><td><code>min(a)</code>, <code>max(a)</code></td><td>Minimum and maximum elements</td></tr><tr><td><code>sumLoop(count)</code></td><td>Integer accumulation benchmark helper</td></tr></tbody></table></div>
 
 <h2>Example</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib simd as simd
 
 left = [1.0, 2.0, 3.0]
@@ -171,12 +182,19 @@ right = [4.0, 5.0, 6.0]
 print(simd.dot(left, right))
 print(simd.sum(simd.add(left, right)))
 print(simd.scale(left, 2.0))</code></pre>
+</div>
 
 <h2>Array Aggregate Methods</h2>
 <p>Arrays containing numeric values expose high-performance aggregate methods directly: <code>sum()</code>, <code>mean()</code>, <code>max()</code>, <code>min()</code>, <code>argmax()</code>, <code>argmin()</code>, <code>norm()</code>, <code>shape()</code>, <code>dot(other)</code>, <code>scale(factor)</code>, and <code>axpy(alpha, other)</code>.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>values = [1.0, 2.5, 3.0, 4.5]
 print(values.sum(), values.mean(), values.max(), values.min())
 print(values.argmax(), values.norm(), values.shape())</code></pre>
+</div>
 
 <h2>Performance Notes</h2>
 <ul>
@@ -186,10 +204,16 @@ print(values.argmax(), values.norm(), values.shape())</code></pre>
 </ul>
 <h2>Verified Benchmarks</h2>
 <p>The benchmark contract in <code>languagebench/bench_verified.nva</code> validates ten categories with checksums, throughput floors, peak RSS ceilings, and strict-default and opt-in reassociation modes. The strict-default record also reports native JIT integer add at 25,130M ops/sec and peak memory at 7.27 MB in the documented sandbox run.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./scripts/test.sh performance
 ./bin/nevaarize languagebench/bench_verified.nva
 nevaarize docs module simd
 nevaarize docs module ai</code></pre>
+</div>
 <p>See the <a href="testing.html">Testing &amp; Verification</a> page and <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Benchmarks-and-Performance">Benchmarks and Performance Wiki</a> for methodology and reports.</p>
                 <hr>
                 <nav class="page-nav">
@@ -214,5 +238,6 @@ nevaarize docs module ai</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

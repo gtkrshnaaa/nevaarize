@@ -152,9 +152,15 @@
                     <p class="chapter-subtitle">Built-in modules reference</p>
                 </header>
 <p>The standard library provides 18 native C++26 modules. Import modules with <code>import stdlib &lt;name&gt; as &lt;alias&gt;</code>. The static validator checks module and method metadata case-insensitively; use the documented names in source.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib math as m
 import stdlib json as j
 import stdlib orchestrator as orch</code></pre>
+</div>
 
 <h2>Module Directory</h2>
 <div class="table-wrapper"><table><thead><tr><th>Module</th><th>Highlights</th></tr></thead><tbody>
@@ -183,6 +189,11 @@ import stdlib orchestrator as orch</code></pre>
 
 <h2>Quick Examples</h2>
 <h3>Math and Time</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib math as m
 import stdlib time as t
 
@@ -190,23 +201,41 @@ start = t.nanos()
 print("hypotenuse:", m.Sqrt(m.Pow(3, 2) + m.Pow(4, 2)))
 print("elapsedNs:", t.nanos() - start)
 print("date:", t.format("%Y-%m-%d %H:%M:%S"))</code></pre>
+</div>
 
 <h3>JSON and String</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib json as j
 import stdlib string as s
 
 doc = j.ParseJSONString("{\"name\": \"Nevaarize\", \"ok\": true}")
 print(s.toUpperCase(doc["name"]))
 print(j.Stringify(doc))</code></pre>
+</div>
 
 <h3>IO</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib io as io
 
 io.Println("Hello from Nevaarize")
 io.Write("No newline")
 io.Println("")</code></pre>
+</div>
 
 <h3>Orchestrator Overview</h3>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib orchestrator as orch
 
 job = orch.create("/bin/sh", ["-c", "printf ready"])
@@ -214,13 +243,20 @@ orch.start(job)
 final = orch.wait(job, 2000)
 print(final["state"], orch.readStdout(job, -1))
 orch.close(job)</code></pre>
+</div>
 <p>See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Standard-Library">Standard Library Wiki</a>, the repository <code>docs/stdlib/README.md</code>, or run <code>nevaarize docs module &lt;name&gt;</code> for per-module contracts, limits, method lists, and examples.</p>
 
 <h2>Capabilities and Resource Limits</h2>
 <p><code>harness.setCapabilities(mask)</code> gates native operations: <code>1</code> filesystem read, <code>2</code> filesystem write, <code>4</code> network, and <code>8</code> environment. The default startup mask is <code>15</code> unless <code>NEVAARIZE_CAPABILITY_MASK</code> sets a lower ceiling. Runtime capability reduction is monotonic: dropped bits cannot be re-enabled, and <code>orchestrator.setCapabilities</code> assigns child masks intersected with the parent mask. See the <a href="security.html">Security &amp; Sandbox</a> page and <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Environment-and-Resource-Limits">Environment and Resource Limits</a> for the complete policy table.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize docs module orchestrator
 nevaarize docs environment
 nevaarize docs stdlib</code></pre>
+</div>
                 <hr>
                 <nav class="page-nav">
                     <a href="simd.html" class="page-nav-link">
@@ -244,5 +280,6 @@ nevaarize docs stdlib</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

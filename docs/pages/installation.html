@@ -154,7 +154,13 @@
 <p>Nevaarize ships as a static native JIT compiler and standard library for Linux x86-64-v2 and newer. This page covers quick installation, prerequisites, installer options, building from source, verification, PATH setup, the resource-capped Docker sandbox, release packaging, updates, uninstall, and troubleshooting.</p>
 
 <h2>Quick Install</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash</code></pre>
+</div>
 <p>Use <code>-fsSL</code> with a single <code>f</code>: fail on HTTP errors, silent progress, show errors, and follow redirects. The installer checks the host and toolchain, downloads the <code>main</code> source archive, builds the static release binary with the dependency guard enabled, verifies the installed binary, and places it at <code>$HOME/.local/bin/nevaarize</code>.</p>
 
 <h2>Requirements</h2>
@@ -178,6 +184,11 @@
 <tr><td><code>--build-jobs N</code></td><td><code>NEVAARIZE_BUILD_JOBS</code></td><td><code>min(nproc, 4)</code></td><td>Parallel Make jobs</td></tr>
 <tr><td><code>-h</code>, <code>--help</code></td><td>none</td><td>none</td><td>Print installer usage and exit</td></tr>
 </tbody></table></div>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code># Install into a custom directory
 curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh \
   | bash -s -- --install-dir "$HOME/tools/bin"
@@ -185,8 +196,14 @@ curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/i
 # Build a pinned ref with a selected compiler and job count
 curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh \
   | bash -s -- --ref v0.2.3 --compiler g++ --build-jobs 2</code></pre>
+</div>
 
 <h2>PATH Setup</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code># Bash and Zsh
 export PATH="$HOME/.local/bin:$PATH"
 echo 'export PATH="$HOME/.local/bin:$PATH"' &gt;&gt; ~/.bashrc
@@ -194,9 +211,15 @@ source ~/.bashrc
 
 # Fish
 fish_add_path "$HOME/.local/bin"</code></pre>
+</div>
 <p>The installer does not edit shell profiles. If <code>$HOME/.local/bin</code> is missing from <code>PATH</code>, it prints the exact export line to run.</p>
 
 <h2>Clone and Build</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>git clone https://github.com/gtkrshnaaa/nevaarize.git
 cd nevaarize
 
@@ -208,35 +231,60 @@ make
 
 # Clean baseline rebuild
 ./scripts/test.sh clean-build</code></pre>
+</div>
 <p>The strict dependency policy guard runs before compilation and audits the linked binary afterward. External headers, manifests, vendored directories, link flags, and dynamic loading APIs are rejected. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Dependency-Policy">Dependency Policy</a> for the allowlist.</p>
 
 <h2>Verify Installation</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./bin/nevaarize --version
 ./bin/nevaarize examples/basics.nva
 ./bin/nevaarize docs
 ./bin/nevaarize docs module orchestrator</code></pre>
+</div>
 <p>The binary embeds the terminal manual and 18 module summaries while loading canonical Markdown module pages from <code>docs/stdlib/</code> when available. Set <code>NEVAARIZE_DOCS_DIR</code> to choose an explicit docs root.</p>
 
 <h2>Resource-Capped Docker Sandbox</h2>
 <p>All builds, tests, sanitizers, fuzzers, and benchmarks run through <code>scripts/test.sh</code>. The runner samples current host capacity, caps each container at 50 percent of currently free CPU and RAM, enforces a swap limit equal to the memory limit, and refuses to start below configured safety floors.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./scripts/test.sh run examples/basics.nva
 ./scripts/test.sh all
 ./scripts/test.sh verify
 ./scripts/test.sh shell</code></pre>
+</div>
 
 <h2>Update and Uninstall</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code># Update user-local installation by running the installer again
 curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash
 
 # Uninstall the default user-local binary
 rm -f "$HOME/.local/bin/nevaarize"</code></pre>
+</div>
 <p>For a system-wide binary, install into <code>/usr/local/bin</code> with a reviewed copy of the script and <code>sudo</code>, then remove that binary to uninstall.</p>
 
 <h2>Release Packaging</h2>
 <p>Maintainers can build a deterministic local archive containing the static binary, docs, manifest, and SHA256 checksum without any remote build service:</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>make package
 bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.2.3
 ./scripts/test.sh packaging</code></pre>
+</div>
 <p>The archive uses sorted entries, fixed timestamps, normalized ownership and modes, and timestamp-free gzip headers for byte-identical rebuilds. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Release-and-Packaging">Release and Packaging Wiki</a> for the exact layout and verification steps.</p>
 
 <h2>Troubleshooting</h2>
@@ -251,6 +299,11 @@ bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.2
 </tbody></table></div>
 
 <h2>Project Structure</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">text</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy text code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="text"><code>nevaarize/
 ├── bin/                  Release and debug binaries
 ├── build/                Object files and intermediate build artifacts
@@ -268,8 +321,14 @@ bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.2
 ├── tasks/                Local task tracking state and history
 ├── Makefile              Build configuration and dependency guard wiring
 └── README.md             Project overview and documentation map</code></pre>
+</div>
 
 <h2>Terminal Documentation</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize docs
 nevaarize docs list
 nevaarize docs getting-started
@@ -279,6 +338,7 @@ nevaarize docs stdlib
 nevaarize docs module orchestrator
 nevaarize docs search capability
 nevaarize guide troubleshooting</code></pre>
+</div>
 <p>For the full installer tutorial, see the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Installation">Installation Wiki</a> and repository <code>docs/INSTALLATION.md</code>.</p>
                 <hr>
                 <nav class="page-nav">
@@ -303,5 +363,6 @@ nevaarize guide troubleshooting</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

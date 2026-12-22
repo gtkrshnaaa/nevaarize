@@ -152,9 +152,20 @@
                     <p class="chapter-subtitle">Native tensor and model runtime</p>
                 </header>
 <p>The <code>ai</code> module provides the native deep learning runtime: tensor operations, layer constructors, activations, losses, optimizers, training, inference, and model persistence. It is implemented in C++26 with zero external dependencies.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib ai as nn</code></pre>
+</div>
 
 <h2>Model Lifecycle</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib ai as nn
 
 model = nn.Sequential([
@@ -174,6 +185,7 @@ saved = model.save("classifier.nmod")
 
 loaded = nn.loadModel("classifier.nmod")
 print(nn.predict(loaded, [0.5, 0.5, 0.5, 0.5]))</code></pre>
+</div>
 <p>Model methods include <code>predict(input)</code>, <code>train(xTrain, yTrain, config)</code> with the array config <code>[epochs, learningRate, optimizer, loss]</code>, <code>save(filePath)</code>, <code>numLayers()</code>, and <code>info()</code>. Module-level helpers include <code>nn.train</code>, <code>nn.predict</code>, <code>nn.saveModel</code>, and <code>nn.loadModel</code>; file operations require filesystem read/write capability bits.</p>
 
 <h2>Method Groups</h2>
@@ -181,10 +193,16 @@ print(nn.predict(loaded, [0.5, 0.5, 0.5, 0.5]))</code></pre>
 <p>Methods are case-insensitive in validator metadata; use documented names in source. Invalid shapes or handles raise catchable runtime errors. See <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Standard-Library-ai">docs/stdlib/ai.md</a> for the full module contract and examples.</p>
 
 <h2>Running AI Scripts and Documentation</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>./bin/nevaarize yourModelScript.nva
 ./scripts/test.sh run yourModelScript.nva
 nevaarize docs module ai
 nevaarize docs module simd</code></pre>
+</div>
                 <hr>
                 <nav class="page-nav">
                     <a href="stdlib.html" class="page-nav-link">
@@ -208,5 +226,6 @@ nevaarize docs module simd</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

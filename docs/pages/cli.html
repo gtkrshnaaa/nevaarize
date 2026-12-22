@@ -154,11 +154,17 @@
 <p>The <code>nevaarize</code> binary runs scripts, validates source, starts the native JIT REPL, prints built-in developer documentation, and hosts the Language Server Protocol server over stdin and stdout.</p>
 
 <h2>Synopsis</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">text</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy text code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="text"><code>nevaarize [options] [script.nva] [script arguments...]
 nevaarize -grammar &lt;file.nva|directory&gt; [more paths...]
 nevaarize docs [topic|command]
 nevaarize guide [topic|command]
 nevaarize lsp</code></pre>
+</div>
 
 <h2>Options</h2>
 <div class="table-wrapper"><table><thead><tr><th>Option</th><th>Purpose</th></tr></thead><tbody>
@@ -175,6 +181,11 @@ nevaarize lsp</code></pre>
 <p>Tokens after the script path are not parsed as compiler options. They are forwarded to the script and exposed through <code>system.args()</code> and <code>system.argv()</code>.</p>
 
 <h2>Execution Modes</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize examples/basics.nva
 nevaarize app.nva alpha beta
 nevaarize --jit-no-opt examples/basics.nva
@@ -183,12 +194,19 @@ nevaarize --ir-opt examples/basics.nva
 nevaarize --verify-jit tests/golden/01_arithmetic_and_promotion.nva
 nevaarize -grammar examples/
 ./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva</code></pre>
+</div>
 <p><code>--verify-jit</code> requires deterministic programs. Avoid printing process IDs, timestamps, unseeded randomness, or concurrent worker output without an explicit ordering. On divergence, inspect the first differing byte offset and reproduce with <code>--jit-no-opt</code> and <code>--eval-oracle</code> separately.</p>
 
 <h2>Interactive REPL</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize -i
 nevaarize --interactive
 nevaarize --repl</code></pre>
+</div>
 <p>REPL commands are <code>exit</code>/<code>quit</code>, <code>help</code>, <code>clear</code>, and <code>reset</code>. The REPL uses the native JIT and preserves global variables and function definitions across turns.</p>
 
 <h2>Terminal Documentation</h2>
@@ -206,7 +224,13 @@ nevaarize --repl</code></pre>
 <p>Set <code>NEVAARIZE_DOCS_DIR</code> to an explicit docs root. If the variable points to a missing directory, embedded summaries are used instead.</p>
 
 <h2>Language Server Protocol</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize lsp</code></pre>
+</div>
 <p>The server implements <code>initialize</code>, <code>initialized</code>, <code>shutdown</code>, <code>exit</code>, <code>textDocument/didOpen</code>, <code>didChange</code>, <code>didClose</code>, <code>hover</code>, and <code>completion</code>. Diagnostics come from the static validator; hover covers keywords, built-ins, library modules, and identifiers; completion covers global names and module methods after aliases. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Editor-Integration">Editor Integration Wiki</a> for editor configuration.</p>
 
 <h2>Exit Codes</h2>
@@ -256,5 +280,6 @@ nevaarize --repl</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

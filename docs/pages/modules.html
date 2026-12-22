@@ -153,16 +153,27 @@
                 </header>
 <h2>Import Syntax</h2>
 <p>Nevaarize supports standard library imports and local file imports. Local paths resolve relative to the importing source file, not the current working directory.</p>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>import stdlib math as m
 import stdlib time as t
 import "utils/math.nva" as mathUtils
 import "../shared/config.nva" as cfg</code></pre>
+</div>
 
 <h2>Standard Library Modules</h2>
 <p>All 18 modules are native C++26 implementations. The static validator checks module names and method metadata case-insensitively; use <code>nevaarize docs module &lt;name&gt;</code> for full references.</p>
 <div class="table-wrapper"><table><thead><tr><th>Module</th><th>Description</th></tr></thead><tbody><tr><td><code>ai</code></td><td>Tensor math, layers, losses, optimizers, training, model save/load</td></tr><tr><td><code>async</code></td><td>Task handles: spawn, await, status, isTask, free</td></tr><tr><td><code>buffer</code></td><td>Mutable byte buffers with explicit release</td></tr><tr><td><code>claw</code></td><td>HTML parsing, selection, CSV/JSON extraction</td></tr><tr><td><code>crypto</code></td><td>Random bytes, SHA-256, HMAC, PBKDF2, hex/base64, constant-time equality</td></tr><tr><td><code>csv</code></td><td>RFC 4180 parsing and serialization</td></tr><tr><td><code>harness</code></td><td>JSON line transport, logs, metrics, capabilities, worker isolation</td></tr><tr><td><code>http</code></td><td>HTTP/1.1 server, routes, bounded keep-alive client, stats</td></tr><tr><td><code>io</code></td><td>Console and binary-safe file I/O</td></tr><tr><td><code>json</code></td><td>Strict JSON parse, stringify, RFC 6901 pointer, RFC 7396 merge patch, token and stream scanning</td></tr><tr><td><code>math</code></td><td>Math, trig, rounding, PRNG, PI/E constants</td></tr><tr><td><code>net</code></td><td>TCP, UDP, Unix sockets and built-in resolver</td></tr><tr><td><code>orchestrator</code></td><td>Supervised process jobs, signals, bounded streaming, timeouts, health</td></tr><tr><td><code>simd</code></td><td>CPU feature detection and vector math helpers</td></tr><tr><td><code>string</code></td><td>String transforms, UTF-8 code points, views</td></tr><tr><td><code>sync</code></td><td>Mutexes, semaphores, channels, cancellation tokens, atomics</td></tr><tr><td><code>system</code></td><td>File handles, filesystem, env, argv, runProcess, signals</td></tr><tr><td><code>time</code></td><td>Monotonic clocks, epoch timestamps, date/time fields, sleep</td></tr></tbody></table></div>
 
 <h2>Local File Imports</h2>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>// File: utils/math.nva
 piValue = 3.14159265359
 
@@ -179,11 +190,18 @@ function clamp(value, minVal, maxVal) {
     }
     return value
 }</code></pre>
+</div>
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="nevaarize"><code>// File: main.nva
 import "utils/math.nva" as math
 
 print("Square of 5:", math.square(5))
 print("Clamped:", math.clamp(150, 0, 100))</code></pre>
+</div>
 <p>Imported functions are callable through the alias and unprefixed when no local name conflicts. Imported structs are available by name; direct struct construction through an alias such as <code>math.Point(...)</code> is not valid. The validator loads imported files recursively and reports lexical, syntax, and semantic errors with the imported file path.</p>
 <p>Every module is documented in the <a href="stdlib.html">Standard Library</a> overview, the repository <code>docs/stdlib/</code> directory, and the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Standard-Library">GitHub Wiki</a>. Run <code>nevaarize docs module &lt;name&gt;</code> in a terminal for the same canonical reference.</p>
 
@@ -195,9 +213,15 @@ print("Clamped:", math.clamp(150, 0, 100))</code></pre>
   <li>Run <code>./bin/nevaarize -grammar path/to/project</code> to validate a tree.</li>
 </ul>
 
+<div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
 <pre data-lang="bash"><code>nevaarize docs stdlib
 nevaarize docs module orchestrator
 nevaarize docs module async</code></pre>
+</div>
                 <hr>
                 <nav class="page-nav">
                     <a href="datastructures.html" class="page-nav-link">
@@ -221,5 +245,6 @@ nevaarize docs module async</code></pre>
     </div>
     <script src="../assets/js/menu.js"></script>
     <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
 </body>
 </html>

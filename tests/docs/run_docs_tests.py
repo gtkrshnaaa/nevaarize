@@ -417,6 +417,9 @@ def main() -> int:
         for nav_marker in ('class="topbar"', 'id="docsSidebar"', 'id="navFilter"', 'class="skip-link"'):
             if nav_marker not in html_text:
                 doc_problems.append(f"{rel_html}: missing navigation marker {nav_marker}")
+        for code_marker in ('class="code-block"', 'data-code-copy', 'code-blocks.js'):
+            if code_marker not in html_text:
+                doc_problems.append(f"{rel_html}: missing code block marker {code_marker}")
     check(not doc_problems, "repository documentation is refreshed and hygiene-clean",
           "; ".join(doc_problems[:16]))
 
