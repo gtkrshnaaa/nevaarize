@@ -14,6 +14,7 @@ BRIDGE_FILES = [
     CORE / "src/jit/jit_stdlib_bridge.cpp",
     CORE / "src/jit/jit_system_bridge.cpp",
     CORE / "src/jit/jit_crypto_bridge.cpp",
+    CORE / "src/jit/jit_orchestrator_bridge.cpp",
 ]
 BANNED_TOKENS = [
     "scanStackRoots",
