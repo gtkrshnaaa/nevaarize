@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Troubleshooting and FAQ - Nevaarize Documentation</title>
+    <meta name="description" content="Troubleshoot Nevaarize installation, compiler prerequisites, validator diagnostics, runtime limits, capability denials, JIT parity, Docker sandbox, and documentation lookup issues.">
+    <meta name="keywords" content="Nevaarize troubleshooting, diagnostics, FAQ, installation errors, validator errors, runtime errors, JIT parity">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/troubleshooting.html">
+
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Troubleshooting and FAQ - Nevaarize Documentation">
+    <meta property="og:description" content="Troubleshoot Nevaarize installation, compiler prerequisites, validator diagnostics, runtime limits, capability denials, JIT parity, Docker sandbox, and documentation lookup issues.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/troubleshooting.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Troubleshooting and FAQ - Nevaarize Documentation">
+    <meta name="twitter:description" content="Troubleshoot Nevaarize installation, compiler prerequisites, validator diagnostics, runtime limits, capability denials, JIT parity, Docker sandbox, and documentation lookup issues.">
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Troubleshooting and FAQ - Nevaarize Documentation",
+  "description": "Troubleshoot Nevaarize installation, compiler prerequisites, validator diagnostics, runtime limits, capability denials, JIT parity, Docker sandbox, and documentation lookup issues.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/troubleshooting.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/troubleshooting.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
+    </script>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <!-- Mobile Menu Toggle -->
+    <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation menu">
+        <span class="menu-toggle-icon"></span> Menu
+    </button>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar">
+            <a href="../index.html" class="sidebar-logo">Nevaarize <span>docs</span></a>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Getting Started</div>
+                <ul class="nav-list">
+                    <li><a href="../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="quickstart.html" class="nav-link">Quick Start</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Language Guide</div>
+                <ul class="nav-list">
+                    <li><a href="basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="async.html" class="nav-link">Async/Await</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Advanced</div>
+                <ul class="nav-list">
+                    <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link active">Troubleshooting &amp; FAQ</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Resources</div>
+                <ul class="nav-list">
+                    <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
+                </ul>
+            </div>
+        </nav>
+
+        <main class="main">
+            <article class="content">
+                <header class="chapter-header">
+                    <span class="chapter-number">Reference</span>
+                    <h1 class="chapter-title">Troubleshooting &amp; FAQ</h1>
+                    <p class="chapter-subtitle">Common diagnostics, build issues, and runtime questions</p>
+                </header>
+<p>This page maps frequent diagnostics and operational questions to concrete fixes. For deeper guidance, see the terminal command <code>nevaarize docs troubleshooting</code> and the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Troubleshooting-and-FAQ">Troubleshooting and FAQ Wiki</a>.</p>
+
+<h2>Installation and Build</h2>
+<div class="table-wrapper"><table><thead><tr><th>Symptom</th><th>Fix</th></tr></thead><tbody>
+<tr><td><code>curl: (22) The requested URL returned error: 404</code></td><td>The branch, tag, ref, or repository is invalid. Check <code>--ref</code> and <code>--repo</code>; defaults are <code>main</code> and <code>gtkrshnaaa/nevaarize</code>.</td></tr>
+<tr><td><code>curl: command not found</code></td><td>Install <code>curl</code>, or run <code>scripts/install.sh</code> directly so its Python 3 <code>urllib</code> fallback can download the archive.</td></tr>
+<tr><td><code>Missing required command: make</code>, <code>tar</code>, or <code>python3</code></td><td>Install the missing build prerequisite. GNU Make, <code>tar</code>, Python 3, and a C++26 compiler are required.</td></tr>
+<tr><td><code>No C++26 compiler found</code> or C++26 mode unavailable</td><td>Install Clang 18+ or GCC 14+, or pass <code>--compiler /path/to/clang++</code>.</td></tr>
+<tr><td><code>Install directory is not writable</code></td><td>Use a writable path such as <code>--install-dir "$HOME/.local/bin"</code> or run with sufficient permissions.</td></tr>
+<tr><td><code>nevaarize: command not found</code> after install</td><td>Add <code>$HOME/.local/bin</code> or your chosen install directory to <code>PATH</code> and open a new shell.</td></tr>
+<tr><td><code>Nevaarize requires Linux x86-64</code></td><td>The release target supports Linux x86-64-v2 and newer only.</td></tr>
+<tr><td>Sandbox refuses to start</td><td>Free CPU or RAM is below the safety floor. Close heavy processes or adjust the sandbox minimum budget variables only when appropriate.</td></tr>
+<tr><td>Fuzz runs leave root-owned <code>tests/fuzz/corpus_*</code></td><td>Remove them inside <code>./scripts/test.sh shell</code> or a sandbox container rather than changing host root permissions.</td></tr>
+</tbody></table></div>
+
+<h2>Syntax, Naming, and Validator Diagnostics</h2>
+<ul>
+  <li><strong>Underscore in an identifier</strong>: underscores are rejected everywhere. Use camelCase for variables, functions, parameters, fields, and aliases, and PascalCase for structs. One clean lexer error is emitted per offending identifier.</li>
+  <li><strong>Invalid escape or raw control character</strong>: allowed string escapes are <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>, and <code>\0</code>. Raw control characters, raw newlines inside strings, newlines after a backslash, and trailing backslashes at end of file are rejected.</li>
+  <li><strong>Invalid numeric literal</strong>: floating-point literals require digits after the decimal point and a complete exponent when present. Forms such as <code>1.</code>, <code>1e</code>, <code>1e+</code>, and suffixes such as <code>12abc</code> are invalid.</li>
+  <li><strong>Unexpected token after <code>return</code>, <code>throw</code>, or <code>import</code></strong>: end the statement with a newline or semicolon. <code>return</code> is valid only inside a function.</li>
+  <li><strong>Missing parenthesis in a condition</strong>: <code>if</code>, <code>elif</code>, and <code>while</code> conditions require parentheses. Check unmatched braces and parentheses in block structure.</li>
+  <li><strong>Unknown stdlib module or method</strong>: supported modules are <code>ai</code>, <code>async</code>, <code>buffer</code>, <code>claw</code>, <code>crypto</code>, <code>csv</code>, <code>harness</code>, <code>http</code>, <code>io</code>, <code>json</code>, <code>math</code>, <code>net</code>, <code>orchestrator</code>, <code>simd</code>, <code>string</code>, <code>sync</code>, <code>system</code>, and <code>time</code>. Run <code>nevaarize docs module &lt;name&gt;</code>; runtime paths reject unknown methods.</li>
+  <li><strong>Imported file not found, circular import, or imported syntax error</strong>: local imports resolve relative to the importing file directory, not the current working directory. Imported diagnostics are prefixed with the imported file path.</li>
+  <li><strong>Undefined variable or function</strong>: assign or declare before use. Function bodies may reference top-level variables declared later in the same file, but top-level use before assignment is rejected.</li>
+  <li><strong>Struct constructor through an import alias</strong>: imported structs are constructed by their unprefixed struct name. <code>alias.StructName(...)</code> is not valid.</li>
+</ul>
+
+<h2>Runtime Errors and Resource Limits</h2>
+<ul>
+  <li><strong>Division by zero or signed integer overflow</strong>: guard divisors and handle <code>INT64_MIN / -1</code> and <code>INT64_MIN % -1</code>. Arithmetic failures raise deterministic, catchable errors.</li>
+  <li><strong>Maximum call stack depth exceeded</strong>: reduce recursion or nesting, or raise the relevant <code>NEVAARIZE_*</code> policy limit when safe. Both the JIT call-depth guard and the evaluator native stack guard fail closed with a catchable error instead of crashing.</li>
+  <li><strong>Out of memory</strong>: set <code>NEVAARIZE_MAX_MEMORY_BYTES</code> to an explicit heap budget and reduce live container sizes. OOM raises a catchable runtime error; allocation failure does not produce silent corruption.</li>
+  <li><strong>JSON, buffer, handle, or HTTP limits</strong>: adjust the matching <code>NEVAARIZE_JSON_*</code>, <code>NEVAARIZE_BUFFER_*</code>, <code>NEVAARIZE_MAX_HANDLES</code>, or <code>NEVAARIZE_HTTP_*</code> variables. See <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Environment-and-Resource-Limits">Environment and Resource Limits</a>.</li>
+</ul>
+
+<h2>Capabilities, Processes, and Async</h2>
+<ul>
+  <li><strong>Capability-denied operations return sentinel values</strong>: the process starts with mask <code>15</code> or the <code>NEVAARIZE_CAPABILITY_MASK</code> ceiling. Runtime calls only clear bits, so <code>harness.setCapabilities(15)</code> after dropping bits cannot restore them. Restart with a higher startup mask or grant child bits with <code>orchestrator.setCapabilities</code> from a parent that still holds them.</li>
+  <li><strong>Child process does not see an inherited secret</strong>: this is intentional environment scrubbing. Pass required variables explicitly with <code>orchestrator.setEnv</code> before starting the job. <code>NEVAARIZE_CAPABILITY_MASK</code> is reserved and rejected by <code>setEnv</code>.</li>
+  <li><strong>Async task exceptions</strong>: worker exceptions are captured and re-thrown when the task is awaited, so <code>try/catch</code> around <code>await</code> handles them normally. Release tasks that will not be awaited with <code>async.free(task)</code>.</li>
+  <li><strong>HTTP listener or client behavior</strong>: the built-in server and client are plain HTTP only. Terminate TLS at an audited reverse proxy, keep the listener on loopback or a private network, and remember that the client rejects <code>https://</code>, does not follow redirects, and does not automatically decode compressed bodies.</li>
+</ul>
+
+<h2>JIT Parity and Documentation</h2>
+<ul>
+  <li><strong><code>--verify-jit</code> reports a divergence</strong>: make the program deterministic. Remove PIDs, timestamps, unseeded randomness, and concurrent print ordering. Reproduce with <code>--jit-no-opt</code> and <code>--eval-oracle</code> separately, then compare printed values and map key order.</li>
+  <li><strong>Docs module pages not found</strong>: <code>nevaarize docs module &lt;name&gt;</code> loads canonical Markdown from <code>docs/stdlib/&lt;name&gt;.md</code> when available relative to the repository or <code>NEVAARIZE_DOCS_DIR</code>. Otherwise embedded summaries are used. Run from the repository root or set <code>NEVAARIZE_DOCS_DIR=/path/to/nevaarize/docs</code>.</li>
+</ul>
+
+<h2>Useful Commands</h2>
+<pre data-lang="bash"><code>./bin/nevaarize -grammar file.nva
+./bin/nevaarize --eval-oracle file.nva
+./bin/nevaarize --jit-no-opt file.nva
+./bin/nevaarize --verify-jit file.nva
+./bin/nevaarize docs search keyword
+./bin/nevaarize docs troubleshooting
+./scripts/test.sh validator
+./scripts/test.sh docs
+./scripts/test.sh hygiene
+./scripts/test.sh stability
+./scripts/test.sh verify</code></pre>
+
+<h2>Related Documentation</h2>
+<ul>
+  <li><a href="cli.html">CLI Reference</a> and <a href="installation.html">Installation</a></li>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Troubleshooting-and-FAQ">Troubleshooting and FAQ Wiki</a></li>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Environment-and-Resource-Limits">Environment and Resource Limits Wiki</a></li>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Testing-and-Verification">Testing and Verification Wiki</a></li>
+</ul>
+                <hr>
+                <nav class="page-nav">
+                    <a href="testing.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Previous</span>
+                            <span class="page-nav-title">← Testing &amp; Verification</span>
+                        </div>
+                    </a>
+                    <a href="../index.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Next Chapter</span>
+                            <span class="page-nav-title">Home →</span>
+                        </div>
+                    </a>
+                </nav>
+                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
+                </footer>
+            </article>
+        </main>
+    </div>
+    <script src="../assets/js/menu.js"></script>
+    <script src="../assets/js/highlight.js"></script>
+</body>
+</html>

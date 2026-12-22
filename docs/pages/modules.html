@@ -3,30 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Modules - Gilang Teja Krishna | Nevaarize | Gilang Teja Krishna</title>
-    <meta name="description" content="Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna.">
-    <meta name="author" content="Gilang Teja Krishna">
-    <meta name="keywords" content="Gilang Teja Krishna, Nevaarize, JIT compilation, AI programming language, systems programming, Linux x86-64 machine code, C++26">
-    
-    <!-- Open Graph / SEO -->
-    <meta property="og:title" content="Modules - Nevaarize Documentation">
-    <meta property="og:description" content="Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna.">
-    <meta property="og:type" content="article">
+    <title>Modules and Imports - Nevaarize Documentation</title>
+    <meta name="description" content="Organize Nevaarize code with 18 native standard library modules and local file imports resolved relative to the importing file and validated recursively.">
+    <meta name="keywords" content="Nevaarize modules, import stdlib, local imports, standard library modules, file resolution, validation">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/modules.html">
 
-    <!-- Structured Data -->
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Modules and Imports - Nevaarize Documentation">
+    <meta property="og:description" content="Organize Nevaarize code with 18 native standard library modules and local file imports resolved relative to the importing file and validated recursively.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/modules.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Modules and Imports - Nevaarize Documentation">
+    <meta name="twitter:description" content="Organize Nevaarize code with 18 native standard library modules and local file imports resolved relative to the importing file and validated recursively.">
+
+    <!-- Structured data -->
     <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "TechArticle",
-      "headline": "Modules - Nevaarize Documentation",
-      "author": {
-        "@type": "Person",
-        "name": "Gilang Teja Krishna",
-        "url": "https://gtkrshnaaa.my.id/"
-      },
-      "description": "Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna."
-    }
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Modules and Imports - Nevaarize Documentation",
+  "description": "Organize Nevaarize code with 18 native standard library modules and local file imports resolved relative to the importing file and validated recursively.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/modules.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/modules.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
     </script>
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -68,9 +88,19 @@
                 <div class="nav-section-title">Advanced</div>
                 <ul class="nav-list">
                     <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
-                    <li><a href="simd.html" class="nav-link">SIMD & Performance</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
                     <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
                     <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
                 </ul>
             </div>
             
@@ -78,6 +108,7 @@
                 <div class="nav-section-title">Resources</div>
                 <ul class="nav-list">
                     <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
                     <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
                 </ul>
             </div>
@@ -123,7 +154,8 @@ import "utils/math.nva" as math
 
 print("Square of 5:", math.square(5))
 print("Clamped:", math.clamp(150, 0, 100))</code></pre>
-<p>Imported functions are callable through the alias and unprefixed when no local name conflicts. Imported structs are available by name. The validator loads imported files recursively and reports lexical, syntax, and semantic errors with the imported file path.</p>
+<p>Imported functions are callable through the alias and unprefixed when no local name conflicts. Imported structs are available by name; direct struct construction through an alias such as <code>math.Point(...)</code> is not valid. The validator loads imported files recursively and reports lexical, syntax, and semantic errors with the imported file path.</p>
+<p>Every module is documented in the <a href="stdlib.html">Standard Library</a> overview, the repository <code>docs/stdlib/</code> directory, and the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Standard-Library">GitHub Wiki</a>. Run <code>nevaarize docs module &lt;name&gt;</code> in a terminal for the same canonical reference.</p>
 
 <h2>Best Practices</h2>
 <ul>
@@ -151,8 +183,8 @@ nevaarize docs module async</code></pre>
                         </div>
                     </a>
                 </nav>
-                <footer class="footer">
-                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
                 </footer>
             </article>
         </main>

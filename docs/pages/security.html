@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Security and Sandbox - Nevaarize Documentation</title>
+    <meta name="description" content="Review the Nevaarize security model: monotonic capability masks, scrubbed child environments, no_new_privs, rlimits, process groups, HTTP boundaries, crypto scope, and deployment checklist.">
+    <meta name="keywords" content="Nevaarize security, capability mask, process sandbox, no_new_privs, rlimits, reverse proxy, crypto, deployment">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/security.html">
+
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Security and Sandbox - Nevaarize Documentation">
+    <meta property="og:description" content="Review the Nevaarize security model: monotonic capability masks, scrubbed child environments, no_new_privs, rlimits, process groups, HTTP boundaries, crypto scope, and deployment checklist.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/security.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Security and Sandbox - Nevaarize Documentation">
+    <meta name="twitter:description" content="Review the Nevaarize security model: monotonic capability masks, scrubbed child environments, no_new_privs, rlimits, process groups, HTTP boundaries, crypto scope, and deployment checklist.">
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Security and Sandbox - Nevaarize Documentation",
+  "description": "Review the Nevaarize security model: monotonic capability masks, scrubbed child environments, no_new_privs, rlimits, process groups, HTTP boundaries, crypto scope, and deployment checklist.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/security.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/security.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
+    </script>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <!-- Mobile Menu Toggle -->
+    <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation menu">
+        <span class="menu-toggle-icon"></span> Menu
+    </button>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar">
+            <a href="../index.html" class="sidebar-logo">Nevaarize <span>docs</span></a>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Getting Started</div>
+                <ul class="nav-list">
+                    <li><a href="../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="quickstart.html" class="nav-link">Quick Start</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Language Guide</div>
+                <ul class="nav-list">
+                    <li><a href="basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="async.html" class="nav-link">Async/Await</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Advanced</div>
+                <ul class="nav-list">
+                    <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link active">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Resources</div>
+                <ul class="nav-list">
+                    <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
+                </ul>
+            </div>
+        </nav>
+
+        <main class="main">
+            <article class="content">
+                <header class="chapter-header">
+                    <span class="chapter-number">Advanced</span>
+                    <h1 class="chapter-title">Security &amp; Sandbox</h1>
+                    <p class="chapter-subtitle">Capability masks, process isolation, deployment boundaries, and cryptography scope</p>
+                </header>
+<p>Nevaarize is a native Linux x86-64-v2 runtime. Source files and runtime inputs are untrusted data, and executing a script is equivalent to running native code with the privileges of the process. Security controls reduce risk inside the runtime, while strong multi-tenant isolation still belongs to an outer systemd or container boundary with an unprivileged user, cgroups v2, and Linux namespaces.</p>
+
+<h2>Capability Bits</h2>
+<div class="table-wrapper"><table><thead><tr><th>Bit</th><th>Value</th><th>Capability</th></tr></thead><tbody>
+<tr><td>0</td><td><code>1</code></td><td>Filesystem read</td></tr>
+<tr><td>1</td><td><code>2</code></td><td>Filesystem write</td></tr>
+<tr><td>2</td><td><code>4</code></td><td>Network</td></tr>
+<tr><td>3</td><td><code>8</code></td><td>Environment</td></tr>
+</tbody></table></div>
+<p><code>NEVAARIZE_CAPABILITY_MASK</code> sets the startup ceiling (default <code>15</code>). <code>harness.setCapabilities(mask)</code> can only clear bits and returns the effective mask; dropped bits cannot be re-enabled by script code. <code>orchestrator.setCapabilities(handle, mask)</code> assigns an unstarted job a child mask intersected with the parent mask. Denied operations fail closed with documented sentinel values or catchable runtime errors.</p>
+
+<h2>Process and Worker Sandbox</h2>
+<p>Child processes launched by <code>orchestrator</code>, <code>harness.runWorker</code>, and <code>system.runProcess</code> apply these controls:</p>
+<ul>
+  <li>Scrubbed environment containing only <code>PATH</code>, <code>LANG</code>, <code>LC_ALL</code>, <code>LC_CTYPE</code>, <code>TZ</code>, explicit orchestrator overrides, and the effective <code>NEVAARIZE_CAPABILITY_MASK</code>.</li>
+  <li><code>PR_SET_NO_NEW_PRIVS</code>, disabled dumpability, <code>umask 077</code>, and zero core dumps.</li>
+  <li>Closed extra file descriptors, stdin connected to <code>/dev/null</code>, and a dedicated process group.</li>
+  <li>Bounded rlimits for address space, file descriptors, file size, process count, and CPU time.</li>
+  <li>Process-group <code>SIGTERM</code> then <code>SIGKILL</code> escalation on timeout or cancellation when configured.</li>
+</ul>
+<p>Children still run with the parent UID and permissions. The runtime does not create namespaces, change UIDs, or allocate cgroups. Use capability reduction plus an outer systemd, container, or VM boundary for untrusted or multi-tenant workloads.</p>
+
+<h2>HTTP and Network Boundary</h2>
+<ul>
+  <li>The built-in HTTP/1.1 server and client implement plain HTTP only. <code>https://</code> URLs are rejected by the client; terminate TLS and validate client certificates at an audited reverse proxy such as Caddy, nginx, or Envoy.</li>
+  <li>Keep listeners on <code>127.0.0.1</code> or a private network behind the proxy and set <code>NEVAARIZE_HTTP_BIND_ADDR</code> explicitly in production.</li>
+  <li>The server rejects malformed request lines, invalid header names or values, conflicting duplicate <code>Content-Length</code>, simultaneous <code>Content-Length</code> and <code>Transfer-Encoding</code>, and unsupported transfer encodings.</li>
+  <li>Bounded defaults cover headers, bodies, read and write deadlines, connection counts, response sizes, client keep-alive pools, and overload <code>503</code> rejection. See <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Environment-and-Resource-Limits">Environment and Resource Limits</a>.</li>
+  <li>Validate and allowlist outbound destinations before <code>http.Request</code> to prevent server-side request forgery. The client does not follow redirects, decode compressed bodies automatically, or stream bodies.</li>
+</ul>
+
+<h2>Cryptography Scope</h2>
+<p>The <code>crypto</code> module provides dependency-free secure random bytes, SHA-256, SHA-512, HMAC-SHA-256, HMAC-SHA-512, PBKDF2-HMAC-SHA-256, PBKDF2-HMAC-SHA-512, HKDF-SHA-256, RFC 8439 ChaCha20-Poly1305 authenticated encryption, strict hex, canonical base64, unpadded base64url, and constant-time byte equality.</p>
+<ul>
+  <li>Use <code>ConstantTimeEqual</code> for tokens, MACs, and digests instead of <code>==</code>.</li>
+  <li>Never reuse a <code>(key, nonce)</code> pair with the same ChaCha20-Poly1305 key. Generate a fresh random 12-byte nonce per message or use a strictly monotonic per-key counter with durable uniqueness.</li>
+  <li>The module intentionally does not implement TLS, certificate validation, asymmetric key exchange, signatures, password storage frameworks, or key management.</li>
+  <li>Bound PBKDF2 iteration counts and rate-limit password verification paths so attacker-controlled inputs cannot exhaust workers.</li>
+</ul>
+
+<h2>Dependency and Supply-Chain Policy</h2>
+<p>Only the C++26 standard library, compiler intrinsic headers, and allowlisted Linux/POSIX headers are permitted. External libraries, package manifests, lockfiles, vendored code, prebuilt objects, dynamic loading APIs, and non-baseline architecture flags are rejected by the executable policy guard before compilation and by the static binary linkage audit after linking. Builds, tests, and packaging run locally inside the Docker sandbox; no GitHub Actions or remote build service is used.</p>
+
+<h2>Deployment Checklist</h2>
+<ul>
+  <li>Run the static release binary as a dedicated unprivileged user with <code>umask 077</code>.</li>
+  <li>Terminate TLS at an audited reverse proxy and keep the Nevaarize listener on loopback or a private network.</li>
+  <li>Set explicit <code>NEVAARIZE_HTTP_*</code>, <code>NEVAARIZE_MAX_*</code>, worker rlimit, and job API queue, timeout, script, and output budgets.</li>
+  <li>Set <code>NEVAARIZE_CAPABILITY_MASK</code> to the minimum required bits and run untrusted jobs with child mask <code>0</code>.</li>
+  <li>Keep tokens in runtime-injected environment variables or mounted files, never in image layers, source files, logs, metrics, or job records.</li>
+  <li>Apply systemd hardening or equivalent container cgroup v2 and namespace isolation.</li>
+</ul>
+<pre data-lang="text"><code>[Service]
+User=nevaarize
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=1G
+TasksMax=512
+CPUQuota=200%
+ReadWritePaths=/var/lib/nevaarize/jobs</code></pre>
+
+<h2>Related Documentation</h2>
+<ul>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Security-Model">Security Model Wiki</a> and <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Security-Policy">Security Policy Wiki</a></li>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Dependency-Policy">Dependency Policy Wiki</a></li>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Backend-Deployment">Backend Deployment Wiki</a> and <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Product-Harness">Product Harness Wiki</a></li>
+  <li><a href="testing.html">Testing &amp; Verification</a></li>
+</ul>
+                <hr>
+                <nav class="page-nav">
+                    <a href="cli.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Previous</span>
+                            <span class="page-nav-title">← CLI Reference</span>
+                        </div>
+                    </a>
+                    <a href="testing.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Next Chapter</span>
+                            <span class="page-nav-title">Testing &amp; Verification →</span>
+                        </div>
+                    </a>
+                </nav>
+                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
+                </footer>
+            </article>
+        </main>
+    </div>
+    <script src="../assets/js/menu.js"></script>
+    <script src="../assets/js/highlight.js"></script>
+</body>
+</html>

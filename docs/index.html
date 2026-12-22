@@ -3,41 +3,48 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Nevaarize - Native JIT Language for AI | Gilang Teja Krishna</title>
-    <meta name="description" content="Nevaarize is a high-performance programming language with native JIT compilation, designed for AI engineering, model serving, and high-performance computing. Created by Gilang Teja Krishna.">
-    <meta name="author" content="Gilang Teja Krishna">
-    <meta name="keywords" content="Gilang Teja Krishna, Nevaarize, JIT compilation, AI programming language, systems programming, Linux x86-64 machine code, C++26, native performance, machine learning, compiler design, async/await, generational GC">
-    
-    <!-- Open Graph / SEO -->
-    <meta property="og:title" content="Nevaarize - Native JIT Language for AI">
-    <meta property="og:description" content="High-performance programming language with native JIT compilation designed for AI engineering. Created by Gilang Teja Krishna.">
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://nevaarize.gtkrshnaaa.my.id/">
-    <meta property="og:image" content="https://avatars.githubusercontent.com/u/114217089?v=4">
+    <title>Nevaarize - Native JIT Programming Language for Linux x86-64</title>
+    <meta name="description" content="Nevaarize is a high-performance programming language with a native Linux x86-64 JIT compiler, async/await concurrency, a generational mark-sweep garbage collector, an 18-module native standard library, and zero external dependencies, implemented in C++26.">
+    <meta name="keywords" content="Nevaarize, native JIT compiler, programming language, Linux x86-64, C++26, async/await, garbage collector, SIMD, AVX2, AVX-512, zero dependencies, AI runtime">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/">
 
-    <!-- Structured Data -->
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Nevaarize - Native JIT Programming Language for Linux x86-64">
+    <meta property="og:description" content="Nevaarize is a high-performance programming language with a native Linux x86-64 JIT compiler, async/await concurrency, a generational mark-sweep garbage collector, an 18-module native standard library, and zero external dependencies, implemented in C++26.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Nevaarize - Native JIT Programming Language for Linux x86-64">
+    <meta name="twitter:description" content="Nevaarize is a high-performance programming language with a native Linux x86-64 JIT compiler, async/await concurrency, a generational mark-sweep garbage collector, an 18-module native standard library, and zero external dependencies, implemented in C++26.">
+
+    <!-- Structured data -->
     <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      "name": "Nevaarize",
-      "headline": "Nevaarize - Documentation",
-      "applicationCategory": "DeveloperApplication",
-      "operatingSystem": "Linux",
-      "description": "High-performance programming language with native JIT compilation for AI engineering.",
-      "author": {
-        "@type": "Person",
-        "name": "Gilang Teja Krishna",
-        "url": "https://gtkrshnaaa.my.id/"
-      }
-    }
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Nevaarize",
+  "alternateName": "Nevaarize Programming Language",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/",
+  "description": "Nevaarize is a high-performance programming language with a native Linux x86-64 JIT compiler, async/await concurrency, a generational mark-sweep garbage collector, an 18-module native standard library, and zero external dependencies, implemented in C++26.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Linux x86-64",
+  "programmingLanguage": "C++26",
+  "softwareVersion": "0.2.3",
+  "license": "https://opensource.org/licenses/MIT",
+  "codeRepository": "https://github.com/gtkrshnaaa/nevaarize",
+  "sameAs": [
+    "https://github.com/gtkrshnaaa/nevaarize/wiki"
+  ]
+}
     </script>
-    
+
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    
     <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -77,9 +84,19 @@
                 <div class="nav-section-title">Advanced</div>
                 <ul class="nav-list">
                     <li><a href="pages/jit.html" class="nav-link">JIT Compilation</a></li>
-                    <li><a href="pages/simd.html" class="nav-link">SIMD & Performance</a></li>
+                    <li><a href="pages/simd.html" class="nav-link">SIMD &amp; Performance</a></li>
                     <li><a href="pages/stdlib.html" class="nav-link">Standard Library</a></li>
                     <li><a href="pages/ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="pages/cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="pages/security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="pages/testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="pages/troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
                 </ul>
             </div>
             
@@ -87,7 +104,8 @@
                 <div class="nav-section-title">Resources</div>
                 <ul class="nav-list">
                     <li><a href="pages/examples.html" class="nav-link">Examples</a></li>
-                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
                 </ul>
             </div>
         </nav>
@@ -102,8 +120,9 @@
                     </h1>
                     <p class="hero-tagline">Native JIT Performance, Zero Dependencies</p>
                     <p class="hero-description">
-                        A modern programming language that compiles directly to Linux x86-64 machine code. 
-                        Designed for AI engineering, model serving, and high-performance computing.
+                        A modern programming language with a native Linux x86-64 JIT compiler, async/await concurrency,
+                        a generational mark-sweep garbage collector, and an 18-module native standard library with zero
+                        external dependencies.
                     </p>
                     <div class="hero-buttons">
                         <a href="pages/quickstart.html" class="btn btn-primary">Get Started</a>
@@ -205,14 +224,15 @@ for (i in Range(1, 10)) {
                 <pre data-lang="nevaarize"><code>import stdlib time as t
 
 async function fetchData(url) {
-    print("Fetching:", url)
     t.sleep(100)  // Simulate network delay
     return "Data from " + url
 }
 
-// Fetch multiple resources
-result1 = await fetchData("api/users")
-result2 = await fetchData("api/posts")
+// Start both tasks concurrently, then await their results
+task1 = fetchData("api/users")
+task2 = fetchData("api/posts")
+result1 = await task1
+result2 = await task2
 
 print("Results:", result1, result2)</code></pre>
 
@@ -237,49 +257,61 @@ nevaarize docs module orchestrator
                     <thead>
                         <tr>
                             <th>Benchmark</th>
-                            <th>Performance</th>
+                            <th>Strict-Default Performance</th>
                             <th>Notes</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr>
-                            <td>Native JIT Integer Add</td>
+                            <td>Integer Add</td>
                             <td>25,130M ops/sec</td>
-                            <td>Direct Linux x86-64 machine code under strict defaults</td>
+                            <td>3.9x over the best reference (Rust) in the same run</td>
                         </tr>
                         <tr>
-                            <td>Dynamic Array Push</td>
-                            <td>689M ops/sec</td>
-                            <td>Fastest among 13 benchmarked runtimes in strict run</td>
-                        </tr>
-                        <tr>
-                            <td>Double Arithmetic</td>
+                            <td>Double Arith</td>
                             <td>1,676M ops/sec</td>
                             <td>Strict sequential IEEE-754; 11,916M with opt-in reassociation</td>
                         </tr>
                         <tr>
+                            <td>String Concat</td>
+                            <td>2,374M ops/sec</td>
+                            <td>1.7x over Zig in the same run</td>
+                        </tr>
+                        <tr>
+                            <td>Array Push</td>
+                            <td>689M ops/sec</td>
+                            <td>2.0x over Zig in the same run</td>
+                        </tr>
+                        <tr>
+                            <td>Struct Access</td>
+                            <td>103,168M ops/sec</td>
+                            <td>16.0x over Zig in the same run</td>
+                        </tr>
+                        <tr>
                             <td>Peak Memory Usage</td>
                             <td>7.27 MB</td>
-                            <td>Lowest overall in strict run</td>
+                            <td>Lowest overall, 560 KB below Zig in the same run</td>
                         </tr>
                     </tbody>
                 </table></div>
-                
+
+                <p>See the <a href="pages/testing.html">Testing &amp; Verification</a> page for the ten-category checksum-verified benchmark contract and reproduction commands.</p>
+
                 <hr>
                 
                 <!-- Next Steps -->
                 <nav class="page-nav">
-                    <span></span>
+<span></span>
                     <a href="pages/installation.html" class="page-nav-link">
                         <div>
                             <span class="page-nav-label">Next Chapter</span>
-                            <span class="page-nav-title">Installation</span>
+                            <span class="page-nav-title">Installation →</span>
                         </div>
                     </a>
                 </nav>
                 
-                <footer class="footer">
-                    <p>Nevaarize Documentation · Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
                 </footer>
             </article>
         </main>

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>CLI Reference - Nevaarize Documentation</title>
+    <meta name="description" content="Complete Nevaarize command-line reference: execution modes, static validation, --verify-jit, terminal documentation commands, REPL, LSP server, exit codes, and diagnostics.">
+    <meta name="keywords" content="Nevaarize CLI, command-line reference, --verify-jit, -grammar, docs command, LSP, REPL, exit codes">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/cli.html">
+
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="CLI Reference - Nevaarize Documentation">
+    <meta property="og:description" content="Complete Nevaarize command-line reference: execution modes, static validation, --verify-jit, terminal documentation commands, REPL, LSP server, exit codes, and diagnostics.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/cli.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="CLI Reference - Nevaarize Documentation">
+    <meta name="twitter:description" content="Complete Nevaarize command-line reference: execution modes, static validation, --verify-jit, terminal documentation commands, REPL, LSP server, exit codes, and diagnostics.">
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "CLI Reference - Nevaarize Documentation",
+  "description": "Complete Nevaarize command-line reference: execution modes, static validation, --verify-jit, terminal documentation commands, REPL, LSP server, exit codes, and diagnostics.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/cli.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/cli.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
+    </script>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <!-- Mobile Menu Toggle -->
+    <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation menu">
+        <span class="menu-toggle-icon"></span> Menu
+    </button>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar">
+            <a href="../index.html" class="sidebar-logo">Nevaarize <span>docs</span></a>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Getting Started</div>
+                <ul class="nav-list">
+                    <li><a href="../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="quickstart.html" class="nav-link">Quick Start</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Language Guide</div>
+                <ul class="nav-list">
+                    <li><a href="basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="async.html" class="nav-link">Async/Await</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Advanced</div>
+                <ul class="nav-list">
+                    <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link active">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Resources</div>
+                <ul class="nav-list">
+                    <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
+                </ul>
+            </div>
+        </nav>
+
+        <main class="main">
+            <article class="content">
+                <header class="chapter-header">
+                    <span class="chapter-number">Reference</span>
+                    <h1 class="chapter-title">CLI Reference</h1>
+                    <p class="chapter-subtitle">Commands, execution modes, diagnostics, and terminal documentation</p>
+                </header>
+<p>The <code>nevaarize</code> binary runs scripts, validates source, starts the native JIT REPL, prints built-in developer documentation, and hosts the Language Server Protocol server over stdin and stdout.</p>
+
+<h2>Synopsis</h2>
+<pre data-lang="text"><code>nevaarize [options] [script.nva] [script arguments...]
+nevaarize -grammar &lt;file.nva|directory&gt; [more paths...]
+nevaarize docs [topic|command]
+nevaarize guide [topic|command]
+nevaarize lsp</code></pre>
+
+<h2>Options</h2>
+<div class="table-wrapper"><table><thead><tr><th>Option</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>-h</code>, <code>--help</code></td><td>Print the short CLI usage summary and exit <code>0</code>.</td></tr>
+<tr><td><code>-v</code>, <code>--version</code></td><td>Print compiler version and build identity and exit <code>0</code>.</td></tr>
+<tr><td><code>-i</code>, <code>--interactive</code>, <code>--repl</code>, <code>-repl</code></td><td>Start the native JIT interactive REPL.</td></tr>
+<tr><td><code>-grammar &lt;path&gt; [path...]</code></td><td>Run the static validator on files or directories. Directories are walked recursively for <code>.nva</code> files. Prints diagnostics and summary counts; exits <code>1</code> when any error is found.</td></tr>
+<tr><td><code>--jit-no-opt</code></td><td>Execute with JIT specializations disabled as a conservative baseline.</td></tr>
+<tr><td><code>--eval-oracle</code></td><td>Execute with the native C++26 reference AST evaluator instead of the JIT.</td></tr>
+<tr><td><code>--ir-opt</code></td><td>Run the AST -> IRModule -> Optimizer pipeline and code generation unless <code>--eval-oracle</code> is also selected.</td></tr>
+<tr><td><code>--verify-jit</code></td><td>Run optimized JIT, no-opt JIT, and evaluator modes in isolated children, then compare exit code and byte output. Prints a PASS line or a divergence report with the first differing byte offset. Cannot be combined with <code>--jit-no-opt</code>, <code>--eval-oracle</code>, or <code>--ir-opt</code>.</td></tr>
+<tr><td><code>nevaarize lsp</code></td><td>Run the Language Server Protocol server over stdin/stdout using Content-Length framed JSON-RPC 2.0.</td></tr>
+</tbody></table></div>
+<p>Tokens after the script path are not parsed as compiler options. They are forwarded to the script and exposed through <code>system.args()</code> and <code>system.argv()</code>.</p>
+
+<h2>Execution Modes</h2>
+<pre data-lang="bash"><code>nevaarize examples/basics.nva
+nevaarize app.nva alpha beta
+nevaarize --jit-no-opt examples/basics.nva
+nevaarize --eval-oracle examples/basics.nva
+nevaarize --ir-opt examples/basics.nva
+nevaarize --verify-jit tests/golden/01_arithmetic_and_promotion.nva
+nevaarize -grammar examples/
+./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva</code></pre>
+<p><code>--verify-jit</code> requires deterministic programs. Avoid printing process IDs, timestamps, unseeded randomness, or concurrent worker output without an explicit ordering. On divergence, inspect the first differing byte offset and reproduce with <code>--jit-no-opt</code> and <code>--eval-oracle</code> separately.</p>
+
+<h2>Interactive REPL</h2>
+<pre data-lang="bash"><code>nevaarize -i
+nevaarize --interactive
+nevaarize --repl</code></pre>
+<p>REPL commands are <code>exit</code>/<code>quit</code>, <code>help</code>, <code>clear</code>, and <code>reset</code>. The REPL uses the native JIT and preserves global variables and function definitions across turns.</p>
+
+<h2>Terminal Documentation</h2>
+<div class="table-wrapper"><table><thead><tr><th>Command</th><th>Behavior</th></tr></thead><tbody>
+<tr><td><code>nevaarize docs</code></td><td>Show the documentation index with topics, modules, and command usage.</td></tr>
+<tr><td><code>nevaarize docs list</code></td><td>List topics, aliases, and all 18 standard library module names.</td></tr>
+<tr><td><code>nevaarize docs &lt;topic&gt;</code></td><td>Print a topic guide such as <code>overview</code>, <code>getting-started</code>, <code>cli</code>, <code>language</code>, <code>types</code>, <code>stdlib</code>, <code>security</code>, <code>environment</code>, <code>testing</code>, <code>internals</code>, <code>development</code>, <code>examples</code>, or <code>troubleshooting</code>.</td></tr>
+<tr><td><code>nevaarize docs module &lt;name&gt;</code></td><td>Print one standard library module reference. Canonical Markdown pages load from <code>docs/stdlib/&lt;name&gt;.md</code> when available; otherwise embedded summaries are printed.</td></tr>
+<tr><td><code>nevaarize docs stdlib &lt;name&gt;</code></td><td>Alias for <code>docs module &lt;name&gt;</code>.</td></tr>
+<tr><td><code>nevaarize docs modules</code></td><td>Print the directory of all standard library modules.</td></tr>
+<tr><td><code>nevaarize docs search &lt;query terms&gt;</code></td><td>Case-insensitive search across topic metadata, embedded topic text, and module summaries.</td></tr>
+<tr><td><code>nevaarize docs all</code></td><td>Print the complete embedded manual: all topics followed by all module summaries.</td></tr>
+<tr><td><code>nevaarize guide [arguments...]</code></td><td>Exact alias for <code>nevaarize docs [arguments...]</code>.</td></tr>
+</tbody></table></div>
+<p>Set <code>NEVAARIZE_DOCS_DIR</code> to an explicit docs root. If the variable points to a missing directory, embedded summaries are used instead.</p>
+
+<h2>Language Server Protocol</h2>
+<pre data-lang="bash"><code>nevaarize lsp</code></pre>
+<p>The server implements <code>initialize</code>, <code>initialized</code>, <code>shutdown</code>, <code>exit</code>, <code>textDocument/didOpen</code>, <code>didChange</code>, <code>didClose</code>, <code>hover</code>, and <code>completion</code>. Diagnostics come from the static validator; hover covers keywords, built-ins, library modules, and identifiers; completion covers global names and module methods after aliases. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Editor-Integration">Editor Integration Wiki</a> for editor configuration.</p>
+
+<h2>Exit Codes</h2>
+<div class="table-wrapper"><table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>0</code></td><td>Success, including help, version, docs topics, docs search with no matches, and successful script execution.</td></tr>
+<tr><td><code>1</code></td><td>Lexical, syntax, validation, runtime, usage, or docs lookup errors.</td></tr>
+<tr><td><code>code &amp; 0xFF</code></td><td>Explicit <code>system.exit(code)</code> exits with the masked value when the script terminates normally.</td></tr>
+<tr><td><code>127</code></td><td>Reserved for child exec failure in orchestrator and worker contexts.</td></tr>
+<tr><td><code>128 + signal</code></td><td>Signal-terminated child or process status reported by runtime maps.</td></tr>
+<tr><td><code>137</code></td><td>Timeout or forced cancellation exit code in worker and orchestrator status maps.</td></tr>
+</tbody></table></div>
+
+<h2>Diagnostics</h2>
+<ul>
+  <li>Lexer and parser errors include source line and column plus a caret pointer with UTF-8 safe rendering for control and non-ASCII bytes.</li>
+  <li><code>-grammar</code> diagnostics show <code>[Lline:Ccolumn]</code>, message, rule class, and summary counts. Imported file errors are prefixed with the imported file path.</li>
+  <li>Runtime errors print <code>Runtime error: ...</code> on stderr and exit <code>1</code>.</li>
+  <li><code>--verify-jit</code> prints a divergence report with the first differing byte offset when modes disagree.</li>
+</ul>
+
+<h2>Related Documentation</h2>
+<ul>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/CLI-Reference">CLI Reference Wiki</a></li>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Environment-and-Resource-Limits">Environment and Resource Limits Wiki</a></li>
+  <li><a href="testing.html">Testing &amp; Verification</a> and <a href="troubleshooting.html">Troubleshooting &amp; FAQ</a></li>
+</ul>
+                <hr>
+                <nav class="page-nav">
+                    <a href="examples.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Previous</span>
+                            <span class="page-nav-title">← Examples</span>
+                        </div>
+                    </a>
+                    <a href="security.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Next Chapter</span>
+                            <span class="page-nav-title">Security &amp; Sandbox →</span>
+                        </div>
+                    </a>
+                </nav>
+                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
+                </footer>
+            </article>
+        </main>
+    </div>
+    <script src="../assets/js/menu.js"></script>
+    <script src="../assets/js/highlight.js"></script>
+</body>
+</html>

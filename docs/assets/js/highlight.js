@@ -11,16 +11,13 @@
         'function', 'async', 'await', 'return', 'if', 'elif', 'else',
         'for', 'while', 'in', 'break', 'continue',
         'struct', 'import', 'as', 'stdlib',
-        'true', 'false', 'nil', 'and', 'or', 'not'
+        'true', 'false', 'and', 'or',
+        'try', 'catch', 'throw', 'finally'
     ];
 
     // Built-in functions
     const BUILTINS = [
-        'print', 'len', 'type', 'str', 'int', 'float', 'Range',
-        'push', 'pop', 'append',
-        'nativeSumLoop', 'nativeFibLoop', 'nativeCallLoop',
-        'jitSumLoop', 'simdInfo', 'simdSumLoop', 'simdDotProduct',
-        'matmulBenchmark', 'reluBenchmark'
+        'print', 'write', 'len', 'type', 'int', 'float', 'str', 'Range'
     ];
 
     /**

@@ -3,30 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Installation - Gilang Teja Krishna | Nevaarize | Gilang Teja Krishna</title>
-    <meta name="description" content="Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna.">
-    <meta name="author" content="Gilang Teja Krishna">
-    <meta name="keywords" content="Gilang Teja Krishna, Nevaarize, JIT compilation, AI programming language, systems programming, Linux x86-64 machine code, C++26">
-    
-    <!-- Open Graph / SEO -->
-    <meta property="og:title" content="Installation - Nevaarize Documentation">
-    <meta property="og:description" content="Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna.">
-    <meta property="og:type" content="article">
+    <title>Installation - Nevaarize Documentation</title>
+    <meta name="description" content="Install Nevaarize on Linux x86-64 with the one-line installer or build the static C++26 release binary from source. Covers prerequisites, installer options, PATH setup, verification, updates, and troubleshooting.">
+    <meta name="keywords" content="Nevaarize installation, Linux x86-64, static binary, C++26 compiler, Docker sandbox, PATH setup, release binary">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/installation.html">
 
-    <!-- Structured Data -->
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Installation - Nevaarize Documentation">
+    <meta property="og:description" content="Install Nevaarize on Linux x86-64 with the one-line installer or build the static C++26 release binary from source. Covers prerequisites, installer options, PATH setup, verification, updates, and troubleshooting.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/installation.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Installation - Nevaarize Documentation">
+    <meta name="twitter:description" content="Install Nevaarize on Linux x86-64 with the one-line installer or build the static C++26 release binary from source. Covers prerequisites, installer options, PATH setup, verification, updates, and troubleshooting.">
+
+    <!-- Structured data -->
     <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "TechArticle",
-      "headline": "Installation - Nevaarize Documentation",
-      "author": {
-        "@type": "Person",
-        "name": "Gilang Teja Krishna",
-        "url": "https://gtkrshnaaa.my.id/"
-      },
-      "description": "Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna."
-    }
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Installation - Nevaarize Documentation",
+  "description": "Install Nevaarize on Linux x86-64 with the one-line installer or build the static C++26 release binary from source. Covers prerequisites, installer options, PATH setup, verification, updates, and troubleshooting.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/installation.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/installation.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
     </script>
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -68,9 +88,19 @@
                 <div class="nav-section-title">Advanced</div>
                 <ul class="nav-list">
                     <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
-                    <li><a href="simd.html" class="nav-link">SIMD & Performance</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
                     <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
                     <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
                 </ul>
             </div>
             
@@ -78,6 +108,7 @@
                 <div class="nav-section-title">Resources</div>
                 <ul class="nav-list">
                     <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
                     <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
                 </ul>
             </div>
@@ -90,20 +121,50 @@
                     <h1 class="chapter-title">Installation</h1>
                     <p class="chapter-subtitle">Setting up Nevaarize on Linux x86-64</p>
                 </header>
-<p>Nevaarize builds a static native JIT compiler and standard library for Linux x86-64. This page covers quick installation, prerequisites, building, verification, and the resource-capped Docker sandbox workflow.</p>
+<p>Nevaarize ships as a static native JIT compiler and standard library for Linux x86-64-v2 and newer. This page covers quick installation, prerequisites, installer options, building from source, verification, PATH setup, the resource-capped Docker sandbox, release packaging, updates, uninstall, and troubleshooting.</p>
 
 <h2>Quick Install</h2>
 <pre data-lang="bash"><code>curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash</code></pre>
-<p>Use <code>-fsSL</code> with a single <code>f</code>. The installer downloads the source archive, builds the static release binary with the dependency guard enabled, verifies it, and installs it to <code>$HOME/.local/bin/nevaarize</code>. See the full <a href="../INSTALLATION.md">Installation Guide</a> for options, PATH setup, manual builds, updates, uninstall, and troubleshooting.</p>
+<p>Use <code>-fsSL</code> with a single <code>f</code>: fail on HTTP errors, silent progress, show errors, and follow redirects. The installer checks the host and toolchain, downloads the <code>main</code> source archive, builds the static release binary with the dependency guard enabled, verifies the installed binary, and places it at <code>$HOME/.local/bin/nevaarize</code>.</p>
 
 <h2>Requirements</h2>
-<ul>
-  <li><strong>Linux x86-64</strong> with x86-64-v2 baseline support (SSE4.2, POPCNT, CMPXCHG16B). SIMD helpers detect AVX2 and AVX-512 at runtime.</li>
-  <li><strong>C++26 compiler</strong>: Clang 18+ (default <code>CXX</code>) or GCC 14+ supporting <code>-std=c++26</code>.</li>
-  <li><strong>Build tools</strong>: <code>curl</code>, <code>tar</code>, GNU Make, and Python 3 for the dependency policy guard and test runners.</li>
-  <li><strong>Docker</strong> for running builds, tests, fuzzers, and benchmarks through <code>scripts/test.sh</code>.</li>
-  <li><strong>Runtime dependencies</strong>: none. The release binary links only allowlisted system runtime libraries.</li>
-</ul>
+<div class="table-wrapper"><table><thead><tr><th>Requirement</th><th>Details</th></tr></thead><tbody>
+<tr><td>Operating system</td><td>Linux x86-64 with x86-64-v2 support (SSE4.2, POPCNT, CMPXCHG16B). SIMD helpers detect AVX2 and AVX-512 at runtime.</td></tr>
+<tr><td>Shell and archive tools</td><td>Bash for the piped installer, <code>tar</code> with gzip support, and <code>curl</code> (the script falls back to Python 3 <code>urllib</code> when <code>curl</code> is unavailable).</td></tr>
+<tr><td>C++26 compiler</td><td>Clang 18+ (preferred) or GCC 14+ with <code>-std=c++26</code> support.</td></tr>
+<tr><td>Build tools</td><td>GNU Make and Python 3 for the dependency policy guard and test runners.</td></tr>
+<tr><td>Sandbox</td><td>Optional Docker for builds, tests, fuzzers, and benchmarks through <code>scripts/test.sh</code>.</td></tr>
+<tr><td>Runtime dependencies</td><td>None. The static release binary links only allowlisted system C/C++ runtime components.</td></tr>
+</tbody></table></div>
+
+<h2>Installer Options</h2>
+<div class="table-wrapper"><table><thead><tr><th>Option</th><th>Environment override</th><th>Default</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>--install-dir DIR</code></td><td><code>NEVAARIZE_INSTALL_DIR</code></td><td><code>$HOME/.local/bin</code></td><td>Directory for the installed binary</td></tr>
+<tr><td><code>--ref REF</code></td><td><code>NEVAARIZE_REF</code></td><td><code>main</code></td><td>GitHub branch, tag, or commit archive to build</td></tr>
+<tr><td><code>--repo OWNER/NAME</code></td><td><code>NEVAARIZE_REPO</code></td><td><code>gtkrshnaaa/nevaarize</code></td><td>Repository in <code>owner/name</code> format</td></tr>
+<tr><td><code>--archive-url URL</code></td><td><code>NEVAARIZE_ARCHIVE_URL</code></td><td>GitHub archive for <code>--ref</code></td><td>Custom <code>.tar.gz</code> source archive URL</td></tr>
+<tr><td><code>--source-dir DIR</code></td><td><code>NEVAARIZE_SOURCE_DIR</code></td><td>unset</td><td>Build from a local checkout instead of downloading</td></tr>
+<tr><td><code>--compiler CXX</code></td><td><code>NEVAARIZE_CXX</code></td><td><code>clang++</code>, then <code>g++</code></td><td>Compiler executable such as <code>clang++-21</code> or <code>g++-14</code></td></tr>
+<tr><td><code>--build-jobs N</code></td><td><code>NEVAARIZE_BUILD_JOBS</code></td><td><code>min(nproc, 4)</code></td><td>Parallel Make jobs</td></tr>
+<tr><td><code>-h</code>, <code>--help</code></td><td>none</td><td>none</td><td>Print installer usage and exit</td></tr>
+</tbody></table></div>
+<pre data-lang="bash"><code># Install into a custom directory
+curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh \
+  | bash -s -- --install-dir "$HOME/tools/bin"
+
+# Build a pinned ref with a selected compiler and job count
+curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh \
+  | bash -s -- --ref v0.2.3 --compiler g++ --build-jobs 2</code></pre>
+
+<h2>PATH Setup</h2>
+<pre data-lang="bash"><code># Bash and Zsh
+export PATH="$HOME/.local/bin:$PATH"
+echo 'export PATH="$HOME/.local/bin:$PATH"' &gt;&gt; ~/.bashrc
+source ~/.bashrc
+
+# Fish
+fish_add_path "$HOME/.local/bin"</code></pre>
+<p>The installer does not edit shell profiles. If <code>$HOME/.local/bin</code> is missing from <code>PATH</code>, it prints the exact export line to run.</p>
 
 <h2>Clone and Build</h2>
 <pre data-lang="bash"><code>git clone https://github.com/gtkrshnaaa/nevaarize.git
@@ -117,39 +178,63 @@ make
 
 # Clean baseline rebuild
 ./scripts/test.sh clean-build</code></pre>
-<p>The strict dependency policy guard runs before compilation and audits the linked binary afterward. External headers, manifests, vendored directories, link flags, and dynamic loading APIs are rejected.</p>
+<p>The strict dependency policy guard runs before compilation and audits the linked binary afterward. External headers, manifests, vendored directories, link flags, and dynamic loading APIs are rejected. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Dependency-Policy">Dependency Policy</a> for the allowlist.</p>
 
 <h2>Verify Installation</h2>
 <pre data-lang="bash"><code>./bin/nevaarize --version
 ./bin/nevaarize examples/basics.nva
-./bin/nevaarize docs</code></pre>
-<p>The terminal documentation command includes topic guides and per-module references: try <code>docs list</code>, <code>docs getting-started</code>, <code>docs cli</code>, and <code>docs module orchestrator</code>.</p>
+./bin/nevaarize docs
+./bin/nevaarize docs module orchestrator</code></pre>
+<p>The binary embeds the terminal manual and 18 module summaries while loading canonical Markdown module pages from <code>docs/stdlib/</code> when available. Set <code>NEVAARIZE_DOCS_DIR</code> to choose an explicit docs root.</p>
 
 <h2>Resource-Capped Docker Sandbox</h2>
-<p>All tests and benchmarks run through <code>scripts/test.sh</code>. The runner samples current host capacity, caps containers at 50 percent of currently free CPU and RAM, sets the swap limit equal to the memory limit, and refuses to start below safety floors.</p>
+<p>All builds, tests, sanitizers, fuzzers, and benchmarks run through <code>scripts/test.sh</code>. The runner samples current host capacity, caps each container at 50 percent of currently free CPU and RAM, enforces a swap limit equal to the memory limit, and refuses to start below configured safety floors.</p>
 <pre data-lang="bash"><code>./scripts/test.sh run examples/basics.nva
 ./scripts/test.sh all
 ./scripts/test.sh verify
 ./scripts/test.sh shell</code></pre>
 
-<h2>Optional: Add to PATH</h2>
-<pre data-lang="bash"><code>export PATH="$PATH:/path/to/nevaarize/bin"
-nevaarize docs cli</code></pre>
+<h2>Update and Uninstall</h2>
+<pre data-lang="bash"><code># Update user-local installation by running the installer again
+curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash
+
+# Uninstall the default user-local binary
+rm -f "$HOME/.local/bin/nevaarize"</code></pre>
+<p>For a system-wide binary, install into <code>/usr/local/bin</code> with a reviewed copy of the script and <code>sudo</code>, then remove that binary to uninstall.</p>
+
+<h2>Release Packaging</h2>
+<p>Maintainers can build a deterministic local archive containing the static binary, docs, manifest, and SHA256 checksum without any remote build service:</p>
+<pre data-lang="bash"><code>make package
+bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.2.3
+./scripts/test.sh packaging</code></pre>
+<p>The archive uses sorted entries, fixed timestamps, normalized ownership and modes, and timestamp-free gzip headers for byte-identical rebuilds. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Release-and-Packaging">Release and Packaging Wiki</a> for the exact layout and verification steps.</p>
+
+<h2>Troubleshooting</h2>
+<div class="table-wrapper"><table><thead><tr><th>Symptom</th><th>Cause and fix</th></tr></thead><tbody>
+<tr><td><code>curl: (22) ... 404</code></td><td>The ref, tag, branch, or repository is invalid. Check <code>--ref</code> and <code>--repo</code>; defaults are <code>main</code> and <code>gtkrshnaaa/nevaarize</code>.</td></tr>
+<tr><td><code>No C++26 compiler found</code></td><td>Install Clang 18+ or GCC 14+, or pass <code>--compiler /path/to/clang++</code>.</td></tr>
+<tr><td><code>C++26 mode is unavailable</code></td><td>The selected compiler is too old for <code>-std=c++26</code>. Install a newer compiler or select GCC 14+.</td></tr>
+<tr><td><code>Install directory is not writable</code></td><td>Choose a writable path with <code>--install-dir "$HOME/.local/bin"</code> or run with sufficient permissions.</td></tr>
+<tr><td><code>nevaarize: command not found</code></td><td>Add the install directory to <code>PATH</code> and open a new shell.</td></tr>
+<tr><td><code>Nevaarize requires Linux x86-64</code></td><td>The release target supports Linux x86-64-v2 and newer only.</td></tr>
+<tr><td>Sandbox refuses to start</td><td>Free host CPU or RAM is below the safety floor. Close heavy processes or adjust the sandbox minimum budget variables when appropriate.</td></tr>
+</tbody></table></div>
 
 <h2>Project Structure</h2>
 <pre data-lang="text"><code>nevaarize/
-├── bin/                  Compiled binaries
-├── build/                Object and build artifacts
+├── bin/                  Release and debug binaries
+├── build/                Object files and intermediate build artifacts
 ├── core/
-│   ├── include/          Core C++ headers and contracts
-│   ├── src/              Lexer, parser, AST, grammar, evaluator, JIT, IR, docs
-│   ├── src/jit/          JIT compiler and native runtime bridges
-│   └── stdlib/           Native headers and sources for 18 stdlib modules
-├── docs/                 Specs, stdlib references, internals, guides, site pages
+│   ├── include/          Core C++ headers, GC, runtime policy, JIT contracts
+│   ├── src/              Lexer, parser, AST, grammar, evaluator, IR, optimizer, docs, LSP
+│   ├── src/jit/          JIT compiler, code generation, runtime helpers, stdlib bridges
+│   └── stdlib/           Native C++26 headers and sources for 18 stdlib modules
+├── docs/                 Specs, stdlib references, internals, guides, static site
 ├── examples/             1,266 verified example programs
-├── scripts/              Docker test runner and dependency policy guard
-├── tests/                Golden, negative, torture, docs, validator, orchestrator,
-│                         stability, adequacy, backend, differential, fuzz, invariants
+├── languagebench/        Benchmark suites and polyglot comparison reports
+├── scripts/              Sandbox runner, dependency policy guard, installer, packaging
+├── services/jobApi/      Durable /v1/jobs product harness written in Nevaarize
+├── tests/                Golden, negative, torture, stability, differential, fuzz, product
 ├── tasks/                Local task tracking state and history
 ├── Makefile              Build configuration and dependency guard wiring
 └── README.md             Project overview and documentation map</code></pre>
@@ -164,7 +249,7 @@ nevaarize docs stdlib
 nevaarize docs module orchestrator
 nevaarize docs search capability
 nevaarize guide troubleshooting</code></pre>
-<p>Module references load canonical files from <code>docs/stdlib/&lt;name&gt;.md</code> when repository docs are available, and fall back to embedded summaries when the binary is relocated. Set <code>NEVAARIZE_DOCS_DIR</code> to choose an explicit docs root.</p>
+<p>For the full installer tutorial, see the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Installation">Installation Wiki</a> and repository <code>docs/INSTALLATION.md</code>.</p>
                 <hr>
                 <nav class="page-nav">
                     <a href="../index.html" class="page-nav-link">
@@ -180,8 +265,8 @@ nevaarize guide troubleshooting</code></pre>
                         </div>
                     </a>
                 </nav>
-                <footer class="footer">
-                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                                                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
                 </footer>
             </article>
         </main>

@@ -3,30 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Standard Library - Gilang Teja Krishna | Nevaarize | Gilang Teja Krishna</title>
-    <meta name="description" content="Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna.">
-    <meta name="author" content="Gilang Teja Krishna">
-    <meta name="keywords" content="Gilang Teja Krishna, Nevaarize, JIT compilation, AI programming language, systems programming, Linux x86-64 machine code, C++26">
-    
-    <!-- Open Graph / SEO -->
-    <meta property="og:title" content="Standard Library - Nevaarize Documentation">
-    <meta property="og:description" content="Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna.">
-    <meta property="og:type" content="article">
+    <title>Standard Library - Nevaarize Documentation</title>
+    <meta name="description" content="Reference the 18 native C++26 Nevaarize standard library modules, global built-in functions, quick examples, capability bits, and resource policy.">
+    <meta name="keywords" content="Nevaarize standard library, C++26 modules, ai, async, buffer, claw, crypto, csv, harness, http, io, json, math, net, orchestrator, simd, string, sync, system, time">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/stdlib.html">
 
-    <!-- Structured Data -->
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Standard Library - Nevaarize Documentation">
+    <meta property="og:description" content="Reference the 18 native C++26 Nevaarize standard library modules, global built-in functions, quick examples, capability bits, and resource policy.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/stdlib.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Standard Library - Nevaarize Documentation">
+    <meta name="twitter:description" content="Reference the 18 native C++26 Nevaarize standard library modules, global built-in functions, quick examples, capability bits, and resource policy.">
+
+    <!-- Structured data -->
     <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "TechArticle",
-      "headline": "Standard Library - Nevaarize Documentation",
-      "author": {
-        "@type": "Person",
-        "name": "Gilang Teja Krishna",
-        "url": "https://gtkrshnaaa.my.id/"
-      },
-      "description": "Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna."
-    }
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Standard Library - Nevaarize Documentation",
+  "description": "Reference the 18 native C++26 Nevaarize standard library modules, global built-in functions, quick examples, capability bits, and resource policy.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/stdlib.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/stdlib.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
     </script>
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -68,8 +88,19 @@
                 <div class="nav-section-title">Advanced</div>
                 <ul class="nav-list">
                     <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
-                    <li><a href="simd.html" class="nav-link">SIMD & Performance</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
                     <li><a href="stdlib.html" class="nav-link active">Standard Library</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
                 </ul>
             </div>
             
@@ -77,6 +108,7 @@
                 <div class="nav-section-title">Resources</div>
                 <ul class="nav-list">
                     <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
                     <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
                 </ul>
             </div>
@@ -95,7 +127,26 @@ import stdlib json as j
 import stdlib orchestrator as orch</code></pre>
 
 <h2>Module Directory</h2>
-<div class="table-wrapper"><table><thead><tr><th>Module</th><th>Highlights</th></tr></thead><tbody><tr><td><code>ai</code></td><td>Tensor ops, layers, activations, losses, optimizers, training, model persistence</td></tr><tr><td><code>async</code></td><td>Task helpers: spawn, await, status, isTask, free</td></tr><tr><td><code>buffer</code></td><td>Mutable byte buffers with capacity control and explicit release</td></tr><tr><td><code>claw</code></td><td>HTML parsing, CSS-like selection, CSV/JSON extraction</td></tr><tr><td><code>crypto</code></td><td>Random bytes, SHA-256, HMAC-SHA-256, PBKDF2, hex/base64, constant-time equality</td></tr><tr><td><code>csv</code></td><td>RFC 4180 CSV parsing and serialization</td></tr><tr><td><code>harness</code></td><td>Headless JSON line transport, logs, metrics, capabilities, worker isolation</td></tr><tr><td><code>http</code></td><td>Bounded HTTP/1.1 server, routes, lifecycle, stats, keep-alive client with strict framing</td></tr><tr><td><code>io</code></td><td>Console and binary-safe file input/output</td></tr><tr><td><code>json</code></td><td>Strict RFC 8259 parse, stringify, RFC 6901 pointer, RFC 7396 merge patch, token/stream scanning</td></tr><tr><td><code>math</code></td><td>Math, trigonometry, rounding, PRNG, PI/E constants</td></tr><tr><td><code>net</code></td><td>TCP, UDP, Unix sockets and dependency-free resolver</td></tr><tr><td><code>orchestrator</code></td><td>Supervised process groups, signals, bounded streaming output, timeouts, cancel tokens, health</td></tr><tr><td><code>simd</code></td><td>CPU feature detection and SIMD-backed vector helpers</td></tr><tr><td><code>string</code></td><td>Transforms, searching, UTF-8 code points, zero-copy views</td></tr><tr><td><code>sync</code></td><td>Mutexes, semaphores, channels, cancellation tokens, atomics</td></tr><tr><td><code>system</code></td><td>File handles, filesystem, env, argv, runProcess, signals, exit</td></tr><tr><td><code>time</code></td><td>Monotonic clocks, epoch timestamps, date/time fields, sleep, strftime</td></tr></tbody></table></div>
+<div class="table-wrapper"><table><thead><tr><th>Module</th><th>Highlights</th></tr></thead><tbody>
+<tr><td><code>ai</code></td><td>Tensor ops, layers, activations, losses, optimizers, training, inference, model save/load</td></tr>
+<tr><td><code>async</code></td><td>Task helpers: spawn, await, status, isTask, free</td></tr>
+<tr><td><code>buffer</code></td><td>Mutable byte buffers with capacity control, UTF-8 code point appends, limits, explicit release</td></tr>
+<tr><td><code>claw</code></td><td>HTML parsing, CSS-like selection, CSV/JSON extraction</td></tr>
+<tr><td><code>crypto</code></td><td>Secure random bytes, SHA-256/512, HMAC-SHA-256/512, PBKDF2, HKDF, ChaCha20-Poly1305 AEAD, constant-time equality, hex/base64/base64url</td></tr>
+<tr><td><code>csv</code></td><td>RFC 4180 CSV parsing and serialization with quoted multiline fields</td></tr>
+<tr><td><code>harness</code></td><td>Headless JSON line transport, logs, metrics, capabilities, worker isolation, durable job store</td></tr>
+<tr><td><code>http</code></td><td>Bounded HTTP/1.1 server, routes, lifecycle, stats, keep-alive client with strict framing</td></tr>
+<tr><td><code>io</code></td><td>Console and binary-safe file input/output including atomic durable writes</td></tr>
+<tr><td><code>json</code></td><td>Strict RFC 8259 parse, stringify, RFC 6901 pointer, RFC 7396 merge patch, token and stream scanning</td></tr>
+<tr><td><code>math</code></td><td>Elementary, trigonometric, rounding, PRNG, and PI/E constants</td></tr>
+<tr><td><code>net</code></td><td>TCP, UDP, Unix domain sockets, timeouts, and dependency-free hostname resolver</td></tr>
+<tr><td><code>orchestrator</code></td><td>Supervised process groups, signals, bounded streaming output, timeouts, cancel tokens, health</td></tr>
+<tr><td><code>simd</code></td><td>CPU feature detection and AVX2/FMA/AVX-512 runtime-dispatched vector helpers</td></tr>
+<tr><td><code>string</code></td><td>Transforms, search, UTF-8 code points, validation, zero-copy views</td></tr>
+<tr><td><code>sync</code></td><td>Mutexes, read-write locks, wait groups, semaphores, channels, cancel tokens, 64-bit atomics</td></tr>
+<tr><td><code>system</code></td><td>File handles, filesystem, env, argv, runProcess, signals, explicit exit</td></tr>
+<tr><td><code>time</code></td><td>Monotonic clocks, epoch timestamps, date/time fields, sleep, strftime, strict RFC 3339 ISO-8601 helpers</td></tr>
+</tbody></table></div>
 
 <h2>Global Built-ins</h2>
 <div class="table-wrapper"><table><thead><tr><th>Function</th><th>Description</th><th>Example</th></tr></thead><tbody><tr><td><code>print(...)</code></td><td>Print values separated by spaces with newline</td><td><code>print("Hello")</code></td></tr><tr><td><code>write(...)</code></td><td>Print values without newline</td><td><code>write("hi")</code></td></tr><tr><td><code>len(x)</code></td><td>Length of string, array, or map</td><td><code>len([1,2,3])</code> -> 3</td></tr><tr><td><code>type(x)</code></td><td>Numeric runtime type tag</td><td><code>type(42)</code> -> 0</td></tr><tr><td><code>int(x)</code></td><td>Strict integer conversion</td><td><code>int("42")</code> -> 42</td></tr><tr><td><code>float(x)</code></td><td>Strict float conversion</td><td><code>float(42)</code> -> 42.0</td></tr><tr><td><code>str(x)</code></td><td>Deterministic string conversion</td><td><code>str(42)</code> -> "42"</td></tr><tr><td><code>Range(a, b)</code></td><td>Integer array covering [a, b)</td><td><code>Range(0, 5)</code></td></tr></tbody></table></div>
@@ -133,10 +184,10 @@ orch.start(job)
 final = orch.wait(job, 2000)
 print(final["state"], orch.readStdout(job, -1))
 orch.close(job)</code></pre>
-<p>See <a href="../stdlib/README.md">docs/stdlib</a> for per-module contracts, limits, and examples.</p>
+<p>See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Standard-Library">Standard Library Wiki</a>, the repository <code>docs/stdlib/README.md</code>, or run <code>nevaarize docs module &lt;name&gt;</code> for per-module contracts, limits, method lists, and examples.</p>
 
 <h2>Capabilities and Resource Limits</h2>
-<p><code>harness.setCapabilities(mask)</code> gates native operations: <code>1</code> filesystem read, <code>2</code> filesystem write, <code>4</code> network, and <code>8</code> environment. The default mask is 15; worker children inherit the mask through <code>NEVAARIZE_CAPABILITY_MASK</code>.</p>
+<p><code>harness.setCapabilities(mask)</code> gates native operations: <code>1</code> filesystem read, <code>2</code> filesystem write, <code>4</code> network, and <code>8</code> environment. The default startup mask is <code>15</code> unless <code>NEVAARIZE_CAPABILITY_MASK</code> sets a lower ceiling. Runtime capability reduction is monotonic: dropped bits cannot be re-enabled, and <code>orchestrator.setCapabilities</code> assigns child masks intersected with the parent mask. See the <a href="security.html">Security &amp; Sandbox</a> page and <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Environment-and-Resource-Limits">Environment and Resource Limits</a> for the complete policy table.</p>
 <pre data-lang="bash"><code>nevaarize docs module orchestrator
 nevaarize docs environment
 nevaarize docs stdlib</code></pre>
@@ -145,7 +196,7 @@ nevaarize docs stdlib</code></pre>
                     <a href="simd.html" class="page-nav-link">
                         <div>
                             <span class="page-nav-label">Previous</span>
-                            <span class="page-nav-title">← SIMD & Performance</span>
+                            <span class="page-nav-title">← SIMD &amp; Performance</span>
                         </div>
                     </a>
                     <a href="ai.html" class="page-nav-link">
@@ -155,8 +206,8 @@ nevaarize docs stdlib</code></pre>
                         </div>
                     </a>
                 </nav>
-                <footer class="footer">
-                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
                 </footer>
             </article>
         </main>

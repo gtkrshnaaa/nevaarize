@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Testing and Verification - Nevaarize Documentation</title>
+    <meta name="description" content="Explore Nevaarize verification: Docker resource-capped sandbox, golden and negative fixtures, sanitizers, differential testing, stability clusters, invariants, fuzzing, and full example corpus gates.">
+    <meta name="keywords" content="Nevaarize testing, verification, Docker sandbox, ASan, UBSan, TSan, differential testing, stability, fuzzing, examples">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/testing.html">
+
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Testing and Verification - Nevaarize Documentation">
+    <meta property="og:description" content="Explore Nevaarize verification: Docker resource-capped sandbox, golden and negative fixtures, sanitizers, differential testing, stability clusters, invariants, fuzzing, and full example corpus gates.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/testing.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Testing and Verification - Nevaarize Documentation">
+    <meta name="twitter:description" content="Explore Nevaarize verification: Docker resource-capped sandbox, golden and negative fixtures, sanitizers, differential testing, stability clusters, invariants, fuzzing, and full example corpus gates.">
+
+    <!-- Structured data -->
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Testing and Verification - Nevaarize Documentation",
+  "description": "Explore Nevaarize verification: Docker resource-capped sandbox, golden and negative fixtures, sanitizers, differential testing, stability clusters, invariants, fuzzing, and full example corpus gates.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/testing.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/testing.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
+    </script>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <!-- Mobile Menu Toggle -->
+    <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation menu">
+        <span class="menu-toggle-icon"></span> Menu
+    </button>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar">
+            <a href="../index.html" class="sidebar-logo">Nevaarize <span>docs</span></a>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Getting Started</div>
+                <ul class="nav-list">
+                    <li><a href="../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="quickstart.html" class="nav-link">Quick Start</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Language Guide</div>
+                <ul class="nav-list">
+                    <li><a href="basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="async.html" class="nav-link">Async/Await</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Advanced</div>
+                <ul class="nav-list">
+                    <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link active">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Resources</div>
+                <ul class="nav-list">
+                    <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
+                </ul>
+            </div>
+        </nav>
+
+        <main class="main">
+            <article class="content">
+                <header class="chapter-header">
+                    <span class="chapter-number">Advanced</span>
+                    <h1 class="chapter-title">Testing &amp; Verification</h1>
+                    <p class="chapter-subtitle">Multi-layer verification inside a resource-capped Docker sandbox</p>
+                </header>
+<p>Nevaarize treats verification as an executable contract: multi-mode semantic parity, sanitizers, stress collection, allocation fault injection, fuzzing, mechanical invariants, an executable soundness model, and full example corpus execution. All builds, tests, fuzzers, sanitizers, and benchmarks run through <code>./scripts/test.sh</code>.</p>
+
+<h2>Sandbox Guarantee</h2>
+<ul>
+  <li>The runner samples current host capacity and caps each container at 50 percent of currently free CPU and RAM.</li>
+  <li>A swap limit equal to the memory limit prevents swap thrash.</li>
+  <li>The runner refuses to start below configured CPU and memory safety floors.</li>
+  <li>Containers are task-scoped and removed after each command; the host root toolchain remains untouched.</li>
+</ul>
+
+<h2>Verification Commands</h2>
+<div class="table-wrapper"><table><thead><tr><th>Command</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>./scripts/test.sh build</code></td><td>Dependency guard, release build, and binary linkage audit.</td></tr>
+<tr><td><code>./scripts/test.sh run [args]</code></td><td>Run a script or fixture command inside the sandbox.</td></tr>
+<tr><td><code>./scripts/test.sh all</code></td><td>Core suites, docs, installer, validator, orchestrator, and backlog.</td></tr>
+<tr><td><code>./scripts/test.sh docs</code></td><td>Terminal docs CLI and canonical module docs regression suite.</td></tr>
+<tr><td><code>./scripts/test.sh hygiene</code></td><td>English-only prose, no em dash, and no emoji checks.</td></tr>
+<tr><td><code>./scripts/test.sh validator</code></td><td>Lexer, parser, grammar, and import fixtures.</td></tr>
+<tr><td><code>./scripts/test.sh orchestrator</code>, <code>sandbox</code></td><td>Process supervision, policy limits, monotonic capabilities, environment scrubbing, rlimits.</td></tr>
+<tr><td><code>./scripts/test.sh stdlib</code></td><td>Sync, crypto, JSON property, and durable IO expansion suite.</td></tr>
+<tr><td><code>./scripts/test.sh performance</code></td><td>Strict-default and opt-in reassociation benchmark contract.</td></tr>
+<tr><td><code>./scripts/test.sh packaging</code></td><td>Deterministic archive, checksum, manifest, and extraction gate.</td></tr>
+<tr><td><code>./scripts/test.sh lsp</code></td><td>Language Server Protocol diagnostics, hover, completion, lifecycle.</td></tr>
+<tr><td><code>./scripts/test.sh product</code></td><td>Durable <code>/v1/jobs</code> product API end-to-end suite.</td></tr>
+<tr><td><code>./scripts/test.sh stability</code></td><td>Clustered engine stability proof across ten clusters.</td></tr>
+<tr><td><code>./scripts/test.sh adequacy</code></td><td>Computational adequacy score.</td></tr>
+<tr><td><code>./scripts/test.sh invariants</code></td><td>GC, codegen, bridge, handle, and soundness model audits.</td></tr>
+<tr><td><code>./scripts/test.sh backend</code></td><td>HTTP, parser, client framing, crypto, and backend hardening gate.</td></tr>
+<tr><td><code>./scripts/test.sh examples-stress</code>, <code>examples-valgrind</code></td><td>Full example corpus under stress-GC and Valgrind.</td></tr>
+<tr><td><code>./scripts/test.sh harness</code>, <code>harness-bench</code></td><td>Headless JSON harness protocol, workers, and benchmark suite.</td></tr>
+<tr><td><code>./scripts/test.sh diff [count] [seed]</code></td><td>Seeded differential execution across JIT, no-opt, evaluator, and IR optimizer.</td></tr>
+<tr><td><code>./scripts/test.sh fuzz [runs]</code></td><td>Frontend, JIT, and JSON fuzz targets under ASan.</td></tr>
+<tr><td><code>./scripts/test.sh tsan-suite</code></td><td>ThreadSanitizer async, sync, HTTP, and resolver concurrency gate.</td></tr>
+<tr><td><code>./scripts/test.sh verify</code></td><td>Full multi-layer verification pipeline.</td></tr>
+</tbody></table></div>
+
+<h2>Verification Matrix</h2>
+<div class="table-wrapper"><table><thead><tr><th>Gate</th><th>Scope</th></tr></thead><tbody>
+<tr><td>Strict dependency policy</td><td>Source includes, headers, manifests, Makefile flags, and static binary linkage remain within the C++26 stdlib and allowlisted Linux/POSIX surface.</td></tr>
+<tr><td>Golden, negative, torture</td><td>Deterministic semantics, diagnostics, recursion, numeric boundaries, scoping, register pressure, string append parity, and async behavior across release, stress-GC, ASan/LSan, and UBSan.</td></tr>
+<tr><td>Differential testing</td><td>10,000 seeded programs agree across optimized JIT, no-opt JIT, reference evaluator, and IR optimizer path.</td></tr>
+<tr><td>Engine stability</td><td>134 clustered checks across semantic parity, user-error isolation, resource contract, sanitizers, fail-closed hardening, fault injection, grammar matrix, bounded soak, differential parity, and backend regression.</td></tr>
+<tr><td>Computational adequacy</td><td>100/100 across semantics, differential oracle, resource policy, Rule 110 and Brainfuck universality witnesses, HTTP hardening, dependency policy, and portability.</td></tr>
+<tr><td>Backend and product</td><td>32 backend checks plus 33 end-to-end durable job API checks covering auth, validation, recovery, overload, cancellation, idempotency, metrics, and graceful shutdown.</td></tr>
+<tr><td>Standard library</td><td>Sync primitives, RFC 8439 AEAD, SHA-512/HMAC/PBKDF2/HKDF/base64url, RFC 6901 pointer and RFC 7396 merge patch property tests, ISO-8601, and atomic durable writes.</td></tr>
+<tr><td>Performance contract</td><td>Ten checksum-verified categories, throughput floors, peak RSS ceiling, strict-default and opt-in reassociation modes, startup and compile probes.</td></tr>
+<tr><td>Packaging and tooling</td><td>9 packaging checks, 11 LSP checks, 68 terminal docs checks, 3 language hygiene checks, 31 installer checks, 43 validator checks, and backlog audit of 245 algorithm targets.</td></tr>
+<tr><td>Concurrency and memory</td><td>6 TSan checks, ASan/LSan, UBSan, Valgrind, bounded memory soak, allocation fault injection, and seeded fuzzing.</td></tr>
+<tr><td>Example corpus</td><td>1,266 verified <code>.nva</code> programs under release, stress-GC, ASan/LSan, and UBSan, with Valgrind and deterministic example gates.</td></tr>
+</tbody></table></div>
+
+<h2>Engine Stability and Parity</h2>
+<p>The stability contract classifies signals, crashes, sanitizer findings, GC invariant violations, JIT verifier failures, differential mismatches, and bounded-timeout engine faults as failures. Valid programs must either succeed, fail with a clean user diagnostic, or fail through a documented catchable resource path. Run <code>--verify-jit</code> on deterministic scripts to compare optimized JIT, no-opt JIT, and evaluator byte output and exit status:</p>
+<pre data-lang="bash"><code>./bin/nevaarize --verify-jit tests/golden/01_arithmetic_and_promotion.nva
+./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva</code></pre>
+<p>This verification baseline combines empirical gates, bounded model checking, mechanical source audits, differential checking, sanitizers, fuzzing, and stress execution. It is not a mechanized formal proof against every compiler, kernel, or hardware defect.</p>
+
+<h2>Related Documentation</h2>
+<ul>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Testing-and-Verification">Testing and Verification Wiki</a></li>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Soundness-and-Stability">Soundness and Stability Wiki</a></li>
+  <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Benchmarks-and-Performance">Benchmarks and Performance Wiki</a></li>
+  <li><a href="simd.html">SIMD &amp; Performance</a>, <a href="security.html">Security &amp; Sandbox</a>, and <a href="troubleshooting.html">Troubleshooting &amp; FAQ</a></li>
+</ul>
+                <hr>
+                <nav class="page-nav">
+                    <a href="security.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Previous</span>
+                            <span class="page-nav-title">← Security &amp; Sandbox</span>
+                        </div>
+                    </a>
+                    <a href="troubleshooting.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Next Chapter</span>
+                            <span class="page-nav-title">Troubleshooting &amp; FAQ →</span>
+                        </div>
+                    </a>
+                </nav>
+                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
+                </footer>
+            </article>
+        </main>
+    </div>
+    <script src="../assets/js/menu.js"></script>
+    <script src="../assets/js/highlight.js"></script>
+</body>
+</html>

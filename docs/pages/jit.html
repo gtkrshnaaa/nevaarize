@@ -3,29 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>JIT Compilation - Nevaarize Documentation | Nevaarize | Gilang Teja Krishna</title>
-    <meta name="description" content="Exploration of TRUE JIT compilation in Nevaarize, converting code directly to Linux x86-64 machine code. Architected by Gilang Teja Krishna.">
-    <meta name="author" content="Gilang Teja Krishna">
-    <meta name="keywords" content="Gilang Teja Krishna, Nevaarize, JIT compilation, Linux x86-64, machine code, systems programming, performance optimization, compiler construction">
+    <title>JIT Compilation - Nevaarize Documentation</title>
+    <meta name="description" content="Understand the Nevaarize native JIT compiler: AST to Linux x86-64 machine code, dual-word values, register allocation, optimized and no-opt modes, evaluator oracle, and verification.">
+    <meta name="keywords" content="Nevaarize JIT, native JIT compiler, Linux x86-64, machine code, verify-jit, evaluator oracle, register allocation">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/jit.html">
 
-    <!-- Open Graph / SEO -->
-    <meta property="og:title" content="JIT Compilation - Nevaarize Documentation">
-    <meta property="og:description" content="High-performance JIT compilation architected by Gilang Teja Krishna.">
+    <!-- Open Graph and social metadata -->
     <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="JIT Compilation - Nevaarize Documentation">
+    <meta property="og:description" content="Understand the Nevaarize native JIT compiler: AST to Linux x86-64 machine code, dual-word values, register allocation, optimized and no-opt modes, evaluator oracle, and verification.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/jit.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="JIT Compilation - Nevaarize Documentation">
+    <meta name="twitter:description" content="Understand the Nevaarize native JIT compiler: AST to Linux x86-64 machine code, dual-word values, register allocation, optimized and no-opt modes, evaluator oracle, and verification.">
 
-    <!-- Structured Data -->
+    <!-- Structured data -->
     <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "TechArticle",
-      "headline": "JIT Compilation in Nevaarize",
-      "author": {
-        "@type": "Person",
-        "name": "Gilang Teja Krishna"
-      },
-      "description": "Deep dive into the JIT compilation engine of the Nevaarize programming language."
-    }
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "JIT Compilation - Nevaarize Documentation",
+  "description": "Understand the Nevaarize native JIT compiler: AST to Linux x86-64 machine code, dual-word values, register allocation, optimized and no-opt modes, evaluator oracle, and verification.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/jit.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/jit.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
     </script>
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -67,9 +88,19 @@
                 <div class="nav-section-title">Advanced</div>
                 <ul class="nav-list">
                     <li><a href="jit.html" class="nav-link active">JIT Compilation</a></li>
-                    <li><a href="simd.html" class="nav-link">SIMD & Performance</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
                     <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
                     <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
                 </ul>
             </div>
             
@@ -77,6 +108,7 @@
                 <div class="nav-section-title">Resources</div>
                 <ul class="nav-list">
                     <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
                     <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
                 </ul>
             </div>
@@ -123,7 +155,8 @@
 <pre data-lang="bash"><code>nevaarize docs internals
 nevaarize docs testing
 nevaarize docs cli</code></pre>
-<p>Deep technical details are in <a href="../internals/jit-architecture.md">JIT architecture</a>, <a href="../internals/runtime-contract.md">runtime contract</a>, and <a href="../internals/soundness-model.md">soundness model</a>.</p>
+<p>Counted loop code generation also includes GPR and XMM variable pinning, specialized integer and float array fast paths, compact small-integer arrays, in-place counted string append with geometric growth, and precise GC safepoints before calls that can allocate.</p>
+<p>Deep technical details are in <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/JIT-Compiler-Architecture">JIT architecture</a>, <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Runtime-Contract">runtime contract</a>, and <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Soundness-and-Stability">soundness model</a>.</p>
                 <hr>
                 <nav class="page-nav">
                     <a href="async.html" class="page-nav-link">
@@ -135,12 +168,12 @@ nevaarize docs cli</code></pre>
                     <a href="simd.html" class="page-nav-link">
                         <div>
                             <span class="page-nav-label">Next Chapter</span>
-                            <span class="page-nav-title">SIMD & Performance →</span>
+                            <span class="page-nav-title">SIMD &amp; Performance →</span>
                         </div>
                     </a>
                 </nav>
-                <footer class="footer">
-                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
                 </footer>
             </article>
         </main>

@@ -3,30 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>SIMD & Performance - Gilang Teja Krishna | Nevaarize | Gilang Teja Krishna</title>
-    <meta name="description" content="Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna.">
-    <meta name="author" content="Gilang Teja Krishna">
-    <meta name="keywords" content="Gilang Teja Krishna, Nevaarize, JIT compilation, AI programming language, systems programming, Linux x86-64 machine code, C++26">
-    
-    <!-- Open Graph / SEO -->
-    <meta property="og:title" content="SIMD & Performance - Nevaarize Documentation">
-    <meta property="og:description" content="Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna.">
-    <meta property="og:type" content="article">
+    <title>SIMD and Performance - Nevaarize Documentation</title>
+    <meta name="description" content="Use Nevaarize runtime-dispatched AVX2, FMA, and AVX-512 SIMD helpers and numeric array aggregate methods on the x86-64-v2 baseline, plus checksum-verified benchmark gates.">
+    <meta name="keywords" content="Nevaarize SIMD, AVX2, AVX-512, x86-64-v2, array aggregate methods, benchmarks, runtime dispatch">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/simd.html">
 
-    <!-- Structured Data -->
+    <!-- Open Graph and social metadata -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="SIMD and Performance - Nevaarize Documentation">
+    <meta property="og:description" content="Use Nevaarize runtime-dispatched AVX2, FMA, and AVX-512 SIMD helpers and numeric array aggregate methods on the x86-64-v2 baseline, plus checksum-verified benchmark gates.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/simd.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="SIMD and Performance - Nevaarize Documentation">
+    <meta name="twitter:description" content="Use Nevaarize runtime-dispatched AVX2, FMA, and AVX-512 SIMD helpers and numeric array aggregate methods on the x86-64-v2 baseline, plus checksum-verified benchmark gates.">
+
+    <!-- Structured data -->
     <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "TechArticle",
-      "headline": "SIMD & Performance - Nevaarize Documentation",
-      "author": {
-        "@type": "Person",
-        "name": "Gilang Teja Krishna",
-        "url": "https://gtkrshnaaa.my.id/"
-      },
-      "description": "Documentation for Nevaarize - a high-performance JIT-compiled language for AI engineering. Created by Gilang Teja Krishna."
-    }
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "SIMD and Performance - Nevaarize Documentation",
+  "description": "Use Nevaarize runtime-dispatched AVX2, FMA, and AVX-512 SIMD helpers and numeric array aggregate methods on the x86-64-v2 baseline, plus checksum-verified benchmark gates.",
+  "url": "https://gtkrshnaaa.github.io/nevaarize/pages/simd.html",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://gtkrshnaaa.github.io/nevaarize/pages/simd.html"
+  },
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "Nevaarize Documentation",
+    "url": "https://gtkrshnaaa.github.io/nevaarize/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Nevaarize",
+    "url": "https://github.com/gtkrshnaaa/nevaarize"
+  }
+}
     </script>
+
+    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -68,9 +88,19 @@
                 <div class="nav-section-title">Advanced</div>
                 <ul class="nav-list">
                     <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
-                    <li><a href="simd.html" class="nav-link active">SIMD & Performance</a></li>
+                    <li><a href="simd.html" class="nav-link active">SIMD &amp; Performance</a></li>
                     <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
                     <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                </ul>
+            </div>
+            
+            <div class="nav-section">
+                <div class="nav-section-title">Reference</div>
+                <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
                 </ul>
             </div>
             
@@ -78,6 +108,7 @@
                 <div class="nav-section-title">Resources</div>
                 <ul class="nav-list">
                     <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link">Documentation Wiki ↗</a></li>
                     <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link">GitHub ↗</a></li>
                 </ul>
             </div>
@@ -123,8 +154,13 @@ print(values.argmax(), values.norm(), values.shape())</code></pre>
   <li>Prefer vector/array helpers for reductions and linear algebra instead of scalar loops.</li>
   <li>Verify the build target remains <code>-march=x86-64-v2</code> for portable release binaries; runtime dispatch handles higher SIMD levels.</li>
 </ul>
-<pre data-lang="bash"><code>nevaarize docs module simd
+<h2>Verified Benchmarks</h2>
+<p>The benchmark contract in <code>languagebench/bench_verified.nva</code> validates ten categories with checksums, throughput floors, peak RSS ceilings, and strict-default and opt-in reassociation modes. The strict-default record also reports native JIT integer add at 25,130M ops/sec and peak memory at 7.27 MB in the documented sandbox run.</p>
+<pre data-lang="bash"><code>./scripts/test.sh performance
+./bin/nevaarize languagebench/bench_verified.nva
+nevaarize docs module simd
 nevaarize docs module ai</code></pre>
+<p>See the <a href="testing.html">Testing &amp; Verification</a> page and <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Benchmarks-and-Performance">Benchmarks and Performance Wiki</a> for methodology and reports.</p>
                 <hr>
                 <nav class="page-nav">
                     <a href="jit.html" class="page-nav-link">
@@ -140,8 +176,8 @@ nevaarize docs module ai</code></pre>
                         </div>
                     </a>
                 </nav>
-                <footer class="footer">
-                    <p>Nevaarize Documentation - Created by <a href="https://gtkrshnaaa.my.id/" style="color: inherit; text-decoration: underline;">Gilang Teja Krishna</a></p>
+                                                <footer class="footer">
+                    <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
                 </footer>
             </article>
         </main>
