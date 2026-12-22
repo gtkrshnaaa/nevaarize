@@ -124,7 +124,8 @@ private:
 struct GCHeader {
     static constexpr uint64_t MARK_BIT = 1ull << 63;
     static constexpr uint64_t ARENA_BIT = 1ull << 62;
-    static constexpr uint64_t SIZE_MASK = ARENA_BIT - 1;
+    static constexpr uint64_t YOUNG_BIT = 1ull << 61;
+    static constexpr uint64_t SIZE_MASK = YOUNG_BIT - 1;
 
     uint64_t sizeAndMark;
     GCHeader* next;
@@ -132,6 +133,7 @@ struct GCHeader {
     size_t size() const { return static_cast<size_t>(sizeAndMark & SIZE_MASK); }
     bool marked() const { return (sizeAndMark & MARK_BIT) != 0; }
     bool isArenaObject() const { return (sizeAndMark & ARENA_BIT) != 0; }
+    bool isYoung() const { return (sizeAndMark & YOUNG_BIT) != 0; }
     void setMarked(bool value) {
         if (value) sizeAndMark |= MARK_BIT;
         else sizeAndMark &= ~MARK_BIT;
@@ -139,6 +141,10 @@ struct GCHeader {
     void setArenaObject(bool value) {
         if (value) sizeAndMark |= ARENA_BIT;
         else sizeAndMark &= ~ARENA_BIT;
+    }
+    void setYoung(bool value) {
+        if (value) sizeAndMark |= YOUNG_BIT;
+        else sizeAndMark &= ~YOUNG_BIT;
     }
     void setSize(size_t size) {
         sizeAndMark = (sizeAndMark & ~SIZE_MASK) | static_cast<uint64_t>(size);
@@ -350,7 +356,6 @@ public:
         , collectCount(0)
         , allocLimit(INITIAL_ALLOC_THRESHOLD)
         , byteLimit(INITIAL_BYTE_THRESHOLD)
-        , objectList(nullptr)
         , gcInhibitCount(0)
         , bucketCount(0)
         , usedSlots(0)
@@ -363,18 +368,24 @@ public:
         , arenaUnavailable(false) {
         markWorklist.reserve(64);
         preciseFrames.reserve(32);
+        oldContainers.reserve(256);
     }
 
     ~GarbageCollector() {
-        GCHeader* cur = objectList;
-        while (cur) {
-            GCHeader* next = cur->next;
-            if (!isArenaBlock(cur)) {
-                rawRelease(cur, sizeof(GCHeader) + cur->size());
+        auto releaseList = [&](GCHeader* head) {
+            GCHeader* cur = head;
+            while (cur) {
+                GCHeader* next = cur->next;
+                if (!isArenaBlock(cur)) {
+                    rawRelease(cur, sizeof(GCHeader) + cur->size());
+                }
+                cur = next;
             }
-            cur = next;
-        }
-        objectList = nullptr;
+        };
+        releaseList(youngList);
+        releaseList(oldList);
+        youngList = nullptr;
+        oldList = nullptr;
         for (void*& list : freeLists) {
             uintptr_t entry = reinterpret_cast<uintptr_t>(list);
             while (entry != 0) {
@@ -436,7 +447,8 @@ public:
      * Allocate zeroed GC-tracked memory after checking adaptive collection thresholds.
      */
     void* allocate(size_t size) {
-        if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) || size >= (1ull << 62)) {
+        if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) ||
+            size >= static_cast<size_t>(GCHeader::YOUNG_BIT)) {
             return nullptr;
         }
         if (nvaGcRuntimeGuardDepth > 0) {
@@ -488,9 +500,11 @@ public:
         }
 
         GCHeader* header = static_cast<GCHeader*>(ptr);
-        header->sizeAndMark = static_cast<uint64_t>(size) | (fromArena ? GCHeader::ARENA_BIT : 0);
-        header->next = objectList;
-        objectList = header;
+        header->sizeAndMark = static_cast<uint64_t>(size) |
+            GCHeader::YOUNG_BIT |
+            (fromArena ? GCHeader::ARENA_BIT : 0);
+        header->next = youngList;
+        youngList = header;
 
         uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
         if (totalSize < MMAP_THRESHOLD) {
@@ -500,6 +514,8 @@ public:
 
         liveObjects++;
         liveBytes += size;
+        youngObjects++;
+        youngBytes += size;
         totalAllocated += size;
         allocsSinceCollect++;
         bytesSinceCollect += totalSize;
@@ -604,7 +620,7 @@ public:
             }
         }
 
-        if (hit && !hit->marked()) {
+        if (hit && !hit->marked() && (!markingYoungOnly || hit->isYoung())) {
             hit->setMarked(true);
             markWorklist.push_back(hit);
         }
@@ -626,8 +642,7 @@ public:
     /**
      * Iteratively drain the mark worklist and trace typed interior GC pointers without C++ recursion.
      */
-    void drainMarkWorklist() {
-        // Layout constants mirror JITString/JITArray/JITMap/JITStruct in jit_internal.hpp.
+    void scanObjectChildren(GCHeader* header) {
         constexpr size_t kArrayDataOffset = 24;
         constexpr size_t kMapEntriesOffset = 24;
         constexpr size_t kMapEntrySize = 24;
@@ -637,16 +652,12 @@ public:
         constexpr size_t kStructFieldsOffset = 16;
         constexpr size_t kStructFieldSize = 16;
 
-        while (!markWorklist.empty()) {
-            GCHeader* header = markWorklist.back();
-            markWorklist.pop_back();
-
             uint8_t* payload = reinterpret_cast<uint8_t*>(header) + sizeof(GCHeader);
             size_t payloadSize = header->size();
             if (payloadSize >= sizeof(uint32_t)) {
                 uint32_t magic = *reinterpret_cast<const uint32_t*>(payload);
                 if (magic == 0x4E455641) { // "NEVA" string contains no nested heap pointers
-                    continue;
+            return;
                 }
                 if (magic == 0x41525259) { // "ARRY" JITArray: trace only live reference elements or forwarding pointer
                     if (payloadSize >= kArrayDataOffset) {
@@ -660,7 +671,7 @@ public:
                             if (capacity <= 0 || capacity >= (1ll << 40)) capacity = size;
                             if (size > capacity) size = capacity;
                             if (arrayElemType == 254u || arrayElemType == 0u || arrayElemType == 1u || arrayElemType == 2u || arrayElemType == 3u) {
-                                continue;
+                        return;
                             }
                             size_t maxSlots = (payloadSize - kArrayDataOffset) / sizeof(void*);
                             if (static_cast<size_t>(size) > maxSlots) size = static_cast<int64_t>(maxSlots);
@@ -684,7 +695,7 @@ public:
                             }
                         }
                     }
-                    continue;
+            return;
                 }
                 if (magic == 0x4D415053) { // "MAPS" JITMap: trace occupied keys/values or a forwarding pointer
                     if (payloadSize >= kMapEntriesOffset + sizeof(void*)) {
@@ -693,7 +704,7 @@ public:
                         if (size < 0) {
                             void* forwarded = *reinterpret_cast<void* const*>(payload + kMapEntriesOffset);
                             if (forwarded) scanCandidatePointer(forwarded);
-                            continue;
+                    return;
                         }
                         if (capacity > 0 && size > 0 && capacity < (1ll << 40)) {
                             size_t maxEntries = (payloadSize - kMapEntriesOffset) / kMapEntrySize;
@@ -718,7 +729,7 @@ public:
                             }
                         }
                     }
-                    continue;
+            return;
                 }
                 if (magic == 0x53545255) { // "STRU" JITStruct: trace reference-typed field values only
                     if (payloadSize >= kStructFieldsOffset + 4) {
@@ -732,7 +743,7 @@ public:
                             markTypedSlot(value, type);
                         }
                     }
-                    continue;
+            return;
                 }
             }
 
@@ -744,55 +755,105 @@ public:
                     scanCandidatePointer(slotVal);
                 }
             }
+    }
+
+    void drainMarkWorklist() {
+        while (!markWorklist.empty()) {
+            GCHeader* header = markWorklist.back();
+            markWorklist.pop_back();
+            scanObjectChildren(header);
         }
     }
 
-    /**
-     * Sweep phase: unmark live objects, remove dead entries, and free dead blocks immediately.
-     */
-    size_t sweep(bool isFull = false) {
-        (void)isFull;
-        GCHeader** prev = &objectList;
-        GCHeader* current = objectList;
-        const uintptr_t arenaBaseAddr = reinterpret_cast<uintptr_t>(arenaBase);
+    static bool payloadMayContainReferences(GCHeader* header) {
+        if (!header || header->size() < sizeof(uint32_t)) return true;
+        const uint8_t* payload = reinterpret_cast<const uint8_t*>(header) + sizeof(GCHeader);
+        uint32_t magic = *reinterpret_cast<const uint32_t*>(payload);
+        if (magic == 0x4E455641) return false; // "NEVA" immutable string
+        return true;
+    }
 
-        while (current) {
-            if (current->marked()) {
-                current->setMarked(false);
-                prev = &current->next;
-                current = current->next;
-                continue;
-            }
-            GCHeader* dead = current;
-            current = current->next;
-            *prev = current;
-            const size_t deadSize = dead->size();
-            liveBytes -= deadSize;
-            --liveObjects;
-
-            if (dead->isArenaObject()) {
-                const uintptr_t payloadAddr =
-                    reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
-                arenaBitmap[(payloadAddr - arenaBaseAddr) >> 4] = 0;
-                const size_t totalSize = sizeof(GCHeader) + deadSize;
-                const size_t classSize = (totalSize + 15u) & ~static_cast<size_t>(15u);
-                const size_t index = (classSize / 16u) - 1u;
-                *reinterpret_cast<void**>(dead) = freeLists[index];
-                freeLists[index] = reinterpret_cast<void*>(
-                    reinterpret_cast<uintptr_t>(dead) | static_cast<uintptr_t>(1));
-            } else {
-                const uintptr_t payloadAddr =
-                    reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
-                erasePayloadHash(payloadAddr);
-                rawFree(dead, sizeof(GCHeader) + deadSize);
-            }
+    void releaseDeadObject(GCHeader* dead) {
+        const size_t deadSize = dead->size();
+        liveBytes -= deadSize;
+        --liveObjects;
+        if (dead->isArenaObject()) {
+            const uintptr_t arenaBaseAddr = reinterpret_cast<uintptr_t>(arenaBase);
+            const uintptr_t payloadAddr = reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
+            arenaBitmap[(payloadAddr - arenaBaseAddr) >> 4] = 0;
+            const size_t totalSize = sizeof(GCHeader) + deadSize;
+            const size_t classSize = (totalSize + 15u) & ~static_cast<size_t>(15u);
+            const size_t index = (classSize / 16u) - 1u;
+            *reinterpret_cast<void**>(dead) = freeLists[index];
+            freeLists[index] = reinterpret_cast<void*>(
+                reinterpret_cast<uintptr_t>(dead) | static_cast<uintptr_t>(1));
+        } else {
+            const uintptr_t payloadAddr = reinterpret_cast<uintptr_t>(dead) + sizeof(GCHeader);
+            erasePayloadHash(payloadAddr);
+            rawFree(dead, sizeof(GCHeader) + deadSize);
         }
+    }
 
+    void maybeCompactPayloadTable() {
         if (usedSlots > 0 && (tombstoneCount > tableSize / 2 ||
                               (tableSize > 2048 && bucketCount * 4 < tableSize))) {
             rehashTable();
         }
-        return 0;
+    }
+
+    void sweepYoung() {
+        GCHeader* current = youngList;
+        youngList = nullptr;
+        while (current) {
+            GCHeader* next = current->next;
+            if (current->marked()) {
+                current->setMarked(false);
+                current->setYoung(false);
+                current->next = oldList;
+                oldList = current;
+                youngObjects--;
+                youngBytes -= current->size();
+                if (payloadMayContainReferences(current)) {
+                    oldContainers.push_back(current);
+                }
+            } else {
+                youngObjects--;
+                youngBytes -= current->size();
+                releaseDeadObject(current);
+            }
+            current = next;
+        }
+        maybeCompactPayloadTable();
+    }
+
+    void sweepFull() {
+        GCHeader* newOld = nullptr;
+        auto sweepList = [&](GCHeader* list) {
+            GCHeader* current = list;
+            while (current) {
+                GCHeader* next = current->next;
+                if (current->marked()) {
+                    current->setMarked(false);
+                    current->setYoung(false);
+                    current->next = newOld;
+                    newOld = current;
+                } else {
+                    releaseDeadObject(current);
+                }
+                current = next;
+            }
+        };
+        sweepList(youngList);
+        youngList = nullptr;
+        sweepList(oldList);
+        oldList = newOld;
+        youngObjects = 0;
+        youngBytes = 0;
+        oldContainers.clear();
+        for (GCHeader* cur = oldList; cur; cur = cur->next) {
+            if (payloadMayContainReferences(cur)) oldContainers.push_back(cur);
+        }
+        maybeCompactPayloadTable();
     }
 
     /**
@@ -803,20 +864,37 @@ public:
         if (isGCLocked()) return;
         collectCount++;
         markWorklist.clear();
+        markingYoungOnly = !full;
         markFromRoots();
         markPreciseFrames(regs, regCount);
+        if (!full) {
+            for (GCHeader* container : oldContainers) {
+                if (container) scanObjectChildren(container);
+            }
+        }
         drainMarkWorklist();
-        sweep(full);
+        if (full) {
+            sweepFull();
+            minorsSinceFull = 0;
+        } else {
+            sweepYoung();
+            minorsSinceFull++;
+        }
+        markingYoungOnly = false;
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
-        allocLimit = liveObjects > INITIAL_ALLOC_THRESHOLD ? liveObjects : INITIAL_ALLOC_THRESHOLD;
-        byteLimit = liveBytes > INITIAL_BYTE_THRESHOLD ? liveBytes : INITIAL_BYTE_THRESHOLD;
+        allocLimit = youngObjects > INITIAL_ALLOC_THRESHOLD ? youngObjects : INITIAL_ALLOC_THRESHOLD;
+        byteLimit = youngBytes > INITIAL_BYTE_THRESHOLD ? youngBytes : INITIAL_BYTE_THRESHOLD;
         nvaSafepointFlag = 0;
         verifyCollectInvariantsOrAbort();
     }
 
     void collectYoung() {
         if (nvaGcRuntimeGuardDepth != 0) return;
+        if (minorsSinceFull + 1 >= MINOR_COLLECTIONS_PER_FULL) {
+            collectWithPreciseRoots(true);
+            return;
+        }
         collectWithPreciseRoots(false);
     }
 
@@ -848,7 +926,8 @@ public:
 
     void safepoint(const uintptr_t* regs, size_t regCount) {
         if (!shouldCollectAtSafepoint()) return;
-        collectWithPreciseRoots(false, regs, regCount);
+        bool full = (minorsSinceFull + 1 >= MINOR_COLLECTIONS_PER_FULL);
+        collectWithPreciseRoots(full, regs, regCount);
     }
 
     /**
@@ -861,25 +940,44 @@ public:
         }
         size_t countedObjects = 0;
         size_t countedBytes = 0;
-        for (GCHeader* cur = objectList; cur; cur = cur->next) {
-            if (cur->marked()) {
-                error = "mark bit remains set outside collection";
-                return false;
+        size_t countedYoungObjects = 0;
+        size_t countedYoungBytes = 0;
+        auto verifyList = [&](GCHeader* head, bool expectYoung) -> bool {
+            for (GCHeader* cur = head; cur; cur = cur->next) {
+                if (cur->marked()) {
+                    error = "mark bit remains set outside collection";
+                    return false;
+                }
+                if (cur->isYoung() != expectYoung) {
+                    error = "object generation bit diverges from list membership";
+                    return false;
+                }
+                size_t size = cur->size();
+                if (size >= static_cast<size_t>(GCHeader::YOUNG_BIT)) {
+                    error = "object header size overflow";
+                    return false;
+                }
+                if (!containsPayload(reinterpret_cast<uintptr_t>(cur) + sizeof(GCHeader))) {
+                    error = "object payload missing from live lookup table";
+                    return false;
+                }
+                countedObjects++;
+                countedBytes += size;
+                if (expectYoung) {
+                    countedYoungObjects++;
+                    countedYoungBytes += size;
+                }
             }
-            size_t size = cur->size();
-            if (size >= (1ull << 62)) {
-                error = "object header size overflow";
-                return false;
-            }
-            if (!containsPayload(reinterpret_cast<uintptr_t>(cur) + sizeof(GCHeader))) {
-                error = "object payload missing from live lookup table";
-                return false;
-            }
-            countedObjects++;
-            countedBytes += size;
-        }
+            return true;
+        };
+        if (!verifyList(youngList, true)) return false;
+        if (!verifyList(oldList, false)) return false;
         if (countedObjects != liveObjects) {
-            error = "liveObjects count diverges from object list";
+            error = "liveObjects count diverges from object lists";
+            return false;
+        }
+        if (countedYoungObjects != youngObjects || countedYoungBytes != youngBytes) {
+            error = "young generation counters diverge from young list";
             return false;
         }
         if (countedBytes != liveBytes) {
@@ -935,7 +1033,7 @@ public:
 private:
     template <bool ZeroPayload>
     void* allocateDeferredImpl(size_t size) {
-        if (size >= (1ull << 62)) return nullptr;
+        if (size >= static_cast<size_t>(GCHeader::YOUNG_BIT)) return nullptr;
 #if defined(DEBUG)
         if (gcDebugShouldFailAllocation()) return nullptr;
 #endif
@@ -947,9 +1045,11 @@ private:
         void* ptr = rawAllocate(totalSize, fromArena);
         if (!ptr) return nullptr;
         GCHeader* header = static_cast<GCHeader*>(ptr);
-        header->sizeAndMark = static_cast<uint64_t>(size) | (fromArena ? GCHeader::ARENA_BIT : 0);
-        header->next = objectList;
-        objectList = header;
+        header->sizeAndMark = static_cast<uint64_t>(size) |
+            GCHeader::YOUNG_BIT |
+            (fromArena ? GCHeader::ARENA_BIT : 0);
+        header->next = youngList;
+        youngList = header;
         uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
         if constexpr (ZeroPayload) {
             if (totalSize < MMAP_THRESHOLD) {
@@ -959,6 +1059,8 @@ private:
         insertPayload(reinterpret_cast<uintptr_t>(payload), fromArena);
         liveObjects++;
         liveBytes += size;
+        youngObjects++;
+        youngBytes += size;
         totalAllocated += size;
         allocsSinceCollect++;
         bytesSinceCollect += totalSize;
@@ -1261,7 +1363,14 @@ private:
     size_t collectCount;
     size_t allocLimit;
     size_t byteLimit;
-    GCHeader* objectList;
+    GCHeader* youngList = nullptr;
+    GCHeader* oldList = nullptr;
+    std::vector<GCHeader*> oldContainers;
+    size_t youngObjects = 0;
+    size_t youngBytes = 0;
+    size_t minorsSinceFull = 0;
+    bool markingYoungOnly = false;
+    static constexpr size_t MINOR_COLLECTIONS_PER_FULL = 8;
     std::vector<void**> roots;
     std::vector<GCHeader*> markWorklist;
     struct PreciseFrame {

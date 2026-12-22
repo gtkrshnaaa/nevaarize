@@ -91,11 +91,11 @@ The JIT compiler manages general-purpose registers (GPRs) and Streaming SIMD Ext
 
 ## 4. Garbage Collection Integration
 
-Nevaarize employs a compact-header mark-sweep garbage collector with explicit root handles, type-tagged object tracing, exact live-payload hash validation, a configurable heap byte budget, and cycle-safe async value cloning.
+Nevaarize employs a compact-header generational mark-sweep garbage collector with explicit root handles, type-tagged object tracing, exact live-payload hash validation, a configurable heap byte budget, and cycle-safe async value cloning. New objects allocate in the young generation; minor collections trace roots plus old-generation containers and sweep only the young list, promoting survivors to the old generation. A major full collection runs every eight minor cycles or when the byte budget requires it.
 
 ### Memory Organization
 - **GC Heap**: Exact-size objects tracked in an object list and open-addressed payload lookup table. Small allocations use `calloc`; allocations of 64 KiB or more use anonymous `mmap` and are returned with `munmap` during sweep to keep peak RSS tied to live data.
-- **Collection Triggering**: Collections run before an allocation would cross the adaptive byte or allocation threshold, including speculative large reservations, so unreachable buffers are reclaimed before peak growth.
+- **Collection Triggering**: Minor collections run before a young allocation would cross the adaptive young byte or allocation threshold, and a full collection runs every eight minor cycles, before a budget-exceeding allocation, or when a large reservation requires it. The header young bit lives beside the mark and arena bits without changing the 16-byte header layout.
 - **Shared Memory (`SharedMemoryRegion`)**: Exact-size on-demand blocks protected by a mutex for cross-thread asynchronous task payloads and immortal compile-time strings.
 - **Optional Verification**: Setting `NEVAARIZE_GC_VERIFY=1` runs `verifyInvariants()` after every collection and aborts on bookkeeping divergence.
 
@@ -111,7 +111,7 @@ Runtime helpers and JIT bridges root values explicitly with `RootHandle` or `Roo
    - `JITMap` traces occupied entries only when their key or value type tag is a reference type, and forwarded map aliases trace their replacement pointer.
    - `JITStruct` traces each field only when its companion type tag is a reference type.
    - `JITString` has no nested pointers and is never traversed.
-6. **Sweep**: Unmarked objects are removed from the lookup table, headers unlinked, and mmap blocks returned to the kernel.
+6. **Generational Sweep**: Minor sweep frees unmarked young objects and promotes marked young survivors to the old list while registering old containers capable of holding references for future old-to-young tracing. Major sweep marks both lists, compacts survivors into the old list, and clears stale old-container entries. Unmarked objects are removed from the lookup table, headers unlinked, and mmap blocks returned to the kernel.
 
 ### JIT Code Image Verification
 Before any emitted image can execute, the compiler validates a set of executable invariants and fails closed with an explicit runtime error if any check fails:

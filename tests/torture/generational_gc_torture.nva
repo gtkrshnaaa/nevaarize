@@ -1,0 +1,42 @@
+// EXPECT_EXACT_OUT:
+// | 83
+// | 15
+// | 1
+// | 70
+// | 77
+
+// Promote long-lived roots to the old generation before allocating young payloads.
+struct Holder {
+    payload
+}
+
+oldMap = {"seed": 1}
+oldArray = [0]
+oldHolder = Holder(0)
+i = 0
+while (i < 4000) {
+    churn = [i, i + 1, i + 2]
+    churnMap = {"value": i}
+    i = i + 1
+}
+
+// Old containers now receive brand new young references.
+oldMap["payload"] = [41, 42]
+oldArray[0] = [7, 8]
+oldHolder.payload = [70, 77]
+
+// Trigger enough minor and full cycles to expose missing old-to-young tracing.
+j = 0
+while (j < 8000) {
+    temp = {"a": [j, j + 1], "b": "garbage-" + str(j)}
+    j = j + 1
+}
+
+m = oldMap["payload"]
+a = oldArray[0]
+h = oldHolder.payload
+print(m[0] + m[1])
+print(a[0] + a[1])
+print(len(oldArray))
+print(h[0])
+print(h[1])
