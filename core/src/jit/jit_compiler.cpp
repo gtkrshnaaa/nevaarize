@@ -444,15 +444,16 @@ void JIT::freeReg(X64Reg reg) {
     }
 }
 
-X64Reg JIT::allocateXMMReg() {
+bool JIT::allocateXMMReg(X64Reg& out) {
     // XMM0/XMM1 reserved for scratch, XMM2-XMM7 available for pinning
     for (int i = 2; i < 8; ++i) {
         if (!xmmInUse[i]) {
             xmmInUse[i] = true;
-            return static_cast<X64Reg>(static_cast<int>(X64Reg::XMM0) + i);
+            out = static_cast<X64Reg>(static_cast<int>(X64Reg::XMM0) + i);
+            return true;
         }
     }
-    return X64Reg::XMM0; // Fallback (should not happen)
+    return false;
 }
 
 void JIT::freeXMMReg(X64Reg reg) {

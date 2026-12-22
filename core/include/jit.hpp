@@ -224,7 +224,7 @@ private:
     void verifyCodeImage(const CodeBuffer& buf) const;
     X64Reg allocateReg();
     void freeReg(X64Reg reg);
-    X64Reg allocateXMMReg();
+    bool allocateXMMReg(X64Reg& out);
     void freeXMMReg(X64Reg reg);
     int32_t allocateStackSlot();
 

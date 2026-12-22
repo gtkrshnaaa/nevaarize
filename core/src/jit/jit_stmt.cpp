@@ -1239,8 +1239,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             if (variables.count(varName) && !variables[varName].isRegister &&
                 !variables[varName].isXMMRegister && knownFloatVars.count(varName) > 0) {
                 
-                X64Reg xmmTarget = allocateXMMReg();
-                if (xmmTarget == X64Reg::XMM0) break; // No free XMM regs
+                X64Reg xmmTarget = X64Reg::XMM0;
+                if (!allocateXMMReg(xmmTarget)) break;
 
                 XMMPinnedVar xpv = {varName, variables[varName], xmmTarget};
                 xmmPins.push_back(xpv);
@@ -1343,8 +1343,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                         std::string key = std::to_string(bits);
                         
                         if (hoistedFloatConstants.find(key) == hoistedFloatConstants.end()) {
-                            X64Reg constXMM = allocateXMMReg();
-                            if (constXMM != X64Reg::XMM0) {
+                            X64Reg constXMM = X64Reg::XMM0;
+                            if (allocateXMMReg(constXMM)) {
                                 hoistedFloatConstants[key] = constXMM;
                                 uint8_t xmmIdx = static_cast<uint8_t>(constXMM) - static_cast<uint8_t>(X64Reg::XMM0);
 
@@ -1391,8 +1391,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x6C);
             buf.emit8(0xC0 | (cIdx << 3) | cIdx);
             for (int s = 0; s < 4; ++s) {
-                X64Reg pairXMM = allocateXMMReg();
-                if (pairXMM == X64Reg::XMM0) break;
+                X64Reg pairXMM = X64Reg::XMM0;
+                if (!allocateXMMReg(pairXMM)) break;
                 packedFloat.pairs.push_back(pairXMM);
                 uint8_t pIdx = static_cast<uint8_t>(pairXMM) - static_cast<uint8_t>(X64Reg::XMM0);
                 buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0xEF);
@@ -1426,8 +1426,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             sa.varName = xpv.name;
             sa.primaryXMM = xpv.xmmReg;
             for (int s = 0; s < 4; ++s) {
-                X64Reg shadowXMM = allocateXMMReg();
-                if (shadowXMM == X64Reg::XMM0) break;
+                X64Reg shadowXMM = X64Reg::XMM0;
+                if (!allocateXMMReg(shadowXMM)) break;
                 sa.shadows.push_back(shadowXMM);
                 uint8_t sIdx = static_cast<uint8_t>(shadowXMM) - static_cast<uint8_t>(X64Reg::XMM0);
                 buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x57);
@@ -3034,8 +3034,8 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
             const std::string& varName = pair.first;
             if (knownFloatVars.count(varName) && variables.count(varName) &&
                 !variables[varName].isXMMRegister) {
-                X64Reg xmmReg = allocateXMMReg();
-                if (xmmReg == X64Reg::XMM0) break;
+                X64Reg xmmReg = X64Reg::XMM0;
+                if (!allocateXMMReg(xmmReg)) break;
 
                 XMMPin xpv = {varName, variables[varName], xmmReg};
                 xmmPins.push_back(xpv);
@@ -3079,8 +3079,8 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
                             std::string key = std::to_string(bits);
 
                             if (hoistedFloatConstants.find(key) == hoistedFloatConstants.end()) {
-                                X64Reg constXMM = allocateXMMReg();
-                                if (constXMM != X64Reg::XMM0) {
+                                X64Reg constXMM = X64Reg::XMM0;
+                                if (allocateXMMReg(constXMM)) {
                                     hoistedFloatConstants[key] = constXMM;
                                     uint8_t xmmIdx = static_cast<uint8_t>(constXMM) - static_cast<uint8_t>(X64Reg::XMM0);
                                     buf.emit8(0x48); buf.emit8(0xB8);
@@ -3155,8 +3155,8 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         // Allocate shadow accumulators ONLY for pure additive XMM-pinned float variables
         for (const auto& xpv : xmmPins) {
             if (!isPureAdditiveFloatAccum(ast, node.right, xpv.name)) continue;
-            X64Reg shadowXMM = allocateXMMReg();
-            if (shadowXMM == X64Reg::XMM0) break;
+            X64Reg shadowXMM = X64Reg::XMM0;
+            if (!allocateXMMReg(shadowXMM)) break;
             shadowAccums.push_back({xpv.name, xpv.xmmReg, shadowXMM});
             uint8_t sIdx = static_cast<uint8_t>(shadowXMM) - static_cast<uint8_t>(X64Reg::XMM0);
             // xorpd shadow, shadow (initialize to 0.0)
