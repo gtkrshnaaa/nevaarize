@@ -396,6 +396,7 @@ See the canonical [security model and deployment boundaries](docs/SECURITY.md), 
 
 ## Documentation Map
 
+- **GitHub Wiki**: [Nevaarize Wiki](https://github.com/gtkrshnaaa/nevaarize/wiki) for organized installation, language, standard library, internals, security, testing, benchmarks, troubleshooting, and community guides.
 - **Terminal manual**: `nevaarize docs` (topics: overview, getting-started, cli, language, types, stdlib, security, environment, testing, internals, development, examples, troubleshooting; modules: all 18 stdlib modules).
 - **Root README**: this file.
 - **Language specifications**: [docs/spec/grammar-syntax.md](docs/spec/grammar-syntax.md), [docs/spec/type-system.md](docs/spec/type-system.md), [docs/spec/concurrency.md](docs/spec/concurrency.md).
@@ -415,11 +416,12 @@ See the canonical [security model and deployment boundaries](docs/SECURITY.md), 
 
 ## Contributing and Style
 
+- Read the [Code of Conduct](CODE_OF_CONDUCT.md) and [Contributing Guide](CONTRIBUTING.md) before opening issues or pull requests. The repository is public, but it is currently maintained by a single author, so external pull requests may not be reviewed or answered promptly.
 - Use `camelCase` for variables, functions, parameters, fields, and aliases; `PascalCase` for structs. Underscores are rejected in all identifiers.
 - Keep changes scoped to an active task in `tasks/` with `tasks/CURRENT.md` locked, make atomic commits referencing the task, and record verification evidence before closing tasks.
 - Follow the strict C++26 stdlib plus allowlisted POSIX/Linux header policy. Do not add package manifests, vendored code, external link flags, or dynamic loading.
 - Run all builds and tests inside the Docker sandbox via `./scripts/test.sh`; do not install persistent services or run toolchains on the host root.
-- Keep documentation synchronized across `README.md`, `docs/`, and the embedded terminal docs in `core/src/docs*.cpp`.
+- Keep documentation synchronized across `README.md`, `docs/`, the GitHub Wiki, and the embedded terminal docs in `core/src/docs*.cpp`.
 - All authored source, documentation, comments, and commit messages use English with no emojis and no em dashes.
 
 ---
