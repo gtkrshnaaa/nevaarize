@@ -1195,26 +1195,36 @@ tr:hover td {
     }
     
     .page-nav {
-        grid-template-columns: 1fr;
-        gap: 0;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: var(--space-md);
         margin-top: 36px;
-        padding-top: 0;
+        padding-top: 18px;
     }
 
     .page-nav > span {
-        display: none;
+        display: block;
+        visibility: hidden;
     }
 
     .page-nav-link {
         width: 100%;
-        padding: 14px 0;
-        border-bottom: 1px solid var(--hairline);
+        padding: 0;
+        border-bottom: 0;
     }
 
     .page-nav-link:last-child {
-        justify-content: flex-start;
-        text-align: left;
-        border-bottom: 0;
+        justify-content: flex-end;
+        text-align: right;
+    }
+
+    .page-nav-label {
+        font-size: 0.58rem;
+        letter-spacing: 0.12em;
+    }
+
+    .page-nav-title {
+        font-size: 0.84rem;
+        line-height: 1.35;
     }
 
     .footer {
