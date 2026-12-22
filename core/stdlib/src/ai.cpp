@@ -67,13 +67,55 @@ float simdSum(const float* data, size_t n) {
     return vecSum_f32(data, n);
 }
 
+#if defined(__x86_64__) || defined(_M_X64)
+__attribute__((target("avx2")))
+void simdMatMulRowsAvx2(float* C, const float* A, const float* B,
+                        size_t n, size_t k, size_t rowStart, size_t rowEnd) {
+    constexpr size_t BLOCK = 64;
+    for (size_t ii = rowStart; ii < rowEnd; ii += BLOCK) {
+        size_t iEnd = std::min(ii + BLOCK, rowEnd);
+        for (size_t jj = 0; jj < n; jj += BLOCK) {
+            size_t jEnd = std::min(jj + BLOCK, n);
+            for (size_t kk = 0; kk < k; kk += BLOCK) {
+                size_t kEnd = std::min(kk + BLOCK, k);
+                for (size_t i = ii; i < iEnd; ++i) {
+                    for (size_t kIdx = kk; kIdx < kEnd; ++kIdx) {
+                        float a_ik = A[i * k + kIdx];
+                        __m256 va = _mm256_set1_ps(a_ik);
+                        size_t j = jj;
+                        for (; j + 8 <= jEnd; j += 8) {
+                            __m256 vb = _mm256_loadu_ps(&B[kIdx * n + j]);
+                            __m256 vc = _mm256_loadu_ps(&C[i * n + j]);
+                            vc = _mm256_add_ps(vc, _mm256_mul_ps(va, vb));
+                            _mm256_storeu_ps(&C[i * n + j], vc);
+                        }
+                        for (; j < jEnd; ++j) {
+                            C[i * n + j] += a_ik * B[kIdx * n + j];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
+
 void simdMatMul(float* C, const float* A, const float* B,
                 size_t m, size_t k, size_t n) {
     constexpr size_t BLOCK = 64;
     std::fill(C, C + m * n, 0.0f);
     if (m == 0 || n == 0 || k == 0) return;
 
+    const bool useAvx2 = nevaarize::hasSIMD(nevaarize::SIMDLevel::AVX2);
     auto computeRows = [&](size_t rowStart, size_t rowEnd) {
+#if defined(__x86_64__) || defined(_M_X64)
+        if (useAvx2) {
+            simdMatMulRowsAvx2(C, A, B, n, k, rowStart, rowEnd);
+            return;
+        }
+#else
+        (void)useAvx2;
+#endif
         for (size_t ii = rowStart; ii < rowEnd; ii += BLOCK) {
             size_t iEnd = std::min(ii + BLOCK, rowEnd);
             for (size_t jj = 0; jj < n; jj += BLOCK) {

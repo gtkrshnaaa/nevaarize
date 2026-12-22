@@ -11,6 +11,7 @@
 #include "console.hpp"
 #include "stdio_io.hpp"
 #include "threadPool.hpp"
+#include "simd.hpp"
 #include <cstring>
 #include <cmath>
 #include <algorithm>
@@ -325,13 +326,54 @@ void Tensor::print() const {
     }
 }
 
+#if defined(__x86_64__) || defined(_M_X64)
+__attribute__((target("avx2")))
+static void matmulRowsAvx2(float* C, const float* A, const float* B,
+                           int N, int K, int rowStart, int rowEnd, int blockSize) {
+    for (int i0 = rowStart; i0 < rowEnd; i0 += blockSize) {
+        int iMax = std::min(i0 + blockSize, rowEnd);
+        for (int j0 = 0; j0 < N; j0 += blockSize) {
+            int jMax = std::min(j0 + blockSize, N);
+            for (int k0 = 0; k0 < K; k0 += blockSize) {
+                int kMax = std::min(k0 + blockSize, K);
+                for (int i = i0; i < iMax; ++i) {
+                    for (int k = k0; k < kMax; ++k) {
+                        float aik = A[i * K + k];
+                        __m256 va = _mm256_set1_ps(aik);
+                        int j = j0;
+                        for (; j + 8 <= jMax; j += 8) {
+                            __m256 vb = _mm256_loadu_ps(&B[k * N + j]);
+                            __m256 vc = _mm256_loadu_ps(&C[i * N + j]);
+                            vc = _mm256_add_ps(vc, _mm256_mul_ps(va, vb));
+                            _mm256_storeu_ps(&C[i * N + j], vc);
+                        }
+                        for (; j < jMax; ++j) {
+                            C[i * N + j] += aik * B[k * N + j];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
+
 // Cache-blocked matrix multiplication with budgeted parallel rows
 void matmul_blocked(float* C, const float* A, const float* B,
                     int M, int N, int K, int blockSize) {
     std::memset(C, 0, static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(float));
     if (M <= 0 || N <= 0 || K <= 0) return;
 
+    const bool useAvx2 = nevaarize::hasSIMD(nevaarize::SIMDLevel::AVX2);
     auto computeRows = [&](int rowStart, int rowEnd) {
+#if defined(__x86_64__) || defined(_M_X64)
+        if (useAvx2) {
+            matmulRowsAvx2(C, A, B, N, K, rowStart, rowEnd, blockSize);
+            return;
+        }
+#else
+        (void)useAvx2;
+#endif
         for (int i0 = rowStart; i0 < rowEnd; i0 += blockSize) {
             int iMax = std::min(i0 + blockSize, rowEnd);
             for (int j0 = 0; j0 < N; j0 += blockSize) {
