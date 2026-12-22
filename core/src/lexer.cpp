@@ -18,39 +18,6 @@ namespace nevaarize {
 
 namespace {
 
-// Keyword table for O(1) average lookup
-struct KeywordEntry {
-    std::string_view keyword;
-    TokenType type;
-};
-
-constexpr std::array<KeywordEntry, 24> keywords = {{
-    {"function", TokenType::FUNC},
-    {"async", TokenType::ASYNC},
-    {"await", TokenType::AWAIT},
-    {"return", TokenType::RETURN},
-    {"if", TokenType::IF},
-    {"elif", TokenType::ELIF},
-    {"else", TokenType::ELSE},
-    {"for", TokenType::FOR},
-    {"while", TokenType::WHILE},
-    {"in", TokenType::IN},
-    {"break", TokenType::BREAK},
-    {"continue", TokenType::CONTINUE},
-    {"struct", TokenType::STRUCT},
-    {"import", TokenType::IMPORT},
-    {"as", TokenType::AS},
-    {"stdlib", TokenType::STDLIB},
-    {"true", TokenType::TRUE},
-    {"false", TokenType::FALSE},
-    {"and", TokenType::AND},
-    {"or", TokenType::OR},
-    {"try", TokenType::TRY},
-    {"catch", TokenType::CATCH},
-    {"throw", TokenType::THROW},
-    {"finally", TokenType::FINALLY}
-}};
-
 static bool isAllowedStringEscape(char c) {
     return c == 'n' || c == 't' || c == 'r' || c == '\\' || c == '"' || c == '\'' || c == '0';
 }
@@ -321,12 +288,48 @@ Token Lexer::scanNumber() {
 }
 
 TokenType Lexer::checkKeyword(std::string_view lexeme) {
-    for (const auto& entry : keywords) {
-        if (entry.keyword == lexeme) {
-            return entry.type;
-        }
+    switch (lexeme.size()) {
+        case 2:
+            if (lexeme == "if") return TokenType::IF;
+            if (lexeme == "in") return TokenType::IN;
+            if (lexeme == "as") return TokenType::AS;
+            if (lexeme == "or") return TokenType::OR;
+            return TokenType::IDENTIFIER;
+        case 3:
+            if (lexeme == "for") return TokenType::FOR;
+            if (lexeme == "and") return TokenType::AND;
+            if (lexeme == "try") return TokenType::TRY;
+            return TokenType::IDENTIFIER;
+        case 4:
+            if (lexeme == "elif") return TokenType::ELIF;
+            if (lexeme == "else") return TokenType::ELSE;
+            if (lexeme == "true") return TokenType::TRUE;
+            return TokenType::IDENTIFIER;
+        case 5:
+            if (lexeme == "async") return TokenType::ASYNC;
+            if (lexeme == "await") return TokenType::AWAIT;
+            if (lexeme == "while") return TokenType::WHILE;
+            if (lexeme == "break") return TokenType::BREAK;
+            if (lexeme == "false") return TokenType::FALSE;
+            if (lexeme == "catch") return TokenType::CATCH;
+            if (lexeme == "throw") return TokenType::THROW;
+            return TokenType::IDENTIFIER;
+        case 6:
+            if (lexeme == "return") return TokenType::RETURN;
+            if (lexeme == "struct") return TokenType::STRUCT;
+            if (lexeme == "import") return TokenType::IMPORT;
+            if (lexeme == "stdlib") return TokenType::STDLIB;
+            return TokenType::IDENTIFIER;
+        case 7:
+            if (lexeme == "finally") return TokenType::FINALLY;
+            return TokenType::IDENTIFIER;
+        case 8:
+            if (lexeme == "function") return TokenType::FUNC;
+            if (lexeme == "continue") return TokenType::CONTINUE;
+            return TokenType::IDENTIFIER;
+        default:
+            return TokenType::IDENTIFIER;
     }
-    return TokenType::IDENTIFIER;
 }
 
 Token Lexer::scanIdentifier() {

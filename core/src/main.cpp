@@ -13,6 +13,7 @@
 #include "stdio_io.hpp"
 #include "path_util.hpp"
 #include "parser.hpp"
+#include "astOptimizer.hpp"
 #include "jit.hpp"
 #include "irGenerator.hpp"
 #include "optimizer.hpp"
@@ -78,6 +79,13 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
 
     try {
         auto ast = std::make_shared<AST>(std::move(parser.getAST()));
+        tokens.clear();
+        tokens.shrink_to_fit();
+        source.clear();
+        source.shrink_to_fit();
+        if (!disableOpt && !useEvalOracle) {
+            AstOptimizer::optimize(*ast);
+        }
 
         if (runIrOpt) {
             IRGenerator irGen;
@@ -108,10 +116,6 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         jit.setSourceDir(scriptDir);
         auto compiledFn = jit.compile(*ast);
         ast.reset();
-        tokens.clear();
-        tokens.shrink_to_fit();
-        source.clear();
-        source.shrink_to_fit();
         jit.execute(compiledFn);
         
     } catch (const std::exception& e) {

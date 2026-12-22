@@ -179,6 +179,7 @@ bool Parser::requireStatementEnd(const std::string& context) {
 }
 
 NodeIndex Parser::parse() {
+    ast.reserve(tokens.size() / 2 + 16);
     NodeIndex root = program();
     ast.setRoot(root);
     return root;

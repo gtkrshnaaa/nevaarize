@@ -1,0 +1,20 @@
+// EXPECT_EXACT_OUT:
+// | 20 3 1 1 4.0 ab
+// | 0 1
+// | 0 0
+// | 1 3.0
+// | 2 1
+// | 0 0
+
+x = (2 + 3) * 4
+y = 10 / 3
+z = 10 % 3
+b = 2 < 3
+f = 1.5 + 2.5
+s = "a" + "b"
+print(x, y, z, b, f, s)
+print(type(2 < 3), 2 < 3)
+print(type(true and false), true and false)
+print(type(1.0 + 2.0), 1.0 + 2.0)
+print(type(true), true)
+print(type(!true), !true)
