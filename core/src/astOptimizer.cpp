@@ -24,14 +24,16 @@ bool foldIntBinary(BinaryOp op, int64_t a, int64_t b, int64_t& out) {
         case BinaryOp::BIT_AND: out = a & b; return true;
         case BinaryOp::BIT_OR: out = a | b; return true;
         case BinaryOp::BIT_XOR: out = a ^ b; return true;
-        case BinaryOp::SHL:
-            if (b < 0 || b >= 64 || a < 0) return false;
-            out = static_cast<int64_t>(static_cast<uint64_t>(a) << b);
+        case BinaryOp::SHL: {
+            unsigned shift = static_cast<unsigned>(static_cast<uint64_t>(b) & 63u);
+            out = static_cast<int64_t>(static_cast<uint64_t>(a) << shift);
             return true;
-        case BinaryOp::SHR:
-            if (b < 0 || b >= 64) return false;
-            out = a >> b;
+        }
+        case BinaryOp::SHR: {
+            unsigned shift = static_cast<unsigned>(static_cast<uint64_t>(b) & 63u);
+            out = static_cast<int64_t>(static_cast<uint64_t>(a) >> shift);
             return true;
+        }
         default:
             return false;
     }
