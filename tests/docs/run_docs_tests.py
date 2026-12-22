@@ -420,6 +420,9 @@ def main() -> int:
         for code_marker in ('class="code-block"', 'data-code-copy', 'code-blocks.js'):
             if code_marker not in html_text:
                 doc_problems.append(f"{rel_html}: missing code block marker {code_marker}")
+        non_ascii = sorted({f"U+{ord(character):04X}" for character in html_text if ord(character) > 127})
+        if non_ascii:
+            doc_problems.append(f"{rel_html}: non-ASCII characters {', '.join(non_ascii[:6])}")
     check(not doc_problems, "repository documentation is refreshed and hygiene-clean",
           "; ".join(doc_problems[:16]))
 

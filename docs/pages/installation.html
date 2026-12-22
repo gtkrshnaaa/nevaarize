@@ -305,22 +305,22 @@ bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.2
 <button class="code-copy" type="button" data-code-copy aria-label="Copy text code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
 </div>
 <pre data-lang="text"><code>nevaarize/
-├── bin/                  Release and debug binaries
-├── build/                Object files and intermediate build artifacts
-├── core/
-│   ├── include/          Core C++ headers, GC, runtime policy, JIT contracts
-│   ├── src/              Lexer, parser, AST, grammar, evaluator, IR, optimizer, docs, LSP
-│   ├── src/jit/          JIT compiler, code generation, runtime helpers, stdlib bridges
-│   └── stdlib/           Native C++26 headers and sources for 18 stdlib modules
-├── docs/                 Specs, stdlib references, internals, guides, static site
-├── examples/             1,266 verified example programs
-├── languagebench/        Benchmark suites and polyglot comparison reports
-├── scripts/              Sandbox runner, dependency policy guard, installer, packaging
-├── services/jobApi/      Durable /v1/jobs product harness written in Nevaarize
-├── tests/                Golden, negative, torture, stability, differential, fuzz, product
-├── tasks/                Local task tracking state and history
-├── Makefile              Build configuration and dependency guard wiring
-└── README.md             Project overview and documentation map</code></pre>
+|-- bin/                  Release and debug binaries
+|-- build/                Object files and intermediate build artifacts
+|-- core/
+|   |-- include/          Core C++ headers, GC, runtime policy, JIT contracts
+|   |-- src/              Lexer, parser, AST, grammar, evaluator, IR, optimizer, docs, LSP
+|   |-- src/jit/          JIT compiler, code generation, runtime helpers, stdlib bridges
+|   `-- stdlib/           Native C++26 headers and sources for 18 stdlib modules
+|-- docs/                 Specs, stdlib references, internals, guides, static site
+|-- examples/             1,266 verified example programs
+|-- languagebench/        Benchmark suites and polyglot comparison reports
+|-- scripts/              Sandbox runner, dependency policy guard, installer, packaging
+|-- services/jobApi/      Durable /v1/jobs product harness written in Nevaarize
+|-- tests/                Golden, negative, torture, stability, differential, fuzz, product
+|-- tasks/                Local task tracking state and history
+|-- Makefile              Build configuration and dependency guard wiring
+`-- README.md             Project overview and documentation map</code></pre>
 </div>
 
 <h2>Terminal Documentation</h2>
@@ -344,13 +344,13 @@ nevaarize guide troubleshooting</code></pre>
                     <a href="../index.html" class="page-nav-link">
                         <div>
                             <span class="page-nav-label">Previous</span>
-                            <span class="page-nav-title">← Introduction</span>
+                            <span class="page-nav-title">&lt; Introduction</span>
                         </div>
                     </a>
                     <a href="quickstart.html" class="page-nav-link">
                         <div>
                             <span class="page-nav-label">Next Chapter</span>
-                            <span class="page-nav-title">Quick Start →</span>
+                            <span class="page-nav-title">Quick Start &gt;</span>
                         </div>
                     </a>
                 </nav>
