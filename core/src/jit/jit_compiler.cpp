@@ -444,6 +444,16 @@ void JIT::freeReg(X64Reg reg) {
     }
 }
 
+void JIT::emitMovRegReg(X64Reg dst, X64Reg src) {
+    CodeBuffer& buf = codegen.getCode();
+    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+    bool srcHigh = static_cast<uint8_t>(src) >= 8;
+    buf.emit8(0x48 | (srcHigh ? 0x04 : 0) | (dstHigh ? 0x01 : 0));
+    buf.emit8(0x89);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
+              (static_cast<uint8_t>(dst) & 0x7));
+}
+
 bool JIT::allocateXMMReg(X64Reg& out) {
     // XMM0/XMM1 reserved for scratch, XMM2-XMM7 available for pinning
     for (int i = 2; i < 8; ++i) {

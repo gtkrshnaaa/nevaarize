@@ -1714,15 +1714,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         // block push path never pays repeated growth copies for a counted loop.
         X64Reg lReg = variables[ast.get(cond.left).name].reg;
         X64Reg rReg = variables[ast.get(cond.right).name].reg;
-        auto emitMovRR = [&](X64Reg dst, X64Reg src) {
-            bool dh = static_cast<uint8_t>(dst) >= 8;
-            bool sh = static_cast<uint8_t>(src) >= 8;
-            buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
-            buf.emit8(0x89);
-            buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
-                      (static_cast<uint8_t>(dst) & 0x7));
-        };
-        emitMovRR(X64Reg::RAX, rReg);
+        emitMovRegReg(X64Reg::RAX, rReg);
         bool lHigh = static_cast<uint8_t>(lReg) >= 8;
         buf.emit8(0x48 | (lHigh ? 0x04 : 0));
         buf.emit8(0x29);
@@ -1732,11 +1724,11 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         size_t skipReservePatch = buf.getOffset(); buf.emit32(0);
         emitGCSafepoint();
         if (fastPushRecvLoc.isRegister) {
-            emitMovRR(X64Reg::RDI, fastPushRecvLoc.reg);
+            emitMovRegReg(X64Reg::RDI, fastPushRecvLoc.reg);
         } else {
             emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastPushRecvLoc.stackOffset);
         }
-        emitMovRR(X64Reg::RSI, X64Reg::RAX);
+        emitMovRegReg(X64Reg::RSI, X64Reg::RAX);
         buf.emit8(0x57); buf.emit8(0x56); // push rdi, rsi
         buf.emit8(0x53); // push rbx
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
@@ -1747,7 +1739,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x5B); // pop rbx
         buf.emit8(0x5E); buf.emit8(0x5F); // pop rsi, rdi
         if (fastPushRecvLoc.isRegister) {
-            emitMovRR(fastPushRecvLoc.reg, X64Reg::RAX);
+            emitMovRegReg(fastPushRecvLoc.reg, X64Reg::RAX);
         } else {
             emitStoreDisp32(buf, X64Reg::RBP, fastPushRecvLoc.stackOffset, X64Reg::RAX);
         }
@@ -1767,18 +1759,10 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         emitMovImm64(buf, X64Reg::RAX, pattern);
         emitStoreDisp32(buf, X64Reg::RBP, fastStringPatternSlot, X64Reg::RAX);
 
-        auto emitMovRR = [&](X64Reg dst, X64Reg src) {
-            bool dh = static_cast<uint8_t>(dst) >= 8;
-            bool sh = static_cast<uint8_t>(src) >= 8;
-            buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
-            buf.emit8(0x89);
-            buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
-                      (static_cast<uint8_t>(dst) & 0x7));
-        };
         X64Reg counterReg = variables[ast.get(cond.left).name].reg;
         X64Reg limitReg = variables[ast.get(cond.right).name].reg;
         bool cHigh = static_cast<uint8_t>(counterReg) >= 8;
-        emitMovRR(X64Reg::RAX, limitReg);
+        emitMovRegReg(X64Reg::RAX, limitReg);
         buf.emit8(0x48 | (cHigh ? 0x04 : 0)); buf.emit8(0x29);
         buf.emit8(0xC0 | ((static_cast<uint8_t>(counterReg) & 0x7) << 3)); // sub rax, counter
         buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0); // test rax, rax
@@ -1794,7 +1778,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         size_t skipReserve3 = buf.getOffset(); buf.emit32(0); // jne skip
         emitGCSafepoint();
         if (fastStringLoc.isRegister) {
-            emitMovRR(X64Reg::RDI, fastStringLoc.reg);
+            emitMovRegReg(X64Reg::RDI, fastStringLoc.reg);
         } else {
             emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastStringLoc.stackOffset);
         }
@@ -1807,7 +1791,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
         buf.emit8(0x5B);
         if (fastStringLoc.isRegister) {
-            emitMovRR(fastStringLoc.reg, X64Reg::RAX);
+            emitMovRegReg(fastStringLoc.reg, X64Reg::RAX);
         } else {
             emitStoreDisp32(buf, X64Reg::RBP, fastStringLoc.stackOffset, X64Reg::RAX);
         }
@@ -2015,14 +1999,6 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
 
         if (fastStringAppendLoop) {
             constexpr int STRING_BLOCK = 120;
-            auto emitMovRR = [&](X64Reg dst, X64Reg src) {
-                bool dh = static_cast<uint8_t>(dst) >= 8;
-                bool sh = static_cast<uint8_t>(src) >= 8;
-                buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
-                buf.emit8(0x89);
-                buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
-                          (static_cast<uint8_t>(dst) & 0x7));
-            };
             std::vector<size_t> scalarTypePatches;
             std::vector<size_t> helperPatches;
             std::vector<size_t> tailPatches;
@@ -2031,7 +2007,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             X64Reg limitReg = variables[ast.get(cond.right).name].reg;
             bool lHigh = static_cast<uint8_t>(lReg) >= 8;
 
-            emitMovRR(X64Reg::RAX, limitReg);
+            emitMovRegReg(X64Reg::RAX, limitReg);
             buf.emit8(0x48 | (lHigh ? 0x04 : 0)); buf.emit8(0x29);
             buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3)); // sub rax, counter
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xF8);
@@ -2045,7 +2021,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             scalarTypePatches.push_back(buf.getOffset()); buf.emit32(0);
 
             if (fastStringLoc.isRegister) {
-                emitMovRR(X64Reg::RDI, fastStringLoc.reg);
+                emitMovRegReg(X64Reg::RDI, fastStringLoc.reg);
             } else {
                 emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastStringLoc.stackOffset);
             }
@@ -2065,7 +2041,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             helperPatches.push_back(buf.getOffset()); buf.emit32(0);
 
             emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RBP, fastStringPatternSlot);
-            emitMovRR(X64Reg::R8, X64Reg::RDI);
+            emitMovRegReg(X64Reg::R8, X64Reg::RDI);
             buf.emit8(0x49); buf.emit8(0x01); buf.emit8(0xC8); // add r8, rcx
             for (int u = 0; u < STRING_BLOCK / 8; ++u) {
                 int off = u * 8;
@@ -2106,7 +2082,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
             buf.emit8(0x5B); // pop rbx
             if (fastStringLoc.isRegister) {
-                emitMovRR(fastStringLoc.reg, X64Reg::RAX);
+                emitMovRegReg(fastStringLoc.reg, X64Reg::RAX);
             } else {
                 emitStoreDisp32(buf, X64Reg::RBP, fastStringLoc.stackOffset, X64Reg::RAX);
             }
@@ -2122,14 +2098,14 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 buf.patch32(p, static_cast<uint32_t>(tailStart - (p + 4)));
             }
             // RAX holds remaining iterations (1..63)
-            emitMovRR(X64Reg::R8, X64Reg::RAX);
+            emitMovRegReg(X64Reg::R8, X64Reg::RAX);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
             buf.emit32(static_cast<uint32_t>(fastStringLoc.stackOffset + 8));
             buf.emit8(4);
             buf.emit8(0x0F); buf.emit8(0x85);
             scalarTypePatches.push_back(buf.getOffset()); buf.emit32(0);
             if (fastStringLoc.isRegister) {
-                emitMovRR(X64Reg::RDI, fastStringLoc.reg);
+                emitMovRegReg(X64Reg::RDI, fastStringLoc.reg);
             } else {
                 emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastStringLoc.stackOffset);
             }
@@ -2156,7 +2132,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0xB0); buf.emit8(fastStringChar);
             buf.emit8(0xFC); buf.emit8(0xF3); buf.emit8(0xAA);
             buf.emit8(0xC6); buf.emit8(0x07); buf.emit8(0);
-            emitMovRR(lReg, limitReg);
+            emitMovRegReg(lReg, limitReg);
             buf.emit8(0xE9);
             int32_t tailBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
             buf.emit32(static_cast<uint32_t>(tailBack));
@@ -2166,7 +2142,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 buf.patch32(p, static_cast<uint32_t>(tailHelperStart - (p + 4)));
             }
             emitSyncPinnedVars();
-            emitMovRR(X64Reg::RSI, X64Reg::R8);
+            emitMovRegReg(X64Reg::RSI, X64Reg::R8);
             emitMovImm64(buf, X64Reg::RDX, static_cast<uint64_t>(fastStringChar));
             buf.emit8(0x53);
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
@@ -2176,11 +2152,11 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
             buf.emit8(0x5B);
             if (fastStringLoc.isRegister) {
-                emitMovRR(fastStringLoc.reg, X64Reg::RAX);
+                emitMovRegReg(fastStringLoc.reg, X64Reg::RAX);
             } else {
                 emitStoreDisp32(buf, X64Reg::RBP, fastStringLoc.stackOffset, X64Reg::RAX);
             }
-            emitMovRR(lReg, limitReg);
+            emitMovRegReg(lReg, limitReg);
             buf.emit8(0xE9);
             int32_t tailHelperBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
             buf.emit32(static_cast<uint32_t>(tailHelperBack));
@@ -2197,15 +2173,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             constexpr int STRUCT_BLOCK = 64;
             X64Reg lReg = variables[ast.get(cond.left).name].reg;
             X64Reg rReg = variables[ast.get(cond.right).name].reg;
-            auto emitMovRR = [&](X64Reg dst, X64Reg src) {
-                bool dh = static_cast<uint8_t>(dst) >= 8;
-                bool sh = static_cast<uint8_t>(src) >= 8;
-                buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
-                buf.emit8(0x89);
-                buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
-                          (static_cast<uint8_t>(dst) & 0x7));
-            };
-            emitMovRR(X64Reg::RCX, rReg);
+            emitMovRegReg(X64Reg::RCX, rReg);
             bool lHigh = static_cast<uint8_t>(lReg) >= 8;
             buf.emit8(0x48 | (lHigh ? 0x04 : 0));
             buf.emit8(0x29);
@@ -2215,7 +2183,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x0F); buf.emit8(0x8C);
             size_t scalarJumpPatch = buf.getOffset(); buf.emit32(0);
 
-            emitMovRR(X64Reg::RAX, lReg);
+            emitMovRegReg(X64Reg::RAX, lReg);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC0);
             buf.emit8(static_cast<uint8_t>(STRUCT_BLOCK - 1)); // rax = last iteration value
             buf.emit8(0x48 | (lHigh ? 0x01 : 0)); buf.emit8(0x83);
@@ -2231,7 +2199,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x31); buf.emit8(0xC9); // xor ecx, ecx
             emitStoreDisp32(buf, objReg, fastStructFieldOffset + 8, X64Reg::RCX);
             if (fastStructXLoc.isRegister) {
-                emitMovRR(fastStructXLoc.reg, X64Reg::RAX);
+                emitMovRegReg(fastStructXLoc.reg, X64Reg::RAX);
             } else {
                 emitStoreDisp32(buf, X64Reg::RBP, fastStructXLoc.stackOffset, X64Reg::RAX);
             }
@@ -2270,17 +2238,9 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit32(0);
             freeReg(diffReg);
 
-            auto emitMovRR = [&](X64Reg dst, X64Reg src) {
-                bool dh = static_cast<uint8_t>(dst) >= 8;
-                bool sh = static_cast<uint8_t>(src) >= 8;
-                buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
-                buf.emit8(0x89);
-                buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
-                          (static_cast<uint8_t>(dst) & 0x7));
-            };
 
             if (fastPushRecvLoc.isRegister) {
-                emitMovRR(X64Reg::RDI, fastPushRecvLoc.reg);
+                emitMovRegReg(X64Reg::RDI, fastPushRecvLoc.reg);
             } else {
                 emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastPushRecvLoc.stackOffset);
             }
@@ -2307,19 +2267,19 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             size_t elemSlowPatch = buf.getOffset(); buf.emit32(0);
 
             std::vector<size_t> rangeSlowPatches;
-            emitMovRR(X64Reg::RAX, lReg);
+            emitMovRegReg(X64Reg::RAX, lReg);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC0); buf.emit8(static_cast<uint8_t>(ARRAY_PUSH_BLOCK - 1)); // rax = last
             buf.emit8(0x48); buf.emit8(0x3D); buf.emit32(0x7FFFFFFFu); // cmp rax, INT32_MAX
             buf.emit8(0x0F); buf.emit8(0x8F);
             rangeSlowPatches.push_back(buf.getOffset()); buf.emit32(0);
-            emitMovRR(X64Reg::RAX, lReg);
+            emitMovRegReg(X64Reg::RAX, lReg);
             buf.emit8(0x48); buf.emit8(0x3D); buf.emit32(0x80000000u); // cmp rax, -2147483648
             buf.emit8(0x0F); buf.emit8(0x8C);
             rangeSlowPatches.push_back(buf.getOffset()); buf.emit32(0);
 
             // r9 = data + size*4
             buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x0C); buf.emit8(0x8F);
-            emitMovRR(X64Reg::RAX, lReg);
+            emitMovRegReg(X64Reg::RAX, lReg);
             buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x40); buf.emit8(0x01); // lea r8, [rax+1]
             buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x50); buf.emit8(0x02); // lea r10, [rax+2]
             buf.emit8(0x48); buf.emit8(0x8D); buf.emit8(0x48); buf.emit8(0x03); // lea rcx, [rax+3]

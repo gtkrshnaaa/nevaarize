@@ -225,6 +225,7 @@ private:
     X64Reg allocateReg();
     void freeReg(X64Reg reg);
     bool allocateXMMReg(X64Reg& out);
+    void emitMovRegReg(X64Reg dst, X64Reg src);
     void freeXMMReg(X64Reg reg);
     int32_t allocateStackSlot();
 

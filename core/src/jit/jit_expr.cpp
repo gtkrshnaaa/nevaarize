@@ -4413,14 +4413,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 savedScratch.push_back(r);
                             }
                         }
-                        auto emitMovRR = [&](X64Reg dst, X64Reg src) {
-                            bool dh = static_cast<uint8_t>(dst) >= 8;
-                            bool sh = static_cast<uint8_t>(src) >= 8;
-                            buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
-                            buf.emit8(0x89);
-                            buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) |
-                                      (static_cast<uint8_t>(dst) & 0x7));
-                        };
                         auto emitStoreIndexed = [&](X64Reg base, X64Reg index, X64Reg src) {
                             bool sh = static_cast<uint8_t>(src) >= 8;
                             buf.emit8(0x48 | (sh ? 0x04 : 0));
@@ -4432,7 +4424,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
 
                         // Fast path
                         if (recvLoc.isRegister) {
-                            emitMovRR(X64Reg::RDI, recvLoc.reg);
+                            emitMovRegReg(X64Reg::RDI, recvLoc.reg);
                         } else {
                             emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, recvLoc.stackOffset);
                         }
@@ -4480,12 +4472,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         buf.emit32(static_cast<uint32_t>(rspSaveSlot)); // mov [rbp+slot], rsp
                         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
                         if (recvLoc.isRegister) {
-                            emitMovRR(X64Reg::RDI, recvLoc.reg);
+                            emitMovRegReg(X64Reg::RDI, recvLoc.reg);
                         } else {
                             emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, recvLoc.stackOffset);
                         }
                         if (argInReg) {
-                            emitMovRR(X64Reg::RSI, argLoc.reg);
+                            emitMovRegReg(X64Reg::RSI, argLoc.reg);
                         } else if (argFromStack) {
                             emitLoadDisp32(buf, X64Reg::RSI, X64Reg::RBP, argLoc.stackOffset);
                         } else {
@@ -4497,7 +4489,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         emitLoadDisp32(buf, X64Reg::RSP, X64Reg::RBP, rspSaveSlot);
                         emitStoreDisp32(buf, X64Reg::RBP, retSlot, X64Reg::RAX);
                         if (recvLoc.isRegister) {
-                            emitMovRR(recvLoc.reg, X64Reg::RAX);
+                            emitMovRegReg(recvLoc.reg, X64Reg::RAX);
                         } else {
                             emitStoreDisp32(buf, X64Reg::RBP, recvLoc.stackOffset, X64Reg::RAX);
                         }
