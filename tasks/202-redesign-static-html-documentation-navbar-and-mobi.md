@@ -20,6 +20,17 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - [x] Improve active, hover, focus-visible, and pressed states across all navigation controls
 - [x] Keep all 18 HTML pages on the shared navigation shell with valid links and canonical metadata
 - [x] Verify docs tests, hygiene, JavaScript syntax, desktop/mobile rendering, drawer behavior, and filter behavior
+- [x] Remove the N logo and all brand chips/icons from the navbar
+- [x] Replace active pill padding with a plain left indicator line and zero background
+- [x] Enforce simple minimalist dark monochrome UI with zero border radius, shadows, blur, or gradients anywhere
+
+## Revision 2 Evidence
+- Removed brand-mark SVG and docs badge from all 18 HTML pages; topbar brand is now plain Nevaarize text.
+- Rebuilt navigation CSS as flat monochrome: 1px hairline borders, solid black surfaces, no backdrop blur, no shadows, no gradients, and no border-radius declarations anywhere in docs/assets/css/style.css.
+- Active nav state now uses only a 2px white left border line with white text and transparent background; all links share identical padding so there is no pill or layout shift.
+- Sidebar scrollbar hidden, filter input and kbd hint are square, mobile drawer is square and full-height below the 60px topbar.
+- Headless Chrome desktop 1440x1000 and mobile 390x844 renders verified; CDP check confirmed brandMark=false, brandTag=false, brandText=Nevaarize, menu-toggle radius 0px, active background transparent with 2px left border, drawer open aria-expanded true.
+- ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks after revision.
 
 ## Verification Evidence
 - All 18 HTML pages now share a fixed translucent topbar with N mark, Nevaarize wordmark, docs badge, page breadcrumb, v0.2.3 chip, and Wiki/GitHub links, plus a refined sidebar with search filter, grouped links, active indicator, sidebar metadata, and skip-to-content link.
