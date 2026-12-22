@@ -37,7 +37,8 @@ All variables and expression intermediates in Nevaarize stack frames follow a du
 | `6` | `MAP` | Pointer to `JITMap` instance |
 | `7` | `STRUCT` | Pointer to `JITStruct` instance |
 | `8` | `FUNCTION`| Pointer to compiled function subroutine |
-| `9` | `FUTURE` | Pointer to `JITFuture` async task handle |
+| `9` | `NATIVE` | Native standard library function |
+| `10` | `ASYNC_HANDLE` | Pointer to worker task handle |
 
 ### Stack Frame Structure
 
@@ -111,7 +112,7 @@ Runtime helpers and JIT bridges root values explicitly with `RootHandle` or `Roo
    - `JITMap` traces occupied entries only when their key or value type tag is a reference type, and forwarded map aliases trace their replacement pointer.
    - `JITStruct` traces each field only when its companion type tag is a reference type.
    - `JITString` has no nested pointers and is never traversed.
-6. **Generational Sweep**: Minor sweep frees unmarked young objects and promotes marked young survivors to the old list while registering old containers capable of holding references for future old-to-young tracing. Major sweep marks both lists, compacts survivors into the old list, and clears stale old-container entries. Unmarked objects are removed from the lookup table, headers unlinked, and mmap blocks returned to the kernel.
+6. **Generational Sweep**: Minor sweep frees unmarked young objects, ages marked young survivors on the first minor collection, and promotes them to the old list on the second while registering reference-capable old containers for future old-to-young tracing. Major sweep marks both lists, migrates survivors to the old list, and clears stale old-container entries. Unmarked objects are removed from the lookup table, headers unlinked, and mmap blocks returned to the kernel.
 
 ### JIT Code Image Verification
 Before any emitted image can execute, the compiler validates a set of executable invariants and fails closed with an explicit runtime error if any check fails:
