@@ -262,8 +262,8 @@ invariants: $(TARGET_INVARIANTS) $(TARGET_CODEGEN_INVARIANTS)
 	NEVAARIZE_GC_VERIFY=1 $(TARGET_INVARIANTS)
 	$(TARGET_CODEGEN_INVARIANTS)
 
-$(TARGET_INVARIANTS): tests/invariants/gc_invariants.cpp core/include/gc.hpp core/include/runtime_policy.hpp | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) $(INCLUDES) tests/invariants/gc_invariants.cpp -o $@
+$(TARGET_INVARIANTS): tests/invariants/gc_invariants.cpp core/include/gc.hpp core/include/runtime_policy.hpp core/src/resource_budget.cpp core/src/resource_probe.cpp | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) tests/invariants/gc_invariants.cpp core/src/resource_budget.cpp core/src/resource_probe.cpp -o $@
 	@echo "GC invariant harness built: $@"
 
 $(TARGET_CODEGEN_INVARIANTS): tests/invariants/codegen_invariants.cpp core/src/codeGen.cpp core/include/codeGen.hpp core/include/ir.hpp | $(BIN_DIR)
