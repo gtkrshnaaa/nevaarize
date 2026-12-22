@@ -1,0 +1,18 @@
+import stdlib http as http
+
+srv = http.Server(0)
+st = http.Stats(srv)
+print("maxConnections=" + st["maxConnections"])
+print("maxBodyBytes=" + st["maxBodyBytes"])
+print("maxResponseBytes=" + st["maxResponseBytes"])
+print("activeBodyBudget=" + st["activeBodyBudget"])
+print("workers=" + st["workers"])
+print("memoryBudgetBytes=" + st["memoryBudgetBytes"])
+print("bufferMaxBytes=" + st["bufferMaxBytes"])
+print("bufferMaxTotalBytes=" + st["bufferMaxTotalBytes"])
+print("asyncQueueLimit=" + st["asyncQueueLimit"])
+print("maxHandles=" + st["maxHandles"])
+print("smartLimits=" + st["smartLimits"])
+print("budgetSource=" + st["budgetSource"])
+print("staleBudget=" + st["staleBudget"])
+print("stopped=" + http.Stop(srv))

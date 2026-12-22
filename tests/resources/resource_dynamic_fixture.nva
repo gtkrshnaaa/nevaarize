@@ -1,0 +1,25 @@
+import stdlib http as http
+import stdlib time as time
+
+srv = http.Server(0)
+
+function snap(tag) {
+    st = http.Stats(srv)
+    line = tag + " maxConnections=" + st["maxConnections"] + " maxBodyBytes=" + st["maxBodyBytes"] + " activeBodyBudget=" + st["activeBodyBudget"] + " memoryBudgetBytes=" + st["memoryBudgetBytes"] + " bufferMaxBytes=" + st["bufferMaxBytes"] + " bufferMaxTotalBytes=" + st["bufferMaxTotalBytes"] + " asyncQueueLimit=" + st["asyncQueueLimit"] + " maxHandles=" + st["maxHandles"] + " smartLimits=" + st["smartLimits"] + " budgetSource=" + st["budgetSource"] + " staleBudget=" + st["staleBudget"]
+    print(line)
+}
+
+function driveRefresh(durationMs) {
+    start = time.millis()
+    while (time.millis() - start < durationMs) {
+        time.sleep(20)
+        st = http.Stats(srv)
+    }
+}
+
+snap("t0")
+driveRefresh(700)
+snap("t1")
+driveRefresh(700)
+snap("t2")
+print("stopped=" + http.Stop(srv))
