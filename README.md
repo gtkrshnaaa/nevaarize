@@ -295,7 +295,7 @@ The repository verification matrix includes:
 - **Engine stability**: 134/134 clustered checks covering semantic parity, error isolation, OOM/resource boundaries, sanitizers, fail-closed hardening, allocation fault injection, grammar matrix, bounded soak, differential parity, and regression/backend gates.
 - **Backend hardening**: 32/32 checks covering HTTP limits, graceful shutdown, logging, metrics, crypto, client keep-alive reuse, stale connection recovery, strict client response framing, and bounded client behavior.
 - **Differential testing**: 10,000 seeded programs checked across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer.
-- **Invariants and soundness**: 84 guarded GC bridge entrypoints, 245 longjmp raise sites, 105 runtime handle invariants, and a 47-state/182-transition/318-invariant soundness model checker.
+- **Invariants and soundness**: 81 guarded GC bridge entrypoints, 298 longjmp raise sites, 105 runtime handle invariants, and a 47-state/182-transition/318-invariant soundness model checker.
 - **Concurrency and stress**: 6/6 ThreadSanitizer async/sync/HTTP/resolver checks, bounded memory soak, ASan/UBSan suites, Valgrind leak checks, fuzzing, and failure injection (10/10 plus ASan 4/4).
 - **Example corpus**: 1,266/1,266 examples under release, stress-GC, ASan/LSan, and UBSan, plus Valgrind and deterministic example gates.
 - **Dependency policy**: source/header/Makefile allowlist enforcement before compilation and static binary linkage audit after linking.
