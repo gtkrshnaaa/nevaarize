@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BRIDGE_FILES = [
     ROOT / "core/src/jit/jit_runtime.cpp",
     ROOT / "core/src/jit/jit_stdlib_bridge.cpp",
+    ROOT / "core/src/jit/jit_json_parser.cpp",
     ROOT / "core/src/jit/jit_system_bridge.cpp",
     ROOT / "core/src/jit/jit_crypto_bridge.cpp",
     ROOT / "core/src/jit/jit_orchestrator_bridge.cpp",
@@ -125,7 +126,7 @@ def main() -> int:
             )
 
         # Scope stack: each entry tracks heap-owning locals, lock guards, and catch context.
-        scopes: list[dict[str, list[str] | int]] = []
+        scopes: list[dict[str, list[str] | int | bool]] = []
 
         def scope_has(key: str) -> bool:
             return any(scope.get(key) for scope in scopes)
@@ -166,7 +167,15 @@ def main() -> int:
                 if ch == "{":
                     prefix = line[:idx]
                     active_catch = 1 if any(scope["catch"] for scope in scopes) else 0
-                    scope = {"heap": [], "lock": [], "catch": active_catch}
+                    is_type_scope = re.search(
+                        r"\b(?:namespace|class|struct|union|enum|extern)\b", prefix
+                    ) is not None
+                    scope = {
+                        "heap": [],
+                        "lock": [],
+                        "catch": active_catch,
+                        "local": not is_type_scope,
+                    }
                     if re.search(r"\bcatch\b", prefix):
                         scope["catch"] = 1
                     scopes.append(scope)
@@ -175,8 +184,8 @@ def main() -> int:
                     if scopes:
                         scopes.pop()
 
-            # Declarations belong to the currently open scope (after braces on this line).
-            if scopes:
+            # Declarations belong to the currently open local scope (after braces on this line).
+            if scopes and scopes[-1]["local"]:
                 decl_text = line[last_open + 1:] if last_open >= 0 else line
                 for match in HEAP_LOCAL_RE.finditer(decl_text):
                     token = match.group(0)
