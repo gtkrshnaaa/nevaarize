@@ -13,10 +13,6 @@ using nevaarize::stdlib::SystemRuntime;
 
 namespace {
 
-void* bridgeString(const std::string& value) {
-    return jit_alloc_string_n(value.data(), static_cast<int64_t>(value.size()));
-}
-
 std::string bridgeStringArg(const char* ptr) {
     const char* data = nullptr;
     size_t length = 0;
@@ -24,11 +20,20 @@ std::string bridgeStringArg(const char* ptr) {
     return std::string(data ? data : "", length);
 }
 
-void* bridgeStringArray(const std::vector<std::string>& values) {
-    void* arr = jit_alloc_typed_array(static_cast<int64_t>(values.size()), 4);
+void* bridgeStringArrayTry(const std::vector<std::string>& values, bool& failed) {
+    void* arr = jit_try_alloc_typed_array(static_cast<int64_t>(values.size()), 4);
+    if (!arr) {
+        failed = true;
+        return nullptr;
+    }
     for (size_t i = 0; i < values.size(); ++i) {
+        void* element = jit_try_alloc_string_copy(values[i].data(), values[i].size());
+        if (!element) {
+            failed = true;
+            return arr;
+        }
         arr = jit_array_set_typed(arr, static_cast<int64_t>(i),
-                                  reinterpret_cast<int64_t>(bridgeString(values[i])), 4);
+                                  reinterpret_cast<int64_t>(element), 4);
     }
     return arr;
 }
@@ -49,13 +54,24 @@ std::vector<std::string> bridgeArrayToStrings(void* arrayPtr) {
     return values;
 }
 
-void mapSetString(void*& map, const char* key, const std::string& value) {
-    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(bridgeString(key)),
-                            reinterpret_cast<int64_t>(bridgeString(value)), 4, 4);
+void mapSetStringTry(void*& map, const char* key, const std::string& value, bool& failed) {
+    void* keyPtr = jit_try_alloc_string_copy(key, std::strlen(key));
+    void* valuePtr = jit_try_alloc_string_copy(value.data(), value.size());
+    if (!keyPtr || !valuePtr) {
+        failed = true;
+        return;
+    }
+    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(keyPtr),
+                            reinterpret_cast<int64_t>(valuePtr), 4, 4);
 }
 
-void mapSetInt(void*& map, const char* key, int64_t value, int64_t type) {
-    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(bridgeString(key)), value, 4, type);
+void mapSetIntTry(void*& map, const char* key, int64_t value, int64_t type, bool& failed) {
+    void* keyPtr = jit_try_alloc_string_copy(key, std::strlen(key));
+    if (!keyPtr) {
+        failed = true;
+        return;
+    }
+    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(keyPtr), value, 4, type);
 }
 
 } // namespace
@@ -67,7 +83,13 @@ extern "C" int64_t jit_sys_file_open(const char* path, int64_t mode) {
 
 extern "C" void* jit_sys_file_read(int64_t handle, int64_t count) {
     JITExecutionGuard guard;
-    return bridgeString(SystemRuntime::instance().fileRead(handle, count));
+    void* packed = nullptr;
+    {
+        std::string text = SystemRuntime::instance().fileRead(handle, count);
+        packed = jit_try_alloc_string_copy(text.data(), text.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" int64_t jit_sys_file_write(int64_t handle, const char* data) {
@@ -112,7 +134,14 @@ extern "C" int64_t jit_sys_is_file(const char* path) {
 
 extern "C" void* jit_sys_list_dir(const char* path) {
     JITExecutionGuard guard;
-    return bridgeStringArray(SystemRuntime::instance().listDir(bridgeStringArg(path)));
+    void* result = nullptr;
+    bool failed = false;
+    {
+        std::vector<std::string> entries = SystemRuntime::instance().listDir(bridgeStringArg(path));
+        result = bridgeStringArrayTry(entries, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating array");
+    return result;
 }
 
 extern "C" int64_t jit_sys_mkdir(const char* path) {
@@ -142,7 +171,13 @@ extern "C" int64_t jit_sys_rename(const char* oldPath, const char* newPath) {
 
 extern "C" void* jit_sys_cwd() {
     JITExecutionGuard guard;
-    return bridgeString(SystemRuntime::instance().cwd());
+    void* packed = nullptr;
+    {
+        std::string path = SystemRuntime::instance().cwd();
+        packed = jit_try_alloc_string_copy(path.data(), path.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" int64_t jit_sys_chdir(const char* path) {
@@ -152,12 +187,25 @@ extern "C" int64_t jit_sys_chdir(const char* path) {
 
 extern "C" void* jit_sys_args() {
     JITExecutionGuard guard;
-    return bridgeStringArray(SystemRuntime::instance().programArgs());
+    void* result = nullptr;
+    bool failed = false;
+    {
+        std::vector<std::string> args = SystemRuntime::instance().programArgs();
+        result = bridgeStringArrayTry(args, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating array");
+    return result;
 }
 
 extern "C" void* jit_sys_env(const char* name) {
     JITExecutionGuard guard;
-    return bridgeString(SystemRuntime::instance().envGet(bridgeStringArg(name)));
+    void* packed = nullptr;
+    {
+        std::string value = SystemRuntime::instance().envGet(bridgeStringArg(name));
+        packed = jit_try_alloc_string_copy(value.data(), value.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" int64_t jit_sys_set_env(const char* name, const char* value) {
@@ -182,13 +230,22 @@ extern "C" void jit_sys_exit(int64_t code) {
 extern "C" void* jit_sys_run_process(const char* program, void* argsPtr,
                                      const char* input, int64_t timeoutMs) {
     JITExecutionGuard guard;
-    ProcessResult result = SystemRuntime::instance().runProcess(
-        bridgeStringArg(program), bridgeArrayToStrings(argsPtr), bridgeStringArg(input), timeoutMs);
-    void* map = jit_alloc_map(4);
-    mapSetInt(map, "exitCode", result.exitCode, 0);
-    mapSetInt(map, "timedOut", result.timedOut ? 1 : 0, 2);
-    mapSetString(map, "stdout", result.stdoutText);
-    mapSetString(map, "stderr", result.stderrText);
+    void* map = nullptr;
+    bool failed = false;
+    {
+        ProcessResult result = SystemRuntime::instance().runProcess(
+            bridgeStringArg(program), bridgeArrayToStrings(argsPtr), bridgeStringArg(input), timeoutMs);
+        map = jit_try_alloc_map(4);
+        if (!map) {
+            failed = true;
+        } else {
+            mapSetIntTry(map, "exitCode", result.exitCode, 0, failed);
+            mapSetIntTry(map, "timedOut", result.timedOut ? 1 : 0, 2, failed);
+            mapSetStringTry(map, "stdout", result.stdoutText, failed);
+            mapSetStringTry(map, "stderr", result.stderrText, failed);
+        }
+    }
+    if (failed || !map) jit_raise_runtime_error("Out of memory while allocating process result");
     return map;
 }
 
@@ -229,7 +286,13 @@ extern "C" int64_t jit_net_send(int64_t handle, const char* data) {
 
 extern "C" void* jit_net_recv(int64_t handle, int64_t maxBytes) {
     JITExecutionGuard guard;
-    return bridgeString(NetRuntime::instance().recvData(handle, maxBytes));
+    void* packed = nullptr;
+    {
+        std::string data = NetRuntime::instance().recvData(handle, maxBytes);
+        packed = jit_try_alloc_string_copy(data.data(), data.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" int64_t jit_net_close(int64_t handle) {
@@ -259,11 +322,20 @@ extern "C" int64_t jit_net_udp_send_to(int64_t handle, const char* host, int64_t
 
 extern "C" void* jit_net_udp_recv_from(int64_t handle, int64_t maxBytes) {
     JITExecutionGuard guard;
-    NetPacket packet = NetRuntime::instance().udpRecvFrom(handle, maxBytes);
-    void* map = jit_alloc_map(3);
-    mapSetString(map, "data", packet.data);
-    mapSetString(map, "host", packet.host);
-    mapSetInt(map, "port", packet.port, 0);
+    void* map = nullptr;
+    bool failed = false;
+    {
+        NetPacket packet = NetRuntime::instance().udpRecvFrom(handle, maxBytes);
+        map = jit_try_alloc_map(3);
+        if (!map) {
+            failed = true;
+        } else {
+            mapSetStringTry(map, "data", packet.data, failed);
+            mapSetStringTry(map, "host", packet.host, failed);
+            mapSetIntTry(map, "port", packet.port, 0, failed);
+        }
+    }
+    if (failed || !map) jit_raise_runtime_error("Out of memory while allocating UDP packet");
     return map;
 }
 

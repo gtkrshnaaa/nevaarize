@@ -10,10 +10,6 @@ using nevaarize::stdlib::OrchestratorStatus;
 
 namespace {
 
-void* bridgeString(const std::string& value) {
-    return jit_alloc_string_n(value.data(), static_cast<int64_t>(value.size()));
-}
-
 std::string bridgeStringArg(const char* ptr) {
     const char* data = nullptr;
     size_t length = 0;
@@ -39,57 +35,83 @@ std::vector<std::string> bridgeArrayToStrings(void* arrayPtr) {
     return values;
 }
 
-void mapSetString(void*& map, const char* key, const std::string& value) {
-    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(bridgeString(key)),
-                            reinterpret_cast<int64_t>(bridgeString(value)), 4, 4);
+void mapSetStringTry(void*& map, const char* key, const std::string& value, bool& failed) {
+    if (failed) return;
+    void* keyPtr = jit_try_alloc_string_copy(key, std::strlen(key));
+    void* valuePtr = jit_try_alloc_string_copy(value.data(), value.size());
+    if (!keyPtr || !valuePtr) {
+        failed = true;
+        return;
+    }
+    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(keyPtr),
+                            reinterpret_cast<int64_t>(valuePtr), 4, 4);
 }
 
-void mapSetInt(void*& map, const char* key, int64_t value) {
-    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(bridgeString(key)), value, 4, 0);
+void mapSetIntTry(void*& map, const char* key, int64_t value, bool& failed) {
+    if (failed) return;
+    void* keyPtr = jit_try_alloc_string_copy(key, std::strlen(key));
+    if (!keyPtr) {
+        failed = true;
+        return;
+    }
+    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
 }
 
-void mapSetBool(void*& map, const char* key, bool value) {
-    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(bridgeString(key)),
-                            value ? 1 : 0, 4, 2);
+void mapSetBoolTry(void*& map, const char* key, bool value, bool& failed) {
+    if (failed) return;
+    void* keyPtr = jit_try_alloc_string_copy(key, std::strlen(key));
+    if (!keyPtr) {
+        failed = true;
+        return;
+    }
+    map = jit_map_set_typed(map, reinterpret_cast<int64_t>(keyPtr), value ? 1 : 0, 4, 2);
 }
 
-void* statusMap(const OrchestratorStatus& status) {
-    void* map = jit_alloc_map(17);
-    mapSetInt(map, "handle", status.handle);
-    mapSetString(map, "state", status.state);
-    mapSetBool(map, "finished", status.finished);
-    mapSetBool(map, "running", status.running);
-    mapSetInt(map, "pid", status.pid);
-    mapSetInt(map, "exitCode", status.exitCode);
-    mapSetInt(map, "signal", status.signal);
-    mapSetBool(map, "timedOut", status.timedOut);
-    mapSetBool(map, "cancelled", status.cancelled);
-    mapSetBool(map, "outputTruncated", status.outputTruncated);
-    mapSetInt(map, "outputDroppedBytes", status.outputDroppedBytes);
-    mapSetInt(map, "stdoutBytes", status.stdoutBytes);
-    mapSetInt(map, "stderrBytes", status.stderrBytes);
-    mapSetInt(map, "stdoutBuffered", status.stdoutBuffered);
-    mapSetInt(map, "stderrBuffered", status.stderrBuffered);
-    mapSetInt(map, "elapsedMs", status.elapsedMs);
-    mapSetString(map, "error", status.error);
+void* statusMapTry(const OrchestratorStatus& status, bool& failed) {
+    void* map = jit_try_alloc_map(17);
+    if (!map) {
+        failed = true;
+        return nullptr;
+    }
+    mapSetIntTry(map, "handle", status.handle, failed);
+    mapSetStringTry(map, "state", status.state, failed);
+    mapSetBoolTry(map, "finished", status.finished, failed);
+    mapSetBoolTry(map, "running", status.running, failed);
+    mapSetIntTry(map, "pid", status.pid, failed);
+    mapSetIntTry(map, "exitCode", status.exitCode, failed);
+    mapSetIntTry(map, "signal", status.signal, failed);
+    mapSetBoolTry(map, "timedOut", status.timedOut, failed);
+    mapSetBoolTry(map, "cancelled", status.cancelled, failed);
+    mapSetBoolTry(map, "outputTruncated", status.outputTruncated, failed);
+    mapSetIntTry(map, "outputDroppedBytes", status.outputDroppedBytes, failed);
+    mapSetIntTry(map, "stdoutBytes", status.stdoutBytes, failed);
+    mapSetIntTry(map, "stderrBytes", status.stderrBytes, failed);
+    mapSetIntTry(map, "stdoutBuffered", status.stdoutBuffered, failed);
+    mapSetIntTry(map, "stderrBuffered", status.stderrBuffered, failed);
+    mapSetIntTry(map, "elapsedMs", status.elapsedMs, failed);
+    mapSetStringTry(map, "error", status.error, failed);
     return map;
 }
 
-void* healthMap(const OrchestratorHealth& health) {
-    void* map = jit_alloc_map(13);
-    mapSetBool(map, "healthy", health.healthy);
-    mapSetInt(map, "activeJobs", health.activeJobs);
-    mapSetInt(map, "runningJobs", health.runningJobs);
-    mapSetInt(map, "openJobs", health.openJobs);
-    mapSetInt(map, "maxJobs", health.maxJobs);
-    mapSetInt(map, "maxOutputBytes", health.maxOutputBytes);
-    mapSetInt(map, "defaultTimeoutMs", health.defaultTimeoutMs);
-    mapSetInt(map, "shutdownGraceMs", health.shutdownGraceMs);
-    mapSetInt(map, "totalStarted", health.totalStarted);
-    mapSetInt(map, "totalFinished", health.totalFinished);
-    mapSetInt(map, "totalTimedOut", health.totalTimedOut);
-    mapSetInt(map, "totalCancelled", health.totalCancelled);
-    mapSetInt(map, "droppedOutputBytes", health.droppedOutputBytes);
+void* healthMapTry(const OrchestratorHealth& health, bool& failed) {
+    void* map = jit_try_alloc_map(13);
+    if (!map) {
+        failed = true;
+        return nullptr;
+    }
+    mapSetBoolTry(map, "healthy", health.healthy, failed);
+    mapSetIntTry(map, "activeJobs", health.activeJobs, failed);
+    mapSetIntTry(map, "runningJobs", health.runningJobs, failed);
+    mapSetIntTry(map, "openJobs", health.openJobs, failed);
+    mapSetIntTry(map, "maxJobs", health.maxJobs, failed);
+    mapSetIntTry(map, "maxOutputBytes", health.maxOutputBytes, failed);
+    mapSetIntTry(map, "defaultTimeoutMs", health.defaultTimeoutMs, failed);
+    mapSetIntTry(map, "shutdownGraceMs", health.shutdownGraceMs, failed);
+    mapSetIntTry(map, "totalStarted", health.totalStarted, failed);
+    mapSetIntTry(map, "totalFinished", health.totalFinished, failed);
+    mapSetIntTry(map, "totalTimedOut", health.totalTimedOut, failed);
+    mapSetIntTry(map, "totalCancelled", health.totalCancelled, failed);
+    mapSetIntTry(map, "droppedOutputBytes", health.droppedOutputBytes, failed);
     return map;
 }
 
@@ -139,22 +161,48 @@ extern "C" int64_t jit_orch_start(int64_t handle) {
 
 extern "C" void* jit_orch_status(int64_t handle) {
     JITExecutionGuard guard;
-    return statusMap(OrchestratorRuntime::instance().status(handle));
+    void* result = nullptr;
+    bool failed = false;
+    {
+        OrchestratorStatus status = OrchestratorRuntime::instance().status(handle);
+        result = statusMapTry(status, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating orchestrator status");
+    return result;
 }
 
 extern "C" void* jit_orch_wait(int64_t handle, int64_t timeoutMs) {
     JITExecutionGuard guard;
-    return statusMap(OrchestratorRuntime::instance().wait(handle, timeoutMs));
+    void* result = nullptr;
+    bool failed = false;
+    {
+        OrchestratorStatus status = OrchestratorRuntime::instance().wait(handle, timeoutMs);
+        result = statusMapTry(status, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating orchestrator status");
+    return result;
 }
 
 extern "C" void* jit_orch_read_stdout(int64_t handle, int64_t maxBytes) {
     JITExecutionGuard guard;
-    return bridgeString(OrchestratorRuntime::instance().readStdout(handle, maxBytes));
+    void* packed = nullptr;
+    {
+        std::string text = OrchestratorRuntime::instance().readStdout(handle, maxBytes);
+        packed = jit_try_alloc_string_copy(text.data(), text.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" void* jit_orch_read_stderr(int64_t handle, int64_t maxBytes) {
     JITExecutionGuard guard;
-    return bridgeString(OrchestratorRuntime::instance().readStderr(handle, maxBytes));
+    void* packed = nullptr;
+    {
+        std::string text = OrchestratorRuntime::instance().readStderr(handle, maxBytes);
+        packed = jit_try_alloc_string_copy(text.data(), text.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" int64_t jit_orch_signal(int64_t handle, int64_t signalNumber) {
@@ -164,7 +212,14 @@ extern "C" int64_t jit_orch_signal(int64_t handle, int64_t signalNumber) {
 
 extern "C" void* jit_orch_cancel(int64_t handle, int64_t graceMs) {
     JITExecutionGuard guard;
-    return statusMap(OrchestratorRuntime::instance().cancel(handle, graceMs));
+    void* result = nullptr;
+    bool failed = false;
+    {
+        OrchestratorStatus status = OrchestratorRuntime::instance().cancel(handle, graceMs);
+        result = statusMapTry(status, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating orchestrator status");
+    return result;
 }
 
 extern "C" int64_t jit_orch_close(int64_t handle) {
@@ -179,5 +234,12 @@ extern "C" int64_t jit_orch_active_count() {
 
 extern "C" void* jit_orch_health() {
     JITExecutionGuard guard;
-    return healthMap(OrchestratorRuntime::instance().health());
+    void* result = nullptr;
+    bool failed = false;
+    {
+        OrchestratorHealth health = OrchestratorRuntime::instance().health();
+        result = healthMapTry(health, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating orchestrator health");
+    return result;
 }

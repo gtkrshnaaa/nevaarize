@@ -545,9 +545,10 @@ extern "C" void* jit_string_view_to_string(int64_t handle) {
     {
         std::string out;
         if (!nevaarize::stdlib::TextViewManager::instance().materialize(handle, out)) {
-            return jit_alloc_string("");
+            result = jit_try_alloc_string_copy("", 0);
+        } else {
+            result = jit_try_alloc_string_copy(out.data(), out.size());
         }
-        result = jit_try_alloc_string_copy(out.data(), out.size());
     }
     if (!result) jit_raise_runtime_error("Out of memory while allocating string");
     return result;
@@ -634,9 +635,10 @@ extern "C" void* jit_buffer_toString(int64_t handle) {
     {
         std::string text;
         if (!nevaarize::stdlib::BufferManager::instance().copyToString(handle, text)) {
-            return jit_alloc_string("");
+            result = jit_try_alloc_string_copy("", 0);
+        } else {
+            result = jit_try_alloc_string_copy(text.data(), text.size());
         }
-        result = jit_try_alloc_string_copy(text.data(), text.size());
     }
     if (!result) jit_raise_runtime_error("Out of memory while allocating string");
     return result;
@@ -801,10 +803,6 @@ static std::string jitStringArg(const char* ptr) {
     return jitExtractStringValue(const_cast<char*>(ptr));
 }
 
-static void* jitAllocStringCopy(const std::string& value) {
-    return jit_alloc_string_n(value.data(), static_cast<int64_t>(value.size()));
-}
-
 extern "C" int64_t jit_harness_listenUnix(void* pathPtr) {
     JITExecutionGuard guard;
     return nevaarize::stdlib::HarnessRuntime::instance().listenUnix(jitExtractStringValue(pathPtr));
@@ -900,37 +898,62 @@ extern "C" int64_t jit_harness_jobStoreInit(void* directoryPtr) {
 extern "C" void* jit_harness_jobStoreSubmit(void* scriptPtr, void* idempotencyKeyPtr,
                                             int64_t timeoutMs) {
     JITExecutionGuard guard;
-    std::string result = nevaarize::stdlib::JobStore::instance().submit(
-        jitExtractStringValue(scriptPtr),
-        jitExtractStringValue(idempotencyKeyPtr),
-        timeoutMs);
-    return jitAllocStringCopy(result);
+    void* packed = nullptr;
+    {
+        std::string result = nevaarize::stdlib::JobStore::instance().submit(
+            jitExtractStringValue(scriptPtr),
+            jitExtractStringValue(idempotencyKeyPtr),
+            timeoutMs);
+        packed = jit_try_alloc_string_copy(result.data(), result.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" void* jit_harness_jobStoreGet(void* jobIdPtr) {
     JITExecutionGuard guard;
-    std::string result = nevaarize::stdlib::JobStore::instance().get(
-        jitExtractStringValue(jobIdPtr));
-    return jitAllocStringCopy(result);
+    void* packed = nullptr;
+    {
+        std::string result = nevaarize::stdlib::JobStore::instance().get(
+            jitExtractStringValue(jobIdPtr));
+        packed = jit_try_alloc_string_copy(result.data(), result.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" void* jit_harness_jobStoreList(int64_t limit, int64_t offset) {
     JITExecutionGuard guard;
-    std::string result = nevaarize::stdlib::JobStore::instance().list(limit, offset);
-    return jitAllocStringCopy(result);
+    void* packed = nullptr;
+    {
+        std::string result = nevaarize::stdlib::JobStore::instance().list(limit, offset);
+        packed = jit_try_alloc_string_copy(result.data(), result.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" void* jit_harness_jobStoreCancel(void* jobIdPtr, int64_t graceMs) {
     JITExecutionGuard guard;
-    std::string result = nevaarize::stdlib::JobStore::instance().cancel(
-        jitExtractStringValue(jobIdPtr), graceMs);
-    return jitAllocStringCopy(result);
+    void* packed = nullptr;
+    {
+        std::string result = nevaarize::stdlib::JobStore::instance().cancel(
+            jitExtractStringValue(jobIdPtr), graceMs);
+        packed = jit_try_alloc_string_copy(result.data(), result.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" void* jit_harness_jobStoreHealth() {
     JITExecutionGuard guard;
-    std::string result = nevaarize::stdlib::JobStore::instance().health();
-    return jitAllocStringCopy(result);
+    void* packed = nullptr;
+    {
+        std::string result = nevaarize::stdlib::JobStore::instance().health();
+        packed = jit_try_alloc_string_copy(result.data(), result.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool& failed);
@@ -1132,14 +1155,19 @@ extern "C" void* jit_alloc_string(const char* s);
 
 extern "C" void* jit_time_format(const char* fmtPtr) {
     JITExecutionGuard guard;
-    std::string fmt = jitStringArg(fmtPtr);
-    if (fmt.empty()) fmt = "%Y-%m-%d %H:%M:%S";
-    auto now = std::chrono::system_clock::now();
-    std::time_t t = std::chrono::system_clock::to_time_t(now);
-    std::tm tmBuf{};
-    localtime_r(&t, &tmBuf);
-    std::string formatted = nevaarize::time_format::formatTm(tmBuf, fmt.c_str());
-    return jitAllocStringCopy(formatted);
+    void* packed = nullptr;
+    {
+        std::string fmt = jitStringArg(fmtPtr);
+        if (fmt.empty()) fmt = "%Y-%m-%d %H:%M:%S";
+        auto now = std::chrono::system_clock::now();
+        std::time_t t = std::chrono::system_clock::to_time_t(now);
+        std::tm tmBuf{};
+        localtime_r(&t, &tmBuf);
+        std::string formatted = nevaarize::time_format::formatTm(tmBuf, fmt.c_str());
+        packed = jit_try_alloc_string_copy(formatted.data(), formatted.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" int64_t jit_time_parse_iso8601(const char* textPtr) {
@@ -1149,7 +1177,13 @@ extern "C" int64_t jit_time_parse_iso8601(const char* textPtr) {
 
 extern "C" void* jit_time_format_iso8601(int64_t epochMs) {
     JITExecutionGuard guard;
-    return jitAllocStringCopy(nevaarize::stdlib::formatIso8601UtcMillis(epochMs));
+    void* packed = nullptr;
+    {
+        std::string formatted = nevaarize::stdlib::formatIso8601UtcMillis(epochMs);
+        packed = jit_try_alloc_string_copy(formatted.data(), formatted.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
 }
 
 extern "C" int64_t jit_time_part(int64_t partId) {
@@ -2996,16 +3030,22 @@ extern "C" void* jit_ai_softmax(void* aPtr) {
     double maxVal = jit_get_array_num(a, 0);
     for (int64_t i = 1; i < a->size; ++i) maxVal = std::max(maxVal, jit_get_array_num(a, i));
     double sum = 0.0;
-    std::vector<double> exps(a->size);
-    for (int64_t i = 0; i < a->size; ++i) {
-        exps[i] = std::exp(jit_get_array_num(a, i) - maxVal);
-        sum += exps[i];
+    void* resPtr = nullptr;
+    {
+        std::vector<double> exps(a->size);
+        for (int64_t i = 0; i < a->size; ++i) {
+            exps[i] = std::exp(jit_get_array_num(a, i) - maxVal);
+            sum += exps[i];
+        }
+        resPtr = jit_try_alloc_typed_array(a->size, 1);
+        if (resPtr) {
+            JITArray* res = jit_array_from_data_checked(resPtr);
+            for (int64_t i = 0; i < a->size; ++i) {
+                jit_set_array_float(res, i, sum > 0.0 ? (exps[i] / sum) : 0.0);
+            }
+        }
     }
-    void* resPtr = jit_alloc_typed_array(a->size, 1);
-    JITArray* res = jit_array_from_data_checked(resPtr);
-    for (int64_t i = 0; i < a->size; ++i) {
-        jit_set_array_float(res, i, sum > 0.0 ? (exps[i] / sum) : 0.0);
-    }
+    if (!resPtr) jit_raise_runtime_error("Out of memory while allocating array");
     return resPtr;
 }
 
@@ -3080,38 +3120,57 @@ extern "C" void* jit_ai_predict(int64_t modelId, void* inputPtr) {
         void* firstElem = reinterpret_cast<void*>(inArr->data[0]);
         JITArray* checkSub = jitRequireArray(firstElem);
         if (checkSub->magic == JIT_ARRAY_MAGIC) {
-            void* batchOutPtr = jit_alloc_typed_array(inArr->size, 5);
-            JITArray* batchOut = jit_array_from_data_checked(batchOutPtr);
-            for (int64_t b = 0; b < inArr->size; ++b) {
-                void* subPtr = reinterpret_cast<void*>(jit_array_load_value(inArr, b));
-                if (!subPtr) continue;
-                JITArray* subArr = jitRequireArray(subPtr);
-                std::vector<float> sample(subArr->size);
-                for (int64_t i = 0; i < subArr->size; ++i) {
-                    sample[i] = static_cast<float>(jit_get_array_num(subArr, i));
+            void* batchOutPtr = nullptr;
+            bool oom = false;
+            {
+                batchOutPtr = jit_try_alloc_typed_array(inArr->size, 5);
+                if (!batchOutPtr) {
+                    oom = true;
+                } else {
+                    JITArray* batchOut = jit_array_from_data_checked(batchOutPtr);
+                    for (int64_t b = 0; b < inArr->size; ++b) {
+                        void* subPtr = reinterpret_cast<void*>(jit_array_load_value(inArr, b));
+                        if (!subPtr) continue;
+                        JITArray* subArr = jitRequireArray(subPtr);
+                        std::vector<float> sample(subArr->size);
+                        for (int64_t i = 0; i < subArr->size; ++i) {
+                            sample[i] = static_cast<float>(jit_get_array_num(subArr, i));
+                        }
+                        auto out = it->second->predict(sample);
+                        void* rowOutPtr = jit_try_alloc_typed_array(out.size(), 1);
+                        if (!rowOutPtr) {
+                            oom = true;
+                            break;
+                        }
+                        JITArray* rowOut = jit_array_from_data_checked(rowOutPtr);
+                        for (size_t i = 0; i < out.size(); ++i) {
+                            jit_set_array_float(rowOut, i, static_cast<double>(out[i]));
+                        }
+                        batchOut->data[b] = reinterpret_cast<int64_t>(rowOutPtr);
+                    }
                 }
-                auto out = it->second->predict(sample);
-                void* rowOutPtr = jit_alloc_typed_array(out.size(), 1);
-                JITArray* rowOut = jit_array_from_data_checked(rowOutPtr);
-                for (size_t i = 0; i < out.size(); ++i) {
-                    jit_set_array_float(rowOut, i, static_cast<double>(out[i]));
-                }
-                batchOut->data[b] = reinterpret_cast<int64_t>(rowOutPtr);
             }
+            if (oom) jit_raise_runtime_error("Out of memory while allocating array");
             return batchOutPtr;
         }
     }
 
-    std::vector<float> input(inArr->size);
-    for (int64_t i = 0; i < inArr->size; ++i) {
-        input[i] = static_cast<float>(jit_get_array_num(inArr, i));
+    void* outArrPtr = nullptr;
+    {
+        std::vector<float> input(inArr->size);
+        for (int64_t i = 0; i < inArr->size; ++i) {
+            input[i] = static_cast<float>(jit_get_array_num(inArr, i));
+        }
+        auto output = it->second->predict(input);
+        outArrPtr = jit_try_alloc_typed_array(output.size(), 1);
+        if (outArrPtr) {
+            JITArray* outArr = jit_array_from_data_checked(outArrPtr);
+            for (size_t i = 0; i < output.size(); ++i) {
+                jit_set_array_float(outArr, i, static_cast<double>(output[i]));
+            }
+        }
     }
-    auto output = it->second->predict(input);
-    void* outArrPtr = jit_alloc_typed_array(output.size(), 1);
-    JITArray* outArr = jit_array_from_data_checked(outArrPtr);
-    for (size_t i = 0; i < output.size(); ++i) {
-        jit_set_array_float(outArr, i, static_cast<double>(output[i]));
-    }
+    if (!outArrPtr) jit_raise_runtime_error("Out of memory while allocating array");
     return outArrPtr;
 }
 
@@ -3449,27 +3508,33 @@ extern "C" void* jit_ai_flatten(void* arrPtr) {
     JITExecutionGuard guard;
     if (!arrPtr) return jit_alloc_typed_array(0, 1);
     JITArray* rootArr = jitRequireArray(arrPtr);
-    std::vector<double> flattened;
-    std::function<void(void*)> recurse = [&](void* ptr) {
-        if (!ptr) return;
-        JITArray* arr = (ptr == arrPtr) ? rootArr : jit_array_from_data_checked(ptr);
-        if (!arr) return;
-        if (arr->elemType == 5) {
-            for (int64_t i = 0; i < arr->size; ++i) {
-                recurse(reinterpret_cast<void*>(jit_array_load_value(arr, i)));
+    void* resPtr = nullptr;
+    {
+        std::vector<double> flattened;
+        std::function<void(void*)> recurse = [&](void* ptr) {
+            if (!ptr) return;
+            JITArray* arr = (ptr == arrPtr) ? rootArr : jit_array_from_data_checked(ptr);
+            if (!arr) return;
+            if (arr->elemType == 5) {
+                for (int64_t i = 0; i < arr->size; ++i) {
+                    recurse(reinterpret_cast<void*>(jit_array_load_value(arr, i)));
+                }
+            } else {
+                for (int64_t i = 0; i < arr->size; ++i) {
+                    flattened.push_back(jit_get_array_num(arr, i));
+                }
             }
-        } else {
-            for (int64_t i = 0; i < arr->size; ++i) {
-                flattened.push_back(jit_get_array_num(arr, i));
+        };
+        recurse(arrPtr);
+        resPtr = jit_try_alloc_typed_array(flattened.size(), 1);
+        if (resPtr) {
+            JITArray* res = jit_array_from_data_checked(resPtr);
+            for (size_t i = 0; i < flattened.size(); ++i) {
+                jit_set_array_float(res, i, flattened[i]);
             }
         }
-    };
-    recurse(arrPtr);
-    void* resPtr = jit_alloc_typed_array(flattened.size(), 1);
-    JITArray* res = jit_array_from_data_checked(resPtr);
-    for (size_t i = 0; i < flattened.size(); ++i) {
-        jit_set_array_float(res, i, flattened[i]);
     }
+    if (!resPtr) jit_raise_runtime_error("Out of memory while allocating array");
     return resPtr;
 }
 
@@ -3510,8 +3575,11 @@ extern "C" void* jit_ai_embedding(void* tablePtr, int64_t tokenIdx, int64_t embe
     JITExecutionGuard guard;
     if (!tablePtr || embedDim <= 0) return jit_alloc_typed_array(0, 1);
     JITArray* table = jitRequireArray(tablePtr);
+    if (tokenIdx < 0 || embedDim > table->size ||
+        tokenIdx > (table->size - embedDim) / embedDim) {
+        return jit_alloc_typed_array(0, 1);
+    }
     int64_t offset = tokenIdx * embedDim;
-    if (offset < 0 || offset + embedDim > table->size) return jit_alloc_typed_array(0, 1);
     void* resPtr = jit_alloc_typed_array(embedDim, 1);
     JITArray* res = jit_array_from_data_checked(resPtr);
     for (int64_t i = 0; i < embedDim; ++i) {
@@ -3525,23 +3593,30 @@ extern "C" void* jit_ai_top_k(void* logitsPtr, int64_t k) {
     if (!logitsPtr || k <= 0) return jit_alloc_typed_array(0, 0);
     JITArray* arr = jitRequireArray(logitsPtr);
     if (k > arr->size) k = arr->size;
-    std::vector<int64_t> indices(arr->size);
-    std::iota(indices.begin(), indices.end(), 0);
-    std::partial_sort(indices.begin(), indices.begin() + k, indices.end(),
-        [&arr](int64_t a, int64_t b) {
-            return jit_get_array_num(arr, a) > jit_get_array_num(arr, b);
-        });
-    void* resPtr = jit_alloc_typed_array(k, 0);
-    JITArray* res = jit_array_from_data_checked(resPtr);
-    for (int64_t i = 0; i < k; ++i) {
-        res->data[i] = indices[i];
+    void* resPtr = nullptr;
+    {
+        std::vector<int64_t> indices(arr->size);
+        std::iota(indices.begin(), indices.end(), 0);
+        std::partial_sort(indices.begin(), indices.begin() + k, indices.end(),
+            [&arr](int64_t a, int64_t b) {
+                return jit_get_array_num(arr, a) > jit_get_array_num(arr, b);
+            });
+        resPtr = jit_try_alloc_typed_array(k, 0);
+        if (resPtr) {
+            JITArray* res = jit_array_from_data_checked(resPtr);
+            for (int64_t i = 0; i < k; ++i) {
+                res->data[i] = indices[i];
+            }
+        }
     }
+    if (!resPtr) jit_raise_runtime_error("Out of memory while allocating array");
     return resPtr;
 }
 
 extern "C" void* jit_ai_xavier_init(int64_t fanIn, int64_t fanOut) {
     JITExecutionGuard guard;
     if (fanIn <= 0 || fanOut <= 0) return jit_alloc_typed_array(0, 1);
+    if (fanIn > (1ll << 40) / fanOut) jit_raise_runtime_error("Tensor shape overflows addressable memory");
     int64_t sz = fanIn * fanOut;
     double stddev = std::sqrt(2.0 / static_cast<double>(fanIn + fanOut));
     static std::random_device rd;
@@ -3558,6 +3633,7 @@ extern "C" void* jit_ai_xavier_init(int64_t fanIn, int64_t fanOut) {
 extern "C" void* jit_ai_he_init(int64_t fanIn, int64_t fanOut) {
     JITExecutionGuard guard;
     if (fanIn <= 0 || fanOut <= 0) return jit_alloc_typed_array(0, 1);
+    if (fanIn > (1ll << 40) / fanOut) jit_raise_runtime_error("Tensor shape overflows addressable memory");
     int64_t sz = fanIn * fanOut;
     double stddev = std::sqrt(2.0 / static_cast<double>(fanIn));
     static std::random_device rd;
@@ -4822,25 +4898,54 @@ extern "C" void* jit_http_stringify(void* mapPtr) {
     return jit_json_stringify(reinterpret_cast<int64_t>(mapPtr));
 }
 
-static void* jitHttpClientResponseMap(const nevaarize::stdlib::HTTPClientResponse& response) {
-    void* map = jit_alloc_map(5);
-    map = jitHttpMapSetStringKey(map, "status", response.statusCode, 0);
+static void* jitHttpMapSetKeyTry(void* map, const char* key, int64_t value,
+                                   int64_t valueType, bool& failed) {
+    void* keyPtr = jit_try_alloc_string_copy(key, std::strlen(key));
+    if (!keyPtr) {
+        failed = true;
+        return map;
+    }
+    return jit_map_set_typed(map, reinterpret_cast<int64_t>(keyPtr), value, 4, valueType);
+}
+
+static void* jitHttpMapSetStringTry(void* map, const char* key, const std::string& value,
+                                    bool& failed) {
+    void* valuePtr = jit_try_alloc_string_copy(value.data(), value.size());
+    if (!valuePtr) {
+        failed = true;
+        return map;
+    }
+    return jitHttpMapSetKeyTry(map, key, reinterpret_cast<int64_t>(valuePtr), 4, failed);
+}
+
+static void* jitHttpClientResponseMapTry(const nevaarize::stdlib::HTTPClientResponse& response,
+                                         bool& failed) {
+    void* map = jit_try_alloc_map(5);
+    if (!map) {
+        failed = true;
+        return nullptr;
+    }
+    map = jitHttpMapSetKeyTry(map, "status", response.statusCode, 0, failed);
+    if (failed) return map;
     std::string statusText = response.statusText.empty()
         ? std::string(response.statusCode > 0 ? "" : "Error")
         : response.statusText;
-    map = jitHttpMapSetStringKey(map, "statusText",
-                                  reinterpret_cast<int64_t>(jitAllocStringCopy(statusText)), 4);
-    map = jitHttpMapSetStringKey(map, "body",
-                                  reinterpret_cast<int64_t>(jitAllocStringCopy(response.body)), 4);
-    map = jitHttpMapSetStringKey(map, "error",
-                                  reinterpret_cast<int64_t>(jitAllocStringCopy(response.error)), 4);
-    void* headersMap = jit_alloc_map(static_cast<int64_t>(response.headers.size()));
-    for (const auto& [name, value] : response.headers) {
-        headersMap = jitHttpMapSetStringKey(headersMap, name.c_str(),
-                                            reinterpret_cast<int64_t>(jitAllocStringCopy(value)), 4);
+    map = jitHttpMapSetStringTry(map, "statusText", statusText, failed);
+    if (failed) return map;
+    map = jitHttpMapSetStringTry(map, "body", response.body, failed);
+    if (failed) return map;
+    map = jitHttpMapSetStringTry(map, "error", response.error, failed);
+    if (failed) return map;
+    void* headersMap = jit_try_alloc_map(static_cast<int64_t>(response.headers.size()));
+    if (!headersMap) {
+        failed = true;
+        return map;
     }
-    map = jitHttpMapSetStringKey(map, "headers",
-                                  reinterpret_cast<int64_t>(headersMap), 6);
+    for (const auto& [name, value] : response.headers) {
+        headersMap = jitHttpMapSetStringTry(headersMap, name.c_str(), value, failed);
+        if (failed) return map;
+    }
+    map = jitHttpMapSetKeyTry(map, "headers", reinterpret_cast<int64_t>(headersMap), 6, failed);
     return map;
 }
 
@@ -4848,9 +4953,15 @@ extern "C" void* jit_http_request(void* methodPtr, void* urlPtr, void* headersPt
                                   void* bodyPtr, int64_t timeoutMs) {
     JITExecutionGuard guard;
     if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
-        nevaarize::stdlib::HTTPClientResponse denied;
-        denied.error = "Network capability denied";
-        return jitHttpClientResponseMap(denied);
+        void* result = nullptr;
+        bool failed = false;
+        {
+            nevaarize::stdlib::HTTPClientResponse denied;
+            denied.error = "Network capability denied";
+            result = jitHttpClientResponseMapTry(denied, failed);
+        }
+        if (failed || !result) jit_raise_runtime_error("Out of memory while allocating HTTP response");
+        return result;
     }
     JITMap* headersMap = nullptr;
     if (headersPtr) {
@@ -4866,46 +4977,64 @@ extern "C" void* jit_http_request(void* methodPtr, void* urlPtr, void* headersPt
             }
         }
     }
-    std::string method = methodPtr ? jitStringArg(static_cast<const char*>(methodPtr)) : "GET";
-    std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
-    std::string body = bodyPtr ? jitStringArg(static_cast<const char*>(bodyPtr)) : "";
-    std::unordered_map<std::string, std::string> headers;
-    if (headersMap) {
-        for (int64_t i = 0; i < headersMap->capacity; ++i) {
-            const JITMapEntry& entry = headersMap->entries[i];
-            if (entry.state != 1) continue;
-            headers[jitHttpExtractString(entry.key)] = jitHttpExtractString(entry.value);
+    void* result = nullptr;
+    bool failed = false;
+    {
+        std::string method = methodPtr ? jitStringArg(static_cast<const char*>(methodPtr)) : "GET";
+        std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
+        std::string body = bodyPtr ? jitStringArg(static_cast<const char*>(bodyPtr)) : "";
+        std::unordered_map<std::string, std::string> headers;
+        if (headersMap) {
+            for (int64_t i = 0; i < headersMap->capacity; ++i) {
+                const JITMapEntry& entry = headersMap->entries[i];
+                if (entry.state != 1) continue;
+                headers[jitHttpExtractString(entry.key)] = jitHttpExtractString(entry.value);
+            }
         }
+        auto response = nevaarize::stdlib::httpClientRequest(method, url, headers, body, timeoutMs);
+        result = jitHttpClientResponseMapTry(response, failed);
     }
-    auto response = nevaarize::stdlib::httpClientRequest(method, url, headers, body, timeoutMs);
-    return jitHttpClientResponseMap(response);
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating HTTP response");
+    return result;
 }
 
 extern "C" void* jit_http_get(void* urlPtr) {
     JITExecutionGuard guard;
-    std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
-    std::unordered_map<std::string, std::string> headers;
-    auto response = nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)
-        ? nevaarize::stdlib::httpClientRequest("GET", url, headers, "", 0)
-        : nevaarize::stdlib::HTTPClientResponse{};
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
-        response.error = "Network capability denied";
+    void* result = nullptr;
+    bool failed = false;
+    {
+        std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
+        std::unordered_map<std::string, std::string> headers;
+        auto response = nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)
+            ? nevaarize::stdlib::httpClientRequest("GET", url, headers, "", 0)
+            : nevaarize::stdlib::HTTPClientResponse{};
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+            response.error = "Network capability denied";
+        }
+        result = jitHttpClientResponseMapTry(response, failed);
     }
-    return jitHttpClientResponseMap(response);
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating HTTP response");
+    return result;
 }
 
 extern "C" void* jit_http_post(void* urlPtr, void* bodyPtr, void* contentTypePtr) {
     JITExecutionGuard guard;
-    std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
-    std::string body = bodyPtr ? jitStringArg(static_cast<const char*>(bodyPtr)) : "";
-    std::string contentType = contentTypePtr ? jitStringArg(static_cast<const char*>(contentTypePtr)) : "application/json";
-    std::unordered_map<std::string, std::string> headers;
-    if (!contentType.empty()) headers["Content-Type"] = contentType;
-    auto response = nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)
-        ? nevaarize::stdlib::httpClientRequest("POST", url, headers, body, 0)
-        : nevaarize::stdlib::HTTPClientResponse{};
-    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
-        response.error = "Network capability denied";
+    void* result = nullptr;
+    bool failed = false;
+    {
+        std::string url = urlPtr ? jitStringArg(static_cast<const char*>(urlPtr)) : "";
+        std::string body = bodyPtr ? jitStringArg(static_cast<const char*>(bodyPtr)) : "";
+        std::string contentType = contentTypePtr ? jitStringArg(static_cast<const char*>(contentTypePtr)) : "application/json";
+        std::unordered_map<std::string, std::string> headers;
+        if (!contentType.empty()) headers["Content-Type"] = contentType;
+        auto response = nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)
+            ? nevaarize::stdlib::httpClientRequest("POST", url, headers, body, 0)
+            : nevaarize::stdlib::HTTPClientResponse{};
+        if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+            response.error = "Network capability denied";
+        }
+        result = jitHttpClientResponseMapTry(response, failed);
     }
-    return jitHttpClientResponseMap(response);
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating HTTP response");
+    return result;
 }

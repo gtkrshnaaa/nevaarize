@@ -275,6 +275,10 @@ private:
 
     JITValueResult parseString() {
         ++pos; // opening quote
+        void* allocated = nullptr;
+        bool allocationFailed = false;
+        bool terminated = false;
+        {
         std::string result;
         size_t chunkStart = pos;
         while (pos < size) {
@@ -282,9 +286,10 @@ private:
             if (c == '"') {
                 if (pos > chunkStart) result.append(source + chunkStart, pos - chunkStart);
                 ++pos;
-                void* str = jit_alloc_string_n(result.empty() ? nullptr : result.data(),
-                                               static_cast<int64_t>(result.size()));
-                return {str, 4};
+                allocated = jit_try_alloc_string_copy(result.empty() ? "" : result.data(), result.size());
+                allocationFailed = (allocated == nullptr);
+                terminated = true;
+                break;
             }
             if (c < 0x20) {
                 fail("unescaped control character in string");
@@ -380,8 +385,15 @@ private:
             }
             pos += seqLen;
         }
-        fail("unterminated string");
-        return failedResult();
+        } // end string buffer scope
+        if (allocationFailed) {
+            jit_raise_runtime_error("Out of memory while allocating JSON string");
+        }
+        if (!terminated) {
+            fail("unterminated string");
+            return failedResult();
+        }
+        return {allocated, 4};
     }
 
     JITValueResult parseNumber() {

@@ -1,0 +1,78 @@
+// EXPECT_EXACT_OUT:
+// | [PASS] bridge-hardening
+
+import stdlib ai as nn
+import stdlib buffer as b
+import stdlib csv as csv
+import stdlib json as j
+import stdlib orchestrator as orch
+import stdlib string as s
+import stdlib system as sys
+import stdlib time as t
+
+failures = 0
+caught = 0
+
+source = "0123456789-0123456789-0123456789-0123456789"
+if (s.replace(source, "0123456789", "abcdefghij") != "abcdefghij-abcdefghij-abcdefghij-abcdefghij") { failures = failures + 1 }
+if (s.join(["alpha", "beta", "gamma"], "|") != "alpha|beta|gamma") { failures = failures + 1 }
+parts = s.split("a,b,,c", ",")
+if (len(parts) != 4 or parts[2] != "") { failures = failures + 1 }
+if (s.trim("  padded  ") != "padded") { failures = failures + 1 }
+view = s.viewRoot(source)
+if (s.viewLength(view) != 43) { failures = failures + 1 }
+slice = s.viewSlice(view, 0, 10)
+if (s.viewToString(slice) != "0123456789") { failures = failures + 1 }
+s.viewFree(slice)
+s.viewFree(view)
+
+buf = b.create(8)
+b.append(buf, "hello")
+b.appendInt(buf, 42)
+if (b.toString(buf) != "hello42") { failures = failures + 1 }
+b.free(buf)
+
+doc = j.ParseJSONString("{\"b\": [1, 2, \"x\\n\"], \"a\": true}")
+rendered = j.Stringify(doc)
+if (j.Stringify(j.ParseJSONString(rendered)) != rendered) { failures = failures + 1 }
+if (j.IsValid("{\"a\":1}") != 1) { failures = failures + 1 }
+if (j.IsValid("{broken") != 0) { failures = failures + 1 }
+token = j.ScanToken("{\"a\":1}", 0)
+if (type(token) != 6) { failures = failures + 1 }
+
+rows = csv.ParseCSVString("a,b\n\"x\ny\",2\n")
+if (len(rows) != 2 or rows[1][0] != "x\ny") { failures = failures + 1 }
+
+if (t.formatIso8601(0) != "1970-01-01T00:00:00.000Z") { failures = failures + 1 }
+if (t.parseIso8601("2026-12-18T14:00:00.123Z") != 1797602400123) { failures = failures + 1 }
+if (len(t.format("%Y-%m-%d")) != 10) { failures = failures + 1 }
+if (len(sys.cwd()) == 0) { failures = failures + 1 }
+if (len(sys.listDir(".")) == 0) { failures = failures + 1 }
+if (type(sys.args()) != 5) { failures = failures + 1 }
+
+if (!orch.health()["healthy"]) { failures = failures + 1 }
+if (orch.status(-1)["state"] != "invalid") { failures = failures + 1 }
+
+if (len(nn.Softmax([1.0, 2.0, 3.0])) != 3) { failures = failures + 1 }
+if (len(nn.Flatten([[1.0, 2.0], [3.0, 4.0]])) != 4) { failures = failures + 1 }
+top = nn.TopK([0.1, 0.9, 0.5], 2)
+if (len(top) != 2 or top[0] != 1) { failures = failures + 1 }
+if (len(nn.XavierInit(2, 2)) != 4) { failures = failures + 1 }
+if (len(nn.HeInit(2, 2)) != 4) { failures = failures + 1 }
+try {
+    badX = nn.XavierInit(2305843009213693952, 16)
+} catch (err) {
+    caught = caught + 1
+}
+try {
+    badH = nn.HeInit(2305843009213693952, 16)
+} catch (err) {
+    caught = caught + 1
+}
+if (caught != 2) { failures = failures + 1 }
+
+if (failures == 0) {
+    print("[PASS] bridge-hardening")
+} else {
+    print("[FAIL] bridge-hardening", failures, caught)
+}

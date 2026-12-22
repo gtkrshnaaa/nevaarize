@@ -28,11 +28,17 @@ from run_stability import (  # noqa: E402
     RESOURCE,
 )
 
+BRIDGE_FIXTURE = ROOT / "tests" / "torture" / "bridge_hardening_torture.nva"
 SWEEP_FIXTURES = [
     *[VALID / name for name in VALID_MARKERS],
     RESOURCE / "01-oom-catch.nva",
+    BRIDGE_FIXTURE,
 ]
-EXPECTED_MARKERS = {**VALID_MARKERS, "01-oom-catch.nva": "[PASS] stability-resource-catch"}
+EXPECTED_MARKERS = {
+    **VALID_MARKERS,
+    "01-oom-catch.nva": "[PASS] stability-resource-catch",
+    BRIDGE_FIXTURE.name: "[PASS] bridge-hardening",
+}
 
 
 def run_fixture(

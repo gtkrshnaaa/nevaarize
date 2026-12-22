@@ -18,6 +18,7 @@ BRIDGE_FILES = [
     ROOT / "core/src/jit/jit_stdlib_bridge.cpp",
     ROOT / "core/src/jit/jit_system_bridge.cpp",
     ROOT / "core/src/jit/jit_crypto_bridge.cpp",
+    ROOT / "core/src/jit/jit_orchestrator_bridge.cpp",
 ]
 
 RAISE_RE = re.compile(
