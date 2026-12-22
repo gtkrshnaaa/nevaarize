@@ -1,0 +1,61 @@
+// EXPECT_EXACT_OUT:
+// | pushForward=500000:0:499999
+// | pushBackward=500000:1:500000
+// | stringForward=01234
+// | stringBackward=12345
+// | constBackward=ababababab
+// | structReverse=15:5
+
+limit = 500000
+i = 0
+arrForward = []
+while (i < limit) {
+    arrForward.push(i)
+    i = i + 1
+}
+print("pushForward=" + str(len(arrForward)) + ":" + str(arrForward[0]) + ":" + str(arrForward[499999]))
+
+i = 0
+arrBackward = []
+while (i < limit) {
+    i = i + 1
+    arrBackward.push(i)
+}
+print("pushBackward=" + str(len(arrBackward)) + ":" + str(arrBackward[0]) + ":" + str(arrBackward[499999]))
+
+small = 5
+i = 0
+sForward = ""
+while (i < small) {
+    sForward = sForward + i
+    i = i + 1
+}
+print("stringForward=" + sForward)
+
+i = 0
+sBackward = ""
+while (i < small) {
+    i = i + 1
+    sBackward = sBackward + i
+}
+print("stringBackward=" + sBackward)
+
+i = 0
+sConst = ""
+part = "ab"
+while (i < small) {
+    i = i + 1
+    sConst = sConst + part
+}
+print("constBackward=" + sConst)
+
+struct Box { val }
+box = Box(0)
+i = 0
+total = 0
+while (i < small) {
+    i = i + 1
+    box.val = i
+    total = total + box.val
+}
+print("structReverse=" + str(total) + ":" + str(box.val))

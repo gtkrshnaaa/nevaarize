@@ -1494,13 +1494,20 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             if (bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2) {
                 NodeIndex pushIdx = INVALID_NODE;
                 NodeIndex incIdx = INVALID_NODE;
-                for (NodeIndex ch : bodyNode.children) {
+                size_t pushPos = 0;
+                size_t incPos = 0;
+                for (size_t childPos = 0; childPos < bodyNode.children.size(); ++childPos) {
+                    NodeIndex ch = bodyNode.children[childPos];
                     const ASTNode& cn = ast.get(ch);
                     if (cn.type == NodeType::VAR_ASSIGN && cn.name == pinnedCounter) {
                         incIdx = ch;
+                        incPos = childPos;
                     } else if (cn.type == NodeType::EXPR_STMT && cn.left != INVALID_NODE) {
                         const ASTNode& maybeCall = ast.get(cn.left);
-                        if (maybeCall.type == NodeType::CALL) pushIdx = ch;
+                        if (maybeCall.type == NodeType::CALL) {
+                            pushIdx = ch;
+                            pushPos = childPos;
+                        }
                     }
                 }
                 bool incOk = false;
@@ -1520,7 +1527,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                         }
                     }
                 }
-                if (incOk && pushIdx != INVALID_NODE && pushIdx != incIdx) {
+                if (incOk && pushIdx != INVALID_NODE && pushIdx != incIdx && pushPos < incPos) {
                     const ASTNode& stmtNode = ast.get(pushIdx);
                     const ASTNode& callNode = ast.get(stmtNode.left);
                     if (callNode.left != INVALID_NODE && callNode.children.size() == 1) {
@@ -1671,11 +1678,15 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             bool foundCounter = false;
             bool foundSingle = false;
             bool foundGeneric = false;
+            bool genericReadsCounter = false;
+            size_t counterPos = 0;
+            size_t genericPos = 0;
             std::string strVar;
             uint8_t strChar = 0;
             std::string genericVar;
             NodeIndex genericRhsIdx = INVALID_NODE;
-            for (NodeIndex ch : bodyNode.children) {
+            for (size_t childPos = 0; childPos < bodyNode.children.size(); ++childPos) {
+                NodeIndex ch = bodyNode.children[childPos];
                 const ASTNode& stmt = ast.get(ch);
                 if (stmt.type != NodeType::VAR_ASSIGN || stmt.left == INVALID_NODE) continue;
                 const ASTNode& rhs = ast.get(stmt.left);
@@ -1690,6 +1701,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     if ((a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
                         (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a))) {
                         foundCounter = true;
+                        counterPos = childPos;
                     }
                 } else {
                     const ASTNode& a = ast.get(rhs.left);
@@ -1704,11 +1716,15 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                             } else {
                                 genericVar = stmt.name;
                                 genericRhsIdx = rhs.right;
+                                genericReadsCounter = astNodeReferencesName(ast, rhs.right, pinnedCounter);
+                                genericPos = childPos;
                                 foundGeneric = true;
                             }
                         } else if (!astNodeReferencesName(ast, rhs.right, stmt.name)) {
                             genericVar = stmt.name;
                             genericRhsIdx = rhs.right;
+                            genericReadsCounter = astNodeReferencesName(ast, rhs.right, pinnedCounter);
+                            genericPos = childPos;
                             foundGeneric = true;
                         }
                     }
@@ -1730,6 +1746,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             } else if (foundCounter && foundGeneric && !genericVar.empty() &&
                        genericRhsIdx != INVALID_NODE && scratchFree &&
                        genericVar != pinnedCounter && genericVar != pinnedLimit &&
+                       (!genericReadsCounter || genericPos < counterPos) &&
                        variables.count(genericVar) && !variables[genericVar].isXMMRegister) {
                 fastGenericAppendLoop = true;
                 fastGenericVarName = genericVar;
