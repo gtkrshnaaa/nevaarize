@@ -40,6 +40,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#if defined(__linux__)
+#include <pthread.h>
+#endif
 #include <unordered_set>
 
 namespace nevaarize {
@@ -47,6 +50,20 @@ namespace nevaarize {
 Evaluator::Evaluator() {
     int64_t configured = parseI64Env("NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH", 16384);
     maxCallDepth = configured < 0 ? 0 : configured;
+#if defined(__linux__)
+    pthread_attr_t attr;
+    if (pthread_getattr_np(pthread_self(), &attr) == 0) {
+        void* stackAddr = nullptr;
+        size_t stackSize = 0;
+        if (pthread_attr_getstack(&attr, &stackAddr, &stackSize) == 0 &&
+            stackAddr != nullptr && stackSize > 0) {
+            constexpr size_t kSafetyMargin = 1024 * 1024;
+            uintptr_t low = reinterpret_cast<uintptr_t>(stackAddr);
+            stackGuardLow = low + (stackSize > kSafetyMargin * 2 ? kSafetyMargin : stackSize / 2);
+        }
+        pthread_attr_destroy(&attr);
+    }
+#endif
 }
 
 std::string Evaluator::formatValue(const Value& val) {
@@ -96,6 +113,12 @@ Value Evaluator::invokeFunction(const FunctionDef& fn, const std::vector<Value>&
     if (maxCallDepth > 0 && callDepth >= maxCallDepth) {
         throw RuntimeError("Maximum call stack depth exceeded");
     }
+#if defined(__linux__)
+    if (stackGuardLow != 0 &&
+        reinterpret_cast<uintptr_t>(__builtin_frame_address(0)) <= stackGuardLow) {
+        throw RuntimeError("Maximum call stack depth exceeded");
+    }
+#endif
     callDepth++;
     auto localEnv = std::make_shared<Environment>(fn.closure ? fn.closure : context.globalEnv);
     for (size_t i = 0; i < fn.params.size(); ++i) {
