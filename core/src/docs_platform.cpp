@@ -394,7 +394,7 @@ TEST SUITES
   tests/orchestrator/ 17 lifecycle, signal, timeout, policy, capability, parity checks
   tests/adequacy/     weighted computational adequacy and universality witnesses
   tests/differential/ seeded differential runner across JIT/no-opt/evaluator/IR
-  tests/stability/    118 clustered checks plus soak and fault-injection helpers
+  tests/stability/    134 clustered checks plus soak and fault-injection helpers
   tests/concurrency/  ThreadSanitizer async/sync/HTTP/resolver checks
   tests/backend/      32 HTTP/client/framing/keep-alive, lifecycle, log, metric, crypto checks
   tests/invariants/   GC bridges, longjmp error paths, handle checks, soundness model
@@ -427,7 +427,7 @@ The full pipeline verifies:
 - LSP server: 11/11 checks for framing, initialize capabilities, diagnostics, didChange, local file URI imports, didClose, hover, completion, unknown methods, and shutdown/exit;
 - durable /v1/jobs product API: 33/33 end-to-end service checks;
 - validator 42/42 and orchestrator 17/17 checks;
-- adequacy 100/100 and engine stability 118/118;
+- adequacy 100/100 and engine stability 134/134;
 - backend 32/32, differential 10000/10000, failure injection 10/10 + ASan 4/4;
 - TSan 6/6, GC bridge audit 84 guarded entrypoints, longjmp audit 245 raise
   sites, runtime handle audit 105 invariants, soundness model 47 states,

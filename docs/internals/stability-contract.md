@@ -50,7 +50,7 @@ The same cluster runner is executed inside `./scripts/test.sh verify` after sani
 
 At the completion of task 167:
 
-- `./scripts/test.sh stability` passes `118/118` checks across all ten clusters: valid parity `38/38`, user-error isolation `20/20`, resource contract `18/18`, stress/sanitizers `18/18`, fail-closed hardening `15/15`, allocation fault injection `1/1`, full-grammar matrix `4/4`, bounded soak `1/1`, differential parity `1/1`, and regression/backend `2/2`.
+- `./scripts/test.sh stability` passes `134/134` checks across all ten clusters: valid parity `48/48`, user-error isolation `20/20`, resource contract `18/18`, stress/sanitizers `24/24`, fail-closed hardening `15/15`, allocation fault injection `1/1`, full-grammar matrix `4/4`, bounded soak `1/1`, differential parity `1/1`, and regression/backend `2/2`.
 - Longjmp error paths were audited mechanically: `tests/invariants/audit_bridge_error_paths.py` checks `245` direct raise/fail/throw sites and confirms no heap-owning locals, lock guards, or active catch frames are live at direct raise points. String/vector/IO/crypto/JSON/async-clone error paths were rewritten to validate or release resources before raising.
 - Deterministic allocation fault injection (`NEVAARIZE_FAIL_ALLOC_AT`) is compiled only under `DEBUG` and swept under ASan/LSan in `tests/stability/run_fault_injection.py`; release builds ignore it.
 - Generative coverage now includes the expanded structured JIT fuzzer, broader differential expressions, and `tests/fuzz/run_grammar_matrix.py` (`24/24` checks across six feature groups and execution modes).

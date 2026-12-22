@@ -52,6 +52,8 @@ The built-in HTTP/1.1 server is designed for bounded memory and predictable late
 - Static routes prebuild keep-alive and close wire responses at registration time. Dynamic routes parse headers incrementally, store common bodies inline, and build responses into a reusable thread-local raw buffer.
 - Request headers are validated with ASCII lookup tables and case-folded comparisons; unknown header names still pass full HTTP token validation.
 - Worker request state, route cache entries, and HTTP scratch buffers are reused across keep-alive requests. Per-thread GC state is initialized lazily and the process uses a single allocator arena to avoid per-worker malloc arena growth.
+- Async task, synchronization, buffer, view, and file handle registries use 64-stripe mutexes with atomic slot accounting so independent handles do not serialize behind one global lock.
+- Tensor and AI matrix multiplication select runtime-dispatched AVX2 row kernels when the CPU reports AVX2 and fall back to scalar loops on baseline hardware without changing arithmetic order.
 - The outbound client keeps a bounded thread-local idle pool keyed by host and port, parses exact response framing incrementally, rejects conflicting framing headers, malformed status lines or headers, oversized response headers, truncated bodies, and trailing bytes, and retries stale pooled connections once only for idempotent methods. Idle descriptors are closed on pool eviction, timeout, and thread exit.
 - Release artifacts are built statically with `-flto`: cold code uses `-Oz`, hot runtime/stdlib units use `-Os`, and hot objects are linked together. This keeps code pages and unwind metadata compact without sacrificing HTTP or JSON hot-path throughput.
 
