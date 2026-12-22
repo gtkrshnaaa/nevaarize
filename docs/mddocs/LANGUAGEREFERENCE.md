@@ -352,7 +352,7 @@ All 18 modules are available with `import stdlib <module> as <alias>`. Use `neva
 | Module | Purpose | Representative Methods |
 |:---|:---|:---|
 | `ai` | Tensors, models, training, inference | `Zeros`, `Ones`, `Add`, `MatMul`, `Linear`, `ReLU`, `Softmax`, `MSELoss`, `Sequential`, `train`, `predict`, `saveModel`, `loadModel` |
-| `async` | Task handles from async functiontions | `spawn`, `await`, `status`, `isTask`, `free` |
+| `async` | Task handles from async functions | `spawn`, `await`, `status`, `isTask`, `free` |
 | `buffer` | Mutable byte buffers | `create`, `free`, `clear`, `reserve`, `append`, `appendInt`, `appendChar`, `appendLine`, `length`, `capacity`, `toString` |
 | `claw` | HTML parsing and extraction | `CrawlFile`, `CrawlString`, `Select`, `SaveCSV`, `SaveJSON` |
 | `crypto` | Secure crypto primitives | `RandomBytes`, `SHA256`, `SHA256Hex`, `SHA512`, `SHA512Hex`, `HMACSHA256`, `HMACSHA256Hex`, `HMACSHA512`, `HMACSHA512Hex`, `PBKDF2HMACSHA256`, `PBKDF2HMACSHA512`, `HKDFSHA256`, `ConstantTimeEqual`, `ChaCha20Poly1305Encrypt`, `ChaCha20Poly1305Decrypt`, `HexEncode`, `HexDecode`, `Base64Encode`, `Base64Decode`, `Base64UrlEncode`, `Base64UrlDecode` |

@@ -53,7 +53,7 @@ Example:
 =============
 Import: import stdlib async as a
 
-Language async functiontions return lightweight task handles in the shared worker
+Async functions return lightweight task handles in the shared worker
 thread pool. The async module adds helper operations on task handles and works
 with the language 'await' operator. Task handles are type tag 10. Use free(task)
 to release registry entries for tasks that are not consumed by await (for
