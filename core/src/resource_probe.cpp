@@ -1,0 +1,409 @@
+/**
+ * Copyright (c) 2026 Gilang Teja Krishna
+ * github.com/gtkrshnaaa
+ *
+ * ResourceProbe.cpp - Linux cgroup and host resource probing.
+ */
+
+#include "resource_probe.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <vector>
+
+#if defined(__linux__)
+#include <sched.h>
+#endif
+
+namespace nevaarize {
+
+namespace {
+
+constexpr unsigned long long kMaxFiniteCgroupBytes = (1ULL << 55);
+
+std::string probeRoot() {
+    const char* root = std::getenv("NEVAARIZE_RESOURCE_TEST_ROOT");
+    return root ? std::string(root) : std::string();
+}
+
+std::string pathFor(const std::string& root, const char* absolutePath) {
+    if (root.empty()) return std::string(absolutePath);
+    std::string result = root;
+    while (result.size() > 1 && result.back() == '/') result.pop_back();
+    result += absolutePath;
+    return result;
+}
+
+bool readFirstLine(const std::string& path, std::string& line) {
+    std::FILE* file = std::fopen(path.c_str(), "r");
+    if (!file) return false;
+    char buffer[512];
+    bool ok = std::fgets(buffer, static_cast<int>(sizeof(buffer)), file) != nullptr;
+    std::fclose(file);
+    if (!ok) return false;
+    line = buffer;
+    while (!line.empty() && (line.back() == '\n' || line.back() == '\r' ||
+                             line.back() == ' ' || line.back() == '\t')) {
+        line.pop_back();
+    }
+    return true;
+}
+
+bool parseUnsignedToken(const std::string& text, unsigned long long maxValue,
+                        unsigned long long& value) {
+    if (text.empty()) return false;
+    unsigned long long parsed = 0;
+    for (char ch : text) {
+        if (ch < '0' || ch > '9') return false;
+        unsigned digit = static_cast<unsigned>(ch - '0');
+        if (parsed > (maxValue - digit) / 10ULL) return false;
+        parsed = parsed * 10ULL + digit;
+    }
+    value = parsed;
+    return true;
+}
+
+bool readSelfCgroupPath(const std::string& root, bool v2, const char* controller,
+                        std::string& relativePath) {
+    std::FILE* file = std::fopen(pathFor(root, "/proc/self/cgroup").c_str(), "r");
+    if (!file) return false;
+    char buffer[512];
+    bool found = false;
+    while (std::fgets(buffer, static_cast<int>(sizeof(buffer)), file)) {
+        std::string line(buffer);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+        size_t firstColon = line.find(':');
+        if (firstColon == std::string::npos) continue;
+        size_t secondColon = line.find(':', firstColon + 1);
+        if (secondColon == std::string::npos) continue;
+        if (v2) {
+            if (line.compare(0, firstColon, "0") == 0 && secondColon == firstColon + 1) {
+                relativePath = line.substr(secondColon + 1);
+                found = true;
+                break;
+            }
+            continue;
+        }
+        std::string controllers = line.substr(firstColon + 1, secondColon - firstColon - 1);
+        size_t start = 0;
+        while (start <= controllers.size()) {
+            size_t comma = controllers.find(',', start);
+            std::string token = controllers.substr(
+                start, comma == std::string::npos ? std::string::npos : comma - start);
+            if (token == controller) {
+                relativePath = line.substr(secondColon + 1);
+                found = true;
+                break;
+            }
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
+        if (found) break;
+    }
+    std::fclose(file);
+    return found;
+}
+
+std::vector<std::string> cgroupDirectories(const std::string& root, const char* basePath,
+                                           const std::string& relativePath) {
+    std::string base = pathFor(root, basePath);
+    while (base.size() > 1 && base.back() == '/') base.pop_back();
+    std::string leaf = base;
+    if (!relativePath.empty() && relativePath != "/") {
+        if (relativePath[0] == '/') leaf += relativePath;
+        else leaf += "/" + relativePath;
+    }
+    while (leaf.size() > 1 && leaf.back() == '/') leaf.pop_back();
+    std::vector<std::string> dirs;
+    dirs.push_back(leaf);
+    while (dirs.back().size() > base.size()) {
+        size_t slash = dirs.back().find_last_of('/');
+        if (slash == std::string::npos) break;
+        std::string parent = dirs.back().substr(0, slash);
+        if (parent.size() < base.size()) break;
+        dirs.push_back(parent);
+    }
+    return dirs;
+}
+
+bool readKeyValueFile(const std::string& path, const char* key, unsigned long long& value) {
+    std::FILE* file = std::fopen(path.c_str(), "r");
+    if (!file) return false;
+    char buffer[512];
+    const size_t keyLength = std::strlen(key);
+    bool found = false;
+    while (std::fgets(buffer, static_cast<int>(sizeof(buffer)), file)) {
+        if (std::strncmp(buffer, key, keyLength) != 0) continue;
+        const char* cursor = buffer + keyLength;
+        while (*cursor == ' ' || *cursor == '\t') ++cursor;
+        char* end = nullptr;
+        unsigned long long parsed = std::strtoull(cursor, &end, 10);
+        if (end == cursor) continue;
+        while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') ++end;
+        if (end[0] == 'k' && end[1] == 'B') {
+            end += 2;
+            while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') ++end;
+        }
+        if (*end != '\0') continue;
+        value = parsed;
+        found = true;
+        break;
+    }
+    std::fclose(file);
+    return found;
+}
+
+size_t readOwnRssBytes(const std::string& root) {
+    unsigned long long kb = 0;
+    if (readKeyValueFile(pathFor(root, "/proc/self/status"), "VmRSS:", kb)) {
+        if (kb <= static_cast<unsigned long long>(static_cast<size_t>(-1)) / 1024ULL) {
+            return static_cast<size_t>(kb * 1024ULL);
+        }
+    }
+    return 0;
+}
+
+bool readHostMemory(const std::string& root, size_t& totalBytes, size_t& availableBytes) {
+    std::FILE* file = std::fopen(pathFor(root, "/proc/meminfo").c_str(), "r");
+    if (!file) return false;
+    unsigned long long totalKb = 0;
+    unsigned long long availableKb = 0;
+    unsigned long long freeKb = 0;
+    char buffer[512];
+    while (std::fgets(buffer, static_cast<int>(sizeof(buffer)), file)) {
+        char key[64] = {};
+        unsigned long long value = 0;
+        char unit[16] = {};
+        if (std::sscanf(buffer, "%63s %llu %15s", key, &value, unit) != 3) continue;
+        if (std::strcmp(key, "MemTotal:") == 0) totalKb = value;
+        else if (std::strcmp(key, "MemAvailable:") == 0) availableKb = value;
+        else if (std::strcmp(key, "MemFree:") == 0) freeKb = value;
+    }
+    std::fclose(file);
+    if (totalKb == 0) return false;
+    if (availableKb == 0) availableKb = freeKb;
+    const unsigned long long maxBytes =
+        static_cast<unsigned long long>(static_cast<size_t>(-1));
+    if (totalKb > maxBytes / 1024ULL) totalKb = maxBytes / 1024ULL;
+    if (availableKb > maxBytes / 1024ULL) availableKb = maxBytes / 1024ULL;
+    if (availableKb > totalKb) availableKb = totalKb;
+    totalBytes = static_cast<size_t>(totalKb * 1024ULL);
+    availableBytes = static_cast<size_t>(availableKb * 1024ULL);
+    return true;
+}
+
+void readPressureMetric(const std::string& root, const char* path, double& avg10, bool& found) {
+    std::string line;
+    if (!readFirstLine(pathFor(root, path), line)) return;
+    size_t position = line.find("avg10=");
+    if (position == std::string::npos) return;
+    const char* start = line.c_str() + position + 6;
+    char* end = nullptr;
+    double value = std::strtod(start, &end);
+    if (end == start || value < 0.0) return;
+    avg10 = value;
+    found = true;
+}
+
+void readCgroupMemoryV2(const std::string& root, ResourceProbeSnapshot& snapshot,
+                        bool& foundLimit) {
+    std::string relative;
+    readSelfCgroupPath(root, true, nullptr, relative);
+    std::vector<std::string> dirs = cgroupDirectories(root, "/sys/fs/cgroup", relative);
+    size_t limit = 0;
+    for (const std::string& dir : dirs) {
+        std::string line;
+        if (!readFirstLine(dir + "/memory.max", line)) continue;
+        if (line == "max") continue;
+        unsigned long long parsed = 0;
+        if (!parseUnsignedToken(line, kMaxFiniteCgroupBytes, parsed) || parsed == 0) continue;
+        if (limit == 0 || static_cast<size_t>(parsed) < limit) {
+            limit = static_cast<size_t>(parsed);
+        }
+    }
+    if (limit == 0) return;
+    foundLimit = true;
+    snapshot.hasCgroupMemory = true;
+    snapshot.memorySource = ResourceSource::CgroupV2;
+    snapshot.memoryLimitBytes = limit;
+    size_t current = 0;
+    std::string currentLine;
+    if (readFirstLine(dirs[0] + "/memory.current", currentLine)) {
+        unsigned long long parsed = 0;
+        if (parseUnsignedToken(currentLine, kMaxFiniteCgroupBytes, parsed)) {
+            current = static_cast<size_t>(parsed);
+        }
+    }
+    unsigned long long inactive = 0;
+    readKeyValueFile(dirs[0] + "/memory.stat", "inactive_file ", inactive);
+    size_t reclaimable = inactive > current ? current : static_cast<size_t>(inactive);
+    size_t used = current > reclaimable ? current - reclaimable : 0;
+    snapshot.memoryUsedBytes = used;
+    snapshot.memoryAvailableBytes = limit > used ? limit - used : 0;
+}
+
+void readCgroupMemoryV1(const std::string& root, ResourceProbeSnapshot& snapshot,
+                        bool& foundLimit) {
+    std::string relative;
+    readSelfCgroupPath(root, false, "memory", relative);
+    std::vector<std::string> dirs = cgroupDirectories(root, "/sys/fs/cgroup/memory", relative);
+    size_t limit = 0;
+    for (const std::string& dir : dirs) {
+        std::string line;
+        if (!readFirstLine(dir + "/memory.limit_in_bytes", line)) continue;
+        unsigned long long parsed = 0;
+        if (!parseUnsignedToken(line, kMaxFiniteCgroupBytes, parsed) || parsed == 0) continue;
+        if (limit == 0 || static_cast<size_t>(parsed) < limit) {
+            limit = static_cast<size_t>(parsed);
+        }
+    }
+    if (limit == 0) return;
+    foundLimit = true;
+    snapshot.hasCgroupMemory = true;
+    snapshot.memorySource = ResourceSource::CgroupV1;
+    snapshot.memoryLimitBytes = limit;
+    std::string usageLine;
+    size_t current = 0;
+    if (readFirstLine(dirs[0] + "/memory.usage_in_bytes", usageLine)) {
+        unsigned long long parsed = 0;
+        if (parseUnsignedToken(usageLine, kMaxFiniteCgroupBytes, parsed)) {
+            current = static_cast<size_t>(parsed);
+        }
+    }
+    unsigned long long inactive = 0;
+    readKeyValueFile(dirs[0] + "/memory.stat", "total_inactive_file ", inactive);
+    size_t reclaimable = inactive > current ? current : static_cast<size_t>(inactive);
+    size_t used = current > reclaimable ? current - reclaimable : 0;
+    snapshot.memoryUsedBytes = used;
+    snapshot.memoryAvailableBytes = limit > used ? limit - used : 0;
+}
+
+bool readCgroupCpuV2(const std::string& root, double& quotaCpus) {
+    std::string relative;
+    readSelfCgroupPath(root, true, nullptr, relative);
+    std::vector<std::string> dirs = cgroupDirectories(root, "/sys/fs/cgroup", relative);
+    bool found = false;
+    double best = 0.0;
+    for (const std::string& dir : dirs) {
+        std::string line;
+        if (!readFirstLine(dir + "/cpu.max", line)) continue;
+        char quotaText[64] = {};
+        unsigned long long period = 0;
+        if (std::sscanf(line.c_str(), "%63s %llu", quotaText, &period) < 2) continue;
+        if (std::strcmp(quotaText, "max") == 0 || period == 0) continue;
+        unsigned long long quota = 0;
+        if (!parseUnsignedToken(quotaText, (1ULL << 55), quota) || quota == 0) continue;
+        double ratio = static_cast<double>(quota) / static_cast<double>(period);
+        if (!found || ratio < best) {
+            best = ratio;
+            found = true;
+        }
+    }
+    if (found) quotaCpus = best;
+    return found;
+}
+
+bool readCgroupCpuV1(const std::string& root, double& quotaCpus) {
+    std::string relative;
+    readSelfCgroupPath(root, false, "cpu", relative);
+    const char* bases[] = {"/sys/fs/cgroup/cpu,cpuacct", "/sys/fs/cgroup/cpu"};
+    bool found = false;
+    double best = 0.0;
+    for (const char* base : bases) {
+        std::vector<std::string> dirs = cgroupDirectories(root, base, relative);
+        for (const std::string& dir : dirs) {
+            std::string quotaLine;
+            if (!readFirstLine(dir + "/cpu.cfs_quota_us", quotaLine)) continue;
+            char* end = nullptr;
+            long long quota = std::strtoll(quotaLine.c_str(), &end, 10);
+            if (end == quotaLine.c_str() || quota <= 0) continue;
+            std::string periodLine;
+            if (!readFirstLine(dir + "/cpu.cfs_period_us", periodLine)) continue;
+            long long period = std::strtoll(periodLine.c_str(), &end, 10);
+            if (end == periodLine.c_str() || period <= 0) continue;
+            double ratio = static_cast<double>(quota) / static_cast<double>(period);
+            if (!found || ratio < best) {
+                best = ratio;
+                found = true;
+            }
+        }
+    }
+    if (found) quotaCpus = best;
+    return found;
+}
+
+size_t readCpuAffinity() {
+#if defined(__linux__)
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (sched_getaffinity(0, sizeof(set), &set) == 0) {
+        int count = CPU_COUNT(&set);
+        if (count > 0) return static_cast<size_t>(count);
+    }
+#endif
+    unsigned int hardware = std::thread::hardware_concurrency();
+    return hardware == 0 ? 1 : static_cast<size_t>(hardware);
+}
+
+} // namespace
+
+ResourceProbeSnapshot probeResourceEnvironment() {
+    ResourceProbeSnapshot snapshot;
+    const std::string root = probeRoot();
+
+    bool foundCgroupMemory = false;
+    readCgroupMemoryV2(root, snapshot, foundCgroupMemory);
+    if (!foundCgroupMemory) {
+        readCgroupMemoryV1(root, snapshot, foundCgroupMemory);
+    }
+    if (!foundCgroupMemory) {
+        size_t total = 0;
+        size_t available = 0;
+        if (readHostMemory(root, total, available)) {
+            snapshot.hasHostMemory = true;
+            snapshot.memorySource = ResourceSource::Host;
+            snapshot.hostMemTotalBytes = total;
+            snapshot.hostMemAvailableBytes = available;
+            snapshot.memoryLimitBytes = total;
+            snapshot.memoryUsedBytes = total > available ? total - available : 0;
+            snapshot.memoryAvailableBytes = available;
+        }
+    }
+    snapshot.ownRssBytes = readOwnRssBytes(root);
+
+    double quotaCpus = 0.0;
+    if (readCgroupCpuV2(root, quotaCpus)) {
+        snapshot.hasCgroupCpu = true;
+        snapshot.cpuSource = ResourceSource::CgroupV2;
+        snapshot.cpuQuotaCpus = quotaCpus;
+    } else if (readCgroupCpuV1(root, quotaCpus)) {
+        snapshot.hasCgroupCpu = true;
+        snapshot.cpuSource = ResourceSource::CgroupV1;
+        snapshot.cpuQuotaCpus = quotaCpus;
+    }
+    snapshot.cpuAffinityCpus = readCpuAffinity();
+    double effective = static_cast<double>(snapshot.cpuAffinityCpus);
+    if (snapshot.cpuQuotaCpus > 0.0 && snapshot.cpuQuotaCpus < effective) {
+        effective = snapshot.cpuQuotaCpus;
+    }
+    if (effective < 1.0) effective = 1.0;
+    snapshot.effectiveCpus = effective;
+
+    bool memoryPressureFound = false;
+    bool cpuPressureFound = false;
+    readPressureMetric(root, "/proc/pressure/memory", snapshot.memoryPressure10,
+                       memoryPressureFound);
+    readPressureMetric(root, "/proc/pressure/cpu", snapshot.cpuPressure10,
+                       cpuPressureFound);
+    snapshot.hasPressure = memoryPressureFound || cpuPressureFound;
+    snapshot.valid = snapshot.memoryAvailableBytes > 0 ||
+                     snapshot.memoryLimitBytes > 0 ||
+                     snapshot.hasCgroupCpu;
+    return snapshot;
+}
+
+} // namespace nevaarize

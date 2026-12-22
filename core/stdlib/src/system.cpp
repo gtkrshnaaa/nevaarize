@@ -329,7 +329,9 @@ std::string SystemRuntime::envGet(const std::string& name) {
 int64_t SystemRuntime::envSet(const std::string& name, const std::string& value) {
     if (!HarnessRuntime::instance().hasCapability(CAP_ENV)) return 0;
     if (name.empty() || name.find('=') != std::string::npos) return 0;
-    return ::setenv(name.c_str(), value.c_str(), 1) == 0 ? 1 : 0;
+    int result = ::setenv(name.c_str(), value.c_str(), 1) == 0 ? 1 : 0;
+    if (result) nevaarize::ResourceBudget::instance().refreshNow();
+    return result;
 }
 
 int64_t SystemRuntime::processId() {

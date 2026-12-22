@@ -24,6 +24,7 @@
 #include "system.hpp"
 #include "docs.hpp"
 #include "lsp.hpp"
+#include "resource_budget.hpp"
 #include <string>
 #include <vector>
 #include <cerrno>
@@ -458,6 +459,7 @@ int main(int argc, char* argv[]) {
     }
 
     nevaarize::stdlib::SystemRuntime::instance().setProgramArgs(std::move(scriptArgs));
+    nevaarize::logResourceBudgetIfEnabled();
     // Run script
     return runScript(scriptPath, disableOpt, useEvalOracle, runIrOpt);
 }

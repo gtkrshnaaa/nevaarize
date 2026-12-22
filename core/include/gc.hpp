@@ -368,6 +368,7 @@ public:
         , tableSize(0)
         , tableLoadLimit(0)
         , byteBudget(normalizeByteBudget(nevaarize::memoryBudgetBytes()))
+        , budgetRefreshCountdown(1024)
         , arenaBase(nullptr)
         , arenaBitmap(nullptr)
         , arenaUsed(0)
@@ -456,6 +457,11 @@ public:
         if (size > (std::numeric_limits<size_t>::max() - sizeof(GCHeader)) ||
             size >= static_cast<size_t>(GCHeader::AGE_BIT)) {
             return nullptr;
+        }
+        if (--budgetRefreshCountdown == 0) {
+            budgetRefreshCountdown = 1024;
+            nevaarize::ResourceBudget::instance().refreshIfDue();
+            byteBudget = normalizeByteBudget(nevaarize::memoryBudgetBytes());
         }
         if (nvaGcRuntimeGuardDepth > 0) {
             return allocateDeferred(size);
@@ -875,6 +881,8 @@ public:
      * and an optional register snapshot captured at a JIT safepoint.
      */
     void collectWithPreciseRoots(bool full, const uintptr_t* regs = nullptr, size_t regCount = 0) {
+        nevaarize::ResourceBudget::instance().refreshIfDue();
+        byteBudget = normalizeByteBudget(nevaarize::memoryBudgetBytes());
         if (isGCLocked()) return;
         collectCount++;
         markWorklist.clear();
@@ -1062,8 +1070,15 @@ private:
 #if defined(DEBUG)
         if (gcDebugShouldFailAllocation()) return nullptr;
 #endif
+        if (--budgetRefreshCountdown == 0) {
+            budgetRefreshCountdown = 1024;
+            nevaarize::ResourceBudget::instance().refreshIfDue();
+            byteBudget = normalizeByteBudget(nevaarize::memoryBudgetBytes());
+        }
         size_t totalSize = sizeof(GCHeader) + size;
-        if (size > byteBudget - liveBytes) {
+        if (liveBytes >= byteBudget) {
+            if (size > 0) return nullptr;
+        } else if (size > byteBudget - liveBytes) {
             return nullptr;
         }
         bool fromArena = false;
@@ -1413,6 +1428,7 @@ private:
     size_t tableSize;
     size_t tableLoadLimit;
     size_t byteBudget = 0;
+    size_t budgetRefreshCountdown = 1024;
     uint8_t* arenaBase;
     uint8_t* arenaBitmap;
     size_t arenaUsed;

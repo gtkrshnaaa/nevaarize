@@ -19,37 +19,13 @@
 #include <thread>
 #include <limits>
 #include <string>
+#include "resource_env.hpp"
+#include "resource_budget.hpp"
 #if defined(__linux__)
 #include <sched.h>
 #endif
 
 namespace nevaarize {
-
-inline bool parseBooleanishEnv(const char* name) {
-    const char* raw = std::getenv(name);
-    return raw && raw[0] != '\0' && raw[0] != '0';
-}
-
-inline size_t parseSizeEnv(const char* name, size_t fallback) {
-    const char* raw = std::getenv(name);
-    if (!raw || !*raw) return fallback;
-    char* end = nullptr;
-    unsigned long long parsed = std::strtoull(raw, &end, 10);
-    if (end == raw || *end != '\0') return fallback;
-    if (parsed > static_cast<unsigned long long>(std::numeric_limits<size_t>::max())) {
-        return std::numeric_limits<size_t>::max();
-    }
-    return static_cast<size_t>(parsed);
-}
-
-inline int64_t parseI64Env(const char* name, int64_t fallback) {
-    const char* raw = std::getenv(name);
-    if (!raw || !*raw) return fallback;
-    char* end = nullptr;
-    long long parsed = std::strtoll(raw, &end, 10);
-    if (end == raw || *end != '\0') return fallback;
-    return static_cast<int64_t>(parsed);
-}
 
 inline size_t cgroupMemoryLimitBytes() {
     static const size_t cached = []() -> size_t {
@@ -80,7 +56,7 @@ inline size_t cgroupMemoryLimitBytes() {
 }
 
 inline size_t memoryBudgetBytes() {
-    return parseSizeEnv("NEVAARIZE_MAX_MEMORY_BYTES", cgroupMemoryLimitBytes());
+    return ResourceBudget::instance().gcHeapBytes();
 }
 
 inline size_t parseDepthLimit() {
@@ -96,27 +72,27 @@ inline size_t maxJsonDepthLimit() {
 }
 
 inline size_t maxHandleLimit() {
-    return parseSizeEnv("NEVAARIZE_MAX_HANDLES", 0);
+    return ResourceBudget::instance().maxHandleLimit();
 }
 
 inline size_t maxAsyncQueueLimit() {
-    return parseSizeEnv("NEVAARIZE_MAX_ASYNC_QUEUE", 0);
+    return ResourceBudget::instance().asyncQueueLimit();
 }
 
 inline size_t bufferMaxBytesLimit() {
-    return parseSizeEnv("NEVAARIZE_BUFFER_MAX_BYTES", 0);
+    return ResourceBudget::instance().bufferMaxBytes();
 }
 
 inline size_t bufferMaxTotalBytesLimit() {
-    return parseSizeEnv("NEVAARIZE_BUFFER_MAX_TOTAL_BYTES", 0);
+    return ResourceBudget::instance().bufferMaxTotalBytes();
 }
 
 inline size_t harnessMaxLineBytesLimit() {
-    return parseSizeEnv("NEVAARIZE_HARNESS_MAX_LINE_BYTES", 0);
+    return ResourceBudget::instance().harnessMaxLineBytes();
 }
 
 inline size_t harnessMaxJobsLimit() {
-    return parseSizeEnv("NEVAARIZE_HARNESS_MAX_JOBS", 0);
+    return ResourceBudget::instance().harnessMaxJobs();
 }
 
 inline size_t httpMaxHeaderBytesLimit() {
@@ -124,11 +100,15 @@ inline size_t httpMaxHeaderBytesLimit() {
 }
 
 inline size_t httpMaxBodyBytesLimit() {
-    return parseSizeEnv("NEVAARIZE_HTTP_MAX_BODY_BYTES", 16 * 1024 * 1024);
+    return ResourceBudget::instance().httpMaxBodyBytes();
+}
+
+inline size_t httpActiveBodyBudgetBytes() {
+    return ResourceBudget::instance().httpActiveBodyBytes();
 }
 
 inline size_t httpMaxResponseBytesLimit() {
-    return parseSizeEnv("NEVAARIZE_HTTP_MAX_RESPONSE_BYTES", 16 * 1024 * 1024);
+    return ResourceBudget::instance().httpMaxResponseBytes();
 }
 
 inline int64_t httpReadTimeoutMs() {
@@ -165,67 +145,11 @@ inline size_t httpClientMaxRequestsPerConnection() {
 }
 
 inline size_t httpMaxConnectionsLimit() {
-    return parseSizeEnv("NEVAARIZE_HTTP_MAX_CONNECTIONS", 1024);
+    return ResourceBudget::instance().httpMaxConnections();
 }
 
 inline size_t availableCpuCount() {
-#if defined(__linux__)
-    auto readLine = [](const char* path, char* buffer, size_t capacity) -> bool {
-        std::FILE* file = std::fopen(path, "r");
-        if (!file) return false;
-        bool ok = std::fgets(buffer, static_cast<int>(capacity), file) != nullptr;
-        std::fclose(file);
-        return ok;
-    };
-    auto parseQuota = [&](const char* path, bool cgroupV2) -> size_t {
-        char line[128] = {};
-        if (!readLine(path, line, sizeof(line))) return 0;
-        if (cgroupV2) {
-            char* cursor = line;
-            while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r') ++cursor;
-            char* tokenStart = cursor;
-            while (*cursor && *cursor != ' ' && *cursor != '\t' && *cursor != '\n' && *cursor != '\r') ++cursor;
-            if (cursor == tokenStart) return 0;
-            char saved = *cursor;
-            *cursor = '\0';
-            bool isMax = std::strcmp(tokenStart, "max") == 0;
-            char* quotaEnd = nullptr;
-            unsigned long long quota = isMax ? 0 : std::strtoull(tokenStart, &quotaEnd, 10);
-            bool quotaOk = !isMax && quotaEnd != tokenStart && *quotaEnd == '\0' && quota != 0;
-            *cursor = saved;
-            if (!quotaOk) return 0;
-            while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r') ++cursor;
-            if (!*cursor) return 0;
-            char* periodEnd = nullptr;
-            unsigned long long period = std::strtoull(cursor, &periodEnd, 10);
-            if (periodEnd == cursor || period == 0) return 0;
-            while (*periodEnd == ' ' || *periodEnd == '\t' || *periodEnd == '\n' || *periodEnd == '\r') ++periodEnd;
-            if (*periodEnd != '\0') return 0;
-            size_t wholeCpus = static_cast<size_t>(quota / period);
-            return wholeCpus == 0 ? 1 : wholeCpus;
-        }
-        char* end = nullptr;
-        long long quota = std::strtoll(line, &end, 10);
-        if (end == line || quota <= 0) return 0;
-        char periodLine[64] = {};
-        if (!readLine("/sys/fs/cgroup/cpu/cpu.cfs_period_us", periodLine, sizeof(periodLine))) return 0;
-        long long period = std::strtoll(periodLine, &end, 10);
-        if (end == periodLine || period <= 0) return 0;
-        size_t wholeCpus = static_cast<size_t>(quota / period);
-        return wholeCpus == 0 ? 1 : wholeCpus;
-    };
-    size_t quotaCpus = parseQuota("/sys/fs/cgroup/cpu.max", true);
-    if (quotaCpus == 0) quotaCpus = parseQuota("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", false);
-    if (quotaCpus > 0) return quotaCpus;
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    if (sched_getaffinity(0, sizeof(set), &set) == 0) {
-        int count = CPU_COUNT(&set);
-        if (count > 0) return static_cast<size_t>(count);
-    }
-#endif
-    unsigned int hardware = std::thread::hardware_concurrency();
-    return hardware == 0 ? 4 : static_cast<size_t>(hardware);
+    return ResourceBudget::instance().cpuCount();
 }
 
 inline size_t httpWorkerCountLimit() {
@@ -242,7 +166,7 @@ inline std::string httpBindAddress() {
 }
 
 inline size_t workerMemoryLimitBytes() {
-    return parseSizeEnv("NEVAARIZE_WORKER_MEMORY_BYTES", 512ull * 1024 * 1024);
+    return ResourceBudget::instance().workerMemoryBytes();
 }
 
 inline size_t workerNoFileLimit() {
@@ -258,7 +182,7 @@ inline size_t workerProcessLimit() {
 }
 
 inline size_t orchestratorMaxJobsLimit() {
-    return parseSizeEnv("NEVAARIZE_ORCHESTRATOR_MAX_JOBS", 64);
+    return ResourceBudget::instance().orchestratorMaxJobs();
 }
 
 inline int64_t orchestratorMaxOutputBytesLimit() {
