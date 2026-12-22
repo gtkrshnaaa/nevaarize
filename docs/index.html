@@ -53,12 +53,12 @@
         <span class="menu-toggle-icon"></span> Menu
     </button>
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
-    
+
     <div class="layout">
         <!-- Sidebar Navigation -->
         <nav class="sidebar">
             <a href="index.html" class="sidebar-logo">Nevaarize <span>docs</span></a>
-            
+
             <div class="nav-section">
                 <div class="nav-section-title">Getting Started</div>
                 <ul class="nav-list">
@@ -67,7 +67,7 @@
                     <li><a href="pages/quickstart.html" class="nav-link">Quick Start</a></li>
                 </ul>
             </div>
-            
+
             <div class="nav-section">
                 <div class="nav-section-title">Language Guide</div>
                 <ul class="nav-list">
@@ -79,7 +79,7 @@
                     <li><a href="pages/async.html" class="nav-link">Async/Await</a></li>
                 </ul>
             </div>
-            
+
             <div class="nav-section">
                 <div class="nav-section-title">Advanced</div>
                 <ul class="nav-list">
@@ -89,7 +89,7 @@
                     <li><a href="pages/ai.html" class="nav-link">AI Library</a></li>
                 </ul>
             </div>
-            
+
             <div class="nav-section">
                 <div class="nav-section-title">Reference</div>
                 <ul class="nav-list">
@@ -99,7 +99,7 @@
                     <li><a href="pages/troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
                 </ul>
             </div>
-            
+
             <div class="nav-section">
                 <div class="nav-section-title">Resources</div>
                 <ul class="nav-list">
@@ -109,7 +109,7 @@
                 </ul>
             </div>
         </nav>
-        
+
         <!-- Main Content -->
         <main class="main">
             <article class="content">
@@ -129,7 +129,7 @@
                         <a href="https://github.com/gtkrshnaaa/nevaarize" class="btn btn-secondary">View on GitHub</a>
                     </div>
                 </header>
-                
+
                 <hr>
 
                 <div class="callout callout-note">
@@ -140,7 +140,7 @@
                 <h2>Quick Install</h2>
                 <pre data-lang="bash"><code>curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh | bash</code></pre>
                 <p>Use <code>-fsSL</code> with a single <code>f</code>. The installer builds the release binary from source and installs it to <code>$HOME/.local/bin/nevaarize</code>. See the <a href="INSTALLATION.md">full Installation Guide</a> for prerequisites, options, PATH setup, manual builds, uninstall, and troubleshooting.</p>
-                
+
                 <!-- Features -->
                 <section class="features">
                     <div class="feature">
@@ -151,16 +151,16 @@
                             with runtime type specialization and zero external compiler dependencies.
                         </p>
                     </div>
-                    
+
                     <div class="feature">
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">Zero Dependencies</h3>
                         <p class="feature-description">
-                            Built entirely with C++26. No LLVM, no external libraries. 
+                            Built entirely with C++26. No LLVM, no external libraries.
                             Just pure, self-contained performance.
                         </p>
                     </div>
-                    
+
                     <div class="feature">
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">AI-Ready</h3>
@@ -169,7 +169,7 @@
                             model training, inference, and persistence through the stdlib ai module.
                         </p>
                     </div>
-                    
+
                     <div class="feature">
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">Module System</h3>
@@ -178,16 +178,16 @@
                             resolved relative to the importing source file and validated recursively.
                         </p>
                     </div>
-                    
+
                     <div class="feature">
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">Async/Await</h3>
                         <p class="feature-description">
-                            First-class async support for concurrent operations 
+                            First-class async support for concurrent operations
                             without callback hell.
                         </p>
                     </div>
-                    
+
                     <div class="feature">
                         <div class="feature-icon"></div>
                         <h3 class="feature-title">Clean Syntax</h3>
@@ -197,12 +197,12 @@
                         </p>
                     </div>
                 </section>
-                
+
                 <hr>
-                
+
                 <!-- Quick Example -->
                 <h2>A Taste of Nevaarize</h2>
-                
+
                 <pre data-lang="nevaarize"><code>// Hello, Nevaarize!
 print("Hello, World!")
 
@@ -220,7 +220,7 @@ for (i in Range(1, 10)) {
 }</code></pre>
 
                 <h3>Async Operations</h3>
-                
+
                 <pre data-lang="nevaarize"><code>import stdlib time as t
 
 async function fetchData(url) {
@@ -248,11 +248,11 @@ nevaarize docs module orchestrator
 ./bin/nevaarize --verify-jit examples/basics.nva</code></pre>
 
                 <hr>
-                
+
                 <h2>Performance</h2>
                 <p><em>Benchmarks executed in an isolated Ubuntu 26.04.1 LTS Docker sandbox: Intel Core Ultra 5 115U | 15 GB RAM | CPU 0 pinned and warmed before every run. Published results use strict sequential IEEE-754 defaults; opt-in reassociation remains available through <code>NEVAARIZE_FLOAT_REASSOC=1</code>.</em></p>
                 <p><a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report_strict.txt" target="_blank">View Strict-Default Benchmark Report</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/blob/main/languagebench/battle_report.txt" target="_blank">View Opt-In Reassociation Report</a></p>
-                
+
                 <div class="table-wrapper"><table>
                     <thead>
                         <tr>
@@ -298,7 +298,7 @@ nevaarize docs module orchestrator
                 <p>See the <a href="pages/testing.html">Testing &amp; Verification</a> page for the ten-category checksum-verified benchmark contract and reproduction commands.</p>
 
                 <hr>
-                
+
                 <!-- Next Steps -->
                 <nav class="page-nav">
 <span></span>
@@ -309,7 +309,7 @@ nevaarize docs module orchestrator
                         </div>
                     </a>
                 </nav>
-                
+
                                                 <footer class="footer">
                     <p>Nevaarize Documentation | Open source under the MIT License | <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a> | <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a></p>
                 </footer>
