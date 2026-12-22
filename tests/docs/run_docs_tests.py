@@ -340,6 +340,7 @@ def main() -> int:
         "nativeSumLoop", "simdInfo", "simdSumLoop", "model train script",
         "nevaarize model train", "nevaarize model run", "model run model.nmod",
         "Early Development", "Only scripts inside", "64 verified example programs",
+        "nevaarize.gtkrshnaaa.my.id", "functiontion",
     )
     for path in doc_files:
         text = path.read_text(encoding="utf-8")
@@ -394,6 +395,25 @@ def main() -> int:
             doc_problems.append(f"docs/spec/grammar-syntax.md: missing module {module}")
         if not (STDLIB_DIR / f"{module}.md").is_file():
             doc_problems.append(f"docs/stdlib/{module}.md: missing canonical page")
+    html_pages = sorted((ROOT / "docs").rglob("*.html"))
+    sitemap_path = ROOT / "docs" / "sitemap.xml"
+    sitemap_text = sitemap_path.read_text(encoding="utf-8") if sitemap_path.is_file() else ""
+    if not sitemap_text:
+        doc_problems.append("docs/sitemap.xml: missing sitemap")
+    for html_page in html_pages:
+        html_text = html_page.read_text(encoding="utf-8")
+        rel_html = html_page.relative_to(ROOT).as_posix()
+        expected_url = "https://gtkrshnaaa.github.io/nevaarize/" + (
+            "" if html_page.name == "index.html" else f"pages/{html_page.name}"
+        )
+        canonical_match = re.search(r'<link rel="canonical" href="([^"]+)">', html_text)
+        og_url_match = re.search(r'<meta property="og:url" content="([^"]+)">', html_text)
+        if not canonical_match or canonical_match.group(1) != expected_url:
+            doc_problems.append(f"{rel_html}: canonical URL missing or mismatched")
+        if not og_url_match or og_url_match.group(1) != expected_url:
+            doc_problems.append(f"{rel_html}: og:url missing or mismatched")
+        if f"<loc>{expected_url}</loc>" not in sitemap_text:
+            doc_problems.append(f"{rel_html}: missing from docs/sitemap.xml")
     check(not doc_problems, "repository documentation is refreshed and hygiene-clean",
           "; ".join(doc_problems[:16]))
 
