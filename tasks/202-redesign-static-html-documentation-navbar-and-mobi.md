@@ -25,6 +25,7 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - [x] Enforce simple minimalist dark monochrome UI with zero border radius, shadows, blur, or gradients anywhere
 - [x] Fix code block language marker so it stays pinned in a toolbar while code scrolls horizontally
 - [x] Add a Copy button to every code block with clipboard API and fallback support
+- [x] Fix bottom page navigation spacing and duplicate dividers on desktop and mobile
 
 ## Revision 2 Evidence
 - Removed brand-mark SVG and docs badge from all 18 HTML pages; topbar brand is now plain Nevaarize text.
@@ -41,6 +42,13 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - CDP copy test on secure localhost verified navigator.clipboard content matched the exact 96-character quick-install command, label changed to Copied, and is-copied state toggled true then reset to Copy.
 - tests/docs/run_docs_tests.py now guards code-block shell, data-code-copy button, and code-blocks.js script markers on every HTML page.
 - ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks; node --check passed for code-blocks.js, highlight.js, and menu.js.
+
+## Revision 4 Evidence
+- Removed redundant <hr> before every .page-nav and collapsed bottom navigation into a clean two-column grid on desktop and stacked rows on mobile with a single divider between Previous and Next.
+- Removed nested mobile card borders and spacing; footer now uses a single hairline top border with structured Nevaarize Documentation, MIT License, GitHub, and Wiki items and stacked mobile alignment.
+- Reduced main bottom padding and footer margins to remove the large empty gap below content.
+- Headless Chrome mobile 390x844 and desktop 1440x1000 bottom-of-page renders verified clean alignment; CDP metrics showed mobile nav rows 63px/62px, footer compact 73px, desktop nav 62px with two 348px columns, and zero stray content-level hr elements before page-nav.
+- ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks after revision.
 
 ## Verification Evidence
 - All 18 HTML pages now share a fixed translucent topbar with N mark, Nevaarize wordmark, docs badge, page breadcrumb, v0.2.3 chip, and Wiki/GitHub links, plus a refined sidebar with search filter, grouped links, active indicator, sidebar metadata, and skip-to-content link.
