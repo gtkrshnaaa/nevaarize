@@ -13,11 +13,11 @@
 #include "harness.hpp"
 #include "jit.hpp"
 #include "vectorOps.hpp"
+#include "threadPool.hpp"
 #include <cmath>
 #include <algorithm>
 #include <numeric>
 #include <random>
-#include <thread>
 #include <vector>
 #include <immintrin.h>
 
@@ -67,100 +67,46 @@ float simdSum(const float* data, size_t n) {
     return vecSum_f32(data, n);
 }
 
-void simdMatMul(float* C, const float* A, const float* B, 
+void simdMatMul(float* C, const float* A, const float* B,
                 size_t m, size_t k, size_t n) {
     constexpr size_t BLOCK = 64;
-    
     std::fill(C, C + m * n, 0.0f);
+    if (m == 0 || n == 0 || k == 0) return;
 
-    unsigned int numThreads = std::thread::hardware_concurrency();
-    if (numThreads == 0) numThreads = 4;
-    if (m < numThreads * 4) numThreads = 1;
-
-    if (numThreads == 1) {
-        for (size_t ii = 0; ii < m; ii += BLOCK) {
+    auto computeRows = [&](size_t rowStart, size_t rowEnd) {
+        for (size_t ii = rowStart; ii < rowEnd; ii += BLOCK) {
+            size_t iEnd = std::min(ii + BLOCK, rowEnd);
             for (size_t jj = 0; jj < n; jj += BLOCK) {
+                size_t jEnd = std::min(jj + BLOCK, n);
                 for (size_t kk = 0; kk < k; kk += BLOCK) {
-                    size_t iEnd = std::min(ii + BLOCK, m);
-                    size_t jEnd = std::min(jj + BLOCK, n);
                     size_t kEnd = std::min(kk + BLOCK, k);
-                    
                     for (size_t i = ii; i < iEnd; ++i) {
                         for (size_t kIdx = kk; kIdx < kEnd; ++kIdx) {
                             float a_ik = A[i * k + kIdx];
-#ifdef __AVX2__
-                            __m256 va = _mm256_set1_ps(a_ik);
-                            size_t j = jj;
-                            for (; j + 8 <= jEnd; j += 8) {
-                                __m256 vb = _mm256_loadu_ps(&B[kIdx * n + j]);
-                                __m256 vc = _mm256_loadu_ps(&C[i * n + j]);
-                                vc = _mm256_fmadd_ps(va, vb, vc);
-                                _mm256_storeu_ps(&C[i * n + j], vc);
-                            }
-                            for (; j < jEnd; ++j) {
-                                C[i * n + j] += a_ik * B[kIdx * n + j];
-                            }
-#else
                             for (size_t j = jj; j < jEnd; ++j) {
                                 C[i * n + j] += a_ik * B[kIdx * n + j];
                             }
-#endif
                         }
                     }
                 }
             }
         }
+    };
+
+    size_t jobs = nevaarize::availableCpuCount();
+    if (jobs == 0) jobs = 1;
+    if (m < jobs * 4) jobs = 1;
+    if (jobs == 1) {
+        computeRows(0, m);
         return;
     }
-
-    // Multi-threaded: partition rows
-    std::vector<std::thread> threads;
-    threads.reserve(numThreads);
-    size_t rowsPerThread = m / numThreads;
-    size_t remainder = m % numThreads;
-    size_t rowStart = 0;
-
-    for (unsigned int t = 0; t < numThreads; ++t) {
-        size_t rowEnd = rowStart + rowsPerThread + (t < remainder ? 1 : 0);
-        threads.emplace_back([=]() {
-            for (size_t ii = rowStart; ii < rowEnd; ii += BLOCK) {
-                for (size_t jj = 0; jj < n; jj += BLOCK) {
-                    for (size_t kk = 0; kk < k; kk += BLOCK) {
-                        size_t iEnd = std::min(ii + BLOCK, rowEnd);
-                        size_t jEnd = std::min(jj + BLOCK, n);
-                        size_t kEnd = std::min(kk + BLOCK, k);
-                        for (size_t i = ii; i < iEnd; ++i) {
-                            for (size_t kIdx = kk; kIdx < kEnd; ++kIdx) {
-                                float a_ik = A[i * k + kIdx];
-#ifdef __AVX2__
-                                __m256 va = _mm256_set1_ps(a_ik);
-                                size_t j = jj;
-                                for (; j + 8 <= jEnd; j += 8) {
-                                    __m256 vb = _mm256_loadu_ps(&B[kIdx * n + j]);
-                                    __m256 vc = _mm256_loadu_ps(&C[i * n + j]);
-                                    vc = _mm256_fmadd_ps(va, vb, vc);
-                                    _mm256_storeu_ps(&C[i * n + j], vc);
-                                }
-                                for (; j < jEnd; ++j) {
-                                    C[i * n + j] += a_ik * B[kIdx * n + j];
-                                }
-#else
-                                for (size_t j = jj; j < jEnd; ++j) {
-                                    C[i * n + j] += a_ik * B[kIdx * n + j];
-                                }
-#endif
-                            }
-                        }
-                    }
-                }
-            }
-        });
-        rowStart = rowEnd;
-    }
-
-    for (auto& th : threads) {
-        th.join();
-    }
+    size_t rowsPerJob = m / jobs;
+    size_t remainder = m % jobs;
+    nevaarize::runParallelJobs(jobs, [&](size_t job) {
+        size_t rowStart = job * rowsPerJob + (job < remainder ? job : remainder);
+        size_t rowEnd = rowStart + rowsPerJob + (job < remainder ? 1 : 0);
+        computeRows(rowStart, rowEnd);
+    });
 }
 
 void simdReLU(float* dst, const float* src, size_t n) {

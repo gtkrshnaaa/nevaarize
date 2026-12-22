@@ -10,13 +10,13 @@
 #include "tensor.hpp"
 #include "console.hpp"
 #include "stdio_io.hpp"
+#include "threadPool.hpp"
 #include <cstring>
 #include <cmath>
 #include <algorithm>
 #include <chrono>
 #include <limits>
 #include <stdexcept>
-#include <thread>
 #include <vector>
 
 #if defined(__AVX2__)
@@ -325,115 +325,48 @@ void Tensor::print() const {
     }
 }
 
-// Cache-blocked matrix multiplication with SIMD and multi-threading
+// Cache-blocked matrix multiplication with budgeted parallel rows
 void matmul_blocked(float* C, const float* A, const float* B,
                     int M, int N, int K, int blockSize) {
-    // Initialize C to zero
-    std::memset(C, 0, M * N * sizeof(float));
+    std::memset(C, 0, static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(float));
+    if (M <= 0 || N <= 0 || K <= 0) return;
 
-    unsigned int numThreads = std::thread::hardware_concurrency();
-    if (numThreads == 0) numThreads = 4;
-    if (M < static_cast<int>(numThreads * 4)) numThreads = 1;
-
-    if (numThreads == 1) {
-        // Single-threaded path for small matrices
-        for (int i0 = 0; i0 < M; i0 += blockSize) {
+    auto computeRows = [&](int rowStart, int rowEnd) {
+        for (int i0 = rowStart; i0 < rowEnd; i0 += blockSize) {
+            int iMax = std::min(i0 + blockSize, rowEnd);
             for (int j0 = 0; j0 < N; j0 += blockSize) {
+                int jMax = std::min(j0 + blockSize, N);
                 for (int k0 = 0; k0 < K; k0 += blockSize) {
-                    int iMax = std::min(i0 + blockSize, M);
-                    int jMax = std::min(j0 + blockSize, N);
                     int kMax = std::min(k0 + blockSize, K);
-
                     for (int i = i0; i < iMax; ++i) {
                         for (int k = k0; k < kMax; ++k) {
                             float aik = A[i * K + k];
-#if defined(__AVX2__)
-                            __m256 va = _mm256_set1_ps(aik);
-                            int j = j0;
-                            for (; j + 8 <= jMax; j += 8) {
-                                __m256 vb = _mm256_loadu_ps(&B[k * N + j]);
-                                __m256 vc = _mm256_loadu_ps(&C[i * N + j]);
-#if defined(__FMA__)
-                                vc = _mm256_fmadd_ps(va, vb, vc);
-#else
-                                vc = _mm256_add_ps(vc, _mm256_mul_ps(va, vb));
-#endif
-                                _mm256_storeu_ps(&C[i * N + j], vc);
-                            }
-                            for (; j < jMax; ++j) {
-                                C[i * N + j] += aik * B[k * N + j];
-                            }
-#else
                             for (int j = j0; j < jMax; ++j) {
                                 C[i * N + j] += aik * B[k * N + j];
                             }
-#endif
                         }
                     }
                 }
             }
         }
+    };
+
+    size_t jobs = nevaarize::availableCpuCount();
+    if (jobs == 0) jobs = 1;
+    if (M < static_cast<int>(jobs * 4)) jobs = 1;
+    if (jobs == 1) {
+        computeRows(0, M);
         return;
     }
-
-    // Multi-threaded path: partition rows across threads
-    std::vector<std::thread> threads;
-    threads.reserve(numThreads);
-
-    int rowsPerThread = M / static_cast<int>(numThreads);
-    int remainder = M % static_cast<int>(numThreads);
-
-    int rowStart = 0;
-    for (unsigned int t = 0; t < numThreads; ++t) {
-        int rowEnd = rowStart + rowsPerThread + (static_cast<int>(t) < remainder ? 1 : 0);
-
-        threads.emplace_back([=]() {
-            for (int i0 = rowStart; i0 < rowEnd; i0 += blockSize) {
-                for (int j0 = 0; j0 < N; j0 += blockSize) {
-                    for (int k0 = 0; k0 < K; k0 += blockSize) {
-                        int iMax = std::min(i0 + blockSize, rowEnd);
-                        int jMax = std::min(j0 + blockSize, N);
-                        int kMax = std::min(k0 + blockSize, K);
-
-                        for (int i = i0; i < iMax; ++i) {
-                            for (int k = k0; k < kMax; ++k) {
-                                float aik = A[i * K + k];
-#if defined(__AVX2__)
-                                __m256 va = _mm256_set1_ps(aik);
-                                int j = j0;
-                                for (; j + 8 <= jMax; j += 8) {
-                                    __m256 vb = _mm256_loadu_ps(&B[k * N + j]);
-                                    __m256 vc = _mm256_loadu_ps(&C[i * N + j]);
-#if defined(__FMA__)
-                                    vc = _mm256_fmadd_ps(va, vb, vc);
-#else
-                                    vc = _mm256_add_ps(vc, _mm256_mul_ps(va, vb));
-#endif
-                                    _mm256_storeu_ps(&C[i * N + j], vc);
-                                }
-                                for (; j < jMax; ++j) {
-                                    C[i * N + j] += aik * B[k * N + j];
-                                }
-#else
-                                for (int j = j0; j < jMax; ++j) {
-                                    C[i * N + j] += aik * B[k * N + j];
-                                }
-#endif
-                            }
-                        }
-                    }
-                }
-            }
-        });
-
-        rowStart = rowEnd;
-    }
-
-    for (auto& th : threads) {
-        th.join();
-    }
+    int rowsPerJob = M / static_cast<int>(jobs);
+    int remainder = M % static_cast<int>(jobs);
+    nevaarize::runParallelJobs(jobs, [&](size_t job) {
+        int rowStart = static_cast<int>(job) * rowsPerJob +
+            (static_cast<int>(job) < remainder ? static_cast<int>(job) : remainder);
+        int rowEnd = rowStart + rowsPerJob + (static_cast<int>(job) < remainder ? 1 : 0);
+        computeRows(rowStart, rowEnd);
+    });
 }
-
 
 MatmulResult benchmarkMatmul(int M, int N, int K) {
     Tensor A = Tensor::ones({M, K});
