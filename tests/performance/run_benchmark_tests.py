@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate strict-default and opt-in Nevaarize benchmark contracts."""
+"""Validate strict-default, verified checksum, resource, and opt-in benchmark contracts."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import argparse
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -14,12 +15,91 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BENCH_SCRIPT = ROOT / "languagebench" / "bench_nevaarize.nva"
+VERIFIED_SCRIPT = ROOT / "languagebench" / "bench_verified.nva"
 CATEGORIES = ("Integer Add", "Double Arith", "String Concat", "Array Push", "Struct Access")
+VERIFIED_CATEGORIES = (
+    "Integer Add",
+    "Double Arith",
+    "String Concat",
+    "Array Push",
+    "Struct Access",
+    "Map Ops",
+    "Call Recursion",
+    "GC Churn",
+)
+VERIFIED_CHECKS = (
+    "intAdd",
+    "doubleArith",
+    "stringConcat",
+    "arrayPush",
+    "structAccess",
+    "mapOps",
+    "callRecursion",
+    "gcChurn",
+)
+DEFAULT_MIN_OPS = {
+    "Integer Add": 100_000_000.0,
+    "Double Arith": 100_000_000.0,
+    "String Concat": 1_000.0,
+    "Array Push": 50_000_000.0,
+    "Struct Access": 1_000_000.0,
+    "Map Ops": 500_000.0,
+    "Call Recursion": 1_000_000.0,
+    "GC Churn": 1_000_000.0,
+}
+DEFAULT_MAX_RSS_KB = 131072
 LINE_PATTERN = re.compile(
-    r"^\s*(Integer Add|Double Arith|String Concat|Array Push|Struct Access)"
+    r"^\s*(Integer Add|Double Arith|String Concat|Array Push|Struct Access|Map Ops|Call Recursion|GC Churn)"
     r"\s+\|\s+([0-9]+(?:\.[0-9]+)?)\s+ops/sec"
     r"\s+\|\s+([0-9]+(?:\.[0-9]+)?)\s*s\s*$"
 )
+METRIC_PATTERN = re.compile(r"^__METRIC__\s+([0-9.]+)\s+([0-9]+)\s*$", re.MULTILINE)
+
+
+def env_min_ops(category: str) -> float:
+    key = "NEVAARIZE_PERF_MIN_" + category.upper().replace(" ", "_")
+    raw = os.environ.get(key, "")
+    if raw:
+        return float(raw)
+    return DEFAULT_MIN_OPS[category]
+
+
+def parse_metrics(stdout: str, categories: tuple[str, ...]) -> tuple[dict[str, tuple[float, float]], str | None]:
+    parsed: dict[str, tuple[float, float]] = {}
+    for line in stdout.splitlines():
+        match = LINE_PATTERN.match(line)
+        if not match:
+            continue
+        category = match.group(1)
+        ops = float(match.group(2))
+        seconds = float(match.group(3))
+        if category not in categories:
+            return {}, f"unexpected category {category}"
+        if category in parsed:
+            return {}, f"duplicate category {category}"
+        if not math.isfinite(ops) or ops <= 0.0:
+            return {}, f"invalid ops/sec for {category}: {ops}"
+        if not math.isfinite(seconds) or seconds <= 0.0:
+            return {}, f"invalid seconds for {category}: {seconds}"
+        parsed[category] = (ops, seconds)
+    missing = [category for category in categories if category not in parsed]
+    if missing:
+        return {}, f"missing categories: {', '.join(missing)}"
+    return parsed, None
+
+
+def run_command(binary: Path, script: Path, env: dict[str, str], measure_rss: bool) -> tuple[subprocess.CompletedProcess | None, str | None]:
+    cmd = [str(binary), str(script)]
+    time_bin = shutil.which("time") if measure_rss else None
+    if measure_rss and not time_bin:
+        return None, "time utility unavailable for RSS measurement"
+    if time_bin:
+        cmd = [time_bin, "-f", "__METRIC__ %e %M", str(binary), str(script)]
+    try:
+        proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        return None, "benchmark timed out"
+    return proc, None
 
 
 def run_benchmark(binary: Path, reassociation: bool) -> tuple[bool, str]:
@@ -29,43 +109,57 @@ def run_benchmark(binary: Path, reassociation: bool) -> tuple[bool, str]:
     else:
         env.pop("NEVAARIZE_FLOAT_REASSOC", None)
     start = time.monotonic()
-    try:
-        proc = subprocess.run(
-            [str(binary), str(BENCH_SCRIPT)],
-            cwd=ROOT,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-    except subprocess.TimeoutExpired:
-        return False, "benchmark timed out"
+    proc, error = run_command(binary, BENCH_SCRIPT, env, measure_rss=False)
     elapsed = time.monotonic() - start
+    if error or proc is None:
+        return False, error or "benchmark did not run"
     if proc.returncode != 0:
         return False, f"rc={proc.returncode} stderr={proc.stderr[-240:]!r}"
     if "[FAIL]" in proc.stdout or "[FAIL]" in proc.stderr:
         return False, f"failure marker in output: {proc.stdout[-240:]!r}"
-    parsed: dict[str, tuple[float, float]] = {}
-    for line in proc.stdout.splitlines():
-        match = LINE_PATTERN.match(line)
-        if not match:
-            continue
-        category = match.group(1)
-        ops = float(match.group(2))
-        seconds = float(match.group(3))
-        if category in parsed:
-            return False, f"duplicate category {category}"
-        if not math.isfinite(ops) or ops <= 0.0:
-            return False, f"invalid ops/sec for {category}: {ops}"
-        if not math.isfinite(seconds) or seconds <= 0.0:
-            return False, f"invalid seconds for {category}: {seconds}"
-        parsed[category] = (ops, seconds)
-    missing = [category for category in CATEGORIES if category not in parsed]
-    if missing:
-        return False, f"missing categories: {', '.join(missing)}"
+    parsed, parse_error = parse_metrics(proc.stdout, CATEGORIES)
+    if parse_error:
+        return False, parse_error
     if len(parsed) != len(CATEGORIES):
         return False, f"unexpected category count {len(parsed)}"
     return True, f"categories={len(parsed)} elapsed={elapsed:.3f}s"
+
+
+def run_verified_benchmark(binary: Path) -> tuple[bool, str]:
+    env = dict(os.environ)
+    env.pop("NEVAARIZE_FLOAT_REASSOC", None)
+    start = time.monotonic()
+    proc, error = run_command(binary, VERIFIED_SCRIPT, env, measure_rss=True)
+    elapsed = time.monotonic() - start
+    if error or proc is None:
+        return False, error or "verified benchmark did not run"
+    if proc.returncode != 0:
+        return False, f"rc={proc.returncode} stderr={proc.stderr[-240:]!r}"
+    combined = proc.stdout + "\n" + proc.stderr
+    if "[FAIL]" in combined:
+        return False, f"checksum failure marker present: {combined[-320:]!r}"
+    parsed, parse_error = parse_metrics(proc.stdout, VERIFIED_CATEGORIES)
+    if parse_error:
+        return False, parse_error
+    for name in VERIFIED_CHECKS:
+        if f"[PASS] verify {name} checksum=" not in proc.stdout:
+            return False, f"missing verified checksum for {name}"
+    for category, (ops, _) in parsed.items():
+        floor = env_min_ops(category)
+        if ops < floor:
+            return False, f"{category} below floor: {ops:.1f} < {floor:.1f} ops/sec"
+    metric = METRIC_PATTERN.search(proc.stderr)
+    if not metric:
+        return False, f"missing RSS measurement: {proc.stderr[-200:]!r}"
+    rss_kb = int(metric.group(2))
+    max_rss = int(os.environ.get("NEVAARIZE_PERF_MAX_RSS_KB", str(DEFAULT_MAX_RSS_KB)))
+    if rss_kb > max_rss:
+        return False, f"peak RSS above ceiling: {rss_kb} KB > {max_rss} KB"
+    slowest = min(parsed.items(), key=lambda item: item[1][0])
+    return True, (
+        f"categories={len(parsed)} checksums={len(VERIFIED_CHECKS)} "
+        f"slowest={slowest[0]}:{slowest[1][0]:.0f}ops/s rss={rss_kb}KB elapsed={elapsed:.3f}s"
+    )
 
 
 def main() -> int:
@@ -87,6 +181,10 @@ def main() -> int:
         (
             "opt-in reassociation benchmark run emits finite metrics for all categories",
             run_benchmark(binary, reassociation=True),
+        ),
+        (
+            "verified benchmark passes checksums, throughput floors, and peak RSS ceiling",
+            run_verified_benchmark(binary),
         ),
     ]
     passed = 0
