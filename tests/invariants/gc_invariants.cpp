@@ -54,7 +54,7 @@ void testRootHandleLifetime() {
     gc.collectYoung();
     check(gc.getLiveObjects() == 1, "explicit root keeps object alive");
     root.set(nullptr);
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 0, "cleared explicit root allows reclamation");
     std::string error;
     check(gc.verifyInvariants(error), "root handle invariants");
@@ -68,7 +68,7 @@ void testRootSetLifetime() {
     gc.collectYoung();
     check(gc.getLiveObjects() == 1, "root set keeps object alive");
     roots.set(slot, nullptr);
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 0, "root set clear allows reclamation");
     std::string error;
     check(gc.verifyInvariants(error), "root set invariants");
@@ -103,7 +103,7 @@ void testTypedArrayTracing() {
     check(gc.getLiveObjects() == 2, "typed array root retains referenced string");
 
     tags[0] = 0;
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 1, "typed array ignores int slot with pointer-shaped bits");
     std::string error;
     check(gc.verifyInvariants(error), "array tracing invariants");
@@ -136,7 +136,7 @@ void testTypedMapTracing() {
     check(gc.getLiveObjects() == 2, "typed map root retains string key");
 
     entry[17] = 0;
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 1, "typed map ignores non-reference key tag");
     std::string error;
     check(gc.verifyInvariants(error), "map tracing invariants");
@@ -174,7 +174,7 @@ void testForwardedMapTracing() {
     gc.collectYoung();
     check(gc.getLiveObjects() == 3, "forwarded map root retains replacement map and children");
     oldRoot.set(nullptr);
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 0, "forwarded map chain is reclaimed after alias root clears");
     std::string error;
     check(gc.verifyInvariants(error), "forwarded map tracing invariants");
@@ -192,7 +192,7 @@ void testPreciseFrameAndRegisterRoots() {
     gc.collectYoung();
     check(gc.getLiveObjects() == 1, "precise frame map marks value slot");
     std::memset(frame, 0, sizeof(frame));
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 0, "cleared precise frame slot allows reclamation");
     gc.popPreciseFrame(frame + sizeof(frame));
     check(gc.getPreciseFrameDepth() == 0, "precise frame depth tracks pop");
@@ -200,10 +200,10 @@ void testPreciseFrameAndRegisterRoots() {
     payload = makeString(gc);
     uintptr_t registers[15] = {};
     registers[3] = reinterpret_cast<uintptr_t>(payload);
-    gc.collectWithPreciseRoots(false, registers, 15);
+    gc.collectWithPreciseRoots(true, registers, 15);
     check(gc.getLiveObjects() == 1, "safepoint register snapshot marks live pointer");
     registers[3] = 0;
-    gc.collectWithPreciseRoots(false, registers, 15);
+    gc.collectWithPreciseRoots(true, registers, 15);
     check(gc.getLiveObjects() == 0, "cleared register snapshot allows reclamation");
 
     payload = makeString(gc);
@@ -211,7 +211,7 @@ void testPreciseFrameAndRegisterRoots() {
     gc.collectYoung();
     check(gc.getLiveObjects() == 1, "collection is deferred during runtime helper call");
     nevaarize::nvaGcRuntimeGuardDepth = 0;
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 0, "collection resumes after runtime helper call");
 
     std::string error;
@@ -237,7 +237,7 @@ void testPreciseFrameUnwind() {
     check(gc.getLiveObjects() == 1, "unwound inner frame roots are no longer marked");
     std::memset(outerFrame, 0, sizeof(outerFrame));
     gc.resetPreciseFrames();
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 0, "reset precise frames clears remaining roots");
     std::string error;
     check(gc.verifyInvariants(error), "frame unwind invariants");
@@ -276,10 +276,26 @@ void testTypedStructTracing() {
 
     fieldType = 0;
     std::memcpy(structPayload + 24, &fieldType, 8);
-    gc.collectYoung();
+    gc.collectFull();
     check(gc.getLiveObjects() == 1, "typed struct ignores non-reference field tag");
     std::string error;
     check(gc.verifyInvariants(error), "struct tracing invariants");
+}
+
+
+void testGenerationalPromotion() {
+    GarbageCollector gc;
+    void* payload = makeString(gc);
+    RootHandle root(gc, payload);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "minor collection retains rooted young object");
+    root.set(nullptr);
+    gc.collectYoung();
+    check(gc.getLiveObjects() == 1, "promoted old object is not swept by minor collection");
+    gc.collectFull();
+    check(gc.getLiveObjects() == 0, "full collection reclaims unreachable old object");
+    std::string error;
+    check(gc.verifyInvariants(error), "generational promotion invariants");
 }
 
 } // namespace
@@ -294,6 +310,7 @@ int main() {
     testPreciseFrameUnwind();
     testNoConservativeStackRetention();
     testTypedStructTracing();
+    testGenerationalPromotion();
     if (failures == 0) {
         std::printf("[PASS] gc invariants: %d/%d checks\n", checks, checks);
         return 0;
