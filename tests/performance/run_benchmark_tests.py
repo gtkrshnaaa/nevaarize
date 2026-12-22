@@ -162,6 +162,44 @@ def run_verified_benchmark(binary: Path) -> tuple[bool, str]:
     )
 
 
+
+def run_compile_probe(binary: Path) -> tuple[bool, str]:
+    env = dict(os.environ)
+    env.pop("NEVAARIZE_FLOAT_REASSOC", None)
+    probes = [
+        ("startup", [str(binary), "--version"]),
+        ("compile", [str(binary), str(ROOT / "examples" / "advanced.nva")]),
+    ]
+    details = []
+    max_rss = int(os.environ.get("NEVAARIZE_PERF_MAX_COMPILE_RSS_KB", "65536"))
+    max_seconds = float(os.environ.get("NEVAARIZE_PERF_MAX_COMPILE_SECONDS", "5.0"))
+    for label, args in probes:
+        time_bin = shutil.which("time")
+        if not time_bin:
+            return False, "time utility unavailable for compile probe"
+        proc = subprocess.run(
+            [time_bin, "-f", "__METRIC__ %e %M", *args],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            return False, f"{label} probe rc={proc.returncode} stderr={proc.stderr[-160:]!r}"
+        metric = METRIC_PATTERN.search(proc.stderr)
+        if not metric:
+            return False, f"{label} probe missing metric"
+        seconds = float(metric.group(1))
+        rss_kb = int(metric.group(2))
+        if rss_kb > max_rss:
+            return False, f"{label} peak RSS {rss_kb} KB exceeds {max_rss} KB"
+        if seconds > max_seconds:
+            return False, f"{label} elapsed {seconds:.3f}s exceeds {max_seconds:.3f}s"
+        details.append(f"{label}={seconds:.3f}s/{rss_kb}KB")
+    return True, " ".join(details)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run Nevaarize benchmark contract checks.")
     parser.add_argument("--bin", default="./bin/nevaarize", help="Path to nevaarize binary")
@@ -185,6 +223,10 @@ def main() -> int:
         (
             "verified benchmark passes checksums, throughput floors, and peak RSS ceiling",
             run_verified_benchmark(binary),
+        ),
+        (
+            "startup and compile probe stay within latency and peak RSS ceilings",
+            run_compile_probe(binary),
         ),
     ]
     passed = 0
