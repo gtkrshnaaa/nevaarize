@@ -517,6 +517,7 @@ extern "C" void* jit_string_from_codepoint(int64_t codepoint) {
 
 static bool jitExtractString(void* strPtr, const char*& data, size_t& length);
 static JITValueResult jit_value_to_result(const nevaarize::Value& val);
+static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool& failed);
 
 extern "C" int64_t jit_string_view_root(void* strPtr) {
     JITExecutionGuard guard;
@@ -954,6 +955,7 @@ std::string jit_claw_source_dir;
 
 
 static JITValueResult jit_value_to_result(const nevaarize::Value& val);
+static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool& failed);
 
 // Convert JIT value to Nevaarize Value using explicit type tag when available
 static nevaarize::Value jit_to_value_typed(int64_t val, int64_t explicitType) {
@@ -1555,48 +1557,51 @@ extern "C" void* jit_csv_parse_file(const char* path) {
 /**
  * FFI bridge: Convert Nevaarize Value to JIT-compatible results.
  */
-static JITValueResult jit_value_to_result(const nevaarize::Value& val) {
+static JITValueResult jit_value_to_result_try(const nevaarize::Value& val, bool& failed) {
     JITValueResult res;
+    if (failed) return res;
     if (val.isNil()) {
         res.ptr = nullptr;
-        res.type = 3; // JIT_NIL
+        res.type = 3;
     } else if (val.isInt()) {
         res.ptr = reinterpret_cast<void*>(val.intVal);
-        res.type = 0; // JIT_INT
+        res.type = 0;
     } else if (val.isFloat()) {
         union { double d; void* p; } u;
         u.d = val.floatVal;
         res.ptr = u.p;
-        res.type = 1; // JIT_FLOAT
+        res.type = 1;
     } else if (val.isBool()) {
         res.ptr = reinterpret_cast<void*>(val.boolVal ? 1 : 0);
-        res.type = 2; // JIT_BOOL
+        res.type = 2;
     } else if (val.isString() && val.stringVal) {
-        void* str = jit_alloc_string_len(static_cast<int64_t>(val.stringVal->size()));
-        if (str) {
-            if (!val.stringVal->empty()) std::memcpy(str, val.stringVal->data(), val.stringVal->size());
-            static_cast<char*>(str)[val.stringVal->size()] = '\0';
-        }
+        void* str = jit_try_alloc_string_copy(val.stringVal->data(), val.stringVal->size());
+        if (!str) { failed = true; return {}; }
         res.ptr = str;
-        res.type = 4; // JIT_STRING
+        res.type = 4;
     } else if (val.isArray() && val.arrayVal) {
-        void* arr = jit_alloc_typed_array(static_cast<int64_t>(val.arrayVal->size()), 0);
+        void* arr = jit_try_alloc_typed_array(static_cast<int64_t>(val.arrayVal->size()), 255);
+        if (!arr) { failed = true; return {}; }
         for (size_t i = 0; i < val.arrayVal->size(); ++i) {
-            JITValueResult child = jit_value_to_result((*val.arrayVal)[i]);
+            JITValueResult child = jit_value_to_result_try((*val.arrayVal)[i], failed);
+            if (failed) return {};
             arr = jit_array_set_typed(arr, static_cast<int64_t>(i), reinterpret_cast<int64_t>(child.ptr), child.type);
         }
         res.ptr = arr;
-        res.type = 5; // JIT_ARRAY
+        res.type = 5;
     } else if (val.isMap() && val.mapVal) {
-        void* mapData = jit_alloc_map(static_cast<int64_t>(val.mapVal->entries.size()));
+        void* mapData = jit_try_alloc_map(static_cast<int64_t>(val.mapVal->entries.size()));
+        if (!mapData) { failed = true; return {}; }
         for (const auto& [k, v] : val.mapVal->entries) {
-            JITValueResult keyRes = jit_value_to_result(k);
-            JITValueResult valRes = jit_value_to_result(v);
+            JITValueResult keyRes = jit_value_to_result_try(k, failed);
+            if (failed) return {};
+            JITValueResult valRes = jit_value_to_result_try(v, failed);
+            if (failed) return {};
             mapData = jit_map_set_typed(mapData, reinterpret_cast<int64_t>(keyRes.ptr),
                                         reinterpret_cast<int64_t>(valRes.ptr), keyRes.type, valRes.type);
         }
         res.ptr = mapData;
-        res.type = 6; // JIT_MAP
+        res.type = 6;
     } else {
         res.ptr = nullptr;
         res.type = 3;
@@ -1604,6 +1609,12 @@ static JITValueResult jit_value_to_result(const nevaarize::Value& val) {
     return res;
 }
 
+static JITValueResult jit_value_to_result(const nevaarize::Value& val) {
+    bool failed = false;
+    JITValueResult res = jit_value_to_result_try(val, failed);
+    if (failed) jit_raise_runtime_error("Out of memory converting value to JIT result");
+    return res;
+}
 /**
  * FFI bridge: Parse a JSON file from JIT-compiled code.
  */
@@ -2409,10 +2420,15 @@ extern "C" void* jit_json_scan_token(void* strPtr, int64_t offset) {
     const char* data = nullptr;
     size_t length = 0;
     jitExtractString(strPtr, data, length);
-    std::string source(data, length);
-    size_t start = offset < 0 ? 0 : static_cast<size_t>(offset);
-    nevaarize::Value token = nevaarize::stdlib::scanJSONToken(source, start);
-    JITValueResult res = jit_value_to_result(token);
+    JITValueResult res;
+    bool failed = false;
+    {
+        std::string source(data, length);
+        size_t start = offset < 0 ? 0 : static_cast<size_t>(offset);
+        nevaarize::Value token = nevaarize::stdlib::scanJSONToken(source, start);
+        res = jit_value_to_result_try(token, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting JSON token");
     return res.ptr;
 }
 
@@ -2421,9 +2437,14 @@ extern "C" void* jit_json_tokenize(void* strPtr) {
     const char* data = nullptr;
     size_t length = 0;
     jitExtractString(strPtr, data, length);
-    std::string source(data, length);
-    nevaarize::Value tokens = nevaarize::stdlib::tokenizeJSON(source);
-    JITValueResult res = jit_value_to_result(tokens);
+    JITValueResult res;
+    bool failed = false;
+    {
+        std::string source(data, length);
+        nevaarize::Value tokens = nevaarize::stdlib::tokenizeJSON(source);
+        res = jit_value_to_result_try(tokens, failed);
+    }
+    if (failed) jit_raise_runtime_error("Out of memory converting JSON tokens");
     return res.ptr;
 }
 

@@ -32,12 +32,12 @@ public:
 
     bool submit(std::function<void()> task) {
         ensureStarted();
+        if (!task) return false;
         {
             std::unique_lock<std::mutex> lock(queueMutex);
             notFull.wait(lock, [this]() {
                 return maxQueueSize == 0 || tasks.size() < maxQueueSize || stopping;
             });
-            if (stopping || !task) return false;
             tasks.push_back(std::move(task));
         }
         condition.notify_one();

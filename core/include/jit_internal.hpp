@@ -479,6 +479,8 @@ extern "C" void* jit_alloc_string_len(int64_t len);
 extern "C" void* jit_alloc_string_n(const char* data, int64_t len);
 extern "C" void* jit_alloc_string(const char* s);
 void* jit_try_alloc_string_copy(const char* data, size_t length);
+void* jit_try_alloc_typed_array(int64_t size, int64_t elemType);
+void* jit_try_alloc_map(int64_t initialCapacity);
 extern "C" JITValueResult jit_value_to_int(int64_t val, int64_t type);
 extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type);
 extern "C" void* jit_value_to_string(int64_t val, int64_t type);

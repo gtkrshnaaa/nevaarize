@@ -846,6 +846,38 @@ extern "C" void* jit_alloc_typed_array(int64_t size, int64_t elemType) {
     return static_cast<void*>(arr->data);
 }
 
+void* jit_try_alloc_typed_array(int64_t size, int64_t elemType) {
+    if (size < 0 || size > (1ll << 40)) return nullptr;
+    int64_t capacity = size > 8 ? size : 8;
+    uint32_t type = static_cast<uint32_t>(elemType);
+    if (size == 0 && type == 0u) type = JIT_ARRAY_PACKED_INT;
+    size_t totalBytes = jit_array_alloc_bytes(capacity, type);
+    void* mem = jitGC.allocate(totalBytes);
+    if (!mem) return nullptr;
+    JITArray* arr = static_cast<JITArray*>(mem);
+    arr->magic = JIT_ARRAY_MAGIC;
+    arr->elemType = type;
+    arr->capacity = capacity;
+    arr->size = size;
+    return static_cast<void*>(arr->data);
+}
+
+void* jit_try_alloc_map(int64_t initialCapacity) {
+    if (initialCapacity < 0 || initialCapacity > (1ll << 32)) return nullptr;
+    int64_t cap = 8;
+    while (cap < initialCapacity * 2 && cap < (1ll << 32)) cap <<= 1;
+    if (cap > (1ll << 32)) return nullptr;
+    size_t totalBytes = sizeof(JITMap) + static_cast<size_t>(cap - 1) * sizeof(JITMapEntry);
+    void* mem = jitGC.allocate(totalBytes);
+    if (!mem) return nullptr;
+    JITMap* map = static_cast<JITMap*>(mem);
+    map->magic = JIT_MAP_MAGIC;
+    map->padding = 0;
+    map->capacity = cap;
+    map->size = 0;
+    return static_cast<void*>(map->entries);
+}
+
 extern "C" void jit_print_value_no_newline(int64_t val, int64_t type) {
     JITExecutionGuard guard;
     switch (type) {
@@ -2294,39 +2326,73 @@ extern "C" char* jit_string_concat(char* s1, char* s2) {
 
 extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2) {
     JITExecutionGuard guard;
-    auto valToString = [](int64_t val, int64_t type) -> std::string {
-        if (type == 4) { // STRING
-            if (val == 0) return "";
+    struct TextPart {
+        const char* data = "";
+        size_t length = 0;
+        char local[64] = {};
+    };
+    auto buildPart = [](int64_t val, int64_t type, TextPart& part) {
+        if (type == 4) {
+            if (val == 0) {
+                part.data = "";
+                part.length = 0;
+                return;
+            }
             uint64_t u = static_cast<uint64_t>(val);
             if ((u & 0x7) == 0 && u >= 0x400000 && u <= 0x7fffffffffff) {
                 volatile JITString* js = reinterpret_cast<volatile JITString*>(u - offsetof(JITString, data));
-                if (js->magic == JIT_STRING_MAGIC) {
-                    return std::string(reinterpret_cast<const char*>(val), js->length);
+                if (js->magic == JIT_STRING_MAGIC && js->length >= 0) {
+                    part.data = reinterpret_cast<const char*>(val);
+                    part.length = static_cast<size_t>(js->length);
+                    return;
                 }
             }
             const char* p = reinterpret_cast<const char*>(val);
-            return p ? std::string(p) : std::string("");
-        } else if (type == 0) { // INT
-            return std::to_string(val);
-        } else if (type == 1) { // FLOAT
+            part.data = p ? p : "";
+            part.length = std::strlen(part.data);
+            return;
+        }
+        int written = 0;
+        if (type == 0) {
+            written = std::snprintf(part.local, sizeof(part.local), "%lld", static_cast<long long>(val));
+        } else if (type == 1) {
             double d;
             std::memcpy(&d, &val, sizeof(double));
-            return nevaarize::stdio_io::formatDoubleDefault(d);
-        } else if (type == 5) { // ARRAY
-            return "[Array at " + std::to_string(val) + "]";
-        } else if (type == 6) { // MAP
-            return "[Map at " + std::to_string(val) + "]";
+            written = std::snprintf(part.local, sizeof(part.local), "%.*g", 6, d);
+        } else if (type == 5) {
+            written = std::snprintf(part.local, sizeof(part.local), "[Array at %lld]", static_cast<long long>(val));
+        } else if (type == 6) {
+            written = std::snprintf(part.local, sizeof(part.local), "[Map at %lld]", static_cast<long long>(val));
         } else {
-            return std::to_string(val);
+            written = std::snprintf(part.local, sizeof(part.local), "%lld", static_cast<long long>(val));
         }
+        if (written < 0) written = 0;
+        if (written >= static_cast<int>(sizeof(part.local))) written = static_cast<int>(sizeof(part.local)) - 1;
+        part.local[written] = '\0';
+        part.data = part.local;
+        part.length = static_cast<size_t>(written);
     };
 
-    std::string s1 = valToString(val1, type1);
-    std::string s2 = valToString(val2, type2);
-    std::string combined = s1 + s2;
-    return jit_alloc_string_n(combined.data(), static_cast<int64_t>(combined.size()));
+    TextPart p1;
+    TextPart p2;
+    buildPart(val1, type1, p1);
+    buildPart(val2, type2, p2);
+    if (p1.length > (1ull << 62) || p2.length > (1ull << 62) - p1.length) {
+        jit_raise_runtime_error("String concatenation length overflow");
+    }
+    size_t totalLength = p1.length + p2.length;
+    size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(totalLength));
+    void* mem = jit_gc_alloc(totalBytes, "string concatenation");
+    JITString* result = static_cast<JITString*>(mem);
+    result->magic = JIT_STRING_MAGIC;
+    result->padding = 0;
+    result->capacity = static_cast<int64_t>(totalLength);
+    result->length = static_cast<int64_t>(totalLength);
+    if (p1.length > 0) std::memcpy(result->data, p1.data, p1.length);
+    if (p2.length > 0) std::memcpy(result->data + p1.length, p2.data, p2.length);
+    result->data[totalLength] = '\0';
+    return result->data;
 }
-
 
 /**
  * Async/Await Runtime Support
@@ -2621,6 +2687,8 @@ static JITTaskResult executeAsyncWorker(const std::shared_ptr<JITTask>& task,
                                           const int64_t* rawArgs,
                                           int64_t argCount) {
     AsyncWorkerGCScope workerGc;
+    bool prevInJit = in_jit_execution;
+    in_jit_execution = true;
     int64_t prevCallDepth = jit_call_depth;
     jit_call_depth = 0;
     void* prevExFrame = current_exception_frame;
@@ -2699,6 +2767,7 @@ static JITTaskResult executeAsyncWorker(const std::shared_ptr<JITTask>& task,
     current_async_task_env = nullptr;
     current_exception_frame = prevExFrame;
     jit_call_depth = prevCallDepth;
+    in_jit_execution = prevInJit;
     return result;
 }
 
