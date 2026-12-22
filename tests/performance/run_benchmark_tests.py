@@ -25,6 +25,7 @@ VERIFIED_CATEGORIES = (
     "Array Push",
     "Struct Access",
     "Map Ops",
+    "Async Tasks",
     "Call Recursion",
     "GC Churn",
 )
@@ -36,6 +37,7 @@ VERIFIED_CHECKS = (
     "arrayPush",
     "structAccess",
     "mapOps",
+    "asyncTasks",
     "callRecursion",
     "gcChurn",
 )
@@ -47,12 +49,13 @@ DEFAULT_MIN_OPS = {
     "Array Push": 50_000_000.0,
     "Struct Access": 1_000_000.0,
     "Map Ops": 500_000.0,
+    "Async Tasks": 50_000.0,
     "Call Recursion": 1_000_000.0,
     "GC Churn": 1_000_000.0,
 }
 DEFAULT_MAX_RSS_KB = 131072
 LINE_PATTERN = re.compile(
-    r"^\s*(Integer Add|Double Arith|String Concat|String Append|Array Push|Struct Access|Map Ops|Call Recursion|GC Churn)"
+    r"^\s*(Integer Add|Double Arith|String Concat|String Append|Array Push|Struct Access|Map Ops|Async Tasks|Call Recursion|GC Churn)"
     r"\s+\|\s+([0-9]+(?:\.[0-9]+)?)\s+ops/sec"
     r"\s+\|\s+([0-9]+(?:\.[0-9]+)?)\s*s\s*$"
 )

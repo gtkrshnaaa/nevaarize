@@ -7,6 +7,10 @@ struct Obj {
     val
 }
 
+async function asyncWork(n) {
+    return n + 1
+}
+
 function report(name, ops, sec) {
     print("  " + name + " | " + str(ops) + " ops/sec | " + str(sec) + " s")
 }
@@ -145,6 +149,30 @@ function benchMap() {
     report("Map Ops", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
 }
 
+function benchAsync() {
+    limit = 10000
+    start = t.nanos()
+    tasks = []
+    i = 0
+    while (i < limit) {
+        tasks.push(asyncWork(i))
+        i = i + 1
+    }
+    total = 0
+    j = 0
+    while (j < limit) {
+        value = await tasks[j]
+        total = total + value
+        j = j + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("asyncTasks", limit * (limit + 1) / 2, total)
+    report("Async Tasks", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
 function fib(n) {
     if (n < 2) {
         return n
@@ -195,6 +223,7 @@ benchStringAppend()
 benchArray()
 benchStruct()
 benchMap()
+benchAsync()
 benchCalls()
 benchGc()
 print("  -------------------------------------------------------------")

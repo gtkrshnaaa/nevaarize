@@ -23,6 +23,8 @@
 
 namespace nevaarize {
 
+using ThreadPoolTask = std::move_only_function<void()>;
+
 class ThreadPool {
 public:
     static ThreadPool& instance() {
@@ -30,7 +32,7 @@ public:
         return pool;
     }
 
-    bool submit(std::function<void()> task) {
+    bool submit(ThreadPoolTask task) {
         ensureStarted();
         if (!task) return false;
         {
@@ -126,7 +128,7 @@ private:
         }
     }
 
-    void executeTask(std::function<void()>& task) {
+    void executeTask(ThreadPoolTask& task) {
         activeWorkers.fetch_add(1, std::memory_order_acq_rel);
         try {
             task();
@@ -137,7 +139,7 @@ private:
 
     void workerLoop() {
         while (true) {
-            std::function<void()> task;
+            ThreadPoolTask task;
             {
                 std::unique_lock<std::mutex> lock(queueMutex);
                 condition.wait(lock, [this]() {
@@ -154,7 +156,7 @@ private:
 
     void overflowWorkerLoop() {
         while (true) {
-            std::function<void()> task;
+            ThreadPoolTask task;
             {
                 std::lock_guard<std::mutex> lock(queueMutex);
                 if (tasks.empty()) {
@@ -172,7 +174,7 @@ private:
 
     std::vector<std::thread> workers;
     std::vector<std::thread> helpers;
-    std::deque<std::function<void()>> tasks;
+    std::deque<ThreadPoolTask> tasks;
     mutable std::mutex queueMutex;
     mutable std::mutex helpersMutex;
     std::condition_variable condition;

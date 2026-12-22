@@ -2461,8 +2461,25 @@ struct JITTask {
     std::mutex stateMutex;
     std::condition_variable stateCv;
     JITTaskResult result;
+    JITCompiledFunc runFn = nullptr;
+    int64_t argCount = 0;
+    int64_t inlineArgs[4] = {};
+    std::vector<int64_t> overflowArgs;
     std::mutex arenaMutex;
     std::vector<void*> sharedBlocks;
+
+    const int64_t* taskArgs() const {
+        if (argCount <= 0) return nullptr;
+        if (!overflowArgs.empty()) return overflowArgs.data();
+        return inlineArgs;
+    }
+
+    int64_t* prepareArgs(int64_t count) {
+        argCount = count;
+        if (count <= 2) return inlineArgs;
+        overflowArgs.resize(static_cast<size_t>(count) * 2);
+        return overflowArgs.data();
+    }
 
     void complete(JITTaskResult&& completed) {
         {
@@ -2826,8 +2843,10 @@ extern "C" void* jit_async_spawn(void* funcPtr) {
     {
         auto task = std::make_shared<JITTask>();
         TaskRegistry::instance().insert(task.get(), task);
-        if (nevaarize::ThreadPool::instance().submit([task, fn]() {
-                task->complete(executeAsyncWorker(task, fn, nullptr, 0));
+        task->runFn = fn;
+        task->argCount = 0;
+        if (nevaarize::ThreadPool::instance().submit([task]() {
+                task->complete(executeAsyncWorker(task, task->runFn, task->taskArgs(), task->argCount));
             })) {
             taskPtr = static_cast<void*>(task.get());
         } else {
@@ -2848,9 +2867,8 @@ extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, in
     bool poolStopping = false;
     {
         auto task = std::make_shared<JITTask>();
-        std::vector<int64_t> clonedArgs;
         if (argCount > 0 && argsBuf) {
-            clonedArgs.resize(static_cast<size_t>(argCount) * 2);
+            int64_t* destination = task->prepareArgs(argCount);
             for (int64_t i = 0; i < argCount; ++i) {
                 int64_t v = argsBuf[2 * i];
                 int64_t t = argsBuf[2 * i + 1];
@@ -2863,17 +2881,16 @@ extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, in
                     }
                     v = reinterpret_cast<int64_t>(cloned);
                 }
-                clonedArgs[2 * static_cast<size_t>(i)] = v;
-                clonedArgs[2 * static_cast<size_t>(i) + 1] = t;
+                destination[2 * static_cast<size_t>(i)] = v;
+                destination[2 * static_cast<size_t>(i) + 1] = t;
             }
         }
         if (!cloneFailed) {
             auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
+            task->runFn = fn;
             TaskRegistry::instance().insert(task.get(), task);
-            if (!nevaarize::ThreadPool::instance().submit(
-                    [task, fn, args = std::move(clonedArgs), argCount]() mutable {
-                    const int64_t* rawPtr = args.empty() ? nullptr : args.data();
-                    task->complete(executeAsyncWorker(task, fn, rawPtr, argCount));
+            if (!nevaarize::ThreadPool::instance().submit([task]() {
+                    task->complete(executeAsyncWorker(task, task->runFn, task->taskArgs(), task->argCount));
                 })) {
                 TaskRegistry::instance().erase(task.get());
                 poolStopping = true;
