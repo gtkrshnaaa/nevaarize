@@ -4,89 +4,74 @@
  *
  * ThreadPool.hpp - Nevaarize Concurrency Runtime
  *
- * Fixed-size work-stealing thread pool for async/await.
- * Replaces per-task std::thread spawning with pooled execution.
+ * Lazily started, CPU-budget-aware worker pool used by async/await tasks.
  */
 
 #ifndef NEVAARIZE_THREAD_POOL_HPP
 #define NEVAARIZE_THREAD_POOL_HPP
 
 #include "runtime_policy.hpp"
-#include <cstdint>
-#include <functional>
-#include <future>
-#include <queue>
-#include <thread>
-#include <mutex>
-#include <condition_variable>
-#include <vector>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 namespace nevaarize {
 
-/**
- * Fixed-size thread pool for JIT async task execution.
- * Uses a shared task queue with mutex-based synchronization.
- */
 class ThreadPool {
 public:
-    /**
-     * Create thread pool with hardware_concurrency() workers.
-     */
     static ThreadPool& instance() {
         static ThreadPool pool;
         return pool;
     }
 
-    /**
-     * Submit a task returning int64_t for execution.
-     * Returns a shared_future that can be awaited.
-     * Blocks if the task queue has reached max capacity.
-     */
-    template <typename F>
-    auto submit(F&& task) -> std::shared_future<std::decay_t<decltype(task())>> {
-        using ReturnType = std::decay_t<decltype(task())>;
-        auto promise = std::make_shared<std::promise<ReturnType>>();
-        std::shared_future<ReturnType> future = promise->get_future();
-
+    bool submit(std::function<void()> task) {
+        ensureStarted();
         {
             std::unique_lock<std::mutex> lock(queueMutex);
-            // Backpressure only applies when an explicit queue budget is configured.
             notFull.wait(lock, [this]() {
                 return maxQueueSize == 0 || tasks.size() < maxQueueSize || stopping;
             });
-
-            if (stopping) {
-                promise->set_exception(std::make_exception_ptr(std::runtime_error("ThreadPool stopping")));
-                return future;
-            }
-
-            tasks.emplace([promise, task = std::forward<F>(task)]() mutable {
-                try {
-                    if constexpr (std::is_void_v<ReturnType>) {
-                        task();
-                        promise->set_value();
-                    } else {
-                        promise->set_value(task());
-                    }
-                } catch (...) {
-                    promise->set_exception(std::current_exception());
-                }
-            });
+            if (stopping || !task) return false;
+            tasks.push_back(std::move(task));
         }
-
         condition.notify_one();
-        return future;
+        return true;
     }
 
-    /**
-     * Get number of worker threads.
-     */
-    size_t workerCount() const { return workers.size(); }
+    // Called by a worker before blocking on another task. If every pool worker is
+    // occupied and work remains queued, start a bounded overflow worker so nested
+    // awaits cannot deadlock the fixed AST worker set.
+    void ensureDeadlockRelief() {
+        ensureStarted();
+        bool spawn = false;
+        {
+            std::lock_guard<std::mutex> lock(queueMutex);
+            if (stopping || tasks.empty()) return;
+            if (activeWorkers.load(std::memory_order_acquire) < workers.size()) return;
+            if (overflowWorkers.load(std::memory_order_acquire) >= MAX_OVERFLOW_WORKERS) return;
+            overflowWorkers.fetch_add(1, std::memory_order_acq_rel);
+            spawn = true;
+        }
+        if (!spawn) return;
+        try {
+            std::lock_guard<std::mutex> helpersLock(helpersMutex);
+            helpers.emplace_back([this]() { overflowWorkerLoop(); });
+        } catch (...) {
+            overflowWorkers.fetch_sub(1, std::memory_order_acq_rel);
+        }
+    }
 
-    /**
-     * Get number of pending tasks.
-     */
+    size_t workerCount() const {
+        std::lock_guard<std::mutex> lock(queueMutex);
+        return workers.size();
+    }
+
     size_t pendingTasks() const {
         std::lock_guard<std::mutex> lock(queueMutex);
         return tasks.size();
@@ -98,11 +83,13 @@ public:
             stopping = true;
         }
         condition.notify_all();
-        notFull.notify_all(); // Wake up any blocked submitters
+        notFull.notify_all();
         for (auto& worker : workers) {
-            if (worker.joinable()) {
-                worker.join();
-            }
+            if (worker.joinable()) worker.join();
+        }
+        std::lock_guard<std::mutex> helpersLock(helpersMutex);
+        for (auto& helper : helpers) {
+            if (helper.joinable()) helper.join();
         }
     }
 
@@ -110,18 +97,30 @@ public:
     ThreadPool& operator=(const ThreadPool&) = delete;
 
 private:
-    ThreadPool()
-        : stopping(false)
-        , maxQueueSize(nevaarize::maxAsyncQueueLimit()) {
-        unsigned int numThreads = std::thread::hardware_concurrency();
-        if (numThreads == 0) numThreads = 4;
+    static constexpr size_t MAX_OVERFLOW_WORKERS = 1024;
 
-        workers.reserve(numThreads);
-        for (unsigned int i = 0; i < numThreads; ++i) {
-            workers.emplace_back([this]() {
-                workerLoop();
-            });
+    ThreadPool()
+        : maxQueueSize(nevaarize::maxAsyncQueueLimit()) {}
+
+    void ensureStarted() {
+        std::lock_guard<std::mutex> lock(queueMutex);
+        if (started || stopping) return;
+        started = true;
+        size_t count = nevaarize::availableCpuCount();
+        if (count == 0) count = 1;
+        workers.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            workers.emplace_back([this]() { workerLoop(); });
         }
+    }
+
+    void executeTask(std::function<void()>& task) {
+        activeWorkers.fetch_add(1, std::memory_order_acq_rel);
+        try {
+            task();
+        } catch (...) {
+        }
+        activeWorkers.fetch_sub(1, std::memory_order_acq_rel);
     }
 
     void workerLoop() {
@@ -132,28 +131,92 @@ private:
                 condition.wait(lock, [this]() {
                     return stopping || !tasks.empty();
                 });
-
                 if (stopping && tasks.empty()) return;
-
                 task = std::move(tasks.front());
-                tasks.pop();
+                tasks.pop_front();
             }
-            
-            // Notify submitters that there is space in the queue
             notFull.notify_one();
-            
-            task();
+            executeTask(task);
+        }
+    }
+
+    void overflowWorkerLoop() {
+        while (true) {
+            std::function<void()> task;
+            {
+                std::lock_guard<std::mutex> lock(queueMutex);
+                if (tasks.empty()) {
+                    overflowWorkers.fetch_sub(1, std::memory_order_acq_rel);
+                    notFull.notify_one();
+                    return;
+                }
+                task = std::move(tasks.front());
+                tasks.pop_front();
+            }
+            notFull.notify_one();
+            executeTask(task);
         }
     }
 
     std::vector<std::thread> workers;
-    std::queue<std::function<void()>> tasks;
+    std::vector<std::thread> helpers;
+    std::deque<std::function<void()>> tasks;
     mutable std::mutex queueMutex;
+    mutable std::mutex helpersMutex;
     std::condition_variable condition;
     std::condition_variable notFull;
-    bool stopping;
+    std::atomic<size_t> activeWorkers{0};
+    std::atomic<size_t> overflowWorkers{0};
+    bool started = false;
+    bool stopping = false;
     size_t maxQueueSize;
 };
+
+
+inline void runParallelJobs(size_t jobCount, const std::function<void(size_t)>& fn) {
+    if (jobCount == 0 || !fn) return;
+    size_t budget = nevaarize::availableCpuCount();
+    if (budget == 0) budget = 1;
+    if (jobCount > budget) jobCount = budget;
+    if (jobCount <= 1) {
+        for (size_t i = 0; i < jobCount; ++i) fn(i);
+        return;
+    }
+    struct Completion {
+        std::mutex mutex;
+        std::condition_variable cv;
+        std::atomic<size_t> remaining{0};
+    };
+    auto completion = std::make_shared<Completion>();
+    completion->remaining.store(jobCount, std::memory_order_release);
+    ThreadPool& pool = ThreadPool::instance();
+    for (size_t i = 0; i < jobCount; ++i) {
+        bool submitted = pool.submit([completion, i, fn]() {
+            try {
+                fn(i);
+            } catch (...) {
+            }
+            if (completion->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+                std::lock_guard<std::mutex> lock(completion->mutex);
+                completion->cv.notify_all();
+            }
+        });
+        if (!submitted) {
+            fn(i);
+            if (completion->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+                std::lock_guard<std::mutex> lock(completion->mutex);
+                completion->cv.notify_all();
+            }
+        }
+    }
+    while (completion->remaining.load(std::memory_order_acquire) != 0) {
+        pool.ensureDeadlockRelief();
+        std::unique_lock<std::mutex> lock(completion->mutex);
+        completion->cv.wait_for(lock, std::chrono::milliseconds(1), [&completion]() {
+            return completion->remaining.load(std::memory_order_acquire) == 0;
+        });
+    }
+}
 
 } // namespace nevaarize
 

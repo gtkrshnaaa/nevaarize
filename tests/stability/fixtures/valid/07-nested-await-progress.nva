@@ -1,0 +1,20 @@
+async function leaf(n) {
+    return n * 2
+}
+
+async function parent(n) {
+    task = leaf(n)
+    value = await task
+    return value + 1
+}
+
+tasks = []
+for (i in Range(0, 16)) {
+    tasks.push(parent(i))
+}
+total = 0
+for (t in tasks) {
+    value = await t
+    total = total + value
+}
+print(total)

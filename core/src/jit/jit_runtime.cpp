@@ -2317,9 +2317,21 @@ struct JITTaskResult {
 
 struct JITTask {
     uint32_t magic{JIT_TASK_MAGIC};
-    std::shared_future<JITTaskResult> future;
+    std::atomic<bool> done{false};
+    std::mutex stateMutex;
+    std::condition_variable stateCv;
+    JITTaskResult result;
     std::mutex arenaMutex;
     std::vector<void*> sharedBlocks;
+
+    void complete(JITTaskResult&& completed) {
+        {
+            std::lock_guard<std::mutex> lock(stateMutex);
+            result = std::move(completed);
+            done.store(true, std::memory_order_release);
+        }
+        stateCv.notify_all();
+    }
 
     ~JITTask() {
         std::lock_guard<std::mutex> lock(arenaMutex);
@@ -2625,15 +2637,26 @@ extern "C" void* jit_async_spawn(void* funcPtr) {
     JITExecutionGuard guard;
     if (!funcPtr) jit_raise_runtime_error("Invalid async function pointer");
     auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
-    auto task = std::make_shared<JITTask>();
+    void* taskPtr = nullptr;
+    bool poolStopping = false;
     {
-        std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-        g_taskRegistry.emplace(task.get(), task);
+        auto task = std::make_shared<JITTask>();
+        {
+            std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
+            g_taskRegistry.emplace(task.get(), task);
+        }
+        if (nevaarize::ThreadPool::instance().submit([task, fn]() {
+                task->complete(executeAsyncWorker(task, fn, nullptr, 0));
+            })) {
+            taskPtr = static_cast<void*>(task.get());
+        } else {
+            std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
+            g_taskRegistry.erase(task.get());
+            poolStopping = true;
+        }
     }
-    task->future = nevaarize::ThreadPool::instance().submit([task, fn]() -> JITTaskResult {
-        return executeAsyncWorker(task, fn, nullptr, 0);
-    });
-    return static_cast<void*>(task.get());
+    if (poolStopping) jit_raise_runtime_error("Async worker pool is stopping");
+    return taskPtr;
 }
 
 extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, int64_t argCount) {
@@ -2642,6 +2665,7 @@ extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, in
     if (argCount < 0 || argCount > 1024) jit_raise_runtime_error("Invalid async argument count");
     void* taskPtr = nullptr;
     bool cloneFailed = false;
+    bool poolStopping = false;
     {
         auto task = std::make_shared<JITTask>();
         std::vector<int64_t> clonedArgs;
@@ -2669,15 +2693,21 @@ extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, in
                 std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
                 g_taskRegistry.emplace(task.get(), task);
             }
-            task->future = nevaarize::ThreadPool::instance().submit(
-                [task, fn, args = std::move(clonedArgs), argCount]() -> JITTaskResult {
-                const int64_t* rawPtr = args.empty() ? nullptr : args.data();
-                return executeAsyncWorker(task, fn, rawPtr, argCount);
-            });
-            taskPtr = static_cast<void*>(task.get());
+            if (!nevaarize::ThreadPool::instance().submit(
+                    [task, fn, args = std::move(clonedArgs), argCount]() mutable {
+                    const int64_t* rawPtr = args.empty() ? nullptr : args.data();
+                    task->complete(executeAsyncWorker(task, fn, rawPtr, argCount));
+                })) {
+                std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
+                g_taskRegistry.erase(task.get());
+                poolStopping = true;
+            } else {
+                taskPtr = static_cast<void*>(task.get());
+            }
         }
     }
     if (cloneFailed) jit_raise_runtime_error("Out of memory while cloning async arguments");
+    if (poolStopping) jit_raise_runtime_error("Async worker pool is stopping");
     return taskPtr;
 }
 
@@ -2701,32 +2731,18 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
         if (!task) {
             hasDirectFallback = true;
         } else {
-            JITTaskResult res;
-            bool futureException = false;
-            char futureMessage[160];
-            futureMessage[0] = '\0';
-            try {
-                res = task->future.get();
-            } catch (const std::exception& e) {
-                futureException = true;
-                size_t pos = 0;
-                const char* src = e.what();
-                while (src && *src && pos + 1 < sizeof(futureMessage)) futureMessage[pos++] = *src++;
-                futureMessage[pos] = '\0';
-            } catch (...) {
-                futureException = true;
-                const char* src = "Async task error";
-                size_t pos = 0;
-                while (*src && pos + 1 < sizeof(futureMessage)) futureMessage[pos++] = *src++;
-                futureMessage[pos] = '\0';
+            auto& pool = nevaarize::ThreadPool::instance();
+            while (!task->done.load(std::memory_order_acquire)) {
+                pool.ensureDeadlockRelief();
+                std::unique_lock<std::mutex> lock(task->stateMutex);
+                task->stateCv.wait_for(lock, std::chrono::milliseconds(1), [&task]() {
+                    return task->done.load(std::memory_order_acquire);
+                });
             }
-            if (futureException) {
-                res.hasError = true;
-                res.errorType = 4;
-                void* msg = jit_try_alloc_string_copy(futureMessage, std::strlen(futureMessage));
-                if (!msg) msg = jit_alloc_immortal_string("Async task error");
-                res.errorVal = reinterpret_cast<int64_t>(msg);
-                if (!res.errorVal) res.errorType = 3;
+            JITTaskResult res;
+            {
+                std::lock_guard<std::mutex> lock(task->stateMutex);
+                res = std::move(task->result);
             }
 
             if (!res.hasError) {
@@ -2790,8 +2806,7 @@ extern "C" void* jit_task_status(void* taskPtr) {
     {
         std::shared_ptr<JITTask> task = lookup_task(taskPtr);
         if (task) {
-            auto status = task->future.wait_for(std::chrono::seconds(0));
-            label = status == std::future_status::ready ? "ready" : "pending";
+            label = task->done.load(std::memory_order_acquire) ? "ready" : "pending";
         }
     }
     void* result = jit_try_alloc_string_copy(label, std::strlen(label));
