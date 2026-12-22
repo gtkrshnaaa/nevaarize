@@ -1,0 +1,181 @@
+// Verified benchmark suite with final-state checks and representative workloads.
+// Every category validates its final state so speculative loop transforms cannot hide a wrong answer.
+
+import stdlib time as t
+
+struct Obj {
+    val
+}
+
+function report(name, ops, sec) {
+    print("  " + name + " | " + str(ops) + " ops/sec | " + str(sec) + " s")
+}
+
+function verify(name, expected, actual) {
+    if (expected == actual) {
+        print("[PASS] verify " + name + " checksum=" + str(actual))
+    } else {
+        print("[FAIL] verify " + name + " checksum=" + str(actual) + " expected=" + str(expected))
+    }
+}
+
+function benchInt() {
+    limit = 5000000
+    start = t.nanos()
+    i = 0
+    acc = 0
+    while (i < limit) {
+        acc = acc + i
+        i = i + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("intAdd", limit * (limit - 1) / 2, acc)
+    report("Integer Add", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
+function benchDouble() {
+    limit = 20000000
+    start = t.nanos()
+    val = 0.0
+    j = 0
+    while (j < limit) {
+        val = val + 1.5
+        j = j + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("doubleArith", 30000000.0, val)
+    report("Double Arith", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
+function benchString() {
+    limit = 20000
+    parts = ["alpha", "beta", "gamma", "delta"]
+    start = t.nanos()
+    s = ""
+    i = 0
+    while (i < limit) {
+        s = s + parts[i % 4]
+        i = i + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("stringConcat", 95000, len(s))
+    report("String Concat", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
+function benchArray() {
+    limit = 500000
+    arr = []
+    start = t.nanos()
+    k = 0
+    while (k < limit) {
+        arr.push(k)
+        k = k + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("arrayPush", limit, len(arr))
+    report("Array Push", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
+function benchStruct() {
+    limit = 20000000
+    o = Obj(0)
+    total = 0
+    start = t.nanos()
+    i = 0
+    while (i < limit) {
+        o.val = i * 2
+        total = total + o.val
+        i = i + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("structAccess", limit * (limit - 1), total)
+    report("Struct Access", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
+function benchMap() {
+    limit = 200000
+    m = {}
+    start = t.nanos()
+    i = 0
+    while (i < limit) {
+        m[i] = i * 3
+        i = i + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("mapOps", (limit - 1) * 3, m[limit - 1])
+    if (len(m) != limit) {
+        print("[FAIL] verify mapOps size=" + str(len(m)))
+    }
+    report("Map Ops", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
+function fib(n) {
+    if (n < 2) {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+function benchCalls() {
+    rounds = 50
+    start = t.nanos()
+    result = 0
+    i = 0
+    while (i < rounds) {
+        result = result + fib(20)
+        i = i + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    totalCalls = rounds * 21891
+    verify("callRecursion", rounds * 6765, result)
+    report("Call Recursion", totalCalls * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
+function benchGc() {
+    limit = 200000
+    start = t.nanos()
+    i = 0
+    while (i < limit) {
+        tmp = [i, i + 1, i + 2]
+        tmpMap = {"a": i}
+        i = i + 1
+    }
+    diff = t.nanos() - start
+    if (diff == 0) {
+        diff = 1
+    }
+    verify("gcChurn", limit, i)
+    report("GC Churn", limit * 1000000000 / diff, (0.0 + diff) / 1000000000.0)
+}
+
+print(">>> Nevaarize Verified Benchmark Suite <<<")
+benchInt()
+benchDouble()
+benchString()
+benchArray()
+benchStruct()
+benchMap()
+benchCalls()
+benchGc()
+print("  -------------------------------------------------------------")
