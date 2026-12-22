@@ -1,7 +1,9 @@
 #ifndef NEVAARIZE_STDLIB_BUFFER_HPP
 #define NEVAARIZE_STDLIB_BUFFER_HPP
 
+#include <atomic>
 #include <cstdint>
+#include "shardedMutex.hpp"
 #include <cstddef>
 #include <mutex>
 #include <string>
@@ -35,10 +37,14 @@ public:
 private:
     BufferManager();
     bool exceedsLimitLocked(size_t nextSize) const;
+    bool tryAcquireBufferSlot();
+    std::mutex& stripeFor(int64_t handle) const;
 
-    mutable std::mutex mutex;
+    mutable nevaarize::ShardedMutex mutex;
+    std::mutex accountingMutex;
     std::unordered_map<int64_t, std::string> buffers;
-    int64_t nextHandle;
+    std::atomic<int64_t> nextHandle{1};
+    std::atomic<size_t> activeBuffers{0};
     size_t maxBufferBytes;
     size_t maxTotalBytes;
     size_t totalCapacity;

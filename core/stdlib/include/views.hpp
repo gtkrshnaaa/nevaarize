@@ -2,6 +2,8 @@
 #define NEVAARIZE_STDLIB_VIEWS_HPP
 
 #include <cstdint>
+#include <atomic>
+#include "shardedMutex.hpp"
 #include <memory>
 #include <mutex>
 #include <string>
@@ -32,9 +34,13 @@ private:
 
     TextViewManager() = default;
 
-    mutable std::mutex mutex;
+    bool tryAcquireViewSlot();
+    std::mutex& stripeFor(int64_t handle) const;
+
+    mutable nevaarize::ShardedMutex mutex;
     std::unordered_map<int64_t, View> views;
-    int64_t nextHandle = 1;
+    std::atomic<int64_t> nextHandle{1};
+    std::atomic<int64_t> activeViews{0};
 };
 
 } // namespace stdlib

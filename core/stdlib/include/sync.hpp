@@ -9,6 +9,7 @@
 #define NEVAARIZE_STDLIB_SYNC_HPP
 
 #include <atomic>
+#include "shardedMutex.hpp"
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -108,7 +109,7 @@ private:
         bool closed = false;
     };
 
-    mutable std::mutex mapMutex;
+    mutable nevaarize::ShardedMutex mapMutex;
     std::unordered_map<int64_t, std::shared_ptr<MutexEntry>> mutexes;
     std::unordered_map<int64_t, std::shared_ptr<SemEntry>> semaphores;
     std::unordered_map<int64_t, std::shared_ptr<ChannelEntry>> channels;
@@ -116,12 +117,13 @@ private:
     std::unordered_map<int64_t, std::shared_ptr<AtomicEntry>> atomics;
     std::unordered_map<int64_t, std::shared_ptr<RwLockEntry>> rwlocks;
     std::unordered_map<int64_t, std::shared_ptr<WaitGroupEntry>> waitGroups;
-    int64_t nextHandle = 1;
+    std::atomic<int64_t> nextHandle{1};
+    std::atomic<size_t> liveHandles{0};
 
     template <typename T>
     std::shared_ptr<T> lookup(const std::unordered_map<int64_t, std::shared_ptr<T>>& table, int64_t handle) const;
-    bool capacityAvailable(size_t totalHandles) const;
-    bool canAllocateLocked() const;
+    bool tryAcquireHandleSlot();
+    std::mutex& stripeFor(int64_t handle) const;
 };
 
 } // namespace stdlib

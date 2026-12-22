@@ -8,7 +8,9 @@
 #ifndef NEVAARIZE_STDLIB_SYSTEM_HPP
 #define NEVAARIZE_STDLIB_SYSTEM_HPP
 
+#include <atomic>
 #include <cstdint>
+#include "shardedMutex.hpp"
 #include <memory>
 #include <mutex>
 #include <string>
@@ -71,13 +73,15 @@ private:
     SystemRuntime() = default;
 
     std::shared_ptr<FileEntry> lookupFile(int64_t handle) const;
-    bool handleLimitReachedLocked() const;
+    bool tryAcquireFileSlot();
+    std::mutex& stripeFor(int64_t handle) const;
     bool canRead() const;
     bool canWrite() const;
 
-    mutable std::mutex handlesMutex;
+    mutable nevaarize::ShardedMutex handlesMutex;
     std::unordered_map<int64_t, std::shared_ptr<FileEntry>> files;
-    int64_t nextHandle = 1;
+    std::atomic<int64_t> nextHandle{1};
+    std::atomic<size_t> fileCount{0};
 
     mutable std::mutex argsMutex;
     std::vector<std::string> arguments;

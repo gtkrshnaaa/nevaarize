@@ -98,13 +98,28 @@ std::vector<std::string> SystemRuntime::programArgs() const {
     return arguments;
 }
 
-bool SystemRuntime::handleLimitReachedLocked() const {
+bool SystemRuntime::tryAcquireFileSlot() {
     size_t limit = nevaarize::maxHandleLimit();
-    return limit != 0 && files.size() >= limit;
+    if (limit == 0) {
+        fileCount.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
+    size_t current = fileCount.load(std::memory_order_acquire);
+    while (current < limit) {
+        if (fileCount.compare_exchange_weak(current, current + 1,
+                std::memory_order_acq_rel, std::memory_order_acquire)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::mutex& SystemRuntime::stripeFor(int64_t handle) const {
+    return handlesMutex.forKey(static_cast<uint64_t>(handle));
 }
 
 std::shared_ptr<SystemRuntime::FileEntry> SystemRuntime::lookupFile(int64_t handle) const {
-    std::lock_guard<std::mutex> lock(handlesMutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = files.find(handle);
     return it == files.end() ? nullptr : it->second;
 }
@@ -125,14 +140,14 @@ int64_t SystemRuntime::fileOpen(const std::string& path, int64_t mode) {
     }
     int fd = ::open(path.c_str(), flags | O_CLOEXEC, 0644);
     if (fd < 0) return -1;
-    auto entry = std::make_shared<FileEntry>();
-    entry->fd = fd;
-    std::lock_guard<std::mutex> lock(handlesMutex);
-    if (handleLimitReachedLocked()) {
+    if (!tryAcquireFileSlot()) {
         ::close(fd);
         return -1;
     }
-    int64_t handle = nextHandle++;
+    auto entry = std::make_shared<FileEntry>();
+    entry->fd = fd;
+    int64_t handle = nextHandle.fetch_add(1, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     files.emplace(handle, std::move(entry));
     return handle;
 }
@@ -226,11 +241,12 @@ int64_t SystemRuntime::fileFlush(int64_t handle) {
 int64_t SystemRuntime::fileClose(int64_t handle) {
     std::shared_ptr<FileEntry> entry;
     {
-        std::lock_guard<std::mutex> lock(handlesMutex);
+        std::lock_guard<std::mutex> lock(stripeFor(handle));
         auto it = files.find(handle);
         if (it == files.end()) return 0;
         entry = it->second;
         files.erase(it);
+        fileCount.fetch_sub(1, std::memory_order_release);
     }
     std::lock_guard<std::mutex> lock(entry->mutex);
     if (entry->fd >= 0) {

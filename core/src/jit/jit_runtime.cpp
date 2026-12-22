@@ -2367,17 +2367,58 @@ struct JITTask {
     }
 };
 
-static std::mutex g_taskRegistryMutex;
-static std::unordered_map<JITTask*, std::shared_ptr<JITTask>> g_taskRegistry;
+class TaskRegistry {
+public:
+    static TaskRegistry& instance() {
+        static TaskRegistry registry;
+        return registry;
+    }
+
+    void insert(JITTask* task, const std::shared_ptr<JITTask>& holder) {
+        Shard& shard = shardFor(task);
+        std::lock_guard<std::mutex> lock(shard.mutex);
+        shard.tasks.emplace(task, holder);
+    }
+
+    void erase(JITTask* task) {
+        Shard& shard = shardFor(task);
+        std::lock_guard<std::mutex> lock(shard.mutex);
+        shard.tasks.erase(task);
+    }
+
+    std::shared_ptr<JITTask> lookup(void* ptr) {
+        if (!ptr) return nullptr;
+        uintptr_t uaddr = reinterpret_cast<uintptr_t>(ptr);
+        if (uaddr < 0x1000 || (uaddr & 0x7) != 0) return nullptr;
+        Shard& shard = shardFor(static_cast<JITTask*>(ptr));
+        std::lock_guard<std::mutex> lock(shard.mutex);
+        auto it = shard.tasks.find(static_cast<JITTask*>(ptr));
+        if (it == shard.tasks.end()) return nullptr;
+        return it->second;
+    }
+
+private:
+    static constexpr size_t kShardCount = 64;
+    struct Shard {
+        std::mutex mutex;
+        std::unordered_map<JITTask*, std::shared_ptr<JITTask>> tasks;
+    };
+
+    static size_t indexForKey(uint64_t key) {
+        uint64_t mixed = (key >> 4) * 0x9E3779B97F4A7C15ULL;
+        mixed ^= mixed >> 29;
+        return static_cast<size_t>(mixed) & (kShardCount - 1);
+    }
+
+    Shard& shardFor(JITTask* task) {
+        return shards[indexForKey(reinterpret_cast<uintptr_t>(task))];
+    }
+
+    std::array<Shard, kShardCount> shards;
+};
 
 static std::shared_ptr<JITTask> lookup_task(void* ptr) {
-    if (!ptr) return nullptr;
-    uintptr_t uaddr = reinterpret_cast<uintptr_t>(ptr);
-    if (uaddr < 0x1000 || (uaddr & 0x7) != 0) return nullptr;
-    std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-    auto it = g_taskRegistry.find(static_cast<JITTask*>(ptr));
-    if (it == g_taskRegistry.end()) return nullptr;
-    return it->second;
+    return TaskRegistry::instance().lookup(ptr);
 }
 
 static bool is_valid_task(void* ptr) {
@@ -2669,17 +2710,13 @@ extern "C" void* jit_async_spawn(void* funcPtr) {
     bool poolStopping = false;
     {
         auto task = std::make_shared<JITTask>();
-        {
-            std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-            g_taskRegistry.emplace(task.get(), task);
-        }
+        TaskRegistry::instance().insert(task.get(), task);
         if (nevaarize::ThreadPool::instance().submit([task, fn]() {
                 task->complete(executeAsyncWorker(task, fn, nullptr, 0));
             })) {
             taskPtr = static_cast<void*>(task.get());
         } else {
-            std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-            g_taskRegistry.erase(task.get());
+            TaskRegistry::instance().erase(task.get());
             poolStopping = true;
         }
     }
@@ -2717,17 +2754,13 @@ extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, in
         }
         if (!cloneFailed) {
             auto fn = reinterpret_cast<JITCompiledFunc>(funcPtr);
-            {
-                std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-                g_taskRegistry.emplace(task.get(), task);
-            }
+            TaskRegistry::instance().insert(task.get(), task);
             if (!nevaarize::ThreadPool::instance().submit(
                     [task, fn, args = std::move(clonedArgs), argCount]() mutable {
                     const int64_t* rawPtr = args.empty() ? nullptr : args.data();
                     task->complete(executeAsyncWorker(task, fn, rawPtr, argCount));
                 })) {
-                std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-                g_taskRegistry.erase(task.get());
+                TaskRegistry::instance().erase(task.get());
                 poolStopping = true;
             } else {
                 taskPtr = static_cast<void*>(task.get());
@@ -2808,8 +2841,7 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
                 nevaarize::SharedMemoryRegion::instance().freeTrackedBatch(task->sharedBlocks);
             }
             {
-                std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-                g_taskRegistry.erase(task.get());
+                TaskRegistry::instance().erase(task.get());
             }
         }
     } // Ensure task and res destructors run before any longjmp-based throw
@@ -2846,8 +2878,7 @@ extern "C" void jit_task_free(void* taskPtr) {
     JITExecutionGuard guard;
     if (!taskPtr) return;
     JITTask* task = static_cast<JITTask*>(taskPtr);
-    std::lock_guard<std::mutex> lock(g_taskRegistryMutex);
-    g_taskRegistry.erase(task);
+    TaskRegistry::instance().erase(task);
 }
 
 extern "C" [[noreturn]] void jit_throw_arithmetic_error(int64_t isOverflow) {

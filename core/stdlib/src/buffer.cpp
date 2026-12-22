@@ -13,11 +13,6 @@ inline bool exceedsConfiguredLimit(size_t value, size_t limit) {
     return limit != 0 && value > limit;
 }
 
-inline bool handleCapReached(size_t count) {
-    size_t limit = nevaarize::maxHandleLimit();
-    return limit != 0 && count >= limit;
-}
-
 } // namespace
 
 BufferManager& BufferManager::instance() {
@@ -26,8 +21,7 @@ BufferManager& BufferManager::instance() {
 }
 
 BufferManager::BufferManager()
-    : nextHandle(1)
-    , maxBufferBytes(nevaarize::bufferMaxBytesLimit())
+    : maxBufferBytes(nevaarize::bufferMaxBytesLimit())
     , maxTotalBytes(nevaarize::bufferMaxTotalBytesLimit())
     , totalCapacity(0) {}
 
@@ -39,37 +33,72 @@ bool BufferManager::exceedsLimitLocked(size_t nextSize) const {
     return false;
 }
 
+bool BufferManager::tryAcquireBufferSlot() {
+    size_t limit = nevaarize::maxHandleLimit();
+    if (limit == 0) {
+        activeBuffers.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
+    size_t current = activeBuffers.load(std::memory_order_acquire);
+    while (current < limit) {
+        if (activeBuffers.compare_exchange_weak(current, current + 1,
+                std::memory_order_acq_rel, std::memory_order_acquire)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::mutex& BufferManager::stripeFor(int64_t handle) const {
+    return mutex.forKey(static_cast<uint64_t>(handle));
+}
+
 int64_t BufferManager::create(int64_t initialCapacity) {
     if (initialCapacity < 0) initialCapacity = 0;
     size_t capacity = static_cast<size_t>(initialCapacity);
-    std::lock_guard<std::mutex> lock(mutex);
-    if (handleCapReached(buffers.size())) return -1;
-    if (exceedsLimitLocked(capacity)) return -1;
-    int64_t handle = nextHandle++;
+    if (exceedsConfiguredLimit(capacity, maxBufferBytes)) return -1;
+    if (!tryAcquireBufferSlot()) return -1;
     std::string buf;
     if (capacity > 0) {
         try {
             buf.reserve(capacity);
         } catch (...) {
+            activeBuffers.fetch_sub(1, std::memory_order_release);
             return -1;
         }
     }
-    totalCapacity += buf.capacity();
+    {
+        std::lock_guard<std::mutex> accountingLock(accountingMutex);
+        if (exceedsConfiguredLimit(buf.capacity(), maxBufferBytes) ||
+            (maxTotalBytes != 0 && (totalCapacity > maxTotalBytes ||
+             buf.capacity() > maxTotalBytes - totalCapacity))) {
+            activeBuffers.fetch_sub(1, std::memory_order_release);
+            return -1;
+        }
+        totalCapacity += buf.capacity();
+    }
+    int64_t handle = nextHandle.fetch_add(1, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     buffers.emplace(handle, std::move(buf));
     return handle;
 }
 
 int64_t BufferManager::release(int64_t handle) {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = buffers.find(handle);
     if (it == buffers.end()) return 0;
-    totalCapacity -= it->second.capacity();
+    size_t capacity = it->second.capacity();
     buffers.erase(it);
+    {
+        std::lock_guard<std::mutex> accountingLock(accountingMutex);
+        totalCapacity -= capacity;
+    }
+    activeBuffers.fetch_sub(1, std::memory_order_release);
     return 1;
 }
 
 int64_t BufferManager::clear(int64_t handle) {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     it->second.clear();
@@ -78,27 +107,30 @@ int64_t BufferManager::clear(int64_t handle) {
 
 int64_t BufferManager::reserve(int64_t handle, int64_t capacity) {
     if (capacity < 0) return -1;
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     size_t requested = static_cast<size_t>(capacity);
     if (exceedsConfiguredLimit(requested, maxBufferBytes)) return -1;
     size_t oldCapacity = it->second.capacity();
     size_t delta = requested > oldCapacity ? requested - oldCapacity : 0;
-    if (maxTotalBytes != 0 && (delta > maxTotalBytes || totalCapacity > maxTotalBytes - delta)) return -1;
-    try {
-        it->second.reserve(requested);
-    } catch (...) {
-        return -1;
+    {
+        std::lock_guard<std::mutex> accountingLock(accountingMutex);
+        if (maxTotalBytes != 0 && (delta > maxTotalBytes || totalCapacity > maxTotalBytes - delta)) return -1;
+        try {
+            it->second.reserve(requested);
+        } catch (...) {
+            return -1;
+        }
+        size_t newCapacity = it->second.capacity();
+        if (newCapacity > oldCapacity) totalCapacity += newCapacity - oldCapacity;
+        return static_cast<int64_t>(newCapacity);
     }
-    size_t newCapacity = it->second.capacity();
-    if (newCapacity > oldCapacity) totalCapacity += newCapacity - oldCapacity;
-    return static_cast<int64_t>(newCapacity);
 }
 
 int64_t BufferManager::appendBytes(int64_t handle, const char* data, size_t length) {
     if (!data && length > 0) return -1;
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     std::string& buf = it->second;
@@ -116,6 +148,7 @@ int64_t BufferManager::appendBytes(int64_t handle, const char* data, size_t leng
         if (maxBufferBytes != 0 && projected > maxBufferBytes) projected = maxBufferBytes;
         if (projected < nextSize) return -1;
         size_t delta = projected - oldCapacity;
+        std::lock_guard<std::mutex> accountingLock(accountingMutex);
         if (maxTotalBytes != 0 && (totalCapacity > maxTotalBytes || delta > maxTotalBytes - totalCapacity)) return -1;
         try {
             buf.reserve(projected);
@@ -184,21 +217,21 @@ int64_t BufferManager::appendSpaces(int64_t handle, int64_t count) {
 }
 
 int64_t BufferManager::length(int64_t handle) const {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     return static_cast<int64_t>(it->second.size());
 }
 
 int64_t BufferManager::capacity(int64_t handle) const {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     return static_cast<int64_t>(it->second.capacity());
 }
 
 int64_t BufferManager::getByte(int64_t handle, int64_t index) const {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     const std::string& buf = it->second;
@@ -207,7 +240,7 @@ int64_t BufferManager::getByte(int64_t handle, int64_t index) const {
 }
 
 bool BufferManager::copyToString(int64_t handle, std::string& out) const {
-    std::lock_guard<std::mutex> lock(mutex);
+    std::lock_guard<std::mutex> lock(stripeFor(handle));
     auto it = buffers.find(handle);
     if (it == buffers.end()) {
         out.clear();
@@ -218,8 +251,7 @@ bool BufferManager::copyToString(int64_t handle, std::string& out) const {
 }
 
 int64_t BufferManager::activeCount() const {
-    std::lock_guard<std::mutex> lock(mutex);
-    return static_cast<int64_t>(buffers.size());
+    return static_cast<int64_t>(activeBuffers.load(std::memory_order_acquire));
 }
 
 int64_t BufferManager::maxBytes() const {
