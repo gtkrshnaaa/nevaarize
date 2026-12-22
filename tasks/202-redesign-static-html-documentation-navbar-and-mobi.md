@@ -26,6 +26,7 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - [x] Fix code block language marker so it stays pinned in a toolbar while code scrolls horizontally
 - [x] Add a Copy button to every code block with clipboard API and fallback support
 - [x] Fix bottom page navigation spacing and duplicate dividers on desktop and mobile
+- [x] Keep mobile previous and next navigation side by side left and right instead of stacked
 
 ## Revision 2 Evidence
 - Removed brand-mark SVG and docs badge from all 18 HTML pages; topbar brand is now plain Nevaarize text.
@@ -49,6 +50,13 @@ Redesign static HTML documentation navbar and mobile navigation UI
 - Reduced main bottom padding and footer margins to remove the large empty gap below content.
 - Headless Chrome mobile 390x844 and desktop 1440x1000 bottom-of-page renders verified clean alignment; CDP metrics showed mobile nav rows 63px/62px, footer compact 73px, desktop nav 62px with two 348px columns, and zero stray content-level hr elements before page-nav.
 - ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks after revision.
+
+## Revision 5 Evidence
+- Mobile .page-nav now keeps the same two-column grid as desktop with minmax(0, 1fr) columns, 16px gap, top hairline, and no per-link bottom borders.
+- Previous stays left aligned and Next stays right aligned at all widths; hidden placeholder preserves right-edge placement for the first page.
+- Mobile labels use 0.58rem uppercase tracking and titles use 0.84rem/1.35 line height.
+- CDP mobile 390x844 check confirmed 157px columns for installation, index, and troubleshooting; all links stay on one horizontal row with clean spacing.
+- ./scripts/test.sh docs passed 68/68 docs checks and 3/3 hygiene checks.
 
 ## Verification Evidence
 - All 18 HTML pages now share a fixed translucent topbar with N mark, Nevaarize wordmark, docs badge, page breadcrumb, v0.2.3 chip, and Wiki/GitHub links, plus a refined sidebar with search filter, grouped links, active indicator, sidebar metadata, and skip-to-content link.
