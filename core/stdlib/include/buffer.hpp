@@ -45,8 +45,6 @@ private:
     std::unordered_map<int64_t, std::string> buffers;
     std::atomic<int64_t> nextHandle{1};
     std::atomic<size_t> activeBuffers{0};
-    size_t maxBufferBytes;
-    size_t maxTotalBytes;
     size_t totalCapacity;
 };
 

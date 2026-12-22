@@ -4785,7 +4785,7 @@ extern "C" void* jit_http_server_stats(int64_t serverId) {
         }
         snapshot = srv->stats();
     }
-    void* map = jit_alloc_map(13);
+    void* map = jit_alloc_map(25);
     map = jitHttpMapSetStringKey(map, "accepted", snapshot.accepted, 0);
     map = jitHttpMapSetStringKey(map, "active", snapshot.active, 0);
     map = jitHttpMapSetStringKey(map, "completed", snapshot.completed, 0);
@@ -4797,8 +4797,20 @@ extern "C" void* jit_http_server_stats(int64_t serverId) {
     map = jitHttpMapSetStringKey(map, "maxConnections", snapshot.maxConnections, 0);
     map = jitHttpMapSetStringKey(map, "maxHeaderBytes", snapshot.maxHeaderBytes, 0);
     map = jitHttpMapSetStringKey(map, "maxBodyBytes", snapshot.maxBodyBytes, 0);
+    map = jitHttpMapSetStringKey(map, "maxResponseBytes", snapshot.maxResponseBytes, 0);
+    map = jitHttpMapSetStringKey(map, "activeBodyBytes", snapshot.activeBodyBytes, 0);
+    map = jitHttpMapSetStringKey(map, "activeBodyBudget", snapshot.activeBodyBudget, 0);
+    map = jitHttpMapSetStringKey(map, "workers", snapshot.workers, 0);
     map = jitHttpMapSetStringKey(map, "readTimeoutMs", snapshot.readTimeoutMs, 0);
     map = jitHttpMapSetStringKey(map, "writeTimeoutMs", snapshot.writeTimeoutMs, 0);
+    map = jitHttpMapSetStringKey(map, "memoryBudgetBytes", snapshot.memoryBudgetBytes, 0);
+    map = jitHttpMapSetStringKey(map, "bufferMaxBytes", snapshot.bufferMaxBytes, 0);
+    map = jitHttpMapSetStringKey(map, "bufferMaxTotalBytes", snapshot.bufferMaxTotalBytes, 0);
+    map = jitHttpMapSetStringKey(map, "asyncQueueLimit", snapshot.asyncQueueLimit, 0);
+    map = jitHttpMapSetStringKey(map, "maxHandles", snapshot.maxHandles, 0);
+    map = jitHttpMapSetStringKey(map, "smartLimits", snapshot.smartLimits, 0);
+    map = jitHttpMapSetStringKey(map, "budgetSource", snapshot.budgetSource, 0);
+    map = jitHttpMapSetStringKey(map, "staleBudget", snapshot.staleBudget, 0);
     return map;
 }
 

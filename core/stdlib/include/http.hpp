@@ -335,8 +335,22 @@ struct HTTPStats {
     int64_t maxConnections = 0;
     int64_t maxHeaderBytes = 0;
     int64_t maxBodyBytes = 0;
+    int64_t maxResponseBytes = 0;
+    int64_t activeBodyBytes = 0;
+    int64_t activeBodyBudget = 0;
+    int64_t workers = 0;
     int64_t readTimeoutMs = 0;
     int64_t writeTimeoutMs = 0;
+    int64_t memoryBudgetBytes = 0;
+    int64_t bufferMaxBytes = 0;
+    int64_t bufferMaxTotalBytes = 0;
+    int64_t asyncQueueLimit = 0;
+    int64_t maxHandles = 0;
+    int64_t smartLimits = 0;
+    int64_t budgetSource = 0;
+    int64_t staleBudget = 0;
+    double memoryPressure10 = 0.0;
+    double cpuPressure10 = 0.0;
 };
 
 struct HTTPRequestHead {
@@ -424,8 +438,6 @@ private:
     std::atomic<int> serverSocket_;
     std::string bindAddress_;
     size_t maxHeaderBytes_;
-    size_t maxBodyBytes_;
-    size_t maxConnections_;
     size_t keepAliveMaxRequests_;
     int64_t readTimeoutMs_;
     int64_t writeTimeoutMs_;
@@ -475,6 +487,7 @@ private:
     std::unordered_map<std::string, std::unordered_map<std::string, RouteEntry>> routes_;
     std::thread serverThread_;
     alignas(64) std::atomic<int64_t> activeClients_{0};
+    alignas(64) std::atomic<int64_t> activeBodyBytes_{0};
     std::atomic<int64_t> acceptedClients_{0};
     alignas(64) std::atomic<int64_t> rejectedRequests_{0};
     std::atomic<int64_t> parseErrorCount_{0};

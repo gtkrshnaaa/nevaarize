@@ -87,7 +87,6 @@ private:
     int outputFd;
     bool eofFlag;
     bool truncatedFlag;
-    size_t maxLineBytesLimit;
     int64_t totalBytesRead;
     int64_t totalBytesWritten;
     int64_t totalLinesRead;
@@ -107,6 +106,7 @@ private:
     std::unordered_map<std::string, bool> cancelledJobs;
     std::unordered_set<std::string> sessions;
     size_t maxConcurrentJobs;
+    bool maxJobsOverridden = false;
 };
 
 } // namespace stdlib

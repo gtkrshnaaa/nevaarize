@@ -832,10 +832,44 @@ namespace {
 
 size_t resolveHTTPWorkerCount() {
     size_t configured = nevaarize::httpWorkerCountLimit();
-    if (configured != 0) return std::min<size_t>(256, configured);
-    size_t cpus = nevaarize::availableCpuCount();
-    return std::min<size_t>(8, std::max<size_t>(2, cpus));
+    if (configured != 0) return std::min<size_t>(256, std::max<size_t>(1, configured));
+    return std::min<size_t>(256, nevaarize::ResourceBudget::instance().httpWorkers());
 }
+
+class BodyByteReservation {
+public:
+    explicit BodyByteReservation(std::atomic<int64_t>& counter) : counter_(counter) {}
+    ~BodyByteReservation() {
+        if (reserved_ > 0) counter_.fetch_sub(reserved_, std::memory_order_acq_rel);
+    }
+    bool tryAcquire(size_t bytes) {
+        if (bytes == 0) return true;
+        const int64_t maxValue = std::numeric_limits<int64_t>::max();
+        if (bytes > static_cast<size_t>(maxValue)) return false;
+        int64_t amount = static_cast<int64_t>(bytes);
+        size_t budget = nevaarize::httpActiveBodyBudgetBytes();
+        if (budget == 0) {
+            counter_.fetch_add(amount, std::memory_order_acq_rel);
+            reserved_ += amount;
+            return true;
+        }
+        int64_t limit = budget > static_cast<size_t>(maxValue)
+            ? maxValue : static_cast<int64_t>(budget);
+        int64_t current = counter_.load(std::memory_order_acquire);
+        while (true) {
+            if (current > limit - amount) return false;
+            if (counter_.compare_exchange_weak(current, current + amount,
+                    std::memory_order_acq_rel, std::memory_order_acquire)) {
+                reserved_ += amount;
+                return true;
+            }
+        }
+    }
+
+private:
+    std::atomic<int64_t>& counter_;
+    int64_t reserved_ = 0;
+};
 
 } // namespace
 
@@ -848,8 +882,6 @@ HTTPServer::HTTPServer(int port)
     , serverSocket_(-1)
     , bindAddress_(nevaarize::httpBindAddress())
     , maxHeaderBytes_(nevaarize::httpMaxHeaderBytesLimit())
-    , maxBodyBytes_(nevaarize::httpMaxBodyBytesLimit())
-    , maxConnections_(nevaarize::httpMaxConnectionsLimit())
     , keepAliveMaxRequests_(nevaarize::httpKeepAliveMaxRequestsLimit())
     , readTimeoutMs_(nevaarize::httpReadTimeoutMs())
     , writeTimeoutMs_(nevaarize::httpWriteTimeoutMs())
@@ -877,11 +909,36 @@ HTTPStats HTTPServer::stats() const {
         snapshot.bytesIn += counters->bytesIn.load(std::memory_order_relaxed);
         snapshot.bytesOut += counters->bytesOut.load(std::memory_order_relaxed);
     }
-    snapshot.maxConnections = static_cast<int64_t>(maxConnections_);
+    nevaarize::ResourceBudgetStatus budget = nevaarize::ResourceBudget::instance().status();
+    snapshot.maxConnections = static_cast<int64_t>(budget.httpMaxConnections);
     snapshot.maxHeaderBytes = static_cast<int64_t>(maxHeaderBytes_);
-    snapshot.maxBodyBytes = static_cast<int64_t>(maxBodyBytes_);
+    snapshot.maxBodyBytes = static_cast<int64_t>(budget.httpMaxBodyBytes);
+    snapshot.maxResponseBytes = static_cast<int64_t>(budget.httpMaxResponseBytes);
+    snapshot.activeBodyBytes = activeBodyBytes_.load(std::memory_order_acquire);
+    snapshot.activeBodyBudget = static_cast<int64_t>(budget.httpActiveBodyBytes);
+    snapshot.workers = static_cast<int64_t>(workerCount_);
     snapshot.readTimeoutMs = readTimeoutMs_;
     snapshot.writeTimeoutMs = writeTimeoutMs_;
+    snapshot.memoryBudgetBytes = static_cast<int64_t>(
+        budget.gcHeapBytes > static_cast<size_t>(std::numeric_limits<int64_t>::max())
+            ? std::numeric_limits<int64_t>::max() : static_cast<int64_t>(budget.gcHeapBytes));
+    snapshot.bufferMaxBytes = static_cast<int64_t>(
+        budget.bufferMaxBytes > static_cast<size_t>(std::numeric_limits<int64_t>::max())
+            ? std::numeric_limits<int64_t>::max() : static_cast<int64_t>(budget.bufferMaxBytes));
+    snapshot.bufferMaxTotalBytes = static_cast<int64_t>(
+        budget.bufferMaxTotalBytes > static_cast<size_t>(std::numeric_limits<int64_t>::max())
+            ? std::numeric_limits<int64_t>::max() : static_cast<int64_t>(budget.bufferMaxTotalBytes));
+    snapshot.asyncQueueLimit = static_cast<int64_t>(
+        budget.asyncQueueLimit > static_cast<size_t>(std::numeric_limits<int64_t>::max())
+            ? std::numeric_limits<int64_t>::max() : static_cast<int64_t>(budget.asyncQueueLimit));
+    snapshot.maxHandles = static_cast<int64_t>(
+        budget.maxHandleLimit > static_cast<size_t>(std::numeric_limits<int64_t>::max())
+            ? std::numeric_limits<int64_t>::max() : static_cast<int64_t>(budget.maxHandleLimit));
+    snapshot.smartLimits = budget.smartEnabled ? 1 : 0;
+    snapshot.budgetSource = static_cast<int64_t>(budget.source);
+    snapshot.staleBudget = budget.stale ? 1 : 0;
+    snapshot.memoryPressure10 = budget.memoryPressure10;
+    snapshot.cpuPressure10 = budget.cpuPressure10;
     return snapshot;
 }
 
@@ -1796,6 +1853,8 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
     }
     thread_local RawResponseBuffer responseBuffer;
     thread_local HTTPRequest req;
+    BodyByteReservation bodyReservation(activeBodyBytes_);
+    size_t maxBodyBytes = nevaarize::httpMaxBodyBytesLimit();
     HTTPRequestHead head;
     size_t bodyStart = 0;
     req.body.clear();
@@ -1819,9 +1878,16 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                 break;
             }
             if (headResult == RequestHeadResult::Complete) {
-                if (maxBodyBytes_ != 0 && head.contentLength > maxBodyBytes_) {
+                maxBodyBytes = nevaarize::httpMaxBodyBytesLimit();
+                if (maxBodyBytes != 0 && head.contentLength > maxBodyBytes) {
                     invalidRequest = true;
                     errorStatus = 413;
+                    break;
+                }
+                if (!head.chunked && head.contentLength > 0 &&
+                    !bodyReservation.tryAcquire(head.contentLength)) {
+                    invalidRequest = true;
+                    errorStatus = 503;
                     break;
                 }
                 headersParsed = true;
@@ -1838,7 +1904,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
             if (chunked) {
                 std::string bodyRaw(requestView.data() + bodyStart, requestView.size() - bodyStart);
                 std::string decodedBody;
-                auto result = decodeChunkedBody(bodyRaw, decodedBody, maxBodyBytes_, chunkConsumed);
+                auto result = decodeChunkedBody(bodyRaw, decodedBody, maxBodyBytes, chunkConsumed);
                 if (result == ChunkDecodeResult::Invalid) {
                     invalidRequest = true;
                     errorStatus = 400;
@@ -1850,11 +1916,16 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                     break;
                 }
                 if (result == ChunkDecodeResult::Complete) {
+                    if (!bodyReservation.tryAcquire(decodedBody.size())) {
+                        invalidRequest = true;
+                        errorStatus = 503;
+                        break;
+                    }
                     assignBodyBytes(req.body, decodedBody.data(), decodedBody.size());
                     complete = true;
                 }
-                if (maxBodyBytes_ != 0 &&
-                    requestView.size() > bodyStart + maxBodyBytes_ + 64 * 1024) {
+                if (maxBodyBytes != 0 &&
+                    requestView.size() > bodyStart + maxBodyBytes + 64 * 1024) {
                     invalidRequest = true;
                     errorStatus = 413;
                     break;
@@ -1914,7 +1985,8 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
         parseErrorCount_.fetch_add(1);
         rejectedRequests_.fetch_add(1);
         const char* statusText = errorStatus == 413 ? "Payload Too Large" :
-                                 errorStatus == 431 ? "Request Header Fields Too Large" : "Bad Request";
+                                 errorStatus == 431 ? "Request Header Fields Too Large" :
+                                 errorStatus == 503 ? "Service Unavailable" : "Bad Request";
         sendSimple(errorStatus, statusText, "request rejected");
         return 0;
     }
@@ -2101,6 +2173,8 @@ void HTTPServer::acceptLoop() {
             }
             const int currentListener = serverSocket_.load(std::memory_order_acquire);
             if (currentListener >= 0 && fd == currentListener && (events[i].events & EPOLLIN)) {
+                nevaarize::ResourceBudget::instance().refreshIfDue();
+                size_t maxConnections = nevaarize::httpMaxConnectionsLimit();
                 sockaddr_storage clientAddr{};
                 socklen_t clientLen = sizeof(clientAddr);
                 int clientSocket = ::accept4(currentListener, reinterpret_cast<sockaddr*>(&clientAddr),
@@ -2123,7 +2197,7 @@ void HTTPServer::acceptLoop() {
                 }
                 acceptedClients_.fetch_add(1);
                 int64_t activeSlot = activeClients_.fetch_add(1);
-                if (maxConnections_ != 0 && activeSlot >= static_cast<int64_t>(maxConnections_)) {
+                if (maxConnections != 0 && activeSlot >= static_cast<int64_t>(maxConnections)) {
                     activeClients_.fetch_sub(1);
                     rejectedRequests_.fetch_add(1);
                     HTTPResponse res;

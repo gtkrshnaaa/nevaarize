@@ -115,8 +115,7 @@ OrchestratorRuntime& OrchestratorRuntime::instance() {
 }
 
 OrchestratorRuntime::OrchestratorRuntime()
-    : maxJobsLimit(nevaarize::orchestratorMaxJobsLimit())
-    , maxOutputLimit(nevaarize::orchestratorMaxOutputBytesLimit())
+    : maxOutputLimit(nevaarize::orchestratorMaxOutputBytesLimit())
     , defaultTimeoutMs(clampTimeout(nevaarize::orchestratorDefaultTimeoutMs()))
     , shutdownGraceMs(clampGrace(nevaarize::orchestratorShutdownGraceMs(), 1000)) {}
 
@@ -174,6 +173,7 @@ int64_t OrchestratorRuntime::create(const std::string& program,
     job->capabilityMask = harness.capabilities() & 0xFu;
     job->timeoutMs = defaultTimeoutMs;
     job->maxOutputBytes = maxOutputLimit;
+    size_t maxJobsLimit = nevaarize::orchestratorMaxJobsLimit();
     std::lock_guard<std::mutex> lock(jobsMutex);
     if (maxJobsLimit != 0 && jobs.size() >= maxJobsLimit) return -1;
     size_t handleLimit = nevaarize::maxHandleLimit();
@@ -436,6 +436,7 @@ int64_t OrchestratorRuntime::activeCount() const {
 
 OrchestratorHealth OrchestratorRuntime::health() const {
     OrchestratorHealth result;
+    size_t maxJobsLimit = nevaarize::orchestratorMaxJobsLimit();
     result.maxJobs = static_cast<int64_t>(maxJobsLimit);
     result.maxOutputBytes = maxOutputLimit;
     result.defaultTimeoutMs = defaultTimeoutMs;

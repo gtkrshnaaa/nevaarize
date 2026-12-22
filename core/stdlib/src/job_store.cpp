@@ -57,10 +57,21 @@ int64_t JobStore::init(const std::string& directory) {
     defaultTimeoutMs = clampI64(
         nevaarize::parseI64Env("NEVAARIZE_JOB_API_DEFAULT_TIMEOUT_MS", 30000),
         1, maxTimeoutMs);
+    nevaarize::SizeEnvValue maxConcurrentEnv =
+        nevaarize::inspectSizeEnv("NEVAARIZE_JOB_API_MAX_CONCURRENT");
+    nevaarize::SizeEnvValue maxQueueEnv =
+        nevaarize::inspectSizeEnv("NEVAARIZE_JOB_API_MAX_QUEUE");
+    auto& budget = nevaarize::ResourceBudget::instance();
+    size_t concurrentFallback = budget.cpuCount();
+    if (concurrentFallback == 0) concurrentFallback = 1;
     maxConcurrent = clampSize(
-        nevaarize::parseSizeEnv("NEVAARIZE_JOB_API_MAX_CONCURRENT", 4), 1, 64);
+        maxConcurrentEnv.present && maxConcurrentEnv.valid
+            ? maxConcurrentEnv.value : concurrentFallback, 1, 64);
+    size_t queueFallback = budget.asyncQueueLimit();
+    queueFallback = queueFallback == 0 ? 64 : queueFallback / 4;
     maxQueue = clampSize(
-        nevaarize::parseSizeEnv("NEVAARIZE_JOB_API_MAX_QUEUE", 64), 0, 4096);
+        maxQueueEnv.present && maxQueueEnv.valid
+            ? maxQueueEnv.value : queueFallback, 0, 4096);
     maxOutputBytes = clampI64(
         nevaarize::parseI64Env("NEVAARIZE_JOB_API_MAX_OUTPUT_BYTES", 1048576),
         1, 16LL * 1024 * 1024);

@@ -35,17 +35,18 @@ public:
     bool submit(ThreadPoolTask task) {
         ensureStarted();
         if (!task) return false;
+        size_t maxQueueSize = nevaarize::maxAsyncQueueLimit();
         {
             std::unique_lock<std::mutex> lock(queueMutex);
             if (threadPoolWorkerContext) {
                 while (!stopping && maxQueueSize != 0 && tasks.size() >= maxQueueSize) {
                     lock.unlock();
                     ensureDeadlockRelief();
-                    std::this_thread::yield();
                     lock.lock();
+                    maxQueueSize = nevaarize::maxAsyncQueueLimit();
                 }
             } else {
-                notFull.wait(lock, [this]() {
+                notFull.wait(lock, [this, maxQueueSize]() {
                     return maxQueueSize == 0 || tasks.size() < maxQueueSize || stopping;
                 });
             }
@@ -123,8 +124,7 @@ private:
     static constexpr size_t MAX_OVERFLOW_WORKERS = 1024;
     inline static thread_local bool threadPoolWorkerContext = false;
 
-    ThreadPool()
-        : maxQueueSize(nevaarize::maxAsyncQueueLimit()) {}
+    ThreadPool() = default;
 
     void ensureStarted() {
         std::lock_guard<std::mutex> lock(queueMutex);
@@ -196,7 +196,6 @@ private:
     std::atomic<size_t> overflowWorkers{0};
     bool started = false;
     bool stopping = false;
-    size_t maxQueueSize;
 };
 
 

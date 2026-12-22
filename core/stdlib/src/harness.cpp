@@ -109,14 +109,14 @@ HarnessRuntime::HarnessRuntime()
     , outputFd(STDOUT_FILENO)
     , eofFlag(false)
     , truncatedFlag(false)
-    , maxLineBytesLimit(nevaarize::harnessMaxLineBytesLimit())
     , totalBytesRead(0)
     , totalBytesWritten(0)
     , totalLinesRead(0)
     , listenFd(-1)
     , clientFd(-1)
     , capabilityMask(0xFu)
-    , maxConcurrentJobs(nevaarize::harnessMaxJobsLimit()) {
+    , maxConcurrentJobs(0)
+    , maxJobsOverridden(false) {
     uint32_t inheritedMask = 0xFu;
     if (readCapabilityEnv(inheritedMask)) {
         capabilityMask.store(inheritedMask & 0xFu);
@@ -135,7 +135,7 @@ bool HarnessRuntime::readCapabilityEnv(uint32_t& mask) const {
 }
 
 size_t HarnessRuntime::maxLineBytes() const {
-    return maxLineBytesLimit;
+    return nevaarize::harnessMaxLineBytesLimit();
 }
 
 bool HarnessRuntime::fillReadBuffer() {
@@ -183,9 +183,10 @@ bool HarnessRuntime::readLine(std::string& line) {
             : available;
         sawAny = true;
         if (!truncatedFlag) {
-            if (maxLineBytesLimit != 0 && line.size() + chunkLen > maxLineBytesLimit) {
-                size_t canTake = maxLineBytesLimit > line.size()
-                    ? maxLineBytesLimit - line.size()
+            size_t maxLineBytes = nevaarize::harnessMaxLineBytesLimit();
+            if (maxLineBytes != 0 && line.size() + chunkLen > maxLineBytes) {
+                size_t canTake = maxLineBytes > line.size()
+                    ? maxLineBytes - line.size()
                     : 0;
                 line.append(start, canTake);
                 truncatedFlag = true;
@@ -492,7 +493,9 @@ bool HarnessRuntime::hasCapability(uint32_t bit) const {
 int64_t HarnessRuntime::jobOpen(const std::string& jobId) {
     if (jobId.empty()) return 0;
     std::lock_guard<std::mutex> lock(jobMutex);
-    if (maxConcurrentJobs != 0 && activeJobs.size() >= maxConcurrentJobs) return 0;
+    size_t jobLimit = maxJobsOverridden
+        ? maxConcurrentJobs : nevaarize::harnessMaxJobsLimit();
+    if (jobLimit != 0 && activeJobs.size() >= jobLimit) return 0;
     if (activeJobs.count(jobId)) return 0;
     activeJobs[jobId] = true;
     cancelledJobs.erase(jobId);
@@ -526,6 +529,7 @@ int64_t HarnessRuntime::setMaxJobs(int64_t maxJobs) {
     std::lock_guard<std::mutex> lock(jobMutex);
     if (maxJobs < 0) maxJobs = 0;
     maxConcurrentJobs = static_cast<size_t>(maxJobs);
+    maxJobsOverridden = true;
     return static_cast<int64_t>(maxConcurrentJobs);
 }
 

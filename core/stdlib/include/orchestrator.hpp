@@ -138,7 +138,6 @@ private:
     mutable std::mutex jobsMutex;
     std::unordered_map<int64_t, std::shared_ptr<JobEntry>> jobs;
     int64_t nextHandle = 1;
-    size_t maxJobsLimit = 0;
     int64_t maxOutputLimit = 0;
     int64_t defaultTimeoutMs = 0;
     int64_t shutdownGraceMs = 0;

@@ -21,11 +21,11 @@ BufferManager& BufferManager::instance() {
 }
 
 BufferManager::BufferManager()
-    : maxBufferBytes(nevaarize::bufferMaxBytesLimit())
-    , maxTotalBytes(nevaarize::bufferMaxTotalBytesLimit())
-    , totalCapacity(0) {}
+    : totalCapacity(0) {}
 
 bool BufferManager::exceedsLimitLocked(size_t nextSize) const {
+    size_t maxBufferBytes = nevaarize::bufferMaxBytesLimit();
+    size_t maxTotalBytes = nevaarize::bufferMaxTotalBytesLimit();
     if (exceedsConfiguredLimit(nextSize, maxBufferBytes)) return true;
     if (maxTotalBytes != 0 && (totalCapacity > maxTotalBytes || nextSize > maxTotalBytes - totalCapacity)) {
         return true;
@@ -56,6 +56,8 @@ std::mutex& BufferManager::stripeFor(int64_t handle) const {
 int64_t BufferManager::create(int64_t initialCapacity) {
     if (initialCapacity < 0) initialCapacity = 0;
     size_t capacity = static_cast<size_t>(initialCapacity);
+    size_t maxBufferBytes = nevaarize::bufferMaxBytesLimit();
+    size_t maxTotalBytes = nevaarize::bufferMaxTotalBytesLimit();
     if (exceedsConfiguredLimit(capacity, maxBufferBytes)) return -1;
     if (!tryAcquireBufferSlot()) return -1;
     std::string buf;
@@ -111,6 +113,8 @@ int64_t BufferManager::reserve(int64_t handle, int64_t capacity) {
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     size_t requested = static_cast<size_t>(capacity);
+    size_t maxBufferBytes = nevaarize::bufferMaxBytesLimit();
+    size_t maxTotalBytes = nevaarize::bufferMaxTotalBytesLimit();
     if (exceedsConfiguredLimit(requested, maxBufferBytes)) return -1;
     size_t oldCapacity = it->second.capacity();
     size_t delta = requested > oldCapacity ? requested - oldCapacity : 0;
@@ -134,6 +138,8 @@ int64_t BufferManager::appendBytes(int64_t handle, const char* data, size_t leng
     auto it = buffers.find(handle);
     if (it == buffers.end()) return -1;
     std::string& buf = it->second;
+    size_t maxBufferBytes = nevaarize::bufferMaxBytesLimit();
+    size_t maxTotalBytes = nevaarize::bufferMaxTotalBytesLimit();
     if (maxBufferBytes != 0 && (length > maxBufferBytes || buf.size() > maxBufferBytes - length)) return -1;
     if (length > std::numeric_limits<size_t>::max() - buf.size()) return -1;
     size_t nextSize = buf.size() + length;
@@ -201,6 +207,7 @@ int64_t BufferManager::appendSpaces(int64_t handle, int64_t count) {
     if (count <= 0) {
         return length(handle);
     }
+    size_t maxBufferBytes = nevaarize::bufferMaxBytesLimit();
     if (maxBufferBytes != 0 && count > static_cast<int64_t>(maxBufferBytes)) return -1;
     static const size_t chunk = 256;
     char spaces[chunk];
@@ -255,7 +262,7 @@ int64_t BufferManager::activeCount() const {
 }
 
 int64_t BufferManager::maxBytes() const {
-    return static_cast<int64_t>(maxBufferBytes);
+    return static_cast<int64_t>(nevaarize::bufferMaxBytesLimit());
 }
 
 } // namespace stdlib
