@@ -8,6 +8,7 @@
  */
 
 #include "ai.hpp"
+#include "runtime.hpp"
 #include "path_util.hpp"
 #include "console.hpp"
 #include "harness.hpp"
@@ -684,9 +685,14 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
     
     funcs["XavierInit"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
         if (args.size() < 2) return Value::fromArray({});
-        
-        size_t fanIn = static_cast<size_t>(args[0].asDouble());
-        size_t fanOut = static_cast<size_t>(args[1].asDouble());
+        double fanInValue = args[0].asDouble();
+        double fanOutValue = args[1].asDouble();
+        if (!(fanInValue > 0.0) || !(fanOutValue > 0.0)) return Value::fromArray({});
+        if (fanInValue > 1099511627776.0 / fanOutValue) {
+            throw RuntimeError("Tensor shape overflows addressable memory");
+        }
+        size_t fanIn = static_cast<size_t>(fanInValue);
+        size_t fanOut = static_cast<size_t>(fanOutValue);
         
         float std = std::sqrt(2.0f / (fanIn + fanOut));
         
@@ -704,9 +710,14 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
     
     funcs["HeInit"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
         if (args.size() < 2) return Value::fromArray({});
-        
-        size_t fanIn = static_cast<size_t>(args[0].asDouble());
-        size_t fanOut = static_cast<size_t>(args[1].asDouble());
+        double fanInValue = args[0].asDouble();
+        double fanOutValue = args[1].asDouble();
+        if (!(fanInValue > 0.0) || !(fanOutValue > 0.0)) return Value::fromArray({});
+        if (fanInValue > 1099511627776.0 / fanOutValue) {
+            throw RuntimeError("Tensor shape overflows addressable memory");
+        }
+        size_t fanIn = static_cast<size_t>(fanInValue);
+        size_t fanOut = static_cast<size_t>(fanOutValue);
         
         float std = std::sqrt(2.0f / fanIn);
         
@@ -796,16 +807,24 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
     };
 
     funcs["Embedding"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
-        if (args.size() < 3) return Value::nil();
+        if (args.size() < 3) return Value::fromArray({});
 
         auto table = ai_internal::toFloatVector(args[0]);
-        int64_t tokenIdx = static_cast<int64_t>(args[1].asDouble());
-        size_t embedDim = static_cast<size_t>(args[2].asDouble());
-
-        size_t offset = static_cast<size_t>(tokenIdx) * embedDim;
-        if (offset + embedDim > table.size()) return Value::nil();
-
-        std::vector<float> result(table.begin() + offset, table.begin() + offset + embedDim);
+        double tokenValue = args[1].asDouble();
+        double dimValue = args[2].asDouble();
+        if (!(tokenValue >= 0.0) || !(dimValue > 0.0) || dimValue > 1099511627776.0) {
+            return Value::fromArray({});
+        }
+        int64_t tokenIdx = static_cast<int64_t>(tokenValue);
+        int64_t embedDim = static_cast<int64_t>(dimValue);
+        int64_t tableSize = static_cast<int64_t>(table.size());
+        if (embedDim <= 0 || embedDim > tableSize ||
+            tokenIdx > (tableSize - embedDim) / embedDim) {
+            return Value::fromArray({});
+        }
+        size_t offset = static_cast<size_t>(tokenIdx) * static_cast<size_t>(embedDim);
+        std::vector<float> result(table.begin() + offset,
+                                  table.begin() + offset + static_cast<size_t>(embedDim));
         return ai_internal::fromFloatVector(result);
     };
 

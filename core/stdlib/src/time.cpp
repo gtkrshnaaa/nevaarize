@@ -9,6 +9,7 @@
 
 #include "time.hpp"
 #include "time_format.hpp"
+#include "time_iso.hpp"
 #include <chrono>
 #include <thread>
 #include <ctime>
@@ -53,6 +54,21 @@ std::unordered_map<std::string, NativeFunction> getTimeLibrary() {
         auto epoch = std::chrono::duration_cast<std::chrono::seconds>(
             now.time_since_epoch()).count();
         return Value::fromInt(epoch);
+    };
+
+    funcs["parseIso8601"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
+        if (args.empty() || !args[0].isString() || !args[0].stringVal) {
+            return Value::fromInt(-1);
+        }
+        return Value::fromInt(nevaarize::stdlib::parseIso8601UtcMillis(*args[0].stringVal));
+    };
+
+    funcs["formatIso8601"] = [](Evaluator&, const std::vector<Value>& args) -> Value {
+        if (args.empty() || !args[0].isNumber()) {
+            return Value::fromString("");
+        }
+        return Value::fromString(nevaarize::stdlib::formatIso8601UtcMillis(
+            static_cast<int64_t>(args[0].asDouble())));
     };
 
     funcs["format"] = [](Evaluator&, const std::vector<Value>& args) -> Value {

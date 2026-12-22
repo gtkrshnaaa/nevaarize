@@ -171,7 +171,6 @@ def main() -> int:
         "ISO-8601 UTC parsing, offsets, leap days, formatting, and rejection",
         STDLIB_TESTS / "timeIso8601.nva",
         "[PASS] timeIso8601",
-        modes=MODES[:2],
     )
     run_parity(
         binary,
