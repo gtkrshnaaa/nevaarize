@@ -414,6 +414,9 @@ def main() -> int:
             doc_problems.append(f"{rel_html}: og:url missing or mismatched")
         if f"<loc>{expected_url}</loc>" not in sitemap_text:
             doc_problems.append(f"{rel_html}: missing from docs/sitemap.xml")
+        for nav_marker in ('class="topbar"', 'id="docsSidebar"', 'id="navFilter"', 'class="skip-link"'):
+            if nav_marker not in html_text:
+                doc_problems.append(f"{rel_html}: missing navigation marker {nav_marker}")
     check(not doc_problems, "repository documentation is refreshed and hygiene-clean",
           "; ".join(doc_problems[:16]))
 
