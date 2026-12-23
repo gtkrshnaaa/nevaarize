@@ -232,6 +232,51 @@ extern "C" int64_t jit_string_byte_sum(void* strPtr, int64_t start, int64_t end)
     return sum;
 }
 
+extern "C" int64_t jit_string_poly_hash(void* strPtr, int64_t start, int64_t end, int64_t initial, int64_t base, int64_t mod) {
+    if (!strPtr || mod <= 0 || start < 0 || end < start) return initial;
+    JITString* str = jit_string_from_data_checked(strPtr);
+    if (!str) return initial;
+    if (end > str->length) end = str->length;
+    uint64_t m = static_cast<uint64_t>(mod);
+    uint64_t h = static_cast<uint64_t>(initial) % m;
+    uint64_t b = static_cast<uint64_t>(base) % m;
+    uint64_t inv = static_cast<uint64_t>((static_cast<unsigned __int128>(1) << 64) / m);
+    const unsigned char* data = reinterpret_cast<const unsigned char*>(str->data);
+    int maxSteps = 0;
+    uint64_t bound = m;
+    while (maxSteps < 8) {
+        if (bound > (UINT64_MAX - 255) / (b == 0 ? 1 : b)) break;
+        bound = bound * b + 255;
+        ++maxSteps;
+    }
+    int64_t i = start;
+    if (maxSteps >= 8) {
+        for (; i + 8 <= end; i += 8) {
+            uint64_t x = h;
+            x = x * b + data[i];
+            x = x * b + data[i + 1];
+            x = x * b + data[i + 2];
+            x = x * b + data[i + 3];
+            x = x * b + data[i + 4];
+            x = x * b + data[i + 5];
+            x = x * b + data[i + 6];
+            x = x * b + data[i + 7];
+            uint64_t q = static_cast<uint64_t>((static_cast<unsigned __int128>(x) * inv) >> 64);
+            uint64_t r = x - q * m;
+            if (r >= m) r -= m;
+            h = r;
+        }
+    }
+    for (; i < end; ++i) {
+        uint64_t x = h * b + data[i];
+        uint64_t q = static_cast<uint64_t>((static_cast<unsigned __int128>(x) * inv) >> 64);
+        uint64_t r = x - q * m;
+        if (r >= m) r -= m;
+        h = r;
+    }
+    return static_cast<int64_t>(h);
+}
+
 extern "C" int64_t jit_string_char_code_at(void* strPtr, int64_t index) {
     JITExecutionGuard guard;
     if (!strPtr) return -1;
@@ -389,8 +434,16 @@ extern "C" void* jit_string_repeat(void* strPtr, int64_t count) {
     void* result = jit_alloc_string_len(static_cast<int64_t>(total));
     if (!result) return result;
     char* dst = static_cast<char*>(result);
-    for (int64_t i = 0; i < count; ++i) {
-        std::memcpy(dst + static_cast<size_t>(i) * unit, str->data, unit);
+    if (unit == 1) {
+        if (total > 0) std::memset(dst, str->data[0], total);
+    } else if (unit > 0) {
+        size_t filled = std::min(unit, total);
+        std::memcpy(dst, str->data, filled);
+        while (filled < total) {
+            size_t chunk = std::min(filled, total - filled);
+            std::memcpy(dst + filled, dst, chunk);
+            filled += chunk;
+        }
     }
     dst[total] = '\0';
     return result;

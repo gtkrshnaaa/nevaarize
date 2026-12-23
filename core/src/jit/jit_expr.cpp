@@ -237,6 +237,14 @@ bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
         case NodeType::CALL: {
             if (node.left == INVALID_NODE) return false;
             const ASTNode& callee = ast.get(node.left);
+            if (callee.type == NodeType::MEMBER_ACCESS &&
+                (callee.name == "charCodeAt" || callee.name == "CharCodeAt") &&
+                callee.left != INVALID_NODE) {
+                const ASTNode& aliasNode = ast.get(callee.left);
+                auto aliasIt = aliasNode.type == NodeType::IDENTIFIER
+                    ? stdlibAliases.find(aliasNode.name) : stdlibAliases.end();
+                return aliasIt != stdlibAliases.end() && aliasIt->second == "string";
+            }
             if (callee.type != NodeType::IDENTIFIER) return false;
             if (userFunctions.find(callee.name) != userFunctions.end()) return false;
             return callee.name == "int" || callee.name == "len" || callee.name == "type";
@@ -6325,6 +6333,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         buf.patch32(patch, static_cast<uint32_t>(slowStart - (patch + 4)));
                     }
                     // Slow path keeps the same live registers and dispatches via runtime helpers.
+                    int32_t slotMark = nextStackSlot;
                     int32_t slowArrSlot = allocateStackSlot();
                     int32_t slowIdxSlot = allocateStackSlot();
                     int32_t slowIdxTypeSlot = allocateStackSlot();
@@ -6432,6 +6441,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             buf.patch32(p, static_cast<uint32_t>(mapDone - (p + 4)));
                         }
                     }
+                    for (int32_t slot = slotMark + 16; slot <= nextStackSlot; slot += 16) {
+                        emitStoreDisp32ImmZero(buf, -slot);
+                    }
+                    nextStackSlot = slotMark;
                     size_t allDone = buf.getOffset();
                     buf.patch32(fastDoneJump, static_cast<uint32_t>(allDone - (fastDoneJump + 4)));
                     buf.patch32(arrayDoneJump, static_cast<uint32_t>(allDone - (arrayDoneJump + 4)));

@@ -490,8 +490,10 @@ extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional);
 extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type);
 extern "C" int64_t jit_array_sum_range(void* dataPtr, int64_t start, int64_t end);
 extern "C" int64_t jit_string_byte_sum(void* dataPtr, int64_t start, int64_t end);
+extern "C" int64_t jit_string_poly_hash(void* dataPtr, int64_t start, int64_t end, int64_t initial, int64_t base, int64_t mod);
 extern "C" void* jit_array_push(void* dataPtr, int64_t value);
 extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value, int64_t type);
+extern "C" void* jit_index_assign_typed(void* container, int64_t containerType, int64_t key, int64_t keyType, int64_t value, int64_t valType);
 extern "C" void* jit_array_set(void* dataPtr, int64_t index, int64_t value);
 extern "C" JITArrayGetResult jit_array_get(void* dataPtr, int64_t index);
 extern "C" int64_t jit_array_size(void* dataPtr);
@@ -983,6 +985,21 @@ inline void emitLoadDisp8_32Raw(CodeBuffer& buf, X64Reg dst, X64Reg base, int8_t
     buf.emit8(static_cast<uint8_t>(disp));
 }
 
+inline void emitStoreIndexed64Raw(CodeBuffer& buf, X64Reg base, X64Reg index, X64Reg src) {
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    uint8_t i = static_cast<uint8_t>(index) & 0x7;
+    uint8_t s = static_cast<uint8_t>(src) & 0x7;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    bool ih = static_cast<uint8_t>(index) >= 8;
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    buf.emit8(0x48 | (sh ? 0x04 : 0) | (ih ? 0x02 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x89);
+    bool needDisp = (b == 5);
+    buf.emit8((needDisp ? 0x44 : 0x04) | (s << 3));
+    buf.emit8(static_cast<uint8_t>(0xC0 | (i << 3) | b));
+    if (needDisp) buf.emit8(0x00);
+}
+
 inline void emitStoreIndexed32Raw(CodeBuffer& buf, X64Reg base, X64Reg index, X64Reg src) {
     uint8_t b = static_cast<uint8_t>(base) & 0x7;
     uint8_t i = static_cast<uint8_t>(index) & 0x7;
@@ -1009,6 +1026,12 @@ inline void emitLoadDisp32Raw(CodeBuffer& buf, X64Reg dst, X64Reg base, int32_t 
     buf.emit8(0x8B);
     buf.emit8(0x80 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(base) & 0x7));
     buf.emit32(static_cast<uint32_t>(disp));
+}
+
+inline void emitStoreDisp32ImmZero(CodeBuffer& buf, int32_t disp) {
+    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+    buf.emit32(static_cast<uint32_t>(disp));
+    buf.emit32(0);
 }
 
 inline void emitStoreDisp32Raw(CodeBuffer& buf, X64Reg base, int32_t disp, X64Reg src) {

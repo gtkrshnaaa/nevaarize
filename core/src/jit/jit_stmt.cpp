@@ -289,6 +289,116 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         case NodeType::INDEX_ASSIGN: {
             // map/array[idx] = value
             CodeBuffer& buf = codegen.getCode();
+            if (!disableOptimizations && node.left != INVALID_NODE &&
+                node.right != INVALID_NODE && node.extra != INVALID_NODE &&
+                isStaticInt(ast, node.right)) {
+                const ASTNode& recvNode = ast.get(node.left);
+                if (recvNode.type == NodeType::IDENTIFIER && variables.count(recvNode.name) &&
+                    !variables[recvNode.name].isXMMRegister) {
+                    VarLocation recvLoc = variables[recvNode.name];
+                    JITValue valVal = compileExpr(ast, node.extra);
+                    X64Reg valReg = valVal.valueReg;
+                    X64Reg valTypeReg = valVal.typeReg;
+                    JITValue idxVal = compileExpr(ast, node.right);
+                    X64Reg idxReg = idxVal.valueReg;
+                    if (idxVal.typeReg != X64Reg::RSP) freeReg(idxVal.typeReg);
+                    X64Reg baseReg = allocateReg();
+                    X64Reg tmpReg = allocateReg();
+                    if (recvLoc.isRegister) emitMovRegReg(baseReg, recvLoc.reg);
+                    else emitLoadDisp32(buf, baseReg, X64Reg::RBP, recvLoc.stackOffset);
+                    emitLoadDisp32(buf, tmpReg, X64Reg::RBP, recvLoc.stackOffset + 8);
+                    std::vector<size_t> slowJumps;
+                    auto jccSlow = [&](uint8_t opcode) {
+                        buf.emit8(0x0F); buf.emit8(opcode);
+                        slowJumps.push_back(buf.getOffset());
+                        buf.emit32(0);
+                    };
+                    emitCmpRegImm32Raw(buf, tmpReg, 5);
+                    jccSlow(0x85);
+                    emitTestReg64Raw(buf, baseReg);
+                    jccSlow(0x84);
+                    emitTestReg64Raw(buf, idxReg);
+                    jccSlow(0x88);
+                    emitCmpRegImm32Raw(buf, valTypeReg, 0);
+                    jccSlow(0x85);
+                    emitLoadDisp8_32Raw(buf, tmpReg, baseReg, -24);
+                    emitCmpRegImm32Raw(buf, tmpReg, static_cast<int32_t>(0x41525259u));
+                    jccSlow(0x85);
+                    emitLoadDisp32(buf, tmpReg, baseReg, -8);
+                    emitTestReg64Raw(buf, tmpReg);
+                    jccSlow(0x88);
+                    emitLoadDisp32(buf, tmpReg, baseReg, -16);
+                    emitCmpRegReg64Raw(buf, idxReg, tmpReg);
+                    jccSlow(0x8D);
+                    emitLoadDisp8_32Raw(buf, tmpReg, baseReg, -20);
+                    emitCmpRegImm32Raw(buf, tmpReg, 254);
+                    buf.emit8(0x0F); buf.emit8(0x84);
+                    size_t packedJump = buf.getOffset(); buf.emit32(0);
+                    emitTestReg64Raw(buf, tmpReg);
+                    jccSlow(0x85);
+                    emitStoreIndexed64Raw(buf, baseReg, idxReg, valReg);
+                    buf.emit8(0xE9);
+                    size_t genericDoneJump = buf.getOffset(); buf.emit32(0);
+                    size_t packedTarget = buf.getOffset();
+                    buf.patch32(packedJump, static_cast<uint32_t>(packedTarget - (packedJump + 4)));
+                    emitMovsxdReg32Raw(buf, tmpReg, valReg);
+                    emitCmpRegReg64Raw(buf, tmpReg, valReg);
+                    jccSlow(0x85);
+                    emitStoreIndexed32Raw(buf, baseReg, idxReg, valReg);
+                    size_t storeDone = buf.getOffset();
+                    buf.patch32(genericDoneJump, static_cast<uint32_t>(storeDone - (genericDoneJump + 4)));
+                    emitLoadDisp32(buf, tmpReg, baseReg, -8);
+                    emitCmpRegReg64Raw(buf, idxReg, tmpReg);
+                    buf.emit8(0x0F); buf.emit8(0x8C);
+                    size_t skipUpdatePatch = buf.getOffset(); buf.emit32(0);
+                    emitMovRegReg(tmpReg, idxReg);
+                    emitAddRegImm32Raw(buf, tmpReg, 1);
+                    emitStoreDisp32Raw(buf, baseReg, -8, tmpReg);
+                    size_t updateDone = buf.getOffset();
+                    buf.patch32(skipUpdatePatch, static_cast<uint32_t>(updateDone - (skipUpdatePatch + 4)));
+                    buf.emit8(0xE9);
+                    size_t fastDoneJump = buf.getOffset(); buf.emit32(0);
+                    size_t slowStart = buf.getOffset();
+                    for (size_t patch : slowJumps) {
+                        buf.patch32(patch, static_cast<uint32_t>(slowStart - (patch + 4)));
+                    }
+                    int32_t slotMark = nextStackSlot;
+                    int32_t argContainer = allocateStackSlot();
+                    int32_t argContainerType = allocateStackSlot();
+                    int32_t argKey = allocateStackSlot();
+                    int32_t argKeyType = allocateStackSlot();
+                    int32_t argValue = allocateStackSlot();
+                    int32_t argValueType = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, argContainer, baseReg);
+                    emitLoadDisp32(buf, tmpReg, X64Reg::RBP, recvLoc.stackOffset + 8);
+                    emitStoreDisp32(buf, X64Reg::RBP, argContainerType, tmpReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argKey, idxReg);
+                    emitXorReg(buf, tmpReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argKeyType, tmpReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argValue, valReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argValueType, valTypeReg);
+                    emitGCSafepoint();
+                    JITValue callRes = emitNativeCall(
+                        reinterpret_cast<uint64_t>(jit_index_assign_typed),
+                        {argContainer, argContainerType, argKey, argKeyType, argValue, argValueType}, 0);
+                    if (recvLoc.isRegister) emitMovRegReg(recvLoc.reg, callRes.valueReg);
+                    else emitStoreDisp32(buf, X64Reg::RBP, recvLoc.stackOffset, callRes.valueReg);
+                    freeReg(callRes.valueReg);
+                    if (callRes.typeReg != X64Reg::RSP) freeReg(callRes.typeReg);
+                    for (int32_t slot = slotMark + 16; slot <= nextStackSlot; slot += 16) {
+                        emitStoreDisp32ImmZero(buf, -slot);
+                    }
+                    nextStackSlot = slotMark;
+                    size_t doneTarget = buf.getOffset();
+                    buf.patch32(fastDoneJump, static_cast<uint32_t>(doneTarget - (fastDoneJump + 4)));
+                    freeReg(baseReg);
+                    freeReg(tmpReg);
+                    freeReg(idxReg);
+                    freeReg(valReg);
+                    if (valTypeReg != X64Reg::RSP) freeReg(valTypeReg);
+                    break;
+                }
+            }
             int32_t valSlot = allocateStackSlot();
             int32_t valTypeSlot = allocateStackSlot();
             int32_t arrSlot = allocateStackSlot();
@@ -1360,52 +1470,76 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     std::string pinnedCounter, pinnedLimit;
     VarLocation oldCounterLoc, oldLimitLoc;
     bool counterPinned = false, limitPinned = false;
+    bool counterNewPin = false, limitNewPin = false;
+    X64Reg counterPinReg = X64Reg::R12;
+    X64Reg limitPinReg = X64Reg::R13;
+    const X64Reg pinPool[] = {X64Reg::R12, X64Reg::R13, X64Reg::R14,
+                              X64Reg::R15, X64Reg::RBX};
+    auto findFreePinRegister = [&]() -> X64Reg {
+        for (X64Reg reg : pinPool) {
+            if (!regInUse[static_cast<int>(reg)] && !regPinned[static_cast<int>(reg)]) {
+                return reg;
+            }
+        }
+        return X64Reg::RSP;
+    };
 
     if (!loopHasCalls) {
         // Detect i < limit or i > limit pattern for statically known integer operands
         if (cond.type == NodeType::BINARY_OP && (cond.binaryOp == BinaryOp::LT || cond.binaryOp == BinaryOp::GT)) {
             const ASTNode& leftNode = ast.get(cond.left);
             const ASTNode& rightNode = ast.get(cond.right);
-            
+
             if (leftNode.type == NodeType::IDENTIFIER && variables.count(leftNode.name) && knownIntVars.count(leftNode.name) > 0) {
                 pinnedCounter = leftNode.name;
-                if (!variables[pinnedCounter].isRegister && !regInUse[static_cast<int>(X64Reg::R12)]) { // Only pin if not already pinned and R12 is free
-                    oldCounterLoc = variables[pinnedCounter];
-                    VarLocation pinnedLoc = oldCounterLoc;
-                    pinnedLoc.isRegister = true;
-                    pinnedLoc.reg = X64Reg::R12;
-                    variables[pinnedCounter] = pinnedLoc;
+                VarLocation loc = variables[pinnedCounter];
+                if (loc.isRegister && !loc.isXMMRegister && regPinned[static_cast<int>(loc.reg)]) {
+                    oldCounterLoc = loc;
+                    counterPinReg = loc.reg;
                     counterPinned = true;
-                    
-                    // R12 preserved in emitPrologue
-                    
-                    // mov r12, [rbp + offset]
-                    buf.emit8(0x4C); buf.emit8(0x8B); buf.emit8(0xA5);
-                    buf.emit32(static_cast<uint32_t>(oldCounterLoc.stackOffset));
-                    
-                    regInUse[static_cast<int>(X64Reg::R12)] = true;
-                    regPinned[static_cast<int>(X64Reg::R12)] = true;
+                    counterNewPin = false;
+                } else if (!loc.isRegister && !loc.isXMMRegister) {
+                    X64Reg chosen = findFreePinRegister();
+                    if (chosen != X64Reg::RSP) {
+                        oldCounterLoc = loc;
+                        VarLocation pinnedLoc = loc;
+                        pinnedLoc.isRegister = true;
+                        pinnedLoc.reg = chosen;
+                        variables[pinnedCounter] = pinnedLoc;
+                        counterPinned = true;
+                        counterNewPin = true;
+                        counterPinReg = chosen;
+                        emitLoadDisp32(buf, chosen, X64Reg::RBP, oldCounterLoc.stackOffset);
+                        regInUse[static_cast<int>(chosen)] = true;
+                        regPinned[static_cast<int>(chosen)] = true;
+                    }
                 }
             }
-            
-            if (rightNode.type == NodeType::IDENTIFIER && variables.count(rightNode.name) && knownIntVars.count(rightNode.name) > 0) {
+
+            if (rightNode.type == NodeType::IDENTIFIER && variables.count(rightNode.name) && knownIntVars.count(rightNode.name) > 0 &&
+                rightNode.name != pinnedCounter) {
                 pinnedLimit = rightNode.name;
-                if (!variables[pinnedLimit].isRegister && !regInUse[static_cast<int>(X64Reg::R13)]) {
-                    oldLimitLoc = variables[pinnedLimit];
-                    VarLocation pinnedLoc = oldLimitLoc;
-                    pinnedLoc.isRegister = true;
-                    pinnedLoc.reg = X64Reg::R13;
-                    variables[pinnedLimit] = pinnedLoc;
+                VarLocation loc = variables[pinnedLimit];
+                if (loc.isRegister && !loc.isXMMRegister && regPinned[static_cast<int>(loc.reg)]) {
+                    oldLimitLoc = loc;
+                    limitPinReg = loc.reg;
                     limitPinned = true;
-                    
-                    // R13 preserved in emitPrologue
-                    
-                    // mov r13, [rbp + offset]
-                    buf.emit8(0x4C); buf.emit8(0x8B); buf.emit8(0xAD);
-                    buf.emit32(static_cast<uint32_t>(oldLimitLoc.stackOffset));
-                    
-                    regInUse[static_cast<int>(X64Reg::R13)] = true;
-                    regPinned[static_cast<int>(X64Reg::R13)] = true;
+                    limitNewPin = false;
+                } else if (!loc.isRegister && !loc.isXMMRegister) {
+                    X64Reg chosen = findFreePinRegister();
+                    if (chosen != X64Reg::RSP) {
+                        oldLimitLoc = loc;
+                        VarLocation pinnedLoc = loc;
+                        pinnedLoc.isRegister = true;
+                        pinnedLoc.reg = chosen;
+                        variables[pinnedLimit] = pinnedLoc;
+                        limitPinned = true;
+                        limitNewPin = true;
+                        limitPinReg = chosen;
+                        emitLoadDisp32(buf, chosen, X64Reg::RBP, oldLimitLoc.stackOffset);
+                        regInUse[static_cast<int>(chosen)] = true;
+                        regPinned[static_cast<int>(chosen)] = true;
+                    }
                 }
             }
         }
@@ -1423,35 +1557,26 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     struct PinnedVar { std::string name; VarLocation oldLoc; X64Reg reg; };
     std::vector<PinnedVar> dynamicPins;
     
-    if (!loopHasCalls) {
-        size_t regIdx = 0;
+    if (!loopHasCalls && !loopHasNestedLoops) {
         for (const auto& pair : sortedVars) {
-            if (regIdx >= 3) break;
+            if (dynamicPins.size() >= 3) break;
             const std::string& varName = pair.first;
-            if (variables.count(varName) && !variables[varName].isRegister && !variables[varName].isXMMRegister &&
-                !regInUse[static_cast<int>(pinRegs[regIdx])] && !knownFloatVars.count(varName)) {
-                X64Reg targetReg = pinRegs[regIdx];
-                PinnedVar pv = {varName, variables[varName], targetReg};
-                dynamicPins.push_back(pv);
-                
-                VarLocation newLoc = pv.oldLoc;
-                newLoc.isRegister = true;
-                newLoc.reg = targetReg;
-                variables[varName] = newLoc;
-                regInUse[static_cast<int>(targetReg)] = true;
-                regPinned[static_cast<int>(targetReg)] = true;
-                
-                // R14/R15/RBX preserved in emitPrologue
-                bool regHigh = static_cast<uint8_t>(targetReg) >= 8;
-                
-                // mov reg, [rbp + offset]
-                buf.emit8(0x48 | (regHigh ? 0x04 : 0));
-                buf.emit8(0x8B);
-                buf.emit8(0x85 | ((static_cast<uint8_t>(targetReg) & 0x7) << 3));
-                buf.emit32(static_cast<uint32_t>(pv.oldLoc.stackOffset));
-                
-                regIdx++;
+            if (!variables.count(varName) || variables[varName].isRegister ||
+                variables[varName].isXMMRegister || knownFloatVars.count(varName)) {
+                continue;
             }
+            X64Reg targetReg = findFreePinRegister();
+            if (targetReg == X64Reg::RSP) break;
+            PinnedVar pv = {varName, variables[varName], targetReg};
+            dynamicPins.push_back(pv);
+
+            VarLocation newLoc = pv.oldLoc;
+            newLoc.isRegister = true;
+            newLoc.reg = targetReg;
+            variables[varName] = newLoc;
+            regInUse[static_cast<int>(targetReg)] = true;
+            regPinned[static_cast<int>(targetReg)] = true;
+            emitLoadDisp32(buf, targetReg, X64Reg::RBP, pv.oldLoc.stackOffset);
         }
     }
 
@@ -1675,10 +1800,10 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
 
     auto emitSyncPinnedVars = [&]() {
         if (counterPinned) {
-            emitStoreDisp32(buf, X64Reg::RBP, oldCounterLoc.stackOffset, X64Reg::R12);
+            emitStoreDisp32(buf, X64Reg::RBP, oldCounterLoc.stackOffset, counterPinReg);
         }
         if (limitPinned) {
-            emitStoreDisp32(buf, X64Reg::RBP, oldLimitLoc.stackOffset, X64Reg::R13);
+            emitStoreDisp32(buf, X64Reg::RBP, oldLimitLoc.stackOffset, limitPinReg);
         }
         for (const auto& pv : dynamicPins) {
             emitStoreDisp32(buf, X64Reg::RBP, pv.oldLoc.stackOffset, pv.reg);
@@ -1947,6 +2072,104 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                                     fastStringSumLoop = true;
                                     fastStringSumAccName = stmt.name;
                                     fastStringSumArgName = argNameNode.name;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    bool fastStringHashLoop = false;
+    std::string fastStringHashAccName;
+    std::string fastStringHashStrName;
+    int64_t fastStringHashBase = 0;
+    int64_t fastStringHashMod = 0;
+    if (counterPinned && limitPinned && !loopHasCalls && !disableOptimizations &&
+        cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
+        node.right != INVALID_NODE) {
+        const ASTNode& cl = ast.get(cond.left);
+        const ASTNode& cr = ast.get(cond.right);
+        bool condPinnedInts = cl.type == NodeType::IDENTIFIER && cr.type == NodeType::IDENTIFIER &&
+            cl.name == pinnedCounter && cr.name == pinnedLimit &&
+            variables.count(cl.name) && variables[cl.name].isRegister &&
+            variables.count(cr.name) && variables[cr.name].isRegister;
+        if (condPinnedInts) {
+            const ASTNode& bodyNode = ast.get(node.right);
+            if (bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2) {
+                const ASTNode& incNode = ast.get(bodyNode.children[1]);
+                bool incOk = false;
+                if (incNode.type == NodeType::VAR_ASSIGN && incNode.name == pinnedCounter &&
+                    incNode.left != INVALID_NODE) {
+                    const ASTNode& rhs = ast.get(incNode.left);
+                    if (rhs.type == NodeType::BINARY_OP && rhs.binaryOp == BinaryOp::ADD) {
+                        const ASTNode& a = ast.get(rhs.left);
+                        const ASTNode& b = ast.get(rhs.right);
+                        auto isOne = [&](const ASTNode& n) {
+                            return n.type == NodeType::LITERAL_INT &&
+                                   std::get<int64_t>(n.literal.data) == 1;
+                        };
+                        incOk = (a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
+                                (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a));
+                    }
+                }
+                const ASTNode& stmt = ast.get(bodyNode.children[0]);
+                if (incOk && stmt.type == NodeType::VAR_ASSIGN && stmt.left != INVALID_NODE &&
+                    stmt.name != pinnedCounter && stmt.name != pinnedLimit &&
+                    variables.count(stmt.name) && !variables[stmt.name].isXMMRegister &&
+                    !variables[stmt.name].isRegister) {
+                    const ASTNode& modNode = ast.get(stmt.left);
+                    if (modNode.type == NodeType::BINARY_OP && modNode.binaryOp == BinaryOp::MOD &&
+                        modNode.right != INVALID_NODE && modNode.left != INVALID_NODE) {
+                        const ASTNode& modLit = ast.get(modNode.right);
+                        const ASTNode& addNode = ast.get(modNode.left);
+                        if (modLit.type == NodeType::LITERAL_INT &&
+                            addNode.type == NodeType::BINARY_OP && addNode.binaryOp == BinaryOp::ADD &&
+                            addNode.left != INVALID_NODE && addNode.right != INVALID_NODE) {
+                            int64_t modVal = std::get<int64_t>(modLit.literal.data);
+                            int64_t baseVal = 0;
+                            NodeIndex callIdx = INVALID_NODE;
+                            const ASTNode& al = ast.get(addNode.left);
+                            const ASTNode& ar = ast.get(addNode.right);
+                            if (al.type == NodeType::BINARY_OP && al.binaryOp == BinaryOp::MUL &&
+                                al.left != INVALID_NODE && al.right != INVALID_NODE &&
+                                ar.type == NodeType::CALL) {
+                                const ASTNode& ml = ast.get(al.left);
+                                const ASTNode& mr = ast.get(al.right);
+                                if (ml.type == NodeType::IDENTIFIER && ml.name == stmt.name &&
+                                    mr.type == NodeType::LITERAL_INT) {
+                                    baseVal = std::get<int64_t>(mr.literal.data);
+                                    callIdx = addNode.right;
+                                }
+                            }
+                            if (callIdx != INVALID_NODE && baseVal >= 0 && baseVal <= 2147483647LL &&
+                                modVal > 0 && modVal <= 2147483647LL) {
+                                const ASTNode& callNode = ast.get(callIdx);
+                                if (callNode.left != INVALID_NODE && callNode.children.size() >= 2) {
+                                    const ASTNode& calleeNode = ast.get(callNode.left);
+                                    if (calleeNode.type == NodeType::MEMBER_ACCESS &&
+                                        (calleeNode.name == "charCodeAt" || calleeNode.name == "CharCodeAt") &&
+                                        calleeNode.left != INVALID_NODE) {
+                                        const ASTNode& aliasNode = ast.get(calleeNode.left);
+                                        const ASTNode& argNameNode = ast.get(callNode.children[0]);
+                                        const ASTNode& idxNode = ast.get(callNode.children[1]);
+                                        auto aliasIt = aliasNode.type == NodeType::IDENTIFIER
+                                            ? stdlibAliases.find(aliasNode.name) : stdlibAliases.end();
+                                        if (aliasIt != stdlibAliases.end() && aliasIt->second == "string" &&
+                                            argNameNode.type == NodeType::IDENTIFIER && variables.count(argNameNode.name) &&
+                                            !variables[argNameNode.name].isXMMRegister &&
+                                            idxNode.type == NodeType::IDENTIFIER && idxNode.name == pinnedCounter &&
+                                            argNameNode.name != stmt.name &&
+                                            argNameNode.name != pinnedCounter &&
+                                            argNameNode.name != pinnedLimit) {
+                                            fastStringHashLoop = true;
+                                            fastStringHashAccName = stmt.name;
+                                            fastStringHashStrName = argNameNode.name;
+                                            fastStringHashBase = baseVal;
+                                            fastStringHashMod = modVal;
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2860,6 +3083,56 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }
+        } else if (fastStringHashLoop) {
+            X64Reg lReg = variables[pinnedCounter].reg;
+            X64Reg rReg = variables[pinnedLimit].reg;
+            VarLocation strLoc = variables[fastStringHashStrName];
+            VarLocation accLoc = variables[fastStringHashAccName];
+            std::vector<size_t> failJumps;
+            auto hashJcc = [&](uint8_t opcode) {
+                buf.emit8(0x0F); buf.emit8(opcode);
+                failJumps.push_back(buf.getOffset()); buf.emit32(0);
+            };
+            if (strLoc.isRegister) emitMovRegReg(X64Reg::RDI, strLoc.reg);
+            else emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, strLoc.stackOffset);
+            emitTestReg64Raw(buf, X64Reg::RDI);
+            hashJcc(0x84);
+            emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RBP, strLoc.stackOffset + 8);
+            emitCmpRegImm32Raw(buf, X64Reg::RAX, 4);
+            hashJcc(0x85);
+            emitLoadDisp32Raw(buf, X64Reg::RDX, X64Reg::RDI, -8);
+            emitTestReg64Raw(buf, X64Reg::RDX);
+            hashJcc(0x88);
+            emitCmpRegReg64Raw(buf, rReg, X64Reg::RDX);
+            hashJcc(0x8F);
+            emitTestReg64Raw(buf, lReg);
+            hashJcc(0x88);
+            emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RBP, accLoc.stackOffset + 8);
+            emitCmpRegImm32Raw(buf, X64Reg::RAX, 0);
+            hashJcc(0x85);
+            emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RBP, accLoc.stackOffset);
+            emitMovRegReg(X64Reg::RSI, lReg);
+            emitMovRegReg(X64Reg::RDX, rReg);
+            emitMovImm64(buf, X64Reg::R8, static_cast<uint64_t>(fastStringHashBase));
+            emitMovImm64(buf, X64Reg::R9, static_cast<uint64_t>(fastStringHashMod));
+            buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_poly_hash));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
+            emitStoreDisp32(buf, X64Reg::RBP, accLoc.stackOffset, X64Reg::RAX);
+            emitMovRegReg(lReg, rReg);
+            buf.emit8(0xE9);
+            int32_t back = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(back));
+            size_t fallback = buf.getOffset();
+            for (size_t p : failJumps) {
+                buf.patch32(p, static_cast<uint32_t>(fallback - (p + 4)));
+            }
+            emitSyncPinnedVars();
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
         } else if (fastStringSumLoop) {
             X64Reg lReg = variables[pinnedCounter].reg;
             X64Reg rReg = variables[pinnedLimit].reg;
@@ -3572,21 +3845,17 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     activePinnedSync = previousPinnedSync;
 
     // Restore Pinned Variables and Store back to stack
-    if (counterPinned) {
-        // mov [rbp + offset], r12
-        buf.emit8(0x4C); buf.emit8(0x89); buf.emit8(0xA5);
-        buf.emit32(static_cast<uint32_t>(oldCounterLoc.stackOffset));
+    if (counterPinned && counterNewPin) {
+        emitStoreDisp32(buf, X64Reg::RBP, oldCounterLoc.stackOffset, counterPinReg);
         variables[pinnedCounter] = oldCounterLoc;
-        regInUse[static_cast<int>(X64Reg::R12)] = false;
-        regPinned[static_cast<int>(X64Reg::R12)] = false;
+        regInUse[static_cast<int>(counterPinReg)] = false;
+        regPinned[static_cast<int>(counterPinReg)] = false;
     }
-    if (limitPinned) {
-        // mov [rbp + offset], r13
-        buf.emit8(0x4C); buf.emit8(0x89); buf.emit8(0xAD);
-        buf.emit32(static_cast<uint32_t>(oldLimitLoc.stackOffset));
+    if (limitPinned && limitNewPin) {
+        emitStoreDisp32(buf, X64Reg::RBP, oldLimitLoc.stackOffset, limitPinReg);
         variables[pinnedLimit] = oldLimitLoc;
-        regInUse[static_cast<int>(X64Reg::R13)] = false;
-        regPinned[static_cast<int>(X64Reg::R13)] = false;
+        regInUse[static_cast<int>(limitPinReg)] = false;
+        regPinned[static_cast<int>(limitPinReg)] = false;
     }
 
     // Restore dynamically pinned variables to stack context

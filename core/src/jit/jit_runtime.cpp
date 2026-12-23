@@ -1424,6 +1424,17 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
     return static_cast<void*>(arr->data);
 }
 
+extern "C" void* jit_index_assign_typed(void* container, int64_t containerType, int64_t key, int64_t keyType, int64_t value, int64_t valType) {
+    if (containerType == 5) {
+        return jit_array_set_typed(container, key, value, valType);
+    }
+    if (containerType == 6) {
+        return jit_map_set_typed(container, key, value, keyType, valType);
+    }
+    jit_raise_index_assign_error();
+    return nullptr;
+}
+
 extern "C" void* jit_array_set(void* dataPtr, int64_t index, int64_t value) {
     JITExecutionGuard guard;
     return jit_array_set_typed(dataPtr, index, value, 0);

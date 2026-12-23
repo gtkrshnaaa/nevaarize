@@ -790,7 +790,7 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
         buf.patch32(prologueStackSizePatch, finalStack);
         prologueStackSizePatch = 0;
     }
-    patchFrameRootMetadata(buf, nextStackSlot);
+    patchFrameRootMetadata(buf, stackSize > nextStackSlot ? stackSize : nextStackSlot);
     appendGCSafepointStub(buf);
     verifyCodeImage(buf);
     
@@ -834,7 +834,7 @@ CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
         buf.patch32(prologueStackSizePatch, finalStack);
         prologueStackSizePatch = 0;
     }
-    patchFrameRootMetadata(buf, nextStackSlot);
+    patchFrameRootMetadata(buf, stackSize > nextStackSlot ? stackSize : nextStackSlot);
     appendGCSafepointStub(buf);
     verifyCodeImage(buf);
     if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
@@ -1019,7 +1019,7 @@ CompiledFunc JIT::compile(const AST& ast) {
         buf.patch32(prologueStackSizePatch, finalStack);
         prologueStackSizePatch = 0;
     }
-    patchFrameRootMetadata(buf, nextStackSlot);
+    patchFrameRootMetadata(buf, stackSize > nextStackSlot ? stackSize : nextStackSlot);
 
     // Snapshot top-level global variables before compiling standalone native functions
     topLevelVars = variables;
@@ -1883,7 +1883,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
         prologueFrameRootBytesPatch = 0;
         resolvedFrameRootScanBytes = 0;
     } else {
-        patchFrameRootMetadata(buf, nextStackSlot);
+        patchFrameRootMetadata(buf, stackSize > nextStackSlot ? stackSize : nextStackSlot);
     }
 }
 
