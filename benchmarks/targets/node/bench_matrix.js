@@ -117,7 +117,9 @@ function arrayStencil(n, seed) {
 function stringAppend(n) {
   let s = '';
   for (let i = 0; i < n; i++) s += 'ab';
-  return s.length % MOD;
+  let checksum = 5381;
+  for (let i = 0; i < s.length; i++) checksum = (checksum * 33 + s.charCodeAt(i)) % MOD;
+  return checksum;
 }
 
 function stringHash(n, seed) {
@@ -135,7 +137,9 @@ function stringSplitJoin(n) {
   const text = parts.join(',');
   const splitParts = text.split(',');
   const joined = splitParts.join('|');
-  return joined.length % MOD;
+  let checksum = 5381;
+  for (let i = 0; i < joined.length; i++) checksum = (checksum * 33 + joined.charCodeAt(i)) % MOD;
+  return checksum;
 }
 
 function mapInt(n, seed) {

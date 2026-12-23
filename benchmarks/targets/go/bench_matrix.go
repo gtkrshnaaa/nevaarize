@@ -141,7 +141,11 @@ func stringAppend(n, seed int64) int64 {
 	for i := int64(0); i < n; i++ {
 		builder.WriteString("ab")
 	}
-	return int64(builder.Len()) % mod
+	checksum := int64(5381)
+	for _, b := range []byte(builder.String()) {
+		checksum = (checksum*33 + int64(b)) % mod
+	}
+	return checksum
 }
 
 func stringHash(n, seed int64) int64 {
@@ -161,7 +165,11 @@ func stringSplitJoin(n, seed int64) int64 {
 	text := strings.Join(parts, ",")
 	splitParts := strings.Split(text, ",")
 	joined := strings.Join(splitParts, "|")
-	return int64(len(joined)) % mod
+	checksum := int64(5381)
+	for _, b := range []byte(joined) {
+		checksum = (checksum*33 + int64(b)) % mod
+	}
+	return checksum
 }
 
 func mapInt(n, seed int64) int64 {

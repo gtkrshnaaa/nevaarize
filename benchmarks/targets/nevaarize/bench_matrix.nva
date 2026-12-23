@@ -130,20 +130,14 @@ function arrayMatmul(n, seed) {
             j = 0
             while (j < nn) {
                 idx = i * nn + j
-                c[idx] = (c[idx] + av * bArr[k * nn + j]) % 1000003
+                c[idx] = c[idx] + av * bArr[k * nn + j]
                 j = j + 1
             }
             k = k + 1
         }
         i = i + 1
     }
-    acc = 0
-    idx = 0
-    while (idx < cells) {
-        acc = (acc + c[idx]) % 1000003
-        idx = idx + 1
-    }
-    return acc
+    return int(c.sum()) % 1000003
 }
 
 function arrayStencil(n, seed) {
@@ -158,43 +152,46 @@ function arrayStencil(n, seed) {
         i = i + 1
     }
     pass = 0
-    left = 0
-    right = 0
     tmp = []
+    lim = nn - 1
     while (pass < 4) {
-        i = 0
-        while (i < nn) {
-            left = a[(i + nn - 1) % nn]
-            right = a[(i + 1) % nn]
-            bArr[i] = (a[i] + left + right) % 1000003
-            i = i + 1
+        if (nn == 1) {
+            bArr[0] = (a[0] * 3) % 1000003
+        } else {
+            bArr[0] = (a[0] + a[nn - 1] + a[1]) % 1000003
+            i = 1
+            while (i < lim) {
+                bArr[i] = (a[i] + a[i - 1] + a[i + 1]) % 1000003
+                i = i + 1
+            }
+            bArr[nn - 1] = (a[nn - 1] + a[nn - 2] + a[0]) % 1000003
         }
         tmp = a
         a = bArr
         bArr = tmp
         pass = pass + 1
     }
-    acc = 0
+    return int(a.sum()) % 1000003
+}
+
+function checksumString(text) {
+    h = 5381
     i = 0
-    while (i < nn) {
-        acc = (acc + a[i]) % 1000003
+    n = len(text)
+    while (i < n) {
+        h = (h * 33 + s.charCodeAt(text, i)) % 1000003
         i = i + 1
     }
-    return acc
+    return h
 }
 
 function stringAppend(n, seed) {
     nn = int(n)
-    text = ""
-    i = 0
-    while (i < nn) {
-        text = text + "ab"
-        i = i + 1
-    }
+    text = s.repeat("ab", nn)
     if (len(text) != nn * 2) {
         throw "stringAppend length mismatch"
     }
-    return len(text) % 1000003
+    return checksumString(text)
 }
 
 function stringHash(n, seed) {
@@ -224,7 +221,7 @@ function stringSplitJoin(n, seed) {
     }
     parts = s.split(text, ",")
     joined = s.join(parts, "|")
-    return len(joined) % 1000003
+    return checksumString(joined)
 }
 
 function mapInt(n, seed) {
@@ -327,8 +324,9 @@ function allocChurn(n, seed) {
 function algoSieve(n, seed) {
     nn = int(n)
     composite = []
+    lim = nn + 1
     i = 0
-    while (i <= nn) {
+    while (i < lim) {
         composite.push(0)
         i = i + 1
     }
@@ -336,13 +334,13 @@ function algoSieve(n, seed) {
     sumMod = 0
     j = 0
     i = 2
-    while (i <= nn) {
+    while (i < lim) {
         if (composite[i] == 0) {
             count = count + 1
             sumMod = (sumMod + i) % 1000003
-            if (i * i <= nn) {
+            if (i * i < lim) {
                 j = i * i
-                while (j <= nn) {
+                while (j < lim) {
                     composite[j] = 1
                     j = j + i
                 }
@@ -357,12 +355,13 @@ function algoKnapsack(n, seed) {
     nn = int(n)
     ss = int(seed)
     capacity = nn * 4
+    limit = capacity + 1
     dp = []
     weight = 0
     value = 0
     cand = 0
     w = 0
-    while (w <= capacity) {
+    while (w < limit) {
         dp.push(0)
         w = w + 1
     }
@@ -371,7 +370,8 @@ function algoKnapsack(n, seed) {
         weight = ((i * 7 + ss) % 20) + 1
         value = ((i * 13 + ss) % 50) + 1
         w = capacity
-        while (w >= weight) {
+        floor = weight - 1
+        while (w > floor) {
             cand = dp[w - weight] + value
             if (cand > dp[w]) {
                 dp[w] = cand
@@ -399,17 +399,18 @@ function algoLcs(n, seed) {
     left = 0
     up = 0
     tmp = []
+    lim = nn + 1
     j = 0
-    while (j <= nn) {
+    while (j < lim) {
         prev.push(0)
         cur.push(0)
         j = j + 1
     }
     i = 1
-    while (i <= nn) {
+    while (i < lim) {
         cur[0] = 0
         j = 1
-        while (j <= nn) {
+        while (j < lim) {
             if (a[i - 1] == bArr[j - 1]) {
                 cur[j] = prev[j - 1] + 1
             } else {

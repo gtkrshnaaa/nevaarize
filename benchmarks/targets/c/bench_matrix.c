@@ -161,7 +161,10 @@ static int64_t op_string_append(int64_t n, int64_t seed) {
         s[pos++] = 'b';
     }
     s[pos] = '\0';
-    int64_t checksum = (int64_t)strlen(s) % MOD;
+    int64_t checksum = 5381;
+    for (size_t i = 0; i < len; i++) {
+        checksum = (checksum * 33 + (unsigned char)s[i]) % MOD;
+    }
     free(s);
     return checksum;
 }
@@ -209,7 +212,10 @@ static int64_t op_string_split_join(int64_t n, int64_t seed) {
         }
     }
     joined[jlen] = '\0';
-    int64_t checksum = (int64_t)jlen % MOD;
+    int64_t checksum = 5381;
+    for (size_t i = 0; i < jlen; i++) {
+        checksum = (checksum * 33 + (unsigned char)joined[i]) % MOD;
+    }
     free(joined);
     free(parts);
     free(text);

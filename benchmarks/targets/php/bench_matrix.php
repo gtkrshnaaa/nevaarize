@@ -132,7 +132,12 @@ function op_string_append(int $n, int $seed): int {
     for ($i = 0; $i < $n; $i++) {
         $s .= "ab";
     }
-    return strlen($s) % MOD;
+    $checksum = 5381;
+    $len = strlen($s);
+    for ($i = 0; $i < $len; $i++) {
+        $checksum = ($checksum * 33 + ord($s[$i])) % MOD;
+    }
+    return $checksum;
 }
 
 function op_string_hash(int $n, int $seed): int {
@@ -152,7 +157,12 @@ function op_string_split_join(int $n, int $seed): int {
     $text = implode(",", $parts);
     $split = explode(",", $text);
     $joined = implode("|", $split);
-    return strlen($joined) % MOD;
+    $checksum = 5381;
+    $len = strlen($joined);
+    for ($i = 0; $i < $len; $i++) {
+        $checksum = ($checksum * 33 + ord($joined[$i])) % MOD;
+    }
+    return $checksum;
 }
 
 function op_map_int(int $n, int $seed): int {

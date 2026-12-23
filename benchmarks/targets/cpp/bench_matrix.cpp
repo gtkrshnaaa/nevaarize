@@ -126,7 +126,9 @@ struct Solver {
         std::string s;
         s.reserve(static_cast<size_t>(n * 2));
         for (i64 i = 0; i < n; i++) s += "ab";
-        return static_cast<i64>(s.size()) % MOD;
+        i64 checksum = 5381;
+        for (unsigned char c : s) checksum = (checksum * 33 + c) % MOD;
+        return checksum;
     }
 
     i64 op_string_hash(i64 n, i64 seed) {
@@ -160,7 +162,9 @@ struct Solver {
             if (i > 0) joined += "|";
             joined += parts[i];
         }
-        return static_cast<i64>(joined.size()) % MOD;
+        i64 checksum = 5381;
+        for (unsigned char c : joined) checksum = (checksum * 33 + c) % MOD;
+        return checksum;
     }
 
     i64 op_map_int(i64 n, i64 seed) {

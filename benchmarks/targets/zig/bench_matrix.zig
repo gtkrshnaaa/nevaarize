@@ -166,7 +166,11 @@ fn stringAppend(n: i64, _: i64) !i64 {
     while (i < n) : (i += 1) {
         try list.appendSlice("ab");
     }
-    return @mod(@as(i64, @intCast(list.items.len)), MOD);
+    var checksum: i64 = 5381;
+    for (list.items) |byte| {
+        checksum = @mod(checksum * 33 + @as(i64, byte), MOD);
+    }
+    return checksum;
 }
 
 fn stringHash(n: i64, seed: i64) i64 {
@@ -196,7 +200,11 @@ fn stringSplitJoin(n: i64, _: i64) !i64 {
         first = false;
         try joined.appendSlice(part);
     }
-    return @mod(@as(i64, @intCast(joined.items.len)), MOD);
+    var checksum: i64 = 5381;
+    for (joined.items) |byte| {
+        checksum = @mod(checksum * 33 + @as(i64, byte), MOD);
+    }
+    return checksum;
 }
 
 fn mapInt(n: i64, seed: i64) !i64 {

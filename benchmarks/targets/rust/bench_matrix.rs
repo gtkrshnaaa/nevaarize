@@ -138,7 +138,11 @@ fn op_string_append(n: i64, _seed: i64) -> i64 {
     for _ in 0..n {
         s.push_str("ab");
     }
-    (s.len() as i64) % MOD
+    let mut checksum: i64 = 5381;
+    for byte in s.as_bytes() {
+        checksum = (checksum * 33 + *byte as i64) % MOD;
+    }
+    checksum
 }
 
 fn op_string_hash(n: i64, seed: i64) -> i64 {
@@ -160,7 +164,11 @@ fn op_string_split_join(n: i64, _seed: i64) -> i64 {
     }
     let parts: Vec<&str> = parts_text.split(',').collect();
     let joined = parts.join("|");
-    (joined.len() as i64) % MOD
+    let mut checksum: i64 = 5381;
+    for byte in joined.as_bytes() {
+        checksum = (checksum * 33 + *byte as i64) % MOD;
+    }
+    checksum
 }
 
 fn op_map_int(n: i64, seed: i64) -> i64 {

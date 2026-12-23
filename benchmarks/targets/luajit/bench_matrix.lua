@@ -141,7 +141,11 @@ local function op_string_append(n, seed)
     for i = 0, n - 1 do
         s = s .. "ab"
     end
-    return #s % MOD
+    local checksum = 5381
+    for i = 1, #s do
+        checksum = (checksum * 33 + string.byte(s, i)) % MOD
+    end
+    return checksum
 end
 
 local function op_string_hash(n, seed)
@@ -164,7 +168,11 @@ local function op_string_split_join(n, seed)
         split[#split + 1] = part
     end
     local joined = table.concat(split, "|")
-    return #joined % MOD
+    local checksum = 5381
+    for i = 1, #joined do
+        checksum = (checksum * 33 + string.byte(joined, i)) % MOD
+    end
+    return checksum
 end
 
 local function op_map_int(n, seed)
