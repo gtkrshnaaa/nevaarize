@@ -6394,10 +6394,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             X64Reg resVal = allocateReg();
             X64Reg resType = allocateReg();
 
-            bool objIsStackVar = objIt != variables.end() && !objIt->second.isRegister &&
-                                 !objIt->second.isXMMRegister;
+            bool objIsLocalVar = objIt != variables.end() && !objIt->second.isXMMRegister;
             bool directStructField = distinctIndices.size() == 1 && uniqueFieldIdx >= 0;
-            if (directStructField && !objIsStackVar) {
+            if (directStructField) {
                 if (objIt == variables.end()) {
                     bool typeHigh = static_cast<uint8_t>(objVal.typeReg) >= 8;
                     buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
@@ -6412,22 +6411,22 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit8(0xFF); buf.emit8(0xD0);
                     size_t validPos = buf.getOffset();
                     buf.patch32(validPatch, static_cast<uint32_t>(validPos - (validPatch + 4)));
+                } else if (objIsLocalVar) {
+                    int32_t typeOffset = objIt->second.stackOffset + 8;
+                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+                    buf.emit32(static_cast<uint32_t>(typeOffset));
+                    buf.emit8(7);
+                    buf.emit8(0x0F); buf.emit8(0x84);
+                    size_t validPatch = buf.getOffset(); buf.emit32(0);
+                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                    emitMovImm64(buf, X64Reg::RAX,
+                                  reinterpret_cast<uint64_t>(jit_raise_member_access_error));
+                    buf.emit8(0xFF); buf.emit8(0xD0);
+                    size_t validPos = buf.getOffset();
+                    buf.patch32(validPatch, static_cast<uint32_t>(validPos - (validPatch + 4)));
                 } else {
                     directStructField = false;
                 }
-            } else if (directStructField && objIsStackVar) {
-                int32_t typeOffset = objIt->second.stackOffset + 8;
-                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
-                buf.emit32(static_cast<uint32_t>(typeOffset));
-                buf.emit8(7);
-                buf.emit8(0x0F); buf.emit8(0x84);
-                size_t validPatch = buf.getOffset(); buf.emit32(0);
-                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-                emitMovImm64(buf, X64Reg::RAX,
-                              reinterpret_cast<uint64_t>(jit_raise_member_access_error));
-                buf.emit8(0xFF); buf.emit8(0xD0);
-                size_t validPos = buf.getOffset();
-                buf.patch32(validPatch, static_cast<uint32_t>(validPos - (validPatch + 4)));
             }
 
             if (directStructField) {

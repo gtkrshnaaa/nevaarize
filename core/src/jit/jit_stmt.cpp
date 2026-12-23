@@ -554,9 +554,8 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                 }
             }
 
-            bool objIsStackVar = objIt != variables.end() && !objIt->second.isRegister &&
-                                 !objIt->second.isXMMRegister;
-            bool directStructStore = distinctIndices.size() == 1 && uniqueFieldIdx >= 0 && objIsStackVar;
+            bool objIsLocalVar = objIt != variables.end() && !objIt->second.isXMMRegister;
+            bool directStructStore = distinctIndices.size() == 1 && uniqueFieldIdx >= 0 && objIsLocalVar;
             if (directStructStore) {
                 int32_t typeOffset = objIt->second.stackOffset + 8;
                 buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
@@ -1653,6 +1652,157 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     }
 
+    bool fastIntAccumLoop = false;
+    std::string fastIntAccumName;
+    bool fastIntAccumMasked = false;
+    uint64_t fastIntAccumMask = 0;
+    bool fastStructAccumLoop = false;
+    std::string fastStructAccumObjName;
+    std::string fastStructAccumTotalName;
+    VarLocation fastStructAccumObjLoc{};
+    VarLocation fastStructAccumTotalLoc{};
+    int32_t fastStructAccumFieldOffset = 0;
+    int64_t fastStructAccumMul = 1;
+    if (counterPinned && limitPinned && !loopHasNestedLoops && !loopHasCalls &&
+        !disableOptimizations && cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
+        node.right != INVALID_NODE) {
+        auto counterIncrement = [&](NodeIndex idx) -> bool {
+            const ASTNode& inc = ast.get(idx);
+            if (inc.type != NodeType::VAR_ASSIGN || inc.name != pinnedCounter || inc.left == INVALID_NODE) {
+                return false;
+            }
+            const ASTNode& rhs = ast.get(inc.left);
+            if (rhs.type != NodeType::BINARY_OP || rhs.binaryOp != BinaryOp::ADD) return false;
+            const ASTNode& a = ast.get(rhs.left);
+            const ASTNode& b = ast.get(rhs.right);
+            auto isOne = [&](const ASTNode& n) {
+                return n.type == NodeType::LITERAL_INT && std::get<int64_t>(n.literal.data) == 1;
+            };
+            return (a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
+                   (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a));
+        };
+        const ASTNode& bodyNode = ast.get(node.right);
+        if (bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2 &&
+            counterIncrement(bodyNode.children[1])) {
+            const ASTNode& assignNode = ast.get(bodyNode.children[0]);
+            if (assignNode.type == NodeType::VAR_ASSIGN && assignNode.left != INVALID_NODE &&
+                assignNode.name != pinnedCounter && assignNode.name != pinnedLimit &&
+                variables.count(assignNode.name) && variables[assignNode.name].isRegister &&
+                !variables[assignNode.name].isXMMRegister && knownIntVars.count(assignNode.name) > 0) {
+                const ASTNode& rhs = ast.get(assignNode.left);
+                if (rhs.type == NodeType::BINARY_OP && rhs.binaryOp == BinaryOp::ADD) {
+                    const ASTNode& l = ast.get(rhs.left);
+                    const ASTNode& r = ast.get(rhs.right);
+                    NodeIndex other = INVALID_NODE;
+                    if (l.type == NodeType::IDENTIFIER && l.name == assignNode.name) other = rhs.right;
+                    else if (r.type == NodeType::IDENTIFIER && r.name == assignNode.name) other = rhs.left;
+                    if (other != INVALID_NODE) {
+                        const ASTNode& otherNode = ast.get(other);
+                        if (otherNode.type == NodeType::IDENTIFIER && otherNode.name == pinnedCounter) {
+                            fastIntAccumLoop = true;
+                            fastIntAccumName = assignNode.name;
+                            fastIntAccumMasked = false;
+                        } else if (otherNode.type == NodeType::BINARY_OP &&
+                                   otherNode.binaryOp == BinaryOp::BIT_AND &&
+                                   otherNode.left != INVALID_NODE && otherNode.right != INVALID_NODE) {
+                            const ASTNode& al = ast.get(otherNode.left);
+                            const ASTNode& ar = ast.get(otherNode.right);
+                            bool leftCounter = al.type == NodeType::IDENTIFIER && al.name == pinnedCounter &&
+                                               ar.type == NodeType::LITERAL_INT;
+                            bool rightCounter = ar.type == NodeType::IDENTIFIER && ar.name == pinnedCounter &&
+                                                al.type == NodeType::LITERAL_INT;
+                            if (leftCounter || rightCounter) {
+                                int64_t mask = std::get<int64_t>(
+                                    (leftCounter ? ar : al).literal.data);
+                                if (mask >= 0 && mask <= 0x7fffffffLL) {
+                                    fastIntAccumLoop = true;
+                                    fastIntAccumName = assignNode.name;
+                                    fastIntAccumMasked = true;
+                                    fastIntAccumMask = static_cast<uint64_t>(mask);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 3 &&
+                   counterIncrement(bodyNode.children[2])) {
+            const ASTNode& memberWrite = ast.get(bodyNode.children[0]);
+            const ASTNode& totalAssign = ast.get(bodyNode.children[1]);
+            if (memberWrite.type == NodeType::MEMBER_ASSIGN && memberWrite.left != INVALID_NODE &&
+                memberWrite.right != INVALID_NODE && totalAssign.type == NodeType::VAR_ASSIGN &&
+                totalAssign.left != INVALID_NODE && totalAssign.name != pinnedCounter &&
+                totalAssign.name != pinnedLimit &&
+                variables.count(totalAssign.name) && variables[totalAssign.name].isRegister &&
+                !variables[totalAssign.name].isXMMRegister) {
+                const ASTNode& objNode = ast.get(memberWrite.left);
+                const ASTNode& valueNode = ast.get(memberWrite.right);
+                bool valueOk = false;
+                int64_t mul = 1;
+                if (valueNode.type == NodeType::IDENTIFIER && valueNode.name == pinnedCounter) {
+                    valueOk = true;
+                } else if (valueNode.type == NodeType::BINARY_OP &&
+                           valueNode.binaryOp == BinaryOp::MUL &&
+                           valueNode.left != INVALID_NODE && valueNode.right != INVALID_NODE) {
+                    const ASTNode& ml = ast.get(valueNode.left);
+                    const ASTNode& mr = ast.get(valueNode.right);
+                    bool leftCounter = ml.type == NodeType::IDENTIFIER && ml.name == pinnedCounter &&
+                                       mr.type == NodeType::LITERAL_INT;
+                    bool rightCounter = mr.type == NodeType::IDENTIFIER && mr.name == pinnedCounter &&
+                                        ml.type == NodeType::LITERAL_INT;
+                    if (leftCounter || rightCounter) {
+                        int64_t m = std::get<int64_t>((leftCounter ? mr : ml).literal.data);
+                        if (m >= -2147483648LL && m <= 2147483647LL) {
+                            valueOk = true;
+                            mul = m;
+                        }
+                    }
+                }
+                const ASTNode& totalRhs = ast.get(totalAssign.left);
+                bool totalOk = false;
+                if (totalRhs.type == NodeType::BINARY_OP && totalRhs.binaryOp == BinaryOp::ADD &&
+                    totalRhs.left != INVALID_NODE && totalRhs.right != INVALID_NODE) {
+                    const ASTNode& tl = ast.get(totalRhs.left);
+                    const ASTNode& tr = ast.get(totalRhs.right);
+                    auto isRead = [&](const ASTNode& n) -> bool {
+                        if (n.type != NodeType::MEMBER_ACCESS || n.left == INVALID_NODE ||
+                            n.name != memberWrite.name) return false;
+                        const ASTNode& ro = ast.get(n.left);
+                        return ro.type == NodeType::IDENTIFIER && objNode.type == NodeType::IDENTIFIER &&
+                               ro.name == objNode.name;
+                    };
+                    totalOk = (tl.type == NodeType::IDENTIFIER && tl.name == totalAssign.name && isRead(tr)) ||
+                              (tr.type == NodeType::IDENTIFIER && tr.name == totalAssign.name && isRead(tl));
+                }
+                if (valueOk && totalOk && objNode.type == NodeType::IDENTIFIER &&
+                    objNode.name != pinnedCounter && objNode.name != pinnedLimit &&
+                    objNode.name != totalAssign.name && variables.count(objNode.name) &&
+                    variables[objNode.name].isRegister && !variables[objNode.name].isXMMRegister) {
+                    std::unordered_set<int32_t> distinctIndices;
+                    int32_t uniqueFieldIdx = -1;
+                    for (const auto& [name, info] : structs) {
+                        for (size_t i = 0; i < info.fieldNames.size(); ++i) {
+                            if (info.fieldNames[i] == memberWrite.name) {
+                                distinctIndices.insert(static_cast<int32_t>(i));
+                                uniqueFieldIdx = static_cast<int32_t>(i);
+                                break;
+                            }
+                        }
+                    }
+                    if (distinctIndices.size() == 1 && uniqueFieldIdx >= 0) {
+                        fastStructAccumLoop = true;
+                        fastStructAccumObjName = objNode.name;
+                        fastStructAccumTotalName = totalAssign.name;
+                        fastStructAccumObjLoc = variables[objNode.name];
+                        fastStructAccumTotalLoc = variables[totalAssign.name];
+                        fastStructAccumFieldOffset = uniqueFieldIdx * 16;
+                        fastStructAccumMul = mul;
+                    }
+                }
+            }
+        }
+    }
+
     bool fastStringAppendLoop = false;
     std::string fastStringVarName;
     VarLocation fastStringLoc{};
@@ -1746,6 +1896,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             } else if (foundCounter && foundGeneric && !genericVar.empty() &&
                        genericRhsIdx != INVALID_NODE && scratchFree &&
                        genericVar != pinnedCounter && genericVar != pinnedLimit &&
+                       !knownIntVars.count(genericVar) &&
                        (!genericReadsCounter || genericPos < counterPos) &&
                        variables.count(genericVar) && !variables[genericVar].isXMMRegister) {
                 fastGenericAppendLoop = true;
@@ -2469,6 +2620,181 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             size_t scalarGenericStart = buf.getOffset();
             buf.patch32(scalarGenericJump, static_cast<uint32_t>(scalarGenericStart - (scalarGenericJump + 4)));
             emitSyncPinnedVars();
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
+        } else if (fastIntAccumLoop) {
+            constexpr int ACC_BLOCK = 8;
+            X64Reg lReg = variables[ast.get(cond.left).name].reg;
+            X64Reg rReg = variables[ast.get(cond.right).name].reg;
+            X64Reg diffReg = allocateReg();
+            bool dHigh = static_cast<uint8_t>(diffReg) >= 8;
+            bool rHigh = static_cast<uint8_t>(rReg) >= 8;
+            bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+            buf.emit8(0x48 | (rHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(rReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(0x48 | (lHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x29);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(0x48 | (dHigh ? 0x01 : 0));
+            buf.emit8(0x83);
+            buf.emit8(0xF8 | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(static_cast<uint8_t>(ACC_BLOCK));
+            buf.emit8(0x0F); buf.emit8(0x8C);
+            size_t scalarPatch = buf.getOffset(); buf.emit32(0);
+            freeReg(diffReg);
+            X64Reg accReg = variables[fastIntAccumName].reg;
+            X64Reg scratch = X64Reg::RSP;
+            if (fastIntAccumMasked) scratch = allocateReg();
+            auto emitAddAccumBlock = [&](X64Reg baseReg, X64Reg valueReg) {
+                uint8_t a = static_cast<uint8_t>(baseReg);
+                uint8_t v = static_cast<uint8_t>(valueReg);
+                bool ah = a >= 8;
+                bool vh = v >= 8;
+                buf.emit8(0x48 | (ah ? 0x04 : 0) | (vh ? 0x02 : 0) | (ah ? 0x01 : 0));
+                buf.emit8(0x8D);
+                buf.emit8(0x40 | ((a & 0x7) << 3) | 0x04);
+                buf.emit8(0xC0 | ((v & 0x7) << 3) | (a & 0x7));
+                buf.emit8(static_cast<uint8_t>(ACC_BLOCK * (ACC_BLOCK - 1) / 2));
+            };
+            auto emitAdvanceCounter = [&]() {
+                buf.emit8(0x48 | (lHigh ? 0x01 : 0));
+                buf.emit8(0x83);
+                buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
+                buf.emit8(static_cast<uint8_t>(ACC_BLOCK));
+            };
+            bool fastBlockSum = !fastIntAccumMasked ||
+                (fastIntAccumMask >= static_cast<uint64_t>(ACC_BLOCK - 1));
+            if (fastBlockSum) {
+                size_t wrapPatch = 0;
+                bool hasWrapCheck = false;
+                if (fastIntAccumMasked) {
+                    emitMovRegReg(scratch, lReg);
+                    bool sh = static_cast<uint8_t>(scratch) >= 8;
+                    buf.emit8(0x48 | (sh ? 0x01 : 0));
+                    buf.emit8(0x81);
+                    buf.emit8(0xE0 | (static_cast<uint8_t>(scratch) & 0x7));
+                    buf.emit32(static_cast<uint32_t>(fastIntAccumMask));
+                    buf.emit8(0x48 | (sh ? 0x01 : 0));
+                    buf.emit8(0x81);
+                    buf.emit8(0xF8 | (static_cast<uint8_t>(scratch) & 0x7));
+                    buf.emit32(static_cast<uint32_t>(fastIntAccumMask - (ACC_BLOCK - 1)));
+                    buf.emit8(0x0F); buf.emit8(0x87);
+                    wrapPatch = buf.getOffset(); buf.emit32(0);
+                    hasWrapCheck = true;
+                    emitAddAccumBlock(accReg, scratch);
+                } else {
+                    emitAddAccumBlock(accReg, lReg);
+                }
+                emitAdvanceCounter();
+                buf.emit8(0xE9);
+                int32_t fastBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+                buf.emit32(static_cast<uint32_t>(fastBack));
+                size_t scalarStart = buf.getOffset();
+                buf.patch32(scalarPatch, static_cast<uint32_t>(scalarStart - (scalarPatch + 4)));
+                if (hasWrapCheck) {
+                    buf.patch32(wrapPatch, static_cast<uint32_t>(scalarStart - (wrapPatch + 4)));
+                }
+                if (fastIntAccumMasked) freeReg(scratch);
+                if (node.right != INVALID_NODE) {
+                    compileStatement(ast, node.right);
+                }
+            } else {
+                for (int u = 0; u < ACC_BLOCK; ++u) {
+                    emitMovRegReg(scratch, lReg);
+                    bool sh = static_cast<uint8_t>(scratch) >= 8;
+                    buf.emit8(0x48 | (sh ? 0x01 : 0));
+                    buf.emit8(0x81);
+                    buf.emit8(0xE0 | (static_cast<uint8_t>(scratch) & 0x7));
+                    buf.emit32(static_cast<uint32_t>(fastIntAccumMask));
+                    bool dh = static_cast<uint8_t>(accReg) >= 8;
+                    buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
+                    buf.emit8(0x01);
+                    buf.emit8(0xC0 | ((static_cast<uint8_t>(scratch) & 0x7) << 3) |
+                                      (static_cast<uint8_t>(accReg) & 0x7));
+                    buf.emit8(0x48 | (lHigh ? 0x01 : 0));
+                    buf.emit8(0xFF);
+                    buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
+                }
+                freeReg(scratch);
+                buf.emit8(0xE9);
+                int32_t fastBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+                buf.emit32(static_cast<uint32_t>(fastBack));
+                size_t scalarStart = buf.getOffset();
+                buf.patch32(scalarPatch, static_cast<uint32_t>(scalarStart - (scalarPatch + 4)));
+                if (node.right != INVALID_NODE) {
+                    compileStatement(ast, node.right);
+                }
+            }
+        } else if (fastStructAccumLoop) {
+            constexpr int ACC_BLOCK = 8;
+            X64Reg lReg = variables[ast.get(cond.left).name].reg;
+            X64Reg rReg = variables[ast.get(cond.right).name].reg;
+            X64Reg diffReg = allocateReg();
+            bool dHigh = static_cast<uint8_t>(diffReg) >= 8;
+            bool rHigh = static_cast<uint8_t>(rReg) >= 8;
+            bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+            buf.emit8(0x48 | (rHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(rReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(0x48 | (lHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x29);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(lReg) & 0x7) << 3) | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(0x48 | (dHigh ? 0x01 : 0));
+            buf.emit8(0x83);
+            buf.emit8(0xF8 | (static_cast<uint8_t>(diffReg) & 0x7));
+            buf.emit8(static_cast<uint8_t>(ACC_BLOCK));
+            buf.emit8(0x0F); buf.emit8(0x8C);
+            size_t scalarPatch = buf.getOffset(); buf.emit32(0);
+            freeReg(diffReg);
+            X64Reg objReg = variables[fastStructAccumObjName].reg;
+            X64Reg totalReg = variables[fastStructAccumTotalName].reg;
+            X64Reg scratch = allocateReg();
+            buf.emit8(0x48); buf.emit8(0x83);
+            buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastStructAccumObjLoc.stackOffset + 8));
+            buf.emit8(7);
+            buf.emit8(0x0F); buf.emit8(0x85);
+            size_t typeBadPatch = buf.getOffset(); buf.emit32(0);
+            buf.emit8(0x48); buf.emit8(0x83);
+            buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastStructAccumTotalLoc.stackOffset + 8));
+            buf.emit8(0);
+            buf.emit8(0x0F); buf.emit8(0x85);
+            size_t totalTypeBadPatch = buf.getOffset(); buf.emit32(0);
+            emitXorReg(buf, scratch);
+            emitStoreDisp32(buf, objReg, fastStructAccumFieldOffset + 8, scratch);
+            for (int u = 0; u < ACC_BLOCK; ++u) {
+                X64Reg valueReg = lReg;
+                if (fastStructAccumMul != 1) {
+                    bool sh = static_cast<uint8_t>(scratch) >= 8;
+                    buf.emit8(0x48 | (sh ? 0x04 : 0) | (lHigh ? 0x01 : 0));
+                    buf.emit8(0x69);
+                    buf.emit8(0xC0 | ((static_cast<uint8_t>(scratch) & 0x7) << 3) |
+                                      (static_cast<uint8_t>(lReg) & 0x7));
+                    buf.emit32(static_cast<uint32_t>(fastStructAccumMul));
+                    valueReg = scratch;
+                }
+                emitStoreDisp32(buf, objReg, fastStructAccumFieldOffset, valueReg);
+                bool vh = static_cast<uint8_t>(valueReg) >= 8;
+                bool th = static_cast<uint8_t>(totalReg) >= 8;
+                buf.emit8(0x48 | (vh ? 0x04 : 0) | (th ? 0x01 : 0));
+                buf.emit8(0x01);
+                buf.emit8(0xC0 | ((static_cast<uint8_t>(valueReg) & 0x7) << 3) |
+                                  (static_cast<uint8_t>(totalReg) & 0x7));
+                buf.emit8(0x48 | (lHigh ? 0x01 : 0));
+                buf.emit8(0xFF);
+                buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
+            }
+            freeReg(scratch);
+            buf.emit8(0xE9);
+            int32_t fastBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(fastBack));
+            size_t scalarStart = buf.getOffset();
+            buf.patch32(scalarPatch, static_cast<uint32_t>(scalarStart - (scalarPatch + 4)));
+            buf.patch32(typeBadPatch, static_cast<uint32_t>(scalarStart - (typeBadPatch + 4)));
+            buf.patch32(totalTypeBadPatch, static_cast<uint32_t>(scalarStart - (totalTypeBadPatch + 4)));
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }
