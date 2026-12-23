@@ -700,6 +700,19 @@ extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type) {
     return {reinterpret_cast<void*>(static_cast<intptr_t>(bits)), 1};
 }
 
+static void* jit_alloc_string_uninit(int64_t len) {
+    size_t totalBytes = jit_string_alloc_bytes(len);
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_raise_runtime_error("Out of memory while allocating string");
+    JITString* str = static_cast<JITString*>(mem);
+    str->magic = JIT_STRING_MAGIC;
+    str->padding = 0;
+    str->capacity = len;
+    str->length = len;
+    str->data[len] = '\0';
+    return static_cast<void*>(str->data);
+}
+
 extern "C" void* jit_value_to_string(int64_t val, int64_t type) {
     JITExecutionGuard guard;
     if (type == 4) {
@@ -717,19 +730,24 @@ extern "C" void* jit_value_to_string(int64_t val, int64_t type) {
             magnitude /= 10;
         } while (magnitude != 0);
         if (negative && pos > 0) digits[--pos] = '-';
-        result = jit_try_alloc_string_copy(digits + pos, sizeof(digits) - pos);
+        size_t len = sizeof(digits) - pos;
+        result = jit_alloc_string_uninit(static_cast<int64_t>(len));
+        std::memcpy(result, digits + pos, len);
     } else if (type == 2) {
         const char* text = val ? "true" : "false";
-        result = jit_try_alloc_string_copy(text, std::strlen(text));
+        size_t len = val ? 4 : 5;
+        result = jit_alloc_string_uninit(static_cast<int64_t>(len));
+        std::memcpy(result, text, len);
     } else if (type == 3) {
-        result = jit_try_alloc_string_copy("nil", 3);
+        result = jit_alloc_string_uninit(3);
+        std::memcpy(result, "nil", 3);
     } else {
         std::string out;
         std::unordered_set<uint64_t> active;
         appendTypedText(val, type, out, 0, active);
-        result = jit_try_alloc_string_copy(out.data(), out.size());
+        result = jit_alloc_string_uninit(static_cast<int64_t>(out.size()));
+        if (!out.empty()) std::memcpy(result, out.data(), out.size());
     }
-    if (!result) jit_raise_runtime_error("Out of memory while allocating string");
     return result;
 }
 
@@ -856,6 +874,24 @@ extern "C" void* jit_alloc_typed_array(int64_t size, int64_t elemType) {
     size_t totalBytes = jit_array_alloc_bytes(capacity, type);
 
     void* mem = jit_gc_alloc(totalBytes, "array");
+    JITArray* arr = static_cast<JITArray*>(mem);
+    arr->magic = JIT_ARRAY_MAGIC;
+    arr->elemType = type;
+    arr->capacity = capacity;
+    arr->size = size;
+    return static_cast<void*>(arr->data);
+}
+
+extern "C" void* jit_alloc_typed_array_uninit(int64_t size, int64_t elemType) {
+    JITExecutionGuard guard;
+    if (size < 0) jit_raise_runtime_error("Array size cannot be negative");
+    if (size > (1ll << 40)) jit_raise_runtime_error("Array size exceeds addressable memory");
+    int64_t capacity = size > 8 ? size : 8;
+    uint32_t type = static_cast<uint32_t>(elemType);
+    if (size == 0 && type == 0u) type = JIT_ARRAY_PACKED_INT;
+    size_t totalBytes = jit_array_alloc_bytes(capacity, type);
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_gc_alloc_failed(totalBytes, "array");
     JITArray* arr = static_cast<JITArray*>(mem);
     arr->magic = JIT_ARRAY_MAGIC;
     arr->elemType = type;
@@ -2336,8 +2372,8 @@ extern "C" char* jit_string_concat(char* s1, char* s2) {
     nevaarize::RootHandle s1Root(jitGC, s1);
     nevaarize::RootHandle s2Root(jitGC, s2);
 
-    void* mem = jit_gc_alloc(totalBytes, "string concatenation");
-    
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_gc_alloc_failed(totalBytes, "string concatenation");
     JITString* res = static_cast<JITString*>(mem);
     res->magic = JIT_STRING_MAGIC;
     res->padding = 0;
@@ -2379,7 +2415,27 @@ static void jitBuildTextPart(int64_t val, int64_t type, JitTextPart& part) {
     }
     int written = 0;
     if (type == 0) {
-        written = std::snprintf(part.local, sizeof(part.local), "%lld", static_cast<long long>(val));
+        char* out = part.local;
+        uint64_t magnitude = 0;
+        if (val < 0) {
+            *out++ = '-';
+            magnitude = static_cast<uint64_t>(-(val + 1)) + 1u;
+        } else {
+            magnitude = static_cast<uint64_t>(val);
+        }
+        char digits[24];
+        int count = 0;
+        if (magnitude == 0) {
+            digits[count++] = '0';
+        } else {
+            while (magnitude > 0) {
+                digits[count++] = static_cast<char>('0' + (magnitude % 10));
+                magnitude /= 10;
+            }
+        }
+        while (count > 0) *out++ = digits[--count];
+        *out = '\0';
+        written = static_cast<int>(out - part.local);
     } else if (type == 1) {
         double d;
         std::memcpy(&d, &val, sizeof(double));
@@ -2454,7 +2510,8 @@ extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t 
     }
     size_t totalLength = p1.length + p2.length;
     size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(totalLength));
-    void* mem = jit_gc_alloc(totalBytes, "string concatenation");
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_gc_alloc_failed(totalBytes, "string concatenation");
     JITString* result = static_cast<JITString*>(mem);
     result->magic = JIT_STRING_MAGIC;
     result->padding = 0;

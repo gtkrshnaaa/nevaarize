@@ -194,6 +194,9 @@ private:
 
     // Compile-time type tracking for optimization
     std::unordered_set<std::string> knownIntVars;
+    std::unordered_set<std::string> knownArrayVars;
+    std::unordered_set<std::string> knownIntArrayVars;
+    std::unordered_set<std::string> knownMapVars;
     std::unordered_set<std::string> knownFloatVars;
     std::unordered_set<std::string> knownStringVars;
     std::function<void()> activePinnedSync;
@@ -265,6 +268,7 @@ private:
     std::string resolveUserFunctionName(const std::string& rawName) const;
     bool analyzeScalarFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
     bool isPureInlineFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
+    bool isStaticIntFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) const;
     std::unordered_map<std::string, bool> scalarFunctionCache;
     JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType, bool needSafepoint = true);
     

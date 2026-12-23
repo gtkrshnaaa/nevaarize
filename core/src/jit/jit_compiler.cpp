@@ -889,6 +889,9 @@ CompiledFunc JIT::compile(const AST& ast) {
     currentModulePrefix.clear();
     mainFrameRbp = nullptr;
     knownIntVars.clear();
+    knownArrayVars.clear();
+    knownIntArrayVars.clear();
+    knownMapVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();
     activeFinallyBlocks.clear();
@@ -1653,6 +1656,89 @@ bool JIT::analyzeScalarFunction(const std::string& funcName, std::unordered_set<
     return safe;
 }
 
+bool JIT::isStaticIntFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) const {
+    auto fnIt = userFunctions.find(funcName);
+    if (fnIt == userFunctions.end()) return false;
+    const FuncInfo& info = fnIt->second;
+    if (info.isAsync || info.sourceAST == nullptr || info.bodyIndex == INVALID_NODE) return false;
+    if (visiting.count(funcName)) return false;
+    const AST& astRef = *info.sourceAST;
+    std::vector<std::string> allowed(info.paramNames.begin(), info.paramNames.end());
+    std::vector<std::pair<std::string, NodeIndex>> assigns;
+    NodeIndex retExpr = INVALID_NODE;
+    const ASTNode& body = astRef.get(info.bodyIndex);
+    if (body.type == NodeType::RETURN_STMT) {
+        if (body.left == INVALID_NODE) return false;
+        retExpr = body.left;
+    } else if (body.type == NodeType::BLOCK && !body.children.empty()) {
+        for (size_t i = 0; i + 1 < body.children.size(); ++i) {
+            const ASTNode& stmt = astRef.get(body.children[i]);
+            if (stmt.type != NodeType::VAR_ASSIGN || stmt.left == INVALID_NODE) return false;
+            assigns.push_back({stmt.name, stmt.left});
+        }
+        const ASTNode& last = astRef.get(body.children.back());
+        if (last.type != NodeType::RETURN_STMT || last.left == INVALID_NODE) return false;
+        retExpr = last.left;
+    } else {
+        return false;
+    }
+    visiting.insert(funcName);
+    std::function<bool(NodeIndex, int&)> scanExpr = [&](NodeIndex exprIdx, int& budget) -> bool {
+        if (exprIdx == INVALID_NODE || budget <= 0) return false;
+        --budget;
+        const ASTNode& en = astRef.get(exprIdx);
+        switch (en.type) {
+            case NodeType::LITERAL_INT:
+            case NodeType::LITERAL_BOOL:
+                return true;
+            case NodeType::IDENTIFIER:
+                return std::find(allowed.begin(), allowed.end(), en.name) != allowed.end();
+            case NodeType::UNARY_OP:
+                return scanExpr(en.left, budget);
+            case NodeType::BINARY_OP:
+                switch (en.binaryOp) {
+                    case BinaryOp::LT: case BinaryOp::GT: case BinaryOp::LTE: case BinaryOp::GTE:
+                    case BinaryOp::EQ: case BinaryOp::NEQ: case BinaryOp::AND: case BinaryOp::OR:
+                    case BinaryOp::BIT_AND: case BinaryOp::BIT_OR: case BinaryOp::BIT_XOR:
+                    case BinaryOp::SHL: case BinaryOp::SHR:
+                        return true;
+                    case BinaryOp::ADD: case BinaryOp::SUB: case BinaryOp::MUL:
+                    case BinaryOp::DIV: case BinaryOp::MOD:
+                        return scanExpr(en.left, budget) && scanExpr(en.right, budget);
+                    default:
+                        return false;
+                }
+            case NodeType::CALL: {
+                if (en.left == INVALID_NODE) return false;
+                const ASTNode& callee = astRef.get(en.left);
+                if (callee.type != NodeType::IDENTIFIER) return false;
+                if (callee.name != "int" && callee.name != "len" && callee.name != "type") {
+                    std::string resolved = resolveUserFunctionName(callee.name);
+                    if (resolved.empty()) resolved = callee.name;
+                    if (userFunctions.find(resolved) == userFunctions.end()) return false;
+                    std::unordered_set<std::string> nestedVisiting = visiting;
+                    if (!isStaticIntFunction(resolved, nestedVisiting)) return false;
+                }
+                for (NodeIndex child : en.children) {
+                    if (!scanExpr(child, budget)) return false;
+                }
+                return true;
+            }
+            default:
+                return false;
+        }
+    };
+    int budget = 96;
+    bool ok = true;
+    for (const auto& [name, rhs] : assigns) {
+        if (!scanExpr(rhs, budget)) { ok = false; break; }
+        allowed.push_back(name);
+    }
+    if (ok) ok = scanExpr(retExpr, budget);
+    visiting.erase(funcName);
+    return ok;
+}
+
 bool JIT::isPureInlineFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) {
     auto fnIt = userFunctions.find(funcName);
     if (fnIt == userFunctions.end()) return false;
@@ -1741,6 +1827,9 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     variables.clear();
     visibleGlobalReads.clear();
     knownIntVars.clear();
+    knownArrayVars.clear();
+    knownIntArrayVars.clear();
+    knownMapVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();
     activeFinallyBlocks.clear();

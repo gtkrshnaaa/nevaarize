@@ -479,6 +479,7 @@ int64_t jit_dynamic_max_depth_tls_offset();
 int64_t jit_stack_limit_low_tls_offset();
 extern "C" void* jit_alloc_array(int64_t size);
 extern "C" void* jit_alloc_typed_array(int64_t size, int64_t elemType);
+extern "C" void* jit_alloc_typed_array_uninit(int64_t size, int64_t elemType);
 extern "C" void jit_print_value_no_newline(int64_t val, int64_t type);
 extern "C" void jit_repl_print_result(int64_t val, int64_t type);
 extern "C" int64_t jit_struct_get_field_offset(void* fieldsPtr, const char* fieldName);
@@ -505,6 +506,9 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
 extern "C" void* jit_map_set(void* entriesPtr, int64_t key, int64_t value);
 extern "C" JITArrayGetResult jit_map_get_typed(void* entriesPtr, int64_t key);
 extern "C" JITArrayGetResult jit_map_get_key_typed(void* entriesPtr, int64_t key, int64_t keyType);
+extern "C" JITArrayGetResult jit_map_get_string_fast(void* entriesPtr, void* keyPtr);
+extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t value);
+extern "C" JITArrayGetResult jit_index_get_typed(void* container, int64_t containerType, int64_t key, int64_t keyType);
 extern "C" int64_t jit_map_get(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_remove(void* entriesPtr, int64_t key);
 extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64_t keyType);
@@ -1135,6 +1139,26 @@ inline void emitAddMemImm32Raw(CodeBuffer& buf, X64Reg base, int32_t disp, int32
     if (b == 4) buf.emit8(0x24);
     buf.emit32(static_cast<uint32_t>(disp));
     buf.emit32(static_cast<uint32_t>(imm));
+}
+
+inline void emitLoadIndexedSizedRaw(CodeBuffer& buf, X64Reg dst, X64Reg base, X64Reg index,
+                                     int scaleShift, bool signExtend32) {
+    uint8_t d = static_cast<uint8_t>(dst) & 0x7;
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    uint8_t i = static_cast<uint8_t>(index) & 0x7;
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    bool ih = static_cast<uint8_t>(index) >= 8;
+    buf.emit8(0x48 | (dh ? 0x04 : 0) | (ih ? 0x02 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(signExtend32 ? 0x63 : 0x8B);
+    if (b == 5) {
+        buf.emit8(0x44 | (d << 3));
+        buf.emit8(static_cast<uint8_t>((scaleShift << 6) | (i << 3) | b));
+        buf.emit8(0x00);
+    } else {
+        buf.emit8(0x04 | (d << 3));
+        buf.emit8(static_cast<uint8_t>((scaleShift << 6) | (i << 3) | b));
+    }
 }
 
 inline void emitLoadIndexedByteRaw(CodeBuffer& buf, X64Reg dst, X64Reg base, X64Reg index) {

@@ -80,6 +80,19 @@ extern "C" void* jit_string_trim(void* strPtr) {
     return newStrPtr;
 }
 
+static inline void* jitAllocStringUninitLen(int64_t len) {
+    size_t totalBytes = jit_string_alloc_bytes(len);
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_raise_runtime_error("Out of memory while allocating string");
+    JITString* str = static_cast<JITString*>(mem);
+    str->magic = JIT_STRING_MAGIC;
+    str->padding = 0;
+    str->capacity = len;
+    str->length = len;
+    str->data[len] = '\0';
+    return static_cast<void*>(str->data);
+}
+
 extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
     JITExecutionGuard guard;
     if (!strPtr || !delimPtr) return jit_alloc_array(0);
@@ -107,16 +120,16 @@ extern "C" void* jit_string_split(void* strPtr, void* delimPtr) {
         tokenCount++;
     }
 
-    void* arrPtr = jit_alloc_typed_array(static_cast<int64_t>(tokenCount), 4);
+    void* arrPtr = jit_alloc_typed_array_uninit(static_cast<int64_t>(tokenCount), 4);
     if (!arrPtr) return nullptr;
+    JITArray* arr = reinterpret_cast<JITArray*>(
+        static_cast<char*>(arrPtr) - offsetof(JITArray, data));
     size_t outIndex = 0;
     auto storeToken = [&](const char* data, size_t len) {
-        void* tokenPtr = jit_alloc_string_len(static_cast<int64_t>(len));
-        if (!tokenPtr) return;
+        void* tokenPtr = jitAllocStringUninitLen(static_cast<int64_t>(len));
         if (len > 0 && data) std::memcpy(tokenPtr, data, len);
         static_cast<char*>(tokenPtr)[len] = '\0';
-        arrPtr = jit_array_set_typed(arrPtr, static_cast<int64_t>(outIndex),
-                                     reinterpret_cast<int64_t>(tokenPtr), 4);
+        arr->data[outIndex] = reinterpret_cast<int64_t>(tokenPtr);
         outIndex++;
     };
     if (delimLen == 0) {
@@ -277,6 +290,96 @@ extern "C" int64_t jit_string_poly_hash(void* strPtr, int64_t start, int64_t end
     return static_cast<int64_t>(h);
 }
 
+extern "C" JITArrayGetResult jit_map_get_string_fast(void* entriesPtr, void* keyPtr) {
+    if (!entriesPtr || !keyPtr) return {0, 0};
+    JITMap* map = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
+    if (map->magic != JIT_MAP_MAGIC || map->size < 0 || map->capacity <= 0) {
+        return jit_map_get_key_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), 4);
+    }
+    JITString* key = reinterpret_cast<JITString*>(static_cast<char*>(keyPtr) - offsetof(JITString, data));
+    if (key->magic != JIT_STRING_MAGIC || key->length < 0 || key->length > (1ll << 30)) {
+        return jit_map_get_key_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), 4);
+    }
+    uint32_t hash = key->padding;
+    if (hash == 0) {
+        hash = jitHashBytes32(key->data, static_cast<size_t>(key->length));
+        key->padding = hash;
+    }
+    int64_t mask = map->capacity - 1;
+    int64_t start = static_cast<int64_t>(hash & static_cast<uint32_t>(mask));
+    int64_t slot = start;
+    while (map->entries[slot].state != 0) {
+        if (map->entries[slot].state == 1 && map->entries[slot].keyType == 4) {
+            int64_t stored = map->entries[slot].key;
+            if (stored == reinterpret_cast<int64_t>(keyPtr)) {
+                return {map->entries[slot].value, static_cast<int64_t>(map->entries[slot].valType)};
+            }
+            return jit_map_get_key_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), 4);
+        }
+        slot = (slot + 1) & mask;
+        if (slot == start) break;
+    }
+    return {0, 0};
+}
+
+extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t value) {
+    if (!entriesPtr || !keyPtr) return nullptr;
+    JITMap* map = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
+    if (map->magic != JIT_MAP_MAGIC || map->size < 0 || map->capacity <= 0) {
+        return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+    }
+    JITString* key = reinterpret_cast<JITString*>(static_cast<char*>(keyPtr) - offsetof(JITString, data));
+    if (key->magic != JIT_STRING_MAGIC || key->length < 0 || key->length > (1ll << 30)) {
+        return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+    }
+    if (map->size * 4 >= map->capacity * 3) {
+        return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+    }
+    uint32_t hash = key->padding;
+    if (hash == 0) {
+        hash = jitHashBytes32(key->data, static_cast<size_t>(key->length));
+        key->padding = hash;
+    }
+    int64_t mask = map->capacity - 1;
+    int64_t start = static_cast<int64_t>(hash & static_cast<uint32_t>(mask));
+    int64_t slot = start;
+    while (map->entries[slot].state != 0) {
+        if (map->entries[slot].state == 1) {
+            if (map->entries[slot].keyType == 4) {
+                if (map->entries[slot].key == reinterpret_cast<int64_t>(keyPtr)) {
+                    map->entries[slot].value = value;
+                    map->entries[slot].valType = 0;
+                    return entriesPtr;
+                }
+                return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+            }
+        } else {
+            return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+        }
+        slot = (slot + 1) & mask;
+        if (slot == start) return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+    }
+    map->entries[slot].key = reinterpret_cast<int64_t>(keyPtr);
+    map->entries[slot].value = value;
+    map->entries[slot].state = 1;
+    map->entries[slot].keyType = 4;
+    map->entries[slot].valType = 0;
+    map->size++;
+    return entriesPtr;
+}
+
+extern "C" JITArrayGetResult jit_index_get_typed(void* container, int64_t containerType, int64_t key, int64_t keyType) {
+    if (containerType == 5) {
+        if (keyType != 0) jit_raise_index_access_error();
+        return jit_array_get(container, key);
+    }
+    if (containerType == 6) {
+        return jit_map_get_key_typed(container, key, keyType);
+    }
+    jit_raise_index_access_error();
+    return {0, 0};
+}
+
 extern "C" int64_t jit_string_char_code_at(void* strPtr, int64_t index) {
     JITExecutionGuard guard;
     if (!strPtr) return -1;
@@ -390,34 +493,51 @@ extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     const char* delimData = delim->data;
     size_t delimLen = static_cast<size_t>(delim->length);
     size_t estimated = 0;
+    const bool homogeneousStrings = arr->elemType == 4;
+    auto elemString = [&](int64_t i) -> JITString* {
+        int64_t elemVal = 0;
+        if (homogeneousStrings) {
+            elemVal = arr->data[i];
+        } else {
+            if (jit_array_elem_type(arr, i) != 4) return nullptr;
+            elemVal = jit_array_load_value(arr, i);
+        }
+        if (elemVal == 0) return nullptr;
+        JITString* part = reinterpret_cast<JITString*>(
+            static_cast<char*>(reinterpret_cast<void*>(static_cast<intptr_t>(elemVal))) -
+            offsetof(JITString, data));
+        if (part->magic != JIT_STRING_MAGIC || part->length < 0) return nullptr;
+        return part;
+    };
+    if (arr->size > 0) estimated = static_cast<size_t>(arr->size - 1) * delimLen;
     for (int64_t i = 0; i < arr->size; ++i) {
-        int64_t elemVal = jit_array_load_value(arr, i);
-        if (jit_array_elem_type(arr, i) == 4 && elemVal != 0) {
-            JITString* part = jit_string_from_data_checked(
-                reinterpret_cast<void*>(static_cast<intptr_t>(elemVal)));
-            if (part) estimated += static_cast<size_t>(part->length);
-        }
-        if (i > 0) estimated += delimLen;
+        JITString* part = elemString(i);
+        if (part) estimated += static_cast<size_t>(part->length);
     }
-    void* result = nullptr;
-    {
-        std::string out;
-        out.reserve(estimated);
-        for (int64_t i = 0; i < arr->size; ++i) {
-            if (i > 0) out.append(delimData, delimLen);
-            int64_t elemVal = jit_array_load_value(arr, i);
-            if (jit_array_elem_type(arr, i) == 4 && elemVal != 0) {
-                JITString* part = jit_string_from_data_checked(
-                    reinterpret_cast<void*>(static_cast<intptr_t>(elemVal)));
-                if (part) {
-                    out.append(part->data, static_cast<size_t>(part->length));
-                }
-            }
+    size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(estimated));
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_raise_runtime_error("Out of memory while allocating string");
+    JITString* res = static_cast<JITString*>(mem);
+    res->magic = JIT_STRING_MAGIC;
+    res->padding = 0;
+    res->capacity = static_cast<int64_t>(estimated);
+    res->length = static_cast<int64_t>(estimated);
+    char* dst = res->data;
+    size_t pos = 0;
+    for (int64_t i = 0; i < arr->size; ++i) {
+        if (i > 0 && delimLen > 0) {
+            std::memcpy(dst + pos, delimData, delimLen);
+            pos += delimLen;
         }
-        result = jit_try_alloc_string_copy(out.data(), out.size());
+        JITString* part = elemString(i);
+        if (part && part->length > 0) {
+            size_t len = static_cast<size_t>(part->length);
+            std::memcpy(dst + pos, part->data, len);
+            pos += len;
+        }
     }
-    if (!result) jit_raise_runtime_error("Out of memory while allocating string");
-    return result;
+    dst[pos] = '\0';
+    return static_cast<void*>(dst);
 }
 
 extern "C" void* jit_string_repeat(void* strPtr, int64_t count) {
@@ -431,8 +551,15 @@ extern "C" void* jit_string_repeat(void* strPtr, int64_t count) {
         jit_raise_runtime_error("String repetition length overflow");
     }
     size_t total = unit * static_cast<size_t>(count);
-    void* result = jit_alloc_string_len(static_cast<int64_t>(total));
-    if (!result) return result;
+    size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(total));
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_raise_runtime_error("Out of memory while allocating string");
+    JITString* repeated = static_cast<JITString*>(mem);
+    repeated->magic = JIT_STRING_MAGIC;
+    repeated->padding = 0;
+    repeated->capacity = static_cast<int64_t>(total);
+    repeated->length = static_cast<int64_t>(total);
+    void* result = repeated->data;
     char* dst = static_cast<char*>(result);
     if (unit == 1) {
         if (total > 0) std::memset(dst, str->data[0], total);
@@ -3216,6 +3343,35 @@ extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int
     }
     void* resPtr = jit_alloc_typed_array(m * n, 1);
     JITArray* res = jit_array_from_data_checked(resPtr);
+    bool aPacked = a->elemType == JIT_ARRAY_PACKED_INT;
+    bool bPacked = b->elemType == JIT_ARRAY_PACKED_INT;
+    bool aInt = aPacked || a->elemType == 0;
+    bool bInt = bPacked || b->elemType == 0;
+    if (aInt && bInt) {
+        std::vector<int64_t> rowAcc(static_cast<size_t>(n), 0);
+        const int32_t* a32 = reinterpret_cast<const int32_t*>(a->data);
+        const int32_t* b32 = reinterpret_cast<const int32_t*>(b->data);
+        for (int64_t r = 0; r < m; ++r) {
+            std::fill(rowAcc.begin(), rowAcc.end(), 0);
+            for (int64_t p = 0; p < k; ++p) {
+                int64_t av = aPacked ? static_cast<int64_t>(a32[r * k + p]) : a->data[r * k + p];
+                if (bPacked) {
+                    const int32_t* brow = b32 + p * n;
+                    for (int64_t c = 0; c < n; ++c) rowAcc[static_cast<size_t>(c)] += av * brow[c];
+                } else {
+                    const int64_t* brow = b->data + p * n;
+                    for (int64_t c = 0; c < n; ++c) rowAcc[static_cast<size_t>(c)] += av * brow[c];
+                }
+            }
+            for (int64_t c = 0; c < n; ++c) {
+                double value = static_cast<double>(rowAcc[static_cast<size_t>(c)]);
+                uint64_t bits = 0;
+                std::memcpy(&bits, &value, sizeof(bits));
+                res->data[r * n + c] = static_cast<int64_t>(bits);
+            }
+        }
+        return resPtr;
+    }
     for (int64_t r = 0; r < m; ++r) {
         for (int64_t c = 0; c < n; ++c) {
             double sum = 0.0;

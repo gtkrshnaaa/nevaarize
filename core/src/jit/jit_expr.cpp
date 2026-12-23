@@ -214,6 +214,13 @@ bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
             return true;
         case NodeType::IDENTIFIER:
             return knownIntVars.count(node.name) > 0;
+        case NodeType::INDEX_ACCESS: {
+            if (node.left == INVALID_NODE || node.right == INVALID_NODE) return false;
+            const ASTNode& targetNode = ast.get(node.left);
+            if (targetNode.type != NodeType::IDENTIFIER) return false;
+            return knownIntArrayVars.count(targetNode.name) > 0 &&
+                   isStaticInt(ast, node.right);
+        }
         case NodeType::BINARY_OP: {
             if (node.binaryOp == BinaryOp::LT  || node.binaryOp == BinaryOp::GT  ||
                 node.binaryOp == BinaryOp::LTE || node.binaryOp == BinaryOp::GTE ||
@@ -246,8 +253,15 @@ bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
                 return aliasIt != stdlibAliases.end() && aliasIt->second == "string";
             }
             if (callee.type != NodeType::IDENTIFIER) return false;
-            if (userFunctions.find(callee.name) != userFunctions.end()) return false;
-            return callee.name == "int" || callee.name == "len" || callee.name == "type";
+            if (callee.name == "int" || callee.name == "len" || callee.name == "type") return true;
+            std::string resolved = resolveUserFunctionName(callee.name);
+            if (resolved.empty()) resolved = callee.name;
+            if (userFunctions.find(resolved) == userFunctions.end()) return false;
+            for (NodeIndex child : node.children) {
+                if (!isStaticInt(ast, child)) return false;
+            }
+            std::unordered_set<std::string> visiting;
+            return isStaticIntFunction(resolved, visiting);
         }
         default:
             return false;
@@ -302,6 +316,7 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
 
     std::vector<NodeIndex> assignNodes;
     std::vector<NodeIndex> worklist = {bodyIdx};
+    bool hasUnsafeCall = false;
     while (!worklist.empty()) {
         NodeIndex cur = worklist.back();
         worklist.pop_back();
@@ -310,12 +325,128 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
         if (n.type == NodeType::VAR_ASSIGN || n.type == NodeType::FOR_STMT || n.type == NodeType::TRY_STMT) {
             assignNodes.push_back(cur);
         }
+        if (n.type == NodeType::CALL && n.left != INVALID_NODE) {
+            const ASTNode& calleeNode = ast.get(n.left);
+            bool safeCall = false;
+            if (calleeNode.type == NodeType::IDENTIFIER) {
+                const std::string& fn = calleeNode.name;
+                safeCall = (fn == "int" || fn == "float" || fn == "type" ||
+                            fn == "len" || fn == "str");
+            } else if (calleeNode.type == NodeType::MEMBER_ACCESS &&
+                       (calleeNode.name == "push" || calleeNode.name == "Push") &&
+                       n.children.size() == 1 && isStaticInt(ast, n.children[0])) {
+                safeCall = true;
+            }
+            if (!safeCall) hasUnsafeCall = true;
+        }
         if (n.left != INVALID_NODE) worklist.push_back(n.left);
         if (n.right != INVALID_NODE) worklist.push_back(n.right);
         if (n.extra != INVALID_NODE) worklist.push_back(n.extra);
         for (NodeIndex ch : n.children) {
             if (ch != INVALID_NODE) worklist.push_back(ch);
         }
+    }
+    if (hasUnsafeCall) {
+        knownIntArrayVars.clear();
+    } else if (!knownIntArrayVars.empty()) {
+        struct ArrayTypeAssignment { bool indexAssign; std::string name; NodeIndex rhs; };
+        std::vector<ArrayTypeAssignment> arrayAssigns;
+        std::vector<NodeIndex> scan = {bodyIdx};
+        while (!scan.empty()) {
+            NodeIndex cur = scan.back();
+            scan.pop_back();
+            if (cur == INVALID_NODE) continue;
+            const ASTNode& n = ast.get(cur);
+            if (n.type == NodeType::VAR_ASSIGN && n.left != INVALID_NODE && !n.name.empty()) {
+                arrayAssigns.push_back({false, n.name, n.left});
+            } else if (n.type == NodeType::INDEX_ASSIGN && n.left != INVALID_NODE && n.extra != INVALID_NODE) {
+                const ASTNode& recv = ast.get(n.left);
+                if (recv.type == NodeType::IDENTIFIER && knownIntArrayVars.count(recv.name)) {
+                    arrayAssigns.push_back({true, recv.name, n.extra});
+                }
+            }
+            if (n.left != INVALID_NODE) scan.push_back(n.left);
+            if (n.right != INVALID_NODE) scan.push_back(n.right);
+            if (n.extra != INVALID_NODE) scan.push_back(n.extra);
+            for (NodeIndex ch : n.children) {
+                if (ch != INVALID_NODE) scan.push_back(ch);
+            }
+        }
+        std::unordered_set<std::string> keep = knownIntArrayVars;
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            std::unordered_set<std::string> derived = keep;
+            bool derivedChanged = true;
+            while (derivedChanged) {
+                derivedChanged = false;
+                auto savedSet = knownIntArrayVars;
+                knownIntArrayVars = derived;
+                for (const ArrayTypeAssignment& item : arrayAssigns) {
+                    if (item.indexAssign || derived.count(item.name)) continue;
+                    const ASTNode& rhs = ast.get(item.rhs);
+                    bool canDerive = false;
+                    if (rhs.type == NodeType::ARRAY_LITERAL) {
+                        canDerive = true;
+                        for (NodeIndex ch : rhs.children) {
+                            if (!isStaticInt(ast, ch)) { canDerive = false; break; }
+                        }
+                    } else if (rhs.type == NodeType::IDENTIFIER) {
+                        canDerive = derived.count(rhs.name) > 0;
+                    } else if (rhs.type == NodeType::CALL && rhs.left != INVALID_NODE) {
+                        const ASTNode& calleeNode = ast.get(rhs.left);
+                        if (calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.left != INVALID_NODE &&
+                            (calleeNode.name == "sort" || calleeNode.name == "Sort" ||
+                             calleeNode.name == "mulAdd" || calleeNode.name == "MulAdd" ||
+                             calleeNode.name == "addScalar" || calleeNode.name == "AddScalar")) {
+                            const ASTNode& recv = ast.get(calleeNode.left);
+                            canDerive = recv.type == NodeType::IDENTIFIER && derived.count(recv.name) > 0;
+                        }
+                    }
+                    if (canDerive) {
+                        derived.insert(item.name);
+                        derivedChanged = true;
+                    }
+                }
+                knownIntArrayVars = savedSet;
+            }
+            auto savedSet = knownIntArrayVars;
+            knownIntArrayVars = derived;
+            for (const ArrayTypeAssignment& item : arrayAssigns) {
+                if (!keep.count(item.name)) continue;
+                bool valid = true;
+                if (item.indexAssign) {
+                    valid = isStaticInt(ast, item.rhs);
+                } else {
+                    const ASTNode& rhs = ast.get(item.rhs);
+                    if (rhs.type == NodeType::ARRAY_LITERAL) {
+                        for (NodeIndex ch : rhs.children) {
+                            if (!isStaticInt(ast, ch)) { valid = false; break; }
+                        }
+                    } else if (rhs.type == NodeType::IDENTIFIER) {
+                        valid = derived.count(rhs.name) > 0;
+                    } else if (rhs.type == NodeType::CALL && rhs.left != INVALID_NODE) {
+                        const ASTNode& calleeNode = ast.get(rhs.left);
+                        valid = false;
+                        if (calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.left != INVALID_NODE &&
+                            (calleeNode.name == "sort" || calleeNode.name == "Sort" ||
+                             calleeNode.name == "mulAdd" || calleeNode.name == "MulAdd" ||
+                             calleeNode.name == "addScalar" || calleeNode.name == "AddScalar")) {
+                            const ASTNode& recv = ast.get(calleeNode.left);
+                            valid = recv.type == NodeType::IDENTIFIER && derived.count(recv.name) > 0;
+                        }
+                    } else {
+                        valid = false;
+                    }
+                }
+                if (!valid) {
+                    keep.erase(item.name);
+                    changed = true;
+                }
+            }
+            knownIntArrayVars = savedSet;
+        }
+        knownIntArrayVars = keep;
     }
 
     bool changed = true;
@@ -335,6 +466,16 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
                 if (knownStringVars.count(n.name)) {
                     knownStringVars.erase(n.name);
                     changed = true;
+                }
+                if (knownIntArrayVars.count(n.name) && n.left != INVALID_NODE) {
+                    const ASTNode& rhsNode = ast.get(n.left);
+                    bool keepArray = (rhsNode.type == NodeType::ARRAY_LITERAL) ||
+                        (rhsNode.type == NodeType::IDENTIFIER &&
+                         knownIntArrayVars.count(rhsNode.name) > 0);
+                    if (!keepArray) {
+                        knownIntArrayVars.erase(n.name);
+                        changed = true;
+                    }
                 }
             } else if (n.type == NodeType::FOR_STMT) {
                 bool isRangeLoop = false;
@@ -1029,106 +1170,44 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             buf.patch32(patch, static_cast<uint32_t>(offset));
                         }
                         emitGCSafepoint();
-
-                        // Call jit_string_concat_dynamic(result.valueReg, result.typeReg, rightIsImm ? immVal : right.valueReg, rightIsImm ? 0 : right.typeReg)
-                        int32_t sVal1 = allocateStackSlot();
-                        int32_t sType1 = allocateStackSlot();
-                        int32_t sVal2 = allocateStackSlot();
-                        int32_t sType2 = allocateStackSlot();
-                        int32_t sRet = allocateStackSlot();
-
-                        bool resValHigh = static_cast<uint8_t>(result.valueReg) >= 8;
-                        bool resTypeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
-
-                        // Save val1 and type1 to stack slots
-                        buf.emit8(0x48 | (resValHigh ? 0x04 : 0));
-                        buf.emit8(0x89);
-                        buf.emit8(0x85 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3));
-                        buf.emit32(static_cast<uint32_t>(sVal1));
-
-                        buf.emit8(0x48 | (resTypeHigh ? 0x04 : 0));
-                        buf.emit8(0x89);
-                        buf.emit8(0x85 | ((static_cast<uint8_t>(result.typeReg) & 0x7) << 3));
-                        buf.emit32(static_cast<uint32_t>(sType1));
-
-                        if (rightIsImm) {
-                            buf.emit8(0x48); buf.emit8(0xB8);
-                            buf.emit64(static_cast<uint64_t>(immVal));
-                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                            buf.emit32(static_cast<uint32_t>(sVal2));
-
-                            buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
-                            buf.emit32(static_cast<uint32_t>(sType2));
-                            buf.emit32(0);
-                        } else {
-                            bool rValHigh = static_cast<uint8_t>(right.valueReg) >= 8;
-                            bool rTypeHigh = static_cast<uint8_t>(right.typeReg) >= 8;
-                            buf.emit8(0x48 | (rValHigh ? 0x04 : 0));
-                            buf.emit8(0x89);
-                            buf.emit8(0x85 | ((static_cast<uint8_t>(right.valueReg) & 0x7) << 3));
-                            buf.emit32(static_cast<uint32_t>(sVal2));
-
-                            buf.emit8(0x48 | (rTypeHigh ? 0x04 : 0));
-                            buf.emit8(0x89);
-                            buf.emit8(0x85 | ((static_cast<uint8_t>(right.typeReg) & 0x7) << 3));
-                            buf.emit32(static_cast<uint32_t>(sType2));
+                        const X64Reg callerSavedRegs[] = {
+                            X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+                            X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+                        };
+                        std::vector<X64Reg> savedOuter;
+                        for (X64Reg r : callerSavedRegs) {
+                            if (!regInUse[static_cast<int>(r)]) continue;
+                            if (r == result.valueReg || r == result.typeReg) continue;
+                            savedOuter.push_back(r);
                         }
-
-                        // Save caller-saved registers
-                        buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                        buf.emit8(0x56); buf.emit8(0x57); // push rsi, rdi
-                        buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                        buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-
-                        // Load args into rdi, rsi, rdx, rcx
-                        buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xBD);
-                        buf.emit32(static_cast<uint32_t>(sVal1));
-
-                        buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5);
-                        buf.emit32(static_cast<uint32_t>(sType1));
-
-                        buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x95);
-                        buf.emit32(static_cast<uint32_t>(sVal2));
-
-                        buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x8D);
-                        buf.emit32(static_cast<uint32_t>(sType2));
-
-                        // Align stack for CALL
-                        buf.emit8(0x53); // push rbx
-                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
+                        for (X64Reg r : savedOuter) emitPushRegRaw(buf, r);
+                        auto pushImm64Raw = [&](uint64_t v) {
+                            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08);
+                            buf.emit8(0xC7); buf.emit8(0x04); buf.emit8(0x24);
+                            buf.emit32(static_cast<uint32_t>(v & 0xFFFFFFFFull));
+                            buf.emit8(0xC7); buf.emit8(0x44); buf.emit8(0x24); buf.emit8(0x04);
+                            buf.emit32(static_cast<uint32_t>((v >> 32) & 0xFFFFFFFFull));
+                        };
+                        if (rightIsImm) pushImm64Raw(0);
+                        else emitPushRegRaw(buf, right.typeReg);
+                        if (rightIsImm) pushImm64Raw(static_cast<uint64_t>(immVal));
+                        else emitPushRegRaw(buf, right.valueReg);
+                        emitPushRegRaw(buf, result.typeReg);
+                        emitPushRegRaw(buf, result.valueReg);
+                        emitPopRegRaw(buf, X64Reg::RDI);
+                        emitPopRegRaw(buf, X64Reg::RSI);
+                        emitPopRegRaw(buf, X64Reg::RDX);
+                        emitPopRegRaw(buf, X64Reg::RCX);
+                        buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
                         emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_concat_dynamic));
                         buf.emit8(0xFF); buf.emit8(0xD0);
-
-                        // Restore stack
-                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                        buf.emit8(0x5B); // pop rbx
-
-                        // Save RAX to sRet
-                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                        buf.emit32(static_cast<uint32_t>(sRet));
-
-                        // Restore caller-saved registers
-                        buf.emit8(0x41); buf.emit8(0x5B); // pop r11
-                        buf.emit8(0x41); buf.emit8(0x5A); // pop r10
-                        buf.emit8(0x41); buf.emit8(0x59); // pop r9
-                        buf.emit8(0x41); buf.emit8(0x58); // pop r8
-                        buf.emit8(0x5F); buf.emit8(0x5E); // pop rdi, rsi
-                        buf.emit8(0x5A); // pop rdx
-                        buf.emit8(0x59); // pop rcx
-                        buf.emit8(0x58); // pop rax
-
-                        // Load result into result.valueReg
-                        buf.emit8(0x48 | (resValHigh ? 0x04 : 0));
-                        buf.emit8(0x8B);
-                        buf.emit8(0x85 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3));
-                        buf.emit32(static_cast<uint32_t>(sRet));
-
-                        // Set result.typeReg to 4 (STRING)
-                        buf.emit8(0x48 | (resTypeHigh ? 0x01 : 0));
-                        buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
-                        buf.emit64(4);
+                        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
+                        emitMovRegRegRaw(buf, result.valueReg, X64Reg::RAX);
+                        emitMovImm64(buf, result.typeReg, 4);
+                        for (auto it = savedOuter.rbegin(); it != savedOuter.rend(); ++it) {
+                            emitPopRegRaw(buf, *it);
+                        }
 
                         // Patch jmpEndAdd to here
                         size_t endAddTarget = buf.getOffset();
@@ -2704,6 +2783,35 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 throw std::runtime_error("Invalid call expression with missing callee");
             }
             const ASTNode& callee = ast.get(node.left);
+            bool keepIntArrayTypes = false;
+            bool keepMapTypes = false;
+            if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE) {
+                const ASTNode& recv = ast.get(callee.left);
+                if (recv.type == NodeType::IDENTIFIER && knownMapVars.count(recv.name) > 0 &&
+                    (callee.name == "reserve" || callee.name == "Reserve")) {
+                    keepMapTypes = true;
+                }
+            }
+            if (!keepMapTypes) knownMapVars.clear();
+            if (callee.type == NodeType::IDENTIFIER) {
+                const std::string& fn = callee.name;
+                if (fn == "len" || fn == "int" || fn == "float" || fn == "type" || fn == "str") {
+                    keepIntArrayTypes = true;
+                }
+            } else if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE) {
+                const ASTNode& recv = ast.get(callee.left);
+                if (recv.type == NodeType::IDENTIFIER && knownIntArrayVars.count(recv.name)) {
+                    if ((callee.name == "push" || callee.name == "Push") && !node.children.empty() &&
+                        isStaticInt(ast, node.children[0])) {
+                        keepIntArrayTypes = true;
+                    } else if (callee.name == "sort" || callee.name == "Sort" ||
+                               callee.name == "mulAdd" || callee.name == "MulAdd" ||
+                               callee.name == "addScalar" || callee.name == "AddScalar") {
+                        keepIntArrayTypes = true;
+                    }
+                }
+            }
+            if (!keepIntArrayTypes) knownIntArrayVars.clear();
             if (callee.type == NodeType::IDENTIFIER) {
                 const std::string& funcName = callee.name;
                 
@@ -5852,9 +5960,67 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         
         case NodeType::ARRAY_LITERAL: {
             // Allocate array using JIT runtime helper
-            emitGCSafepoint();
             size_t elemCount = node.children.size();
             CodeBuffer& buf = codegen.getCode();
+            std::function<bool(NodeIndex)> isStrictIntTree = [&](NodeIndex idx) -> bool {
+                if (idx == INVALID_NODE) return false;
+                const ASTNode& en = ast.get(idx);
+                if (en.type == NodeType::LITERAL_INT) return true;
+                if (en.type == NodeType::IDENTIFIER) {
+                    return knownIntVars.count(en.name) > 0 && !knownFloatVars.count(en.name);
+                }
+                if (en.type == NodeType::UNARY_OP) return isStrictIntTree(en.left);
+                if (en.type == NodeType::BINARY_OP) {
+                    if (en.binaryOp == BinaryOp::ADD || en.binaryOp == BinaryOp::SUB ||
+                        en.binaryOp == BinaryOp::MUL || en.binaryOp == BinaryOp::DIV ||
+                        en.binaryOp == BinaryOp::MOD) {
+                        return isStrictIntTree(en.left) && isStrictIntTree(en.right);
+                    }
+                }
+                return false;
+            };
+            bool allStrictInt = elemCount > 0;
+            for (size_t i = 0; i < elemCount; ++i) {
+                if (!isStrictIntTree(node.children[i])) { allStrictInt = false; break; }
+            }
+            if (allStrictInt) {
+                const X64Reg callerSaved[] = {
+                    X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+                    X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+                };
+                std::vector<X64Reg> liveScratch;
+                for (X64Reg r : callerSaved) {
+                    if (regInUse[static_cast<int>(r)]) liveScratch.push_back(r);
+                }
+                X64Reg arrReg = allocateReg();
+                for (X64Reg r : liveScratch) emitPushRegRaw(buf, r);
+                buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                emitMovImm64(buf, X64Reg::RDI, static_cast<uint64_t>(elemCount));
+                emitXorReg(buf, X64Reg::RSI);
+                emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_alloc_typed_array_uninit));
+                buf.emit8(0xFF); buf.emit8(0xD0);
+                emitMovRegRegRaw(buf, arrReg, X64Reg::RAX);
+                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
+                for (auto it = liveScratch.rbegin(); it != liveScratch.rend(); ++it) {
+                    emitPopRegRaw(buf, *it);
+                }
+                bool prevPinned = regPinned[static_cast<int>(arrReg)];
+                regPinned[static_cast<int>(arrReg)] = true;
+                for (size_t i = 0; i < elemCount; ++i) {
+                    JITValue elemVal = compileExpr(ast, node.children[i]);
+                    emitStoreDisp32Raw(buf, arrReg, static_cast<int32_t>(i * 8), elemVal.valueReg);
+                    freeReg(elemVal.valueReg);
+                    if (elemVal.typeReg != X64Reg::RSP) freeReg(elemVal.typeReg);
+                }
+                regPinned[static_cast<int>(arrReg)] = prevPinned;
+                JITValue fastResult;
+                fastResult.valueReg = arrReg;
+                fastResult.typeReg = allocateReg();
+                emitMovImm64(buf, fastResult.typeReg, 5);
+                return fastResult;
+            }
+            emitGCSafepoint();
             
             int64_t litElemType = 0; // default INT
             int64_t firstKnownType = -1;
@@ -6281,6 +6447,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 if (fastLeft.type == NodeType::IDENTIFIER && variables.count(fastLeft.name) &&
                     !variables[fastLeft.name].isXMMRegister && isStaticInt(ast, node.right)) {
                     VarLocation arrLoc = variables[fastLeft.name];
+                    bool trustedIntArray = knownIntArrayVars.count(fastLeft.name) > 0;
                     JITValue idxVal = compileExpr(ast, node.right);
                     X64Reg idxReg = idxVal.valueReg;
                     if (idxVal.typeReg != X64Reg::RSP) freeReg(idxVal.typeReg);
@@ -6291,23 +6458,30 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     } else {
                         emitLoadDisp32(buf, baseReg, X64Reg::RBP, arrLoc.stackOffset);
                     }
-                    emitLoadDisp32(buf, typeReg, X64Reg::RBP, arrLoc.stackOffset + 8);
                     std::vector<size_t> fastSlowJumps;
                     auto fastJmp = [&](uint8_t opcode) {
                         buf.emit8(0x0F); buf.emit8(opcode);
                         fastSlowJumps.push_back(buf.getOffset());
                         buf.emit32(0);
                     };
-                    // Require array type, non-null pointer, nonnegative index, valid size and integer elements.
-                    emitCmpRegImm32SignExt(buf, typeReg, 5);
-                    fastJmp(0x85); // jne slow
-                    emitTestReg64(buf, baseReg);
-                    fastJmp(0x84); // jz slow
+                    size_t earlyMapJump = 0;
+                    if (!trustedIntArray) {
+                        emitLoadDisp32(buf, typeReg, X64Reg::RBP, arrLoc.stackOffset + 8);
+                        emitCmpRegImm32SignExt(buf, typeReg, 6);
+                        buf.emit8(0x0F); buf.emit8(0x84);
+                        earlyMapJump = buf.getOffset(); buf.emit32(0);
+                        emitCmpRegImm32SignExt(buf, typeReg, 5);
+                        fastJmp(0x85); // jne slow
+                        emitTestReg64(buf, baseReg);
+                        fastJmp(0x84); // jz slow
+                    }
                     emitTestReg64(buf, idxReg);
                     fastJmp(0x88); // js slow
                     emitLoadDisp32(buf, typeReg, baseReg, -8);
-                    emitTestReg64(buf, typeReg);
-                    fastJmp(0x88); // js slow forwarded
+                    if (!trustedIntArray) {
+                        emitTestReg64(buf, typeReg);
+                        fastJmp(0x88); // js slow forwarded
+                    }
                     emitCmpRegReg64(buf, idxReg, typeReg);
                     fastJmp(0x8D); // jge slow
                     emitLoadDisp8_32(buf, typeReg, baseReg, -20);
@@ -6364,6 +6538,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit8(0xFF); buf.emit8(0xD0);
                     size_t mapTarget = buf.getOffset();
                     buf.patch32(mapBranchPatch, static_cast<uint32_t>(mapTarget - (mapBranchPatch + 4)));
+                    if (earlyMapJump != 0) {
+                        buf.patch32(earlyMapJump, static_cast<uint32_t>(mapTarget - (earlyMapJump + 4)));
+                    }
                     std::vector<size_t> mapFastDoneJumps;
                     {
                         X64Reg slotReg = allocateReg();
@@ -6430,6 +6607,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         freeReg(slotReg);
                         freeReg(tmpReg);
                         freeReg(countReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, slowArrSlot, baseReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, slowIdxSlot, idxReg);
+                        buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+                        buf.emit32(static_cast<uint32_t>(slowIdxTypeSlot));
+                        buf.emit32(0);
                         JITValue mapRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_map_get_key_typed),
                                                          {slowArrSlot, slowIdxSlot, slowIdxTypeSlot}, -1);
                         emitMovRegRegRaw(buf, baseReg, mapRes.valueReg);
@@ -6449,6 +6631,99 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.patch32(fastDoneJump, static_cast<uint32_t>(allDone - (fastDoneJump + 4)));
                     buf.patch32(arrayDoneJump, static_cast<uint32_t>(allDone - (arrayDoneJump + 4)));
                     freeReg(idxReg);
+                    JITValue fastResult;
+                    fastResult.valueReg = baseReg;
+                    fastResult.typeReg = typeReg;
+                    return fastResult;
+                }
+            }
+            if (!disableOptimizations && node.left != INVALID_NODE && node.right != INVALID_NODE) {
+                const ASTNode& fastLeft = ast.get(node.left);
+                const ASTNode& rightNode = ast.get(node.right);
+                if (fastLeft.type == NodeType::IDENTIFIER && variables.count(fastLeft.name) &&
+                    !variables[fastLeft.name].isXMMRegister &&
+                    knownMapVars.count(fastLeft.name) > 0 &&
+                    rightNode.type == NodeType::IDENTIFIER && !isStaticInt(ast, node.right)) {
+                    VarLocation mapLoc = variables[fastLeft.name];
+                    JITValue keyVal = compileExpr(ast, node.right);
+                    X64Reg keyReg = keyVal.valueReg;
+                    X64Reg keyTypeReg = keyVal.typeReg;
+                    X64Reg baseReg = allocateReg();
+                    X64Reg typeReg = allocateReg();
+                    if (mapLoc.isRegister) emitMovRegRegRaw(buf, baseReg, mapLoc.reg);
+                    else emitLoadDisp32(buf, baseReg, X64Reg::RBP, mapLoc.stackOffset);
+                    emitLoadDisp32(buf, typeReg, X64Reg::RBP, mapLoc.stackOffset + 8);
+                    std::vector<size_t> slowJumps;
+                    auto getJcc = [&](uint8_t opcode) {
+                        buf.emit8(0x0F); buf.emit8(opcode);
+                        slowJumps.push_back(buf.getOffset()); buf.emit32(0);
+                    };
+                    emitCmpRegImm32SignExt(buf, typeReg, 6);
+                    getJcc(0x85);
+                    emitTestReg64(buf, baseReg);
+                    getJcc(0x84);
+                    emitCmpRegImm32SignExt(buf, keyTypeReg, 4);
+                    getJcc(0x85);
+                    emitTestReg64(buf, keyReg);
+                    getJcc(0x84);
+                    const X64Reg callerSavedRegs[] = {
+                        X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+                        X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+                    };
+                    std::vector<X64Reg> savedOuter;
+                    for (X64Reg r : callerSavedRegs) {
+                        if (!regInUse[static_cast<int>(r)]) continue;
+                        if (r == baseReg || r == typeReg || r == keyReg || r == keyTypeReg) continue;
+                        savedOuter.push_back(r);
+                    }
+                    for (X64Reg r : savedOuter) emitPushRegRaw(buf, r);
+                    emitPushRegRaw(buf, keyReg);
+                    emitPushRegRaw(buf, baseReg);
+                    emitPopRegRaw(buf, X64Reg::RDI);
+                    emitPopRegRaw(buf, X64Reg::RSI);
+                    buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_map_get_string_fast));
+                    buf.emit8(0xFF); buf.emit8(0xD0);
+                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
+                    emitPushRegRaw(buf, X64Reg::RDX);
+                    emitPushRegRaw(buf, X64Reg::RAX);
+                    emitPopRegRaw(buf, baseReg);
+                    emitPopRegRaw(buf, typeReg);
+                    for (auto it = savedOuter.rbegin(); it != savedOuter.rend(); ++it) {
+                        emitPopRegRaw(buf, *it);
+                    }
+                    buf.emit8(0xE9);
+                    size_t fastDoneJump = buf.getOffset(); buf.emit32(0);
+                    size_t slowStart = buf.getOffset();
+                    for (size_t patch : slowJumps) {
+                        buf.patch32(patch, static_cast<uint32_t>(slowStart - (patch + 4)));
+                    }
+                    int32_t slotMark = nextStackSlot;
+                    int32_t argContainer = allocateStackSlot();
+                    int32_t argType = allocateStackSlot();
+                    int32_t argKey = allocateStackSlot();
+                    int32_t argKeyType = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, argContainer, baseReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argType, typeReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argKey, keyReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argKeyType, keyTypeReg);
+                    JITValue slowRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_index_get_typed),
+                                                      {argContainer, argType, argKey, argKeyType}, -1, false);
+                    emitPushRegRaw(buf, slowRes.typeReg);
+                    emitPushRegRaw(buf, slowRes.valueReg);
+                    emitPopRegRaw(buf, baseReg);
+                    emitPopRegRaw(buf, typeReg);
+                    freeReg(slowRes.valueReg);
+                    if (slowRes.typeReg != X64Reg::RSP) freeReg(slowRes.typeReg);
+                    for (int32_t slot = slotMark + 16; slot <= nextStackSlot; slot += 16) {
+                        emitStoreDisp32ImmZero(buf, -slot);
+                    }
+                    nextStackSlot = slotMark;
+                    size_t fastDone = buf.getOffset();
+                    buf.patch32(fastDoneJump, static_cast<uint32_t>(fastDone - (fastDoneJump + 4)));
+                    freeReg(keyReg);
+                    if (keyTypeReg != X64Reg::RSP) freeReg(keyTypeReg);
                     JITValue fastResult;
                     fastResult.valueReg = baseReg;
                     fastResult.typeReg = typeReg;
