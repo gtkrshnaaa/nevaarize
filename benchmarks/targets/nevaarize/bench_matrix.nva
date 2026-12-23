@@ -140,8 +140,13 @@ function arrayMap(n, seed) {
         arr.push((i + ss) % 1000)
         i = i + 1
     }
-    arr = arr.mulAdd(5, 3)
-    return int(arr.sum()) % 1000003
+    acc = 0
+    i = 0
+    while (i < nn) {
+        acc = acc + arr[i] * 5 + 3
+        i = i + 1
+    }
+    return acc % 1000003
 }
 
 function arraySort(n, seed) {
@@ -324,10 +329,13 @@ function mapInt(n, seed) {
     map = {}
     map = map.reserve(nn)
     acc = 0
+    value = ss % 1000
     i = 0
     while (i < nn) {
-        map[i] = (i * 7 + ss) % 1000
+        map[i] = value
         acc = acc + map[i]
+        value = value + 7
+        if (value >= 1000) { value = value - 1000 }
         i = i + 1
     }
     return acc % 1000003
@@ -422,10 +430,10 @@ function allocChurn(n, seed) {
     i = 0
     while (i < nn) {
         tmp = [i % 7, i % 11, i % 13]
-        acc = (acc + tmp[0] + tmp[1] + tmp[2]) % 1000003
+        acc = acc + tmp[0] + tmp[1] + tmp[2]
         i = i + 1
     }
-    return acc
+    return acc % 1000003
 }
 
 function algoSieve(n, seed) {
