@@ -1,0 +1,576 @@
+import stdlib harness as h
+import stdlib time as t
+import stdlib string as s
+import stdlib json as json
+import stdlib buffer as buf
+import stdlib io as io
+import stdlib system as sys
+
+mod = 1000003
+
+function noop(n, seed) {
+    return 0
+}
+
+function intMix(n, seed) {
+    acc = 0
+    i = 0
+    while (i < n) {
+        acc = (acc * 7 + (i % 97) + seed) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function intDivmod(n, seed) {
+    acc = 0
+    i = 0
+    while (i < n) {
+        a = i * 37 + seed
+        divisor = (i % 89) + 7
+        acc = (acc + a / divisor + a % divisor) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function floatOps(n, seed) {
+    val = 0.0
+    i = 0
+    while (i < n) {
+        val = val + 1.5
+        i = i + 1
+    }
+    return int(val) % mod
+}
+
+function arraySum(n, seed) {
+    arr = []
+    sum = 0
+    i = 0
+    while (i < n) {
+        value = (i * 3 + seed) % 101
+        arr.push(value)
+        sum = (sum + value) % mod
+        i = i + 1
+    }
+    if (len(arr) != n) {
+        throw "arraySum length mismatch"
+    }
+    return sum
+}
+
+function arrayMap(n, seed) {
+    arr = []
+    i = 0
+    while (i < n) {
+        arr.push((i + seed) % 1000)
+        i = i + 1
+    }
+    sum = 0
+    i = 0
+    while (i < n) {
+        arr[i] = (arr[i] * 5 + 3) % mod
+        sum = (sum + arr[i]) % mod
+        i = i + 1
+    }
+    return sum
+}
+
+function arraySort(n, seed) {
+    arr = []
+    i = 0
+    while (i < n) {
+        arr.push((i * 73 + seed * 19) % 1009)
+        i = i + 1
+    }
+    i = 1
+    while (i < n) {
+        key = arr[i]
+        j = i - 1
+        while (j >= 0 and arr[j] > key) {
+            arr[j + 1] = arr[j]
+            j = j - 1
+        }
+        arr[j + 1] = key
+        i = i + 1
+    }
+    acc = 0
+    i = 0
+    while (i < n) {
+        acc = (acc + arr[i] * (i % 13 + 1)) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function arrayMatmul(n, seed) {
+    cells = n * n
+    a = []
+    bArr = []
+    c = []
+    k = 0
+    while (k < cells) {
+        a.push(0)
+        bArr.push(0)
+        c.push(0)
+        k = k + 1
+    }
+    i = 0
+    while (i < n) {
+        j = 0
+        while (j < n) {
+            idx = i * n + j
+            a[idx] = (i * n + j + seed) % 17
+            bArr[idx] = (i * 7 + j * 3 + seed) % 13
+            j = j + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    while (i < n) {
+        k = 0
+        while (k < n) {
+            av = a[i * n + k]
+            j = 0
+            while (j < n) {
+                idx = i * n + j
+                c[idx] = (c[idx] + av * bArr[k * n + j]) % mod
+                j = j + 1
+            }
+            k = k + 1
+        }
+        i = i + 1
+    }
+    acc = 0
+    idx = 0
+    while (idx < cells) {
+        acc = (acc + c[idx]) % mod
+        idx = idx + 1
+    }
+    return acc
+}
+
+function arrayStencil(n, seed) {
+    a = []
+    bArr = []
+    i = 0
+    while (i < n) {
+        a.push((i * 5 + seed) % 97)
+        bArr.push(0)
+        i = i + 1
+    }
+    pass = 0
+    while (pass < 4) {
+        i = 0
+        while (i < n) {
+            left = a[(i + n - 1) % n]
+            right = a[(i + 1) % n]
+            bArr[i] = (a[i] + left + right) % mod
+            i = i + 1
+        }
+        tmp = a
+        a = bArr
+        bArr = tmp
+        pass = pass + 1
+    }
+    acc = 0
+    i = 0
+    while (i < n) {
+        acc = (acc + a[i]) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function stringAppend(n, seed) {
+    text = ""
+    i = 0
+    while (i < n) {
+        text = text + "ab"
+        i = i + 1
+    }
+    if (len(text) != n * 2) {
+        throw "stringAppend length mismatch"
+    }
+    return len(text) % mod
+}
+
+function stringHash(n, seed) {
+    hash = 5381
+    i = 0
+    while (i < n) {
+        byteValue = ((i * 17 + seed) % 26) + 65
+        hash = (hash * 33 + byteValue) % mod
+        i = i + 1
+    }
+    return hash
+}
+
+function stringSplitJoin(n, seed) {
+    text = ""
+    i = 0
+    while (i < n) {
+        if (i > 0) {
+            text = text + ","
+        }
+        text = text + str(i)
+        i = i + 1
+    }
+    parts = s.split(text, ",")
+    joined = s.join(parts, "|")
+    return len(joined) % mod
+}
+
+function mapInt(n, seed) {
+    map = {}
+    i = 0
+    while (i < n) {
+        map[i] = (i * 7 + seed) % 1000
+        i = i + 1
+    }
+    acc = 0
+    i = 0
+    while (i < n) {
+        acc = (acc + map[i]) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function mapString(n, seed) {
+    map = {}
+    i = 0
+    while (i < n) {
+        map["k" + str(i)] = (i * 3 + seed) % 1000
+        i = i + 1
+    }
+    acc = 0
+    i = 0
+    while (i < n) {
+        acc = (acc + map["k" + str(i)]) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function queueOps(n, seed) {
+    queue = []
+    i = 0
+    while (i < n) {
+        queue.push((i * 3 + seed) % 1000)
+        i = i + 1
+    }
+    acc = 0
+    head = 0
+    while (head < n) {
+        acc = (acc + queue[head]) % mod
+        head = head + 1
+    }
+    return acc
+}
+
+function fib(n) {
+    if (n < 2) {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+function controlFib(n, seed) {
+    return fib(n) % mod
+}
+
+function callHelper(x, seed) {
+    return (x * 5 + seed + 1) % mod
+}
+
+function callStep(x, seed) {
+    return callHelper(x, seed)
+}
+
+function controlCall(n, seed) {
+    acc = 0
+    i = 0
+    while (i < n) {
+        acc = callStep(acc, seed)
+        i = i + 1
+    }
+    return acc
+}
+
+function allocChurn(n, seed) {
+    acc = 0
+    i = 0
+    while (i < n) {
+        tmp = [i % 7, i % 11, i % 13]
+        acc = (acc + tmp[0] + tmp[1] + tmp[2]) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function algoSieve(n, seed) {
+    composite = []
+    i = 0
+    while (i <= n) {
+        composite.push(0)
+        i = i + 1
+    }
+    count = 0
+    sumMod = 0
+    i = 2
+    while (i <= n) {
+        if (composite[i] == 0) {
+            count = count + 1
+            sumMod = (sumMod + i) % mod
+            if (i * i <= n) {
+                j = i * i
+                while (j <= n) {
+                    composite[j] = 1
+                    j = j + i
+                }
+            }
+        }
+        i = i + 1
+    }
+    return (count + sumMod) % mod
+}
+
+function algoKnapsack(n, seed) {
+    capacity = n * 4
+    dp = []
+    w = 0
+    while (w <= capacity) {
+        dp.push(0)
+        w = w + 1
+    }
+    i = 0
+    while (i < n) {
+        weight = ((i * 7 + seed) % 20) + 1
+        value = ((i * 13 + seed) % 50) + 1
+        w = capacity
+        while (w >= weight) {
+            cand = dp[w - weight] + value
+            if (cand > dp[w]) {
+                dp[w] = cand
+            }
+            w = w - 1
+        }
+        i = i + 1
+    }
+    return dp[capacity] % mod
+}
+
+function algoLcs(n, seed) {
+    a = []
+    bArr = []
+    i = 0
+    while (i < n) {
+        a.push(65 + ((i * 7 + seed) % 4))
+        bArr.push(65 + ((i * 11 + seed * 3) % 4))
+        i = i + 1
+    }
+    prev = []
+    cur = []
+    j = 0
+    while (j <= n) {
+        prev.push(0)
+        cur.push(0)
+        j = j + 1
+    }
+    i = 1
+    while (i <= n) {
+        cur[0] = 0
+        j = 1
+        while (j <= n) {
+            if (a[i - 1] == bArr[j - 1]) {
+                cur[j] = prev[j - 1] + 1
+            } else {
+                left = cur[j - 1]
+                up = prev[j]
+                if (left > up) {
+                    cur[j] = left
+                } else {
+                    cur[j] = up
+                }
+            }
+            j = j + 1
+        }
+        tmp = prev
+        prev = cur
+        cur = tmp
+        i = i + 1
+    }
+    return prev[n] % mod
+}
+
+function cryptoLcg(n, seed) {
+    state = seed + 1
+    acc = 0
+    i = 0
+    while (i < n) {
+        state = (state * 48271 + 1) % 2147483647
+        acc = (acc + state % mod) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function ioFile(n, seed) {
+    path = "/tmp/neva_bench_nva_io_" + str(sys.pid()) + "_" + str(seed) + ".tmp"
+    handle = buf.create(n + 1)
+    i = 0
+    while (i < n) {
+        buf.appendChar(handle, 65 + ((i * 7 + seed) % 26))
+        i = i + 1
+    }
+    payload = buf.toString(handle)
+    buf.free(handle)
+    if (io.WriteFile(path, payload) != 1) {
+        throw "ioFile write failed"
+    }
+    read = io.ReadFile(path)
+    sys.remove(path)
+    if (len(read) != n) {
+        throw "ioFile read length mismatch"
+    }
+    acc = 0
+    i = 0
+    while (i < len(read)) {
+        acc = (acc + s.charCodeAt(read, i)) % mod
+        i = i + 1
+    }
+    return (acc + len(read)) % mod
+}
+
+async function threadWorker(worker, n, seed) {
+    acc = 0
+    i = 0
+    while (i < n) {
+        value = (i * (worker + 1) + seed) % 1000
+        acc = (acc + value) % mod
+        i = i + 1
+    }
+    return acc
+}
+
+function threadParallel(n, seed) {
+    t0 = threadWorker(0, n, seed)
+    t1 = threadWorker(1, n, seed)
+    t2 = threadWorker(2, n, seed)
+    t3 = threadWorker(3, n, seed)
+    v0 = await t0
+    v1 = await t1
+    v2 = await t2
+    v3 = await t3
+    total = 0
+    total = (total + v0) % mod
+    total = (total + v1) % mod
+    total = (total + v2) % mod
+    total = (total + v3) % mod
+    return total
+}
+
+function jsonOps(n, seed) {
+    items = []
+    i = 0
+    while (i < n) {
+        items.push(i)
+        i = i + 1
+    }
+    doc = json.Stringify({"seed": seed, "items": items})
+    parsed = json.ParseJSONString(doc)
+    sum = parsed["seed"]
+    parsedItems = parsed["items"]
+    j = 0
+    while (j < len(parsedItems)) {
+        sum = (sum + parsedItems[j]) % mod
+        j = j + 1
+    }
+    return sum % mod
+}
+
+function runOp(op, n, seed) {
+    if (op == "noop") {
+        return noop(n, seed)
+    } elif (op == "int_mix") {
+        return intMix(n, seed)
+    } elif (op == "int_divmod") {
+        return intDivmod(n, seed)
+    } elif (op == "float_ops") {
+        return floatOps(n, seed)
+    } elif (op == "array_sum") {
+        return arraySum(n, seed)
+    } elif (op == "array_map") {
+        return arrayMap(n, seed)
+    } elif (op == "array_sort") {
+        return arraySort(n, seed)
+    } elif (op == "array_matmul") {
+        return arrayMatmul(n, seed)
+    } elif (op == "array_stencil") {
+        return arrayStencil(n, seed)
+    } elif (op == "string_append") {
+        return stringAppend(n, seed)
+    } elif (op == "string_hash") {
+        return stringHash(n, seed)
+    } elif (op == "string_split_join") {
+        return stringSplitJoin(n, seed)
+    } elif (op == "map_int") {
+        return mapInt(n, seed)
+    } elif (op == "map_string") {
+        return mapString(n, seed)
+    } elif (op == "queue_ops") {
+        return queueOps(n, seed)
+    } elif (op == "control_fib") {
+        return controlFib(n, seed)
+    } elif (op == "control_call") {
+        return controlCall(n, seed)
+    } elif (op == "alloc_churn") {
+        return allocChurn(n, seed)
+    } elif (op == "algo_sieve") {
+        return algoSieve(n, seed)
+    } elif (op == "algo_knapsack") {
+        return algoKnapsack(n, seed)
+    } elif (op == "algo_lcs") {
+        return algoLcs(n, seed)
+    } elif (op == "crypto_lcg") {
+        return cryptoLcg(n, seed)
+    } elif (op == "io_file") {
+        return ioFile(n, seed)
+    } elif (op == "thread_parallel") {
+        return threadParallel(n, seed)
+    } elif (op == "json_ops") {
+        return jsonOps(n, seed)
+    } else {
+        h.log("unknown op: " + op)
+        sys.exit(2)
+    }
+}
+
+line = h.readLine()
+while (line != "") {
+    parts = s.split(line, " ")
+    if (len(parts) >= 3) {
+        op = parts[0]
+        n = int(parts[1])
+        seed = int(parts[2])
+        warm = runOp(op, n, seed)
+        start = t.nanos()
+        checksum = runOp(op, n, seed)
+        elapsed = t.nanos() - start
+        if (elapsed <= 0) {
+            elapsed = 1
+        }
+        if (warm != checksum) {
+            h.log("warmup mismatch for " + op)
+            sys.exit(1)
+        }
+        if (checksum < 0 or checksum >= mod) {
+            h.log("checksum out of range for " + op)
+            sys.exit(1)
+        }
+        h.writeLine(op + " " + str(n) + " " + str(seed) + " " + str(checksum) + " " + str(elapsed))
+    }
+    line = h.readLine()
+}
