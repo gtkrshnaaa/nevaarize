@@ -165,11 +165,15 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     }
 
     // Track variable type for compile-time optimization (skip globals inside standalone functions)
+    bool wasKnownInt = knownIntVars.count(node.name) > 0;
+    bool rhsStaticInt = isStaticInt(ast, node.left);
+    bool rhsStaticFloat = isStaticFloat(ast, node.left);
+    bool skipTypeStore = !isGlobalAssign && rhsStaticInt && wasKnownInt;
     if (!isGlobalAssign) {
-        if (isStaticInt(ast, node.left)) {
+        if (rhsStaticInt) {
             knownIntVars.insert(node.name);
             knownFloatVars.erase(node.name);
-        } else if (isStaticFloat(ast, node.left)) {
+        } else if (rhsStaticFloat) {
             knownFloatVars.insert(node.name);
             knownIntVars.erase(node.name);
         } else {
@@ -209,12 +213,14 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
                   (static_cast<uint8_t>(it->second.reg) & 0x7));
         
         // Sync dynamic type to stack to properly preserve Strings/Objects
-        int32_t offset = it->second.stackOffset;
-        bool typeHigh = static_cast<uint8_t>(val.typeReg) >= 8;
-        buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
-        buf.emit8(0x89);
-        buf.emit8(0x85 | ((static_cast<uint8_t>(val.typeReg) & 0x7) << 3));
-        buf.emit32(static_cast<uint32_t>(offset + 8));
+        if (!skipTypeStore) {
+            int32_t offset = it->second.stackOffset;
+            bool typeHigh = static_cast<uint8_t>(val.typeReg) >= 8;
+            buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0x85 | ((static_cast<uint8_t>(val.typeReg) & 0x7) << 3));
+            buf.emit32(static_cast<uint32_t>(offset + 8));
+        }
     } else {
         int32_t offset = it->second.stackOffset;
         
@@ -226,7 +232,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         buf.emit32(static_cast<uint32_t>(offset));
         
         // Ensure typeReg is valid before saving it
-        if (val.typeReg != X64Reg::RSP) { // Simple sanity check, ignore if invalid
+        if (!skipTypeStore && val.typeReg != X64Reg::RSP) { // Simple sanity check, ignore if invalid
             // Store Type Tag at [rbp + offset + 8]
             bool typeHigh = static_cast<uint8_t>(val.typeReg) >= 8;
             buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
@@ -1270,6 +1276,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         const ASTNode& currNode = ast.get(currIdx);
         if (currNode.type == NodeType::CALL) {
             bool inlinePush = false;
+            bool inlineStringMethod = false;
             if (currNode.left != INVALID_NODE) {
                 const ASTNode& calleeNode = ast.get(currNode.left);
                 if (calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.name == "push" &&
@@ -1277,12 +1284,25 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     inlinePush = true;
                     loopHasInlinePushCall = true;
                     if (calleeNode.left != INVALID_NODE) scanAST(calleeNode.left);
+                } else if (calleeNode.type == NodeType::MEMBER_ACCESS &&
+                           (calleeNode.name == "charCodeAt" || calleeNode.name == "CharCodeAt") &&
+                           calleeNode.left != INVALID_NODE && !disableOptimizations) {
+                    const ASTNode& aliasNode = ast.get(calleeNode.left);
+                    auto aliasIt = aliasNode.type == NodeType::IDENTIFIER
+                        ? stdlibAliases.find(aliasNode.name) : stdlibAliases.end();
+                    if (aliasIt != stdlibAliases.end() && aliasIt->second == "string") {
+                        inlineStringMethod = true;
+                        scanAST(calleeNode.left);
+                    } else {
+                        loopHasCalls = true;
+                        scanAST(currNode.left);
+                    }
                 } else {
                     loopHasCalls = true;
                     scanAST(currNode.left);
                 }
             }
-            if (!inlinePush) {
+            if (!inlinePush && !inlineStringMethod) {
                 scanAST(currNode.right);
                 scanAST(currNode.extra);
             }
@@ -1783,6 +1803,139 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                                     fastPushRecvLoc = variables[recvNode.name];
                                     fastArrayPushArg = callNode.children[0];
                                     fastArrayPushFitsI32 = exprGuaranteedI32(callNode.children[0]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    bool fastArraySumLoop = false;
+    std::string fastArraySumAccName;
+    std::string fastArraySumArrName;
+    if (counterPinned && limitPinned && !loopHasCalls && !disableOptimizations &&
+        cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
+        node.right != INVALID_NODE) {
+        const ASTNode& cl = ast.get(cond.left);
+        const ASTNode& cr = ast.get(cond.right);
+        bool condPinnedInts = cl.type == NodeType::IDENTIFIER && cr.type == NodeType::IDENTIFIER &&
+            cl.name == pinnedCounter && cr.name == pinnedLimit &&
+            variables.count(cl.name) && variables[cl.name].isRegister &&
+            variables.count(cr.name) && variables[cr.name].isRegister;
+        if (condPinnedInts) {
+            const ASTNode& bodyNode = ast.get(node.right);
+            if (bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2) {
+                const ASTNode& incNode = ast.get(bodyNode.children[1]);
+                bool incOk = false;
+                if (incNode.type == NodeType::VAR_ASSIGN && incNode.name == pinnedCounter &&
+                    incNode.left != INVALID_NODE) {
+                    const ASTNode& rhs = ast.get(incNode.left);
+                    if (rhs.type == NodeType::BINARY_OP && rhs.binaryOp == BinaryOp::ADD) {
+                        const ASTNode& a = ast.get(rhs.left);
+                        const ASTNode& b = ast.get(rhs.right);
+                        auto isOne = [&](const ASTNode& n) {
+                            return n.type == NodeType::LITERAL_INT &&
+                                   std::get<int64_t>(n.literal.data) == 1;
+                        };
+                        incOk = (a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
+                                (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a));
+                    }
+                }
+                const ASTNode& stmt = ast.get(bodyNode.children[0]);
+                if (incOk && stmt.type == NodeType::VAR_ASSIGN && stmt.left != INVALID_NODE &&
+                    stmt.name != pinnedCounter &&
+                    variables.count(stmt.name) && !variables[stmt.name].isXMMRegister) {
+                    const ASTNode& rhs = ast.get(stmt.left);
+                    if (rhs.type == NodeType::BINARY_OP && rhs.binaryOp == BinaryOp::ADD) {
+                        NodeIndex other = INVALID_NODE;
+                        const ASTNode& l = ast.get(rhs.left);
+                        const ASTNode& r = ast.get(rhs.right);
+                        if (l.type == NodeType::IDENTIFIER && l.name == stmt.name) other = rhs.right;
+                        else if (r.type == NodeType::IDENTIFIER && r.name == stmt.name) other = rhs.left;
+                        if (other != INVALID_NODE && ast.get(other).type == NodeType::INDEX_ACCESS &&
+                            ast.get(other).left != INVALID_NODE && ast.get(other).right != INVALID_NODE) {
+                            const ASTNode& idxTarget = ast.get(other);
+                            const ASTNode& arrNode = ast.get(idxTarget.left);
+                            const ASTNode& keyNode = ast.get(idxTarget.right);
+                            if (arrNode.type == NodeType::IDENTIFIER && variables.count(arrNode.name) &&
+                                !variables[arrNode.name].isXMMRegister &&
+                                keyNode.type == NodeType::IDENTIFIER && keyNode.name == pinnedCounter &&
+                                arrNode.name != stmt.name && arrNode.name != pinnedCounter &&
+                                arrNode.name != pinnedLimit) {
+                                fastArraySumLoop = true;
+                                fastArraySumAccName = stmt.name;
+                                fastArraySumArrName = arrNode.name;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    bool fastStringSumLoop = false;
+    std::string fastStringSumAccName;
+    std::string fastStringSumArgName;
+    if (counterPinned && limitPinned && !loopHasCalls && !disableOptimizations &&
+        cond.type == NodeType::BINARY_OP && cond.binaryOp == BinaryOp::LT &&
+        node.right != INVALID_NODE) {
+        const ASTNode& cl = ast.get(cond.left);
+        const ASTNode& cr = ast.get(cond.right);
+        bool condPinnedInts = cl.type == NodeType::IDENTIFIER && cr.type == NodeType::IDENTIFIER &&
+            cl.name == pinnedCounter && cr.name == pinnedLimit &&
+            variables.count(cl.name) && variables[cl.name].isRegister &&
+            variables.count(cr.name) && variables[cr.name].isRegister;
+        if (condPinnedInts) {
+            const ASTNode& bodyNode = ast.get(node.right);
+            if (bodyNode.type == NodeType::BLOCK && bodyNode.children.size() == 2) {
+                const ASTNode& incNode = ast.get(bodyNode.children[1]);
+                bool incOk = false;
+                if (incNode.type == NodeType::VAR_ASSIGN && incNode.name == pinnedCounter &&
+                    incNode.left != INVALID_NODE) {
+                    const ASTNode& rhs = ast.get(incNode.left);
+                    if (rhs.type == NodeType::BINARY_OP && rhs.binaryOp == BinaryOp::ADD) {
+                        const ASTNode& a = ast.get(rhs.left);
+                        const ASTNode& b = ast.get(rhs.right);
+                        auto isOne = [&](const ASTNode& n) {
+                            return n.type == NodeType::LITERAL_INT &&
+                                   std::get<int64_t>(n.literal.data) == 1;
+                        };
+                        incOk = (a.type == NodeType::IDENTIFIER && a.name == pinnedCounter && isOne(b)) ||
+                                (b.type == NodeType::IDENTIFIER && b.name == pinnedCounter && isOne(a));
+                    }
+                }
+                const ASTNode& stmt = ast.get(bodyNode.children[0]);
+                if (incOk && stmt.type == NodeType::VAR_ASSIGN && stmt.left != INVALID_NODE &&
+                    stmt.name != pinnedCounter && variables.count(stmt.name) &&
+                    !variables[stmt.name].isXMMRegister) {
+                    const ASTNode& rhs = ast.get(stmt.left);
+                    if (rhs.type == NodeType::BINARY_OP && rhs.binaryOp == BinaryOp::ADD) {
+                        NodeIndex other = INVALID_NODE;
+                        const ASTNode& l = ast.get(rhs.left);
+                        const ASTNode& r = ast.get(rhs.right);
+                        if (l.type == NodeType::IDENTIFIER && l.name == stmt.name) other = rhs.right;
+                        else if (r.type == NodeType::IDENTIFIER && r.name == stmt.name) other = rhs.left;
+                        if (other != INVALID_NODE && ast.get(other).type == NodeType::CALL &&
+                            ast.get(other).left != INVALID_NODE) {
+                            const ASTNode& callNode = ast.get(other);
+                            const ASTNode& calleeNode = ast.get(callNode.left);
+                            if (calleeNode.type == NodeType::MEMBER_ACCESS &&
+                                (calleeNode.name == "charCodeAt" || calleeNode.name == "CharCodeAt") &&
+                                calleeNode.left != INVALID_NODE && callNode.children.size() >= 2) {
+                                const ASTNode& aliasNode = ast.get(calleeNode.left);
+                                const ASTNode& argNameNode = ast.get(callNode.children[0]);
+                                const ASTNode& idxNode = ast.get(callNode.children[1]);
+                                auto aliasIt = aliasNode.type == NodeType::IDENTIFIER ? stdlibAliases.find(aliasNode.name) : stdlibAliases.end();
+                                if (aliasIt != stdlibAliases.end() && aliasIt->second == "string" &&
+                                    argNameNode.type == NodeType::IDENTIFIER && variables.count(argNameNode.name) &&
+                                    !variables[argNameNode.name].isXMMRegister &&
+                                    idxNode.type == NodeType::IDENTIFIER && idxNode.name == pinnedCounter &&
+                                    argNameNode.name != stmt.name) {
+                                    fastStringSumLoop = true;
+                                    fastStringSumAccName = stmt.name;
+                                    fastStringSumArgName = argNameNode.name;
                                 }
                             }
                         }
@@ -2684,6 +2837,122 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit32(static_cast<uint32_t>(fastBack));
             size_t scalarStart = buf.getOffset();
             buf.patch32(scalarJumpPatch, static_cast<uint32_t>(scalarStart - (scalarJumpPatch + 4)));
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
+        } else if (fastStringSumLoop) {
+            X64Reg lReg = variables[pinnedCounter].reg;
+            X64Reg rReg = variables[pinnedLimit].reg;
+            VarLocation strLoc = variables[fastStringSumArgName];
+            VarLocation accLoc = variables[fastStringSumAccName];
+            std::vector<size_t> failJumps;
+            auto strJcc = [&](uint8_t opcode) {
+                buf.emit8(0x0F); buf.emit8(opcode);
+                failJumps.push_back(buf.getOffset()); buf.emit32(0);
+            };
+            if (strLoc.isRegister) emitMovRegReg(X64Reg::RDI, strLoc.reg);
+            else emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, strLoc.stackOffset);
+            emitTestReg64Raw(buf, X64Reg::RDI);
+            strJcc(0x84);
+            emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RBP, strLoc.stackOffset + 8);
+            emitCmpRegImm32Raw(buf, X64Reg::RCX, 4);
+            strJcc(0x85);
+            emitLoadDisp32Raw(buf, X64Reg::RDX, X64Reg::RDI, -8);
+            emitCmpRegReg64Raw(buf, rReg, X64Reg::RDX);
+            strJcc(0x8F);
+            emitTestReg64Raw(buf, lReg);
+            strJcc(0x88);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(accLoc.stackOffset + 8));
+            buf.emit8(0);
+            strJcc(0x85);
+            emitMovRegReg(X64Reg::RSI, lReg);
+            emitMovRegReg(X64Reg::RDX, rReg);
+            buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_byte_sum));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
+            if (accLoc.isRegister) {
+                emitAddRegReg64Raw(buf, accLoc.reg, X64Reg::RAX);
+            } else {
+                emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RBP, accLoc.stackOffset);
+                emitAddRegReg64Raw(buf, X64Reg::RCX, X64Reg::RAX);
+                emitStoreDisp32(buf, X64Reg::RBP, accLoc.stackOffset, X64Reg::RCX);
+            }
+            emitMovRegReg(lReg, rReg);
+            buf.emit8(0xE9);
+            int32_t back = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(back));
+            size_t fallback = buf.getOffset();
+            for (size_t p : failJumps) {
+                buf.patch32(p, static_cast<uint32_t>(fallback - (p + 4)));
+            }
+            emitSyncPinnedVars();
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
+        } else if (fastArraySumLoop) {
+            X64Reg lReg = variables[pinnedCounter].reg;
+            X64Reg rReg = variables[pinnedLimit].reg;
+            VarLocation arrLoc = variables[fastArraySumArrName];
+            VarLocation accLoc = variables[fastArraySumAccName];
+            std::vector<size_t> failJumps;
+            auto sumJcc = [&](uint8_t opcode) {
+                buf.emit8(0x0F); buf.emit8(opcode);
+                failJumps.push_back(buf.getOffset()); buf.emit32(0);
+            };
+            if (arrLoc.isRegister) emitMovRegReg(X64Reg::RDI, arrLoc.reg);
+            else emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, arrLoc.stackOffset);
+            emitTestReg64Raw(buf, X64Reg::RDI);
+            sumJcc(0x84);
+            emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RBP, arrLoc.stackOffset + 8);
+            emitCmpRegImm32Raw(buf, X64Reg::RCX, 5);
+            sumJcc(0x85);
+            emitLoadDisp32Raw(buf, X64Reg::RDX, X64Reg::RDI, -8);
+            emitTestReg64Raw(buf, X64Reg::RDX);
+            sumJcc(0x88);
+            emitCmpRegReg64Raw(buf, rReg, X64Reg::RDX); // rReg - size; jg fail
+            sumJcc(0x8F);
+            emitTestReg64Raw(buf, lReg);
+            sumJcc(0x88);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(accLoc.stackOffset + 8));
+            buf.emit8(0);
+            sumJcc(0x85);
+            emitLoadDisp8_32Raw(buf, X64Reg::RAX, X64Reg::RDI, -20);
+            emitCmpRegImm32Raw(buf, X64Reg::RAX, static_cast<int32_t>(JIT_ARRAY_PACKED_INT));
+            buf.emit8(0x0F); buf.emit8(0x84);
+            size_t packedOk = buf.getOffset(); buf.emit32(0);
+            emitTestReg64Raw(buf, X64Reg::RAX);
+            sumJcc(0x85);
+            size_t elemOk = buf.getOffset();
+            buf.patch32(packedOk, static_cast<uint32_t>(elemOk - (packedOk + 4)));
+            emitMovRegReg(X64Reg::RSI, lReg);
+            emitMovRegReg(X64Reg::RDX, rReg);
+            buf.emit8(0x53);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_array_sum_range));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+            buf.emit8(0x5B);
+            if (accLoc.isRegister) {
+                emitAddRegReg64Raw(buf, accLoc.reg, X64Reg::RAX);
+            } else {
+                emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RBP, accLoc.stackOffset);
+                emitAddRegReg64Raw(buf, X64Reg::RCX, X64Reg::RAX);
+                emitStoreDisp32(buf, X64Reg::RBP, accLoc.stackOffset, X64Reg::RCX);
+            }
+            emitMovRegReg(lReg, rReg);
+            buf.emit8(0xE9);
+            int32_t back = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(back));
+            size_t fallback = buf.getOffset();
+            for (size_t p : failJumps) {
+                buf.patch32(p, static_cast<uint32_t>(fallback - (p + 4)));
+            }
+            emitSyncPinnedVars();
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }

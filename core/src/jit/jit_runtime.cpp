@@ -1,4 +1,5 @@
 #include "jit_internal.hpp"
+#include "vectorOps.hpp"
 #include "console.hpp"
 #include "stdio_io.hpp"
 #include <algorithm>
@@ -1230,6 +1231,23 @@ extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional) {
     nevaarize::RootHandle arrRoot(jitGC, arr);
     JITArray* newArr = jit_array_rebuild(orig, arr, required, arr->elemType, "array reserve");
     return static_cast<void*>(newArr->data);
+}
+
+extern "C" int64_t jit_array_sum_range(void* dataPtr, int64_t start, int64_t end) {
+    if (!dataPtr || end <= start || start < 0) return 0;
+    JITArray* arr = jit_array_from_data_checked(dataPtr);
+    if (!arr) return 0;
+    if (end > arr->size) end = arr->size;
+    if (end <= start) return 0;
+    size_t count = static_cast<size_t>(end - start);
+    if (arr->elemType == JIT_ARRAY_PACKED_INT) {
+        const int32_t* src = reinterpret_cast<const int32_t*>(arr->data) + start;
+        return nevaarize::vecSum_i32(src, count);
+    }
+    if (arr->elemType == 0) {
+        return nevaarize::vecSum_i64(arr->data + start, count);
+    }
+    return 0;
 }
 
 extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type) {

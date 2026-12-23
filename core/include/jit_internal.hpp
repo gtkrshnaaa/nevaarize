@@ -488,6 +488,8 @@ extern "C" void* jit_alloc_struct(int64_t numFields);
 extern "C" int64_t jit_array_get_type(void* dataPtr);
 extern "C" void* jit_array_reserve_append(void* dataPtr, int64_t additional);
 extern "C" void* jit_array_push_typed(void* dataPtr, int64_t value, int64_t type);
+extern "C" int64_t jit_array_sum_range(void* dataPtr, int64_t start, int64_t end);
+extern "C" int64_t jit_string_byte_sum(void* dataPtr, int64_t start, int64_t end);
 extern "C" void* jit_array_push(void* dataPtr, int64_t value);
 extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value, int64_t type);
 extern "C" void* jit_array_set(void* dataPtr, int64_t index, int64_t value);
@@ -1109,6 +1111,25 @@ inline void emitAddMemImm32Raw(CodeBuffer& buf, X64Reg base, int32_t disp, int32
     if (b == 4) buf.emit8(0x24);
     buf.emit32(static_cast<uint32_t>(disp));
     buf.emit32(static_cast<uint32_t>(imm));
+}
+
+inline void emitLoadIndexedByteRaw(CodeBuffer& buf, X64Reg dst, X64Reg base, X64Reg index) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    bool ih = static_cast<uint8_t>(index) >= 8;
+    buf.emit8(0x40 | (dh ? 0x04 : 0) | (ih ? 0x02 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x0F); buf.emit8(0xB6);
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    uint8_t d = static_cast<uint8_t>(dst) & 0x7;
+    uint8_t i = static_cast<uint8_t>(index) & 0x7;
+    if (b == 5) {
+        buf.emit8(0x44 | (d << 3));
+        buf.emit8(static_cast<uint8_t>((i << 3) | b));
+        buf.emit8(0x00);
+    } else {
+        buf.emit8(0x04 | (d << 3));
+        buf.emit8(static_cast<uint8_t>((i << 3) | b));
+    }
 }
 
 inline void emitFloatComparison(CodeBuffer& buf, BinaryOp op, X64Reg dstReg) {

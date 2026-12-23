@@ -220,6 +220,18 @@ extern "C" void* jit_string_char_at(void* strPtr, int64_t index) {
     return newStrPtr;
 }
 
+extern "C" int64_t jit_string_byte_sum(void* strPtr, int64_t start, int64_t end) {
+    if (!strPtr || end <= start || start < 0) return 0;
+    JITString* str = jit_string_from_data_checked(strPtr);
+    if (!str) return 0;
+    if (end > str->length) end = str->length;
+    int64_t sum = 0;
+    for (int64_t i = start; i < end; ++i) {
+        sum += static_cast<unsigned char>(str->data[i]);
+    }
+    return sum;
+}
+
 extern "C" int64_t jit_string_char_code_at(void* strPtr, int64_t index) {
     JITExecutionGuard guard;
     if (!strPtr) return -1;

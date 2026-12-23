@@ -131,7 +131,7 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
         if (isMod) emitXorReg(buf, result.valueReg);
         return;
     }
-    const X64Reg scratchRegs[] = {X64Reg::RAX, X64Reg::RCX, X64Reg::RDX};
+    const X64Reg scratchRegs[] = {X64Reg::RAX, X64Reg::RDX, X64Reg::R8};
     std::vector<X64Reg> saved;
     for (X64Reg reg : scratchRegs) {
         if (reg != result.valueReg && regInUse[static_cast<int>(reg)]) {
@@ -139,9 +139,13 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
             saved.push_back(reg);
         }
     }
-    emitMovRegRegRaw(buf, X64Reg::RCX, result.valueReg);
-    emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RCX);
-    emitTestReg64(buf, X64Reg::RAX);
+    if (result.valueReg != X64Reg::R8) {
+        emitMovRegRegRaw(buf, X64Reg::R8, result.valueReg);
+    }
+    if (result.valueReg != X64Reg::RAX) {
+        emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
+    }
+    emitTestReg64Raw(buf, X64Reg::RAX);
     buf.emit8(0x0F); buf.emit8(0x88); // js slow negative path
     size_t slowPatch = buf.getOffset();
     buf.emit32(0);
@@ -170,7 +174,7 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
         } else {
             buf.emit8(0x48); buf.emit8(0x69); buf.emit8(0xD2); // imul rdx, rdx, imm32
             buf.emit32(static_cast<uint32_t>(d));
-            emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RCX);
+            emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
             buf.emit8(0x48); buf.emit8(0x29); buf.emit8(0xD0); // sub rax, rdx
         }
     }
@@ -180,11 +184,14 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
 
     size_t slowStart = buf.getOffset();
     buf.patch32(slowPatch, static_cast<uint32_t>(slowStart - (slowPatch + 4)));
-    emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RCX);
-    emitLoadImm32Or64(buf, X64Reg::RDX, d);
+    bool saveRcx = regInUse[static_cast<int>(X64Reg::RCX)] && result.valueReg != X64Reg::RCX;
+    if (saveRcx) emitPushRegRaw(buf, X64Reg::RCX);
+    emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
+    emitLoadImm32Or64(buf, X64Reg::RCX, d);
     buf.emit8(0x48); buf.emit8(0x99); // cqo
-    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xFA); // idiv rdx
+    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xF9); // idiv rcx
     if (isMod) emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RDX);
+    if (saveRcx) emitPopRegRaw(buf, X64Reg::RCX);
 
     size_t doneStart = buf.getOffset();
     buf.patch32(doneJump, static_cast<uint32_t>(doneStart - (doneJump + 4)));
@@ -3238,6 +3245,71 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             
                             if (node.children.size() < (size_t)requiredArgs) {
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' with invalid arguments on module 'string'");
+                            }
+                            if (memberName == "charCodeAt" || memberName == "CharCodeAt") {
+                                int32_t strValSlot = allocateStackSlot();
+                                int32_t strTypeSlot = allocateStackSlot();
+                                JITValue strVal = compileExpr(ast, node.children[0]);
+                                emitStoreDisp32(buf, X64Reg::RBP, strValSlot, strVal.valueReg);
+                                emitStoreDisp32(buf, X64Reg::RBP, strTypeSlot, strVal.typeReg);
+                                freeReg(strVal.valueReg);
+                                freeReg(strVal.typeReg);
+                                int32_t idxValSlot = allocateStackSlot();
+                                int32_t idxTypeSlot = allocateStackSlot();
+                                JITValue idxVal = compileExpr(ast, node.children[1]);
+                                emitStoreDisp32(buf, X64Reg::RBP, idxValSlot, idxVal.valueReg);
+                                emitStoreDisp32(buf, X64Reg::RBP, idxTypeSlot, idxVal.typeReg);
+                                freeReg(idxVal.valueReg);
+                                freeReg(idxVal.typeReg);
+                                X64Reg baseReg = allocateReg();
+                                X64Reg idxReg = allocateReg();
+                                X64Reg tmpReg = allocateReg();
+                                X64Reg dst = allocateReg();
+                                X64Reg dstType = allocateReg();
+                                std::vector<size_t> slowJumps;
+                                auto ccJmp = [&](uint8_t opcode) {
+                                    buf.emit8(0x0F); buf.emit8(opcode);
+                                    slowJumps.push_back(buf.getOffset()); buf.emit32(0);
+                                };
+                                emitLoadDisp32(buf, baseReg, X64Reg::RBP, strValSlot);
+                                emitLoadDisp32(buf, tmpReg, X64Reg::RBP, strTypeSlot);
+                                emitCmpRegImm32Raw(buf, tmpReg, 4);
+                                ccJmp(0x85);
+                                emitTestReg64Raw(buf, baseReg);
+                                ccJmp(0x84);
+                                emitLoadDisp32(buf, idxReg, X64Reg::RBP, idxValSlot);
+                                emitLoadDisp32(buf, tmpReg, X64Reg::RBP, idxTypeSlot);
+                                emitCmpRegImm32Raw(buf, tmpReg, 0);
+                                ccJmp(0x85);
+                                emitTestReg64Raw(buf, idxReg);
+                                ccJmp(0x88);
+                                emitLoadDisp32Raw(buf, tmpReg, baseReg, -8);
+                                emitCmpRegReg64Raw(buf, idxReg, tmpReg);
+                                ccJmp(0x8D);
+                                emitLoadIndexedByteRaw(buf, dst, baseReg, idxReg);
+                                emitXorReg(buf, dstType);
+                                buf.emit8(0xE9);
+                                size_t fastDoneJump = buf.getOffset(); buf.emit32(0);
+                                size_t slowStart = buf.getOffset();
+                                for (size_t p : slowJumps) {
+                                    buf.patch32(p, static_cast<uint32_t>(slowStart - (p + 4)));
+                                }
+                                JITValue slowRes = emitNativeCall(
+                                    reinterpret_cast<uint64_t>(jit_string_char_code_at),
+                                    {strValSlot, idxValSlot}, 0);
+                                emitMovRegRegRaw(buf, dst, slowRes.valueReg);
+                                emitXorReg(buf, dstType);
+                                freeReg(slowRes.valueReg);
+                                freeReg(slowRes.typeReg);
+                                size_t allDone = buf.getOffset();
+                                buf.patch32(fastDoneJump, static_cast<uint32_t>(allDone - (fastDoneJump + 4)));
+                                freeReg(baseReg);
+                                freeReg(idxReg);
+                                freeReg(tmpReg);
+                                JITValue result;
+                                result.valueReg = dst;
+                                result.typeReg = dstType;
+                                return result;
                             }
 
                             auto slots = evalArgsToSlots(node.children);
