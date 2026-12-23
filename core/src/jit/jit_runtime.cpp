@@ -705,7 +705,24 @@ extern "C" void* jit_value_to_string(int64_t val, int64_t type) {
         return reinterpret_cast<void*>(static_cast<intptr_t>(val));
     }
     void* result = nullptr;
-    {
+    if (type == 0) {
+        char digits[24];
+        size_t pos = sizeof(digits);
+        bool negative = val < 0;
+        uint64_t magnitude = negative ? (~static_cast<uint64_t>(val) + 1ULL)
+                                      : static_cast<uint64_t>(val);
+        do {
+            digits[--pos] = static_cast<char>('0' + (magnitude % 10));
+            magnitude /= 10;
+        } while (magnitude != 0);
+        if (negative && pos > 0) digits[--pos] = '-';
+        result = jit_try_alloc_string_copy(digits + pos, sizeof(digits) - pos);
+    } else if (type == 2) {
+        const char* text = val ? "true" : "false";
+        result = jit_try_alloc_string_copy(text, std::strlen(text));
+    } else if (type == 3) {
+        result = jit_try_alloc_string_copy("nil", 3);
+    } else {
         std::string out;
         std::unordered_set<uint64_t> active;
         appendTypedText(val, type, out, 0, active);
@@ -1551,14 +1568,6 @@ static uint32_t jit_string_hash_cached(const JITString* s) {
     return cached;
 }
 
-static uint64_t jit_mix64(uint64_t x) {
-    x ^= x >> 30;
-    x *= 0xBF58476D1CE4E5B9ULL;
-    x ^= x >> 27;
-    x *= 0x94D049BB133111EBULL;
-    return x ^ (x >> 31);
-}
-
 static bool jit_is_numeric_key_type(int64_t type) {
     return type == 0 || type == 1 || type == 2;
 }
@@ -1580,19 +1589,7 @@ static uint64_t jit_hash_key_typed(int64_t key, int64_t keyType) {
             static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(key))) - offsetof(JITString, data));
         return static_cast<uint64_t>(jit_string_hash_cached(s));
     }
-    if (jit_is_numeric_key_type(keyType)) {
-        double d = jit_numeric_key_double(key, keyType);
-        uint64_t bits = 0;
-        if (std::isnan(d)) {
-            bits = 0x7FF8000000000000ULL;
-        } else {
-            std::memcpy(&bits, &d, sizeof(bits));
-        }
-        return jit_mix64(bits ^ 0x517CC1B727220A95ULL);
-    }
-    uint64_t combined = static_cast<uint64_t>(key) ^
-        (static_cast<uint64_t>(static_cast<uint8_t>(keyType)) * 0x9E3779B97F4A7C15ULL);
-    return jit_mix64(combined);
+    return jitMapHashNonStringKey(key, keyType);
 }
 
 static bool jit_keys_equal_typed(int64_t a, int64_t aType, int64_t b, int64_t bType) {

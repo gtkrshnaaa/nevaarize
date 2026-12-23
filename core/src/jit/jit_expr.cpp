@@ -69,6 +69,59 @@ inline void emitLoadImm32Or64(CodeBuffer& buf, X64Reg reg, uint64_t value) {
     }
 }
 
+inline void emitCmpRegReg64(CodeBuffer& buf, X64Reg a, X64Reg b) {
+    bool ah = static_cast<uint8_t>(a) >= 8;
+    bool bh = static_cast<uint8_t>(b) >= 8;
+    buf.emit8(0x48 | (bh ? 0x04 : 0) | (ah ? 0x01 : 0));
+    buf.emit8(0x39);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(b) & 0x7) << 3) | (static_cast<uint8_t>(a) & 0x7));
+}
+
+inline void emitTestReg64(CodeBuffer& buf, X64Reg reg) {
+    bool h = static_cast<uint8_t>(reg) >= 8;
+    buf.emit8(0x48 | (h ? 0x05 : 0));
+    buf.emit8(0x85);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(reg) & 0x7) << 3) | (static_cast<uint8_t>(reg) & 0x7));
+}
+
+inline void emitCmpRegImm32SignExt(CodeBuffer& buf, X64Reg reg, int32_t imm) {
+    bool high = static_cast<uint8_t>(reg) >= 8;
+    if (high) buf.emit8(0x49);
+    else buf.emit8(0x48);
+    buf.emit8(0x81);
+    buf.emit8(static_cast<uint8_t>(0xF8 | (static_cast<uint8_t>(reg) & 0x7)));
+    buf.emit32(static_cast<uint32_t>(imm));
+}
+
+inline void emitLoadIndexedLoad(CodeBuffer& buf, X64Reg dst, X64Reg base, X64Reg index,
+                                int scaleShift, bool signExtend32) {
+    uint8_t d = static_cast<uint8_t>(dst) & 0x7;
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    uint8_t i = static_cast<uint8_t>(index) & 0x7;
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    bool ih = static_cast<uint8_t>(index) >= 8;
+    buf.emit8(0x48 | (dh ? 0x04 : 0) | (ih ? 0x02 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(signExtend32 ? 0x63 : 0x8B);
+    if (b == 5) {
+        buf.emit8(0x44 | ((d) << 3));
+        buf.emit8(static_cast<uint8_t>((scaleShift << 6) | (i << 3) | b));
+        buf.emit8(0x00);
+    } else {
+        buf.emit8(0x04 | ((d) << 3));
+        buf.emit8(static_cast<uint8_t>((scaleShift << 6) | (i << 3) | b));
+    }
+}
+
+inline void emitLoadDisp8_32(CodeBuffer& buf, X64Reg dst, X64Reg base, int8_t disp) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    buf.emit8(0x40 | (dh ? 0x04 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x8B);
+    buf.emit8(0x40 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(base) & 0x7));
+    buf.emit8(static_cast<uint8_t>(disp));
+}
+
 // Emit exact signed 64-bit division or modulo by a safe positive constant.
 // Nonnegative dividends use branchless multiplicative strength reduction;
 // negative dividends take an inline IDIV slow path to preserve signed semantics.
@@ -78,7 +131,7 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
         if (isMod) emitXorReg(buf, result.valueReg);
         return;
     }
-    const X64Reg scratchRegs[] = {X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::R8};
+    const X64Reg scratchRegs[] = {X64Reg::RAX, X64Reg::RCX, X64Reg::RDX};
     std::vector<X64Reg> saved;
     for (X64Reg reg : scratchRegs) {
         if (reg != result.valueReg && regInUse[static_cast<int>(reg)]) {
@@ -86,9 +139,9 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
             saved.push_back(reg);
         }
     }
-    emitMovRegRegRaw(buf, X64Reg::R8, result.valueReg);
-    emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
-    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0); // test rax, rax
+    emitMovRegRegRaw(buf, X64Reg::RCX, result.valueReg);
+    emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RCX);
+    emitTestReg64(buf, X64Reg::RAX);
     buf.emit8(0x0F); buf.emit8(0x88); // js slow negative path
     size_t slowPatch = buf.getOffset();
     buf.emit32(0);
@@ -97,32 +150,28 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
     bool powerOfTwo = (d & (d - 1)) == 0;
     if (powerOfTwo) {
         int shift = __builtin_ctzll(d);
-        emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
         if (!isMod) {
             buf.emit8(0x48); buf.emit8(0xC1); buf.emit8(0xE8);
-            buf.emit8(static_cast<uint8_t>(shift));
+            buf.emit8(static_cast<uint8_t>(shift)); // shr rax, shift
         } else {
-            emitLoadImm32Or64(buf, X64Reg::RCX, d - 1);
-            buf.emit8(0x48); buf.emit8(0x21); buf.emit8(0xC8); // and rax, rcx
+            emitLoadImm32Or64(buf, X64Reg::RDX, d - 1);
+            buf.emit8(0x48); buf.emit8(0x21); buf.emit8(0xD0); // and rax, rdx
         }
     } else {
         int shift = 63 - __builtin_clzll(d);
         unsigned __int128 numerator = static_cast<unsigned __int128>(1) << (64 + shift);
         uint64_t magic = static_cast<uint64_t>(numerator / d + 1);
-        emitLoadImm32Or64(buf, X64Reg::RCX, magic);
-        emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
-        buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xE1); // mul rcx
+        emitLoadImm32Or64(buf, X64Reg::RDX, magic);
+        buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xE2); // mul rdx -> rdx:rax
         buf.emit8(0x48); buf.emit8(0xC1); buf.emit8(0xEA);
         buf.emit8(static_cast<uint8_t>(shift)); // shr rdx, shift
         if (!isMod) {
             emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RDX);
         } else {
-            emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RDX);
-            emitLoadImm32Or64(buf, X64Reg::RCX, d);
-            buf.emit8(0x48); buf.emit8(0x0F); buf.emit8(0xAF); buf.emit8(0xC1); // imul rax, rcx
-            emitMovRegRegRaw(buf, X64Reg::RDX, X64Reg::R8);
-            buf.emit8(0x48); buf.emit8(0x29); buf.emit8(0xC2); // sub rdx, rax
-            emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RDX);
+            buf.emit8(0x48); buf.emit8(0x69); buf.emit8(0xD2); // imul rdx, rdx, imm32
+            buf.emit32(static_cast<uint32_t>(d));
+            emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RCX);
+            buf.emit8(0x48); buf.emit8(0x29); buf.emit8(0xD0); // sub rax, rdx
         }
     }
     buf.emit8(0xE9);
@@ -131,10 +180,10 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
 
     size_t slowStart = buf.getOffset();
     buf.patch32(slowPatch, static_cast<uint32_t>(slowStart - (slowPatch + 4)));
-    emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
-    emitLoadImm32Or64(buf, X64Reg::RCX, d);
+    emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RCX);
+    emitLoadImm32Or64(buf, X64Reg::RDX, d);
     buf.emit8(0x48); buf.emit8(0x99); // cqo
-    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xF9); // idiv rcx
+    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xFA); // idiv rdx
     if (isMod) emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RDX);
 
     size_t doneStart = buf.getOffset();
@@ -5459,6 +5508,22 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     return result;
                 }
                 
+                if (memberName == "reserve" || memberName == "Reserve") {
+                    if (node.children.empty()) return objVal;
+                    int32_t objSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                    freeReg(objVal.valueReg);
+                    freeReg(objVal.typeReg);
+                    JITValue argVal = compileExpr(ast, node.children[0]);
+                    int32_t argValSlot = allocateStackSlot();
+                    int32_t argTypeSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, argValSlot, argVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, argTypeSlot, argVal.typeReg);
+                    freeReg(argVal.valueReg);
+                    freeReg(argVal.typeReg);
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_map_reserve),
+                                          {objSlot, argValSlot, argTypeSlot}, 6);
+                }
                 if (memberName == "has") {
                     // map.has(key)
                     if (node.children.empty()) return objVal;
@@ -5631,6 +5696,40 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     return result;
                 }
                 
+                if (memberName == "addScalar" || memberName == "AddScalar" ||
+                    memberName == "mulAdd" || memberName == "MulAdd" || memberName == "affine") {
+                    if (!node.children.empty()) {
+                        int32_t objSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                        freeReg(objVal.valueReg);
+                        freeReg(objVal.typeReg);
+                        bool isMulAdd = memberName == "mulAdd" || memberName == "MulAdd" || memberName == "affine";
+                        JITValue argVal = compileExpr(ast, node.children[0]);
+                        int32_t argValSlot = allocateStackSlot();
+                        int32_t argTypeSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, argValSlot, argVal.valueReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, argTypeSlot, argVal.typeReg);
+                        freeReg(argVal.valueReg);
+                        freeReg(argVal.typeReg);
+                        if (!isMulAdd) {
+                            return emitNativeCall(reinterpret_cast<uint64_t>(jit_simd_add_scalar),
+                                                  {objSlot, argValSlot, argTypeSlot}, 5);
+                        }
+                        if (node.children.size() < 2) {
+                            return objVal;
+                        }
+                        JITValue addVal = compileExpr(ast, node.children[1]);
+                        int32_t addValSlot = allocateStackSlot();
+                        int32_t addTypeSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, addValSlot, addVal.valueReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, addTypeSlot, addVal.typeReg);
+                        freeReg(addVal.valueReg);
+                        freeReg(addVal.typeReg);
+                        return emitNativeCall(reinterpret_cast<uint64_t>(jit_simd_mul_add),
+                                              {objSlot, argValSlot, argTypeSlot, addValSlot, addTypeSlot}, 5);
+                    }
+                }
+
                 if (memberName == "dot" || memberName == "add" || memberName == "sub" || memberName == "mul" || memberName == "scale") {
                     if (!node.children.empty()) {
                         int32_t objSlot = allocateStackSlot();
@@ -6090,6 +6189,180 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         case NodeType::INDEX_ACCESS: {
             // map/array[index] - load element dynamically based on type
             CodeBuffer& buf = codegen.getCode();
+            if (!disableOptimizations && node.left != INVALID_NODE && node.right != INVALID_NODE) {
+                const ASTNode& fastLeft = ast.get(node.left);
+                if (fastLeft.type == NodeType::IDENTIFIER && variables.count(fastLeft.name) &&
+                    !variables[fastLeft.name].isXMMRegister && isStaticInt(ast, node.right)) {
+                    VarLocation arrLoc = variables[fastLeft.name];
+                    JITValue idxVal = compileExpr(ast, node.right);
+                    X64Reg idxReg = idxVal.valueReg;
+                    if (idxVal.typeReg != X64Reg::RSP) freeReg(idxVal.typeReg);
+                    X64Reg baseReg = allocateReg();
+                    X64Reg typeReg = allocateReg();
+                    if (arrLoc.isRegister) {
+                        emitMovRegRegRaw(buf, baseReg, arrLoc.reg);
+                    } else {
+                        emitLoadDisp32(buf, baseReg, X64Reg::RBP, arrLoc.stackOffset);
+                    }
+                    emitLoadDisp32(buf, typeReg, X64Reg::RBP, arrLoc.stackOffset + 8);
+                    std::vector<size_t> fastSlowJumps;
+                    auto fastJmp = [&](uint8_t opcode) {
+                        buf.emit8(0x0F); buf.emit8(opcode);
+                        fastSlowJumps.push_back(buf.getOffset());
+                        buf.emit32(0);
+                    };
+                    // Require array type, non-null pointer, nonnegative index, valid size and integer elements.
+                    emitCmpRegImm32SignExt(buf, typeReg, 5);
+                    fastJmp(0x85); // jne slow
+                    emitTestReg64(buf, baseReg);
+                    fastJmp(0x84); // jz slow
+                    emitTestReg64(buf, idxReg);
+                    fastJmp(0x88); // js slow
+                    emitLoadDisp32(buf, typeReg, baseReg, -8);
+                    emitTestReg64(buf, typeReg);
+                    fastJmp(0x88); // js slow forwarded
+                    emitCmpRegReg64(buf, idxReg, typeReg);
+                    fastJmp(0x8D); // jge slow
+                    emitLoadDisp8_32(buf, typeReg, baseReg, -20);
+                    emitCmpRegImm32SignExt(buf, typeReg, 254);
+                    buf.emit8(0x0F); buf.emit8(0x84);
+                    size_t fastPackedJump = buf.getOffset(); buf.emit32(0);
+                    emitTestReg64(buf, typeReg);
+                    fastJmp(0x85); // jne slow
+                    emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 3, false);
+                    buf.emit8(0xE9);
+                    size_t fastLoadDone = buf.getOffset(); buf.emit32(0);
+                    size_t fastPacked = buf.getOffset();
+                    buf.patch32(fastPackedJump, static_cast<uint32_t>(fastPacked - (fastPackedJump + 4)));
+                    emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 2, true);
+                    size_t fastLoadDonePos = buf.getOffset();
+                    buf.patch32(fastLoadDone, static_cast<uint32_t>(fastLoadDonePos - (fastLoadDone + 4)));
+                    emitLoadImm32Or64(buf, typeReg, 0);
+                    buf.emit8(0xE9);
+                    size_t fastDoneJump = buf.getOffset(); buf.emit32(0);
+
+                    size_t slowStart = buf.getOffset();
+                    for (size_t patch : fastSlowJumps) {
+                        buf.patch32(patch, static_cast<uint32_t>(slowStart - (patch + 4)));
+                    }
+                    // Slow path keeps the same live registers and dispatches via runtime helpers.
+                    int32_t slowArrSlot = allocateStackSlot();
+                    int32_t slowIdxSlot = allocateStackSlot();
+                    int32_t slowIdxTypeSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, slowArrSlot, baseReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, slowIdxSlot, idxReg);
+                    buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+                    buf.emit32(static_cast<uint32_t>(slowIdxTypeSlot));
+                    buf.emit32(0);
+                    emitLoadDisp32(buf, typeReg, X64Reg::RBP, arrLoc.stackOffset + 8);
+                    emitCmpRegImm32SignExt(buf, typeReg, 6);
+                    buf.emit8(0x0F); buf.emit8(0x84);
+                    size_t mapBranchPatch = buf.getOffset(); buf.emit32(0);
+                    emitCmpRegImm32SignExt(buf, typeReg, 5);
+                    buf.emit8(0x0F); buf.emit8(0x85);
+                    size_t errBranchPatch = buf.getOffset(); buf.emit32(0);
+                    JITValue arrayRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_array_get),
+                                                       {slowArrSlot, slowIdxSlot}, -1);
+                    emitMovRegRegRaw(buf, baseReg, arrayRes.valueReg);
+                    emitMovRegRegRaw(buf, typeReg, arrayRes.typeReg);
+                    freeReg(arrayRes.valueReg);
+                    freeReg(arrayRes.typeReg);
+                    buf.emit8(0xE9);
+                    size_t arrayDoneJump = buf.getOffset(); buf.emit32(0);
+                    size_t errTarget = buf.getOffset();
+                    buf.patch32(errBranchPatch, static_cast<uint32_t>(errTarget - (errBranchPatch + 4)));
+                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_raise_index_access_error));
+                    buf.emit8(0xFF); buf.emit8(0xD0);
+                    size_t mapTarget = buf.getOffset();
+                    buf.patch32(mapBranchPatch, static_cast<uint32_t>(mapTarget - (mapBranchPatch + 4)));
+                    std::vector<size_t> mapFastDoneJumps;
+                    {
+                        X64Reg slotReg = allocateReg();
+                        X64Reg tmpReg = allocateReg();
+                        X64Reg countReg = allocateReg();
+                        std::vector<size_t> mapFallbackJumps;
+                        auto mapJcc = [&](uint8_t opcode) {
+                            buf.emit8(0x0F); buf.emit8(opcode);
+                            mapFallbackJumps.push_back(buf.getOffset());
+                            buf.emit32(0);
+                        };
+                        emitTestReg64Raw(buf, baseReg);
+                        mapJcc(0x84);
+                        emitLoadDisp32(buf, slotReg, baseReg, -8);
+                        emitTestReg64Raw(buf, slotReg);
+                        mapJcc(0x88);
+                        emitLoadDisp32(buf, typeReg, baseReg, -16);
+                        emitCmpRegImm32Raw(buf, typeReg, 0);
+                        mapJcc(0x8E);
+                        emitMovRegRegRaw(buf, countReg, typeReg);
+                        emitAddRegImm32Raw(buf, typeReg, -1);
+                        emitMovRegRegRaw(buf, slotReg, idxReg);
+                        emitAndRegReg64Raw(buf, slotReg, typeReg);
+                        size_t probeStart = buf.getOffset();
+                        emitImulRegRegImm8Raw(buf, tmpReg, slotReg, 24);
+                        emitAddRegReg64Raw(buf, tmpReg, baseReg);
+                        emitCmpMemImm8Raw(buf, tmpReg, 16, 0);
+                        buf.emit8(0x0F); buf.emit8(0x84);
+                        size_t notFoundPatch = buf.getOffset(); buf.emit32(0);
+                        emitCmpMemImm8Raw(buf, tmpReg, 16, 1);
+                        buf.emit8(0x0F); buf.emit8(0x85);
+                        size_t nextProbePatch = buf.getOffset(); buf.emit32(0);
+                        emitCmpMemImm8Raw(buf, tmpReg, 17, 0);
+                        mapJcc(0x85);
+                        emitCmpMemReg64Raw(buf, tmpReg, 0, idxReg);
+                        buf.emit8(0x0F); buf.emit8(0x84);
+                        size_t foundPatch = buf.getOffset(); buf.emit32(0);
+                        size_t nextProbe = buf.getOffset();
+                        buf.patch32(nextProbePatch, static_cast<uint32_t>(nextProbe - (nextProbePatch + 4)));
+                        emitAddRegImm32Raw(buf, slotReg, 1);
+                        emitAndRegReg64Raw(buf, slotReg, typeReg);
+                        emitAddRegImm32Raw(buf, countReg, -1);
+                        emitTestReg64Raw(buf, countReg);
+                        mapJcc(0x84);
+                        buf.emit8(0xE9);
+                        int32_t backProbe = static_cast<int32_t>(probeStart - (buf.getOffset() + 4));
+                        buf.emit32(static_cast<uint32_t>(backProbe));
+                        size_t notFound = buf.getOffset();
+                        buf.patch32(notFoundPatch, static_cast<uint32_t>(notFound - (notFoundPatch + 4)));
+                        emitXorReg(buf, baseReg);
+                        emitXorReg(buf, typeReg);
+                        buf.emit8(0xE9);
+                        mapFastDoneJumps.push_back(buf.getOffset()); buf.emit32(0);
+                        size_t found = buf.getOffset();
+                        buf.patch32(foundPatch, static_cast<uint32_t>(found - (foundPatch + 4)));
+                        emitLoadDisp32(buf, baseReg, tmpReg, 8);
+                        emitMovzxMem8Raw(buf, typeReg, tmpReg, 18);
+                        buf.emit8(0xE9);
+                        mapFastDoneJumps.push_back(buf.getOffset()); buf.emit32(0);
+                        size_t mapSlow = buf.getOffset();
+                        for (size_t patch : mapFallbackJumps) {
+                            buf.patch32(patch, static_cast<uint32_t>(mapSlow - (patch + 4)));
+                        }
+                        freeReg(slotReg);
+                        freeReg(tmpReg);
+                        freeReg(countReg);
+                        JITValue mapRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_map_get_key_typed),
+                                                         {slowArrSlot, slowIdxSlot, slowIdxTypeSlot}, -1);
+                        emitMovRegRegRaw(buf, baseReg, mapRes.valueReg);
+                        emitMovRegRegRaw(buf, typeReg, mapRes.typeReg);
+                        freeReg(mapRes.valueReg);
+                        freeReg(mapRes.typeReg);
+                        size_t mapDone = buf.getOffset();
+                        for (size_t p : mapFastDoneJumps) {
+                            buf.patch32(p, static_cast<uint32_t>(mapDone - (p + 4)));
+                        }
+                    }
+                    size_t allDone = buf.getOffset();
+                    buf.patch32(fastDoneJump, static_cast<uint32_t>(allDone - (fastDoneJump + 4)));
+                    buf.patch32(arrayDoneJump, static_cast<uint32_t>(allDone - (arrayDoneJump + 4)));
+                    freeReg(idxReg);
+                    JITValue fastResult;
+                    fastResult.valueReg = baseReg;
+                    fastResult.typeReg = typeReg;
+                    return fastResult;
+                }
+            }
             bool fastLiteralStringKey = false;
             uint64_t fastKeyPtrValue = 0;
             uint32_t fastKeyHashValue = 0;

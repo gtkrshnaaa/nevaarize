@@ -112,6 +112,64 @@ NVA_AVX2_TARGET static int64_t vecSum_i64_avx2(const int64_t* a, size_t n) {
     for (; i < n; ++i) sum += a[i];
     return sum;
 }
+NVA_AVX2_TARGET static int64_t vecSum_i32_avx2(const int32_t* a, size_t n) {
+    __m256i vsum = _mm256_setzero_si256();
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) {
+        __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i));
+        __m256i e = _mm256_cvtepi32_epi64(v);
+        vsum = _mm256_add_epi64(vsum, e);
+    }
+    alignas(32) int64_t temp[4];
+    _mm256_store_si256(reinterpret_cast<__m256i*>(temp), vsum);
+    int64_t sum = temp[0] + temp[1] + temp[2] + temp[3];
+    for (; i < n; ++i) sum += static_cast<int64_t>(a[i]);
+    return sum;
+}
+NVA_AVX2_TARGET static void vecMulAdd_i32_to_i64_avx2(const int32_t* a, int64_t mul,
+                                                       int64_t add, int64_t* dst, size_t n) {
+    __m256i vmul = _mm256_set1_epi64x(mul);
+    __m256i vadd = _mm256_set1_epi64x(add);
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        __m128i v0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i));
+        __m128i v1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i + 4));
+        __m256i e0 = _mm256_cvtepi32_epi64(v0);
+        __m256i e1 = _mm256_cvtepi32_epi64(v1);
+        __m256i r0 = _mm256_add_epi64(_mm256_mul_epi32(e0, vmul), vadd);
+        __m256i r1 = _mm256_add_epi64(_mm256_mul_epi32(e1, vmul), vadd);
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst + i), r0);
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst + i + 4), r1);
+    }
+    for (; i < n; ++i) dst[i] = static_cast<int64_t>(a[i]) * mul + add;
+}
+NVA_AVX2_TARGET static bool vecMulAdd_i32_to_i32_checked_avx2(const int32_t* a, int64_t mul,
+                                                               int64_t add, int32_t* dst, size_t n) {
+    __m256i vmul = _mm256_set1_epi64x(mul);
+    __m256i vadd = _mm256_set1_epi64x(add);
+    __m256i vmax = _mm256_set1_epi64x(INT32_MAX);
+    __m256i vmin = _mm256_set1_epi64x(INT32_MIN);
+    __m256i over = _mm256_setzero_si256();
+    __m256i permIdx = _mm256_setr_epi32(0, 2, 4, 6, 0, 0, 0, 0);
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) {
+        __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i));
+        __m256i e = _mm256_cvtepi32_epi64(v);
+        __m256i r = _mm256_add_epi64(_mm256_mul_epi32(e, vmul), vadd);
+        __m256i hi = _mm256_cmpgt_epi64(r, vmax);
+        __m256i lo = _mm256_cmpgt_epi64(vmin, r);
+        over = _mm256_or_si256(over, _mm256_or_si256(hi, lo));
+        __m256i p = _mm256_permutevar8x32_epi32(r, permIdx);
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), _mm256_castsi256_si128(p));
+    }
+    if (_mm256_movemask_pd(_mm256_castsi256_pd(over)) != 0) return false;
+    for (; i < n; ++i) {
+        int64_t value = static_cast<int64_t>(a[i]) * mul + add;
+        if (value < INT32_MIN || value > INT32_MAX) return false;
+        dst[i] = static_cast<int32_t>(value);
+    }
+    return true;
+}
 NVA_AVX2_TARGET static float vecDot_f32_avx2(const float* a, const float* b, size_t n) {
     __m256 vsum = _mm256_setzero_ps();
     size_t i = 0;
@@ -707,6 +765,43 @@ void vecTanh_f32(float* dst, const float* src, size_t n) {
 // ============================================================================
 // SIMD Sum Loop - TRUE SIMD for integer loops
 // ============================================================================
+
+int64_t vecSum_i32(const int32_t* a, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2)) return vecSum_i32_avx2(a, n);
+#endif
+    int64_t sum = 0;
+    for (size_t i = 0; i < n; ++i) sum += static_cast<int64_t>(a[i]);
+    return sum;
+}
+
+void vecMulAdd_i32_to_i64(const int32_t* a, int64_t mul, int64_t add,
+                          int64_t* dst, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2) && mul >= INT32_MIN && mul <= INT32_MAX) {
+        vecMulAdd_i32_to_i64_avx2(a, mul, add, dst, n);
+        return;
+    }
+#endif
+    for (size_t i = 0; i < n; ++i) {
+        dst[i] = static_cast<int64_t>(a[i]) * mul + add;
+    }
+}
+
+bool vecMulAdd_i32_to_i32_checked(const int32_t* a, int64_t mul, int64_t add,
+                                  int32_t* dst, size_t n) {
+#if defined(__x86_64__)
+    if (hasSIMD(SIMDLevel::AVX2) && mul >= INT32_MIN && mul <= INT32_MAX) {
+        return vecMulAdd_i32_to_i32_checked_avx2(a, mul, add, dst, n);
+    }
+#endif
+    for (size_t i = 0; i < n; ++i) {
+        int64_t value = static_cast<int64_t>(a[i]) * mul + add;
+        if (value < INT32_MIN || value > INT32_MAX) return false;
+        dst[i] = static_cast<int32_t>(value);
+    }
+    return true;
+}
 
 int64_t simdSumLoop(int64_t n) {
 #if defined(__AVX2__)

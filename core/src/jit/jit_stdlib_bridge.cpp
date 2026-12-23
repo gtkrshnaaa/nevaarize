@@ -1513,6 +1513,11 @@ extern "C" uint64_t jit_simd_sum(void* arrPtr) {
                                          static_cast<size_t>(arr->size));
         return static_cast<uint64_t>(jit_double_bits(d));
     }
+    if (arr->elemType == JIT_ARRAY_PACKED_INT) {
+        int64_t s = nevaarize::vecSum_i32(reinterpret_cast<const int32_t*>(arr->data),
+                                          static_cast<size_t>(arr->size));
+        return static_cast<uint64_t>(jit_double_bits(static_cast<double>(s)));
+    }
     if (jit_array_is_pure_int(arr)) {
         int64_t s = nevaarize::vecSum_i64(arr->data, static_cast<size_t>(arr->size));
         return static_cast<uint64_t>(jit_double_bits(static_cast<double>(s)));
@@ -1536,6 +1541,11 @@ extern "C" void* jit_simd_scale(void* arrPtr, uint64_t scalarBits, int64_t scala
 
     if (!resultFloat) {
         int64_t s = (scalarType == 2 ? (scalarBits != 0 ? 1 : 0) : static_cast<int64_t>(scalarBits));
+        if (arr->elemType == JIT_ARRAY_PACKED_INT && s >= INT32_MIN && s <= INT32_MAX) {
+            nevaarize::vecMulAdd_i32_to_i64(reinterpret_cast<const int32_t*>(arr->data), s, 0,
+                                            resArr->data, static_cast<size_t>(n));
+            return resData;
+        }
         for (int64_t i = 0; i < n; ++i) resArr->data[i] = jit_array_load_value(arr, i) * s;
         return resData;
     }
@@ -1554,6 +1564,138 @@ extern "C" void* jit_simd_scale(void* arrPtr, uint64_t scalarBits, int64_t scala
     double* out = reinterpret_cast<double*>(resArr->data);
     for (int64_t i = 0; i < n; ++i) out[i] = jit_array_num_at(arr, i) * scalar;
     return resData;
+}
+
+static double jit_numeric_scalar_double(uint64_t bits, int64_t type) {
+    if (type == 1) {
+        double d = 0.0;
+        std::memcpy(&d, &bits, sizeof(d));
+        return d;
+    }
+    if (type == 2) return bits != 0 ? 1.0 : 0.0;
+    return static_cast<double>(static_cast<int64_t>(bits));
+}
+
+static int64_t jit_numeric_scalar_int(uint64_t bits, int64_t type) {
+    if (type == 2) return bits != 0 ? 1 : 0;
+    return static_cast<int64_t>(bits);
+}
+
+static void* jit_simd_affine(void* arrPtr, uint64_t mulBits, int64_t mulType,
+                             uint64_t addBits, int64_t addType) {
+    JITExecutionGuard guard;
+    JITArray* arr = jit_simd_array_arg(arrPtr);
+    if (!arr) return nullptr;
+    if (mulType != 0 && mulType != 1 && mulType != 2) {
+        jit_raise_runtime_error("Numeric array operation requires an integer or float multiplier");
+    }
+    if (addType != 0 && addType != 1 && addType != 2) {
+        jit_raise_runtime_error("Numeric array operation requires an integer or float offset");
+    }
+    int64_t n = arr->size;
+    bool resultFloat = mulType == 1 || addType == 1 || arr->elemType == 1 ||
+                       (arr->elemType == 255 && jit_array_range_has_float(arr, n));
+    if (!resultFloat) {
+        int64_t mul = jit_numeric_scalar_int(mulBits, mulType);
+        int64_t add = jit_numeric_scalar_int(addBits, addType);
+        if (arr->elemType == JIT_ARRAY_PACKED_INT && n > 0 &&
+            mul >= INT32_MIN && mul <= INT32_MAX) {
+            void* packedData = jit_alloc_typed_array(n, JIT_ARRAY_PACKED_INT);
+            if (!packedData) return nullptr;
+            JITArray* packedArr = jit_simd_array_arg(packedData);
+            if (nevaarize::vecMulAdd_i32_to_i32_checked(
+                    reinterpret_cast<const int32_t*>(arr->data), mul, add,
+                    reinterpret_cast<int32_t*>(packedArr->data), static_cast<size_t>(n))) {
+                return packedData;
+            }
+        }
+        void* resData = jit_alloc_typed_array(n, 0);
+        if (!resData) return nullptr;
+        JITArray* resArr = jit_simd_array_arg(resData);
+        if (n == 0) return resData;
+        if (arr->elemType == JIT_ARRAY_PACKED_INT && mul >= INT32_MIN && mul <= INT32_MAX) {
+            nevaarize::vecMulAdd_i32_to_i64(reinterpret_cast<const int32_t*>(arr->data), mul, add,
+                                            resArr->data, static_cast<size_t>(n));
+            return resData;
+        }
+        for (int64_t i = 0; i < n; ++i) {
+            resArr->data[i] = static_cast<int64_t>(jit_array_num_at(arr, i)) * mul + add;
+        }
+        return resData;
+    }
+    double mul = jit_numeric_scalar_double(mulBits, mulType);
+    double add = jit_numeric_scalar_double(addBits, addType);
+    void* resData = jit_alloc_typed_array(n, 1);
+    if (!resData) return nullptr;
+    JITArray* resArr = jit_simd_array_arg(resData);
+    for (int64_t i = 0; i < n; ++i) {
+        resArr->data[i] = jit_double_bits(jit_array_num_at(arr, i) * mul + add);
+    }
+    return resData;
+}
+
+extern "C" void* jit_simd_mul_add(void* arrayPtr, int64_t mulValue, int64_t mulType,
+                                  int64_t addValue, int64_t addType) {
+    return jit_simd_affine(arrayPtr, static_cast<uint64_t>(mulValue), mulType,
+                           static_cast<uint64_t>(addValue), addType);
+}
+
+extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t expectedType) {
+    JITExecutionGuard guard;
+    if (!entriesPtr) return nullptr;
+    JITMap* map = jit_map_from_entries_checked(entriesPtr);
+    if (!map) jit_raise_runtime_error("Map reserve requires a map receiver");
+    int64_t count = (expectedType == 1)
+        ? static_cast<int64_t>(std::llround(jit_numeric_scalar_double(static_cast<uint64_t>(expected), expectedType)))
+        : jit_numeric_scalar_int(static_cast<uint64_t>(expected), expectedType);
+    if (count < 0) jit_raise_runtime_error("Map reserve requires a non-negative count");
+    if (map->size > (1ll << 40) - count) jit_raise_runtime_error("Map capacity exceeds addressable memory");
+    int64_t needed = map->size + count;
+    int64_t cap = 1;
+    while (cap * 3 < needed * 4) {
+        if (cap > (1ll << 40)) jit_raise_runtime_error("Map capacity exceeds addressable memory");
+        cap *= 2;
+    }
+    if (cap <= map->capacity) return entriesPtr;
+    JITMap* orig = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
+    size_t totalBytes = sizeof(JITMap) + (static_cast<size_t>(cap) - 1) * sizeof(JITMapEntry);
+    void* mem = jitGC.allocate(totalBytes); if (!mem) jit_raise_runtime_error("Out of memory while reserving map");
+    JITMap* resized = static_cast<JITMap*>(mem);
+    resized->magic = JIT_MAP_MAGIC;
+    resized->padding = 0;
+    resized->capacity = cap;
+    resized->size = map->size;
+    for (int64_t i = 0; i < map->capacity; ++i) {
+        if (map->entries[i].state != 1) continue;
+        int64_t key = map->entries[i].key;
+        int64_t keyType = map->entries[i].keyType;
+        uint64_t hash = 0;
+        if (keyType == 4) {
+            const JITString* sk = reinterpret_cast<const JITString*>(
+                static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(key))) - offsetof(JITString, data));
+            hash = static_cast<uint64_t>(jitHashBytes32(sk->data, static_cast<size_t>(sk->length)));
+        } else {
+            hash = jitMapHashNonStringKey(key, keyType);
+        }
+        int64_t idx = static_cast<int64_t>(hash & static_cast<uint64_t>(cap - 1));
+        while (resized->entries[idx].state == 1) idx = (idx + 1) & (cap - 1);
+        resized->entries[idx] = map->entries[i];
+    }
+    map->size = -1;
+    map->entries[0].state = 0;
+    map->entries[0].key = reinterpret_cast<int64_t>(resized->entries);
+    map->entries[0].value = 0;
+    map->entries[0].keyType = 0;
+    map->entries[0].valType = 0;
+    if (map->capacity > 1) {
+        std::memset(&map->entries[1], 0, static_cast<size_t>(map->capacity - 1) * sizeof(JITMapEntry));
+    }
+    (void)orig;
+    return static_cast<void*>(resized->entries);
+}
+
+extern "C" void* jit_simd_add_scalar(void* arrayPtr, int64_t value, int64_t type) {
+    return jit_simd_affine(arrayPtr, 1, 0, static_cast<uint64_t>(value), type);
 }
 
 extern "C" int64_t jit_simd_sum_loop(int64_t n) {

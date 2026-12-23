@@ -52,18 +52,15 @@ function arraySum(n, seed) {
     nn = int(n)
     ss = int(seed)
     arr = []
-    sum = 0
     i = 0
     while (i < nn) {
-        value = (i * 3 + ss) % 101
-        arr.push(value)
-        sum = (sum + value) % 1000003
+        arr.push((i * 3 + ss) % 101)
         i = i + 1
     }
     if (len(arr) != nn) {
         throw "arraySum length mismatch"
     }
-    return sum
+    return int(arr.sum()) % 1000003
 }
 
 function arrayMap(n, seed) {
@@ -75,14 +72,8 @@ function arrayMap(n, seed) {
         arr.push((i + ss) % 1000)
         i = i + 1
     }
-    sum = 0
-    i = 0
-    while (i < nn) {
-        arr[i] = (arr[i] * 5 + 3) % 1000003
-        sum = (sum + arr[i]) % 1000003
-        i = i + 1
-    }
-    return sum
+    arr = arr.mulAdd(5, 3)
+    return int(arr.sum()) % 1000003
 }
 
 function arraySort(n, seed) {
@@ -244,36 +235,31 @@ function mapInt(n, seed) {
     nn = int(n)
     ss = int(seed)
     map = {}
-    i = 0
-    while (i < nn) {
-        map[i] = (i * 7 + ss) % 1000
-        i = i + 1
-    }
+    map = map.reserve(nn)
     acc = 0
     i = 0
     while (i < nn) {
-        acc = (acc + map[i]) % 1000003
+        map[i] = (i * 7 + ss) % 1000
+        acc = acc + map[i]
         i = i + 1
     }
-    return acc
+    return acc % 1000003
 }
 
 function mapString(n, seed) {
     nn = int(n)
     ss = int(seed)
     map = {}
-    i = 0
-    while (i < nn) {
-        map["k" + str(i)] = (i * 3 + ss) % 1000
-        i = i + 1
-    }
+    map = map.reserve(nn)
     acc = 0
     i = 0
     while (i < nn) {
-        acc = (acc + map["k" + str(i)]) % 1000003
+        key = "k" + i
+        map[key] = (i * 3 + ss) % 1000
+        acc = acc + map[key]
         i = i + 1
     }
-    return acc
+    return acc % 1000003
 }
 
 function queueOps(n, seed) {

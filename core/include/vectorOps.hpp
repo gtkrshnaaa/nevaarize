@@ -57,6 +57,15 @@ void vecScalarAdd_f64(double* dst, const double* a, double scalar, size_t n);
 float vecSum_f32(const float* a, size_t n);
 double vecSum_f64(const double* a, size_t n);
 int64_t vecSum_i64(const int64_t* a, size_t n);
+int64_t vecSum_i32(const int32_t* a, size_t n);
+
+/**
+ * Packed int32 affine transform: dst[i] = a[i] * mul + add (int64 output).
+ */
+void vecMulAdd_i32_to_i64(const int32_t* a, int64_t mul, int64_t add,
+                          int64_t* dst, size_t n);
+bool vecMulAdd_i32_to_i32_checked(const int32_t* a, int64_t mul, int64_t add,
+                                  int32_t* dst, size_t n);
 
 /**
  * Dot product: sum(a[i] * b[i])

@@ -168,6 +168,43 @@ bool jit_lookup_function_request_mask(uint64_t address, uint8_t& mask);
     return hash == 0 ? 1u : hash;
 }
 
+inline uint64_t jitMix64Hash(uint64_t x) {
+    x ^= x >> 30;
+    x *= 0xBF58476D1CE4E5B9ULL;
+    x ^= x >> 27;
+    x *= 0x94D049BB133111EBULL;
+    return x ^ (x >> 31);
+}
+
+inline uint64_t jitMapHashNonStringKey(int64_t key, int64_t keyType) {
+    if (keyType == 0) {
+        return static_cast<uint64_t>(key);
+    }
+    if (keyType == 2) {
+        return static_cast<uint64_t>(key != 0 ? 1 : 0);
+    }
+    if (keyType == 1) {
+        double d = 0.0;
+        std::memcpy(&d, &key, sizeof(d));
+        if (std::isfinite(d) && d >= -9223372036854775808.0 && d < 9223372036854775808.0) {
+            int64_t integral = static_cast<int64_t>(d);
+            if (static_cast<double>(integral) == d) {
+                return static_cast<uint64_t>(integral);
+            }
+        }
+        uint64_t bits = 0;
+        if (std::isnan(d)) {
+            bits = 0x7FF8000000000000ULL;
+        } else {
+            std::memcpy(&bits, &d, sizeof(bits));
+        }
+        return jitMix64Hash(bits ^ 0x517CC1B727220A95ULL);
+    }
+    uint64_t combined = static_cast<uint64_t>(key) ^
+        (static_cast<uint64_t>(static_cast<uint8_t>(keyType)) * 0x9E3779B97F4A7C15ULL);
+    return jitMix64Hash(combined);
+}
+
 struct JitMapLiteralEntry {
     int64_t key;
     int64_t constantValue;
@@ -664,6 +701,10 @@ extern "C" uint64_t jit_simd_dot(void* aPtr, void* bPtr);
 extern "C" uint64_t jit_simd_sum(void* arrPtr);
 extern "C" void* jit_simd_scale(void* arrPtr, uint64_t scalarBits, int64_t scalarType);
 extern "C" int64_t jit_simd_sum_loop(int64_t n);
+extern "C" void* jit_simd_mul_add(void* arrayPtr, int64_t mulValue, int64_t mulType,
+                                  int64_t addValue, int64_t addType);
+extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t expectedType);
+extern "C" void* jit_simd_add_scalar(void* arrayPtr, int64_t value, int64_t type);
 extern "C" void* jit_csv_parse_file(const char* path);
 extern "C" void* jit_json_parse_file(const char* path, int64_t* typePtr);
 extern "C" void* jit_json_parse_string(const char* content, int64_t* typePtr);
@@ -881,6 +922,193 @@ inline void emitMovImm64(CodeBuffer& buf, X64Reg reg, uint64_t imm) {
     buf.emit8(0x48 | (high ? 0x01 : 0));
     buf.emit8(0xB8 + (r & 0x7));
     buf.emit64(imm);
+}
+
+inline void emitCmpRegReg64Raw(CodeBuffer& buf, X64Reg a, X64Reg b) {
+    bool ah = static_cast<uint8_t>(a) >= 8;
+    bool bh = static_cast<uint8_t>(b) >= 8;
+    buf.emit8(0x48 | (bh ? 0x04 : 0) | (ah ? 0x01 : 0));
+    buf.emit8(0x39);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(b) & 0x7) << 3) | (static_cast<uint8_t>(a) & 0x7));
+}
+
+inline void emitSubRegRegRaw(CodeBuffer& buf, X64Reg dst, X64Reg src) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
+    buf.emit8(0x29);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) | (static_cast<uint8_t>(dst) & 0x7));
+}
+
+inline void emitTestReg64Raw(CodeBuffer& buf, X64Reg reg) {
+    bool h = static_cast<uint8_t>(reg) >= 8;
+    buf.emit8(0x48 | (h ? 0x05 : 0));
+    buf.emit8(0x85);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(reg) & 0x7) << 3) | (static_cast<uint8_t>(reg) & 0x7));
+}
+
+inline void emitCmpRegImm32Raw(CodeBuffer& buf, X64Reg reg, int32_t imm) {
+    bool h = static_cast<uint8_t>(reg) >= 8;
+    buf.emit8(0x48 | (h ? 0x01 : 0));
+    buf.emit8(0x81);
+    buf.emit8(static_cast<uint8_t>(0xF8 | (static_cast<uint8_t>(reg) & 0x7)));
+    buf.emit32(static_cast<uint32_t>(imm));
+}
+
+inline void emitAddRegImm32Raw(CodeBuffer& buf, X64Reg reg, int32_t imm) {
+    bool h = static_cast<uint8_t>(reg) >= 8;
+    buf.emit8(0x48 | (h ? 0x01 : 0));
+    buf.emit8(0x81);
+    buf.emit8(static_cast<uint8_t>(0xC0 | (static_cast<uint8_t>(reg) & 0x7)));
+    buf.emit32(static_cast<uint32_t>(imm));
+}
+
+inline void emitMovsxdReg32Raw(CodeBuffer& buf, X64Reg dst, X64Reg src) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    buf.emit8(0x48 | (dh ? 0x04 : 0) | (sh ? 0x01 : 0));
+    buf.emit8(0x63);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(src) & 0x7));
+}
+
+inline void emitLoadDisp8_32Raw(CodeBuffer& buf, X64Reg dst, X64Reg base, int8_t disp) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    buf.emit8(0x40 | (dh ? 0x04 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x8B);
+    buf.emit8(0x40 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(base) & 0x7));
+    buf.emit8(static_cast<uint8_t>(disp));
+}
+
+inline void emitStoreIndexed32Raw(CodeBuffer& buf, X64Reg base, X64Reg index, X64Reg src) {
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    uint8_t i = static_cast<uint8_t>(index) & 0x7;
+    uint8_t s = static_cast<uint8_t>(src) & 0x7;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    bool ih = static_cast<uint8_t>(index) >= 8;
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    if (bh || ih || sh) buf.emit8(0x40 | (sh ? 0x04 : 0) | (ih ? 0x02 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x89);
+    if (b == 5) {
+        buf.emit8(0x44 | (s << 3));
+        buf.emit8(static_cast<uint8_t>(0x80 | (i << 3) | b));
+        buf.emit8(0x00);
+    } else {
+        buf.emit8(0x04 | (s << 3));
+        buf.emit8(static_cast<uint8_t>(0x80 | (i << 3) | b));
+    }
+}
+
+inline void emitLoadDisp32Raw(CodeBuffer& buf, X64Reg dst, X64Reg base, int32_t disp) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    buf.emit8(0x48 | (dh ? 0x04 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x8B);
+    buf.emit8(0x80 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(base) & 0x7));
+    buf.emit32(static_cast<uint32_t>(disp));
+}
+
+inline void emitStoreDisp32Raw(CodeBuffer& buf, X64Reg base, int32_t disp, X64Reg src) {
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    buf.emit8(0x48 | (sh ? 0x04 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x89);
+    buf.emit8(0x80 | ((static_cast<uint8_t>(src) & 0x7) << 3) | (static_cast<uint8_t>(base) & 0x7));
+    buf.emit32(static_cast<uint32_t>(disp));
+}
+
+inline void emitMulRegReg64Raw(CodeBuffer& buf, X64Reg dst, X64Reg src) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    buf.emit8(0x48 | (dh ? 0x04 : 0) | (sh ? 0x01 : 0));
+    buf.emit8(0x0F); buf.emit8(0xAF);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(src) & 0x7));
+}
+
+inline void emitImulRegRegImm8Raw(CodeBuffer& buf, X64Reg dst, X64Reg src, int8_t imm) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    buf.emit8(0x48 | (dh ? 0x04 : 0) | (sh ? 0x01 : 0));
+    buf.emit8(0x6B);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(dst) & 0x7) << 3) | (static_cast<uint8_t>(src) & 0x7));
+    buf.emit8(static_cast<uint8_t>(imm));
+}
+
+inline void emitAndRegReg64Raw(CodeBuffer& buf, X64Reg dst, X64Reg src) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
+    buf.emit8(0x21);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) | (static_cast<uint8_t>(dst) & 0x7));
+}
+
+inline void emitAddRegReg64Raw(CodeBuffer& buf, X64Reg dst, X64Reg src) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool sh = static_cast<uint8_t>(src) >= 8;
+    buf.emit8(0x48 | (sh ? 0x04 : 0) | (dh ? 0x01 : 0));
+    buf.emit8(0x01);
+    buf.emit8(0xC0 | ((static_cast<uint8_t>(src) & 0x7) << 3) | (static_cast<uint8_t>(dst) & 0x7));
+}
+
+inline void emitCmpMemReg64Raw(CodeBuffer& buf, X64Reg base, int32_t disp, X64Reg reg) {
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    bool rh = static_cast<uint8_t>(reg) >= 8;
+    buf.emit8(0x48 | (rh ? 0x04 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x39);
+    buf.emit8(0x80 | ((static_cast<uint8_t>(reg) & 0x7) << 3) | (static_cast<uint8_t>(base) & 0x7));
+    if ((static_cast<uint8_t>(base) & 0x7) == 4) buf.emit8(0x24);
+    buf.emit32(static_cast<uint32_t>(disp));
+}
+
+inline void emitCmpMemImm8Raw(CodeBuffer& buf, X64Reg base, int32_t disp, uint8_t imm) {
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    if (bh) buf.emit8(0x41);
+    buf.emit8(0x80);
+    bool shortDisp = disp >= -128 && disp <= 127;
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    buf.emit8((shortDisp ? 0x40 : 0x80) | (0x07 << 3) | b);
+    if (b == 4) buf.emit8(0x24);
+    if (shortDisp) buf.emit8(static_cast<uint8_t>(static_cast<int8_t>(disp)));
+    else buf.emit32(static_cast<uint32_t>(disp));
+    buf.emit8(imm);
+}
+
+inline void emitMovzxMem8Raw(CodeBuffer& buf, X64Reg dst, X64Reg base, int32_t disp) {
+    bool dh = static_cast<uint8_t>(dst) >= 8;
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    if (dh || bh) buf.emit8(0x40 | (dh ? 0x04 : 0) | (bh ? 0x01 : 0));
+    buf.emit8(0x0F); buf.emit8(0xB6);
+    bool shortDisp = disp >= -128 && disp <= 127;
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    uint8_t d = static_cast<uint8_t>(dst) & 0x7;
+    buf.emit8((shortDisp ? 0x40 : 0x80) | (d << 3) | b);
+    if (b == 4) buf.emit8(0x24);
+    if (shortDisp) buf.emit8(static_cast<uint8_t>(static_cast<int8_t>(disp)));
+    else buf.emit32(static_cast<uint32_t>(disp));
+}
+
+inline void emitStoreMemImm8Raw(CodeBuffer& buf, X64Reg base, int32_t disp, uint8_t imm) {
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    if (bh) buf.emit8(0x41);
+    buf.emit8(0xC6);
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    bool shortDisp = disp >= -128 && disp <= 127;
+    buf.emit8((shortDisp ? 0x40 : 0x80) | b);
+    if (b == 4) buf.emit8(0x24);
+    if (shortDisp) buf.emit8(static_cast<uint8_t>(static_cast<int8_t>(disp)));
+    else buf.emit32(static_cast<uint32_t>(disp));
+    buf.emit8(imm);
+}
+
+inline void emitAddMemImm32Raw(CodeBuffer& buf, X64Reg base, int32_t disp, int32_t imm) {
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    buf.emit8(0x48 | (bh ? 0x01 : 0));
+    buf.emit8(0x81);
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    buf.emit8(0x80 | b);
+    if (b == 4) buf.emit8(0x24);
+    buf.emit32(static_cast<uint32_t>(disp));
+    buf.emit32(static_cast<uint32_t>(imm));
 }
 
 inline void emitFloatComparison(CodeBuffer& buf, BinaryOp op, X64Reg dstReg) {
