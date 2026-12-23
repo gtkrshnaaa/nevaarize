@@ -99,6 +99,8 @@ struct JITMapEntry {
     int8_t state;
     int8_t keyType;
     int8_t valType;
+    uint8_t reserved;
+    uint32_t hash;
 };
 
 struct JITMap {

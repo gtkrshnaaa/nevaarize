@@ -424,6 +424,8 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     VarLocation recvLoc = variables[recvNode.name];
                     bool trustedIntArrayAssign = knownIntArrayVars.count(recvNode.name) > 0 &&
                         isStaticInt(ast, node.extra);
+                    bool trustedMapAssign = knownMapVars.count(recvNode.name) > 0 &&
+                        isStaticInt(ast, node.right) && isStaticInt(ast, node.extra);
                     JITValue valVal = compileExpr(ast, node.extra);
                     X64Reg valReg = valVal.valueReg;
                     X64Reg valTypeReg = valVal.typeReg;
@@ -445,7 +447,11 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                         buf.emit32(0);
                     };
                     size_t notArrayJump = 0;
-                    if (!trustedIntArrayAssign) {
+                    size_t mapDirectJump = 0;
+                    if (trustedMapAssign) {
+                        buf.emit8(0xE9);
+                        mapDirectJump = buf.getOffset(); buf.emit32(0);
+                    } else if (!trustedIntArrayAssign) {
                         emitLoadDisp32(buf, tmpReg, X64Reg::RBP, recvLoc.stackOffset + 8);
                         emitCmpRegImm32Raw(buf, tmpReg, 5);
                         buf.emit8(0x0F); buf.emit8(0x85);
@@ -504,12 +510,17 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     if (notArrayJump != 0) {
                         buf.patch32(notArrayJump, static_cast<uint32_t>(mapPathStart - (notArrayJump + 4)));
                     }
-                    emitCmpRegImm32Raw(buf, tmpReg, 6);
-                    jccSlow(0x85);
-                    emitTestReg64Raw(buf, baseReg);
-                    jccSlow(0x84);
-                    emitCmpRegImm32Raw(buf, valTypeReg, 0);
-                    jccSlow(0x85);
+                    if (mapDirectJump != 0) {
+                        buf.patch32(mapDirectJump, static_cast<uint32_t>(mapPathStart - (mapDirectJump + 4)));
+                    }
+                    if (!trustedMapAssign) {
+                        emitCmpRegImm32Raw(buf, tmpReg, 6);
+                        jccSlow(0x85);
+                        emitTestReg64Raw(buf, baseReg);
+                        jccSlow(0x84);
+                        emitCmpRegImm32Raw(buf, valTypeReg, 0);
+                        jccSlow(0x85);
+                    }
                     emitLoadDisp32(buf, tmpReg, baseReg, -8);
                     emitTestReg64Raw(buf, tmpReg);
                     jccSlow(0x88);

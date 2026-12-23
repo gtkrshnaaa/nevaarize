@@ -2992,10 +2992,17 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 const ASTNode& recv = ast.get(callee.left);
                 const ASTNode& arg = ast.get(node.children[0]);
                 if (recv.type == NodeType::IDENTIFIER && knownPackedIntArrayVars.count(recv.name) > 0 &&
-                    (callee.name == "push" || callee.name == "Push") &&
-                    arg.type == NodeType::LITERAL_INT) {
-                    int64_t v = std::get<int64_t>(arg.literal.data);
-                    keepPackedTypes = (v >= INT32_MIN && v <= INT32_MAX);
+                    (callee.name == "push" || callee.name == "Push")) {
+                    if (arg.type == NodeType::LITERAL_INT) {
+                        int64_t v = std::get<int64_t>(arg.literal.data);
+                        keepPackedTypes = (v >= INT32_MIN && v <= INT32_MAX);
+                    } else if (arg.type == NodeType::BINARY_OP &&
+                               (arg.binaryOp == BinaryOp::MOD || arg.binaryOp == BinaryOp::BIT_AND) &&
+                               arg.right != INVALID_NODE && ast.get(arg.right).type == NodeType::LITERAL_INT &&
+                               arg.left != INVALID_NODE && isStaticInt(ast, arg.left)) {
+                        int64_t d = std::get<int64_t>(ast.get(arg.right).literal.data);
+                        keepPackedTypes = d > 0 && d <= INT32_MAX;
+                    }
                 }
             }
             if (!keepPackedTypes) knownPackedIntArrayVars.clear();
@@ -6663,6 +6670,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     !variables[fastLeft.name].isXMMRegister && isStaticInt(ast, node.right)) {
                     VarLocation arrLoc = variables[fastLeft.name];
                     bool trustedPackedArray = knownPackedIntArrayVars.count(fastLeft.name) > 0;
+                    bool trustedMapArray = knownMapVars.count(fastLeft.name) > 0;
                     bool trustedIntArray = knownIntArrayVars.count(fastLeft.name) > 0 || trustedPackedArray;
                     JITValue idxVal = compileExpr(ast, node.right);
                     X64Reg idxReg = idxVal.valueReg;
@@ -6681,7 +6689,11 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         buf.emit32(0);
                     };
                     size_t earlyMapJump = 0;
-                    if (!trustedIntArray) {
+                    size_t directMapJump = 0;
+                    if (trustedMapArray) {
+                        buf.emit8(0xE9);
+                        directMapJump = buf.getOffset(); buf.emit32(0);
+                    } else if (!trustedIntArray) {
                         emitLoadDisp32(buf, typeReg, X64Reg::RBP, arrLoc.stackOffset + 8);
                         emitCmpRegImm32SignExt(buf, typeReg, 6);
                         buf.emit8(0x0F); buf.emit8(0x84);
@@ -6766,6 +6778,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.patch32(mapBranchPatch, static_cast<uint32_t>(mapTarget - (mapBranchPatch + 4)));
                     if (earlyMapJump != 0) {
                         buf.patch32(earlyMapJump, static_cast<uint32_t>(mapTarget - (earlyMapJump + 4)));
+                    }
+                    if (directMapJump != 0) {
+                        buf.patch32(directMapJump, static_cast<uint32_t>(mapTarget - (directMapJump + 4)));
                     }
                     std::vector<size_t> mapFastDoneJumps;
                     {

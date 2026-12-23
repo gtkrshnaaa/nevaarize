@@ -312,7 +312,13 @@ extern "C" JITArrayGetResult jit_map_get_string_fast(void* entriesPtr, void* key
         JITMapEntry& entry = map->entries[slot];
         if (entry.state == 1 && entry.keyType == 4) {
             if (entry.key == reinterpret_cast<int64_t>(keyPtr)) {
+                entry.hash = hash;
                 return {entry.value, static_cast<int64_t>(entry.valType)};
+            }
+            if (entry.hash != 0 && entry.hash != hash) {
+                slot = (slot + 1) & mask;
+                ++probes;
+                continue;
             }
             const JITString* stored = reinterpret_cast<const JITString*>(
                 static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(entry.key))) - offsetof(JITString, data));
@@ -325,6 +331,7 @@ extern "C" JITArrayGetResult jit_map_get_string_fast(void* entriesPtr, void* key
                 if (storedHash == hash &&
                     (key->length == 0 ||
                      std::memcmp(stored->data, key->data, static_cast<size_t>(key->length)) == 0)) {
+                    entry.hash = hash;
                     return {entry.value, static_cast<int64_t>(entry.valType)};
                 }
             }
@@ -369,7 +376,13 @@ extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t
             if (entry.key == reinterpret_cast<int64_t>(keyPtr)) {
                 entry.value = value;
                 entry.valType = 0;
+                entry.hash = hash;
                 return entriesPtr;
+            }
+            if (entry.hash != 0 && entry.hash != hash) {
+                slot = (slot + 1) & mask;
+                ++probes;
+                continue;
             }
             const JITString* stored = reinterpret_cast<const JITString*>(
                 static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(entry.key))) - offsetof(JITString, data));
@@ -384,6 +397,7 @@ extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t
                      std::memcmp(stored->data, key->data, static_cast<size_t>(key->length)) == 0)) {
                     entry.value = value;
                     entry.valType = 0;
+                    entry.hash = hash;
                     return entriesPtr;
                 }
             }
@@ -403,6 +417,7 @@ extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t
     target.state = 1;
     target.keyType = 4;
     target.valType = 0;
+    target.hash = hash;
     map->size++;
     return entriesPtr;
 }
@@ -2043,17 +2058,20 @@ extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t exp
         if (map->entries[i].state != 1) continue;
         int64_t key = map->entries[i].key;
         int64_t keyType = map->entries[i].keyType;
-        uint64_t hash = 0;
-        if (keyType == 4) {
-            const JITString* sk = reinterpret_cast<const JITString*>(
-                static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(key))) - offsetof(JITString, data));
-            hash = static_cast<uint64_t>(jitHashBytes32(sk->data, static_cast<size_t>(sk->length)));
-        } else {
-            hash = jitMapHashNonStringKey(key, keyType);
+        uint64_t hash = map->entries[i].hash;
+        if (hash == 0) {
+            if (keyType == 4) {
+                const JITString* sk = reinterpret_cast<const JITString*>(
+                    static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(key))) - offsetof(JITString, data));
+                hash = static_cast<uint64_t>(jitHashBytes32(sk->data, static_cast<size_t>(sk->length)));
+            } else {
+                hash = jitMapHashNonStringKey(key, keyType);
+            }
         }
         int64_t idx = static_cast<int64_t>(hash & static_cast<uint64_t>(cap - 1));
         while (resized->entries[idx].state == 1) idx = (idx + 1) & (cap - 1);
         resized->entries[idx] = map->entries[i];
+        resized->entries[idx].hash = static_cast<uint32_t>(hash);
     }
     map->size = -1;
     map->entries[0].state = 0;

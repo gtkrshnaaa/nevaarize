@@ -1967,7 +1967,8 @@ static void* jit_map_resize(JITMap* old) {
     // Rehash all occupied entries from old map preserving type tags
     for (int64_t i = 0; i < old->capacity; ++i) {
         if (old->entries[i].state == 1) {
-            uint64_t hash = jit_hash_key_typed(old->entries[i].key, old->entries[i].keyType);
+            uint64_t hash = old->entries[i].hash != 0 ? static_cast<uint64_t>(old->entries[i].hash)
+                                                      : jit_hash_key_typed(old->entries[i].key, old->entries[i].keyType);
             int64_t idx = hash & (newCap - 1);
             while (newMap->entries[idx].state == 1) {
                 idx = (idx + 1) & (newCap - 1);
@@ -1977,6 +1978,7 @@ static void* jit_map_resize(JITMap* old) {
             newMap->entries[idx].state = 1;
             newMap->entries[idx].keyType = old->entries[i].keyType;
             newMap->entries[idx].valType = old->entries[i].valType;
+            newMap->entries[idx].hash = static_cast<uint32_t>(hash);
             newMap->size++;
         }
     }
@@ -2026,6 +2028,7 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
             jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
             map->entries[index].value = value;
             map->entries[index].valType = static_cast<int8_t>(valType);
+            map->entries[index].hash = static_cast<uint32_t>(hash);
             return static_cast<void*>(map->entries);
         }
         if (map->entries[index].state == -1 && firstTombstone == -1) {
@@ -2048,6 +2051,8 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
     map->entries[insertIdx].state = 1;
     map->entries[insertIdx].keyType = static_cast<int8_t>(keyType);
     map->entries[insertIdx].valType = static_cast<int8_t>(valType);
+    map->entries[insertIdx].hash = static_cast<uint32_t>(hash);
+    map->entries[insertIdx].reserved = 0;
     map->size++;
     return static_cast<void*>(map->entries);
 }
