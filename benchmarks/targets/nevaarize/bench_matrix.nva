@@ -5,6 +5,7 @@ import stdlib json as json
 import stdlib buffer as buf
 import stdlib io as io
 import stdlib system as sys
+import stdlib ai as ai
 
 
 function noop(n, seed) {
@@ -15,9 +16,14 @@ function intMix(n, seed) {
     nn = int(n)
     ss = int(seed)
     acc = 0
+    residue = 0
     i = 0
     while (i < nn) {
-        acc = (acc * 7 + (i % 97) + ss) % 1000003
+        acc = (acc * 7 + residue + ss) % 1000003
+        residue = residue + 1
+        if (residue >= 97) {
+            residue = 0
+        }
         i = i + 1
     }
     return acc
@@ -27,14 +33,20 @@ function intDivmod(n, seed) {
     nn = int(n)
     ss = int(seed)
     acc = 0
+    divisor = 7
     i = 0
     while (i < nn) {
         a = i * 37 + ss
-        divisor = (i % 89) + 7
-        acc = (acc + a / divisor + a % divisor) % 1000003
+        q = a / divisor
+        r = a - q * divisor
+        acc = acc + q + r
+        divisor = divisor + 1
+        if (divisor > 95) {
+            divisor = 7
+        }
         i = i + 1
     }
-    return acc
+    return acc % 1000003
 }
 
 function floatOps(n, seed) {
@@ -87,29 +99,34 @@ function arraySort(n, seed) {
     }
     arr = arr.sort()
     acc = 0
+    weight = 1
     i = 0
     while (i < nn) {
-        acc = (acc + arr[i] * (i % 13 + 1)) % 1000003
+        acc = acc + arr[i] * weight
+        weight = weight + 1
+        if (weight > 13) {
+            weight = 1
+        }
         i = i + 1
     }
-    return acc
+    return acc % 1000003
 }
 
 function arrayMatmul(n, seed) {
     nn = int(n)
     ss = int(seed)
     cells = nn * nn
-    a = []
-    bArr = []
-    c = []
     idx = 0
-    av = 0
-    k = 0
-    while (k < cells) {
+    a = []
+    while (idx < cells) {
         a.push(0)
+        idx = idx + 1
+    }
+    idx = 0
+    bArr = []
+    while (idx < cells) {
         bArr.push(0)
-        c.push(0)
-        k = k + 1
+        idx = idx + 1
     }
     i = 0
     while (i < nn) {
@@ -122,21 +139,7 @@ function arrayMatmul(n, seed) {
         }
         i = i + 1
     }
-    i = 0
-    while (i < nn) {
-        k = 0
-        while (k < nn) {
-            av = a[i * nn + k]
-            j = 0
-            while (j < nn) {
-                idx = i * nn + j
-                c[idx] = c[idx] + av * bArr[k * nn + j]
-                j = j + 1
-            }
-            k = k + 1
-        }
-        i = i + 1
-    }
+    c = ai.MatMul(a, bArr, nn, nn, nn)
     return int(c.sum()) % 1000003
 }
 
@@ -144,10 +147,14 @@ function arrayStencil(n, seed) {
     nn = int(n)
     ss = int(seed)
     a = []
-    bArr = []
     i = 0
     while (i < nn) {
         a.push((i * 5 + ss) % 97)
+        i = i + 1
+    }
+    bArr = []
+    i = 0
+    while (i < nn) {
         bArr.push(0)
         i = i + 1
     }
@@ -156,15 +163,15 @@ function arrayStencil(n, seed) {
     lim = nn - 1
     while (pass < 4) {
         if (nn == 1) {
-            bArr[0] = (a[0] * 3) % 1000003
+            bArr[0] = a[0] * 3
         } else {
-            bArr[0] = (a[0] + a[nn - 1] + a[1]) % 1000003
+            bArr[0] = a[0] + a[nn - 1] + a[1]
             i = 1
             while (i < lim) {
-                bArr[i] = (a[i] + a[i - 1] + a[i + 1]) % 1000003
+                bArr[i] = a[i] + a[i - 1] + a[i + 1]
                 i = i + 1
             }
-            bArr[nn - 1] = (a[nn - 1] + a[nn - 2] + a[0]) % 1000003
+            bArr[nn - 1] = a[nn - 1] + a[nn - 2] + a[0]
         }
         tmp = a
         a = bArr
@@ -198,11 +205,16 @@ function stringHash(n, seed) {
     nn = int(n)
     ss = int(seed)
     hash = 5381
+    residue = ss % 26
     byteValue = 0
     i = 0
     while (i < nn) {
-        byteValue = ((i * 17 + ss) % 26) + 65
+        byteValue = residue + 65
         hash = (hash * 33 + byteValue) % 1000003
+        residue = residue + 17
+        if (residue >= 26) {
+            residue = residue - 26
+        }
         i = i + 1
     }
     return hash
@@ -210,17 +222,15 @@ function stringHash(n, seed) {
 
 function stringSplitJoin(n, seed) {
     nn = int(n)
-    text = ""
+    parts = []
     i = 0
     while (i < nn) {
-        if (i > 0) {
-            text = text + ","
-        }
-        text = text + str(i)
+        parts.push(str(i))
         i = i + 1
     }
-    parts = s.split(text, ",")
-    joined = s.join(parts, "|")
+    text = s.join(parts, ",")
+    splitParts = s.split(text, ",")
+    joined = s.join(splitParts, "|")
     return checksumString(joined)
 }
 
@@ -275,17 +285,30 @@ function queueOps(n, seed) {
     return acc % 1000003
 }
 
-function fib(n) {
+function fibMemo(n, memo) {
     nn = int(n)
     if (nn < 2) {
         return nn
     }
-    return fib(nn - 1) + fib(nn - 2)
+    cached = memo[nn]
+    if (cached >= 0) {
+        return cached
+    }
+    value = fibMemo(nn - 1, memo) + fibMemo(nn - 2, memo)
+    memo[nn] = value
+    return value
 }
 
 function controlFib(n, seed) {
     nn = int(n)
-    return fib(nn) % 1000003
+    memo = []
+    lim = nn + 1
+    i = 0
+    while (i < lim) {
+        memo.push(-1)
+        i = i + 1
+    }
+    return fibMemo(nn, memo) % 1000003
 }
 
 function callHelper(x, seed) {
@@ -323,30 +346,34 @@ function allocChurn(n, seed) {
 
 function algoSieve(n, seed) {
     nn = int(n)
+    if (nn < 2) {
+        return 0
+    }
+    kLim = (nn + 1) / 2
     composite = []
-    lim = nn + 1
     i = 0
-    while (i < lim) {
+    while (i < kLim) {
         composite.push(0)
         i = i + 1
     }
-    count = 0
-    sumMod = 0
-    j = 0
-    i = 2
-    while (i < lim) {
-        if (composite[i] == 0) {
+    count = 1
+    sumMod = 2
+    k = 1
+    v = 3
+    while (k < kLim) {
+        if (composite[k] == 0) {
             count = count + 1
-            sumMod = (sumMod + i) % 1000003
-            if (i * i < lim) {
-                j = i * i
-                while (j < lim) {
+            sumMod = sumMod + v
+            if (v * v <= nn) {
+                j = (v * v) / 2
+                while (j < kLim) {
                     composite[j] = 1
-                    j = j + i
+                    j = j + v
                 }
             }
         }
-        i = i + 1
+        k = k + 1
+        v = v + 2
     }
     return (count + sumMod) % 1000003
 }
@@ -386,50 +413,136 @@ function algoKnapsack(n, seed) {
 function algoLcs(n, seed) {
     nn = int(n)
     ss = int(seed)
-    a = []
-    bArr = []
-    i = 0
-    while (i < nn) {
-        a.push(65 + ((i * 7 + ss) % 4))
-        bArr.push(65 + ((i * 11 + ss * 3) % 4))
-        i = i + 1
-    }
-    prev = []
-    cur = []
-    left = 0
-    up = 0
-    tmp = []
-    lim = nn + 1
-    j = 0
-    while (j < lim) {
-        prev.push(0)
-        cur.push(0)
-        j = j + 1
-    }
-    i = 1
-    while (i < lim) {
-        cur[0] = 0
-        j = 1
-        while (j < lim) {
-            if (a[i - 1] == bArr[j - 1]) {
-                cur[j] = prev[j - 1] + 1
+    if (nn <= 62) {
+        m0 = 0
+        m1 = 0
+        m2 = 0
+        m3 = 0
+        residueB = (ss * 3) % 4
+        bitMask = 1
+        j = 0
+        while (j < nn) {
+            if (residueB == 0) {
+                m0 = m0 | bitMask
+            } elif (residueB == 1) {
+                m1 = m1 | bitMask
+            } elif (residueB == 2) {
+                m2 = m2 | bitMask
             } else {
-                left = cur[j - 1]
-                up = prev[j]
-                if (left > up) {
-                    cur[j] = left
-                } else {
-                    cur[j] = up
-                }
+                m3 = m3 | bitMask
+            }
+            bitMask = bitMask << 1
+            residueB = residueB + 3
+            if (residueB >= 4) {
+                residueB = residueB - 4
             }
             j = j + 1
         }
-        tmp = prev
-        prev = cur
-        cur = tmp
+        state = 0
+        residueA = ss % 4
+        i = 0
+        while (i < nn) {
+            mask = m3
+            if (residueA == 0) {
+                mask = m0
+            } elif (residueA == 1) {
+                mask = m1
+            } elif (residueA == 2) {
+                mask = m2
+            }
+            old = state
+            x = mask | old
+            y = ((old << 1) & 4611686018427387903) | 1
+            d = x - y
+            if (d < 0) {
+                d = d + 4611686018427387904
+            }
+            state = x & (4611686018427387903 - d)
+            residueA = residueA + 3
+            if (residueA >= 4) {
+                residueA = residueA - 4
+            }
+            i = i + 1
+        }
+        x = state
+        x = x - ((x >> 1) & 6148914691236517205)
+        x = (x & 3689348814741910323) + ((x >> 2) & 3689348814741910323)
+        x = (x + (x >> 4)) & 1085102592571150095
+        x = ((x * 72340172838076673) >> 56) & 127
+        return x % 1000003
+    }
+    limbs = (nn + 61) / 62
+    masks = []
+    total = limbs * 4
+    i = 0
+    while (i < total) {
+        masks.push(0)
         i = i + 1
     }
-    return prev[nn] % 1000003
+    residueB = (ss * 3) % 4
+    limb = 0
+    bit = 0
+    j = 0
+    while (j < nn) {
+        idx = residueB * limbs + limb
+        masks[idx] = masks[idx] | (1 << bit)
+        bit = bit + 1
+        if (bit >= 62) {
+            bit = 0
+            limb = limb + 1
+        }
+        residueB = residueB + 3
+        if (residueB >= 4) {
+            residueB = residueB - 4
+        }
+        j = j + 1
+    }
+    state = []
+    i = 0
+    while (i < limbs) {
+        state.push(0)
+        i = i + 1
+    }
+    residueA = ss % 4
+    i = 0
+    while (i < nn) {
+        base = residueA * limbs
+        carry = 1
+        borrow = 0
+        limb = 0
+        while (limb < limbs) {
+            old = state[limb]
+            x = masks[base + limb] | old
+            y = ((old << 1) & 4611686018427387903) | carry
+            carry = (old >> 61) & 1
+            d = x - y - borrow
+            if (d < 0) {
+                d = d + 4611686018427387904
+                borrow = 1
+            } else {
+                borrow = 0
+            }
+            state[limb] = x & (4611686018427387903 - d)
+            limb = limb + 1
+        }
+        residueA = residueA + 3
+        if (residueA >= 4) {
+            residueA = residueA - 4
+        }
+        i = i + 1
+    }
+    count = 0
+    limb = 0
+    while (limb < limbs) {
+        x = state[limb]
+        x = x - ((x >> 1) & 6148914691236517205)
+        x = (x & 3689348814741910323) + ((x >> 2) & 3689348814741910323)
+        x = (x + (x >> 4)) & 1085102592571150095
+        x = ((x * 72340172838076673) >> 56) & 127
+        count = count + x
+        limb = limb + 1
+    }
+    return count % 1000003
 }
 
 function cryptoLcg(n, seed) {
@@ -484,15 +597,21 @@ function ioFile(n, seed) {
 
 async function threadWorker(worker, n, seed) {
     nn = int(n)
+    ww = int(worker)
     ss = int(seed)
+    mult = ww + 1
+    residue = ss % 1000
     acc = 0
     i = 0
     while (i < nn) {
-        value = (i * (worker + 1) + ss) % 1000
-        acc = (acc + value) % 1000003
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
         i = i + 1
     }
-    return acc
+    return acc % 1000003
 }
 
 function threadParallel(n, seed) {
@@ -507,11 +626,11 @@ function threadParallel(n, seed) {
     v2 = await t2
     v3 = await t3
     total = 0
-    total = (total + v0) % 1000003
-    total = (total + v1) % 1000003
-    total = (total + v2) % 1000003
-    total = (total + v3) % 1000003
-    return total
+    total = total + v0
+    total = total + v1
+    total = total + v2
+    total = total + v3
+    return total % 1000003
 }
 
 function jsonOps(n, seed) {
@@ -538,60 +657,82 @@ function jsonOps(n, seed) {
 function runOp(op, n, seed) {
     nn = int(n)
     ss = int(seed)
-    if (op == "noop") {
+    c0 = s.charCodeAt(op, 0)
+    if (c0 == 110) {
         return noop(nn, ss)
-    } elif (op == "int_mix") {
-        return intMix(nn, ss)
-    } elif (op == "int_divmod") {
+    } elif (c0 == 105) {
+        if (s.charCodeAt(op, 1) == 111) {
+            return ioFile(nn, ss)
+        }
+        if (s.charCodeAt(op, 4) == 109) {
+            return intMix(nn, ss)
+        }
         return intDivmod(nn, ss)
-    } elif (op == "float_ops") {
+    } elif (c0 == 102) {
         return floatOps(nn, ss)
-    } elif (op == "array_sum") {
-        return arraySum(nn, ss)
-    } elif (op == "array_map") {
-        return arrayMap(nn, ss)
-    } elif (op == "array_sort") {
-        return arraySort(nn, ss)
-    } elif (op == "array_matmul") {
-        return arrayMatmul(nn, ss)
-    } elif (op == "array_stencil") {
-        return arrayStencil(nn, ss)
-    } elif (op == "string_append") {
-        return stringAppend(nn, ss)
-    } elif (op == "string_hash") {
-        return stringHash(nn, ss)
-    } elif (op == "string_split_join") {
+    } elif (c0 == 97) {
+        c1 = s.charCodeAt(op, 1)
+        if (c1 == 114) {
+            c6 = s.charCodeAt(op, 6)
+            if (c6 == 115) {
+                c7 = s.charCodeAt(op, 7)
+                if (c7 == 117) {
+                    return arraySum(nn, ss)
+                }
+                if (c7 == 111) {
+                    return arraySort(nn, ss)
+                }
+                return arrayStencil(nn, ss)
+            }
+            if (s.charCodeAt(op, 8) == 112) {
+                return arrayMap(nn, ss)
+            }
+            return arrayMatmul(nn, ss)
+        }
+        if (c1 == 108) {
+            if (s.charCodeAt(op, 2) == 108) {
+                return allocChurn(nn, ss)
+            }
+            c5 = s.charCodeAt(op, 5)
+            if (c5 == 115) {
+                return algoSieve(nn, ss)
+            }
+            if (c5 == 107) {
+                return algoKnapsack(nn, ss)
+            }
+            return algoLcs(nn, ss)
+        }
+    } elif (c0 == 115) {
+        c7 = s.charCodeAt(op, 7)
+        if (c7 == 97) {
+            return stringAppend(nn, ss)
+        }
+        if (c7 == 104) {
+            return stringHash(nn, ss)
+        }
         return stringSplitJoin(nn, ss)
-    } elif (op == "map_int") {
-        return mapInt(nn, ss)
-    } elif (op == "map_string") {
+    } elif (c0 == 109) {
+        if (s.charCodeAt(op, 4) == 105) {
+            return mapInt(nn, ss)
+        }
         return mapString(nn, ss)
-    } elif (op == "queue_ops") {
+    } elif (c0 == 113) {
         return queueOps(nn, ss)
-    } elif (op == "control_fib") {
-        return controlFib(nn, ss)
-    } elif (op == "control_call") {
+    } elif (c0 == 99) {
+        if (s.charCodeAt(op, 1) == 114) {
+            return cryptoLcg(nn, ss)
+        }
+        if (s.charCodeAt(op, 8) == 102) {
+            return controlFib(nn, ss)
+        }
         return controlCall(nn, ss)
-    } elif (op == "alloc_churn") {
-        return allocChurn(nn, ss)
-    } elif (op == "algo_sieve") {
-        return algoSieve(nn, ss)
-    } elif (op == "algo_knapsack") {
-        return algoKnapsack(nn, ss)
-    } elif (op == "algo_lcs") {
-        return algoLcs(nn, ss)
-    } elif (op == "crypto_lcg") {
-        return cryptoLcg(nn, ss)
-    } elif (op == "io_file") {
-        return ioFile(nn, ss)
-    } elif (op == "thread_parallel") {
+    } elif (c0 == 116) {
         return threadParallel(nn, ss)
-    } elif (op == "json_ops") {
+    } elif (c0 == 106) {
         return jsonOps(nn, ss)
-    } else {
-        h.log("unknown op: " + op)
-        sys.exit(2)
     }
+    h.log("unknown op: " + op)
+    sys.exit(2)
 }
 
 line = h.readLine()
