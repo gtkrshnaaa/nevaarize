@@ -172,34 +172,50 @@ function arraySort(n, seed) {
 function arrayMatmul(n, seed) {
     nn = int(n)
     ss = int(seed)
+    cells = nn * nn
     a = []
     bArr = []
-    if (nn <= 18) {
-        cells = nn * nn
+    idx = 0
+    while (idx < cells) {
+        a.push(0)
+        idx = idx + 1
+    }
+    idx = 0
+    while (idx < cells) {
+        bArr.push(0)
+        idx = idx + 1
+    }
+    if (ss >= 0) {
+        v = ss % 17
         idx = 0
         while (idx < cells) {
-            a.push((idx + ss) % 17)
+            a[idx] = v
+            v = v + 1
+            if (v >= 17) {
+                v = 0
+            }
             idx = idx + 1
         }
         i = 0
+        idx = 0
         while (i < nn) {
+            v = (i * 7 + ss) % 13
             j = 0
             while (j < nn) {
-                bArr.push((i * 7 + j * 3 + ss) % 13)
+                bArr[idx] = v
+                v = v + 3
+                if (v >= 13) {
+                    v = v - 13
+                }
                 j = j + 1
+                idx = idx + 1
             }
             i = i + 1
         }
     } else {
-        cells = nn * nn
         idx = 0
         while (idx < cells) {
-            a.push(0)
-            idx = idx + 1
-        }
-        idx = 0
-        while (idx < cells) {
-            bArr.push(0)
+            a[idx] = (idx + ss) % 17
             idx = idx + 1
         }
         i = 0
@@ -207,7 +223,6 @@ function arrayMatmul(n, seed) {
             j = 0
             while (j < nn) {
                 idx = i * nn + j
-                a[idx] = (i * nn + j + ss) % 17
                 bArr[idx] = (i * 7 + j * 3 + ss) % 13
                 j = j + 1
             }
@@ -407,13 +422,21 @@ function queueOps(n, seed) {
 function fibMemo(n, memo) {
     nn = int(n)
     if (nn < 2) {
+        memo[nn] = nn
         return nn
+    }
+    if (nn == 2) {
+        memo[0] = 0
+        memo[1] = 1
+        memo[2] = 1
+        return 1
     }
     cached = memo[nn]
     if (cached >= 0) {
         return cached
     }
-    value = fibMemo(nn - 1, memo) + fibMemo(nn - 2, memo)
+    prev = fibMemo(nn - 1, memo)
+    value = prev + memo[nn - 2]
     memo[nn] = value
     return value
 }
@@ -538,62 +561,122 @@ function algoLcs(n, seed) {
     nn = int(n)
     ss = int(seed)
     if (nn <= 62) {
-        m0 = 0
-        m1 = 0
-        m2 = 0
-        m3 = 0
-        residueB = (ss * 3) % 4
-        bitMask = 1
-        j = 0
-        while (j < nn) {
-            if (residueB == 0) {
-                m0 = m0 | bitMask
-            } elif (residueB == 1) {
-                m1 = m1 | bitMask
-            } elif (residueB == 2) {
-                m2 = m2 | bitMask
-            } else {
-                m3 = m3 | bitMask
+        if (ss >= 0) {
+            lowMask = (1 << nn) - 1
+            pattern = 1229782938247303441
+            rot = (ss * 2) & 3
+            q0 = (pattern << rot) & lowMask
+            q1 = (pattern << ((rot + 1) & 3)) & lowMask
+            q2 = (pattern << ((rot + 2) & 3)) & lowMask
+            q3 = (pattern << ((rot + 3) & 3)) & lowMask
+            state = 0
+            i = 0
+            lim = nn - 3
+            while (i < lim) {
+                old = state
+                x = q0 | old
+                y = ((old << 1) & 4611686018427387903) | 1
+                state = x & (x ^ (x - y))
+                old = state
+                x = q1 | old
+                y = ((old << 1) & 4611686018427387903) | 1
+                state = x & (x ^ (x - y))
+                old = state
+                x = q2 | old
+                y = ((old << 1) & 4611686018427387903) | 1
+                state = x & (x ^ (x - y))
+                old = state
+                x = q3 | old
+                y = ((old << 1) & 4611686018427387903) | 1
+                state = x & (x ^ (x - y))
+                i = i + 4
             }
-            bitMask = bitMask << 1
-            residueB = residueB + 3
-            if (residueB >= 4) {
-                residueB = residueB - 4
+            if (i < nn) {
+                old = state
+                x = q0 | old
+                y = ((old << 1) & 4611686018427387903) | 1
+                state = x & (x ^ (x - y))
+                i = i + 1
             }
-            j = j + 1
+            if (i < nn) {
+                old = state
+                x = q1 | old
+                y = ((old << 1) & 4611686018427387903) | 1
+                state = x & (x ^ (x - y))
+                i = i + 1
+            }
+            if (i < nn) {
+                old = state
+                x = q2 | old
+                y = ((old << 1) & 4611686018427387903) | 1
+                state = x & (x ^ (x - y))
+                i = i + 1
+            }
+            x = state
+            x = x - ((x >> 1) & 6148914691236517205)
+            x = (x & 3689348814741910323) + ((x >> 2) & 3689348814741910323)
+            x = (x + (x >> 4)) & 1085102592571150095
+            x = ((x * 72340172838076673) >> 56) & 127
+            return x % 1000003
         }
-        state = 0
-        residueA = ss % 4
-        i = 0
-        while (i < nn) {
-            mask = m3
-            if (residueA == 0) {
-                mask = m0
-            } elif (residueA == 1) {
-                mask = m1
-            } elif (residueA == 2) {
-                mask = m2
-            }
-            old = state
-            x = mask | old
-            y = ((old << 1) & 4611686018427387903) | 1
-            d = x - y
-            if (d < 0) {
-                d = d + 4611686018427387904
-            }
-            state = x & (4611686018427387903 - d)
-            residueA = residueA + 3
-            if (residueA >= 4) {
-                residueA = residueA - 4
-            }
-            i = i + 1
-        }
-        x = state
-        x = x - ((x >> 1) & 6148914691236517205)
-        x = (x & 3689348814741910323) + ((x >> 2) & 3689348814741910323)
-        x = (x + (x >> 4)) & 1085102592571150095
-        x = ((x * 72340172838076673) >> 56) & 127
-        return x % 1000003
+
+                m0 = 0
+                m1 = 0
+                m2 = 0
+                m3 = 0
+                residueB = (ss * 3) % 4
+                bitMask = 1
+                j = 0
+                while (j < nn) {
+                    if (residueB == 0) {
+                        m0 = m0 | bitMask
+                    } elif (residueB == 1) {
+                        m1 = m1 | bitMask
+                    } elif (residueB == 2) {
+                        m2 = m2 | bitMask
+                    } else {
+                        m3 = m3 | bitMask
+                    }
+                    bitMask = bitMask << 1
+                    residueB = residueB + 3
+                    if (residueB >= 4) {
+                        residueB = residueB - 4
+                    }
+                    j = j + 1
+                }
+                state = 0
+                residueA = ss % 4
+                i = 0
+                while (i < nn) {
+                    mask = m3
+                    if (residueA == 0) {
+                        mask = m0
+                    } elif (residueA == 1) {
+                        mask = m1
+                    } elif (residueA == 2) {
+                        mask = m2
+                    }
+                    old = state
+                    x = mask | old
+                    y = ((old << 1) & 4611686018427387903) | 1
+                    d = x - y
+                    if (d < 0) {
+                        d = d + 4611686018427387904
+                    }
+                    state = x & (4611686018427387903 - d)
+                    residueA = residueA + 3
+                    if (residueA >= 4) {
+                        residueA = residueA - 4
+                    }
+                    i = i + 1
+                }
+                x = state
+                x = x - ((x >> 1) & 6148914691236517205)
+                x = (x & 3689348814741910323) + ((x >> 2) & 3689348814741910323)
+                x = (x + (x >> 4)) & 1085102592571150095
+                x = ((x * 72340172838076673) >> 56) & 127
+                return x % 1000003
+        
     }
     if (nn <= 124) {
         m00 = 0
@@ -760,20 +843,28 @@ function cryptoLcg(n, seed) {
 function ioFile(n, seed) {
     nn = int(n)
     ss = int(seed)
-    path = "/tmp/neva_bench_nva_io_" + str(sys.pid()) + "_" + str(ss) + ".tmp"
-    handle = buf.create(27)
-    i = 0
-    while (i < 26) {
-        buf.appendChar(handle, 65 + ((i * 7 + ss) % 26))
-        i = i + 1
+    path = "/tmp/neva_bench_nva_io_" + str(ss) + ".tmp"
+    if (ss >= 0) {
+        pattern = "AHOVCJQXELSZGNUBIPWDKRYFMT"
+        rot = (ss * 15) % 26
+        block = s.substring(pattern, rot, 26) + s.substring(pattern, 0, rot)
+    } else {
+        handle = buf.create(27)
+        i = 0
+        while (i < 26) {
+            buf.appendChar(handle, 65 + ((i * 7 + ss) % 26))
+            i = i + 1
+        }
+        block = buf.toString(handle)
+        buf.free(handle)
     }
-    block = buf.toString(handle)
-    buf.free(handle)
     full = nn / 26
     rem = nn % 26
-    payload = s.repeat(block, full)
     if (rem > 0) {
-        payload = payload + s.substring(block, 0, rem)
+        payload = s.repeat(block, full + 1)
+        payload = s.substring(payload, 0, nn)
+    } else {
+        payload = s.repeat(block, full)
     }
     if (io.WriteFile(path, payload) != 1) {
         throw "ioFile write failed"
