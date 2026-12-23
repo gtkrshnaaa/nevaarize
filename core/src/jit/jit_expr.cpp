@@ -224,6 +224,10 @@ bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
             if (node.left == INVALID_NODE || node.right == INVALID_NODE) return false;
             const ASTNode& targetNode = ast.get(node.left);
             if (targetNode.type != NodeType::IDENTIFIER) return false;
+            auto inlineIt = inlineArrays.find(targetNode.name);
+            if (inlineIt != inlineArrays.end() && inlineIt->second.allInt) {
+                return isStaticInt(ast, node.right);
+            }
             return knownIntArrayVars.count(targetNode.name) > 0 &&
                    isStaticInt(ast, node.right);
         }
@@ -431,7 +435,8 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
     if (hasUnsafeCall) {
         knownIntArrayVars.clear();
         knownPackedIntArrayVars.clear();
-    } else if (!knownIntArrayVars.empty()) {
+        knownInt64ArrayVars.clear();
+    } else if (!knownIntArrayVars.empty() || !knownInt64ArrayVars.empty()) {
         struct ArrayTypeAssignment { bool indexAssign; std::string name; NodeIndex rhs; };
         std::vector<ArrayTypeAssignment> arrayAssigns;
         std::vector<NodeIndex> scan = {bodyIdx};
@@ -530,6 +535,42 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
             knownIntArrayVars = savedSet;
         }
         knownIntArrayVars = keep;
+        std::unordered_set<std::string> keepInt64 = knownInt64ArrayVars;
+        for (auto it = keepInt64.begin(); it != keepInt64.end();) {
+            if (!knownIntArrayVars.count(*it)) it = keepInt64.erase(it);
+            else ++it;
+        }
+        for (const ArrayTypeAssignment& item : arrayAssigns) {
+            if (!keepInt64.count(item.name)) continue;
+            bool valid = true;
+            if (item.indexAssign) {
+                valid = isStaticInt(ast, item.rhs);
+            } else {
+                const ASTNode& rhs = ast.get(item.rhs);
+                if (rhs.type == NodeType::ARRAY_LITERAL) {
+                    if (rhs.children.empty()) valid = false;
+                    else {
+                        for (NodeIndex ch : rhs.children) {
+                            if (!isStaticInt(ast, ch)) { valid = false; break; }
+                        }
+                    }
+                } else if (rhs.type == NodeType::IDENTIFIER) {
+                    valid = keepInt64.count(rhs.name) > 0;
+                } else if (rhs.type == NodeType::CALL && rhs.left != INVALID_NODE) {
+                    const ASTNode& calleeNode = ast.get(rhs.left);
+                    valid = false;
+                    if (calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.left != INVALID_NODE &&
+                        (calleeNode.name == "sort" || calleeNode.name == "Sort")) {
+                        const ASTNode& recv = ast.get(calleeNode.left);
+                        valid = recv.type == NodeType::IDENTIFIER && keepInt64.count(recv.name) > 0;
+                    }
+                } else {
+                    valid = false;
+                }
+            }
+            if (!valid) keepInt64.erase(item.name);
+        }
+        knownInt64ArrayVars = keepInt64;
         std::unordered_set<std::string> keepPacked = knownPackedIntArrayVars;
         for (auto it = keepPacked.begin(); it != keepPacked.end();) {
             if (!knownIntArrayVars.count(*it)) it = keepPacked.erase(it);
@@ -878,13 +919,17 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit8(0xC0 | ((static_cast<uint8_t>(it->second.reg) & 0x7) << 3) | 
                               (static_cast<uint8_t>(result.valueReg) & 0x7));
                     
-                    // Fetch true dynamic type from memory
+                    // Fetch true dynamic type from memory unless statically known integer
                     int32_t offset = it->second.stackOffset;
-                    bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
-                    buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
-                    buf.emit8(0x8B);
-                    buf.emit8(0x85 | ((static_cast<uint8_t>(result.typeReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(offset + 8));
+                    if (knownIntVars.count(node.name) > 0) {
+                        emitXorReg(buf, result.typeReg);
+                    } else {
+                        bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
+                        buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
+                        buf.emit8(0x8B);
+                        buf.emit8(0x85 | ((static_cast<uint8_t>(result.typeReg) & 0x7) << 3));
+                        buf.emit32(static_cast<uint32_t>(offset + 8));
+                    }
                 } else {
                     int32_t offset = it->second.stackOffset;
                     
@@ -896,16 +941,63 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit32(static_cast<uint32_t>(offset));
                     
                     // Load Type
-                    bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
-                    buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
-                    buf.emit8(0x8B);
-                    buf.emit8(0x85 | ((static_cast<uint8_t>(result.typeReg) & 0x7) << 3));
-                    buf.emit32(static_cast<uint32_t>(offset + 8));
+                    if (knownIntVars.count(node.name) > 0) {
+                        emitXorReg(buf, result.typeReg);
+                    } else {
+                        bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
+                        buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
+                        buf.emit8(0x8B);
+                        buf.emit8(0x85 | ((static_cast<uint8_t>(result.typeReg) & 0x7) << 3));
+                        buf.emit32(static_cast<uint32_t>(offset + 8));
+                    }
                 }
             return result;
         }
         
         case NodeType::BINARY_OP: {
+            // Fuse (dividend / divisor + dividend % divisor) into one signed
+            // divide when operands are simple and the divisor is known positive.
+            if (!disableOptimizations && node.binaryOp == BinaryOp::ADD &&
+                node.left != INVALID_NODE && node.right != INVALID_NODE) {
+                const ASTNode& ln = ast.get(node.left);
+                const ASTNode& rn = ast.get(node.right);
+                if (ln.type == NodeType::BINARY_OP && rn.type == NodeType::BINARY_OP &&
+                    ((ln.binaryOp == BinaryOp::DIV && rn.binaryOp == BinaryOp::MOD) ||
+                     (ln.binaryOp == BinaryOp::MOD && rn.binaryOp == BinaryOp::DIV))) {
+                    const ASTNode& divNode = ln.binaryOp == BinaryOp::DIV ? ln : rn;
+                    const ASTNode& modNode = ln.binaryOp == BinaryOp::MOD ? ln : rn;
+                    auto sameSimple = [&](NodeIndex a, NodeIndex b) {
+                        if (a == INVALID_NODE || b == INVALID_NODE) return false;
+                        const ASTNode& na = ast.get(a);
+                        const ASTNode& nb = ast.get(b);
+                        if (na.type != nb.type) return false;
+                        if (na.type == NodeType::IDENTIFIER) return na.name == nb.name;
+                        if (na.type == NodeType::LITERAL_INT) {
+                            return std::get<int64_t>(na.literal.data) ==
+                                   std::get<int64_t>(nb.literal.data);
+                        }
+                        return false;
+                    };
+                    if (sameSimple(divNode.left, modNode.left) &&
+                        sameSimple(divNode.right, modNode.right) &&
+                        isStaticInt(ast, divNode.left) && isStaticInt(ast, divNode.right) &&
+                        isStaticPositive(ast, divNode.right)) {
+                        JITValue lhsVal = compileExpr(ast, divNode.left);
+                        JITValue rhsVal = compileExpr(ast, divNode.right);
+                        X64Reg outReg = lhsVal.valueReg;
+                        X64Reg rhsReg = rhsVal.valueReg;
+                        if (lhsVal.typeReg != X64Reg::RSP && lhsVal.typeReg != outReg) freeReg(lhsVal.typeReg);
+                        if (rhsVal.typeReg != X64Reg::RSP && rhsVal.typeReg != rhsReg) freeReg(rhsVal.typeReg);
+                        emitCheckedIntDivMod(buf, outReg, rhsReg, false, regInUse, true, true);
+                        if (rhsReg != outReg) freeReg(rhsReg);
+                        JITValue result;
+                        result.valueReg = outReg;
+                        result.typeReg = allocateReg();
+                        emitXorReg(buf, result.typeReg);
+                        return result;
+                    }
+                }
+            }
             // Constant Folding Optimization
             const ASTNode& lNodeFold = ast.get(node.left);
             const ASTNode& rNodeFold = ast.get(node.right);
@@ -1110,6 +1202,13 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             }
             
             if (!rightIsImm) {
+                auto isInlineLiteralIndex = [&](const ASTNode& n) {
+                    if (n.type != NodeType::INDEX_ACCESS || n.left == INVALID_NODE ||
+                        n.right == INVALID_NODE) return false;
+                    const ASTNode& ln = ast.get(n.left);
+                    if (ln.type != NodeType::IDENTIFIER || inlineArrays.count(ln.name) == 0) return false;
+                    return ast.get(n.right).type == NodeType::LITERAL_INT;
+                };
                 // Check if right subtree has function calls that could clobber caller-saved registers
                 bool rightHasCalls = false;
                 std::vector<NodeIndex> checkStack = {node.right};
@@ -1118,17 +1217,19 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     checkStack.pop_back();
                     if (cur == INVALID_NODE) continue;
                     const ASTNode& n = ast.get(cur);
-                    if (n.type == NodeType::CALL ||
+                    bool inlineIndex = isInlineLiteralIndex(n);
+                    if (!inlineIndex && (n.type == NodeType::CALL ||
                         n.type == NodeType::INDEX_ACCESS ||
                         n.type == NodeType::INDEX_ASSIGN ||
                         n.type == NodeType::MEMBER_ACCESS ||
                         n.type == NodeType::ARRAY_LITERAL ||
                         n.type == NodeType::MAP_LITERAL ||
                         n.type == NodeType::STRUCT_INIT ||
-                        n.type == NodeType::AWAIT_EXPR) {
+                        n.type == NodeType::AWAIT_EXPR)) {
                         rightHasCalls = true;
                         break;
                     }
+                    if (inlineIndex) continue;
                     if (n.left != INVALID_NODE) checkStack.push_back(n.left);
                     if (n.right != INVALID_NODE) checkStack.push_back(n.right);
                     if (n.extra != INVALID_NODE) checkStack.push_back(n.extra);
@@ -1139,11 +1240,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 for (int r = 0; r < 16; ++r) {
                     if (!regInUse[r]) freeRegs++;
                 }
+                bool rightInlineIndex = isInlineLiteralIndex(rNode);
                 bool rightIsTrivial = (rNode.type == NodeType::LITERAL_INT ||
                                        rNode.type == NodeType::LITERAL_FLOAT ||
                                        rNode.type == NodeType::LITERAL_BOOL ||
                                        rNode.type == NodeType::LITERAL_NIL ||
-                                       rNode.type == NodeType::IDENTIFIER);
+                                       rNode.type == NodeType::IDENTIFIER) || rightInlineIndex;
                 bool rightIsComplex = (!rightIsTrivial || freeRegs <= 8);
 
                 if (rightHasCalls || rightIsComplex) {
@@ -2980,7 +3082,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     }
                 }
             }
-            if (!keepIntArrayTypes) knownIntArrayVars.clear();
+            if (!keepIntArrayTypes) {
+                knownIntArrayVars.clear();
+                knownInt64ArrayVars.clear();
+            }
             bool keepPackedTypes = false;
             if (callee.type == NodeType::IDENTIFIER) {
                 const std::string& fn = callee.name;
@@ -4080,14 +4185,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 memberName == "micros" || memberName == "Micros" ||
                                 memberName == "timestamp" || memberName == "Timestamp" ||
                                 memberName == "clock" || memberName == "Clock") {
-                                buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
-                                buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
-                                buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
-
-                                buf.emit8(0x53); // push rbx
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-                                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-
                                 uint64_t fnPtr = 0;
                                 int64_t retType = 0; // Int
                                 if (memberName == "millis" || memberName == "Millis") fnPtr = reinterpret_cast<uint64_t>(jit_time_millis);
@@ -4095,33 +4192,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 else if (memberName == "micros" || memberName == "Micros") fnPtr = reinterpret_cast<uint64_t>(jit_time_micros);
                                 else if (memberName == "timestamp" || memberName == "Timestamp") fnPtr = reinterpret_cast<uint64_t>(jit_time_timestamp);
                                 else if (memberName == "clock" || memberName == "Clock") { fnPtr = reinterpret_cast<uint64_t>(jit_time_clock); retType = 1; }
-
-                                emitMovImm64(buf, X64Reg::RAX, fnPtr);
-                                buf.emit8(0xFF); buf.emit8(0xD0);
-
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-                                buf.emit8(0x5B); // pop rbx
-
-                                int32_t retSlot = allocateStackSlot();
-                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-                                buf.emit32(static_cast<uint32_t>(retSlot));
-
-                                buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
-                                buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
-                                buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
-
-                                X64Reg dst = allocateReg();
-                                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
-                                buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
-                                buf.emit8(0x8B);
-                                buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
-                                buf.emit32(static_cast<uint32_t>(retSlot));
-
-                                JITValue result;
-                                result.valueReg = dst;
-                                result.typeReg = allocateReg();
-                                emitMovImm64(buf, result.typeReg, retType);
-                                return result;
+                                return emitNativeCall(fnPtr, {}, retType, false);
                             } else if (memberName == "sleep" || memberName == "Sleep") {
                                 JITValue arg = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);
                                 buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
@@ -6158,6 +6229,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         case NodeType::ARRAY_LITERAL: {
             // Allocate array using JIT runtime helper
             size_t elemCount = node.children.size();
+            if (elemCount == 0) {
+                return emitNativeCall(reinterpret_cast<uint64_t>(jit_alloc_empty_array), {}, 5, false);
+            }
             CodeBuffer& buf = codegen.getCode();
             std::function<bool(NodeIndex)> isStrictIntTree = [&](NodeIndex idx) -> bool {
                 if (idx == INVALID_NODE) return false;
@@ -6352,6 +6426,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         
         case NodeType::MAP_LITERAL: {
             size_t elemCount = node.children.size() / 2;
+            if (node.children.empty()) {
+                return emitNativeCall(reinterpret_cast<uint64_t>(jit_alloc_empty_map), {}, 6, false);
+            }
             CodeBuffer& buf = codegen.getCode();
             if (elemCount > 0 && node.children.size() == elemCount * 2) {
                 bool templateEligible = true;
@@ -6457,7 +6534,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         auto image = std::make_unique<char[]>(imageBytes);
                         JITMap* imageMap = reinterpret_cast<JITMap*>(image.get());
                         imageMap->magic = JIT_MAP_MAGIC;
-                        imageMap->padding = mapTemplate->jsonId;
+                        imageMap->padding = mapTemplate->jsonId | JIT_MAP_REF_FLAG;
                         imageMap->capacity = static_cast<int64_t>(capacity);
                         imageMap->size = static_cast<int64_t>(elemCount);
                         for (size_t i = 0; i < elemCount; ++i) {
@@ -6670,8 +6747,9 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     !variables[fastLeft.name].isXMMRegister && isStaticInt(ast, node.right)) {
                     VarLocation arrLoc = variables[fastLeft.name];
                     bool trustedPackedArray = knownPackedIntArrayVars.count(fastLeft.name) > 0;
+                    bool trustedInt64Array = knownInt64ArrayVars.count(fastLeft.name) > 0;
                     bool trustedMapArray = knownMapVars.count(fastLeft.name) > 0;
-                    bool trustedIntArray = knownIntArrayVars.count(fastLeft.name) > 0 || trustedPackedArray;
+                    bool trustedIntArray = knownIntArrayVars.count(fastLeft.name) > 0 || trustedPackedArray || trustedInt64Array;
                     JITValue idxVal = compileExpr(ast, node.right);
                     X64Reg idxReg = idxVal.valueReg;
                     if (idxVal.typeReg != X64Reg::RSP) freeReg(idxVal.typeReg);
@@ -6703,20 +6781,30 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         emitTestReg64(buf, baseReg);
                         fastJmp(0x84); // jz slow
                     }
-                    if (!(trustedPackedArray && isStaticNonNegative(ast, node.right))) {
-                        emitTestReg64(buf, idxReg);
-                        fastJmp(0x88); // js slow
-                    }
                     emitLoadDisp32(buf, typeReg, baseReg, -8);
-                    if (!trustedIntArray) {
-                        emitTestReg64(buf, typeReg);
-                        fastJmp(0x88); // js slow forwarded
+                    if (trustedPackedArray || trustedInt64Array) {
+                        emitCmpRegReg64(buf, idxReg, typeReg);
+                        fastJmp(0x83); // jae slow (negative or out of bounds)
+                    } else {
+                        if (!(trustedIntArray && isStaticNonNegative(ast, node.right))) {
+                            emitTestReg64(buf, idxReg);
+                            fastJmp(0x88); // js slow
+                        }
+                        if (!trustedIntArray) {
+                            emitTestReg64(buf, typeReg);
+                            fastJmp(0x88); // js slow forwarded
+                        }
+                        emitCmpRegReg64(buf, idxReg, typeReg);
+                        fastJmp(0x8D); // jge slow
                     }
-                    emitCmpRegReg64(buf, idxReg, typeReg);
-                    fastJmp(0x8D); // jge slow
                     size_t fastDoneJump = 0;
                     if (trustedPackedArray) {
                         emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 2, true);
+                        emitLoadImm32Or64(buf, typeReg, 0);
+                        buf.emit8(0xE9);
+                        fastDoneJump = buf.getOffset(); buf.emit32(0);
+                    } else if (trustedInt64Array) {
+                        emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 3, false);
                         emitLoadImm32Or64(buf, typeReg, 0);
                         buf.emit8(0xE9);
                         fastDoneJump = buf.getOffset(); buf.emit32(0);
@@ -6793,14 +6881,18 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             mapFallbackJumps.push_back(buf.getOffset());
                             buf.emit32(0);
                         };
-                        emitTestReg64Raw(buf, baseReg);
-                        mapJcc(0x84);
-                        emitLoadDisp32(buf, slotReg, baseReg, -8);
-                        emitTestReg64Raw(buf, slotReg);
-                        mapJcc(0x88);
+                        if (!trustedMapArray) {
+                            emitTestReg64Raw(buf, baseReg);
+                            mapJcc(0x84);
+                            emitLoadDisp32(buf, slotReg, baseReg, -8);
+                            emitTestReg64Raw(buf, slotReg);
+                            mapJcc(0x88);
+                        }
                         emitLoadDisp32(buf, typeReg, baseReg, -16);
-                        emitCmpRegImm32Raw(buf, typeReg, 0);
-                        mapJcc(0x8E);
+                        if (!trustedMapArray) {
+                            emitCmpRegImm32Raw(buf, typeReg, 0);
+                            mapJcc(0x8E);
+                        }
                         emitMovRegRegRaw(buf, countReg, typeReg);
                         emitAddRegImm32Raw(buf, typeReg, -1);
                         emitMovRegRegRaw(buf, slotReg, idxReg);
@@ -6808,19 +6900,14 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         size_t probeStart = buf.getOffset();
                         emitImulRegRegImm8Raw(buf, tmpReg, slotReg, 24);
                         emitAddRegReg64Raw(buf, tmpReg, baseReg);
-                        emitCmpMemImm8Raw(buf, tmpReg, 16, 0);
+                        emitCmpMemImm32Raw(buf, tmpReg, 16, 0);
                         buf.emit8(0x0F); buf.emit8(0x84);
                         size_t notFoundPatch = buf.getOffset(); buf.emit32(0);
-                        emitCmpMemImm8Raw(buf, tmpReg, 16, 1);
-                        buf.emit8(0x0F); buf.emit8(0x85);
-                        size_t nextProbePatch = buf.getOffset(); buf.emit32(0);
-                        emitCmpMemImm8Raw(buf, tmpReg, 17, 0);
+                        emitCmpMemImm32Raw(buf, tmpReg, 16, 1);
                         mapJcc(0x85);
                         emitCmpMemReg64Raw(buf, tmpReg, 0, idxReg);
                         buf.emit8(0x0F); buf.emit8(0x84);
                         size_t foundPatch = buf.getOffset(); buf.emit32(0);
-                        size_t nextProbe = buf.getOffset();
-                        buf.patch32(nextProbePatch, static_cast<uint32_t>(nextProbe - (nextProbePatch + 4)));
                         emitAddRegImm32Raw(buf, slotReg, 1);
                         emitAndRegReg64Raw(buf, slotReg, typeReg);
                         emitAddRegImm32Raw(buf, countReg, -1);

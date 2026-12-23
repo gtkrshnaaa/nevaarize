@@ -145,6 +145,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         knownArrayVars.erase(node.name);
         knownIntArrayVars.erase(node.name);
         knownPackedIntArrayVars.erase(node.name);
+        knownInt64ArrayVars.erase(node.name);
         knownMapVars.erase(node.name);
         if (isStaticNonNegative(ast, node.left)) knownNonNegVars.insert(node.name);
         else knownNonNegVars.erase(node.name);
@@ -184,6 +185,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         }
         knownArrayVars.erase(node.name);
         knownIntArrayVars.erase(node.name);
+        knownInt64ArrayVars.erase(node.name);
         knownMapVars.erase(node.name);
         knownIntVars.erase(node.name);
         knownNonNegVars.erase(node.name);
@@ -262,11 +264,37 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         }
         if (rhsIntArray) knownIntArrayVars.insert(node.name);
         else knownIntArrayVars.erase(node.name);
+        bool rhsInt64Array = false;
+        if (rhsIntArray) {
+            if (rhsNodeForArray.type == NodeType::ARRAY_LITERAL) {
+                rhsInt64Array = !rhsNodeForArray.children.empty();
+            } else if (rhsNodeForArray.type == NodeType::IDENTIFIER) {
+                rhsInt64Array = knownInt64ArrayVars.count(rhsNodeForArray.name) > 0;
+            } else if (rhsNodeForArray.type == NodeType::CALL && rhsNodeForArray.left != INVALID_NODE) {
+                const ASTNode& calleeNode = ast.get(rhsNodeForArray.left);
+                if (calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.left != INVALID_NODE &&
+                    (calleeNode.name == "sort" || calleeNode.name == "Sort")) {
+                    const ASTNode& recvNode = ast.get(calleeNode.left);
+                    rhsInt64Array = recvNode.type == NodeType::IDENTIFIER &&
+                        knownInt64ArrayVars.count(recvNode.name) > 0;
+                }
+            }
+        }
+        if (rhsInt64Array) knownInt64ArrayVars.insert(node.name);
+        else knownInt64ArrayVars.erase(node.name);
         bool rhsPacked = false;
         if (rhsNodeForArray.type == NodeType::ARRAY_LITERAL) {
             rhsPacked = rhsNodeForArray.children.empty();
         } else if (rhsNodeForArray.type == NodeType::IDENTIFIER) {
             rhsPacked = knownPackedIntArrayVars.count(rhsNodeForArray.name) > 0;
+        } else if (rhsNodeForArray.type == NodeType::CALL && rhsNodeForArray.left != INVALID_NODE) {
+            const ASTNode& calleeNode = ast.get(rhsNodeForArray.left);
+            if (calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.left != INVALID_NODE &&
+                (calleeNode.name == "sort" || calleeNode.name == "Sort")) {
+                const ASTNode& recvNode = ast.get(calleeNode.left);
+                rhsPacked = recvNode.type == NodeType::IDENTIFIER &&
+                    knownPackedIntArrayVars.count(recvNode.name) > 0;
+            }
         }
         if (rhsPacked && rhsIntArray) knownPackedIntArrayVars.insert(node.name);
         else knownPackedIntArrayVars.erase(node.name);
@@ -397,22 +425,29 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         case NodeType::INDEX_ASSIGN: {
             // map/array[idx] = value
             CodeBuffer& buf = codegen.getCode();
+            bool packedTrustedAssign = false;
+            bool packedValueGuaranteedI32 = false;
             if (node.left != INVALID_NODE && node.extra != INVALID_NODE) {
                 const ASTNode& arrRecv = ast.get(node.left);
+                if (arrRecv.type == NodeType::IDENTIFIER &&
+                    knownPackedIntArrayVars.count(arrRecv.name) > 0 &&
+                    isStaticInt(ast, node.extra)) {
+                    packedTrustedAssign = true;
+                }
+                if (node.extra != INVALID_NODE && ast.get(node.extra).type == NodeType::LITERAL_INT) {
+                    int64_t v = std::get<int64_t>(ast.get(node.extra).literal.data);
+                    packedValueGuaranteedI32 = v >= INT32_MIN && v <= INT32_MAX;
+                }
                 if (arrRecv.type == NodeType::IDENTIFIER &&
                     knownIntArrayVars.count(arrRecv.name) > 0 &&
                     !isStaticInt(ast, node.extra)) {
                     knownIntArrayVars.erase(arrRecv.name);
                     knownPackedIntArrayVars.erase(arrRecv.name);
+                    knownInt64ArrayVars.erase(arrRecv.name);
                 }
                 if (arrRecv.type == NodeType::IDENTIFIER &&
                     knownPackedIntArrayVars.count(arrRecv.name) > 0) {
-                    bool valOk = false;
-                    if (node.extra != INVALID_NODE && ast.get(node.extra).type == NodeType::LITERAL_INT) {
-                        int64_t v = std::get<int64_t>(ast.get(node.extra).literal.data);
-                        valOk = v >= INT32_MIN && v <= INT32_MAX;
-                    }
-                    if (!valOk) knownPackedIntArrayVars.erase(arrRecv.name);
+                    if (!packedValueGuaranteedI32) knownPackedIntArrayVars.erase(arrRecv.name);
                 }
             }
             if (!disableOptimizations && node.left != INVALID_NODE &&
@@ -423,6 +458,10 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     !variables[recvNode.name].isXMMRegister) {
                     VarLocation recvLoc = variables[recvNode.name];
                     bool trustedIntArrayAssign = knownIntArrayVars.count(recvNode.name) > 0 &&
+                        isStaticInt(ast, node.extra);
+                    bool trustedPackedArrayAssign = packedTrustedAssign &&
+                        isStaticInt(ast, node.extra);
+                    bool trustedInt64ArrayAssign = knownInt64ArrayVars.count(recvNode.name) > 0 &&
                         isStaticInt(ast, node.extra);
                     bool trustedMapAssign = knownMapVars.count(recvNode.name) > 0 &&
                         isStaticInt(ast, node.right) && isStaticInt(ast, node.extra);
@@ -466,10 +505,93 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                         emitCmpRegImm32Raw(buf, tmpReg, static_cast<int32_t>(0x41525259u));
                         jccSlow(0x85);
                     } else {
-                        emitTestReg64Raw(buf, baseReg);
-                        jccSlow(0x84);
-                        emitTestReg64Raw(buf, idxReg);
-                        jccSlow(0x88);
+                        if (!trustedPackedArrayAssign) {
+                            emitTestReg64Raw(buf, baseReg);
+                            jccSlow(0x84);
+                            emitTestReg64Raw(buf, idxReg);
+                            jccSlow(0x88);
+                        }
+                    }
+                    if (trustedPackedArrayAssign || trustedInt64ArrayAssign) {
+                        if (trustedPackedArrayAssign && !packedValueGuaranteedI32) {
+                            emitMovsxdReg32Raw(buf, tmpReg, valReg);
+                            emitCmpRegReg64Raw(buf, tmpReg, valReg);
+                            jccSlow(0x85);
+                        }
+                        emitLoadDisp32(buf, tmpReg, baseReg, -8);
+                        emitCmpRegReg64Raw(buf, idxReg, tmpReg);
+                        buf.emit8(0x0F); buf.emit8(0x82); // jb in-bounds-existing
+                        size_t inExistingPatch = buf.getOffset(); buf.emit32(0);
+                        emitLoadDisp32(buf, tmpReg, baseReg, -16);
+                        emitCmpRegReg64Raw(buf, idxReg, tmpReg);
+                        jccSlow(0x83); // jae slow (negative or beyond capacity)
+                        if (trustedPackedArrayAssign) emitStoreIndexed32Raw(buf, baseReg, idxReg, valReg);
+                        else emitStoreIndexed64Raw(buf, baseReg, idxReg, valReg);
+                        emitMovRegReg(tmpReg, idxReg);
+                        emitAddRegImm32Raw(buf, tmpReg, 1);
+                        emitStoreDisp32Raw(buf, baseReg, -8, tmpReg);
+                        buf.emit8(0xE9);
+                        size_t sizeUpdatedJump = buf.getOffset(); buf.emit32(0);
+                        size_t inExisting = buf.getOffset();
+                        buf.patch32(inExistingPatch, static_cast<uint32_t>(inExisting - (inExistingPatch + 4)));
+                        if (trustedPackedArrayAssign) emitStoreIndexed32Raw(buf, baseReg, idxReg, valReg);
+                        else emitStoreIndexed64Raw(buf, baseReg, idxReg, valReg);
+                        size_t packedDone = buf.getOffset();
+                        buf.patch32(sizeUpdatedJump, static_cast<uint32_t>(packedDone - (sizeUpdatedJump + 4)));
+                        buf.emit8(0xE9);
+                        size_t fastDoneJump = buf.getOffset(); buf.emit32(0);
+                        size_t mapPathStart = buf.getOffset();
+                        if (notArrayJump != 0) {
+                            buf.patch32(notArrayJump, static_cast<uint32_t>(mapPathStart - (notArrayJump + 4)));
+                        }
+                        if (mapDirectJump != 0) {
+                            buf.patch32(mapDirectJump, static_cast<uint32_t>(mapPathStart - (mapDirectJump + 4)));
+                        }
+                        size_t slowStart = buf.getOffset();
+                        for (size_t patch : slowJumps) {
+                            buf.patch32(patch, static_cast<uint32_t>(slowStart - (patch + 4)));
+                        }
+                        for (size_t patch : slowDirectJumps) {
+                            buf.patch32(patch, static_cast<uint32_t>(slowStart - (patch + 4)));
+                        }
+                        int32_t slotMark = nextStackSlot;
+                        int32_t argContainer = allocateStackSlot();
+                        int32_t argContainerType = allocateStackSlot();
+                        int32_t argKey = allocateStackSlot();
+                        int32_t argKeyType = allocateStackSlot();
+                        int32_t argValue = allocateStackSlot();
+                        int32_t argValueType = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, argContainer, baseReg);
+                        emitLoadDisp32(buf, tmpReg, X64Reg::RBP, recvLoc.stackOffset + 8);
+                        emitStoreDisp32(buf, X64Reg::RBP, argContainerType, tmpReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, argKey, idxReg);
+                        emitXorReg(buf, tmpReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, argKeyType, tmpReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, argValue, valReg);
+                        emitStoreDisp32(buf, X64Reg::RBP, argValueType, valTypeReg);
+                        emitGCSafepoint();
+                        JITValue callRes = emitNativeCall(
+                            reinterpret_cast<uint64_t>(jit_index_assign_typed),
+                            {argContainer, argContainerType, argKey, argKeyType, argValue, argValueType}, 0);
+                        if (recvLoc.isRegister) emitMovRegReg(recvLoc.reg, callRes.valueReg);
+                        else emitStoreDisp32(buf, X64Reg::RBP, recvLoc.stackOffset, callRes.valueReg);
+                        freeReg(callRes.valueReg);
+                        if (callRes.typeReg != X64Reg::RSP) freeReg(callRes.typeReg);
+                        for (int32_t slot = slotMark + 16; slot <= nextStackSlot; slot += 16) {
+                            emitStoreDisp32ImmZero(buf, -slot);
+                        }
+                        nextStackSlot = slotMark;
+                        size_t doneTarget = buf.getOffset();
+                        buf.patch32(fastDoneJump, static_cast<uint32_t>(doneTarget - (fastDoneJump + 4)));
+                        freeReg(baseReg);
+                        freeReg(tmpReg);
+                        freeReg(mapSlot);
+                        freeReg(mapMask);
+                        freeReg(mapCount);
+                        freeReg(idxReg);
+                        freeReg(valReg);
+                        if (valTypeReg != X64Reg::RSP) freeReg(valTypeReg);
+                        break;
                     }
                     emitLoadDisp32(buf, tmpReg, baseReg, -8);
                     emitTestReg64Raw(buf, tmpReg);
@@ -477,23 +599,25 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     emitLoadDisp32(buf, tmpReg, baseReg, -16);
                     emitCmpRegReg64Raw(buf, idxReg, tmpReg);
                     jccSlow(0x8D);
-                    emitLoadDisp8_32Raw(buf, tmpReg, baseReg, -20);
-                    emitCmpRegImm32Raw(buf, tmpReg, 254);
-                    buf.emit8(0x0F); buf.emit8(0x84);
-                    size_t packedJump = buf.getOffset(); buf.emit32(0);
-                    emitTestReg64Raw(buf, tmpReg);
-                    jccSlow(0x85);
-                    emitStoreIndexed64Raw(buf, baseReg, idxReg, valReg);
-                    buf.emit8(0xE9);
-                    size_t genericDoneJump = buf.getOffset(); buf.emit32(0);
-                    size_t packedTarget = buf.getOffset();
-                    buf.patch32(packedJump, static_cast<uint32_t>(packedTarget - (packedJump + 4)));
-                    emitMovsxdReg32Raw(buf, tmpReg, valReg);
-                    emitCmpRegReg64Raw(buf, tmpReg, valReg);
-                    jccSlow(0x85);
-                    emitStoreIndexed32Raw(buf, baseReg, idxReg, valReg);
-                    size_t storeDone = buf.getOffset();
-                    buf.patch32(genericDoneJump, static_cast<uint32_t>(storeDone - (genericDoneJump + 4)));
+                    {
+                        emitLoadDisp8_32Raw(buf, tmpReg, baseReg, -20);
+                        emitCmpRegImm32Raw(buf, tmpReg, 254);
+                        buf.emit8(0x0F); buf.emit8(0x84);
+                        size_t packedJump = buf.getOffset(); buf.emit32(0);
+                        emitTestReg64Raw(buf, tmpReg);
+                        jccSlow(0x85);
+                        emitStoreIndexed64Raw(buf, baseReg, idxReg, valReg);
+                        buf.emit8(0xE9);
+                        size_t genericDoneJump = buf.getOffset(); buf.emit32(0);
+                        size_t packedTarget = buf.getOffset();
+                        buf.patch32(packedJump, static_cast<uint32_t>(packedTarget - (packedJump + 4)));
+                        emitMovsxdReg32Raw(buf, tmpReg, valReg);
+                        emitCmpRegReg64Raw(buf, tmpReg, valReg);
+                        jccSlow(0x85);
+                        emitStoreIndexed32Raw(buf, baseReg, idxReg, valReg);
+                        size_t storeDone = buf.getOffset();
+                        buf.patch32(genericDoneJump, static_cast<uint32_t>(storeDone - (genericDoneJump + 4)));
+                    }
                     emitLoadDisp32(buf, tmpReg, baseReg, -8);
                     emitCmpRegReg64Raw(buf, idxReg, tmpReg);
                     buf.emit8(0x0F); buf.emit8(0x8C);
@@ -522,17 +646,24 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                         jccSlow(0x85);
                     }
                     emitLoadDisp32(buf, tmpReg, baseReg, -8);
-                    emitTestReg64Raw(buf, tmpReg);
-                    jccSlow(0x88);
+                    if (!trustedMapAssign) {
+                        emitTestReg64Raw(buf, tmpReg);
+                        jccSlow(0x88);
+                    }
                     emitLoadDisp32(buf, mapMask, baseReg, -16);
-                    emitCmpRegImm32Raw(buf, mapMask, 0);
-                    jccSlow(0x8E);
+                    if (!trustedMapAssign) {
+                        emitCmpRegImm32Raw(buf, mapMask, 0);
+                        jccSlow(0x8E);
+                    }
                     emitMovRegReg(mapCount, tmpReg);
-                    emitAddRegReg64Raw(buf, mapCount, mapCount);
-                    emitAddRegReg64Raw(buf, mapCount, mapCount);
+                    buf.emit8(0x48 | ((static_cast<uint8_t>(mapCount) >= 8) ? 0x01 : 0));
+                    buf.emit8(0xC1);
+                    buf.emit8(0xE0 | (static_cast<uint8_t>(mapCount) & 0x7)); buf.emit8(2); // shl mapCount,2
+                    emitAddRegReg64Raw(buf, mapCount, tmpReg); // size * 5
                     emitMovRegReg(mapSlot, mapMask);
-                    emitAddRegReg64Raw(buf, mapSlot, mapSlot);
-                    emitAddRegReg64Raw(buf, mapSlot, mapMask);
+                    buf.emit8(0x48 | ((static_cast<uint8_t>(mapSlot) >= 8) ? 0x01 : 0));
+                    buf.emit8(0xC1);
+                    buf.emit8(0xE0 | (static_cast<uint8_t>(mapSlot) & 0x7)); buf.emit8(2); // capacity * 4
                     emitCmpRegReg64Raw(buf, mapCount, mapSlot);
                     jccSlow(0x8D);
                     emitAddRegImm32Raw(buf, mapMask, -1);
@@ -543,19 +674,15 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     size_t mapProbeStart = buf.getOffset();
                     emitImulRegRegImm8Raw(buf, tmpReg, mapSlot, 24);
                     emitAddRegReg64Raw(buf, tmpReg, baseReg);
-                    emitCmpMemImm8Raw(buf, tmpReg, 16, 0);
+                    emitCmpMemImm32Raw(buf, tmpReg, 16, 0);
                     buf.emit8(0x0F); buf.emit8(0x84);
                     size_t mapInsertPatch = buf.getOffset(); buf.emit32(0);
-                    emitCmpMemImm8Raw(buf, tmpReg, 16, 1);
-                    buf.emit8(0x0F); buf.emit8(0x85);
-                    size_t mapNextPatch = buf.getOffset(); buf.emit32(0);
-                    emitCmpMemImm8Raw(buf, tmpReg, 17, 0);
+                    emitCmpMemImm32Raw(buf, tmpReg, 16, 1);
                     jccSlow(0x85);
                     emitCmpMemReg64Raw(buf, tmpReg, 0, idxReg);
                     buf.emit8(0x0F); buf.emit8(0x84);
                     size_t mapUpdatePatch = buf.getOffset(); buf.emit32(0);
                     size_t mapNext = buf.getOffset();
-                    buf.patch32(mapNextPatch, static_cast<uint32_t>(mapNext - (mapNextPatch + 4)));
                     emitAddRegImm32Raw(buf, mapSlot, 1);
                     emitAndRegReg64Raw(buf, mapSlot, mapMask);
                     emitAddRegImm32Raw(buf, mapCount, -1);
@@ -569,12 +696,8 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     buf.patch32(mapInsertPatch, static_cast<uint32_t>(mapInsert - (mapInsertPatch + 4)));
                     emitStoreDisp32Raw(buf, tmpReg, 0, idxReg);
                     emitStoreDisp32Raw(buf, tmpReg, 8, valReg);
-                    emitStoreMemImm8Raw(buf, tmpReg, 16, 1);
-                    emitStoreMemImm8Raw(buf, tmpReg, 17, 0);
-                    emitStoreMemImm8Raw(buf, tmpReg, 18, 0);
-                    emitLoadDisp32(buf, mapCount, baseReg, -8);
-                    emitAddRegImm32Raw(buf, mapCount, 1);
-                    emitStoreDisp32Raw(buf, baseReg, -8, mapCount);
+                    emitStoreMemImm32Raw(buf, tmpReg, 16, 1);
+                    emitAddMemImm32Raw(buf, baseReg, -8, 1);
                     buf.emit8(0xE9);
                     size_t mapInsertDone = buf.getOffset(); buf.emit32(0);
                     size_t mapUpdate = buf.getOffset();
@@ -1983,7 +2106,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     std::vector<PinnedVar> dynamicPins;
     
     if (!loopHasCalls) {
-        const size_t maxDynamicPins = loopHasNestedLoops ? 1u : 3u;
+        const size_t maxDynamicPins = loopHasNestedLoops ? 1u : 5u;
         for (const auto& pair : sortedVars) {
             if (dynamicPins.size() >= maxDynamicPins) break;
             const std::string& varName = pair.first;
@@ -2747,6 +2870,10 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     std::string fastStrideArrName;
     std::string fastStrideStepName;
     bool fastStrideStepIsLiteral = false;
+    bool fastStrideFillCounter = false;
+    bool fastStrideLinearFill = false;
+    std::string fastStrideLinearBase;
+    int64_t fastStrideLinearAdd = 0;
     int64_t fastStrideStepValue = 0;
     int64_t fastStrideFillValue = 0;
     if (counterPinned && limitPinned && !loopHasCalls && !disableOptimizations &&
@@ -2772,11 +2899,39 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     !variables[arrNode.name].isXMMRegister &&
                     knownArrayVars.count(arrNode.name) > 0 &&
                     keyNode.type == NodeType::IDENTIFIER && keyNode.name == pinnedCounter &&
-                    valNode.type == NodeType::LITERAL_INT &&
                     incRhs.type == NodeType::BINARY_OP && incRhs.binaryOp == BinaryOp::ADD &&
                     incRhs.left != INVALID_NODE && incRhs.right != INVALID_NODE) {
-                    int64_t fillVal = std::get<int64_t>(valNode.literal.data);
-                    if (fillVal >= INT32_MIN && fillVal <= INT32_MAX) {
+                    bool counterMode = valNode.type == NodeType::IDENTIFIER && valNode.name == pinnedCounter &&
+                        knownIntArrayVars.count(arrNode.name) > 0;
+                    bool linearMode = false;
+                    std::string linearBase;
+                    int64_t linearAdd = 0;
+                    if (valNode.type == NodeType::BINARY_OP && valNode.binaryOp == BinaryOp::ADD &&
+                        valNode.left != INVALID_NODE && valNode.right != INVALID_NODE &&
+                        ast.get(valNode.left).type == NodeType::BINARY_OP &&
+                        ast.get(valNode.left).binaryOp == BinaryOp::MUL &&
+                        ast.get(valNode.right).type == NodeType::LITERAL_INT) {
+                        const ASTNode& mulNode = ast.get(valNode.left);
+                        if (mulNode.left != INVALID_NODE && mulNode.right != INVALID_NODE) {
+                            const ASTNode& ml = ast.get(mulNode.left);
+                            const ASTNode& mr = ast.get(mulNode.right);
+                            const ASTNode* baseNode = nullptr;
+                            bool jLeft = ml.type == NodeType::IDENTIFIER && ml.name == pinnedCounter;
+                            bool jRight = mr.type == NodeType::IDENTIFIER && mr.name == pinnedCounter;
+                            if (jLeft && mr.type == NodeType::IDENTIFIER && knownIntVars.count(mr.name) > 0)
+                                baseNode = &mr;
+                            else if (jRight && ml.type == NodeType::IDENTIFIER && knownIntVars.count(ml.name) > 0)
+                                baseNode = &ml;
+                            if (baseNode) {
+                                linearMode = true;
+                                linearBase = baseNode->name;
+                                linearAdd = std::get<int64_t>(ast.get(valNode.right).literal.data);
+                            }
+                        }
+                    }
+                    bool fillLiteral = valNode.type == NodeType::LITERAL_INT;
+                    int64_t fillVal = fillLiteral ? std::get<int64_t>(valNode.literal.data) : 1;
+                    if (linearMode || counterMode || (fillLiteral && fillVal >= INT32_MIN && fillVal <= INT32_MAX)) {
                         const ASTNode& a = ast.get(incRhs.left);
                         const ASTNode& b = ast.get(incRhs.right);
                         NodeIndex stepIdx = INVALID_NODE;
@@ -2802,6 +2957,10 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                                 fastStrideArrayFillLoop = true;
                                 fastStrideArrName = arrNode.name;
                                 fastStrideFillValue = fillVal;
+                                fastStrideFillCounter = counterMode;
+                                fastStrideLinearFill = linearMode;
+                                fastStrideLinearBase = linearBase;
+                                fastStrideLinearAdd = linearAdd;
                             }
                         }
                     }
@@ -3265,6 +3424,33 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0); // test rax, rax
         buf.emit8(0x0F); buf.emit8(0x8E); // jle skip reserve
         size_t skipReservePatch = buf.getOffset(); buf.emit32(0);
+        // Inline capacity fast path: skip native reserve when receiver is an array
+        // with enough spare capacity.
+        if (fastPushRecvLoc.isRegister) {
+            emitMovRegReg(X64Reg::RDI, fastPushRecvLoc.reg);
+        } else {
+            emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastPushRecvLoc.stackOffset);
+        }
+        emitTestReg64Raw(buf, X64Reg::RDI);
+        auto skipJcc = [&](uint8_t opcode) {
+            buf.emit8(0x0F); buf.emit8(opcode);
+            size_t patch = buf.getOffset(); buf.emit32(0);
+            return patch;
+        };
+        std::vector<size_t> skipPatches;
+        skipPatches.push_back(skipJcc(0x84)); // jz skip
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+        buf.emit32(static_cast<uint32_t>(fastPushRecvLoc.stackOffset + 8));
+        buf.emit8(5);
+        skipPatches.push_back(skipJcc(0x85)); // jne skip
+        emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RDI, -8); // size
+        emitTestReg64Raw(buf, X64Reg::RCX);
+        skipPatches.push_back(skipJcc(0x88)); // js skip
+        emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RDI, -16); // capacity
+        emitMovRegReg(X64Reg::R8, X64Reg::RCX);
+        emitAddRegReg64Raw(buf, X64Reg::R8, X64Reg::RAX);
+        emitCmpRegReg64Raw(buf, X64Reg::R8, X64Reg::RDX);
+        skipPatches.push_back(skipJcc(0x8E)); // jle skip reserve call
         emitGCSafepoint();
         if (fastPushRecvLoc.isRegister) {
             emitMovRegReg(X64Reg::RDI, fastPushRecvLoc.reg);
@@ -3288,6 +3474,9 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
         size_t skipReserveTarget = buf.getOffset();
         buf.patch32(skipReservePatch, static_cast<uint32_t>(skipReserveTarget - (skipReservePatch + 4)));
+        for (size_t patch : skipPatches) {
+            buf.patch32(patch, static_cast<uint32_t>(skipReserveTarget - (patch + 4)));
+        }
     }
 
     if (fastStringAppendLoop) {
@@ -3869,41 +4058,74 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.patch32(packedOkPatch, static_cast<uint32_t>(elemOk - (packedOkPatch + 4)));
             auto emitKnapsackLoop = [&](bool packed) {
                 int scale = packed ? 2 : 3;
-                int elemSize = packed ? 4 : 8;
                 emitMovRegReg(X64Reg::RAX, X64Reg::RSI);
                 emitSubRegRegRaw(buf, X64Reg::RAX, X64Reg::RDX);
                 emitTestReg64Raw(buf, X64Reg::RAX);
                 buf.emit8(0x0F); buf.emit8(0x8E);
                 failJumps.push_back(buf.getOffset()); buf.emit32(0);
-                size_t ksLoopStart = buf.getOffset();
-                emitMovRegReg(X64Reg::R11, X64Reg::RSI);
-                emitSubRegRegRaw(buf, X64Reg::R11, X64Reg::RCX);
-                emitLoadIndexedSizedRaw(buf, X64Reg::RAX, X64Reg::RDI, X64Reg::R11, scale, packed);
-                emitAddRegReg64Raw(buf, X64Reg::RAX, X64Reg::R8);
-                emitLoadIndexedSizedRaw(buf, X64Reg::R10, X64Reg::RDI, X64Reg::RSI, scale, packed);
-                emitCmpRegReg64Raw(buf, X64Reg::RAX, X64Reg::R10);
+                emitMovRegReg(X64Reg::R9, X64Reg::RAX);
+                auto emitSubImm8 = [&](X64Reg reg, int8_t imm) {
+                    bool high = static_cast<uint8_t>(reg) >= 8;
+                    buf.emit8(0x48 | (high ? 0x01 : 0));
+                    buf.emit8(0x83);
+                    buf.emit8(0xE8 | (static_cast<uint8_t>(reg) & 7));
+                    buf.emit8(static_cast<uint8_t>(imm));
+                };
+                auto emitDec = [&](X64Reg reg) {
+                    bool high = static_cast<uint8_t>(reg) >= 8;
+                    buf.emit8(0x48 | (high ? 0x01 : 0));
+                    buf.emit8(0xFF);
+                    buf.emit8(0xC8 | (static_cast<uint8_t>(reg) & 7));
+                };
+                auto emitUpdate = [&]() {
+                    emitMovRegReg(X64Reg::R11, X64Reg::RSI);
+                    emitSubRegRegRaw(buf, X64Reg::R11, X64Reg::RCX);
+                    emitLoadIndexedSizedRaw(buf, X64Reg::RAX, X64Reg::RDI, X64Reg::R11, scale, packed);
+                    emitAddRegReg64Raw(buf, X64Reg::RAX, X64Reg::R8);
+                    emitLoadIndexedSizedRaw(buf, X64Reg::R10, X64Reg::RDI, X64Reg::RSI, scale, packed);
+                    emitCmpRegReg64Raw(buf, X64Reg::RAX, X64Reg::R10);
+                    buf.emit8(0x0F); buf.emit8(0x8E);
+                    size_t skipStorePatch = buf.getOffset(); buf.emit32(0);
+                    if (packed) {
+                        emitMovsxdReg32Raw(buf, X64Reg::R11, X64Reg::RAX);
+                        emitCmpRegReg64Raw(buf, X64Reg::R11, X64Reg::RAX);
+                        ksBail(0x85);
+                        emitStoreIndexed32Raw(buf, X64Reg::RDI, X64Reg::RSI, X64Reg::RAX);
+                    } else {
+                        emitStoreIndexed64Raw(buf, X64Reg::RDI, X64Reg::RSI, X64Reg::RAX);
+                    }
+                    size_t afterStore = buf.getOffset();
+                    buf.patch32(skipStorePatch, static_cast<uint32_t>(afterStore - (skipStorePatch + 4)));
+                    emitDec(X64Reg::RSI);
+                };
+                emitCmpRegImm32Raw(buf, X64Reg::R9, 8);
+                buf.emit8(0x0F); buf.emit8(0x8C);
+                size_t tailCheckJump = buf.getOffset(); buf.emit32(0);
+                size_t ksLoop8Start = buf.getOffset();
+                for (int u = 0; u < 8; ++u) emitUpdate();
+                emitSubImm8(X64Reg::R9, 8);
+                emitCmpRegImm32Raw(buf, X64Reg::R9, 8);
+                buf.emit8(0x0F); buf.emit8(0x8D);
+                int32_t back8 = static_cast<int32_t>(ksLoop8Start - (buf.getOffset() + 4));
+                buf.emit32(static_cast<uint32_t>(back8));
+                size_t tailCheck = buf.getOffset();
+                buf.patch32(tailCheckJump, static_cast<uint32_t>(tailCheck - (tailCheckJump + 4)));
+                emitTestReg64Raw(buf, X64Reg::R9);
                 buf.emit8(0x0F); buf.emit8(0x8E);
-                size_t skipStorePatch = buf.getOffset(); buf.emit32(0);
-                if (packed) {
-                    emitMovsxdReg32Raw(buf, X64Reg::R11, X64Reg::RAX);
-                    emitCmpRegReg64Raw(buf, X64Reg::R11, X64Reg::RAX);
-                    ksBail(0x85);
-                    emitStoreIndexed32Raw(buf, X64Reg::RDI, X64Reg::RSI, X64Reg::RAX);
-                } else {
-                    emitStoreIndexed64Raw(buf, X64Reg::RDI, X64Reg::RSI, X64Reg::RAX);
-                }
-                size_t afterStore = buf.getOffset();
-                buf.patch32(skipStorePatch, static_cast<uint32_t>(afterStore - (skipStorePatch + 4)));
-                emitAddRegImm32Raw(buf, X64Reg::RSI, -1);
-                emitCmpRegReg64Raw(buf, X64Reg::RSI, X64Reg::RDX);
-                buf.emit8(0x0F); buf.emit8(0x8F);
+                size_t doneJump = buf.getOffset(); buf.emit32(0);
+                size_t ksLoopStart = buf.getOffset();
+                emitUpdate();
+                emitDec(X64Reg::R9);
+                emitTestReg64Raw(buf, X64Reg::R9);
+                buf.emit8(0x0F); buf.emit8(0x85);
                 int32_t back = static_cast<int32_t>(ksLoopStart - (buf.getOffset() + 4));
                 buf.emit32(static_cast<uint32_t>(back));
+                size_t ksDone = buf.getOffset();
+                buf.patch32(doneJump, static_cast<uint32_t>(ksDone - (doneJump + 4)));
                 emitMovRegReg(lReg, X64Reg::RSI);
                 buf.emit8(0xE9);
                 int32_t backCond = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
                 buf.emit32(static_cast<uint32_t>(backCond));
-                (void)elemSize;
             };
             emitTestReg64Raw(buf, X64Reg::R10);
             buf.emit8(0x0F); buf.emit8(0x84);
@@ -4135,6 +4357,87 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 emitCmpRegReg64Raw(buf, X64Reg::RCX, X64Reg::RDX);
                 strideJcc(0x8F);
             }
+            if (fastStrideLinearFill) {
+                X64Reg baseReg = X64Reg::RAX;
+                VarLocation baseLoc = variables[fastStrideLinearBase];
+                if (baseLoc.isRegister) emitMovRegReg(X64Reg::RAX, baseLoc.reg);
+                else emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RBP, baseLoc.stackOffset);
+                auto imulRR = [&](X64Reg dst, X64Reg src) {
+                    bool dh = static_cast<uint8_t>(dst) >= 8;
+                    bool sh = static_cast<uint8_t>(src) >= 8;
+                    buf.emit8(0x48 | (dh ? 0x04 : 0) | (sh ? 0x01 : 0));
+                    buf.emit8(0x0F); buf.emit8(0xAF);
+                    buf.emit8(0xC0 | ((static_cast<uint8_t>(dst) & 7) << 3) |
+                                      (static_cast<uint8_t>(src) & 7));
+                };
+                emitMovRegReg(X64Reg::R9, X64Reg::RSI);
+                imulRR(X64Reg::R9, baseReg);
+                if (fastStrideLinearAdd != 0) {
+                    emitAddRegImm32Raw(buf, X64Reg::R9, static_cast<int32_t>(fastStrideLinearAdd));
+                }
+                emitMovRegReg(X64Reg::R11, baseReg);
+                imulRR(X64Reg::R11, X64Reg::RCX);
+                size_t linearLoopStart = buf.getOffset();
+                emitStoreIndexed32Raw(buf, X64Reg::RDI, X64Reg::RSI, X64Reg::R9);
+                emitAddRegReg64Raw(buf, X64Reg::RSI, X64Reg::RCX);
+                emitAddRegReg64Raw(buf, X64Reg::R9, X64Reg::R11);
+                emitCmpRegReg64Raw(buf, X64Reg::RSI, X64Reg::RDX);
+                buf.emit8(0x0F); buf.emit8(0x8C);
+                int32_t linearBack = static_cast<int32_t>(linearLoopStart - (buf.getOffset() + 4));
+                buf.emit32(static_cast<uint32_t>(linearBack));
+                emitMovRegReg(lReg, X64Reg::RSI);
+                buf.emit8(0xE9);
+                int32_t linearOut = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+                buf.emit32(static_cast<uint32_t>(linearOut));
+                size_t strideFallbackLinear = buf.getOffset();
+                for (size_t patch : failJumps) {
+                    buf.patch32(patch, static_cast<uint32_t>(strideFallbackLinear - (patch + 4)));
+                }
+                if (notPackedJump != 0) {
+                    buf.patch32(notPackedJump, static_cast<uint32_t>(strideFallbackLinear - (notPackedJump + 4)));
+                }
+                emitSyncPinnedVars();
+                if (node.right != INVALID_NODE) {
+                    compileStatement(ast, node.right);
+                }
+            } else if (fastStrideFillCounter) {
+                size_t counterLoopStart = buf.getOffset();
+                emitStoreIndexed32Raw(buf, X64Reg::RDI, X64Reg::RSI, X64Reg::RSI);
+                emitAddRegReg64Raw(buf, X64Reg::RSI, X64Reg::RCX);
+                emitCmpRegReg64Raw(buf, X64Reg::RSI, X64Reg::RDX);
+                buf.emit8(0x0F); buf.emit8(0x8C);
+                int32_t counterBack = static_cast<int32_t>(counterLoopStart - (buf.getOffset() + 4));
+                buf.emit32(static_cast<uint32_t>(counterBack));
+                if (!trustedPackedStride) {
+                    buf.emit8(0xE9);
+                    size_t packedCounterDoneJump = buf.getOffset(); buf.emit32(0);
+                    size_t notPackedCounter = buf.getOffset();
+                    buf.patch32(notPackedJump, static_cast<uint32_t>(notPackedCounter - (notPackedJump + 4)));
+                    emitTestReg64Raw(buf, X64Reg::RAX);
+                    strideJcc(0x85);
+                    size_t genericCounterStart = buf.getOffset();
+                    emitStoreIndexed64Raw(buf, X64Reg::RDI, X64Reg::RSI, X64Reg::RSI);
+                    emitAddRegReg64Raw(buf, X64Reg::RSI, X64Reg::RCX);
+                    emitCmpRegReg64Raw(buf, X64Reg::RSI, X64Reg::RDX);
+                    buf.emit8(0x0F); buf.emit8(0x8C);
+                    int32_t genericBack = static_cast<int32_t>(genericCounterStart - (buf.getOffset() + 4));
+                    buf.emit32(static_cast<uint32_t>(genericBack));
+                    size_t genericCounterDone = buf.getOffset();
+                    buf.patch32(packedCounterDoneJump, static_cast<uint32_t>(genericCounterDone - (packedCounterDoneJump + 4)));
+                }
+                emitMovRegReg(lReg, X64Reg::RSI);
+                buf.emit8(0xE9);
+                int32_t counterOut = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+                buf.emit32(static_cast<uint32_t>(counterOut));
+                size_t strideFallbackCounter = buf.getOffset();
+                for (size_t patch : failJumps) {
+                    buf.patch32(patch, static_cast<uint32_t>(strideFallbackCounter - (patch + 4)));
+                }
+                emitSyncPinnedVars();
+                if (node.right != INVALID_NODE) {
+                    compileStatement(ast, node.right);
+                }
+            } else {
             emitMovImm64(buf, X64Reg::R9, static_cast<uint64_t>(fastStrideFillValue));
             // Pointer and byte-stride setup for an unrolled packed store loop.
             emitMovRegReg(X64Reg::R10, X64Reg::RSI);
@@ -4218,6 +4521,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             emitSyncPinnedVars();
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
+            }
             }
         } else if (fastStringHashLoop) {
             X64Reg lReg = variables[pinnedCounter].reg;
@@ -4421,7 +4725,30 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             litJcc(0x8F);
             emitLoadDisp8_32Raw(buf, X64Reg::RAX, X64Reg::RDI, -20);
             emitCmpRegImm32Raw(buf, X64Reg::RAX, static_cast<int32_t>(JIT_ARRAY_PACKED_INT));
+            buf.emit8(0x0F); buf.emit8(0x84);
+            size_t litPackedPathPatch = buf.getOffset(); buf.emit32(0);
+            emitTestReg64Raw(buf, X64Reg::RAX);
             litJcc(0x85);
+            // Generic int64 array fill via rep stosq
+            emitMovRegReg(X64Reg::R8, X64Reg::R9);
+            emitSubRegRegRaw(buf, X64Reg::R8, X64Reg::RCX);
+            emitMovRegReg(X64Reg::R10, X64Reg::RCX);
+            buf.emit8(0x49); buf.emit8(0xC1); buf.emit8(0xE2); buf.emit8(3); // shl r10,3
+            emitAddRegReg64Raw(buf, X64Reg::R10, X64Reg::RDI);
+            emitMovRegReg(X64Reg::R11, X64Reg::RDI);
+            emitMovImm64(buf, X64Reg::RAX, static_cast<uint64_t>(fastArrayPushLiteralValue));
+            emitMovRegReg(X64Reg::RCX, X64Reg::R8);
+            emitMovRegReg(X64Reg::RDI, X64Reg::R10);
+            buf.emit8(0xFC); // cld
+            buf.emit8(0xF3); buf.emit8(0x48); buf.emit8(0xAB); // rep stosq
+            emitMovRegReg(X64Reg::RDI, X64Reg::R11);
+            emitStoreDisp32Raw(buf, X64Reg::RDI, -8, X64Reg::R9);
+            emitMovRegReg(lReg, rReg);
+            buf.emit8(0xE9);
+            int32_t litBackGeneric = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(litBackGeneric));
+            size_t litPackedPath = buf.getOffset();
+            buf.patch32(litPackedPathPatch, static_cast<uint32_t>(litPackedPath - (litPackedPathPatch + 4)));
             emitMovRegReg(X64Reg::R8, X64Reg::R9);
             emitSubRegRegRaw(buf, X64Reg::R8, X64Reg::RCX);
             emitMovRegReg(X64Reg::R10, X64Reg::RCX);

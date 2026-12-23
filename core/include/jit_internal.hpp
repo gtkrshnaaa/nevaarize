@@ -246,12 +246,13 @@ struct JitMapJsonInfo {
 };
 
 constexpr uint32_t JIT_MAP_IMMUTABLE_FLAG = 0x80000000u;
+constexpr uint32_t JIT_MAP_REF_FLAG = 0x40000000u;
 constexpr uint32_t JIT_MAP_JSON_MAX_ENTRIES = 4096;
 extern std::atomic<const JitMapJsonInfo*> g_jitMapJsonEntries[JIT_MAP_JSON_MAX_ENTRIES];
 
 uint32_t jit_register_map_literal_template_json(const JitMapLiteralTemplate* tpl);
 [[gnu::always_inline]] inline const JitMapJsonInfo* jit_lookup_map_json_info(uint32_t id) {
-    id &= ~JIT_MAP_IMMUTABLE_FLAG;
+    id &= ~(JIT_MAP_IMMUTABLE_FLAG | JIT_MAP_REF_FLAG);
     if (id == 0 || id >= JIT_MAP_JSON_MAX_ENTRIES) return nullptr;
     return g_jitMapJsonEntries[id].load(std::memory_order_acquire);
 }
@@ -481,6 +482,8 @@ int64_t jit_dynamic_max_depth_tls_offset();
 int64_t jit_stack_limit_low_tls_offset();
 extern "C" void* jit_alloc_array(int64_t size);
 extern "C" void* jit_alloc_typed_array(int64_t size, int64_t elemType);
+extern "C" void* jit_alloc_empty_array();
+extern "C" void* jit_alloc_empty_map();
 extern "C" void* jit_alloc_typed_array_uninit(int64_t size, int64_t elemType);
 extern "C" void jit_print_value_no_newline(int64_t val, int64_t type);
 extern "C" void jit_repl_print_result(int64_t val, int64_t type);
@@ -1135,6 +1138,30 @@ inline void emitStoreMemImm8Raw(CodeBuffer& buf, X64Reg base, int32_t disp, uint
     buf.emit8(imm);
 }
 
+inline void emitCmpMemImm32Raw(CodeBuffer& buf, X64Reg base, int32_t disp, int32_t imm) {
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    if (bh) buf.emit8(0x41);
+    buf.emit8(0x81);
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    bool shortDisp = disp >= -128 && disp <= 127;
+    buf.emit8((shortDisp ? 0x40 : 0x80) | 0x38 | b);
+    if (b == 4) buf.emit8(0x24);
+    if (shortDisp) buf.emit8(static_cast<uint8_t>(static_cast<int8_t>(disp)));
+    else buf.emit32(static_cast<uint32_t>(disp));
+    buf.emit32(static_cast<uint32_t>(imm));
+}
+inline void emitStoreMemImm32Raw(CodeBuffer& buf, X64Reg base, int32_t disp, uint32_t imm) {
+    bool bh = static_cast<uint8_t>(base) >= 8;
+    if (bh) buf.emit8(0x41);
+    buf.emit8(0xC7);
+    uint8_t b = static_cast<uint8_t>(base) & 0x7;
+    bool shortDisp = disp >= -128 && disp <= 127;
+    buf.emit8((shortDisp ? 0x40 : 0x80) | b);
+    if (b == 4) buf.emit8(0x24);
+    if (shortDisp) buf.emit8(static_cast<uint8_t>(static_cast<int8_t>(disp)));
+    else buf.emit32(static_cast<uint32_t>(disp));
+    buf.emit32(imm);
+}
 inline void emitAddMemImm32Raw(CodeBuffer& buf, X64Reg base, int32_t disp, int32_t imm) {
     bool bh = static_cast<uint8_t>(base) >= 8;
     buf.emit8(0x48 | (bh ? 0x01 : 0));
@@ -1229,7 +1256,7 @@ inline void emitFloatComparison(CodeBuffer& buf, BinaryOp op, X64Reg dstReg) {
 
 inline void emitCheckedIntDivMod(CodeBuffer& buf, X64Reg lhsReg, X64Reg rhsReg,
                                  bool isMod, const bool regInUse[16],
-                                 bool divisorPositive = false) {
+                                 bool divisorPositive = false, bool sumQuotRem = false) {
     if (divisorPositive) {
         X64Reg divReg = rhsReg;
         std::vector<X64Reg> saved;
@@ -1289,7 +1316,10 @@ inline void emitCheckedIntDivMod(CodeBuffer& buf, X64Reg lhsReg, X64Reg rhsReg,
         if (divHi) buf.emit8(0x49);
         buf.emit8(0xF7);
         buf.emit8(0xF8 | (static_cast<uint8_t>(divReg) & 7));
-        X64Reg srcReg = isMod ? X64Reg::RDX : X64Reg::RAX;
+        if (sumQuotRem) {
+            buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xD0); // add rax, rdx
+        }
+        X64Reg srcReg = sumQuotRem ? X64Reg::RAX : (isMod ? X64Reg::RDX : X64Reg::RAX);
         if (lhsReg != srcReg) {
             bool dstHi = static_cast<uint8_t>(lhsReg) >= 8;
             bool srcHi = static_cast<uint8_t>(srcReg) >= 8;

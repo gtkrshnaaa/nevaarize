@@ -16,7 +16,6 @@
 #include <cstdlib>
 #include <vector>
 #include <map>
-#include <unordered_map>
 #include <memory>
 #include <cstring>
 #include <cstdio>
@@ -350,9 +349,9 @@ static inline void gcMarkStackDefinedForValgrind(const void* addr, size_t len) {
  */
 class GarbageCollector {
 public:
-    static constexpr size_t INITIAL_BYTE_THRESHOLD = 32 * 1024;
-    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 128;
-    static constexpr size_t MMAP_THRESHOLD = 64 * 1024;
+    static constexpr size_t INITIAL_BYTE_THRESHOLD = 256 * 1024;
+    static constexpr size_t INITIAL_ALLOC_THRESHOLD = 1024;
+    static constexpr size_t MMAP_THRESHOLD = 4 * 1024 * 1024;
 
     GarbageCollector()
         : totalAllocated(0)
@@ -520,7 +519,7 @@ public:
         youngList = header;
 
         uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
-        if (totalSize < MMAP_THRESHOLD || fromArena) {
+        if (totalSize < MMAP_THRESHOLD) {
             std::memset(payload, 0, size);
         }
         insertPayload(reinterpret_cast<uintptr_t>(payload), fromArena);
@@ -711,7 +710,9 @@ public:
             return;
                 }
                 if (magic == 0x4D415053) { // "MAPS" JITMap: trace occupied keys/values or a forwarding pointer
+                    constexpr uint32_t kMapRefFlag = 0x40000000u;
                     if (payloadSize >= kMapEntriesOffset + sizeof(void*)) {
+                        if ((*reinterpret_cast<const uint32_t*>(payload + 4) & kMapRefFlag) == 0) return;
                         int64_t capacity = *reinterpret_cast<const int64_t*>(payload + 8);
                         int64_t size = *reinterpret_cast<const int64_t*>(payload + 16);
                         if (size < 0) {
@@ -796,10 +797,6 @@ public:
             arenaBitmap[(payloadAddr - arenaBaseAddr) >> 4] = 0;
             const size_t totalSize = sizeof(GCHeader) + deadSize;
             const size_t classSize = (totalSize + 15u) & ~static_cast<size_t>(15u);
-            if (totalSize > POOL_MAX_TOTAL) {
-                largeArenaFree[classSize].push_back(dead);
-                return;
-            }
             const size_t index = (classSize / 16u) - 1u;
             *reinterpret_cast<void**>(dead) = freeLists[index];
             freeLists[index] = reinterpret_cast<void*>(
@@ -1101,7 +1098,7 @@ private:
         youngList = header;
         uint8_t* payload = static_cast<uint8_t*>(ptr) + sizeof(GCHeader);
         if constexpr (ZeroPayload) {
-            if (totalSize < MMAP_THRESHOLD || fromArena) {
+            if (totalSize < MMAP_THRESHOLD) {
                 std::memset(payload, 0, size);
             }
         }
@@ -1145,7 +1142,7 @@ private:
 #endif
     }
 
-    static constexpr size_t POOL_MAX_TOTAL = 512;
+    static constexpr size_t POOL_MAX_TOTAL = 1024;
     static constexpr size_t POOL_CLASSES = POOL_MAX_TOTAL / 16;
 
     [[gnu::always_inline]] void* rawAllocate(size_t totalSize, bool& fromArena) {
@@ -1175,23 +1172,6 @@ private:
                 return ptr;
             }
             return std::malloc(classSize);
-        }
-        if (totalSize <= ARENA_BYTES / 4) {
-            size_t classSize = (totalSize + 15u) & ~static_cast<size_t>(15u);
-            auto reuseIt = largeArenaFree.find(classSize);
-            if (reuseIt != largeArenaFree.end() && !reuseIt->second.empty()) {
-                void* reused = reuseIt->second.back();
-                reuseIt->second.pop_back();
-                fromArena = true;
-                return reused;
-            }
-            ensureArena();
-            if (arenaBase && arenaUsed + classSize <= ARENA_BYTES) {
-                void* ptr = arenaBase + arenaUsed;
-                arenaUsed += classSize;
-                fromArena = true;
-                return ptr;
-            }
         }
         return rawAllocateLarge(totalSize);
     }
@@ -1448,7 +1428,6 @@ private:
     std::vector<uintptr_t> buckets;
     std::vector<uintptr_t> liveScratch;
     void* freeLists[POOL_CLASSES] = {};
-    std::unordered_map<size_t, std::vector<void*>> largeArenaFree;
     size_t bucketCount;
     size_t usedSlots;
     size_t tombstoneCount = 0;

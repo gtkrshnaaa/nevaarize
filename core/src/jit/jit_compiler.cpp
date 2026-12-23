@@ -894,6 +894,7 @@ CompiledFunc JIT::compile(const AST& ast) {
     knownArrayVars.clear();
     knownIntArrayVars.clear();
     knownPackedIntArrayVars.clear();
+    knownInt64ArrayVars.clear();
     knownMapVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();
@@ -1831,16 +1832,24 @@ void JIT::analyzeInlineArrays(const AST& ast, NodeIndex bodyIndex, const std::ve
                 return false;
         }
     };
+    for (const auto& entry : assignsByName) {
+        if (!entry.second.empty()) intVars.insert(entry.first);
+    }
     bool changed = true;
     for (int iter = 0; iter < 32 && changed; ++iter) {
         changed = false;
+        std::vector<std::string> remove;
         for (const auto& entry : assignsByName) {
-            if (intVars.count(entry.first)) continue;
+            if (!intVars.count(entry.first)) continue;
             bool allInt = !entry.second.empty();
             for (NodeIndex rhs : entry.second) {
                 if (!isIntExpr(rhs, intVars, isIntExpr)) { allInt = false; break; }
             }
-            if (allInt) { intVars.insert(entry.first); changed = true; }
+            if (!allInt) remove.push_back(entry.first);
+        }
+        for (const auto& name : remove) {
+            intVars.erase(name);
+            changed = true;
         }
     }
 
@@ -2121,6 +2130,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     knownArrayVars.clear();
     knownIntArrayVars.clear();
     knownPackedIntArrayVars.clear();
+    knownInt64ArrayVars.clear();
     knownMapVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();

@@ -207,6 +207,7 @@ private:
     std::unordered_set<std::string> knownArrayVars;
     std::unordered_set<std::string> knownIntArrayVars;
     std::unordered_set<std::string> knownPackedIntArrayVars;
+    std::unordered_set<std::string> knownInt64ArrayVars;
     std::unordered_set<std::string> knownMapVars;
     std::unordered_set<std::string> knownFloatVars;
     std::unordered_set<std::string> knownStringVars;

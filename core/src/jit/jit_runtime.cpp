@@ -864,16 +864,54 @@ extern "C" void* jit_alloc_array(int64_t size) {
     return static_cast<void*>(arr->data);
 }
 
+extern "C" void* jit_alloc_empty_array() {
+    JITExecutionGuard guard;
+    constexpr int64_t capacity = 128;
+    constexpr uint32_t type = JIT_ARRAY_PACKED_INT;
+    size_t totalBytes = jit_array_alloc_bytes(capacity, type);
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_gc_alloc_failed(totalBytes, "array");
+    JITArray* arr = static_cast<JITArray*>(mem);
+    arr->magic = JIT_ARRAY_MAGIC;
+    arr->elemType = type;
+    arr->capacity = capacity;
+    arr->size = 0;
+    return static_cast<void*>(arr->data);
+}
+
+extern "C" void* jit_alloc_empty_map() {
+    JITExecutionGuard guard;
+    size_t totalBytes = sizeof(JITMap);
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_gc_alloc_failed(totalBytes, "map");
+    std::memset(mem, 0, totalBytes);
+    JITMap* map = static_cast<JITMap*>(mem);
+    map->magic = JIT_MAP_MAGIC;
+    map->padding = 0;
+    map->capacity = 1;
+    map->size = 0;
+    return static_cast<void*>(map->entries);
+}
+
 extern "C" void* jit_alloc_typed_array(int64_t size, int64_t elemType) {
     JITExecutionGuard guard;
     if (size < 0) jit_raise_runtime_error("Array size cannot be negative");
     if (size > (1ll << 40)) jit_raise_runtime_error("Array size exceeds addressable memory");
     int64_t capacity = size > 8 ? size : 8;
     uint32_t type = static_cast<uint32_t>(elemType);
-    if (size == 0 && type == 0u) type = JIT_ARRAY_PACKED_INT;
+    if (size == 0 && type == 0u) {
+        type = JIT_ARRAY_PACKED_INT;
+        capacity = 128;
+    }
     size_t totalBytes = jit_array_alloc_bytes(capacity, type);
 
-    void* mem = jit_gc_alloc(totalBytes, "array");
+    void* mem = nullptr;
+    if (size == 0) {
+        mem = jitGC.allocateDeferredNoZero(totalBytes);
+        if (!mem) jit_gc_alloc_failed(totalBytes, "array");
+    } else {
+        mem = jit_gc_alloc(totalBytes, "array");
+    }
     JITArray* arr = static_cast<JITArray*>(mem);
     arr->magic = JIT_ARRAY_MAGIC;
     arr->elemType = type;
@@ -1208,7 +1246,8 @@ static JITArray* jit_array_rebuild(JITArray* orig, JITArray* arr, int64_t newCap
     int64_t oldSize = arr->size;
     uint32_t oldType = arr->elemType;
     size_t newBytes = jit_array_alloc_bytes(newCap, newElemType);
-    void* newMem = jit_gc_alloc(newBytes, context);
+    void* newMem = jitGC.allocateDeferredNoZero(newBytes);
+    if (!newMem) newMem = jit_gc_alloc(newBytes, context);
     JITArray* newArr = static_cast<JITArray*>(newMem);
     newArr->magic = arr->magic;
     newArr->elemType = newElemType;
@@ -1699,7 +1738,7 @@ extern "C" void* jit_alloc_map(int64_t initial_capacity) {
     if (initial_capacity > (1ll << 32)) jit_raise_runtime_error("Map capacity exceeds addressable memory");
     int64_t desired = initial_capacity == 0 ? 1 : initial_capacity;
     int64_t cap = 1;
-    while (cap * 3 < desired * 4) cap *= 2;
+    while (cap * 4 < desired * 5) cap *= 2;
 
     size_t totalBytes = sizeof(JITMap) + (cap - 1) * sizeof(JITMapEntry);
     void* mem = jit_gc_alloc(totalBytes, "map");
@@ -1915,6 +1954,7 @@ uint32_t jit_register_map_literal_template_json(const JitMapLiteralTemplate* tpl
     if (!mem) jit_raise_runtime_error("Out of memory while allocating map");
     copyMapTemplateImage(mem, tpl->mapImage, totalBytes);
     JITMap* map = static_cast<JITMap*>(mem);
+    map->padding |= JIT_MAP_REF_FLAG;
     if (hasValue0) {
         JITMapEntry& entry = map->entries[tpl->dynamicSlot0];
         entry.value = value0;
@@ -1960,7 +2000,7 @@ static void* jit_map_resize(JITMap* old) {
 
     JITMap* newMap = static_cast<JITMap*>(mem);
     newMap->magic = JIT_MAP_MAGIC;
-    newMap->padding = 0;
+    newMap->padding = old->padding & JIT_MAP_REF_FLAG;
     newMap->capacity = newCap;
     newMap->size = 0;
 
@@ -2004,12 +2044,16 @@ extern "C" void* jit_map_set_typed(void* entriesPtr, int64_t key, int64_t value,
     JITMap* map = jit_map_from_entries_checked(entriesPtr);
     if (!map) jit_raise_runtime_error("Map assignment requires a map receiver");
     JITMap* orig = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
-    map->padding = 0;
+    map->padding &= JIT_MAP_REF_FLAG;
+    if (keyType == 4 || keyType == 5 || keyType == 6 || keyType == 7 || keyType == 10 ||
+        valType == 4 || valType == 5 || valType == 6 || valType == 7 || valType == 10) {
+        map->padding |= JIT_MAP_REF_FLAG;
+    }
 
     // JITExecutionGuard defers collection for the whole call, so intermediate
     // map pointers cannot be reclaimed by a nested allocation.
     // Resize before crossing the 75% load factor threshold.
-    if (map->size * 4 >= map->capacity * 3) {
+    if (map->size * 5 >= map->capacity * 4) {
         JITMap* resized = (JITMap*)jit_map_resize(map);
         if (orig != map && orig->magic == JIT_MAP_MAGIC && orig->size < 0) {
             orig->entries[0].key = reinterpret_cast<int64_t>(resized->entries);
@@ -2111,7 +2155,7 @@ extern "C" int64_t jit_map_remove_key_typed(void* entriesPtr, int64_t key, int64
             jit_keys_equal_typed(map->entries[index].key, map->entries[index].keyType, key, keyType)) {
             map->entries[index].state = -1;
             map->size--;
-            map->padding = 0;
+            map->padding &= JIT_MAP_REF_FLAG;
             return 1;
         }
         index = (index + 1) & (capacity - 1);
@@ -2817,7 +2861,7 @@ static void* cloneValueWithContext(void* ptr, int64_t type, AllocFn& allocFn,
             std::memset(mem, 0, totalBytes);
             JITMap* cloned = reinterpret_cast<JITMap*>(mem);
             cloned->magic = JIT_MAP_MAGIC;
-            cloned->padding = 0;
+            cloned->padding = map->padding & JIT_MAP_REF_FLAG;
             cloned->capacity = map->capacity;
             cloned->size = map->size;
             memo.emplace(memoKey, cloned->entries);

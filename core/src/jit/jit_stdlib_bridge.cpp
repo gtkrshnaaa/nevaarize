@@ -355,7 +355,8 @@ extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t
     if (key->magic != JIT_STRING_MAGIC || key->length < 0 || key->length > (1ll << 30)) {
         return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
     }
-    if (map->size * 4 >= map->capacity * 3) {
+    map->padding |= JIT_MAP_REF_FLAG;
+    if (map->size * 5 >= map->capacity * 4) {
         return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
     }
     uint32_t hash = key->padding;
@@ -1492,19 +1493,16 @@ extern "C" int64_t jit_claw_save_json(const char* path, void* elementsPtr) {
 }
 
 extern "C" int64_t jit_time_millis() {
-    JITExecutionGuard guard;
     auto now = std::chrono::steady_clock::now();
     return std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
 }
 
 extern "C" int64_t jit_time_nanos() {
-    JITExecutionGuard guard;
     auto now = std::chrono::steady_clock::now();
     return std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
 }
 
 extern "C" int64_t jit_time_micros() {
-    JITExecutionGuard guard;
     auto now = std::chrono::steady_clock::now();
     return std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
 }
@@ -1535,7 +1533,6 @@ extern "C" void jit_time_sleep(uint64_t bits, int64_t type) {
 }
 
 extern "C" int64_t jit_time_timestamp() {
-    JITExecutionGuard guard;
     auto now = std::chrono::system_clock::now();
     return std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
 }
@@ -2041,7 +2038,7 @@ extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t exp
     if (map->size > (1ll << 40) - count) jit_raise_runtime_error("Map capacity exceeds addressable memory");
     int64_t needed = map->size + count;
     int64_t cap = 1;
-    while (cap * 3 < needed * 4) {
+    while (cap * 4 < needed * 5) {
         if (cap > (1ll << 40)) jit_raise_runtime_error("Map capacity exceeds addressable memory");
         cap *= 2;
     }
@@ -2051,7 +2048,7 @@ extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t exp
     void* mem = jitGC.allocate(totalBytes); if (!mem) jit_raise_runtime_error("Out of memory while reserving map");
     JITMap* resized = static_cast<JITMap*>(mem);
     resized->magic = JIT_MAP_MAGIC;
-    resized->padding = 0;
+    resized->padding = map->padding & JIT_MAP_REF_FLAG;
     resized->capacity = cap;
     resized->size = map->size;
     for (int64_t i = 0; i < map->capacity; ++i) {
@@ -2087,19 +2084,13 @@ extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t exp
 }
 
 extern "C" void* jit_array_sort(void* arrPtr) {
-    JITExecutionGuard guard;
     JITArray* arr = jit_simd_array_arg(arrPtr);
     if (!arr) jit_raise_runtime_error("sort requires an array receiver");
     int64_t n = arr->size;
     if (n <= 1) return arrPtr;
     if (arr->elemType == JIT_ARRAY_PACKED_INT) {
-        void* resData = jit_alloc_typed_array(n, JIT_ARRAY_PACKED_INT);
-        if (!resData) jit_raise_runtime_error("Out of memory while sorting array");
-        JITArray* res = jit_simd_array_arg(resData);
-        int32_t* dst = reinterpret_cast<int32_t*>(res->data);
-        const int32_t* src = reinterpret_cast<const int32_t*>(arr->data);
-        std::memcpy(dst, src, static_cast<size_t>(n) * sizeof(int32_t));
-        if (n <= 512) {
+        int32_t* dst = reinterpret_cast<int32_t*>(arr->data);
+        if (n <= 64) {
             for (int64_t i = 1; i < n; ++i) {
                 int32_t key = dst[i];
                 int64_t j = i - 1;
@@ -2112,38 +2103,25 @@ extern "C" void* jit_array_sort(void* arrPtr) {
         } else {
             std::sort(dst, dst + n);
         }
-        return resData;
+        return arrPtr;
     }
     if (arr->elemType == 0) {
-        void* resData = jit_alloc_typed_array(n, 0);
-        if (!resData) jit_raise_runtime_error("Out of memory while sorting array");
-        JITArray* res = jit_simd_array_arg(resData);
-        std::memcpy(res->data, arr->data, static_cast<size_t>(n) * sizeof(int64_t));
-        if (n <= 512) {
-            for (int64_t i = 1; i < n; ++i) {
-                int64_t key = res->data[i];
-                int64_t j = i - 1;
-                while (j >= 0 && res->data[j] > key) {
-                    res->data[j + 1] = res->data[j];
-                    --j;
-                }
-                res->data[j + 1] = key;
-            }
-        } else {
-            std::sort(res->data, res->data + n);
-        }
-        return resData;
+        int64_t* dst = arr->data;
+        std::sort(dst, dst + n);
+        return arrPtr;
     }
     if (arr->elemType == 1) {
-        void* resData = jit_alloc_typed_array(n, 1);
-        if (!resData) jit_raise_runtime_error("Out of memory while sorting array");
-        JITArray* res = jit_simd_array_arg(resData);
-        std::memcpy(res->data, arr->data, static_cast<size_t>(n) * sizeof(int64_t));
         std::vector<double> vals(static_cast<size_t>(n));
-        for (int64_t i = 0; i < n; ++i) std::memcpy(&vals[static_cast<size_t>(i)], &res->data[i], sizeof(double));
+        for (int64_t i = 0; i < n; ++i) {
+            double v = 0.0;
+            std::memcpy(&v, &arr->data[i], sizeof(double));
+            vals[static_cast<size_t>(i)] = v;
+        }
         std::sort(vals.begin(), vals.end());
-        for (int64_t i = 0; i < n; ++i) std::memcpy(&res->data[i], &vals[static_cast<size_t>(i)], sizeof(double));
-        return resData;
+        for (int64_t i = 0; i < n; ++i) {
+            std::memcpy(&arr->data[i], &vals[static_cast<size_t>(i)], sizeof(double));
+        }
+        return arrPtr;
     }
     jit_raise_runtime_error("sort requires a homogeneous numeric array");
     return nullptr;
@@ -3541,30 +3519,63 @@ extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int
     if (a->size < m * k || b->size < k * n) {
         jit_raise_runtime_error("Tensor matmul input shape mismatch");
     }
-    void* resPtr = jit_alloc_typed_array(m * n, 1);
-    JITArray* res = jit_array_from_data_checked(resPtr);
+    void* resPtr = jit_alloc_typed_array_uninit(m * n, 1);
+    JITArray* res = reinterpret_cast<JITArray*>(
+        static_cast<char*>(resPtr) - offsetof(JITArray, data));
     bool aPacked = a->elemType == JIT_ARRAY_PACKED_INT;
     bool bPacked = b->elemType == JIT_ARRAY_PACKED_INT;
     bool aInt = aPacked || a->elemType == 0;
     bool bInt = bPacked || b->elemType == 0;
     if (aInt && bInt) {
-        std::vector<int64_t> rowAcc(static_cast<size_t>(n), 0);
+        constexpr int64_t kStackAcc = 128;
+        int64_t stackAcc[kStackAcc];
+        std::vector<int64_t> heapAcc;
+        int64_t* acc = stackAcc;
+        if (n > kStackAcc) {
+            heapAcc.resize(static_cast<size_t>(n));
+            acc = heapAcc.data();
+        }
         const int32_t* a32 = reinterpret_cast<const int32_t*>(a->data);
         const int32_t* b32 = reinterpret_cast<const int32_t*>(b->data);
+        if (aPacked && bPacked) {
+            for (int64_t r = 0; r < m; ++r) {
+                std::fill(acc, acc + n, 0);
+                const int32_t* arow = a32 + r * k;
+                for (int64_t p = 0; p < k; ++p) {
+                    int64_t av = static_cast<int64_t>(arow[p]);
+                    const int32_t* brow = b32 + p * n;
+                    int64_t c = 0;
+                    for (; c + 3 < n; c += 4) {
+                        acc[c] += av * static_cast<int64_t>(brow[c]);
+                        acc[c + 1] += av * static_cast<int64_t>(brow[c + 1]);
+                        acc[c + 2] += av * static_cast<int64_t>(brow[c + 2]);
+                        acc[c + 3] += av * static_cast<int64_t>(brow[c + 3]);
+                    }
+                    for (; c < n; ++c) acc[c] += av * static_cast<int64_t>(brow[c]);
+                }
+                for (int64_t c = 0; c < n; ++c) {
+                    double value = static_cast<double>(acc[c]);
+                    uint64_t bits = 0;
+                    std::memcpy(&bits, &value, sizeof(bits));
+                    res->data[r * n + c] = static_cast<int64_t>(bits);
+                }
+            }
+            return resPtr;
+        }
         for (int64_t r = 0; r < m; ++r) {
-            std::fill(rowAcc.begin(), rowAcc.end(), 0);
+            std::fill(acc, acc + n, 0);
             for (int64_t p = 0; p < k; ++p) {
                 int64_t av = aPacked ? static_cast<int64_t>(a32[r * k + p]) : a->data[r * k + p];
                 if (bPacked) {
                     const int32_t* brow = b32 + p * n;
-                    for (int64_t c = 0; c < n; ++c) rowAcc[static_cast<size_t>(c)] += av * brow[c];
+                    for (int64_t c = 0; c < n; ++c) acc[c] += av * brow[c];
                 } else {
                     const int64_t* brow = b->data + p * n;
-                    for (int64_t c = 0; c < n; ++c) rowAcc[static_cast<size_t>(c)] += av * brow[c];
+                    for (int64_t c = 0; c < n; ++c) acc[c] += av * brow[c];
                 }
             }
             for (int64_t c = 0; c < n; ++c) {
-                double value = static_cast<double>(rowAcc[static_cast<size_t>(c)]);
+                double value = static_cast<double>(acc[c]);
                 uint64_t bits = 0;
                 std::memcpy(&bits, &value, sizeof(bits));
                 res->data[r * n + c] = static_cast<int64_t>(bits);
@@ -4612,7 +4623,7 @@ struct JitHttpKeyCache {
         std::memset(responseTemplate, 0, sizeof(responseTemplate));
         JITMap* templ = reinterpret_cast<JITMap*>(responseTemplate);
         templ->magic = JIT_MAP_MAGIC;
-        templ->padding = JIT_MAP_IMMUTABLE_FLAG;
+        templ->padding = JIT_MAP_IMMUTABLE_FLAG | JIT_MAP_REF_FLAG;
         templ->capacity = static_cast<int64_t>(RESPONSE_MAP_CAPACITY);
         templ->size = 4;
         JITMapEntry* entries = reinterpret_cast<JITMapEntry*>(
@@ -4915,7 +4926,7 @@ static bool jitHttpApplyResponseEnvelope(const JITExceptionValue& ret,
     const int64_t statusKey = reinterpret_cast<int64_t>(keys.status);
     const int64_t headersKey = reinterpret_cast<int64_t>(keys.headers);
     const int64_t bodyKey = reinterpret_cast<int64_t>(keys.body);
-    if (map->padding == JIT_MAP_IMMUTABLE_FLAG) {
+    if ((map->padding & JIT_MAP_IMMUTABLE_FLAG) != 0) {
         marker = 1;
         markerType = 0;
         status = map->entries[keys.statusSlot].value;
