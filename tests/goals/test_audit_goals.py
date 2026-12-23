@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 AUDIT = ROOT / "tests" / "goals" / "audit_goals.py"
 FIXTURES = ROOT / "tests" / "goals" / "fixtures"
 sys.path.insert(0, str(AUDIT.parent))
+import audit_goals  # noqa: E402
 from audit_goals import parse_frontmatter  # noqa: E402
 
 
@@ -91,22 +93,36 @@ def main() -> int:
                 failures.append(f"fixture {fixture}: missing failure diagnostic")
 
         valid_root = make_root(tmp / "append", "valid_goal.md")
-        subprocess.run(["git", "init", "-q"], cwd=valid_root, check=True)
-        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=valid_root, check=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=valid_root, check=True)
-        subprocess.run(["git", "add", "goals", "tasks"], cwd=valid_root, check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=valid_root, check=True)
         goal_file = valid_root / "goals" / "G900-fixture.md"
-        text = goal_file.read_text(encoding="utf-8")
-        text = text.replace(
-            "- 2026-12-21T10:00:00+07:00: achieved and verified.",
-            "- 2026-12-21T10:00:00+07:00: replaced history entry.",
-        )
-        goal_file.write_text(text, encoding="utf-8")
-        proc = run_audit(valid_root)
-        checks += 1
-        if proc.returncode == 0 or "append-only" not in proc.stderr:
-            failures.append(f"append-only check failed: rc={proc.returncode} stderr={proc.stderr}")
+        original_entry = "- 2026-12-21T10:00:00+07:00: achieved and verified."
+        replaced_entry = "- 2026-12-21T10:00:00+07:00: replaced history entry."
+        if shutil.which("git") is not None:
+            subprocess.run(["git", "init", "-q"], cwd=valid_root, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=valid_root, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=valid_root, check=True)
+            subprocess.run(["git", "add", "goals", "tasks"], cwd=valid_root, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=valid_root, check=True)
+            text = goal_file.read_text(encoding="utf-8").replace(original_entry, replaced_entry)
+            goal_file.write_text(text, encoding="utf-8")
+            proc = run_audit(valid_root)
+            checks += 1
+            if proc.returncode == 0 or "append-only" not in proc.stderr:
+                failures.append(f"append-only check failed: rc={proc.returncode} stderr={proc.stderr}")
+        else:
+            text = goal_file.read_text(encoding="utf-8").replace(original_entry, replaced_entry)
+            goal_file.write_text(text, encoding="utf-8")
+            original = audit_goals.git_head_timeline
+            audit_goals.git_head_timeline = lambda root, path: [
+                "2026-12-20T09:00:00+07:00: goal created for audit fixture.",
+                "2026-12-21T10:00:00+07:00: achieved and verified.",
+            ]
+            try:
+                errors, _ = audit_goals.validate_goal(goal_file, valid_root)
+            finally:
+                audit_goals.git_head_timeline = original
+            checks += 1
+            if not any("append-only" in error for error in errors):
+                failures.append(f"append-only unit check failed: errors={errors}")
 
     if failures:
         for failure in failures:
