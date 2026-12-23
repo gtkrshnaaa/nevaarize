@@ -29,8 +29,41 @@ TARGET_ORDER = [
 ]
 
 
+def _benchmark_cpu_spec() -> str:
+    override = os.environ.get("BENCH_PIN_CPU")
+    if override is not None:
+        return override.strip()
+    try:
+        available = sorted(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        available = []
+    if not available:
+        return ""
+    max_freqs: dict[int, int] = {}
+    for cpu in available:
+        try:
+            path = Path(f"/sys/devices/system/cpu/cpu{cpu}/cpufreq/cpuinfo_max_freq")
+            max_freqs[cpu] = int(path.read_text(encoding="ascii").strip())
+        except (OSError, ValueError):
+            continue
+    if max_freqs:
+        peak = max(max_freqs.values())
+        performance = [str(cpu) for cpu in available if max_freqs.get(cpu) == peak]
+        if performance:
+            return ",".join(performance)
+    return str(available[0])
+
+
+def _pin_to_benchmark_cpu(command: list[str]) -> list[str]:
+    taskset = shutil.which("taskset")
+    cpu = _benchmark_cpu_spec()
+    if not taskset or not cpu:
+        return command
+    return [taskset, "-c", cpu, *command]
+
+
 def build_commands() -> dict[str, list[str]]:
-    return {
+    commands = {
         "nevaarize": [
             str(ROOT / "bin" / "nevaarize"),
             str(TARGETS_DIR / "nevaarize" / "bench_matrix.nva"),
@@ -50,6 +83,7 @@ def build_commands() -> dict[str, list[str]]:
         ],
         "node": ["node", str(TARGETS_DIR / "node" / "bench_matrix.js")],
     }
+    return {target: _pin_to_benchmark_cpu(command) for target, command in commands.items()}
 
 
 def run_checked(command: list[str], timeout: int = 300, label: str = "") -> None:
