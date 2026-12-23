@@ -82,6 +82,7 @@ int64_t BufferManager::create(int64_t initialCapacity) {
     int64_t handle = nextHandle.fetch_add(1, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(stripeFor(handle));
     buffers.emplace(handle, std::move(buf));
+    structureEpoch.fetch_add(1, std::memory_order_release);
     return handle;
 }
 
@@ -91,6 +92,7 @@ int64_t BufferManager::release(int64_t handle) {
     if (it == buffers.end()) return 0;
     size_t capacity = it->second.capacity();
     buffers.erase(it);
+    structureEpoch.fetch_add(1, std::memory_order_release);
     {
         std::lock_guard<std::mutex> accountingLock(accountingMutex);
         totalCapacity -= capacity;
@@ -132,12 +134,29 @@ int64_t BufferManager::reserve(int64_t handle, int64_t capacity) {
     }
 }
 
+struct BufferLookupCache {
+    uint64_t epoch = 0;
+    int64_t handle = 0;
+    std::string* ptr = nullptr;
+};
+
 int64_t BufferManager::appendBytes(int64_t handle, const char* data, size_t length) {
     if (!data && length > 0) return -1;
     std::lock_guard<std::mutex> lock(stripeFor(handle));
-    auto it = buffers.find(handle);
-    if (it == buffers.end()) return -1;
-    std::string& buf = it->second;
+    thread_local BufferLookupCache cache;
+    std::string* cached = nullptr;
+    uint64_t epoch = structureEpoch.load(std::memory_order_acquire);
+    if (cache.epoch == epoch && cache.handle == handle && cache.ptr) {
+        cached = cache.ptr;
+    } else {
+        auto it = buffers.find(handle);
+        if (it == buffers.end()) return -1;
+        cached = &it->second;
+        cache.epoch = epoch;
+        cache.handle = handle;
+        cache.ptr = cached;
+    }
+    std::string& buf = *cached;
     size_t maxBufferBytes = nevaarize::bufferMaxBytesLimit();
     size_t maxTotalBytes = nevaarize::bufferMaxTotalBytesLimit();
     if (maxBufferBytes != 0 && (length > maxBufferBytes || buf.size() > maxBufferBytes - length)) return -1;

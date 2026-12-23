@@ -546,6 +546,24 @@ extern "C" void* jit_string_split_join_fast(void* strPtr, void* splitPtr, void* 
     const size_t textLen = static_cast<size_t>(text->length);
     const size_t splitLen = static_cast<size_t>(split->length);
     const size_t joinLen = static_cast<size_t>(join->length);
+    if (splitLen == 1 && joinLen == 1) {
+        size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(textLen));
+        void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+        if (!mem) jit_raise_runtime_error("Out of memory while allocating string");
+        JITString* res = static_cast<JITString*>(mem);
+        res->magic = JIT_STRING_MAGIC;
+        res->padding = 0;
+        res->capacity = static_cast<int64_t>(textLen);
+        res->length = static_cast<int64_t>(textLen);
+        const char from = split->data[0];
+        const char to = join->data[0];
+        for (size_t i = 0; i < textLen; ++i) {
+            char c = text->data[i];
+            res->data[i] = c == from ? to : c;
+        }
+        res->data[textLen] = '\0';
+        return static_cast<void*>(res->data);
+    }
     size_t outputLen = 0;
     size_t count = 0;
     if (splitLen == 0) {
@@ -638,6 +656,41 @@ extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     if (homogeneousInts) {
         const bool packed = arr->elemType == JIT_ARRAY_PACKED_INT;
         const int32_t* packedData = reinterpret_cast<const int32_t*>(arr->data);
+        size_t upperBound = arr->size > 0 ? static_cast<size_t>(arr->size) * (22 + delimLen) : 0;
+        if (upperBound <= 8192) {
+            char temp[8192];
+            size_t pos = 0;
+            for (int64_t i = 0; i < arr->size; ++i) {
+                if (i > 0 && delimLen > 0) {
+                    std::memcpy(temp + pos, delimData, delimLen);
+                    pos += delimLen;
+                }
+                int64_t value = packed ? static_cast<int64_t>(packedData[i]) : arr->data[i];
+                char digits[24];
+                size_t len = 0;
+                if (value < 0) {
+                    temp[pos++] = '-';
+                    uint64_t mag = static_cast<uint64_t>(-(value + 1)) + 1u;
+                    do { digits[len++] = static_cast<char>('0' + (mag % 10)); mag /= 10; } while (mag != 0);
+                } else {
+                    uint64_t mag = static_cast<uint64_t>(value);
+                    do { digits[len++] = static_cast<char>('0' + (mag % 10)); mag /= 10; } while (mag != 0);
+                }
+                while (len > 0) temp[pos++] = digits[--len];
+            }
+            size_t totalLen = pos;
+            size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(totalLen));
+            void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+            if (!mem) jit_raise_runtime_error("Out of memory while allocating string");
+            JITString* res = static_cast<JITString*>(mem);
+            res->magic = JIT_STRING_MAGIC;
+            res->padding = 0;
+            res->capacity = static_cast<int64_t>(totalLen);
+            res->length = static_cast<int64_t>(totalLen);
+            if (totalLen > 0) std::memcpy(res->data, temp, totalLen);
+            res->data[totalLen] = '\0';
+            return static_cast<void*>(res->data);
+        }
         size_t totalLen = arr->size > 1 ? static_cast<size_t>(arr->size - 1) * delimLen : 0;
         char numbers[32];
         for (int64_t i = 0; i < arr->size; ++i) {
@@ -2083,6 +2136,23 @@ extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t exp
     return static_cast<void*>(resized->entries);
 }
 
+template <int P>
+static inline void bitonicSortPacked(int32_t* a) {
+    for (int k = 2; k <= P; k <<= 1) {
+        for (int j = k >> 1; j > 0; j >>= 1) {
+            for (int i = 0; i < P; ++i) {
+                int ixj = i ^ j;
+                if (ixj <= i) continue;
+                bool asc = (i & k) == 0;
+                int32_t lo = a[i] < a[ixj] ? a[i] : a[ixj];
+                int32_t hi = a[i] < a[ixj] ? a[ixj] : a[i];
+                a[i] = asc ? lo : hi;
+                a[ixj] = asc ? hi : lo;
+            }
+        }
+    }
+}
+
 extern "C" void* jit_array_sort(void* arrPtr) {
     JITArray* arr = jit_simd_array_arg(arrPtr);
     if (!arr) jit_raise_runtime_error("sort requires an array receiver");
@@ -2090,15 +2160,30 @@ extern "C" void* jit_array_sort(void* arrPtr) {
     if (n <= 1) return arrPtr;
     if (arr->elemType == JIT_ARRAY_PACKED_INT) {
         int32_t* dst = reinterpret_cast<int32_t*>(arr->data);
-        if (n <= 64) {
+        if (n <= 32) {
             for (int64_t i = 1; i < n; ++i) {
                 int32_t key = dst[i];
-                int64_t j = i - 1;
-                while (j >= 0 && dst[j] > key) {
-                    dst[j + 1] = dst[j];
-                    --j;
+                int32_t* hole = dst + i;
+                const int32_t* begin = dst;
+                while (hole > begin && hole[-1] > key) {
+                    *hole = hole[-1];
+                    --hole;
                 }
-                dst[j + 1] = key;
+                *hole = key;
+            }
+        } else if (n <= 64) {
+            static const int gaps[] = {23, 10, 4, 1};
+            for (int gap : gaps) {
+                if (gap >= n) continue;
+                for (int64_t i = gap; i < n; ++i) {
+                    int32_t key = dst[i];
+                    int64_t j = i;
+                    while (j >= gap && dst[j - gap] > key) {
+                        dst[j] = dst[j - gap];
+                        j -= gap;
+                    }
+                    dst[j] = key;
+                }
             }
         } else {
             std::sort(dst, dst + n);
@@ -2313,6 +2398,32 @@ extern "C" void* jit_io_read_file(const char* path) {
     if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ) || !path) {
         return jit_alloc_string("");
     }
+    {
+        JITString* ps = jit_string_from_data_checked(const_cast<char*>(path));
+        if (ps && ps->length > 0 && ps->data[0] == '/') {
+            int fd = ::open(ps->data, O_RDONLY | O_CLOEXEC);
+            if (fd >= 0) {
+                struct stat st;
+                if (::fstat(fd, &st) == 0 && st.st_size >= 0 && st.st_size < (1ll << 40)) {
+                    int64_t len = static_cast<int64_t>(st.st_size);
+                    void* data = jitAllocStringUninitLen(len);
+                    char* dst = static_cast<char*>(data);
+                    size_t done = 0;
+                    while (done < static_cast<size_t>(len)) {
+                        ssize_t got = ::read(fd, dst + done, static_cast<size_t>(len) - done);
+                        if (got <= 0) break;
+                        done += static_cast<size_t>(got);
+                    }
+                    ::close(fd);
+                    JITString* res = reinterpret_cast<JITString*>(dst - offsetof(JITString, data));
+                    res->length = static_cast<int64_t>(done);
+                    dst[done] = '\0';
+                    return data;
+                }
+                ::close(fd);
+            }
+        }
+    }
     bool readOk = false;
     void* result = nullptr;
     {
@@ -2334,6 +2445,19 @@ extern "C" void* jit_io_read_file(const char* path) {
 extern "C" int64_t jit_io_write_file(const char* path, const char* content) {
     JITExecutionGuard guard;
     if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_WRITE) || !path || !content) return 0;
+    {
+        JITString* ps = jit_string_from_data_checked(const_cast<char*>(path));
+        JITString* cs = jit_string_from_data_checked(const_cast<char*>(content));
+        if (ps && cs && ps->length > 0 && ps->data[0] == '/') {
+            std::FILE* file = std::fopen(ps->data, "wb");
+            if (!file) return 0;
+            size_t size = static_cast<size_t>(cs->length);
+            size_t written = size == 0 ? 0 : std::fwrite(cs->data, 1, size, file);
+            bool ok = written == size;
+            if (std::fclose(file) != 0) ok = false;
+            return ok ? 1 : 0;
+        }
+    }
     std::string pathStr = jitResolveIOPath(path);
     std::string contentStr = jitStringArg(content);
     return nevaarize::stdio_io::writeFile(pathStr, contentStr, false) ? 1 : 0;
@@ -3545,11 +3669,15 @@ extern "C" void* jit_ai_matmul(void* aPtr, void* bPtr, int64_t m, int64_t k, int
                     int64_t av = static_cast<int64_t>(arow[p]);
                     const int32_t* brow = b32 + p * n;
                     int64_t c = 0;
-                    for (; c + 3 < n; c += 4) {
+                    for (; c + 7 < n; c += 8) {
                         acc[c] += av * static_cast<int64_t>(brow[c]);
                         acc[c + 1] += av * static_cast<int64_t>(brow[c + 1]);
                         acc[c + 2] += av * static_cast<int64_t>(brow[c + 2]);
                         acc[c + 3] += av * static_cast<int64_t>(brow[c + 3]);
+                        acc[c + 4] += av * static_cast<int64_t>(brow[c + 4]);
+                        acc[c + 5] += av * static_cast<int64_t>(brow[c + 5]);
+                        acc[c + 6] += av * static_cast<int64_t>(brow[c + 6]);
+                        acc[c + 7] += av * static_cast<int64_t>(brow[c + 7]);
                     }
                     for (; c < n; ++c) acc[c] += av * static_cast<int64_t>(brow[c]);
                 }

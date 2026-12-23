@@ -281,6 +281,7 @@ private:
     }
     std::string resolveUserFunctionName(const std::string& rawName) const;
     bool analyzeScalarFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
+    bool analyzeScopedAllocation(const std::string& funcName, const FuncInfo& info);
     void analyzeInlineArrays(const AST& ast, NodeIndex bodyIndex, const std::vector<std::string>& params);
     void ensureInlineArraySlots(const std::string& name);
     bool isPureInlineFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);

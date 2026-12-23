@@ -1241,12 +1241,45 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     if (!regInUse[r]) freeRegs++;
                 }
                 bool rightInlineIndex = isInlineLiteralIndex(rNode);
-                bool rightIsTrivial = (rNode.type == NodeType::LITERAL_INT ||
-                                       rNode.type == NodeType::LITERAL_FLOAT ||
-                                       rNode.type == NodeType::LITERAL_BOOL ||
-                                       rNode.type == NodeType::LITERAL_NIL ||
-                                       rNode.type == NodeType::IDENTIFIER) || rightInlineIndex;
-                bool rightIsComplex = (!rightIsTrivial || freeRegs <= 8);
+                std::function<int(NodeIndex, int)> estimateRightRegs = [&](NodeIndex eidx, int depth) -> int {
+                    if (eidx == INVALID_NODE || eidx >= ast.size() || depth > 24) return 64;
+                    const ASTNode& en = ast.get(eidx);
+                    switch (en.type) {
+                        case NodeType::LITERAL_INT:
+                        case NodeType::LITERAL_FLOAT:
+                        case NodeType::LITERAL_BOOL:
+                        case NodeType::LITERAL_NIL:
+                            return 1;
+                        case NodeType::IDENTIFIER:
+                            return 2;
+                        case NodeType::UNARY_OP:
+                            return estimateRightRegs(en.left, depth + 1);
+                        case NodeType::BINARY_OP: {
+                            if (en.left == INVALID_NODE || en.right == INVALID_NODE) return 64;
+                            int l = estimateRightRegs(en.left, depth + 1);
+                            int r = estimateRightRegs(en.right, depth + 1);
+                            if (l >= 64 || r >= 64) return 64;
+                            int v = std::max(l, 2 + r);
+                            return v > 64 ? 64 : v;
+                        }
+                        case NodeType::INDEX_ACCESS: {
+                            if (isInlineLiteralIndex(en)) return std::max(3, estimateRightRegs(en.right, depth + 1));
+                            if (en.left != INVALID_NODE) {
+                                const ASTNode& base = ast.get(en.left);
+                                if (base.type == NodeType::IDENTIFIER &&
+                                    (knownIntArrayVars.count(base.name) > 0 ||
+                                     knownPackedIntArrayVars.count(base.name) > 0)) {
+                                    return std::max(3, estimateRightRegs(en.right, depth + 1));
+                                }
+                            }
+                            return 64;
+                        }
+                        default:
+                            return 64;
+                    }
+                };
+                int rightEstimate = estimateRightRegs(node.right, 0);
+                bool rightIsComplex = (rightHasCalls || freeRegs < rightEstimate);
 
                 if (rightHasCalls || rightIsComplex) {
                     int32_t savedLeftValSlot = allocateStackSlot();
@@ -3663,6 +3696,72 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' with invalid arguments on module 'string'");
                             }
                             if (memberName == "charCodeAt" || memberName == "CharCodeAt") {
+                                const ASTNode& charStrArg = ast.get(node.children[0]);
+                                const ASTNode& charIdxArg = ast.get(node.children[1]);
+                                auto simpleValueExpr = [](const ASTNode& gn) {
+                                    return gn.type == NodeType::IDENTIFIER ||
+                                           gn.type == NodeType::LITERAL_INT ||
+                                           gn.type == NodeType::LITERAL_BOOL;
+                                };
+                                if (simpleValueExpr(charStrArg) && simpleValueExpr(charIdxArg)) {
+                                    JITValue strVal = compileExpr(ast, node.children[0]);
+                                    JITValue idxVal = compileExpr(ast, node.children[1]);
+                                    X64Reg dst = allocateReg();
+                                    X64Reg dstType = allocateReg();
+                                    X64Reg lengthReg = allocateReg();
+                                    std::vector<size_t> fastSlowJumps;
+                                    auto ccFastJmp = [&](uint8_t opcode) {
+                                        buf.emit8(0x0F); buf.emit8(opcode);
+                                        fastSlowJumps.push_back(buf.getOffset()); buf.emit32(0);
+                                    };
+                                    emitCmpRegImm32Raw(buf, strVal.typeReg, 4);
+                                    ccFastJmp(0x85);
+                                    emitTestReg64Raw(buf, strVal.valueReg);
+                                    ccFastJmp(0x84);
+                                    if (!isStaticInt(ast, node.children[1])) {
+                                        emitCmpRegImm32Raw(buf, idxVal.typeReg, 0);
+                                        ccFastJmp(0x85);
+                                    }
+                                    if (!isStaticNonNegative(ast, node.children[1])) {
+                                        emitTestReg64Raw(buf, idxVal.valueReg);
+                                        ccFastJmp(0x88);
+                                    }
+                                    emitLoadDisp32Raw(buf, lengthReg, strVal.valueReg, -8);
+                                    emitCmpRegReg64Raw(buf, idxVal.valueReg, lengthReg);
+                                    ccFastJmp(0x8D);
+                                    emitLoadIndexedByteRaw(buf, dst, strVal.valueReg, idxVal.valueReg);
+                                    emitXorReg(buf, dstType);
+                                    buf.emit8(0xE9);
+                                    size_t fastJumpDone = buf.getOffset(); buf.emit32(0);
+                                    size_t slowStart = buf.getOffset();
+                                    for (size_t p : fastSlowJumps) {
+                                        buf.patch32(p, static_cast<uint32_t>(slowStart - (p + 4)));
+                                    }
+                                    int32_t strSlot = allocateStackSlot();
+                                    int32_t idxSlot = allocateStackSlot();
+                                    emitStoreDisp32(buf, X64Reg::RBP, strSlot, strVal.valueReg);
+                                    emitStoreDisp32(buf, X64Reg::RBP, idxSlot, idxVal.valueReg);
+                                    JITValue slowVal = emitNativeCall(
+                                        reinterpret_cast<uint64_t>(jit_string_char_code_at),
+                                        {strSlot, idxSlot}, 0);
+                                    emitMovRegRegRaw(buf, dst, slowVal.valueReg);
+                                    emitXorReg(buf, dstType);
+                                    freeReg(slowVal.valueReg);
+                                    if (slowVal.typeReg != X64Reg::RSP) freeReg(slowVal.typeReg);
+                                    size_t fastDone = buf.getOffset();
+                                    buf.patch32(fastJumpDone, static_cast<uint32_t>(fastDone - (fastJumpDone + 4)));
+                                    freeReg(lengthReg);
+                                    freeReg(dst);
+                                    freeReg(dstType);
+                                    freeReg(idxVal.valueReg);
+                                    if (idxVal.typeReg != X64Reg::RSP) freeReg(idxVal.typeReg);
+                                    freeReg(strVal.valueReg);
+                                    if (strVal.typeReg != X64Reg::RSP) freeReg(strVal.typeReg);
+                                    JITValue result;
+                                    result.valueReg = dst;
+                                    result.typeReg = dstType;
+                                    return result;
+                                }
                                 int32_t strValSlot = allocateStackSlot();
                                 int32_t strTypeSlot = allocateStackSlot();
                                 JITValue strVal = compileExpr(ast, node.children[0]);

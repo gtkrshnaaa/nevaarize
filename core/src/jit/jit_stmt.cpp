@@ -4098,13 +4098,13 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     buf.patch32(skipStorePatch, static_cast<uint32_t>(afterStore - (skipStorePatch + 4)));
                     emitDec(X64Reg::RSI);
                 };
-                emitCmpRegImm32Raw(buf, X64Reg::R9, 8);
+                emitCmpRegImm32Raw(buf, X64Reg::R9, 16);
                 buf.emit8(0x0F); buf.emit8(0x8C);
                 size_t tailCheckJump = buf.getOffset(); buf.emit32(0);
                 size_t ksLoop8Start = buf.getOffset();
-                for (int u = 0; u < 8; ++u) emitUpdate();
-                emitSubImm8(X64Reg::R9, 8);
-                emitCmpRegImm32Raw(buf, X64Reg::R9, 8);
+                for (int u = 0; u < 16; ++u) emitUpdate();
+                emitSubImm8(X64Reg::R9, 16);
+                emitCmpRegImm32Raw(buf, X64Reg::R9, 16);
                 buf.emit8(0x0F); buf.emit8(0x8D);
                 int32_t back8 = static_cast<int32_t>(ksLoop8Start - (buf.getOffset() + 4));
                 buf.emit32(static_cast<uint32_t>(back8));

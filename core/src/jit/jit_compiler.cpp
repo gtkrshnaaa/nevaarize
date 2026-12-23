@@ -1873,6 +1873,335 @@ void JIT::analyzeInlineArrays(const AST& ast, NodeIndex bodyIndex, const std::ve
     }
 }
 
+bool JIT::analyzeScopedAllocation(const std::string& funcName, const FuncInfo& info) {
+    std::unordered_set<std::string> visiting;
+    std::function<bool(const std::string&, const FuncInfo&, bool&)> analyze =
+        [&](const std::string& name, const FuncInfo& fi, bool& hasHeap) -> bool {
+        hasHeap = false;
+        if (fi.isAsync || fi.sourceAST == nullptr || fi.bodyIndex == INVALID_NODE) return false;
+        if (visiting.count(name)) return false;
+        visiting.insert(name);
+        const AST& ast = *fi.sourceAST;
+        std::unordered_set<std::string> params(fi.paramNames.begin(), fi.paramNames.end());
+        std::unordered_set<std::string> forbiddenGlobals;
+        for (const std::string& g : fi.visibleGlobals) {
+            if (!params.count(g)) forbiddenGlobals.insert(g);
+        }
+
+        std::vector<char> visited(ast.size(), 0);
+        std::vector<NodeIndex> stack;
+        std::vector<NodeIndex> bodyNodes;
+        stack.push_back(fi.bodyIndex);
+        while (!stack.empty()) {
+            NodeIndex idx = stack.back();
+            stack.pop_back();
+            if (idx == INVALID_NODE || idx >= ast.size() || visited[idx]) continue;
+            visited[idx] = 1;
+            bodyNodes.push_back(idx);
+            const ASTNode& node = ast.get(idx);
+            if (node.left != INVALID_NODE) stack.push_back(node.left);
+            if (node.right != INVALID_NODE) stack.push_back(node.right);
+            if (node.extra != INVALID_NODE) stack.push_back(node.extra);
+            for (NodeIndex ch : node.children) {
+                if (ch != INVALID_NODE) stack.push_back(ch);
+            }
+        }
+
+        auto positionLess = [&](const ASTNode& a, const ASTNode& b) {
+            return a.line != b.line ? a.line < b.line : a.column < b.column;
+        };
+        auto nodeContainsIdentifier = [&](NodeIndex rootIdx, const std::string& ident) {
+            std::vector<NodeIndex> st;
+            std::vector<char> seen(ast.size(), 0);
+            st.push_back(rootIdx);
+            while (!st.empty()) {
+                NodeIndex cur = st.back();
+                st.pop_back();
+                if (cur == INVALID_NODE || cur >= ast.size() || seen[cur]) continue;
+                seen[cur] = 1;
+                const ASTNode& curNode = ast.get(cur);
+                if (curNode.type == NodeType::IDENTIFIER && curNode.name == ident) return true;
+                if (curNode.left != INVALID_NODE) st.push_back(curNode.left);
+                if (curNode.right != INVALID_NODE) st.push_back(curNode.right);
+                if (curNode.extra != INVALID_NODE) st.push_back(curNode.extra);
+                for (NodeIndex ch : curNode.children) if (ch != INVALID_NODE) st.push_back(ch);
+            }
+            return false;
+        };
+
+        // Determine whether a visible global name is actually shadowed by a local declaration.
+        std::vector<std::string> shadowed;
+        for (const std::string& g : forbiddenGlobals) {
+            const ASTNode* firstAssign = nullptr;
+            for (NodeIndex idx : bodyNodes) {
+                const ASTNode& node = ast.get(idx);
+                if (node.type == NodeType::VAR_ASSIGN && node.name == g) {
+                    if (!firstAssign || positionLess(node, *firstAssign)) firstAssign = &node;
+                }
+            }
+            if (!firstAssign) continue;
+            bool readBefore = false;
+            for (NodeIndex idx : bodyNodes) {
+                const ASTNode& node = ast.get(idx);
+                if (node.type == NodeType::IDENTIFIER && node.name == g &&
+                    positionLess(node, *firstAssign)) {
+                    readBefore = true;
+                    break;
+                }
+            }
+            if (!readBefore && firstAssign->left != INVALID_NODE &&
+                !nodeContainsIdentifier(firstAssign->left, g)) {
+                shadowed.push_back(g);
+            }
+        }
+        for (const std::string& g : shadowed) forbiddenGlobals.erase(g);
+
+        std::vector<NodeIndex> returns;
+        std::vector<std::pair<std::string, NodeIndex>> assigns;
+        static const std::unordered_set<std::string> allowedBuiltins = {
+            "int", "float", "bool", "str", "len", "type", "typeof"
+        };
+        for (NodeIndex idx : bodyNodes) {
+            const ASTNode& node = ast.get(idx);
+            switch (node.type) {
+                case NodeType::AWAIT_EXPR:
+                case NodeType::TRY_STMT:
+                case NodeType::CATCH_STMT:
+                case NodeType::FUNC_DECL:
+                case NodeType::ASYNC_FUNC_DECL:
+                case NodeType::STRUCT_DECL:
+                case NodeType::IMPORT_STDLIB:
+                case NodeType::IMPORT_FILE:
+                    visiting.erase(name);
+                    return false;
+                case NodeType::THROW_STMT: {
+                    if (node.left == INVALID_NODE) { visiting.erase(name); return false; }
+                    const ASTNode& thrown = ast.get(node.left);
+                    if (thrown.type != NodeType::LITERAL_STRING &&
+                        thrown.type != NodeType::LITERAL_INT &&
+                        thrown.type != NodeType::LITERAL_FLOAT &&
+                        thrown.type != NodeType::LITERAL_BOOL &&
+                        thrown.type != NodeType::LITERAL_NIL) {
+                        visiting.erase(name);
+                        return false;
+                    }
+                    break;
+                }
+                case NodeType::ARRAY_LITERAL:
+                case NodeType::MAP_LITERAL:
+                case NodeType::LITERAL_STRING:
+                    hasHeap = true;
+                    break;
+                case NodeType::RETURN_STMT:
+                    if (node.left != INVALID_NODE) returns.push_back(node.left);
+                    break;
+                case NodeType::VAR_ASSIGN:
+                    if (node.left != INVALID_NODE && !node.name.empty()) {
+                        assigns.push_back({node.name, node.left});
+                    }
+                    break;
+                case NodeType::IDENTIFIER:
+                    if (forbiddenGlobals.count(node.name)) {
+                        visiting.erase(name);
+                        return false;
+                    }
+                    break;
+                case NodeType::CALL:
+                    if (node.left == INVALID_NODE) { visiting.erase(name); return false; }
+                    {
+                        const ASTNode& callee = ast.get(node.left);
+                        if (callee.type == NodeType::IDENTIFIER) {
+                            if (!allowedBuiltins.count(callee.name)) {
+                                std::string resolved = resolveUserFunctionName(callee.name);
+                                if (resolved.empty()) resolved = callee.name;
+                                auto calleeIt = userFunctions.find(resolved);
+                                if (calleeIt == userFunctions.end()) {
+                                    visiting.erase(name);
+                                    return false;
+                                }
+                                bool calleeHeap = false;
+                                if (resolved != name) {
+                                    if (!analyze(resolved, calleeIt->second, calleeHeap)) {
+                                        visiting.erase(name);
+                                        return false;
+                                    }
+                                }
+                                hasHeap = hasHeap || calleeHeap;
+                            }
+                        }
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (returns.empty()) { visiting.erase(name); return false; }
+
+        std::unordered_set<std::string> refVars;
+        auto exprMayBeRef = [&](NodeIndex idx, auto& self) -> bool {
+            if (idx == INVALID_NODE || idx >= ast.size()) return true;
+            const ASTNode& n = ast.get(idx);
+            switch (n.type) {
+                case NodeType::LITERAL_INT:
+                case NodeType::LITERAL_FLOAT:
+                case NodeType::LITERAL_BOOL:
+                case NodeType::LITERAL_NIL:
+                    return false;
+                case NodeType::LITERAL_STRING:
+                case NodeType::ARRAY_LITERAL:
+                case NodeType::MAP_LITERAL:
+                case NodeType::STRUCT_INIT:
+                    return true;
+                case NodeType::IDENTIFIER:
+                    return refVars.count(n.name) > 0 || params.count(n.name);
+                case NodeType::CALL: {
+                    if (n.left == INVALID_NODE) return true;
+                    const ASTNode& callee = ast.get(n.left);
+                    if (callee.type == NodeType::IDENTIFIER) return callee.name == "str";
+                    if (callee.type == NodeType::MEMBER_ACCESS) {
+                        const std::string& mn = callee.name;
+                        if (mn == "charCodeAt" || mn == "CharCodeAt" ||
+                            mn == "codePointAt" || mn == "CodePointAt" ||
+                            mn == "length" || mn == "Length" ||
+                            mn == "byteLength" || mn == "ByteLength" ||
+                            mn == "indexOf" || mn == "contains" ||
+                            mn == "startsWith" || mn == "endsWith" ||
+                            mn == "sum" || mn == "Sum") return false;
+                    }
+                    return true;
+                }
+                case NodeType::INDEX_ACCESS:
+                    return false;
+                case NodeType::UNARY_OP:
+                case NodeType::BINARY_OP:
+                    if (n.left != INVALID_NODE && self(n.left, self)) return true;
+                    if (n.right != INVALID_NODE && self(n.right, self)) return true;
+                    return false;
+                default:
+                    return true;
+            }
+        };
+        bool changed = true;
+        for (int iter = 0; iter < 16 && changed; ++iter) {
+            changed = false;
+            for (const auto& entry : assigns) {
+                if (refVars.count(entry.first)) continue;
+                if (exprMayBeRef(entry.second, exprMayBeRef)) {
+                    refVars.insert(entry.first);
+                    changed = true;
+                }
+            }
+        }
+
+        if (!fi.paramNames.empty()) {
+            for (NodeIndex idx : bodyNodes) {
+                const ASTNode& node = ast.get(idx);
+                if (node.type == NodeType::MEMBER_ASSIGN && node.left != INVALID_NODE) {
+                    const ASTNode& base = ast.get(node.left);
+                    if (base.type == NodeType::IDENTIFIER && params.count(base.name)) return false;
+                }
+                if (node.type == NodeType::INDEX_ASSIGN && node.left != INVALID_NODE) {
+                    const ASTNode& base = ast.get(node.left);
+                    if (base.type == NodeType::IDENTIFIER && params.count(base.name) &&
+                        node.extra != INVALID_NODE && exprMayBeRef(node.extra, exprMayBeRef)) {
+                        return false;
+                    }
+                }
+                if (node.type == NodeType::CALL && node.left != INVALID_NODE) {
+                    const ASTNode& callee = ast.get(node.left);
+                    if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE) {
+                        const ASTNode& recv = ast.get(callee.left);
+                        if (recv.type == NodeType::IDENTIFIER && params.count(recv.name)) return false;
+                    }
+                }
+            }
+        }
+
+        // Track local arrays whose elements stay scalar-valued.
+        std::unordered_set<std::string> scalarArrays;
+        for (const auto& entry : assigns) {
+            const ASTNode& rhs = ast.get(entry.second);
+            if (rhs.type == NodeType::ARRAY_LITERAL) {
+                bool scalar = true;
+                for (NodeIndex ch : rhs.children) {
+                    if (exprMayBeRef(ch, exprMayBeRef)) { scalar = false; break; }
+                }
+                if (scalar) scalarArrays.insert(entry.first);
+            }
+        }
+        for (NodeIndex idx : bodyNodes) {
+            const ASTNode& node = ast.get(idx);
+            if (node.type == NodeType::INDEX_ASSIGN && node.left != INVALID_NODE &&
+                node.extra != INVALID_NODE) {
+                const ASTNode& base = ast.get(node.left);
+                if (base.type == NodeType::IDENTIFIER && scalarArrays.count(base.name) &&
+                    exprMayBeRef(node.extra, exprMayBeRef)) {
+                    scalarArrays.erase(base.name);
+                }
+            }
+            if (node.type == NodeType::CALL && node.left != INVALID_NODE &&
+                !node.children.empty()) {
+                const ASTNode& callee = ast.get(node.left);
+                if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE &&
+                    (callee.name == "push" || callee.name == "Push")) {
+                    const ASTNode& recv = ast.get(callee.left);
+                    if (recv.type == NodeType::IDENTIFIER && scalarArrays.count(recv.name)) {
+                        for (NodeIndex arg : node.children) {
+                            if (arg != INVALID_NODE && exprMayBeRef(arg, exprMayBeRef)) {
+                                scalarArrays.erase(recv.name);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        auto returnIsScalar = [&](NodeIndex idx, auto& self) -> bool {
+            if (idx == INVALID_NODE || idx >= ast.size()) return false;
+            const ASTNode& n = ast.get(idx);
+            switch (n.type) {
+                case NodeType::LITERAL_INT:
+                case NodeType::LITERAL_FLOAT:
+                case NodeType::LITERAL_BOOL:
+                case NodeType::LITERAL_NIL:
+                    return true;
+                case NodeType::IDENTIFIER:
+                    if (params.count(n.name)) return false;
+                    return refVars.count(n.name) == 0;
+                case NodeType::UNARY_OP:
+                    return self(n.left, self);
+                case NodeType::BINARY_OP:
+                    return self(n.left, self) && self(n.right, self);
+                case NodeType::INDEX_ACCESS:
+                    if (n.left == INVALID_NODE || n.right == INVALID_NODE) return false;
+                    {
+                        const ASTNode& base = ast.get(n.left);
+                        if (base.type != NodeType::IDENTIFIER || !scalarArrays.count(base.name)) return false;
+                    }
+                    return self(n.right, self);
+                case NodeType::CALL: {
+                    if (n.left == INVALID_NODE) return false;
+                    const ASTNode& callee = ast.get(n.left);
+                    return callee.type == NodeType::IDENTIFIER;
+                }
+                default:
+                    return false;
+            }
+        };
+        for (NodeIndex ret : returns) {
+            if (!returnIsScalar(ret, returnIsScalar)) {
+                visiting.erase(name);
+                return false;
+            }
+        }
+        visiting.erase(name);
+        return true;
+    };
+    bool hasHeap = false;
+    return analyze(funcName, info, hasHeap) && hasHeap;
+}
+
 bool JIT::analyzeScalarFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) {
     auto cached = scalarFunctionCache.find(funcName);
     if (cached != scalarFunctionCache.end()) return cached->second;
@@ -1912,6 +2241,8 @@ bool JIT::analyzeScalarFunction(const std::string& funcName, std::unordered_set<
             case NodeType::BREAK_STMT:
             case NodeType::CONTINUE_STMT:
             case NodeType::RETURN_STMT:
+            case NodeType::INDEX_ACCESS:
+            case NodeType::INDEX_ASSIGN:
                 break;
             case NodeType::CALL: {
                 if (node.left == INVALID_NODE) {
@@ -2163,7 +2494,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     info.compiledOffset = buf.getOffset();
     info.isCompiled = true;
 
-    emitPrologue(!info.scalarOnly);
+    emitPrologue(false);
 
     // Inline bounded call stack depth guard preserving ABI arg registers RDI/RSI.
     const int64_t depthTls = jit_call_depth_tls_offset();
@@ -2246,6 +2577,26 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
         buf.patch8(jmpDonePatch, static_cast<uint8_t>(buf.getOffset() - (jmpDonePatch + 1)));
     }
 
+    if (!info.scalarOnly) {
+        // Register precise GC roots after parameters are spilled to their frame slots.
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08); // sub rsp, 8
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
+        buf.emit8(0xBE); // mov esi, imm32
+        prologueFrameRootBytesPatch = static_cast<size_t>(buf.getOffset());
+        buf.emit32(0);
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_push));
+        buf.emit8(0xFF); buf.emit8(0xD0);
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
+    }
+    bool useAllocationScope = !info.scalarOnly && analyzeScopedAllocation(funcName, info);
+    if (useAllocationScope) {
+        // Parameters are spilled to their local slots; entering the allocation scope can freely clobber scratch registers.
+        emitMovRegReg(X64Reg::RDI, X64Reg::RBP);
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08); // sub rsp, 8
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_scope_enter));
+        buf.emit8(0xFF); buf.emit8(0xD0);
+        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
+    }
     if (info.bodyIndex != INVALID_NODE && astPtr != nullptr) {
         compileStatement(*astPtr, info.bodyIndex);
     }

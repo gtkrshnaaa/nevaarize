@@ -444,6 +444,10 @@ extern "C" void jit_gc_frame_pop_rbp(void* rbp) {
     jitGC.popPreciseFrame(rbp);
 }
 
+extern "C" void jit_gc_scope_enter(void* ownerRbp) {
+    jitGC.enterAllocationScope(ownerRbp);
+}
+
 int64_t jit_safepoint_flag_tls_offset() {
     uintptr_t address = reinterpret_cast<uintptr_t>(&nevaarize::nvaSafepointFlag);
     uintptr_t threadPointer = reinterpret_cast<uintptr_t>(__builtin_thread_pointer());
@@ -458,6 +462,7 @@ extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count) {
             nevaarize::nvaSafepointFlag = 0;
             jitGC.safepoint(regs, count > 0 ? static_cast<size_t>(count) : 0);
         } else if (nevaarize::nvaGcRuntimeGuardDepth == 0 && !jitGC.isGCLocked()) {
+            if (jitGC.inAllocationScope()) jitGC.deferSafepoint();
             nevaarize::nvaSafepointFlag = 0;
         }
     } catch (...) {
