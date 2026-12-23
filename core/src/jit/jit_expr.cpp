@@ -6349,7 +6349,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
                     freeReg(objVal.valueReg);
                     freeReg(objVal.typeReg);
-                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_array_sort), {objSlot}, 5);
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_array_sort), {objSlot}, 5, false);
                 }
                 if (memberName == "addScalar" || memberName == "AddScalar" ||
                     memberName == "mulAdd" || memberName == "MulAdd" || memberName == "affine") {

@@ -5,7 +5,13 @@
 #include "path_util.hpp"
 #include "time_format.hpp"
 #include "time_iso.hpp"
+#include "simd.hpp"
 #include <charconv>
+#include <climits>
+#include <cstring>
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
 #include <ctime>
 #include <stdexcept>
 #include <unordered_set>
@@ -2157,6 +2163,126 @@ static inline void bitonicSortPacked(int32_t* a) {
     }
 }
 
+#if defined(__x86_64__) || defined(_M_X64)
+__attribute__((target("avx2")))
+static inline __m256i nva_bitonic_within(__m256i v, __m256i partnerIdx,
+                                         __m256i lowerMask, __m256i ascMask) {
+    __m256i other = _mm256_permutevar8x32_epi32(v, partnerIdx);
+    __m256i mn = _mm256_min_epi32(v, other);
+    __m256i mx = _mm256_max_epi32(v, other);
+    __m256i ascVal = _mm256_blendv_epi8(mx, mn, lowerMask);
+    __m256i descVal = _mm256_blendv_epi8(mn, mx, lowerMask);
+    return _mm256_blendv_epi8(descVal, ascVal, ascMask);
+}
+
+__attribute__((target("avx2")))
+static void nva_sort_i32_le32_avx2(int32_t* dst, int64_t n) {
+    alignas(32) int32_t tmp[32];
+    int64_t i = 0;
+    for (; i < n; ++i) tmp[i] = dst[i];
+    for (; i < 32; ++i) tmp[i] = INT_MAX;
+    __m256i idx1 = _mm256_setr_epi32(1, 0, 3, 2, 5, 4, 7, 6);
+    __m256i idx2 = _mm256_setr_epi32(2, 3, 0, 1, 6, 7, 4, 5);
+    __m256i idx4 = _mm256_setr_epi32(4, 5, 6, 7, 0, 1, 2, 3);
+    __m256i lower1 = _mm256_setr_epi32(-1, 0, -1, 0, -1, 0, -1, 0);
+    __m256i lower2 = _mm256_setr_epi32(-1, -1, 0, 0, -1, -1, 0, 0);
+    __m256i lower4 = _mm256_setr_epi32(-1, -1, -1, -1, 0, 0, 0, 0);
+    __m256i allAsc = _mm256_set1_epi32(-1);
+    __m256i allDesc = _mm256_setzero_si256();
+    __m256i byBit1 = _mm256_setr_epi32(-1, -1, 0, 0, -1, -1, 0, 0);
+    __m256i byBit2 = _mm256_setr_epi32(-1, -1, -1, -1, 0, 0, 0, 0);
+    __m256i v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(tmp));
+    __m256i v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(tmp + 8));
+    __m256i v2 = _mm256_load_si256(reinterpret_cast<const __m256i*>(tmp + 16));
+    __m256i v3 = _mm256_load_si256(reinterpret_cast<const __m256i*>(tmp + 24));
+
+    v0 = nva_bitonic_within(v0, idx1, lower1, byBit1);
+    v1 = nva_bitonic_within(v1, idx1, lower1, byBit1);
+    v2 = nva_bitonic_within(v2, idx1, lower1, byBit1);
+    v3 = nva_bitonic_within(v3, idx1, lower1, byBit1);
+
+    v0 = nva_bitonic_within(v0, idx2, lower2, byBit2);
+    v1 = nva_bitonic_within(v1, idx2, lower2, byBit2);
+    v2 = nva_bitonic_within(v2, idx2, lower2, byBit2);
+    v3 = nva_bitonic_within(v3, idx2, lower2, byBit2);
+    v0 = nva_bitonic_within(v0, idx1, lower1, byBit2);
+    v1 = nva_bitonic_within(v1, idx1, lower1, byBit2);
+    v2 = nva_bitonic_within(v2, idx1, lower1, byBit2);
+    v3 = nva_bitonic_within(v3, idx1, lower1, byBit2);
+
+    v0 = nva_bitonic_within(v0, idx4, lower4, allAsc);
+    v1 = nva_bitonic_within(v1, idx4, lower4, allDesc);
+    v2 = nva_bitonic_within(v2, idx4, lower4, allAsc);
+    v3 = nva_bitonic_within(v3, idx4, lower4, allDesc);
+    v0 = nva_bitonic_within(v0, idx2, lower2, allAsc);
+    v1 = nva_bitonic_within(v1, idx2, lower2, allDesc);
+    v2 = nva_bitonic_within(v2, idx2, lower2, allAsc);
+    v3 = nva_bitonic_within(v3, idx2, lower2, allDesc);
+    v0 = nva_bitonic_within(v0, idx1, lower1, allAsc);
+    v1 = nva_bitonic_within(v1, idx1, lower1, allDesc);
+    v2 = nva_bitonic_within(v2, idx1, lower1, allAsc);
+    v3 = nva_bitonic_within(v3, idx1, lower1, allDesc);
+
+    {
+        __m256i lo = _mm256_min_epi32(v0, v1);
+        __m256i hi = _mm256_max_epi32(v0, v1);
+        v0 = lo; v1 = hi;
+        lo = _mm256_max_epi32(v2, v3);
+        hi = _mm256_min_epi32(v2, v3);
+        v2 = lo; v3 = hi;
+    }
+    v0 = nva_bitonic_within(v0, idx4, lower4, allAsc);
+    v1 = nva_bitonic_within(v1, idx4, lower4, allAsc);
+    v2 = nva_bitonic_within(v2, idx4, lower4, allDesc);
+    v3 = nva_bitonic_within(v3, idx4, lower4, allDesc);
+    v0 = nva_bitonic_within(v0, idx2, lower2, allAsc);
+    v1 = nva_bitonic_within(v1, idx2, lower2, allAsc);
+    v2 = nva_bitonic_within(v2, idx2, lower2, allDesc);
+    v3 = nva_bitonic_within(v3, idx2, lower2, allDesc);
+    v0 = nva_bitonic_within(v0, idx1, lower1, allAsc);
+    v1 = nva_bitonic_within(v1, idx1, lower1, allAsc);
+    v2 = nva_bitonic_within(v2, idx1, lower1, allDesc);
+    v3 = nva_bitonic_within(v3, idx1, lower1, allDesc);
+
+    {
+        __m256i lo = _mm256_min_epi32(v0, v2);
+        __m256i hi = _mm256_max_epi32(v0, v2);
+        v0 = lo; v2 = hi;
+        lo = _mm256_min_epi32(v1, v3);
+        hi = _mm256_max_epi32(v1, v3);
+        v1 = lo; v3 = hi;
+    }
+    {
+        __m256i lo = _mm256_min_epi32(v0, v1);
+        __m256i hi = _mm256_max_epi32(v0, v1);
+        v0 = lo; v1 = hi;
+        lo = _mm256_min_epi32(v2, v3);
+        hi = _mm256_max_epi32(v2, v3);
+        v2 = lo; v3 = hi;
+    }
+    v0 = nva_bitonic_within(v0, idx4, lower4, allAsc);
+    v1 = nva_bitonic_within(v1, idx4, lower4, allAsc);
+    v2 = nva_bitonic_within(v2, idx4, lower4, allAsc);
+    v3 = nva_bitonic_within(v3, idx4, lower4, allAsc);
+    v0 = nva_bitonic_within(v0, idx2, lower2, allAsc);
+    v1 = nva_bitonic_within(v1, idx2, lower2, allAsc);
+    v2 = nva_bitonic_within(v2, idx2, lower2, allAsc);
+    v3 = nva_bitonic_within(v3, idx2, lower2, allAsc);
+    v0 = nva_bitonic_within(v0, idx1, lower1, allAsc);
+    v1 = nva_bitonic_within(v1, idx1, lower1, allAsc);
+    v2 = nva_bitonic_within(v2, idx1, lower1, allAsc);
+    v3 = nva_bitonic_within(v3, idx1, lower1, allAsc);
+
+    _mm256_store_si256(reinterpret_cast<__m256i*>(tmp), v0);
+    _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + 8), v1);
+    _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + 16), v2);
+    _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + 24), v3);
+    for (i = 0; i < n; ++i) dst[i] = tmp[i];
+    _mm256_zeroupper();
+}
+
+#endif
+
 extern "C" void* jit_array_sort(void* arrPtr) {
     JITArray* arr = jit_simd_array_arg(arrPtr);
     if (!arr) jit_raise_runtime_error("sort requires an array receiver");
@@ -2165,6 +2291,12 @@ extern "C" void* jit_array_sort(void* arrPtr) {
     if (arr->elemType == JIT_ARRAY_PACKED_INT) {
         int32_t* dst = reinterpret_cast<int32_t*>(arr->data);
         if (n <= 32) {
+#if defined(__x86_64__) || defined(_M_X64)
+            if (nevaarize::hasSIMD(nevaarize::SIMDLevel::AVX2)) {
+                nva_sort_i32_le32_avx2(dst, n);
+                return arrPtr;
+            }
+#endif
             for (int64_t i = 1; i < n; ++i) {
                 int32_t key = dst[i];
                 int32_t* hole = dst + i;
@@ -2174,20 +2306,6 @@ extern "C" void* jit_array_sort(void* arrPtr) {
                     --hole;
                 }
                 *hole = key;
-            }
-        } else if (n <= 64) {
-            static const int gaps[] = {23, 10, 4, 1};
-            for (int gap : gaps) {
-                if (gap >= n) continue;
-                for (int64_t i = gap; i < n; ++i) {
-                    int32_t key = dst[i];
-                    int64_t j = i;
-                    while (j >= gap && dst[j - gap] > key) {
-                        dst[j] = dst[j - gap];
-                        j -= gap;
-                    }
-                    dst[j] = key;
-                }
             }
         } else {
             std::sort(dst, dst + n);
@@ -2453,12 +2571,23 @@ extern "C" int64_t jit_io_write_file(const char* path, const char* content) {
         JITString* ps = jit_string_from_data_checked(const_cast<char*>(path));
         JITString* cs = jit_string_from_data_checked(const_cast<char*>(content));
         if (ps && cs && ps->length > 0 && ps->data[0] == '/') {
-            std::FILE* file = std::fopen(ps->data, "wb");
-            if (!file) return 0;
-            size_t size = static_cast<size_t>(cs->length);
-            size_t written = size == 0 ? 0 : std::fwrite(cs->data, 1, size, file);
-            bool ok = written == size;
-            if (std::fclose(file) != 0) ok = false;
+            int fd = ::open(ps->data, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+            if (fd < 0) return 0;
+            const size_t size = static_cast<size_t>(cs->length);
+            const char* src = cs->data;
+            size_t done = 0;
+            bool ok = true;
+            while (done < size) {
+                ssize_t wrote = ::write(fd, src + done, size - done);
+                if (wrote < 0) {
+                    if (errno == EINTR) continue;
+                    ok = false;
+                    break;
+                }
+                if (wrote == 0) { ok = false; break; }
+                done += static_cast<size_t>(wrote);
+            }
+            if (::close(fd) != 0) ok = false;
             return ok ? 1 : 0;
         }
     }

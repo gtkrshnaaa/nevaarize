@@ -494,6 +494,43 @@ JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlot
     if (needSafepoint) {
         emitGCSafepoint();
     }
+    if (returnType >= 0 && argSlots.size() <= 2) {
+        static const X64Reg kFastCallerSaved[] = {
+            X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+            X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+        };
+        bool fastOk = true;
+        for (X64Reg r : kFastCallerSaved) {
+            if (regInUse[static_cast<int>(r)] || regPinned[static_cast<int>(r)]) {
+                fastOk = false;
+                break;
+            }
+        }
+        if (fastOk) {
+            if (!argSlots.empty()) {
+                emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, argSlots[0]);
+            }
+            if (argSlots.size() == 2) {
+                emitLoadDisp32(buf, X64Reg::RSI, X64Reg::RBP, argSlots[1]);
+            }
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08);
+            emitMovImm64(buf, X64Reg::RAX, fnPtr);
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08);
+            regInUse[static_cast<int>(X64Reg::RAX)] = true;
+            regAllocOrder.push_back(X64Reg::RAX);
+            X64Reg typeReg = allocateReg();
+            if (returnType == 0) {
+                emitXorReg(buf, typeReg);
+            } else {
+                emitMovImm64(buf, typeReg, returnType);
+            }
+            JITValue fastResult;
+            fastResult.valueReg = X64Reg::RAX;
+            fastResult.typeReg = typeReg;
+            return fastResult;
+        }
+    }
     
     // 1. Save only live caller-saved registers
     static const X64Reg kCallerSaved[] = {

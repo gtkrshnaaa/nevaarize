@@ -4097,8 +4097,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     emitAddRegReg64Raw(buf, X64Reg::RAX, X64Reg::R8);
                     emitLoadIndexedSizedRaw(buf, X64Reg::R10, X64Reg::RDI, X64Reg::RSI, scale, packed);
                     emitCmpRegReg64Raw(buf, X64Reg::RAX, X64Reg::R10);
-                    buf.emit8(0x0F); buf.emit8(0x8E);
-                    size_t skipStorePatch = buf.getOffset(); buf.emit32(0);
+                    buf.emit8(0x49); buf.emit8(0x0F); buf.emit8(0x4E); buf.emit8(0xC2); // cmovle rax, r10
                     if (packed) {
                         emitMovsxdReg32Raw(buf, X64Reg::R11, X64Reg::RAX);
                         emitCmpRegReg64Raw(buf, X64Reg::R11, X64Reg::RAX);
@@ -4107,8 +4106,6 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                     } else {
                         emitStoreIndexed64Raw(buf, X64Reg::RDI, X64Reg::RSI, X64Reg::RAX);
                     }
-                    size_t afterStore = buf.getOffset();
-                    buf.patch32(skipStorePatch, static_cast<uint32_t>(afterStore - (skipStorePatch + 4)));
                     emitDec(X64Reg::RSI);
                 };
                 emitCmpRegImm32Raw(buf, X64Reg::R9, 16);
