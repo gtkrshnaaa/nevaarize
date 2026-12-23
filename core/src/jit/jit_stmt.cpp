@@ -1641,21 +1641,33 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
 
     // Clear temporary slot values that are dead at this statement boundary so
     // future safepoint frame scans cannot retain unreachable objects in stale slots.
-    if (nextStackSlot > slotsBefore) {
+    // Reclaim temporary slots for reuse by subsequent statements after cleanup.
+    const int32_t slotsAfter = nextStackSlot;
+    if (slotsAfter > slotsBefore) {
         std::unordered_set<int32_t> persistentSlots;
+        int32_t persistentEnd = slotsBefore;
+        auto recordPersistentOffset = [&](int32_t offset) {
+            persistentSlots.insert(offset);
+            int32_t absSlot = ((-offset) + 15) & ~15;
+            if (absSlot > persistentEnd) persistentEnd = absSlot;
+        };
         for (const auto& entry : variables) {
-            persistentSlots.insert(entry.second.stackOffset);
-            persistentSlots.insert(entry.second.stackOffset + 8);
+            recordPersistentOffset(entry.second.stackOffset);
+            recordPersistentOffset(entry.second.stackOffset + 8);
         }
         for (const auto& entry : inlineArrays) {
             if (!entry.second.slotsAllocated) continue;
             for (const auto& slotPair : entry.second.slots) {
-                persistentSlots.insert(slotPair.first);
-                persistentSlots.insert(slotPair.second);
+                recordPersistentOffset(slotPair.first);
+                recordPersistentOffset(slotPair.second);
             }
         }
+        for (const auto& spill : spilledRegStack) {
+            int32_t absSlot = ((-spill.stackSlot) + 15) & ~15;
+            if (absSlot > persistentEnd) persistentEnd = absSlot;
+        }
         bool hasDeadSlot = false;
-        for (int32_t slot = slotsBefore + 16; slot <= nextStackSlot; slot += 16) {
+        for (int32_t slot = slotsBefore + 16; slot <= slotsAfter; slot += 16) {
             int32_t offset = -slot;
             if (!persistentSlots.count(offset) || !persistentSlots.count(offset + 8)) {
                 hasDeadSlot = true;
@@ -1665,12 +1677,13 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         if (hasDeadSlot) {
             CodeBuffer& buf = codegen.getCode();
             emitXorReg(buf, X64Reg::RAX);
-            for (int32_t slot = slotsBefore + 16; slot <= nextStackSlot; slot += 16) {
+            for (int32_t slot = slotsBefore + 16; slot <= slotsAfter; slot += 16) {
                 int32_t offset = -slot;
                 if (persistentSlots.count(offset) && persistentSlots.count(offset + 8)) continue;
                 emitStoreDisp32(buf, X64Reg::RBP, offset, X64Reg::RAX);
             }
         }
+        nextStackSlot = persistentEnd > slotsBefore ? persistentEnd : slotsBefore;
     }
 }
 
@@ -6633,15 +6646,21 @@ void JIT::compileReturn(const AST& ast, NodeIndex idx) {
     }
     
     if (!inFunctionCall) {
-        // Unwind any active exception frames belonging to this returning frame
-        buf.emit8(0x50); // push rax
-        buf.emit8(0x52); // push rdx
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
-        buf.emit8(0x53); // push rbx
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_pop_frames_for_rbp));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        if (currentFunctionHasTry) {
+            // Unwind any active exception frames belonging to this returning frame
+            buf.emit8(0x50); // push rax
+            buf.emit8(0x52); // push rdx
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
+            buf.emit8(0x53); // push rbx
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_pop_frames_for_rbp));
+            buf.emit8(0xFF); buf.emit8(0xD0);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+            buf.emit8(0x5B); // pop rbx
+            buf.emit8(0x5A); // pop rdx
+            buf.emit8(0x58); // pop rax
+        }
         if (compilingStandaloneFn) {
             const int64_t depthTls = jit_call_depth_tls_offset();
             buf.emit8(0x64); buf.emit8(0x48); buf.emit8(0x8B); // mov rcx, fs:[depth]
@@ -6657,11 +6676,7 @@ void JIT::compileReturn(const AST& ast, NodeIndex idx) {
             size_t doneOffset = buf.getOffset();
             buf.patch32(skipPatch, static_cast<uint32_t>(doneOffset - (skipPatch + 4)));
         }
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-        buf.emit8(0x5B); // pop rbx
-        buf.emit8(0x5A); // pop rdx
-        buf.emit8(0x58); // pop rax
-        emitEpilogue();
+        emitEpilogue(!(compilingStandaloneFn && currentFunctionScalarOnly));
     } else {
         // Emit JMP to end of inlined function body (patched later)
         buf.emit8(0xE9); // JMP rel32

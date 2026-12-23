@@ -6,6 +6,7 @@
 #include "time_format.hpp"
 #include "time_iso.hpp"
 #include <charconv>
+#include <ctime>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -1545,19 +1546,22 @@ extern "C" int64_t jit_claw_save_json(const char* path, void* elementsPtr) {
     return ok ? 1 : 0;
 }
 
+static inline int64_t jit_monotonic_nanos() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<int64_t>(ts.tv_sec) * 1000000000LL + static_cast<int64_t>(ts.tv_nsec);
+}
+
 extern "C" int64_t jit_time_millis() {
-    auto now = std::chrono::steady_clock::now();
-    return std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+    return jit_monotonic_nanos() / 1000000LL;
 }
 
 extern "C" int64_t jit_time_nanos() {
-    auto now = std::chrono::steady_clock::now();
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
+    return jit_monotonic_nanos();
 }
 
 extern "C" int64_t jit_time_micros() {
-    auto now = std::chrono::steady_clock::now();
-    return std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
+    return jit_monotonic_nanos() / 1000LL;
 }
 
 extern "C" uint64_t jit_time_clock() {

@@ -3082,11 +3082,30 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         
         case NodeType::CALL: {
             // Handle function call as expression
-            emitGCSafepoint();
             if (node.left == INVALID_NODE) {
                 throw std::runtime_error("Invalid call expression with missing callee");
             }
             const ASTNode& callee = ast.get(node.left);
+            bool needsEntrySafepoint = true;
+            if (callee.type == NodeType::IDENTIFIER) {
+                if (callee.name == "int" || callee.name == "float" ||
+                    callee.name == "type" || callee.name == "typeof" ||
+                    callee.name == "len") {
+                    needsEntrySafepoint = false;
+                }
+            } else if (callee.type == NodeType::MEMBER_ACCESS) {
+                if (callee.name == "charCodeAt" || callee.name == "CharCodeAt") {
+                    needsEntrySafepoint = false;
+                } else if (callee.left != INVALID_NODE && ast.get(callee.left).type == NodeType::IDENTIFIER) {
+                    const ASTNode& aliasNode = ast.get(callee.left);
+                    auto aliasIt = stdlibAliases.find(aliasNode.name);
+                    if (aliasIt != stdlibAliases.end() && aliasIt->second == "time" &&
+                        (callee.name == "nanos" || callee.name == "Nanos")) {
+                        needsEntrySafepoint = false;
+                    }
+                }
+            }
+            if (needsEntrySafepoint) emitGCSafepoint();
             bool keepIntArrayTypes = false;
             bool keepMapTypes = false;
             if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE) {
@@ -3311,38 +3330,79 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         throw std::runtime_error("Builtin '" + funcName + "' requires an argument");
                     }
                     JITValue argVal = compileExpr(ast, node.children[0]);
-                    int32_t valSlot = allocateStackSlot();
-                    int32_t typeSlot = allocateStackSlot();
-                    emitStoreDisp32(buf, X64Reg::RBP, valSlot, argVal.valueReg);
-                    emitStoreDisp32(buf, X64Reg::RBP, typeSlot, argVal.typeReg);
-                    freeReg(argVal.valueReg);
-                    freeReg(argVal.typeReg);
                     if (funcName == "int") {
                         if (isStaticInt(ast, node.children[0])) {
-                            X64Reg fastDst = allocateReg();
+                            freeReg(argVal.typeReg);
                             X64Reg fastType = allocateReg();
-                            emitLoadDisp32(buf, fastDst, X64Reg::RBP, valSlot);
                             emitXorReg(buf, fastType);
                             JITValue fastResult;
-                            fastResult.valueReg = fastDst;
+                            fastResult.valueReg = argVal.valueReg;
                             fastResult.typeReg = fastType;
                             return fastResult;
                         }
-                        // Inline int fast path: type tag 0 returns unchanged; other types call runtime.
-                        X64Reg dst = allocateReg();
-                        X64Reg dstType = allocateReg();
-                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
-                        buf.emit32(static_cast<uint32_t>(typeSlot));
-                        buf.emit8(0x00);
+                        if (isStaticFloat(ast, node.children[0])) {
+                            X64Reg dst = allocateReg();
+                            X64Reg dstType = allocateReg();
+                            uint8_t valCode = static_cast<uint8_t>(argVal.valueReg) & 0x7;
+                            bool valHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
+                            uint8_t dstCode = static_cast<uint8_t>(dst) & 0x7;
+                            bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+                            buf.emit8(0x66);
+                            buf.emit8(static_cast<uint8_t>(0x48 | (valHigh ? 0x01 : 0)));
+                            buf.emit8(0x0F); buf.emit8(0x6E);
+                            buf.emit8(static_cast<uint8_t>(0xC0 | valCode));
+                            buf.emit8(0xF2);
+                            buf.emit8(static_cast<uint8_t>(0x48 | (dstHigh ? 0x04 : 0)));
+                            buf.emit8(0x0F); buf.emit8(0x2C);
+                            buf.emit8(static_cast<uint8_t>(0xC0 | (dstCode << 3)));
+                            emitMovImm64(buf, dstType, static_cast<int64_t>(INT64_MIN));
+                            buf.emit8(static_cast<uint8_t>(0x48 | (dstHigh ? 0x01 : 0) | (static_cast<uint8_t>(dstType) >= 8 ? 0x04 : 0)));
+                            buf.emit8(0x39);
+                            buf.emit8(static_cast<uint8_t>(0xC0 |
+                                (((static_cast<uint8_t>(dstType) & 0x7) << 3)) |
+                                dstCode));
+                            buf.emit8(0x0F); buf.emit8(0x84);
+                            size_t slowPatch = buf.getOffset(); buf.emit32(0);
+                            emitXorReg(buf, dstType);
+                            buf.emit8(0xE9);
+                            size_t donePatch = buf.getOffset(); buf.emit32(0);
+                            size_t slowStart = buf.getOffset();
+                            buf.patch32(slowPatch, static_cast<uint32_t>(slowStart - (slowPatch + 4)));
+                            int32_t valSlot = allocateStackSlot();
+                            int32_t typeSlot = allocateStackSlot();
+                            emitStoreDisp32(buf, X64Reg::RBP, valSlot, argVal.valueReg);
+                            emitStoreDisp32(buf, X64Reg::RBP, typeSlot, argVal.typeReg);
+                            JITValue slowRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_value_to_int), {valSlot, typeSlot}, 0, true);
+                            emitMovRegRegRaw(buf, dst, slowRes.valueReg);
+                            freeReg(slowRes.valueReg);
+                            freeReg(slowRes.typeReg);
+                            emitXorReg(buf, dstType);
+                            size_t doneStart = buf.getOffset();
+                            buf.patch32(donePatch, static_cast<uint32_t>(doneStart - (donePatch + 4)));
+                            freeReg(argVal.valueReg);
+                            freeReg(argVal.typeReg);
+                            JITValue result;
+                            result.valueReg = dst;
+                            result.typeReg = dstType;
+                            return result;
+                        }
+                        X64Reg dst = argVal.valueReg;
+                        X64Reg dstType = argVal.typeReg;
+                        uint8_t regCode = static_cast<uint8_t>(dstType) & 0x7;
+                        bool regHigh = static_cast<uint8_t>(dstType) >= 8;
+                        uint8_t rex = regHigh ? 0x4D : 0x48;
+                        buf.emit8(rex); buf.emit8(0x85); buf.emit8(0xC0 | (regCode << 3) | regCode);
                         buf.emit8(0x0F); buf.emit8(0x85);
                         size_t slowPatch = buf.getOffset(); buf.emit32(0);
-                        emitLoadDisp32(buf, dst, X64Reg::RBP, valSlot);
-                        emitXorReg(buf, dstType);
                         buf.emit8(0xE9);
                         size_t donePatch = buf.getOffset(); buf.emit32(0);
                         size_t slowStart = buf.getOffset();
                         buf.patch32(slowPatch, static_cast<uint32_t>(slowStart - (slowPatch + 4)));
-                        JITValue slowRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_value_to_int), {valSlot, typeSlot}, 0, false);
+                        int32_t valSlot = allocateStackSlot();
+                        int32_t typeSlot = allocateStackSlot();
+                        emitStoreDisp32(buf, X64Reg::RBP, valSlot, dst);
+                        emitStoreDisp32(buf, X64Reg::RBP, typeSlot, dstType);
+                        JITValue slowRes = emitNativeCall(reinterpret_cast<uint64_t>(jit_value_to_int), {valSlot, typeSlot}, 0, true);
                         emitMovRegRegRaw(buf, dst, slowRes.valueReg);
                         freeReg(slowRes.valueReg);
                         freeReg(slowRes.typeReg);
@@ -3354,6 +3414,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         result.typeReg = dstType;
                         return result;
                     }
+                    int32_t valSlot = allocateStackSlot();
+                    int32_t typeSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, valSlot, argVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, typeSlot, argVal.typeReg);
+                    freeReg(argVal.valueReg);
+                    freeReg(argVal.typeReg);
                     if (funcName == "float") {
                         return emitNativeCall(reinterpret_cast<uint64_t>(jit_value_to_float), {valSlot, typeSlot}, 1, false);
                     }
@@ -4291,6 +4357,33 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 else if (memberName == "micros" || memberName == "Micros") fnPtr = reinterpret_cast<uint64_t>(jit_time_micros);
                                 else if (memberName == "timestamp" || memberName == "Timestamp") fnPtr = reinterpret_cast<uint64_t>(jit_time_timestamp);
                                 else if (memberName == "clock" || memberName == "Clock") { fnPtr = reinterpret_cast<uint64_t>(jit_time_clock); retType = 1; }
+                                if (retType == 0 && !regInUse[static_cast<int>(X64Reg::RAX)]) {
+                                    static const X64Reg kFastCallerSaved[] = {
+                                        X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+                                        X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+                                    };
+                                    bool fastOk = true;
+                                    for (X64Reg r : kFastCallerSaved) {
+                                        if (regInUse[static_cast<int>(r)] || regPinned[static_cast<int>(r)]) {
+                                            fastOk = false;
+                                            break;
+                                        }
+                                    }
+                                    if (fastOk) {
+                                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08);
+                                        emitMovImm64(buf, X64Reg::RAX, fnPtr);
+                                        buf.emit8(0xFF); buf.emit8(0xD0);
+                                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08);
+                                        regInUse[static_cast<int>(X64Reg::RAX)] = true;
+                                        regAllocOrder.push_back(X64Reg::RAX);
+                                        X64Reg typeReg = allocateReg();
+                                        emitXorReg(buf, typeReg);
+                                        JITValue fastResult;
+                                        fastResult.valueReg = X64Reg::RAX;
+                                        fastResult.typeReg = typeReg;
+                                        return fastResult;
+                                    }
+                                }
                                 return emitNativeCall(fnPtr, {}, retType, false);
                             } else if (memberName == "sleep" || memberName == "Sleep") {
                                 JITValue arg = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);

@@ -2542,39 +2542,61 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     buf.patch32(guardDonePatch, static_cast<uint32_t>(guardDoneOffset - (guardDonePatch + 4)));
 
     // Copy interleaved (val, type) argument buffer [rdi + 16*i] into local parameter slots
-    for (size_t i = 0; i < info.paramNames.size(); ++i) {
-        VarLocation pLoc;
-        pLoc.stackOffset = allocateStackSlot();
-        pLoc.isRegister = false;
-        variables[info.paramNames[i]] = pLoc;
-
-        emitMovImm64(buf, X64Reg::RAX, static_cast<int64_t>(i));
+    if (!info.paramNames.empty()) {
+        std::vector<VarLocation> paramLocs;
+        paramLocs.reserve(info.paramNames.size());
+        for (const std::string& paramName : info.paramNames) {
+            VarLocation pLoc;
+            pLoc.stackOffset = allocateStackSlot();
+            pLoc.isRegister = false;
+            paramLocs.push_back(pLoc);
+            variables[paramName] = pLoc;
+        }
+        emitMovImm64(buf, X64Reg::RAX, static_cast<int64_t>(info.paramNames.size()));
         buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xC6); // cmp rsi, rax
-        buf.emit8(0x76); // jbe missingArg
-        size_t jbePatch = buf.getOffset();
-        buf.emit8(0);
-
-        int32_t srcDisp = static_cast<int32_t>(i * 16);
-        emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RDI, srcDisp);
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-        buf.emit32(static_cast<uint32_t>(pLoc.stackOffset));
-        emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RDI, srcDisp + 8);
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
-        buf.emit32(static_cast<uint32_t>(pLoc.stackOffset + 8));
-
-        buf.emit8(0xEB); // jmp argDone
-        size_t jmpDonePatch = buf.getOffset();
-        buf.emit8(0);
-
-        buf.patch8(jbePatch, static_cast<uint8_t>(buf.getOffset() - (jbePatch + 1)));
-        buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
-        buf.emit32(static_cast<uint32_t>(pLoc.stackOffset));
-        buf.emit32(0);
-        buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
-        buf.emit32(static_cast<uint32_t>(pLoc.stackOffset + 8));
-        buf.emit32(3); // nil type for omitted parameter
-
-        buf.patch8(jmpDonePatch, static_cast<uint8_t>(buf.getOffset() - (jmpDonePatch + 1)));
+        buf.emit8(0x0F); buf.emit8(0x82); // jb missingArgs
+        size_t missingArgsPatch = buf.getOffset(); buf.emit32(0);
+        for (size_t i = 0; i < info.paramNames.size(); ++i) {
+            int32_t srcDisp = static_cast<int32_t>(i * 16);
+            const VarLocation& pLoc = paramLocs[i];
+            emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RDI, srcDisp);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(pLoc.stackOffset));
+            emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RDI, srcDisp + 8);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(pLoc.stackOffset + 8));
+        }
+        buf.emit8(0xE9);
+        size_t argsDonePatch = buf.getOffset(); buf.emit32(0);
+        size_t missingArgsOffset = buf.getOffset();
+        buf.patch32(missingArgsPatch, static_cast<uint32_t>(missingArgsOffset - (missingArgsPatch + 4)));
+        for (size_t i = 0; i < info.paramNames.size(); ++i) {
+            const VarLocation& pLoc = paramLocs[i];
+            emitMovImm64(buf, X64Reg::RAX, static_cast<int64_t>(i));
+            buf.emit8(0x48); buf.emit8(0x39); buf.emit8(0xC6); // cmp rsi, rax
+            buf.emit8(0x76); // jbe missingArg
+            size_t jbePatch = buf.getOffset();
+            buf.emit8(0);
+            int32_t srcDisp = static_cast<int32_t>(i * 16);
+            emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RDI, srcDisp);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(pLoc.stackOffset));
+            emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RDI, srcDisp + 8);
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(pLoc.stackOffset + 8));
+            buf.emit8(0xEB);
+            size_t jmpDonePatch = buf.getOffset(); buf.emit8(0);
+            buf.patch8(jbePatch, static_cast<uint8_t>(buf.getOffset() - (jbePatch + 1)));
+            buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(pLoc.stackOffset));
+            buf.emit32(0);
+            buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+            buf.emit32(static_cast<uint32_t>(pLoc.stackOffset + 8));
+            buf.emit32(3); // nil type for omitted parameter
+            buf.patch8(jmpDonePatch, static_cast<uint8_t>(buf.getOffset() - (jmpDonePatch + 1)));
+        }
+        size_t argsDoneOffset = buf.getOffset();
+        buf.patch32(argsDonePatch, static_cast<uint32_t>(argsDoneOffset - (argsDonePatch + 4)));
     }
 
     if (!info.scalarOnly) {
@@ -2597,9 +2619,38 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
         buf.emit8(0xFF); buf.emit8(0xD0);
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
     }
+    bool previousScalarOnly = currentFunctionScalarOnly;
+    bool previousHasTry = currentFunctionHasTry;
+    currentFunctionScalarOnly = info.scalarOnly;
     if (info.bodyIndex != INVALID_NODE && astPtr != nullptr) {
+        std::vector<char> trySeen(astPtr->size(), 0);
+        std::vector<NodeIndex> tryStack;
+        tryStack.push_back(info.bodyIndex);
+        bool hasTry = false;
+        while (!tryStack.empty() && !hasTry) {
+            NodeIndex nodeIdx = tryStack.back();
+            tryStack.pop_back();
+            if (nodeIdx == INVALID_NODE || nodeIdx >= astPtr->size() || trySeen[nodeIdx]) continue;
+            trySeen[nodeIdx] = 1;
+            const ASTNode& node = astPtr->get(nodeIdx);
+            if (node.type == NodeType::TRY_STMT) {
+                hasTry = true;
+                break;
+            }
+            if (node.left != INVALID_NODE) tryStack.push_back(node.left);
+            if (node.right != INVALID_NODE) tryStack.push_back(node.right);
+            if (node.extra != INVALID_NODE) tryStack.push_back(node.extra);
+            for (NodeIndex child : node.children) {
+                if (child != INVALID_NODE) tryStack.push_back(child);
+            }
+        }
+        currentFunctionHasTry = hasTry;
         compileStatement(*astPtr, info.bodyIndex);
+    } else {
+        currentFunctionHasTry = false;
     }
+    currentFunctionScalarOnly = previousScalarOnly;
+    currentFunctionHasTry = previousHasTry;
 
     // Default implicit return value (0, INT)
     buf.emit8(0x48); buf.emit8(0x31); buf.emit8(0xC0); // xor rax, rax

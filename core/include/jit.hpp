@@ -171,6 +171,8 @@ private:
     std::vector<std::string> pendingFunctionQueue;
     std::vector<std::unique_ptr<char[]>> mapLiteralTemplates;
     bool compilingStandaloneFn = false;
+    bool currentFunctionScalarOnly = false;
+    bool currentFunctionHasTry = true;
     bool disableOptimizations = false;
     bool allowFloatReassociation = false;
     std::string currentModulePrefix;
