@@ -203,7 +203,7 @@ print(values.argmax(), values.norm(), values.shape())</code></pre>
   <li>Verify the build target remains <code>-march=x86-64-v2</code> for portable release binaries; runtime dispatch handles higher SIMD levels.</li>
 </ul>
 <h2>Verified Benchmarks</h2>
-<p>The benchmark contract in <code>languagebench/bench_verified.nva</code> validates ten categories with checksums, throughput floors, peak RSS ceilings, and strict-default and opt-in reassociation modes. The strict-default record also reports native JIT integer add at 25,130M ops/sec and peak memory at 7.27 MB in the documented sandbox run.</p>
+<p>The benchmark contract in <code>languagebench/bench_verified.nva</code> validates ten categories with checksums, throughput floors, peak RSS ceilings, and strict-default and opt-in reassociation modes. The checksummed battle suite reports native JIT integer add at 16,294M ops/sec, struct access at 4,072M ops/sec, and peak memory at 7.47 MB in the documented sandbox run.</p>
 <div class="code-block">
 <div class="code-toolbar">
 <span class="code-lang">bash</span>

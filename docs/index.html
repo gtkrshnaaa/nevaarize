@@ -318,33 +318,33 @@ nevaarize docs module orchestrator
                     <tbody>
                         <tr>
                             <td>Integer Add</td>
-                            <td>25,130M ops/sec</td>
-                            <td>3.9x over the best reference (Rust) in the same run</td>
+                            <td>16,294M ops/sec</td>
+                            <td>1.03x over Zig in the same run (checksummed)</td>
                         </tr>
                         <tr>
                             <td>Double Arith</td>
-                            <td>1,676M ops/sec</td>
-                            <td>Strict sequential IEEE-754; 11,916M with opt-in reassociation</td>
+                            <td>2,088M ops/sec</td>
+                            <td>Strict sequential IEEE-754; 15,258M with opt-in reassociation</td>
                         </tr>
                         <tr>
                             <td>String Concat</td>
-                            <td>2,374M ops/sec</td>
-                            <td>1.7x over Zig in the same run</td>
+                            <td>2,912M ops/sec</td>
+                            <td>1.76x over Zig in the same run (length-checked)</td>
                         </tr>
                         <tr>
                             <td>Array Push</td>
-                            <td>689M ops/sec</td>
-                            <td>2.0x over Zig in the same run</td>
+                            <td>826M ops/sec</td>
+                            <td>1.85x over Zig in the same run (checked length and last value)</td>
                         </tr>
                         <tr>
                             <td>Struct Access</td>
-                            <td>103,168M ops/sec</td>
-                            <td>16.0x over Zig in the same run</td>
+                            <td>4,072M ops/sec</td>
+                            <td>1.95x over Zig in the same run (checksummed accumulator)</td>
                         </tr>
                         <tr>
                             <td>Peak Memory Usage</td>
-                            <td>7.27 MB</td>
-                            <td>Lowest overall, 560 KB below Zig in the same run</td>
+                            <td>7.47 MB</td>
+                            <td>Lowest overall, 532 KB below Zig in the same run</td>
                         </tr>
                     </tbody>
                 </table></div>

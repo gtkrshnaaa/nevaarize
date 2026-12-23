@@ -9,7 +9,9 @@ Language-level multi-runtime comparison reports:
 - Strict sequential IEEE-754 default: [battle_report_strict.txt](../../languagebench/battle_report_strict.txt)
 - Opt-in `NEVAARIZE_FLOAT_REASSOC=1` reassociation: [battle_report.txt](../../languagebench/battle_report.txt)
 
-The strict-default report records Nevaarize at 25,130M Integer Add ops/sec, 1,676M Double Arith ops/sec, 2,374M String Concat ops/sec, 689M Array Push ops/sec, 103,168M Struct Access ops/sec, and 7.27 MB peak RSS. The opt-in reassociation report records 11,916M Double Arith ops/sec for the explicit benchmark mode while keeping strict sequential semantics as the default. Reproduce both reports inside the sandbox with `BENCH_REPORT_FILE` under `./scripts/test.sh shell`; run the short contract gate with `./scripts/test.sh performance`.
+Every language benchmark now accumulates and verifies final state before printing a result: Integer Add adds `i & 65535`, String Concat checks length, Array Push checks length and last value, Struct Access accumulates field values, and Double Arith checks the bounded result. Any mismatch exits non-zero, so dead-code elimination, loop collapse, or a wrong answer fails the battle. The prior unchecked loop numbers are retired because they could be optimized away.
+
+The strict-default report records Nevaarize at 16,294M Integer Add ops/sec, 2,088M Double Arith ops/sec, 2,912M String Concat ops/sec, 826M Array Push ops/sec, 4,072M Struct Access ops/sec, and 7,468 KB peak RSS. The opt-in reassociation report records 15,258M Double Arith ops/sec for the explicit benchmark mode while keeping strict sequential semantics as the default. Reproduce both reports inside the sandbox with `BENCH_REPORT_FILE` under `./scripts/test.sh shell`; run the short contract gate with `./scripts/test.sh performance`.
 
 Reproduce the harness benchmarks inside the sandbox:
 
@@ -78,22 +80,22 @@ Methodology:
 
 | Mode | Implementation | Median RPS | CPU (us/request) | Peak RSS (KB) |
 |:---|:---|---:|---:|---:|
-| `/health` | **Nevaarize** | 343,747 | **5.92** | **2,536** |
-| `/health` | Go 1.22 | 193,567 | 17.55 | 14,508 |
-| `/health` | Rust 1.75 | **346,885** | 6.49 | 2,620 |
-| `/health` | Node.js 18 | 91,198 | 21.75 | 90,812 |
-| `/health` | Python 3 | 163 | 140.00 | 19,536 |
-| `/echo` | **Nevaarize** | **324,736** | **6.37** | 2,612 |
-| `/echo` | Go 1.22 | 155,657 | 21.84 | 14,748 |
-| `/echo` | Rust 1.75 | 303,875 | 8.39 | **2,600** |
-| `/echo` | Node.js 18 | 45,001 | 42.77 | 81,600 |
-| `/echo` | Python 3 | 188 | 150.00 | 19,664 |
+| `/health` | **Nevaarize** | 317,221 | **5.18** | 3,472 |
+| `/health` | Go | 175,601 | 17.17 | 14,520 |
+| `/health` | Rust | **327,783** | 6.33 | **2,640** |
+| `/health` | Node.js | 98,296 | 19.26 | 109,328 |
+| `/health` | Python 3 | 188 | 130.00 | 19,956 |
+| `/echo` | **Nevaarize** | 298,969 | **5.76** | 3,556 |
+| `/echo` | Go | 166,243 | 18.81 | 14,784 |
+| `/echo` | Rust | **332,396** | 6.52 | **2,712** |
+| `/echo` | Node.js | 78,564 | 22.01 | 84,204 |
+| `/echo` | Python 3 | 188 | 150.00 | 19,896 |
 
-Nevaarize ties the Rust reference on `/health` throughput (0.9 percent difference) and leads it on `/echo` throughput in this run. It leads all references on CPU per request in both modes, has the lowest `/health` peak RSS, and matches Rust within 12 KB (0.5 percent) on `/echo` peak RSS while beating Go, Node.js, and Python by large margins across every metric. Across repeated runs individual rounds cross over between Nevaarize and Rust on throughput; Nevaarize consistently stays at or below Rust on CPU per request and within memory noise on peak RSS.
+Nevaarize and Rust are within run-to-run throughput noise in this shared sandbox (about 3 percent on `/health` and 10 percent on `/echo` in this 7-round run). Nevaarize leads all references on CPU per request in both modes and keeps peak RSS far below Go, Node.js, and Python, while staying within about 0.8 MiB of Rust. Across repeated runs throughput crosses over between Nevaarize and Rust; CPU per request and RSS remain the stable comparison signals.
 
 ## Architecture Changes Reflected Here
 
-- HTTP keep-alive workers use a cgroup-aware worker count, a lock-free idle requeue fast path with one-lock handoff for queued connections, prebuilt static route wire responses, single-read stack-buffer request parsing without intermediate string copies, SSE header scanning with fast whitespace trimming, inline small request bodies, direct Linux socket syscalls on the request path, and raw thread-local response buffers.
+- HTTP keep-alive workers use a cgroup and memory-budget-aware worker count, a lock-free idle requeue fast path with one-lock handoff for queued connections, prebuilt static route wire responses, single-read stack-buffer request parsing without intermediate string copies, SSE header scanning with fast whitespace trimming, inline small request bodies, direct Linux socket syscalls on the request path, and raw thread-local response buffers.
 - Release code links hot objects together with size-aware LTO (`-Oz` cold, `-Os` hot), keeping code and unwind metadata compact for lower peak RSS.
 - Locale-bound C++ iostreams, filesystem paths, and printf/strtod formatting were replaced with compact stdio/POSIX helpers, a C-locale time formatter, and a fast exact decimal parser with a `strtod` fallback for edge ranges.
 - GC workers use lazy payload lookup tables, 128-allocation arena collection thresholds, byte ownership bitmaps, and flagged free lists, reducing both RSS and collection pause overhead. OOM error paths format messages on the stack and reuse per-thread direct JSON array scratch so caught OOM longjmps do not leak C++ heap allocations.

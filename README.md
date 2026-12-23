@@ -338,12 +338,12 @@ bash examples/runExamples.sh
 
 | Category | Strict-Default Performance | Comparison |
 |:---|:---|:---|
-| Integer Add | 25,130M ops/sec | 3.9x over best reference in same run (Rust) |
-| Double Arith | 1,676M ops/sec | Strict sequential IEEE-754; 11,916M with opt-in reassociation |
-| String Concat | 2,374M ops/sec | 1.7x over Zig in same run |
-| Array Push | 689M ops/sec | 2.0x over Zig in same run |
-| Struct Access | 103,168M ops/sec | 16.0x over Zig in same run |
-| Peak Memory Usage | 7.27 MB peak | Lowest overall, 560 KB below Zig in same run |
+| Integer Add | 16,294M ops/sec | 1.03x over Zig in same run (checksummed) |
+| Double Arith | 2,088M ops/sec | Strict sequential IEEE-754; 15,258M with opt-in reassociation |
+| String Concat | 2,912M ops/sec | 1.76x over Zig in same run (length-checked) |
+| Array Push | 826M ops/sec | 1.85x over Zig in same run (checked length/last value) |
+| Struct Access | 4,072M ops/sec | 1.95x over Zig in same run (checksummed accumulator) |
+| Peak Memory Usage | 7.47 MB peak | Lowest overall, 532 KB below Zig in same run |
 
 Strict sequential IEEE-754 accumulation is the default in optimized JIT, no-opt JIT, and the reference evaluator and matches the evaluator bit-for-bit. Setting `NEVAARIZE_FLOAT_REASSOC=1` opts into the reassociation report's higher double-arithmetic throughput without changing default semantics. Backend HTTP and strict JSON harness comparisons are tracked in [`docs/harness/BENCHMARKS.md`](docs/harness/BENCHMARKS.md).
 
