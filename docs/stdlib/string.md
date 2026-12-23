@@ -22,7 +22,8 @@ Strings support method-call syntax on instances directly (`strVal.method()`) as 
 - `endsWith(str, suffix)` / `str.endsWith(suffix)`: Returns `1` if string ends with `suffix`, else `0`.
 - `length(str)` / `str.length()`: Returns the number of bytes in the string.
 - `byteLength(str)` / `str.byteLength()`: Returns the byte length of the UTF-8 string.
-- `join(array, delimiter)` / `array.join(delimiter)`: Joins string elements with a delimiter using a single reserved output allocation.
+- `join(array, delimiter)` / `array.join(delimiter)`: Joins string or integer elements with a delimiter using a single reserved output allocation.
+- `splitJoin(text, splitDelimiter, joinDelimiter)` / `text.splitJoin(splitDelimiter, joinDelimiter)`: Streams split and join over contiguous bytes without intermediate token allocations.
 - `repeat(str, count)` / `str.repeat(count)`: Repeats a string until available memory is exhausted; length overflow raises a catchable runtime error.
 - `isValidUtf8(str)` / `str.isValidUtf8()`: Returns `1` for strict valid UTF-8, otherwise `0`.
 - `charAt(str, index)` / `str.charAt(index)`: Returns the one-byte string at index or an empty string.

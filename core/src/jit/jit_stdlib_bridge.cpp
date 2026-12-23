@@ -482,6 +482,93 @@ extern "C" int64_t jit_string_length(void* strPtr) {
     jit_raise_runtime_error("length requires array, map, or string receiver");
 }
 
+extern "C" void* jit_string_split_join_fast(void* strPtr, void* splitPtr, void* joinPtr) {
+    JITExecutionGuard guard;
+    if (!strPtr) return jit_alloc_string("");
+    JITString* text = jitRequireString(strPtr, "splitJoin requires a string value");
+    JITString* split = jitRequireString(splitPtr, "splitJoin split delimiter must be a string value");
+    JITString* join = jitRequireString(joinPtr, "splitJoin join delimiter must be a string value");
+    const size_t textLen = static_cast<size_t>(text->length);
+    const size_t splitLen = static_cast<size_t>(split->length);
+    const size_t joinLen = static_cast<size_t>(join->length);
+    size_t outputLen = 0;
+    size_t count = 0;
+    if (splitLen == 0) {
+        count = textLen > 0 ? textLen - 1 : 0;
+        if (joinLen > 0 && count > (SIZE_MAX - textLen) / joinLen) {
+            jit_raise_runtime_error("splitJoin result length overflow");
+        }
+        outputLen = textLen + count * joinLen;
+    } else {
+        size_t scan = 0;
+        while (scan + splitLen <= textLen) {
+            bool match = text->data[scan] == split->data[0] &&
+                (splitLen == 1 || std::memcmp(text->data + scan, split->data, splitLen) == 0);
+            if (match) {
+                count++;
+                scan += splitLen;
+            } else {
+                ++scan;
+            }
+        }
+        size_t removed = count * splitLen;
+        size_t added = (joinLen > 0 && count > 0 && count > (SIZE_MAX - (textLen - removed)) / joinLen)
+            ? SIZE_MAX : count * joinLen;
+        if (removed > textLen || added == SIZE_MAX || (textLen - removed) > SIZE_MAX - added) {
+            jit_raise_runtime_error("splitJoin result length overflow");
+        }
+        outputLen = textLen - removed + added;
+    }
+    size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(outputLen));
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_raise_runtime_error("Out of memory while allocating string");
+    JITString* res = static_cast<JITString*>(mem);
+    res->magic = JIT_STRING_MAGIC;
+    res->padding = 0;
+    res->capacity = static_cast<int64_t>(outputLen);
+    res->length = static_cast<int64_t>(outputLen);
+    char* dst = res->data;
+    size_t pos = 0;
+    if (splitLen == 0) {
+        for (size_t i = 0; i < textLen; ++i) {
+            if (i > 0 && joinLen > 0) {
+                std::memcpy(dst + pos, join->data, joinLen);
+                pos += joinLen;
+            }
+            dst[pos++] = text->data[i];
+        }
+    } else {
+        size_t scan = 0;
+        size_t segmentStart = 0;
+        while (scan + splitLen <= textLen) {
+            bool match = text->data[scan] == split->data[0] &&
+                (splitLen == 1 || std::memcmp(text->data + scan, split->data, splitLen) == 0);
+            if (match) {
+                size_t chunk = scan - segmentStart;
+                if (chunk > 0) {
+                    std::memcpy(dst + pos, text->data + segmentStart, chunk);
+                    pos += chunk;
+                }
+                if (joinLen > 0) {
+                    std::memcpy(dst + pos, join->data, joinLen);
+                    pos += joinLen;
+                }
+                scan += splitLen;
+                segmentStart = scan;
+            } else {
+                ++scan;
+            }
+        }
+        size_t tail = textLen - segmentStart;
+        if (tail > 0) {
+            std::memcpy(dst + pos, text->data + segmentStart, tail);
+            pos += tail;
+        }
+    }
+    dst[pos] = '\0';
+    return static_cast<void*>(dst);
+}
+
 extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     JITExecutionGuard guard;
     if (!arrayPtr || !delimPtr) return jit_alloc_string("");
@@ -492,6 +579,62 @@ extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr) {
     nevaarize::RootHandle delimRoot(jitGC, delimPtr);
     const char* delimData = delim->data;
     size_t delimLen = static_cast<size_t>(delim->length);
+    const bool homogeneousInts = arr->elemType == 0 || arr->elemType == JIT_ARRAY_PACKED_INT;
+    if (homogeneousInts) {
+        const bool packed = arr->elemType == JIT_ARRAY_PACKED_INT;
+        const int32_t* packedData = reinterpret_cast<const int32_t*>(arr->data);
+        size_t totalLen = arr->size > 1 ? static_cast<size_t>(arr->size - 1) * delimLen : 0;
+        char numbers[32];
+        for (int64_t i = 0; i < arr->size; ++i) {
+            int64_t value = packed ? static_cast<int64_t>(packedData[i]) : arr->data[i];
+            int len = 0;
+            uint64_t mag = 0;
+            if (value < 0) {
+                numbers[len++] = '-';
+                mag = static_cast<uint64_t>(-(value + 1)) + 1u;
+            } else {
+                mag = static_cast<uint64_t>(value);
+            }
+            char digits[24];
+            int d = 0;
+            do { digits[d++] = static_cast<char>('0' + (mag % 10)); mag /= 10; } while (mag != 0);
+            while (d > 0) numbers[len++] = digits[--d];
+            totalLen += static_cast<size_t>(len);
+        }
+        size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(totalLen));
+        void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+        if (!mem) jit_raise_runtime_error("Out of memory while allocating string");
+        JITString* res = static_cast<JITString*>(mem);
+        res->magic = JIT_STRING_MAGIC;
+        res->padding = 0;
+        res->capacity = static_cast<int64_t>(totalLen);
+        res->length = static_cast<int64_t>(totalLen);
+        char* dst = res->data;
+        size_t pos = 0;
+        for (int64_t i = 0; i < arr->size; ++i) {
+            if (i > 0 && delimLen > 0) {
+                std::memcpy(dst + pos, delimData, delimLen);
+                pos += delimLen;
+            }
+            int64_t value = packed ? static_cast<int64_t>(packedData[i]) : arr->data[i];
+            int len = 0;
+            uint64_t mag = 0;
+            if (value < 0) {
+                numbers[len++] = '-';
+                mag = static_cast<uint64_t>(-(value + 1)) + 1u;
+            } else {
+                mag = static_cast<uint64_t>(value);
+            }
+            char digits[24];
+            int d = 0;
+            do { digits[d++] = static_cast<char>('0' + (mag % 10)); mag /= 10; } while (mag != 0);
+            while (d > 0) numbers[len++] = digits[--d];
+            std::memcpy(dst + pos, numbers, static_cast<size_t>(len));
+            pos += static_cast<size_t>(len);
+        }
+        dst[pos] = '\0';
+        return static_cast<void*>(dst);
+    }
     size_t estimated = 0;
     const bool homogeneousStrings = arr->elemType == 4;
     auto elemString = [&](int64_t i) -> JITString* {

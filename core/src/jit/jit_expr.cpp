@@ -3357,7 +3357,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 memberName == "join" || memberName == "repeat" ||
                                 memberName == "viewByteAt" || memberName == "ViewByteAt") requiredArgs = 2;
                             else if (memberName == "replace" || memberName == "substring" || memberName == "Substring" ||
-                                memberName == "viewSlice" || memberName == "ViewSlice") requiredArgs = 3;
+                                memberName == "viewSlice" || memberName == "ViewSlice" ||
+                                memberName == "splitJoin" || memberName == "SplitJoin") requiredArgs = 3;
                             
                             if (node.children.size() < (size_t)requiredArgs) {
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' with invalid arguments on module 'string'");
@@ -3450,6 +3451,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "byteLength" || memberName == "ByteLength") { fnPtr = reinterpret_cast<uint64_t>(jit_string_length); retType = 0; }
                             else if (memberName == "join" || memberName == "Join") { fnPtr = reinterpret_cast<uint64_t>(jit_string_join); retType = 4; }
                             else if (memberName == "repeat" || memberName == "Repeat") { fnPtr = reinterpret_cast<uint64_t>(jit_string_repeat); retType = 4; }
+                            else if (memberName == "splitJoin" || memberName == "SplitJoin") { fnPtr = reinterpret_cast<uint64_t>(jit_string_split_join_fast); retType = 4; }
                             else if (memberName == "isValidUtf8" || memberName == "IsValidUtf8") { fnPtr = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); retType = 0; }
                             else if (memberName == "codePointCount" || memberName == "CodePointCount") { fnPtr = reinterpret_cast<uint64_t>(jit_string_codepoint_count); retType = 0; }
                             else if (memberName == "codePointAt" || memberName == "CodePointAt") { fnPtr = reinterpret_cast<uint64_t>(jit_string_codepoint_at); retType = 0; }
@@ -4944,6 +4946,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     else if (lowerMember == "length" || lowerMember == "bytelength") { stringFn = reinterpret_cast<uint64_t>(jit_string_length); stringRet = 0; requiredAfterObject = 0; }
                     else if (lowerMember == "join") { stringFn = reinterpret_cast<uint64_t>(jit_string_join); requiredAfterObject = 1; }
                     else if (lowerMember == "repeat") { stringFn = reinterpret_cast<uint64_t>(jit_string_repeat); requiredAfterObject = 1; }
+                    else if (lowerMember == "splitjoin") { stringFn = reinterpret_cast<uint64_t>(jit_string_split_join_fast); requiredAfterObject = 2; }
                     else if (lowerMember == "isvalidutf8") { stringFn = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); stringRet = 0; requiredAfterObject = 0; }
                     if (requiredAfterObject >= 0) {
                         int32_t objSlot = allocateStackSlot();

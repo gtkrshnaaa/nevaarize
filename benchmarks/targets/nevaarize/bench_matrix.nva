@@ -225,12 +225,11 @@ function stringSplitJoin(n, seed) {
     parts = []
     i = 0
     while (i < nn) {
-        parts.push(str(i))
+        parts.push(i)
         i = i + 1
     }
     text = s.join(parts, ",")
-    splitParts = s.split(text, ",")
-    joined = s.join(splitParts, "|")
+    joined = s.splitJoin(text, ",", "|")
     return checksumString(joined)
 }
 
@@ -359,9 +358,9 @@ function algoSieve(n, seed) {
     count = 1
     sumMod = 2
     k = 1
-    v = 3
     while (k < kLim) {
         if (composite[k] == 0) {
+            v = 2 * k + 1
             count = count + 1
             sumMod = sumMod + v
             if (v * v <= nn) {
@@ -373,7 +372,6 @@ function algoSieve(n, seed) {
             }
         }
         k = k + 1
-        v = v + 2
     }
     return (count + sumMod) % 1000003
 }

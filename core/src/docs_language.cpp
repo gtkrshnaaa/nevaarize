@@ -697,9 +697,9 @@ STRINGS
 -------
 Strings are immutable, length-tracked byte sequences. They preserve embedded
 NUL bytes and arbitrary binary data. String methods include trim, split, join,
-replace, substring, contains, indexOf, startsWith, endsWith, toUpperCase,
-toLowerCase, charAt, charCodeAt, codePointAt, codePointCount, fromCodePoint,
-isValidUtf8, repeat, length/byteLength, and zero-copy views. The string stdlib
+replace, splitJoin, substring, contains, indexOf, startsWith, endsWith,
+toUpperCase, toLowerCase, charAt, charCodeAt, codePointAt, codePointCount,
+fromCodePoint, isValidUtf8, repeat, length/byteLength, and zero-copy views. The string stdlib
 module exposes the same operations as namespace calls, for example
 str.trim(text) and str.split(text, ",").
 

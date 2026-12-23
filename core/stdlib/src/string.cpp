@@ -123,6 +123,38 @@ static Value stringReplace([[maybe_unused]] Evaluator& eval, const std::vector<V
     return Value::fromString(std::move(out));
 }
 
+static Value stringSplitJoin([[maybe_unused]] Evaluator& eval, const std::vector<Value>& args) {
+    if (args.size() < 3 || !args[0].isString() || !args[1].isString() || !args[2].isString() ||
+        !args[0].stringVal || !args[1].stringVal || !args[2].stringVal) {
+        return Value::fromString("");
+    }
+    const std::string& text = *args[0].stringVal;
+    const std::string& split = *args[1].stringVal;
+    const std::string& join = *args[2].stringVal;
+    std::string out;
+    if (split.empty()) {
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (i > 0) out += join;
+            out.push_back(text[i]);
+        }
+        return Value::fromString(std::move(out));
+    }
+    size_t scan = 0;
+    size_t segmentStart = 0;
+    while (scan + split.size() <= text.size()) {
+        if (text.compare(scan, split.size(), split) == 0) {
+            out.append(text, segmentStart, scan - segmentStart);
+            out += join;
+            scan += split.size();
+            segmentStart = scan;
+        } else {
+            ++scan;
+        }
+    }
+    out.append(text, segmentStart, std::string::npos);
+    return Value::fromString(std::move(out));
+}
+
 static Value stringSubstring([[maybe_unused]] Evaluator& eval, const std::vector<Value>& args) {
     if (args.size() < 3 || !args[0].isString() || !args[0].stringVal || !args[1].isInt() || !args[2].isInt()) {
         return Value::fromString("");
@@ -233,6 +265,8 @@ std::unordered_map<std::string, NativeFunction> getStringLibrary() {
     lib["CharAt"] = stringCharAt;
     lib["charCodeAt"] = stringCharCodeAt;
     lib["CharCodeAt"] = stringCharCodeAt;
+    lib["splitJoin"] = stringSplitJoin;
+    lib["SplitJoin"] = stringSplitJoin;
     
     return lib;
 }

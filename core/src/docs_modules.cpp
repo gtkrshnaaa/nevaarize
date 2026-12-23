@@ -593,8 +593,8 @@ text.split(","), text.replace("a", "b"), text.length(), and others.
 
 Methods:
 - Case/trim: toUpperCase, toLowerCase, trim
-- Search/slice: split, replace, substring, contains, indexOf, startsWith,
-  endsWith, length, byteLength, join, repeat
+- Search/slice: split, splitJoin, replace, substring, contains, indexOf,
+  startsWith, endsWith, length, byteLength, join, repeat
 - Bytes/code points: charAt, charCodeAt, codePointCount, codePointAt,
   fromCodePoint, isValidUtf8
 - Zero-copy views: viewRoot(text), viewSlice(handle, start, length),
@@ -605,9 +605,9 @@ one view does not invalidate sibling views.
 
 Registered method names (case-insensitive):
 bytelength charat charcodeat codepointat codepointcount contains endswith
-fromcodepoint indexof isvalidutf8 join length repeat replace split startswith
-substring tolowercase touppercase trim viewactivecount viewbyteat viewfree
-viewlength viewroot viewslice viewtostring
+fromcodepoint indexof isvalidutf8 join length repeat replace split splitjoin
+startswith substring tolowercase touppercase trim viewactivecount viewbyteat
+viewfree viewlength viewroot viewslice viewtostring
 
 Example:
   import stdlib string as str

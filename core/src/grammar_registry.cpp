@@ -100,7 +100,7 @@ void GrammarChecker::initBuiltins() {
     addMethods("string", {
         "touppercase", "tolowercase", "trim", "split", "replace", "substring",
         "contains", "indexof", "startswith", "endswith", "length", "join",
-        "repeat", "bytelength", "charat", "charcodeat", "isvalidutf8",
+        "repeat", "splitjoin", "bytelength", "charat", "charcodeat", "isvalidutf8",
         "codepointcount", "codepointat", "fromcodepoint", "viewroot",
         "viewslice", "viewlength", "viewbyteat", "viewtostring", "viewfree",
         "viewactivecount"
