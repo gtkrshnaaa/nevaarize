@@ -2,6 +2,7 @@
 build/
 bin/
 dist/
+benchmarks/build/
 *.o
 *.a
 *.so
