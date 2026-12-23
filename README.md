@@ -302,7 +302,8 @@ The repository verification matrix includes:
 - **Concurrency and stress**: 6/6 ThreadSanitizer async/sync/HTTP/resolver checks, bounded memory soak, ASan/UBSan suites, Valgrind leak checks, fuzzing, and failure injection (10/10 plus ASan 4/4).
 - **Example corpus**: 1,266/1,266 examples under release, stress-GC, ASan/LSan, and UBSan, plus Valgrind and deterministic example gates.
 - **Dependency policy**: source/header/Makefile allowlist enforcement before compilation and static binary linkage audit after linking.
-- **Persistent goals**: `goals/` tracks long-lived outcomes, append-only verification timelines, regression and repair records, and evidence requirements. The initial active goal `G001` tracks the exhaustive 300+ category cross-language benchmark matrix. Run `./scripts/test.sh goals` to audit goal structure and INDEX parity; this audit is wired into `all` and full verification.
+- **Persistent goals**: `goals/` tracks long-lived outcomes, append-only verification timelines, regression and repair records, and evidence requirements. The initial goal `G001` tracks the exhaustive 300+ category cross-language benchmark matrix. Run `./scripts/test.sh goals` to audit goal structure and INDEX parity; this audit is wired into `all` and full verification.
+- **Benchmark matrix**: `benchmarks/` contains the G001 321-category catalog across 16 domains, checksummed implementations for Nevaarize, C, C++, Rust, Zig, Go, LuaJIT, PHP 8 JIT, and Node.js, a catalog audit, and the rotating-round matrix runner. Run `./scripts/test.sh benchmarks-audit` for the fast catalog and parser gates, or `./scripts/test.sh benchmarks` for the full matrix and published results under `benchmarks/results/latest/`.
 
 Run `nevaarize docs testing` for the full test architecture and contribution workflow.
 
