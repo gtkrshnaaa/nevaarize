@@ -359,7 +359,7 @@ case "$MODE" in
         ;;
 
     benchmarks)
-        run_sandbox bash -c "python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 benchmarks/runners/run_matrix.py --rounds ${BENCH_ROUNDS:-3}"
+        run_sandbox bash -c "python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 benchmarks/runners/run_matrix.py --rounds ${BENCH_ROUNDS:-3} && python3 tests/benchmarks/run_randomized_conformance.py"
         echo "[OK] Cross-language benchmark matrix passed."
         ;;
 
@@ -546,6 +546,7 @@ case "$MODE" in
             python3 tests/goals/test_audit_goals.py
             python3 benchmarks/catalog/audit_catalog.py
             python3 tests/benchmarks/run_benchmark_matrix_tests.py
+            python3 tests/benchmarks/run_randomized_conformance.py --build
             python3 tests/installer/run_install_tests.py --installer scripts/install.sh
             python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize
             python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize

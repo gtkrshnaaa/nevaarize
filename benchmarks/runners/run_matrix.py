@@ -12,6 +12,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -161,21 +162,72 @@ def parse_batch_output(
     return results
 
 
+def validate_timing_consistency(reported_ns: int, external_ns: int, label: str) -> None:
+    if reported_ns <= 0:
+        raise RuntimeError(f"{label}: non-positive reported elapsed nanoseconds")
+    if external_ns <= 0:
+        raise RuntimeError(f"{label}: non-positive external elapsed nanoseconds")
+    if reported_ns > external_ns * 1.05 + 1_000_000:
+        raise RuntimeError(
+            f"{label}: impossible timing reported_ns={reported_ns} external_ns={external_ns}"
+        )
+
+
+def _time_prefix(time_path: str | None, time_output: str | None) -> list[str]:
+    if not time_path:
+        return []
+    args = [time_path, "-f", "%M"]
+    if time_output:
+        args.extend(["-o", time_output])
+    return args
+
+
 def run_batch(
     target: str, command: list[str], lines: list[str], round_index: int
-) -> dict[tuple[str, int, int], tuple[int, int]]:
+) -> tuple[dict[tuple[str, int, int], tuple[int, int]], int]:
     if not lines:
-        return {}
-    proc = subprocess.run(
-        command,
-        cwd=ROOT,
-        input="\n".join(lines) + "\n",
-        capture_output=True,
-        text=True,
-        timeout=600,
-        env=os.environ.copy(),
-    )
-    return parse_batch_output(proc, lines, f"target {target} round {round_index}")
+        return {}, 0
+    time_path = shutil.which("time")
+    if time_path and not time_path.startswith("/usr/bin"):
+        time_path = "/usr/bin/time" if os.path.exists("/usr/bin/time") else time_path
+    time_output = None
+    wrapper = command
+    if time_path:
+        fd, time_output = tempfile.mkstemp(prefix="bench_rss_", suffix=".txt")
+        os.close(fd)
+        wrapper = _time_prefix(time_path, time_output) + command
+    started = time.monotonic_ns()
+    try:
+        proc = subprocess.run(
+            wrapper,
+            cwd=ROOT,
+            input="\n".join(lines) + "\n",
+            capture_output=True,
+            text=True,
+            timeout=600,
+            env=os.environ.copy(),
+        )
+    finally:
+        pass
+    wall_ns = time.monotonic_ns() - started
+    rss_kb = 0
+    if time_output:
+        try:
+            text = Path(time_output).read_text(encoding="utf-8", errors="replace").strip()
+            if text:
+                rss_kb = int(text.splitlines()[-1].strip())
+        except (OSError, ValueError):
+            rss_kb = 0
+        finally:
+            try:
+                os.unlink(time_output)
+            except OSError:
+                pass
+    label = f"target {target} round {round_index}"
+    parsed = parse_batch_output(proc, lines, label)
+    reported_sum = sum(elapsed for _, elapsed in parsed.values())
+    validate_timing_consistency(reported_sum, wall_ns, label)
+    return parsed, rss_kb
 
 
 def run_probe(
@@ -193,9 +245,45 @@ def run_probe(
         env=os.environ.copy(),
     )
     elapsed_ms = (time.perf_counter() - start) * 1000.0
-    parsed = parse_batch_output(proc, [line.strip()], f"runtime probe {target} round {round_index}")
-    checksum, _ = parsed[("noop", 0, seed)]
+    label = f"runtime probe {target} round {round_index}"
+    parsed = parse_batch_output(proc, [line.strip()], label)
+    checksum, reported_ns = parsed[("noop", 0, seed)]
+    validate_timing_consistency(reported_ns, int(elapsed_ms * 1_000_000.0), label)
     return checksum, elapsed_ms
+
+
+def measure_probe_rss(target: str, command: list[str], seed: int) -> int:
+    line = f"noop 0 {seed}\n"
+    time_path = shutil.which("time")
+    if time_path and not time_path.startswith("/usr/bin"):
+        time_path = "/usr/bin/time" if os.path.exists("/usr/bin/time") else time_path
+    if not time_path:
+        return 0
+    fd, time_output = tempfile.mkstemp(prefix="bench_probe_rss_", suffix=".txt")
+    os.close(fd)
+    try:
+        wrapper = _time_prefix(time_path, time_output) + command
+        proc = subprocess.run(
+            wrapper,
+            cwd=ROOT,
+            input=line,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=os.environ.copy(),
+        )
+        parse_batch_output(proc, [line.strip()], f"runtime probe rss {target}")
+        text = Path(time_output).read_text(encoding="utf-8", errors="replace").strip()
+        if not text:
+            return 0
+        return int(text.splitlines()[-1].strip())
+    except (OSError, ValueError):
+        return 0
+    finally:
+        try:
+            os.unlink(time_output)
+        except OSError:
+            pass
 
 
 def rotate(items: list[str], offset: int) -> list[str]:
@@ -211,6 +299,8 @@ def write_outputs(
     rounds: int,
     results: dict[str, dict[str, dict]],
     generated_at: str,
+    batch_rss: dict[str, list[int]] | None = None,
+    probe_rss: dict[str, int] | None = None,
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     targets = catalog["targets"]
@@ -243,11 +333,21 @@ def write_outputs(
                 total_not_applicable += 1
         entry["results"] = entry_results
         document["categories"].append(entry)
+    ram_summary = {}
+    if batch_rss is not None or probe_rss is not None:
+        for target in targets:
+            samples = [value for value in (batch_rss or {}).get(target, []) if value > 0]
+            startup = (probe_rss or {}).get(target, 0)
+            ram_summary[target] = {
+                "batch_peak_rss_kb_median": int(statistics.median(samples)) if samples else 0,
+                "startup_peak_rss_kb": int(startup),
+            }
     document["summary"] = {
         "categories": len(categories),
         "applicable_pairs": total_measured,
         "not_applicable_pairs": total_not_applicable,
         "total_pairs": len(categories) * len(targets),
+        "ram": ram_summary,
     }
     (output_dir / "results.json").write_text(
         json.dumps(document, indent=2, sort_keys=False) + "\n", encoding="utf-8"
@@ -256,7 +356,8 @@ def write_outputs(
         writer = csv.writer(handle)
         writer.writerow([
             "category_id", "domain", "op", "n", "seed", "kind", "target",
-            "status", "value", "unit", "checksum", "median_ns", "reason",
+            "status", "value", "unit", "checksum", "median_ns",
+            "ram_peak_kb", "reason",
         ])
         for category in categories:
             cid = category["id"]
@@ -267,7 +368,7 @@ def write_outputs(
                     category["seed"], category["kind"], target, result["status"],
                     result.get("value", ""), result.get("unit", ""),
                     result.get("checksum", ""), result.get("median_ns", ""),
-                    result.get("reason", ""),
+                    result.get("ram_peak_kb", ""), result.get("reason", ""),
                 ])
     domain_counts = {domain: 0 for domain in catalog["domains"]}
     measured_by_target = {target: 0 for target in targets}
@@ -310,6 +411,20 @@ def write_outputs(
         lines.append(
             f"| {target} | {measured_by_target[target]} | {excluded_by_target[target]} |"
         )
+    if ram_summary:
+        lines.extend([
+            "",
+            "## Peak Resident Memory",
+            "",
+            "| Target | Batch Peak RSS (KiB median) | Startup Peak RSS (KiB) |",
+            "|:---|---:|---:|",
+        ])
+        for target in targets:
+            info = ram_summary.get(target, {})
+            lines.append(
+                f"| {target} | {info.get('batch_peak_rss_kb_median', 0)} | "
+                f"{info.get('startup_peak_rss_kb', 0)} |"
+            )
     lines.extend([
         "",
         "## Methodology",
@@ -372,15 +487,19 @@ def run_matrix(rounds: int, output_dir: Path, skip_build: bool) -> int:
         }
         for target in targets
     }
+    raw_batch_rss: dict[str, list[int]] = {target: [] for target in targets}
+    probe_rss: dict[str, int] = {target: 0 for target in targets}
     runtime_categories = [category for category in categories if category["external"]]
     try:
         for target in targets:
             run_probe(target, commands[target], 99, -1)
+            probe_rss[target] = measure_probe_rss(target, commands[target], 99)
         for round_index in range(rounds):
             ordered = rotate(targets, round_index)
             for target in ordered:
                 lines = [request for _, request in batch_requests[target]]
-                parsed = run_batch(target, commands[target], lines, round_index)
+                parsed, rss_kb = run_batch(target, commands[target], lines, round_index)
+                raw_batch_rss[target].append(rss_kb)
                 for category, request in batch_requests[target]:
                     op, n_text, seed_text = request.split()
                     key = (op, int(n_text), int(seed_text))
@@ -420,6 +539,7 @@ def run_matrix(rounds: int, output_dir: Path, skip_build: bool) -> int:
                         "checksum": 0,
                         "median_ms": round(median_ms, 4),
                         "samples": [round(value, 4) for value in times],
+                        "ram_peak_kb": int(probe_rss.get(target, 0)),
                     }
                 else:
                     samples = raw_batch[target][cid]
@@ -445,6 +565,7 @@ def run_matrix(rounds: int, output_dir: Path, skip_build: bool) -> int:
                     if median_ns <= 0:
                         median_ns = 1
                     ops_per_sec = category["ops"] * 1_000_000_000.0 / median_ns
+                    rss_samples = [value for value in raw_batch_rss.get(target, []) if value > 0]
                     results[cid][target] = {
                         "status": "measured",
                         "value": round(ops_per_sec, 2),
@@ -452,6 +573,7 @@ def run_matrix(rounds: int, output_dir: Path, skip_build: bool) -> int:
                         "checksum": checksum,
                         "median_ns": median_ns,
                         "samples_ns": times_ns,
+                        "ram_peak_kb": int(statistics.median(rss_samples)) if rss_samples else 0,
                     }
             elif target in category["excluded"]:
                 results[cid][target] = {
@@ -467,7 +589,7 @@ def run_matrix(rounds: int, output_dir: Path, skip_build: bool) -> int:
             print(f"[FAIL] benchmark matrix: {len(failures) - 50} more failures", file=sys.stderr)
         return 1
     generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    write_outputs(output_dir, catalog, rounds, results, generated_at)
+    write_outputs(output_dir, catalog, rounds, results, generated_at, raw_batch_rss, probe_rss)
     measured = sum(
         1 for cid in results for target in targets
         if results[cid][target]["status"] == "measured"

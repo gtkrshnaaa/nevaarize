@@ -111,6 +111,65 @@ def main() -> int:
     else:
         failures.append("runner output parser accepted non-zero exit")
 
+    malformed_proc = subprocess.CompletedProcess(
+        args=["bench"], returncode=0, stdout="int_mix 10 1 42\n", stderr=""
+    )
+    checks += 1
+    try:
+        run_matrix.parse_batch_output(malformed_proc, ["int_mix 10 1"], "malformed")
+    except RuntimeError:
+        pass
+    else:
+        failures.append("runner output parser accepted malformed output line")
+
+    duplicate_proc = subprocess.CompletedProcess(
+        args=["bench"], returncode=0,
+        stdout="int_mix 10 1 42 1000\nint_mix 10 1 42 1100\n", stderr="",
+    )
+    checks += 1
+    try:
+        run_matrix.parse_batch_output(duplicate_proc, ["int_mix 10 1"], "duplicate")
+    except RuntimeError:
+        pass
+    else:
+        failures.append("runner output parser accepted duplicate result line")
+
+    checks += 1
+    try:
+        run_matrix.validate_timing_consistency(2_000_000_000, 1_000_000_000, "impossible")
+    except RuntimeError:
+        pass
+    else:
+        failures.append("runner timing validator accepted impossible timing")
+
+    checks += 1
+    try:
+        run_matrix.validate_timing_consistency(500_000, 1_000_000, "valid")
+    except RuntimeError as exc:
+        failures.append(f"runner timing validator rejected valid timing: {exc}")
+
+    forbidden = [
+        "bench_matrix", "benchmarks/", "G001", "g001", "categories.json",
+        "int_mix", "int_divmod", "float_ops", "array_matmul", "array_stencil",
+        "string_append", "string_hash", "string_split_join", "map_int",
+        "map_string", "queue_ops", "control_fib", "control_call", "alloc_churn",
+        "algo_sieve", "algo_knapsack", "algo_lcs", "crypto_lcg", "io_file",
+        "thread_parallel", "json_ops",
+    ]
+    checks += 1
+    leaks = []
+    for base in (ROOT / "core" / "src" / "jit", ROOT / "core" / "include"):
+        for path in sorted(base.rglob("*")):
+            if path.suffix not in (".cpp", ".hpp", ".h"):
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for token in forbidden:
+                if token in text:
+                    leaks.append(f"{path.relative_to(ROOT)}:{token}")
+                    break
+    if leaks:
+        failures.append(f"core JIT contains benchmark identity guards/tokens: {leaks[:5]}")
+
     if failures:
         for failure in failures:
             print(f"[FAIL] benchmark self-test: {failure}", file=sys.stderr)
