@@ -305,19 +305,35 @@ extern "C" JITArrayGetResult jit_map_get_string_fast(void* entriesPtr, void* key
         hash = jitHashBytes32(key->data, static_cast<size_t>(key->length));
         key->padding = hash;
     }
-    int64_t mask = map->capacity - 1;
-    int64_t start = static_cast<int64_t>(hash & static_cast<uint32_t>(mask));
-    int64_t slot = start;
-    while (map->entries[slot].state != 0) {
-        if (map->entries[slot].state == 1 && map->entries[slot].keyType == 4) {
-            int64_t stored = map->entries[slot].key;
-            if (stored == reinterpret_cast<int64_t>(keyPtr)) {
-                return {map->entries[slot].value, static_cast<int64_t>(map->entries[slot].valType)};
+    const int64_t mask = map->capacity - 1;
+    int64_t slot = static_cast<int64_t>(hash & static_cast<uint32_t>(mask));
+    int64_t probes = 0;
+    while (map->entries[slot].state != 0 && probes < map->capacity) {
+        JITMapEntry& entry = map->entries[slot];
+        if (entry.state == 1 && entry.keyType == 4) {
+            if (entry.key == reinterpret_cast<int64_t>(keyPtr)) {
+                return {entry.value, static_cast<int64_t>(entry.valType)};
             }
-            return jit_map_get_key_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), 4);
+            const JITString* stored = reinterpret_cast<const JITString*>(
+                static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(entry.key))) - offsetof(JITString, data));
+            if (stored->magic == JIT_STRING_MAGIC && stored->length == key->length) {
+                uint32_t storedHash = stored->padding;
+                if (storedHash == 0) {
+                    storedHash = jitHashBytes32(stored->data, static_cast<size_t>(stored->length));
+                    const_cast<JITString*>(stored)->padding = storedHash;
+                }
+                if (storedHash == hash &&
+                    (key->length == 0 ||
+                     std::memcmp(stored->data, key->data, static_cast<size_t>(key->length)) == 0)) {
+                    return {entry.value, static_cast<int64_t>(entry.valType)};
+                }
+            }
         }
         slot = (slot + 1) & mask;
-        if (slot == start) break;
+        ++probes;
+    }
+    if (probes >= map->capacity) {
+        return jit_map_get_key_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), 4);
     }
     return {0, 0};
 }
@@ -340,30 +356,53 @@ extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t
         hash = jitHashBytes32(key->data, static_cast<size_t>(key->length));
         key->padding = hash;
     }
-    int64_t mask = map->capacity - 1;
-    int64_t start = static_cast<int64_t>(hash & static_cast<uint32_t>(mask));
-    int64_t slot = start;
-    while (map->entries[slot].state != 0) {
-        if (map->entries[slot].state == 1) {
-            if (map->entries[slot].keyType == 4) {
-                if (map->entries[slot].key == reinterpret_cast<int64_t>(keyPtr)) {
-                    map->entries[slot].value = value;
-                    map->entries[slot].valType = 0;
-                    return entriesPtr;
-                }
+    const int64_t mask = map->capacity - 1;
+    int64_t slot = static_cast<int64_t>(hash & static_cast<uint32_t>(mask));
+    int64_t firstTombstone = -1;
+    int64_t probes = 0;
+    while (map->entries[slot].state != 0 && probes < map->capacity) {
+        JITMapEntry& entry = map->entries[slot];
+        if (entry.state == 1) {
+            if (entry.keyType != 4) {
                 return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
             }
-        } else {
-            return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+            if (entry.key == reinterpret_cast<int64_t>(keyPtr)) {
+                entry.value = value;
+                entry.valType = 0;
+                return entriesPtr;
+            }
+            const JITString* stored = reinterpret_cast<const JITString*>(
+                static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(entry.key))) - offsetof(JITString, data));
+            if (stored->magic == JIT_STRING_MAGIC && stored->length == key->length) {
+                uint32_t storedHash = stored->padding;
+                if (storedHash == 0) {
+                    storedHash = jitHashBytes32(stored->data, static_cast<size_t>(stored->length));
+                    const_cast<JITString*>(stored)->padding = storedHash;
+                }
+                if (storedHash == hash &&
+                    (key->length == 0 ||
+                     std::memcmp(stored->data, key->data, static_cast<size_t>(key->length)) == 0)) {
+                    entry.value = value;
+                    entry.valType = 0;
+                    return entriesPtr;
+                }
+            }
+        } else if (entry.state == -1 && firstTombstone < 0) {
+            firstTombstone = slot;
         }
         slot = (slot + 1) & mask;
-        if (slot == start) return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+        ++probes;
     }
-    map->entries[slot].key = reinterpret_cast<int64_t>(keyPtr);
-    map->entries[slot].value = value;
-    map->entries[slot].state = 1;
-    map->entries[slot].keyType = 4;
-    map->entries[slot].valType = 0;
+    if (probes >= map->capacity) {
+        return jit_map_set_typed(entriesPtr, reinterpret_cast<int64_t>(keyPtr), value, 4, 0);
+    }
+    int64_t insertSlot = firstTombstone >= 0 ? firstTombstone : slot;
+    JITMapEntry& target = map->entries[insertSlot];
+    target.key = reinterpret_cast<int64_t>(keyPtr);
+    target.value = value;
+    target.state = 1;
+    target.keyType = 4;
+    target.valType = 0;
     map->size++;
     return entriesPtr;
 }

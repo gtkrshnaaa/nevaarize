@@ -2499,6 +2499,79 @@ extern "C" char* jit_string_append_any(char* dataPtr, int64_t val, int64_t type)
     return res->data;
 }
 
+static inline int jitFormatSignedInt(int64_t value, char* out) {
+    uint64_t magnitude = 0;
+    char* p = out;
+    if (value < 0) {
+        *p++ = '-';
+        magnitude = static_cast<uint64_t>(-(value + 1)) + 1u;
+    } else {
+        magnitude = static_cast<uint64_t>(value);
+    }
+    char digits[24];
+    int count = 0;
+    if (magnitude == 0) {
+        digits[count++] = '0';
+    } else {
+        while (magnitude > 0) {
+            digits[count++] = static_cast<char>('0' + (magnitude % 10));
+            magnitude /= 10;
+        }
+    }
+    while (count > 0) *p++ = digits[--count];
+    return static_cast<int>(p - out);
+}
+
+extern "C" void* jit_string_concat_str_int(void* strPtr, int64_t value) {
+    if (!strPtr) jit_raise_runtime_error("Invalid string concatenation input");
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    if (str->magic != JIT_STRING_MAGIC || str->length < 0) {
+        jit_raise_runtime_error("Invalid string concatenation input");
+    }
+    char digits[24];
+    int digitLen = jitFormatSignedInt(value, digits);
+    size_t leftLen = static_cast<size_t>(str->length);
+    size_t totalLen = leftLen + static_cast<size_t>(digitLen);
+    if (totalLen >= (1ull << 61)) jit_raise_runtime_error("String concatenation length overflow");
+    size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(totalLen));
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_gc_alloc_failed(totalBytes, "string concatenation");
+    JITString* result = static_cast<JITString*>(mem);
+    result->magic = JIT_STRING_MAGIC;
+    result->padding = 0;
+    result->capacity = static_cast<int64_t>(totalLen);
+    result->length = static_cast<int64_t>(totalLen);
+    if (leftLen > 0) std::memcpy(result->data, str->data, leftLen);
+    std::memcpy(result->data + leftLen, digits, static_cast<size_t>(digitLen));
+    result->data[totalLen] = '\0';
+    return result->data;
+}
+
+extern "C" void* jit_string_concat_int_str(int64_t value, void* strPtr) {
+    if (!strPtr) jit_raise_runtime_error("Invalid string concatenation input");
+    JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
+    if (str->magic != JIT_STRING_MAGIC || str->length < 0) {
+        jit_raise_runtime_error("Invalid string concatenation input");
+    }
+    char digits[24];
+    int digitLen = jitFormatSignedInt(value, digits);
+    size_t rightLen = static_cast<size_t>(str->length);
+    size_t totalLen = static_cast<size_t>(digitLen) + rightLen;
+    if (totalLen >= (1ull << 61)) jit_raise_runtime_error("String concatenation length overflow");
+    size_t totalBytes = jit_string_alloc_bytes(static_cast<int64_t>(totalLen));
+    void* mem = jitGC.allocateDeferredNoZero(totalBytes);
+    if (!mem) jit_gc_alloc_failed(totalBytes, "string concatenation");
+    JITString* result = static_cast<JITString*>(mem);
+    result->magic = JIT_STRING_MAGIC;
+    result->padding = 0;
+    result->capacity = static_cast<int64_t>(totalLen);
+    result->length = static_cast<int64_t>(totalLen);
+    std::memcpy(result->data, digits, static_cast<size_t>(digitLen));
+    if (rightLen > 0) std::memcpy(result->data + digitLen, str->data, rightLen);
+    result->data[totalLen] = '\0';
+    return result->data;
+}
+
 extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2) {
     JITExecutionGuard guard;
     JitTextPart p1;

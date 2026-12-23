@@ -114,6 +114,14 @@ private:
     std::unique_ptr<ExecutableMemory> execMem;
     std::vector<std::unique_ptr<char[]>> mapLiteralImages;
     CodeGenerator codegen;
+    struct InlineArrayInfo {
+        int maxLen = 0;
+        bool allInt = false;
+        bool slotsAllocated = false;
+        std::vector<std::pair<int32_t, int32_t>> slots;
+        int32_t lenSlot = 0;
+    };
+    std::unordered_map<std::string, InlineArrayInfo> inlineArrays;
     std::unordered_map<std::string, VarLocation> variables;
     int32_t stackSize;
     int32_t nextStackSlot;
@@ -267,6 +275,8 @@ private:
     }
     std::string resolveUserFunctionName(const std::string& rawName) const;
     bool analyzeScalarFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
+    void analyzeInlineArrays(const AST& ast, NodeIndex bodyIndex, const std::vector<std::string>& params);
+    void ensureInlineArraySlots(const std::string& name);
     bool isPureInlineFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
     bool isStaticIntFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) const;
     std::unordered_map<std::string, bool> scalarFunctionCache;

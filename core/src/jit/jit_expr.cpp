@@ -1188,6 +1188,19 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             buf.emit8(0xC7); buf.emit8(0x44); buf.emit8(0x24); buf.emit8(0x04);
                             buf.emit32(static_cast<uint32_t>((v >> 32) & 0xFFFFFFFFull));
                         };
+                        bool concatStrInt = false;
+                        bool concatIntStr = false;
+                        if (!rightIsImm && node.left != INVALID_NODE && node.right != INVALID_NODE) {
+                            const ASTNode& leftTextNode = ast.get(node.left);
+                            const ASTNode& rightTextNode = ast.get(node.right);
+                            if (leftTextNode.type == NodeType::LITERAL_STRING &&
+                                isStaticInt(ast, node.right)) {
+                                concatStrInt = true;
+                            } else if (isStaticInt(ast, node.left) &&
+                                       rightTextNode.type == NodeType::LITERAL_STRING) {
+                                concatIntStr = true;
+                            }
+                        }
                         if (rightIsImm) pushImm64Raw(0);
                         else emitPushRegRaw(buf, right.typeReg);
                         if (rightIsImm) pushImm64Raw(static_cast<uint64_t>(immVal));
@@ -1198,9 +1211,15 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         emitPopRegRaw(buf, X64Reg::RSI);
                         emitPopRegRaw(buf, X64Reg::RDX);
                         emitPopRegRaw(buf, X64Reg::RCX);
+                        if (concatStrInt || concatIntStr) {
+                            emitMovRegRegRaw(buf, X64Reg::RSI, X64Reg::RDX);
+                        }
                         buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
                         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-                        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_concat_dynamic));
+                        uint64_t concatHelper = reinterpret_cast<uint64_t>(jit_string_concat_dynamic);
+                        if (concatStrInt) concatHelper = reinterpret_cast<uint64_t>(jit_string_concat_str_int);
+                        else if (concatIntStr) concatHelper = reinterpret_cast<uint64_t>(jit_string_concat_int_str);
+                        emitMovImm64(buf, X64Reg::RAX, concatHelper);
                         buf.emit8(0xFF); buf.emit8(0xD0);
                         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
                         emitMovRegRegRaw(buf, result.valueReg, X64Reg::RAX);
@@ -6445,6 +6464,31 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         case NodeType::INDEX_ACCESS: {
             // map/array[index] - load element dynamically based on type
             CodeBuffer& buf = codegen.getCode();
+            if (!disableOptimizations && node.left != INVALID_NODE && node.right != INVALID_NODE) {
+                const ASTNode& inlineLeft = ast.get(node.left);
+                if (inlineLeft.type == NodeType::IDENTIFIER && inlineArrays.count(inlineLeft.name)) {
+                    const ASTNode& indexNode = ast.get(node.right);
+                    if (indexNode.type == NodeType::LITERAL_INT) {
+                        ensureInlineArraySlots(inlineLeft.name);
+                        const InlineArrayInfo& info = inlineArrays[inlineLeft.name];
+                        int64_t indexValue = std::get<int64_t>(indexNode.literal.data);
+                        X64Reg valReg = allocateReg();
+                        X64Reg typeReg = allocateReg();
+                        if (indexValue < 0 || indexValue >= info.maxLen) {
+                            emitXorReg(buf, valReg);
+                            emitXorReg(buf, typeReg);
+                        } else {
+                            emitLoadDisp32(buf, valReg, X64Reg::RBP, info.slots[static_cast<size_t>(indexValue)].first);
+                            if (info.allInt) emitXorReg(buf, typeReg);
+                            else emitLoadDisp32(buf, typeReg, X64Reg::RBP, info.slots[static_cast<size_t>(indexValue)].second);
+                        }
+                        JITValue result;
+                        result.valueReg = valReg;
+                        result.typeReg = typeReg;
+                        return result;
+                    }
+                }
+            }
             if (!disableOptimizations && node.left != INVALID_NODE && node.right != INVALID_NODE) {
                 const ASTNode& fastLeft = ast.get(node.left);
                 if (fastLeft.type == NodeType::IDENTIFIER && variables.count(fastLeft.name) &&

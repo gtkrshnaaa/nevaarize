@@ -148,6 +148,44 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         return;
     }
 
+    auto inlineArrIt = inlineArrays.find(node.name);
+    if (!disableOptimizations && inlineArrIt != inlineArrays.end() &&
+        node.left != INVALID_NODE && ast.get(node.left).type == NodeType::ARRAY_LITERAL) {
+        ensureInlineArraySlots(node.name);
+        InlineArrayInfo& info = inlineArrays[node.name];
+        const ASTNode& literal = ast.get(node.left);
+        size_t elemCount = std::min(literal.children.size(), info.slots.size());
+        for (size_t i = 0; i < elemCount; ++i) {
+            JITValue elem = compileExpr(ast, literal.children[i]);
+            emitStoreDisp32(buf, X64Reg::RBP, info.slots[i].first, elem.valueReg);
+            if (!info.allInt) {
+                if (elem.typeReg != X64Reg::RSP) {
+                    emitStoreDisp32(buf, X64Reg::RBP, info.slots[i].second, elem.typeReg);
+                } else {
+                    emitStoreDisp32(buf, X64Reg::RBP, info.slots[i].second, elem.valueReg);
+                }
+            }
+            freeReg(elem.valueReg);
+            if (elem.typeReg != X64Reg::RSP && elem.typeReg != elem.valueReg) freeReg(elem.typeReg);
+        }
+        if (elemCount < info.slots.size()) {
+            emitXorReg(buf, X64Reg::RAX);
+            for (size_t i = elemCount; i < info.slots.size(); ++i) {
+                emitStoreDisp32(buf, X64Reg::RBP, info.slots[i].first, X64Reg::RAX);
+                if (!info.allInt) {
+                    emitStoreDisp32(buf, X64Reg::RBP, info.slots[i].second, X64Reg::RAX);
+                }
+            }
+        }
+        knownArrayVars.erase(node.name);
+        knownIntArrayVars.erase(node.name);
+        knownMapVars.erase(node.name);
+        knownIntVars.erase(node.name);
+        knownFloatVars.erase(node.name);
+        knownStringVars.erase(node.name);
+        return;
+    }
+
     // Standard compilation path
     // Compile the value (returns pair: valueReg, typeReg)
     JITValue val = compileExpr(ast, node.left);
@@ -1444,6 +1482,13 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
         for (const auto& entry : variables) {
             persistentSlots.insert(entry.second.stackOffset);
             persistentSlots.insert(entry.second.stackOffset + 8);
+        }
+        for (const auto& entry : inlineArrays) {
+            if (!entry.second.slotsAllocated) continue;
+            for (const auto& slotPair : entry.second.slots) {
+                persistentSlots.insert(slotPair.first);
+                persistentSlots.insert(slotPair.second);
+            }
         }
         bool hasDeadSlot = false;
         for (int32_t slot = slotsBefore + 16; slot <= nextStackSlot; slot += 16) {

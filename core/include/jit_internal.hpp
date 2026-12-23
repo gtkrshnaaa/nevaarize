@@ -545,6 +545,8 @@ extern "C" char* jit_string_append_any(char* dataPtr, int64_t val, int64_t type)
 extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int64_t ch);
 extern "C" char* jit_string_reserve_append(char* dataPtr, int64_t additional);
 extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2);
+extern "C" void* jit_string_concat_str_int(void* strPtr, int64_t value);
+extern "C" void* jit_string_concat_int_str(int64_t value, void* strPtr);
 extern "C" void* jit_async_spawn(void* funcPtr);
 extern "C" void* jit_async_spawn_multi(void* funcPtr, const int64_t* argsBuf, int64_t argCount);
 extern "C" void* jit_async_spawn_with_arg(void* funcPtr, int64_t argVal, int64_t argType);
