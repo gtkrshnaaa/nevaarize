@@ -893,6 +893,7 @@ CompiledFunc JIT::compile(const AST& ast) {
     knownPositiveVars.clear();
     knownArrayVars.clear();
     knownIntArrayVars.clear();
+    knownPackedIntArrayVars.clear();
     knownMapVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();
@@ -2119,6 +2120,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     knownPositiveVars.clear();
     knownArrayVars.clear();
     knownIntArrayVars.clear();
+    knownPackedIntArrayVars.clear();
     knownMapVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();
@@ -2242,17 +2244,10 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     buf.emit8(0x48); buf.emit8(0x31); buf.emit8(0xC0); // xor rax, rax
     buf.emit8(0x48); buf.emit8(0x31); buf.emit8(0xD2); // xor rdx, rdx
 
-    buf.emit8(0x50); // push rax
-    buf.emit8(0x52); // push rdx
-    buf.emit8(0x53); // push rbx
-    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
-    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_exit_call));
-    buf.emit8(0xFF); buf.emit8(0xD0);
-    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
-    buf.emit8(0x5B); // pop rbx
-    buf.emit8(0x5A); // pop rdx
-    buf.emit8(0x58); // pop rax
+    // Decrement the inline JIT call-depth counter without a runtime call.
+    emitTlsLoad(X64Reg::R10, depthTls);
+    buf.emit8(0x49); buf.emit8(0x83); buf.emit8(0xEA); buf.emit8(1); // sub r10, 1
+    emitTlsStore(X64Reg::R10, depthTls);
 
     emitEpilogue(!info.scalarOnly);
 

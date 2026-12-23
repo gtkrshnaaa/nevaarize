@@ -430,6 +430,7 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
     }
     if (hasUnsafeCall) {
         knownIntArrayVars.clear();
+        knownPackedIntArrayVars.clear();
     } else if (!knownIntArrayVars.empty()) {
         struct ArrayTypeAssignment { bool indexAssign; std::string name; NodeIndex rhs; };
         std::vector<ArrayTypeAssignment> arrayAssigns;
@@ -529,6 +530,57 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
             knownIntArrayVars = savedSet;
         }
         knownIntArrayVars = keep;
+        std::unordered_set<std::string> keepPacked = knownPackedIntArrayVars;
+        for (auto it = keepPacked.begin(); it != keepPacked.end();) {
+            if (!knownIntArrayVars.count(*it)) it = keepPacked.erase(it);
+            else ++it;
+        }
+        std::vector<NodeIndex> pscan = {bodyIdx};
+        while (!pscan.empty()) {
+            NodeIndex cur = pscan.back(); pscan.pop_back();
+            if (cur == INVALID_NODE) continue;
+            const ASTNode& n = ast.get(cur);
+            if (n.type == NodeType::CALL && n.left != INVALID_NODE) {
+                const ASTNode& callee = ast.get(n.left);
+                bool safe = false;
+                if (callee.type == NodeType::IDENTIFIER) {
+                    safe = callee.name == "int" || callee.name == "float" || callee.name == "type" ||
+                           callee.name == "len" || callee.name == "str";
+                } else if (callee.type == NodeType::MEMBER_ACCESS && n.children.size() == 1 &&
+                           n.children[0] != INVALID_NODE && ast.get(n.children[0]).type == NodeType::LITERAL_INT) {
+                    int64_t v = std::get<int64_t>(ast.get(n.children[0]).literal.data);
+                    safe = (callee.name == "push" || callee.name == "Push") &&
+                           v >= INT32_MIN && v <= INT32_MAX;
+                }
+                if (!safe) keepPacked.clear();
+            } else if (n.type == NodeType::VAR_ASSIGN && keepPacked.count(n.name)) {
+                if (n.left == INVALID_NODE) keepPacked.erase(n.name);
+                else {
+                    const ASTNode& rhs = ast.get(n.left);
+                    bool ok = false;
+                    if (rhs.type == NodeType::ARRAY_LITERAL) ok = rhs.children.empty();
+                    else if (rhs.type == NodeType::IDENTIFIER) ok = keepPacked.count(rhs.name) > 0;
+                    if (!ok) keepPacked.erase(n.name);
+                }
+            } else if (n.type == NodeType::INDEX_ASSIGN && n.left != INVALID_NODE) {
+                const ASTNode& recv = ast.get(n.left);
+                if (recv.type == NodeType::IDENTIFIER && keepPacked.count(recv.name)) {
+                    bool ok = n.extra != INVALID_NODE && ast.get(n.extra).type == NodeType::LITERAL_INT;
+                    if (ok) {
+                        int64_t v = std::get<int64_t>(ast.get(n.extra).literal.data);
+                        ok = v >= INT32_MIN && v <= INT32_MAX;
+                    }
+                    if (!ok) keepPacked.erase(recv.name);
+                }
+            } else if ((n.type == NodeType::FOR_STMT || n.type == NodeType::TRY_STMT) && !n.name.empty()) {
+                keepPacked.erase(n.name);
+            }
+            if (n.left != INVALID_NODE) pscan.push_back(n.left);
+            if (n.right != INVALID_NODE) pscan.push_back(n.right);
+            if (n.extra != INVALID_NODE) pscan.push_back(n.extra);
+            for (NodeIndex ch : n.children) if (ch != INVALID_NODE) pscan.push_back(ch);
+        }
+        knownPackedIntArrayVars = keepPacked;
     }
 
     bool changed = true;
@@ -2929,6 +2981,24 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 }
             }
             if (!keepIntArrayTypes) knownIntArrayVars.clear();
+            bool keepPackedTypes = false;
+            if (callee.type == NodeType::IDENTIFIER) {
+                const std::string& fn = callee.name;
+                if (fn == "len" || fn == "int" || fn == "float" || fn == "type" || fn == "str") {
+                    keepPackedTypes = true;
+                }
+            } else if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE &&
+                       !node.children.empty() && node.children[0] != INVALID_NODE) {
+                const ASTNode& recv = ast.get(callee.left);
+                const ASTNode& arg = ast.get(node.children[0]);
+                if (recv.type == NodeType::IDENTIFIER && knownPackedIntArrayVars.count(recv.name) > 0 &&
+                    (callee.name == "push" || callee.name == "Push") &&
+                    arg.type == NodeType::LITERAL_INT) {
+                    int64_t v = std::get<int64_t>(arg.literal.data);
+                    keepPackedTypes = (v >= INT32_MIN && v <= INT32_MAX);
+                }
+            }
+            if (!keepPackedTypes) knownPackedIntArrayVars.clear();
             if (callee.type == NodeType::IDENTIFIER) {
                 const std::string& funcName = callee.name;
                 
@@ -6592,7 +6662,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 if (fastLeft.type == NodeType::IDENTIFIER && variables.count(fastLeft.name) &&
                     !variables[fastLeft.name].isXMMRegister && isStaticInt(ast, node.right)) {
                     VarLocation arrLoc = variables[fastLeft.name];
-                    bool trustedIntArray = knownIntArrayVars.count(fastLeft.name) > 0;
+                    bool trustedPackedArray = knownPackedIntArrayVars.count(fastLeft.name) > 0;
+                    bool trustedIntArray = knownIntArrayVars.count(fastLeft.name) > 0 || trustedPackedArray;
                     JITValue idxVal = compileExpr(ast, node.right);
                     X64Reg idxReg = idxVal.valueReg;
                     if (idxVal.typeReg != X64Reg::RSP) freeReg(idxVal.typeReg);
@@ -6620,8 +6691,10 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         emitTestReg64(buf, baseReg);
                         fastJmp(0x84); // jz slow
                     }
-                    emitTestReg64(buf, idxReg);
-                    fastJmp(0x88); // js slow
+                    if (!(trustedPackedArray && isStaticNonNegative(ast, node.right))) {
+                        emitTestReg64(buf, idxReg);
+                        fastJmp(0x88); // js slow
+                    }
                     emitLoadDisp32(buf, typeReg, baseReg, -8);
                     if (!trustedIntArray) {
                         emitTestReg64(buf, typeReg);
@@ -6629,23 +6702,31 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     }
                     emitCmpRegReg64(buf, idxReg, typeReg);
                     fastJmp(0x8D); // jge slow
-                    emitLoadDisp8_32(buf, typeReg, baseReg, -20);
-                    emitCmpRegImm32SignExt(buf, typeReg, 254);
-                    buf.emit8(0x0F); buf.emit8(0x84);
-                    size_t fastPackedJump = buf.getOffset(); buf.emit32(0);
-                    emitTestReg64(buf, typeReg);
-                    fastJmp(0x85); // jne slow
-                    emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 3, false);
-                    buf.emit8(0xE9);
-                    size_t fastLoadDone = buf.getOffset(); buf.emit32(0);
-                    size_t fastPacked = buf.getOffset();
-                    buf.patch32(fastPackedJump, static_cast<uint32_t>(fastPacked - (fastPackedJump + 4)));
-                    emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 2, true);
-                    size_t fastLoadDonePos = buf.getOffset();
-                    buf.patch32(fastLoadDone, static_cast<uint32_t>(fastLoadDonePos - (fastLoadDone + 4)));
-                    emitLoadImm32Or64(buf, typeReg, 0);
-                    buf.emit8(0xE9);
-                    size_t fastDoneJump = buf.getOffset(); buf.emit32(0);
+                    size_t fastDoneJump = 0;
+                    if (trustedPackedArray) {
+                        emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 2, true);
+                        emitLoadImm32Or64(buf, typeReg, 0);
+                        buf.emit8(0xE9);
+                        fastDoneJump = buf.getOffset(); buf.emit32(0);
+                    } else {
+                        emitLoadDisp8_32(buf, typeReg, baseReg, -20);
+                        emitCmpRegImm32SignExt(buf, typeReg, 254);
+                        buf.emit8(0x0F); buf.emit8(0x84);
+                        size_t fastPackedJump = buf.getOffset(); buf.emit32(0);
+                        emitTestReg64(buf, typeReg);
+                        fastJmp(0x85); // jne slow
+                        emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 3, false);
+                        buf.emit8(0xE9);
+                        size_t fastLoadDone = buf.getOffset(); buf.emit32(0);
+                        size_t fastPacked = buf.getOffset();
+                        buf.patch32(fastPackedJump, static_cast<uint32_t>(fastPacked - (fastPackedJump + 4)));
+                        emitLoadIndexedLoad(buf, baseReg, baseReg, idxReg, 2, true);
+                        size_t fastLoadDonePos = buf.getOffset();
+                        buf.patch32(fastLoadDone, static_cast<uint32_t>(fastLoadDonePos - (fastLoadDone + 4)));
+                        emitLoadImm32Or64(buf, typeReg, 0);
+                        buf.emit8(0xE9);
+                        fastDoneJump = buf.getOffset(); buf.emit32(0);
+                    }
 
                     size_t slowStart = buf.getOffset();
                     for (size_t patch : fastSlowJumps) {
