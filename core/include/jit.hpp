@@ -15,6 +15,7 @@
 #include "codeGen.hpp"
 #include "value.hpp"
 #include "gc.hpp"
+#include <functional>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -143,6 +144,7 @@ private:
         bool isCompiled = false;
         bool isAsync = false;
         bool queued = false;
+        bool scalarOnly = false;
         const AST* sourceAST = nullptr;  // Which AST contains this function (nullptr = currentAST)
         std::string modulePrefix;
         std::vector<size_t> callPatches; // rel32 CALL offsets for standalone calls
@@ -194,6 +196,7 @@ private:
     std::unordered_set<std::string> knownIntVars;
     std::unordered_set<std::string> knownFloatVars;
     std::unordered_set<std::string> knownStringVars;
+    std::function<void()> activePinnedSync;
 
     // Source file directory for resolving relative import paths
     std::string sourceDir;
@@ -216,9 +219,12 @@ private:
     std::unordered_map<std::string, X64Reg> hoistedFloatConstants; // constant value -> pinned XMM reg
 
     // Code generation helpers
-    void emitPrologue();
-    void emitEpilogue();
+    void emitPrologue(bool registerGCRoots = true);
+    void emitEpilogue(bool popGCRoots = true);
     void emitGCSafepoint();
+    void emitActivePinnedSync() {
+        if (activePinnedSync) activePinnedSync();
+    }
     void appendGCSafepointStub(CodeBuffer& buf);
     void patchFrameRootMetadata(CodeBuffer& buf, int32_t scanBytes);
     void verifyCodeImage(const CodeBuffer& buf) const;
@@ -257,7 +263,9 @@ private:
         return compilingStandaloneFn && activeVisibleGlobals.count(name) > 0 && topLevelVars.count(name) > 0;
     }
     std::string resolveUserFunctionName(const std::string& rawName) const;
-    JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType);
+    bool analyzeScalarFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
+    std::unordered_map<std::string, bool> scalarFunctionCache;
+    JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType, bool needSafepoint = true);
     
     // Native function call emission
     void emitPrintInt(X64Reg valueReg);

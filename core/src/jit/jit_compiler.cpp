@@ -24,7 +24,7 @@ JIT::~JIT() {
 }
 
 
-void JIT::emitPrologue() {
+void JIT::emitPrologue(bool registerGCRoots) {
     CodeBuffer& buf = codegen.getCode();
     prologueCodeOffset = buf.getOffset();
     
@@ -60,20 +60,24 @@ void JIT::emitPrologue() {
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x28); // mov [rax], rbp
     }
 
-    // Register this JIT frame with the runtime GC using an exact slot scan size.
-    // Preserve incoming ABI argument registers for standalone functions.
-    buf.emit8(0x57); // push rdi
-    buf.emit8(0x56); // push rsi
-    buf.emit8(0x52); // push rdx
-    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
-    buf.emit8(0xBE); // mov esi, imm32 (patched after compilation)
-    prologueFrameRootBytesPatch = buf.getOffset();
-    buf.emit32(0);
-    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_push));
-    buf.emit8(0xFF); buf.emit8(0xD0);
-    buf.emit8(0x5A); // pop rdx
-    buf.emit8(0x5E); // pop rsi
-    buf.emit8(0x5F); // pop rdi
+    if (registerGCRoots) {
+        // Register this JIT frame with the runtime GC using an exact slot scan size.
+        // Preserve incoming ABI argument registers for standalone functions.
+        buf.emit8(0x57); // push rdi
+        buf.emit8(0x56); // push rsi
+        buf.emit8(0x52); // push rdx
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
+        buf.emit8(0xBE); // mov esi, imm32 (patched after compilation)
+        prologueFrameRootBytesPatch = buf.getOffset();
+        buf.emit32(0);
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_push));
+        buf.emit8(0xFF); buf.emit8(0xD0);
+        buf.emit8(0x5A); // pop rdx
+        buf.emit8(0x5E); // pop rsi
+        buf.emit8(0x5F); // pop rdi
+    } else {
+        prologueFrameRootBytesPatch = 0;
+    }
 }
 
 
@@ -214,6 +218,7 @@ void JIT::patchFrameRootMetadata(CodeBuffer& buf, int32_t scanBytes) {
 
 void JIT::emitGCSafepoint() {
     CodeBuffer& buf = codegen.getCode();
+    emitActivePinnedSync();
     // Align rsp to 16 bytes before calling the in-image safepoint trampoline.
     buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08); // sub rsp, 8
     buf.emit8(0xE8);
@@ -314,19 +319,21 @@ void JIT::appendGCSafepointStub(CodeBuffer& buf) {
     hasSafepointStub = true;
 }
 
-void JIT::emitEpilogue() {
+void JIT::emitEpilogue(bool popGCRoots) {
     CodeBuffer& buf = codegen.getCode();
 
-    // Unregister this precise JIT root frame while preserving return registers.
-    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
-    buf.emit8(0x50); // push rax
-    buf.emit8(0x52); // push rdx
-    buf.emit8(0x57); // push rdi
-    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_pop_rbp));
-    buf.emit8(0xFF); buf.emit8(0xD0);
-    buf.emit8(0x5F); // pop rdi
-    buf.emit8(0x5A); // pop rdx
-    buf.emit8(0x58); // pop rax
+    if (popGCRoots) {
+        // Unregister this precise JIT root frame while preserving return registers.
+        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xEF); // mov rdi, rbp
+        buf.emit8(0x50); // push rax
+        buf.emit8(0x52); // push rdx
+        buf.emit8(0x57); // push rdi
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_pop_rbp));
+        buf.emit8(0xFF); buf.emit8(0xD0);
+        buf.emit8(0x5F); // pop rdi
+        buf.emit8(0x5A); // pop rdx
+        buf.emit8(0x58); // pop rax
+    }
     
     // mov rsp, rbp
     buf.emit8(0x48);
@@ -482,9 +489,11 @@ int32_t JIT::allocateStackSlot() {
     return -nextStackSlot;
 }
 
-JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType) {
+JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType, bool needSafepoint) {
     CodeBuffer& buf = codegen.getCode();
-    emitGCSafepoint();
+    if (needSafepoint) {
+        emitGCSafepoint();
+    }
     
     // 1. Save only live caller-saved registers
     static const X64Reg kCallerSaved[] = {
@@ -1563,6 +1572,87 @@ void JIT::compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync) {
     userFunctions[node.name] = info;
 }
 
+bool JIT::analyzeScalarFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) {
+    auto cached = scalarFunctionCache.find(funcName);
+    if (cached != scalarFunctionCache.end()) return cached->second;
+    auto fnIt = userFunctions.find(funcName);
+    if (fnIt == userFunctions.end()) return false;
+    const FuncInfo& fnInfo = fnIt->second;
+    if (fnInfo.isAsync || fnInfo.sourceAST == nullptr || fnInfo.bodyIndex == INVALID_NODE) {
+        scalarFunctionCache[funcName] = false;
+        return false;
+    }
+    if (visiting.count(funcName)) return true;
+    visiting.insert(funcName);
+    const AST& ast = *fnInfo.sourceAST;
+    bool safe = true;
+    std::vector<char> seen(ast.size(), 0);
+    std::vector<NodeIndex> stack;
+    stack.push_back(fnInfo.bodyIndex);
+    while (safe && !stack.empty()) {
+        NodeIndex idx = stack.back();
+        stack.pop_back();
+        if (idx == INVALID_NODE || idx >= ast.size() || seen[idx]) continue;
+        seen[idx] = 1;
+        const ASTNode& node = ast.get(idx);
+        switch (node.type) {
+            case NodeType::LITERAL_INT:
+            case NodeType::LITERAL_FLOAT:
+            case NodeType::LITERAL_BOOL:
+            case NodeType::LITERAL_NIL:
+            case NodeType::IDENTIFIER:
+            case NodeType::BINARY_OP:
+            case NodeType::UNARY_OP:
+            case NodeType::EXPR_STMT:
+            case NodeType::VAR_ASSIGN:
+            case NodeType::BLOCK:
+            case NodeType::IF_STMT:
+            case NodeType::WHILE_STMT:
+            case NodeType::BREAK_STMT:
+            case NodeType::CONTINUE_STMT:
+            case NodeType::RETURN_STMT:
+                break;
+            case NodeType::CALL: {
+                if (node.left == INVALID_NODE) {
+                    safe = false;
+                    break;
+                }
+                const ASTNode& callee = ast.get(node.left);
+                if (callee.type != NodeType::IDENTIFIER) {
+                    safe = false;
+                    break;
+                }
+                const std::string& calleeName = callee.name;
+                bool builtinSafe = calleeName == "int" || calleeName == "float" ||
+                                   calleeName == "type";
+                if (!builtinSafe) {
+                    std::string resolved = resolveUserFunctionName(calleeName);
+                    if (resolved.empty()) resolved = calleeName;
+                    if (userFunctions.find(resolved) == userFunctions.end() ||
+                        !analyzeScalarFunction(resolved, visiting)) {
+                        safe = false;
+                        break;
+                    }
+                }
+                break;
+            }
+            default:
+                safe = false;
+                break;
+        }
+        if (!safe) break;
+        if (node.left != INVALID_NODE) stack.push_back(node.left);
+        if (node.right != INVALID_NODE) stack.push_back(node.right);
+        if (node.extra != INVALID_NODE) stack.push_back(node.extra);
+        for (NodeIndex child : node.children) {
+            if (child != INVALID_NODE) stack.push_back(child);
+        }
+    }
+    visiting.erase(funcName);
+    scalarFunctionCache[funcName] = safe;
+    return safe;
+}
+
 void JIT::compileStandaloneFunction(const std::string& funcName) {
     auto it = userFunctions.find(funcName);
     if (it == userFunctions.end() || it->second.isCompiled) {
@@ -1592,6 +1682,9 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     activeVisibleGlobals = info.visibleGlobals;
     currentModulePrefix = info.modulePrefix;
 
+    std::unordered_set<std::string> scalarVisiting;
+    info.scalarOnly = analyzeScalarFunction(funcName, scalarVisiting);
+
     CodeBuffer& buf = codegen.getCode();
     while (buf.getOffset() % 16 != 0) {
         buf.emit8(0x90);
@@ -1600,7 +1693,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     info.compiledOffset = buf.getOffset();
     info.isCompiled = true;
 
-    emitPrologue();
+    emitPrologue(!info.scalarOnly);
 
     // Inline bounded call stack depth guard preserving ABI arg registers RDI/RSI.
     const int64_t depthTls = jit_call_depth_tls_offset();
@@ -1703,14 +1796,19 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     buf.emit8(0x5A); // pop rdx
     buf.emit8(0x58); // pop rax
 
-    emitEpilogue();
+    emitEpilogue(!info.scalarOnly);
 
     if (prologueStackSizePatch > 0) {
         uint32_t fnStack = static_cast<uint32_t>(std::max<int32_t>(128, (stackSize + 64 + 15) & ~15));
         buf.patch32(prologueStackSizePatch, fnStack);
         prologueStackSizePatch = 0;
     }
-    patchFrameRootMetadata(buf, nextStackSlot);
+    if (info.scalarOnly) {
+        prologueFrameRootBytesPatch = 0;
+        resolvedFrameRootScanBytes = 0;
+    } else {
+        patchFrameRootMetadata(buf, nextStackSlot);
+    }
 }
 
 // Compile a user function call via standalone native ABI or ThreadPool async dispatch
@@ -1784,6 +1882,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
 
     int32_t retSlot = allocateStackSlot();
     int32_t retTypeSlot = retSlot + 8;
+
+    emitActivePinnedSync();
 
     // Preserve only caller-saved registers that currently hold live values.
     struct SavedReg { X64Reg reg; uint8_t pushLow; uint8_t popLow; bool rex; };

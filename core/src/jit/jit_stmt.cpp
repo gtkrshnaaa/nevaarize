@@ -331,7 +331,6 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
 
             freeReg(idxVal.valueReg);
             freeReg(idxVal.typeReg);
-            emitGCSafepoint();
 
             // Check if arr is MAP
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
@@ -353,6 +352,97 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             buf.emit8(0xFF); buf.emit8(0xD0);
             size_t arrayOkPos = buf.size();
             buf.patch32(arrayOkJump, static_cast<uint32_t>(arrayOkPos - (arrayOkJump + 4)));
+
+            std::vector<size_t> arraySetFastDoneJumps;
+            {
+                const X64Reg fastScratch[] = {X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::R8};
+                std::vector<X64Reg> savedFast;
+                for (X64Reg r : fastScratch) {
+                    if (regInUse[static_cast<int>(r)]) {
+                        bool hi = static_cast<uint8_t>(r) >= 8;
+                        if (hi) buf.emit8(0x41);
+                        buf.emit8(static_cast<uint8_t>(0x50 + (static_cast<uint8_t>(r) & 0x7)));
+                        savedFast.push_back(r);
+                    }
+                }
+                std::vector<size_t> slowJumps;
+                auto jmpSlow = [&](uint8_t opcode) {
+                    buf.emit8(0x0F); buf.emit8(opcode);
+                    slowJumps.push_back(buf.getOffset());
+                    buf.emit32(0);
+                };
+                emitLoadDisp32(buf, X64Reg::RAX, X64Reg::RBP, arrSlot);
+                buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0); // test rax, rax
+                jmpSlow(0x84); // jz slow
+                emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RBP, idxSlot);
+                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+                buf.emit32(static_cast<uint32_t>(idxTypeSlot));
+                buf.emit8(0x00);
+                jmpSlow(0x85);
+                buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC9); // test rcx, rcx
+                jmpSlow(0x88); // js slow
+                emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RBP, valSlot);
+                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+                buf.emit32(static_cast<uint32_t>(valTypeSlot));
+                buf.emit8(0x00);
+                jmpSlow(0x85);
+                // magic
+                buf.emit8(0x44); buf.emit8(0x8B); buf.emit8(0x40); buf.emit8(0xE8); // mov r8d, [rax - 24]
+                buf.emit8(0x41); buf.emit8(0x81); buf.emit8(0xF8); buf.emit32(0x41525259u); // cmp r8d, ARRAY_MAGIC
+                jmpSlow(0x85);
+                // size nonnegative
+                emitLoadDisp32(buf, X64Reg::R8, X64Reg::RAX, -8);
+                buf.emit8(0x4D); buf.emit8(0x85); buf.emit8(0xC0); // test r8, r8
+                jmpSlow(0x88); // js slow forwarded
+                // capacity > idx
+                emitLoadDisp32(buf, X64Reg::R8, X64Reg::RAX, -16);
+                buf.emit8(0x4C); buf.emit8(0x39); buf.emit8(0xC1); // cmp rcx, r8? 49? let's encode cmp rcx, r8: 4C 39 C1 (rm=rcx, reg=r8 R=1) computes rcx-r8; jge if rcx>=r8
+                jmpSlow(0x8D);
+                // elemType
+                buf.emit8(0x44); buf.emit8(0x8B); buf.emit8(0x40); buf.emit8(0xEC); // mov r8d, [rax - 20]
+                buf.emit8(0x41); buf.emit8(0x81); buf.emit8(0xF8); buf.emit32(254u);
+                buf.emit8(0x0F); buf.emit8(0x84); size_t packedJump = buf.getOffset(); buf.emit32(0);
+                buf.emit8(0x45); buf.emit8(0x85); buf.emit8(0xC0); // test r8d, r8d
+                jmpSlow(0x85);
+                // generic int64 store
+                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x14); buf.emit8(0xC8); // mov [rax+rcx*8], rdx
+                buf.emit8(0xEB); size_t storeDoneJump = buf.getOffset(); buf.emit8(0);
+                size_t packedTarget = buf.getOffset();
+                buf.patch32(packedJump, static_cast<uint32_t>(packedTarget - (packedJump + 4)));
+                // packed int32 fits check
+                buf.emit8(0x4C); buf.emit8(0x63); buf.emit8(0xC2); // movsxd r8, edx
+                buf.emit8(0x4C); buf.emit8(0x39); buf.emit8(0xC2); // cmp rdx, r8
+                jmpSlow(0x85); // jne slow
+                buf.emit8(0x89); buf.emit8(0x14); buf.emit8(0x88); // mov [rax+rcx*4], edx
+                size_t storeDone = buf.getOffset();
+                buf.patch8(storeDoneJump, static_cast<uint8_t>(storeDone - (storeDoneJump + 1)));
+                // update size if index >= size
+                emitLoadDisp32(buf, X64Reg::R8, X64Reg::RAX, -8);
+                buf.emit8(0x4C); buf.emit8(0x39); buf.emit8(0xC1); // cmp rcx, r8
+                buf.emit8(0x0F); buf.emit8(0x8C); size_t skipUpdate = buf.getOffset(); buf.emit32(0); // jl skip
+                buf.emit8(0x4C); buf.emit8(0x8D); buf.emit8(0x41); buf.emit8(0x01); // lea r8, [rcx+1]
+                buf.emit8(0x4C); buf.emit8(0x89); buf.emit8(0x40); buf.emit8(0xF8); // mov [rax-8], r8
+                size_t updateDone = buf.getOffset();
+                buf.patch32(skipUpdate, static_cast<uint32_t>(updateDone - (skipUpdate + 4)));
+                for (auto it = savedFast.rbegin(); it != savedFast.rend(); ++it) {
+                    bool hi = static_cast<uint8_t>(*it) >= 8;
+                    if (hi) buf.emit8(0x41);
+                    buf.emit8(static_cast<uint8_t>(0x58 + (static_cast<uint8_t>(*it) & 0x7)));
+                }
+                buf.emit8(0xE9);
+                arraySetFastDoneJumps.push_back(buf.getOffset());
+                buf.emit32(0);
+                size_t slowStart = buf.getOffset();
+                for (size_t patch : slowJumps) {
+                    buf.patch32(patch, static_cast<uint32_t>(slowStart - (patch + 4)));
+                }
+                for (auto it = savedFast.rbegin(); it != savedFast.rend(); ++it) {
+                    bool hi = static_cast<uint8_t>(*it) >= 8;
+                    if (hi) buf.emit8(0x41);
+                    buf.emit8(static_cast<uint8_t>(0x58 + (static_cast<uint8_t>(*it) & 0x7)));
+                }
+                emitGCSafepoint();
+            }
 
             // --- ARRAY SET ---
             // Save Scratch Registers
@@ -429,6 +519,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             // --- MAP SET ---
             size_t isMapTarget = buf.size();
             buf.patch32(isMapJump, static_cast<int32_t>(isMapTarget - (isMapJump + 4)));
+            emitGCSafepoint();
 
             // Save Scratch Registers
             buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52); buf.emit8(0x56); buf.emit8(0x57);
@@ -504,6 +595,9 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             // --- DONE ---
             size_t doneTarget = buf.size();
             buf.patch32(doneJump, static_cast<int32_t>(doneTarget - (doneJump + 4)));
+            for (size_t fastDone : arraySetFastDoneJumps) {
+                buf.patch32(fastDone, static_cast<uint32_t>(doneTarget - (fastDone + 4)));
+            }
             break;
         }
         
@@ -1078,6 +1172,19 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         return distinctIndices.size() == 1;
     };
 
+    auto isConstantSafeDivMod = [&](const ASTNode& candidate) -> bool {
+        if (candidate.type != NodeType::BINARY_OP ||
+            (candidate.binaryOp != BinaryOp::DIV && candidate.binaryOp != BinaryOp::MOD)) {
+            return false;
+        }
+        if (candidate.right == INVALID_NODE) return false;
+        const ASTNode& rhs = ast.get(candidate.right);
+        if (rhs.type != NodeType::LITERAL_INT) return false;
+        int64_t value = std::get<int64_t>(rhs.literal.data);
+        if (value <= 0 || value > 2147483647LL) return false;
+        return candidate.left != INVALID_NODE && isStaticInt(ast, candidate.left);
+    };
+
     std::function<void(NodeIndex)> scanAST = [&](NodeIndex currIdx) {
         if (currIdx == INVALID_NODE) return;
         const ASTNode& currNode = ast.get(currIdx);
@@ -1108,17 +1215,13 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             if (!isStaticallyInlineMemberAccess(currNode)) loopHasCalls = true;
         } else if (currNode.type == NodeType::MEMBER_ASSIGN) {
             if (!isStaticallyInlineMemberAssign(currNode)) loopHasCalls = true;
-        } else if (currNode.type == NodeType::INDEX_ACCESS ||
-                   currNode.type == NodeType::INDEX_ASSIGN ||
-                   currNode.type == NodeType::ARRAY_LITERAL ||
-                   currNode.type == NodeType::MAP_LITERAL ||
-                   currNode.type == NodeType::STRUCT_INIT ||
-                   currNode.type == NodeType::THROW_STMT ||
+        } else if (currNode.type == NodeType::THROW_STMT ||
                    currNode.type == NodeType::TRY_STMT ||
                    currNode.type == NodeType::RETURN_STMT ||
                    currNode.type == NodeType::AWAIT_EXPR ||
                    (currNode.type == NodeType::BINARY_OP &&
-                    (currNode.binaryOp == BinaryOp::DIV || currNode.binaryOp == BinaryOp::MOD))) {
+                    (currNode.binaryOp == BinaryOp::DIV || currNode.binaryOp == BinaryOp::MOD) &&
+                    !isConstantSafeDivMod(currNode))) {
             loopHasCalls = true;
         }
         if (currNode.type == NodeType::WHILE_STMT || currNode.type == NodeType::FOR_STMT ||
@@ -1476,6 +1579,9 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit32(static_cast<uint32_t>(xpv.oldLoc.stackOffset));
         }
     };
+
+    std::function<void()> previousPinnedSync = activePinnedSync;
+    activePinnedSync = emitSyncPinnedVars;
 
     bool fastArrayPushLoop = false;
     VarLocation fastPushRecvLoc{};
@@ -2845,7 +2951,6 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 for (int u = 0; u < blockFactor; ++u) {
                     selectAccumulatorRegs(u);
                     if (!(skipCounterInFastBlock && bodyOnlyCounterIncrement)) {
-                        if (loopHasInlinePushCall) emitSyncPinnedVars();
                         emitFastBodyIteration();
                     }
                 }
@@ -2874,7 +2979,6 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             for (int u = 0; u < UNROLL_FACTOR; ++u) {
                 selectAccumulatorRegs(u);
                 if (node.right != INVALID_NODE) {
-                    if (loopHasInlinePushCall) emitSyncPinnedVars();
                     compileStatement(ast, node.right);
                 }
                 
@@ -2909,7 +3013,6 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     } else {
         if (node.right != INVALID_NODE) {
-            if (loopHasInlinePushCall) emitSyncPinnedVars();
             compileStatement(ast, node.right);
         }
     }
@@ -2968,6 +3071,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             freeXMMReg(shadowXMM);
         }
     }
+
+    activePinnedSync = previousPinnedSync;
 
     // Restore Pinned Variables and Store back to stack
     if (counterPinned) {
