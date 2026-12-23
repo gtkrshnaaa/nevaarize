@@ -264,6 +264,7 @@ private:
     }
     std::string resolveUserFunctionName(const std::string& rawName) const;
     bool analyzeScalarFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
+    bool isPureInlineFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
     std::unordered_map<std::string, bool> scalarFunctionCache;
     JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType, bool needSafepoint = true);
     

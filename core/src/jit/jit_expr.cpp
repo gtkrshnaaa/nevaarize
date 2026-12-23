@@ -5768,6 +5768,13 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     return result;
                 }
                 
+                if (memberName == "sort" || memberName == "Sort") {
+                    int32_t objSlot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, objSlot, objVal.valueReg);
+                    freeReg(objVal.valueReg);
+                    freeReg(objVal.typeReg);
+                    return emitNativeCall(reinterpret_cast<uint64_t>(jit_array_sort), {objSlot}, 5);
+                }
                 if (memberName == "addScalar" || memberName == "AddScalar" ||
                     memberName == "mulAdd" || memberName == "MulAdd" || memberName == "affine") {
                     if (!node.children.empty()) {

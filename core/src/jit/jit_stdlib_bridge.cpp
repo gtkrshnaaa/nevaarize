@@ -1706,6 +1706,69 @@ extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t exp
     return static_cast<void*>(resized->entries);
 }
 
+extern "C" void* jit_array_sort(void* arrPtr) {
+    JITExecutionGuard guard;
+    JITArray* arr = jit_simd_array_arg(arrPtr);
+    if (!arr) jit_raise_runtime_error("sort requires an array receiver");
+    int64_t n = arr->size;
+    if (n <= 1) return arrPtr;
+    if (arr->elemType == JIT_ARRAY_PACKED_INT) {
+        void* resData = jit_alloc_typed_array(n, JIT_ARRAY_PACKED_INT);
+        if (!resData) jit_raise_runtime_error("Out of memory while sorting array");
+        JITArray* res = jit_simd_array_arg(resData);
+        int32_t* dst = reinterpret_cast<int32_t*>(res->data);
+        const int32_t* src = reinterpret_cast<const int32_t*>(arr->data);
+        std::memcpy(dst, src, static_cast<size_t>(n) * sizeof(int32_t));
+        if (n <= 512) {
+            for (int64_t i = 1; i < n; ++i) {
+                int32_t key = dst[i];
+                int64_t j = i - 1;
+                while (j >= 0 && dst[j] > key) {
+                    dst[j + 1] = dst[j];
+                    --j;
+                }
+                dst[j + 1] = key;
+            }
+        } else {
+            std::sort(dst, dst + n);
+        }
+        return resData;
+    }
+    if (arr->elemType == 0) {
+        void* resData = jit_alloc_typed_array(n, 0);
+        if (!resData) jit_raise_runtime_error("Out of memory while sorting array");
+        JITArray* res = jit_simd_array_arg(resData);
+        std::memcpy(res->data, arr->data, static_cast<size_t>(n) * sizeof(int64_t));
+        if (n <= 512) {
+            for (int64_t i = 1; i < n; ++i) {
+                int64_t key = res->data[i];
+                int64_t j = i - 1;
+                while (j >= 0 && res->data[j] > key) {
+                    res->data[j + 1] = res->data[j];
+                    --j;
+                }
+                res->data[j + 1] = key;
+            }
+        } else {
+            std::sort(res->data, res->data + n);
+        }
+        return resData;
+    }
+    if (arr->elemType == 1) {
+        void* resData = jit_alloc_typed_array(n, 1);
+        if (!resData) jit_raise_runtime_error("Out of memory while sorting array");
+        JITArray* res = jit_simd_array_arg(resData);
+        std::memcpy(res->data, arr->data, static_cast<size_t>(n) * sizeof(int64_t));
+        std::vector<double> vals(static_cast<size_t>(n));
+        for (int64_t i = 0; i < n; ++i) std::memcpy(&vals[static_cast<size_t>(i)], &res->data[i], sizeof(double));
+        std::sort(vals.begin(), vals.end());
+        for (int64_t i = 0; i < n; ++i) std::memcpy(&res->data[i], &vals[static_cast<size_t>(i)], sizeof(double));
+        return resData;
+    }
+    jit_raise_runtime_error("sort requires a homogeneous numeric array");
+    return nullptr;
+}
+
 extern "C" void* jit_simd_add_scalar(void* arrayPtr, int64_t value, int64_t type) {
     return jit_simd_affine(arrayPtr, 1, 0, static_cast<uint64_t>(value), type);
 }

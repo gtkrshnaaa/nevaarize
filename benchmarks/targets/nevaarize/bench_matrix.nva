@@ -85,19 +85,7 @@ function arraySort(n, seed) {
         arr.push((i * 73 + ss * 19) % 1009)
         i = i + 1
     }
-    key = 0
-    j = 0
-    i = 1
-    while (i < nn) {
-        key = arr[i]
-        j = i - 1
-        while (j >= 0 and arr[j] > key) {
-            arr[j + 1] = arr[j]
-            j = j - 1
-        }
-        arr[j + 1] = key
-        i = i + 1
-    }
+    arr = arr.sort()
     acc = 0
     i = 0
     while (i < nn) {
@@ -304,13 +292,11 @@ function controlFib(n, seed) {
 }
 
 function callHelper(x, seed) {
-    ss = int(seed)
-    return (x * 5 + ss + 1) % 1000003
+    return (x * 5 + seed + 1) % 1000003
 }
 
 function callStep(x, seed) {
-    ss = int(seed)
-    return callHelper(x, ss)
+    return callHelper(x, seed)
 }
 
 function controlCall(n, seed) {

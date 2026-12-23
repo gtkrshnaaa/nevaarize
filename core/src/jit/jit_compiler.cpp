@@ -1653,6 +1653,82 @@ bool JIT::analyzeScalarFunction(const std::string& funcName, std::unordered_set<
     return safe;
 }
 
+bool JIT::isPureInlineFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) {
+    auto fnIt = userFunctions.find(funcName);
+    if (fnIt == userFunctions.end()) return false;
+    const FuncInfo& info = fnIt->second;
+    if (info.isAsync || info.sourceAST == nullptr || info.bodyIndex == INVALID_NODE) return false;
+    if (visiting.count(funcName)) return false;
+    const AST& astRef = *info.sourceAST;
+    struct LocalAssign { std::string name; NodeIndex rhs; };
+    std::vector<LocalAssign> assigns;
+    NodeIndex retExpr = INVALID_NODE;
+    const ASTNode& body = astRef.get(info.bodyIndex);
+    if (body.type == NodeType::RETURN_STMT) {
+        const ASTNode& retNode = body;
+        if (retNode.left == INVALID_NODE) return false;
+        retExpr = retNode.left;
+    } else if (body.type == NodeType::BLOCK && !body.children.empty()) {
+        for (size_t i = 0; i + 1 < body.children.size(); ++i) {
+            const ASTNode& stmt = astRef.get(body.children[i]);
+            if (stmt.type != NodeType::VAR_ASSIGN || stmt.left == INVALID_NODE) return false;
+            assigns.push_back({stmt.name, stmt.left});
+        }
+        const ASTNode& last = astRef.get(body.children.back());
+        if (last.type != NodeType::RETURN_STMT || last.left == INVALID_NODE) return false;
+        retExpr = last.left;
+    } else {
+        return false;
+    }
+    if (info.paramNames.size() > 6 || assigns.size() > 8) return false;
+    std::function<bool(NodeIndex, const std::vector<std::string>&, int&)> scanExpr =
+        [&](NodeIndex exprIdx, const std::vector<std::string>& allowed, int& budget) -> bool {
+        if (exprIdx == INVALID_NODE || budget <= 0) return false;
+        budget--;
+        const ASTNode& en = astRef.get(exprIdx);
+        switch (en.type) {
+            case NodeType::LITERAL_INT:
+            case NodeType::LITERAL_FLOAT:
+            case NodeType::LITERAL_BOOL:
+                return true;
+            case NodeType::IDENTIFIER:
+                return std::find(allowed.begin(), allowed.end(), en.name) != allowed.end();
+            case NodeType::UNARY_OP:
+                return scanExpr(en.left, allowed, budget);
+            case NodeType::BINARY_OP:
+                return scanExpr(en.left, allowed, budget) && scanExpr(en.right, allowed, budget);
+            case NodeType::CALL: {
+                if (en.left == INVALID_NODE) return false;
+                const ASTNode& callee = astRef.get(en.left);
+                if (callee.type != NodeType::IDENTIFIER) return false;
+                bool builtinOk = callee.name == "int" || callee.name == "float" || callee.name == "type";
+                if (!builtinOk) {
+                    std::string resolved = resolveUserFunctionName(callee.name);
+                    if (resolved.empty()) resolved = callee.name;
+                    if (!isPureInlineFunction(resolved, visiting)) return false;
+                }
+                for (NodeIndex child : en.children) {
+                    if (!scanExpr(child, allowed, budget)) return false;
+                }
+                return true;
+            }
+            default:
+                return false;
+        }
+    };
+    visiting.insert(funcName);
+    int budget = 96;
+    std::vector<std::string> allowed = info.paramNames;
+    bool ok = true;
+    for (const LocalAssign& assign : assigns) {
+        if (!scanExpr(assign.rhs, allowed, budget)) { ok = false; break; }
+        allowed.push_back(assign.name);
+    }
+    if (ok) ok = scanExpr(retExpr, allowed, budget);
+    visiting.erase(funcName);
+    return ok;
+}
+
 void JIT::compileStandaloneFunction(const std::string& funcName) {
     auto it = userFunctions.find(funcName);
     if (it == userFunctions.end() || it->second.isCompiled) {
@@ -1830,6 +1906,223 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
     }
 
     FuncInfo& funcInfo = it->second;
+
+    struct InlineAssign { std::string name; NodeIndex rhs; };
+    struct InlineBody { std::vector<InlineAssign> assigns; NodeIndex retExpr = INVALID_NODE; };
+    auto extractInlineBody = [](const AST& astRef, NodeIndex bodyIdx, InlineBody& out) -> bool {
+        if (bodyIdx == INVALID_NODE) return false;
+        const ASTNode& body = astRef.get(bodyIdx);
+        NodeIndex retIdx = INVALID_NODE;
+        if (body.type == NodeType::RETURN_STMT) {
+            retIdx = bodyIdx;
+        } else if (body.type == NodeType::BLOCK && !body.children.empty()) {
+            for (size_t i = 0; i + 1 < body.children.size(); ++i) {
+                NodeIndex stmtIdx = body.children[i];
+                const ASTNode& stmt = astRef.get(stmtIdx);
+                if (stmt.type != NodeType::VAR_ASSIGN || stmt.left == INVALID_NODE) return false;
+                out.assigns.push_back({stmt.name, stmt.left});
+            }
+            const ASTNode& last = astRef.get(body.children.back());
+            if (last.type == NodeType::RETURN_STMT) retIdx = body.children.back();
+        }
+        if (retIdx == INVALID_NODE) return false;
+        const ASTNode& retNode = astRef.get(retIdx);
+        if (retNode.left == INVALID_NODE) return false;
+        out.retExpr = retNode.left;
+        return true;
+    };
+
+    std::function<bool(const AST&, NodeIndex, const std::vector<std::string>&,
+                       std::unordered_set<std::string>&, int&)> scanPureScalarExpr;
+    std::function<bool(const std::string&, std::unordered_set<std::string>&)> canInlineScalar;
+    scanPureScalarExpr = [&](const AST& calleeAst, NodeIndex exprIdx,
+                             const std::vector<std::string>& allowedNames,
+                             std::unordered_set<std::string>& visiting, int& budget) -> bool {
+        if (exprIdx == INVALID_NODE || budget <= 0) return false;
+        budget--;
+        const ASTNode& en = calleeAst.get(exprIdx);
+        switch (en.type) {
+            case NodeType::LITERAL_INT:
+            case NodeType::LITERAL_FLOAT:
+            case NodeType::LITERAL_BOOL:
+                return true;
+            case NodeType::IDENTIFIER:
+                return std::find(allowedNames.begin(), allowedNames.end(), en.name) != allowedNames.end();
+            case NodeType::UNARY_OP:
+                return scanPureScalarExpr(calleeAst, en.left, allowedNames, visiting, budget);
+            case NodeType::BINARY_OP:
+                return scanPureScalarExpr(calleeAst, en.left, allowedNames, visiting, budget) &&
+                       scanPureScalarExpr(calleeAst, en.right, allowedNames, visiting, budget);
+            case NodeType::CALL: {
+                if (en.left == INVALID_NODE) return false;
+                const ASTNode& callee = calleeAst.get(en.left);
+                if (callee.type != NodeType::IDENTIFIER) return false;
+                bool builtinOk = callee.name == "int" || callee.name == "float" || callee.name == "type";
+                if (!builtinOk) {
+                    std::string resolved = resolveUserFunctionName(callee.name);
+                    if (resolved.empty()) resolved = callee.name;
+                    if (!canInlineScalar(resolved, visiting)) return false;
+                }
+                for (NodeIndex child : en.children) {
+                    if (!scanPureScalarExpr(calleeAst, child, allowedNames, visiting, budget)) return false;
+                }
+                return true;
+            }
+            default:
+                return false;
+        }
+    };
+    canInlineScalar = [&](const std::string& name, std::unordered_set<std::string>& visiting) -> bool {
+        auto fnIt = userFunctions.find(name);
+        if (fnIt == userFunctions.end()) return false;
+        const FuncInfo& info = fnIt->second;
+        if (info.isAsync || info.sourceAST == nullptr) return false;
+        if (visiting.count(name)) return false;
+        InlineBody body;
+        if (!extractInlineBody(*info.sourceAST, info.bodyIndex, body)) return false;
+        if (info.paramNames.size() > 6 || body.assigns.size() > 8) return false;
+        visiting.insert(name);
+        int budget = 96;
+        std::vector<std::string> allowed = info.paramNames;
+        bool ok = true;
+        for (const InlineAssign& assign : body.assigns) {
+            if (!scanPureScalarExpr(*info.sourceAST, assign.rhs, allowed, visiting, budget)) {
+                ok = false;
+                break;
+            }
+            allowed.push_back(assign.name);
+        }
+        if (ok) {
+            ok = scanPureScalarExpr(*info.sourceAST, body.retExpr, allowed, visiting, budget);
+        }
+        visiting.erase(name);
+        return ok;
+    };
+
+    {
+        std::unordered_set<std::string> visiting;
+        if (node.children.size() == funcInfo.paramNames.size() &&
+            !funcInfo.paramNames.empty() && canInlineScalar(targetName, visiting)) {
+            InlineBody inlineBody;
+            if (extractInlineBody(*funcInfo.sourceAST, funcInfo.bodyIndex, inlineBody)) {
+                CodeBuffer& buf = codegen.getCode();
+                struct BindingSave {
+                    std::string name;
+                    bool hadVar;
+                    VarLocation oldLoc;
+                    bool hadInt;
+                    bool hadFloat;
+                    bool hadString;
+                };
+                std::vector<BindingSave> saves;
+                auto bindValue = [&](const std::string& name, JITValue argVal,
+                                     bool argIsInt, bool argIsFloat) {
+                    BindingSave save;
+                    save.name = name;
+                    auto oldIt = variables.find(name);
+                    save.hadVar = oldIt != variables.end();
+                    if (save.hadVar) save.oldLoc = oldIt->second;
+                    save.hadInt = knownIntVars.count(name) > 0;
+                    save.hadFloat = knownFloatVars.count(name) > 0;
+                    save.hadString = knownStringVars.count(name) > 0;
+                    saves.push_back(save);
+                    int32_t slot = allocateStackSlot();
+                    emitStoreDisp32(buf, X64Reg::RBP, slot, argVal.valueReg);
+                    emitStoreDisp32(buf, X64Reg::RBP, slot + 8, argVal.typeReg);
+                    freeReg(argVal.valueReg);
+                    freeReg(argVal.typeReg);
+                    VarLocation newLoc;
+                    newLoc.stackOffset = slot;
+                    newLoc.isRegister = false;
+                    variables[name] = newLoc;
+                    if (argIsInt) {
+                        knownIntVars.insert(name);
+                        knownFloatVars.erase(name);
+                    } else if (argIsFloat) {
+                        knownFloatVars.insert(name);
+                        knownIntVars.erase(name);
+                    } else {
+                        knownIntVars.erase(name);
+                        knownFloatVars.erase(name);
+                    }
+                    knownStringVars.erase(name);
+                };
+                auto bindAlias = [&](const std::string& name, VarLocation aliasLoc,
+                                     bool argIsInt, bool argIsFloat) {
+                    BindingSave save;
+                    save.name = name;
+                    auto oldIt = variables.find(name);
+                    save.hadVar = oldIt != variables.end();
+                    if (save.hadVar) save.oldLoc = oldIt->second;
+                    save.hadInt = knownIntVars.count(name) > 0;
+                    save.hadFloat = knownFloatVars.count(name) > 0;
+                    save.hadString = knownStringVars.count(name) > 0;
+                    saves.push_back(save);
+                    variables[name] = aliasLoc;
+                    if (argIsInt) {
+                        knownIntVars.insert(name);
+                        knownFloatVars.erase(name);
+                    } else if (argIsFloat) {
+                        knownFloatVars.insert(name);
+                        knownIntVars.erase(name);
+                    } else {
+                        knownIntVars.erase(name);
+                        knownFloatVars.erase(name);
+                    }
+                    knownStringVars.erase(name);
+                };
+                for (size_t i = 0; i < funcInfo.paramNames.size(); ++i) {
+                    const ASTNode& argNode = ast.get(node.children[i]);
+                    bool argInt = isStaticInt(ast, node.children[i]);
+                    bool argFloat = isStaticFloat(ast, node.children[i]);
+                    if (argNode.type == NodeType::IDENTIFIER && variables.count(argNode.name) &&
+                        !variables[argNode.name].isXMMRegister && (argInt || argFloat)) {
+                        bindAlias(funcInfo.paramNames[i], variables[argNode.name], argInt, argFloat);
+                        continue;
+                    }
+                    JITValue argVal = compileExpr(ast, node.children[i]);
+                    bindValue(funcInfo.paramNames[i], argVal, argInt, argFloat);
+                }
+                for (const InlineAssign& assign : inlineBody.assigns) {
+                    const ASTNode& rhsNode = funcInfo.sourceAST->get(assign.rhs);
+                    bool rhsInt = isStaticInt(*funcInfo.sourceAST, assign.rhs);
+                    bool rhsFloat = isStaticFloat(*funcInfo.sourceAST, assign.rhs);
+                    bool aliased = false;
+                    if (rhsNode.type == NodeType::CALL && rhsNode.left != INVALID_NODE &&
+                        rhsNode.children.size() == 1) {
+                        const ASTNode& builtinCallee = funcInfo.sourceAST->get(rhsNode.left);
+                        const ASTNode& argNode = funcInfo.sourceAST->get(rhsNode.children[0]);
+                        if (builtinCallee.type == NodeType::IDENTIFIER && argNode.type == NodeType::IDENTIFIER &&
+                            variables.count(argNode.name)) {
+                            bool compatible = (builtinCallee.name == "int" && knownIntVars.count(argNode.name) > 0) ||
+                                              (builtinCallee.name == "float" && knownFloatVars.count(argNode.name) > 0);
+                            if (compatible) {
+                                bindAlias(assign.name, variables[argNode.name], rhsInt, rhsFloat);
+                                aliased = true;
+                            }
+                        }
+                    }
+                    if (!aliased) {
+                        JITValue rhsVal = compileExpr(*funcInfo.sourceAST, assign.rhs);
+                        bindValue(assign.name, rhsVal, rhsInt, rhsFloat);
+                    }
+                }
+                JITValue inlinedResult = compileExpr(*funcInfo.sourceAST, inlineBody.retExpr);
+                for (auto it = saves.rbegin(); it != saves.rend(); ++it) {
+                    if (it->hadVar) variables[it->name] = it->oldLoc;
+                    else variables.erase(it->name);
+                    if (it->hadInt) knownIntVars.insert(it->name);
+                    else knownIntVars.erase(it->name);
+                    if (it->hadFloat) knownFloatVars.insert(it->name);
+                    else knownFloatVars.erase(it->name);
+                    if (it->hadString) knownStringVars.insert(it->name);
+                    else knownStringVars.erase(it->name);
+                }
+                return inlinedResult;
+            }
+        }
+    }
+
     if (!funcInfo.queued) {
         funcInfo.queued = true;
         if (!compilingStandaloneFn) {

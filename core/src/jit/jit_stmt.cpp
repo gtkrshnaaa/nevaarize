@@ -1297,6 +1297,17 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                         loopHasCalls = true;
                         scanAST(currNode.left);
                     }
+                } else if (currNode.left != INVALID_NODE && ast.get(currNode.left).type == NodeType::IDENTIFIER &&
+                           !disableOptimizations) {
+                    std::string resolvedName = resolveUserFunctionName(ast.get(currNode.left).name);
+                    if (resolvedName.empty()) resolvedName = ast.get(currNode.left).name;
+                    std::unordered_set<std::string> inlineVisiting;
+                    if (isPureInlineFunction(resolvedName, inlineVisiting)) {
+                        inlineStringMethod = true;
+                    } else {
+                        loopHasCalls = true;
+                        scanAST(currNode.left);
+                    }
                 } else {
                     loopHasCalls = true;
                     scanAST(currNode.left);
@@ -2545,7 +2556,16 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             }
             if (bn.type == NodeType::CALL && bn.left != INVALID_NODE) {
                 const ASTNode& calleeNode = ast.get(bn.left);
-                if (!(calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.name == "push")) {
+                bool allowedInline = calleeNode.type == NodeType::MEMBER_ACCESS && calleeNode.name == "push";
+                if (!allowedInline && calleeNode.type == NodeType::IDENTIFIER) {
+                    std::string resolvedName = resolveUserFunctionName(calleeNode.name);
+                    if (resolvedName.empty()) resolvedName = calleeNode.name;
+                    std::unordered_set<std::string> inlineVisiting;
+                    if (!disableOptimizations && isPureInlineFunction(resolvedName, inlineVisiting)) {
+                        allowedInline = true;
+                    }
+                }
+                if (!allowedInline) {
                     bodyHasControl = true;
                     return;
                 }

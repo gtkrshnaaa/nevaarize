@@ -707,6 +707,7 @@ extern "C" void* jit_simd_mul_add(void* arrayPtr, int64_t mulValue, int64_t mulT
                                   int64_t addValue, int64_t addType);
 extern "C" void* jit_map_reserve(void* entriesPtr, int64_t expected, int64_t expectedType);
 extern "C" void* jit_simd_add_scalar(void* arrayPtr, int64_t value, int64_t type);
+extern "C" void* jit_array_sort(void* arrayPtr);
 extern "C" void* jit_csv_parse_file(const char* path);
 extern "C" void* jit_json_parse_file(const char* path, int64_t* typePtr);
 extern "C" void* jit_json_parse_string(const char* content, int64_t* typePtr);
