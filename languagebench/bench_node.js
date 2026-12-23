@@ -15,11 +15,16 @@ function printResult(name, ops, sec) {
 function benchInt() {
     const limit = 1000000000;
     const start = process.hrtime.bigint();
-    let i = 0;
-    while (i < limit) {
-        i++;
+    let acc = 0;
+    for (let i = 0; i < limit; i++) {
+        acc += i & 65535;
     }
     const end = process.hrtime.bigint();
+    if (acc !== 32767142566656) {
+        console.error("  [FAIL] verify intAdd expected=32767142566656 actual=" + acc);
+        process.exit(1);
+    }
+    console.log("  [PASS] verify intAdd = " + acc);
     const sec = Number(end - start) / 1e9;
     const ops = limit / sec;
     printResult("Integer Add", ops, sec);
@@ -29,12 +34,15 @@ function benchDouble() {
     const limit = 100000000;
     let val = 0.0;
     const start = process.hrtime.bigint();
-    let i = 0;
-    while (i < limit) {
+    for (let i = 0; i < limit; i++) {
         val += 1.1;
-        i++;
     }
     const end = process.hrtime.bigint();
+    if (!(val > 109999000.0 && val < 110001000.0)) {
+        console.error("  [FAIL] verify doubleArith actual=" + val);
+        process.exit(1);
+    }
+    console.log("  [PASS] verify doubleArith");
     const sec = Number(end - start) / 1e9;
     const ops = limit / sec;
     printResult("Double Arith", ops, sec);
@@ -50,6 +58,11 @@ function benchString() {
         i++;
     }
     const end = process.hrtime.bigint();
+    if (s.length !== 500000) {
+        console.error("  [FAIL] verify stringConcat length=" + s.length);
+        process.exit(1);
+    }
+    console.log("  [PASS] verify stringConcat = " + s.length);
     const sec = Number(end - start) / 1e9;
     const ops = limit / sec;
     printResult("String Concat", ops, sec);
@@ -65,6 +78,11 @@ function benchArray() {
         i++;
     }
     const end = process.hrtime.bigint();
+    if (arr.length !== 1000000 || arr[999999] !== 999999) {
+        console.error("  [FAIL] verify arrayPush length=" + arr.length);
+        process.exit(1);
+    }
+    console.log("  [PASS] verify arrayPush = " + arr.length);
     const sec = Number(end - start) / 1e9;
     const ops = limit / sec;
     printResult("Array Push", ops, sec);
@@ -73,14 +91,18 @@ function benchArray() {
 function benchStruct() {
     const limit = 50000000;
     const o = { val: 0 };
+    let total = 0;
     const start = process.hrtime.bigint();
-    let i = 0;
-    while (i < limit) {
+    for (let i = 0; i < limit; i++) {
         o.val = i;
-        let x = o.val;
-        i++;
+        total += o.val;
     }
     const end = process.hrtime.bigint();
+    if (total !== 1249999975000000 || o.val !== 49999999) {
+        console.error("  [FAIL] verify structAccess total=" + total + " field=" + o.val);
+        process.exit(1);
+    }
+    console.log("  [PASS] verify structAccess = " + total);
     const sec = Number(end - start) / 1e9;
     const ops = limit / sec;
     printResult("Struct Access", ops, sec);

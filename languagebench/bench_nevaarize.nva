@@ -5,6 +5,22 @@ import stdlib time as t
 
 struct Obj { val }
 
+function verifyExact(name, expected, actual) {
+    if (expected != actual) {
+        print("  [FAIL] verify " + name + " expected=" + str(expected) + " actual=" + str(actual))
+        throw "benchmark verification failed"
+    }
+    print("  [PASS] verify " + name + " = " + str(actual))
+}
+
+function verifyDouble(name, low, high, actual) {
+    if (actual < low or actual > high) {
+        print("  [FAIL] verify " + name + " actual=" + str(actual))
+        throw "benchmark verification failed"
+    }
+    print("  [PASS] verify " + name)
+}
+
 function printHeader() {
     print("  -------------------------------------------------------------")
     print("  Benchmark       |     Performance     | Time")
@@ -13,9 +29,11 @@ function printHeader() {
 
 function benchInt() {
     limit = 1000000000
+    acc = 0
     start = t.nanos()
     i = 0
     while (i < limit) {
+        acc = acc + (i & 65535)
         i = i + 1
     }
     end = t.nanos()
@@ -23,6 +41,7 @@ function benchInt() {
     if (diff == 0) {
         diff = 1
     }
+    verifyExact("intAdd", 32767142566656, acc)
     ops = limit * 1000000000 / diff
     sec = (0.0 + diff) / 1000000000.0
     print("  Integer Add     |", ops, "ops/sec |", sec, "s")
@@ -42,6 +61,7 @@ function benchDouble() {
     if (diff == 0) {
         diff = 1
     }
+    verifyDouble("doubleArith", 109999000.0, 110001000.0, val)
     ops = limit * 1000000000 / diff
     sec = (0.0 + diff) / 1000000000.0
     print("  Double Arith    |", ops, "ops/sec |", sec, "s")
@@ -61,6 +81,7 @@ function benchString() {
     if (diff == 0) {
         diff = 1
     }
+    verifyExact("stringConcat", 500000, len(s))
     ops = limit * 1000000000 / diff
     sec = (0.0 + diff) / 1000000000.0
     print("  String Concat   |", ops, "ops/sec |", sec, "s")
@@ -80,6 +101,8 @@ function benchArray() {
     if (diff == 0) {
         diff = 1
     }
+    verifyExact("arrayPush", 1000000, len(arr))
+    verifyExact("arrayPushLast", 999999, arr[limit - 1])
     ops = limit * 1000000000 / diff
     sec = (0.0 + diff) / 1000000000.0
     print("  Array Push      |", ops, "ops/sec |", sec, "s")
@@ -88,11 +111,12 @@ function benchArray() {
 function benchStruct() {
     limit = 50000000
     o = Obj(0)
+    total = 0
     start = t.nanos()
     i = 0
     while (i < limit) {
         o.val = i
-        x = o.val
+        total = total + o.val
         i = i + 1
     }
     end = t.nanos()
@@ -100,6 +124,8 @@ function benchStruct() {
     if (diff == 0) {
         diff = 1
     }
+    verifyExact("structAccess", 1249999975000000, total)
+    verifyExact("structField", 49999999, o.val)
     ops = limit * 1000000000 / diff
     sec = (0.0 + diff) / 1000000000.0
     print("  Struct Access   |", ops, "ops/sec |", sec, "s")

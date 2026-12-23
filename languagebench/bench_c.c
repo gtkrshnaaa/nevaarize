@@ -25,14 +25,19 @@ double get_time() {
 
 void benchInt() {
     long long limit = 1000000000;
+    long long acc = 0;
     double start = get_time();
-    
-    volatile long long i = 0;
-    while (i < limit) {
-        i++;
+
+    for (long long i = 0; i < limit; ++i) {
+        acc += (i & 65535LL);
     }
-    
+
     double end = get_time();
+    if (acc != 32767142566656LL) {
+        fprintf(stderr, "  [FAIL] verify intAdd expected=32767142566656 actual=%lld\n", acc);
+        exit(1);
+    }
+    printf("  [PASS] verify intAdd = %lld\n", acc);
     double sec = end - start;
     double ops = limit / sec;
     printResult("Integer Add", ops, sec);
@@ -40,16 +45,19 @@ void benchInt() {
 
 void benchDouble() {
     long long limit = 100000000;
+    double val = 0.0;
     double start = get_time();
-    
-    volatile double val = 0.0;
-    long long i = 0;
-    while (i < limit) {
+
+    for (long long i = 0; i < limit; ++i) {
         val += 1.1;
-        i++;
     }
-    
+
     double end = get_time();
+    if (!(val > 109999000.0 && val < 110001000.0)) {
+        fprintf(stderr, "  [FAIL] verify doubleArith actual=%.17g\n", val);
+        exit(1);
+    }
+    printf("  [PASS] verify doubleArith\n");
     double sec = end - start;
     double ops = limit / sec;
     printResult("Double Arith", ops, sec);
@@ -82,6 +90,11 @@ void benchString() {
     }
     
     double end = get_time();
+    if (len != 500000 || s[len - 1] != 'a') {
+        fprintf(stderr, "  [FAIL] verify stringConcat len=%zu\n", len);
+        exit(1);
+    }
+    printf("  [PASS] verify stringConcat = %zu\n", len);
     double sec = end - start;
     double ops = limit / sec;
     printResult("String Concat", ops, sec);
@@ -108,6 +121,11 @@ void benchArray() {
     }
     
     double end = get_time();
+    if (size != 1000000 || arr[size - 1] != 999999.0) {
+        fprintf(stderr, "  [FAIL] verify arrayPush size=%zu\n", size);
+        exit(1);
+    }
+    printf("  [PASS] verify arrayPush = %zu\n", size);
     double sec = end - start;
     double ops = limit / sec;
     printResult("Array Push", ops, sec);
@@ -117,17 +135,20 @@ void benchArray() {
 void benchStruct() {
     long long limit = 50000000;
     Obj o = {0};
+    double total = 0.0;
     double start = get_time();
-    
-    volatile double x;
-    long long i = 0;
-    while (i < limit) {
+
+    for (long long i = 0; i < limit; ++i) {
         o.val = (double)i;
-        x = o.val;
-        i++;
+        total += o.val;
     }
-    
+
     double end = get_time();
+    if (total != 1249999975000000.0 || o.val != 49999999.0) {
+        fprintf(stderr, "  [FAIL] verify structAccess total=%.17g field=%.17g\n", total, o.val);
+        exit(1);
+    }
+    printf("  [PASS] verify structAccess = %.17g\n", total);
     double sec = end - start;
     double ops = limit / sec;
     printResult("Struct Access", ops, sec);

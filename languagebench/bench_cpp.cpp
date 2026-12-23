@@ -4,6 +4,7 @@
 #include <chrono>
 #include <iomanip>
 #include <sstream>
+#include <cstdlib>
 
 using namespace std;
 using namespace std::chrono;
@@ -26,15 +27,19 @@ void printHeader() {
 
 void benchInt() {
     long long limit = 1000000000;
+    long long acc = 0;
     auto start = high_resolution_clock::now();
-    
-    // Volatile to prevent compiler from optimizing away the loop completely
-    volatile long long i = 0;
-    while (i < limit) {
-        i = i + 1;
+
+    for (long long i = 0; i < limit; ++i) {
+        acc += (i & 65535LL);
     }
-    
+
     auto end = high_resolution_clock::now();
+    if (acc != 32767142566656LL) {
+        cerr << "  [FAIL] verify intAdd expected=32767142566656 actual=" << acc << endl;
+        exit(1);
+    }
+    cout << "  [PASS] verify intAdd = " << acc << endl;
     double sec = duration_cast<nanoseconds>(end - start).count() / 1e9;
     double ops = limit / sec;
     printResult("Integer Add", ops, sec);
@@ -44,15 +49,17 @@ void benchDouble() {
     long long limit = 100000000;
     auto start = high_resolution_clock::now();
     
-    // Prevent optimization
-    volatile double v = 0.0;
-    long long i = 0;
-    while (i < limit) {
+    double v = 0.0;
+    for (long long i = 0; i < limit; ++i) {
         v = v + 1.1;
-        i++;
     }
-    
+
     auto end = high_resolution_clock::now();
+    if (!(v > 109999000.0 && v < 110001000.0)) {
+        cerr << "  [FAIL] verify doubleArith actual=" << v << endl;
+        exit(1);
+    }
+    cout << "  [PASS] verify doubleArith" << endl;
     double sec = duration_cast<nanoseconds>(end - start).count() / 1e9;
     double ops = limit / sec;
     printResult("Double Arith", ops, sec);
@@ -70,6 +77,11 @@ void benchString() {
     }
     
     auto end = high_resolution_clock::now();
+    if (s.size() != 500000) {
+        cerr << "  [FAIL] verify stringConcat size=" << s.size() << endl;
+        exit(1);
+    }
+    cout << "  [PASS] verify stringConcat = " << s.size() << endl;
     double sec = duration_cast<nanoseconds>(end - start).count() / 1e9;
     double ops = limit / sec;
     printResult("String Concat", ops, sec);
@@ -91,6 +103,11 @@ void benchArray() {
     }
     
     auto end = high_resolution_clock::now();
+    if (arr.size() != 1000000 || arr.back() != 999999.0) {
+        cerr << "  [FAIL] verify arrayPush size=" << arr.size() << endl;
+        exit(1);
+    }
+    cout << "  [PASS] verify arrayPush = " << arr.size() << endl;
     double sec = duration_cast<nanoseconds>(end - start).count() / 1e9;
     double ops = limit / sec;
     printResult("Array Push", ops, sec);
@@ -99,18 +116,20 @@ void benchArray() {
 void benchStruct() {
     long long limit = 50000000;
     Obj o = {0};
+    double total = 0.0;
     auto start = high_resolution_clock::now();
-    
-    volatile double x;
-    long long i = 0;
-    while (i < limit) {
+
+    for (long long i = 0; i < limit; ++i) {
         o.val = (double)i;
-        x = o.val;
-        i++;
+        total += o.val;
     }
-    (void)x;
-    
+
     auto end = high_resolution_clock::now();
+    if (total != 1249999975000000.0 || o.val != 49999999.0) {
+        cerr << "  [FAIL] verify structAccess total=" << total << " field=" << o.val << endl;
+        exit(1);
+    }
+    cout << "  [PASS] verify structAccess = " << total << endl;
     double sec = duration_cast<nanoseconds>(end - start).count() / 1e9;
     double ops = limit / sec;
     printResult("Struct Access", ops, sec);
