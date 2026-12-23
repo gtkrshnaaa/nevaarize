@@ -166,7 +166,7 @@ case "$MODE" in
 
     all)
         echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/docs/run_language_hygiene.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/docs/run_language_hygiene.py && python3 tests/goals/audit_goals.py && python3 tests/goals/test_audit_goals.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize"
         echo "[OK] Default verification finished successfully."
         ;;
 
@@ -348,6 +348,11 @@ case "$MODE" in
         echo "[OK] English-only language hygiene verification passed."
         ;;
 
+    goals)
+        run_sandbox bash -c "python3 tests/goals/audit_goals.py && python3 tests/goals/test_audit_goals.py"
+        echo "[OK] Persistent goals audit passed."
+        ;;
+
     installer)
         run_sandbox bash -c "mkdir -p build/tmp && python3 tests/installer/run_install_tests.py --installer scripts/install.sh"
         echo "[OK] Installer verification passed."
@@ -527,6 +532,8 @@ case "$MODE" in
             python3 tests/runner.py --bin ./bin/nevaarize-ubsan --suite golden --suite negative --suite torture
             python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize
             python3 tests/docs/run_language_hygiene.py
+            python3 tests/goals/audit_goals.py
+            python3 tests/goals/test_audit_goals.py
             python3 tests/installer/run_install_tests.py --installer scripts/install.sh
             python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize
             python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize
@@ -587,7 +594,7 @@ case "$MODE" in
         echo ""
         echo "Commands:"
         echo "  all                   Build release and run golden/negative/torture, docs, installer, validator, orchestrator, sandbox, stdlib, resources, performance, packaging, lsp, product, and backlog suites (default)"
-        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, docs, installer, backlog, validator, orchestrator, sandbox, stdlib, resources, performance, packaging, lsp, product, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
+        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, docs, goals, installer, backlog, validator, orchestrator, sandbox, stdlib, resources, performance, packaging, lsp, product, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
         echo "  deps-check            Enforce strict C++ stdlib-only dependency policy guard"
         echo "  adequacy              Run computational adequacy suite and print weighted 100/100 rate"
         echo "  clean-build           Rebuild release from a clean tree with portable baseline flags"
@@ -606,6 +613,7 @@ case "$MODE" in
         echo "  ubsan-suite           Run golden, negative & torture suites under UBSan"
         echo "  docs                  Run terminal documentation CLI, canonical module docs, and language hygiene checks"
         echo "  hygiene               Scan repository text for non-English prose, em dashes, and emoji-like code points"
+        echo "  goals                 Audit persistent goals metadata, timelines, evidence, and INDEX parity"
         echo "  installer             Run curl installer archive build, install, smoke, and docs checks"
         echo "  backlog               Run reconciled 245-case algorithm backlog audit"
         echo "  sandbox               Run monotonic capability and process sandbox contract checks"
