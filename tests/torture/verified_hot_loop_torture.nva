@@ -1,0 +1,99 @@
+// EXPECT_EXACT_OUT:
+// | maskedWrap=2147450886
+// | maskedSmall=150
+// | unmasked=4950
+// | unmaskedTail=36
+// | structTail=36:8
+// | structBlock=190:19
+// | structMul=380:38
+// | invalidCaught=1
+// | zeroLoop=0:7
+
+struct AccObj { val }
+
+masked1 = 0
+mi1 = 0
+while (mi1 < 65540) {
+    masked1 = masked1 + (mi1 & 65535)
+    mi1 = mi1 + 1
+}
+print("maskedWrap=" + masked1)
+
+masked2 = 0
+mi2 = 0
+while (mi2 < 100) {
+    masked2 = masked2 + (mi2 & 3)
+    mi2 = mi2 + 1
+}
+print("maskedSmall=" + masked2)
+
+unmasked1 = 0
+ui1 = 0
+while (ui1 < 100) {
+    unmasked1 = unmasked1 + ui1
+    ui1 = ui1 + 1
+}
+print("unmasked=" + unmasked1)
+
+unmasked2 = 0
+ui2 = 0
+while (ui2 < 9) {
+    unmasked2 = unmasked2 + ui2
+    ui2 = ui2 + 1
+}
+print("unmaskedTail=" + unmasked2)
+
+so1 = AccObj(0)
+st1 = 0
+si1 = 0
+while (si1 < 9) {
+    so1.val = si1
+    st1 = st1 + so1.val
+    si1 = si1 + 1
+}
+print("structTail=" + st1 + ":" + so1.val)
+
+so2 = AccObj(0)
+st2 = 0
+si2 = 0
+while (si2 < 20) {
+    so2.val = si2
+    st2 = st2 + so2.val
+    si2 = si2 + 1
+}
+print("structBlock=" + st2 + ":" + so2.val)
+
+so3 = AccObj(0)
+st3 = 0
+si3 = 0
+while (si3 < 20) {
+    so3.val = si3 * 2
+    st3 = st3 + so3.val
+    si3 = si3 + 1
+}
+print("structMul=" + st3 + ":" + so3.val)
+
+invalidCaught = 0
+try {
+    bad = 5
+    badSum = 0
+    bi = 0
+    while (bi < 16) {
+        bad.val = bi
+        badSum = badSum + bad.val
+        bi = bi + 1
+    }
+} catch (err) {
+    invalidCaught = 1
+}
+print("invalidCaught=" + invalidCaught)
+
+zeroObj = AccObj(7)
+zeroTotal = 0
+zi = 0
+while (zi < 0) {
+    zeroObj.val = zi
+    zeroTotal = zeroTotal + zeroObj.val
+    zi = zi + 1
+}
+print("zeroLoop=" + zeroTotal + ":" + zeroObj.val)
