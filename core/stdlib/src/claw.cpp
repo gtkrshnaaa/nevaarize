@@ -6,6 +6,7 @@
  */
 
 #include "claw.hpp"
+#include "numeric_text.hpp"
 #include "console.hpp"
 #include "harness.hpp"
 #include "stdio_io.hpp"
@@ -65,7 +66,7 @@ std::string escapeCSV(const std::string& str) {
 std::string valueToJSONString(const Value& val) {
     if (val.isNil()) return "null";
     if (val.isBool()) return val.boolVal ? "true" : "false";
-    if (val.isInt()) return std::to_string(val.intVal);
+    if (val.isInt()) return nevaarize::formatDecimal(val.intVal);
     if (val.isFloat()) return nevaarize::stdio_io::formatDoubleFixed(val.floatVal, 6);
     if (val.isString() && val.stringVal) {
         std::string res = "\"";

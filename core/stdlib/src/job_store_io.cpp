@@ -1,11 +1,11 @@
 #include "job_store.hpp"
 #include "crypto.hpp"
+#include "numeric_text.hpp"
 #include "path_util.hpp"
 #include "stdio_io.hpp"
 
 #include <chrono>
 #include <cstdlib>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 
@@ -48,34 +48,38 @@ std::string jsonString(const std::string& value) {
 std::string serializeRecord(const JobStore::JobRecord& job);
 
 bool parseI64(const std::string& text, int64_t& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
-    long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == text.c_str() || *end != '\0') return false;
-    out = static_cast<int64_t>(value);
-    return true;
+    return nevaarize::parseSignedDecimal(text, out);
 }
 
 std::string serializeRecord(const JobStore::JobRecord& job) {
-    std::ostringstream out;
-    out << "version=1\n";
-    out << "id=" << job.id << "\n";
-    out << "state=" << job.state << "\n";
-    out << "idempotencyKey=" << base64Encode(job.idempotencyKey) << "\n";
-    out << "createdAt=" << job.createdAt << "\n";
-    out << "startedAt=" << job.startedAt << "\n";
-    out << "finishedAt=" << job.finishedAt << "\n";
-    out << "exitCode=" << job.exitCode << "\n";
-    out << "timeoutMs=" << job.timeoutMs << "\n";
-    out << "maxOutputBytes=" << job.maxOutputBytes << "\n";
-    out << "cancelGraceMs=" << job.cancelGraceMs << "\n";
-    out << "timedOut=" << (job.timedOut ? 1 : 0) << "\n";
-    out << "cancelled=" << (job.cancelled ? 1 : 0) << "\n";
-    out << "cancelRequested=" << (job.cancelRequested ? 1 : 0) << "\n";
-    out << "stdout=" << base64Encode(job.stdoutText) << "\n";
-    out << "stderr=" << base64Encode(job.stderrText) << "\n";
-    out << "error=" << base64Encode(job.error) << "\n";
-    return out.str();
+    std::string out;
+    auto appendField = [&](const char* key, const std::string& value) {
+        out += key;
+        out += '=';
+        out += value;
+        out += '\n';
+    };
+    auto appendInt = [&](const char* key, int64_t value) {
+        appendField(key, nevaarize::formatDecimal(value));
+    };
+    out += "version=1\n";
+    appendField("id", job.id);
+    appendField("state", job.state);
+    appendField("idempotencyKey", base64Encode(job.idempotencyKey));
+    appendInt("createdAt", job.createdAt);
+    appendInt("startedAt", job.startedAt);
+    appendInt("finishedAt", job.finishedAt);
+    appendInt("exitCode", job.exitCode);
+    appendInt("timeoutMs", job.timeoutMs);
+    appendInt("maxOutputBytes", job.maxOutputBytes);
+    appendInt("cancelGraceMs", job.cancelGraceMs);
+    appendInt("timedOut", job.timedOut ? 1 : 0);
+    appendInt("cancelled", job.cancelled ? 1 : 0);
+    appendInt("cancelRequested", job.cancelRequested ? 1 : 0);
+    appendField("stdout", base64Encode(job.stdoutText));
+    appendField("stderr", base64Encode(job.stderrText));
+    appendField("error", base64Encode(job.error));
+    return out;
 }
 
 } // namespace
@@ -115,26 +119,42 @@ std::string JobStore::errorJson(const std::string& error) {
 }
 
 std::string JobStore::jobJsonLocked(const JobRecord& job, bool includeOutput) const {
-    std::ostringstream out;
-    out << "{"
-        << "\"id\":" << jsonString(job.id) << ","
-        << "\"state\":" << jsonString(job.state) << ","
-        << "\"createdAt\":" << job.createdAt << ","
-        << "\"startedAt\":" << job.startedAt << ","
-        << "\"finishedAt\":" << job.finishedAt << ","
-        << "\"exitCode\":" << job.exitCode << ","
-        << "\"timeoutMs\":" << job.timeoutMs << ","
-        << "\"maxOutputBytes\":" << job.maxOutputBytes << ","
-        << "\"timedOut\":" << (job.timedOut ? "true" : "false") << ","
-        << "\"cancelled\":" << (job.cancelled ? "true" : "false") << ","
-        << "\"cancelRequested\":" << (job.cancelRequested ? "true" : "false") << ","
-        << "\"error\":" << jsonString(job.error);
+    std::string out;
+    auto appendInt = [&](const char* key, int64_t value) {
+        out += ",\"";
+        out += key;
+        out += "\":";
+        out += nevaarize::formatDecimal(value);
+    };
+    auto appendBool = [&](const char* key, bool value) {
+        out += ",\"";
+        out += key;
+        out += "\":";
+        out += value ? "true" : "false";
+    };
+    out += "{\"id\":";
+    out += jsonString(job.id);
+    out += ",\"state\":";
+    out += jsonString(job.state);
+    appendInt("createdAt", job.createdAt);
+    appendInt("startedAt", job.startedAt);
+    appendInt("finishedAt", job.finishedAt);
+    appendInt("exitCode", job.exitCode);
+    appendInt("timeoutMs", job.timeoutMs);
+    appendInt("maxOutputBytes", job.maxOutputBytes);
+    appendBool("timedOut", job.timedOut);
+    appendBool("cancelled", job.cancelled);
+    appendBool("cancelRequested", job.cancelRequested);
+    out += ",\"error\":";
+    out += jsonString(job.error);
     if (includeOutput) {
-        out << ",\"stdout\":" << jsonString(job.stdoutText)
-            << ",\"stderr\":" << jsonString(job.stderrText);
+        out += ",\"stdout\":";
+        out += jsonString(job.stdoutText);
+        out += ",\"stderr\":";
+        out += jsonString(job.stderrText);
     }
-    out << "}";
-    return out.str();
+    out += "}";
+    return out;
 }
 
 bool JobStore::writeDurable(const std::string& path, const std::string& content) const {
@@ -155,13 +175,18 @@ bool JobStore::loadRecordLocked(const std::string& path, JobRecord& out) const {
     std::string content;
     if (!nevaarize::stdio_io::readFile(path, content)) return false;
     std::unordered_map<std::string, std::string> fields;
-    std::istringstream input(content);
-    std::string line;
-    while (std::getline(input, line)) {
+    size_t pos = 0;
+    while (pos <= content.size()) {
+        size_t end = content.find('\n', pos);
+        if (end == std::string::npos) end = content.size();
+        std::string line = content.substr(pos, end - pos);
         if (!line.empty() && line.back() == '\r') line.pop_back();
         size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        fields[line.substr(0, eq)] = line.substr(eq + 1);
+        if (eq != std::string::npos) {
+            fields[line.substr(0, eq)] = line.substr(eq + 1);
+        }
+        if (end == content.size()) break;
+        pos = end + 1;
     }
     auto textField = [&](const char* key, std::string& target, bool decoded) -> bool {
         auto it = fields.find(key);

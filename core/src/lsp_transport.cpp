@@ -1,6 +1,7 @@
 #include "lsp_transport.hpp"
 
 #include <cerrno>
+#include "numeric_text.hpp"
 #include <cctype>
 #include <cstddef>
 #include <string>
@@ -139,7 +140,7 @@ ReadStatus readFramedMessage(std::string& message, std::string& error) {
 }
 
 bool writeFramedMessage(const std::string& message) {
-    std::string frame = "Content-Length: " + std::to_string(message.size()) + "\r\n\r\n" + message;
+    std::string frame = "Content-Length: " + nevaarize::formatDecimal(message.size()) + "\r\n\r\n" + message;
     size_t offset = 0;
     while (offset < frame.size()) {
         ssize_t count = ::write(STDOUT_FILENO, frame.data() + offset, frame.size() - offset);

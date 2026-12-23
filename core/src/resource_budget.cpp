@@ -6,6 +6,7 @@
  */
 
 #include "resource_budget.hpp"
+#include "numeric_text.hpp"
 #include "resource_env.hpp"
 
 #include <algorithm>
@@ -63,12 +64,11 @@ bool smartLimitsEnabled() {
 uint64_t refreshIntervalMs() {
     const char* raw = std::getenv("NEVAARIZE_RESOURCE_REFRESH_MS");
     if (!raw || !*raw) return 500;
-    char* end = nullptr;
-    unsigned long long parsed = std::strtoull(raw, &end, 10);
-    if (end == raw || *end != '\0') return 500;
+    uint64_t parsed = 0;
+    if (!nevaarize::parseUnsignedDecimal(raw, parsed)) return 500;
     if (parsed < 10) parsed = 10;
     if (parsed > 60000) parsed = 60000;
-    return static_cast<uint64_t>(parsed);
+    return parsed;
 }
 
 size_t envOverride(const char* name, size_t fallback, bool& overridden) {
@@ -412,16 +412,25 @@ void logResourceBudgetIfEnabled() {
         case ResourceSource::CgroupV1: source = "cgroup_v1"; break;
         default: break;
     }
-    std::fprintf(stderr,
-        "[resource] source=%s smart=%d stale=%d memoryLimit=%zu memoryAvailable=%zu "
-        "ownRss=%zu gc=%zu connections=%zu body=%zu activeBody=%zu workers=%zu "
-        "queue=%zu bufferMax=%zu bufferTotal=%zu handles=%zu "
-        "memoryPressure10=%.2f cpuPressure10=%.2f\n",
-        source, status.smartEnabled ? 1 : 0, status.stale ? 1 : 0,
-        status.memoryLimitBytes, status.memoryAvailableBytes, status.ownRssBytes,
-        status.gcHeapBytes, status.httpMaxConnections, status.httpMaxBodyBytes,
-        status.httpActiveBodyBytes, status.httpWorkers, status.asyncQueueLimit,
-        status.bufferMaxBytes, status.bufferMaxTotalBytes, status.maxHandleLimit,
-        status.memoryPressure10, status.cpuPressure10);
+    std::string line = "[resource] source=";
+    line += source;
+    line += " smart=" + nevaarize::formatInt64Decimal(status.smartEnabled ? 1 : 0);
+    line += " stale=" + nevaarize::formatInt64Decimal(status.stale ? 1 : 0);
+    line += " memoryLimit=" + nevaarize::formatUint64Decimal(status.memoryLimitBytes);
+    line += " memoryAvailable=" + nevaarize::formatUint64Decimal(status.memoryAvailableBytes);
+    line += " ownRss=" + nevaarize::formatUint64Decimal(status.ownRssBytes);
+    line += " gc=" + nevaarize::formatUint64Decimal(status.gcHeapBytes);
+    line += " connections=" + nevaarize::formatUint64Decimal(status.httpMaxConnections);
+    line += " body=" + nevaarize::formatUint64Decimal(status.httpMaxBodyBytes);
+    line += " activeBody=" + nevaarize::formatUint64Decimal(status.httpActiveBodyBytes);
+    line += " workers=" + nevaarize::formatUint64Decimal(status.httpWorkers);
+    line += " queue=" + nevaarize::formatUint64Decimal(status.asyncQueueLimit);
+    line += " bufferMax=" + nevaarize::formatUint64Decimal(status.bufferMaxBytes);
+    line += " bufferTotal=" + nevaarize::formatUint64Decimal(status.bufferMaxTotalBytes);
+    line += " handles=" + nevaarize::formatUint64Decimal(status.maxHandleLimit);
+    line += " memoryPressure10=" + nevaarize::formatDoubleFixedDecimal(status.memoryPressure10, 2);
+    line += " cpuPressure10=" + nevaarize::formatDoubleFixedDecimal(status.cpuPressure10, 2);
+    line += "\n";
+    std::fwrite(line.data(), 1, line.size(), stderr);
 }
 } // namespace nevaarize

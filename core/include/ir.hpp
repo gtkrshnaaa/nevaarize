@@ -12,6 +12,7 @@
 #define NEVAARIZE_IR_HPP
 
 #include "value.hpp"
+#include "numeric_text.hpp"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -144,7 +145,7 @@ struct IRFunction {
 
     IRIndex addBlock(const std::string& label = "") {
         IRIndex idx = static_cast<IRIndex>(blocks.size());
-        blocks.emplace_back(label.empty() ? "bb" + std::to_string(idx) : label);
+        blocks.emplace_back(label.empty() ? "bb" + nevaarize::formatDecimal(idx) : label);
         return idx;
     }
 

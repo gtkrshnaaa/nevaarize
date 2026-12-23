@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include "numeric_text.hpp"
 #include <string_view>
 #include <type_traits>
 
@@ -96,17 +97,9 @@ public:
 
     template <std::floating_point T>
     Stream& operator<<(T value) {
-        char buffer[64];
-        int length = 0;
-        if constexpr (std::same_as<T, long double>) {
-            length = std::snprintf(buffer, sizeof(buffer), "%Lg", value);
-        } else {
-            length = std::snprintf(buffer, sizeof(buffer), "%g", static_cast<double>(value));
-        }
-        if (length > 0) {
-            write(buffer, static_cast<size_t>(length < static_cast<int>(sizeof(buffer))
-                ? length : static_cast<int>(sizeof(buffer)) - 1));
-        }
+        std::string formatted = nevaarize::formatDoubleGeneralDecimal(
+            static_cast<double>(value), 6);
+        if (!formatted.empty()) write(formatted.data(), formatted.size());
         return *this;
     }
 

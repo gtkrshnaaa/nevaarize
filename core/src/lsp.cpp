@@ -1,5 +1,6 @@
 #include "lsp.hpp"
 #include "lsp_protocol.hpp"
+#include "numeric_text.hpp"
 #include "lsp_transport.hpp"
 #include "json.hpp"
 
@@ -39,8 +40,8 @@ std::string idToJson(const Value& message, bool& hasId) {
     hasId = true;
     if (id->isNil()) return "null";
     if (id->isBool()) return id->boolVal ? "true" : "false";
-    if (id->isInt()) return std::to_string(id->intVal);
-    if (id->isFloat()) return std::to_string(id->floatVal);
+    if (id->isInt()) return nevaarize::formatDecimal(id->intVal);
+    if (id->isFloat()) return nevaarize::formatDecimal(id->floatVal);
     if (id->isString() && id->stringVal) return jsonQuote(*id->stringVal);
     return "null";
 }
@@ -53,7 +54,7 @@ bool sendResult(const std::string& id, const std::string& result) {
 bool sendError(const std::string& id, int64_t code, const std::string& message) {
     return writeFramedMessage(
         "{\"jsonrpc\":\"2.0\",\"id\":" + id +
-        ",\"error\":{\"code\":" + std::to_string(code) +
+        ",\"error\":{\"code\":" + nevaarize::formatDecimal(code) +
         ",\"message\":" + jsonQuote(message) + "}}");
 }
 

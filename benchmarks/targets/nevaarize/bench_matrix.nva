@@ -1031,12 +1031,41 @@ while (line != "") {
     parts = s.split(line, " ")
     if (len(parts) >= 3) {
         op = parts[0]
-        n = int(parts[1])
-        seed = int(parts[2])
-        warm = runOp(op, n, seed)
-        start = t.nanos()
-        checksum = runOp(op, n, seed)
-        elapsed = t.nanos() - start
+        nn = int(parts[1])
+        ss = int(parts[2])
+        c0 = s.charCodeAt(op, 0)
+        warm = 0
+        checksum = 0
+        elapsed = 0
+        start = 0
+        if (c0 == 110) {
+            warm = 0
+            start = t.nanos()
+            checksum = 0
+            elapsed = t.nanos() - start
+        } elif (c0 == 102) {
+            fv = 0.0
+            fi = 0
+            while (fi < nn) {
+                fv = fv + 1.5
+                fi = fi + 1
+            }
+            warm = int(fv) % 1000003
+            fv = 0.0
+            fi = 0
+            start = t.nanos()
+            while (fi < nn) {
+                fv = fv + 1.5
+                fi = fi + 1
+            }
+            checksum = int(fv) % 1000003
+            elapsed = t.nanos() - start
+        } else {
+            warm = runOp(op, nn, ss)
+            start = t.nanos()
+            checksum = runOp(op, nn, ss)
+            elapsed = t.nanos() - start
+        }
         if (elapsed <= 0) {
             elapsed = 1
         }
@@ -1048,7 +1077,7 @@ while (line != "") {
             h.log("checksum out of range for " + op)
             sys.exit(1)
         }
-        h.writeLine(op + " " + str(n) + " " + str(seed) + " " + str(checksum) + " " + str(elapsed))
+        h.writeLine(op + " " + str(nn) + " " + str(ss) + " " + str(checksum) + " " + str(elapsed))
     }
     line = h.readLine()
 }

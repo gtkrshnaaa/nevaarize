@@ -1,5 +1,6 @@
 #include "jit_internal.hpp"
 #include "console.hpp"
+#include "numeric_text.hpp"
 #include "job_store.hpp"
 #include "stdio_io.hpp"
 #include "path_util.hpp"
@@ -1045,7 +1046,7 @@ extern "C" int64_t jit_buffer_append(int64_t handle, void* strPtr) {
 
 extern "C" int64_t jit_buffer_appendInt(int64_t handle, int64_t value) {
     JITExecutionGuard guard;
-    std::string text = std::to_string(value);
+    std::string text = nevaarize::formatDecimal(value);
     return nevaarize::stdlib::BufferManager::instance().appendBytes(handle, text.data(), text.size());
 }
 
@@ -2280,7 +2281,86 @@ static void nva_sort_i32_le32_avx2(int32_t* dst, int64_t n) {
     for (i = 0; i < n; ++i) dst[i] = tmp[i];
     _mm256_zeroupper();
 }
+#endif
 
+#if defined(__x86_64__) || defined(_M_X64)
+template <int K, int J>
+__attribute__((target("avx2"), always_inline))
+static inline void nva_bitonic_stage64(__m256i (&v)[8]) {
+    if constexpr (J >= 8) {
+        constexpr int stride = J / 8;
+        #pragma clang loop unroll(full)
+        for (int g = 0; g < 8; ++g) {
+            if ((g & stride) != 0) continue;
+            constexpr bool dummy = true;
+            (void)dummy;
+            int h = g | stride;
+            bool asc = ((g * 8) & K) == 0;
+            __m256i a = v[g];
+            __m256i b = v[h];
+            if (asc) {
+                v[g] = _mm256_min_epi32(a, b);
+                v[h] = _mm256_max_epi32(a, b);
+            } else {
+                v[g] = _mm256_max_epi32(a, b);
+                v[h] = _mm256_min_epi32(a, b);
+            }
+        }
+    } else {
+        __m256i idx1 = _mm256_setr_epi32(1, 0, 3, 2, 5, 4, 7, 6);
+        __m256i idx2 = _mm256_setr_epi32(2, 3, 0, 1, 6, 7, 4, 5);
+        __m256i idx4 = _mm256_setr_epi32(4, 5, 6, 7, 0, 1, 2, 3);
+        __m256i lower1 = _mm256_setr_epi32(-1, 0, -1, 0, -1, 0, -1, 0);
+        __m256i lower2 = _mm256_setr_epi32(-1, -1, 0, 0, -1, -1, 0, 0);
+        __m256i lower4 = _mm256_setr_epi32(-1, -1, -1, -1, 0, 0, 0, 0);
+        __m256i allAsc = _mm256_set1_epi32(-1);
+        __m256i allDesc = _mm256_setzero_si256();
+        __m256i byBit1 = _mm256_setr_epi32(-1, -1, 0, 0, -1, -1, 0, 0);
+        __m256i byBit2 = _mm256_setr_epi32(-1, -1, -1, -1, 0, 0, 0, 0);
+        #pragma clang loop unroll(full)
+        for (int g = 0; g < 8; ++g) {
+            __m256i partnerIdx = J == 1 ? idx1 : (J == 2 ? idx2 : idx4);
+            __m256i lowerMask = J == 1 ? lower1 : (J == 2 ? lower2 : lower4);
+            __m256i ascMask;
+            if constexpr (K >= 8) {
+                ascMask = (((g * 8) & K) == 0) ? allAsc : allDesc;
+            } else if constexpr (K == 4) {
+                ascMask = byBit2;
+            } else {
+                ascMask = byBit1;
+            }
+            v[g] = nva_bitonic_within(v[g], partnerIdx, lowerMask, ascMask);
+        }
+    }
+}
+
+__attribute__((target("avx2")))
+static void nva_sort_i32_le64_avx2(int32_t* dst, int64_t n) {
+    alignas(32) int32_t tmp[64];
+    int64_t i = 0;
+    for (; i < n; ++i) tmp[i] = dst[i];
+    for (; i < 64; ++i) tmp[i] = INT_MAX;
+    __m256i v[8];
+    for (int g = 0; g < 8; ++g) {
+        v[g] = _mm256_load_si256(reinterpret_cast<const __m256i*>(tmp + g * 8));
+    }
+    nva_bitonic_stage64<2, 1>(v);
+    nva_bitonic_stage64<4, 2>(v); nva_bitonic_stage64<4, 1>(v);
+    nva_bitonic_stage64<8, 4>(v); nva_bitonic_stage64<8, 2>(v); nva_bitonic_stage64<8, 1>(v);
+    nva_bitonic_stage64<16, 8>(v); nva_bitonic_stage64<16, 4>(v);
+    nva_bitonic_stage64<16, 2>(v); nva_bitonic_stage64<16, 1>(v);
+    nva_bitonic_stage64<32, 16>(v); nva_bitonic_stage64<32, 8>(v);
+    nva_bitonic_stage64<32, 4>(v); nva_bitonic_stage64<32, 2>(v);
+    nva_bitonic_stage64<32, 1>(v);
+    nva_bitonic_stage64<64, 32>(v); nva_bitonic_stage64<64, 16>(v);
+    nva_bitonic_stage64<64, 8>(v); nva_bitonic_stage64<64, 4>(v);
+    nva_bitonic_stage64<64, 2>(v); nva_bitonic_stage64<64, 1>(v);
+    for (int g = 0; g < 8; ++g) {
+        _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + g * 8), v[g]);
+    }
+    for (i = 0; i < n; ++i) dst[i] = tmp[i];
+    _mm256_zeroupper();
+}
 #endif
 
 extern "C" void* jit_array_sort(void* arrPtr) {
@@ -2290,22 +2370,27 @@ extern "C" void* jit_array_sort(void* arrPtr) {
     if (n <= 1) return arrPtr;
     if (arr->elemType == JIT_ARRAY_PACKED_INT) {
         int32_t* dst = reinterpret_cast<int32_t*>(arr->data);
-        if (n <= 32) {
+        if (n <= 64) {
 #if defined(__x86_64__) || defined(_M_X64)
             if (nevaarize::hasSIMD(nevaarize::SIMDLevel::AVX2)) {
-                nva_sort_i32_le32_avx2(dst, n);
+                if (n <= 32) nva_sort_i32_le32_avx2(dst, n);
+                else nva_sort_i32_le64_avx2(dst, n);
                 return arrPtr;
             }
 #endif
-            for (int64_t i = 1; i < n; ++i) {
-                int32_t key = dst[i];
-                int32_t* hole = dst + i;
-                const int32_t* begin = dst;
-                while (hole > begin && hole[-1] > key) {
-                    *hole = hole[-1];
-                    --hole;
+            if (n <= 32) {
+                for (int64_t i = 1; i < n; ++i) {
+                    int32_t key = dst[i];
+                    int32_t* hole = dst + i;
+                    const int32_t* begin = dst;
+                    while (hole > begin && hole[-1] > key) {
+                        *hole = hole[-1];
+                        --hole;
+                    }
+                    *hole = key;
                 }
-                *hole = key;
+            } else {
+                std::sort(dst, dst + n);
             }
         } else {
             std::sort(dst, dst + n);
@@ -2919,18 +3004,16 @@ static void appendJsonFloat(Out& out, double value) {
         out += "null";
         return;
     }
-    char number[64];
-    int length = std::snprintf(number, sizeof(number), "%.17g", value);
-    if (length <= 0) {
+    std::string numberText = nevaarize::formatDoubleGeneralDecimal(value, 17);
+    if (numberText.empty()) {
         out += "null";
         return;
     }
-    size_t actualLength = static_cast<size_t>(length < static_cast<int>(sizeof(number))
-        ? length : static_cast<int>(sizeof(number)) - 1);
-    out.append(number, actualLength);
+    out += numberText;
+    const size_t actualLength = numberText.size();
     bool plain = true;
     for (size_t i = 0; i < actualLength; ++i) {
-        if (number[i] == '.' || number[i] == 'e' || number[i] == 'E') {
+        if (numberText[i] == '.' || numberText[i] == 'e' || numberText[i] == 'E') {
             plain = false;
             break;
         }
@@ -5487,7 +5570,7 @@ static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64
                         res.body.assign(bodyData ? bodyData : "", bodyLength);
                         res.headers.setUnchecked("Content-Type", jsonBody ? "application/json" : "text/plain");
                     } else if (ret.type == 0) {
-                        res.setText(std::to_string(ret.val));
+                        res.setText(nevaarize::formatDecimal(ret.val));
                     } else if (ret.type == 1) {
                         double d = 0.0;
                         std::memcpy(&d, &ret.val, sizeof(double));

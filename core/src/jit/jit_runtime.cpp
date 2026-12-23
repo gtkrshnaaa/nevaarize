@@ -1,5 +1,7 @@
 #include "jit_internal.hpp"
+#include "thread_stack.hpp"
 #include "vectorOps.hpp"
+#include "numeric_text.hpp"
 #include "console.hpp"
 #include "stdio_io.hpp"
 #include <algorithm>
@@ -27,26 +29,22 @@ void jit_init_thread_stack_bounds() {
         jit_dynamic_max_depth = JIT_DEFAULT_MAX_CALL_DEPTH;
     }
     jit_stack_limit_low = 0;
-    pthread_attr_t attr;
-    if (pthread_getattr_np(pthread_self(), &attr) == 0) {
-        void* stackAddr = nullptr;
-        size_t stackSize = 0;
-        if (pthread_attr_getstack(&attr, &stackAddr, &stackSize) == 0 && stackAddr != nullptr && stackSize > 0) {
+    void* stackAddr = nullptr;
+    size_t stackSize = 0;
+    if (nevaarize::queryCurrentThreadStack(stackAddr, stackSize) && stackAddr != nullptr && stackSize > 0) {
 #if defined(__SANITIZE_ADDRESS__)
-            constexpr size_t kSafetyMargin = 512 * 1024;
-            constexpr size_t kFrameEstimate = 512;
+        constexpr size_t kSafetyMargin = 512 * 1024;
+        constexpr size_t kFrameEstimate = 512;
 #else
-            constexpr size_t kSafetyMargin = 256 * 1024;
-            constexpr size_t kFrameEstimate = 256;
+        constexpr size_t kSafetyMargin = 256 * 1024;
+        constexpr size_t kFrameEstimate = 256;
 #endif
-            uintptr_t low = reinterpret_cast<uintptr_t>(stackAddr);
-            size_t usable = stackSize > kSafetyMargin ? (stackSize - kSafetyMargin) : (stackSize / 2);
-            jit_stack_limit_low = low + (stackSize > kSafetyMargin ? kSafetyMargin : (stackSize / 2));
-            if (configuredDepth == 0) {
-                jit_dynamic_max_depth = static_cast<int64_t>(std::max<size_t>(1, usable / kFrameEstimate));
-            }
+        uintptr_t low = reinterpret_cast<uintptr_t>(stackAddr);
+        size_t usable = stackSize > kSafetyMargin ? (stackSize - kSafetyMargin) : (stackSize / 2);
+        jit_stack_limit_low = low + (stackSize > kSafetyMargin ? kSafetyMargin : (stackSize / 2));
+        if (configuredDepth == 0) {
+            jit_dynamic_max_depth = static_cast<int64_t>(std::max<size_t>(1, usable / kFrameEstimate));
         }
-        pthread_attr_destroy(&attr);
     }
 }
 
@@ -513,7 +511,7 @@ static void appendTypedText(int64_t val, int64_t type, std::string& out, int dep
     }
     switch (type) {
         case 0:
-            out += std::to_string(val);
+            out += nevaarize::formatDecimal(val);
             return;
         case 1: {
             double d = 0.0;
@@ -601,7 +599,7 @@ static void appendTypedText(int64_t val, int64_t type, std::string& out, int dep
             return;
         }
         default:
-            out += std::to_string(val);
+            out += nevaarize::formatDecimal(val);
             return;
     }
 }
@@ -639,13 +637,11 @@ extern "C" JITValueResult jit_value_to_int(int64_t val, int64_t type) {
                 break;
             }
             std::string text(data, length);
-            errno = 0;
-            char* end = nullptr;
-            long long parsed = std::strtoll(text.c_str(), &end, 10);
-            if (errno == ERANGE || end == text.c_str() || end != text.c_str() + text.size()) {
+            int64_t parsed = 0;
+            if (!nevaarize::parseSignedDecimal(text, parsed)) {
                 error = "Invalid integer string";
             } else {
-                result = static_cast<int64_t>(parsed);
+                result = parsed;
             }
             break;
         }
@@ -2493,13 +2489,17 @@ static void jitBuildTextPart(int64_t val, int64_t type, JitTextPart& part) {
     } else if (type == 1) {
         double d;
         std::memcpy(&d, &val, sizeof(double));
-        written = std::snprintf(part.local, sizeof(part.local), "%.*g", 6, d);
+        std::string formatted = nevaarize::formatDoubleGeneralDecimal(d, 6);
+        written = static_cast<int>(formatted.copy(part.local, sizeof(part.local) - 1));
     } else if (type == 5) {
-        written = std::snprintf(part.local, sizeof(part.local), "[Array at %lld]", static_cast<long long>(val));
+        std::string formatted = "[Array at " + nevaarize::formatInt64Decimal(val) + "]";
+        written = static_cast<int>(formatted.copy(part.local, sizeof(part.local) - 1));
     } else if (type == 6) {
-        written = std::snprintf(part.local, sizeof(part.local), "[Map at %lld]", static_cast<long long>(val));
+        std::string formatted = "[Map at " + nevaarize::formatInt64Decimal(val) + "]";
+        written = static_cast<int>(formatted.copy(part.local, sizeof(part.local) - 1));
     } else {
-        written = std::snprintf(part.local, sizeof(part.local), "%lld", static_cast<long long>(val));
+        std::string formatted = nevaarize::formatInt64Decimal(val);
+        written = static_cast<int>(formatted.copy(part.local, sizeof(part.local) - 1));
     }
     if (written < 0) written = 0;
     if (written >= static_cast<int>(sizeof(part.local))) written = static_cast<int>(sizeof(part.local)) - 1;
@@ -3034,7 +3034,7 @@ static JITTaskResult executeAsyncWorker(const std::shared_ptr<JITTask>& task,
                 reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
             result.errorMsg = std::string(s->data, s->length);
         } else if (result.errorMsg.empty()) {
-            result.errorMsg = "Task threw exception: " + std::to_string(current_exception_val);
+            result.errorMsg = "Task threw exception: " + nevaarize::formatDecimal(current_exception_val);
         }
     }
     current_async_task_env = nullptr;

@@ -15,6 +15,7 @@
 #include "codeGen.hpp"
 #include "value.hpp"
 #include "gc.hpp"
+#include "lazySource.hpp"
 #include <functional>
 #include <memory>
 #include <unordered_map>
@@ -26,6 +27,11 @@ namespace nevaarize {
  * Compiled function type.
  */
 using CompiledFunc = int64_t (*)();
+
+struct JITLazyResult {
+    int64_t value;
+    int64_t type;
+};
 
 /**
  * Variable location in compiled code.
@@ -83,6 +89,10 @@ public:
      * Set the source file directory for resolving relative import paths.
      */
     void setSourceDir(const std::string& dir) { sourceDir = dir; }
+
+    void setLazyFunctions(std::vector<LazyFunctionSpec> specs);
+
+    JITLazyResult invokeLazy(int64_t fnId, void* argsBuf, int64_t argCount);
 
     /**
      * Check if a loop can be compiled directly.
@@ -153,6 +163,12 @@ private:
         bool isAsync = false;
         bool queued = false;
         bool scalarOnly = false;
+        bool isLazy = false;
+        int lazyIndex = -1;
+        bool lazyGlobalsCaptured = false;
+        size_t lazyTrampolineOffset = 0;
+        size_t lazyHandlerOffset = 0;
+        uint64_t* lazySlot = nullptr;
         const AST* sourceAST = nullptr;  // Which AST contains this function (nullptr = currentAST)
         std::string modulePrefix;
         std::vector<size_t> callPatches; // rel32 CALL offsets for standalone calls
@@ -177,6 +193,16 @@ private:
     bool allowFloatReassociation = false;
     std::string currentModulePrefix;
     void* mainFrameRbp = nullptr;
+    std::vector<LazyFunctionSpec> lazySpecs;
+    std::vector<std::string> lazyFunctionNames;
+    std::vector<std::unique_ptr<uint64_t>> lazySlotStorage;
+    std::vector<std::unique_ptr<AST>> lazyAstStorage;
+    std::vector<std::unique_ptr<ExecutableMemory>> lazyImages;
+    uint8_t* currentEmitBase = nullptr;
+    bool compilingLazyBatch = false;
+    bool lazyBatchBuilt = false;
+    void ensureLazyTrampoline(const std::string& funcName, FuncInfo& info);
+    void ensureLazyBatchBuilt();
     
     // Struct storage
     struct StructInfo {
@@ -290,6 +316,8 @@ private:
     bool isStaticIntFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) const;
     std::unordered_map<std::string, bool> scalarFunctionCache;
     JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType, bool needSafepoint = true);
+    bool emitRuntimeCall(CodeBuffer& buf, uint64_t fnPtr);
+    void emitCallAddress(CodeBuffer& buf, uint64_t fnPtr);
     
     // Native function call emission
     void emitPrintInt(X64Reg valueReg);

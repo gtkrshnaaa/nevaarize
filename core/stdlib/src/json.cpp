@@ -6,6 +6,7 @@
  */
 
 #include "json.hpp"
+#include "numeric_text.hpp"
 #include "harness.hpp"
 #include "runtime_policy.hpp"
 #include "stdio_io.hpp"
@@ -31,7 +32,7 @@ inline size_t maxJSONBytes() { return nevaarize::maxJsonBytesLimit(); }
 inline size_t maxJSONDepth() { return nevaarize::maxJsonDepthLimit(); }
 
 void setError(size_t pos, const std::string& message) {
-    lastError = "JSON error at byte " + std::to_string(pos) + ": " + message;
+    lastError = "JSON error at byte " + nevaarize::formatDecimal(pos) + ": " + message;
 }
 
 bool isValidUtf8(const unsigned char* data, size_t len) {
@@ -755,20 +756,23 @@ static Value scanTokenInternal(const std::string& source, size_t offset, bool at
             return makeTokenMap("incomplete", start, i, start, Value::nil());
         }
         std::string number = source.substr(start, i - start);
-        try {
-            if (isFloat) {
-                size_t consumed = 0;
-                double value = std::stod(number, &consumed);
-                if (consumed != number.size() || !std::isfinite(value)) {
-                    return makeTokenMap("invalid", start, i, i, Value::nil(), "invalid floating point number");
-                }
-                return makeTokenMap("number", start, i, i, Value::fromFloat(value));
+        if (isFloat) {
+            double value = 0.0;
+            bool outOfRange = false;
+            if (!nevaarize::parseDoubleDecimal(number, value, outOfRange)) {
+                return makeTokenMap("invalid", start, i, i, Value::nil(),
+                                    outOfRange ? "number out of range" : "invalid floating point number");
             }
-            long long value = std::stoll(number, nullptr, 10);
-            return makeTokenMap("number", start, i, i, Value::fromInt(static_cast<int64_t>(value)));
-        } catch (...) {
+            if (!std::isfinite(value)) {
+                return makeTokenMap("invalid", start, i, i, Value::nil(), "invalid floating point number");
+            }
+            return makeTokenMap("number", start, i, i, Value::fromFloat(value));
+        }
+        int64_t value = 0;
+        if (!nevaarize::parseSignedDecimal(number, value)) {
             return makeTokenMap("invalid", start, i, i, Value::nil(), "number out of range");
         }
+        return makeTokenMap("number", start, i, i, Value::fromInt(value));
     }
     std::string lit;
     if (c == 't') lit = "true";
@@ -907,7 +911,7 @@ public:
                     ? *errValue.stringVal
                     : "invalid token";
                 if (errValue.isString() && errValue.stringVal && !errValue.stringVal->empty()) {
-                    state.error = "JSON error at byte " + std::to_string(nextValue.intVal) + ": " + *errValue.stringVal;
+                    state.error = "JSON error at byte " + nevaarize::formatDecimal(nextValue.intVal) + ": " + *errValue.stringVal;
                 }
                 return -1;
             }

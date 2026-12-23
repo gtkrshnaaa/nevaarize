@@ -139,6 +139,8 @@ extern thread_local int64_t current_exception_type;
 extern thread_local jmp_buf* current_async_task_env;
 extern thread_local nevaarize::GarbageCollector jitGC;
 
+extern "C" nevaarize::JITLazyResult jit_lazy_invoke(int64_t fnId, void* argsBuf, int64_t argCount);
+
 extern std::string jit_csv_source_dir;
 extern std::string jit_json_source_dir;
 extern std::string jit_claw_source_dir;

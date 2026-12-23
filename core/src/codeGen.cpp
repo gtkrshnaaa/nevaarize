@@ -12,6 +12,9 @@
 #ifdef __linux__
 #include <sys/mman.h>
 #include <cstring>
+#if defined(__x86_64__) && !defined(MAP_32BIT)
+#define MAP_32BIT 0x40
+#endif
 #elif defined(_WIN32)
 #include <windows.h>
 #endif
@@ -371,13 +374,25 @@ void CodeGenerator::emitNop() {
 }
 
 // Executable memory implementation
+static void* nvaMapExecutableMemory(size_t sz) {
+#ifdef __linux__
+    int mapFlags = MAP_PRIVATE | MAP_ANONYMOUS;
+#if defined(__x86_64__) && defined(MAP_32BIT)
+    int lowFlags = mapFlags | MAP_32BIT;
+    void* low = mmap(nullptr, sz, PROT_READ | PROT_WRITE, lowFlags, -1, 0);
+    if (low != MAP_FAILED) return low;
+#endif
+    void* any = mmap(nullptr, sz, PROT_READ | PROT_WRITE, mapFlags, -1, 0);
+    return any == MAP_FAILED ? nullptr : any;
+#else
+    (void)sz;
+    return nullptr;
+#endif
+}
+
 ExecutableMemory::ExecutableMemory(size_t sz) : memory(nullptr), size(sz) {
 #ifdef __linux__
-    memory = mmap(nullptr, sz, PROT_READ | PROT_WRITE, 
-                  MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (memory == MAP_FAILED) {
-        memory = nullptr;
-    }
+    memory = nvaMapExecutableMemory(sz);
 #elif defined(_WIN32)
     memory = VirtualAlloc(nullptr, sz, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 #endif
@@ -400,9 +415,8 @@ bool ExecutableMemory::write(const uint8_t* data, size_t dataSize) {
         size_t newSize = ((dataSize * 2) + 4095) & ~static_cast<size_t>(4095);
         if (newSize < dataSize) return false;
 #ifdef __linux__
-        void* newMemory = mmap(nullptr, newSize, PROT_READ | PROT_WRITE,
-                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (newMemory == MAP_FAILED) return false;
+        void* newMemory = nvaMapExecutableMemory(newSize);
+        if (!newMemory) return false;
         munmap(memory, size);
         memory = newMemory;
         size = newSize;

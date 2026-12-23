@@ -9,6 +9,7 @@
  */
 
 #include "model.hpp"
+#include "numeric_text.hpp"
 #include "console.hpp"
 #include "stdio_io.hpp"
 #include <cmath>
@@ -380,7 +381,7 @@ void Model::train(const std::vector<std::vector<float>>& xData,
         float accuracy = static_cast<float>(correct) / xData.size() * 100.0f;
         
         if (verbose && (e == 0 || (e + 1) % 10 == 0 || e == epochs - 1)) {
-            std::string epochText = std::to_string(e + 1);
+            std::string epochText = nevaarize::formatDecimal(e + 1);
             if (epochText.size() < 4) epochText.insert(0, 4 - epochText.size(), ' ');
             nevaarize::console::out << "Epoch " << epochText
                 << " | Loss: " << nevaarize::stdio_io::formatDoubleFixed(avgLoss, 4)

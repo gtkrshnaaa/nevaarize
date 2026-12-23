@@ -1,5 +1,6 @@
 #include "http_client.hpp"
 #include "http_client_pool.hpp"
+#include "numeric_text.hpp"
 #include "resolver.hpp"
 #include "runtime_policy.hpp"
 
@@ -180,7 +181,7 @@ bool parseHttpUrl(const std::string& url, ParsedUrl& out, std::string& error) {
     out.path = target;
     bool ipv6Literal = host.find(':') != std::string::npos;
     out.hostHeader = ipv6Literal ? "[" + host + "]" : host;
-    if (port != 80) out.hostHeader += ":" + std::to_string(port);
+    if (port != 80) out.hostHeader += ":" + nevaarize::formatDecimal(port);
     return true;
 }
 
@@ -697,7 +698,7 @@ HTTPClientResponse httpClientRequest(
             request += "Content-Type: application/json\r\n";
         }
         request += "Content-Length: ";
-        request += std::to_string(body.size());
+        request += nevaarize::formatDecimal(body.size());
         request += "\r\n";
     }
     request += poolingEnabled ? "Connection: keep-alive\r\n\r\n"
@@ -710,7 +711,7 @@ HTTPClientResponse httpClientRequest(
     const bool idempotentRequest = requestMethod == "GET" || requestMethod == "HEAD" ||
         requestMethod == "OPTIONS" || requestMethod == "TRACE" ||
         requestMethod == "PUT" || requestMethod == "DELETE";
-    const std::string poolKey = lowerAscii(parsed.host) + '\x1f' + std::to_string(parsed.port);
+    const std::string poolKey = lowerAscii(parsed.host) + '\x1f' + nevaarize::formatDecimal(parsed.port);
 
     std::vector<ResolvedEndpoint> endpoints;
     bool endpointsResolved = false;

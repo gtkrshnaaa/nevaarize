@@ -12,6 +12,7 @@
 #define NEVAARIZE_RUNTIME_POLICY_HPP
 
 #include <cstddef>
+#include "numeric_text.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -40,11 +41,13 @@ inline size_t cgroupMemoryLimitBytes() {
             char* read = std::fgets(line, static_cast<int>(sizeof(line)), file);
             std::fclose(file);
             if (!read) continue;
-            char* begin = line;
+            const char* begin = line;
             while (*begin == ' ' || *begin == '\t') ++begin;
-            char* end = nullptr;
-            unsigned long long value = std::strtoull(begin, &end, 10);
+            const char* end = begin;
+            while (*end >= '0' && *end <= '9') ++end;
             if (end == begin) continue;
+            uint64_t value = 0;
+            if (!nevaarize::parseUnsignedDecimal(std::string_view(begin, static_cast<size_t>(end - begin)), value)) continue;
             while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') ++end;
             if (*end != '\0' || value == 0) continue;
             if (value > (1ull << 55)) continue;

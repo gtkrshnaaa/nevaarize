@@ -1,6 +1,7 @@
 #include "lsp_protocol.hpp"
 
 #include "grammar.hpp"
+#include "numeric_text.hpp"
 
 #include <cctype>
 #include <cstdint>
@@ -111,12 +112,12 @@ std::string buildPublishDiagnostics(const std::string& uri, const std::string& s
         if (line < 0) line = 0;
         if (column < 0) column = 0;
         std::string range =
-            "{\"start\":{\"line\":" + std::to_string(line) +
-            ",\"character\":" + std::to_string(column) +
-            "},\"end\":{\"line\":" + std::to_string(line) +
-            ",\"character\":" + std::to_string(column + 1) + "}}";
+            "{\"start\":{\"line\":" + nevaarize::formatDecimal(line) +
+            ",\"character\":" + nevaarize::formatDecimal(column) +
+            "},\"end\":{\"line\":" + nevaarize::formatDecimal(line) +
+            ",\"character\":" + nevaarize::formatDecimal(column + 1) + "}}";
         diagnostics += "{\"range\":" + range +
-            ",\"severity\":" + std::to_string(severityNumber(diagnostic.level)) +
+            ",\"severity\":" + nevaarize::formatDecimal(severityNumber(diagnostic.level)) +
             ",\"code\":" + jsonQuote(diagnostic.ruleId) +
             ",\"source\":\"nevaarize\",\"message\":" + jsonQuote(message) + "}";
     }

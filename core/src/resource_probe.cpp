@@ -6,6 +6,7 @@
  */
 
 #include "resource_probe.hpp"
+#include "numeric_text.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -140,15 +141,17 @@ bool readKeyValueFile(const std::string& path, const char* key, unsigned long lo
         if (std::strncmp(buffer, key, keyLength) != 0) continue;
         const char* cursor = buffer + keyLength;
         while (*cursor == ' ' || *cursor == '\t') ++cursor;
-        char* end = nullptr;
-        unsigned long long parsed = std::strtoull(cursor, &end, 10);
-        if (end == cursor) continue;
-        while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') ++end;
-        if (end[0] == 'k' && end[1] == 'B') {
-            end += 2;
-            while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') ++end;
+        const char* numStart = cursor;
+        while (*cursor >= '0' && *cursor <= '9') ++cursor;
+        if (cursor == numStart) continue;
+        uint64_t parsed = 0;
+        if (!nevaarize::parseUnsignedDecimal(std::string_view(numStart, static_cast<size_t>(cursor - numStart)), parsed)) continue;
+        while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r') ++cursor;
+        if (cursor[0] == 'k' && cursor[1] == 'B') {
+            cursor += 2;
+            while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r') ++cursor;
         }
-        if (*end != '\0') continue;
+        if (*cursor != '\0') continue;
         value = parsed;
         found = true;
         break;
@@ -176,9 +179,28 @@ bool readHostMemory(const std::string& root, size_t& totalBytes, size_t& availab
     char buffer[512];
     while (std::fgets(buffer, static_cast<int>(sizeof(buffer)), file)) {
         char key[64] = {};
-        unsigned long long value = 0;
         char unit[16] = {};
-        if (std::sscanf(buffer, "%63s %llu %15s", key, &value, unit) != 3) continue;
+        const char* cursor = buffer;
+        while (*cursor == ' ' || *cursor == '\t') ++cursor;
+        size_t keyLen = 0;
+        while (*cursor && *cursor != ' ' && *cursor != '\t' && *cursor != '\n' && *cursor != '\r' && keyLen + 1 < sizeof(key)) {
+            key[keyLen++] = *cursor++;
+        }
+        key[keyLen] = '\0';
+        if (keyLen == 0) continue;
+        while (*cursor == ' ' || *cursor == '\t') ++cursor;
+        const char* numStart = cursor;
+        while (*cursor >= '0' && *cursor <= '9') ++cursor;
+        if (cursor == numStart) continue;
+        uint64_t value = 0;
+        if (!nevaarize::parseUnsignedDecimal(std::string_view(numStart, static_cast<size_t>(cursor - numStart)), value)) continue;
+        while (*cursor == ' ' || *cursor == '\t') ++cursor;
+        size_t unitLen = 0;
+        while (*cursor && *cursor != ' ' && *cursor != '\t' && *cursor != '\n' && *cursor != '\r' && unitLen + 1 < sizeof(unit)) {
+            unit[unitLen++] = *cursor++;
+        }
+        unit[unitLen] = '\0';
+        if (unitLen == 0) continue;
         if (std::strcmp(key, "MemTotal:") == 0) totalKb = value;
         else if (std::strcmp(key, "MemAvailable:") == 0) availableKb = value;
         else if (std::strcmp(key, "MemFree:") == 0) freeKb = value;
@@ -202,9 +224,9 @@ void readPressureMetric(const std::string& root, const char* path, double& avg10
     size_t position = line.find("avg10=");
     if (position == std::string::npos) return;
     const char* start = line.c_str() + position + 6;
-    char* end = nullptr;
-    double value = std::strtod(start, &end);
-    if (end == start || value < 0.0) return;
+    double value = 0.0;
+    const char* end = nullptr;
+    if (!nevaarize::parseDoublePrefix(start, value, end) || value < 0.0) return;
     avg10 = value;
     found = true;
 }
@@ -291,12 +313,21 @@ bool readCgroupCpuV2(const std::string& root, double& quotaCpus) {
     for (const std::string& dir : dirs) {
         std::string line;
         if (!readFirstLine(dir + "/cpu.max", line)) continue;
-        char quotaText[64] = {};
-        unsigned long long period = 0;
-        if (std::sscanf(line.c_str(), "%63s %llu", quotaText, &period) < 2) continue;
-        if (std::strcmp(quotaText, "max") == 0 || period == 0) continue;
-        unsigned long long quota = 0;
-        if (!parseUnsignedToken(quotaText, (1ULL << 55), quota) || quota == 0) continue;
+        const char* cursor = line.c_str();
+        while (*cursor == ' ' || *cursor == '\t') ++cursor;
+        const char* quotaStart = cursor;
+        while (*cursor && *cursor != ' ' && *cursor != '\t' && *cursor != '\n' && *cursor != '\r') ++cursor;
+        std::string quotaText(quotaStart, static_cast<size_t>(cursor - quotaStart));
+        while (*cursor == ' ' || *cursor == '\t') ++cursor;
+        const char* periodStart = cursor;
+        while (*cursor >= '0' && *cursor <= '9') ++cursor;
+        if (quotaText.empty() || cursor == periodStart) continue;
+        uint64_t parsedPeriod = 0;
+        if (!nevaarize::parseUnsignedDecimal(std::string_view(periodStart, static_cast<size_t>(cursor - periodStart)), parsedPeriod) || parsedPeriod == 0) continue;
+        uint64_t period = parsedPeriod;
+        if (quotaText == "max") continue;
+        uint64_t quota = 0;
+        if (!nevaarize::parseUnsignedDecimal(quotaText, quota) || quota > (1ULL << 55) || quota == 0) continue;
         double ratio = static_cast<double>(quota) / static_cast<double>(period);
         if (!found || ratio < best) {
             best = ratio;
@@ -318,13 +349,12 @@ bool readCgroupCpuV1(const std::string& root, double& quotaCpus) {
         for (const std::string& dir : dirs) {
             std::string quotaLine;
             if (!readFirstLine(dir + "/cpu.cfs_quota_us", quotaLine)) continue;
-            char* end = nullptr;
-            long long quota = std::strtoll(quotaLine.c_str(), &end, 10);
-            if (end == quotaLine.c_str() || quota <= 0) continue;
+            int64_t quota = 0;
+            if (!nevaarize::parseSignedDecimal(quotaLine, quota) || quota <= 0) continue;
             std::string periodLine;
             if (!readFirstLine(dir + "/cpu.cfs_period_us", periodLine)) continue;
-            long long period = std::strtoll(periodLine.c_str(), &end, 10);
-            if (end == periodLine.c_str() || period <= 0) continue;
+            int64_t period = 0;
+            if (!nevaarize::parseSignedDecimal(periodLine, period) || period <= 0) continue;
             double ratio = static_cast<double>(quota) / static_cast<double>(period);
             if (!found || ratio < best) {
                 best = ratio;

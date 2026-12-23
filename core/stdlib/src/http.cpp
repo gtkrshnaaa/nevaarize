@@ -6,6 +6,7 @@
  */
 
 #include "http.hpp"
+#include "numeric_text.hpp"
 #include "resolver.hpp"
 #include "runtime_policy.hpp"
 #include <algorithm>
@@ -2077,7 +2078,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
 bool HTTPServer::bindAndListen() {
 #ifdef __linux__
     if (port_ < 0 || port_ > 65535) {
-        throw std::runtime_error("Invalid HTTP server port: " + std::to_string(port_));
+        throw std::runtime_error("Invalid HTTP server port: " + nevaarize::formatDecimal(port_));
     }
     if (serverSocket_.load() >= 0) return true;
 
@@ -2116,7 +2117,7 @@ bool HTTPServer::bindAndListen() {
         break;
     }
     if (boundSocket < 0) {
-        throw std::runtime_error("Failed to bind HTTP server to " + bindAddress_ + ":" + std::to_string(port_));
+        throw std::runtime_error("Failed to bind HTTP server to " + bindAddress_ + ":" + nevaarize::formatDecimal(port_));
     }
     serverSocket_.store(boundSocket);
     if (wakePipeRead_ < 0 || wakePipeWrite_ < 0) {

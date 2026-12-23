@@ -9,6 +9,7 @@
 #define NEVAARIZE_PROCESS_SANDBOX_HPP
 
 #include <string>
+#include "numeric_text.hpp"
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -118,7 +119,7 @@ inline void applyChildHardening(uint64_t cpuSeconds,
 }
 
 inline std::string capabilityMaskString(uint32_t mask) {
-    return std::to_string(mask & 0xFu);
+    return nevaarize::formatDecimal(mask & 0xFu);
 }
 
 inline std::string resolveExecutablePath(const std::string& program,

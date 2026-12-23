@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
+#include "numeric_text.hpp"
 #include <unistd.h>
 #include <vector>
 
@@ -62,8 +63,8 @@ inline bool writeFileAtomic(const std::string& path, const char* data, size_t si
     if (slash == 0) parent = "/";
     else if (slash != std::string::npos) parent = path.substr(0, slash);
     std::string tempPath = path + ".tmp." +
-        std::to_string(static_cast<long long>(::getpid())) + "." +
-        std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+        nevaarize::formatDecimal(static_cast<long long>(::getpid())) + "." +
+        nevaarize::formatDecimal(sequence.fetch_add(1, std::memory_order_relaxed));
     int fd = ::open(tempPath.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
                     static_cast<mode_t>(mode));
     if (fd < 0) return false;
@@ -110,11 +111,7 @@ inline bool fileExists(const std::string& path) {
 }
 
 inline std::string formatDoubleGeneral(double value, int precision) {
-    char buffer[64];
-    int length = std::snprintf(buffer, sizeof(buffer), "%.*g", precision, value);
-    if (length <= 0) return "";
-    return std::string(buffer, static_cast<size_t>(length < static_cast<int>(sizeof(buffer))
-        ? length : static_cast<int>(sizeof(buffer)) - 1));
+    return nevaarize::formatDoubleGeneralDecimal(value, precision);
 }
 
 inline std::string formatDoubleDefault(double value) {
@@ -126,11 +123,7 @@ inline std::string formatDoublePrecision(double value, int precision) {
 }
 
 inline std::string formatDoubleFixed(double value, int precision) {
-    char buffer[512];
-    int length = std::snprintf(buffer, sizeof(buffer), "%.*f", precision, value);
-    if (length <= 0) return "";
-    return std::string(buffer, static_cast<size_t>(length < static_cast<int>(sizeof(buffer))
-        ? length : static_cast<int>(sizeof(buffer)) - 1));
+    return nevaarize::formatDoubleFixedDecimal(value, precision);
 }
 
 inline std::string formatDoubleFixed1(double value) {
@@ -238,11 +231,11 @@ inline DoubleParseStatus parseDecimalDouble(std::string_view token, double& valu
             return DoubleParseStatus::Ok;
         }
     }
-    std::string copy(token);
-    errno = 0;
-    char* end = nullptr;
-    double parsed = std::strtod(copy.c_str(), &end);
-    if (end != copy.c_str() + copy.size()) return DoubleParseStatus::Invalid;
+    double parsed = 0.0;
+    bool outOfRange = false;
+    if (!parseDoubleDecimal(token, parsed, outOfRange)) {
+        return outOfRange ? DoubleParseStatus::OutOfRange : DoubleParseStatus::Invalid;
+    }
     if (std::isinf(parsed)) return DoubleParseStatus::OutOfRange;
     if (parsed == 0.0 && anyNonZero) return DoubleParseStatus::OutOfRange;
     value = parsed;
@@ -250,11 +243,9 @@ inline DoubleParseStatus parseDecimalDouble(std::string_view token, double& valu
 }
 
 inline bool parseDoubleStrict(std::string_view text, double& value) {
-    std::string copy(text);
-    errno = 0;
-    char* end = nullptr;
-    double parsed = std::strtod(copy.c_str(), &end);
-    if (errno == ERANGE || end == copy.c_str() || end != copy.c_str() + copy.size()) {
+    double parsed = 0.0;
+    bool outOfRange = false;
+    if (!parseDoubleDecimal(text, parsed, outOfRange) || outOfRange) {
         return false;
     }
     value = parsed;

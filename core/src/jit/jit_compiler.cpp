@@ -1,7 +1,13 @@
 #include "jit_internal.hpp"
+#include "astOptimizer.hpp"
+#include <mutex>
 
 namespace nevaarize {
 
+namespace {
+JIT* g_activeLazyJit = nullptr;
+std::mutex g_lazyCompileMutex;
+}
 
 JIT::JIT() 
     : stackSize(0)
@@ -9,7 +15,7 @@ JIT::JIT()
     , currentAST(nullptr)
     , inFunctionCall(false) {
     allowFloatReassociation = nevaarize::parseBooleanishEnv("NEVAARIZE_FLOAT_REASSOC");
-    execMem = std::make_unique<ExecutableMemory>(65536);
+    execMem = std::make_unique<ExecutableMemory>(32u * 1024u * 1024u);
     resetRegAllocator();
     std::memset(xmmInUse, 0, sizeof(xmmInUse));
 
@@ -23,6 +29,203 @@ JIT::~JIT() {
     nevaarize::ThreadPool::instance().stopAndDrain();
 }
 
+
+void JIT::setLazyFunctions(std::vector<LazyFunctionSpec> specs) {
+    lazySpecs = std::move(specs);
+}
+
+void JIT::ensureLazyTrampoline(const std::string& funcName, FuncInfo& info) {
+    if (info.lazyHandlerOffset != 0) return;
+    CodeBuffer& buf = codegen.getCode();
+    while (buf.getOffset() % 16 != 0) buf.emit8(0x90);
+    info.lazyTrampolineOffset = buf.getOffset();
+    if (!info.lazySlot) {
+        lazySlotStorage.emplace_back(new uint64_t(0));
+        info.lazySlot = lazySlotStorage.back().get();
+    }
+    uint64_t* slot = info.lazySlot;
+    emitMovImm64(buf, X64Reg::R11, reinterpret_cast<uint64_t>(slot));
+    buf.emit8(0x41); buf.emit8(0xFF); buf.emit8(0x23); // jmp qword ptr [r11]
+    info.lazyHandlerOffset = buf.getOffset();
+    int64_t fnId = info.lazyIndex;
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xF2); // mov rdx, rsi
+    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xFE); // mov rsi, rdi
+    emitMovImm64(buf, X64Reg::RDI, static_cast<uint64_t>(fnId));
+    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(&jit_lazy_invoke));
+    buf.emit8(0xFF); buf.emit8(0xE0); // jmp rax
+    info.compiledOffset = info.lazyTrampolineOffset;
+    (void)funcName;
+}
+
+extern "C" JITLazyResult jit_lazy_invoke(int64_t fnId, void* argsBuf, int64_t argCount) {
+    if (!g_activeLazyJit) jit_raise_runtime_error("Lazy JIT state is unavailable");
+    try {
+        return g_activeLazyJit->invokeLazy(fnId, argsBuf, argCount);
+    } catch (const std::exception& e) {
+        jit_raise_runtime_error(e.what());
+    } catch (...) {
+        jit_raise_runtime_error("Lazy JIT compilation failed");
+    }
+    return {0, 0};
+}
+
+JITLazyResult JIT::invokeLazy(int64_t fnId, void* argsBuf, int64_t argCount) {
+    std::lock_guard<std::mutex> lock(g_lazyCompileMutex);
+    if (fnId < 0 || static_cast<size_t>(fnId) >= lazyFunctionNames.size()) {
+        jit_raise_runtime_error("Invalid lazy function identifier");
+    }
+    ensureLazyBatchBuilt();
+    const std::string& name = lazyFunctionNames[static_cast<size_t>(fnId)];
+    auto it = userFunctions.find(name);
+    if (it == userFunctions.end() || !it->second.lazySlot || *it->second.lazySlot == 0) {
+        jit_raise_runtime_error("Lazy function was not compiled");
+    }
+    uint64_t addr = *it->second.lazySlot;
+    using LazyFn = JITLazyResult (*)(const void*, int64_t);
+    LazyFn fn = reinterpret_cast<LazyFn>(static_cast<uintptr_t>(addr));
+    return fn(argsBuf, argCount);
+}
+
+void JIT::ensureLazyBatchBuilt() {
+    if (lazyBatchBuilt) return;
+    for (const LazyFunctionSpec& spec : lazySpecs) {
+        auto it = userFunctions.find(spec.name);
+        if (it == userFunctions.end()) continue;
+        FuncInfo& fi = it->second;
+        if (!fi.sourceAST) {
+            Lexer lexer(spec.source);
+            auto tokens = lexer.tokenize();
+            if (!lexer.errors().empty()) {
+                throw std::runtime_error(lexer.errors().front());
+            }
+            Parser parser(tokens, spec.source);
+            parser.parse();
+            if (parser.hasErrors()) {
+                throw std::runtime_error(parser.errors().front());
+            }
+            auto ast = std::make_unique<AST>(std::move(parser.getAST()));
+            AstOptimizer::optimize(*ast);
+            const ASTNode& root = ast->get(ast->root());
+            NodeIndex found = INVALID_NODE;
+            for (NodeIndex child : root.children) {
+                const ASTNode& node = ast->get(child);
+                if ((node.type == NodeType::FUNC_DECL || node.type == NodeType::ASYNC_FUNC_DECL) &&
+                    node.name == spec.name) {
+                    found = child;
+                    break;
+                }
+            }
+            if (found == INVALID_NODE) {
+                throw std::runtime_error("Lazy function declaration could not be parsed: " + spec.name);
+            }
+            const ASTNode& fnNode = ast->get(found);
+            fi.bodyIndex = fnNode.left;
+            fi.paramNames = fnNode.paramNames;
+            fi.isAsync = fnNode.type == NodeType::ASYNC_FUNC_DECL;
+            fi.sourceAST = ast.get();
+            lazyAstStorage.push_back(std::move(ast));
+        }
+    }
+    for (const std::string& name : lazyFunctionNames) {
+        auto it = userFunctions.find(name);
+        if (it == userFunctions.end()) continue;
+        FuncInfo& fi = it->second;
+        if (!fi.lazyGlobalsCaptured) {
+            fi.visibleGlobals.clear();
+            for (const auto& kv : topLevelVars) fi.visibleGlobals.insert(kv.first);
+            fi.lazyGlobalsCaptured = true;
+        }
+    }
+    auto lazyImage = std::make_unique<ExecutableMemory>(8u * 1024u * 1024u);
+    uint8_t* lazyBase = static_cast<uint8_t*>(lazyImage->getBase());
+    if (!lazyBase) throw std::runtime_error("JIT verifier: failed to map lazy function memory");
+    ExecutableMemory* imagePtr = lazyImage.get();
+    lazyImages.push_back(std::move(lazyImage));
+    uint8_t* initialBase = execMem ? static_cast<uint8_t*>(execMem->getBase()) : nullptr;
+    ExecutableMemory* initialImage = execMem.get();
+
+    codegen = CodeGenerator();
+    pendingFunctionQueue.clear();
+    compilingStandaloneFn = false;
+    currentModulePrefix.clear();
+    compilingLazyBatch = true;
+    currentEmitBase = lazyBase;
+    safepointCallPatches.clear();
+    safepointStubOffset = 0;
+    hasSafepointStub = false;
+    resolvedFrameRootScanBytes = -1;
+    prologueStackSizePatch = 0;
+    prologueFrameRootBytesPatch = 0;
+    stackSize = 0;
+    nextStackSlot = 0;
+    currentFunctionScalarOnly = false;
+    currentFunctionHasTry = true;
+    activeVisibleGlobals.clear();
+    activeFinallyBlocks.clear();
+    loopStack.clear();
+    tryFrameDepth = 0;
+    hoistedFloatConstants.clear();
+    inlineArrays.clear();
+    variables.clear();
+    resetRegAllocator();
+    std::memset(xmmInUse, 0, sizeof(xmmInUse));
+
+    for (const std::string& name : lazyFunctionNames) {
+        auto it = userFunctions.find(name);
+        if (it == userFunctions.end()) continue;
+        FuncInfo& fi = it->second;
+        fi.isCompiled = false;
+        fi.compiledOffset = 0;
+        fi.queued = true;
+        fi.callPatches.clear();
+        fi.addrPatches.clear();
+        fi.recursiveCallPatches.clear();
+        pendingFunctionQueue.push_back(name);
+    }
+    CodeBuffer& buf = codegen.getCode();
+    for (size_t qi = 0; qi < pendingFunctionQueue.size(); ++qi) {
+        compileStandaloneFunction(pendingFunctionQueue[qi]);
+    }
+    compilingStandaloneFn = false;
+    activeVisibleGlobals.clear();
+    for (auto& [fnName, fi] : userFunctions) {
+        if (fi.isLazy) {
+            for (size_t patchOff : fi.callPatches) {
+                int32_t rel = static_cast<int32_t>(fi.compiledOffset - (patchOff + 4));
+                buf.patch32(patchOff, static_cast<uint32_t>(rel));
+            }
+        }
+        fi.callPatches.clear();
+    }
+    for (auto& [fnName, fi] : userFunctions) {
+        uint64_t targetAddr = fi.isLazy
+            ? reinterpret_cast<uint64_t>(lazyBase + fi.compiledOffset)
+            : (initialBase && initialImage ? reinterpret_cast<uint64_t>(initialBase + fi.compiledOffset) : 0);
+        for (size_t patchOff : fi.addrPatches) {
+            buf.patch64(patchOff, targetAddr);
+        }
+        fi.addrPatches.clear();
+    }
+    appendGCSafepointStub(buf);
+    verifyCodeImage(buf);
+    if (buf.size() > imagePtr->getSize()) {
+        throw std::runtime_error("JIT verifier: lazy code image exceeds executable reservation");
+    }
+    if (!imagePtr->write(buf.data(), buf.size()) || !imagePtr->makeExecutable()) {
+        throw std::runtime_error("JIT verifier: failed to map lazy function image");
+    }
+    currentEmitBase = initialBase;
+    compilingLazyBatch = false;
+    for (const std::string& name : lazyFunctionNames) {
+        auto it = userFunctions.find(name);
+        if (it == userFunctions.end()) continue;
+        FuncInfo& fi = it->second;
+        if (fi.lazySlot && fi.isCompiled) {
+            *fi.lazySlot = reinterpret_cast<uint64_t>(lazyBase + fi.compiledOffset);
+        }
+    }
+    lazyBatchBuilt = true;
+}
 
 void JIT::emitPrologue(bool registerGCRoots) {
     CodeBuffer& buf = codegen.getCode();
@@ -70,8 +273,7 @@ void JIT::emitPrologue(bool registerGCRoots) {
         buf.emit8(0xBE); // mov esi, imm32 (patched after compilation)
         prologueFrameRootBytesPatch = buf.getOffset();
         buf.emit32(0);
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_push));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_gc_frame_push));
         buf.emit8(0x5A); // pop rdx
         buf.emit8(0x5E); // pop rsi
         buf.emit8(0x5F); // pop rdi
@@ -178,6 +380,7 @@ void JIT::verifyCodeImage(const CodeBuffer& buf) const {
     }
     for (const auto& [fnName, info] : userFunctions) {
         if (!info.isCompiled) continue;
+        if (compilingLazyBatch && !info.isLazy) continue;
         if (info.compiledOffset >= codeSize || (info.compiledOffset & 15u) != 0) {
             throw std::runtime_error("JIT verifier: standalone function offset invalid for " + fnName);
         }
@@ -288,8 +491,7 @@ void JIT::appendGCSafepointStub(CodeBuffer& buf) {
     }
     buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE7); // mov rdi, rsp
     buf.emit8(0xBE); buf.emit32(15); // mov esi, 15
-    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_safepoint_impl));
-    buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+    emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_gc_safepoint_impl)); // call rax
     const std::vector<std::vector<uint8_t>> popSlices = {
         {0x41, 0x5F}, {0x41, 0x5E}, {0x41, 0x5D}, {0x41, 0x5C},
         {0x41, 0x5B}, {0x41, 0x5A}, {0x41, 0x59}, {0x41, 0x58},
@@ -328,8 +530,7 @@ void JIT::emitEpilogue(bool popGCRoots) {
         buf.emit8(0x50); // push rax
         buf.emit8(0x52); // push rdx
         buf.emit8(0x57); // push rdi
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_pop_rbp));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_gc_frame_pop_rbp));
         buf.emit8(0x5F); // pop rdi
         buf.emit8(0x5A); // pop rdx
         buf.emit8(0x58); // pop rax
@@ -489,6 +690,25 @@ int32_t JIT::allocateStackSlot() {
     return -nextStackSlot;
 }
 
+bool JIT::emitRuntimeCall(CodeBuffer& buf, uint64_t fnPtr) {
+    if (!execMem) return false;
+    uint8_t* basePtr = currentEmitBase;
+    if (!basePtr && execMem) basePtr = static_cast<uint8_t*>(execMem->getBase());
+    uintptr_t base = reinterpret_cast<uintptr_t>(basePtr);
+    if (base == 0) return false;
+    int64_t next = static_cast<int64_t>(base + buf.getOffset() + 5);
+    int64_t rel = static_cast<int64_t>(fnPtr) - next;
+    if (rel < -2147483648LL || rel > 2147483647LL) return false;
+    buf.emit8(0xE8);
+    buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(rel)));
+    return true;
+}
+
+void JIT::emitCallAddress(CodeBuffer& buf, uint64_t fnPtr) {
+    if (emitRuntimeCall(buf, fnPtr)) return;
+    emitCallAddress(buf, fnPtr);
+}
+
 JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType, bool needSafepoint) {
     CodeBuffer& buf = codegen.getCode();
     if (needSafepoint) {
@@ -514,8 +734,7 @@ JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlot
                 emitLoadDisp32(buf, X64Reg::RSI, X64Reg::RBP, argSlots[1]);
             }
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08);
-            emitMovImm64(buf, X64Reg::RAX, fnPtr);
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, fnPtr);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08);
             regInUse[static_cast<int>(X64Reg::RAX)] = true;
             regAllocOrder.push_back(X64Reg::RAX);
@@ -567,8 +786,9 @@ JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlot
     buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
 
     // 4. Call native function
-    emitMovImm64(buf, X64Reg::RAX, fnPtr);
-    buf.emit8(0xFF); buf.emit8(0xD0);
+    if (!emitRuntimeCall(buf, fnPtr)) {
+        emitCallAddress(buf, fnPtr);
+    }
 
     // 5. Restore stack pointer
     buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
@@ -641,8 +861,7 @@ void JIT::emitReplPrint(JITValue val) {
     buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
 
     // 4. Call jit_repl_print_result
-    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_repl_print_result));
-    buf.emit8(0xFF); buf.emit8(0xD0);
+    emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_repl_print_result));
 
     // 5. Restore stack pointer
     buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
@@ -888,10 +1107,12 @@ int64_t JIT::execute(CompiledFunc fn) {
     current_exception_frame = nullptr;
     jitGC.resetPreciseFrames();
     
+    g_activeLazyJit = this;
     jit_recovery_available = true;
     int recoveryReason = sigsetjmp(jit_recovery_env, 1);
     if (recoveryReason == 0) {
         int64_t result = fn();
+        g_activeLazyJit = nullptr;
         jitGC.resetPreciseFrames();
         jit_call_depth = 0;
         current_exception_frame = nullptr;
@@ -899,6 +1120,7 @@ int64_t JIT::execute(CompiledFunc fn) {
         jit_recovery_available = false;
         return result;
     } else {
+        g_activeLazyJit = nullptr;
         jitGC.resetPreciseFrames();
         jit_call_depth = 0;
         current_exception_frame = nullptr;
@@ -966,6 +1188,32 @@ CompiledFunc JIT::compile(const AST& ast) {
     safepointStubOffset = 0;
     hasSafepointStub = false;
     resetRegAllocator();
+    compilingLazyBatch = false;
+    lazyBatchBuilt = false;
+    lazyAstStorage.clear();
+    lazyImages.clear();
+    lazySlotStorage.clear();
+    lazyFunctionNames.clear();
+    currentEmitBase = execMem ? static_cast<uint8_t*>(execMem->getBase()) : nullptr;
+    if (!isReplMode && !lazySpecs.empty()) {
+        for (size_t li = 0; li < lazySpecs.size(); ++li) {
+            const LazyFunctionSpec& spec = lazySpecs[li];
+            FuncInfo info;
+            info.bodyIndex = INVALID_NODE;
+            info.paramNames = spec.paramNames;
+            info.compiledOffset = 0;
+            info.isCompiled = false;
+            info.isAsync = spec.isAsync;
+            info.queued = false;
+            info.sourceAST = nullptr;
+            info.isLazy = true;
+            info.lazyIndex = static_cast<int>(li);
+            lazySlotStorage.emplace_back(new uint64_t(0));
+            info.lazySlot = lazySlotStorage.back().get();
+            userFunctions[spec.name] = info;
+            lazyFunctionNames.push_back(spec.name);
+        }
+    }
     
     emitPrologue();
     CodeBuffer& buf = codegen.getCode();
@@ -1077,6 +1325,19 @@ CompiledFunc JIT::compile(const AST& ast) {
     activeVisibleGlobals.clear();
     currentModulePrefix.clear();
 
+    // Emit trampolines for lazy functions referenced by the initial image.
+    for (auto& [fnName, fi] : userFunctions) {
+        if (fi.isLazy && fi.lazyHandlerOffset == 0 &&
+            (!fi.callPatches.empty() || !fi.addrPatches.empty())) {
+            ensureLazyTrampoline(fnName, fi);
+        }
+    }
+    if (std::any_of(userFunctions.begin(), userFunctions.end(), [](const auto& entry) {
+            return entry.second.isLazy && entry.second.lazyHandlerOffset != 0;
+        })) {
+        buf.emit8(0xC3); // keep the image return-terminated after trampoline thunks
+    }
+
     // Resolve all direct native CALL targets
     for (auto& [fnName, fi] : userFunctions) {
         for (size_t patchOff : fi.callPatches) {
@@ -1087,12 +1348,16 @@ CompiledFunc JIT::compile(const AST& ast) {
     }
     
     if (!execMem || execMem->getSize() < buf.size()) {
-        size_t requiredSize = ((buf.size() * 2) + 4095) & ~4095;
-        execMem = std::make_unique<ExecutableMemory>(std::max<size_t>(65536, requiredSize));
+        throw std::runtime_error("JIT verifier: emitted code image exceeds reserved executable memory");
     }
 
     // Patch runtime function pointers for async function spawns now that execMem base is allocated
     uint8_t* basePtr = static_cast<uint8_t*>(execMem->getBase());
+    for (auto& [fnName, fi] : userFunctions) {
+        if (fi.isLazy && fi.lazySlot && fi.lazyHandlerOffset != 0) {
+            *fi.lazySlot = reinterpret_cast<uint64_t>(basePtr + fi.lazyHandlerOffset);
+        }
+    }
     for (auto& [fnName, fi] : userFunctions) {
         uint64_t runtimeFnAddr = reinterpret_cast<uint64_t>(basePtr + fi.compiledOffset);
         for (size_t patchOff : fi.addrPatches) {
@@ -2573,8 +2838,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     size_t slowOffset = buf.getOffset();
     buf.patch32(depthSlowPatch, static_cast<uint32_t>(slowOffset - (depthSlowPatch + 4)));
     buf.patch32(stackSlowPatch, static_cast<uint32_t>(slowOffset - (stackSlowPatch + 4)));
-    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_call_depth_overflow));
-    buf.emit8(0xFF); buf.emit8(0xD0);
+    emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_call_depth_overflow));
     size_t guardDoneOffset = buf.getOffset();
     buf.patch32(guardDonePatch, static_cast<uint32_t>(guardDoneOffset - (guardDonePatch + 4)));
 
@@ -2643,8 +2907,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
         buf.emit8(0xBE); // mov esi, imm32
         prologueFrameRootBytesPatch = static_cast<size_t>(buf.getOffset());
         buf.emit32(0);
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_frame_push));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_gc_frame_push));
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
     }
     bool useAllocationScope = !info.scalarOnly && analyzeScopedAllocation(funcName, info);
@@ -2652,8 +2915,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
         // Parameters are spilled to their local slots; entering the allocation scope can freely clobber scratch registers.
         emitMovRegReg(X64Reg::RDI, X64Reg::RBP);
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08); // sub rsp, 8
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_gc_scope_enter));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_gc_scope_enter));
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08); // add rsp, 8
     }
     bool previousScalarOnly = currentFunctionScalarOnly;
@@ -2963,7 +3225,19 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
         }
     }
 
-    if (!funcInfo.queued) {
+    if (funcInfo.isLazy && funcInfo.sourceAST == nullptr) {
+        if (!funcInfo.lazyGlobalsCaptured) {
+            if (!compilingStandaloneFn) {
+                funcInfo.visibleGlobals.clear();
+                for (const auto& kv : variables) {
+                    funcInfo.visibleGlobals.insert(kv.first);
+                }
+            } else {
+                funcInfo.visibleGlobals = activeVisibleGlobals;
+            }
+            funcInfo.lazyGlobalsCaptured = true;
+        }
+    } else if (!funcInfo.queued) {
         funcInfo.queued = true;
         if (!compilingStandaloneFn) {
             funcInfo.visibleGlobals.clear();
@@ -3059,9 +3333,18 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
             buf.emit8(0x31); buf.emit8(0xF6); // xor esi, esi
         }
 
-        buf.emit8(0xE8); // call rel32
-        funcInfo.callPatches.push_back(buf.getOffset());
-        buf.emit32(0);
+        if (compilingLazyBatch && !funcInfo.isLazy) {
+            uint64_t targetAbs = reinterpret_cast<uint64_t>(
+                static_cast<uint8_t*>(execMem->getBase()) + funcInfo.compiledOffset);
+            if (!emitRuntimeCall(buf, targetAbs)) {
+                emitMovImm64(buf, X64Reg::RAX, targetAbs);
+                buf.emit8(0xFF); buf.emit8(0xD0);
+            }
+        } else {
+            buf.emit8(0xE8); // call rel32
+            funcInfo.callPatches.push_back(buf.getOffset());
+            buf.emit32(0);
+        }
 
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85); // mov [rbp + retSlot], rax
         buf.emit32(static_cast<uint32_t>(retSlot));
@@ -3082,8 +3365,7 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
             buf.emit8(0x31); buf.emit8(0xD2); // xor edx, edx
         }
 
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_async_spawn_multi));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_async_spawn_multi));
 
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
         buf.emit32(static_cast<uint32_t>(retSlot));

@@ -1,5 +1,6 @@
 #include "resolver.hpp"
 #include "stdio_io.hpp"
+#include "numeric_text.hpp"
 
 #include <algorithm>
 #include <arpa/inet.h>
@@ -25,18 +26,16 @@ uint16_t readU16(const uint8_t* data, size_t offset) {
 int resolveTimeoutMs() {
     const char* raw = std::getenv("NEVAARIZE_DNS_TIMEOUT_MS");
     if (!raw || !*raw) return 2000;
-    char* end = nullptr;
-    long value = std::strtol(raw, &end, 10);
-    if (end == raw || *end != '\0' || value < 50 || value > 30000) return 2000;
+    int64_t value = 0;
+    if (!nevaarize::parseSignedDecimal(raw, value) || value < 50 || value > 30000) return 2000;
     return static_cast<int>(value);
 }
 
 int resolveDnsPort() {
     const char* raw = std::getenv("NEVAARIZE_DNS_PORT");
     if (!raw || !*raw) return 53;
-    char* end = nullptr;
-    long value = std::strtol(raw, &end, 10);
-    if (end == raw || *end != '\0' || value < 1 || value > 65535) return 53;
+    int64_t value = 0;
+    if (!nevaarize::parseSignedDecimal(raw, value) || value < 1 || value > 65535) return 53;
     return static_cast<int>(value);
 }
 

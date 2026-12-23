@@ -10,6 +10,8 @@
  */
 
 #include "evaluator.hpp"
+#include "numeric_text.hpp"
+#include "thread_stack.hpp"
 #include "grammar.hpp"
 #include "console.hpp"
 #include "stdio_io.hpp"
@@ -51,17 +53,13 @@ Evaluator::Evaluator() {
     int64_t configured = parseI64Env("NEVAARIZE_EVALUATOR_MAX_CALL_DEPTH", 16384);
     maxCallDepth = configured < 0 ? 0 : configured;
 #if defined(__linux__)
-    pthread_attr_t attr;
-    if (pthread_getattr_np(pthread_self(), &attr) == 0) {
-        void* stackAddr = nullptr;
-        size_t stackSize = 0;
-        if (pthread_attr_getstack(&attr, &stackAddr, &stackSize) == 0 &&
-            stackAddr != nullptr && stackSize > 0) {
-            constexpr size_t kSafetyMargin = 1024 * 1024;
-            uintptr_t low = reinterpret_cast<uintptr_t>(stackAddr);
-            stackGuardLow = low + (stackSize > kSafetyMargin * 2 ? kSafetyMargin : stackSize / 2);
-        }
-        pthread_attr_destroy(&attr);
+    void* stackAddr = nullptr;
+    size_t stackSize = 0;
+    if (queryCurrentThreadStack(stackAddr, stackSize) &&
+        stackAddr != nullptr && stackSize > 0) {
+        constexpr size_t kSafetyMargin = 1024 * 1024;
+        uintptr_t low = reinterpret_cast<uintptr_t>(stackAddr);
+        stackGuardLow = low + (stackSize > kSafetyMargin * 2 ? kSafetyMargin : stackSize / 2);
     }
 #endif
 }
@@ -73,7 +71,7 @@ std::string Evaluator::formatValue(const Value& val) {
         case ValueType::BOOL:
             return val.boolVal ? "1" : "0";
         case ValueType::INT:
-            return std::to_string(val.intVal);
+            return nevaarize::formatDecimal(val.intVal);
         case ValueType::FLOAT: {
             double d = val.floatVal;
             if (std::isfinite(d) && d >= -9007199254740992.0 && d <= 9007199254740992.0 &&
@@ -333,7 +331,7 @@ static std::string evaluatorStringifyValue(const Value& v, int depth, std::unord
     switch (v.type) {
         case ValueType::NIL: return "nil";
         case ValueType::BOOL: return v.boolVal ? "true" : "false";
-        case ValueType::INT: return std::to_string(v.intVal);
+        case ValueType::INT: return nevaarize::formatDecimal(v.intVal);
         case ValueType::FLOAT: {
             double d = v.floatVal;
             if (std::isfinite(d) && d >= -9007199254740992.0 && d <= 9007199254740992.0 &&
@@ -400,13 +398,11 @@ Value Evaluator::convertBuiltin(const std::string& name, const Value& value) {
                     throw RuntimeError("Cannot convert empty or invalid string to int");
                 }
                 const std::string& text = *value.stringVal;
-                errno = 0;
-                char* end = nullptr;
-                long long parsed = std::strtoll(text.c_str(), &end, 10);
-                if (errno == ERANGE || end == text.c_str() || end != text.c_str() + text.size()) {
+                int64_t parsed = 0;
+                if (!nevaarize::parseSignedDecimal(text, parsed)) {
                     throw RuntimeError("Invalid integer string");
                 }
-                return Value::fromInt(static_cast<int64_t>(parsed));
+                return Value::fromInt(parsed);
             }
             default:
                 throw RuntimeError("Cannot convert value to int");
@@ -789,7 +785,7 @@ static void evaluatorAppendJson(std::string& out, const Value& val, int depth) {
     if (limit != 0 && static_cast<size_t>(depth) > limit) { out += "null"; return; }
     if (val.isNil()) { out += "null"; return; }
     if (val.isBool()) { out += val.boolVal ? "true" : "false"; return; }
-    if (val.isInt()) { out += std::to_string(val.intVal); return; }
+    if (val.isInt()) { out += nevaarize::formatDecimal(val.intVal); return; }
     if (val.isFloat()) {
         if (!std::isfinite(val.floatVal)) { out += "null"; return; }
         std::string number = nevaarize::stdio_io::formatDoublePrecision(val.floatVal, 17);
@@ -1548,7 +1544,7 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
             return Value::fromInt(buffers.appendBytes(argInt(0), args[1].stringVal->data(), args[1].stringVal->size()));
         }
         if (lowerMethod == "appendint") {
-            std::string text = std::to_string(argInt(1));
+            std::string text = nevaarize::formatDecimal(argInt(1));
             return Value::fromInt(buffers.appendBytes(argInt(0), text.data(), text.size()));
         }
         if (lowerMethod == "appendchar") return Value::fromInt(buffers.appendChar(argInt(0), argInt(1)));

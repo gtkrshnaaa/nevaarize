@@ -1,6 +1,7 @@
 #include "lsp_protocol.hpp"
 
 #include "grammar.hpp"
+#include "numeric_text.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -159,10 +160,10 @@ std::string buildHoverResult(const std::string& source, int64_t lineIndex, int64
         detail = "Nevaarize identifier `" + word + "`.";
     }
     return "{\"contents\":{\"kind\":\"markdown\",\"value\":" + jsonQuote(detail) +
-        "},\"range\":{\"start\":{\"line\":" + std::to_string(lineIndex > 0 ? lineIndex : 0) +
-        ",\"character\":" + std::to_string(start) +
-        "},\"end\":{\"line\":" + std::to_string(lineIndex > 0 ? lineIndex : 0) +
-        ",\"character\":" + std::to_string(end) + "}}}";
+        "},\"range\":{\"start\":{\"line\":" + nevaarize::formatDecimal(lineIndex > 0 ? lineIndex : 0) +
+        ",\"character\":" + nevaarize::formatDecimal(start) +
+        "},\"end\":{\"line\":" + nevaarize::formatDecimal(lineIndex > 0 ? lineIndex : 0) +
+        ",\"character\":" + nevaarize::formatDecimal(end) + "}}}";
 }
 
 std::string buildCompletionResult(const std::string& source, int64_t lineIndex, int64_t character) {
@@ -233,7 +234,7 @@ std::string buildCompletionResult(const std::string& source, int64_t lineIndex, 
     for (size_t index = 0; index < items.size(); ++index) {
         if (index > 0) json += ",";
         json += "{\"label\":" + jsonQuote(items[index].label) +
-            ",\"kind\":" + std::to_string(items[index].kind) +
+            ",\"kind\":" + nevaarize::formatDecimal(items[index].kind) +
             ",\"detail\":" + jsonQuote(items[index].detail) + "}";
     }
     json += "]}";

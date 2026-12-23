@@ -12,6 +12,7 @@
 #include "console.hpp"
 #include "stdio_io.hpp"
 #include "path_util.hpp"
+#include "lazySource.hpp"
 #include "parser.hpp"
 #include "astOptimizer.hpp"
 #include "jit.hpp"
@@ -58,7 +59,18 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         return 1;
     }
 
-    Lexer lexer(source);
+    bool useLazySource = false;
+    nevaarize::LazySourceScanResult lazyScan;
+    std::string parseSource = source;
+    if (!disableOpt && !useEvalOracle && !runIrOpt) {
+        lazyScan = nevaarize::scanLazySource(source);
+        if (lazyScan.ok && lazyScan.hasFunctions) {
+            useLazySource = true;
+            parseSource = lazyScan.topLevelSource;
+        }
+    }
+
+    Lexer lexer(parseSource);
     auto tokens = lexer.tokenize();
 
     if (!lexer.errors().empty()) {
@@ -68,7 +80,7 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         return 1;
     }
 
-    Parser parser(tokens, source);
+    Parser parser(tokens, parseSource);
     parser.parse();
 
     if (parser.hasErrors()) {
@@ -82,8 +94,10 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         auto ast = std::make_shared<AST>(std::move(parser.getAST()));
         tokens.clear();
         tokens.shrink_to_fit();
-        source.clear();
-        source.shrink_to_fit();
+        if (!useLazySource) {
+            source.clear();
+            source.shrink_to_fit();
+        }
         if (!disableOpt && !useEvalOracle) {
             AstOptimizer::optimize(*ast);
         }
@@ -107,6 +121,9 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         }
         
         JIT jit;
+        if (useLazySource) {
+            jit.setLazyFunctions(std::move(lazyScan.functions));
+        }
         jit.setDisableOptimizations(disableOpt);
         std::string scriptDir = nevaarize::path_util::parentPath(scriptPath);
         if (scriptDir.empty()) {

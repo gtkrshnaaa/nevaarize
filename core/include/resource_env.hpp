@@ -9,6 +9,8 @@
 #define NEVAARIZE_RESOURCE_ENV_HPP
 
 #include <cerrno>
+#include "numeric_text.hpp"
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -43,12 +45,16 @@ inline SizeEnvValue inspectSizeEnv(const char* name) {
     for (const char* cursor = raw; *cursor; ++cursor) {
         if (*cursor < '0' || *cursor > '9') return result;
     }
-    errno = 0;
-    char* end = nullptr;
-    unsigned long long parsed = std::strtoull(raw, &end, 10);
-    if (end == raw || *end != '\0') return result;
-    if (errno == ERANGE || parsed > static_cast<unsigned long long>(
-            std::numeric_limits<size_t>::max())) {
+    unsigned long long parsed = 0;
+    auto parsedRes = std::from_chars(raw, raw + std::strlen(raw), parsed);
+    if (parsedRes.ptr == raw) return result;
+    if (parsedRes.ec == std::errc::result_out_of_range) {
+        result.valid = true;
+        result.value = std::numeric_limits<size_t>::max();
+        return result;
+    }
+    if (parsedRes.ec != std::errc{} || *parsedRes.ptr != '\0') return result;
+    if (parsed > static_cast<unsigned long long>(std::numeric_limits<size_t>::max())) {
         result.valid = true;
         result.value = std::numeric_limits<size_t>::max();
         return result;
@@ -70,12 +76,10 @@ inline I64EnvValue inspectI64Env(const char* name) {
     for (; *cursor; ++cursor) {
         if (*cursor < '0' || *cursor > '9') return result;
     }
-    errno = 0;
-    char* end = nullptr;
-    long long parsed = std::strtoll(raw, &end, 10);
-    if (end == raw || *end != '\0' || errno == ERANGE) return result;
+    int64_t parsed = 0;
+    if (!nevaarize::parseSignedDecimal(raw, parsed)) return result;
     result.valid = true;
-    result.value = static_cast<int64_t>(parsed);
+    result.value = parsed;
     return result;
 }
 

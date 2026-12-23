@@ -1,5 +1,6 @@
 #include "jit_internal.hpp"
 #include "grammar.hpp"
+#include "numeric_text.hpp"
 #include "stdio_io.hpp"
 #include "path_util.hpp"
 
@@ -79,7 +80,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
                         X64Reg targetXMM = it->second.reg;
                         uint8_t tIdx = static_cast<uint8_t>(targetXMM) - static_cast<uint8_t>(X64Reg::XMM0);
 
-                        std::string constKey = std::to_string(bits);
+                        std::string constKey = nevaarize::formatDecimal(bits);
                         auto hcIt = hoistedFloatConstants.find(constKey);
 
                         if (hcIt != hoistedFloatConstants.end()) {
@@ -810,8 +811,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     emitPopGpr(X64Reg::RDX);
                     buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
                     buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_map_set_string_fast));
-                    buf.emit8(0xFF); buf.emit8(0xD0);
+                    emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_map_set_string_fast));
                     buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
                     if (recvLoc.isRegister) emitMovRegReg(recvLoc.reg, X64Reg::RAX);
                     else emitStoreDisp32(buf, X64Reg::RBP, recvLoc.stackOffset, X64Reg::RAX);
@@ -924,8 +924,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             size_t arrayOkJump = buf.size();
             buf.emit32(0);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_raise_index_assign_error));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_raise_index_assign_error));
             size_t arrayOkPos = buf.size();
             buf.patch32(arrayOkJump, static_cast<uint32_t>(arrayOkPos - (arrayOkJump + 4)));
 
@@ -1403,8 +1402,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
 
                 buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xBD); buf.emit32(static_cast<uint32_t>(objSlot));
                 emitMovImm64(buf, X64Reg::RSI, reinterpret_cast<uint64_t>(jit_intern_field_name(node.name)));
-                emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_struct_get_field_ptr));
-                buf.emit8(0xFF); buf.emit8(0xD0);
+                emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_struct_get_field_ptr));
 
                 buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
 
@@ -2253,7 +2251,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                         double constVal = std::get<double>(rOp.literal.data);
                         uint64_t bits;
                         std::memcpy(&bits, &constVal, sizeof(bits));
-                        std::string key = std::to_string(bits);
+                        std::string key = nevaarize::formatDecimal(bits);
                         
                         if (hoistedFloatConstants.find(key) == hoistedFloatConstants.end()) {
                             X64Reg constXMM = X64Reg::XMM0;
@@ -2292,7 +2290,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     };
     PackedFloatState packedFloat;
     if (packedFloatCandidate) {
-        std::string key = std::to_string(packedFloatConstBits);
+        std::string key = nevaarize::formatDecimal(packedFloatConstBits);
         auto hcIt = hoistedFloatConstants.find(key);
         if (hcIt != hoistedFloatConstants.end() && hcIt->second != X64Reg::XMM0) {
             packedFloat.active = true;
@@ -3475,8 +3473,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x53); // push rbx
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_array_reserve_append));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_array_reserve_append));
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
         buf.emit8(0x5B); // pop rbx
         buf.emit8(0x5E); buf.emit8(0x5F); // pop rsi, rdi
@@ -3531,8 +3528,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x53);
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_reserve_append));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_reserve_append));
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
         buf.emit8(0x5B);
         if (fastStringLoc.isRegister) {
@@ -3578,8 +3574,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         buf.emit8(0x53);
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_reserve_append));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_reserve_append));
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
         buf.emit8(0x5B);
         if (fastGenericLoc.isRegister) {
@@ -3879,8 +3874,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
             emitSyncPinnedVars();
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_append_char_block));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_append_char_block));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
             buf.emit8(0x5B); // pop rbx
             if (fastStringLoc.isRegister) {
@@ -3949,8 +3943,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x53);
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_append_char_block));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_append_char_block));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
             buf.emit8(0x5B);
             if (fastStringLoc.isRegister) {
@@ -4568,8 +4561,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             emitMovImm64(buf, X64Reg::R9, static_cast<uint64_t>(fastStringHashMod));
             buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_poly_hash));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_poly_hash));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
             if (accLoc.isRegister) emitMovRegReg(accLoc.reg, X64Reg::RAX);
             else emitStoreDisp32(buf, X64Reg::RBP, accLoc.stackOffset, X64Reg::RAX);
@@ -4615,8 +4607,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             emitMovRegReg(X64Reg::RDX, rReg);
             buf.emit8(0x53); buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_byte_sum));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_byte_sum));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); buf.emit8(0x5B);
             if (accLoc.isRegister) {
                 emitAddRegReg64Raw(buf, accLoc.reg, X64Reg::RAX);
@@ -4678,8 +4669,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x53);
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_array_sum_range));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_array_sum_range));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
             buf.emit8(0x5B);
             if (accLoc.isRegister) {
@@ -5147,8 +5137,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x53);
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_string_append_any));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_append_any));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
             buf.emit8(0x5B);
             if (fastGenericLoc.isRegister) {
@@ -6057,7 +6046,7 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
                             double constVal = std::get<double>(rOp.literal.data);
                             uint64_t bits;
                             std::memcpy(&bits, &constVal, sizeof(bits));
-                            std::string key = std::to_string(bits);
+                            std::string key = nevaarize::formatDecimal(bits);
 
                             if (hoistedFloatConstants.find(key) == hoistedFloatConstants.end()) {
                                 X64Reg constXMM = X64Reg::XMM0;
@@ -6316,8 +6305,7 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
         buf.emit8(0x53); // push rbx
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_push_exception_frame));
-        buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_push_exception_frame)); // call rax
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
         buf.emit8(0x5B); // pop rbx
     };
@@ -6327,8 +6315,7 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
         buf.emit8(0x53); // push rbx
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_pop_exception_frame));
-        buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_pop_exception_frame)); // call rax
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
         buf.emit8(0x5B); // pop rbx
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(48); // add rsp, 48
@@ -6338,8 +6325,7 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
         buf.emit8(0x53); // push rbx
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_get_current_exception));
-        buf.emit8(0xFF); buf.emit8(0xD0); // call rax -> {RAX=val, RDX=type}
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_get_current_exception)); // call rax -> {RAX=val, RDX=type}
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
         buf.emit8(0x5B); // pop rbx
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
@@ -6493,8 +6479,7 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
         buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5);
         buf.emit32(static_cast<uint32_t>(pendingTypeSlot));
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_throw_from_runtime));
-        buf.emit8(0xFF); buf.emit8(0xD0);
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_throw_from_runtime));
 
         buf.patch32(skipRethrowPatch, static_cast<int32_t>(buf.getOffset() - (skipRethrowPatch + 4)));
     }
@@ -6530,8 +6515,7 @@ void JIT::compileThrow(const AST& ast, NodeIndex idx) {
     buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0xB5);
     buf.emit32(static_cast<uint32_t>(typeSlot));
     buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_throw_from_runtime));
-    buf.emit8(0xFF); buf.emit8(0xD0);
+    emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_throw_from_runtime));
 }
 
 // Compile return statement
@@ -6547,8 +6531,7 @@ void JIT::compileBreakOrContinue(const AST& ast, bool isBreak) {
         buf.emit8(0x53); // push rbx
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_pop_exception_frame));
-        buf.emit8(0xFF); buf.emit8(0xD0); // call rax
+        emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_pop_exception_frame)); // call rax
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
         buf.emit8(0x5B); // pop rbx
         buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(48); // add rsp, 48
@@ -6651,8 +6634,7 @@ void JIT::compileReturn(const AST& ast, NodeIndex idx) {
             buf.emit8(0x53); // push rbx
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
-            emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_pop_frames_for_rbp));
-            buf.emit8(0xFF); buf.emit8(0xD0);
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_pop_frames_for_rbp));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
             buf.emit8(0x5B); // pop rbx
             buf.emit8(0x5A); // pop rdx

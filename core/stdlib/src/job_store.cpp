@@ -1,5 +1,6 @@
 #include "job_store.hpp"
 #include "crypto.hpp"
+#include "numeric_text.hpp"
 #include "harness.hpp"
 #include "orchestrator.hpp"
 #include "path_util.hpp"
@@ -147,10 +148,10 @@ std::string JobStore::submit(const std::string& script,
     try {
         jobId = "job-" + hexEncode(cryptoRandomBytes(8));
     } catch (...) {
-        jobId = "job-" + std::to_string(nowMs()) + "-" + std::to_string(nextSequence++);
+        jobId = "job-" + nevaarize::formatDecimal(nowMs()) + "-" + nevaarize::formatDecimal(nextSequence++);
     }
     while (jobs.count(jobId)) {
-        jobId += "-" + std::to_string(nextSequence++);
+        jobId += "-" + nevaarize::formatDecimal(nextSequence++);
     }
 
     JobRecord job;
@@ -203,8 +204,8 @@ std::string JobStore::list(int64_t limit, int64_t offset) const {
         if (i > begin) out += ",";
         out += jobJsonLocked(*ordered[i], false);
     }
-    out += "],\"count\":" + std::to_string(end > begin ? end - begin : 0) +
-        ",\"total\":" + std::to_string(ordered.size()) + "}";
+    out += "],\"count\":" + nevaarize::formatDecimal(end > begin ? end - begin : 0) +
+        ",\"total\":" + nevaarize::formatDecimal(ordered.size()) + "}";
     return out;
 }
 
@@ -237,17 +238,17 @@ std::string JobStore::health() const {
     std::string out = "{";
     out += "\"ok\":1,";
     out += "\"initialized\":" + std::string(initialized ? "true" : "false") + ",";
-    out += "\"queued\":" + std::to_string(pendingQueue.size()) + ",";
-    out += "\"running\":" + std::to_string(runningCount) + ",";
-    out += "\"total\":" + std::to_string(jobs.size()) + ",";
-    out += "\"maxConcurrent\":" + std::to_string(maxConcurrent) + ",";
-    out += "\"maxQueue\":" + std::to_string(maxQueue) + ",";
-    out += "\"defaultTimeoutMs\":" + std::to_string(defaultTimeoutMs) + ",";
-    out += "\"maxTimeoutMs\":" + std::to_string(maxTimeoutMs) + ",";
-    out += "\"maxOutputBytes\":" + std::to_string(maxOutputBytes) + ",";
-    out += "\"cancelGraceMs\":" + std::to_string(cancelGraceMs) + ",";
-    out += "\"maxScriptBytes\":" + std::to_string(maxScriptBytes) + ",";
-    out += "\"childCapabilityMask\":" + std::to_string(childCapabilityMask);
+    out += "\"queued\":" + nevaarize::formatDecimal(pendingQueue.size()) + ",";
+    out += "\"running\":" + nevaarize::formatDecimal(runningCount) + ",";
+    out += "\"total\":" + nevaarize::formatDecimal(jobs.size()) + ",";
+    out += "\"maxConcurrent\":" + nevaarize::formatDecimal(maxConcurrent) + ",";
+    out += "\"maxQueue\":" + nevaarize::formatDecimal(maxQueue) + ",";
+    out += "\"defaultTimeoutMs\":" + nevaarize::formatDecimal(defaultTimeoutMs) + ",";
+    out += "\"maxTimeoutMs\":" + nevaarize::formatDecimal(maxTimeoutMs) + ",";
+    out += "\"maxOutputBytes\":" + nevaarize::formatDecimal(maxOutputBytes) + ",";
+    out += "\"cancelGraceMs\":" + nevaarize::formatDecimal(cancelGraceMs) + ",";
+    out += "\"maxScriptBytes\":" + nevaarize::formatDecimal(maxScriptBytes) + ",";
+    out += "\"childCapabilityMask\":" + nevaarize::formatDecimal(childCapabilityMask);
     out += "}";
     return out;
 }
@@ -386,7 +387,7 @@ void JobStore::runJob(const std::string& jobId) {
     } else if (status.exitCode == 0) {
         state = "succeeded";
     } else {
-        error = "exit_code_" + std::to_string(status.exitCode);
+        error = "exit_code_" + nevaarize::formatDecimal(status.exitCode);
     }
     finalize(state, status.exitCode, status.timedOut, state == "cancelled",
              stdoutText, stderrText, error);

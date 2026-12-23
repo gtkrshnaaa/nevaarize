@@ -1,5 +1,6 @@
 #include "harness.hpp"
 #include "process_sandbox.hpp"
+#include "numeric_text.hpp"
 #include "stdio_io.hpp"
 #include "runtime_policy.hpp"
 
@@ -126,9 +127,8 @@ HarnessRuntime::HarnessRuntime()
 bool HarnessRuntime::readCapabilityEnv(uint32_t& mask) const {
     const char* raw = std::getenv("NEVAARIZE_CAPABILITY_MASK");
     if (!raw || !*raw) return false;
-    char* end = nullptr;
-    long long parsed = std::strtoll(raw, &end, 10);
-    if (end == raw || *end != '\0') return false;
+    int64_t parsed = 0;
+    if (!nevaarize::parseSignedDecimal(raw, parsed)) return false;
     if (parsed < 0) parsed = 0;
     mask = static_cast<uint32_t>(parsed) & 0xFu;
     return true;
@@ -296,7 +296,7 @@ int64_t HarnessRuntime::logEvent(const std::string& level, const std::string& me
     if (fields.size() < 2 || fields.front() != '{' || fields.back() != '}') return -1;
     int64_t timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
-    std::string line = "{\"ts\":" + std::to_string(timestampMs) +
+    std::string line = "{\"ts\":" + nevaarize::formatDecimal(timestampMs) +
         ",\"level\":\"" + normalized +
         "\",\"message\":\"" + jsonEscape(message) +
         "\",\"fields\":" + fields + "}";
@@ -338,7 +338,7 @@ std::string HarnessRuntime::metricRender() const {
     for (const std::string& name : keys) {
         output += name;
         output.push_back(' ');
-        output += std::to_string(metricValues.at(name));
+        output += nevaarize::formatDecimal(metricValues.at(name));
         output.push_back('\n');
     }
     return output;

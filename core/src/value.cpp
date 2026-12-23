@@ -8,6 +8,7 @@
  */
 
 #include "value.hpp"
+#include "numeric_text.hpp"
 #include "stdio_io.hpp"
 #include <cmath>
 
@@ -22,7 +23,7 @@ std::string Value::toString() const {
             return boolVal ? "true" : "false";
             
         case ValueType::INT:
-            return std::to_string(intVal);
+            return nevaarize::formatDecimal(intVal);
             
         case ValueType::FLOAT: {
             std::string s = nevaarize::stdio_io::formatDoubleDefault(floatVal);

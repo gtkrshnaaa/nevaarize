@@ -1,6 +1,7 @@
 #include "time_iso.hpp"
 
 #include <cstdio>
+#include "numeric_text.hpp"
 #include <string>
 
 namespace nevaarize {
@@ -125,12 +126,31 @@ std::string formatIso8601UtcMillis(int64_t epochMs) {
     remainder %= 60000LL;
     unsigned second = static_cast<unsigned>(remainder / 1000LL);
     unsigned millis = static_cast<unsigned>(remainder % 1000LL);
-    char buffer[48];
-    int length = std::snprintf(buffer, sizeof(buffer),
-                               "%04d-%02u-%02uT%02u:%02u:%02u.%03uZ",
-                               year, month, day, hour, minute, second, millis);
-    if (length <= 0) return "";
-    return std::string(buffer, static_cast<size_t>(length));
+    auto pad = [](std::string& out, int value, int width) {
+        char digits[16];
+        int count = 0;
+        if (value == 0) digits[count++] = '0';
+        else while (value > 0) { digits[count++] = static_cast<char>('0' + value % 10); value /= 10; }
+        for (int i = count; i < width; ++i) out += '0';
+        while (count > 0) out += digits[--count];
+    };
+    std::string out;
+    out.reserve(24);
+    pad(out, year, 4);
+    out += '-';
+    pad(out, static_cast<int>(month), 2);
+    out += '-';
+    pad(out, static_cast<int>(day), 2);
+    out += 'T';
+    pad(out, static_cast<int>(hour), 2);
+    out += ':';
+    pad(out, static_cast<int>(minute), 2);
+    out += ':';
+    pad(out, static_cast<int>(second), 2);
+    out += '.';
+    pad(out, static_cast<int>(millis), 3);
+    out += 'Z';
+    return out;
 }
 
 } // namespace stdlib

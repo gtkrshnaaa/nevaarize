@@ -8,6 +8,7 @@
  */
 
 #include "parser.hpp"
+#include "numeric_text.hpp"
 #include "diagnostic_text.hpp"
 #include <functional>
 #include <unordered_set>
@@ -79,8 +80,8 @@ Token Parser::consume(TokenType type, const std::string& message) {
 }
 
 std::string Parser::formatError(const Token& tok, const std::string& message) const {
-    std::string out = "\033[1;31merror\033[0m [Line " + std::to_string(tok.line) +
-                      ", Col " + std::to_string(tok.column) + "]: " + message + "\n";
+    std::string out = "\033[1;31merror\033[0m [Line " + nevaarize::formatDecimal(tok.line) +
+                      ", Col " + nevaarize::formatDecimal(tok.column) + "]: " + message + "\n";
 
     if (source.empty() || tok.type == TokenType::ENDOFFILE) {
         return out;

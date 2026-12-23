@@ -8,6 +8,7 @@
  */
 
 #include "lexer.hpp"
+#include "numeric_text.hpp"
 #include "diagnostic_text.hpp"
 #include "stdio_io.hpp"
 #include <charconv>
@@ -107,8 +108,8 @@ Token Lexer::makeToken(TokenType type) const {
 }
 
 std::string Lexer::formatError(const std::string& message, int32_t errLine, int32_t errCol, size_t offset) const {
-    std::string out = "\033[1;31merror\033[0m [Line " + std::to_string(errLine) +
-                      ", Col " + std::to_string(errCol) + "]: " + message + "\n";
+    std::string out = "\033[1;31merror\033[0m [Line " + nevaarize::formatDecimal(errLine) +
+                      ", Col " + nevaarize::formatDecimal(errCol) + "]: " + message + "\n";
     
     // Find the start of the line
     size_t lineStart = offset;
