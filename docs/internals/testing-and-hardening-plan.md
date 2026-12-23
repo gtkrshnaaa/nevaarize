@@ -13,6 +13,7 @@ The runtime is verified at the following baseline on Ubuntu 26.04.1 LTS:
 - Differential testing: `10000/10000` seeded programs across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer checks without mismatch.
 - Example corpus: `1266/1266` under release, stress-GC with GC invariant verification, ASan/LSan, and UBSan; Valgrind torture and backend-service example runs report zero errors and zero leaks.
 - Adversarial boundary matrix, resolver tests, low-memory failure injection, smart dynamic resource budget tests, mechanical GC/codegen/bridge/runtime-handle invariants, executable soundness model checker, TSan async/sync/HTTP/resolver gate, bounded memory soak, and seeded frontend/JIT/JSON fuzz targets are part of `./scripts/test.sh verify`.
+- Persistent goals registry: `goals/` tracks long-lived goals, append-only achievement and regression timelines, repair task references, and verification evidence; `tests/goals/audit_goals.py` plus fixture self-tests run through `./scripts/test.sh goals` and full verification. The first active goal `G001` defines the exhaustive 300+ category cross-language benchmark matrix against C, C++, Rust, Zig, Go, LuaJIT, PHP 8 JIT, and Node.js.
 
 The original prototype gaps recorded in earlier revisions of this document (conservative stack scanning, missing golden/negative/differential/fuzz harnesses, monolithic inline-only JIT, silent unsupported-node fallbacks, and unbounded HTTP defaults) are closed. Current code is organized by responsibility:
 
