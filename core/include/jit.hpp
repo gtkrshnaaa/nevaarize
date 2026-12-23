@@ -202,6 +202,8 @@ private:
 
     // Compile-time type tracking for optimization
     std::unordered_set<std::string> knownIntVars;
+    std::unordered_set<std::string> knownNonNegVars;
+    std::unordered_set<std::string> knownPositiveVars;
     std::unordered_set<std::string> knownArrayVars;
     std::unordered_set<std::string> knownIntArrayVars;
     std::unordered_set<std::string> knownMapVars;
@@ -249,6 +251,8 @@ private:
     // AST compilation - expressions
     JITValue compileExpr(const AST& ast, NodeIndex idx);
     bool isStaticInt(const AST& ast, NodeIndex idx) const;
+    bool isStaticNonNegative(const AST& ast, NodeIndex idx) const;
+    bool isStaticPositive(const AST& ast, NodeIndex idx) const;
     bool isStaticFloat(const AST& ast, NodeIndex idx) const;
     void invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx);
     bool isPureAdditiveFloatAccum(const AST& ast, NodeIndex bodyIdx, const std::string& varName) const;

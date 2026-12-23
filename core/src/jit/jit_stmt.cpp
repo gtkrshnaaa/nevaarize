@@ -145,6 +145,10 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         knownArrayVars.erase(node.name);
         knownIntArrayVars.erase(node.name);
         knownMapVars.erase(node.name);
+        if (isStaticNonNegative(ast, node.left)) knownNonNegVars.insert(node.name);
+        else knownNonNegVars.erase(node.name);
+        if (isStaticPositive(ast, node.left)) knownPositiveVars.insert(node.name);
+        else knownPositiveVars.erase(node.name);
         return;
     }
 
@@ -181,6 +185,8 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         knownIntArrayVars.erase(node.name);
         knownMapVars.erase(node.name);
         knownIntVars.erase(node.name);
+        knownNonNegVars.erase(node.name);
+        knownPositiveVars.erase(node.name);
         knownFloatVars.erase(node.name);
         knownStringVars.erase(node.name);
         return;
@@ -254,6 +260,10 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         }
         if (rhsIntArray) knownIntArrayVars.insert(node.name);
         else knownIntArrayVars.erase(node.name);
+        if (isStaticNonNegative(ast, node.left)) knownNonNegVars.insert(node.name);
+        else knownNonNegVars.erase(node.name);
+        if (isStaticPositive(ast, node.left)) knownPositiveVars.insert(node.name);
+        else knownPositiveVars.erase(node.name);
         bool rhsMap = false;
         if (rhsNodeForArray.type == NodeType::MAP_LITERAL) rhsMap = true;
         else if (rhsNodeForArray.type == NodeType::IDENTIFIER &&
@@ -1552,6 +1562,8 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
     buf.emit32(0); // Placeholder for jump offset
 
     auto preInt = knownIntVars;
+    auto preNonNeg = knownNonNegVars;
+    auto prePositive = knownPositiveVars;
     auto preFloat = knownFloatVars;
     auto preStr = knownStringVars;
     auto preIntArr = knownIntArrayVars;
@@ -1564,10 +1576,15 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
     // Check if there's an else block
     if (node.extra != INVALID_NODE) {
         auto thenInt = std::move(knownIntVars);
+        auto thenNonNeg = std::move(knownNonNegVars);
+        auto thenPositive = std::move(knownPositiveVars);
         auto thenFloat = std::move(knownFloatVars);
         auto thenStr = std::move(knownStringVars);
         auto thenIntArr = std::move(knownIntArrayVars);
         knownIntVars = preInt;
+        knownNonNegVars = preNonNeg;
+        knownPositiveVars = prePositive;
+        knownPositiveVars = prePositive;
         knownFloatVars = preFloat;
         knownStringVars = preStr;
         knownIntArrayVars = preIntArr;
@@ -1586,6 +1603,8 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
         compileStatement(ast, node.extra);
 
         intersectSet(knownIntVars, thenInt);
+        intersectSet(knownNonNegVars, thenNonNeg);
+        intersectSet(knownPositiveVars, thenPositive);
         intersectSet(knownFloatVars, thenFloat);
         intersectSet(knownStringVars, thenStr);
         intersectSet(knownIntArrayVars, thenIntArr);
@@ -1596,6 +1615,8 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
         buf.patch32(jmpPatch, static_cast<uint32_t>(jmpOffset));
     } else {
         intersectSet(knownIntVars, preInt);
+        intersectSet(knownNonNegVars, preNonNeg);
+        intersectSet(knownPositiveVars, prePositive);
         intersectSet(knownFloatVars, preFloat);
         intersectSet(knownStringVars, preStr);
         intersectSet(knownIntArrayVars, preIntArr);
@@ -1628,6 +1649,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     // Invalidate static type assumptions for variables mutated to non-matching types inside the loop
     invalidateLoopStaticTypes(ast, node.right);
     auto loopEntryInt = knownIntVars;
+    auto loopEntryNonNeg = knownNonNegVars;
+    auto loopEntryPositive = knownPositiveVars;
     auto loopEntryFloat = knownFloatVars;
     auto loopEntryStr = knownStringVars;
     auto loopEntryIntArr = knownIntArrayVars;
@@ -4272,6 +4295,68 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             for (size_t p : midSlowJumps) {
                 buf.patch32(p, static_cast<uint32_t>(scalarStartPos - (p + 4)));
             }
+            // Remaining (< PUSH_EXPR_BLOCK) iterations execute in an inline machine loop
+            // instead of falling back to runtime push calls.
+            std::vector<size_t> eValBails;
+            std::vector<size_t> eFitBails;
+            auto evJcc = [&](std::vector<size_t>& list, uint8_t opcode) {
+                buf.emit8(0x0F); buf.emit8(opcode);
+                list.push_back(buf.getOffset()); buf.emit32(0);
+            };
+            emitMovRegReg(baseReg, rReg);
+            emitSubRegRegRaw(buf, baseReg, lReg);
+            buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xC0); // test rax,rax
+            evJcc(eValBails, 0x8E); // jle bail
+            emitMovRegReg(X64Reg::RDX, baseReg); // remaining
+            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+            buf.emit32(static_cast<uint32_t>(fastPushRecvLoc.stackOffset + 8));
+            buf.emit8(5);
+            evJcc(eValBails, 0x85);
+            if (fastPushRecvLoc.isRegister) {
+                emitMovRegReg(baseReg, fastPushRecvLoc.reg);
+            } else {
+                emitLoadDisp32(buf, baseReg, X64Reg::RBP, fastPushRecvLoc.stackOffset);
+            }
+            emitTestReg64Raw(buf, baseReg);
+            evJcc(eValBails, 0x84);
+            emitLoadDisp32(buf, idxReg, baseReg, -8);
+            emitTestReg64Raw(buf, idxReg);
+            evJcc(eValBails, 0x88);
+            emitLoadDisp32(buf, tempReg, baseReg, -16);
+            emitMovRegReg(X64Reg::RAX, idxReg);
+            emitAddRegReg64Raw(buf, X64Reg::RAX, X64Reg::RDX);
+            emitCmpRegReg64Raw(buf, X64Reg::RAX, tempReg);
+            evJcc(eValBails, 0x8F); // jg bail
+            emitLoadDisp8_32Raw(buf, tempReg, baseReg, -20);
+            emitCmpRegImm32Raw(buf, tempReg, static_cast<int32_t>(JIT_ARRAY_PACKED_INT));
+            evJcc(eValBails, 0x85);
+            size_t eTailLoop = buf.getOffset();
+            JITValue val = compileExpr(ast, fastArrayPushArg);
+            if (!fastArrayPushFitsI32) {
+                emitMovsxdReg32Raw(buf, tempReg, val.valueReg);
+                emitCmpRegReg64Raw(buf, tempReg, val.valueReg);
+                evJcc(eFitBails, 0x85);
+            }
+            emitStoreIndexed32Raw(buf, baseReg, idxReg, val.valueReg);
+            emitAddRegImm32Raw(buf, idxReg, 1);
+            emitAddRegImm32Raw(buf, lReg, 1);
+            freeReg(val.valueReg);
+            if (val.typeReg != X64Reg::RSP) freeReg(val.typeReg);
+            emitCmpRegReg64Raw(buf, lReg, rReg);
+            buf.emit8(0x0F); buf.emit8(0x8C);
+            int32_t eBack = static_cast<int32_t>(eTailLoop - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(eBack));
+            emitStoreDisp32Raw(buf, baseReg, -8, idxReg);
+            buf.emit8(0xE9);
+            size_t eTailSuccess = buf.getOffset(); buf.emit32(0);
+            size_t eFitBailLabel = buf.getOffset();
+            for (size_t pt : eFitBails) buf.patch32(pt, static_cast<uint32_t>(eFitBailLabel - (pt + 4)));
+            emitStoreDisp32Raw(buf, baseReg, -8, idxReg);
+            buf.emit8(0xE9);
+            size_t eFitToFallback = buf.getOffset(); buf.emit32(0);
+            size_t eFallbackLabel = buf.getOffset();
+            for (size_t pt : eValBails) buf.patch32(pt, static_cast<uint32_t>(eFallbackLabel - (pt + 4)));
+            buf.patch32(eFitToFallback, static_cast<uint32_t>(eFallbackLabel - (eFitToFallback + 4)));
             regPinned[static_cast<int>(baseReg)] = false;
             regPinned[static_cast<int>(idxReg)] = false;
             regPinned[static_cast<int>(tempReg)] = false;
@@ -4282,6 +4367,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }
+            size_t eBranchEnd = buf.getOffset();
+            buf.patch32(eTailSuccess, static_cast<uint32_t>(eBranchEnd - (eTailSuccess + 4)));
         } else if (fastArrayPushLoop) {
             // Specialized block loop for the canonical counted int-array push pattern:
             // while (k < limit) { arr.push(k); k = k + 1 }
@@ -4395,9 +4482,75 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 buf.patch32(p, static_cast<uint32_t>(scalarStart - (p + 4)));
             }
             buf.patch32(sizeSlowPatch, static_cast<uint32_t>(scalarStart - (sizeSlowPatch + 4)));
-            emitSyncPinnedVars();
-            if (node.right != INVALID_NODE) {
-                compileStatement(ast, node.right);
+            // Fast inline loop for the remaining (< 64) canonical counter pushes.
+            {
+                std::vector<size_t> cBails;
+                auto cJcc = [&](uint8_t opcode) {
+                    buf.emit8(0x0F); buf.emit8(opcode);
+                    cBails.push_back(buf.getOffset()); buf.emit32(0);
+                };
+                emitMovRegReg(X64Reg::R8, rReg);
+                emitSubRegRegRaw(buf, X64Reg::R8, lReg);
+                emitTestReg64Raw(buf, X64Reg::R8);
+                cJcc(0x8E);
+                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xBD);
+                buf.emit32(static_cast<uint32_t>(fastPushRecvLoc.stackOffset + 8));
+                buf.emit8(5);
+                cJcc(0x85);
+                if (fastPushRecvLoc.isRegister) {
+                    emitMovRegReg(X64Reg::RDI, fastPushRecvLoc.reg);
+                } else {
+                    emitLoadDisp32(buf, X64Reg::RDI, X64Reg::RBP, fastPushRecvLoc.stackOffset);
+                }
+                emitTestReg64Raw(buf, X64Reg::RDI);
+                cJcc(0x84);
+                emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RDI, -8);
+                emitTestReg64Raw(buf, X64Reg::RCX);
+                cJcc(0x88);
+                emitLoadDisp32(buf, X64Reg::RDX, X64Reg::RDI, -16);
+                emitMovRegReg(X64Reg::RAX, X64Reg::RCX);
+                emitAddRegReg64Raw(buf, X64Reg::RAX, X64Reg::R8);
+                emitCmpRegReg64Raw(buf, X64Reg::RAX, X64Reg::RDX);
+                cJcc(0x8F);
+                emitLoadDisp8_32Raw(buf, X64Reg::RAX, X64Reg::RDI, -20);
+                emitCmpRegImm32Raw(buf, X64Reg::RAX, static_cast<int32_t>(JIT_ARRAY_PACKED_INT));
+                cJcc(0x85);
+                emitMovImm64(buf, X64Reg::RDX, 0xFFFFFFFF80000000ULL);
+                emitCmpRegReg64Raw(buf, lReg, X64Reg::RDX);
+                cJcc(0x8C);
+                emitMovRegReg(X64Reg::RAX, rReg);
+                emitAddRegImm32Raw(buf, X64Reg::RAX, -1);
+                buf.emit8(0x48); buf.emit8(0x3D);
+                buf.emit32(0x7FFFFFFFu);
+                cJcc(0x8F);
+                emitMovRegReg(X64Reg::RAX, lReg);
+                emitMovRegReg(X64Reg::R10, X64Reg::RCX);
+                buf.emit8(0x49); buf.emit8(0xC1); buf.emit8(0xE2); buf.emit8(2); // shl r10,2
+                emitAddRegReg64Raw(buf, X64Reg::R10, X64Reg::RDI);
+                size_t cLoop = buf.getOffset();
+                buf.emit8(0x41); buf.emit8(0x89); buf.emit8(0x02); // mov [r10], eax (value in rax)
+                emitAddRegImm32Raw(buf, X64Reg::RAX, 1);
+                emitAddRegImm32Raw(buf, X64Reg::R10, 4);
+                emitAddRegImm32Raw(buf, X64Reg::R8, -1);
+                emitTestReg64Raw(buf, X64Reg::R8);
+                buf.emit8(0x0F); buf.emit8(0x85);
+                int32_t cBack = static_cast<int32_t>(cLoop - (buf.getOffset() + 4));
+                buf.emit32(static_cast<uint32_t>(cBack));
+                emitMovRegReg(X64Reg::RAX, rReg);
+                emitSubRegRegRaw(buf, X64Reg::RAX, lReg);
+                emitAddRegReg64Raw(buf, X64Reg::RCX, X64Reg::RAX);
+                emitStoreDisp32Raw(buf, X64Reg::RDI, -8, X64Reg::RCX);
+                emitMovRegReg(lReg, rReg);
+                buf.emit8(0xE9);
+                size_t cSuccess = buf.getOffset(); buf.emit32(0);
+                size_t cFallback = buf.getOffset();
+                for (size_t pt : cBails) buf.patch32(pt, static_cast<uint32_t>(cFallback - (pt + 4)));
+                emitSyncPinnedVars();
+                if (node.right != INVALID_NODE) {
+                    compileStatement(ast, node.right);
+                }
+                size_t cBranchEnd = buf.getOffset();
+                buf.patch32(cSuccess, static_cast<uint32_t>(cBranchEnd - (cSuccess + 4)));
             }
         } else if (fastGenericAppendLoop) {
             X64Reg lReg = variables[ast.get(cond.left).name].reg;
@@ -4849,6 +5002,8 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
         }
     };
     intersectSet(knownIntVars, loopEntryInt);
+    intersectSet(knownNonNegVars, loopEntryNonNeg);
+    intersectSet(knownPositiveVars, loopEntryPositive);
     intersectSet(knownFloatVars, loopEntryFloat);
     intersectSet(knownStringVars, loopEntryStr);
     intersectSet(knownIntArrayVars, loopEntryIntArr);
@@ -4864,6 +5019,8 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
 
     invalidateLoopStaticTypes(ast, node.right);
     auto loopEntryInt = knownIntVars;
+    auto loopEntryNonNeg = knownNonNegVars;
+    auto loopEntryPositive = knownPositiveVars;
     auto loopEntryFloat = knownFloatVars;
     auto loopEntryStr = knownStringVars;
     auto intersectSet = [](std::unordered_set<std::string>& a, const std::unordered_set<std::string>& b) {
@@ -5066,6 +5223,8 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         
         // Collection iterator elements can have arbitrary runtime types
         knownIntVars.erase(iterName);
+        knownNonNegVars.erase(iterName);
+        knownPositiveVars.erase(iterName);
         knownFloatVars.erase(iterName);
         knownStringVars.erase(iterName);
 
@@ -5112,6 +5271,9 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
         } else {
             variables.erase(iterName);
             knownIntVars.erase(iterName);
+            knownNonNegVars.erase(iterName);
+            knownPositiveVars.erase(iterName);
+        knownPositiveVars.erase(iterName);
             knownFloatVars.erase(iterName);
             knownStringVars.erase(iterName);
         }
@@ -5207,6 +5369,7 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
     }
     variables[iterName] = iterLoc;
     knownIntVars.insert(iterName);
+    knownNonNegVars.erase(iterName);
     knownFloatVars.erase(iterName);
     knownStringVars.erase(iterName);
 
@@ -5553,6 +5716,8 @@ void JIT::compileFor(const AST& ast, NodeIndex idx) {
     hoistedFloatConstants = prevHoistedConstants;
 
     intersectSet(knownIntVars, loopEntryInt);
+    intersectSet(knownNonNegVars, loopEntryNonNeg);
+    intersectSet(knownPositiveVars, loopEntryPositive);
     intersectSet(knownFloatVars, loopEntryFloat);
     intersectSet(knownStringVars, loopEntryStr);
 }
@@ -5648,6 +5813,8 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
         invalidateLoopStaticTypes(ast, node.left);
     }
     auto preInt = knownIntVars;
+    auto preNonNeg = knownNonNegVars;
+    auto prePositive = knownPositiveVars;
     auto preFloat = knownFloatVars;
     auto preStr = knownStringVars;
     auto preIntArr = knownIntArrayVars;
@@ -5678,15 +5845,22 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
         }
 
         auto tryInt = std::move(knownIntVars);
+        auto tryNonNeg = std::move(knownNonNegVars);
+        auto tryPositive = std::move(knownPositiveVars);
         auto tryFloat = std::move(knownFloatVars);
         auto tryStr = std::move(knownStringVars);
         auto tryIntArr = std::move(knownIntArrayVars);
         knownIntVars = preInt;
+        knownNonNegVars = preNonNeg;
+        knownPositiveVars = prePositive;
+        knownPositiveVars = prePositive;
         knownFloatVars = preFloat;
         knownStringVars = preStr;
         knownIntArrayVars = preIntArr;
         if (!node.name.empty()) {
             knownIntVars.erase(node.name);
+            knownNonNegVars.erase(node.name);
+            knownPositiveVars.erase(node.name);
             knownFloatVars.erase(node.name);
             knownStringVars.erase(node.name);
         }
@@ -5694,6 +5868,8 @@ void JIT::compileTryCatch(const AST& ast, NodeIndex idx) {
         compileStatement(ast, node.right);
 
         intersectSet(knownIntVars, tryInt);
+        intersectSet(knownNonNegVars, tryNonNeg);
+        intersectSet(knownPositiveVars, tryPositive);
         intersectSet(knownFloatVars, tryFloat);
         intersectSet(knownStringVars, tryStr);
         intersectSet(knownIntArrayVars, tryIntArr);

@@ -1226,7 +1226,83 @@ inline void emitFloatComparison(CodeBuffer& buf, BinaryOp op, X64Reg dstReg) {
 }
 
 inline void emitCheckedIntDivMod(CodeBuffer& buf, X64Reg lhsReg, X64Reg rhsReg,
-                                 bool isMod, const bool regInUse[16]) {
+                                 bool isMod, const bool regInUse[16],
+                                 bool divisorPositive = false) {
+    if (divisorPositive) {
+        X64Reg divReg = rhsReg;
+        std::vector<X64Reg> saved;
+        auto pushSaved = [&](X64Reg reg) {
+            bool high = static_cast<uint8_t>(reg) >= 8;
+            if (high) buf.emit8(0x41);
+            buf.emit8(static_cast<uint8_t>(0x50 + (static_cast<uint8_t>(reg) & 7)));
+            saved.push_back(reg);
+        };
+        if (rhsReg == X64Reg::RAX || rhsReg == X64Reg::RDX) {
+            const X64Reg candidates[] = {X64Reg::RCX, X64Reg::R8, X64Reg::R9,
+                                         X64Reg::R10, X64Reg::R11, X64Reg::RSI,
+                                         X64Reg::RDI, X64Reg::RBX};
+            bool found = false;
+            for (X64Reg cand : candidates) {
+                if (cand == lhsReg) continue;
+                if (!regInUse[static_cast<int>(cand)]) {
+                    divReg = cand;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                for (X64Reg cand : candidates) {
+                    if (cand == lhsReg) continue;
+                    divReg = cand;
+                    pushSaved(cand);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                divReg = X64Reg::RCX;
+            }
+            bool hi = static_cast<uint8_t>(divReg) >= 8;
+            if (hi) buf.emit8(0x41);
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(rhsReg) & 7) << 3) |
+                       (static_cast<uint8_t>(divReg) & 7));
+        }
+        if (lhsReg != X64Reg::RAX && rhsReg != X64Reg::RAX &&
+            regInUse[static_cast<int>(X64Reg::RAX)]) {
+            pushSaved(X64Reg::RAX);
+        }
+        if (lhsReg != X64Reg::RDX && rhsReg != X64Reg::RDX &&
+            regInUse[static_cast<int>(X64Reg::RDX)]) {
+            pushSaved(X64Reg::RDX);
+        }
+        if (lhsReg != X64Reg::RAX) {
+            bool hi = static_cast<uint8_t>(lhsReg) >= 8;
+            buf.emit8(0x48 | (hi ? 0x04 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(lhsReg) & 7) << 3) | 0);
+        }
+        buf.emit8(0x48); buf.emit8(0x99);
+        bool divHi = static_cast<uint8_t>(divReg) >= 8;
+        if (divHi) buf.emit8(0x49);
+        buf.emit8(0xF7);
+        buf.emit8(0xF8 | (static_cast<uint8_t>(divReg) & 7));
+        X64Reg srcReg = isMod ? X64Reg::RDX : X64Reg::RAX;
+        if (lhsReg != srcReg) {
+            bool dstHi = static_cast<uint8_t>(lhsReg) >= 8;
+            bool srcHi = static_cast<uint8_t>(srcReg) >= 8;
+            buf.emit8(0x48 | (srcHi ? 0x04 : 0) | (dstHi ? 0x01 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | ((static_cast<uint8_t>(srcReg) & 7) << 3) |
+                       (static_cast<uint8_t>(lhsReg) & 7));
+        }
+        for (auto it = saved.rbegin(); it != saved.rend(); ++it) {
+            bool high = static_cast<uint8_t>(*it) >= 8;
+            if (high) buf.emit8(0x41);
+            buf.emit8(static_cast<uint8_t>(0x58 + (static_cast<uint8_t>(*it) & 7)));
+        }
+        return;
+    }
     bool saveRax = regInUse[static_cast<int>(X64Reg::RAX)] && lhsReg != X64Reg::RAX;
     bool saveRdx = regInUse[static_cast<int>(X64Reg::RDX)] && lhsReg != X64Reg::RDX;
     bool saveRcx = regInUse[static_cast<int>(X64Reg::RCX)] && lhsReg != X64Reg::RCX;

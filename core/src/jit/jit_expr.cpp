@@ -126,7 +126,7 @@ inline void emitLoadDisp8_32(CodeBuffer& buf, X64Reg dst, X64Reg base, int8_t di
 // Nonnegative dividends use branchless multiplicative strength reduction;
 // negative dividends take an inline IDIV slow path to preserve signed semantics.
 inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor,
-                               bool isMod, const bool regInUse[16]) {
+                               bool isMod, const bool regInUse[16], bool nonNegativeDividend) {
     if (divisor == 1) {
         if (isMod) emitXorReg(buf, result.valueReg);
         return;
@@ -145,28 +145,48 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
     if (result.valueReg != X64Reg::RAX) {
         emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
     }
-    emitTestReg64Raw(buf, X64Reg::RAX);
-    buf.emit8(0x0F); buf.emit8(0x88); // js slow negative path
-    size_t slowPatch = buf.getOffset();
-    buf.emit32(0);
+    size_t doneJump = 0;
+    bool hasSlowJump = false;
+    if (!nonNegativeDividend) {
+        emitTestReg64Raw(buf, X64Reg::RAX);
+        buf.emit8(0x0F); buf.emit8(0x89);
+        size_t fastPatch = buf.getOffset();
+        buf.emit32(0);
 
+        // Negative dividend slow path preserves exact signed division semantics.
+        bool saveRcx = regInUse[static_cast<int>(X64Reg::RCX)] && result.valueReg != X64Reg::RCX;
+        if (saveRcx) emitPushRegRaw(buf, X64Reg::RCX);
+        emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
+        emitLoadImm32Or64(buf, X64Reg::RCX, static_cast<uint64_t>(divisor));
+        buf.emit8(0x48); buf.emit8(0x99); // cqo
+        buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xF9); // idiv rcx
+        if (isMod) emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RDX);
+        if (saveRcx) emitPopRegRaw(buf, X64Reg::RCX);
+        buf.emit8(0xE9);
+        doneJump = buf.getOffset();
+        buf.emit32(0);
+        hasSlowJump = true;
+
+        size_t fastStart = buf.getOffset();
+        buf.patch32(fastPatch, static_cast<uint32_t>(fastStart - (fastPatch + 4)));
+    }
     uint64_t d = static_cast<uint64_t>(divisor);
     bool powerOfTwo = (d & (d - 1)) == 0;
     if (powerOfTwo) {
         int shift = __builtin_ctzll(d);
         if (!isMod) {
             buf.emit8(0x48); buf.emit8(0xC1); buf.emit8(0xE8);
-            buf.emit8(static_cast<uint8_t>(shift)); // shr rax, shift
+            buf.emit8(static_cast<uint8_t>(shift));
         } else {
             emitLoadImm32Or64(buf, X64Reg::RDX, d - 1);
-            buf.emit8(0x48); buf.emit8(0x21); buf.emit8(0xD0); // and rax, rdx
+            buf.emit8(0x48); buf.emit8(0x21); buf.emit8(0xD0);
         }
     } else {
         int shift = 63 - __builtin_clzll(d);
         unsigned __int128 numerator = static_cast<unsigned __int128>(1) << (64 + shift);
         uint64_t magic = static_cast<uint64_t>(numerator / d + 1);
         emitLoadImm32Or64(buf, X64Reg::RDX, magic);
-        buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xE2); // mul rdx -> rdx:rax
+        buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xE2); // mul rdx
         buf.emit8(0x48); buf.emit8(0xC1); buf.emit8(0xEA);
         buf.emit8(static_cast<uint8_t>(shift)); // shr rdx, shift
         if (!isMod) {
@@ -178,23 +198,10 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
             buf.emit8(0x48); buf.emit8(0x29); buf.emit8(0xD0); // sub rax, rdx
         }
     }
-    buf.emit8(0xE9);
-    size_t doneJump = buf.getOffset();
-    buf.emit32(0);
-
-    size_t slowStart = buf.getOffset();
-    buf.patch32(slowPatch, static_cast<uint32_t>(slowStart - (slowPatch + 4)));
-    bool saveRcx = regInUse[static_cast<int>(X64Reg::RCX)] && result.valueReg != X64Reg::RCX;
-    if (saveRcx) emitPushRegRaw(buf, X64Reg::RCX);
-    emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::R8);
-    emitLoadImm32Or64(buf, X64Reg::RCX, d);
-    buf.emit8(0x48); buf.emit8(0x99); // cqo
-    buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xF9); // idiv rcx
-    if (isMod) emitMovRegRegRaw(buf, X64Reg::RAX, X64Reg::RDX);
-    if (saveRcx) emitPopRegRaw(buf, X64Reg::RCX);
-
     size_t doneStart = buf.getOffset();
-    buf.patch32(doneJump, static_cast<uint32_t>(doneStart - (doneJump + 4)));
+    if (hasSlowJump) {
+        buf.patch32(doneJump, static_cast<uint32_t>(doneStart - (doneJump + 4)));
+    }
     if (result.valueReg != X64Reg::RAX) {
         emitMovRegRegRaw(buf, result.valueReg, X64Reg::RAX);
     }
@@ -202,7 +209,6 @@ inline void emitConstIntDivMod(CodeBuffer& buf, JITValue result, int64_t divisor
         emitPopRegRaw(buf, *it);
     }
 }
-
 } // namespace
 
 bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
@@ -266,6 +272,82 @@ bool JIT::isStaticInt(const AST& ast, NodeIndex idx) const {
         default:
             return false;
     }
+}
+
+bool JIT::isStaticNonNegative(const AST& ast, NodeIndex idx) const {
+    if (disableOptimizations || idx == INVALID_NODE) return false;
+    const ASTNode& node = ast.get(idx);
+    switch (node.type) {
+        case NodeType::LITERAL_INT: {
+            return std::get<int64_t>(node.literal.data) >= 0;
+        }
+        case NodeType::LITERAL_BOOL:
+            return true;
+        case NodeType::IDENTIFIER:
+            return knownNonNegVars.count(node.name) > 0;
+        case NodeType::UNARY_OP:
+            if (node.unaryOp == UnaryOp::NOT) return true;
+            if (node.unaryOp == UnaryOp::BIT_NOT || node.unaryOp == UnaryOp::NEG) return false;
+            return isStaticNonNegative(ast, node.left);
+        case NodeType::BINARY_OP:
+            switch (node.binaryOp) {
+                case BinaryOp::LT: case BinaryOp::GT: case BinaryOp::LTE:
+                case BinaryOp::GTE: case BinaryOp::EQ: case BinaryOp::NEQ:
+                case BinaryOp::AND: case BinaryOp::OR:
+                    return true;
+                case BinaryOp::ADD: case BinaryOp::MUL:
+                    return isStaticNonNegative(ast, node.left) &&
+                           isStaticNonNegative(ast, node.right);
+                case BinaryOp::BIT_AND: case BinaryOp::BIT_OR: case BinaryOp::BIT_XOR:
+                    return isStaticNonNegative(ast, node.left) &&
+                           isStaticNonNegative(ast, node.right);
+                case BinaryOp::SHR:
+                    return isStaticNonNegative(ast, node.left) &&
+                           isStaticNonNegative(ast, node.right);
+                case BinaryOp::DIV: case BinaryOp::MOD:
+                    return isStaticNonNegative(ast, node.left) &&
+                           isStaticNonNegative(ast, node.right) &&
+                           isStaticInt(ast, node.right) &&
+                           !(ast.get(node.right).type == NodeType::LITERAL_INT &&
+                             std::get<int64_t>(ast.get(node.right).literal.data) == 0);
+                default:
+                    return false;
+            }
+        case NodeType::CALL: {
+            if (node.left == INVALID_NODE || node.left >= ast.size()) return false;
+            const ASTNode& callee = ast.get(node.left);
+            if (callee.type == NodeType::IDENTIFIER) {
+                if (callee.name == "len") return true;
+                if (callee.name == "int" && node.children.size() == 1) {
+                    return isStaticNonNegative(ast, node.children[0]);
+                }
+            }
+            return false;
+        }
+        default:
+            return false;
+    }
+}
+
+bool JIT::isStaticPositive(const AST& ast, NodeIndex idx) const {
+    if (disableOptimizations || idx == INVALID_NODE) return false;
+    const ASTNode& node = ast.get(idx);
+    if (node.type == NodeType::LITERAL_INT) {
+        return std::get<int64_t>(node.literal.data) > 0;
+    }
+    if (node.type == NodeType::IDENTIFIER) {
+        return knownPositiveVars.count(node.name) > 0;
+    }
+    if (node.type == NodeType::BINARY_OP) {
+        if (node.binaryOp == BinaryOp::ADD) {
+            return (isStaticPositive(ast, node.left) && isStaticNonNegative(ast, node.right)) ||
+                   (isStaticNonNegative(ast, node.left) && isStaticPositive(ast, node.right));
+        }
+        if (node.binaryOp == BinaryOp::MUL) {
+            return isStaticPositive(ast, node.left) && isStaticPositive(ast, node.right);
+        }
+    }
+    return false;
 }
 
 // Check if an AST node is statically known to be a Float
@@ -459,6 +541,14 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
                     knownIntVars.erase(n.name);
                     changed = true;
                 }
+                if (knownNonNegVars.count(n.name) && !isStaticNonNegative(ast, n.left)) {
+                    knownNonNegVars.erase(n.name);
+                    changed = true;
+                }
+                if (knownPositiveVars.count(n.name) && !isStaticPositive(ast, n.left)) {
+                    knownPositiveVars.erase(n.name);
+                    changed = true;
+                }
                 if (knownFloatVars.count(n.name) && !isStaticFloat(ast, n.left)) {
                     knownFloatVars.erase(n.name);
                     changed = true;
@@ -489,10 +579,14 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
                     }
                 }
                 if (!isRangeLoop && knownIntVars.erase(n.name) > 0) changed = true;
+                if (knownNonNegVars.erase(n.name) > 0) changed = true;
+                if (knownPositiveVars.erase(n.name) > 0) changed = true;
                 if (knownFloatVars.erase(n.name) > 0) changed = true;
                 if (knownStringVars.erase(n.name) > 0) changed = true;
             } else if (n.type == NodeType::TRY_STMT && !n.name.empty()) {
                 if (knownIntVars.erase(n.name) > 0) changed = true;
+                if (knownNonNegVars.erase(n.name) > 0) changed = true;
+                if (knownPositiveVars.erase(n.name) > 0) changed = true;
                 if (knownFloatVars.erase(n.name) > 0) changed = true;
                 if (knownStringVars.erase(n.name) > 0) changed = true;
             }
@@ -1507,17 +1601,21 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 }
                 case BinaryOp::DIV: {
                     if (rightIsImm && immVal > 0) {
-                        emitConstIntDivMod(buf, result, immVal, false, regInUse);
+                        emitConstIntDivMod(buf, result, immVal, false, regInUse,
+                                           isStaticNonNegative(ast, node.left));
                     } else {
-                        emitCheckedIntDivMod(buf, result.valueReg, right.valueReg, false, regInUse);
+                        emitCheckedIntDivMod(buf, result.valueReg, right.valueReg, false, regInUse,
+                                             isStaticPositive(ast, node.right));
                     }
                     break;
                 }
                 case BinaryOp::MOD: {
                     if (rightIsImm && immVal > 0) {
-                        emitConstIntDivMod(buf, result, immVal, true, regInUse);
+                        emitConstIntDivMod(buf, result, immVal, true, regInUse,
+                                           isStaticNonNegative(ast, node.left));
                     } else {
-                        emitCheckedIntDivMod(buf, result.valueReg, right.valueReg, true, regInUse);
+                        emitCheckedIntDivMod(buf, result.valueReg, right.valueReg, true, regInUse,
+                                             isStaticPositive(ast, node.right));
                     }
                     break;
                 }

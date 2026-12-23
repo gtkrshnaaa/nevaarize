@@ -889,6 +889,8 @@ CompiledFunc JIT::compile(const AST& ast) {
     currentModulePrefix.clear();
     mainFrameRbp = nullptr;
     knownIntVars.clear();
+    knownNonNegVars.clear();
+    knownPositiveVars.clear();
     knownArrayVars.clear();
     knownIntArrayVars.clear();
     knownMapVars.clear();
@@ -2113,6 +2115,8 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     variables.clear();
     visibleGlobalReads.clear();
     knownIntVars.clear();
+    knownNonNegVars.clear();
+    knownPositiveVars.clear();
     knownArrayVars.clear();
     knownIntArrayVars.clear();
     knownMapVars.clear();
@@ -2389,6 +2393,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     bool hadVar;
                     VarLocation oldLoc;
                     bool hadInt;
+                    bool hadNonNeg;
+                    bool hadPositive;
                     bool hadFloat;
                     bool hadString;
                 };
@@ -2401,6 +2407,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     save.hadVar = oldIt != variables.end();
                     if (save.hadVar) save.oldLoc = oldIt->second;
                     save.hadInt = knownIntVars.count(name) > 0;
+                    save.hadNonNeg = knownNonNegVars.count(name) > 0;
+                    save.hadPositive = knownPositiveVars.count(name) > 0;
                     save.hadFloat = knownFloatVars.count(name) > 0;
                     save.hadString = knownStringVars.count(name) > 0;
                     saves.push_back(save);
@@ -2423,6 +2431,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                         knownIntVars.erase(name);
                         knownFloatVars.erase(name);
                     }
+                    knownNonNegVars.erase(name);
+                    knownPositiveVars.erase(name);
                     knownStringVars.erase(name);
                 };
                 auto bindAlias = [&](const std::string& name, VarLocation aliasLoc,
@@ -2433,6 +2443,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     save.hadVar = oldIt != variables.end();
                     if (save.hadVar) save.oldLoc = oldIt->second;
                     save.hadInt = knownIntVars.count(name) > 0;
+                    save.hadNonNeg = knownNonNegVars.count(name) > 0;
+                    save.hadPositive = knownPositiveVars.count(name) > 0;
                     save.hadFloat = knownFloatVars.count(name) > 0;
                     save.hadString = knownStringVars.count(name) > 0;
                     saves.push_back(save);
@@ -2447,6 +2459,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                         knownIntVars.erase(name);
                         knownFloatVars.erase(name);
                     }
+                    knownNonNegVars.erase(name);
+                    knownPositiveVars.erase(name);
                     knownStringVars.erase(name);
                 };
                 for (size_t i = 0; i < funcInfo.paramNames.size(); ++i) {
@@ -2491,6 +2505,10 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     else variables.erase(it->name);
                     if (it->hadInt) knownIntVars.insert(it->name);
                     else knownIntVars.erase(it->name);
+                    if (it->hadNonNeg) knownNonNegVars.insert(it->name);
+                    else knownNonNegVars.erase(it->name);
+                    if (it->hadPositive) knownPositiveVars.insert(it->name);
+                    else knownPositiveVars.erase(it->name);
                     if (it->hadFloat) knownFloatVars.insert(it->name);
                     else knownFloatVars.erase(it->name);
                     if (it->hadString) knownStringVars.insert(it->name);
@@ -2517,6 +2535,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
     // Callees can mutate global variables, so drop static type assumptions on globals
     if (!compilingStandaloneFn) {
         knownIntVars.clear();
+        knownNonNegVars.clear();
+    knownPositiveVars.clear();
         knownFloatVars.clear();
         knownStringVars.clear();
     }
