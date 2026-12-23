@@ -85,6 +85,8 @@ function arraySort(n, seed) {
         arr.push((i * 73 + ss * 19) % 1009)
         i = i + 1
     }
+    key = 0
+    j = 0
     i = 1
     while (i < nn) {
         key = arr[i]
@@ -112,6 +114,8 @@ function arrayMatmul(n, seed) {
     a = []
     bArr = []
     c = []
+    idx = 0
+    av = 0
     k = 0
     while (k < cells) {
         a.push(0)
@@ -166,6 +170,9 @@ function arrayStencil(n, seed) {
         i = i + 1
     }
     pass = 0
+    left = 0
+    right = 0
+    tmp = []
     while (pass < 4) {
         i = 0
         while (i < nn) {
@@ -206,6 +213,7 @@ function stringHash(n, seed) {
     nn = int(n)
     ss = int(seed)
     hash = 5381
+    byteValue = 0
     i = 0
     while (i < nn) {
         byteValue = ((i * 17 + ss) % 26) + 65
@@ -252,6 +260,8 @@ function mapString(n, seed) {
     map = {}
     map = map.reserve(nn)
     acc = 0
+    key = ""
+    value = 0
     i = 0
     while (i < nn) {
         key = "k" + i
@@ -274,10 +284,10 @@ function queueOps(n, seed) {
     acc = 0
     head = 0
     while (head < nn) {
-        acc = (acc + queue[head]) % 1000003
+        acc = acc + queue[head]
         head = head + 1
     }
-    return acc
+    return acc % 1000003
 }
 
 function fib(n) {
@@ -318,6 +328,7 @@ function controlCall(n, seed) {
 function allocChurn(n, seed) {
     nn = int(n)
     acc = 0
+    tmp = []
     i = 0
     while (i < nn) {
         tmp = [i % 7, i % 11, i % 13]
@@ -337,6 +348,7 @@ function algoSieve(n, seed) {
     }
     count = 0
     sumMod = 0
+    j = 0
     i = 2
     while (i <= nn) {
         if (composite[i] == 0) {
@@ -360,6 +372,9 @@ function algoKnapsack(n, seed) {
     ss = int(seed)
     capacity = nn * 4
     dp = []
+    weight = 0
+    value = 0
+    cand = 0
     w = 0
     while (w <= capacity) {
         dp.push(0)
@@ -395,6 +410,9 @@ function algoLcs(n, seed) {
     }
     prev = []
     cur = []
+    left = 0
+    up = 0
+    tmp = []
     j = 0
     while (j <= nn) {
         prev.push(0)
@@ -445,14 +463,20 @@ function ioFile(n, seed) {
     nn = int(n)
     ss = int(seed)
     path = "/tmp/neva_bench_nva_io_" + str(sys.pid()) + "_" + str(ss) + ".tmp"
-    handle = buf.create(nn + 1)
+    handle = buf.create(27)
     i = 0
-    while (i < nn) {
+    while (i < 26) {
         buf.appendChar(handle, 65 + ((i * 7 + ss) % 26))
         i = i + 1
     }
-    payload = buf.toString(handle)
+    block = buf.toString(handle)
     buf.free(handle)
+    full = nn / 26
+    rem = nn % 26
+    payload = s.repeat(block, full)
+    if (rem > 0) {
+        payload = payload + s.substring(block, 0, rem)
+    }
     if (io.WriteFile(path, payload) != 1) {
         throw "ioFile write failed"
     }
@@ -462,12 +486,13 @@ function ioFile(n, seed) {
         throw "ioFile read length mismatch"
     }
     acc = 0
+    rn = len(read)
     i = 0
-    while (i < len(read)) {
-        acc = (acc + s.charCodeAt(read, i)) % 1000003
+    while (i < rn) {
+        acc = acc + s.charCodeAt(read, i)
         i = i + 1
     }
-    return (acc + len(read)) % 1000003
+    return (acc + rn) % 1000003
 }
 
 async function threadWorker(worker, n, seed) {
