@@ -33,17 +33,13 @@ function intDivmod(n, seed) {
     nn = int(n)
     ss = int(seed)
     acc = 0
-    divisor = 7
     i = 0
     while (i < nn) {
         a = i * 37 + ss
+        divisor = 7 + (i % 89)
         q = a / divisor
         r = a - q * divisor
         acc = acc + q + r
-        divisor = divisor + 1
-        if (divisor > 95) {
-            divisor = 7
-        }
         i = i + 1
     }
     return acc % 1000003
