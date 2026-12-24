@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+namespace nevaarize { void releaseThreadGC(); }
+
 namespace nevaarize {
 namespace stdlib {
 
@@ -391,6 +393,7 @@ void JobStore::runJob(const std::string& jobId) {
     }
     finalize(state, status.exitCode, status.timedOut, state == "cancelled",
              stdoutText, stderrText, error);
+    nevaarize::releaseThreadGC();
 }
 
 } // namespace stdlib

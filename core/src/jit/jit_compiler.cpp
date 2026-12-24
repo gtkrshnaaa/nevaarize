@@ -1,21 +1,24 @@
 #include "jit_internal.hpp"
 #include "astOptimizer.hpp"
+#include "memory_trim.hpp"
+#include "code_layout.hpp"
+#include "stdio_io.hpp"
 #include <mutex>
 
-namespace nevaarize {
+void* g_jitMainFrameRbp = nullptr;
 
+namespace nevaarize {
 namespace {
 JIT* g_activeLazyJit = nullptr;
 std::mutex g_lazyCompileMutex;
 }
 
-JIT::JIT() 
+NEVAARIZE_HOT_CODE JIT::JIT() 
     : stackSize(0)
     , nextStackSlot(0)
     , currentAST(nullptr)
     , inFunctionCall(false) {
     allowFloatReassociation = nevaarize::parseBooleanishEnv("NEVAARIZE_FLOAT_REASSOC");
-    execMem = std::make_unique<ExecutableMemory>(32u * 1024u * 1024u);
     resetRegAllocator();
     std::memset(xmmInUse, 0, sizeof(xmmInUse));
 
@@ -24,7 +27,7 @@ JIT::JIT()
     xmmInUse[1] = true;
 }
 
-JIT::~JIT() {
+NEVAARIZE_HOT_CODE JIT::~JIT() {
     jit_shutdown_http_servers();
     nevaarize::ThreadPool::instance().stopAndDrain();
 }
@@ -70,61 +73,116 @@ extern "C" JITLazyResult jit_lazy_invoke(int64_t fnId, void* argsBuf, int64_t ar
 }
 
 JITLazyResult JIT::invokeLazy(int64_t fnId, void* argsBuf, int64_t argCount) {
-    std::lock_guard<std::mutex> lock(g_lazyCompileMutex);
-    if (fnId < 0 || static_cast<size_t>(fnId) >= lazyFunctionNames.size()) {
-        jit_raise_runtime_error("Invalid lazy function identifier");
-    }
-    ensureLazyBatchBuilt();
-    const std::string& name = lazyFunctionNames[static_cast<size_t>(fnId)];
-    auto it = userFunctions.find(name);
-    if (it == userFunctions.end() || !it->second.lazySlot || *it->second.lazySlot == 0) {
-        jit_raise_runtime_error("Lazy function was not compiled");
-    }
-    uint64_t addr = *it->second.lazySlot;
     using LazyFn = JITLazyResult (*)(const void*, int64_t);
-    LazyFn fn = reinterpret_cast<LazyFn>(static_cast<uintptr_t>(addr));
+    LazyFn fn = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_lazyCompileMutex);
+        if (pendingCachedMetadata || !cachedMetadata.empty()) materializeCachedState();
+        if (fnId < 0 || static_cast<size_t>(fnId) >= lazyFunctionNames.size()) {
+            jit_raise_runtime_error("Invalid lazy function identifier");
+        }
+        ensureLazyBatchBuilt();
+        const std::string& name = lazyFunctionNames[static_cast<size_t>(fnId)];
+        auto it = userFunctions.find(name);
+        if (it == userFunctions.end() || !it->second.lazySlot || *it->second.lazySlot == 0) {
+            jit_raise_runtime_error("Lazy function was not compiled");
+        }
+        fn = reinterpret_cast<LazyFn>(static_cast<uintptr_t>(*it->second.lazySlot));
+    }
     return fn(argsBuf, argCount);
 }
 
 void JIT::ensureLazyBatchBuilt() {
     if (lazyBatchBuilt) return;
+    if (lazySpecs.empty() && !cachedSourcePath.empty()) {
+        std::string src;
+        if (!nevaarize::stdio_io::readFile(cachedSourcePath, src)) {
+            throw std::runtime_error("Cached JIT source file is unavailable: " + cachedSourcePath);
+        }
+        LazySourceScanResult scan = scanLazySource(src);
+        if (!scan.ok || !scan.hasFunctions) {
+            throw std::runtime_error("Cached JIT source could not be scanned: " + cachedSourcePath);
+        }
+        if (scan.functions.size() != lazyFunctionNames.size()) {
+            throw std::runtime_error("Cached JIT source function count mismatch");
+        }
+        for (size_t i = 0; i < scan.functions.size(); ++i) {
+            if (scan.functions[i].name != lazyFunctionNames[i]) {
+                throw std::runtime_error("Cached JIT source function order mismatch");
+            }
+        }
+        lazySpecs = std::move(scan.functions);
+        cachedSourcePath.clear();
+    }
+
+    auto parseSpecAst = [](const LazyFunctionSpec& spec) -> std::unique_ptr<AST> {
+        Lexer lexer(spec.source);
+        auto tokens = lexer.tokenize();
+        if (!lexer.errors().empty()) {
+            throw std::runtime_error(lexer.errors().front());
+        }
+        Parser parser(tokens, spec.source);
+        parser.parse();
+        if (parser.hasErrors()) {
+            throw std::runtime_error(parser.errors().front());
+        }
+        auto ast = std::make_unique<AST>(std::move(parser.getAST()));
+        AstOptimizer::optimize(*ast);
+        return ast;
+    };
+
+    auto findBodyNode = [](AST& ast, const std::string& name, NodeIndex& found) -> bool {
+        const ASTNode& root = ast.get(ast.root());
+        for (NodeIndex child : root.children) {
+            const ASTNode& node = ast.get(child);
+            if ((node.type == NodeType::FUNC_DECL || node.type == NodeType::ASYNC_FUNC_DECL) &&
+                node.name == name) {
+                found = child;
+                return true;
+            }
+        }
+        return false;
+    };
+
+    auto hasInlineShape = [](const AST& ast, NodeIndex bodyIndex, size_t params) -> bool {
+        if (bodyIndex == INVALID_NODE || params > 6) return false;
+        const ASTNode& body = ast.get(bodyIndex);
+        if (body.type == NodeType::RETURN_STMT) {
+            return body.left != INVALID_NODE;
+        }
+        if (body.type != NodeType::BLOCK || body.children.empty()) return false;
+        size_t assigns = 0;
+        for (size_t i = 0; i + 1 < body.children.size(); ++i) {
+            const ASTNode& stmt = ast.get(body.children[i]);
+            if (stmt.type != NodeType::VAR_ASSIGN || stmt.left == INVALID_NODE) return false;
+            ++assigns;
+            if (assigns > 8) return false;
+        }
+        const ASTNode& last = ast.get(body.children.back());
+        return last.type == NodeType::RETURN_STMT && last.left != INVALID_NODE;
+    };
+
+    scopedAllocationCache.clear();
+    scalarFunctionCache.clear();
+    lazyAstStorage.clear();
+    std::vector<std::string> parsedNames;
+    parsedNames.reserve(lazySpecs.size());
     for (const LazyFunctionSpec& spec : lazySpecs) {
         auto it = userFunctions.find(spec.name);
         if (it == userFunctions.end()) continue;
         FuncInfo& fi = it->second;
-        if (!fi.sourceAST) {
-            Lexer lexer(spec.source);
-            auto tokens = lexer.tokenize();
-            if (!lexer.errors().empty()) {
-                throw std::runtime_error(lexer.errors().front());
-            }
-            Parser parser(tokens, spec.source);
-            parser.parse();
-            if (parser.hasErrors()) {
-                throw std::runtime_error(parser.errors().front());
-            }
-            auto ast = std::make_unique<AST>(std::move(parser.getAST()));
-            AstOptimizer::optimize(*ast);
-            const ASTNode& root = ast->get(ast->root());
-            NodeIndex found = INVALID_NODE;
-            for (NodeIndex child : root.children) {
-                const ASTNode& node = ast->get(child);
-                if ((node.type == NodeType::FUNC_DECL || node.type == NodeType::ASYNC_FUNC_DECL) &&
-                    node.name == spec.name) {
-                    found = child;
-                    break;
-                }
-            }
-            if (found == INVALID_NODE) {
-                throw std::runtime_error("Lazy function declaration could not be parsed: " + spec.name);
-            }
-            const ASTNode& fnNode = ast->get(found);
-            fi.bodyIndex = fnNode.left;
-            fi.paramNames = fnNode.paramNames;
-            fi.isAsync = fnNode.type == NodeType::ASYNC_FUNC_DECL;
-            fi.sourceAST = ast.get();
-            lazyAstStorage.push_back(std::move(ast));
+        auto ast = parseSpecAst(spec);
+        NodeIndex found = INVALID_NODE;
+        if (!findBodyNode(*ast, spec.name, found)) {
+            throw std::runtime_error("Lazy function declaration could not be parsed: " + spec.name);
         }
+        const ASTNode& fnNode = ast->get(found);
+        fi.bodyIndex = fnNode.left;
+        fi.paramNames = fnNode.paramNames;
+        fi.isAsync = fnNode.type == NodeType::ASYNC_FUNC_DECL;
+        fi.sourceAST = ast.get();
+        lazyAstStorage.push_back(std::move(ast));
+        parsedNames.push_back(spec.name);
     }
     for (const std::string& name : lazyFunctionNames) {
         auto it = userFunctions.find(name);
@@ -136,6 +194,37 @@ void JIT::ensureLazyBatchBuilt() {
             fi.lazyGlobalsCaptured = true;
         }
     }
+    scopedAllocationCache.clear();
+    scalarFunctionCache.clear();
+    for (const std::string& name : lazyFunctionNames) {
+        auto it = userFunctions.find(name);
+        if (it == userFunctions.end()) continue;
+        scopedAllocationCache[name] = analyzeScopedAllocation(name, it->second);
+        std::unordered_set<std::string> scalarVisiting;
+        analyzeScalarFunction(name, scalarVisiting);
+    }
+    std::vector<std::unique_ptr<AST>> inlineAstStorage;
+    inlineAstStorage.reserve(parsedNames.size());
+    for (size_t i = 0; i < parsedNames.size(); ++i) {
+        FuncInfo& fi = userFunctions[parsedNames[i]];
+        bool keep = !fi.isAsync && fi.sourceAST != nullptr &&
+                    hasInlineShape(*fi.sourceAST, fi.bodyIndex, fi.paramNames.size());
+        if (keep) {
+            inlineAstStorage.push_back(std::move(lazyAstStorage[i]));
+        } else {
+            fi.sourceAST = nullptr;
+            fi.bodyIndex = INVALID_NODE;
+        }
+    }
+    lazyAstStorage = std::move(inlineAstStorage);
+    for (const std::string& name : lazyFunctionNames) {
+        auto it = userFunctions.find(name);
+        if (it == userFunctions.end()) continue;
+        FuncInfo& fi = it->second;
+        if (fi.sourceAST != nullptr) continue;
+        // Source AST is discarded for non-inline functions until their compile step.
+    }
+    nevaarize::trimHeap();
     auto lazyImage = std::make_unique<ExecutableMemory>(8u * 1024u * 1024u);
     uint8_t* lazyBase = static_cast<uint8_t*>(lazyImage->getBase());
     if (!lazyBase) throw std::runtime_error("JIT verifier: failed to map lazy function memory");
@@ -184,7 +273,33 @@ void JIT::ensureLazyBatchBuilt() {
     }
     CodeBuffer& buf = codegen.getCode();
     for (size_t qi = 0; qi < pendingFunctionQueue.size(); ++qi) {
-        compileStandaloneFunction(pendingFunctionQueue[qi]);
+        const std::string& queuedName = pendingFunctionQueue[qi];
+        auto queuedIt = userFunctions.find(queuedName);
+        if (queuedIt == userFunctions.end()) continue;
+        FuncInfo& queuedInfo = queuedIt->second;
+        std::unique_ptr<AST> temporaryAst;
+        if (queuedInfo.isLazy && queuedInfo.sourceAST == nullptr) {
+            if (queuedInfo.lazyIndex < 0 ||
+                static_cast<size_t>(queuedInfo.lazyIndex) >= lazySpecs.size()) {
+                throw std::runtime_error("Lazy function source is unavailable: " + queuedName);
+            }
+            temporaryAst = parseSpecAst(lazySpecs[static_cast<size_t>(queuedInfo.lazyIndex)]);
+            NodeIndex found = INVALID_NODE;
+            if (!findBodyNode(*temporaryAst, queuedName, found)) {
+                throw std::runtime_error("Lazy function declaration could not be parsed: " + queuedName);
+            }
+            const ASTNode& fnNode = temporaryAst->get(found);
+            queuedInfo.bodyIndex = fnNode.left;
+            queuedInfo.paramNames = fnNode.paramNames;
+            queuedInfo.isAsync = fnNode.type == NodeType::ASYNC_FUNC_DECL;
+            queuedInfo.sourceAST = temporaryAst.get();
+        }
+        compileStandaloneFunction(queuedName);
+        if (temporaryAst) {
+            queuedInfo.sourceAST = nullptr;
+            queuedInfo.bodyIndex = INVALID_NODE;
+        }
+        if ((qi & 3u) == 3u) nevaarize::trimHeap();
     }
     compilingStandaloneFn = false;
     activeVisibleGlobals.clear();
@@ -223,7 +338,34 @@ void JIT::ensureLazyBatchBuilt() {
         if (fi.lazySlot && fi.isCompiled) {
             *fi.lazySlot = reinterpret_cast<uint64_t>(lazyBase + fi.compiledOffset);
         }
+        fi.sourceAST = nullptr;
+        fi.bodyIndex = INVALID_NODE;
     }
+    lazyAstStorage.clear();
+    lazyAstStorage.shrink_to_fit();
+    lazySpecs.clear();
+    lazySpecs.shrink_to_fit();
+    codegen = CodeGenerator();
+    pendingFunctionQueue.clear();
+    pendingFunctionQueue.shrink_to_fit();
+    variables.clear();
+    activeVisibleGlobals.clear();
+    knownIntVars.clear();
+    knownNonNegVars.clear();
+    knownPositiveVars.clear();
+    knownArrayVars.clear();
+    knownIntArrayVars.clear();
+    knownPackedIntArrayVars.clear();
+    knownInt64ArrayVars.clear();
+    knownMapVars.clear();
+    knownFloatVars.clear();
+    knownStringVars.clear();
+    inlineArrays.clear();
+    scopedAllocationCache.clear();
+    scalarFunctionCache.clear();
+    runtimeCallSites.clear();
+    runtimeCallSites.shrink_to_fit();
+    nevaarize::trimHeap();
     lazyBatchBuilt = true;
 }
 
@@ -259,7 +401,7 @@ void JIT::emitPrologue(bool registerGCRoots) {
     buf.emit32(16384); // Reserve initial headroom for locals
 
     if (!compilingStandaloneFn) {
-        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(&mainFrameRbp));
+        emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(&g_jitMainFrameRbp));
         buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x28); // mov [rax], rbp
     }
 
@@ -286,7 +428,7 @@ void JIT::emitPrologue(bool registerGCRoots) {
 void JIT::emitLoadGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg) {
     CodeBuffer& buf = codegen.getCode();
     int32_t gOff = topLevelVars.at(varName).stackOffset;
-    emitMovImm64(buf, typeReg, reinterpret_cast<uint64_t>(&mainFrameRbp));
+    emitMovImm64(buf, typeReg, reinterpret_cast<uint64_t>(&g_jitMainFrameRbp));
     emitLoadDisp32(buf, typeReg, typeReg, 0);
     emitLoadDisp32(buf, valReg, typeReg, gOff);
     emitLoadDisp32(buf, typeReg, typeReg, gOff + 8);
@@ -296,7 +438,7 @@ void JIT::emitStoreGlobalVar(const std::string& varName, X64Reg valReg, X64Reg t
     CodeBuffer& buf = codegen.getCode();
     int32_t gOff = topLevelVars.at(varName).stackOffset;
     X64Reg baseReg = allocateReg();
-    emitMovImm64(buf, baseReg, reinterpret_cast<uint64_t>(&mainFrameRbp));
+    emitMovImm64(buf, baseReg, reinterpret_cast<uint64_t>(&g_jitMainFrameRbp));
     emitLoadDisp32(buf, baseReg, baseReg, 0);
     emitStoreDisp32(buf, baseReg, gOff, valReg);
     if (typeReg != X64Reg::RSP) {
@@ -560,7 +702,7 @@ void JIT::emitEpilogue(bool popGCRoots) {
     buf.emit8(0xC3);
 }
 
-void JIT::resetRegAllocator() {
+NEVAARIZE_HOT_CODE void JIT::resetRegAllocator() {
     std::memset(regInUse, 0, sizeof(regInUse));
     std::memset(regPinned, 0, sizeof(regPinned));
     regInUse[static_cast<int>(X64Reg::RSP)] = true;
@@ -699,14 +841,18 @@ bool JIT::emitRuntimeCall(CodeBuffer& buf, uint64_t fnPtr) {
     int64_t next = static_cast<int64_t>(base + buf.getOffset() + 5);
     int64_t rel = static_cast<int64_t>(fnPtr) - next;
     if (rel < -2147483648LL || rel > 2147483647LL) return false;
+    size_t callOffset = buf.getOffset();
     buf.emit8(0xE8);
     buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(rel)));
+    runtimeCallSites.push_back({callOffset, fnPtr});
     return true;
 }
 
 void JIT::emitCallAddress(CodeBuffer& buf, uint64_t fnPtr) {
     if (emitRuntimeCall(buf, fnPtr)) return;
-    emitCallAddress(buf, fnPtr);
+    buf.emit8(0x48); buf.emit8(0xB8);
+    buf.emit64(fnPtr);
+    buf.emit8(0xFF); buf.emit8(0xD0);
 }
 
 JITValue JIT::emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType, bool needSafepoint) {
@@ -922,6 +1068,7 @@ bool JIT::canCompileLoop(const AST& ast, NodeIndex forNode) {
 
 CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
                                       int64_t start, int64_t end) {
+    if (!execMem) execMem = std::make_unique<ExecutableMemory>(32u * 1024u * 1024u);
     codegen = CodeGenerator();
     variables.clear();
     stackSize = 0;
@@ -1059,6 +1206,7 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
 }
 
 CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
+    if (!execMem) execMem = std::make_unique<ExecutableMemory>(32u * 1024u * 1024u);
     codegen = CodeGenerator();
     variables.clear();
     stackSize = 0;
@@ -1100,16 +1248,15 @@ CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
     return execMem->getFunction<CompiledFunc>(0);
 }
 
-int64_t JIT::execute(CompiledFunc fn) {
+NEVAARIZE_HOT_CODE int64_t JIT::execute(CompiledFunc fn) {
     in_jit_execution = true;
     jit_call_depth = 0;
     jit_init_thread_stack_bounds();
     current_exception_frame = nullptr;
     jitGC.resetPreciseFrames();
-    
     g_activeLazyJit = this;
     jit_recovery_available = true;
-    int recoveryReason = sigsetjmp(jit_recovery_env, 1);
+    int recoveryReason = sigsetjmp(jit_recovery_env, 0);
     if (recoveryReason == 0) {
         int64_t result = fn();
         g_activeLazyJit = nullptr;
@@ -1139,6 +1286,13 @@ int64_t JIT::execute(CompiledFunc fn) {
 
 // Compile a full program to native code
 CompiledFunc JIT::compile(const AST& ast) {
+    if (!execMem) execMem = std::make_unique<ExecutableMemory>(32u * 1024u * 1024u);
+    jit_immortal_log_begin();
+    runtimeCallSites.clear();
+    struct ImmortalLogGuard {
+        bool active = true;
+        ~ImmortalLogGuard() { if (active) (void)jit_immortal_log_end(); }
+    } immortalLogGuard;
     codegen = CodeGenerator();
     variables.clear();
     topLevelVars.clear();
@@ -1146,7 +1300,7 @@ CompiledFunc JIT::compile(const AST& ast) {
     pendingFunctionQueue.clear();
     compilingStandaloneFn = false;
     currentModulePrefix.clear();
-    mainFrameRbp = nullptr;
+    g_jitMainFrameRbp = nullptr;
     knownIntVars.clear();
     knownNonNegVars.clear();
     knownPositiveVars.clear();
@@ -1166,6 +1320,9 @@ CompiledFunc JIT::compile(const AST& ast) {
     if (!isReplMode) {
         userFunctions.clear();
         stdlibAliases.clear();
+        stdlibAliases.reserve(32);
+        variables.reserve(32);
+        topLevelVars.reserve(16);
         modules.clear();
         importedFiles.clear();
         importedASTs.clear();
@@ -1190,17 +1347,21 @@ CompiledFunc JIT::compile(const AST& ast) {
     resetRegAllocator();
     compilingLazyBatch = false;
     lazyBatchBuilt = false;
+    topLevelFunctionAddressRefs = false;
     lazyAstStorage.clear();
     lazyImages.clear();
     lazySlotStorage.clear();
     lazyFunctionNames.clear();
     currentEmitBase = execMem ? static_cast<uint8_t*>(execMem->getBase()) : nullptr;
     if (!isReplMode && !lazySpecs.empty()) {
+        lazyBulkSlots = std::make_unique<uint64_t[]>(lazySpecs.size());
+        userFunctions.reserve(lazySpecs.size() + 16);
+        lazyFunctionNames.reserve(lazySpecs.size());
         for (size_t li = 0; li < lazySpecs.size(); ++li) {
-            const LazyFunctionSpec& spec = lazySpecs[li];
+            LazyFunctionSpec& spec = lazySpecs[li];
             FuncInfo info;
             info.bodyIndex = INVALID_NODE;
-            info.paramNames = spec.paramNames;
+            info.paramNames = std::move(spec.paramNames);
             info.compiledOffset = 0;
             info.isCompiled = false;
             info.isAsync = spec.isAsync;
@@ -1208,9 +1369,8 @@ CompiledFunc JIT::compile(const AST& ast) {
             info.sourceAST = nullptr;
             info.isLazy = true;
             info.lazyIndex = static_cast<int>(li);
-            lazySlotStorage.emplace_back(new uint64_t(0));
-            info.lazySlot = lazySlotStorage.back().get();
-            userFunctions[spec.name] = info;
+            info.lazySlot = &lazyBulkSlots[li];
+            userFunctions.emplace(spec.name, std::move(info));
             lazyFunctionNames.push_back(spec.name);
         }
     }
@@ -1362,10 +1522,10 @@ CompiledFunc JIT::compile(const AST& ast) {
         uint64_t runtimeFnAddr = reinterpret_cast<uint64_t>(basePtr + fi.compiledOffset);
         for (size_t patchOff : fi.addrPatches) {
             buf.patch64(patchOff, runtimeFnAddr);
+            if (fi.isLazy && !fi.isCompiled) topLevelFunctionAddressRefs = true;
         }
         fi.addrPatches.clear();
     }
-    
     appendGCSafepointStub(buf);
     verifyCodeImage(buf);
     if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
@@ -1380,6 +1540,10 @@ CompiledFunc JIT::compile(const AST& ast) {
         }
     }
     
+    lastCompileCodeSize = buf.size();
+    lastImmortalStrings = jit_immortal_log_end();
+    immortalLogGuard.active = false;
+    lastArenaUsedAfter = jit_permanent_arena_used_bytes();
     return execMem->getFunction<CompiledFunc>(0);
 }
 
@@ -2176,6 +2340,8 @@ void JIT::analyzeInlineArrays(const AST& ast, NodeIndex bodyIndex, const std::ve
 }
 
 bool JIT::analyzeScopedAllocation(const std::string& funcName, const FuncInfo& info) {
+    auto cachedResult = scopedAllocationCache.find(funcName);
+    if (cachedResult != scopedAllocationCache.end()) return cachedResult->second;
     std::unordered_set<std::string> visiting;
     std::function<bool(const std::string&, const FuncInfo&, bool&)> analyze =
         [&](const std::string& name, const FuncInfo& fi, bool& hasHeap) -> bool {
@@ -2396,29 +2562,120 @@ bool JIT::analyzeScopedAllocation(const std::string& funcName, const FuncInfo& i
         }
 
         if (!fi.paramNames.empty()) {
+            std::unordered_set<std::string> tainted(fi.paramNames.begin(), fi.paramNames.end());
+            std::function<bool(NodeIndex, const std::unordered_set<std::string>&)> mayHoldTaintedRef =
+                [&](NodeIndex rootIdx, const std::unordered_set<std::string>& names) -> bool {
+                auto referencesSet = [&](NodeIndex subIdx) -> bool {
+                    std::vector<NodeIndex> checkStack;
+                    if (subIdx != INVALID_NODE) checkStack.push_back(subIdx);
+                    while (!checkStack.empty()) {
+                        NodeIndex cur = checkStack.back();
+                        checkStack.pop_back();
+                        if (cur == INVALID_NODE || cur >= ast.size()) continue;
+                        const ASTNode& curNode = ast.get(cur);
+                        if (curNode.type == NodeType::IDENTIFIER && names.count(curNode.name)) return true;
+                        if (curNode.left != INVALID_NODE) checkStack.push_back(curNode.left);
+                        if (curNode.right != INVALID_NODE) checkStack.push_back(curNode.right);
+                        if (curNode.extra != INVALID_NODE) checkStack.push_back(curNode.extra);
+                        for (NodeIndex child : curNode.children) {
+                            if (child != INVALID_NODE) checkStack.push_back(child);
+                        }
+                    }
+                    return false;
+                };
+                if (rootIdx == INVALID_NODE || rootIdx >= ast.size()) return false;
+                const ASTNode& rootNode = ast.get(rootIdx);
+                switch (rootNode.type) {
+                    case NodeType::LITERAL_INT:
+                    case NodeType::LITERAL_FLOAT:
+                    case NodeType::LITERAL_BOOL:
+                    case NodeType::LITERAL_NIL:
+                    case NodeType::LITERAL_STRING:
+                    case NodeType::UNARY_OP:
+                    case NodeType::BINARY_OP:
+                        return false;
+                    case NodeType::IDENTIFIER:
+                        return names.count(rootNode.name) > 0;
+                    case NodeType::INDEX_ACCESS:
+                    case NodeType::MEMBER_ACCESS:
+                        return rootNode.left != INVALID_NODE && referencesSet(rootNode.left);
+                    case NodeType::ARRAY_LITERAL:
+                    case NodeType::MAP_LITERAL:
+                        for (NodeIndex child : rootNode.children) {
+                            if (child != INVALID_NODE && mayHoldTaintedRef(child, names)) return true;
+                        }
+                        return false;
+                    case NodeType::CALL: {
+                        if (rootNode.left == INVALID_NODE) return false;
+                        const ASTNode& callee = ast.get(rootNode.left);
+                        if (callee.type == NodeType::IDENTIFIER &&
+                            (callee.name == "int" || callee.name == "float" ||
+                             callee.name == "str" || callee.name == "bool" ||
+                             callee.name == "len" || callee.name == "type" ||
+                             callee.name == "typeof")) {
+                            return false;
+                        }
+                        if (callee.type == NodeType::MEMBER_ACCESS) {
+                            if (callee.left != INVALID_NODE && referencesSet(callee.left)) return true;
+                        } else if (referencesSet(rootNode.left)) {
+                            return true;
+                        }
+                        for (NodeIndex child : rootNode.children) {
+                            if (child != INVALID_NODE && referencesSet(child)) return true;
+                        }
+                        return false;
+                    }
+                    default:
+                        return referencesSet(rootIdx);
+                }
+            };
+            bool taintChanged = true;
+            for (int iter = 0; iter < 16 && taintChanged; ++iter) {
+                taintChanged = false;
+                for (NodeIndex idx : bodyNodes) {
+                    const ASTNode& node = ast.get(idx);
+                    if (node.type != NodeType::VAR_ASSIGN || node.left == INVALID_NODE) continue;
+                    if (tainted.count(node.name)) continue;
+                    if (mayHoldTaintedRef(node.left, tainted)) {
+                        tainted.insert(node.name);
+                        taintChanged = true;
+                    }
+                }
+            }
+            auto subtreeReferencesTainted = [&](NodeIndex rootIdx) -> bool {
+                std::vector<NodeIndex> checkStack;
+                if (rootIdx != INVALID_NODE) checkStack.push_back(rootIdx);
+                while (!checkStack.empty()) {
+                    NodeIndex cur = checkStack.back();
+                    checkStack.pop_back();
+                    if (cur == INVALID_NODE || cur >= ast.size()) continue;
+                    const ASTNode& curNode = ast.get(cur);
+                    if (curNode.type == NodeType::IDENTIFIER && tainted.count(curNode.name)) return true;
+                    if (curNode.left != INVALID_NODE) checkStack.push_back(curNode.left);
+                    if (curNode.right != INVALID_NODE) checkStack.push_back(curNode.right);
+                    if (curNode.extra != INVALID_NODE) checkStack.push_back(curNode.extra);
+                    for (NodeIndex child : curNode.children) {
+                        if (child != INVALID_NODE) checkStack.push_back(child);
+                    }
+                }
+                return false;
+            };
             for (NodeIndex idx : bodyNodes) {
                 const ASTNode& node = ast.get(idx);
                 if (node.type == NodeType::MEMBER_ASSIGN && node.left != INVALID_NODE) {
-                    const ASTNode& base = ast.get(node.left);
-                    if (base.type == NodeType::IDENTIFIER && params.count(base.name)) return false;
+                    if (subtreeReferencesTainted(node.left)) return false;
                 }
                 if (node.type == NodeType::INDEX_ASSIGN && node.left != INVALID_NODE) {
-                    const ASTNode& base = ast.get(node.left);
-                    if (base.type == NodeType::IDENTIFIER && params.count(base.name) &&
-                        node.extra != INVALID_NODE && exprMayBeRef(node.extra, exprMayBeRef)) {
-                        return false;
-                    }
+                    if (subtreeReferencesTainted(node.left)) return false;
                 }
                 if (node.type == NodeType::CALL && node.left != INVALID_NODE) {
                     const ASTNode& callee = ast.get(node.left);
                     if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE) {
-                        const ASTNode& recv = ast.get(callee.left);
-                        if (recv.type == NodeType::IDENTIFIER && params.count(recv.name)) return false;
+                        if (subtreeReferencesTainted(callee.left)) return false;
                     }
                 }
             }
         }
-
         // Track local arrays whose elements stay scalar-valued.
         std::unordered_set<std::string> scalarArrays;
         for (const auto& entry : assigns) {
@@ -2956,9 +3213,9 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     buf.emit8(0x48); buf.emit8(0x31); buf.emit8(0xD2); // xor rdx, rdx
 
     // Decrement the inline JIT call-depth counter without a runtime call.
-    emitTlsLoad(X64Reg::R10, depthTls);
-    buf.emit8(0x49); buf.emit8(0x83); buf.emit8(0xEA); buf.emit8(1); // sub r10, 1
-    emitTlsStore(X64Reg::R10, depthTls);
+    emitTlsLoad(X64Reg::RCX, depthTls);
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE9); buf.emit8(1); // sub rcx, 1
+    emitTlsStore(X64Reg::RCX, depthTls);
 
     emitEpilogue(!info.scalarOnly);
 

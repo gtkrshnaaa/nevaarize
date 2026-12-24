@@ -26,12 +26,72 @@
 #include "docs.hpp"
 #include "lsp.hpp"
 #include "resource_budget.hpp"
+#include "errno_text.hpp"
+#include "memory_trim.hpp"
+#include "code_layout.hpp"
 #include <string>
 #include <vector>
 #include <cerrno>
 #include <cstring>
 #include <sys/wait.h>
 #include <unistd.h>
+
+extern "C" char __ehdr_start[];
+
+static inline long nvaMadviseInline(void* addr, size_t len, int advice) {
+    register long rax __asm__("rax") = 28;
+    register long rdi __asm__("rdi") = reinterpret_cast<long>(addr);
+    register long rsi __asm__("rsi") = static_cast<long>(len);
+    register long rdx __asm__("rdx") = advice;
+    __asm__ volatile("syscall"
+                     : "+a"(rax)
+                     : "D"(rdi), "S"(rsi), "d"(rdx)
+                     : "rcx", "r11", "memory");
+    return rax;
+}
+
+static inline uint16_t nvaReadU16(const uint8_t* p) {
+    uint16_t value;
+    std::memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+static inline uint32_t nvaReadU32(const uint8_t* p) {
+    uint32_t value;
+    std::memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+static inline uint64_t nvaReadU64(const uint8_t* p) {
+    uint64_t value;
+    std::memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+static void nvaTrimExecutableCodePages() {
+    const auto* base = reinterpret_cast<const uint8_t*>(__ehdr_start);
+    if (base[0] != 0x7f || base[1] != 'E' || base[2] != 'L' || base[3] != 'F' ||
+        base[4] != 2) {
+        return;
+    }
+    const uint64_t phoff = nvaReadU64(base + 32);
+    const uint16_t phentsize = nvaReadU16(base + 54);
+    const uint16_t phnum = nvaReadU16(base + 56);
+    if (phnum == 0 || phentsize != 56) return;
+    const uint8_t* phdrs = base + phoff;
+    for (uint16_t i = 0; i < phnum; ++i) {
+        const uint8_t* ph = phdrs + static_cast<size_t>(i) * phentsize;
+        const uint32_t ptype = nvaReadU32(ph);
+        const uint32_t pflags = nvaReadU32(ph + 4);
+        if (ptype != 1 || (pflags & 2) != 0 || (pflags & 1) == 0) continue;
+        const uint64_t pvaddr = nvaReadU64(ph + 16);
+        const uint64_t pmemsz = nvaReadU64(ph + 40);
+        uintptr_t start = static_cast<uintptr_t>(pvaddr) & ~static_cast<uintptr_t>(4095);
+        uintptr_t end = static_cast<uintptr_t>(pvaddr + pmemsz + 4095) &
+                        ~static_cast<uintptr_t>(4095);
+        if (end > start) nvaMadviseInline(reinterpret_cast<void*>(start), end - start, 4);
+    }
+}
 
 namespace nevaarize {
 
@@ -49,8 +109,25 @@ std::string readFile(const std::string& path) {
 /**
  * Run a script file with native JIT compilation, IR optimizer inspection, or C++ reference evaluator oracle.
  */
-int runScript(const std::string& scriptPath, bool disableOpt = false,
+NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt = false,
               bool useEvalOracle = false, bool runIrOpt = false) {
+    std::unique_ptr<JIT> jitPtr;
+    if (!disableOpt && !useEvalOracle && !runIrOpt) {
+        try {
+            jitPtr = std::make_unique<JIT>();
+            if (jitPtr->loadTopLevelCache(scriptPath)) {
+                CompiledFunc fn = jitPtr->cachedEntryPoint();
+                if (fn) {
+                    nvaTrimExecutableCodePages();
+                    jitPtr->execute(fn);
+                    return 0;
+                }
+            }
+        } catch (const std::exception& e) {
+            nevaarize::console::err << "Runtime error: " << e.what() << nevaarize::console::endl;
+            return 1;
+        }
+    }
     std::string source;
     try {
         source = readFile(scriptPath);
@@ -61,13 +138,19 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
 
     bool useLazySource = false;
     nevaarize::LazySourceScanResult lazyScan;
-    std::string parseSource = source;
+    std::string parseSource;
     if (!disableOpt && !useEvalOracle && !runIrOpt) {
         lazyScan = nevaarize::scanLazySource(source);
         if (lazyScan.ok && lazyScan.hasFunctions) {
             useLazySource = true;
-            parseSource = lazyScan.topLevelSource;
+            parseSource = std::move(lazyScan.topLevelSource);
         }
+    }
+    if (!useLazySource) {
+        parseSource = std::move(source);
+    } else {
+        source.clear();
+        source.shrink_to_fit();
     }
 
     Lexer lexer(parseSource);
@@ -94,10 +177,10 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         auto ast = std::make_shared<AST>(std::move(parser.getAST()));
         tokens.clear();
         tokens.shrink_to_fit();
-        if (!useLazySource) {
-            source.clear();
-            source.shrink_to_fit();
-        }
+        parseSource.clear();
+        parseSource.shrink_to_fit();
+        source.clear();
+        source.shrink_to_fit();
         if (!disableOpt && !useEvalOracle) {
             AstOptimizer::optimize(*ast);
         }
@@ -120,7 +203,8 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
             return 0;
         }
         
-        JIT jit;
+        if (!jitPtr) jitPtr = std::make_unique<JIT>();
+        JIT& jit = *jitPtr;
         if (useLazySource) {
             jit.setLazyFunctions(std::move(lazyScan.functions));
         }
@@ -133,7 +217,9 @@ int runScript(const std::string& scriptPath, bool disableOpt = false,
         }
         jit.setSourceDir(scriptDir);
         auto compiledFn = jit.compile(*ast);
-        ast.reset();
+        if (!disableOpt && !useEvalOracle && !runIrOpt) {
+            jit.saveTopLevelCache(scriptPath);
+        }
         jit.execute(compiledFn);
         
     } catch (const std::exception& e) {
@@ -167,14 +253,14 @@ static CapturedRun captureSelfRun(const std::string& selfPath,
     int pipefd[2];
     if (::pipe(pipefd) != 0) {
         result.failed = true;
-        result.error = std::string("pipe failed: ") + std::strerror(errno);
+        result.error = std::string("pipe failed: ") + nevaarize::errnoMessage(errno);
         return result;
     }
 
-    pid_t pid = ::fork();
+    pid_t pid = ::_Fork();
     if (pid < 0) {
         result.failed = true;
-        result.error = std::string("fork failed: ") + std::strerror(errno);
+        result.error = std::string("fork failed: ") + nevaarize::errnoMessage(errno);
         ::close(pipefd[0]);
         ::close(pipefd[1]);
         return result;
@@ -214,7 +300,7 @@ static CapturedRun captureSelfRun(const std::string& selfPath,
     while (::waitpid(pid, &status, 0) < 0) {
         if (errno != EINTR) {
             result.failed = true;
-            result.error = std::string("waitpid failed: ") + std::strerror(errno);
+            result.error = std::string("waitpid failed: ") + nevaarize::errnoMessage(errno);
             return result;
         }
     }
@@ -384,8 +470,13 @@ void printVersion() {
 extern "C" int mallopt(int param, int value) noexcept;
 #endif
 
-int main(int argc, char* argv[]) {
+namespace nevaarize { void releaseThreadGC(); }
+
+NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
     using namespace nevaarize;
+    struct ThreadGCCleanupGuard {
+        ~ThreadGCCleanupGuard() { nevaarize::releaseThreadGC(); }
+    } threadGCCleanupGuard;
 
 #if defined(__linux__)
     constexpr int kMallocArenaMax = -8;
@@ -475,7 +566,9 @@ int main(int argc, char* argv[]) {
         return verifyJitParity(argv[0], scriptPath, scriptArgs);
     }
 
-    nevaarize::stdlib::SystemRuntime::instance().setProgramArgs(std::move(scriptArgs));
+    if (!scriptArgs.empty()) {
+        nevaarize::stdlib::SystemRuntime::instance().setProgramArgs(std::move(scriptArgs));
+    }
     nevaarize::logResourceBudgetIfEnabled();
     // Run script
     return runScript(scriptPath, disableOpt, useEvalOracle, runIrOpt);

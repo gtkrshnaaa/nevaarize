@@ -14,9 +14,10 @@
 #include <cstddef>
 #include "numeric_text.hpp"
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
 #include <thread>
 #include <limits>
 #include <string>
@@ -28,6 +29,9 @@
 
 namespace nevaarize {
 
+void jit_gc_prefault_working_pages();
+void jit_gc_request_reclaim_if_needed();
+
 inline size_t cgroupMemoryLimitBytes() {
     static const size_t cached = []() -> size_t {
         const char* candidates[] = {
@@ -35,12 +39,13 @@ inline size_t cgroupMemoryLimitBytes() {
             "/sys/fs/cgroup/memory/memory.limit_in_bytes"
         };
         for (const char* path : candidates) {
-            std::FILE* file = std::fopen(path, "r");
-            if (!file) continue;
+            int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+            if (fd < 0) continue;
             char line[64] = {};
-            char* read = std::fgets(line, static_cast<int>(sizeof(line)), file);
-            std::fclose(file);
-            if (!read) continue;
+            ssize_t got = ::read(fd, line, sizeof(line) - 1);
+            ::close(fd);
+            if (got <= 0) continue;
+            line[got] = '\0';
             const char* begin = line;
             while (*begin == ' ' || *begin == '\t') ++begin;
             const char* end = begin;

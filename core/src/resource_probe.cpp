@@ -7,9 +7,9 @@
 
 #include "resource_probe.hpp"
 #include "numeric_text.hpp"
+#include "stdio_io.hpp"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -40,13 +40,11 @@ std::string pathFor(const std::string& root, const char* absolutePath) {
 }
 
 bool readFirstLine(const std::string& path, std::string& line) {
-    std::FILE* file = std::fopen(path.c_str(), "r");
-    if (!file) return false;
-    char buffer[512];
-    bool ok = std::fgets(buffer, static_cast<int>(sizeof(buffer)), file) != nullptr;
-    std::fclose(file);
-    if (!ok) return false;
-    line = buffer;
+    std::string text;
+    if (!nevaarize::stdio_io::readFile(path, text) || text.empty()) return false;
+    size_t end = text.find('\n');
+    if (end == std::string::npos) end = text.size();
+    line.assign(text.data(), end);
     while (!line.empty() && (line.back() == '\n' || line.back() == '\r' ||
                              line.back() == ' ' || line.back() == '\t')) {
         line.pop_back();
@@ -70,12 +68,15 @@ bool parseUnsignedToken(const std::string& text, unsigned long long maxValue,
 
 bool readSelfCgroupPath(const std::string& root, bool v2, const char* controller,
                         std::string& relativePath) {
-    std::FILE* file = std::fopen(pathFor(root, "/proc/self/cgroup").c_str(), "r");
-    if (!file) return false;
-    char buffer[512];
+    std::string text;
+    if (!nevaarize::stdio_io::readFile(pathFor(root, "/proc/self/cgroup"), text)) return false;
     bool found = false;
-    while (std::fgets(buffer, static_cast<int>(sizeof(buffer)), file)) {
-        std::string line(buffer);
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t end = text.find('\n', pos);
+        if (end == std::string::npos) end = text.size();
+        std::string line(text.data() + pos, end - pos);
+        pos = end + 1;
         while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
         size_t firstColon = line.find(':');
         if (firstColon == std::string::npos) continue;
@@ -105,7 +106,6 @@ bool readSelfCgroupPath(const std::string& root, bool v2, const char* controller
         }
         if (found) break;
     }
-    std::fclose(file);
     return found;
 }
 
@@ -132,14 +132,20 @@ std::vector<std::string> cgroupDirectories(const std::string& root, const char* 
 }
 
 bool readKeyValueFile(const std::string& path, const char* key, unsigned long long& value) {
-    std::FILE* file = std::fopen(path.c_str(), "r");
-    if (!file) return false;
-    char buffer[512];
+    std::string text;
+    if (!nevaarize::stdio_io::readFile(path, text)) return false;
     const size_t keyLength = std::strlen(key);
     bool found = false;
-    while (std::fgets(buffer, static_cast<int>(sizeof(buffer)), file)) {
-        if (std::strncmp(buffer, key, keyLength) != 0) continue;
-        const char* cursor = buffer + keyLength;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t end = text.find('\n', pos);
+        bool hasNewline = end != std::string::npos;
+        if (!hasNewline) end = text.size();
+        std::string buffer(text.data() + pos, end - pos);
+        if (hasNewline) buffer.push_back('\n');
+        pos = end + 1;
+        if (std::strncmp(buffer.c_str(), key, keyLength) != 0) continue;
+        const char* cursor = buffer.c_str() + keyLength;
         while (*cursor == ' ' || *cursor == '\t') ++cursor;
         const char* numStart = cursor;
         while (*cursor >= '0' && *cursor <= '9') ++cursor;
@@ -156,7 +162,6 @@ bool readKeyValueFile(const std::string& path, const char* key, unsigned long lo
         found = true;
         break;
     }
-    std::fclose(file);
     return found;
 }
 
@@ -171,16 +176,22 @@ size_t readOwnRssBytes(const std::string& root) {
 }
 
 bool readHostMemory(const std::string& root, size_t& totalBytes, size_t& availableBytes) {
-    std::FILE* file = std::fopen(pathFor(root, "/proc/meminfo").c_str(), "r");
-    if (!file) return false;
+    std::string text;
+    if (!nevaarize::stdio_io::readFile(pathFor(root, "/proc/meminfo"), text)) return false;
     unsigned long long totalKb = 0;
     unsigned long long availableKb = 0;
     unsigned long long freeKb = 0;
-    char buffer[512];
-    while (std::fgets(buffer, static_cast<int>(sizeof(buffer)), file)) {
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t end = text.find('\n', pos);
+        bool hasNewline = end != std::string::npos;
+        if (!hasNewline) end = text.size();
+        std::string buffer(text.data() + pos, end - pos);
+        if (hasNewline) buffer.push_back('\n');
+        pos = end + 1;
         char key[64] = {};
         char unit[16] = {};
-        const char* cursor = buffer;
+        const char* cursor = buffer.c_str();
         while (*cursor == ' ' || *cursor == '\t') ++cursor;
         size_t keyLen = 0;
         while (*cursor && *cursor != ' ' && *cursor != '\t' && *cursor != '\n' && *cursor != '\r' && keyLen + 1 < sizeof(key)) {
@@ -205,7 +216,6 @@ bool readHostMemory(const std::string& root, size_t& totalBytes, size_t& availab
         else if (std::strcmp(key, "MemAvailable:") == 0) availableKb = value;
         else if (std::strcmp(key, "MemFree:") == 0) freeKb = value;
     }
-    std::fclose(file);
     if (totalKb == 0) return false;
     if (availableKb == 0) availableKb = freeKb;
     const unsigned long long maxBytes =

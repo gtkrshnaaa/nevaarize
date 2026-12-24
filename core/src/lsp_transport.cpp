@@ -1,6 +1,7 @@
 #include "lsp_transport.hpp"
 
 #include <cerrno>
+#include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include <cctype>
 #include <cstddef>
@@ -25,7 +26,7 @@ int readByte(char& out) {
 
 std::string lowerAscii(std::string value) {
     for (char& ch : value) {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        ch = static_cast<char>(nevaarize::ascii::toLower(static_cast<unsigned char>(ch)));
     }
     return value;
 }

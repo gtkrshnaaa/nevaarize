@@ -1,6 +1,7 @@
 #include "lsp_protocol.hpp"
 
 #include "grammar.hpp"
+#include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 
 #include <cctype>
@@ -52,13 +53,13 @@ std::string localPathFromUri(const std::string& uri) {
 }
 
 bool parseNumberAt(const std::string& text, size_t start, int64_t& value) {
-    if (start >= text.size() || !std::isdigit(static_cast<unsigned char>(text[start]))) {
+    if (start >= text.size() || !nevaarize::ascii::isDigit(static_cast<unsigned char>(text[start]))) {
         return false;
     }
     int64_t result = 0;
     size_t index = start;
     while (index < text.size() &&
-           std::isdigit(static_cast<unsigned char>(text[index]))) {
+           nevaarize::ascii::isDigit(static_cast<unsigned char>(text[index]))) {
         int digit = text[index] - '0';
         if (result > 100000000LL) return false;
         result = result * 10 + digit;

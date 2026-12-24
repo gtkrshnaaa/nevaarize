@@ -15,6 +15,9 @@
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
+#include <cstdlib>
+#include <cstring>
+#include <new>
 #include <unordered_map>
 
 namespace nevaarize {
@@ -37,12 +40,41 @@ enum class X64Reg : uint8_t {
  */
 class CodeBuffer {
 public:
-    CodeBuffer() {
-        code.reserve(4096);
+    CodeBuffer() = default;
+    ~CodeBuffer() { std::free(data_); }
+    CodeBuffer(const CodeBuffer& other) { copyFrom(other); }
+    CodeBuffer& operator=(const CodeBuffer& other) {
+        if (this != &other) {
+            std::free(data_);
+            data_ = nullptr;
+            size_ = 0;
+            cap_ = 0;
+            copyFrom(other);
+        }
+        return *this;
+    }
+    CodeBuffer(CodeBuffer&& other) noexcept
+        : data_(other.data_), size_(other.size_), cap_(other.cap_) {
+        other.data_ = nullptr;
+        other.size_ = 0;
+        other.cap_ = 0;
+    }
+    CodeBuffer& operator=(CodeBuffer&& other) noexcept {
+        if (this != &other) {
+            std::free(data_);
+            data_ = other.data_;
+            size_ = other.size_;
+            cap_ = other.cap_;
+            other.data_ = nullptr;
+            other.size_ = 0;
+            other.cap_ = 0;
+        }
+        return *this;
     }
 
-    void emit8(uint8_t byte) {
-        code.push_back(byte);
+    [[gnu::always_inline]] void emit8(uint8_t byte) {
+        if (__builtin_expect(size_ == cap_, 0)) grow(1);
+        data_[size_++] = byte;
     }
 
     void emit16(uint16_t value) {
@@ -62,22 +94,22 @@ public:
         emit32(static_cast<uint32_t>((value >> 32) & 0xFFFFFFFF));
     }
 
-    size_t size() const { return code.size(); }
-    const uint8_t* data() const { return code.data(); }
-    uint8_t* data() { return code.data(); }
+    size_t size() const { return size_; }
+    const uint8_t* data() const { return data_; }
+    uint8_t* data() { return data_; }
 
     void patch32(size_t offset, uint32_t value) {
-        if (offset > code.size() || code.size() - offset < 4) {
+        if (offset > size_ || size_ - offset < 4) {
             throw std::out_of_range("CodeBuffer patch32 out of range");
         }
-        code[offset] = static_cast<uint8_t>(value & 0xFF);
-        code[offset + 1] = static_cast<uint8_t>((value >> 8) & 0xFF);
-        code[offset + 2] = static_cast<uint8_t>((value >> 16) & 0xFF);
-        code[offset + 3] = static_cast<uint8_t>((value >> 24) & 0xFF);
+        data_[offset] = static_cast<uint8_t>(value & 0xFF);
+        data_[offset + 1] = static_cast<uint8_t>((value >> 8) & 0xFF);
+        data_[offset + 2] = static_cast<uint8_t>((value >> 16) & 0xFF);
+        data_[offset + 3] = static_cast<uint8_t>((value >> 24) & 0xFF);
     }
 
     void patch64(size_t offset, uint64_t value) {
-        if (offset > code.size() || code.size() - offset < 8) {
+        if (offset > size_ || size_ - offset < 8) {
             throw std::out_of_range("CodeBuffer patch64 out of range");
         }
         patch32(offset, static_cast<uint32_t>(value & 0xFFFFFFFFULL));
@@ -85,16 +117,36 @@ public:
     }
 
     void patch8(size_t offset, uint8_t value) {
-        if (offset >= code.size()) {
+        if (offset >= size_) {
             throw std::out_of_range("CodeBuffer patch8 out of range");
         }
-        code[offset] = value;
+        data_[offset] = value;
     }
 
-    size_t getOffset() const { return code.size(); }
+    size_t getOffset() const { return size_; }
 
 private:
-    std::vector<uint8_t> code;
+    void grow(size_t extra) {
+        size_t needed = size_ + extra;
+        size_t newCap = cap_ == 0 ? 4096 : cap_ * 2;
+        while (newCap < needed) newCap *= 2;
+        void* resized = std::realloc(data_, newCap);
+        if (!resized) throw std::bad_alloc();
+        data_ = static_cast<uint8_t*>(resized);
+        cap_ = newCap;
+    }
+    void copyFrom(const CodeBuffer& other) {
+        if (other.size_ == 0) return;
+        data_ = static_cast<uint8_t*>(std::malloc(other.size_));
+        if (!data_) throw std::bad_alloc();
+        std::memcpy(data_, other.data_, other.size_);
+        size_ = other.size_;
+        cap_ = other.size_;
+    }
+
+    uint8_t* data_ = nullptr;
+    size_t size_ = 0;
+    size_t cap_ = 0;
 };
 
 /**
@@ -176,6 +228,8 @@ private:
     void* memory;
     size_t size;
     bool executable = false;
+    size_t usedSize = 0;
+    size_t protectedSize = 0;
 };
 
 } // namespace nevaarize

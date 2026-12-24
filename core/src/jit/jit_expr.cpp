@@ -1,3 +1,4 @@
+#include "ascii_ctype.hpp"
 #include "jit_internal.hpp"
 
 namespace nevaarize {
@@ -919,10 +920,12 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     buf.emit8(0xC0 | ((static_cast<uint8_t>(it->second.reg) & 0x7) << 3) | 
                               (static_cast<uint8_t>(result.valueReg) & 0x7));
                     
-                    // Fetch true dynamic type from memory unless statically known integer
+                    // Fetch true dynamic type from memory unless statically known
                     int32_t offset = it->second.stackOffset;
                     if (knownIntVars.count(node.name) > 0) {
                         emitXorReg(buf, result.typeReg);
+                    } else if (knownFloatVars.count(node.name) > 0) {
+                        emitMovImm64(buf, result.typeReg, 1);
                     } else {
                         bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
                         buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
@@ -943,6 +946,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     // Load Type
                     if (knownIntVars.count(node.name) > 0) {
                         emitXorReg(buf, result.typeReg);
+                    } else if (knownFloatVars.count(node.name) > 0) {
+                        emitMovImm64(buf, result.typeReg, 1);
                     } else {
                         bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
                         buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
@@ -1173,6 +1178,91 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 return result;
             }
 
+            if (node.binaryOp == BinaryOp::MOD && node.left != INVALID_NODE &&
+                node.right != INVALID_NODE && !disableOptimizations) {
+                const ASTNode& modRight = ast.get(node.right);
+                const ASTNode& modLeft = ast.get(node.left);
+                if (modRight.type == NodeType::LITERAL_INT && modLeft.type == NodeType::CALL &&
+                    modLeft.left != INVALID_NODE && modLeft.children.size() == 1) {
+                    int64_t divisor = std::get<int64_t>(modRight.literal.data);
+                    const ASTNode& calleeNode = ast.get(modLeft.left);
+                    const ASTNode& argNode = ast.get(modLeft.children[0]);
+                    bool allCallerSavedFree = true;
+                    static const X64Reg kFusedCallerSaved[] = {
+                        X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+                        X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+                    };
+                    for (X64Reg r : kFusedCallerSaved) {
+                        if (regInUse[static_cast<int>(r)] || regPinned[static_cast<int>(r)]) {
+                            allCallerSavedFree = false;
+                            break;
+                        }
+                    }
+                    const uint64_t du = static_cast<uint64_t>(divisor);
+                    bool nonPowerOfTwo = divisor > 1 && divisor <= 2147483647LL &&
+                                         (du & (du - 1)) != 0;
+                    if (nonPowerOfTwo && allCallerSavedFree &&
+                        calleeNode.type == NodeType::IDENTIFIER && calleeNode.name == "int" &&
+                        argNode.type == NodeType::IDENTIFIER &&
+                        knownFloatVars.count(argNode.name) > 0 &&
+                        knownIntVars.count(argNode.name) == 0) {
+                        auto fvIt = variables.find(argNode.name);
+                        if (fvIt != variables.end() && !fvIt->second.isRegister &&
+                            !fvIt->second.isXMMRegister) {
+                            CodeBuffer& fbuf = codegen.getCode();
+                            X64Reg resultVal = allocateReg();
+                            X64Reg resultType = allocateReg();
+                            X64Reg scratch = allocateReg();
+                            if (resultVal == X64Reg::RAX && resultType == X64Reg::RCX &&
+                                scratch == X64Reg::RDX) {
+                                int32_t fvOffset = fvIt->second.stackOffset;
+                                fbuf.emit8(0xF2); fbuf.emit8(0x0F); fbuf.emit8(0x10);
+                                fbuf.emit8(0x85); fbuf.emit32(static_cast<uint32_t>(fvOffset));
+                                fbuf.emit8(0xF2); fbuf.emit8(0x48); fbuf.emit8(0x0F); fbuf.emit8(0x2C);
+                                fbuf.emit8(0xC0);
+                                fbuf.emit8(0x48); fbuf.emit8(0x85); fbuf.emit8(0xC0);
+                                fbuf.emit8(0x0F); fbuf.emit8(0x88);
+                                size_t slowPatch = fbuf.getOffset(); fbuf.emit32(0);
+                                fbuf.emit8(0x48); fbuf.emit8(0x89); fbuf.emit8(0xC1);
+                                int shift = 63 - __builtin_clzll(du);
+                                unsigned __int128 numerator = static_cast<unsigned __int128>(1) << (64 + shift);
+                                uint64_t magic = static_cast<uint64_t>(numerator / du + 1);
+                                emitLoadImm32Or64(fbuf, X64Reg::RDX, magic);
+                                fbuf.emit8(0x48); fbuf.emit8(0xF7); fbuf.emit8(0xE2);
+                                fbuf.emit8(0x48); fbuf.emit8(0xC1); fbuf.emit8(0xEA);
+                                fbuf.emit8(static_cast<uint8_t>(shift));
+                                fbuf.emit8(0x48); fbuf.emit8(0x69); fbuf.emit8(0xD2);
+                                fbuf.emit32(static_cast<uint32_t>(du));
+                                fbuf.emit8(0x48); fbuf.emit8(0x29); fbuf.emit8(0xD1);
+                                fbuf.emit8(0x48); fbuf.emit8(0x89); fbuf.emit8(0xC8);
+                                fbuf.emit8(0x31); fbuf.emit8(0xC9);
+                                fbuf.emit8(0xE9);
+                                size_t donePatch = fbuf.getOffset(); fbuf.emit32(0);
+                                size_t slowStart = fbuf.getOffset();
+                                fbuf.patch32(slowPatch, static_cast<uint32_t>(slowStart - (slowPatch + 4)));
+                                fbuf.emit8(0x48); fbuf.emit8(0x8B); fbuf.emit8(0xBD);
+                                fbuf.emit32(static_cast<uint32_t>(fvOffset));
+                                fbuf.emit8(0xBE);
+                                fbuf.emit32(static_cast<uint32_t>(divisor));
+                                fbuf.emit8(0x48); fbuf.emit8(0x83); fbuf.emit8(0xEC); fbuf.emit8(0x08);
+                                emitCallAddress(fbuf, reinterpret_cast<uint64_t>(jit_float_to_int_mod));
+                                fbuf.emit8(0x48); fbuf.emit8(0x83); fbuf.emit8(0xC4); fbuf.emit8(0x08);
+                                fbuf.emit8(0x31); fbuf.emit8(0xC9);
+                                size_t doneStart = fbuf.getOffset();
+                                fbuf.patch32(donePatch, static_cast<uint32_t>(doneStart - (donePatch + 4)));
+                                freeReg(scratch);
+                                JITValue fusedResult;
+                                fusedResult.valueReg = resultVal;
+                                fusedResult.typeReg = resultType;
+                                return fusedResult;
+                            }
+                            freeReg(scratch);
+                            freeReg(resultType);
+                            freeReg(resultVal);
+                        }
+                    }
+                }
+            }
             JITValue left = compileExpr(ast, node.left);
             JITValue right = {X64Reg::RAX, X64Reg::RAX}; // Initialize to silence warning
             bool rightIsImm = false;
@@ -1182,7 +1272,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
             // Check for immediate candidate (INT literal fitting 32-bit signed)
             // DIV/MOD with a safe positive literal uses inline strength reduction.
             bool isSupportedOp = (node.binaryOp != BinaryOp::AND && node.binaryOp != BinaryOp::OR);
-            bool leftStaticIntEarly = isStaticInt(ast, node.left);
             if (isSupportedOp && rNode.type == NodeType::LITERAL_INT) {
                  int64_t v = std::get<int64_t>(rNode.literal.data);
                  if (node.binaryOp == BinaryOp::SHL || node.binaryOp == BinaryOp::SHR) {
@@ -1191,7 +1280,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                          immVal = v;
                      }
                  } else if (node.binaryOp == BinaryOp::DIV || node.binaryOp == BinaryOp::MOD) {
-                     if (leftStaticIntEarly && v > 0 && v <= 2147483647LL) {
+                     if (v > 0 && v <= 2147483647LL) {
                          rightIsImm = true;
                          immVal = v;
                      }
@@ -3327,6 +3416,72 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     if (node.children.empty()) {
                         throw std::runtime_error("Builtin '" + funcName + "' requires an argument");
                     }
+                    if (funcName == "int" && node.children.size() == 1) {
+                        const ASTNode& childNode = ast.get(node.children[0]);
+                        if (childNode.type == NodeType::IDENTIFIER &&
+                            knownFloatVars.count(childNode.name) > 0 &&
+                            knownIntVars.count(childNode.name) == 0) {
+                            auto vit = variables.find(childNode.name);
+                            if (vit != variables.end() && !vit->second.isXMMRegister) {
+                                X64Reg dst = allocateReg();
+                                X64Reg dstType = allocateReg();
+                                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+                                if (vit->second.isRegister) {
+                                    X64Reg src = vit->second.reg;
+                                    bool srcHigh = static_cast<uint8_t>(src) >= 8;
+                                    buf.emit8(0x66);
+                                    buf.emit8(srcHigh ? 0x49 : 0x48);
+                                    buf.emit8(0x0F); buf.emit8(0x6E);
+                                    buf.emit8(0xC0 | (static_cast<uint8_t>(src) & 7));
+                                } else {
+                                    buf.emit8(0xF2);
+                                    buf.emit8(0x0F); buf.emit8(0x10);
+                                    buf.emit8(0x85);
+                                    buf.emit32(static_cast<uint32_t>(vit->second.stackOffset));
+                                }
+                                buf.emit8(0xF2);
+                                buf.emit8(dstHigh ? 0x4C : 0x48);
+                                buf.emit8(0x0F); buf.emit8(0x2C);
+                                buf.emit8(0xC0 | ((static_cast<uint8_t>(dst) & 7) << 3));
+                                emitMovImm64(buf, dstType, 0x8000000000000000ULL);
+                                bool dtHigh = static_cast<uint8_t>(dstType) >= 8;
+                                buf.emit8(0x48 | (dtHigh ? 0x04 : 0) | (dstHigh ? 0x01 : 0));
+                                buf.emit8(0x39);
+                                buf.emit8(0xC0 | ((static_cast<uint8_t>(dstType) & 7) << 3) |
+                                                 (static_cast<uint8_t>(dst) & 7));
+                                buf.emit8(0x0F); buf.emit8(0x84);
+                                size_t slowPatch = buf.getOffset(); buf.emit32(0);
+                                emitXorReg(buf, dstType);
+                                buf.emit8(0xE9);
+                                size_t donePatch = buf.getOffset(); buf.emit32(0);
+                                size_t slowStart = buf.getOffset();
+                                buf.patch32(slowPatch, static_cast<uint32_t>(slowStart - (slowPatch + 4)));
+                                int32_t valSlot = allocateStackSlot();
+                                int32_t typeSlot = allocateStackSlot();
+                                if (vit->second.isRegister) {
+                                    emitMovRegRegRaw(buf, dst, vit->second.reg);
+                                } else {
+                                    emitLoadDisp32(buf, dst, X64Reg::RBP, vit->second.stackOffset);
+                                }
+                                emitStoreDisp32(buf, X64Reg::RBP, valSlot, dst);
+                                buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+                                buf.emit32(static_cast<uint32_t>(typeSlot)); buf.emit32(1);
+                                JITValue slowRes = emitNativeCall(
+                                    reinterpret_cast<uint64_t>(jit_value_to_int),
+                                    {valSlot, typeSlot}, 0, true);
+                                emitMovRegRegRaw(buf, dst, slowRes.valueReg);
+                                freeReg(slowRes.valueReg);
+                                freeReg(slowRes.typeReg);
+                                emitXorReg(buf, dstType);
+                                size_t doneStart = buf.getOffset();
+                                buf.patch32(donePatch, static_cast<uint32_t>(doneStart - (donePatch + 4)));
+                                JITValue fastResult;
+                                fastResult.valueReg = dst;
+                                fastResult.typeReg = dstType;
+                                return fastResult;
+                            }
+                        }
+                    }
                     JITValue argVal = compileExpr(ast, node.children[0]);
                     if (funcName == "int") {
                         if (isStaticInt(ast, node.children[0])) {
@@ -3912,7 +4067,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             else if (memberName == "byteLength" || memberName == "ByteLength") { fnPtr = reinterpret_cast<uint64_t>(jit_string_length); retType = 0; }
                             else if (memberName == "join" || memberName == "Join") { fnPtr = reinterpret_cast<uint64_t>(jit_string_join); retType = 4; }
                             else if (memberName == "repeat" || memberName == "Repeat") { fnPtr = reinterpret_cast<uint64_t>(jit_string_repeat); retType = 4; }
-                            else if (memberName == "splitJoin" || memberName == "SplitJoin") { fnPtr = reinterpret_cast<uint64_t>(jit_string_split_join_fast); retType = 4; }
+                            else if (memberName == "splitJoin" || memberName == "SplitJoin") { fnPtr = reinterpret_cast<uint64_t>(jit_string_join_parts_fast); retType = 4; }
                             else if (memberName == "isValidUtf8" || memberName == "IsValidUtf8") { fnPtr = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); retType = 0; }
                             else if (memberName == "codePointCount" || memberName == "CodePointCount") { fnPtr = reinterpret_cast<uint64_t>(jit_string_codepoint_count); retType = 0; }
                             else if (memberName == "codePointAt" || memberName == "CodePointAt") { fnPtr = reinterpret_cast<uint64_t>(jit_string_codepoint_at); retType = 0; }
@@ -4013,7 +4168,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         if (moduleName == "crypto") {
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
-                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
                             uint64_t fnPtr = 0;
                             int requiredArgs = 0;
                             int64_t retType = 4;
@@ -4365,9 +4520,19 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                         }
                                     }
                                     if (fastOk) {
-                                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08);
-                                        emitCallAddress(buf, fnPtr);
-                                        buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08);
+                                        if (fnPtr == reinterpret_cast<uint64_t>(jit_time_nanos) &&
+                                            compilingStandaloneFn && jit_tsc_timer_ready()) {
+                                            buf.emit8(0x0F); buf.emit8(0x31);
+                                            buf.emit8(0x48); buf.emit8(0xC1); buf.emit8(0xE2); buf.emit8(0x20);
+                                            buf.emit8(0x48); buf.emit8(0x09); buf.emit8(0xD0);
+                                            emitMovImm64(buf, X64Reg::RCX, g_jitTscMul);
+                                            buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xE1);
+                                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xD0);
+                                        } else {
+                                            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08);
+                                            emitCallAddress(buf, fnPtr);
+                                            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08);
+                                        }
                                         regInUse[static_cast<int>(X64Reg::RAX)] = true;
                                         regAllocOrder.push_back(X64Reg::RAX);
                                         X64Reg typeReg = allocateReg();
@@ -4449,7 +4614,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             CodeBuffer& buf = codegen.getCode();
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
-                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
                             if (lowerName == "pi" || lowerName == "e") {
                                 double val = lowerName == "pi" ? 3.14159265358979323846 : 2.71828182845904523536;
                                 uint64_t bits;
@@ -4612,7 +4777,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             if (memberName == "FileExists" || memberName == "fileExists") {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < 1) padSlotZero(slots);
-                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_file_exists), slots, 0);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_fs_path_exists), slots, 0);
                             }
                             if (memberName == "ReadLine" || memberName == "readLine") {
                                 auto slots = evalArgsToSlots(node.children);
@@ -4628,7 +4793,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         if (moduleName == "system" || moduleName == "net" || moduleName == "sync") {
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
-                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
                             auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
@@ -4726,7 +4891,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                         if (moduleName == "orchestrator") {
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
-                                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
                             auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
                                 auto slots = evalArgsToSlots(node.children);
                                 while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
@@ -5373,7 +5538,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 // used by namespace calls (str.toUpperCase(), str.split(...), ...).
                 std::string lowerMember = memberName;
                 std::transform(lowerMember.begin(), lowerMember.end(), lowerMember.begin(),
-                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                               [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
                 {
                     uint64_t stringFn = 0;
                     int64_t stringRet = 4;
@@ -5393,7 +5558,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     else if (lowerMember == "length" || lowerMember == "bytelength") { stringFn = reinterpret_cast<uint64_t>(jit_string_length); stringRet = 0; requiredAfterObject = 0; }
                     else if (lowerMember == "join") { stringFn = reinterpret_cast<uint64_t>(jit_string_join); requiredAfterObject = 1; }
                     else if (lowerMember == "repeat") { stringFn = reinterpret_cast<uint64_t>(jit_string_repeat); requiredAfterObject = 1; }
-                    else if (lowerMember == "splitjoin") { stringFn = reinterpret_cast<uint64_t>(jit_string_split_join_fast); requiredAfterObject = 2; }
+                    else if (lowerMember == "splitjoin") { stringFn = reinterpret_cast<uint64_t>(jit_string_join_parts_fast); requiredAfterObject = 2; }
                     else if (lowerMember == "isvalidutf8") { stringFn = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); stringRet = 0; requiredAfterObject = 0; }
                     if (requiredAfterObject >= 0) {
                         int32_t objSlot = allocateStackSlot();
@@ -5877,7 +6042,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                  int32_t gOff = topLevelVars.at(varName).stackOffset;
                                  buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
                                  buf.emit32(static_cast<uint32_t>(retSlot));
-                                 emitMovImm64(buf, X64Reg::RCX, reinterpret_cast<uint64_t>(&mainFrameRbp));
+                                 emitMovImm64(buf, X64Reg::RCX, reinterpret_cast<uint64_t>(&g_jitMainFrameRbp));
                                  emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RCX, 0);
                                  emitStoreDisp32(buf, X64Reg::RCX, gOff, X64Reg::RAX);
                              }

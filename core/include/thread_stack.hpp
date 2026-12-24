@@ -12,10 +12,24 @@
 
 namespace nevaarize {
 
+extern "C" uintptr_t nva_main_stack_frame __attribute__((weak));
+
 inline bool queryCurrentThreadStack(void*& stackAddr, size_t& stackSize) {
 #if defined(__linux__)
     volatile char probe = 0;
     uintptr_t sp = reinterpret_cast<uintptr_t>(const_cast<char*>(&probe));
+    uintptr_t mainFrame = nva_main_stack_frame;
+    if (mainFrame != 0 && sp <= mainFrame && mainFrame - sp < (1u << 20)) {
+        struct rlimit stackLimit;
+        if (::getrlimit(RLIMIT_STACK, &stackLimit) == 0 &&
+            stackLimit.rlim_cur != RLIM_INFINITY && stackLimit.rlim_cur > 0) {
+            size_t extent = static_cast<size_t>(stackLimit.rlim_cur);
+            uintptr_t low = mainFrame > extent ? mainFrame - extent : 0;
+            stackAddr = reinterpret_cast<void*>(low);
+            stackSize = extent;
+            return true;
+        }
+    }
     int fd = ::open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
     if (fd < 0) return false;
     char buffer[8192];

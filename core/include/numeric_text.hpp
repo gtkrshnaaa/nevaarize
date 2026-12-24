@@ -10,6 +10,7 @@
 #include <system_error>
 #include <type_traits>
 #include <concepts>
+#include "double_text.hpp"
 
 namespace nevaarize {
 
@@ -41,33 +42,11 @@ inline bool parseUnsignedDecimal(std::string_view text, uint64_t& out) {
 }
 
 inline bool parseDoubleDecimal(std::string_view text, double& out, bool& outOfRange) {
-    outOfRange = false;
-    if (text.empty()) return false;
-    if (text.front() == '+') {
-        text.remove_prefix(1);
-        if (text.empty() || text.front() == '-') return false;
-    }
-    double value = 0.0;
-    auto res = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (res.ec == std::errc::result_out_of_range) {
-        outOfRange = true;
-        return false;
-    }
-    if (res.ec != std::errc{} || res.ptr != text.data() + text.size()) return false;
-    out = value;
-    return true;
+    return double_text::parseDoubleDecimal(text, out, outOfRange);
 }
 
 inline bool parseDoublePrefix(const char* begin, double& out, const char*& endPtr) {
-    if (!begin || !*begin) return false;
-    const char* end = begin;
-    while (*end) ++end;
-    double value = 0.0;
-    auto res = std::from_chars(begin, end, value);
-    if (res.ec != std::errc{} || res.ptr == begin) return false;
-    out = value;
-    endPtr = res.ptr;
-    return true;
+    return double_text::parseDoublePrefix(begin, out, endPtr);
 }
 
 template <typename T>
@@ -94,19 +73,11 @@ inline std::string formatUint64Decimal(uint64_t value) {
 }
 
 inline std::string formatDoubleGeneralDecimal(double value, int precision) {
-    char buffer[1024];
-    auto res = std::to_chars(buffer, buffer + sizeof(buffer), value,
-                             std::chars_format::general, precision);
-    if (res.ec != std::errc{}) return "";
-    return std::string(buffer, res.ptr);
+    return double_text::formatGeneral(value, precision);
 }
 
 inline std::string formatDoubleFixedDecimal(double value, int precision) {
-    char buffer[1024];
-    auto res = std::to_chars(buffer, buffer + sizeof(buffer), value,
-                             std::chars_format::fixed, precision);
-    if (res.ec != std::errc{}) return "";
-    return std::string(buffer, res.ptr);
+    return double_text::formatFixed(value, precision);
 }
 
 template <typename T>

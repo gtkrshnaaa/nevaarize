@@ -4,6 +4,7 @@
 #include "numeric_text.hpp"
 #include "console.hpp"
 #include "stdio_io.hpp"
+#include "code_layout.hpp"
 #include <algorithm>
 #include <memory>
 #include <mutex>
@@ -19,7 +20,7 @@ thread_local uintptr_t jit_stack_limit_low = 0;
 thread_local bool jit_recovery_available = false;
 thread_local bool jit_stack_bounds_initialized = false;
 
-void jit_init_thread_stack_bounds() {
+NEVAARIZE_HOT_CODE void jit_init_thread_stack_bounds() {
     if (jit_stack_bounds_initialized) return;
     jit_stack_bounds_initialized = true;
     size_t configuredDepth = nevaarize::parseSizeEnv("NEVAARIZE_MAX_CALL_DEPTH", 0);
@@ -88,7 +89,7 @@ extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message) {
 }
 
 // Hardware trap initialization (called from main)
-void setup_hardware_traps() {
+NEVAARIZE_HOT_CODE void setup_hardware_traps() {
 #if !defined(__SANITIZE_ADDRESS__)
     // Alternate signal stack for Stack Overflow recovery
     static constexpr size_t ALT_STACK_SIZE = 64 * 1024;
@@ -100,7 +101,7 @@ void setup_hardware_traps() {
     sigaltstack(&ss, NULL);
 
     struct sigaction sa;
-    sa.sa_flags = SA_SIGINFO | SA_ONSTACK; // Run on alternate stack
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER; // Run on alternate stack without blocking mask restore
     sigemptyset(&sa.sa_mask);
     sa.sa_sigaction = nevaarize_hardware_trap_handler;
     
@@ -432,17 +433,26 @@ extern "C" void jit_print_array_no_newline(void* dataPtr) {
 
 // Thread-local garbage collector instance for JIT heap allocations
 // Ensures memory isolation and eliminates race conditions during async execution
-thread_local nevaarize::GarbageCollector jitGC;
+namespace nevaarize {
+alignas(GarbageCollector) thread_local unsigned char jitGCStorageBytes[sizeof(GarbageCollector)];
+thread_local bool jitGCStorageActive = false;
 
-extern "C" void jit_gc_frame_push(void* rbp, int64_t bytes) {
+NEVAARIZE_HOT_CODE void releaseThreadGC() {
+    if (!jitGCStorageActive) return;
+    reinterpret_cast<GarbageCollector*>(jitGCStorageBytes)->~GarbageCollector();
+    jitGCStorageActive = false;
+}
+}
+
+extern "C" NEVAARIZE_HOT_CODE void jit_gc_frame_push(void* rbp, int64_t bytes) {
     jitGC.pushPreciseFrame(rbp, bytes > 0 ? static_cast<size_t>(bytes) : 0);
 }
 
-extern "C" void jit_gc_frame_pop_rbp(void* rbp) {
+extern "C" NEVAARIZE_HOT_CODE void jit_gc_frame_pop_rbp(void* rbp) {
     jitGC.popPreciseFrame(rbp);
 }
 
-extern "C" void jit_gc_scope_enter(void* ownerRbp) {
+extern "C" NEVAARIZE_HOT_CODE void jit_gc_scope_enter(void* ownerRbp) {
     jitGC.enterAllocationScope(ownerRbp);
 }
 
@@ -495,7 +505,7 @@ static void jit_gc_alloc_failed(size_t bytes, const char* context) {
     jit_raise_runtime_error(message);
 }
 
-static void* jit_gc_alloc(size_t bytes, const char* context) {
+static NEVAARIZE_HOT_CODE void* jit_gc_alloc(size_t bytes, const char* context) {
     void* mem = jitGC.allocate(bytes);
     if (!mem) {
         jit_gc_alloc_failed(bytes, context);
@@ -602,6 +612,17 @@ static void appendTypedText(int64_t val, int64_t type, std::string& out, int dep
             out += nevaarize::formatDecimal(val);
             return;
     }
+}
+
+extern "C" int64_t jit_float_to_int_mod(int64_t bits, int64_t divisor) {
+    JITExecutionGuard guard;
+    double d = 0.0;
+    std::memcpy(&d, &bits, sizeof(d));
+    if (!std::isfinite(d) || d >= 9223372036854775808.0 || d < -9223372036854775808.0) {
+        jit_raise_runtime_error("Cannot convert non-finite or out-of-range float to int");
+    }
+    if (divisor <= 0) jit_raise_runtime_error("Invalid modulo divisor");
+    return static_cast<int64_t>(d) % divisor;
 }
 
 extern "C" JITValueResult jit_value_to_int(int64_t val, int64_t type) {
@@ -756,8 +777,33 @@ extern "C" void* jit_value_to_string(int64_t val, int64_t type) {
 // Immortal compile-time string pool backed by SharedMemoryRegion (survives GC and worker threads)
 static std::mutex g_immortalStringMutex;
 static std::unordered_map<std::string, void*> g_immortalStringPool;
+static bool g_immortalLogActive = false;
+static std::vector<std::string> g_immortalLog;
 
-static void* jit_alloc_immortal_string_impl(const std::string& text) {
+void jit_immortal_log_begin() {
+    std::lock_guard<std::mutex> lock(g_immortalStringMutex);
+    g_immortalLog.clear();
+    g_immortalLogActive = true;
+}
+
+std::vector<std::string> jit_immortal_log_end() {
+    std::lock_guard<std::mutex> lock(g_immortalStringMutex);
+    g_immortalLogActive = false;
+    std::vector<std::string> out = std::move(g_immortalLog);
+    g_immortalLog.clear();
+    return out;
+}
+
+NEVAARIZE_HOT_CODE size_t jit_immortal_pool_size() {
+    std::lock_guard<std::mutex> lock(g_immortalStringMutex);
+    return g_immortalStringPool.size();
+}
+
+NEVAARIZE_HOT_CODE size_t jit_permanent_arena_used_bytes() {
+    return nevaarize::SharedMemoryRegion::instance().permanentArenaUsedBytes();
+}
+
+static NEVAARIZE_HOT_CODE void* jit_alloc_immortal_string_impl(const std::string& text) {
     {
         std::lock_guard<std::mutex> lock(g_immortalStringMutex);
         auto it = g_immortalStringPool.find(text);
@@ -783,14 +829,37 @@ static void* jit_alloc_immortal_string_impl(const std::string& text) {
 
     std::lock_guard<std::mutex> lock(g_immortalStringMutex);
     auto [it, inserted] = g_immortalStringPool.emplace(text, static_cast<void*>(str->data));
+    if (inserted && g_immortalLogActive && g_immortalLog.size() < 4096) {
+        g_immortalLog.push_back(text);
+    }
     return it->second;
 }
 
-void* jit_alloc_immortal_string(const std::string& text) {
+NEVAARIZE_HOT_CODE void* jit_alloc_immortal_string(const std::string& text) {
     return jit_alloc_immortal_string_impl(text);
 }
 
-void* jit_alloc_immortal_string(const char* text) {
+NEVAARIZE_HOT_CODE void* jit_replay_immortal_string_raw(const char* data, size_t len) {
+    if (len >= (1ull << 62)) return nullptr;
+    if (len > 0 && !data) return nullptr;
+    size_t totalBytes = offsetof(JITString, data) + len + 1;
+    void* mem = nevaarize::allocateShared(totalBytes);
+    if (!mem) return nullptr;
+    JITString* str = static_cast<JITString*>(mem);
+    str->magic = JIT_STRING_MAGIC;
+    str->padding = 0;
+    str->capacity = static_cast<int64_t>(len);
+    str->length = static_cast<int64_t>(len);
+    if (len > 0) std::memcpy(str->data, data, len);
+    str->data[len] = '\0';
+    return static_cast<void*>(str->data);
+}
+
+NEVAARIZE_HOT_CODE void* jit_replay_immortal_string(const std::string& text) {
+    return jit_replay_immortal_string_raw(text.data(), text.size());
+}
+
+NEVAARIZE_HOT_CODE void* jit_alloc_immortal_string(const char* text) {
     std::string copy(text ? text : "");
     return jit_alloc_immortal_string_impl(copy);
 }
@@ -1501,6 +1570,7 @@ extern "C" void* jit_array_set_typed(void* dataPtr, int64_t index, int64_t value
 }
 
 extern "C" void* jit_index_assign_typed(void* container, int64_t containerType, int64_t key, int64_t keyType, int64_t value, int64_t valType) {
+    JITExecutionGuard guard;
     if (containerType == 5) {
         return jit_array_set_typed(container, key, value, valType);
     }
@@ -1664,7 +1734,7 @@ extern "C" int64_t jit_detect_type(int64_t val) {
 /**
  * FNV-1a hash for arbitrary byte sequences.
  */
-static uint32_t jit_string_hash_cached(const JITString* s) {
+static uint32_t jit_text_hash_cached(const JITString* s) {
     uint32_t cached = __atomic_load_n(const_cast<uint32_t*>(&s->padding), __ATOMIC_RELAXED);
     if (cached == 0) {
         cached = jitHashBytes32(s->data, static_cast<size_t>(s->length));
@@ -1692,7 +1762,7 @@ static uint64_t jit_hash_key_typed(int64_t key, int64_t keyType) {
     if (keyType == 4 && jit_is_string_key(key)) {
         const JITString* s = reinterpret_cast<const JITString*>(
             static_cast<const char*>(reinterpret_cast<const void*>(static_cast<intptr_t>(key))) - offsetof(JITString, data));
-        return static_cast<uint64_t>(jit_string_hash_cached(s));
+        return static_cast<uint64_t>(jit_text_hash_cached(s));
     }
     return jitMapHashNonStringKey(key, keyType);
 }
@@ -2249,7 +2319,7 @@ extern "C" void* jit_map_values(void* entriesPtr) {
     return arr;
 }
 
-extern "C" void* jit_alloc_string_len(int64_t len) {
+extern "C" NEVAARIZE_HOT_CODE void* jit_alloc_string_len(int64_t len) {
     JITExecutionGuard guard;
     if (len < 0) jit_raise_runtime_error("Negative string length");
     if (len >= (1ll << 62)) jit_raise_runtime_error("String length exceeds addressable memory");
@@ -2267,7 +2337,7 @@ extern "C" void* jit_alloc_string_len(int64_t len) {
     return static_cast<void*>(str->data);
 }
 
-extern "C" void* jit_alloc_string_n(const char* data, int64_t len) {
+extern "C" NEVAARIZE_HOT_CODE void* jit_alloc_string_n(const char* data, int64_t len) {
     JITExecutionGuard guard;
     if (len < 0) jit_raise_runtime_error("Negative string length");
     if (len > 0 && !data) jit_raise_runtime_error("Invalid null string data");
@@ -2278,14 +2348,14 @@ extern "C" void* jit_alloc_string_n(const char* data, int64_t len) {
     return result;
 }
 
-extern "C" void* jit_alloc_string(const char* s) {
+extern "C" NEVAARIZE_HOT_CODE void* jit_alloc_string(const char* s) {
     if (!s) return nullptr;
     size_t len = strlen(s);
     if (len >= (1ull << 62)) jit_raise_runtime_error("String length exceeds addressable memory");
     return jit_alloc_string_n(s, static_cast<int64_t>(len));
 }
 
-void* jit_try_alloc_string_copy(const char* data, size_t length) {
+NEVAARIZE_HOT_CODE void* jit_try_alloc_string_copy(const char* data, size_t length) {
     if (length >= (1ull << 62) || (length > 0 && !data)) return nullptr;
     size_t totalBytes = offsetof(JITString, data) + length + 1;
     void* mem = jitGC.allocate(totalBytes);
@@ -2298,6 +2368,18 @@ void* jit_try_alloc_string_copy(const char* data, size_t length) {
     if (length > 0) std::memcpy(str->data, data, length);
     str->data[length] = '\0';
     return static_cast<void*>(str->data);
+}
+
+namespace nevaarize {
+void jit_gc_prefault_working_pages() {
+    jitGC.prefaultNextPages();
+}
+
+void jit_gc_request_reclaim_if_needed() {
+    if (jitGC.shouldRequestLineReclaim()) {
+        jitGC.requestFullReclaim();
+    }
+}
 }
 
 extern "C" void jit_gc_collect() {
@@ -2353,7 +2435,7 @@ extern "C" char* jit_string_reserve_append(char* dataPtr, int64_t additional) {
     return res->data;
 }
 
-extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int64_t ch) {
+extern "C" char* jit_string_add_char_block(char* dataPtr, int64_t count, int64_t ch) {
     JITExecutionGuard guard;
     if (count < 0) jit_raise_runtime_error("Negative string append count");
     int64_t oldLen = 0;
@@ -2401,7 +2483,7 @@ extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int6
     return res->data;
 }
 
-extern "C" char* jit_string_concat(char* s1, char* s2) {
+extern "C" NEVAARIZE_HOT_CODE char* jit_string_concat(char* s1, char* s2) {
     JITExecutionGuard guard;
     if (!s1 || !s2) return nullptr;
     
@@ -2508,7 +2590,7 @@ static void jitBuildTextPart(int64_t val, int64_t type, JitTextPart& part) {
     part.length = static_cast<size_t>(written);
 }
 
-extern "C" char* jit_string_append_any(char* dataPtr, int64_t val, int64_t type) {
+extern "C" NEVAARIZE_HOT_CODE char* jit_string_add_any(char* dataPtr, int64_t val, int64_t type) {
     JITExecutionGuard guard;
     JitTextPart part;
     jitBuildTextPart(val, type, part);
@@ -2576,7 +2658,8 @@ static inline int jitFormatSignedInt(int64_t value, char* out) {
     return static_cast<int>(p - out);
 }
 
-extern "C" void* jit_string_concat_str_int(void* strPtr, int64_t value) {
+extern "C" NEVAARIZE_HOT_CODE void* jit_string_concat_str_int(void* strPtr, int64_t value) {
+    JITExecutionGuard guard;
     if (!strPtr) jit_raise_runtime_error("Invalid string concatenation input");
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     if (str->magic != JIT_STRING_MAGIC || str->length < 0) {
@@ -2601,7 +2684,8 @@ extern "C" void* jit_string_concat_str_int(void* strPtr, int64_t value) {
     return result->data;
 }
 
-extern "C" void* jit_string_concat_int_str(int64_t value, void* strPtr) {
+extern "C" NEVAARIZE_HOT_CODE void* jit_string_concat_int_str(int64_t value, void* strPtr) {
+    JITExecutionGuard guard;
     if (!strPtr) jit_raise_runtime_error("Invalid string concatenation input");
     JITString* str = reinterpret_cast<JITString*>(static_cast<char*>(strPtr) - offsetof(JITString, data));
     if (str->magic != JIT_STRING_MAGIC || str->length < 0) {
@@ -2626,7 +2710,7 @@ extern "C" void* jit_string_concat_int_str(int64_t value, void* strPtr) {
     return result->data;
 }
 
-extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2) {
+extern "C" NEVAARIZE_HOT_CODE void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2) {
     JITExecutionGuard guard;
     JitTextPart p1;
     JitTextPart p2;
@@ -3135,6 +3219,9 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
             hasDirectFallback = true;
         } else {
             auto& pool = nevaarize::ThreadPool::instance();
+            if (!task->done.load(std::memory_order_acquire)) {
+                std::this_thread::yield();
+            }
             while (!task->done.load(std::memory_order_acquire)) {
                 pool.ensureDeadlockRelief();
                 std::unique_lock<std::mutex> lock(task->stateMutex);

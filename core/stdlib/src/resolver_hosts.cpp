@@ -1,5 +1,6 @@
 #include "resolver.hpp"
 #include "stdio_io.hpp"
+#include "ascii_ctype.hpp"
 
 #include <arpa/inet.h>
 #include <cctype>
@@ -18,7 +19,7 @@ std::string normalizeHostName(std::string value) {
         value.pop_back();
     }
     for (char& ch : value) {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        ch = static_cast<char>(nevaarize::ascii::toLower(static_cast<unsigned char>(ch)));
     }
     return value;
 }

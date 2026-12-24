@@ -6,13 +6,15 @@
  */
 
 #include "resource_budget.hpp"
+#include <cerrno>
 #include "numeric_text.hpp"
 #include "resource_env.hpp"
+#include "code_layout.hpp"
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
 
 namespace nevaarize {
 
@@ -401,7 +403,7 @@ bool ResourceBudget::stale() const {
     return stale_.load(std::memory_order_acquire);
 }
 
-void logResourceBudgetIfEnabled() {
+NEVAARIZE_HOT_CODE void logResourceBudgetIfEnabled() {
     const char* raw = std::getenv("NEVAARIZE_RESOURCE_LOG");
     if (!raw || !*raw || raw[0] == '0') return;
     ResourceBudgetStatus status = ResourceBudget::instance().status();
@@ -431,6 +433,12 @@ void logResourceBudgetIfEnabled() {
     line += " memoryPressure10=" + nevaarize::formatDoubleFixedDecimal(status.memoryPressure10, 2);
     line += " cpuPressure10=" + nevaarize::formatDoubleFixedDecimal(status.cpuPressure10, 2);
     line += "\n";
-    std::fwrite(line.data(), 1, line.size(), stderr);
+    size_t offset = 0;
+    while (offset < line.size()) {
+        ssize_t written = ::write(2, line.data() + offset, line.size() - offset);
+        if (written > 0) offset += static_cast<size_t>(written);
+        else if (written < 0 && errno == EINTR) continue;
+        else break;
+    }
 }
 } // namespace nevaarize

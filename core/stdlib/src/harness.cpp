@@ -1,5 +1,8 @@
 #include "harness.hpp"
+#include "code_layout.hpp"
+#include "memory_trim.hpp"
 #include "process_sandbox.hpp"
+#include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include "stdio_io.hpp"
 #include "runtime_policy.hpp"
@@ -8,12 +11,10 @@
 #include <cctype>
 #include <cerrno>
 #include <chrono>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <csignal>
 #include <fcntl.h>
-#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -24,6 +25,29 @@
 
 namespace nevaarize {
 namespace stdlib {
+
+namespace {
+
+int createTempDescriptor(char* pathBuffer, size_t pathSize, const char* prefix) {
+    static std::atomic<uint64_t> counter{1};
+    for (int attempt = 0; attempt < 128; ++attempt) {
+        uint64_t serial = counter.fetch_add(1, std::memory_order_relaxed);
+        std::string path = std::string(prefix) +
+            nevaarize::formatDecimal(static_cast<long long>(::getpid())) + "_" +
+            nevaarize::formatDecimal(static_cast<unsigned long long>(serial));
+        if (path.size() + 1 > pathSize) return -1;
+        int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (fd >= 0) {
+            std::memcpy(pathBuffer, path.c_str(), path.size() + 1);
+            return fd;
+        }
+        if (errno != EEXIST) return -1;
+    }
+    return -1;
+}
+
+}
+
 
 namespace {
 
@@ -64,7 +88,7 @@ bool normalizeLogLevel(const std::string& input, std::string& level, int& rank) 
     std::string lowered;
     lowered.reserve(input.size());
     for (char ch : input) {
-        lowered.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+        lowered.push_back(static_cast<char>(nevaarize::ascii::toLower(static_cast<unsigned char>(ch))));
     }
     if (lowered == "debug") { level = "debug"; rank = 0; return true; }
     if (lowered == "info") { level = "info"; rank = 1; return true; }
@@ -98,18 +122,19 @@ bool validMetricName(const std::string& name) {
 
 } // namespace
 
-HarnessRuntime& HarnessRuntime::instance() {
+NEVAARIZE_HOT_CODE HarnessRuntime& HarnessRuntime::instance() {
     static HarnessRuntime runtime;
     return runtime;
 }
 
-HarnessRuntime::HarnessRuntime()
+NEVAARIZE_HOT_CODE HarnessRuntime::HarnessRuntime()
     : readPos(0)
     , readLen(0)
     , inputFd(STDIN_FILENO)
     , outputFd(STDOUT_FILENO)
     , eofFlag(false)
     , truncatedFlag(false)
+    , lineLimitEnv(std::getenv("NEVAARIZE_HARNESS_MAX_LINE_BYTES") != nullptr)
     , totalBytesRead(0)
     , totalBytesWritten(0)
     , totalLinesRead(0)
@@ -124,7 +149,7 @@ HarnessRuntime::HarnessRuntime()
     }
 }
 
-bool HarnessRuntime::readCapabilityEnv(uint32_t& mask) const {
+NEVAARIZE_HOT_CODE bool HarnessRuntime::readCapabilityEnv(uint32_t& mask) const {
     const char* raw = std::getenv("NEVAARIZE_CAPABILITY_MASK");
     if (!raw || !*raw) return false;
     int64_t parsed = 0;
@@ -138,7 +163,7 @@ size_t HarnessRuntime::maxLineBytes() const {
     return nevaarize::harnessMaxLineBytesLimit();
 }
 
-bool HarnessRuntime::fillReadBuffer() {
+NEVAARIZE_HOT_CODE bool HarnessRuntime::fillReadBuffer() {
     if (readPos < readLen) return true;
     if (eofFlag) return false;
     while (true) {
@@ -163,6 +188,27 @@ bool HarnessRuntime::fillReadBuffer() {
     }
 }
 
+NEVAARIZE_HOT_CODE NEVAARIZE_HOT_CODE int HarnessRuntime::tryReadLineDirect(const char*& data, size_t& length) {
+    std::lock_guard<std::mutex> lock(readMutex);
+    if (readPos >= readLen) {
+        if (!fillReadBuffer()) {
+            return -1;
+        }
+    }
+    const char* start = readBuffer + readPos;
+    size_t available = readLen - readPos;
+    const void* newlinePtr = std::memchr(start, '\n', available);
+    if (!newlinePtr || lineLimitEnv) return 0;
+    size_t chunkLen = static_cast<size_t>(static_cast<const char*>(newlinePtr) - start);
+    readPos += chunkLen + 1;
+    truncatedFlag = false;
+    if (chunkLen > 0 && start[chunkLen - 1] == '\r') --chunkLen;
+    totalLinesRead++;
+    data = start;
+    length = chunkLen;
+    return 1;
+}
+
 bool HarnessRuntime::readLine(std::string& line) {
     std::lock_guard<std::mutex> lock(readMutex);
     line.clear();
@@ -183,15 +229,19 @@ bool HarnessRuntime::readLine(std::string& line) {
             : available;
         sawAny = true;
         if (!truncatedFlag) {
-            size_t maxLineBytes = nevaarize::harnessMaxLineBytesLimit();
-            if (maxLineBytes != 0 && line.size() + chunkLen > maxLineBytes) {
-                size_t canTake = maxLineBytes > line.size()
-                    ? maxLineBytes - line.size()
-                    : 0;
-                line.append(start, canTake);
-                truncatedFlag = true;
-            } else {
+            if (!lineLimitEnv && line.size() + chunkLen <= 65536) {
                 line.append(start, chunkLen);
+            } else {
+                size_t maxLineBytes = nevaarize::harnessMaxLineBytesLimit();
+                if (maxLineBytes != 0 && line.size() + chunkLen > maxLineBytes) {
+                    size_t canTake = maxLineBytes > line.size()
+                        ? maxLineBytes - line.size()
+                        : 0;
+                    line.append(start, canTake);
+                    truncatedFlag = true;
+                } else {
+                    line.append(start, chunkLen);
+                }
             }
         }
         readPos += chunkLen;
@@ -232,7 +282,7 @@ bool HarnessRuntime::lastLineTruncated() const {
     return truncatedFlag;
 }
 
-int HarnessRuntime::writeAll(int fd, const char* data, size_t length) {
+NEVAARIZE_HOT_CODE int HarnessRuntime::writeAll(int fd, const char* data, size_t length) {
     size_t written = 0;
     while (written < length) {
         ssize_t n = ::write(fd, data + written, length - written);
@@ -246,7 +296,7 @@ int HarnessRuntime::writeAll(int fd, const char* data, size_t length) {
     return 0;
 }
 
-int64_t HarnessRuntime::writeLine(const char* data, size_t length) {
+NEVAARIZE_HOT_CODE int64_t HarnessRuntime::writeLine(const char* data, size_t length) {
     std::lock_guard<std::mutex> lock(writeMutex);
     if (length <= 4095) {
         char frame[4096];
@@ -254,6 +304,8 @@ int64_t HarnessRuntime::writeLine(const char* data, size_t length) {
         frame[length] = '\n';
         if (writeAll(outputFd, frame, length + 1) != 0) return -1;
         totalBytesWritten += static_cast<int64_t>(length + 1);
+        if (totalLinesRead >= 2) nevaarize::jit_gc_prefault_working_pages();
+        if (totalLinesRead >= 16 && (totalLinesRead % 8 == 0)) nevaarize::jit_gc_request_reclaim_if_needed();
         return static_cast<int64_t>(length + 1);
     }
     std::string frame;
@@ -567,12 +619,12 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
         result.exitCode = -1;
         return result;
     }
-    char inTemplate[] = "/tmp/nva_worker_in_XXXXXX";
-    char outTemplate[] = "/tmp/nva_worker_out_XXXXXX";
-    char errTemplate[] = "/tmp/nva_worker_err_XXXXXX";
-    int inFd = ::mkstemp(inTemplate);
-    int outFd = ::mkstemp(outTemplate);
-    int errFd = ::mkstemp(errTemplate);
+    char inTemplate[128] = {};
+    char outTemplate[128] = {};
+    char errTemplate[128] = {};
+    int inFd = createTempDescriptor(inTemplate, sizeof(inTemplate), "/tmp/nva_worker_in_");
+    int outFd = createTempDescriptor(outTemplate, sizeof(outTemplate), "/tmp/nva_worker_out_");
+    int errFd = createTempDescriptor(errTemplate, sizeof(errTemplate), "/tmp/nva_worker_err_");
     if (inFd < 0 || outFd < 0 || errFd < 0) {
         if (inFd >= 0) ::close(inFd);
         if (outFd >= 0) ::close(outFd);
@@ -608,7 +660,7 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
     argv.push_back(scriptArg.data());
     argv.push_back(nullptr);
 
-    pid_t pid = ::fork();
+    pid_t pid = ::_Fork();
     if (pid == 0) {
         ::setpgid(0, 0);
         if (::dup2(inFd, STDIN_FILENO) < 0) ::_exit(126);

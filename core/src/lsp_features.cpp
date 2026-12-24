@@ -1,6 +1,7 @@
 #include "lsp_protocol.hpp"
 
 #include "grammar.hpp"
+#include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 
 #include <algorithm>
@@ -16,13 +17,13 @@ namespace {
 
 bool isWordChar(char ch) {
     unsigned char value = static_cast<unsigned char>(ch);
-    return std::isalnum(value) || ch == '_';
+    return nevaarize::ascii::isAlnum(value) || ch == '_';
 }
 
 std::string lowerAscii(const std::string& value) {
     std::string lowered = value;
     for (char& ch : lowered) {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        ch = static_cast<char>(nevaarize::ascii::toLower(static_cast<unsigned char>(ch)));
     }
     return lowered;
 }
@@ -50,13 +51,13 @@ std::vector<std::string> splitWords(const std::string& line) {
     size_t index = 0;
     while (index < line.size()) {
         while (index < line.size() &&
-               std::isspace(static_cast<unsigned char>(line[index]))) {
+               nevaarize::ascii::isSpace(static_cast<unsigned char>(line[index]))) {
             ++index;
         }
         if (index >= line.size()) break;
         size_t start = index;
         while (index < line.size() &&
-               !std::isspace(static_cast<unsigned char>(line[index]))) {
+               !nevaarize::ascii::isSpace(static_cast<unsigned char>(line[index]))) {
             ++index;
         }
         words.push_back(line.substr(start, index - start));

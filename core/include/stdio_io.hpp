@@ -13,7 +13,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
 #include <string>
@@ -26,27 +25,59 @@
 namespace nevaarize::stdio_io {
 
 inline bool readFile(const std::string& path, std::string& out) {
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (!file) return false;
+    int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
     out.clear();
-    char buffer[8192];
-    for (;;) {
-        size_t count = std::fread(buffer, 1, sizeof(buffer), file);
-        if (count != 0) out.append(buffer, count);
-        if (count < sizeof(buffer)) {
-            bool ok = std::ferror(file) == 0;
-            std::fclose(file);
-            return ok;
+    struct stat st;
+    if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 &&
+        static_cast<uint64_t>(st.st_size) <= (1ull << 28)) {
+        size_t wanted = static_cast<size_t>(st.st_size);
+        out.resize(wanted);
+        size_t total = 0;
+        while (total < wanted) {
+            ssize_t count = ::read(fd, out.data() + total, wanted - total);
+            if (count > 0) {
+                total += static_cast<size_t>(count);
+                continue;
+            }
+            if (count < 0 && errno == EINTR) continue;
+            break;
         }
+        out.resize(total);
+        bool ok = ::close(fd) == 0;
+        return ok;
+    }
+    char buffer[4096];
+    for (;;) {
+        ssize_t count = ::read(fd, buffer, sizeof(buffer));
+        if (count > 0) {
+            out.append(buffer, static_cast<size_t>(count));
+            continue;
+        }
+        if (count < 0 && errno == EINTR) continue;
+        bool ok = count == 0;
+        if (::close(fd) != 0) ok = false;
+        return ok;
     }
 }
 
 inline bool writeFile(const std::string& path, const char* data, size_t size, bool append) {
-    std::FILE* file = std::fopen(path.c_str(), append ? "ab" : "wb");
-    if (!file) return false;
-    size_t written = size == 0 ? 0 : std::fwrite(data, 1, size, file);
-    bool ok = written == size;
-    if (std::fclose(file) != 0) ok = false;
+    int flags = O_WRONLY | O_CREAT | O_CLOEXEC | (append ? O_APPEND : O_TRUNC);
+    int fd = ::open(path.c_str(), flags, 0666);
+    if (fd < 0) return false;
+    size_t written = 0;
+    while (written < size) {
+        ssize_t count = ::write(fd, data + written, size - written);
+        if (count > 0) {
+            written += static_cast<size_t>(count);
+            continue;
+        }
+        if (count < 0 && errno == EINTR) continue;
+        ::close(fd);
+        return false;
+    }
+    bool ok = true;
+    if (::close(fd) != 0) ok = false;
     return ok;
 }
 
@@ -104,10 +135,8 @@ inline bool writeFileAtomic(const std::string& path, const std::string& data,
 }
 
 inline bool fileExists(const std::string& path) {
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (!file) return false;
-    std::fclose(file);
-    return true;
+    struct stat st {};
+    return ::stat(path.c_str(), &st) == 0;
 }
 
 inline std::string formatDoubleGeneral(double value, int precision) {

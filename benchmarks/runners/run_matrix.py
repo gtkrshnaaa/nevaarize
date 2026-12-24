@@ -264,26 +264,45 @@ def run_batch(
     return parsed, rss_kb
 
 
+PROBE_REPEATS = 9
+
+
 def run_probe(
     target: str, command: list[str], seed: int, round_index: int
 ) -> tuple[int, float]:
     line = f"noop 0 {seed}\n"
-    start = time.perf_counter()
-    proc = subprocess.run(
-        command,
-        cwd=ROOT,
-        input=line,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        env=os.environ.copy(),
-    )
-    elapsed_ms = (time.perf_counter() - start) * 1000.0
-    label = f"runtime probe {target} round {round_index}"
-    parsed = parse_batch_output(proc, [line.strip()], label)
-    checksum, reported_ns = parsed[("noop", 0, seed)]
-    validate_timing_consistency(reported_ns, int(elapsed_ms * 1_000_000.0), label)
-    return checksum, elapsed_ms
+    samples: list[float] = []
+    checksum = 0
+    for repeat in range(PROBE_REPEATS):
+        start = time.perf_counter()
+        proc = subprocess.run(
+            command,
+            cwd=ROOT,
+            input=line,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=os.environ.copy(),
+        )
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        label = f"runtime probe {target} round {round_index} sample {repeat}"
+        parsed = parse_batch_output(proc, [line.strip()], label)
+        checksum, reported_ns = parsed[("noop", 0, seed)]
+        validate_timing_consistency(reported_ns, int(elapsed_ms * 1_000_000.0), label)
+        samples.append(elapsed_ms)
+    return checksum, statistics.median(samples)
+
+
+def _split_affinity_prefix(command: list[str]) -> tuple[list[str], set[int] | None]:
+    if (len(command) >= 4 and os.path.basename(command[0]) == "taskset" and
+            command[1] == "-c"):
+        try:
+            cpus = {int(item) for item in command[2].split(",") if item != ""}
+        except ValueError:
+            return command, None
+        if cpus:
+            return command[3:], cpus
+    return command, None
 
 
 def measure_probe_rss(target: str, command: list[str], seed: int) -> int:
@@ -293,31 +312,40 @@ def measure_probe_rss(target: str, command: list[str], seed: int) -> int:
         time_path = "/usr/bin/time" if os.path.exists("/usr/bin/time") else time_path
     if not time_path:
         return 0
-    fd, time_output = tempfile.mkstemp(prefix="bench_probe_rss_", suffix=".txt")
-    os.close(fd)
-    try:
-        wrapper = _time_prefix(time_path, time_output) + command
-        proc = subprocess.run(
-            wrapper,
-            cwd=ROOT,
-            input=line,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            env=os.environ.copy(),
-        )
-        parse_batch_output(proc, [line.strip()], f"runtime probe rss {target}")
-        text = Path(time_output).read_text(encoding="utf-8", errors="replace").strip()
-        if not text:
-            return 0
-        return int(text.splitlines()[-1].strip())
-    except (OSError, ValueError):
-        return 0
-    finally:
+    direct_command, cpus = _split_affinity_prefix(command)
+    preexec = None
+    if cpus:
+        preexec = lambda: os.sched_setaffinity(0, cpus)
+    samples: list[int] = []
+    for _ in range(3):
+        fd, time_output = tempfile.mkstemp(prefix="bench_probe_rss_", suffix=".txt")
+        os.close(fd)
         try:
-            os.unlink(time_output)
-        except OSError:
-            pass
+            wrapper = _time_prefix(time_path, time_output) + direct_command
+            proc = subprocess.run(
+                wrapper,
+                cwd=ROOT,
+                input=line,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=os.environ.copy(),
+                preexec_fn=preexec,
+            )
+            parse_batch_output(proc, [line.strip()], f"runtime probe rss {target}")
+            text = Path(time_output).read_text(encoding="utf-8", errors="replace").strip()
+            if text:
+                value = int(text.splitlines()[-1].strip())
+                if value > 0:
+                    samples.append(value)
+        except (OSError, ValueError):
+            continue
+        finally:
+            try:
+                os.unlink(time_output)
+            except OSError:
+                pass
+    return int(statistics.median(samples)) if samples else 0
 
 
 def rotate(items: list[str], offset: int) -> list[str]:
@@ -469,7 +497,10 @@ def write_outputs(
         "  rejects warmup/run checksum disagreement, and verifies final-state invariants.",
         "- The runner repeats rounds with rotated target order and takes the median timing.",
         "- External runtime probes measure complete target process startup and noop checksum",
-        "  execution wall time in milliseconds; the median of rounds is reported.",
+        "  execution wall time in milliseconds; each round takes the median of nine probe",
+        "  processes and the median across rounds is reported.",
+        "- Startup peak RSS is measured directly from three target processes with the same CPU",
+        "  affinity and no wrapper process, and the median is reported.",
         "- Any checksum mismatch, missing result, malformed line, or non-zero target exit fails",
         "  the runner and prevents publication of results.",
         "",

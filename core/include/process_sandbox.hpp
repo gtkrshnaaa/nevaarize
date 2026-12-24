@@ -67,8 +67,11 @@ inline void closeExtraFileDescriptors() {
 #if defined(__linux__) && defined(SYS_close_range)
     if (::syscall(SYS_close_range, 3, ~0U, 0) == 0) return;
 #endif
-    long maxFd = ::sysconf(_SC_OPEN_MAX);
-    if (maxFd < 0 || maxFd > 4096) maxFd = 4096;
+    long maxFd = 4096;
+    rlimit nofile{};
+    if (::getrlimit(RLIMIT_NOFILE, &nofile) == 0 && nofile.rlim_cur != RLIM_INFINITY) {
+        maxFd = nofile.rlim_cur > 4096 ? 4096 : static_cast<long>(nofile.rlim_cur);
+    }
     for (int fd = 3; fd < maxFd; ++fd) ::close(fd);
 }
 

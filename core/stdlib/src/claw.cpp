@@ -6,6 +6,7 @@
  */
 
 #include "claw.hpp"
+#include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include "console.hpp"
 #include "harness.hpp"
@@ -112,22 +113,22 @@ std::unordered_map<std::string, std::string> parseAttributes(const std::string& 
     std::unordered_map<std::string, std::string> attrs;
     size_t i = 0;
     while (i < attrStr.size()) {
-        while (i < attrStr.size() && std::isspace(attrStr[i])) ++i;
+        while (i < attrStr.size() && nevaarize::ascii::isSpace(attrStr[i])) ++i;
         if (i >= attrStr.size()) break;
 
         size_t nameStart = i;
-        while (i < attrStr.size() && !std::isspace(attrStr[i]) && attrStr[i] != '=' && attrStr[i] != '/' && attrStr[i] != '>') {
+        while (i < attrStr.size() && !nevaarize::ascii::isSpace(attrStr[i]) && attrStr[i] != '=' && attrStr[i] != '/' && attrStr[i] != '>') {
             ++i;
         }
         std::string name = attrStr.substr(nameStart, i - nameStart);
-        std::transform(name.begin(), name.end(), name.begin(), ::tolower);
+        std::transform(name.begin(), name.end(), name.begin(), nevaarize::ascii::toLower);
 
-        while (i < attrStr.size() && std::isspace(attrStr[i])) ++i;
+        while (i < attrStr.size() && nevaarize::ascii::isSpace(attrStr[i])) ++i;
 
         std::string value;
         if (i < attrStr.size() && attrStr[i] == '=') {
             ++i;
-            while (i < attrStr.size() && std::isspace(attrStr[i])) ++i;
+            while (i < attrStr.size() && nevaarize::ascii::isSpace(attrStr[i])) ++i;
 
             if (i < attrStr.size() && (attrStr[i] == '"' || attrStr[i] == '\'')) {
                 char quote = attrStr[i];
@@ -140,7 +141,7 @@ std::unordered_map<std::string, std::string> parseAttributes(const std::string& 
                 if (i < attrStr.size()) ++i;
             } else {
                 size_t valStart = i;
-                while (i < attrStr.size() && !std::isspace(attrStr[i]) && attrStr[i] != '/' && attrStr[i] != '>') {
+                while (i < attrStr.size() && !nevaarize::ascii::isSpace(attrStr[i]) && attrStr[i] != '/' && attrStr[i] != '>') {
                     ++i;
                 }
                 value = attrStr.substr(valStart, i - valStart);
@@ -183,9 +184,9 @@ std::vector<ParsedElement> parseHTML(const std::string& html) {
                     continue;
                 }
                 std::string tagName = html.substr(i + 2, endTag - (i + 2));
-                while (!tagName.empty() && std::isspace(tagName.back())) tagName.pop_back();
-                while (!tagName.empty() && std::isspace(tagName.front())) tagName.erase(tagName.begin());
-                std::transform(tagName.begin(), tagName.end(), tagName.begin(), ::tolower);
+                while (!tagName.empty() && nevaarize::ascii::isSpace(tagName.back())) tagName.pop_back();
+                while (!tagName.empty() && nevaarize::ascii::isSpace(tagName.front())) tagName.erase(tagName.begin());
+                std::transform(tagName.begin(), tagName.end(), tagName.begin(), nevaarize::ascii::toLower);
 
                 int matchIdx = -1;
                 for (int s = (int)openStack.size() - 1; s >= 0; --s) {
@@ -232,11 +233,11 @@ std::vector<ParsedElement> parseHTML(const std::string& html) {
             }
 
             size_t nameEnd = 0;
-            while (nameEnd < tagContent.size() && !std::isspace(tagContent[nameEnd])) {
+            while (nameEnd < tagContent.size() && !nevaarize::ascii::isSpace(tagContent[nameEnd])) {
                 ++nameEnd;
             }
             std::string tagName = tagContent.substr(0, nameEnd);
-            std::transform(tagName.begin(), tagName.end(), tagName.begin(), ::tolower);
+            std::transform(tagName.begin(), tagName.end(), tagName.begin(), nevaarize::ascii::toLower);
 
             if (tagName.empty()) {
                 ++i;
@@ -297,7 +298,7 @@ std::vector<ParsedElement> parseHTML(const std::string& html) {
         std::string ownTrimmed;
         bool lastWasSpace = true;
         for (char c : elements[j].ownText) {
-            if (std::isspace(c)) {
+            if (nevaarize::ascii::isSpace(c)) {
                 if (!lastWasSpace) {
                     ownTrimmed += ' ';
                     lastWasSpace = true;
@@ -333,7 +334,7 @@ std::vector<ParsedElement> parseHTML(const std::string& html) {
         std::string textTrimmed;
         bool lastWasSpace = true;
         for (char c : fullText) {
-            if (std::isspace(c)) {
+            if (nevaarize::ascii::isSpace(c)) {
                 if (!lastWasSpace) {
                     textTrimmed += ' ';
                     lastWasSpace = true;
@@ -367,8 +368,8 @@ std::vector<std::string> splitSelector(const std::string& selectorStr) {
         start = comma + 1;
     }
     for (auto& s : selectors) {
-        while (!s.empty() && std::isspace(s.back())) s.pop_back();
-        while (!s.empty() && std::isspace(s.front())) s.erase(s.begin());
+        while (!s.empty() && nevaarize::ascii::isSpace(s.back())) s.pop_back();
+        while (!s.empty() && nevaarize::ascii::isSpace(s.front())) s.erase(s.begin());
     }
     return selectors;
 }
@@ -390,7 +391,7 @@ std::vector<SelectorPart> parseSelectorChain(const std::string& selectorStr) {
                 ++idx;
             }
             part.tag = partStr.substr(start, idx - start);
-            std::transform(part.tag.begin(), part.tag.end(), part.tag.begin(), ::tolower);
+            std::transform(part.tag.begin(), part.tag.end(), part.tag.begin(), nevaarize::ascii::toLower);
         }
 
         while (idx < partStr.size()) {
@@ -415,7 +416,7 @@ std::vector<SelectorPart> parseSelectorChain(const std::string& selectorStr) {
                     ++idx;
                 }
                 std::string attrName = partStr.substr(start, idx - start);
-                std::transform(attrName.begin(), attrName.end(), attrName.begin(), ::tolower);
+                std::transform(attrName.begin(), attrName.end(), attrName.begin(), nevaarize::ascii::toLower);
 
                 AttrCond cond;
                 cond.name = attrName;
@@ -655,21 +656,16 @@ bool writeCSVFile(const std::string& filePath, const Value& data, const std::str
     }
     std::string resolved = claw_internal::resolvePath(filePath, sourceDir);
 
-    std::FILE* file = std::fopen(resolved.c_str(), "wb");
-    if (!file) {
+    if (!data.isArray() || !data.arrayVal) {
         nevaarize::console::err << "CSV Write Error: Cannot open file: " << resolved << nevaarize::console::endl;
         return false;
     }
-
-    if (!data.isArray() || !data.arrayVal) {
-        nevaarize::console::err << "CSV Write Error: Data must be an array" << nevaarize::console::endl;
-        std::fclose(file);
-        return false;
-    }
-
     const auto& rows = *data.arrayVal;
     if (rows.empty()) {
-        std::fclose(file);
+        if (!nevaarize::stdio_io::writeFile(resolved, "", false)) {
+            nevaarize::console::err << "CSV Write Error: Cannot open file: " << resolved << nevaarize::console::endl;
+            return false;
+        }
         return true;
     }
 
@@ -712,8 +708,10 @@ bool writeCSVFile(const std::string& filePath, const Value& data, const std::str
         }
     }
 
-    if (!output.empty()) std::fwrite(output.data(), 1, output.size(), file);
-    std::fclose(file);
+    if (!nevaarize::stdio_io::writeFile(resolved, output, false)) {
+        nevaarize::console::err << "CSV Write Error: Cannot open file: " << resolved << nevaarize::console::endl;
+        return false;
+    }
     return true;
 }
 

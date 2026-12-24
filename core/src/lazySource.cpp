@@ -1,6 +1,9 @@
 #include "lazySource.hpp"
+#include <cstdint>
 #include <cctype>
+#include "ascii_ctype.hpp"
 #include <unordered_set>
+#include <immintrin.h>
 
 namespace nevaarize {
 
@@ -8,12 +11,12 @@ namespace {
 
 bool isIdentStart(char ch) {
     unsigned char c = static_cast<unsigned char>(ch);
-    return std::isalpha(c) != 0 || ch == '_';
+    return nevaarize::ascii::isAlpha(c) != 0 || ch == '_';
 }
 
 bool isIdentChar(char ch) {
     unsigned char c = static_cast<unsigned char>(ch);
-    return std::isalnum(c) != 0 || ch == '_';
+    return nevaarize::ascii::isAlnum(c) != 0 || ch == '_';
 }
 
 bool isSpace(char ch) {
@@ -88,16 +91,73 @@ bool parseParamList(const std::string& src, size_t begin, size_t end,
 std::string compactSource(const std::string& source, const std::vector<std::pair<size_t, size_t>>& spans) {
     std::string out;
     out.reserve(source.size() / 8 + 256);
+    const char* base = source.data();
+    const size_t n = source.size();
+    auto appendNewlines = [&](size_t begin, size_t end) {
+        if (end > n) end = n;
+        size_t i = begin;
+#if defined(__x86_64__) || defined(__i386__)
+        while (i + 16 <= end) {
+            __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(base + i));
+            __m128i mask = _mm_or_si128(_mm_cmpeq_epi8(v, _mm_set1_epi8('\n')),
+                                         _mm_cmpeq_epi8(v, _mm_set1_epi8('\r')));
+            unsigned m = static_cast<unsigned>(_mm_movemask_epi8(mask));
+            while (m) {
+                unsigned bit = static_cast<unsigned>(__builtin_ctz(m));
+                out.push_back(base[i + bit]);
+                m &= m - 1;
+            }
+            i += 16;
+        }
+#endif
+        for (; i < end; ++i) {
+            char c = base[i];
+            if (c == '\n' || c == '\r') out.push_back(c);
+        }
+    };
     size_t cursor = 0;
     for (const auto& span : spans) {
         if (span.first > cursor) out.append(source, cursor, span.first - cursor);
-        for (size_t i = span.first; i < span.second && i < source.size(); ++i) {
-            if (source[i] == '\n' || source[i] == '\r') out.push_back(source[i]);
-        }
+        appendNewlines(span.first, span.second);
         cursor = span.second;
     }
-    if (cursor < source.size()) out.append(source, cursor, source.size() - cursor);
+    if (cursor < n) out.append(source, cursor, n - cursor);
     return out;
+}
+
+#if defined(__x86_64__) || defined(__i386__)
+inline int specialBodyMask(const char* p) {
+    __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p));
+    __m128i m = _mm_or_si128(
+        _mm_or_si128(_mm_cmpeq_epi8(v, _mm_set1_epi8('{')), _mm_cmpeq_epi8(v, _mm_set1_epi8('}'))),
+        _mm_or_si128(_mm_cmpeq_epi8(v, _mm_set1_epi8('"')),
+            _mm_or_si128(_mm_cmpeq_epi8(v, _mm_set1_epi8('\'')), _mm_cmpeq_epi8(v, _mm_set1_epi8('/')))));
+    return _mm_movemask_epi8(m);
+}
+#endif
+
+size_t skipBalancedBody(const std::string& source, size_t p) {
+    const size_t n = source.size();
+    int depth = 0;
+    while (p < n) {
+#if defined(__x86_64__) || defined(__i386__)
+        if (p + 16 <= n) {
+            int mask = specialBodyMask(source.data() + p);
+            if (mask == 0) { p += 16; continue; }
+            p += static_cast<size_t>(__builtin_ctz(static_cast<unsigned>(mask)));
+        }
+#endif
+        char c = source[p];
+        if (c == '{') { ++depth; ++p; continue; }
+        if (c == '}') { --depth; ++p; if (depth == 0) return p; continue; }
+        if (c == '"' || c == '\'') { p = skipString(source, p, c); continue; }
+        if (c == '/') {
+            size_t next = skipComment(source, p);
+            if (next != p) { p = next; continue; }
+        }
+        ++p;
+    }
+    return n;
 }
 
 } // namespace
@@ -107,7 +167,10 @@ LazySourceScanResult scanLazySource(const std::string& source) {
     result.topLevelSource = source;
     const size_t n = source.size();
     std::unordered_set<std::string> seenNames;
+    seenNames.reserve(32);
+    result.functions.reserve(32);
     std::vector<std::pair<size_t, size_t>> removedSpans;
+    removedSpans.reserve(32);
     size_t pos = 0;
     int braceDepth = 0;
     while (pos < n) {
@@ -126,26 +189,28 @@ LazySourceScanResult scanLazySource(const std::string& source) {
         if (pos > 0 && isIdentChar(source[pos - 1])) { ++pos; continue; }
         size_t identEnd = pos + 1;
         while (identEnd < n && isIdentChar(source[identEnd])) ++identEnd;
-        std::string token = source.substr(pos, identEnd - pos);
+        size_t identLen = identEnd - pos;
         bool isAsync = false;
         size_t declStart = pos;
         size_t cursor = identEnd;
-        if (token == "async") {
+        auto tokenIs = [&](size_t at, size_t len, const char* lit) {
+            size_t litLen = std::char_traits<char>::length(lit);
+            return len == litLen && source.compare(at, len, lit) == 0;
+        };
+        if (tokenIs(pos, identLen, "async")) {
             size_t next = cursor;
             while (next < n && isSpace(source[next])) ++next;
             if (next + 8 <= n && source.compare(next, 8, "function") == 0 &&
                 (next + 8 == n || !isIdentChar(source[next + 8]))) {
                 isAsync = true;
                 pos = next;
-                token = "function";
                 identEnd = next + 8;
                 cursor = identEnd;
             } else {
                 pos = identEnd;
                 continue;
             }
-        }
-        if (token != "function") {
+        } else if (!tokenIs(pos, identLen, "function")) {
             pos = identEnd;
             continue;
         }
@@ -189,25 +254,8 @@ LazySourceScanResult scanLazySource(const std::string& source) {
             break;
         }
         if (p >= n || source[p] != '{') { return result; }
-        int bodyDepth = 0;
-        while (p < n) {
-            char c = source[p];
-            if (c == '/' && p + 1 < n && (source[p + 1] == '/' || source[p + 1] == '*')) {
-                p = skipComment(source, p);
-                continue;
-            }
-            if (c == '"' || c == '\'') {
-                p = skipString(source, p, c);
-                continue;
-            }
-            if (c == '{') ++bodyDepth;
-            else if (c == '}') {
-                --bodyDepth;
-                if (bodyDepth == 0) { ++p; break; }
-            }
-            ++p;
-        }
-        if (bodyDepth != 0) { return result; }
+        p = skipBalancedBody(source, p);
+        if (p == n) { return result; }
         LazyFunctionSpec spec;
         spec.name = fnName;
         spec.paramNames = std::move(params);

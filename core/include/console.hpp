@@ -11,8 +11,9 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
+#include <cerrno>
+#include <unistd.h>
 #include <string>
 #include "numeric_text.hpp"
 #include <string_view>
@@ -28,23 +29,25 @@ inline constexpr Flush flush{};
 
 class Stream {
 public:
-    explicit Stream(std::FILE* file) : file_(file) {}
+    explicit Stream(int fd) : fd_(fd) {}
 
     Stream& write(const char* data, size_t length) {
         if (length != 0 && data != nullptr) {
-            std::fwrite(data, 1, length, file_);
+            size_t offset = 0;
+            while (offset < length) {
+                ssize_t written = ::write(fd_, data + offset, length - offset);
+                if (written > 0) {
+                    offset += static_cast<size_t>(written);
+                    continue;
+                }
+                if (written < 0 && errno == EINTR) continue;
+                break;
+            }
         }
         return *this;
     }
 
-    Stream& write(const char* data, long length) {
-        if (length > 0) {
-            std::fwrite(data, 1, static_cast<size_t>(length), file_);
-        }
-        return *this;
-    }
-
-    void flush() { std::fflush(file_); }
+    void flush() {}
 
     Stream& operator<<(const char* text) {
         if (text == nullptr) return *this;
@@ -64,8 +67,7 @@ public:
     }
 
     Stream& operator<<(char value) {
-        std::fputc(static_cast<unsigned char>(value), file_);
-        return *this;
+        return write(&value, 1);
     }
 
     Stream& operator<<(bool value) {
@@ -119,31 +121,43 @@ public:
     }
 
     Stream& operator<<(Endl) {
-        std::fputc('\n', file_);
-        std::fflush(file_);
+        write("\n", 1);
         return *this;
     }
 
     Stream& operator<<(Flush) {
-        std::fflush(file_);
+        flush();
         return *this;
     }
 
 private:
-    std::FILE* file_;
+    int fd_;
 };
 
-inline Stream out{stdout};
-inline Stream err{stderr};
+inline Stream out{1};
+inline Stream err{2};
 
 inline bool readLine(std::string& line) {
     line.clear();
     bool readAny = false;
-    int ch = 0;
-    while ((ch = std::fgetc(stdin)) != EOF) {
+    thread_local char buffer[4096];
+    thread_local size_t pos = 0;
+    thread_local size_t len = 0;
+    for (;;) {
+        if (pos >= len) {
+            ssize_t count = ::read(0, buffer, sizeof(buffer));
+            if (count < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            if (count == 0) break;
+            pos = 0;
+            len = static_cast<size_t>(count);
+        }
         readAny = true;
+        char ch = buffer[pos++];
         if (ch == '\n') return true;
-        line.push_back(static_cast<char>(ch));
+        line.push_back(ch);
     }
     return readAny;
 }

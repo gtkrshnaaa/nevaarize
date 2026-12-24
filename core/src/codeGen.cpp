@@ -410,7 +410,6 @@ ExecutableMemory::~ExecutableMemory() {
 
 bool ExecutableMemory::write(const uint8_t* data, size_t dataSize) {
     if (!memory || !data || dataSize == 0) return false;
-    executable = false;
     if (dataSize > size) {
         size_t newSize = ((dataSize * 2) + 4095) & ~static_cast<size_t>(4095);
         if (newSize < dataSize) return false;
@@ -420,37 +419,46 @@ bool ExecutableMemory::write(const uint8_t* data, size_t dataSize) {
         munmap(memory, size);
         memory = newMemory;
         size = newSize;
+        executable = false;
 #elif defined(_WIN32)
         void* newMemory = VirtualAlloc(nullptr, newSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
         if (!newMemory) return false;
         VirtualFree(memory, 0, MEM_RELEASE);
         memory = newMemory;
         size = newSize;
+        executable = false;
 #else
         return false;
 #endif
     }
+    if (executable) {
 #ifdef __linux__
-    if (mprotect(memory, size, PROT_READ | PROT_WRITE) != 0) return false;
+        if (mprotect(memory, protectedSize, PROT_READ | PROT_WRITE) != 0) return false;
 #elif defined(_WIN32)
-    DWORD oldProtect;
-    if (!VirtualProtect(memory, size, PAGE_READWRITE, &oldProtect)) return false;
+        DWORD oldProtect;
+        if (!VirtualProtect(memory, protectedSize, PAGE_READWRITE, &oldProtect)) return false;
 #else
-    return false;
+        return false;
 #endif
+        executable = false;
+    }
     std::memcpy(memory, data, dataSize);
+    usedSize = dataSize;
     return true;
 }
 
 bool ExecutableMemory::makeExecutable() {
     if (!memory) return false;
+    size_t guardSize = usedSize > 0 ? ((usedSize + 4095) & ~static_cast<size_t>(4095)) : size;
+    if (guardSize > size) guardSize = size;
+    protectedSize = guardSize;
 #ifdef __linux__
-    if (mprotect(memory, size, PROT_READ | PROT_EXEC) != 0) return false;
+    if (mprotect(memory, guardSize, PROT_READ | PROT_EXEC) != 0) return false;
     executable = true;
     return true;
 #elif defined(_WIN32)
     DWORD oldProtect;
-    if (!VirtualProtect(memory, size, PAGE_EXECUTE_READ, &oldProtect)) return false;
+    if (!VirtualProtect(memory, guardSize, PAGE_EXECUTE_READ, &oldProtect)) return false;
     executable = true;
     return true;
 #else

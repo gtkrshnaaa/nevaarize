@@ -305,7 +305,7 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
         return 0;
     }
 
-    pid_t pid = ::fork();
+    pid_t pid = ::_Fork();
     if (pid == 0) {
         ::setpgid(0, 0);
         if (::dup2(nullFd, STDIN_FILENO) < 0) ::_exit(126);

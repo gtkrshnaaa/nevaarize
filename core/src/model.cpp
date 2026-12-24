@@ -9,10 +9,12 @@
  */
 
 #include "model.hpp"
+#include "random_seed.hpp"
 #include "numeric_text.hpp"
 #include "console.hpp"
 #include "stdio_io.hpp"
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 #include <random>
 #include <immintrin.h>
@@ -48,8 +50,7 @@ void Model::addLayer(const Layer& layer) {
 }
 
 void Model::initializeWeights() {
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
+    static std::mt19937 gen(nevaarize::randomSeed());
     
     for (auto& layer : layers) {
         if (layer.type == LayerType::LINEAR) {
@@ -194,8 +195,7 @@ std::vector<float> Model::forward(const std::vector<float>& input, bool training
             
             current = output;
         } else if (layer.type == LayerType::DROPOUT && training) {
-            static std::random_device rd;
-            static std::mt19937 gen(rd());
+            static std::mt19937 gen(nevaarize::randomSeed());
             std::bernoulli_distribution drop(layer.param);
             float scale = 1.0f / (1.0f - layer.param);
             
@@ -419,13 +419,12 @@ size_t Model::getOutputSize() const {
 }
 
 bool Model::save(const std::string& path) {
-    std::FILE* file = std::fopen(path.c_str(), "wb");
-    if (!file) {
-        nevaarize::console::err << "Error: Cannot open file for writing: " << path << nevaarize::console::endl;
-        return false;
-    }
+    std::string encoded;
+    encoded.reserve(4096);
     auto writeBytes = [&](const void* data, size_t length) {
-        return length == 0 || std::fwrite(data, 1, length, file) == length;
+        if (length == 0) return true;
+        encoded.append(static_cast<const char*>(data), length);
+        return true;
     };
     bool ok = true;
     
@@ -464,20 +463,27 @@ bool Model::save(const std::string& path) {
     // Write metadata
     ok = ok && writeBytes(&epoch, sizeof(epoch));
     ok = ok && writeBytes(&finalLoss, sizeof(finalLoss));
-    if (std::fclose(file) != 0) ok = false;
-    
+    if (ok && !nevaarize::stdio_io::writeFile(path, encoded, false)) {
+        nevaarize::console::err << "Error: Cannot open file for writing: " << path << nevaarize::console::endl;
+        return false;
+    }
     nevaarize::console::out << "Model saved to: " << path << nevaarize::console::endl;
     return ok;
 }
 
 std::shared_ptr<Model> Model::load(const std::string& path) {
-    std::FILE* file = std::fopen(path.c_str(), "rb");
-    if (!file) {
+    std::string encoded;
+    if (!nevaarize::stdio_io::readFile(path, encoded)) {
         nevaarize::console::err << "Error: Cannot open file: " << path << nevaarize::console::endl;
         return nullptr;
     }
+    size_t filePos = 0;
     auto readBytes = [&](void* data, size_t length) {
-        return length == 0 || std::fread(data, 1, length, file) == length;
+        if (length == 0) return true;
+        if (filePos > encoded.size() || encoded.size() - filePos < length) return false;
+        std::memcpy(data, encoded.data() + filePos, length);
+        filePos += length;
+        return true;
     };
     
     // Read header
@@ -485,7 +491,6 @@ std::shared_ptr<Model> Model::load(const std::string& path) {
     bool ok = readBytes(&header, sizeof(header));
     
     if (!ok || header.magic != NMOD_MAGIC) {
-        std::fclose(file);
         nevaarize::console::err << "Error: Invalid .nmod file format" << nevaarize::console::endl;
         return nullptr;
     }
@@ -529,7 +534,10 @@ std::shared_ptr<Model> Model::load(const std::string& path) {
         ok = ok && readBytes(&model->epoch, sizeof(model->epoch));
         ok = ok && readBytes(&model->finalLoss, sizeof(model->finalLoss));
     }
-    std::fclose(file);
+    if (!ok) {
+        nevaarize::console::err << "Error: Invalid .nmod file format" << nevaarize::console::endl;
+        return nullptr;
+    }
     model->trained = true;
     
     nevaarize::console::out << "Model loaded from: " << path << nevaarize::console::endl;

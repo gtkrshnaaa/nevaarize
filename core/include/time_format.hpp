@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <ctime>
+#include "local_time.hpp"
 #include <string>
 #include <string_view>
 
@@ -156,9 +157,8 @@ inline std::string formatTm(const std::tm& tmValue, const char* format) {
                 appendPadded(out, tmValue.tm_hour, 2); out.push_back(':');
                 appendPadded(out, tmValue.tm_min, 2); break;
             case 's': {
-                std::tm copy = tmValue;
-                std::time_t epoch = std::mktime(&copy);
-                appendPadded(out, static_cast<int64_t>(epoch), 1); break;
+                int64_t epoch = nevaarize::local_time::epochFromLocalTm(tmValue);
+                appendPadded(out, epoch, 1); break;
             }
             case 'S': appendPadded(out, tmValue.tm_sec, 2); break;
             case 'T':

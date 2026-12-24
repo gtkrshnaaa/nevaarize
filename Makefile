@@ -7,7 +7,7 @@ BASELINE_ARCH ?= x86-64-v2
 CXXFLAGS := -std=c++26 -Wall -Wextra -Wpedantic -Oz -flto -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
 CXXFLAGS_HOT := -std=c++26 -Wall -Wextra -Wpedantic -Os -flto -march=$(BASELINE_ARCH) -mtune=generic -fno-rtti -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
 CXXFLAGS_DEBUG := -std=c++26 -Wall -Wextra -Wpedantic -g -O0 -DDEBUG -fstack-protector-strong -MMD -MP
-RELEASE_LDFLAGS := -static
+RELEASE_LDFLAGS := -static -nostartfiles
 
 # Directories
 SRC_DIR := core/src
@@ -18,7 +18,7 @@ BUILD_DIR = build
 BIN_DIR := bin
 
 # Source files
-SOURCES_CORE := $(wildcard $(SRC_DIR)/*.cpp)
+SOURCES_CORE := $(filter-out $(SRC_DIR)/entry.cpp,$(wildcard $(SRC_DIR)/*.cpp))
 SOURCES_JIT := $(wildcard $(SRC_DIR)/jit/*.cpp)
 SOURCES_CORE_LIB := $(filter-out $(SRC_DIR)/main.cpp,$(SOURCES_CORE)) $(SOURCES_JIT)
 SOURCES_STDLIB := $(wildcard $(STDLIB_SRC)/*.cpp)
@@ -106,8 +106,8 @@ all: release
 .PHONY: release
 release: $(TARGET)
 
-$(TARGET): $(OBJECTS) | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) $(RELEASE_LDFLAGS) $(OBJECTS) -o $@.tmp
+$(TARGET): $(OBJECTS) $(BUILD_DIR)/entry.o | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $(RELEASE_LDFLAGS) $(OBJECTS) $(BUILD_DIR)/entry.o -o $@.tmp
 	@python3 scripts/check_dependencies.py --binary $@.tmp --binary-only || (rm -f $@.tmp; exit 1)
 	@mv $@.tmp $@
 	@echo "Build complete: $@"

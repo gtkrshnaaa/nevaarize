@@ -1,6 +1,5 @@
 #include "time_iso.hpp"
 
-#include <cstdio>
 #include "numeric_text.hpp"
 #include <string>
 

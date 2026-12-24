@@ -94,6 +94,12 @@ public:
 
     JITLazyResult invokeLazy(int64_t fnId, void* argsBuf, int64_t argCount);
 
+    bool loadTopLevelCache(const std::string& scriptPath);
+    bool saveTopLevelCache(const std::string& scriptPath);
+    CompiledFunc cachedEntryPoint() const {
+        return execMem ? execMem->getFunction<CompiledFunc>(0) : nullptr;
+    }
+
     /**
      * Check if a loop can be compiled directly.
      */
@@ -192,9 +198,10 @@ private:
     bool disableOptimizations = false;
     bool allowFloatReassociation = false;
     std::string currentModulePrefix;
-    void* mainFrameRbp = nullptr;
     std::vector<LazyFunctionSpec> lazySpecs;
+    std::string cachedSourcePath;
     std::vector<std::string> lazyFunctionNames;
+    std::unique_ptr<uint64_t[]> lazyBulkSlots;
     std::vector<std::unique_ptr<uint64_t>> lazySlotStorage;
     std::vector<std::unique_ptr<AST>> lazyAstStorage;
     std::vector<std::unique_ptr<ExecutableMemory>> lazyImages;
@@ -315,6 +322,7 @@ private:
     bool isPureInlineFunction(const std::string& funcName, std::unordered_set<std::string>& visiting);
     bool isStaticIntFunction(const std::string& funcName, std::unordered_set<std::string>& visiting) const;
     std::unordered_map<std::string, bool> scalarFunctionCache;
+    std::unordered_map<std::string, bool> scopedAllocationCache;
     JITValue emitNativeCall(uint64_t fnPtr, const std::vector<int32_t>& argSlots, int64_t returnType, bool needSafepoint = true);
     bool emitRuntimeCall(CodeBuffer& buf, uint64_t fnPtr);
     void emitCallAddress(CodeBuffer& buf, uint64_t fnPtr);
@@ -340,6 +348,15 @@ private:
     std::vector<X64Reg> regAllocOrder;
     std::vector<SpilledRegEntry> spilledRegStack;
     void resetRegAllocator();
+    size_t lastCompileCodeSize = 0;
+    std::vector<std::string> lastImmortalStrings;
+    uint64_t lastArenaUsedAfter = 0;
+    std::vector<std::pair<size_t, uint64_t>> runtimeCallSites;
+    bool topLevelFunctionAddressRefs = false;
+    std::vector<uint8_t> cachedMetadata;
+    bool pendingCachedMetadata = false;
+    void materializeCachedState();
+    bool readCachedMetadataBlob(std::vector<uint8_t>& out) const;
 };
 
 } // namespace nevaarize

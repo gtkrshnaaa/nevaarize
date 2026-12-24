@@ -31,6 +31,7 @@ public:
     static HarnessRuntime& instance();
 
     bool readLine(std::string& line);
+    int tryReadLineDirect(const char*& data, size_t& length);
     bool eof() const;
     bool lastLineTruncated() const;
     int64_t writeLine(const char* data, size_t length);
@@ -87,6 +88,7 @@ private:
     int outputFd;
     bool eofFlag;
     bool truncatedFlag;
+    bool lineLimitEnv;
     int64_t totalBytesRead;
     int64_t totalBytesWritten;
     int64_t totalLinesRead;

@@ -1076,7 +1076,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     int32_t gOff = topLevelVars.at(srcNode.name).stackOffset;
                     buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
                     buf.emit32(static_cast<uint32_t>(arrSlot));
-                    emitMovImm64(buf, X64Reg::RCX, reinterpret_cast<uint64_t>(&mainFrameRbp));
+                    emitMovImm64(buf, X64Reg::RCX, reinterpret_cast<uint64_t>(&g_jitMainFrameRbp));
                     emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RCX, 0);
                     emitStoreDisp32(buf, X64Reg::RCX, gOff, X64Reg::RAX);
                 }
@@ -1233,7 +1233,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     int32_t gOff = topLevelVars.at(srcNode.name).stackOffset;
                     buf.emit8(0x48); buf.emit8(0x8B); buf.emit8(0x85);
                     buf.emit32(static_cast<uint32_t>(arrSlot));
-                    emitMovImm64(buf, X64Reg::RCX, reinterpret_cast<uint64_t>(&mainFrameRbp));
+                    emitMovImm64(buf, X64Reg::RCX, reinterpret_cast<uint64_t>(&g_jitMainFrameRbp));
                     emitLoadDisp32(buf, X64Reg::RCX, X64Reg::RCX, 0);
                     emitStoreDisp32(buf, X64Reg::RCX, gOff, X64Reg::RAX);
                 }
@@ -1782,7 +1782,51 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
     auto preStr = knownStringVars;
     auto preIntArr = knownIntArrayVars;
     auto prePackedArr = knownPackedIntArrayVars;
-    
+
+    auto refineNonNegFromCondition = [&](bool whenTrue, std::unordered_set<std::string>& nonNeg,
+                                         std::unordered_set<std::string>& positive) {
+        if (node.left == INVALID_NODE) return;
+        const ASTNode& condNode = ast.get(node.left);
+        if (condNode.type != NodeType::BINARY_OP || condNode.left == INVALID_NODE ||
+            condNode.right == INVALID_NODE) return;
+        const ASTNode& lhs = ast.get(condNode.left);
+        const ASTNode& rhs = ast.get(condNode.right);
+        const std::string* varName = nullptr;
+        BinaryOp op = condNode.binaryOp;
+        if (lhs.type == NodeType::IDENTIFIER && rhs.type == NodeType::LITERAL_INT &&
+            std::get<int64_t>(rhs.literal.data) == 0) {
+            varName = &lhs.name;
+        } else if (rhs.type == NodeType::IDENTIFIER && lhs.type == NodeType::LITERAL_INT &&
+                   std::get<int64_t>(lhs.literal.data) == 0) {
+            varName = &rhs.name;
+            switch (op) {
+                case BinaryOp::LT: op = BinaryOp::GT; break;
+                case BinaryOp::GT: op = BinaryOp::LT; break;
+                case BinaryOp::LTE: op = BinaryOp::GTE; break;
+                case BinaryOp::GTE: op = BinaryOp::LTE; break;
+                default: break;
+            }
+        }
+        if (!varName) return;
+        bool nonNegative = false;
+        bool strictlyPositive = false;
+        if (whenTrue) {
+            if (op == BinaryOp::GTE || op == BinaryOp::EQ) nonNegative = true;
+            else if (op == BinaryOp::GT) { nonNegative = true; strictlyPositive = true; }
+        } else {
+            if (op == BinaryOp::LT) nonNegative = true;
+            else if (op == BinaryOp::LTE) { nonNegative = true; strictlyPositive = true; }
+        }
+        if (nonNegative) nonNeg.insert(*varName);
+        if (strictlyPositive) positive.insert(*varName);
+    };
+
+    auto thenNonNegEntry = preNonNeg;
+    auto thenPositiveEntry = prePositive;
+    refineNonNegFromCondition(true, thenNonNegEntry, thenPositiveEntry);
+    knownNonNegVars = thenNonNegEntry;
+    knownPositiveVars = thenPositiveEntry;
+
     // Compile then block
     if (node.right != INVALID_NODE) {
         compileStatement(ast, node.right);
@@ -1797,10 +1841,12 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
         auto thenStr = std::move(knownStringVars);
         auto thenIntArr = std::move(knownIntArrayVars);
         auto thenPackedArr = std::move(knownPackedIntArrayVars);
+        auto elseNonNegEntry = preNonNeg;
+        auto elsePositiveEntry = prePositive;
+        refineNonNegFromCondition(false, elseNonNegEntry, elsePositiveEntry);
         knownIntVars = preInt;
-        knownNonNegVars = preNonNeg;
-        knownPositiveVars = prePositive;
-        knownPositiveVars = prePositive;
+        knownNonNegVars = elseNonNegEntry;
+        knownPositiveVars = elsePositiveEntry;
         knownFloatVars = preFloat;
         knownStringVars = preStr;
         knownIntArrayVars = preIntArr;
@@ -1832,9 +1878,12 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
         int32_t jmpOffset = static_cast<int32_t>(endPos - (jmpPatch + 4));
         buf.patch32(jmpPatch, static_cast<uint32_t>(jmpOffset));
     } else {
+        auto postNonNeg = preNonNeg;
+        auto postPositive = prePositive;
+        refineNonNegFromCondition(false, postNonNeg, postPositive);
         intersectSet(knownIntVars, preInt);
-        intersectSet(knownNonNegVars, preNonNeg);
-        intersectSet(knownPositiveVars, prePositive);
+        intersectSet(knownNonNegVars, postNonNeg);
+        intersectSet(knownPositiveVars, postPositive);
         intersectSet(knownFloatVars, preFloat);
         intersectSet(knownStringVars, preStr);
         intersectSet(knownIntArrayVars, preIntArr);
@@ -3777,6 +3826,21 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
     loopCtx.tryDepth = tryFrameDepth;
     loopStack.push_back(std::move(loopCtx));
 
+    int unrollBodyNodes = 0;
+    {
+        std::function<void(NodeIndex)> countNodes = [&](NodeIndex ni) {
+            if (ni == INVALID_NODE || unrollBodyNodes > 64) return;
+            ++unrollBodyNodes;
+            const ASTNode& n = ast.get(ni);
+            if (n.left != INVALID_NODE) countNodes(n.left);
+            if (n.right != INVALID_NODE) countNodes(n.right);
+            if (n.extra != INVALID_NODE) countNodes(n.extra);
+            for (NodeIndex ch : n.children) countNodes(ch);
+        };
+        countNodes(node.right);
+    }
+    const bool allowGenericUnroll = unrollBodyNodes <= 64;
+
     if (inlineCondition && counterPinned && limitPinned && !loopHasNestedLoops) {
         bool skipCounterInFastBlock = canSkipCounterInFastBlock && !bodyReadsCounter;
         auto emitFastBodyIteration = [&]() {
@@ -3874,7 +3938,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
             emitSyncPinnedVars();
-            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_append_char_block));
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_add_char_block));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
             buf.emit8(0x5B); // pop rbx
             if (fastStringLoc.isRegister) {
@@ -3943,7 +4007,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x53);
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_append_char_block));
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_add_char_block));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
             buf.emit8(0x5B);
             if (fastStringLoc.isRegister) {
@@ -5137,7 +5201,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             buf.emit8(0x53);
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
             buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
-            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_append_any));
+            emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_string_add_any));
             buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
             buf.emit8(0x5B);
             if (fastGenericLoc.isRegister) {
@@ -5402,7 +5466,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }
-        } else {
+        } else if (allowGenericUnroll) {
             // Unrolled loop body with accumulator interleaving
             for (int u = 0; u < UNROLL_FACTOR; ++u) {
                 selectAccumulatorRegs(u);
@@ -5438,6 +5502,10 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                 }
             }
             selectAccumulatorRegs(0);
+        } else {
+            if (node.right != INVALID_NODE) {
+                compileStatement(ast, node.right);
+            }
         }
     } else {
         if (node.right != INVALID_NODE) {

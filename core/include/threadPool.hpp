@@ -25,6 +25,8 @@ namespace nevaarize {
 
 using ThreadPoolTask = std::move_only_function<void()>;
 
+void releaseThreadGC();
+
 class ThreadPool {
 public:
     static ThreadPool& instance() {
@@ -90,6 +92,7 @@ public:
     }
 
     void stopAndDrain() {
+        if (!startedFlag.load(std::memory_order_acquire)) return;
         {
             std::lock_guard<std::mutex> lock(queueMutex);
             stopping = true;
@@ -111,6 +114,7 @@ public:
         overflowWorkers.store(0, std::memory_order_release);
         started = false;
         stopping = false;
+        startedFlag.store(false, std::memory_order_release);
     }
 
     ~ThreadPool() {
@@ -136,6 +140,7 @@ private:
         for (size_t i = 0; i < count; ++i) {
             workers.emplace_back([this]() { workerLoop(); });
         }
+        startedFlag.store(true, std::memory_order_release);
     }
 
     void executeTask(ThreadPoolTask& task) {
@@ -158,7 +163,11 @@ private:
                 condition.wait(lock, [this]() {
                     return stopping || !tasks.empty();
                 });
-                if (stopping && tasks.empty()) return;
+                if (stopping && tasks.empty()) {
+                    lock.unlock();
+                    releaseThreadGC();
+                    return;
+                }
                 task = std::move(tasks.front());
                 tasks.pop_front();
             }
@@ -175,6 +184,7 @@ private:
                 if (tasks.empty()) {
                     overflowWorkers.fetch_sub(1, std::memory_order_acq_rel);
                     notFull.notify_one();
+                    releaseThreadGC();
                     return;
                 }
                 task = std::move(tasks.front());
@@ -193,6 +203,7 @@ private:
     std::condition_variable condition;
     std::condition_variable notFull;
     std::atomic<size_t> activeWorkers{0};
+    std::atomic<bool> startedFlag{false};
     std::atomic<size_t> overflowWorkers{0};
     bool started = false;
     bool stopping = false;

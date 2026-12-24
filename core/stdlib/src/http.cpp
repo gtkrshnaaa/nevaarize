@@ -6,6 +6,7 @@
  */
 
 #include "http.hpp"
+#include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include "resolver.hpp"
 #include "runtime_policy.hpp"
@@ -34,6 +35,8 @@
 #include <unistd.h>
 #include <arpa/inet.h>
 #endif
+
+namespace nevaarize { void releaseThreadGC(); }
 
 namespace nevaarize {
 
@@ -1717,6 +1720,7 @@ void HTTPServer::workerLoop(size_t workerIndex) {
                         queueSpin_.clear(std::memory_order_release);
                         if (empty) {
                             activeWorkerCounters_ = nullptr;
+                            nevaarize::releaseThreadGC();
                             return;
                         }
                     }
@@ -2262,8 +2266,10 @@ void HTTPServer::acceptLoop() {
     }
     epollFd_.store(-1, std::memory_order_release);
     ::close(epfd);
+    nevaarize::releaseThreadGC();
 #else
     while (running_.load()) {}
+    nevaarize::releaseThreadGC();
 #endif
 }
 
@@ -2415,7 +2421,7 @@ std::string stringify(const std::unordered_map<std::string, std::string>& obj) {
         out += "\": ";
 
         // Check if value looks like a number
-        bool isNumber = !value.empty() && (std::isdigit(value[0]) || value[0] == '-');
+        bool isNumber = !value.empty() && (nevaarize::ascii::isDigit(value[0]) || value[0] == '-');
         if (value == "true" || value == "false" || value == "null" || isNumber) {
             out += value;
         } else {

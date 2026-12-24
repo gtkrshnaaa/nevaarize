@@ -8,6 +8,7 @@
  */
 
 #include "time.hpp"
+#include "local_time.hpp"
 #include "time_format.hpp"
 #include "time_iso.hpp"
 #include <chrono>
@@ -79,50 +80,50 @@ std::unordered_map<std::string, NativeFunction> getTimeLibrary() {
         
         auto now = std::chrono::system_clock::now();
         auto time = std::chrono::system_clock::to_time_t(now);
-        auto tm = std::localtime(&time);
-        return Value::fromString(nevaarize::time_format::formatTm(*tm, format.c_str()));
+        std::tm tm = nevaarize::local_time::toLocalTm(static_cast<int64_t>(time));
+        return Value::fromString(nevaarize::time_format::formatTm(tm, format.c_str()));
     };
 
     funcs["year"] = [](Evaluator&, const std::vector<Value>&) -> Value {
         auto now = std::chrono::system_clock::now();
         auto time = std::chrono::system_clock::to_time_t(now);
-        auto tm = std::localtime(&time);
-        return Value::fromInt(tm->tm_year + 1900);
+        std::tm tm = nevaarize::local_time::toLocalTm(static_cast<int64_t>(time));
+        return Value::fromInt(tm.tm_year + 1900);
     };
 
     funcs["month"] = [](Evaluator&, const std::vector<Value>&) -> Value {
         auto now = std::chrono::system_clock::now();
         auto time = std::chrono::system_clock::to_time_t(now);
-        auto tm = std::localtime(&time);
-        return Value::fromInt(tm->tm_mon + 1);
+        std::tm tm = nevaarize::local_time::toLocalTm(static_cast<int64_t>(time));
+        return Value::fromInt(tm.tm_mon + 1);
     };
 
     funcs["day"] = [](Evaluator&, const std::vector<Value>&) -> Value {
         auto now = std::chrono::system_clock::now();
         auto time = std::chrono::system_clock::to_time_t(now);
-        auto tm = std::localtime(&time);
-        return Value::fromInt(tm->tm_mday);
+        std::tm tm = nevaarize::local_time::toLocalTm(static_cast<int64_t>(time));
+        return Value::fromInt(tm.tm_mday);
     };
 
     funcs["hour"] = [](Evaluator&, const std::vector<Value>&) -> Value {
         auto now = std::chrono::system_clock::now();
         auto time = std::chrono::system_clock::to_time_t(now);
-        auto tm = std::localtime(&time);
-        return Value::fromInt(tm->tm_hour);
+        std::tm tm = nevaarize::local_time::toLocalTm(static_cast<int64_t>(time));
+        return Value::fromInt(tm.tm_hour);
     };
 
     funcs["minute"] = [](Evaluator&, const std::vector<Value>&) -> Value {
         auto now = std::chrono::system_clock::now();
         auto time = std::chrono::system_clock::to_time_t(now);
-        auto tm = std::localtime(&time);
-        return Value::fromInt(tm->tm_min);
+        std::tm tm = nevaarize::local_time::toLocalTm(static_cast<int64_t>(time));
+        return Value::fromInt(tm.tm_min);
     };
 
     funcs["second"] = [](Evaluator&, const std::vector<Value>&) -> Value {
         auto now = std::chrono::system_clock::now();
         auto time = std::chrono::system_clock::to_time_t(now);
-        auto tm = std::localtime(&time);
-        return Value::fromInt(tm->tm_sec);
+        std::tm tm = nevaarize::local_time::toLocalTm(static_cast<int64_t>(time));
+        return Value::fromInt(tm.tm_sec);
     };
 
     return funcs;

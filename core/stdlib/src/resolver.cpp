@@ -1,6 +1,7 @@
 #include "resolver.hpp"
 
 #include <algorithm>
+#include "ascii_ctype.hpp"
 #include <arpa/inet.h>
 #include <cctype>
 #include <string>
@@ -15,7 +16,7 @@ bool isLoopbackName(const std::string& host) {
     std::string value = host;
     while (!value.empty() && value.back() == '.') value.pop_back();
     for (char& ch : value) {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        ch = static_cast<char>(nevaarize::ascii::toLower(static_cast<unsigned char>(ch)));
     }
     return value == "localhost";
 }

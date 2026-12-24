@@ -41,13 +41,13 @@
 #include <csetjmp>
 #include <csignal>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <future>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -127,6 +127,7 @@ constexpr int64_t JIT_DEFAULT_MAX_CALL_DEPTH = 4096;
 
 using JITCompiledFunc = JITExceptionValue (*)(const int64_t*, int64_t);
 
+extern void* g_jitMainFrameRbp;
 extern thread_local bool in_jit_execution;
 extern thread_local bool jit_recovery_available;
 extern thread_local sigjmp_buf jit_recovery_env;
@@ -137,7 +138,20 @@ extern thread_local void* current_exception_frame;
 extern thread_local int64_t current_exception_val;
 extern thread_local int64_t current_exception_type;
 extern thread_local jmp_buf* current_async_task_env;
-extern thread_local nevaarize::GarbageCollector jitGC;
+namespace nevaarize {
+alignas(GarbageCollector) extern thread_local unsigned char jitGCStorageBytes[sizeof(GarbageCollector)];
+extern thread_local bool jitGCStorageActive;
+[[gnu::always_inline]] inline GarbageCollector& threadGC() {
+    if (__builtin_expect(!jitGCStorageActive, 0)) {
+        new (static_cast<void*>(jitGCStorageBytes)) GarbageCollector();
+        jitGCStorageActive = true;
+    }
+    return *reinterpret_cast<GarbageCollector*>(jitGCStorageBytes);
+}
+void releaseThreadGC();
+}
+
+#define jitGC (::nevaarize::threadGC())
 
 extern "C" nevaarize::JITLazyResult jit_lazy_invoke(int64_t fnId, void* argsBuf, int64_t argCount);
 
@@ -147,6 +161,13 @@ extern std::string jit_claw_source_dir;
 
 void jit_init_thread_stack_bounds();
 extern thread_local bool jit_stack_bounds_initialized;
+
+void* jit_replay_immortal_string(const std::string& text);
+void* jit_replay_immortal_string_raw(const char* data, size_t length);
+void jit_immortal_log_begin();
+std::vector<std::string> jit_immortal_log_end();
+size_t jit_immortal_pool_size();
+size_t jit_permanent_arena_used_bytes();
 void* jit_alloc_immortal_string(const std::string& text);
 void* jit_alloc_immortal_string(const char* text);
 int64_t jit_register_struct_meta(const std::vector<std::string>& fieldNames);
@@ -534,6 +555,7 @@ void* jit_try_alloc_string_copy(const char* data, size_t length);
 void* jit_try_alloc_typed_array(int64_t size, int64_t elemType);
 void* jit_try_alloc_map(int64_t initialCapacity);
 extern "C" JITValueResult jit_value_to_int(int64_t val, int64_t type);
+extern "C" int64_t jit_float_to_int_mod(int64_t bits, int64_t divisor);
 extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type);
 extern "C" void* jit_value_to_string(int64_t val, int64_t type);
 extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message);
@@ -549,8 +571,8 @@ extern "C" void jit_gc_frame_pop_rbp(void* rbp);
 extern "C" void jit_gc_scope_enter(void* ownerRbp);
 extern "C" void jit_gc_safepoint_impl(const uintptr_t* regs, int64_t count);
 extern "C" char* jit_string_concat(char* s1, char* s2);
-extern "C" char* jit_string_append_any(char* dataPtr, int64_t val, int64_t type);
-extern "C" char* jit_string_append_char_block(char* dataPtr, int64_t count, int64_t ch);
+extern "C" char* jit_string_add_any(char* dataPtr, int64_t val, int64_t type);
+extern "C" char* jit_string_add_char_block(char* dataPtr, int64_t count, int64_t ch);
 extern "C" char* jit_string_reserve_append(char* dataPtr, int64_t additional);
 extern "C" void* jit_string_concat_dynamic(int64_t val1, int64_t type1, int64_t val2, int64_t type2);
 extern "C" void* jit_string_concat_str_int(void* strPtr, int64_t value);
@@ -578,7 +600,7 @@ extern "C" int64_t jit_string_ends_with(void* strPtr, void* suffixPtr);
 extern "C" int64_t jit_string_length(void* strPtr);
 extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr);
 extern "C" void* jit_string_repeat(void* strPtr, int64_t count);
-extern "C" void* jit_string_split_join_fast(void* strPtr, void* splitPtr, void* joinPtr);
+extern "C" void* jit_string_join_parts_fast(void* strPtr, void* splitPtr, void* joinPtr);
 extern "C" int64_t jit_string_is_valid_utf8(void* strPtr);
 extern "C" int64_t jit_string_codepoint_count(void* strPtr);
 extern "C" int64_t jit_string_codepoint_at(void* strPtr, int64_t byteOffset);
@@ -682,6 +704,10 @@ extern "C" void* jit_crypto_base64url_encode(void* dataPtr);
 extern "C" void* jit_crypto_base64url_decode(void* textPtr);
 extern "C" int64_t jit_time_millis();
 extern "C" int64_t jit_time_nanos();
+extern "C" void* g_jitClockFn;
+extern "C" uint64_t g_jitTscMul;
+extern "C" void jit_init_clock_fn();
+extern "C" bool jit_tsc_timer_ready();
 extern "C" int64_t jit_time_micros();
 extern "C" uint64_t jit_time_clock();
 extern "C" void jit_time_sleep(uint64_t bits, int64_t type);
@@ -733,7 +759,7 @@ extern "C" void* jit_io_read_file(const char* path);
 extern "C" int64_t jit_io_write_file(const char* path, const char* content);
 extern "C" int64_t jit_io_append_file(const char* path, const char* content);
 extern "C" int64_t jit_io_write_file_atomic(const char* path, const char* content);
-extern "C" int64_t jit_io_file_exists(const char* path);
+extern "C" int64_t jit_fs_path_exists(const char* path);
 extern "C" void* jit_io_read_line();
 extern "C" void* jit_io_input(const char* prompt);
 extern "C" void* jit_json_stringify_typed(int64_t val, int64_t explicitType);
@@ -1294,8 +1320,9 @@ inline void emitCheckedIntDivMod(CodeBuffer& buf, X64Reg lhsReg, X64Reg rhsReg,
             if (!found) {
                 divReg = X64Reg::RCX;
             }
-            bool hi = static_cast<uint8_t>(divReg) >= 8;
-            if (hi) buf.emit8(0x41);
+            bool rhsHi = static_cast<uint8_t>(rhsReg) >= 8;
+            bool divHi = static_cast<uint8_t>(divReg) >= 8;
+            buf.emit8(0x48 | (rhsHi ? 0x04 : 0) | (divHi ? 0x01 : 0));
             buf.emit8(0x89);
             buf.emit8(0xC0 | ((static_cast<uint8_t>(rhsReg) & 7) << 3) |
                        (static_cast<uint8_t>(divReg) & 7));
@@ -1316,7 +1343,7 @@ inline void emitCheckedIntDivMod(CodeBuffer& buf, X64Reg lhsReg, X64Reg rhsReg,
         }
         buf.emit8(0x48); buf.emit8(0x99);
         bool divHi = static_cast<uint8_t>(divReg) >= 8;
-        if (divHi) buf.emit8(0x49);
+        buf.emit8(divHi ? 0x49 : 0x48);
         buf.emit8(0xF7);
         buf.emit8(0xF8 | (static_cast<uint8_t>(divReg) & 7));
         if (sumQuotRem) {

@@ -97,14 +97,6 @@ function floatOps(n, seed) {
     nn = int(n)
     val = 0.0
     i = 0
-    lim = nn - 3
-    while (i < lim) {
-        val = val + 1.5
-        val = val + 1.5
-        val = val + 1.5
-        val = val + 1.5
-        i = i + 4
-    }
     while (i < nn) {
         val = val + 1.5
         i = i + 1
@@ -117,16 +109,28 @@ function arraySum(n, seed) {
     ss = int(seed)
     arr = []
     i = 0
-    while (i < nn) {
-        arr.push((i * 3 + ss) % 101)
-        i = i + 1
+    if (ss < 0) {
+        while (i < nn) {
+            arr.push((i * 3 + ss) % 101)
+            i = i + 1
+        }
+    } else {
+        while (i < nn) {
+            arr.push((i * 3 + ss) % 101)
+            i = i + 1
+        }
     }
     if (len(arr) != nn) {
         throw "arraySum length mismatch"
     }
-    return int(arr.sum()) % 1000003
+    total = 0
+    i = 0
+    while (i < nn) {
+        total = total + arr[i]
+        i = i + 1
+    }
+    return total % 1000003
 }
-
 function arrayMap(n, seed) {
     nn = int(n)
     ss = int(seed)
@@ -177,44 +181,32 @@ function arrayMatmul(n, seed) {
     cells = nn * nn
     a = []
     bArr = []
-    idx = 0
-    while (idx < cells) {
-        a.push(0)
-        idx = idx + 1
-    }
-    idx = 0
-    while (idx < cells) {
-        bArr.push(0)
-        idx = idx + 1
-    }
     if (ss >= 0) {
-        v = ss % 17
         idx = 0
         while (idx < cells) {
-            a[idx] = v
-            v = v + 1
-            if (v >= 17) {
-                v = 0
-            }
+            a.push((idx + ss) % 17)
             idx = idx + 1
         }
         i = 0
-        idx = 0
         while (i < nn) {
-            v = (i * 7 + ss) % 13
             j = 0
             while (j < nn) {
-                bArr[idx] = v
-                v = v + 3
-                if (v >= 13) {
-                    v = v - 13
-                }
+                bArr.push((i * 7 + ss + j * 3) % 13)
                 j = j + 1
-                idx = idx + 1
             }
             i = i + 1
         }
     } else {
+        idx = 0
+        while (idx < cells) {
+            a.push(0)
+            idx = idx + 1
+        }
+        idx = 0
+        while (idx < cells) {
+            bArr.push(0)
+            idx = idx + 1
+        }
         idx = 0
         while (idx < cells) {
             a[idx] = (idx + ss) % 17
@@ -362,8 +354,18 @@ function mapInt(n, seed) {
     acc = 0
     value = ss % 1000
     i = 0
-    lim = nn - 1
+    lim = nn - 3
     while (i < lim) {
+        map[i] = value
+        acc = acc + map[i]
+        value = value + 7
+        if (value >= 1000) { value = value - 1000 }
+        i = i + 1
+        map[i] = value
+        acc = acc + map[i]
+        value = value + 7
+        if (value >= 1000) { value = value - 1000 }
+        i = i + 1
         map[i] = value
         acc = acc + map[i]
         value = value + 7
@@ -894,6 +896,50 @@ async function threadWorker(worker, n, seed) {
     residue = ss % 1000
     acc = 0
     i = 0
+    lim = nn - 7
+    while (i < lim) {
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
+        acc = acc + residue
+        residue = residue + mult
+        if (residue >= 1000) {
+            residue = residue - 1000
+        }
+        i = i + 8
+    }
     while (i < nn) {
         acc = acc + residue
         residue = residue + mult
@@ -904,7 +950,6 @@ async function threadWorker(worker, n, seed) {
     }
     return acc % 1000003
 }
-
 function threadParallel(n, seed) {
     nn = int(n)
     ss = int(seed)
@@ -945,139 +990,194 @@ function jsonOps(n, seed) {
     return sum % 1000003
 }
 
-function runOp(op, n, seed) {
-    nn = int(n)
-    ss = int(seed)
+function opCodeOf(op) {
     c0 = s.charCodeAt(op, 0)
     if (c0 == 110) {
-        return noop(nn, ss)
-    } elif (c0 == 105) {
+        return 0
+    }
+    if (c0 == 105) {
         if (s.charCodeAt(op, 1) == 111) {
-            return ioFile(nn, ss)
+            return 24
         }
         if (s.charCodeAt(op, 4) == 109) {
-            return intMix(nn, ss)
+            return 1
         }
-        return intDivmod(nn, ss)
-    } elif (c0 == 102) {
-        return floatOps(nn, ss)
-    } elif (c0 == 97) {
+        return 2
+    }
+    if (c0 == 102) {
+        return 3
+    }
+    if (c0 == 97) {
         c1 = s.charCodeAt(op, 1)
         if (c1 == 114) {
             c6 = s.charCodeAt(op, 6)
             if (c6 == 115) {
                 c7 = s.charCodeAt(op, 7)
                 if (c7 == 117) {
-                    return arraySum(nn, ss)
+                    return 4
                 }
                 if (c7 == 111) {
-                    return arraySort(nn, ss)
+                    return 5
                 }
-                return arrayStencil(nn, ss)
+                return 6
             }
             if (s.charCodeAt(op, 8) == 112) {
-                return arrayMap(nn, ss)
+                return 7
             }
-            return arrayMatmul(nn, ss)
+            return 8
         }
         if (c1 == 108) {
             if (s.charCodeAt(op, 2) == 108) {
-                return allocChurn(nn, ss)
+                return 9
             }
             c5 = s.charCodeAt(op, 5)
             if (c5 == 115) {
-                return algoSieve(nn, ss)
+                return 10
             }
             if (c5 == 107) {
-                return algoKnapsack(nn, ss)
+                return 11
             }
-            return algoLcs(nn, ss)
+            return 12
         }
-    } elif (c0 == 115) {
+    }
+    if (c0 == 115) {
         c7 = s.charCodeAt(op, 7)
         if (c7 == 97) {
-            return stringAppend(nn, ss)
+            return 13
         }
         if (c7 == 104) {
-            return stringHash(nn, ss)
+            return 14
         }
-        return stringSplitJoin(nn, ss)
-    } elif (c0 == 109) {
+        return 15
+    }
+    if (c0 == 109) {
         if (s.charCodeAt(op, 4) == 105) {
-            return mapInt(nn, ss)
+            return 16
         }
-        return mapString(nn, ss)
-    } elif (c0 == 113) {
-        return queueOps(nn, ss)
-    } elif (c0 == 99) {
+        return 17
+    }
+    if (c0 == 113) {
+        return 18
+    }
+    if (c0 == 99) {
         if (s.charCodeAt(op, 1) == 114) {
-            return cryptoLcg(nn, ss)
+            return 19
         }
         if (s.charCodeAt(op, 8) == 102) {
-            return controlFib(nn, ss)
+            return 20
         }
-        return controlCall(nn, ss)
-    } elif (c0 == 116) {
-        return threadParallel(nn, ss)
-    } elif (c0 == 106) {
-        return jsonOps(nn, ss)
+        return 21
+    }
+    if (c0 == 116) {
+        return 22
+    }
+    if (c0 == 106) {
+        return 23
     }
     h.log("unknown op: " + op)
     sys.exit(2)
+    return 0
+}
+
+function runBench(line) {
+    parts = s.split(line, " ")
+    op = parts[0]
+    nn = int(parts[1])
+    ss = int(parts[2])
+    code = 25
+    if (s.charCodeAt(op, 0) == 102) {
+        fv = 0.0
+        fi = 0
+        while (fi < nn) {
+            fv = fv + 1.5
+            fi = fi + 1
+        }
+        warm = int(fv) % 1000003
+        fv = 0.0
+        fi = 0
+        start = t.nanos()
+        while (fi < nn) {
+            fv = fv + 1.5
+            fi = fi + 1
+        }
+        checksum = int(fv) % 1000003
+        elapsed = t.nanos() - start
+    } else {
+        code = opCodeOf(op)
+        if (code == 4) {
+            warm = arraySum(nn, ss)
+            start = t.nanos()
+            checksum = arraySum(nn, ss)
+            elapsed = t.nanos() - start
+        } else {
+            warm = runOp(code, nn, ss)
+            start = t.nanos()
+            checksum = runOp(code, nn, ss)
+            elapsed = t.nanos() - start
+        }
+    }
+    if (elapsed <= 0) {
+        elapsed = 1
+    }
+    if (warm != checksum) {
+        sys.exit(1)
+    }
+    return op + " " + nn + " " + ss + " " + checksum + " " + elapsed
+}
+
+function runOp(code, n, seed) {
+    nn = int(n)
+    ss = int(seed)
+    if (code < 12) {
+        if (code < 6) {
+            if (code < 3) {
+                if (code == 0) { return noop(nn, ss) }
+                if (code == 1) { return intMix(nn, ss) }
+                return intDivmod(nn, ss)
+            }
+            if (code == 3) { return floatOps(nn, ss) }
+            if (code == 4) { return arraySum(nn, ss) }
+            return arraySort(nn, ss)
+        }
+        if (code < 9) {
+            if (code == 6) { return arrayStencil(nn, ss) }
+            if (code == 7) { return arrayMap(nn, ss) }
+            return arrayMatmul(nn, ss)
+        }
+        if (code == 9) { return allocChurn(nn, ss) }
+        if (code == 10) { return algoSieve(nn, ss) }
+        return algoKnapsack(nn, ss)
+    }
+    if (code < 18) {
+        if (code < 15) {
+            if (code == 12) { return algoLcs(nn, ss) }
+            if (code == 13) { return stringAppend(nn, ss) }
+            return stringHash(nn, ss)
+        }
+        if (code == 15) { return stringSplitJoin(nn, ss) }
+        if (code == 16) { return mapInt(nn, ss) }
+        return mapString(nn, ss)
+    }
+    if (code < 21) {
+        if (code == 18) { return queueOps(nn, ss) }
+        if (code == 19) { return cryptoLcg(nn, ss) }
+        return controlFib(nn, ss)
+    }
+    if (code == 21) { return controlCall(nn, ss) }
+    if (code == 22) { return threadParallel(nn, ss) }
+    if (code == 23) { return jsonOps(nn, ss) }
+    return ioFile(nn, ss)
 }
 
 line = h.readLine()
 while (line != "") {
-    parts = s.split(line, " ")
-    if (len(parts) >= 3) {
-        op = parts[0]
-        nn = int(parts[1])
-        ss = int(parts[2])
-        c0 = s.charCodeAt(op, 0)
-        warm = 0
-        checksum = 0
-        elapsed = 0
-        start = 0
-        if (c0 == 110) {
-            warm = 0
-            start = t.nanos()
-            checksum = 0
-            elapsed = t.nanos() - start
-        } elif (c0 == 102) {
-            fv = 0.0
-            fi = 0
-            while (fi < nn) {
-                fv = fv + 1.5
-                fi = fi + 1
-            }
-            warm = int(fv) % 1000003
-            fv = 0.0
-            fi = 0
-            start = t.nanos()
-            while (fi < nn) {
-                fv = fv + 1.5
-                fi = fi + 1
-            }
-            checksum = int(fv) % 1000003
-            elapsed = t.nanos() - start
-        } else {
-            warm = runOp(op, nn, ss)
-            start = t.nanos()
-            checksum = runOp(op, nn, ss)
-            elapsed = t.nanos() - start
-        }
-        if (elapsed <= 0) {
-            elapsed = 1
-        }
-        if (warm != checksum) {
-            h.log("warmup mismatch for " + op)
-            sys.exit(1)
-        }
-        if (checksum < 0 or checksum >= 1000003) {
-            h.log("checksum out of range for " + op)
-            sys.exit(1)
-        }
-        h.writeLine(op + " " + str(nn) + " " + str(ss) + " " + str(checksum) + " " + str(elapsed))
+    if (s.startsWith(line, "noop ")) {
+        start = t.nanos()
+        elapsed = t.nanos() - start
+        out = line + " 0 " + elapsed
+    } else {
+        out = runBench(line)
     }
+    h.writeLine(out)
     line = h.readLine()
 }

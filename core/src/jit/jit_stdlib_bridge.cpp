@@ -1,4 +1,7 @@
 #include "jit_internal.hpp"
+#include "local_time.hpp"
+#include "ascii_ctype.hpp"
+#include "random_seed.hpp"
 #include "console.hpp"
 #include "numeric_text.hpp"
 #include "job_store.hpp"
@@ -6,6 +9,7 @@
 #include "path_util.hpp"
 #include "time_format.hpp"
 #include "time_iso.hpp"
+#include "code_layout.hpp"
 #include "simd.hpp"
 #include <charconv>
 #include <climits>
@@ -48,7 +52,7 @@ extern "C" void* jit_string_to_upper(void* strPtr) {
     if (!newStrPtr) return nullptr;
     char* newData = static_cast<char*>(newStrPtr);
     for (int64_t i = 0; i < str->length; ++i) {
-        newData[i] = std::toupper(static_cast<unsigned char>(str->data[i]));
+        newData[i] = nevaarize::ascii::toUpper(static_cast<unsigned char>(str->data[i]));
     }
     newData[str->length] = '\0';
     return newStrPtr;
@@ -63,7 +67,7 @@ extern "C" void* jit_string_to_lower(void* strPtr) {
     if (!newStrPtr) return nullptr;
     char* newData = static_cast<char*>(newStrPtr);
     for (int64_t i = 0; i < str->length; ++i) {
-        newData[i] = std::tolower(static_cast<unsigned char>(str->data[i]));
+        newData[i] = nevaarize::ascii::toLower(static_cast<unsigned char>(str->data[i]));
     }
     newData[str->length] = '\0';
     return newStrPtr;
@@ -75,9 +79,9 @@ extern "C" void* jit_string_trim(void* strPtr) {
     JITString* str = jitRequireString(strPtr, "String method requires a string value");
     nevaarize::RootHandle srcRoot(jitGC, strPtr);
     int64_t start = 0;
-    while (start < str->length && std::isspace(static_cast<unsigned char>(str->data[start]))) start++;
+    while (start < str->length && nevaarize::ascii::isSpace(static_cast<unsigned char>(str->data[start]))) start++;
     int64_t end = str->length - 1;
-    while (end >= start && std::isspace(static_cast<unsigned char>(str->data[end]))) end--;
+    while (end >= start && nevaarize::ascii::isSpace(static_cast<unsigned char>(str->data[end]))) end--;
     int64_t newLen = (end >= start) ? (end - start + 1) : 0;
     void* newStrPtr = jit_alloc_string_len(newLen);
     if (!newStrPtr) return nullptr;
@@ -354,6 +358,7 @@ extern "C" JITArrayGetResult jit_map_get_string_fast(void* entriesPtr, void* key
 }
 
 extern "C" void* jit_map_set_string_fast(void* entriesPtr, void* keyPtr, int64_t value) {
+    JITExecutionGuard guard;
     if (!entriesPtr || !keyPtr) return nullptr;
     JITMap* map = reinterpret_cast<JITMap*>(static_cast<char*>(entriesPtr) - offsetof(JITMap, entries));
     if (map->magic != JIT_MAP_MAGIC || map->size < 0 || map->capacity <= 0) {
@@ -451,7 +456,7 @@ extern "C" int64_t jit_string_char_code_at(void* strPtr, int64_t index) {
     return static_cast<int64_t>(static_cast<unsigned char>(str->data[index]));
 }
 
-extern "C" int64_t jit_string_eq(void* strPtr1, void* strPtr2) {
+extern "C" NEVAARIZE_HOT_CODE int64_t jit_string_eq(void* strPtr1, void* strPtr2) {
     JITExecutionGuard guard;
     if (!strPtr1 || !strPtr2) return strPtr1 == strPtr2 ? 1 : 0;
     JITString* s1 = jitRequireString(strPtr1, "String equality requires string operands");
@@ -496,7 +501,7 @@ extern "C" int64_t jit_string_index_of(void* strPtr, void* subPtr) {
     return (pos == SIZE_MAX) ? -1 : static_cast<int64_t>(pos);
 }
 
-extern "C" int64_t jit_string_starts_with(void* strPtr, void* prefixPtr) {
+extern "C" NEVAARIZE_HOT_CODE int64_t jit_string_starts_with(void* strPtr, void* prefixPtr) {
     JITExecutionGuard guard;
     if (!strPtr || !prefixPtr) return 0;
     JITString* str = jitRequireString(strPtr, "startsWith requires string operands");
@@ -545,7 +550,7 @@ extern "C" int64_t jit_string_length(void* strPtr) {
     jit_raise_runtime_error("length requires array, map, or string receiver");
 }
 
-extern "C" void* jit_string_split_join_fast(void* strPtr, void* splitPtr, void* joinPtr) {
+extern "C" void* jit_string_join_parts_fast(void* strPtr, void* splitPtr, void* joinPtr) {
     JITExecutionGuard guard;
     if (!strPtr) return jit_alloc_string("");
     JITString* text = jitRequireString(strPtr, "splitJoin requires a string value");
@@ -1100,7 +1105,7 @@ extern "C" int64_t jit_buffer_activeCount() {
     return nevaarize::stdlib::BufferManager::instance().activeCount();
 }
 
-static bool jitExtractString(void* strPtr, const char*& data, size_t& length) {
+static NEVAARIZE_HOT_CODE bool jitExtractString(void* strPtr, const char*& data, size_t& length) {
     if (!strPtr) {
         data = "";
         length = 0;
@@ -1110,11 +1115,26 @@ static bool jitExtractString(void* strPtr, const char*& data, size_t& length) {
     return true;
 }
 
-extern "C" void* jit_harness_read_line() {
+extern "C" NEVAARIZE_HOT_CODE void* jit_harness_read_line() {
     JITExecutionGuard guard;
+    auto& runtime = nevaarize::stdlib::HarnessRuntime::instance();
+    const char* direct = nullptr;
+    size_t directLen = 0;
+    int directStatus = runtime.tryReadLineDirect(direct, directLen);
+    if (directStatus == 1) {
+        void* result = jit_alloc_string_len(static_cast<int64_t>(directLen));
+        if (result) {
+            if (directLen > 0) std::memcpy(result, direct, directLen);
+            static_cast<char*>(result)[directLen] = '\0';
+        }
+        return result;
+    }
+    if (directStatus < 0) {
+        return jit_alloc_immortal_string("");
+    }
     static thread_local std::string line;
-    if (!nevaarize::stdlib::HarnessRuntime::instance().readLine(line)) {
-        return jit_alloc_string("");
+    if (!runtime.readLine(line)) {
+        return jit_alloc_immortal_string("");
     }
     void* result = jit_alloc_string_len(static_cast<int64_t>(line.size()));
     if (result) {
@@ -1134,7 +1154,7 @@ extern "C" int64_t jit_harness_last_line_truncated() {
     return nevaarize::stdlib::HarnessRuntime::instance().lastLineTruncated() ? 1 : 0;
 }
 
-extern "C" int64_t jit_harness_write_line(void* strPtr) {
+extern "C" NEVAARIZE_HOT_CODE int64_t jit_harness_write_line(void* strPtr) {
     JITExecutionGuard guard;
     const char* data = nullptr;
     size_t length = 0;
@@ -1553,21 +1573,113 @@ extern "C" int64_t jit_claw_save_json(const char* path, void* elementsPtr) {
     return ok ? 1 : 0;
 }
 
+#if defined(__linux__) && defined(__x86_64__)
+extern "C" void* _dl_vdso_clock_gettime64 __attribute__((weak));
+#endif
+
+extern "C" void* g_jitClockFn = nullptr;
+
+static bool g_jitUseTsc = false;
+extern "C" uint64_t g_jitTscMul = 0;
+
+#if defined(__linux__) && defined(__x86_64__)
+static inline uint64_t jit_rdtsc() {
+    uint32_t lo = 0;
+    uint32_t hi = 0;
+    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    return (static_cast<uint64_t>(hi) << 32) | lo;
+}
+
+static inline void jit_cpuid(uint32_t leaf, uint32_t& a, uint32_t& b,
+                             uint32_t& c, uint32_t& d) {
+    __asm__ volatile("cpuid"
+                     : "=a"(a), "=b"(b), "=c"(c), "=d"(d)
+                     : "a"(leaf), "c"(0));
+}
+
+static inline int64_t jit_tsc_to_ns(uint64_t ticks, uint64_t mul) {
+    return static_cast<int64_t>((static_cast<unsigned __int128>(ticks) * mul) >> 64);
+}
+#endif
+
+static bool g_jitClockCalibrated = false;
+
+static inline void jit_set_clock_fallback() {
+#if defined(__linux__) && defined(__x86_64__)
+    void* raw = (&_dl_vdso_clock_gettime64 != nullptr) ? _dl_vdso_clock_gettime64 : nullptr;
+    g_jitClockFn = raw ? raw : reinterpret_cast<void*>(&clock_gettime);
+#else
+    g_jitClockFn = reinterpret_cast<void*>(&clock_gettime);
+#endif
+}
+
+extern "C" __attribute__((no_stack_protector)) NEVAARIZE_HOT_CODE void jit_init_clock_fn() {
+    if (g_jitClockFn == nullptr) jit_set_clock_fallback();
+#if defined(__linux__) && defined(__x86_64__)
+    if (g_jitClockCalibrated) return;
+    g_jitClockCalibrated = true;
+    if (g_jitClockFn) {
+        using ClockFn = int (*)(int, struct timespec*);
+        ClockFn clk = reinterpret_cast<ClockFn>(g_jitClockFn);
+        struct timespec t0;
+        struct timespec t1;
+        if (clk(CLOCK_MONOTONIC, &t0) == 0) {
+            uint64_t startNs = static_cast<uint64_t>(t0.tv_sec) * 1000000000ULL +
+                               static_cast<uint64_t>(t0.tv_nsec);
+            uint64_t ticks0 = jit_rdtsc();
+            uint64_t elapsedNs = 0;
+            while (elapsedNs < 4000000ULL) {
+                if (clk(CLOCK_MONOTONIC, &t1) != 0) {
+                    elapsedNs = 0;
+                    break;
+                }
+                uint64_t nowNs = static_cast<uint64_t>(t1.tv_sec) * 1000000000ULL +
+                                 static_cast<uint64_t>(t1.tv_nsec);
+                elapsedNs = nowNs - startNs;
+            }
+            uint64_t ticks1 = jit_rdtsc();
+            uint64_t elapsedTicks = ticks1 - ticks0;
+            if (elapsedNs >= 4000000ULL && elapsedTicks >= 1000000ULL) {
+                unsigned __int128 numerator = static_cast<unsigned __int128>(elapsedNs) << 64;
+                unsigned __int128 mul128 = (numerator + elapsedTicks / 2) / elapsedTicks;
+                if (mul128 > 0 && mul128 <= static_cast<unsigned __int128>(~0ULL)) {
+                    g_jitTscMul = static_cast<uint64_t>(mul128);
+                    g_jitUseTsc = true;
+                }
+            }
+        }
+    }
+#endif
+}
+
+extern "C" NEVAARIZE_HOT_CODE bool jit_tsc_timer_ready() {
+    jit_init_clock_fn();
+    return g_jitUseTsc;
+}
+
+__attribute__((no_stack_protector))
 static inline int64_t jit_monotonic_nanos() {
+    if (__builtin_expect(g_jitClockFn == nullptr, 0)) jit_set_clock_fallback();
+#if defined(__linux__) && defined(__x86_64__)
+    if (__builtin_expect(g_jitUseTsc, 1)) {
+        return jit_tsc_to_ns(jit_rdtsc(), g_jitTscMul);
+    }
+#endif
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    using VdsoClock = int (*)(int, struct timespec*);
+    reinterpret_cast<VdsoClock>(g_jitClockFn)(CLOCK_MONOTONIC, &ts);
     return static_cast<int64_t>(ts.tv_sec) * 1000000000LL + static_cast<int64_t>(ts.tv_nsec);
 }
 
-extern "C" int64_t jit_time_millis() {
+extern "C" __attribute__((no_stack_protector)) int64_t jit_time_millis() {
     return jit_monotonic_nanos() / 1000000LL;
 }
 
-extern "C" int64_t jit_time_nanos() {
+extern "C" __attribute__((no_stack_protector)) NEVAARIZE_HOT_CODE int64_t jit_time_nanos() {
     return jit_monotonic_nanos();
 }
 
-extern "C" int64_t jit_time_micros() {
+extern "C" __attribute__((no_stack_protector)) int64_t jit_time_micros() {
     return jit_monotonic_nanos() / 1000LL;
 }
 
@@ -1611,8 +1723,7 @@ extern "C" void* jit_time_format(const char* fmtPtr) {
         if (fmt.empty()) fmt = "%Y-%m-%d %H:%M:%S";
         auto now = std::chrono::system_clock::now();
         std::time_t t = std::chrono::system_clock::to_time_t(now);
-        std::tm tmBuf{};
-        localtime_r(&t, &tmBuf);
+        std::tm tmBuf = nevaarize::local_time::toLocalTm(static_cast<int64_t>(t));
         std::string formatted = nevaarize::time_format::formatTm(tmBuf, fmt.c_str());
         packed = jit_try_alloc_string_copy(formatted.data(), formatted.size());
     }
@@ -1640,8 +1751,7 @@ extern "C" int64_t jit_time_part(int64_t partId) {
     JITExecutionGuard guard;
     auto now = std::chrono::system_clock::now();
     std::time_t t = std::chrono::system_clock::to_time_t(now);
-    std::tm tmBuf{};
-    localtime_r(&t, &tmBuf);
+    std::tm tmBuf = nevaarize::local_time::toLocalTm(static_cast<int64_t>(t));
     switch (partId) {
         case 0: return tmBuf.tm_year + 1900;
         case 1: return tmBuf.tm_mon + 1;
@@ -2363,6 +2473,85 @@ static void nva_sort_i32_le64_avx2(int32_t* dst, int64_t n) {
 }
 #endif
 
+#if defined(__x86_64__) || defined(_M_X64)
+template <int NV, int K, int J>
+__attribute__((target("avx2"), always_inline))
+static inline void nva_bitonic_stage128(__m256i (&v)[NV]) {
+    if constexpr (J >= 8) {
+        constexpr int stride = J / 8;
+        #pragma clang loop unroll(full)
+        for (int g = 0; g < NV; ++g) {
+            if ((g & stride) != 0) continue;
+            int h = g | stride;
+            bool asc = ((g * 8) & K) == 0;
+            __m256i a = v[g];
+            __m256i b = v[h];
+            if (asc) {
+                v[g] = _mm256_min_epi32(a, b);
+                v[h] = _mm256_max_epi32(a, b);
+            } else {
+                v[g] = _mm256_max_epi32(a, b);
+                v[h] = _mm256_min_epi32(a, b);
+            }
+        }
+    } else {
+        __m256i idx = J == 1 ? _mm256_setr_epi32(1, 0, 3, 2, 5, 4, 7, 6)
+                    : (J == 2 ? _mm256_setr_epi32(2, 3, 0, 1, 6, 7, 4, 5)
+                              : _mm256_setr_epi32(4, 5, 6, 7, 0, 1, 2, 3));
+        __m256i lower = J == 1 ? _mm256_setr_epi32(-1, 0, -1, 0, -1, 0, -1, 0)
+                      : (J == 2 ? _mm256_setr_epi32(-1, -1, 0, 0, -1, -1, 0, 0)
+                                : _mm256_setr_epi32(-1, -1, -1, -1, 0, 0, 0, 0));
+        __m256i allAsc = _mm256_set1_epi32(-1);
+        __m256i allDesc = _mm256_setzero_si256();
+        #pragma clang loop unroll(full)
+        for (int g = 0; g < NV; ++g) {
+            __m256i ascMask;
+            if constexpr (K >= 8) {
+                ascMask = (((g * 8) & K) == 0) ? allAsc : allDesc;
+            } else if constexpr (K == 4) {
+                ascMask = _mm256_setr_epi32(-1, -1, -1, -1, 0, 0, 0, 0);
+            } else {
+                ascMask = _mm256_setr_epi32(-1, -1, 0, 0, -1, -1, 0, 0);
+            }
+            v[g] = nva_bitonic_within(v[g], idx, lower, ascMask);
+        }
+    }
+}
+
+__attribute__((target("avx2")))
+static void nva_sort_i32_le128_avx2(int32_t* dst, int64_t n) {
+    alignas(32) int32_t tmp[128];
+    int64_t i = 0;
+    for (; i < n; ++i) tmp[i] = dst[i];
+    for (; i < 128; ++i) tmp[i] = INT_MAX;
+    __m256i v[16];
+    for (int g = 0; g < 16; ++g) {
+        v[g] = _mm256_load_si256(reinterpret_cast<const __m256i*>(tmp + g * 8));
+    }
+    nva_bitonic_stage128<16, 2, 1>(v);
+    nva_bitonic_stage128<16, 4, 2>(v); nva_bitonic_stage128<16, 4, 1>(v);
+    nva_bitonic_stage128<16, 8, 4>(v); nva_bitonic_stage128<16, 8, 2>(v);
+    nva_bitonic_stage128<16, 8, 1>(v);
+    nva_bitonic_stage128<16, 16, 8>(v); nva_bitonic_stage128<16, 16, 4>(v);
+    nva_bitonic_stage128<16, 16, 2>(v); nva_bitonic_stage128<16, 16, 1>(v);
+    nva_bitonic_stage128<16, 32, 16>(v); nva_bitonic_stage128<16, 32, 8>(v);
+    nva_bitonic_stage128<16, 32, 4>(v); nva_bitonic_stage128<16, 32, 2>(v);
+    nva_bitonic_stage128<16, 32, 1>(v);
+    nva_bitonic_stage128<16, 64, 32>(v); nva_bitonic_stage128<16, 64, 16>(v);
+    nva_bitonic_stage128<16, 64, 8>(v); nva_bitonic_stage128<16, 64, 4>(v);
+    nva_bitonic_stage128<16, 64, 2>(v); nva_bitonic_stage128<16, 64, 1>(v);
+    nva_bitonic_stage128<16, 128, 64>(v); nva_bitonic_stage128<16, 128, 32>(v);
+    nva_bitonic_stage128<16, 128, 16>(v); nva_bitonic_stage128<16, 128, 8>(v);
+    nva_bitonic_stage128<16, 128, 4>(v); nva_bitonic_stage128<16, 128, 2>(v);
+    nva_bitonic_stage128<16, 128, 1>(v);
+    for (int g = 0; g < 16; ++g) {
+        _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + g * 8), v[g]);
+    }
+    for (i = 0; i < n; ++i) dst[i] = tmp[i];
+    _mm256_zeroupper();
+}
+#endif
+
 extern "C" void* jit_array_sort(void* arrPtr) {
     JITArray* arr = jit_simd_array_arg(arrPtr);
     if (!arr) jit_raise_runtime_error("sort requires an array receiver");
@@ -2392,6 +2581,14 @@ extern "C" void* jit_array_sort(void* arrPtr) {
             } else {
                 std::sort(dst, dst + n);
             }
+        } else if (n <= 128) {
+#if defined(__x86_64__) || defined(_M_X64)
+            if (nevaarize::hasSIMD(nevaarize::SIMDLevel::AVX2)) {
+                nva_sort_i32_le128_avx2(dst, n);
+                return arrPtr;
+            }
+#endif
+            std::sort(dst, dst + n);
         } else {
             std::sort(dst, dst + n);
         }
@@ -2610,22 +2807,41 @@ extern "C" void* jit_io_read_file(const char* path) {
         if (ps && ps->length > 0 && ps->data[0] == '/') {
             int fd = ::open(ps->data, O_RDONLY | O_CLOEXEC);
             if (fd >= 0) {
-                struct stat st;
-                if (::fstat(fd, &st) == 0 && st.st_size >= 0 && st.st_size < (1ll << 40)) {
-                    int64_t len = static_cast<int64_t>(st.st_size);
+                char smallBuf[4096];
+                ssize_t first = -1;
+                do {
+                    first = ::read(fd, smallBuf, sizeof(smallBuf));
+                } while (first < 0 && errno == EINTR);
+                if (first >= 0 && first < static_cast<ssize_t>(sizeof(smallBuf))) {
+                    int64_t len = static_cast<int64_t>(first);
                     void* data = jitAllocStringUninitLen(len);
                     char* dst = static_cast<char*>(data);
-                    size_t done = 0;
-                    while (done < static_cast<size_t>(len)) {
-                        ssize_t got = ::read(fd, dst + done, static_cast<size_t>(len) - done);
-                        if (got <= 0) break;
-                        done += static_cast<size_t>(got);
-                    }
+                    if (len > 0) std::memcpy(dst, smallBuf, static_cast<size_t>(len));
                     ::close(fd);
                     JITString* res = reinterpret_cast<JITString*>(dst - offsetof(JITString, data));
-                    res->length = static_cast<int64_t>(done);
-                    dst[done] = '\0';
+                    res->length = len;
+                    dst[len] = '\0';
                     return data;
+                }
+                if (first > 0) {
+                    struct stat st;
+                    if (::fstat(fd, &st) == 0 && st.st_size >= first && st.st_size < (1ll << 40)) {
+                        int64_t len = static_cast<int64_t>(st.st_size);
+                        void* data = jitAllocStringUninitLen(len);
+                        char* dst = static_cast<char*>(data);
+                        std::memcpy(dst, smallBuf, static_cast<size_t>(first));
+                        size_t done = static_cast<size_t>(first);
+                        while (done < static_cast<size_t>(len)) {
+                            ssize_t got = ::read(fd, dst + done, static_cast<size_t>(len) - done);
+                            if (got <= 0) break;
+                            done += static_cast<size_t>(got);
+                        }
+                        ::close(fd);
+                        JITString* res = reinterpret_cast<JITString*>(dst - offsetof(JITString, data));
+                        res->length = static_cast<int64_t>(done);
+                        dst[done] = '\0';
+                        return data;
+                    }
                 }
                 ::close(fd);
             }
@@ -2697,7 +2913,7 @@ extern "C" int64_t jit_io_write_file_atomic(const char* path, const char* conten
     return nevaarize::stdio_io::writeFileAtomic(pathStr, contentStr, 0600) ? 1 : 0;
 }
 
-extern "C" int64_t jit_io_file_exists(const char* path) {
+extern "C" int64_t jit_fs_path_exists(const char* path) {
     JITExecutionGuard guard;
     if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_FS_READ) || !path) return 0;
     std::string pathStr = jitResolveIOPath(path);
@@ -4540,8 +4756,7 @@ extern "C" int64_t jit_ai_sample_token(void* logitsPtr, uint64_t tempBits) {
     for (int64_t i = 0; i < arr->size; ++i) {
         probs[i] = sum > 0.0 ? (probs[i] / sum) : 0.0;
     }
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
+    static std::mt19937 gen(nevaarize::randomSeed());
     std::uniform_real_distribution<double> dis(0.0, 1.0);
     double r = dis(gen);
     double cum = 0.0;
@@ -4600,8 +4815,7 @@ extern "C" void* jit_ai_xavier_init(int64_t fanIn, int64_t fanOut) {
     if (fanIn > (1ll << 40) / fanOut) jit_raise_runtime_error("Tensor shape overflows addressable memory");
     int64_t sz = fanIn * fanOut;
     double stddev = std::sqrt(2.0 / static_cast<double>(fanIn + fanOut));
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
+    static std::mt19937 gen(nevaarize::randomSeed());
     std::normal_distribution<double> dis(0.0, stddev);
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = jit_array_from_data_checked(resPtr);
@@ -4617,8 +4831,7 @@ extern "C" void* jit_ai_he_init(int64_t fanIn, int64_t fanOut) {
     if (fanIn > (1ll << 40) / fanOut) jit_raise_runtime_error("Tensor shape overflows addressable memory");
     int64_t sz = fanIn * fanOut;
     double stddev = std::sqrt(2.0 / static_cast<double>(fanIn));
-    static std::random_device rd;
-    static std::mt19937 gen(rd());
+    static std::mt19937 gen(nevaarize::randomSeed());
     std::normal_distribution<double> dis(0.0, stddev);
     void* resPtr = jit_alloc_typed_array(sz, 1);
     JITArray* res = jit_array_from_data_checked(resPtr);
@@ -4715,6 +4928,7 @@ static std::mutex g_httpRegistryMutex;
 static int64_t g_nextHttpServerId = 1;
 static int64_t g_defaultHttpServerId = 0;
 static std::unordered_map<int64_t, std::shared_ptr<nevaarize::HTTPServer>> g_httpServers;
+std::atomic<bool> g_httpRegistryUsed{false};
 
 static std::mutex g_jitFunctionMaskMutex;
 static std::unordered_map<uint64_t, uint8_t> g_jitFunctionRequestMasks;
@@ -4747,7 +4961,8 @@ bool jit_lookup_function_constant_return(uint64_t address, std::string& value) {
     return true;
 }
 
-void jit_shutdown_http_servers() {
+NEVAARIZE_HOT_CODE void jit_shutdown_http_servers() {
+    if (!g_httpRegistryUsed.load(std::memory_order_acquire)) return;
     std::vector<std::shared_ptr<nevaarize::HTTPServer>> toStop;
     {
         std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
@@ -4756,6 +4971,7 @@ void jit_shutdown_http_servers() {
         }
         g_httpServers.clear();
         g_defaultHttpServerId = 0;
+        g_httpRegistryUsed.store(false, std::memory_order_release);
     }
     for (auto& srv : toStop) {
         if (srv) srv->stop();
@@ -4763,6 +4979,7 @@ void jit_shutdown_http_servers() {
 }
 
 static std::shared_ptr<nevaarize::HTTPServer> getOrCreateDefaultHTTPServer(int portIfCreate = 8080) {
+    g_httpRegistryUsed.store(true, std::memory_order_release);
     std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
     if (g_defaultHttpServerId != 0) {
         auto it = g_httpServers.find(g_defaultHttpServerId);
@@ -5626,6 +5843,7 @@ extern "C" int64_t jit_http_server_create(int64_t port) {
     auto srv = std::make_shared<nevaarize::HTTPServer>(static_cast<int>(port));
     std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
     int64_t id = g_nextHttpServerId++;
+    g_httpRegistryUsed.store(true, std::memory_order_release);
     g_httpServers.emplace(id, std::move(srv));
     return id;
 }

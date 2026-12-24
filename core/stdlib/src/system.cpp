@@ -421,7 +421,7 @@ ProcessResult SystemRuntime::runProcess(const std::string& program,
         if (cpuSeconds < 1) cpuSeconds = 1;
     }
 
-    pid_t pid = ::fork();
+    pid_t pid = ::_Fork();
     if (pid == 0) {
         ::setpgid(0, 0);
         if (::dup2(inPipe[0], STDIN_FILENO) < 0) ::_exit(126);

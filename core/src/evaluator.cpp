@@ -10,6 +10,7 @@
  */
 
 #include "evaluator.hpp"
+#include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include "thread_stack.hpp"
 #include "grammar.hpp"
@@ -39,7 +40,6 @@
 #include <cctype>
 #include <cerrno>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <limits>
 #if defined(__linux__)
@@ -309,9 +309,9 @@ static bool evaluatorIsValidUtf8(const std::string& text) {
 
 static std::string evaluatorTrim(const std::string& s) {
     size_t start = 0;
-    while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start]))) ++start;
+    while (start < s.size() && nevaarize::ascii::isSpace(static_cast<unsigned char>(s[start]))) ++start;
     size_t end = s.size();
-    while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1]))) --end;
+    while (end > start && nevaarize::ascii::isSpace(static_cast<unsigned char>(s[end - 1]))) --end;
     return s.substr(start, end - start);
 }
 
@@ -594,12 +594,12 @@ Value Evaluator::evalCoreMemberCall(const std::string& memberName, const Value& 
         };
         if (memberName == "toUpperCase" || memberName == "ToUpperCase") {
             std::string out = text;
-            for (char& ch : out) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+            for (char& ch : out) ch = static_cast<char>(nevaarize::ascii::toUpper(static_cast<unsigned char>(ch)));
             return Value::fromString(std::move(out));
         }
         if (memberName == "toLowerCase" || memberName == "ToLowerCase") {
             std::string out = text;
-            for (char& ch : out) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            for (char& ch : out) ch = static_cast<char>(nevaarize::ascii::toLower(static_cast<unsigned char>(ch)));
             return Value::fromString(std::move(out));
         }
         if (memberName == "trim" || memberName == "Trim") {
@@ -749,7 +749,7 @@ static int evaluatorDecodeUtf8(const unsigned char* data, size_t len, size_t pos
 
 static std::string evaluatorLower(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                   [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
     return name;
 }
 

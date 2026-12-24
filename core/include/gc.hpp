@@ -18,7 +18,7 @@
 #include <map>
 #include <memory>
 #include <cstring>
-#include <cstdio>
+#include <cerrno>
 #include <string>
 #include "runtime_policy.hpp"
 #include <algorithm>
@@ -26,6 +26,7 @@
 #include <limits>
 #include <mutex>
 #include <atomic>
+#include <unistd.h>
 #if defined(__linux__)
 #include <sys/mman.h>
 #endif
@@ -218,6 +219,10 @@ public:
         return ptr;
     }
 
+    size_t permanentArenaUsedBytes() const {
+        return permanentArenaUsed.load(std::memory_order_acquire);
+    }
+
     void freeTrackedBatch(std::vector<void*>& taskBlocks) {
         if (taskBlocks.empty()) return;
         size_t removed = 0;
@@ -351,6 +356,8 @@ class GarbageCollector {
 public:
     static constexpr size_t INITIAL_BYTE_THRESHOLD = 256 * 1024;
     static constexpr size_t INITIAL_ALLOC_THRESHOLD = 1024;
+    static constexpr size_t LARGE_BYTE_THRESHOLD = 16 * 1024 * 1024;
+    static constexpr size_t LARGE_ALLOC_THRESHOLD = 262144;
     static constexpr size_t MMAP_THRESHOLD = 4 * 1024 * 1024;
 
     GarbageCollector()
@@ -367,7 +374,7 @@ public:
         , usedSlots(0)
         , tableSize(0)
         , tableLoadLimit(0)
-        , byteBudget(normalizeByteBudget(nevaarize::memoryBudgetBytes()))
+        , byteBudget(std::numeric_limits<size_t>::max())
         , budgetRefreshCountdown(1024)
         , arenaBase(nullptr)
         , arenaBitmap(nullptr)
@@ -376,6 +383,7 @@ public:
         markWorklist.reserve(64);
         preciseFrames.reserve(32);
         oldContainers.reserve(256);
+        if (std::getenv("NEVAARIZE_MAX_MEMORY_BYTES") != nullptr) syncByteBudget();
     }
 
     ~GarbageCollector() {
@@ -406,7 +414,7 @@ public:
         releaseArena();
         for (ScopeChunk& chunk : scopeChunks) {
 #if defined(__linux__)
-            if (chunk.tags) ::munmap(chunk.tags, chunk.capacity / 16u);
+            if (chunk.tags) ::munmap(chunk.tags, (chunk.capacity / 16u + 7u) / 8u);
             if (chunk.data) ::munmap(chunk.data, chunk.capacity);
 #endif
         }
@@ -466,6 +474,42 @@ public:
         }
     }
 
+    void prefaultNextPages() {
+        if (arenaBase && arenaUsed < ARENA_BYTES) {
+            uintptr_t base = reinterpret_cast<uintptr_t>(arenaBase);
+            uintptr_t next = (base + arenaUsed + 4095u) & ~static_cast<uintptr_t>(4095u);
+            if (next < base + ARENA_BYTES) {
+                *reinterpret_cast<volatile uint8_t*>(next) = 0;
+                if (arenaBitmap) {
+                    size_t idx = static_cast<size_t>((next - base) >> 4);
+                    arenaBitmap[idx] = 0;
+                }
+            }
+        }
+        for (ScopeChunk& chunk : scopeChunks) {
+            if (!chunk.data || chunk.used >= chunk.capacity) continue;
+            uintptr_t base = reinterpret_cast<uintptr_t>(chunk.data);
+            uintptr_t next = (base + chunk.used + 4095u) & ~static_cast<uintptr_t>(4095u);
+            if (next < base + chunk.capacity) {
+                *reinterpret_cast<volatile uint8_t*>(next) = 0;
+                if (chunk.tags) {
+                    size_t nextOffset = static_cast<size_t>(next - base);
+                    size_t slot = nextOffset >> 4;
+                    chunk.tags[slot >> 3] = static_cast<uint8_t>(chunk.tags[slot >> 3]);
+                }
+            }
+        }
+    }
+
+    bool shouldRequestLineReclaim() const {
+        return true;
+    }
+
+    void requestFullReclaim() {
+        forceFullGcAtSafepoint = true;
+        nvaSafepointFlag = 1;
+    }
+
     void resetPreciseFrames() {
         preciseFrames.clear();
         endAnyAllocationScope();
@@ -483,10 +527,10 @@ public:
             return nullptr;
         }
         if (scopeActive) return allocateScopedImpl(size, true);
+        if (!budgetInitialized && totalAllocated + size >= (16ULL << 20)) syncByteBudget();
         if (--budgetRefreshCountdown == 0) {
             budgetRefreshCountdown = 1024;
-            nevaarize::ResourceBudget::instance().refreshIfDue();
-            byteBudget = normalizeByteBudget(nevaarize::memoryBudgetBytes());
+            if (budgetInitialized) syncByteBudget();
         }
         if (nvaGcRuntimeGuardDepth > 0) {
             return allocateDeferred(size);
@@ -513,14 +557,19 @@ public:
                 collectYoung();
             }
 #else
-            size_t byteLimit = std::max(INITIAL_BYTE_THRESHOLD, liveBytes);
-            size_t allocLimit = std::max(INITIAL_ALLOC_THRESHOLD, liveObjects);
-            bool pendingCrossesLimit = totalSize <= byteLimit
-                ? bytesSinceCollect >= byteLimit - totalSize
-                : (bytesSinceCollect > 0);
-            if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit ||
-                (liveObjects > 0 && pendingCrossesLimit)) {
-                collectYoung();
+            if (byteBudget != std::numeric_limits<size_t>::max()) {
+                const bool adaptive = adaptiveThresholdsActive(byteBudget);
+                const size_t byteFloor = adaptive ? INITIAL_BYTE_THRESHOLD : LARGE_BYTE_THRESHOLD;
+                const size_t allocFloor = adaptive ? INITIAL_ALLOC_THRESHOLD : LARGE_ALLOC_THRESHOLD;
+                size_t byteLimit = std::max(byteFloor, liveBytes);
+                size_t allocLimit = std::max(allocFloor, liveObjects);
+                bool pendingCrossesLimit = totalSize <= byteLimit
+                    ? bytesSinceCollect >= byteLimit - totalSize
+                    : (bytesSinceCollect > 0);
+                if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit ||
+                    (liveObjects > 0 && pendingCrossesLimit)) {
+                    collectYoung();
+                }
             }
 #endif
         }
@@ -587,7 +636,7 @@ public:
             void* mem = ::mmap(nullptr, cap, PROT_READ | PROT_WRITE,
                                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
             if (mem == MAP_FAILED) return nullptr;
-            size_t tagBytes = cap / 16u;
+            size_t tagBytes = (cap / 16u + 7u) / 8u;
             void* tags = ::mmap(nullptr, tagBytes, PROT_READ | PROT_WRITE,
                                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
             if (tags == MAP_FAILED) {
@@ -618,7 +667,7 @@ public:
         header->next = nullptr;
         uint8_t* payload = headerPtr + sizeof(GCHeader);
         size_t tagIndex = static_cast<size_t>(payload - chunk->data) >> 4;
-        chunk->tags[tagIndex] = scopeGeneration;
+        chunk->tags[tagIndex >> 3] |= static_cast<uint8_t>(1u << (tagIndex & 7u));
         if (zero && size > 0) std::memset(payload, 0, size);
         return payload;
     }
@@ -626,16 +675,13 @@ public:
     void endAllocationScope() {
         scopeActive = false;
         scopeOwner = nullptr;
-        ++scopeGeneration;
-        if (scopeGeneration == 0) {
-            for (ScopeChunk& chunk : scopeChunks) {
-                if (chunk.tags && chunk.capacity > 0) {
-                    std::memset(chunk.tags, 0, chunk.capacity / 16u);
-                }
+        for (ScopeChunk& chunk : scopeChunks) {
+            if (chunk.tags && chunk.used > 0) {
+                size_t slots = chunk.used >> 4;
+                std::memset(chunk.tags, 0, (slots + 7u) / 8u);
             }
-            scopeGeneration = 1;
+            chunk.used = 0;
         }
-        for (ScopeChunk& chunk : scopeChunks) chunk.used = 0;
         scopeChunkCursor = 0;
         scopeFastUsed = 0;
         if (!scopeChunks.empty()) {
@@ -810,9 +856,7 @@ public:
             return;
                 }
                 if (magic == 0x4D415053) { // "MAPS" JITMap: trace occupied keys/values or a forwarding pointer
-                    constexpr uint32_t kMapRefFlag = 0x40000000u;
                     if (payloadSize >= kMapEntriesOffset + sizeof(void*)) {
-                        if ((*reinterpret_cast<const uint32_t*>(payload + 4) & kMapRefFlag) == 0) return;
                         int64_t capacity = *reinterpret_cast<const int64_t*>(payload + 8);
                         int64_t size = *reinterpret_cast<const int64_t*>(payload + 16);
                         if (size < 0) {
@@ -923,8 +967,18 @@ public:
             GCHeader* next = current->next;
             if (current->marked()) {
                 current->setMarked(false);
-                current->next = keptYoung;
-                keptYoung = current;
+                if (current->aged()) {
+                    current->setYoung(false);
+                    current->next = oldList;
+                    oldList = current;
+                    youngObjects--;
+                    youngBytes -= current->size();
+                    if (payloadMayContainReferences(current)) oldContainers.push_back(current);
+                } else {
+                    current->setAge(true);
+                    current->next = keptYoung;
+                    keptYoung = current;
+                }
             } else {
                 youngObjects--;
                 youngBytes -= current->size();
@@ -972,7 +1026,7 @@ public:
      */
     void collectWithPreciseRoots(bool full, const uintptr_t* regs = nullptr, size_t regCount = 0) {
         nevaarize::ResourceBudget::instance().refreshIfDue();
-        byteBudget = normalizeByteBudget(nevaarize::memoryBudgetBytes());
+        syncByteBudget();
         if (isGCLocked()) return;
         collectCount++;
         markWorklist.clear();
@@ -996,12 +1050,15 @@ public:
         allocsSinceCollect = 0;
         bytesSinceCollect = 0;
         deferredGcRequested = false;
+        const bool adaptive = adaptiveThresholdsActive(byteBudget);
+        const size_t allocFloor = adaptive ? INITIAL_ALLOC_THRESHOLD : LARGE_ALLOC_THRESHOLD;
+        const size_t byteFloor = adaptive ? INITIAL_BYTE_THRESHOLD : LARGE_BYTE_THRESHOLD;
         size_t adaptiveAlloc = liveObjects > (std::numeric_limits<size_t>::max() / 2)
             ? std::numeric_limits<size_t>::max() : liveObjects * 2;
         size_t adaptiveBytes = liveBytes > (std::numeric_limits<size_t>::max() / 2)
             ? std::numeric_limits<size_t>::max() : liveBytes * 2;
-        allocLimit = adaptiveAlloc > INITIAL_ALLOC_THRESHOLD ? adaptiveAlloc : INITIAL_ALLOC_THRESHOLD;
-        byteLimit = adaptiveBytes > INITIAL_BYTE_THRESHOLD ? adaptiveBytes : INITIAL_BYTE_THRESHOLD;
+        allocLimit = adaptiveAlloc > allocFloor ? adaptiveAlloc : allocFloor;
+        byteLimit = adaptiveBytes > byteFloor ? adaptiveBytes : byteFloor;
         nvaSafepointFlag = 0;
         verifyCollectInvariantsOrAbort();
     }
@@ -1022,6 +1079,7 @@ public:
 
     bool shouldCollectAtSafepoint() const {
         if (scopeActive || isGCLocked() || nvaGcRuntimeGuardDepth != 0) return false;
+        if (forceFullGcAtSafepoint) return true;
 #ifdef NEVAARIZE_STRESS_GC
         if (allocsSinceCollect >= 2) return true;
         if (byteBudget != std::numeric_limits<size_t>::max()) {
@@ -1031,6 +1089,7 @@ public:
         }
         return false;
 #else
+        if (byteBudget == std::numeric_limits<size_t>::max()) return false;
         if (bytesSinceCollect >= byteLimit || allocsSinceCollect >= allocLimit) return true;
         {
             size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
@@ -1043,7 +1102,9 @@ public:
 
     void safepoint(const uintptr_t* regs, size_t regCount) {
         if (!shouldCollectAtSafepoint()) return;
-        bool full = (minorsSinceFull + 1 >= MINOR_COLLECTIONS_PER_FULL);
+        const bool forced = forceFullGcAtSafepoint;
+        forceFullGcAtSafepoint = false;
+        bool full = forced || (minorsSinceFull + 1 >= MINOR_COLLECTIONS_PER_FULL);
         if (byteBudget != std::numeric_limits<size_t>::max()) {
             size_t remaining = byteBudget > liveBytes ? byteBudget - liveBytes : 0;
             if (remaining == 0 || liveBytes >= byteBudget / 4 ||
@@ -1143,9 +1204,18 @@ public:
         if (!verifyEnabled) return;
         std::string error;
         if (!verifyInvariants(error)) {
-            std::fputs("[Nevaarize GC] invariant violation: ", stderr);
-            std::fputs(error.c_str(), stderr);
-            std::fputc('\n', stderr);
+            constexpr const char prefix[] = "[Nevaarize GC] invariant violation: ";
+            const char* parts[] = {prefix, error.c_str(), "\n"};
+            for (const char* part : parts) {
+                size_t length = std::strlen(part);
+                size_t offset = 0;
+                while (offset < length) {
+                    ssize_t n = ::write(2, part + offset, length - offset);
+                    if (n > 0) offset += static_cast<size_t>(n);
+                    else if (n < 0 && errno == EINTR) continue;
+                    else break;
+                }
+            }
             std::abort();
         }
     }
@@ -1165,7 +1235,13 @@ public:
         scopeActive = true;
         scopeOwner = ownerRbp;
         scopeChunkCursor = 0;
-        for (ScopeChunk& chunk : scopeChunks) chunk.used = 0;
+        for (ScopeChunk& chunk : scopeChunks) {
+            if (chunk.tags && chunk.used > 0) {
+                size_t slots = chunk.used >> 4;
+                std::memset(chunk.tags, 0, (slots + 7u) / 8u);
+            }
+            chunk.used = 0;
+        }
         scopeFastUsed = 0;
         if (!scopeChunks.empty()) {
             scopeFastBase = scopeChunks[0].data;
@@ -1180,6 +1256,15 @@ public:
     }
 
 private:
+    static bool adaptiveThresholdsActive(size_t budget) {
+        return budget != std::numeric_limits<size_t>::max() && budget <= (64ULL << 20);
+    }
+
+    void syncByteBudget() {
+        byteBudget = normalizeByteBudget(nevaarize::memoryBudgetBytes());
+        budgetInitialized = true;
+    }
+
     template <bool ZeroPayload>
     void* allocateDeferredImpl(size_t size) {
         if (size >= static_cast<size_t>(GCHeader::AGE_BIT)) return nullptr;
@@ -1187,10 +1272,10 @@ private:
 #if defined(DEBUG)
         if (gcDebugShouldFailAllocation()) return nullptr;
 #endif
+        if (!budgetInitialized && totalAllocated + size >= (16ULL << 20)) syncByteBudget();
         if (--budgetRefreshCountdown == 0) {
             budgetRefreshCountdown = 1024;
-            nevaarize::ResourceBudget::instance().refreshIfDue();
-            byteBudget = normalizeByteBudget(nevaarize::memoryBudgetBytes());
+            if (budgetInitialized) syncByteBudget();
         }
         size_t totalSize = sizeof(GCHeader) + size;
         if (liveBytes >= byteBudget) {
@@ -1252,6 +1337,7 @@ private:
             }
         }
 #else
+        if (byteBudget == std::numeric_limits<size_t>::max()) return;
         if (allocsSinceCollect >= allocLimit || bytesSinceCollect >= byteLimit) {
             requestSafepoint(allocationSize);
             return;
@@ -1286,6 +1372,11 @@ private:
                 arenaUsed += classSize;
                 fromArena = true;
                 return ptr;
+            }
+            if (!arenaBase && !arenaUnavailable && poolMallocCount < 64) {
+                ++poolMallocCount;
+                fromArena = false;
+                return std::malloc(classSize);
             }
             ensureArena();
             if (arenaBase && arenaUsed + classSize <= ARENA_BYTES) {
@@ -1505,9 +1596,9 @@ private:
         if (scopeActive) {
             if (scopeFastBase && addr >= reinterpret_cast<uintptr_t>(scopeFastBase)) {
                 uintptr_t off = addr - reinterpret_cast<uintptr_t>(scopeFastBase);
-                if (off < scopeFastUsed && (off & 15u) == 0 &&
-                    scopeFastTags[off >> 4] == scopeGeneration) {
-                    return true;
+                if (off < scopeFastUsed && (off & 15u) == 0) {
+                    size_t slot = static_cast<size_t>(off >> 4);
+                    if ((scopeFastTags[slot >> 3] & static_cast<uint8_t>(1u << (slot & 7u))) != 0) return true;
                 }
             }
             if (scopeChunks.size() > 1) {
@@ -1515,9 +1606,9 @@ private:
                     const ScopeChunk& chunk = scopeChunks[si];
                     if (!chunk.data || addr < reinterpret_cast<uintptr_t>(chunk.data)) continue;
                     uintptr_t off = addr - reinterpret_cast<uintptr_t>(chunk.data);
-                    if (off < chunk.used && (off & 15u) == 0 && chunk.tags &&
-                        chunk.tags[off >> 4] == scopeGeneration) {
-                        return true;
+                    if (off < chunk.used && (off & 15u) == 0 && chunk.tags) {
+                        size_t slot = static_cast<size_t>(off >> 4);
+                        if ((chunk.tags[slot >> 3] & static_cast<uint8_t>(1u << (slot & 7u))) != 0) return true;
                     }
                 }
             }
@@ -1560,6 +1651,7 @@ private:
     size_t minorsSinceFull = 0;
     bool markingYoungOnly = false;
     bool deferredGcRequested = false;
+    bool forceFullGcAtSafepoint = false;
     static constexpr size_t MINOR_COLLECTIONS_PER_FULL = 8;
     std::vector<void**> roots;
     std::vector<GCHeader*> markWorklist;
@@ -1578,10 +1670,12 @@ private:
     size_t tableSize;
     size_t tableLoadLimit;
     size_t byteBudget = 0;
+    bool budgetInitialized = false;
     size_t budgetRefreshCountdown = 1024;
     uint8_t* arenaBase;
     uint8_t* arenaBitmap;
     size_t arenaUsed;
+    size_t poolMallocCount = 0;
     bool arenaUnavailable;
     struct ScopeChunk {
         uint8_t* data = nullptr;
@@ -1591,7 +1685,6 @@ private:
     };
     std::vector<ScopeChunk> scopeChunks;
     size_t scopeChunkCursor = 0;
-    uint8_t scopeGeneration = 1;
     void* scopeOwner = nullptr;
     bool scopeActive = false;
     uint8_t* scopeFastBase = nullptr;

@@ -8,6 +8,7 @@
  */
 
 #include "ai.hpp"
+#include "random_seed.hpp"
 #include "runtime.hpp"
 #include "path_util.hpp"
 #include "console.hpp"
@@ -205,8 +206,7 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
         if (args.empty()) return Value::fromArray({});
         size_t n = static_cast<size_t>(args[0].asDouble());
         
-        static std::random_device rd;
-        static std::mt19937 gen(rd());
+        static std::mt19937 gen(nevaarize::randomSeed());
         std::normal_distribution<float> dis(0.0f, 1.0f);
         
         std::vector<Value> arr;
@@ -225,8 +225,7 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
         if (args.size() >= 2) minVal = static_cast<float>(args[1].asDouble());
         if (args.size() >= 3) maxVal = static_cast<float>(args[2].asDouble());
         
-        static std::random_device rd;
-        static std::mt19937 gen(rd());
+        static std::mt19937 gen(nevaarize::randomSeed());
         std::uniform_real_distribution<float> dis(minVal, maxVal);
         
         std::vector<Value> arr;
@@ -570,8 +569,7 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
         auto x = ai_internal::toFloatVector(args[0]);
         float p = (args.size() > 1) ? static_cast<float>(args[1].asDouble()) : 0.5f;
         
-        static std::random_device rd;
-        static std::mt19937 gen(rd());
+        static std::mt19937 gen(nevaarize::randomSeed());
         std::bernoulli_distribution drop(p);
         
         float scale = 1.0f / (1.0f - p);
@@ -696,8 +694,7 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
         
         float std = std::sqrt(2.0f / (fanIn + fanOut));
         
-        static std::random_device rd;
-        static std::mt19937 gen(rd());
+        static std::mt19937 gen(nevaarize::randomSeed());
         std::normal_distribution<float> dis(0.0f, std);
         
         std::vector<Value> arr;
@@ -721,8 +718,7 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
         
         float std = std::sqrt(2.0f / fanIn);
         
-        static std::random_device rd;
-        static std::mt19937 gen(rd());
+        static std::mt19937 gen(nevaarize::randomSeed());
         std::normal_distribution<float> dis(0.0f, std);
         
         std::vector<Value> arr;
@@ -793,8 +789,7 @@ std::unordered_map<std::string, NativeFunction> getAILibrary() {
         ai_internal::stableSoftmax(probs.data(), logits.data(), logits.size());
 
         // Weighted random sampling
-        static std::random_device rd;
-        static std::mt19937 gen(rd());
+        static std::mt19937 gen(nevaarize::randomSeed());
         std::uniform_real_distribution<float> dis(0.0f, 1.0f);
         float r = dis(gen);
 

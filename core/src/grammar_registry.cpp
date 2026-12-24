@@ -6,6 +6,7 @@
  */
 
 #include "grammar.hpp"
+#include "ascii_ctype.hpp"
 #include <algorithm>
 #include <cctype>
 
@@ -16,7 +17,7 @@ namespace {
 std::string toLowerAscii(const std::string& value) {
     std::string lowered = value;
     std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                   [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
     return lowered;
 }
 

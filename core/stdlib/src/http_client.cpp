@@ -1,5 +1,6 @@
 #include "http_client.hpp"
 #include "http_client_pool.hpp"
+#include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include "resolver.hpp"
 #include "runtime_policy.hpp"
@@ -34,7 +35,7 @@ int remainingTimeoutMs(int64_t deadlineMs) {
 }
 
 bool isTokenChar(unsigned char ch) {
-    if (std::isalnum(ch)) return true;
+    if (nevaarize::ascii::isAlnum(ch)) return true;
     switch (ch) {
         case '!': case '#': case '$': case '%': case '&': case '\'': case '*':
         case '+': case '-': case '.': case '^': case '_': case '`': case '|': case '~':
@@ -63,7 +64,7 @@ bool hasInvalidHeaderValue(const std::string& value) {
 
 std::string lowerAscii(std::string value) {
     for (char& ch : value) {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        ch = static_cast<char>(nevaarize::ascii::toLower(static_cast<unsigned char>(ch)));
     }
     return value;
 }
@@ -165,12 +166,15 @@ bool parseHttpUrl(const std::string& url, ParsedUrl& out, std::string& error) {
             return false;
         }
         for (char ch : portText) {
-            if (!std::isdigit(static_cast<unsigned char>(ch))) {
+            if (!nevaarize::ascii::isDigit(static_cast<unsigned char>(ch))) {
                 error = "Invalid URL port";
                 return false;
             }
         }
-        port = std::atoi(portText.c_str());
+        int64_t parsedPort = 0;
+        if (nevaarize::parseSignedDecimal(portText, parsedPort) && parsedPort > 0 && parsedPort <= 65535) {
+            port = static_cast<int>(parsedPort);
+        }
         if (port <= 0 || port > 65535) {
             error = "URL port out of range";
             return false;
@@ -355,9 +359,9 @@ bool parseResponseHeaders(const std::string& raw, size_t headerEnd, const std::s
         ++statusPos;
     }
     if (statusPos + 3 > statusLine.size() ||
-        !std::isdigit(static_cast<unsigned char>(statusLine[statusPos])) ||
-        !std::isdigit(static_cast<unsigned char>(statusLine[statusPos + 1])) ||
-        !std::isdigit(static_cast<unsigned char>(statusLine[statusPos + 2]))) {
+        !nevaarize::ascii::isDigit(static_cast<unsigned char>(statusLine[statusPos])) ||
+        !nevaarize::ascii::isDigit(static_cast<unsigned char>(statusLine[statusPos + 1])) ||
+        !nevaarize::ascii::isDigit(static_cast<unsigned char>(statusLine[statusPos + 2]))) {
         error = "Malformed HTTP response status line";
         return false;
     }
@@ -451,7 +455,7 @@ bool parseResponseHeaders(const std::string& raw, size_t headerEnd, const std::s
         return false;
     }
     std::string upperMethod = method;
-    for (char& ch : upperMethod) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    for (char& ch : upperMethod) ch = static_cast<char>(nevaarize::ascii::toUpper(static_cast<unsigned char>(ch)));
     if (upperMethod == "HEAD" || response.statusCode == 204 || response.statusCode == 304) {
         mode = ResponseBodyMode::NoBody;
     } else if (meta.chunked) {
