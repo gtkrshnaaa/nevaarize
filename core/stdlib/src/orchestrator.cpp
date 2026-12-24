@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -33,6 +34,22 @@ constexpr int64_t kPostKillWaitMs = 5000;
 
 bool containsNul(const std::string& value) {
     return value.find('\0') != std::string::npos;
+}
+
+bool externalExecutionAllowed() {
+    const char* value = std::getenv("NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL");
+    return value != nullptr && value[0] == '1' && value[1] == '\0';
+}
+
+bool programIsSelfExecutable(const std::string& program) {
+    if (program == "/proc/self/exe") return true;
+    struct stat selfStat{};
+    if (::stat("/proc/self/exe", &selfStat) != 0) return false;
+    struct stat programStat{};
+    if (::stat(program.c_str(), &programStat) != 0) return false;
+    return S_ISREG(programStat.st_mode) &&
+           programStat.st_dev == selfStat.st_dev &&
+           programStat.st_ino == selfStat.st_ino;
 }
 
 void closeFd(int& fd) {
@@ -167,6 +184,7 @@ int64_t OrchestratorRuntime::create(const std::string& program,
     }
     auto& harness = HarnessRuntime::instance();
     if (!harness.hasCapability(CAP_FS_READ) || !harness.hasCapability(CAP_FS_WRITE)) return -1;
+    if (!programIsSelfExecutable(program) && !externalExecutionAllowed()) return -1;
     auto job = std::make_shared<JobEntry>();
     job->program = program;
     job->args = args;

@@ -14,6 +14,7 @@ Process spawning derives from the monotonic capability mask managed by `harness.
 - `setCwd` requires filesystem read (`1`).
 - `setEnv` requires environment (`8`).
 - `setCapabilities(handle, mask)` assigns an unstarted job a child capability mask. The effective mask is `mask & parentMask`; parent bits cannot be granted to a child, and the child cannot raise its inherited mask.
+- By default `create` accepts only the current Nevaarize executable (`/proc/self/exe` or an equivalent path) so untrusted job paths stay inside the Nevaarize runtime capability gate. Launching any other external executable requires the explicit `NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1` opt-in. This opt-in is unsandboxed: external binaries ignore Nevaarize capability masks and retain the parent UID and OS permissions.
 
 Denied capabilities return `-1` from `create` or `0` from configuration/start methods without spawning a child. Child environments are scrubbed: only `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, explicit job overrides, and the effective `NEVAARIZE_CAPABILITY_MASK` are passed. Parent secrets are not inherited unless explicitly set for the job, and `NEVAARIZE_CAPABILITY_MASK` is reserved. Child startup applies `PR_SET_NO_NEW_PRIVS`, disables dumpability, sets `umask 077`, zeroes core dumps, applies bounded `RLIMIT_NOFILE`, `RLIMIT_FSIZE`, `RLIMIT_CPU`, `RLIMIT_AS`, and `RLIMIT_NPROC`, closes extra file descriptors, and runs in its own process group. Children still run with the same user and permissions as the parent process. The module does not create namespaces, change UIDs, or provide filesystem chroot isolation; use capability reduction, outer systemd or container boundaries, cgroups v2, Linux namespaces, and least-privilege OS users when untrusted workloads are involved. Child stdin is connected to `/dev/null`.
 
@@ -51,7 +52,7 @@ Binds a cancellation token created by `sync.cancelCreate()` to an unfinished job
 
 ### `orch.start(handle)`
 
-Starts a created job. The child receives blocking stdout and stderr pipes, the scrubbed environment plus explicit overrides, configured working directory, effective capability mask, `PR_SET_NO_NEW_PRIVS`, disabled dumpability, `umask 077`, zero core dump limit, bounded rlimits, closed extra descriptors, its own process group, stdin connected to `/dev/null`, and nonblocking parent-side output readers. Executable lookup uses the child's effective `PATH` override or the parent `PATH` when the program contains no slash. Missing or non-executable programs exit with code `127`; working-directory or stdio setup failure exits with code `126`. Returns `1` on success or `0` on invalid state, denied capability, already cancelled token, or pipe/fork failure.
+Starts a created job. The child receives blocking stdout and stderr pipes, the scrubbed environment plus explicit overrides, configured working directory, effective capability mask, `PR_SET_NO_NEW_PRIVS`, disabled dumpability, `umask 077`, zero core dump limit, bounded rlimits, closed extra descriptors, its own process group, stdin connected to `/dev/null`, and nonblocking parent-side output readers. Executable lookup uses the child's effective `PATH` override or the parent `PATH` when the program contains no slash. External programs require `NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1` and remain unsandboxed by capability masks. Missing or non-executable programs exit with code `127`; working-directory or stdio setup failure exits with code `126`. Returns `1` on success or `0` on invalid state, denied capability, already cancelled token, or pipe/fork failure.
 
 ### `orch.status(handle)`
 
@@ -132,6 +133,7 @@ Job caps derive from the shared realtime resource budget, so CPU pressure can ti
 | Variable | Purpose | Default |
 |:---|:---|:---|
 | `NEVAARIZE_ORCHESTRATOR_MAX_JOBS` | Maximum open job handles (`0` unlimited except handle cap) | derived `8..256` from CPU budget |
+| `NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL` | Explicit opt-in for unsandboxed external executables outside the Nevaarize self executable; `1` allows, any other value denies | Disabled (`0`) |
 | `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES` | Per-stream captured output ceiling; non-positive restores default | `1048576` |
 | `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS` | Default per-job execution timeout (`0` disabled, negative treated as `0`) | `0` |
 | `NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS` | Default cancel grace before `SIGKILL`; negative restores default | `1000` |

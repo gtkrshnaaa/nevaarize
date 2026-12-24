@@ -34,6 +34,7 @@ def run_parity(binary: Path, name: str, script: Path, marker: str,
     for flags, mode_name in MODES:
         env = dict(os.environ)
         env.pop("NEVAARIZE_CAPABILITY_MASK", None)
+        env.pop("NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", None)
         if env_extra:
             env.update(env_extra)
         try:
@@ -121,19 +122,30 @@ def main() -> int:
         "orchestrator scrubs env, applies per-job mask, and enforces rlimits",
         sandbox / "orchestratorProbe.nva",
         "[PASS] orchestratorSandboxProbe",
+        {"NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL": "1"},
     )
     run_parity(
         binary,
         "orchestrator child cannot raise inherited capability mask",
         ROOT / "tests" / "orchestrator" / "fixtures" / "capabilities.nva",
         "[PASS] orchestrator-capabilities-done",
+        {"NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL": "1"},
     )
     run_parity(
         binary,
         "orchestrator per-job mask cannot exceed parent startup mask",
         sandbox / "subsetMask.nva",
         "[PASS] subsetMask",
-        {"NEVAARIZE_CAPABILITY_MASK": "3"},
+        {
+            "NEVAARIZE_CAPABILITY_MASK": "3",
+            "NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL": "1",
+        },
+    )
+    run_parity(
+        binary,
+        "orchestrator blocks external executables unless explicitly opted in",
+        sandbox / "orchestratorBoundary.nva",
+        "[PASS] orchestratorExternalBoundary",
     )
     run_parity(
         binary,

@@ -83,6 +83,7 @@ Capacity defaults are derived in realtime by a shared `ResourceBudget` from the 
 | `NEVAARIZE_HARNESS_MAX_LINE_BYTES` | Harness line frame limit | Derived `64 KiB..16 MiB` from memory headroom (`0` unlimited) |
 | `NEVAARIZE_HARNESS_MAX_JOBS` | Initial concurrent job cap | Derived `8..256` from CPU budget (`0` unlimited) |
 | `NEVAARIZE_ORCHESTRATOR_MAX_JOBS` | Open orchestrator job handle cap (`0` unlimited except handle cap) | Derived `8..256` from CPU budget |
+| `NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL` | Explicit opt-in for unsandboxed external executables outside `/proc/self/exe`; only `1` allows | Disabled (`0`) |
 | `NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES` | Per-stream captured output ceiling; non-positive restores default | `1048576` |
 | `NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS` | Default per-job orchestrator execution timeout (`0` disabled) | `0` |
 | `NEVAARIZE_ORCHESTRATOR_SHUTDOWN_GRACE_MS` | Default graceful cancel grace before forced kill | `1000` |

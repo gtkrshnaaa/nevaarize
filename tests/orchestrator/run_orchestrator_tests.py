@@ -36,6 +36,7 @@ FIXTURES = (
 def run_command(binary: Path, args: list[str], env_extra: dict[str, str] | None,
                 timeout: int = 30) -> tuple[int, str, str]:
     env = dict(os.environ)
+    env.setdefault("NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL", "1")
     if env_extra:
         env.update(env_extra)
     proc = subprocess.run(

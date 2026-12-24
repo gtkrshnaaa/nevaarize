@@ -1,0 +1,22 @@
+import stdlib orchestrator as orch
+
+blocked = orch.create("/bin/sh", ["-c", "exit 0"])
+job = orch.create("/proc/self/exe", ["tests/sandbox/childCapabilityProbe.nva"])
+mask = -1
+state = "invalid"
+code = -1
+out = ""
+if (job > 0) {
+    mask = orch.setCapabilities(job, 1)
+    orch.start(job)
+    st = orch.wait(job, 5000)
+    state = st["state"]
+    code = st["exitCode"]
+    out = orch.readStdout(job, -1)
+    orch.close(job)
+}
+if (blocked == -1 and job > 0 and mask == 1 and state == "exited" and code == 0 and out == "[PASS] childCapabilityProbe\n") {
+    print("[PASS] orchestratorExternalBoundary")
+} else {
+    print("[FAIL] orchestratorExternalBoundary", blocked, job, mask, state, code, out)
+}
