@@ -1,4 +1,7 @@
 import stdlib orchestrator as orch
+import stdlib system as sys
+import stdlib harness as hm
+import stdlib time as tm
 
 function check(ok, label) {
     if (ok) {
@@ -152,4 +155,58 @@ check(orch.wait(999999, 0)["state"] == "invalid" and orch.cancel(999999, 0)["sta
 check(orch.readStdout(999999, -1) == "" and orch.readStderr(999999, -1) == "", "core-invalid-read")
 check(orch.signal(999999, 15) == 0 and orch.signal(0, 0) == 0, "core-invalid-signal")
 check(orch.close(999999) == 0, "core-invalid-close")
+
+h = orch.create("/bin/sh", ["-c", "head -c 700000 /dev/zero; printf 'RC=%s' \"$?\""])
+check(orch.setMaxOutputBytes(h, 1000000) == 1, "core-stdio-ext-limit")
+orch.start(h)
+st = orch.wait(h, 5000)
+out = orch.readStdout(h, -1)
+err = orch.readStderr(h, -1)
+check(st["state"] == "exited" and st["exitCode"] == 0, "core-stdio-ext-exit")
+check(st["stdoutBytes"] == 700004 and len(out) == 700004, "core-stdio-ext-bytes")
+check(st["outputTruncated"] == false and st["outputDroppedBytes"] == 0 and err == "", "core-stdio-ext-integrity")
+orch.close(h)
+
+h = orch.create("/bin/sh", ["-c", "head -c 700000 /dev/zero >&2; printf 'ER=%s' \"$?\" >&2"])
+check(orch.setMaxOutputBytes(h, 1000000) == 1, "core-stdio-err-limit")
+orch.start(h)
+st = orch.wait(h, 5000)
+err = orch.readStderr(h, -1)
+check(st["state"] == "exited" and st["exitCode"] == 0, "core-stdio-err-exit")
+check(st["stderrBytes"] == 700004 and len(err) == 700004, "core-stdio-err-bytes")
+check(st["outputTruncated"] == false and st["outputDroppedBytes"] == 0, "core-stdio-err-integrity")
+orch.close(h)
+
+h = orch.create("/proc/self/exe", ["tests/orchestrator/fixtures/worker_writer.nva"])
+orch.start(h)
+st = orch.wait(h, 5000)
+out = orch.readStdout(h, -1)
+check(st["state"] == "exited" and st["exitCode"] == 0, "core-stdio-nva-exit")
+check(st["stdoutBytes"] == 740000 and len(out) == 740000, "core-stdio-nva-bytes")
+check(st["outputTruncated"] == false and st["outputDroppedBytes"] == 0, "core-stdio-nva-integrity")
+orch.close(h)
+
+proc = sys.runProcess("/bin/sh", ["-c", "head -c 700000 /dev/zero"], "", 5000)
+check(proc["exitCode"] == 0 and len(proc["stdout"]) == 700000 and proc["stderr"] == "", "core-runprocess-fast-writer")
+
+worker = hm.runWorker("tests/orchestrator/fixtures/worker_writer.nva", "", 5000)
+check(worker["exitCode"] == 0 and len(worker["stdout"]) == 740000 and worker["stderr"] == "", "core-runworker-fast-writer")
+
+a = orch.create("python3", ["tests/orchestrator/fixtures/starve_writer.py"])
+b = orch.create("/bin/sh", ["-c", "sleep 1"])
+orch.start(a)
+orch.start(b)
+t0 = tm.millis()
+sb = orch.wait(b, 3000)
+waitMs = tm.millis() - t0
+sa = orch.status(a)
+out = orch.readStdout(a, -1)
+check(sb["state"] == "exited" and sb["exitCode"] == 0, "core-concurrent-b-exit")
+check(sa["state"] == "exited" and sa["elapsedMs"] < 800, "core-concurrent-a-not-starved")
+check(sa["stdoutBytes"] == 524293 and len(out) == 524293, "core-concurrent-a-bytes")
+check(sa["outputTruncated"] == false and sa["outputDroppedBytes"] == 0, "core-concurrent-a-integrity")
+check(waitMs >= 800 and waitMs < 3000, "core-concurrent-wait-window")
+orch.close(a)
+orch.close(b)
+
 print("[PASS] orchestrator-core-done")

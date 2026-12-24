@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cerrno>
+#include <poll.h>
 #include <unistd.h>
 #include <string>
 #include "numeric_text.hpp"
@@ -41,6 +42,13 @@ public:
                     continue;
                 }
                 if (written < 0 && errno == EINTR) continue;
+                if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                    pollfd pfd{fd_, POLLOUT, 0};
+                    int ready = ::poll(&pfd, 1, -1);
+                    if (ready < 0 && errno == EINTR) continue;
+                    if (ready < 0) break;
+                    continue;
+                }
                 break;
             }
         }

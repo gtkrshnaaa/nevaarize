@@ -293,8 +293,8 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
 
     int outPipe[2] = {-1, -1};
     int errPipe[2] = {-1, -1};
-    if (::pipe2(outPipe, O_CLOEXEC | O_NONBLOCK) != 0) return 0;
-    if (::pipe2(errPipe, O_CLOEXEC | O_NONBLOCK) != 0) {
+    if (::pipe2(outPipe, O_CLOEXEC) != 0) return 0;
+    if (::pipe2(errPipe, O_CLOEXEC) != 0) {
         closeFd(outPipe[0]); closeFd(outPipe[1]);
         return 0;
     }
@@ -373,6 +373,7 @@ OrchestratorStatus OrchestratorRuntime::cancel(int64_t handle, int64_t graceMs) 
         if (boundMs < grace) boundMs = grace;
         auto waitStart = std::chrono::steady_clock::now();
         while (!job->finished) {
+            pumpPeers(handle);
             pumpLocked(*job);
             if (job->finished) break;
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(

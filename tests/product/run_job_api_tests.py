@@ -20,6 +20,8 @@ SERVICE = ROOT / "services" / "jobApi" / "service.nva"
 TOKEN = "test-token-176-strong-api"
 SLOW_SCRIPT = 'import stdlib time as t\nt.sleep(1500)\nprint("slow-finished")\n'
 HELLO_SCRIPT = 'print("hello-from-job")\n'
+BURST_LINE = "0123456789abcdefghijklmnopqrstuvwxyz\n"
+BURST_SCRIPT = 'for (i in Range(0, 5000)) {\n    print("0123456789abcdefghijklmnopqrstuvwxyz")\n}\n'
 
 passed = 0
 total = 0
@@ -295,6 +297,18 @@ def main() -> int:
             succeeded = wait_job(port, hello_id, ("succeeded",), timeout=5.0)
             check(succeeded.get("state") == "succeeded" and succeeded.get("stdout") == "hello-from-job\n" and succeeded.get("exitCode") == 0,
                   "worker executes script with cap mask 0 and captures stdout", str(succeeded)[:300])
+
+            status, _, body = http_call(
+                port, "POST", "/v1/jobs",
+                body=json.dumps({"script": BURST_SCRIPT, "timeoutMs": 8000}),
+            )
+            submitted = parse_json(body)
+            burst_id = submitted.get("id", "")
+            check(status == 202 and burst_id.startswith("job-"), "submit burst-output job", body[:300])
+            burst = wait_job(port, burst_id, ("succeeded", "failed"), timeout=8.0)
+            expected_burst = BURST_LINE * 5000
+            check(burst.get("state") == "succeeded" and burst.get("stdout") == expected_burst and len(burst.get("stdout", "")) == 185000,
+                  "job API preserves burst output across pipe capacity without silent loss", f"state={burst.get('state')} bytes={len(burst.get('stdout', ''))} error={burst.get('error', '')}")
 
             status, _, body = http_call(
                 port, "POST", "/v1/jobs",

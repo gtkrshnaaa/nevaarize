@@ -207,9 +207,30 @@ void OrchestratorRuntime::pumpLocked(JobEntry& job) {
     }
 }
 
+void OrchestratorRuntime::pumpPeers(int64_t excludeHandle) {
+    std::vector<std::shared_ptr<JobEntry>> entries;
+    {
+        std::lock_guard<std::mutex> lock(jobsMutex);
+        entries.reserve(jobs.size());
+        for (const auto& item : jobs) {
+            if (item.first != excludeHandle) entries.push_back(item.second);
+        }
+    }
+    std::sort(entries.begin(), entries.end(),
+              [](const std::shared_ptr<JobEntry>& left,
+                 const std::shared_ptr<JobEntry>& right) {
+                  return left->handle < right->handle;
+              });
+    for (const auto& job : entries) {
+        std::unique_lock<std::mutex> lock(job->mutex, std::try_to_lock);
+        if (lock.owns_lock()) pumpLocked(*job);
+    }
+}
+
 OrchestratorStatus OrchestratorRuntime::status(int64_t handle) {
     auto job = lookup(handle);
     if (!job) return invalidStatus(handle, "invalid handle");
+    pumpPeers(handle);
     std::lock_guard<std::mutex> lock(job->mutex);
     pumpLocked(*job);
     return snapshotLocked(*job);
@@ -218,10 +239,11 @@ OrchestratorStatus OrchestratorRuntime::status(int64_t handle) {
 OrchestratorStatus OrchestratorRuntime::wait(int64_t handle, int64_t timeoutMs) {
     auto job = lookup(handle);
     if (!job) return invalidStatus(handle, "invalid handle");
-    std::lock_guard<std::mutex> lock(job->mutex);
     bool infinite = timeoutMs < 0;
     auto waitStart = std::chrono::steady_clock::now();
     for (;;) {
+        pumpPeers(handle);
+        std::lock_guard<std::mutex> lock(job->mutex);
         pumpLocked(*job);
         if (job->finished) return snapshotLocked(*job);
         if (timeoutMs == 0) return snapshotLocked(*job);

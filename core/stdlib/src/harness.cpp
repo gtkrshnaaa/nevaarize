@@ -15,6 +15,7 @@
 #include <cstring>
 #include <csignal>
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -291,6 +292,13 @@ NEVAARIZE_HOT_CODE int HarnessRuntime::writeAll(int fd, const char* data, size_t
             continue;
         }
         if (n < 0 && errno == EINTR) continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            pollfd pfd{fd, POLLOUT, 0};
+            int ready = ::poll(&pfd, 1, -1);
+            if (ready < 0 && errno == EINTR) continue;
+            if (ready < 0) return -1;
+            continue;
+        }
         return -1;
     }
     return 0;

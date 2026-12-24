@@ -125,6 +125,7 @@ private:
     OrchestratorRuntime();
     std::shared_ptr<JobEntry> lookup(int64_t handle) const;
     void pumpLocked(JobEntry& job);
+    void pumpPeers(int64_t excludeHandle);
     void drainAvailableLocked(JobEntry& job);
     void drainFdLocked(JobEntry& job, int& fd, std::string& buffer,
                        int64_t& totalBytes);
