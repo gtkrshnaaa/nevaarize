@@ -19,7 +19,7 @@ Denied capabilities return `-1` from `create` or `0` from configuration/start me
 
 ## Job Lifecycle
 
-Jobs use integer handles allocated in creation order. A job starts in `created`, transitions to `running` on `start`, and finishes in `exited`, `signaled`, `timedout`, or `cancelled`. Calling `status`, `wait`, `cancel`, `readStdout`, `readStderr`, or `close` pumps child pipes, checks expiration, applies bound cancellation tokens, and reaps exited children. No background polling thread is created.
+Jobs use integer handles allocated in creation order. A job starts in `created`, transitions to `running` on `start`, and finishes in `exited`, `signaled`, `timedout`, or `cancelled`. Child stdout and stderr pipes remain blocking for the child so external programs and Nevaarize workers never receive unexpected `EAGAIN` on normal writes. The parent drains descriptors nonblocking and `wait`, `status`, and `cancel` pump active peer jobs so a full pipe on one job cannot starve another. Calling `status`, `wait`, `cancel`, `readStdout`, `readStderr`, or `close` pumps child pipes, checks expiration, applies bound cancellation tokens, and reaps exited children. No background polling thread is created.
 
 ### `orch.create(program, args)`
 
@@ -51,7 +51,7 @@ Binds a cancellation token created by `sync.cancelCreate()` to an unfinished job
 
 ### `orch.start(handle)`
 
-Starts a created job. The child receives the scrubbed environment plus explicit overrides, configured working directory, effective capability mask, `PR_SET_NO_NEW_PRIVS`, disabled dumpability, `umask 077`, zero core dump limit, bounded rlimits, closed extra descriptors, its own process group, stdin connected to `/dev/null`, and nonblocking stdout/stderr pipes. Executable lookup uses the child's effective `PATH` override or the parent `PATH` when the program contains no slash. Missing or non-executable programs exit with code `127`; working-directory or stdio setup failure exits with code `126`. Returns `1` on success or `0` on invalid state, denied capability, already cancelled token, or pipe/fork failure.
+Starts a created job. The child receives blocking stdout and stderr pipes, the scrubbed environment plus explicit overrides, configured working directory, effective capability mask, `PR_SET_NO_NEW_PRIVS`, disabled dumpability, `umask 077`, zero core dump limit, bounded rlimits, closed extra descriptors, its own process group, stdin connected to `/dev/null`, and nonblocking parent-side output readers. Executable lookup uses the child's effective `PATH` override or the parent `PATH` when the program contains no slash. Missing or non-executable programs exit with code `127`; working-directory or stdio setup failure exits with code `126`. Returns `1` on success or `0` on invalid state, denied capability, already cancelled token, or pipe/fork failure.
 
 ### `orch.status(handle)`
 
@@ -59,7 +59,7 @@ Returns the current status map after pumping output, reaping, timeout enforcemen
 
 ### `orch.wait(handle, timeoutMs)`
 
-Pumps and waits for the job to finish. `timeoutMs = 0` performs one immediate pump and returns the current status map; negative values wait indefinitely; positive values bound only the wait call and return `running` if the deadline passes without killing the child. Job execution timeouts are controlled by `setTimeout`. Returns the status map.
+Pumps active peer jobs and waits for the target job to finish. `timeoutMs = 0` performs one immediate pump and returns the current status map; negative values wait indefinitely; positive values bound only the wait call and return `running` if the deadline passes without killing the child. Job execution timeouts are controlled by `setTimeout`. Returns the status map.
 
 ### `orch.readStdout(handle, maxBytes)` / `orch.readStderr(handle, maxBytes)`
 
