@@ -8,6 +8,8 @@
 
 The project targets **Linux x86-64-v2 and newer** with a static release binary. The current verification baseline covers golden, negative, and torture suites across sanitizers, a syntax validator suite, an orchestrator process-supervision suite, engine stability clusters, differential execution, backend hardening, fuzzing, and 1,266 verified example programs. See the [runtime contract](docs/internals/runtime-contract.md), [engine stability contract](docs/internals/stability-contract.md), [verification status](docs/internals/testing-and-hardening-plan.md), and [production backend guide](docs/internals/backend-guide.md).
 
+> **Absolute development principles:** Every contributor and automated agent must read and obey [Nevaarize Absolute Development Principles](docs/internals/development-principles.md). These rules are absolute and must never be violated. They fix the target to Linux x86-64, freeze syntax and grammar, require first-place speed and lowest resource use, forbid external dependencies, and require the current C++ standard. Only [@gtkrshnaaa](https://github.com/gtkrshnaaa) may change that document, through a direct manual edit to the file.
+
 ---
 
 ## Quick Install
