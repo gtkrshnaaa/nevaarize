@@ -1,0 +1,54 @@
+import stdlib http as http
+import stdlib system as sys
+import stdlib time as tm
+
+function authMiddleware(req) {
+    headers = req["headers"]
+    if (headers["x-token"] != "ok") {
+        return http.Response(401, {"Content-Type": "text/plain"}, "denied")
+    }
+    return http.Next()
+}
+
+function paramsHandler(req) {
+    params = req["params"]
+    return http.Response(200, {"Content-Type": "application/json"}, {"id": params["id"], "path": req["path"]})
+}
+
+function streamHandler(req) {
+    handle = http.StreamStart(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-cache"})
+    if (handle <= 0) {
+        return http.Response(500, {"Content-Type": "text/plain"}, "stream start failed")
+    }
+    http.StreamWrite(handle, "first\n")
+    tm.sleep(150)
+    http.StreamEvent(handle, "tick", "second", "1")
+    tm.sleep(150)
+    http.StreamEnd(handle)
+    return ""
+}
+
+function cookieHandler(req) {
+    headers = req["headers"]
+    cookies = http.CookieParse(headers["cookie"])
+    serialized = http.CookieSerialize("session", "abc123", {"Path": "/", "HttpOnly": "1", "SameSite": "Lax"})
+    return http.Response(200, {"Content-Type": "text/plain", "Set-Cookie": serialized}, "cookie=" + cookies["session"])
+}
+
+function multipartHandler(req) {
+    headers = req["headers"]
+    parts = http.ParseMultipart(req["body"], headers["content-type"])
+    first = parts[0]
+    return http.Response(200, {"Content-Type": "text/plain"}, first["name"] + ":" + first["filename"] + ":" + first["data"])
+}
+
+server = http.Server(0)
+http.Use(server, authMiddleware)
+http.Route(server, "GET", "/params/:id", paramsHandler)
+http.Route(server, "GET", "/stream", streamHandler)
+http.Route(server, "GET", "/cookie", cookieHandler)
+http.Route(server, "POST", "/multipart", multipartHandler)
+port = http.ListenAsync(server)
+print(port)
+sig = sys.waitSignal(30000)
+http.Stop(server)

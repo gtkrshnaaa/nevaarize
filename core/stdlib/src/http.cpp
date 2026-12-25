@@ -32,6 +32,7 @@
 #include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include <arpa/inet.h>
 #endif
@@ -893,8 +894,31 @@ HTTPServer::HTTPServer(int port)
     , instanceId_(g_httpServerInstanceCounter.fetch_add(1, std::memory_order_relaxed))
     , running_(false) {}
 
+HTTPServer::HTTPServer(const std::string& unixPath)
+    : port_(0)
+    , serverSocket_(-1)
+    , bindAddress_()
+    , unixPath_(unixPath)
+    , maxHeaderBytes_(nevaarize::httpMaxHeaderBytesLimit())
+    , keepAliveMaxRequests_(nevaarize::httpKeepAliveMaxRequestsLimit())
+    , readTimeoutMs_(nevaarize::httpReadTimeoutMs())
+    , writeTimeoutMs_(nevaarize::httpWriteTimeoutMs())
+    , workerCount_(resolveHTTPWorkerCount())
+    , instanceId_(g_httpServerInstanceCounter.fetch_add(1, std::memory_order_relaxed))
+    , running_(false) {}
+
 HTTPServer::~HTTPServer() {
     stop();
+    if (!unixPath_.empty()) {
+        ::unlink(unixPath_.c_str());
+    }
+}
+
+void HTTPServer::use(HTTPHandler middleware) {
+    std::lock_guard<std::mutex> lock(routesMutex_);
+    auto next = std::make_shared<std::vector<HTTPHandler>>(*middlewares_);
+    next->push_back(std::move(middleware));
+    middlewares_ = std::move(next);
 }
 
 HTTPStats HTTPServer::stats() const {
@@ -1010,7 +1034,7 @@ void HTTPServer::registerStaticRoute(const std::string& method, const std::strin
 }
 
 void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
-                             ResolvedRoute& route) const {
+                             ResolvedRoute& route, HTTPRequest* requestOut) const {
     struct RouteCacheEntry {
         const HTTPServer* server = nullptr;
         uint64_t instanceId = 0;
@@ -1024,10 +1048,20 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
         HTTPHandler handler;
         uint8_t requestMask = 0;
         bool isStatic = false;
+        bool hasParams = false;
+        std::string pattern;
         std::string staticKeepAlive;
         std::string staticClose;
     };
     thread_local RouteCacheEntry cache;
+    if (requestOut) requestOut->params.clear();
+    auto applyParams = [&](const std::string& pattern, std::string_view concrete) {
+        if (!requestOut) return;
+        std::vector<std::pair<std::string, std::string>> params;
+        if (httpMatchRoutePattern(pattern, std::string(concrete), params)) {
+            requestOut->params = std::move(params);
+        }
+    };
     const uint64_t currentVersion = routeVersion_.load(std::memory_order_acquire);
     if (!(cache.server == this && cache.instanceId == instanceId_ &&
           cache.version == currentVersion &&
@@ -1036,9 +1070,12 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
         std::string methodKey(method);
         std::string pathKey(path);
         std::lock_guard<std::mutex> lock(routesMutex_);
+        cache.hasParams = false;
+        cache.pattern.clear();
         auto methodIt = routes_.find(methodKey);
         if (methodIt != routes_.end()) {
             auto pathIt = methodIt->second.find(pathKey);
+            const std::string* matchedPattern = nullptr;
             if (pathIt == methodIt->second.end()) {
                 const std::string* bestWildcard = nullptr;
                 for (const auto& routeEntry : methodIt->second) {
@@ -1055,22 +1092,42 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
                     pathIt = methodIt->second.find(*bestWildcard);
                 }
             }
+            if (pathIt == methodIt->second.end()) {
+                const std::string* paramRoute = nullptr;
+                for (const auto& routeEntry : methodIt->second) {
+                    const std::string& pattern = routeEntry.first;
+                    if (pattern.find(':') == std::string::npos) continue;
+                    std::vector<std::pair<std::string, std::string>> ignored;
+                    if (httpMatchRoutePattern(pattern, pathKey, ignored)) {
+                        paramRoute = &pattern;
+                        break;
+                    }
+                }
+                if (paramRoute) {
+                    pathIt = methodIt->second.find(*paramRoute);
+                    matchedPattern = paramRoute;
+                }
+            }
             if (pathIt != methodIt->second.end()) {
                 cache.handler = pathIt->second.handler;
                 cache.requestMask = pathIt->second.requestFieldMask;
                 cache.isStatic = pathIt->second.isStatic;
                 cache.staticKeepAlive = pathIt->second.staticKeepAliveResponse;
                 cache.staticClose = pathIt->second.staticCloseResponse;
+                if (matchedPattern && matchedPattern->find(':') != std::string::npos) {
+                    cache.hasParams = true;
+                    cache.pattern = *matchedPattern;
+                }
             } else {
                 cache.handler = nullptr;
-                cache.requestMask = 0x1F;
+                cache.requestMask = 0x3F;
                 cache.isStatic = false;
                 cache.staticKeepAlive.clear();
                 cache.staticClose.clear();
             }
         } else {
             cache.handler = nullptr;
-            cache.requestMask = 0x1F;
+            cache.requestMask = 0x3F;
             cache.isStatic = false;
             cache.staticKeepAlive.clear();
             cache.staticClose.clear();
@@ -1094,6 +1151,7 @@ void HTTPServer::resolveRoute(std::string_view method, std::string_view path,
         route.handler = cache.handler ? &cache.handler : nullptr;
         route.staticKeepAliveResponse = nullptr;
         route.staticCloseResponse = nullptr;
+        if (cache.hasParams) applyParams(cache.pattern, path);
     }
 }
 
@@ -1407,7 +1465,8 @@ HTTPServer::RequestHeadResult HTTPServer::parseRequestHead(
     }
     std::string_view pathView = queryPos == std::string_view::npos
         ? target : target.substr(0, queryPos);
-    resolveRoute(methodView, pathView, routeOut);
+    req.params.clear();
+    resolveRoute(methodView, pathView, routeOut, &req);
     const bool storeHeaders = (routeOut.requestFieldMask & 8) != 0;
 
     bool haveContentLength = false;
@@ -2011,6 +2070,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
     if (consumed > requestView.size()) consumed = requestView.size();
     bool keepAlive = keepAliveMaxRequests_ != 0 && head.keepAlive && running_.load() &&
                      conn.requestsServed + 1 < keepAliveMaxRequests_;
+    bool streamedResponse = false;
 
     if (route.staticKeepAliveResponse) {
         const std::string& staticResponse = keepAlive
@@ -2019,6 +2079,12 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
             return 0;
         }
     } else {
+        std::shared_ptr<std::vector<HTTPHandler>> middlewares;
+        {
+            std::lock_guard<std::mutex> lock(routesMutex_);
+            middlewares = middlewares_;
+        }
+        HTTPStreamScope streamScope(clientSocket, writeTimeoutMs_);
         HTTPResponse res = [&]() -> HTTPResponse {
             if (!route.handler) {
                 HTTPResponse missing;
@@ -2027,6 +2093,13 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                 return missing;
             }
             try {
+                if (middlewares) {
+                    for (const auto& middleware : *middlewares) {
+                        HTTPResponse handled = middleware(req);
+                        if (handled.statusCode == -1) continue;
+                        return handled;
+                    }
+                }
                 return (*route.handler)(req);
             } catch (const std::exception& e) {
                 handlerErrorCount_.fetch_add(1);
@@ -2042,16 +2115,19 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                 return failed;
             }
         }();
+        streamedResponse = streamScope.started();
 
-        size_t responseSize = 0;
-        for (;;) {
-            char* out = responseBuffer.ensure(responseBuffer.capacity == 0 ? 512 : responseBuffer.capacity);
-            responseSize = res.buildIntoRaw(out, responseBuffer.capacity, keepAlive);
-            if (responseSize != 0) break;
-            responseBuffer.ensure(responseBuffer.capacity * 2);
-        }
-        if (!sendResponseRaw(clientSocket, responseBuffer.data, responseSize, writeTimeoutMs_)) {
-            return 0;
+        if (!streamedResponse) {
+            size_t responseSize = 0;
+            for (;;) {
+                char* out = responseBuffer.ensure(responseBuffer.capacity == 0 ? 512 : responseBuffer.capacity);
+                responseSize = res.buildIntoRaw(out, responseBuffer.capacity, keepAlive);
+                if (responseSize != 0) break;
+                responseBuffer.ensure(responseBuffer.capacity * 2);
+            }
+            if (!sendResponseRaw(clientSocket, responseBuffer.data, responseSize, writeTimeoutMs_)) {
+                return 0;
+            }
         }
     }
     if (activeWorkerCounters_) {
@@ -2062,7 +2138,7 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
         fallbackCompletedRequests_.fetch_add(1);
     }
     conn.requestsServed++;
-    if (!keepAlive) return 0;
+    if (streamedResponse || !keepAlive) return 0;
     if (consumed < requestView.size()) {
         if (requestFromRaw) {
             rawRequest.erase(0, consumed);
@@ -2081,47 +2157,67 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
 
 bool HTTPServer::bindAndListen() {
 #ifdef __linux__
-    if (port_ < 0 || port_ > 65535) {
-        throw std::runtime_error("Invalid HTTP server port: " + nevaarize::formatDecimal(port_));
-    }
     if (serverSocket_.load() >= 0) return true;
-
-    std::vector<nevaarize::stdlib::ResolvedEndpoint> endpoints =
-        nevaarize::stdlib::resolveHostAddresses(bindAddress_, port_, true);
-    if (endpoints.empty()) {
-        throw std::runtime_error("Failed to resolve HTTP bind address: " + bindAddress_);
-    }
     int boundSocket = -1;
-    for (const auto& endpoint : endpoints) {
-        int fd = ::socket(endpoint.family, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (fd < 0) continue;
-        int opt = 1;
-        ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-        const sockaddr* address = reinterpret_cast<const sockaddr*>(&endpoint.address);
-        if (::bind(fd, address, endpoint.length) != 0) {
-            ::close(fd);
-            continue;
+    if (!unixPath_.empty()) {
+        if (unixPath_.size() >= sizeof(sockaddr_un::sun_path)) {
+            throw std::runtime_error("Unix HTTP socket path is too long");
         }
-        if (port_ == 0) {
-            sockaddr_storage boundAddr{};
-            socklen_t boundLen = sizeof(boundAddr);
-            if (::getsockname(fd, reinterpret_cast<sockaddr*>(&boundAddr), &boundLen) == 0) {
-                if (boundAddr.ss_family == AF_INET) {
-                    port_ = static_cast<int>(ntohs(reinterpret_cast<sockaddr_in*>(&boundAddr)->sin_port));
-                } else if (boundAddr.ss_family == AF_INET6) {
-                    port_ = static_cast<int>(ntohs(reinterpret_cast<sockaddr_in6*>(&boundAddr)->sin6_port));
-                }
-            }
+        int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (fd < 0) throw std::runtime_error("Failed to create Unix HTTP socket");
+        sockaddr_un address{};
+        address.sun_family = AF_UNIX;
+        std::memcpy(address.sun_path, unixPath_.c_str(), unixPath_.size() + 1);
+        ::unlink(unixPath_.c_str());
+        if (::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) {
+            ::close(fd);
+            throw std::runtime_error("Failed to bind Unix HTTP socket: " + unixPath_);
         }
         if (::listen(fd, 128) < 0) {
             ::close(fd);
-            continue;
+            throw std::runtime_error("Failed to listen on Unix HTTP socket: " + unixPath_);
         }
         boundSocket = fd;
-        break;
-    }
-    if (boundSocket < 0) {
-        throw std::runtime_error("Failed to bind HTTP server to " + bindAddress_ + ":" + nevaarize::formatDecimal(port_));
+    } else {
+        if (port_ < 0 || port_ > 65535) {
+            throw std::runtime_error("Invalid HTTP server port: " + nevaarize::formatDecimal(port_));
+        }
+        std::vector<nevaarize::stdlib::ResolvedEndpoint> endpoints =
+            nevaarize::stdlib::resolveHostAddresses(bindAddress_, port_, true);
+        if (endpoints.empty()) {
+            throw std::runtime_error("Failed to resolve HTTP bind address: " + bindAddress_);
+        }
+        for (const auto& endpoint : endpoints) {
+            int fd = ::socket(endpoint.family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            if (fd < 0) continue;
+            int opt = 1;
+            ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+            const sockaddr* address = reinterpret_cast<const sockaddr*>(&endpoint.address);
+            if (::bind(fd, address, endpoint.length) != 0) {
+                ::close(fd);
+                continue;
+            }
+            if (port_ == 0) {
+                sockaddr_storage boundAddr{};
+                socklen_t boundLen = sizeof(boundAddr);
+                if (::getsockname(fd, reinterpret_cast<sockaddr*>(&boundAddr), &boundLen) == 0) {
+                    if (boundAddr.ss_family == AF_INET) {
+                        port_ = static_cast<int>(ntohs(reinterpret_cast<sockaddr_in*>(&boundAddr)->sin_port));
+                    } else if (boundAddr.ss_family == AF_INET6) {
+                        port_ = static_cast<int>(ntohs(reinterpret_cast<sockaddr_in6*>(&boundAddr)->sin6_port));
+                    }
+                }
+            }
+            if (::listen(fd, 128) < 0) {
+                ::close(fd);
+                continue;
+            }
+            boundSocket = fd;
+            break;
+        }
+        if (boundSocket < 0) {
+            throw std::runtime_error("Failed to bind HTTP server to " + bindAddress_ + ":" + nevaarize::formatDecimal(port_));
+        }
     }
     serverSocket_.store(boundSocket);
     if (wakePipeRead_ < 0 || wakePipeWrite_ < 0) {

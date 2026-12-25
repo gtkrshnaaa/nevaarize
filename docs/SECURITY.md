@@ -12,7 +12,7 @@ The supported runtime target is a static Linux x86-64-v2 binary linked only agai
 - Integrity of source validation, JIT execution, runtime bridges, and standard library primitives.
 - Integrity of build inputs, dependency policy checks, and deterministic release artifacts.
 
-Out of scope for this repository: non-x86-64 architectures, in-process TLS termination, database or cache wire drivers, multi-tenant namespace isolation, and independent third-party security certification. Those boundaries are described explicitly below rather than implied.
+Out of scope for this repository: non-x86-64 architectures, in-process TLS termination, HTTP/2, HTTP/3, WebSocket transport, database, cache, or queue wire drivers, persistent in-process session stores, multi-tenant namespace isolation, and independent third-party security certification. Those boundaries are described explicitly below rather than implied.
 
 ## 2. Trust Boundaries and Controls
 
@@ -74,7 +74,7 @@ The `crypto` module provides dependency-free secure random bytes, SHA-256, HMAC-
 ## 3. Explicit Non-Goals and Residual Risks
 
 - **TLS transport:** The runtime has no in-process TLS server or client. Public traffic and outbound HTTPS APIs require an audited reverse proxy or sidecar adapter; plain HTTP must never traverse an untrusted network.
-- **External system drivers:** Database, cache, queue, and third-party API integrations remain sidecar or in-tree protocol work. The runtime stays stateless and zero-dependency; operators must validate sidecar authentication, network policy, and response handling.
+- **External system drivers and higher protocols:** HTTP/2, HTTP/3, WebSocket transport, database, cache, queue, persistent in-process session stores, and third-party API integrations remain reverse-proxy, sidecar, or in-tree protocol work. The runtime stays stateless and zero-dependency; operators must validate sidecar authentication, network policy, and response handling.
 - **Outer host isolation:** Capability masks, `no_new_privs`, rlimits, and process groups harden children but do not create cgroups or namespaces. Multi-tenant deployments require an unprivileged UID per trust domain, systemd sandboxing or container isolation, read-only root filesystems, and seccomp or equivalent host policy.
 - **Shared-process trust:** Do not execute mutually distrusting scripts inside the same process with a permissive capability mask. Use the durable job API, worker isolation, or a dedicated container per trust boundary.
 - **Verification limits:** Sanitizers, differential oracles, fuzzing, failure injection, Valgrind, TSan, and the executable soundness model provide strong regression evidence but are not a formal proof or an independent third-party audit. Operators should review release changes and apply their own security review before sensitive deployments.
@@ -98,6 +98,7 @@ The `crypto` module provides dependency-free secure random bytes, SHA-256, HMAC-
 The security controls in this document are exercised by repository gates:
 
 - `tests/backend/run_backend_tests.py` (`32/32`): HTTP header, body, deadline, overload, parser rejection, keep-alive reuse, stale pooled connection recovery, strict response framing, bounded client behavior, graceful shutdown, logging, metrics, and crypto vector checks.
+- `tests/backend/run_http_extensions_tests.py` (`16/16`): chunked streaming and incremental SSE, client-abort cleanup, Unix-domain HTTP listener, middleware, path parameters, cookies, multipart parsing, and retained HTTP/2, HTTP/3, WebSocket, database, cache, queue, and session boundaries.
 - `tests/product/run_job_api_tests.py` (`35/35`): authenticated `/v1/jobs` lifecycle, invalid credential rejection without echo, request ID regeneration, script size enforcement, path traversal rejection, burst output integrity, capability-zero worker execution, persisted state recovery, graceful shutdown, and token-free logs.
 - `tests/sandbox/run_sandbox_tests.py` (`9/9`), `tests/orchestrator/run_orchestrator_tests.py` (`17/17`), and `tests/diagnostics/run_diagnostics_tests.py` (`18/18`): monotonic capability masks, external executable opt-in boundary, per-job child masks, environment scrubbing, explicit overrides, `no_new_privs`, rlimits, descriptor closure, process supervision, blocking stdio integrity, peer job pumping, source-located bounded diagnostics, and timeout cancellation across JIT, no-opt JIT, and evaluator modes.
 - `tests/stdlib/run_stdlib_expansion_tests.py` (`10/10`), `tests/stdlib/run_json_property_tests.py` (`2/2`), and `tests/golden/09_crypto_primitives.nva`: RFC vectors, tamper rejection, RFC 6901/7396 property oracles, ISO-8601 validation, atomic durable writes, and capability-denied writes.

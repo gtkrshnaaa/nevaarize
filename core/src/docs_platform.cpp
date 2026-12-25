@@ -448,6 +448,7 @@ TEST SUITES
   tests/stability/    134 clustered checks plus soak and fault-injection helpers
   tests/concurrency/  ThreadSanitizer async/sync/HTTP/resolver checks
   tests/backend/      32 HTTP/client/framing/keep-alive, lifecycle, log, metric, crypto checks
+  tests/backend/      16 HTTP streaming, Unix listener, middleware, params, cookie, multipart checks
   tests/invariants/   GC bridges, longjmp error paths, handle checks, soundness model
   tests/fuzz/         libFuzzer targets, full-grammar matrix, JSON pointer/patch hooks
   tests/docs/         terminal docs CLI coverage and English-only language hygiene
@@ -478,6 +479,7 @@ The full pipeline verifies:
 - release packaging: 9/9 checks for archive/checksum/manifest metadata, extraction smoke/docs, deterministic rebuild, version override, and wiring;
 - LSP server: 11/11 checks for framing, initialize capabilities, diagnostics, didChange, local file URI imports, didClose, hover, completion, unknown methods, and shutdown/exit;
 - durable /v1/jobs product API: 35/35 end-to-end service checks;
+- HTTP extensions: 16/16 checks for streaming, SSE, Unix listener, middleware, params, cookies, multipart, and retained boundaries;
 - diagnostics 18/18, validator 43/43, and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 134/134;
 - backend 32/32, differential 10000/10000, failure injection 10/10 + ASan 4/4;

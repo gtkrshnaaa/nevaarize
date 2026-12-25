@@ -9,7 +9,10 @@ import stdlib http as http
 ## Server Lifecycle
 
 - `http.Server(port)`: Creates a server handle. `port = 0` selects an ephemeral port.
-- `http.Route(server, method, path, handler)`: Registers a route for a compiled handler function or static response string. The three-argument form `http.Route(method, path, handler)` uses a default server handle. A route path ending in `*` is a suffix wildcard prefix match (for example `/v1/jobs/*`); the full request path remains available in `req["path"]`.
+- `http.UnixServer(path)`: Creates a server handle bound to a Unix-domain stream socket path; stale socket paths are replaced on bind and removed on shutdown.
+- `http.Route(server, method, path, handler)`: Registers a route for a compiled handler function or static response string. The three-argument form `http.Route(method, path, handler)` uses a default server handle. A route path ending in `*` is a suffix wildcard prefix match (for example `/v1/jobs/*`); path segments beginning with `:` capture one non-empty segment into `req["params"]`. The full request path remains available in `req["path"]`.
+- `http.Use(server, handler)`: Registers a middleware handler that runs in registration order before dynamic routes. Return `http.Next()` to continue, or return any response value to short-circuit the request.
+- `http.Next()`: Returns the middleware continue sentinel.
 - `http.Listen(server)`: Binds the listener and blocks serving requests.
 - `http.ListenAsync(server)`: Binds synchronously and serves on the managed background thread pool. Returns the bound port.
 - `http.Port(server)`: Returns the bound port.
@@ -25,6 +28,7 @@ A compiled route handler receives a map with these keys:
 - `body`: Binary-safe request body string with chunked decoding applied.
 - `headers`: Map of lowercase header names to trimmed string values.
 - `query`: Map of percent-decoded query keys and values (`+` decodes to space).
+- `params`: Map of declared path parameter names to matched path segments.
 
 ### Response Map
 
@@ -50,6 +54,27 @@ function handleUser(req) {
     }, {"name": q["name"], "trace": hdr["x-trace-id"]})
 }
 ```
+
+### Bounded Streaming Responses
+
+Inside a dynamic route handler, the following APIs stream chunked responses over the active connection:
+
+- `http.StreamStart(status, headers)`: Starts a chunked HTTP/1.1 response and returns a positive stream handle or `-1`. `Content-Length`, `Transfer-Encoding`, and `Connection` request headers are ignored; the server always emits `Transfer-Encoding: chunked` and `Connection: close`. `Content-Type` defaults to `text/plain`.
+- `http.StreamWrite(handle, data)`: Writes one non-empty chunk using HTTP chunked framing with write-deadline and backpressure handling. Returns bytes written, `0` for empty data, or `-1` on invalid handle, timeout, abort, or response-size limit.
+- `http.StreamEvent(handle, event, data, id)`: Writes one server-sent-events chunk formatted as `event:` when non-empty, `id:` when non-empty, one or more `data:` lines split on newlines, and a terminating blank line.
+- `http.StreamEnd(handle)`: Writes the final `0\r\n\r\n` chunk and returns `1` or `0`.
+
+A started stream suppresses the normal handler response body. If the handler throws or returns without ending the stream, the stream scope finalizes or abandons it during request cleanup. Client disconnects and write deadlines abort the stream without poisoning the server worker.
+
+### Cookies and Multipart
+
+- `http.CookieParse(header)`: Parses a `Cookie` request header into a map of cookie names to values.
+- `http.CookieSerialize(name, value, attributes)`: Serializes a valid cookie with optional `Path`, `Domain`, `Max-Age`, `Expires`, `SameSite` (`Strict`, `Lax`, `None`), `HttpOnly`, and `Secure` attributes. Invalid names, values, or attributes raise a catchable runtime error.
+- `http.ParseMultipart(body, contentType)`: Parses `multipart/form-data` into an array of maps with `name`, `filename`, `contentType`, and `data`. Boundary syntax, part count (1024), and body-size limits fail closed with a catchable runtime error.
+
+### Retained Protocol and Sidecar Boundaries
+
+HTTP/2, HTTP/3, WebSocket transport, in-process TLS, database drivers, cache drivers, queue clients, and persistent session stores remain outside the built-in module. Terminate TLS and HTTP/2 or HTTP/3 at an audited reverse proxy, and place database, cache, queue, or third-party HTTPS integrations behind private sidecar adapters. Application sessions can be carried as HMAC-signed cookies using the native `crypto` primitives instead of an in-process session store.
 
 ## Server Hardening
 

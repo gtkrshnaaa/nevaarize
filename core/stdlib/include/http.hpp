@@ -23,6 +23,7 @@
 #include <mutex>
 #include <queue>
 #include <vector>
+#include <chrono>
 
 namespace nevaarize {
 
@@ -216,6 +217,7 @@ struct HTTPRequest {
     HTTPBody body;
     std::vector<std::pair<std::string, std::string>> headers;
     std::vector<std::pair<std::string, std::string>> query;
+    std::vector<std::pair<std::string, std::string>> params;
 };
 
 struct HTTPHeaderView {
@@ -373,6 +375,7 @@ using HTTPHandler = std::function<HTTPResponse(const HTTPRequest&)>;
 class HTTPServer {
 public:
     HTTPServer(int port = 8080);
+    explicit HTTPServer(const std::string& unixPath);
     ~HTTPServer();
 
     /**
@@ -389,9 +392,12 @@ public:
      * Register a handler for an arbitrary HTTP method (GET, POST, etc.).
      */
     void registerRoute(const std::string& method, const std::string& path,
-                       HTTPHandler handler, uint8_t requestFieldMask = 0x1F);
+                       HTTPHandler handler, uint8_t requestFieldMask = 0x3F);
     void registerStaticRoute(const std::string& method, const std::string& path,
                              const std::string& body);
+    void use(HTTPHandler middleware);
+    bool isUnixServer() const { return !unixPath_.empty(); }
+    const std::string& unixPath() const { return unixPath_; }
 
     /**
      * Bind socket and enter listening state. Throws std::runtime_error on failure.
@@ -437,6 +443,7 @@ private:
     int port_;
     std::atomic<int> serverSocket_;
     std::string bindAddress_;
+    std::string unixPath_;
     size_t maxHeaderBytes_;
     size_t keepAliveMaxRequests_;
     int64_t readTimeoutMs_;
@@ -472,7 +479,7 @@ private:
     std::atomic<bool> running_;
     struct RouteEntry {
         HTTPHandler handler;
-        uint8_t requestFieldMask = 0x1F;
+        uint8_t requestFieldMask = 0x3F;
         bool isStatic = false;
         std::string staticKeepAliveResponse;
         std::string staticCloseResponse;
@@ -485,6 +492,7 @@ private:
     };
     mutable std::mutex routesMutex_;
     std::unordered_map<std::string, std::unordered_map<std::string, RouteEntry>> routes_;
+    std::shared_ptr<std::vector<HTTPHandler>> middlewares_ = std::make_shared<std::vector<HTTPHandler>>();
     std::thread serverThread_;
     alignas(64) std::atomic<int64_t> activeClients_{0};
     alignas(64) std::atomic<int64_t> activeBodyBytes_{0};
@@ -501,7 +509,8 @@ private:
 
     void acceptLoop();
     int handleClientRequest(ClientConnection& conn);
-    void resolveRoute(std::string_view method, std::string_view path, ResolvedRoute& route) const;
+    void resolveRoute(std::string_view method, std::string_view path, ResolvedRoute& route,
+                      HTTPRequest* requestOut = nullptr) const;
     void closeConnection(ClientConnection& conn);
     enum class RequestHeadResult { Incomplete, Complete, Error };
     RequestHeadResult parseRequestHead(std::string_view raw, HTTPRequest& req, HTTPRequestHead& head,
@@ -518,6 +527,57 @@ private:
     void wakePoller();
     void workerLoop(size_t workerIndex);
 };
+
+/**
+ * Thread-local chunked streaming scope bound to the currently handled request.
+ */
+class HTTPStreamScope {
+public:
+    HTTPStreamScope(int clientFd, int64_t timeoutMs);
+    ~HTTPStreamScope();
+    HTTPStreamScope(const HTTPStreamScope&) = delete;
+    HTTPStreamScope& operator=(const HTTPStreamScope&) = delete;
+
+    bool started() const { return started_; }
+    bool ended() const { return ended_; }
+    uint64_t handle() const { return handle_; }
+    int64_t start(int status, const std::vector<std::pair<std::string, std::string>>& headers);
+    int64_t writeChunk(const std::string& data);
+    int64_t writeEvent(const std::string& event, const std::string& data, const std::string& id);
+    int64_t endStream();
+
+private:
+    int fd_ = -1;
+    int64_t timeoutMs_ = 5000;
+    std::chrono::steady_clock::time_point deadline_{};
+    uint64_t handle_ = 0;
+    bool started_ = false;
+    bool ended_ = false;
+    bool failed_ = false;
+    size_t bytesOut_ = 0;
+    HTTPStreamScope* previous_ = nullptr;
+
+    bool writeAll(const char* data, size_t length);
+};
+
+int64_t httpStreamStart(int status, const std::vector<std::pair<std::string, std::string>>& headers);
+int64_t httpStreamWrite(int64_t handle, const std::string& data);
+int64_t httpStreamEvent(int64_t handle, const std::string& event,
+                        const std::string& data, const std::string& id);
+int64_t httpStreamEnd(int64_t handle);
+bool httpMatchRoutePattern(const std::string& pattern, const std::string& path,
+                           std::vector<std::pair<std::string, std::string>>& params);
+std::unordered_map<std::string, std::string> httpCookieParse(const std::string& header);
+std::string httpCookieSerialize(const std::string& name, const std::string& value,
+                                const std::unordered_map<std::string, std::string>& attributes);
+struct HTTPMultipartPart {
+    std::string name;
+    std::string filename;
+    std::string contentType;
+    std::string data;
+};
+std::vector<HTTPMultipartPart> httpParseMultipart(const std::string& body,
+                                                  const std::string& contentType);
 
 /**
  * JSON utilities.

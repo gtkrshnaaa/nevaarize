@@ -166,7 +166,7 @@ case "$MODE" in
 
     all)
         echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/docs/run_language_hygiene.py && python3 tests/goals/audit_goals.py && python3 tests/goals/test_audit_goals.py && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/diagnostics/run_diagnostics_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/docs/run_language_hygiene.py && python3 tests/goals/audit_goals.py && python3 tests/goals/test_audit_goals.py && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/diagnostics/run_diagnostics_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize"
         echo "[OK] Default verification finished successfully."
         ;;
 
@@ -435,8 +435,13 @@ case "$MODE" in
         ;;
 
     backend)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize"
         echo "[OK] Backend hardening and operations gate passed."
+        ;;
+
+    http-extensions)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize"
+        echo "[OK] HTTP extension gate passed."
         ;;
 
     adversarial)
@@ -579,6 +584,7 @@ case "$MODE" in
             python3 tests/adversarial/run_failure_injection.py --bin ./bin/nevaarize-asan
             ASAN_OPTIONS=quarantine_size_mb=16:detect_leaks=1 python3 tests/stability/run_stability.py --bin ./bin/nevaarize --stress-bin ./bin/nevaarize-stress-gc --asan-bin ./bin/nevaarize-asan --ubsan-bin ./bin/nevaarize-ubsan
             python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize
+            python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize
             python3 tests/differential/diff_runner.py --check-no-opt --check-eval-oracle --check-ir-opt --count 10000 --seed 2026
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=30 -max_len=4096 -seed=2026
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=30 -max_len=4096 -seed=2026
@@ -613,7 +619,7 @@ case "$MODE" in
         echo ""
         echo "Commands:"
         echo "  all                   Build release and run golden/negative/torture, docs, installer, validator, diagnostics, orchestrator, sandbox, stdlib, resources, performance, packaging, lsp, product, and backlog suites (default)"
-        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, docs, goals, installer, backlog, validator, diagnostics, orchestrator, sandbox, stdlib, resources, performance, packaging, lsp, product, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
+        echo "  verify                Run full multi-layer suite (dependency policy, golden, negative, torture, docs, goals, installer, backlog, validator, diagnostics, http-extensions, orchestrator, sandbox, stdlib, resources, performance, packaging, lsp, product, adequacy, backend, stress-gc, asan, ubsan, tsan, diff, fuzz, valgrind, invariants, adversarial, stress examples)"
         echo "  deps-check            Enforce strict C++ stdlib-only dependency policy guard"
         echo "  adequacy              Run computational adequacy suite and print weighted 100/100 rate"
         echo "  clean-build           Rebuild release from a clean tree with portable baseline flags"
@@ -646,6 +652,7 @@ case "$MODE" in
         echo "  product               Run durable /v1/jobs product API end-to-end checks"
         echo "  validator             Run lexer, parser, and grammar validator regression fixtures"
         echo "  diagnostics           Run source-located bounded runtime diagnostics tests"
+        echo "  http-extensions       Run HTTP streaming, Unix listener, routing, cookie, and multipart tests"
         echo "  orchestrator          Run Linux x86-64 orchestrator stdlib lifecycle and policy gates"
         echo "  invariants            Build and run mechanical GC, codegen, and bridge audit invariants"
         echo "  resolver              Run dependency-free numeric/hosts/DNS/HTTP localhost resolver tests"

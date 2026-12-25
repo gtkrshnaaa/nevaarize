@@ -289,16 +289,25 @@ via NEVAARIZE_HTTP_* environment variables.
 
 Server methods:
 - Server(port): create a server handle (port 0 chooses ephemeral)
-- Route(server, method, path, handler) or Route(method, path, handler)
+- UnixServer(path): create a Unix-domain socket server handle
+- Route(server, method, path, handler) or Route(method, path, handler);
+  trailing * wildcard and :param path segments populate req["params"]
+- Use(server, handler) / Next(): middleware chain with continue sentinel
+- StreamStart(status, headers) / StreamWrite(handle, data) /
+  StreamEvent(handle, event, data, id) / StreamEnd(handle): bounded chunked
+  response streaming and SSE with write deadlines and client-abort cleanup
 - Listen(server) / ListenAsync(server) / Port(server) / Stop(server) / Serve(server)
 - Stats(server): snapshot map of runtime counters and limits
 - Response(status, headers, body): build explicit response maps
+- CookieParse(header) / CookieSerialize(name, value, attributes)
+- ParseMultipart(body, contentType): bounded multipart/form-data parts
 - Request(method, url, headers, body, timeoutMs): bounded HTTP client
 - Parse(jsonOrHttpText) / Stringify(value): JSON helper operations
 
 Registered method names (case-insensitive):
-get listen listenasync parse port post request response route serve server stats
-stop stringify
+cookieparse cookieserialize get listen listenasync next parsemultipart parse
+port post request response route serve server stats streamend streamevent
+streamstart streamwrite stringify unixserver use
 
 Limits and defaults: 64 KiB headers, 16 MiB request bodies, 16 MiB client
 responses, 5 s server read/write deadlines, 5 s client timeout, 1024 active
@@ -307,7 +316,9 @@ default (NEVAARIZE_HTTP_CLIENT_KEEPALIVE, MAX_IDLE, IDLE_TIMEOUT_MS,
 MAX_REQUESTS), parses exact Content-Length/chunked/bodyless framing
 incrementally, rejects conflicting framing and malformed responses, and retries
 stale pooled sockets once only for idempotent methods. Set
-NEVAARIZE_HTTP_BIND_ADDR to bind 127.0.0.1 behind a proxy.
+NEVAARIZE_HTTP_BIND_ADDR to bind 127.0.0.1 behind a proxy. TLS, HTTP/2,
+HTTP/3, WebSocket, database/cache/queue drivers, and persistent session stores
+remain reverse-proxy or sidecar boundaries.
 
 Example:
   import stdlib http as http

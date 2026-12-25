@@ -1972,7 +1972,8 @@ uint8_t analyzeRequestFieldMask(const AST& ast, NodeIndex body, const std::strin
     constexpr uint8_t MASK_BODY = 4;
     constexpr uint8_t MASK_HEADERS = 8;
     constexpr uint8_t MASK_QUERY = 16;
-    constexpr uint8_t MASK_ALL = 31;
+    constexpr uint8_t MASK_PARAMS = 32;
+    constexpr uint8_t MASK_ALL = 63;
     if (paramName.empty() || body == INVALID_NODE || ast.size() == 0) return 0;
     uint8_t mask = 0;
     bool unsafe = false;
@@ -1985,6 +1986,7 @@ uint8_t analyzeRequestFieldMask(const AST& ast, NodeIndex body, const std::strin
         if (key == "body") return MASK_BODY;
         if (key == "headers") return MASK_HEADERS;
         if (key == "query") return MASK_QUERY;
+        if (key == "params") return MASK_PARAMS;
         return 0;
     };
     while (!stack.empty()) {

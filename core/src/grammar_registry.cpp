@@ -83,8 +83,10 @@ void GrammarChecker::initBuiltins() {
         "mse", "l1", "bce", "crossentropy"
     });
     addMethods("http", {
-        "server", "route", "listen", "listenasync", "serve", "stop", "port",
-        "response", "request", "stats", "get", "post", "parse", "stringify"
+        "server", "unixserver", "route", "use", "next", "listen", "listenasync",
+        "serve", "stop", "port", "response", "request", "stats", "get", "post",
+        "parse", "stringify", "streamstart", "streamwrite", "streamevent",
+        "streamend", "cookieparse", "cookieserialize", "parsemultipart"
     });
     addMethods("csv", {
         "parsecsv", "parsecsvstring", "writecsv", "writefile", "savecsv"

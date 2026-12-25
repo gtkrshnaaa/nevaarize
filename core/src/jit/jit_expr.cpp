@@ -5294,6 +5294,58 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                                 while (slots.size() < 1) padSlotZero(slots);
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_serve), slots, 0);
                             }
+                            if (memberName == "UnixServer" || memberName == "unixServer") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_unix_server), slots, 0);
+                            }
+                            if (memberName == "Use" || memberName == "use") {
+                                if (node.children.size() < 2) {
+                                    throw std::runtime_error("http.Use requires (server, handler)");
+                                }
+                                std::vector<int32_t> prefix = evalArgsToSlots({node.children[0]});
+                                auto handler = evalTypedArgsToSlots({node.children[1]}, 1);
+                                prefix.insert(prefix.end(), handler.begin(), handler.end());
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_use), prefix, 0);
+                            }
+                            if (memberName == "Next" || memberName == "next") {
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_next), {}, 0);
+                            }
+                            if (memberName == "StreamStart" || memberName == "streamStart") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_stream_start), slots, 0);
+                            }
+                            if (memberName == "StreamWrite" || memberName == "streamWrite") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_stream_write), slots, 0);
+                            }
+                            if (memberName == "StreamEvent" || memberName == "streamEvent") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 4) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_stream_event), slots, 0);
+                            }
+                            if (memberName == "StreamEnd" || memberName == "streamEnd") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_stream_end), slots, 0);
+                            }
+                            if (memberName == "CookieParse" || memberName == "cookieParse") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_cookie_parse), slots, 6);
+                            }
+                            if (memberName == "CookieSerialize" || memberName == "cookieSerialize") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 3) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_cookie_serialize), slots, 4);
+                            }
+                            if (memberName == "ParseMultipart" || memberName == "parseMultipart") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_parse_multipart), slots, 5);
+                            }
                         }
 
                         if (moduleName == "simd") {

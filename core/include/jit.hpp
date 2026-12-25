@@ -184,7 +184,7 @@ private:
         std::vector<size_t> recursiveCallPatches;
         std::unordered_set<std::string> visibleGlobals;
         int32_t startStackSlot = 0;
-        uint8_t requestFieldMask = 0x1F;
+        uint8_t requestFieldMask = 0x3F;
         bool hasConstantReturn = false;
         std::string constantReturn;
     };

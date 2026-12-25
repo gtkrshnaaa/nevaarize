@@ -1,0 +1,13 @@
+import stdlib http as http
+import stdlib system as sys
+
+function helloHandler(req) {
+    return http.Response(200, {"Content-Type": "text/plain"}, "unix-hello")
+}
+
+server = http.UnixServer("/tmp/nevaarize-http-extensions.sock")
+http.Route(server, "GET", "/hello", helloHandler)
+http.ListenAsync(server)
+print("ready")
+sig = sys.waitSignal(30000)
+http.Stop(server)

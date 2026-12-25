@@ -855,6 +855,16 @@ extern "C" void* jit_http_post(void* urlPtr, void* bodyPtr, void* contentTypePtr
 extern "C" void* jit_http_server_stats(int64_t serverId);
 extern "C" void* jit_http_response(int64_t status, void* headersPtr, int64_t bodyVal, int64_t bodyType);
 extern "C" void* jit_http_request(void* methodPtr, void* urlPtr, void* headersPtr, void* bodyPtr, int64_t timeoutMs);
+extern "C" int64_t jit_http_unix_server(const char* path);
+extern "C" int64_t jit_http_use(int64_t serverId, int64_t handlerVal, int64_t handlerType);
+extern "C" int64_t jit_http_stream_start(int64_t status, void* headersPtr);
+extern "C" int64_t jit_http_stream_write(int64_t handle, const char* data);
+extern "C" int64_t jit_http_stream_event(int64_t handle, const char* event, const char* data, const char* id);
+extern "C" int64_t jit_http_stream_end(int64_t handle);
+extern "C" int64_t jit_http_next();
+extern "C" void* jit_http_cookie_parse(const char* header);
+extern "C" void* jit_http_cookie_serialize(const char* name, const char* value, void* attrsPtr);
+extern "C" void* jit_http_parse_multipart(const char* body, const char* contentType);
 
 extern "C" int64_t jit_sys_file_open(const char* path, int64_t mode);
 extern "C" void* jit_sys_file_read(int64_t handle, int64_t count);

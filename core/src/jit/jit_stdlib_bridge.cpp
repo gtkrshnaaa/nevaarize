@@ -5101,6 +5101,7 @@ struct JitHttpKeyCache {
     void* body;
     void* headers;
     void* query;
+    void* params;
     void* responseMarker;
     void* status;
     void* contentTypeKey;
@@ -5116,6 +5117,7 @@ struct JitHttpKeyCache {
     uint32_t bodyKeyHash;
     uint32_t headersKeyHash;
     uint32_t queryKeyHash;
+    uint32_t paramsKeyHash;
     uint32_t responseMarkerKeyHash;
     uint32_t statusKeyHash;
     uint32_t contentTypeKeyHash;
@@ -5147,6 +5149,7 @@ struct JitHttpKeyCache {
         initKey(body, bodyKeyHash, "body");
         initKey(headers, headersKeyHash, "headers");
         initKey(query, queryKeyHash, "query");
+        initKey(params, paramsKeyHash, "params");
         initKey(responseMarker, responseMarkerKeyHash, "__nva_http_response");
         initKey(status, statusKeyHash, "status");
         initKey(contentTypeKey, contentTypeKeyHash, "Content-Type");
@@ -5405,6 +5408,22 @@ static void* jitHttpBuildRequestMap(const nevaarize::HTTPRequest& req, uint8_t f
         reqMap = jitHttpMapInsertStringKeyRaw(reqMap, reinterpret_cast<int64_t>(keys.query),
                                               keys.queryKeyHash,
                                               reinterpret_cast<int64_t>(queryMap), 6);
+    }
+    if (fieldMask & 32) {
+        void* paramsMap = jitHttpAllocMapRaw(static_cast<int64_t>(req.params.size()));
+        for (const auto& [name, value] : req.params) {
+            uint32_t keyHash = 0;
+            void* keyPtr = jitHttpAllocStringRaw(name.data(), name.size(), &keyHash);
+            void* valuePtr = value.empty()
+                ? keys.emptyString
+                : jitHttpAllocStringRaw(value.data(), value.size());
+            paramsMap = jitHttpMapInsertStringKeyRaw(paramsMap, reinterpret_cast<int64_t>(keyPtr),
+                                                     keyHash,
+                                                     reinterpret_cast<int64_t>(valuePtr), 4);
+        }
+        reqMap = jitHttpMapInsertStringKeyRaw(reqMap, reinterpret_cast<int64_t>(keys.params),
+                                              keys.paramsKeyHash,
+                                              reinterpret_cast<int64_t>(paramsMap), 6);
     }
     return reqMap;
 }
@@ -5744,7 +5763,7 @@ static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64
             return makeStaticHandler(std::move(constantBody));
         }
         auto fn = reinterpret_cast<JITCompiledFunc>(handlerVal);
-        uint8_t requestFieldMask = 0x1F;
+        uint8_t requestFieldMask = 0x3F;
         jit_lookup_function_request_mask(static_cast<uint64_t>(handlerVal), requestFieldMask);
         return [fn, requestFieldMask](const nevaarize::HTTPRequest& req) -> nevaarize::HTTPResponse {
             AsyncWorkerGCScope workerGc;
@@ -5787,6 +5806,10 @@ static nevaarize::HTTPHandler makeNevaarizeHTTPHandler(int64_t handlerVal, int64
                         res.body.assign(bodyData ? bodyData : "", bodyLength);
                         res.headers.setUnchecked("Content-Type", jsonBody ? "application/json" : "text/plain");
                     } else if (ret.type == 0) {
+                        if (ret.val == -2026) {
+                            res.statusCode = -1;
+                            return res;
+                        }
                         res.setText(nevaarize::formatDecimal(ret.val));
                     } else if (ret.type == 1) {
                         double d = 0.0;
@@ -5848,6 +5871,39 @@ extern "C" int64_t jit_http_server_create(int64_t port) {
     return id;
 }
 
+extern "C" int64_t jit_http_unix_server(const char* path) {
+    JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        jit_fail_runtime("Network capability denied");
+    }
+    std::string unixPath = jitStringArg(path);
+    if (unixPath.empty() || unixPath.size() >= 107 || unixPath.find('\0') != std::string::npos) {
+        jit_fail_runtime("Invalid HTTP Unix socket path");
+    }
+    try {
+        auto srv = std::make_shared<nevaarize::HTTPServer>(unixPath);
+        std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+        int64_t id = g_nextHttpServerId++;
+        g_httpRegistryUsed.store(true, std::memory_order_release);
+        g_httpServers.emplace(id, std::move(srv));
+        return id;
+    } catch (const std::exception& e) {
+        jit_raise_runtime_error(e.what());
+    }
+}
+
+extern "C" int64_t jit_http_use(int64_t serverId, int64_t handlerVal, int64_t handlerType) {
+    JITExecutionGuard guard;
+    if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
+        jit_fail_runtime("Network capability denied");
+    }
+    auto srv = lookupHTTPServer(serverId);
+    if (!srv) jit_fail_runtime("Invalid HTTP server handle passed to http.Use");
+    auto handler = makeNevaarizeHTTPHandler(handlerVal, handlerType);
+    srv->use(std::move(handler));
+    return 1;
+}
+
 static bool tryExtractStaticBody(int64_t handlerVal, int64_t handlerType, std::string& body) {
     if (handlerType == 4 && handlerVal != 0) {
         JITString* s = jit_string_from_data_checked(reinterpret_cast<void*>(static_cast<intptr_t>(handlerVal)));
@@ -5879,7 +5935,7 @@ extern "C" int64_t jit_http_server_route(int64_t serverId, const char* method, c
         srv->registerStaticRoute(jitStringArg(method), jitStringArg(path), staticBody);
         return 1;
     }
-    uint8_t requestFieldMask = 0x1F;
+    uint8_t requestFieldMask = 0x3F;
     if (handlerType == 8 && handlerVal != 0) {
         jit_lookup_function_request_mask(static_cast<uint64_t>(handlerVal), requestFieldMask);
     } else if (handlerType == 4) {
@@ -6053,7 +6109,7 @@ extern "C" int64_t jit_http_route(const char* method, const char* path,
         srv->registerStaticRoute(jitStringArg(method), jitStringArg(path), staticBody);
         return 1;
     }
-    uint8_t requestFieldMask = 0x1F;
+    uint8_t requestFieldMask = 0x3F;
     if (handlerType == 8 && handlerVal != 0) {
         jit_lookup_function_request_mask(static_cast<uint64_t>(handlerVal), requestFieldMask);
     } else if (handlerType == 4) {
