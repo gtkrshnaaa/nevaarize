@@ -21,7 +21,8 @@ A goal may only move to `achieved` when all acceptance criteria are checked and 
 - `goals/G<three digits>-<slug>.md`: one file per goal.
 - `goals/G001-exhaustive-cross-language-benchmark-matrix.md`: achieved baseline benchmark matrix goal.
 - `goals/G002-win-all-g001-benchmark-categories.md`: achieved goal that wins every G001 category with production-grade checksum integrity.
-- `goals/G003-close-orchestration-and-platform-audit-gaps.md`: active goal to close every finding from the 2026-12-24 orchestration and platform audit without violating the absolute development principles.
+- `goals/G003-close-orchestration-and-platform-audit-gaps.md`: achieved goal that closed every finding from the 2026-12-24 orchestration and platform audit without violating the absolute development principles.
+- `goals/G004-production-grade-isolated-platform.md`: planned goal to re-prove performance supremacy and add native OS sandboxing, TLS, HTTP/2, WebSocket, durable state, production tooling, observability, and signed releases.
 
 ## Metadata Schema
 

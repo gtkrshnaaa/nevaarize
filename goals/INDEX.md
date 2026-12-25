@@ -5,3 +5,4 @@
 | G001 | Exhaustive cross-language benchmark matrix (300+ categories) | achieved | 2026-12-23T08:34:25+07:00 | 2026-12-23T09:50:21+07:00 | 2026-12-23T09:56:19+07:00 | null | `./scripts/test.sh goals && ./scripts/test.sh benchmarks` |
 | G002 | Win every G001 benchmark category with production-grade checksum integrity | achieved | 2026-12-23T11:55:39+07:00 | 2026-12-24T08:29:08+07:00 | 2026-12-24T08:29:08+07:00 | 209 | `./scripts/test.sh goals && ./scripts/test.sh benchmarks` |
 | G003 | Close Nevaarize orchestration and platform audit gaps | achieved | 2026-12-25T06:06:05+07:00 | 2026-12-25T07:40:00+00:00 | 2026-12-25T07:40:00+00:00 | 220 | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |
+| G004 | Make Nevaarize a production-grade isolated platform | planned | 2026-12-25T11:27:51+00:00 | null | null | null | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |
