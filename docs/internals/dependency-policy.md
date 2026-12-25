@@ -22,7 +22,7 @@ Nevaarize permits zero external C++ dependencies. The compiler, runtime, and sta
 - Non-baseline architecture targeting such as `-march=native`, `-mtune=native`, or any `-march` value other than `x86-64-v2` / `$(BASELINE_ARCH)`.
 - Dependency acquisition tooling in build scripts: `pkg-config`, `find_package`, `FetchContent`, `ExternalProject`, `vcpkg`, and `conan`.
 
-The Docker test image installs host tooling such as compilers, Python 3, Node.js, Go, Rust, and Valgrind only to run the repository's test and policy scripts. None of those toolchains or packages are linked into the Nevaarize binary or exposed as language dependencies. Python 3 is required to run the policy guard itself; it is build tooling, not a runtime dependency.
+The Docker test image installs host tooling such as compilers, Python 3, Node.js, Go, Rust, and Valgrind only to run the repository's test and policy scripts. None of those toolchains or packages are linked into the Nevaarize binary or exposed as language dependencies. Python 3 is required to run the policy guard itself; it is build tooling, not a runtime dependency. User module sharing stays on relative local file imports and the bundled standard library; external package acquisition remains outside the zero-dependency core boundary.
 
 ## Enforcement
 

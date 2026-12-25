@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Nevaarize standard library provides 19 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword:
+The Nevaarize standard library provides 19 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword. User modules use relative local file imports only; package managers, manifest-based acquisition, and external dependency resolution stay outside the zero-dependency core boundary.
 
 ```nva
 import stdlib <moduleName> as <alias>

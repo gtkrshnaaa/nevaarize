@@ -64,3 +64,7 @@ Run the protocol test suite inside the resource-capped Docker sandbox:
 ```
 
 `tests/lsp/run_lsp_tests.py` verifies 11 core checks and `tests/lsp/run_lsp_extended_tests.py` verifies 14 extended checks over real framed stdio: CLI help advertisement, initialize core and extended capabilities, valid and invalid diagnostics, full and incremental `didChange`, relative local import resolution from `file://` URIs, `didClose` clearing and document removal, module hover, alias method completion, definition, references, rename, document symbols, workspace symbols, signature help, semantic tokens, code actions, unknown-method error responses, and clean shutdown/exit lifecycle.
+
+## Debug Adapter Protocol
+
+`nevaarize dap` runs a Content-Length framed Debug Adapter Protocol server over stdin/stdout using the reference evaluator debug hook. It supports `initialize`, `launch` with a `program` source path, `setBreakpoints`, `configurationDone`, `threads`, `stackTrace` with source-located frames, `scopes`, bounded `variables` snapshots, `next`, `stepIn`, `stepOut`, `continue`, and `disconnect`. Debug output stays on the protocol channel and bounded local variables never include environment secrets. The deterministic profiler (`nevaarize --profile`) and JIT byte disassembler (`nevaarize --dump-asm`) are documented in the root CLI table.
