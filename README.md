@@ -4,7 +4,7 @@
 
 ---
 
-**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. It combines **async/await** concurrency, a **mark-sweep garbage collector** with precise root maps and configurable resource budgets, a native **standard library** with 18 modules, and strict static validation. The compiler, runtime, and standard library are built entirely in C++26 with **zero external dependencies**.
+**Nevaarize** is a high-performance programming language with a **native JIT compiler** that generates Linux x86-64 machine code at runtime. It combines **async/await** concurrency, a **mark-sweep garbage collector** with precise root maps and configurable resource budgets, a native **standard library** with 19 modules, and strict static validation. The compiler, runtime, and standard library are built entirely in C++26 with **zero external dependencies**.
 
 The project targets **Linux x86-64-v2 and newer** with a static release binary. The current verification baseline covers golden, negative, and torture suites across sanitizers, a syntax validator suite, an orchestrator process-supervision suite, engine stability clusters, differential execution, backend hardening, fuzzing, and 1,266 verified example programs. See the [runtime contract](docs/internals/runtime-contract.md), [engine stability contract](docs/internals/stability-contract.md), [verification status](docs/internals/testing-and-hardening-plan.md), and [production backend guide](docs/internals/backend-guide.md).
 
@@ -172,6 +172,9 @@ docker compose run --rm valgrind
 | `nevaarize docs [topic\|command]` | Print terminal documentation (`list`, `all`, `search`, `module <name>`, topics). |
 | `nevaarize guide [topic\|command]` | Alias for `nevaarize docs`. |
 | `nevaarize lsp` | Run the Language Server Protocol server over stdin/stdout for diagnostics, hover, completion, navigation, symbols, semantic tokens, and code actions. |
+| `nevaarize dap` | Run the Debug Adapter Protocol server over framed stdin/stdout with breakpoints, stepping, stack traces, scopes, and bounded local variable inspection. |
+| `nevaarize --profile file.nva` | Execute with the normal engine and emit a deterministic JSON execution profile summary on stderr. |
+| `nevaarize --dump-asm file.nva` | Execute and emit deterministic JIT image byte rows with source span annotations on stderr. |
 | `nevaarize fmt [--check] <file...>` | Format Nevaarize source files deterministically; `--check` reports drift without writing. |
 | `nevaarize -h`, `--help` | Print CLI usage summary. |
 | `nevaarize -v`, `--version` | Print version and build identity. |
@@ -248,6 +251,7 @@ All modules are native C++26 implementations with no external packages. Each mod
 | `math` | `import stdlib math as mt` | Elementary, trigonometric, rounding, PRNG, and constants (`PI`, `E`) |
 | `net` | `import stdlib net as nt` | TCP, UDP, Unix domain sockets, bounded timeouts, dependency-free resolver |
 | `orchestrator` | `import stdlib orchestrator as orch` | Supervised process jobs, process-group signals, bounded stdout/stderr streaming, timeouts, cancel tokens, health maps |
+| `regex` | `import stdlib regex as rx` | Bounded byte-oriented matching, full match, find, and replace all with step budgets |
 | `simd` | `import stdlib simd as sm` | CPU feature detection and SIMD-backed vector math helpers |
 | `string` | `import stdlib string as st` | Transform/search/slice, UTF-8 code points, validation, zero-copy views |
 | `sync` | `import stdlib sync as sn` | Mutexes, semaphores, channels, cancellation tokens, 64-bit atomics |
@@ -295,6 +299,8 @@ The repository verification matrix includes:
 - **Release packaging suite**: 9 checks covering package CLI/help/error handling, manifest/checksum metadata, deterministic archive layout and modes, extracted binary version/smoke/canonical docs execution, byte-identical rebuild determinism, `--version` override naming, and Makefile/test/documentation wiring; wired into `./scripts/test.sh packaging`, `all`, and full verification.
 - **Language Server Protocol suite**: 11 core plus 14 extended checks covering CLI help advertisement, initialize capabilities, valid and syntax-error diagnostics, full and incremental `didChange`, local import resolution from `file://` URIs, `didClose` clearing, module hover, alias method completion, definition, references, rename, document and workspace symbols, signature help, semantic tokens, code actions, unknown-method errors, and clean shutdown/exit lifecycle over framed stdio; wired into `./scripts/test.sh lsp`, `all`, and full verification.
 - **Formatter suite**: 8 checks covering deterministic indentation and whitespace normalization, `--check` drift reporting, idempotence, parse equivalence, comment and string preservation, fail-closed invalid syntax handling, atomic writes, and CLI help.
+- **Bounded regex suite**: 5 checks covering validation, full match, substring match, find, replace-all, deterministic step-budget failure on pathological patterns, and mode parity across release, no-opt, and evaluator.
+- **Debug tooling suite**: 15 checks covering DAP initialize, launch, breakpoints, stack traces, scopes, variable snapshots, stepping, continue/termination, deterministic profiler JSON, and JIT disassembler byte and span output.
 - **Product harness suite**: 35 end-to-end checks against the real `/v1/jobs` service covering startup, health/readiness, bearer and API-key auth, invalid credential rejection without echo, request ID regeneration, validation errors, script size limits, encoded path traversal rejection, durable interrupted/queued recovery, `202` creation, queue overload `429`, queued/running cancellation, idempotency replay, capability-zero worker execution, burst output integrity across pipe capacity, detail/list pagination, Prometheus metrics, graceful SIGTERM shutdown, token-free logs, and restart persistence.
 - **Validator suite**: 43 deterministic valid and invalid fixtures with expected grammar and runtime exits/diagnostics.
 - **Diagnostics suite**: 18 checks covering source-located bounded stack traces for nested calls, exception propagation, async worker errors, import boundaries, recursion overflow, and undefined variables across release, no-opt JIT, and evaluator modes.
@@ -408,7 +414,7 @@ See the canonical [security model and deployment boundaries](docs/SECURITY.md), 
 ## Documentation Map
 
 - **GitHub Wiki**: [Nevaarize Wiki](https://github.com/gtkrshnaaa/nevaarize/wiki) for organized installation, language, standard library, internals, security, testing, benchmarks, troubleshooting, and community guides.
-- **Terminal manual**: `nevaarize docs` (topics: overview, getting-started, cli, language, types, stdlib, security, environment, testing, internals, development, examples, troubleshooting; modules: all 18 stdlib modules).
+- **Terminal manual**: `nevaarize docs` (topics: overview, getting-started, cli, language, types, stdlib, security, environment, testing, internals, development, examples, troubleshooting; modules: all 19 stdlib modules).
 - **Root README**: this file.
 - **Language specifications**: [docs/spec/grammar-syntax.md](docs/spec/grammar-syntax.md), [docs/spec/type-system.md](docs/spec/type-system.md), [docs/spec/concurrency.md](docs/spec/concurrency.md).
 - **Standard library references**: [docs/stdlib/README.md](docs/stdlib/README.md) and per-module files under `docs/stdlib/`.

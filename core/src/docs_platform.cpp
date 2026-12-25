@@ -27,7 +27,7 @@ GLOBAL BUILT-INS
   Range(start, end)  integer array covering [start, end)
   simd               implicit namespace alias available without import
 
-MODULE DIRECTORY (18 MODULES)
+MODULE DIRECTORY (19 MODULES)
 -----------------------------
   ai              Deep learning models, tensors, layers, losses, optimizers
   async           Task inspection, awaiting, task memory release
@@ -42,6 +42,7 @@ MODULE DIRECTORY (18 MODULES)
   math            Math, trigonometric, rounding, PRNG, constants PI and E
   net             TCP, UDP, Unix domain sockets with capability gating
   orchestrator    Supervised process jobs, process-group signals, streaming
+  regex           Bounded byte-oriented regular expressions with step budgets
   simd            Hardware feature detection and vector math helpers
   string          String transforms, searching, UTF-8, code points, views
   sync            Mutexes, semaphores, channels, cancel tokens, atomics
@@ -49,7 +50,7 @@ MODULE DIRECTORY (18 MODULES)
   time            Monotonic/real clocks, formatting, sleep
 
 Use 'nevaarize docs module <name>' or 'nevaarize docs <name>' for a reference.
-Canonical Markdown references for all 18 modules live in docs/stdlib/.
+Canonical Markdown references for all 19 modules live in docs/stdlib/.
 
 CAPABILITIES
 ------------
@@ -479,6 +480,8 @@ The full pipeline verifies:
 - release packaging: 9/9 checks for archive/checksum/manifest metadata, extraction smoke/docs, deterministic rebuild, version override, and wiring;
 - LSP server: 11/11 core and 14/14 extended checks for framing, capabilities, diagnostics, incremental sync, imports, hover, completion, navigation, symbols, signatures, semantic tokens, code actions, and shutdown/exit;
 - formatter: 8/8 deterministic, idempotent, parse-equivalent formatting and check-mode checks;
+- regex: 5/5 bounded pattern validation, match, find, replace-all, budget, and mode parity checks;
+- debug tooling: 15/15 DAP breakpoint, stepping, stack, scope, variable, profiler, and disassembler checks;
 - durable /v1/jobs product API: 35/35 end-to-end service checks;
 - HTTP extensions: 16/16 checks for streaming, SSE, Unix listener, middleware, params, cookies, multipart, and retained boundaries;
 - diagnostics 18/18, validator 43/43, and orchestrator 17/17 checks;
@@ -533,7 +536,7 @@ SOURCE MAP
                          jit_runtime.cpp, jit_stdlib_bridge.cpp,
                          jit_system_bridge.cpp, jit_crypto_bridge.cpp,
                          jit_json_parser.cpp, jit_orchestrator_bridge.cpp
-  core/stdlib/include/   Public headers for 18 native modules
+  core/stdlib/include/   Public headers for 19 native modules
   core/stdlib/src/       Native runtime implementations and bridges
   docs/spec/             Grammar, type system, concurrency specs
   docs/stdlib/           Per-module contracts and examples
@@ -662,7 +665,7 @@ DOCUMENTATION SURFACES
 - Root README.md: project overview, quick start, CLI, language, stdlib,
   verification, architecture, documentation map.
 - docs/spec/: formal grammar, types, concurrency.
-- docs/stdlib/: 18 per-module references plus README resource policy.
+- docs/stdlib/: 19 per-module references plus README resource policy.
 - docs/SECURITY.md: canonical threat model, trust boundaries, residual risks,
   deployment checklist, and verification mapping; linked from the security
   terminal topic.
@@ -772,8 +775,8 @@ Expected '}' after block / Expected ')' after parameters
 SEMANTIC AND VALIDATOR DIAGNOSTICS
 ----------------------------------
 Unknown stdlib module 'name'
-    Import one of the 18 supported modules: ai, async, buffer, claw, crypto,
-    csv, harness, http, io, json, math, net, orchestrator, simd, string, sync,
+    Import one of the 19 supported modules: ai, async, buffer, claw, crypto,
+    csv, harness, http, io, json, math, net, orchestrator, regex, simd, string, sync,
     system, time.
 
 Unknown stdlib method 'X' on module 'm'

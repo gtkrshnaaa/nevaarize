@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <memory>
 #include <stdexcept>
+#include <vector>
 
 namespace nevaarize {
 
@@ -110,6 +111,24 @@ public:
             return parent->has(name);
         }
         return false;
+    }
+
+    /**
+     * Get a snapshot of all visible variables from this scope and parents.
+     * Inner bindings override outer bindings.
+     */
+    std::unordered_map<std::string, Value> snapshot() const {
+        std::unordered_map<std::string, Value> result;
+        std::vector<const Environment*> chain;
+        const Environment* current = this;
+        while (current) {
+            chain.push_back(current);
+            current = current->parent.get();
+        }
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+            for (const auto& entry : (*it)->variables) result[entry.first] = entry.second;
+        }
+        return result;
     }
 
     /**

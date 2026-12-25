@@ -24,6 +24,7 @@
 #include "repl.hpp"
 #include "system.hpp"
 #include "docs.hpp"
+#include "dap.hpp"
 #include "formatter.hpp"
 #include "lsp.hpp"
 #include "resource_budget.hpp"
@@ -33,7 +34,9 @@
 #include <string>
 #include <vector>
 #include <cerrno>
+#include <chrono>
 #include <cstring>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -96,6 +99,9 @@ static void nvaTrimExecutableCodePages() {
 
 namespace nevaarize {
 
+static bool g_cliProfileMode = false;
+static bool g_cliDumpAsmMode = false;
+
 /**
  * Read entire file content.
  */
@@ -113,7 +119,8 @@ std::string readFile(const std::string& path) {
 NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt = false,
               bool useEvalOracle = false, bool runIrOpt = false) {
     std::unique_ptr<JIT> jitPtr;
-    if (!disableOpt && !useEvalOracle && !runIrOpt) {
+    if (!disableOpt && !useEvalOracle && !runIrOpt &&
+        !g_cliProfileMode && !g_cliDumpAsmMode) {
         try {
             jitPtr = std::make_unique<JIT>();
             jitPtr->setSourcePath(scriptPath);
@@ -445,6 +452,8 @@ void printUsage(const char* program) {
     nevaarize::console::out << "  -v, --version     Show version information" << nevaarize::console::endl;
     nevaarize::console::out << "  -i, --interactive Start interactive REPL session" << nevaarize::console::endl;
     nevaarize::console::out << "  fmt [--check] <file...> Format source files deterministically" << nevaarize::console::endl;
+    nevaarize::console::out << "  --profile         Print JSON execution profile summary on stderr" << nevaarize::console::endl;
+    nevaarize::console::out << "  --dump-asm        Dump deterministic JIT byte image with source spans on stderr" << nevaarize::console::endl;
     nevaarize::console::out << "  -grammar          Run static analysis (syntax, naming, performance)" << nevaarize::console::endl;
     nevaarize::console::out << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << nevaarize::console::endl;
     nevaarize::console::out << "  --eval-oracle     Execute via native C++26 reference AST evaluator" << nevaarize::console::endl;
@@ -500,6 +509,8 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
     bool useEvalOracle = false;
     bool runIrOpt = false;
     bool verifyJit = false;
+    bool profileRun = false;
+    bool dumpAsm = false;
     std::string scriptPath;
     std::vector<std::string> scriptArgs;
     for (int i = 1; i < argc; ++i) {
@@ -539,6 +550,14 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
             verifyJit = true;
             continue;
         }
+        if (arg == "--profile") {
+            profileRun = true;
+            continue;
+        }
+        if (arg == "--dump-asm") {
+            dumpAsm = true;
+            continue;
+        }
         if (scriptPath.empty() && (arg == "docs" || arg == "guide")) {
             std::vector<std::string> docsArgs;
             for (int j = i + 1; j < argc; ++j) docsArgs.emplace_back(argv[j]);
@@ -555,6 +574,13 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
                 return 1;
             }
             return nevaarize::lsp::runServer();
+        }
+        if (scriptPath.empty() && arg == "dap") {
+            if (i + 1 != argc) {
+                nevaarize::console::err << "Usage: " << argv[0] << " dap" << nevaarize::console::endl;
+                return 1;
+            }
+            return nevaarize::dap::runServer();
         }
         if (scriptPath.empty()) {
             scriptPath = arg;
@@ -580,6 +606,31 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
         nevaarize::stdlib::SystemRuntime::instance().setProgramArgs(std::move(scriptArgs));
     }
     nevaarize::logResourceBudgetIfEnabled();
+    if (dumpAsm) {
+        nevaarize::jitSetDumpAsm(true);
+        g_cliDumpAsmMode = true;
+    }
+    if (profileRun) {
+        g_cliProfileMode = true;
+        auto start = std::chrono::steady_clock::now();
+        int status = runScript(scriptPath, disableOpt, useEvalOracle, runIrOpt);
+        auto elapsedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - start).count();
+        struct rusage usage {};
+        long peakRssKb = 0;
+        if (::getrusage(RUSAGE_SELF, &usage) == 0) peakRssKb = usage.ru_maxrss;
+        uint64_t codeBytes = 0;
+        uint64_t functionCount = 0;
+        nevaarize::jitGetLastCompileStats(codeBytes, functionCount);
+        std::string mode = useEvalOracle ? "eval" : (disableOpt ? "no-opt" : "jit");
+        nevaarize::console::err << "{\"profile\":{\"mode\":\"" << mode
+                                << "\",\"wallNs\":" << elapsedNs
+                                << ",\"peakRssKb\":" << peakRssKb
+                                << ",\"codeBytes\":" << codeBytes
+                                << ",\"functions\":" << functionCount << "}}"
+                                << nevaarize::console::endl;
+        return status;
+    }
     // Run script
     return runScript(scriptPath, disableOpt, useEvalOracle, runIrOpt);
 }

@@ -5348,6 +5348,26 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                             }
                         }
 
+                        if (moduleName == "regex") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                            auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                                if (slots.size() > static_cast<size_t>(requiredArgs)) {
+                                    slots.resize(static_cast<size_t>(requiredArgs));
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            };
+                            if (lowerName == "isvalid") return dispatch(reinterpret_cast<uint64_t>(jit_regex_is_valid), 1, 0);
+                            if (lowerName == "ismatch") return dispatch(reinterpret_cast<uint64_t>(jit_regex_is_match), 2, 0);
+                            if (lowerName == "fullmatch") return dispatch(reinterpret_cast<uint64_t>(jit_regex_full_match), 2, 0);
+                            if (lowerName == "find") return dispatch(reinterpret_cast<uint64_t>(jit_regex_find), 2, 4);
+                            if (lowerName == "replaceall") return dispatch(reinterpret_cast<uint64_t>(jit_regex_replace_all), 3, 4);
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'regex'");
+                        }
+
                         if (moduleName == "simd") {
                             if (memberName == "detect" || memberName == "Detect") {
                                 auto slots = evalArgsToSlots(node.children);

@@ -865,6 +865,11 @@ extern "C" int64_t jit_http_next();
 extern "C" void* jit_http_cookie_parse(const char* header);
 extern "C" void* jit_http_cookie_serialize(const char* name, const char* value, void* attrsPtr);
 extern "C" void* jit_http_parse_multipart(const char* body, const char* contentType);
+extern "C" int64_t jit_regex_is_valid(const char* pattern);
+extern "C" int64_t jit_regex_is_match(const char* pattern, const char* text);
+extern "C" int64_t jit_regex_full_match(const char* pattern, const char* text);
+extern "C" void* jit_regex_find(const char* pattern, const char* text);
+extern "C" void* jit_regex_replace_all(const char* pattern, const char* text, const char* replacement);
 
 extern "C" int64_t jit_sys_file_open(const char* path, int64_t mode);
 extern "C" void* jit_sys_file_read(int64_t handle, int64_t count);

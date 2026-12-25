@@ -94,7 +94,7 @@ void printTopicList() {
             nevaarize::console::out << "      aliases: " << topic.aliases << "\n";
         }
     }
-    nevaarize::console::out << "\nStandard library module topics (18):\n  ";
+    nevaarize::console::out << "\nStandard library module topics (19):\n  ";
     bool first = true;
     for (const ModuleDoc& module : detail::modules()) {
         if (!first) nevaarize::console::out << ", ";
@@ -130,7 +130,7 @@ void printDocsUsage(const char* program) {
 }
 
 void printModulesList() {
-    nevaarize::console::out << "Standard library modules (18):\n\n";
+    nevaarize::console::out << "Standard library modules (19):\n\n";
     for (const ModuleDoc& module : detail::modules()) {
         nevaarize::console::out << "  " << module.name;
         size_t width = module.name.size();

@@ -24,7 +24,7 @@ std::string toLowerAscii(const std::string& value) {
 const std::unordered_set<std::string>& knownStdlibModuleSet() {
     static const std::unordered_set<std::string> modules = {
         "ai", "async", "buffer", "claw", "crypto", "csv", "harness", "http",
-        "io", "json", "math", "net", "orchestrator", "simd", "string", "sync",
+        "io", "json", "math", "net", "orchestrator", "regex", "simd", "string", "sync",
         "system", "time"
     };
     return modules;
@@ -159,6 +159,9 @@ void GrammarChecker::initBuiltins() {
     });
     addMethods("async", {
         "spawn", "await", "status", "istask", "free"
+    });
+    addMethods("regex", {
+        "isvalid", "ismatch", "fullmatch", "find", "replaceall"
     });
     addMethods("orchestrator", {
         "create", "setcwd", "setenv", "setcapabilities", "settimeout",

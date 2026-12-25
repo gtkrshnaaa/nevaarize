@@ -34,7 +34,7 @@ DESIGN HIGHLIGHTS
   async cloning.
 - Async concurrency: async function dispatches work to a worker thread pool and
   returns a task handle consumed by await.
-- Standard library: 18 native modules covering math, time, IO, HTTP, JSON, CSV,
+- Standard library: 19 native modules covering math, time, IO, HTTP, JSON, CSV,
   HTML crawling, strings, buffers, crypto, networking, synchronization, process
   supervision, AI tensors, SIMD helpers, harness transport, async tasks, and
   system operations.
@@ -182,7 +182,7 @@ performance rules without executing code:
 
 The validator resolves local imports relative to the importing source file,
 validates imported files recursively, and rejects unknown stdlib modules and
-methods. It supports all 18 stdlib modules including async and orchestrator.
+methods. It supports all 19 stdlib modules including async, orchestrator, and regex.
 
 EXECUTION MODES
 ---------------
@@ -599,7 +599,7 @@ IMPORTS AND MODULES
   import "lib/helper.nva" as helper
   import "../shared/types.nva" as shared
 
-- Standard library module names are checked against the runtime registry of 18
+- Standard library module names are checked against the runtime registry of 19
   modules. Unknown modules, methods, and members are rejected by -grammar and
   at runtime.
 - Local imports resolve relative to the source directory of the importing file,

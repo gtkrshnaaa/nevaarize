@@ -23,6 +23,11 @@
 #include <unordered_set>
 
 namespace nevaarize {
+void jitSetDumpAsm(bool enabled);
+void jitGetLastCompileStats(uint64_t& codeBytes, uint64_t& functionCount);
+}
+
+namespace nevaarize {
 
 /**
  * Compiled function type.
@@ -91,6 +96,8 @@ public:
      */
     void setSourceDir(const std::string& dir) { sourceDir = dir; }
     void setSourcePath(const std::string& path) { sourcePath = path; }
+    friend void jitSetDumpAsm(bool enabled);
+    friend void jitGetLastCompileStats(uint64_t& codeBytes, uint64_t& functionCount);
 
     void setLazyFunctions(std::vector<LazyFunctionSpec> specs);
 

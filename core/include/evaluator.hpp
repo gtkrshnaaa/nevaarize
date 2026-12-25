@@ -16,10 +16,12 @@
 #include "value.hpp"
 #include "runtime_policy.hpp"
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace nevaarize {
@@ -36,9 +38,21 @@ struct ThrownValueSignal {
 
 class Evaluator {
 public:
+    using DebugHook = std::function<void(const std::string&, const std::string&,
+                                         int32_t, int32_t, const std::shared_ptr<Environment>&)>;
+
+    struct DebugFrame {
+        std::string function;
+        std::string file;
+        int32_t line = 0;
+        int32_t column = 0;
+    };
+
     Evaluator();
 
     void setSourcePath(const std::string& path) { sourcePath = path; }
+    void setDebugHook(DebugHook hook) { debugHook = std::move(hook); }
+    std::vector<DebugFrame> stackSnapshot() const;
     void execute(const AST& ast);
     Value evaluateExpression(const AST& ast, NodeIndex idx, const std::shared_ptr<Environment>& env);
     void executeStatement(const AST& ast, NodeIndex idx, const std::shared_ptr<Environment>& env);
@@ -63,6 +77,7 @@ private:
     std::string sourcePath;
     std::unordered_map<const AST*, std::string> astFiles;
     std::vector<EvalFrame> frames;
+    DebugHook debugHook;
     void updateLocation(const AST& ast, const ASTNode& node);
     std::string formatTrace() const;
 

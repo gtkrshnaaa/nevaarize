@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Nevaarize standard library provides 18 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword:
+The Nevaarize standard library provides 19 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword:
 
 ```nva
 import stdlib <moduleName> as <alias>
@@ -43,6 +43,7 @@ nevaarize docs search <query>
 | `system` | Binary-safe file handles, filesystem metadata and mutation, environment, argv, subprocesses, and explicit exit | [system.md](./system.md) |
 | `net` | TCP, UDP, and Unix domain stream sockets with capability gating | [net.md](./net.md) |
 | `orchestrator` | Linux x86-64 supervised process jobs, process-group signals, bounded streaming output, timeouts, cancellation tokens, and health reporting | [orchestrator.md](./orchestrator.md) |
+| `regex` | Bounded byte-oriented regular expressions with explicit step budgets | [regex.md](./regex.md) |
 | `sync` | Mutexes, semaphores, channels, cancellation tokens, and 64-bit atomics | [sync.md](./sync.md) |
 | `crypto` | Secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2, constant-time equality, hex, and base64 | [crypto.md](./crypto.md) |
 

@@ -3,6 +3,7 @@
 #include "memory_trim.hpp"
 #include "code_layout.hpp"
 #include "stdio_io.hpp"
+#include "console.hpp"
 #include <mutex>
 
 void* g_jitMainFrameRbp = nullptr;
@@ -11,6 +12,18 @@ namespace nevaarize {
 namespace {
 JIT* g_activeLazyJit = nullptr;
 std::mutex g_lazyCompileMutex;
+bool g_dumpAsm = false;
+uint64_t g_lastCompileCodeBytes = 0;
+uint64_t g_lastCompileFunctionCount = 0;
+}
+
+void jitSetDumpAsm(bool enabled) {
+    g_dumpAsm = enabled;
+}
+
+void jitGetLastCompileStats(uint64_t& codeBytes, uint64_t& functionCount) {
+    codeBytes = g_lastCompileCodeBytes;
+    functionCount = g_lastCompileFunctionCount;
 }
 
 NEVAARIZE_HOT_CODE JIT::JIT() 
@@ -1563,6 +1576,40 @@ CompiledFunc JIT::compile(const AST& ast) {
     registerPendingDiagnostics(reinterpret_cast<uintptr_t>(basePtr), buf.size());
     
     lastCompileCodeSize = buf.size();
+    g_lastCompileCodeBytes = lastCompileCodeSize;
+    g_lastCompileFunctionCount = userFunctions.size();
+    if (g_dumpAsm) {
+        static const char kHex[] = "0123456789abcdef";
+        auto hexByte = [&](uint8_t value) {
+            return std::string{kHex[value >> 4], kHex[value & 0xFu]};
+        };
+        auto hexWord = [&](uint64_t value) {
+            std::string out(16, '0');
+            for (int i = 15; i >= 0; --i) {
+                out[static_cast<size_t>(i)] = kHex[value & 0xFu];
+                value >>= 4;
+            }
+            return out;
+        };
+        nevaarize::console::err << "JIT image bytes=" << buf.size()
+                                << " functions=" << userFunctions.size()
+                                << nevaarize::console::endl;
+        const uint8_t* bytes = buf.data();
+        for (size_t offset = 0; offset < buf.size(); offset += 16) {
+            nevaarize::console::err << hexWord(offset) << ": ";
+            for (size_t i = 0; i < 16; ++i) {
+                if (offset + i < buf.size()) nevaarize::console::err << hexByte(bytes[offset + i]) << " ";
+                else nevaarize::console::err << "   ";
+            }
+            nevaarize::console::err << nevaarize::console::endl;
+        }
+        for (const JitDiagnosticSpan& span : pendingDiagnosticSpans) {
+            nevaarize::console::err << "; span " << hexWord(span.startOffset) << "-"
+                                    << hexWord(span.endOffset) << " line "
+                                    << span.line << ":" << span.column
+                                    << nevaarize::console::endl;
+        }
+    }
     lastImmortalStrings = jit_immortal_log_end();
     immortalLogGuard.active = false;
     lastArenaUsedAfter = jit_permanent_arena_used_bytes();

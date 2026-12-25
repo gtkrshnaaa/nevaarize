@@ -34,6 +34,7 @@
 #include "net.hpp"
 #include "sync.hpp"
 #include "orchestrator.hpp"
+#include "regex_engine.hpp"
 #include "simd.hpp"
 #include "crypto.hpp"
 #include "path_util.hpp"
@@ -950,6 +951,40 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         return args[index].intVal;
     };
     std::string lowerMethod = evaluatorLower(method);
+
+    if (moduleName == "regex") {
+        std::string pattern = argString(0);
+        std::string subject = argString(1);
+        auto result = nevaarize::stdlib::regexFullMatch(pattern, subject);
+        if (lowerMethod == "isvalid") {
+            std::string error;
+            return Value::fromInt(nevaarize::stdlib::regexValidatePattern(pattern, error) ? 1 : 0);
+        }
+        if (lowerMethod == "ismatch") {
+            auto search = nevaarize::stdlib::regexSearch(pattern, subject);
+            if (!search.ok) throw RuntimeError(search.error);
+            return Value::fromInt(search.matched ? 1 : 0);
+        }
+        if (lowerMethod == "fullmatch") {
+            if (!result.ok) throw RuntimeError(result.error);
+            return Value::fromInt(result.matched ? 1 : 0);
+        }
+        if (lowerMethod == "find") {
+            auto search = nevaarize::stdlib::regexSearch(pattern, subject);
+            if (!search.ok) throw RuntimeError(search.error);
+            if (!search.matched) return Value::fromString("");
+            return Value::fromString(subject.substr(search.start, search.end - search.start));
+        }
+        if (lowerMethod == "replaceall") {
+            std::string output;
+            std::string error;
+            if (!nevaarize::stdlib::regexReplaceAll(pattern, subject, argString(2), output, error)) {
+                throw RuntimeError(error);
+            }
+            return Value::fromString(std::move(output));
+        }
+        throw RuntimeError("Unknown regex method: " + method);
+    }
 
     if (moduleName == "string") {
         if (lowerMethod == "codepointcount") {
@@ -2035,10 +2070,22 @@ void Evaluator::assignIndex(const AST& ast, const ASTNode& node, const Value& rh
     throw RuntimeError("Index assignment requires array or map");
 }
 
+std::vector<Evaluator::DebugFrame> Evaluator::stackSnapshot() const {
+    std::vector<DebugFrame> result;
+    for (auto it = frames.rbegin(); it != frames.rend(); ++it) {
+        result.push_back({it->function, it->file, it->line, it->column});
+    }
+    return result;
+}
+
 void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::shared_ptr<Environment>& env) {
     if (idx == INVALID_NODE) return;
     const ASTNode& node = ast.get(idx);
     updateLocation(ast, node);
+    if (debugHook && !frames.empty()) {
+        const EvalFrame& frame = frames.back();
+        debugHook(frame.file, frame.function, frame.line, frame.column, env);
+    }
 
     switch (node.type) {
         case NodeType::PROGRAM:

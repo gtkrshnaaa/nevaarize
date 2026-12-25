@@ -566,6 +566,34 @@ Example:
 )NVA_DOC"
     },
     {
+        "regex",
+        "Bounded byte-oriented regular expressions with explicit step budgets",
+        R"NVA_DOC(MODULE: regex
+==========
+Import: import stdlib regex as rx
+
+Bounded byte-oriented regular expression engine with explicit step budgets.
+Patterns are limited to 4096 bytes and subjects to 1 MiB. Matching uses
+deterministic backtracking capped at 500000 steps.
+
+Methods:
+- IsValid(pattern): 1 when the pattern compiles, otherwise 0
+- IsMatch(pattern, text): 1 when any substring matches
+- FullMatch(pattern, text): 1 only when the whole text matches
+- Find(pattern, text): first matched substring or empty string
+- ReplaceAll(pattern, text, replacement): replace non-overlapping matches;
+  $0 or $1 inserts the matched text and $$ inserts a literal dollar sign
+
+Registered method names (case-insensitive):
+find fullmatch ismatch isvalid replaceall
+
+Example:
+  import stdlib regex as rx
+  print(rx.FullMatch("^a[0-9]+$", "a123"))
+  print(rx.ReplaceAll("\\d+", "a1b22", "#"))
+)NVA_DOC"
+    },
+    {
         "simd",
         "Hardware feature detection and SIMD-backed vector math helpers",
         R"NVA_DOC(MODULE: simd

@@ -1,6 +1,7 @@
 #include "lsp_transport.hpp"
 
 #include <cerrno>
+#include <mutex>
 #include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include <cctype>
@@ -141,6 +142,8 @@ ReadStatus readFramedMessage(std::string& message, std::string& error) {
 }
 
 bool writeFramedMessage(const std::string& message) {
+    static std::mutex writeMutex;
+    std::lock_guard<std::mutex> lock(writeMutex);
     std::string frame = "Content-Length: " + nevaarize::formatDecimal(message.size()) + "\r\n\r\n" + message;
     size_t offset = 0;
     while (offset < frame.size()) {

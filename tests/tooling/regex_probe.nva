@@ -1,0 +1,25 @@
+import stdlib regex as rx
+
+function check(ok, label) {
+    if (ok) {
+        print("[PASS]", label)
+    } else {
+        print("[FAIL]", label)
+    }
+}
+
+check(rx.IsValid("^a[0-9]+$") == 1, "valid-pattern")
+check(rx.IsValid("(unclosed") == 0, "invalid-pattern")
+check(rx.FullMatch("^a[0-9]+$", "a123") == 1, "full-match")
+check(rx.IsMatch("cat|dog", "a hotdog") == 1, "substring-match")
+check(rx.Find("\\d+", "order-42") == "42", "find-substring")
+check(rx.ReplaceAll("\\d+", "a1b22", "#") == "a#b#", "replace-all")
+
+caught = 0
+try {
+    result = rx.IsMatch("(a+)+$", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")
+} catch (e) {
+    caught = 1
+}
+check(caught == 1, "step-budget-fail-closed")
+print("[PASS] regex-probe-done")

@@ -150,7 +150,7 @@ import stdlib ai as nn
 import "models/classifier.nva" as cls
 ```
 
-Local imports are resolved strictly relative to the source directory of the importing file. The static validator loads imported files recursively, validates their lexical, syntax, and semantic diagnostics, and exposes their exported functions, structs, and aliases. Built-in globals are `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `Range`. Known standard library modules are `ai`, `async`, `buffer`, `claw`, `crypto`, `csv`, `harness`, `http`, `io`, `json`, `math`, `net`, `orchestrator`, `simd`, `string`, `sync`, `system`, and `time`; module calls and members are checked case-insensitively against the runtime method registry.
+Local imports are resolved strictly relative to the source directory of the importing file. The static validator loads imported files recursively, validates their lexical, syntax, and semantic diagnostics, and exposes their exported functions, structs, and aliases. Built-in globals are `print`, `write`, `len`, `type`, `int`, `float`, `str`, and `Range`. Known standard library modules are `ai`, `async`, `buffer`, `claw`, `crypto`, `csv`, `harness`, `http`, `io`, `json`, `math`, `net`, `orchestrator`, `regex`, `simd`, `string`, `sync`, `system`, and `time`; module calls and members are checked case-insensitively against the runtime method registry.
 
 ### 4.6 Struct Declarations
 Struct fields are separated by commas, newlines, or semicolons:
