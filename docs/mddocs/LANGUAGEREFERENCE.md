@@ -329,7 +329,7 @@ import stdlib json as j
 import stdlib orchestrator as orch
 ```
 
-Supported module names are validated against the runtime registry of 18 modules. Module/method metadata is validated case-insensitively by `-grammar`; prefer the documented method capitalization.
+Supported module names are validated against the runtime registry of 19 modules. Module/method metadata is validated case-insensitively by `-grammar`; prefer the documented method capitalization.
 
 ### Local File Imports
 
@@ -347,7 +347,7 @@ import "../shared/config.nva" as cfg
 
 ## 10. Standard Library
 
-All 18 modules are available with `import stdlib <module> as <alias>`. Use `nevaarize docs stdlib` for the module directory and `nevaarize docs module <name>` for detailed references. Full Markdown pages live in `docs/stdlib/`.
+All 19 modules are available with `import stdlib <module> as <alias>`. Use `nevaarize docs stdlib` for the module directory and `nevaarize docs module <name>` for detailed references. Full Markdown pages live in `docs/stdlib/`.
 
 | Module | Purpose | Representative Methods |
 |:---|:---|:---|
@@ -364,6 +364,7 @@ All 18 modules are available with `import stdlib <module> as <alias>`. Use `neva
 | `math` | Math, trig, rounding, PRNG, constants | `Abs`, `Sqrt`, `Pow`, `Exp`, `Log`, `Log10`, `Floor`, `Ceil`, `Round`, `Sin`, `Cos`, `Tan`, `Asin`, `Acos`, `Atan`, `Atan2`, `Min`, `Max`, `Seed`, `Random`, `RandomInt`, `PI`, `E` |
 | `net` | TCP, UDP, Unix sockets | `tcpListen`, `tcpConnect`, `tcpAccept`, `unixListen`, `unixConnect`, `unixAccept`, `send`, `recv`, `close`, `localPort`, `setTimeout`, `udpBind`, `udpSendTo`, `udpRecvFrom` |
 | `orchestrator` | Supervised Linux process jobs | `create`, `setCwd`, `setEnv`, `setCapabilities`, `setTimeout`, `setMaxOutputBytes`, `setCancelToken`, `start`, `status`, `wait`, `readStdout`, `readStderr`, `signal`, `cancel`, `close`, `activeCount`, `health` |
+| `regex` | Bounded byte-oriented regular expressions with explicit step budgets | `IsValid`, `IsMatch`, `FullMatch`, `Find`, `ReplaceAll` |
 | `simd` | Feature detection and vector math | `detect`, `level`, `add`, `sub`, `mul`, `dot`, `sum`, `min`, `max`, `scale`, `sumLoop`, `Vector*` aliases |
 | `string` | String transforms, UTF-8, views | `toUpperCase`, `toLowerCase`, `trim`, `split`, `splitJoin`, `replace`, `substring`, `contains`, `indexOf`, `startsWith`, `endsWith`, `length`, `byteLength`, `join`, `repeat`, `charAt`, `charCodeAt`, `codePointCount`, `codePointAt`, `fromCodePoint`, `isValidUtf8`, `viewRoot`, `viewSlice`, `viewLength`, `viewByteAt`, `viewToString`, `viewFree`, `viewActiveCount` |
 | `sync` | Locks, wait groups, channels, cancel tokens, atomics | `mutexCreate`, `mutexLock`, `mutexUnlock`, `mutexFree`, `mutexIsLocked`, `rwlockCreate`, `rwlockLockRead`, `rwlockLockWrite`, `rwlockUnlockRead`, `rwlockUnlockWrite`, `rwlockFree`, `rwlockIsLocked`, `waitGroupCreate`, `waitGroupAdd`, `waitGroupDone`, `waitGroupWait`, `waitGroupCount`, `waitGroupFree`, `semCreate`, `semWait`, `semPost`, `semFree`, `channelCreate`, `channelSend`, `channelRecv`, `channelTryRecv`, `channelClose`, `channelFree`, `channelSize`, `cancelCreate`, `cancel`, `isCancelled`, `isset`, `cancelFree`, `atomicCreate`, `atomicAdd`, `atomicGet`, `atomicSet`, `atomicCas` |

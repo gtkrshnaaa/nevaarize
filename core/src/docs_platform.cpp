@@ -487,7 +487,7 @@ The full pipeline verifies:
 - diagnostics 18/18, validator 43/43, and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 134/134;
 - backend 32/32, differential 10000/10000, failure injection 10/10 + ASan 4/4;
-- TSan 6/6, source-size audit for decomposed core units, GC bridge audit 84 guarded entrypoints, longjmp audit 245 raise
+- TSan 6/6, source-size audit for decomposed core units, GC bridge audit 89 guarded entrypoints, longjmp audit 332 raise
   sites, runtime handle audit 105 invariants, soundness model 47 states,
   182 transitions, 318 invariants;
 - fuzz targets, Valgrind leak checks, resolver, adversarial matrix, and

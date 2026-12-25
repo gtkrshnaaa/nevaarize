@@ -161,9 +161,11 @@
 </div>
 <pre data-lang="text"><code>nevaarize [options] [script.nva] [script arguments...]
 nevaarize -grammar &lt;file.nva|directory&gt; [more paths...]
+nevaarize fmt [--check] &lt;file...&gt;
 nevaarize docs [topic|command]
 nevaarize guide [topic|command]
-nevaarize lsp</code></pre>
+nevaarize lsp
+nevaarize dap</code></pre>
 </div>
 
 <h2>Options</h2>
@@ -177,6 +179,10 @@ nevaarize lsp</code></pre>
 <tr><td><code>--ir-opt</code></td><td>Run the AST -> IRModule -> Optimizer pipeline and code generation unless <code>--eval-oracle</code> is also selected.</td></tr>
 <tr><td><code>--verify-jit</code></td><td>Run optimized JIT, no-opt JIT, and evaluator modes in isolated children, then compare exit code and byte output. Prints a PASS line or a divergence report with the first differing byte offset. Cannot be combined with <code>--jit-no-opt</code>, <code>--eval-oracle</code>, or <code>--ir-opt</code>.</td></tr>
 <tr><td><code>nevaarize lsp</code></td><td>Run the Language Server Protocol server over stdin/stdout using Content-Length framed JSON-RPC 2.0.</td></tr>
+<tr><td><code>nevaarize dap</code></td><td>Run the Debug Adapter Protocol server over stdin/stdout with breakpoints, stepping, stack frames, scopes, and bounded locals.</td></tr>
+<tr><td><code>nevaarize fmt [--check] &lt;file...&gt;</code></td><td>Format Nevaarize source files deterministically; <code>--check</code> reports drift without writing.</td></tr>
+<tr><td><code>--profile</code></td><td>Emit a deterministic JSON execution profile summary on stderr.</td></tr>
+<tr><td><code>--dump-asm</code></td><td>Emit deterministic JIT image byte rows with source span annotations on stderr.</td></tr>
 </tbody></table></div>
 <p>Tokens after the script path are not parsed as compiler options. They are forwarded to the script and exposed through <code>system.args()</code> and <code>system.argv()</code>.</p>
 
@@ -231,7 +237,7 @@ nevaarize --repl</code></pre>
 </div>
 <pre data-lang="bash"><code>nevaarize lsp</code></pre>
 </div>
-<p>The server implements <code>initialize</code>, <code>initialized</code>, <code>shutdown</code>, <code>exit</code>, <code>textDocument/didOpen</code>, <code>didChange</code>, <code>didClose</code>, <code>hover</code>, and <code>completion</code>. Diagnostics come from the static validator; hover covers keywords, built-ins, library modules, and identifiers; completion covers global names and module methods after aliases. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Editor-Integration">Editor Integration Wiki</a> for editor configuration.</p>
+<p>The server implements <code>initialize</code>, <code>initialized</code>, <code>shutdown</code>, <code>exit</code>, <code>textDocument/didOpen</code>, <code>didChange</code> (full and incremental), <code>didClose</code>, <code>hover</code>, <code>completion</code>, <code>definition</code>, <code>references</code>, <code>rename</code>, <code>documentSymbol</code>, <code>workspace/symbol</code>, <code>signatureHelp</code>, <code>semanticTokens/full</code>, and <code>codeAction</code>. Diagnostics come from the static validator; hover covers keywords, built-ins, library modules, and identifiers; completion covers global names and module methods after aliases. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Editor-Integration">Editor Integration Wiki</a> for editor configuration.</p>
 
 <h2>Exit Codes</h2>
 <div class="table-wrapper"><table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody>

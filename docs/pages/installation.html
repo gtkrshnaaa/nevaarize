@@ -245,7 +245,7 @@ make
 ./bin/nevaarize docs
 ./bin/nevaarize docs module orchestrator</code></pre>
 </div>
-<p>The binary embeds the terminal manual and 18 module summaries while loading canonical Markdown module pages from <code>docs/stdlib/</code> when available. Set <code>NEVAARIZE_DOCS_DIR</code> to choose an explicit docs root.</p>
+<p>The binary embeds the terminal manual and 19 module summaries while loading canonical Markdown module pages from <code>docs/stdlib/</code> when available. Set <code>NEVAARIZE_DOCS_DIR</code> to choose an explicit docs root.</p>
 
 <h2>Resource-Capped Docker Sandbox</h2>
 <p>All builds, tests, sanitizers, fuzzers, and benchmarks run through <code>scripts/test.sh</code>. The runner samples current host capacity, caps each container at 50 percent of currently free CPU and RAM, enforces a swap limit equal to the memory limit, and refuses to start below configured safety floors.</p>
@@ -311,7 +311,7 @@ bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.2
 |   |-- include/          Core C++ headers, GC, runtime policy, JIT contracts
 |   |-- src/              Lexer, parser, AST, grammar, evaluator, IR, optimizer, docs, LSP
 |   |-- src/jit/          JIT compiler, code generation, runtime helpers, stdlib bridges
-|   `-- stdlib/           Native C++26 headers and sources for 18 stdlib modules
+|   `-- stdlib/           Native C++26 headers and sources for 19 stdlib modules
 |-- docs/                 Specs, stdlib references, internals, guides, static site
 |-- examples/             1,266 verified example programs
 |-- languagebench/        Benchmark suites and polyglot comparison reports
