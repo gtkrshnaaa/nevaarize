@@ -364,12 +364,15 @@ void JIT::ensureLazyBatchBuilt() {
     registerPendingDiagnostics(reinterpret_cast<uintptr_t>(lazyBase), buf.size());
     currentEmitBase = initialBase;
     compilingLazyBatch = false;
+    g_jitPublicationEpoch.fetch_add(1, std::memory_order_seq_cst);
     for (const std::string& name : lazyFunctionNames) {
         auto it = userFunctions.find(name);
         if (it == userFunctions.end()) continue;
         FuncInfo& fi = it->second;
         if (fi.lazySlot && fi.isCompiled) {
-            *fi.lazySlot = reinterpret_cast<uint64_t>(lazyBase + fi.compiledOffset);
+            __atomic_store_n(fi.lazySlot,
+                reinterpret_cast<uint64_t>(lazyBase + fi.compiledOffset),
+                __ATOMIC_RELEASE);
         }
         fi.sourceAST = nullptr;
         fi.bodyIndex = INVALID_NODE;

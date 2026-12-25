@@ -17,6 +17,7 @@
 #include "value.hpp"
 #include "gc.hpp"
 #include "lazySource.hpp"
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <unordered_map>
@@ -410,12 +411,20 @@ void setup_hardware_traps();
  * RAII guard to safely transition from JIT execution to C++ runtime.
  * This prevents siglongjmp from bypassing C++ destructors and leaking memory.
  */
+inline std::atomic<uint64_t> g_jitPublicationEpoch{0};
+
 struct JITExecutionGuard {
     bool was_in_jit;
     JITExecutionGuard() {
         was_in_jit = in_jit_execution;
         in_jit_execution = false;
         nevaarize::nvaGcRuntimeGuardDepth++;
+        const uint64_t epoch = g_jitPublicationEpoch.load(std::memory_order_acquire);
+#if defined(__GNUC__) || defined(__clang__)
+        __asm__ __volatile__("" : : "r"(epoch) : "memory");
+#else
+        (void)epoch;
+#endif
     }
     ~JITExecutionGuard() {
         if (nevaarize::nvaGcRuntimeGuardDepth > 0) {
