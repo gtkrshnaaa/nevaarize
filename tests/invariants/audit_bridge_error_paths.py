@@ -37,6 +37,23 @@ LOCK_GUARD_RE = re.compile(r"\bstd::(?:lock_guard|unique_lock)\b")
 CATCH_RE = re.compile(r"\bcatch\s*\(")
 
 
+def read_expanded(path: Path) -> str:
+    def expand(current: Path, seen: set[Path]) -> str:
+        text = current.read_text(encoding="utf-8")
+        output: list[str] = []
+        for line in text.splitlines(keepends=True):
+            match = re.match(r'\s*#include\s+"([^"]+)"', line)
+            if match:
+                child = (current.parent / match.group(1)).resolve()
+                if child.is_file() and child.suffix == ".inc" and child not in seen:
+                    seen.add(child)
+                    output.append(expand(child, seen))
+                    continue
+            output.append(line)
+        return "".join(output)
+    return expand(path, {path.resolve()})
+
+
 def strip_comments_and_strings(text: str) -> str:
     out: list[str] = []
     i = 0
@@ -117,7 +134,7 @@ def main() -> int:
     errors: list[str] = []
     raise_sites = 0
     for path in BRIDGE_FILES:
-        original = path.read_text(encoding="utf-8")
+        original = read_expanded(path)
         cleaned = strip_comments_and_strings(original)
         for match in DYNAMIC_CATCH_RAISE_RE.finditer(cleaned):
             line = cleaned.count("\n", 0, match.start()) + 1
@@ -195,7 +212,7 @@ def main() -> int:
                     scopes[-1]["lock"].append("lock_guard")
 
     # Require the stack conversion helpers used by fixed error paths.
-    runtime_text = (ROOT / "core/src/jit/jit_runtime.cpp").read_text(encoding="utf-8")
+    runtime_text = read_expanded(ROOT / "core/src/jit/jit_runtime.cpp")
     if "jit_try_alloc_string_copy" not in runtime_text:
         errors.append("jit_runtime.cpp missing jit_try_alloc_string_copy longjmp-safe allocation helper")
 

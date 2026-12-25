@@ -308,10 +308,27 @@ def model_buffer_handle(c: Checker) -> None:
     c.explore("buffer-handle", (False, 0), actions, step, invariant)
 
 
+def read_expanded(path: Path) -> str:
+    def expand(current: Path, seen: set[Path]) -> str:
+        text = current.read_text(encoding="utf-8")
+        output: list[str] = []
+        for line in text.splitlines(keepends=True):
+            match = re.match(r'\s*#include\s+"([^"]+)"', line)
+            if match:
+                child = (current.parent / match.group(1)).resolve()
+                if child.is_file() and child.suffix == ".inc" and child not in seen:
+                    seen.add(child)
+                    output.append(expand(child, seen))
+                    continue
+            output.append(line)
+        return "".join(output)
+    return expand(path, {path.resolve()})
+
+
 def structural_checks(c: Checker) -> None:
     header = (ROOT / "core/include/jit_internal.hpp").read_text(encoding="utf-8")
-    runtime = (ROOT / "core/src/jit/jit_runtime.cpp").read_text(encoding="utf-8")
-    bridge = (ROOT / "core/src/jit/jit_stdlib_bridge.cpp").read_text(encoding="utf-8")
+    runtime = read_expanded(ROOT / "core/src/jit/jit_runtime.cpp")
+    bridge = read_expanded(ROOT / "core/src/jit/jit_stdlib_bridge.cpp")
     gc = (ROOT / "core/include/gc.hpp").read_text(encoding="utf-8")
     sync_cpp = (ROOT / "core/stdlib/src/sync.cpp").read_text(encoding="utf-8")
     http_hpp = (ROOT / "core/stdlib/include/http.hpp").read_text(encoding="utf-8")

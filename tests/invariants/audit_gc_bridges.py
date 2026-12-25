@@ -57,8 +57,25 @@ ALLOCATION_TOKENS = (
 )
 
 
+def read_expanded(path: Path) -> str:
+    def expand(current: Path, seen: set[Path]) -> str:
+        text = current.read_text(encoding="utf-8")
+        output: list[str] = []
+        for line in text.splitlines(keepends=True):
+            match = re.match(r'\s*#include\s+"([^"]+)"', line)
+            if match:
+                child = (current.parent / match.group(1)).resolve()
+                if child.is_file() and child.suffix == ".inc" and child not in seen:
+                    seen.add(child)
+                    output.append(expand(child, seen))
+                    continue
+            output.append(line)
+        return "".join(output)
+    return expand(path, {path.resolve()})
+
+
 def iter_functions(path: Path):
-    text = path.read_text(encoding="utf-8")
+    text = read_expanded(path)
     pattern = re.compile(r'extern\s+"C"[^;\n]*?\b([A-Za-z_][A-Za-z0-9_]*)\s*\([^;{}]*\)\s*\{', re.S)
     for match in pattern.finditer(text):
         start = match.end() - 1
@@ -83,7 +100,7 @@ def main() -> int:
         print(f"[FAIL] core directory missing: {CORE}", file=sys.stderr)
         return 1
     for path in sorted(CORE.rglob("*")):
-        if not path.is_file() or path.suffix not in {".cpp", ".hpp", ".h"}:
+        if not path.is_file() or path.suffix not in {".cpp", ".hpp", ".h", ".inc"}:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         for token in BANNED_TOKENS:

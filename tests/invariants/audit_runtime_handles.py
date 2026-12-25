@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -10,7 +11,21 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def read(relative: str) -> str:
-    return (ROOT / relative).read_text(encoding="utf-8")
+    path = ROOT / relative
+    def expand(current: Path, seen: set[Path]) -> str:
+        text = current.read_text(encoding="utf-8")
+        output: list[str] = []
+        for line in text.splitlines(keepends=True):
+            match = re.match(r'\s*#include\s+"([^"]+)"', line)
+            if match:
+                child = (current.parent / match.group(1)).resolve()
+                if child.is_file() and child.suffix == ".inc" and child not in seen:
+                    seen.add(child)
+                    output.append(expand(child, seen))
+                    continue
+            output.append(line)
+        return "".join(output)
+    return expand(path, {path.resolve()})
 
 
 def main() -> int:
