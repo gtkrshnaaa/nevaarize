@@ -95,6 +95,7 @@ Anything outside this target is outside the contract. In particular, the JIT doe
 
 - Invalid source input fails before execution with a non-zero exit code and a diagnostic containing the failing rule.
 - Recoverable runtime errors either throw a catchable value or terminate with a non-zero exit code, never returning corrupt data.
+- Uncaught runtime errors and thrown values print bounded source-located stack traces with file, line, column, and function names across optimized JIT, no-opt JIT, persistent cached code, the reference evaluator, imported modules, and async worker propagation. Synchronous traces are capped at 16 frames, recursion-overflow diagnostics stay bounded without scanning an exhausted stack, and diagnostics never include secret values or environment contents.
 - Resource policy limits are observable and safe: parse depth, memory budget, call depth, JSON depth/size, handle caps, buffer caps, and harness job limits produce deterministic errors.
 - Standard library calls reject invalid handles, oversized requests, malformed JSON/CSV, and I/O failures explicitly.
 
