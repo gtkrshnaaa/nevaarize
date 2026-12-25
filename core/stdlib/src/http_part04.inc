@@ -260,8 +260,8 @@ void HTTPServer::stop() {
     }
     for (auto& entry : idleToClose) {
         if (!entry.second) continue;
-        closeConnection(*entry.second);
         activeClients_.fetch_sub(1);
+        closeConnection(*entry.second);
     }
     if (!idleToClose.empty()) clientsCv_.notify_all();
     {

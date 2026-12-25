@@ -335,8 +335,8 @@ void HTTPServer::workerLoop(size_t workerIndex) {
                 continue;
             }
         }
-        closeConnection(*connection);
         activeClients_.fetch_sub(1);
+        closeConnection(*connection);
         clientsCv_.notify_all();
         connection.reset();
     }

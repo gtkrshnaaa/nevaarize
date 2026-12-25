@@ -624,7 +624,7 @@ print("header=" + r["status"] + ":" + r["error"])
             "NEVAARIZE_HTTP_BIND_ADDR": "127.0.0.1",
             "NEVAARIZE_HTTP_MAX_HEADER_BYTES": "128",
             "NEVAARIZE_HTTP_MAX_BODY_BYTES": "64",
-            "NEVAARIZE_HTTP_READ_TIMEOUT_MS": "400",
+            "NEVAARIZE_HTTP_READ_TIMEOUT_MS": "800",
             "NEVAARIZE_HTTP_WRITE_TIMEOUT_MS": "1000",
             "NEVAARIZE_HTTP_MAX_CONNECTIONS": "1",
         })
@@ -644,13 +644,23 @@ print("header=" + r["status"] + ":" + r["error"])
                 holder = socket.create_connection(("127.0.0.1", limit_port), timeout=3)
                 try:
                     holder.sendall(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n")
-                    time.sleep(0.08)
-                    status, _, _ = raw_request(limit_port, http_raw("GET", "/health"), timeout=2.0)
+                    status = 0
+                    overload_deadline = time.monotonic() + 0.6
+                    while time.monotonic() < overload_deadline:
+                        status, _, _ = raw_request(limit_port, http_raw("GET", "/health"), timeout=1.0)
+                        if status == 503:
+                            break
+                        time.sleep(0.02)
                     record("max connections overload rejected with 503", status == 503,
                            "" if status == 503 else f"status={status}")
                 finally:
                     holder.close()
-                time.sleep(0.15)
+                release_deadline = time.monotonic() + 1.0
+                while time.monotonic() < release_deadline:
+                    status, _, _ = raw_request(limit_port, http_raw("GET", "/health"), timeout=1.0)
+                    if status == 200:
+                        break
+                    time.sleep(0.02)
 
                 slow_start = time.monotonic()
                 with socket.create_connection(("127.0.0.1", limit_port), timeout=3) as conn:
@@ -663,7 +673,7 @@ print("header=" + r["status"] + ":" + r["error"])
                         chunks.append(part)
                 elapsed = time.monotonic() - slow_start
                 response = b"".join(chunks)
-                ok = response.startswith(b"HTTP/1.1 408") and 0.2 <= elapsed < 2.0
+                ok = response.startswith(b"HTTP/1.1 408") and 0.6 <= elapsed < 2.5
                 record("slow client read deadline closes with 408", ok,
                        "" if ok else f"elapsed={elapsed:.2f} response={response[:120]!r}")
             finally:
