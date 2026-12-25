@@ -75,14 +75,14 @@ std::string DiagnosticRegistry::fileName(uint32_t id) const {
 }
 
 uint64_t DiagnosticRegistry::registerImage(uintptr_t base, size_t size,
-                                           const std::vector<JitDiagnosticSpan>& spans) {
+                                           std::vector<JitDiagnosticSpan> spans) {
     if (base == 0 || size == 0) return 0;
     std::lock_guard<std::mutex> lock(mutex_);
     Image image;
     image.id = nextImageId_++;
     image.base = base;
     image.size = size;
-    image.spans = spans;
+    image.spans = std::move(spans);
     images_.push_back(std::move(image));
     return images_.back().id;
 }

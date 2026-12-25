@@ -95,14 +95,17 @@ void JIT::recordDiagnosticSpan(const AST& ast, const ASTNode& node, size_t start
 
 void JIT::registerPendingDiagnostics(uintptr_t base, size_t size) {
     if (pendingDiagnosticSpans.empty()) return;
-    uint64_t id = DiagnosticRegistry::instance().registerImage(base, size, pendingDiagnosticSpans);
+    std::vector<JitDiagnosticSpan> spans;
+    spans.swap(pendingDiagnosticSpans);
+    uint64_t id = DiagnosticRegistry::instance().registerImage(base, size, std::move(spans));
     if (id != 0) diagnosticImageIds.push_back(id);
 }
 
 void JIT::registerCachedDiagnostics(uintptr_t base, size_t size,
                                     const std::vector<JitDiagnosticSpan>& spans) {
     if (spans.empty()) return;
-    uint64_t id = DiagnosticRegistry::instance().registerImage(base, size, spans);
+    std::vector<JitDiagnosticSpan> owned(spans.begin(), spans.end());
+    uint64_t id = DiagnosticRegistry::instance().registerImage(base, size, std::move(owned));
     if (id != 0) diagnosticImageIds.push_back(id);
 }
 

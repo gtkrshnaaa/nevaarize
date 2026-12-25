@@ -52,7 +52,7 @@ public:
     std::string fileName(uint32_t id) const;
 
     uint64_t registerImage(uintptr_t base, size_t size,
-                           const std::vector<JitDiagnosticSpan>& spans);
+                           std::vector<JitDiagnosticSpan> spans);
     void unregisterImage(uint64_t id);
 
     bool lookupAddress(uintptr_t address, RuntimeDiagnosticFrame& out) const;
