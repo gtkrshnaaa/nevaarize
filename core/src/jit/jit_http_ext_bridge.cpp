@@ -49,19 +49,33 @@ void* httpExtMapSet(void* map, const char* key, const std::string& value) {
                              reinterpret_cast<int64_t>(valuePtr), 4, 4);
 }
 
+void httpExtCopyError(char* destination, size_t capacity, const char* source) {
+    if (!destination || capacity == 0) return;
+    size_t pos = 0;
+    while (source && *source && pos + 1 < capacity) destination[pos++] = *source++;
+    destination[pos] = '\0';
+}
+
 } // namespace
 
 extern "C" int64_t jit_http_stream_start(int64_t status, void* headersPtr) {
     JITExecutionGuard guard;
+    char error[160];
+    error[0] = '\0';
+    int64_t handle = -1;
     try {
         auto headers = httpExtStringMap(headersPtr);
         std::vector<std::pair<std::string, std::string>> list;
         list.reserve(headers.size());
         for (const auto& entry : headers) list.push_back(entry);
-        return nevaarize::httpStreamStart(static_cast<int>(status), list);
+        handle = nevaarize::httpStreamStart(static_cast<int>(status), list);
     } catch (const std::exception& e) {
-        jit_raise_runtime_error(e.what());
+        httpExtCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        httpExtCopyError(error, sizeof(error), "HTTP stream start failed");
     }
+    if (error[0]) jit_raise_runtime_error(error);
+    return handle;
 }
 
 extern "C" int64_t jit_http_stream_write(int64_t handle, const char* data) {
@@ -98,34 +112,52 @@ extern "C" void* jit_http_cookie_parse(const char* header) {
 
 extern "C" void* jit_http_cookie_serialize(const char* name, const char* value, void* attrsPtr) {
     JITExecutionGuard guard;
-    std::string result;
+    char error[160];
+    error[0] = '\0';
+    void* ptr = nullptr;
     try {
-        result = nevaarize::httpCookieSerialize(
+        std::string result = nevaarize::httpCookieSerialize(
             httpExtStringArg(name), httpExtStringArg(value), httpExtStringMap(attrsPtr));
+        ptr = jit_try_alloc_string_copy(result.data(), result.size());
+        if (!ptr) httpExtCopyError(error, sizeof(error), "Out of memory while allocating HTTP cookie string");
     } catch (const std::exception& e) {
-        jit_raise_runtime_error(e.what());
+        httpExtCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        httpExtCopyError(error, sizeof(error), "HTTP cookie serialization failed");
     }
-    void* ptr = httpExtAllocString(result);
+    if (error[0]) jit_raise_runtime_error(error);
     return ptr;
 }
 
 extern "C" void* jit_http_parse_multipart(const char* body, const char* contentType) {
     JITExecutionGuard guard;
-    std::vector<nevaarize::HTTPMultipartPart> parts;
+    char error[160];
+    error[0] = '\0';
+    void* result = nullptr;
     try {
-        parts = nevaarize::httpParseMultipart(httpExtStringArg(body), httpExtStringArg(contentType));
+        std::vector<nevaarize::HTTPMultipartPart> parts =
+            nevaarize::httpParseMultipart(httpExtStringArg(body), httpExtStringArg(contentType));
+        result = jit_alloc_empty_array();
+        for (const auto& part : parts) {
+            void* map = jit_try_alloc_map(4);
+            if (!map) {
+                result = nullptr;
+                httpExtCopyError(error, sizeof(error), "Out of memory while allocating multipart map");
+                break;
+            }
+            map = httpExtMapSet(map, "name", part.name);
+            map = httpExtMapSet(map, "filename", part.filename);
+            map = httpExtMapSet(map, "contentType", part.contentType);
+            map = httpExtMapSet(map, "data", part.data);
+            result = jit_array_push_typed(result, reinterpret_cast<int64_t>(map), 6);
+        }
     } catch (const std::exception& e) {
-        jit_raise_runtime_error(e.what());
+        result = nullptr;
+        httpExtCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        result = nullptr;
+        httpExtCopyError(error, sizeof(error), "HTTP multipart parsing failed");
     }
-    void* result = jit_alloc_empty_array();
-    for (const auto& part : parts) {
-        void* map = jit_try_alloc_map(4);
-        if (!map) jit_raise_runtime_error("Out of memory while allocating multipart map");
-        map = httpExtMapSet(map, "name", part.name);
-        map = httpExtMapSet(map, "filename", part.filename);
-        map = httpExtMapSet(map, "contentType", part.contentType);
-        map = httpExtMapSet(map, "data", part.data);
-        result = jit_array_push_typed(result, reinterpret_cast<int64_t>(map), 6);
-    }
+    if (error[0]) jit_raise_runtime_error(error);
     return result;
 }

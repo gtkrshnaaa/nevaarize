@@ -79,14 +79,24 @@ void JIT::ensureLazyTrampoline(const std::string& funcName, FuncInfo& info) {
 
 extern "C" JITLazyResult jit_lazy_invoke(int64_t fnId, void* argsBuf, int64_t argCount) {
     if (!g_activeLazyJit) jit_raise_runtime_error("Lazy JIT state is unavailable");
+    char error[160];
+    error[0] = '\0';
+    JITLazyResult result{0, 0};
     try {
-        return g_activeLazyJit->invokeLazy(fnId, argsBuf, argCount);
+        result = g_activeLazyJit->invokeLazy(fnId, argsBuf, argCount);
     } catch (const std::exception& e) {
-        jit_raise_runtime_error(e.what());
+        size_t pos = 0;
+        const char* source = e.what();
+        while (source && *source && pos + 1 < sizeof(error)) error[pos++] = *source++;
+        error[pos] = '\0';
     } catch (...) {
-        jit_raise_runtime_error("Lazy JIT compilation failed");
+        const char* source = "Lazy JIT compilation failed";
+        size_t pos = 0;
+        while (*source && pos + 1 < sizeof(error)) error[pos++] = *source++;
+        error[pos] = '\0';
     }
-    return {0, 0};
+    if (error[0]) jit_raise_runtime_error(error);
+    return result;
 }
 
 JITLazyResult JIT::invokeLazy(int64_t fnId, void* argsBuf, int64_t argCount) {

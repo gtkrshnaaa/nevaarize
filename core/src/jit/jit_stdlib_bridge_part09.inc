@@ -170,20 +170,29 @@ extern "C" int64_t jit_http_unix_server(const char* path) {
     if (!nevaarize::stdlib::HarnessRuntime::instance().hasCapability(nevaarize::stdlib::CAP_NET)) {
         jit_fail_runtime("Network capability denied");
     }
-    std::string unixPath = jitStringArg(path);
-    if (unixPath.empty() || unixPath.size() >= 107 || unixPath.find('\0') != std::string::npos) {
-        jit_fail_runtime("Invalid HTTP Unix socket path");
+    int64_t id = -1;
+    char error[160];
+    error[0] = '\0';
+    {
+        std::string unixPath = jitStringArg(path);
+        if (unixPath.empty() || unixPath.size() >= 107 || unixPath.find('\0') != std::string::npos) {
+            jitHttpCopyError(error, sizeof(error), "Invalid HTTP Unix socket path");
+        } else {
+            try {
+                auto srv = std::make_shared<nevaarize::HTTPServer>(unixPath);
+                std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
+                id = g_nextHttpServerId++;
+                g_httpRegistryUsed.store(true, std::memory_order_release);
+                g_httpServers.emplace(id, std::move(srv));
+            } catch (const std::exception& e) {
+                jitHttpCopyError(error, sizeof(error), e.what());
+            } catch (...) {
+                jitHttpCopyError(error, sizeof(error), "HTTP Unix server creation failed");
+            }
+        }
     }
-    try {
-        auto srv = std::make_shared<nevaarize::HTTPServer>(unixPath);
-        std::lock_guard<std::mutex> lock(g_httpRegistryMutex);
-        int64_t id = g_nextHttpServerId++;
-        g_httpRegistryUsed.store(true, std::memory_order_release);
-        g_httpServers.emplace(id, std::move(srv));
-        return id;
-    } catch (const std::exception& e) {
-        jit_raise_runtime_error(e.what());
-    }
+    if (error[0]) jit_raise_runtime_error(error);
+    return id;
 }
 
 extern "C" int64_t jit_http_use(int64_t serverId, int64_t handlerVal, int64_t handlerType) {

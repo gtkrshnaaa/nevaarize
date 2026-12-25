@@ -8,6 +8,7 @@ cross-checks structural invariants in the core sources.
 
 from __future__ import annotations
 
+import re
 import sys
 from collections import deque
 from pathlib import Path
