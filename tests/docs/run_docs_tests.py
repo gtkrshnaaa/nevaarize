@@ -386,6 +386,28 @@ def main() -> int:
         docs_cpp = (ROOT / "core" / "src" / "docs_platform.cpp").read_text(encoding="utf-8")
         if "docs/SECURITY.md" not in docs_cpp:
             doc_problems.append("core/src/docs_platform.cpp: missing security model reference")
+        validator_fixtures = []
+        fixtures_root = ROOT / "tests" / "validator" / "fixtures"
+        for group in ("valid", "invalid"):
+            group_dir = fixtures_root / group
+            if group_dir.is_dir():
+                validator_fixtures.extend(
+                    path for path in sorted(group_dir.rglob("*.nva"))
+                    if "modules" not in path.relative_to(fixtures_root).parts
+                )
+        validator_count = len(validator_fixtures)
+        plan_text = (ROOT / "docs" / "internals" / "testing-and-hardening-plan.md").read_text(encoding="utf-8")
+        if f"{validator_count} deterministic" not in readme and f"{validator_count} deterministic" not in docs_cpp:
+            doc_problems.append("README.md or embedded docs: validator fixture count is not derived from fixtures")
+        if f"{validator_count} deterministic" not in readme:
+            doc_problems.append("README.md: validator fixture count does not match fixtures")
+        if f"{validator_count}/{validator_count}" not in plan_text:
+            doc_problems.append("docs/internals/testing-and-hardening-plan.md: validator fixture count does not match fixtures")
+        if f"validator {validator_count}/{validator_count}" not in docs_cpp:
+            doc_problems.append("core/src/docs_platform.cpp: validator fixture count does not match fixtures")
+        for stale in ("42 deterministic", "validator 42/42"):
+            if stale in readme or stale in plan_text or stale in docs_cpp:
+                doc_problems.append(f"documentation contains stale validator count {stale!r}")
     for module in EXPECTED_MODULES:
         if module not in readme:
             doc_problems.append(f"README.md: missing module {module}")

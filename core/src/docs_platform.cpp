@@ -329,6 +329,9 @@ DATA AND STDLIB LIMITS
   NEVAARIZE_ORCHESTRATOR_MAX_JOBS Open orchestrator job cap; smart default
                                   derives 8..256 from CPU budget, 0 unlimited
                                   except NEVAARIZE_MAX_HANDLES.
+  NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL Explicit opt-in for unsandboxed external
+                                  executables outside the current executable;
+                                  only 1 allows; disabled by default.
   NEVAARIZE_ORCHESTRATOR_MAX_OUTPUT_BYTES Per-stream captured output ceiling;
                                   default 1048576; non-positive restores default.
   NEVAARIZE_ORCHESTRATOR_DEFAULT_TIMEOUT_MS Default per-job timeout; default 0,
@@ -437,7 +440,8 @@ TEST SUITES
   tests/golden/       positive programs with exact expected output
   tests/negative/     invalid or runtime-error contracts with expected diagnostics
   tests/torture/      loops, recursion, async, GC, numeric boundaries, scoping
-  tests/validator/    42 deterministic valid/invalid syntax and semantic fixtures
+  tests/validator/    43 deterministic valid/invalid syntax and semantic fixtures
+  tests/diagnostics/  18 source-located bounded runtime diagnostic checks
   tests/orchestrator/ 17 lifecycle, signal, timeout, policy, capability, parity checks
   tests/adequacy/     weighted computational adequacy and universality witnesses
   tests/differential/ seeded differential runner across JIT/no-opt/evaluator/IR
@@ -467,14 +471,14 @@ The full pipeline verifies:
 - English-only language hygiene, em dash removal, fixture self-test: 3/3;
 - curl installer progress bar, archive build/install/smoke/docs checks: 31/31;
 - algorithm backlog audit: 5/5 checks, 245/245 targets exit 0 with zero [FAIL];
-- capability and process sandbox: 8/8 checks across JIT/no-opt/evaluator;
+- capability and process sandbox: 9/9 checks across JIT/no-opt/evaluator;
 - stdlib expansion: 10/10 checks for sync locks/waitgroups, ChaCha20-Poly1305 AEAD, SHA-512/HKDF/base64url, RFC 6901 pointer, RFC 7396 merge patch, ISO-8601 time, atomic IO;
 - JSON property oracle: 2/2 checks over 136 pointer cases and 75 merge cases across JIT/no-opt/evaluator;
 - performance benchmark contract: 2/2 checks for strict-default and opt-in category metric validation;
 - release packaging: 9/9 checks for archive/checksum/manifest metadata, extraction smoke/docs, deterministic rebuild, version override, and wiring;
 - LSP server: 11/11 checks for framing, initialize capabilities, diagnostics, didChange, local file URI imports, didClose, hover, completion, unknown methods, and shutdown/exit;
-- durable /v1/jobs product API: 33/33 end-to-end service checks;
-- validator 42/42 and orchestrator 17/17 checks;
+- durable /v1/jobs product API: 35/35 end-to-end service checks;
+- diagnostics 18/18, validator 43/43, and orchestrator 17/17 checks;
 - adequacy 100/100 and engine stability 134/134;
 - backend 32/32, differential 10000/10000, failure injection 10/10 + ASan 4/4;
 - TSan 6/6, GC bridge audit 84 guarded entrypoints, longjmp audit 245 raise

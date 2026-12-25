@@ -474,17 +474,20 @@ Import: import stdlib orchestrator as orch
 Linux x86-64 native process and job supervision using fork/execve/setpgid/
 pipe2/poll/kill/waitpid. Jobs run in their own process group, receive a
 scrubbed environment plus explicit overrides, use configured cwd, receive
-/dev/null on stdin, and stream stdout/stderr through bounded nonblocking pipes.
-Child startup applies PR_SET_NO_NEW_PRIVS, disabled dumpability, umask 077, zero
-core dumps, bounded CPU/memory/file-size/file-descriptor/process rlimits, and
-closed extra descriptors. No background polling thread is created;
-status/wait/cancel/read calls pump I/O, enforce timeouts, apply bound sync
-cancellation tokens, and reap exited children.
+/dev/null on stdin, and use blocking child stdout/stderr pipes with nonblocking
+parent readers. Child startup applies PR_SET_NO_NEW_PRIVS, disabled dumpability,
+umask 077, zero core dumps, bounded CPU/memory/file-size/file-descriptor/process
+rlimits, and closed extra descriptors. By default create accepts only the
+current executable; arbitrary external executables require the unsandboxed
+NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1 opt-in. No background polling thread is
+created; status/wait/cancel/read calls pump active jobs and I/O, enforce
+timeouts, apply bound sync cancellation tokens, and reap exited children.
 
 Lifecycle and configuration:
 - create(program, args) -> handle or -1 (requires FS read+write bits 1+2;
-  embedded NULs invalid; subject to NEVAARIZE_ORCHESTRATOR_MAX_JOBS and
-  NEVAARIZE_MAX_HANDLES)
+  embedded NULs invalid; only current executable unless
+  NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1 is set; subject to
+  NEVAARIZE_ORCHESTRATOR_MAX_JOBS and NEVAARIZE_MAX_HANDLES)
 - setCwd(handle, path) before start (requires bit 1; max 4096 bytes)
 - setEnv(handle, name, value) before start (requires bit 8; scrubbed parent
   allowlist plus overrides; up to 256 overrides; no = or NUL in names;
@@ -504,9 +507,10 @@ Lifecycle and configuration:
   exits 127 if exec fails and 126 on cwd/stdio setup failure.
 
 Control and reporting:
-- status(handle) / wait(handle, timeoutMs) -> status map. wait 0 is immediate,
-  negative waits indefinitely, positive bounds only that wait call. Job timeout
-  is configured by setTimeout. Unknown handles return state "invalid".
+- status(handle) / wait(handle, timeoutMs) -> status map. All pump active peer
+  jobs to avoid pipe starvation; wait 0 is immediate, negative waits indefinitely,
+  positive bounds only that wait call. Job timeout is configured by setTimeout.
+  Unknown handles return state "invalid".
 - readStdout(handle, maxBytes) / readStderr(handle, maxBytes): maxBytes <0 drains
   all buffered bytes, 0 returns empty, positive returns up to count. Excess bytes
   beyond the bound are drained/dropped and counted in outputDroppedBytes.
