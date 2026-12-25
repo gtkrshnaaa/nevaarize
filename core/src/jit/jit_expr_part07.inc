@@ -1,0 +1,602 @@
+                        if (moduleName == "json" && (memberName == "ParseJSON" || memberName == "ParseJSONString" || memberName == "StreamValue" || memberName == "streamValue")) {
+                            jit_json_source_dir = sourceDir;
+                            CodeBuffer& buf = codegen.getCode();
+                            if (node.children.empty()) {
+                                X64Reg dst = allocateReg();
+                                emitMovImm64(buf, dst, 0); // nil
+                                JITValue result; result.valueReg = dst; result.typeReg = allocateReg();
+                                emitMovImm64(buf, result.typeReg, 0); // nil type
+                                return result;
+                            }
+                            JITValue argVal = compileExpr(ast, node.children[0]);
+                            buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
+                            buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
+                            buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
+                            bool argHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
+                            buf.emit8(0x48 | (argHigh ? 0x04 : 0));
+                            buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3) | 7);
+
+                            // Step 1: Align Stack for CALL
+                            buf.emit8(0x53); // push rbx
+                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+                            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+                            // Step 2: Prepare second argument (RSI) as address of type slot
+                            // We use ONE 16-byte slot: [rbp + slot] for Value, [rbp + slot + 8] for Type
+                            int32_t slot = allocateStackSlot();
+                            buf.emit8(0x48); buf.emit8(0x8D); buf.emit8(0xB5);
+                            buf.emit32(static_cast<uint32_t>(slot + 8)); // address of type field
+                            
+                            // Step 3: Call the function (first arg RDI already set)
+                            if (memberName == "ParseJSON") {
+                                emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_json_parse_file));
+                            } else if (memberName == "StreamValue" || memberName == "streamValue") {
+                                emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_json_stream_value));
+                            } else {
+                                emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_json_parse_string));
+                            }
+                            buf.emit8(0xFF); buf.emit8(0xD0);
+                            
+                            // Step 4: Restore Stack Pointer
+                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+                            buf.emit8(0x5B); // pop rbx
+
+                            // RAX = ptr. Type already in [rbp + slot + 8].
+
+                            // Step 5: Save RAX to Value part of the slot
+                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+                            buf.emit32(static_cast<uint32_t>(slot));
+
+                            // Step 6: Restore scratch registers
+                            buf.emit8(0x41); buf.emit8(0x5B); // pop r11
+                            buf.emit8(0x41); buf.emit8(0x5A); // pop r10
+                            buf.emit8(0x41); buf.emit8(0x59); // pop r9
+                            buf.emit8(0x41); buf.emit8(0x58); // pop r8
+                            buf.emit8(0x5A); // pop rdx
+                            buf.emit8(0x59); // pop rcx
+                            buf.emit8(0x58); // pop rax
+
+                            freeReg(argVal.valueReg); freeReg(argVal.typeReg);
+
+                            // Step 7: Restore results to fresh registers for use in JIT
+                            X64Reg dstPtr = allocateReg();
+                            X64Reg dstType = allocateReg();
+
+                            // mov dstPtr, [rbp + slot]
+                            buf.emit8(0x48 | (static_cast<uint8_t>(dstPtr) >= 8 ? 0x01 : 0));
+                            buf.emit8(0x8B); buf.emit8(0x85 | ((static_cast<uint8_t>(dstPtr) & 0x7) << 3));
+                            buf.emit32(static_cast<uint32_t>(slot));
+
+                            // mov dstType, [rbp + slot + 8]
+                            buf.emit8(0x48 | (static_cast<uint8_t>(dstType) >= 8 ? 0x01 : 0));
+                            buf.emit8(0x8B); buf.emit8(0x85 | ((static_cast<uint8_t>(dstType) & 0x7) << 3));
+                            buf.emit32(static_cast<uint32_t>(slot + 8));
+
+                            JITValue result; 
+                            result.valueReg = dstPtr; 
+                            result.typeReg = dstType;
+
+                            return result;
+                        }
+
+                        if (moduleName == "claw") {
+                            jit_claw_source_dir = sourceDir;
+                            CodeBuffer& buf = codegen.getCode();
+
+                            if (memberName == "CrawlFile" || memberName == "CrawlString") {
+                                if (node.children.empty()) {
+                                    X64Reg dst = allocateReg();
+                                    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
+                                    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
+                                    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
+                                    emitMovImm64(buf, X64Reg::RDI, 0);
+                                    emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_alloc_array));
+                                    bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+                                    buf.emit8(0x48 | (dstHigh ? 0x01 : 0));
+                                    buf.emit8(0x89); buf.emit8(0xC0 | (static_cast<uint8_t>(dst) & 0x7));
+                                    buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
+                                    buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
+                                    buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
+                                    JITValue result;
+                                    result.valueReg = dst;
+                                    result.typeReg = allocateReg();
+                                    emitMovImm64(buf, result.typeReg, 5); // Array
+                                    return result;
+                                }
+
+                                JITValue argVal = compileExpr(ast, node.children[0]);
+                                buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
+                                buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
+                                buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
+
+                                // Align Stack
+                                buf.emit8(0x53); // push rbx
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+                                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+                                bool argHigh = static_cast<uint8_t>(argVal.valueReg) >= 8;
+                                buf.emit8(0x48 | (argHigh ? 0x04 : 0));
+                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(argVal.valueReg) & 0x7) << 3) | 7); // RDI = argVal
+
+                                if (memberName == "CrawlFile") {
+                                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_claw_crawl_file));
+                                } else {
+                                    emitMovImm64(buf, X64Reg::RAX, reinterpret_cast<uint64_t>(jit_claw_crawl_string));
+                                }
+                                buf.emit8(0xFF); buf.emit8(0xD0);
+
+                                // Restore Stack
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+                                buf.emit8(0x5B); // pop rbx
+
+                                int32_t retSlot = allocateStackSlot();
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+                                buf.emit32(static_cast<uint32_t>(retSlot));
+
+                                buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
+                                buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
+                                buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
+
+                                freeReg(argVal.valueReg);
+                                freeReg(argVal.typeReg);
+
+                                X64Reg dst = allocateReg();
+                                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+                                buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
+                                buf.emit8(0x8B);
+                                buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
+                                buf.emit32(static_cast<uint32_t>(retSlot));
+
+                                JITValue result;
+                                result.valueReg = dst;
+                                result.typeReg = allocateReg();
+                                emitMovImm64(buf, result.typeReg, 5); // Array
+                                return result;
+                            }
+
+                            if (memberName == "Select" || memberName == "SaveCSV" || memberName == "SaveJSON") {
+                                if (node.children.size() < 2) {
+                                    throw std::runtime_error("Unknown stdlib method '" + memberName + "' with invalid arguments on module 'claw'");
+                                }
+                                auto slots = evalArgsToSlots(node.children);
+                                slots.resize(2);
+                                uint64_t fnPtr = reinterpret_cast<uint64_t>(jit_claw_save_json);
+                                int64_t retType = 1;
+                                if (memberName == "Select") {
+                                    fnPtr = reinterpret_cast<uint64_t>(jit_claw_select);
+                                    retType = 5;
+                                } else if (memberName == "SaveCSV") {
+                                    fnPtr = reinterpret_cast<uint64_t>(jit_claw_save_csv);
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            }
+                        }
+
+                        if (moduleName == "time") {
+                            CodeBuffer& buf = codegen.getCode();
+                            if (memberName == "millis" || memberName == "Millis" ||
+                                memberName == "nanos" || memberName == "Nanos" ||
+                                memberName == "nano" || memberName == "Nano" ||
+                                memberName == "micros" || memberName == "Micros" ||
+                                memberName == "timestamp" || memberName == "Timestamp" ||
+                                memberName == "clock" || memberName == "Clock") {
+                                uint64_t fnPtr = 0;
+                                int64_t retType = 0; // Int
+                                if (memberName == "millis" || memberName == "Millis") fnPtr = reinterpret_cast<uint64_t>(jit_time_millis);
+                                else if (memberName == "nanos" || memberName == "Nanos" || memberName == "nano" || memberName == "Nano") fnPtr = reinterpret_cast<uint64_t>(jit_time_nanos);
+                                else if (memberName == "micros" || memberName == "Micros") fnPtr = reinterpret_cast<uint64_t>(jit_time_micros);
+                                else if (memberName == "timestamp" || memberName == "Timestamp") fnPtr = reinterpret_cast<uint64_t>(jit_time_timestamp);
+                                else if (memberName == "clock" || memberName == "Clock") { fnPtr = reinterpret_cast<uint64_t>(jit_time_clock); retType = 1; }
+                                if (retType == 0 && !regInUse[static_cast<int>(X64Reg::RAX)]) {
+                                    static const X64Reg kFastCallerSaved[] = {
+                                        X64Reg::RAX, X64Reg::RCX, X64Reg::RDX, X64Reg::RSI, X64Reg::RDI,
+                                        X64Reg::R8, X64Reg::R9, X64Reg::R10, X64Reg::R11
+                                    };
+                                    bool fastOk = true;
+                                    for (X64Reg r : kFastCallerSaved) {
+                                        if (regInUse[static_cast<int>(r)] || regPinned[static_cast<int>(r)]) {
+                                            fastOk = false;
+                                            break;
+                                        }
+                                    }
+                                    if (fastOk) {
+                                        if (fnPtr == reinterpret_cast<uint64_t>(jit_time_nanos) &&
+                                            compilingStandaloneFn && jit_tsc_timer_ready()) {
+                                            buf.emit8(0x0F); buf.emit8(0x31);
+                                            buf.emit8(0x48); buf.emit8(0xC1); buf.emit8(0xE2); buf.emit8(0x20);
+                                            buf.emit8(0x48); buf.emit8(0x09); buf.emit8(0xD0);
+                                            emitMovImm64(buf, X64Reg::RCX, g_jitTscMul);
+                                            buf.emit8(0x48); buf.emit8(0xF7); buf.emit8(0xE1);
+                                            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xD0);
+                                        } else {
+                                            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08);
+                                            emitCallAddress(buf, fnPtr);
+                                            buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xC4); buf.emit8(0x08);
+                                        }
+                                        regInUse[static_cast<int>(X64Reg::RAX)] = true;
+                                        regAllocOrder.push_back(X64Reg::RAX);
+                                        X64Reg typeReg = allocateReg();
+                                        emitXorReg(buf, typeReg);
+                                        JITValue fastResult;
+                                        fastResult.valueReg = X64Reg::RAX;
+                                        fastResult.typeReg = typeReg;
+                                        return fastResult;
+                                    }
+                                }
+                                return emitNativeCall(fnPtr, {}, retType, false);
+                            } else if (memberName == "sleep" || memberName == "Sleep") {
+                                JITValue arg = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);
+                                buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
+                                buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
+                                buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
+
+                                bool valHigh = static_cast<uint8_t>(arg.valueReg) >= 8;
+                                buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg.valueReg) & 0x7) << 3) | 7);
+
+                                bool typeHigh = static_cast<uint8_t>(arg.typeReg) >= 8;
+                                buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
+                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg.typeReg) & 0x7) << 3) | 6);
+
+                                buf.emit8(0x53); // push rbx
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+                                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+                                emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_time_sleep));
+
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+                                buf.emit8(0x5B); // pop rbx
+
+                                buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
+                                buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
+                                buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
+
+                                freeReg(arg.valueReg);
+                                freeReg(arg.typeReg);
+
+                                JITValue result;
+                                result.valueReg = allocateReg();
+                                result.typeReg = allocateReg();
+                                emitMovImm64(buf, result.valueReg, 0);
+                                emitMovImm64(buf, result.typeReg, 3); // Nil
+                                return result;
+                            } else if (memberName == "format" || memberName == "Format") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_format), slots, 4); // String
+                            } else if (memberName == "parseIso8601" || memberName == "ParseIso8601" || memberName == "parseiso8601") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                slots.resize(1);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_parse_iso8601), slots, 0);
+                            } else if (memberName == "formatIso8601" || memberName == "FormatIso8601" || memberName == "formatiso8601") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                slots.resize(1);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_format_iso8601), slots, 4);
+                            } else if (memberName == "year" || memberName == "month" || memberName == "day" ||
+                                       memberName == "hour" || memberName == "minute" || memberName == "second") {
+                                int64_t partId = 0;
+                                if (memberName == "month") partId = 1;
+                                else if (memberName == "day") partId = 2;
+                                else if (memberName == "hour") partId = 3;
+                                else if (memberName == "minute") partId = 4;
+                                else if (memberName == "second") partId = 5;
+                                int32_t s = allocateStackSlot();
+                                buf.emit8(0x48); buf.emit8(0xC7); buf.emit8(0x85);
+                                buf.emit32(static_cast<uint32_t>(s));
+                                buf.emit32(static_cast<uint32_t>(partId));
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_time_part), {s}, 0); // Int
+                            }
+                        }
+
+                        if (moduleName == "math") {
+                            CodeBuffer& buf = codegen.getCode();
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                            if (lowerName == "pi" || lowerName == "e") {
+                                double val = lowerName == "pi" ? 3.14159265358979323846 : 2.71828182845904523536;
+                                uint64_t bits;
+                                std::memcpy(&bits, &val, sizeof(bits));
+                                JITValue result;
+                                result.valueReg = allocateReg();
+                                result.typeReg = allocateReg();
+                                bool valHigh = static_cast<uint8_t>(result.valueReg) >= 8;
+                                buf.emit8(0x48 | (valHigh ? 0x01 : 0));
+                                buf.emit8(0xB8 + (static_cast<uint8_t>(result.valueReg) & 0x7));
+                                buf.emit64(bits);
+                                bool typeHigh = static_cast<uint8_t>(result.typeReg) >= 8;
+                                buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
+                                buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
+                                buf.emit64(1); // Float
+                                return result;
+                            }
+                            if (lowerName == "seed") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                slots.resize(1);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_math_seed), slots, 0);
+                            }
+                            if (lowerName == "random") {
+                                buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
+                                buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
+                                buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
+
+                                buf.emit8(0x53); // push rbx
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+                                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+                                emitCallAddress(buf, reinterpret_cast<uint64_t>(jit_math_random));
+
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+                                buf.emit8(0x5B); // pop rbx
+
+                                int32_t retSlot = allocateStackSlot();
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+                                buf.emit32(static_cast<uint32_t>(retSlot));
+
+                                buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
+                                buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
+                                buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
+
+                                X64Reg dst = allocateReg();
+                                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+                                buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
+                                buf.emit8(0x8B);
+                                buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
+                                buf.emit32(static_cast<uint32_t>(retSlot));
+
+                                JITValue result;
+                                result.valueReg = dst;
+                                result.typeReg = allocateReg();
+                                emitMovImm64(buf, result.typeReg, 1); // Float
+                                return result;
+                            } else if (lowerName == "randomint") {
+                                size_t nArgs = node.children.size();
+                                auto slots = evalTypedArgsToSlots(node.children, 2);
+                                padSlotImm(slots, static_cast<int32_t>(nArgs));
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_math_random_int), slots, 0); // Int
+                            } else if (lowerName == "pow" || lowerName == "min" || lowerName == "max" || lowerName == "atan2") {
+                                auto slots = evalTypedArgsToSlots(node.children, 2);
+                                uint64_t fnPtr = 0;
+                                if (lowerName == "pow") fnPtr = reinterpret_cast<uint64_t>(jit_math_pow);
+                                else if (lowerName == "min") fnPtr = reinterpret_cast<uint64_t>(jit_math_min);
+                                else if (lowerName == "max") fnPtr = reinterpret_cast<uint64_t>(jit_math_max);
+                                else if (lowerName == "atan2") fnPtr = reinterpret_cast<uint64_t>(jit_math_atan2);
+                                return emitNativeCall(fnPtr, slots, 1); // Float
+                            } else {
+                                JITValue arg = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);
+
+                                buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
+                                buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
+                                buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
+
+                                bool valHigh = static_cast<uint8_t>(arg.valueReg) >= 8;
+                                buf.emit8(0x48 | (valHigh ? 0x04 : 0));
+                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg.valueReg) & 0x7) << 3) | 7);
+
+                                bool typeHigh = static_cast<uint8_t>(arg.typeReg) >= 8;
+                                buf.emit8(0x48 | (typeHigh ? 0x04 : 0));
+                                buf.emit8(0x89); buf.emit8(0xC0 | ((static_cast<uint8_t>(arg.typeReg) & 0x7) << 3) | 6);
+
+                                uint64_t fnPtr = 0;
+                                if (lowerName == "sqrt") fnPtr = reinterpret_cast<uint64_t>(jit_math_sqrt);
+                                else if (lowerName == "abs") fnPtr = reinterpret_cast<uint64_t>(jit_math_abs);
+                                else if (lowerName == "floor") fnPtr = reinterpret_cast<uint64_t>(jit_math_floor);
+                                else if (lowerName == "ceil") fnPtr = reinterpret_cast<uint64_t>(jit_math_ceil);
+                                else if (lowerName == "round") fnPtr = reinterpret_cast<uint64_t>(jit_math_round);
+                                else if (lowerName == "sin") fnPtr = reinterpret_cast<uint64_t>(jit_math_sin);
+                                else if (lowerName == "cos") fnPtr = reinterpret_cast<uint64_t>(jit_math_cos);
+                                else if (lowerName == "tan") fnPtr = reinterpret_cast<uint64_t>(jit_math_tan);
+                                else if (lowerName == "asin") fnPtr = reinterpret_cast<uint64_t>(jit_math_asin);
+                                else if (lowerName == "acos") fnPtr = reinterpret_cast<uint64_t>(jit_math_acos);
+                                else if (lowerName == "atan") fnPtr = reinterpret_cast<uint64_t>(jit_math_atan);
+                                else if (lowerName == "log") fnPtr = reinterpret_cast<uint64_t>(jit_math_log);
+                                else if (lowerName == "log10") fnPtr = reinterpret_cast<uint64_t>(jit_math_log10);
+                                else if (lowerName == "exp") fnPtr = reinterpret_cast<uint64_t>(jit_math_exp);
+                                else throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'math'");
+
+                                buf.emit8(0x53); // push rbx
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3); // mov rbx, rsp
+                                buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0); // and rsp, -16
+
+                                emitCallAddress(buf, fnPtr);
+
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC); // mov rsp, rbx
+                                buf.emit8(0x5B); // pop rbx
+
+                                int32_t retSlot = allocateStackSlot();
+                                buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85);
+                                buf.emit32(static_cast<uint32_t>(retSlot));
+
+                                buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
+                                buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
+                                buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
+
+                                freeReg(arg.valueReg);
+                                freeReg(arg.typeReg);
+
+                                X64Reg dst = allocateReg();
+                                bool dstHigh = static_cast<uint8_t>(dst) >= 8;
+                                buf.emit8(0x48 | (dstHigh ? 0x04 : 0));
+                                buf.emit8(0x8B);
+                                buf.emit8(0x85 | ((static_cast<uint8_t>(dst) & 0x7) << 3));
+                                buf.emit32(static_cast<uint32_t>(retSlot));
+
+                                JITValue result;
+                                result.valueReg = dst;
+                                result.typeReg = allocateReg();
+                                emitMovImm64(buf, result.typeReg, 1); // Float
+                                return result;
+                            }
+                        }
+
+                        if (moduleName == "io") {
+                            jit_csv_source_dir = sourceDir;
+                            if (memberName == "ReadFile" || memberName == "readFile") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_read_file), slots, 4);
+                            }
+                            if (memberName == "WriteFile" || memberName == "writeFile") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_write_file), slots, 0);
+                            }
+                            if (memberName == "AppendFile" || memberName == "appendFile") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_append_file), slots, 0);
+                            }
+                            if (memberName == "WriteFileAtomic" || memberName == "writeFileAtomic") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_write_file_atomic), slots, 0);
+                            }
+                            if (memberName == "FileExists" || memberName == "fileExists") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_fs_path_exists), slots, 0);
+                            }
+                            if (memberName == "ReadLine" || memberName == "readLine") {
+                                auto slots = evalArgsToSlots(node.children);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_read_line), slots, 4);
+                            }
+                            if (memberName == "Input" || memberName == "input") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_io_input), slots, 4);
+                            }
+                        }
+
+                        if (moduleName == "system" || moduleName == "net" || moduleName == "sync") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                            auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                                if (slots.size() > static_cast<size_t>(requiredArgs)) {
+                                    slots.resize(static_cast<size_t>(requiredArgs));
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            };
+                            if (moduleName == "system") {
+                                if (lowerName == "fileopen") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_open), 2, 0);
+                                if (lowerName == "fileread") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_read), 2, 4);
+                                if (lowerName == "filewrite") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_write), 2, 0);
+                                if (lowerName == "fileseek") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_seek), 3, 0);
+                                if (lowerName == "fileclose") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_close), 1, 0);
+                                if (lowerName == "fileflush") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_flush), 1, 0);
+                                if (lowerName == "filesize") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_size), 1, 0);
+                                if (lowerName == "fileexists") return dispatch(reinterpret_cast<uint64_t>(jit_sys_file_exists), 1, 0);
+                                if (lowerName == "isdir") return dispatch(reinterpret_cast<uint64_t>(jit_sys_is_dir), 1, 0);
+                                if (lowerName == "isfile") return dispatch(reinterpret_cast<uint64_t>(jit_sys_is_file), 1, 0);
+                                if (lowerName == "listdir") return dispatch(reinterpret_cast<uint64_t>(jit_sys_list_dir), 1, 5);
+                                if (lowerName == "mkdir") return dispatch(reinterpret_cast<uint64_t>(jit_sys_mkdir), 1, 0);
+                                if (lowerName == "mkdirall") return dispatch(reinterpret_cast<uint64_t>(jit_sys_mkdir_all), 1, 0);
+                                if (lowerName == "remove") return dispatch(reinterpret_cast<uint64_t>(jit_sys_remove), 1, 0);
+                                if (lowerName == "removeall") return dispatch(reinterpret_cast<uint64_t>(jit_sys_remove_all), 1, 0);
+                                if (lowerName == "rename") return dispatch(reinterpret_cast<uint64_t>(jit_sys_rename), 2, 0);
+                                if (lowerName == "cwd") return dispatch(reinterpret_cast<uint64_t>(jit_sys_cwd), 0, 4);
+                                if (lowerName == "chdir") return dispatch(reinterpret_cast<uint64_t>(jit_sys_chdir), 1, 0);
+                                if (lowerName == "args" || lowerName == "argv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_args), 0, 5);
+                                if (lowerName == "env" || lowerName == "getenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_env), 1, 4);
+                                if (lowerName == "setenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_set_env), 2, 0);
+                                if (lowerName == "pid") return dispatch(reinterpret_cast<uint64_t>(jit_sys_pid), 0, 0);
+                                if (lowerName == "waitsignal") return dispatch(reinterpret_cast<uint64_t>(jit_sys_wait_signal), 1, 0);
+                                if (lowerName == "exit") return dispatch(reinterpret_cast<uint64_t>(jit_sys_exit), 1, 0);
+                                if (lowerName == "runprocess") return dispatch(reinterpret_cast<uint64_t>(jit_sys_run_process), 4, 6);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'system'");
+                            }
+                            if (moduleName == "net") {
+                                if (lowerName == "tcplisten" || lowerName == "listen") return dispatch(reinterpret_cast<uint64_t>(jit_net_tcp_listen), 2, 0);
+                                if (lowerName == "tcpconnect" || lowerName == "connect") return dispatch(reinterpret_cast<uint64_t>(jit_net_tcp_connect), 2, 0);
+                                if (lowerName == "tcpaccept" || lowerName == "accept") return dispatch(reinterpret_cast<uint64_t>(jit_net_tcp_accept), 1, 0);
+                                if (lowerName == "unixlisten") return dispatch(reinterpret_cast<uint64_t>(jit_net_unix_listen), 1, 0);
+                                if (lowerName == "unixconnect") return dispatch(reinterpret_cast<uint64_t>(jit_net_unix_connect), 1, 0);
+                                if (lowerName == "unixaccept") return dispatch(reinterpret_cast<uint64_t>(jit_net_unix_accept), 1, 0);
+                                if (lowerName == "send") return dispatch(reinterpret_cast<uint64_t>(jit_net_send), 2, 0);
+                                if (lowerName == "recv") return dispatch(reinterpret_cast<uint64_t>(jit_net_recv), 2, 4);
+                                if (lowerName == "close") return dispatch(reinterpret_cast<uint64_t>(jit_net_close), 1, 0);
+                                if (lowerName == "localport") return dispatch(reinterpret_cast<uint64_t>(jit_net_local_port), 1, 0);
+                                if (lowerName == "settimeout") return dispatch(reinterpret_cast<uint64_t>(jit_net_set_timeout), 2, 0);
+                                if (lowerName == "udpbind") return dispatch(reinterpret_cast<uint64_t>(jit_net_udp_bind), 2, 0);
+                                if (lowerName == "udpsendto") return dispatch(reinterpret_cast<uint64_t>(jit_net_udp_send_to), 4, 0);
+                                if (lowerName == "udprecvfrom") return dispatch(reinterpret_cast<uint64_t>(jit_net_udp_recv_from), 2, 6);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'net'");
+                            }
+                            if (lowerName == "mutexcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_create), 0, 0);
+                            if (lowerName == "mutexlock") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_lock), 1, 0);
+                            if (lowerName == "mutexunlock") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_unlock), 1, 0);
+                            if (lowerName == "mutexfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_free), 1, 0);
+                            if (lowerName == "mutexislocked") return dispatch(reinterpret_cast<uint64_t>(jit_sync_mutex_is_locked), 1, 0);
+                            if (lowerName == "semcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_sem_create), 1, 0);
+                            if (lowerName == "semwait") return dispatch(reinterpret_cast<uint64_t>(jit_sync_sem_wait), 1, 0);
+                            if (lowerName == "sempost") return dispatch(reinterpret_cast<uint64_t>(jit_sync_sem_post), 1, 0);
+                            if (lowerName == "semfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_sem_free), 1, 0);
+                            if (lowerName == "channelcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_create), 1, 0);
+                            if (lowerName == "channelsend") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_send), 2, 0);
+                            if (lowerName == "channelrecv") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_recv), 1, 0);
+                            if (lowerName == "channeltryrecv") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_try_recv), 1, 0);
+                            if (lowerName == "channelclose") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_close), 1, 0);
+                            if (lowerName == "channelfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_free), 1, 0);
+                            if (lowerName == "channelsize") return dispatch(reinterpret_cast<uint64_t>(jit_sync_channel_size), 1, 0);
+                            if (lowerName == "cancelcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_cancel_create), 0, 0);
+                            if (lowerName == "cancel") return dispatch(reinterpret_cast<uint64_t>(jit_sync_cancel_set), 1, 0);
+                            if (lowerName == "iscancelled" || lowerName == "isset") return dispatch(reinterpret_cast<uint64_t>(jit_sync_cancel_is_set), 1, 0);
+                            if (lowerName == "cancelfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_cancel_free), 1, 0);
+                            if (lowerName == "atomiccreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_create), 1, 0);
+                            if (lowerName == "atomicadd") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_add), 2, 0);
+                            if (lowerName == "atomicget") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_get), 1, 0);
+                            if (lowerName == "atomicset") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_set), 2, 0);
+                            if (lowerName == "atomiccas") return dispatch(reinterpret_cast<uint64_t>(jit_sync_atomic_cas), 3, 0);
+                            if (lowerName == "rwlockcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_create), 0, 0);
+                            if (lowerName == "rwlocklockread") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_lock_read), 1, 0);
+                            if (lowerName == "rwlocklockwrite") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_lock_write), 1, 0);
+                            if (lowerName == "rwlockunlockread") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_unlock_read), 1, 0);
+                            if (lowerName == "rwlockunlockwrite") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_unlock_write), 1, 0);
+                            if (lowerName == "rwlockfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_free), 1, 0);
+                            if (lowerName == "rwlockislocked") return dispatch(reinterpret_cast<uint64_t>(jit_sync_rwlock_is_locked), 1, 0);
+                            if (lowerName == "waitgroupcreate") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_create), 0, 0);
+                            if (lowerName == "waitgroupadd") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_add), 2, 0);
+                            if (lowerName == "waitgroupdone") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_done), 1, 0);
+                            if (lowerName == "waitgroupwait") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_wait), 1, 0);
+                            if (lowerName == "waitgroupcount") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_count), 1, 0);
+                            if (lowerName == "waitgroupfree") return dispatch(reinterpret_cast<uint64_t>(jit_sync_waitgroup_free), 1, 0);
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'sync'");
+                        }
+
+                        if (moduleName == "orchestrator") {
+                            std::string lowerName = memberName;
+                            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                                           [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                            auto dispatch = [&](uint64_t fnPtr, int requiredArgs, int64_t retType) -> JITValue {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < static_cast<size_t>(requiredArgs)) padSlotZero(slots);
+                                if (slots.size() > static_cast<size_t>(requiredArgs)) {
+                                    slots.resize(static_cast<size_t>(requiredArgs));
+                                }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            };
+                            if (lowerName == "create") return dispatch(reinterpret_cast<uint64_t>(jit_orch_create), 2, 0);
+                            if (lowerName == "setcwd") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_cwd), 2, 0);
+                            if (lowerName == "setenv") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_env), 3, 0);
+                            if (lowerName == "setcapabilities") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_capabilities), 2, 0);
+                            if (lowerName == "settimeout") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_timeout), 2, 0);
+                            if (lowerName == "setmaxoutputbytes") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_max_output), 2, 0);
+                            if (lowerName == "setcanceltoken") return dispatch(reinterpret_cast<uint64_t>(jit_orch_set_cancel_token), 2, 0);
+                            if (lowerName == "start") return dispatch(reinterpret_cast<uint64_t>(jit_orch_start), 1, 0);
+                            if (lowerName == "status") return dispatch(reinterpret_cast<uint64_t>(jit_orch_status), 1, 6);
+                            if (lowerName == "wait") return dispatch(reinterpret_cast<uint64_t>(jit_orch_wait), 2, 6);
+                            if (lowerName == "readstdout") return dispatch(reinterpret_cast<uint64_t>(jit_orch_read_stdout), 2, 4);
+                            if (lowerName == "readstderr") return dispatch(reinterpret_cast<uint64_t>(jit_orch_read_stderr), 2, 4);
+                            if (lowerName == "signal") return dispatch(reinterpret_cast<uint64_t>(jit_orch_signal), 2, 0);
+                            if (lowerName == "cancel") return dispatch(reinterpret_cast<uint64_t>(jit_orch_cancel), 2, 6);
+                            if (lowerName == "close") return dispatch(reinterpret_cast<uint64_t>(jit_orch_close), 1, 0);
+                            if (lowerName == "activecount") return dispatch(reinterpret_cast<uint64_t>(jit_orch_active_count), 0, 0);
+                            if (lowerName == "health") return dispatch(reinterpret_cast<uint64_t>(jit_orch_health), 0, 6);
+                            throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'orchestrator'");
+                        }
+

@@ -310,7 +310,7 @@ The repository verification matrix includes:
 - **Backend hardening**: 32/32 checks covering HTTP limits, graceful shutdown, logging, metrics, crypto, client keep-alive reuse, stale connection recovery, strict client response framing, and bounded client behavior.
 - **HTTP extension suite**: 16 checks covering chunked streaming and incremental SSE delivery, client-abort cleanup, Unix-domain listeners, middleware short-circuit, path parameters, cookie parsing and serialization, multipart parsing, and retained protocol/sidecar boundaries.
 - **Differential testing**: 10,000 seeded programs checked across optimized JIT, no-opt JIT, evaluator oracle, and IR optimizer.
-- **Invariants and soundness**: 81 guarded GC bridge entrypoints, 298 longjmp raise sites, 105 runtime handle invariants, and a 47-state/182-transition/318-invariant soundness model checker.
+- **Invariants and soundness**: source-size decomposition gate for seven formerly monolithic core units and all `.inc` parts at 1000 lines or fewer, 81 guarded GC bridge entrypoints, 298 longjmp raise sites, 105 runtime handle invariants, and a 47-state/182-transition/318-invariant soundness model checker.
 - **Concurrency and stress**: 6/6 ThreadSanitizer async/sync/HTTP/resolver checks, bounded memory soak, ASan/UBSan suites, Valgrind leak checks, fuzzing, and failure injection (10/10 plus ASan 4/4).
 - **Example corpus**: 1,266/1,266 examples under release, stress-GC, ASan/LSan, and UBSan, plus Valgrind and deterministic example gates.
 - **Dependency policy**: source/header/Makefile allowlist enforcement before compilation and static binary linkage audit after linking.
