@@ -125,15 +125,16 @@ def main() -> int:
 
         sock = raw_socket_request(port, "/stream")
         sock.settimeout(5)
-        header_bytes = b""
-        while b"\r\n\r\n" not in header_bytes:
+        raw_header = b""
+        while b"\r\n\r\n" not in raw_header:
             piece = sock.recv(4096)
             if not piece:
                 break
-            header_bytes += piece
-        first = b""
-        first_deadline = time.monotonic() + 0.07
-        while time.monotonic() < first_deadline:
+            raw_header += piece
+        header_bytes, _, first = raw_header.partition(b"\r\n\r\n")
+        header_bytes += b"\r\n\r\n"
+        first_deadline = time.monotonic() + 0.7
+        while time.monotonic() < first_deadline and b"first\n" not in first:
             remaining = max(0.001, first_deadline - time.monotonic())
             sock.settimeout(remaining)
             try:
@@ -143,10 +144,10 @@ def main() -> int:
             if not piece:
                 break
             first += piece
-        time.sleep(0.25)
-        sock.settimeout(5)
+            if b"first\n" in first:
+                break
         second = b""
-        second_deadline = time.monotonic() + 1.0
+        second_deadline = time.monotonic() + 2.5
         while time.monotonic() < second_deadline and b"0\r\n\r\n" not in second:
             sock.settimeout(max(0.01, second_deadline - time.monotonic()))
             try:

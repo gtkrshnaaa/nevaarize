@@ -21,9 +21,9 @@ function streamHandler(req) {
         return http.Response(500, {"Content-Type": "text/plain"}, "stream start failed")
     }
     http.StreamWrite(handle, "first\n")
-    tm.sleep(150)
+    tm.sleep(1000)
     http.StreamEvent(handle, "tick", "second", "1")
-    tm.sleep(150)
+    tm.sleep(100)
     http.StreamEnd(handle)
     return ""
 }

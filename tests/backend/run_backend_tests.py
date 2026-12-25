@@ -487,6 +487,7 @@ print("timeout=" + r["status"] + ":" + r["error"])
 
         # HTTP client keep-alive reuse, stale connection recovery, and strict framing.
         reuse_source = """import stdlib http as http
+import stdlib time as tm
 
 own = http.Server(0)
 http.Route(own, "GET", "/ping", "pong")
@@ -502,6 +503,12 @@ while (i < 5) {
     i = i + 1
 }
 stats = http.Stats(own)
+waited = 0
+while (stats["completed"] < 5 && waited < 200) {
+    tm.sleep(1)
+    stats = http.Stats(own)
+    waited = waited + 1
+}
 print("reuse=" + stats["accepted"] + ":" + stats["completed"] + ":" + ok)
 print("stopped=" + http.Stop(own))
 """
