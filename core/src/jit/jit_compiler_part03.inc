@@ -137,8 +137,6 @@
             jit_register_function_constant_return(functionAddress, fi.constantReturn);
         }
     }
-    registerPendingDiagnostics(reinterpret_cast<uintptr_t>(basePtr), buf.size());
-    
     lastCompileCodeSize = buf.size();
     g_lastCompileCodeBytes = lastCompileCodeSize;
     g_lastCompileFunctionCount = userFunctions.size();
@@ -174,6 +172,7 @@
                                     << nevaarize::console::endl;
         }
     }
+    registerPendingDiagnostics(reinterpret_cast<uintptr_t>(basePtr), buf.size());
     lastImmortalStrings = jit_immortal_log_end();
     immortalLogGuard.active = false;
     lastArenaUsedAfter = jit_permanent_arena_used_bytes();
