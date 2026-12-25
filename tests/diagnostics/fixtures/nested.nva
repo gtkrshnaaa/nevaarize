@@ -1,0 +1,10 @@
+function inner(x) {
+    return 10 / x
+}
+
+function outer(x) {
+    return inner(x)
+}
+
+print("before-call")
+print(outer(0))

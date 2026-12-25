@@ -408,6 +408,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
     if (idx == INVALID_NODE) return;
     
     const ASTNode& node = ast.get(idx);
+    DiagnosticSpanGuard diagnosticSpan(*this, ast, node);
     const int32_t slotsBefore = nextStackSlot;
     
     switch (node.type) {
@@ -1568,6 +1569,7 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
             // Store AST to keep it alive
             importedASTs[alias] = std::move(importedAST);
             const AST& storedAST = importedASTs[alias];
+            noteAstSource(&storedAST, fullPath, 0);
             
             // Store module info
             ModuleInfo modInfo;

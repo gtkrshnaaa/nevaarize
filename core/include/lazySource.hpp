@@ -10,6 +10,7 @@ struct LazyFunctionSpec {
     std::string name;
     std::vector<std::string> paramNames;
     bool isAsync = false;
+    int32_t startLine = 1;
     std::string source;
 };
 

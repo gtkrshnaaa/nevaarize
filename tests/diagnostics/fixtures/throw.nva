@@ -1,0 +1,13 @@
+function throwDeep(x) {
+    if (x == 0) {
+        throw "boom-value"
+    }
+    return throwDeep(x - 1)
+}
+
+function throwOuter() {
+    return throwDeep(2)
+}
+
+print("before-throw")
+print(throwOuter())

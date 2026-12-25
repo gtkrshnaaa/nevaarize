@@ -171,6 +171,15 @@ LazySourceScanResult scanLazySource(const std::string& source) {
     result.functions.reserve(32);
     std::vector<std::pair<size_t, size_t>> removedSpans;
     removedSpans.reserve(32);
+    size_t lineCursor = 0;
+    int32_t currentLine = 1;
+    auto lineAt = [&](size_t target) {
+        while (lineCursor < target && lineCursor < n) {
+            if (source[lineCursor] == '\n') ++currentLine;
+            ++lineCursor;
+        }
+        return currentLine;
+    };
     size_t pos = 0;
     int braceDepth = 0;
     while (pos < n) {
@@ -260,6 +269,7 @@ LazySourceScanResult scanLazySource(const std::string& source) {
         spec.name = fnName;
         spec.paramNames = std::move(params);
         spec.isAsync = isAsync;
+        spec.startLine = lineAt(declStart);
         spec.source = source.substr(declStart, p - declStart);
         result.functions.push_back(std::move(spec));
         removedSpans.push_back({declStart, p});

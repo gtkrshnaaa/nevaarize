@@ -12,6 +12,7 @@
 #define NEVAARIZE_JIT_HPP
 
 #include "ast.hpp"
+#include "diagnostics.hpp"
 #include "codeGen.hpp"
 #include "value.hpp"
 #include "gc.hpp"
@@ -89,6 +90,7 @@ public:
      * Set the source file directory for resolving relative import paths.
      */
     void setSourceDir(const std::string& dir) { sourceDir = dir; }
+    void setSourcePath(const std::string& path) { sourcePath = path; }
 
     void setLazyFunctions(std::vector<LazyFunctionSpec> specs);
 
@@ -250,6 +252,36 @@ private:
 
     // Source file directory for resolving relative import paths
     std::string sourceDir;
+    std::string sourcePath;
+
+    struct DiagnosticSpanGuard {
+        JIT& jit;
+        const AST& ast;
+        const ASTNode& node;
+        size_t startOffset;
+        DiagnosticSpanGuard(JIT& owner, const AST& sourceAst, const ASTNode& sourceNode);
+        ~DiagnosticSpanGuard();
+    };
+    uint32_t mainFileId = 0;
+    uint32_t topLevelFunctionId = 0;
+    uint32_t currentDiagnosticFunctionId = 0;
+    uint32_t currentInlineContextId = 0;
+    std::unordered_map<const AST*, uint32_t> astFileIds;
+    std::unordered_map<const AST*, int32_t> astLineOffsets;
+    std::unordered_map<std::string, uint32_t> functionNameIds;
+    std::vector<JitDiagnosticSpan> pendingDiagnosticSpans;
+    std::vector<uint64_t> diagnosticImageIds;
+    void resetDiagnosticImageState();
+    void noteAstSource(const AST* ast, const std::string& path, int32_t lineOffset);
+    uint32_t functionDiagnosticId(const std::string& name);
+    uint32_t fileIdForAst(const AST& ast);
+    int32_t lineOffsetForAst(const AST& ast);
+    std::string sourceLocationFor(const AST& ast, const ASTNode& node);
+    void recordDiagnosticSpan(const AST& ast, const ASTNode& node, size_t startOffset,
+                              size_t endOffset);
+    void registerPendingDiagnostics(uintptr_t base, size_t size);
+    void registerCachedDiagnostics(uintptr_t base, size_t size,
+                                   const std::vector<JitDiagnosticSpan>& spans);
 
     // Jump patches for return statements inside inlined function bodies
     std::vector<size_t> inlinedReturnPatches;

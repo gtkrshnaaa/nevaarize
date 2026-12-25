@@ -747,6 +747,7 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
     }
     
     const ASTNode& node = ast.get(idx);
+    DiagnosticSpanGuard diagnosticSpan(*this, ast, node);
     CodeBuffer& buf = codegen.getCode();
     
     switch (node.type) {
@@ -889,7 +890,8 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     emitMovImm64(buf, result.typeReg, 8); // Compiled function pointer
                     return result;
                 }
-                throw std::runtime_error("Undefined variable: " + node.name);
+                throw std::runtime_error("Undefined variable: " + node.name + " at " +
+                                         sourceLocationFor(ast, node));
             }
 
             JITValue result;

@@ -115,6 +115,7 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
     if (!disableOpt && !useEvalOracle && !runIrOpt) {
         try {
             jitPtr = std::make_unique<JIT>();
+            jitPtr->setSourcePath(scriptPath);
             if (jitPtr->loadTopLevelCache(scriptPath)) {
                 CompiledFunc fn = jitPtr->cachedEntryPoint();
                 if (fn) {
@@ -199,12 +200,14 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
 
         if (useEvalOracle) {
             Evaluator evaluator;
+            evaluator.setSourcePath(scriptPath);
             evaluator.execute(*ast);
             return 0;
         }
         
         if (!jitPtr) jitPtr = std::make_unique<JIT>();
         JIT& jit = *jitPtr;
+        jit.setSourcePath(scriptPath);
         if (useLazySource) {
             jit.setLazyFunctions(std::move(lazyScan.functions));
         }

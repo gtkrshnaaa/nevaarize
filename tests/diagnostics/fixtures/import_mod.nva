@@ -1,0 +1,3 @@
+function importedBoom(x) {
+    return 100 / x
+}

@@ -29,13 +29,16 @@ struct ContinueSignal {};
 
 struct ThrownValueSignal {
     Value value;
-    explicit ThrownValueSignal(Value v) : value(std::move(v)) {}
+    std::string trace;
+    explicit ThrownValueSignal(Value v, std::string stackTrace = {})
+        : value(std::move(v)), trace(std::move(stackTrace)) {}
 };
 
 class Evaluator {
 public:
     Evaluator();
 
+    void setSourcePath(const std::string& path) { sourcePath = path; }
     void execute(const AST& ast);
     Value evaluateExpression(const AST& ast, NodeIndex idx, const std::shared_ptr<Environment>& env);
     void executeStatement(const AST& ast, NodeIndex idx, const std::shared_ptr<Environment>& env);
@@ -50,6 +53,18 @@ private:
     std::unordered_map<std::string, std::string> stdlibAliases;
     std::unordered_map<std::string, std::shared_ptr<AST>> importedASTs;
     std::vector<std::unordered_set<std::string>> activeGlobalReads;
+
+    struct EvalFrame {
+        std::string function;
+        std::string file;
+        int32_t line = 0;
+        int32_t column = 0;
+    };
+    std::string sourcePath;
+    std::unordered_map<const AST*, std::string> astFiles;
+    std::vector<EvalFrame> frames;
+    void updateLocation(const AST& ast, const ASTNode& node);
+    std::string formatTrace() const;
 
     Value invokeFunction(const FunctionDef& fn, const std::vector<Value>& args);
     Value evalBinary(BinaryOp op, const Value& lhs, const Value& rhs);

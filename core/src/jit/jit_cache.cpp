@@ -11,15 +11,16 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <functional>
 #include "code_layout.hpp"
 
 namespace nevaarize {
 
 namespace {
 
-constexpr uint64_t kCacheEpoch = 13;
+constexpr uint64_t kCacheEpoch = 14;
 constexpr uint8_t kMagic[8] = {'N','V','J','C','A','C','H','E'};
-constexpr uint32_t kFormatVersion = 3;
+constexpr uint32_t kFormatVersion = 4;
 constexpr size_t kPrefixMaxBytes = 3072;
 constexpr size_t kMaxCacheBytes = 65536;
 
@@ -416,6 +417,60 @@ bool JIT::saveTopLevelCache(const std::string& scriptPath) {
             payload.put<uint64_t>(handler);
             payload.put<uint32_t>(slot);
         }
+        std::vector<JitDiagnosticSpan> cachedSpans;
+        std::vector<uint32_t> serializedFunctions;
+        std::unordered_map<uint32_t, uint32_t> functionIndex;
+        std::vector<uint32_t> serializedContexts;
+        std::unordered_map<uint32_t, uint32_t> contextIndex;
+        auto& diagnosticRegistry = DiagnosticRegistry::instance();
+        auto addFunction = [&](uint32_t functionId) {
+            if (functionIndex.count(functionId)) return;
+            uint32_t index = static_cast<uint32_t>(serializedFunctions.size());
+            functionIndex.emplace(functionId, index);
+            serializedFunctions.push_back(functionId);
+        };
+        std::function<void(uint32_t)> addContext = [&](uint32_t contextId) {
+            if (contextId == 0 || contextIndex.count(contextId)) return;
+            InlineDiagnosticContext context;
+            if (!diagnosticRegistry.getInlineContext(contextId, context)) return;
+            addContext(context.parentId);
+            uint32_t index = static_cast<uint32_t>(serializedContexts.size()) + 1;
+            contextIndex.emplace(contextId, index);
+            serializedContexts.push_back(contextId);
+            addFunction(context.functionId);
+        };
+        for (const JitDiagnosticSpan& span : pendingDiagnosticSpans) {
+            if (span.endOffset <= span.startOffset || span.endOffset > lastCompileCodeSize) continue;
+            cachedSpans.push_back(span);
+            addFunction(span.functionId);
+            addContext(span.inlineContextId);
+        }
+        std::vector<std::string> functionNames(serializedFunctions.size());
+        for (size_t i = 0; i < serializedFunctions.size(); ++i) {
+            functionNames[i] = diagnosticRegistry.functionName(serializedFunctions[i]);
+        }
+        payload.put<uint32_t>(static_cast<uint32_t>(functionNames.size()));
+        for (const std::string& name : functionNames) payload.putString(name);
+        payload.put<uint32_t>(static_cast<uint32_t>(serializedContexts.size()));
+        for (uint32_t oldContextId : serializedContexts) {
+            InlineDiagnosticContext context;
+            diagnosticRegistry.getInlineContext(oldContextId, context);
+            uint32_t parentNew = context.parentId ? contextIndex[context.parentId] : 0;
+            uint32_t functionNew = functionIndex[context.functionId];
+            payload.put<uint32_t>(parentNew);
+            payload.put<uint32_t>(functionNew);
+            payload.put<int32_t>(context.line);
+            payload.put<int32_t>(context.column);
+        }
+        payload.put<uint32_t>(static_cast<uint32_t>(cachedSpans.size()));
+        for (const JitDiagnosticSpan& span : cachedSpans) {
+            payload.put<uint32_t>(span.startOffset);
+            payload.put<uint32_t>(span.endOffset);
+            payload.put<int32_t>(span.line);
+            payload.put<int32_t>(span.column);
+            payload.put<uint32_t>(functionIndex[span.functionId]);
+            payload.put<uint32_t>(span.inlineContextId ? contextIndex[span.inlineContextId] : 0);
+        }
         constexpr size_t headerSize = sizeof(kMagic) + 4 + 4 + 8 + 7 * 8 + 8 + 8 + 8 + 8;
         if (headerSize + payload.data.size() > kPrefixMaxBytes) return false;
 
@@ -572,11 +627,65 @@ NEVAARIZE_HOT_CODE bool JIT::loadTopLevelCache(const std::string& scriptPath) {
             std::memcpy(code + off + 2, &slotAddr, sizeof(slotAddr));
             lazyBulkSlots[slot] = reinterpret_cast<uint64_t>(base + handler);
         }
+        sourcePath = scriptPath;
+        mainFileId = DiagnosticRegistry::instance().internFile(scriptPath);
+        topLevelFunctionId = functionDiagnosticId("<top-level>");
+        auto& diagnosticRegistry = DiagnosticRegistry::instance();
+        uint32_t serializedFunctionCount = 0;
+        if (!pod(serializedFunctionCount) || serializedFunctionCount == 0 ||
+            serializedFunctionCount > 4096) return false;
+        std::vector<uint32_t> serializedFunctionIds;
+        serializedFunctionIds.reserve(serializedFunctionCount);
+        for (uint32_t i = 0; i < serializedFunctionCount; ++i) {
+            uint32_t nameLength = 0;
+            if (!pod(nameLength) || nameLength > 4096 || q > endPos || endPos - q < nameLength) return false;
+            std::string name(reinterpret_cast<const char*>(payloadData + q), nameLength);
+            q += nameLength;
+            serializedFunctionIds.push_back(diagnosticRegistry.internFunction(name));
+        }
+        uint32_t serializedContextCount = 0;
+        if (!pod(serializedContextCount) || serializedContextCount > 200000) return false;
+        std::vector<uint32_t> serializedContextIds(serializedContextCount + 1, 0);
+        for (uint32_t i = 1; i <= serializedContextCount; ++i) {
+            uint32_t parentIndex = 0, functionIndex = 0;
+            int32_t line = 0, column = 0;
+            if (!pod(parentIndex) || !pod(functionIndex) || !pod(line) || !pod(column) ||
+                parentIndex >= i || functionIndex >= serializedFunctionCount) return false;
+            uint32_t parentId = parentIndex == 0 ? 0 : serializedContextIds[parentIndex];
+            serializedContextIds[i] = diagnosticRegistry.internInlineContext(
+                parentId, serializedFunctionIds[functionIndex], line, column, mainFileId);
+        }
+        uint32_t diagnosticSpanCount = 0;
+        if (!pod(diagnosticSpanCount) || diagnosticSpanCount > 2000000) return false;
+        std::vector<JitDiagnosticSpan> cachedSpans;
+        cachedSpans.reserve(diagnosticSpanCount);
+        for (uint32_t i = 0; i < diagnosticSpanCount; ++i) {
+            JitDiagnosticSpan span;
+            uint32_t functionIndex = 0, contextIndex = 0;
+            if (!pod(span.startOffset) || !pod(span.endOffset) ||
+                !pod(span.line) || !pod(span.column) ||
+                !pod(functionIndex) || !pod(contextIndex)) return false;
+            if (span.endOffset <= span.startOffset || span.endOffset > codeSize ||
+                functionIndex >= serializedFunctionCount ||
+                contextIndex > serializedContextCount) return false;
+            span.fileId = mainFileId;
+            span.functionId = serializedFunctionIds[functionIndex];
+            span.inlineContextId = contextIndex == 0 ? 0 : serializedContextIds[contextIndex];
+            cachedSpans.push_back(span);
+        }
         if (q != endPos) return false;
         pendingCachedMetadata = true;
         cachedMetadata.clear();
         if (!execMem->write(code, codeSize) || !execMem->makeExecutable()) return false;
         cachedSourcePath = scriptPath;
+        sourcePath = scriptPath;
+        for (uint64_t oldImageId : diagnosticImageIds) {
+            DiagnosticRegistry::instance().unregisterImage(oldImageId);
+        }
+        diagnosticImageIds.clear();
+        currentDiagnosticFunctionId = topLevelFunctionId;
+        currentInlineContextId = 0;
+        registerCachedDiagnostics(reinterpret_cast<uintptr_t>(base), codeSize, cachedSpans);
         lastCompileCodeSize = codeSize;
         currentAST = nullptr;
         g_jitMainFrameRbp = nullptr;

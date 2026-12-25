@@ -1,0 +1,6 @@
+function recurseForever(n) {
+    return recurseForever(n + 1)
+}
+
+print("before-recurse")
+print(recurseForever(0))

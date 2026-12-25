@@ -1,4 +1,5 @@
 #include "jit_internal.hpp"
+#include "diagnostics.hpp"
 #include "thread_stack.hpp"
 #include "vectorOps.hpp"
 #include "numeric_text.hpp"
@@ -9,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
+#include <ucontext.h>
 
 thread_local bool in_jit_execution = false;
 thread_local sigjmp_buf jit_recovery_env;
@@ -19,6 +21,12 @@ thread_local int64_t jit_dynamic_max_depth = JIT_DEFAULT_MAX_CALL_DEPTH;
 thread_local uintptr_t jit_stack_limit_low = 0;
 thread_local bool jit_recovery_available = false;
 thread_local bool jit_stack_bounds_initialized = false;
+thread_local bool jit_trap_captured = false;
+thread_local int jit_trap_signal = 0;
+thread_local uintptr_t jit_trap_rip = 0;
+thread_local uintptr_t jit_trap_rsp = 0;
+thread_local std::string jit_async_diagnostic_trace;
+thread_local std::string jit_pending_diagnostic_trace;
 
 NEVAARIZE_HOT_CODE void jit_init_thread_stack_bounds() {
     if (jit_stack_bounds_initialized) return;
@@ -50,9 +58,17 @@ NEVAARIZE_HOT_CODE void jit_init_thread_stack_bounds() {
 }
 
 // Hardware trap handler
-extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *unused) {
-    (void)unused;
+extern "C" void nevaarize_hardware_trap_handler(int sig, siginfo_t *si, void *rawContext) {
     if (in_jit_execution || jit_recovery_available) {
+        jit_trap_captured = true;
+        jit_trap_signal = sig;
+        jit_trap_rip = 0;
+        jit_trap_rsp = 0;
+        if (rawContext != nullptr) {
+            const auto* uc = static_cast<const ucontext_t*>(rawContext);
+            jit_trap_rip = static_cast<uintptr_t>(uc->uc_mcontext.gregs[REG_RIP]);
+            jit_trap_rsp = static_cast<uintptr_t>(uc->uc_mcontext.gregs[REG_RSP]);
+        }
         siglongjmp(jit_recovery_env, 1);
     }
     nevaarize::console::err << "\n[Nevaarize Core Panic] Fatal hardware trap " << sig
@@ -170,9 +186,30 @@ thread_local jmp_buf* current_async_task_env = nullptr;
  * Handle unhandled exceptions with human-readable output.
  * Detects string exceptions and prints the message directly.
  */
+static bool jit_current_exception_is_stack_overflow() {
+    if (current_exception_type != 4 || current_exception_val == 0) return false;
+    JITString* str = reinterpret_cast<JITString*>(
+        reinterpret_cast<char*>(current_exception_val) - offsetof(JITString, data));
+    static constexpr const char kMessage[] = "Maximum call stack depth exceeded";
+    return str->length == sizeof(kMessage) - 1 &&
+           std::memcmp(str->data, kMessage, sizeof(kMessage) - 1) == 0;
+}
+
+static std::string jit_capture_current_trace() {
+    uintptr_t stackMarker = reinterpret_cast<uintptr_t>(&stackMarker);
+    auto& diagnostics = nevaarize::DiagnosticRegistry::instance();
+    std::vector<nevaarize::RuntimeDiagnosticFrame> frames =
+        diagnostics.captureStack(0, stackMarker);
+    if (frames.empty()) return "";
+    return diagnostics.formatTrace(frames);
+}
+
 extern "C" void jit_unhandled_exception() {
     JITExecutionGuard guard;
+    bool stackOverflow = jit_current_exception_is_stack_overflow();
     if (current_async_task_env) {
+        jit_async_diagnostic_trace.clear();
+        if (!stackOverflow) jit_async_diagnostic_trace = jit_capture_current_trace();
         longjmp(*current_async_task_env, 1);
     }
     if (current_exception_type == 4 && current_exception_val != 0) {
@@ -188,6 +225,16 @@ extern "C" void jit_unhandled_exception() {
     } else {
         nevaarize::console::err << "Unhandled Exception (type=" << current_exception_type
                   << ", value=" << current_exception_val << ")" << nevaarize::console::endl;
+    }
+    if (!stackOverflow) {
+        if (!jit_pending_diagnostic_trace.empty()) {
+            nevaarize::console::err << jit_pending_diagnostic_trace;
+            jit_pending_diagnostic_trace.clear();
+        }
+        std::string trace = jit_capture_current_trace();
+        if (!trace.empty()) nevaarize::console::err << trace;
+    } else {
+        jit_pending_diagnostic_trace.clear();
     }
     if (jit_recovery_available) {
         siglongjmp(jit_recovery_env, 2);
@@ -242,6 +289,7 @@ extern "C" void jit_pop_exception_frame(void** framePtr) {
 }
 
 extern "C" JITExceptionValue jit_get_current_exception() {
+    jit_pending_diagnostic_trace.clear();
     return {current_exception_val, current_exception_type};
 }
 
@@ -2747,6 +2795,7 @@ struct JITTaskResult {
     int64_t errorVal{0};
     int64_t errorType{0};
     std::string errorMsg;
+    std::string errorTrace;
 };
 
 struct JITTask {
@@ -3120,6 +3169,8 @@ static JITTaskResult executeAsyncWorker(const std::shared_ptr<JITTask>& task,
         } else if (result.errorMsg.empty()) {
             result.errorMsg = "Task threw exception: " + nevaarize::formatDecimal(current_exception_val);
         }
+        result.errorTrace = std::move(jit_async_diagnostic_trace);
+        jit_async_diagnostic_trace.clear();
     }
     current_async_task_env = nullptr;
     current_exception_frame = prevExFrame;
@@ -3212,6 +3263,7 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
     int64_t throwType = 0;
     int64_t localVal = 0;
     int64_t localType = 0;
+    std::string asyncTrace;
 
     {
         std::shared_ptr<JITTask> task = lookup_task(taskPtr);
@@ -3234,6 +3286,7 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
                 std::lock_guard<std::mutex> lock(task->stateMutex);
                 res = std::move(task->result);
             }
+            asyncTrace = std::move(res.errorTrace);
 
             if (!res.hasError) {
                 localVal = res.val;
@@ -3280,6 +3333,7 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
         return {reinterpret_cast<int64_t>(taskPtr), 0};
     }
     if (shouldThrow) {
+        if (!asyncTrace.empty()) jit_pending_diagnostic_trace = std::move(asyncTrace);
         jit_throw_from_runtime(throwVal, throwType);
     }
     return {localVal, localType};

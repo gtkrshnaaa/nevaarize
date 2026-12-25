@@ -36,6 +36,7 @@
 #include "orchestrator.hpp"
 #include "simd.hpp"
 #include "crypto.hpp"
+#include "path_util.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -94,16 +95,84 @@ std::string Evaluator::formatValue(const Value& val) {
     }
 }
 
+void Evaluator::updateLocation(const AST& ast, const ASTNode& node) {
+    if (frames.empty()) return;
+    EvalFrame& frame = frames.back();
+    auto fileIt = astFiles.find(&ast);
+    if (fileIt != astFiles.end() && !fileIt->second.empty()) {
+        frame.file = fileIt->second;
+    } else if (!sourcePath.empty()) {
+        frame.file = sourcePath;
+    } else {
+        frame.file = "<input>";
+    }
+    frame.line = node.line;
+    frame.column = node.column;
+}
+
+std::string Evaluator::formatTrace() const {
+    std::string out;
+    size_t count = 0;
+    EvalFrame previous;
+    bool hasPrevious = false;
+    for (auto it = frames.rbegin(); it != frames.rend() && count < 16; ++it) {
+        const EvalFrame& frame = *it;
+        if (frame.line <= 0 && frame.column <= 0) continue;
+        if (hasPrevious && previous.function == frame.function &&
+            previous.line == frame.line && previous.column == frame.column) {
+            continue;
+        }
+        out += "  at ";
+        out += frame.function.empty() ? "<unknown>" : frame.function;
+        out += " (";
+        out += frame.file.empty() ? "<input>" : frame.file;
+        if (frame.line > 0) {
+            out += ":";
+            out += std::to_string(frame.line);
+            if (frame.column > 0) {
+                out += ":";
+                out += std::to_string(frame.column);
+            }
+        }
+        out += ")\n";
+        previous = frame;
+        hasPrevious = true;
+        ++count;
+    }
+    return out;
+}
+
 void Evaluator::execute(const AST& ast) {
     if (ast.root() == INVALID_NODE) return;
     const ASTNode& root = ast.get(ast.root());
+    frames.clear();
+    EvalFrame topFrame;
+    topFrame.function = "<top-level>";
+    topFrame.file = sourcePath.empty() ? "<input>" : sourcePath;
+    frames.push_back(topFrame);
+    astFiles[&ast] = topFrame.file;
     try {
         for (NodeIndex child : root.children) {
             executeStatement(ast, child, context.globalEnv);
         }
     } catch (const ThrownValueSignal& sig) {
         nevaarize::console::err << "Unhandled Exception: " << formatValue(sig.value) << nevaarize::console::endl;
+        std::string trace = !sig.trace.empty() ? sig.trace : formatTrace();
+        if (!trace.empty()) nevaarize::console::err << trace;
+        frames.clear();
         throw RuntimeError("Unhandled Nevaarize exception");
+    } catch (const RuntimeError& err) {
+        std::string trace = !err.trace.empty() ? err.trace : formatTrace();
+        std::string message = err.what();
+        if (!trace.empty()) {
+            message += "\n";
+            message += trace;
+        }
+        frames.clear();
+        throw RuntimeError(message, err.line, err.column);
+    } catch (...) {
+        frames.clear();
+        throw;
     }
 }
 
@@ -123,21 +192,41 @@ Value Evaluator::invokeFunction(const FunctionDef& fn, const std::vector<Value>&
         localEnv->define(fn.params[i], i < args.size() ? args[i] : Value::nil());
     }
 
+    EvalFrame callFrame;
+    callFrame.function = fn.name;
+    callFrame.file = sourcePath.empty() ? "<input>" : sourcePath;
+    if (fn.moduleAST) {
+        auto fileIt = astFiles.find(fn.moduleAST.get());
+        if (fileIt != astFiles.end() && !fileIt->second.empty()) callFrame.file = fileIt->second;
+    }
+    frames.push_back(callFrame);
+
     Value result = Value::nil();
     activeGlobalReads.emplace_back();
     try {
-        if (fn.moduleAST && fn.bodyIndex != INVALID_NODE) {
-            executeStatement(*fn.moduleAST, fn.bodyIndex, localEnv);
+        try {
+            if (fn.moduleAST && fn.bodyIndex != INVALID_NODE) {
+                executeStatement(*fn.moduleAST, fn.bodyIndex, localEnv);
+            }
+        } catch (const ReturnException& ret) {
+            result = ret.value;
         }
-    } catch (const ReturnException& ret) {
-        result = ret.value;
+    } catch (const RuntimeError& err) {
+        RuntimeError propagated = err;
+        if (propagated.trace.empty()) propagated.trace = formatTrace();
+        activeGlobalReads.pop_back();
+        callDepth--;
+        frames.pop_back();
+        throw propagated;
     } catch (...) {
         activeGlobalReads.pop_back();
         callDepth--;
+        frames.pop_back();
         throw;
     }
     activeGlobalReads.pop_back();
     callDepth--;
+    frames.pop_back();
     return result;
 }
 
@@ -1687,6 +1776,7 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
 }
 
 Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared_ptr<Environment>& env) {
+    updateLocation(ast, node);
     if (node.left == INVALID_NODE) {
         throw RuntimeError("Invalid call expression with missing callee");
     }
@@ -1816,6 +1906,7 @@ Value Evaluator::evalCall(const AST& ast, const ASTNode& node, const std::shared
 Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::shared_ptr<Environment>& env) {
     if (idx == INVALID_NODE) return Value::nil();
     const ASTNode& node = ast.get(idx);
+    updateLocation(ast, node);
 
     switch (node.type) {
         case NodeType::LITERAL_INT:
@@ -1947,6 +2038,7 @@ void Evaluator::assignIndex(const AST& ast, const ASTNode& node, const Value& rh
 void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::shared_ptr<Environment>& env) {
     if (idx == INVALID_NODE) return;
     const ASTNode& node = ast.get(idx);
+    updateLocation(ast, node);
 
     switch (node.type) {
         case NodeType::PROGRAM:
@@ -2055,7 +2147,7 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
 
         case NodeType::THROW_STMT: {
             Value v = (node.left != INVALID_NODE) ? evaluateExpression(ast, node.left, env) : Value::nil();
-            throw ThrownValueSignal(std::move(v));
+            throw ThrownValueSignal(std::move(v), formatTrace());
         }
 
         case NodeType::TRY_STMT: {
@@ -2126,8 +2218,20 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
             if (node.paramNames.empty()) break;
             std::string filePath = node.name;
             std::string alias = node.paramNames[0];
+            std::string resolvedPath = filePath;
+            if (!nevaarize::path_util::isAbsolute(resolvedPath)) {
+                std::string baseDir;
+                if (!frames.empty()) {
+                    baseDir = nevaarize::path_util::parentPath(frames.back().file);
+                }
+                if (baseDir.empty()) baseDir = nevaarize::path_util::currentPath();
+                if (!nevaarize::path_util::isAbsolute(baseDir)) {
+                    baseDir = nevaarize::path_util::joinPath(nevaarize::path_util::currentPath(), baseDir);
+                }
+                resolvedPath = nevaarize::path_util::joinPath(baseDir, resolvedPath);
+            }
             std::string source;
-            if (!nevaarize::stdio_io::readFile(filePath, source)) {
+            if (!nevaarize::stdio_io::readFile(resolvedPath, source)) {
                 throw RuntimeError("Imported file not found: " + filePath);
             }
             Lexer lexer(source);
@@ -2138,6 +2242,7 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
             if (parser.hasErrors()) throw RuntimeError("Parse error in imported file: " + filePath);
             auto imported = std::make_shared<AST>(std::move(parser.getAST()));
             importedASTs[alias] = imported;
+            astFiles[imported.get()] = resolvedPath;
             const ASTNode& root = imported->get(imported->root());
             for (NodeIndex childIdx : root.children) {
                 const ASTNode& child = imported->get(childIdx);

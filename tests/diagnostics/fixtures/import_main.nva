@@ -1,0 +1,4 @@
+import "import_mod.nva" as mod
+
+print("before-import-call")
+print(mod.importedBoom(0))

@@ -1,0 +1,7 @@
+async function asyncBoom(x) {
+    return 10 / x
+}
+
+task = asyncBoom(0)
+print("before-await")
+print(await task)

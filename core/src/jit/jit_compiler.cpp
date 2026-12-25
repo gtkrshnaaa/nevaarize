@@ -28,6 +28,10 @@ NEVAARIZE_HOT_CODE JIT::JIT()
 }
 
 NEVAARIZE_HOT_CODE JIT::~JIT() {
+    for (uint64_t imageId : diagnosticImageIds) {
+        DiagnosticRegistry::instance().unregisterImage(imageId);
+    }
+    diagnosticImageIds.clear();
     jit_shutdown_http_servers();
     nevaarize::ThreadPool::instance().stopAndDrain();
 }
@@ -94,6 +98,8 @@ JITLazyResult JIT::invokeLazy(int64_t fnId, void* argsBuf, int64_t argCount) {
 
 void JIT::ensureLazyBatchBuilt() {
     if (lazyBatchBuilt) return;
+    std::string lazyFile = !cachedSourcePath.empty() ? cachedSourcePath
+        : (sourcePath.empty() ? "<input>" : sourcePath);
     if (lazySpecs.empty() && !cachedSourcePath.empty()) {
         std::string src;
         if (!nevaarize::stdio_io::readFile(cachedSourcePath, src)) {
@@ -115,7 +121,7 @@ void JIT::ensureLazyBatchBuilt() {
         cachedSourcePath.clear();
     }
 
-    auto parseSpecAst = [](const LazyFunctionSpec& spec) -> std::unique_ptr<AST> {
+    auto parseSpecAst = [&](const LazyFunctionSpec& spec) -> std::unique_ptr<AST> {
         Lexer lexer(spec.source);
         auto tokens = lexer.tokenize();
         if (!lexer.errors().empty()) {
@@ -128,6 +134,7 @@ void JIT::ensureLazyBatchBuilt() {
         }
         auto ast = std::make_unique<AST>(std::move(parser.getAST()));
         AstOptimizer::optimize(*ast);
+        noteAstSource(ast.get(), lazyFile, spec.startLine > 0 ? spec.startLine - 1 : 0);
         return ast;
     };
 
@@ -234,6 +241,8 @@ void JIT::ensureLazyBatchBuilt() {
     ExecutableMemory* initialImage = execMem.get();
 
     codegen = CodeGenerator();
+    pendingDiagnosticSpans.clear();
+    currentDiagnosticFunctionId = topLevelFunctionId;
     pendingFunctionQueue.clear();
     compilingStandaloneFn = false;
     currentModulePrefix.clear();
@@ -329,6 +338,7 @@ void JIT::ensureLazyBatchBuilt() {
     if (!imagePtr->write(buf.data(), buf.size()) || !imagePtr->makeExecutable()) {
         throw std::runtime_error("JIT verifier: failed to map lazy function image");
     }
+    registerPendingDiagnostics(reinterpret_cast<uintptr_t>(lazyBase), buf.size());
     currentEmitBase = initialBase;
     compilingLazyBatch = false;
     for (const std::string& name : lazyFunctionNames) {
@@ -1078,6 +1088,8 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
     safepointStubOffset = 0;
     hasSafepointStub = false;
     resetRegAllocator();
+    resetDiagnosticImageState();
+    noteAstSource(&ast, sourcePath.empty() ? "<input>" : sourcePath, 0);
     
     CodeBuffer& buf = codegen.getCode();
     const ASTNode& forStmt = ast.get(forNode);
@@ -1201,7 +1213,7 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
     if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
         throw std::runtime_error("JIT verifier: failed to map executable memory for loop image");
     }
-    
+    registerPendingDiagnostics(reinterpret_cast<uintptr_t>(execMem->getBase()), buf.size());
     return execMem->getFunction<CompiledFunc>(0);
 }
 
@@ -1216,6 +1228,8 @@ CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
     safepointStubOffset = 0;
     hasSafepointStub = false;
     resetRegAllocator();
+    resetDiagnosticImageState();
+    noteAstSource(&ast, sourcePath.empty() ? "<input>" : sourcePath, 0);
     
     emitPrologue();
     
@@ -1244,7 +1258,7 @@ CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
     if (!execMem || !execMem->write(buf.data(), buf.size()) || !execMem->makeExecutable()) {
         throw std::runtime_error("JIT verifier: failed to map executable memory for expression image");
     }
-    
+    registerPendingDiagnostics(reinterpret_cast<uintptr_t>(execMem->getBase()), buf.size());
     return execMem->getFunction<CompiledFunc>(0);
 }
 
@@ -1276,11 +1290,16 @@ NEVAARIZE_HOT_CODE int64_t JIT::execute(CompiledFunc fn) {
         if (recoveryReason == 2) {
             throw std::runtime_error("Unhandled Nevaarize exception");
         }
-        throw std::runtime_error(
+        std::string message =
             "Fatal Runtime Error: Segmentation Fault (SIGSEGV) / Memory Access Violation occurred.\n"
             "Hint: Check for out-of-bounds array access, infinite recursion (Stack Overflow), "
-            "or operations on 'nil' values."
-        );
+            "or operations on 'nil' values.";
+        if (jit_trap_captured) {
+            jit_trap_captured = false;
+            message += nevaarize::DiagnosticRegistry::instance().diagnosticSuffix(
+                jit_trap_rip, jit_trap_rsp);
+        }
+        throw std::runtime_error(message);
     }
 }
 
@@ -1338,6 +1357,8 @@ CompiledFunc JIT::compile(const AST& ast) {
         }
     }
     currentAST = &ast;
+    resetDiagnosticImageState();
+    noteAstSource(&ast, sourcePath.empty() ? "<input>" : sourcePath, 0);
     stackSize = 0;
     nextStackSlot = 0;
     safepointCallPatches.clear();
@@ -1539,6 +1560,7 @@ CompiledFunc JIT::compile(const AST& ast) {
             jit_register_function_constant_return(functionAddress, fi.constantReturn);
         }
     }
+    registerPendingDiagnostics(reinterpret_cast<uintptr_t>(basePtr), buf.size());
     
     lastCompileCodeSize = buf.size();
     lastImmortalStrings = jit_immortal_log_end();
@@ -3009,6 +3031,10 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
         return;
     }
 
+    uint32_t previousDiagnosticFunction = currentDiagnosticFunctionId;
+    uint32_t previousInlineContext = currentInlineContextId;
+    currentDiagnosticFunctionId = functionDiagnosticId(funcName);
+    currentInlineContextId = 0;
     FuncInfo& info = it->second;
     const AST* astPtr = info.sourceAST ? info.sourceAST : currentAST;
 
@@ -3230,6 +3256,8 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     } else {
         patchFrameRootMetadata(buf, stackSize > nextStackSlot ? stackSize : nextStackSlot);
     }
+    currentDiagnosticFunctionId = previousDiagnosticFunction;
+    currentInlineContextId = previousInlineContext;
 }
 
 // Compile a user function call via standalone native ABI or ThreadPool async dispatch
@@ -3438,6 +3466,15 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     JITValue argVal = compileExpr(ast, node.children[i]);
                     bindValue(funcInfo.paramNames[i], argVal, argInt, argFloat);
                 }
+                uint32_t inlinePreviousFunction = currentDiagnosticFunctionId;
+                uint32_t inlinePreviousContext = currentInlineContextId;
+                if (currentDiagnosticFunctionId == 0) inlinePreviousFunction = topLevelFunctionId;
+                uint32_t callerFile = fileIdForAst(ast);
+                uint32_t inlineContext = nevaarize::DiagnosticRegistry::instance().internInlineContext(
+                    inlinePreviousContext, inlinePreviousFunction,
+                    node.line + lineOffsetForAst(ast), node.column, callerFile);
+                currentInlineContextId = inlineContext;
+                currentDiagnosticFunctionId = functionDiagnosticId(targetName);
                 for (const InlineAssign& assign : inlineBody.assigns) {
                     const ASTNode& rhsNode = funcInfo.sourceAST->get(assign.rhs);
                     bool rhsInt = isStaticInt(*funcInfo.sourceAST, assign.rhs);
@@ -3477,6 +3514,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     if (it->hadString) knownStringVars.insert(it->name);
                     else knownStringVars.erase(it->name);
                 }
+                currentInlineContextId = inlinePreviousContext;
+                currentDiagnosticFunctionId = inlinePreviousFunction;
                 return inlinedResult;
             }
         }

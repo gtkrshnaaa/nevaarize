@@ -27,9 +27,11 @@ class RuntimeError : public std::runtime_error {
 public:
     int32_t line;
     int32_t column;
+    std::string trace;
 
-    RuntimeError(const std::string& message, int32_t ln = 0, int32_t col = 0)
-        : std::runtime_error(message), line(ln), column(col) {}
+    RuntimeError(const std::string& message, int32_t ln = 0, int32_t col = 0,
+                 std::string stackTrace = {})
+        : std::runtime_error(message), line(ln), column(col), trace(std::move(stackTrace)) {}
 };
 
 /**
