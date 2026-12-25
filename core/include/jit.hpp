@@ -421,7 +421,7 @@ struct JITExecutionGuard {
         nevaarize::nvaGcRuntimeGuardDepth++;
         const uint64_t epoch = g_jitPublicationEpoch.load(std::memory_order_acquire);
 #if defined(__GNUC__) || defined(__clang__)
-        __asm__ __volatile__("" : : "r"(epoch) : "memory");
+        __asm__ __volatile__("" : : "r"(epoch));
 #else
         (void)epoch;
 #endif
