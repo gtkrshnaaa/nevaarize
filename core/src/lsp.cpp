@@ -81,19 +81,35 @@ bool extractTextDocumentText(const Value* params, std::string& uri, std::string&
     return true;
 }
 
-bool extractChangedText(const Value* params, std::string& uri, std::string& text) {
+bool extractChangedText(const Value* params, std::string& uri, const std::string& baseText,
+                        std::string& text) {
     if (!params) return false;
     if (!extractUri(params, uri)) return false;
     const Value* changes = mapLookup(*params, "contentChanges");
     if (!changes || !changes->isArray() || !changes->arrayVal) return false;
+    std::string current = baseText;
     bool found = false;
     for (const Value& change : *changes->arrayVal) {
         const Value* textValue = mapLookup(change, "text");
-        if (textValue && textValue->isString() && textValue->stringVal) {
-            text = *textValue->stringVal;
-            found = true;
+        if (!textValue || !textValue->isString() || !textValue->stringVal) continue;
+        const Value* range = mapLookup(change, "range");
+        if (range && range->isMap()) {
+            const Value* start = mapLookup(*range, "start");
+            const Value* end = mapLookup(*range, "end");
+            if (!start || !end) continue;
+            const Value* sl = mapLookup(*start, "line");
+            const Value* sc = mapLookup(*start, "character");
+            const Value* el = mapLookup(*end, "line");
+            const Value* ec = mapLookup(*end, "character");
+            if (!sl || !sc || !el || !ec) continue;
+            current = applyDocumentChange(current, valueInt(*sl), valueInt(*sc),
+                                          valueInt(*el), valueInt(*ec), *textValue->stringVal);
+        } else {
+            current = *textValue->stringVal;
         }
+        found = true;
     }
+    text = std::move(current);
     return found;
 }
 
@@ -145,8 +161,14 @@ int runServer() {
         if (method == "initialize") {
             if (isRequest) {
                 const std::string capabilities =
-                    "{\"capabilities\":{\"textDocumentSync\":{\"openClose\":true,\"change\":1},"
-                    "\"hoverProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]}},"
+                    "{\"capabilities\":{\"textDocumentSync\":{\"openClose\":true,\"change\":2},"
+                    "\"hoverProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]},"
+                    "\"definitionProvider\":true,\"referencesProvider\":true,"
+                    "\"renameProvider\":true,\"documentSymbolProvider\":true,"
+                    "\"workspaceSymbolProvider\":true,"
+                    "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},"
+                    "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":[\"keyword\",\"function\",\"struct\",\"variable\"],\"tokenModifiers\":[]},\"full\":true},"
+                    "\"codeActionProvider\":true},"
                     "\"serverInfo\":{\"name\":\"nevaarize\",\"version\":\"v0.2.3\"}}";
                 if (!sendResult(id, capabilities)) return 1;
             }
@@ -169,7 +191,12 @@ int runServer() {
         if (method == "textDocument/didChange") {
             std::string uri;
             std::string text;
-            if (!extractChangedText(params, uri, text)) continue;
+            std::string base;
+            // Resolve the URI first so incremental ranges apply to the stored document.
+            if (!extractUri(params, uri)) continue;
+            auto existing = documents.find(uri);
+            if (existing != documents.end()) base = existing->second;
+            if (!extractChangedText(params, uri, base, text)) continue;
             documents[uri] = text;
             if (!writeFramedMessage(buildPublishDiagnostics(uri, text))) return 1;
             continue;
@@ -202,6 +229,88 @@ int runServer() {
             std::string result = method == "textDocument/hover"
                 ? buildHoverResult(found->second, line, character)
                 : buildCompletionResult(found->second, line, character);
+            if (!sendResult(id, result)) return 1;
+            continue;
+        }
+        if (method == "textDocument/documentSymbol") {
+            if (!isRequest) continue;
+            std::string uri;
+            if (!extractUri(params, uri)) {
+                if (!sendError(id, -32602, "Invalid params")) return 1;
+                continue;
+            }
+            auto found = documents.find(uri);
+            std::string result = found == documents.end() ? "[]" : buildDocumentSymbolsResult(found->second);
+            if (!sendResult(id, result)) return 1;
+            continue;
+        }
+        if (method == "workspace/symbol") {
+            if (!isRequest) continue;
+            std::string query;
+            if (params) {
+                const Value* queryValue = mapLookup(*params, "query");
+                if (queryValue) query = valueString(*queryValue);
+            }
+            if (!sendResult(id, buildWorkspaceSymbolsResult(documents, query))) return 1;
+            continue;
+        }
+        if (method == "textDocument/semanticTokens/full") {
+            if (!isRequest) continue;
+            std::string uri;
+            if (!extractUri(params, uri)) {
+                if (!sendError(id, -32602, "Invalid params")) return 1;
+                continue;
+            }
+            auto found = documents.find(uri);
+            if (!sendResult(id, found == documents.end() ? "{\"data\":[]}" : buildSemanticTokensResult(found->second))) return 1;
+            continue;
+        }
+        if (method == "textDocument/codeAction") {
+            if (!isRequest) continue;
+            std::string uri;
+            if (!extractUri(params, uri)) {
+                if (!sendError(id, -32602, "Invalid params")) return 1;
+                continue;
+            }
+            auto found = documents.find(uri);
+            std::string result = found == documents.end() ? "[]" : buildCodeActionsResult(found->second, uri, 0, 0);
+            if (!sendResult(id, result)) return 1;
+            continue;
+        }
+        if (method == "textDocument/definition" || method == "textDocument/references" ||
+            method == "textDocument/rename" || method == "textDocument/signatureHelp") {
+            if (!isRequest) continue;
+            std::string uri;
+            if (!extractUri(params, uri)) {
+                if (!sendError(id, -32602, "Invalid params")) return 1;
+                continue;
+            }
+            int64_t line = -1;
+            int64_t character = -1;
+            if (!extractPosition(params, line, character)) {
+                if (!sendError(id, -32602, "Invalid params")) return 1;
+                continue;
+            }
+            auto found = documents.find(uri);
+            if (found == documents.end()) {
+                if (!sendResult(id, "null")) return 1;
+                continue;
+            }
+            std::string result;
+            if (method == "textDocument/definition") {
+                result = buildDefinitionResult(found->second, uri, line, character);
+            } else if (method == "textDocument/references") {
+                result = buildReferencesResult(found->second, uri, line, character);
+            } else if (method == "textDocument/signatureHelp") {
+                result = buildSignatureHelpResult(found->second, line, character);
+            } else {
+                std::string newName;
+                if (params) {
+                    const Value* nameValue = mapLookup(*params, "newName");
+                    if (nameValue) newName = valueString(*nameValue);
+                }
+                result = buildRenameResult(found->second, uri, line, character, newName);
+            }
             if (!sendResult(id, result)) return 1;
             continue;
         }

@@ -16,10 +16,14 @@ The command accepts no arguments. It reads Content-Length framed JSON-RPC 2.0 me
 
 `initialize` advertises these capabilities:
 
-- Full document synchronization: `textDocumentSync` with `openClose: true` and `change: 1`.
+- Incremental document synchronization: `textDocumentSync` with `openClose: true` and `change: 2`; ranged content changes are applied in order before revalidating.
 - Diagnostics through `textDocument/publishDiagnostics`.
 - Hover help through `textDocument/hover`.
 - Completions through `textDocument/completion` with `.` as a trigger character.
+- Definition, references, rename, document symbols, and workspace symbols.
+- Signature help with `(` and `,` trigger characters.
+- Full semantic tokens with keyword, function, struct, and variable token types.
+- Code actions for supported quick fixes.
 
 Supported lifecycle methods are `initialize`, `initialized`, `shutdown`, and `exit`. Unknown requests return JSON-RPC error code `-32601`; unknown notifications are ignored. Malformed JSON messages return code `-32700`.
 
@@ -59,4 +63,4 @@ Run the protocol test suite inside the resource-capped Docker sandbox:
 ./scripts/test.sh verify
 ```
 
-`tests/lsp/run_lsp_tests.py` verifies 11 checks over real framed stdio: CLI help advertisement, initialize capabilities, valid and invalid diagnostics, `didChange` diagnostic clearing, relative local import resolution from `file://` URIs, `didClose` clearing and document removal, module hover, alias method completion, unknown-method error responses, and clean shutdown/exit lifecycle.
+`tests/lsp/run_lsp_tests.py` verifies 11 core checks and `tests/lsp/run_lsp_extended_tests.py` verifies 14 extended checks over real framed stdio: CLI help advertisement, initialize core and extended capabilities, valid and invalid diagnostics, full and incremental `didChange`, relative local import resolution from `file://` URIs, `didClose` clearing and document removal, module hover, alias method completion, definition, references, rename, document symbols, workspace symbols, signature help, semantic tokens, code actions, unknown-method error responses, and clean shutdown/exit lifecycle.

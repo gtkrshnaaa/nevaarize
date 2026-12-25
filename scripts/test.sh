@@ -166,7 +166,7 @@ case "$MODE" in
 
     all)
         echo "[*] Running dependency guard, clean build, smoke check, and core golden/negative tests..."
-        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/docs/run_language_hygiene.py && python3 tests/goals/audit_goals.py && python3 tests/goals/test_audit_goals.py && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/diagnostics/run_diagnostics_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && python3 scripts/check_dependencies.py --source-only && python3 tests/policy/test_dependency_guard.py && make -j\${BUILD_JOBS} release && python3 scripts/check_dependencies.py --binary ./bin/nevaarize --binary-only && ./bin/nevaarize examples/basics.nva && python3 tests/runner.py --suite golden --suite negative --suite torture && python3 tests/docs/run_docs_tests.py --bin ./bin/nevaarize && python3 tests/docs/run_language_hygiene.py && python3 tests/goals/audit_goals.py && python3 tests/goals/test_audit_goals.py && python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 tests/installer/run_install_tests.py --installer scripts/install.sh && python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize && python3 tests/diagnostics/run_diagnostics_tests.py --bin ./bin/nevaarize && python3 tests/tooling/run_formatter_tests.py --bin ./bin/nevaarize && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize && python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize && python3 tests/stdlib/run_json_property_tests.py --bin ./bin/nevaarize && python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize && python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize && python3 tests/packaging/run_package_tests.py && python3 tests/backend/run_backend_tests.py --bin ./bin/nevaarize && python3 tests/backend/run_http_extensions_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize && python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize && python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize"
         echo "[OK] Default verification finished successfully."
         ;;
 
@@ -338,6 +338,11 @@ case "$MODE" in
         echo "[OK] Runtime diagnostics regression suite passed."
         ;;
 
+    formatter)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/tooling/run_formatter_tests.py --bin ./bin/nevaarize"
+        echo "[OK] Formatter regression suite passed."
+        ;;
+
     orchestrator)
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize"
         echo "[OK] Orchestrator stdlib verification passed."
@@ -409,7 +414,7 @@ case "$MODE" in
         ;;
 
     lsp)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize"
         echo "[OK] Language Server Protocol verification passed."
         ;;
 
@@ -561,6 +566,7 @@ case "$MODE" in
             python3 tests/backlog/run_backlog_audit.py --bin ./bin/nevaarize
             python3 tests/validator/run_validator_tests.py --bin ./bin/nevaarize
             python3 tests/diagnostics/run_diagnostics_tests.py --bin ./bin/nevaarize
+            python3 tests/tooling/run_formatter_tests.py --bin ./bin/nevaarize
             python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize
             python3 tests/sandbox/run_sandbox_tests.py --bin ./bin/nevaarize
             python3 tests/stdlib/run_stdlib_expansion_tests.py --bin ./bin/nevaarize
@@ -569,6 +575,7 @@ case "$MODE" in
             python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize
             python3 tests/packaging/run_package_tests.py
             python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize
+            python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize
             python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize
             python3 tests/adequacy/run_adequacy.py
             python3 tests/invariants/audit_gc_bridges.py

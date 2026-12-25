@@ -143,7 +143,7 @@ def main() -> int:
             response.get("id") == request_id
             and isinstance(sync, dict)
             and sync.get("openClose") is True
-            and sync.get("change") == 1
+            and sync.get("change") == 2
             and capabilities.get("hoverProvider") is True
             and "completionProvider" in capabilities
             and result.get("serverInfo", {}).get("name") == "nevaarize",

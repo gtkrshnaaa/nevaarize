@@ -24,6 +24,7 @@
 #include "repl.hpp"
 #include "system.hpp"
 #include "docs.hpp"
+#include "formatter.hpp"
 #include "lsp.hpp"
 #include "resource_budget.hpp"
 #include "errno_text.hpp"
@@ -443,6 +444,7 @@ void printUsage(const char* program) {
     nevaarize::console::out << "  -h, --help        Show this help message" << nevaarize::console::endl;
     nevaarize::console::out << "  -v, --version     Show version information" << nevaarize::console::endl;
     nevaarize::console::out << "  -i, --interactive Start interactive REPL session" << nevaarize::console::endl;
+    nevaarize::console::out << "  fmt [--check] <file...> Format source files deterministically" << nevaarize::console::endl;
     nevaarize::console::out << "  -grammar          Run static analysis (syntax, naming, performance)" << nevaarize::console::endl;
     nevaarize::console::out << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << nevaarize::console::endl;
     nevaarize::console::out << "  --eval-oracle     Execute via native C++26 reference AST evaluator" << nevaarize::console::endl;
@@ -541,6 +543,11 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
             std::vector<std::string> docsArgs;
             for (int j = i + 1; j < argc; ++j) docsArgs.emplace_back(argv[j]);
             return nevaarize::docs::runDocs(docsArgs, argv[0]);
+        }
+        if (scriptPath.empty() && arg == "fmt") {
+            std::vector<std::string> fmtArgs;
+            for (int j = i + 1; j < argc; ++j) fmtArgs.emplace_back(argv[j]);
+            return nevaarize::formatter::runCli(fmtArgs, argv[0]);
         }
         if (scriptPath.empty() && arg == "lsp") {
             if (i + 1 != argc) {
