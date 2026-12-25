@@ -376,7 +376,47 @@ bool readCgroupCpuV1(const std::string& root, double& quotaCpus) {
     return found;
 }
 
-size_t readCpuAffinity() {
+size_t readCpuAffinity(const std::string& root) {
+    if (!root.empty()) {
+        std::string status;
+        if (nevaarize::stdio_io::readFile(pathFor(root, "/proc/self/status"), status)) {
+            size_t pos = 0;
+            while (pos < status.size()) {
+                size_t end = status.find('\n', pos);
+                if (end == std::string::npos) end = status.size();
+                std::string line(status.data() + pos, end - pos);
+                pos = end + 1;
+                const char prefix[] = "Cpus_allowed_list:";
+                if (line.compare(0, sizeof(prefix) - 1, prefix) != 0) continue;
+                size_t cursor = sizeof(prefix) - 1;
+                while (cursor < line.size() && (line[cursor] == ' ' || line[cursor] == '\t')) ++cursor;
+                size_t count = 0;
+                while (cursor < line.size()) {
+                    size_t comma = line.find(',', cursor);
+                    std::string token = line.substr(
+                        cursor, comma == std::string::npos ? std::string::npos : comma - cursor);
+                    size_t dash = token.find('-');
+                    uint64_t start = 0;
+                    uint64_t finish = 0;
+                    if (dash == std::string::npos) {
+                        if (!nevaarize::parseUnsignedDecimal(token, start)) break;
+                        finish = start;
+                    } else {
+                        if (!nevaarize::parseUnsignedDecimal(token.substr(0, dash), start) ||
+                            !nevaarize::parseUnsignedDecimal(token.substr(dash + 1), finish) ||
+                            finish < start) break;
+                    }
+                    uint64_t span = finish - start + 1;
+                    if (count > static_cast<size_t>(-1) - span) return static_cast<size_t>(-1);
+                    count += static_cast<size_t>(span);
+                    if (comma == std::string::npos) break;
+                    cursor = comma + 1;
+                }
+                if (count > 0) return count;
+                break;
+            }
+        }
+    }
 #if defined(__linux__)
     cpu_set_t set;
     CPU_ZERO(&set);
@@ -425,7 +465,7 @@ ResourceProbeSnapshot probeResourceEnvironment() {
         snapshot.cpuSource = ResourceSource::CgroupV1;
         snapshot.cpuQuotaCpus = quotaCpus;
     }
-    snapshot.cpuAffinityCpus = readCpuAffinity();
+    snapshot.cpuAffinityCpus = readCpuAffinity(root);
     double effective = static_cast<double>(snapshot.cpuAffinityCpus);
     if (snapshot.cpuQuotaCpus > 0.0 && snapshot.cpuQuotaCpus < effective) {
         effective = snapshot.cpuQuotaCpus;

@@ -89,7 +89,7 @@ def setup_fixture(
     cpu_pressure: float | None = None,
     create_host_meminfo: bool = True,
 ) -> None:
-    write_file(root / "proc" / "self" / "status", f"VmRSS: {own_rss_kb} kB\n")
+    write_file(root / "proc" / "self" / "status", f"VmRSS: {own_rss_kb} kB\nCpus_allowed_list:\t0-3\n")
     if create_host_meminfo:
         write_file(
             root / "proc" / "meminfo",
