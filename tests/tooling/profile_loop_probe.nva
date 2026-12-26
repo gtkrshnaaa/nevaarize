@@ -1,0 +1,11 @@
+function burn(n) {
+    s = 0
+    for (i in Range(0, n)) {
+        s = s + ((i * 3) % 17)
+    }
+    return s
+}
+function helper(x) {
+    return burn(x) + 1
+}
+print(helper(3000000))

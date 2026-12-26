@@ -122,6 +122,7 @@ private:
         int64_t droppedOutputBytes = 0;
         std::string sandboxCgroup;
         std::string sandboxRoot;
+        std::string traceSpan;
     };
 
     OrchestratorRuntime();

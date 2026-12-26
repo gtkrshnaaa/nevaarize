@@ -25,15 +25,21 @@ Options:
   -h, --help          Show this help
 
 Environment:
-  BUILD_JOBS          Parallel make jobs used when building release
+  BUILD_JOBS                 Parallel make jobs used when building release
+  NEVAARIZE_RELEASE_SEED_HEX Required 64 hex character Ed25519 signing seed
 
 Artifacts:
   nevaarize-<version>-linux-x86_64.tar.gz
   nevaarize-<version>-linux-x86_64.tar.gz.sha256
+  nevaarize-<version>-linux-x86_64.tar.gz.sig
+  nevaarize-<version>-linux-x86_64.pub
   nevaarize-<version>-linux-x86_64.manifest.json
+  nevaarize-<version>-linux-x86_64.sbom.json
 
 The archive contains bin/nevaarize, README.md, LICENSE, docs/INSTALLATION.md,
-docs/stdlib/*.md, and manifest.json with fixed ownership, modes, and mtimes.
+docs/stdlib/*.md, sbom.json, and manifest.json with fixed ownership, modes,
+and mtimes. Releases are Ed25519-signed with the Nevaarize native crypto
+implementation using NEVAARIZE_RELEASE_SEED_HEX.
 EOF
 }
 
@@ -115,6 +121,9 @@ if [ ! -f "$SCRIPT_DIR/package_release.py" ]; then
     die "Missing packaging helper: $SCRIPT_DIR/package_release.py"
 fi
 
+if [ -z "${NEVAARIZE_RELEASE_SEED_HEX:-}" ] || [ "${#NEVAARIZE_RELEASE_SEED_HEX}" -ne 64 ]; then
+    die "NEVAARIZE_RELEASE_SEED_HEX must be set to 64 hex characters for release signing"
+fi
 if [ -z "$VERSION" ]; then
     IFS= read -r first_line < <("$BINARY" --version)
     VERSION="${first_line#Nevaarize }"
@@ -158,9 +167,21 @@ python3 "$SCRIPT_DIR/package_release.py" \
     --version "$VERSION" \
     --output-dir "$OUTPUT_DIR"
 
+ARCHIVE_PATH="${OUTPUT_DIR}/${PACKAGE_NAME}.tar.gz"
+SIGNATURE_PATH="${OUTPUT_DIR}/${PACKAGE_NAME}.tar.gz.sig"
+PUBLIC_KEY_PATH="${OUTPUT_DIR}/${PACKAGE_NAME}.pub"
+SIGNATURE_VALUE="$("$PACKAGE_DIR/bin/nevaarize" release sign "$ARCHIVE_PATH")" || die "Ed25519 signing failed"
+PUBLIC_KEY_VALUE="$("$PACKAGE_DIR/bin/nevaarize" release public-key)" || die "Public key derivation failed"
+printf '%s\n' "$SIGNATURE_VALUE" > "${SIGNATURE_PATH}.tmp" || die "Cannot write signature"
+mv "${SIGNATURE_PATH}.tmp" "$SIGNATURE_PATH"
+printf '%s\n' "$PUBLIC_KEY_VALUE" > "${PUBLIC_KEY_PATH}.tmp" || die "Cannot write public key"
+mv "${PUBLIC_KEY_PATH}.tmp" "$PUBLIC_KEY_PATH"
 IFS=' ' read -r archive_sha _ < "${OUTPUT_DIR}/${PACKAGE_NAME}.tar.gz.sha256"
-echo "[OK] Packaged nevaarize ${VERSION}"
-echo "  archive:  ${OUTPUT_DIR}/${PACKAGE_NAME}.tar.gz"
-echo "  checksum: ${OUTPUT_DIR}/${PACKAGE_NAME}.tar.gz.sha256"
-echo "  manifest: ${OUTPUT_DIR}/${PACKAGE_NAME}.manifest.json"
-echo "  sha256:   ${archive_sha}"
+echo "[OK] Packaged and signed nevaarize ${VERSION}"
+echo "  archive:   ${ARCHIVE_PATH}"
+echo "  checksum:  ${OUTPUT_DIR}/${PACKAGE_NAME}.tar.gz.sha256"
+echo "  signature: ${SIGNATURE_PATH}"
+echo "  public:    ${PUBLIC_KEY_PATH}"
+echo "  manifest:  ${OUTPUT_DIR}/${PACKAGE_NAME}.manifest.json"
+echo "  sbom:      ${OUTPUT_DIR}/${PACKAGE_NAME}.sbom.json"
+echo "  sha256:    ${archive_sha}"

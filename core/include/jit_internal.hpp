@@ -643,6 +643,12 @@ extern "C" int64_t jit_harness_metricSet(void* namePtr, int64_t value);
 extern "C" int64_t jit_harness_metricGet(void* namePtr);
 extern "C" void* jit_harness_metricRender();
 extern "C" int64_t jit_harness_metricReset();
+extern "C" void* jit_harness_traceStart(void* namePtr);
+extern "C" int64_t jit_harness_traceEnd(void* spanPtr, void* statusPtr);
+extern "C" int64_t jit_harness_traceParent(void* headerPtr);
+extern "C" void* jit_harness_traceCurrent();
+extern "C" void* jit_harness_traceRender();
+extern "C" int64_t jit_harness_traceReset();
 extern "C" int64_t jit_harness_bytesRead();
 extern "C" int64_t jit_harness_bytesWritten();
 extern "C" int64_t jit_harness_linesRead();
@@ -1509,5 +1515,7 @@ inline void emitStoreDisp32(CodeBuffer& buf, X64Reg base, int32_t disp, X64Reg s
 }
 
 } // namespace nevaarize
+
+std::string jitTakeRecoveredExceptionMessage();
 
 #endif // NEVAARIZE_JIT_INTERNAL_HPP

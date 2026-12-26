@@ -175,13 +175,24 @@ Methods:
 - Base64Encode(data) / Base64Decode(text): strict canonical padded base64
 - Base64UrlEncode(data) / Base64UrlDecode(text): strict unpadded canonical
   RFC 4648 Section 5 base64url; decode rejects padding, +, /, non-canonical bits
+- X25519Public(privateKey) / X25519Shared(privateKey, peerPublicKey):
+  constant-time Curve25519 key agreement, 32-byte keys
+- P256Public(privateKey) / P256Sign(privateKey, message) /
+  P256Verify(publicKey, message, derSignature): P-256 ECDSA with SHA-256
+- Ed25519Public(seed) / Ed25519Sign(seed, message) /
+  Ed25519Verify(publicKey, message, signature): RFC 8032 Ed25519
+- X509Verify(leafDer, rootDer, hostname, unixTime): bounded DER chain,
+  hostname, validity, basic-constraint, key-usage, and signature validation
+- Constant-time secret comparisons; malformed DER and key lengths fail closed
 
 Registered method names (case-insensitive):
 base64decode base64encode base64urldecode base64urlencode
-chacha20poly1305decrypt chacha20poly1305encrypt constanttimeequal hexdecode
-hexencode hkdfsha256 hmacsha256 hmacsha256hex hmacsha512 hmacsha512hex
+chacha20poly1305decrypt chacha20poly1305encrypt constanttimeequal ed25519public
+ed25519sign ed25519verify hexdecode hexencode hkdfsha256 hmacsha256
+hmacsha256hex hmacsha512 hmacsha512hex p256public p256sign p256verify
 pbkdf2hmacsha256 pbkdf2hmacsha256hex pbkdf2hmacsha512 pbkdf2hmacsha512hex
-randombytes sha256 sha256hex sha512 sha512hex
+randombytes sha256 sha256hex sha512 sha512hex x25519public x25519shared
+x509verify
 
 Example:
   import stdlib crypto as c
@@ -235,6 +246,10 @@ Methods:
 - Logging: log, logEvent(level, message, fields)
 - Metrics: metricAdd, metricSet, metricGet, metricRender, metricReset,
   bytesRead, bytesWritten, linesRead, resetMetrics
+- Tracing: traceStart(name), traceEnd(spanId, status), traceParent(header),
+  traceCurrent(), traceRender(), traceReset() record bounded W3C traceparent
+  spans propagated by HTTP, TLS, HTTP/2, WebSocket, orchestrator, job API, and
+  durable stores
 - Unix transport: listenUnix(path), acceptUnix(), closeUnix()
 - Capabilities/env: env(name), setCapabilities(mask) (monotonic clear-only),
   capabilities()
@@ -255,14 +270,22 @@ Methods:
   enforce bounded concurrency/queue/script/output/timeouts, and recover across
   service restart (interrupted running jobs become failed/service_restarted;
   queued jobs resume). Requires filesystem read+write capabilities.
+- Durable WAL store: storeOpen(root), storeClose(handle), storeSync(handle),
+  storeCompact(handle), storeStats(handle), storeLastError(), cacheSet/Get/Delete
+  with TTL, sessionSet/Get/Delete, and queuePush/Claim/LastClaimId/Ack/Nack with
+  visibility timeout, checksummed records, crash recovery, and compaction.
 
 Registered method names (case-insensitive):
-acceptunix bytesread byteswritten capabilities closeunix env eof flush
-jobactivecount jobcancel jobclose jobiscancelled jobopen jobstorecancel
-jobstoreget jobstorehealth jobstoreinit jobstorelist jobstoresubmit
-lastlinetruncated linesread listenunix log logevent metricadd metricget
-metricrender metricreset metricset readline resetmetrics runworker sessionclose
-sessioncount sessionexists sessionopen setcapabilities setmaxjobs write writeline
+acceptunix bytesread byteswritten cachedelete cacheget cacheset capabilities
+closeunix env eof flush jobactivecount jobcancel jobclose jobiscancelled jobopen
+jobstorecancel jobstoreget jobstorehealth jobstoreinit jobstorelist
+jobstoresubmit lastlinetruncated linesread listenunix log logevent metricadd
+metricget metricrender metricreset metricset queueack queueclaim queuelastclaimid
+queuenack queuepush readline resetmetrics runworker sessionclose sessioncount
+sessiondelete sessionexists sessionget sessionopen sessionset setcapabilities
+setmaxjobs storeclose storecompact storelasterror storeopen storestats storesync
+tracecurrent traceend traceparent tracerender tracereset tracestart write
+writeline
 
 Limits: NEVAARIZE_HARNESS_MAX_LINE_BYTES, NEVAARIZE_HARNESS_MAX_JOBS,
 NEVAARIZE_MAX_HANDLES, NEVAARIZE_WORKER_MEMORY_BYTES (default 512 MiB),
@@ -303,11 +326,25 @@ Server methods:
 - ParseMultipart(body, contentType): bounded multipart/form-data parts
 - Request(method, url, headers, body, timeoutMs): bounded HTTP client
 - Parse(jsonOrHttpText) / Stringify(value): JSON helper operations
+- TLS 1.3: TlsConnect(host, port, caFile, serverName, alpn),
+  TlsListen(port, certFile, keyFile, alpn, bindAddr), TlsAccept(server),
+  TlsRead(handle, maxBytes), TlsWrite(handle, data), TlsClose(handle),
+  TlsAlpn(handle), TlsLastError()
+- HTTP/2 over TLS/ALPN: H2Get(url, caFile, timeoutMs), H2Serve(port, certFile,
+  keyFile, body, maxRequests, bindAddr), H2LastError()
+- WebSocket RFC 6455: WsClient(host, port, path, timeoutMs),
+  WsListen(port, bindAddr, timeoutMs), WsAccept(server), WsSend(handle, data),
+  WsSendBinary(handle, data), WsRecv(handle, maxBytes), WsPing(handle, data),
+  WsClose(handle, code, reason), WsCloseHandle(handle), WsLastOpcode(handle),
+  WsLastError()
 
 Registered method names (case-insensitive):
-cookieparse cookieserialize get listen listenasync next parsemultipart parse
-port post request response route serve server stats streamend streamevent
-streamstart streamwrite stringify unixserver use
+cookieparse cookieserialize get h2get h2lasterror h2serve listen listenasync
+next parsemultipart parse port post request response route serve server stats
+streamend streamevent streamstart streamwrite stringify tlsaccept tlsalpn
+tlsclose tlsconnect tlslasterror tlslisten tlsread tlswrite unixserver use
+wsaccept wsclient wsclose wsclosehandle wslasterror wslisten wslastopcode
+wsping wsrecv wssend wssendbinary
 
 Limits and defaults: 64 KiB headers, 16 MiB request bodies, 16 MiB client
 responses, 5 s server read/write deadlines, 5 s client timeout, 1024 active
@@ -316,9 +353,10 @@ default (NEVAARIZE_HTTP_CLIENT_KEEPALIVE, MAX_IDLE, IDLE_TIMEOUT_MS,
 MAX_REQUESTS), parses exact Content-Length/chunked/bodyless framing
 incrementally, rejects conflicting framing and malformed responses, and retries
 stale pooled sockets once only for idempotent methods. Set
-NEVAARIZE_HTTP_BIND_ADDR to bind 127.0.0.1 behind a proxy. TLS, HTTP/2,
-HTTP/3, WebSocket, database/cache/queue drivers, and persistent session stores
-remain reverse-proxy or sidecar boundaries.
+NEVAARIZE_HTTP_BIND_ADDR to bind 127.0.0.1 behind a proxy. Native TLS 1.3,
+HTTP/2, WebSocket, and the durable embedded store are included; HTTP/3/QUIC
+and external SQL/cache/queue wire drivers remain reverse-proxy or sidecar
+boundaries.
 
 Example:
   import stdlib http as http

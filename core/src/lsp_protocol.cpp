@@ -35,6 +35,46 @@ std::string jsonQuote(std::string_view value) {
     return out;
 }
 
+int hexDigit(char ch) {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+}
+
+std::string localPathFromUri(const std::string& uri) {
+    if (uri.rfind("file://", 0) != 0) return "<lsp>";
+    std::string rest = uri.substr(7);
+    if (rest.compare(0, 9, "localhost") == 0 &&
+        (rest.size() == 9 || rest[9] == '/')) {
+        rest = rest.substr(9);
+    }
+    if (rest.empty() || rest[0] != '/') return "<lsp>";
+    size_t end = rest.find_first_of("?#");
+    if (end != std::string::npos) rest.resize(end);
+    std::string decoded;
+    decoded.reserve(rest.size());
+    size_t index = 0;
+    while (index < rest.size()) {
+        char ch = rest[index];
+        if (ch == '%' && index + 2 < rest.size()) {
+            int high = hexDigit(rest[index + 1]);
+            int low = hexDigit(rest[index + 2]);
+            if (high >= 0 && low >= 0) {
+                char byte = static_cast<char>((high << 4) | low);
+                if (byte == '\0') return "<lsp>";
+                decoded.push_back(byte);
+                index += 3;
+                continue;
+            }
+        }
+        if (ch == '\0') return "<lsp>";
+        decoded.push_back(ch);
+        ++index;
+    }
+    return decoded.empty() ? "<lsp>" : decoded;
+}
+
 std::string stripAnsi(std::string_view value) {
     std::string out;
     out.reserve(value.size());

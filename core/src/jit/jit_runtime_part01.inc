@@ -1,4 +1,7 @@
 #include "jit_internal.hpp"
+#include "crash_report.hpp"
+namespace { thread_local std::string g_jitRecoveredExceptionMessage; }
+std::string jitTakeRecoveredExceptionMessage() { std::string out; out.swap(g_jitRecoveredExceptionMessage); return out; }
 #include "diagnostics.hpp"
 #include "thread_stack.hpp"
 #include "vectorOps.hpp"
@@ -212,14 +215,18 @@ extern "C" void jit_unhandled_exception() {
         if (!stackOverflow) jit_async_diagnostic_trace = jit_capture_current_trace();
         longjmp(*current_async_task_env, 1);
     }
+    std::string unhandledExceptionValue;
     if (current_exception_type == 4 && current_exception_val != 0) {
         // String exception: print the message
         void* dataPtr = reinterpret_cast<void*>(current_exception_val);
         JITString* str = reinterpret_cast<JITString*>(
             reinterpret_cast<char*>(dataPtr) - offsetof(JITString, data));
+        std::string exceptionText(str->data, std::min<size_t>(str->length, 4096));
+        exceptionText = nevaarize::crash_report::redactText(exceptionText);
         nevaarize::console::err << "Unhandled Exception: ";
-        nevaarize::console::err.write(str->data, str->length);
+        nevaarize::console::err.write(exceptionText.data(), exceptionText.size());
         nevaarize::console::err << nevaarize::console::endl;
+        unhandledExceptionValue = exceptionText;
     } else if (current_exception_type == 0) {
         nevaarize::console::err << "Unhandled Exception: " << current_exception_val << nevaarize::console::endl;
     } else {
@@ -236,10 +243,15 @@ extern "C" void jit_unhandled_exception() {
     } else {
         jit_pending_diagnostic_trace.clear();
     }
+    std::string message = "Unhandled Nevaarize exception";
+    if (!unhandledExceptionValue.empty()) {
+        message += ": " + nevaarize::crash_report::redactText(unhandledExceptionValue);
+    }
     if (jit_recovery_available) {
+        g_jitRecoveredExceptionMessage = message;
         siglongjmp(jit_recovery_env, 2);
     }
-    throw std::runtime_error("Unhandled Nevaarize exception");
+    throw std::runtime_error(message);
 }
 
 /**

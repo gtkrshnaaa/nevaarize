@@ -533,6 +533,12 @@
                             else if (memberName == "metricGet" || memberName == "MetricGet") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_metricGet); requiredArgs = 1; }
                             else if (memberName == "metricRender" || memberName == "MetricRender") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_metricRender); requiredArgs = 0; retType = 4; }
                             else if (memberName == "metricReset" || memberName == "MetricReset") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_metricReset); requiredArgs = 0; }
+                            else if (memberName == "traceStart" || memberName == "TraceStart") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_traceStart); requiredArgs = 1; retType = 4; }
+                            else if (memberName == "traceEnd" || memberName == "TraceEnd") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_traceEnd); requiredArgs = 2; }
+                            else if (memberName == "traceParent" || memberName == "TraceParent") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_traceParent); requiredArgs = 1; }
+                            else if (memberName == "traceCurrent" || memberName == "TraceCurrent") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_traceCurrent); requiredArgs = 0; retType = 4; }
+                            else if (memberName == "traceRender" || memberName == "TraceRender") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_traceRender); requiredArgs = 0; retType = 4; }
+                            else if (memberName == "traceReset" || memberName == "TraceReset") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_traceReset); requiredArgs = 0; }
                             else if (memberName == "bytesRead" || memberName == "BytesRead") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_bytesRead); requiredArgs = 0; }
                             else if (memberName == "bytesWritten" || memberName == "BytesWritten") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_bytesWritten); requiredArgs = 0; }
                             else if (memberName == "linesRead" || memberName == "LinesRead") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_linesRead); requiredArgs = 0; }

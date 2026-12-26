@@ -4,13 +4,13 @@ This guide defines the deployment contract for using Nevaarize as a resilient Li
 
 ## 1. Service Boundary and TLS
 
-The built-in HTTP/1.1 server and client intentionally do not implement TLS. Put a reverse proxy such as Envoy, nginx, or Caddy in front of the service for public traffic and for outbound HTTPS dependencies:
+The runtime includes bounded native TLS 1.3, HTTP/2 frame helpers, and RFC 6455 WebSocket transport, while HTTP/3/QUIC and external SQL/cache/queue wire protocols remain outside the built-in runtime. For public deployments an audited reverse proxy such as Envoy, nginx, or Caddy is still recommended at the edge:
 
-- Terminate TLS and client certificates at the proxy.
-- Enforce edge request line, header, body, and idle timeouts at the proxy.
-- Forward plain HTTP to Nevaarize over a private network or Unix-domain-backed adapter.
+- Use native TLS 1.3 for in-tree service-to-service or controlled HTTPS deployments, or terminate public TLS and client certificates at the proxy.
+- Enforce edge request line, header, body, and idle timeouts at the proxy when deployed.
+- Forward HTTP or HTTPS to Nevaarize over a private network or Unix-domain-backed adapter.
 - Keep the Nevaarize listener on `127.0.0.1` when the proxy shares a network namespace; set `NEVAARIZE_HTTP_BIND_ADDR` explicitly rather than relying on `0.0.0.0` in production.
-- Treat `https://` URLs as unsupported in the built-in client. Use an internal HTTP adapter or sidecar for third-party HTTPS APIs.
+- Use `https://` with `http.TlsConnect` or the bounded client transport for outbound HTTPS APIs; validate destinations and keep credentials out of logs.
 
 Nevaarize is responsible for application-level request validation, bounded request processing, structured errors, graceful draining, logs, metrics, and capability isolation.
 
@@ -117,7 +117,7 @@ Do not include secrets, credentials, tokens, or raw request bodies in logs or me
 - Restrict `harness.setCapabilities(mask)` at startup to the exact bits needed (`1` read, `2` write, `4` network, `8` environment). Drop the environment capability after reading configuration if possible. Remember that reducing the mask is permanent for the process lifetime.
 - Set `NEVAARIZE_ORCHESTRATOR_SANDBOX=1` to run orchestrated and worker children in new Linux user, mount, PID, network, UTS, IPC, and cgroup namespaces with a minimal read-only `pivot_root` rootfs, tmpfs scratch, seccomp-BPF syscall policy, and delegated cgroup v2 limits through `NEVAARIZE_ORCHESTRATOR_CGROUP_ROOT`. The sandbox fails closed if namespace, rootfs, seccomp, or configured cgroup setup cannot be established. Keep an outer systemd or container boundary (`NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`, `PrivateDevices=true`, `MemoryMax=`, `TasksMax=`, `CPUQuota=`) for defense in depth and dedicated unprivileged service users for multi-tenant isolation.
 - Treat all request headers, paths, query strings, bodies, and outbound URLs as untrusted input. Validate and allowlist outbound destinations before `http.Request` to prevent SSRF.
-- The standard library intentionally has no TLS implementation, database driver, or high-level authentication framework. Use `crypto` (`SHA256`, `HMACSHA256`, `PBKDF2HMACSHA256`, `RandomBytes`, `ConstantTimeEqual`, hex/base64) for token and password primitives, bound PBKDF2 work and rate-limit verification paths, and put database and HTTPS API access behind a sidecar adapter. Keep secret material in runtime-injected environment variables or mounted files, never in image layers or repository files.
+- The standard library includes native TLS 1.3, X.509 validation, X25519, P-256, Ed25519, and bounded HTTP/2 and WebSocket transport, but has no SQL database driver or high-level authentication framework. Use `crypto` (`SHA256`, `HMACSHA256`, `PBKDF2HMACSHA256`, `RandomBytes`, `ConstantTimeEqual`, hex/base64) for token and password primitives, bound PBKDF2 work and rate-limit verification paths, and put external database or third-party protocol access behind a private sidecar adapter. Keep secret material in runtime-injected environment variables or mounted files, never in image layers or repository files.
 - Keep the process stateless for horizontal scaling; store durable state in an external system behind the sidecar boundary.
 
 ## 7. Verification Contract

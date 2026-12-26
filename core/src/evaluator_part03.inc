@@ -193,6 +193,12 @@
         if (lowerMethod == "metricget") return Value::fromInt(harness.metricGet(argString(0)));
         if (lowerMethod == "metricrender") return Value::fromString(harness.metricRender());
         if (lowerMethod == "metricreset") return Value::fromInt(harness.metricReset());
+        if (lowerMethod == "tracestart") return Value::fromString(harness.traceStart(argString(0)));
+        if (lowerMethod == "traceend") return Value::fromInt(harness.traceEnd(argString(0), argString(1)));
+        if (lowerMethod == "traceparent") return Value::fromInt(harness.traceParent(argString(0)));
+        if (lowerMethod == "tracecurrent") return Value::fromString(harness.traceCurrent());
+        if (lowerMethod == "tracerender") return Value::fromString(harness.traceRender());
+        if (lowerMethod == "tracereset") return Value::fromInt(harness.traceReset());
         if (lowerMethod == "bytesread") return Value::fromInt(harness.bytesRead());
         if (lowerMethod == "byteswritten") return Value::fromInt(harness.bytesWritten());
         if (lowerMethod == "linesread") return Value::fromInt(harness.linesRead());

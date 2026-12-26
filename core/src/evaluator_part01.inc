@@ -1,3 +1,4 @@
+#include "crash_report.hpp"
 /**
  * Copyright (c) 2026 Gilang Teja Krishna
  * github.com/gtkrshnaaa
@@ -159,11 +160,12 @@ void Evaluator::execute(const AST& ast) {
             executeStatement(ast, child, context.globalEnv);
         }
     } catch (const ThrownValueSignal& sig) {
-        nevaarize::console::err << "Unhandled Exception: " << formatValue(sig.value) << nevaarize::console::endl;
+        std::string rendered = nevaarize::crash_report::redactText(formatValue(sig.value));
+        nevaarize::console::err << "Unhandled Exception: " << rendered << nevaarize::console::endl;
         std::string trace = !sig.trace.empty() ? sig.trace : formatTrace();
         if (!trace.empty()) nevaarize::console::err << trace;
         frames.clear();
-        throw RuntimeError("Unhandled Nevaarize exception");
+        throw RuntimeError("Unhandled Nevaarize exception: " + rendered);
     } catch (const RuntimeError& err) {
         std::string trace = !err.trace.empty() ? err.trace : formatTrace();
         std::string message = err.what();

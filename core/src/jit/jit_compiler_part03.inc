@@ -140,6 +140,17 @@
     lastCompileCodeSize = buf.size();
     g_lastCompileCodeBytes = lastCompileCodeSize;
     g_lastCompileFunctionCount = userFunctions.size();
+    {
+        std::vector<std::pair<std::string, uint64_t>> profileOffsets;
+        profileOffsets.emplace_back("<top-level>", 0);
+        for (const auto& [fnName, fi] : userFunctions) {
+            if (fi.isCompiled && fi.compiledOffset > 0) {
+                profileOffsets.emplace_back(fnName, static_cast<uint64_t>(fi.compiledOffset));
+            }
+        }
+        nevaarize::profile::registerJitSymbols(
+            reinterpret_cast<uintptr_t>(basePtr), buf.size(), profileOffsets);
+    }
     if (g_dumpAsm) {
         static const char kHex[] = "0123456789abcdef";
         auto hexByte = [&](uint8_t value) {

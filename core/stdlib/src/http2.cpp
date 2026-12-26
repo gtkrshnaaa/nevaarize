@@ -2,6 +2,7 @@
 #include "tls.hpp"
 #include "crypto.hpp"
 #include "resolver.hpp"
+#include "harness.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -320,11 +321,16 @@ bool respondStream(H2Conn& h, uint32_t streamId, const std::string& body, std::s
 
 H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t timeoutMs) {
     H2Response result;
+    std::string traceSpan = HarnessRuntime::instance().traceStart("h2.get");
+    auto endTrace = [&](const char* status) {
+        if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, status);
+    };
     std::string host, path;
     int port = 443;
     if (!parseHttpsUrl(url, host, port, path)) {
         result.error = "Invalid HTTPS URL";
         g_h2LastError = result.error;
+        endTrace("error");
         return result;
     }
     TLSConfig cfg;
@@ -336,18 +342,21 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
     if (cfg.rootsDer.empty()) {
         result.error = error.empty() ? "CA bundle required" : error;
         g_h2LastError = result.error;
+        endTrace("error");
         return result;
     }
     H2Conn h2;
     if (!tlsConnect(h2.conn, host, port, cfg, error)) {
         result.error = error;
         g_h2LastError = result.error;
+        endTrace("error");
         return result;
     }
     if (h2.conn.alpn != "h2") {
         result.error = "TLS ALPN did not negotiate h2";
         tlsClose(h2.conn);
         g_h2LastError = result.error;
+        endTrace("error");
         return result;
     }
     const std::string preface = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
@@ -355,6 +364,7 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
         result.error = error;
         tlsClose(h2.conn);
         g_h2LastError = result.error;
+        endTrace("error");
         return result;
     }
     std::string block;
@@ -366,6 +376,7 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
         result.error = error;
         tlsClose(h2.conn);
         g_h2LastError = result.error;
+        endTrace("error");
         return result;
     }
     std::string headerBlock;
@@ -431,6 +442,7 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
     if (result.status == 0 && result.error.empty()) result.error = error.empty() ? "HTTP/2 response missing status" : error;
     else if (result.error.empty()) result.error = error;
     g_h2LastError = result.error;
+    endTrace(result.error.empty() ? "ok" : "error");
     tlsClose(h2.conn);
     return result;
 }
@@ -479,12 +491,18 @@ int64_t httpH2Serve(int64_t port, const std::string& certFile, const std::string
             tlsClose(h2.conn);
             continue;
         }
+        std::string traceSpan = HarnessRuntime::instance().traceStart("h2.request");
+        auto endTrace = [&](const char* status) {
+            if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, status);
+        };
         std::string preface;
         if (!h2.readExact(24, preface, error) || preface != "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n") {
+            endTrace("error");
             tlsClose(h2.conn);
             continue;
         }
         if (!h2.writeFrame(4, 0, 0, "", error)) {
+            endTrace("error");
             tlsClose(h2.conn);
             continue;
         }
@@ -566,6 +584,7 @@ int64_t httpH2Serve(int64_t port, const std::string& certFile, const std::string
             }
             if (served >= target) connectionDone = true;
         }
+        endTrace(error.empty() ? "ok" : "error");
         tlsClose(h2.conn);
     }
     ::close(listenFd);
@@ -574,6 +593,29 @@ int64_t httpH2Serve(int64_t port, const std::string& certFile, const std::string
 }
 
 std::string httpH2LastError() { return g_h2LastError; }
+
+
+void http2FuzzInput(const std::string& data) {
+    if (data.empty() || data.size() > 8192) return;
+    (void)hpackStatus(data);
+    Frame frame;
+    frame.type = 1;
+    frame.flags = static_cast<uint8_t>(data[0]);
+    frame.streamId = data.size() >= 4
+        ? (static_cast<uint32_t>(static_cast<uint8_t>(data[1])) << 16) |
+          (static_cast<uint32_t>(static_cast<uint8_t>(data[2])) << 8) |
+          static_cast<uint8_t>(data[3])
+        : 0;
+    frame.payload = data.substr(data.size() > 4 ? 4 : data.size());
+    (void)firstFramePayloadNoPad(frame);
+    std::string header(data.data(), std::min<size_t>(data.size(), 9));
+    if (header.size() == 9) {
+        uint32_t length = (static_cast<uint32_t>(static_cast<uint8_t>(header[0])) << 16) |
+                          (static_cast<uint32_t>(static_cast<uint8_t>(header[1])) << 8) |
+                          static_cast<uint8_t>(header[2]);
+        if (length > kMaxFramePayload) return;
+    }
+}
 
 } // namespace stdlib
 } // namespace nevaarize

@@ -1,0 +1,15 @@
+function compute(a, b) {
+    total = a + b
+    doubleTotal = total * 2
+    return total
+}
+function iterate(n) {
+    acc = 0
+    while (acc < n) {
+        acc = acc + 1
+    }
+    return acc
+}
+value = compute(2, 3)
+map = {"inner": {"k": 7}, "list": [1, 2]}
+finalValue = value + 1

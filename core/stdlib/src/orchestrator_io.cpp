@@ -1,5 +1,6 @@
 #include "orchestrator.hpp"
 #include "sync.hpp"
+#include "harness.hpp"
 #include "sandbox_linux.hpp"
 
 #include <algorithm>
@@ -156,6 +157,11 @@ void OrchestratorRuntime::finalizeLocked(JobEntry& job, int waitStatus) {
     nevaarize::process_sandbox::cleanupSandboxRoot(job.sandboxRoot);
     job.sandboxCgroup.clear();
     job.sandboxRoot.clear();
+    if (!job.traceSpan.empty()) {
+        nevaarize::stdlib::HarnessRuntime::instance().traceEnd(
+            job.traceSpan, job.state == "exited" ? "ok" : job.state);
+        job.traceSpan.clear();
+    }
     if (!job.countedFinished) {
         job.countedFinished = true;
         totalFinished.fetch_add(1, std::memory_order_relaxed);

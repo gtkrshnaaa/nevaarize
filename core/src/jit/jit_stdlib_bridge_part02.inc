@@ -586,6 +586,51 @@ extern "C" int64_t jit_harness_metricReset() {
     return nevaarize::stdlib::HarnessRuntime::instance().metricReset();
 }
 
+extern "C" void* jit_harness_traceStart(void* namePtr) {
+    JITExecutionGuard guard;
+    void* result = nullptr;
+    std::string id = nevaarize::stdlib::HarnessRuntime::instance().traceStart(
+        jitHarnessExtractString(namePtr));
+    result = jit_try_alloc_string_copy(id.data(), id.size());
+    if (!result) jit_raise_runtime_error("Out of memory while allocating trace id");
+    return result;
+}
+
+extern "C" int64_t jit_harness_traceEnd(void* spanPtr, void* statusPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().traceEnd(
+        jitHarnessExtractString(spanPtr), jitHarnessExtractString(statusPtr));
+}
+
+extern "C" int64_t jit_harness_traceParent(void* headerPtr) {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().traceParent(
+        jitHarnessExtractString(headerPtr));
+}
+
+extern "C" void* jit_harness_traceCurrent() {
+    JITExecutionGuard guard;
+    void* result = nullptr;
+    std::string value = nevaarize::stdlib::HarnessRuntime::instance().traceCurrent();
+    result = jit_try_alloc_string_copy(value.data(), value.size());
+    if (!result) jit_raise_runtime_error("Out of memory while allocating trace context");
+    return result;
+}
+
+extern "C" void* jit_harness_traceRender() {
+    JITExecutionGuard guard;
+    void* result = nullptr;
+    std::string value = nevaarize::stdlib::HarnessRuntime::instance().traceRender();
+    result = jit_try_alloc_string_copy(value.data(), value.size());
+    if (!result) jit_raise_runtime_error("Out of memory while allocating trace render");
+    return result;
+}
+
+extern "C" int64_t jit_harness_traceReset() {
+    JITExecutionGuard guard;
+    return nevaarize::stdlib::HarnessRuntime::instance().traceReset();
+}
+
 extern "C" int64_t jit_harness_bytesRead() {
     JITExecutionGuard guard;
     return nevaarize::stdlib::HarnessRuntime::instance().bytesRead();

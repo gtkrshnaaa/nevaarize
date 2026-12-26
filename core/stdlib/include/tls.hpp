@@ -44,6 +44,7 @@ bool tlsAccept(TLSConnection& conn, int acceptedFd, const TLSConfig& config, std
 bool tlsWrite(TLSConnection& conn, const std::string& data, std::string& error);
 std::string tlsRead(TLSConnection& conn, size_t maxBytes, bool& eof, std::string& error);
 void tlsClose(TLSConnection& conn);
+void tlsFuzzInput(const std::string& data);
 
 } // namespace stdlib
 } // namespace nevaarize

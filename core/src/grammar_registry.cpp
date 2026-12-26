@@ -131,7 +131,8 @@ void GrammarChecker::initBuiltins() {
     addMethods("harness", {
         "readline", "eof", "lastlinetruncated", "writeline", "write", "flush",
         "log", "logevent", "metricadd", "metricset", "metricget", "metricrender",
-        "metricreset", "bytesread", "byteswritten", "linesread", "resetmetrics",
+        "metricreset", "tracestart", "traceend", "traceparent", "tracecurrent",
+        "tracerender", "tracereset", "bytesread", "byteswritten", "linesread", "resetmetrics",
         "listenunix", "acceptunix", "closeunix", "env", "setcapabilities",
         "capabilities", "jobopen", "jobclose", "jobcancel", "jobiscancelled",
         "jobactivecount", "setmaxjobs", "sessionopen", "sessionclose",

@@ -18,6 +18,7 @@ int64_t wsClose(int64_t handle, int64_t code, const std::string& reason);
 int64_t wsCloseHandle(int64_t handle);
 int64_t wsLastOpcode(int64_t handle);
 std::string wsLastError();
+void websocketFuzzInput(const std::string& data);
 
 } // namespace stdlib
 } // namespace nevaarize

@@ -18,6 +18,7 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
 int64_t httpH2Serve(int64_t port, const std::string& certFile, const std::string& keyFile,
                     const std::string& body, int64_t maxRequests, const std::string& bindAddr);
 std::string httpH2LastError();
+void http2FuzzInput(const std::string& data);
 
 } // namespace stdlib
 } // namespace nevaarize

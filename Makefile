@@ -60,6 +60,7 @@ TARGET_TSAN := $(BIN_DIR)/nevaarize-tsan
 TARGET_FUZZ_FRONTEND := $(BIN_DIR)/nevaarize-fuzz-frontend
 TARGET_FUZZ_JIT := $(BIN_DIR)/nevaarize-fuzz-jit
 TARGET_FUZZ_JSON := $(BIN_DIR)/nevaarize-fuzz-json
+TARGET_FUZZ_PROTOCOLS := $(BIN_DIR)/nevaarize-fuzz-protocols
 TARGET_INVARIANTS := $(BIN_DIR)/nevaarize-gc-invariants
 TARGET_CODEGEN_INVARIANTS := $(BIN_DIR)/nevaarize-codegen-invariants
 TARGET_RELEASE_DYNAMIC := $(BIN_DIR)/nevaarize-dynamic
@@ -221,7 +222,7 @@ $(BUILD_DIR)/tsan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/tsan/stdlib
 
 # Fuzz targets (uses clang++ libFuzzer when available, otherwise portable g++ ASan driver)
 .PHONY: fuzz
-fuzz: $(TARGET_FUZZ_FRONTEND) $(TARGET_FUZZ_JIT) $(TARGET_FUZZ_JSON)
+fuzz: $(TARGET_FUZZ_FRONTEND) $(TARGET_FUZZ_JIT) $(TARGET_FUZZ_JSON) $(TARGET_FUZZ_PROTOCOLS)
 
 $(TARGET_FUZZ_FRONTEND): tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
 	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
@@ -236,6 +237,14 @@ $(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES
 		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_jit.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	else \
 		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+	fi
+	@echo "Fuzzer build complete: $@"
+
+$(TARGET_FUZZ_PROTOCOLS): tests/fuzz/fuzz_protocols.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
+	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
+		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_protocols.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+	else \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_protocols.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
 

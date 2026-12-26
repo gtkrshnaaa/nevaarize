@@ -72,9 +72,17 @@ A started stream suppresses the normal handler response body. If the handler thr
 - `http.CookieSerialize(name, value, attributes)`: Serializes a valid cookie with optional `Path`, `Domain`, `Max-Age`, `Expires`, `SameSite` (`Strict`, `Lax`, `None`), `HttpOnly`, and `Secure` attributes. Invalid names, values, or attributes raise a catchable runtime error.
 - `http.ParseMultipart(body, contentType)`: Parses `multipart/form-data` into an array of maps with `name`, `filename`, `contentType`, and `data`. Boundary syntax, part count (1024), and body-size limits fail closed with a catchable runtime error.
 
-### Retained Protocol and Sidecar Boundaries
+### Native TLS 1.3
 
-HTTP/2, HTTP/3, WebSocket transport, in-process TLS, database drivers, cache drivers, queue clients, and persistent session stores remain outside the built-in module. Terminate TLS and HTTP/2 or HTTP/3 at an audited reverse proxy, and place database, cache, queue, or third-party HTTPS integrations behind private sidecar adapters. Application sessions can be carried as HMAC-signed cookies using the native `crypto` primitives instead of an in-process session store.
+- `http.TlsConnect(host, port, caFile, serverName, alpnCsv)` connects with bounded TLS 1.3 using X25519 key shares, certificate-chain verification, SNI, and ALPN. `https://` client URLs are supported through the TLS transport.
+- `http.TlsListen(port, certFile, keyFile, alpnCsv, bindAddr)` creates a bounded TLS 1.3 listener; `http.TlsAccept(server)` accepts and completes the handshake.
+- `http.TlsRead(handle, maxBytes)`, `http.TlsWrite(handle, data)`, `http.TlsClose(handle)`, `http.TlsAlpn(handle)`, and `http.TlsLastError()` expose bounded record I/O and negotiated ALPN state. Handshake and record sizes, certificate chains, key shares, and renegotiation frames are bounded and fail closed.
+
+### Native HTTP/2 and WebSocket
+
+- `http.H2Get(url, caFile, timeoutMs)` performs a bounded HTTP/2 over TLS/ALPN request and returns `{status, body, protocol, error}`. `http.H2Serve(port, certFile, keyFile, body, maxRequests, bindAddr)` serves bounded HTTP/2 frames with SETTINGS, PING, WINDOW_UPDATE, GOAWAY, RST_STREAM, and header-size limits.
+- `http.WsClient(host, port, path, timeoutMs)`, `http.WsListen(port, bindAddr, timeoutMs)`, `http.WsAccept(server)`, `http.WsSend(handle, data)`, `http.WsSendBinary(handle, data)`, `http.WsRecv(handle, maxBytes)`, `http.WsPing(handle, data)`, `http.WsClose(handle, code, reason)`, `http.WsCloseHandle(handle)`, `http.WsLastOpcode(handle)`, and `http.WsLastError()` implement RFC 6455 handshake validation, masking, fragmentation, ping/pong, close frames, UTF-8 validation, and 1 MiB frame/2 MiB message limits.
+- HTTP/3 and QUIC remain explicit future boundaries. Database, cache, queue wire drivers, and external service SDKs remain sidecar integrations; the durable embedded WAL store in `harness` is separate from wire-compatible external servers.
 
 ## Server Hardening
 
@@ -126,7 +134,7 @@ The client keeps a bounded thread-local pool of idle keep-alive connections keye
 
 The client rejects conflicting `Transfer-Encoding` and `Content-Length`, duplicate `Content-Length`, unsupported transfer codings, malformed status lines or headers, response headers exceeding `NEVAARIZE_HTTP_MAX_HEADER_BYTES`, truncated bodies, and unexpected trailing bytes. A request retries once on a stale pooled connection only for idempotent methods (`GET`, `HEAD`, `OPTIONS`, `TRACE`, `PUT`, `DELETE`). Response maps remain compatible with existing callers.
 
-`https://` and other schemes are rejected explicitly. Deploy a TLS-terminating reverse proxy in front of Nevaarize for public traffic, matching the built-in zero-dependency Linux runtime. The client does not implement redirects, automatic compression decoding, or streaming bodies.
+`https://` URLs use the native TLS 1.3 transport with certificate verification and bounded record handling; other schemes are rejected. The client does not implement redirects, automatic compression decoding, or streaming request bodies.
 
 ## Web Server Example
 

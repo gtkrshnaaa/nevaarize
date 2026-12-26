@@ -68,6 +68,14 @@ sealed = c.ChaCha20Poly1305Encrypt(aeadKey, nonce, "secret payload", "header-aad
 plain = c.ChaCha20Poly1305Decrypt(aeadKey, nonce, sealed, "header-aad")
 ```
 
+## Asymmetric Cryptography and X.509
+
+- `X25519Public(privateKey)` / `X25519Shared(privateKey, peerPublicKey)`: constant-time Curve25519 scalar multiplication and RFC 7748 key agreement over 32-byte keys. All-zero shared secrets are rejected through the runtime error path.
+- `P256Public(privateKey)` / `P256Sign(privateKey, message)` / `P256Verify(publicKey, message, derSignature)`: P-256 ECDSA with SHA-256, canonical DER signatures, point validation, nonce generation, and tamper rejection. Public keys are 65-byte uncompressed points.
+- `Ed25519Public(seed)` / `Ed25519Sign(seed, message)` / `Ed25519Verify(publicKey, message, signature)`: RFC 8032 Ed25519 over 32-byte seeds, keys, and 64-byte signatures.
+- `X509Verify(leafDer, rootDer, hostname, unixTime)`: strict bounded ASN.1 DER and X.509 chain parser and validator covering issuer matching, certificate signatures, validity period, hostname and SAN wildcard matching, basic constraints, path length, key usage, extended key usage, and unknown critical extension rejection. PEM certificate loading for TLS is also bounded and rejects malformed structures.
+- Key material is never logged, emitted in metrics, or included in diagnostics; secret comparisons use constant-time code and signature verification fails closed on malformed lengths or DER.
+
 ## Scope and Security Notes
 
-This module provides secure randomness, SHA-256, HMAC-SHA-256, PBKDF2-HMAC-SHA-256, RFC 8439 ChaCha20-Poly1305 AEAD, encodings, and constant-time equality. It does not implement TLS, certificate validation, asymmetric signatures/key exchange, or other AEAD suites. Public TLS remains at an audited reverse proxy boundary as documented in `docs/internals/backend-guide.md`. Never substitute home-grown encryption for these primitives; use fresh nonces per message, use PBKDF2 for password derivation, use HMAC for integrity tags, and use `ConstantTimeEqual` or the AEAD decrypt path for secret/tag verification.
+This module provides secure randomness, SHA-256/SHA-512, HMAC, PBKDF2, HKDF, RFC 8439 ChaCha20-Poly1305 AEAD, encodings, constant-time equality, X25519, P-256 ECDSA, Ed25519, and X.509 validation. Native TLS 1.3 in the `http` module builds on these primitives with AEAD record protection, key shares, certificate verification, SNI, and ALPN. Never substitute home-grown encryption for these primitives; use fresh nonces per message, use PBKDF2 for password derivation, use HMAC for integrity tags, keep private keys in protected storage, and use `ConstantTimeEqual` or AEAD decrypt for secret/tag verification.

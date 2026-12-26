@@ -3,10 +3,14 @@
 #include "numeric_text.hpp"
 #include "lsp_transport.hpp"
 #include "json.hpp"
+#include "formatter.hpp"
+#include "path_util.hpp"
+#include "stdio_io.hpp"
 
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace nevaarize {
 namespace lsp {
@@ -125,10 +129,97 @@ bool extractPosition(const Value* params, int64_t& line, int64_t& character) {
     return line >= 0 && character >= 0;
 }
 
+constexpr size_t kMaxWorkspaceFiles = 256;
+constexpr size_t kMaxWorkspaceBytes = 4 * 1024 * 1024;
+constexpr size_t kMaxDocumentBytes = 4 * 1024 * 1024;
+constexpr size_t kMaxOpenDocuments = 256;
+constexpr int kMaxWorkspaceDepth = 8;
+
+void scanWorkspaceDirectory(const std::string& directory, int depth,
+                            std::unordered_map<std::string, std::string>& workspace,
+                            size_t& files, size_t& bytes) {
+    if (depth > kMaxWorkspaceDepth || files >= kMaxWorkspaceFiles || bytes >= kMaxWorkspaceBytes) return;
+    for (const std::string& name : nevaarize::path_util::listDirectoryNames(directory)) {
+        if (files >= kMaxWorkspaceFiles || bytes >= kMaxWorkspaceBytes) return;
+        if (name.empty() || name[0] == '.') continue;
+        if (name == "build" || name == "bin" || name == "dist" || name == "node_modules") continue;
+        std::string path = nevaarize::path_util::joinPath(directory, name);
+        if (nevaarize::path_util::isDirectoryLink(path)) continue;
+        if (nevaarize::path_util::isDirectory(path)) {
+            scanWorkspaceDirectory(path, depth + 1, workspace, files, bytes);
+            continue;
+        }
+        if (!nevaarize::path_util::isRegularFile(path) ||
+            nevaarize::path_util::extension(path) != ".nva") continue;
+        int64_t size = nevaarize::path_util::fileSize(path);
+        if (size <= 0 || static_cast<size_t>(size) > kMaxDocumentBytes ||
+            bytes + static_cast<size_t>(size) > kMaxWorkspaceBytes) continue;
+        std::string source;
+        if (!nevaarize::stdio_io::readFile(path, source)) continue;
+        std::string normalized = nevaarize::path_util::weaklyCanonical(path);
+        workspace.emplace("file://" + normalized, std::move(source));
+        ++files;
+        bytes += static_cast<size_t>(size);
+    }
+}
+
+std::string fullDocumentRangeJson(const std::string& source) {
+    int64_t line = 0;
+    size_t lastStart = 0;
+    for (size_t i = 0; i < source.size(); ++i) {
+        if (source[i] == '\n') {
+            ++line;
+            lastStart = i + 1;
+        }
+    }
+    return "{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":" +
+        nevaarize::formatDecimal(line) + ",\"character\":" +
+        nevaarize::formatDecimal(static_cast<int64_t>(source.size() - lastStart)) + "}}";
+}
+
+bool validTextRange(const std::string& source, const Value* range) {
+    if (!range || !range->isMap()) return false;
+    const Value* start = mapLookup(*range, "start");
+    const Value* end = mapLookup(*range, "end");
+    if (!start || !end) return false;
+    const Value* sl = mapLookup(*start, "line");
+    const Value* sc = mapLookup(*start, "character");
+    const Value* el = mapLookup(*end, "line");
+    const Value* ec = mapLookup(*end, "character");
+    if (!sl || !sc || !el || !ec) return false;
+    int64_t startLine = valueInt(*sl, -1);
+    int64_t startChar = valueInt(*sc, -1);
+    int64_t endLine = valueInt(*el, -1);
+    int64_t endChar = valueInt(*ec, -1);
+    if (startLine < 0 || startChar < 0 || endLine < 0 || endChar < 0 || endLine < startLine ||
+        startLine > 10000000 || endLine > 10000000) return false;
+    int64_t lines = 0;
+    for (char ch : source) if (ch == '\n') ++lines;
+    return endLine <= lines;
+}
+
+std::string formatDocumentEdit(const std::string& source, std::string& error) {
+    std::string formatted;
+    if (!formatter::formatSource(source, formatted, error)) return "";
+    if (formatted == source) return "[]";
+    return "[{\"range\":" + fullDocumentRangeJson(source) +
+        ",\"newText\":" + jsonQuote(formatted) + "}]";
+}
+
+std::unordered_map<std::string, std::string> mergedDocuments(
+    const std::unordered_map<std::string, std::string>& open,
+    const std::unordered_map<std::string, std::string>& workspace) {
+    if (workspace.empty()) return open;
+    auto merged = workspace;
+    for (const auto& entry : open) merged[entry.first] = entry.second;
+    return merged;
+}
+
 } // namespace
 
 int runServer() {
     std::unordered_map<std::string, std::string> documents;
+    std::unordered_map<std::string, std::string> workspaceDocuments;
     bool shutdownRequested = false;
 
     while (true) {
@@ -160,6 +251,17 @@ int runServer() {
         }
         if (method == "initialize") {
             if (isRequest) {
+                if (params) {
+                    const Value* rootUri = mapLookup(*params, "rootUri");
+                    std::string rootPath = rootUri && rootUri->isString() && rootUri->stringVal
+                        ? localPathFromUri(*rootUri->stringVal) : "";
+                    if (!rootPath.empty() && rootPath[0] == '/' &&
+                        nevaarize::path_util::isDirectory(rootPath)) {
+                        size_t files = 0;
+                        size_t bytes = 0;
+                        scanWorkspaceDirectory(rootPath, 0, workspaceDocuments, files, bytes);
+                    }
+                }
                 const std::string capabilities =
                     "{\"capabilities\":{\"textDocumentSync\":{\"openClose\":true,\"change\":2},"
                     "\"hoverProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]},"
@@ -168,7 +270,9 @@ int runServer() {
                     "\"workspaceSymbolProvider\":true,"
                     "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},"
                     "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":[\"keyword\",\"function\",\"struct\",\"variable\"],\"tokenModifiers\":[]},\"full\":true},"
-                    "\"codeActionProvider\":true},"
+                    "\"codeActionProvider\":true,\"documentLinkProvider\":{\"resolveProvider\":false},"
+                    "\"documentFormattingProvider\":true,\"documentRangeFormattingProvider\":true,"
+                    "\"workspace\":{\"workspaceFolders\":{\"supported\":true,\"changeNotifications\":false}}},"
                     "\"serverInfo\":{\"name\":\"nevaarize\",\"version\":\"v0.2.3\"}}";
                 if (!sendResult(id, capabilities)) return 1;
             }
@@ -184,6 +288,11 @@ int runServer() {
             std::string uri;
             std::string text;
             if (!extractTextDocumentText(params, uri, text)) continue;
+            if (text.size() > kMaxDocumentBytes ||
+                (documents.count(uri) == 0 && documents.size() >= kMaxOpenDocuments)) {
+                if (!writeFramedMessage(buildPublishDiagnostics(uri, text))) return 1;
+                continue;
+            }
             documents[uri] = text;
             if (!writeFramedMessage(buildPublishDiagnostics(uri, text))) return 1;
             continue;
@@ -197,6 +306,7 @@ int runServer() {
             auto existing = documents.find(uri);
             if (existing != documents.end()) base = existing->second;
             if (!extractChangedText(params, uri, base, text)) continue;
+            if (text.size() > kMaxDocumentBytes) continue;
             documents[uri] = text;
             if (!writeFramedMessage(buildPublishDiagnostics(uri, text))) return 1;
             continue;
@@ -251,7 +361,8 @@ int runServer() {
                 const Value* queryValue = mapLookup(*params, "query");
                 if (queryValue) query = valueString(*queryValue);
             }
-            if (!sendResult(id, buildWorkspaceSymbolsResult(documents, query))) return 1;
+            if (!sendResult(id, buildWorkspaceSymbolsResult(
+                    mergedDocuments(documents, workspaceDocuments), query))) return 1;
             continue;
         }
         if (method == "textDocument/semanticTokens/full") {
@@ -265,6 +376,48 @@ int runServer() {
             if (!sendResult(id, found == documents.end() ? "{\"data\":[]}" : buildSemanticTokensResult(found->second))) return 1;
             continue;
         }
+        if (method == "textDocument/documentLink") {
+            if (!isRequest) continue;
+            std::string uri;
+            if (!extractUri(params, uri)) {
+                if (!sendError(id, -32602, "Invalid params")) return 1;
+                continue;
+            }
+            auto found = documents.find(uri);
+            if (found == documents.end()) found = workspaceDocuments.find(uri);
+            std::string result = found == documents.end() ? "[]" : buildDocumentLinksResult(found->second, uri);
+            if (!sendResult(id, result)) return 1;
+            continue;
+        }
+        if (method == "textDocument/formatting" || method == "textDocument/rangeFormatting") {
+            if (!isRequest) continue;
+            std::string uri;
+            if (!extractUri(params, uri)) {
+                if (!sendError(id, -32602, "Invalid params")) return 1;
+                continue;
+            }
+            auto found = documents.find(uri);
+            if (found == documents.end()) found = workspaceDocuments.find(uri);
+            if (found == documents.end()) {
+                if (!sendResult(id, "[]")) return 1;
+                continue;
+            }
+            if (method == "textDocument/rangeFormatting") {
+                const Value* range = params ? mapLookup(*params, "range") : nullptr;
+                if (!validTextRange(found->second, range)) {
+                    if (!sendError(id, -32602, "Invalid formatting range")) return 1;
+                    continue;
+                }
+            }
+            std::string error;
+            std::string result = formatDocumentEdit(found->second, error);
+            if (result.empty() && !error.empty()) {
+                if (!sendError(id, -32603, error)) return 1;
+                continue;
+            }
+            if (!sendResult(id, result)) return 1;
+            continue;
+        }
         if (method == "textDocument/codeAction") {
             if (!isRequest) continue;
             std::string uri;
@@ -273,6 +426,7 @@ int runServer() {
                 continue;
             }
             auto found = documents.find(uri);
+            if (found == documents.end()) found = workspaceDocuments.find(uri);
             std::string result = found == documents.end() ? "[]" : buildCodeActionsResult(found->second, uri, 0, 0);
             if (!sendResult(id, result)) return 1;
             continue;
@@ -297,10 +451,15 @@ int runServer() {
                 continue;
             }
             std::string result;
+            auto allDocs = mergedDocuments(documents, workspaceDocuments);
             if (method == "textDocument/definition") {
-                result = buildDefinitionResult(found->second, uri, line, character);
+                result = workspaceDocuments.empty()
+                    ? buildDefinitionResult(found->second, uri, line, character)
+                    : buildWorkspaceDefinitionResult(allDocs, uri, line, character);
             } else if (method == "textDocument/references") {
-                result = buildReferencesResult(found->second, uri, line, character);
+                result = workspaceDocuments.empty()
+                    ? buildReferencesResult(found->second, uri, line, character)
+                    : buildWorkspaceReferencesResult(allDocs, uri, line, character);
             } else if (method == "textDocument/signatureHelp") {
                 result = buildSignatureHelpResult(found->second, line, character);
             } else {
@@ -309,7 +468,9 @@ int runServer() {
                     const Value* nameValue = mapLookup(*params, "newName");
                     if (nameValue) newName = valueString(*nameValue);
                 }
-                result = buildRenameResult(found->second, uri, line, character, newName);
+                result = workspaceDocuments.empty()
+                    ? buildRenameResult(found->second, uri, line, character, newName)
+                    : buildWorkspaceRenameResult(allDocs, uri, line, character, newName);
             }
             if (!sendResult(id, result)) return 1;
             continue;

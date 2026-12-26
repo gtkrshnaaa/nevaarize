@@ -16,6 +16,7 @@ sys.path.insert(0, str(CATALOG_DIR))
 sys.path.insert(0, str(RUNNER_DIR))
 
 import audit_catalog  # noqa: E402
+import gate_matrix  # noqa: E402
 import run_matrix  # noqa: E402
 
 
@@ -147,6 +148,91 @@ def main() -> int:
         run_matrix.validate_timing_consistency(500_000, 1_000_000, "valid")
     except RuntimeError as exc:
         failures.append(f"runner timing validator rejected valid timing: {exc}")
+
+    baseline = json.loads((ROOT / "benchmarks" / "results" / "g002-final" / "results.json").read_text(encoding="utf-8"))
+    catalog = document
+    gate_failures, gate_report = gate_matrix.validate_gate(
+        baseline, baseline, catalog, min_rounds=101)
+    checks += 1
+    if gate_failures or gate_report.get("wins") != 321 or gate_report.get("rounds") != 101:
+        failures.append(f"benchmark gate rejected G002 final baseline: {gate_failures[:3]}")
+    checks += 1
+    if gate_matrix.validate_matrix(baseline, catalog, "baseline") != []:
+        failures.append("benchmark gate matrix validation rejected G002 final baseline")
+
+    lost = copy.deepcopy(baseline)
+    for category in lost["categories"]:
+        for target in catalog["targets"]:
+            result = category["results"][target]
+            if result.get("status") == "measured" and target != "nevaarize":
+                category["results"][target] = {"status": "not_applicable", "reason": "synthetic lost pair"}
+                break
+        if any(category["results"][t].get("status") == "not_applicable" and
+               category["results"][t].get("reason") == "synthetic lost pair" for t in catalog["targets"]):
+            break
+    checks += 1
+    lost_failures, _ = gate_matrix.validate_gate(lost, baseline, catalog, min_rounds=101)
+    if not any("lost" in item for item in lost_failures):
+        failures.append("benchmark gate accepted a lost measured pair")
+
+    drift = copy.deepcopy(baseline)
+    for category in drift["categories"]:
+        for target in catalog["targets"]:
+            result = category["results"][target]
+            if result.get("status") == "measured":
+                result["checksum"] = (result.get("checksum", 0) + 1) % 1000003
+                break
+        if drift["categories"][0]["results"] != baseline["categories"][0]["results"]:
+            break
+    checks += 1
+    drift_failures, _ = gate_matrix.validate_gate(drift, baseline, catalog, min_rounds=101)
+    if not any("checksum drift" in item or "checksum parity drift" in item for item in drift_failures):
+        failures.append("benchmark gate accepted checksum drift")
+
+    tightened = copy.deepcopy(baseline)
+    first = tightened["categories"][0]
+    first["results"]["nevaarize"], first["results"]["c"] = (
+        first["results"]["c"], first["results"]["nevaarize"])
+    checks += 1
+    tighten_failures, _ = gate_matrix.validate_gate(tightened, baseline, catalog, min_rounds=101)
+    if not any("nevaarize is not first" in item for item in tighten_failures):
+        failures.append("benchmark gate accepted a category where nevaarize is not first")
+
+    bad_timing = copy.deepcopy(baseline)
+    for category in bad_timing["categories"]:
+        result = category["results"].get("nevaarize", {})
+        if result.get("status") == "measured" and isinstance(result.get("samples_ns"), list):
+            result["samples_ns"][0] = 0
+            break
+    checks += 1
+    timing_failures = gate_matrix.validate_matrix(bad_timing, catalog, "bad-timing")
+    if not any("invalid batch timing samples" in item for item in timing_failures):
+        failures.append("benchmark gate accepted suspicious zero timing sample")
+
+    memory = copy.deepcopy(baseline)
+    memory["summary"]["ram"]["nevaarize"]["batch_peak_rss_kb_median"] += 1
+    checks += 1
+    memory_failures, _ = gate_matrix.validate_gate(memory, baseline, catalog, min_rounds=101)
+    if not any("batch RSS regression" in item for item in memory_failures):
+        failures.append("benchmark gate accepted batch RSS regression")
+
+    startup = copy.deepcopy(baseline)
+    for category in startup["categories"]:
+        if category["id"].startswith("runtime.startup."):
+            category["results"]["nevaarize"], category["results"]["php"] = (
+                category["results"]["php"], category["results"]["nevaarize"])
+            break
+    checks += 1
+    startup_failures, _ = gate_matrix.validate_gate(startup, baseline, catalog, min_rounds=101)
+    if not any("startup latency regression" in item for item in startup_failures):
+        failures.append("benchmark gate accepted startup latency regression")
+
+    round_short = copy.deepcopy(baseline)
+    round_short["rounds"] = 3
+    checks += 1
+    short_failures, _ = gate_matrix.validate_gate(round_short, baseline, catalog, min_rounds=101)
+    if not any("below required 101" in item for item in short_failures):
+        failures.append("benchmark gate accepted a 3-round matrix for 101-round requirement")
 
     forbidden = [
         "bench_matrix", "benchmarks/", "G001", "g001", "categories.json",

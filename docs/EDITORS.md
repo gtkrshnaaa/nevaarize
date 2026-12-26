@@ -68,3 +68,10 @@ Run the protocol test suite inside the resource-capped Docker sandbox:
 ## Debug Adapter Protocol
 
 `nevaarize dap` runs a Content-Length framed Debug Adapter Protocol server over stdin/stdout using the reference evaluator debug hook. It supports `initialize`, `launch` with a `program` source path, `setBreakpoints`, `configurationDone`, `threads`, `stackTrace` with source-located frames, `scopes`, bounded `variables` snapshots, `next`, `stepIn`, `stepOut`, `continue`, and `disconnect`. Debug output stays on the protocol channel and bounded local variables never include environment secrets. The deterministic profiler (`nevaarize --profile`) and JIT byte disassembler (`nevaarize --dump-asm`) are documented in the root CLI table.
+
+
+## Production Language Services
+
+The LSP server indexes bounded workspaces up to 256 `.nva` files, 4 MiB total, and depth 8. It supports cross-file definition, references, rename, workspace symbols, document links for local imports, document formatting, range formatting with validated ranges, semantic tokens, signature help, code actions, incremental synchronization, and bounded open-document storage (256 documents, 4 MiB each).
+
+The DAP server supports conditional breakpoints, logpoints with `{expression}` interpolation, function breakpoints, exception filters, pause, bounded evaluate and setExpression, watch scopes, nested variable expansion (depth 4, 64 children per node, 256 references), and source-located stack traces. Expression evaluation is limited to 1024 bytes and 128 tokens without side effects.

@@ -581,7 +581,9 @@ NEVAARIZE_HOT_CODE int64_t JIT::execute(CompiledFunc fn) {
         in_jit_execution = false;
         jit_recovery_available = false;
         if (recoveryReason == 2) {
-            throw std::runtime_error("Unhandled Nevaarize exception");
+            std::string recovered = jitTakeRecoveredExceptionMessage();
+            if (recovered.empty()) recovered = "Unhandled Nevaarize exception";
+            throw std::runtime_error(recovered);
         }
         std::string message =
             "Fatal Runtime Error: Segmentation Fault (SIGSEGV) / Memory Access Violation occurred.\n"

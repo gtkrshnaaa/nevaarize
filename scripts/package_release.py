@@ -142,6 +142,36 @@ def main() -> int:
             for path in stage.rglob("*")
             if path.is_file() and not path.is_symlink()
         )
+        sbom_components = []
+        for relative in payload:
+            file_path = stage / relative
+            sbom_components.append({
+                "name": relative,
+                "sha256": sha256_file(file_path),
+                "size": file_path.stat().st_size,
+                "type": "file",
+            })
+        sbom = {
+            "bomFormat": "Nevaarize-SBOM",
+            "specVersion": "1.0",
+            "metadata": {
+                "name": "nevaarize",
+                "version": args.version,
+                "target": "linux-x86_64",
+                "baseline": "x86-64-v2",
+                "externalDependencies": [],
+            },
+            "components": sbom_components,
+        }
+        sbom_text = json.dumps(sbom, indent=2, sort_keys=True) + "\n"
+        sbom_path = stage / "sbom.json"
+        sbom_path.write_text(sbom_text, encoding="utf-8")
+        os.chmod(sbom_path, 0o644)
+        payload = sorted(
+            path.relative_to(stage).as_posix()
+            for path in stage.rglob("*")
+            if path.is_file() and not path.is_symlink()
+        )
         manifest = {
             "baseline": "x86-64-v2",
             "binary": {
@@ -153,6 +183,7 @@ def main() -> int:
             "name": "nevaarize",
             "target": "linux-x86_64",
             "version": args.version,
+            "sbom": "sbom.json",
         }
         manifest_text = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
         manifest_path = stage / "manifest.json"
@@ -167,6 +198,8 @@ def main() -> int:
         write_atomic(checksum_path, f"{archive_sha}  {archive_name}\n".encode("utf-8"))
         external_manifest_path = output_dir / f"{package_name}.manifest.json"
         write_atomic(external_manifest_path, manifest_text.encode("utf-8"))
+        external_sbom_path = output_dir / f"{package_name}.sbom.json"
+        write_atomic(external_sbom_path, sbom_text.encode("utf-8"))
     except Exception as exc:
         return fail(f"Release packaging failed: {exc}")
     return 0

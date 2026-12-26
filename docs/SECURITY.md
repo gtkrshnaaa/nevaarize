@@ -12,7 +12,7 @@ The supported runtime target is a static Linux x86-64-v2 binary linked only agai
 - Integrity of source validation, JIT execution, runtime bridges, and standard library primitives.
 - Integrity of build inputs, dependency policy checks, and deterministic release artifacts.
 
-Out of scope for this repository: non-x86-64 architectures, in-process TLS termination, HTTP/2, HTTP/3, WebSocket transport, database, cache, or queue wire drivers, persistent in-process session stores, multi-tenant namespace isolation, and independent third-party security certification. Those boundaries are described explicitly below rather than implied.
+Out of scope for this repository: non-x86-64 architectures, HTTP/3/QUIC, external SQL/cache/queue wire drivers, third-party service SDKs, host kernel compromise, and independent third-party security certification. Native TLS 1.3, HTTP/2, WebSocket, a durable WAL store, crash reports, and an opt-in Linux sandbox are first-party capabilities described below with their explicit residual boundaries.
 
 ## 2. Trust Boundaries and Controls
 
@@ -27,11 +27,11 @@ Source files and runtime inputs are untrusted data. Compiling and executing a `.
 
 ### 2.2 Network Edge and HTTP Boundary
 
-The built-in HTTP/1.1 server and client intentionally implement plain HTTP only. Put an audited reverse proxy such as Caddy, nginx, or Envoy in front of the service for public traffic and outbound HTTPS dependencies.
+The built-in runtime now includes native TLS 1.3 (X25519 key shares, AEAD records, X.509 validation, SNI, ALPN), bounded HTTP/2 frame helpers, and RFC 6455 WebSocket transport over existing HTTP patterns. HTTP/1.1 remains the default listener profile; HTTP/3/QUIC and external database/cache/queue wire protocols remain reverse-proxy or sidecar boundaries.
 
-- Terminate TLS, client certificates, and edge rate limits at the proxy. Forward plain HTTP only over loopback or a private network, and set `NEVAARIZE_HTTP_BIND_ADDR=127.0.0.1` when the proxy shares the host network namespace.
+- Native TLS 1.3 uses bounded handshakes, records, certificate chains, and key-share counts, fails closed on malformed frames, and verifies certificates, hostnames, validity, key usage, basic constraints, and unknown critical extensions. Put an audited reverse proxy in front of public services when edge client-certificate policy, rate limiting, or mature TLS operations are required, and set `NEVAARIZE_HTTP_BIND_ADDR=127.0.0.1` for local reverse-proxy deployments.
 - The server rejects malformed request lines, invalid header names or values, conflicting duplicate `Content-Length`, simultaneous `Content-Length` and `Transfer-Encoding`, and unsupported transfer encodings. Bounded defaults cover headers, bodies, read and write deadlines, connection count, and `503` overload rejection.
-- The client rejects `https://` URLs explicitly, supports bounded thread-local keep-alive pooling, parses `Content-Length`, chunked, and bodyless responses incrementally, rejects conflicting framing headers and unexpected trailing bytes, and retries a stale pooled socket once only for idempotent methods. It does not follow redirects, decode compressed bodies automatically, or stream bodies.
+- The client supports bounded HTTP/1.1 keep-alive pooling and `https://` through native TLS 1.3, parses `Content-Length`, chunked, and bodyless responses incrementally, rejects conflicting framing headers and unexpected trailing bytes, and retries a stale pooled socket once only for idempotent methods. It does not follow redirects, decode compressed bodies automatically, or stream request bodies.
 - Treat all request paths, headers, query parameters, bodies, and outbound URLs as untrusted input. Validate and allowlist outbound destinations before `http.Request` to prevent server-side request forgery. Keep the proxy and listener on a private interface.
 
 ### 2.3 Process, Worker, and Durable Job Boundary
@@ -39,10 +39,10 @@ The built-in HTTP/1.1 server and client intentionally implement plain HTTP only.
 The `orchestrator` module and the reference `/v1/jobs` service execute untrusted scripts in child processes instead of inside the API process. A crash, timeout, out-of-memory event, or hang becomes a failed or cancelled job rather than terminating the service.
 
 - Child launches require the relevant capability bits, apply per-job child masks, scrub inherited environments down to `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, explicit orchestrator overrides, and the effective `NEVAARIZE_CAPABILITY_MASK`, and reject reserved mask overrides.
-- By default `orchestrator.create` accepts only the current Nevaarize executable so job scripts remain inside runtime capability enforcement. Starting any other external binary requires `NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1` and is explicitly unsandboxed: external binaries ignore Nevaarize capability masks, retain the parent UID and permissions, and receive no namespace, seccomp, or cgroup boundary. The durable job API and harness worker launch only the Nevaarize runtime.
+- By default `orchestrator.create` accepts only the current Nevaarize executable so job scripts remain inside runtime capability enforcement. Starting any other external binary requires `NEVAARIZE_ORCHESTRATOR_ALLOW_EXTERNAL=1`. Set `NEVAARIZE_ORCHESTRATOR_SANDBOX=1` to require new user, mount, PID, network, UTS, IPC, and cgroup namespaces, a minimal read-only `pivot_root` rootfs with tmpfs scratch, and a seccomp-BPF syscall policy; optional delegated cgroup v2 limits are configured with `NEVAARIZE_ORCHESTRATOR_CGROUP_ROOT`. The sandbox fails closed if namespace, rootfs, or seccomp setup fails. The durable job API and harness worker launch only the Nevaarize runtime.
 - Child startup applies `PR_SET_NO_NEW_PRIVS`, disables dumpability, sets `umask 077`, zeroes core dumps, closes extra file descriptors, creates a process group, connects stdin to `/dev/null`, and applies bounded CPU, memory, file-size, file-descriptor, and process rlimits. Cancellation sends `SIGTERM` to the group and escalates to `SIGKILL` after the grace period.
-- Children still run with the parent UID and permissions. The orchestrator does not create namespaces, change UIDs, or provide filesystem chroot isolation; production deployments must add outer OS isolation for untrusted workloads.
-- The durable job store writes per-job files with mode `0600` through a temporary file, `fsync`, atomic rename, and parent directory `fsync`. Concurrent access is guarded by process locks, queue and concurrency limits bound accepted work, and interrupted running jobs are classified at restart.
+- Without sandbox mode children still run with the parent UID and permissions. With `NEVAARIZE_ORCHESTRATOR_SANDBOX=1`, a private rootfs, read-only host `/usr` inputs, tmpfs `/tmp`, seccomp-BPF syscall denials (network, ptrace, mount, fork, credentials, modules, kernel interfaces), isolated namespaces, and optional delegated cgroup v2 limits apply. Production deployments should still use an outer unprivileged service UID and systemd or container isolation for defense in depth.
+- The durable job store writes per-job files with mode `0600` through a temporary file, `fsync`, atomic rename, and parent directory `fsync`. Concurrent access is guarded by locks, queue and concurrency limits bound accepted work, and interrupted running jobs are classified at restart. The harness WAL store adds checksummed append-only records, fsync, atomic compaction with directory sync, torn-tail recovery, TTL cache entries, durable sessions, and visibility-timeout queues with explicit bounds.
 - The reference service requires `NEVAARIZE_JOB_API_TOKEN`, compares bearer and `X-API-Key` credentials with `crypto.ConstantTimeEqual`, rejects missing or invalid credentials without echoing them, validates JSON request envelopes, enforces a maximum script size, rejects path traversal job IDs as not found, generates safe request IDs when supplied values exceed bounds, and keeps secrets out of stdout, stderr, metrics, and job records.
 
 ### 2.4 Secrets and Credential Boundary
@@ -65,20 +65,25 @@ The compiler, runtime, and standard library permit only the C++26 standard libra
 
 ### 2.6 Cryptography Boundary
 
-The `crypto` module provides dependency-free secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2-HMAC-SHA-256, SHA-512, HMAC-SHA-512, PBKDF2-HMAC-SHA-512, HKDF-SHA-256, RFC 8439 ChaCha20-Poly1305 authenticated encryption, strict hex, canonical base64, unpadded base64url, and constant-time byte equality.
+The `crypto` module provides dependency-free secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2-HMAC-SHA-256, SHA-512, HMAC-SHA-512, PBKDF2-HMAC-SHA-512, HKDF-SHA-256, RFC 8439 ChaCha20-Poly1305 authenticated encryption, strict hex, canonical base64, unpadded base64url, constant-time byte equality, X25519 key agreement, P-256 ECDSA, Ed25519, and bounded ASN.1/X.509 validation. Native TLS 1.3 uses these primitives with AEAD record protection, bounded handshakes, certificate verification, SNI, and ALPN.
 
 - Never reuse a `(key, nonce)` pair with the same ChaCha20-Poly1305 key. Generate a fresh random 12-byte nonce per message or maintain a strictly monotonic per-key counter with durable uniqueness.
-- The module intentionally does not implement TLS, certificate validation, asymmetric key exchange, signatures, password storage frameworks, or key management. Keep bulk transport behind the reverse proxy, distribute keys out of band, and rate-limit password verification.
-- Cryptographic code must not substitute integer equality for `ConstantTimeEqual` on secret values, must avoid logging secret material, and must validate decoded hex/base64 lengths before use.
+- Key material must stay in protected storage and is excluded from logs, metrics, diagnostics, crash reports, and release arguments. Release signing reads its seed from `NEVAARIZE_RELEASE_SEED_HEX`, signs archives with native Ed25519, and verifies signatures offline.
+- Cryptographic code must not substitute integer equality for `ConstantTimeEqual` on secret values, must avoid logging secret material, and must validate decoded hex/base64 lengths before use. Malformed DER, unknown critical extensions, expired or mismatched certificates, and tampered signatures fail closed.
 
 ## 3. Explicit Non-Goals and Residual Risks
 
-- **TLS transport:** The runtime has no in-process TLS server or client. Public traffic and outbound HTTPS APIs require an audited reverse proxy or sidecar adapter; plain HTTP must never traverse an untrusted network.
-- **External system drivers and higher protocols:** HTTP/2, HTTP/3, WebSocket transport, database, cache, queue, persistent in-process session stores, and third-party API integrations remain reverse-proxy, sidecar, or in-tree protocol work. The runtime stays stateless and zero-dependency; operators must validate sidecar authentication, network policy, and response handling.
-- **Outer host isolation:** Capability masks, `no_new_privs`, rlimits, and process groups harden children but do not create cgroups or namespaces. Multi-tenant deployments require an unprivileged UID per trust domain, systemd sandboxing or container isolation, read-only root filesystems, and seccomp or equivalent host policy.
+- **Explicit protocol boundaries:** HTTP/3 and QUIC, external database/cache/queue wire protocols, and third-party service SDKs remain outside the built-in runtime and require reverse-proxy or sidecar adapters. The embedded WAL store is not wire-compatible with external servers. Operators must validate sidecar authentication, network policy, and response handling.
+- **Outer host isolation:** Capability masks, `no_new_privs`, rlimits, process groups, and the opt-in `NEVAARIZE_ORCHESTRATOR_SANDBOX` boundary harden children; multi-tenant deployments still require a dedicated unprivileged UID per trust domain plus outer systemd or container policy. Kernel compromise, privileged co-tenants, side channels, and formal verification remain outside scope.
 - **Shared-process trust:** Do not execute mutually distrusting scripts inside the same process with a permissive capability mask. Use the durable job API, worker isolation, or a dedicated container per trust boundary.
 - **Verification limits:** Sanitizers, differential oracles, fuzzing, failure injection, Valgrind, TSan, and the executable soundness model provide strong regression evidence but are not a formal proof or an independent third-party audit. Operators should review release changes and apply their own security review before sensitive deployments.
 - **Host and side-channel exposure:** The model does not defend against a compromised kernel, privileged co-tenant, speculative execution attacks, or physical access to the host. Patch the host runtime, compiler toolchain, and reverse proxy through normal operating-system maintenance.
+
+### 2.7 Observability and Crash Reports
+
+- The harness trace ring records bounded W3C `traceparent` contexts with 256 spans maximum, 128-byte operation names, monotonic durations, and deterministic JSON rendering. HTTP clients propagate the current header and HTTP servers create child `http.request` spans; TLS, HTTP/2, WebSocket, orchestrator, job API, and WAL operations emit spans.
+- Prometheus-compatible metrics render sorted `name value` lines with bounded names; metrics must not contain credentials, request bodies, or private key material.
+- Crash reports are opt-in through `NEVAARIZE_CRASH_REPORT=1` and include mode, redacted diagnostics, active resource limits, and explicit opt-in verbose source excerpts. Tokens, passwords, API keys, and credential-like environment values are redacted before emission.
 
 ## 4. Deployment Checklist
 

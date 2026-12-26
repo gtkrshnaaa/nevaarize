@@ -1,6 +1,7 @@
 #include "http_transport.hpp"
 #include "tls.hpp"
 #include "resolver.hpp"
+#include "harness.hpp"
 
 #include <cerrno>
 #include <cstring>
@@ -77,7 +78,9 @@ int bindListener(const std::string& host, int port, std::string& error) {
 
 int64_t httpTlsConnect(const std::string& host, int64_t port, const std::string& caFile,
                        const std::string& serverName, const std::string& alpnCsv) {
+    std::string traceSpan = HarnessRuntime::instance().traceStart("tls.connect");
     if (host.empty() || port <= 0 || port > 65535 || caFile.empty()) {
+        if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, "error");
         setError("Invalid TLS connect arguments");
         return -1;
     }
@@ -85,6 +88,7 @@ int64_t httpTlsConnect(const std::string& host, int64_t port, const std::string&
     std::string error;
     config.rootsDer = tlsLoadCertificates(caFile, error);
     if (config.rootsDer.empty()) {
+        if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, "error");
         setError(error);
         return -1;
     }
@@ -92,6 +96,7 @@ int64_t httpTlsConnect(const std::string& host, int64_t port, const std::string&
     config.alpn = splitCsv(alpnCsv);
     auto entry = std::make_shared<TransportEntry>();
     if (!tlsConnect(entry->conn, host, static_cast<int>(port), config, error)) {
+        if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, "error");
         setError(error);
         return -1;
     }
@@ -99,12 +104,18 @@ int64_t httpTlsConnect(const std::string& host, int64_t port, const std::string&
     int64_t handle = g_nextTransportHandle++;
     g_transports.emplace(handle, std::move(entry));
     g_lastTlsError.clear();
+    if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, "ok");
     return handle;
 }
 
 int64_t httpTlsListen(int64_t port, const std::string& certFile, const std::string& keyFile,
                       const std::string& alpnCsv, const std::string& bindAddr) {
+    std::string traceSpan = HarnessRuntime::instance().traceStart("tls.listen");
+    auto endTrace = [&](const char* status) {
+        if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, status);
+    };
     if (port < 0 || port > 65535 || certFile.empty() || keyFile.empty()) {
+        endTrace("error");
         setError("Invalid TLS listen arguments");
         return -1;
     }
@@ -113,11 +124,13 @@ int64_t httpTlsListen(int64_t port, const std::string& certFile, const std::stri
     std::string error;
     entry->config.chainDer = tlsLoadCertificates(certFile, error);
     if (entry->config.chainDer.empty()) {
+        endTrace("error");
         setError(error);
         return -1;
     }
     entry->config.privateKey32 = tlsLoadPrivateKey(keyFile, error);
     if (entry->config.privateKey32.size() != 32) {
+        endTrace("error");
         setError(error.empty() ? "Unsupported TLS server private key" : error);
         return -1;
     }
@@ -125,6 +138,7 @@ int64_t httpTlsListen(int64_t port, const std::string& certFile, const std::stri
     entry->listenFd = bindListener(bindAddr.empty() ? "127.0.0.1" : bindAddr,
                                    static_cast<int>(port), error);
     if (entry->listenFd < 0) {
+        endTrace("error");
         setError(error);
         return -1;
     }
@@ -132,12 +146,18 @@ int64_t httpTlsListen(int64_t port, const std::string& certFile, const std::stri
     int64_t handle = g_nextTransportHandle++;
     g_transports.emplace(handle, std::move(entry));
     g_lastTlsError.clear();
+    endTrace("ok");
     return handle;
 }
 
 int64_t httpTlsAccept(int64_t serverHandle) {
+    std::string traceSpan = HarnessRuntime::instance().traceStart("tls.accept");
+    auto endTrace = [&](const char* status) {
+        if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, status);
+    };
     auto server = lookupHandle(serverHandle);
     if (!server || !server->server || server->listenFd < 0) {
+        endTrace("error");
         setError("Invalid TLS server handle");
         return -1;
     }
@@ -146,6 +166,7 @@ int64_t httpTlsAccept(int64_t serverHandle) {
         fd = ::accept4(server->listenFd, nullptr, nullptr, SOCK_CLOEXEC);
     } while (fd < 0 && errno == EINTR);
     if (fd < 0) {
+        endTrace("error");
         setError("TLS accept failed");
         return -1;
     }
@@ -153,6 +174,7 @@ int64_t httpTlsAccept(int64_t serverHandle) {
     std::string error;
     if (!tlsAccept(entry->conn, fd, server->config, error)) {
         ::close(fd);
+        endTrace("error");
         setError(error);
         return -1;
     }
@@ -160,6 +182,7 @@ int64_t httpTlsAccept(int64_t serverHandle) {
     int64_t handle = g_nextTransportHandle++;
     g_transports.emplace(handle, std::move(entry));
     g_lastTlsError.clear();
+    endTrace("ok");
     return handle;
 }
 

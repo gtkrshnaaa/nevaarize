@@ -7,6 +7,7 @@
 #include "numeric_text.hpp"
 #include "stdio_io.hpp"
 #include "runtime_policy.hpp"
+#include "crypto.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -409,6 +410,136 @@ int64_t HarnessRuntime::metricReset() {
     std::lock_guard<std::mutex> lock(metricMutex);
     int64_t cleared = static_cast<int64_t>(metricValues.size());
     metricValues.clear();
+    return cleared;
+}
+
+namespace {
+
+bool traceHex(const std::string& value, size_t expected) {
+    if (value.size() != expected) return false;
+    bool nonzero = false;
+    for (char ch : value) {
+        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) return false;
+        if (ch != '0') nonzero = true;
+    }
+    return nonzero;
+}
+
+std::string traceJsonEscape(const std::string& input) {
+    std::string out;
+    out.reserve(input.size() + 8);
+    const char* hex = "0123456789abcdef";
+    for (unsigned char ch : input) {
+        switch (ch) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (ch < 0x20) {
+                    out += "\\u00";
+                    out.push_back(hex[ch >> 4]);
+                    out.push_back(hex[ch & 0xF]);
+                } else {
+                    out.push_back(static_cast<char>(ch));
+                }
+        }
+    }
+    return out;
+}
+
+int64_t traceMonotonicNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+} // namespace
+
+std::string HarnessRuntime::traceStart(const std::string& name) {
+    if (name.empty() || name.size() > 128 || name.find('\0') != std::string::npos) return "";
+    std::lock_guard<std::mutex> lock(traceMutex);
+    if (traceContextId.empty()) {
+        traceContextId = hexEncode(cryptoRandomBytes(16));
+        traceContextSpanId.clear();
+    }
+    std::string parent = traceContextSpanId;
+    std::string spanId = hexEncode(cryptoRandomBytes(8)).substr(0, 16);
+    if (traceSpans.size() >= 256) traceSpans.erase(traceSpans.begin());
+    TraceSpan span;
+    span.seq = traceSeq++;
+    span.traceId = traceContextId;
+    span.spanId = spanId;
+    span.parentSpanId = parent;
+    span.name = name;
+    span.startNs = traceMonotonicNs();
+    traceSpans.push_back(span);
+    traceContextSpanId = spanId;
+    return spanId;
+}
+
+int64_t HarnessRuntime::traceEnd(const std::string& spanId, const std::string& status) {
+    if (spanId.size() != 16 || spanId.find('\0') != std::string::npos) return 0;
+    std::lock_guard<std::mutex> lock(traceMutex);
+    for (auto it = traceSpans.rbegin(); it != traceSpans.rend(); ++it) {
+        if (it->spanId != spanId || it->endNs != 0) continue;
+        it->endNs = traceMonotonicNs();
+        it->status = status.size() > 32 ? status.substr(0, 32) : status;
+        return 1;
+    }
+    return 0;
+}
+
+int64_t HarnessRuntime::traceParent(const std::string& header) {
+    if (header.size() != 55 || header[2] != '-' || header[35] != '-' || header[52] != '-') {
+        return 0;
+    }
+    if (header.compare(0, 2, "00") != 0) return 0;
+    std::string traceId = header.substr(3, 32);
+    std::string spanId = header.substr(36, 16);
+    std::string flags = header.substr(53, 2);
+    if (!traceHex(traceId, 32) || !traceHex(spanId, 16) ||
+        (flags != "00" && flags != "01")) return 0;
+    std::lock_guard<std::mutex> lock(traceMutex);
+    traceContextId = traceId;
+    traceContextSpanId = spanId;
+    return 1;
+}
+
+std::string HarnessRuntime::traceCurrent() const {
+    std::lock_guard<std::mutex> lock(traceMutex);
+    if (traceContextId.size() != 32 || traceContextSpanId.size() != 16) return "";
+    return "00-" + traceContextId + "-" + traceContextSpanId + "-01";
+}
+
+std::string HarnessRuntime::traceRender() const {
+    std::lock_guard<std::mutex> lock(traceMutex);
+    std::string out = "{\"traceId\":\"" + traceContextId + "\",\"spanId\":\"" +
+        traceContextSpanId + "\",\"spans\":[";
+    for (size_t i = 0; i < traceSpans.size(); ++i) {
+        const TraceSpan& span = traceSpans[i];
+        if (i > 0) out += ",";
+        int64_t duration = span.endNs == 0 ? 0 : span.endNs - span.startNs;
+        out += "{\"seq\":" + nevaarize::formatDecimal(static_cast<int64_t>(span.seq)) +
+            ",\"traceId\":\"" + span.traceId + "\",\"spanId\":\"" + span.spanId +
+            "\",\"parentSpanId\":\"" + span.parentSpanId +
+            "\",\"name\":\"" + traceJsonEscape(span.name) +
+            "\",\"startNs\":" + nevaarize::formatDecimal(span.startNs) +
+            ",\"endNs\":" + nevaarize::formatDecimal(span.endNs) +
+            ",\"durationNs\":" + nevaarize::formatDecimal(duration) +
+            ",\"status\":\"" + traceJsonEscape(span.status) + "\"}";
+    }
+    out += "]}";
+    return out;
+}
+
+int64_t HarnessRuntime::traceReset() {
+    std::lock_guard<std::mutex> lock(traceMutex);
+    int64_t cleared = static_cast<int64_t>(traceSpans.size());
+    traceSpans.clear();
+    traceContextId.clear();
+    traceContextSpanId.clear();
+    traceSeq = 1;
     return cleared;
 }
 

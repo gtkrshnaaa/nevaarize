@@ -1363,5 +1363,42 @@ void tlsClose(TLSConnection& conn) {
     conn.established = false;
 }
 
+
+void tlsFuzzInput(const std::string& data) {
+    if (data.size() < 4 || data.size() > 8192) return;
+    std::string message;
+    if (parseHandshakeList(data, message) && !message.empty()) {
+        uint8_t type = static_cast<uint8_t>(message[0]);
+        std::string error;
+        if (type == 1) {
+            std::string sessionId;
+            std::string keyShare;
+            std::string sni;
+            std::vector<uint16_t> schemes;
+            std::vector<std::string> alpn;
+            parseClientHello(message, sessionId, keyShare, sni, alpn, schemes, error);
+        } else if (type == 2) {
+            std::string keyShare;
+            parseServerHello(message, keyShare, error);
+        } else if (type == 11) {
+            std::vector<std::string> chain;
+            parseCertificateMessage(message, chain, error);
+        }
+    }
+    std::vector<std::pair<uint16_t, std::string>> extensions;
+    splitExtensions(data, extensions);
+    std::string certsError;
+    std::vector<std::string> certs;
+    // Exercise bounded record length and extension parsing without sockets.
+    if (data.size() >= 5) {
+        size_t length = (static_cast<size_t>(static_cast<uint8_t>(data[3])) << 8) |
+                        static_cast<uint8_t>(data[4]);
+        if (length > 0 && length <= kMaxRecordPayload && data.size() >= 5 + length) {
+            (void)certs;
+            (void)certsError;
+        }
+    }
+}
+
 } // namespace stdlib
 } // namespace nevaarize

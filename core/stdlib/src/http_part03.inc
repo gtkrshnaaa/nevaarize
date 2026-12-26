@@ -613,6 +613,16 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
             std::lock_guard<std::mutex> lock(routesMutex_);
             middlewares = middlewares_;
         }
+        std::string incomingTraceparent;
+        for (const auto& entry : req.headers) {
+            if (entry.first == "traceparent") {
+                incomingTraceparent = entry.second;
+                break;
+            }
+        }
+        auto& traceRuntime = nevaarize::stdlib::HarnessRuntime::instance();
+        if (!incomingTraceparent.empty()) traceRuntime.traceParent(incomingTraceparent);
+        std::string traceSpan = traceRuntime.traceStart("http.request");
         HTTPStreamScope streamScope(clientSocket, writeTimeoutMs_);
         HTTPResponse res = [&]() -> HTTPResponse {
             if (!route.handler) {
@@ -644,6 +654,9 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                 return failed;
             }
         }();
+        if (!traceSpan.empty()) {
+            traceRuntime.traceEnd(traceSpan, res.statusCode >= 500 ? "error" : "ok");
+        }
         streamedResponse = streamScope.started();
 
         if (!streamedResponse) {

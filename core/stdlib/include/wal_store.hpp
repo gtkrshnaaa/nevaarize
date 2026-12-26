@@ -33,6 +33,8 @@ public:
 
     std::string lastError();
 
+    bool fuzzValidateLog(const std::string& data);
+
 private:
     WalStoreRuntime();
     struct Impl;

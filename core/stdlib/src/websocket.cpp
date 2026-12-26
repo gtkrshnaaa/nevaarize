@@ -1,6 +1,7 @@
 #include "websocket.hpp"
 #include "crypto.hpp"
 #include "resolver.hpp"
+#include "harness.hpp"
 
 #include <algorithm>
 #include <array>
@@ -355,16 +356,25 @@ int64_t wsClientConnect(const std::string& host, int64_t port, const std::string
     std::string key = makeKey();
     std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + host + ":" +
         std::to_string(port) + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-        "Sec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        "Sec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\n";
+    std::string traceparent = HarnessRuntime::instance().traceCurrent();
+    if (!traceparent.empty()) request += "Traceparent: " + traceparent + "\r\n";
+    request += "\r\n";
+    std::string traceSpan = HarnessRuntime::instance().traceStart("ws.connect");
+    auto endTrace = [&](const char* status) {
+        if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, status);
+    };
     int timeout = timeoutMs > 0 ? static_cast<int>(timeoutMs) : 5000;
     if (!writeAll(fd, request, timeout, error)) {
         ::close(fd);
+        endTrace("error");
         setLastError(error);
         return -1;
     }
     std::string headers;
     if (!readHttpHeaders(fd, headers, timeout, error)) {
         ::close(fd);
+        endTrace("error");
         setLastError(error);
         return -1;
     }
@@ -374,6 +384,7 @@ int64_t wsClientConnect(const std::string& host, int64_t port, const std::string
     if (status.find(" 101 ") == std::string::npos || !headerValue(headers, "Sec-WebSocket-Accept", accept) ||
         accept != acceptKey(key) || lower(status).find("upgrade") != std::string::npos) {
         ::close(fd);
+        endTrace("error");
         setLastError("WebSocket handshake rejected");
         return -1;
     }
@@ -385,6 +396,7 @@ int64_t wsClientConnect(const std::string& host, int64_t port, const std::string
     int64_t handle = g_nextWsHandle++;
     g_wsEntries.emplace(handle, std::move(entry));
     g_wsLastError.clear();
+    endTrace("ok");
     return handle;
 }
 
@@ -411,8 +423,13 @@ int64_t wsListen(int64_t port, const std::string& bindAddr, int64_t timeoutMs) {
 }
 
 int64_t wsAccept(int64_t serverHandle) {
+    std::string traceSpan = HarnessRuntime::instance().traceStart("ws.accept");
+    auto endTrace = [&](const char* status) {
+        if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, status);
+    };
     auto server = lookup(serverHandle);
     if (!server || !server->listener || server->fd < 0) {
+        endTrace("error");
         setLastError("Invalid WebSocket server handle");
         return -1;
     }
@@ -421,12 +438,14 @@ int64_t wsAccept(int64_t serverHandle) {
         fd = ::accept4(server->fd, nullptr, nullptr, SOCK_CLOEXEC);
     } while (fd < 0 && errno == EINTR);
     if (fd < 0) {
+        endTrace("error");
         setLastError("WebSocket accept failed");
         return -1;
     }
     std::string headers, error;
     if (!readHttpHeaders(fd, headers, static_cast<int>(server->timeoutMs), error)) {
         ::close(fd);
+        endTrace("error");
         setLastError(error);
         return -1;
     }
@@ -435,11 +454,16 @@ int64_t wsAccept(int64_t serverHandle) {
     size_t lineEnd = headers.find("\r\n");
     std::string requestLine = lineEnd == std::string::npos ? headers : headers.substr(0, lineEnd);
     bool isGet = requestLine.compare(0, 4, "GET ") == 0;
+    std::string incomingTrace;
+    if (headerValue(headers, "Traceparent", incomingTrace)) {
+        HarnessRuntime::instance().traceParent(incomingTrace);
+    }
     if (!isGet || !headerValue(headers, "Upgrade", required) || lower(required) != "websocket" ||
         !headerValue(headers, "Connection", required) || lower(required).find("upgrade") == std::string::npos ||
         !headerValue(headers, "Sec-WebSocket-Version", required) || required != "13" ||
         !headerValue(headers, "Sec-WebSocket-Key", key) || key.empty() || key.size() > 128) {
         ::close(fd);
+        endTrace("error");
         setLastError("Invalid WebSocket upgrade request");
         return -1;
     }
@@ -447,6 +471,7 @@ int64_t wsAccept(int64_t serverHandle) {
         "Connection: Upgrade\r\nSec-WebSocket-Accept: " + acceptKey(key) + "\r\n\r\n";
     if (!writeAll(fd, response, static_cast<int>(server->timeoutMs), error)) {
         ::close(fd);
+        endTrace("error");
         setLastError(error);
         return -1;
     }
@@ -458,6 +483,7 @@ int64_t wsAccept(int64_t serverHandle) {
     int64_t handle = g_nextWsHandle++;
     g_wsEntries.emplace(handle, std::move(entry));
     g_wsLastError.clear();
+    endTrace("ok");
     return handle;
 }
 
@@ -608,6 +634,46 @@ int64_t wsLastOpcode(int64_t handle) {
 std::string wsLastError() {
     std::lock_guard<std::mutex> lock(g_wsMutex);
     return g_wsLastError;
+}
+
+
+void websocketFuzzInput(const std::string& data) {
+    if (data.size() < 2 || data.size() > 8192) return;
+    size_t pos = 0;
+    uint8_t b0 = static_cast<uint8_t>(data[pos++]);
+    uint8_t b1 = static_cast<uint8_t>(data[pos++]);
+    if (b0 & 0x70u) return;
+    bool fin = (b0 & 0x80u) != 0;
+    uint8_t opcode = b0 & 0x0Fu;
+    bool masked = (b1 & 0x80u) != 0;
+    uint64_t length = b1 & 0x7Fu;
+    if (length == 126) {
+        if (data.size() - pos < 2) return;
+        length = (static_cast<uint8_t>(data[pos]) << 8) | static_cast<uint8_t>(data[pos + 1]);
+        pos += 2;
+    } else if (length == 127) {
+        if (data.size() - pos < 8) return;
+        length = 0;
+        for (int i = 0; i < 8; ++i) length = (length << 8) | static_cast<uint8_t>(data[pos + i]);
+        pos += 8;
+    }
+    if (length > kMaxPayload) return;
+    bool control = (opcode & 0x08u) != 0;
+    if (control && (!fin || length > 125)) return;
+    if (masked) {
+        if (data.size() - pos < 4) return;
+        pos += 4;
+    }
+    if (length > data.size() - pos) return;
+    std::string payload = data.substr(pos, static_cast<size_t>(length));
+    if (masked) {
+        for (size_t i = 0; i < payload.size(); ++i) {
+            payload[i] = static_cast<char>(static_cast<uint8_t>(payload[i]) ^
+                                           static_cast<uint8_t>(data[pos - 4 + (i & 3)]));
+        }
+    }
+    if (opcode == 1) (void)isValidUtf8(payload);
+    if (opcode == 8 && payload.size() == 1) return;
 }
 
 } // namespace stdlib

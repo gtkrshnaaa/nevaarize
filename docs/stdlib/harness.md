@@ -105,3 +105,28 @@ while (running == 1) {
 ```
 
 See `examples/harness/echoHarness.nva` for the full reference harness implementing JSON-RPC style ping, capabilities, metrics, echo, streaming events, job cancellation, and graceful shutdown.
+
+## Structured Tracing
+
+- `traceStart(name)` starts a bounded span and returns its 16-character hex span id. It creates a 32-character trace id when no context exists and records parent, start time, and operation name in the bounded 256-span ring.
+- `traceEnd(spanId, status)` completes the matching span with status (for example `ok` or `error`) and records monotonic duration.
+- `traceParent(header)` validates a W3C `traceparent` header (`00-<32 hex trace id>-<16 hex span id>-<2 hex flags>`) and adopts its trace and parent span context. Invalid headers return `0` without changing context.
+- `traceCurrent()` returns the current W3C `traceparent` header or an empty string when no context is active.
+- `traceRender()` returns deterministic JSON with trace id, current span id, and ordered span records (`seq`, `traceId`, `spanId`, `parentSpanId`, `name`, `startNs`, `endNs`, `durationNs`, `status`).
+- `traceReset()` clears spans and context and returns the number of cleared spans.
+- HTTP clients propagate the current `traceparent` request header; HTTP servers parse inbound `traceparent`, start an `http.request` span, and make the active span visible to handlers through `traceCurrent()`. TLS, HTTP/2, WebSocket, orchestrator, job API, and durable store operations emit spans in the same bounded ring.
+
+## Durable WAL Store
+
+The harness module also exposes a dependency-free append-only WAL store with checksummed records, fsync durability, compaction, and bounded cache, session, and queue primitives. All mutating operations require filesystem read and write capability bits.
+
+- `storeOpen(rootDir)` opens or creates `wal.log` inside `rootDir`, replays committed records, rejects corrupted complete records, truncates a torn tail, and returns a positive handle or `-1`.
+- `storeClose(handle)`, `storeSync(handle)`, `storeCompact(handle)`, `storeStats(handle)`, and `storeLastError()` manage durability, compaction, and bounded telemetry.
+- `cacheSet(handle, key, value, ttlMs)`, `cacheGet(handle, key)`, and `cacheDelete(handle, key)` implement bounded TTL cache entries using monotonic expiration checks.
+- `sessionSet(handle, key, value)`, `sessionGet(handle, key)`, and `sessionDelete(handle, key)` persist bounded session records.
+- `queuePush(handle, queue, payload)`, `queueClaim(handle, queue, visibilityMs)`, `queueLastClaimId(handle)`, `queueAck(handle, id)`, and `queueNack(handle, id)` implement at-least-once queue delivery with visibility timeout and retry accounting. Limits cover 100000 entries, 512-byte keys, 1 MiB values, 64 MiB WAL files, and 256 queued messages per queue.
+- Durability uses `fsync` on the WAL and parent directory during atomic compaction, checksummed records, and fail-closed corruption handling. Background threads are never created; expiry and visibility are evaluated on explicit operations.
+
+## Crash Reports
+
+Set `NEVAARIZE_CRASH_REPORT=1` to emit one bounded JSON crash report line on stderr after an uncaught runtime error. Reports include schema version, runtime mode, script path, redacted diagnostics, and active runtime resource limits. Set `NEVAARIZE_CRASH_DUMP=verbose` or `NEVAARIZE_CRASH_REPORT=verbose` to opt in to a bounded redacted source excerpt. Secret-like environment values such as tokens, passwords, and API keys are redacted before emission; verbose source excerpts are never included by default.

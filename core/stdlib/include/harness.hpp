@@ -8,6 +8,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace nevaarize {
 namespace stdlib {
@@ -45,6 +46,12 @@ public:
     int64_t metricGet(const std::string& name) const;
     std::string metricRender() const;
     int64_t metricReset();
+    std::string traceStart(const std::string& name);
+    int64_t traceEnd(const std::string& spanId, const std::string& status);
+    int64_t traceParent(const std::string& header);
+    std::string traceCurrent() const;
+    std::string traceRender() const;
+    int64_t traceReset();
     int64_t bytesRead() const;
     int64_t bytesWritten() const;
     int64_t linesRead() const;
@@ -102,6 +109,22 @@ private:
 
     mutable std::mutex metricMutex;
     mutable std::unordered_map<std::string, int64_t> metricValues;
+
+    struct TraceSpan {
+        uint64_t seq = 0;
+        std::string traceId;
+        std::string spanId;
+        std::string parentSpanId;
+        std::string name;
+        int64_t startNs = 0;
+        int64_t endNs = 0;
+        std::string status;
+    };
+    mutable std::mutex traceMutex;
+    std::vector<TraceSpan> traceSpans;
+    std::string traceContextId;
+    std::string traceContextSpanId;
+    uint64_t traceSeq = 1;
 
     mutable std::mutex jobMutex;
     std::unordered_map<std::string, bool> activeJobs;

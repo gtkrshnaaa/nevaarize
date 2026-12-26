@@ -27,10 +27,16 @@
 #include "dap.hpp"
 #include "formatter.hpp"
 #include "lsp.hpp"
+#include "profile.hpp"
+#include "stdio_io.hpp"
 #include "resource_budget.hpp"
 #include "errno_text.hpp"
 #include "memory_trim.hpp"
 #include "code_layout.hpp"
+#include "crash_report.hpp"
+#include "crypto.hpp"
+#include "crypto_asymmetric.hpp"
+#include "path_util.hpp"
 #include <string>
 #include <vector>
 #include <cerrno>
@@ -101,6 +107,8 @@ namespace nevaarize {
 
 static bool g_cliProfileMode = false;
 static bool g_cliDumpAsmMode = false;
+static std::string g_cliProfileJsonPath;
+static std::string g_cliProfileSvgPath;
 
 /**
  * Read entire file content.
@@ -133,6 +141,8 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
                 }
             }
         } catch (const std::exception& e) {
+            std::string crashMode = useEvalOracle ? "eval" : (runIrOpt ? "ir" : "jit");
+            nevaarize::crash_report::emit(e.what(), scriptPath, crashMode);
             nevaarize::console::err << "Runtime error: " << e.what() << nevaarize::console::endl;
             return 1;
         }
@@ -234,6 +244,8 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
         jit.execute(compiledFn);
         
     } catch (const std::exception& e) {
+        std::string crashMode = useEvalOracle ? "eval" : (runIrOpt ? "ir" : "jit");
+        nevaarize::crash_report::emit(e.what(), scriptPath, crashMode);
         nevaarize::console::err << "Runtime error: " << e.what() << nevaarize::console::endl;
         return 1;
     }
@@ -435,6 +447,101 @@ int runGrammar(int argc, char* argv[], int startIdx) {
     return totalErrors > 0 ? 1 : 0;
 }
 
+static int runReleaseCli(const std::vector<std::string>& args, const char* program) {
+    if (args.empty() || args[0] == "-h" || args[0] == "--help") {
+        nevaarize::console::out << "Usage: " << program
+            << " release <sign <file>|public-key|verify <file> <signature-hex> <public-key-hex>>"
+            << nevaarize::console::endl;
+        return args.empty() ? 2 : 0;
+    }
+    auto readSeed = [&](std::string& seed) -> bool {
+        const char* raw = std::getenv("NEVAARIZE_RELEASE_SEED_HEX");
+        if (!raw || std::strlen(raw) != 64) {
+            nevaarize::console::err << "[x] NEVAARIZE_RELEASE_SEED_HEX must be 64 hex characters"
+                                    << nevaarize::console::endl;
+            return false;
+        }
+        if (!nevaarize::stdlib::hexDecode(raw, seed) || seed.size() != 32) {
+            nevaarize::console::err << "[x] Invalid NEVAARIZE_RELEASE_SEED_HEX"
+                                    << nevaarize::console::endl;
+            return false;
+        }
+        return true;
+    };
+    auto readBoundedFile = [&](const std::string& path, std::string& data) -> bool {
+        int64_t size = nevaarize::path_util::fileSize(path);
+        if (size < 0 || size > 128LL * 1024 * 1024) {
+            nevaarize::console::err << "[x] File missing or exceeds 128 MiB bound: " << path
+                                    << nevaarize::console::endl;
+            return false;
+        }
+        if (!nevaarize::stdio_io::readFile(path, data)) {
+            nevaarize::console::err << "[x] Cannot read file: " << path << nevaarize::console::endl;
+            return false;
+        }
+        return true;
+    };
+    if (args[0] == "public-key") {
+        std::string seed;
+        if (!readSeed(seed)) return 1;
+        try {
+            nevaarize::console::out << nevaarize::stdlib::hexEncode(
+                nevaarize::stdlib::ed25519PublicKey(seed)) << nevaarize::console::endl;
+        } catch (const std::exception& e) {
+            nevaarize::console::err << "[x] " << e.what() << nevaarize::console::endl;
+            return 1;
+        }
+        return 0;
+    }
+    if (args[0] == "sign") {
+        if (args.size() != 2) {
+            nevaarize::console::err << "Usage: " << program << " release sign <file>"
+                                    << nevaarize::console::endl;
+            return 2;
+        }
+        std::string seed;
+        std::string data;
+        if (!readSeed(seed) || !readBoundedFile(args[1], data)) return 1;
+        try {
+            nevaarize::console::out << nevaarize::stdlib::hexEncode(
+                nevaarize::stdlib::ed25519Sign(seed, data)) << nevaarize::console::endl;
+        } catch (const std::exception& e) {
+            nevaarize::console::err << "[x] " << e.what() << nevaarize::console::endl;
+            return 1;
+        }
+        return 0;
+    }
+    if (args[0] == "verify") {
+        if (args.size() != 4) {
+            nevaarize::console::err << "Usage: " << program
+                << " release verify <file> <signature-hex> <public-key-hex>"
+                << nevaarize::console::endl;
+            return 2;
+        }
+        std::string data, signature, publicKey;
+        if (!readBoundedFile(args[1], data)) return 1;
+        if (!nevaarize::stdlib::hexDecode(args[2], signature) || signature.size() != 64 ||
+            !nevaarize::stdlib::hexDecode(args[3], publicKey) || publicKey.size() != 32) {
+            nevaarize::console::err << "[x] Invalid signature or public key encoding"
+                                    << nevaarize::console::endl;
+            return 1;
+        }
+        try {
+            if (!nevaarize::stdlib::ed25519Verify(publicKey, data, signature)) {
+                nevaarize::console::err << "[x] Release signature verification failed"
+                                        << nevaarize::console::endl;
+                return 1;
+            }
+        } catch (...) {
+            return 1;
+        }
+        nevaarize::console::out << "[OK] release signature verified" << nevaarize::console::endl;
+        return 0;
+    }
+    nevaarize::console::err << "[x] Unknown release subcommand: " << args[0] << nevaarize::console::endl;
+    return 2;
+}
+
 /**
  * Print usage information.
  */
@@ -452,7 +559,10 @@ void printUsage(const char* program) {
     nevaarize::console::out << "  -v, --version     Show version information" << nevaarize::console::endl;
     nevaarize::console::out << "  -i, --interactive Start interactive REPL session" << nevaarize::console::endl;
     nevaarize::console::out << "  fmt [--check] <file...> Format source files deterministically" << nevaarize::console::endl;
-    nevaarize::console::out << "  --profile         Print JSON execution profile summary on stderr" << nevaarize::console::endl;
+    nevaarize::console::out << "  release <sign|public-key|verify> Ed25519 signed release operations" << nevaarize::console::endl;
+    nevaarize::console::out << "  --profile         Print deterministic sampling profile JSON on stderr" << nevaarize::console::endl;
+    nevaarize::console::out << "  --profile-json P  Write profile JSON to P (implies --profile)" << nevaarize::console::endl;
+    nevaarize::console::out << "  --profile-svg P   Write bounded flamegraph SVG to P (implies --profile)" << nevaarize::console::endl;
     nevaarize::console::out << "  --dump-asm        Dump deterministic JIT byte image with source spans on stderr" << nevaarize::console::endl;
     nevaarize::console::out << "  -grammar          Run static analysis (syntax, naming, performance)" << nevaarize::console::endl;
     nevaarize::console::out << "  --jit-no-opt      Disable JIT specialization optimizations (oracle mode)" << nevaarize::console::endl;
@@ -511,6 +621,8 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
     bool verifyJit = false;
     bool profileRun = false;
     bool dumpAsm = false;
+    std::string profileJsonPath;
+    std::string profileSvgPath;
     std::string scriptPath;
     std::vector<std::string> scriptArgs;
     for (int i = 1; i < argc; ++i) {
@@ -554,6 +666,16 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
             profileRun = true;
             continue;
         }
+        if (arg == "--profile-json" && i + 1 < argc) {
+            profileRun = true;
+            profileJsonPath = argv[++i];
+            continue;
+        }
+        if (arg == "--profile-svg" && i + 1 < argc) {
+            profileRun = true;
+            profileSvgPath = argv[++i];
+            continue;
+        }
         if (arg == "--dump-asm") {
             dumpAsm = true;
             continue;
@@ -574,6 +696,11 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
                 return 1;
             }
             return nevaarize::lsp::runServer();
+        }
+        if (scriptPath.empty() && arg == "release") {
+            std::vector<std::string> releaseArgs;
+            for (int j = i + 1; j < argc; ++j) releaseArgs.emplace_back(argv[j]);
+            return runReleaseCli(releaseArgs, argv[0]);
         }
         if (scriptPath.empty() && arg == "dap") {
             if (i + 1 != argc) {
@@ -612,10 +739,14 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
     }
     if (profileRun) {
         g_cliProfileMode = true;
+        g_cliProfileJsonPath = profileJsonPath;
+        g_cliProfileSvgPath = profileSvgPath;
+        nevaarize::profile::start();
         auto start = std::chrono::steady_clock::now();
         int status = runScript(scriptPath, disableOpt, useEvalOracle, runIrOpt);
         auto elapsedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now() - start).count();
+        nevaarize::profile::stop();
         struct rusage usage {};
         long peakRssKb = 0;
         if (::getrusage(RUSAGE_SELF, &usage) == 0) peakRssKb = usage.ru_maxrss;
@@ -623,12 +754,23 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
         uint64_t functionCount = 0;
         nevaarize::jitGetLastCompileStats(codeBytes, functionCount);
         std::string mode = useEvalOracle ? "eval" : (disableOpt ? "no-opt" : "jit");
-        nevaarize::console::err << "{\"profile\":{\"mode\":\"" << mode
-                                << "\",\"wallNs\":" << elapsedNs
-                                << ",\"peakRssKb\":" << peakRssKb
-                                << ",\"codeBytes\":" << codeBytes
-                                << ",\"functions\":" << functionCount << "}}"
-                                << nevaarize::console::endl;
+        std::string json = nevaarize::profile::toJson(mode, elapsedNs, peakRssKb,
+                                                       codeBytes, functionCount);
+        nevaarize::console::err << json << nevaarize::console::endl;
+        if (!profileJsonPath.empty() &&
+            !nevaarize::stdio_io::writeFileAtomic(profileJsonPath, json + "\n", 0644)) {
+            nevaarize::console::err << "[x] Cannot write profile JSON: " << profileJsonPath
+                                    << nevaarize::console::endl;
+            return 1;
+        }
+        if (!profileSvgPath.empty()) {
+            std::string svg = nevaarize::profile::toSvg(mode, 0);
+            if (!nevaarize::stdio_io::writeFileAtomic(profileSvgPath, svg, 0644)) {
+                nevaarize::console::err << "[x] Cannot write profile SVG: " << profileSvgPath
+                                        << nevaarize::console::endl;
+                return 1;
+            }
+        }
         return status;
     }
     // Run script

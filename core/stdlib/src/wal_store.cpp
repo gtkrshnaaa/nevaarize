@@ -1,5 +1,6 @@
 #include "wal_store.hpp"
 #include "crypto.hpp"
+#include "harness.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -18,6 +19,15 @@
 namespace nevaarize {
 namespace stdlib {
 namespace {
+
+struct WalTraceScope {
+    std::string span;
+    explicit WalTraceScope(const char* name)
+        : span(HarnessRuntime::instance().traceStart(name)) {}
+    ~WalTraceScope() {
+        if (!span.empty()) HarnessRuntime::instance().traceEnd(span, "ok");
+    }
+};
 
 constexpr uint32_t kRecordMagic = 0x4E564157u;
 constexpr size_t kHeaderBytes = 29;
@@ -348,6 +358,7 @@ std::string WalStoreRuntime::lastError() {
 }
 
 int64_t WalStoreRuntime::open(const std::string& rootDir) {
+    WalTraceScope trace("store.open");
     if (rootDir.empty() || rootDir.size() > 2048 ||
         rootDir.find('\0') != std::string::npos || !ensureDirectory(rootDir)) {
         std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -395,6 +406,7 @@ int64_t WalStoreRuntime::close(int64_t handle) {
 }
 
 int64_t WalStoreRuntime::sync(int64_t handle) {
+    WalTraceScope trace("store.sync");
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto it = impl_->stores.find(handle);
     if (it == impl_->stores.end() || it->second->fd < 0) return 0;
@@ -402,6 +414,7 @@ int64_t WalStoreRuntime::sync(int64_t handle) {
 }
 
 int64_t WalStoreRuntime::compact(int64_t handle) {
+    WalTraceScope trace("store.compact");
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto it = impl_->stores.find(handle);
     if (it == impl_->stores.end() || it->second->fd < 0) return 0;
@@ -476,6 +489,7 @@ std::string WalStoreRuntime::stats(int64_t handle) {
 
 int64_t WalStoreRuntime::cacheSet(int64_t handle, const std::string& key,
                                   const std::string& value, int64_t ttlMs) {
+    WalTraceScope trace("store.cacheSet");
     if (key.empty() || key.size() > kMaxKey || value.size() > kMaxValue ||
         ttlMs < 0 || ttlMs > kMaxTtlMs) return -1;
     std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -517,6 +531,7 @@ int64_t WalStoreRuntime::cacheDelete(int64_t handle, const std::string& key) {
 
 int64_t WalStoreRuntime::sessionSet(int64_t handle, const std::string& key,
                                     const std::string& value) {
+    WalTraceScope trace("store.sessionSet");
     if (key.empty() || key.size() > kMaxKey || value.size() > kMaxValue) return -1;
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto it = impl_->stores.find(handle);
@@ -551,6 +566,7 @@ int64_t WalStoreRuntime::sessionDelete(int64_t handle, const std::string& key) {
 
 int64_t WalStoreRuntime::queuePush(int64_t handle, const std::string& queue,
                                    const std::string& payload) {
+    WalTraceScope trace("store.queuePush");
     if (queue.empty() || queue.size() > 128 || payload.size() > kMaxValue) return -1;
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto it = impl_->stores.find(handle);
@@ -615,6 +631,20 @@ int64_t WalStoreRuntime::queueNack(int64_t handle, int64_t id) {
     msg->second.visibleAtMs = 0;
     msg->second.attempts++;
     return 1;
+}
+
+
+bool WalStoreRuntime::fuzzValidateLog(const std::string& data) {
+    if (data.size() > 64 * 1024 * 1024) return false;
+    size_t offset = 0;
+    while (offset < data.size()) {
+        if (data.size() - offset < kHeaderBytes + 4) return false;
+        DecodedRecord record;
+        size_t consumed = 0;
+        if (!decodeRecord(data, offset, consumed, record) || consumed == 0) return false;
+        offset += consumed;
+    }
+    return true;
 }
 
 } // namespace stdlib

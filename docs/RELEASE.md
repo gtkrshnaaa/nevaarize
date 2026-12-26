@@ -78,3 +78,25 @@ Run the packaging verification gate inside the resource-capped Docker sandbox:
 ```
 
 `tests/packaging/run_package_tests.py` validates shell and Python syntax, help output, error handling, default build artifact creation, manifest metadata, archive prefix modes and deterministic metadata, checksum and payload parity, extracted binary version/smoke/canonical docs behavior, byte-identical rebuild determinism, `--version` override naming, and README/Makefile/test/documentation wiring.
+
+
+## Signed Releases, SBOM, and Offline Verification
+
+Release packaging requires `NEVAARIZE_RELEASE_SEED_HEX` to hold a 64-character hex Ed25519 seed. `scripts/package.sh` uses the staged Nevaarize binary's dependency-free Ed25519 implementation to sign the deterministic archive and derive the public key. The signing seed is read from the environment and never passed on the command line or embedded in the archive.
+
+The output directory now contains:
+
+- `nevaarize-<version>-linux-x86_64.tar.gz`
+- `nevaarize-<version>-linux-x86_64.tar.gz.sha256`
+- `nevaarize-<version>-linux-x86_64.tar.gz.sig` (128 hex characters, Ed25519 signature over archive bytes)
+- `nevaarize-<version>-linux-x86_64.pub` (64 hex characters, Ed25519 public key)
+- `nevaarize-<version>-linux-x86_64.manifest.json`
+- `nevaarize-<version>-linux-x86_64.sbom.json` (deterministic SBOM with sorted file components and SHA-256 digests, zero external dependencies)
+
+The archive includes `sbom.json`, `manifest.json`, the binary, documentation, and `LICENSE` with fixed ownership, modes, sorted members, and epoch-zero timestamps. `scripts/verify_release.py` performs offline verification of the checksum, Ed25519 signature through `nevaarize release verify`, manifest payload alignment, SBOM component hashes, archive member determinism, modes, and required files:
+
+```bash
+python3 scripts/verify_release.py --archive dist/nevaarize-v0.2.3-linux-x86_64.tar.gz --binary ./bin/nevaarize
+```
+
+Tampered archives, wrong signatures or public keys, missing metadata files, and nondeterministic archive metadata are rejected. `NEVAARIZE_RELEASE_SEED_HEX` must remain a secret outside test environments; rotate the release key through a protected local secret store.

@@ -4,6 +4,7 @@
 #include "code_layout.hpp"
 #include "stdio_io.hpp"
 #include "console.hpp"
+#include "profile.hpp"
 #include <mutex>
 
 void* g_jitMainFrameRbp = nullptr;
@@ -360,6 +361,17 @@ void JIT::ensureLazyBatchBuilt() {
     }
     if (!imagePtr->write(buf.data(), buf.size()) || !imagePtr->makeExecutable()) {
         throw std::runtime_error("JIT verifier: failed to map lazy function image");
+    }
+    {
+        std::vector<std::pair<std::string, uint64_t>> profileOffsets;
+        for (const std::string& lazyName : lazyFunctionNames) {
+            auto lazyIt = userFunctions.find(lazyName);
+            if (lazyIt != userFunctions.end() && lazyIt->second.isCompiled) {
+                profileOffsets.emplace_back(lazyName, static_cast<uint64_t>(lazyIt->second.compiledOffset));
+            }
+        }
+        nevaarize::profile::registerJitSymbols(
+            reinterpret_cast<uintptr_t>(lazyBase), buf.size(), profileOffsets);
     }
     registerPendingDiagnostics(reinterpret_cast<uintptr_t>(lazyBase), buf.size());
     currentEmitBase = initialBase;

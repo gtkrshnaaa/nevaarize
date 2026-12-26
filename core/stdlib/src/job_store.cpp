@@ -18,6 +18,15 @@ namespace stdlib {
 
 namespace {
 
+struct StoreTraceScope {
+    std::string span;
+    explicit StoreTraceScope(const char* name)
+        : span(HarnessRuntime::instance().traceStart(name)) {}
+    ~StoreTraceScope() {
+        if (!span.empty()) HarnessRuntime::instance().traceEnd(span, "ok");
+    }
+};
+
 size_t clampSize(size_t value, size_t low, size_t high) {
     if (value < low) return low;
     if (value > high) return high;
@@ -123,6 +132,7 @@ int64_t JobStore::init(const std::string& directory) {
 std::string JobStore::submit(const std::string& script,
                              const std::string& idempotencyKey,
                              int64_t timeoutMs) {
+    StoreTraceScope trace("job.submit");
     if (!initialized) return errorJson("not_initialized");
     auto& harness = HarnessRuntime::instance();
     if (!harness.hasCapability(CAP_FS_READ) || !harness.hasCapability(CAP_FS_WRITE)) {

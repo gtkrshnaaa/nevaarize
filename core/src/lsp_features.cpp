@@ -3,6 +3,7 @@
 #include "grammar.hpp"
 #include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
+#include "formatter.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -590,6 +591,11 @@ std::string buildCodeActionsResult(const std::string& source, const std::string&
                                    int64_t line, int64_t character) {
     (void)line;
     (void)character;
+    std::string actions;
+    auto appendAction = [&](const std::string& action) {
+        if (!actions.empty()) actions += ",";
+        actions += action;
+    };
     auto lines = splitSourceLines(source);
     for (size_t i = 0; i < lines.size(); ++i) {
         size_t pos = lines[i].find("functiontion");
@@ -598,11 +604,222 @@ std::string buildCodeActionsResult(const std::string& source, const std::string&
             rangeJson(static_cast<int64_t>(i), static_cast<int64_t>(pos),
                       static_cast<int64_t>(pos + 12)) +
             ",\"newText\":\"function\"}]}}";
-        return "[{\"title\":\"Replace 'functiontion' with 'function'\",\"kind\":\"quickfix\","
-               "\"diagnostics\":[],\"edit\":" + edit + "}]";
+        appendAction("{\"title\":\"Replace 'functiontion' with 'function'\",\"kind\":\"quickfix\","
+                     "\"diagnostics\":[],\"edit\":" + edit + "}");
+        break;
+    }
+    std::string formatted, formatError;
+    if (formatter::formatSource(source, formatted, formatError) && formatted != source) {
+        std::string endLine = "0";
+        std::string endChar = "0";
+        int64_t currentLine = 0;
+        size_t lastStart = 0;
+        for (size_t i = 0; i < source.size(); ++i) {
+            if (source[i] == '\n') {
+                ++currentLine;
+                lastStart = i + 1;
+            }
+        }
+        endLine = nevaarize::formatDecimal(currentLine);
+        endChar = nevaarize::formatDecimal(static_cast<int64_t>(source.size() - lastStart));
+        std::string edit = "{\"changes\":{" + jsonQuote(uri) + ":[{\"range\":" +
+            rangeJson(0, 0, 0) + ",\"newText\":" + jsonQuote(formatted) + "}]}}";
+        edit = "{\"changes\":{" + jsonQuote(uri) + ":[{\"range\":{\"start\":{\"line\":0,"
+            "\"character\":0},\"end\":{\"line\":" + endLine + ",\"character\":" + endChar +
+            "}},\"newText\":" + jsonQuote(formatted) + "}]}}";
+        appendAction("{\"title\":\"Format document\",\"kind\":\"source.format\","
+                     "\"diagnostics\":[],\"edit\":" + edit + "}");
+    }
+    return "[" + actions + "]";
+}
+
+namespace {
+
+std::string normalizePath(const std::string& path) {
+    std::vector<std::string> parts;
+    size_t pos = 0;
+    while (pos <= path.size()) {
+        size_t slash = path.find('/', pos);
+        std::string part = path.substr(pos, slash == std::string::npos ? std::string::npos : slash - pos);
+        if (part.empty() || part == ".") {
+        } else if (part == "..") {
+            if (!parts.empty()) parts.pop_back();
+        } else {
+            parts.push_back(part);
+        }
+        if (slash == std::string::npos) break;
+        pos = slash + 1;
+    }
+    std::string out = "/";
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (i > 0) out += "/";
+        out += parts[i];
+    }
+    return out;
+}
+
+std::string parentDirectory(const std::string& path) {
+    size_t slash = path.rfind('/');
+    return slash == std::string::npos || slash == 0 ? "/" : path.substr(0, slash);
+}
+
+std::vector<std::string> sortedDocumentUris(
+    const std::unordered_map<std::string, std::string>& documents) {
+    std::vector<std::string> uris;
+    uris.reserve(documents.size());
+    for (const auto& entry : documents) uris.push_back(entry.first);
+    std::sort(uris.begin(), uris.end());
+    return uris;
+}
+
+} // namespace
+
+std::string buildWorkspaceDefinitionResult(
+    const std::unordered_map<std::string, std::string>& documents,
+    const std::string& uri, int64_t line, int64_t character) {
+    auto current = documents.find(uri);
+    if (current == documents.end()) return "[]";
+    std::string word;
+    int64_t startColumn = 0, endColumn = 0;
+    if (!extractWordAt(current->second, line, character, word, startColumn, endColumn)) return "[]";
+    for (const std::string& candidateUri : sortedDocumentUris(documents)) {
+        const std::string& text = documents.at(candidateUri);
+        auto lines = splitSourceLines(text);
+        for (size_t i = 0; i < lines.size(); ++i) {
+            std::string kind;
+            std::string name = declarationName(lines[i], kind);
+            if (!name.empty() && name == word) {
+                size_t pos = lines[i].find(name);
+                return "[" + locationJson(candidateUri, static_cast<int64_t>(i),
+                                          static_cast<int64_t>(pos),
+                                          static_cast<int64_t>(pos + name.size())) + "]";
+            }
+            std::string trimmed = trimWhitespace(lines[i]);
+            if (trimmed.rfind(word + " =", 0) == 0) {
+                size_t pos = lines[i].find(word);
+                return "[" + locationJson(candidateUri, static_cast<int64_t>(i),
+                                          static_cast<int64_t>(pos),
+                                          static_cast<int64_t>(pos + word.size())) + "]";
+            }
+        }
     }
     return "[]";
 }
+
+std::string buildWorkspaceReferencesResult(
+    const std::unordered_map<std::string, std::string>& documents,
+    const std::string& uri, int64_t line, int64_t character) {
+    auto current = documents.find(uri);
+    if (current == documents.end()) return "[]";
+    std::string word;
+    int64_t startColumn = 0, endColumn = 0;
+    if (!extractWordAt(current->second, line, character, word, startColumn, endColumn)) return "[]";
+    std::string result = "[";
+    size_t count = 0;
+    for (const std::string& candidateUri : sortedDocumentUris(documents)) {
+        auto lines = splitSourceLines(documents.at(candidateUri));
+        for (size_t lineIndex = 0; lineIndex < lines.size(); ++lineIndex) {
+            const std::string& text = lines[lineIndex];
+            size_t pos = 0;
+            while (pos < text.size()) {
+                if (!isWordChar(text[pos])) { ++pos; continue; }
+                size_t end = pos;
+                while (end < text.size() && isWordChar(text[end])) ++end;
+                if (end - pos == word.size() && text.compare(pos, word.size(), word) == 0) {
+                    if (count >= 256) break;
+                    if (count > 0) result += ",";
+                    result += locationJson(candidateUri, static_cast<int64_t>(lineIndex),
+                                           static_cast<int64_t>(pos), static_cast<int64_t>(end));
+                    ++count;
+                }
+                pos = end;
+            }
+            if (count >= 256) break;
+        }
+        if (count >= 256) break;
+    }
+    result += "]";
+    return result;
+}
+
+std::string buildWorkspaceRenameResult(
+    const std::unordered_map<std::string, std::string>& documents,
+    const std::string& uri, int64_t line, int64_t character, const std::string& newName) {
+    if (!isIdentifier(newName)) return "null";
+    auto current = documents.find(uri);
+    if (current == documents.end()) return "null";
+    std::string word;
+    int64_t startColumn = 0, endColumn = 0;
+    if (!extractWordAt(current->second, line, character, word, startColumn, endColumn)) return "null";
+    std::string changes;
+    size_t total = 0;
+    for (const std::string& candidateUri : sortedDocumentUris(documents)) {
+        auto lines = splitSourceLines(documents.at(candidateUri));
+        std::string edits;
+        size_t editCount = 0;
+        for (size_t lineIndex = 0; lineIndex < lines.size(); ++lineIndex) {
+            const std::string& text = lines[lineIndex];
+            size_t pos = 0;
+            while (pos < text.size()) {
+                if (!isWordChar(text[pos])) { ++pos; continue; }
+                size_t end = pos;
+                while (end < text.size() && isWordChar(text[end])) ++end;
+                if (end - pos == word.size() && text.compare(pos, word.size(), word) == 0) {
+                    if (total >= 256) break;
+                    if (editCount > 0) edits += ",";
+                    edits += "{\"range\":" + rangeJson(static_cast<int64_t>(lineIndex),
+                                                       static_cast<int64_t>(pos),
+                                                       static_cast<int64_t>(end)) +
+                        ",\"newText\":" + jsonQuote(newName) + "}";
+                    ++editCount;
+                    ++total;
+                }
+                pos = end;
+            }
+            if (total >= 256) break;
+        }
+        if (editCount > 0) {
+            if (!changes.empty()) changes += ",";
+            changes += jsonQuote(candidateUri) + ":[" + edits + "]";
+        }
+        if (total >= 256) break;
+    }
+    if (total == 0) return "null";
+    return "{\"changes\":{" + changes + "}}";
+}
+
+std::string buildDocumentLinksResult(const std::string& source, const std::string& uri) {
+    std::string documentPath = localPathFromUri(uri);
+    if (documentPath == "<lsp>") return "[]";
+    std::string baseDir = parentDirectory(documentPath);
+    auto lines = splitSourceLines(source);
+    std::string result = "[";
+    size_t count = 0;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        std::string trimmed = trimWhitespace(lines[i]);
+        if (trimmed.rfind("import \"", 0) != 0) continue;
+        size_t firstQuote = lines[i].find('"');
+        if (firstQuote == std::string::npos) continue;
+        size_t secondQuote = lines[i].find('"', firstQuote + 1);
+        if (secondQuote == std::string::npos || secondQuote - firstQuote <= 1 ||
+            secondQuote - firstQuote > 512) continue;
+        std::string target = lines[i].substr(firstQuote + 1, secondQuote - firstQuote - 1);
+        if (target.find('\0') != std::string::npos) continue;
+        std::string joined = target.rfind('/', 0) == 0 ? target : baseDir + "/" + target;
+        std::string normalized = normalizePath(joined);
+        if (baseDir != "/" && normalized.compare(0, baseDir.size(), baseDir) != 0) continue;
+        if (count >= 64) break;
+        if (count > 0) result += ",";
+        result += "{\"range\":" + rangeJson(static_cast<int64_t>(i),
+                                            static_cast<int64_t>(firstQuote),
+                                            static_cast<int64_t>(secondQuote + 1)) +
+            ",\"target\":" + jsonQuote("file://" + normalized) + "}";
+        ++count;
+    }
+    result += "]";
+    return result;
+}
+
 
 } // namespace lsp
 } // namespace nevaarize

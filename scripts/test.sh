@@ -258,7 +258,7 @@ case "$MODE" in
     build-fuzz)
         echo "[*] Compiling libFuzzer targets in sandbox..."
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} fuzz"
-        echo "[OK] Fuzz targets built (bin/nevaarize-fuzz-frontend, bin/nevaarize-fuzz-jit, bin/nevaarize-fuzz-json)."
+        echo "[OK] Fuzz targets built (bin/nevaarize-fuzz-frontend, bin/nevaarize-fuzz-jit, bin/nevaarize-fuzz-json, bin/nevaarize-fuzz-protocols)."
         ;;
 
     run)
@@ -352,12 +352,12 @@ case "$MODE" in
         ;;
 
     debug-tooling)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/tooling/run_debug_tooling_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/tooling/run_debug_tooling_tests.py --bin ./bin/nevaarize && python3 tests/tooling/run_debug_production_tests.py --bin ./bin/nevaarize"
         echo "[OK] Debug tooling suite passed."
         ;;
 
     platform)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_store_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_crypto_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_store_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_observability_tests.py --bin ./bin/nevaarize"
         SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "python3 tests/platform/run_sandbox_linux_tests.py --bin ./bin/nevaarize"
         echo "[OK] Platform transport, storage, and sandbox tests passed."
         ;;
@@ -388,7 +388,7 @@ case "$MODE" in
         ;;
 
     benchmarks)
-        run_sandbox bash -c "python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 benchmarks/runners/run_matrix.py --rounds ${BENCH_ROUNDS:-3} && python3 tests/benchmarks/run_randomized_conformance.py"
+        run_sandbox bash -c "python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py && python3 benchmarks/runners/run_matrix.py --rounds ${BENCH_ROUNDS:-101} && python3 benchmarks/runners/gate_matrix.py --current benchmarks/results/latest/results.json --baseline benchmarks/results/g002-final/results.json --min-rounds ${BENCH_ROUNDS:-101} --report benchmarks/results/latest/gate.json && python3 tests/benchmarks/run_randomized_conformance.py"
         echo "[OK] Cross-language benchmark matrix passed."
         ;;
 
@@ -433,7 +433,7 @@ case "$MODE" in
         ;;
 
     lsp)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize && python3 tests/lsp/run_lsp_production_tests.py --bin ./bin/nevaarize"
         echo "[OK] Language Server Protocol verification passed."
         ;;
 
@@ -504,7 +504,7 @@ case "$MODE" in
 
     fuzz)
         SECONDS_PER_TARGET="${2:-15}"
-        run_sandbox bash -c "mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json && make -j\${BUILD_JOBS} fuzz && ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=${SECONDS_PER_TARGET} -max_len=65536"
+        run_sandbox bash -c "mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json tests/fuzz/corpus_protocols && make -j\${BUILD_JOBS} fuzz && ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=${SECONDS_PER_TARGET} -max_len=4096 && ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=${SECONDS_PER_TARGET} -max_len=65536 && ./bin/nevaarize-fuzz-protocols tests/fuzz/corpus_protocols -max_total_time=${SECONDS_PER_TARGET} -max_len=8192"
         ;;
 
     quarantine)
@@ -563,7 +563,7 @@ case "$MODE" in
         echo "[*] Running complete multi-layer Nevaarize verification pipeline..."
         run_sandbox bash -c "
             set -euo pipefail
-            mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json
+            mkdir -p build/tmp tests/fuzz/corpus_frontend tests/fuzz/corpus_jit tests/fuzz/corpus_json tests/fuzz/corpus_protocols
             python3 scripts/check_dependencies.py --source-only
             python3 tests/policy/test_dependency_guard.py
             for target in release debug stress-gc asan ubsan tsan fuzz invariants; do
@@ -618,6 +618,7 @@ case "$MODE" in
             ./bin/nevaarize-fuzz-frontend tests/fuzz/corpus_frontend -max_total_time=30 -max_len=4096 -seed=2026
             ./bin/nevaarize-fuzz-jit tests/fuzz/corpus_jit -max_total_time=30 -max_len=4096 -seed=2026
             ./bin/nevaarize-fuzz-json tests/fuzz/corpus_json -max_total_time=30 -max_len=65536 -seed=2026
+            ./bin/nevaarize-fuzz-protocols tests/fuzz/corpus_protocols -max_total_time=30 -max_len=8192 -seed=2026
             if command -v valgrind >/dev/null 2>&1; then
                 valgrind --leak-check=full --error-exitcode=1 ./bin/nevaarize-debug tests/torture/memory_gc_torture.nva
             else
@@ -669,7 +670,7 @@ case "$MODE" in
         echo "  hygiene               Scan repository text for non-English prose, em dashes, and emoji-like code points"
         echo "  goals                 Audit persistent goals metadata, timelines, evidence, and INDEX parity"
         echo "  benchmarks-audit      Audit G001 catalog schema, coverage, applicability, and runner parser tests"
-        echo "  benchmarks            Run full G001 300+ category cross-language benchmark matrix and publish results"
+        echo "  benchmarks            Run controlled 101-round G001 matrix, regression gate, and publish results"
         echo "  installer             Run curl installer archive build, install, smoke, and docs checks"
         echo "  backlog               Run reconciled 245-case algorithm backlog audit"
         echo "  sandbox               Run monotonic capability and process sandbox contract checks"

@@ -8,6 +8,7 @@ import (
     "crypto/tls"
     "crypto/x509"
     "crypto/x509/pkix"
+    "encoding/asn1"
     "encoding/pem"
     "fmt"
     "math/big"
@@ -62,6 +63,40 @@ func generate(dir string) {
     writePem(dir+"/ca.pem", "CERTIFICATE", caDer)
     writePem(dir+"/server.pem", "CERTIFICATE", serverDer)
     writePem(dir+"/server.key", "PRIVATE KEY", serverKeyDer)
+    must(os.WriteFile(dir+"/ca.der", caDer, 0600))
+    must(os.WriteFile(dir+"/leaf.der", serverDer, 0600))
+
+    expiredTpl := *serverTpl
+    expiredTpl.SerialNumber = big.NewInt(3)
+    expiredTpl.NotBefore = now.Add(-48 * time.Hour)
+    expiredTpl.NotAfter = now.Add(-24 * time.Hour)
+    expiredDer, err := x509.CreateCertificate(rand.Reader, &expiredTpl, caTpl, &serverKey.PublicKey, caKey)
+    must(err)
+    must(os.WriteFile(dir+"/expired.der", expiredDer, 0600))
+
+    wrongTpl := *serverTpl
+    wrongTpl.SerialNumber = big.NewInt(4)
+    wrongTpl.Subject = pkix.Name{CommonName: "other.example"}
+    wrongTpl.DNSNames = []string{"other.example"}
+    wrongDer, err := x509.CreateCertificate(rand.Reader, &wrongTpl, caTpl, &serverKey.PublicKey, caKey)
+    must(err)
+    must(os.WriteFile(dir+"/wronghost.der", wrongDer, 0600))
+
+    criticalTpl := *serverTpl
+    criticalTpl.SerialNumber = big.NewInt(5)
+    criticalTpl.ExtraExtensions = []pkix.Extension{{
+        Id:       asn1.ObjectIdentifier{1, 2, 3, 4, 5},
+        Critical: true,
+        Value:    []byte{0x05, 0x00},
+    }}
+    criticalDer, err := x509.CreateCertificate(rand.Reader, &criticalTpl, caTpl, &serverKey.PublicKey, caKey)
+    must(err)
+    must(os.WriteFile(dir+"/critical.der", criticalDer, 0600))
+
+    badSig := append([]byte(nil), serverDer...)
+    badSig[len(badSig)-1] ^= 0x01
+    must(os.WriteFile(dir+"/badsig.der", badSig, 0600))
+    must(os.WriteFile(dir+"/malformed.der", []byte{0x30, 0x82, 0x01, 0x00, 0x02, 0x01, 0x00, 0x30}, 0600))
     fmt.Println("generated")
 }
 

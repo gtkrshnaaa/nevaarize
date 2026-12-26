@@ -1,4 +1,5 @@
 #include "http_client.hpp"
+#include "harness.hpp"
 #include "http_client_pool.hpp"
 #include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
@@ -679,6 +680,7 @@ HTTPClientResponse httpClientRequest(
     request += parsed.hostHeader;
     request += "\r\n";
     bool hasContentType = false;
+    bool hasTraceparent = false;
     for (const auto& [name, value] : headers) {
         if (!isValidToken(name) || hasInvalidHeaderValue(value)) {
             response.error = "Invalid HTTP request header";
@@ -690,10 +692,19 @@ HTTPClientResponse httpClientRequest(
             continue;
         }
         if (lowerName == "content-type") hasContentType = true;
+        if (lowerName == "traceparent") hasTraceparent = true;
         request += name;
         request += ": ";
         request += value;
         request += "\r\n";
+    }
+    if (!hasTraceparent) {
+        std::string traceparent = nevaarize::stdlib::HarnessRuntime::instance().traceCurrent();
+        if (!traceparent.empty()) {
+            request += "Traceparent: ";
+            request += traceparent;
+            request += "\r\n";
+        }
     }
     bool methodHasBody = requestMethod == "POST" || requestMethod == "PUT" ||
                          requestMethod == "PATCH" || !body.empty();

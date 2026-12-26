@@ -411,6 +411,7 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
     job->state = "running";
     job->startedAt = std::chrono::steady_clock::now();
     job->hasStartedAt = true;
+    job->traceSpan = HarnessRuntime::instance().traceStart("orchestrator.job");
     totalStarted.fetch_add(1, std::memory_order_relaxed);
     return 1;
 }
