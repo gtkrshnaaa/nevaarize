@@ -422,6 +422,44 @@
                                 while (slots.size() < 2) padSlotZero(slots);
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_parse_multipart), slots, 5);
                             }
+                            if (memberName == "TlsConnect" || memberName == "tlsConnect") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 5) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_connect), slots, 0);
+                            }
+                            if (memberName == "TlsListen" || memberName == "tlsListen") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 5) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_listen), slots, 0);
+                            }
+                            if (memberName == "TlsAccept" || memberName == "tlsAccept") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_accept), slots, 0);
+                            }
+                            if (memberName == "TlsRead" || memberName == "tlsRead") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_read), slots, 4);
+                            }
+                            if (memberName == "TlsWrite" || memberName == "tlsWrite") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_write), slots, 0);
+                            }
+                            if (memberName == "TlsClose" || memberName == "tlsClose") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_close), slots, 0);
+                            }
+                            if (memberName == "TlsAlpn" || memberName == "tlsAlpn") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_alpn), slots, 4);
+                            }
+                            if (memberName == "TlsLastError" || memberName == "tlsLastError") {
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_last_error), {}, 4);
+                            }
                         }
 
                         if (moduleName == "regex") {

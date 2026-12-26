@@ -1,5 +1,8 @@
 #include "jit_internal.hpp"
 #include "crypto.hpp"
+#include "crypto_asymmetric.hpp"
+#include <ctime>
+#include <vector>
 
 #include <stdexcept>
 #include <string>
@@ -284,4 +287,105 @@ extern "C" void* jit_crypto_base64url_decode(void* textPtr) {
     if (invalid) jit_raise_runtime_error("Invalid base64url input");
     if (!result) jit_raise_runtime_error("Out of memory while allocating crypto result");
     return result;
+}
+
+extern "C" void* jit_crypto_x25519_public(void* privateKeyPtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::x25519PublicKey(cryptoBridgeString(privateKeyPtr));
+    });
+}
+
+extern "C" void* jit_crypto_x25519_shared(void* privateKeyPtr, void* peerPtr) {
+    JITExecutionGuard guard;
+    void* result = nullptr;
+    char error[160];
+    error[0] = '\0';
+    try {
+        std::string shared = nevaarize::stdlib::x25519SharedSecret(
+            cryptoBridgeString(privateKeyPtr), cryptoBridgeString(peerPtr));
+        bool allZero = true;
+        for (unsigned char c : shared) {
+            if (c != 0) {
+                allZero = false;
+                break;
+            }
+        }
+        if (allZero) {
+            cryptoCopyError(error, sizeof(error), "X25519 shared secret is all zero");
+        } else {
+            result = jit_try_alloc_string_copy(shared.data(), shared.size());
+        }
+    } catch (const std::exception& e) {
+        cryptoCopyError(error, sizeof(error), e.what());
+    } catch (...) {
+        cryptoCopyError(error, sizeof(error), "Crypto runtime error");
+    }
+    if (error[0]) jit_raise_runtime_error(error);
+    return result;
+}
+
+extern "C" void* jit_crypto_p256_public(void* privateKeyPtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::p256PublicKey(cryptoBridgeString(privateKeyPtr));
+    });
+}
+
+extern "C" void* jit_crypto_p256_sign(void* privateKeyPtr, void* messagePtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::p256Sign(
+            cryptoBridgeString(privateKeyPtr), cryptoBridgeString(messagePtr));
+    });
+}
+
+extern "C" int64_t jit_crypto_p256_verify(void* publicKeyPtr, void* messagePtr, void* signaturePtr) {
+    JITExecutionGuard guard;
+    try {
+        return nevaarize::stdlib::p256Verify(cryptoBridgeString(publicKeyPtr),
+            cryptoBridgeString(messagePtr), cryptoBridgeString(signaturePtr)) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
+extern "C" void* jit_crypto_ed25519_public(void* seedPtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::ed25519PublicKey(cryptoBridgeString(seedPtr));
+    });
+}
+
+extern "C" void* jit_crypto_ed25519_sign(void* seedPtr, void* messagePtr) {
+    JITExecutionGuard guard;
+    return cryptoBridgeInvoke([&]() {
+        return nevaarize::stdlib::ed25519Sign(
+            cryptoBridgeString(seedPtr), cryptoBridgeString(messagePtr));
+    });
+}
+
+extern "C" int64_t jit_crypto_ed25519_verify(void* publicKeyPtr, void* messagePtr, void* signaturePtr) {
+    JITExecutionGuard guard;
+    try {
+        return nevaarize::stdlib::ed25519Verify(cryptoBridgeString(publicKeyPtr),
+            cryptoBridgeString(messagePtr), cryptoBridgeString(signaturePtr)) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
+extern "C" int64_t jit_crypto_x509_verify(void* leafPtr, void* rootPtr, void* hostnamePtr,
+                                           int64_t unixTime) {
+    JITExecutionGuard guard;
+    try {
+        std::vector<std::string> chain{cryptoBridgeString(leafPtr)};
+        std::vector<std::string> roots{cryptoBridgeString(rootPtr)};
+        std::string error;
+        int64_t now = unixTime > 0 ? unixTime : static_cast<int64_t>(std::time(nullptr));
+        return nevaarize::stdlib::x509VerifyChain(chain, roots,
+            cryptoBridgeString(hostnamePtr), now, error) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
 }

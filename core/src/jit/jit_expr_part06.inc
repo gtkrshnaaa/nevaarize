@@ -599,6 +599,15 @@
                             else if (lowerName == "base64decode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64_decode); requiredArgs = 1; }
                             else if (lowerName == "base64urlencode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64url_encode); requiredArgs = 1; }
                             else if (lowerName == "base64urldecode") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_base64url_decode); requiredArgs = 1; }
+                            else if (lowerName == "x25519public") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_x25519_public); requiredArgs = 1; }
+                            else if (lowerName == "x25519shared") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_x25519_shared); requiredArgs = 2; }
+                            else if (lowerName == "p256public") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_p256_public); requiredArgs = 1; }
+                            else if (lowerName == "p256sign") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_p256_sign); requiredArgs = 2; }
+                            else if (lowerName == "p256verify") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_p256_verify); requiredArgs = 3; retType = 0; }
+                            else if (lowerName == "ed25519public") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_ed25519_public); requiredArgs = 1; }
+                            else if (lowerName == "ed25519sign") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_ed25519_sign); requiredArgs = 2; }
+                            else if (lowerName == "ed25519verify") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_ed25519_verify); requiredArgs = 3; retType = 0; }
+                            else if (lowerName == "x509verify") { fnPtr = reinterpret_cast<uint64_t>(jit_crypto_x509_verify); requiredArgs = 4; retType = 0; }
                             else {
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'crypto'");
                             }

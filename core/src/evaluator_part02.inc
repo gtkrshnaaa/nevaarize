@@ -680,6 +680,42 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
                 }
                 return Value::fromString(std::move(out));
             }
+            if (lowerMethod == "x25519public") {
+                return Value::fromString(nevaarize::stdlib::x25519PublicKey(argBytes(0)));
+            }
+            if (lowerMethod == "x25519shared") {
+                std::string shared = nevaarize::stdlib::x25519SharedSecret(argBytes(0), argBytes(1));
+                bool allZero = true;
+                for (unsigned char c : shared) if (c != 0) { allZero = false; break; }
+                if (allZero) throw RuntimeError("X25519 shared secret is all zero");
+                return Value::fromString(std::move(shared));
+            }
+            if (lowerMethod == "p256public") {
+                return Value::fromString(nevaarize::stdlib::p256PublicKey(argBytes(0)));
+            }
+            if (lowerMethod == "p256sign") {
+                return Value::fromString(nevaarize::stdlib::p256Sign(argBytes(0), argBytes(1)));
+            }
+            if (lowerMethod == "p256verify") {
+                return Value::fromInt(nevaarize::stdlib::p256Verify(argBytes(0), argBytes(1), argBytes(2)) ? 1 : 0);
+            }
+            if (lowerMethod == "ed25519public") {
+                return Value::fromString(nevaarize::stdlib::ed25519PublicKey(argBytes(0)));
+            }
+            if (lowerMethod == "ed25519sign") {
+                return Value::fromString(nevaarize::stdlib::ed25519Sign(argBytes(0), argBytes(1)));
+            }
+            if (lowerMethod == "ed25519verify") {
+                return Value::fromInt(nevaarize::stdlib::ed25519Verify(argBytes(0), argBytes(1), argBytes(2)) ? 1 : 0);
+            }
+            if (lowerMethod == "x509verify") {
+                std::vector<std::string> chain{argBytes(0)};
+                std::vector<std::string> roots{argBytes(1)};
+                std::string error;
+                int64_t now = argInt(3) > 0 ? argInt(3) : static_cast<int64_t>(std::time(nullptr));
+                return Value::fromInt(nevaarize::stdlib::x509VerifyChain(
+                    chain, roots, argString(2), now, error) ? 1 : 0);
+            }
         } catch (const std::exception& e) {
             throw RuntimeError(e.what());
         }

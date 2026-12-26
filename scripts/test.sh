@@ -353,6 +353,11 @@ case "$MODE" in
         echo "[OK] Debug tooling suite passed."
         ;;
 
+    platform)
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize"
+        echo "[OK] Platform transport and storage tests passed."
+        ;;
+
     orchestrator)
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/orchestrator/run_orchestrator_tests.py --bin ./bin/nevaarize"
         echo "[OK] Orchestrator stdlib verification passed."

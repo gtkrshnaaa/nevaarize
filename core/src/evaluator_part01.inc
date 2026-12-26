@@ -37,12 +37,14 @@
 #include "regex_engine.hpp"
 #include "simd.hpp"
 #include "crypto.hpp"
+#include "crypto_asymmetric.hpp"
 #include "path_util.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
 #include <limits>
 #if defined(__linux__)
 #include <pthread.h>

@@ -86,7 +86,9 @@ void GrammarChecker::initBuiltins() {
         "server", "unixserver", "route", "use", "next", "listen", "listenasync",
         "serve", "stop", "port", "response", "request", "stats", "get", "post",
         "parse", "stringify", "streamstart", "streamwrite", "streamevent",
-        "streamend", "cookieparse", "cookieserialize", "parsemultipart"
+        "streamend", "cookieparse", "cookieserialize", "parsemultipart",
+        "tlsconnect", "tlslisten", "tlsaccept", "tlsread", "tlswrite", "tlsclose",
+        "tlsalpn", "tlslasterror"
     });
     addMethods("csv", {
         "parsecsv", "parsecsvstring", "writecsv", "writefile", "savecsv"
@@ -120,7 +122,9 @@ void GrammarChecker::initBuiltins() {
         "pbkdf2hmacsha512hex", "hkdfsha256", "constanttimeequal",
         "chacha20poly1305encrypt", "chacha20poly1305decrypt",
         "hexencode", "hexdecode", "base64encode", "base64decode",
-        "base64urlencode", "base64urldecode"
+        "base64urlencode", "base64urldecode", "x25519public", "x25519shared",
+        "p256public", "p256sign", "p256verify", "ed25519public", "ed25519sign",
+        "ed25519verify", "x509verify"
     });
     addMethods("harness", {
         "readline", "eof", "lastlinetruncated", "writeline", "write", "flush",
