@@ -600,10 +600,20 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
     bool keepAlive = keepAliveMaxRequests_ != 0 && head.keepAlive && running_.load() &&
                      conn.requestsServed + 1 < keepAliveMaxRequests_;
     bool streamedResponse = false;
+    auto markRequestCompleted = [&]() {
+        if (activeWorkerCounters_) {
+            WorkerCounters* counters = activeWorkerCounters_;
+            counters->completed.store(counters->completed.load(std::memory_order_relaxed) + 1,
+                                      std::memory_order_relaxed);
+        } else {
+            fallbackCompletedRequests_.fetch_add(1);
+        }
+    };
 
     if (route.staticKeepAliveResponse) {
         const std::string& staticResponse = keepAlive
             ? *route.staticKeepAliveResponse : *route.staticCloseResponse;
+        markRequestCompleted();
         if (!sendResponse(clientSocket, staticResponse, writeTimeoutMs_)) {
             return 0;
         }
@@ -667,17 +677,13 @@ int HTTPServer::handleClientRequest(ClientConnection& conn) {
                 if (responseSize != 0) break;
                 responseBuffer.ensure(responseBuffer.capacity * 2);
             }
+            markRequestCompleted();
             if (!sendResponseRaw(clientSocket, responseBuffer.data, responseSize, writeTimeoutMs_)) {
                 return 0;
             }
+        } else {
+            markRequestCompleted();
         }
-    }
-    if (activeWorkerCounters_) {
-        WorkerCounters* counters = activeWorkerCounters_;
-        counters->completed.store(counters->completed.load(std::memory_order_relaxed) + 1,
-                                  std::memory_order_relaxed);
-    } else {
-        fallbackCompletedRequests_.fetch_add(1);
     }
     conn.requestsServed++;
     if (streamedResponse || !keepAlive) return 0;
