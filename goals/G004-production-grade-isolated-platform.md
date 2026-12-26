@@ -1,13 +1,13 @@
 ---
 id: G004
 title: Make Nevaarize a production-grade isolated platform
-status: planned
+status: active
 priority: critical
 created_at: 2026-12-25T11:27:51+00:00
 achieved_at: null
 last_verified_at: null
 verify: "./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks"
-task: null
+task: 222
 ---
 
 # [Goal G004] Make Nevaarize a Production-Grade Isolated Platform
@@ -187,3 +187,4 @@ The eventual achieved goal must record:
 ## Timeline
 
 - 2026-12-25T11:27:51+00:00: goal created and registered in planned status with the production platform scope, baseline contract, implementation phases, completion criteria, retained boundaries, and planned task map.
+- 2026-12-26T11:02:30+00:00: goal activated for implementation under task 222, starting with controlled baseline reproduction, benchmark harness hardening, and the G004 gaps and task map.
