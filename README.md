@@ -33,7 +33,7 @@ The repository includes a production-shaped reference harness at [`services/jobA
 - Authenticated `/v1/jobs` API with `POST`, list, detail, cancel, idempotency keys, request IDs, stable JSON error envelopes, `429` overload backpressure, and graceful shutdown.
 - Durable per-job files with atomic `fsync`+rename persistence, restart recovery for queued jobs, and interrupted-running-job failure classification.
 - User scripts run in child processes with capability mask `0` by default, scrubbed environments, `PR_SET_NO_NEW_PRIVS`, rlimits, and process-group cancellation.
-- Public `/healthz` and `/readyz`, authenticated `/metrics`, and TLS termination at a reverse proxy boundary.
+- Public `/healthz` and `/readyz`, authenticated `/metrics`, W3C traceparent tracing, structured metrics, and native TLS 1.3 or reverse-proxy termination.
 
 Read the complete architecture, API contract, configuration, deployment, and security tutorial in [docs/PRODUCT_HARNESS.md](docs/PRODUCT_HARNESS.md).
 
@@ -266,7 +266,7 @@ Production backend primitives include `sync.rwlock*` and `sync.waitGroup*` coord
 
 Capability bits gate native operations: `1` filesystem read, `2` filesystem write, `4` network, and `8` environment. `NEVAARIZE_CAPABILITY_MASK` selects the startup mask, and `harness.setCapabilities(mask)` is monotonic: it can only clear bits and never re-enables dropped capabilities. `orchestrator.setCapabilities(handle, mask)` assigns each child job an effective mask that is a subset of the parent mask. Child processes receive scrubbed environments with safe allowlist variables plus explicit overrides, set `PR_SET_NO_NEW_PRIVS`, disable core dumps, drop dumpability, close extra descriptors, and apply bounded CPU, memory, file-size, file-descriptor, and process limits. Denied operations fail closed with documented sentinel values.
 
-The process sandbox is an in-process hardening layer; production deployments still place the service in a systemd or container boundary with cgroups and Linux namespaces for user, mount, PID, and network isolation.
+The default process sandbox is an in-process hardening layer. Set `NEVAARIZE_ORCHESTRATOR_SANDBOX=1` to require new Linux user, mount, PID, network, UTS, IPC, and cgroup namespaces, a minimal read-only pivot root filesystem with tmpfs scratch, and seccomp-BPF syscall filtering. Production deployments still layer systemd or container isolation for defense in depth.
 
 Capacity defaults are derived in realtime by a shared resource budget. Containers with finite cgroup memory or CPU limits use cgroup v2/v1 metrics and ignore host `/proc/meminfo`; host installs and uncapped containers use `MemAvailable` plus optional Linux PSI pressure signals. The snapshot refreshes every 500 ms by default, shrinks quickly under pressure, restores capacity smoothly when headroom returns, keeps the last valid limits on probe failure, and reports stale state. Explicit environment variables override derived defaults, `0` keeps its documented unlimited or disabled meaning, and `NEVAARIZE_SMART_LIMITS=0` restores legacy static defaults.
 
@@ -403,9 +403,9 @@ Detailed internals: [JIT architecture](docs/internals/jit-architecture.md), [run
 - Capability bits are monotonic: startup `NEVAARIZE_CAPABILITY_MASK` sets the ceiling, `harness.setCapabilities` can only drop bits, and `orchestrator.setCapabilities` assigns per-job child masks that cannot exceed the parent mask.
 - Child processes run with scrubbed environments, `PR_SET_NO_NEW_PRIVS`, zero core dumps, `umask 077`, bounded CPU/memory/file-size/file-descriptor/process rlimits, closed extra descriptors, and process-group timeout kills. Parent secrets are not inherited unless explicitly passed through `orchestrator.setEnv`.
 - Resource limits fail closed with deterministic errors or policy return values rather than undefined behavior.
-- The HTTP server and client do not implement TLS. Terminate TLS at an audited reverse proxy and keep listeners on `127.0.0.1` when co-located; outbound HTTPS URLs are rejected by the client.
+- Native TLS 1.3, HTTP/2 frame helpers, and RFC 6455 WebSocket transport are available for controlled in-tree services. HTTP/3/QUIC and external SQL/cache/queue wire protocols remain reverse-proxy or sidecar boundaries; keep listeners on `127.0.0.1` when co-located with a proxy.
 - The orchestrator supervises child process groups with capability checks, per-job masks, environment scrubbing, `/dev/null` stdin, bounded output capture, timeouts, graceful cancellation escalation, and explicit health/status maps. The runtime hardening contract is layered inside an outer systemd or container boundary with cgroups v2 and Linux namespaces for stronger isolation.
-- Run untrusted scripts inside the Docker sandbox via `./scripts/test.sh run` or dedicated test commands.
+- Run untrusted scripts through the opt-in OS sandbox (`NEVAARIZE_ORCHESTRATOR_SANDBOX=1`), the durable job API, or dedicated Docker test commands. Native Ed25519 release signing uses `NEVAARIZE_RELEASE_SEED_HEX` and offline verification through `scripts/verify_release.py`.
 
 See the canonical [security model and deployment boundaries](docs/SECURITY.md), [production backend guide](docs/internals/backend-guide.md), [docs/stdlib/orchestrator.md](docs/stdlib/orchestrator.md), and `nevaarize docs security`.
 

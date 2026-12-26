@@ -595,8 +595,15 @@ case "$MODE" in
             python3 tests/resources/run_resource_budget_tests.py --bin ./bin/nevaarize
             python3 tests/performance/run_benchmark_tests.py --bin ./bin/nevaarize
             python3 tests/packaging/run_package_tests.py
+            python3 tests/platform/run_crypto_tests.py --bin ./bin/nevaarize
+            python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize
+            python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize
+            python3 tests/platform/run_store_tests.py --bin ./bin/nevaarize
+            python3 tests/platform/run_observability_tests.py --bin ./bin/nevaarize
             python3 tests/lsp/run_lsp_tests.py --bin ./bin/nevaarize
             python3 tests/lsp/run_lsp_extended_tests.py --bin ./bin/nevaarize
+            python3 tests/lsp/run_lsp_production_tests.py --bin ./bin/nevaarize
+            python3 tests/tooling/run_debug_production_tests.py --bin ./bin/nevaarize
             python3 tests/product/run_job_api_tests.py --bin ./bin/nevaarize
             python3 tests/adequacy/run_adequacy.py
             python3 tests/invariants/audit_source_size.py
@@ -629,6 +636,8 @@ case "$MODE" in
             python3 tests/adversarial/run_examples_stress_gc.py --bin ./bin/nevaarize-ubsan --jobs 2 --timeout 90
             bash examples/runExamples.sh
         "
+        echo "[*] Running Linux namespace, seccomp, rootfs, and cgroup sandbox gate..."
+        SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "python3 tests/platform/run_sandbox_linux_tests.py --bin ./bin/nevaarize"
         echo "[*] Running ThreadSanitizer concurrency gate..."
         SANDBOX_SECCOMP_UNCONFINED=1 run_sandbox bash -c "python3 tests/concurrency/run_tsan.py --bin ./bin/nevaarize-tsan"
         echo "[OK] Full verification pipeline passed."
