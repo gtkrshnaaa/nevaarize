@@ -249,6 +249,8 @@ extern "C" void jit_unhandled_exception() {
     }
     if (jit_recovery_available) {
         g_jitRecoveredExceptionMessage = message;
+        std::string().swap(message);
+        std::string().swap(unhandledExceptionValue);
         siglongjmp(jit_recovery_env, 2);
     }
     throw std::runtime_error(message);
