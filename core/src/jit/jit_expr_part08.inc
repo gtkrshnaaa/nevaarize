@@ -460,6 +460,72 @@
                             if (memberName == "TlsLastError" || memberName == "tlsLastError") {
                                 return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_tls_last_error), {}, 4);
                             }
+                            if (memberName == "H2Get" || memberName == "h2Get") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 3) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_h2_get), slots, 4);
+                            }
+                            if (memberName == "H2Serve" || memberName == "h2Serve") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 6) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_h2_serve), slots, 0);
+                            }
+                            if (memberName == "H2LastError" || memberName == "h2LastError") {
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_h2_last_error), {}, 4);
+                            }
+                            if (memberName == "WsClient" || memberName == "wsClient") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 4) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_client), slots, 0);
+                            }
+                            if (memberName == "WsListen" || memberName == "wsListen") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 3) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_listen), slots, 0);
+                            }
+                            if (memberName == "WsAccept" || memberName == "wsAccept") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_accept), slots, 0);
+                            }
+                            if (memberName == "WsSend" || memberName == "wsSend") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_send), slots, 0);
+                            }
+                            if (memberName == "WsSendBinary" || memberName == "wsSendBinary") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_send_binary), slots, 0);
+                            }
+                            if (memberName == "WsRecv" || memberName == "wsRecv") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_recv), slots, 4);
+                            }
+                            if (memberName == "WsPing" || memberName == "wsPing") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_ping), slots, 0);
+                            }
+                            if (memberName == "WsClose" || memberName == "wsClose") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 3) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_close), slots, 0);
+                            }
+                            if (memberName == "WsCloseHandle" || memberName == "wsCloseHandle") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_close_handle), slots, 0);
+                            }
+                            if (memberName == "WsLastOpcode" || memberName == "wsLastOpcode") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_last_opcode), slots, 0);
+                            }
+                            if (memberName == "WsLastError" || memberName == "wsLastError") {
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_http_ws_last_error), {}, 4);
+                            }
                         }
 
                         if (moduleName == "regex") {
