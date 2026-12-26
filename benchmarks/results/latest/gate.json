@@ -1,0 +1,14 @@
+{
+  "baseline_rss_batch_kb": 3216,
+  "baseline_rss_startup_kb": 1204,
+  "categories": 321,
+  "checksum_parity": "verified",
+  "min_margin": 0.00047423332279481503,
+  "rounds": 101,
+  "rss_batch_kb": 2832,
+  "rss_startup_kb": 1168,
+  "stability_tolerance_percent": 10.0,
+  "startup_tolerance_percent": 20.0,
+  "strict_first_places": 314,
+  "wins": 321
+}

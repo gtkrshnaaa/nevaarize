@@ -1,9 +1,9 @@
 # G001 Cross-Language Benchmark Matrix Summary
 
-- Generated: 2026-12-23T02:49:23Z
+- Generated: 2026-12-26T21:14:34Z
 - Categories: 321 across 16 domains
 - Targets: nevaarize, c, cpp, rust, zig, go, luajit, php, node
-- Rounds per measurement: 3 (warmup plus median across rotating target order)
+- Rounds per measurement: 101 (warmup plus median across rotating target order)
 - Measured applicable pairs: 2849
 - Declared not_applicable pairs with explicit reasons: 40
 - Checksum parity: verified for every applicable pair across all targets and rounds
@@ -44,6 +44,20 @@
 | php | 316 | 5 |
 | node | 316 | 5 |
 
+## Peak Resident Memory
+
+| Target | Batch Peak RSS (KiB median) | Startup Peak RSS (KiB) |
+|:---|---:|---:|
+| nevaarize | 2832 | 1168 |
+| c | 3580 | 1920 |
+| cpp | 5148 | 3968 |
+| rust | 4444 | 2304 |
+| zig | 3244 | 1408 |
+| go | 8192 | 2432 |
+| luajit | 11588 | 2944 |
+| php | 27456 | 23552 |
+| node | 78036 | 58580 |
+
 ## Methodology
 
 - Every applicable target reads the same deterministic workload requests and emits
@@ -52,7 +66,10 @@
   rejects warmup/run checksum disagreement, and verifies final-state invariants.
 - The runner repeats rounds with rotated target order and takes the median timing.
 - External runtime probes measure complete target process startup and noop checksum
-  execution wall time in milliseconds; the median of rounds is reported.
+  execution wall time in milliseconds; each round takes the median of nine probe
+  processes and the median across rounds is reported.
+- Startup peak RSS is measured directly from three target processes with the same CPU
+  affinity and no wrapper process, and the median is reported.
 - Any checksum mismatch, missing result, malformed line, or non-zero target exit fails
   the runner and prevents publication of results.
 

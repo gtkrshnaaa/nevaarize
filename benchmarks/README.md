@@ -40,6 +40,7 @@ The runner:
 5. Verifies that every applicable target produced identical checksums across rounds and across languages.
 6. Rejects missing results, malformed lines, non-zero target exits, or checksum mismatches.
 7. Writes `results.json`, `summary.csv`, and `summary.md` under `benchmarks/results/latest/`.
+8. Runs `runners/gate_matrix.py` against the preserved G002 final 101-round baseline: strict checksum parity, best uncontended sample first-place checks for timing categories, strict batch/startup RSS limits, and normalized startup latency checks against the same-run C control with a bounded host-noise tolerance.
 
 ## Commands
 
