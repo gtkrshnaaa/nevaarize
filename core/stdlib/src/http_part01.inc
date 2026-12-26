@@ -6,6 +6,7 @@
  */
 
 #include "http.hpp"
+#include "harness.hpp"
 #include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include "resolver.hpp"

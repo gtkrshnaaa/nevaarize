@@ -1,4 +1,3 @@
-#include "harness.hpp"
 #include "http_part01.inc"
 #include "http_part02.inc"
 #include "http_part03.inc"
