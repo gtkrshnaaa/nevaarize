@@ -224,35 +224,37 @@ $(BUILD_DIR)/tsan/stdlib/%.o: $(STDLIB_SRC)/%.cpp | $(BUILD_DIR)/tsan/stdlib
 .PHONY: fuzz
 fuzz: $(TARGET_FUZZ_FRONTEND) $(TARGET_FUZZ_JIT) $(TARGET_FUZZ_JSON) $(TARGET_FUZZ_PROTOCOLS)
 
-$(TARGET_FUZZ_FRONTEND): tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
+FUZZ_OBJECTS_ASAN := $(filter-out $(BUILD_DIR)/asan/main.o,$(OBJECTS_ASAN))
+
+$(TARGET_FUZZ_FRONTEND): tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(FUZZ_OBJECTS_ASAN) | $(BIN_DIR)
 	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
-		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp $(FUZZ_OBJECTS_ASAN) -o $@; \
 	else \
-		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_frontend.cpp tests/fuzz/fuzz_driver.cpp $(FUZZ_OBJECTS_ASAN) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
 
-$(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
+$(TARGET_FUZZ_JIT): tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(FUZZ_OBJECTS_ASAN) | $(BIN_DIR)
 	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
-		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_jit.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_jit.cpp $(FUZZ_OBJECTS_ASAN) -o $@; \
 	else \
-		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_jit.cpp tests/fuzz/fuzz_driver.cpp $(FUZZ_OBJECTS_ASAN) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
 
-$(TARGET_FUZZ_PROTOCOLS): tests/fuzz/fuzz_protocols.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
+$(TARGET_FUZZ_JSON): tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(FUZZ_OBJECTS_ASAN) | $(BIN_DIR)
 	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
-		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_protocols.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_json.cpp $(FUZZ_OBJECTS_ASAN) -o $@; \
 	else \
-		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_protocols.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(FUZZ_OBJECTS_ASAN) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
 
-$(TARGET_FUZZ_JSON): tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) | $(BIN_DIR)
+$(TARGET_FUZZ_PROTOCOLS): tests/fuzz/fuzz_protocols.cpp tests/fuzz/fuzz_driver.cpp $(FUZZ_OBJECTS_ASAN) | $(BIN_DIR)
 	@if [ "$(CLANG_FUZZ_OK)" = "yes" ]; then \
-		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_json.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		clang++ $(CXXFLAGS_FUZZ) $(INCLUDES) tests/fuzz/fuzz_protocols.cpp $(FUZZ_OBJECTS_ASAN) -o $@; \
 	else \
-		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_json.cpp tests/fuzz/fuzz_driver.cpp $(SOURCES_CORE_LIB) $(SOURCES_STDLIB) -o $@; \
+		$(CXX) -no-pie $(CXXFLAGS_ASAN) $(INCLUDES) tests/fuzz/fuzz_protocols.cpp tests/fuzz/fuzz_driver.cpp $(FUZZ_OBJECTS_ASAN) -o $@; \
 	fi
 	@echo "Fuzzer build complete: $@"
 

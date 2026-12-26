@@ -45,3 +45,5 @@ inject.py
 # AI and agent artifacts
 .agents/
 
+
+tests/fuzz/corpus_*/
