@@ -354,7 +354,7 @@ case "$MODE" in
         ;;
 
     platform)
-        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize"
+        run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_store_tests.py --bin ./bin/nevaarize"
         echo "[OK] Platform transport and storage tests passed."
         ;;
 

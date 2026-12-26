@@ -1347,6 +1347,15 @@ void tlsClose(TLSConnection& conn) {
             std::string error;
             sendEncrypted(conn, 21, std::string("\0\0", 2), 1000, error);
         }
+        ::shutdown(conn.fd, SHUT_WR);
+        char drain[256];
+        for (int i = 0; i < 4; ++i) {
+            pollfd pfd{conn.fd, POLLIN, 0};
+            int ready = ::poll(&pfd, 1, 20);
+            if (ready <= 0) break;
+            ssize_t n = ::recv(conn.fd, drain, sizeof(drain), MSG_DONTWAIT);
+            if (n <= 0) break;
+        }
         ::close(conn.fd);
     }
     conn.fd = -1;

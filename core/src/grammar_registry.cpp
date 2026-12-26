@@ -137,7 +137,10 @@ void GrammarChecker::initBuiltins() {
         "jobactivecount", "setmaxjobs", "sessionopen", "sessionclose",
         "sessionexists", "sessioncount", "runworker", "jobstoreinit",
         "jobstoresubmit", "jobstoreget", "jobstorelist", "jobstorecancel",
-        "jobstorehealth"
+        "jobstorehealth", "storeopen", "storeclose", "storesync", "storecompact",
+        "storestats", "storelasterror", "cacheset", "cacheget", "cachedelete",
+        "sessionset", "sessionget", "sessiondelete", "queuepush", "queueclaim",
+        "queuelastclaimid", "queueack", "queuenack"
     });
     addMethods("system", {
         "fileopen", "fileread", "filewrite", "fileseek", "fileclose",

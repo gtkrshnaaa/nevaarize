@@ -560,6 +560,23 @@
                             else if (memberName == "jobStoreList" || memberName == "JobStoreList") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreList); requiredArgs = 2; retType = 4; }
                             else if (memberName == "jobStoreCancel" || memberName == "JobStoreCancel") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreCancel); requiredArgs = 2; retType = 4; }
                             else if (memberName == "jobStoreHealth" || memberName == "JobStoreHealth") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_jobStoreHealth); requiredArgs = 0; retType = 4; }
+                            else if (memberName == "storeOpen" || memberName == "StoreOpen") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_store_open); requiredArgs = 1; retType = 0; }
+                            else if (memberName == "storeClose" || memberName == "StoreClose") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_store_close); requiredArgs = 1; retType = 0; }
+                            else if (memberName == "storeSync" || memberName == "StoreSync") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_store_sync); requiredArgs = 1; retType = 0; }
+                            else if (memberName == "storeCompact" || memberName == "StoreCompact") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_store_compact); requiredArgs = 1; retType = 0; }
+                            else if (memberName == "storeStats" || memberName == "StoreStats") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_store_stats); requiredArgs = 1; retType = 4; }
+                            else if (memberName == "storeLastError" || memberName == "StoreLastError") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_store_last_error); requiredArgs = 0; retType = 4; }
+                            else if (memberName == "cacheSet" || memberName == "CacheSet") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_cache_set); requiredArgs = 4; retType = 0; }
+                            else if (memberName == "cacheGet" || memberName == "CacheGet") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_cache_get); requiredArgs = 2; retType = 4; }
+                            else if (memberName == "cacheDelete" || memberName == "CacheDelete") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_cache_delete); requiredArgs = 2; retType = 0; }
+                            else if (memberName == "sessionSet" || memberName == "SessionSet") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_session_set); requiredArgs = 3; retType = 0; }
+                            else if (memberName == "sessionGet" || memberName == "SessionGet") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_session_get); requiredArgs = 2; retType = 4; }
+                            else if (memberName == "sessionDelete" || memberName == "SessionDelete") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_session_delete); requiredArgs = 2; retType = 0; }
+                            else if (memberName == "queuePush" || memberName == "QueuePush") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_queue_push); requiredArgs = 3; retType = 0; }
+                            else if (memberName == "queueClaim" || memberName == "QueueClaim") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_queue_claim); requiredArgs = 3; retType = 4; }
+                            else if (memberName == "queueLastClaimId" || memberName == "QueueLastClaimId") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_queue_last_claim_id); requiredArgs = 1; retType = 0; }
+                            else if (memberName == "queueAck" || memberName == "QueueAck") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_queue_ack); requiredArgs = 2; retType = 0; }
+                            else if (memberName == "queueNack" || memberName == "QueueNack") { fnPtr = reinterpret_cast<uint64_t>(jit_harness_queue_nack); requiredArgs = 2; retType = 0; }
                             else {
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'harness'");
                             }
