@@ -386,6 +386,7 @@ extern "C" JITExceptionValue jit_await_task(void* taskPtr) {
             while (!task->done.load(std::memory_order_acquire)) {
                 pool.ensureDeadlockRelief();
                 std::unique_lock<std::mutex> lock(task->stateMutex);
+                task->hasWaiter = true;
                 task->stateCv.wait_for(lock, std::chrono::milliseconds(1), [&task]() {
                     return task->done.load(std::memory_order_acquire);
                 });

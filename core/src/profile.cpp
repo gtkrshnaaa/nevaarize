@@ -24,6 +24,7 @@
 extern "C" char __ehdr_start[];
 
 namespace nevaarize::profile {
+std::atomic<bool> g_profileActive{false};
 namespace {
 
 constexpr size_t kMaxSamples = 4096;
@@ -51,17 +52,22 @@ struct ElfSymbol {
 volatile sig_atomic_t g_sampleCount = 0;
 volatile sig_atomic_t g_droppedSamples = 0;
 Sample g_samples[kMaxSamples];
-std::atomic<bool> g_active{false};
-std::mutex g_mutex;
-std::vector<JitSymbol> g_jitSymbols;
-struct JitImage { uintptr_t base; size_t size; };
-std::vector<JitImage> g_jitImages;
-std::vector<ElfSymbol> g_elfSymbols;
-uintptr_t g_elfMin = 0;
-uintptr_t g_elfMax = 0;
+struct ProfileState {
+    std::mutex mutex;
+    std::vector<JitSymbol> jitSymbols;
+    struct JitImage { uintptr_t base; size_t size; };
+    std::vector<JitImage> jitImages;
+    std::vector<ElfSymbol> elfSymbols;
+    uintptr_t elfMin = 0;
+    uintptr_t elfMax = 0;
+};
+ProfileState& profileState() {
+    static ProfileState state;
+    return state;
+}
 
 void sampleHandler(int, siginfo_t*, void* context) {
-    if (!g_active.load(std::memory_order_relaxed)) return;
+    if (!g_profileActive.load(std::memory_order_relaxed)) return;
     auto* uc = static_cast<ucontext_t*>(context);
     if (!uc) return;
     int count = g_sampleCount;
@@ -98,9 +104,9 @@ bool readFileBounded(const char* path, std::string& data) {
 }
 
 void loadElfSymbols() {
-    g_elfSymbols.clear();
-    g_elfMin = 0;
-    g_elfMax = 0;
+    profileState().elfSymbols.clear();
+    profileState().elfMin = 0;
+    profileState().elfMax = 0;
     std::string image;
     if (!readFileBounded("/proc/self/exe", image) || image.size() < sizeof(Elf64_Ehdr)) return;
     const uint8_t* base = reinterpret_cast<const uint8_t*>(image.data());
@@ -131,8 +137,8 @@ void loadElfSymbols() {
     }
     if (loadMin == UINTPTR_MAX) loadMin = runtimeBase;
     if (loadMax <= loadMin) return;
-    g_elfMin = loadMin;
-    g_elfMax = loadMax;
+    profileState().elfMin = loadMin;
+    profileState().elfMax = loadMax;
     if (ehdr->e_shoff == 0 || ehdr->e_shnum == 0 ||
         ehdr->e_shoff + static_cast<uint64_t>(ehdr->e_shnum) * ehdr->e_shentsize > image.size() ||
         ehdr->e_shentsize != sizeof(Elf64_Shdr)) {
@@ -151,7 +157,7 @@ void loadElfSymbols() {
         const char* strtab = reinterpret_cast<const char*>(base + strSh->sh_offset);
         size_t strSize = static_cast<size_t>(strSh->sh_size);
         size_t count = static_cast<size_t>(sh->sh_size / sizeof(Elf64_Sym));
-        for (size_t j = 0; j < count && g_elfSymbols.size() < kMaxSymbols; ++j) {
+        for (size_t j = 0; j < count && profileState().elfSymbols.size() < kMaxSymbols; ++j) {
             const Elf64_Sym* sym = reinterpret_cast<const Elf64_Sym*>(
                 base + sh->sh_offset + j * sizeof(Elf64_Sym));
             if (ELF64_ST_TYPE(sym->st_info) != STT_FUNC || sym->st_value == 0) continue;
@@ -162,11 +168,11 @@ void loadElfSymbols() {
             while (sym->st_name + len < strSize && name[len] != '\0') ++len;
             if (len == 0 || len > 255) continue;
             uintptr_t addr = static_cast<uintptr_t>(sym->st_value) + loadBias;
-            if (addr < g_elfMin || addr >= g_elfMax) continue;
-            g_elfSymbols.push_back({std::string(name, len), addr, sym->st_size});
+            if (addr < profileState().elfMin || addr >= profileState().elfMax) continue;
+            profileState().elfSymbols.push_back({std::string(name, len), addr, sym->st_size});
         }
     }
-    std::sort(g_elfSymbols.begin(), g_elfSymbols.end(),
+    std::sort(profileState().elfSymbols.begin(), profileState().elfSymbols.end(),
               [](const ElfSymbol& a, const ElfSymbol& b) {
                   if (a.address != b.address) return a.address < b.address;
                   return a.name < b.name;
@@ -174,20 +180,20 @@ void loadElfSymbols() {
 }
 
 std::string symbolFor(uintptr_t ip) {
-    for (const JitSymbol& symbol : g_jitSymbols) {
+    for (const JitSymbol& symbol : profileState().jitSymbols) {
         if (ip >= symbol.start && ip < symbol.start + symbol.size) return symbol.name;
     }
-    for (const JitImage& image : g_jitImages) {
+    for (const ProfileState::JitImage& image : profileState().jitImages) {
         if (image.base != 0 && image.size != 0 && ip >= image.base && ip < image.base + image.size) {
             return "<jit>";
         }
     }
-    if (ip < g_elfMin || ip >= g_elfMax || g_elfSymbols.empty()) return "<unknown>";
-    auto it = std::upper_bound(g_elfSymbols.begin(), g_elfSymbols.end(), ip,
+    if (ip < profileState().elfMin || ip >= profileState().elfMax || profileState().elfSymbols.empty()) return "<unknown>";
+    auto it = std::upper_bound(profileState().elfSymbols.begin(), profileState().elfSymbols.end(), ip,
                                [](uintptr_t value, const ElfSymbol& symbol) {
                                    return value < symbol.address;
                                });
-    if (it == g_elfSymbols.begin()) return "<unknown>";
+    if (it == profileState().elfSymbols.begin()) return "<unknown>";
     --it;
     if (it->size != 0 && ip >= it->address + it->size) return "<unknown>";
     return it->name;
@@ -242,17 +248,17 @@ size_t countSamples() {
 } // namespace
 
 void reset() {
-    std::lock_guard<std::mutex> lock(g_mutex);
+    std::lock_guard<std::mutex> lock(profileState().mutex);
     g_sampleCount = 0;
     g_droppedSamples = 0;
-    g_jitSymbols.clear();
-    g_jitImages.clear();
+    profileState().jitSymbols.clear();
+    profileState().jitImages.clear();
 }
 
 void start() {
     reset();
     {
-        std::lock_guard<std::mutex> lock(g_mutex);
+        std::lock_guard<std::mutex> lock(profileState().mutex);
         loadElfSymbols();
     }
     struct sigaction action {};
@@ -263,20 +269,20 @@ void start() {
     struct itimerval timer {};
     timer.it_interval.tv_usec = 1000;
     timer.it_value.tv_usec = 1000;
-    g_active.store(true, std::memory_order_release);
+    g_profileActive.store(true, std::memory_order_release);
     ::setitimer(ITIMER_PROF, &timer, nullptr);
 }
 
 void stop() {
-    g_active.store(false, std::memory_order_release);
+    g_profileActive.store(false, std::memory_order_release);
     struct itimerval timer {};
     ::setitimer(ITIMER_PROF, &timer, nullptr);
 }
 
 void registerJitSymbols(uintptr_t base, size_t size,
                         const std::vector<std::pair<std::string, uint64_t>>& offsets) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_jitImages.push_back({base, size});
+    std::lock_guard<std::mutex> lock(profileState().mutex);
+    profileState().jitImages.push_back({base, size});
     std::vector<std::pair<uint64_t, std::string>> sorted;
     sorted.reserve(offsets.size());
     for (const auto& entry : offsets) sorted.emplace_back(entry.second, entry.first);
@@ -285,14 +291,14 @@ void registerJitSymbols(uintptr_t base, size_t size,
         uint64_t startOffset = sorted[i].first;
         uint64_t endOffset = i + 1 < sorted.size() ? sorted[i + 1].first : size;
         if (endOffset <= startOffset) endOffset = startOffset + 1;
-        g_jitSymbols.push_back({sorted[i].second, base + startOffset,
+        profileState().jitSymbols.push_back({sorted[i].second, base + startOffset,
                                 static_cast<size_t>(endOffset - startOffset)});
     }
 }
 
 std::string toJson(const std::string& mode, int64_t wallNs, int64_t peakRssKb,
                    uint64_t codeBytes, uint64_t functionCount) {
-    std::lock_guard<std::mutex> lock(g_mutex);
+    std::lock_guard<std::mutex> lock(profileState().mutex);
     size_t total = countSamples();
     std::map<std::string, uint64_t> counts;
     for (size_t i = 0; i < total; ++i) {
@@ -334,7 +340,7 @@ std::string toJson(const std::string& mode, int64_t wallNs, int64_t peakRssKb,
 }
 
 std::string toSvg(const std::string& mode, uint64_t samples) {
-    std::lock_guard<std::mutex> lock(g_mutex);
+    std::lock_guard<std::mutex> lock(profileState().mutex);
     size_t total = countSamples();
     std::map<std::string, uint64_t> counts;
     for (size_t i = 0; i < total; ++i) counts[symbolFor(g_samples[i].ip)]++;

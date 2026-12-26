@@ -58,6 +58,9 @@ public:
     size_t httpActiveBodyBytes() const;
     size_t httpWorkers() const;
     size_t asyncQueueLimit() const;
+    size_t asyncQueueLimitCached() const {
+        return asyncQueueLimit_.load(std::memory_order_acquire);
+    }
     size_t bufferMaxBytes() const;
     size_t bufferMaxTotalBytes() const;
     size_t maxHandleLimit() const;

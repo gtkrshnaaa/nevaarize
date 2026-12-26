@@ -303,7 +303,8 @@
         } else if (fastBlockLoop) {
             // Block-counted fast loop: one distance check per block iteration.
             constexpr int PACKED_FLOAT_BLOCK = 64;
-            const int blockFactor = packedFloat.active ? PACKED_FLOAT_BLOCK : FAST_BLOCK_FACTOR;
+            const int blockFactor = packedFloat.active ? PACKED_FLOAT_BLOCK
+                : (fastFloatAccum ? 32 : FAST_BLOCK_FACTOR);
             X64Reg lReg = variables[ast.get(cond.left).name].reg;
             X64Reg rReg = variables[ast.get(cond.right).name].reg;
             X64Reg diffReg = allocateReg();
@@ -344,19 +345,48 @@
                 buf.emit8(0xC0 | (static_cast<uint8_t>(lReg) & 0x7));
                 buf.emit8(static_cast<uint8_t>(blockFactor));
             } else {
-                for (int u = 0; u < blockFactor; ++u) {
-                    selectAccumulatorRegs(u);
-                    if (!(skipCounterInFastBlock && bodyOnlyCounterIncrement)) {
-                        emitFastBodyIteration();
+                bool emittedFastFloat = false;
+                if (fastFloatAccum && skipCounterInFastBlock && xmmPins.size() == 1) {
+                    std::string constKey = nevaarize::formatDecimal(fastFloatConstBits);
+                    auto constIt = hoistedFloatConstants.find(constKey);
+                    if (constIt != hoistedFloatConstants.end()) {
+                        X64Reg valXmm = xmmPins.front().xmmReg;
+                        X64Reg constXmm = constIt->second;
+                        uint8_t vIdx = static_cast<uint8_t>(valXmm) - static_cast<uint8_t>(X64Reg::XMM0);
+                        uint8_t cIdx = static_cast<uint8_t>(constXmm) - static_cast<uint8_t>(X64Reg::XMM0);
+                        uint8_t rex = 0x40;
+                        if (vIdx >= 8) rex |= 0x04;
+                        if (cIdx >= 8) rex |= 0x01;
+                        for (int u = 0; u < blockFactor; ++u) {
+                            if (rex != 0x40) buf.emit8(rex);
+                            buf.emit8(0xF2);
+                            buf.emit8(0x0F); buf.emit8(0x58);
+                            buf.emit8(0xC0 | ((vIdx & 7) << 3) | (cIdx & 7));
+                        }
+                        X64Reg cReg = variables[ast.get(cond.left).name].reg;
+                        bool cHigh = static_cast<uint8_t>(cReg) >= 8;
+                        buf.emit8(0x48 | (cHigh ? 0x01 : 0));
+                        buf.emit8(0x83);
+                        buf.emit8(0xC0 | (static_cast<uint8_t>(cReg) & 0x7));
+                        buf.emit8(static_cast<uint8_t>(blockFactor));
+                        emittedFastFloat = true;
                     }
                 }
-                if (skipCounterInFastBlock) {
-                    X64Reg cReg = variables[ast.get(cond.left).name].reg;
-                    bool cHigh = static_cast<uint8_t>(cReg) >= 8;
-                    buf.emit8(0x48 | (cHigh ? 0x01 : 0));
-                    buf.emit8(0x83);
-                    buf.emit8(0xC0 | (static_cast<uint8_t>(cReg) & 0x7));
-                    buf.emit8(static_cast<uint8_t>(blockFactor));
+                if (!emittedFastFloat) {
+                    for (int u = 0; u < blockFactor; ++u) {
+                        selectAccumulatorRegs(u);
+                        if (!(skipCounterInFastBlock && bodyOnlyCounterIncrement)) {
+                            emitFastBodyIteration();
+                        }
+                    }
+                    if (skipCounterInFastBlock) {
+                        X64Reg cReg = variables[ast.get(cond.left).name].reg;
+                        bool cHigh = static_cast<uint8_t>(cReg) >= 8;
+                        buf.emit8(0x48 | (cHigh ? 0x01 : 0));
+                        buf.emit8(0x83);
+                        buf.emit8(0xC0 | (static_cast<uint8_t>(cReg) & 0x7));
+                        buf.emit8(static_cast<uint8_t>(blockFactor));
+                    }
                 }
                 selectAccumulatorRegs(0);
             }
@@ -370,6 +400,45 @@
             if (node.right != INVALID_NODE) {
                 compileStatement(ast, node.right);
             }
+        } else if (genericBlockUnroll) {
+            X64Reg lReg = variables[ast.get(cond.left).name].reg;
+            X64Reg rReg = variables[ast.get(cond.right).name].reg;
+            X64Reg diffReg = allocateReg();
+            bool dHigh = static_cast<uint8_t>(diffReg) >= 8;
+            bool rHigh = static_cast<uint8_t>(rReg) >= 8;
+            bool lHigh = static_cast<uint8_t>(lReg) >= 8;
+            uint8_t dCode = static_cast<uint8_t>(diffReg) & 7;
+            uint8_t rCode = static_cast<uint8_t>(rReg) & 7;
+            uint8_t lCode = static_cast<uint8_t>(lReg) & 7;
+            // diff = counter - limit (descending) or limit - counter (ascending)
+            buf.emit8(0x48 | (lHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x89);
+            buf.emit8(0xC0 | (lCode << 3) | dCode);
+            buf.emit8(0x48 | (rHigh ? 0x04 : 0) | (dHigh ? 0x01 : 0));
+            buf.emit8(0x29);
+            buf.emit8(0xC0 | (rCode << 3) | dCode);
+            if (!genericDescending) {
+                // The copy above computes counter - limit; invert with neg for ascending.
+                buf.emit8(0x48 | (dHigh ? 0x01 : 0));
+                buf.emit8(0xF7); buf.emit8(0xD8 | dCode);
+            }
+            buf.emit8(0x48 | (dHigh ? 0x01 : 0));
+            buf.emit8(0x83); buf.emit8(0xF8 | dCode);
+            constexpr int GENERIC_BLOCK_FACTOR = 8;
+            buf.emit8(static_cast<uint8_t>(GENERIC_BLOCK_FACTOR));
+            buf.emit8(0x0F); buf.emit8(0x8C);
+            size_t scalarJumpPatch = buf.getOffset();
+            buf.emit32(0);
+            freeReg(diffReg);
+            for (int u = 0; u < GENERIC_BLOCK_FACTOR; ++u) {
+                compileStatement(ast, node.right);
+            }
+            buf.emit8(0xE9);
+            int32_t blockBack = static_cast<int32_t>(loopStart - (buf.getOffset() + 4));
+            buf.emit32(static_cast<uint32_t>(blockBack));
+            size_t scalarStart = buf.getOffset();
+            buf.patch32(scalarJumpPatch, static_cast<uint32_t>(scalarStart - (scalarJumpPatch + 4)));
+            compileStatement(ast, node.right);
         } else if (allowGenericUnroll) {
             // Unrolled loop body with accumulator interleaving
             for (int u = 0; u < UNROLL_FACTOR; ++u) {

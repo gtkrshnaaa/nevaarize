@@ -140,7 +140,7 @@
     lastCompileCodeSize = buf.size();
     g_lastCompileCodeBytes = lastCompileCodeSize;
     g_lastCompileFunctionCount = userFunctions.size();
-    {
+    if (nevaarize::profile::g_profileActive.load(std::memory_order_relaxed)) {
         std::vector<std::pair<std::string, uint64_t>> profileOffsets;
         profileOffsets.emplace_back("<top-level>", 0);
         for (const auto& [fnName, fi] : userFunctions) {
@@ -183,7 +183,7 @@
                                     << nevaarize::console::endl;
         }
     }
-    registerPendingDiagnostics(reinterpret_cast<uintptr_t>(basePtr), buf.size());
+    registerPendingDiagnostics(reinterpret_cast<uintptr_t>(basePtr), buf.size(), true);
     lastImmortalStrings = jit_immortal_log_end();
     immortalLogGuard.active = false;
     lastArenaUsedAfter = jit_permanent_arena_used_bytes();

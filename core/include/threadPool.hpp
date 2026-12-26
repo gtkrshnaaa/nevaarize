@@ -37,7 +37,7 @@ public:
     bool submit(ThreadPoolTask task) {
         ensureStarted();
         if (!task) return false;
-        size_t maxQueueSize = nevaarize::maxAsyncQueueLimit();
+        size_t maxQueueSize = nevaarize::maxAsyncQueueLimitCached();
         {
             std::unique_lock<std::mutex> lock(queueMutex);
             if (threadPoolWorkerContext) {
@@ -45,16 +45,17 @@ public:
                     lock.unlock();
                     ensureDeadlockRelief();
                     lock.lock();
-                    maxQueueSize = nevaarize::maxAsyncQueueLimit();
+                    maxQueueSize = nevaarize::maxAsyncQueueLimitCached();
                 }
             } else {
                 notFull.wait(lock, [this, maxQueueSize]() {
                     return maxQueueSize == 0 || tasks.size() < maxQueueSize || stopping;
                 });
             }
+            bool wasEmpty = tasks.empty();
             tasks.push_back(std::move(task));
+            if (wasEmpty) condition.notify_one();
         }
-        condition.notify_one();
         return true;
     }
 

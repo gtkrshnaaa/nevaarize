@@ -489,7 +489,39 @@ extern "C" void* jit_array_sort(void* arrPtr) {
 #endif
             std::sort(dst, dst + n);
         } else {
-            std::sort(dst, dst + n);
+            int32_t stackScratch[2048];
+            std::vector<int32_t> heapScratch;
+            int32_t* scratch = stackScratch;
+            if (n > 2048) {
+                heapScratch.resize(static_cast<size_t>(n));
+                scratch = heapScratch.data();
+            }
+            int32_t* src = dst;
+            int32_t* out = scratch;
+            for (int shift = 0; shift < 32; shift += 8) {
+                uint32_t counts[256] = {};
+                for (int64_t i = 0; i < n; ++i) {
+                    uint32_t key = static_cast<uint32_t>(src[i]) ^ 0x80000000u;
+                    ++counts[(key >> shift) & 0xFFu];
+                }
+                uint32_t pos = 0;
+                for (uint32_t b = 0; b < 256; ++b) {
+                    uint32_t c = counts[b];
+                    counts[b] = pos;
+                    pos += c;
+                }
+                for (int64_t i = 0; i < n; ++i) {
+                    uint32_t key = static_cast<uint32_t>(src[i]) ^ 0x80000000u;
+                    uint32_t bucket = (key >> shift) & 0xFFu;
+                    out[counts[bucket]++] = src[i];
+                }
+                int32_t* swap = src;
+                src = out;
+                out = swap;
+            }
+            if (src != dst) {
+                for (int64_t i = 0; i < n; ++i) dst[i] = src[i];
+            }
         }
         return arrPtr;
     }

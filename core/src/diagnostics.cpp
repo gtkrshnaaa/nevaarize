@@ -144,6 +144,7 @@ bool DiagnosticRegistry::appendFrameChainLocked(uintptr_t address,
 }
 
 bool DiagnosticRegistry::lookupAddress(uintptr_t address, RuntimeDiagnosticFrame& out) const {
+    jitMaterializeDeferredDiagnostics();
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<RuntimeDiagnosticFrame> frames;
     if (!appendFrameChainLocked(address, frames, 1) || frames.empty()) return false;
@@ -165,6 +166,7 @@ static void appendUniqueFrame(std::vector<RuntimeDiagnosticFrame>& frames,
 
 std::vector<RuntimeDiagnosticFrame> DiagnosticRegistry::captureStack(uintptr_t pcHint,
                                                                       uintptr_t spHint) const {
+    jitMaterializeDeferredDiagnostics();
     constexpr size_t kMaxFrames = 16;
     constexpr uintptr_t kMaxScanBytes = 128 * 1024;
     std::vector<RuntimeDiagnosticFrame> frames;

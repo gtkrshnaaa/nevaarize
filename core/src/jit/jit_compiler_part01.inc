@@ -10,8 +10,8 @@
 void* g_jitMainFrameRbp = nullptr;
 
 namespace nevaarize {
-namespace {
 JIT* g_activeLazyJit = nullptr;
+namespace {
 std::mutex g_lazyCompileMutex;
 bool g_dumpAsm = false;
 uint64_t g_lastCompileCodeBytes = 0;
@@ -42,6 +42,8 @@ NEVAARIZE_HOT_CODE JIT::JIT()
 }
 
 NEVAARIZE_HOT_CODE JIT::~JIT() {
+    delete execMem;
+    execMem = nullptr;
     for (uint64_t imageId : diagnosticImageIds) {
         DiagnosticRegistry::instance().unregisterImage(imageId);
     }
@@ -262,7 +264,7 @@ void JIT::ensureLazyBatchBuilt() {
     ExecutableMemory* imagePtr = lazyImage.get();
     lazyImages.push_back(std::move(lazyImage));
     uint8_t* initialBase = execMem ? static_cast<uint8_t*>(execMem->getBase()) : nullptr;
-    ExecutableMemory* initialImage = execMem.get();
+    ExecutableMemory* initialImage = execMem;
 
     codegen = CodeGenerator();
     pendingDiagnosticSpans.clear();
@@ -332,6 +334,7 @@ void JIT::ensureLazyBatchBuilt() {
             queuedInfo.sourceAST = nullptr;
             queuedInfo.bodyIndex = INVALID_NODE;
         }
+        nevaarize::trimExecutableCodePages();
         if ((qi & 3u) == 3u) nevaarize::trimHeap();
     }
     compilingStandaloneFn = false;
@@ -362,7 +365,7 @@ void JIT::ensureLazyBatchBuilt() {
     if (!imagePtr->write(buf.data(), buf.size()) || !imagePtr->makeExecutable()) {
         throw std::runtime_error("JIT verifier: failed to map lazy function image");
     }
-    {
+    if (nevaarize::profile::g_profileActive.load(std::memory_order_relaxed)) {
         std::vector<std::pair<std::string, uint64_t>> profileOffsets;
         for (const std::string& lazyName : lazyFunctionNames) {
             auto lazyIt = userFunctions.find(lazyName);
@@ -414,6 +417,7 @@ void JIT::ensureLazyBatchBuilt() {
     runtimeCallSites.clear();
     runtimeCallSites.shrink_to_fit();
     nevaarize::trimHeap();
+    nevaarize::trimExecutableCodePages();
     lazyBatchBuilt = true;
 }
 

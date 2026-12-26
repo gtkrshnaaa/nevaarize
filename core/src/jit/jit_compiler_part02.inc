@@ -371,7 +371,7 @@ bool JIT::canCompileLoop(const AST& ast, NodeIndex forNode) {
 
 CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
                                       int64_t start, int64_t end) {
-    if (!execMem) execMem = std::make_unique<ExecutableMemory>(32u * 1024u * 1024u);
+    if (!execMem) execMem = new ExecutableMemory(32u * 1024u * 1024u);
     codegen = CodeGenerator();
     variables.clear();
     stackSize = 0;
@@ -511,7 +511,7 @@ CompiledFunc JIT::compileForLoop(const AST& ast, NodeIndex forNode,
 }
 
 CompiledFunc JIT::compileExpression(const AST& ast, NodeIndex exprNode) {
-    if (!execMem) execMem = std::make_unique<ExecutableMemory>(32u * 1024u * 1024u);
+    if (!execMem) execMem = new ExecutableMemory(32u * 1024u * 1024u);
     codegen = CodeGenerator();
     variables.clear();
     stackSize = 0;
@@ -574,7 +574,6 @@ NEVAARIZE_HOT_CODE int64_t JIT::execute(CompiledFunc fn) {
         jit_recovery_available = false;
         return result;
     } else {
-        g_activeLazyJit = nullptr;
         jitGC.resetPreciseFrames();
         jit_call_depth = 0;
         current_exception_frame = nullptr;
@@ -594,13 +593,14 @@ NEVAARIZE_HOT_CODE int64_t JIT::execute(CompiledFunc fn) {
             message += nevaarize::DiagnosticRegistry::instance().diagnosticSuffix(
                 jit_trap_rip, jit_trap_rsp);
         }
+        g_activeLazyJit = nullptr;
         throw std::runtime_error(message);
     }
 }
 
 // Compile a full program to native code
 CompiledFunc JIT::compile(const AST& ast) {
-    if (!execMem) execMem = std::make_unique<ExecutableMemory>(32u * 1024u * 1024u);
+    if (!execMem) execMem = new ExecutableMemory(32u * 1024u * 1024u);
     jit_immortal_log_begin();
     runtimeCallSites.clear();
     struct ImmortalLogGuard {

@@ -25,9 +25,6 @@ constexpr size_t kMaxHandshake = 16384;
 constexpr size_t kMaxPayload = 1024 * 1024;
 constexpr size_t kMaxMessage = 2 * 1024 * 1024;
 
-std::mutex g_wsMutex;
-std::string g_wsLastError;
-
 struct WsEntry {
     int fd = -1;
     bool listener = false;
@@ -40,18 +37,26 @@ struct WsEntry {
     std::string message;
 };
 
-std::map<int64_t, std::shared_ptr<WsEntry>> g_wsEntries;
-int64_t g_nextWsHandle = 1;
+struct WsState {
+    std::mutex mutex;
+    std::string lastError;
+    std::map<int64_t, std::shared_ptr<WsEntry>> entries;
+    int64_t nextHandle = 1;
+};
+WsState& wsState() {
+    static WsState state;
+    return state;
+}
 
 void setLastError(const std::string& message) {
-    std::lock_guard<std::mutex> lock(g_wsMutex);
-    g_wsLastError = message;
+    std::lock_guard<std::mutex> lock(wsState().mutex);
+    wsState().lastError = message;
 }
 
 std::shared_ptr<WsEntry> lookup(int64_t handle) {
-    std::lock_guard<std::mutex> lock(g_wsMutex);
-    auto it = g_wsEntries.find(handle);
-    return it == g_wsEntries.end() ? nullptr : it->second;
+    std::lock_guard<std::mutex> lock(wsState().mutex);
+    auto it = wsState().entries.find(handle);
+    return it == wsState().entries.end() ? nullptr : it->second;
 }
 
 std::string trim(const std::string& s) {
@@ -392,10 +397,10 @@ int64_t wsClientConnect(const std::string& host, int64_t port, const std::string
     entry->fd = fd;
     entry->client = true;
     entry->timeoutMs = timeout;
-    std::lock_guard<std::mutex> lock(g_wsMutex);
-    int64_t handle = g_nextWsHandle++;
-    g_wsEntries.emplace(handle, std::move(entry));
-    g_wsLastError.clear();
+    std::lock_guard<std::mutex> lock(wsState().mutex);
+    int64_t handle = wsState().nextHandle++;
+    wsState().entries.emplace(handle, std::move(entry));
+    wsState().lastError.clear();
     endTrace("ok");
     return handle;
 }
@@ -415,10 +420,10 @@ int64_t wsListen(int64_t port, const std::string& bindAddr, int64_t timeoutMs) {
     entry->fd = fd;
     entry->listener = true;
     entry->timeoutMs = timeoutMs > 0 ? timeoutMs : 5000;
-    std::lock_guard<std::mutex> lock(g_wsMutex);
-    int64_t handle = g_nextWsHandle++;
-    g_wsEntries.emplace(handle, std::move(entry));
-    g_wsLastError.clear();
+    std::lock_guard<std::mutex> lock(wsState().mutex);
+    int64_t handle = wsState().nextHandle++;
+    wsState().entries.emplace(handle, std::move(entry));
+    wsState().lastError.clear();
     return handle;
 }
 
@@ -479,10 +484,10 @@ int64_t wsAccept(int64_t serverHandle) {
     entry->fd = fd;
     entry->client = false;
     entry->timeoutMs = server->timeoutMs;
-    std::lock_guard<std::mutex> lock(g_wsMutex);
-    int64_t handle = g_nextWsHandle++;
-    g_wsEntries.emplace(handle, std::move(entry));
-    g_wsLastError.clear();
+    std::lock_guard<std::mutex> lock(wsState().mutex);
+    int64_t handle = wsState().nextHandle++;
+    wsState().entries.emplace(handle, std::move(entry));
+    wsState().lastError.clear();
     endTrace("ok");
     return handle;
 }
@@ -614,11 +619,11 @@ int64_t wsClose(int64_t handle, int64_t code, const std::string& reason) {
 int64_t wsCloseHandle(int64_t handle) {
     std::shared_ptr<WsEntry> entry;
     {
-        std::lock_guard<std::mutex> lock(g_wsMutex);
-        auto it = g_wsEntries.find(handle);
-        if (it == g_wsEntries.end()) return 0;
+        std::lock_guard<std::mutex> lock(wsState().mutex);
+        auto it = wsState().entries.find(handle);
+        if (it == wsState().entries.end()) return 0;
         entry = it->second;
-        g_wsEntries.erase(it);
+        wsState().entries.erase(it);
     }
     if (entry->fd >= 0) ::close(entry->fd);
     entry->fd = -1;
@@ -632,8 +637,8 @@ int64_t wsLastOpcode(int64_t handle) {
 }
 
 std::string wsLastError() {
-    std::lock_guard<std::mutex> lock(g_wsMutex);
-    return g_wsLastError;
+    std::lock_guard<std::mutex> lock(wsState().mutex);
+    return wsState().lastError;
 }
 
 

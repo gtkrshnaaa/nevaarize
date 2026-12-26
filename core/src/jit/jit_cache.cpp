@@ -21,7 +21,7 @@ namespace {
 constexpr uint64_t kCacheEpoch = 14;
 constexpr uint8_t kMagic[8] = {'N','V','J','C','A','C','H','E'};
 constexpr uint32_t kFormatVersion = 4;
-constexpr size_t kPrefixMaxBytes = 3072;
+constexpr size_t kPrefixMaxBytes = 8192;
 constexpr size_t kMaxCacheBytes = 65536;
 
 NEVAARIZE_HOT_CODE uint64_t mix64(uint64_t v) {
@@ -145,7 +145,7 @@ bool writeWholeFileAtomic(const std::string& dir, const std::string& cachePath,
     return true;
 }
 
-std::string cacheDirectory() {
+NEVAARIZE_HOT_CODE std::string cacheDirectory() {
     return "/tmp/nevaarize-jit-cache-" + std::to_string(static_cast<unsigned long>(::getuid()));
 }
 
@@ -439,7 +439,7 @@ bool JIT::saveTopLevelCache(const std::string& scriptPath) {
             serializedContexts.push_back(contextId);
             addFunction(context.functionId);
         };
-        for (const JitDiagnosticSpan& span : pendingDiagnosticSpans) {
+        for (const JitDiagnosticSpan& span : lastDiagnosticSpans) {
             if (span.endOffset <= span.startOffset || span.endOffset > lastCompileCodeSize) continue;
             cachedSpans.push_back(span);
             addFunction(span.functionId);
@@ -471,6 +471,8 @@ bool JIT::saveTopLevelCache(const std::string& scriptPath) {
             payload.put<uint32_t>(functionIndex[span.functionId]);
             payload.put<uint32_t>(span.inlineContextId ? contextIndex[span.inlineContextId] : 0);
         }
+        lastDiagnosticSpans.clear();
+        lastDiagnosticSpans.shrink_to_fit();
         constexpr size_t headerSize = sizeof(kMagic) + 4 + 4 + 8 + 7 * 8 + 8 + 8 + 8 + 8;
         if (headerSize + payload.data.size() > kPrefixMaxBytes) return false;
 
@@ -532,6 +534,19 @@ bool JIT::saveTopLevelCache(const std::string& scriptPath) {
     }
 }
 
+
+NEVAARIZE_HOT_CODE inline bool nvaReadPod(const uint8_t* data, size_t limit,
+                                          size_t& pos, void* out, size_t bytes) {
+    if (pos > limit || limit - pos < bytes) return false;
+    std::memcpy(out, data + pos, bytes);
+    pos += bytes;
+    return true;
+}
+
+NEVAARIZE_HOT_CODE ExecutableMemory* nvaCreateExecutableMemory(size_t size) {
+    return new ExecutableMemory(size);
+}
+
 NEVAARIZE_HOT_CODE bool JIT::loadTopLevelCache(const std::string& scriptPath) {
     if (isReplMode || disableOptimizations) return false;
     struct stat st;
@@ -544,23 +559,16 @@ NEVAARIZE_HOT_CODE bool JIT::loadTopLevelCache(const std::string& scriptPath) {
     constexpr size_t headerSize = sizeof(kMagic) + 4 + 4 + 8 + 7 * 8 + 8 + 8 + 8 + 8;
     if (rawLen < headerSize || std::memcmp(raw, kMagic, sizeof(kMagic)) != 0) return false;
     size_t pos = sizeof(kMagic);
-    auto takePod = [&](auto& value) -> bool {
-        using T = std::remove_reference_t<decltype(value)>;
-        if (pos > rawLen || rawLen - pos < sizeof(T)) return false;
-        std::memcpy(&value, raw + pos, sizeof(T));
-        pos += sizeof(T);
-        return true;
-    };
     uint32_t version = 0, flags = 0;
     uint64_t fingerprint = 0, prefixSize = 0, prefixChecksum = 0, metaSize = 0, metaChecksum = 0;
-    if (!takePod(version) || version != kFormatVersion) return false;
-    if (!takePod(flags) || flags != (allowFloatReassociation ? 1u : 0u)) return false;
-    if (!takePod(fingerprint) || fingerprint != compilerFingerprint(allowFloatReassociation)) return false;
+    if (!nvaReadPod(raw, rawLen, pos, &version, sizeof(version)) || version != kFormatVersion) return false;
+    if (!nvaReadPod(raw, rawLen, pos, &flags, sizeof(flags)) || flags != (allowFloatReassociation ? 1u : 0u)) return false;
+    if (!nvaReadPod(raw, rawLen, pos, &fingerprint, sizeof(fingerprint)) || fingerprint != compilerFingerprint(allowFloatReassociation)) return false;
     uint64_t dev = 0, ino = 0;
     int64_t sz = 0, mts = 0, mtn = 0, cts = 0, ctn = 0;
-    if (!takePod(dev) || !takePod(ino) || !takePod(sz) || !takePod(mts) || !takePod(mtn) ||
-        !takePod(cts) || !takePod(ctn) || !takePod(prefixSize) || !takePod(prefixChecksum) ||
-        !takePod(metaSize) || !takePod(metaChecksum)) return false;
+    if (!nvaReadPod(raw, rawLen, pos, &dev, sizeof(dev)) || !nvaReadPod(raw, rawLen, pos, &ino, sizeof(ino)) || !nvaReadPod(raw, rawLen, pos, &sz, sizeof(sz)) || !nvaReadPod(raw, rawLen, pos, &mts, sizeof(mts)) || !nvaReadPod(raw, rawLen, pos, &mtn, sizeof(mtn)) ||
+        !nvaReadPod(raw, rawLen, pos, &cts, sizeof(cts)) || !nvaReadPod(raw, rawLen, pos, &ctn, sizeof(ctn)) || !nvaReadPod(raw, rawLen, pos, &prefixSize, sizeof(prefixSize)) || !nvaReadPod(raw, rawLen, pos, &prefixChecksum, sizeof(prefixChecksum)) ||
+        !nvaReadPod(raw, rawLen, pos, &metaSize, sizeof(metaSize)) || !nvaReadPod(raw, rawLen, pos, &metaChecksum, sizeof(metaChecksum))) return false;
     if (dev != static_cast<uint64_t>(st.st_dev) || ino != static_cast<uint64_t>(st.st_ino) ||
         sz != static_cast<int64_t>(st.st_size) ||
         mts != static_cast<int64_t>(st.st_mtim.tv_sec) || mtn != static_cast<int64_t>(st.st_mtim.tv_nsec) ||
@@ -572,42 +580,36 @@ NEVAARIZE_HOT_CODE bool JIT::loadTopLevelCache(const std::string& scriptPath) {
     try {
         size_t q = 0;
         const size_t endPos = static_cast<size_t>(prefixSize);
-        auto pod = [&](auto& value) -> bool {
-            using T = std::remove_reference_t<decltype(value)>;
-            if (q > endPos || endPos - q < sizeof(T)) return false;
-            std::memcpy(&value, payloadData + q, sizeof(T));
-            q += sizeof(T);
-            return true;
-        };
         uint64_t arenaUsedAfter = 0;
         uint32_t immortalCount = 0;
-        if (!pod(arenaUsedAfter) || !pod(immortalCount) || immortalCount > 4096) return false;
+        if (!nvaReadPod(payloadData, endPos, q, &arenaUsedAfter, sizeof(arenaUsedAfter)) || !nvaReadPod(payloadData, endPos, q, &immortalCount, sizeof(immortalCount)) || immortalCount > 4096) return false;
         if (jit_immortal_pool_size() != 0 || jit_permanent_arena_used_bytes() != 0) return false;
         for (uint32_t i = 0; i < immortalCount; ++i) {
             uint32_t len = 0;
-            if (!pod(len) || len > 65536 || q > endPos || endPos - q < len) return false;
+            if (!nvaReadPod(payloadData, endPos, q, &len, sizeof(len)) || len > 65536 || q > endPos || endPos - q < len) return false;
             if (!jit_replay_immortal_string_raw(
                     reinterpret_cast<const char*>(payloadData + q), len)) return false;
             q += len;
         }
         if (jit_permanent_arena_used_bytes() != arenaUsedAfter) return false;
         uint32_t codeSize = 0;
-        if (!pod(codeSize) || codeSize < 24 || codeSize > (1u << 24) ||
+        if (!nvaReadPod(payloadData, endPos, q, &codeSize, sizeof(codeSize)) || codeSize < 24 || codeSize > (1u << 24) ||
             q > endPos || endPos - q < codeSize) return false;
         uint8_t* code = payloadData + q;
         q += codeSize;
         if (!execMem) {
             size_t mapSize = (static_cast<size_t>(codeSize) + 4095u) & ~static_cast<size_t>(4095u);
             if (mapSize < 4096) mapSize = 4096;
-            execMem = std::make_unique<ExecutableMemory>(mapSize);
+            execMem = nvaCreateExecutableMemory(mapSize);
+            if (!execMem) return false;
         }
         uint8_t* base = static_cast<uint8_t*>(execMem->getBase());
         if (!base) return false;
         uint32_t callSiteCount = 0;
-        if (!pod(callSiteCount) || callSiteCount > 65536) return false;
+        if (!nvaReadPod(payloadData, endPos, q, &callSiteCount, sizeof(callSiteCount)) || callSiteCount > 65536) return false;
         for (uint32_t i = 0; i < callSiteCount; ++i) {
             uint64_t off = 0, target = 0;
-            if (!pod(off) || !pod(target) || off + 5 > codeSize || code[off] != 0xE8) return false;
+            if (!nvaReadPod(payloadData, endPos, q, &off, sizeof(off)) || !nvaReadPod(payloadData, endPos, q, &target, sizeof(target)) || off + 5 > codeSize || code[off] != 0xE8) return false;
             int64_t next = static_cast<int64_t>(reinterpret_cast<uintptr_t>(base + off + 5));
             int64_t rel = static_cast<int64_t>(target) - next;
             if (rel < -2147483648LL || rel > 2147483647LL) return false;
@@ -615,63 +617,46 @@ NEVAARIZE_HOT_CODE bool JIT::loadTopLevelCache(const std::string& scriptPath) {
             std::memcpy(code + off + 1, &rel32, sizeof(rel32));
         }
         uint32_t lazyCount = 0, trampolineCount = 0;
-        if (!pod(lazyCount) || lazyCount == 0 || lazyCount > 4096 ||
-            !pod(trampolineCount) || trampolineCount > 4096) return false;
+        if (!nvaReadPod(payloadData, endPos, q, &lazyCount, sizeof(lazyCount)) || lazyCount == 0 || lazyCount > 4096 ||
+            !nvaReadPod(payloadData, endPos, q, &trampolineCount, sizeof(trampolineCount)) || trampolineCount > 4096) return false;
         lazyBulkSlots = std::make_unique<uint64_t[]>(lazyCount);
         for (uint32_t i = 0; i < trampolineCount; ++i) {
             uint64_t off = 0, handler = 0;
             uint32_t slot = 0;
-            if (!pod(off) || !pod(handler) || !pod(slot) || slot >= lazyCount ||
+            if (!nvaReadPod(payloadData, endPos, q, &off, sizeof(off)) || !nvaReadPod(payloadData, endPos, q, &handler, sizeof(handler)) || !nvaReadPod(payloadData, endPos, q, &slot, sizeof(slot)) || slot >= lazyCount ||
                 off + 12 > codeSize || code[off] != 0x49 || code[off + 1] != 0xBB) return false;
             uint64_t slotAddr = reinterpret_cast<uint64_t>(&lazyBulkSlots[slot]);
             std::memcpy(code + off + 2, &slotAddr, sizeof(slotAddr));
             lazyBulkSlots[slot] = reinterpret_cast<uint64_t>(base + handler);
         }
-        sourcePath = scriptPath;
-        mainFileId = DiagnosticRegistry::instance().internFile(scriptPath);
-        topLevelFunctionId = functionDiagnosticId("<top-level>");
-        auto& diagnosticRegistry = DiagnosticRegistry::instance();
+        const size_t diagnosticStart = q;
         uint32_t serializedFunctionCount = 0;
-        if (!pod(serializedFunctionCount) || serializedFunctionCount == 0 ||
+        if (!nvaReadPod(payloadData, endPos, q, &serializedFunctionCount, sizeof(serializedFunctionCount)) || serializedFunctionCount == 0 ||
             serializedFunctionCount > 4096) return false;
-        std::vector<uint32_t> serializedFunctionIds;
-        serializedFunctionIds.reserve(serializedFunctionCount);
         for (uint32_t i = 0; i < serializedFunctionCount; ++i) {
             uint32_t nameLength = 0;
-            if (!pod(nameLength) || nameLength > 4096 || q > endPos || endPos - q < nameLength) return false;
-            std::string name(reinterpret_cast<const char*>(payloadData + q), nameLength);
+            if (!nvaReadPod(payloadData, endPos, q, &nameLength, sizeof(nameLength)) || nameLength > 4096 || q > endPos || endPos - q < nameLength) return false;
             q += nameLength;
-            serializedFunctionIds.push_back(diagnosticRegistry.internFunction(name));
         }
         uint32_t serializedContextCount = 0;
-        if (!pod(serializedContextCount) || serializedContextCount > 200000) return false;
-        std::vector<uint32_t> serializedContextIds(serializedContextCount + 1, 0);
+        if (!nvaReadPod(payloadData, endPos, q, &serializedContextCount, sizeof(serializedContextCount)) || serializedContextCount > 200000) return false;
         for (uint32_t i = 1; i <= serializedContextCount; ++i) {
             uint32_t parentIndex = 0, functionIndex = 0;
             int32_t line = 0, column = 0;
-            if (!pod(parentIndex) || !pod(functionIndex) || !pod(line) || !pod(column) ||
+            if (!nvaReadPod(payloadData, endPos, q, &parentIndex, sizeof(parentIndex)) || !nvaReadPod(payloadData, endPos, q, &functionIndex, sizeof(functionIndex)) || !nvaReadPod(payloadData, endPos, q, &line, sizeof(line)) || !nvaReadPod(payloadData, endPos, q, &column, sizeof(column)) ||
                 parentIndex >= i || functionIndex >= serializedFunctionCount) return false;
-            uint32_t parentId = parentIndex == 0 ? 0 : serializedContextIds[parentIndex];
-            serializedContextIds[i] = diagnosticRegistry.internInlineContext(
-                parentId, serializedFunctionIds[functionIndex], line, column, mainFileId);
         }
         uint32_t diagnosticSpanCount = 0;
-        if (!pod(diagnosticSpanCount) || diagnosticSpanCount > 2000000) return false;
-        std::vector<JitDiagnosticSpan> cachedSpans;
-        cachedSpans.reserve(diagnosticSpanCount);
+        if (!nvaReadPod(payloadData, endPos, q, &diagnosticSpanCount, sizeof(diagnosticSpanCount)) || diagnosticSpanCount > 2000000) return false;
         for (uint32_t i = 0; i < diagnosticSpanCount; ++i) {
-            JitDiagnosticSpan span;
+            uint32_t startOffset = 0, endOffset = 0;
+            int32_t line = 0, column = 0;
             uint32_t functionIndex = 0, contextIndex = 0;
-            if (!pod(span.startOffset) || !pod(span.endOffset) ||
-                !pod(span.line) || !pod(span.column) ||
-                !pod(functionIndex) || !pod(contextIndex)) return false;
-            if (span.endOffset <= span.startOffset || span.endOffset > codeSize ||
+            if (!nvaReadPod(payloadData, endPos, q, &startOffset, sizeof(startOffset)) || !nvaReadPod(payloadData, endPos, q, &endOffset, sizeof(endOffset)) || !nvaReadPod(payloadData, endPos, q, &line, sizeof(line)) || !nvaReadPod(payloadData, endPos, q, &column, sizeof(column)) ||
+                !nvaReadPod(payloadData, endPos, q, &functionIndex, sizeof(functionIndex)) || !nvaReadPod(payloadData, endPos, q, &contextIndex, sizeof(contextIndex))) return false;
+            if (endOffset <= startOffset || endOffset > codeSize ||
                 functionIndex >= serializedFunctionCount ||
                 contextIndex > serializedContextCount) return false;
-            span.fileId = mainFileId;
-            span.functionId = serializedFunctionIds[functionIndex];
-            span.inlineContextId = contextIndex == 0 ? 0 : serializedContextIds[contextIndex];
-            cachedSpans.push_back(span);
         }
         if (q != endPos) return false;
         pendingCachedMetadata = true;
@@ -683,9 +668,14 @@ NEVAARIZE_HOT_CODE bool JIT::loadTopLevelCache(const std::string& scriptPath) {
             DiagnosticRegistry::instance().unregisterImage(oldImageId);
         }
         diagnosticImageIds.clear();
-        currentDiagnosticFunctionId = topLevelFunctionId;
+        mainFileId = 0;
+        topLevelFunctionId = 0;
+        currentDiagnosticFunctionId = 0;
         currentInlineContextId = 0;
-        registerCachedDiagnostics(reinterpret_cast<uintptr_t>(base), codeSize, cachedSpans);
+        pendingCachedDiagnosticBlob.assign(payloadData + diagnosticStart, payloadData + endPos);
+        pendingCachedDiagnosticBase = reinterpret_cast<uintptr_t>(base);
+        pendingCachedDiagnosticSize = codeSize;
+        pendingCachedDiagnostics = true;
         lastCompileCodeSize = codeSize;
         currentAST = nullptr;
         g_jitMainFrameRbp = nullptr;

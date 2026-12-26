@@ -87,6 +87,10 @@ inline size_t maxAsyncQueueLimit() {
     return ResourceBudget::instance().asyncQueueLimit();
 }
 
+inline size_t maxAsyncQueueLimitCached() {
+    return ResourceBudget::instance().asyncQueueLimitCached();
+}
+
 inline size_t bufferMaxBytesLimit() {
     return ResourceBudget::instance().bufferMaxBytes();
 }

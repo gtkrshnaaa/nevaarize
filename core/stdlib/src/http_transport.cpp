@@ -24,10 +24,16 @@ struct TransportEntry {
     std::string lastError;
 };
 
-std::mutex g_transportMutex;
-std::unordered_map<int64_t, std::shared_ptr<TransportEntry>> g_transports;
-int64_t g_nextTransportHandle = 1;
-std::string g_lastTlsError;
+struct TransportState {
+    std::mutex mutex;
+    std::unordered_map<int64_t, std::shared_ptr<TransportEntry>> transports;
+    int64_t nextHandle = 1;
+    std::string lastError;
+};
+TransportState& transportState() {
+    static TransportState state;
+    return state;
+}
 
 std::vector<std::string> splitCsv(const std::string& text) {
     std::vector<std::string> out;
@@ -47,14 +53,14 @@ std::vector<std::string> splitCsv(const std::string& text) {
 }
 
 std::shared_ptr<TransportEntry> lookupHandle(int64_t handle) {
-    std::lock_guard<std::mutex> lock(g_transportMutex);
-    auto it = g_transports.find(handle);
-    return it == g_transports.end() ? nullptr : it->second;
+    std::lock_guard<std::mutex> lock(transportState().mutex);
+    auto it = transportState().transports.find(handle);
+    return it == transportState().transports.end() ? nullptr : it->second;
 }
 
 void setError(const std::string& message) {
-    std::lock_guard<std::mutex> lock(g_transportMutex);
-    g_lastTlsError = message;
+    std::lock_guard<std::mutex> lock(transportState().mutex);
+    transportState().lastError = message;
 }
 
 int bindListener(const std::string& host, int port, std::string& error) {
@@ -100,10 +106,10 @@ int64_t httpTlsConnect(const std::string& host, int64_t port, const std::string&
         setError(error);
         return -1;
     }
-    std::lock_guard<std::mutex> lock(g_transportMutex);
-    int64_t handle = g_nextTransportHandle++;
-    g_transports.emplace(handle, std::move(entry));
-    g_lastTlsError.clear();
+    std::lock_guard<std::mutex> lock(transportState().mutex);
+    int64_t handle = transportState().nextHandle++;
+    transportState().transports.emplace(handle, std::move(entry));
+    transportState().lastError.clear();
     if (!traceSpan.empty()) HarnessRuntime::instance().traceEnd(traceSpan, "ok");
     return handle;
 }
@@ -142,10 +148,10 @@ int64_t httpTlsListen(int64_t port, const std::string& certFile, const std::stri
         setError(error);
         return -1;
     }
-    std::lock_guard<std::mutex> lock(g_transportMutex);
-    int64_t handle = g_nextTransportHandle++;
-    g_transports.emplace(handle, std::move(entry));
-    g_lastTlsError.clear();
+    std::lock_guard<std::mutex> lock(transportState().mutex);
+    int64_t handle = transportState().nextHandle++;
+    transportState().transports.emplace(handle, std::move(entry));
+    transportState().lastError.clear();
     endTrace("ok");
     return handle;
 }
@@ -178,10 +184,10 @@ int64_t httpTlsAccept(int64_t serverHandle) {
         setError(error);
         return -1;
     }
-    std::lock_guard<std::mutex> lock(g_transportMutex);
-    int64_t handle = g_nextTransportHandle++;
-    g_transports.emplace(handle, std::move(entry));
-    g_lastTlsError.clear();
+    std::lock_guard<std::mutex> lock(transportState().mutex);
+    int64_t handle = transportState().nextHandle++;
+    transportState().transports.emplace(handle, std::move(entry));
+    transportState().lastError.clear();
     endTrace("ok");
     return handle;
 }
@@ -219,11 +225,11 @@ int64_t httpTlsWrite(int64_t handle, const std::string& data) {
 int64_t httpTlsClose(int64_t handle) {
     std::shared_ptr<TransportEntry> entry;
     {
-        std::lock_guard<std::mutex> lock(g_transportMutex);
-        auto it = g_transports.find(handle);
-        if (it == g_transports.end()) return 0;
+        std::lock_guard<std::mutex> lock(transportState().mutex);
+        auto it = transportState().transports.find(handle);
+        if (it == transportState().transports.end()) return 0;
         entry = it->second;
-        g_transports.erase(it);
+        transportState().transports.erase(it);
     }
     if (entry->server) {
         if (entry->listenFd >= 0) ::close(entry->listenFd);
@@ -240,8 +246,8 @@ std::string httpTlsAlpn(int64_t handle) {
 }
 
 std::string httpTlsLastError() {
-    std::lock_guard<std::mutex> lock(g_transportMutex);
-    return g_lastTlsError;
+    std::lock_guard<std::mutex> lock(transportState().mutex);
+    return transportState().lastError;
 }
 
 } // namespace stdlib

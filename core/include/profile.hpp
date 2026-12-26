@@ -1,12 +1,15 @@
 #ifndef NEVAARIZE_PROFILE_HPP
 #define NEVAARIZE_PROFILE_HPP
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace nevaarize::profile {
+
+extern std::atomic<bool> g_profileActive;
 
 void start();
 void stop();

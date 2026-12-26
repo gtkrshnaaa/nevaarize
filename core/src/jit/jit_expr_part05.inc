@@ -317,7 +317,21 @@
                     }
                 }
             }
-            if (needsEntrySafepoint) emitGCSafepoint();
+            bool deferUserSafepoint = false;
+            if (!disableOptimizations && callee.type == NodeType::IDENTIFIER) {
+                std::string resolvedUser = resolveUserFunctionName(callee.name);
+                if (!resolvedUser.empty() && userFunctions.count(resolvedUser)) {
+                    deferUserSafepoint = true;
+                }
+            } else if (!disableOptimizations && callee.type == NodeType::MEMBER_ACCESS &&
+                       callee.left != INVALID_NODE) {
+                const ASTNode& moduleNode = ast.get(callee.left);
+                if (moduleNode.type == NodeType::IDENTIFIER && modules.count(moduleNode.name)) {
+                    std::string namespaced = moduleNode.name + "_" + callee.name;
+                    if (userFunctions.count(namespaced)) deferUserSafepoint = true;
+                }
+            }
+            if (needsEntrySafepoint && !deferUserSafepoint) emitGCSafepoint();
             bool keepIntArrayTypes = false;
             bool keepMapTypes = false;
             if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE) {

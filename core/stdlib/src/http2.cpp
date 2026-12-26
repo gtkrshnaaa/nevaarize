@@ -22,7 +22,10 @@ constexpr size_t kMaxHeaderBytes = 65536;
 constexpr size_t kMaxBodyBytes = 16 * 1024 * 1024;
 constexpr size_t kMaxFrames = 4096;
 
-std::string g_h2LastError;
+std::string& h2LastErrorRef() {
+    static std::string error;
+    return error;
+}
 
 void appendU16(std::string& s, uint16_t v) {
     s.push_back(static_cast<char>((v >> 8) & 0xff));
@@ -329,7 +332,7 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
     int port = 443;
     if (!parseHttpsUrl(url, host, port, path)) {
         result.error = "Invalid HTTPS URL";
-        g_h2LastError = result.error;
+        h2LastErrorRef() = result.error;
         endTrace("error");
         return result;
     }
@@ -341,21 +344,21 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
     cfg.rootsDer = tlsLoadCertificates(caFile, error);
     if (cfg.rootsDer.empty()) {
         result.error = error.empty() ? "CA bundle required" : error;
-        g_h2LastError = result.error;
+        h2LastErrorRef() = result.error;
         endTrace("error");
         return result;
     }
     H2Conn h2;
     if (!tlsConnect(h2.conn, host, port, cfg, error)) {
         result.error = error;
-        g_h2LastError = result.error;
+        h2LastErrorRef() = result.error;
         endTrace("error");
         return result;
     }
     if (h2.conn.alpn != "h2") {
         result.error = "TLS ALPN did not negotiate h2";
         tlsClose(h2.conn);
-        g_h2LastError = result.error;
+        h2LastErrorRef() = result.error;
         endTrace("error");
         return result;
     }
@@ -363,7 +366,7 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
     if (!tlsWrite(h2.conn, preface, error) || !h2.writeFrame(4, 0, 0, "", error)) {
         result.error = error;
         tlsClose(h2.conn);
-        g_h2LastError = result.error;
+        h2LastErrorRef() = result.error;
         endTrace("error");
         return result;
     }
@@ -375,7 +378,7 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
     if (!h2.writeFrame(1, 0x05, 1, block, error)) {
         result.error = error;
         tlsClose(h2.conn);
-        g_h2LastError = result.error;
+        h2LastErrorRef() = result.error;
         endTrace("error");
         return result;
     }
@@ -441,7 +444,7 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
     }
     if (result.status == 0 && result.error.empty()) result.error = error.empty() ? "HTTP/2 response missing status" : error;
     else if (result.error.empty()) result.error = error;
-    g_h2LastError = result.error;
+    h2LastErrorRef() = result.error;
     endTrace(result.error.empty() ? "ok" : "error");
     tlsClose(h2.conn);
     return result;
@@ -450,25 +453,25 @@ H2Response httpH2Get(const std::string& url, const std::string& caFile, int64_t 
 int64_t httpH2Serve(int64_t port, const std::string& certFile, const std::string& keyFile,
                     const std::string& body, int64_t maxRequests, const std::string& bindAddr) {
     if (port < 0 || port > 65535 || certFile.empty() || keyFile.empty()) {
-        g_h2LastError = "Invalid HTTP/2 server arguments";
+        h2LastErrorRef() = "Invalid HTTP/2 server arguments";
         return -1;
     }
     TLSConfig cfg;
     std::string error;
     cfg.chainDer = tlsLoadCertificates(certFile, error);
     if (cfg.chainDer.empty()) {
-        g_h2LastError = error;
+        h2LastErrorRef() = error;
         return -1;
     }
     cfg.privateKey32 = tlsLoadPrivateKey(keyFile, error);
     if (cfg.privateKey32.size() != 32) {
-        g_h2LastError = error.empty() ? "Unsupported private key" : error;
+        h2LastErrorRef() = error.empty() ? "Unsupported private key" : error;
         return -1;
     }
     cfg.alpn = {"h2"};
     int listenFd = bindListener(bindAddr.empty() ? "127.0.0.1" : bindAddr, static_cast<int>(port), error);
     if (listenFd < 0) {
-        g_h2LastError = error;
+        h2LastErrorRef() = error;
         return -1;
     }
     int64_t served = 0;
@@ -588,11 +591,11 @@ int64_t httpH2Serve(int64_t port, const std::string& certFile, const std::string
         tlsClose(h2.conn);
     }
     ::close(listenFd);
-    g_h2LastError = error;
+    h2LastErrorRef() = error;
     return served;
 }
 
-std::string httpH2LastError() { return g_h2LastError; }
+std::string httpH2LastError() { return h2LastErrorRef(); }
 
 
 void http2FuzzInput(const std::string& data) {

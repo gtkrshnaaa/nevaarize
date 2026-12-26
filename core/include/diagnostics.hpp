@@ -39,6 +39,8 @@ struct RuntimeDiagnosticFrame {
     }
 };
 
+void jitMaterializeDeferredDiagnostics();
+
 class DiagnosticRegistry {
 public:
     static DiagnosticRegistry& instance();

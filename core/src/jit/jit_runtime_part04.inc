@@ -632,6 +632,7 @@ struct JITTask {
     std::atomic<bool> done{false};
     std::mutex stateMutex;
     std::condition_variable stateCv;
+    bool hasWaiter = false;
     JITTaskResult result;
     JITCompiledFunc runFn = nullptr;
     int64_t argCount = 0;
@@ -654,17 +655,21 @@ struct JITTask {
     }
 
     void complete(JITTaskResult&& completed) {
+        bool wake = false;
         {
             std::lock_guard<std::mutex> lock(stateMutex);
             result = std::move(completed);
             done.store(true, std::memory_order_release);
+            wake = hasWaiter;
         }
-        stateCv.notify_all();
+        if (wake) stateCv.notify_all();
     }
 
     ~JITTask() {
-        std::lock_guard<std::mutex> lock(arenaMutex);
-        nevaarize::SharedMemoryRegion::instance().freeTrackedBatch(sharedBlocks);
+        if (!sharedBlocks.empty()) {
+            std::lock_guard<std::mutex> lock(arenaMutex);
+            nevaarize::SharedMemoryRegion::instance().freeTrackedBatch(sharedBlocks);
+        }
     }
 };
 

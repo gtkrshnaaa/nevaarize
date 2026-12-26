@@ -99,6 +99,7 @@ public:
     void setSourcePath(const std::string& path) { sourcePath = path; }
     friend void jitSetDumpAsm(bool enabled);
     friend void jitGetLastCompileStats(uint64_t& codeBytes, uint64_t& functionCount);
+    friend void jitMaterializeDeferredDiagnostics();
 
     void setLazyFunctions(std::vector<LazyFunctionSpec> specs);
 
@@ -137,7 +138,7 @@ public:
     void setDisableOptimizations(bool disabled) { disableOptimizations = disabled; }
 
 private:
-    std::unique_ptr<ExecutableMemory> execMem;
+    ExecutableMemory* execMem = nullptr;
     std::vector<std::unique_ptr<char[]>> mapLiteralImages;
     CodeGenerator codegen;
     struct InlineArrayInfo {
@@ -278,7 +279,14 @@ private:
     std::unordered_map<const AST*, int32_t> astLineOffsets;
     std::unordered_map<std::string, uint32_t> functionNameIds;
     std::vector<JitDiagnosticSpan> pendingDiagnosticSpans;
+    std::vector<JitDiagnosticSpan> lastDiagnosticSpans;
     std::vector<uint64_t> diagnosticImageIds;
+    std::vector<uint8_t> pendingCachedDiagnosticBlob;
+    uintptr_t pendingCachedDiagnosticBase = 0;
+    size_t pendingCachedDiagnosticSize = 0;
+    bool pendingCachedDiagnostics = false;
+    bool materializingCachedDiagnostics = false;
+    void materializeCachedDiagnostics();
     void resetDiagnosticImageState();
     void noteAstSource(const AST* ast, const std::string& path, int32_t lineOffset);
     uint32_t functionDiagnosticId(const std::string& name);
@@ -287,9 +295,7 @@ private:
     std::string sourceLocationFor(const AST& ast, const ASTNode& node);
     void recordDiagnosticSpan(const AST& ast, const ASTNode& node, size_t startOffset,
                               size_t endOffset);
-    void registerPendingDiagnostics(uintptr_t base, size_t size);
-    void registerCachedDiagnostics(uintptr_t base, size_t size,
-                                   const std::vector<JitDiagnosticSpan>& spans);
+    void registerPendingDiagnostics(uintptr_t base, size_t size, bool keepSpansForCache = false);
 
     // Jump patches for return statements inside inlined function bodies
     std::vector<size_t> inlinedReturnPatches;
@@ -347,7 +353,8 @@ private:
     void compileThrow(const AST& ast, NodeIndex idx);
     void compileCall(const AST& ast, NodeIndex idx);
     void compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync = false);
-    JITValue compileUserCall(const AST& ast, NodeIndex idx, const std::string& funcName);
+    JITValue compileUserCall(const AST& ast, NodeIndex idx, const std::string& funcName,
+                         bool emitEntrySafepoint = false);
     void compileStandaloneFunction(const std::string& funcName);
     void emitLoadGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg);
     void emitStoreGlobalVar(const std::string& varName, X64Reg valReg, X64Reg typeReg);

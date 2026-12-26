@@ -393,7 +393,8 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
 }
 
 // Compile a user function call via standalone native ABI or ThreadPool async dispatch
-JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& funcName) {
+JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& funcName,
+                              bool emitEntrySafepoint) {
     const ASTNode& node = ast.get(idx);
     JITValue defaultRes;
     defaultRes.valueReg = X64Reg::RAX;
@@ -686,6 +687,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
         knownFloatVars.clear();
         knownStringVars.clear();
     }
+
+    if (emitEntrySafepoint) emitGCSafepoint();
 
     CodeBuffer& buf = codegen.getCode();
     size_t argCount = node.children.size();

@@ -199,10 +199,32 @@
                 case BinaryOp::MUL:
                     if (rightIsImm) {
                         bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
-                        buf.emit8(0x48 | (resHigh ? 0x04 : 0) | (resHigh ? 0x01 : 0));
-                        buf.emit8(0x69); // IMUL r64, r/m64, imm32
-                        buf.emit8(0xC0 | ((static_cast<uint8_t>(result.valueReg) & 0x7) << 3) | (static_cast<uint8_t>(result.valueReg) & 0x7));
-                        buf.emit32(static_cast<uint32_t>(immVal));
+                        uint8_t regCode = static_cast<uint8_t>(result.valueReg) & 0x7;
+                        if (staticIntPath && regCode != 4 &&
+                            (immVal == 2 || immVal == 3 || immVal == 5 || immVal == 9)) {
+                            int scale = (immVal == 2) ? 0 : (immVal == 3) ? 1 : (immVal == 5) ? 2 : 3;
+                            buf.emit8(0x48 | (resHigh ? 0x07 : 0));
+                            buf.emit8(0x8D); // LEA r64, [r + r*scale]
+                            uint8_t sib = static_cast<uint8_t>((scale << 6) | (regCode << 3) | regCode);
+                            if (regCode == 5) {
+                                buf.emit8(0x44 | (regCode << 3)); // mod=01 disp8=0 for RBP/R13 base
+                                buf.emit8(sib);
+                                buf.emit8(0);
+                            } else {
+                                buf.emit8(0x04 | (regCode << 3));
+                                buf.emit8(sib);
+                            }
+                        } else if (staticIntPath && (immVal == 4 || immVal == 8)) {
+                            buf.emit8(0x48 | (resHigh ? 0x01 : 0));
+                            buf.emit8(0xC1); // SHL r64, imm8
+                            buf.emit8(0xE0 | regCode);
+                            buf.emit8(immVal == 4 ? 2 : 3);
+                        } else {
+                            buf.emit8(0x48 | (resHigh ? 0x04 : 0) | (resHigh ? 0x01 : 0));
+                            buf.emit8(0x69); // IMUL r64, r/m64, imm32
+                            buf.emit8(0xC0 | (regCode << 3) | regCode);
+                            buf.emit32(static_cast<uint32_t>(immVal));
+                        }
                     } else {
                         bool rValHigh = static_cast<uint8_t>(right.valueReg) >= 8;
                         bool resHigh = static_cast<uint8_t>(result.valueReg) >= 8;
@@ -682,7 +704,9 @@
                 default: break;
             }
 
-            if (staticIntPath || isLogicalOrBitwise) {
+            if (staticIntPath) {
+                // Static-int operands already carry type tag zero in result.typeReg.
+            } else if (isLogicalOrBitwise) {
                 emitXorReg(buf, result.typeReg);
             }
             } // end if (!staticFloatPath)

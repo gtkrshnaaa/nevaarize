@@ -116,7 +116,7 @@
                 // User-defined functions (check module prefix first when inside an imported module)
                 std::string resolvedFunc = resolveUserFunctionName(funcName);
                 if (!resolvedFunc.empty()) {
-                    return compileUserCall(ast, idx, resolvedFunc);
+                    return compileUserCall(ast, idx, resolvedFunc, deferUserSafepoint);
                 }
             } else if (callee.type == NodeType::MEMBER_ACCESS) {
                 const std::string& memberName = callee.name;
@@ -127,7 +127,7 @@
                     if (moduleNode.type == NodeType::IDENTIFIER && modules.count(moduleNode.name)) {
                         std::string namespacedName = moduleNode.name + "_" + memberName;
                         if (userFunctions.count(namespacedName)) {
-                            return compileUserCall(ast, idx, namespacedName);
+                            return compileUserCall(ast, idx, namespacedName, deferUserSafepoint);
                         }
                     }
                 }

@@ -1514,6 +1514,8 @@ inline void emitStoreDisp32(CodeBuffer& buf, X64Reg base, int32_t disp, X64Reg s
     buf.emit32(static_cast<uint32_t>(disp));
 }
 
+extern JIT* g_activeLazyJit;
+
 } // namespace nevaarize
 
 std::string jitTakeRecoveredExceptionMessage();

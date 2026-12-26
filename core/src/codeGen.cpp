@@ -8,6 +8,7 @@
  */
 
 #include "codeGen.hpp"
+#include "code_layout.hpp"
 
 #ifdef __linux__
 #include <sys/mman.h>
@@ -374,7 +375,7 @@ void CodeGenerator::emitNop() {
 }
 
 // Executable memory implementation
-static void* nvaMapExecutableMemory(size_t sz) {
+NEVAARIZE_HOT_CODE static void* nvaMapExecutableMemory(size_t sz) {
 #ifdef __linux__
     int mapFlags = MAP_PRIVATE | MAP_ANONYMOUS;
 #if defined(__x86_64__) && defined(MAP_32BIT)
@@ -390,7 +391,7 @@ static void* nvaMapExecutableMemory(size_t sz) {
 #endif
 }
 
-ExecutableMemory::ExecutableMemory(size_t sz) : memory(nullptr), size(sz) {
+NEVAARIZE_HOT_CODE ExecutableMemory::ExecutableMemory(size_t sz) : memory(nullptr), size(sz) {
 #ifdef __linux__
     memory = nvaMapExecutableMemory(sz);
 #elif defined(_WIN32)
@@ -398,7 +399,7 @@ ExecutableMemory::ExecutableMemory(size_t sz) : memory(nullptr), size(sz) {
 #endif
 }
 
-ExecutableMemory::~ExecutableMemory() {
+NEVAARIZE_HOT_CODE ExecutableMemory::~ExecutableMemory() {
     if (memory) {
 #ifdef __linux__
         munmap(memory, size);
@@ -408,7 +409,7 @@ ExecutableMemory::~ExecutableMemory() {
     }
 }
 
-bool ExecutableMemory::write(const uint8_t* data, size_t dataSize) {
+NEVAARIZE_HOT_CODE bool ExecutableMemory::write(const uint8_t* data, size_t dataSize) {
     if (!memory || !data || dataSize == 0) return false;
     if (dataSize > size) {
         size_t newSize = ((dataSize * 2) + 4095) & ~static_cast<size_t>(4095);
@@ -447,7 +448,7 @@ bool ExecutableMemory::write(const uint8_t* data, size_t dataSize) {
     return true;
 }
 
-bool ExecutableMemory::makeExecutable() {
+NEVAARIZE_HOT_CODE bool ExecutableMemory::makeExecutable() {
     if (!memory) return false;
     size_t guardSize = usedSize > 0 ? ((usedSize + 4095) & ~static_cast<size_t>(4095)) : size;
     if (guardSize > size) guardSize = size;

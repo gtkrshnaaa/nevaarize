@@ -46,74 +46,16 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-extern "C" char __ehdr_start[];
-
-static inline long nvaMadviseInline(void* addr, size_t len, int advice) {
-    register long rax __asm__("rax") = 28;
-    register long rdi __asm__("rdi") = reinterpret_cast<long>(addr);
-    register long rsi __asm__("rsi") = static_cast<long>(len);
-    register long rdx __asm__("rdx") = advice;
-    __asm__ volatile("syscall"
-                     : "+a"(rax)
-                     : "D"(rdi), "S"(rsi), "d"(rdx)
-                     : "rcx", "r11", "memory");
-    return rax;
-}
-
-static inline uint16_t nvaReadU16(const uint8_t* p) {
-    uint16_t value;
-    std::memcpy(&value, p, sizeof(value));
-    return value;
-}
-
-static inline uint32_t nvaReadU32(const uint8_t* p) {
-    uint32_t value;
-    std::memcpy(&value, p, sizeof(value));
-    return value;
-}
-
-static inline uint64_t nvaReadU64(const uint8_t* p) {
-    uint64_t value;
-    std::memcpy(&value, p, sizeof(value));
-    return value;
-}
-
-static void nvaTrimExecutableCodePages() {
-    const auto* base = reinterpret_cast<const uint8_t*>(__ehdr_start);
-    if (base[0] != 0x7f || base[1] != 'E' || base[2] != 'L' || base[3] != 'F' ||
-        base[4] != 2) {
-        return;
-    }
-    const uint64_t phoff = nvaReadU64(base + 32);
-    const uint16_t phentsize = nvaReadU16(base + 54);
-    const uint16_t phnum = nvaReadU16(base + 56);
-    if (phnum == 0 || phentsize != 56) return;
-    const uint8_t* phdrs = base + phoff;
-    for (uint16_t i = 0; i < phnum; ++i) {
-        const uint8_t* ph = phdrs + static_cast<size_t>(i) * phentsize;
-        const uint32_t ptype = nvaReadU32(ph);
-        const uint32_t pflags = nvaReadU32(ph + 4);
-        if (ptype != 1 || (pflags & 2) != 0 || (pflags & 1) == 0) continue;
-        const uint64_t pvaddr = nvaReadU64(ph + 16);
-        const uint64_t pmemsz = nvaReadU64(ph + 40);
-        uintptr_t start = static_cast<uintptr_t>(pvaddr) & ~static_cast<uintptr_t>(4095);
-        uintptr_t end = static_cast<uintptr_t>(pvaddr + pmemsz + 4095) &
-                        ~static_cast<uintptr_t>(4095);
-        if (end > start) nvaMadviseInline(reinterpret_cast<void*>(start), end - start, 4);
-    }
-}
 
 namespace nevaarize {
 
 static bool g_cliProfileMode = false;
 static bool g_cliDumpAsmMode = false;
-static std::string g_cliProfileJsonPath;
-static std::string g_cliProfileSvgPath;
 
 /**
  * Read entire file content.
  */
-std::string readFile(const std::string& path) {
+__attribute__((noinline)) std::string readFile(const std::string& path) {
     std::string content;
     if (!nevaarize::stdio_io::readFile(path, content)) {
         throw std::runtime_error("Cannot open file: " + path);
@@ -129,13 +71,14 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
     std::unique_ptr<JIT> jitPtr;
     if (!disableOpt && !useEvalOracle && !runIrOpt &&
         !g_cliProfileMode && !g_cliDumpAsmMode) {
+        trimExecutableCodePages();
         try {
             jitPtr = std::make_unique<JIT>();
             jitPtr->setSourcePath(scriptPath);
             if (jitPtr->loadTopLevelCache(scriptPath)) {
                 CompiledFunc fn = jitPtr->cachedEntryPoint();
                 if (fn) {
-                    nvaTrimExecutableCodePages();
+                    trimExecutableCodePages();
                     jitPtr->execute(fn);
                     return 0;
                 }
@@ -260,7 +203,7 @@ struct CapturedRun {
     std::string error;
 };
 
-static std::string resolveSelfPath(const char* argv0) {
+__attribute__((noinline)) static std::string resolveSelfPath(const char* argv0) {
     char buffer[4096];
     ssize_t len = ::readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
     if (len > 0) {
@@ -270,7 +213,7 @@ static std::string resolveSelfPath(const char* argv0) {
     return argv0 ? std::string(argv0) : std::string("./bin/nevaarize");
 }
 
-static CapturedRun captureSelfRun(const std::string& selfPath,
+__attribute__((noinline)) static CapturedRun captureSelfRun(const std::string& selfPath,
                                   const std::vector<std::string>& args) {
     CapturedRun result;
     int pipefd[2];
@@ -337,7 +280,7 @@ static CapturedRun captureSelfRun(const std::string& selfPath,
     return result;
 }
 
-static int verifyJitParity(const char* argv0, const std::string& scriptPath,
+__attribute__((noinline)) static int verifyJitParity(const char* argv0, const std::string& scriptPath,
                            const std::vector<std::string>& scriptArgs) {
     const std::string selfPath = resolveSelfPath(argv0);
     std::vector<std::pair<std::string, std::string>> modes = {
@@ -392,7 +335,7 @@ static int verifyJitParity(const char* argv0, const std::string& scriptPath,
 /**
  * Run static analysis on one or more files.
  */
-int runGrammar(int argc, char* argv[], int startIdx) {
+__attribute__((noinline)) int runGrammar(int argc, char* argv[], int startIdx) {
     GrammarChecker checker;
 
     size_t totalFiles = 0;
@@ -447,7 +390,7 @@ int runGrammar(int argc, char* argv[], int startIdx) {
     return totalErrors > 0 ? 1 : 0;
 }
 
-static int runReleaseCli(const std::vector<std::string>& args, const char* program) {
+__attribute__((noinline)) static int runReleaseCli(const std::vector<std::string>& args, const char* program) {
     if (args.empty() || args[0] == "-h" || args[0] == "--help") {
         nevaarize::console::out << "Usage: " << program
             << " release <sign <file>|public-key|verify <file> <signature-hex> <public-key-hex>>"
@@ -545,7 +488,7 @@ static int runReleaseCli(const std::vector<std::string>& args, const char* progr
 /**
  * Print usage information.
  */
-void printUsage(const char* program) {
+__attribute__((noinline)) void printUsage(const char* program) {
     nevaarize::console::out << "Nevaarize - Native JIT Compiler" << nevaarize::console::endl;
     nevaarize::console::out << nevaarize::console::endl;
     nevaarize::console::out << "Usage: " << program << " [options] [script.nva] [script arguments...]" << nevaarize::console::endl;
@@ -582,7 +525,7 @@ void printUsage(const char* program) {
 /**
  * Print version information.
  */
-void printVersion() {
+__attribute__((noinline)) void printVersion() {
     nevaarize::console::out << "Nevaarize v0.2.3" << nevaarize::console::endl;
     nevaarize::console::out << "Native JIT Compiler for the Nevaarize Programming Language" << nevaarize::console::endl;
     nevaarize::console::out << "Built with C++26, Zero External Dependencies" << nevaarize::console::endl;
@@ -739,8 +682,6 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
     }
     if (profileRun) {
         g_cliProfileMode = true;
-        g_cliProfileJsonPath = profileJsonPath;
-        g_cliProfileSvgPath = profileSvgPath;
         nevaarize::profile::start();
         auto start = std::chrono::steady_clock::now();
         int status = runScript(scriptPath, disableOpt, useEvalOracle, runIrOpt);
