@@ -30,9 +30,10 @@ COMPILER_INTRINSIC_HEADERS = frozenset({
 })
 
 OS_INTERFACE_HEADERS = frozenset("""
-arpa/inet.h fcntl.h netdb.h netinet/in.h netinet/tcp.h poll.h pthread.h sched.h
-sys/epoll.h sys/mman.h sys/resource.h sys/select.h sys/socket.h sys/stat.h sys/syscall.h
-sys/time.h sys/types.h sys/uio.h sys/un.h sys/wait.h ucontext.h unistd.h windows.h
+arpa/inet.h fcntl.h linux/audit.h linux/filter.h linux/seccomp.h netdb.h netinet/in.h
+netinet/tcp.h poll.h pthread.h sched.h sys/epoll.h sys/mman.h sys/mount.h sys/prctl.h
+sys/resource.h sys/select.h sys/socket.h sys/stat.h sys/syscall.h sys/time.h sys/types.h
+sys/uio.h sys/un.h sys/wait.h ucontext.h unistd.h windows.h
 """.split())
 
 ALLOWED_ANGLE_HEADERS = (

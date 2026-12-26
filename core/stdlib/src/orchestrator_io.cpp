@@ -1,5 +1,6 @@
 #include "orchestrator.hpp"
 #include "sync.hpp"
+#include "sandbox_linux.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -89,6 +90,10 @@ void OrchestratorRuntime::drainAvailableLocked(JobEntry& job) {
 
 void OrchestratorRuntime::cancelCreatedLocked(JobEntry& job) {
     if (job.finished) return;
+    nevaarize::process_sandbox::cleanupSandboxCgroup(job.sandboxCgroup);
+    nevaarize::process_sandbox::cleanupSandboxRoot(job.sandboxRoot);
+    job.sandboxCgroup.clear();
+    job.sandboxRoot.clear();
     job.finished = true;
     job.state = "cancelled";
     job.cancelRequested = true;
@@ -147,6 +152,10 @@ void OrchestratorRuntime::finalizeLocked(JobEntry& job, int waitStatus) {
     }
     job.endedAt = std::chrono::steady_clock::now();
     job.hasEndedAt = true;
+    nevaarize::process_sandbox::cleanupSandboxCgroup(job.sandboxCgroup);
+    nevaarize::process_sandbox::cleanupSandboxRoot(job.sandboxRoot);
+    job.sandboxCgroup.clear();
+    job.sandboxRoot.clear();
     if (!job.countedFinished) {
         job.countedFinished = true;
         totalFinished.fetch_add(1, std::memory_order_relaxed);

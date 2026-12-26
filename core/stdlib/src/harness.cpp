@@ -2,6 +2,7 @@
 #include "code_layout.hpp"
 #include "memory_trim.hpp"
 #include "process_sandbox.hpp"
+#include "sandbox_linux.hpp"
 #include "ascii_ctype.hpp"
 #include "numeric_text.hpp"
 #include "stdio_io.hpp"
@@ -661,7 +662,27 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
         {}, nevaarize::process_sandbox::capabilityMaskString(effectiveMask),
         envStorage, envp);
     std::string argv0 = "nevaarize";
-    std::string scriptArg = scriptPath;
+    std::string sandboxInput = scriptPath;
+    if (!sandboxInput.empty() && sandboxInput[0] != '/') {
+        char cwdBuffer[4096];
+        if (::getcwd(cwdBuffer, sizeof(cwdBuffer))) {
+            sandboxInput = std::string(cwdBuffer) + "/" + sandboxInput;
+        }
+    }
+    bool sandboxed = nevaarize::process_sandbox::sandboxRequestedByEnv();
+    std::string scriptArg = sandboxed ? sandboxInput : scriptPath;
+    std::string sandboxCgroup;
+    std::string sandboxRoot;
+    if (sandboxed) {
+        if (!nevaarize::process_sandbox::prepareSandboxCgroup(0, sandboxCgroup) ||
+            !nevaarize::process_sandbox::prepareSandboxRoot(0, sandboxRoot)) {
+            nevaarize::process_sandbox::cleanupSandboxCgroup(sandboxCgroup);
+            nevaarize::process_sandbox::cleanupSandboxRoot(sandboxRoot);
+            ::unlink(inTemplate); ::unlink(outTemplate); ::unlink(errTemplate);
+            result.exitCode = -1;
+            return result;
+        }
+    }
     std::vector<char*> argv;
     argv.reserve(3);
     argv.push_back(argv0.data());
@@ -686,6 +707,11 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
             nevaarize::workerFileSizeLimit(),
             nevaarize::workerProcessLimit());
         nevaarize::process_sandbox::closeExtraFileDescriptors();
+        if (sandboxed) {
+            nevaarize::process_sandbox::runSandboxedChild(
+                "/proc/self/exe", argv.data(), envp.data(), std::string(), sandboxRoot,
+                sandboxInput);
+        }
         ::execve("/proc/self/exe", argv.data(), envp.data());
         ::_exit(127);
     }
@@ -694,9 +720,21 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
     ::close(errFd);
     if (pid > 0) {
         ::setpgid(pid, pid);
+        if (sandboxed &&
+            !nevaarize::process_sandbox::attachSandboxCgroup(sandboxCgroup, pid)) {
+            ::kill(-pid, SIGKILL);
+            ::waitpid(pid, nullptr, 0);
+            nevaarize::process_sandbox::cleanupSandboxCgroup(sandboxCgroup);
+            nevaarize::process_sandbox::cleanupSandboxRoot(sandboxRoot);
+            ::unlink(inTemplate); ::unlink(outTemplate); ::unlink(errTemplate);
+            result.exitCode = -1;
+            return result;
+        }
     }
 
     if (pid < 0) {
+        nevaarize::process_sandbox::cleanupSandboxCgroup(sandboxCgroup);
+        nevaarize::process_sandbox::cleanupSandboxRoot(sandboxRoot);
         ::unlink(inTemplate);
         ::unlink(outTemplate);
         ::unlink(errTemplate);
@@ -740,6 +778,8 @@ WorkerResult HarnessRuntime::runWorker(const std::string& scriptPath, const std:
     }
     result.stdoutText = readTempFile(outTemplate);
     result.stderrText = readTempFile(errTemplate);
+    nevaarize::process_sandbox::cleanupSandboxCgroup(sandboxCgroup);
+    nevaarize::process_sandbox::cleanupSandboxRoot(sandboxRoot);
     ::unlink(inTemplate);
     ::unlink(outTemplate);
     ::unlink(errTemplate);

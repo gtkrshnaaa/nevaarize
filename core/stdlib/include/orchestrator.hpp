@@ -120,6 +120,8 @@ private:
         int64_t stdoutBytes = 0;
         int64_t stderrBytes = 0;
         int64_t droppedOutputBytes = 0;
+        std::string sandboxCgroup;
+        std::string sandboxRoot;
     };
 
     OrchestratorRuntime();

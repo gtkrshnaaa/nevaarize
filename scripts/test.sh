@@ -120,6 +120,9 @@ run_sandbox() {
     if [ "${SANDBOX_SECCOMP_UNCONFINED:-0}" = "1" ]; then
         extra_docker_args+=(--security-opt seccomp=unconfined)
     fi
+    if [ "${SANDBOX_PRIVILEGED_NAMESPACES:-0}" = "1" ]; then
+        extra_docker_args+=(--cap-add SYS_ADMIN --security-opt apparmor=unconfined --security-opt seccomp=unconfined)
+    fi
 
     set +e
     docker run --rm ${tty_arg} \
@@ -355,7 +358,8 @@ case "$MODE" in
 
     platform)
         run_sandbox bash -c "mkdir -p build/tmp && make -j\${BUILD_JOBS} release && python3 tests/platform/run_tls_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_transport_tests.py --bin ./bin/nevaarize && python3 tests/platform/run_store_tests.py --bin ./bin/nevaarize"
-        echo "[OK] Platform transport and storage tests passed."
+        SANDBOX_PRIVILEGED_NAMESPACES=1 run_sandbox bash -c "python3 tests/platform/run_sandbox_linux_tests.py --bin ./bin/nevaarize"
+        echo "[OK] Platform transport, storage, and sandbox tests passed."
         ;;
 
     orchestrator)

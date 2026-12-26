@@ -4,6 +4,7 @@
 #include "process_sandbox.hpp"
 #include "runtime_policy.hpp"
 #include "sync.hpp"
+#include "sandbox_linux.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -303,23 +304,55 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
         job->envOverrides,
         nevaarize::process_sandbox::capabilityMaskString(effectiveMask),
         envStorage, envp);
+    bool sandboxed = nevaarize::process_sandbox::sandboxRequestedByEnv();
     std::string resolved = resolveExecutable(job->program, job->cwd, job->envOverrides);
     const char* resolvedPath = resolved.c_str();
     const char* cwdPath = job->cwd.empty() ? nullptr : job->cwd.c_str();
+    std::string sandboxInput;
+    if (sandboxed && programIsSelfExecutable(job->program)) {
+        for (const std::string& arg : job->args) {
+            if (!arg.empty() && arg[0] != '-' && arg.size() < 4000) {
+                sandboxInput = arg;
+                break;
+            }
+        }
+    }
     char** argvData = argv.data();
     char** envpData = envp.data();
 
+    if (sandboxed) {
+        if (!nevaarize::process_sandbox::prepareSandboxCgroup(handle, job->sandboxCgroup) ||
+            !nevaarize::process_sandbox::prepareSandboxRoot(handle, job->sandboxRoot)) {
+            nevaarize::process_sandbox::cleanupSandboxCgroup(job->sandboxCgroup);
+            nevaarize::process_sandbox::cleanupSandboxRoot(job->sandboxRoot);
+            job->sandboxCgroup.clear();
+            job->sandboxRoot.clear();
+            return 0;
+        }
+    }
+    auto cleanupSandbox = [&]() {
+        nevaarize::process_sandbox::cleanupSandboxCgroup(job->sandboxCgroup);
+        nevaarize::process_sandbox::cleanupSandboxRoot(job->sandboxRoot);
+        job->sandboxCgroup.clear();
+        job->sandboxRoot.clear();
+    };
+
     int outPipe[2] = {-1, -1};
     int errPipe[2] = {-1, -1};
-    if (::pipe2(outPipe, O_CLOEXEC) != 0) return 0;
+    if (::pipe2(outPipe, O_CLOEXEC) != 0) {
+        cleanupSandbox();
+        return 0;
+    }
     if (::pipe2(errPipe, O_CLOEXEC) != 0) {
         closeFd(outPipe[0]); closeFd(outPipe[1]);
+        cleanupSandbox();
         return 0;
     }
     int nullFd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
     if (nullFd < 0) {
         closeFd(outPipe[0]); closeFd(outPipe[1]);
         closeFd(errPipe[0]); closeFd(errPipe[1]);
+        cleanupSandbox();
         return 0;
     }
 
@@ -329,7 +362,7 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
         if (::dup2(nullFd, STDIN_FILENO) < 0) ::_exit(126);
         if (::dup2(outPipe[1], STDOUT_FILENO) < 0) ::_exit(126);
         if (::dup2(errPipe[1], STDERR_FILENO) < 0) ::_exit(126);
-        if (cwdPath && ::chdir(cwdPath) != 0) ::_exit(126);
+        if (!sandboxed && cwdPath && ::chdir(cwdPath) != 0) ::_exit(126);
         ::close(nullFd);
         ::close(outPipe[0]); ::close(outPipe[1]);
         ::close(errPipe[0]); ::close(errPipe[1]);
@@ -345,6 +378,10 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
             nevaarize::workerFileSizeLimit(),
             nevaarize::workerProcessLimit());
         nevaarize::process_sandbox::closeExtraFileDescriptors();
+        if (sandboxed) {
+            nevaarize::process_sandbox::runSandboxedChild(
+                resolved, argvData, envpData, job->cwd, job->sandboxRoot, sandboxInput);
+        }
         ::execve(resolvedPath, argvData, envpData);
         ::_exit(127);
     }
@@ -352,9 +389,18 @@ int64_t OrchestratorRuntime::start(int64_t handle) {
     if (pid < 0) {
         closeFd(outPipe[0]); closeFd(outPipe[1]);
         closeFd(errPipe[0]); closeFd(errPipe[1]);
+        cleanupSandbox();
         return 0;
     }
     ::setpgid(pid, pid);
+    if (sandboxed && !nevaarize::process_sandbox::attachSandboxCgroup(job->sandboxCgroup, pid)) {
+        ::kill(pid, SIGKILL);
+        ::waitpid(pid, nullptr, 0);
+        closeFd(outPipe[0]); closeFd(outPipe[1]);
+        closeFd(errPipe[0]); closeFd(errPipe[1]);
+        cleanupSandbox();
+        return 0;
+    }
     closeFd(outPipe[1]);
     closeFd(errPipe[1]);
     setNonBlocking(outPipe[0]);
