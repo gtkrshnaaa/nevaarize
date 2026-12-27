@@ -1,4 +1,5 @@
 #include "jit_stmt_part01.inc"
+#include "jit_stmt_part01b.inc"
 #include "jit_stmt_part02.inc"
 #include "jit_stmt_part03.inc"
 #include "jit_stmt_part04.inc"
