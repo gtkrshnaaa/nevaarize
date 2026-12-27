@@ -427,6 +427,10 @@ extern "C" void* jit_sys_parse_args(void* argsPtr) {
     return map;
 }
 
+extern "C" void* jit_sys_capture(const char* program, void* argsPtr, int64_t timeoutMs) {
+    return jit_sys_run_process(program, argsPtr, nullptr, timeoutMs);
+}
+
 extern "C" int64_t jit_net_tcp_listen(const char* host, int64_t port) {
     JITExecutionGuard guard;
     return NetRuntime::instance().tcpListen(bridgeStringArg(host), port);

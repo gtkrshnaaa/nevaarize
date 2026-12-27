@@ -812,14 +812,17 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "pid") return Value::fromInt(runtime.processId());
         if (lowerMethod == "waitsignal") return Value::fromInt(runtime.waitSignal(argInt(0)));
         if (lowerMethod == "exit") { std::exit(static_cast<int>(argInt(0) & 0xFF)); }
-        if (lowerMethod == "runprocess") {
+        if (lowerMethod == "runprocess" || lowerMethod == "capture") {
+            bool isCapture = (lowerMethod == "capture");
             std::vector<std::string> processArgs;
             if (args.size() > 1 && args[1].isArray() && args[1].arrayVal) {
                 for (const auto& item : *args[1].arrayVal) {
                     if (item.isString() && item.stringVal) processArgs.push_back(*item.stringVal);
                 }
             }
-            auto result = runtime.runProcess(argString(0), processArgs, argString(2), argInt(3, 0));
+            std::string stdinData = isCapture ? "" : argString(2);
+            int64_t timeoutMs = isCapture ? argInt(2, 0) : argInt(3, 0);
+            auto result = runtime.runProcess(argString(0), processArgs, stdinData, timeoutMs);
             auto map = makeValueMap();
             map->entries[Value::fromString("exitCode")] = Value::fromInt(result.exitCode);
             map->entries[Value::fromString("timedOut")] = Value::fromBool(result.timedOut);
