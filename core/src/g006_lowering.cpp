@@ -234,7 +234,7 @@ struct LowerCtx {
 void lowerG006Ast(AST& ast) {
     NodeIndex root = ast.root();
     if (root == INVALID_NODE || root >= ast.size()) return;
-    LowerCtx ctx{ast};
+    LowerCtx ctx{ast, {}, {}, 0};
     ctx.collectMeta(root);
     ctx.lowerNode(root);
 }

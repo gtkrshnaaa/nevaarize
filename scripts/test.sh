@@ -583,6 +583,10 @@ case "$MODE" in
             python3 tests/docs/run_language_hygiene.py
             python3 tests/goals/audit_goals.py
             python3 tests/goals/test_audit_goals.py
+            python3 tests/typed/run_typed_tests.py
+            python3 tests/typed/run_g006_tests.py
+            python3 tests/typed/run_typed_torture.py
+            python3 tests/typed/run_typed_benchmark.py
             python3 benchmarks/catalog/audit_catalog.py
             python3 tests/benchmarks/run_benchmark_matrix_tests.py
             python3 tests/benchmarks/run_randomized_conformance.py --build
