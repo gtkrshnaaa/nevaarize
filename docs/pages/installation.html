@@ -70,7 +70,7 @@
             </div>
         </div>
         <div class="topbar-actions">
-            <span class="topbar-version">v0.2.3</span>
+            <span class="topbar-version">v0.3.0</span>
             <a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="topbar-link" target="_blank" rel="noopener" aria-label="Nevaarize documentation wiki">
                 <span>Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
             </a>
@@ -139,7 +139,7 @@
             </div>
             <p class="nav-empty" id="navEmpty" hidden>No matching pages</p>
             <div class="sidebar-meta">
-                <span>Nevaarize v0.2.3</span>
+                <span>Nevaarize v0.3.0</span>
                 <span>MIT License</span>
             </div>
         </nav>
@@ -195,7 +195,7 @@ curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/i
 
 # Build a pinned ref with a selected compiler and job count
 curl -fsSL https://raw.githubusercontent.com/gtkrshnaaa/nevaarize/main/scripts/install.sh \
-  | bash -s -- --ref v0.2.3 --compiler g++ --build-jobs 2</code></pre>
+  | bash -s -- --ref v0.3.0 --compiler g++ --build-jobs 2</code></pre>
 </div>
 
 <h2>PATH Setup</h2>
@@ -282,7 +282,7 @@ rm -f "$HOME/.local/bin/nevaarize"</code></pre>
 <button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
 </div>
 <pre data-lang="bash"><code>make package
-bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.2.3
+bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.3.0
 ./scripts/test.sh packaging</code></pre>
 </div>
 <p>The archive uses sorted entries, fixed timestamps, normalized ownership and modes, and timestamp-free gzip headers for byte-identical rebuilds. See the <a href="https://github.com/gtkrshnaaa/nevaarize/wiki/Release-and-Packaging">Release and Packaging Wiki</a> for the exact layout and verification steps.</p>

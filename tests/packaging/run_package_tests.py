@@ -73,7 +73,7 @@ def package_run(output: Path, extra: list[str], env: dict[str, str] | None = Non
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="nevaarize-package-test-") as temp_dir:
         work = Path(temp_dir)
-        version = expected_version(BINARY) if BINARY.is_file() else "v0.2.3"
+        version = expected_version(BINARY) if BINARY.is_file() else "v0.3.0"
 
         syntax_bash = run(["bash", "-n", str(PACKAGE_SH)])
         syntax_python = run([

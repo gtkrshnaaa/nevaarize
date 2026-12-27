@@ -273,7 +273,7 @@ int runServer() {
                     "\"codeActionProvider\":true,\"documentLinkProvider\":{\"resolveProvider\":false},"
                     "\"documentFormattingProvider\":true,\"documentRangeFormattingProvider\":true,"
                     "\"workspace\":{\"workspaceFolders\":{\"supported\":true,\"changeNotifications\":false}}},"
-                    "\"serverInfo\":{\"name\":\"nevaarize\",\"version\":\"v0.2.3\"}}";
+                    "\"serverInfo\":{\"name\":\"nevaarize\",\"version\":\"v0.3.0\"}}";
                 if (!sendResult(id, capabilities)) return 1;
             }
             continue;

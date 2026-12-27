@@ -14,7 +14,7 @@ The `make package` target depends on the release build and writes artifacts to `
 
 ```bash
 bash scripts/package.sh
-bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.2.3
+bash scripts/package.sh --skip-build --output /tmp/nevaarize-dist --version v0.3.0
 ```
 
 By default `scripts/package.sh` runs the strict dependency policy guard, builds the static release binary with `make release`, stages metadata and documentation, and writes the archive, checksum, and manifest through atomic replacement.
@@ -32,16 +32,16 @@ By default `scripts/package.sh` runs the strict dependency policy guard, builds 
 
 ## Artifacts
 
-Given a version such as `v0.2.3`, the output directory contains:
+Given a version such as `v0.3.0`, the output directory contains:
 
-- `nevaarize-v0.2.3-linux-x86_64.tar.gz`: compressed release archive.
-- `nevaarize-v0.2.3-linux-x86_64.tar.gz.sha256`: SHA256 checksum line with the archive filename.
-- `nevaarize-v0.2.3-linux-x86_64.manifest.json`: package manifest identical to the manifest inside the archive.
+- `nevaarize-v0.3.0-linux-x86_64.tar.gz`: compressed release archive.
+- `nevaarize-v0.3.0-linux-x86_64.tar.gz.sha256`: SHA256 checksum line with the archive filename.
+- `nevaarize-v0.3.0-linux-x86_64.manifest.json`: package manifest identical to the manifest inside the archive.
 
 Archive layout:
 
 ```text
-nevaarize-v0.2.3-linux-x86_64/
+nevaarize-v0.3.0-linux-x86_64/
   LICENSE
   README.md
   bin/nevaarize
@@ -61,11 +61,11 @@ You can inspect the archive and checksum manually:
 
 ```bash
 cd dist
-sha256sum -c nevaarize-v0.2.3-linux-x86_64.tar.gz.sha256
-tar -tzf nevaarize-v0.2.3-linux-x86_64.tar.gz | head
-mkdir -p /tmp/nevaarize-package && tar -xzf nevaarize-v0.2.3-linux-x86_64.tar.gz -C /tmp/nevaarize-package
-/tmp/nevaarize-package/nevaarize-v0.2.3-linux-x86_64/bin/nevaarize --version
-/tmp/nevaarize-package/nevaarize-v0.2.3-linux-x86_64/bin/nevaarize docs module json
+sha256sum -c nevaarize-v0.3.0-linux-x86_64.tar.gz.sha256
+tar -tzf nevaarize-v0.3.0-linux-x86_64.tar.gz | head
+mkdir -p /tmp/nevaarize-package && tar -xzf nevaarize-v0.3.0-linux-x86_64.tar.gz -C /tmp/nevaarize-package
+/tmp/nevaarize-package/nevaarize-v0.3.0-linux-x86_64/bin/nevaarize --version
+/tmp/nevaarize-package/nevaarize-v0.3.0-linux-x86_64/bin/nevaarize docs module json
 ```
 
 The manifest file list should match every regular payload file in the archive except `manifest.json` itself. Because the archive preserves `bin/nevaarize` next to `docs/stdlib`, `nevaarize docs module <name>` loads canonical Markdown pages from the extracted package without external documentation files.
@@ -96,7 +96,7 @@ The output directory now contains:
 The archive includes `sbom.json`, `manifest.json`, the binary, documentation, and `LICENSE` with fixed ownership, modes, sorted members, and epoch-zero timestamps. `scripts/verify_release.py` performs offline verification of the checksum, Ed25519 signature through `nevaarize release verify`, manifest payload alignment, SBOM component hashes, archive member determinism, modes, and required files:
 
 ```bash
-python3 scripts/verify_release.py --archive dist/nevaarize-v0.2.3-linux-x86_64.tar.gz --binary ./bin/nevaarize
+python3 scripts/verify_release.py --archive dist/nevaarize-v0.3.0-linux-x86_64.tar.gz --binary ./bin/nevaarize
 ```
 
 Tampered archives, wrong signatures or public keys, missing metadata files, and nondeterministic archive metadata are rejected. `NEVAARIZE_RELEASE_SEED_HEX` must remain a secret outside test environments; rotate the release key through a protected local secret store.
