@@ -10,7 +10,7 @@ Every real bug fixed in Nevaarize MUST gain a permanent regression test in this 
    - `Regression: <NNN> - <short title>`
    - `Fix: <commit hash or task id>`
    - `Root cause: <one-line description of what broke>`
-4. **Three-way parity**: `run_regressions.py` runs every case in three modes and requires identical stdout matching `<NNN>-<slug>.expected`:
+4. **Three-way parity**: `runRegressions.nva` runs every case in three modes and requires identical stdout matching `<NNN>-<slug>.expected`:
    - Default optimized JIT (`./bin/nevaarize <file>`)
    - Unoptimized JIT (`./bin/nevaarize --jit-no-opt <file>`)
    - Reference C++26 AST evaluator oracle (`./bin/nevaarize --eval-oracle <file>`)
@@ -18,7 +18,7 @@ Every real bug fixed in Nevaarize MUST gain a permanent regression test in this 
 ## Running
 
 ```bash
-python3 tests/regressions/run_regressions.py
+./bin/nevaarize tests/regressions/runRegressions.nva
 ```
 
 ## Registry

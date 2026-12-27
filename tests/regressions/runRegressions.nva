@@ -1,0 +1,78 @@
+import stdlib string as str
+import stdlib system as sys
+
+function runMode(binary: string, args: array<string>, label: string, name: string): string {
+    res = sys.capture(binary, args, 120000)
+    if (res["exitCode"] != 0) {
+        print("[FAIL]", name, "mode=", label, "exitCode=", res["exitCode"])
+        err = str.trim(res["stderr"])
+        if (len(err) > 0) {
+            print(err)
+        }
+        sys.exit(1)
+    }
+    return str.trim(res["stdout"])
+}
+
+function runCase(binary: string, scriptPath: string): void {
+    name = sys.basename(scriptPath)
+    base = str.replace(scriptPath, ".nva", "")
+    expPath = base + ".expected"
+    if (!sys.exists(expPath)) {
+        print("[FAIL] missing expected file:", expPath)
+        sys.exit(1)
+    }
+    expected = str.trim(str.join(sys.readLines(expPath), "\n"))
+    jitOut = runMode(binary, [scriptPath], "jit", name)
+    nooptOut = runMode(binary, ["--jit-no-opt", scriptPath], "no-opt", name)
+    evalOut = runMode(binary, ["--eval-oracle", scriptPath], "eval-oracle", name)
+    if (jitOut != nooptOut || jitOut != evalOut) {
+        print("[FAIL]", name, "parity mismatch")
+        print("  jit:", jitOut)
+        print("  no-opt:", nooptOut)
+        print("  eval-oracle:", evalOut)
+        sys.exit(1)
+    }
+    if (jitOut != expected) {
+        print("[FAIL]", name, "output mismatch")
+        print("  expected:", expected)
+        print("  actual:", jitOut)
+        sys.exit(1)
+    }
+    print("[PASS]", str.replace(name, ".nva", ""), "(jit == no-opt == eval-oracle)")
+}
+
+function main(): void {
+    binary = "./bin/nevaarize"
+    parsed = sys.parseArgs(sys.args())
+    flags = parsed["flags"]
+    if (flags["bin"]) {
+        binary = flags["bin"]
+    }
+    if (!sys.exists(binary)) {
+        print("[FAIL] binary not found:", binary)
+        sys.exit(1)
+    }
+    files = sys.glob("tests/regressions/*.nva")
+    passed = 0
+    i = 0
+    while (i < len(files)) {
+        scriptPath = files[i]
+        baseName = sys.basename(scriptPath)
+        if (baseName != "runRegressions.nva") {
+            runCase(binary, scriptPath)
+            passed = passed + 1
+        }
+        i = i + 1
+    }
+    if (passed == 0) {
+        print("[FAIL] no regression cases found")
+        sys.exit(1)
+    }
+    summary = str.template("[SUMMARY] permanent regression suite: {{passed}}/{{passed}}", {
+        "passed": passed
+    })
+    print(summary)
+}
+
+main()

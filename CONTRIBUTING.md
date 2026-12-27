@@ -42,7 +42,7 @@ The repository follows these engineering rules:
 ./scripts/test.sh docs
 ./scripts/test.sh hygiene
 ./scripts/test.sh validator
-python3 tests/regressions/run_regressions.py
+./bin/nevaarize tests/regressions/runRegressions.nva
 ./scripts/test.sh verify
 ```
 
@@ -54,7 +54,7 @@ The exact command table and full gate matrix are in the [Testing and Verificatio
 - [ ] The change stays within the zero-dependency C++26 and Linux x86-64-v2 policy.
 - [ ] Language syntax and grammar are unchanged unless explicitly approved.
 - [ ] Relevant tests are added or updated with real assertions and execution evidence.
-- [ ] For every bug fix, a permanent regression test (`<NNN>-<slug>.nva` + `.expected`) is added under `tests/regressions/` and passes `run_regressions.py`.
+- [ ] For every bug fix, a permanent regression test (`<NNN>-<slug>.nva` + `.expected`) is added under `tests/regressions/` and passes `runRegressions.nva`.
 - [ ] Relevant documentation and wiki pages are updated.
 - [ ] All authored text is English with no emojis and no em dashes.
 - [ ] The full verification pipeline or the relevant sandbox gates pass.

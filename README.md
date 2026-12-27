@@ -149,7 +149,7 @@ All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scrip
 ./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva
 
 # Permanent regression suite (mandatory: every bug fix adds a new case under tests/regressions/)
-python3 tests/regressions/run_regressions.py
+./bin/nevaarize tests/regressions/runRegressions.nva
 ```
 
 Docker Compose alternatives are available in `docker-compose.yml`:
