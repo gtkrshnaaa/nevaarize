@@ -506,8 +506,13 @@ Value Evaluator::evaluateExpression(const AST& ast, NodeIndex idx, const std::sh
                 if (left.type == NodeType::IDENTIFIER) {
                     auto aliasIt = stdlibAliases.find(left.name);
                     if (aliasIt != stdlibAliases.end() && aliasIt->second == "math") {
-                        if (node.name == "PI" || node.name == "pi") return Value::fromFloat(3.14159265358979323846);
-                        if (node.name == "E" || node.name == "e") return Value::fromFloat(2.71828182845904523536);
+                        std::string lowerConst = node.name;
+                        std::transform(lowerConst.begin(), lowerConst.end(), lowerConst.begin(),
+                                       [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                        double constVal = 0.0;
+                        if (nevaarize::stdlib::math_arsenal::lookupConstant(lowerConst, constVal)) {
+                            return Value::fromFloat(constVal);
+                        }
                     }
                 }
             }

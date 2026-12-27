@@ -33,8 +33,11 @@
             if (leftNode.type == NodeType::IDENTIFIER) {
                 auto aliasIt = stdlibAliases.find(leftNode.name);
                 if (aliasIt != stdlibAliases.end() && aliasIt->second == "math") {
-                    if (node.name == "PI" || node.name == "pi" || node.name == "E" || node.name == "e") {
-                        double val = (node.name == "PI" || node.name == "pi") ? 3.14159265358979323846 : 2.71828182845904523536;
+                    std::string lowerConst = node.name;
+                    std::transform(lowerConst.begin(), lowerConst.end(), lowerConst.begin(),
+                                   [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
+                    double val = 0.0;
+                    if (nevaarize::stdlib::math_arsenal::lookupConstant(lowerConst, val)) {
                         uint64_t bits;
                         std::memcpy(&bits, &val, sizeof(bits));
                         

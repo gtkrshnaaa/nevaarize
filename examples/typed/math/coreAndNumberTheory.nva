@@ -1,0 +1,18 @@
+import stdlib math as m
+
+function describeCore(x: float): void {
+    print("value", x)
+    print("cbrt", m.Cbrt(x))
+    print("hypot", m.Hypot(x, 4.0))
+    print("gamma5", m.Gamma(5.0))
+    print("isFinite", m.IsFinite(x))
+}
+
+function main(): void {
+    describeCore(3.0)
+    print("gcd", m.Gcd(48, 18))
+    print("prime97", m.IsPrime(97))
+    print("popcnt", m.Popcnt(255))
+}
+
+main()

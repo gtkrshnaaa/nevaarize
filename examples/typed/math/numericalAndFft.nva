@@ -1,0 +1,17 @@
+import stdlib math as m
+
+function runSpectral(): void {
+    re = [1.0, 2.0, 3.0, 4.0]
+    im = [0.0, 0.0, 0.0, 0.0]
+    freq = m.Fft(re, im)
+    back = m.Ifft(freq["re"], freq["im"])
+    bre = back["re"]
+    print("area", m.Integrate([0.0, 1.0, 4.0, 9.0, 16.0], 0.0, 4.0))
+    print("fftRoundTrip", m.Round(bre[0]), m.Round(bre[3]))
+}
+
+function main(): void {
+    runSpectral()
+}
+
+main()

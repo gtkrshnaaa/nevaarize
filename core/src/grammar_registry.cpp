@@ -60,7 +60,18 @@ void GrammarChecker::initBuiltins() {
     addMethods("math", {
         "abs", "sqrt", "pow", "floor", "ceil", "round", "sin", "cos", "tan",
         "asin", "acos", "atan", "atan2", "log", "log10", "exp", "min", "max",
-        "random", "randomint", "seed", "pi", "e"
+        "random", "randomint", "seed",
+        "pi", "tau", "e", "ln2", "ln10", "sqrt2", "inf", "nan", "eps",
+        "log2", "exp2", "expm1", "log1p", "cbrt", "hypot", "fma", "trunc",
+        "sign", "clamp", "lerp", "copysign", "isnan", "isinf", "isfinite",
+        "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+        "erf", "erfc", "gamma", "lgamma", "beta",
+        "gcd", "lcm", "modpow", "modinv", "isprime", "nextprime",
+        "factorial", "perm", "comb", "popcnt", "clz", "ctz",
+        "sum", "mean", "variance", "stddev", "median", "quantile",
+        "covariance", "correlation",
+        "dot", "norm", "normalize", "cross", "matmul", "mattranspose", "det", "solve",
+        "integrate", "diff", "root", "fft", "ifft"
     });
     addMethods("time", {
         "nanos", "nano", "micros", "millis", "timestamp", "clock", "sleep",

@@ -1,5 +1,6 @@
 #include "ascii_ctype.hpp"
 #include "jit_internal.hpp"
+#include "math_arsenal.hpp"
 
 namespace nevaarize {
 

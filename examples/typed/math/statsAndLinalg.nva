@@ -1,0 +1,18 @@
+import stdlib math as m
+
+function runStatsAndSolve(): void {
+    xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    print("mean", m.Mean(xs))
+    print("stddev", m.StdDev(xs))
+    print("dot", m.Dot([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]))
+    a = [[2.0, 1.0], [1.0, 3.0]]
+    print("det", m.Det(a))
+    sol = m.Solve(a, [5.0, 5.0])
+    print("solve", sol[0], sol[1])
+}
+
+function main(): void {
+    runStatsAndSolve()
+}
+
+main()

@@ -490,31 +490,47 @@ Example:
     },
     {
         "math",
-        "Elementary math, trigonometry, rounding, PRNG, and constants",
+        "High-performance IEEE-754 math, special functions, number theory, stats, SIMD linalg, and FFT",
         R"NVA_DOC(MODULE: math
 ============
 Import: import stdlib math as m
 
-Standard mathematical functions following IEEE-754 double behavior for float
-arguments; integer-friendly functions accept numeric values. Sqrt(-1.0) yields
-NaN. Random functions use a deterministic per-thread xorshift PRNG state that
-can be seeded with Seed(seed); value 0 maps to the default non-zero state.
+Zero-dependency, high-performance mathematical arsenal following IEEE-754
+double semantics with runtime SSE2/AVX2/AVX-512 dispatch for linear algebra
+kernels. Sqrt(-1.0) yields NaN. Random functions use a deterministic per-thread
+xorshift PRNG state seeded with Seed(seed).
+
+Constants: PI/Pi, Tau, E, Ln2, Ln10, Sqrt2, Inf, NaN, Eps
 
 Methods:
-- Elementary/exponential: Abs, Sqrt, Pow, Exp, Log, Log10
-- Rounding: Floor, Ceil, Round (round-half-away-from-zero)
+- Elementary/core: Abs, Sqrt, Pow, Exp, Exp2, Expm1, Log, Log2, Log10, Log1p,
+  Cbrt, Hypot, Fma, Floor, Ceil, Round, Trunc, Sign, Clamp, Lerp, CopySign
+- IEEE-754 predicates: IsNaN, IsInf, IsFinite
 - Trigonometry: Sin, Cos, Tan, Asin, Acos, Atan, Atan2
-- Extremum/PRNG/constants: Min, Max, Seed, Random, RandomInt, PI/pi, E/e
+- Hyperbolic/special: Sinh, Cosh, Tanh, Asinh, Acosh, Atanh, Erf, Erfc,
+  Gamma, Lgamma, Beta
+- Number theory/combinatorics/bits: Gcd, Lcm, ModPow, ModInv, IsPrime,
+  NextPrime, Factorial, Perm, Comb, Popcnt, Clz, Ctz
+- Statistics: Sum, Mean, Variance, StdDev, Median, Quantile, Covariance,
+  Correlation
+- SIMD linear algebra: Dot, Norm, Normalize, Cross, MatMul, MatTranspose,
+  Det, Solve
+- Numerical/spectral: Integrate, Diff, Root, Fft, Ifft
+- Extremum/PRNG: Min, Max, Seed, Random, RandomInt
 
 Registered method names (case-insensitive):
-abs acos asin atan atan2 ceil cos e exp floor log log10 max min pi pow random
-randomint round seed sin sqrt tan
+abs acos acosh asin asinh atan atan2 atanh beta cbrt ceil clamp clz comb
+copysign correlation cos cosh covariance cross ctz det diff dot e eps erf erfc
+exp exp2 expm1 factorial fft floor fma gamma gcd hypot ifft inf integrate isfinite
+isinf isnan isprime lcm lerp lgamma ln10 ln2 log log10 log1p log2 matmul
+mattranspose max mean median min modinv modpow nan nextprime norm normalize
+perm pi popcnt pow quantile random randomint root round seed sign sin sinh
+solve sqrt sqrt2 stddev sum tan tanh tau trunc variance
 
 Example:
   import stdlib math as m
-  print(m.Sqrt(16.0), m.Pow(2, 10), m.PI)
-  m.Seed(7)
-  print(m.RandomInt(1, 6))
+  print(m.Hypot(3.0, 4.0), m.Popcnt(255), m.IsPrime(97))
+  print(m.Dot([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]))
 )NVA_DOC"
     },
     {

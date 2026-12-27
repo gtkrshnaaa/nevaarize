@@ -295,10 +295,10 @@
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
                                            [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
-                            if (lowerName == "pi" || lowerName == "e") {
-                                double val = lowerName == "pi" ? 3.14159265358979323846 : 2.71828182845904523536;
+                            double constVal = 0.0;
+                            if (nevaarize::stdlib::math_arsenal::lookupConstant(lowerName, constVal)) {
                                 uint64_t bits;
-                                std::memcpy(&bits, &val, sizeof(bits));
+                                std::memcpy(&bits, &constVal, sizeof(bits));
                                 JITValue result;
                                 result.valueReg = allocateReg();
                                 result.typeReg = allocateReg();
@@ -311,6 +311,106 @@
                                 buf.emit8(0xB8 + (static_cast<uint8_t>(result.typeReg) & 0x7));
                                 buf.emit64(1); // Float
                                 return result;
+                            }
+                            if (lowerName == "fma" || lowerName == "clamp" || lowerName == "lerp" ||
+                                lowerName == "modpow" || lowerName == "diff") {
+                                auto slots = evalTypedArgsToSlots(node.children, 3);
+                                uint64_t fnPtr = 0;
+                                int64_t retType = 1;
+                                if (lowerName == "fma") fnPtr = reinterpret_cast<uint64_t>(jit_math_fma);
+                                else if (lowerName == "clamp") fnPtr = reinterpret_cast<uint64_t>(jit_math_clamp);
+                                else if (lowerName == "lerp") fnPtr = reinterpret_cast<uint64_t>(jit_math_lerp);
+                                else if (lowerName == "modpow") { fnPtr = reinterpret_cast<uint64_t>(jit_math_modpow); retType = 0; }
+                                else if (lowerName == "diff") fnPtr = reinterpret_cast<uint64_t>(jit_math_diff);
+                                return emitNativeCall(fnPtr, slots, retType);
+                            }
+                            if (lowerName == "hypot" || lowerName == "copysign" || lowerName == "beta" ||
+                                lowerName == "gcd" || lowerName == "lcm" || lowerName == "modinv" ||
+                                lowerName == "perm" || lowerName == "comb") {
+                                auto slots = evalTypedArgsToSlots(node.children, 2);
+                                uint64_t fnPtr = 0;
+                                int64_t retType = 1;
+                                if (lowerName == "hypot") fnPtr = reinterpret_cast<uint64_t>(jit_math_hypot);
+                                else if (lowerName == "copysign") fnPtr = reinterpret_cast<uint64_t>(jit_math_copysign);
+                                else if (lowerName == "beta") fnPtr = reinterpret_cast<uint64_t>(jit_math_beta);
+                                else if (lowerName == "gcd") { fnPtr = reinterpret_cast<uint64_t>(jit_math_gcd); retType = 0; }
+                                else if (lowerName == "lcm") { fnPtr = reinterpret_cast<uint64_t>(jit_math_lcm); retType = 0; }
+                                else if (lowerName == "modinv") { fnPtr = reinterpret_cast<uint64_t>(jit_math_modinv); retType = 0; }
+                                else if (lowerName == "perm") { fnPtr = reinterpret_cast<uint64_t>(jit_math_perm); retType = 0; }
+                                else if (lowerName == "comb") { fnPtr = reinterpret_cast<uint64_t>(jit_math_comb); retType = 0; }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            }
+                            if (lowerName == "isnan" || lowerName == "isinf" || lowerName == "isfinite" ||
+                                lowerName == "isprime" || lowerName == "nextprime" || lowerName == "factorial" ||
+                                lowerName == "popcnt" || lowerName == "clz" || lowerName == "ctz") {
+                                auto slots = evalTypedArgsToSlots(node.children, 1);
+                                uint64_t fnPtr = 0;
+                                int64_t retType = 0;
+                                if (lowerName == "isnan") { fnPtr = reinterpret_cast<uint64_t>(jit_math_isnan); retType = 2; }
+                                else if (lowerName == "isinf") { fnPtr = reinterpret_cast<uint64_t>(jit_math_isinf); retType = 2; }
+                                else if (lowerName == "isfinite") { fnPtr = reinterpret_cast<uint64_t>(jit_math_isfinite); retType = 2; }
+                                else if (lowerName == "isprime") { fnPtr = reinterpret_cast<uint64_t>(jit_math_isprime); retType = 2; }
+                                else if (lowerName == "nextprime") fnPtr = reinterpret_cast<uint64_t>(jit_math_nextprime);
+                                else if (lowerName == "factorial") fnPtr = reinterpret_cast<uint64_t>(jit_math_factorial);
+                                else if (lowerName == "popcnt") fnPtr = reinterpret_cast<uint64_t>(jit_math_popcnt);
+                                else if (lowerName == "clz") fnPtr = reinterpret_cast<uint64_t>(jit_math_clz);
+                                else if (lowerName == "ctz") fnPtr = reinterpret_cast<uint64_t>(jit_math_ctz);
+                                return emitNativeCall(fnPtr, slots, retType);
+                            }
+                            if (lowerName == "sum" || lowerName == "mean" || lowerName == "variance" ||
+                                lowerName == "stddev" || lowerName == "median" || lowerName == "norm" ||
+                                lowerName == "normalize" || lowerName == "mattranspose" || lowerName == "det") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 1) padSlotZero(slots);
+                                slots.resize(1);
+                                uint64_t fnPtr = 0;
+                                int64_t retType = 1;
+                                if (lowerName == "sum") fnPtr = reinterpret_cast<uint64_t>(jit_math_sum);
+                                else if (lowerName == "mean") fnPtr = reinterpret_cast<uint64_t>(jit_math_mean);
+                                else if (lowerName == "variance") fnPtr = reinterpret_cast<uint64_t>(jit_math_variance);
+                                else if (lowerName == "stddev") fnPtr = reinterpret_cast<uint64_t>(jit_math_stddev);
+                                else if (lowerName == "median") fnPtr = reinterpret_cast<uint64_t>(jit_math_median);
+                                else if (lowerName == "norm") fnPtr = reinterpret_cast<uint64_t>(jit_math_norm);
+                                else if (lowerName == "normalize") { fnPtr = reinterpret_cast<uint64_t>(jit_math_normalize); retType = 5; }
+                                else if (lowerName == "mattranspose") { fnPtr = reinterpret_cast<uint64_t>(jit_math_mattranspose); retType = 5; }
+                                else if (lowerName == "det") fnPtr = reinterpret_cast<uint64_t>(jit_math_det);
+                                return emitNativeCall(fnPtr, slots, retType);
+                            }
+                            if (lowerName == "covariance" || lowerName == "correlation" || lowerName == "dot" ||
+                                lowerName == "cross" || lowerName == "matmul" || lowerName == "solve" ||
+                                lowerName == "root" || lowerName == "fft" || lowerName == "ifft") {
+                                auto slots = evalArgsToSlots(node.children);
+                                while (slots.size() < 2) padSlotZero(slots);
+                                slots.resize(2);
+                                uint64_t fnPtr = 0;
+                                int64_t retType = 1;
+                                if (lowerName == "covariance") fnPtr = reinterpret_cast<uint64_t>(jit_math_covariance);
+                                else if (lowerName == "correlation") fnPtr = reinterpret_cast<uint64_t>(jit_math_correlation);
+                                else if (lowerName == "dot") fnPtr = reinterpret_cast<uint64_t>(jit_math_dot);
+                                else if (lowerName == "cross") { fnPtr = reinterpret_cast<uint64_t>(jit_math_cross); retType = 5; }
+                                else if (lowerName == "matmul") { fnPtr = reinterpret_cast<uint64_t>(jit_math_matmul); retType = 5; }
+                                else if (lowerName == "solve") { fnPtr = reinterpret_cast<uint64_t>(jit_math_solve); retType = 5; }
+                                else if (lowerName == "root") fnPtr = reinterpret_cast<uint64_t>(jit_math_root);
+                                else if (lowerName == "fft") { fnPtr = reinterpret_cast<uint64_t>(jit_math_fft); retType = 6; }
+                                else if (lowerName == "ifft") { fnPtr = reinterpret_cast<uint64_t>(jit_math_ifft); retType = 6; }
+                                return emitNativeCall(fnPtr, slots, retType);
+                            }
+                            if (lowerName == "quantile") {
+                                auto arrSlots = evalArgsToSlots(node.children.empty() ? std::vector<NodeIndex>{} : std::vector<NodeIndex>{node.children[0]});
+                                while (arrSlots.size() < 1) padSlotZero(arrSlots);
+                                auto qSlots = evalTypedArgsToSlots(node.children.size() > 1 ? std::vector<NodeIndex>{node.children[1]} : std::vector<NodeIndex>{}, 1);
+                                arrSlots.insert(arrSlots.end(), qSlots.begin(), qSlots.end());
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_math_quantile), arrSlots, 1);
+                            }
+                            if (lowerName == "integrate") {
+                                auto arrSlots = evalArgsToSlots(node.children.empty() ? std::vector<NodeIndex>{} : std::vector<NodeIndex>{node.children[0]});
+                                while (arrSlots.size() < 1) padSlotZero(arrSlots);
+                                std::vector<NodeIndex> tail;
+                                if (node.children.size() > 1) tail.push_back(node.children[1]);
+                                if (node.children.size() > 2) tail.push_back(node.children[2]);
+                                auto numSlots = evalTypedArgsToSlots(tail, 2);
+                                arrSlots.insert(arrSlots.end(), numSlots.begin(), numSlots.end());
+                                return emitNativeCall(reinterpret_cast<uint64_t>(jit_math_integrate), arrSlots, 1);
                             }
                             if (lowerName == "seed") {
                                 auto slots = evalArgsToSlots(node.children);
@@ -395,6 +495,23 @@
                                 else if (lowerName == "log") fnPtr = reinterpret_cast<uint64_t>(jit_math_log);
                                 else if (lowerName == "log10") fnPtr = reinterpret_cast<uint64_t>(jit_math_log10);
                                 else if (lowerName == "exp") fnPtr = reinterpret_cast<uint64_t>(jit_math_exp);
+                                else if (lowerName == "log2") fnPtr = reinterpret_cast<uint64_t>(jit_math_log2);
+                                else if (lowerName == "exp2") fnPtr = reinterpret_cast<uint64_t>(jit_math_exp2);
+                                else if (lowerName == "expm1") fnPtr = reinterpret_cast<uint64_t>(jit_math_expm1);
+                                else if (lowerName == "log1p") fnPtr = reinterpret_cast<uint64_t>(jit_math_log1p);
+                                else if (lowerName == "cbrt") fnPtr = reinterpret_cast<uint64_t>(jit_math_cbrt);
+                                else if (lowerName == "trunc") fnPtr = reinterpret_cast<uint64_t>(jit_math_trunc);
+                                else if (lowerName == "sign") fnPtr = reinterpret_cast<uint64_t>(jit_math_sign);
+                                else if (lowerName == "sinh") fnPtr = reinterpret_cast<uint64_t>(jit_math_sinh);
+                                else if (lowerName == "cosh") fnPtr = reinterpret_cast<uint64_t>(jit_math_cosh);
+                                else if (lowerName == "tanh") fnPtr = reinterpret_cast<uint64_t>(jit_math_tanh);
+                                else if (lowerName == "asinh") fnPtr = reinterpret_cast<uint64_t>(jit_math_asinh);
+                                else if (lowerName == "acosh") fnPtr = reinterpret_cast<uint64_t>(jit_math_acosh);
+                                else if (lowerName == "atanh") fnPtr = reinterpret_cast<uint64_t>(jit_math_atanh);
+                                else if (lowerName == "erf") fnPtr = reinterpret_cast<uint64_t>(jit_math_erf);
+                                else if (lowerName == "erfc") fnPtr = reinterpret_cast<uint64_t>(jit_math_erfc);
+                                else if (lowerName == "gamma") fnPtr = reinterpret_cast<uint64_t>(jit_math_gamma);
+                                else if (lowerName == "lgamma") fnPtr = reinterpret_cast<uint64_t>(jit_math_lgamma);
                                 else throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'math'");
 
                                 buf.emit8(0x53); // push rbx
