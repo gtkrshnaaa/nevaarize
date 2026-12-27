@@ -542,7 +542,7 @@ __attribute__((noinline)) void printUsage(const char* program) {
  * Print version information.
  */
 __attribute__((noinline)) void printVersion() {
-    nevaarize::console::out << "Nevaarize v0.4.0" << nevaarize::console::endl;
+    nevaarize::console::out << "Nevaarize v0.5.0" << nevaarize::console::endl;
     nevaarize::console::out << "Native JIT Compiler for the Nevaarize Programming Language" << nevaarize::console::endl;
     nevaarize::console::out << "Built with C++26, Zero External Dependencies" << nevaarize::console::endl;
 }
