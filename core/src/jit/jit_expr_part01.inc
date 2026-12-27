@@ -406,6 +406,22 @@ bool JIT::isStaticFloat(const AST& ast, NodeIndex idx) const {
         }
         case NodeType::UNARY_OP:
             return node.unaryOp == UnaryOp::NEG && isStaticFloat(ast, node.left);
+        case NodeType::CALL: {
+            if (node.left != INVALID_NODE) {
+                const ASTNode& callee = ast.get(node.left);
+                if (callee.type == NodeType::IDENTIFIER) {
+                    std::string resolved = resolveUserFunctionName(callee.name);
+                    if (resolved.empty()) resolved = callee.name;
+                    auto fit = userFunctions.find(resolved);
+                    if (fit != userFunctions.end() && fit->second.isTyped &&
+                        !fit->second.returnType.nullable &&
+                        fit->second.returnType.kind == TypeKind::FLOAT) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
         default:
             return false;
     }

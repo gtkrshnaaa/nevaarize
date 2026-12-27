@@ -258,6 +258,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
 
     // Track variable type for compile-time optimization (skip globals inside standalone functions)
     bool wasKnownInt = knownIntVars.count(node.name) > 0;
+    bool wasKnownFloat = knownFloatVars.count(node.name) > 0;
     bool rhsStaticInt = isStaticInt(ast, node.left);
     bool rhsStaticFloat = isStaticFloat(ast, node.left);
     // G005/G006 Phase 4: propagate proven static/boundary-checked types into JIT fast-path sets.
@@ -267,7 +268,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
             rhsStaticFloat = false;
         }
     }
-    bool skipTypeStore = !isGlobalAssign && rhsStaticInt && wasKnownInt;
+    bool skipTypeStore = !isGlobalAssign && ((rhsStaticInt && wasKnownInt) || (rhsStaticFloat && wasKnownFloat));
     if (!isGlobalAssign) {
         if (rhsStaticInt) {
             knownIntVars.insert(node.name);

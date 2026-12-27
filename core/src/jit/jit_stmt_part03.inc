@@ -530,6 +530,7 @@ void JIT::compileWhile(const AST& ast, NodeIndex idx) {
                      memberNode.name == "E" || memberNode.name == "e")) {
                     return true;
                 }
+                if (knownStructVars.count(objNode.name) > 0) return true;
             }
         }
         std::unordered_set<int32_t> distinctIndices;

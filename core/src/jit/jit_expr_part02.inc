@@ -255,6 +255,171 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
         }
         
         case NodeType::BINARY_OP: {
+            // Fast path: compile pure-float arithmetic trees (including proven struct float fields)
+            // directly in SSE2 XMM registers with zero type-tag loads or GP<->XMM bounces.
+            if (!disableOptimizations &&
+                (node.binaryOp == BinaryOp::ADD || node.binaryOp == BinaryOp::SUB ||
+                 node.binaryOp == BinaryOp::MUL || node.binaryOp == BinaryOp::DIV)) {
+                auto lookupStructFloatField = [&](NodeIndex eidx, VarLocation& outLoc, int32_t& outOffset) -> bool {
+                    if (eidx == INVALID_NODE) return false;
+                    const ASTNode& en = ast.get(eidx);
+                    if (en.type != NodeType::MEMBER_ACCESS || en.left == INVALID_NODE) return false;
+                    const ASTNode& obj = ast.get(en.left);
+                    if (obj.type != NodeType::IDENTIFIER) return false;
+                    auto vit = variables.find(obj.name);
+                    if (vit == variables.end() || vit->second.isXMMRegister) return false;
+                    auto stIt = knownStructVars.find(obj.name);
+                    if (stIt == knownStructVars.end()) return false;
+                    auto defIt = structs.find(stIt->second);
+                    if (defIt == structs.end()) return false;
+                    for (size_t i = 0; i < defIt->second.fieldNames.size(); ++i) {
+                        if (defIt->second.fieldNames[i] == en.name) {
+                            if (i < defIt->second.fieldTypes.size() &&
+                                !defIt->second.fieldTypes[i].nullable &&
+                                defIt->second.fieldTypes[i].kind == TypeKind::FLOAT) {
+                                outLoc = vit->second;
+                                outOffset = static_cast<int32_t>(i * 16);
+                                return true;
+                            }
+                            return false;
+                        }
+                    }
+                    return false;
+                };
+                std::function<int(NodeIndex, int)> pureFloatDepth = [&](NodeIndex eidx, int d) -> int {
+                    if (eidx == INVALID_NODE || d > 6) return -1;
+                    const ASTNode& en = ast.get(eidx);
+                    if (en.type == NodeType::LITERAL_FLOAT) return 1;
+                    if (en.type == NodeType::IDENTIFIER && knownFloatVars.count(en.name) > 0 &&
+                        variables.count(en.name) > 0) return 1;
+                    VarLocation dummyLoc; int32_t dummyOff = 0;
+                    if (lookupStructFloatField(eidx, dummyLoc, dummyOff)) return 1;
+                    if (en.type == NodeType::BINARY_OP &&
+                        (en.binaryOp == BinaryOp::ADD || en.binaryOp == BinaryOp::SUB ||
+                         en.binaryOp == BinaryOp::MUL || en.binaryOp == BinaryOp::DIV)) {
+                        int ld = pureFloatDepth(en.left, d + 1);
+                        if (ld < 0) return -1;
+                        if (lookupStructFloatField(en.right, dummyLoc, dummyOff)) return ld;
+                        int rd = pureFloatDepth(en.right, d + 1);
+                        if (rd < 0) return -1;
+                        return std::max(ld, rd + 1);
+                    }
+                    return -1;
+                };
+                int neededXmms = pureFloatDepth(idx, 0);
+                if (neededXmms >= 1 && neededXmms <= 4) {
+                    int baseXmm = -1;
+                    for (int k = 0; k + neededXmms <= 16; ++k) {
+                        bool ok = true;
+                        for (int j = 0; j < neededXmms; ++j) {
+                            if (xmmInUse[k + j]) { ok = false; break; }
+                        }
+                        if (ok) { baseXmm = k; break; }
+                    }
+                    if (baseXmm >= 0) {
+                        X64Reg scratchGp = allocateReg();
+                        auto emitSseMem = [&](uint8_t op, uint8_t xmm, X64Reg base, int32_t disp) {
+                            buf.emit8(0xF2);
+                            uint8_t rex = 0x40;
+                            if (xmm >= 8) rex |= 0x04;
+                            if (static_cast<uint8_t>(base) >= 8) rex |= 0x01;
+                            if (rex != 0x40) buf.emit8(rex);
+                            buf.emit8(0x0F); buf.emit8(op);
+                            buf.emit8(static_cast<uint8_t>(0x80 | ((xmm & 7) << 3) | (static_cast<uint8_t>(base) & 7)));
+                            if ((static_cast<uint8_t>(base) & 7) == 4) buf.emit8(0x24);
+                            buf.emit32(static_cast<uint32_t>(disp));
+                        };
+                        auto emitSseReg = [&](uint8_t op, uint8_t dst, uint8_t src) {
+                            buf.emit8(0xF2);
+                            uint8_t rex = 0x40;
+                            if (dst >= 8) rex |= 0x04;
+                            if (src >= 8) rex |= 0x01;
+                            if (rex != 0x40) buf.emit8(rex);
+                            buf.emit8(0x0F); buf.emit8(op);
+                            buf.emit8(static_cast<uint8_t>(0xC0 | ((dst & 7) << 3) | (src & 7)));
+                        };
+                        auto emitMovqToXmm = [&](uint8_t xmm, X64Reg gp) {
+                            buf.emit8(0x66);
+                            uint8_t rex = 0x48;
+                            if (xmm >= 8) rex |= 0x04;
+                            if (static_cast<uint8_t>(gp) >= 8) rex |= 0x01;
+                            buf.emit8(rex);
+                            buf.emit8(0x0F); buf.emit8(0x6E);
+                            buf.emit8(static_cast<uint8_t>(0xC0 | ((xmm & 7) << 3) | (static_cast<uint8_t>(gp) & 7)));
+                        };
+                        auto emitMovqFromXmm = [&](X64Reg gp, uint8_t xmm) {
+                            buf.emit8(0x66);
+                            uint8_t rex = 0x48;
+                            if (xmm >= 8) rex |= 0x04;
+                            if (static_cast<uint8_t>(gp) >= 8) rex |= 0x01;
+                            buf.emit8(rex);
+                            buf.emit8(0x0F); buf.emit8(0x7E);
+                            buf.emit8(static_cast<uint8_t>(0xC0 | ((xmm & 7) << 3) | (static_cast<uint8_t>(gp) & 7)));
+                        };
+                        auto sseOpFor = [](BinaryOp op) -> uint8_t {
+                            switch (op) {
+                                case BinaryOp::ADD: return 0x58;
+                                case BinaryOp::SUB: return 0x5C;
+                                case BinaryOp::MUL: return 0x59;
+                                case BinaryOp::DIV: return 0x5E;
+                                default: return 0x58;
+                            }
+                        };
+                        auto loadObjPtr = [&](const VarLocation& loc) -> X64Reg {
+                            if (loc.isRegister) return loc.reg;
+                            emitLoadDisp32(buf, scratchGp, X64Reg::RBP, loc.stackOffset);
+                            return scratchGp;
+                        };
+                        std::function<void(NodeIndex, uint8_t)> emitFloatTree = [&](NodeIndex eidx, uint8_t dstXmm) {
+                            const ASTNode& en = ast.get(eidx);
+                            if (en.type == NodeType::LITERAL_FLOAT) {
+                                double dv = std::get<double>(en.literal.data);
+                                uint64_t bits = 0;
+                                std::memcpy(&bits, &dv, sizeof(bits));
+                                emitMovImm64(buf, scratchGp, bits);
+                                emitMovqToXmm(dstXmm, scratchGp);
+                                return;
+                            }
+                            if (en.type == NodeType::IDENTIFIER) {
+                                const VarLocation& loc = variables.at(en.name);
+                                if (loc.isXMMRegister) {
+                                    uint8_t srcXmm = static_cast<uint8_t>(loc.reg) - static_cast<uint8_t>(X64Reg::XMM0);
+                                    if (srcXmm != dstXmm) emitSseReg(0x10, dstXmm, srcXmm);
+                                } else if (loc.isRegister) {
+                                    emitMovqToXmm(dstXmm, loc.reg);
+                                } else {
+                                    emitSseMem(0x10, dstXmm, X64Reg::RBP, loc.stackOffset);
+                                }
+                                return;
+                            }
+                            VarLocation fieldLoc; int32_t fieldOff = 0;
+                            if (lookupStructFloatField(eidx, fieldLoc, fieldOff)) {
+                                X64Reg objReg = loadObjPtr(fieldLoc);
+                                emitSseMem(0x10, dstXmm, objReg, fieldOff);
+                                return;
+                            }
+                            emitFloatTree(en.left, dstXmm);
+                            uint8_t op = sseOpFor(en.binaryOp);
+                            if (lookupStructFloatField(en.right, fieldLoc, fieldOff)) {
+                                X64Reg objReg = loadObjPtr(fieldLoc);
+                                emitSseMem(op, dstXmm, objReg, fieldOff);
+                                return;
+                            }
+                            uint8_t rhsXmm = static_cast<uint8_t>(dstXmm + 1);
+                            emitFloatTree(en.right, rhsXmm);
+                            emitSseReg(op, dstXmm, rhsXmm);
+                        };
+                        emitFloatTree(idx, static_cast<uint8_t>(baseXmm));
+                        freeReg(scratchGp);
+                        JITValue result;
+                        result.valueReg = allocateReg();
+                        result.typeReg = allocateReg();
+                        emitMovqFromXmm(result.valueReg, static_cast<uint8_t>(baseXmm));
+                        emitMovImm64(buf, result.typeReg, 1);
+                        return result;
+                    }
+                }
+            }
             // Fuse (dividend / divisor + dividend % divisor) into one signed
             // divide when operands are simple and the divisor is known positive.
             if (!disableOptimizations && node.binaryOp == BinaryOp::ADD &&
@@ -602,7 +767,15 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                     if (cur == INVALID_NODE) continue;
                     const ASTNode& n = ast.get(cur);
                     bool inlineIndex = isInlineLiteralIndex(n);
-                    if (!inlineIndex && (n.type == NodeType::CALL ||
+                    bool provenDirectMember = false;
+                    if (n.type == NodeType::MEMBER_ACCESS && n.left != INVALID_NODE) {
+                        const ASTNode& objNode = ast.get(n.left);
+                        if (objNode.type == NodeType::IDENTIFIER &&
+                            knownStructVars.count(objNode.name) > 0) {
+                            provenDirectMember = true;
+                        }
+                    }
+                    if (!inlineIndex && !provenDirectMember && (n.type == NodeType::CALL ||
                         n.type == NodeType::INDEX_ACCESS ||
                         n.type == NodeType::INDEX_ASSIGN ||
                         n.type == NodeType::MEMBER_ACCESS ||
