@@ -7,3 +7,4 @@
 | G003 | Close Nevaarize orchestration and platform audit gaps | achieved | 2026-12-25T06:06:05+07:00 | 2026-12-25T07:40:00+00:00 | 2026-12-25T07:40:00+00:00 | 220 | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |
 | G004 | Make Nevaarize a production-grade isolated platform | achieved | 2026-12-25T11:27:51+00:00 | 2026-12-26T21:15:11+00:00 | 2026-12-26T21:15:11+00:00 | 222 | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |
 | G005 | Add optional static typed mode to Nevaarize | planned | 2026-12-27T03:05:16+00:00 | null | null | 223 | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |
+| G006 | Expand static type system with nullability, result, sized primitives, tuples, and tagged enums | planned | 2026-12-27T05:57:03+00:00 | null | null | 231 | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |

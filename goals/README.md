@@ -24,6 +24,7 @@ A goal may only move to `achieved` when all acceptance criteria are checked and 
 - `goals/G003-close-orchestration-and-platform-audit-gaps.md`: achieved goal that closed every finding from the 2026-12-24 orchestration and platform audit without violating the absolute development principles.
 - `goals/G004-production-grade-isolated-platform.md`: achieved goal that delivered the production-grade isolated platform with re-proven performance supremacy, native OS sandboxing, TLS, HTTP/2, WebSocket, durable state, production tooling, observability, and signed releases.
 - `goals/G005-optional-static-typed-mode.md`: planned goal to add optional static typed mode as an owner-approved additive improvement on the existing dynamic language path.
+- `goals/G006-expand-static-type-system.md`: planned goal to expand the static type system with `void`/`nil`/nullable `T?`, `result<T, E>`, sized primitives, tuples, and tagged enums after G005 completes.
 
 ## Metadata Schema
 
