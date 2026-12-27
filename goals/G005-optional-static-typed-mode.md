@@ -121,9 +121,9 @@ No new keywords are introduced. Type names are contextual names recognized only 
 - [x] Commit the owner amendment separately before any parser or runtime change.
 - [x] Create `goals/G005-optional-static-typed-mode.md` with owner decision provenance, compatibility argument, phases, completion criteria, retained boundaries, task map, and timeline.
 - [x] Register G005 as `planned` in `goals/INDEX.md`.
-- [ ] Create task files for the full G005 execution map and lock the registration task.
-- [ ] Record baseline commit `0e62746`, G004 test totals, benchmark gate values, and resource numbers in the goal.
-- [ ] Add a legacy-corpus parse equivalence harness over all existing `.nva`, `.nmod`, examples, and stdlib fixtures that snapshots parse results and semantic output before typed syntax lands.
+- [x] Create task files for the full G005 execution map and lock the registration task.
+- [x] Record baseline commit `0e62746`, G004 test totals, benchmark gate values, and resource numbers in the goal.
+- [x] Add a legacy-corpus parse equivalence harness over all existing `.nva`, `.nmod`, examples, and stdlib fixtures that snapshots parse results and semantic output before typed syntax lands.
 
 ### Phase 1: Type Syntax, AST, Parser, and Compatibility Guard
 
@@ -237,3 +237,4 @@ The eventual achieved goal must record:
 ## Timeline
 
 - 2026-12-27T03:05:16+00:00: goal created and registered in planned status with the owner decision, compatibility audit, accepted lowercase typed syntax, implementation phases, completion criteria, retained boundaries, and planned task map.
+- 2026-12-27T04:26:00+00:00: Phase 0 baseline recorded at G004 closure `0e62746` and v0.3.0 tag `bc5dcc2`; legacy parse-equivalence baseline snapshot captured across `1288` `.nva` files at `tests/typed/legacy_parse_baseline.json` (task 225).
