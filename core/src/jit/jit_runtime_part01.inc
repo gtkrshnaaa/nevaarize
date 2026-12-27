@@ -107,6 +107,46 @@ extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message) {
     throw std::runtime_error(message ? message : "Runtime error");
 }
 
+extern "C" void jit_check_typed_boundary(int64_t expectedKind, int64_t actualTypeTag) {
+    // TypeKind enum values:
+    // 1=INT(tag 0), 2=FLOAT(tag 1), 3=BOOL(tag 2), 4=STRING(tag 4), 5=ANY(any),
+    // 6=ARRAY(tag 5), 7=MAP(tag 6), 8=TASK(tag 10), 9=FUNC(tag 8), 10=STRUCT(tag 7)
+    switch (expectedKind) {
+        case 0: // UNKNOWN
+        case 5: // ANY
+            return;
+        case 1: // INT
+            if (actualTypeTag == 0) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'int'");
+        case 2: // FLOAT (allow int widening)
+            if (actualTypeTag == 1 || actualTypeTag == 0) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'float'");
+        case 3: // BOOL
+            if (actualTypeTag == 2) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'bool'");
+        case 4: // STRING
+            if (actualTypeTag == 4) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'string'");
+        case 6: // ARRAY
+            if (actualTypeTag == 5) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'array'");
+        case 7: // MAP
+            if (actualTypeTag == 6) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'map'");
+        case 8: // TASK
+            if (actualTypeTag == 10) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'task'");
+        case 9: // FUNC
+            if (actualTypeTag == 8) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'function'");
+        case 10: // STRUCT
+            if (actualTypeTag == 7) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected struct");
+        default:
+            return;
+    }
+}
+
 // Hardware trap initialization (called from main)
 NEVAARIZE_HOT_CODE void setup_hardware_traps() {
 #if !defined(__SANITIZE_ADDRESS__)

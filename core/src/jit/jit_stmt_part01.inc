@@ -201,6 +201,36 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     // Compile the value (returns pair: valueReg, typeReg)
     JITValue val = compileExpr(ast, node.left);
 
+    // G005 Phase 3: checked runtime boundary on typed bindings receiving dynamic/any values.
+    if (node.hasTypeAnnotations && node.declaredType.isSpecified() &&
+        node.declaredType.kind != TypeKind::ANY && node.declaredType.kind != TypeKind::UNKNOWN) {
+        bool provenSafe =
+            (node.declaredType.kind == TypeKind::INT && isStaticInt(ast, node.left)) ||
+            (node.declaredType.kind == TypeKind::FLOAT &&
+             (isStaticFloat(ast, node.left) || isStaticInt(ast, node.left)));
+        if (!provenSafe && val.typeReg != X64Reg::RSP) {
+            int32_t savedValSlot = allocateStackSlot();
+            int32_t savedTypeSlot = allocateStackSlot();
+            int32_t kindSlot = allocateStackSlot();
+            emitStoreDisp32(buf, X64Reg::RBP, savedValSlot, val.valueReg);
+            emitStoreDisp32(buf, X64Reg::RBP, savedTypeSlot, val.typeReg);
+            freeReg(val.valueReg);
+            if (val.typeReg != val.valueReg) freeReg(val.typeReg);
+            emitMovImm64(buf, X64Reg::RAX, static_cast<uint64_t>(node.declaredType.kind));
+            emitStoreDisp32(buf, X64Reg::RBP, kindSlot, X64Reg::RAX);
+            JITValue ignored = emitNativeCall(reinterpret_cast<uint64_t>(jit_check_typed_boundary),
+                                              {kindSlot, savedTypeSlot}, 0, false);
+            freeReg(ignored.valueReg);
+            if (ignored.typeReg != X64Reg::RSP && ignored.typeReg != ignored.valueReg) {
+                freeReg(ignored.typeReg);
+            }
+            val.valueReg = allocateReg();
+            val.typeReg = allocateReg();
+            emitLoadDisp32(buf, val.valueReg, X64Reg::RBP, savedValSlot);
+            emitLoadDisp32(buf, val.typeReg, X64Reg::RBP, savedTypeSlot);
+        }
+    }
+
     // Lexical shadowing rule: inside a standalone function, the first assignment
     // creates a local slot unless the same name was already read as a visible
     // top-level global in this function (for example counter = counter + 1).

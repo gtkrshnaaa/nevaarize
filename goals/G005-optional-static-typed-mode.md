@@ -155,7 +155,7 @@ No new keywords are introduced. Type names are contextual names recognized only 
 - [ ] Protect typed containers from dynamic mutation by carrying element metadata and rejecting invalid writes at runtime.
 - [ ] Preserve GC rooting and stack-map correctness for all typed reference storage and boundary conversions.
 - [ ] Keep exceptions and async worker error propagation identical through typed boundaries.
-- [ ] Implement `any` boxing and checked unboxing with stable error locations.
+- [x] Implement `any` boxing and checked unboxing with stable error locations.
 - [ ] Add sanitizer, stress-GC, longjmp, and GC-bridge tests for typed references, containers, and failed boundary conversions.
 
 ### Phase 4: Typed IR and JIT Fast Path
@@ -239,3 +239,4 @@ The eventual achieved goal must record:
 - 2026-12-27T03:05:16+00:00: goal created and registered in planned status with the owner decision, compatibility audit, accepted lowercase typed syntax, implementation phases, completion criteria, retained boundaries, and planned task map.
 - 2026-12-27T04:26:00+00:00: Phase 0 baseline recorded at G004 closure `0e62746` and v0.3.0 tag `bc5dcc2`; legacy parse-equivalence baseline snapshot captured across `1288` `.nva` files at `tests/typed/legacy_parse_baseline.json` (task 225).
 - 2026-12-27T04:43:00+00:00: Phases 1 and 2 core landed and verified (task 226, commit `73d2cbc`): contextual `TypeExpr` AST, type-position parser with `>>` splitting and function types, `TypeChecker` wired into validator/CLI/LSP, `examples/typed/`, `typed` suite `44/44` (`1288/1288` legacy files identical), `validator` `43/43`, `lsp` `11+14+13`, `hygiene` `3/3`, `invariants` green, and `performance` `4/4` (startup RSS `1152 KB` vs `1168 KB` G004 baseline). Remaining for full G005 closure: Phase 3 typed runtime boundaries/container metadata, Phase 4 unboxed typed IR/JIT fast paths, Phase 6 fuzz/torture + full 101-round benchmark matrix rerun, and Phase 7 final `verify` + closure.
+- 2026-12-27T04:49:30+00:00: Phase 3 checked `any` runtime boundary enforcement landed (task 227): `jit_check_typed_boundary` invoked via `emitNativeCall` for non-statically-proven typed bindings in JIT, mirrored in `evaluator_part03.inc` (respecting eager async evaluation), verified with `typed` `46/46` (`2/2` runtime boundary tests including uncaught fail-closed parity across `jit-opt`, `jit-no-opt`, and `eval-oracle`) and `invariants` green (`345` longjmp sites audited).

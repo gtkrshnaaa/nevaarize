@@ -591,6 +591,26 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
 
         case NodeType::VAR_ASSIGN: {
             Value val = evaluateExpression(ast, node.left, env);
+            if (node.hasTypeAnnotations && node.declaredType.isSpecified() &&
+                node.declaredType.kind != TypeKind::ANY && node.declaredType.kind != TypeKind::UNKNOWN) {
+                bool ok = true;
+                switch (node.declaredType.kind) {
+                    case TypeKind::INT: ok = (val.type == ValueType::INT); break;
+                    case TypeKind::FLOAT: ok = (val.type == ValueType::FLOAT || val.type == ValueType::INT); break;
+                    case TypeKind::BOOL: ok = (val.type == ValueType::BOOL); break;
+                    case TypeKind::STRING: ok = (val.type == ValueType::STRING); break;
+                    case TypeKind::ARRAY: ok = (val.type == ValueType::ARRAY); break;
+                    case TypeKind::MAP: ok = (val.type == ValueType::MAP); break;
+                    case TypeKind::TASK: ok = true; break; // eval-oracle executes async eagerly
+                    case TypeKind::FUNC: ok = (val.type == ValueType::FUNCTION); break;
+                    case TypeKind::STRUCT: ok = (val.type == ValueType::STRUCT_INSTANCE); break;
+                    default: break;
+                }
+                if (!ok) {
+                    throw std::runtime_error("Runtime type boundary violation: expected '" +
+                                             node.declaredType.toString() + "'");
+                }
+            }
             if (env == context.globalEnv) {
                 env->set(node.name, std::move(val));
             } else if (!env->hasLocal(node.name) && context.globalEnv->hasLocal(node.name) &&

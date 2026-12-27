@@ -190,6 +190,56 @@ def test_lsp_typed_diagnostics() -> tuple[int, int]:
     return 1, 1
 
 
+def test_runtime_boundaries() -> tuple[int, int]:
+    passed = 0
+    total = 0
+    with tempfile.TemporaryDirectory(prefix="nva_typed_bnd_") as td:
+        # Valid any -> int unbox across engines
+        ok_file = Path(td) / "boundary_ok.nva"
+        ok_file.write_text(
+            'function rawInt(): any {\n    return 123\n}\n'
+            'x: int = rawInt()\n'
+            'print(x + 1)\n',
+            encoding="utf-8",
+        )
+        total += 1
+        v = run_cmd([str(BIN), "--verify-jit", str(ok_file)])
+        if v.returncode == 0:
+            passed += 1
+        else:
+            print(f"[FAIL] boundary_ok: {v.stdout}\n{v.stderr}", file=sys.stderr)
+
+        # Failing any -> int unbox must fail closed with runtime boundary violation on all engines
+        bad_file = Path(td) / "boundary_fail.nva"
+        bad_file.write_text(
+            'function rawStr(): any {\n    return "oops"\n}\n'
+            'x: int = rawStr()\n'
+            'print(x)\n',
+            encoding="utf-8",
+        )
+        total += 1
+        r_jit = run_cmd([str(BIN), str(bad_file)])
+        r_noopt = run_cmd([str(BIN), "--jit-no-opt", str(bad_file)])
+        r_eval = run_cmd([str(BIN), "--eval-oracle", str(bad_file)])
+        if (
+            r_jit.returncode != 0
+            and r_noopt.returncode != 0
+            and r_eval.returncode != 0
+            and "Runtime type boundary violation" in (r_jit.stdout + r_jit.stderr)
+            and "Runtime type boundary violation" in (r_noopt.stdout + r_noopt.stderr)
+            and "Runtime type boundary violation" in (r_eval.stdout + r_eval.stderr)
+        ):
+            passed += 1
+        else:
+            print(
+                f"[FAIL] boundary_fail:\n  jit=({r_jit.returncode}) {r_jit.stdout}{r_jit.stderr}\n"
+                f"  noopt=({r_noopt.returncode}) {r_noopt.stdout}{r_noopt.stderr}\n"
+                f"  eval=({r_eval.returncode}) {r_eval.stdout}{r_eval.stderr}",
+                file=sys.stderr,
+            )
+    return passed, total
+
+
 def main() -> int:
     if not BIN.exists():
         print(f"[FAIL] binary missing: {BIN}", file=sys.stderr)
@@ -201,6 +251,7 @@ def main() -> int:
         ("typed examples", test_typed_examples_grammar_fmt_and_parity),
         ("positive snippets", test_positive_snippets),
         ("negative snippets", test_negative_snippets),
+        ("runtime boundaries", test_runtime_boundaries),
         ("lsp diagnostics", test_lsp_typed_diagnostics),
     ]
     total_passed = 0

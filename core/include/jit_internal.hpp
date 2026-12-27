@@ -563,6 +563,7 @@ extern "C" int64_t jit_float_to_int_mod(int64_t bits, int64_t divisor);
 extern "C" JITValueResult jit_value_to_float(int64_t val, int64_t type);
 extern "C" void* jit_value_to_string(int64_t val, int64_t type);
 extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message);
+extern "C" void jit_check_typed_boundary(int64_t expectedKind, int64_t actualTypeTag);
 extern "C" [[noreturn]] void jit_raise_member_access_error();
 extern "C" [[noreturn]] void jit_raise_index_access_error();
 extern "C" [[noreturn]] void jit_raise_index_assign_error();
