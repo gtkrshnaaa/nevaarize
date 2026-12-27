@@ -590,7 +590,16 @@ expose stdlib functionality to JIT code using C ABI functions and explicit
 error propagation; the grammar validator registry and evaluator dispatch must
 stay in sync with every module method. See docs/internals/runtime-contract.md,
 docs/internals/stability-contract.md, docs/internals/soundness-model.md,
-docs/internals/jit-architecture.md, and docs/internals/backend-guide.md.
+docs/internals/jit-architecture.md, docs/internals/no-external-extensions.md,
+and docs/internals/backend-guide.md.
+
+NO EXTERNAL EXTENSIONS
+----------------------
+Nevaarize does not expose a foreign native extension ABI, dlopen plugin loader,
+or external C-extension surface. Build drivers, protocol clients, caches, custom
+allocators, and low-level libraries in pure .nva using import stdlib baremetal
+as bm together with G005/G006 static types. This preserves the single static
+zero-dependency binary, minimal RSS, ABI stability, and airtight sandboxing.
 )NVA_DOC";
 }
 

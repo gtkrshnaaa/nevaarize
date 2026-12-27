@@ -9,6 +9,7 @@ All work in this repository is governed by [Absolute Development Principles](./d
 ## Table of Contents
 
 - [Absolute Development Principles](./development-principles.md): Non-negotiable rules for Linux x86-64 targeting, frozen syntax, highest speed and lowest resource use, zero external dependencies, and current C++ standards; changeable only by `@gtkrshnaaa` through direct manual edit.
+- [No External Extensions Policy](./no-external-extensions.md): Zero-`dlopen` stance and pure `.nva` driver/library model built on `import stdlib baremetal as bm` and G005/G006 static types.
 - [Runtime Contract](./runtime-contract.md): Frozen observable semantics for scalar operations, strings, collections, exceptions, async, GC rooting, resource limits, and verification obligations on Linux x86-64.
 - [Engine Stability Contract](./stability-contract.md): Definition of engine stability, engine-fault classification, clustered proof gate, and current stability evidence.
 - [Core Soundness and Stability Model](./soundness-model.md): Semi-formal soundness/stability state model, invariants, proof obligations, and executable model-checker mapping.
