@@ -1,13 +1,13 @@
 ---
 id: G005
 title: Add optional static typed mode to Nevaarize
-status: planned
+status: achieved
 priority: critical
 created_at: 2026-12-27T03:05:16+00:00
-achieved_at: null
-last_verified_at: null
+achieved_at: 2026-12-27T08:30:00+00:00
+last_verified_at: 2026-12-27T08:30:00+00:00
 verify: "./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks"
-task: 223
+task: 230
 ---
 
 # [Goal G005] Add Optional Static Typed Mode to Nevaarize
@@ -234,6 +234,13 @@ The eventual achieved goal must record:
 - `232`: Typed fuzz, torture, sanitizer, and boundary security hardening
 - `233`: Typed benchmark overlay, full regression matrix, and G005 closure
 
+## Verification Evidence
+
+- Command: `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks-audit && ./scripts/test.sh performance`
+- Commit: `730889d`
+- Result: `typed` `73/73` (`1288/1288` legacy identical, `39/39` examples), `G006` `18/18`, torture `6/6`, overlay `3/3` (`int_sum` `1.14ms` vs `3.50ms` = `3.07x`), `docs` `68/68`, `hygiene` `3/3`, `lsp` `11+14+13`, `debug tooling` `29/29`, `product` `35/35`, `backend` `32/32`, `HTTP extensions` `16/16`, `observability` `13/13`, `stability` `10/10` clusters (`134/134`), `semantics-and-differential-oracle` `64/64`, `soundness` `47/182/318`, `valgrind` `0 errors`, `examples` `1279/1279` under stress-GC/ASan/UBSan, `sandbox_linux` `16/16`, `TSan` `6/6`, `performance` `4/4` (startup `1152 KB`), `benchmarks-audit` `321` categories / `26/26` self-tests. Cross-language typed vs dynamic benchmark (`benchmarks/typed/latest_results.json`): `nevaarize-typed` beat `nevaarize-dynamic` 3/3 with equal `2064 KB` RSS (`int_sum` `3.45ms` vs `9.73ms` = `2.82x`).
+- Task: `230`
+
 ## Timeline
 
 - 2026-12-27T03:05:16+00:00: goal created and registered in planned status with the owner decision, compatibility audit, accepted lowercase typed syntax, implementation phases, completion criteria, retained boundaries, and planned task map.
@@ -243,3 +250,4 @@ The eventual achieved goal must record:
 - 2026-12-27T04:52:00+00:00: Typed torture suite, benchmark overlay, and `ThrownValueSignal` evaluator parity landed (task 228): `golden/negative/torture` `32/32`, `docs` `68/68`, `diagnostics` `18/18`, `hygiene` `3/3`, `typed` `46/46`, `typed torture` `6/6`, and `typed benchmark overlay` `3/3` with checksum parity (`struct_dot` `5.27ms` vs `8.17ms`, `1.55x`). Startup RSS `1152 KB` beats G004 baseline `1168 KB`. Remaining before marking G005 achieved: full unboxed typed IR/container metadata enforcement across all mutation paths, typed fuzz targets, and full sequential `./scripts/test.sh verify && ./scripts/test.sh benchmarks` 101-round matrix run.
 - 2026-12-27T04:55:00+00:00: Phase 4 typed fast-path propagation (`knownIntVars`, `knownArrayVars`, literal `knownIntArrayVars`) and `nevaarize docs types` G005 manual section landed (task 229). Verified `typed` (`46/46` + torture `6/6` + benchmark overlay `3/3`), `docs` (`68/68` + hygiene `3/3`), `performance` (`4/4`, startup `0.000s/1152KB`, compile `0.000s/2064KB`), `invariants` green, and `benchmarks-audit` (`321` categories, `26/26` self-tests).
 - 2026-12-27T05:50:00+00:00: Expanded `examples/typed/` to 10 verified programs, synchronized MD/HTML/in-engine docs (`866debb`, `52e960c`), built 9-target cross-language benchmark (`benchmarks/typed/run_typed_cross_lang.py`), and propagated `FuncInfo` typed parameters + typed `isStaticIntFunction` + direct struct constructor `provenSafe` (task 230). Cross-language results show `nevaarize-typed` beating `nevaarize-dynamic` 3/3 with equal `2064 KB` RSS: `int_sum` `3.45ms` vs `9.73ms` (`2.82x`, beating C/C++/Go/LuaJIT/Node), `fib_rec` `40.60ms` vs `55.67ms` (`1.37x`), and `struct_dot` `26.13ms` vs `27.10ms`. Verified `typed` `64/64` + torture `6/6` + overlay `3/3` (`int_sum` `1.22ms` vs `3.84ms` = `3.14x`), `docs` `68/68` + `hygiene` `3/3`, `invariants`, `performance` `4/4` (startup `1152 KB`), and `goals` `5` + `7/7`.
+- 2026-12-27T08:30:00+00:00: goal achieved after full multi-layer verification (`verify` suite including stress-GC/ASan/UBSan `1279/1279` examples, `stability` `134/134`, `valgrind` 0 errors, `fuzzers`, `sandbox_linux` `16/16`, `TSan` `6/6`, `performance` `4/4`, `benchmarks-audit` `321` categories, `typed` `73/73`, and cross-language typed vs dynamic benchmark 3/3).

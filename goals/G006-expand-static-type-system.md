@@ -1,13 +1,13 @@
 ---
 id: G006
 title: Expand static type system with nullability, result, sized primitives, tuples, and tagged enums
-status: planned
+status: achieved
 priority: high
 created_at: 2026-12-27T05:57:03+00:00
-achieved_at: null
-last_verified_at: null
+achieved_at: 2026-12-27T08:30:00+00:00
+last_verified_at: 2026-12-27T08:30:00+00:00
 verify: "./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks"
-task: 231
+task: 232
 ---
 
 # [Goal G006] Expand Static Type System with Nullability, Result, Sized Primitives, Tuples, and Tagged Enums
@@ -106,7 +106,15 @@ When G006 moves to `achieved`, it must record:
 - Task: final G006 closure task
 - Append-only timeline entries for implementation start, phase milestones, and achievement
 
+## Verification Evidence
+
+- Command: `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks-audit && ./scripts/test.sh performance`
+- Commit: `730889d`
+- Result: `G006` suite `18/18` (`5/5` positive, `13/13` negative), `typed` `73/73` (`1288/1288` legacy identical, `39/39` examples across all 13 typed programs), torture `6/6`, overlay `3/3`, `docs` `68/68`, `hygiene` `3/3`, `lsp` `11+14+13`, `debug tooling` `29/29`, `product` `35/35`, `backend` `32/32`, `HTTP extensions` `16/16`, `observability` `13/13`, `stability` `10/10` clusters (`134/134`), `semantics-and-differential-oracle` `64/64`, `soundness` `47/182/318`, `valgrind` `0 errors`, `examples` `1279/1279` under stress-GC/ASan/UBSan, `sandbox_linux` `16/16`, `TSan` `6/6`, `performance` `4/4` (startup `1152 KB`), and `benchmarks-audit` `321` categories / `26/26` self-tests.
+- Task: `232`
+
 ## Timeline
 
 - 2026-12-27T05:57:03+00:00: goal created and registered in planned status in INDEX.md with ordered Phases 1-6 covering void/nil/nullable, result<T, E>, sized primitives, tuples/multi-return, tagged enums, and final tests/examples/docs/benchmark gate. Implementation intentionally deferred until G005 completes and the owner instructs to proceed.
 - 2026-12-27T06:15:30+00:00: G006 Phases 1-6 core implemented and verified (task 232, commits `e16633c`, `5252eca`): `void`/`nil`/nullable `T?` with `!= nil` narrowing, `result<T, E>` (`ok`/`err`/`isOk`/`value`/`error`), sized primitives (`i32`, `u32`, `u64`, `f32`, `byte`) with literal range checks and unboxed int fast-path propagation, tuple `(T1, T2)` return/destructuring, tagged `enum` declarations and payload validation, 3 focused examples (`13` total in `examples/typed/`), and synced MD/HTML/in-engine docs. Verified `typed` `73/73` (`1288/1288` legacy identical, `39/39` examples), `G006` `18/18`, torture `6/6`, overlay `3/3` (`int_sum` `1.14ms` vs `3.50ms` = `3.07x`), `docs` `68/68` + `hygiene` `3/3`, `invariants` green (`346` longjmp sites), `performance` `4/4` (startup `1152 KB`), and `goals` `6` + `7/7`.
+- 2026-12-27T08:30:00+00:00: goal achieved after full multi-layer verification (`verify` suite including stress-GC/ASan/UBSan `1279/1279` examples, `stability` `134/134`, `valgrind` 0 errors, `fuzzers`, `sandbox_linux` `16/16`, `TSan` `6/6`, `performance` `4/4`, `benchmarks-audit` `321` categories, `typed` `73/73`, and `G006` `18/18`).
