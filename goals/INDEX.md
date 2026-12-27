@@ -6,3 +6,4 @@
 | G002 | Win every G001 benchmark category with production-grade checksum integrity | achieved | 2026-12-23T11:55:39+07:00 | 2026-12-24T08:29:08+07:00 | 2026-12-24T08:29:08+07:00 | 209 | `./scripts/test.sh goals && ./scripts/test.sh benchmarks` |
 | G003 | Close Nevaarize orchestration and platform audit gaps | achieved | 2026-12-25T06:06:05+07:00 | 2026-12-25T07:40:00+00:00 | 2026-12-25T07:40:00+00:00 | 220 | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |
 | G004 | Make Nevaarize a production-grade isolated platform | achieved | 2026-12-25T11:27:51+00:00 | 2026-12-26T21:15:11+00:00 | 2026-12-26T21:15:11+00:00 | 222 | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |
+| G005 | Add optional static typed mode to Nevaarize | planned | 2026-12-27T03:05:16+00:00 | null | null | 223 | `./scripts/test.sh goals && ./scripts/test.sh verify && ./scripts/test.sh benchmarks` |
