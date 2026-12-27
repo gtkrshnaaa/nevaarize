@@ -1,0 +1,15 @@
+function digitSum(n: int): int {
+    x: int = n
+    total: int = 0
+    while (x > 0) {
+        total = total + (x % 10)
+        x = x / 10
+    }
+    return total
+}
+
+function main(): void {
+    print(digitSum(987654))
+}
+
+main()

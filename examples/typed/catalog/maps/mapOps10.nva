@@ -1,0 +1,16 @@
+function buildTable(base: int): map<string, int> {
+    tbl: map<string, int> = {"alpha": base, "beta": base * 2, "gamma": base * 3}
+    tbl["delta"] = base * 4
+    return tbl
+}
+
+function totalTable(tbl: map<string, int>): int {
+    return tbl["alpha"] + tbl["beta"] + tbl["gamma"] + tbl["delta"]
+}
+
+function main(): void {
+    tbl: map<string, int> = buildTable(10)
+    print(totalTable(tbl))
+}
+
+main()

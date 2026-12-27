@@ -1,0 +1,11 @@
+function combine(a: u32, b: u32): u32 {
+    return a + b
+}
+
+function main(): void {
+    first: u32 = 286
+    second: u32 = 110
+    print(combine(first, second))
+}
+
+main()

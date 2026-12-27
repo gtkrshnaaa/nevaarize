@@ -1,0 +1,15 @@
+function powInt(base: int, exp: int): int {
+    res: int = 1
+    i: int = 0
+    while (i < exp) {
+        res = res * base
+        i = i + 1
+    }
+    return res
+}
+
+function main(): void {
+    print(powInt(3, 7))
+}
+
+main()

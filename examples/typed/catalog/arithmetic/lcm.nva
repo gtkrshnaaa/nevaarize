@@ -1,0 +1,20 @@
+function gcd(a: int, b: int): int {
+    x: int = a
+    y: int = b
+    while (y != 0) {
+        t: int = x % y
+        x = y
+        y = t
+    }
+    return x
+}
+
+function lcm(a: int, b: int): int {
+    return (a / gcd(a, b)) * b
+}
+
+function main(): void {
+    print(lcm(21, 6))
+}
+
+main()

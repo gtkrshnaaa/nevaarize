@@ -1,0 +1,9 @@
+function isPow2(n: int): bool {
+    return n > 0 and (n & (n - 1)) == 0
+}
+
+function main(): void {
+    print(isPow2(64))
+}
+
+main()

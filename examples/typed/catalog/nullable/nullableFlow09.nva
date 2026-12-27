@@ -1,0 +1,22 @@
+function findCode(id: int): string? {
+    if (id == 9) {
+        return "found9"
+    }
+    return nil
+}
+
+function describeCode(raw: string?): string {
+    if (raw != nil) {
+        text: string = raw
+        return text
+    }
+    return "missing"
+}
+
+function main(): void {
+    hit: string? = findCode(9)
+    miss: string? = findCode(109)
+    print(describeCode(hit), describeCode(miss))
+}
+
+main()

@@ -1,0 +1,9 @@
+function modMul(a: int, b: int, m: int): int {
+    return ((a % m) * (b % m)) % m
+}
+
+function main(): void {
+    print(modMul(1234, 5678, 97))
+}
+
+main()

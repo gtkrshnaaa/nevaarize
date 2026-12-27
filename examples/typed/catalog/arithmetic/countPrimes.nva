@@ -1,0 +1,31 @@
+function isPrime(n: int): bool {
+    if (n < 2) {
+        return false
+    }
+    i: int = 2
+    while (i * i <= n) {
+        if ((n % i) == 0) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+function countPrimes(limit: int): int {
+    cnt: int = 0
+    i: int = 2
+    while (i <= limit) {
+        if (isPrime(i)) {
+            cnt = cnt + 1
+        }
+        i = i + 1
+    }
+    return cnt
+}
+
+function main(): void {
+    print(countPrimes(100))
+}
+
+main()

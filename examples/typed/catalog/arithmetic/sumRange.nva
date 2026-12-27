@@ -1,0 +1,15 @@
+function sumTo(n: int): int {
+    acc: int = 0
+    i: int = 1
+    while (i <= n) {
+        acc = acc + i
+        i = i + 1
+    }
+    return acc
+}
+
+function main(): void {
+    print(sumTo(100))
+}
+
+main()

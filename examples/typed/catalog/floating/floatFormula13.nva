@@ -1,0 +1,9 @@
+function lerp(start: float, stop: float, t: float): float {
+    return start + (stop - start) * t
+}
+
+function main(): void {
+    print(lerp(4.75, 8.5, 0.25))
+}
+
+main()

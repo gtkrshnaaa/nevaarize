@@ -1,0 +1,20 @@
+enum State28 {
+    idle,
+    active(step: int),
+    failed(reason: string),
+    done(code: int)
+}
+
+function makeActive(step: int): State28 {
+    return State28.active(step)
+}
+
+function main(): void {
+    s0: State28 = State28.idle
+    s1: State28 = makeActive(28)
+    s2: State28 = State28.failed("err28")
+    s3: State28 = State28.done(0)
+    print(s0[1], s1[1], s1[2], s2[1], s2[2], s3[1], s3[2])
+}
+
+main()

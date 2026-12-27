@@ -1,0 +1,10 @@
+function divMod(x: int, y: int): (int, int) {
+    return [x / y, x % y]
+}
+
+function main(): void {
+    q, r = divMod(25, 7)
+    print(q, r)
+}
+
+main()

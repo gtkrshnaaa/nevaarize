@@ -1,0 +1,15 @@
+function sumEven(n: int): int {
+    acc: int = 0
+    i: int = 2
+    while (i <= n) {
+        acc = acc + i
+        i = i + 2
+    }
+    return acc
+}
+
+function main(): void {
+    print(sumEven(100))
+}
+
+main()

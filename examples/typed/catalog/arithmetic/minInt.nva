@@ -1,0 +1,12 @@
+function minInt(a: int, b: int): int {
+    if (a < b) {
+        return a
+    }
+    return b
+}
+
+function main(): void {
+    print(minInt(18, 7))
+}
+
+main()

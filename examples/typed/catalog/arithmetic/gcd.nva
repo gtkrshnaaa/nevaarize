@@ -1,0 +1,16 @@
+function gcd(a: int, b: int): int {
+    x: int = a
+    y: int = b
+    while (y != 0) {
+        t: int = x % y
+        x = y
+        y = t
+    }
+    return x
+}
+
+function main(): void {
+    print(gcd(1071, 462))
+}
+
+main()

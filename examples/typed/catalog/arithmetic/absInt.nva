@@ -1,0 +1,12 @@
+function absInt(x: int): int {
+    if (x < 0) {
+        return 0 - x
+    }
+    return x
+}
+
+function main(): void {
+    print(absInt(-42))
+}
+
+main()

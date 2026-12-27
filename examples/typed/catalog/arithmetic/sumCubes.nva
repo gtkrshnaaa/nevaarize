@@ -1,0 +1,15 @@
+function sumCubes(n: int): int {
+    acc: int = 0
+    i: int = 1
+    while (i <= n) {
+        acc = acc + i * i * i
+        i = i + 1
+    }
+    return acc
+}
+
+function main(): void {
+    print(sumCubes(10))
+}
+
+main()

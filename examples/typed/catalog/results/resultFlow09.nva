@@ -1,0 +1,14 @@
+function safeDiv(a: int, b: int): result<int, string> {
+    if (b == 0) {
+        return err("divisionByZero")
+    }
+    return ok(a / b)
+}
+
+function main(): void {
+    r1: result<int, string> = safeDiv(90, 5)
+    r2: result<int, string> = safeDiv(90, 0)
+    print(r1.isOk(), r1.value(), r2.isOk(), r2.error())
+}
+
+main()

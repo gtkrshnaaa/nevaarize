@@ -1,0 +1,15 @@
+function clampInt(v: int, lo: int, hi: int): int {
+    if (v < lo) {
+        return lo
+    }
+    if (v > hi) {
+        return hi
+    }
+    return v
+}
+
+function main(): void {
+    print(clampInt(150, 0, 100))
+}
+
+main()

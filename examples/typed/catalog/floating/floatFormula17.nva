@@ -1,0 +1,13 @@
+function areaRect(w: float, h: float): float {
+    return w * h
+}
+
+function perimRect(w: float, h: float): float {
+    return 2.0 * (w + h)
+}
+
+function main(): void {
+    print(areaRect(5.75, 10.5), perimRect(5.75, 10.5))
+}
+
+main()

@@ -1,0 +1,15 @@
+function reverseDigits(n: int): int {
+    x: int = n
+    rev: int = 0
+    while (x > 0) {
+        rev = rev * 10 + (x % 10)
+        x = x / 10
+    }
+    return rev
+}
+
+function main(): void {
+    print(reverseDigits(12345))
+}
+
+main()

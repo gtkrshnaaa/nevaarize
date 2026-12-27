@@ -1,0 +1,12 @@
+import stdlib string as s
+
+function formatLabel(prefix: string, body: string): string {
+    return s.toUpperCase(prefix) + ":" + body
+}
+
+function main(): void {
+    label: string = formatLabel("tag16", "item16")
+    print(label, len(label))
+}
+
+main()

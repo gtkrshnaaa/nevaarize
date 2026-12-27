@@ -1,0 +1,15 @@
+function sumOdd(n: int): int {
+    acc: int = 0
+    i: int = 1
+    while (i <= n) {
+        acc = acc + i
+        i = i + 2
+    }
+    return acc
+}
+
+function main(): void {
+    print(sumOdd(99))
+}
+
+main()

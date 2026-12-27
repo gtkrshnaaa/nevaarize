@@ -1,0 +1,20 @@
+struct Model09 {
+    x: float,
+    y: float
+}
+
+function scaleModel(m: Model09, factor: float): Model09 {
+    return Model09(m.x * factor, m.y * factor)
+}
+
+function dotModel(a: Model09, b: Model09): float {
+    return a.x * b.x + a.y * b.y
+}
+
+function main(): void {
+    a: Model09 = Model09(9.0, 10.0)
+    b: Model09 = scaleModel(a, 2.0)
+    print(dotModel(a, b))
+}
+
+main()

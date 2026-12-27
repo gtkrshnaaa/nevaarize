@@ -1,0 +1,19 @@
+function modPow(base: int, exp: int, m: int): int {
+    res: int = 1
+    b: int = base % m
+    e: int = exp
+    while (e > 0) {
+        if ((e % 2) == 1) {
+            res = (res * b) % m
+        }
+        b = (b * b) % m
+        e = e / 2
+    }
+    return res
+}
+
+function main(): void {
+    print(modPow(5, 117, 19))
+}
+
+main()

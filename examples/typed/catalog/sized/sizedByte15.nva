@@ -1,0 +1,11 @@
+function combine(a: byte, b: byte): byte {
+    return a + b
+}
+
+function main(): void {
+    first: byte = 105
+    second: byte = 45
+    print(combine(first, second))
+}
+
+main()

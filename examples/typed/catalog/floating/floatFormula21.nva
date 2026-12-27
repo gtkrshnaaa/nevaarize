@@ -1,0 +1,11 @@
+import stdlib math as m
+
+function compute(x: float, y: float): float {
+    return m.Sqrt(x * x + y * y)
+}
+
+function main(): void {
+    print(compute(6.75, 12.5))
+}
+
+main()

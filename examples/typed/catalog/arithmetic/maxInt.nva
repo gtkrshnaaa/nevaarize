@@ -1,0 +1,12 @@
+function maxInt(a: int, b: int): int {
+    if (a > b) {
+        return a
+    }
+    return b
+}
+
+function main(): void {
+    print(maxInt(18, 7))
+}
+
+main()
