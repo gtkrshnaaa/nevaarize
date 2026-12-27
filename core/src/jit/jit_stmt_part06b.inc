@@ -437,7 +437,6 @@
             emitLoadDisp32(buf, X64Reg::RAX, X64Reg::R8, -16);
             emitCmpRegReg64Raw(buf, X64Reg::RAX, X64Reg::RDX);
             stJcc(0x8C);
-            size_t packBit = 0;
             auto emitStencilBody = [&](int elemSize, bool packed) {
                 emitMovRegReg(X64Reg::RAX, X64Reg::RDX);
                 emitSubRegRegRaw(buf, X64Reg::RAX, X64Reg::R9);

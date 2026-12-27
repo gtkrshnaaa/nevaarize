@@ -797,7 +797,6 @@ JITValue JIT::compileExpr(const AST& ast, NodeIndex idx) {
                 for (int r = 0; r < 16; ++r) {
                     if (!regInUse[r]) freeRegs++;
                 }
-                bool rightInlineIndex = isInlineLiteralIndex(rNode);
                 std::function<int(NodeIndex, int)> estimateRightRegs = [&](NodeIndex eidx, int depth) -> int {
                     if (eidx == INVALID_NODE || eidx >= ast.size() || depth > 24) return 64;
                     const ASTNode& en = ast.get(eidx);

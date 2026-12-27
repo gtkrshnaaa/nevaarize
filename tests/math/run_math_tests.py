@@ -52,11 +52,17 @@ function main(): void {
     print(m.Lerp(10.0, 20.0, 0.25))
     print(m.CopySign(5.0, -1.0))
     print(m.IsNaN(m.Sqrt(-1.0)))
+    print(m.Sqrt(25))
+    print(m.Abs(-7))
+    print(m.Floor(-2.1))
+    print(m.Ceil(2.1))
+    print(m.Trunc(2.9))
+    print(m.Abs(0.0))
 }
 
 main()
 """,
-        "1\n1\n1\n0\n2.0\n10.0\n1024.0\n3\n5.0\n10.0\n-3.0\n-1.0\n10.0\n12.5\n-5.0\n1",
+        "1\n1\n1\n0\n2.0\n10.0\n1024.0\n3\n5.0\n10.0\n-3.0\n-1.0\n10.0\n12.5\n-5.0\n1\n5.0\n7.0\n-3.0\n3.0\n2.0\n0.0",
     ),
     "hyperbolic_and_special": (
         """

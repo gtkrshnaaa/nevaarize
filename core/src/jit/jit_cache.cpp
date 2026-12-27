@@ -196,19 +196,6 @@ void putStatKey(Writer& w, const struct stat& st) {
     w.put<int64_t>(static_cast<int64_t>(st.st_ctim.tv_nsec));
 }
 
-bool matchStatKey(Reader& r, const struct stat& st) {
-    uint64_t dev = 0, ino = 0;
-    int64_t size = 0, mts = 0, mtn = 0, cts = 0, ctn = 0;
-    if (!r.get(dev) || !r.get(ino) || !r.get(size) || !r.get(mts) || !r.get(mtn) ||
-        !r.get(cts) || !r.get(ctn)) return false;
-    return dev == static_cast<uint64_t>(st.st_dev) && ino == static_cast<uint64_t>(st.st_ino) &&
-           size == static_cast<int64_t>(st.st_size) &&
-           mts == static_cast<int64_t>(st.st_mtim.tv_sec) &&
-           mtn == static_cast<int64_t>(st.st_mtim.tv_nsec) &&
-           cts == static_cast<int64_t>(st.st_ctim.tv_sec) &&
-           ctn == static_cast<int64_t>(st.st_ctim.tv_nsec);
-}
-
 } // namespace
 
 bool JIT::readCachedMetadataBlob(std::vector<uint8_t>& out) const {

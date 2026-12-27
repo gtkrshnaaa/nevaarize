@@ -468,6 +468,98 @@
                             } else {
                                 JITValue arg = compileExpr(ast, node.children.empty() ? INVALID_NODE : node.children[0]);
 
+                                bool isInlineScalar = (lowerName == "sqrt" || lowerName == "abs" ||
+                                                       lowerName == "floor" || lowerName == "ceil" ||
+                                                       lowerName == "trunc");
+                                if (isInlineScalar && !node.children.empty()) {
+                                    X64Reg vr = arg.valueReg;
+                                    X64Reg tr = arg.typeReg;
+                                    bool vHi = static_cast<uint8_t>(vr) >= 8;
+                                    bool tHi = static_cast<uint8_t>(tr) >= 8;
+                                    uint8_t vLo = static_cast<uint8_t>(vr) & 7;
+                                    uint8_t tLo = static_cast<uint8_t>(tr) & 7;
+
+                                    // if (type == 1) goto isFloat
+                                    buf.emit8(0x48 | (tHi ? 0x01 : 0)); buf.emit8(0x83); buf.emit8(0xF8 | tLo); buf.emit8(0x01);
+                                    buf.emit8(0x0F); buf.emit8(0x84);
+                                    size_t jFloat = buf.getOffset(); buf.emit32(0);
+
+                                    // if (type != 0) goto slowPath
+                                    buf.emit8(0x48 | (tHi ? 0x01 : 0)); buf.emit8(0x83); buf.emit8(0xF8 | tLo); buf.emit8(0x00);
+                                    buf.emit8(0x0F); buf.emit8(0x85);
+                                    size_t jSlow = buf.getOffset(); buf.emit32(0);
+
+                                    // isInt: cvtsi2sd xmm0, vr
+                                    buf.emit8(0xF2); buf.emit8(0x48 | (vHi ? 0x01 : 0)); buf.emit8(0x0F); buf.emit8(0x2A); buf.emit8(0xC0 | vLo);
+                                    buf.emit8(0xE9);
+                                    size_t jDoOp = buf.getOffset(); buf.emit32(0);
+
+                                    // isFloat: movq xmm0, vr
+                                    size_t floatPos = buf.getOffset();
+                                    buf.patch32(jFloat, static_cast<uint32_t>(floatPos - (jFloat + 4)));
+                                    buf.emit8(0x66); buf.emit8(0x48 | (vHi ? 0x01 : 0)); buf.emit8(0x0F); buf.emit8(0x6E); buf.emit8(0xC0 | vLo);
+
+                                    size_t opPos = buf.getOffset();
+                                    buf.patch32(jDoOp, static_cast<uint32_t>(opPos - (jDoOp + 4)));
+
+                                    if (lowerName == "sqrt") {
+                                        buf.emit8(0xF2); buf.emit8(0x0F); buf.emit8(0x51); buf.emit8(0xC0); // sqrtsd xmm0, xmm0
+                                        buf.emit8(0x66); buf.emit8(0x48 | (vHi ? 0x01 : 0)); buf.emit8(0x0F); buf.emit8(0x7E); buf.emit8(0xC0 | vLo);
+                                    } else if (lowerName == "abs") {
+                                        // movq vr, xmm0; mov tr, 0x7FFFFFFFFFFFFFFF; and vr, tr
+                                        buf.emit8(0x66); buf.emit8(0x48 | (vHi ? 0x01 : 0)); buf.emit8(0x0F); buf.emit8(0x7E); buf.emit8(0xC0 | vLo);
+                                        emitMovImm64(buf, tr, 0x7FFFFFFFFFFFFFFFULL);
+                                        buf.emit8(0x48 | (tHi ? 0x04 : 0) | (vHi ? 0x01 : 0));
+                                        buf.emit8(0x21);
+                                        buf.emit8(0xC0 | (tLo << 3) | vLo);
+                                    } else {
+                                        uint8_t roundMode = (lowerName == "floor") ? 1 : (lowerName == "ceil") ? 2 : 3; // trunc = 3
+                                        buf.emit8(0x66); buf.emit8(0x0F); buf.emit8(0x3A); buf.emit8(0x0B); buf.emit8(0xC0); buf.emit8(roundMode);
+                                        buf.emit8(0x66); buf.emit8(0x48 | (vHi ? 0x01 : 0)); buf.emit8(0x0F); buf.emit8(0x7E); buf.emit8(0xC0 | vLo);
+                                    }
+                                    emitMovImm64(buf, tr, 1); // Float
+                                    buf.emit8(0xE9);
+                                    size_t jDone = buf.getOffset(); buf.emit32(0);
+
+                                    // slowPath: fallback to C bridge for non-numeric error handling
+                                    size_t slowPos = buf.getOffset();
+                                    buf.patch32(jSlow, static_cast<uint32_t>(slowPos - (jSlow + 4)));
+                                    uint64_t slowFn = 0;
+                                    if (lowerName == "sqrt") slowFn = reinterpret_cast<uint64_t>(jit_math_sqrt);
+                                    else if (lowerName == "abs") slowFn = reinterpret_cast<uint64_t>(jit_math_abs);
+                                    else if (lowerName == "floor") slowFn = reinterpret_cast<uint64_t>(jit_math_floor);
+                                    else if (lowerName == "ceil") slowFn = reinterpret_cast<uint64_t>(jit_math_ceil);
+                                    else slowFn = reinterpret_cast<uint64_t>(jit_math_trunc);
+
+                                    buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
+                                    buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
+                                    buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);
+                                    // push vr; push tr; pop rsi; pop rdi (alias-free for any register pair)
+                                    if (vHi) buf.emit8(0x41);
+                                    buf.emit8(0x50 | vLo);
+                                    if (tHi) buf.emit8(0x41);
+                                    buf.emit8(0x50 | tLo);
+                                    buf.emit8(0x5E); // pop rsi
+                                    buf.emit8(0x5F); // pop rdi
+                                    buf.emit8(0x53);
+                                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xE3);
+                                    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xE4); buf.emit8(0xF0);
+                                    emitCallAddress(buf, slowFn);
+                                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xDC);
+                                    buf.emit8(0x5B);
+                                    int32_t retSlot = allocateStackSlot();
+                                    buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0x85); buf.emit32(static_cast<uint32_t>(retSlot));
+                                    buf.emit8(0x41); buf.emit8(0x5B); buf.emit8(0x41); buf.emit8(0x5A);
+                                    buf.emit8(0x41); buf.emit8(0x59); buf.emit8(0x41); buf.emit8(0x58);
+                                    buf.emit8(0x5A); buf.emit8(0x59); buf.emit8(0x58);
+                                    buf.emit8(0x48 | (vHi ? 0x04 : 0)); buf.emit8(0x8B); buf.emit8(0x85 | (vLo << 3)); buf.emit32(static_cast<uint32_t>(retSlot));
+                                    emitMovImm64(buf, tr, 1);
+
+                                    size_t donePos = buf.getOffset();
+                                    buf.patch32(jDone, static_cast<uint32_t>(donePos - (jDone + 4)));
+                                    return arg;
+                                }
+
                                 buf.emit8(0x50); buf.emit8(0x51); buf.emit8(0x52);
                                 buf.emit8(0x41); buf.emit8(0x50); buf.emit8(0x41); buf.emit8(0x51);
                                 buf.emit8(0x41); buf.emit8(0x52); buf.emit8(0x41); buf.emit8(0x53);

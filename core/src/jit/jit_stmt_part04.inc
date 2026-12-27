@@ -11,7 +11,6 @@
         return a.first < b.first;
     });
     
-    X64Reg pinRegs[] = {X64Reg::R14, X64Reg::R15, X64Reg::RBX};
     struct PinnedVar { std::string name; VarLocation oldLoc; X64Reg reg; };
     std::vector<PinnedVar> dynamicPins;
     

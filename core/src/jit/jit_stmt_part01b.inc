@@ -296,7 +296,6 @@ void JIT::compileStatement(const AST& ast, NodeIndex idx) {
                     emitCmpMemReg64Raw(buf, tmpReg, 0, idxReg);
                     buf.emit8(0x0F); buf.emit8(0x84);
                     size_t mapUpdatePatch = buf.getOffset(); buf.emit32(0);
-                    size_t mapNext = buf.getOffset();
                     emitAddRegImm32Raw(buf, mapSlot, 1);
                     emitAndRegReg64Raw(buf, mapSlot, mapMask);
                     emitAddRegImm32Raw(buf, mapCount, -1);

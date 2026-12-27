@@ -13,7 +13,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -116,7 +116,7 @@ private:
     bool validateRead(const Region& reg, int64_t offset, size_t width, size_t align) const;
     bool validateWrite(const Region& reg, int64_t offset, size_t width, size_t align) const;
 
-    mutable std::mutex mutex;
+    mutable std::shared_mutex mutex;
     std::unordered_map<int64_t, Region> regions;
     std::unordered_map<int64_t, int> fds;
     std::atomic<int64_t> nextRegionHandle{1};

@@ -327,13 +327,23 @@ double simpsonIntegrate(const std::vector<double>& ys, double a, double b) {
     if (n < 2) return 0.0;
     if (n == 2) return 0.5 * (ys[0] + ys[1]) * (b - a);
     double h = (b - a) / static_cast<double>(n - 1);
-    if ((n & 1U) == 1) {
-        // Composite Simpson's 1/3 rule
-        double sum = ys[0] + ys[n - 1];
-        for (size_t i = 1; i + 1 < n; ++i) {
-            sum += ((i & 1U) == 1 ? 4.0 : 2.0) * ys[i];
+    auto simpsonRange = [&](size_t step) -> double {
+        size_t m = (n - 1) / step;
+        double hh = h * static_cast<double>(step);
+        double s = ys[0] + ys[m * step];
+        for (size_t i = 1; i < m; ++i) {
+            s += ((i & 1U) == 1 ? 4.0 : 2.0) * ys[i * step];
         }
-        return sum * (h / 3.0);
+        return s * (hh / 3.0);
+    };
+    if ((n & 1U) == 1) {
+        double s1 = simpsonRange(1);
+        // Apply Richardson extrapolation (O(h^4) -> O(h^6)) when divisible by 4.
+        if (n >= 5 && ((n - 1) % 4) == 0) {
+            double s2 = simpsonRange(2);
+            return (16.0 * s1 - s2) / 15.0;
+        }
+        return s1;
     }
     // Simpson's 1/3 on first n-2 intervals + trapezoidal on last interval
     double sum = ys[0] + ys[n - 2];
@@ -354,12 +364,26 @@ double brentRootFromSamples(const std::vector<double>& xs, const std::vector<dou
         if (ys[i] == 0.0) return xs[i];
     }
     for (size_t i = 0; i + 1 < xs.size(); ++i) {
+        double x0 = xs[i];
+        double x1 = xs[i + 1];
         double y0 = ys[i];
         double y1 = ys[i + 1];
         if ((y0 < 0.0 && y1 > 0.0) || (y0 > 0.0 && y1 < 0.0)) {
-            // Secant / linear interpolation inside the sign-change bracket.
+            // Try Brent inverse quadratic interpolation when a 3rd distinct sample exists.
+            if (i + 2 < xs.size()) {
+                double x2 = xs[i + 2];
+                double y2 = ys[i + 2];
+                if (y0 != y1 && y1 != y2 && y0 != y2) {
+                    double r = (x0 * y1 * y2) / ((y0 - y1) * (y0 - y2)) +
+                               (x1 * y0 * y2) / ((y1 - y0) * (y1 - y2)) +
+                               (x2 * y0 * y1) / ((y2 - y0) * (y2 - y1));
+                    double lo = std::min(x0, x1);
+                    double hi = std::max(x0, x1);
+                    if (std::isfinite(r) && r >= lo && r <= hi) return r;
+                }
+            }
             double t = -y0 / (y1 - y0);
-            return lerpVal(xs[i], xs[i + 1], t);
+            return lerpVal(x0, x1, t);
         }
     }
     return std::numeric_limits<double>::quiet_NaN();
