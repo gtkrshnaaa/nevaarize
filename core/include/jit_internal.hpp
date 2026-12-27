@@ -1012,6 +1012,23 @@ extern "C" int64_t jit_bm_splice(int64_t inHandle, int64_t outHandle, int64_t co
 extern "C" int64_t jit_bm_close_fd(int64_t handle);
 extern "C" int64_t jit_bm_active_regions();
 extern "C" int64_t jit_bm_active_fds();
+extern "C" int64_t jit_bm_read_i64(int64_t handle, int64_t offset);
+extern "C" int64_t jit_bm_write_i64(int64_t handle, int64_t offset, int64_t value);
+extern "C" int64_t jit_bm_read_f64_bits(int64_t handle, int64_t offset);
+extern "C" int64_t jit_bm_write_f64_bits(int64_t handle, int64_t offset, int64_t bits);
+extern "C" int64_t jit_bm_zero_region(int64_t handle);
+extern "C" int64_t jit_bm_fill_region(int64_t handle, int64_t offset, int64_t length, int64_t byteValue);
+extern "C" int64_t jit_bm_copy_region(int64_t dstHandle, int64_t dstOffset, int64_t srcHandle, int64_t srcOffset, int64_t length);
+extern "C" int64_t jit_bm_write_bytes(int64_t handle, int64_t offset, const char* data);
+extern "C" void* jit_bm_read_bytes(int64_t handle, int64_t offset, int64_t length);
+extern "C" int64_t jit_bm_cpu_cache_line();
+extern "C" int64_t jit_bm_yield_cpu();
+extern "C" int64_t jit_bm_realtime_ns();
+extern "C" int64_t jit_bm_sleep_ns(int64_t durationNs);
+extern "C" int64_t jit_bm_last_errno();
+extern "C" void* jit_bm_errno_name(int64_t code);
+extern "C" int64_t jit_bm_ftruncate_fd(int64_t handle, int64_t length);
+extern "C" int64_t jit_bm_lseek_fd(int64_t handle, int64_t offset, int64_t whence);
 
 extern "C" int64_t jit_net_tcp_listen(const char* host, int64_t port);
 extern "C" int64_t jit_net_tcp_connect(const char* host, int64_t port);

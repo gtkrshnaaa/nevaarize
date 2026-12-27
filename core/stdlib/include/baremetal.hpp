@@ -47,19 +47,35 @@ public:
     int64_t writeU32(int64_t handle, int64_t offset, int64_t value);
     int64_t readU64(int64_t handle, int64_t offset) const;
     int64_t writeU64(int64_t handle, int64_t offset, int64_t value);
+    int64_t readI64(int64_t handle, int64_t offset) const;
+    int64_t writeI64(int64_t handle, int64_t offset, int64_t value);
     double readF32(int64_t handle, int64_t offset) const;
     int64_t writeF32(int64_t handle, int64_t offset, double value);
+    double readF64(int64_t handle, int64_t offset) const;
+    int64_t writeF64(int64_t handle, int64_t offset, double value);
+
+    int64_t zeroRegion(int64_t handle);
+    int64_t fillRegion(int64_t handle, int64_t offset, int64_t length, int64_t byteValue);
+    int64_t copyRegion(int64_t dstHandle, int64_t dstOffset, int64_t srcHandle, int64_t srcOffset, int64_t length);
+    int64_t writeBytes(int64_t handle, int64_t offset, const std::string& data);
+    std::string readBytes(int64_t handle, int64_t offset, int64_t length) const;
 
     // Phase 2: CPU, scheduler, and kernel introspection
     int64_t pageSize() const;
     int64_t cpuCount() const;
+    int64_t cpuCacheLine() const;
     int64_t numaNodes() const;
     std::vector<int64_t> getAffinity() const;
     int64_t setAffinity(const std::vector<int64_t>& cpus);
+    int64_t yieldCpu() const;
     int64_t monotonicNs() const;
     int64_t monotonicRawNs() const;
+    int64_t realtimeNs() const;
+    int64_t sleepNs(int64_t durationNs) const;
     RlimitInfo getRlimit(int64_t resource) const;
     int64_t setRlimit(int64_t resource, int64_t soft, int64_t hard);
+    int64_t lastErrno() const;
+    std::string errnoName(int64_t code) const;
 
     // Phase 3: Kernel events and zero-copy I/O
     int64_t eventfdCreate(int64_t initial, int64_t flags);
@@ -76,6 +92,8 @@ public:
     std::string readFd(int64_t handle, int64_t maxBytes);
     int64_t sendfileZeroCopy(int64_t outHandle, int64_t inHandle, int64_t count);
     int64_t spliceZeroCopy(int64_t inHandle, int64_t outHandle, int64_t count);
+    int64_t ftruncateFd(int64_t handle, int64_t length);
+    int64_t lseekFd(int64_t handle, int64_t offset, int64_t whence);
     int64_t closeFd(int64_t handle);
 
     int64_t activeRegionCount() const;

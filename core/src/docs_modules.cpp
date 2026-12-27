@@ -97,22 +97,27 @@ rejected, and all handles are cleaned up on shutdown or via munmap/closeFd.
 
 Methods:
 - Virtual memory: mmap(size, prot), munmap(h), mprotect(h, prot), madvise(h, adv),
-  memfdCreate(name), regionSize(h)
+  memfdCreate(name), regionSize(h), zeroRegion(h), fillRegion(h, off, len, byte),
+  copyRegion(dst, dstOff, src, srcOff, len), writeBytes(h, off, data),
+  readBytes(h, off, len)
 - Typed accessors: readByte/writeByte, readI32/writeI32, readU32/writeU32,
-  readU64/writeU64, readF32/writeF32
-- CPU/kernel: pageSize, cpuCount, numaNodes, getAffinity, setAffinity(cpus),
-  monotonicNs, monotonicRawNs, getRlimit(res), setRlimit(res, soft, hard)
+  readU64/writeU64, readI64/writeI64, readF32/writeF32, readF64/writeF64
+- CPU/kernel: pageSize, cpuCount, cpuCacheLine, numaNodes, getAffinity,
+  setAffinity(cpus), yieldCpu, monotonicNs, monotonicRawNs, realtimeNs,
+  sleepNs(ns), getRlimit(res), setRlimit(res, soft, hard), lastErrno, errnoName
 - Events/zero-copy: eventfd, eventfdWrite, eventfdRead, timerfd, timerfdDrain,
   signalfd, epollCreate, epollCtl, epollWait, pipePair, writeFd, readFd,
-  sendfile, splice, closeFd, activeRegions, activeFds
+  sendfile, splice, ftruncateFd, lseekFd, closeFd, activeRegions, activeFds
 
 Registered method names (case-insensitive):
-activefds activeregions closefd cpucount epollcreate epollctl epollwait eventfd
-eventfdread eventfdwrite getaffinity getrlimit madvise memfdcreate mmap
+activefds activeregions closefd copyregion cpucacheline cpucount epollcreate
+epollctl epollwait errnoname eventfd eventfdread eventfdwrite fillregion
+ftruncatefd getaffinity getrlimit lasterrno lseekfd madvise memfdcreate mmap
 monotonicns monotonicrawns mprotect munmap numanodes pagesize pipepair readbyte
-readf32 readfd readi32 readu32 readu64 regionsize sendfile setaffinity setrlimit
-signalfd splice timerfd timerfddrain writebyte writef32 writefd writei32
-writeu32 writeu64
+readbytes readf32 readf64 readfd readi32 readi64 readu32 readu64 realtimens
+regionsize sendfile setaffinity setrlimit signalfd sleepns splice timerfd
+timerfddrain writebyte writebytes writef32 writef64 writefd writei32 writei64
+writeu32 writeu64 yieldcpu zeroregion
 
 Example:
   import stdlib baremetal as bm

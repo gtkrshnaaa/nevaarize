@@ -28,6 +28,8 @@ constexpr int kSfdCloexec = 02000000;
 constexpr int kSfdNonblock = 00004000;
 constexpr unsigned int kSpliceFMove = 1u;
 
+thread_local int g_lastErrno = 0;
+
 struct KernelItimerspec {
     struct timespec it_interval;
     struct timespec it_value;
@@ -127,7 +129,10 @@ int64_t BaremetalRuntime::mmapRegion(int64_t size, int64_t protFlags) {
     int prot = sanitizeProtFlags(protFlags);
     if (!isValidWx(prot)) return -1;
     void* ptr = ::mmap(nullptr, usize, prot, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (ptr == MAP_FAILED) return -1;
+    if (ptr == MAP_FAILED) {
+        g_lastErrno = errno;
+        return -1;
+    }
     std::lock_guard<std::mutex> lock(mutex);
     if (static_cast<int64_t>(regions.size()) >= kMaxHandles) {
         ::munmap(ptr, usize);
@@ -274,6 +279,97 @@ int64_t BaremetalRuntime::writeF32(int64_t handle, int64_t offset, double value)
     return 1;
 }
 
+int64_t BaremetalRuntime::readI64(int64_t handle, int64_t offset) const {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = regions.find(handle);
+    if (it == regions.end() || !validateRead(it->second, offset, sizeof(int64_t), alignof(int64_t))) return 0;
+    int64_t val = 0;
+    std::memcpy(&val, static_cast<const uint8_t*>(it->second.ptr) + offset, sizeof(val));
+    return val;
+}
+
+int64_t BaremetalRuntime::writeI64(int64_t handle, int64_t offset, int64_t value) {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = regions.find(handle);
+    if (it == regions.end() || !validateWrite(it->second, offset, sizeof(int64_t), alignof(int64_t))) return 0;
+    std::memcpy(static_cast<uint8_t*>(it->second.ptr) + offset, &value, sizeof(value));
+    return 1;
+}
+
+double BaremetalRuntime::readF64(int64_t handle, int64_t offset) const {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = regions.find(handle);
+    if (it == regions.end() || !validateRead(it->second, offset, sizeof(double), alignof(double))) return 0.0;
+    double val = 0.0;
+    std::memcpy(&val, static_cast<const uint8_t*>(it->second.ptr) + offset, sizeof(val));
+    return val;
+}
+
+int64_t BaremetalRuntime::writeF64(int64_t handle, int64_t offset, double value) {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = regions.find(handle);
+    if (it == regions.end() || !validateWrite(it->second, offset, sizeof(double), alignof(double))) return 0;
+    std::memcpy(static_cast<uint8_t*>(it->second.ptr) + offset, &value, sizeof(value));
+    return 1;
+}
+
+int64_t BaremetalRuntime::zeroRegion(int64_t handle) {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = regions.find(handle);
+    if (it == regions.end() || !it->second.ptr || !(it->second.prot & PROT_WRITE)) return 0;
+    std::memset(it->second.ptr, 0, it->second.size);
+    return 1;
+}
+
+int64_t BaremetalRuntime::fillRegion(int64_t handle, int64_t offset, int64_t length, int64_t byteValue) {
+    if (offset < 0 || length < 0 || byteValue < 0 || byteValue > 255) return 0;
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = regions.find(handle);
+    if (it == regions.end() || !validateWrite(it->second, offset, static_cast<size_t>(length), 1)) return 0;
+    if (length > 0) {
+        std::memset(static_cast<uint8_t*>(it->second.ptr) + offset, static_cast<int>(byteValue), static_cast<size_t>(length));
+    }
+    return 1;
+}
+
+int64_t BaremetalRuntime::copyRegion(int64_t dstHandle, int64_t dstOffset,
+                                     int64_t srcHandle, int64_t srcOffset, int64_t length) {
+    if (dstOffset < 0 || srcOffset < 0 || length < 0) return 0;
+    std::lock_guard<std::mutex> lock(mutex);
+    auto dstIt = regions.find(dstHandle);
+    auto srcIt = regions.find(srcHandle);
+    if (dstIt == regions.end() || srcIt == regions.end()) return 0;
+    size_t ulen = static_cast<size_t>(length);
+    if (!validateWrite(dstIt->second, dstOffset, ulen, 1) ||
+        !validateRead(srcIt->second, srcOffset, ulen, 1)) return 0;
+    if (ulen > 0) {
+        std::memmove(static_cast<uint8_t*>(dstIt->second.ptr) + dstOffset,
+                     static_cast<const uint8_t*>(srcIt->second.ptr) + srcOffset,
+                     ulen);
+    }
+    return length;
+}
+
+int64_t BaremetalRuntime::writeBytes(int64_t handle, int64_t offset, const std::string& data) {
+    if (offset < 0) return -1;
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = regions.find(handle);
+    if (it == regions.end() || !validateWrite(it->second, offset, data.size(), 1)) return -1;
+    if (!data.empty()) {
+        std::memcpy(static_cast<uint8_t*>(it->second.ptr) + offset, data.data(), data.size());
+    }
+    return static_cast<int64_t>(data.size());
+}
+
+std::string BaremetalRuntime::readBytes(int64_t handle, int64_t offset, int64_t length) const {
+    if (offset < 0 || length <= 0) return "";
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = regions.find(handle);
+    if (it == regions.end() || !validateRead(it->second, offset, static_cast<size_t>(length), 1)) return "";
+    return std::string(reinterpret_cast<const char*>(static_cast<const uint8_t*>(it->second.ptr) + offset),
+                       static_cast<size_t>(length));
+}
+
 int64_t BaremetalRuntime::pageSize() const {
     long ps = ::sysconf(_SC_PAGESIZE);
     return ps > 0 ? static_cast<int64_t>(ps) : 4096;
@@ -282,6 +378,72 @@ int64_t BaremetalRuntime::pageSize() const {
 int64_t BaremetalRuntime::cpuCount() const {
     long n = ::sysconf(_SC_NPROCESSORS_ONLN);
     return n > 0 ? static_cast<int64_t>(n) : 1;
+}
+
+int64_t BaremetalRuntime::cpuCacheLine() const {
+    int fd = ::open("/sys/devices/system/cpu/cpu0/cache/index0/coherency_line_size", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 64;
+    char buf[32] = {};
+    ssize_t got = ::read(fd, buf, sizeof(buf) - 1);
+    ::close(fd);
+    if (got <= 0) return 64;
+    int64_t val = 0;
+    for (ssize_t i = 0; i < got && buf[i] >= '0' && buf[i] <= '9'; ++i) {
+        val = val * 10 + (buf[i] - '0');
+    }
+    return (val >= 16 && val <= 1024) ? val : 64;
+}
+
+int64_t BaremetalRuntime::yieldCpu() const {
+    return ::sched_yield() == 0 ? 1 : 0;
+}
+
+int64_t BaremetalRuntime::realtimeNs() const {
+    struct timespec ts {};
+    if (::clock_gettime(CLOCK_REALTIME, &ts) != 0) {
+        g_lastErrno = errno;
+        return -1;
+    }
+    return static_cast<int64_t>(ts.tv_sec) * 1000000000LL + static_cast<int64_t>(ts.tv_nsec);
+}
+
+int64_t BaremetalRuntime::sleepNs(int64_t durationNs) const {
+    if (durationNs <= 0) return 1;
+    struct timespec req {};
+    req.tv_sec = durationNs / 1000000000LL;
+    req.tv_nsec = durationNs % 1000000000LL;
+    struct timespec rem {};
+    while (::clock_nanosleep(CLOCK_MONOTONIC, 0, &req, &rem) == EINTR) {
+        req = rem;
+    }
+    return 1;
+}
+
+int64_t BaremetalRuntime::lastErrno() const {
+    return static_cast<int64_t>(g_lastErrno);
+}
+
+std::string BaremetalRuntime::errnoName(int64_t code) const {
+    switch (code) {
+        case 0: return "OK";
+        case EPERM: return "EPERM";
+        case ENOENT: return "ENOENT";
+        case EINTR: return "EINTR";
+        case EIO: return "EIO";
+        case EBADF: return "EBADF";
+        case EAGAIN: return "EAGAIN";
+        case ENOMEM: return "ENOMEM";
+        case EACCES: return "EACCES";
+        case EFAULT: return "EFAULT";
+        case EBUSY: return "EBUSY";
+        case EEXIST: return "EEXIST";
+        case EINVAL: return "EINVAL";
+        case EMFILE: return "EMFILE";
+        case ENOSPC: return "ENOSPC";
+        case EPIPE: return "EPIPE";
+        case ERANGE: return "ERANGE";
+        default: return "ERRNO";
+    }
 }
 
 int64_t BaremetalRuntime::numaNodes() const {
@@ -454,8 +616,10 @@ std::vector<int64_t> BaremetalRuntime::epollWait(int64_t epHandle, int64_t timeo
     std::vector<int64_t> ready;
     int epFd = lookupFd(epHandle);
     if (epFd < 0) return ready;
+    int clamped = (timeoutMs < -1) ? -1 : (timeoutMs > 600000 ? 600000 : static_cast<int>(timeoutMs));
     struct epoll_event events[32];
-    int n = ::epoll_wait(epFd, events, 32, static_cast<int>(timeoutMs));
+    int n = ::epoll_wait(epFd, events, 32, clamped);
+    if (n < 0) g_lastErrno = errno;
     for (int i = 0; i < n; ++i) {
         ready.push_back(static_cast<int64_t>(events[i].data.u64));
     }
@@ -504,9 +668,12 @@ int64_t BaremetalRuntime::sendfileZeroCopy(int64_t outHandle, int64_t inHandle, 
     int outFd = lookupFd(outHandle);
     int inFd = lookupFd(inHandle);
     if (outFd < 0 || inFd < 0) return -1;
-    off_t offset = 0;
-    long sent = ::syscall(SYS_sendfile, outFd, inFd, &offset, static_cast<size_t>(count));
-    return sent >= 0 ? static_cast<int64_t>(sent) : -1;
+    long sent = ::syscall(SYS_sendfile, outFd, inFd, nullptr, static_cast<size_t>(count));
+    if (sent < 0) {
+        g_lastErrno = errno;
+        return -1;
+    }
+    return static_cast<int64_t>(sent);
 }
 
 int64_t BaremetalRuntime::spliceZeroCopy(int64_t inHandle, int64_t outHandle, int64_t count) {
@@ -515,7 +682,35 @@ int64_t BaremetalRuntime::spliceZeroCopy(int64_t inHandle, int64_t outHandle, in
     int outFd = lookupFd(outHandle);
     if (inFd < 0 || outFd < 0) return -1;
     long moved = ::syscall(SYS_splice, inFd, nullptr, outFd, nullptr, static_cast<size_t>(count), kSpliceFMove);
-    return moved >= 0 ? static_cast<int64_t>(moved) : -1;
+    if (moved < 0) {
+        g_lastErrno = errno;
+        return -1;
+    }
+    return static_cast<int64_t>(moved);
+}
+
+int64_t BaremetalRuntime::ftruncateFd(int64_t handle, int64_t length) {
+    if (!canWrite() || length < 0) return 0;
+    int fd = lookupFd(handle);
+    if (fd < 0) return 0;
+    if (::ftruncate(fd, static_cast<off_t>(length)) != 0) {
+        g_lastErrno = errno;
+        return 0;
+    }
+    return 1;
+}
+
+int64_t BaremetalRuntime::lseekFd(int64_t handle, int64_t offset, int64_t whence) {
+    int fd = lookupFd(handle);
+    if (fd < 0) return -1;
+    int w = (whence == 0) ? SEEK_SET : (whence == 1) ? SEEK_CUR : (whence == 2) ? SEEK_END : -1;
+    if (w < 0) return -1;
+    off_t pos = ::lseek(fd, static_cast<off_t>(offset), w);
+    if (pos < 0) {
+        g_lastErrno = errno;
+        return -1;
+    }
+    return static_cast<int64_t>(pos);
 }
 
 int64_t BaremetalRuntime::closeFd(int64_t handle) {

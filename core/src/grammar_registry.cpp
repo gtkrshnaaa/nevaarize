@@ -155,13 +155,16 @@ void GrammarChecker::initBuiltins() {
     addMethods("baremetal", {
         "mmap", "munmap", "mprotect", "madvise", "memfdcreate", "regionsize",
         "readbyte", "writebyte", "readi32", "writei32", "readu32", "writeu32",
-        "readu64", "writeu64", "readf32", "writef32",
-        "pagesize", "cpucount", "numanodes", "getaffinity", "setaffinity",
-        "monotonicns", "monotonicrawns", "getrlimit", "setrlimit",
+        "readu64", "writeu64", "readi64", "writei64", "readf32", "writef32",
+        "readf64", "writef64", "zeroregion", "fillregion", "copyregion",
+        "writebytes", "readbytes",
+        "pagesize", "cpucount", "cpucacheline", "numanodes", "getaffinity",
+        "setaffinity", "yieldcpu", "monotonicns", "monotonicrawns", "realtimens",
+        "sleepns", "getrlimit", "setrlimit", "lasterrno", "errnoname",
         "eventfd", "eventfdwrite", "eventfdread", "timerfd", "timerfddrain",
         "signalfd", "epollcreate", "epollctl", "epollwait", "pipepair",
-        "writefd", "readfd", "sendfile", "splice", "closefd",
-        "activeregions", "activefds"
+        "writefd", "readfd", "sendfile", "splice", "ftruncatefd", "lseekfd",
+        "closefd", "activeregions", "activefds"
     });
     addMethods("net", {
         "tcplisten", "tcpconnect", "tcpaccept", "listen", "connect", "accept",

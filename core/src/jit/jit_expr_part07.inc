@@ -569,6 +569,23 @@
                                 if (lowerName == "closefd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_close_fd), 1, 0);
                                 if (lowerName == "activeregions") return dispatch(reinterpret_cast<uint64_t>(jit_bm_active_regions), 0, 0);
                                 if (lowerName == "activefds") return dispatch(reinterpret_cast<uint64_t>(jit_bm_active_fds), 0, 0);
+                                if (lowerName == "readi64") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_i64), 2, 0);
+                                if (lowerName == "writei64") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_i64), 3, 0);
+                                if (lowerName == "readf64") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_f64_bits), 2, 1);
+                                if (lowerName == "writef64") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_f64_bits), 3, 0);
+                                if (lowerName == "zeroregion") return dispatch(reinterpret_cast<uint64_t>(jit_bm_zero_region), 1, 0);
+                                if (lowerName == "fillregion") return dispatch(reinterpret_cast<uint64_t>(jit_bm_fill_region), 4, 0);
+                                if (lowerName == "copyregion") return dispatch(reinterpret_cast<uint64_t>(jit_bm_copy_region), 5, 0);
+                                if (lowerName == "writebytes") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_bytes), 3, 0);
+                                if (lowerName == "readbytes") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_bytes), 3, 4);
+                                if (lowerName == "cpucacheline") return dispatch(reinterpret_cast<uint64_t>(jit_bm_cpu_cache_line), 0, 0);
+                                if (lowerName == "yieldcpu") return dispatch(reinterpret_cast<uint64_t>(jit_bm_yield_cpu), 0, 0);
+                                if (lowerName == "realtimens") return dispatch(reinterpret_cast<uint64_t>(jit_bm_realtime_ns), 0, 0);
+                                if (lowerName == "sleepns") return dispatch(reinterpret_cast<uint64_t>(jit_bm_sleep_ns), 1, 0);
+                                if (lowerName == "lasterrno") return dispatch(reinterpret_cast<uint64_t>(jit_bm_last_errno), 0, 0);
+                                if (lowerName == "errnoname") return dispatch(reinterpret_cast<uint64_t>(jit_bm_errno_name), 1, 4);
+                                if (lowerName == "ftruncatefd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_ftruncate_fd), 2, 0);
+                                if (lowerName == "lseekfd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_lseek_fd), 3, 0);
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'baremetal'");
                             }
                             if (moduleName == "net") {

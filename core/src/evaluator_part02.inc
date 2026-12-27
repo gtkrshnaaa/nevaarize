@@ -904,6 +904,23 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "closefd") return Value::fromInt(bm.closeFd(argInt(0)));
         if (lowerMethod == "activeregions") return Value::fromInt(bm.activeRegionCount());
         if (lowerMethod == "activefds") return Value::fromInt(bm.activeFdCount());
+        if (lowerMethod == "readi64") return Value::fromInt(bm.readI64(argInt(0), argInt(1)));
+        if (lowerMethod == "writei64") return Value::fromInt(bm.writeI64(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "readf64") return Value::fromFloat(bm.readF64(argInt(0), argInt(1)));
+        if (lowerMethod == "writef64") return Value::fromInt(bm.writeF64(argInt(0), argInt(1), argFloat(2)));
+        if (lowerMethod == "zeroregion") return Value::fromInt(bm.zeroRegion(argInt(0)));
+        if (lowerMethod == "fillregion") return Value::fromInt(bm.fillRegion(argInt(0), argInt(1), argInt(2), argInt(3)));
+        if (lowerMethod == "copyregion") return Value::fromInt(bm.copyRegion(argInt(0), argInt(1), argInt(2), argInt(3), argInt(4)));
+        if (lowerMethod == "writebytes") return Value::fromInt(bm.writeBytes(argInt(0), argInt(1), argString(2)));
+        if (lowerMethod == "readbytes") return Value::fromString(bm.readBytes(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "cpucacheline") return Value::fromInt(bm.cpuCacheLine());
+        if (lowerMethod == "yieldcpu") return Value::fromInt(bm.yieldCpu());
+        if (lowerMethod == "realtimens") return Value::fromInt(bm.realtimeNs());
+        if (lowerMethod == "sleepns") return Value::fromInt(bm.sleepNs(argInt(0)));
+        if (lowerMethod == "lasterrno") return Value::fromInt(bm.lastErrno());
+        if (lowerMethod == "errnoname") return Value::fromString(bm.errnoName(argInt(0)));
+        if (lowerMethod == "ftruncatefd") return Value::fromInt(bm.ftruncateFd(argInt(0), argInt(1)));
+        if (lowerMethod == "lseekfd") return Value::fromInt(bm.lseekFd(argInt(0), argInt(1), argInt(2)));
         throw RuntimeError("Unknown baremetal method: " + method);
     }
 

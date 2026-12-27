@@ -23,14 +23,16 @@ introspection, kernel event file descriptors, and zero-copy I/O.
 - `madvise(handle, advice)` (`0` = normal, `1` = random, `2` = sequential, `3` = willneed, `4` = dontneed).
 - `memfdCreate(name)`: creates anonymous in-memory fd handle.
 - `regionSize(handle)`: returns mapped byte size or `-1`.
-- Typed accessors: `readByte`/`writeByte`, `readI32`/`writeI32`, `readU32`/`writeU32`, `readU64`/`writeU64`, `readF32`/`writeF32`.
+- Bulk memory: `zeroRegion(handle)`, `fillRegion(handle, offset, length, byteValue)`, `copyRegion(dstHandle, dstOffset, srcHandle, srcOffset, length)` (overlap-safe `memmove`), `writeBytes(handle, offset, data)`, `readBytes(handle, offset, length)`.
+- Typed accessors: `readByte`/`writeByte`, `readI32`/`writeI32`, `readU32`/`writeU32`, `readU64`/`writeU64`, `readI64`/`writeI64`, `readF32`/`writeF32`, `readF64`/`writeF64`.
 
 ## CPU, Scheduler, and Kernel Introspection
 
-- `pageSize()`, `cpuCount()`, `numaNodes()`
-- `getAffinity()`, `setAffinity(cpuList)`
-- `monotonicNs()`, `monotonicRawNs()`
+- `pageSize()`, `cpuCount()`, `cpuCacheLine()`, `numaNodes()`
+- `getAffinity()`, `setAffinity(cpuList)`, `yieldCpu()`
+- `monotonicNs()`, `monotonicRawNs()`, `realtimeNs()`, `sleepNs(durationNs)`
 - `getRlimit(resource)` -> `{ ok, soft, hard }`, `setRlimit(resource, soft, hard)`
+- `lastErrno()`, `errnoName(code)`
 
 ## Kernel Events and Zero-Copy I/O
 
@@ -40,4 +42,5 @@ introspection, kernel event file descriptors, and zero-copy I/O.
 - `epollCreate()`, `epollCtl(ep, op, fd, events)` (`1` = add, `2` = mod, `3` = del), `epollWait(ep, timeoutMs)`
 - `pipePair()`, `writeFd(handle, data)`, `readFd(handle, maxBytes)`
 - `sendfile(outHandle, inHandle, count)`, `splice(inHandle, outHandle, count)`
+- `ftruncateFd(handle, length)`, `lseekFd(handle, offset, whence)`
 - `closeFd(handle)`, `activeRegions()`, `activeFds()`

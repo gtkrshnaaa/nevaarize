@@ -270,3 +270,88 @@ extern "C" int64_t jit_bm_active_fds() {
     JITExecutionGuard guard;
     return BaremetalRuntime::instance().activeFdCount();
 }
+extern "C" int64_t jit_bm_read_i64(int64_t handle, int64_t offset) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().readI64(handle, offset);
+}
+extern "C" int64_t jit_bm_write_i64(int64_t handle, int64_t offset, int64_t value) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().writeI64(handle, offset, value);
+}
+extern "C" int64_t jit_bm_read_f64_bits(int64_t handle, int64_t offset) {
+    JITExecutionGuard guard;
+    double dv = BaremetalRuntime::instance().readF64(handle, offset);
+    int64_t bits = 0;
+    std::memcpy(&bits, &dv, sizeof(bits));
+    return bits;
+}
+extern "C" int64_t jit_bm_write_f64_bits(int64_t handle, int64_t offset, int64_t bits) {
+    JITExecutionGuard guard;
+    double dv = 0.0;
+    std::memcpy(&dv, &bits, sizeof(dv));
+    return BaremetalRuntime::instance().writeF64(handle, offset, dv);
+}
+extern "C" int64_t jit_bm_zero_region(int64_t handle) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().zeroRegion(handle);
+}
+extern "C" int64_t jit_bm_fill_region(int64_t handle, int64_t offset, int64_t length, int64_t byteValue) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().fillRegion(handle, offset, length, byteValue);
+}
+extern "C" int64_t jit_bm_copy_region(int64_t dstHandle, int64_t dstOffset, int64_t srcHandle, int64_t srcOffset, int64_t length) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().copyRegion(dstHandle, dstOffset, srcHandle, srcOffset, length);
+}
+extern "C" int64_t jit_bm_write_bytes(int64_t handle, int64_t offset, const char* data) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().writeBytes(handle, offset, bmStringArg(data));
+}
+extern "C" void* jit_bm_read_bytes(int64_t handle, int64_t offset, int64_t length) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = BaremetalRuntime::instance().readBytes(handle, offset, length);
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+extern "C" int64_t jit_bm_cpu_cache_line() {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().cpuCacheLine();
+}
+extern "C" int64_t jit_bm_yield_cpu() {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().yieldCpu();
+}
+extern "C" int64_t jit_bm_realtime_ns() {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().realtimeNs();
+}
+extern "C" int64_t jit_bm_sleep_ns(int64_t durationNs) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().sleepNs(durationNs);
+}
+extern "C" int64_t jit_bm_last_errno() {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().lastErrno();
+}
+extern "C" void* jit_bm_errno_name(int64_t code) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = BaremetalRuntime::instance().errnoName(code);
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+extern "C" int64_t jit_bm_ftruncate_fd(int64_t handle, int64_t length) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().ftruncateFd(handle, length);
+}
+extern "C" int64_t jit_bm_lseek_fd(int64_t handle, int64_t offset, int64_t whence) {
+    JITExecutionGuard guard;
+    return BaremetalRuntime::instance().lseekFd(handle, offset, whence);
+}
