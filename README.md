@@ -240,6 +240,7 @@ All modules are native C++26 implementations with no external packages. Each mod
 |:---|:---|:---|
 | `ai` | `import stdlib ai as nn` | Tensor creation/math, layers, losses, optimizers, training, model save/load, sampling |
 | `async` | `import stdlib async as a` | Task status, `isTask`, awaiting, explicit `free` for fire-and-forget tasks |
+| `baremetal` | `import stdlib baremetal as bm` | Linux x86-64 virtual memory, typed raw regions, CPU affinity, kernel events, and zero-copy I/O |
 | `buffer` | `import stdlib buffer as b` | Mutable byte buffers, capacity reservation, UTF-8 appends, explicit release |
 | `claw` | `import stdlib claw as cw` | HTML parsing, CSS-style selection, CSV/JSON extraction |
 | `crypto` | `import stdlib crypto as cr` | Secure random bytes, SHA-256, HMAC-SHA-256, PBKDF2, hex/base64, constant-time equality |

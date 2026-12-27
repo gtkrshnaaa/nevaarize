@@ -51,6 +51,7 @@ TOPIC_MARKERS = {
 EXPECTED_MODULES = (
     "ai",
     "async",
+    "baremetal",
     "buffer",
     "claw",
     "crypto",
@@ -160,9 +161,9 @@ def main() -> int:
 
     # Registry and embedded/manual metadata baseline.
     check(set(modules_methods) == set(EXPECTED_MODULES),
-          "grammar registry exposes 19 expected modules",
+          "grammar registry exposes 20 expected modules",
           f"registry={sorted(modules_methods)}")
-    check(len(modules_methods) == 19, "stdlib module count is 19",
+    check(len(modules_methods) == 20, "stdlib module count is 20",
           f"count={len(modules_methods)}")
 
     rc, stdout, stderr = run_docs(binary, ["docs"])
@@ -208,8 +209,8 @@ def main() -> int:
     # Module index.
     rc, stdout, stderr = run_docs(binary, ["docs", "modules"])
     check_output("docs modules exit and hygiene", rc, stdout, stderr)
-    modules_dir_ok = all(module in stdout for module in EXPECTED_MODULES) and "Standard library modules (19)" in stdout
-    check(modules_dir_ok, "docs modules lists all 19 modules", stdout[:1200])
+    modules_dir_ok = all(module in stdout for module in EXPECTED_MODULES) and "Standard library modules (20)" in stdout
+    check(modules_dir_ok, "docs modules lists all 20 modules", stdout[:1200])
 
     # Every module fallback summary contains every registered method.
     missing_methods: list[str] = []
@@ -311,7 +312,7 @@ def main() -> int:
         check(rc == 1 and "Unknown documentation topic" in stderr and "docs list" in stderr,
               f"docs rejects {label}", f"rc={rc} stderr={stderr[:400]}")
     rc, stdout, stderr = run_docs(binary, ["docs", "module"])
-    check(rc == 1 and "Standard library modules (19)" in stdout,
+    check(rc == 1 and "Standard library modules (20)" in stdout,
           "docs module without name lists modules and exits 1",
           f"rc={rc} stdout={stdout[:400]} stderr={stderr[:200]}")
 

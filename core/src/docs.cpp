@@ -130,8 +130,9 @@ void printDocsUsage(const char* program) {
 }
 
 void printModulesList() {
-    nevaarize::console::out << "Standard library modules (19):\n\n";
-    for (const ModuleDoc& module : detail::modules()) {
+    const auto& mods = detail::modules();
+    nevaarize::console::out << "Standard library modules (" << mods.size() << "):\n\n";
+    for (const ModuleDoc& module : mods) {
         nevaarize::console::out << "  " << module.name;
         size_t width = module.name.size();
         for (; width < 14; ++width) nevaarize::console::out << ' ';

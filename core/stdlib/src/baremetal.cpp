@@ -540,7 +540,8 @@ int64_t BaremetalRuntime::setRlimit(int64_t resource, int64_t soft, int64_t hard
 }
 
 int64_t BaremetalRuntime::eventfdCreate(int64_t initial, int64_t flags) {
-    if (!canWrite() || initial < 0) return -1;
+    if (!canWrite() || initial < 0 ||
+        initial > static_cast<int64_t>(std::numeric_limits<unsigned int>::max())) return -1;
     int eflags = kEfdCloexec | kEfdNonblock;
     if (flags & 1) eflags |= kEfdSemaphore;
     int fd = static_cast<int>(::syscall(SYS_eventfd2, static_cast<unsigned int>(initial), eflags));

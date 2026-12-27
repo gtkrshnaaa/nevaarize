@@ -187,7 +187,6 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
                                             if (allArgsOk) {
                                                 for (size_t i = 0; i < fit->second.paramNames.size(); ++i) {
                                                     const std::string& pName = fit->second.paramNames[i];
-                                                    const ASTNode& an = ast.get(rightOperand.children[i]);
                                                     TempAliasSave sv;
                                                     sv.name = pName;
                                                     auto ov = variables.find(pName);

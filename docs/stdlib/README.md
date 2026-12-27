@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Nevaarize standard library provides 19 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword. User modules use relative local file imports only; package managers, manifest-based acquisition, and external dependency resolution stay outside the zero-dependency core boundary.
+The Nevaarize standard library provides 20 native modules implemented in optimized C++26. Standard library modules require zero external package installations and are imported using the `stdlib` keyword. User modules use relative local file imports only; package managers, manifest-based acquisition, and external dependency resolution stay outside the zero-dependency core boundary.
 
 ```nva
 import stdlib <moduleName> as <alias>
@@ -29,6 +29,7 @@ nevaarize docs search <query>
 |:---|:---|:---|
 | `ai` | Deep learning models, layers, activations, loss functions, optimizers, and tensor operations | [ai.md](./ai.md) |
 | `async` | Task handles from async functions: spawn, await, status, isTask, and explicit task release | [async.md](./async.md) |
+| `baremetal` | Linux x86-64 virtual memory, typed raw regions, CPU affinity, kernel event primitives, and zero-copy I/O | [baremetal.md](./baremetal.md) |
 | `simd` | Hardware-accelerated AVX2 and AVX-512 vector mathematical reductions and linear algebra | [simd.md](./simd.md) |
 | `math` | Elementary, trigonometric, logarithmic, rounding, and pseudo-random mathematical functions | [math.md](./math.md) |
 | `time` | Nanosecond-precision timing, benchmarking, clock queries, and execution sleep primitives | [time.md](./time.md) |

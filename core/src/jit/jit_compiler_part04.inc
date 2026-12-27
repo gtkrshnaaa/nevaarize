@@ -7,7 +7,7 @@
         while (!work.empty()) {
             NodeIndex idx = work.back();
             work.pop_back();
-            if (idx == INVALID_NODE || idx >= ast.size() || seen[idx] || !seen.empty() && seen[idx]) continue;
+            if (idx == INVALID_NODE || idx >= ast.size() || seen[idx]) continue;
             seen[idx] = 1;
             const ASTNode& n = ast.get(idx);
             if (n.type == NodeType::INDEX_ACCESS && n.left != INVALID_NODE) {
