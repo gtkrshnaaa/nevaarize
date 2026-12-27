@@ -655,3 +655,91 @@ extern "C" void* jit_string_join_parts_fast(void* strPtr, void* splitPtr, void* 
     return static_cast<void*>(dst);
 }
 
+extern "C" void* jit_string_format(void* patternPtr, void* argsArrayPtr) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        const char* pData = nullptr;
+        size_t pLen = 0;
+        jit_extract_string_view(patternPtr, pData, pLen);
+        std::string pattern(pData ? pData : "", pLen);
+        std::vector<std::string> items;
+        if (argsArrayPtr) {
+            JITArray* arr = jit_array_from_data(argsArrayPtr);
+            if (arr && arr->magic == JIT_ARRAY_MAGIC) {
+                items.reserve(static_cast<size_t>(arr->size > 0 ? arr->size : 0));
+                for (int64_t i = 0; i < arr->size; ++i) {
+                    int64_t t = jit_array_elem_type(arr, i);
+                    int64_t v = jit_array_load_value(arr, i);
+                    if (t == 4) {
+                        const char* d = nullptr; size_t l = 0;
+                        jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(v)), d, l);
+                        items.emplace_back(d ? d : "", l);
+                    } else if (t == 0) {
+                        items.push_back(std::to_string(v));
+                    } else if (t == 1) {
+                        double dv = 0.0;
+                        std::memcpy(&dv, &v, sizeof(dv));
+                        items.push_back(std::to_string(dv));
+                    } else if (t == 2) {
+                        items.push_back(v ? "true" : "false");
+                    } else if (t == 3) {
+                        items.push_back("nil");
+                    } else {
+                        items.push_back("");
+                    }
+                }
+            }
+        }
+        std::string out = nevaarize::stdlib::formatString(pattern, items);
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" void* jit_string_template(void* textPtr, void* valuesMapPtr) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        const char* tData = nullptr;
+        size_t tLen = 0;
+        jit_extract_string_view(textPtr, tData, tLen);
+        std::string text(tData ? tData : "", tLen);
+        std::unordered_map<std::string, std::string> values;
+        if (valuesMapPtr) {
+            JITMap* map = jit_map_from_entries_checked(valuesMapPtr);
+            if (map && map->magic == JIT_MAP_MAGIC) {
+                for (int64_t i = 0; i < map->capacity; ++i) {
+                    if (map->entries[i].state != 1) continue;
+                    if (map->entries[i].keyType != 4) continue;
+                    const char* kd = nullptr; size_t kl = 0;
+                    jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(map->entries[i].key)), kd, kl);
+                    std::string k(kd ? kd : "", kl);
+                    int64_t vt = map->entries[i].valType;
+                    int64_t vv = map->entries[i].value;
+                    if (vt == 4) {
+                        const char* vd = nullptr; size_t vl = 0;
+                        jit_extract_string_view(reinterpret_cast<void*>(static_cast<intptr_t>(vv)), vd, vl);
+                        values[k] = std::string(vd ? vd : "", vl);
+                    } else if (vt == 0) {
+                        values[k] = std::to_string(vv);
+                    } else if (vt == 1) {
+                        double dv = 0.0;
+                        std::memcpy(&dv, &vv, sizeof(dv));
+                        values[k] = std::to_string(dv);
+                    } else if (vt == 2) {
+                        values[k] = vv ? "true" : "false";
+                    } else if (vt == 3) {
+                        values[k] = "nil";
+                    }
+                }
+            }
+        }
+        std::string out = nevaarize::stdlib::renderTemplateString(text, values);
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+

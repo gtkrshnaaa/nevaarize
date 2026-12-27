@@ -246,6 +246,82 @@ static Value stringCharCodeAt([[maybe_unused]] Evaluator& eval, const std::vecto
     return Value::fromInt(static_cast<int64_t>(static_cast<unsigned char>(text[index])));
 }
 
+std::string formatString(const std::string& pattern, const std::vector<std::string>& args) {
+    std::string out;
+    out.reserve(pattern.size() + args.size() * 8);
+    size_t seq = 0;
+    for (size_t i = 0; i < pattern.size(); ++i) {
+        char c = pattern[i];
+        if (c == '{') {
+            if (i + 1 < pattern.size() && pattern[i + 1] == '{') {
+                out.push_back('{');
+                ++i;
+                continue;
+            }
+            size_t close = pattern.find('}', i + 1);
+            if (close == std::string::npos) {
+                out.push_back(c);
+                continue;
+            }
+            std::string key = pattern.substr(i + 1, close - (i + 1));
+            if (key.empty()) {
+                if (seq < args.size()) out.append(args[seq++]);
+                else out.append("{}");
+                i = close;
+                continue;
+            }
+            bool allDigits = true;
+            for (char ch : key) {
+                if (ch < '0' || ch > '9') { allDigits = false; break; }
+            }
+            if (allDigits) {
+                size_t idx = 0;
+                bool overflow = false;
+                for (char ch : key) {
+                    size_t d = static_cast<size_t>(ch - '0');
+                    if (idx > (SIZE_MAX - d) / 10) { overflow = true; break; }
+                    idx = idx * 10 + d;
+                }
+                if (!overflow && idx < args.size()) out.append(args[idx]);
+                else out.append(pattern, i, close - i + 1);
+                i = close;
+                continue;
+            }
+            out.append(pattern, i, close - i + 1);
+            i = close;
+            continue;
+        }
+        if (c == '}' && i + 1 < pattern.size() && pattern[i + 1] == '}') {
+            out.push_back('}');
+            ++i;
+            continue;
+        }
+        out.push_back(c);
+    }
+    return out;
+}
+
+std::string renderTemplateString(const std::string& text,
+                                 const std::unordered_map<std::string, std::string>& values) {
+    std::string out;
+    out.reserve(text.size() + 32);
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '{' && i + 1 < text.size() && text[i + 1] == '{') {
+            size_t close = text.find("}}", i + 2);
+            if (close != std::string::npos) {
+                std::string key = strTrim(text.substr(i + 2, close - (i + 2)));
+                auto it = values.find(key);
+                if (it != values.end()) out.append(it->second);
+                else out.append(text, i, close - i + 2);
+                i = close + 1;
+                continue;
+            }
+        }
+        out.push_back(text[i]);
+    }
+    return out;
+}
+
 std::unordered_map<std::string, NativeFunction> getStringLibrary() {
     std::unordered_map<std::string, NativeFunction> lib;
     

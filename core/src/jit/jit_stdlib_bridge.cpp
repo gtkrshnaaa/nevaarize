@@ -1,3 +1,4 @@
+#include "string.hpp"
 #include "jit_stdlib_bridge_part01.inc"
 #include "jit_stdlib_bridge_part02.inc"
 #include "jit_stdlib_bridge_part03.inc"

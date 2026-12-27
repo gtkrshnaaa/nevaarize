@@ -606,6 +606,8 @@ extern "C" int64_t jit_string_length(void* strPtr);
 extern "C" void* jit_string_join(void* arrayPtr, void* delimPtr);
 extern "C" void* jit_string_repeat(void* strPtr, int64_t count);
 extern "C" void* jit_string_join_parts_fast(void* strPtr, void* splitPtr, void* joinPtr);
+extern "C" void* jit_string_format(void* patternPtr, void* argsArrayPtr);
+extern "C" void* jit_string_template(void* textPtr, void* valuesMapPtr);
 extern "C" int64_t jit_string_is_valid_utf8(void* strPtr);
 extern "C" int64_t jit_string_codepoint_count(void* strPtr);
 extern "C" int64_t jit_string_codepoint_at(void* strPtr, int64_t byteOffset);

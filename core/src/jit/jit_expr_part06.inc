@@ -309,6 +309,8 @@
                                 memberName == "charCodeAt" || memberName == "CharCodeAt" ||
                                 memberName == "codePointAt" || memberName == "CodePointAt" ||
                                 memberName == "join" || memberName == "repeat" ||
+                                memberName == "format" || memberName == "Format" ||
+                                memberName == "template" || memberName == "Template" ||
                                 memberName == "viewByteAt" || memberName == "ViewByteAt") requiredArgs = 2;
                             else if (memberName == "replace" || memberName == "substring" || memberName == "Substring" ||
                                 memberName == "viewSlice" || memberName == "ViewSlice" ||
@@ -472,6 +474,8 @@
                             else if (memberName == "join" || memberName == "Join") { fnPtr = reinterpret_cast<uint64_t>(jit_string_join); retType = 4; }
                             else if (memberName == "repeat" || memberName == "Repeat") { fnPtr = reinterpret_cast<uint64_t>(jit_string_repeat); retType = 4; }
                             else if (memberName == "splitJoin" || memberName == "SplitJoin") { fnPtr = reinterpret_cast<uint64_t>(jit_string_join_parts_fast); retType = 4; }
+                            else if (memberName == "format" || memberName == "Format") { fnPtr = reinterpret_cast<uint64_t>(jit_string_format); retType = 4; }
+                            else if (memberName == "template" || memberName == "Template") { fnPtr = reinterpret_cast<uint64_t>(jit_string_template); retType = 4; }
                             else if (memberName == "isValidUtf8" || memberName == "IsValidUtf8") { fnPtr = reinterpret_cast<uint64_t>(jit_string_is_valid_utf8); retType = 0; }
                             else if (memberName == "codePointCount" || memberName == "CodePointCount") { fnPtr = reinterpret_cast<uint64_t>(jit_string_codepoint_count); retType = 0; }
                             else if (memberName == "codePointAt" || memberName == "CodePointAt") { fnPtr = reinterpret_cast<uint64_t>(jit_string_codepoint_at); retType = 0; }

@@ -203,6 +203,34 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
     }
 
     if (moduleName == "string") {
+        if (lowerMethod == "format") {
+            std::vector<std::string> items;
+            if (args.size() > 1 && args[1].isArray() && args[1].arrayVal) {
+                for (const auto& item : *args[1].arrayVal) {
+                    if (item.isString() && item.stringVal) items.push_back(*item.stringVal);
+                    else if (item.isInt()) items.push_back(std::to_string(item.intVal));
+                    else if (item.isFloat()) items.push_back(std::to_string(item.floatVal));
+                    else if (item.isBool()) items.push_back(item.boolVal ? "true" : "false");
+                    else if (item.isNil()) items.push_back("nil");
+                    else items.push_back("");
+                }
+            }
+            return Value::fromString(nevaarize::stdlib::formatString(argString(0), items));
+        }
+        if (lowerMethod == "template") {
+            std::unordered_map<std::string, std::string> values;
+            if (args.size() > 1 && args[1].isMap() && args[1].mapVal) {
+                for (const auto& [k, v] : args[1].mapVal->entries) {
+                    if (!k.isString() || !k.stringVal) continue;
+                    if (v.isString() && v.stringVal) values[*k.stringVal] = *v.stringVal;
+                    else if (v.isInt()) values[*k.stringVal] = std::to_string(v.intVal);
+                    else if (v.isFloat()) values[*k.stringVal] = std::to_string(v.floatVal);
+                    else if (v.isBool()) values[*k.stringVal] = v.boolVal ? "true" : "false";
+                    else if (v.isNil()) values[*k.stringVal] = "nil";
+                }
+            }
+            return Value::fromString(nevaarize::stdlib::renderTemplateString(argString(0), values));
+        }
         if (lowerMethod == "codepointcount") {
             std::string text = argString(0);
             const unsigned char* bytes = reinterpret_cast<const unsigned char*>(text.data());

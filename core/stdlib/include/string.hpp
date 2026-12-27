@@ -11,9 +11,16 @@
 #define NEVAARIZE_STDLIB_STRING_HPP
 
 #include "value.hpp"
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace nevaarize {
 namespace stdlib {
+
+std::string formatString(const std::string& pattern, const std::vector<std::string>& args);
+std::string renderTemplateString(const std::string& text,
+                                 const std::unordered_map<std::string, std::string>& values);
 
 // Registrasi namespace std.string
 std::unordered_map<std::string, NativeFunction> getStringLibrary();
