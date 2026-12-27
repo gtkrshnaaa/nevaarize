@@ -25,7 +25,8 @@ A goal may only move to `achieved` when all acceptance criteria are checked and 
 - `goals/G004-production-grade-isolated-platform.md`: achieved goal that delivered the production-grade isolated platform with re-proven performance supremacy, native OS sandboxing, TLS, HTTP/2, WebSocket, durable state, production tooling, observability, and signed releases.
 - `goals/G005-optional-static-typed-mode.md`: planned goal to add optional static typed mode as an owner-approved additive improvement on the existing dynamic language path.
 - `goals/G006-expand-static-type-system.md`: achieved goal expanding the static type system with `void`/`nil`/nullable `T?`, `result<T, E>`, sized primitives, tuples, and tagged enums.
-- `goals/G007-native-linux-scripting-and-automation-stdlib.md`: planned goal to add zero-dependency Linux scripting, template, CLI, and subprocess ergonomics.
+- `goals/G007-native-linux-scripting-and-automation-stdlib.md`: achieved goal adding zero-dependency Linux scripting, template, CLI, and subprocess ergonomics.
+- `goals/G008-baremetal-linux-stdlib.md`: planned goal adding zero-dependency Linux x86-64 `baremetal` standard library for virtual memory, CPU affinity, kernel events, and zero-copy I/O.
 
 ## Metadata Schema
 
