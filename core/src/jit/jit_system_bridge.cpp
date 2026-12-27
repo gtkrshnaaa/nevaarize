@@ -7,6 +7,7 @@
 
 using nevaarize::stdlib::NetPacket;
 using nevaarize::stdlib::NetRuntime;
+using nevaarize::stdlib::ParsedCliArgs;
 using nevaarize::stdlib::ProcessResult;
 using nevaarize::stdlib::SyncRuntime;
 using nevaarize::stdlib::SystemRuntime;
@@ -386,6 +387,44 @@ extern "C" void* jit_sys_glob(const char* pattern) {
     }
     if (failed || !result) jit_raise_runtime_error("Out of memory while allocating array");
     return result;
+}
+
+extern "C" void* jit_sys_parse_args(void* argsPtr) {
+    JITExecutionGuard guard;
+    void* map = nullptr;
+    bool failed = false;
+    {
+        ParsedCliArgs parsed = nevaarize::stdlib::parseCliArgs(bridgeArrayToStrings(argsPtr));
+        void* posArr = bridgeStringArrayTry(parsed.positionals, failed);
+        void* flagsMap = jit_try_alloc_map(static_cast<int64_t>(parsed.values.size() + parsed.booleans.size() + 1));
+        if (!posArr || !flagsMap) {
+            failed = true;
+        } else {
+            for (const auto& [k, v] : parsed.booleans) {
+                void* kp = jit_try_alloc_string_copy(k.data(), k.size());
+                if (!kp) { failed = true; break; }
+                flagsMap = jit_map_set_typed(flagsMap, reinterpret_cast<int64_t>(kp), v ? 1 : 0, 4, 2);
+            }
+            for (const auto& [k, v] : parsed.values) {
+                if (failed) break;
+                void* kp = jit_try_alloc_string_copy(k.data(), k.size());
+                void* vp = jit_try_alloc_string_copy(v.data(), v.size());
+                if (!kp || !vp) { failed = true; break; }
+                flagsMap = jit_map_set_typed(flagsMap, reinterpret_cast<int64_t>(kp), reinterpret_cast<int64_t>(vp), 4, 4);
+            }
+            map = jit_try_alloc_map(4);
+            if (!map || failed) {
+                failed = true;
+            } else {
+                mapSetIntTry(map, "positionals", reinterpret_cast<int64_t>(posArr), 5, failed);
+                mapSetIntTry(map, "flags", reinterpret_cast<int64_t>(flagsMap), 6, failed);
+                mapSetIntTry(map, "help", parsed.help ? 1 : 0, 2, failed);
+                mapSetStringTry(map, "error", parsed.error, failed);
+            }
+        }
+    }
+    if (failed || !map) jit_raise_runtime_error("Out of memory while allocating parsed args");
+    return map;
 }
 
 extern "C" int64_t jit_net_tcp_listen(const char* host, int64_t port) {

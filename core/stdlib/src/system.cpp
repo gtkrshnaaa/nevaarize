@@ -789,5 +789,52 @@ std::vector<std::string> SystemRuntime::globPaths(const std::string& pattern) {
     return matches;
 }
 
+ParsedCliArgs parseCliArgs(const std::vector<std::string>& args) {
+    ParsedCliArgs out;
+    bool endOfOptions = false;
+    for (const std::string& tok : args) {
+        if (endOfOptions) {
+            out.positionals.push_back(tok);
+            continue;
+        }
+        if (tok == "--") {
+            endOfOptions = true;
+            continue;
+        }
+        if (tok == "-h" || tok == "--help") {
+            out.help = true;
+            out.booleans["help"] = true;
+            continue;
+        }
+        if (tok.size() > 2 && tok[0] == '-' && tok[1] == '-') {
+            std::string body = tok.substr(2);
+            size_t eq = body.find('=');
+            if (eq != std::string::npos) {
+                std::string key = body.substr(0, eq);
+                if (key.empty()) {
+                    out.error = "Invalid empty option name: " + tok;
+                    continue;
+                }
+                out.values[key] = body.substr(eq + 1);
+            } else if (body.size() > 3 && body.compare(0, 3, "no-") == 0) {
+                out.booleans[body.substr(3)] = false;
+            } else {
+                out.booleans[body] = true;
+            }
+            continue;
+        }
+        if (tok.size() >= 2 && tok[0] == '-' && tok[1] != '-') {
+            for (size_t i = 1; i < tok.size(); ++i) {
+                char ch = tok[i];
+                if (ch == 'h') out.help = true;
+                out.booleans[std::string(1, ch)] = true;
+            }
+            continue;
+        }
+        out.positionals.push_back(tok);
+    }
+    return out;
+}
+
 } // namespace stdlib
 } // namespace nevaarize

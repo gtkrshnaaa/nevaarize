@@ -515,6 +515,7 @@
                                 if (lowerName == "writeatomic") return dispatch(reinterpret_cast<uint64_t>(jit_sys_write_atomic), 2, 0);
                                 if (lowerName == "walk") return dispatch(reinterpret_cast<uint64_t>(jit_sys_walk), 1, 5);
                                 if (lowerName == "glob") return dispatch(reinterpret_cast<uint64_t>(jit_sys_glob), 1, 5);
+                                if (lowerName == "parseargs") return dispatch(reinterpret_cast<uint64_t>(jit_sys_parse_args), 1, 6);
                                 if (lowerName == "args" || lowerName == "argv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_args), 0, 5);
                                 if (lowerName == "env" || lowerName == "getenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_env), 1, 4);
                                 if (lowerName == "setenv") return dispatch(reinterpret_cast<uint64_t>(jit_sys_set_env), 2, 0);

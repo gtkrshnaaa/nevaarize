@@ -967,6 +967,7 @@ extern "C" void* jit_sys_read_lines(const char* path);
 extern "C" int64_t jit_sys_write_atomic(const char* path, const char* content);
 extern "C" void* jit_sys_walk(const char* root);
 extern "C" void* jit_sys_glob(const char* pattern);
+extern "C" void* jit_sys_parse_args(void* argsPtr);
 
 extern "C" int64_t jit_net_tcp_listen(const char* host, int64_t port);
 extern "C" int64_t jit_net_tcp_connect(const char* host, int64_t port);

@@ -27,6 +27,16 @@ struct ProcessResult {
     std::string stderrText;
 };
 
+struct ParsedCliArgs {
+    std::vector<std::string> positionals;
+    std::unordered_map<std::string, std::string> values;
+    std::unordered_map<std::string, bool> booleans;
+    bool help = false;
+    std::string error;
+};
+
+ParsedCliArgs parseCliArgs(const std::vector<std::string>& args);
+
 class SystemRuntime {
 public:
     static SystemRuntime& instance();

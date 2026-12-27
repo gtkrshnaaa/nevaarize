@@ -784,6 +784,28 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         if (lowerMethod == "writeatomic") return Value::fromInt(runtime.writeAtomic(argString(0), argString(1)));
         if (lowerMethod == "walk") return valueStringArray(runtime.walkDir(argString(0)));
         if (lowerMethod == "glob") return valueStringArray(runtime.globPaths(argString(0)));
+        if (lowerMethod == "parseargs") {
+            std::vector<std::string> raw;
+            if (!args.empty() && args[0].isArray() && args[0].arrayVal) {
+                for (const auto& item : *args[0].arrayVal) {
+                    if (item.isString() && item.stringVal) raw.push_back(*item.stringVal);
+                }
+            }
+            auto parsed = nevaarize::stdlib::parseCliArgs(raw);
+            auto flags = makeValueMap();
+            for (const auto& [k, v] : parsed.booleans) {
+                flags->entries[Value::fromString(k)] = Value::fromBool(v);
+            }
+            for (const auto& [k, v] : parsed.values) {
+                flags->entries[Value::fromString(k)] = Value::fromString(v);
+            }
+            auto map = makeValueMap();
+            map->entries[Value::fromString("positionals")] = valueStringArray(parsed.positionals);
+            map->entries[Value::fromString("flags")] = Value::fromMap(std::move(flags));
+            map->entries[Value::fromString("help")] = Value::fromBool(parsed.help);
+            map->entries[Value::fromString("error")] = Value::fromString(parsed.error);
+            return Value::fromMap(std::move(map));
+        }
         if (lowerMethod == "args" || lowerMethod == "argv") return valueStringArray(runtime.programArgs());
         if (lowerMethod == "env" || lowerMethod == "getenv") return Value::fromString(runtime.envGet(argString(0)));
         if (lowerMethod == "setenv") return Value::fromInt(runtime.envSet(argString(0), argString(1)));
