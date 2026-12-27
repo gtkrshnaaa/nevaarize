@@ -54,6 +54,22 @@ public:
     std::string cwd();
     int64_t chdir(const std::string& path);
 
+    std::string pathJoin(const std::string& base, const std::string& child);
+    std::string pathDirname(const std::string& path);
+    std::string pathBasename(const std::string& path);
+    std::string pathExt(const std::string& path);
+    std::string pathNormalize(const std::string& path);
+    std::string pathAbs(const std::string& path);
+
+    int64_t copyFile(const std::string& src, const std::string& dst);
+    int64_t moveFile(const std::string& src, const std::string& dst);
+    std::string tempDir();
+    std::string tempFile(const std::string& prefix);
+    std::vector<std::string> readLines(const std::string& path);
+    int64_t writeAtomic(const std::string& path, const std::string& content);
+    std::vector<std::string> walkDir(const std::string& root);
+    std::vector<std::string> globPaths(const std::string& pattern);
+
     std::string envGet(const std::string& name);
     int64_t envSet(const std::string& name, const std::string& value);
     int64_t processId();

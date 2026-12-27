@@ -249,6 +249,145 @@ extern "C" void* jit_sys_run_process(const char* program, void* argsPtr,
     return map;
 }
 
+extern "C" void* jit_sys_path_join(const char* base, const char* child) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = SystemRuntime::instance().pathJoin(bridgeStringArg(base), bridgeStringArg(child));
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" void* jit_sys_path_dirname(const char* path) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = SystemRuntime::instance().pathDirname(bridgeStringArg(path));
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" void* jit_sys_path_basename(const char* path) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = SystemRuntime::instance().pathBasename(bridgeStringArg(path));
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" void* jit_sys_path_ext(const char* path) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = SystemRuntime::instance().pathExt(bridgeStringArg(path));
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" void* jit_sys_path_normalize(const char* path) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = SystemRuntime::instance().pathNormalize(bridgeStringArg(path));
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" void* jit_sys_path_abs(const char* path) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = SystemRuntime::instance().pathAbs(bridgeStringArg(path));
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" int64_t jit_sys_copy(const char* src, const char* dst) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().copyFile(bridgeStringArg(src), bridgeStringArg(dst));
+}
+
+extern "C" int64_t jit_sys_move(const char* src, const char* dst) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().moveFile(bridgeStringArg(src), bridgeStringArg(dst));
+}
+
+extern "C" void* jit_sys_temp_dir() {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = SystemRuntime::instance().tempDir();
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" void* jit_sys_temp_file(const char* prefix) {
+    JITExecutionGuard guard;
+    void* packed = nullptr;
+    {
+        std::string out = SystemRuntime::instance().tempFile(bridgeStringArg(prefix));
+        packed = jit_try_alloc_string_copy(out.data(), out.size());
+    }
+    if (!packed) jit_raise_runtime_error("Out of memory while allocating string");
+    return packed;
+}
+
+extern "C" void* jit_sys_read_lines(const char* path) {
+    JITExecutionGuard guard;
+    void* result = nullptr;
+    bool failed = false;
+    {
+        std::vector<std::string> lines = SystemRuntime::instance().readLines(bridgeStringArg(path));
+        result = bridgeStringArrayTry(lines, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating array");
+    return result;
+}
+
+extern "C" int64_t jit_sys_write_atomic(const char* path, const char* content) {
+    JITExecutionGuard guard;
+    return SystemRuntime::instance().writeAtomic(bridgeStringArg(path), bridgeStringArg(content));
+}
+
+extern "C" void* jit_sys_walk(const char* root) {
+    JITExecutionGuard guard;
+    void* result = nullptr;
+    bool failed = false;
+    {
+        std::vector<std::string> entries = SystemRuntime::instance().walkDir(bridgeStringArg(root));
+        result = bridgeStringArrayTry(entries, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating array");
+    return result;
+}
+
+extern "C" void* jit_sys_glob(const char* pattern) {
+    JITExecutionGuard guard;
+    void* result = nullptr;
+    bool failed = false;
+    {
+        std::vector<std::string> entries = SystemRuntime::instance().globPaths(bridgeStringArg(pattern));
+        result = bridgeStringArrayTry(entries, failed);
+    }
+    if (failed || !result) jit_raise_runtime_error("Out of memory while allocating array");
+    return result;
+}
+
 extern "C" int64_t jit_net_tcp_listen(const char* host, int64_t port) {
     JITExecutionGuard guard;
     return NetRuntime::instance().tcpListen(bridgeStringArg(host), port);

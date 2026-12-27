@@ -545,5 +545,249 @@ ProcessResult SystemRuntime::runProcess(const std::string& program,
     return result;
 }
 
+namespace {
+
+bool writeAllFd(int fd, const char* data, size_t len) {
+    size_t offset = 0;
+    while (offset < len) {
+        ssize_t written = ::write(fd, data + offset, len - offset);
+        if (written > 0) {
+            offset += static_cast<size_t>(written);
+        } else if (written < 0 && errno == EINTR) {
+            continue;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool matchGlobSegment(const std::string& pat, size_t pi, const std::string& text, size_t ti) {
+    size_t starPi = std::string::npos;
+    size_t starTi = 0;
+    while (ti < text.size()) {
+        if (pi < pat.size() && (pat[pi] == '?' || pat[pi] == text[ti])) {
+            ++pi;
+            ++ti;
+        } else if (pi < pat.size() && pat[pi] == '*') {
+            if (pi + 1 < pat.size() && pat[pi + 1] == '*') {
+                size_t next = pi + 2;
+                if (next < pat.size() && pat[next] == '/') ++next;
+                for (size_t skip = ti; skip <= text.size(); ++skip) {
+                    if (skip == ti || text[skip - 1] == '/') {
+                        if (matchGlobSegment(pat, next, text, skip)) return true;
+                    }
+                }
+                return false;
+            }
+            starPi = pi++;
+            starTi = ti;
+        } else if (starPi != std::string::npos && text[starTi] != '/') {
+            pi = starPi + 1;
+            ti = ++starTi;
+        } else {
+            return false;
+        }
+    }
+    while (pi < pat.size() && pat[pi] == '*') ++pi;
+    return pi == pat.size();
+}
+
+} // namespace
+
+std::string SystemRuntime::pathJoin(const std::string& base, const std::string& child) {
+    return nevaarize::path_util::joinPath(base, child);
+}
+
+std::string SystemRuntime::pathDirname(const std::string& path) {
+    std::string parent = nevaarize::path_util::parentPath(path);
+    return parent.empty() ? "." : parent;
+}
+
+std::string SystemRuntime::pathBasename(const std::string& path) {
+    return nevaarize::path_util::filename(path);
+}
+
+std::string SystemRuntime::pathExt(const std::string& path) {
+    return nevaarize::path_util::extension(path);
+}
+
+std::string SystemRuntime::pathNormalize(const std::string& path) {
+    return nevaarize::path_util::lexicalNormalize(path);
+}
+
+std::string SystemRuntime::pathAbs(const std::string& path) {
+    if (nevaarize::path_util::isAbsolute(path)) {
+        return nevaarize::path_util::lexicalNormalize(path);
+    }
+    return nevaarize::path_util::lexicalNormalize(nevaarize::path_util::joinPath(cwd(), path));
+}
+
+int64_t SystemRuntime::copyFile(const std::string& src, const std::string& dst) {
+    if (!canRead() || !canWrite()) return 0;
+    struct stat st {};
+    if (::stat(src.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return 0;
+    int inFd = ::open(src.c_str(), O_RDONLY | O_CLOEXEC);
+    if (inFd < 0) return 0;
+    int outFd = ::open(dst.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0777);
+    if (outFd < 0) {
+        ::close(inFd);
+        return 0;
+    }
+    char buffer[64 * 1024];
+    bool ok = true;
+    for (;;) {
+        ssize_t n = ::read(inFd, buffer, sizeof(buffer));
+        if (n == 0) break;
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            ok = false;
+            break;
+        }
+        if (!writeAllFd(outFd, buffer, static_cast<size_t>(n))) {
+            ok = false;
+            break;
+        }
+    }
+    ::close(inFd);
+    if (::close(outFd) != 0) ok = false;
+    return ok ? 1 : 0;
+}
+
+int64_t SystemRuntime::moveFile(const std::string& src, const std::string& dst) {
+    if (!canRead() || !canWrite()) return 0;
+    if (::rename(src.c_str(), dst.c_str()) == 0) return 1;
+    if (errno == EXDEV) {
+        if (copyFile(src, dst) == 1 && remove(src) == 1) return 1;
+    }
+    return 0;
+}
+
+std::string SystemRuntime::tempDir() {
+    const char* env = std::getenv("TMPDIR");
+    if (env && env[0] != '\0') return std::string(env);
+    return "/tmp";
+}
+
+std::string SystemRuntime::tempFile(const std::string& prefix) {
+    if (!canWrite()) return "";
+    std::string safePrefix;
+    safePrefix.reserve(prefix.size());
+    for (char c : prefix) {
+        if (c == '/' || c == '\\' || c == '\0') safePrefix.push_back('_');
+        else safePrefix.push_back(c);
+    }
+    std::string tmpl = nevaarize::path_util::joinPath(tempDir(), safePrefix + "XXXXXX");
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    int fd = ::mkstemp(buf.data());
+    if (fd < 0) return "";
+    ::close(fd);
+    return std::string(buf.data());
+}
+
+std::vector<std::string> SystemRuntime::readLines(const std::string& path) {
+    std::vector<std::string> lines;
+    if (!canRead()) return lines;
+    int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return lines;
+    std::string content;
+    char buffer[64 * 1024];
+    for (;;) {
+        ssize_t n = ::read(fd, buffer, sizeof(buffer));
+        if (n == 0) break;
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            ::close(fd);
+            return lines;
+        }
+        content.append(buffer, static_cast<size_t>(n));
+    }
+    ::close(fd);
+    size_t start = 0;
+    while (start < content.size()) {
+        size_t nl = content.find('\n', start);
+        size_t end = (nl == std::string::npos) ? content.size() : nl;
+        size_t trimmedEnd = end;
+        if (trimmedEnd > start && content[trimmedEnd - 1] == '\r') --trimmedEnd;
+        lines.emplace_back(content.data() + start, trimmedEnd - start);
+        if (nl == std::string::npos) break;
+        start = nl + 1;
+    }
+    return lines;
+}
+
+int64_t SystemRuntime::writeAtomic(const std::string& path, const std::string& content) {
+    if (!canWrite() || path.empty()) return 0;
+    std::string parent = nevaarize::path_util::parentPath(path);
+    if (parent.empty()) parent = ".";
+    std::string base = nevaarize::path_util::filename(path);
+    std::string tmpl = nevaarize::path_util::joinPath(parent, "." + base + ".tmpXXXXXX");
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    int fd = ::mkstemp(buf.data());
+    if (fd < 0) return 0;
+    bool ok = writeAllFd(fd, content.data(), content.size());
+    if (ok && ::fsync(fd) != 0) ok = false;
+    if (::close(fd) != 0) ok = false;
+    if (!ok) {
+        ::unlink(buf.data());
+        return 0;
+    }
+    if (::rename(buf.data(), path.c_str()) != 0) {
+        ::unlink(buf.data());
+        return 0;
+    }
+    return 1;
+}
+
+std::vector<std::string> SystemRuntime::walkDir(const std::string& root) {
+    std::vector<std::string> results;
+    if (!canRead()) return results;
+    if (!nevaarize::path_util::isDirectory(root)) return results;
+    std::vector<std::string> stack = {root};
+    while (!stack.empty()) {
+        std::string current = std::move(stack.back());
+        stack.pop_back();
+        std::vector<std::string> names = nevaarize::path_util::listDirectoryNames(current);
+        for (const std::string& name : names) {
+            std::string full = nevaarize::path_util::joinPath(current, name);
+            results.push_back(full);
+            // Do not follow symlinks to directories to prevent symlink loops.
+            if (nevaarize::path_util::isDirectoryLink(full)) {
+                stack.push_back(full);
+            }
+        }
+    }
+    std::sort(results.begin(), results.end());
+    return results;
+}
+
+std::vector<std::string> SystemRuntime::globPaths(const std::string& pattern) {
+    std::vector<std::string> matches;
+    if (!canRead() || pattern.empty()) return matches;
+    size_t wildcardPos = pattern.find_first_of("*?");
+    std::string baseDir = ".";
+    if (wildcardPos != std::string::npos) {
+        size_t slash = pattern.rfind('/', wildcardPos);
+        if (slash != std::string::npos) {
+            baseDir = (slash == 0) ? "/" : pattern.substr(0, slash);
+        }
+    } else {
+        if (nevaarize::path_util::exists(pattern)) matches.push_back(pattern);
+        return matches;
+    }
+    std::vector<std::string> entries = walkDir(baseDir);
+    std::string normPat = nevaarize::path_util::lexicalNormalize(pattern);
+    for (const std::string& entry : entries) {
+        std::string normEntry = nevaarize::path_util::lexicalNormalize(entry);
+        if (matchGlobSegment(normPat, 0, normEntry, 0)) {
+            matches.push_back(entry);
+        }
+    }
+    std::sort(matches.begin(), matches.end());
+    return matches;
+}
+
 } // namespace stdlib
 } // namespace nevaarize
