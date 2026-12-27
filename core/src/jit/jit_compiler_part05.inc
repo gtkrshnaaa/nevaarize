@@ -185,6 +185,7 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     knownMapVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();
+    knownStructVars.clear();
     // G005/G006 Phase 4: seed typed parameter guarantees into JIT fast-path tracking sets.
     if (info.isTyped && info.paramTypes.size() == info.paramNames.size()) {
         for (size_t i = 0; i < info.paramNames.size(); ++i) {
@@ -197,6 +198,11 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
                 case TypeKind::ARRAY: knownArrayVars.insert(info.paramNames[i]); break;
                 case TypeKind::MAP: knownMapVars.insert(info.paramNames[i]); break;
                 case TypeKind::STRING: knownStringVars.insert(info.paramNames[i]); break;
+                case TypeKind::STRUCT:
+                    if (!info.paramTypes[i].name.empty() && structs.count(info.paramTypes[i].name)) {
+                        knownStructVars[info.paramNames[i]] = info.paramTypes[i].name;
+                    }
+                    break;
                 default: break;
             }
         }
@@ -549,6 +555,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     bool hadPositive;
                     bool hadFloat;
                     bool hadString;
+                    bool hadStruct;
+                    std::string oldStruct;
                 };
                 std::vector<BindingSave> saves;
                 auto bindValue = [&](const std::string& name, JITValue argVal,
@@ -563,6 +571,9 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     save.hadPositive = knownPositiveVars.count(name) > 0;
                     save.hadFloat = knownFloatVars.count(name) > 0;
                     save.hadString = knownStringVars.count(name) > 0;
+                    auto stIt = knownStructVars.find(name);
+                    save.hadStruct = stIt != knownStructVars.end();
+                    if (save.hadStruct) save.oldStruct = stIt->second;
                     saves.push_back(save);
                     int32_t slot = allocateStackSlot();
                     emitStoreDisp32(buf, X64Reg::RBP, slot, argVal.valueReg);
@@ -586,9 +597,11 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     knownNonNegVars.erase(name);
                     knownPositiveVars.erase(name);
                     knownStringVars.erase(name);
+                    knownStructVars.erase(name);
                 };
                 auto bindAlias = [&](const std::string& name, VarLocation aliasLoc,
-                                     bool argIsInt, bool argIsFloat) {
+                                     bool argIsInt, bool argIsFloat,
+                                     const std::string& aliasStructName = "") {
                     BindingSave save;
                     save.name = name;
                     auto oldIt = variables.find(name);
@@ -599,6 +612,9 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     save.hadPositive = knownPositiveVars.count(name) > 0;
                     save.hadFloat = knownFloatVars.count(name) > 0;
                     save.hadString = knownStringVars.count(name) > 0;
+                    auto stIt = knownStructVars.find(name);
+                    save.hadStruct = stIt != knownStructVars.end();
+                    if (save.hadStruct) save.oldStruct = stIt->second;
                     saves.push_back(save);
                     variables[name] = aliasLoc;
                     if (argIsInt) {
@@ -614,6 +630,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     knownNonNegVars.erase(name);
                     knownPositiveVars.erase(name);
                     knownStringVars.erase(name);
+                    if (!aliasStructName.empty()) knownStructVars[name] = aliasStructName;
+                    else knownStructVars.erase(name);
                 };
                 for (size_t i = 0; i < funcInfo.paramNames.size(); ++i) {
                     const ASTNode& argNode = ast.get(node.children[i]);
@@ -621,7 +639,10 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     bool argFloat = isStaticFloat(ast, node.children[i]);
                     if (argNode.type == NodeType::IDENTIFIER && variables.count(argNode.name) &&
                         !variables[argNode.name].isXMMRegister) {
-                        bindAlias(funcInfo.paramNames[i], variables[argNode.name], argInt, argFloat);
+                        std::string argStruct;
+                        auto asIt = knownStructVars.find(argNode.name);
+                        if (asIt != knownStructVars.end()) argStruct = asIt->second;
+                        bindAlias(funcInfo.paramNames[i], variables[argNode.name], argInt, argFloat, argStruct);
                         continue;
                     }
                     JITValue argVal = compileExpr(ast, node.children[i]);
@@ -674,6 +695,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     else knownFloatVars.erase(it->name);
                     if (it->hadString) knownStringVars.insert(it->name);
                     else knownStringVars.erase(it->name);
+                    if (it->hadStruct) knownStructVars[it->name] = it->oldStruct;
+                    else knownStructVars.erase(it->name);
                 }
                 currentInlineContextId = inlinePreviousContext;
                 currentDiagnosticFunctionId = inlinePreviousFunction;
@@ -714,6 +737,7 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
     knownPositiveVars.clear();
         knownFloatVars.clear();
         knownStringVars.clear();
+        knownStructVars.clear();
     }
 
     if (emitEntrySafepoint) emitGCSafepoint();

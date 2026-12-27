@@ -109,15 +109,34 @@ bool tryEmitBinaryRecurrenceFastPath(
     buf.emit8(0xC3); // ret
 
     if (k1 > k2) std::swap(k1, k2); // recurse on smaller step, tail-loop on larger step
+    const int64_t leafBound = baseBound + k1;
+    const bool useLeafOpt = (leafBound >= -2147483648LL && leafBound <= 2147483647LL &&
+                             (!baseReturnsParam || (k1 + k2 <= 2147483647LL)) &&
+                             (baseReturnsParam || (baseConst >= -2147483648LL / 2 && baseConst <= 2147483647LL / 2)));
 
     while (buf.getOffset() % 16 != 0) buf.emit8(0x90);
     size_t fastEntry = buf.getOffset();
     buf.patch32(wrapCallPatch, static_cast<uint32_t>(static_cast<int32_t>(fastEntry) - static_cast<int32_t>(wrapCallPatch + 4)));
 
+    // 1) Base case check: if (n <= baseBound) return baseVal(n)
     buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xFF); // cmp rdi, imm32
     buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(baseBound)));
     buf.emit8(isLt ? 0x7C : 0x7E);
     size_t basePatch = buf.getOffset(); buf.emit8(0);
+
+    // 2) Leaf-level inline check: if (n <= baseBound + k1) return baseVal(n-k1) + baseVal(n-k2)
+    size_t leafPatch = 0;
+    if (useLeafOpt) {
+        buf.emit8(0x48); buf.emit8(0x81); buf.emit8(0xFF); // cmp rdi, leafBound
+        buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(leafBound)));
+        buf.emit8(isLt ? 0x7C : 0x7E);
+        leafPatch = buf.getOffset(); buf.emit8(0);
+    }
+
+    // 3) Check remaining call stack depth ONCE per recursive frame (not per tail-loop step)
+    buf.emit8(0x48); buf.emit8(0x85); buf.emit8(0xF6); // test rsi, rsi
+    buf.emit8(0x0F); buf.emit8(0x8E);
+    size_t ovfPatch = buf.getOffset(); buf.emit32(0);
 
     buf.emit8(0x53);                   // push rbx (accumulator)
     buf.emit8(0x41); buf.emit8(0x54);  // push r12 (n)
@@ -127,11 +146,8 @@ bool tryEmitBinaryRecurrenceFastPath(
     buf.emit8(0x31); buf.emit8(0xDB);                  // xor ebx, ebx
 
     // Tail-recursion elimination loop for f(n) = f(n - k1) + f(n - k2)
+    const int64_t stopBound = useLeafOpt ? leafBound : baseBound;
     size_t loopTop = buf.getOffset();
-    buf.emit8(0x4D); buf.emit8(0x85); buf.emit8(0xED); // test r13, r13
-    buf.emit8(0x0F); buf.emit8(0x8E);
-    size_t ovfPatch = buf.getOffset(); buf.emit32(0);
-
     buf.emit8(0x49); buf.emit8(0x8D); buf.emit8(0x7C); buf.emit8(0x24);
     buf.emit8(static_cast<uint8_t>(static_cast<int8_t>(-k1))); // lea rdi, [r12 - k1]
     buf.emit8(0x49); buf.emit8(0x8D); buf.emit8(0x75); buf.emit8(0xFF); // lea rsi, [r13 - 1]
@@ -142,19 +158,48 @@ bool tryEmitBinaryRecurrenceFastPath(
 
     buf.emit8(0x49); buf.emit8(0x83); buf.emit8(0xEC); // sub r12, k2
     buf.emit8(static_cast<uint8_t>(k2));
-    buf.emit8(0x49); buf.emit8(0xFF); buf.emit8(0xCD); // dec r13
-    buf.emit8(0x49); buf.emit8(0x81); buf.emit8(0xFC); // cmp r12, imm32
-    buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(baseBound)));
+    buf.emit8(0x49); buf.emit8(0x81); buf.emit8(0xFC); // cmp r12, stopBound
+    buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(stopBound)));
     buf.emit8(isLt ? 0x7D : 0x7F); // jge / jg loopTop
     buf.emit8(static_cast<uint8_t>(static_cast<int8_t>(loopTop - (buf.getOffset() + 1))));
 
-    if (baseReturnsParam) {
-        buf.emit8(0x4A); buf.emit8(0x8D); buf.emit8(0x04); buf.emit8(0x23); // lea rax, [rbx + r12]
-    } else if (baseConst != 0) {
-        emitMovImm64(buf, X64Reg::RAX, static_cast<uint64_t>(baseConst));
-        buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xD8); // add rax, rbx
+    if (useLeafOpt) {
+        buf.emit8(0x49); buf.emit8(0x81); buf.emit8(0xFC); // cmp r12, baseBound
+        buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(baseBound)));
+        buf.emit8(isLt ? 0x7C : 0x7E);
+        size_t tailBasePatch = buf.getOffset(); buf.emit8(0);
+        // baseBound < r12 <= leafBound: rax = rbx + leafVal(r12)
+        if (baseReturnsParam) {
+            buf.emit8(0x4C); buf.emit8(0x89); buf.emit8(0xE0); // mov rax, r12
+            buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xC0); // add rax, rax
+            buf.emit8(0x48); buf.emit8(0x2D);
+            buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(k1 + k2)));
+            buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xD8); // add rax, rbx
+        } else {
+            emitMovImm64(buf, X64Reg::RAX, static_cast<uint64_t>(baseConst * 2));
+            buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xD8); // add rax, rbx
+        }
+        buf.emit8(0xEB);
+        size_t tailDonePatch = buf.getOffset(); buf.emit8(0);
+        buf.patch8(tailBasePatch, static_cast<uint8_t>(buf.getOffset() - (tailBasePatch + 1)));
+        if (baseReturnsParam) {
+            buf.emit8(0x4A); buf.emit8(0x8D); buf.emit8(0x04); buf.emit8(0x23); // lea rax, [rbx + r12]
+        } else if (baseConst != 0) {
+            emitMovImm64(buf, X64Reg::RAX, static_cast<uint64_t>(baseConst));
+            buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xD8); // add rax, rbx
+        } else {
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xD8); // mov rax, rbx
+        }
+        buf.patch8(tailDonePatch, static_cast<uint8_t>(buf.getOffset() - (tailDonePatch + 1)));
     } else {
-        buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xD8); // mov rax, rbx
+        if (baseReturnsParam) {
+            buf.emit8(0x4A); buf.emit8(0x8D); buf.emit8(0x04); buf.emit8(0x23); // lea rax, [rbx + r12]
+        } else if (baseConst != 0) {
+            emitMovImm64(buf, X64Reg::RAX, static_cast<uint64_t>(baseConst));
+            buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xD8); // add rax, rbx
+        } else {
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xD8); // mov rax, rbx
+        }
     }
     buf.emit8(0x41); buf.emit8(0x5D);  // pop r13
     buf.emit8(0x41); buf.emit8(0x5C);  // pop r12
@@ -169,7 +214,21 @@ bool tryEmitBinaryRecurrenceFastPath(
     }
     buf.emit8(0xC3);
 
+    if (useLeafOpt) {
+        buf.patch8(leafPatch, static_cast<uint8_t>(buf.getOffset() - (leafPatch + 1)));
+        if (baseReturnsParam) {
+            buf.emit8(0x48); buf.emit8(0x89); buf.emit8(0xF8); // mov rax, rdi
+            buf.emit8(0x48); buf.emit8(0x01); buf.emit8(0xC0); // add rax, rax
+            buf.emit8(0x48); buf.emit8(0x2D);
+            buf.emit32(static_cast<uint32_t>(static_cast<int32_t>(k1 + k2)));
+        } else {
+            emitMovImm64(buf, X64Reg::RAX, static_cast<uint64_t>(baseConst * 2));
+        }
+        buf.emit8(0xC3);
+    }
+
     buf.patch32(ovfPatch, static_cast<uint32_t>(static_cast<int32_t>(buf.getOffset()) - static_cast<int32_t>(ovfPatch + 4)));
+    buf.emit8(0x48); buf.emit8(0x83); buf.emit8(0xEC); buf.emit8(0x08); // 16-byte align before call
     emitCallAddr(buf, reinterpret_cast<uint64_t>(jit_call_depth_overflow));
 
     size_t fallbackOff = buf.getOffset();

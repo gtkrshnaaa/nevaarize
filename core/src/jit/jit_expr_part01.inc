@@ -369,6 +369,19 @@ bool JIT::isStaticFloat(const AST& ast, NodeIndex idx) const {
                 if (it != stdlibAliases.end() && it->second == "math") {
                     if (node.name == "PI" || node.name == "pi" || node.name == "E" || node.name == "e") return true;
                 }
+                auto stIt = knownStructVars.find(left.name);
+                if (stIt != knownStructVars.end()) {
+                    auto defIt = structs.find(stIt->second);
+                    if (defIt != structs.end()) {
+                        for (size_t i = 0; i < defIt->second.fieldNames.size(); ++i) {
+                            if (defIt->second.fieldNames[i] == node.name) {
+                                return i < defIt->second.fieldTypes.size() &&
+                                       !defIt->second.fieldTypes[i].nullable &&
+                                       defIt->second.fieldTypes[i].kind == TypeKind::FLOAT;
+                            }
+                        }
+                    }
+                }
             }
             return false;
         }
@@ -431,6 +444,14 @@ void JIT::invalidateLoopStaticTypes(const AST& ast, NodeIndex bodyIdx) {
         if (n.extra != INVALID_NODE) worklist.push_back(n.extra);
         for (NodeIndex ch : n.children) {
             if (ch != INVALID_NODE) worklist.push_back(ch);
+        }
+    }
+    if (!knownStructVars.empty()) {
+        for (NodeIndex idx : assignNodes) {
+            const ASTNode& n = ast.get(idx);
+            if (n.type == NodeType::VAR_ASSIGN && !n.name.empty()) {
+                knownStructVars.erase(n.name);
+            }
         }
     }
     if (hasUnsafeCall) {

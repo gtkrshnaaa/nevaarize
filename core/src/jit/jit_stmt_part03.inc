@@ -80,6 +80,7 @@
         case NodeType::STRUCT_DECL: {
             StructInfo info;
             info.fieldNames = node.paramNames;
+            info.fieldTypes = node.paramTypes;
             info.size = node.paramNames.size();
             info.structId = jit_register_struct_meta(info.fieldNames);
             structs[node.name] = info;
@@ -180,6 +181,7 @@
                 } else if (child.type == NodeType::STRUCT_DECL) {
                     StructInfo sInfo;
                     sInfo.fieldNames = child.paramNames;
+                    sInfo.fieldTypes = child.paramTypes;
                     sInfo.size = child.paramNames.size();
                     sInfo.structId = jit_register_struct_meta(sInfo.fieldNames);
                     structs[child.name] = sInfo;
@@ -357,6 +359,15 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
     auto preStr = knownStringVars;
     auto preIntArr = knownIntArrayVars;
     auto prePackedArr = knownPackedIntArrayVars;
+    auto preStruct = knownStructVars;
+    auto intersectStructMap = [](std::unordered_map<std::string, std::string>& target,
+                                 const std::unordered_map<std::string, std::string>& other) {
+        for (auto it = target.begin(); it != target.end(); ) {
+            auto oit = other.find(it->first);
+            if (oit == other.end() || oit->second != it->second) it = target.erase(it);
+            else ++it;
+        }
+    };
 
     auto refineNonNegFromCondition = [&](bool whenTrue, std::unordered_set<std::string>& nonNeg,
                                          std::unordered_set<std::string>& positive) {
@@ -416,6 +427,7 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
         auto thenStr = std::move(knownStringVars);
         auto thenIntArr = std::move(knownIntArrayVars);
         auto thenPackedArr = std::move(knownPackedIntArrayVars);
+        auto thenStruct = std::move(knownStructVars);
         auto elseNonNegEntry = preNonNeg;
         auto elsePositiveEntry = prePositive;
         refineNonNegFromCondition(false, elseNonNegEntry, elsePositiveEntry);
@@ -426,6 +438,7 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
         knownStringVars = preStr;
         knownIntArrayVars = preIntArr;
         knownPackedIntArrayVars = prePackedArr;
+        knownStructVars = preStruct;
 
         // jmp end (skip else block)
         buf.emit8(0xE9);
@@ -447,6 +460,7 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
         intersectSet(knownStringVars, thenStr);
         intersectSet(knownIntArrayVars, thenIntArr);
         intersectSet(knownPackedIntArrayVars, thenPackedArr);
+        intersectStructMap(knownStructVars, thenStruct);
         
         // Patch the jmp to jump here (end)
         size_t endPos = buf.getOffset();
@@ -463,6 +477,7 @@ void JIT::compileIf(const AST& ast, NodeIndex idx) {
         intersectSet(knownStringVars, preStr);
         intersectSet(knownIntArrayVars, preIntArr);
         intersectSet(knownPackedIntArrayVars, prePackedArr);
+        intersectStructMap(knownStructVars, preStruct);
 
         // No else block - patch jz to jump to end
         size_t endPos = buf.getOffset();

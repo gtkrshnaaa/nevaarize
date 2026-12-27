@@ -367,6 +367,23 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         }
         if (rhsMap) knownMapVars.insert(node.name);
         else knownMapVars.erase(node.name);
+        std::string rhsStructName;
+        if (rhsNodeForArray.type == NodeType::STRUCT_INIT && structs.count(rhsNodeForArray.name)) {
+            rhsStructName = rhsNodeForArray.name;
+        } else if (rhsNodeForArray.type == NodeType::CALL && rhsNodeForArray.left != INVALID_NODE) {
+            const ASTNode& calleeNode = ast.get(rhsNodeForArray.left);
+            if (calleeNode.type == NodeType::IDENTIFIER && structs.count(calleeNode.name)) {
+                rhsStructName = calleeNode.name;
+            }
+        } else if (rhsNodeForArray.type == NodeType::IDENTIFIER) {
+            auto stIt = knownStructVars.find(rhsNodeForArray.name);
+            if (stIt != knownStructVars.end()) rhsStructName = stIt->second;
+        } else if (node.hasTypeAnnotations && node.declaredType.kind == TypeKind::STRUCT &&
+                   !node.declaredType.nullable && structs.count(node.declaredType.name)) {
+            rhsStructName = node.declaredType.name;
+        }
+        if (!rhsStructName.empty()) knownStructVars[node.name] = rhsStructName;
+        else knownStructVars.erase(node.name);
     }
 
     if (isGlobalAssign) {

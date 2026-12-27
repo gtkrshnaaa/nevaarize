@@ -190,8 +190,33 @@
             X64Reg resType = allocateReg();
 
             bool objIsLocalVar = objIt != variables.end() && !objIt->second.isXMMRegister;
-            bool directStructField = distinctIndices.size() == 1 && uniqueFieldIdx >= 0;
-            if (directStructField) {
+            bool provenStructReceiver = false;
+            int64_t provenFieldTag = -1;
+            if (objIsLocalVar) {
+                auto stIt = knownStructVars.find(leftNode.name);
+                if (stIt != knownStructVars.end()) {
+                    auto defIt = structs.find(stIt->second);
+                    if (defIt != structs.end()) {
+                        for (size_t i = 0; i < defIt->second.fieldNames.size(); ++i) {
+                            if (defIt->second.fieldNames[i] == node.name) {
+                                uniqueFieldIdx = static_cast<int32_t>(i);
+                                provenStructReceiver = true;
+                                if (i < defIt->second.fieldTypes.size() &&
+                                    !defIt->second.fieldTypes[i].nullable) {
+                                    if (defIt->second.fieldTypes[i].isIntegerKind()) {
+                                        provenFieldTag = 0;
+                                    } else if (defIt->second.fieldTypes[i].kind == TypeKind::FLOAT) {
+                                        provenFieldTag = 1;
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            bool directStructField = provenStructReceiver || (distinctIndices.size() == 1 && uniqueFieldIdx >= 0);
+            if (directStructField && !provenStructReceiver) {
                 if (objIt == variables.end()) {
                     bool typeHigh = static_cast<uint8_t>(objVal.typeReg) >= 8;
                     buf.emit8(0x48 | (typeHigh ? 0x01 : 0));
@@ -243,17 +268,21 @@
                     buf.emit32(static_cast<uint32_t>(fieldOffset));
                 }
 
-                // Load Type: mov resType, [objReg + fieldOffset + 8]
-                buf.emit8(0x48 | (typeHigh ? 0x04 : 0) | (objHigh ? 0x01 : 0));
-                buf.emit8(0x8B);
-                if (fieldOffset + 8 < 128) {
-                    buf.emit8(0x40 | ((static_cast<uint8_t>(resType) & 0x7) << 3) | (static_cast<uint8_t>(objReg) & 0x7));
-                    if ((static_cast<uint8_t>(objReg) & 0x7) == 4) buf.emit8(0x24);
-                    buf.emit8(static_cast<uint8_t>(fieldOffset + 8));
+                // Load Type: constant immediate for proven non-nullable primitive fields, else load [objReg + fieldOffset + 8]
+                if (provenFieldTag >= 0) {
+                    emitMovImm64(buf, resType, static_cast<uint64_t>(provenFieldTag));
                 } else {
-                    buf.emit8(0x80 | ((static_cast<uint8_t>(resType) & 0x7) << 3) | (static_cast<uint8_t>(objReg) & 0x7));
-                    if ((static_cast<uint8_t>(objReg) & 0x7) == 4) buf.emit8(0x24);
-                    buf.emit32(static_cast<uint32_t>(fieldOffset + 8));
+                    buf.emit8(0x48 | (typeHigh ? 0x04 : 0) | (objHigh ? 0x01 : 0));
+                    buf.emit8(0x8B);
+                    if (fieldOffset + 8 < 128) {
+                        buf.emit8(0x40 | ((static_cast<uint8_t>(resType) & 0x7) << 3) | (static_cast<uint8_t>(objReg) & 0x7));
+                        if ((static_cast<uint8_t>(objReg) & 0x7) == 4) buf.emit8(0x24);
+                        buf.emit8(static_cast<uint8_t>(fieldOffset + 8));
+                    } else {
+                        buf.emit8(0x80 | ((static_cast<uint8_t>(resType) & 0x7) << 3) | (static_cast<uint8_t>(objReg) & 0x7));
+                        if ((static_cast<uint8_t>(objReg) & 0x7) == 4) buf.emit8(0x24);
+                        buf.emit32(static_cast<uint32_t>(fieldOffset + 8));
+                    }
                 }
             } else {
                 // Runtime collision-safe field resolution via structId
@@ -474,6 +503,7 @@
                 knownIntVars.clear();
                 knownFloatVars.clear();
                 knownStringVars.clear();
+                knownStructVars.clear();
             }
 
             // Check if val.typeReg == 10 (ASYNC_HANDLE)

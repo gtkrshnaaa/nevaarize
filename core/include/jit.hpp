@@ -229,6 +229,7 @@ private:
     struct StructInfo {
         int64_t structId = 0;
         std::vector<std::string> fieldNames;
+        std::vector<TypeExpr> fieldTypes;
         size_t size = 0;
     };
     std::unordered_map<std::string, StructInfo> structs;
@@ -260,6 +261,7 @@ private:
     std::unordered_set<std::string> knownMapVars;
     std::unordered_set<std::string> knownFloatVars;
     std::unordered_set<std::string> knownStringVars;
+    std::unordered_map<std::string, std::string> knownStructVars;
     std::function<void()> activePinnedSync;
 
     // Source file directory for resolving relative import paths
