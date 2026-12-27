@@ -774,6 +774,23 @@ NEVAARIZE_BUFFER_MAX_BYTES, NEVAARIZE_BUFFER_MAX_TOTAL_BYTES,
 NEVAARIZE_JSON_MAX_BYTES, NEVAARIZE_JSON_MAX_DEPTH, NEVAARIZE_MAX_PARSE_DEPTH,
 NEVAARIZE_MAX_CALL_DEPTH, NEVAARIZE_MAX_ASYNC_QUEUE, and HTTP/orchestrator
 limits. See 'nevaarize docs environment' for the full table.
+
+OPTIONAL STATIC TYPED MODE (G005)
+---------------------------------
+Nevaarize supports additive, opt-in lowercase type annotations in type positions:
+  Binding:   count: int = 0
+  Params:    function add(a: int, b: int): int { return a + b }
+  Structs:   struct Point { x: float, y: float }
+  Generics:  array<T>, map<K, V>, task<T> (nested >> splitting supported)
+  Functions: (T1, T2) -> R
+  Dynamic:   any bridges dynamic values with checked runtime unboxing
+
+Rules:
+- Dynamic mode remains the default when no annotation is present.
+- Adding any annotation to a function requires all parameters to carry types.
+- Adding any annotation to a struct requires all fields to carry types.
+- Empty collection literals ([] and {}) require annotation context.
+- Type checking runs consistently in -grammar, CLI execution, and LSP.
 )NVA_DOC";
 }
 

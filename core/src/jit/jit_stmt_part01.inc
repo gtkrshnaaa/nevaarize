@@ -252,6 +252,13 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     bool wasKnownInt = knownIntVars.count(node.name) > 0;
     bool rhsStaticInt = isStaticInt(ast, node.left);
     bool rhsStaticFloat = isStaticFloat(ast, node.left);
+    // G005 Phase 4: propagate proven static/boundary-checked types into JIT fast-path sets.
+    if (node.hasTypeAnnotations && node.declaredType.isSpecified()) {
+        if (node.declaredType.kind == TypeKind::INT) {
+            rhsStaticInt = true;
+            rhsStaticFloat = false;
+        }
+    }
     bool skipTypeStore = !isGlobalAssign && rhsStaticInt && wasKnownInt;
     if (!isGlobalAssign) {
         if (rhsStaticInt) {
@@ -266,6 +273,7 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         }
         const ASTNode& rhsNodeForArray = ast.get(node.left);
         if (rhsNodeForArray.type == NodeType::ARRAY_LITERAL ||
+            (node.hasTypeAnnotations && node.declaredType.kind == TypeKind::ARRAY) ||
             (rhsNodeForArray.type == NodeType::IDENTIFIER &&
              knownArrayVars.count(rhsNodeForArray.name) > 0)) {
             knownArrayVars.insert(node.name);
@@ -273,7 +281,11 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
             knownArrayVars.erase(node.name);
         }
         bool rhsIntArray = false;
-        if (rhsNodeForArray.type == NodeType::ARRAY_LITERAL) {
+        if (node.hasTypeAnnotations && node.declaredType.kind == TypeKind::ARRAY &&
+            node.declaredType.args.size() == 1 && node.declaredType.args[0].kind == TypeKind::INT &&
+            rhsNodeForArray.type == NodeType::ARRAY_LITERAL) {
+            rhsIntArray = true;
+        } else if (rhsNodeForArray.type == NodeType::ARRAY_LITERAL) {
             rhsIntArray = true;
             for (NodeIndex ch : rhsNodeForArray.children) {
                 if (!isStaticInt(ast, ch)) { rhsIntArray = false; break; }
