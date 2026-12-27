@@ -675,9 +675,9 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
             }
             TypeExpr firstKey = inferExpr(ast, node.children[0], kPtr);
             TypeExpr firstVal = (node.children.size() > 1) ? inferExpr(ast, node.children[1], vPtr) : makeType(TypeKind::ANY);
-            for (size_t i = 2; i + 1 < node.children.size(); i += 2) {
-                TypeExpr k = inferExpr(ast, node.children[i], kPtr);
-                TypeExpr v = inferExpr(ast, node.children[i + 1], vPtr);
+            for (size_t i = 0; i + 1 < node.children.size(); i += 2) {
+                TypeExpr k = (i == 0) ? firstKey : inferExpr(ast, node.children[i], kPtr);
+                TypeExpr v = (i == 0) ? firstVal : inferExpr(ast, node.children[i + 1], vPtr);
                 if (kPtr && !isAssignable(*kPtr, k)) {
                     addError(node.line, node.column,
                              "Map key type mismatch: expected '" + kPtr->toString() + "', got '" + k.toString() + "'",

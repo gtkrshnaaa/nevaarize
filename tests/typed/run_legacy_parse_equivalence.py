@@ -39,7 +39,7 @@ def run_grammar_batch(binary: Path, files: list[Path]) -> dict[str, dict[str, ob
     for path in files:
         rel = path.relative_to(ROOT).as_posix()
         proc = subprocess.run(
-            [str(binary), "-grammar", str(path)],
+            [str(binary), "-grammar", rel],
             cwd=str(ROOT),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

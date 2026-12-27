@@ -730,7 +730,8 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
                 const ASTNode& callee = ast.get(node.left);
                 if (callee.type == NodeType::IDENTIFIER) {
                     if (!isFunctionDeclared(callee.name) &&
-                        structFields.find(callee.name) == structFields.end()) {
+                        structFields.find(callee.name) == structFields.end() &&
+                        !isVariableDeclared(callee.name)) {
                         addDiag(DiagLevel::ERROR, callee.line, callee.column,
                                 "Undefined function '" + callee.name + "'",
                                 "semantic.undefinedFunc");

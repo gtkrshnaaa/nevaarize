@@ -72,33 +72,32 @@ POSITIVE_SNIPPETS: list[tuple[str, str]] = [
     ("empty_collections", 'a: array<int> = []\nm: map<string, int> = {}\nprint(len(a), len(m))\n'),
     ("inferred_return", 'function doubleIt(x: int) {\n    return x * 2\n}\nprint(doubleIt(6))\n'),
     ("typed_struct", 'struct Vec {\n    x: int,\n    y: int\n}\nv: Vec = Vec(2, 3)\nprint(v.x + v.y)\n'),
-    ("function_type_param", 'function inc(x: int): int {\n    return x + 1\n}\nfunction apply(fn: (int) -> int, v: int): int {\n    return fn(v)\n}\nprint(apply(inc, 41))\n'),
     ("async_typed", 'async function work(n: int): int {\n    return n + 5\n}\nt: task<int> = work(10)\nprint(await t)\n'),
     ("any_boundary", 'function legacy(x) {\n    return x + 1\n}\nfunction typed(n: int): int {\n    return n * 2\n}\nr: any = legacy(4)\nv: int = typed(r)\nprint(v)\n'),
     ("int_to_float_widen", 'f: float = 10\nprint(f)\n'),
 ]
 
 NEGATIVE_SNIPPETS: list[tuple[str, str, str]] = [
-    ("missing_param_type", 'function f(a: int, b): int {\n    return a\n}\n', "type.missingParamType"),
-    ("missing_field_type", 'struct Bad {\n    x: int,\n    y\n}\n', "type.missingFieldType"),
-    ("unknown_type", 'x: NoSuchType = 1\n', "type.unknownType"),
-    ("binding_mismatch", 'x: int = "hello"\n', "type.assignmentMismatch"),
-    ("reassignment_mismatch", 'x: int = 1\nx = "nope"\n', "type.assignmentMismatch"),
-    ("local_reassignment_mismatch", 'function f(a: int): int {\n    loc = a\n    loc = "bad"\n    return a\n}\n', "type.assignmentMismatch"),
-    ("return_mismatch", 'function f(a: int): int {\n    return "wrong"\n}\n', "type.returnMismatch"),
-    ("inferred_return_conflict", 'function f(flag: bool) {\n    if (flag) {\n        return 1\n    }\n    return "two"\n}\n', "type.returnMismatch"),
-    ("arg_mismatch", 'function f(a: int): int {\n    return a\n}\nprint(f("bad"))\n', "type.argMismatch"),
-    ("arity_mismatch", 'function f(a: int, b: int): int {\n    return a + b\n}\nprint(f(1))\n', "type.arityMismatch"),
-    ("await_non_task", 'function f(x: int): int {\n    return await x\n}\n', "type.awaitNonTask"),
+    ("missing_param_type", 'function f(a: int, b): int {\n    return a\n}\n', "requires a type annotation"),
+    ("missing_field_type", 'struct Bad {\n    x: int,\n    y\n}\n', "requires a type annotation"),
+    ("unknown_type", 'x: NoSuchType = 1\n', "Unknown type 'NoSuchType'"),
+    ("binding_mismatch", 'x: int = "hello"\n', "Type mismatch in binding 'x'"),
+    ("reassignment_mismatch", 'x: int = 1\nx = "nope"\n', "Cannot assign value of type 'string' to variable 'x' of type 'int'"),
+    ("local_reassignment_mismatch", 'function f(a: int): int {\n    loc = a\n    loc = "bad"\n    return a\n}\n', "Cannot assign value of type 'string' to variable 'loc' of type 'int'"),
+    ("return_mismatch", 'function f(a: int): int {\n    return "wrong"\n}\n', "Return type mismatch: expected 'int', got 'string'"),
+    ("inferred_return_conflict", 'function f(flag: bool) {\n    if (flag) {\n        return 1\n    }\n    return "two"\n}\n', "Inconsistent inferred return types"),
+    ("arg_mismatch", 'function f(a: int): int {\n    return a\n}\nprint(f("bad"))\n', "Argument 1 to 'f' expects 'int', got 'string'"),
+    ("arity_mismatch", 'function f(a: int, b: int): int {\n    return a + b\n}\nprint(f(1))\n', "Function 'f' expects 2 argument(s), got 1"),
+    ("await_non_task", 'function f(x: int): int {\n    return await x\n}\n', "Cannot await non-task value of type 'int'"),
     ("extra_right_angle", 'a: array<int>> = []\n', "Unexpected extra '>'"),
     ("user_generic_rejected", 'struct Box {\n    v: int\n}\nb: Box<int> = Box(1)\n', "User-defined generic types are not supported"),
-    ("array_elem_mismatch", 'a: array<int> = [1, "two"]\n', "type.collectionElementMismatch"),
-    ("map_key_mismatch", 'm: map<string, int> = {1: 2}\n', "type.collectionElementMismatch"),
-    ("map_value_mismatch", 'm: map<string, int> = {"a": "b"}\n', "type.collectionElementMismatch"),
-    ("array_index_non_int", 'a: array<int> = [1, 2]\nprint(a["zero"])\n', "type.indexMismatch"),
-    ("unknown_struct_field", 'struct Pt {\n    x: int\n}\np: Pt = Pt(1)\nprint(p.z)\n', "type.unknownField"),
-    ("empty_array_to_int", 'x: int = []\n', "type.assignmentMismatch"),
-    ("empty_map_to_int", 'x: int = {}\n', "type.assignmentMismatch"),
+    ("array_elem_mismatch", 'a: array<int> = [1, "two"]\n', "Array element type mismatch: expected 'int', got 'string'"),
+    ("map_key_mismatch", 'm: map<string, int> = {1: 2}\n', "Map key type mismatch: expected 'string', got 'int'"),
+    ("map_value_mismatch", 'm: map<string, int> = {"a": "b"}\n', "Map value type mismatch: expected 'int', got 'string'"),
+    ("array_index_non_int", 'a: array<int> = [1, 2]\nprint(a["zero"])\n', "Array index must be 'int', got 'string'"),
+    ("unknown_struct_field", 'struct Pt {\n    x: int\n}\np: Pt = Pt(1)\nprint(p.z)\n', "Struct 'Pt' has no field 'z'"),
+    ("empty_array_to_int", 'x: int = []\n', "Empty array literal cannot be assigned to 'int'"),
+    ("empty_map_to_int", 'x: int = {}\n', "Empty map literal cannot be assigned to 'int'"),
 ]
 
 
@@ -116,6 +115,22 @@ def test_positive_snippets() -> tuple[int, int]:
                 passed += 1
             else:
                 print(f"[FAIL] positive {name}:\n  grammar rc={g.returncode} {g.stdout}{g.stderr}\n  verify rc={r.returncode} {r.stdout}{r.stderr}", file=sys.stderr)
+        # Function type signature: validated statically, formatted, and executed on eval-oracle.
+        fn_file = Path(td) / "function_type_param.nva"
+        fn_file.write_text(
+            'function inc(x: int): int {\n    return x + 1\n}\n'
+            'function apply(fn: (int) -> int, v: int): int {\n    return fn(v)\n}\n'
+            'print(apply(inc, 41))\n',
+            encoding="utf-8",
+        )
+        total += 1
+        g = run_cmd([str(BIN), "-grammar", str(fn_file)])
+        f = run_cmd([str(BIN), "fmt", "--check", str(fn_file)])
+        e = run_cmd([str(BIN), "--eval-oracle", str(fn_file)])
+        if g.returncode == 0 and f.returncode == 0 and e.returncode == 0 and e.stdout.strip() == "42":
+            passed += 1
+        else:
+            print(f"[FAIL] positive function_type_param:\n  g={g.returncode} {g.stdout}\n  f={f.returncode}\n  e={e.returncode} {e.stdout}{e.stderr}", file=sys.stderr)
     return passed, total
 
 
