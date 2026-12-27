@@ -219,6 +219,15 @@ std::string buildCompletionResult(const std::string& source, int64_t lineIndex, 
                 items.push_back({label, "built-in function", 3});
             }
         }
+        static constexpr const char* kTypedNames[] = {
+            "bool", "string", "any", "array", "map", "task"
+        };
+        for (const char* typeName : kTypedNames) {
+            std::string label(typeName);
+            if (label.compare(0, prefix.size(), prefix) == 0) {
+                items.push_back({label, "contextual type (G005)", 25});
+            }
+        }
         GrammarChecker checker;
         for (const std::string& module : checker.stdlibModuleNames()) {
             if (module.compare(0, prefix.size(), prefix) == 0) {

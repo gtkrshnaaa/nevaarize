@@ -21,6 +21,7 @@
 #include "evaluator.hpp"
 #include "model.hpp"
 #include "grammar.hpp"
+#include "type_checker.hpp"
 #include "repl.hpp"
 #include "system.hpp"
 #include "docs.hpp"
@@ -137,6 +138,19 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
 
     try {
         auto ast = std::make_shared<AST>(std::move(parser.getAST()));
+        if (TypeChecker::astHasTypeAnnotations(*ast)) {
+            TypeChecker typeChecker;
+            TypeCheckResult typeResult = typeChecker.check(*ast);
+            if (!typeResult.ok()) {
+                for (const auto& td : typeResult.diagnostics) {
+                    nevaarize::console::err << "error [Line " << td.line
+                                            << ", Col " << td.column << "]: "
+                                            << td.message << " (" << td.ruleId << ")"
+                                            << nevaarize::console::endl;
+                }
+                return 1;
+            }
+        }
         tokens.clear();
         tokens.shrink_to_fit();
         parseSource.clear();

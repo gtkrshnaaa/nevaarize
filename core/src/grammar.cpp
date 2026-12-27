@@ -84,6 +84,7 @@
 #include "stdio_io.hpp"
 #include "lexer.hpp"
 #include "parser.hpp"
+#include "type_checker.hpp"
 #include <algorithm>
 
 namespace nevaarize {
@@ -214,6 +215,17 @@ AnalysisResult GrammarChecker::analyzeSource(const std::string& source, const st
         }
     }
     popScope();
+
+    // ========================================================================
+    // Phase 4b: Optional static type checking (G005)
+    // ========================================================================
+    TypeChecker typeChecker;
+    TypeCheckResult typeResult = typeChecker.check(ast);
+    if (typeResult.hasTypedConstructs) {
+        for (const auto& td : typeResult.diagnostics) {
+            addDiag(DiagLevel::ERROR, td.line, td.column, td.message, td.ruleId);
+        }
+    }
 
     // ========================================================================
     // Phase 5: Performance pass
