@@ -59,6 +59,7 @@ private:
     size_t maxParseDepth = 0;
     int loopDepth = 0;
     int functionDepth = 0;
+    bool pendingRightAngle = false;
 
     // Token navigation
     const Token& peek() const;
@@ -117,6 +118,11 @@ private:
 
     // Helper for call arguments
     std::vector<NodeIndex> argumentList();
+
+    // Grammar rules - Optional static type annotations (G005)
+    TypeExpr parseType(bool topLevel = true);
+    bool consumeTypeAngleClose(const std::string& message);
+    bool checkNext(TokenType type) const;
 };
 
 } // namespace nevaarize

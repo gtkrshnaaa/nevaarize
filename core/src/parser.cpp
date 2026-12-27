@@ -51,6 +51,11 @@ bool Parser::check(TokenType type) const {
     return peek().type == type;
 }
 
+bool Parser::checkNext(TokenType type) const {
+    if (current + 1 >= tokens.size()) return false;
+    return tokens[current + 1].type == type;
+}
+
 bool Parser::match(TokenType type) {
     if (check(type)) {
         advance();
@@ -244,6 +249,8 @@ NodeIndex Parser::funcDeclaration(bool isAsync) {
 
     if (!check(TokenType::RPAREN)) {
         std::unordered_set<std::string> seenParams;
+        bool anyParamTyped = false;
+        std::vector<TypeExpr> parsedParamTypes;
         do {
             Token param = consume(TokenType::IDENTIFIER, "Expected parameter name");
             if (param.type == TokenType::IDENTIFIER) {
@@ -251,11 +258,26 @@ NodeIndex Parser::funcDeclaration(bool isAsync) {
                 if (!seenParams.insert(paramName).second) {
                     error(param, "Duplicate parameter name '" + paramName + "'");
                 }
+                TypeExpr paramType;
+                if (match(TokenType::COLON)) {
+                    paramType = parseType(true);
+                    anyParamTyped = true;
+                }
                 node.paramNames.push_back(std::move(paramName));
+                parsedParamTypes.push_back(std::move(paramType));
             }
         } while (match(TokenType::COMMA));
+        if (anyParamTyped) {
+            node.paramTypes = std::move(parsedParamTypes);
+            node.hasTypeAnnotations = true;
+        }
     }
     consume(TokenType::RPAREN, "Expected ')' after parameters");
+
+    if (match(TokenType::COLON)) {
+        node.declaredType = parseType(true);
+        node.hasTypeAnnotations = true;
+    }
 
     skipNewlines();
     consume(TokenType::LBRACE, "Expected '{' before function body");
@@ -281,6 +303,8 @@ NodeIndex Parser::structDeclaration() {
     skipNewlines();
 
     std::unordered_set<std::string> seenFields;
+    bool anyFieldTyped = false;
+    std::vector<TypeExpr> parsedFieldTypes;
     while (!check(TokenType::RBRACE) && !isAtEnd()) {
         Token field = consume(TokenType::IDENTIFIER, "Expected field name");
         if (field.type == TokenType::IDENTIFIER) {
@@ -288,7 +312,13 @@ NodeIndex Parser::structDeclaration() {
             if (!seenFields.insert(fieldName).second) {
                 error(field, "Duplicate struct field '" + fieldName + "'");
             }
+            TypeExpr fieldType;
+            if (match(TokenType::COLON)) {
+                fieldType = parseType(true);
+                anyFieldTyped = true;
+            }
             node.paramNames.push_back(std::move(fieldName));
+            parsedFieldTypes.push_back(std::move(fieldType));
         }
 
         if (match(TokenType::COMMA)) {
@@ -302,6 +332,10 @@ NodeIndex Parser::structDeclaration() {
             skipStatementRemainder();
         }
         skipNewlines();
+    }
+    if (anyFieldTyped) {
+        node.paramTypes = std::move(parsedFieldTypes);
+        node.hasTypeAnnotations = true;
     }
 
     consume(TokenType::RBRACE, "Expected '}' after struct fields");
@@ -611,15 +645,35 @@ NodeIndex Parser::expressionStatement() {
 }
 
 NodeIndex Parser::assignmentOrExprStmt() {
+    auto requireStmtEnd = [this]() -> bool {
+        return requireStatementEnd("statement");
+    };
+
+    if (check(TokenType::IDENTIFIER) && checkNext(TokenType::COLON)) {
+        Token nameTok = advance();
+        consume(TokenType::COLON, "Expected ':' in typed binding");
+        TypeExpr declType = parseType(true);
+        consume(TokenType::EQUAL, "Expected '=' after type annotation in binding");
+        NodeIndex value = expression();
+        if (value == INVALID_NODE) {
+            return INVALID_NODE;
+        }
+        if (!requireStmtEnd()) {
+            return INVALID_NODE;
+        }
+        ASTNode node(NodeType::VAR_ASSIGN, nameTok.line, nameTok.column);
+        node.name = std::string(nameTok.lexeme);
+        node.left = value;
+        node.declaredType = std::move(declType);
+        node.hasTypeAnnotations = true;
+        return ast.addNode(std::move(node));
+    }
+
     NodeIndex expr = expression();
 
     if (expr == INVALID_NODE) {
         return INVALID_NODE;
     }
-
-    auto requireStmtEnd = [this]() -> bool {
-        return requireStatementEnd("statement");
-    };
 
     if (match(TokenType::EQUAL)) {
         NodeIndex value = expression();
@@ -1053,6 +1107,94 @@ std::vector<NodeIndex> Parser::argumentList() {
     }
 
     return args;
+}
+
+bool Parser::consumeTypeAngleClose(const std::string& message) {
+    if (pendingRightAngle) {
+        pendingRightAngle = false;
+        return true;
+    }
+    if (match(TokenType::GREATER)) {
+        return true;
+    }
+    if (match(TokenType::RSHIFT)) {
+        pendingRightAngle = true;
+        return true;
+    }
+    error(peek(), message + " (got '" +
+                  nevaarize::diagnostic_text::sanitize(peek().lexeme) + "')");
+    return false;
+}
+
+TypeExpr Parser::parseType(bool topLevel) {
+    ParseDepthGuard guard(parseDepth);
+    TypeExpr result;
+    if (maxParseDepth != 0 && parseDepth > maxParseDepth) {
+        error(peek(), "Maximum type nesting depth exceeded");
+        return result;
+    }
+
+    if (match(TokenType::LPAREN)) {
+        result.kind = TypeKind::FUNC;
+        if (!check(TokenType::RPAREN)) {
+            do {
+                skipNewlines();
+                result.args.push_back(parseType(false));
+                skipNewlines();
+            } while (match(TokenType::COMMA));
+        }
+        consume(TokenType::RPAREN, "Expected ')' in function type");
+        if (!match(TokenType::MINUS) || !match(TokenType::GREATER)) {
+            error(peek(), "Expected '->' after parameter list in function type");
+            return result;
+        }
+        result.args.push_back(parseType(false));
+    } else if (check(TokenType::IDENTIFIER)) {
+        Token typeTok = advance();
+        std::string_view name = typeTok.lexeme;
+        if (name == "int") {
+            result.kind = TypeKind::INT;
+        } else if (name == "float") {
+            result.kind = TypeKind::FLOAT;
+        } else if (name == "bool") {
+            result.kind = TypeKind::BOOL;
+        } else if (name == "string") {
+            result.kind = TypeKind::STRING;
+        } else if (name == "any") {
+            result.kind = TypeKind::ANY;
+        } else if (name == "array") {
+            result.kind = TypeKind::ARRAY;
+            consume(TokenType::LESS, "Expected '<' after 'array'");
+            result.args.push_back(parseType(false));
+            consumeTypeAngleClose("Expected '>' after array element type");
+        } else if (name == "map") {
+            result.kind = TypeKind::MAP;
+            consume(TokenType::LESS, "Expected '<' after 'map'");
+            result.args.push_back(parseType(false));
+            consume(TokenType::COMMA, "Expected ',' between map key and value types");
+            result.args.push_back(parseType(false));
+            consumeTypeAngleClose("Expected '>' after map value type");
+        } else if (name == "task") {
+            result.kind = TypeKind::TASK;
+            consume(TokenType::LESS, "Expected '<' after 'task'");
+            result.args.push_back(parseType(false));
+            consumeTypeAngleClose("Expected '>' after task result type");
+        } else {
+            if (check(TokenType::LESS)) {
+                error(peek(), "User-defined generic types are not supported in G005");
+            }
+            result.kind = TypeKind::STRUCT;
+            result.name = std::string(name);
+        }
+    } else {
+        error(peek(), "Expected type annotation");
+    }
+
+    if (topLevel && pendingRightAngle) {
+        pendingRightAngle = false;
+        error(peek(), "Unexpected extra '>' in type annotation");
+    }
+    return result;
 }
 
 } // namespace nevaarize

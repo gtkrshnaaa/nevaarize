@@ -11,6 +11,7 @@
 #ifndef NEVAARIZE_AST_HPP
 #define NEVAARIZE_AST_HPP
 
+#include "type_annotation.hpp"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -125,6 +126,11 @@ struct ASTNode {
 
     // For function/struct parameters
     std::vector<std::string> paramNames;
+
+    // Optional static type annotations (G005)
+    TypeExpr declaredType;
+    std::vector<TypeExpr> paramTypes;
+    bool hasTypeAnnotations = false;
 
     // Literal value
     LiteralValue literal;
