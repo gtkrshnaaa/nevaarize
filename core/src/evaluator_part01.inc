@@ -1,5 +1,6 @@
 #include "crash_report.hpp"
 #include "string.hpp"
+#include "baremetal.hpp"
 /**
  * Copyright (c) 2026 Gilang Teja Krishna
  * github.com/gtkrshnaaa

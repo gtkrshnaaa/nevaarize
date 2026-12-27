@@ -470,7 +470,7 @@
                             }
                         }
 
-                        if (moduleName == "system" || moduleName == "net" || moduleName == "sync") {
+                        if (moduleName == "system" || moduleName == "baremetal" || moduleName == "net" || moduleName == "sync") {
                             std::string lowerName = memberName;
                             std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
                                            [](unsigned char c) { return static_cast<char>(nevaarize::ascii::toLower(c)); });
@@ -525,6 +525,51 @@
                                 if (lowerName == "exit") return dispatch(reinterpret_cast<uint64_t>(jit_sys_exit), 1, 0);
                                 if (lowerName == "runprocess") return dispatch(reinterpret_cast<uint64_t>(jit_sys_run_process), 4, 6);
                                 throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'system'");
+                            }
+                            if (moduleName == "baremetal") {
+                                if (lowerName == "mmap") return dispatch(reinterpret_cast<uint64_t>(jit_bm_mmap), 2, 0);
+                                if (lowerName == "munmap") return dispatch(reinterpret_cast<uint64_t>(jit_bm_munmap), 1, 0);
+                                if (lowerName == "mprotect") return dispatch(reinterpret_cast<uint64_t>(jit_bm_mprotect), 2, 0);
+                                if (lowerName == "madvise") return dispatch(reinterpret_cast<uint64_t>(jit_bm_madvise), 2, 0);
+                                if (lowerName == "memfdcreate") return dispatch(reinterpret_cast<uint64_t>(jit_bm_memfd_create), 1, 0);
+                                if (lowerName == "regionsize") return dispatch(reinterpret_cast<uint64_t>(jit_bm_region_size), 1, 0);
+                                if (lowerName == "readbyte") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_byte), 2, 0);
+                                if (lowerName == "writebyte") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_byte), 3, 0);
+                                if (lowerName == "readi32") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_i32), 2, 0);
+                                if (lowerName == "writei32") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_i32), 3, 0);
+                                if (lowerName == "readu32") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_u32), 2, 0);
+                                if (lowerName == "writeu32") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_u32), 3, 0);
+                                if (lowerName == "readu64") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_u64), 2, 0);
+                                if (lowerName == "writeu64") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_u64), 3, 0);
+                                if (lowerName == "readf32") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_f32_bits), 2, 1);
+                                if (lowerName == "writef32") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_f32_bits), 3, 0);
+                                if (lowerName == "pagesize") return dispatch(reinterpret_cast<uint64_t>(jit_bm_page_size), 0, 0);
+                                if (lowerName == "cpucount") return dispatch(reinterpret_cast<uint64_t>(jit_bm_cpu_count), 0, 0);
+                                if (lowerName == "numanodes") return dispatch(reinterpret_cast<uint64_t>(jit_bm_numa_nodes), 0, 0);
+                                if (lowerName == "getaffinity") return dispatch(reinterpret_cast<uint64_t>(jit_bm_get_affinity), 0, 5);
+                                if (lowerName == "setaffinity") return dispatch(reinterpret_cast<uint64_t>(jit_bm_set_affinity), 1, 0);
+                                if (lowerName == "monotonicns") return dispatch(reinterpret_cast<uint64_t>(jit_bm_monotonic_ns), 0, 0);
+                                if (lowerName == "monotonicrawns") return dispatch(reinterpret_cast<uint64_t>(jit_bm_monotonic_raw_ns), 0, 0);
+                                if (lowerName == "getrlimit") return dispatch(reinterpret_cast<uint64_t>(jit_bm_get_rlimit), 1, 6);
+                                if (lowerName == "setrlimit") return dispatch(reinterpret_cast<uint64_t>(jit_bm_set_rlimit), 3, 0);
+                                if (lowerName == "eventfd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_eventfd), 2, 0);
+                                if (lowerName == "eventfdwrite") return dispatch(reinterpret_cast<uint64_t>(jit_bm_eventfd_write), 2, 0);
+                                if (lowerName == "eventfdread") return dispatch(reinterpret_cast<uint64_t>(jit_bm_eventfd_read), 1, 0);
+                                if (lowerName == "timerfd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_timerfd), 1, 0);
+                                if (lowerName == "timerfddrain") return dispatch(reinterpret_cast<uint64_t>(jit_bm_timerfd_drain), 1, 0);
+                                if (lowerName == "signalfd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_signalfd), 1, 0);
+                                if (lowerName == "epollcreate") return dispatch(reinterpret_cast<uint64_t>(jit_bm_epoll_create), 0, 0);
+                                if (lowerName == "epollctl") return dispatch(reinterpret_cast<uint64_t>(jit_bm_epoll_ctl), 4, 0);
+                                if (lowerName == "epollwait") return dispatch(reinterpret_cast<uint64_t>(jit_bm_epoll_wait), 2, 5);
+                                if (lowerName == "pipepair") return dispatch(reinterpret_cast<uint64_t>(jit_bm_pipe_pair), 0, 5);
+                                if (lowerName == "writefd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_write_fd), 2, 0);
+                                if (lowerName == "readfd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_read_fd), 2, 4);
+                                if (lowerName == "sendfile") return dispatch(reinterpret_cast<uint64_t>(jit_bm_sendfile), 3, 0);
+                                if (lowerName == "splice") return dispatch(reinterpret_cast<uint64_t>(jit_bm_splice), 3, 0);
+                                if (lowerName == "closefd") return dispatch(reinterpret_cast<uint64_t>(jit_bm_close_fd), 1, 0);
+                                if (lowerName == "activeregions") return dispatch(reinterpret_cast<uint64_t>(jit_bm_active_regions), 0, 0);
+                                if (lowerName == "activefds") return dispatch(reinterpret_cast<uint64_t>(jit_bm_active_fds), 0, 0);
+                                throw std::runtime_error("Unknown stdlib method '" + memberName + "' on module 'baremetal'");
                             }
                             if (moduleName == "net") {
                                 if (lowerName == "tcplisten" || lowerName == "listen") return dispatch(reinterpret_cast<uint64_t>(jit_net_tcp_listen), 2, 0);

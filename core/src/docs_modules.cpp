@@ -83,6 +83,46 @@ Example:
 )NVA_DOC"
     },
     {
+        "baremetal",
+        "Linux x86-64 virtual memory, typed raw regions, CPU affinity, kernel events, and zero-copy I/O",
+        R"NVA_DOC(MODULE: baremetal
+=================
+Import: import stdlib baremetal as bm
+
+Zero-dependency Linux x86-64 standard library for handle-based virtual memory,
+bounds/alignment-checked typed raw region access, CPU/scheduler introspection,
+kernel event file descriptors, and zero-copy I/O. Privileged/mutating calls are
+capability-gated (CAP_FS_READ/CAP_FS_WRITE), W^X (PROT_WRITE | PROT_EXEC) is
+rejected, and all handles are cleaned up on shutdown or via munmap/closeFd.
+
+Methods:
+- Virtual memory: mmap(size, prot), munmap(h), mprotect(h, prot), madvise(h, adv),
+  memfdCreate(name), regionSize(h)
+- Typed accessors: readByte/writeByte, readI32/writeI32, readU32/writeU32,
+  readU64/writeU64, readF32/writeF32
+- CPU/kernel: pageSize, cpuCount, numaNodes, getAffinity, setAffinity(cpus),
+  monotonicNs, monotonicRawNs, getRlimit(res), setRlimit(res, soft, hard)
+- Events/zero-copy: eventfd, eventfdWrite, eventfdRead, timerfd, timerfdDrain,
+  signalfd, epollCreate, epollCtl, epollWait, pipePair, writeFd, readFd,
+  sendfile, splice, closeFd, activeRegions, activeFds
+
+Registered method names (case-insensitive):
+activefds activeregions closefd cpucount epollcreate epollctl epollwait eventfd
+eventfdread eventfdwrite getaffinity getrlimit madvise memfdcreate mmap
+monotonicns monotonicrawns mprotect munmap numanodes pagesize pipepair readbyte
+readf32 readfd readi32 readu32 readu64 regionsize sendfile setaffinity setrlimit
+signalfd splice timerfd timerfddrain writebyte writef32 writefd writei32
+writeu32 writeu64
+
+Example:
+  import stdlib baremetal as bm
+  h = bm.mmap(bm.pageSize(), 3)
+  bm.writeI32(h, 0, 2026)
+  print(bm.readI32(h, 0))
+  bm.munmap(h)
+)NVA_DOC"
+    },
+    {
         "buffer",
         "Mutable byte buffers with capacity control and explicit release",
         R"NVA_DOC(MODULE: buffer

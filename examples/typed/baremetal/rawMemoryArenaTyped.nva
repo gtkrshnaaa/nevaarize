@@ -1,0 +1,20 @@
+import stdlib baremetal as bm
+
+function runArenaDemo(): int {
+    page = bm.pageSize()
+    region = bm.mmap(page, 3)
+    bm.writeI32(region, 0, 2026)
+    bm.writeU64(region, 8, 9876543210)
+    bm.writeF32(region, 16, 4.25)
+    print(bm.readI32(region, 0))
+    print(bm.readU64(region, 8))
+    print(bm.readF32(region, 16))
+    bm.munmap(region)
+    return bm.activeRegions()
+}
+
+function main(): void {
+    print(runArenaDemo())
+}
+
+main()

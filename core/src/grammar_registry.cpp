@@ -23,7 +23,7 @@ std::string toLowerAscii(const std::string& value) {
 
 const std::unordered_set<std::string>& knownStdlibModuleSet() {
     static const std::unordered_set<std::string> modules = {
-        "ai", "async", "buffer", "claw", "crypto", "csv", "harness", "http",
+        "ai", "async", "baremetal", "buffer", "claw", "crypto", "csv", "harness", "http",
         "io", "json", "math", "net", "orchestrator", "regex", "simd", "string", "sync",
         "system", "time"
     };
@@ -107,7 +107,7 @@ void GrammarChecker::initBuiltins() {
     addMethods("string", {
         "touppercase", "tolowercase", "trim", "split", "replace", "substring",
         "contains", "indexof", "startswith", "endswith", "length", "join",
-        "repeat", "splitjoin", "bytelength", "charat", "charcodeat", "isvalidutf8",
+        "repeat", "splitjoin", "format", "template", "bytelength", "charat", "charcodeat", "isvalidutf8",
         "codepointcount", "codepointat", "fromcodepoint", "viewroot",
         "viewslice", "viewlength", "viewbyteat", "viewtostring", "viewfree",
         "viewactivecount"
@@ -145,10 +145,23 @@ void GrammarChecker::initBuiltins() {
     });
     addMethods("system", {
         "fileopen", "fileread", "filewrite", "fileseek", "fileclose",
-        "fileflush", "filesize", "fileexists", "isdir", "isfile", "listdir",
-        "mkdir", "mkdirall", "remove", "removeall", "rename", "cwd", "chdir",
-        "args", "argv", "env", "getenv", "setenv", "pid", "waitsignal", "exit",
-        "runprocess"
+        "fileflush", "filesize", "fileexists", "exists", "isdir", "isfile", "listdir",
+        "mkdir", "mkdirall", "remove", "removeall", "rename", "copy", "move",
+        "tempdir", "tempfile", "readlines", "writeatomic", "walk", "glob",
+        "join", "dirname", "basename", "ext", "normalize", "abs",
+        "cwd", "chdir", "args", "argv", "parseargs", "env", "getenv", "setenv",
+        "pid", "waitsignal", "exit", "runprocess", "capture"
+    });
+    addMethods("baremetal", {
+        "mmap", "munmap", "mprotect", "madvise", "memfdcreate", "regionsize",
+        "readbyte", "writebyte", "readi32", "writei32", "readu32", "writeu32",
+        "readu64", "writeu64", "readf32", "writef32",
+        "pagesize", "cpucount", "numanodes", "getaffinity", "setaffinity",
+        "monotonicns", "monotonicrawns", "getrlimit", "setrlimit",
+        "eventfd", "eventfdwrite", "eventfdread", "timerfd", "timerfddrain",
+        "signalfd", "epollcreate", "epollctl", "epollwait", "pipepair",
+        "writefd", "readfd", "sendfile", "splice", "closefd",
+        "activeregions", "activefds"
     });
     addMethods("net", {
         "tcplisten", "tcpconnect", "tcpaccept", "listen", "connect", "accept",

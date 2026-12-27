@@ -1,0 +1,25 @@
+import stdlib baremetal as bm
+
+function measureMonotonicDelta(): int {
+    t0 = bm.monotonicNs()
+    acc = 0
+    i = 0
+    while (i < 10000) {
+        acc = acc + i
+        i = i + 1
+    }
+    t1 = bm.monotonicNs()
+    if (t1 >= t0 && acc > 0) {
+        return 1
+    }
+    return 0
+}
+
+function main(): void {
+    print(bm.pageSize())
+    print(bm.cpuCount())
+    print(bm.numaNodes())
+    print(measureMonotonicDelta())
+}
+
+main()

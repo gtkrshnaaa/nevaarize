@@ -1,0 +1,43 @@
+# Baremetal Standard Library (`baremetal`)
+
+Import: `import stdlib baremetal as bm`
+
+Zero-dependency Linux x86-64 standard library for handle-based virtual memory,
+typed bounds- and alignment-checked raw region access, CPU/scheduler
+introspection, kernel event file descriptors, and zero-copy I/O.
+
+## Safety Model
+
+- Privileged/mutating operations are gated by `CAP_FS_READ` and `CAP_FS_WRITE`.
+- `PROT_WRITE | PROT_EXEC` (W^X violation) is deterministically rejected.
+- All typed region reads and writes verify protection bits, bounds, and natural
+  alignment before accessing memory.
+- All mapped regions and file descriptors are tracked with RAII cleanup on
+  process shutdown and explicit `munmap` / `closeFd` APIs.
+
+## Virtual Memory and Typed Raw Regions
+
+- `mmap(size, protFlags)` (`1` = read, `2` = write, `4` = exec): returns handle or `-1`.
+- `munmap(handle)`: unmaps region, returns `1` or `0`.
+- `mprotect(handle, protFlags)`: updates protection (W^X enforced).
+- `madvise(handle, advice)` (`0` = normal, `1` = random, `2` = sequential, `3` = willneed, `4` = dontneed).
+- `memfdCreate(name)`: creates anonymous in-memory fd handle.
+- `regionSize(handle)`: returns mapped byte size or `-1`.
+- Typed accessors: `readByte`/`writeByte`, `readI32`/`writeI32`, `readU32`/`writeU32`, `readU64`/`writeU64`, `readF32`/`writeF32`.
+
+## CPU, Scheduler, and Kernel Introspection
+
+- `pageSize()`, `cpuCount()`, `numaNodes()`
+- `getAffinity()`, `setAffinity(cpuList)`
+- `monotonicNs()`, `monotonicRawNs()`
+- `getRlimit(resource)` -> `{ ok, soft, hard }`, `setRlimit(resource, soft, hard)`
+
+## Kernel Events and Zero-Copy I/O
+
+- `eventfd(initial, flags)`, `eventfdWrite(handle, value)`, `eventfdRead(handle)`
+- `timerfd(intervalMs)`, `timerfdDrain(handle)`
+- `signalfd(sigNum)`
+- `epollCreate()`, `epollCtl(ep, op, fd, events)` (`1` = add, `2` = mod, `3` = del), `epollWait(ep, timeoutMs)`
+- `pipePair()`, `writeFd(handle, data)`, `readFd(handle, maxBytes)`
+- `sendfile(outHandle, inHandle, count)`, `splice(inHandle, outHandle, count)`
+- `closeFd(handle)`, `activeRegions()`, `activeFds()`

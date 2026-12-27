@@ -833,3 +833,77 @@ Value Evaluator::evalStdlibCall(const AST& ast, const ASTNode& node, const std::
         throw RuntimeError("Unknown system method: " + method);
     }
 
+    if (moduleName == "baremetal") {
+        auto& bm = nevaarize::stdlib::BaremetalRuntime::instance();
+        auto argFloat = [&](size_t idx, double fallback = 0.0) -> double {
+            if (idx >= args.size()) return fallback;
+            if (args[idx].isFloat()) return args[idx].floatVal;
+            if (args[idx].isInt()) return static_cast<double>(args[idx].intVal);
+            return fallback;
+        };
+        auto valueIntArray = [&](const std::vector<int64_t>& vals) -> Value {
+            std::vector<Value> out;
+            out.reserve(vals.size());
+            for (int64_t v : vals) out.push_back(Value::fromInt(v));
+            return Value::fromArray(std::move(out));
+        };
+        if (lowerMethod == "mmap") return Value::fromInt(bm.mmapRegion(argInt(0), argInt(1)));
+        if (lowerMethod == "munmap") return Value::fromInt(bm.munmapRegion(argInt(0)));
+        if (lowerMethod == "mprotect") return Value::fromInt(bm.mprotectRegion(argInt(0), argInt(1)));
+        if (lowerMethod == "madvise") return Value::fromInt(bm.madviseRegion(argInt(0), argInt(1)));
+        if (lowerMethod == "memfdcreate") return Value::fromInt(bm.memfdCreate(argString(0)));
+        if (lowerMethod == "regionsize") return Value::fromInt(bm.regionSize(argInt(0)));
+        if (lowerMethod == "readbyte") return Value::fromInt(bm.readByte(argInt(0), argInt(1)));
+        if (lowerMethod == "writebyte") return Value::fromInt(bm.writeByte(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "readi32") return Value::fromInt(bm.readI32(argInt(0), argInt(1)));
+        if (lowerMethod == "writei32") return Value::fromInt(bm.writeI32(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "readu32") return Value::fromInt(bm.readU32(argInt(0), argInt(1)));
+        if (lowerMethod == "writeu32") return Value::fromInt(bm.writeU32(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "readu64") return Value::fromInt(bm.readU64(argInt(0), argInt(1)));
+        if (lowerMethod == "writeu64") return Value::fromInt(bm.writeU64(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "readf32") return Value::fromFloat(bm.readF32(argInt(0), argInt(1)));
+        if (lowerMethod == "writef32") return Value::fromInt(bm.writeF32(argInt(0), argInt(1), argFloat(2)));
+        if (lowerMethod == "pagesize") return Value::fromInt(bm.pageSize());
+        if (lowerMethod == "cpucount") return Value::fromInt(bm.cpuCount());
+        if (lowerMethod == "numanodes") return Value::fromInt(bm.numaNodes());
+        if (lowerMethod == "getaffinity") return valueIntArray(bm.getAffinity());
+        if (lowerMethod == "setaffinity") {
+            std::vector<int64_t> cpus;
+            if (!args.empty() && args[0].isArray() && args[0].arrayVal) {
+                for (const auto& item : *args[0].arrayVal) {
+                    if (item.isInt()) cpus.push_back(item.intVal);
+                }
+            }
+            return Value::fromInt(bm.setAffinity(cpus));
+        }
+        if (lowerMethod == "monotonicns") return Value::fromInt(bm.monotonicNs());
+        if (lowerMethod == "monotonicrawns") return Value::fromInt(bm.monotonicRawNs());
+        if (lowerMethod == "getrlimit") {
+            auto info = bm.getRlimit(argInt(0));
+            auto map = makeValueMap();
+            map->entries[Value::fromString("ok")] = Value::fromBool(info.ok);
+            map->entries[Value::fromString("soft")] = Value::fromInt(info.soft);
+            map->entries[Value::fromString("hard")] = Value::fromInt(info.hard);
+            return Value::fromMap(std::move(map));
+        }
+        if (lowerMethod == "setrlimit") return Value::fromInt(bm.setRlimit(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "eventfd") return Value::fromInt(bm.eventfdCreate(argInt(0), argInt(1)));
+        if (lowerMethod == "eventfdwrite") return Value::fromInt(bm.eventfdWrite(argInt(0), argInt(1)));
+        if (lowerMethod == "eventfdread") return Value::fromInt(bm.eventfdRead(argInt(0)));
+        if (lowerMethod == "timerfd") return Value::fromInt(bm.timerfdCreate(argInt(0)));
+        if (lowerMethod == "timerfddrain") return Value::fromInt(bm.timerfdDrain(argInt(0)));
+        if (lowerMethod == "signalfd") return Value::fromInt(bm.signalfdCreate(argInt(0)));
+        if (lowerMethod == "epollcreate") return Value::fromInt(bm.epollCreate());
+        if (lowerMethod == "epollctl") return Value::fromInt(bm.epollCtl(argInt(0), argInt(1), argInt(2), argInt(3)));
+        if (lowerMethod == "epollwait") return valueIntArray(bm.epollWait(argInt(0), argInt(1)));
+        if (lowerMethod == "pipepair") return valueIntArray(bm.pipePair());
+        if (lowerMethod == "writefd") return Value::fromInt(bm.writeFd(argInt(0), argString(1)));
+        if (lowerMethod == "readfd") return Value::fromString(bm.readFd(argInt(0), argInt(1)));
+        if (lowerMethod == "sendfile") return Value::fromInt(bm.sendfileZeroCopy(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "splice") return Value::fromInt(bm.spliceZeroCopy(argInt(0), argInt(1), argInt(2)));
+        if (lowerMethod == "closefd") return Value::fromInt(bm.closeFd(argInt(0)));
+        if (lowerMethod == "activeregions") return Value::fromInt(bm.activeRegionCount());
+        if (lowerMethod == "activefds") return Value::fromInt(bm.activeFdCount());
+        throw RuntimeError("Unknown baremetal method: " + method);
+    }
+

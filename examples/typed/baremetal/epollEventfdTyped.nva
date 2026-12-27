@@ -1,0 +1,22 @@
+import stdlib baremetal as bm
+
+function signalRoundtrip(): int {
+    efd = bm.eventfd(0, 0)
+    ep = bm.epollCreate()
+    bm.epollCtl(ep, 1, efd, 1)
+    bm.eventfdWrite(efd, 42)
+    ready = bm.epollWait(ep, 50)
+    value = 0
+    if (len(ready) == 1) {
+        value = bm.eventfdRead(efd)
+    }
+    bm.closeFd(ep)
+    bm.closeFd(efd)
+    return value
+}
+
+function main(): void {
+    print(signalRoundtrip())
+}
+
+main()
