@@ -1,0 +1,22 @@
+// Regression: 005 - Math arsenal Richardson Simpson, Brent root, primes, bit ops, and FFT round-trip
+// Fix: c5a294a / task-249
+// Root cause: Lock numerical precision and cross-engine parity for G009 math routines.
+
+import stdlib math as m
+
+function main(): void {
+    ys = [0.0, 1.0, 4.0, 9.0, 16.0]
+    print(m.Round(m.Integrate(ys, 0.0, 4.0) * 3.0))
+    print(m.Round(m.Root([0.0, 1.0, 2.0, 3.0], [-4.0, -3.0, 0.0, 5.0])))
+    print(m.IsPrime(97))
+    print(m.Popcnt(255))
+    print(m.Clz(0))
+    print(m.Ctz(8))
+    freq = m.Fft([1.0, 2.0, 3.0, 4.0], [0.0, 0.0, 0.0, 0.0])
+    back = m.Ifft(freq["re"], freq["im"])
+    bre = back["re"]
+    print(m.Round(bre[0]))
+    print(m.Round(bre[3]))
+}
+
+main()

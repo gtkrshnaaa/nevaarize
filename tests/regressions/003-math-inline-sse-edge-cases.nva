@@ -1,0 +1,20 @@
+// Regression: 003 - Inline SSE2/SSE4.1 math scalar lowering edge cases
+// Fix: c5a294a / task-249
+// Root cause: Ensure inline sqrtsd, abs sign-bit mask, and roundsd match IEEE-754 across int, float, negative, zero, and NaN.
+
+import stdlib math as m
+
+function main(): void {
+    print(m.Sqrt(25))
+    print(m.Sqrt(25.0))
+    print(m.IsNaN(m.Sqrt(-1.0)))
+    print(m.Abs(-7))
+    print(m.Abs(-7.5))
+    print(m.Abs(0.0))
+    print(m.Floor(-2.1))
+    print(m.Ceil(2.1))
+    print(m.Trunc(-3.9))
+    print(m.Trunc(3.9))
+}
+
+main()

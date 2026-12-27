@@ -1,0 +1,12 @@
+// Regression: 004 - Baremetal eventfdCreate rejects values above UINT_MAX
+// Fix: f3f3a39
+// Root cause: static_cast<unsigned int>(initial) silently truncated values greater than 4294967295.
+
+import stdlib baremetal as bm
+
+function main(): void {
+    print(bm.eventfd(4294967296, 0))
+    print(bm.eventfd(-1, 0))
+}
+
+main()

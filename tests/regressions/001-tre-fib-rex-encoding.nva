@@ -1,0 +1,20 @@
+// Regression: 001 - TRE binary recursion REX.R encoding
+// Fix: 0e21114 / task-235
+// Root cause: lea rax, [rbx + r12] used REX 0x4E (REX.R=1) instead of 0x4A, causing fib(32) to return 1.
+
+function fibTyped(n: int): int {
+    if (n <= 1) {
+        return n
+    }
+    return fibTyped(n - 1) + fibTyped(n - 2)
+}
+
+function main(): void {
+    print(fibTyped(0))
+    print(fibTyped(1))
+    print(fibTyped(10))
+    print(fibTyped(20))
+    print(fibTyped(32))
+}
+
+main()

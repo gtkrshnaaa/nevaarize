@@ -1,0 +1,18 @@
+// Regression: 002 - Dynamic binary recursion fast-path verifier prologue
+// Fix: 0e21114 / task-235
+// Root cause: verifyCodeImage rejected the 22-byte fast-path wrapper prefix on untyped recursive functions.
+
+function fibDyn(n) {
+    if (n <= 1) {
+        return n
+    }
+    return fibDyn(n - 1) + fibDyn(n - 2)
+}
+
+function main(): void {
+    print(fibDyn(10))
+    print(fibDyn(25))
+    print(fibDyn(30))
+}
+
+main()
