@@ -4,64 +4,64 @@
     "rows": [
       {
         "lang": "zig",
-        "ms": 2.14,
+        "ms": 1.99,
         "rss_kb": 384,
         "checksum": "12499997500000",
         "ok": true
       },
       {
         "lang": "rust",
-        "ms": 2.71,
+        "ms": 2.99,
         "rss_kb": 2048,
         "checksum": "12499997500000",
         "ok": true
       },
       {
         "lang": "nevaarize-typed",
-        "ms": 3.45,
+        "ms": 3.84,
         "rss_kb": 2064,
         "checksum": "12499997500000",
         "ok": true
       },
       {
-        "lang": "c",
-        "ms": 4.01,
-        "rss_kb": 1664,
+        "lang": "cpp",
+        "ms": 4.23,
+        "rss_kb": 1536,
         "checksum": "12499997500000",
         "ok": true
       },
       {
-        "lang": "cpp",
-        "ms": 4.8,
+        "lang": "c",
+        "ms": 4.36,
         "rss_kb": 1664,
         "checksum": "12499997500000",
         "ok": true
       },
       {
         "lang": "go",
-        "ms": 6.0,
+        "ms": 6.26,
         "rss_kb": 1920,
         "checksum": "12499997500000",
         "ok": true
       },
       {
-        "lang": "nevaarize-dynamic",
-        "ms": 9.73,
-        "rss_kb": 2064,
-        "checksum": "12499997500000",
-        "ok": true
-      },
-      {
         "lang": "luajit",
-        "ms": 10.16,
+        "ms": 8.09,
         "rss_kb": 2816,
         "checksum": "12499997500000",
         "ok": true
       },
       {
+        "lang": "nevaarize-dynamic",
+        "ms": 9.15,
+        "rss_kb": 1936,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
         "lang": "node",
-        "ms": 132.97,
-        "rss_kb": 66236,
+        "ms": 132.11,
+        "rss_kb": 65208,
         "checksum": "12499997500000",
         "ok": true
       }
@@ -72,64 +72,64 @@
     "rows": [
       {
         "lang": "c",
-        "ms": 5.98,
+        "ms": 6.05,
         "rss_kb": 1664,
         "checksum": "2178309",
         "ok": true
       },
       {
         "lang": "cpp",
-        "ms": 6.71,
+        "ms": 6.7,
         "rss_kb": 1664,
         "checksum": "2178309",
         "ok": true
       },
       {
+        "lang": "rust",
+        "ms": 8.94,
+        "rss_kb": 2176,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
         "lang": "zig",
-        "ms": 8.46,
+        "ms": 9.27,
         "rss_kb": 384,
         "checksum": "2178309",
         "ok": true
       },
       {
-        "lang": "rust",
-        "ms": 10.22,
-        "rss_kb": 2048,
-        "checksum": "2178309",
-        "ok": true
-      },
-      {
         "lang": "go",
-        "ms": 18.02,
+        "ms": 15.79,
         "rss_kb": 1920,
         "checksum": "2178309",
         "ok": true
       },
       {
         "lang": "luajit",
-        "ms": 31.25,
-        "rss_kb": 2944,
+        "ms": 26.75,
+        "rss_kb": 2816,
         "checksum": "2178309",
         "ok": true
       },
       {
         "lang": "nevaarize-typed",
-        "ms": 40.6,
+        "ms": 44.58,
         "rss_kb": 2064,
         "checksum": "2178309",
         "ok": true
       },
       {
         "lang": "nevaarize-dynamic",
-        "ms": 55.67,
-        "rss_kb": 2064,
+        "ms": 51.78,
+        "rss_kb": 1936,
         "checksum": "2178309",
         "ok": true
       },
       {
         "lang": "node",
-        "ms": 167.77,
-        "rss_kb": 65084,
+        "ms": 149.72,
+        "rss_kb": 64700,
         "checksum": "2178309",
         "ok": true
       }
@@ -140,64 +140,64 @@
     "rows": [
       {
         "lang": "zig",
-        "ms": 2.86,
+        "ms": 3.07,
         "rss_kb": 384,
         "checksum": "14500000.0",
         "ok": true
       },
       {
+        "lang": "rust",
+        "ms": 3.43,
+        "rss_kb": 2176,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
         "lang": "c",
-        "ms": 3.61,
-        "rss_kb": 1792,
-        "checksum": "14500000.0",
-        "ok": true
-      },
-      {
-        "lang": "luajit",
-        "ms": 4.01,
-        "rss_kb": 2944,
-        "checksum": "14500000.0",
-        "ok": true
-      },
-      {
-        "lang": "cpp",
-        "ms": 4.15,
+        "ms": 3.55,
         "rss_kb": 1664,
         "checksum": "14500000.0",
         "ok": true
       },
       {
-        "lang": "go",
-        "ms": 4.33,
-        "rss_kb": 2048,
+        "lang": "cpp",
+        "ms": 3.68,
+        "rss_kb": 1664,
         "checksum": "14500000.0",
         "ok": true
       },
       {
-        "lang": "rust",
-        "ms": 5.42,
-        "rss_kb": 2304,
+        "lang": "luajit",
+        "ms": 3.99,
+        "rss_kb": 3072,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "go",
+        "ms": 4.96,
+        "rss_kb": 1920,
         "checksum": "14500000.0",
         "ok": true
       },
       {
         "lang": "nevaarize-typed",
-        "ms": 26.13,
+        "ms": 11.61,
         "rss_kb": 2064,
         "checksum": "14500000.0",
         "ok": true
       },
       {
         "lang": "nevaarize-dynamic",
-        "ms": 27.1,
+        "ms": 23.76,
         "rss_kb": 2064,
         "checksum": "14500000.0",
         "ok": true
       },
       {
         "lang": "node",
-        "ms": 136.56,
-        "rss_kb": 67256,
+        "ms": 136.54,
+        "rss_kb": 64976,
         "checksum": "14500000.0",
         "ok": true
       }

@@ -124,6 +124,8 @@ bool JIT::isPureInlineFunction(const std::string& funcName, std::unordered_set<s
                 return std::find(allowed.begin(), allowed.end(), en.name) != allowed.end();
             case NodeType::UNARY_OP:
                 return scanExpr(en.left, allowed, budget);
+            case NodeType::MEMBER_ACCESS:
+                return scanExpr(en.left, allowed, budget);
             case NodeType::BINARY_OP:
                 return scanExpr(en.left, allowed, budget) && scanExpr(en.right, allowed, budget);
             case NodeType::CALL: {
@@ -473,6 +475,8 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                 return std::find(allowedNames.begin(), allowedNames.end(), en.name) != allowedNames.end();
             case NodeType::UNARY_OP:
                 return scanPureScalarExpr(calleeAst, en.left, allowedNames, visiting, budget);
+            case NodeType::MEMBER_ACCESS:
+                return scanPureScalarExpr(calleeAst, en.left, allowedNames, visiting, budget);
             case NodeType::BINARY_OP:
                 return scanPureScalarExpr(calleeAst, en.left, allowedNames, visiting, budget) &&
                        scanPureScalarExpr(calleeAst, en.right, allowedNames, visiting, budget);
@@ -609,7 +613,7 @@ JITValue JIT::compileUserCall(const AST& ast, NodeIndex idx, const std::string& 
                     bool argInt = isStaticInt(ast, node.children[i]);
                     bool argFloat = isStaticFloat(ast, node.children[i]);
                     if (argNode.type == NodeType::IDENTIFIER && variables.count(argNode.name) &&
-                        !variables[argNode.name].isXMMRegister && (argInt || argFloat)) {
+                        !variables[argNode.name].isXMMRegister) {
                         bindAlias(funcInfo.paramNames[i], variables[argNode.name], argInt, argFloat);
                         continue;
                     }
