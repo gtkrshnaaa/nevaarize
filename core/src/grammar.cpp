@@ -710,6 +710,7 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
 
         case NodeType::IDENTIFIER: {
             if (node.name == "nil") {
+                if (isVariableDeclared("nil")) markVariableRead("nil");
                 break;
             }
             bool insideFunction = false;

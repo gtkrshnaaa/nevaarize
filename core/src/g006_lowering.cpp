@@ -206,6 +206,17 @@ struct LowerCtx {
             }
         }
 
+        // Normalize enum type annotations parsed before declaration pass.
+        if (node.declaredType.kind == TypeKind::STRUCT &&
+            enums.tags.find(node.declaredType.name) != enums.tags.end()) {
+            node.declaredType.kind = TypeKind::ENUM;
+        }
+        for (TypeExpr& pt : node.paramTypes) {
+            if (pt.kind == TypeKind::STRUCT && enums.tags.find(pt.name) != enums.tags.end()) {
+                pt.kind = TypeKind::ENUM;
+            }
+        }
+
         // Recurse into children
         node.left = lowerNode(node.left);
         node.right = lowerNode(node.right);
