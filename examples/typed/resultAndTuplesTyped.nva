@@ -1,0 +1,23 @@
+function safeDivide(a: i32, b: i32): result<i32, string> {
+    if (b == 0) {
+        return err("divisionByZero")
+    }
+    return ok(a / b)
+}
+
+function divMod(a: int, b: int): (int, int) {
+    return [a / b, a % b]
+}
+
+resOk: result<i32, string> = safeDivide(42, 6)
+resErr: result<i32, string> = safeDivide(10, 0)
+print("ok:", resOk.isOk(), resOk.value())
+print("err:", resErr.isOk(), resErr.error())
+
+q, r = divMod(17, 5)
+print("divMod:", q, r)
+
+flag: byte = 255
+count: u32 = 1000
+ratio: f32 = 1.5
+print("sized:", flag, count, ratio)

@@ -1,0 +1,16 @@
+enum JobState {
+    queued,
+    running(workerId: int),
+    failed(reason: string),
+    done(exitCode: int)
+}
+
+s0: JobState = JobState.queued
+s1: JobState = JobState.running(3)
+s2: JobState = JobState.failed("timeout")
+s3: JobState = JobState.done(0)
+
+print("s0:", s0[0], s0[1])
+print("s1:", s1[0], s1[1], s1[2])
+print("s2:", s2[0], s2[1], s2[2])
+print("s3:", s3[0], s3[1], s3[2])

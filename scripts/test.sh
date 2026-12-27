@@ -383,8 +383,8 @@ case "$MODE" in
         ;;
 
     typed)
-        run_sandbox bash -c "python3 tests/typed/run_typed_tests.py && python3 tests/typed/run_typed_torture.py && python3 tests/typed/run_typed_benchmark.py"
-        echo "[OK] G005 optional static typed mode verification passed."
+        run_sandbox bash -c "python3 tests/typed/run_typed_tests.py && python3 tests/typed/run_g006_tests.py && python3 tests/typed/run_typed_torture.py && python3 tests/typed/run_typed_benchmark.py"
+        echo "[OK] G005/G006 optional static typed mode verification passed."
         ;;
 
     benchmarks-audit)

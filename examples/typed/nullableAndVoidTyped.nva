@@ -1,0 +1,19 @@
+function findName(id: int): string? {
+    if (id == 1) {
+        return "nevaarize"
+    }
+    return nil
+}
+
+function logMessage(msg: string): void {
+    print("log:", msg)
+}
+
+found: string? = findName(1)
+if (found != nil) {
+    concrete: string = found
+    logMessage(concrete)
+}
+
+missing: string? = findName(99)
+print("missingIsNil:", missing == nil)

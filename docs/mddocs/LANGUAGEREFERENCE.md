@@ -496,4 +496,14 @@ Rules:
 - Empty collection literals (`[]` and `{}`) require annotation context.
 - Type checking runs consistently across `-grammar`, CLI execution, and `nevaarize lsp`.
 - Checked runtime boundaries (`any -> T`) fail closed with catchable exceptions identically across optimized JIT, no-opt JIT, and `--eval-oracle`.
-- See `examples/typed/` for 10 verified programs covering scalars, structs, nested collections, algorithms, async tasks, stdlib, JSON/crypto, exceptions, and matrix operations.
+- See `examples/typed/` for 13 verified programs covering G005 and G006 (scalars, structs, nested collections, algorithms, async tasks, stdlib, JSON/crypto, exceptions, matrices, `void`/`nil`/`T?`, `result<T, E>`, sized primitives, tuples, and tagged enums).
+
+## Expanded Static Type System (G006)
+
+G006 extends the opt-in static typed layer while preserving 100% compatibility with dynamic code:
+
+- **`void`, `nil`, and nullable `T?`**: functions without values declare `: void`; nullable bindings/returns (`string?`) require explicit `!= nil` narrowing before assigning to non-null `T`.
+- **`result<T, E>`**: construct with `ok(value)` or `err(error)`; inspect with `.isOk()`, `.value()`, and `.error()`.
+- **Sized numeric primitives**: `i32`, `u32`, `u64`, `f32`, and `byte` with compile-time literal range checking and unboxed integer JIT fast-path propagation.
+- **Tuples and destructuring**: declare `(T1, T2)` return/binding types and unpack with `q, r = divMod(17, 5)`.
+- **Tagged `enum`**: declare `enum JobState { queued, running(workerId: int), failed(reason: string), done(exitCode: int) }` with type-checked constructors and payload validation.

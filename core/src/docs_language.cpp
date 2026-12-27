@@ -657,7 +657,7 @@ without adding keywords or altering legacy dynamic code:
   async function work(n: int): int { return n * 2 }
   job: task<int> = work(21)
   value: int = await job
-See 'nevaarize docs types' and examples/typed/ (10 verified examples).
+See 'nevaarize docs types' and examples/typed/ (13 verified examples).
 )NVA_DOC";
 }
 
@@ -805,6 +805,14 @@ Rules:
 - Adding any annotation to a struct requires all fields to carry types.
 - Empty collection literals ([] and {}) require annotation context.
 - Type checking runs consistently in -grammar, CLI execution, and LSP.
+
+EXPANDED STATIC TYPE SYSTEM (G006)
+----------------------------------
+- void / nil / nullable T?: explicit != nil narrowing required for T? -> T
+- result<T, E>: ok(v), err(e), .isOk(), .value(), .error()
+- Sized primitives: i32, u32, u64, f32, byte (literal range checks + unboxed int path)
+- Tuples: (T1, T2) return types and destructuring (q, r = divMod(17, 5))
+- Tagged enums: enum JobState { queued, running(workerId: int), done(exitCode: int) }
 )NVA_DOC";
 }
 

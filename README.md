@@ -335,7 +335,7 @@ Nevaarize ships with **1,266 verified `.nva` example programs**. See `examples/v
 | `examples/modules/` | 6 | Multi-file local import system |
 | `examples/richcodesample/` | 1219 | Broad algorithm, systems, and language samples |
 | `examples/stdlibtest/` | 4 | CSV, JSON, string, and Claw stdlib tests |
-| `examples/typed/` | 10 | Opt-in static typed examples (G005): scalars, structs, collections, async, algorithms, stdlib, JSON/crypto, exceptions, matrices |
+| `examples/typed/` | 13 | Opt-in static typed examples (G005 + G006): scalars, structs, collections, async, algorithms, stdlib, JSON/crypto, exceptions, matrices, nullable/`void`, `result`/tuples/sized primitives, and tagged enums |
 | `examples/*.nva` | 12 | Standalone basics, async, maps, exceptions, SIMD, and concurrency samples |
 | **Total** | **1266** | Full corpus verified across release, stress-GC, ASan/LSan, and UBSan |
 
