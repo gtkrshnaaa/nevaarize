@@ -1,0 +1,21 @@
+async function doubleValue(n: int): int {
+    return n * 2
+}
+
+async function computeSum(limit: int): int {
+    total = 0
+    i = 0
+    while (i < limit) {
+        total = total + i
+        i = i + 1
+    }
+    return total
+}
+
+job: task<int> = doubleValue(21)
+res: int = await job
+sumJob: task<int> = computeSum(10)
+sumRes: int = await sumJob
+
+print("double:", res)
+print("sum:", sumRes)

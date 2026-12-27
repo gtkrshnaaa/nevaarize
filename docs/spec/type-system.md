@@ -67,3 +67,20 @@ print(p.x, p.y)
 - The JIT allocates general-purpose registers (RAX, RCX, RDX, RBX, RSI, RDI, R8-R15) using a linear-scan register allocator.
 - Hot float loop counters and accumulators are pinned directly to XMM registers (XMM0 through XMM7) to eliminate memory-to-register latency.
 - Unpinned variables reside at negative offsets relative to the base pointer (`[rbp - offset]`).
+
+## 4. Optional Static Typed Mode (G005)
+
+Optional static typing layers compile-time checking directly over the existing tagged runtime representation:
+
+- **Scalar & Dynamic Types**: `int`, `float`, `bool`, `string`, `any`.
+- **Generic Built-ins**: `array<T>`, `map<K, V>`, `task<T>`.
+- **Composite & Callable Types**: `PascalCase` struct names and `(T1, T2) -> R` function types.
+- **Boundary Semantics**:
+  - `any` bridges dynamic values and typed regions.
+  - Typed-to-dynamic calls box values into tagged slots.
+  - Dynamic-to-typed calls validate arguments and return values at the boundary without partial mutation.
+  - `int` widens to `float` where numeric precision applies.
+- **Compile-time Enforcement**:
+  - Checked identically by `nevaarize -grammar`, CLI execution, and `nevaarize lsp`.
+  - Incompatible bindings, reassignments, return paths, collection elements, indices, struct fields, and `await` on non-`task` values fail closed with source-located `type.*` diagnostics.
+- **Dynamic Preservation**: Programs without type annotations bypass the type checker entirely and execute with identical legacy semantics.

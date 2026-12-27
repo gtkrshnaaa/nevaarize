@@ -1,0 +1,24 @@
+function hotLoopInt(n: int): int {
+    acc = 0
+    i = 0
+    while (i < n) {
+        acc = acc + i
+        i = i + 1
+    }
+    return acc
+}
+
+function hotLoopFloat(n: int): float {
+    acc = 0.0
+    i = 0
+    while (i < n) {
+        acc = acc + float(i) * 0.25
+        i = i + 1
+    }
+    return acc
+}
+
+rInt: int = hotLoopInt(100000)
+rFloat: float = hotLoopFloat(10000)
+print("intSum:", rInt)
+print("floatSum:", rFloat)

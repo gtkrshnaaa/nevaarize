@@ -382,6 +382,11 @@ case "$MODE" in
         echo "[OK] Persistent goals audit passed."
         ;;
 
+    typed)
+        run_sandbox bash -c "python3 tests/typed/run_typed_tests.py"
+        echo "[OK] G005 optional static typed mode verification passed."
+        ;;
+
     benchmarks-audit)
         run_sandbox bash -c "python3 benchmarks/catalog/audit_catalog.py && python3 tests/benchmarks/run_benchmark_matrix_tests.py"
         echo "[OK] Benchmark catalog audit passed."

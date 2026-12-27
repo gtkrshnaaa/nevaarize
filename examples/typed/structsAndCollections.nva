@@ -1,0 +1,17 @@
+struct Point {
+    x: float,
+    y: float
+}
+
+function dot(a: Point, b: Point): float {
+    return a.x * b.x + a.y * b.y
+}
+
+function scale(p: Point, factor: float): Point {
+    return Point(p.x * factor, p.y * factor)
+}
+
+p1: Point = Point(3.0, 4.0)
+p2: Point = scale(p1, 2.0)
+print("dot:", dot(p1, p2))
+print("p2:", p2.x, p2.y)

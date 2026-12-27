@@ -163,3 +163,29 @@ struct Point {
 ```
 
 Fields on the same line require a comma or semicolon separator (`struct Pair { left, right }`). Duplicate field names are rejected, and trailing separators are allowed.
+
+## 5. Optional Static Typed Mode (G005)
+
+Starting in G005, Nevaarize supports additive, opt-in lowercase type annotations in dedicated type positions without adding keywords or altering legacy dynamic parse trees and semantics:
+
+```text
+Binding      := IDENT (":" Type)? "=" Expr
+Param        := IDENT (":" Type)?
+FunctionDecl := ["async"] "function" IDENT "(" ParamList? ")" (":" Type)? Block
+Field        := IDENT ":" Type
+Type         := "int" | "float" | "bool" | "string" | "any"
+              | "array" "<" Type ">"
+              | "map" "<" Type "," Type ">"
+              | "task" "<" Type ">"
+              | "(" TypeList? ")" "->" Type
+              | TypeName
+```
+
+Rules:
+- Type names (`int`, `float`, `bool`, `string`, `any`, `array`, `map`, `task`) are contextual and recognized only in type positions.
+- Nested generic closing angles such as `array<array<int>>` and `map<string, array<int>>` split `>>` in type position without changing the lexer.
+- Untyped declarations remain dynamic by default.
+- Adding any annotation to a function requires every parameter to carry a type (`any` marks intentional dynamic holes); the return type may be annotated or inferred when all return paths agree.
+- Adding any annotation to a struct requires every field to carry a type (`any` marks dynamic fields).
+- Empty collection literals (`[]`, `{}`) require annotation context in typed bindings, returns, or arguments.
+- User-defined generic types (`Box<int>`) and nullable suffixes (`T?`) are outside the G005 contract.
