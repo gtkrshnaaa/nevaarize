@@ -518,6 +518,29 @@ void JIT::verifyCodeImage(const CodeBuffer& buf) const {
         throw std::runtime_error("JIT verifier: emitted image is too small");
     }
     const uint8_t* code = buf.data();
+    size_t prologueOff = 0;
+    static constexpr uint8_t kFastPathLead[5] = {
+        0x48, 0x85, 0xF6, // test rsi, rsi
+        0x0F, 0x84        // je rel32
+    };
+    static constexpr uint8_t kFastPathMid[9] = {
+        0x48, 0x8B, 0x4F, 0x08, // mov rcx, [rdi + 8]
+        0x48, 0x85, 0xC9,       // test rcx, rcx
+        0x0F, 0x85              // jne rel32
+    };
+    if (codeSize >= 46 &&
+        std::memcmp(code, kFastPathLead, sizeof(kFastPathLead)) == 0 &&
+        std::memcmp(code + 9, kFastPathMid, sizeof(kFastPathMid)) == 0) {
+        int32_t d1 = 0;
+        int32_t d2 = 0;
+        std::memcpy(&d1, code + 5, sizeof(d1));
+        std::memcpy(&d2, code + 18, sizeof(d2));
+        const int64_t t1 = 9 + static_cast<int64_t>(d1);
+        const int64_t t2 = 22 + static_cast<int64_t>(d2);
+        if (t1 == t2 && t1 > 22 && static_cast<size_t>(t1) + 24 <= codeSize) {
+            prologueOff = static_cast<size_t>(t1);
+        }
+    }
     static constexpr uint8_t kProloguePrefix[16] = {
         0x55,                         // push rbp
         0x53,                         // push rbx
@@ -528,13 +551,13 @@ void JIT::verifyCodeImage(const CodeBuffer& buf) const {
         0x48, 0x89, 0xE5,             // mov rbp, rsp
         0x48, 0x81, 0xEC              // sub rsp, imm32
     };
-    if (std::memcmp(code, kProloguePrefix, sizeof(kProloguePrefix)) != 0) {
+    if (std::memcmp(code + prologueOff, kProloguePrefix, sizeof(kProloguePrefix)) != 0) {
         throw std::runtime_error("JIT verifier: prologue encoding invariant violated");
     }
-    uint32_t frameBytes = static_cast<uint32_t>(code[16]) |
-                          (static_cast<uint32_t>(code[17]) << 8) |
-                          (static_cast<uint32_t>(code[18]) << 16) |
-                          (static_cast<uint32_t>(code[19]) << 24);
+    uint32_t frameBytes = static_cast<uint32_t>(code[prologueOff + 16]) |
+                          (static_cast<uint32_t>(code[prologueOff + 17]) << 8) |
+                          (static_cast<uint32_t>(code[prologueOff + 18]) << 16) |
+                          (static_cast<uint32_t>(code[prologueOff + 19]) << 24);
     if (frameBytes < 128 || (frameBytes & 15u) != 0 || frameBytes > (1u << 28)) {
         throw std::runtime_error("JIT verifier: stack frame size is not 16-byte aligned");
     }

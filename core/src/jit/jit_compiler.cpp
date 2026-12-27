@@ -2,4 +2,5 @@
 #include "jit_compiler_part02.inc"
 #include "jit_compiler_part03.inc"
 #include "jit_compiler_part04.inc"
+#include "jit_compiler_part06.inc"
 #include "jit_compiler_part05.inc"

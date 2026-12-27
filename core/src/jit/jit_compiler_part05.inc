@@ -230,6 +230,13 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     info.compiledOffset = buf.getOffset();
     info.isCompiled = true;
 
+    if (!disableOptimizations && !info.isAsync && info.paramNames.size() == 1 && astPtr != nullptr) {
+        tryEmitBinaryRecurrenceFastPath(
+            buf, *astPtr, funcName, info.paramNames[0], info.bodyIndex,
+            [&](const std::string& n) { return resolveUserFunctionName(n); },
+            [&](CodeBuffer& b, uint64_t addr) { emitCallAddress(b, addr); });
+    }
+
     emitPrologue(false);
 
     // Inline bounded call stack depth guard preserving ABI arg registers RDI/RSI.
