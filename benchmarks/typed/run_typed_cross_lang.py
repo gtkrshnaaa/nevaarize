@@ -22,10 +22,17 @@ ROOT = Path(__file__).resolve().parents[2]
 NVA_BIN = ROOT / "bin" / "nevaarize"
 OUT_JSON = ROOT / "benchmarks" / "typed" / "latest_results.json"
 
-INT_N = 5_000_000
-FLOAT_N = 2_000_000
-FIB_N = 32
-STRUCT_N = 1_000_000
+INT_N = int(os.environ.get("NVA_XL_INT_N", "50000000"))
+FLOAT_N = int(os.environ.get("NVA_XL_FLOAT_N", "20000000"))
+FIB_N = int(os.environ.get("NVA_XL_FIB_N", "37"))
+STRUCT_N = int(os.environ.get("NVA_XL_STRUCT_N", "10000000"))
+
+
+def _fib_expected(n: int) -> int:
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return a
 
 WORKLOADS = {
     "int_sum": {
@@ -152,7 +159,7 @@ console.log(run({INT_N}));
 """,
     },
     "fib_rec": {
-        "expected": "2178309",
+        "expected": str(_fib_expected(FIB_N)),
         "nevaarize-dynamic": f"""
 function fib(n) {{
     if (n <= 1) {{
