@@ -39,7 +39,7 @@ bool isKnownStdlibModuleName(const std::string& module) {
 void GrammarChecker::initBuiltins() {
     // Global functions available without an import.
     builtinFunctions = {
-        "print", "write", "len", "type", "int", "float", "str", "Range"
+        "print", "write", "len", "type", "int", "float", "str", "Range", "ok", "err"
     };
 
     // All stdlib modules wired into the JIT and reference evaluator.

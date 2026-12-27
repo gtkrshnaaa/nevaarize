@@ -649,11 +649,19 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
                 const ASTNode& childNode = ast.get(child);
                 if (childNode.type == NodeType::VAR_ASSIGN && !childNode.name.empty()) {
                     forwardGlobalNames.insert(childNode.name);
+                } else if (childNode.type == NodeType::TUPLE_ASSIGN) {
+                    for (const auto& tname : childNode.paramNames) {
+                        forwardGlobalNames.insert(tname);
+                    }
                 }
             }
             // First pass: register all top-level declarations and imports
             for (NodeIndex child : node.children) {
                 const ASTNode& childNode = ast.get(child);
+                if (childNode.type == NodeType::ENUM_DECL) {
+                    structFields[childNode.name] = childNode.paramNames;
+                    continue;
+                }
                 if (childNode.type == NodeType::FUNC_DECL ||
                     childNode.type == NodeType::ASYNC_FUNC_DECL) {
                     if (!userFunctionNames.insert(childNode.name).second) {
@@ -701,6 +709,9 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
             break;
 
         case NodeType::IDENTIFIER: {
+            if (node.name == "nil") {
+                break;
+            }
             bool insideFunction = false;
             for (const auto& scope : scopeStack) {
                 if (scope.isFunction) {
@@ -800,7 +811,15 @@ void GrammarChecker::passSemantics(const AST& ast, NodeIndex idx) {
         }
 
         case NodeType::STRUCT_DECL:
+        case NodeType::ENUM_DECL:
             // Already handled in PROGRAM first-pass
+            break;
+
+        case NodeType::TUPLE_ASSIGN:
+            passSemantics(ast, node.left);
+            for (const auto& tname : node.paramNames) {
+                declareVariable(tname);
+            }
             break;
 
         case NodeType::IMPORT_STDLIB:

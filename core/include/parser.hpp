@@ -86,6 +86,7 @@ private:
     NodeIndex declaration();
     NodeIndex funcDeclaration(bool isAsync = false);
     NodeIndex structDeclaration();
+    NodeIndex enumDeclaration();
     NodeIndex importStatement();
     NodeIndex statement();
     NodeIndex ifStatement();

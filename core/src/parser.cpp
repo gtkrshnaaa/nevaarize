@@ -229,6 +229,10 @@ NodeIndex Parser::declaration() {
     if (match(TokenType::STRUCT)) {
         return structDeclaration();
     }
+    if (check(TokenType::IDENTIFIER) && peek().lexeme == "enum" && checkNext(TokenType::IDENTIFIER)) {
+        advance(); // consume contextual 'enum'
+        return enumDeclaration();
+    }
     if (match(TokenType::IMPORT)) {
         return importStatement();
     }
@@ -340,6 +344,64 @@ NodeIndex Parser::structDeclaration() {
 
     consume(TokenType::RBRACE, "Expected '}' after struct fields");
 
+    return ast.addNode(std::move(node));
+}
+
+NodeIndex Parser::enumDeclaration() {
+    Token nameToken = consume(TokenType::IDENTIFIER, "Expected enum name");
+
+    ASTNode node(NodeType::ENUM_DECL, nameToken.line, nameToken.column);
+    node.name = std::string(nameToken.lexeme);
+    node.hasTypeAnnotations = true;
+
+    skipNewlines();
+    consume(TokenType::LBRACE, "Expected '{' before enum variants");
+    skipNewlines();
+
+    std::unordered_set<std::string> seenVariants;
+    while (!check(TokenType::RBRACE) && !isAtEnd()) {
+        Token variant = consume(TokenType::IDENTIFIER, "Expected enum variant name");
+        if (variant.type != TokenType::IDENTIFIER) break;
+        std::string variantName(variant.lexeme);
+        if (!seenVariants.insert(variantName).second) {
+            error(variant, "Duplicate enum variant '" + variantName + "'");
+        }
+        ASTNode vnode(NodeType::STRUCT_DECL, variant.line, variant.column);
+        vnode.name = variantName;
+        vnode.hasTypeAnnotations = true;
+
+        if (match(TokenType::LPAREN)) {
+            if (!check(TokenType::RPAREN)) {
+                do {
+                    skipNewlines();
+                    Token fname = consume(TokenType::IDENTIFIER, "Expected variant field name");
+                    consume(TokenType::COLON, "Expected ':' after variant field name");
+                    TypeExpr ftype = parseType(true);
+                    vnode.paramNames.push_back(std::string(fname.lexeme));
+                    vnode.paramTypes.push_back(std::move(ftype));
+                    skipNewlines();
+                } while (match(TokenType::COMMA));
+            }
+            consume(TokenType::RPAREN, "Expected ')' after enum variant fields");
+        }
+
+        node.paramNames.push_back(std::move(variantName));
+        node.children.push_back(ast.addNode(std::move(vnode)));
+
+        if (match(TokenType::COMMA)) {
+            skipNewlines();
+        } else if (check(TokenType::RBRACE) || isAtEnd()) {
+            break;
+        } else if (match(TokenType::NEWLINE) || match(TokenType::SEMICOLON)) {
+            skipNewlines();
+        } else {
+            error(peek(), "Expected ',' or newline after enum variant");
+            skipStatementRemainder();
+        }
+        skipNewlines();
+    }
+
+    consume(TokenType::RBRACE, "Expected '}' after enum variants");
     return ast.addNode(std::move(node));
 }
 
@@ -648,6 +710,27 @@ NodeIndex Parser::assignmentOrExprStmt() {
     auto requireStmtEnd = [this]() -> bool {
         return requireStatementEnd("statement");
     };
+
+    if (check(TokenType::IDENTIFIER) && checkNext(TokenType::COMMA)) {
+        Token firstTok = advance();
+        ASTNode node(NodeType::TUPLE_ASSIGN, firstTok.line, firstTok.column);
+        node.paramNames.push_back(std::string(firstTok.lexeme));
+        while (match(TokenType::COMMA)) {
+            Token nextTok = consume(TokenType::IDENTIFIER, "Expected variable name in tuple destructuring");
+            node.paramNames.push_back(std::string(nextTok.lexeme));
+        }
+        consume(TokenType::EQUAL, "Expected '=' after tuple destructuring targets");
+        NodeIndex value = expression();
+        if (value == INVALID_NODE) {
+            return INVALID_NODE;
+        }
+        if (!requireStmtEnd()) {
+            return INVALID_NODE;
+        }
+        node.left = value;
+        node.hasTypeAnnotations = true;
+        return ast.addNode(std::move(node));
+    }
 
     if (check(TokenType::IDENTIFIER) && checkNext(TokenType::COLON)) {
         Token nameTok = advance();
@@ -1135,25 +1218,45 @@ TypeExpr Parser::parseType(bool topLevel) {
     }
 
     if (match(TokenType::LPAREN)) {
-        result.kind = TypeKind::FUNC;
+        std::vector<TypeExpr> items;
         if (!check(TokenType::RPAREN)) {
             do {
                 skipNewlines();
-                result.args.push_back(parseType(false));
+                items.push_back(parseType(false));
                 skipNewlines();
             } while (match(TokenType::COMMA));
         }
-        consume(TokenType::RPAREN, "Expected ')' in function type");
-        if (!match(TokenType::MINUS) || !match(TokenType::GREATER)) {
-            error(peek(), "Expected '->' after parameter list in function type");
-            return result;
+        consume(TokenType::RPAREN, "Expected ')' in type list");
+        if (match(TokenType::MINUS)) {
+            if (!match(TokenType::GREATER)) {
+                error(peek(), "Expected '->' after parameter list in function type");
+                return result;
+            }
+            result.kind = TypeKind::FUNC;
+            result.args = std::move(items);
+            result.args.push_back(parseType(false));
+        } else {
+            if (items.size() < 2) {
+                error(peek(), "Tuple type requires at least 2 element types");
+            }
+            result.kind = TypeKind::TUPLE;
+            result.args = std::move(items);
         }
-        result.args.push_back(parseType(false));
     } else if (check(TokenType::IDENTIFIER)) {
         Token typeTok = advance();
         std::string_view name = typeTok.lexeme;
         if (name == "int") {
             result.kind = TypeKind::INT;
+        } else if (name == "i32") {
+            result.kind = TypeKind::I32;
+        } else if (name == "u32") {
+            result.kind = TypeKind::U32;
+        } else if (name == "u64") {
+            result.kind = TypeKind::U64;
+        } else if (name == "f32") {
+            result.kind = TypeKind::F32;
+        } else if (name == "byte") {
+            result.kind = TypeKind::BYTE;
         } else if (name == "float") {
             result.kind = TypeKind::FLOAT;
         } else if (name == "bool") {
@@ -1162,6 +1265,10 @@ TypeExpr Parser::parseType(bool topLevel) {
             result.kind = TypeKind::STRING;
         } else if (name == "any") {
             result.kind = TypeKind::ANY;
+        } else if (name == "void") {
+            result.kind = TypeKind::VOID;
+        } else if (name == "nil") {
+            result.kind = TypeKind::NIL;
         } else if (name == "array") {
             result.kind = TypeKind::ARRAY;
             consume(TokenType::LESS, "Expected '<' after 'array'");
@@ -1179,15 +1286,30 @@ TypeExpr Parser::parseType(bool topLevel) {
             consume(TokenType::LESS, "Expected '<' after 'task'");
             result.args.push_back(parseType(false));
             consumeTypeAngleClose("Expected '>' after task result type");
+        } else if (name == "result") {
+            result.kind = TypeKind::RESULT;
+            consume(TokenType::LESS, "Expected '<' after 'result'");
+            result.args.push_back(parseType(false));
+            consume(TokenType::COMMA, "Expected ',' between result ok and err types");
+            result.args.push_back(parseType(false));
+            consumeTypeAngleClose("Expected '>' after result error type");
         } else {
             if (check(TokenType::LESS)) {
-                error(peek(), "User-defined generic types are not supported in G005");
+                error(peek(), "User-defined generic types are not supported in G005/G006");
             }
             result.kind = TypeKind::STRUCT;
             result.name = std::string(name);
         }
     } else {
         error(peek(), "Expected type annotation");
+    }
+
+    if (match(TokenType::QUESTION)) {
+        if (result.kind == TypeKind::VOID) {
+            error(previous(), "Type 'void' cannot be nullable");
+        } else {
+            result.nullable = true;
+        }
     }
 
     if (topLevel && pendingRightAngle) {

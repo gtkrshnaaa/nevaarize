@@ -22,6 +22,7 @@
 #include "model.hpp"
 #include "grammar.hpp"
 #include "type_checker.hpp"
+#include "g006_lowering.hpp"
 #include "repl.hpp"
 #include "system.hpp"
 #include "docs.hpp"
@@ -150,6 +151,7 @@ NEVAARIZE_HOT_CODE int runScript(const std::string& scriptPath, bool disableOpt 
                 }
                 return 1;
             }
+            lowerG006Ast(*ast);
         }
         tokens.clear();
         tokens.shrink_to_fit();

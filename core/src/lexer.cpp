@@ -390,6 +390,7 @@ Token Lexer::nextToken() {
         case '.': return makeToken(TokenType::DOT);
         case ':': return makeToken(TokenType::COLON);
         case ';': return makeToken(TokenType::SEMICOLON);
+        case '?': return makeToken(TokenType::QUESTION);
         case '+': return makeToken(TokenType::PLUS);
         case '-': return makeToken(TokenType::MINUS);
         case '*': return makeToken(TokenType::STAR);

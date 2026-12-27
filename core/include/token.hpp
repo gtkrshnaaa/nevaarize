@@ -87,6 +87,7 @@ enum class TokenType : uint8_t {
     DOT,
     COLON,
     SEMICOLON,
+    QUESTION,
 
     // Special
     NEWLINE,
@@ -203,6 +204,7 @@ inline constexpr const char* tokenTypeToString(TokenType type) {
         case TokenType::DOT: return "DOT";
         case TokenType::COLON: return "COLON";
         case TokenType::SEMICOLON: return "SEMICOLON";
+        case TokenType::QUESTION: return "QUESTION";
         case TokenType::NEWLINE: return "NEWLINE";
         case TokenType::ENDOFFILE: return "EOF";
         case TokenType::ERROR: return "ERROR";

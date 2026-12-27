@@ -51,6 +51,7 @@ enum class NodeType : uint8_t {
     // Statements
     EXPR_STMT,
     VAR_ASSIGN,
+    TUPLE_ASSIGN,
     MEMBER_ASSIGN,
     INDEX_ASSIGN,
     BLOCK,
@@ -68,6 +69,7 @@ enum class NodeType : uint8_t {
     FUNC_DECL,
     ASYNC_FUNC_DECL,
     STRUCT_DECL,
+    ENUM_DECL,
     IMPORT_STDLIB,
     IMPORT_FILE
 };
@@ -229,6 +231,7 @@ inline constexpr const char* nodeTypeToString(NodeType type) {
         case NodeType::AWAIT_EXPR: return "AWAIT_EXPR";
         case NodeType::EXPR_STMT: return "EXPR_STMT";
         case NodeType::VAR_ASSIGN: return "VAR_ASSIGN";
+        case NodeType::TUPLE_ASSIGN: return "TUPLE_ASSIGN";
         case NodeType::MEMBER_ASSIGN: return "MEMBER_ASSIGN";
         case NodeType::INDEX_ASSIGN: return "INDEX_ASSIGN";
         case NodeType::BLOCK: return "BLOCK";
@@ -244,6 +247,7 @@ inline constexpr const char* nodeTypeToString(NodeType type) {
         case NodeType::FUNC_DECL: return "FUNC_DECL";
         case NodeType::ASYNC_FUNC_DECL: return "ASYNC_FUNC_DECL";
         case NodeType::STRUCT_DECL: return "STRUCT_DECL";
+        case NodeType::ENUM_DECL: return "ENUM_DECL";
         case NodeType::IMPORT_STDLIB: return "IMPORT_STDLIB";
         case NodeType::IMPORT_FILE: return "IMPORT_FILE";
         default: return "UNKNOWN";

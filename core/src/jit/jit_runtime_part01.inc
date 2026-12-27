@@ -108,28 +108,42 @@ extern "C" [[noreturn]] void jit_raise_runtime_error(const char* message) {
 }
 
 extern "C" void jit_check_typed_boundary(int64_t expectedKind, int64_t actualTypeTag) {
-    // TypeKind enum values:
-    // 1=INT(tag 0), 2=FLOAT(tag 1), 3=BOOL(tag 2), 4=STRING(tag 4), 5=ANY(any),
-    // 6=ARRAY(tag 5), 7=MAP(tag 6), 8=TASK(tag 10), 9=FUNC(tag 8), 10=STRUCT(tag 7)
+    // TypeKind enum values (G005 + G006):
+    // 0=UNKNOWN, 1=INT(0), 2=FLOAT(1), 3=BOOL(2), 4=STRING(4), 5=ANY,
+    // 6=ARRAY(5), 7=MAP(6), 8=TASK(10), 9=FUNC(8), 10=STRUCT(7),
+    // 11=VOID, 12=NIL(3), 13=I32(0), 14=U32(0), 15=U64(0), 16=F32(1), 17=BYTE(0),
+    // 18=RESULT(5), 19=TUPLE(5), 20=ENUM(5)
     switch (expectedKind) {
         case 0: // UNKNOWN
         case 5: // ANY
+        case 11: // VOID
             return;
         case 1: // INT
+        case 13: // I32
+        case 14: // U32
+        case 15: // U64
+        case 17: // BYTE
             if (actualTypeTag == 0) return;
-            jit_raise_runtime_error("Runtime type boundary violation: expected 'int'");
+            jit_raise_runtime_error("Runtime type boundary violation: expected integer");
         case 2: // FLOAT (allow int widening)
+        case 16: // F32
             if (actualTypeTag == 1 || actualTypeTag == 0) return;
-            jit_raise_runtime_error("Runtime type boundary violation: expected 'float'");
+            jit_raise_runtime_error("Runtime type boundary violation: expected float");
         case 3: // BOOL
             if (actualTypeTag == 2) return;
             jit_raise_runtime_error("Runtime type boundary violation: expected 'bool'");
         case 4: // STRING
             if (actualTypeTag == 4) return;
             jit_raise_runtime_error("Runtime type boundary violation: expected 'string'");
+        case 12: // NIL
+            if (actualTypeTag == 3) return;
+            jit_raise_runtime_error("Runtime type boundary violation: expected 'nil'");
         case 6: // ARRAY
+        case 18: // RESULT (3-slot array)
+        case 19: // TUPLE (fixed array)
+        case 20: // ENUM (tagged array)
             if (actualTypeTag == 5) return;
-            jit_raise_runtime_error("Runtime type boundary violation: expected 'array'");
+            jit_raise_runtime_error("Runtime type boundary violation: expected array/composite");
         case 7: // MAP
             if (actualTypeTag == 6) return;
             jit_raise_runtime_error("Runtime type boundary violation: expected 'map'");

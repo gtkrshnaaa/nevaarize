@@ -42,7 +42,20 @@ TypeExpr makeTaskType(TypeExpr inner) {
 }
 
 bool isNumeric(TypeKind k) {
-    return k == TypeKind::INT || k == TypeKind::FLOAT;
+    return k == TypeKind::INT || k == TypeKind::I32 ||
+           k == TypeKind::U32 || k == TypeKind::U64 ||
+           k == TypeKind::BYTE || k == TypeKind::FLOAT ||
+           k == TypeKind::F32;
+}
+
+bool isIntKind(TypeKind k) {
+    return k == TypeKind::INT || k == TypeKind::I32 ||
+           k == TypeKind::U32 || k == TypeKind::U64 ||
+           k == TypeKind::BYTE;
+}
+
+bool isFloatKind(TypeKind k) {
+    return k == TypeKind::FLOAT || k == TypeKind::F32;
 }
 
 bool scanAstForAnnotations(const AST& ast, NodeIndex idx) {
@@ -105,6 +118,37 @@ bool TypeChecker::validateTypeExpr(const TypeExpr& type, int32_t line, int32_t c
         case TypeKind::BOOL:
         case TypeKind::STRING:
         case TypeKind::ANY:
+        case TypeKind::VOID:
+        case TypeKind::NIL:
+        case TypeKind::I32:
+        case TypeKind::U32:
+        case TypeKind::U64:
+        case TypeKind::F32:
+        case TypeKind::BYTE:
+            return true;
+        case TypeKind::RESULT:
+            if (type.args.size() != 2) {
+                addError(line, column, "result type requires exactly 2 type arguments", "type.invalidGenericArity");
+                return false;
+            }
+            return validateTypeExpr(type.args[0], line, column) &&
+                   validateTypeExpr(type.args[1], line, column);
+        case TypeKind::TUPLE: {
+            if (type.args.size() < 2) {
+                addError(line, column, "tuple type requires at least 2 element types", "type.invalidGenericArity");
+                return false;
+            }
+            bool ok = true;
+            for (const auto& arg : type.args) {
+                if (!validateTypeExpr(arg, line, column)) ok = false;
+            }
+            return ok;
+        }
+        case TypeKind::ENUM:
+            if (enums.find(type.name) == enums.end()) {
+                addError(line, column, "Unknown enum type '" + type.name + "'", "type.unknownType");
+                return false;
+            }
             return true;
         case TypeKind::ARRAY:
             if (type.args.size() != 1) {
@@ -133,7 +177,8 @@ bool TypeChecker::validateTypeExpr(const TypeExpr& type, int32_t line, int32_t c
             return ok;
         }
         case TypeKind::STRUCT:
-            if (structs.find(type.name) == structs.end()) {
+            if (structs.find(type.name) == structs.end() &&
+                enums.find(type.name) == enums.end()) {
                 addError(line, column, "Unknown type '" + type.name + "'", "type.unknownType");
                 return false;
             }
@@ -145,8 +190,20 @@ bool TypeChecker::validateTypeExpr(const TypeExpr& type, int32_t line, int32_t c
 bool TypeChecker::isAssignable(const TypeExpr& target, const TypeExpr& source) const {
     if (!target.isSpecified() || !source.isSpecified()) return true;
     if (target.kind == TypeKind::ANY || source.kind == TypeKind::ANY) return true;
+    if (source.kind == TypeKind::NIL) {
+        return target.nullable || target.kind == TypeKind::NIL;
+    }
+    if (source.nullable && !target.nullable) {
+        return false;
+    }
+    if (target.kind == TypeKind::STRUCT && source.kind == TypeKind::ENUM) {
+        return target.name == source.name;
+    }
+    if (target.kind == TypeKind::ENUM && source.kind == TypeKind::STRUCT) {
+        return target.name == source.name;
+    }
     if (target.kind == source.kind) {
-        if (target.kind == TypeKind::STRUCT) {
+        if (target.kind == TypeKind::STRUCT || target.kind == TypeKind::ENUM) {
             return target.name == source.name;
         }
         if (target.args.size() != source.args.size()) return false;
@@ -157,9 +214,58 @@ bool TypeChecker::isAssignable(const TypeExpr& target, const TypeExpr& source) c
         }
         return true;
     }
-    // Widen int -> float is allowed cleanly where numeric precision applies.
-    if (target.kind == TypeKind::FLOAT && source.kind == TypeKind::INT) return true;
+    // Sized integer primitives interoperate with int/integer types (range checked on literals).
+    if (isIntKind(target.kind) && isIntKind(source.kind)) return true;
+    // Widen int/float primitives into float/f32.
+    if (isFloatKind(target.kind) && isNumeric(source.kind)) return true;
     return false;
+}
+
+void TypeChecker::checkLiteralRange(const AST& ast, NodeIndex exprIdx, const TypeExpr& target) {
+    if (exprIdx == INVALID_NODE || exprIdx >= ast.size()) return;
+    const ASTNode& expr = ast.get(exprIdx);
+    int64_t val = 0;
+    if (expr.type == NodeType::LITERAL_INT) {
+        val = std::get<int64_t>(expr.literal.data);
+    } else if (expr.type == NodeType::UNARY_OP && expr.unaryOp == UnaryOp::NEG &&
+               expr.left != INVALID_NODE && ast.get(expr.left).type == NodeType::LITERAL_INT) {
+        val = -std::get<int64_t>(ast.get(expr.left).literal.data);
+    } else {
+        return;
+    }
+    if (target.kind == TypeKind::BYTE && (val < 0 || val > 255)) {
+        addError(expr.line, expr.column,
+                 "Literal value " + nevaarize::formatDecimal(val) + " out of range for 'byte' (0..255)",
+                 "type.rangeError");
+    } else if (target.kind == TypeKind::I32 && (val < -2147483648LL || val > 2147483647LL)) {
+        addError(expr.line, expr.column,
+                 "Literal value " + nevaarize::formatDecimal(val) + " out of range for 'i32'",
+                 "type.rangeError");
+    } else if (target.kind == TypeKind::U32 && (val < 0 || val > 4294967295LL)) {
+        addError(expr.line, expr.column,
+                 "Literal value " + nevaarize::formatDecimal(val) + " out of range for 'u32'",
+                 "type.rangeError");
+    } else if (target.kind == TypeKind::U64 && val < 0) {
+        addError(expr.line, expr.column,
+                 "Negative literal value " + nevaarize::formatDecimal(val) + " out of range for 'u64'",
+                 "type.rangeError");
+    }
+}
+
+std::string TypeChecker::extractNonNullNarrowVar(const AST& ast, NodeIndex condIdx) const {
+    if (condIdx == INVALID_NODE || condIdx >= ast.size()) return "";
+    const ASTNode& cond = ast.get(condIdx);
+    if (cond.type != NodeType::BINARY_OP || cond.binaryOp != BinaryOp::NEQ) return "";
+    if (cond.left == INVALID_NODE || cond.right == INVALID_NODE) return "";
+    const ASTNode& l = ast.get(cond.left);
+    const ASTNode& r = ast.get(cond.right);
+    if (l.type == NodeType::IDENTIFIER && r.type == NodeType::IDENTIFIER && r.name == "nil") {
+        return l.name;
+    }
+    if (r.type == NodeType::IDENTIFIER && l.type == NodeType::IDENTIFIER && l.name == "nil") {
+        return r.name;
+    }
+    return "";
 }
 
 void TypeChecker::collectDeclarations(const AST& ast, NodeIndex root) {
@@ -168,7 +274,20 @@ void TypeChecker::collectDeclarations(const AST& ast, NodeIndex root) {
     for (NodeIndex childIdx : prog.children) {
         if (childIdx == INVALID_NODE || childIdx >= ast.size()) continue;
         const ASTNode& node = ast.get(childIdx);
-        if (node.type == NodeType::STRUCT_DECL) {
+        if (node.type == NodeType::ENUM_DECL) {
+            EnumSig esig;
+            esig.name = node.name;
+            for (NodeIndex vIdx : node.children) {
+                if (vIdx == INVALID_NODE || vIdx >= ast.size()) continue;
+                const ASTNode& vnode = ast.get(vIdx);
+                EnumVariantSig vsig;
+                vsig.name = vnode.name;
+                vsig.fieldNames = vnode.paramNames;
+                vsig.fieldTypes = vnode.paramTypes;
+                esig.variants[vsig.name] = std::move(vsig);
+            }
+            enums[esig.name] = std::move(esig);
+        } else if (node.type == NodeType::STRUCT_DECL) {
             StructSig sig;
             sig.name = node.name;
             sig.isTyped = node.hasTypeAnnotations;
@@ -231,6 +350,7 @@ TypeCheckResult TypeChecker::check(const AST& ast) {
     TypeCheckResult result;
     functions.clear();
     structs.clear();
+    enums.clear();
     scopes.clear();
     diagnostics.clear();
     inTypedFunction = false;
@@ -335,9 +455,37 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
             return;
 
         case NodeType::STRUCT_DECL:
+        case NodeType::ENUM_DECL:
         case NodeType::IMPORT_STDLIB:
         case NodeType::IMPORT_FILE:
             return;
+
+        case NodeType::TUPLE_ASSIGN: {
+            TypeExpr rhs = inferExpr(ast, node.left, nullptr);
+            if (rhs.kind == TypeKind::TUPLE) {
+                if (rhs.args.size() != node.paramNames.size()) {
+                    addError(node.line, node.column,
+                             "Tuple destructuring arity mismatch: expected " +
+                             nevaarize::formatDecimal(static_cast<int64_t>(rhs.args.size())) +
+                             " variable(s), got " +
+                             nevaarize::formatDecimal(static_cast<int64_t>(node.paramNames.size())),
+                             "type.arityMismatch");
+                } else {
+                    for (size_t i = 0; i < node.paramNames.size(); ++i) {
+                        bindVar(node.paramNames[i], rhs.args[i]);
+                    }
+                }
+            } else if (rhs.kind == TypeKind::ARRAY && rhs.args.size() == 1) {
+                for (const auto& name : node.paramNames) {
+                    bindVar(name, rhs.args[0]);
+                }
+            } else {
+                for (const auto& name : node.paramNames) {
+                    bindVar(name, makeType(TypeKind::ANY));
+                }
+            }
+            return;
+        }
 
         case NodeType::BLOCK:
             pushScope();
@@ -348,6 +496,7 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
         case NodeType::VAR_ASSIGN: {
             if (node.hasTypeAnnotations) {
                 validateTypeExpr(node.declaredType, node.line, node.column);
+                checkLiteralRange(ast, node.left, node.declaredType);
                 TypeExpr rhs = inferExpr(ast, node.left, &node.declaredType);
                 if (!isAssignable(node.declaredType, rhs)) {
                     addError(node.line, node.column,
@@ -434,12 +583,20 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
 
         case NodeType::RETURN_STMT: {
             if (node.left == INVALID_NODE) {
-                if (currentHasExplicitReturn && currentExpectedReturn.kind != TypeKind::ANY) {
+                if (currentHasExplicitReturn &&
+                    currentExpectedReturn.kind != TypeKind::ANY &&
+                    currentExpectedReturn.kind != TypeKind::VOID) {
                     addError(node.line, node.column,
                              "Missing return value for expected type '" +
                              currentExpectedReturn.toString() + "'",
                              "type.returnMismatch");
                 }
+                return;
+            }
+            if (currentHasExplicitReturn && currentExpectedReturn.kind == TypeKind::VOID) {
+                addError(node.line, node.column,
+                         "Void function cannot return a value",
+                         "type.voidReturnValue");
                 return;
             }
             TypeExpr retType = inferExpr(ast, node.left,
@@ -457,11 +614,26 @@ void TypeChecker::checkNode(const AST& ast, NodeIndex idx) {
             return;
         }
 
-        case NodeType::IF_STMT:
+        case NodeType::IF_STMT: {
             inferExpr(ast, node.left, nullptr);
+            std::string narrowVar = extractNonNullNarrowVar(ast, node.left);
+            if (!narrowVar.empty()) {
+                TypeExpr existing = lookupVar(narrowVar);
+                if (existing.nullable) {
+                    pushScope();
+                    TypeExpr narrowed = existing;
+                    narrowed.nullable = false;
+                    bindVar(narrowVar, narrowed);
+                    checkNode(ast, node.right);
+                    popScope();
+                    if (node.extra != INVALID_NODE) checkNode(ast, node.extra);
+                    return;
+                }
+            }
             checkNode(ast, node.right);
             if (node.extra != INVALID_NODE) checkNode(ast, node.extra);
             return;
+        }
 
         case NodeType::WHILE_STMT:
             inferExpr(ast, node.left, nullptr);
@@ -516,6 +688,9 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
         case NodeType::LITERAL_NIL: return makeType(TypeKind::ANY);
 
         case NodeType::IDENTIFIER: {
+            if (node.name == "nil") {
+                return makeType(TypeKind::NIL);
+            }
             TypeExpr vt = lookupVar(node.name);
             if (vt.isSpecified()) return vt;
             auto fit = functions.find(node.name);
@@ -592,8 +767,8 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 case BinaryOp::ADD:
                     if (lhs.kind == TypeKind::ANY || rhs.kind == TypeKind::ANY) return makeType(TypeKind::ANY);
                     if (lhs.kind == TypeKind::STRING && rhs.kind == TypeKind::STRING) return makeType(TypeKind::STRING);
-                    if (lhs.kind == TypeKind::INT && rhs.kind == TypeKind::INT) return makeType(TypeKind::INT);
-                    if (isNumeric(lhs.kind) && isNumeric(rhs.kind)) return makeType(TypeKind::FLOAT);
+                    if (isIntKind(lhs.kind) && isIntKind(rhs.kind)) return makeType(lhs.kind == rhs.kind ? lhs.kind : TypeKind::INT);
+                    if (isNumeric(lhs.kind) && isNumeric(rhs.kind)) return makeType((lhs.kind == TypeKind::F32 && rhs.kind == TypeKind::F32) ? TypeKind::F32 : TypeKind::FLOAT);
                     if (inTypedFunction) {
                         addError(node.line, node.column,
                                  "Operator '+' cannot be applied to '" + lhs.toString() +
@@ -606,8 +781,8 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
                 case BinaryOp::DIV:
                 case BinaryOp::MOD:
                     if (lhs.kind == TypeKind::ANY || rhs.kind == TypeKind::ANY) return makeType(TypeKind::ANY);
-                    if (lhs.kind == TypeKind::INT && rhs.kind == TypeKind::INT) return makeType(TypeKind::INT);
-                    if (isNumeric(lhs.kind) && isNumeric(rhs.kind)) return makeType(TypeKind::FLOAT);
+                    if (isIntKind(lhs.kind) && isIntKind(rhs.kind)) return makeType(lhs.kind == rhs.kind ? lhs.kind : TypeKind::INT);
+                    if (isNumeric(lhs.kind) && isNumeric(rhs.kind)) return makeType((lhs.kind == TypeKind::F32 && rhs.kind == TypeKind::F32) ? TypeKind::F32 : TypeKind::FLOAT);
                     if (inTypedFunction) {
                         addError(node.line, node.column,
                                  "Arithmetic operator requires numeric operands, got '" +
@@ -620,6 +795,28 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
         }
 
         case NodeType::ARRAY_LITERAL: {
+            if (expectedHint && expectedHint->kind == TypeKind::TUPLE) {
+                if (node.children.size() != expectedHint->args.size()) {
+                    addError(node.line, node.column,
+                             "Tuple literal arity mismatch: expected " +
+                             nevaarize::formatDecimal(static_cast<int64_t>(expectedHint->args.size())) +
+                             ", got " +
+                             nevaarize::formatDecimal(static_cast<int64_t>(node.children.size())),
+                             "type.arityMismatch");
+                    return *expectedHint;
+                }
+                for (size_t i = 0; i < node.children.size(); ++i) {
+                    TypeExpr et = inferExpr(ast, node.children[i], &expectedHint->args[i]);
+                    if (!isAssignable(expectedHint->args[i], et)) {
+                        addError(node.line, node.column,
+                                 "Tuple element " + nevaarize::formatDecimal(static_cast<int64_t>(i + 1)) +
+                                 " mismatch: expected '" + expectedHint->args[i].toString() +
+                                 "', got '" + et.toString() + "'",
+                                 "type.collectionElementMismatch");
+                    }
+                }
+                return *expectedHint;
+            }
             if (node.children.empty()) {
                 if (expectedHint && expectedHint->kind == TypeKind::ARRAY) {
                     return *expectedHint;
@@ -719,6 +916,23 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
         }
 
         case NodeType::MEMBER_ACCESS: {
+            if (node.left != INVALID_NODE && node.left < ast.size() &&
+                ast.get(node.left).type == NodeType::IDENTIFIER) {
+                const std::string& rname = ast.get(node.left).name;
+                auto eit = enums.find(rname);
+                if (eit != enums.end()) {
+                    auto vit = eit->second.variants.find(node.name);
+                    if (vit == eit->second.variants.end()) {
+                        addError(node.line, node.column,
+                                 "Enum '" + rname + "' has no variant '" + node.name + "'",
+                                 "type.unknownVariant");
+                    }
+                    TypeExpr et;
+                    et.kind = TypeKind::ENUM;
+                    et.name = rname;
+                    return et;
+                }
+            }
             TypeExpr obj = inferExpr(ast, node.left, nullptr);
             if (obj.kind == TypeKind::STRUCT) {
                 auto sit = structs.find(obj.name);
@@ -739,7 +953,83 @@ TypeExpr TypeChecker::inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* e
         case NodeType::CALL: {
             if (node.left == INVALID_NODE || node.left >= ast.size()) return makeType(TypeKind::ANY);
             const ASTNode& callee = ast.get(node.left);
+            if (callee.type == NodeType::MEMBER_ACCESS && callee.left != INVALID_NODE && callee.left < ast.size()) {
+                const ASTNode& recv = ast.get(callee.left);
+                if (recv.type == NodeType::IDENTIFIER) {
+                    auto eit = enums.find(recv.name);
+                    if (eit != enums.end()) {
+                        auto vit = eit->second.variants.find(callee.name);
+                        if (vit == eit->second.variants.end()) {
+                            addError(node.line, node.column,
+                                     "Enum '" + recv.name + "' has no variant '" + callee.name + "'",
+                                     "type.unknownVariant");
+                        } else {
+                            const EnumVariantSig& vsig = vit->second;
+                            if (node.children.size() != vsig.fieldTypes.size()) {
+                                addError(node.line, node.column,
+                                         "Enum variant '" + recv.name + "." + callee.name + "' expects " +
+                                         nevaarize::formatDecimal(static_cast<int64_t>(vsig.fieldTypes.size())) +
+                                         " argument(s), got " +
+                                         nevaarize::formatDecimal(static_cast<int64_t>(node.children.size())),
+                                         "type.arityMismatch");
+                            } else {
+                                for (size_t i = 0; i < node.children.size(); ++i) {
+                                    TypeExpr at = inferExpr(ast, node.children[i], &vsig.fieldTypes[i]);
+                                    if (!isAssignable(vsig.fieldTypes[i], at)) {
+                                        addError(node.line, node.column,
+                                                 "Enum variant '" + recv.name + "." + callee.name + "' field '" +
+                                                 vsig.fieldNames[i] + "' expects '" + vsig.fieldTypes[i].toString() +
+                                                 "', got '" + at.toString() + "'",
+                                                 "type.argMismatch");
+                                    }
+                                }
+                            }
+                        }
+                        TypeExpr et;
+                        et.kind = TypeKind::ENUM;
+                        et.name = recv.name;
+                        return et;
+                    }
+                }
+                TypeExpr recvType = inferExpr(ast, callee.left, nullptr);
+                if (recvType.kind == TypeKind::RESULT && recvType.args.size() == 2) {
+                    if (callee.name == "isOk") return makeType(TypeKind::BOOL);
+                    if (callee.name == "value") return recvType.args[0];
+                    if (callee.name == "error") return recvType.args[1];
+                }
+            }
             if (callee.type == NodeType::IDENTIFIER) {
+                // G006 result<T, E> constructors
+                if (callee.name == "ok") {
+                    TypeExpr okVal = node.children.empty()
+                                         ? makeType(TypeKind::ANY)
+                                         : inferExpr(ast, node.children[0],
+                                                     (expectedHint && expectedHint->kind == TypeKind::RESULT && expectedHint->args.size() == 2)
+                                                         ? &expectedHint->args[0]
+                                                         : nullptr);
+                    TypeExpr rt;
+                    rt.kind = TypeKind::RESULT;
+                    rt.args.push_back(okVal);
+                    rt.args.push_back((expectedHint && expectedHint->kind == TypeKind::RESULT && expectedHint->args.size() == 2)
+                                          ? expectedHint->args[1]
+                                          : makeType(TypeKind::ANY));
+                    return rt;
+                }
+                if (callee.name == "err") {
+                    TypeExpr errVal = node.children.empty()
+                                          ? makeType(TypeKind::ANY)
+                                          : inferExpr(ast, node.children[0],
+                                                      (expectedHint && expectedHint->kind == TypeKind::RESULT && expectedHint->args.size() == 2)
+                                                          ? &expectedHint->args[1]
+                                                          : nullptr);
+                    TypeExpr rt;
+                    rt.kind = TypeKind::RESULT;
+                    rt.args.push_back((expectedHint && expectedHint->kind == TypeKind::RESULT && expectedHint->args.size() == 2)
+                                          ? expectedHint->args[0]
+                                          : makeType(TypeKind::ANY));
+                    rt.args.push_back(errVal);
+                    return rt;
+                }
                 // Built-ins
                 if (callee.name == "int") return makeType(TypeKind::INT);
                 if (callee.name == "float") return makeType(TypeKind::FLOAT);

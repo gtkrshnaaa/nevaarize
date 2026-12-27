@@ -592,14 +592,30 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
         case NodeType::VAR_ASSIGN: {
             Value val = evaluateExpression(ast, node.left, env);
             if (node.hasTypeAnnotations && node.declaredType.isSpecified() &&
-                node.declaredType.kind != TypeKind::ANY && node.declaredType.kind != TypeKind::UNKNOWN) {
+                node.declaredType.kind != TypeKind::ANY && node.declaredType.kind != TypeKind::UNKNOWN &&
+                !node.declaredType.nullable && node.declaredType.kind != TypeKind::VOID) {
                 bool ok = true;
                 switch (node.declaredType.kind) {
-                    case TypeKind::INT: ok = (val.type == ValueType::INT); break;
-                    case TypeKind::FLOAT: ok = (val.type == ValueType::FLOAT || val.type == ValueType::INT); break;
+                    case TypeKind::INT:
+                    case TypeKind::I32:
+                    case TypeKind::U32:
+                    case TypeKind::U64:
+                    case TypeKind::BYTE:
+                        ok = (val.type == ValueType::INT);
+                        break;
+                    case TypeKind::FLOAT:
+                    case TypeKind::F32:
+                        ok = (val.type == ValueType::FLOAT || val.type == ValueType::INT);
+                        break;
                     case TypeKind::BOOL: ok = (val.type == ValueType::BOOL); break;
                     case TypeKind::STRING: ok = (val.type == ValueType::STRING); break;
-                    case TypeKind::ARRAY: ok = (val.type == ValueType::ARRAY); break;
+                    case TypeKind::NIL: ok = (val.type == ValueType::NIL); break;
+                    case TypeKind::ARRAY:
+                    case TypeKind::RESULT:
+                    case TypeKind::TUPLE:
+                    case TypeKind::ENUM:
+                        ok = (val.type == ValueType::ARRAY);
+                        break;
                     case TypeKind::MAP: ok = (val.type == ValueType::MAP); break;
                     case TypeKind::TASK: ok = true; break; // eval-oracle executes async eagerly
                     case TypeKind::FUNC: ok = (val.type == ValueType::FUNCTION); break;

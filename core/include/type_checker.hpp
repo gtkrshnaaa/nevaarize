@@ -55,8 +55,20 @@ private:
         std::unordered_map<std::string, TypeExpr> fieldTypes;
     };
 
+    struct EnumVariantSig {
+        std::string name;
+        std::vector<std::string> fieldNames;
+        std::vector<TypeExpr> fieldTypes;
+    };
+
+    struct EnumSig {
+        std::string name;
+        std::unordered_map<std::string, EnumVariantSig> variants;
+    };
+
     std::unordered_map<std::string, FuncSig> functions;
     std::unordered_map<std::string, StructSig> structs;
+    std::unordered_map<std::string, EnumSig> enums;
     std::vector<std::unordered_map<std::string, TypeExpr>> scopes;
     std::vector<TypeDiagnostic> diagnostics;
 
@@ -79,6 +91,8 @@ private:
     void checkNode(const AST& ast, NodeIndex idx);
     void checkFunction(const AST& ast, const ASTNode& node);
     void checkBlock(const AST& ast, NodeIndex blockIdx);
+    void checkLiteralRange(const AST& ast, NodeIndex exprIdx, const TypeExpr& target);
+    std::string extractNonNullNarrowVar(const AST& ast, NodeIndex condIdx) const;
     TypeExpr inferExpr(const AST& ast, NodeIndex idx, const TypeExpr* expectedHint = nullptr);
 };
 

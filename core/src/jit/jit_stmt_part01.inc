@@ -201,12 +201,15 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     // Compile the value (returns pair: valueReg, typeReg)
     JITValue val = compileExpr(ast, node.left);
 
-    // G005 Phase 3: checked runtime boundary on typed bindings receiving dynamic/any values.
+    // G005/G006 Phase 3: checked runtime boundary on typed bindings receiving dynamic/any values.
     if (node.hasTypeAnnotations && node.declaredType.isSpecified() &&
-        node.declaredType.kind != TypeKind::ANY && node.declaredType.kind != TypeKind::UNKNOWN) {
+        node.declaredType.kind != TypeKind::ANY && node.declaredType.kind != TypeKind::UNKNOWN &&
+        !node.declaredType.nullable && node.declaredType.kind != TypeKind::VOID &&
+        node.declaredType.kind != TypeKind::RESULT && node.declaredType.kind != TypeKind::TUPLE &&
+        node.declaredType.kind != TypeKind::ENUM) {
         bool provenSafe =
-            (node.declaredType.kind == TypeKind::INT && isStaticInt(ast, node.left)) ||
-            (node.declaredType.kind == TypeKind::FLOAT &&
+            (node.declaredType.isIntegerKind() && isStaticInt(ast, node.left)) ||
+            (node.declaredType.isFloatKind() &&
              (isStaticFloat(ast, node.left) || isStaticInt(ast, node.left))) ||
             (node.declaredType.kind == TypeKind::STRUCT && node.left != INVALID_NODE &&
              ast.get(node.left).type == NodeType::CALL &&
@@ -257,9 +260,9 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
     bool wasKnownInt = knownIntVars.count(node.name) > 0;
     bool rhsStaticInt = isStaticInt(ast, node.left);
     bool rhsStaticFloat = isStaticFloat(ast, node.left);
-    // G005 Phase 4: propagate proven static/boundary-checked types into JIT fast-path sets.
-    if (node.hasTypeAnnotations && node.declaredType.isSpecified()) {
-        if (node.declaredType.kind == TypeKind::INT) {
+    // G005/G006 Phase 4: propagate proven static/boundary-checked types into JIT fast-path sets.
+    if (node.hasTypeAnnotations && node.declaredType.isSpecified() && !node.declaredType.nullable) {
+        if (node.declaredType.isIntegerKind()) {
             rhsStaticInt = true;
             rhsStaticFloat = false;
         }
