@@ -17,12 +17,17 @@ Primary contracts: [Runtime Contract](./runtime-contract.md), [Dependency Policy
 
 ## 2. No Syntax Changes
 
-The Nevaarize language surface is frozen.
+The legacy dynamic language surface defined through G004 is frozen.
 
-- Syntax, grammar, keywords, lexical rules, statement forms, expression forms, and import syntax must not change.
-- Syntax extensions, grammar removals, keyword additions, and alternate spellings are forbidden.
-- New capabilities must fit the existing language. A feature that requires a syntax or grammar change must be rejected instead of altering the language.
+- Existing syntax, grammar, keywords, lexical rules, statement forms, expression forms, and import syntax must not change.
+- Existing dynamic programs must retain identical parse trees and runtime semantics.
+- Syntax removals, grammar removals, keyword additions, alternate spellings, and breaking syntax changes are forbidden.
+- New capabilities must fit the existing language. Owner-approved additive annotations that preserve every existing program are permitted only when registered as an explicit goal and recorded here.
+- The optional static typed annotations registered under G005 are the sole approved exception. They are opt-in, add no keywords, use only dedicated type positions, remove no forms, and change no existing program behavior.
+- Any further syntax or grammar addition requires explicit owner approval recorded here.
 - This rule applies equally to the JIT compiler, reference evaluator, validator, formatter, language server, and documentation examples.
+
+The optional static typed mode is an owner-approved in-path improvement planned since the initial Nevaarize syntax design. The language intentionally began with dynamic types so the engine could stabilize first. With that stability established through G004, the same path advances with opt-in typed annotations. This is an additive upgrade, not a replacement or breaking change: it introduces no keywords, removes no forms, and preserves identical parse trees and behavior for every existing dynamic program.
 
 Primary contracts: [Runtime Contract](./runtime-contract.md), [Grammar and Syntax Specification](../spec/grammar-syntax.md), and [Contributing Guide](../../CONTRIBUTING.md).
 
@@ -68,7 +73,7 @@ Every change to compiler, runtime, standard library, tooling, documentation, or 
 | Principle | Required evidence |
 |:---|:---|
 | Linux x86-64 only | Linux x86-64-v2 build and target checks pass |
-| No syntax changes | Existing grammar and syntax specification remain unchanged |
+| No syntax changes | Existing dynamic grammar and syntax specification remain unchanged; only owner-approved G005 additive typed annotations may extend type positions without altering legacy parse trees or semantics |
 | Highest speed and lowest resource use | Checksum parity, benchmark gates, and resource measurements remain valid |
 | Zero external dependencies | Source policy, guard self-tests, and binary linkage audits pass |
 | Current C++ standard | Toolchain gate enforces the current `-std=c++26` requirement and later upgrades pass full verification |
