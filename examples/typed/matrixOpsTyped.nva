@@ -1,0 +1,20 @@
+struct Vec2 {
+    x: float,
+    y: float
+}
+
+function vecAdd(a: Vec2, b: Vec2): Vec2 {
+    return Vec2(a.x + b.x, a.y + b.y)
+}
+
+function trace2x2(rows: array<array<float>>): float {
+    return rows[0][0] + rows[1][1]
+}
+
+v1: Vec2 = Vec2(1.25, 2.5)
+v2: Vec2 = Vec2(3.75, 4.5)
+v3: Vec2 = vecAdd(v1, v2)
+mat: array<array<float>> = [[10.0, 2.0], [3.0, 20.0]]
+
+print("vec:", v3.x, v3.y)
+print("trace:", trace2x2(mat))

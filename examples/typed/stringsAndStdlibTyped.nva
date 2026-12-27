@@ -1,0 +1,23 @@
+import stdlib math as m
+import stdlib string as s
+
+function formatMetric(label: string, value: float): string {
+    rounded: float = m.Round(value)
+    return s.toUpperCase(label) + "=" + str(int(rounded))
+}
+
+function clampScore(score: int, low: int, high: int): int {
+    if (score < low) {
+        return low
+    }
+    if (score > high) {
+        return high
+    }
+    return score
+}
+
+raw: int = 108
+clamped: int = clampScore(raw, 0, 100)
+metric: string = formatMetric("latency", 12.7)
+print("clamped:", clamped)
+print("metric:", metric)

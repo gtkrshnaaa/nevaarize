@@ -1,0 +1,40 @@
+function fib(n: int): int {
+    if (n <= 1) {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+function binarySearch(arr: array<int>, size: int, target: int): int {
+    low: int = 0
+    high: int = size - 1
+    while (low <= high) {
+        mid: int = low + (high - low) / 2
+        val: int = arr[mid]
+        if (val == target) {
+            return mid
+} elif (val < target) {
+            low = mid + 1
+} else {
+            high = mid - 1
+        }
+    }
+    return -1
+}
+
+function prefixSum(arr: array<int>): int {
+    total: int = 0
+    for (item in arr) {
+        total = total + item
+    }
+    return total
+}
+
+sorted: array<int> = [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]
+idx: int = binarySearch(sorted, 10, 23)
+total: int = prefixSum(sorted)
+f15: int = fib(15)
+
+print("fib15:", f15)
+print("search23:", idx)
+print("prefixSum:", total)

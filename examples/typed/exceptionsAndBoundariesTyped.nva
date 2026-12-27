@@ -1,0 +1,25 @@
+function legacyCompute(flag) {
+    if (flag) {
+        return 42
+    }
+    return "unexpected"
+}
+
+function safeAddOne(raw: any): int {
+    checked: int = raw
+    return checked + 1
+}
+
+okVal: any = legacyCompute(true)
+badVal: any = legacyCompute(false)
+passed: int = safeAddOne(okVal)
+caught: int = 0
+
+try {
+    shouldFail: int = safeAddOne(badVal)
+    print(shouldFail)
+} catch (err) {
+    caught = 1
+} finally {
+    print("passed:", passed, "caught:", caught)
+}

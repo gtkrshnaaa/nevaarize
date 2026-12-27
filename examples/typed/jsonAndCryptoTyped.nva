@@ -1,0 +1,19 @@
+import stdlib json as js
+import stdlib crypto as cr
+
+function digestLabel(payload: string): string {
+    hashed: any = cr.SHA256Hex(payload)
+    out: string = hashed
+    return out
+}
+
+function readMode(raw: string): string {
+    parsed: any = js.ParseJSONString(raw)
+    encoded: any = js.Stringify(parsed)
+    text: string = encoded
+    return text
+}
+
+sample: string = "{\"mode\":\"typed\",\"version\":1}"
+print("json:", readMode(sample))
+print("sha256Len:", len(digestLabel("nevaarize")))
