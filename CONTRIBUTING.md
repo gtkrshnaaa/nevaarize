@@ -29,6 +29,7 @@ The repository follows these engineering rules:
 - **No syntax changes by default**: language syntax and grammar remain stable unless explicitly approved.
 - **Task-driven workflow**: all tracked changes belong to a local task in `tasks/` with `tasks/CURRENT.md` locked. Keep one cohesive task per feature or fix and commit atomically with task references.
 - **Verification evidence**: every fix needs concrete test or command evidence. Mock theater, tautological assertions, and mocking the unit under test are forbidden.
+- **Permanent regression lock (mandatory)**: every real bug fixed MUST add a permanent `<NNN>-<slug>.nva` + `<NNN>-<slug>.expected` regression test under [`tests/regressions/`](tests/regressions/README.md) with `Regression`/`Fix`/`Root cause` header comments and pass 3-way parity (`JIT` == `--jit-no-opt` == `--eval-oracle`) before closing the task or merging.
 - **Documentation**: all source comments, documentation, tests, and commit messages use English with no emojis and no em dashes. Keep README, `docs/`, embedded terminal docs, and the GitHub Wiki synchronized.
 - **Sandbox testing**: run builds, tests, fuzzers, sanitizers, and benchmarks through `./scripts/test.sh` so containers are capped at 50 percent of currently free host CPU and RAM.
 
@@ -41,6 +42,7 @@ The repository follows these engineering rules:
 ./scripts/test.sh docs
 ./scripts/test.sh hygiene
 ./scripts/test.sh validator
+python3 tests/regressions/run_regressions.py
 ./scripts/test.sh verify
 ```
 
@@ -52,6 +54,7 @@ The exact command table and full gate matrix are in the [Testing and Verificatio
 - [ ] The change stays within the zero-dependency C++26 and Linux x86-64-v2 policy.
 - [ ] Language syntax and grammar are unchanged unless explicitly approved.
 - [ ] Relevant tests are added or updated with real assertions and execution evidence.
+- [ ] For every bug fix, a permanent regression test (`<NNN>-<slug>.nva` + `.expected`) is added under `tests/regressions/` and passes `run_regressions.py`.
 - [ ] Relevant documentation and wiki pages are updated.
 - [ ] All authored text is English with no emojis and no em dashes.
 - [ ] The full verification pipeline or the relevant sandbox gates pass.

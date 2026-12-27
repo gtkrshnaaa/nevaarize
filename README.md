@@ -147,6 +147,9 @@ All builds, tests, fuzzers, sanitizers, and benchmarks should run through `scrip
 ```bash
 # Cross-check optimized JIT, no-opt JIT, and reference evaluator
 ./scripts/test.sh run --verify-jit tests/golden/01_arithmetic_and_promotion.nva
+
+# Permanent regression suite (mandatory: every bug fix adds a new case under tests/regressions/)
+python3 tests/regressions/run_regressions.py
 ```
 
 Docker Compose alternatives are available in `docker-compose.yml`:
