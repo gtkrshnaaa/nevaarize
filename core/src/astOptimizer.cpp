@@ -159,7 +159,9 @@ size_t foldNode(AST& ast, NodeIndex idx) {
 
 size_t AstOptimizer::optimize(AST& ast) {
     if (ast.size() == 0) return 0;
-    return foldNode(ast, ast.root());
+    size_t folded = foldNode(ast, ast.root());
+    folded += applyLoopInvariantCodeMotion(ast);
+    return folded;
 }
 
 } // namespace nevaarize

@@ -30,3 +30,4 @@ Every real bug fixed in Nevaarize MUST gain a permanent regression test in this 
 | 003 | `003-math-inline-sse-edge-cases.nva` | `c5a294a` / task-249 | Inline SSE2/SSE4.1 lowering for `Sqrt`/`Abs`/`Floor`/`Ceil`/`Trunc` parity on int, float, negative, zero, and NaN |
 | 004 | `004-baremetal-eventfd-uintmax-guard.nva` | `f3f3a39` | `BaremetalRuntime::eventfdCreate` silently truncated `initial > UINT_MAX` instead of rejecting |
 | 005 | `005-math-arsenal-richardson-brent-fft.nva` | `c5a294a` / task-249 | Richardson Simpson `Integrate`, Brent inverse quadratic `Root`, `IsPrime`, bit ops, and radix-2 `Fft`/`Ifft` round-trip |
+| 006 | `006-licm-purity-and-zero-iter-guard.nva` | G010 / task-251 | Safe LICM hoists pure invariant calls/expressions with zero-iteration guard and mutation safety |

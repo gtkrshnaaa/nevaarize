@@ -1,0 +1,44 @@
+// Regression: 006 - LICM purity, mutation safety, and zero-iteration guard
+// Fix: G010 / task-251
+// Root cause: Ensure LICM never speculatively evaluates on 0-iteration loops and never hoists mutated variables.
+
+struct Pair { x, y }
+
+function dotPair(a, b) {
+    return a.x * b.x + a.y * b.y
+}
+
+function main(): void {
+    p = Pair(2.0, 3.0)
+    q = Pair(4.0, 5.0)
+    acc = 0.0
+    i = 0
+    while (i < 100) {
+        acc = acc + dotPair(p, q)
+        i = i + 1
+    }
+    print(acc)
+
+    // Zero-iteration loop must never evaluate hoisted member access on nil.
+    bad = nil
+    z = 0
+    k = 0
+    while (k < 0) {
+        z = z + dotPair(bad, q)
+        k = k + 1
+    }
+    print(z)
+
+    // Mutated variable must not be hoisted.
+    m = 1
+    s = 0
+    j = 0
+    while (j < 5) {
+        m = m + 1
+        s = s + m * 10
+        j = j + 1
+    }
+    print(s)
+}
+
+main()

@@ -10,6 +10,8 @@ public:
     static size_t optimize(AST& ast);
 };
 
+size_t applyLoopInvariantCodeMotion(AST& ast);
+
 } // namespace nevaarize
 
 #endif // NEVAARIZE_AST_OPTIMIZER_HPP
