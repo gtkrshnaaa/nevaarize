@@ -175,6 +175,9 @@ private:
     struct FuncInfo {
         NodeIndex bodyIndex = INVALID_NODE;
         std::vector<std::string> paramNames;
+        std::vector<TypeExpr> paramTypes;
+        TypeExpr returnType;
+        bool isTyped = false;
         size_t compiledOffset = 0;
         bool isCompiled = false;
         bool isAsync = false;

@@ -207,7 +207,12 @@ void JIT::compileAssignment(const AST& ast, NodeIndex idx) {
         bool provenSafe =
             (node.declaredType.kind == TypeKind::INT && isStaticInt(ast, node.left)) ||
             (node.declaredType.kind == TypeKind::FLOAT &&
-             (isStaticFloat(ast, node.left) || isStaticInt(ast, node.left)));
+             (isStaticFloat(ast, node.left) || isStaticInt(ast, node.left))) ||
+            (node.declaredType.kind == TypeKind::STRUCT && node.left != INVALID_NODE &&
+             ast.get(node.left).type == NodeType::CALL &&
+             ast.get(node.left).left != INVALID_NODE &&
+             ast.get(ast.get(node.left).left).type == NodeType::IDENTIFIER &&
+             ast.get(ast.get(node.left).left).name == node.declaredType.name);
         if (!provenSafe && val.typeReg != X64Reg::RSP) {
             int32_t savedValSlot = allocateStackSlot();
             int32_t savedTypeSlot = allocateStackSlot();

@@ -3,6 +3,7 @@ bool JIT::isStaticIntFunction(const std::string& funcName, std::unordered_set<st
     if (fnIt == userFunctions.end()) return false;
     const FuncInfo& info = fnIt->second;
     if (info.isAsync || info.sourceAST == nullptr || info.bodyIndex == INVALID_NODE) return false;
+    if (info.isTyped && info.returnType.kind == TypeKind::INT) return true;
     if (visiting.count(funcName)) return false;
     const AST& astRef = *info.sourceAST;
     std::vector<std::string> allowed(info.paramNames.begin(), info.paramNames.end());
@@ -182,6 +183,18 @@ void JIT::compileStandaloneFunction(const std::string& funcName) {
     knownMapVars.clear();
     knownFloatVars.clear();
     knownStringVars.clear();
+    // G005 Phase 4: seed typed parameter guarantees into JIT fast-path tracking sets.
+    if (info.isTyped && info.paramTypes.size() == info.paramNames.size()) {
+        for (size_t i = 0; i < info.paramNames.size(); ++i) {
+            switch (info.paramTypes[i].kind) {
+                case TypeKind::INT: knownIntVars.insert(info.paramNames[i]); break;
+                case TypeKind::ARRAY: knownArrayVars.insert(info.paramNames[i]); break;
+                case TypeKind::MAP: knownMapVars.insert(info.paramNames[i]); break;
+                case TypeKind::STRING: knownStringVars.insert(info.paramNames[i]); break;
+                default: break;
+            }
+        }
+    }
     inlineArrays.clear();
     activeFinallyBlocks.clear();
     loopStack.clear();

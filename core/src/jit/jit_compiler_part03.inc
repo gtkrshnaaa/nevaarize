@@ -657,6 +657,9 @@ void JIT::compileFuncDecl(const AST& ast, NodeIndex idx, bool isAsync) {
     FuncInfo info;
     info.bodyIndex = node.left;
     info.paramNames = node.paramNames;
+    info.paramTypes = node.paramTypes;
+    info.returnType = node.declaredType;
+    info.isTyped = node.hasTypeAnnotations;
     info.compiledOffset = 0;
     info.isCompiled = false;
     info.isAsync = isAsync;

@@ -1,0 +1,206 @@
+{
+  "int_sum": {
+    "expected": "12499997500000",
+    "rows": [
+      {
+        "lang": "zig",
+        "ms": 2.14,
+        "rss_kb": 384,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
+        "lang": "rust",
+        "ms": 2.71,
+        "rss_kb": 2048,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
+        "lang": "nevaarize-typed",
+        "ms": 3.45,
+        "rss_kb": 2064,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
+        "lang": "c",
+        "ms": 4.01,
+        "rss_kb": 1664,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
+        "lang": "cpp",
+        "ms": 4.8,
+        "rss_kb": 1664,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
+        "lang": "go",
+        "ms": 6.0,
+        "rss_kb": 1920,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
+        "lang": "nevaarize-dynamic",
+        "ms": 9.73,
+        "rss_kb": 2064,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
+        "lang": "luajit",
+        "ms": 10.16,
+        "rss_kb": 2816,
+        "checksum": "12499997500000",
+        "ok": true
+      },
+      {
+        "lang": "node",
+        "ms": 132.97,
+        "rss_kb": 66236,
+        "checksum": "12499997500000",
+        "ok": true
+      }
+    ]
+  },
+  "fib_rec": {
+    "expected": "2178309",
+    "rows": [
+      {
+        "lang": "c",
+        "ms": 5.98,
+        "rss_kb": 1664,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
+        "lang": "cpp",
+        "ms": 6.71,
+        "rss_kb": 1664,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
+        "lang": "zig",
+        "ms": 8.46,
+        "rss_kb": 384,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
+        "lang": "rust",
+        "ms": 10.22,
+        "rss_kb": 2048,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
+        "lang": "go",
+        "ms": 18.02,
+        "rss_kb": 1920,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
+        "lang": "luajit",
+        "ms": 31.25,
+        "rss_kb": 2944,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
+        "lang": "nevaarize-typed",
+        "ms": 40.6,
+        "rss_kb": 2064,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
+        "lang": "nevaarize-dynamic",
+        "ms": 55.67,
+        "rss_kb": 2064,
+        "checksum": "2178309",
+        "ok": true
+      },
+      {
+        "lang": "node",
+        "ms": 167.77,
+        "rss_kb": 65084,
+        "checksum": "2178309",
+        "ok": true
+      }
+    ]
+  },
+  "struct_dot": {
+    "expected": "14500000.0",
+    "rows": [
+      {
+        "lang": "zig",
+        "ms": 2.86,
+        "rss_kb": 384,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "c",
+        "ms": 3.61,
+        "rss_kb": 1792,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "luajit",
+        "ms": 4.01,
+        "rss_kb": 2944,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "cpp",
+        "ms": 4.15,
+        "rss_kb": 1664,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "go",
+        "ms": 4.33,
+        "rss_kb": 2048,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "rust",
+        "ms": 5.42,
+        "rss_kb": 2304,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "nevaarize-typed",
+        "ms": 26.13,
+        "rss_kb": 2064,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "nevaarize-dynamic",
+        "ms": 27.1,
+        "rss_kb": 2064,
+        "checksum": "14500000.0",
+        "ok": true
+      },
+      {
+        "lang": "node",
+        "ms": 136.56,
+        "rss_kb": 67256,
+        "checksum": "14500000.0",
+        "ok": true
+      }
+    ]
+  }
+}

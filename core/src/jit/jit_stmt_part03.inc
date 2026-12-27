@@ -162,6 +162,9 @@
                     FuncInfo info;
                     info.bodyIndex = child.left;
                     info.paramNames = child.paramNames;
+                    info.paramTypes = child.paramTypes;
+                    info.returnType = child.declaredType;
+                    info.isTyped = child.hasTypeAnnotations;
                     info.isCompiled = false;
                     info.isAsync = (child.type == NodeType::ASYNC_FUNC_DECL);
                     info.queued = false;
