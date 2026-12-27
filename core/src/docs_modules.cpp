@@ -676,6 +676,7 @@ Methods:
 - Case/trim: toUpperCase, toLowerCase, trim
 - Search/slice: split, splitJoin, replace, substring, contains, indexOf,
   startsWith, endsWith, length, byteLength, join, repeat
+- Formatting/templates: format(pattern, argsArray), template(text, valuesMap)
 - Bytes/code points: charAt, charCodeAt, codePointCount, codePointAt,
   fromCodePoint, isValidUtf8
 - Zero-copy views: viewRoot(text), viewSlice(handle, start, length),
@@ -686,9 +687,9 @@ one view does not invalidate sibling views.
 
 Registered method names (case-insensitive):
 bytelength charat charcodeat codepointat codepointcount contains endswith
-fromcodepoint indexof isvalidutf8 join length repeat replace split splitjoin
-startswith substring tolowercase touppercase trim viewactivecount viewbyteat
-viewfree viewlength viewroot viewslice viewtostring
+format fromcodepoint indexof isvalidutf8 join length repeat replace split
+splitjoin startswith substring template tolowercase touppercase trim
+viewactivecount viewbyteat viewfree viewlength viewroot viewslice viewtostring
 
 Example:
   import stdlib string as str
@@ -765,17 +766,22 @@ Methods:
 - File handles: fileOpen(path, mode) (0 read, 1 write/truncate, 2 append,
   3 read/write), fileRead(handle, count), fileWrite(handle, data),
   fileSeek(handle, offset, whence), fileClose, fileFlush, fileSize(path)
-- Filesystem: fileExists, isDir, isFile, listDir, mkdir, mkdirAll, remove,
-  removeAll, rename, cwd, chdir
-- Environment/args: env/getEnv, setEnv, args/argv, pid
+- Filesystem: fileExists/exists, isDir, isFile, listDir, mkdir, mkdirAll, remove,
+  removeAll, rename, copy, move, tempDir, tempFile(prefix), readLines(path),
+  writeAtomic(path, content), walk(root), glob(pattern), cwd, chdir
+- Paths: join(base, child), dirname, basename, ext, normalize, abs
+- Environment/args: env/getEnv, setEnv, args/argv, parseArgs(argsArray), pid
 - Process/signals: waitsignal(timeoutMs) installs SIGINT/SIGTERM/SIGHUP handlers
-  and waits; runProcess(program, argsArray, input, timeoutMs) returns map with
-  exitCode, timedOut, stdout, stderr; exit(code) terminates process with code&0xFF
+  and waits; runProcess(program, argsArray, input, timeoutMs) and
+  capture(program, argsArray, timeoutMs) return map with exitCode, timedOut,
+  stdout, stderr; exit(code) terminates process with code&0xFF
 
 Registered method names (case-insensitive):
-args argv chdir cwd env exit fileclose fileexists fileflush fileopen fileread
-fileseek filesize filewrite getenv isdir isfile listdir mkdir mkdirall pid
-remove removeall rename runprocess setenv waitsignal
+abs args argv basename capture chdir copy cwd dirname env exists exit ext
+fileclose fileexists fileflush fileopen fileread fileseek filesize filewrite
+getenv glob isdir isfile join listdir mkdir mkdirall move normalize parseargs
+pid readlines remove removeall rename runprocess setenv tempdir tempfile
+waitsignal walk writeatomic
 
 Example:
   import stdlib system as sys

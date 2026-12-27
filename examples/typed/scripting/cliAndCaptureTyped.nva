@@ -1,0 +1,15 @@
+import stdlib string as str
+import stdlib system as sys
+
+function runCheck(cmd: string): string {
+    res = sys.capture("/bin/sh", ["-c", cmd], 2000)
+    return str.format("exit={} out={}", [res["exitCode"], res["stdout"]])
+}
+
+function main(): void {
+    parsed = sys.parseArgs(["--verbose", "--target=linux", "build"])
+    print(str.format("pos={} target={}", [parsed["positionals"][0], parsed["flags"]["target"]]))
+    print(runCheck("printf ready"))
+}
+
+main()

@@ -1,0 +1,23 @@
+import stdlib system as sys
+
+function inspectTempFile(prefix: string, body: string): int {
+    path = sys.tempFile(prefix)
+    written = sys.writeAtomic(path, body)
+    lines = sys.readLines(path)
+    lineCount = len(lines)
+    removed = sys.remove(path)
+    if (written == 1 && removed == 1) {
+        return lineCount
+    }
+    return -1
+}
+
+function main(): void {
+    joined = sys.normalize(sys.join("/tmp/nvaDemo", "sub/../config.ini"))
+    print(sys.dirname(joined))
+    print(sys.basename(joined))
+    print(sys.ext(joined))
+    print(inspectTempFile("nvademo", "alpha\nbeta\ngamma"))
+}
+
+main()

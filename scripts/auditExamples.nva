@@ -1,0 +1,50 @@
+import stdlib string as str
+import stdlib system as sys
+
+function countMainEntry(lines: array<string>): int {
+    i = 0
+    while (i < len(lines)) {
+        t = str.trim(lines[i])
+        if (t == "main()") {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+function main(): void {
+    parsed = sys.parseArgs(sys.args())
+    if (parsed["help"]) {
+        print("Usage: nevaarize scripts/auditExamples.nva [--dir=examples/typed/catalog]")
+        return
+    }
+    targetDir = "examples/typed/catalog"
+    flags = parsed["flags"]
+    if (flags["dir"]) {
+        targetDir = flags["dir"]
+    }
+    pattern = sys.join(targetDir, "**/*.nva")
+    files = sys.glob(pattern)
+    totalLines = 0
+    withMain = 0
+    i = 0
+    while (i < len(files)) {
+        lines = sys.readLines(files[i])
+        totalLines = totalLines + len(lines)
+        withMain = withMain + countMainEntry(lines)
+        i = i + 1
+    }
+    report = str.template("[AUDIT] dir={{dir}} files={{files}} withMain={{withMain}} totalLines={{lines}}", {
+        "dir": targetDir,
+        "files": len(files),
+        "withMain": withMain,
+        "lines": totalLines
+    })
+    print(report)
+    if (len(files) == 0 || withMain != len(files)) {
+        sys.exit(1)
+    }
+}
+
+main()

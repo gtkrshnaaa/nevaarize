@@ -1,4 +1,5 @@
 #include "jit_internal.hpp"
+#include "string.hpp"
 #include "local_time.hpp"
 #include "ascii_ctype.hpp"
 #include "random_seed.hpp"

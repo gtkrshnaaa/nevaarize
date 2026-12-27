@@ -1,0 +1,17 @@
+import stdlib string as str
+
+function renderServiceConfig(name: string, port: int): string {
+    tmpl = "service={{name}}\nport={{port}}\nmode={{mode}}"
+    return str.template(tmpl, {"name": name, "port": port, "mode": "production"})
+}
+
+function formatSummary(label: string, count: int): string {
+    return str.format("[{}] processed {} items", [label, count])
+}
+
+function main(): void {
+    print(renderServiceConfig("nevaarizeApi", 8080))
+    print(formatSummary("OK", 42))
+}
+
+main()
