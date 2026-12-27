@@ -644,6 +644,20 @@ COMPLETE EXAMPLE
 
   result = await doubleValue(21)
   print("result:", result)
+
+OPTIONAL STATIC TYPED MODE (G005)
+---------------------------------
+Nevaarize also supports opt-in lowercase type annotations in type positions
+without adding keywords or altering legacy dynamic code:
+  count: int = 0
+  grid: array<array<int>> = [[1, 2], [3, 4]]
+  scores: map<string, int> = {"alice": 92}
+  struct Point { x: float, y: float }
+  function add(a: int, b: int): int { return a + b }
+  async function work(n: int): int { return n * 2 }
+  job: task<int> = work(21)
+  value: int = await job
+See 'nevaarize docs types' and examples/typed/ (10 verified examples).
 )NVA_DOC";
 }
 

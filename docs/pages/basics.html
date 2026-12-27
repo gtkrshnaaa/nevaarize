@@ -247,6 +247,24 @@ print("")</code></pre>
 <pre data-lang="bash"><code>./bin/nevaarize -grammar script.nva
 nevaarize docs language</code></pre>
 </div>
+                <section class="typed-mode-section">
+                    <h2>Optional Static Typed Mode (G005)</h2>
+                    <p>Nevaarize supports opt-in lowercase type annotations in type positions without adding keywords or changing legacy dynamic code. Supported types are <code>int</code>, <code>float</code>, <code>bool</code>, <code>string</code>, <code>any</code>, <code>array&lt;T&gt;</code>, <code>map&lt;K, V&gt;</code>, <code>task&lt;T&gt;</code>, struct names, and <code>(T1, T2) -&gt; R</code>.</p>
+                    <pre><code>struct Point {
+    x: float,
+    y: float
+}
+
+function dot(a: Point, b: Point): float {
+    return a.x * b.x + a.y * b.y
+}
+
+grid: array&lt;array&lt;int&gt;&gt; = [[1, 2], [3, 4]]
+emptyNums: array&lt;int&gt; = []
+raw: any = 42
+checked: int = raw</code></pre>
+                    <p>When a function or struct carries any annotation, every parameter or field must be typed (use <code>any</code> for dynamic holes). Runtime boundaries validate dynamic values entering typed bindings and fail closed consistently across JIT, no-opt JIT, and the reference evaluator.</p>
+                </section>
                 <nav class="page-nav">
                     <a href="quickstart.html" class="page-nav-link">
                         <div>

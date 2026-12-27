@@ -458,3 +458,42 @@ print("result:", result, "elapsedNs:", elapsedNs)
 pending = processTask(tasks[1])
 a.free(pending)
 ```
+
+## Optional Static Typed Mode (G005)
+
+Nevaarize supports additive, opt-in lowercase type annotations in dedicated type positions without adding keywords or altering dynamic programs:
+
+- **Scalar & dynamic types**: `int`, `float`, `bool`, `string`, `any`
+- **Generic built-ins**: `array<T>`, `map<K, V>`, `task<T>` (nested `>>` splitting supported)
+- **Struct & function types**: `PascalCase` struct names and `(T1, T2) -> R`
+
+```nva
+struct Point {
+    x: float,
+    y: float
+}
+
+function dot(a: Point, b: Point): float {
+    return a.x * b.x + a.y * b.y
+}
+
+function acceptAny(raw: any): int {
+    checked: int = raw
+    return checked + 1
+}
+
+grid: array<array<int>> = [[1, 2], [3, 4]]
+emptyNums: array<int> = []
+scores: map<string, int> = {"alice": 92}
+p: Point = Point(3.0, 4.0)
+print(dot(p, p), grid[1][0], len(emptyNums), scores["alice"], acceptAny(41))
+```
+
+Rules:
+- Dynamic mode remains the default when no annotation is present.
+- Adding any annotation to a function requires all parameters to carry types (use `any` for dynamic holes). Return types may be annotated or inferred when all return paths agree.
+- Adding any annotation to a struct requires all fields to carry types.
+- Empty collection literals (`[]` and `{}`) require annotation context.
+- Type checking runs consistently across `-grammar`, CLI execution, and `nevaarize lsp`.
+- Checked runtime boundaries (`any -> T`) fail closed with catchable exceptions identically across optimized JIT, no-opt JIT, and `--eval-oracle`.
+- See `examples/typed/` for 10 verified programs covering scalars, structs, nested collections, algorithms, async tasks, stdlib, JSON/crypto, exceptions, and matrix operations.

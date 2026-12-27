@@ -289,6 +289,7 @@ The repository verification matrix includes:
 - **Golden, negative, and torture suites**: 24 checks across release, stress-GC, ASan/LSan, and UBSan binaries.
 - **Terminal docs suite**: 68 checks for index/list/aliases/topics/modules/search/all/help/error paths, canonical docs loading, embedded fallbacks, and method coverage.
 - **Language hygiene suite**: 3 checks scanning every repository text file for non-English Indonesian prose markers, em dash characters, and emoji-like code points, with temporary-fixture detection self-tests; run through `./scripts/test.sh hygiene`, `docs`, `all`, and full verification.
+- **Optional static typed mode suite (G005)**: 46 core checks (`1288/1288` legacy equivalence, typed examples, positive/negative syntax & type rules, runtime boundary parity, LSP diagnostics), 6 torture checks, and 3 paired dynamic-vs-typed benchmark overlay checks; run through `./scripts/test.sh typed`.
 - **Installer suite**: 31 checks covering real source archive extraction, release build, atomic install, clean progress-bar output, bounded failure logs, version and smoke execution, cleanup, error paths, and install documentation inside the Docker sandbox.
 - **Algorithm backlog audit**: 5 checks covering the reconciled 245-case inventory, completed checkboxes, target existence under `examples/richcodesample/`, zero-pending todo status, documentation hygiene, and clean release execution of all 245 targets with exit 0 and zero `[FAIL]` output.
 - **Capability and process sandbox suite**: 9 checks across JIT, no-opt JIT, and evaluator modes covering monotonic capability masks, startup mask enforcement, per-job masks, external executable opt-in denial, environment scrubbing, explicit environment overrides, `no_new_privs`, rlimits, file-descriptor closure, and subprocess cleanup.
@@ -334,6 +335,7 @@ Nevaarize ships with **1,266 verified `.nva` example programs**. See `examples/v
 | `examples/modules/` | 6 | Multi-file local import system |
 | `examples/richcodesample/` | 1219 | Broad algorithm, systems, and language samples |
 | `examples/stdlibtest/` | 4 | CSV, JSON, string, and Claw stdlib tests |
+| `examples/typed/` | 10 | Opt-in static typed examples (G005): scalars, structs, collections, async, algorithms, stdlib, JSON/crypto, exceptions, matrices |
 | `examples/*.nva` | 12 | Standalone basics, async, maps, exceptions, SIMD, and concurrency samples |
 | **Total** | **1266** | Full corpus verified across release, stress-GC, ASan/LSan, and UBSan |
 

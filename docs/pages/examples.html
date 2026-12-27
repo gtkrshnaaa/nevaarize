@@ -268,6 +268,22 @@ print(sorted)</code></pre>
 nevaarize docs testing
 nevaarize docs module json</code></pre>
 </div>
+                <section class="typed-examples-section">
+                    <h2>Static Typed Examples (G005)</h2>
+                    <p>Ten verified opt-in static typed examples live under <code>examples/typed/</code> and pass <code>-grammar</code>, <code>fmt --check</code>, and <code>--verify-jit</code>:</p>
+                    <ul>
+                        <li><code>examples/typed/basicsTyped.nva</code> - scalars, return inference, nested arrays, maps, and <code>any</code> boundary</li>
+                        <li><code>examples/typed/structsAndCollections.nva</code> - typed structs and functions</li>
+                        <li><code>examples/typed/asyncTyped.nva</code> - typed <code>async function</code> and <code>task&lt;int&gt;</code></li>
+                        <li><code>examples/typed/numericBenchTyped.nva</code> - tight <code>int</code> and <code>float</code> numeric loops</li>
+                        <li><code>examples/typed/algorithmsTyped.nva</code> - recursion, binary search, and prefix sum</li>
+                        <li><code>examples/typed/collectionsTyped.nva</code> - nested <code>array&lt;array&lt;int&gt;&gt;</code> and <code>map&lt;string, array&lt;int&gt;&gt;</code></li>
+                        <li><code>examples/typed/stringsAndStdlibTyped.nva</code> - <code>math</code> and <code>string</code> stdlib integration</li>
+                        <li><code>examples/typed/jsonAndCryptoTyped.nva</code> - <code>json</code> and <code>crypto</code> with checked <code>any</code> unboxing</li>
+                        <li><code>examples/typed/exceptionsAndBoundariesTyped.nva</code> - <code>try/catch/finally</code> over failing runtime boundaries</li>
+                        <li><code>examples/typed/matrixOpsTyped.nva</code> - typed <code>Vec2</code> and 2D <code>array&lt;array&lt;float&gt;&gt;</code> trace</li>
+                    </ul>
+                </section>
                 <nav class="page-nav">
                     <a href="ai.html" class="page-nav-link">
                         <div>
