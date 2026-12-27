@@ -127,22 +127,22 @@ No new keywords are introduced. Type names are contextual names recognized only 
 
 ### Phase 1: Type Syntax, AST, Parser, and Compatibility Guard
 
-- [ ] Add type AST nodes and dedicated type parsing contexts for declaration bindings, parameters, return types, struct fields, and generic arguments.
-- [ ] Keep expression parsing and all legacy token meanings unchanged.
-- [ ] Support lowercase built-ins, `array<T>`, `map<K, V>`, `task<T>`, struct type names, and nested generics including `>>` splitting in type context.
-- [ ] Add function type syntax `(T1, T2) -> R` behind the same type-position parser.
-- [ ] Reject annotations in invalid positions, duplicate annotations, unknown types, malformed generics, and reserved or conflicting type names with precise diagnostics.
-- [ ] Ensure formatter handles typed declarations idempotently and preserves legacy formatting behavior.
-- [ ] Prove the legacy corpus produces identical parse trees before and after the grammar extension.
-- [ ] Add positive and negative parser fixtures for every grammar production.
+- [x] Add type AST nodes and dedicated type parsing contexts for declaration bindings, parameters, return types, struct fields, and generic arguments.
+- [x] Keep expression parsing and all legacy token meanings unchanged.
+- [x] Support lowercase built-ins, `array<T>`, `map<K, V>`, `task<T>`, struct type names, and nested generics including `>>` splitting in type context.
+- [x] Add function type syntax `(T1, T2) -> R` behind the same type-position parser.
+- [x] Reject annotations in invalid positions, duplicate annotations, unknown types, malformed generics, and reserved or conflicting type names with precise diagnostics.
+- [x] Ensure formatter handles typed declarations idempotently and preserves legacy formatting behavior.
+- [x] Prove the legacy corpus produces identical parse trees before and after the grammar extension.
+- [x] Add positive and negative parser fixtures for every grammar production.
 
 ### Phase 2: Static Type Checker and Tooling Diagnostics
 
-- [ ] Implement typed-mode activation rules and all-or-nothing typed signatures with explicit `any`.
-- [ ] Implement local and return type inference, assignment checking, and typed struct field checking.
-- [ ] Implement expression typing consistent with existing dynamic semantics, including numeric promotion rules derived from the actual runtime rather than assumptions.
-- [ ] Implement typed collection literal checking, empty-collection context rules, indexing, size operations, map operations, and struct construction.
-- [ ] Implement `async` result typing and `await` typing.
+- [x] Implement typed-mode activation rules and all-or-nothing typed signatures with explicit `any`.
+- [x] Implement local and return type inference, assignment checking, and typed struct field checking.
+- [x] Implement expression typing consistent with existing dynamic semantics, including numeric promotion rules derived from the actual runtime rather than assumptions.
+- [x] Implement typed collection literal checking, empty-collection context rules, indexing, size operations, map operations, and struct construction.
+- [x] Implement `async` result typing and `await` typing.
 - [ ] Implement module import signature loading so typed functions and structs are checked across local imports and stdlib calls.
 - [ ] Integrate the checker with the static validator, JIT front end, reference evaluator contract, formatter validation, and LSP diagnostics.
 - [ ] Add LSP completion, hover, signature help, and semantic tokens for lowercase type names and typed signatures.
@@ -238,3 +238,4 @@ The eventual achieved goal must record:
 
 - 2026-12-27T03:05:16+00:00: goal created and registered in planned status with the owner decision, compatibility audit, accepted lowercase typed syntax, implementation phases, completion criteria, retained boundaries, and planned task map.
 - 2026-12-27T04:26:00+00:00: Phase 0 baseline recorded at G004 closure `0e62746` and v0.3.0 tag `bc5dcc2`; legacy parse-equivalence baseline snapshot captured across `1288` `.nva` files at `tests/typed/legacy_parse_baseline.json` (task 225).
+- 2026-12-27T04:43:00+00:00: Phases 1 and 2 core landed and verified (task 226, commit `73d2cbc`): contextual `TypeExpr` AST, type-position parser with `>>` splitting and function types, `TypeChecker` wired into validator/CLI/LSP, `examples/typed/`, `typed` suite `44/44` (`1288/1288` legacy files identical), `validator` `43/43`, `lsp` `11+14+13`, `hygiene` `3/3`, `invariants` green, and `performance` `4/4` (startup RSS `1152 KB` vs `1168 KB` G004 baseline). Remaining for full G005 closure: Phase 3 typed runtime boundaries/container metadata, Phase 4 unboxed typed IR/JIT fast paths, Phase 6 fuzz/torture + full 101-round benchmark matrix rerun, and Phase 7 final `verify` + closure.
