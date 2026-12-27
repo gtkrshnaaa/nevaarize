@@ -607,8 +607,10 @@ void Evaluator::executeStatement(const AST& ast, NodeIndex idx, const std::share
                     default: break;
                 }
                 if (!ok) {
-                    throw std::runtime_error("Runtime type boundary violation: expected '" +
-                                             node.declaredType.toString() + "'");
+                    throw ThrownValueSignal(
+                        Value::fromString("Runtime type boundary violation: expected '" +
+                                          node.declaredType.toString() + "'"),
+                        formatTrace());
                 }
             }
             if (env == context.globalEnv) {
