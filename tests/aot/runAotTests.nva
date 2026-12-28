@@ -189,8 +189,13 @@ function main(): void {
     sys.writeAtomic(s26, "import stdlib string as s\nfunction main(): void {\n    parts = s.split(\"one,two,three\", \",\")\n    print(parts.size())\n    print(parts[0])\n    print(parts[2])\n}\nmain()\n")
     checkTrueAot(bin, s26, o26, "string_split_freestanding", "3\none\nthree")
 
+    s27 = sys.join(workDir, "simd.nva")
+    o27 = sys.join(workDir, "simd")
+    sys.writeAtomic(s27, "import stdlib simd as simd\nfunction main(): void {\n    print(simd.level() >= 1)\n    print(simd.VectorDot([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]))\n    print(simd.Sum([1.5, 2.5, 4.0]))\n}\nmain()\n")
+    checkTrueAot(bin, s27, o27, "simd_cpuid_and_vector_dot", "1\n32.0\n8.0")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 26/26")
+    print("[SUMMARY] G011 true AOT suite: 27/27")
 }
 
 main()

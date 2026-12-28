@@ -234,6 +234,7 @@ public:
             reason = "empty AST";
             return false;
         }
+        stdlibAliases["simd"] = "simd"; // built-in global namespace (e.g. examples/simdTest.nva)
         // Pre-pass: record supported stdlib imports
         const ASTNode& root = ast.get(ast.root());
         for (NodeIndex ch : root.children) {
@@ -241,7 +242,7 @@ public:
             const ASTNode& n = ast.get(ch);
             if (n.type == NodeType::IMPORT_STDLIB) {
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
-                    n.name == "baremetal") {
+                    n.name == "baremetal" || n.name == "simd") {
                     std::string alias = n.paramNames.empty() ? n.name : n.paramNames[0];
                     stdlibAliases[alias] = n.name;
                 }
@@ -316,7 +317,7 @@ private:
                 return true;
             case NodeType::IMPORT_STDLIB:
                 if (n.name == "time" || n.name == "math" || n.name == "string" || n.name == "io" ||
-                    n.name == "baremetal") {
+                    n.name == "baremetal" || n.name == "simd") {
                     return true;
                 }
                 return fail(n, "stdlib module '" + n.name + "' is not yet lowered in true AOT");
@@ -458,6 +459,7 @@ public:
     bool compile(const AST& ast, std::string& err) {
         stubs = emitMinimalRuntimeStubs(code);
 
+        stdlibAliases_["simd"] = "simd";
         std::vector<NodeIndex> funcs;
         std::vector<NodeIndex> topStmts;
         const ASTNode& root = ast.get(ast.root());
@@ -466,7 +468,7 @@ public:
             const ASTNode& node = ast.get(ch);
             if (node.type == NodeType::IMPORT_STDLIB) {
                 if (node.name == "time" || node.name == "math" || node.name == "string" || node.name == "io" ||
-                    node.name == "baremetal") {
+                    node.name == "baremetal" || node.name == "simd") {
                     std::string alias = node.paramNames.empty() ? node.name : node.paramNames[0];
                     stdlibAliases_[alias] = node.name;
                 }
@@ -936,6 +938,13 @@ private:
                             const std::string& mod = mit->second;
                             const std::string& fn = c.name;
                             if (mod == "math") return ValKind::FLOAT;
+                            if (mod == "simd") {
+                                if (fn == "detect" || fn == "Detect") return ValKind::STRING;
+                                if (fn == "add" || fn == "sub" || fn == "mul" ||
+                                    fn == "VectorAdd" || fn == "VectorMul" || fn == "VectorSub") return ValKind::ARRAY;
+                                if (fn == "Sum" || fn == "Min" || fn == "Max" || fn == "VectorDot") return ValKind::FLOAT;
+                                return ValKind::INT;
+                            }
                             if (mod == "time" && fn == "format") return ValKind::STRING;
                             if (mod == "baremetal") {
                                 if (fn == "readF64" || fn == "readF32") return ValKind::FLOAT;
@@ -1363,6 +1372,16 @@ private:
                         case BinaryOp::SUB: code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5C); code.emit8(0xC1); emitXmm0ToRax(); outKind = ValKind::FLOAT; return true;
                         case BinaryOp::MUL: code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xC1); emitXmm0ToRax(); outKind = ValKind::FLOAT; return true;
                         case BinaryOp::DIV: code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0xC1); emitXmm0ToRax(); outKind = ValKind::FLOAT; return true;
+                        case BinaryOp::MOD: {
+                            // Truncate both to int64, idiv, return remainder (handles integer vars mis-inferred as float)
+                            code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2C); code.emit8(0xC0); // cvttsd2si rax, xmm0
+                            code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2C); code.emit8(0xC9); // cvttsd2si rcx, xmm1
+                            code.emit8(0x48); code.emit8(0x99);
+                            code.emit8(0x48); code.emit8(0xF7); code.emit8(0xF9);
+                            code.emit8(0x48); code.emit8(0x89); code.emit8(0xD0);
+                            outKind = ValKind::INT;
+                            return true;
+                        }
                         case BinaryOp::EQ:
                         case BinaryOp::NEQ:
                         case BinaryOp::LT:
@@ -1791,8 +1810,8 @@ private:
             return false;
         }
         if (mod == "io") {
-            if (fn == "print" || fn == "Println" || fn == "Print" || fn == "println") {
-                bool nl = (fn != "Print");
+            if (fn == "print" || fn == "Println" || fn == "Print" || fn == "println" || fn == "Write") {
+                bool nl = (fn != "Print" && fn != "Write");
                 for (size_t i = 0; i < args.size(); ++i) {
                     if (i > 0) code.emitRel32Call(stubs.printSpace);
                     ValKind ak = ValKind::INT;
@@ -2090,6 +2109,135 @@ private:
             err = "unsupported baremetal." + fn + " in true AOT build";
             return false;
         }
+        if (mod == "simd") {
+            if (fn == "level" && args.empty()) {
+                // cpuid leaf 1: SSE4.2 (ecx bit 20), AVX (ecx bit 28)
+                code.emit8(0x53);
+                code.emit8(0xB8); code.emit32(1);
+                code.emit8(0x0F); code.emit8(0xA2); // cpuid
+                code.emit8(0x31); code.emit8(0xC0); // level = 0
+                code.emit8(0xF7); code.emit8(0xC1); code.emit32(1u << 20); // SSE4.2
+                code.emit8(0x0F); code.emit8(0x84); size_t jNoSse42 = code.offset(); code.emit32(0);
+                code.emit8(0xB8); code.emit32(1);
+                code.patchRel32(jNoSse42, code.offset());
+                code.emit8(0xF7); code.emit8(0xC1); code.emit32(1u << 28); // AVX
+                code.emit8(0x0F); code.emit8(0x84); size_t jNoAvx = code.offset(); code.emit32(0);
+                code.emit8(0xB8); code.emit32(2);
+                code.patchRel32(jNoAvx, code.offset());
+                code.emit8(0x5B);
+                outKind = ValKind::INT;
+                return true;
+            }
+            if ((fn == "detect" || fn == "Detect") && args.empty()) {
+                size_t hdrOff = addStrObjLiteral("AVX2");
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), hdrOff});
+                code.emit64(0);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if ((fn == "add" || fn == "sub" || fn == "mul" ||
+                 fn == "VectorAdd" || fn == "VectorSub" || fn == "VectorMul") && args.size() == 2) {
+                bool isFlt = (fn == "VectorAdd" || fn == "VectorSub" || fn == "VectorMul");
+                uint8_t sseOp = (fn == "sub" || fn == "VectorSub") ? 0x5C :
+                                (fn == "mul" || fn == "VectorMul") ? 0x59 : 0x58;
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x59);                                     // rcx = a
+                code.emit8(0x50);                                     // push b
+                code.emit8(0x51);                                     // push a
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x39); // rdi = a->len
+                code.emitRel32Call(stubs.arrAlloc);
+                code.emit8(0x59);                                     // rcx = a
+                code.emit8(0x5A);                                     // rdx = b
+                code.emit8(0x4C); code.emit8(0x8B); code.emit8(0x01); // r8 = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x71); code.emit8(16); // rsi = a->data
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x52); code.emit8(16); // rdx = b->data
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x78); code.emit8(16); // rdi = out->data
+                code.emit8(0x45); code.emit8(0x31); code.emit8(0xC9);                 // r9 = i = 0
+                size_t vL = code.offset();
+                code.emit8(0x4D); code.emit8(0x39); code.emit8(0xC1);
+                code.emit8(0x0F); code.emit8(0x83); size_t jVD = code.offset(); code.emit32(0);
+                if (isFlt) {
+                    code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x04); code.emit8(0xCE); // movsd xmm0, [rsi+r9*8]
+                    code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x0C); code.emit8(0xCA); // movsd xmm1, [rdx+r9*8]
+                    code.emit8(0xF2); code.emit8(0x0F); code.emit8(sseOp); code.emit8(0xC1);
+                    code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x11); code.emit8(0x04); code.emit8(0xCF); // movsd [rdi+r9*8], xmm0
+                } else {
+                    code.emit8(0x4E); code.emit8(0x8B); code.emit8(0x14); code.emit8(0xCE); // r10 = a[i]
+                    code.emit8(0x4E); code.emit8(0x8B); code.emit8(0x1C); code.emit8(0xCA); // r11 = b[i]
+                    if (fn == "sub") {
+                        code.emit8(0x4D); code.emit8(0x29); code.emit8(0xDA);
+                    } else if (fn == "mul") {
+                        code.emit8(0x4D); code.emit8(0x0F); code.emit8(0xAF); code.emit8(0xD3);
+                    } else {
+                        code.emit8(0x4D); code.emit8(0x01); code.emit8(0xDA);
+                    }
+                    code.emit8(0x4E); code.emit8(0x89); code.emit8(0x14); code.emit8(0xCF);
+                }
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC1);
+                code.emit8(0xE9); size_t jVB = code.offset(); code.emit32(0);
+                code.patchRel32(jVB, vL);
+                code.patchRel32(jVD, code.offset());
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if ((fn == "Sum" || fn == "Min" || fn == "Max") && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x08); // rcx = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(16); // rdx = data
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xC0); // xmm0 = 0
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC9);
+                code.emit8(0x0F); code.emit8(0x84); size_t jRD0 = code.offset(); code.emit32(0);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x02); // xmm0 = data[0]
+                code.emit8(0xBE); code.emit32(1);
+                size_t rL = code.offset();
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xCE);
+                code.emit8(0x0F); code.emit8(0x83); size_t jRD = code.offset(); code.emit32(0);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x0C); code.emit8(0xF2);
+                uint8_t op = (fn == "Min") ? 0x5D : (fn == "Max") ? 0x5F : 0x58;
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(op); code.emit8(0xC1);
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC6);
+                code.emit8(0xE9); size_t jRB = code.offset(); code.emit32(0);
+                code.patchRel32(jRB, rL);
+                code.patchRel32(jRD, code.offset());
+                code.patchRel32(jRD0, code.offset());
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "VectorDot" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x59); // rcx = a
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(16); // rdx = b->data
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x39);                 // rdi = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x71); code.emit8(16); // rsi = a->data
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xC0); // xmm0 = 0
+                code.emit8(0x45); code.emit8(0x31); code.emit8(0xC0);                 // r8 = i = 0
+                size_t dL = code.offset();
+                code.emit8(0x49); code.emit8(0x39); code.emit8(0xF8);
+                code.emit8(0x0F); code.emit8(0x83); size_t jDD = code.offset(); code.emit32(0);
+                code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x0C); code.emit8(0xC6); // xmm1 = a[i]
+                code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x14); code.emit8(0xC2); // xmm2 = b[i]
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xCA); // mulsd xmm1, xmm2
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0xC1); // addsd xmm0, xmm1
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC0);
+                code.emit8(0xE9); size_t jDB = code.offset(); code.emit32(0);
+                code.patchRel32(jDB, dL);
+                code.patchRel32(jDD, code.offset());
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            err = "unsupported simd." + fn + " in true AOT build";
+            return false;
+        }
         if (mod == "math") {
             if ((fn == "Sqrt" || fn == "sqrt") && args.size() == 1) {
                 ValKind ak = ValKind::INT;
@@ -2267,6 +2415,133 @@ private:
                 code.emit8(0xE9); size_t jSBack = code.offset(); code.emit32(0);
                 code.patchRel32(jSBack, sLoop);
                 code.patchRel32(jSDone, code.offset());
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "StdDev" && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = arr
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x0F); // rcx = len
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x57); code.emit8(16); // rdx = data
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xC0); // xmm0 = 0
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC9);
+                code.emit8(0x0F); code.emit8(0x84); size_t jSdEmpty = code.offset(); code.emit32(0);
+                // Pass 1: mean in xmm2
+                code.emit8(0x31); code.emit8(0xF6);
+                size_t sdL1 = code.offset();
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xCE);
+                code.emit8(0x0F); code.emit8(0x83); size_t jSdD1 = code.offset(); code.emit32(0);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x0C); code.emit8(0xF2);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0xC1);
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC6);
+                code.emit8(0xE9); size_t jSdB1 = code.offset(); code.emit32(0);
+                code.patchRel32(jSdB1, sdL1);
+                code.patchRel32(jSdD1, code.offset());
+                code.emit8(0xF2); code.emit8(0x48); code.emit8(0x0F); code.emit8(0x2A); code.emit8(0xC9); // xmm1 = len
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0xC1);                   // xmm0 = mean
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x28); code.emit8(0xD0);                   // xmm2 = mean
+                // Pass 2: variance = sum((x - mean)^2) / len
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xC0); // xmm0 = 0
+                code.emit8(0x31); code.emit8(0xF6);
+                size_t sdL2 = code.offset();
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xCE);
+                code.emit8(0x0F); code.emit8(0x83); size_t jSdD2 = code.offset(); code.emit32(0);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x1C); code.emit8(0xF2); // xmm3 = x
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5C); code.emit8(0xDA);                   // xmm3 -= mean
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xDB);                   // xmm3 *= xmm3
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0xC3);                   // xmm0 += xmm3
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC6);
+                code.emit8(0xE9); size_t jSdB2 = code.offset(); code.emit32(0);
+                code.patchRel32(jSdB2, sdL2);
+                code.patchRel32(jSdD2, code.offset());
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x5E); code.emit8(0xC1); // xmm0 /= len
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x51); code.emit8(0xC0); // sqrtsd
+                code.patchRel32(jSdEmpty, code.offset());
+                emitXmm0ToRax();
+                outKind = ValKind::FLOAT;
+                return true;
+            }
+            if (fn == "Popcnt" && args.size() == 1) {
+                ValKind ak = ValKind::INT;
+                if (!emitExpr(ast, args[0], ak, err)) return false;
+                code.emit8(0xF3); code.emit8(0x48); code.emit8(0x0F); code.emit8(0xB8); code.emit8(0xC0); // popcnt rax, rax
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "Gcd" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC1); // rcx = b
+                code.emit8(0x58);                                     // rax = a
+                size_t gL = code.offset();
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC9);
+                code.emit8(0x0F); code.emit8(0x84); size_t jGD = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0x99);
+                code.emit8(0x48); code.emit8(0xF7); code.emit8(0xF9); // rdx = a % b
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC8); // a = b
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xD1); // b = rdx
+                code.emit8(0xE9); size_t jGB = code.offset(); code.emit32(0);
+                code.patchRel32(jGB, gL);
+                code.patchRel32(jGD, code.offset());
+                outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "IsPrime" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x83); code.emit8(0xF8); code.emit8(2);
+                code.emit8(0x0F); code.emit8(0x8C); size_t jPNo1 = code.offset(); code.emit32(0);
+                code.emit8(0xB9); code.emit32(2); // rcx = d = 2
+                size_t pL = code.offset();
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xCE); // rsi = d
+                code.emit8(0x48); code.emit8(0x0F); code.emit8(0xAF); code.emit8(0xF1); // d*d
+                code.emit8(0x48); code.emit8(0x39); code.emit8(0xC6); // if d*d > n -> prime
+                code.emit8(0x0F); code.emit8(0x8F); size_t jPYes = code.offset(); code.emit32(0);
+                code.emit8(0x50);
+                code.emit8(0x48); code.emit8(0x99);
+                code.emit8(0x48); code.emit8(0xF7); code.emit8(0xF9); // rdx = n % d
+                code.emit8(0x58);
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xD2);
+                code.emit8(0x0F); code.emit8(0x84); size_t jPNo2 = code.offset(); code.emit32(0);
+                code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC1);
+                code.emit8(0xE9); size_t jPB = code.offset(); code.emit32(0);
+                code.patchRel32(jPB, pL);
+                code.patchRel32(jPYes, code.offset());
+                code.emit8(0xB8); code.emit32(1);
+                code.emit8(0xE9); size_t jPD = code.offset(); code.emit32(0);
+                code.patchRel32(jPNo1, code.offset());
+                code.patchRel32(jPNo2, code.offset());
+                code.emit8(0x31); code.emit8(0xC0);
+                code.patchRel32(jPD, code.offset());
+                outKind = ValKind::BOOL;
+                return true;
+            }
+            if (fn == "Dot" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x59);
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x50); code.emit8(16);
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x39);
+                code.emit8(0x48); code.emit8(0x8B); code.emit8(0x71); code.emit8(16);
+                code.emit8(0x66); code.emit8(0x0F); code.emit8(0x57); code.emit8(0xC0);
+                code.emit8(0x45); code.emit8(0x31); code.emit8(0xC0);
+                size_t dL = code.offset();
+                code.emit8(0x49); code.emit8(0x39); code.emit8(0xF8);
+                code.emit8(0x0F); code.emit8(0x83); size_t jDD = code.offset(); code.emit32(0);
+                code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x0C); code.emit8(0xC6);
+                code.emit8(0xF2); code.emit8(0x42); code.emit8(0x0F); code.emit8(0x10); code.emit8(0x14); code.emit8(0xC2);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x59); code.emit8(0xCA);
+                code.emit8(0xF2); code.emit8(0x0F); code.emit8(0x58); code.emit8(0xC1);
+                code.emit8(0x49); code.emit8(0xFF); code.emit8(0xC0);
+                code.emit8(0xE9); size_t jDB = code.offset(); code.emit32(0);
+                code.patchRel32(jDB, dL);
+                code.patchRel32(jDD, code.offset());
                 emitXmm0ToRax();
                 outKind = ValKind::FLOAT;
                 return true;

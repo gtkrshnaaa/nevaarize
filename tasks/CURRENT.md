@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 266-g011-wave-k-split-time-format-and-stddev.md
-- ID: 266
+- Task: 267-g011-wave-l-math-simd-system.md
+- ID: 267
 - Status: active
 - Goal: G011
