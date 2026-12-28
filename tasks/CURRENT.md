@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 275-g011-wave-t-http-harness-claw.md
-- ID: 275
+- Task: 276-g012-phase1-tagged-runtime-and-gc.md
+- ID: 276
 - Status: done
-- Goal: G011
+- Goal: G012

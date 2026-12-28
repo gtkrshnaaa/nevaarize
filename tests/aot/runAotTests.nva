@@ -234,8 +234,13 @@ function main(): void {
     sys.writeAtomic(s35, "import stdlib harness as h\nfunction main(): void {\n    h.writeLine(\"ready\")\n    h.sessionOpen(\"s1\")\n    print(h.sessionCount(), h.bytesWritten())\n    h.sessionClose(\"s1\")\n    print(h.sessionCount())\n}\nmain()\n")
     checkTrueAot(bin, s35, o35, "harness_io_and_counters", "ready\n1 6\n0")
 
+    s36 = sys.join(workDir, "jsonenv.nva")
+    o36 = sys.join(workDir, "jsonenv")
+    sys.writeAtomic(s36, "import stdlib json as js\nimport stdlib harness as h\nfunction main(): void {\n    print(js.Stringify({\"a\": 1}))\n    print(js.Stringify([10, 20]))\n    print(js.Stringify(\"hi\"))\n    print(js.IsValid(\"\"), js.LastError())\n    print(len(h.env(\"PATH\")) > 0)\n}\nmain()\n")
+    checkTrueAot(bin, s36, o36, "json_stringify_and_envp", "{\"a\": 1}\n[10, 20]\n\"hi\"\n0 JSON error at byte 0: unexpected end of input\n1")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 35/35")
+    print("[SUMMARY] G011/G012 true AOT suite: 36/36")
 }
 
 main()

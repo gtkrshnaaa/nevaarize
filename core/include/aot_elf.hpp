@@ -156,6 +156,10 @@ struct RuntimeStubs {
     size_t aiOneHot = 0;        // rdi=idx, rsi=size -> rax=ArrObj*
     size_t harnessReadLine = 0; // no args -> rax=StrObj* (SYS_read fd 0 until '\n' or EOF)
     size_t harnessWriteLine = 0;// rdi=StrObj* (SYS_write fd 1 + '\n')
+    size_t sysGetEnv = 0;       // rdi=StrObj* name -> rax=StrObj* value (from _start envp)
+    size_t jsonMapStringify = 0;// rdi=MapObj* -> rax=StrObj*
+    size_t jsonArrStringify = 0;// rdi=ArrObj* -> rax=StrObj*
+    size_t floatToStr = 0;      // xmm0=double -> rax=StrObj*
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);

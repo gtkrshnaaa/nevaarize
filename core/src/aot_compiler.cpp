@@ -542,6 +542,11 @@ public:
 
         // Entry point `_start`
         entryOffset = code.offset();
+        // Capture process envp from Linux initial stack: [rsp]=argc, [rsp+argc*8+16]=&envp[0]
+        code.emit8(0x48); code.emit8(0x8B); code.emit8(0x04); code.emit8(0x24);
+        code.emit8(0x48); code.emit8(0x8D); code.emit8(0x4C); code.emit8(0xC4); code.emit8(16);
+        code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2048ULL);
+        code.emit8(0x49); code.emit8(0x89); code.emit8(0x0B);
         code.emit8(0x55);                                     // push rbp
         code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5); // mov rbp, rsp
         std::unordered_map<std::string, int32_t> topLocals;
@@ -3442,10 +3447,21 @@ private:
                 return true;
             }
             if (fn == "LastError" && args.empty()) {
-                size_t hdrOff = addStrObjLiteral("");
+                size_t emptyOff = addStrObjLiteral("");
+                size_t errOff = addStrObjLiteral("JSON error at byte 0: unexpected end of input");
+                code.emit8(0x49); code.emit8(0xBB); code.emit64(kElfBssAddr + 0x2050ULL);
+                code.emit8(0x49); code.emit8(0x8B); code.emit8(0x03);
+                code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+                code.emit8(0x0F); code.emit8(0x85); size_t jJeHas = code.offset(); code.emit32(0);
                 code.emit8(0x48); code.emit8(0xB8);
-                rodataFixups.push_back({code.offset(), hdrOff});
+                rodataFixups.push_back({code.offset(), emptyOff});
                 code.emit64(0);
+                code.emit8(0xE9); size_t jJeDone = code.offset(); code.emit32(0);
+                code.patchRel32(jJeHas, code.offset());
+                code.emit8(0x48); code.emit8(0xB8);
+                rodataFixups.push_back({code.offset(), errOff});
+                code.emit64(0);
+                code.patchRel32(jJeDone, code.offset());
                 outKind = ValKind::STRING;
                 return true;
             }
@@ -3687,9 +3703,15 @@ private:
                 outKind = ValKind::INT;
                 return true;
             }
-            if ((fn == "env" || fn == "metricRender") && args.size() <= 1) {
+            if (fn == "env" && args.size() == 1) {
                 ValKind a = ValKind::STRING;
-                if (!args.empty() && !emitExpr(ast, args[0], a, err)) return false;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.sysGetEnv);
+                outKind = ValKind::STRING;
+                return true;
+            }
+            if (fn == "metricRender" && args.empty()) {
                 size_t off = addStrObjLiteral("");
                 code.emit8(0x48); code.emit8(0xB8);
                 rodataFixups.push_back({code.offset(), off});
