@@ -2004,6 +2004,215 @@ RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code) {
     code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
     code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(64);
     code.emit8(0x5D); code.emit8(0xC3);
+
+    // sysParseArgs(rdi=argsArr) -> rax=MapObj* {"positionals": arr, "flags": map}
+    stubs.sysParseArgs = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56); code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x53);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = argsArr
+    code.emit8(0x31); code.emit8(0xFF);
+    code.emitRel32Call(stubs.arrAlloc);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = positionals
+    code.emitRel32Call(stubs.mapAlloc);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6); // r14 = flags
+    code.emit8(0x31); code.emit8(0xDB);                   // rbx = i = 0
+    size_t paL = code.offset();
+    code.emit8(0x49); code.emit8(0x3B); code.emit8(0x1C); code.emit8(0x24);
+    code.emit8(0x0F); code.emit8(0x83); size_t jPaD = code.offset(); code.emit32(0);
+    // arg = argsArr->data[i] -> r15
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x44); code.emit8(0x24); code.emit8(16);
+    code.emit8(0x4E); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0xD8);
+    // Starts with "--"?
+    code.emit8(0x49); code.emit8(0x83); code.emit8(0x7F); code.emit8(8); code.emit8(2);
+    code.emit8(0x0F); code.emit8(0x82); size_t jPaPos = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x07);
+    code.emit8(0x66); code.emit8(0x81); code.emit8(0x38); code.emit8('-'); code.emit8('-');
+    code.emit8(0x0F); code.emit8(0x85); size_t jPaPos2 = code.offset(); code.emit32(0);
+    // stripped = strSubstr(arg, 2, arg->len)
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emit8(0xBE); code.emit32(2);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x57); code.emit8(8);
+    code.emitRel32Call(stubs.strSubstr);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7); // r15 = stripped
+    // eqIdx = strIndexOf(stripped, "=")
+    emitHeapConstStr("=", 1);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emitRel32Call(stubs.strIndexOf);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x88); size_t jPaBool = code.offset(); code.emit32(0);
+    code.emit8(0x50); // push eqIdx
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emit8(0x31); code.emit8(0xF6);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2);
+    code.emitRel32Call(stubs.strSubstr); // key
+    code.emit8(0x59); // pop eqIdx
+    code.emit8(0x50); // push key
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x71); code.emit8(1); // eqIdx + 1
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x57); code.emit8(8);
+    code.emitRel32Call(stubs.strSubstr); // val
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = val
+    code.emit8(0x5E);                                     // rsi = key
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7); // rdi = flags
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    code.emit8(0xE9); size_t jPaNext1 = code.offset(); code.emit32(0);
+    code.patchRel32(jPaBool, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFE);
+    code.emit8(0xBA); code.emit32(1);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    code.emit8(0xE9); size_t jPaNext2 = code.offset(); code.emit32(0);
+    code.patchRel32(jPaPos, code.offset());
+    code.patchRel32(jPaPos2, code.offset());
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFE);
+    code.emitRel32Call(stubs.arrPush);
+    code.patchRel32(jPaNext1, code.offset());
+    code.patchRel32(jPaNext2, code.offset());
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC3);
+    code.emit8(0xE9); size_t jPaB = code.offset(); code.emit32(0);
+    code.patchRel32(jPaB, paL);
+    code.patchRel32(jPaD, code.offset());
+    // Build {"positionals": r13, "flags": r14}
+    code.emitRel32Call(stubs.mapAlloc);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7); // r15 = out map
+    emitHeapConstStr("positionals", 11);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEA);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    emitHeapConstStr("flags", 5);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF2);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF8);
+    code.emit8(0x5B);
+    code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x5D); code.emit8(0xC3);
+
+    // sysCapture(rdi=cmd(StrObj*), rsi=argsArr(ArrObj*)) -> rax=MapObj* {"exitCode","stdout","stderr"}
+    stubs.sysCapture = code.offset();
+    code.emit8(0x55); code.emit8(0x48); code.emit8(0x89); code.emit8(0xE5);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xEC); code.emit8(32);
+    code.emit8(0x41); code.emit8(0x54); code.emit8(0x41); code.emit8(0x55);
+    code.emit8(0x41); code.emit8(0x56); code.emit8(0x41); code.emit8(0x57);
+    code.emit8(0x53);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xFC); // r12 = cmd
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xF5); // r13 = argsArr
+    // Convert cmd -> cstr (r14)
+    code.emitRel32Call(stubs.toCStr);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6); // r14 = ccmd
+    // Allocate argv = (argsArr->len + 2) * 8 bytes -> r15
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x7D); code.emit8(0);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC7); code.emit8(2);
+    code.emit8(0x48); code.emit8(0xC1); code.emit8(0xE7); code.emit8(3);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC7); // r15 = argv
+    code.emit8(0x4D); code.emit8(0x89); code.emit8(0x37); // argv[0] = ccmd
+    code.emit8(0x31); code.emit8(0xDB);
+    size_t caL = code.offset();
+    code.emit8(0x49); code.emit8(0x3B); code.emit8(0x5D); code.emit8(0);
+    code.emit8(0x0F); code.emit8(0x83); size_t jCaD = code.offset(); code.emit32(0);
+    code.emit8(0x49); code.emit8(0x8B); code.emit8(0x45); code.emit8(16);
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x3C); code.emit8(0xD8);
+    code.emitRel32Call(stubs.toCStr);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x44); code.emit8(0xDF); code.emit8(8); // argv[i+1] = carg
+    code.emit8(0x48); code.emit8(0xFF); code.emit8(0xC3);
+    code.emit8(0xE9); size_t jCaB = code.offset(); code.emit32(0);
+    code.patchRel32(jCaB, caL);
+    code.patchRel32(jCaD, code.offset());
+    code.emit8(0x49); code.emit8(0xC7); code.emit8(0x44); code.emit8(0xDF); code.emit8(8); code.emit32(0); // argv[n+1] = NULL
+    // pipe2(&fds at [rbp-8], 0)
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x7D); code.emit8(0xF8);
+    code.emit8(0x31); code.emit8(0xF6);
+    code.emit8(0xB8); code.emit32(293); // SYS_pipe2
+    code.emit8(0x0F); code.emit8(0x05);
+    // fork()
+    code.emit8(0xB8); code.emit32(57); // SYS_fork
+    code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x85); size_t jParent = code.offset(); code.emit32(0);
+    // Child: close(fds[0]), dup2(fds[1], 1), close(fds[1]), execve(ccmd, argv, NULL), exit(127)
+    code.emit8(0x8B); code.emit8(0x7D); code.emit8(0xF8);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x8B); code.emit8(0x7D); code.emit8(0xFC);
+    code.emit8(0xBE); code.emit32(1);
+    code.emit8(0xB8); code.emit32(33); code.emit8(0x0F); code.emit8(0x05); // SYS_dup2
+    code.emit8(0x8B); code.emit8(0x7D); code.emit8(0xFC);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF7);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xFE);
+    code.emit8(0x31); code.emit8(0xD2);
+    code.emit8(0xB8); code.emit32(59); code.emit8(0x0F); code.emit8(0x05); // SYS_execve
+    code.emit8(0xBF); code.emit32(127);
+    code.emit8(0xB8); code.emit32(60); code.emit8(0x0F); code.emit8(0x05);
+    // Parent: save pid in [rbp-16], close(fds[1]), read stdout (up to 64 KB)
+    code.patchRel32(jParent, code.offset());
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0x45); code.emit8(0xF0);
+    code.emit8(0x8B); code.emit8(0x7D); code.emit8(0xFC);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    code.emit8(0xBF); code.emit32(65536 + 16);
+    code.emitRel32Call(stubs.allocBytes);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC4); // r12 = stdout StrObj*
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x70); code.emit8(16);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x34); code.emit8(0x24);
+    code.emit8(0x8B); code.emit8(0x7D); code.emit8(0xF8);
+    code.emit8(0xBA); code.emit32(65536);
+    code.emit8(0x31); code.emit8(0xC0); code.emit8(0x0F); code.emit8(0x05); // SYS_read
+    code.emit8(0x48); code.emit8(0x85); code.emit8(0xC0);
+    code.emit8(0x0F); code.emit8(0x89); size_t jCrOk = code.offset(); code.emit32(0);
+    code.emit8(0x31); code.emit8(0xC0);
+    code.patchRel32(jCrOk, code.offset());
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0x44); code.emit8(0x24); code.emit8(8);
+    code.emit8(0x8B); code.emit8(0x7D); code.emit8(0xF8);
+    code.emit8(0xB8); code.emit32(3); code.emit8(0x0F); code.emit8(0x05);
+    // wait4(pid, &status at [rbp-24], 0, NULL)
+    code.emit8(0x48); code.emit8(0x8B); code.emit8(0x7D); code.emit8(0xF0);
+    code.emit8(0x48); code.emit8(0x8D); code.emit8(0x75); code.emit8(0xE8);
+    code.emit8(0x31); code.emit8(0xD2);
+    code.emit8(0x45); code.emit8(0x31); code.emit8(0xD2);
+    code.emit8(0xB8); code.emit32(61); code.emit8(0x0F); code.emit8(0x05); // SYS_wait4
+    code.emit8(0x8B); code.emit8(0x5D); code.emit8(0xE8);
+    code.emit8(0xC1); code.emit8(0xEB); code.emit8(8);
+    code.emit8(0x81); code.emit8(0xE3); code.emit32(0xFF); // exitCode = (status >> 8) & 0xFF
+    // Build {"exitCode": rbx, "stdout": r12, "stderr": ""}
+    code.emitRel32Call(stubs.mapAlloc);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC5); // r13 = map
+    emitHeapConstStr("exitCode", 8);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xDA);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    emitHeapConstStr("stdout", 6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE2);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    emitHeapConstStr("", 0);
+    code.emit8(0x49); code.emit8(0x89); code.emit8(0xC6);
+    emitHeapConstStr("stderr", 6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xEF);
+    code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xF2);
+    code.emit8(0xB9); code.emit32(1);
+    code.emitRel32Call(stubs.mapSet);
+    code.emit8(0x4C); code.emit8(0x89); code.emit8(0xE8);
+    code.emit8(0x5B);
+    code.emit8(0x41); code.emit8(0x5F); code.emit8(0x41); code.emit8(0x5E);
+    code.emit8(0x41); code.emit8(0x5D); code.emit8(0x41); code.emit8(0x5C);
+    code.emit8(0x48); code.emit8(0x83); code.emit8(0xC4); code.emit8(32);
+    code.emit8(0x5D); code.emit8(0xC3);
     return stubs;
 }
 

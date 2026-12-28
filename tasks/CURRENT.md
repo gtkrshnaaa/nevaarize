@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 271-g011-wave-p-fft-root-and-capture.md
-- ID: 271
-- Status: active
+- Task: 272-g011-wave-q-capture-and-parseargs.md
+- ID: 272
+- Status: done
 - Goal: G011

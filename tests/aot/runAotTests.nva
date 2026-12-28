@@ -214,8 +214,13 @@ function main(): void {
     sys.writeAtomic(s31, "import stdlib math as m\nfunction main(): void {\n    print(m.Root([0.0, 1.0, 2.0, 3.0], [-4.0, -3.0, 0.0, 5.0]))\n    freq = m.Fft([1.0, 2.0, 3.0, 4.0], [0.0, 0.0, 0.0, 0.0])\n    back = m.Ifft(freq[\"re\"], freq[\"im\"])\n    bre = back[\"re\"]\n    print(m.Round(bre[0]), m.Round(bre[3]))\n}\nmain()\n")
     checkTrueAot(bin, s31, o31, "math_root_and_fft_ifft", "2.0\n1.0 4.0")
 
+    s32 = sys.join(workDir, "capture.nva")
+    o32 = sys.join(workDir, "capture")
+    sys.writeAtomic(s32, "import stdlib system as sys\nfunction main(): void {\n    r = sys.capture(\"/bin/sh\", [\"-c\", \"printf ready\"], 2000)\n    print(r[\"exitCode\"], r[\"stdout\"])\n}\nmain()\n")
+    checkTrueAot(bin, s32, o32, "system_capture_fork_execve", "0 ready")
+
     sys.removeAll(workDir)
-    print("[SUMMARY] G011 true AOT suite: 31/31")
+    print("[SUMMARY] G011 true AOT suite: 32/32")
 }
 
 main()

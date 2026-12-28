@@ -138,6 +138,8 @@ struct RuntimeStubs {
     size_t fileUnlink = 0;    // rdi=path(StrObj*) -> rax=1/0
     size_t mathRoot = 0;      // rdi=xs, rsi=ys -> xmm0 (bits in rax)
     size_t mathDft = 0;       // rdi=re, rsi=im, rdx=inverse(0/1) -> rax=MapObj* {"re","im"}
+    size_t sysCapture = 0;    // rdi=cmd, rsi=argsArr -> rax=MapObj* {"exitCode","stdout","stderr"}
+    size_t sysParseArgs = 0;  // rdi=argsArr -> rax=MapObj* {"positionals","flags"}
 };
 
 RuntimeStubs emitMinimalRuntimeStubs(CodeEmit& code);
