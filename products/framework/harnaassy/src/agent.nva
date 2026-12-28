@@ -1,0 +1,16 @@
+struct AgentConfig {
+    name: string,
+    mode: string,
+    maxSteps: int
+}
+
+function createAgent(name: string, mode: string, maxSteps: int): AgentConfig {
+    return AgentConfig(name, mode, maxSteps)
+}
+
+function main(): void {
+    agent: AgentConfig = createAgent("harnaassy", "sandbox", 16)
+    print(agent.name, agent.mode, agent.maxSteps)
+}
+
+main()

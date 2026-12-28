@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 288-complete-web-docs-coverage.md
-- ID: 288
+- Task: 289-scaffold-products-monorepo.md
+- ID: 289
 - Status: done
 - Goal: none
