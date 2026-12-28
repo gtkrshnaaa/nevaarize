@@ -1,0 +1,30 @@
+function findLabel(flag: bool): string? {
+    if (flag) {
+        return "ready"
+    }
+    return nil
+}
+
+function safeDivide(a: int, b: int): result<int, string> {
+    if (b == 0) {
+        return err("divide by zero")
+    }
+    return ok(a / b)
+}
+
+function main(): void {
+    label: string? = findLabel(true)
+    if (label != nil) {
+        print(label)
+    }
+    r: result<int, string> = safeDivide(20, 4)
+    if (r.isOk()) {
+        print(r.value())
+    }
+    bad: result<int, string> = safeDivide(10, 0)
+    if (!bad.isOk()) {
+        print(bad.error())
+    }
+}
+
+main()

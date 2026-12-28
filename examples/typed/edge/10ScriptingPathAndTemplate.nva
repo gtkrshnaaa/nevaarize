@@ -1,0 +1,20 @@
+import stdlib string as str
+import stdlib system as sys
+
+function formatSummary(p: string): void {
+    dir = sys.dirname(p)
+    base = sys.basename(p)
+    ext = sys.ext(p)
+    line = str.template("dir={{d}} base={{b}} ext={{e}}", {
+        "d": dir,
+        "b": base,
+        "e": ext
+    })
+    print(line)
+}
+
+function main(): void {
+    formatSummary(sys.join("examples", "typed/edge/10ScriptingPathAndTemplate.nva"))
+}
+
+main()

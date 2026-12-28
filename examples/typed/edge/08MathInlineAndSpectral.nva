@@ -1,0 +1,18 @@
+import stdlib math as m
+
+function runChecks(): void {
+    print(m.Sqrt(25), m.Abs(-9), m.Floor(-2.1), m.Ceil(2.1), m.Trunc(-3.9))
+    print(m.IsNaN(m.NaN), m.IsInf(m.Inf), m.IsFinite(m.Pi))
+    print(m.Round(m.Integrate([0.0, 1.0, 4.0, 9.0, 16.0], 0.0, 4.0) * 3.0))
+    print(m.Round(m.Root([0.0, 1.0, 2.0, 3.0], [-4.0, -3.0, 0.0, 5.0])))
+    freq = m.Fft([1.0, 2.0, 3.0, 4.0], [0.0, 0.0, 0.0, 0.0])
+    back = m.Ifft(freq["re"], freq["im"])
+    bre = back["re"]
+    print(m.Round(bre[0]), m.Round(bre[3]))
+}
+
+function main(): void {
+    runChecks()
+}
+
+main()

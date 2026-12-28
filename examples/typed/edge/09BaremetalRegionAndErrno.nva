@@ -1,0 +1,17 @@
+import stdlib baremetal as bm
+
+function checkArena(): void {
+    h = bm.mmap(4096, 3)
+    bm.writeI64(h, 0, 987654321)
+    bm.writeF64(h, 8, 3.5)
+    print(bm.readI64(h, 0))
+    print(bm.readF64(h, 8))
+    print(bm.eventfd(4294967296, 0))
+    print(bm.munmap(h))
+}
+
+function main(): void {
+    checkArena()
+}
+
+main()

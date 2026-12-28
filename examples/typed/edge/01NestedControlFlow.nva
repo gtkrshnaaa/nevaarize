@@ -1,0 +1,25 @@
+function classifyScore(limit: int): int {
+    total = 0
+    i = 0
+    while (i < limit) {
+        i = i + 1
+        if (i % 3 == 0 && i % 2 == 0) {
+            continue
+        }
+        if (i > 12 || total > 50) {
+            break
+        }
+        if (i % 2 == 0) {
+            total = total + i
+        } else {
+            total = total + 1
+        }
+    }
+    return total
+}
+
+function main(): void {
+    print(classifyScore(20))
+}
+
+main()

@@ -1,0 +1,19 @@
+function addI32(a: i32, b: i32): i32 {
+    return a + b
+}
+
+function scaleF32(x: f32, y: f32): f32 {
+    return x * y
+}
+
+function maskByte(b: byte): byte {
+    return b
+}
+
+function main(): void {
+    print(addI32(10, 32))
+    print(scaleF32(2.5, 4.0))
+    print(maskByte(255))
+}
+
+main()

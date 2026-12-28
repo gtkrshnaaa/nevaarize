@@ -1,0 +1,23 @@
+struct Point { x: float, y: float }
+
+function dotPoint(a: Point, b: Point): float {
+    return a.x * b.x + a.y * b.y
+}
+
+function accumulate(iters: int): float {
+    a: Point = Point(1.5, 2.5)
+    b: Point = Point(3.0, 4.0)
+    acc = 0.0
+    i = 0
+    while (i < iters) {
+        acc = acc + dotPoint(a, b)
+        i = i + 1
+    }
+    return acc
+}
+
+function main(): void {
+    print(accumulate(100))
+}
+
+main()

@@ -1,0 +1,19 @@
+enum JobState {
+    queued,
+    running(workerId: int),
+    failed(reason: string),
+    done(exitCode: int)
+}
+
+function divMod(a: int, b: int): (int, int) {
+    return [a / b, a % b]
+}
+
+function main(): void {
+    q, r = divMod(17, 5)
+    print(q, r)
+    s: JobState = JobState.running(7)
+    print("stateOk")
+}
+
+main()
