@@ -711,21 +711,6 @@ NEVAARIZE_HOT_CODE int main(int argc, char* argv[]) {
         return repl.run();
     }
 
-    if (scriptPath.find('/') == std::string::npos &&
-        !nevaarize::path_util::isRegularFile(scriptPath)) {
-        const std::string candidates[] = {
-            scriptPath + ".nva",
-            "engine/cli/" + scriptPath + ".nva",
-            "cli/" + scriptPath + ".nva",
-        };
-        for (const std::string& candidate : candidates) {
-            if (nevaarize::path_util::isRegularFile(candidate)) {
-                scriptPath = candidate;
-                break;
-            }
-        }
-    }
-
     if (verifyJit) {
         if (disableOpt || useEvalOracle || runIrOpt) {
             nevaarize::console::err << "[x] --verify-jit cannot be combined with another execution mode flag" << nevaarize::console::endl;
