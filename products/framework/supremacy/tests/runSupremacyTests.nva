@@ -224,6 +224,22 @@ function main(): void {
     sr3 = sched.runDueTasks(sPath, qPath, "", 260)
     fails = fails + assertEqStr("scheduler.run.next", str(sr3["enqueued"]), "1")
 
+    // compiled .bone.nva cache hit execution, nested @for, and <x-...> components
+    cDir: string = "/tmp/supremacy_cache_test"
+    cRaw: string = "<h1>{{-- note --}}Hello\n\"World\"</h1>"
+    cOut1: string = cache.loadOrCompile(cDir, "renderTest", cRaw)
+    cOut2: string = cache.loadOrCompile(cDir, "renderTest", cRaw)
+    fails = fails + assertEqStr("cache.loadOrCompile.body", cOut1, "<h1>Hello\n\"World\"</h1>")
+    fails = fails + assertEqStr("cache.loadOrCompile.hit", cOut2, cOut1)
+    groups: array<string> = ["A", "B"]
+    matrix = [["1", "2"], ["3"]]
+    nestedTpl: string = "@for(g)<div>{{ g }}:@for(n)[{{ n }}]@endfor</div>@endfor"
+    fails = fails + assertEqStr("bone.renderForNested", bone.renderForNested(nestedTpl, "g", groups, "n", matrix), "<div>A:[1][2]</div><div>B:[3]</div>")
+    compSelf: string = bone.renderComponent("<p><x-badge /></p>", "badge", "<span class=\"b\">{{ label }}</span>", {"label": "New"})
+    fails = fails + assertEqStr("bone.component.self", compSelf, "<p><span class=\"b\">New</span></p>")
+    compSlot: string = bone.renderComponentSlot("<x-alert>Disk <b>ok</b></x-alert>", "alert", "<div class=\"{{ kind }}\">{{{ slot }}}</div>", {"kind": "info"})
+    fails = fails + assertEqStr("bone.component.slot", compSlot, "<div class=\"info\">Disk <b>ok</b></div>")
+
     if (fails > 0) {
         print("TOTAL_FAILS:", fails)
         return

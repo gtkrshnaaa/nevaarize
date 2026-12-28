@@ -18,6 +18,15 @@ function escapeNvaString(raw: string): string {
     return out
 }
 
+function unescapeNvaString(raw: string): string {
+    out: string = s.replace(raw, "\\n", "\n")
+    out = s.replace(out, "\\r", "\r")
+    out = s.replace(out, "\\t", "\t")
+    out = s.replace(out, "\\\"", "\"")
+    out = s.replace(out, "\\\\", "\\")
+    return out
+}
+
 function stripComments(tpl: string): string {
     cur: string = tpl
     openTag: string = "{{--"
@@ -156,6 +165,31 @@ function renderIfElseIf(tpl: string, flagA: string, condA: bool, flagB: string, 
     return prefix + branchC + suffix
 }
 
+function findMatchingEndFor(afterOpen: string): int {
+    depth: int = 1
+    pos: int = 0
+    total: int = len(afterOpen)
+    while (pos < total) {
+        tail: string = s.substring(afterOpen, pos, total - pos)
+        nextOpen: int = s.indexOf(tail, "@for(")
+        nextClose: int = s.indexOf(tail, "@endfor")
+        if (nextClose < 0) {
+            return -1
+        }
+        if (nextOpen >= 0 && nextOpen < nextClose) {
+            depth = depth + 1
+            pos = pos + nextOpen + 5
+        } else {
+            depth = depth - 1
+            if (depth == 0) {
+                return pos + nextClose
+            }
+            pos = pos + nextClose + 7
+        }
+    }
+    return -1
+}
+
 function renderFor(tpl: string, itemName: string, items: array<string>): string {
     openTag: string = "@for(" + itemName + ")"
     emptyTag: string = "@empty"
@@ -166,7 +200,7 @@ function renderFor(tpl: string, itemName: string, items: array<string>): string 
     }
     bodyStart: int = startIdx + len(openTag)
     afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
-    relEnd: int = s.indexOf(afterOpen, closeTag)
+    relEnd: int = findMatchingEndFor(afterOpen)
     if (relEnd < 0) {
         return tpl
     }
@@ -194,6 +228,80 @@ function renderFor(tpl: string, itemName: string, items: array<string>): string 
         i = i + 1
     }
     return prefix + acc + suffix
+}
+
+function renderForNested(tpl: string, outerName: string, outerItems: array<string>, innerName: string, innerMatrix: any): string {
+    openTag: string = "@for(" + outerName + ")"
+    closeTag: string = "@endfor"
+    startIdx: int = s.indexOf(tpl, openTag)
+    if (startIdx < 0) {
+        return tpl
+    }
+    bodyStart: int = startIdx + len(openTag)
+    afterOpen: string = s.substring(tpl, bodyStart, len(tpl) - bodyStart)
+    relEnd: int = findMatchingEndFor(afterOpen)
+    if (relEnd < 0) {
+        return tpl
+    }
+    prefix: string = s.substring(tpl, 0, startIdx)
+    block: string = s.substring(afterOpen, 0, relEnd)
+    suffixStart: int = bodyStart + relEnd + len(closeTag)
+    suffix: string = s.substring(tpl, suffixStart, len(tpl) - suffixStart)
+    acc: string = ""
+    i: int = 0
+    while (i < len(outerItems)) {
+        row: string = renderVar(block, outerName, outerItems[i])
+        row = renderVar(row, "outerIndex", str(i))
+        innerItems = innerMatrix[i]
+        row = renderFor(row, innerName, innerItems)
+        acc = acc + row
+        i = i + 1
+    }
+    return prefix + acc + suffix
+}
+
+function applyComponentProps(compTpl: string, props: any, slotBody: string): string {
+    out: string = renderRaw(compTpl, "slot", slotBody)
+    if (type(props) == 6) {
+        keys = props.keys()
+        i: int = 0
+        while (i < len(keys)) {
+            k: string = str(keys[i])
+            out = renderVar(out, k, str(props[k]))
+            i = i + 1
+        }
+    }
+    return out
+}
+
+function renderComponent(tpl: string, compName: string, compTpl: string, props: any): string {
+    selfTag: string = "<x-" + compName + " />"
+    rendered: string = applyComponentProps(compTpl, props, "")
+    return s.replace(tpl, selfTag, rendered)
+}
+
+function renderComponentSlot(tpl: string, compName: string, compTpl: string, props: any): string {
+    openTag: string = "<x-" + compName + ">"
+    closeTag: string = "</x-" + compName + ">"
+    cur: string = tpl
+    while (true) {
+        startIdx: int = s.indexOf(cur, openTag)
+        if (startIdx < 0) {
+            return cur
+        }
+        bodyStart: int = startIdx + len(openTag)
+        afterOpen: string = s.substring(cur, bodyStart, len(cur) - bodyStart)
+        relEnd: int = s.indexOf(afterOpen, closeTag)
+        if (relEnd < 0) {
+            return cur
+        }
+        prefix: string = s.substring(cur, 0, startIdx)
+        slotBody: string = s.substring(afterOpen, 0, relEnd)
+        suffixStart: int = bodyStart + relEnd + len(closeTag)
+        suffix: string = s.substring(cur, suffixStart, len(cur) - suffixStart)
+        cur = prefix + applyComponentProps(compTpl, props, slotBody) + suffix
+    }
+    return cur
 }
 
 function extractSection(tpl: string, sectionName: string): string {

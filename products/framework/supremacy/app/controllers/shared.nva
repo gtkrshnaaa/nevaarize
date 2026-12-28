@@ -29,18 +29,16 @@ function fieldStr(fields: any, key: string, fallback: string): string {
 }
 
 function renderSite(pageName: string) {
-    layout = view.loadTemplate("../views/layouts/site.bone.nva")
+    layout = view.loadCompiledTemplate("../storage/cache", "layoutSite", "../views/layouts/site.bone.nva")
     if (!layout.ok) {
         return layout
     }
-    page = view.loadTemplate("../views/" + pageName + ".bone.nva")
+    page = view.loadCompiledTemplate("../storage/cache", "view" + pageName, "../views/" + pageName + ".bone.nva")
     if (!page.ok) {
         return page
     }
-    cache.compileAndCache("../storage/cache", "view" + pageName, page.html)
-    cleanPage: string = bone.stripComments(page.html)
-    out: string = bone.renderLayout(layout.html, cleanPage, "title")
-    out = bone.renderLayout(out, cleanPage, "content")
+    out: string = bone.renderLayout(layout.html, page.html, "title")
+    out = bone.renderLayout(out, page.html, "content")
     return view.makeViewResult(true, out, "")
 }
 

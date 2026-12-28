@@ -1,5 +1,6 @@
 import stdlib io as io
 import "./bone.nva" as bone
+import "./cache.nva" as cache
 
 struct ViewResult {
     ok: bool,
@@ -17,6 +18,15 @@ function loadTemplate(path: string): ViewResult {
     }
     raw: string = io.ReadFile(path)
     return ViewResult(true, raw, "")
+}
+
+function loadCompiledTemplate(cacheDir: string, name: string, path: string): ViewResult {
+    loaded: ViewResult = loadTemplate(path)
+    if (!loaded.ok) {
+        return loaded
+    }
+    body: string = cache.loadOrCompile(cacheDir, name, loaded.html)
+    return ViewResult(true, body, "")
 }
 
 function renderWelcomePage(layoutPath: string, pagePath: string, title: string, message: string, features: array<string>, showFeatures: bool): ViewResult {
