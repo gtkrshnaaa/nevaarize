@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 309-supremacy-admin-edit-search-ops-rbac-ui.md
-- ID: 309
+- Task: 310-supremacy-tree-hygiene-atomic-views.md
+- ID: 310
 - Status: done
 - Goal: none
