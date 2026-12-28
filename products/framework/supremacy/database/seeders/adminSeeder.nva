@@ -1,0 +1,20 @@
+import stdlib crypto as c
+import "../../engine/security.nva" as sec
+import "../../engine/store.nva" as store
+
+function seedDefaultAdmin(usersPath: string): bool {
+    if (store.slugExists(usersPath, "admin")) {
+        return false
+    }
+    salt: string = c.HexEncode(c.RandomBytes(16))
+    digest: string = sec.hashPassword("password", salt)
+    user = {
+        "slug": "admin",
+        "username": "admin",
+        "role": "admin",
+        "salt": salt,
+        "passwordHash": digest
+    }
+    store.appendItem(usersPath, user)
+    return true
+}
