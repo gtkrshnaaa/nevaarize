@@ -38,7 +38,8 @@ header.site-header{
   z-index:20;
   backdrop-filter:blur(14px);
 }
-.nav{display:flex;align-items:center;justify-content:space-between;min-height:68px;gap:20px;padding:10px 0}
+.nav{display:flex;align-items:center;justify-content:space-between;min-height:68px;gap:20px}
+.wrap.nav{padding-top:10px;padding-bottom:10px}
 .brand{display:inline-flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.025em;font-size:15px;color:var(--text);white-space:nowrap}
 .brand-mark{width:24px;height:24px;border-radius:7px;background:var(--text);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;letter-spacing:0}
 .nav-links{display:flex;align-items:center;flex-wrap:wrap;gap:26px;font-size:14px;color:var(--text-secondary)}
@@ -311,7 +312,8 @@ footer.site-footer{
 }
 @media (max-width:720px){
   .wrap{padding:0 16px}
-  .nav{flex-direction:column;align-items:flex-start;gap:10px;padding:12px 0}
+  .nav{flex-direction:column;align-items:flex-start;gap:10px}
+  .wrap.nav{padding:12px 16px}
   .nav-links{width:100%;gap:10px 16px;justify-content:space-between}
   .nav-links a{padding:8px 0;font-size:14px}
   .nav-links a.cta{padding:8px 14px}
