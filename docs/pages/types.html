@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Static Types &amp; Typed Style - Nevaarize Documentation</title>
+    <meta name="description" content="Guide to Nevaarize opt-in static typing (G005/G006): lowercase primitives, generics, structs, callable types, boundary semantics, functional-first typed examples, and dual-word runtime representation.">
+    <meta name="keywords" content="Nevaarize static typing, typed style, G005, G006, generics, structs, type checker, Linux x86-64, AOT, JIT">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://gtkrshnaaa.github.io/nevaarize/pages/types.html">
+
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Nevaarize Documentation">
+    <meta property="og:title" content="Static Types &amp; Typed Style - Nevaarize Documentation">
+    <meta property="og:description" content="Guide to Nevaarize opt-in static typing (G005/G006): lowercase primitives, generics, structs, callable types, boundary semantics, and functional-first typed examples.">
+    <meta property="og:url" content="https://gtkrshnaaa.github.io/nevaarize/pages/types.html">
+    <meta property="og:image" content="https://gtkrshnaaa.github.io/nevaarize/assets/img/nvatextlogo.svg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Static Types &amp; Typed Style - Nevaarize Documentation">
+    <meta name="twitter:description" content="Guide to Nevaarize opt-in static typing (G005/G006): lowercase primitives, generics, structs, callable types, and functional-first typed examples.">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="topbar">
+        <div class="topbar-left">
+            <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open documentation navigation" aria-controls="docsSidebar" aria-expanded="false">
+                <span class="menu-toggle-icon" aria-hidden="true"></span>
+            </button>
+            <a href="../index.html" class="brand" aria-label="Nevaarize documentation home">
+                <span class="brand-name">Nevaarize</span>
+            </a>
+            <span class="topbar-divider" aria-hidden="true"></span>
+            <div class="topbar-context" aria-label="Breadcrumb">
+                <span class="topbar-section">Language Guide</span>
+                <span class="topbar-slash" aria-hidden="true">/</span>
+                <span class="topbar-page">Static Types</span>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span class="topbar-version">v0.6.0</span>
+            <a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="topbar-link" target="_blank" rel="noopener" aria-label="Nevaarize documentation wiki">
+                <span>Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+            <a href="https://github.com/gtkrshnaaa/nevaarize" class="topbar-link" target="_blank" rel="noopener" aria-label="Nevaarize on GitHub">
+                <span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+        </div>
+    </header>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="layout">
+        <nav class="sidebar" id="docsSidebar" aria-label="Documentation navigation">
+            <div class="sidebar-tools">
+                <label class="nav-filter">
+                    <svg class="nav-filter-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input class="nav-filter-input" id="navFilter" type="text" role="searchbox" placeholder="Filter navigation" aria-label="Filter documentation navigation" autocomplete="off" spellcheck="false">
+                    <kbd class="nav-filter-key" aria-hidden="true">/</kbd>
+                </label>
+            </div>
+            <div class="nav-sections" id="navSections">
+                <div class="nav-section">
+                    <div class="nav-section-title">Getting Started</div>
+                    <ul class="nav-list">
+                    <li><a href="../index.html" class="nav-link">Introduction</a></li>
+                    <li><a href="installation.html" class="nav-link">Installation</a></li>
+                    <li><a href="quickstart.html" class="nav-link">Quick Start</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Language Guide</div>
+                    <ul class="nav-list">
+                    <li><a href="basics.html" class="nav-link">Basics</a></li>
+                    <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="types.html" class="nav-link active" aria-current="page">Static Types</a></li>
+                    <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
+                    <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
+                    <li><a href="modules.html" class="nav-link">Modules</a></li>
+                    <li><a href="async.html" class="nav-link">Async/Await</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Advanced</div>
+                    <ul class="nav-list">
+                    <li><a href="jit.html" class="nav-link">JIT Compilation</a></li>
+                    <li><a href="aot.html" class="nav-link">AOT Compiler</a></li>
+                    <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
+                    <li><a href="stdlib.html" class="nav-link">Standard Library</a></li>
+                    <li><a href="baremetal.html" class="nav-link">Baremetal Stdlib</a></li>
+                    <li><a href="ai.html" class="nav-link">AI Library</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Reference</div>
+                    <ul class="nav-list">
+                    <li><a href="cli.html" class="nav-link">CLI Reference</a></li>
+                    <li><a href="security.html" class="nav-link">Security &amp; Sandbox</a></li>
+                    <li><a href="testing.html" class="nav-link">Testing &amp; Verification</a></li>
+                    <li><a href="troubleshooting.html" class="nav-link">Troubleshooting &amp; FAQ</a></li>
+                    </ul>
+                </div>
+                <div class="nav-section">
+                    <div class="nav-section-title">Resources</div>
+                    <ul class="nav-list">
+                    <li><a href="examples.html" class="nav-link">Examples</a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize/wiki" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>Documentation Wiki</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    <li><a href="https://github.com/gtkrshnaaa/nevaarize" class="nav-link nav-link-external" target="_blank" rel="noopener"><span>GitHub</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="nav-empty" id="navEmpty" hidden>No matching pages</p>
+            <div class="sidebar-meta">
+                <span>Nevaarize v0.6.0</span>
+                <span>MIT License</span>
+            </div>
+        </nav>
+
+        <main class="main" id="main-content">
+            <article class="content">
+                <header class="chapter-header">
+                    <span class="chapter-number">Language Guide</span>
+                    <h1 class="chapter-title">Static Types &amp; Typed Style</h1>
+                    <p class="chapter-subtitle">Opt-in compile-time type checking for fast JIT and freestanding AOT code</p>
+                </header>
+
+                <p>Nevaarize is dynamic by default and supports opt-in static typing (<code>G005</code>/<code>G006</code>) layered directly over the dual-word runtime value model. Programs without type annotations bypass the type checker completely and keep full legacy dynamic semantics. Adding type annotations unlocks compile-time validation across <code>nevaarize -grammar</code>, JIT execution, <code>nevaarize lsp</code>, and freestanding AOT compilation via <code>nevaarize build</code>.</p>
+
+                <h2>Type Syntax Reference</h2>
+                <div class="table-wrapper"><table>
+                    <thead>
+                        <tr><th>Category</th><th>Syntax</th><th>Notes</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Scalar &amp; dynamic</td><td><code>int</code>, <code>float</code>, <code>bool</code>, <code>string</code>, <code>any</code>, <code>void</code></td><td>Lowercase type keywords; <code>int</code> widens to <code>float</code> where numeric precision applies.</td></tr>
+                        <tr><td>Generic collections</td><td><code>array&lt;T&gt;</code>, <code>map&lt;K, V&gt;</code></td><td>Checked element and key/value types on literals, indexing, and updates.</td></tr>
+                        <tr><td>Async tasks</td><td><code>task&lt;T&gt;</code></td><td><code>await</code> is statically restricted to <code>task&lt;T&gt;</code> values in typed code.</td></tr>
+                        <tr><td>Structs</td><td><code>PascalCase</code></td><td>Field types validated at construction and member access.</td></tr>
+                        <tr><td>Callables</td><td><code>(T1, T2) -&gt; R</code></td><td>Typed function parameters and return types.</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h2>Functional-First Typed Style</h2>
+                <p>Recommended Nevaarize style defines typed helper functions, puts the entry point in <code>function main(): void</code>, and invokes <code>main()</code> at the bottom of the file. Remember: Nevaarize forbids underscores in identifiers (use <code>camelCase</code> for functions, variables, and fields, and <code>PascalCase</code> for structs).</p>
+
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>function sumRange(limit: int): int {
+    total: int = 0
+    for (i in Range(0, limit)) {
+        total = total + i
+    }
+    return total
+}
+
+function main(): void {
+    result: int = sumRange(100)
+    print("sum:", result)
+}
+
+main()</code></pre>
+                </div>
+
+                <h2>Typed Structs, Arrays, and Maps</h2>
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>struct Point {
+    x: float,
+    y: float
+}
+
+function dot(a: Point, b: Point): float {
+    return a.x * b.x + a.y * b.y
+}
+
+function main(): void {
+    pts: array&lt;Point&gt; = [Point(1.0, 2.0), Point(3.0, 4.0)]
+    labels: map&lt;string, float&gt; = {"dp": dot(pts[0], pts[1])}
+    print("dp:", labels["dp"])
+}
+
+main()</code></pre>
+                </div>
+
+                <h2>Typed Async Tasks</h2>
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">nevaarize</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy nevaarize code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="nevaarize"><code>async function computeValue(n: int): int {
+    return n * n
+}
+
+function main(): void {
+    handle: task&lt;int&gt; = computeValue(12)
+    value: int = await handle
+    print("value:", value)
+}
+
+main()</code></pre>
+                </div>
+
+                <h2>Boundary Semantics &amp; Diagnostics</h2>
+                <ul>
+                    <li><strong><code>any</code> bridge</strong>: connects untyped dynamic values with typed functions and variables.</li>
+                    <li><strong>Typed to dynamic</strong>: boxes primitive values into tagged dual-word slots automatically.</li>
+                    <li><strong>Dynamic to typed</strong>: validates arguments and return values at the boundary with no partial mutation on mismatch.</li>
+                    <li><strong>Fail-closed checking</strong>: incompatible bindings, reassignments, return paths, collection elements, indices, struct fields, and invalid <code>await</code> targets emit source-located <code>type.*</code> diagnostics identically in <code>-grammar</code>, CLI execution, and LSP.</li>
+                </ul>
+
+                <h2>Runtime Value Representation</h2>
+                <p>Every variable slot in the JIT reserves 16 contiguous bytes: 8 bytes for value bits (signed 64-bit integer, IEEE-754 double, or heap pointer) and 8 bytes for the integer type tag (<code>0=INT</code>, <code>1=FLOAT</code>, <code>2=BOOL</code>, <code>3=NIL</code>, <code>4=STRING</code>, <code>5=ARRAY</code>, <code>6=MAP</code>, <code>7=STRUCT</code>, <code>8=FUNCTION</code>, <code>9=NATIVE</code>, <code>10=ASYNC_HANDLE</code>). Homogeneous float arrays lower to AVX2/AVX-512 vector instructions where available.</p>
+
+                <div class="code-block">
+<div class="code-toolbar">
+<span class="code-lang">bash</span>
+<button class="code-copy" type="button" data-code-copy aria-label="Copy bash code block"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span class="code-copy-label" aria-live="polite">Copy</span></button>
+</div>
+<pre data-lang="bash"><code># Validate static types and grammar without executing
+nevaarize -grammar app.nva
+
+# Compile typed Nevaarize directly to a freestanding ELF64 binary
+nevaarize build app.nva -o app
+
+# Read the embedded terminal spec in text or JSON
+nevaarize docs types
+nevaarize docs types --json</code></pre>
+                </div>
+
+                <nav class="page-nav">
+                    <a href="functions.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Previous Chapter</span>
+                            <span class="page-nav-title">&lt; Functions</span>
+                        </div>
+                    </a>
+                    <a href="controlflow.html" class="page-nav-link">
+                        <div>
+                            <span class="page-nav-label">Next Chapter</span>
+                            <span class="page-nav-title">Control Flow &gt;</span>
+                        </div>
+                    </a>
+                </nav>
+                <footer class="footer">
+                    <span>Nevaarize Documentation</span>
+                    <span>MIT License</span>
+                    <span class="footer-links">
+                        <a href="https://github.com/gtkrshnaaa/nevaarize">GitHub</a>
+                        <a href="https://github.com/gtkrshnaaa/nevaarize/wiki">Wiki</a>
+                    </span>
+                </footer>
+            </article>
+        </main>
+    </div>
+    <script src="../assets/js/menu.js"></script>
+    <script src="../assets/js/highlight.js"></script>
+    <script src="../assets/js/code-blocks.js"></script>
+</body>
+</html>

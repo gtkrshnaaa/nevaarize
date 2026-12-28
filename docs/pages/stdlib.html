@@ -104,6 +104,7 @@
                     <ul class="nav-list">
                     <li><a href="basics.html" class="nav-link">Basics</a></li>
                     <li><a href="functions.html" class="nav-link">Functions</a></li>
+                    <li><a href="types.html" class="nav-link">Static Types</a></li>
                     <li><a href="controlflow.html" class="nav-link">Control Flow</a></li>
                     <li><a href="datastructures.html" class="nav-link">Data Structures</a></li>
                     <li><a href="modules.html" class="nav-link">Modules</a></li>
@@ -117,6 +118,7 @@
                     <li><a href="aot.html" class="nav-link">AOT Compiler</a></li>
                     <li><a href="simd.html" class="nav-link">SIMD &amp; Performance</a></li>
                     <li><a href="stdlib.html" class="nav-link active" aria-current="page">Standard Library</a></li>
+                    <li><a href="baremetal.html" class="nav-link">Baremetal Stdlib</a></li>
                     <li><a href="ai.html" class="nav-link">AI Library</a></li>
                     </ul>
                 </div>
@@ -175,7 +177,7 @@ import stdlib orchestrator as orch</code></pre>
 <tr><td><code>http</code></td><td>Bounded HTTP/1.1 server, routes, lifecycle, stats, keep-alive client with strict framing</td></tr>
 <tr><td><code>io</code></td><td>Console and binary-safe file input/output including atomic durable writes</td></tr>
 <tr><td><code>json</code></td><td>Strict RFC 8259 parse, stringify, RFC 6901 pointer, RFC 7396 merge patch, token and stream scanning</td></tr>
-<tr><td><code>math</code></td><td>Elementary, trigonometric, rounding, PRNG, and PI/E constants</td></tr>
+<tr><td><code>math</code></td><td>IEEE-754 constants/predicates, hyperbolic and special functions, Miller-Rabin primes, bit ops, Kahan statistics, AVX2/AVX-512 linear algebra, Simpson quadrature, root finding, radix-2 FFT/IFFT</td></tr>
 <tr><td><code>net</code></td><td>TCP, UDP, Unix domain sockets, timeouts, and dependency-free hostname resolver</td></tr>
 <tr><td><code>orchestrator</code></td><td>Supervised process groups, signals, bounded streaming output, timeouts, cancel tokens, health</td></tr>
 <tr><td><code>regex</code></td><td>Bounded byte-oriented regular expressions with explicit step budgets</td></tr>
@@ -183,7 +185,7 @@ import stdlib orchestrator as orch</code></pre>
 <tr><td><code>string</code></td><td>Transforms, search, UTF-8 code points, validation, zero-copy views</td></tr>
 <tr><td><code>sync</code></td><td>Mutexes, read-write locks, wait groups, semaphores, channels, cancel tokens, 64-bit atomics</td></tr>
 <tr><td><code>system</code></td><td>File handles, filesystem (walk, glob, copy, move, readLines, writeAtomic, tempDir, tempFile), paths (join, dirname, basename, ext, normalize, abs), env, argv, parseArgs, runProcess, capture, signals, explicit exit</td></tr>
-<tr><td><code>baremetal</code></td><td>Linux x86-64 virtual memory (mmap/munmap/mprotect/madvise/memfdCreate), typed raw regions, CPU affinity, clocks, rlimit, eventfd/timerfd/signalfd/epoll, sendfile/splice</td></tr>
+<tr><td><code>baremetal</code></td><td>Linux x86-64 virtual memory (mmap/munmap/mprotect/madvise/memfdCreate), typed raw regions, CPU affinity, clocks, rlimit, eventfd/timerfd/signalfd/epoll, sendfile/splice, AOT arenaMark/Reset and io_uring probe (<a href="baremetal.html">guide</a>)</td></tr>
 <tr><td><code>time</code></td><td>Monotonic clocks, epoch timestamps, date/time fields, sleep, strftime, strict RFC 3339 ISO-8601 helpers</td></tr>
 </tbody></table></div>
 

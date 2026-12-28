@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 287-refresh-docs-landing-and-sidebar.md
-- ID: 287
+- Task: 288-complete-web-docs-coverage.md
+- ID: 288
 - Status: done
 - Goal: none
