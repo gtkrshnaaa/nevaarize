@@ -1,6 +1,6 @@
 # Active Task Pointer
 
-- Task: 285-dedicated-aot-docs-guide.md
-- ID: 285
+- Task: 286-release-v0-6-0.md
+- ID: 286
 - Status: done
 - Goal: none
