@@ -2,7 +2,7 @@
 id: 256
 title: G011 Wave A - Enforce 100% True AOT (no engine bundle) and add freestanding float SSE2 + printFloat
 type: feature
-status: active
+status: done
 goal: G011
 created_at: 2026-12-28T01:29:00+00:00
 ---
