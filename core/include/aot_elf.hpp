@@ -143,6 +143,10 @@ struct RuntimeStubs {
     size_t sysParseArgs = 0;    // rdi=argsArr -> rax=MapObj* {"positionals","flags"}
     size_t sysArgs = 0;         // -> rax=ArrObj* of StrObj* from argv[1..argc-1]
     size_t sysIsDir = 0;        // rdi=path(StrObj*) -> rax=1/0 via SYS_stat S_IFDIR
+    size_t sysListDir = 0;      // rdi=path(StrObj*) -> rax=ArrObj* of StrObj* via SYS_getdents64
+    size_t sysParseCommand = 0; // rdi=argsArr, rsi=specsMap -> rax=MapObj*
+    size_t sysFormatHelp = 0;   // rdi=appName, rsi=desc, rdx=specsMap -> rax=StrObj*
+    size_t printAny = 0;        // rdi=tagged value (bit0=1 => StrObj*|1, else int) -> print
     size_t csvParseString = 0;  // rdi=StrObj* -> rax=ArrObj* of ArrObj* of StrObj*
     size_t jsonParseString = 0; // rdi=StrObj* -> rax=MapObj*/ArrObj*/StrObj*/int64
     size_t jsonStringify = 0;   // rdi=val -> rax=StrObj*

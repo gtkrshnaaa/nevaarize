@@ -216,6 +216,7 @@ enum class ValKind : uint8_t {
     ARRAY = 4,
     MAP = 5,
     STRUCT = 6,
+    ANY = 7,
 };
 
 struct FnSig {
@@ -969,18 +970,26 @@ private:
             case NodeType::INDEX_ACCESS: {
                 ValKind bk = exprKind(ast, n.left, kmap, emap);
                 if (bk == ValKind::STRING) return ValKind::STRING;
-                if (bk == ValKind::ARRAY && n.left != INVALID_NODE &&
-                    ast.get(n.left).type == NodeType::IDENTIFIER) {
-                    auto eit = emap.find(ast.get(n.left).name);
-                    if (eit != emap.end()) return eit->second;
+                if (bk == ValKind::ARRAY && n.left != INVALID_NODE) {
+                    return exprElemKind(ast, n.left, kmap, emap);
                 }
                 if (bk == ValKind::MAP && n.left != INVALID_NODE) {
                     if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
                         const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
                         if (key == "stdout" || key == "stderr" || key == "body" ||
-                            key == "method" || key == "path" || key == "text" || key == "tag") return ValKind::STRING;
-                        if (key == "positionals") return ValKind::ARRAY;
+                            key == "method" || key == "pattern" || key == "handler" ||
+                            key == "path" || key == "text" || key == "tag" ||
+                            key == "command" || key == "error") return ValKind::STRING;
+                        if (key == "positionals" || key == "args") return ValKind::ARRAY;
+                        if (key == "help" || key == "known") return ValKind::BOOL;
                         if (key == "flags" || key == "headers") return ValKind::MAP;
+                    }
+                    if (ast.get(n.left).type == NodeType::INDEX_ACCESS) {
+                        const ASTNode& fl = ast.get(n.left);
+                        if (fl.right != INVALID_NODE && ast.get(fl.right).type == NodeType::LITERAL_STRING &&
+                            std::get<std::string>(ast.get(fl.right).literal.data) == "flags") {
+                            return ValKind::ANY;
+                        }
                     }
                     if (ast.get(n.left).type == NodeType::IDENTIFIER) {
                         auto eit = emap.find(ast.get(n.left).name);
@@ -1038,9 +1047,10 @@ private:
                             if (mod == "time" && fn == "format") return ValKind::STRING;
                             if (mod == "system") {
                                 if (fn == "join" || fn == "dirname" || fn == "basename" || fn == "ext" ||
-                                    fn == "normalize" || fn == "tempDir" || fn == "tempFile") return ValKind::STRING;
-                                if (fn == "readLines" || fn == "args" || fn == "argv") return ValKind::ARRAY;
-                                if (fn == "capture" || fn == "parseArgs") return ValKind::MAP;
+                                    fn == "normalize" || fn == "tempDir" || fn == "tempFile" ||
+                                    fn == "formatHelp") return ValKind::STRING;
+                                if (fn == "readLines" || fn == "args" || fn == "argv" || fn == "listDir") return ValKind::ARRAY;
+                                if (fn == "capture" || fn == "parseArgs" || fn == "parseCommand") return ValKind::MAP;
                                 return ValKind::INT;
                             }
                             if (mod == "baremetal") {
@@ -1126,6 +1136,11 @@ private:
         }
         if (n.type == NodeType::INDEX_ACCESS && n.left != INVALID_NODE) {
             const ASTNode& base = ast.get(n.left);
+            if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
+                const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
+                if (key == "flags") return ValKind::ANY;
+                if (key == "args" || key == "positionals") return ValKind::STRING;
+            }
             if (base.type == NodeType::IDENTIFIER) {
                 auto eit = emap.find(base.name);
                 if (eit != emap.end() && eit->second == ValKind::ARRAY) {
@@ -1134,6 +1149,10 @@ private:
                         return ValKind::FLOAT; // e.g. fft["re"][0]
                     }
                     return ValKind::STRING; // e.g. csv rows[1][1]
+                }
+                auto kit = kmap.find(base.name);
+                if (kit != kmap.end() && kit->second == ValKind::MAP && eit != emap.end()) {
+                    return eit->second;
                 }
             }
         }
@@ -1146,7 +1165,7 @@ private:
                     return ValKind::STRING;
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "system" &&
-                    (c.name == "args" || c.name == "argv" || c.name == "readLines")) {
+                    (c.name == "args" || c.name == "argv" || c.name == "readLines" || c.name == "listDir")) {
                     return ValKind::STRING;
                 }
                 if (mit != stdlibAliases_.end() && mit->second == "math" && c.name == "Solve") {
@@ -1416,9 +1435,20 @@ private:
                     if (n.right != INVALID_NODE && ast.get(n.right).type == NodeType::LITERAL_STRING) {
                         const std::string& key = std::get<std::string>(ast.get(n.right).literal.data);
                         if (key == "stdout" || key == "stderr" || key == "body" ||
-                            key == "method" || key == "path" || key == "text" || key == "tag") outKind = ValKind::STRING;
-                        else if (key == "positionals") outKind = ValKind::ARRAY;
+                            key == "method" || key == "pattern" || key == "handler" ||
+                            key == "path" || key == "text" || key == "tag" ||
+                            key == "command" || key == "error") outKind = ValKind::STRING;
+                        else if (key == "positionals" || key == "args") outKind = ValKind::ARRAY;
+                        else if (key == "help" || key == "known") outKind = ValKind::BOOL;
                         else if (key == "flags" || key == "headers") outKind = ValKind::MAP;
+                    }
+                    if (outKind == ValKind::INT && n.left != INVALID_NODE &&
+                        ast.get(n.left).type == NodeType::INDEX_ACCESS) {
+                        const ASTNode& fl = ast.get(n.left);
+                        if (fl.right != INVALID_NODE && ast.get(fl.right).type == NodeType::LITERAL_STRING &&
+                            std::get<std::string>(ast.get(fl.right).literal.data) == "flags") {
+                            outKind = ValKind::ANY;
+                        }
                     }
                     if (outKind == ValKind::INT && n.left != INVALID_NODE &&
                         ast.get(n.left).type == NodeType::IDENTIFIER) {
@@ -1518,6 +1548,31 @@ private:
                 if (!emitExpr(ast, n.right, rk, err)) return false;
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC1); // rcx = right
                 code.emit8(0x58);                                     // rax = left
+
+                auto unboxAnyToRax = [&]() {
+                    code.emit8(0xA8); code.emit8(1); // test al, 1
+                    code.emit8(0x0F); code.emit8(0x84);
+                    size_t jInt = code.offset(); code.emit32(0);
+                    code.emit8(0x31); code.emit8(0xC0); // string operand -> 0
+                    code.emit8(0xE9);
+                    size_t jD = code.offset(); code.emit32(0);
+                    code.patchRel32(jInt, code.offset());
+                    code.emit8(0x48); code.emit8(0xD1); code.emit8(0xF8); // sar rax, 1
+                    code.patchRel32(jD, code.offset());
+                };
+                auto unboxAnyToRcx = [&]() {
+                    code.emit8(0xF6); code.emit8(0xC1); code.emit8(1);
+                    code.emit8(0x0F); code.emit8(0x84);
+                    size_t jInt = code.offset(); code.emit32(0);
+                    code.emit8(0x31); code.emit8(0xC9);
+                    code.emit8(0xE9);
+                    size_t jD = code.offset(); code.emit32(0);
+                    code.patchRel32(jInt, code.offset());
+                    code.emit8(0x48); code.emit8(0xD1); code.emit8(0xF9); // sar rcx, 1
+                    code.patchRel32(jD, code.offset());
+                };
+                if (lk == ValKind::ANY && rk != ValKind::STRING && rk != ValKind::ANY) unboxAnyToRax();
+                if (rk == ValKind::ANY && lk != ValKind::STRING && lk != ValKind::ANY) unboxAnyToRcx();
 
                 if (lk == ValKind::STRING || rk == ValKind::STRING) {
                     code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7); // rdi = left
@@ -2002,6 +2057,9 @@ private:
                             } else if (ak == ValKind::STRING) {
                                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                                 code.emitRel32Call(stubs.printStr);
+                            } else if (ak == ValKind::ANY) {
+                                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                                code.emitRel32Call(stubs.printAny);
                             } else if (ak == ValKind::ARRAY) {
                                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                                 code.emit8(0xBE);
@@ -2202,6 +2260,9 @@ private:
                     } else if (ak == ValKind::STRING) {
                         code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                         code.emitRel32Call(stubs.printStr);
+                    } else if (ak == ValKind::ANY) {
+                        code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                        code.emitRel32Call(stubs.printAny);
                     } else if (ak == ValKind::ARRAY) {
                         code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                         code.emit8(0xBE);
@@ -2676,6 +2737,39 @@ private:
                 code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
                 code.emitRel32Call(stubs.sysIsDir);
                 outKind = ValKind::INT;
+                return true;
+            }
+            if (fn == "listDir" && args.size() == 1) {
+                ValKind a = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC7);
+                code.emitRel32Call(stubs.sysListDir);
+                outKind = ValKind::ARRAY;
+                return true;
+            }
+            if (fn == "parseCommand" && args.size() == 2) {
+                ValKind a = ValKind::INT, b = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC6);
+                code.emit8(0x5F);
+                code.emitRel32Call(stubs.sysParseCommand);
+                outKind = ValKind::MAP;
+                return true;
+            }
+            if (fn == "formatHelp" && args.size() == 3) {
+                ValKind a = ValKind::INT, b = ValKind::INT, c = ValKind::INT;
+                if (!emitExpr(ast, args[0], a, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[1], b, err)) return false;
+                code.emit8(0x50);
+                if (!emitExpr(ast, args[2], c, err)) return false;
+                code.emit8(0x48); code.emit8(0x89); code.emit8(0xC2); // rdx = specs
+                code.emit8(0x5E);                                     // rsi = desc
+                code.emit8(0x5F);                                     // rdi = appName
+                code.emitRel32Call(stubs.sysFormatHelp);
+                outKind = ValKind::STRING;
                 return true;
             }
             if (fn == "parseArgs" && args.size() == 1) {
