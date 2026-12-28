@@ -76,9 +76,14 @@ function renderProductCards(items: any): string {
     i: int = 0
     while (i < len(items)) {
         item = items[i]
-        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["tier"]) + " | " + bone.escapeHtml(item["price"]) + "</div>"
+        html = html + "<article class=\"card card-media\">"
+        html = html + "<div class=\"card-thumb\"><img src=\"/assets/product-edge.jpg\" alt=\"" + bone.escapeHtml(item["name"]) + "\" loading=\"lazy\"></div>"
+        html = html + "<div class=\"card-body\">"
+        html = html + "<div class=\"card-meta-row\"><span class=\"pill\">" + bone.escapeHtml(item["tier"]) + "</span><span class=\"price\">" + bone.escapeHtml(item["price"]) + "</span></div>"
         html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p></article>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
+        html = html + "<a class=\"card-link\" href=\"/products\">View specifications</a>"
+        html = html + "</div></article>"
         i = i + 1
     }
     return html
@@ -89,9 +94,14 @@ function renderServiceCards(items: any): string {
     i: int = 0
     while (i < len(items)) {
         item = items[i]
-        html = html + "<article class=\"card\"><div class=\"meta\">Lead time: " + bone.escapeHtml(item["leadTime"]) + "</div>"
+        idxLabel: string = "0" + str(i + 1)
+        if (i + 1 >= 10) { idxLabel = str(i + 1) }
+        html = html + "<article class=\"card card-service\">"
+        html = html + "<div class=\"card-meta-row\"><span class=\"service-index\">" + idxLabel + "</span><span class=\"pill\">" + bone.escapeHtml(item["leadTime"]) + "</span></div>"
         html = html + "<h3>" + bone.escapeHtml(item["name"]) + "</h3>"
-        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p></article>"
+        html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
+        html = html + "<a class=\"card-link\" href=\"/services\">Request engagement</a>"
+        html = html + "</article>"
         i = i + 1
     }
     return html
@@ -102,10 +112,14 @@ function renderArticleCards(items: any): string {
     i: int = 0
     while (i < len(items)) {
         item = items[i]
-        html = html + "<article class=\"card\"><div class=\"meta\">" + bone.escapeHtml(item["category"]) + " | " + bone.escapeHtml(item["publishedAt"]) + "</div>"
+        html = html + "<article class=\"card card-media\">"
+        html = html + "<div class=\"card-thumb\"><img src=\"/assets/hero-systems.jpg\" alt=\"" + bone.escapeHtml(item["title"]) + "\" loading=\"lazy\"></div>"
+        html = html + "<div class=\"card-body\">"
+        html = html + "<div class=\"card-meta-row\"><span class=\"pill\">" + bone.escapeHtml(item["category"]) + "</span><span class=\"meta-date\">" + bone.escapeHtml(item["publishedAt"]) + "</span></div>"
         html = html + "<h3>" + bone.escapeHtml(item["title"]) + "</h3>"
         html = html + "<p>" + bone.escapeHtml(item["summary"]) + "</p>"
-        html = html + "<a class=\"card-link\" href=\"/blog/" + bone.escapeHtml(item["slug"]) + "\">Read article</a></article>"
+        html = html + "<a class=\"card-link\" href=\"/blog/" + bone.escapeHtml(item["slug"]) + "\">Read article</a>"
+        html = html + "</div></article>"
         i = i + 1
     }
     return html

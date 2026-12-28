@@ -9,12 +9,15 @@
 <body>
     <header class="site-header">
         <div class="wrap nav">
-            <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">K</span>Kestrel Systems</a>
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">K</span>
+                <span>Kestrel Systems</span>
+            </a>
             <nav class="nav-links" aria-label="Primary navigation">
                 <a href="/products">Products</a>
                 <a href="/services">Services</a>
                 <a href="/blog">Articles</a>
-                <a class="cta" href="/admin">CMS Admin</a>
+                <a class="cta" href="/services">Get in touch</a>
             </nav>
         </div>
     </header>
@@ -22,7 +25,38 @@
         @yield(content)
     </main>
     <footer class="site-footer">
-        <div class="wrap">Kestrel Systems. Powered by Supremacy and Nevaarize (zero external dependencies).</div>
+        <div class="wrap">
+            <div class="footer-grid">
+                <div class="footer-brand">
+                    <a class="brand" href="/">
+                        <span class="brand-mark" aria-hidden="true">K</span>
+                        <span>Kestrel Systems</span>
+                    </a>
+                    <p>Deterministic Linux x86-64 software, resilient API infrastructure, and engineering advisory built for long-running production workloads.</p>
+                </div>
+                <div class="footer-col">
+                    <h4>Platform</h4>
+                    <a href="/products">Products</a>
+                    <a href="/services">Services</a>
+                    <a href="/api/health">System Status</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Resources</h4>
+                    <a href="/blog">Articles</a>
+                    <a href="/api/articles/query?page=1&perPage=10">Public Feed</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Company</h4>
+                    <a href="/">Overview</a>
+                    <a href="/services">Advisory</a>
+                    <a href="/products">Catalog</a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <span>Kestrel Systems</span>
+                <span>Built on Supremacy and Nevaarize</span>
+            </div>
+        </div>
     </footer>
 </body>
 </html>

@@ -1,37 +1,81 @@
 @section(title)Home@endsection
 @section(content)
 <section class="hero">
-    <div>
-        <div class="eyebrow">Linux x86-64 Systems Engineering</div>
+    <div class="hero-copy">
+        <div class="hero-badge">Linux x86-64 Systems Engineering</div>
         <h1>{{ headline }}</h1>
         <p class="lead">{{ subheadline }}</p>
         <div class="hero-actions">
             <a class="btn btn-primary" href="/products">Explore Products</a>
-            <a class="btn" href="/admin">Open CMS &amp; AI Studio</a>
+            <a class="btn" href="/services">Engineering Services</a>
         </div>
     </div>
     <div class="hero-media">
-        <img src="/assets/hero-systems.jpg" alt="Minimalist aluminum systems architecture" loading="eager">
+        <img src="/assets/hero-systems.jpg" alt="Minimalist brushed aluminum server architecture" loading="eager">
     </div>
 </section>
-<section class="metrics-strip" aria-label="Platform highlights">
+
+<section class="metrics-strip" aria-label="Platform specifications">
     <div class="metric">
         <div class="metric-val">Zero Deps</div>
-        <div class="metric-label">Pure Nevaarize runtime &amp; static ELF64 CLI</div>
+        <div class="metric-label">Self-contained Linux runtime with no external bloat</div>
     </div>
     <div class="metric">
-        <div class="metric-val">Sub-ms</div>
-        <div class="metric-label">Atomic JSON store &amp; compiled view cache</div>
+        <div class="metric-val">Static ELF64</div>
+        <div class="metric-label">Single-binary tooling compiled directly ahead of time</div>
     </div>
     <div class="metric">
-        <div class="metric-val">RBAC + CSRF</div>
-        <div class="metric-label">PBKDF2-HMAC auth, throttling &amp; CSP headers</div>
+        <div class="metric-val">Atomic I/O</div>
+        <div class="metric-label">Crash-safe persistence and compiled template caching</div>
+    </div>
+    <div class="metric">
+        <div class="metric-val">Sub-ms Edge</div>
+        <div class="metric-label">Predictable tail latency across API and web layers</div>
     </div>
 </section>
-<h2>Featured Products</h2>
-<div class="grid">{{{ productsHtml }}}</div>
-<h2>Engineering Services</h2>
-<div class="grid">{{{ servicesHtml }}}</div>
-<h2>Latest Engineering Articles</h2>
-<div class="grid">{{{ articlesHtml }}}</div>
+
+<section class="page-section">
+    <div class="section-head">
+        <div>
+            <div class="eyebrow">Catalog</div>
+            <h2>Featured Products</h2>
+        </div>
+        <a class="section-link" href="/products">View all products</a>
+    </div>
+    <div class="grid">{{{ productsHtml }}}</div>
+</section>
+
+<section class="page-section">
+    <div class="section-head">
+        <div>
+            <div class="eyebrow">Advisory &amp; Delivery</div>
+            <h2>Engineering Services</h2>
+        </div>
+        <a class="section-link" href="/services">View all services</a>
+    </div>
+    <div class="grid">{{{ servicesHtml }}}</div>
+</section>
+
+<section class="page-section">
+    <div class="section-head">
+        <div>
+            <div class="eyebrow">Engineering Journal</div>
+            <h2>Latest Articles</h2>
+        </div>
+        <a class="section-link" href="/blog">Browse journal</a>
+    </div>
+    <div class="grid">{{{ articlesHtml }}}</div>
+</section>
+
+<section class="cta-band">
+    <div class="cta-copy">
+        <div class="eyebrow">Ready to ship</div>
+        <h2>Build on predictable Linux infrastructure.</h2>
+        <p>Explore production-tested components or schedule an architecture audit with our systems engineering team.</p>
+    </div>
+    <div class="hero-actions">
+        <a class="btn btn-primary" href="/products">Explore Products</a>
+        <a class="btn" href="/services">View Services</a>
+    </div>
+</section>
 @endsection
