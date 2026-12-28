@@ -50,18 +50,12 @@ function queueStats(path: string) {
         st: string = str(items[i]["status"])
         if (st == "pending") {
             pending = pending + 1
-        } else {
-            if (st == "processing") {
-                processing = processing + 1
-            } else {
-                if (st == "done") {
-                    done = done + 1
-                } else {
-                    if (st == "failed") {
-                        failed = failed + 1
-                    }
-                }
-            }
+        } elif (st == "processing") {
+            processing = processing + 1
+        } elif (st == "done") {
+            done = done + 1
+        } elif (st == "failed") {
+            failed = failed + 1
         }
         i = i + 1
     }

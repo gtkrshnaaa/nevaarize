@@ -60,47 +60,43 @@ function applyBatchOps(items: any, ops: any) {
                 return {"ok": false, "error": "Duplicate slug in transaction: " + slug, "items": items}
             }
             working.push(op["item"])
-        } else {
-            if (kind == "update") {
-                nextItems = []
-                replaced: bool = false
-                k: int = 0
-                while (k < len(working)) {
-                    row = working[k]
-                    if (row["slug"] == slug) {
-                        nextItems.push(op["item"])
-                        replaced = true
-                    } else {
-                        nextItems.push(row)
-                    }
-                    k = k + 1
-                }
-                if (!replaced) {
-                    return {"ok": false, "error": "Missing slug for update in transaction: " + slug, "items": items}
-                }
-                working = nextItems
-            } else {
-                if (kind == "delete") {
-                    nextItems = []
-                    removed: bool = false
-                    k: int = 0
-                    while (k < len(working)) {
-                        row = working[k]
-                        if (row["slug"] == slug) {
-                            removed = true
-                        } else {
-                            nextItems.push(row)
-                        }
-                        k = k + 1
-                    }
-                    if (!removed) {
-                        return {"ok": false, "error": "Missing slug for delete in transaction: " + slug, "items": items}
-                    }
-                    working = nextItems
+        } elif (kind == "update") {
+            nextItems = []
+            replaced: bool = false
+            k: int = 0
+            while (k < len(working)) {
+                row = working[k]
+                if (row["slug"] == slug) {
+                    nextItems.push(op["item"])
+                    replaced = true
                 } else {
-                    return {"ok": false, "error": "Unknown transaction op: " + kind, "items": items}
+                    nextItems.push(row)
                 }
+                k = k + 1
             }
+            if (!replaced) {
+                return {"ok": false, "error": "Missing slug for update in transaction: " + slug, "items": items}
+            }
+            working = nextItems
+        } elif (kind == "delete") {
+            nextItems = []
+            removed: bool = false
+            k: int = 0
+            while (k < len(working)) {
+                row = working[k]
+                if (row["slug"] == slug) {
+                    removed = true
+                } else {
+                    nextItems.push(row)
+                }
+                k = k + 1
+            }
+            if (!removed) {
+                return {"ok": false, "error": "Missing slug for delete in transaction: " + slug, "items": items}
+            }
+            working = nextItems
+        } else {
+            return {"ok": false, "error": "Unknown transaction op: " + kind, "items": items}
         }
         j = j + 1
     }
